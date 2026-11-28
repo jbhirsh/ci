@@ -64,6 +64,26 @@ describe('problems', () => {
     expect(problems(`${master}\n${pair}`).join()).toMatch(/more than one/);
   });
 
+  it('names the headings it found, or none', () => {
+    const none = problems(master.replace(/^## /gm, '### '));
+    expect(none[0]).toMatch(/, not none$/);
+    expect(problems(master.replace('## Plan', '## Aim'))[0]).toMatch(
+      /, not Goal, Aim, Changes, Checklist$/,
+    );
+  });
+
+  it('fails a heading too many after the right ones', () => {
+    expect(problems(`${master}\n## Revisions\n\n## Extra\n`)[0]).toMatch(/headings must be/);
+  });
+
+  it('reads a heading with text straight under it', () => {
+    expect(problems(master.replace('## Goal\n\n', '## Goal\n'))).toEqual([]);
+  });
+
+  it('finds a picture whatever its alt text', () => {
+    expect(problems(`${master}\n![a diagram](https://u/a.png)`).join()).toMatch(/picture/);
+  });
+
   it("keeps the Example's guidance inside its comment, with every fence closed", () => {
     // GitHub ends an HTML comment at the first `-->`, even inside a code fence,
     // so a marker in the example would let the guidance show in the description.
@@ -82,5 +102,15 @@ describe('visibleText', () => {
   it('keeps text around comments and code and treats a missing body as empty', () => {
     expect(visibleText('a <!-- hidden --> b `code` c')).toBe('a  b  c');
     expect(visibleText(undefined)).toBe('');
+  });
+
+  it.each([
+    ['a ```\n![x](p.png) <img>\n``` b', 'a  b'],
+    ['a ~~~\n![x](p.png) <img>\n~~~ b', 'a  b'],
+    // An unclosed fence runs to the end.
+    ['a ```\n![x](p.png)', 'a '],
+    ['a ~~~\n![x](p.png)', 'a '],
+  ])('drops the whole of a fence: %j', (body, shown) => {
+    expect(visibleText(body)).toBe(shown);
   });
 });

@@ -75,6 +75,23 @@ describe('addCompanions', () => {
     });
   });
 
+  it('reads spaces before a colon and inside an empty object', () => {
+    expect(JSON.parse(addCompanions('{ "autofix" : { } }', [GIFS]))).toEqual({
+      autofix: { exempt: { 'PR GIFs': 'records GIFs' } },
+    });
+  });
+
+  it('writes missing objects a level in by the step the file indents with', () => {
+    const four = '{\n    "a": {\n        "b": 1\n    }\n}\n';
+    expect(addCompanions(four, [companion(['a', 'c', 'd'])])).toBe(
+      '{\n    "a": {\n        "b": 1,\n        "c": {\n            "d": "its reason"\n        }\n    }\n}\n',
+    );
+    // Members no deeper than their brace give no step: two spaces, as for a new file.
+    expect(addCompanions('{\n"a": 1\n}\n', [companion(['c', 'd'])])).toBe(
+      '{\n"a": 1,\n"c": {\n  "d": "its reason"\n}\n}\n',
+    );
+  });
+
   it('refuses to write over a key on the way that holds something else', () => {
     expect(() => addCompanions('{ "autofix": { "exempt": true } }', [GIFS])).toThrow(
       '.github/ci.json: "autofix.exempt" is not an object, so "autofix.exempt.PR GIFs" can\'t be set',
@@ -85,7 +102,9 @@ describe('addCompanions', () => {
   });
 
   it('refuses settings that are not a JSON object', () => {
-    expect(() => addCompanions('[1]', [GIFS])).toThrow('.github/ci.json must hold an object');
+    for (const text of ['[1]', 'null', '1', '"text"']) {
+      expect(() => addCompanions(text, [GIFS])).toThrow('.github/ci.json must hold an object');
+    }
     expect(() => addCompanions('{', [GIFS])).toThrow(SyntaxError);
   });
 });
@@ -137,6 +156,16 @@ describe('settingsProblems', () => {
     expect(settingsProblems(APP, APP, [GIFS])).toHaveLength(1);
   });
 
+  it('passes the blank lines of an app file holding nothing, and fails a blank line lost', () => {
+    for (const blank of ['\n', '  \n']) {
+      expect(settingsProblems(blank, addCompanions(blank, [GIFS]), [GIFS])).toEqual([]);
+    }
+    const spaced = APP.replace('  "autofix": {', '\n  "autofix": {');
+    expect(settingsProblems(spaced, APP, [])).toEqual([
+      '.github/ci.json in the sync PR removes or rewrites the line ""',
+    ]);
+  });
+
   it('fails a reflow that rewrites a line of the app’s, even to the same value', () => {
     const reflowed = JSON.stringify(JSON.parse(addCompanions(APP, [GIFS])), null, 2) + '\n';
     expect(settingsProblems(APP, reflowed, [GIFS])).toEqual([
@@ -154,5 +183,13 @@ describe('settingsProblems', () => {
     expect(settingsProblems('{"autofix": "on"}', '{}', [GIFS])).toEqual([
       '.github/ci.json: "autofix" is not an object, so "autofix.exempt.PR GIFs" can\'t be set',
     ]);
+    expect(settingsProblems('{"autofix": null}', '{}', [GIFS])).toEqual([
+      '.github/ci.json: "autofix" is not an object, so "autofix.exempt.PR GIFs" can\'t be set',
+    ]);
+    for (const text of ['null', '1', '"text"']) {
+      expect(settingsProblems(text, '{}', [GIFS])).toEqual([
+        '.github/ci.json in the app is not a JSON object',
+      ]);
+    }
   });
 });

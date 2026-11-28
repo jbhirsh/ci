@@ -373,6 +373,8 @@ describe('isPinnedImage', () => {
     expect(isPinnedImage('node:24')).toBe(false);
     expect(isPinnedImage('localhost:5000/img')).toBe(false);
     expect(isPinnedImage('alpine')).toBe(false);
+    expect(isPinnedImage('host:5000.1/node')).toBe(false);
+    expect(isPinnedImage('node:latest-1.2')).toBe(false);
   });
 });
 
@@ -396,6 +398,20 @@ describe('pinOnLine', () => {
     ['          node-version: 24.1.0', 'node-version holds 24.1.0, below its major'],
     ['        lycheeVersion: v0.24.2', 'lycheeVersion holds v0.24.2, below its major'],
     ['    default: "8.30.1"', 'default holds 8.30.1, below its major'],
+    // However many spaces a list item, a key or a command puts in.
+    ['-   uses: a/b@v1.2', 'a/b is used at v1.2, below its major'],
+    ['uses:   a/b@v12.3', 'a/b is used at v12.3, below its major'],
+    ['uses: a/b@1.2', 'a/b is used at 1.2, below its major'],
+    ['- image: node:20.1', 'the image node:20.1 is pinned to a version'],
+    ['-   image: node:20.1', 'the image node:20.1 is pinned to a version'],
+    ['image:   node:20.1', 'the image node:20.1 is pinned to a version'],
+    ['run: docker  run node:20.1', 'the image node:20.1 is pinned to a version'],
+    ['run: docker pull node@sha256:abc', 'the image node@sha256:abc is pinned to a version'],
+    ['- version: 1.2', 'version holds 1.2, below its major'],
+    ['-  version: 1.2', 'version holds 1.2, below its major'],
+    ['version : 1.2', 'version holds 1.2, below its major'],
+    ['version:  1.2', 'version holds 1.2, below its major'],
+    ['version: 1.2 ', 'version holds 1.2, below its major'],
   ])('finds %s', (line, message) => expect(pinOnLine(line)).toBe(message));
 
   it.each([
@@ -409,6 +425,19 @@ describe('pinOnLine', () => {
     '    default: latest',
     '    timeout-minutes: 1.5',
     '        run: echo 1.2.3',
+    // A key named in a command, a ref that only starts or ends like a pin, a local action.
+    '        run: echo uses: a/b@v1.2',
+    '        run: echo image: node:20.1',
+    '        run: echo node:20.1',
+    '        run: echo version: 1.2',
+    '    version: 1.2 x',
+    '      - uses: a/b@0123456789abcdef0123456789abcdef01234567x',
+    '      - uses: a/b@x0123456789abcdef0123456789abcdef01234567',
+    '      - uses: a/b@main-1.2',
+    '      - uses: 1.2/x',
+    '      - uses: ./x@v1.2',
+    // Docker image names are lowercase, so a capitalised word is not one.
+    '        run: docker run Node:20.1',
   ])('leaves %s alone', (line) => expect(pinOnLine(line)).toBeNull());
 });
 
