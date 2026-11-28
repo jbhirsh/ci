@@ -138,14 +138,16 @@ export function locate(
 ): Map<string, Located> {
   const cache: Map<string, string[]> = new Map();
   const linesOf = (path: string) => {
-    if (!cache.has(path)) {
+    let lines = cache.get(path);
+    if (!lines) {
       try {
-        cache.set(path, read(path).split('\n'));
+        lines = read(path).split('\n');
       } catch {
-        cache.set(path, []);
+        lines = [];
       }
+      cache.set(path, lines);
     }
-    return cache.get(path) ?? [];
+    return lines;
   };
   const found: Map<string, Located> = new Map();
   for (const t of tests) {
