@@ -109,6 +109,7 @@ describe('isLink', () => {
 describe('the index', () => {
   const SHA = 'a'.repeat(64);
   const SHA2 = 'b'.repeat(64);
+  const SHA3 = 'c'.repeat(64);
 
   it('is one hidden comment of hash=id entries, and reads back what it wrote', () => {
     const links = new Map([
@@ -134,6 +135,35 @@ describe('the index', () => {
     expect(readIndex(blocks.write('', 'index', bad)).size).toBe(0);
     const staged = blocks.write('', 'staging', `![${SHA}](https://example.com/x.svg)`);
     expect(readIndex(staged).size).toBe(0);
+    const elsewhere = blocks.write('', 'staging', `![${SHA}](https://github.com/a/b/x.svg)`);
+    expect(readIndex(elsewhere).size).toBe(0);
+  });
+
+  it('reads only inside the blocks, beside entries outside them', () => {
+    const outside = `<!-- ${SHA3}=0123abcd-0000-1111-2222-333344445555 -->\n![${SHA3}](${LINK})`;
+    const body = blocks.write(
+      blocks.write(outside, 'index', indexText(new Map([[SHA, LINK]]))),
+      'staging',
+      `![${SHA2}](${LINK2})`,
+    );
+    expect(readIndex(body)).toEqual(
+      new Map([
+        [SHA, LINK],
+        [SHA2, LINK2],
+      ]),
+    );
+  });
+
+  it('writes its entries in hash order, whatever order they came in', () => {
+    const id = (link: string) => link.slice(link.lastIndexOf('/') + 1);
+    const text = indexText(
+      new Map([
+        [SHA3, LINK],
+        [SHA2, LINK2],
+        [SHA, LINK],
+      ]),
+    );
+    expect(text).toBe(`<!-- ${SHA}=${id(LINK)} ${SHA2}=${id(LINK2)} ${SHA3}=${id(LINK)} -->`);
   });
 
   it('does not take the index for a marker of another tool', () => {
