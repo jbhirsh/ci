@@ -1,5 +1,15 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import {
   END,
@@ -19,6 +29,7 @@ import {
   pullRequestsOf,
   statusOf,
 } from './comment.ts';
+import { runAsScript } from '../lib/test-script.ts';
 import type { Api } from '../lib/comment.ts';
 import type { Download, Section } from './comment.ts';
 
@@ -68,6 +79,8 @@ function fakeGitHub(
     byCommit?: unknown[];
     /** the pull request's head now */
     prHead?: string;
+    /** what pulls/7 answers, when not a head at prHead */
+    pull?: unknown;
     comments?: { id: number; body: string }[];
     /** artifact slug to section.md */
     sections?: Record<string, string>;
@@ -102,7 +115,9 @@ function fakeGitHub(
       return { jobs: (opts.jobs ?? []).map((name) => ({ name })) };
     }
     if (route === `repos/${REPO}/commits/${HEAD}/pulls`) return opts.byCommit ?? [];
-    if (route === `repos/${REPO}/pulls/7`) return { head: { sha: opts.prHead ?? HEAD } };
+    if (route === `repos/${REPO}/pulls/7`) {
+      return 'pull' in opts ? opts.pull : { head: { sha: opts.prHead ?? HEAD } };
+    }
     if (route.startsWith(`repos/${REPO}/issues/7/comments?`)) {
       const page = Number(/[?&]page=(\d+)/.exec(route)?.[1]);
       return page === 1 ? comments : [];
@@ -207,6 +222,9 @@ describe('composeComment', () => {
     expect(body).toContain(`${END}\n<sub>From an earlier commit.</sub>`);
     expect(body).toContain('[C\\[I\\] #412]');
     expect(composeComment(REPO, 'x', [], by)).toContain('### Job reports · `unknown`');
+    // A commit is the whole of its name: hex with more around it is none.
+    expect(composeComment(REPO, `z${HEAD.slice(0, 9)}`, [], by)).toContain('`unknown`');
+    expect(composeComment(REPO, `${HEAD.slice(0, 9)}z`, [], by)).toContain('`unknown`');
   });
 
   it("cuts a comment over GitHub's limit at a line, keeping the cut section's marker", () => {
@@ -230,6 +248,46 @@ describe('composeComment', () => {
   });
 });
 
+describe("composeComment at GitHub's limit", () => {
+  /** The note a cut comment ends its sections with. */
+  const note = /…cut here[^\n]*/.exec(
+    composeComment(REPO, HEAD, [sec('A', 'a', 'z'.repeat(MAX_CHARS))], by),
+  )?.[0];
+  if (!note) throw new Error('no note');
+  /** The comment with a small section, then one of `n` characters. */
+  const compose = (n: number) =>
+    composeComment(REPO, HEAD, [sec('A', 'a', 'small'), sec('B', 'b', 'x'.repeat(n))], by);
+
+  it('keeps a section whole while the note would still fit after it', () => {
+    // Every character of the section is one of the comment's.
+    const n = 1 + MAX_CHARS - note.length - 2 - compose(1).length;
+    const whole = compose(n);
+    expect(whole).not.toContain('…cut here');
+    expect(whole.length).toBe(MAX_CHARS - note.length - 2);
+    expect(parseSections(whole).map((s) => s.text.length)).toEqual([5, n]);
+    // One more and it doesn't fit: as one line, it's left out for the note.
+    const over = compose(n + 1);
+    expect(over).toContain(note);
+    expect(parseSections(over).map((s) => s.job)).toEqual(['a']);
+  });
+
+  it('cuts at the last line that fits with the note, to the character', () => {
+    /** A section whose first line is `k` characters, then one too long for any comment. */
+    const cut = (k: number) =>
+      composeComment(
+        REPO,
+        HEAD,
+        [sec('A', 'a', 'small'), sec('B', 'b', `${'y'.repeat(k)}\n${'x'.repeat(MAX_CHARS)}`)],
+        by,
+      );
+    const k = 1 + MAX_CHARS - cut(1).length;
+    const full = cut(k);
+    expect(full.length).toBe(MAX_CHARS);
+    expect(parseSections(full).map((s) => s.text)).toEqual(['small', 'y'.repeat(k)]);
+    expect(parseSections(cut(k + 1)).map((s) => s.job)).toEqual(['a']);
+  });
+});
+
 describe('statusOf and explain', () => {
   it("reads a call's status from itself or gh's message", () => {
     expect(statusOf(Object.assign(new Error('x'), { status: 403 }))).toBe(403);
@@ -244,6 +302,24 @@ describe('statusOf and explain', () => {
       '::warning::job-reports: no comment on #7: gh: Something (HTTP 500)',
     );
     expect(explain('odd', 'run 9')).toBe('::warning::job-reports: no comment on run 9: odd');
+  });
+
+  it("gives gh's own words first, and the first line that says something", () => {
+    const failed = (message: string, stderr?: unknown) =>
+      explain(Object.assign(new Error(message), { stderr }), '#7').replace(
+        '::warning::job-reports: no comment on #7: ',
+        '',
+      );
+    expect(failed('Command failed: gh api', '\n  gh: Not Found (HTTP 404) \n')).toBe(
+      'gh: Not Found (HTTP 404)',
+    );
+    // A blank stderr, or none, leaves the message.
+    expect(failed('Command failed: gh api\n\n   \nconnect ETIMEDOUT', '  \n')).toBe(
+      'connect ETIMEDOUT',
+    );
+    expect(failed('socket hang up', Buffer.from('bytes'))).toBe('socket hang up');
+    // Nothing but the command line: that, as it is.
+    expect(failed('Command failed: gh api')).toBe('Command failed: gh api');
   });
 });
 
@@ -271,6 +347,8 @@ describe('pullRequestsOf', () => {
     });
     expect(pullRequestsOf(api, REPO, run)).toEqual([7]);
     expect(pullRequestsOf(() => ({}), REPO, run)).toEqual([]);
+    const headless = fakeGitHub({ byCommit: [{ number: 11, state: 'open' }] });
+    expect(pullRequestsOf(headless.api, REPO, run)).toEqual([]);
   });
 });
 
@@ -379,6 +457,57 @@ describe('keepComments', () => {
     expect(gh.comments[0].body).toContain('### Job reports · `69e83c5`');
   });
 
+  it('puts unordered jobs after the ordered ones, by name', () => {
+    const gh = fakeGitHub({
+      jobs: ['zeta', 'beta'],
+      sections: { gamma: 'g', alpha: 'a', beta: 'b', zeta: 'z' },
+    });
+    keepComments(env, gh.api, gh.download);
+    expect(parseSections(gh.comments[0].body).map((s) => s.job)).toEqual([
+      'zeta',
+      'beta',
+      'alpha',
+      'gamma',
+    ]);
+  });
+
+  it('reads only job-summary artifacts', () => {
+    const gh = fakeGitHub({ sections: { ci: 'x' } });
+    const download: Download = (runId, dir) => {
+      gh.download(runId, dir);
+      mkdirSync(path.join(dir, 'playwright-report'));
+      writeFileSync(path.join(dir, 'playwright-report', 'section.md'), 'not a job');
+    };
+    keepComments(env, gh.api, download);
+    expect(parseSections(gh.comments[0].body).map((s) => s.job)).toEqual(['ci']);
+  });
+
+  it('removes the folder it downloaded into, even one already gone', () => {
+    const gh = fakeGitHub({ sections: { ci: 'x' } });
+    let into = '';
+    keepComments(env, gh.api, (runId, dir) => {
+      into = dir;
+      gh.download(runId, dir);
+    });
+    expect(into).not.toBe('');
+    expect(existsSync(into)).toBe(false);
+    expect(
+      keepComments(env, gh.api, (_runId, dir) => {
+        rmSync(dir, { recursive: true });
+        throw new Error('no artifacts');
+      }),
+    ).toEqual(['Run 9 has no job reports, so no comment.']);
+  });
+
+  it('skips a pull request it reads no head for', () => {
+    for (const pull of [{}, null]) {
+      const gh = fakeGitHub({ pull, sections: { ci: 'x' } });
+      expect(keepComments(env, gh.api, gh.download)).toEqual([
+        "::notice::job-reports: #7 is at another commit now, newer than this run's 69e83c5; its comment is left to that commit's runs.",
+      ]);
+    }
+  });
+
   it("skips a run for a commit that's no longer the pull request's head", () => {
     const gh = fakeGitHub({ prHead: 'f'.repeat(40), sections: { ci: 'x' } });
     expect(keepComments(env, gh.api, gh.download)).toEqual([
@@ -419,8 +548,17 @@ describe('keepComments', () => {
     expect(keepComments(env, none.api, none.download)).toEqual([
       'Run 9 has no job reports, so no comment.',
     ]);
-    expect(keepComments({ RUN_ID: 'x' }, none.api, none.download)).toEqual([
-      '::warning::job-reports: GITHUB_REPOSITORY and RUN_ID are needed to comment.',
+    const needed = ['::warning::job-reports: GITHUB_REPOSITORY and RUN_ID are needed to comment.'];
+    expect(keepComments({ RUN_ID: 'x' }, none.api, none.download)).toEqual(needed);
+    // A run's id is digits, all of it.
+    for (const RUN_ID of ['x', 'x9', '9x', '']) {
+      expect(keepComments({ GITHUB_REPOSITORY: REPO, RUN_ID }, none.api, none.download)).toEqual(
+        needed,
+      );
+    }
+    expect(keepComments({ RUN_ID: '9' }, none.api, none.download)).toEqual(needed);
+    expect(keepComments({ ...env, RUN_ID: '912' }, none.api, none.download)).toEqual([
+      'Run 912 has no job reports, so no comment.',
     ]);
     expect([...push.calls, ...old.calls, ...none.calls].some((c) => /^(PATCH|POST) /.test(c))).toBe(
       false,
@@ -441,6 +579,62 @@ describe('main', () => {
       'Run 9 has no job reports, so no comment.',
     ]);
     log.mockRestore();
+  });
+
+  it('logs a failure outside the run as one too', () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const broken = new Proxy(
+      {},
+      {
+        get: () => {
+          throw new Error('no environment');
+        },
+      },
+    );
+    const gh = fakeGitHub();
+    main(broken, gh.api, gh.download);
+    expect(log.mock.calls.map((c) => c[0])).toEqual([
+      '::warning::job-reports: no comment on this run: no environment',
+    ]);
+    log.mockRestore();
+  });
+
+  it("runs as a script, downloading the run's job-summary artifacts with gh", async () => {
+    // A gh that writes down what it was asked, and has no artifacts.
+    const bin = mkdtempSync(path.join(tmpdir(), 'gh-'));
+    const seen = path.join(bin, 'args');
+    writeFileSync(
+      path.join(bin, 'gh'),
+      `#!/bin/sh\nprintf '%s\\n' "$@" '--' >> '${seen}'\nexit 1\n`,
+    );
+    chmodSync(path.join(bin, 'gh'), 0o755);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const file = fileURLToPath(new URL('./comment.ts', import.meta.url));
+      await runAsScript(file, [], {
+        PATH: `${bin}${path.delimiter}${process.env.PATH ?? ''}`,
+        GITHUB_REPOSITORY: REPO,
+        RUN_ID: '9',
+      });
+      expect(log.mock.calls.map((c) => c[0])).toEqual(['Run 9 has no job reports, so no comment.']);
+    } finally {
+      log.mockRestore();
+    }
+    // One call, and only the download.
+    const args = readFileSync(seen, 'utf8').split('\n');
+    expect(args.filter((a) => a === '--')).toHaveLength(1);
+    expect(args.slice(0, 8)).toEqual([
+      'run',
+      'download',
+      '9',
+      '--repo',
+      REPO,
+      '--pattern',
+      'job-summary-*',
+      '--dir',
+    ]);
+    expect(path.basename(args[8])).toMatch(/^job-reports-comment-/);
+    expect(args.slice(9)).toEqual(['--', '']);
   });
 });
 
