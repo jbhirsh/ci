@@ -1,12 +1,14 @@
 // measures.ts and measures-wide.ts played in real WebKit against the page
-// page.ts builds, their pauses and moves made instant (test-play.ts).
+// page.ts builds, their pauses and moves made instant (test-play.ts), and
+// measures.ts's moves on a page that answers as told, to say which it makes.
 
 import { webkit } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openScenario, runs } from '../test-play.ts';
 import wide from './measures-wide.ts';
-import phone, { wheelStop } from './measures.ts';
-import type { Browser } from 'playwright';
+import phone, { wheelStop, wheelTurn } from './measures.ts';
+import type { Browser, Page } from 'playwright';
+import type { Helpers } from '../../../gif/cli.ts';
 
 describe('wheelStop', () => {
   it('moves by the turn, to the pixel, held between the top and the furthest the page scrolls', () => {
@@ -15,6 +17,118 @@ describe('wheelStop', () => {
     expect(wheelStop(10, -50, 2000, 800)).toBe(0);
     expect(wheelStop(1150, 100, 2000, 800)).toBe(1200);
     expect(wheelStop(0, 50, 600, 800)).toBe(0);
+  });
+});
+
+describe('wheelTurn', () => {
+  it('turns nothing for a box in the window, or its top to the margin when asked', () => {
+    expect(wheelTurn({ y: 100, height: 20 }, 874, false)).toBe(0);
+    expect(wheelTurn({ y: 100, height: 20 }, 874, true)).toBe(84);
+  });
+
+  it('brings a box above the window to its top, and one below to its bottom', () => {
+    expect(wheelTurn({ y: -50.4, height: 20 }, 874, false)).toBe(-66);
+    expect(wheelTurn({ y: 850, height: 20 }, 874, false)).toBe(12);
+    // At the margin is not above it: one too tall for the window goes by its bottom.
+    expect(wheelTurn({ y: 16, height: 900 }, 874, false)).toBe(58);
+  });
+
+  it('turns a whole pixel, but not for less than one', () => {
+    expect(wheelTurn({ y: 15, height: 20 }, 874, false)).toBe(-1);
+    expect(wheelTurn({ y: 15.4, height: 20 }, 874, false)).toBe(0);
+    expect(wheelTurn({ y: 100, height: 20 }, 874, false)).toBe(0);
+  });
+});
+
+/** A part of the page, as the fake page places it. */
+type Box = { x: number; y: number; width: number; height: number };
+
+/**
+ * A page that answers measures.ts as told: each locator's box (by its
+ * selector, and the text it has), the window's size and the page's scroll;
+ * and the moves the scenario makes on it, in order.
+ */
+function fakePage(boxes: Record<string, Box | null>, viewport: { height: number } | null) {
+  const moves: string[] = [];
+  const at = (where: { x: number; y: number } | { key: string }) =>
+    'key' in where ? where.key : `${where.x},${where.y}`;
+  const page = {
+    locator: (selector: string, options?: { hasText?: string }) => {
+      const key = options?.hasText ? `${selector} "${options.hasText}"` : selector;
+      return {
+        key,
+        boundingBox: async () =>
+          key in boxes ? boxes[key] : { x: 100, y: 100, width: 200, height: 20 },
+        waitFor: async () => {
+          moves.push(`wait ${key}`);
+        },
+        toString: () => `locator(${key})`,
+      };
+    },
+    viewportSize: () => viewport && { width: 402, ...viewport },
+    evaluate: async () => [1000, 5000, 874],
+    waitForFunction: async (expression: string) => {
+      moves.push(`until ${expression}`);
+    },
+    waitForTimeout: async () => {},
+  } as unknown as Page;
+  const gif = {
+    glide: async (_page: Page, where: { x: number; y: number }) => {
+      moves.push(`glide ${at(where)}`);
+      return where;
+    },
+    click: async (_page: Page, target: { key: string }) => {
+      moves.push(`click ${at(target)}`);
+      return { x: 0, y: 0 };
+    },
+    scroll: async (_page: Page, dy: number) => {
+      moves.push(`scroll ${dy}`);
+    },
+  } as unknown as Helpers;
+  return { page, gif, moves };
+}
+
+describe('measures, on a page that answers as told', () => {
+  const GAMES = '#measures-card button.sum[data-op="games"]';
+  const COLD = '#measures-card .mswitch button[data-mode="cold"]';
+  const ROW = '#measures .wrow';
+
+  it('brings the card to the top, then clicks each part, turning only for one out of view', async () => {
+    const { page, gif, moves } = fakePage(
+      { [`${ROW} "Games.bgg"`]: { x: 0, y: 900, width: 402, height: 40 } },
+      { height: 874 },
+    );
+    await phone.ready?.(page, gif);
+    await phone.play(page, gif);
+    expect(moves).toEqual([
+      `wait ${GAMES}`,
+      'glide 200,120',
+      'glide 200,500',
+      // The card, in the window already, still goes up to its top.
+      'scroll 84',
+      'until Math.abs(window.scrollY - 1084) < 1',
+      `click ${GAMES}`,
+      // Its row, below the window, up to its bottom.
+      'scroll 82',
+      'until Math.abs(window.scrollY - 1082) < 1',
+      `click ${ROW} "Games.bgg"`,
+      `click ${COLD}`,
+      `click ${ROW} "Opening the database"`,
+    ]);
+  });
+
+  it('takes a window with no size as none high, and stops at a target with no box', async () => {
+    const low = fakePage({}, null);
+    await phone.play(low.page, low.gif);
+    // Every part is below a window of no height: each turns to it.
+    expect(low.moves.filter((m) => m.startsWith('scroll'))).toEqual([
+      'scroll 84',
+      ...Array(6).fill('scroll 136'),
+    ]);
+    const gone = fakePage({ '#measures-card': null }, { height: 874 });
+    await expect(phone.play(gone.page, gone.gif)).rejects.toThrow(
+      'measures: locator(#measures-card) has no box',
+    );
   });
 });
 
