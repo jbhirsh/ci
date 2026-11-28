@@ -19,7 +19,7 @@ const COLD = '#measures-card .mswitch button[data-mode="cold"]';
 const row = (page: Page, name: string) => page.locator('#measures .wrow', { hasText: name });
 
 /** How far from the window's edges a target is brought, in CSS pixels. */
-const MARGIN = 16;
+export const MARGIN = 16;
 
 /**
  * Where the wheel stops, to the pixel: `dy` on from `scrollY`, held between
@@ -31,28 +31,35 @@ export function wheelStop(scrollY: number, dy: number, scrollHeight: number, inn
 }
 
 /**
- * Scrolls `target` into the window, its top MARGIN below the window's top
- * when it's above or `top` is set, or its bottom MARGIN above the window's
- * bottom when it's below, with the wheel as a person would. Returns once the
- * page is where the wheel took it: the next glide aims at where the target
- * is then.
+ * The wheel's turn that brings a box into a window `height` high, in whole
+ * pixels: its top MARGIN below the window's top when it's above or `top` is
+ * set, or its bottom MARGIN above the window's bottom when it's below; 0
+ * when that's less than a pixel away, or it's in the window already.
+ */
+export function wheelTurn(box: { y: number; height: number }, height: number, top: boolean) {
+  let dy = 0;
+  if (top || box.y < MARGIN) dy = box.y - MARGIN;
+  else if (box.y + box.height > height - MARGIN) dy = box.y + box.height - (height - MARGIN);
+  return Math.abs(dy) < 1 ? 0 : Math.round(dy);
+}
+
+/**
+ * Scrolls `target` into the window, as far as wheelTurn says, with the wheel
+ * as a person would. Returns once the page is where the wheel took it: the
+ * next glide aims at where the target is then.
  */
 async function bring(page: Page, gif: Helpers, target: Locator, { top = false } = {}) {
   const box = await target.boundingBox();
   if (!box) throw new Error(`measures: ${target.toString()} has no box`);
   const { height } = page.viewportSize() ?? { height: 0 };
-  let dy = 0;
-  if (top || box.y < MARGIN) dy = box.y - MARGIN;
-  else if (box.y + box.height > height - MARGIN) dy = box.y + box.height - (height - MARGIN);
-  if (Math.abs(dy) < 1) return;
+  const turn = wheelTurn(box, height, top);
+  if (!turn) return;
   // Where the wheel stops, worked out here from the page's numbers: the
   // page gets only expressions as text, never a function's source, which
   // Stryker instruments with helpers the page lacks (CLAUDE.md).
   const [scrollY, scrollHeight, innerHeight] = (await page.evaluate(
     '[window.scrollY, document.documentElement.scrollHeight, window.innerHeight]',
   )) as [number, number, number];
-  // The turn the wheel makes, whole pixels, and where it stops.
-  const turn = Math.round(dy);
   const to = wheelStop(scrollY, turn, scrollHeight, innerHeight);
   await gif.scroll(page, turn);
   await page.waitForFunction(`Math.abs(window.scrollY - ${to}) < 1`);
