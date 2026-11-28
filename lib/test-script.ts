@@ -19,6 +19,9 @@
 // - `vi.resetModules()` resets the whole test file's registry, not this one
 //   module: a later `import()` in the file gets a fresh copy too.
 
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { vi } from 'vitest';
 
 type Env = Record<string, string | undefined>;
@@ -77,4 +80,21 @@ export async function runAsScript(file: string, args: string[], env: Env): Promi
  */
 export async function importOnly(file: string): Promise<number | string | null | undefined> {
   return importFresh(file, process.argv);
+}
+
+/**
+ * A fresh, empty file to give a script as GITHUB_OUTPUT, and a reader of the
+ * step outputs lib/actions.ts's setOutput wrote there, by name (the last
+ * value of a name written twice).
+ */
+export function stepOutputs(): { file: string; read: () => Record<string, string> } {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), 'outputs-')), 'out');
+  writeFileSync(file, '');
+  const read = () =>
+    Object.fromEntries(
+      [...readFileSync(file, 'utf8').matchAll(/^([\w-]+)<<(EOF_\w+)\n([\s\S]*?)\n\2\n/gm)].map(
+        ([, name, , value]) => [name, value],
+      ),
+    );
+  return { file, read };
 }

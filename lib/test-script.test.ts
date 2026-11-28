@@ -2,7 +2,8 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { importOnly, runAsScript } from './test-script.ts';
+import { setOutput } from './actions.ts';
+import { importOnly, runAsScript, stepOutputs } from './test-script.ts';
 
 type Seen = { argv: string[]; env: Record<string, string | undefined>; exitCode: unknown };
 
@@ -124,5 +125,27 @@ describe('importOnly', () => {
     } finally {
       delete process.env.EXIT;
     }
+  });
+});
+
+describe('stepOutputs', () => {
+  it('reads back what setOutput wrote, a value over several lines or empty included', () => {
+    const out = stepOutputs();
+    expect(out.read()).toEqual({});
+    const saved = process.env.GITHUB_OUTPUT;
+    process.env.GITHUB_OUTPUT = out.file;
+    try {
+      setOutput('advisor', 'opus');
+      setOutput('skip_bots', 'a[bot]\nb[bot]');
+      setOutput('execution-file', '');
+      setOutput('advisor', 'sonnet');
+    } finally {
+      process.env.GITHUB_OUTPUT = saved;
+    }
+    expect(out.read()).toEqual({
+      advisor: 'sonnet',
+      skip_bots: 'a[bot]\nb[bot]',
+      'execution-file': '',
+    });
   });
 });
