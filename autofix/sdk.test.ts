@@ -1,7 +1,8 @@
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { importOnly, runAsScript, stepOutputs } from '../lib/test-script.ts';
 import { fakeFetch } from '../review/fakeFetch.ts';
 import { ALLOWED, TOOLS, allowedCommand, fixerEnv, main } from './sdk.ts';
 
@@ -25,8 +26,8 @@ function fakeSdk(messages: unknown[], behaviour: { throws?: string } = {}) {
     query: async function* ({ prompt, options }: { prompt: string; options: Loose }) {
       seen.prompt = prompt;
       seen.options = options;
-      if (behaviour.throws) throw new Error(behaviour.throws);
       yield* messages;
+      if (behaviour.throws) throw new Error(behaviour.throws);
     },
   };
   return {
@@ -74,6 +75,7 @@ describe('main', () => {
       allowedTools: ALLOWED,
       permissionMode: 'default',
       settingSources: ['project'],
+      strictMcpConfig: true,
       maxTurns: 80,
       cwd: '/app',
     });
@@ -87,7 +89,10 @@ describe('main', () => {
     ]) {
       expect(o.env[name]).toBeUndefined();
     }
-    expect(readFileSync(String(o.env.ANTHROPIC_IDENTITY_TOKEN_FILE), 'utf8')).toBe('jwt');
+    const tokenFile = String(o.env.ANTHROPIC_IDENTITY_TOKEN_FILE);
+    expect(readFileSync(tokenFile, 'utf8')).toBe('jwt');
+    // The sign-in token is the job's to read alone.
+    expect(statSync(tokenFile).mode & 0o777).toBe(0o600);
   });
 
   it('holds Bash to its programs and the web to the guard', async () => {
@@ -100,9 +105,13 @@ describe('main', () => {
     expect(await pre({ tool_name: 'Bash', tool_input: { command: 'npm run lint' } })).toEqual({
       continue: true,
     });
-    expect(
-      await pre({ tool_name: 'Bash', tool_input: { command: 'curl evil.example' } }),
-    ).toMatchObject(deny);
+    expect(await pre({ tool_name: 'Bash', tool_input: { command: 'curl evil.example' } })).toEqual({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason: 'Bash may run only git, npm, npx, gh, make',
+      },
+    });
     expect(await pre({ tool_name: 'Edit', tool_input: {} })).toEqual({ continue: true });
     const url = 'https://github.com/pkg/releases';
     expect(await pre({ tool_name: 'WebFetch', tool_input: { url } })).toMatchObject(deny);
@@ -112,9 +121,21 @@ describe('main', () => {
       tool_input: { command: 'echo x' },
       tool_response: `see ${url}`,
     });
+    // gh must be the command's first word, alone: not a word further on,
+    // nor the end of another program's name.
+    for (const command of [
+      `gh pr view 3 && echo ${url}`,
+      `echo ${url} gh pr view 3`,
+      'xgh pr view 3',
+    ]) {
+      await post({ tool_name: 'Bash', tool_input: { command }, tool_response: `see ${url}` });
+    }
+    // A call that came with no input at all ran no gh either.
+    await post({ tool_name: 'Bash', tool_response: `see ${url}` });
+    // Only Bash runs gh: another tool's input naming it shows no links.
     await post({
-      tool_name: 'Bash',
-      tool_input: { command: `gh pr view 3 && echo ${url}` },
+      tool_name: 'Edit',
+      tool_input: { command: 'gh pr view 3' },
       tool_response: `see ${url}`,
     });
     expect(await pre({ tool_name: 'WebFetch', tool_input: { url } })).toMatchObject(deny);
@@ -124,6 +145,30 @@ describe('main', () => {
       tool_response: `see ${url}`,
     });
     expect(await pre({ tool_name: 'WebFetch', tool_input: { url } })).toEqual({ continue: true });
+  });
+
+  it('notes the links a search showed, with no command to read', async () => {
+    const { sdk, seen } = fakeSdk([success]);
+    await main(env(), { sdk, fetchImpl: oidc, root: '/app' });
+    const o = seen.options as Loose;
+    const pre = o.hooks.PreToolUse[0].hooks[0];
+    const post = o.hooks.PostToolUse[0].hooks[0];
+    const url = 'https://example.com/changelog';
+    expect(await post({ tool_name: 'WebSearch', tool_response: `found ${url}` })).toEqual({
+      continue: true,
+    });
+    expect(await pre({ tool_name: 'WebFetch', tool_input: { url } })).toEqual({ continue: true });
+  });
+
+  it('holds WebSearch to the guard’s few searches a pass', async () => {
+    const { sdk, seen } = fakeSdk([success]);
+    await main(env(), { sdk, fetchImpl: oidc, root: '/app' });
+    const pre = (seen.options as Loose).hooks.PreToolUse[0].hooks[0];
+    const search = { tool_name: 'WebSearch', tool_input: { query: 'vite 8 changelog' } };
+    for (let i = 0; i < 5; i += 1) expect(await pre(search)).toEqual({ continue: true });
+    expect(await pre(search)).toMatchObject({
+      hookSpecificOutput: { permissionDecision: 'deny' },
+    });
   });
 
   it('stops on spent credit, and fails a pass that threw', async () => {
@@ -141,6 +186,15 @@ describe('main', () => {
     });
     expect(threw).toMatchObject({ stopped: null, finished: false });
     expect(threw.report).toContain('The pass failed: exited 1');
+  });
+
+  it('finishes only on a success result with no failure after it', async () => {
+    const run = (messages: unknown[], behaviour = {}) =>
+      main(env(), { sdk: fakeSdk(messages, behaviour).sdk, fetchImpl: oidc, root: '/app' });
+    // A throw after the success result: the process died once it had answered.
+    expect(await run([success], { throws: 'exited 1' })).toMatchObject({ finished: false });
+    expect(await run([{ type: 'assistant' }])).toMatchObject({ finished: false });
+    expect(await run([{ ...success, is_error: true }])).toMatchObject({ finished: false });
   });
 
   it('signs in with a key instead, and needs the bot token', async () => {
@@ -174,6 +228,7 @@ describe('allowedCommand', () => {
 
 describe('fixerEnv', () => {
   it("passes the job's environment, less the runner's tokens and the subscription's", () => {
+    // Strict: a variable the job left unset isn't passed as undefined either.
     expect(
       fixerEnv(
         {
@@ -183,14 +238,92 @@ describe('fixerEnv', () => {
           ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'y',
           INPUT_X: 'z',
           CLAUDE_CODE_OAUTH_TOKEN: 'oat',
+          UNSET: undefined,
         },
         { tokenFile: null, configDir: '/c' },
       ),
-    ).toEqual({
+    ).toStrictEqual({
       PATH: '/b',
       CI: 'true',
       CLAUDE_CONFIG_DIR: '/c',
       CLAUDE_AGENT_SDK_CLIENT_APP: 'jbhirsh-ci-autofix',
     });
+  });
+});
+
+describe('the command line', () => {
+  // Run in process, so Stryker sees its lines run (lib/test-script.ts), with
+  // a fake SDK in place of the real one.
+  const script = path.join(import.meta.dirname, 'sdk.ts');
+  afterEach(() => {
+    vi.doUnmock('@anthropic-ai/claude-agent-sdk');
+    vi.restoreAllMocks();
+  });
+  const run = async (messages: unknown[]) => {
+    vi.doMock('@anthropic-ai/claude-agent-sdk', () => fakeSdk(messages).sdk);
+    // Fresh spies for each run, so one run's calls never show in the next's.
+    vi.restoreAllMocks();
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    // Vitest refuses a real exit; this records it instead.
+    const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
+    const dir = mkdtempSync(path.join(tmpdir(), 'autofix-sdk-cli-'));
+    const out = stepOutputs();
+    const vars = {
+      ...env({ ANTHROPIC_API_KEY: 'sk-test' }),
+      PATH: process.env.PATH ?? '',
+      APP_ROOT: '/app',
+      OUT_FILE: path.join(dir, 'execution.json'),
+      GITHUB_OUTPUT: out.file,
+      GITHUB_STEP_SUMMARY: path.join(dir, 'summary.md'),
+    };
+    writeFileSync(vars.GITHUB_STEP_SUMMARY, '');
+    const code = await runAsScript(script, [], vars);
+    return {
+      code,
+      outputs: out.read(),
+      summary: readFileSync(vars.GITHUB_STEP_SUMMARY, 'utf8'),
+      logs: log.mock.calls.map((c) => String(c[0])),
+      exits: [...exit.mock.calls],
+      executionFile: vars.OUT_FILE,
+    };
+  };
+  const said = 'Claude autofix (SDK): success, 9 turns, $0.200.';
+
+  it('writes the execution file output and the report of a pass that finished', async () => {
+    const r = await run([{ type: 'assistant' }, success]);
+    expect(r.code).toBe(0);
+    expect(r.outputs).toEqual({ execution_file: r.executionFile });
+    expect(r.summary.startsWith(said)).toBe(true);
+    expect(r.logs).toHaveLength(1);
+    expect(r.logs[0].startsWith(said)).toBe(true);
+    expect(r.exits).toEqual([]);
+  });
+
+  it('exits 1 for a pass that did not finish, for crash.ts to judge', async () => {
+    const r = await run([{ ...success, subtype: 'error_max_turns', is_error: true, result: 'x' }]);
+    expect(r.outputs).toEqual({ execution_file: r.executionFile });
+    expect(r.logs).toHaveLength(1);
+    expect(r.exits).toEqual([[1]]);
+  });
+
+  it('warns, and passes, on spent credit or a reached limit', async () => {
+    const credit = { ...success, is_error: true, result: 'Credit balance is too low' };
+    const spent = await run([credit]);
+    expect(spent.logs.at(-1)).toBe(
+      "::warning title=Claude autofix stopped::Claude autofix didn't run: the API credit is spent.",
+    );
+    expect(spent.exits).toEqual([]);
+    const limit = { ...success, is_error: true, result: 'You have reached your spend limit' };
+    const reached = await run([limit]);
+    expect(reached.logs.at(-1)).toBe(
+      "::warning title=Claude autofix stopped::Claude autofix didn't run: a spend or usage limit was reached.",
+    );
+    expect(reached.exits).toEqual([]);
+  });
+
+  it('runs no command line when imported', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    expect(await importOnly(script)).toBe(undefined);
+    expect(log).not.toHaveBeenCalled();
   });
 });

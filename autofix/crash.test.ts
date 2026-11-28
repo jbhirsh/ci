@@ -1,4 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { importOnly, runAsScript, stepOutputs } from '../lib/test-script.ts';
 import { crashed, failedBody, main, markerFor, releasedBody } from './crash.ts';
 import type { Io } from './crash.ts';
 
@@ -40,6 +51,13 @@ describe('crashed', () => {
   });
 });
 
+describe('markerFor', () => {
+  it("names each fixer's marker as action.yml counts it", () => {
+    expect(markerFor('ci', SHA)).toBe(`<!-- autofix-ci:${SHA} -->`);
+    expect(markerFor('review', SHA)).toBe(`<!-- autofix-review-head:${SHA} -->`);
+  });
+});
+
 describe('releasedBody', () => {
   it('rewrites the CI marker so no count matches it, keeping one footer', () => {
     const body = `${markerFor('ci', SHA)}\nAutofix is looking at the failed checks on 0123456: ci. Attempt 1 of 2.${FOOTER}`;
@@ -56,13 +74,37 @@ describe('releasedBody', () => {
     expect(out).not.toMatch(/autofix-review-head:/);
     expect(out).toContain(`<!-- autofix-review-crashed:${SHA} -->`);
   });
+  it('drops the round marker on a line of its own, or with the head marker right after it', () => {
+    const said = `Round 1 of 2.${FOOTER}`;
+    const released = `<!-- autofix-review-crashed:${SHA} -->\nRound 1 of 2.`;
+    for (const body of [
+      `<!-- autofix-review-round -->\n${markerFor('review', SHA)}\n${said}`,
+      `<!-- autofix-review-round -->\r\n${markerFor('review', SHA)}\n${said}`,
+    ]) {
+      expect(releasedBody(body, 'review', SHA, URL).startsWith(`${released}\n\n`)).toBe(true);
+    }
+    const joined = `<!-- autofix-review-round -->${markerFor('review', SHA)}\n${said}`;
+    expect(releasedBody(joined, 'review', SHA, URL).startsWith(released)).toBe(true);
+  });
+  it('rewrites the marker everywhere it appears', () => {
+    const body = `${markerFor('ci', SHA)}\nAttempt 1 of 2. ${markerFor('ci', SHA)}${FOOTER}`;
+    expect(releasedBody(body, 'ci', SHA, URL)).not.toContain(markerFor('ci', SHA));
+  });
+  it('keeps one footer when the body came back without its last newline', () => {
+    const body = `${markerFor('ci', SHA)}\nAttempt 1 of 2.${FOOTER.trimEnd()}`;
+    expect(releasedBody(body, 'ci', SHA, URL)).toBe(
+      `<!-- autofix-ci-crashed:${SHA} -->\nAttempt 1 of 2.\n\nClaude never got to work, twice ([run](${URL})), so this attempt doesn't count. Re-running that job tries again.${FOOTER}`,
+    );
+  });
 });
 
 describe('failedBody', () => {
   it('names the fixer, the head and the run', () => {
     expect(failedBody('ci', SHA, URL)).toContain('the failed checks on 0123456');
     expect(failedBody('review', SHA, URL)).toContain('the review threads');
-    expect(failedBody('ci', SHA, URL)).toContain(URL);
+    expect(failedBody('ci', SHA, URL)).toBe(
+      `Autofix's attempt at the failed checks on 0123456 stopped before it pushed a fix ([run](${URL})). It needs a person.${FOOTER}`,
+    );
   });
 });
 
@@ -113,9 +155,12 @@ describe('main retry', () => {
   });
   it('reports, and does not retry, a run that failed', () => {
     const { io, outputs, calls } = fakeIo({ file: ran });
-    main(['retry'], ENV, io);
+    expect(main(['retry'], ENV, io)).toEqual({
+      log: 'Claude ran and failed: that was the attempt',
+      fail: false,
+    });
     expect(outputs).toEqual({ retry: 'false', report: 'true' });
-    expect(calls).not.toContainEqual(expect.stringMatching(/^reset/));
+    expect(calls).toEqual(['read /tmp/x.json']);
   });
   it('leaves a fixer that pushed to the runs on its new head', () => {
     const { io, outputs, calls } = fakeIo({ head: NEW });
@@ -152,9 +197,11 @@ describe('main report', () => {
     expect(() => main(['report', 'ci'], ENV, io)).toThrow('no marker comment');
   });
   it('does nothing, and fails nothing, for a fixer that pushed', () => {
-    const { io, calls } = fakeIo({ head: NEW });
+    const { io, outputs, calls } = fakeIo({ head: NEW });
     expect(main(['report', 'review'], ENV, io).fail).toBe(false);
     expect(calls).toEqual([]);
+    // The outputs are the retry step's: a report sets none.
+    expect(outputs).toEqual({});
   });
 });
 
@@ -163,6 +210,133 @@ describe('main usage', () => {
     const { io } = fakeIo();
     expect(() => main(['nope'], ENV, io)).toThrow('usage');
     expect(() => main(['report', 'x'], ENV, io)).toThrow('usage');
+    expect(() => main(['nope', 'ci'], ENV, io)).toThrow('usage');
     expect(() => main(['retry'], { ...ENV, PR: '' }, io)).toThrow('PR is not set');
+  });
+});
+
+describe('the command line', () => {
+  // Run in process, so Stryker sees its lines run (lib/test-script.ts), with
+  // gh and git on PATH as fakes that log what they were asked.
+  const script = path.join(import.meta.dirname, 'crash.ts');
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+  const run = async (
+    args: string[],
+    { head = SHA, file = null as string | null, pages = [] as unknown[][] } = {},
+  ) => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'autofix-crash-cli-'));
+    const bin = path.join(dir, 'bin');
+    mkdirSync(bin);
+    const fake = (name: string, body: string) => {
+      writeFileSync(path.join(bin, name), `#!/bin/sh\necho "${name} $*" >> "$FAKE_LOG"\n${body}`);
+      chmodSync(path.join(bin, name), 0o755);
+    };
+    fake(
+      'gh',
+      [
+        'case "$*" in',
+        '  *--jq*) echo "$FAKE_HEAD" ;;',
+        '  *--slurp*) cat "$FAKE_PAGES" ;;',
+        '  *-) cat >> "$FAKE_LOG"; echo >> "$FAKE_LOG" ;;',
+        'esac',
+        '',
+      ].join('\n'),
+    );
+    fake('git', '');
+    const out = stepOutputs();
+    const executionFile = path.join(dir, 'execution.json');
+    if (file !== null) writeFileSync(executionFile, file);
+    const vars = {
+      ...ENV,
+      PATH: `${bin}${path.delimiter}${process.env.PATH}`,
+      EXECUTION_FILE: executionFile,
+      GITHUB_OUTPUT: out.file,
+      FAKE_LOG: path.join(dir, 'log'),
+      FAKE_HEAD: head,
+      FAKE_PAGES: path.join(dir, 'pages.json'),
+    };
+    writeFileSync(vars.FAKE_LOG, '');
+    writeFileSync(vars.FAKE_PAGES, JSON.stringify(pages));
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const code = await runAsScript(script, args, vars);
+    return {
+      code,
+      outputs: out.read(),
+      calls: readFileSync(vars.FAKE_LOG, 'utf8'),
+      logs: log.mock.calls.map((c) => String(c[0])),
+      fileLeft: existsSync(executionFile),
+    };
+  };
+  const headCall = `gh api repos/jbhirsh/app/pulls/7 --jq .head.sha`;
+
+  it('retries a crash from a clean head, removing its file', async () => {
+    const r = await run(['retry'], { file: '[]' });
+    expect(r).toEqual({
+      code: 0,
+      outputs: { retry: 'true', report: 'false' },
+      calls: `${headCall}\ngit reset --hard ${SHA}\ngit clean -ffd\n`,
+      logs: ['Claude never got to work: trying once more'],
+      fileLeft: false,
+    });
+  });
+
+  it('retries a crash that left no file at all', async () => {
+    const r = await run(['retry']);
+    expect(r.code).toBe(0);
+    expect(r.outputs).toEqual({ retry: 'true', report: 'false' });
+  });
+
+  it('reads the file a run left, and reports it rather than retrying', async () => {
+    const r = await run(['retry'], { file: ran });
+    expect(r).toMatchObject({
+      code: 0,
+      outputs: { retry: 'false', report: 'true' },
+      calls: `${headCall}\n`,
+      fileLeft: true,
+    });
+  });
+
+  it('leaves a fixer that pushed to its new head', async () => {
+    const r = await run(['retry'], { head: NEW });
+    expect(r.outputs).toEqual({ retry: 'false', report: 'false' });
+    expect(r.logs).toEqual([`The fixer pushed ${NEW} before failing; the runs on it carry on`]);
+  });
+
+  it('comments on a run that failed, and exits 1', async () => {
+    const r = await run(['report', 'review'], { file: ran });
+    expect(r.code).toBe(1);
+    // What gh read on stdin, then the fake's own newline.
+    expect(r.calls).toBe(
+      `${headCall}\ngh pr comment 7 --repo jbhirsh/app --body-file -\n${failedBody('review', SHA, URL)}\n`,
+    );
+    expect(r.logs).toEqual(['Claude ran and failed: commented']);
+  });
+
+  it("releases the bot's marker, from any page of the comments, and exits 1", async () => {
+    const body = `${markerFor('ci', SHA)}\nAttempt 1 of 2.${FOOTER}`;
+    const r = await run(['report', 'ci'], {
+      pages: [
+        [{ id: 1, user: { login: 'someone' }, body }],
+        [{ id: 2, user: { login: 'github-actions[bot]' }, body }],
+      ],
+    });
+    expect(r.code).toBe(1);
+    expect(r.calls).toBe(
+      [
+        headCall,
+        'gh api --paginate --slurp repos/jbhirsh/app/issues/7/comments',
+        'gh api -X PATCH repos/jbhirsh/app/issues/comments/2 -F body=@-',
+        `${releasedBody(body, 'ci', SHA, URL)}\n`,
+      ].join('\n'),
+    );
+    expect(r.logs).toEqual(['Claude never got to work, twice: released the marker']);
+  });
+
+  it('runs no command line when imported', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    expect(await importOnly(script)).toBe(undefined);
+    expect(log).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { importOnly, runAsScript, stepOutputs } from '../lib/test-script.ts';
 import { testApp } from '../review/testApp.ts';
 import { autofixSettings, DEFAULT_CANNOT_RUN, DEFAULT_CHECKS } from './settings.ts';
 
@@ -32,7 +35,18 @@ describe('autofixSettings', () => {
     ).toEqual({
       'PR pictures': 'pictures',
     });
-    for (const exempt of [['PR pictures'], { 'PR pictures': ' ' }, null]) {
+    for (const exempt of [
+      ['PR pictures'],
+      { 'PR pictures': ' ' },
+      null,
+      // A string's characters are strings too, and a number has no values:
+      // each is refused by its type.
+      'pictures',
+      3,
+      // Every reason, not only one, and each a string.
+      { 'PR pictures': 'pictures', Docs: '' },
+      { 'PR pictures': 3 },
+    ]) {
       expect(() => autofixSettings({ root: app({ exempt }) })).toThrow('"autofix.exempt" must map');
     }
   });
@@ -52,5 +66,34 @@ describe('autofixSettings', () => {
       expect(() => autofixSettings({ root: app({ engine }) })).toThrow('"autofix.engine"');
     }
     expect(() => autofixSettings({ root: app({ advisor: 'Opus!' }) })).toThrow('"autofix.advisor"');
+  });
+});
+
+describe('the command line', () => {
+  // Run in process, so Stryker sees its lines run (lib/test-script.ts).
+  const script = path.join(import.meta.dirname, 'settings.ts');
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+  const run = async (root: string, configRef: string) => {
+    const out = stepOutputs();
+    const env = { PATH: process.env.PATH, APP_ROOT: root, CONFIG_REF: configRef };
+    const code = await runAsScript(script, [], { ...env, GITHUB_OUTPUT: out.file });
+    return { code, outputs: out.read() };
+  };
+
+  it('writes the advisor as read from CONFIG_REF, or from the checkout without one', async () => {
+    const root = app({ advisor: 'opus' });
+    // The working tree differs from origin/main, so each run shows which it read.
+    writeFileSync(path.join(root, '.github/ci.json'), '{"autofix": {}}');
+    expect(await run(root, 'origin/main')).toEqual({ code: 0, outputs: { advisor: 'opus' } });
+    expect(await run(root, '')).toEqual({ code: 0, outputs: { advisor: '' } });
+  });
+
+  it('runs no command line when imported', async () => {
+    // With no GITHUB_OUTPUT (the tests' own), setOutput would print its line.
+    const write = vi.spyOn(process.stdout, 'write');
+    expect(await importOnly(script)).toBe(undefined);
+    expect(write).not.toHaveBeenCalledWith(expect.stringContaining('advisor='));
   });
 });

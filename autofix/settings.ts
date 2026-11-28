@@ -106,9 +106,7 @@ export function autofixSettings(where: { root: string; ref?: string }): AutofixS
   };
 }
 
-/* c8 ignore start: the CLI's lines, run by action.yml */
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const settings = autofixSettings({ root: appRoot(), ref: process.env.CONFIG_REF || undefined });
   setOutput('advisor', settings.advisor ?? '');
 }
-/* c8 ignore stop */

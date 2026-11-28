@@ -166,7 +166,6 @@ export function main(
   return { log: 'Claude never got to work, twice: released the marker', fail: true };
 }
 
-/* c8 ignore start: the CLI's lines, run by action.yml */
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const run: (cmd: string, args: string[], input?: string) => string = (cmd, args, input) =>
     execFileSync(cmd, args, { encoding: 'utf8', input, maxBuffer: 64 * 1024 * 1024 });
@@ -208,4 +207,3 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   console.log(log);
   if (fail) process.exitCode = 1;
 }
-/* c8 ignore stop */
