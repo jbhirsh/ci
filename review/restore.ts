@@ -2,17 +2,19 @@
 // before the review (sdk.ts), which loads them
 // (`settingSources: ["project"]`). A PR can't then rewrite what its own
 // reviewer is told, or what it may do: every CLAUDE.md and CLAUDE.local.md,
-// at any depth, and everything under a `.claude/` folder, is made as the
+// at any depth, and every `.claude` and everything under one, is made as the
 // base holds it, and one the PR adds is removed. What the PR changes in
 // them is still in its diff, which the review reads.
 //
 // A PR could make one of these paths, or a folder above one, a symlink, so
 // that writing the base's copy overwrote a file elsewhere (this action's own
-// scripts, say). Every path is written through real folders only: a symlink
-// on the way is removed first, and the file itself is replaced, never
-// written through. A base CLAUDE.md's `@` imports are restored only where
-// they name such a file (this repo's `@claude-rules/CLAUDE.md` does); no
-// app imports anything else today.
+// scripts, say), or a `.claude` a symlink to a folder of its own settings,
+// which git lists as the link alone. Every path is written through real
+// folders only: whatever stands on the way where a folder belongs (a
+// symlink, or a file) is removed first, and the file itself is replaced,
+// never written through. A base CLAUDE.md's `@` imports are restored only
+// where they name such a file (this repo's `@claude-rules/CLAUDE.md` does);
+// no app imports anything else today.
 //
 // CLI: `node restore.ts`, run from the app's checkout, with BASE_REF.
 
@@ -23,14 +25,13 @@ import { pathToFileURL } from 'node:url';
 import { appRoot } from '../lib/app.ts';
 
 /**
- * Whether a repo path is Claude's: instructions or settings.
+ * Whether a repo path is Claude's: instructions or settings, or a `.claude`
+ * itself (a symlink git lists as one path).
  */
 export function isClaudeFile(file: string): boolean {
   const parts = file.split('/');
   const name = parts[parts.length - 1];
-  return (
-    name === 'CLAUDE.md' || name === 'CLAUDE.local.md' || parts.slice(0, -1).includes('.claude')
-  );
+  return name === 'CLAUDE.md' || name === 'CLAUDE.local.md' || parts.includes('.claude');
 }
 
 function git(root: string, args: string[]): string {
@@ -42,11 +43,12 @@ function git(root: string, args: string[]): string {
 }
 
 /**
- * Whether a path exists as a symlink (not followed).
+ * Whether something other than a real folder (a symlink, not followed, or a
+ * file) stands at a path.
  */
-function isLink(p: string): boolean {
+function inTheWay(p: string): boolean {
   try {
-    return lstatSync(p).isSymbolicLink();
+    return !lstatSync(p).isDirectory();
   } catch {
     return false;
   }
@@ -54,7 +56,7 @@ function isLink(p: string): boolean {
 
 /**
  * The real folder holding a repo path, made through real folders only: a
- * symlink on the way is removed and a folder made in its place.
+ * symlink or a file on the way is removed and a folder made in its place.
  *
  * @returns the file's absolute path
  */
@@ -63,7 +65,7 @@ function realPathFor(root: string, file: string): string {
   let dir = root;
   for (const part of parts.slice(0, -1)) {
     dir = path.join(dir, part);
-    if (isLink(dir)) rmSync(dir);
+    if (inTheWay(dir)) rmSync(dir);
     mkdirSync(dir, { recursive: true });
   }
   return path.join(dir, parts[parts.length - 1]);
@@ -82,16 +84,18 @@ export function restoreFromBase({ root, base }: { root: string; base: string }):
   const inHead = list(['ls-files', '-z']);
   const restored = [];
   const removed = [];
+  // What the PR added goes first: a base file the PR made a folder (or a
+  // base folder it made a file) is then no longer in the way of its copy.
+  for (const file of inHead) {
+    if (inBase.has(file)) continue;
+    rmSync(realPathFor(root, file), { force: true, recursive: true });
+    removed.push(file);
+  }
   for (const file of inBase) {
     const target = realPathFor(root, file);
     rmSync(target, { force: true, recursive: true });
     writeFileSync(target, execFileSync('git', ['-C', root, 'show', `${ref}:${file}`]));
     restored.push(file);
-  }
-  for (const file of inHead) {
-    if (inBase.has(file)) continue;
-    rmSync(realPathFor(root, file), { force: true, recursive: true });
-    removed.push(file);
   }
   return { restored, removed };
 }
