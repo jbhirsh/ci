@@ -213,7 +213,7 @@ describe('testTrends', () => {
       shas[earlier.length],
       changed,
       () => 't.test.mjs',
-    ).get('T');
+    )[0];
 
   it('takes the usual time from the runs it passed in, and skips runs with no record', () => {
     expect(
@@ -266,6 +266,12 @@ describe('testTrends', () => {
     expect(trend([P, F, null, P], 'failed', 10, [], [null, null, edit, null, null])?.flaky).toBe(
       false,
     );
+    // An edit explains only the changes up to it, not the ones before the
+    // result it followed: P F P F, then P on a commit that edited the test.
+    expect(trend([P, F, P, F], 'passed', 10, [], [null, null, null, null, edit])).toMatchObject({
+      flaky: true,
+      edited: [4],
+    });
   });
 
   it('never calls a failed or skipped run slower, and times a skip as nothing', () => {

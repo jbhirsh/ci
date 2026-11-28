@@ -230,6 +230,15 @@ describe('buildModel', () => {
       { name: 'Summary', start: T0 + 60_000, seconds: 2, conclusion: 'running' },
     ];
     expect(buildModel(input({ steps })).steps.map((s) => s.name)).toEqual(['Test']);
+    const three = [
+      { name: 'Build', start: T0, seconds: 5, conclusion: 'success' },
+      { name: 'Test', start: T0 + 5000, seconds: 60, conclusion: 'success' },
+      { name: 'Summary', start: T0 + 65_000, seconds: 2, conclusion: 'running' },
+    ];
+    expect(buildModel(input({ steps: three })).steps.map((s) => [s.i, s.name])).toEqual([
+      [1, 'Build'],
+      [2, 'Test'],
+    ]);
   });
 
   it("links a run's report only while the Pages site keeps it, whether or not it had tests", () => {
@@ -272,7 +281,8 @@ describe('buildModel', () => {
         located: new Map(),
       }),
     );
-    expect(m.steps[0].start).toBe(0);
+    // Timed from the first step's start: Set up at 0, Test 3 s after it.
+    expect(m.steps.map((s) => s.start)).toEqual([0, 3]);
     expect(m.tests?.[0]).toMatchObject({ message: 'first line', path: '', line: 1, code: null });
     expect(m.run?.url).toBe('https://gh/run/9');
   });
