@@ -1,13 +1,58 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { testPng } from '../lib/test-pixels.ts';
+import { runAsScript } from '../lib/test-script.ts';
 import { gitHubIo, main, parseTarget } from './run.ts';
 import type { Api } from '../lib/comment.ts';
 import type { Handoff } from './review.ts';
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+/** An app checkout whose .github/ci.json has this visual-review key, made APP_ROOT. */
+function app(key: Record<string, unknown> = { workflow: 'v.yml', job: 'v', folders: ['f'] }) {
+  const root = mkdtempSync(path.join(tmpdir(), 'app-'));
+  mkdirSync(path.join(root, '.github'));
+  writeFileSync(path.join(root, '.github/ci.json'), JSON.stringify({ 'visual-review': key }));
+  vi.stubEnv('APP_ROOT', root);
+  return root;
+}
+
+/** A file for the step's outputs, made GITHUB_OUTPUT; returns a reader of one output. */
+function outputs() {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), 'output-')), 'out');
+  writeFileSync(file, '');
+  vi.stubEnv('GITHUB_OUTPUT', file);
+  return (name: string) =>
+    readFileSync(file, 'utf8').match(new RegExp(`^${name}<<(\\S+)\n([^]*?)\n\\1$`, 'm'))?.[2];
+}
+
+/** GraphQL's answer for PR 5, by its owner, as gh prints it. */
+const PULL = JSON.stringify({
+  data: {
+    repository: {
+      pullRequest: {
+        author: { login: 'jbhirsh', __typename: 'User' },
+        headRefName: 'claude/x',
+        body: '',
+        state: 'OPEN',
+        autoMergeRequest: null,
+        timelineItems: { nodes: [] },
+      },
+    },
+  },
 });
 
 describe('parseTarget', () => {
@@ -33,80 +78,182 @@ describe('parseTarget', () => {
   });
 });
 
+const PR5 = '{"kind":"pr","number":5,"run":1}';
+
+/** An api that answers every GET with the run's head and records each POST, route and body. */
+function failureApi() {
+  const posted: { route: string; body: unknown }[] = [];
+  const api: Api = (method, route, body) => {
+    if (method === 'POST') posted.push({ route, body });
+    return { head_sha: 'a'.repeat(40) };
+  };
+  return { api, posted };
+}
+
 describe('main', () => {
   it('needs the settings, and BOT_PR_TOKEN', () => {
     const none = mkdtempSync(path.join(tmpdir(), 'app-'));
     vi.stubEnv('APP_ROOT', none);
     expect(() => main({})).toThrow(/no visual-review key/);
-    const root = mkdtempSync(path.join(tmpdir(), 'app-'));
-    mkdirSync(path.join(root, '.github'));
-    writeFileSync(
-      path.join(root, '.github/ci.json'),
-      JSON.stringify({ 'visual-review': { workflow: 'v.yml', job: 'v', folders: ['f'] } }),
+    app();
+    const { api, posted } = failureApi();
+    expect(() => main({ GITHUB_REPOSITORY: 'a/b', TARGET: PR5 }, { api })).toThrow(
+      /BOT_PR_TOKEN is missing/,
     );
-    vi.stubEnv('APP_ROOT', root);
-    const posted: unknown[] = [];
-    const api: Api = (method, route, body) => {
-      if (method === 'POST') posted.push(body);
-      return { head_sha: 'a'.repeat(40) };
-    };
-    expect(() =>
-      main({ GITHUB_REPOSITORY: 'a/b', TARGET: '{"kind":"pr","number":5,"run":1}' }, { api }),
-    ).toThrow(/BOT_PR_TOKEN is missing/);
     // The required check says why, rather than never reporting.
     expect(posted).toEqual([
       {
-        state: 'failure',
-        context: 'Visual changes',
-        description: expect.stringMatching(/^Visual review failed: BOT_PR_TOKEN is missing/),
+        route: `repos/a/b/statuses/${'a'.repeat(40)}`,
+        body: {
+          state: 'failure',
+          context: 'Visual changes',
+          description: expect.stringMatching(/^Visual review failed: BOT_PR_TOKEN is missing/),
+        },
       },
     ]);
     expect(() =>
       main(
-        {
-          GITHUB_REPOSITORY: 'a/b',
-          UPLOAD_TOKEN: 'bot',
-          TARGET: '{"kind":"pr","number":5,"run":1}',
-        },
+        { GITHUB_REPOSITORY: 'a/b', UPLOAD_TOKEN: 'bot', TARGET: PR5 },
         { api, gh: () => 'jbhirsh\n' },
       ),
     ).toThrow(/HANDOFF_DIR is missing/);
   });
+
+  it("refuses a BOT_PR_TOKEN whose account gh can't name", () => {
+    app();
+    const { api } = failureApi();
+    expect(() =>
+      main(
+        { GITHUB_REPOSITORY: 'a/b', UPLOAD_TOKEN: 'bot', HANDOFF_DIR: '/h', TARGET: PR5 },
+        { api, gh: () => '  \n' },
+      ),
+    ).toThrow("BOT_PR_TOKEN's account couldn't be read");
+  });
+
   it('keeps the first error when posting the failure status fails too', () => {
-    const root = mkdtempSync(path.join(tmpdir(), 'app-'));
-    mkdirSync(path.join(root, '.github'));
-    writeFileSync(
-      path.join(root, '.github/ci.json'),
-      JSON.stringify({ 'visual-review': { workflow: 'v.yml', job: 'v', folders: ['f'] } }),
-    );
-    vi.stubEnv('APP_ROOT', root);
+    app();
     const warn = vi.spyOn(console, 'error').mockImplementation(() => {});
     const api: Api = () => {
       throw new Error('HTTP 502');
     };
-    expect(() =>
-      main({ GITHUB_REPOSITORY: 'a/b', TARGET: '{"kind":"pr","number":5,"run":1}' }, { api }),
-    ).toThrow(/BOT_PR_TOKEN is missing/);
+    expect(() => main({ GITHUB_REPOSITORY: 'a/b', TARGET: PR5 }, { api })).toThrow(
+      /BOT_PR_TOKEN is missing/,
+    );
     expect(warn).toHaveBeenCalledWith(
       expect.stringMatching(/Couldn't post the failure status.*502/),
     );
-    warn.mockRestore();
+  });
+
+  it('posts no status for a mockup on an issue, which has no check to report', () => {
+    app();
+    const { api, posted } = failureApi();
+    expect(() =>
+      main({ GITHUB_REPOSITORY: 'a/b', TARGET: '{"kind":"issue","number":9,"run":1}' }, { api }),
+    ).toThrow(/BOT_PR_TOKEN is missing/);
+    expect(posted).toEqual([]);
+  });
+
+  it('says why on one line, cut to the 140 characters a status holds', () => {
+    app();
+    const prefix = 'Visual review failed: ';
+    /** The status posted when gh fails with this message. */
+    const described = (message: string) => {
+      const { api, posted } = failureApi();
+      const gh = () => {
+        throw new Error(message);
+      };
+      expect(() =>
+        main(
+          { GITHUB_REPOSITORY: 'a/b', UPLOAD_TOKEN: 'bot', HANDOFF_DIR: '/h', TARGET: PR5 },
+          { api, gh },
+        ),
+      ).toThrow(message);
+      return (posted[0].body as { description: string }).description;
+    };
+    expect(described('gh failed:\n  HTTP 401\tBad  credentials')).toBe(
+      `${prefix}gh failed: HTTP 401 Bad credentials`,
+    );
+    // Digits, so the cut shows which end it keeps.
+    const fits = '0123456789'.repeat(12).slice(0, 140 - prefix.length);
+    expect(described(fits)).toBe(`${prefix}${fits}`);
+    expect(described(`${fits}y`)).toBe(`${prefix}${fits.slice(0, -1)}…`);
+    expect(described('z'.repeat(300))).toBe(`${prefix}${'z'.repeat(139 - prefix.length)}…`);
   });
 });
 
+const HEAD = 'a'.repeat(40);
+const BASE = 'b'.repeat(40);
+const MB = 'c'.repeat(40);
+const REPO = 'jbhirsh/app';
+
+/**
+ * GitHub for a review of PR 5 whose run 1 changed a screen against main's
+ * run 2, on a repository whose main branch is `trunk`: the routes the review
+ * reads, and gh's GraphQL and artifact downloads (shots and their manifest
+ * written where it is asked to put them). Records every call.
+ */
+function changedScreen() {
+  const routes: Record<string, unknown> = {
+    [`GET repos/${REPO}/actions/runs/1`]: { id: 1, head_sha: HEAD, conclusion: 'success' },
+    [`GET repos/${REPO}/actions/runs/1/artifacts?name=visual-shots&per_page=100&page=1`]: {
+      artifacts: [{ expired: false }],
+    },
+    [`GET repos/${REPO}/actions/runs/2/artifacts?name=visual-shots&per_page=100&page=1`]: {
+      artifacts: [{ expired: false }],
+    },
+    [`GET repos/${REPO}/pulls/5`]: { head: { sha: HEAD }, body: 'Mine.' },
+    [`GET repos/${REPO}/pulls/5/commits?per_page=100&page=1`]: [{ sha: HEAD }],
+    [`GET repos/${REPO}/compare/${BASE}...trunk`]: { status: 'ahead' },
+    [`GET repos/${REPO}/compare/trunk...${HEAD}`]: { merge_base_commit: { sha: MB } },
+    [`GET repos/${REPO}/compare/${MB}...${BASE}`]: { status: 'ahead' },
+    [`GET repos/${REPO}/actions/workflows/visual.yml/runs?event=push&branch=trunk&head_sha=${BASE}&per_page=10`]:
+      { workflow_runs: [{ id: 2, status: 'completed' }] },
+    [`GET repos/${REPO}/issues/5/comments?per_page=100&page=1`]: [],
+    [`GET repos/${REPO}/commits/${HEAD}/statuses?per_page=100&page=1`]: [],
+    [`POST repos/${REPO}/statuses/${HEAD}`]: {},
+  };
+  const posted: unknown[] = [];
+  const api: Api = (method, route, body) => {
+    const key = `${method} ${route}`;
+    if (!(key in routes)) throw new Error(`unexpected ${key}`);
+    if (method === 'POST') posted.push(body);
+    return routes[key];
+  };
+  const shots: Record<string, Buffer> = { '1': testPng(10, 10, 5), '2': testPng() };
+  const calls: [string, string[]][] = [];
+  const gh = (token: string, args: string[]) => {
+    calls.push([token, args]);
+    if (args[1] === 'user') return 'jbhirsh\n';
+    if (args[1] === 'graphql') return PULL;
+    if (args[0] === 'run' && args[1] === 'download') {
+      const dir = args[args.length - 1];
+      mkdirSync(path.join(dir, 'shots'), { recursive: true });
+      writeFileSync(path.join(dir, 'shots/a.png'), shots[args[2]]);
+      const manifest = {
+        version: 1,
+        sha: HEAD,
+        base: BASE,
+        event: 'pull_request',
+        mockupIssue: null,
+      };
+      if (args[2] === '1')
+        writeFileSync(path.join(dir, 'visual-shots.json'), JSON.stringify(manifest));
+      return '';
+    }
+    throw new Error(`unexpected gh ${args.join(' ')}`);
+  };
+  return { api, gh, calls, posted };
+}
+
 describe('main, against a fake gh', () => {
   it('wires each call to the right token and command', () => {
-    const root = mkdtempSync(path.join(tmpdir(), 'app-'));
-    mkdirSync(path.join(root, '.github'));
-    writeFileSync(
-      path.join(root, '.github/ci.json'),
-      JSON.stringify({ 'visual-review': { workflow: 'v.yml', job: 'v', folders: ['f'] } }),
-    );
-    vi.stubEnv('APP_ROOT', root);
+    app();
+    const output = outputs();
     const calls: [string, string[]][] = [];
     const gh = (token: string, args: string[]) => {
       calls.push([token, args]);
       if (args[1] === 'user') return 'jbhirsh\n';
+      if (args[1] === 'graphql') return PULL;
       return '';
     };
     const api: Api = (method, route) => {
@@ -124,24 +271,6 @@ describe('main, against a fake gh', () => {
       if (method === 'POST') return {};
       throw new Error(route);
     };
-    // A gh that answers GraphQL for the PR.
-    const withGraphql = (token: string, args: string[]) =>
-      args[1] === 'graphql'
-        ? JSON.stringify({
-            data: {
-              repository: {
-                pullRequest: {
-                  author: { login: 'jbhirsh', __typename: 'User' },
-                  headRefName: 'x',
-                  body: '',
-                  state: 'OPEN',
-                  autoMergeRequest: null,
-                  timelineItems: { nodes: [] },
-                },
-              },
-            },
-          })
-        : gh(token, args);
     expect(
       main(
         {
@@ -149,14 +278,129 @@ describe('main, against a fake gh', () => {
           GH_TOKEN: 'actions',
           UPLOAD_TOKEN: 'bot',
           UPLOAD_LOGIN: 'jbhirsh',
-          TARGET: '{"kind":"pr","number":5,"run":1}',
+          TARGET: PR5,
           HANDOFF_DIR: mkdtempSync(path.join(tmpdir(), 'handoff-')),
         },
-        { gh: withGraphql, api },
+        { gh, api },
       ),
     ).toBe(5);
     expect(calls[0]).toEqual(['bot', ['api', 'user', '--jq', '.login']]);
-    expect(calls.find(([, a]) => a[0] === 'run')).toEqual(undefined);
+    // BOT_PR_TOKEN reads only which account it is: the rest is the Actions
+    // token's GraphQL (the PR's facts and its earlier pushes), and no download.
+    const later = calls.slice(1).map(([token, args]) => [token, args[1]]);
+    expect(later.length).toBeGreaterThan(0);
+    expect(later).toEqual(later.map(() => ['actions', 'graphql']));
+    // No shots, so nothing to hand off.
+    expect(output('handoff')).toBe('false');
+  });
+
+  it('hands off what changed into HANDOFF_DIR, and says so', () => {
+    app({ workflow: 'visual.yml', job: 'visual', folders: ['shots'] });
+    const output = outputs();
+    const github = changedScreen();
+    const dir = path.join(mkdtempSync(path.join(tmpdir(), 'handoff-')), 'out');
+    expect(
+      main(
+        {
+          GITHUB_REPOSITORY: REPO,
+          GH_TOKEN: 'actions',
+          UPLOAD_TOKEN: 'bot',
+          OWNER: 'jbhirsh',
+          DEFAULT_BRANCH: 'trunk',
+          TARGET: PR5,
+          HANDOFF_DIR: dir,
+        },
+        { gh: github.gh, api: github.api },
+      ),
+    ).toBe(5);
+    const handoff = JSON.parse(readFileSync(path.join(dir, 'attach.json'), 'utf8')) as Handoff;
+    expect(handoff).toMatchObject({ version: 1, kind: 'pr', number: 5, head: HEAD, run: 1 });
+    expect(handoff.pictures.length).toBeGreaterThan(0);
+    for (const name of handoff.pictures) expect(existsSync(path.join(dir, name))).toBe(true);
+    expect(output('handoff')).toBe('true');
+    // The owner's own PR: the check passes, and the table says what changed.
+    expect(github.posted).toEqual([
+      {
+        state: 'success',
+        context: 'Visual changes',
+        description: expect.stringMatching(/^1 screen changed: see the table \[vr:\w+@\d+\]$/),
+      },
+    ]);
+    expect(github.calls.filter(([token]) => token !== 'actions')).toEqual([
+      ['bot', ['api', 'user', '--jq', '.login']],
+    ]);
+  });
+});
+
+describe('main, running gh itself', () => {
+  /**
+   * A gh first on PATH that names the account for BOT_PR_TOKEN and answers
+   * GraphQL for the Actions token, failing for any other token or command.
+   */
+  function fakeGh() {
+    const dir = mkdtempSync(path.join(tmpdir(), 'fake-gh-'));
+    const gh = path.join(dir, 'gh');
+    writeFileSync(
+      gh,
+      [
+        '#!/bin/sh',
+        'case "$GH_TOKEN $1 $2" in',
+        '  "bot api user") echo jbhirsh ;;',
+        `  "actions api graphql") cat <<'EOF'`,
+        PULL,
+        'EOF',
+        '    ;;',
+        '  *) echo "unexpected: $GH_TOKEN $*" >&2; exit 3 ;;',
+        'esac',
+        '',
+      ].join('\n'),
+    );
+    chmodSync(gh, 0o755);
+    vi.stubEnv('PATH', `${dir}${path.delimiter}${process.env.PATH}`);
+  }
+
+  it('runs gh with each token, reading what it prints', () => {
+    app();
+    fakeGh();
+    const output = outputs();
+    const api: Api = (method, route) => {
+      if (route.endsWith('/actions/runs/1')) {
+        return { id: 1, head_sha: HEAD, conclusion: 'success' };
+      }
+      if (route.includes('/artifacts')) return { artifacts: [] };
+      if (route.endsWith('/pulls/5')) return { head: { sha: HEAD }, body: '' };
+      if (route.includes('/pulls/5/commits')) return [];
+      if (route.includes('/statuses?')) return [];
+      if (route.includes('/comments')) return [];
+      if (method === 'POST') return {};
+      throw new Error(route);
+    };
+    expect(
+      main(
+        {
+          GITHUB_REPOSITORY: REPO,
+          GH_TOKEN: 'actions',
+          UPLOAD_TOKEN: 'bot',
+          TARGET: PR5,
+          HANDOFF_DIR: mkdtempSync(path.join(tmpdir(), 'handoff-')),
+        },
+        { api },
+      ),
+    ).toBe(5);
+    expect(output('handoff')).toBe('false');
+  });
+});
+
+describe('node visual-review/run.ts, in this process', () => {
+  // Its command line, run in process so coverage and Stryker see it
+  // (lib/test-script.ts): it runs main on the environment it is given.
+  it('runs the review on its environment', async () => {
+    await expect(
+      runAsScript(path.join(import.meta.dirname, 'run.ts'), [], {
+        APP_ROOT: app(),
+        TARGET: '{"kind":"x"}',
+      }),
+    ).rejects.toThrow(/not a review target/);
   });
 });
 
@@ -164,11 +408,19 @@ describe('gitHubIo', () => {
   let calls: [string, string[]][];
   let told: number;
   const dir = mkdtempSync(path.join(tmpdir(), 'handoff-'));
-  const io = (answer: (args: string[]) => string) => {
+  const io = (
+    answer: (args: string[]) => string,
+    env: Record<string, string> = {
+      OWNER: 'jbhirsh',
+      DEFAULT_BRANCH: 'trunk',
+      UPLOAD_LOGIN: 'jbhirsh',
+    },
+    handoffDir = path.join(dir, 'out'),
+  ) => {
     calls = [];
     told = 0;
     return gitHubIo({
-      env: { OWNER: 'jbhirsh', DEFAULT_BRANCH: 'trunk', UPLOAD_LOGIN: 'jbhirsh' },
+      env,
       repo: 'jbhirsh/app',
       token: 'actions',
       gh: (token, args) => {
@@ -181,7 +433,7 @@ describe('gitHubIo', () => {
           : route.includes('/runs/4/')
             ? { artifacts: [{ expired: true }] }
             : { artifacts: [] },
-      handoffDir: path.join(dir, 'out'),
+      handoffDir,
       handedOff: () => {
         told++;
       },
@@ -229,5 +481,46 @@ describe('gitHubIo', () => {
       return '';
     });
     expect(() => g.artifact(3, '/d')).toThrow(/502/);
+  });
+
+  it("names the owner OWNER says, else the repository's, and the default branch main when none is given", () => {
+    expect(io(() => '', { OWNER: 'someone' }).owner).toBe('someone');
+    const g = io(() => '', {});
+    expect([g.owner, g.main, g.uploader]).toEqual(['jbhirsh', 'main', '']);
+    // An event with no repository in its payload gives an empty default branch.
+    expect(io(() => '', { DEFAULT_BRANCH: '' }).main).toBe('main');
+  });
+
+  it('makes the hand-off folder, its parents too, and writes into it again', () => {
+    const deep = path.join(dir, 'a', 'b');
+    const g = io(() => '', undefined, deep);
+    const handoff = { version: 1, pictures: [] } as unknown as Handoff;
+    g.handoff(handoff, []);
+    g.handoff(handoff, [{ name: '02.png', bytes: Buffer.from('two') }]);
+    expect(readFileSync(path.join(deep, '02.png'), 'utf8')).toBe('two');
+    expect(JSON.parse(readFileSync(path.join(deep, 'attach.json'), 'utf8'))).toEqual(handoff);
+    expect(told).toBe(2);
+  });
+
+  it('turns auto-merge on through enable.ts, with the Actions token', () => {
+    const g = io((args) =>
+      args[1] === 'view'
+        ? JSON.stringify({
+            state: 'CLOSED',
+            author: { login: 'app/dependabot' },
+            headRefName: 'dependabot/npm_and_yarn/x',
+            autoMergeRequest: null,
+          })
+        : '',
+    );
+    expect(g.enable(7)).toMatch(/^#7: /);
+    expect(calls[0][0]).toBe('actions');
+    expect(calls[0][1].slice(0, 4)).toEqual(['pr', 'view', '7', '--repo']);
+    expect(calls[0][1][4]).toBe('jbhirsh/app');
+  });
+
+  it('tells the time in whole seconds', () => {
+    vi.useFakeTimers({ now: 1_700_000_000_999 });
+    expect(io(() => '').now()).toBe(1_700_000_000);
   });
 });

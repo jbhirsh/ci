@@ -51,6 +51,16 @@ describe('lines', () => {
     expect(mix.map(isMinor)).toEqual([false, false, false, false, true]);
   });
 
+  it('puts changes of the same size in the order of their names, whatever order they came in', () => {
+    const added = (file: string): Change => ({ file, kind: 'added', after: '' });
+    for (const list of [
+      [added('z.png'), added('a.png')],
+      [added('a.png'), added('z.png')],
+    ]) {
+      expect(lines(list, columns).map((l) => l.label)).toEqual(['a.png', 'z.png']);
+    }
+  });
+
   it("carries each paired row's state, size and width, and a shot no column takes has no state", () => {
     expect(lines(changes, columns).map((l) => [l.state, l.size, l.width])).toEqual([
       ['new', 'mobile', 300],
@@ -101,6 +111,7 @@ describe('the summary', () => {
     const md = rend(changes, 2);
     expect(md).toContain('5 screens changed');
     expect(md).toContain('2 more screens changed, not shown.');
+    expect(rend(changes, 1)).toContain('\n1 more screen changed, not shown.');
   });
 });
 
