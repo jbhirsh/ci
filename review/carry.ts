@@ -336,7 +336,6 @@ export function main(
   throw new Error('usage: carry.ts plan|save');
 }
 
-/* c8 ignore start: the CLI's lines, run by action.yml */
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { note, carried, removed } = main(process.argv[2], process.env, appRoot());
   if (note) summary(note);
@@ -345,4 +344,3 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     setOutput('removed', removed.join('\n'));
   }
 }
-/* c8 ignore stop */

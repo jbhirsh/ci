@@ -1,9 +1,9 @@
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import { importOnly, runAsScript } from '../lib/test-script.ts';
 import {
   RECORD_VERSION,
   changedFiles,
@@ -17,33 +17,27 @@ import {
   readPlan,
   summaryNote,
 } from './carry.ts';
-import { testApp, writeFiles } from './testApp.ts';
+import { appGit, outputFile, testApp, writeFiles } from './testApp.ts';
 
 const SHA1 = 'a'.repeat(40);
 const SHA2 = 'b'.repeat(40);
+const SHA256 = 'd'.repeat(64);
+/** Strings that look like a commit or patch-id but aren't one, and a list holding one. */
+const NOT_IDS: unknown[] = [
+  `z${SHA1}`,
+  `${SHA1}z`,
+  `z${SHA256}`,
+  `${SHA256}z`,
+  `${SHA256}0`,
+  'z'.repeat(64),
+  'a',
+  [SHA1],
+];
 const CONTEXT = 'c'.repeat(64);
 const lines = (n: number, changes: Record<number, string> = {}) =>
   Array.from({ length: n }, (_, i) => changes[i + 1] ?? `line ${i + 1}`).join('\n') + '\n';
 
-/**
- * Runs git in a test app, as a fixed author.
- */
-function git(root: string, ...args: string[]): string {
-  const env = Object.fromEntries(
-    Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')),
-  );
-  return execFileSync('git', ['-C', root, ...args], {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'ignore'],
-    env: {
-      ...env,
-      GIT_AUTHOR_NAME: 't',
-      GIT_AUTHOR_EMAIL: 't@t',
-      GIT_COMMITTER_NAME: 't',
-      GIT_COMMITTER_EMAIL: 't@t',
-    },
-  });
-}
+const git = appGit;
 
 /**
  * Commits files on the current branch.
@@ -196,10 +190,32 @@ describe('the record', () => {
   });
 
   it('is thrown away when it has more entries than any PR', () => {
-    const files = Object.fromEntries(
-      Array.from({ length: 20001 }, (_, i) => [`f${i}`, { patchId: SHA1, sha: SHA2 }]),
-    );
-    expect(parseRecord(JSON.stringify({ ...record, files }))).toBeNull();
+    const files = (n: number) =>
+      Object.fromEntries(
+        Array.from({ length: n }, (_, i) => [`f${i}`, { patchId: SHA1, sha: SHA2 }]),
+      );
+    expect(parseRecord(JSON.stringify({ ...record, files: files(20001) }))).toBeNull();
+    expect(
+      Object.keys(parseRecord(JSON.stringify({ ...record, files: files(20000) }))?.files ?? {}),
+    ).toHaveLength(20000);
+  });
+
+  it('takes a SHA-256 patch-id and commit as well as a SHA-1 one', () => {
+    const both = { ...record, files: { 'a.ts': { patchId: SHA256, sha: SHA256 } } };
+    expect(parseRecord(JSON.stringify(both))).toEqual(both);
+  });
+
+  it.each(NOT_IDS)('is thrown away for a patch-id or a commit of %j', (bad) => {
+    for (const entry of [
+      { patchId: bad, sha: SHA2 },
+      { patchId: SHA1, sha: bad },
+    ]) {
+      expect(parseRecord(JSON.stringify({ ...record, files: { 'a.ts': entry } }))).toBeNull();
+    }
+  });
+
+  it('is thrown away when its files are a number', () => {
+    expect(parseRecord(JSON.stringify({ ...record, files: 5 }))).toBeNull();
   });
 
   it('never throws on any input, and keeps only well-formed records', () => {
@@ -305,6 +321,10 @@ describe('readPlan', () => {
     expect(readPlan(path.join(dir, 'none.json'))).toBeNull();
     writeFileSync(file, JSON.stringify({ ...p, patchIds: { 'a.ts': 'not hex' } }));
     expect(readPlan(file)).toBeNull();
+    for (const patchIds of [{ 'a.ts': SHA1, 'b.ts': 'not hex' }, { 'a.ts': 123 }, []]) {
+      writeFileSync(file, JSON.stringify({ ...p, patchIds }));
+      expect(readPlan(file)).toBeNull();
+    }
     writeFileSync(file, JSON.stringify({ ...p, carried: [] }));
     expect(readPlan(file)).toBeNull();
     writeFileSync(file, '[]');
@@ -317,8 +337,13 @@ describe('summaryNote', () => {
     const p = plan({ 'a.ts': SHA1, 'b.ts': SHA2 }, null, CONTEXT);
     expect(summaryNote(p)).toBe('Claude Review: all 2 changed file(s) to be read.');
     const carried = { ...p, carried: { 'a.ts': { patchId: SHA1, sha: SHA2 } } };
-    expect(summaryNote(carried)).toContain('1 of 2 changed file(s) carried over');
-    expect(summaryNote(carried)).toContain('- `a.ts`, read at bbbbbbb');
+    expect(summaryNote(carried)).toBe(
+      [
+        'Claude Review: 1 of 2 changed file(s) carried over from earlier reviews (same patch-id), 1 to read:',
+        '',
+        '- `a.ts`, read at bbbbbbb',
+      ].join('\n'),
+    );
     expect(summaryNote(carried, 4)).toContain(
       '1 to read (and 4 deleted, which a listing of the diff covers):',
     );
@@ -392,6 +417,30 @@ describe('main', () => {
     };
     main('plan', env, root);
     expect(Object.keys(readPlan(env.PLAN)?.patchIds ?? {})).toEqual(['a.ts']);
+    // The PR's own settings don't count: CONFIG_REF's do, and with none,
+    // the checkout's.
+    commit(root, { '.github/ci.json': '{"review": {"skip": ["a.ts"]}}' });
+    main('plan', env, root);
+    expect(readPlan(env.PLAN)).toMatchObject({
+      context: currentContext({ root, ref: 'origin/main', base: 'main' }),
+    });
+    expect(Object.keys(readPlan(env.PLAN)?.patchIds ?? {})).toEqual(['.github/ci.json', 'a.ts']);
+    main('plan', { ...env, CONFIG_REF: '' }, root);
+    expect(Object.keys(readPlan(env.PLAN)?.patchIds ?? {})).toEqual(['.github/ci.json', 'b.ts']);
+  });
+
+  it('saves the record into folders it makes, at a SHA-256 head too', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'carry-'));
+    const env = {
+      RECORD: path.join(dir, 'r', 's', 'record.json'),
+      PLAN: path.join(dir, 'plan.json'),
+      HEAD_SHA: SHA256,
+    };
+    writeFileSync(env.PLAN, JSON.stringify(plan({ 'a.ts': SHA1 }, null, CONTEXT)));
+    expect(main('save', env, dir)).toEqual({ note: '', carried: [], removed: [] });
+    expect(parseRecord(readFileSync(env.RECORD, 'utf8'))?.files).toEqual({
+      'a.ts': { patchId: SHA1, sha: SHA256 },
+    });
   });
 
   it('refuses to save without a plan or a head commit, and an unknown command', () => {
@@ -399,8 +448,56 @@ describe('main', () => {
     const env = { RECORD: path.join(dir, 'record.json'), PLAN: path.join(dir, 'plan.json') };
     expect(() => main('save', { ...env, HEAD_SHA: SHA1 }, dir)).toThrow('no plan to save');
     writeFileSync(env.PLAN, JSON.stringify(plan({}, null, CONTEXT)));
-    expect(() => main('save', { ...env, HEAD_SHA: 'HEAD' }, dir)).toThrow('no plan to save');
+    for (const head of ['HEAD', ...NOT_IDS.filter((id) => typeof id === 'string')]) {
+      expect(() => main('save', { ...env, HEAD_SHA: head }, dir)).toThrow('no plan to save');
+    }
+    expect(existsSync(env.RECORD)).toBe(false);
     expect(() => main('push', env, dir)).toThrow('usage');
     expect(() => main('plan', {}, dir)).toThrow('RECORD and PLAN must be set');
+    expect(() => main('plan', { RECORD: env.RECORD }, dir)).toThrow('RECORD and PLAN must be set');
+    expect(() => main('plan', { PLAN: env.PLAN }, dir)).toThrow('RECORD and PLAN must be set');
+  });
+});
+
+describe('the command line', () => {
+  // Run in process, so Stryker sees its lines run (lib/test-script.ts).
+  const script = path.join(import.meta.dirname, 'carry.ts');
+
+  it('plans with the summary note and outputs, then saves with neither', async () => {
+    const root = prApp();
+    git(root, 'rm', '-q', '--', 'c.ts');
+    git(root, 'commit', '-q', '--no-gpg-sign', '-m', 'rm');
+    const dir = mkdtempSync(path.join(tmpdir(), 'carry-cli-'));
+    const summaryFile = path.join(dir, 'summary.md');
+    writeFileSync(summaryFile, '');
+    const out = outputFile();
+    const env = {
+      PATH: process.env.PATH,
+      APP_ROOT: root,
+      RECORD: path.join(dir, 'record.json'),
+      PLAN: path.join(dir, 'plan.json'),
+      HEAD_SHA: git(root, 'rev-parse', 'HEAD').trim(),
+      GITHUB_OUTPUT: out.file,
+      GITHUB_STEP_SUMMARY: summaryFile,
+    };
+    expect(await runAsScript(script, ['plan'], env)).toBe(0);
+    const note =
+      'Claude Review: all 2 changed file(s) to be read (and 1 deleted, which a listing of the diff covers).';
+    expect(readFileSync(summaryFile, 'utf8')).toBe(`${note}\n`);
+    expect(out.read()).toEqual({ carried: '', removed: 'c.ts' });
+
+    expect(await runAsScript(script, ['save'], env)).toBe(0);
+    expect(readFileSync(summaryFile, 'utf8')).toBe(`${note}\n`);
+    expect(out.read()).toEqual({ carried: '', removed: 'c.ts' });
+
+    // The next push carries both files over, and says so.
+    writeFileSync(summaryFile, '');
+    expect(await runAsScript(script, ['plan'], env)).toBe(0);
+    expect(out.read()).toEqual({ carried: 'a.ts\nb.ts', removed: 'c.ts' });
+    expect(readFileSync(summaryFile, 'utf8')).toContain('2 of 2 changed file(s) carried over');
+  });
+
+  it('runs no command line when imported', async () => {
+    expect(await importOnly(script)).toBe(undefined);
   });
 });

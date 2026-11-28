@@ -100,7 +100,6 @@ export function restoreFromBase({ root, base }: { root: string; base: string }):
   return { restored, removed };
 }
 
-/* c8 ignore start: the CLI's lines, run by action.yml */
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { restored, removed } = restoreFromBase({
     root: appRoot(),
@@ -110,4 +109,3 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     `Claude's files from the base: ${restored.length} restored, ${removed.length} the PR added removed.`,
   );
 }
-/* c8 ignore stop */

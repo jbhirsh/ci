@@ -3,7 +3,7 @@
 // settings both from the working tree and from a ref.
 
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -51,6 +51,25 @@ export function writeFiles(root: string, files: Record<string, string>) {
     mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
     writeFileSync(path.join(root, file), content);
   }
+}
+
+/**
+ * An empty file for a script's step outputs (`GITHUB_OUTPUT`), and a reader
+ * of what it wrote there, by name (lib/actions.ts's `name<<EOF_…` form).
+ */
+export function outputFile(): { file: string; read: () => Record<string, string> } {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), 'outputs-')), 'out');
+  writeFileSync(file, '');
+  const read = () => {
+    const outputs: Record<string, string> = {};
+    for (const [, name, , value] of readFileSync(file, 'utf8').matchAll(
+      /^([\w-]+)<<(EOF_\w+)\n([\s\S]*?)\n\2\n/gm,
+    )) {
+      outputs[name] = value;
+    }
+    return outputs;
+  };
+  return { file, read };
 }
 
 /** The environment less any GIT_* a hook running the tests left behind. */

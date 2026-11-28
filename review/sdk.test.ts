@@ -1,10 +1,14 @@
-import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { importOnly, runAsScript } from '../lib/test-script.ts';
 import { fakeFetch } from './fakeFetch.ts';
+import { github, type Fetch } from './github.ts';
 import { RETRY_NOTE, lastResult, main, oidcToken, report, reviewerEnv, stoppedBy } from './sdk.ts';
+import { appGit, outputFile, testApp } from './testApp.ts';
+import * as tools from './tools.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OIDC = 'https://oidc.example/token?x=1';
@@ -17,7 +21,8 @@ type Loose = { [key: string]: Loose } & ((...args: unknown[]) => Promise<Loose>)
 
 /**
  * A fake Agent SDK: records the options it's given and yields the messages,
- * or with `then`, those of `then` from its second query on.
+ * or with `then`, those of `then` from its second query on; with `throws`,
+ * it throws that after yielding them.
  */
 function fakeSdk(messages: unknown[], behaviour: { throws?: string; then?: unknown[] } = {}) {
   const seen: { prompt?: string; options?: Loose; calls: { prompt: string; options: Loose }[] } = {
@@ -41,8 +46,8 @@ function fakeSdk(messages: unknown[], behaviour: { throws?: string; then?: unkno
       seen.prompt = prompt;
       seen.options = options;
       seen.calls.push({ prompt, options });
-      if (behaviour.throws) throw new Error(behaviour.throws);
       yield* seen.calls.length > 1 && behaviour.then ? behaviour.then : messages;
+      if (behaviour.throws) throw new Error(behaviour.throws);
     },
   };
   return {
@@ -109,7 +114,7 @@ describe('main', () => {
       success,
     ]);
     expect(out.report).toContain('success, 3 turns, $0.046');
-    expect(out.report).toContain('| claude-sonnet-5-5 | $0.046 |');
+    expect(out.report).toContain('| claude-sonnet-5-5 | $0.046 | 6 | 15465 | 20384 | 509 |');
 
     const o = seen.options as Loose;
     expect(seen.prompt).toBe('Review it.');
@@ -153,7 +158,9 @@ describe('main', () => {
     expect(await pre({ tool_name: 'WebFetch', tool_input: { url } })).toMatchObject({
       hookSpecificOutput: { permissionDecision: 'deny' },
     });
-    await post({ tool_name: 'WebSearch', tool_response: `found ${url}` });
+    expect(await post({ tool_name: 'WebSearch', tool_response: `found ${url}` })).toEqual({
+      continue: true,
+    });
     expect(await pre({ tool_name: 'WebFetch', tool_input: { url } })).toEqual({ continue: true });
   });
 
@@ -178,6 +185,108 @@ describe('main', () => {
       'post_summary',
     ]);
     expect(servers.github_inline_comment.tools[0].name).toBe('create_inline_comment');
+  });
+
+  it('hands each tool its arguments, and each server loads up front', async () => {
+    // A PR's checkout: origin/dev is its base, and HEAD one commit on.
+    const root = testApp({ 'a.ts': 'one\n' });
+    const git = (...args: string[]) => appGit(root, ...args).trim();
+    git('update-ref', 'refs/remotes/origin/dev', 'HEAD');
+    writeFileSync(path.join(root, 'a.ts'), 'two\n');
+    git('commit', '-q', '--no-gpg-sign', '-am', 'change a');
+    const headSha = git('rev-parse', 'HEAD');
+    const routes: Record<string, [number, unknown]> = {
+      'GET https://api.github.com/repos/o/r/pulls/7': [200, { title: 'T', body: 'B' }],
+      'GET https://api.github.com/repos/o/r/pulls/7/comments?per_page=100': [200, []],
+      'GET https://api.github.com/repos/o/r/issues/7/comments?per_page=100': [200, []],
+    };
+    const fetchImpl: Fetch = (url, init) =>
+      url.startsWith(OIDC) ? oidc(url, init) : fakeFetch(routes)(url, init);
+    const { sdk, seen } = fakeSdk([success]);
+    await main(env({ BASE_REF: 'dev', HEAD_SHA: headSha }), { sdk, fetchImpl, root });
+    const ctx = {
+      repoDir: root,
+      base: 'dev',
+      repo: 'o/r',
+      pr: '7',
+      headSha,
+      api: github('ghs_claude', fetchImpl),
+    };
+    const servers = (seen.options as Loose).mcpServers;
+    expect(servers.review.alwaysLoad).toBe(true);
+    expect(servers.github_inline_comment.alwaysLoad).toBe(true);
+    type Tool = { name: string; schema: Record<string, unknown>; handler: Loose };
+    const all = [
+      ...(servers.review.tools as unknown as Tool[]),
+      ...(servers.github_inline_comment.tools as unknown as Tool[]),
+    ];
+    const byName = Object.fromEntries(all.map((t) => [t.name, t]));
+    const wrapped = async (r: tools.Result | Promise<tools.Result>) => {
+      const { text, isError } = await r;
+      return { content: [{ type: 'text', text }], isError: isError === true };
+    };
+    const cases: [string, Record<string, unknown>, Promise<unknown>, string[]][] = [
+      [
+        'diff',
+        { paths: ['a.ts'] },
+        wrapped(tools.diff(ctx, { paths: ['a.ts'] })),
+        ['paths', 'part'],
+      ],
+      ['diff_list', {}, wrapped(tools.listing(ctx, '--name-status')), []],
+      ['diff_stat', {}, wrapped(tools.listing(ctx, '--stat')), []],
+      [
+        'show',
+        { ref: 'origin/dev', path: 'a.ts' },
+        wrapped(tools.show(ctx, { ref: 'origin/dev', path: 'a.ts' })),
+        ['ref', 'path'],
+      ],
+      ['log', {}, wrapped(tools.log(ctx)), []],
+      ['commit', { sha: headSha }, wrapped(tools.commit(ctx, { sha: headSha })), ['sha']],
+      ['pr', {}, wrapped(tools.pr(ctx)), []],
+      ['post_summary', { body: ' ' }, wrapped(tools.postSummary(ctx, { body: ' ' })), ['body']],
+      [
+        'create_inline_comment',
+        { path: 'nope.ts', line: 1, body: 'x' },
+        wrapped(tools.inlineComment(ctx, { path: 'nope.ts', line: 1, body: 'x' })),
+        ['path', 'line', 'startLine', 'side', 'body'],
+      ],
+    ];
+    for (const [name, args, expected, keys] of cases) {
+      expect(await byName[name].handler(args), name).toEqual(await expected);
+      expect(Object.keys(byName[name].schema), name).toEqual(keys);
+    }
+    // A tool that answered is no error; the base is BASE_REF's.
+    expect(await byName.show.handler({ ref: 'origin/dev', path: 'a.ts' })).toEqual({
+      content: [{ type: 'text', text: 'one\n' }],
+      isError: false,
+    });
+    const side = byName.create_inline_comment.schema.side as { safeParse: (v: unknown) => Loose };
+    expect(['RIGHT', 'LEFT', undefined].map((v) => side.safeParse(v).success)).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(side.safeParse('UP').success).toBe(false);
+  });
+
+  it('reads the base as main without BASE_REF', async () => {
+    const { sdk, seen } = fakeSdk([success]);
+    await main(env({ BASE_REF: '' }), { sdk, fetchImpl: oidc, root: '/app' });
+    const list = (seen.options as Loose).mcpServers.review.tools as unknown as {
+      name: string;
+      handler: Loose;
+    }[];
+    const show = list.find((t) => t.name === 'show') as { handler: Loose };
+    expect(await show.handler({ ref: 'HEAD~2', path: 'a.ts' })).toMatchObject({
+      content: [{ text: 'ref must be HEAD or origin/main' }],
+    });
+  });
+
+  it('writes the OIDC token for the owner alone', async () => {
+    const { sdk, seen } = fakeSdk([success]);
+    await main(env(), { sdk, fetchImpl: oidc, root: '/app' });
+    const file = String((seen.options as Loose).env.ANTHROPIC_IDENTITY_TOKEN_FILE);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
   });
 
   it('stops on spent credit, saying so, rather than failing', async () => {
@@ -279,6 +388,19 @@ describe('main', () => {
     expect(threw).toMatchObject({ stopped: null, finished: false });
     expect(threw.report).toContain('The pass failed: Claude Code process exited');
     expect(JSON.parse(readFileSync(threw.executionFile, 'utf8'))).toEqual([]);
+    // A success result doesn't make up for the query throwing after it.
+    const after = fakeSdk([success], { throws: 'Claude Code process exited' });
+    expect(await main(env(), { sdk: after.sdk, fetchImpl: oidc, root: '/app' })).toMatchObject({
+      finished: false,
+    });
+    // Nor does a result that isn't one of success, or no result at all.
+    for (const messages of [[{ ...capped, is_error: false }], []]) {
+      const { sdk } = fakeSdk(messages);
+      expect(await main(env(), { sdk, fetchImpl: oidc, root: '/app' })).toMatchObject({
+        stopped: null,
+        finished: false,
+      });
+    }
   });
 
   it('signs in with an API key instead, with no OIDC token', async () => {
@@ -306,12 +428,39 @@ describe('main', () => {
 describe('oidcToken', () => {
   it('needs id-token: write, and a token back', async () => {
     await expect(oidcToken({}, oidc)).rejects.toThrow('id-token: write');
+    await expect(oidcToken({ ACTIONS_ID_TOKEN_REQUEST_URL: OIDC }, oidc)).rejects.toThrow(
+      'id-token: write',
+    );
+    await expect(oidcToken({ ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'b' }, oidc)).rejects.toThrow(
+      'id-token: write',
+    );
     const vars = { ACTIONS_ID_TOKEN_REQUEST_URL: OIDC, ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'b' };
     await expect(oidcToken(vars, fakeFetch({}))).rejects.toThrow('failed: 404');
-    const empty = fakeFetch({
-      [`GET ${OIDC}&audience=${encodeURIComponent('https://api.anthropic.com')}`]: [200, {}],
-    });
-    await expect(oidcToken(vars, empty)).rejects.toThrow('GitHub gave no OIDC token');
+    for (const value of [undefined, '', 5]) {
+      const bad = fakeFetch({
+        [`GET ${OIDC}&audience=${encodeURIComponent('https://api.anthropic.com')}`]: [
+          200,
+          { value },
+        ],
+      });
+      await expect(oidcToken(vars, bad)).rejects.toThrow('GitHub gave no OIDC token');
+    }
+  });
+
+  it('asks with the job its bearer token', async () => {
+    const calls: { url: string; headers?: Record<string, string> }[] = [];
+    const recorded = fakeFetch(
+      {
+        [`GET ${OIDC}&audience=${encodeURIComponent('https://api.anthropic.com')}`]: [
+          200,
+          { value: 'jwt' },
+        ],
+      },
+      calls,
+    );
+    const vars = { ACTIONS_ID_TOKEN_REQUEST_URL: OIDC, ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'b3' };
+    expect(await oidcToken(vars, recorded)).toBe('jwt');
+    expect(calls.map((c) => c.headers)).toEqual([{ authorization: 'Bearer b3' }]);
   });
 });
 
@@ -325,6 +474,30 @@ describe('helpers', () => {
     // A transient rate limit is a failure to re-run, not a stop.
     expect(stoppedBy(failed('{"type":"rate_limit_error"}'), '')).toBeNull();
     expect(stoppedBy(failed('error_max_turns'), '')).toBeNull();
+    // A pass with no result and nothing thrown didn't fail.
+    expect(stoppedBy([], '')).toBeNull();
+  });
+  it("reads the result's errors, and only an error message's text", () => {
+    const failed = (more: Record<string, unknown>) => ({ ...success, is_error: true, ...more });
+    expect(stoppedBy([failed({ result: 'x', errors: ['Credit balance is too low'] })], '')).toBe(
+      'credit',
+    );
+    // The result's text counts only as a string.
+    expect(stoppedBy([failed({ result: ['Credit balance is too low'] })], '')).toBeNull();
+    expect(stoppedBy([failed({ result: 'x', api_error: 'usage_limit_reached' })], '')).toBe(
+      'limit',
+    );
+    const x = failed({ result: 'x' });
+    // An assistant message counts only when it carries the API's error.
+    expect(stoppedBy([{ type: 'user', error: 'billing_error' }, x], '')).toBeNull();
+    expect(stoppedBy([{ type: 'assistant', api_error: 'usage_limit_reached' }, x], '')).toBeNull();
+    expect(stoppedBy([{ type: 'assistant', error: 'rate_limit' }, x], '')).toBeNull();
+    const credit = {
+      type: 'assistant',
+      error: 'invalid_request',
+      text: 'Credit balance is too low',
+    };
+    expect(stoppedBy([credit, x], '')).toBe('credit');
   });
   it("stops on a subscription's usage limit, read from the API's error code", () => {
     const limited: Record<string, unknown>[] = JSON.parse(
@@ -368,8 +541,16 @@ describe('helpers', () => {
       n: 2,
     });
     expect(lastResult([])).toBeUndefined();
+    // What comes after the last result isn't one.
+    expect(lastResult([{ type: 'result', n: 1 }, { type: 'assistant' }])).toEqual({
+      type: 'result',
+      n: 1,
+    });
     expect(report(undefined)).toContain('no result');
     expect(report({ subtype: 'success', num_turns: 1 })).toContain('unknown');
+    // A model's figures that aren't numbers show as blanks.
+    const partial = { subtype: 'success', num_turns: 1, modelUsage: { m: { inputTokens: 2 } } };
+    expect(report(partial).split('\n').at(-1)).toBe('| m |  | 2 |  |  |  |');
   });
   it('gives the reviewer only the allowed environment, with one credential', () => {
     const all = {
@@ -397,5 +578,103 @@ describe('helpers', () => {
     expect(
       reviewerEnv({ ...all, ANTHROPIC_API_KEY: 'sk' }, { auth: 'subscription', ...files }),
     ).toEqual({ PATH: '/bin', CLAUDE_CODE_OAUTH_TOKEN: 'oat', ...app });
+    // An empty variable is left out, and with no token file there is none to name.
+    const bare = reviewerEnv(
+      { PATH: '/bin', HOME: '' },
+      { ...files, auth: 'api', tokenFile: null },
+    );
+    expect(bare).toStrictEqual({ PATH: '/bin', ...app });
+  });
+});
+
+describe('the command line', () => {
+  // Run in process, so Stryker sees its lines run (lib/test-script.ts), with
+  // a fake SDK in place of the real one.
+  const script = path.join(HERE, 'sdk.ts');
+  let answers: unknown[][] = [];
+  afterEach(() => {
+    vi.doUnmock('@anthropic-ai/claude-agent-sdk');
+    vi.restoreAllMocks();
+  });
+  const run = async (attempts: unknown[][], over: Record<string, string> = {}) => {
+    answers = [...attempts];
+    vi.doMock('@anthropic-ai/claude-agent-sdk', () => ({
+      ...fakeSdk([]).sdk,
+      query: async function* () {
+        yield* answers.shift() ?? [];
+      },
+    }));
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    // Vitest refuses a real exit; this records it instead.
+    const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
+    const out = outputFile();
+    const dir = mkdtempSync(path.join(tmpdir(), 'review-sdk-cli-'));
+    const summaryFile = path.join(dir, 'summary.md');
+    writeFileSync(summaryFile, '');
+    const vars = {
+      ...env({ ANTHROPIC_API_KEY: 'sk-test', ...over }),
+      PATH: process.env.PATH ?? '',
+      APP_ROOT: '/app',
+      OUT_FILE: path.join(dir, 'execution.json'),
+      GITHUB_OUTPUT: out.file,
+      GITHUB_STEP_SUMMARY: summaryFile,
+    };
+    const code = await runAsScript(script, [], vars);
+    return {
+      code,
+      outputs: out.read(),
+      summary: readFileSync(summaryFile, 'utf8'),
+      logs: log.mock.calls.map((c) => String(c[0])),
+      exits: exit.mock.calls,
+      executionFile: vars.OUT_FILE,
+    };
+  };
+  const limit = { ...success, is_error: true, result: 'You have reached your spend limit' };
+  const credit = { ...success, is_error: true, result: 'API Error: Credit balance is too low' };
+
+  it('writes the outputs and the report of a pass that finished', async () => {
+    const r = await run([[success]]);
+    expect(r.code).toBe(0);
+    expect(r.outputs).toEqual({
+      execution_file: r.executionFile,
+      stopped: '',
+      fallback: '',
+      turns: '3',
+    });
+    expect(r.summary).toBe(`${report(success)}\n`);
+    expect(r.logs).toEqual([report(success)]);
+    expect(r.exits).toEqual([]);
+  });
+
+  it('exits 1 for a pass that failed', async () => {
+    const capped = { ...success, subtype: 'error_max_turns', is_error: true, result: 'x' };
+    const r = await run([[capped]]);
+    expect(r.outputs.stopped).toBe('');
+    expect(r.logs).toEqual([report(capped)]);
+    expect(r.exits).toEqual([[1]]);
+  });
+
+  it('warns, without failing, on a stop it could not retry', async () => {
+    const r = await run([[credit]]);
+    expect(r.outputs).toMatchObject({ stopped: 'credit', fallback: '' });
+    expect(r.logs.at(-1)).toBe(
+      "::warning title=Claude Review stopped::Claude Review didn't finish: the API credit is spent. No subscription token was given to retry on.",
+    );
+    expect(r.exits).toEqual([]);
+  });
+
+  it('warns on a limit the subscription retry stopped at too', async () => {
+    const r = await run([[limit], [limit]], { CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-1' });
+    expect(r.outputs).toMatchObject({ stopped: 'limit', fallback: 'true' });
+    expect(r.logs.at(-1)).toBe(
+      "::warning title=Claude Review stopped::Claude Review didn't finish: a spend or usage limit was reached. The retry on the Claude subscription stopped too.",
+    );
+    expect(r.exits).toEqual([]);
+  });
+
+  it('runs no command line when imported', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    expect(await importOnly(script)).toBe(undefined);
+    expect(log).not.toHaveBeenCalled();
   });
 });
