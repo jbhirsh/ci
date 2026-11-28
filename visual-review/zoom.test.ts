@@ -42,6 +42,81 @@ describe('places', () => {
     const set = Array.from({ length: 9 }, (_, i) => [i * 30, 5]) as [number, number][];
     expect(places(mask(300, 20, set), 300, 20)).toHaveLength(5);
   });
+
+  /** The places in a `w`×`h` shot with these pixels set, each written "x,y". */
+  const placesOf = (w: number, h: number, ...set: string[]) =>
+    places(
+      mask(
+        w,
+        h,
+        set.map((p) => p.split(',').map(Number) as [number, number]),
+      ),
+      w,
+      h,
+    );
+
+  // The cells are 8 pixels a side: pixels in cells that touch at a side or
+  // a corner are one place, wherever the cells' pixels are in them.
+  it('joins cells that touch beside, below and at a corner', () => {
+    // Cells (0, 0) and (1, 0): side by side.
+    expect(placesOf(40, 40, '7,0', '8,0')).toEqual([{ x: 7, y: 0, w: 2, h: 1 }]);
+    // Cells (1, 0) and (0, 1): a corner, down and to the left.
+    expect(placesOf(40, 40, '8,0', '7,8')).toEqual([{ x: 7, y: 0, w: 2, h: 9 }]);
+    // Cells (0, 0) and (0, 1): one under the other.
+    expect(placesOf(40, 40, '3,7', '3,8')).toEqual([{ x: 3, y: 7, w: 1, h: 2 }]);
+    // Cells (0, 0), (1, 1) and (2, 0): the third reached only back up from the second.
+    expect(placesOf(24, 16, '0,0', '8,8', '16,0')).toEqual([{ x: 0, y: 0, w: 17, h: 9 }]);
+  });
+
+  it("never joins cells across the shot's left or right edge", () => {
+    // 20 pixels wide is three cells a row, numbered on across the rows: the
+    // cell right of (2, 0) would be (0, 1), and the one down and to the left
+    // of (0, 0) would be (2, 0), were the edges not checked.
+    expect(placesOf(20, 16, '19,0', '0,8')).toEqual([
+      { x: 19, y: 0, w: 1, h: 1 },
+      { x: 0, y: 8, w: 1, h: 1 },
+    ]);
+    expect(placesOf(20, 16, '0,0', '19,0')).toEqual([
+      { x: 0, y: 0, w: 1, h: 1 },
+      { x: 19, y: 0, w: 1, h: 1 },
+    ]);
+  });
+
+  it('counts each pixel of a place once, however many cells it spans', () => {
+    // Two pixels in two cells against three in one: the three come first.
+    expect(placesOf(16, 40, '0,0', '8,0', '0,30', '1,30', '2,30')).toEqual([
+      { x: 0, y: 30, w: 3, h: 1 },
+      { x: 0, y: 0, w: 9, h: 1 },
+    ]);
+  });
+
+  it('puts the most pixels first, then the highest, then the leftmost', () => {
+    // A one-pixel place, then a two-pixel one lower down: the larger first.
+    expect(placesOf(40, 40, '0,0', '30,30', '31,30')).toEqual([
+      { x: 30, y: 30, w: 2, h: 1 },
+      { x: 0, y: 0, w: 1, h: 1 },
+    ]);
+    // Three one-pixel places, none at the top: the highest first.
+    expect(placesOf(40, 60, '5,50', '20,30', '35,10')).toEqual([
+      { x: 35, y: 10, w: 1, h: 1 },
+      { x: 20, y: 30, w: 1, h: 1 },
+      { x: 5, y: 50, w: 1, h: 1 },
+    ]);
+    // Five pixels each, both from the top row: the one reaching further
+    // left comes first, though the other's top pixel is the first found.
+    const narrow = ['16,0', '17,0', '18,0', '19,0', '20,0'];
+    const slanted = ['40,0', '32,8', '24,16', '16,24', '8,32'];
+    expect(placesOf(48, 40, ...narrow, ...slanted)).toEqual([
+      { x: 8, y: 0, w: 33, h: 33 },
+      { x: 16, y: 0, w: 5, h: 1 },
+    ]);
+    // The same a row down, so their tops are equal but not 0.
+    const down = (p: string) => p.replace(/\d+$/, (y) => String(Number(y) + 1));
+    expect(placesOf(48, 41, ...narrow.map(down), ...slanted.map(down))).toEqual([
+      { x: 8, y: 1, w: 33, h: 33 },
+      { x: 16, y: 1, w: 5, h: 1 },
+    ]);
+  });
 });
 
 describe('padded and scaleFor', () => {
@@ -55,6 +130,15 @@ describe('padded and scaleFor', () => {
       h: 30,
     });
     expect(padded({ x: 1, y: 1, w: 3, h: 3 }, 20, 10)).toEqual({ x: 0, y: 0, w: 20, h: 10 });
+  });
+
+  it('pads a place already over the least side by 8 pixels each way, centred', () => {
+    expect(padded({ x: 100, y: 100, w: 40, h: 50 }, 400, 400)).toEqual({
+      x: 92,
+      y: 92,
+      w: 56,
+      h: 66,
+    });
   });
 
   it('scales by a whole number that fits 220 pixels', () => {
@@ -83,6 +167,26 @@ describe('lookAt', () => {
     expect(wide?.large).toBe(true);
     expect(lookAt(new Uint8Array(10), 5, 2)).toBeNull();
   });
+
+  it('calls a place large only past 64 pixels, wide or high', () => {
+    /** A look at a line of `n` pixels from (10, 10), across or down. */
+    const line = (n: number, down: boolean) =>
+      lookAt(
+        mask(
+          100,
+          100,
+          Array.from({ length: n }, (_, i) => (down ? [10, 10 + i] : [10 + i, 10])),
+        ),
+        100,
+        100,
+      )?.large;
+    expect([line(64, false), line(65, false), line(64, true), line(65, true)]).toEqual([
+      false,
+      true,
+      false,
+      true,
+    ]);
+  });
 });
 
 describe('pictures', () => {
@@ -108,6 +212,124 @@ describe('pictures', () => {
     const reds = [...Array(out.width * out.height).keys()].filter((i) => out.data[i * 4] === 220);
     expect(reds.length).toBeGreaterThan(10);
     expect(outlined(image, []).width).toBe(4);
+  });
+});
+
+/** An image `w`×`h` whose pixel (x, y) is [x, y, 7, 255], so each says where it came from. */
+function grid(w: number, h: number) {
+  const data = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) data.set([x, y, 7, 255], (y * w + x) * 4);
+  }
+  return { width: w, height: h, data };
+}
+
+/** The pixels of an image, as [r, g, b, a] rows. */
+function rows(image: { width: number; height: number; data: Uint8Array }) {
+  return Array.from({ length: image.height }, (_, y) =>
+    Array.from({ length: image.width }, (_, x) => [
+      ...image.data.subarray((y * image.width + x) * 4, (y * image.width + x) * 4 + 4),
+    ]),
+  );
+}
+
+/**
+ * An outlined picture as text: `R` for the outline's red, `.` for the
+ * screen's pixel at (x, y) times `step` (the thumbnail's own scale), `?` for
+ * anything else.
+ */
+function drawing(out: { width: number; height: number; data: Uint8Array }, step: number) {
+  return rows(out).map((row, y) =>
+    row
+      .map((p, x) =>
+        p.join() === '220,38,38,255'
+          ? 'R'
+          : p.join() === `${x * step},${y * step},7,255`
+            ? '.'
+            : '?',
+      )
+      .join(''),
+  );
+}
+
+describe('pictures, pixel by pixel', () => {
+  it('crops each row of the box', () => {
+    expect(rows(crop(grid(4, 3), { x: 1, y: 1, w: 2, h: 2 }))).toEqual([
+      [
+        [1, 1, 7, 255],
+        [2, 1, 7, 255],
+      ],
+      [
+        [1, 2, 7, 255],
+        [2, 2, 7, 255],
+      ],
+    ]);
+  });
+
+  it('enlarges each pixel into a square', () => {
+    const [a, b, c, d] = [
+      [0, 0, 7, 255],
+      [1, 0, 7, 255],
+      [0, 1, 7, 255],
+      [1, 1, 7, 255],
+    ];
+    expect(rows(enlarge(grid(2, 2), 2))).toEqual([
+      [a, a, b, b],
+      [a, a, b, b],
+      [c, c, d, d],
+      [c, c, d, d],
+    ]);
+  });
+
+  it('outlines a place one pixel out from it, keeping the rest of the screen', () => {
+    expect(drawing(outlined(grid(10, 8), [{ x: 4, y: 3, w: 2, h: 2 }]), 1)).toEqual([
+      '..........',
+      '..RRRRRR..',
+      '..R....R..',
+      '..R....R..',
+      '..R....R..',
+      '..R....R..',
+      '..RRRRRR..',
+      '..........',
+    ]);
+  });
+
+  it('draws only the part of an outline inside the screen, at every edge', () => {
+    expect(drawing(outlined(grid(6, 4), [{ x: 0, y: 0, w: 1, h: 1 }]), 1)).toEqual([
+      '..R...',
+      '..R...',
+      'RRR...',
+      '......',
+    ]);
+    expect(drawing(outlined(grid(6, 4), [{ x: 4, y: 2, w: 2, h: 2 }]), 1)).toEqual([
+      '..RRRR',
+      '..R...',
+      '..R...',
+      '..R...',
+    ]);
+  });
+
+  it('shrinks the screen and its outline by the same scale', () => {
+    // 16 pixels into 8: each thumbnail pixel is the screen's at twice its place.
+    expect(drawing(outlined(grid(16, 16), [{ x: 6, y: 4, w: 2, h: 2 }], 8), 2)).toEqual([
+      '........',
+      '..RRRR..',
+      '..R..R..',
+      '..R..R..',
+      '..RRRR..',
+      '........',
+      '........',
+      '........',
+    ]);
+  });
+
+  it('lines patches of different heights up at the top, white around them', () => {
+    const white = [255, 255, 255, 255];
+    const dot = { width: 1, height: 1, data: Uint8Array.from([9, 9, 9, 255]) };
+    expect(rows(sideBySide([grid(2, 2), dot]))).toEqual([
+      [[0, 0, 7, 255], [1, 0, 7, 255], ...Array(6).fill(white), [9, 9, 9, 255]],
+      [[0, 1, 7, 255], [1, 1, 7, 255], ...Array(7).fill(white)],
+    ]);
   });
 });
 
