@@ -302,14 +302,11 @@ export function buildModel(input: Input): Model {
   const began = Date.parse(input.current?.started_at ?? '');
   const zero = Number.isFinite(began) ? began : (steps[0]?.start ?? now);
   const sTrends = stepTrends(steps, past, now);
+  const { tests } = input;
   const pathOf = (t: TestCase) => input.located.get(t.name)?.path ?? '';
-  const tTrends = testTrends(
-    input.tests ?? [],
-    past,
-    input.run?.head_sha ?? '',
-    input.changed,
-    pathOf,
-  );
+  const tTrends = tests
+    ? testTrends(tests, past, input.run?.head_sha ?? '', input.changed, pathOf)
+    : [];
   const pastSeconds = (p: PastRun) => p.seconds ?? jobSeconds(p.job, now);
   // Its report, while the Pages site still keeps it; its job page otherwise.
   const pastUrl = (p: PastRun) =>
@@ -356,9 +353,9 @@ export function buildModel(input: Input): Model {
       conclusion: p.job.conclusion ?? '',
     })),
     tests:
-      input.tests &&
-      input.tests.map((t) => {
-        const trend = tTrends.get(t.name);
+      tests &&
+      tests.map((t, k) => {
+        const trend = tTrends[k];
         const at = input.located.get(t.name);
         return {
           name: t.name,
@@ -366,14 +363,14 @@ export function buildModel(input: Input): Model {
           path: at?.path ?? '',
           line: at?.line ?? 1,
           seconds: t.seconds,
-          usual: trend?.usual ?? null,
+          usual: trend.usual,
           result: t.result,
-          slower: trend?.slower ?? false,
-          flaky: trend?.flaky ?? false,
+          slower: trend.slower,
+          flaky: trend.flaky,
           message: t.detail || t.message,
-          hist: trend?.outcomes.slice(0, -1) ?? ordered.map(() => ''),
-          times: trend?.times ?? ordered.map(() => null),
-          edited: trend?.edited ?? [],
+          hist: trend.outcomes.slice(0, -1),
+          times: trend.times,
+          edited: trend.edited,
           code: at?.code ?? null,
         };
       }),

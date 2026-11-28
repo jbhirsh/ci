@@ -180,7 +180,7 @@ export function stepTrends(
 export type TestTrend = Trend & { outcomes: Outcome[]; flaky: boolean; edited: number[] };
 
 /**
- * The tests' trends, by name.
+ * The tests' trends, in their order.
  *
  * @param tests this run's, one per test (byTest)
  * @param past newest first
@@ -193,50 +193,45 @@ export type TestTrend = Trend & { outcomes: Outcome[]; flaky: boolean; edited: n
 export function testTrends(
   tests: TestCase[],
   past: PastRun[],
-  sha = '',
-  changed: (Set<string> | null)[] = [],
-  pathOf: (test: TestCase) => string = () => '',
-): Map<string, TestTrend> {
+  sha: string,
+  changed: (Set<string> | null)[],
+  pathOf: (test: TestCase) => string,
+): TestTrend[] {
   const ordered = [...past].reverse();
   const earlier = ordered.map((p) =>
     p.tests === null ? null : new Map(p.tests.map((t) => [t.name, t])),
   );
   const shas = [...ordered.map((p) => p.run.head_sha), sha];
-  return new Map(
-    tests.map((t) => {
-      const runs = earlier.map((e) => e?.get(t.name));
-      const typical = usual(runs.filter((r) => r?.result === 'passed').map((r) => r?.seconds ?? 0));
-      const outcomes: Outcome[] = [...runs.map((r) => r?.result ?? ''), t.result];
-      const path = pathOf(t);
-      const edited = path ? changed.flatMap((files, i) => (files?.has(path) ? [i] : [])) : [];
-      const byCommit: Record<string, Set<boolean>> = {};
-      let flips = 0;
-      let last: { at: number; passed: boolean } | null = null;
-      outcomes.forEach((o, i) => {
-        if (o !== 'passed' && o !== 'failed') return;
-        const passed = o === 'passed';
-        if (shas[i]) (byCommit[shas[i]] ??= new Set()).add(passed);
-        // A change of result counts unless a commit since the last result
-        // edited the test.
-        if (last && last.passed !== passed && !edited.some((k) => k > (last?.at ?? 0) && k <= i)) {
-          flips++;
-        }
-        last = { at: i, passed };
-      });
-      return [
-        t.name,
-        {
-          usual: typical,
-          slower: t.result === 'passed' && slower(t.seconds, typical, TEST_SLOWER_SECONDS),
-          times: runs.map((r) => (r && r.result !== 'skipped' ? r.seconds : null)),
-          outcomes,
-          flaky:
-            outcomes.includes('passed on re-run') ||
-            Object.values(byCommit).some((r) => r.size === 2) ||
-            flips >= FLIPS,
-          edited,
-        },
-      ];
-    }),
-  );
+  return tests.map((t) => {
+    const runs = earlier.map((e) => e?.get(t.name));
+    const typical = usual(runs.filter((r) => r?.result === 'passed').map((r) => r?.seconds ?? 0));
+    const outcomes: Outcome[] = [...runs.map((r) => r?.result ?? ''), t.result];
+    const path = pathOf(t);
+    const edited = path ? changed.flatMap((files, i) => (files?.has(path) ? [i] : [])) : [];
+    const byCommit: Record<string, Set<boolean>> = {};
+    let flips = 0;
+    let last: { at: number; passed: boolean } | null = null;
+    outcomes.forEach((o, i) => {
+      if (o !== 'passed' && o !== 'failed') return;
+      const passed = o === 'passed';
+      if (shas[i]) (byCommit[shas[i]] ??= new Set()).add(passed);
+      // A change of result counts unless a commit since the last result
+      // edited the test.
+      if (last && last.passed !== passed && !edited.some((k) => k > (last?.at ?? 0) && k <= i)) {
+        flips++;
+      }
+      last = { at: i, passed };
+    });
+    return {
+      usual: typical,
+      slower: t.result === 'passed' && slower(t.seconds, typical, TEST_SLOWER_SECONDS),
+      times: runs.map((r) => (r && r.result !== 'skipped' ? r.seconds : null)),
+      outcomes,
+      flaky:
+        outcomes.includes('passed on re-run') ||
+        Object.values(byCommit).some((r) => r.size === 2) ||
+        flips >= FLIPS,
+      edited,
+    };
+  });
 }
