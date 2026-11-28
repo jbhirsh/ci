@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { pairBaselines, stateOf } from './baselines.ts';
+import { pairBaselines, parseColumns, stateOf } from './baselines.ts';
 
 // File names come from a pull request: any segment a path may hold, biased
 // toward the shapes baselines have.
@@ -96,6 +96,73 @@ describe('stateOf, for any pattern and name', () => {
           expect(state.includes('/')).toBe(false);
           expect(fill(p, state)).toBe(base);
         }
+      }),
+    );
+  });
+});
+
+describe('parseColumns, for any setting', () => {
+  // A setting is whatever an app's .github/ci.json holds, biased toward the
+  // shape columns have.
+  const column = fc.record(
+    {
+      label: fc.oneof(fc.string(), fc.constantFrom('Phone', 'Desktop', 'A|B')),
+      file: fc.oneof(pattern, fc.array(pattern, { maxLength: 3 }), fc.jsonValue()),
+      width: fc.oneof(fc.integer(), fc.double(), fc.jsonValue()),
+      extra: fc.jsonValue(),
+    },
+    { requiredKeys: [] },
+  );
+  const setting = fc.oneof(fc.jsonValue(), fc.array(column, { maxLength: 4 }));
+
+  it('reads back any valid setting', () => {
+    const valid = fc
+      .uniqueArray(fc.stringMatching(/^[A-Za-z0-9][\w ()-]{0,10}[A-Za-z0-9]$/), {
+        minLength: 1,
+        maxLength: 4,
+      })
+      .chain((labels) =>
+        fc.tuple(
+          ...labels.map((label) =>
+            fc.record(
+              {
+                label: fc.constant(label),
+                file: fc.oneof(pattern, fc.array(pattern, { minLength: 1, maxLength: 3 })),
+                width: fc.integer({ min: 1, max: 4000 }),
+              },
+              { requiredKeys: ['label', 'file'] },
+            ),
+          ),
+        ),
+      );
+    fc.assert(
+      fc.property(valid, (value) => {
+        expect(parseColumns(value, 'visual-review.columns')).toStrictEqual(
+          value.map((c) => ({ ...c, file: typeof c.file === 'string' ? [c.file] : c.file })),
+        );
+      }),
+    );
+  });
+
+  it('reads it back, or fails naming the key, never otherwise', () => {
+    fc.assert(
+      fc.property(setting, (value) => {
+        let columns;
+        try {
+          columns = parseColumns(value, 'visual-review.columns');
+        } catch (error) {
+          expect(error).toBeInstanceOf(Error);
+          expect((error as Error).message).toMatch(/^\.github\/ci\.json: visual-review\.columns /);
+          return;
+        }
+        const raw = value as { label: string; file: string | string[]; width?: number }[];
+        expect(columns).toStrictEqual(
+          raw.map((c) => ({
+            label: c.label,
+            file: typeof c.file === 'string' ? [c.file] : c.file,
+            ...(c.width === undefined ? {} : { width: c.width }),
+          })),
+        );
       }),
     );
   });

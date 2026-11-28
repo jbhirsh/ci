@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import path from 'node:path';
-import { columnOf, pairBaselines, stateOf } from './baselines.ts';
+import { columnOf, pairBaselines, parseColumns, stateOf } from './baselines.ts';
 import type { Changed, Row } from './baselines.ts';
 
 /**
@@ -196,5 +196,85 @@ describe("the apps' shots, as they were committed", () => {
     expect(whole(rows, ['Light', 'Dark'])).toHaveLength(7);
     expect(rows[0].state).toBe('01-setup');
     expect(unpaired).toEqual([]);
+  });
+});
+
+describe('parseColumns', () => {
+  const key = 'visual-review.columns';
+  const parse = (value: unknown) => parseColumns(value, key);
+  /** The error a setting fails with, naming the key. */
+  const failure = (why: string) => new Error(`.github/ci.json: ${key} ${why}`);
+
+  it('is undefined when the setting is absent', () => {
+    expect(parse(undefined)).toBeUndefined();
+  });
+
+  it('reads columns in order: a file as a list, a width only when set', () => {
+    expect(
+      parse([
+        { label: 'Phone', file: '{state}-phone.png', width: 300 },
+        { label: 'Desktop', file: ['{state}-desktop.PNG', 'x-{state}.png'] },
+      ]),
+    ).toStrictEqual([
+      { label: 'Phone', file: ['{state}-phone.png'], width: 300 },
+      { label: 'Desktop', file: ['{state}-desktop.PNG', 'x-{state}.png'] },
+    ]);
+  });
+
+  it('refuses anything but a list of objects', () => {
+    for (const value of [[], {}, 'x', [null], ['x'], [[]]]) {
+      expect(() => parse(value)).toThrow(failure('must list { label, file } columns'));
+    }
+  });
+
+  it('names the keys a column may not have', () => {
+    expect(() => parse([{ label: 'A', file: '{state}.png', extra: 1, other: 2 }])).toThrow(
+      failure('has an unknown key: extra, other'),
+    );
+  });
+
+  it('refuses a label that is not text a table heading can hold', () => {
+    for (const label of [undefined, 5, '', 'A|B', 'A\nB', 'A\rB', '<b>', '`a`', ' A', 'A ']) {
+      expect(() => parse([{ label, file: '{state}.png' }])).toThrow(
+        failure('labels must be text, with no | < > ` or line break'),
+      );
+    }
+  });
+
+  it('refuses a repeated label', () => {
+    expect(() =>
+      parse([
+        { label: 'A', file: '{state}-a.png' },
+        { label: 'A', file: '{state}-b.png' },
+      ]),
+    ).toThrow(failure('repeats the label A'));
+  });
+
+  it('refuses a file that is not .png basenames each holding {state} once', () => {
+    for (const file of [
+      undefined,
+      [],
+      [5],
+      'x.png',
+      '{state}{state}.png',
+      'a/{state}.png',
+      '{state}.jpg',
+      ['{state}.png', 'x.png'],
+    ]) {
+      expect(() => parse([{ label: 'A', file }])).toThrow(
+        failure("A's file must be a .png basename holding {state} once, or a list of them"),
+      );
+    }
+  });
+
+  it('refuses a width that is not a whole number of pixels above 0', () => {
+    for (const width of [0, -1, 1.5, '300', null]) {
+      expect(() => parse([{ label: 'A', file: '{state}.png', width }])).toThrow(
+        failure("A's width must be a whole number of pixels"),
+      );
+    }
+    expect(parse([{ label: 'A', file: '{state}.png', width: 1 }])).toStrictEqual([
+      { label: 'A', file: ['{state}.png'], width: 1 },
+    ]);
   });
 });
