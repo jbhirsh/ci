@@ -36,7 +36,10 @@ const temp = () => mkdtempSync(path.join(tmpdir(), 'gif-build-'));
 // prints the line as Vite does in CI, its port in its own colour, and in two
 // writes; `chatty`, after the line, writes 1 MB to stdout, more than a pipe
 // holds, and answers only once all of it has been read; `missing` answers
-// 404; `exit` exits with 3; `silent` listens but never says so.
+// 404; `empty` answers 204, with no body; `exit` exits with 3; `silent`
+// listens but never says so; `early` prints a line naming no address and
+// never listens; `stdin` says it is listening only once its stdin ends;
+// `where` answers with the folder it runs in.
 function fakeApp() {
   const root = temp();
   mkdirSync(path.join(root, 'node_modules', 'vite', 'bin'), { recursive: true });
@@ -52,6 +55,9 @@ if (command === 'build') {
   writeFileSync(value('--outDir') + '/built.json', JSON.stringify({ args, cwd: process.cwd(), env: process.env.GIF_TEST_ENV ?? null, gone: process.env.GIF_TEST_GONE ?? null }));
 } else if (mode === 'exit') {
   process.exit(3);
+} else if (mode === 'early') {
+  process.stdout.write('  VITE ready, looking for a port\\n');
+  setInterval(() => {}, 1 << 30);
 } else {
   const host = value('--host');
   const port = value('--port');
@@ -59,9 +65,18 @@ if (command === 'build') {
   const read = new Promise((done) => (flushed = done));
   createServer((_, res) => {
     if (mode === 'missing') res.statusCode = 404;
-    read.then(() => res.end('ok'));
+    if (mode === 'empty') res.statusCode = 204;
+    read.then(() => res.end(mode === 'where' ? process.cwd() : mode === 'empty' ? undefined : 'ok'));
   }).listen(Number(port), host, () => {
     if (mode === 'silent') return;
+    if (mode === 'stdin') {
+      process.stdin.resume();
+      process.stdin.on('end', () => {
+        process.stdout.write('  ➜  Local:   http://' + host + ':' + port + '/\\n');
+        flushed();
+      });
+      return;
+    }
     if (mode === 'colour') {
       process.stdout.write('  \\x1b[32m➜\\x1b[39m  \\x1b[1mLocal\\x1b[22m:   \\x1b[36mhttp://' + host + ':');
       setTimeout(() => process.stdout.write('\\x1b[1m' + port + '\\x1b[22m/\\x1b[39m\\n'), 0);
@@ -88,6 +103,9 @@ describe('remoteBranch', () => {
     expect(remoteBranch('upstream/feature/x')).toEqual({ remote: 'upstream', branch: 'feature/x' });
     expect(remoteBranch('main')).toBeNull();
     expect(remoteBranch('abc123')).toBeNull();
+    // A remote's name only at the start, and the whole ref one line.
+    expect(remoteBranch('fork/origin/main')).toBeNull();
+    expect(remoteBranch('origin/main\nx')).toBeNull();
   });
 });
 
@@ -113,7 +131,15 @@ describe('buildEnv and buildArgs', () => {
       '--logLevel',
       'error',
     ]);
-    expect(buildArgs('vite.js', 'dist', undefined)).not.toContain('--mode');
+    expect(buildArgs('vite.js', 'dist', undefined)).toEqual([
+      'vite.js',
+      'build',
+      '--outDir',
+      'dist',
+      '--emptyOutDir',
+      '--logLevel',
+      'error',
+    ]);
   });
 });
 
@@ -158,6 +184,11 @@ describe('build', () => {
 });
 
 describe('freePort', () => {
+  it("fails on a host it can't listen on", async () => {
+    // TEST-NET-1 (RFC 5737): an address no machine of ours holds.
+    await expect(freePort('192.0.2.1')).rejects.toMatchObject({ code: 'EADDRNOTAVAIL' });
+  });
+
   it('finds a port that can be listened on', async () => {
     const port = await freePort();
     expect(port).toBeGreaterThan(0);
@@ -210,6 +241,62 @@ describe('serve and stopServers', () => {
     await stopServers([server]);
   });
 
+  it("runs Vite in the app's root, with no stdin to wait on, and lets go of it once served", async () => {
+    const root = fakeApp();
+    const servers: ChildProcess[] = [];
+    process.env.GIF_FAKE_PREVIEW = 'where';
+    const start = vi.spyOn(globalThis, 'setTimeout');
+    const clear = vi.spyOn(globalThis, 'clearTimeout');
+    try {
+      const origin = await serve({
+        root,
+        outDir: 'dist',
+        host: '127.0.0.1',
+        servers,
+        timeoutMs: 29_999,
+      });
+      // Its hang limit is cleared, and it listens for nothing more.
+      expect(start).toHaveBeenCalledWith(expect.any(Function), 29_999);
+      const limit = start.mock.results[start.mock.calls.findIndex(([, ms]) => ms === 29_999)];
+      expect(clear).toHaveBeenCalledWith(limit.value);
+      const [server] = servers;
+      expect([
+        server.stdout?.listenerCount('data'),
+        server.listenerCount('exit'),
+        server.listenerCount('error'),
+      ]).toEqual([0, 0, 0]);
+      expect(await (await fetch(origin)).text()).toBe(realpathSync(root));
+
+      // A server that reads its stdin (as Vite's shortcuts do) sees it end at once.
+      process.env.GIF_FAKE_PREVIEW = 'stdin';
+      const served = await serve({
+        root,
+        outDir: 'dist',
+        host: '127.0.0.1',
+        servers,
+        timeoutMs: 20_000,
+      });
+      expect(await (await fetch(served)).text()).toBe('ok');
+    } finally {
+      start.mockRestore();
+      clear.mockRestore();
+      await stopServers(servers);
+    }
+  });
+
+  it('serves a page with no body', async () => {
+    const root = fakeApp();
+    const servers: ChildProcess[] = [];
+    process.env.GIF_FAKE_PREVIEW = 'empty';
+    try {
+      expect(await serve({ root, outDir: 'dist', host: '127.0.0.1', servers })).toMatch(
+        /^http:\/\/127\.0\.0\.1:\d+$/,
+      );
+    } finally {
+      await stopServers(servers);
+    }
+  });
+
   it("reads the line through Vite's colour codes, however it is split", async () => {
     const root = fakeApp();
     const servers: ChildProcess[] = [];
@@ -248,6 +335,17 @@ describe('serve and stopServers', () => {
     );
   });
 
+  it("fails when Vite can't be started", async () => {
+    const servers: ChildProcess[] = [];
+    try {
+      await expect(
+        serve({ root: path.join(temp(), 'gone'), outDir: 'dist', host: '127.0.0.1', servers }),
+      ).rejects.toMatchObject({ code: 'ENOENT' });
+    } finally {
+      await stopServers(servers);
+    }
+  });
+
   it('fails at the hang limit when the server never says it is listening', async () => {
     const root = fakeApp();
     const servers: ChildProcess[] = [];
@@ -257,12 +355,37 @@ describe('serve and stopServers', () => {
     const before = vi.getTimerCount();
     const served = serve({ root, outDir: 'dist', host: '127.0.0.1', servers, timeoutMs: 30_000 });
     const failed = expect(served).rejects.toThrow(
-      "vite preview didn't say it was listening on http://127.0.0.1:",
+      /^vite preview didn't say it was listening on http:\/\/127\.0\.0\.1:\d+ within 30 s$/,
     );
     await vi.waitUntil(() => vi.getTimerCount() > before);
     vi.advanceTimersByTime(30_000);
     await failed;
     await stopServers(servers);
+  });
+
+  it('waits past a line that names no address', async () => {
+    const root = fakeApp();
+    process.env.GIF_FAKE_PREVIEW = 'early';
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    // The first thing the server prints, seen as serve sees it: a listener
+    // added as the server goes into the list, before serve adds its own.
+    const servers: ChildProcess[] = [];
+    const printed = new Promise<void>((done) => {
+      servers.push = (...added) => {
+        added[0].stdout?.once('data', () => done());
+        return Array.prototype.push.apply(servers, added);
+      };
+    });
+    try {
+      const served = serve({ root, outDir: 'dist', host: '127.0.0.1', servers, timeoutMs: 30_000 });
+      const failed = expect(served).rejects.toThrow("vite preview didn't say it was listening");
+      await printed;
+      vi.advanceTimersByTime(30_000);
+      await failed;
+    } finally {
+      // The server never exits on its own.
+      await stopServers(servers);
+    }
   });
 });
 
@@ -414,6 +537,23 @@ writeFileSync(outDir + '/index.html', JSON.stringify({ outDir, rest, cwd: proces
     }
   });
 
+  it('ignores what a builder prints, however much', () => {
+    const root = temp();
+    // More than execFileSync would hold for it (1 MB), were it kept.
+    writeFileSync(
+      path.join(root, 'page.mjs'),
+      `process.stdout.write('x'.repeat(2 * 1024 * 1024));\n${BUILDER}`,
+    );
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const outDir = path.join(temp(), 'dist');
+      build({ root, cwd: root, outDir, mode: undefined, settings, page: 'page.mjs' });
+      expect(existsSync(path.join(outDir, 'index.html'))).toBe(true);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
   it("hands Node the builder's absolute path, so a name like an option is still a module", () => {
     const root = temp();
     writeFileSync(path.join(root, '--help'), BUILDER);
@@ -443,7 +583,12 @@ writeFileSync(outDir + '/index.html', JSON.stringify({ outDir, rest, cwd: proces
           page: 'page.mjs',
           timeoutMs: 1,
         }),
-      ).toThrow("page.mjs didn't finish building within 0.001 s");
+      ).toThrow(
+        expect.objectContaining({
+          message: "page.mjs didn't finish building within 0.001 s",
+          cause: expect.objectContaining({ code: 'ETIMEDOUT' }),
+        }),
+      );
     } finally {
       log.mockRestore();
     }

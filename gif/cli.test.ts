@@ -1,7 +1,7 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
 
 // Everything with a side effect is a stand-in: no builds, no browser, no
@@ -89,6 +89,16 @@ vi.mock('../lib/app.ts', async (actual) => ({
 
 const { main } = await import('./cli.ts');
 const publish = await import('./publish.ts');
+const buildModule = await import('./build.ts');
+const ffmpeg = await import('./ffmpeg.ts');
+const record = await import('./record.ts');
+const videos = await import('./videos.ts');
+
+/** The run's work directory, from where the frames went. */
+const workDir = () => path.dirname(vi.mocked(ffmpeg.framesToGif).mock.calls[0][0]);
+
+/** What console.log printed, a line each. */
+const printed = () => log.mock.calls.map(([line]) => String(line));
 
 /**
  * A browser whose pages note what's done with them.
@@ -306,6 +316,139 @@ describe('main, for a web app', () => {
     expect(calls).toContain('publish 9/wide-side-by-side.gif screenshots false');
   });
 
+  it('serves each build, records at its fps, says what it did, and leaves nothing behind', async () => {
+    const { launch } = fakeBrowser();
+    fakes.playwright = { webkit: { launch } };
+    const root = app({ host: 'localhost' });
+    vi.mocked(buildModule.serve).mockClear();
+    vi.mocked(buildModule.stopServers).mockClear();
+    vi.mocked(record.recordFrames).mockClear();
+    vi.mocked(ffmpeg.framesToGif).mockClear();
+    const signals = [process.listenerCount('SIGINT'), process.listenerCount('SIGTERM')];
+    await main(['flow.mjs', '--fps', '7']);
+    const work = workDir();
+    expect(vi.mocked(buildModule.serve).mock.calls).toEqual([
+      [{ root, outDir: path.join(work, 'dist-before'), host: 'localhost', servers: [] }],
+      [{ root, outDir: path.join(work, 'dist-after'), host: 'localhost', servers: [] }],
+    ]);
+    expect(vi.mocked(record.recordFrames).mock.calls.map((call) => call[3])).toEqual([
+      { fps: 7 },
+      { fps: 7 },
+    ]);
+    // Each side's server is stopped once it's recorded, and again at the end,
+    // from the list serve put it in.
+    expect(vi.mocked(buildModule.stopServers)).toHaveBeenCalledTimes(3);
+    const [[{ servers }]] = vi.mocked(buildModule.serve).mock.calls;
+    for (const call of [
+      ...vi.mocked(buildModule.serve).mock.calls.map(([options]) => options.servers),
+      ...vi.mocked(buildModule.stopServers).mock.calls.map(([list]) => list),
+    ]) {
+      expect(call).toBe(servers);
+    }
+    expect(printed()).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^pr-gif: recording before at http:\/\/127\.0\.0\.1:\d+$/),
+        'pr-gif: before: 10 frames painted over 1.0 s, 5 kept',
+        expect.stringMatching(/^pr-gif: recording after at http:\/\/127\.0\.0\.1:\d+$/),
+        'pr-gif: after: 10 frames painted over 1.0 s, 5 kept',
+        'pr-gif: look through them before publishing.',
+      ]),
+    );
+    expect(printed().some((line) => line.startsWith('pr-gif: kept'))).toBe(false);
+    expect(existsSync(work)).toBe(false);
+    expect([process.listenerCount('SIGINT'), process.listenerCount('SIGTERM')]).toEqual(signals);
+  });
+
+  it('keeps the work directory with --keep, and publishes "after" alone as from HEAD', async () => {
+    const { launch } = fakeBrowser();
+    fakes.playwright = { webkit: { launch } };
+    app({ cellWidth: 420 });
+    vi.mocked(ffmpeg.framesToGif).mockClear();
+    await main(['flow.mjs', '--after-only', '--dir', '263', '--keep']);
+    const work = workDir();
+    expect(existsSync(work)).toBe(true);
+    expect(printed()).toContain(`pr-gif: kept ${work}`);
+    // No base, so no worktree to remove.
+    expect(calls.filter((c) => c.startsWith('git worktree'))).toEqual([]);
+    const [, , options] = vi.mocked(publish.publishFiles).mock.calls.at(-1) as [
+      unknown,
+      unknown,
+      { message: string },
+    ];
+    expect(options.message).toMatch(/\n\nRecorded from local builds of abc1234 \(with any/);
+    expect(printed().join('\n')).toContain(
+      publish.markdownTable(
+        'jbhirsh/BoardGames',
+        'f00d',
+        [{ name: 'flow', before: null, after: '263/flow-after.gif', sideBySide: null }],
+        { width: 420, base: 'main' },
+      ),
+    );
+  });
+
+  it("names the base in the table without its remote's name, and only a remote's", async () => {
+    const { launch } = fakeBrowser();
+    fakes.playwright = { webkit: { launch } };
+    app({ cellWidth: 420 });
+    const table = (base: string) =>
+      publish.markdownTable(
+        'jbhirsh/BoardGames',
+        'f00d',
+        [
+          {
+            name: 'flow',
+            before: '9/flow-before.gif',
+            after: '9/flow-after.gif',
+            sideBySide: null,
+          },
+        ],
+        { width: 420, base },
+      );
+    await main(['flow.mjs', '--dir', '9', '--base', 'upstream/main']);
+    expect(printed().join('\n')).toContain(table('main'));
+    log.mockClear();
+    await main(['flow.mjs', '--dir', '9', '--base', 'backup/origin/main']);
+    expect(calls).toContain('base backup/origin/main');
+    expect(printed().join('\n')).toContain(table('backup/origin/main'));
+  });
+
+  it('warns of a GIF over 5 MB, rather than only saying its size', async () => {
+    const { launch } = fakeBrowser();
+    fakes.playwright = { webkit: { launch } };
+    const root = app({});
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.mocked(ffmpeg.framesToGif).mockImplementationOnce((_dir, out) => {
+      mkdirSync(path.dirname(out), { recursive: true });
+      writeFileSync(out, '');
+      // Sparse: 6 MB to stat, nothing on disk.
+      truncateSync(out, 6 * 1024 * 1024);
+    });
+    await main(['flow.mjs']);
+    const big = path.join(root, 'pr-gif', 'flow', 'flow-before.gif');
+    expect(warn.mock.calls).toEqual([[expect.stringMatching(/ is 6\.0 MB, over 5 MB, /)]]);
+    expect(warn.mock.calls[0][0]).toContain(big);
+    expect(printed().some((line) => line.includes(big))).toBe(false);
+    expect(printed()).toContain(
+      `pr-gif: ${path.join(root, 'pr-gif', 'flow', 'flow-after.gif')} is 0 KB`,
+    );
+  });
+
+  it('fails when "after" fails, even with --before-may-fail', async () => {
+    const { launch } = fakeBrowser();
+    fakes.playwright = { webkit: { launch } };
+    app({});
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.mocked(buildModule.build)
+      .mockImplementationOnce(() => calls.push('build before'))
+      .mockImplementationOnce(() => {
+        throw new Error('the change broke the build');
+      });
+    await expect(main(['flow.mjs', '--before-may-fail'])).rejects.toThrow(
+      'the change broke the build',
+    );
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('refuses a scenario or setup module of the wrong shape, before building anything', async () => {
     app(
       { setup: 'setup.mjs' },
@@ -331,6 +474,54 @@ describe('main, for a web app', () => {
       cause: new Error('no browser'),
     });
     expect(calls.at(-1)).toMatch(/^git worktree remove --force /);
+  });
+});
+
+describe('main, interrupted', () => {
+  // Ctrl-C or a runner's SIGTERM while a side plays: the handler main gave
+  // process.once, called as Node would, then the page closed under the
+  // scenario, as it is once the browser goes.
+  const STOPPED = `
+export default {
+  async play(_page, gif) { globalThis.gifInterrupt(gif.side); throw new Error('page closed'); },
+};
+`;
+
+  it('cleans up once, swallows what breaks on the way out, and exits 130 or 143', async () => {
+    const { launch } = fakeBrowser();
+    fakes.playwright = { webkit: { launch } };
+    app({}, { 'stopped.mjs': STOPPED });
+    const once = vi.spyOn(process, 'once');
+    const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const handler = (signal: string) =>
+      once.mock.calls.findLast(([name]) => name === signal)?.[1] as (s: string) => void;
+    onTestFinished(() => {
+      delete (globalThis as { gifInterrupt?: unknown }).gifInterrupt;
+    });
+    for (const [signal, code] of [
+      ['SIGINT', 130],
+      ['SIGTERM', 143],
+    ] as const) {
+      calls.length = 0;
+      exit.mockClear();
+      Object.assign(globalThis, {
+        gifInterrupt: (side: string) => {
+          calls.push(`interrupted ${side}`);
+          handler(signal)(signal);
+        },
+      });
+      // --before-may-fail goes on to "after" only when "before" failed on its own.
+      await main(['stopped.mjs', '--before-may-fail']);
+      expect(exit.mock.calls).toEqual([[code]]);
+      expect(calls.filter((c) => c.startsWith('interrupted'))).toEqual(['interrupted before']);
+      expect(calls.filter((c) => c === 'browser closed')).toHaveLength(1);
+      expect(calls.filter((c) => c.startsWith('git worktree remove'))).toHaveLength(1);
+      expect(calls.some((c) => c.startsWith('gif '))).toBe(false);
+      expect(warn).not.toHaveBeenCalled();
+      expect(process.listeners('SIGINT')).not.toContain(handler('SIGINT'));
+      expect(process.listeners('SIGTERM')).not.toContain(handler('SIGTERM'));
+    }
   });
 });
 
@@ -390,9 +581,13 @@ describe('main, for a page the repo builds itself (gif.page)', () => {
 });
 
 describe('main, for an app whose CI records videos', () => {
-  it('hands over to videos.ts', async () => {
-    app({ source: 'ci-videos' });
+  it('hands over to videos.ts, with the app and its settings', async () => {
+    const root = app({ source: 'ci-videos' });
     await main(['189', '--side-by-side']);
     expect(calls).toEqual(['videos 189 --side-by-side']);
+    expect(vi.mocked(videos.main)).toHaveBeenLastCalledWith(['189', '--side-by-side'], {
+      root,
+      settings: expect.objectContaining({ source: 'ci-videos' }),
+    });
   });
 });

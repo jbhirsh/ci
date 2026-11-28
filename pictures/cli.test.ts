@@ -1,10 +1,18 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ATTACH_LIMIT } from '../lib/attach.ts';
+import { importOnly, runAsScript } from '../lib/test-script.ts';
 import { main } from './cli.ts';
 import type { Command } from '../lib/gh.ts';
+
+// The gh the command line gets (ghIn), which main takes as `gh` otherwise.
+const script = vi.hoisted(() => ({ gh: undefined as Command | undefined }));
+vi.mock('../lib/gh.ts', async (actual) => ({
+  ...(await actual()),
+  ghIn: () => script.gh,
+}));
 
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
 const ASSET = 'https://github.com/user-attachments/assets/';
@@ -273,6 +281,32 @@ describe('main', () => {
     expect(posts[222].body).toBe('Plan.');
   });
 
+  it('counts only the links in its own block of the host, not one elsewhere in it', async () => {
+    const cwd = artifact(['light.png', 'dark.png']);
+    const earlier = `An earlier upload: ![old](${ASSET}old)`;
+    const posts = { 240: { pr: true, body: earlier }, 222: { pr: false, body: '' } };
+    await run(env, cwd, fakeGh(posts));
+    expect(posts[240].body.startsWith(earlier)).toBe(true);
+    expect([...posts[222].body.matchAll(/<img src="([^"]+)"/g)].map((m) => m[1])).toEqual([
+      `${ASSET}1`,
+      `${ASSET}2`,
+    ]);
+  });
+
+  it("doesn't mind a target's body file that is gone by the time it cleans up", async () => {
+    const cwd = artifact(['light.png', 'dark.png']);
+    const posts = { 240: { pr: true, body: '' }, 222: { pr: false, body: 'Plan.' } };
+    const fake = fakeGh(posts);
+    const gh: Command = (args, options) => {
+      const out = fake.gh(args, options);
+      if (args[0] === 'issue' && args[1] === 'edit') rmSync(args[args.indexOf('--body-file') + 1]);
+      return out;
+    };
+    const { url } = await run(env, cwd, { gh, calls: [] });
+    expect(url).toBe('https://github.com/o/r/issues/222');
+    expect(posts[222].body).toContain('| Light | Dark |');
+  });
+
   it('stops before anything is edited on a bad input, file, token or host', async () => {
     const cwd = artifact(['light.png']);
     writeFileSync(path.join(cwd, 'dark.png'), 'not a picture');
@@ -292,5 +326,60 @@ describe('main', () => {
       'pictures: HOST_PR #7 is an issue, not a PR',
     );
     expect(verbs(fake.calls)).toEqual(['api repos/o/r/issues/7']);
+  });
+});
+
+describe('node pictures/cli.ts, in this process', () => {
+  // Its command line, run as action.yml runs it (lib/test-script.ts), in the
+  // artifact's folder with the inputs in the environment. main has nothing to
+  // wait for (gh runs synchronously), so its failure is handled before the
+  // import is.
+  const file = path.join(import.meta.dirname, 'cli.ts');
+  afterEach(() => {
+    script.gh = undefined;
+    vi.restoreAllMocks();
+    // Should main come to await something, its failure would land here,
+    // on the test process, after runAsScript has read the exit code.
+    expect(process.exitCode).toBeUndefined();
+  });
+
+  it('attaches the pictures, saying where, and exits 0', async () => {
+    const cwd = artifact(['light.png', 'dark.png']);
+    vi.spyOn(process, 'cwd').mockReturnValue(cwd);
+    const posts = { 240: { pr: true, body: '' }, 222: { pr: false, body: 'Plan.' } };
+    script.gh = fakeGh(posts).gh;
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await runAsScript(file, [], env)).toBe(0);
+    expect(error).not.toHaveBeenCalled();
+    expect(log).toHaveBeenLastCalledWith(
+      'pictures: 2 picture(s) in https://github.com/o/r/issues/222',
+    );
+    expect(posts[222].body).toContain('| Light | Dark |');
+  });
+
+  it("exits 1 with the failure's message, and its cause's when it has one", async () => {
+    const cwd = artifact(['light.png', 'dark.png']);
+    vi.spyOn(process, 'cwd').mockReturnValue(cwd);
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await runAsScript(file, [], { ...env, HOST_PR: '' })).toBe(1);
+    expect(error.mock.calls).toEqual([[expect.stringContaining('pictures: HOST_PR is')]]);
+
+    error.mockClear();
+    const posts = { 240: { pr: true, body: '' }, 222: { pr: false, body: 'Plan.' } };
+    script.gh = fakeGh(posts, { failAttach: true }).gh;
+    expect(await runAsScript(file, [], env)).toBe(1);
+    expect(error.mock.calls).toEqual([
+      [expect.stringContaining('pictures: attaching to #240 stopped after 0 of 2 pictures')],
+      ['gh pr failed: HTTP 422'],
+    ]);
+    expect(posts[222].body).toBe('Plan.');
+  });
+
+  it('runs no command line when imported', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await importOnly(file)).toBe(undefined);
+    expect(error).not.toHaveBeenCalled();
   });
 });

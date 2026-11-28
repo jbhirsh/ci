@@ -39,6 +39,14 @@ describe('cli.ts as a script', () => {
     expect(error.mock.calls).toEqual([['stopped']]);
   });
 
+  it('prints the message alone for an Error with no cause', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    main.mockRejectedValueOnce(new Error('no button'));
+    await runEntry([], main);
+    expect(process.exitCode).toBe(1);
+    expect(error.mock.calls).toEqual([['no button']]);
+  });
+
   it('leaves the exit code alone when main succeeds', async () => {
     main.mockResolvedValueOnce(undefined);
     await runEntry(['flow.ts'], main);
