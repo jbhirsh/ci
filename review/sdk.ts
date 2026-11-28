@@ -528,7 +528,6 @@ export async function main(
   };
 }
 
-/* c8 ignore start: the CLI's lines, run by action.yml */
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const {
     executionFile,
@@ -557,4 +556,3 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.exit(1);
   }
 }
-/* c8 ignore stop */

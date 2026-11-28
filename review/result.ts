@@ -46,10 +46,8 @@ export function main(file: string | undefined): Outcome {
   }
 }
 
-/* c8 ignore start: the CLI's lines, run by action.yml */
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { finished, why } = main(process.argv[2]);
   console.log(`Claude Review: ${why}.`);
   if (!finished) process.exit(1);
 }
-/* c8 ignore stop */

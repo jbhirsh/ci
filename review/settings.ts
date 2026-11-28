@@ -82,10 +82,8 @@ export function reviewSettings(where: { root: string; ref?: string }): ReviewSet
   return { instructions, guide: guide.trim(), ...rest };
 }
 
-/* c8 ignore start: the CLI's lines, run by action.yml */
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const settings = reviewSettings({ root: appRoot(), ref: process.env.CONFIG_REF || undefined });
   setOutput('advisor', settings.advisor ?? '');
   setOutput('skip_bots', settings.skipBots.join('\n'));
 }
-/* c8 ignore stop */
