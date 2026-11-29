@@ -17,7 +17,7 @@
 #     review:
 #       permissions:
 #         actions: read
-#         contents: write     # enable.ts turns Dependabot's auto-merge on
+#         contents: read      # write before BOT_PR_TOKEN turned auto-merge on
 #         statuses: write
 #         pull-requests: write
 #         issues: write
@@ -39,6 +39,12 @@
 #     description with BOT_PR_TOKEN, then writes the finished table into its
 #     block and slots with the Actions token, which starts no workflow. No
 #     comment is posted (ci#144).
+# On Dependabot's npm bump, review also turns auto-merge on once nothing
+# changed (dependabot-merge/enable.ts), with BOT_PR_TOKEN, so the merge
+# starts main's E2E: one by the Actions token starts none, and every PR
+# built on that commit then fails for want of main's shots. GitHub names the
+# owner as having turned it on; on a bot's PR that accepts no changed screen
+# (status.ts).
 # Nothing waits on a clock: each event that could change a result runs it
 # again, and every run works the result out afresh.
 
@@ -48,7 +54,10 @@ on:
   workflow_call:
     secrets:
       bot-pr-token:
-        description: BOT_PR_TOKEN, the only kind of token GitHub lets attach files.
+        description: >-
+          BOT_PR_TOKEN, the only kind of token GitHub lets attach files, which
+          also turns Dependabot's auto-merge on, so its merge starts main's
+          workflows (Contents and Pull requests write on the app).
         required: true
 
 permissions: {}
@@ -89,7 +98,10 @@ jobs:
     timeout-minutes: 15
     permissions:
       actions: read
-      contents: write
+      # Read: Dependabot's auto-merge goes on with BOT_PR_TOKEN, not this
+      # token, so the job writes no contents. A caller still granting write
+      # (as before) may drop it to read.
+      contents: read
       statuses: write
       pull-requests: write
       issues: write

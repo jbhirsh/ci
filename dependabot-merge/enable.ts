@@ -15,11 +15,24 @@
 // clock. main's settings are read through the API, since this runs before
 // anything is checked out.
 //
+// It turns auto-merge on with BOT_PR_TOKEN (the owner's fine-grained token),
+// by the owner's decision, so the merge is the owner's and starts main's
+// push workflows: one by the Actions token starts none, so main got no E2E
+// for BoardGames' 9cce5d3 (Dependabot's #380) and every PR's `Visual
+// changes` then failed for want of main's shots. GitHub records the owner
+// as having turned it on, which visual review never reads as accepting a
+// changed screen: that counts only on the owner's own PR (status.ts), and
+// this is a bot's. With no BOT_PR_TOKEN it falls back to the Actions token,
+// warning, so an app without the secret keeps today's behaviour. Everything
+// else reads with GH_TOKEN.
+//
 //   node enable.ts   (env: GITHUB_REPOSITORY; PR_NUMBER, or HEAD_BRANCH to
-//                      look it up; GH_TOKEN for gh)
+//                      look it up; GH_TOKEN for gh; MERGE_TOKEN, BOT_PR_TOKEN,
+//                      for the merge)
 
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+import { summary } from '../lib/actions.ts';
 
 export type Gh = (args: string[]) => string;
 
@@ -35,6 +48,22 @@ export type Pr = {
   /** the head commit */
   headRefOid?: string;
 };
+
+/**
+ * BOT_PR_TOKEN couldn't turn auto-merge on: a refusal the owner fixes in
+ * the token's settings, so its callers report it as an error, not a blip.
+ */
+export class MergeTokenError extends Error {
+  override name = 'MergeTokenError';
+}
+
+/**
+ * What gh says when GitHub refuses the token itself (its permissions, its
+ * repositories, or an expired one), as opposed to the PR (closed, already
+ * merged, a conflict) or a blip (a 502).
+ */
+const REFUSED =
+  /Resource not accessible|Bad credentials|HTTP 40[13]\b|not allowed for this repository|must have/i;
 
 /** The descriptions of `Visual changes` that let a PR merge itself. */
 const NO_VISUAL_CHANGE = ['No visual changes', 'No screens taken'];
@@ -61,7 +90,8 @@ export function decide(
     return { enable: false, reason: 'not an npm bump (those are merged by hand)' };
   }
   if (pr.autoMergeRequest) return { enable: false, reason: 'auto-merge is already on' };
-  if (events.includes('auto_merge_enabled') || events.includes('auto_merge_disabled')) {
+  // The timeline names the method: a rebase is auto_rebase_enabled.
+  if (events.some((e) => /^auto_(merge|rebase|squash)_(enabled|disabled)$/.test(e))) {
     return { enable: false, reason: 'auto-merge was set on it before; it stays as it is' };
   }
   if (visual !== undefined && !NO_VISUAL_CHANGE.includes(visual ?? '')) {
@@ -110,9 +140,57 @@ function visualStatus(repo: string, sha: string, gh: Gh) {
 }
 
 /**
+ * Turns auto-merge on, by rebase, with BOT_PR_TOKEN when there is one.
+ *
+ * @param repo
+ * @param number
+ * @param options gh: the Actions token's; merge: BOT_PR_TOKEN's, or null when there's none
+ */
+function turnOn(
+  repo: string,
+  number: string,
+  { gh, merge, warn }: { gh: Gh; merge: Gh | null; warn: (line: string) => void },
+) {
+  const args = ['pr', 'merge', number, '--repo', repo, '--auto', '--rebase'];
+  if (!merge) {
+    warn(
+      `${repo}#${number}: no BOT_PR_TOKEN, so auto-merge goes on with the Actions token, ` +
+        "whose merge starts no workflow on main (no E2E there, so visual review can't compare PRs built on it)",
+    );
+    gh(args);
+    return;
+  }
+  try {
+    merge(args);
+  } catch (error) {
+    // GitHub's reason is gh's stderr; anything but a refusal of the token
+    // is rethrown as it is, for the caller's usual handling.
+    const stderr = String((error as { stderr?: unknown }).stderr ?? '').trim();
+    if (!REFUSED.test(stderr)) throw error;
+    const said = stderr.split('\n')[0];
+    throw new MergeTokenError(
+      `BOT_PR_TOKEN couldn't turn auto-merge on for ${repo}#${number} (${said}): ` +
+        `it needs Contents and Pull requests read and write on ${repo}, which must allow auto-merge and rebase merging`,
+      { cause: error },
+    );
+  }
+}
+
+/**
+ * @param env
+ * @param gh gh with GH_TOKEN, for reading
+ * @param options merge: gh with BOT_PR_TOKEN, for turning auto-merge on (null: there's none);
+ *   warn: for a fallback to the Actions token
  * @returns what it did
  */
-export function enable(env: Record<string, string | undefined>, gh: Gh): string {
+export function enable(
+  env: Record<string, string | undefined>,
+  gh: Gh,
+  {
+    merge = null,
+    warn = (line) => console.log(`::warning::${line}`),
+  }: { merge?: Gh | null; warn?: (line: string) => void } = {},
+): string {
   const repo = env.GITHUB_REPOSITORY ?? '';
   if (!repo) throw new Error('GITHUB_REPOSITORY is not set');
   let number = env.PR_NUMBER ?? '';
@@ -155,10 +233,25 @@ export function enable(env: Record<string, string | undefined>, gh: Gh): string 
     .filter(Boolean);
   const visual = pr.headRefOid ? visualStatus(repo, pr.headRefOid, gh) : undefined;
   const { enable: on, reason } = decide(pr, events, visual);
-  if (on) gh(['pr', 'merge', number, '--repo', repo, '--auto', '--rebase']);
+  if (on) turnOn(repo, number, { gh, merge, warn });
   return `#${number}: ${reason}`;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  console.log(enable(process.env, (args) => execFileSync('gh', args, { encoding: 'utf8' })));
+  const run = (token: string | undefined) => (args: string[]) =>
+    execFileSync('gh', args, {
+      encoding: 'utf8',
+      env: token ? { ...process.env, GH_TOKEN: token } : process.env,
+    });
+  const mergeToken = process.env.MERGE_TOKEN;
+  try {
+    console.log(
+      enable(process.env, run(undefined), { merge: mergeToken ? run(mergeToken) : null }),
+    );
+  } catch (error) {
+    if (!(error instanceof MergeTokenError)) throw error;
+    console.log(`::error title=Auto-merge refused::${error.message}`);
+    summary(`**Auto-merge refused:** ${error.message}`);
+    process.exitCode = 1;
+  }
 }

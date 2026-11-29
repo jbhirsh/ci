@@ -38,3 +38,7 @@ jobs:
       pull-requests: write
     steps:
       - uses: jbhirsh/ci/dependabot-merge@main
+        with:
+          # The owner's token, so the merge starts CI on main (the action's
+          # merge-token input says why).
+          merge-token: ${{ secrets.BOT_PR_TOKEN }}

@@ -106,8 +106,9 @@ inputs:
     description: >-
       The app's BOT_PR_TOKEN, a fine-grained token on the app with Contents
       and Pull requests read and write (the push, the fixer's comment,
-      resolving threads) and Actions read (the failed runs' logs), which the
-      fixer pushes with and runs gh with (sdk.ts). Pushes by it start the
+      resolving threads, a Dependabot npm bump's auto-merge, so its merge
+      starts main's workflows) and Actions read (the failed runs' logs),
+      which the fixer pushes with and runs gh with (sdk.ts). Pushes by it start the
       PR's workflows, as the Claude app's did. No Workflows permission: it
       mustn't push workflow files.
     required: false
@@ -194,6 +195,10 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.github_token }}
+        # The owner's token turns it on, so the merge starts main's
+        # workflows; empty, the Actions token does, warning
+        # (../dependabot-merge/enable.ts).
+        MERGE_TOKEN: ${{ inputs.bot_token }}
         PR_NUMBER: ${{ steps.pr.outputs.number }}
       # enable.ts runs as Node 24 strips its types. Should setup-node have
       # failed above, the runner's own Node may strip none: that says so in
