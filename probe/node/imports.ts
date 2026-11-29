@@ -206,18 +206,31 @@ export function ownSamples(
     .sort((a, b) => a.t - b.t);
   const owners = new Map<string | null, number>();
   const frameOwner = new Map<number, string | null>();
-  /** The nearest file frame from a node up, cached by node. */
-  const fromFrames = (id: number): string | null => {
-    const cached = frameOwner.get(id);
-    if (cached !== undefined) return cached;
-    const node = byId.get(id);
+  /**
+   * The nearest file frame from a node up, cached by node. A loop, not
+   * recursion: deep recursion in the profiled code makes a tree deeper than
+   * the stack. parseProfile has refused a loop in the links, so it ends.
+   */
+  const fromFrames = (start: number): string | null => {
+    const walked: number[] = [];
     let found: string | null = null;
-    if (node) {
+    for (let id: number | null = start; id !== null;) {
+      const cached = frameOwner.get(id);
+      if (cached !== undefined) {
+        found = cached;
+        break;
+      }
+      walked.push(id);
+      const node = byId.get(id);
+      if (!node) break;
       const file = node.url.startsWith('node:') ? null : fileOf(node.url);
-      found =
-        file !== null && !own(file) ? file : node.parent === null ? null : fromFrames(node.parent);
+      if (file !== null && !own(file)) {
+        found = file;
+        break;
+      }
+      id = node.parent;
     }
-    frameOwner.set(id, found);
+    for (const id of walked) frameOwner.set(id, found);
     return found;
   };
   let t = profile.startTime;
