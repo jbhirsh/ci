@@ -15,7 +15,7 @@ const result = fc.oneof(
   fc.constant({ kind: 'no-shots' as const }),
   fc.record({ kind: fc.constant('job-failed' as const), job: fc.string() }),
   fc.record({ kind: fc.constant('waiting' as const), base: sha }),
-  fc.record({ kind: fc.constant('no-reference' as const), base: sha }),
+  fc.record({ kind: fc.constant('no-reference' as const), base: sha, workflow: fc.string() }),
 );
 
 const pull = fc.record({

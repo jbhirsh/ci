@@ -29,8 +29,9 @@ const event = (
   workflow: 'visual.yml',
   api: api(routes),
   log: () => {},
-  // Run 12's shots are no mockup's; every other run by hand's are #9's.
-  mockupIssue: (run: number) => (run === 12 ? null : 9),
+  // Run 12's shots are no mockup's, run 14 took none; every other run by
+  // hand's are #9's.
+  mockupIssue: (run: number) => (run === 12 ? null : run === 14 ? ('none' as const) : 9),
 });
 const wr = (over: Record<string, unknown>) => ({
   workflow_run: {
@@ -132,11 +133,6 @@ describe('targets', () => {
     expect(
       targets(event(wr({ event: 'workflow_dispatch', head_branch: 'main', head_sha: MAIN }))),
     ).toEqual([{ kind: 'issue', number: 9, run: 11 }]);
-    expect(
-      targets(
-        event(wr({ id: 12, event: 'workflow_dispatch', head_branch: 'main', head_sha: MAIN })),
-      ),
-    ).toEqual([]);
     const logs: string[] = [];
     const broken = {
       ...event(wr({ id: 13, event: 'workflow_dispatch', head_branch: 'main', head_sha: MAIN })),
@@ -186,6 +182,90 @@ describe('targets', () => {
       { kind: 'pr', number: 5, run: 21 },
       { kind: 'issue', number: 9, run: 30 },
     ]);
+  });
+
+  /** The routes of an open PR, #5, whose status is `st`, and no mockups on main's commit. */
+  const waitingPr = (st: { state: string; description: string }) => ({
+    [`GET repos/${REPO}/pulls?state=open&base=main&per_page=100&page=1`]: [
+      { number: 5, head: { sha: HEAD, repo: own }, base: { ref: 'main' } },
+    ],
+    [`GET repos/${REPO}/commits/${HEAD}/statuses?per_page=100&page=1`]: [
+      { id: 1, context: 'Visual changes', ...st, creator: { login: 'github-actions[bot]' } },
+    ],
+    [runs(HEAD)]: { workflow_runs: [{ id: 21 }] },
+    [`GET repos/${REPO}/actions/workflows/visual.yml/runs?event=workflow_dispatch&head_sha=${MAIN}&status=completed&per_page=20`]:
+      { workflow_runs: [{ id: 12 }, { id: 30 }] },
+  });
+  const failed = {
+    state: 'failure',
+    description:
+      "Main has no screenshots of mmmmmmm: run visual.yml by hand (Actions → Run workflow) while main is at mmmmmmm, or update this PR's branch",
+  };
+
+  it("settles the PRs and mockups waiting on main's shots when a run by hand on main is no mockup", () => {
+    // Run 12's shots name no issue: they're main's.
+    const settles = wr({ id: 12, event: 'workflow_dispatch', head_branch: 'main', head_sha: MAIN });
+    expect(targets(event(settles, waitingPr(failed)))).toEqual([
+      { kind: 'pr', number: 5, run: 21 },
+      { kind: 'issue', number: 9, run: 30 },
+    ]);
+    expect(
+      targets(
+        event(
+          settles,
+          waitingPr({ state: 'pending', description: "Waiting for main's screenshots of mmmmmmm" }),
+        ),
+      ),
+    ).toEqual([
+      { kind: 'pr', number: 5, run: 21 },
+      { kind: 'issue', number: 9, run: 30 },
+    ]);
+    // A status about another commit, or a result, isn't settled.
+    expect(
+      targets(
+        event(
+          settles,
+          waitingPr({ ...failed, description: failed.description.replace('mmmmmmm', 'nnnnnnn') }),
+        ),
+      ),
+    ).toEqual([{ kind: 'issue', number: 9, run: 30 }]);
+  });
+
+  it("settles a PR that failed for want of main's shots when main's push run finishes", () => {
+    expect(
+      targets(event(wr({ event: 'push', head_branch: 'main', head_sha: MAIN }), waitingPr(failed))),
+    ).toEqual([
+      { kind: 'pr', number: 5, run: 21 },
+      { kind: 'issue', number: 9, run: 30 },
+    ]);
+  });
+
+  it('settles nothing from a mockup, a run by hand that took no shots, or one on another branch', () => {
+    expect(
+      targets(
+        event(
+          wr({ id: 14, event: 'workflow_dispatch', head_branch: 'main', head_sha: MAIN }),
+          waitingPr(failed),
+        ),
+      ),
+    ).toEqual([]);
+    // Run 11's shots are #9's mockup: its review alone, though PRs wait.
+    expect(
+      targets(
+        event(
+          wr({ id: 11, event: 'workflow_dispatch', head_branch: 'main', head_sha: MAIN }),
+          waitingPr(failed),
+        ),
+      ),
+    ).toEqual([{ kind: 'issue', number: 9, run: 11 }]);
+    expect(
+      targets(
+        event(
+          wr({ id: 12, event: 'workflow_dispatch', head_branch: 'feature', head_sha: MAIN }),
+          waitingPr(failed),
+        ),
+      ),
+    ).toEqual([]);
   });
 
   it('skips a PR into another branch', () => {
@@ -292,7 +372,7 @@ describe('downloadShots and mockupIssue', () => {
     ).toThrow(/502/);
   });
 
-  it("reads a mockup's issue from its shots' manifest, and none without shots", async () => {
+  it("reads a mockup's issue from its shots' manifest, null from main's, and 'none' without shots", async () => {
     const { writeFileSync } = await import('node:fs');
     const path = await import('node:path');
     const manifest = {
@@ -300,7 +380,7 @@ describe('downloadShots and mockupIssue', () => {
       sha: HEAD,
       base: HEAD,
       event: 'workflow_dispatch',
-      mockupIssue: 9,
+      mockupIssue: 9 as number | null,
     };
     const gh = (args: string[]) => {
       writeFileSync(
@@ -310,7 +390,9 @@ describe('downloadShots and mockupIssue', () => {
       return '';
     };
     expect(mockupIssue({ api: routes, gh, repo: REPO, run: 3 })).toBe(9);
-    expect(mockupIssue({ api: routes, gh, repo: REPO, run: 1 })).toBeNull();
+    manifest.mockupIssue = null;
+    expect(mockupIssue({ api: routes, gh, repo: REPO, run: 3 })).toBeNull();
+    expect(mockupIssue({ api: routes, gh, repo: REPO, run: 1 })).toBe('none');
     expect(() => mockupIssue({ api: routes, gh, repo: REPO, run: 2 })).toThrow(/expired/);
   });
 });

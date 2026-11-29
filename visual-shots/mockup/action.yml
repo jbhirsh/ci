@@ -7,7 +7,12 @@ description: >-
   rename, link or mode change (visual-shots/shots.ts). The job must hold
   no secret and write no cache while the patch is applied: the patch is
   code on no branch. Pass the inputs straight from the dispatch, never
-  spliced into a script.
+  spliced into a script. It leaves the issue to the job's later steps
+  (VISUAL_SHOTS_MOCKUP), and visual-shots refuses the job's shots unless
+  its mockup-issue names the same: a run by hand on main whose shots name
+  no issue is main's reference. So apply the patch in the same job as
+  visual-shots: in another job, the variable never reaches it, and shots
+  that name no issue would count as main's.
 
   The limit of that: a patched file that ends up running on the runner,
   outside a browser page, runs with the job. That's a Playwright spec, a

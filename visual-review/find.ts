@@ -4,9 +4,13 @@
 //
 //   - the screenshot workflow finished:
 //       on a PR: that PR's review;
-//       a push to main: every open PR whose `Visual changes` waits for
+//       a push to main, or a run by hand on main that is no mockup (its
+//         shots' manifest names no issue: how a commit that started no
+//         push run gets main's shots, review.ts's reference): every open
+//         PR whose `Visual changes` waits for, or failed for want of,
 //         main's shots of that commit, and every mockup run built on it;
-//       a run by hand (a mockup): its review;
+//       a mockup (a run by hand on main whose manifest names its issue):
+//         its review;
 //   - another workflow finished on a PR (the GIF bot's), a person edited
 //     the description, or auto-merge was turned on or off
 //     (pull_request_target): the PR's review again, from its newest
@@ -33,7 +37,7 @@ import { pullOfRun } from '../lib/run-pr.ts';
 import { MANIFEST, parseManifest } from '../visual-shots/shots.ts';
 import { outsideOwnBlocks } from './record.ts';
 import { settings } from './settings.ts';
-import { CONTEXT } from './status.ts';
+import { CONTEXT, waitsOnMain } from './status.ts';
 import type { Api } from '../lib/comment.ts';
 import type { Target } from './review.ts';
 
@@ -120,7 +124,8 @@ export function latestRun(api: Api, repo: string, workflow: string, sha: string)
  * The reviews an event calls for.
  *
  * @param event mockupIssue: the issue a run by hand's shots are a mockup for,
- *   from their manifest, or null when they're none
+ *   from their manifest; null when they're no mockup's (on main, main's),
+ *   'none' when it took none
  */
 export function targets({
   name,
@@ -139,21 +144,25 @@ export function targets({
   workflow: string;
   api: Api;
   log: (line: string) => void;
-  mockupIssue: (run: number) => number | null;
+  mockupIssue: (run: number) => number | null | 'none';
 }): Target[] {
-  const mockup = (run: number) => {
-    let number: number | null;
+  /** The issue a run by hand's shots are a mockup for, or why there's none to review. */
+  const issueOf = (run: number): number | null | 'none' | 'unread' => {
     try {
-      number = mockupIssue(run);
+      return mockupIssue(run);
     } catch (error) {
       // One mockup's shots that can't be read fail only that mockup, never
       // the PRs settled by the same push.
       log(
         `::warning::run ${run}: its shots' manifest couldn't be read (${(error as Error).message}): no mockup review`,
       );
-      return [];
+      return 'unread';
     }
-    if (number === null) {
+  };
+  const mockup = (run: number) => {
+    const number = issueOf(run);
+    if (number === 'unread') return [];
+    if (number === null || number === 'none') {
       log(`run ${run}: a run by hand that is no mockup: nothing to do`);
       return [];
     }
@@ -195,8 +204,16 @@ export function targets({
       : forPr(found.pull.number, run.head_sha);
   }
   if (!ours || run.head_branch !== main) return [];
-  if (run.event === 'workflow_dispatch') return mockup(run.id);
-  if (run.event !== 'push') return [];
+  if (run.event === 'workflow_dispatch') {
+    const number = issueOf(run.id);
+    if (number === 'unread') return [];
+    if (number === 'none') {
+      log(`run ${run.id}: a run by hand that took no shots: nothing to do`);
+      return [];
+    }
+    if (number !== null) return [{ kind: 'issue', number, run: run.id }];
+    log(`run ${run.id}: a run by hand on ${main} that is no mockup: main's shots`);
+  } else if (run.event !== 'push') return [];
 
   // Main's shots of this commit are in: settle whatever waited on them.
   const short = run.head_sha.slice(0, 7);
@@ -207,8 +224,7 @@ export function targets({
   ) as Pull[];
   for (const pr of pulls) {
     if (pr.head.repo?.full_name !== repo) continue;
-    const waiting = statusFrom(api, repo, pr.head.sha, CONTEXT);
-    if (waiting?.state === 'pending' && waiting.description.endsWith(` of ${short}`)) {
+    if (waitsOnMain(statusFrom(api, repo, pr.head.sha, CONTEXT), short)) {
       out.push(...forPr(pr.number, pr.head.sha));
     }
   }
@@ -216,12 +232,16 @@ export function targets({
     'GET',
     `repos/${repo}/actions/workflows/${workflow}/runs?event=workflow_dispatch&head_sha=${run.head_sha}&status=completed&per_page=20`,
   ) as { workflow_runs?: Run[] };
-  for (const m of mockups.workflow_runs ?? []) out.push(...mockup(m.id));
+  for (const m of mockups.workflow_runs ?? []) {
+    // A run by hand that settles is no mockup itself.
+    if (m.id !== run.id) out.push(...mockup(m.id));
+  }
   return out;
 }
 
 /**
- * The issue a run's shots are a mockup for, from their manifest, or null.
+ * The issue a run's shots are a mockup for, from their manifest; null when
+ * they're no mockup's, and 'none' when the run took none.
  */
 export function mockupIssue({
   api,
@@ -239,7 +259,7 @@ export function mockupIssue({
     const got = downloadShots({ api, gh, repo, runId: run, dir });
     // Expired shots were a mockup's, maybe: say so, rather than "no mockup".
     if (got === 'expired') throw new Error('its shots have expired');
-    if (got === 'none') return null;
+    if (got === 'none') return 'none';
     return parseManifest(JSON.parse(readFileSync(path.join(dir, MANIFEST), 'utf8'))).mockupIssue;
   } finally {
     rmSync(dir, { recursive: true, force: true });

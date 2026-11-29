@@ -190,6 +190,37 @@ describe('main', () => {
     expect(readFileSync(path.join(root, 'README.md'), 'utf8')).toBe('r\n');
   });
 
+  it("leaves the job a mockup's issue, and collect refuses a patched job's shots without it", () => {
+    const { root, git } = app({ 'src/a.txt': 'one\n', 'shots/a-snapshots/x.png': 'x' });
+    writeFileSync(path.join(root, 'src/a.txt'), 'two\n');
+    const patch = Buffer.from(git(['diff', '--binary'])).toString('base64');
+    git(['checkout', '-q', '--', '.']);
+    const envFile = path.join(mkdtempSync(path.join(tmpdir(), 'env-')), 'github-env');
+    writeFileSync(envFile, '');
+    main(
+      ['mockup'],
+      {
+        GITHUB_REF: 'refs/heads/main',
+        DEFAULT_BRANCH: 'main',
+        MOCKUP_ISSUE: '3',
+        MOCKUP_PATCH: patch,
+        GITHUB_ENV: envFile,
+      },
+      root,
+    );
+    expect(readFileSync(envFile, 'utf8')).toBe('VISUAL_SHOTS_MOCKUP=3\n');
+    const collect = (env: Record<string, string>) =>
+      main(
+        ['collect', mkdtempSync(path.join(tmpdir(), 'out-'))],
+        { GITHUB_EVENT_NAME: 'workflow_dispatch', VISUAL_SHOTS_MOCKUP: '3', ...env },
+        root,
+      );
+    // Without its issue, a mockup's shots would pass for main's.
+    expect(() => collect({})).toThrow(/applied a mockup patch for #3, but .* is empty/);
+    expect(() => collect({ MOCKUP_ISSUE: '4' })).toThrow(/mockup-issue is '4'/);
+    expect(collect({ MOCKUP_ISSUE: '3' })).toMatch(/1 shot/);
+  });
+
   it('refuses a mockup that would post nowhere: no issue, or not on the default branch', () => {
     const { root, git } = app({ 'src/a.txt': 'one\n' });
     writeFileSync(path.join(root, 'src/a.txt'), 'two\n');

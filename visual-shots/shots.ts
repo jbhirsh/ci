@@ -11,7 +11,12 @@
 //       applies it to the checkout: only paths `mockupPaths` allows, never
 //       a lockfile, no rename, copy, link or mode change. It needs
 //       MOCKUP_ISSUE, and a run on the default branch (GITHUB_REF against
-//       DEFAULT_BRANCH), the only mockups visual-review reads
+//       DEFAULT_BRANCH), the only mockups visual-review reads. It leaves
+//       VISUAL_SHOTS_MOCKUP (the issue) to the job's later steps, through
+//       GITHUB_ENV, and collect refuses a job that applied a patch but
+//       names no such issue: a run by hand on main whose manifest names no
+//       issue is main's reference (visual-review/review.ts), so a mockup's
+//       shots must never go up without theirs
 //
 // Run from the app's checkout. Both read the environment Actions sets
 // (GITHUB_EVENT_NAME, GITHUB_REF), and mockup reads MOCKUP_PATCH, MOCKUP_ISSUE
@@ -21,7 +26,14 @@
 // code writes it.
 
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, globSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  copyFileSync,
+  globSync,
+  mkdirSync,
+  mkdtempSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -195,11 +207,18 @@ export function main(
       copyFileSync(path.join(root, file), path.join(out, file));
     }
     const event = env.GITHUB_EVENT_NAME ?? '';
+    const issue = mockupIssue(env.MOCKUP_ISSUE);
+    const patched = env.VISUAL_SHOTS_MOCKUP;
+    if (patched && String(issue) !== patched) {
+      throw new Error(
+        `this job applied a mockup patch for #${patched}, but visual-shots' mockup-issue is ${env.MOCKUP_ISSUE ? `'${env.MOCKUP_ISSUE}'` : 'empty'}: pass it the dispatch's mockup_issue, or visual review would take the mockup's shots for main's`,
+      );
+    }
     const manifest: Manifest = parseManifest({
       version: 1,
       ...commitsOf(root, event),
       event,
-      mockupIssue: mockupIssue(env.MOCKUP_ISSUE),
+      mockupIssue: issue,
     });
     writeFileSync(path.join(out, MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`);
     return `${files.length} shot(s) collected`;
@@ -208,7 +227,8 @@ export function main(
     // A mockup's table goes to its issue, and visual-review takes only
     // dispatches on the default branch: anything else would run and post
     // nowhere, so it's refused before the build.
-    if (mockupIssue(env.MOCKUP_ISSUE) === null) {
+    const issue = mockupIssue(env.MOCKUP_ISSUE);
+    if (issue === null) {
       throw new Error("mockup_issue is required: the plan's issue, which the table goes on");
     }
     const defaultBranch = env.DEFAULT_BRANCH ?? '';
@@ -230,6 +250,9 @@ export function main(
     });
     if (problem) throw new Error(problem);
     git(['apply', file]);
+    // For collect, in a later step of the job; run outside Actions (a
+    // test), nothing follows.
+    if (env.GITHUB_ENV) appendFileSync(env.GITHUB_ENV, `VISUAL_SHOTS_MOCKUP=${issue}\n`);
     return 'mockup patch applied';
   }
   throw new Error('usage: shots.ts collect <out dir> | shots.ts mockup');
