@@ -1,7 +1,18 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { blocks } from './changes.ts';
-import { images, indexText, isLink, pairText, picture, readIndex, SIZES, svg } from './counts.ts';
+import {
+  images,
+  indexText,
+  indexWithLeft,
+  isLink,
+  pairText,
+  picture,
+  readIndex,
+  readLeft,
+  SIZES,
+  svg,
+} from './counts.ts';
 import { GLYPHS, SPACE, UNITS } from './glyphs.ts';
 
 const count = fc.integer({ min: 0, max: 1_000_000_000 });
@@ -73,6 +84,39 @@ describe('the index', () => {
       fc.property(fc.array(fc.string(), { maxLength: 8 }), (parts) => {
         const body = `${blocks.write('', 'index', parts.join(' '))}\n${blocks.write('', 'staging', parts.join('\n'))}`;
         for (const link of readIndex(body).values()) expect(isLink(link)).toBe(true);
+      }),
+    );
+  });
+});
+
+describe('the mark of pairs left', () => {
+  const entry = fc.tuple(fc.stringMatching(/^[0-9a-f]{64}$/), fc.uuid());
+
+  it('reads back what it wrote beside any entries, and leaves the entries as they were', () => {
+    fc.assert(
+      fc.property(
+        fc.array(entry, { maxLength: 10 }),
+        fc.integer({ min: 0, max: 999_999 }),
+        (entries, left) => {
+          const links = new Map(
+            entries.map(([sha, id]) => [sha, `https://github.com/user-attachments/assets/${id}`]),
+          );
+          const body = blocks.write('', 'index', indexWithLeft(links, left));
+          expect(readLeft(body)).toBe(left);
+          expect(readIndex(body)).toEqual(links);
+        },
+      ),
+    );
+  });
+
+  it('never throws, and is always a count in range, whatever the description says', () => {
+    fc.assert(
+      fc.property(fc.string(), fc.string(), (inside, outside) => {
+        const n = readLeft(`${outside}\n${blocks.write('', 'index', inside)}`);
+        expect(Number.isInteger(n)).toBe(true);
+        expect(n).toBeGreaterThanOrEqual(0);
+        expect(n).toBeLessThanOrEqual(999_999);
+        expect(readLeft(outside.replaceAll('pr-changes:', ''))).toBe(0);
       }),
     );
   });

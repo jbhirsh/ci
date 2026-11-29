@@ -20,10 +20,27 @@
 // names, after fetching its link signed out and comparing the bytes' hash
 // with the image it would draw (an index is the PR author's to edit, so it is
 // only a claim); upload what is missing, through a staging block of
-// `![<hash>](./<file>)` lines that `gh pr edit --attach` rewrites to links;
+// `![<hash>](./<file>)` lines that `gh pr edit --attach` rewrites to links,
+// MAX_PAIRS pairs an edit and MAX_RUN_PAIRS a run: each edit's description
+// has the index holding every link so far (and no `left` mark), and each later
+// edit is made from the description the one before left, with its staging
+// block swapped for the next, so a batch that fails keeps the ones before it;
 // then write the description once, with the staging block gone and the index
 // holding every link it uses. Without a token that may attach, or when a
 // pair's pictures can't be had, its counts are plain text, and the run says so.
+//
+// Pairs a run leaves plain (over MAX_RUN_PAIRS, or after a failed edit) are
+// not left for a later push: when the run made progress (fewer pairs are
+// missing than when it started), its write marks the index `left=N`, and the
+// run that write wakes, though woken by the token's own account (`ownEdit`),
+// may upload them. It can't loop: such a run uploads only on that mark, its
+// own edits carry no mark, and it marks again only for fewer pairs than both
+// the mark it was woken by and those it started with, so the marks strictly
+// shrink, and a run that makes no progress clears it (the run after does
+// nothing). A run the mark lets upload keeps a picture the description shows
+// though one fetch of it fails, as one that may not upload does: a link just
+// attached can answer 404 signed out for a moment (lib/attach.ts), and must
+// not be uploaded again ahead of the pairs the mark is for.
 //
 // HARD RULES for this job (action.yml says why, as it runs on
 // `pull_request_target`, with a token, for a PR it doesn't trust):
@@ -36,12 +53,16 @@
 //     from the PR;
 //   - the index and the staging block are read only inside their own markers,
 //     and a link is used only in GitHub's attachment form;
-//   - at most MAX_PAIRS pairs are uploaded in a run;
-//   - nothing waits on a timer: a link is checked once, when reused.
+//   - at most MAX_PAIRS pairs are uploaded an edit, and MAX_RUN_PAIRS a run;
+//   - nothing waits on a timer: a link is checked once, when reused;
+//   - a run woken by the token's own edit uploads only for a description with
+//     no index, or one whose index has a `left` mark (below the HARD RULES).
 // (revisions-run.ts, the Revisions table's step of the same action, may also
 // use the person's token, for the one description edit it builds. Neither edit
 // loops: the run it wakes is woken by the token's own account, finds the index
-// or nothing to upload, and writes nothing, as its description is already final.)
+// or nothing to upload, and writes nothing, as its description is already final;
+// unless the index is marked `left`, when that run uploads, and the mark
+// strictly shrinks or goes.)
 
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -51,7 +72,16 @@ import { ghApi } from '../lib/comment.ts';
 import { ghIn } from '../lib/gh.ts';
 import { pages, prTarget } from '../lib/github.ts';
 import { chooseLevel, dropBlock, fill, ownBlock, placed, plain, putBlock } from './changes.ts';
-import { ENTRY_CHARS, hashOf, images, indexText, picture, readIndex } from './counts.ts';
+import {
+  ENTRY_CHARS,
+  hashOf,
+  images,
+  indexText,
+  indexWithLeft,
+  picture,
+  readIndex,
+  readLeft,
+} from './counts.ts';
 import type { Api } from '../lib/comment.ts';
 import type { Command } from '../lib/gh.ts';
 import type { Commit, Level } from './changes.ts';
@@ -59,8 +89,15 @@ import type { Commit, Level } from './changes.ts';
 /** How many times a write is worked out again because the description moved under it. */
 const ATTEMPTS = 3;
 
-/** The most pairs of counts one run uploads (two files each, as GitHub's limit is 50 an edit). */
+/** The most pairs of counts one upload edit attaches (two files each, as GitHub's limit is 50 an edit). */
 export const MAX_PAIRS = 25;
+
+/**
+ * The most pairs of counts one run uploads, in edits of MAX_PAIRS: every pair a
+ * large PR shows, so none waits for a later push (an own-edit run, which a
+ * run's own edits wake, may not upload), while a run still ends after a few edits.
+ */
+export const MAX_RUN_PAIRS = 100;
 
 /** A link's length, which every attachment link has: for measuring before any exists. */
 const LINK_STAND_IN = `https://github.com/user-attachments/assets/${'0'.repeat(36)}`;
@@ -84,8 +121,9 @@ export type Io = {
   /**
    * the run was woken by an edit from the token's own account: the upload's own, or a hand edit
    * where the token is a person's. Such a run uploads only while the description has no index block
-   * yet (no upload was ever tried for it; a failed attempt leaves the block empty), so the upload's
-   * own edit finds nothing to do
+   * yet (no upload was ever tried for it; a failed attempt leaves the block empty), or when its index
+   * has a `left` mark (a run that made progress left pairs to upload), so the upload's own edit
+   * otherwise finds nothing to do
    */
   ownEdit: boolean;
   log: (line: string) => void;
@@ -269,20 +307,25 @@ export function pairsAt(commits: readonly Commit[], level: Level): [number, numb
  * The links for the pairs a description shows: reused from its index after
  * checking each, and uploaded when missing and the run may.
  *
- * @returns image hash → link, and whether an upload was attempted (it may have
- *   edited the description, whatever it returned)
+ * @returns image hash → link, whether an upload was attempted (it may have
+ *   edited the description, whatever it returned), and how many pairs lacked a
+ *   picture before it
  */
 async function resolve(
   io: Io,
   body: string,
   pairs: readonly [number, number][],
-): Promise<{ known: Map<string, string>; tried: boolean }> {
+): Promise<{ known: Map<string, string>; tried: boolean; missing: number }> {
   const known: Map<string, string> = new Map();
   const claimed = readIndex(body);
   // An own-edit run with an index has nothing of its own to upload: the pictures
-  // it finds are the ones the last upload put there.
+  // it finds are the ones the last upload put there, unless the index is marked
+  // `left` by a run that made progress (the header says why that ends).
   // The empty index an attempt that failed leaves counts too: see `changes`.
-  const mayUpload = io.upload !== null && !(io.ownEdit && ownBlock(body, 'index') !== null);
+  const indexed = io.ownEdit && ownBlock(body, 'index') !== null;
+  const mayUpload = io.upload !== null && !(indexed && readLeft(body) === 0);
+  // Only the mark lets this run upload: what the description shows was attached already.
+  const byMark = mayUpload && indexed;
   const wanted: {
     pair: [number, number];
     missing: { file: string; svg: string; sha: string }[];
@@ -294,8 +337,9 @@ async function resolve(
       if (link !== undefined && (await io.verify(link, image.sha))) known.set(image.sha, link);
       // A run that may not upload must not take away a picture the description already
       // shows because one fetch of it failed: it would have nothing to put back. The
-      // description is the author's, so what it shows is theirs to show.
-      else if (link !== undefined && !mayUpload && body.includes(`"${link}"`)) {
+      // description is the author's, so what it shows is theirs to show. Nor must a run
+      // only the mark lets upload: the header says why.
+      else if (link !== undefined && (!mayUpload || byMark) && body.includes(`"${link}"`)) {
         io.log(
           '::notice::pr-changes: kept a picture the description shows, which could not be checked again',
         );
@@ -304,42 +348,61 @@ async function resolve(
     }
     if (missing.length > 0) wanted.push({ pair, missing });
   }
-  if (wanted.length === 0) return { known, tried: false };
+  const missing = wanted.length;
+  if (missing === 0) return { known, tried: false, missing };
   if (!mayUpload || !io.upload) {
     io.log(
-      `::notice::pr-changes: ${wanted.length} pair(s) of counts have no picture and this run may not upload: they stay plain text`,
+      `::notice::pr-changes: ${missing} pair(s) of counts have no picture and this run may not upload: they stay plain text`,
     );
-    return { known, tried: false };
+    return { known, tried: false, missing };
   }
-  const uploading = wanted.slice(0, MAX_PAIRS);
-  if (wanted.length > MAX_PAIRS) {
+  const uploading = wanted.slice(0, MAX_RUN_PAIRS);
+  if (wanted.length > MAX_RUN_PAIRS) {
     io.log(
-      `::notice::pr-changes: ${wanted.length} new pairs of counts, over the ${MAX_PAIRS} a run uploads: the rest stay plain text`,
+      `::notice::pr-changes: ${wanted.length} new pairs of counts, over the ${MAX_RUN_PAIRS} a run uploads: the rest stay plain text, for the run this one's write wakes if it makes progress`,
     );
   }
-  const files = uploading.flatMap((w) => w.missing);
-  // The description is read again just before the edit, which overwrites it:
-  // a person may have saved a change while the links were being checked.
-  const was = io.body();
-  const staging = files.map((f) => `![${f.sha}](./${f.file})`).join('\n');
-  let after: string;
-  try {
-    after = io.upload(files, putBlock(was, 'staging', staging), was);
-  } catch (error) {
-    // Whatever gh left in the description, the final write drops the staging block.
-    io.log(
-      `::warning::pr-changes: attaching the pictures failed (${error instanceof Error ? error.message : error}): their counts stay plain text`,
-    );
-    return { known, tried: true };
+  // The description is read again just before each edit, which overwrites it: a
+  // person may have saved a change while the links were being checked, or between
+  // edits. The links earlier edits returned are in `known`, for the index.
+  for (let from = 0; from < uploading.length; from += MAX_PAIRS) {
+    const was = io.body();
+    const files = uploading.slice(from, from + MAX_PAIRS).flatMap((w) => w.missing);
+    const staging = files.map((f) => `![${f.sha}](./${f.file})`).join('\n');
+    // The links so far go into the index, as the staging block that holds them is
+    // replaced, and with no `left` mark: a run this edit wakes doesn't upload. (A
+    // first upload, to a description with no index, leaves it to the final write.)
+    const base =
+      from === 0 && ownBlock(was, 'index') === null
+        ? was
+        : putBlock(was, 'index', indexText(known));
+    let after: string;
+    try {
+      after = io.upload(files, putBlock(base, 'staging', staging), was);
+    } catch (error) {
+      // Whatever gh left in the description, the final write drops the staging block;
+      // the pictures earlier edits attached are kept.
+      const why = error instanceof Error ? error.message : error;
+      io.log(
+        from === 0
+          ? `::warning::pr-changes: attaching the pictures failed (${why}): their counts stay plain text`
+          : `::warning::pr-changes: attaching the pictures failed after ${from} pair(s) (${why}): the other ${wanted.length - from} stay plain text`,
+      );
+      return { known, tried: true, missing };
+    }
+    // Only the staging block names what this edit attached: the index there is a claim,
+    // checked only when reused.
+    const uploaded = readIndex(dropBlock(after, 'index'));
+    for (const f of files) {
+      const link = uploaded.get(f.sha);
+      if (link !== undefined) known.set(f.sha, link);
+      else
+        io.log(
+          `::warning::pr-changes: no link came back for a picture; its counts stay plain text`,
+        );
+    }
   }
-  const uploaded = readIndex(after);
-  for (const f of files) {
-    const link = uploaded.get(f.sha);
-    if (link !== undefined) known.set(f.sha, link);
-    else
-      io.log(`::warning::pr-changes: no link came back for a picture; its counts stay plain text`);
-  }
-  return { known, tried: true };
+  return { known, tried: true, missing };
 }
 
 /**
@@ -358,13 +421,27 @@ export async function changes(io: Io, where: { repo: string; number: number }): 
   const stand = (a: number, r: number) =>
     picture(a, r, { small: LINK_STAND_IN, large: LINK_STAND_IN });
   const reserve = (n: number) => BLOCK_CHARS + 2 * n * ENTRY_CHARS;
-  const level = chooseLevel(first, commits, where, {
+  // Measured with the index emptied: the reserve already counts the index the write puts there.
+  const unindexed = (text: string) =>
+    ownBlock(text, 'index') === null ? text : putBlock(text, 'index', '');
+  const level = chooseLevel(unindexed(first), commits, where, {
     pair: stand,
     reserve: reserve(pairsAt(commits, 'full').length),
   });
   const pairs = level === null ? [] : pairsAt(commits, level);
-  const { known, tried } =
-    pairs.length > 0 ? await resolve(io, first, pairs) : { known: new Map(), tried: false };
+  const { known, tried, missing } =
+    pairs.length > 0
+      ? await resolve(io, first, pairs)
+      : { known: new Map<string, string>(), tried: false, missing: 0 };
+  // The pairs still without a picture: marked for the run this write wakes only when
+  // this run's upload made progress, so the marks strictly shrink and end. A run that
+  // tried nothing keeps a mark it found for pairs still missing (it may not upload,
+  // having no token), and so writes nothing for it.
+  // A run woken by its own account's edit is bounded by the mark that woke it too:
+  // what it counts as missing is worked out afresh and can be more.
+  const still = pairs.filter(([a, r]) => images(a, r).some((i) => !known.has(i.sha))).length;
+  const bound = io.ownEdit && readLeft(first) > 0 ? Math.min(missing, readLeft(first)) : missing;
+  const left = tried ? (still < bound ? still : 0) : missing > 0 ? readLeft(first) : 0;
 
   const pair = (a: number, r: number) => {
     const [small, large] = images(a, r).map((i) => known.get(i.sha));
@@ -378,9 +455,9 @@ export async function changes(io: Io, where: { repo: string; number: number }): 
     // The staging block, if an upload left one, is gone from what is written.
     const clean = dropBlock(current, 'staging');
     const idx = (text: string) =>
-      indexText(new Map([...known].filter(([, link]) => text.includes(link))));
-    const ask = indexText(known);
-    const filled = fill(clean, commits, where, {
+      indexWithLeft(new Map([...known].filter(([, link]) => text.includes(link))), left);
+    const ask = indexWithLeft(known, left);
+    const filled = fill(unindexed(clean), commits, where, {
       pair,
       reserve: ask === '' ? 0 : ask.length + BLOCK_CHARS,
     });
@@ -411,9 +488,11 @@ export async function changes(io: Io, where: { repo: string; number: number }): 
 /**
  * Whether this run may upload, and why not: it needs a token that may attach.
  * A run woken by an edit from the token's own account (`ownEdit`) may too, but
- * `resolve` lets it upload only while the description has no index block: the upload's
- * own edit, which finds what was just uploaded, then does nothing, and an
- * author's edit before any upload still gets its pictures. Known limits: when a
+ * `resolve` lets it upload only while the description has no index block, or its
+ * index has a `left` mark: the upload's own edit, which finds what was just
+ * uploaded, then does nothing, an author's edit before any upload still gets
+ * its pictures, and pairs a run that made progress left plain are uploaded by
+ * the run its write wakes. Known limits: when a
  * push's run is waiting and an upload's edit queues a run behind it, GitHub
  * keeps only the newer, so the push's pairs stay plain until the next event;
  * and where the token is the owner's own account, a hand edit that adds pairs

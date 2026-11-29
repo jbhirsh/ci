@@ -10,6 +10,8 @@ import {
   picture,
   RED,
   readIndex,
+  readLeft,
+  indexWithLeft,
   SIZES,
   svg,
   WIDE,
@@ -121,6 +123,22 @@ describe('the index', () => {
     expect(text.endsWith(' -->')).toBe(true);
     expect(readIndex(blocks.write('', 'index', text))).toEqual(links);
     expect(indexText(new Map())).toBe('');
+  });
+
+  it('carries the mark of pairs left after its entries, read back only inside the index block', () => {
+    const links = new Map([[SHA, LINK]]);
+    const text = indexWithLeft(links, 14);
+    expect(text).toBe(`${indexText(links)}\n<!-- left=14 -->`);
+    expect(readLeft(blocks.write('', 'index', text))).toBe(14);
+    expect(readIndex(blocks.write('', 'index', text))).toEqual(links);
+    expect(indexWithLeft(links, 0)).toBe(indexText(links));
+    expect(indexWithLeft(new Map(), 3)).toBe('<!-- left=3 -->');
+    expect(indexWithLeft(new Map(), 0)).toBe('');
+    // Outside the block, malformed, zero or too large: no mark.
+    expect(readLeft('<!-- left=14 -->')).toBe(0);
+    expect(readLeft(blocks.write('', 'staging', '<!-- left=14 -->'))).toBe(0);
+    for (const bad of ['left=14', '<!-- left=0 -->', '<!-- left=-1 -->', '<!-- left=1234567 -->'])
+      expect(readLeft(blocks.write('', 'index', bad))).toBe(0);
   });
 
   it('reads only the index block and the staging block', () => {

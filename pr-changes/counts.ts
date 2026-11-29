@@ -18,6 +18,9 @@
 // its link. The description is the PR author's to edit, so an index entry is
 // only a claim: run.ts fetches the link and compares the bytes' hash before
 // trusting it, and every link must have GitHub's attachment form (isLink).
+// The index may also hold a `<!-- left=N -->` mark: N pairs a run that made
+// progress still left without a picture, which lets the run its own edit
+// wakes go on uploading them (run.ts says how that can't loop).
 
 import { createHash } from 'node:crypto';
 import { ownBlock } from './changes.ts';
@@ -157,3 +160,28 @@ export function indexText(links: ReadonlyMap<string, string>): string {
 
 /** How many characters an index entry takes: for the budget, before anything is uploaded. */
 export const ENTRY_CHARS = 64 + 1 + 36 + 1;
+
+/** The mark of the pairs a run left without a picture, read only inside the index block. */
+const LEFT = /<!-- left=([1-9]\d{0,5}) -->/;
+
+/**
+ * How many pairs the index says the last run that made progress left without
+ * a picture: 0 for no mark (or none in the index block's own markers).
+ */
+export function readLeft(body: string): number {
+  const index = ownBlock(body, 'index');
+  if (!index) return 0;
+  const found = LEFT.exec(body.slice(index.from, index.to));
+  return found ? Number(found[1]) : 0;
+}
+
+/**
+ * The index block's text: its entries, then the mark of the pairs left, if any.
+ *
+ * @param links image hash → link
+ * @param left pairs still without a picture, 0 for no mark
+ * @returns empty for no entry and no mark
+ */
+export function indexWithLeft(links: ReadonlyMap<string, string>, left: number): string {
+  return [indexText(links), left > 0 ? `<!-- left=${left} -->` : ''].filter(Boolean).join('\n');
+}
