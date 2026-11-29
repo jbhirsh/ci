@@ -186,6 +186,30 @@ describe('requests', () => {
     expect(at('field.games.bgg', 'warm')).toBeCloseTo(146 - 34.1 + 22.2);
   });
 
+  it('places the server after loading the code when there is no browser row', () => {
+    const [a] = requests([
+      { name: 'a', phase: 'loaded', start: 'cold', ms: 800 },
+      { name: 'a', phase: 'db-open', start: 'cold', ms: 40, atMs: 1 },
+      { name: 'a', phase: 'total', start: 'cold', ms: 200 },
+    ]);
+    expect(a.parts.map((p) => [p.key, p.cold?.at])).toEqual([
+      ['loaded', 0],
+      ['total', 800],
+      ['db-open', 801],
+    ]);
+    // A browser row that lacks its response's start keeps the server at 0.
+    const [b] = requests([
+      { name: 'b', phase: 'browser', start: 'cold', ms: 1200 },
+      { name: 'b', phase: 'loaded', start: 'cold', ms: 800 },
+      { name: 'b', phase: 'total', start: 'cold', ms: 200 },
+    ]);
+    expect(b.parts.map((p) => [p.key, p.cold?.at])).toEqual([
+      ['browser', 0],
+      ['loaded', 0],
+      ['total', 0],
+    ]);
+  });
+
   it('titles a phase by its own name when it has none of its own, even one an object inherits', () => {
     const [a] = requests([
       { name: 'a', phase: 'total', start: 'warm', ms: 10 },

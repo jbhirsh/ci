@@ -431,7 +431,7 @@ describe('the measurements card', () => {
     expect(el(w, '#measures .detail code').textContent).toBe('<b>Query.games</b>');
   });
 
-  it('judges a lane with no browser row by its server, telling no network share', () => {
+  it('judges a lane with no browser row by loading the code plus its server, telling no network share', () => {
     const rows: Measurement[] = [
       { name: 'games', phase: 'loaded', start: 'cold', ms: 800 },
       { name: 'games', phase: 'total', start: 'cold', ms: 200 },
@@ -441,10 +441,42 @@ describe('the measurements card', () => {
     el(w, '#measures-card .mswitch button[data-mode="cold"]').click();
     expect(w.document.querySelector('#measures .lane.none')).toBeNull();
     expect(el(w, '#measures .lane .why').textContent).toBe('80% starting up · server 200ms');
-    expect(el(w, '#measures .lane .mbig').textContent).toBe('200ms');
+    // Loading the code, then the server: the two together.
+    expect(el(w, '#measures .lane .mbig').textContent).toBe('1s');
     el(w, '#measures button.sum').click();
     const names = [...w.document.querySelectorAll('#measures .wname')].map((n) => n.textContent);
     expect(names).toEqual(['Loading the codeloaded', 'Servertotal']);
+  });
+
+  it("draws a cold-only run with no browser row (probe/node's) as loading, then the server", () => {
+    const rows: Measurement[] = [
+      { name: 'Games', phase: 'loaded', start: 'cold', ms: 1600 },
+      { name: 'Games', phase: 'db-open', start: 'cold', ms: 40, atMs: 1 },
+      { name: 'Games', phase: 'total', start: 'cold', ms: 20 },
+    ];
+    // Main's runs kept both parts, so the lane's usual is the median of their sums, 1,220ms;
+    // loading the code is slower than its usual, so the lane is too.
+    const m = measured('Games', rows);
+    const main: Record<string, number[]> = { loaded: [1200, 1250, 1200], total: [20, 20, 20] };
+    for (const n of m?.ops[0].nodes ?? []) {
+      if (!n.cold) continue;
+      n.cold.past = main[n.key] ?? [null, null, null];
+      if (n.key === 'loaded') n.cold.slower = true;
+    }
+    const w = open({ ...model(), measurements: { ...m, environment: 'local' } as typeof m });
+    expect(el(w, '#measures-sub').textContent).toMatch(/^This run on local, against/);
+    expect(el(w, '#measures .lane .mbig').textContent).toBe('1.6s');
+    expect(el(w, '#measures .lane .mchip').textContent).toBe('+33%');
+    expect(el(w, '#measures .lane .mchip').classList.contains('slow')).toBe(true);
+    expect(el(w, '#measures .lane .why').textContent).toBe('99% starting up · server 20ms');
+    el(w, '#measures button.sum').click();
+    const names = [...w.document.querySelectorAll('#measures .wname')].map((n) => n.textContent);
+    expect(names).toEqual(['Loading the codeloaded', 'Servertotal', 'Opening the databasedb-open']);
+    // The server's bar starts where loading the code ends, not at 0.
+    const bar = (key: string) =>
+      (el(w, `#measures .wrow[data-sel*='"${key}"'] .wbar`) as HTMLElement).style;
+    expect(bar('loaded').left).toBe('0%');
+    expect(Number.parseFloat(bar('total').left)).toBeGreaterThan(90);
   });
 
   it('draws a driver that writes no browser row at all', () => {
