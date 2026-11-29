@@ -7,8 +7,9 @@
 // summary over.
 //
 // A probe's measurements (measures.ts) have a history of their own: main's
-// runs of this run's event only (the `only` option), read only for a job
-// given the measurements input. BoardGames' probe runs on
+// runs of one event only (the `only` option: this run's, or the one
+// `measurements-history-event` names), read only for a job given the
+// measurements input. BoardGames' probe runs on
 // deployment_status, while its scheduled runs on main, which have no probe
 // job, would otherwise crowd them out.
 

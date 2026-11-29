@@ -31,13 +31,17 @@
 //
 // A probe's results file (MEASUREMENTS, probe/results.ts) is tracked only
 // when given: its values go in the record (version 3), compared with
-// main's earlier runs of this run's event (measures.ts, history.ts). With
-// no MEASUREMENTS, nothing reads or writes them, and the record keeps
-// version 2 with no measurements key, as every job had before.
+// main's earlier runs of one event (measures.ts, history.ts):
+// MEASUREMENTS_HISTORY_EVENT's, or else this run's own. A bench that runs
+// on pull_request and on push to main names `push`, so a PR's numbers meet
+// main's (ci#191). With no MEASUREMENTS, nothing reads or writes them, and
+// the record keeps version 2 with no measurements key, as every job had
+// before.
 //
 //   node summary.ts   (env: JOB; JUNIT (patterns, one per line), NOUN,
 //                       NOTES (a JSON file), LOAD (a CSV file), SETTLE,
-//                       REPORT_BASE, MEASUREMENTS (a JSON file), all
+//                       REPORT_BASE, MEASUREMENTS (a JSON file),
+//                       MEASUREMENTS_HISTORY_EVENT, all
 //                       optional; GITHUB_REPOSITORY, GITHUB_WORKFLOW,
 //                       GITHUB_EVENT_NAME, GITHUB_RUN_ID,
 //                       GITHUB_RUN_ATTEMPT, RUNNER_TEMP; GH_TOKEN for gh)
@@ -273,8 +277,8 @@ export function build(env: Record<string, string | undefined>, gh: Gh, io: Io = 
     } else {
       run = found.run;
       past = history(repo, run, found.defaultBranch, job, HISTORY, gh, io.download, until, clock);
-      // Measurements against main's runs of this event only (history.ts),
-      // with a time limit of their own: the steps' may be spent by now, and
+      // Measurements against main's runs of one event only (history.ts):
+      // the one named, else this run's. With a time limit of their own: the steps' may be spent by now, and
       // a probe's job is short, so up to another HISTORY_MS can't hold it
       // near its own limit.
       if (results)
@@ -288,7 +292,10 @@ export function build(env: Record<string, string | undefined>, gh: Gh, io: Io = 
           io.download,
           clock() + HISTORY_MS,
           clock,
-          { event: env.GITHUB_EVENT_NAME, branches: [found.defaultBranch] },
+          {
+            event: env.MEASUREMENTS_HISTORY_EVENT || env.GITHUB_EVENT_NAME,
+            branches: [found.defaultBranch],
+          },
         );
     }
   }
