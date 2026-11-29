@@ -2,7 +2,15 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { aggregate, formatResults, median, parseResults, writeResults } from './results.ts';
+import {
+  aggregate,
+  formatResults,
+  median,
+  parseResults,
+  timingRows,
+  writeResults,
+} from './results.ts';
+import { parseServerTiming } from './server-timing.ts';
 import type { Results } from './results.ts';
 
 const EXAMPLE: Results = {
@@ -170,5 +178,29 @@ describe('aggregate', () => {
       },
       { name: 'session', phase: 'total', label: undefined, cold: null, warm: 5, warmCount: 1 },
     ]);
+  });
+});
+
+describe('timingRows', () => {
+  it("gives a row per entry with a dur, a field's details kept, the cold flag none", () => {
+    const entries = parseServerTiming(
+      'cold, loaded;dur=812.3, field.games.votes;dur=60;desc="Game.votes";calls=30;slowest=2.4;start=21;span=3.1, total;dur=3400',
+    );
+    expect(timingRows('games', entries, 'cold')).toEqual([
+      { name: 'games', phase: 'loaded', start: 'cold', ms: 812.3 },
+      {
+        name: 'games',
+        phase: 'field.games.votes',
+        start: 'cold',
+        ms: 60,
+        label: 'Game.votes',
+        calls: 30,
+        slowestMs: 2.4,
+        atMs: 21,
+        spanMs: 3.1,
+      },
+      { name: 'games', phase: 'total', start: 'cold', ms: 3400 },
+    ]);
+    expect(timingRows('games', parseServerTiming('cold'), 'warm')).toEqual([]);
   });
 });

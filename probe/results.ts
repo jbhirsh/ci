@@ -1,6 +1,6 @@
-// The probe's results file, the one format every driver writes (web/ now,
-// an app driver later) and the job's later steps read (job-summary's
-// `measurements` input). One JSON object:
+// The probe's results file, the one format every driver writes (web/ and
+// node/) and the job's later steps read (job-summary's `measurements`
+// input). One JSON object:
 //
 //   version       1
 //   driver        the driver's name ("web"); a label, read by nothing
@@ -29,10 +29,13 @@
 //                 by: games", requests not sent)
 //
 // parseResults reads any JSON, never throws, and keeps only valid rows, so
-// a reader trusts what it returns.
+// a reader trusts what it returns. timingRows turns one response's
+// `Server-Timing` into rows, the one way every driver does it, so the
+// drivers can't drift.
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import type { TimingEntry } from './server-timing.ts';
 
 export type Start = 'cold' | 'warm';
 
@@ -90,6 +93,25 @@ function measurement(value: unknown): Measurement | null {
     if (amount(n)) out[key] = n;
   }
   return out;
+}
+
+/**
+ * The rows one response gives `name`: one per `Server-Timing` entry with a
+ * `dur`, in header order. A `field.<path>` entry keeps its `desc`, `calls`,
+ * `slowest` and `span`; any entry its `start`. An entry with no `dur` (the
+ * cold flag) gives none.
+ */
+export function timingRows(name: string, entries: TimingEntry[], start: Start): Measurement[] {
+  return entries.flatMap((entry) => {
+    if (entry.dur === undefined) return [];
+    const row: Measurement = { name, phase: entry.name, start, ms: entry.dur };
+    if (entry.desc !== undefined) row.label = entry.desc;
+    if (entry.calls !== undefined) row.calls = entry.calls;
+    if (entry.slowest !== undefined) row.slowestMs = entry.slowest;
+    if (entry.start !== undefined) row.atMs = entry.start;
+    if (entry.span !== undefined) row.spanMs = entry.span;
+    return [row];
+  });
 }
 
 /** Reads parsed results JSON: whatever isn't valid is left out. */

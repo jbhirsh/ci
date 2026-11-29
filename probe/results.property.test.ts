@@ -1,6 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { formatResults, parseResults } from './results.ts';
+import { formatResults, parseResults, timingRows } from './results.ts';
+import { parseServerTiming } from './server-timing.ts';
 
 const ms = fc
   .double({ min: 0, max: 1e7, noNaN: true, noDefaultInfinity: true })
@@ -69,6 +70,31 @@ describe('the results format', () => {
           }
         }
         for (const note of parsed.notes) expect(typeof note).toBe('string');
+      }),
+    );
+  });
+});
+
+describe('timingRows, for any Server-Timing header', () => {
+  it('gives only rows the results format keeps as they are, one per entry with a dur', () => {
+    const header = fc.oneof(
+      fc.string(),
+      fc
+        .array(
+          fc.tuple(
+            fc.constantFrom('total', 'cold', 'field.games', 'a b', ''),
+            fc.constantFrom(';dur=1', ';dur=-1', ';dur=2.5;start=1', ';desc="x"', ';calls=3', ''),
+          ),
+        )
+        .map((parts) => parts.map(([n, p]) => n + p).join(', ')),
+    );
+    fc.assert(
+      fc.property(header, fc.constantFrom('cold' as const, 'warm' as const), (text, start) => {
+        const entries = parseServerTiming(text);
+        const rows = timingRows('games', entries, start);
+        expect(rows).toHaveLength(entries.filter((e) => e.dur !== undefined).length);
+        const doc = { version: 1, driver: '', target: '', environment: '', notes: [] };
+        expect(parseResults({ ...doc, measurements: rows }).measurements).toEqual(rows);
       }),
     );
   });
