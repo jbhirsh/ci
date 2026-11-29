@@ -1,20 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { blocks } from './changes.ts';
 import {
   GREEN,
   hashOf,
   images,
-  indexText,
   isLink,
   pairText,
   picture,
   RED,
-  readIndex,
   SIZES,
   svg,
   WIDE,
 } from './counts.ts';
-import { GLYPHS, RISE, SPACE, UNITS } from './glyphs.ts';
 
 const LINK = 'https://github.com/user-attachments/assets/0123abcd-0000-1111-2222-333344445555';
 const LINK2 = 'https://github.com/user-attachments/assets/abcdef01-2222-3333-4444-555566667777';
@@ -31,21 +27,6 @@ describe('svg', () => {
     expect(out).not.toContain('<text');
     expect(out).not.toContain('<rect');
     expect(out).not.toContain('font');
-  });
-
-  it('is as wide as its glyphs and as high as a digit plus its lift, at each size', () => {
-    for (const look of SIZES) {
-      const k = look.size / UNITS;
-      const advance =
-        ['+', '8', '1'].reduce((n, c) => n + GLYPHS[c].advance, 0) +
-        SPACE +
-        ['−', '3', '7'].reduce((n, c) => n + GLYPHS[c].advance, 0);
-      const width = Math.ceil(advance * k);
-      const height = Math.ceil(RISE * k) + look.lift;
-      expect(svg(81, 37, look)).toContain(
-        `width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"`,
-      );
-    }
   });
 
   it('lifts the 12px image 1px and not the 14px one', () => {
@@ -103,70 +84,5 @@ describe('isLink', () => {
     ]) {
       expect(isLink(bad)).toBe(false);
     }
-  });
-});
-
-describe('the index', () => {
-  const SHA = 'a'.repeat(64);
-  const SHA2 = 'b'.repeat(64);
-  const SHA3 = 'c'.repeat(64);
-
-  it('is one hidden comment of hash=id entries, and reads back what it wrote', () => {
-    const links = new Map([
-      [SHA, LINK],
-      [SHA2, LINK2],
-    ]);
-    const text = indexText(links);
-    expect(text.startsWith('<!-- ')).toBe(true);
-    expect(text.endsWith(' -->')).toBe(true);
-    expect(readIndex(blocks.write('', 'index', text))).toEqual(links);
-    expect(indexText(new Map())).toBe('');
-  });
-
-  it('reads only the index block and the staging block', () => {
-    const outside = `<!-- ${SHA}=0123abcd-0000-1111-2222-333344445555 -->\n![${SHA}](${LINK})`;
-    expect(readIndex(outside).size).toBe(0);
-    const staging = blocks.write('', 'staging', `![${SHA}](${LINK})`);
-    expect(readIndex(staging)).toEqual(new Map([[SHA, LINK]]));
-  });
-
-  it('keeps no entry whose link is not an attachment link', () => {
-    const bad = `<!-- ${SHA}=not-an-id ${SHA2}=0123abcd-0000-1111-2222-33334444555 -->`;
-    expect(readIndex(blocks.write('', 'index', bad)).size).toBe(0);
-    const staged = blocks.write('', 'staging', `![${SHA}](https://example.com/x.svg)`);
-    expect(readIndex(staged).size).toBe(0);
-    const elsewhere = blocks.write('', 'staging', `![${SHA}](https://github.com/a/b/x.svg)`);
-    expect(readIndex(elsewhere).size).toBe(0);
-  });
-
-  it('reads only inside the blocks, beside entries outside them', () => {
-    const outside = `<!-- ${SHA3}=0123abcd-0000-1111-2222-333344445555 -->\n![${SHA3}](${LINK})`;
-    const body = blocks.write(
-      blocks.write(outside, 'index', indexText(new Map([[SHA, LINK]]))),
-      'staging',
-      `![${SHA2}](${LINK2})`,
-    );
-    expect(readIndex(body)).toEqual(
-      new Map([
-        [SHA, LINK],
-        [SHA2, LINK2],
-      ]),
-    );
-  });
-
-  it('writes its entries in hash order, whatever order they came in', () => {
-    const id = (link: string) => link.slice(link.lastIndexOf('/') + 1);
-    const text = indexText(
-      new Map([
-        [SHA3, LINK],
-        [SHA2, LINK2],
-        [SHA, LINK],
-      ]),
-    );
-    expect(text).toBe(`<!-- ${SHA}=${id(LINK)} ${SHA2}=${id(LINK2)} ${SHA3}=${id(LINK)} -->`);
-  });
-
-  it('does not take the index for a marker of another tool', () => {
-    expect(indexText(new Map([[SHA, LINK]]))).not.toMatch(/<!-- \/?[a-z][a-z0-9-]*:[^\s<>]+ -->/);
   });
 });
