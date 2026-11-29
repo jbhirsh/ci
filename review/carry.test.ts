@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { importOnly, runAsScript } from '../lib/test-script.ts';
+import { importOnly, runAsScript, stepOutputs } from '../lib/test-script.ts';
 import {
   RECORD_VERSION,
   changedFiles,
@@ -17,7 +17,7 @@ import {
   readPlan,
   summaryNote,
 } from './carry.ts';
-import { appGit, outputFile, testApp, writeFiles } from './testApp.ts';
+import { appGit, testApp, writeFiles } from './testApp.ts';
 
 const SHA1 = 'a'.repeat(40);
 const SHA2 = 'b'.repeat(40);
@@ -470,7 +470,7 @@ describe('the command line', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'carry-cli-'));
     const summaryFile = path.join(dir, 'summary.md');
     writeFileSync(summaryFile, '');
-    const out = outputFile();
+    const out = stepOutputs();
     const env = {
       PATH: process.env.PATH,
       APP_ROOT: root,

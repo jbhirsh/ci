@@ -1,7 +1,8 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { stepOutputs } from '../lib/test-script.ts';
 import { cacheKeys, filesHash, main } from './cache.ts';
 
 function dir(files: Record<string, string>) {
@@ -60,17 +61,20 @@ describe('main', () => {
   const app = (ci: unknown) => dir({ '.github/ci.json': JSON.stringify(ci), lock: 'x' });
 
   it("writes this run's key and the restore keys", () => {
-    const out = path.join(mkdtempSync(path.join(tmpdir(), 'cache-out-')), 'out');
-    writeFileSync(out, '');
-    process.env.GITHUB_OUTPUT = out;
+    const out = stepOutputs();
+    process.env.GITHUB_OUTPUT = out.file;
     const env = { GITHUB_RUN_ID: '9', GITHUB_RUN_ATTEMPT: '1' };
     expect(main(['pr', '5'], app({ mutation: { cache: { restartOn: ['lock'] } } }), env)).toBe(0);
-    expect(readFileSync(out, 'utf8')).toMatch(
-      /key<<\w+\nstryker-incremental-pr-5-[0-9a-f]{16}-9-1\n[\s\S]*restore-keys<<\w+\nstryker-incremental-pr-5-[0-9a-f]{16}-\nstryker-incremental-main-\n/,
-    );
-    writeFileSync(out, '');
+    expect(out.read()).toEqual({
+      key: expect.stringMatching(/^stryker-incremental-pr-5-[0-9a-f]{16}-9-1$/),
+      'restore-keys': expect.stringMatching(
+        /^stryker-incremental-pr-5-[0-9a-f]{16}-\nstryker-incremental-main-$/,
+      ),
+    });
+    const again = stepOutputs();
+    process.env.GITHUB_OUTPUT = again.file;
     expect(main(['main'], app({}), {})).toBe(0);
-    expect(readFileSync(out, 'utf8')).toContain('\nstryker-incremental-main-local-1\n');
+    expect(again.read().key).toBe('stryker-incremental-main-local-1');
   });
 
   it('refuses anything but a PR number or main', () => {

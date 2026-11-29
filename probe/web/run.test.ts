@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stepOutputs } from '../../lib/test-script.ts';
 import { commandData, readInputs, run, version } from './run.ts';
 import { testBrowser } from './test-browser.ts';
 
@@ -215,14 +216,13 @@ describe('run', () => {
 
 describe('version', () => {
   it('sets the Playwright release the app pins as the version output', () => {
-    const file = path.join(dir, 'output');
-    writeFileSync(file, '');
-    vi.stubEnv('GITHUB_OUTPUT', file);
+    const out = stepOutputs();
+    vi.stubEnv('GITHUB_OUTPUT', out.file);
     try {
       version(app(PROBE));
     } finally {
       vi.unstubAllEnvs();
     }
-    expect(readFileSync(file, 'utf8')).toMatch(/^version<<(\w+)\n1\.65\.0\n\1\n$/);
+    expect(out.read()).toEqual({ version: '1.65.0' });
   });
 });

@@ -1,9 +1,9 @@
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { importOnly, runAsScript } from '../lib/test-script.ts';
+import { importOnly, runAsScript, stepOutputs } from '../lib/test-script.ts';
 import { reviewSettings } from './settings.ts';
-import { outputFile, testApp } from './testApp.ts';
+import { testApp } from './testApp.ts';
 
 describe('reviewSettings', () => {
   it('defaults to no guide and no skip globs', () => {
@@ -80,7 +80,7 @@ describe('the command line', () => {
   // Run in process, so Stryker sees its lines run (lib/test-script.ts).
   const script = path.join(import.meta.dirname, 'settings.ts');
   const run = (root: string, configRef: string) => {
-    const out = outputFile();
+    const out = stepOutputs();
     const env = { PATH: process.env.PATH, APP_ROOT: root, CONFIG_REF: configRef };
     return runAsScript(script, [], { ...env, GITHUB_OUTPUT: out.file }).then((code) => ({
       code,

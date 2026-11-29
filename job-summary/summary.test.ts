@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { stepOutputs } from '../lib/test-script.ts';
 import {
   HISTORY,
   build,
@@ -425,7 +426,8 @@ describe('main', () => {
   it('writes the summary, puts the record and report in one folder, and names it in the outputs', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'job-summary-test-'));
     vi.stubEnv('GITHUB_STEP_SUMMARY', path.join(dir, 'summary.md'));
-    vi.stubEnv('GITHUB_OUTPUT', path.join(dir, 'output'));
+    const out = stepOutputs();
+    vi.stubEnv('GITHUB_OUTPUT', out.file);
     try {
       main({ ...env, RUNNER_TEMP: dir }, fakeGh(), io);
       expect(readFileSync(path.join(dir, 'summary.md'), 'utf8')).toContain(
@@ -438,10 +440,7 @@ describe('main', () => {
       expect(readFileSync(path.join(folder, 'report.html'), 'utf8')).toContain(
         '"job":"Accessibility audit"',
       );
-      const output = readFileSync(path.join(dir, 'output'), 'utf8');
-      expect(output).toContain('dir<<');
-      expect(output).toContain(folder);
-      expect(output).toContain('job-summary-accessibility-audit');
+      expect(out.read()).toEqual({ dir: folder, artifact: 'job-summary-accessibility-audit' });
     } finally {
       vi.unstubAllEnvs();
       rmSync(dir, { recursive: true, force: true });

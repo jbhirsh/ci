@@ -148,4 +148,20 @@ describe('stepOutputs', () => {
       'execution-file': '',
     });
   });
+
+  it('refuses text that is not a setOutput block, before, between or after them', () => {
+    for (const stray of ['go=true\n', 'x\n', '\n', 'c<<EOF_9\nv\n']) {
+      for (const text of [
+        `${stray}a<<EOF_1\nv\nEOF_1\n`,
+        `a<<EOF_1\nv\nEOF_1\n${stray}b<<EOF_2\nw\nEOF_2\n`,
+        `a<<EOF_1\nv\nEOF_1\n${stray}`,
+      ]) {
+        const out = stepOutputs();
+        writeFileSync(out.file, text);
+        expect(out.read, text).toThrow(
+          `GITHUB_OUTPUT holds more than setOutput's blocks: ${stray}`,
+        );
+      }
+    }
+  });
 });

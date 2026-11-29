@@ -507,6 +507,8 @@ fs.writeFileSync(${JSON.stringify(state)}, body);
       GITHUB_RUN_ID: '77',
       GITHUB_SERVER_URL: 'https://github.com',
     };
+    // Not lib/test-script.ts's stepOutputs: workflow.ts writes its own
+    // one-line `name=value` outputs, never setOutput's `name<<EOF_…` blocks.
     const outputs = () =>
       Object.fromEntries(
         readFileSync(output, 'utf8')

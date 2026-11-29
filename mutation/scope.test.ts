@@ -1,9 +1,10 @@
 import fc from 'fast-check';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { stepOutputs } from '../lib/test-script.ts';
 import {
   addedRanges,
   formatOnly,
@@ -653,16 +654,12 @@ describe('against a base in git', () => {
     const app = repo(base);
     app.git('checkout', '-q', '-b', 'pr');
     app.commit({ 'src/new.ts': 'export const n = 1;\n', 'src/two.ts': 'export const t = 2;\n' });
-    const out = path.join(mkdtempSync(path.join(tmpdir(), 'scope-out-')), 'out');
-    writeFileSync(out, '');
-    process.env.GITHUB_OUTPUT = out;
+    const out = stepOutputs();
+    process.env.GITHUB_OUTPUT = out.file;
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     expect(await main(['main'], app.root)).toBe(0);
     expect(log).toHaveBeenCalledWith('Mutating the changed lines:\nsrc/new.ts\nsrc/two.ts');
-    const text = readFileSync(out, 'utf8');
-    expect(text).toMatch(/run<<(\w+)\ntrue\n\1/);
-    expect(text).toMatch(/mutate<<(\w+)\nsrc\/new\.ts,src\/two\.ts\n\1/);
-    expect(text).toMatch(/reason<<(\w+)\nchanged\n\1/);
+    expect(out.read()).toEqual({ run: 'true', mutate: 'src/new.ts,src/two.ts', reason: 'changed' });
   });
 
   it('needs the base ref', async () => {
