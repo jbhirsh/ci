@@ -236,6 +236,30 @@ describe('parseProfile and parseLog', () => {
     expect(parseProfile({ ...good, samples: [2] })).toBeNull();
     expect(parseProfile({ ...good, timeDeltas: [] })).toBeNull();
     expect(parseProfile({ ...good, nodes: [{ id: 'a' }] })).toBeNull();
+    // A tree's parent links never loop: a node its own child, two each other's, or three round.
+    expect(parseProfile({ ...good, nodes: [{ id: 1, children: [1] }] })).toBeNull();
+    expect(
+      parseProfile({
+        ...good,
+        nodes: [
+          { id: 1, children: [2] },
+          { id: 2, children: [3] },
+          { id: 3, children: [1] },
+        ],
+      }),
+    ).toBeNull();
+    expect(
+      parseProfile({
+        ...good,
+        nodes: [
+          { id: 1, children: [2] },
+          { id: 2, children: [1] },
+        ],
+      }),
+    ).toBeNull();
+    expect(
+      parseProfile({ ...good, nodes: [{ id: 1, children: [2] }, { id: 2 }] })?.nodes[1].parent,
+    ).toBe(1);
     expect(parseLog({ before: 1, after: 2 })).toEqual({
       before: 1,
       after: 2,

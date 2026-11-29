@@ -114,7 +114,30 @@ export function parseProfile(value: unknown): Profile | null {
   const ids = new Set(nodes.map((n) => n.id));
   if (!samples.every((s) => finite(s) && ids.has(s))) return null;
   for (const n of nodes) n.parent = parent.get(n.id) ?? null;
+  if (hasCycle(nodes)) return null;
   return { nodes, startTime, endTime, samples, timeDeltas: timeDeltas as number[] };
+}
+
+/**
+ * Whether the parent links loop anywhere. A profile's nodes are a tree, so a
+ * node that is its own ancestor means the file isn't one, and walking up from
+ * it would never end.
+ */
+function hasCycle(nodes: Profile['nodes']): boolean {
+  const parentOf = new Map(nodes.map((n) => [n.id, n.parent]));
+  // Nodes known to reach the root without a loop.
+  const rooted = new Set<number>();
+  for (const n of nodes) {
+    const path = new Set<number>();
+    let id: number | null = n.id;
+    while (id !== null && !rooted.has(id)) {
+      if (path.has(id)) return true;
+      path.add(id);
+      id = parentOf.get(id) ?? null;
+    }
+    for (const seen of path) rooted.add(seen);
+  }
+  return false;
 }
 
 /** A run's log from its parsed JSON, or null when it isn't one. */
