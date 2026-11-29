@@ -21,7 +21,11 @@
 //   - the server's `total` ends when the browser saw its headers, its
 //     `responseStartMs` less its `requestStartMs`;
 //   - `loaded` (loading the code, a cold start's) ends where the server
-//     starts;
+//     starts. With no browser row at all (probe/node's fresh processes),
+//     loading the code starts at 0 and the server after it, so the request
+//     reads as the two together; a browser row without `responseStartMs`
+//     (probe/web leaves it out when the browser gave none) leaves the
+//     server at 0, as before;
 //   - the other phases and the GraphQL fields sit at the server's start
 //     plus their `atMs`, or one after another in header order when the app
 //     sends no `start=`. With no `total`, the server's span is theirs, still
@@ -226,8 +230,9 @@ const drawnMs = (part: Summary) => part.spanMs ?? part.ms;
 
 /**
  * One start's parts of a request placed in time: the browser's from 0,
- * the server ending when the browser saw its headers, loading the code
- * ending where it starts, and the rest from the server's start.
+ * the server ending when the browser saw its headers (with no browser
+ * row at all, starting after loading the code), loading the code ending where it
+ * starts, and the rest from the server's start.
  */
 function placed(rows: Summary[]): Map<string, Part> {
   const browser = rows.find((r) => r.phase === BROWSER);
@@ -254,7 +259,11 @@ function placed(rows: Summary[]): Map<string, Part> {
         inside.has(r.phase) ? [(inside.get(r.phase) ?? 0) + drawnMs(r)] : [],
       ),
     );
-  const server = end === undefined ? 0 : Math.max(0, end - span);
+  const loaded = rows.find((r) => r.phase === LOADED);
+  // With no browser row at all, the server comes after loading the code,
+  // from 0; a browser row without its response's start keeps it at 0.
+  const server =
+    end !== undefined ? Math.max(0, end - span) : browser === undefined ? (loaded?.ms ?? 0) : 0;
   const out = new Map<string, Part>();
   for (const r of rows) {
     const at =

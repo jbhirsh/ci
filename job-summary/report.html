@@ -2356,8 +2356,7 @@
         return `left:${left.toFixed(2)}%;width:${width.toFixed(2)}%`;
       };
       const mkind = (n, v) => (v?.slower ? 'seg-slow' : MKIND[n.kind]);
-      function mspark(n) {
-        const v = mat(n);
+      function mspark(v) {
         const W = 104,
           H = 30;
         const all = [...(v?.past ?? []), v?.ms ?? null];
@@ -2392,6 +2391,23 @@
         op.nodes.find((n) => n.key === 'browser' && mat(n)) ??
         op.nodes.find((n) => n.key === 'total' && mat(n)) ??
         op.nodes.find((n) => mat(n));
+      // A lane's own value: its root's, but with no browser time and a
+      // server, loading the code and the server together, as they ran one
+      // after the other in a fresh process (probe/node): this run's, its
+      // runs on main (where both were kept), their median once there are
+      // 3, and slower when either part is.
+      function mlane(op, root) {
+        const v = mat(root);
+        const loaded = op.nodes.find((n) => n.key === 'loaded' && mat(n));
+        if (root.key !== 'total' || !loaded) return v;
+        const l = mat(loaded);
+        const past = v.past.map((p, i) => (p == null || l.past[i] == null ? null : p + l.past[i]));
+        const got = past.filter((p) => p != null).sort((a, b) => a - b);
+        const mid = Math.floor(got.length / 2);
+        const usual =
+          got.length < 3 ? null : got.length % 2 ? got[mid] : (got[mid - 1] + got[mid]) / 2;
+        return { ...v, ms: v.ms + l.ms, past, usual, slower: v.slower || l.slower };
+      }
       // The span a lane's bars are drawn on: its browser's time, or, without
       // one, from its first part's start to its last one's end.
       function mspan(op, root) {
@@ -2542,7 +2558,7 @@
           ? M.ops
               .map((op) => {
                 const root = mroot(op);
-                const v = root && mat(root);
+                const v = root && mat(root) && mlane(op, root);
                 if (!v)
                   return `<div class="lane none"><button type="button" class="sum" disabled><div class="name"><div class="opn"><small>request</small>${esc(op.name)}</div><div class="why">${esc(mmode === 'cold' ? op.noCold : 'Ran only as this run’s cold start')}</div></div><div class="comp mempty"></div><div class="num"><span class="mbig">–</span><span class="mchip">${mmode === 'cold' ? 'warm only' : 'cold only'}</span></div><div class="mspark"></div><span></span></button></div>`;
                 const slowParts = op.nodes.filter((n) => mat(n)?.slower).length;
@@ -2552,7 +2568,7 @@
                   slowParts && !v.slower
                     ? `<span class="mchip slow">${slowParts} part${slowParts === 1 ? '' : 's'} slower</span>`
                     : `<span class="mchip ${ch.cls}">${esc(ch.text)}</span>`;
-                return `<div class="lane${slowParts ? ' slow' : ''}${open ? ' open' : ''}"><button type="button" class="sum" data-op="${esc(op.name)}" aria-expanded="${open}"><div class="name"><div class="opn"><small>request</small>${esc(op.name)}</div><div class="why">${mwhy(op, root)}</div></div>${mcomp(op, root)}<div class="num"><span class="mbig">${mbig(v.ms)}</span>${chip}</div><div class="mspark">${mspark(root)}</div><svg class="chev" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>${open ? mfall(op, root) : ''}</div>`;
+                return `<div class="lane${slowParts ? ' slow' : ''}${open ? ' open' : ''}"><button type="button" class="sum" data-op="${esc(op.name)}" aria-expanded="${open}"><div class="name"><div class="opn"><small>request</small>${esc(op.name)}</div><div class="why">${mwhy(op, root)}</div></div>${mcomp(op, root)}<div class="num"><span class="mbig">${mbig(v.ms)}</span>${chip}</div><div class="mspark">${mspark(v)}</div><svg class="chev" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>${open ? mfall(op, root) : ''}</div>`;
               })
               .join('')
           : '<p class="msub">No measurements this run.</p>';
