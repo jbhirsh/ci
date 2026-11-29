@@ -63,9 +63,9 @@
 // hang limit.
 //
 // Each listed response becomes rows: one per `Server-Timing` entry with a
-// `dur` (a `field.<path>` entry keeps its `desc`, `calls`, `slowest` and
-// `span`; any entry its `start`), plus `browser`, the browser's own time for the
-// request (request.timing()'s responseEnd - requestStart). A response is
+// `dur` (../results.ts timingRows, which probe/node shares), plus
+// `browser`, the browser's own time for the request (request.timing()'s
+// responseEnd - requestStart). A response is
 // cold only when its `Server-Timing` carries the app's cold flag; the flag
 // is read from every response on the deployment, timed or not, and the
 // notes name which request carried it. On load 1, a response without the
@@ -79,6 +79,7 @@
 // didn't load, or whose path leads off the deployment's origin; and a
 // refused bypass secret. A slow number is never a problem.
 
+import { timingRows } from '../results.ts';
 import { hasEntry, parseServerTiming } from '../server-timing.ts';
 import {
   addedHeaders,
@@ -243,20 +244,7 @@ export async function drive({
       return;
     }
     const start: Start = cold ? 'cold' : 'warm';
-    for (const entry of timed) {
-      const row: Measurement = {
-        name: spec.name,
-        phase: entry.name,
-        start,
-        ms: entry.dur as number,
-      };
-      if (entry.desc !== undefined) row.label = entry.desc;
-      if (entry.calls !== undefined) row.calls = entry.calls;
-      if (entry.slowest !== undefined) row.slowestMs = entry.slowest;
-      if (entry.start !== undefined) row.atMs = entry.start;
-      if (entry.span !== undefined) row.spanMs = entry.span;
-      measurements.push(row);
-    }
+    measurements.push(...timingRows(spec.name, timed, start));
     const failed = await response.finished();
     const timing = response.request().timing();
     if (failed === null && timing.requestStart >= 0 && timing.responseEnd >= timing.requestStart) {
