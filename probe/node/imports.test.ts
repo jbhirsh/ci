@@ -220,6 +220,30 @@ describe('groupOf and fileOf', () => {
   });
 });
 
+describe('ownSamples, on a deep profile', () => {
+  it('walks a chain 20,000 frames deep without running out of stack', () => {
+    // Deep recursion in the profiled code makes a deep tree; a walk up it
+    // that recursed once a level overflowed at about 7,500.
+    const depth = 20_000;
+    const nodes = Array.from({ length: depth }, (_, i) => ({
+      id: i + 1,
+      callFrame: { functionName: 'f', url: i === 0 ? 'file:///app/out/entry.mjs' : '' },
+      children: i + 1 < depth ? [i + 2] : [],
+    }));
+    const profile = parseProfile({
+      nodes,
+      startTime: 0,
+      endTime: 10,
+      samples: [depth],
+      timeDeltas: [1],
+    });
+    const log = parseLog({ before: 0, after: 10, events: [] });
+    expect(profile).not.toBeNull();
+    // Its one sample is owned by the root's file, 20,000 frames up.
+    expect(ownSamples(profile!, log!, () => false)).toEqual(new Map([['/app/out/entry.mjs', 9]]));
+  });
+});
+
 describe('parseProfile and parseLog', () => {
   it('refuse what isn’t a profile or a log', () => {
     const good = {
