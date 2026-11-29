@@ -24,6 +24,20 @@ const HEAD = 'a'.repeat(40);
 const BASE = 'b'.repeat(40);
 const MB = 'c'.repeat(40);
 const s = settings({ workflow: 'visual.yml', job: 'visual', folders: ['shots'] }) as Settings;
+/** Main's push runs of a commit. */
+const pushed = (sha: string) =>
+  `GET repos/${REPO}/actions/workflows/visual.yml/runs?event=push&branch=main&head_sha=${sha}&per_page=10`;
+/** The successful runs by hand on main of a commit. */
+const byHand = (sha: string) =>
+  `GET repos/${REPO}/actions/workflows/visual.yml/runs?event=workflow_dispatch&branch=main&head_sha=${sha}&status=success&per_page=20`;
+/** A run by hand's manifest: main's when it names no issue. */
+const dispatched = (mockupIssue: number | null, sha = BASE) => ({
+  version: 1,
+  sha,
+  base: sha,
+  event: 'workflow_dispatch',
+  mockupIssue,
+});
 
 /**
  * A fake GitHub: routes answer by "METHOD route", the shots each run's
@@ -44,6 +58,8 @@ function fake(
     pushed?: { beforeCommit?: { oid: string }; afterCommit?: { oid: string } }[];
     statuses?: unknown[];
     expired?: boolean;
+    /** the manifests of runs besides run 1's, by run */
+    manifests?: Record<number, Record<string, unknown>>;
   } = {},
 ) {
   const calls: { method: string; route: string; body?: unknown }[] = [];
@@ -73,6 +89,7 @@ function fake(
     [`GET repos/${REPO}/compare/${MB}...${BASE}`]: { status: 'ahead' },
     [`GET repos/${REPO}/actions/workflows/visual.yml/runs?event=push&branch=main&head_sha=${BASE}&per_page=10`]:
       { workflow_runs: [{ id: 2, status: 'completed' }] },
+    [byHand(BASE)]: { workflow_runs: [] },
     [`GET repos/${REPO}/issues/5/comments?per_page=100&page=1`]: [],
     [`GET repos/${REPO}/commits/${HEAD}/statuses?per_page=100&page=1`]: o.statuses ?? [],
     [`POST repos/${REPO}/statuses/${HEAD}`]: {},
@@ -106,7 +123,8 @@ function fake(
         mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
         writeFileSync(path.join(dir, file), bytes);
       }
-      if (runId === 1) writeFileSync(path.join(dir, 'visual-shots.json'), JSON.stringify(manifest));
+      const m = runId === 1 ? manifest : o.manifests?.[runId];
+      if (m) writeFileSync(path.join(dir, 'visual-shots.json'), JSON.stringify(m));
       return 'ok';
     },
     handoff: (handoff, files) => handoffs.push({ handoff, files }),
@@ -397,6 +415,128 @@ describe('review', () => {
     });
     review(PR, { s, io: f.io });
     expect(f.posted()?.description).toMatch(/^Main has no screenshots/);
+  });
+
+  it("takes main's shots from a run by hand on main that is no mockup when the base has no push run", () => {
+    const f = fake({
+      shots: {
+        1: { 'shots/a.png': testPng(10, 10, 5), 'shots/b.png': testPng() },
+        3: { 'shots/a.png': testPng(), 'shots/b.png': testPng() },
+      },
+      manifests: { 3: dispatched(null) },
+      routes: {
+        [pushed(BASE)]: { workflow_runs: [] },
+        [byHand(BASE)]: { workflow_runs: [{ id: 3, status: 'completed' }] },
+      },
+    });
+    review(PR, { s, io: f.io });
+    expect(f.posted()).toMatchObject({
+      state: 'success',
+      description: expect.stringMatching(/1 screen/),
+    });
+    expect(f.handoffs).toHaveLength(1);
+  });
+
+  it("takes main's shots from a run by hand when main's push run has none", () => {
+    const f = fake({
+      shots: {
+        1: { 'shots/a.png': testPng(10, 10, 5), 'shots/b.png': testPng() },
+        2: null,
+        3: { 'shots/a.png': testPng(), 'shots/b.png': testPng() },
+      },
+      manifests: { 3: dispatched(null) },
+      routes: { [byHand(BASE)]: { workflow_runs: [{ id: 3, status: 'completed' }] } },
+    });
+    review(PR, { s, io: f.io });
+    expect(f.posted()?.description).toMatch(/1 screen/);
+  });
+
+  it("never takes a mockup's shots, or another commit's, for main's", () => {
+    // Run 4, the newest, is a mockup whose shots match the PR's: taken for
+    // main's, they'd show no change. Run 5 says it's of another commit.
+    const routes = {
+      [pushed(BASE)]: { workflow_runs: [] },
+      [byHand(BASE)]: {
+        workflow_runs: [
+          { id: 3, status: 'completed' },
+          { id: 5, status: 'completed' },
+          { id: 4, status: 'completed' },
+        ],
+      },
+    };
+    const shots = {
+      1: { 'shots/a.png': testPng(10, 10, 5), 'shots/b.png': testPng() },
+      3: { 'shots/a.png': testPng(), 'shots/b.png': testPng() },
+      4: { 'shots/a.png': testPng(10, 10, 5), 'shots/b.png': testPng() },
+      5: { 'shots/a.png': testPng(10, 10, 5), 'shots/b.png': testPng() },
+    };
+    const f = fake({
+      shots,
+      manifests: { 3: dispatched(null), 4: dispatched(9), 5: dispatched(null, MB) },
+      routes,
+    });
+    review(PR, { s, io: f.io });
+    expect(f.posted()?.description).toMatch(/1 screen/);
+
+    const only = fake({
+      shots,
+      manifests: { 4: dispatched(9) },
+      routes: { ...routes, [byHand(BASE)]: { workflow_runs: [{ id: 4, status: 'completed' }] } },
+    });
+    review(PR, { s, io: only.io });
+    expect(only.posted()).toEqual({
+      state: 'failure',
+      context: 'Visual changes',
+      description: `Main has no screenshots of bbbbbbb: run visual.yml by hand (Actions → Run workflow) while main is at bbbbbbb, or update this PR's branch`,
+    });
+  });
+
+  it("passes over a run by hand whose manifest can't be read, or doesn't say it's main's", () => {
+    const shots = {
+      1: { 'shots/a.png': testPng(10, 10, 5), 'shots/b.png': testPng() },
+      3: { 'shots/a.png': testPng(), 'shots/b.png': testPng() },
+      4: { 'shots/a.png': testPng(10, 10, 5), 'shots/b.png': testPng() },
+      5: { 'shots/a.png': testPng(10, 10, 5), 'shots/b.png': testPng() },
+      6: { 'shots/a.png': testPng(10, 10, 5), 'shots/b.png': testPng() },
+    };
+    const unsaid: Record<string, unknown> = dispatched(null);
+    delete unsaid.mockupIssue;
+    const logs: string[] = [];
+    const f = fake({
+      shots,
+      manifests: {
+        3: dispatched(null),
+        4: { ...dispatched(null), version: 2 },
+        5: unsaid,
+        6: { ...dispatched(null), event: 'push' },
+      },
+      routes: {
+        [pushed(BASE)]: { workflow_runs: [] },
+        [byHand(BASE)]: {
+          workflow_runs: [3, 4, 5, 6].map((id) => ({ id, status: 'completed' })),
+        },
+      },
+    });
+    f.io.log = (l) => logs.push(l);
+    review(PR, { s, io: f.io });
+    // Runs 4 to 6 would show no change: run 3, the oldest, is main's.
+    expect(f.posted()?.description).toMatch(/1 screen/);
+    expect(logs.filter((l) => l.startsWith('::warning::'))).toEqual([
+      expect.stringMatching(/^::warning::run 5: .*doesn't say whether it's a mockup's/),
+      expect.stringMatching(/^::warning::run 4: .*isn't one visual-shots wrote/),
+    ]);
+  });
+
+  it("waits for main's push run even with a run by hand that took no shots", () => {
+    const f = fake({
+      shots: { 1: { 'shots/a.png': testPng() } },
+      routes: {
+        [pushed(BASE)]: { workflow_runs: [{ id: 2, status: 'in_progress' }] },
+        [byHand(BASE)]: { workflow_runs: [{ id: 3, status: 'completed' }] },
+      },
+    });
+    review(PR, { s, io: f.io });
+    expect(f.posted()).toMatchObject({ state: 'pending' });
   });
 
   it('looks again once after posting "waiting", in case main\'s run just finished', () => {

@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { fingerprint, mark, MAX_DESCRIPTION, readMark, shownAt, status } from './status.ts';
+import {
+  fingerprint,
+  mark,
+  MAX_DESCRIPTION,
+  readMark,
+  shownAt,
+  status,
+  waitsOnMain,
+} from './status.ts';
 import type { Pull } from './status.ts';
 
 const OWNER = 'jbhirsh';
@@ -128,12 +136,50 @@ describe('status', () => {
     ).toEqual({ state: 'pending', description: "Waiting for main's screenshots of 0123456" });
     expect(
       status({
-        result: { kind: 'no-reference', base },
+        result: { kind: 'no-reference', base, workflow: 'e2e.yml' },
         pull: pull(),
         owner: OWNER,
         shown: 1,
-      }).state,
-    ).toBe('failure');
+      }),
+    ).toEqual({
+      state: 'failure',
+      description:
+        "Main has no screenshots of 0123456: run e2e.yml by hand (Actions → Run workflow) while main is at 0123456, or update this PR's branch",
+    });
+  });
+
+  it("knows a status that waits on main's shots of a commit, or failed for want of them", () => {
+    const failed = (base: string) =>
+      status({
+        result: { kind: 'no-reference', base, workflow: 'e2e.yml' },
+        pull: pull(),
+        owner: OWNER,
+        shown: 1,
+      });
+    const waiting = status({
+      result: { kind: 'waiting', base: '0123456789' },
+      pull: pull(),
+      owner: OWNER,
+      shown: 1,
+    });
+    expect(waitsOnMain(waiting, '0123456')).toBe(true);
+    expect(waitsOnMain(failed('0123456789'), '0123456')).toBe(true);
+    // Before the fix was named in it.
+    expect(
+      waitsOnMain(
+        { state: 'failure', description: 'Main has no screenshots of 0123456: re-run that job' },
+        '0123456',
+      ),
+    ).toBe(true);
+    expect(waitsOnMain(waiting, 'fedcba9')).toBe(false);
+    expect(waitsOnMain(failed('fedcba9876'), '0123456')).toBe(false);
+    expect(
+      waitsOnMain({ state: 'failure', description: 'No screenshots: e2e failed' }, '0123456'),
+    ).toBe(false);
+    expect(waitsOnMain({ state: 'success', description: 'No visual changes' }, '0123456')).toBe(
+      false,
+    );
+    expect(waitsOnMain(null, '0123456')).toBe(false);
   });
 });
 

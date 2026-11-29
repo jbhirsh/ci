@@ -35,7 +35,7 @@ export type Result =
   | { kind: 'no-shots' }
   | { kind: 'job-failed'; job: string }
   | { kind: 'waiting'; base: string }
-  | { kind: 'no-reference'; base: string };
+  | { kind: 'no-reference'; base: string; workflow: string };
 
 /** The PR, as the rule reads it. */
 export type Pull = {
@@ -91,6 +91,23 @@ export function readMark(
   return m ? { hash: m[1], shown: Number(m[2]) } : null;
 }
 
+/** How a failed status for want of main's shots of `base` begins. */
+const noReference = (base: string) => `Main has no screenshots of ${base.slice(0, 7)}:`;
+
+/**
+ * Whether a `Visual changes` status waits on main's shots of the commit
+ * `short` names: waiting for them, or failed for want of them. Main's run
+ * of that commit finishing (a push, or a run by hand) settles both
+ * (find.ts).
+ *
+ * @param st the Actions token's status, or null
+ * @param short the commit's first 7 characters
+ */
+export function waitsOnMain(st: { state: string; description: string } | null, short: string) {
+  if (st?.state === 'pending') return st.description.endsWith(` of ${short}`);
+  return st?.state === 'failure' && st.description.startsWith(noReference(short));
+}
+
 /**
  * "1 screen" or "3 screens".
  */
@@ -124,7 +141,14 @@ export function status({
     case 'no-reference':
       return {
         state: 'failure',
-        description: `Main has no screenshots of ${result.base.slice(0, 7)}: re-run that job`,
+        // A run by hand of the screenshot workflow on main makes them as a
+        // push run does (review.ts's reference), so it's the fix even where
+        // no push run exists to re-run; but it runs main's head, so only
+        // while main is still at the base. Once it has moved on, updating
+        // the branch builds the PR on a commit that has shots.
+        description: clip(
+          `${noReference(result.base)} run ${result.workflow} by hand (Actions → Run workflow) while main is at ${result.base.slice(0, 7)}, or update this PR's branch`,
+        ),
       };
     case 'job-failed':
       return {

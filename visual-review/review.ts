@@ -11,9 +11,11 @@
 //   1. the run's `visual-shots` artifact, or why there is none: the
 //      screenshot job failed, or took nothing (a docs-only PR);
 //   2. main's shots of the base: its newest push run of the screenshot
-//      workflow there. Still running: the status waits (main's run
-//      finishing starts a review of every PR waiting on it, find.ts).
-//      Finished without shots: the status says so;
+//      workflow there, else its newest run by hand on main that is no
+//      mockup (reference). A push run still running: the status waits
+//      (main's run finishing starts a review of every PR waiting on it,
+//      find.ts). None with shots: the status fails, saying to run the
+//      workflow on main by hand, whose finish settles it too;
 //   3. the comparison, its rows and its fingerprint (status.ts);
 //   4. the status, on the run's head commit;
 //   5. the hand-off to the attach job (attach.ts, ci#144), an artifact: when
@@ -41,6 +43,7 @@ import path from 'node:path';
 import { newest, pages, statusFrom } from '../lib/github.ts';
 import { parseUpload } from '../describe/describe.ts';
 import { parseManifest, MANIFEST } from '../visual-shots/shots.ts';
+import type { Manifest } from '../visual-shots/shots.ts';
 import { compareShots } from './compare.ts';
 import { BOT, assetLink, parseRecord } from './record.ts';
 import { CONTEXT, fingerprint, readMark, shownAt, status } from './status.ts';
@@ -150,24 +153,76 @@ export function checkBase(io: Io, base: string, head: string | null) {
 }
 
 /**
- * Main's shots of the base: downloaded into `dir`, or why not.
+ * Main's shots of the base, downloaded into a folder under `dir`, or why
+ * not. They come from main's newest push run of the screenshot workflow on
+ * the base, else from its newest successful run by hand on main whose shots
+ * are no mockup's: a commit that started no push run (one merged with the
+ * Actions token, as Dependabot's can be) gets its shots from a run started
+ * by hand. A mockup's shots carry its issue in their manifest
+ * (visual-shots/shots.ts), the one thing that tells a mockup's run from
+ * main's, since the REST run gives no dispatch inputs: they're never main's.
+ * Only a push run still running is waited for: a run by hand is known to be
+ * main's only once its shots are in, and its finish settles the PRs that
+ * failed for want of them (find.ts).
+ *
+ * A push run's conclusion isn't read, as before: its shots go up only once
+ * its tests pass (the job's last step), and a later job, such as the
+ * reports, can fail the run without touching them, so requiring success
+ * would drop good references from every app. A run by hand is a new source,
+ * held to the stricter rule: only a successful one, which also leaves out
+ * one cancelled after its upload. Its manifest must name the dispatch event
+ * and say outright that it's no mockup's (a `mockupIssue` of null), and
+ * be of the base itself, since a run by hand takes main's head.
  */
 export function reference(
   io: Io,
   s: Settings,
   base: string,
   dir: string,
-): 'ready' | 'waiting' | 'missing' {
-  const got = io.api(
-    'GET',
-    `repos/${io.repo}/actions/workflows/${s.workflow}/runs?event=push&branch=${encodeURIComponent(io.main)}&head_sha=${base}&per_page=10`,
-  ) as { workflow_runs?: { id: number; status: string }[] };
-  const run = newest(got.workflow_runs ?? []);
-  // No push run at all ([skip ci], or a workflow that didn't run): nothing
-  // will finish to settle it, so it's missing, not waiting.
-  if (!run) return 'missing';
-  if (run.status !== 'completed') return 'waiting';
-  return io.artifact(run.id, dir) === 'ok' ? 'ready' : 'missing';
+): { ready: string } | 'waiting' | 'missing' {
+  const runs = (event: string, rest: string) =>
+    (
+      io.api(
+        'GET',
+        `repos/${io.repo}/actions/workflows/${s.workflow}/runs?event=${event}&branch=${encodeURIComponent(io.main)}&head_sha=${base}&${rest}`,
+      ) as { workflow_runs?: { id: number; status: string }[] }
+    ).workflow_runs ?? [];
+  const fresh = () => mkdtempSync(path.join(dir, 'run-'));
+  const push = newest(runs('push', 'per_page=10'));
+  if (push?.status === 'completed') {
+    const into = fresh();
+    if (io.artifact(push.id, into) === 'ok') return { ready: into };
+  }
+  const byHand = runs('workflow_dispatch', 'status=success&per_page=20').toSorted(
+    (a, b) => b.id - a.id,
+  );
+  for (const run of byHand) {
+    const into = fresh();
+    if (io.artifact(run.id, into) !== 'ok') continue;
+    let m: Manifest;
+    try {
+      const raw: unknown = JSON.parse(readFileSync(path.join(into, MANIFEST), 'utf8'));
+      // parseManifest reads a missing issue as none: main's shots need it said.
+      if (typeof raw !== 'object' || raw === null || !('mockupIssue' in raw)) {
+        throw new Error(`${MANIFEST} doesn't say whether it's a mockup's`);
+      }
+      m = parseManifest(raw);
+    } catch (error) {
+      // One run's unreadable shots are passed over, never failing every PR
+      // built on the commit.
+      io.log(
+        `::warning::run ${run.id}: its shots' manifest couldn't be read (${(error as Error).message}): not main's shots`,
+      );
+      continue;
+    }
+    if (m.event === 'workflow_dispatch' && m.mockupIssue === null && m.sha === base) {
+      return { ready: into };
+    }
+  }
+  // No push run at all ([skip ci], a merge with the Actions token, or a
+  // workflow that didn't run) and none by hand: nothing will finish to
+  // settle it, so it's missing, not waiting.
+  return push && push.status !== 'completed' ? 'waiting' : 'missing';
 }
 
 /** A PR as GraphQL gives it here. */
@@ -492,7 +547,10 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
   }
 
   const theirs = mkdtempSync(path.join(tmpdir(), 'main-'));
-  const assess = (): { result: Result; compared: { rows: Line[]; changes: Change[] } | null } => {
+  const assess = (): {
+    result: Result;
+    compared: { rows: Line[]; changes: Change[]; before: string } | null;
+  } => {
     if (!manifest) {
       // No shots is a pass only from a run that succeeded; an expired
       // artifact, or a run that failed or was cancelled, isn't one.
@@ -505,10 +563,13 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
     if (ref === 'waiting')
       return { result: { kind: 'waiting', base: manifest.base }, compared: null };
     if (ref === 'missing') {
-      return { result: { kind: 'no-reference', base: manifest.base }, compared: null };
+      return {
+        result: { kind: 'no-reference', base: manifest.base, workflow: s.workflow },
+        compared: null,
+      };
     }
     const changes = compareShots({
-      before: theirs,
+      before: ref.ready,
       after: mine,
       ratio: s.ratio,
       minor: s.minor,
@@ -521,7 +582,7 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
         screens: rows.length,
         fingerprint: fingerprint(changes.map((c) => ({ name: c.file, after: c.after }))),
       },
-      compared: { rows, changes },
+      compared: { rows, changes, before: ref.ready },
     };
   };
   if (manifest) checkBase(io, manifest.base, target.kind === 'pr' ? run.head_sha : null);
@@ -533,7 +594,7 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
   const legacy = record ? [] : uploads(io, number);
   const publish = () => {
     if (result.kind !== 'compared' || !compared || !manifest) return;
-    const { rows, changes } = compared;
+    const { rows, changes, before: mainShots } = compared;
     const layout = layoutOf(rows, s.minor);
     const pictures = pick(rows);
     const hand = (
@@ -574,7 +635,7 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
       return;
     }
     if (result.screens === 0 && !record && legacy.length === 0) return;
-    const files = pictureBytes(io, { pictures, changes, before: theirs, after: mine });
+    const files = pictureBytes(io, { pictures, changes, before: mainShots, after: mine });
     const links = new Map(pictures.map((p, i) => [keyOf(p), `./${files[i].name}`]));
     hand(
       {

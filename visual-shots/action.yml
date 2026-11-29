@@ -5,10 +5,11 @@ description: >-
   visual-shots.json (the commit, the commit a PR is built on, the event, a
   mockup's issue), as the artifact `visual-shots`. The last step of the
   app's screenshot job, after its shots are taken in take mode
-  (`--update-snapshots=all` into git-ignored folders). Main's push runs are
-  the reference, so they're kept 90 days, the most a public repository
-  allows; every other run's for 7. It needs no token and runs no network
-  call: visual-review, from main's code, reads the artifact. A PR's run
+  (`--update-snapshots=all` into git-ignored folders). Main's push runs, and
+  its runs by hand that are no mockup, are the reference, so they're kept
+  90 days, the most a public repository allows; every other run's for 7. It
+  needs no token and runs no network call: visual-review, from main's code,
+  reads the artifact. A PR's run
   needs its checkout's `fetch-depth: 2` (or more): the manifest reads the
   merge commit's parents (`HEAD^1`, `HEAD^2`), which a depth-1 checkout
   doesn't have.
@@ -17,7 +18,9 @@ inputs:
   mockup-issue:
     description: >-
       A mockup run's issue number (the dispatch's mockup_issue input), for
-      visual-review to post the table on. Empty for every other run.
+      visual-review to post the table on. Empty for every other run: a run
+      by hand on main with none is main's reference, so a job that applied
+      a mockup patch (visual-shots/mockup) and passes none here fails.
     default: ""
 
 runs:
@@ -44,4 +47,10 @@ runs:
         name: visual-shots
         path: ${{ runner.temp }}/visual-shots
         if-no-files-found: error
-        retention-days: ${{ github.event_name == 'push' && 90 || 7 }}
+        # Main's reference: a push run's, or a run by hand's on the default
+        # branch that is no mockup (visual-review takes either as main's).
+        retention-days: >-
+          ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+          && inputs.mockup-issue == ''
+          && github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
+          && 90 || 7 }}

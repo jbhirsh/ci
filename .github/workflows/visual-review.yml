@@ -61,7 +61,8 @@ jobs:
       github.event_name != 'workflow_run' ||
       contains(fromJSON('["pull_request", "push", "workflow_dispatch"]'), github.event.workflow_run.event)
     runs-on: ubuntu-latest
-    # A mockup's shots are downloaded for their manifest.
+    # A run by hand's shots are downloaded for their manifest: a mockup's
+    # names its issue, and one that names none is main's.
     timeout-minutes: 10
     permissions:
       actions: read
