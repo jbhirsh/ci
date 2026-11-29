@@ -1,7 +1,8 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { stepOutputs } from '../lib/test-script.ts';
 import {
   breakThreshold,
   defaults,
@@ -130,17 +131,15 @@ describe('readStrykerConfig', () => {
 
 describe('main', () => {
   it('writes the settings the actions read as outputs', () => {
-    const out = path.join(mkdtempSync(path.join(tmpdir(), 'settings-out-')), 'out');
-    writeFileSync(out, '');
-    process.env.GITHUB_OUTPUT = out;
+    const out = stepOutputs();
+    process.env.GITHUB_OUTPUT = out.file;
     const root = app({ mutation: { perFileThreshold: 80, nodeOptions: '--x' } });
     expect(main(root)).toBe(0);
-    const text = readFileSync(out, 'utf8');
-    for (const value of ['per-file-threshold<<', '\n80\n', '\n--x\n', 'cache-prefix<<']) {
-      expect(text).toContain(value);
-    }
-    writeFileSync(out, '');
+    expect(out.read()).toMatchObject({ 'per-file-threshold': '80', 'node-options': '--x' });
+    expect(out.read()).toHaveProperty('cache-prefix');
+    const again = stepOutputs();
+    process.env.GITHUB_OUTPUT = again.file;
     main(app({}));
-    expect(readFileSync(out, 'utf8')).toMatch(/per-file-threshold<<(EOF_\w+)\n\n\1/);
+    expect(again.read()['per-file-threshold']).toBe('');
   });
 });

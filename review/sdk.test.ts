@@ -3,11 +3,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { importOnly, runAsScript } from '../lib/test-script.ts';
+import { importOnly, runAsScript, stepOutputs } from '../lib/test-script.ts';
 import { fakeFetch } from './fakeFetch.ts';
 import { github, type Fetch } from './github.ts';
 import { RETRY_NOTE, lastResult, main, oidcToken, report, reviewerEnv, stoppedBy } from './sdk.ts';
-import { appGit, outputFile, testApp } from './testApp.ts';
+import { appGit, testApp } from './testApp.ts';
 import * as tools from './tools.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -607,7 +607,7 @@ describe('the command line', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     // Vitest refuses a real exit; this records it instead.
     const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
-    const out = outputFile();
+    const out = stepOutputs();
     const dir = mkdtempSync(path.join(tmpdir(), 'review-sdk-cli-'));
     const summaryFile = path.join(dir, 'summary.md');
     writeFileSync(summaryFile, '');

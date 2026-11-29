@@ -18,6 +18,12 @@
 //   own env. One that calls `process.exit` makes Vitest throw.
 // - `vi.resetModules()` resets the whole test file's registry, not this one
 //   module: a later `import()` in the file gets a fresh copy too.
+//
+// `stepOutputs` is the tests' one reader of a script's step outputs
+// (GITHUB_OUTPUT), in or out of process. It reads only lib/actions.ts's
+// setOutput blocks, and throws on any other text in the file, so a stray
+// line fails the test rather than going unread; gif/workflow.ts and
+// sync/sync.ts write their own `name=value` lines, which their tests read.
 
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -85,16 +91,18 @@ export async function importOnly(file: string): Promise<number | string | null |
 /**
  * A fresh, empty file to give a script as GITHUB_OUTPUT, and a reader of the
  * step outputs lib/actions.ts's setOutput wrote there, by name (the last
- * value of a name written twice).
+ * value of a name written twice). The reader throws when the file holds
+ * anything but those blocks.
  */
 export function stepOutputs(): { file: string; read: () => Record<string, string> } {
   const file = path.join(mkdtempSync(path.join(tmpdir(), 'outputs-')), 'out');
   writeFileSync(file, '');
-  const read = () =>
-    Object.fromEntries(
-      [...readFileSync(file, 'utf8').matchAll(/^([\w-]+)<<(EOF_\w+)\n([\s\S]*?)\n\2\n/gm)].map(
-        ([, name, , value]) => [name, value],
-      ),
-    );
+  const read = () => {
+    const text = readFileSync(file, 'utf8');
+    const blocks = [...text.matchAll(/^([\w-]+)<<(EOF_\w+)\n([\s\S]*?)\n\2\n/gm)];
+    const rest = blocks.reduce((left, [block]) => left.replace(block, ''), text);
+    if (rest) throw new Error(`GITHUB_OUTPUT holds more than setOutput's blocks: ${rest}`);
+    return Object.fromEntries(blocks.map(([, name, , value]) => [name, value]));
+  };
   return { file, read };
 }

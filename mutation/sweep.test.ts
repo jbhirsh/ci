@@ -1,7 +1,8 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { stepOutputs } from '../lib/test-script.ts';
 import {
   fileWeights,
   main,
@@ -603,7 +604,7 @@ describe('verdict', () => {
 // The command line, in a throwaway app.
 describe('main', () => {
   let restore: () => void;
-  let out: string;
+  let out: ReturnType<typeof stepOutputs>;
   beforeAll(() => {
     restore = isolateGit();
   });
@@ -616,9 +617,8 @@ describe('main', () => {
 
   function app(mutation: Record<string, unknown> = {}, stryker: Record<string, unknown> = config) {
     const dir = mkdtempSync(path.join(tmpdir(), 'sweep-out-'));
-    out = path.join(dir, 'out');
-    writeFileSync(out, '');
-    vi.stubEnv('GITHUB_OUTPUT', out);
+    out = stepOutputs();
+    vi.stubEnv('GITHUB_OUTPUT', out.file);
     vi.stubEnv('GITHUB_STEP_SUMMARY', path.join(dir, 'summary'));
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -639,12 +639,12 @@ describe('main', () => {
       'last.json': JSON.stringify({ files: { 'src/c.ts': { mutants: [{ status: 'Killed' }] } } }),
     });
     expect(main(['plan', 'last.json'], root)).toBe(0);
-    const text = readFileSync(out, 'utf8');
     // c.ts is 1 over its 2 lines: a.ts (3 lines) weighs 2, b.ts 1.
-    expect(text).toContain(
-      '\n{"include":[{"shard":1,"mutate":"src/a.ts"},{"shard":2,"mutate":"src/b.ts,src/c.ts"}]}\n',
-    );
-    expect(text).toMatch(/count<<(\w+)\n2\n\1/);
+    expect(out.read()).toEqual({
+      matrix:
+        '{"include":[{"shard":1,"mutate":"src/a.ts"},{"shard":2,"mutate":"src/b.ts,src/c.ts"}]}',
+      count: '2',
+    });
     expect(main(['plan'], root)).toBe(0);
     expect(main(['plan', 'missing.json'], root)).toBe(0);
   });
@@ -691,14 +691,13 @@ describe('main', () => {
     };
     const split = (root: string) => {
       writeFiles(root, { 'last.json': JSON.stringify(last) });
-      writeFileSync(out, '');
       expect(main(['plan', 'last.json'], root)).toBe(0);
-      return readFileSync(out, 'utf8');
+      return out.read().matrix;
     };
-    expect(split(app({ sweep: { shards: 2, ignoreStatic: false } }, skipsStatic))).toContain(
+    expect(split(app({ sweep: { shards: 2, ignoreStatic: false } }, skipsStatic))).toBe(
       '{"include":[{"shard":1,"mutate":"src/a.ts"},{"shard":2,"mutate":"src/b.ts,src/c.ts"}]}',
     );
-    expect(split(app())).toContain(
+    expect(split(app())).toBe(
       '{"include":[{"shard":1,"mutate":"src/b.ts"},{"shard":2,"mutate":"src/a.ts,src/c.ts"}]}',
     );
   });
@@ -721,7 +720,7 @@ describe('main', () => {
     expect(
       Object.keys(JSON.parse(readFileSync(path.join(root, 'merged.json'), 'utf8')).files),
     ).toEqual(['src/a.ts', 'src/b.ts']);
-    expect(readFileSync(out, 'utf8')).toMatch(/complete<<(\w+)\ntrue\n\1/);
+    expect(out.read().complete).toBe('true');
   });
 
   it('passes a complete sweep over the threshold and the per-file gate', () => {
@@ -772,7 +771,7 @@ describe('main', () => {
     shardDir(root, { 'shard-1': shardA, 'shard-2': '{cut off', 'shard-3': 'null' });
     expect(main(['merge', 'shards', '4', 'merged.json'], root)).toBe(1);
     expect(existsSync(path.join(root, 'merged.json'))).toBe(false);
-    expect(readFileSync(out, 'utf8')).toMatch(/complete<<(\w+)\nfalse\n\1/);
+    expect(out.read().complete).toBe('false');
     expect(console.error).toHaveBeenCalledWith('No readable results from shard-2.');
     expect(main(['merge', 'missing', '1', 'merged.json'], root)).toBe(1);
   });

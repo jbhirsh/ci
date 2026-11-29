@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { testPng } from '../lib/test-pixels.ts';
-import { runAsScript } from '../lib/test-script.ts';
+import { runAsScript, stepOutputs } from '../lib/test-script.ts';
 import { gitHubIo, main, parseTarget } from './run.ts';
 import type { Api } from '../lib/comment.ts';
 import type { Handoff } from './review.ts';
@@ -28,15 +28,6 @@ function app(key: Record<string, unknown> = { workflow: 'v.yml', job: 'v', folde
   writeFileSync(path.join(root, '.github/ci.json'), JSON.stringify({ 'visual-review': key }));
   vi.stubEnv('APP_ROOT', root);
   return root;
-}
-
-/** A file for the step's outputs, made GITHUB_OUTPUT; returns a reader of one output. */
-function outputs() {
-  const file = path.join(mkdtempSync(path.join(tmpdir(), 'output-')), 'out');
-  writeFileSync(file, '');
-  vi.stubEnv('GITHUB_OUTPUT', file);
-  return (name: string) =>
-    readFileSync(file, 'utf8').match(new RegExp(`^${name}<<(\\S+)\n([^]*?)\n\\1$`, 'm'))?.[2];
 }
 
 /** GraphQL's answer for PR 5, by its owner, as gh prints it. */
@@ -248,7 +239,8 @@ function changedScreen() {
 describe('main, against a fake gh', () => {
   it('wires each call to the right token and command', () => {
     app();
-    const output = outputs();
+    const output = stepOutputs();
+    vi.stubEnv('GITHUB_OUTPUT', output.file);
     const calls: [string, string[]][] = [];
     const gh = (token: string, args: string[]) => {
       calls.push([token, args]);
@@ -291,12 +283,13 @@ describe('main, against a fake gh', () => {
     expect(later.length).toBeGreaterThan(0);
     expect(later).toEqual(later.map(() => ['actions', 'graphql']));
     // No shots, so nothing to hand off.
-    expect(output('handoff')).toBe('false');
+    expect(output.read().handoff).toBe('false');
   });
 
   it('hands off what changed into HANDOFF_DIR, and says so', () => {
     app({ workflow: 'visual.yml', job: 'visual', folders: ['shots'] });
-    const output = outputs();
+    const output = stepOutputs();
+    vi.stubEnv('GITHUB_OUTPUT', output.file);
     const github = changedScreen();
     const dir = path.join(mkdtempSync(path.join(tmpdir(), 'handoff-')), 'out');
     expect(
@@ -317,7 +310,7 @@ describe('main, against a fake gh', () => {
     expect(handoff).toMatchObject({ version: 1, kind: 'pr', number: 5, head: HEAD, run: 1 });
     expect(handoff.pictures.length).toBeGreaterThan(0);
     for (const name of handoff.pictures) expect(existsSync(path.join(dir, name))).toBe(true);
-    expect(output('handoff')).toBe('true');
+    expect(output.read().handoff).toBe('true');
     // The owner's own PR: the check passes, and the table says what changed.
     expect(github.posted).toEqual([
       {
@@ -362,7 +355,8 @@ describe('main, running gh itself', () => {
   it('runs gh with each token, reading what it prints', () => {
     app();
     fakeGh();
-    const output = outputs();
+    const output = stepOutputs();
+    vi.stubEnv('GITHUB_OUTPUT', output.file);
     const api: Api = (method, route) => {
       if (route.endsWith('/actions/runs/1')) {
         return { id: 1, head_sha: HEAD, conclusion: 'success' };
@@ -387,7 +381,7 @@ describe('main, running gh itself', () => {
         { api },
       ),
     ).toBe(5);
-    expect(output('handoff')).toBe('false');
+    expect(output.read().handoff).toBe('false');
   });
 });
 
