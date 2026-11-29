@@ -32,6 +32,14 @@ its inputs; WebKit comes from `npx playwright install --with-deps webkit`):
 APP_ROOT=../BoardGames PROBE_URL=https://<deployment> node probe/web/run.ts
 ```
 
+Its node driver runs against the app's built server code, so build that first (for BoardGames,
+`vercel build`'s `.vercel/output/functions/api/graphql.func/`); `probe/node/run.ts`'s header says what it runs, and the runs see only the
+environment variables the app's `probe-node.env` names:
+
+```bash
+APP_ROOT=../BoardGames node probe/node/run.ts
+```
+
 The checks CI runs: `npm run lint`, `npm run typecheck`, `npm run format:check`,
 `npm run test:coverage`.
 

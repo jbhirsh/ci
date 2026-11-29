@@ -56,6 +56,36 @@
 //                static file, loses the cold start to the bypass cookie's
 //                request, which is sent before the page.
 
+//
+// The node driver's settings are a key of their own, `probe-node`
+// (node/run.ts); with no key, the app doesn't use it:
+//
+//   entry        the built server module to start, relative to the checkout
+//                (".vercel/output/functions/api/graphql.func/api/graphql.js"),
+//                inside it: no `..`, not absolute. Its default export
+//                handles a Node request, `(req, res)`. The app builds it
+//                before the driver runs; the driver only loads it.
+//   request      the one request each fresh process serves: { name, path,
+//                headers }. `name` is the rows' name ("Games"), as the
+//                web probe names it; `path` the path from the root, a query
+//                string allowed ("/api/graphql?operationName=Games…");
+//                `headers` a name-to-value map, none by default. It is
+//                sent as a GET.
+//   env          the names of the environment variables the child may see,
+//                taken from the step's environment ([], the default: only
+//                PATH and HOME). Nothing else from the job reaches it, so
+//                no secret or real database does by accident.
+//                NODE_COMPILE_CACHE is refused: a compile cache shared
+//                between the runs would make every run after the first
+//                warmer than a cold start. So is NODE_OPTIONS, which can
+//                preload code (--require, --import) or change the
+//                profiler's and the heap's flags.
+//   cold         the `Server-Timing` entry that marks a cold start
+//                ("cold"), which every run must carry, as each is a fresh
+//                process.
+//   timeout      each run's hang limit, in seconds (90): only ever a hang
+//                limit, as a run ends with the process's exit.
+
 import { appSettings, SETTINGS_FILE } from '../lib/app.ts';
 
 export interface RequestSpec {
@@ -122,18 +152,44 @@ const HEADER_VALUE = /^[\t\x20-\x7e]*$/;
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const fail = (name: string) => (problem: string) =>
-  new Error(`${SETTINGS_FILE}: probe${name ? `.${name}` : ''} ${problem}`);
+/** An error naming the setting: `.github/ci.json: <key>.<name> …`. */
+const fail =
+  (name: string, key = 'probe') =>
+  (problem: string) =>
+    new Error(`${SETTINGS_FILE}: ${key}${name ? `.${name}` : ''} ${problem}`);
 
-function text(name: string, value: unknown, shape: RegExp, what: string): string {
-  if (typeof value !== 'string' || !shape.test(value)) throw fail(name)(`must be ${what}`);
+function text(name: string, value: unknown, shape: RegExp, what: string, key?: string): string {
+  if (typeof value !== 'string' || !shape.test(value)) throw fail(name, key)(`must be ${what}`);
   return value;
 }
 
-function onlyKeys(name: string, item: Record<string, unknown>, keys: string[]): void {
-  const unknown = Object.keys(item).find((key) => !keys.includes(key));
+function onlyKeys(name: string, item: Record<string, unknown>, keys: string[], key?: string): void {
+  const unknown = Object.keys(item).find((k) => !keys.includes(k));
   if (unknown !== undefined)
-    throw fail(name)(`has "${unknown}", which isn't one of ${keys.join(', ')}`);
+    throw fail(name, key)(`has "${unknown}", which isn't one of ${keys.join(', ')}`);
+}
+
+/** Headers: header names to one-line values. */
+function headerMap(name: string, value: unknown, key?: string): Record<string, string> {
+  if (value === undefined) return {};
+  if (
+    !isObject(value) ||
+    !Object.entries(value).every(
+      ([header, v]) => TOKEN.test(header) && typeof v === 'string' && HEADER_VALUE.test(v),
+    )
+  ) {
+    throw fail(name, key)('must map header names to one-line values');
+  }
+  return value as Record<string, string>;
+}
+
+/** A hang limit in seconds, above 0 and at most 600: 90 by default. */
+function hangLimit(value: unknown, key?: string): number {
+  if (value === undefined) return 90;
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || value > 600) {
+    throw fail('timeout', key)('must be a number of seconds above 0, at most 600');
+  }
+  return value;
 }
 
 /**
@@ -251,32 +307,8 @@ export function parseSettings(raw: unknown): ProbeSettings {
     hosts = raw.hosts;
   }
 
-  let headers: Record<string, string> = {};
-  if (raw.headers !== undefined) {
-    if (
-      !isObject(raw.headers) ||
-      !Object.entries(raw.headers).every(
-        ([name, value]) =>
-          TOKEN.test(name) && typeof value === 'string' && HEADER_VALUE.test(value),
-      )
-    ) {
-      throw fail('headers')('must map header names to one-line values');
-    }
-    headers = raw.headers as Record<string, string>;
-  }
-
-  let timeout = 90;
-  if (raw.timeout !== undefined) {
-    if (
-      typeof raw.timeout !== 'number' ||
-      !Number.isFinite(raw.timeout) ||
-      raw.timeout <= 0 ||
-      raw.timeout > 600
-    ) {
-      throw fail('timeout')('must be a number of seconds above 0, at most 600');
-    }
-    timeout = raw.timeout;
-  }
+  const headers = headerMap('headers', raw.headers);
+  const timeout = hangLimit(raw.timeout);
 
   let coldFirst: string | undefined;
   if (raw.coldFirst !== undefined) {
@@ -311,4 +343,92 @@ export function parseSettings(raw: unknown): ProbeSettings {
 export function loadSettings(root: string): ProbeSettings | null {
   const raw = appSettings(root).probe;
   return raw === undefined ? null : parseSettings(raw);
+}
+
+/** The node driver's settings: the `probe-node` key. */
+export interface NodeSettings {
+  entry: string;
+  request: { name: string; path: string; headers: Record<string, string> };
+  env: string[];
+  cold: string;
+  /** Seconds. */
+  timeout: number;
+}
+
+/** The node driver's key in `.github/ci.json`. */
+export const NODE_KEY = 'probe-node';
+
+/**
+ * A relative path inside the checkout: `/`-separated, with no empty, `.`
+ * or `..` segment, no backslash and no control character.
+ */
+const RELATIVE = /^(?:(?!\.\.?\/)[^/\\\p{Cc}]+\/)*(?!\.\.?$)[^/\\\p{Cc}]+$/u;
+/** A request's path from the root: a query string allowed, no fragment. */
+const REQUEST_PATH = /^\/(?![/\\])[^\s#\\]*$/;
+/** An environment variable's name. */
+const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+/** The names `env` may not pass on, and why. */
+const REFUSED_WHY: Record<string, string> = {
+  NODE_COMPILE_CACHE: 'a cache shared between the runs makes them warm',
+  NODE_OPTIONS: "it can preload code or change the profiler's and the heap's flags",
+};
+const REFUSED_ENV = Object.keys(REFUSED_WHY);
+
+/**
+ * The node driver's settings, checked: throws an Error naming the setting
+ * (`.github/ci.json: probe-node.<setting> …`) at the first that's wrong.
+ * `raw` is the `probe-node` key's value.
+ */
+export function parseNodeSettings(raw: unknown): NodeSettings {
+  const key = NODE_KEY;
+  if (!isObject(raw)) throw new Error(`${SETTINGS_FILE}: ${key} must be an object`);
+  onlyKeys('', raw, ['entry', 'request', 'env', 'cold', 'timeout'], key);
+  const entry = text(
+    'entry',
+    raw.entry,
+    RELATIVE,
+    'a path inside the checkout, such as .vercel/output/functions/api/graphql.func/api/graphql.js',
+    key,
+  );
+  if (!isObject(raw.request)) throw fail('request', key)('must be an object');
+  onlyKeys('request', raw.request, ['name', 'path', 'headers'], key);
+  const request = {
+    name: text('request.name', raw.request.name, NAME, 'a name of letters, digits, _ and -', key),
+    path: text(
+      'request.path',
+      raw.request.path,
+      REQUEST_PATH,
+      'a path from the root, such as /api/graphql?operationName=Games',
+      key,
+    ),
+    headers: headerMap('request.headers', raw.request.headers, key),
+  };
+  let env: string[] = [];
+  if (raw.env !== undefined) {
+    if (
+      !Array.isArray(raw.env) ||
+      !raw.env.every((n) => typeof n === 'string' && ENV_NAME.test(n))
+    ) {
+      throw fail('env', key)('must be a list of environment variable names');
+    }
+    const refused = REFUSED_ENV.find((name) => (raw.env as string[]).includes(name));
+    if (refused !== undefined) {
+      throw fail('env', key)(`must not name ${refused}: ${REFUSED_WHY[refused]}`);
+    }
+    env = raw.env as string[];
+  }
+  const cold =
+    raw.cold === undefined
+      ? 'cold'
+      : text('cold', raw.cold, TOKEN, 'a Server-Timing entry name', key);
+  return { entry, request, env, cold, timeout: hangLimit(raw.timeout, key) };
+}
+
+/**
+ * The app's node driver settings, or null when its `.github/ci.json` has
+ * no `probe-node` key.
+ */
+export function loadNodeSettings(root: string): NodeSettings | null {
+  const raw = appSettings(root)[NODE_KEY];
+  return raw === undefined ? null : parseNodeSettings(raw);
 }
