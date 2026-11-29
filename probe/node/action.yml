@@ -1,0 +1,48 @@
+name: Performance probe, node
+description: >-
+  Times an app's built server code as a cold start (ci#191): starts the
+  entry its `probe-node` settings name (probe/settings.ts) in a fresh Node
+  process, sends it one request and reads its Server-Timing, nine times
+  after one discarded run, and writes each entry's median as its cold row;
+  then profiles three runs that only load the entry and lists the slowest
+  imports in the results' notes (probe/node/run.ts). Writes one results
+  file (probe/results.ts, environment "local"), named by the `results`
+  output, and a cold table in the job summary. Run after the app has built
+  its entry, from its checkout; the runs see only PATH, HOME and the
+  environment variables the settings' `env` names, set on this step or the
+  job. It fails only when measuring breaks (no entry, an answer that isn't
+  2xx or has no Server-Timing or cold flag, a run that hangs), never on a
+  slow number, and waits on events only: the server's listening line and
+  each process's exit.
+
+outputs:
+  results:
+    description: >-
+      The results file's path, set before the probe runs, so a later
+      job-summary step (its `measurements` input) finds what it wrote even
+      when it fails.
+    value: ${{ steps.out.outputs.results }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        # Nothing is cached: the probe installs nothing, and an app's
+        # `packageManager` field would otherwise turn setup-node's
+        # automatic caching on.
+        package-manager-cache: false
+
+    - name: Name the results file
+      id: out
+      shell: bash
+      env:
+        RESULTS: ${{ runner.temp }}/probe/results.json
+      run: echo "results=$RESULTS" >> "$GITHUB_OUTPUT"
+
+    - name: Probe
+      shell: bash
+      env:
+        PROBE_RESULTS: ${{ steps.out.outputs.results }}
+      run: node "$GITHUB_ACTION_PATH/run.ts"

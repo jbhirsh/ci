@@ -1,0 +1,255 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { fileOf, groupOf, importTable, ownSamples, parseLog, parseProfile } from './imports.ts';
+import type { LoadLog, Profile } from './imports.ts';
+
+const fixture = (name: string): unknown =>
+  JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
+const own = (file: string) => file.startsWith('/ci/');
+
+/**
+ * A profile of one stack per sample, each a list of [functionName, url]
+ * from the root down, one sample a ms from t=1000 µs.
+ */
+function profile(stacks: [string, string][][]): Profile {
+  const nodes: Profile['nodes'] = [{ id: 1, functionName: '(root)', url: '', parent: null }];
+  const samples = stacks.map((stack) => {
+    let parent = 1;
+    for (const [functionName, url] of stack) {
+      const id = nodes.length + 1;
+      nodes.push({ id, functionName, url, parent });
+      parent = id;
+    }
+    return parent;
+  });
+  return {
+    nodes,
+    startTime: 0,
+    endTime: 1000 + stacks.length * 1000,
+    samples,
+    timeDeltas: samples.map(() => 1000),
+  };
+}
+
+describe('the example profile (a real load-only run)', () => {
+  const p = parseProfile(fixture('load.cpuprofile')) as Profile;
+  const log = parseLog(fixture('load.json')) as LoadLog;
+
+  it('names the package that did the work first, then the app file', () => {
+    const table = importTable([{ profile: p, log }], { root: '/app', own });
+    expect(table.rows.map((r) => [r.name, r.files, r.bytes])).toEqual([
+      ['fake', 1, 65],
+      ['out/entry.mjs', 1, 359],
+    ]);
+    expect(table.rows[0].ms).toBeGreaterThan(table.rows[1].ms);
+    expect(table.loadMs).toBeCloseTo((log.after - log.before) / 1000);
+    // Every sample between the marks is someone's or no one's, and never more than the import.
+    const total = table.rows.reduce((sum, r) => sum + r.ms, table.unowned);
+    expect(total).toBeGreaterThan(0.8 * table.loadMs);
+    expect(total).toBeLessThanOrEqual(table.loadMs + 0.01);
+  });
+
+  it("owns each sample as the frame walk and the hooks say, never the driver's own files", () => {
+    const owners = ownSamples(p, log, own);
+    expect([...owners.keys()]).toEqual([
+      '/app/out/entry.mjs',
+      '/app/node_modules/fake/index.js',
+      null,
+    ]);
+    expect(owners.get('/app/out/entry.mjs')).toBeCloseTo(2923.227, 3);
+    expect(owners.get('/app/node_modules/fake/index.js')).toBe(25388);
+    expect(owners.get(null)).toBe(4383);
+    expect(importTable([{ profile: p, log }], { root: '/app', own })).toEqual({
+      rows: [
+        { name: 'fake', ms: 25.388, files: 1, bytes: 65 },
+        { name: 'out/entry.mjs', ms: 2.923, files: 1, bytes: 359 },
+      ],
+      unowned: 4.383,
+      loadMs: 33.242,
+    });
+  });
+});
+
+describe('ownSamples', () => {
+  const log = (events: LoadLog['events'], before = 0, after = 1e9): LoadLog => ({
+    before,
+    after,
+    events,
+    bytes: {},
+  });
+  const app = 'file:///app/a.js';
+  const pkg = 'file:///app/node_modules/p/index.js';
+
+  it('owns a sample by its nearest file frame, past node:, native and the driver’s own', () => {
+    const p = profile([
+      [
+        ['top', app],
+        ['load', 'file:///ci/probe/node/load.ts'],
+        ['compile', 'node:internal/modules/cjs/loader'],
+        ['native', ''],
+      ],
+      [['f', '/app/node_modules/q/i.js']],
+    ]);
+    expect(ownSamples(p, log([]), own)).toEqual(
+      new Map([
+        ['/app/a.js', 1000],
+        ['/app/node_modules/q/i.js', 1000],
+      ]),
+    );
+  });
+
+  it("gives the loader's samples to the file whose resolve or load last began", () => {
+    const loader: [string, string][] = [['link', 'node:internal/modules/esm/module_job']];
+    const p = profile([loader, loader, loader, loader]);
+    // Samples at 1000, 2000, 3000, 4000 µs.
+    const owners = ownSamples(
+      p,
+      log([
+        { t: 1500, kind: 'resolve', url: app },
+        { t: 2500, kind: 'resolve', url: 'node:fs' },
+        { t: 2900, kind: 'load', url: pkg },
+      ]),
+      own,
+    );
+    expect(owners).toEqual(
+      new Map([
+        // Before the first hook event: no one's.
+        [null, 1000],
+        // A builtin's resolve names no file and changes no owner.
+        ['/app/a.js', 1000],
+        ['/app/node_modules/p/index.js', 2000],
+      ]),
+    );
+  });
+
+  it('reads the hook events in time order, however the log lists them', () => {
+    const loader: [string, string][] = [['link', 'node:internal/modules/esm/module_job']];
+    const p = profile([loader, loader, loader]);
+    // Samples at 1000, 2000, 3000 µs; the log lists the later event first,
+    // as a load pushed once its nested work returned would.
+    const owners = ownSamples(
+      p,
+      log([
+        { t: 1500, kind: 'load', url: pkg },
+        { t: 500, kind: 'resolve', url: app },
+      ]),
+      own,
+    );
+    expect(owners).toEqual(
+      new Map([
+        ['/app/a.js', 1000],
+        ['/app/node_modules/p/index.js', 2000],
+      ]),
+    );
+  });
+
+  it('ignores hook events from outside the marks', () => {
+    const loader: [string, string][] = [['link', 'node:internal/modules/esm/module_job']];
+    const p = profile([loader, loader]);
+    // Marks from 1000 to 2500 µs: an event before or after them owns nothing.
+    const owners = ownSamples(
+      p,
+      log(
+        [
+          { t: 900, kind: 'load', url: app },
+          { t: 2600, kind: 'load', url: pkg },
+        ],
+        1000,
+        2500,
+      ),
+      own,
+    );
+    expect(owners).toEqual(new Map([[null, 1500]]));
+  });
+
+  it('leaves the collector, the program and idle to no module, whatever the hooks say', () => {
+    const p = profile([[['(garbage collector)', '']], [['(program)', '']], [['(idle)', '']]]);
+    expect(ownSamples(p, log([{ t: 0, kind: 'load', url: app }]), own)).toEqual(
+      new Map([[null, 3000]]),
+    );
+  });
+
+  it('counts only samples between the marks, the last cut at after', () => {
+    const p = profile([[['f', app]], [['f', app]], [['f', app]]]);
+    // Samples at 1000, 2000, 3000: the first is before, the last cut at 3500.
+    expect(ownSamples(p, log([], 1500, 3500), own)).toEqual(new Map([['/app/a.js', 1500]]));
+    expect(ownSamples(p, log([], 0, 900), own)).toEqual(new Map());
+  });
+});
+
+describe('importTable', () => {
+  it('takes each group’s median over the runs, counting a run without it as 0', () => {
+    const run = (url: string, n: number) => ({
+      profile: profile(Array.from({ length: n }, () => [['f', url]] as [string, string][])),
+      log: {
+        before: 0,
+        after: 1e9,
+        events: [{ t: 0, kind: 'load' as const, url }],
+        bytes: { [url]: 2048 },
+      },
+    });
+    const a = 'file:///app/node_modules/@s/a/x.js';
+    const table = importTable([run(a, 3), run(a, 5), run('file:///app/b.js', 4)], {
+      root: '/app',
+      own,
+    });
+    expect(table.rows).toEqual([
+      { name: '@s/a', ms: 3, files: 1, bytes: 2048 },
+      { name: 'b.js', ms: 0, files: 0, bytes: 0 },
+    ]);
+    expect(importTable([], { root: '/app', own })).toEqual({ rows: [], unowned: 0, loadMs: 0 });
+  });
+});
+
+describe('groupOf and fileOf', () => {
+  it('names the innermost package, a scoped one whole, and an app file from the checkout', () => {
+    expect(groupOf('/app/node_modules/a/node_modules/b/i.js', '/app')).toBe('b');
+    expect(groupOf('/app/node_modules/@scope/pkg/dist/i.js', '/app')).toBe('@scope/pkg');
+    expect(groupOf('/app/api/graphql.js', '/app')).toBe('api/graphql.js');
+    expect(groupOf('/elsewhere/x.js', '/app')).toBe('/elsewhere/x.js');
+    expect(groupOf('/app/node_modules', '/app')).toBe('node_modules');
+  });
+
+  it('reads a file URL or an absolute path, and nothing else', () => {
+    expect(fileOf('file:///app/a.js')).toBe('/app/a.js');
+    expect(fileOf('/app/a.js')).toBe('/app/a.js');
+    expect(fileOf('node:fs')).toBeNull();
+    expect(fileOf('')).toBeNull();
+    expect(fileOf('wasm://wasm/1')).toBeNull();
+    expect(fileOf('file://host/a.js')).toBeNull();
+  });
+});
+
+describe('parseProfile and parseLog', () => {
+  it('refuse what isn’t a profile or a log', () => {
+    const good = {
+      nodes: [{ id: 1, callFrame: {} }],
+      startTime: 0,
+      endTime: 1,
+      samples: [1],
+      timeDeltas: [1],
+    };
+    expect(parseProfile(good)?.nodes).toEqual([{ id: 1, functionName: '', url: '', parent: null }]);
+    expect(parseProfile(null)).toBeNull();
+    expect(parseProfile({ ...good, startTime: 'x' })).toBeNull();
+    expect(parseProfile({ ...good, samples: 'x' })).toBeNull();
+    expect(parseProfile({ ...good, samples: [2] })).toBeNull();
+    expect(parseProfile({ ...good, timeDeltas: [] })).toBeNull();
+    expect(parseProfile({ ...good, nodes: [{ id: 'a' }] })).toBeNull();
+    expect(parseLog({ before: 1, after: 2 })).toEqual({
+      before: 1,
+      after: 2,
+      events: [],
+      bytes: {},
+    });
+    expect(
+      parseLog({
+        before: 1,
+        after: 2,
+        events: [{ t: 1, kind: 'load', url: 'u' }, { t: 1, kind: 'run', url: 'u' }, 3],
+        bytes: { u: 3, v: -1, w: 'x' },
+      }),
+    ).toEqual({ before: 1, after: 2, events: [{ t: 1, kind: 'load', url: 'u' }], bytes: { u: 3 } });
+    expect(parseLog({ before: 1 })).toBeNull();
+  });
+});

@@ -1,0 +1,11 @@
+{
+  "before": 1020324402.957,
+  "after": 1020357645.227,
+  "events": [
+    { "t": 1020324478.734, "kind": "resolve", "url": "file:///app/out/entry.mjs" },
+    { "t": 1020324786.699, "kind": "load", "url": "file:///app/out/entry.mjs" },
+    { "t": 1020325085.556, "kind": "resolve", "url": "file:///app/node_modules/fake/index.js" },
+    { "t": 1020325781.695, "kind": "load", "url": "file:///app/node_modules/fake/index.js" }
+  ],
+  "bytes": { "file:///app/out/entry.mjs": 359, "file:///app/node_modules/fake/index.js": 65 }
+}

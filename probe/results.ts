@@ -3,9 +3,12 @@
 // input). One JSON object:
 //
 //   version       1
-//   driver        the driver's name ("web"); a label, read by nothing
-//   target        what was probed (the deployment's URL); a label
-//   environment   "production" or "preview"
+//   driver        the driver's name ("web", "node"); a label, read by
+//                 nothing
+//   target        what was probed (the deployment's URL, the built entry's
+//                 path); a label
+//   environment   "production" or "preview" (web/), or "local" (node/: a
+//                 fresh process on the runner)
 //   measurements  named measurements, in the order they were taken:
 //                   name             the request ("games")
 //                   phase            the `Server-Timing` entry's name

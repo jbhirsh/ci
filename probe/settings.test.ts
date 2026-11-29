@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { loadSettings, parseSettings } from './settings.ts';
+import { loadNodeSettings, loadSettings, parseNodeSettings, parseSettings } from './settings.ts';
 
 // How BoardGames might set it (ci#151's plan).
 const BOARDGAMES = {
@@ -161,5 +161,77 @@ describe('loadSettings', () => {
       minimal.requests,
     );
     expect(() => loadSettings(app('{"probe": {}}'))).toThrow('probe.requests');
+  });
+});
+
+// How BoardGames sets it (BoardGames#368's plan).
+const NODE = {
+  entry: '.vercel/output/functions/api/graphql.func/api/graphql.js',
+  request: {
+    name: 'Games',
+    path: '/api/graphql?operationName=Games&query=query%20Games%7Bgames%7Bid%7D%7D',
+    headers: { 'x-graphql-yoga-csrf': '1' },
+  },
+  env: ['DEV_DB_PATH'],
+  timeout: 60,
+};
+
+describe('parseNodeSettings', () => {
+  it("reads BoardGames' settings, with the defaults for the rest", () => {
+    expect(parseNodeSettings(NODE)).toEqual({ ...NODE, cold: 'cold' });
+    expect(parseNodeSettings({ entry: 'api/x.mjs', request: { name: 'a', path: '/' } })).toEqual({
+      entry: 'api/x.mjs',
+      request: { name: 'a', path: '/', headers: {} },
+      env: [],
+      cold: 'cold',
+      timeout: 90,
+    });
+    expect(parseNodeSettings({ ...NODE, cold: 'first-use' }).cold).toBe('first-use');
+  });
+
+  it.each([
+    [null, 'probe-node must be an object'],
+    [{ ...NODE, runs: 3 }, 'probe-node has "runs", which isn\'t one of'],
+    [{ ...NODE, entry: undefined }, 'probe-node.entry must be a path inside the checkout'],
+    [{ ...NODE, entry: '/abs/graphql.js' }, 'probe-node.entry'],
+    [{ ...NODE, entry: '../other/graphql.js' }, 'probe-node.entry'],
+    [{ ...NODE, entry: 'a/../../graphql.js' }, 'probe-node.entry'],
+    [{ ...NODE, entry: 'a\\b.js' }, 'probe-node.entry'],
+    [{ ...NODE, entry: 'api/' }, 'probe-node.entry'],
+    [{ ...NODE, request: '/api/graphql' }, 'probe-node.request must be an object'],
+    [{ ...NODE, request: { ...NODE.request, body: '' } }, 'probe-node.request has "body"'],
+    [{ ...NODE, request: { ...NODE.request, name: 'a b' } }, 'probe-node.request.name must be'],
+    [{ ...NODE, request: { ...NODE.request, path: 'api' } }, 'probe-node.request.path must be'],
+    [{ ...NODE, request: { ...NODE.request, path: '//evil.example/' } }, 'probe-node.request.path'],
+    [{ ...NODE, request: { ...NODE.request, path: '/a#b' } }, 'probe-node.request.path'],
+    [
+      { ...NODE, request: { ...NODE.request, headers: { a: 'b\r\nc: d' } } },
+      'probe-node.request.headers must map',
+    ],
+    [{ ...NODE, env: 'DEV_DB_PATH' }, 'probe-node.env must be a list of environment variable'],
+    [{ ...NODE, env: ['A=B'] }, 'probe-node.env must be a list'],
+    [{ ...NODE, env: ['NODE_COMPILE_CACHE'] }, 'probe-node.env must not name NODE_COMPILE_CACHE'],
+    [
+      { ...NODE, env: ['DEV_DB_PATH', 'NODE_OPTIONS'] },
+      "probe-node.env must not name NODE_OPTIONS: it can preload code or change the profiler's and the heap's flags",
+    ],
+    [
+      { ...NODE, env: ['DEV_DB_PATH', 'A=B'] },
+      'probe-node.env must be a list of environment variable',
+    ],
+    [{ ...NODE, cold: '' }, 'probe-node.cold must be'],
+    [{ ...NODE, timeout: -1 }, 'probe-node.timeout must be a number of seconds'],
+  ])('refuses %j, naming the setting', (raw, message) => {
+    expect(() => parseNodeSettings(raw)).toThrow(`.github/ci.json: ${message}`);
+  });
+});
+
+describe('loadNodeSettings', () => {
+  it("is null with no probe-node key, and reads the app's key", () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'probe-node-settings-'));
+    expect(loadNodeSettings(root)).toBe(null);
+    mkdirSync(path.join(root, '.github'));
+    writeFileSync(path.join(root, '.github', 'ci.json'), JSON.stringify({ 'probe-node': NODE }));
+    expect(loadNodeSettings(root)?.entry).toBe(NODE.entry);
   });
 });
