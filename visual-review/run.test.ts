@@ -496,7 +496,7 @@ describe('gitHubIo', () => {
     expect(told).toBe(2);
   });
 
-  it('turns auto-merge on through enable.ts, with the Actions token', () => {
+  it('reads the PR through enable.ts with the Actions token', () => {
     const g = io((args) =>
       args[1] === 'view'
         ? JSON.stringify({
@@ -511,6 +511,27 @@ describe('gitHubIo', () => {
     expect(calls[0][0]).toBe('actions');
     expect(calls[0][1].slice(0, 4)).toEqual(['pr', 'view', '7', '--repo']);
     expect(calls[0][1][4]).toBe('jbhirsh/app');
+  });
+
+  it('turns auto-merge on with BOT_PR_TOKEN, reading with the Actions token', () => {
+    const g = io(
+      (args) =>
+        args[1] === 'view'
+          ? JSON.stringify({
+              state: 'OPEN',
+              author: { login: 'app/dependabot' },
+              headRefName: 'dependabot/npm_and_yarn/x',
+              autoMergeRequest: null,
+            })
+          : '',
+      { UPLOAD_TOKEN: 'bot', UPLOAD_LOGIN: 'jbhirsh' },
+    );
+    expect(g.enable(7)).toBe('#7: turning auto-merge on');
+    const merges = calls.filter(([, args]) => args[1] === 'merge');
+    expect(merges).toEqual([
+      ['bot', ['pr', 'merge', '7', '--repo', 'jbhirsh/app', '--auto', '--rebase']],
+    ]);
+    expect(calls.filter(([token]) => token === 'bot')).toHaveLength(1);
   });
 
   it('tells the time in whole seconds', () => {

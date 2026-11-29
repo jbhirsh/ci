@@ -6,7 +6,9 @@
 // A changed screen blocks only a PR that merges itself:
 //   - auto-merge off: a person merges, so a person sees the table: success;
 //   - auto-merge on, on a bot's PR (Dependabot's, a `bot/*` branch), or
-//     turned on by anyone but the owner: failure, until it's turned off;
+//     turned on by anyone but the owner: failure, until it's turned off.
+//     On a bot's PR the owner's name accepts nothing: enable.ts and the
+//     sync turn it on with the owner's BOT_PR_TOKEN;
 //   - auto-merge turned on by the owner, on the owner's own PR, after this
 //     result was first shown: the owner accepted it: success;
 //   - turned on before that: failure, until it's turned off and on again.

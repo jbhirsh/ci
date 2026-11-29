@@ -16,12 +16,23 @@ description: >-
   npm only: the Actions token can't merge a PR that edits .github/workflows,
   so bumps from the github-actions ecosystem are merged by hand. It checks
   out nothing and runs none of the PR's code. The job needs contents and
-  pull-requests write.
+  pull-requests write, for the fallback to the Actions token (merge-token).
 
 inputs:
   github-token:
-    description: A token with contents and pull-requests write.
+    description: >-
+      The Actions token, for reading the PR; with contents and pull-requests
+      write, it turns auto-merge on when merge-token is empty.
     default: ${{ github.token }}
+  merge-token:
+    description: >-
+      BOT_PR_TOKEN (a person's fine-grained token, Contents and Pull requests
+      read and write on the repository), which turns auto-merge on, by the
+      owner's decision: a merge by the Actions token starts no workflow, so
+      main gets no CI for the commit. Empty: the Actions token turns it on,
+      with a warning, as before. A refusal fails the step, naming what the
+      token needs (enable.ts).
+    default: ""
 
 runs:
   using: composite
@@ -37,6 +48,7 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.github-token }}
+        MERGE_TOKEN: ${{ inputs.merge-token }}
         PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number || github.event.pull_request.number }}
         HEAD_BRANCH: ${{ github.event.workflow_run.head_branch || github.event.pull_request.head.ref }}
       run: node "$GITHUB_ACTION_PATH/enable.ts"

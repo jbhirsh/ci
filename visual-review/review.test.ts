@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { enable } from '../dependabot-merge/enable.ts';
 import { PIXELS } from '../lib/pixels.ts';
 import { testPng } from '../lib/test-pixels.ts';
 import { blocks, SECTION, uploadMarker } from '../describe/describe.ts';
@@ -358,6 +359,37 @@ describe('review', () => {
     expect(f.enabled).toEqual([5]);
   });
 
+  it("never reads auto-merge BOT_PR_TOKEN turned on, in the owner's name, as accepting a bot's change", () => {
+    // enable.ts turns Dependabot's on with the owner's token, so GitHub names the owner,
+    // here after the result was first shown (1000): the owner's own PR would be accepted.
+    const f = fake({
+      typename: 'Bot',
+      author: 'dependabot',
+      headRef: 'dependabot/npm_and_yarn/x',
+      autoMerge: { enabledAt: '1970-01-01T01:00:00Z', enabledBy: { login: 'jbhirsh' } },
+    });
+    review(PR, { s, io: f.io });
+    expect(f.posted()?.state).toBe('failure');
+    expect(f.posted()?.description).toMatch(/merges itself\. Turn auto-merge off to look/);
+  });
+
+  it("blocks a bot/* branch's PR the owner opened and set to merge after the result was shown", () => {
+    // Everything but the branch reads as the owner's own acceptance: the bot guard alone holds it.
+    const f = fake({
+      headRef: 'bot/sync-files',
+      autoMerge: { enabledAt: '1970-01-01T01:00:00Z', enabledBy: { login: 'jbhirsh' } },
+    });
+    review(PR, { s, io: f.io });
+    expect(f.posted()?.state).toBe('failure');
+    expect(f.posted()?.description).toMatch(/merges itself/);
+    // The same PR on a branch of the owner's own is accepted.
+    const own = fake({
+      autoMerge: { enabledAt: '1970-01-01T01:00:00Z', enabledBy: { login: 'jbhirsh' } },
+    });
+    review(PR, { s, io: own.io });
+    expect(own.posted()?.description).toMatch(/accepted by turning on auto-merge/);
+  });
+
   it("waits for main's shots", () => {
     const f = fake({
       routes: {
@@ -419,12 +451,39 @@ describe('review', () => {
     expect(f.handoffs).toHaveLength(1);
   });
 
-  it("logs, and doesn't fail, when auto-merge can't be turned on", () => {
+  it("logs, and doesn't fail, when auto-merge can't be turned on: an error only when BOT_PR_TOKEN was refused", () => {
     const f = fake({ headRef: 'dependabot/npm_and_yarn/x' });
-    f.io.enable = () => {
-      throw new Error('403');
-    };
+    const logged: string[] = [];
+    f.io.log = (line) => logged.push(line);
+    // enable.ts itself, reading a qualifying PR, its merge call failing as gh does.
+    const failing = (stderr: string) => () =>
+      enable(
+        { GITHUB_REPOSITORY: REPO, PR_NUMBER: '5' },
+        (args) =>
+          args[1] === 'view'
+            ? JSON.stringify({
+                state: 'OPEN',
+                author: { login: 'app/dependabot' },
+                headRefName: 'dependabot/npm_and_yarn/x',
+                autoMergeRequest: null,
+              })
+            : '',
+        {
+          merge: () => {
+            throw Object.assign(new Error('Command failed: gh pr merge'), { stderr });
+          },
+        },
+      );
+    f.io.enable = failing('HTTP 502: Bad Gateway (https://api.github.com/graphql)');
     expect(review(PR, { s, io: f.io })).toBe(5);
+    f.io.enable = failing('GraphQL: Resource not accessible by personal access token');
+    expect(review(PR, { s, io: f.io })).toBe(5);
+    expect(logged.filter((l) => l.includes('auto-merge'))).toEqual([
+      "::warning::couldn't turn auto-merge on: Command failed: gh pr merge",
+      expect.stringMatching(
+        /^::error::couldn't turn auto-merge on: BOT_PR_TOKEN couldn't turn auto-merge on for .*#5 \(GraphQL: Resource not accessible by personal access token\): it needs Contents and Pull requests read and write/,
+      ),
+    ]);
   });
 
   it("refuses shots of another commit, and a base that isn't on main or is too old", () => {

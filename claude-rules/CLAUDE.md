@@ -167,11 +167,21 @@ Bug fixes and chores skip the ticket and the plan. Every PR still gets the revie
 - Change a test to make it pass: fix the implementation.
 - Turn on a PR's auto-merge: GitHub records it as the owner's, and the owner turning it on is
   how a changed screen is accepted (`Visual changes`, jbhirsh/ci#64). The owner merges.
-  - The one exception, by the owner's decision (jbhirsh/ci#109): jbhirsh/ci's sync turns it on
-    for its own `bot/sync-files` PR in each app, bound to the head it checked. That PR holds
-    only files jbhirsh/ci has merged, byte for byte, and the app's required checks still gate
-    it, `Visual changes` included, which holds it if a screen changed. The sync's `auto-merge`
-    input turns it off. Even there, you never turn it on.
+  - The exceptions, by the owner's decision, are tools that turn it on with the owner's
+    `BOT_PR_TOKEN`, so the merge starts main's workflows. Even there, you never turn it on.
+    - jbhirsh/ci's sync (jbhirsh/ci#109) turns it on for its own `bot/sync-files` PR in each
+      app, bound to the head it checked. That PR holds only files jbhirsh/ci has merged, byte
+      for byte, and the app's required checks still gate it, `Visual changes` included, which
+      holds it if a screen changed. The sync's `auto-merge` input turns it off.
+    - The README screenshot bot (`readme-screenshots/publish.ts`) turns it on for its own
+      `bot/readme-screenshots` PR, which holds only the screenshots it captured from main.
+      The app's required checks still gate it, `Visual changes` included.
+    - `dependabot-merge/enable.ts` turns it on, once, for Dependabot's npm bump: in the apps
+      from autofix and visual review, once `Visual changes` finds no change (an app with a
+      `visual-review` key); in jbhirsh/ci from its own `dependabot-merge.yml`, once CI has run.
+      The required checks still gate it, `Visual changes` included where the app has it: a
+      changed screen counts as accepted only on the owner's own PR, and Dependabot's isn't,
+      so it holds the PR until a person turns auto-merge off and merges it.
 - Install packages outside the project root.
 
 ## Code

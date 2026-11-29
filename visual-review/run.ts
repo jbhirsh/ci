@@ -1,15 +1,17 @@
 // review.ts against GitHub, for the review job: the Actions token (GH_TOKEN)
 // for the API, GraphQL and artifact downloads. BOT_PR_TOKEN (UPLOAD_TOKEN)
-// only reads which account it is, whose upload comments from before ci#144
-// count: this job writes nothing with it. The hand-off for the attach job
-// (attach.ts) goes into HANDOFF_DIR, which action.yml uploads.
+// reads which account it is, whose upload comments from before ci#144
+// count, and turns a Dependabot npm bump's auto-merge on (enable.ts), so
+// the merge starts main's workflows: the only thing this job writes with
+// it. The hand-off for the attach job (attach.ts) goes into HANDOFF_DIR,
+// which action.yml uploads.
 //
 //   node run.ts   (env: GH_TOKEN, UPLOAD_TOKEN, TARGET (one
 //                   matrix entry, JSON), GITHUB_REPOSITORY, DEFAULT_BRANCH,
 //                   OWNER, HANDOFF_DIR; from the app's checkout of main, for
 //                   its settings)
 
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -41,13 +43,26 @@ export function parseTarget(text: string): Target {
 /** gh with a token. */
 export type Gh = (token: string, args: string[]) => string;
 
+/**
+ * gh, its stderr passed on to the log and, when it fails, kept on the
+ * error, where enable.ts reads whether GitHub refused the token.
+ */
 function realGh(token: string, args: string[]): string {
-  return execFileSync('gh', args, {
+  const result = spawnSync('gh', args, {
     encoding: 'utf8',
     env: { ...process.env, GH_TOKEN: token },
-    stdio: ['ignore', 'pipe', 'inherit'],
+    stdio: ['ignore', 'pipe', 'pipe'],
     timeout: 300_000,
   });
+  process.stderr.write(result.stderr ?? '');
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    throw Object.assign(new Error(`Command failed: gh ${args.join(' ')}`), {
+      status: result.status,
+      stderr: result.stderr,
+    });
+  }
+  return result.stdout;
 }
 
 /**
@@ -94,7 +109,10 @@ export function gitHubIo({
     },
     uploader: env.UPLOAD_LOGIN ?? '',
     enable: (number) =>
-      enable({ GITHUB_REPOSITORY: repo, PR_NUMBER: String(number) }, (args) => gh(token, args)),
+      enable({ GITHUB_REPOSITORY: repo, PR_NUMBER: String(number) }, (args) => gh(token, args), {
+        // main() refuses to run without it, so there's no fallback here.
+        merge: (args) => gh(env.UPLOAD_TOKEN ?? '', args),
+      }),
     pixels: PIXELS,
     now: () => Math.floor(Date.now() / 1000),
     log: console.log,

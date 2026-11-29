@@ -26,7 +26,9 @@
 //      from an upload comment (before ci#144) has no record: its newest
 //      genuine comment stands in for it, and attach hides it;
 //   6. for Dependabot's npm bump, enable.ts, which turns auto-merge on only
-//      after "No visual changes".
+//      after "No visual changes", with BOT_PR_TOKEN: GitHub then names the
+//      owner as having turned it on, which status.ts never reads as an
+//      acceptance on a bot's PR.
 // A mockup does 1 to 3 and 5 on its issue, and sets no status.
 //
 // The result shown before, which keeps an acceptance across heads, comes
@@ -40,6 +42,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { newest, pages, statusFrom } from '../lib/github.ts';
 import { parseUpload } from '../describe/describe.ts';
+import { MergeTokenError } from '../dependabot-merge/enable.ts';
 import { parseManifest, MANIFEST } from '../visual-shots/shots.ts';
 import { compareShots } from './compare.ts';
 import { BOT, assetLink, parseRecord } from './record.ts';
@@ -637,8 +640,11 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
       io.log(io.enable(number));
     } catch (error) {
       // Auto-merge is a convenience: its status is posted, and autofix
-      // tries enable.ts again when the PR's next check completes.
-      io.log(`::warning::couldn't turn auto-merge on: ${(error as Error).message}`);
+      // tries enable.ts again when the PR's next check completes. A refused
+      // BOT_PR_TOKEN is an error the owner fixes, so it says so as one; the
+      // job still succeeds, as its hand-off to attach rides on that.
+      const level = error instanceof MergeTokenError ? 'error' : 'warning';
+      io.log(`::${level}::couldn't turn auto-merge on: ${(error as Error).message}`);
     }
   }
   return number;

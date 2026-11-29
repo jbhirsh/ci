@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decide, enable } from './enable.ts';
+import { MergeTokenError, decide, enable } from './enable.ts';
 
 const PR = {
   state: 'OPEN',
@@ -25,6 +25,9 @@ describe('decide', () => {
     [PR, ['auto_merge_enabled', 'auto_merge_disabled'], /set on it before/],
     [PR, ['auto_merge_disabled'], /set on it before/],
     [PR, ['auto_merge_enabled'], /set on it before/],
+    // What GitHub's timeline names a rebase auto-merge, as enable turns on.
+    [PR, ['auto_rebase_enabled'], /set on it before/],
+    [PR, ['auto_squash_enabled'], /set on it before/],
   ])('leaves %o alone', (pr, events, reason) => {
     const verdict = decide(pr, events);
     expect(verdict.enable).toBe(false);
@@ -60,6 +63,97 @@ describe('enable', () => {
       '--auto',
       '--rebase',
     ]);
+  });
+
+  it('turns it on with BOT_PR_TOKEN when there is one, reading with the Actions token', () => {
+    const calls: string[][] = [];
+    const merged: string[][] = [];
+    const warnings: string[] = [];
+    const gh = fakeGh({ 'pr view': JSON.stringify(PR) }, calls);
+    const merge = (args: string[]) => {
+      merged.push(args);
+      return '';
+    };
+    expect(enable(env, gh, { merge, warn: (l) => warnings.push(l) })).toBe(
+      '#208: turning auto-merge on',
+    );
+    expect(merged).toEqual([
+      ['pr', 'merge', '208', '--repo', 'jbhirsh/sift', '--auto', '--rebase'],
+    ]);
+    expect(calls.some((args) => args[1] === 'merge')).toBe(false);
+    expect(warnings).toEqual([]);
+  });
+
+  it('falls back to the Actions token without BOT_PR_TOKEN, warning that main gets no runs', () => {
+    const calls: string[][] = [];
+    const warnings: string[] = [];
+    const gh = fakeGh({ 'pr view': JSON.stringify(PR) }, calls);
+    enable(env, gh, { merge: null, warn: (l) => warnings.push(l) });
+    expect(calls.at(-1)?.slice(0, 2)).toEqual(['pr', 'merge']);
+    expect(warnings).toEqual([
+      expect.stringMatching(/^jbhirsh\/sift#208: no BOT_PR_TOKEN.*no workflow on main/),
+    ]);
+  });
+
+  it("fails naming the scopes when GitHub refuses BOT_PR_TOKEN, and doesn't fall back", () => {
+    const calls: string[][] = [];
+    const gh = fakeGh({ 'pr view': JSON.stringify(PR) }, calls);
+    const merge = () => {
+      throw Object.assign(new Error('Command failed: gh pr merge'), {
+        stderr:
+          'GraphQL: Resource not accessible by personal access token (enablePullRequestAutoMerge)',
+      });
+    };
+    let thrown: unknown;
+    try {
+      enable(env, gh, { merge, warn: () => {} });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(MergeTokenError);
+    expect((thrown as Error).message).toMatch(
+      /^BOT_PR_TOKEN couldn't turn auto-merge on for jbhirsh\/sift#208 \(GraphQL: Resource not accessible by personal access token \(enablePullRequestAutoMerge\)\): it needs Contents and Pull requests read and write on jbhirsh\/sift/,
+    );
+    expect(calls.some((args) => args[1] === 'merge')).toBe(false);
+  });
+
+  it('rethrows any other failure of the merge as it is, with no advice on scopes', () => {
+    const gh = fakeGh({ 'pr view': JSON.stringify(PR) }, []);
+    for (const stderr of [
+      'HTTP 502: Bad Gateway (https://api.github.com/graphql)',
+      'GraphQL: Pull request Pull request is in clean status (enablePullRequestAutoMerge)',
+      'X Pull request jbhirsh/sift#208 was already merged',
+    ]) {
+      const failure = Object.assign(new Error('Command failed: gh pr merge'), { stderr });
+      let thrown: unknown;
+      try {
+        enable(env, gh, {
+          merge: () => {
+            throw failure;
+          },
+          warn: () => {},
+        });
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown).toBe(failure);
+      expect(thrown).not.toBeInstanceOf(MergeTokenError);
+    }
+  });
+
+  it.each([
+    'GraphQL: Resource not accessible by personal access token (enablePullRequestAutoMerge)',
+    'HTTP 401: Bad credentials (https://api.github.com/graphql)',
+    'HTTP 403: Must have admin rights to Repository.',
+  ])('reads %j as GitHub refusing the token', (stderr) => {
+    const gh = fakeGh({ 'pr view': JSON.stringify(PR) }, []);
+    expect(() =>
+      enable(env, gh, {
+        merge: () => {
+          throw Object.assign(new Error('Command failed'), { stderr });
+        },
+      }),
+    ).toThrow(MergeTokenError);
   });
 
   it('leaves auto-merge alone once it was ever set', () => {
