@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ghApi } from '../lib/comment.ts';
-import { hashOf, images, indexText, readIndex } from './counts.ts';
+import { hashOf, images, indexText, readIndex, readLeft } from './counts.ts';
 import { putBlock } from './changes.ts';
 import {
   changes,
@@ -9,6 +9,7 @@ import {
   ghUpload,
   main,
   MAX_PAIRS,
+  MAX_RUN_PAIRS,
   pairsAt,
   uploadAllowed,
 } from './run.ts';
@@ -460,17 +461,227 @@ describe('changes', () => {
     expect(state.body).toContain('<picture>');
   });
 
-  it('uploads at most MAX_PAIRS pairs a run, the rest staying plain', async () => {
+  it('uploads every missing pair in one run, MAX_PAIRS an edit, and the next run uploads nothing', async () => {
+    // 38 file pairs and the title's: more than one edit's worth, as on ci#201.
     const many = Array.from(
-      { length: 30 },
+      { length: 38 },
+      (_, i) => [`f${i}.ts`, i + 1, 0] as [string, number, number],
+    );
+    const staged: string[] = [];
+    const first = fakeIo({ body: DESC, files: [many] });
+    const upload = first.io.upload as NonNullable<Io['upload']>;
+    first.io.upload = (list, body, was) => {
+      staged.push(body);
+      return upload(list, body, was);
+    };
+    await changes(first.io, WHERE);
+    expect(first.state.uploads.map((u) => u.length)).toEqual([2 * MAX_PAIRS, 2 * 14]);
+    expect(new Set(first.state.uploads.flat()).size).toBe(2 * 39);
+    // The second edit is made from what the first left: its links are in the index.
+    const firstLinks = readIndex(
+      staged[0].replace(/\]\(\.\/([0-9a-f]{64})-\d+\.svg\)/g, (_m, sha) => `](${linkFor(sha)})`),
+    );
+    expect(firstLinks.size).toBe(2 * MAX_PAIRS);
+    for (const [sha, link] of firstLinks)
+      expect(staged[1]).toContain(indexText(new Map([[sha, link]])).slice(5, -4));
+    expect(staged[1]).not.toContain(`](./${first.state.uploads[0][0]})`);
+    // Written once, every pair a picture.
+    expect(first.state.writes).toHaveLength(1);
+    expect(first.state.body.match(/<picture>/g)).toHaveLength(39);
+    expect(first.state.body).not.toContain('](./');
+    expect(first.state.body).not.toContain('pr-changes:staging');
+    expect(readIndex(first.state.body).size).toBe(2 * 39);
+    expect(first.state.log.join()).not.toMatch(/plain text/);
+    // The run its write wakes, and a push's, upload nothing and write nothing.
+    for (const ownEdit of [true, false]) {
+      const next = fakeIo({ body: first.state.body, files: [many], ownEdit });
+      expect(await changes(next.io, WHERE)).toBe(false);
+      expect(next.state.uploads).toEqual([]);
+    }
+  });
+
+  it('uploads at most MAX_RUN_PAIRS pairs a run, and the run its write wakes uploads the rest', async () => {
+    // MAX_RUN_PAIRS files and the title's pair: one over.
+    const many = Array.from(
+      { length: MAX_RUN_PAIRS },
+      (_, i) => [`f${i}.ts`, i + 1, 0] as [string, number, number],
+    );
+    const title = (MAX_RUN_PAIRS * (MAX_RUN_PAIRS + 1)) / 2;
+    const first = fakeIo({ body: DESC, files: [many] });
+    await changes(first.io, WHERE);
+    expect(first.state.uploads.flat()).toHaveLength(2 * MAX_RUN_PAIRS);
+    for (const u of first.state.uploads) expect(u.length).toBeLessThanOrEqual(2 * MAX_PAIRS);
+    expect(first.state.log.join()).toMatch(
+      new RegExp(
+        `${MAX_RUN_PAIRS + 1} new pairs of counts, over the ${MAX_RUN_PAIRS} a run uploads`,
+      ),
+    );
+    expect(first.state.body.match(/<picture>/g)).toHaveLength(MAX_RUN_PAIRS);
+    expect(first.state.body).toContain(`changed +${title} −0`);
+    expect(readLeft(first.state.body)).toBe(1);
+    // The write wakes a run under the token's own account: the mark lets it upload the one left.
+    const woken = fakeIo({ body: first.state.body, files: [many], ownEdit: true });
+    await changes(woken.io, WHERE);
+    expect(woken.state.uploads).toEqual([images(title, 0).map((i) => i.file)]);
+    expect(woken.state.body.match(/<picture>/g)).toHaveLength(MAX_RUN_PAIRS + 1);
+    expect(readLeft(woken.state.body)).toBe(0);
+    // A woken run whose signed-out fetches fail (a link just attached can answer 404 for a
+    // moment) keeps the pictures the description shows, and uploads only the one left.
+    const blind = fakeIo({
+      body: first.state.body,
+      files: [many],
+      ownEdit: true,
+      verify: () => false,
+    });
+    await changes(blind.io, WHERE);
+    expect(blind.state.uploads).toEqual([images(title, 0).map((i) => i.file)]);
+    expect(blind.state.body.match(/<picture>/g)).toHaveLength(MAX_RUN_PAIRS + 1);
+    // And the run that write wakes does nothing.
+    const done = fakeIo({ body: woken.state.body, files: [many], ownEdit: true });
+    expect(await changes(done.io, WHERE)).toBe(false);
+    expect(done.state.uploads).toEqual([]);
+  });
+
+  it("keeps the first edit's pictures, and warns, when a later edit's upload fails", async () => {
+    const many = Array.from(
+      { length: 38 },
       (_, i) => [`f${i}.ts`, i + 1, 0] as [string, number, number],
     );
     const { io, state } = fakeIo({ body: DESC, files: [many] });
+    const upload = io.upload as NonNullable<Io['upload']>;
+    let edits = 0;
+    io.upload = (list, body, was) => {
+      if (++edits === 2) throw new Error('gh failed');
+      return upload(list, body, was);
+    };
     await changes(io, WHERE);
-    const uploaded = state.uploads.flat();
-    expect(uploaded).toHaveLength(2 * MAX_PAIRS);
-    expect(state.log.join()).toMatch(/over the 25 a run uploads/);
-    expect(state.body).toContain('+30 −0');
+    expect(edits).toBe(2);
+    expect(state.log.join()).toMatch(
+      new RegExp(
+        `attaching the pictures failed after ${MAX_PAIRS} pair\\(s\\) \\(gh failed\\): the other 14 stay plain text`,
+      ),
+    );
+    expect(state.body.match(/<picture>/g)).toHaveLength(MAX_PAIRS);
+    expect(readIndex(state.body).size).toBe(2 * MAX_PAIRS);
+    expect(state.body).not.toContain('pr-changes:staging');
+    expect(state.body).not.toContain('](./');
+    // The pairs after the first edit's are plain text: the largest is the title's.
+    expect(state.body).toContain('+38 −0');
+    // It made progress, so it marks what is left, and the run its write wakes under the
+    // token's own account uploads only that, in one edit.
+    expect(readLeft(state.body)).toBe(14);
+    const next = fakeIo({ body: state.body, files: [many], ownEdit: true });
+    await changes(next.io, WHERE);
+    expect(next.state.uploads.map((u) => u.length)).toEqual([2 * 14]);
+    expect(next.state.body.match(/<picture>/g)).toHaveLength(39);
+    expect(readLeft(next.state.body)).toBe(0);
+  });
+
+  it('cannot loop: a woken run that makes no progress clears the mark, and the run after tries nothing', async () => {
+    const many = Array.from(
+      { length: 38 },
+      (_, i) => [`f${i}.ts`, i + 1, 0] as [string, number, number],
+    );
+    // A push's run whose second edit fails leaves 14 pairs marked.
+    const first = fakeIo({ body: DESC, files: [many] });
+    const upload = first.io.upload as NonNullable<Io['upload']>;
+    let edits = 0;
+    first.io.upload = (list, body, was) => {
+      if (++edits === 2) throw new Error('gh failed');
+      return upload(list, body, was);
+    };
+    await changes(first.io, WHERE);
+    expect(readLeft(first.state.body)).toBe(14);
+    // Every later upload fails. The woken run tries once, and its upload's own edit
+    // already carries no mark, so the runs that edit wakes upload nothing.
+    let body = first.state.body;
+    const attempts: number[] = [];
+    for (let run = 0; run < 3; run++) {
+      const woken = fakeIo({ body, files: [many], ownEdit: true, fail: true });
+      let tries = 0;
+      const failing = woken.io.upload as NonNullable<Io['upload']>;
+      woken.io.upload = (list, staged, was) => {
+        tries++;
+        expect(readLeft(staged)).toBe(0);
+        return failing(list, staged, was);
+      };
+      await changes(woken.io, WHERE);
+      attempts.push(tries);
+      if (run > 0) expect(woken.state.writes).toEqual([]);
+      body = woken.state.body;
+    }
+    expect(attempts).toEqual([1, 0, 0]);
+    expect(readLeft(body)).toBe(0);
+    expect(body.match(/<picture>/g)).toHaveLength(MAX_PAIRS);
+    // A push's run, not an own edit, still tries again.
+    const push = fakeIo({ body, files: [many] });
+    await changes(push.io, WHERE);
+    expect(push.state.uploads.map((u) => u.length)).toEqual([2 * 14]);
+  });
+
+  it("marks only progress: a run that uploads nothing new leaves no mark, and an author's forged mark buys one try", async () => {
+    // A forged mark on a description whose index was written: an own-edit run tries once.
+    const drawn = fakeIo({ body: DESC, upload: false });
+    await changes(drawn.io, WHERE);
+    const forged = putBlock(drawn.state.body, 'index', '<!-- left=999 -->');
+    const woken = fakeIo({ body: forged, ownEdit: true, fail: true });
+    await changes(woken.io, WHERE);
+    expect(woken.state.log.join()).toMatch(/attaching the pictures failed/);
+    expect(readLeft(woken.state.body)).toBe(0);
+    const after = fakeIo({ body: woken.state.body, ownEdit: true, fail: true });
+    expect(await changes(after.io, WHERE)).toBe(false);
+    expect(after.state.log.join()).not.toMatch(/attaching the pictures failed/);
+  });
+
+  it('never grows a mark: a woken run marks only fewer pairs than the mark that woke it', async () => {
+    const many = Array.from(
+      { length: 38 },
+      (_, i) => [`f${i}.ts`, i + 1, 0] as [string, number, number],
+    );
+    // Every pair plain, and a mark of 1 (forged, or from a run that saw less missing).
+    const drawn = fakeIo({ body: DESC, files: [many], upload: false });
+    await changes(drawn.io, WHERE);
+    const marked = putBlock(drawn.state.body, 'index', '<!-- left=1 -->');
+    // The woken run gets one edit's worth in, then fails: 14 left, more than the mark.
+    const woken = fakeIo({ body: marked, files: [many], ownEdit: true });
+    const upload = woken.io.upload as NonNullable<Io['upload']>;
+    let edits = 0;
+    woken.io.upload = (list, body, was) => {
+      if (++edits === 2) throw new Error('gh failed');
+      return upload(list, body, was);
+    };
+    await changes(woken.io, WHERE);
+    expect(woken.state.body.match(/<picture>/g)).toHaveLength(MAX_PAIRS);
+    expect(readLeft(woken.state.body)).toBe(0);
+    expect(woken.state.log.join()).toMatch(/failed after 25 pair\(s\) \(gh failed\): the other 14/);
+  });
+
+  it('keeps an edit a person saves between two upload edits', async () => {
+    const many = Array.from(
+      { length: 38 },
+      (_, i) => [`f${i}.ts`, i + 1, 0] as [string, number, number],
+    );
+    const { io, state } = fakeIo({ body: DESC, files: [many] });
+    const upload = io.upload as NonNullable<Io['upload']>;
+    let edits = 0;
+    io.upload = (list, body, was) => {
+      const after = upload(list, body, was);
+      if (++edits === 1) state.body = `Mine, edited.\n${after}`;
+      return after;
+    };
+    await changes(io, WHERE);
+    expect(edits).toBe(2);
+    expect(state.body.startsWith('Mine, edited.')).toBe(true);
+    expect(state.body.match(/<picture>/g)).toHaveLength(39);
+  });
+
+  it('keeps a mark it found when it may not upload, and writes nothing for it', async () => {
+    const drawn = fakeIo({ body: DESC, upload: false });
+    await changes(drawn.io, WHERE);
+    const marked = putBlock(drawn.state.body, 'index', '<!-- left=1 -->');
+    const run = fakeIo({ body: marked, upload: false });
+    expect(await changes(run.io, WHERE)).toBe(false);
+    expect(readLeft(run.state.body)).toBe(1);
   });
 
   it('steps down to titles-only pictures, then plain totals, as the description grows', async () => {

@@ -47,7 +47,12 @@ description: >-
   A run woken by the token's own edit (the upload's own, or a hand edit where
   the token is a person's) uploads only while the description has no index block of
   pictures yet (an upload that failed leaves it empty), so the upload's own edit finds the index and does nothing, and
-  an author's first edit still gets its pictures. What it can't do: GitHub
+  an author's first edit still gets its pictures; or when the index is marked
+  `left=N`: a run that made progress but left pairs plain (over the most a
+  run uploads, or after a failed edit) marks them, so the run its write wakes
+  uploads them rather than leaving them for the next push. Each marked run has
+  strictly fewer pairs to upload, and one that makes no progress clears the
+  mark, so it ends (run.ts's header). What it can't do: GitHub
   keeps one waiting run per group, so if a push's run was waiting when an
   upload's edit, or the final write's, queued its own, the push's run is
   replaced: its new counts stay plain text until the next event (and its
@@ -60,7 +65,9 @@ description: >-
   description check, which ran on the description from before the fill, would
   stay red on a correct one until the next edit. The person's edit starts it
   again on the final text. The edit queues at most one more run of this action,
-  which finds nothing to change and writes nothing. If the person's token
+  which finds nothing to change and writes nothing, unless the write marked
+  pairs `left` (above): that run uploads them, and the chain ends as the mark
+  strictly shrinks. If the person's token
   cannot write the description, the run says so and writes it with the Actions
   token once, so the fill is not lost (the check may then stay red until the
   description is edited).
