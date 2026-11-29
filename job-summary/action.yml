@@ -50,10 +50,19 @@ inputs:
       A probe's results file (jbhirsh/ci/probe/web's `results` output), to
       track its timings like the steps' and tests': each request's phases,
       cold and warm, go in the run's record, compared with main's earlier
-      runs of this workflow's event, a value 1.25 times usual and at least
+      runs of this workflow (of the event `measurements-history-event`
+      names), a value 1.25 times usual and at least
       5 ms more (20 ms for the browser's time) marked slower than usual
       (measures.ts). The report shows them in its "Where the time went"
       card. None by default: a job without it is summarized as before.
+    default: ""
+  measurements-history-event:
+    description: >-
+      Which event's runs on main make the measurements' usual: "push" for a
+      bench that runs on pull_request and on every push to main, so a PR's
+      numbers are compared with main's (probe/node, ci#191). This run's own
+      event by default, so a job without it compares as before. Read only
+      with `measurements`.
     default: ""
   report-base:
     description: >-
@@ -88,6 +97,7 @@ runs:
         LOAD: ${{ inputs.load }}
         SETTLE: ${{ inputs.settle }}
         MEASUREMENTS: ${{ inputs.measurements }}
+        MEASUREMENTS_HISTORY_EVENT: ${{ inputs.measurements-history-event }}
         REPORT_BASE: ${{ inputs.report-base }}
       # summary.ts runs as Node 24 strips its types. Should setup-node have
       # failed above, the runner's own Node may strip none: that says so in

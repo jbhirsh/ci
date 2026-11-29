@@ -647,6 +647,16 @@ describe('with measurements', () => {
     ]);
   });
 
+  it("compares with main's runs of the event named, in place of this run's", () => {
+    const pr = { ...given, GITHUB_EVENT_NAME: 'pull_request' };
+    const runs = (e: Record<string, string>) =>
+      modelOf(build(e, gh, options).report).measurements?.runs.map((r) => r.number);
+    // This run's own event by default: main has no pull_request runs.
+    expect(runs(pr)).toEqual([]);
+    expect(runs({ ...pr, MEASUREMENTS_HISTORY_EVENT: 'deployment_status' })).toEqual([39, 40, 41]);
+    expect(runs({ ...given, MEASUREMENTS_HISTORY_EVENT: '' })).toEqual([39, 40, 41]);
+  });
+
   it('draws the card, and leaves it out of a job without them', () => {
     const page = (e: Record<string, string>) =>
       build(e, gh, { ...options, page: template() }).report ?? '';
