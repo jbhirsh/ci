@@ -100,9 +100,12 @@ function appRemote(files: Record<string, string>) {
   git(bare)(['config', 'uploadpack.allowAnySHA1InWant', 'true']);
   const work = temp();
   git(work)(['init', '-q', '-b', 'main']);
+  // Both helpers below add with `-f`: these fixture files are meant to be committed,
+  // whatever the developer's own global ignore rules say (a `*.bin` rule refused
+  // docs/big.bin).
   const commit = (more: Record<string, string>) => {
     writeFiles(work, more);
-    git(work)(['add', '--', ...Object.keys(more)]);
+    git(work)(['add', '-f', '--', ...Object.keys(more)]);
     git(work)(['commit', '-q', '--no-gpg-sign', '-m', 'app'], { env: ENV });
     git(work)(['push', '-q', `file://${bare}`, 'main']);
     return git(work)(['rev-parse', 'HEAD']).trim();
@@ -112,7 +115,7 @@ function appRemote(files: Record<string, string>) {
    */
   const commitWith = (edit: (dir: string) => void, paths: string[]) => {
     edit(work);
-    git(work)(['add', '--', ...paths]);
+    git(work)(['add', '-f', '--', ...paths]);
     git(work)(['commit', '-q', '--no-gpg-sign', '-m', 'app'], { env: ENV });
     git(work)(['push', '-q', `file://${bare}`, 'main']);
     return git(work)(['rev-parse', 'HEAD']).trim();
