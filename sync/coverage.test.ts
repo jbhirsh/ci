@@ -155,7 +155,11 @@ describe('a synced workflow that runs on a pull request carries its autofix exem
 
   it('ignores a file that is not a workflow', () => {
     const files = loadManifest().files.filter((f) => !f.path.startsWith('.github/workflows/'));
-    expect(files).toHaveLength(1);
+    expect(files.map((f) => f.path)).toEqual([
+      '.github/pull_request_template.md',
+      '.github/ISSUE_TEMPLATE/feature.md',
+      '.github/ISSUE_TEMPLATE/config.yml',
+    ]);
     expect(exemptionProblems(files, () => 'not yaml: [')).toEqual([]);
   });
 });
