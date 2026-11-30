@@ -6,6 +6,16 @@
       "apps": ["BoardGames", "fog-and-frontier", "sift"]
     },
     {
+      "path": ".github/ISSUE_TEMPLATE/feature.md",
+      "source": ".github/ISSUE_TEMPLATE/feature.md",
+      "apps": ["BoardGames", "fog-and-frontier", "sift"]
+    },
+    {
+      "path": ".github/ISSUE_TEMPLATE/config.yml",
+      "source": ".github/ISSUE_TEMPLATE/config.yml",
+      "apps": ["BoardGames", "fog-and-frontier", "sift"]
+    },
+    {
       "path": ".github/workflows/pr-changes.yml",
       "source": ".github/workflows/pr-changes.yml",
       "apps": ["BoardGames", "fog-and-frontier", "sift"],
