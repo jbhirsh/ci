@@ -8,6 +8,29 @@ const PR = {
   autoMergeRequest: null,
 };
 
+describe('decide, exactly', () => {
+  it.each([
+    ['xdependabot', 'dependabot/npm_and_yarn/x', []],
+    ['dependabot[bot]x', 'dependabot/npm_and_yarn/x', []],
+    ['app/dependabot', 'a/dependabot/npm_and_yarn/x', []],
+    ['app/dependabot', 'dependabot/npm_and_yarn/x', ['xauto_merge_enabled']],
+    ['app/dependabot', 'dependabot/npm_and_yarn/x', ['auto_merge_enabled_later']],
+    ['app/dependabot', 'dependabot/npm_and_yarn/x', ['auto_merge_paused']],
+  ])('judges author %s, branch %s and events %j by their whole text', (login, branch, events) => {
+    const verdict = decide({ ...PR, author: { login }, headRefName: branch }, events);
+    // Only the last three name Dependabot and an npm branch right: they are let through.
+    expect(verdict.enable).toBe(events.length > 0);
+  });
+
+  it('says why a screen change holds it, with and without a status', () => {
+    expect(decide(PR, [], 'No visual changes').enable).toBe(true);
+    expect(decide(PR, [], 'No screens taken').enable).toBe(true);
+    expect(decide(PR, [], 'No visual changes!').enable).toBe(false);
+    expect(decide(PR, [], null).reason).toBe('waiting for Visual changes on its head');
+    expect(decide(PR, [], 'x').reason).toBe('Visual changes says "x"; a person merges it');
+  });
+});
+
 describe('decide', () => {
   it("turns auto-merge on for Dependabot's open npm PR that never had it", () => {
     expect(decide(PR, ['labeled', 'committed'])).toEqual({
@@ -117,18 +140,58 @@ describe('enable', () => {
     expect(calls.some((args) => args[1] === 'merge')).toBe(false);
   });
 
+  it('merges now when GitHub refuses auto-merge because the PR is already clean', () => {
+    const calls: string[][] = [];
+    const merged: string[][] = [];
+    const gh = fakeGh({ 'pr view': JSON.stringify(PR) }, calls);
+    const merge = (args: string[]) => {
+      merged.push(args);
+      if (args.includes('--auto')) {
+        throw Object.assign(new Error('Command failed: gh pr merge'), {
+          stderr:
+            'GraphQL: Pull request Pull request is in clean status (enablePullRequestAutoMerge)',
+        });
+      }
+      return '';
+    };
+    expect(enable(env, gh, { merge, warn: () => {} })).toBe('#208: already clean, merged now');
+    expect(merged).toEqual([
+      ['pr', 'merge', '208', '--repo', 'jbhirsh/sift', '--auto', '--rebase'],
+      ['pr', 'merge', '208', '--repo', 'jbhirsh/sift', '--rebase'],
+    ]);
+  });
+
+  it('merges now with the Actions token too, without BOT_PR_TOKEN', () => {
+    const calls: string[][] = [];
+    const base = fakeGh({ 'pr view': JSON.stringify(PR) }, calls);
+    const gh = (args: string[]) => {
+      if (args[1] === 'merge' && args.includes('--auto')) {
+        calls.push(args);
+        throw Object.assign(new Error('Command failed: gh pr merge'), {
+          stderr: 'GraphQL: Pull request Pull request is in clean status',
+        });
+      }
+      return base(args);
+    };
+    expect(enable(env, gh, { merge: null, warn: () => {} })).toBe(
+      '#208: already clean, merged now',
+    );
+    expect(calls.at(-1)).toEqual(['pr', 'merge', '208', '--repo', 'jbhirsh/sift', '--rebase']);
+  });
+
   it('rethrows any other failure of the merge as it is, with no advice on scopes', () => {
     const gh = fakeGh({ 'pr view': JSON.stringify(PR) }, []);
     for (const stderr of [
       'HTTP 502: Bad Gateway (https://api.github.com/graphql)',
-      'GraphQL: Pull request Pull request is in clean status (enablePullRequestAutoMerge)',
       'X Pull request jbhirsh/sift#208 was already merged',
     ]) {
       const failure = Object.assign(new Error('Command failed: gh pr merge'), { stderr });
       let thrown: unknown;
+      let attempts = 0;
       try {
         enable(env, gh, {
           merge: () => {
+            attempts += 1;
             throw failure;
           },
           warn: () => {},
@@ -138,6 +201,7 @@ describe('enable', () => {
       }
       expect(thrown).toBe(failure);
       expect(thrown).not.toBeInstanceOf(MergeTokenError);
+      expect(attempts).toBe(1); // only "clean status" earns a second, immediate merge
     }
   });
 
@@ -240,6 +304,54 @@ describe('the visual review gate', () => {
       return '';
     };
     expect(() => enable(env, broken)).toThrow(/502/);
+  });
+
+  it('reads a 404 from its text, and any other error as an error', () => {
+    const failing =
+      (message: string, stderr = '') =>
+      (args: string[]) => {
+        if (args[0] === 'pr' && args[1] === 'view') {
+          return JSON.stringify({ ...PR, headRefOid: HEAD });
+        }
+        if (args[1]?.endsWith('/contents/.github/ci.json')) {
+          throw Object.assign(new Error(message), { stderr });
+        }
+        return '';
+      };
+    expect(enable(env, failing('Command failed', 'HTTP 404'))).toBe('#208: turning auto-merge on');
+    expect(enable(env, failing('Command failed', 'Not Found'))).toBe('#208: turning auto-merge on');
+    expect(() => enable(env, failing('Command failed', 'HTTP 4040'))).toThrow(/Command failed/);
+  });
+
+  it('takes no visual review from an empty or other settings file', () => {
+    for (const content of ['', Buffer.from(JSON.stringify({ other: 1 })).toString('base64')]) {
+      const run = (args: string[]) => {
+        if (args[0] === 'pr' && args[1] === 'view') {
+          return JSON.stringify({ ...PR, headRefOid: HEAD });
+        }
+        return args[1]?.endsWith('/contents/.github/ci.json') ? content : '';
+      };
+      expect(enable(env, run)).toBe('#208: turning auto-merge on');
+    }
+    for (const json of ['null', '"text"']) {
+      const run = (args: string[]) => {
+        if (args[0] === 'pr' && args[1] === 'view') {
+          return JSON.stringify({ ...PR, headRefOid: HEAD });
+        }
+        return args[1]?.endsWith('/contents/.github/ci.json')
+          ? Buffer.from(json).toString('base64')
+          : '';
+      };
+      expect(enable(env, run)).toBe('#208: turning auto-merge on');
+    }
+  });
+
+  it("asks only for the Actions token's Visual changes status", () => {
+    const { run, calls } = gh('No visual changes');
+    enable(env, run);
+    const query = calls.find((a) => a[1]?.endsWith('/statuses'))?.at(-1) ?? '';
+    expect(query).toContain('"Visual changes"');
+    expect(query).toContain('github-actions[bot]');
   });
 
   it('is off in an app without visual review', () => {

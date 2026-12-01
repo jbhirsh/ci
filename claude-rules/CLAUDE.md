@@ -241,6 +241,8 @@ step reviews on its own. A single PR, or PRs that don't depend on each other, do
       The required checks still gate it, `Visual changes` included where the app has it: a
       changed screen counts as accepted only on the owner's own PR, and Dependabot's isn't,
       so it holds the PR until a person turns auto-merge off and merges it.
+      When GitHub refuses auto-merge because the PR is already clean (CI has finished), it
+      merges the PR at once instead, by rebase, with the same token and the same gates.
 - Install packages outside the project root.
 
 ## Code
