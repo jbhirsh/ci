@@ -165,6 +165,28 @@ Bug fixes and chores skip the ticket and the plan. Every PR still gets the revie
   it. The PR says `Closes #<issue>` when it finishes the issue, `Part of #<issue>` when it is
   one of several.
 
+## After opening a PR
+
+- **You own every PR you open until it merges.** Open it as a draft. Subscribe to its activity
+  right away, with the session's PR-activity subscription, and keep it subscribed.
+  - Fix a failing check or a merge conflict as soon as it appears, without being told: push
+    the fix, then write that push's Revisions rows (above).
+  - A conflict is fixed by rebasing your own branch onto `main` (never a merge commit) and
+    force-pushing it, as for any rework of your own branch.
+  - A failure that isn't the PR's own (a newly published audit advisory, say) is fixed in its
+    own small PR first, or reported to the owner with the evidence, never left red.
+- **While a PR waits on CI or auto-merge, keep working.** Wait in the foreground (a long
+  timeout), not by ending your turn, since an ended turn files the thread under "ready for
+  review" and reads as needing the owner when it doesn't. End the turn when the PR has merged,
+  or when something only the owner can do is left.
+- **Only call a PR ready for review when it passes everything.** Every check has finished and
+  passed, the GIF and eval runs included, and it has no conflicts. Until then it stays a draft
+  and you say nothing to the owner about it being ready. Look at the checks again right
+  before you say so.
+  - The one exception is `Visual changes` on a PR that changes a screen: it passes only once
+    the owner accepts the screens by turning on auto-merge ("Never", below). Say the PR is
+    ready once everything else has passed, and that the screens are the owner's last step.
+
 ## Issues
 
 - **Issues are the source of truth.** Check `gh issue list` (and `gh issue view <n> --comments`,
