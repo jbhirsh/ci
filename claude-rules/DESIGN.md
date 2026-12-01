@@ -88,8 +88,10 @@ what has gone wrong before.
 - Dark mode, shown on the phone by default.
 - Laid out to compare, in a 2 by 2 grid: A and B in the first row, C and D in the second.
   Never one option's phone and desktop together, with the next option below, and never all
-  four in one row, which squashes them. Each option keeps a readable, real width (402px for a
-  phone): never shrunk to fit.
+  four in one row, which squashes them. Each phone is 402px wide when the page has room. The
+  page is often read with the Claude chat open beside it, a pane of about 640px: the grid
+  stays 2 by 2 there, never stacks into one column, and each phone is scaled down
+  proportionally (all of it, text included, by one scale) to fit its half.
 - The desktop grid (the same 2 by 2, at the desktop width) goes in the fold with the light and
   other views, not in the lead.
 - For each option (A to D): its name, a short description, why it was made, and its pros and cons,
@@ -97,6 +99,15 @@ what has gone wrong before.
   Never a separate full write-up per option beside a second block of pictures.
 - Which option you recommend, and why.
 - Each state the change touches: normal, empty, loading, error.
+- A measured check, run by the author before the page is shown: open the review page at the
+  full width and again at 640px (the chat pane), and measure, not eyeball. At 640px the grid
+  is still 2 by 2. In each phone, anything meant to be centred has equal space on both sides
+  (within 1px); buttons side by side share one height; a button is no wider than its label
+  needs unless it is the one full-width main action; nothing runs past the screen's edge or
+  scrolls sideways; no text is cut off. A touch target is at least 44px (measured at 402px,
+  before any scaling), but the visible control stays small: a 24px icon or a compact button
+  with invisible padding around it, never a 44px-tall slab. Fix and measure again until it
+  holds; the reviewer agent repeats the measurement.
 - Desktop, light and other views in a fold, not in the lead.
 
 ## Per-app notes
