@@ -16,7 +16,6 @@ name: PR description
 # jbhirsh/ci, never in an app.
 on:
   pull_request:
-    branches: [main]
     types: [opened, edited, synchronize, reopened, ready_for_review]
 
 concurrency:

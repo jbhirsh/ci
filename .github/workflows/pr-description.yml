@@ -13,11 +13,10 @@ name: PR description
 # description (PR changes, PR GIFs) edit it, and the check must see the
 # finished text. A newer run supersedes the older.
 #
-# No trigger-level `paths:` filter: like every gating workflow here it reports
+# No trigger-level `paths:` or `branches:` filter: like every gating workflow here it reports
 # on every PR, so it can be a required check.
 on:
   pull_request:
-    branches: [main]
     types: [opened, edited, synchronize, reopened, ready_for_review]
 
 concurrency:

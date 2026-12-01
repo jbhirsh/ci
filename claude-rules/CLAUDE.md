@@ -198,6 +198,9 @@ step reviews on its own. A single PR, or PRs that don't depend on each other, do
   the stack's steps.
 - This repository already has one: stack 44, of [ci#39](https://github.com/jbhirsh/ci/pull/39) and
   [ci#40](https://github.com/jbhirsh/ci/pull/40).
+- A workflow that gates a PR has no `branches:` filter on `pull_request`: a stacked PR's base is
+  another branch, so a filtered workflow never runs on it and its checks (and screenshots) never
+  appear.
 
 ## Commits
 
