@@ -50,7 +50,17 @@ import type { Manifest } from '../visual-shots/shots.ts';
 import { compareShots } from './compare.ts';
 import { BOT, assetLink, parseRecord } from './record.ts';
 import { CONTEXT, fingerprint, readMark, shownAt, status } from './status.ts';
-import { isMinor, keyOf, lines, pick, renderTable, summary } from './table.ts';
+import {
+  UPLOAD_LIMIT,
+  allPictures,
+  isMinor,
+  keyOf,
+  leftOut,
+  lines,
+  pick,
+  renderTable,
+  summary,
+} from './table.ts';
 import { crop, enlarge, outlined, sideBySide } from './zoom.ts';
 import { MAX_CHARS } from '../lib/comment.ts';
 import type { Settings } from './settings.ts';
@@ -362,15 +372,27 @@ const dropped = (all: readonly Line[], shown: readonly Line[]) => {
 /**
  * What decides how a result is laid out, besides its pictures: the share
  * that makes a change minor and which changes are. A `minor` setting changed
- * in an app's config re-uploads the open PRs once.
+ * in an app's config re-uploads the open PRs once. Over the upload limit,
+ * also which pictures were picked, as rank's order (ci#209) or a renamed
+ * column changes them under the same fingerprint: the record's links would
+ * otherwise land on other pictures. Under the limit it's what it was before.
  */
-const layoutOf = (rows: readonly Line[], minor: number) =>
-  createHash('sha256')
+const layoutOf = (
+  rows: readonly Line[],
+  minor: number,
+  pictures: readonly Picture[],
+  needed: number,
+) => {
+  const over = needed > UPLOAD_LIMIT;
+  return createHash('sha256')
     .update(
-      `${minor}\n${rows.map((r) => `${r.change.file} ${isMinor(r) ? 'minor' : 'big'}`).join('\n')}`,
+      `${minor}\n${rows.map((r) => `${r.change.file} ${isMinor(r) ? 'minor' : 'big'}`).join('\n')}${
+        over ? `\npicked\n${pictures.map(keyOf).join('\n')}` : ''
+      }`,
     )
     .digest('hex')
     .slice(0, 8);
+};
 
 /**
  * The section's local path for a picture, which the attach job swaps for
@@ -451,7 +473,8 @@ function pictureBytes(
  * The finished section for `links`, each picture's link by keyOf. GitHub
  * refuses a description over 65,536 characters, and the section goes in
  * beside the rest of it: a table over SECTION_BUDGET, less `slack`, drops
- * its last (smallest) screens and says how many.
+ * its last (smallest) screens and says how many. A screen already left out
+ * for pictures (`left`) is never dropped too, so it's counted once.
  *
  * @param io
  * @param input slack: how much longer the section will grow once written (its
@@ -465,14 +488,19 @@ function render(
     base,
     minor,
     slack,
+    left,
+    needed,
   }: {
     rows: Line[];
     links: Map<string, string>;
     base: string;
     minor: number;
     slack: (section: string) => number;
+    left: readonly string[];
+    needed: number;
   },
 ) {
+  const screen = (r: Line) => r.state ?? r.label;
   let shown = rows;
   let section: string;
   for (;;) {
@@ -486,11 +514,13 @@ function render(
             repo: io.repo,
             minor,
             omitted: dropped(rows, shown),
+            left,
+            needed,
           });
-    if (section.length + slack(section) <= SECTION_BUDGET || shown.length <= 1) break;
-    const last = shown[shown.length - 1];
-    const screen = last.state ?? last.label;
-    shown = shown.filter((r) => (r.state ?? r.label) !== screen);
+    const droppable = shown.filter((r) => !left.includes(screen(r)));
+    if (section.length + slack(section) <= SECTION_BUDGET || droppable.length <= 1) break;
+    const last = screen(droppable[droppable.length - 1]);
+    shown = shown.filter((r) => screen(r) !== last);
   }
   return section;
 }
@@ -598,8 +628,10 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
   const publish = () => {
     if (result.kind !== 'compared' || !compared || !manifest) return;
     const { rows, changes, before: mainShots } = compared;
-    const layout = layoutOf(rows, s.minor);
     const pictures = pick(rows);
+    const needed = allPictures(rows).length;
+    const layout = layoutOf(rows, s.minor, pictures, needed);
+    const left = leftOut(rows, pictures);
     const hand = (
       rest: Omit<Handoff, 'version' | 'kind' | 'number' | 'head' | 'run'>,
       files: { name: string; bytes: Buffer }[] = [],
@@ -630,6 +662,8 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
           base: manifest.base,
           minor: s.minor,
           slack: () => assets.length * (SAMPLE_ID.length + 1),
+          left,
+          needed,
         }),
         pictures: [],
         assets,
@@ -655,6 +689,8 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
           base: manifest.base,
           minor: s.minor,
           slack: (section) => growth(section, files.length),
+          left,
+          needed,
         }),
         pictures: files.map((f) => f.name),
         assets: [],

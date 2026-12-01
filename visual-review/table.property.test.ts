@@ -1,0 +1,175 @@
+import fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+import { allPictures, keyOf, leftOut, lines, pick, rank, renderTable } from './table.ts';
+import type { Change } from './compare.ts';
+import type { Line } from './table.ts';
+
+/** BoardGames' columns and sift's: a state's theme in its name, or in a column. */
+const COLUMNS = [
+  [
+    { label: 'Phone', file: ['{state}-visual-phone-webkit-linux.png'] },
+    { label: 'Desktop', file: ['{state}-visual-webkit-linux.png'] },
+  ],
+  [
+    { label: 'Light', file: ['light-{state}.png'] },
+    { label: 'Dark', file: ['dark-{state}.png'] },
+  ],
+];
+const BASE = '0123456789abcdef0123456789abcdef01234567';
+const LOOK = {
+  places: [{ x: 1, y: 1, w: 2, h: 2 }],
+  zoom: { x: 0, y: 0, w: 4, h: 4 },
+  scale: 4,
+  width: 400,
+  height: 800,
+};
+
+/** One shot's change: a state and a column's file, or a name no column takes. */
+const shot = (columns: number) =>
+  fc
+    .record({
+      state: fc.stringMatching(/^[a-z][a-z0-9]{0,6}(-(dark|light))?$/),
+      pattern: fc.nat({ max: 2 }),
+      kind: fc.constantFrom('changed', 'added', 'removed') as fc.Arbitrary<Change['kind']>,
+      ratio: fc.double({ min: 0, max: 1, noNaN: true }),
+      resized: fc.boolean(),
+      minor: fc.option(fc.boolean(), { nil: undefined }),
+    })
+    .map(({ state, pattern, kind, ratio, resized, minor }): Change => {
+      const file =
+        pattern === 2
+          ? `other/${state}.webp`
+          : `v/${COLUMNS[columns][pattern].file[0].replace('{state}', state)}`;
+      if (kind !== 'changed') return { file, kind, after: 'x' };
+      const change: Change = {
+        file,
+        kind,
+        ratio,
+        ...(resized ? { resized: true as const } : {}),
+        diff: Buffer.from('d'),
+        after: 'x',
+      };
+      return minor === undefined || resized
+        ? change
+        : { ...change, look: { ...LOOK, large: minor } };
+    });
+
+/** Up to 120 changes of distinct shots, and the columns they pair by. */
+const result = fc
+  .nat({ max: 1 })
+  .chain((columns) =>
+    fc
+      .uniqueArray(shot(columns), { maxLength: 120, selector: (c) => c.file })
+      .map((changes) => ({ changes, columns: COLUMNS[columns] })),
+  );
+const limit = fc.nat({ max: 200 });
+
+const screenOf = (r: Line) => r.state ?? r.label;
+
+describe('pick, for any changes and limit', () => {
+  it('takes no more than the limit, none twice, each one of the pictures the rows have', () => {
+    fc.assert(
+      fc.property(result, limit, ({ changes, columns }, n) => {
+        const rows = lines(changes, columns);
+        const all = new Set(allPictures(rows).map(keyOf));
+        const picked = pick(rows, n).map(keyOf);
+        expect(picked.length).toBeLessThanOrEqual(n);
+        expect(new Set(picked).size).toBe(picked.length);
+        for (const key of picked) expect(all.has(key)).toBe(true);
+      }),
+    );
+  });
+
+  it("is today's list when they all fit", () => {
+    fc.assert(
+      fc.property(result, limit, ({ changes, columns }, n) => {
+        const rows = lines(changes, columns);
+        const all = allPictures(rows);
+        fc.pre(all.length <= n);
+        expect(pick(rows, n)).toEqual(all);
+        expect(leftOut(rows, pick(rows, n))).toEqual([]);
+      }),
+    );
+  });
+
+  it('over the limit, gives a row of a higher rank no picture before every row ranked above it has one', () => {
+    fc.assert(
+      fc.property(result, limit, ({ changes, columns }, n) => {
+        const rows = lines(changes, columns);
+        fc.pre(allPictures(rows).length > n);
+        const shown = new Set(pick(rows, n).map((p) => p.file));
+        // Each new shot's after comes before any changed row's picture, and
+        // a dark or phone one's before any other new one's.
+        const ranks = rows.map(rank);
+        for (const row of rows) {
+          if (!shown.has(row.change.file)) continue;
+          for (const [i, other] of rows.entries()) {
+            if (ranks[i] < rank(row)) expect(shown.has(other.change.file)).toBe(true);
+          }
+        }
+      }),
+    );
+  });
+
+  it('gives the same pictures for the same changes in any order', () => {
+    fc.assert(
+      fc.property(
+        result.chain(({ changes, columns }) =>
+          fc.shuffledSubarray(changes, { minLength: changes.length }).map((shuffled) => ({
+            changes,
+            shuffled,
+            columns,
+          })),
+        ),
+        limit,
+        ({ changes, shuffled, columns }, n) => {
+          expect(pick(lines(shuffled, columns), n)).toEqual(pick(lines(changes, columns), n));
+        },
+      ),
+    );
+  });
+});
+
+describe('leftOut, for any changes and limit', () => {
+  it('splits the screens: one left out has no picture, every other at least one', () => {
+    fc.assert(
+      fc.property(result, limit, ({ changes, columns }, n) => {
+        const rows = lines(changes, columns);
+        const shown = new Set(pick(rows, n).map((p) => p.file));
+        const left = new Set(leftOut(rows, pick(rows, n)));
+        for (const screen of new Set(rows.map(screenOf))) {
+          const any = rows.some((r) => screenOf(r) === screen && shown.has(r.change.file));
+          expect(left.has(screen)).toBe(!any);
+        }
+      }),
+    );
+  });
+});
+
+describe('renderTable, for any changes and limit', () => {
+  it('never throws, keeps no left-out screen in its rows, and counts every screen', () => {
+    fc.assert(
+      fc.property(result, limit, ({ changes, columns }, n) => {
+        const rows = lines(changes, columns);
+        fc.pre(rows.length > 0);
+        const picked = pick(rows, n);
+        const links = new Map(picked.map((p) => [keyOf(p), `https://u/${keyOf(p)}`]));
+        const left = leftOut(rows, picked);
+        const md = renderTable({
+          rows,
+          links,
+          base: BASE,
+          repo: 'o/r',
+          minor: 0.001,
+          left,
+          needed: allPictures(rows).length,
+        });
+        const screens = new Set(rows.map(screenOf)).size;
+        expect(md).toContain(`${screens} screen${screens === 1 ? '' : 's'} changed`);
+        for (const row of rows) {
+          if (left.includes(screenOf(row))) expect(md).not.toContain(`alt="${row.label},`);
+        }
+      }),
+    );
+  });
+});

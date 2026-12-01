@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -255,6 +256,162 @@ describe('review', () => {
       review(PR, { s, io: f.io });
       expect(f.handoffs[0].handoff.pictures).toHaveLength(3);
     }
+  });
+
+  describe('over the upload limit (ci#209)', () => {
+    /** BoardGames' columns, labelled as `phone` and `desktop` say. */
+    const boardGames = (phone = 'Phone') =>
+      settings({
+        workflow: 'visual.yml',
+        job: 'visual',
+        folders: ['shots'],
+        columns: [
+          { label: phone, file: '{state}-visual-phone-webkit-linux.png' },
+          { label: 'Desktop', file: '{state}-visual-webkit-linux.png' },
+        ],
+      }) as Settings;
+    /** 20 states moved, each light on the phone and desktop and dark on the desktop, and one new. */
+    const over = () => {
+      const pr: Record<string, Buffer> = {};
+      const main: Record<string, Buffer> = {};
+      for (let i = 0; i < 20; i++) {
+        for (const name of [
+          'light-visual-phone-webkit',
+          'light-visual-webkit',
+          'dark-visual-webkit',
+        ]) {
+          const file = `shots/s${String(i).padStart(2, '0')}-${name}-linux.png`;
+          pr[file] = testPng(10, 10, 5);
+          main[file] = testPng();
+        }
+      }
+      for (const name of [
+        'light-visual-phone-webkit',
+        'light-visual-webkit',
+        'dark-visual-webkit',
+      ]) {
+        pr[`shots/zz-new-${name}-linux.png`] = testPng();
+      }
+      return { 1: pr, 2: main };
+    };
+    const altOf = (section: string, picture: string) =>
+      new RegExp(`src="./${picture}" alt="([^"]*)"`).exec(section)?.[1];
+
+    it('hands off the new shots first, dark and phone before light desktop, and names the screens left out', () => {
+      const f = fake({ shots: over() });
+      review(PR, { s: boardGames(), io: f.io });
+      const { handoff, files } = f.handoffs[0];
+      expect(files).toHaveLength(50);
+      expect([1, 2, 3, 4].map((i) => altOf(handoff.section, `0${i}.png`))).toEqual([
+        'zz-new-dark, desktop, after',
+        'zz-new-light, phone, after',
+        'zz-new-light, desktop, after',
+        's00-dark, desktop, after',
+      ]);
+      expect(handoff.section).toContain('Visual changes: 42 screens changed');
+      expect(handoff.section).toContain('**8 screens left out:**');
+      expect(handoff.section).not.toContain('<b>s19-dark, desktop</b>');
+    });
+
+    it("reuses the record's links for the same pictures, and uploads again once a renamed column changes which", () => {
+      const first = fake({ shots: over() });
+      review(PR, { s: boardGames(), io: first.io });
+      const { record, pictures } = first.handoffs[0].handoff;
+      const assets = pictures.map((_, i) => `${String(i).padStart(4, '0')}aaaa-1111`);
+      const same = fake({ shots: over(), body: recorded({ ...record, assets }) });
+      review(PR, { s: boardGames(), io: same.io });
+      expect(same.handoffs[0].files).toEqual([]);
+      expect(same.handoffs[0].handoff.section).toContain('**8 screens left out:**');
+      // A phone column no longer read as a phone's: the same result, other pictures.
+      const renamed = fake({ shots: over(), body: recorded({ ...record, assets }) });
+      review(PR, { s: boardGames('Small'), io: renamed.io });
+      expect(renamed.handoffs[0].files).toHaveLength(50);
+      expect(renamed.handoffs[0].handoff.record.layout).not.toBe(record.layout);
+    });
+
+    it('lays out a result that fits as it did before', () => {
+      const f = fake();
+      review(PR, { s, io: f.io });
+      // Today's hash: the minor share, then each change's file and kind.
+      const before = createHash('sha256')
+        .update(`${s.minor}\nshots/a.png big`)
+        .digest('hex')
+        .slice(0, 8);
+      expect(f.handoffs[0].handoff.record.layout).toBe(before);
+    });
+
+    /** `moved` shots changed and `fresh` new ones, named so they sort in that order. */
+    const counted = (moved: number, fresh: number) => {
+      const pr: Record<string, Buffer> = {};
+      const main: Record<string, Buffer> = {};
+      for (let i = 0; i < moved; i++) {
+        pr[`shots/m${String(i).padStart(2, '0')}.png`] = testPng(10, 10, 5);
+        main[`shots/m${String(i).padStart(2, '0')}.png`] = testPng();
+      }
+      for (let i = 0; i < fresh; i++) pr[`shots/n${i}.png`] = testPng();
+      return { 1: pr, 2: main };
+    };
+    /** The layout a record made before ci#209 holds: the minor share, then each row's file and kind. */
+    const oldLayout = (moved: number, fresh: number) =>
+      createHash('sha256')
+        .update(
+          [
+            String(s.minor),
+            ...Array.from({ length: fresh }, (_, i) => `shots/n${i}.png big`),
+            ...Array.from(
+              { length: moved },
+              (_, i) => `shots/m${String(i).padStart(2, '0')}.png big`,
+            ),
+          ].join('\n'),
+        )
+        .digest('hex')
+        .slice(0, 8);
+    /** A record of these shots' first upload, holding `layout`. */
+    const madeBefore = (shots: ReturnType<typeof counted>, layout: string) => {
+      const first = fake({ shots });
+      review(PR, { s, io: first.io });
+      const { record, pictures } = first.handoffs[0].handoff;
+      const assets = pictures.map((_, i) => `${String(i).padStart(4, '0')}aaaa-1111`);
+      return recorded({ ...record, layout, assets });
+    };
+
+    it('reuses a record made before ci#209 at exactly the limit, as nothing it picks has changed', () => {
+      // 16 moved shots of 3 pictures each and 2 new of 1: 50.
+      const shots = counted(16, 2);
+      const f = fake({ shots, body: madeBefore(shots, oldLayout(16, 2)) });
+      review(PR, { s, io: f.io });
+      expect(f.handoffs[0].files).toEqual([]);
+      expect(f.handoffs[0].handoff.record.layout).toBe(oldLayout(16, 2));
+    });
+
+    it('uploads again for a record made before ci#209 over the limit, whose links follow the old order', () => {
+      const shots = counted(17, 2);
+      const f = fake({ shots, body: madeBefore(shots, oldLayout(17, 2)) });
+      review(PR, { s, io: f.io });
+      expect(f.handoffs[0].files).toHaveLength(50);
+      expect(f.handoffs[0].handoff.record.layout).not.toBe(oldLayout(17, 2));
+    });
+
+    it('counts a screen left out for pictures once, when the table is also trimmed to fit', () => {
+      // 60 screens with long names, one shot each: 50 get a picture, and
+      // those 50 rows are too long for the description.
+      const pr: Record<string, Buffer> = {};
+      const main: Record<string, Buffer> = {};
+      for (let i = 0; i < 60; i++) {
+        const file = `shots/${String(i).padStart(2, '0')}${'x'.repeat(200)}-visual-webkit-linux.png`;
+        pr[file] = testPng(10, 10, 60 - i);
+        main[file] = testPng();
+      }
+      const f = fake({ shots: { 1: pr, 2: main } });
+      review(PR, { s: boardGames(), io: f.io });
+      const { section } = f.handoffs[0].handoff;
+      const rows = section.match(/^\| <b>/gm)?.length ?? 0;
+      const trimmed = Number(/(\d+) more screens? changed, not shown/.exec(section)?.[1]);
+      expect(section).toContain('Visual changes: 60 screens changed');
+      expect(section).toContain('**10 screens left out:**');
+      expect(trimmed).toBeGreaterThan(0);
+      expect(rows + trimmed + 10).toBe(60);
+    });
   });
 
   it('uploads once in the new form for a PR whose table came from an upload comment, which attach hides', () => {

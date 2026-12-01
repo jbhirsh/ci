@@ -28,8 +28,12 @@
 // the attach job (attach.ts, ci#144), which swaps each picture's local path
 // in the table for its link; at most UPLOAD_LIMIT go up per result: gh attaches at most 50 files a
 // command. pick() decides which: one picture a row first (a big row's after,
-// a minor row's zoom), then the rest of each row, then the diffs. A picture
-// left out says so in its cell.
+// a minor row's zoom), then the rest of each row, then the diffs. When they
+// don't all fit, the shots a PR adds go first (ci#209), dark and phone ones
+// before the rest (rank), so a PR that moves many screens still shows what it
+// adds. A picture left out says so in its cell; a screen left with none
+// leaves the tables, and a sentence under the summary names it. When they all
+// fit, nothing here differs from before ci#209.
 
 import path from 'node:path';
 import { isScreenState, partMarker } from '../describe/describe.ts';
@@ -56,7 +60,9 @@ function html(text: string) {
 }
 
 /** The most pictures one result uploads. */
-const UPLOAD_LIMIT = 50;
+export const UPLOAD_LIMIT = 50;
+/** The most screens the left-out sentence names before it counts the rest. */
+const NAMED = 20;
 /** A picture's width when its column sets none, in pixels. */
 export const DEFAULT_WIDTH = 300;
 
@@ -124,11 +130,26 @@ export function lines(changes: readonly Change[], columns: readonly Column[]): L
 }
 
 /**
- * The pictures to upload, at most `limit`, in the order that matters: one a
- * row (a big row's after, a minor row's zoom, or its diff when the change is
- * too large to zoom), then the rest of each row, then the diffs.
+ * A row's place when the pictures don't all fit: 0, a new shot that is dark
+ * or a phone's; 1, any other new shot; 2, the rest. Read from the app's own
+ * names (ci#209): BoardGames' dark shots are states ending `-dark`, sift's a
+ * `Dark` column; a phone's column is labelled `Phone` or `Mobile`. Whole words
+ * only, so `darkroom` isn't dark.
  */
-export function pick(rows: readonly Line[], limit: number = UPLOAD_LIMIT): Picture[] {
+export function rank(row: Line) {
+  if (row.change.kind !== 'added') return 2;
+  const words = (text = '') => text.toLowerCase().split(/[^a-z0-9]+/);
+  const size = words(row.size);
+  const dark = words(row.state).includes('dark') || size.includes('dark');
+  return dark || size.includes('phone') || size.includes('mobile') ? 0 : 1;
+}
+
+/**
+ * Every picture the rows have, in the order that matters: one a row (a big
+ * row's after, a minor row's zoom, or its diff when the change is too large
+ * to zoom), then the rest of each row, then the diffs.
+ */
+export function allPictures(rows: readonly Line[]): Picture[] {
   const tiers: Picture[][] = [[], [], []];
   const add = (tier: number, file: string, side: Picture['side']) =>
     tiers[tier].push({ file, side });
@@ -149,7 +170,33 @@ export function pick(rows: readonly Line[], limit: number = UPLOAD_LIMIT): Pictu
     if (c.kind !== 'added') add(1, c.file, 'before');
     if (c.diff) add(2, c.file, 'diff');
   }
-  return tiers.flat().slice(0, limit);
+  return tiers.flat();
+}
+
+/**
+ * The pictures to upload, at most `limit`: allPictures' order when they all
+ * fit; otherwise the same, over the rows in rank's order (lines' order within
+ * a rank), cut at `limit`.
+ */
+export function pick(rows: readonly Line[], limit: number = UPLOAD_LIMIT): Picture[] {
+  const all = allPictures(rows);
+  if (all.length <= limit) return all;
+  return allPictures([...rows].sort((a, b) => rank(a) - rank(b))).slice(0, limit);
+}
+
+/** A row's screen: its state, or its path for a shot no column takes. */
+const screenOf = (row: Line) => row.state ?? row.label;
+
+/**
+ * The screens none of whose rows has a picture in `pictures`, in the rows'
+ * order.
+ */
+export function leftOut(rows: readonly Line[], pictures: readonly Picture[]): string[] {
+  const shown = new Set(pictures.map((p) => p.file));
+  const screens = [...new Set(rows.map(screenOf))];
+  return screens.filter((screen) =>
+    rows.every((r) => screenOf(r) !== screen || !shown.has(r.change.file)),
+  );
 }
 
 /**
@@ -197,12 +244,28 @@ const HEADERS = {
 };
 
 /**
+ * The sentence naming the screens no picture of which fit (ci#209): the
+ * first NAMED, each with its sizes, then how many more.
+ */
+function leftSentence(rows: readonly Line[], left: readonly string[], needed: number) {
+  const named = left.slice(0, NAMED).map((screen) => {
+    const sizes = rows.filter((r) => screenOf(r) === screen && r.size).map((r) => r.size);
+    return `${html(screen)}${sizes.length > 0 ? ` (${sizes.join(', ')})` : ''}`;
+  });
+  const more = left.length - named.length;
+  const n = left.length;
+  return `**${n} screen${n === 1 ? '' : 's'} left out:** these changes need ${needed} pictures and GitHub attaches ${UPLOAD_LIMIT} a run, so new screens come first, dark and phone ones before the rest, then the largest changes. No picture: ${named.join(', ')}${more > 0 ? `, and ${more} more` : ''}.`;
+}
+
+/**
  * The section's Markdown: the summary, then the rows as parts.
  *
  * @param input `links`: each uploaded picture's attachment URL, by keyOf;
  *   `minor`: the share that makes a change minor, for the fold's label;
  *   `omitted`: how many more screens changed that `rows` leaves out to fit
- *   (review.ts)
+ *   (review.ts); `left`: the screens of `rows` with no picture (leftOut),
+ *   whose rows leave the tables, and `needed`: how many pictures all the
+ *   rows have, for the sentence that names them
  */
 export function renderTable({
   rows,
@@ -211,6 +274,8 @@ export function renderTable({
   repo,
   minor,
   omitted = 0,
+  left = [],
+  needed = 0,
 }: {
   rows: Line[];
   links: Map<string, string>;
@@ -218,6 +283,8 @@ export function renderTable({
   repo: string;
   minor: number;
   omitted?: number;
+  left?: readonly string[];
+  needed?: number;
 }) {
   const picture = (row: Line, side: Picture['side'], width: number) => {
     const url = links.get(keyOf({ file: row.change.file, side }));
@@ -252,12 +319,12 @@ export function renderTable({
     return `| ${name(row)} | ${where} | ${zoom} |`;
   };
 
-  const count = new Set(rows.map((r) => r.state ?? r.label)).size;
-  const smalls = rows.filter(isMinor);
-  const out = [
-    partMarker('head'),
-    summary({ count: count + omitted, base, repo, allMinor: smalls.length === rows.length }),
-  ];
+  const count = new Set(rows.map(screenOf)).size;
+  const allMinor = rows.every(isMinor);
+  const shown = rows.filter((r) => !left.includes(screenOf(r)));
+  const smalls = shown.filter(isMinor);
+  const out = [partMarker('head'), summary({ count: count + omitted, base, repo, allMinor })];
+  if (left.length > 0) out.push('', leftSentence(rows, left, needed));
   if (smalls.length > 0) {
     // The largest small change, so a reader knows how small "small" is.
     const top = smalls[0] as Line;
@@ -272,7 +339,7 @@ export function renderTable({
     out.push('', `${omitted} more screen${omitted === 1 ? '' : 's'} changed, not shown.`);
   }
   for (const kind of ['big', 'minor'] as const) {
-    const ofKind = rows.filter((r) => isMinor(r) === (kind === 'minor'));
+    const ofKind = shown.filter((r) => isMinor(r) === (kind === 'minor'));
     if (ofKind.length === 0) continue;
     out.push('', partMarker(`header:${kind}`), ...HEADERS[kind]);
     const groups: Map<string, Line[]> = new Map();
@@ -291,7 +358,7 @@ export function renderTable({
   const pct = `${Number((minor * 100).toPrecision(2))}%`;
   out.push(
     '',
-    partMarker(smalls.length > 0 && smalls.length === rows.length ? 'fold:open' : 'fold:closed'),
+    partMarker(rows.length > 0 && allMinor ? 'fold:open' : 'fold:closed'),
     `Minor edge differences (under ${pct})`,
   );
   return out.join('\n');
