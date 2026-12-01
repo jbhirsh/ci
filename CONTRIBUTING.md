@@ -319,8 +319,8 @@ header says how it works and what it trusts.
 
 - **A plan's mockups (the Plan comment):** the same route, for the option the owner picked,
   but step 1 above doesn't apply: shoot the local mockup, not GitHub's page.
-  - Shoot it in the session's Chromium, dark, at a 402 and a 1000 viewport, as the review page
-    shows it; light and other views last.
+  - Shoot it in the session's Chromium, dark, as the review page shows it: the phone (402) as
+    the lead, then the desktop (1000), light and other views last, in the fold.
   - List the files with captions ("name | caption") in the order they should appear, lead
     views first.
   - Name the block for the repo, issue and step, `plan-<repo>-<issue>-<step>`: the host PR

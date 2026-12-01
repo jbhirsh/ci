@@ -66,9 +66,9 @@ issue; implemented when every acceptance criterion is ticked. Add the state in w
 1. One action a line.
    - Sub-bullets for detail.
    - A step that changes a screen holds its mockups right here, under it, never in a separate
-     section: 2 to 4 options (A to D), each dark, phone and desktop at the same size, with a
-     short description, why, pros and cons and a recommendation (DESIGN.md). Light and other
-     views of the pick go in a `<details>` fold.
+     section: 2 to 4 options (A to D) in a 2 by 2 grid, each dark and on the phone, with a
+     short description, why, pros and cons above its picture and a recommendation
+     (DESIGN.md). The desktop grid and the light and other views go in a `<details>` fold.
 
 ## Decided
 

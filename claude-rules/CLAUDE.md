@@ -59,9 +59,12 @@ Every new feature request, in this order:
    - Build them locally, as live HTML files from the app's own styles and components (a
      throwaway build, never committed). They belong inside the plan step or feature they
      show, next to its text, never in a separate mockups section.
-   - Give 2 to 4 options (A to D), each as DESIGN.md's "What every mockup shows" says: dark,
-     phone and desktop at the same size, a short description, why, pros and cons, and your
-     recommendation. Light and other views of the pick go in a fold (`<details>` on GitHub).
+   - Give 2 to 4 options (A to D), each as DESIGN.md's "What every mockup shows" says: dark, a
+     short description, why, pros and cons, and your recommendation. Lay them out to compare,
+     in a 2 by 2 grid (A and B, then C and D) on the phone at a readable, real width. Each
+     option's name, description, why and pros and cons sit above its own picture, never in a separate
+     write-up elsewhere. The desktop grid and the light and other views go in a fold
+     (`<details>` on GitHub).
    - Do not wait for CI for these. The app's own visual review still runs on the PR that
      builds the screen, and an app's mockup run (its `CLAUDE.md` gives the command, with
      `mockup_patch` and `mockup_issue`) is kept for when the exact CI rendering matters.

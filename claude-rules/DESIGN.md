@@ -85,11 +85,19 @@ what has gone wrong before.
 
 ## 6. What every mockup shows
 
-- Dark mode, phone and desktop, at the same size for every option.
-- For each option (A to D): a short description, why it was made, and its pros and cons.
+- Dark mode, shown on the phone by default.
+- Laid out to compare, in a 2 by 2 grid: A and B in the first row, C and D in the second.
+  Never one option's phone and desktop together, with the next option below, and never all
+  four in one row, which squashes them. Each option keeps a readable, real width (402px for a
+  phone): never shrunk to fit.
+- The desktop grid (the same 2 by 2, at the desktop width) goes in the fold with the light and
+  other views, not in the lead.
+- For each option (A to D): its name, a short description, why it was made, and its pros and cons,
+  written above its own picture in the grid, so everything about an option is in one place.
+  Never a separate full write-up per option beside a second block of pictures.
 - Which option you recommend, and why.
 - Each state the change touches: normal, empty, loading, error.
-- Light and other views of the pick in a fold, not in the lead.
+- Desktop, light and other views in a fold, not in the lead.
 
 ## Per-app notes
 
