@@ -13,6 +13,9 @@ what to do without a label explaining it. The owner's own words shaped this (ci#
   squint at the screen; one thing should still stand out.
 - **Remove before adding.** Every element earns its place; if nothing breaks without it, cut
   it.
+- **Say it once.** A label, name or value is not repeated where it is already shown above or
+  beside it (a heading and a button saying the same thing, a title repeated in a row's
+  summary). Cut the second one.
 - **Few styles.** At most 3 text sizes in view, 2 weights, one accent colour. Variety comes
   from space and scale, not extra decoration.
 - **Progressive detail.** Show the summary first; put the rest behind a tap (a sheet, a fold,
@@ -86,6 +89,13 @@ what has gone wrong before.
 ## 6. What every mockup shows
 
 - Dark mode, shown on the phone by default.
+- **Built from the real screen, run locally.** Always build and run the app locally first,
+  and capture the real screen (a screenshot of each screen the change touches) before
+  mocking anything. The mockup is made from that capture or from the app's own components,
+  labels and chrome (header, tabs, bars). Only the proposed change differs. Never draw a
+  page from memory or invent an element the app doesn't have (a bottom bar, a tab, a button,
+  a label). The plan names the captures it started from; the reviewer agent compares every
+  unchanged element with them and with the running app.
 - Laid out to compare, in a 2 by 2 grid: A and B in the first row, C and D in the second.
   Never one option's phone and desktop together, with the next option below, and never all
   four in one row, which squashes them. Each phone is 402px wide when the page has room. The
@@ -98,6 +108,10 @@ what has gone wrong before.
   written above its own picture in the grid, so everything about an option is in one place.
   Never a separate full write-up per option beside a second block of pictures.
 - Which option you recommend, and why.
+- **When the owner rejects every option, do not draw new ones blind.** Ask what specifically
+  bothers them, offering a short numbered list of likely problems (alignment, size, an
+  element that isn't in the app, too much on screen, the wrong emphasis) plus "something
+  else", and design against the answer.
 - Each state the change touches: normal, empty, loading, error.
 - A measured check, run by the author before the page is shown: open the review page at the
   full width and again at 640px (the chat pane), and measure, not eyeball. At 640px the grid
@@ -108,6 +122,37 @@ what has gone wrong before.
   before any scaling), but the visible control stays small: a 24px icon or a compact button
   with invisible padding around it, never a 44px-tall slab. Fix and measure again until it
   holds; the reviewer agent repeats the measurement.
+- **Alignment and use of space, measured on each phone at 402px before scaling** (read
+  each element's box in the browser and compare the numbers; a mockup that only looks right
+  does not count):
+  1. **One gutter.** Every element sits 16px from the left and right edges; only a band that
+     runs edge to edge (a divider, a header strip) ignores it. All left edges in the phone
+     come to at most 3 distinct values (the gutter, the gutter plus one indent, an inner
+     row's own padding), so rows and cards line up.
+  2. **One spacing scale.** Gaps are 4, 8, 12, 16 or 24px. Siblings in the same group have
+     the same gap between them, and a gap between groups is larger than inside a group.
+  3. **No dead bands.** From the top of the frame to the bottom action area, no empty
+     stretch taller than 48px, except one on purpose around a single hero (a big numeral, the
+     picture the screen is about). A placeholder (a grey page, a dashed box) holds real
+     content or is cut. Content, the hero included, fills at least 85% of the frame's height.
+  4. **The thumb zone is used.** The main action and its controls end within 24px of the
+     bottom safe area (34px from the frame's edge), never floating in the middle with empty
+     space below.
+  5. **Siblings match.** Controls of one role share height and width: two to four buttons in
+     a row take equal widths and span gutter to gutter; one button on its own is either full
+     width or a small centred one, as the screen's single main action decides. Heights come
+     from three sizes only (28, 32, 44), and the controls in one row all use the same one,
+     never a near miss such as 28 next to 32.
+  6. **Rows line up.** Items in a row share a centre line, with an icon and its label
+     centred on each other; a column of values or counts shares one right edge and uses
+     tabular numerals.
+  7. **Options match.** In the 2 by 2 grid, the two phones in a row have the same frame
+     height, so their tops and bottoms line up and nothing hangs off one; the frame's radius,
+     border, top inset (44px) and bottom inset (34px) are the same on every phone and every
+     page.
+  8. **Three text sizes.** A title, a body, a caption, in two weights.
+     Fix and measure again until each number holds; the reviewer agent repeats the
+     measurement.
 - Desktop, light and other views in a fold, not in the lead.
 
 ## Per-app notes
