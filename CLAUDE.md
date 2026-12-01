@@ -16,10 +16,11 @@ Changing and testing a tool against an app is in `CONTRIBUTING.md`.
   comments say what it does and why.
 - **Runtime dependencies only for a library no app runs.** Scripts run from an app's checkout:
   a package the app runs itself (Prettier, Playwright, knip, Vite, jscpd) comes from the app,
-  through `importFromApp` in `lib/app.ts`; a library only this repo's code imports (pixelmatch,
-  pngjs) is this repo's `dependencies`, installed by the action that needs it from this repo's
-  lockfile. A bump of one reaches all three apps without passing any app's CI, only this
-  repo's tests and the self-tests against each app's checkout, so review it as a change to all
+  through `importFromApp` in `lib/app.ts`; a library only this repo's code imports (the Anthropic and MCP
+  SDKs, zod, pixelmatch, pngjs) is this repo's `dependencies`, installed by the action that
+  needs it from this repo's lockfile. A bump of one reaches all three apps without passing any
+  app's CI, only this repo's tests and the self-tests against each app's checkout (Dependabot's
+  `tools` group, which auto-merges once they pass), so a change to them is a change to all
   three. `devDependencies` are for this repo's tests and type-checking only.
 - **TypeScript that Node 24 runs as it is**, by stripping its types: no build, no compiled
   output. A relative import names the `.ts` file: TypeScript also takes `./x.js`, which Node
