@@ -174,6 +174,31 @@ Bug fixes and chores skip the ticket and the plan. Every PR still gets the revie
   - a PR review or its comment: `#pullrequestreview-<id>` or `#discussion_r<id>`;
   - a Revisions row: the Plan comment's link.
 
+## Stacked PRs
+
+Use a GitHub stack when a plan has three or more PRs that each build on the one before, so each
+step reviews on its own. A single PR, or PRs that don't depend on each other, don't need one.
+
+- Branch each PR off the one below it, and set its base to that branch; the bottom PR's base
+  is `main`. All in this repository: a stack can't cross forks.
+- Create the stack through the REST API, which needs no `gh stack` CLI (the session's `gh`
+  allows only `gh api`). It takes two or more existing PRs, bottom first:
+
+  ```sh
+  gh api -X POST repos/jbhirsh/<repo>/stacks --input - <<'JSON'
+  {"pull_requests":[<bottom PR number>,<next PR number>]}
+  JSON
+  ```
+
+- Read and change it with `GET /repos/{owner}/{repo}/stacks`, `.../stacks/{number}`, and the
+  stack's `add` and `unstack` endpoints. GraphQL only reads stacks.
+- Branch protection and required checks are judged against the stack's base. Merging goes
+  bottom-up and is the owner's, as for any PR (see "Never"); never turn on auto-merge.
+- Each PR still says `Part of #<issue>` and has its own description; the PR's Plan table lists
+  the stack's steps.
+- This repository already has one: stack 44, of [ci#39](https://github.com/jbhirsh/ci/pull/39) and
+  [ci#40](https://github.com/jbhirsh/ci/pull/40).
+
 ## Commits
 
 - **An imperative subject, a body saying why, and the `Co-Authored-By:` trailer.** One
