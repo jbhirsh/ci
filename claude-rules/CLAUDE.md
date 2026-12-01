@@ -116,6 +116,21 @@ Every new feature request, in this order:
    6 says, add a Revisions row, and tell the user. A PR that is one of several leaves the
    issue open: tick what it meets, and set the Status to implemented when every criterion is
    ticked.
+8. **Screens review, for a plan that changed a screen.** Once the code is written and reviewed
+   (the code review below), and before the feature is called ready, publish a second Claude
+   review page of the finished screens, with the Artifact tool, for the owner.
+   - Build and run the app locally and take screenshots of the finished screens: dark, the
+     iPhone at 402px, in every state the approved mockups showed (normal, empty, loading,
+     error).
+   - Show each approved mockup beside its finished screenshot, with a visual diff between the
+     two (a pixel difference image, with a line saying what differs and why). The owner can
+     comment on any part of it, as in step 5.
+   - Keep the approved mockups' images, for this: they are the picked option's pictures in the
+     Plan comment (step 6), so a later session finds them there.
+   - The feature is not ready until the owner has reviewed that page. Log what they ask to
+     change as Revisions rows on the page, fix it, and show the page again.
+   - Open the PR and own it through green CI as "After opening a PR" says; the PR links the
+     review page.
 
 Bug fixes and chores skip the ticket and the plan. Every PR still gets the review below.
 
