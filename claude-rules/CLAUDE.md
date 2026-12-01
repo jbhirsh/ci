@@ -56,6 +56,8 @@ Every new feature request, in this order:
        yes"); quote them only when the quote stands alone, and link the source.
 3. **Mockups, only for a plan that changes a screen** (a new or changed screen, page, or state
    of one). Read `DESIGN.md` first (below).
+   - First run the app locally and capture the real screens the change touches; build the
+     mockups from those captures or the app's own components, never an invented page.
    - Build them locally, as live HTML files from the app's own styles and components (a
      throwaway build, never committed). They belong inside the plan step or feature they
      show, next to its text, never in a separate mockups section.
@@ -78,7 +80,9 @@ Every new feature request, in this order:
 4. **Plan review before the owner sees anything.** Spawn a reviewer agent on the draft and the
    mockup files, briefed with the issue, these rules and DESIGN.md but not your reasoning, so
    its read is independent.
-   - It checks the plan, and each mockup against DESIGN.md's layout checks, measuring the grid, centring and button sizes at full width and 640px itself.
+   - It checks the plan, and each mockup: every unchanged element against the live app (it
+     must exist there), and DESIGN.md's layout checks, measuring the grid, centring and
+     button sizes at full width and 640px itself.
    - Record its findings only as Revisions rows, the ones you reject too, with the reason, and
      a clean review too ("review: no findings"): no separate comment for a review.
    - Fix what it finds.
