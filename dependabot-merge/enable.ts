@@ -5,7 +5,9 @@
 // .github/workflows/dependabot-merge.yml runs it when CI completes. Either
 // fires again and again, so it acts only on an open Dependabot npm PR that
 // has never had auto-merge set: a person who turns it off on one PR doesn't
-// see it switched back on.
+// see it switched back on. When GitHub refuses auto-merge because the PR is
+// already clean ("is in clean status": CI has finished, so there is nothing
+// to wait for), it runs the same rebase merge at once, with the same token.
 //
 // In an app that uses visual review (a `visual-review` key in main's
 // .github/ci.json, ci#64), it also waits for the `Visual changes` status on
@@ -64,6 +66,13 @@ export class MergeTokenError extends Error {
  */
 const REFUSED =
   /Resource not accessible|Bad credentials|HTTP 40[13]\b|not allowed for this repository|must have/i;
+
+/**
+ * What gh says when auto-merge can't be turned on because the PR can already
+ * merge: every required check has passed, so there is nothing to wait for.
+ * dependabot-merge.yml runs after CI completes, so this is the usual case there.
+ */
+const ALREADY_CLEAN = /is in clean status/i;
 
 /** The descriptions of `Visual changes` that let a PR merge itself. */
 const NO_VISUAL_CHANGE = ['No visual changes', 'No screens taken'];
@@ -140,28 +149,45 @@ function visualStatus(repo: string, sha: string, gh: Gh) {
 }
 
 /**
+ * Runs `gh pr merge --auto`; when GitHub says the PR is already clean (it
+ * refuses auto-merge then), merges it now, the same rebase merge with the
+ * same token, since waiting for checks is all auto-merge was for.
+ */
+function mergeNowIfClean(run: Gh, args: string[]): boolean {
+  try {
+    run(args);
+    return false;
+  } catch (error) {
+    const stderr = String((error as { stderr?: unknown }).stderr ?? '');
+    if (!ALREADY_CLEAN.test(stderr)) throw error;
+    run(args.filter((arg) => arg !== '--auto'));
+    return true;
+  }
+}
+
+/**
  * Turns auto-merge on, by rebase, with BOT_PR_TOKEN when there is one.
  *
  * @param repo
  * @param number
  * @param options gh: the Actions token's; merge: BOT_PR_TOKEN's, or null when there's none
+ * @returns whether it merged the PR at once, as it was already clean
  */
 function turnOn(
   repo: string,
   number: string,
   { gh, merge, warn }: { gh: Gh; merge: Gh | null; warn: (line: string) => void },
-) {
+): boolean {
   const args = ['pr', 'merge', number, '--repo', repo, '--auto', '--rebase'];
   if (!merge) {
     warn(
       `${repo}#${number}: no BOT_PR_TOKEN, so auto-merge goes on with the Actions token, ` +
         "whose merge starts no workflow on main (no E2E there, so visual review can't compare PRs built on it)",
     );
-    gh(args);
-    return;
+    return mergeNowIfClean(gh, args);
   }
   try {
-    merge(args);
+    return mergeNowIfClean(merge, args);
   } catch (error) {
     // GitHub's reason is gh's stderr; anything but a refusal of the token
     // is rethrown as it is, for the caller's usual handling.
@@ -233,7 +259,9 @@ export function enable(
     .filter(Boolean);
   const visual = pr.headRefOid ? visualStatus(repo, pr.headRefOid, gh) : undefined;
   const { enable: on, reason } = decide(pr, events, visual);
-  if (on) turnOn(repo, number, { gh, merge, warn });
+  if (on && turnOn(repo, number, { gh, merge, warn })) {
+    return `#${number}: already clean, merged now`;
+  }
   return `#${number}: ${reason}`;
 }
 
