@@ -317,6 +317,25 @@ header says how it works and what it trusts.
   gh api -X PATCH repos/jbhirsh/<app>/issues/<n> -F body=@app.md
   ```
 
+- **A plan's mockups (the Plan comment):** the same route, for the option the owner picked,
+  but step 1 above doesn't apply: shoot the local mockup, not GitHub's page.
+  - Shoot it in the session's Chromium, dark, at a 402 and a 1000 viewport, as the review page
+    shows it; light and other views last.
+  - List the files with captions ("name | caption") in the order they should appear, lead
+    views first.
+  - Name the block for the repo, issue and step, `plan-<repo>-<issue>-<step>`: the host PR
+    is shared, so a name without the repo can collide.
+  - The Plan comment (step 6 of the shared rules) is posted first, with an empty pair of that
+    block under the step. Dispatch with the host PR as `target`, then copy the finished block
+    from the host into the comment's pair by REST, wrapping the other views in a `<details>`:
+
+  ```sh
+  gh api repos/jbhirsh/ci/pulls/<host> --jq .body > host.md
+  gh api repos/jbhirsh/<repo>/issues/comments/<comment id> --jq .body > plan.md
+  # take the <!-- pictures:plan-<repo>-<issue>-<step> --> block from host.md into plan.md's pair, then:
+  gh api -X PATCH repos/jbhirsh/<repo>/issues/comments/<comment id> -F body=@plan.md
+  ```
+
 ## Claude autofix
 
 Claude autofix runs on the Claude Agent SDK too (`autofix/sdk.ts`), signed in as the review

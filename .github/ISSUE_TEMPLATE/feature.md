@@ -26,10 +26,15 @@ about: A new feature or change.
 <!-- Link each issue or PR, with a few words on how it interacts. -->
 
 <!--
-The plan is NOT written here. Post it as one comment titled "Plan (current)", then edit
-"The plan, with its revisions, is in [the Plan comment](URL)" into this first section. Copy what is
-between the two marker lines into that comment; the lines themselves and this text are not
-part of it.
+The plan is NOT written here, and not on the issue until the owner has approved it:
+
+- Draft it in a local file, in the layout between the two marker lines.
+- Have the reviewer agent read it, then show it to the owner in Claude (an artifact review
+  page where you can).
+- Once they approve, post it as one comment titled "Plan (current)", then edit "The plan, with
+  its revisions, is in [the Plan comment](URL)" into this first section.
+- Until then this first section says the plan is in review in Claude.
+- The lines themselves and this text are not part of the plan.
 
 Link wherever you can, in the body and the plan alike: issues and PRs (with a few words on
 what they are or why), the comments a decision came from, source files (blob links), repos.
@@ -45,9 +50,9 @@ and paths inside a sentence stay inline code.
 **Status:** draft
 
 (Status, in step with the rules: draft while you write it; reviewed after the plan review;
-awaiting approval when you show it to the owner; approved; implemented when every acceptance
-criterion is ticked. Add the state in words, e.g. "reviewed · decisions settled · awaiting
-your approval".)
+in review in Claude when you show it to the owner; approved, and only then posted on the
+issue; implemented when every acceptance criterion is ticked. Add the state in words, e.g.
+"reviewed · decisions settled · in review in Claude".)
 
 ## In short
 
@@ -60,6 +65,10 @@ your approval".)
 
 1. One action a line.
    - Sub-bullets for detail.
+   - A step that changes a screen holds its mockups right here, under it, never in a separate
+     section: 2 to 4 options (A to D), each dark, phone and desktop at the same size, with a
+     short description, why, pros and cons and a recommendation (DESIGN.md). Light and other
+     views of the pick go in a `<details>` fold.
 
 ## Decided
 
@@ -88,8 +97,9 @@ your approval".)
 |---|---|---|
 
 (One row for each change, newest first, with no numbers. "What changed" opens with a short
-bold title, e.g. "**Auto-merge allowed.**", then the change; several changes in a cell are a
-numbered list, separated by <br>. "Who suggested it" says who (the owner, a review agent, or
+bold title, e.g. "**Auto-merge allowed.**", then the change. Several changes made together
+get a bold heading row, with one row under it for each change, so they never run together in
+one cell. "Who suggested it" says who (the owner, a review agent, or
 you) and states the question asked or the decision in plain words, never a bare quote: "You,
 asked whether the sync may turn on auto-merge for its own PRs: yes". Quote them only when the
 quote stands alone, and link the source comment. A clean review is a row too: "review: no

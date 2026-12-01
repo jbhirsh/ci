@@ -4,9 +4,12 @@ These rules hold in jbhirsh/ci and in each app that uses its CI tooling. They li
 jbhirsh/ci, in `claude-rules/CLAUDE.md`; change them there. Rules enforced by tooling aren't
 repeated here.
 
-## New features: ticket, plan, review, approval
+## New features: ticket, plan, mockups, review, approval
 
 Every new feature request, in this order:
+
+- The plan is drafted and reviewed in Claude first.
+- It reaches the issue only once the owner approves it.
 
 1. **Ticket.** Open a GitHub issue in this repo (none is needed when an open one covers the
    request).
@@ -25,8 +28,9 @@ Every new feature request, in this order:
      `json`, `text`), in the body and the Plan comment alike: commands, error and log
      messages, commit messages, config snippets, file trees. Names and paths inside a
      sentence stay inline code.
-   - Once the plan exists (step 2), edit "The plan, with its revisions, is in
-     [the Plan comment](URL)" into that first section.
+   - Once the Plan comment exists (step 6), edit "The plan, with its revisions, is in
+     [the Plan comment](URL)" into that first section. Until then the first section says the
+     plan is in review in Claude.
    - An existing issue whose body holds the approach, or that has no Plan comment:
      - Move the approach into a Plan comment.
      - Rewrite the body as the Goal (Problem for a bug), Acceptance criteria (checkboxes) and
@@ -35,52 +39,70 @@ Every new feature request, in this order:
      - Add a Revisions row ("**Restructured.** Approach moved from the body into this plan").
      - Don't paste the old body anywhere (GitHub keeps its edit history).
      - The owner asked for this structure: edit the body without asking.
-2. **Plan.** Put the plan in ONE comment on the issue, titled "Plan (current)", edited in
-   place, so it always holds the latest plan.
+2. **Draft the plan** in a local file, not on the issue and not yet shown to the owner.
+   - It uses the layout of `.github/ISSUE_TEMPLATE/feature.md` in jbhirsh/ci (Status, In
+     short, How it works, Decided, What could break, Rollout, Details, Revisions). Keep its
+     Status line in step with these steps.
    - Write for a reader who only reads the top:
      - the top stands alone and lines are short;
      - bullets, numbered steps, checkbox lists and tables beat paragraphs, in the issue body
        (Goal, Examples, Out of scope, Coordinates too) as much as here.
-   - `.github/ISSUE_TEMPLATE/feature.md` in jbhirsh/ci has the layout to copy. Keep its
-     Status line in step with these steps.
-   - Its Revisions table (What changed, Why, Who suggested it) has one row for each change:
-     - Newest first, with no numbers.
-     - "What changed" opens with a short bold title, then the change (a numbered list when
-       several).
+   - Link and fence as the ticket step says.
+   - Revisions: a heading row for each batch of changes, then one row for each change under
+     it (start the row with "↳"), newest batch first, with no numbers.
+     - "What changed" opens with a short bold title, then the change.
      - The last column says who (the owner, a review agent, or you) and states the question
        asked or the decision in plain words, never a bare quote ("You, asked whether X:
        yes"); quote them only when the quote stands alone, and link the source.
-   - Earlier plan and review comments:
-     - Fold what is still true into the plan, and note any decision one carried in a
-       Revisions row.
-     - Collapse one under a `Superseded` note that links the Plan comment (inside
-       `<details>`, text unchanged, blank lines around its Markdown so tables still render)
-       only when it holds something the plan lacks.
-     - Never delete one (jbhirsh/ci#109 is the example).
-   - A change anyone will see (a new or changed screen, page, or state of one) gets mockups
-     of each screen and state it touches:
-     - Phone size first where the app is phone first, then each wider size it looks different
-       at, in both themes where the app has two.
-     - Made from the app's own styles and components, so they show what will ship rather
-       than a sketch: a throwaway build of the screen, never committed.
-     - Where the app has a mockup run, run it (its `CLAUDE.md` gives the command, with
-       `mockup_patch` and `mockup_issue`): visual review writes the before/after table into
-       the issue's body (that table and the pictures route's `<!-- pictures:<block> -->` one
-       are the only additions the body allows), and the Plan comment links it.
-     - Where it has none, take the screenshots yourself and attach them with the pictures
-       route ("Claude attaches every picture", below).
-3. **Plan review.** Spawn a reviewer agent on the plan, briefed with the issue, its Plan
-   comment (link) and its mockups, and these rules but not your reasoning, so its read is
-   independent. Record its findings only as Revisions rows, the ones you reject too, with the
-   reason, and a clean review too ("review: no findings"): no separate comment for a review.
-   An owner's answer to a question is a Revisions row as well (the question and the
-   decision).
-4. **Approval.** Show the user the Plan comment's link (and the Revisions rows for the review)
-   with its mockups, and wait for their approval of both before writing code.
-5. **Implement** against the approved plan, ticking each acceptance criterion as it is met.
-   If the plan or its mockups change, edit the Plan comment, add a Revisions row, and tell the
-   user. A PR that is one of several leaves the issue open: tick what it meets, and set the
-   Status to implemented when every criterion is ticked.
+3. **Mockups, only for a plan that changes a screen** (a new or changed screen, page, or state
+   of one). Read `DESIGN.md` first (below).
+   - Build them locally, as live HTML files from the app's own styles and components (a
+     throwaway build, never committed). They belong inside the plan step or feature they
+     show, next to its text, never in a separate mockups section.
+   - Give 2 to 4 options (A to D), each as DESIGN.md's "What every mockup shows" says: dark,
+     phone and desktop at the same size, a short description, why, pros and cons, and your
+     recommendation. Light and other views of the pick go in a fold (`<details>` on GitHub).
+   - Do not wait for CI for these. The app's own visual review still runs on the PR that
+     builds the screen, and an app's mockup run (its `CLAUDE.md` gives the command, with
+     `mockup_patch` and `mockup_issue`) is kept for when the exact CI rendering matters.
+   - `DESIGN.md` is in jbhirsh/ci's `claude-rules/`, beside these rules in the clone the
+     session setup makes (`CONTRIBUTING.md`, "The shared Claude rules"). Without a clone,
+     read it with `gh api repos/jbhirsh/ci/contents/claude-rules/DESIGN.md`.
+4. **Plan review before the owner sees anything.** Spawn a reviewer agent on the draft and the
+   mockup files, briefed with the issue, these rules and DESIGN.md but not your reasoning, so
+   its read is independent.
+   - It checks the plan, and each mockup against DESIGN.md's layout checks.
+   - Record its findings only as Revisions rows, the ones you reject too, with the reason, and
+     a clean review too ("review: no findings"): no separate comment for a review.
+   - Fix what it finds.
+5. **Show the owner, in Claude.** Where you have the Artifact tool, publish the draft as a
+   review page: the plan, with the mockups inline in their steps, so the owner can use the
+   comment pointer on any line or any part of a mockup, and you can reply and edit in the same
+   threads. Otherwise show the plan and mockups in the chat.
+   - A change the owner asks for is made in the review page and logged as a Revisions row;
+     reply in the thread saying what changed.
+   - An owner's answer to a question is a Revisions row as well (the question and the
+     decision).
+6. **Approval, then the issue.** Wait for the owner's approval of the plan and its mockups
+   before writing code. Only then post the plan as ONE comment on the issue, titled "Plan
+   (current)", with Status "approved", edited in place afterwards so it always holds the
+   latest approved plan.
+   - Post it with an empty `<!-- pictures:<block> --><!-- /pictures:<block> -->` pair under
+     each step that has mockups, then put the picked option's pictures in through the
+     pictures route (`CONTRIBUTING.md`, "Pictures from a session": a plan's mockups), with the
+     other views in a `<details>`.
+   - Earlier plan and review comments on the issue: fold what is still true into the plan and
+     note any decision one carried in a Revisions row; collapse one under a `Superseded` note
+     that links the Plan comment (inside `<details>`, text unchanged, blank lines around its
+     Markdown so tables still render) only when it holds something the plan lacks; never
+     delete one (jbhirsh/ci#109 is the example).
+   - A change after approval is made in Claude, shown to the owner, and copied into the
+     comment only once they approve it.
+7. **Implement** against the approved plan, ticking each acceptance criterion as it is met.
+   If the owner approves a change to the plan or its mockups, update the Plan comment as step
+   6 says, add a Revisions row, and tell the user. A PR that is one of several leaves the
+   issue open: tick what it meets, and set the Status to implemented when every criterion is
+   ticked.
 
 Bug fixes and chores skip the ticket and the plan. Every PR still gets the review below.
 
@@ -266,6 +288,7 @@ Put each line where the person who needs it reads it, when they need it:
 | `README.md`                                                                   | Visitors                                | What the project is, its main technologies and what each gives it, the main parts of its architecture                                                                                     |
 | `CONTRIBUTING.md`                                                             | People working on it                    | Installing, running, testing and deploying; one-time setup (secrets, GitHub settings, Pages); the required checks                                                                         |
 | `CLAUDE.md`                                                                   | Every Claude session, so it stays short | Commands that aren't obvious, traps that cross files, rules no tool enforces, and pointers only where names don't tell. No file-by-file map: folder names and module headers are the map. |
+| `claude-rules/DESIGN.md`                                                      | Whoever makes or reviews a screen       | The shared design guidelines and layout checks; not loaded in every session                                                                                                               |
 | These shared rules                                                            | Every Claude session in every repo      | What `CLAUDE.md` would say in every repo                                                                                                                                                  |
 
 None of them repeats another.
