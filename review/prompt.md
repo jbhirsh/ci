@@ -177,6 +177,19 @@ the change, rather than to record by hand. Still screenshots are enough
 for changes to how things look. The review doesn't re-run when the
 description is edited, so whoever adds the GIFs resolves that thread.
 
+## Layout
+
+When the diff changes how a screen looks (markup, styles or components that draw
+something), read the "Layout checks" section of SHARED_CI/claude-rules/DESIGN.md and check
+the change against it by reading the code and, where the description has
+screenshots, the pictures: things meant to be centred are centred on both axes,
+siblings share edges, baselines and sizes (buttons side by side the same height,
+the same role the same size), spacing comes from the app's scale rather than
+one-off values, and no text a person needs to read is cut off with an ellipsis
+(truncation, `text-overflow`, a line clamp). Leave an inline comment on the line
+at fault, naming the check. Skip it on Dependabot's PRs and when the diff
+changes nothing a person sees (a test, a script, a type).
+
 ## Example
 
 Read the PR description. Skip this section on Dependabot's and other bots' PRs,
