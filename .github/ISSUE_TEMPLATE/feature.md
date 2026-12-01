@@ -98,8 +98,8 @@ issue; implemented when every acceptance criterion is ticked. Add the state in w
 
 (One row for each change, newest first, with no numbers. "What changed" opens with a short
 bold title, e.g. "**Auto-merge allowed.**", then the change. Several changes made together
-get a bold heading row, with one row under it for each change, so they never run together in
-one cell. "Who suggested it" says who (the owner, a review agent, or
+get a bold heading row, then one row for each change under it, each starting with "↳", so they
+never run together in one cell. "Who suggested it" says who (the owner, a review agent, or
 you) and states the question asked or the decision in plain words, never a bare quote: "You,
 asked whether the sync may turn on auto-merge for its own PRs: yes". Quote them only when the
 quote stands alone, and link the source comment. A clean review is a row too: "review: no
