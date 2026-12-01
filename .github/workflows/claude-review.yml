@@ -1,6 +1,6 @@
 name: Claude Review
 
-# AI code review on every PR to main, by the review action the apps use
+# AI code review on every PR (any base, so a stacked PR gets one), by the review action the apps use
 # (review/action.yml says what it does and what it leaves to CI). It runs
 # that action from main, not from the PR: a PR is reviewed by the reviewer
 # already merged, never by the copy it changes. This repo's
@@ -8,7 +8,6 @@ name: Claude Review
 # bumps unreviewed. The job's `name:` is a required status check.
 on:
   pull_request:
-    branches: [main]
 
 # A new push supersedes the review of the previous head.
 concurrency:
