@@ -1,5 +1,5 @@
 # This repo's packages and actions, on the apps' Monday 06:00 UTC slot: its
-# dev tools, and the two libraries the compare actions install (`tools`).
+# dev tools, and the libraries the actions run in the apps (`tools`).
 # The apps' own Dependabot bumps the packages these tools import from them.
 version: 2
 updates:
@@ -10,9 +10,11 @@ updates:
       day: monday
       time: "06:00"
     groups:
-      # The libraries the actions install at run time (pixelmatch, pngjs):
-      # a bump reaches all three apps at once, without passing any app's CI,
-      # so it comes as its own PR, reviewed as a change to all three.
+      # The libraries the actions run in the apps (the Anthropic and MCP
+      # SDKs, zod, pixelmatch, pngjs): a bump reaches all three apps at
+      # once, so it comes as its own PR, which merges once "Against <app>"
+      # (each tool's self-test on each app's `main`) and the other required
+      # checks are green.
       tools:
         dependency-type: production
         patterns: ["*"]

@@ -1,12 +1,12 @@
 # Turn on GitHub's auto-merge for each of Dependabot's npm PRs once its CI
 # has run: the step the apps' autofix runs, here in a workflow of its own,
 # as this repo has no autofix (dependabot-merge/action.yml says why the
-# ruleset on main is the gate). Those bumps touch only this
-# repo's dev tools, which the apps never run, and merge only once every
-# required check is green. Action bumps change what the apps run, so they
-# stay merged by hand, as do bumps of the libraries the compare actions
-# install (pixelmatch, pngjs: Dependabot's `tools` group, or one of them on
-# its own): those reach all three apps without passing their CI.
+# ruleset on main is the gate). That covers the `dev` group and the `tools`
+# group (the libraries the actions run in the apps); both merge only once
+# every required check is green, "Against <app>" included, which runs each
+# tool's self-test against each app's `main`. Action bumps change what the
+# apps run and the Actions token can't merge a PR that edits workflows, so
+# they stay merged by hand.
 name: Dependabot Auto-Merge
 
 on:
@@ -22,15 +22,11 @@ permissions: {}
 jobs:
   auto-merge:
     name: Enable auto-merge
-    # Only the runs of a Dependabot npm PR's CI, not the runtime libraries'
-    # (above); the action checks the PR itself, and turns auto-merge on once
-    # per PR, never again after that.
+    # Only the runs of a Dependabot npm PR's CI; the action checks the PR
+    # itself, and turns auto-merge on once per PR, never again after that.
     if: >-
       github.event.workflow_run.event == 'pull_request'
       && startsWith(github.event.workflow_run.head_branch, 'dependabot/npm_and_yarn/')
-      && !startsWith(github.event.workflow_run.head_branch, 'dependabot/npm_and_yarn/tools-')
-      && !startsWith(github.event.workflow_run.head_branch, 'dependabot/npm_and_yarn/pixelmatch-')
-      && !startsWith(github.event.workflow_run.head_branch, 'dependabot/npm_and_yarn/pngjs-')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
