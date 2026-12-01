@@ -61,10 +61,14 @@ Every new feature request, in this order:
      show, next to its text, never in a separate mockups section.
    - Give 2 to 4 options (A to D), each as DESIGN.md's "What every mockup shows" says: dark, a
      short description, why, pros and cons, and your recommendation. Lay them out to compare,
-     in a 2 by 2 grid (A and B, then C and D) on the phone at a readable, real width. Each
+     in a 2 by 2 grid (A and B, then C and D) on the phone, at 402px where there is room and
+     scaled down evenly, never stacked, in a narrow pane such as the chat panel. Each
      option's name, description, why and pros and cons sit above its own picture, never in a separate
      write-up elsewhere. The desktop grid and the light and other views go in a fold
      (`<details>` on GitHub).
+   - Before the review, measure the page at full width and at 640px, the chat pane
+     (DESIGN.md, "What every mockup shows": 2 by 2 kept, centring, button size, nothing
+     off-screen) and fix what fails, as the reviewer agent measures it again.
    - Do not wait for CI for these. The app's own visual review still runs on the PR that
      builds the screen, and an app's mockup run (its `CLAUDE.md` gives the command, with
      `mockup_patch` and `mockup_issue`) is kept for when the exact CI rendering matters.
@@ -74,7 +78,7 @@ Every new feature request, in this order:
 4. **Plan review before the owner sees anything.** Spawn a reviewer agent on the draft and the
    mockup files, briefed with the issue, these rules and DESIGN.md but not your reasoning, so
    its read is independent.
-   - It checks the plan, and each mockup against DESIGN.md's layout checks.
+   - It checks the plan, and each mockup against DESIGN.md's layout checks, measuring the grid, centring and button sizes at full width and 640px itself.
    - Record its findings only as Revisions rows, the ones you reject too, with the reason, and
      a clean review too ("review: no findings"): no separate comment for a review.
    - Fix what it finds.
@@ -90,6 +94,8 @@ Every new feature request, in this order:
    before writing code. Only then post the plan as ONE comment on the issue, titled "Plan
    (current)", with Status "approved", edited in place afterwards so it always holds the
    latest approved plan.
+   - The owner's approval on the review page is also the approval to post to the issue: post
+     the Plan comment at once, without asking again.
    - Post it with an empty `<!-- pictures:<block> --><!-- /pictures:<block> -->` pair under
      each step that has mockups, then put the picked option's pictures in through the
      pictures route (`CONTRIBUTING.md`, "Pictures from a session": a plan's mockups), with the
