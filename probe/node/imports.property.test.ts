@@ -188,7 +188,24 @@ describe('parseProfile and parseLog, for any JSON', () => {
           ownSamples(profile, parseLog(value) as LoadLog, own);
         }
       }),
-      { numRuns: 300 },
+      {
+        numRuns: 300,
+        // One profile that parses, so the checks inside the property always run:
+        // random nodes rarely line up with the samples, and a run could reach none.
+        examples: [
+          [
+            {
+              nodes: [],
+              startTime: 0,
+              endTime: 100,
+              samples: [],
+              timeDeltas: [],
+              before: 0,
+              after: 100,
+            },
+          ],
+        ],
+      },
     );
     expect(reached).toBeGreaterThan(0);
     fc.assert(
