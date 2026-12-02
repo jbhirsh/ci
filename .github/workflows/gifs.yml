@@ -1,10 +1,11 @@
-# This repo's own copy of gif/callers/pr-gif.yml (ci#176), recording its
-# job-summary report page (`gif.page` in .github/ci.json builds it), as the
-# apps' copies record their sites. Named gifs.yml, as pr-gif.yml here is the
-# reusable workflow it calls, at @main as the apps call it: lint/actions.ts
-# holds it to gif-callers.ts's rules in Check, and a local call
-# (./.github/workflows/pr-gif.yml) is refused there. Keep it in step with
-# gif/callers/pr-gif.yml.
+# This repo's own caller of the reusable pr-gif.yml (ci#176), recording its
+# job-summary report page (`gif.page` in .github/ci.json builds it). It keeps
+# the shape the apps' pr-gif.yml had before ci#230 (the apps now run the
+# steps in one job, gif/callers/pr-gif.yml, and call the reusable workflow
+# only by hand), which lint/fixtures/pr-gif-caller.yml holds in step. Named
+# gifs.yml, as pr-gif.yml here is the reusable workflow it calls, at @main as
+# the apps call it: lint/actions.ts holds it to gif-callers.ts's rules in
+# Check, and a local call (./.github/workflows/pr-gif.yml) is refused there.
 name: PR GIFs
 
 # A PR's before/after GIFs, for motion its baselines can't show: jbhirsh/ci's

@@ -4,9 +4,21 @@ import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { lintGifCallers } from './gif-callers.ts';
 
+const read = (file: string) => parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
+/**
+ * A caller, as the rules see it: `pr-gif` is the fixture, the shape that calls the reusable
+ * workflow on pull_request and by hand (how this repo records its own page, and how the apps
+ * did before ci#230: the apps' pr-gif.yml now runs steps, and pr-gif-manual.yml is the by-hand
+ * call), so every rule about that shape keeps a test; the others are gif/callers/'s.
+ */
 const canonical = (name: string) =>
-  parse(readFileSync(new URL(`../gif/callers/${name}.yml`, import.meta.url), 'utf8'));
-const NAMES = new Set(['PR GIFs']);
+  name === 'pr-gif'
+    ? read('./fixtures/pr-gif-caller.yml')
+    : name === 'pr-gif-attach-ci'
+      ? read('./fixtures/pr-gif-attach-caller.yml')
+      : read(`../gif/callers/${name}.yml`);
+/** The names of the app's workflows: the reusable's callers' "PR GIFs", and the current PR. */
+const NAMES = new Set(['PR GIFs', 'PR']);
 /**
  * A copy of a parsed workflow.
  */
@@ -41,7 +53,34 @@ const del = (doc: Record<string, unknown>, path: string) => {
 describe('the canonical callers', () => {
   it('pass their own rules', () => {
     expect(lintGifCallers('pr-gif.yml', canonical('pr-gif'), NAMES)).toEqual([]);
+    expect(lintGifCallers('pr-gif.yml', read('../gif/callers/pr-gif.yml'), NAMES)).toEqual([]);
+    expect(
+      lintGifCallers('pr-gif-manual.yml', read('../gif/callers/pr-gif-manual.yml'), NAMES),
+    ).toEqual([]);
     expect(lintGifCallers('pr-gif-attach.yml', canonical('pr-gif-attach'), NAMES)).toEqual([]);
+    expect(lintGifCallers('pr-gif-attach.yml', canonical('pr-gif-attach-ci'), NAMES)).toEqual([]);
+  });
+
+  it('refuses a recording job that holds a secret, a write permission or pull_request_target', () => {
+    type Recorder = {
+      on: Record<string, unknown>;
+      jobs: { gif: { permissions?: Record<string, string>; steps: Record<string, unknown>[] } };
+    };
+    const record = () => structuredClone(read('../gif/callers/pr-gif.yml')) as Recorder;
+    const found = (doc: Recorder) =>
+      lintGifCallers('f.yml', doc as unknown as Record<string, unknown>, NAMES).join('\n');
+    const secret = record();
+    secret.jobs.gif.steps[3].env = { TOKEN: '${{ secrets.BOT_PR_TOKEN }}' };
+    expect(found(secret)).toMatch(/names a secret/);
+    const write = record();
+    write.jobs.gif.permissions = { ...write.jobs.gif.permissions, 'pull-requests': 'write' };
+    expect(found(write)).toMatch(/permission `pull-requests: write` isn't allowed/);
+    const target = record();
+    target.on.pull_request_target = {};
+    expect(found(target)).toMatch(/pull_request_target/);
+    const none = record();
+    delete none.jobs.gif.permissions;
+    expect(found(none)).toMatch(/needs `contents: read`/);
   });
 
   it('are found by what they use, not what they are called', () => {
@@ -108,7 +147,7 @@ describe('the attach caller', () => {
   };
 
   it('must be woken by a workflow the app has', () => {
-    expect(bad(() => {}, new Set(['CI']))).toMatch(/waits for "PR GIFs", which no workflow/);
+    expect(bad(() => {}, new Set(['CI']))).toMatch(/waits for "PR", which no workflow/);
     expect(bad((d) => set(d, 'on.workflow_run.workflows', ['CI']), new Set(['CI']))).toBe('');
     expect(bad((d) => del(d, 'on.workflow_run'))).toMatch(/woken by `workflow_run`/);
     expect(bad((d) => set(d, 'on.pull_request', {}))).toMatch(/runs only on `workflow_run`/);
@@ -258,12 +297,13 @@ describe("this repo's own callers", () => {
       unknown
     >;
 
-  // gifs.yml and gifs-attach.yml are gif/callers/'s copies (ci#176): only
+  // gifs.yml and gifs-attach.yml are copies of the fixtures (ci#176): the shape the apps held
+  // before ci#230, which this repo keeps for its own page and which the rules still cover. Only
   // their header comments differ, which parsing drops.
   it.each([
     ['gifs.yml', 'pr-gif'],
-    ['gifs-attach.yml', 'pr-gif-attach'],
-  ])('%s has the name, triggers and jobs of gif/callers/%s.yml', (file, caller) => {
+    ['gifs-attach.yml', 'pr-gif-attach-ci'],
+  ])('%s has the name, triggers and jobs of the fixture for %s', (file, caller) => {
     const { name, on, jobs, permissions } = own(file);
     const template = canonical(caller) as Record<string, unknown>;
     expect({ name, on, jobs, permissions }).toEqual({

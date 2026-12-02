@@ -1,10 +1,10 @@
-# This repo's own copy of gif/callers/pr-gif-attach.yml (ci#176), beside
+# This repo's own attach caller, in the shape the apps held before ci#230
+# (lint/fixtures/pr-gif-attach-caller.yml holds it in step; ci#176), beside
 # gifs.yml, whose workflow ("PR GIFs") `workflows:` names: lint/actions.ts
 # checks the name is one of this repo's workflows. The reusable pr-gif.yml
 # is named "PR GIFs" too, but only ever runs called, inside gifs.yml's run,
 # so only that run wakes this. Named gifs-attach.yml, as pr-gif-attach.yml
-# here is the reusable workflow it calls. Keep it in step with
-# gif/callers/pr-gif-attach.yml.
+# here is the reusable workflow it calls.
 name: PR GIFs attach
 
 # Attaches the GIFs a PR's PR GIFs run (gifs.yml, on pull_request)

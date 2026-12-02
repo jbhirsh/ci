@@ -1,65 +1,73 @@
-name: PR GIFs
+name: PR
 
-# A PR's before/after GIFs, for motion a still can't show: jbhirsh/ci's
-# reusable pr-gif.yml (its header says how) records each scenario against
-# main and the PR's head, built for production and reading production's
-# catalog and photos (scripts/gif-setup.ts).
+# A PR's before/after GIFs, for motion a still can't show: on every push to a
+# PR into main it records each scenario against main and the PR's head, built
+# for production and reading production's catalog and photos
+# (scripts/gif-setup.ts), in scripts/gif-scenarios/ (gif.scenarios in
+# .github/ci.json), those the PR's whole diff adds or changes, with no secret;
+# pr-gif-attach.yml attaches them to the PR's description from a run of its
+# own. On a PR that changes no scenario, the job passes in seconds and
+# nothing is recorded; there is no trigger-level paths filter.
 #
-# On every push to a PR into main (pull_request), it records the scenarios
-# in scripts/gif-scenarios/ (gif.scenarios in .github/ci.json) that the PR's
-# whole diff adds or changes, with no secret, and pr-gif-attach.yml attaches
-# them to the PR's description from a run of its own. On a PR that changes
-# no scenario, "Which scenarios changed" passes in seconds and nothing is
-# recorded; there is no trigger-level paths filter.
+# One job with steps, so the PR's checks list shows the one row "PR / Record
+# and Attach GIFs" (the workflow is named PR, as are the description check,
+# the revision check and the screens check: ci#230). A newer push cancels an
+# older push's recording, which pr-gif-attach.yml ignores.
 #
-# By hand (Actions, PR GIFs, Run workflow, or the Actions API), the
-# fallback: the PR's number and any scenario files committed on its branch,
-# side by side or after only; that run attaches its own GIFs. Only for a PR
-# whose code you'd run. A scenario that needs build variables beyond the GIF
-# build's (gif.build.env in .github/ci.json) can't get them here, either way:
-# record it with `npm run gif` and drag its GIFs in, alt text `GIF: …`.
-# Not a required check; exempt from autofix (.github/ci.json says why).
+# A scenario that needs build variables beyond the GIF build's
+# (gif.build.env in .github/ci.json) can't get them here: record it with
+# `npm run gif` and drag its GIFs in, alt text `GIF: …`. By hand: pr-gif-manual.yml.
+# Not a required check; exempt from autofix with the other PR workflows
+# (.github/ci.json says why).
 on:
   pull_request:
     # "Before" is main's, so only a PR into main.
     branches: [main]
     types: [opened, synchronize, reopened]
-  workflow_dispatch:
-    inputs:
-      pr:
-        description: The PR's number
-        required: true
-        type: number
-      scenarios:
-        description: Paths from the repo's root, space-separated (scripts/gif-scenarios/<flow>.ts)
-        required: true
-        type: string
-      side-by-side:
-        description: One labelled GIF of before and after side by side
-        type: boolean
-        default: false
-      after-only:
-        description: Only "after", for a screen main doesn't have
-        type: boolean
-        default: false
 
 permissions: {}
 
 jobs:
   gif:
+    name: Record and Attach GIFs
+    runs-on: ubuntu-latest
+    # Two builds and recordings take minutes.
+    timeout-minutes: 200
     permissions:
       contents: read
-    uses: jbhirsh/ci/.github/workflows/pr-gif.yml@main
-    with:
-      # On pull_request the inputs are empty: the reusable workflow reads the
-      # PR and its changed scenarios from the event.
-      pr: ${{ inputs.pr || 0 }}
-      scenarios: ${{ inputs.scenarios }}
-      side-by-side: ${{ inputs.side-by-side == true }}
-      after-only: ${{ inputs.after-only == true }}
-    secrets:
-      # A person's fine-grained token (Contents and Pull requests write):
-      # GitHub refuses the Actions token for attachments. Never on
-      # pull_request, whose run is the PR's code: pr-gif-attach.yml attaches
-      # those.
-      bot-token: ${{ github.event_name == 'workflow_dispatch' && secrets.BOT_PR_TOKEN || '' }}
+    concurrency:
+      group: pr-gif-record-${{ github.repository }}-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      # The PR's head with its history, for the merge base; no file contents
+      # but .github's (the app's ci.json), and none of it run.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: .github
+          persist-credentials: false
+
+      # The scenarios the PR's whole diff adds or changes (every push
+      # records them all again), read as data.
+      - id: changed
+        uses: jbhirsh/ci/gif/changed@main
+
+      # Now the PR's code, to record it. The step is named for the check of
+      # a run (gif/workflow.ts): that it wasn't skipped is how pr-gif-attach
+      # knows something was recorded.
+      - if: steps.changed.outputs.record == 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Record the GIFs
+        if: steps.changed.outputs.record == 'true'
+        uses: jbhirsh/ci/gif/record@main
+        with:
+          pr: ${{ steps.changed.outputs.pr }}
+          scenarios: ${{ steps.changed.outputs.scenarios }}
+          automatic: ${{ steps.changed.outputs.automatic }}
+          head: ${{ steps.changed.outputs.head }}

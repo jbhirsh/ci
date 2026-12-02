@@ -1,7 +1,9 @@
 # The caller every app copies to .github/workflows/pr-gif-attach.yml
-# (ci#92). `workflows:` names the workflow whose pull_request run records
-# ("PR GIFs", pr-gif.yml; sift: its CI, "CI", with `actions: write` on the
-# job). lint/actions.ts checks every app's copy (gif-callers.ts).
+# (ci#92). `workflows:` names the workflow whose pull_request run records:
+# "PR" (pr-gif.yml; the description, revision and screens checks are named
+# PR too, so the job's `if` keeps to pr-gif.yml's runs), or for sift its CI,
+# "CI", with `actions: write` on the job. lint/actions.ts checks every app's
+# copy (gif-callers.ts).
 name: PR GIFs attach
 
 # Attaches the GIFs a PR's PR GIFs run (pr-gif.yml, on pull_request)
@@ -17,13 +19,15 @@ name: PR GIFs attach
 # or autofix trigger depends on it.
 on:
   workflow_run:
-    workflows: [PR GIFs]
+    workflows: [PR]
     types: [completed]
 
 permissions: {}
 
 jobs:
   gif:
+    # Several workflows are named PR: only pr-gif.yml's runs record anything.
+    if: contains(github.event.workflow_run.path, '/pr-gif.yml')
     permissions:
       contents: read
       actions: read
