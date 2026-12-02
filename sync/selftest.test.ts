@@ -13,7 +13,7 @@ const app = (files: Record<string, string>) => {
 };
 
 describe("this repo's manifest", () => {
-  it('loads, and holds these eight files, in order', () => {
+  it('loads, and holds these nine files, in order', () => {
     expect(loadManifest().files.map((f) => f.path)).toEqual([
       '.github/pull_request_template.md',
       '.github/ISSUE_TEMPLATE/feature.md',
@@ -48,10 +48,10 @@ describe('appName', () => {
 describe('selftest', () => {
   it('passes an app that holds none of the files, or has no settings', () => {
     expect(selftest(app({}))[0]).toBe(
-      'sync: 8 synced files (no app named, so every entry) fit this checkout.',
+      'sync: 9 synced files (no app named, so every entry) fit this checkout.',
     );
     expect(selftest(app({}), 'BoardGames')[0]).toBe(
-      'sync: BoardGames holds 8 synced files; they fit this checkout.',
+      'sync: BoardGames holds 9 synced files; they fit this checkout.',
     );
   });
 
@@ -145,8 +145,8 @@ describe('cli', () => {
   it('prints the self-test and returns its exit code', () => {
     const out: string[] = [];
     expect(cli([app({})], (l) => out.push(l), { APP_NAME: 'sift' })).toBe(0);
-    expect(out[0]).toBe('sync: sift holds 8 synced files; they fit this checkout.');
-    expect(out[1]).toMatch(/^sync: sift: would open or update one PR .* with 8 commit\(s\):$/);
+    expect(out[0]).toBe('sync: sift holds 9 synced files; they fit this checkout.');
+    expect(out[1]).toMatch(/^sync: sift: would open or update one PR .* with 9 commit\(s\):$/);
     expect(cli([app({ '.github/ci.json': '{' })], (l) => out.push(l), {})).toBe(1);
     expect(out.at(-1)).toMatch(/^sync self-test failed: .*ci\.json is not JSON/);
     expect(cli([app({})], (l) => out.push(l), { APP_NAME: 'nope' })).toBe(1);
