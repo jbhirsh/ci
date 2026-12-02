@@ -54,6 +54,18 @@ describe('selftest', () => {
     expect(selftest(root)[0]).toMatch(/wakes on Visual regression, PR GIFs/);
   });
 
+  it('passes the one-job caller, which uses the action and not the reusable workflow', () => {
+    const root = app({
+      '.github/ci.json': ci,
+      '.github/workflows/visual.yml': SHOTS,
+      '.github/workflows/visual-review.yml': STUB.replace(
+        'uses: jbhirsh/ci/.github/workflows/visual-review.yml@main',
+        'steps:\n      - uses: jbhirsh/ci/visual-review/all@main',
+      ),
+    });
+    expect(selftest(root)[0]).toMatch(/wakes on Visual regression, PR GIFs/);
+  });
+
   it('fails each wiring mistake', () => {
     const base = {
       '.github/ci.json': ci,
