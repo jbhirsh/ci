@@ -1,6 +1,6 @@
-name: PR description
+name: PR
 
-# jbhirsh/ci's PR description check: holds the PR's description to the shared
+# jbhirsh/ci's PR description check (the row "PR / Description Check"): holds the PR's description to the shared
 # shape (headings, the goal's issue, the plan table's shading, each change's
 # commit, Revisions naming the head, its row filled). It reads only this event's
 # description, so it checks nothing out and needs no token.
@@ -26,7 +26,7 @@ permissions: {}
 
 jobs:
   description:
-    name: PR description
+    name: Description Check
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -1,4 +1,4 @@
-name: PR description
+name: PR
 
 # This repo's own copy of the description check an app adopts (jbhirsh/ci#112):
 # the PR's description is held to the shared shape (headings, the goal's issue,
@@ -27,7 +27,7 @@ permissions: {}
 
 jobs:
   description:
-    name: PR description
+    name: Description Check
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
