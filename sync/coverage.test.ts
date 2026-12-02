@@ -101,6 +101,9 @@ function exemptionProblems(files: Entry[], text: (source: string) => string): st
         if (!['pull_request', 'pull_request_target'].some((e) => workflow.events.includes(e))) {
           return [];
         }
+        // Claude Review is no exemption: claude-autofix.yml lists it, and
+        // check-triggers.ts fails a workflow both listed and exempt.
+        if (workflow.name === 'Claude Review') return [];
         const key = JSON.stringify(['autofix', 'exempt', workflow.name]);
         return entry.companions.some((c) => JSON.stringify(c.key) === key)
           ? []
