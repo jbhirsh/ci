@@ -7,6 +7,7 @@ import {
   shownAt,
   status,
   waitsOnMain,
+  hasReviewPage,
 } from './status.ts';
 import type { Pull } from './status.ts';
 
@@ -17,6 +18,7 @@ const pull = (over: Partial<Pull> = {}) => ({
   author: OWNER,
   bot: false,
   autoMerge: null,
+  reviewPage: true,
   ...over,
 });
 
@@ -32,6 +34,46 @@ describe('status', () => {
     const s = status({ result: changed, pull: pull(), owner: OWNER, shown: 10 });
     expect(s.state).toBe('success');
     expect(s.description).toBe('3 screens changed: see the table [vr:abcdef12@10]');
+  });
+
+  it('fails a changed screen until the description has the screens review line', () => {
+    const s = status({
+      result: changed,
+      pull: pull({ reviewPage: false }),
+      owner: OWNER,
+      shown: 10,
+    });
+    expect(s).toEqual({
+      state: 'failure',
+      description:
+        '3 screens changed: add a "Screens review: <artifact link>" line (mockups vs build, with diffs) [vr:abcdef12@10]',
+    });
+  });
+
+  it('fails without the line even when the owner accepted by auto-merge', () => {
+    const s = status({
+      result: changed,
+      pull: pull({ reviewPage: false, autoMerge: { by: OWNER, at: 99 } }),
+      owner: OWNER,
+      shown: 10,
+    });
+    expect(s.state).toBe('failure');
+    expect(s.description).toMatch(/Screens review/);
+  });
+
+  it("asks a bot's PR for no screens review line", () => {
+    const s = status({
+      result: changed,
+      pull: pull({ bot: true, reviewPage: false }),
+      owner: OWNER,
+      shown: 10,
+    });
+    expect(s.state).toBe('success');
+  });
+
+  it('asks for no line when nothing changed', () => {
+    const s = status({ result: none, pull: pull({ reviewPage: false }), owner: OWNER, shown: 10 });
+    expect(s.state).toBe('success');
   });
 
   it("blocks a change on a bot's PR with auto-merge on, whoever turned it on", () => {
@@ -208,5 +250,44 @@ describe('shownAt', () => {
     expect(shownAt('abcdef12', previous, 100)).toBe(5);
     expect(shownAt('12345678', previous, 100)).toBe(100);
     expect(shownAt('abcdef12', undefined, 100)).toBe(100);
+  });
+});
+
+describe('hasReviewPage', () => {
+  it('wants a screens review line with a Claude artifact link', () => {
+    for (const body of [
+      'Screens review: https://claude.ai/artifact/TeX9k3LQtfGN44pbR58HQE',
+      '- [x] screens review: [page](https://claude.ai/code/artifact/d7cab4a8-6407-4a3b-b605-1817956968db)',
+      'Intro\n\n**Screens-review** https://claude.ai/artifact/abc',
+    ]) {
+      expect(hasReviewPage(body)).toBe(true);
+    }
+  });
+
+  it('reads a line after a closed comment, and a comment hiding a joined one', () => {
+    expect(hasReviewPage('<!-- note -->\nScreens review: https://claude.ai/artifact/abc')).toBe(
+      true,
+    );
+    expect(hasReviewPage('<!<!---->--\nScreens review: https://claude.ai/artifact/abc')).toBe(true);
+  });
+
+  it("doesn't take the plan's page, a bare link, or the words alone", () => {
+    for (const body of [
+      'Plan: https://claude.ai/artifact/abc',
+      'Screens review: done',
+      'Screens review: https://example.com/artifact/abc',
+      'Screens review:\nhttps://claude.ai/artifact/abc',
+      '- [ ] Screens review: https://claude.ai/artifact/abc',
+      'Plan (not screens review): https://claude.ai/artifact/abc',
+      'Screens review: https://evil.example/?u=https://claude.ai/artifact/abc',
+      '<!--\nScreens review: https://claude.ai/artifact/abc\n-->',
+      '```\nScreens review: https://claude.ai/artifact/abc\n```',
+      '<!-- never closed\nScreens review: https://claude.ai/artifact/abc',
+      '',
+      null,
+      undefined,
+    ]) {
+      expect(hasReviewPage(body)).toBe(false);
+    }
   });
 });

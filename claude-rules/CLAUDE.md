@@ -130,7 +130,8 @@ Every new feature request, in this order:
    - The feature is not ready until the owner has reviewed that page. Log what they ask to
      change as Revisions rows on the page, fix it, and show the page again.
    - Open the PR and own it through green CI as "After opening a PR" says; the PR links the
-     review page.
+     review page in its Checklist, as `- [x] Screens review: <link>`. The `Visual changes`
+     status fails a PR that changes a screen until that line is there (jbhirsh/ci#223).
 
 Bug fixes and chores skip the ticket and the plan. Every PR still gets the review below.
 
@@ -204,7 +205,9 @@ Bug fixes and chores skip the ticket and the plan. Every PR still gets the revie
   before you say so.
   - The one exception is `Visual changes` on a PR that changes a screen: it passes only once
     the owner accepts the screens by turning on auto-merge ("Never", below). Say the PR is
-    ready once everything else has passed, and that the screens are the owner's last step.
+    ready once everything else has passed, and that the screens are the owner's last step. The
+    Checklist's `Screens review:` line is yours to add first: never leave `Visual changes` red
+    for want of the link.
 
 ## Issues
 

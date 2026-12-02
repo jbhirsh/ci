@@ -49,7 +49,7 @@ import { parseManifest, MANIFEST } from '../visual-shots/shots.ts';
 import type { Manifest } from '../visual-shots/shots.ts';
 import { compareShots } from './compare.ts';
 import { BOT, assetLink, parseRecord } from './record.ts';
-import { CONTEXT, fingerprint, readMark, shownAt, status } from './status.ts';
+import { CONTEXT, fingerprint, hasReviewPage, readMark, shownAt, status } from './status.ts';
 import {
   UPLOAD_LIMIT,
   allPictures,
@@ -242,6 +242,7 @@ export function reference(
 export type PullData = {
   author: { login: string; __typename: string } | null;
   headRefName: string;
+  body: string;
   autoMergeRequest: { enabledAt: string; enabledBy: { login: string } | null } | null;
 };
 
@@ -254,7 +255,7 @@ function pullFacts(io: Io, number: number) {
     `query($owner: String!, $name: String!, $number: Int!) {
         repository(owner: $owner, name: $name) {
           pullRequest(number: $number) {
-            author { login __typename } headRefName
+            author { login __typename } headRefName body
             autoMergeRequest { enabledAt enabledBy { login } }
           }
         }
@@ -271,6 +272,7 @@ function pullFacts(io: Io, number: number) {
       autoMerge: am
         ? { by: am.enabledBy?.login ?? '', at: Math.floor(Date.parse(am.enabledAt) / 1000) }
         : null,
+      reviewPage: hasReviewPage(pr.body),
     } satisfies Pull,
     headRefName: pr.headRefName,
   };

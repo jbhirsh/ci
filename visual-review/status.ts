@@ -12,8 +12,15 @@
 //   - auto-merge turned on by the owner, on the owner's own PR, after this
 //     result was first shown: the owner accepted it: success;
 //   - turned on before that: failure, until it's turned off and on again.
-// Visual review alone decides whether a screen changed. Whether the
-// description has the shared shape is the description check's job
+// A changed screen also needs the owner's review page (ci#223): on a PR that
+// isn't a bot's, the status fails until the description has a line that says
+// "screens review" and links a Claude artifact (hasReviewPage), the page of
+// the finished screens beside the approved mockups. It sits here, not in the
+// description check, because only this status knows which screens changed
+// and runs again when the description is edited. A bot's PR has no such
+// page, so it's exempt (Dependabot's and `bot/` branches too). Visual
+// review alone decides whether a screen changed; whether the description
+// has the shared shape is the description check's job
 // (pr-template/check-body.ts), never read here.
 //
 // Each result has a fingerprint, a short hash of what changed (the screens'
@@ -47,6 +54,8 @@ export type Pull = {
   bot: boolean;
   /** who turned auto-merge on and when (epoch seconds), or null when it's off */
   autoMerge: { by: string; at: number } | null;
+  /** the description has the screens review line (hasReviewPage) */
+  reviewPage: boolean;
 };
 
 export type Status = {
@@ -91,6 +100,46 @@ export function readMark(
 ): { hash: string; shown: number } | null {
   const m = /\[vr:([0-9a-f]{8})@(\d{1,12})\]$/.exec(description ?? '');
   return m ? { hash: m[1], shown: Number(m[2]) } : null;
+}
+
+/** A link to a Claude artifact, as the app and the Artifact tool give it. */
+const ARTIFACT_LINK = /(?:^|[\s(<[])https:\/\/claude\.ai\/(?:code\/)?artifact\/[\w-]+/;
+/** A line that opens with the words, checked or plain, never an unchecked box. */
+const REVIEW_WORDS = /^[\s>*_-]*(?:\[[xX]\]\s*)?[*_]*screens?[ -]review\b/i;
+
+/**
+ * The text without its HTML comments, each cut at its first `-->`; one never
+ * closed hides the rest, as GitHub shows it. Found with indexOf, not a
+ * regexp: a replace would leave `<!<!---->--` joined into a new comment, which
+ * CodeQL flags as incomplete sanitization.
+ */
+function withoutComments(text: string) {
+  let out = '';
+  let from = 0;
+  for (;;) {
+    const open = text.indexOf('<!--', from);
+    if (open === -1) return out + text.slice(from);
+    out += text.slice(from, open);
+    const close = text.indexOf('-->', open + 4);
+    if (close === -1) return out;
+    from = close + 3;
+  }
+}
+
+/**
+ * Whether a description has the screens review line (ci#223): one line that
+ * opens with "screens review" (after a bullet or a ticked box, never an
+ * unchecked one) and links a Claude artifact, outside any HTML comment or
+ * code fence, so the template's own advice can't pass it. The wording keeps
+ * the plan's own review page, also a claude.ai link, from passing by
+ * accident; whether the page shows what it should is the owner's review,
+ * not CI's.
+ */
+export function hasReviewPage(body: string | null | undefined) {
+  return withoutComments(body ?? '')
+    .replace(/```[\s\S]*?```/g, '')
+    .split('\n')
+    .some((line) => REVIEW_WORDS.test(line) && ARTIFACT_LINK.test(line));
 }
 
 /** How a failed status for want of main's shots of `base` begins. */
@@ -169,6 +218,12 @@ export function status({
   }
   const n = screens(result.screens);
   const tag = ` ${mark(result.fingerprint, shown)}`;
+  if (!pull.bot && !pull.reviewPage) {
+    return {
+      state: 'failure',
+      description: `${n} changed: add a "Screens review: <artifact link>" line (mockups vs build, with diffs)${tag}`,
+    };
+  }
   const am = pull.autoMerge;
   if (!am) return { state: 'success', description: `${n} changed: see the table${tag}` };
   const ownersOwn = !pull.bot && pull.author === owner && am.by === owner;
