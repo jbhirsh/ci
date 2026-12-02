@@ -73,6 +73,11 @@
           "why": "sift's CI is the recording, so its attach caller waits for the workflow \"CI\" (not \"PR GIFs\"), runs only for a pull_request run, and has `actions: write` on the job."
         }
       }
+    },
+    {
+      "path": ".github/workflows/claude-review.yml",
+      "source": "sync/callers/claude-review.yml",
+      "apps": ["BoardGames", "fog-and-frontier", "sift"]
     }
   ],
   "unsynced": [

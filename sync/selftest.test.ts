@@ -23,6 +23,7 @@ describe("this repo's manifest", () => {
       '.claude/settings.json',
       '.github/workflows/pr-gif.yml',
       '.github/workflows/pr-gif-attach.yml',
+      '.github/workflows/claude-review.yml',
     ]);
   });
 });
