@@ -1,4 +1,5 @@
-// Static analysis (Semgrep SAST) as a blocking PR gate and a weekly drift
+// Static analysis (Semgrep SAST), the required check `Semgrep` of each app's Code Security
+// workflow (ci#230), as a blocking PR gate and a weekly drift
 // sensor: semgrep/action.yml installs the free CLI and runs this from the
 // app's checkout. `--config auto` pulls the public registry's rulesets
 // anonymously (no SEMGREP_APP_TOKEN, no platform account), and `--error`
