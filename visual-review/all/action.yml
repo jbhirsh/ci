@@ -33,7 +33,7 @@ runs:
   using: composite
   steps:
     # The default branch, for the settings, never the PR: named outright,
-    # since pull_request_target's default ref is the PR's base branch.
+    # since a pull request event's default ref is the PR's merge commit.
     - uses: actions/checkout@v7
       with:
         ref: ${{ github.event.repository.default_branch }}

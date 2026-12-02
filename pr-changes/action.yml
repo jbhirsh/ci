@@ -13,7 +13,7 @@ description: >-
   a warning line into every slot (and a workflow warning), so no stale commit
   stays.
 
-  Run it from a workflow of its own on `pull_request_target`, types opened,
+  Run it from a workflow of its own on `pull_request`, types opened,
   reopened, synchronize and edited (edited, so a slot the author adds by hand
   is filled), in its own concurrency group `pr-changes-<repo>-<number>` with
   cancel-in-progress false. It must not share describe's group: GitHub keeps
@@ -23,12 +23,13 @@ description: >-
   a person changed it meanwhile. The job needs pull-requests write and
   contents read.
 
-  READ THIS BEFORE CHANGING THE JOB. `pull_request_target` runs the workflow
-  as it is on the app's default branch, never the PR's copy, and it may hold a
-  person's token (`token`, below). That is safe only because this action
-  never checks out or runs the PR's code: it reads the PR's commits and
-  description as data through the API. Checking out the PR in this job would
-  make it unsafe. So, in the job and in everything it runs:
+  READ THIS BEFORE CHANGING THE JOB. A same-repo PR's `pull_request` run
+  uses the PR's own copy of the workflow and holds a person's token
+  (`token`, below); a fork's PR gets no secrets. (It was `pull_request_target`
+  until GitHub blocked that event in public repositories, ci#230.) This
+  action must never check out or run the PR's code: it reads the PR's commits
+  and description as data through the API, and a checkout of the PR here
+  would hand its code the token. So, in the job and in everything it runs:
     - check out nothing (if settings are ever needed, the default branch by
       name, with `persist-credentials: false`);
     - restore and save no cache: its scope is the base branch's;
@@ -40,9 +41,9 @@ description: >-
       name), and removed from the run's environment once read; `GH_TOKEN` stays
       the Actions token for every other call;
     - an uploaded file's name comes only from its content hash and size.
-  A change to an app's workflow for it takes effect once it is on the default
-  branch. Dependabot's PRs get the token here too, which is harmless: their
-  descriptions place no slots, and bot commits are skipped.
+  A change to an app's workflow for it takes effect in the PR that makes it.
+  Dependabot's runs have a read-only token and no `token`, so the workflow
+  skips them: their descriptions place no slots, and bot commits are skipped.
 
   A run woken by the token's own edit (the upload's own, or a hand edit where
   the token is a person's) uploads only while the description has no index block of

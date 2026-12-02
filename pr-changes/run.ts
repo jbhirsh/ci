@@ -43,7 +43,7 @@
 // not be uploaded again ahead of the pairs the mark is for.
 //
 // HARD RULES for this job (action.yml says why, as it runs on
-// `pull_request_target`, with a token, for a PR it doesn't trust):
+// `pull_request`, with a token, for a PR it doesn't trust):
 //   - it checks out nothing and runs none of the PR's code: the PR is read as
 //     data through the API;
 //   - UPLOAD_TOKEN reaches only the `gh … --attach` call and the one final

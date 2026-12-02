@@ -361,6 +361,15 @@ describe('ownEdit', () => {
       { kind: 'pr', number: 5, run: 4 },
     ]);
   });
+
+  it('treats a pull_request event as the pull_request_target one it replaced (ci#230)', () => {
+    const pr = { number: 5, state: 'open', head: { sha: HEAD, repo: own }, base: { ref: 'main' } };
+    const routes = { [runs(HEAD)]: { workflow_runs: [{ id: 4 }] } };
+    const theirs = { ...edit(before, 'x'), pull_request: { ...pr, body: 'x' } };
+    expect(targets(event(theirs, routes, 'pull_request'))).toEqual([
+      { kind: 'pr', number: 5, run: 4 },
+    ]);
+  });
 });
 
 describe('downloadShots and mockupIssue', () => {

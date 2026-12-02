@@ -2,9 +2,14 @@ name: PR
 
 # The row a PR's checks list shows for visual review (ci#64, ci#230): "PR /
 # Screens Check". It runs when a person edits the description or turns
-# auto-merge on or off, as pull_request_target, so always the default
-# branch's copy of this file, and never checks out or runs the PR's code:
-# the action reads the screenshots as bytes from the runs' artifacts. The
+# auto-merge on or off, as pull_request (not pull_request_target, which
+# GitHub blocks in public repositories by default, ci#230): a same-repo PR
+# runs its own copy of this file with BOT_PR_TOKEN, a fork's PR gets no
+# secrets, and a Dependabot-triggered run is skipped (read-only token, no
+# secret; the reviews that follow a screenshot run are visual-review.yml's).
+# It never checks out or runs the PR's code: the action reads the
+# screenshots as bytes from the runs' artifacts. A PR with a merge conflict
+# starts no pull_request run. The
 # reviews that follow a screenshot run (workflow_run) are visual-review.yml's,
 # in a workflow of another name, so they show no row.
 #
@@ -19,7 +24,7 @@ name: PR
 # This is the canonical copy every app holds (sync/manifest.json); change it
 # in jbhirsh/ci, never in an app.
 on:
-  pull_request_target:
+  pull_request:
     types: [edited, auto_merge_enabled, auto_merge_disabled]
 
 permissions: {}
@@ -27,6 +32,7 @@ permissions: {}
 jobs:
   screens:
     name: Screens Check
+    if: github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
