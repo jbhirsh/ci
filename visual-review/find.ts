@@ -11,7 +11,7 @@
 //         main's shots of that commit, and every mockup run built on it;
 //       a mockup (a run by hand on main whose manifest names its issue):
 //         its review;
-//   - another workflow finished on a PR (the GIF bot's), a person edited
+//   - the GIF bot (pr-gif.yml) finished on a PR, a person edited
 //     the description, or auto-merge was turned on or off
 //     (pull_request_target): the PR's review again, from its newest
 //     finished screenshot run, since its pictures or auto-merge changed.
@@ -199,6 +199,10 @@ export function targets({
     }
     // A PR into another branch has no main shots to compare with.
     if (found.pull.base?.ref !== main) return [];
+    // Other than the screenshot workflow, only the GIF bot's finished run
+    // changes a PR's pictures: the PR's other workflows (the description and
+    // revision checks, named PR as the GIF bot is) call for nothing.
+    if (!ours && !(run.path ?? '').includes('/pr-gif.yml')) return [];
     return ours
       ? [{ kind: 'pr', number: found.pull.number, run: run.id }]
       : forPr(found.pull.number, run.head_sha);

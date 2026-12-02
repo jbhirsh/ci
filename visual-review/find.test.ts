@@ -68,6 +68,26 @@ describe('targets', () => {
     expect(got).toEqual([{ kind: 'pr', number: 5, run: 9 }]);
   });
 
+  it("ignores the PR's other workflows, which share the GIF bot's name (PR) and call for nothing", () => {
+    for (const path of [
+      '.github/workflows/pr-description.yml',
+      '.github/workflows/pr-changes.yml',
+      '.github/workflows/pr-screens.yml',
+    ]) {
+      expect(
+        targets(
+          event(wr({ path }), {
+            [pulls]: [
+              { number: 5, state: 'open', head: { sha: HEAD, repo: own }, base: { ref: 'main' } },
+            ],
+            [runs(HEAD)]: { workflow_runs: [{ id: 9 }] },
+          }),
+        ),
+        path,
+      ).toEqual([]);
+    }
+  });
+
   it('finds nothing for a fork, a moved head, or before any screenshot run', () => {
     expect(
       targets(
