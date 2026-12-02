@@ -1,12 +1,16 @@
 # Fills each change's title, commit and files in a PR's description, with the
 # line counts as small coloured pictures (jbhirsh/ci#79, jbhirsh/ci#100): the
 # caller this repo and every app hold (jbhirsh/ci's CONTRIBUTING.md, "PR
-# changes", says why each part is the way it is). It runs on
-# pull_request_target, so always the default branch's copy of this file, and
-# holds BOT_PR_TOKEN (attaching a picture needs a person's token): safe because
-# the job checks out and runs nothing from the PR. Keep it so. Its own
-# concurrency group, not another workflow's: GitHub keeps one pending run per
-# group.
+# changes", says why each part is the way it is). It runs on pull_request,
+# not pull_request_target (GitHub blocks that event in public repositories by
+# default, ci#230), so a same-repo PR runs its own copy of this file with
+# BOT_PR_TOKEN (attaching a picture needs a person's token) and a fork's PR
+# gets no secrets: its counts are plain text. The job checks out and runs
+# nothing from the PR: keep it so. A Dependabot run has a read-only token and
+# no BOT_PR_TOKEN, and its descriptions place no slots, so it is skipped. Its
+# own concurrency group, not another workflow's: GitHub keeps one pending run
+# per group. A PR with a merge conflict starts no pull_request run, so it
+# gets no revision check until the conflict is fixed.
 #
 # Its row on a PR is "PR / Revision Check" (the workflow is named PR, as are the
 # description check, the GIFs and the screens check: ci#230).
@@ -16,7 +20,7 @@
 name: PR
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize, edited]
 
 permissions:
@@ -30,6 +34,7 @@ concurrency:
 jobs:
   pr-changes:
     name: Revision Check
+    if: github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

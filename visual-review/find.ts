@@ -13,7 +13,7 @@
 //         its review;
 //   - the GIF bot (pr-gif.yml) finished on a PR, a person edited
 //     the description, or auto-merge was turned on or off
-//     (pull_request_target): the PR's review again, from its newest
+//     (pull_request, or pull_request_target in an app not yet moved): the PR's review again, from its newest
 //     finished screenshot run, since its pictures or auto-merge changed.
 //     An edit that changed only the contents of visual review's own block
 //     and slots is the attach job's upload (ci#144) and calls for nothing
@@ -91,7 +91,7 @@ export function downloadShots({
 }
 
 /**
- * Whether a pull_request_target event is an edit of the description that
+ * Whether a pull_request (or pull_request_target) event is an edit of the description that
  * changed only the contents of visual review's block and slots (record.ts):
  * the attach job's own upload. A retarget, a title edit, a slot added or
  * removed, or any change to the rest still calls for a review.
@@ -179,7 +179,7 @@ export function targets({
     return [{ kind: 'pr' as const, number, run }];
   };
 
-  if (name === 'pull_request_target') {
+  if (name === 'pull_request_target' || name === 'pull_request') {
     const pr = payload.pull_request as Pull;
     if (pr.state !== 'open' || pr.head.repo?.full_name !== repo || pr.base?.ref !== main) return [];
     if (ownEdit(payload)) {

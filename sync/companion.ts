@@ -1,6 +1,6 @@
 // A companion (manifest.ts) is a key a synced file needs in the app's
 // `.github/ci.json`: `autofix.exempt["PR changes"]` for a workflow on
-// `pull_request_target`, which the app's autofix check otherwise fails. The
+// `pull_request` or `pull_request_target`, which the app's autofix check otherwise fails. The
 // sync sets it only when it adds the file, in the same commit, and never
 // overwrites a key the app holds. Here:
 //

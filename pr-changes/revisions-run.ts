@@ -33,7 +33,7 @@
 //     (3 attempts), and skipped if the PR's head moved on meanwhile: the run
 //     for the newer head writes its revision.
 //
-// HARD RULES (the job runs on `pull_request_target` with a person's token):
+// HARD RULES (the job runs on `pull_request` with a person's token):
 //   - it checks out nothing and runs none of the PR's code: the PR is data;
 //   - UPLOAD_TOKEN is taken out of the environment on start and reaches only
 //     the one PATCH whose body this tool built; every other call uses GH_TOKEN;
