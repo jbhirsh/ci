@@ -101,8 +101,32 @@ export const MANIFEST = 'pr-gif.json';
 /** The most a manifest may weigh: a few hundred scenario names. */
 export const MANIFEST_MAX_BYTES = 64 * 1024;
 
-/** pr-gif.yml's record job, as a caller's run names it ("gif / Record the GIFs"). */
+/**
+ * The record job, as a run names it: "gif / Record the GIFs" (a caller of the reusable pr-gif.yml), or
+ * "Record and Attach GIFs" (a caller's own job, ci#230), whose step "Record the GIFs" runs only
+ * when there is something to record.
+ */
 const RECORD_JOB = /(^|\/ )Record the GIFs$/;
+const OWN_JOB = /^Record and Attach GIFs$/;
+const RECORD_STEP = 'Record the GIFs';
+
+/** Whether a run's jobs recorded: the reusable's record job ran, or the caller's record step did. */
+export function recordedBy(
+  jobs: {
+    name: string;
+    conclusion: string | null;
+    steps?: { name: string; conclusion: string | null }[];
+  }[],
+) {
+  return jobs.some(
+    (job) =>
+      (RECORD_JOB.test(job.name) && job.conclusion !== 'skipped') ||
+      (OWN_JOB.test(job.name) &&
+        (job.steps ?? []).some(
+          (step) => step.name === RECORD_STEP && step.conclusion !== 'skipped',
+        )),
+  );
+}
 
 /** The commit status the automatic runs set on the PR's head. */
 export const STATUS_CONTEXT = 'PR GIFs';
@@ -759,11 +783,13 @@ function checkStep(
   // A web app's run says whether it recorded: its record job ran.
   const recorded =
     settings.source === 'web' &&
-    (
-      JSON.parse(api([`repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`])) as {
-        jobs: { name: string; conclusion: string | null }[];
-      }
-    ).jobs.some((job) => RECORD_JOB.test(job.name) && job.conclusion !== 'skipped');
+    recordedBy(
+      (
+        JSON.parse(api([`repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`])) as {
+          jobs: Parameters<typeof recordedBy>[0];
+        }
+      ).jobs,
+    );
   const verdict = checkRun({ run, pull, repo, fork, changed, source: settings.source, recorded });
   log(`pr-gif: ${verdict.why}`);
   const server = env.GITHUB_SERVER_URL ?? 'https://github.com';

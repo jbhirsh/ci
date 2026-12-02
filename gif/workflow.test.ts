@@ -21,6 +21,7 @@ import {
   parseInputs,
   parseNameStatus,
   readManifest,
+  recordedBy,
   recordRuns,
   screenRun,
   writeManifest,
@@ -964,5 +965,28 @@ describe('automaticChange', () => {
     expect(automaticChange({ scenarios: [], failed: [], keep: [], head, runUrl: 'u' })(body)).toBe(
       '',
     );
+  });
+});
+
+describe('recordedBy', () => {
+  it("reads the reusable workflow's record job, or the caller's own record step", () => {
+    expect(recordedBy([{ name: 'gif / Record the GIFs', conclusion: 'success' }])).toBe(true);
+    expect(recordedBy([{ name: 'gif / Record the GIFs', conclusion: 'skipped' }])).toBe(false);
+    const own = (conclusion: string | null) => [
+      {
+        name: 'Record and Attach GIFs',
+        conclusion: 'success',
+        steps: [
+          { name: 'Which scenarios changed', conclusion: 'success' },
+          { name: 'Record the GIFs', conclusion },
+        ],
+      },
+    ];
+    expect(recordedBy(own('success'))).toBe(true);
+    expect(recordedBy(own('failure'))).toBe(true);
+    // A PR that changes no scenario: the job runs, its record step is skipped.
+    expect(recordedBy(own('skipped'))).toBe(false);
+    expect(recordedBy([{ name: 'Record and Attach GIFs', conclusion: 'success' }])).toBe(false);
+    expect(recordedBy([{ name: 'Other', conclusion: 'success' }])).toBe(false);
   });
 });

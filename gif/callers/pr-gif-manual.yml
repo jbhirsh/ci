@@ -1,0 +1,47 @@
+# The caller a web app copies to .github/workflows/pr-gif-manual.yml (ci#230):
+# PR GIFs by hand, the fallback to pr-gif.yml's automatic recording. Run it
+# from Actions (PR GIFs by hand, Run workflow) or through the Actions API
+# with the PR's number and any scenario files committed on its branch, side
+# by side or after only; that run attaches its own GIFs, with BOT_PR_TOKEN,
+# which only a run by hand holds. Only for a PR whose code you'd run. A
+# separate workflow, so a PR's checks list shows nothing of it: a run by hand
+# is no check. lint/actions.ts holds every copy to gif-callers.ts's rules.
+name: PR GIFs by hand
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: The PR's number
+        required: true
+        type: number
+      scenarios:
+        description: Paths from the repo's root, space-separated (a scenario file)
+        required: true
+        type: string
+      side-by-side:
+        description: One labelled GIF of before and after side by side
+        type: boolean
+        default: false
+      after-only:
+        description: Only "after", for a screen main doesn't have
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  gif:
+    permissions:
+      contents: read
+    uses: jbhirsh/ci/.github/workflows/pr-gif.yml@main
+    with:
+      pr: ${{ inputs.pr }}
+      scenarios: ${{ inputs.scenarios }}
+      side-by-side: ${{ inputs.side-by-side == true }}
+      after-only: ${{ inputs.after-only == true }}
+    secrets:
+      # A person's fine-grained token (Contents and Pull requests write):
+      # GitHub refuses the Actions token for attachments. Only this run by
+      # hand holds it, never a pull_request run, whose code is the PR's.
+      bot-token: ${{ secrets.BOT_PR_TOKEN }}

@@ -20,6 +20,10 @@
 //                workflow_dispatch, that is `github.event_name ==
 //                'workflow_dispatch' && secrets.BOT_PR_TOKEN || ''`, unless
 //                the workflow runs only by hand
+//   recorder     a job that runs `jbhirsh/ci/gif/record` (a PR's recording, its steps in the
+//                app's own workflow) names no secret anywhere, asks for nothing past
+//                `contents: read`, and its workflow has no `pull_request_target` trigger: it
+//                runs the PR's code (ci#230)
 //   attach       woken by `workflow_run` and nothing else (a branch's copy
 //                of the file would run with the token) of a workflow of the
 //                app (every name in `workflows:` is one: a workflow with no
@@ -149,6 +153,41 @@ function lintJob(
   return errors;
 }
 
+/** Whether a job's steps run jbhirsh/ci's recorder, the PR's code. */
+const runsRecorder = (job: Doc) =>
+  Array.isArray(job.steps) &&
+  job.steps.some((step) => /^jbhirsh\/ci\/gif\/record@/i.test(String((step as Doc)?.uses)));
+
+/**
+ * Problems in a job that records a PR's GIFs in its own steps: it runs the PR's code, so it
+ * may hold no secret and nothing past `contents: read`.
+ *
+ * @param where
+ * @param job
+ * @param doc the whole workflow
+ */
+function lintRecorder(where: string, job: Doc, doc: Doc): string[] {
+  const errors: string[] = [];
+  if (triggers(doc).has('pull_request_target')) {
+    errors.push(`${where}: pull_request_target runs with secrets in the PR's reach: never`);
+  }
+  const permissions = isObject(job.permissions) ? (job.permissions as Doc) : {};
+  for (const [name, level] of Object.entries(permissions)) {
+    if (name !== 'contents' || level !== 'read') {
+      errors.push(
+        `${where}: permission \`${name}: ${String(level)}\` isn't allowed on the recording job, which runs the PR's code`,
+      );
+    }
+  }
+  if (permissions.contents !== 'read') {
+    errors.push(`${where}: the recording job needs \`contents: read\``);
+  }
+  if (/\bsecrets\b/.test(JSON.stringify(job))) {
+    errors.push(`${where}: the recording job names a secret, and it runs the PR's code`);
+  }
+  return errors;
+}
+
 /**
  * Problems in an app workflow's calls of the PR GIF workflows.
  *
@@ -165,6 +204,9 @@ export function lintGifCallers(
   const errors: string[] = [];
   for (const [id, raw] of Object.entries(jobs)) {
     const job = isObject(raw) ? (raw as Doc) : {};
+    // The reusable workflows run it too, with what their caller grants.
+    if (runsRecorder(job) && !triggers(doc).has('workflow_call'))
+      errors.push(...lintRecorder(`${file}: job ${id}`, job, doc));
     const local = /^\.\/\.github\/workflows\/(pr-gif|pr-gif-attach)\.yml$/i.exec(String(job.uses));
     if (local) {
       errors.push(
