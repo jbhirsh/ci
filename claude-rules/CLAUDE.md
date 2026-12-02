@@ -204,16 +204,26 @@ Bug fixes and chores skip the ticket and the plan. Every PR still gets the revie
 - **While a PR waits on CI or auto-merge, keep working.** Wait in the foreground (a long
   timeout), not by ending your turn, since an ended turn files the thread under "ready for
   review" and reads as needing the owner when it doesn't. End the turn when the PR has merged,
-  or when something only the owner can do is left.
-- **Only call a PR ready for review when it passes everything.** Every check has finished and
-  passed, the GIF and eval runs included, and it has no conflicts. Until then it stays a draft
-  and you say nothing to the owner about it being ready. Look at the checks again right
-  before you say so.
+  or when something only the owner can do is left (a ready PR still waiting on its checks is
+  not that).
+- **Mark a PR ready for review yourself, once it has passed everything a draft runs.** No one
+  else does it.
+  1. Wait until every check on the draft has finished and passed, and it has no conflicts.
+  2. Add the `claude-review` label: Claude Review skips a draft until then
+     ([ci#228](https://github.com/jbhirsh/ci/issues/228)). Read the result of the run that
+     label started, by its id: the check's name is green on a skipped push too.
+  3. Once that review has passed, mark the PR ready with the session's ready-for-review call,
+     without asking.
+  4. Marking it ready starts a second review and the checks that skip a draft (the eval, the
+     GIFs). Stay on the PR and fix what they find. Say nothing to the owner about it being
+     ready until all of them have passed, and look at the checks again right before you say
+     so.
   - The one exception is `Visual changes` on a PR that changes a screen: it passes only once
-    the owner accepts the screens by turning on auto-merge ("Never", below). Say the PR is
-    ready once everything else has passed, and that the screens are the owner's last step. The
-    Checklist's `Screens review:` line is yours to add first: never leave `Visual changes` red
-    for want of the link.
+    the owner accepts the screens by turning on auto-merge ("Never", below), which GitHub
+    can't do on a draft. Mark the PR ready without it, say it is ready once everything else
+    has passed, and that the screens are the owner's last step. The Checklist's
+    `Screens review:` line is yours to add first: never leave `Visual changes` red for want
+    of the link.
 
 ## Issues
 
