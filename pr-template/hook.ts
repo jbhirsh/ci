@@ -1,0 +1,404 @@
+// A Claude Code `PreToolUse` hook (ci#227): holds a PR's description to the
+// shared shape before the agent creates the PR, edits its description or
+// pushes its branch, so that CI's `PR description` check is green the first
+// time it runs. The apps carry it in `.claude/settings.json` (the sync's
+// `sync/claude/settings.json`); it runs `node pr-template/hook.ts` from the
+// ci clone the session setup makes, which `~/.claude/rules/jbhirsh-ci.md`
+// points into.
+//
+// It reads the hook's JSON from stdin and, for a Bash command, looks at:
+//   - `gh api … repos/O/R/pulls` that creates a PR, and `-X PATCH
+//     …/pulls/N` or `…/issues/N` that edits one (an issue's description is
+//     left alone: it asks GitHub whether N is a PR): the body is checked with
+//     `bodyProblems`, as CI does, naming the checkout's HEAD;
+//   - `git push` of the checked-out branch, plain or with a remote and `HEAD`
+//     or the branch's name, when the branch has an open PR: the PR's live
+//     description must already name the commit going out (describe.ts writes
+//     it before the push), so CI's first run on the push passes.
+// A failed check blocks with exit code 2 and says how to fix it on stderr.
+//
+// It allows, saying nothing is wrong, whatever it can't tell, and leaves it
+// to CI: a body it can't read (a variable, a `$(…)` other than `$(cat file)`, a
+// missing file), a push of any other refspec, a branch with no PR, a PR of
+// another branch than the checkout's or whose head the checkout hasn't
+// pulled, and any error of its own. It runs `git` and `gh` in the session's
+// directory, not one a command `cd`s to first. A push in the same command as a
+// commit, rebase or merge can't know the HEAD that will go out, so its
+// description is checked for shape only. Only a Claude session runs it: CI
+// stays the check for everything else.
+
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { ghApi } from '../lib/comment.ts';
+import { bodyProblems } from './body.ts';
+import { findPull, repoOf, sh } from './describe.ts';
+import type { Api } from '../lib/comment.ts';
+import type { Sh } from './describe.ts';
+
+export type Deps = {
+  sh: Sh;
+  api: Api;
+  /** a file's text, or null when it can't be read */
+  read: (file: string) => string | null;
+};
+
+/**
+ * The words of a command line, with its quotes taken off. A word that the
+ * shell would expand (`$`, a backtick) is marked, since its value is unknown.
+ *
+ * @param text
+ */
+export function words(text: string): { text: string; dynamic: boolean }[] {
+  const out: { text: string; dynamic: boolean }[] = [];
+  let word = '';
+  let live = false;
+  let dynamic = false;
+  let quote: '"' | "'" | null = null;
+  const end = () => {
+    if (live) out.push({ text: word, dynamic });
+    word = '';
+    live = false;
+    dynamic = false;
+  };
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quote === "'") {
+      if (c === "'") quote = null;
+      else word += c;
+    } else if (quote === '"') {
+      if (c === '"') quote = null;
+      else if (c === '\\' && /["\\$`]/.test(text[i + 1] ?? '')) word += text[++i];
+      else {
+        if (c === '$' || c === '`') dynamic = true;
+        word += c;
+      }
+    } else if (c === "'" || c === '"') {
+      quote = c;
+      live = true;
+    } else if (c === '\\' && text[i + 1] === '\n') {
+      // A line continuation is no character at all.
+      i++;
+    } else if (c === '\\' && i + 1 < text.length) {
+      word += text[++i];
+      live = true;
+    } else if (/\s/.test(c)) {
+      end();
+    } else {
+      if (c === '$' || c === '`') dynamic = true;
+      word += c;
+      live = true;
+    }
+  }
+  end();
+  return out;
+}
+
+/** What a command line holds: its simple commands, and the text of its first heredoc. */
+export function split(command: string): { commands: string[]; heredoc: string | null } {
+  let heredoc: string | null = null;
+  const rest = command.replace(
+    /<<-?[ \t]*(['"]?)([A-Za-z_]\w*)\1[^\n]*\n([\s\S]*?)\n[ \t]*\2[ \t]*(?=\n|$)/g,
+    (_m, _q, _tag, text: string) => {
+      heredoc ??= text;
+      return '';
+    },
+  );
+  // Outside quotes, `&&`, `||`, `;`, `|` and a newline end a command.
+  const commands: string[] = [];
+  let quote: string | null = null;
+  let current = '';
+  for (let i = 0; i < rest.length; i++) {
+    const c = rest[i];
+    if (quote !== null) {
+      if (c === '\\' && quote === '"') {
+        current += c + (rest[++i] ?? '');
+        continue;
+      }
+      if (c === quote) quote = null;
+      current += c;
+      continue;
+    }
+    if (c === "'" || c === '"') quote = c;
+    if (c === '\\') {
+      current += c + (rest[++i] ?? '');
+      continue;
+    }
+    if (c === ';' || c === '\n' || c === '|' || (c === '&' && rest[i + 1] === '&')) {
+      if (c === '&' || (c === '|' && rest[i + 1] === '|')) i++;
+      commands.push(current);
+      current = '';
+      continue;
+    }
+    current += c;
+  }
+  commands.push(current);
+  return { commands: commands.map((c) => c.trim()).filter((c) => c !== ''), heredoc };
+}
+
+/** What a `gh api` call does to a PR. */
+export type Call = {
+  kind: 'create' | 'edit';
+  repo: string;
+  /** the PR's number, for an edit */
+  number: number | null;
+  /** the `head` of a create */
+  head: string | null;
+  /** the description, or null when it can't be read */
+  body: string | null;
+};
+
+/**
+ * The PR a `gh api` command creates or edits, if it does.
+ *
+ * @param command one simple command
+ * @param heredoc the text a heredoc gave it
+ * @param read
+ */
+export function apiCall(command: string, heredoc: string | null, read: Deps['read']): Call | null {
+  const w = words(command);
+  if (w[0]?.text !== 'gh' || w[1]?.text !== 'api') return null;
+  let method: string | null = null;
+  let route: string | null = null;
+  let input: { text: string; dynamic: boolean } | null = null;
+  const fields = new Map<string, { value: string; dynamic: boolean; raw: boolean }>();
+  for (let i = 2; i < w.length; i++) {
+    const t = w[i].text;
+    const value = w[i + 1];
+    if (/^(-X|--method)$/.test(t) && value) {
+      method = value.text.toUpperCase();
+      i++;
+    } else if (/^-X./.test(t)) {
+      method = t.slice(2).toUpperCase();
+    } else if (/^--method=./.test(t)) {
+      method = t.slice(9).toUpperCase();
+    } else if (/^(-f|--raw-field|-F|--field)$/.test(t) && value) {
+      const eq = value.text.indexOf('=');
+      if (eq > 0) {
+        fields.set(value.text.slice(0, eq), {
+          value: value.text.slice(eq + 1),
+          dynamic: value.dynamic,
+          raw: t === '-f' || t === '--raw-field',
+        });
+      }
+      i++;
+    } else if (t === '--input' && value) {
+      input = value;
+      i++;
+    } else if (/^(-H|--header|--jq|-q|--template|-t|--cache|--hostname)$/.test(t)) {
+      i++;
+    } else if (!t.startsWith('-') && route === null) {
+      route = t;
+    }
+  }
+  if (route === null) return null;
+  route = route.replace(/^\/+/, '').replace(/\?.*$/, '');
+  const verb = method ?? (fields.size > 0 || input !== null ? 'POST' : 'GET');
+  const m = /^repos\/([^/]+\/[^/]+)\/(pulls|issues)(?:\/(\d+))?$/.exec(route);
+  if (!m) return null;
+  const [, repo, collection, n] = m;
+  const kind =
+    verb === 'POST' && collection === 'pulls' && n === undefined
+      ? 'create'
+      : verb === 'PATCH' && n !== undefined
+        ? 'edit'
+        : null;
+  if (kind === null) return null;
+  const number = n === undefined ? null : Number(n);
+  const head = fields.get('head');
+  let body: string | null = null;
+  const field = fields.get('body');
+  const cat = field && /^\$\(cat\s+([^\s$`;&|()<>]+)\)$/.exec(field.value);
+  if (field && cat) {
+    // `body="$(cat file)"`, the usual way to send a file through -f.
+    body = read(cat[1]);
+  } else if (field && !field.dynamic) {
+    const file = !field.raw && field.value.startsWith('@') ? field.value.slice(1) : null;
+    body = file === null ? field.value : file === '-' ? heredoc : read(file);
+  } else if (input !== null && !input.dynamic) {
+    const text = input.text === '-' ? heredoc : read(input.text);
+    try {
+      const parsed = text === null ? null : (JSON.parse(text) as { body?: unknown });
+      if (typeof parsed?.body === 'string') body = parsed.body;
+    } catch {
+      body = null;
+    }
+  }
+  return { kind, repo, number, head: head && !head.dynamic ? head.value : null, body };
+}
+
+/** The branch a `git push` sends, when it is the plain case, else null. */
+export function pushOf(command: string): { branch: string | null } | null {
+  const w = words(command).map((x) => x.text);
+  if (w[0] !== 'git') return null;
+  const at = w.indexOf('push');
+  if (at === -1 || w.slice(1, at).some((x) => !x.startsWith('-'))) return null;
+  const takes = new Set(['-o', '--push-option', '--repo', '--receive-pack', '--exec']);
+  const positional: string[] = [];
+  for (let i = at + 1; i < w.length; i++) {
+    if (takes.has(w[i])) i++;
+    else if (/^--(delete|tags|mirror|all|prune)$|^-d$/.test(w[i])) return { branch: null };
+    else if (!w[i].startsWith('-')) positional.push(w[i]);
+  }
+  if (positional.length > 2) return { branch: null };
+  const ref = positional[1];
+  if (ref === undefined || ref === 'HEAD') return { branch: '' };
+  return /^[\w./-]+$/.test(ref) && !ref.startsWith('+') ? { branch: ref } : { branch: null };
+}
+
+const MOVES_HEAD =
+  /\bgit\s+(?:-\S+\s+)*(commit|rebase|merge|reset|cherry-pick|am|pull|checkout|switch|revert)\b/;
+
+/**
+ * Why a command is not to run, or null.
+ *
+ * @param command a Bash command line
+ * @param deps
+ */
+export function verdict(command: string, deps: Deps): string | null {
+  const { commands, heredoc } = split(command);
+  let moves = false;
+  for (const one of commands) {
+    if (MOVES_HEAD.test(one)) moves = true;
+    const call = apiCall(one, heredoc, deps.read);
+    if (call?.body != null) {
+      const found = checkCall({ ...call, body: call.body }, deps);
+      if (found) return found;
+      continue;
+    }
+    const push = pushOf(one);
+    if (push && push.branch !== null) {
+      const found = checkPush(push.branch, moves, deps);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+/**
+ * Whether the PR's head on GitHub is HEAD or behind it. When the branch is behind GitHub (a bot
+ * or "Update branch" moved the PR) a description can't be held to this checkout's HEAD: it has
+ * to be pulled first.
+ *
+ * @param deps
+ * @param sha the PR's head
+ */
+function reaches(deps: Deps, sha: string): boolean {
+  try {
+    deps.sh('git', ['merge-base', '--is-ancestor', sha, 'HEAD']);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const head = (deps: Deps) => deps.sh('git', ['rev-parse', 'HEAD']).trim();
+const branchOf = (deps: Deps) => deps.sh('git', ['rev-parse', '--abbrev-ref', 'HEAD']).trim();
+const repoHere = (deps: Deps) => repoOf(deps.sh('git', ['config', '--get', 'remote.origin.url']));
+
+/**
+ * What is wrong with the body of a create or an edit, or null.
+ *
+ * @param call
+ * @param deps
+ */
+function checkCall(call: Call & { body: string }, deps: Deps): string | null {
+  const branch = branchOf(deps);
+  if (repoHere(deps) !== call.repo) return null;
+  let pushed = false;
+  if (call.kind === 'create') {
+    if (call.head !== null && call.head !== branch) return null;
+  } else {
+    // An issue's description is not a PR's: ask which this is.
+    let pr: { head: { ref: string; sha: string } };
+    try {
+      pr = deps.api('GET', `repos/${call.repo}/pulls/${call.number}`) as typeof pr;
+    } catch {
+      return null;
+    }
+    if (pr.head.ref !== branch || !reaches(deps, pr.head.sha)) return null;
+    pushed = pr.head.sha !== head(deps);
+  }
+  return problems(call.body, head(deps), pushed, `the description you are sending`);
+}
+
+/**
+ * What is wrong with the live description of the PR a push would update, or null.
+ *
+ * @param named the refspec's branch, or '' for HEAD
+ * @param moves the command changes HEAD before the push
+ * @param deps
+ */
+function checkPush(named: string, moves: boolean, deps: Deps): string | null {
+  const branch = branchOf(deps);
+  if (branch === 'HEAD' || (named !== '' && named !== branch)) return null;
+  const repo = repoHere(deps);
+  if (repo === null) return null;
+  const pull = findPull(deps.api, repo, branch);
+  if (pull === null) return null;
+  const here = head(deps);
+  if ((pull.head === here && !moves) || !reaches(deps, pull.head)) return null;
+  const live = (deps.api('GET', `repos/${repo}/pulls/${pull.number}`) as { body: string | null })
+    .body;
+  // A commit in the same command isn't known yet: only the shape can be held to.
+  return problems(live ?? '', moves ? undefined : here, true, "the PR's description");
+}
+
+/**
+ * The block message for a description, or null when it passes.
+ *
+ * @param body
+ * @param at the HEAD the current Revisions row must name
+ * @param pushed whether the next push moves the PR's head
+ * @param what words for the message
+ */
+function problems(body: string, at: string | undefined, pushed: boolean, what: string) {
+  const found = bodyProblems(body, at, { pushed });
+  if (found.length === 0) return null;
+  const clone = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  return [
+    `PR description: ${what} isn't in the shared shape yet, so CI's check would fail it:`,
+    ...found.map((p) => `  - ${p}`),
+    `Write the generated parts with \`node ${clone}/pr-template/describe.ts <body file>\` (after the commit, before the push), then fill in the words it lists, and run this again.`,
+  ].join('\n');
+}
+
+const real: Deps = {
+  sh,
+  api: ghApi,
+  read: (file) => {
+    try {
+      return readFileSync(file, 'utf8');
+    } catch {
+      return null;
+    }
+  },
+};
+
+/**
+ * The hook's exit code and message for the JSON Claude Code sends on stdin.
+ *
+ * @param input
+ * @param deps
+ */
+export function run(input: string, deps: Deps = real): { code: number; message: string } {
+  try {
+    const event = JSON.parse(input) as { tool_name?: string; tool_input?: { command?: unknown } };
+    const command = event.tool_input?.command;
+    if (event.tool_name !== 'Bash' || typeof command !== 'string') return { code: 0, message: '' };
+    const why = verdict(command, deps);
+    return why === null ? { code: 0, message: '' } : { code: 2, message: why };
+  } catch (error) {
+    // A failure of its own never blocks: CI is the check.
+    return {
+      code: 0,
+      message: `PR description hook skipped: ${error instanceof Error ? error.message : String(error)}`,
+    };
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const { code, message } = run(readFileSync(0, 'utf8'));
+  if (message !== '') console.error(message);
+  process.exitCode = code;
+}

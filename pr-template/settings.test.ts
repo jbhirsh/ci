@@ -1,0 +1,85 @@
+// The hook's settings file, which the sync carries into each app as
+// `.claude/settings.json` (sync/manifest.json): it must parse, name the hook
+// for Bash, run it from the ci clone the user rules point into, and never
+// block when it can't find it.
+
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { CI_ROOT, loadManifest } from '../sync/manifest.ts';
+
+const SOURCE = 'sync/claude/settings.json';
+const text = (file: string) => readFileSync(path.join(CI_ROOT, file), 'utf8');
+const settings = JSON.parse(text(SOURCE)) as {
+  hooks: { PreToolUse: { matcher: string; hooks: { type: string; command: string }[] }[] };
+};
+const [entry] = settings.hooks.PreToolUse;
+
+/** A home whose user rules link to this clone, or to nothing. */
+function home(linked: boolean) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'home-'));
+  mkdirSync(path.join(dir, '.claude', 'rules'), { recursive: true });
+  if (linked) {
+    symlinkSync(
+      path.join(CI_ROOT, 'claude-rules', 'CLAUDE.md'),
+      path.join(dir, '.claude', 'rules', 'jbhirsh-ci.md'),
+    );
+  }
+  return dir;
+}
+
+/** A checkout of o/r on branch `feature`. */
+function checkout() {
+  const dir = mkdtempSync(path.join(tmpdir(), 'checkout-'));
+  const git = (...args: string[]) =>
+    spawnSync('git', args, { cwd: dir, env: { PATH: process.env.PATH ?? '' } });
+  git('init', '-q', '-b', 'feature');
+  git('remote', 'add', 'origin', 'https://github.com/o/r.git');
+  git('-c', 'user.name=D', '-c', 'user.email=d@e.f', 'commit', '-q', '--allow-empty', '-m', 'x');
+  return dir;
+}
+
+/** Runs the hook's command as Claude Code would, with `command` as the Bash call. */
+function hook(command: string, { linked = true } = {}) {
+  const input = JSON.stringify({ tool_name: 'Bash', tool_input: { command } });
+  return spawnSync('bash', ['-c', entry.hooks[0].command], {
+    input,
+    cwd: checkout(),
+    encoding: 'utf8',
+    env: { PATH: process.env.PATH ?? '', HOME: home(linked) },
+  });
+}
+
+describe('the hook settings', () => {
+  it('hooks Bash with one command, and the file is the same here and in the sync', () => {
+    expect(settings.hooks.PreToolUse).toHaveLength(1);
+    expect(entry.matcher).toBe('Bash');
+    expect(entry.hooks).toHaveLength(1);
+    expect(entry.hooks[0].type).toBe('command');
+    expect(text('.claude/settings.json')).toBe(text(SOURCE));
+  });
+
+  it('is synced into every app, byte for byte', () => {
+    const synced = loadManifest().files.find((f) => f.path === '.claude/settings.json');
+    expect(synced?.source).toBe(SOURCE);
+    expect(synced?.apps).toEqual(['BoardGames', 'fog-and-frontier', 'sift']);
+    expect(synced?.variants).toEqual({});
+  });
+
+  it('runs the ci clone the user rules link to: a bad description is blocked, anything else passes', () => {
+    const blocked = hook("gh api repos/o/r/pulls -f head=feature -f body='Only this'");
+    expect(blocked.status).toBe(2);
+    expect(blocked.stderr).toContain('add the heading `## Changes`');
+    expect(hook('ls').status).toBe(0);
+  });
+
+  it("allows everything when the user rules aren't linked to a clone", () => {
+    const out = hook("gh api repos/o/r/pulls -f head=feature -f body='Only this'", {
+      linked: false,
+    });
+    expect(out.status).toBe(0);
+    expect(out.stderr).toBe('');
+  });
+});
