@@ -11,7 +11,9 @@ description: >-
   true` (an edit's run, which carries the fresh description, must supersede the
   run of the push before it), and no path filter: the check passes closed PRs,
   Dependabot's and `bot/` branches on its own, so it can be a required check.
-  Name both the workflow and the job `PR description`.
+  Name the workflow `PR` and the job `Description Check`, so its row reads
+  "PR / Description Check" and is the required check `Description Check`
+  (ci#230).
 
 runs:
   using: composite

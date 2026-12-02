@@ -13,8 +13,8 @@ describe('the canonical PR description caller', () => {
   });
 
   it('is a gating check that reports on every PR and holds no token', () => {
-    expect(canonical.name).toBe('PR description');
-    expect(canonical.jobs.description.name).toBe('PR description');
+    expect(canonical.name).toBe('PR');
+    expect(canonical.jobs.description.name).toBe('Description Check');
     expect(canonical.permissions).toEqual({});
     // A required check has no trigger-level `paths:` filter: a filtered-out
     // workflow never reports, so the check would wait forever.

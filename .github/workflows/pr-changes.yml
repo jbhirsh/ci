@@ -8,9 +8,12 @@
 # concurrency group, not another workflow's: GitHub keeps one pending run per
 # group.
 #
+# Its row on a PR is "PR / Revision Check" (the workflow is named PR, as are the
+# description check, the GIFs and the screens check: ci#230).
+#
 # This is the canonical copy every app holds (sync/manifest.json); change it
 # in jbhirsh/ci, never in an app.
-name: PR changes
+name: PR
 
 on:
   pull_request_target:
@@ -26,6 +29,7 @@ concurrency:
 
 jobs:
   pr-changes:
+    name: Revision Check
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
