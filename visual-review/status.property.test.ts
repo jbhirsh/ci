@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { fingerprint, mark, MAX_DESCRIPTION, readMark, status } from './status.ts';
+import { fingerprint, hasReviewPage, mark, MAX_DESCRIPTION, readMark, status } from './status.ts';
 
 const login = fc.string({ minLength: 1, maxLength: 39 });
 const epoch = fc.integer({ min: 0, max: 99_999_999_999 });
@@ -21,6 +21,7 @@ const result = fc.oneof(
 const pull = fc.record({
   author: login,
   bot: fc.boolean(),
+  reviewPage: fc.boolean(),
   autoMerge: fc.option(fc.record({ by: login, at: epoch }), { nil: null }),
 });
 
@@ -54,6 +55,10 @@ describe('status, for any facts', () => {
             am !== null && !p.bot && p.author === owner && am.by === owner && am.at > shown;
           if (am && !accepted) expect(s.state).toBe('failure');
           if (s.state === 'success') expect(readMark(s.description)?.hash).toBe('abcdef12');
+          if (!p.bot && !p.reviewPage) {
+            expect(s.state).toBe('failure');
+            expect(readMark(s.description)?.hash).toBe('abcdef12');
+          }
         },
       ),
     );
@@ -78,6 +83,27 @@ describe('readMark, for any text', () => {
       fc.property(fc.string(), fc.stringMatching(/^[0-9a-f]{8}$/), epoch, (text, hash, shown) => {
         readMark(text);
         expect(readMark(`${text} ${mark(hash, shown)}`)).toEqual({ hash, shown });
+      }),
+    );
+  });
+});
+
+describe('hasReviewPage, for any text', () => {
+  it('is false for text without the words "screens review"', () => {
+    fc.assert(
+      fc.property(fc.string(), (text) => {
+        fc.pre(!/screens?[ -]review/i.test(text));
+        expect(hasReviewPage(`${text}\nhttps://claude.ai/artifact/x`)).toBe(false);
+      }),
+    );
+  });
+
+  it('never throws, and a line with the words and a link always counts', () => {
+    fc.assert(
+      fc.property(fc.string(), fc.string(), (before, id) => {
+        expect(typeof hasReviewPage(before)).toBe('boolean');
+        const line = `Screens review: https://claude.ai/artifact/${id.replace(/\W/g, 'x') || 'x'}`;
+        expect(hasReviewPage(`${before.replace(/\n/g, ' ')}\n${line}`)).toBe(true);
       }),
     );
   });

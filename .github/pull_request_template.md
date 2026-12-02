@@ -141,8 +141,10 @@ its own bold "**Example**" paragraph under its pair, as the one under Goal does.
 ## Checklist
 
 <!--
-Only what CI doesn't show: "- [x] done" for what you did, and, for anything the
-owner has to do, an open box that starts "**You:**". Keep the heading: the
+Only what CI doesn't show: "- [x] done" for what you did, and, when the PR changes a
+screen, "- [x] Screens review: <link to the Claude review page of the finished screens,
+beside the approved mockups>" (the Visual changes check fails without it), and, for
+anything the owner has to do, an open box that starts "**You:**". Keep the heading: the
 description check needs it. Write "Nothing to do." when there is nothing to list.
 -->
 

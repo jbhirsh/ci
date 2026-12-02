@@ -25,6 +25,7 @@ const REPO = 'jbhirsh/app';
 const HEAD = 'a'.repeat(40);
 const BASE = 'b'.repeat(40);
 const MB = 'c'.repeat(40);
+const REVIEW_LINE = '- [x] Screens review: https://claude.ai/artifact/abc123';
 const s = settings({ workflow: 'visual.yml', job: 'visual', folders: ['shots'] }) as Settings;
 /** Main's push runs of a commit. */
 const pushed = (sha: string) =>
@@ -54,6 +55,8 @@ function fake(
     typename?: string;
     autoMerge?: unknown;
     headRef?: string;
+    /** the PR's description as GraphQL gives it; default holds the screens review line */
+    prBody?: string;
     conclusion?: string;
     prHead?: string;
     body?: string;
@@ -112,6 +115,7 @@ function fake(
         pullRequest: {
           author: { login: o.author ?? 'jbhirsh', __typename: o.typename ?? 'User' },
           headRefName: o.headRef ?? 'claude/x',
+          body: o.prBody ?? REVIEW_LINE,
           state: 'OPEN',
           autoMergeRequest: o.autoMerge ?? null,
           timelineItems: { nodes: o.pushed ?? [] },
@@ -438,6 +442,23 @@ describe('review', () => {
     review(PR, { s, io: f.io });
     expect(f.handoffs[0].handoff).toMatchObject({ legacy: ['N'], record: { format: 4 } });
     expect(f.handoffs[0].files).toHaveLength(3);
+  });
+
+  it('fails a changed screen whose description has no screens review line, and keeps the mark', () => {
+    const f = fake({ prBody: 'Mine.' });
+    review(PR, { s, io: f.io });
+    const post = f.calls.find((c) => c.method === 'POST' && c.route.includes('/statuses/'));
+    const body = post?.body as { state: string; description: string };
+    expect(body.state).toBe('failure');
+    expect(body.description).toMatch(/^1 screen changed: add a "Screens review:/);
+    expect(body.description).toMatch(/\[vr:[0-9a-f]{8}@\d+\]$/);
+  });
+
+  it("asks a bot's PR for no screens review line", () => {
+    const f = fake({ prBody: 'Bump.', typename: 'Bot' });
+    review(PR, { s, io: f.io });
+    const post = f.calls.find((c) => c.method === 'POST' && c.route.includes('/statuses/'));
+    expect((post?.body as { state: string }).state).toBe('success');
   });
 
   it('hands off the summary alone when the screens went back to how main has them', () => {
