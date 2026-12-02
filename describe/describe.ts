@@ -34,6 +34,9 @@
 // gets the rows no slot took in one table each, the minor ones in the fold
 // with their count, and a note that they wait for a place when the
 // description has any slot.
+// Since ci#225 a part is a whole screen (its name, tables and fold), so a section
+// may have no header parts, and the parts are then set apart by a blank line; a
+// slot named `<state>-dark` takes `<state>`'s part too.
 // A section with no part line is one part, as before. The author puts
 // `<!-- describe:<bot>:<state> -->` … `<!-- /describe:<bot>:<state> -->`
 // (a slot) under a change, and the part of that state goes in it; every
@@ -202,10 +205,12 @@ function placedSlots(body: string, bot: string): Set<string> {
 }
 
 /**
- * A table from its header and the rows of the parts that make it.
+ * A table from its header and the rows of the parts that make it. A section
+ * with no header part (ci#225's) has each part whole, its own name line and
+ * tables, so the parts are only set apart by a blank line.
  */
 const table = (header: string, rows: string[]) =>
-  rows.length > 0 ? `${header}\n${rows.join('\n')}` : '';
+  rows.length === 0 ? '' : header ? `${header}\n${rows.join('\n')}` : rows.join('\n\n');
 
 /**
  * The description with one bot's section in it.
@@ -234,19 +239,31 @@ function writeSection(body: string, bot: string, section: string) {
     // one screen a row.
     minorScreens: parts
       .filter((p) => p.kind === 'minor' && takes(p))
-      .reduce((n, p) => n + (p.state === undefined ? p.text.split('\n').length : 1), 0),
+      .reduce(
+        (n, p) =>
+          n + (p.state === undefined && has('header:minor') ? p.text.split('\n').length : 1),
+        0,
+      ),
   });
+  /** Parts whole screens (ci#225) have no header; an older section's rows are by state, as they were. */
+  const whole = !has('header:big') && !has('header:minor');
+  const base = (state: string) => state.replace(/-dark$/, '');
+  /** A slot named `home-dark` takes `home`'s part too, unless `home` has a slot of its own. */
+  const owns = (slot: string, p: { state?: string }) =>
+    p.state === slot || (whole && p.state === base(slot) && !slots.has(base(slot)));
+  const slotOf = (state: string | undefined) =>
+    state !== undefined && (slots.has(state) || (whole && slots.has(`${state}-dark`)));
   for (const state of slots) {
-    const mine = tables((p) => p.state === state);
+    const mine = tables((p) => owns(state, p));
     const text = [
-      ...parts.filter((p) => p.kind === 'screen' && p.state === state).map((p) => p.text),
+      ...parts.filter((p) => p.kind === 'screen' && owns(state, p)).map((p) => p.text),
       mine.big,
       mine.minor,
     ];
     out = blocks.write(out, `${bot}:${state}`, text.filter(Boolean).join('\n\n'));
   }
   if (!partsOf(section)) return blocks.write(out, bot, section);
-  const left = tables((p) => p.state === undefined || !slots.has(p.state));
+  const left = tables((p) => p.state === undefined || !slotOf(p.state));
   const fold = parts.find((p) => p.kind === 'fold:open' || p.kind === 'fold:closed');
   // What's left for the bot's block: the heading and the rows no slot took.
   // With slots in the description, say they're waiting for a place.
@@ -254,11 +271,7 @@ function writeSection(body: string, bot: string, section: string) {
     slots.size > 0 && (left.big || left.minor) ? '_Not placed under a change yet._' : '';
   const rest = [
     ...parts
-      .filter(
-        (p) =>
-          ['head', 'rest'].includes(p.kind) ||
-          (p.kind === 'screen' && !slots.has(p.state as string)),
-      )
+      .filter((p) => ['head', 'rest'].includes(p.kind) || (p.kind === 'screen' && !slotOf(p.state)))
       .map((p) => p.text),
     waiting,
     left.big,
