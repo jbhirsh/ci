@@ -6,12 +6,20 @@ name: Claude Review
 # already merged, never by the copy it changes. This repo's
 # .github/ci.json turns on the Opus advisor and leaves Dependabot's own
 # bumps unreviewed. The job's `name:` is a required status check.
+#
+# A draft isn't reviewed until the `claude-review` label is added to it, and a
+# ready PR is reviewed when marked ready and on every push after (the action
+# decides, review/draft.ts; jbhirsh/ci#228). Every event listed still starts
+# the workflow, with the review skipped, so the required check always reports.
 on:
   pull_request:
+    types: [opened, reopened, ready_for_review, synchronize, labeled]
 
-# A new push supersedes the review of the previous head.
+# A new push supersedes the review of the previous head. A run that will skip
+# (a push to a draft, another label) has a group of its own, so it can't
+# cancel a review the label just started. This repeats review/draft.ts's test.
 concurrency:
-  group: claude-review-${{ github.event.pull_request.number }}
+  group: claude-review-${{ github.event.pull_request.number }}-${{ ((github.event.action == 'labeled' && github.event.label.name == 'claude-review') || (github.event.action != 'labeled' && !github.event.pull_request.draft)) && 'review' || github.run_id }}
   cancel-in-progress: true
 
 env:
