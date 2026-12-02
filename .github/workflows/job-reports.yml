@@ -1,23 +1,27 @@
 # Publishes a CI run's job reports (job-summary) to the repository's GitHub
 # Pages, where every job summary links, and keeps one comment on the run's
-# pull request with every job's summary. An app calls it as the last job of
-# each workflow whose jobs write job summaries:
+# pull request with every job's summary. An app calls it from a workflow of
+# its own that runs when the workflows with job summaries finish
+# (sync/callers/job-reports.yml, ci#230):
 #
-#   reports:
-#     needs: [test, e2e]          # every job with a job summary
-#     if: ${{ !cancelled() }}     # failed runs are reported too
-#     permissions:
-#       contents: write
-#       actions: read
-#       pull-requests: write
-#     uses: jbhirsh/ci/.github/workflows/job-reports.yml@main
+#   on:
+#     workflow_run:
+#       workflows: [CI, E2E, Deployment Smoke Test]
+#       types: [completed]
+#   jobs:
+#     reports:
+#       permissions:
+#         contents: write
+#         actions: read
+#         pull-requests: write
+#       uses: jbhirsh/ci/.github/workflows/job-reports.yml@main
 #
 # and serves its job-reports branch on Pages (Settings, Pages: Deploy from a
-# branch, job-reports, / (root)). As a job of the run itself, it runs from
-# the pull request's own branch, so a change to it takes effect on the pull
-# request that makes it. It can also be called from a workflow_run
-# workflow, after CI finishes, as the apps first did; there it runs from the
-# default branch. Either way gh fetches the run's job-summary-* artifacts,
+# branch, job-reports, / (root)). A workflow_run run belongs to the default
+# branch, so no pull request's checks list shows a row for it, and it runs
+# from the default branch's copy: a change to this workflow takes effect once
+# merged. (Calling it as the last job of each workflow, as the apps once
+# did, still works, and its jobs then show on the PR.) Either way gh fetches the run's job-summary-* artifacts,
 # which it can while the run is still going (actions/download-artifact
 # can't stand in: a single artifact it unpacks without its folder, so its
 # job's name is lost).
