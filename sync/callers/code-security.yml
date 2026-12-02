@@ -1,0 +1,38 @@
+name: Code Security
+
+# Two scans in one workflow, so a PR's checks list reads "Code Security /
+# Gitleaks" and "Code Security / Semgrep" (ci#230): jbhirsh/ci's gitleaks
+# (secrets in the code and its history) and semgrep (static analysis, with
+# Semgrep's free CLI and the registry's rules, no account) actions, both
+# failing on any finding. Each is a required check, named by its job.
+# Also weekly, and by hand, against main.
+#
+# This is the canonical copy every app holds (sync/manifest.json); change it
+# in jbhirsh/ci, never in an app.
+on:
+  pull_request:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  gitleaks:
+    name: Gitleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: jbhirsh/ci/gitleaks@main
+
+  semgrep:
+    name: Semgrep
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: jbhirsh/ci/semgrep@main

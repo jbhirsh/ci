@@ -48,7 +48,7 @@ The checks CI runs: `npm run lint`, `npm run typecheck`, `npm run format:check`,
 `Check` (this repo's commit messages, lint, formatting, types, tests at 80% lines per file,
 pins and actionlint) and `Against fog-and-frontier`, `Against sift` and `Against BoardGames`
 (each tool's self-test against that app's `main`, with its dependencies installed), and
-`PR description` (a PR's description held to the shared shape, as in the apps, including the
+`Description Check` (a PR's description held to the shared shape, as in the apps, including the
 Revisions marker pair once a push has moved the PR's head, and a filled row in its current revision;
 `.github/workflows/pr-description.yml` and `pr-template/body.ts`'s header say how), and
 `Mutation Tests (Stryker)` (this repo's own `mutation/` tool on a PR's scope, as
@@ -113,7 +113,7 @@ Claude Review runs on the Claude Agent SDK (`review/sdk.ts`). An app's settings 
 
 ## PR changes
 
-`pr-changes/` fills each change's title, commit and files in a PR's description (you write only why, in bullets under its empty pair: there is no heading per change), with the line counts as small coloured pictures (ci#79, ci#100). Until the sync from #109 carries the new template into an app, a PR there keeps its numbered `### N.` heading above each pair and the tool writes the title under it, so each change shows twice for a while (intended); a link to an old change-heading anchor has no target in a description written the new way. Each app holds this repo's own `.github/workflows/pr-changes.yml`, which the sync keeps in step (The sync, below).
+`pr-changes/` fills each change's title, commit and files in a PR's description (you write only why, in bullets under its empty pair: there is no heading per change), with the line counts as small coloured pictures (ci#79, ci#100). Until the sync from #109 carries the new template into an app, a PR there keeps its numbered `### N.` heading above each pair and the tool writes the title under it, so each change shows twice for a while (intended); a link to an old change-heading anchor has no target in a description written the new way. Each app holds this repo's own `.github/workflows/pr-changes.yml`, which the sync keeps in step (The sync, below). Its workflow is named `PR` and its job `Revision Check`, so a PR's checks list reads `PR / Revision Check`; the description check (`PR / Description Check`), the GIF recording (`PR / Record and Attach GIFs`) and the screens check (`PR / Screens Check`) share the workflow name. Several workflows named `PR` means a `workflow_run` listener for `PR` filters on `github.event.workflow_run.path` (pr-gif-attach.yml's caller and visual-review.yml's do).
 
 - **It runs on `pull_request_target`**, which runs the workflow as it is on the default branch, never the PR's copy, so it may hold `BOT_PR_TOKEN` (the apps' fine-grained token: attaching a file needs a person's token). That is safe because the job checks out and runs nothing from the PR: keep it that way. `pr-changes/action.yml`'s description lists the rules (no checkout, no cache, no PR text in a `run:` line or an expression, the token only on the attach call and the one Revisions edit). A change to the workflow takes effect once it is on the default branch.
 - **Its own concurrency group**, not PR GIFs' attach group (which visual review's attach job shares): GitHub keeps one pending run per group, so sharing would let each cancel the other's pending run.
@@ -157,11 +157,11 @@ Claude Review runs on the Claude Agent SDK (`review/sdk.ts`). An app's settings 
 
 ## Visual review
 
-`.github/workflows/visual-review.yml`'s header says how an app calls it; nothing here needs an app's own change.
+Each app holds two synced callers (`sync/callers/visual-review.yml`, run when its screenshot workflow or the GIF bot finishes, and `sync/callers/pr-screens.yml`, run on a description edit or an auto-merge change, which is the row a PR shows: `PR / Screens Check`). Both run one action, `visual-review/all`, in one job: find the reviews the event calls for, review each, and put its table in the description. The reusable `.github/workflows/visual-review.yml` is what the apps called before ci#230 and stays until no app does.
 
 - **No comment** (ci#144): its attach job uploads a result's pictures in one edit of the PR's description, or a mockup issue's, with `BOT_PR_TOKEN`, then writes the table with the Actions token (`visual-review/attach.ts`'s header says in what order). That one edit runs `PR changes` and `PR description` once; visual review skips it.
 - **`BOT_PR_TOKEN`** needs Pull requests write for a PR's description and Issues write for a mockup issue's, on each app, and Contents write too: it turns Dependabot's auto-merge on (`dependabot-merge/enable.ts`), so the merge starts main's E2E. The review job itself now needs only Contents read; an app's caller may drop its `contents: write`.
-- **Its attach job shares PR GIFs' attach group** (`pr-gif-attach-<repo>-<number>`), so neither overwrites the other's block.
+- **Its job shares PR GIFs' attach group** (`pr-gif-attach-<repo>-<number>`) in the old reusable workflow; the one-job callers use their own group (`visual-review-<repo>-<number>`) so a minutes-long review never cancels a waiting GIF attach, and each edit re-reads the description before writing. Its own upload edit starts one more `PR / Screens Check` run on the PR (find turns it away as an own edit).
 - **Upload comments from before ci#144** stay until the cleanup ci#144's plan describes: a PR with one and no record uploads once in the new form at its next review, and the old comment is hidden.
 
 ## The sync

@@ -184,7 +184,7 @@ describe('every synced workflow meets the rules the apps are held to for the PR 
 
   it('would fail a caller that gives the PR run the attach token', () => {
     const token = "${{ github.event_name == 'workflow_dispatch' && secrets.BOT_PR_TOKEN || '' }}";
-    const text = read('gif/callers/pr-gif.yml');
+    const text = read('lint/fixtures/pr-gif-caller.yml');
     expect(text).toContain(token);
     const bad = text.replace(token, '${{ secrets.BOT_PR_TOKEN }}');
     expect(lintGifCallers('x.yml', parse(bad)).length).toBeGreaterThan(0);
