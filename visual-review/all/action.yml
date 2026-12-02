@@ -1,0 +1,106 @@
+name: Visual review, every review of an event
+description: >-
+  The whole of visual review (ci#64) as the steps of one job: find which
+  reviews the event calls for (visual-review/find), then, for each, review it
+  (visual-review) and put its table in the description (visual-review/attach).
+  It replaces the find, review and attach jobs of the reusable
+  visual-review.yml, so a PR shows one row ("PR / Screens Check") instead of
+  a row for each job, and none skipped (ci#230). It checks out the app's
+  default branch itself, for its settings, never the PR's, and reads the shots
+  only as bytes from the runs' artifacts.
+  A leg that fails does not stop the others: every target is reviewed, then
+  the job fails if any failed. The review's table goes to the attach step
+  through a folder on the runner, not an artifact. The job needs actions and
+  contents read, statuses, pull-requests and issues write. Give it a
+  concurrency group of its own on the PR's number (visual-review-<repo>-<number>),
+  not the GIF attach's: a review takes minutes, and sharing would let the run
+  its own description edit starts cancel a waiting GIF attach. Every edit
+  re-reads the description just before writing it (attach.ts).
+
+inputs:
+  upload-token:
+    description: >-
+      BOT_PR_TOKEN. Reads which account it is, uploads the pictures (GitHub
+      takes attachments only from a person's token) and turns a Dependabot
+      npm bump's auto-merge on (Contents and Pull requests write), so its
+      merge starts main's workflows.
+    required: true
+  github-token:
+    description: The Actions token, for everything else.
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    # The default branch, for the settings, never the PR: named outright,
+    # since pull_request_target's default ref is the PR's base branch.
+    - uses: actions/checkout@v7
+      with:
+        ref: ${{ github.event.repository.default_branch }}
+        persist-credentials: false
+
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        package-manager-cache: false
+
+    # Which reviews the event calls for (find.ts's header). A workflow_run
+    # of anything but a PR, a push or a run by hand (a schedule's) calls for
+    # nothing.
+    - id: find
+      if: >-
+        github.event_name != 'workflow_run' ||
+        contains(fromJSON('["pull_request", "push", "workflow_dispatch"]'), github.event.workflow_run.event)
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      run: node "$GITHUB_ACTION_PATH/../find.ts"
+
+    # pixelmatch and pngjs, from this repo's lockfile into the action's own
+    # checkout, for the comparison.
+    - name: Install the comparison's packages
+      if: steps.find.outputs.any == 'true'
+      shell: bash
+      run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund --prefix "$GITHUB_ACTION_PATH/../.."
+
+    # Each target in turn: review, then attach what it handed off. A review
+    # that wrote nothing hands nothing off, and there is then nothing to
+    # attach. `--attach` came in gh 2.99 for a PR and by 2.104 for an issue
+    # (lib/gh.ts); the runner's image installs gh from GitHub's own apt
+    # source, so one that lags upgrades from there, signed.
+    - name: Review each target and attach its table
+      if: steps.find.outputs.any == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        UPLOAD_TOKEN: ${{ inputs.upload-token }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        OWNER: ${{ github.repository_owner }}
+        TARGETS: ${{ steps.find.outputs.targets }}
+        ACTION: ${{ github.action_path }}
+      run: |
+        failed=0
+        while read -r target; do
+          kind=$(jq -r .kind <<<"$target")
+          number=$(jq -r .number <<<"$target")
+          run=$(jq -r .run <<<"$target")
+          dir="$RUNNER_TEMP/visual-review-attach-$kind-$number-$run"
+          echo "::group::Visual review of $kind $number (run $run)"
+          TARGET="$target" HANDOFF_DIR="$dir" node "$ACTION/../run.ts" || failed=1
+          if [ -d "$dir" ]; then
+            export HANDOFF_DIR="$dir" KIND="$kind" NUMBER="$number"
+            pictures=$(node "$ACTION/../attach.ts" pictures) || failed=1
+            if [ "${pictures:-0}" != 0 ]; then
+              args=(check)
+              if [ "$kind" = issue ]; then args+=(--issue); fi
+              node "$ACTION/../../lib/gh.ts" "${args[@]}" || {
+                sudo apt-get update -q && sudo apt-get install -y -q --only-upgrade gh
+                node "$ACTION/../../lib/gh.ts" "${args[@]}"
+              } || failed=1
+            fi
+            node "$ACTION/../attach.ts" || failed=1
+          fi
+          echo "::endgroup::"
+        done < <(jq -c '.[]' <<<"$TARGETS")
+        exit $failed

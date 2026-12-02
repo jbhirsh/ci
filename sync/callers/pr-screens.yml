@@ -1,0 +1,44 @@
+name: PR
+
+# The row a PR's checks list shows for visual review (ci#64, ci#230): "PR /
+# Screens Check". It runs when a person edits the description or turns
+# auto-merge on or off, as pull_request_target, so always the default
+# branch's copy of this file, and never checks out or runs the PR's code:
+# the action reads the screenshots as bytes from the runs' artifacts. The
+# reviews that follow a screenshot run (workflow_run) are visual-review.yml's,
+# in a workflow of another name, so they show no row.
+#
+# It calls an action from this job's own steps, not a reusable workflow, so
+# the row has no middle word: it compares each PR's screenshots with main's,
+# sets the `Visual changes` status, and writes the before/after table into the
+# PR's description (the settings are the app's `visual-review` key in
+# .github/ci.json). Its own concurrency group, not the GIF attach's: a review runs for minutes,
+# and sharing would let its own description edit's run cancel a waiting GIF
+# attach. Each edit re-reads the description just before writing it.
+#
+# This is the canonical copy every app holds (sync/manifest.json); change it
+# in jbhirsh/ci, never in an app.
+on:
+  pull_request_target:
+    types: [edited, auto_merge_enabled, auto_merge_disabled]
+
+permissions: {}
+
+jobs:
+  screens:
+    name: Screens Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      actions: read
+      contents: read
+      statuses: write
+      pull-requests: write
+      issues: write
+    concurrency:
+      group: visual-review-${{ github.repository }}-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      - uses: jbhirsh/ci/visual-review/all@main
+        with:
+          upload-token: ${{ secrets.BOT_PR_TOKEN }}
