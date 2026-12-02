@@ -148,17 +148,23 @@ Bug fixes and chores skip the ticket and the plan. Every PR still gets the revie
   description later, keep its empty marker pairs (`pr-changes:change`, `pr-changes:revisions`,
   `pr-gif`) and the `pr-changes:index` block: the tools fill only inside them, and a
   description rewritten without them gets no table.
-- **After every push, wait for `PR changes`, then write that push's Revisions rows.** A
-  push adds a revision to the description's Revisions block (`pr-changes/revisions.ts`'s
-  header has the grammar).
-  - Wait for the PR's `PR changes` run to end, then fill the current revision's table: one
-    row for each change, in plain words and never a commit's subject. A rebase is a change
-    too: say what it brought in.
-  - Re-read the live description once. A run your push started can write an older copy over
-    your edit; redo your rows if it did.
+- **Before every push, after the commit, write the description's generated parts, then its
+  Revisions rows.** A push adds a revision to the description's Revisions block
+  (`pr-changes/revisions.ts`'s header has the grammar); the head is known once the commit
+  exists, so its row is written before the push and CI's first run on it passes.
+  - Run this in the checkout, again after any amend or rebase. It fills each change's title,
+    commit and files and the Revisions frame, and lists what is left:
     ```sh
-    gh run watch <id> --exit-status
+    node <ci clone>/pr-template/describe.ts body.md
     ```
+  - What is left is words: the why under each change, and one Revisions row for each change
+    this push makes, in plain words and never a commit's subject. A rebase is a change too:
+    say what it brought in. Edit the description with the file, then push.
+  - A hook blocks a PR create or edit, and a push, while the description isn't in the shared
+    shape, and says what to fix; CI stays the check where no hook runs.
+  - After the push, re-read the live description once: the `PR changes` run it starts turns
+    the counts into pictures, and can write an older copy over a later edit; redo your rows
+    if it did.
   - An agent you brief to push is told all of this in its brief.
 - **A bug someone can see gets a photo, before and after.** When the Problem's Example is
   something on a screen or in a rendered page (a blank card, a misplaced control, a
@@ -190,7 +196,7 @@ Bug fixes and chores skip the ticket and the plan. Every PR still gets the revie
 - **You own every PR you open until it merges.** Open it as a draft. Subscribe to its activity
   right away, with the session's PR-activity subscription, and keep it subscribed.
   - Fix a failing check or a merge conflict as soon as it appears, without being told: push
-    the fix, then write that push's Revisions rows (above).
+    the fix, after writing that push's Revisions rows (above).
   - A conflict is fixed by rebasing your own branch onto `main` (never a merge commit) and
     force-pushing it, as for any rework of your own branch.
   - A failure that isn't the PR's own (a newly published audit advisory, say) is fixed in its
