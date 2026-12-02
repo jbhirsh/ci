@@ -30,7 +30,10 @@
 # consult a stronger model on a hard call.
 #
 # A PR every commit of which is a bot's in `review.skipBots` isn't
-# reviewed (skip.ts): the step passes, saying so.
+# reviewed (skip.ts): the step passes, saying so. Nor is a draft, unless the
+# `claude-review` label is added to it, and no other label starts a review
+# (draft.ts): a draft's pushes were most of the review's cost. It's reviewed
+# when marked ready, and on each push after.
 #
 # What it does:
 #   1. Renders the prompt (render.ts): prompt.md, the shared review, plus
@@ -162,12 +165,32 @@ runs:
         CONFIG_REF: origin/${{ github.event.pull_request.base.ref }}
       run: node "$GITHUB_ACTION_PATH/settings.ts"
 
+    # A PR still a draft is reviewed only when the `claude-review` label is
+    # added, and any other label starts nothing (draft.ts). A skip is a
+    # passing run, so the required check reports on every push.
+    - name: Skip a draft, or a label that isn't a request for a review
+      id: draft
+      shell: bash
+      env:
+        EVENT_ACTION: ${{ github.event.action }}
+        DRAFT: ${{ github.event.pull_request.draft }}
+        LABEL: ${{ github.event.label.name }}
+      run: node "$GITHUB_ACTION_PATH/draft.ts"
+
+    - name: Note a review not started
+      if: steps.draft.outputs.skip == 'true'
+      shell: bash
+      run: |
+        msg="Not reviewed: this PR is a draft (add the claude-review label to review it now), or the label added isn't claude-review. It's reviewed when marked ready and on each push after."
+        echo "$msg"
+        echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+
     # A PR every commit of which is a listed bot's (`review.skipBots`): a
     # Dependabot bump nobody has fixed. It auto-merges on CI alone; once
     # autofix pushes to it, it's reviewed (skip.ts).
     - name: Skip a bot's own PR
-      id: skip
-      if: steps.settings.outputs.skip_bots != ''
+      id: bots
+      if: steps.draft.outputs.skip != 'true' && steps.settings.outputs.skip_bots != ''
       shell: bash
       env:
         REPO: ${{ github.repository }}
@@ -177,12 +200,26 @@ runs:
       run: node "$GITHUB_ACTION_PATH/skip.ts"
 
     - name: Note a bot's PR not reviewed
-      if: steps.skip.outputs.skip == 'true'
+      if: steps.bots.outputs.skip == 'true'
       shell: bash
       run: |
         msg="Not reviewed: every commit on this PR is by a bot in review.skipBots (.github/ci.json). It's reviewed once anyone else, autofix included, pushes to it."
         echo "$msg"
         echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+
+    # The one answer the steps below read: skipped for either reason.
+    - name: Decide whether to review
+      id: skip
+      shell: bash
+      env:
+        DRAFT_SKIP: ${{ steps.draft.outputs.skip }}
+        BOTS_SKIP: ${{ steps.bots.outputs.skip }}
+      run: |
+        if [ "$DRAFT_SKIP" = true ] || [ "$BOTS_SKIP" = true ]; then
+          echo "skip=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+        fi
 
     # The newest record of what this PR's reviews read (carry.ts). Not
     # restored for a PR labelled claude-review:full: everything is read.
