@@ -450,7 +450,7 @@ describe("bodyProblems: Revisions' current revision, in its details block and ev
     'a details block an author took the pointer and the bold off': summaryOf(
       `${html('abcdef0')} (current)`,
     ),
-    'a details block with the summary on the details line': `<details open><summary><b>${html('abcdef0')}</b> (current)</summary>\n\n| a | b |\n\n</details>`,
+    'a details block with the summary on the details line': `<details open><summary><b>${html('abcdef0')}</b> (current)</summary>\n\n| What changed | Why |\n| --- | --- |\n| a | b |\n\n</details>`,
     'the HTML table, the current row bold with a pointer': htmlTable(
       `<tr><td><b>👉 ${html('abcdef0')}</b> (current)</td><td>y</td></tr>`,
       '<tr><td colspan="2">one</td></tr>',
@@ -1017,6 +1017,29 @@ describe("bodyProblems: the current revision's rows (ci#140)", () => {
     expect(bodyProblems(body, HEAD, { pushed: true }).filter((p) => /Revisions/.test(p))).toEqual([
       NONE,
     ]);
+  });
+});
+
+describe("bodyProblems: a current revision's table frame", () => {
+  const head = 'abcdef0123';
+  const link = `<a href="https://github.com/o/r/commit/${head.padEnd(40, '0')}"><code>abcdef0</code></a>`;
+  const body = (table: string) =>
+    `${GOOD}\n\n<!-- pr-changes:revisions -->\n## Revisions\n\n<details open>\n<summary><b>👉 ${link}</b> (current)</summary>\n\n${table}\n\n</details>\n<!-- /pr-changes:revisions -->\n`;
+  const frameProblems = (table: string) =>
+    bodyProblems(body(table), head).filter((p) => /header `\| What changed/.test(p));
+
+  it('fails rows typed without the header and the rule', () => {
+    expect(frameProblems('| a change | its reason |')).toHaveLength(1);
+  });
+
+  it('fails a header with no rule under it', () => {
+    expect(frameProblems('| What changed | Why |\n| a change | its reason |')).toHaveLength(1);
+  });
+
+  it('passes rows under the header and the rule', () => {
+    expect(
+      frameProblems('| What changed | Why |\n| --- | --- |\n| a change | its reason |'),
+    ).toEqual([]);
   });
 });
 

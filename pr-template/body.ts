@@ -39,7 +39,8 @@
 //     `</details>` alone, the next `<details>` or the pair's end marker) must
 //     include one with letters or digits in both cells (comments, tags and
 //     entities aside) and none with only one: the tool's empty placeholder fails
-//     until the author fills it (ci#140). Older revisions, and the older shapes
+//     until the author fills it (ci#140). Its rows must also sit under the table's header
+//     and rule, or GitHub shows them as plain text. Older revisions, and the older shapes
 //     below, are never judged. The shapes earlier PRs hold are read too: the
 //     HTML table whose first cell of a row opens the same way
 //     (`<tr><td …><b>👉 <a href="…"><code>abc1234</code></a></b> (current)</td>…`),
@@ -187,7 +188,9 @@ function withoutTables(text: string): { text: string; back: (at: number) => numb
  *
  * @param description the description, fenced code aside
  */
-function currentRevision(description: string): { head: string; rows: string[] | null } | null {
+function currentRevision(
+  description: string,
+): { head: string; rows: string[] | null; framed: boolean } | null {
   const { text, back } = withoutTables(description);
   const found: { index: number; head: string; summary?: number }[] = [];
   for (const re of [CURRENT_BOLD, CURRENT_PLAIN]) {
@@ -208,10 +211,8 @@ function currentRevision(description: string): { head: string; rows: string[] | 
   if (old) found.push({ index: old.index, head: old[1] });
   if (found.length === 0) return null;
   const first = found.reduce((a, b) => (b.index < a.index ? b : a));
-  return {
-    head: first.head,
-    rows: first.summary === undefined ? null : revisionRows(description, back(first.summary)),
-  };
+  const read = first.summary === undefined ? null : revisionRows(description, back(first.summary));
+  return { head: first.head, rows: read?.rows ?? null, framed: read?.framed ?? true };
 }
 
 /**
@@ -244,7 +245,7 @@ const blockEnds = (row: string) =>
  * @param text the description, fenced code aside
  * @param at
  */
-function revisionRows(text: string, at: number): string[] | null {
+function revisionRows(text: string, at: number): { rows: string[]; framed: boolean } | null {
   const from = text.lastIndexOf('\n', at - 1) + 1;
   const lines = text.slice(from).split('\n');
   // The summary may wrap: its rows start after the line that closes it.
@@ -254,8 +255,10 @@ function revisionRows(text: string, at: number): string[] | null {
     if (close === lines.length || blockEnds(lines[close].trim())) return null;
   }
   if (close === 0 && /^\s*<details\b/i.test(lines[0]) && /<\/details>\s*$/i.test(lines[0]))
-    return [];
+    return { rows: [], framed: true };
   const rows: string[] = [];
+  let head = false;
+  let rule = false;
   let comment = false;
   for (const raw of lines.slice(close + 1)) {
     const row = raw.trim();
@@ -265,6 +268,8 @@ function revisionRows(text: string, at: number): string[] | null {
       comment = !row.includes('-->', comment ? 0 : 4);
       continue;
     }
+    if (TABLE_HEAD_LINE.test(row)) head = true;
+    if (head && TABLE_RULE_LINE.test(row)) rule = true;
     if (
       row.startsWith('|') &&
       !TABLE_HEAD_LINE.test(row) &&
@@ -274,7 +279,7 @@ function revisionRows(text: string, at: number): string[] | null {
       rows.push(row);
     }
   }
-  return rows;
+  return { rows, framed: head && rule };
 }
 
 /** A letter or a digit, of any script. */
@@ -948,6 +953,11 @@ export function bodyProblems(
   } else if (head && current?.rows) {
     // Only a `<details>` revision naming the head: a stale one is the problem above.
     problems.push(...revisionRowProblems(current.rows, head));
+    if (current.rows.length > 0 && !current.framed) {
+      problems.push(
+        `put the header \`| What changed | Why |\` and the rule \`| --- | --- |\` above the rows of Revisions' current revision, \`${head.slice(0, 7)}\`: without them GitHub shows the rows as plain text, not a table`,
+      );
+    }
   }
   problems.push(...revisionsProblems(body, event));
   if (BOX.test(lines.join('\n'))) {
