@@ -38,6 +38,11 @@
       ]
     },
     {
+      "path": ".claude/settings.json",
+      "source": "sync/claude/settings.json",
+      "apps": ["BoardGames", "fog-and-frontier", "sift"]
+    },
+    {
       "path": ".github/workflows/pr-gif.yml",
       "source": "gif/callers/pr-gif.yml",
       "apps": ["BoardGames", "fog-and-frontier", "sift"],
