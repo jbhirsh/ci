@@ -4,7 +4,7 @@
 // checks that
 //   - the settings parse (settings.ts);
 //   - the screenshot workflow they name exists, and calls visual-shots;
-//   - a visual-review.yml calls the reusable workflow, on workflow_run of
+//   - a visual-review.yml calls the reusable workflow or the one-job action, on workflow_run of
 //     the screenshot workflow's name, and isn't listed among its own
 //     triggers;
 //   - the screenshot workflow never cancels a push run on main (its
@@ -48,8 +48,13 @@ export function selftest(root: string): string[] {
   if (!existsSync(stub))
     throw new Error('no .github/workflows/visual-review.yml calls visual review');
   const caller = readFileSync(stub, 'utf8');
-  if (!caller.includes('jbhirsh/ci/.github/workflows/visual-review.yml@')) {
-    throw new Error("visual-review.yml doesn't call jbhirsh/ci's visual-review workflow");
+  // The reusable workflow is the old caller (an app that hasn't moved yet); the
+  // composite action is the one-job Screens Check caller (ci#230).
+  if (
+    !caller.includes('jbhirsh/ci/.github/workflows/visual-review.yml@') &&
+    !caller.includes('jbhirsh/ci/visual-review/all@')
+  ) {
+    throw new Error("visual-review.yml doesn't call jbhirsh/ci's visual review");
   }
   const listed =
     /workflows:\s*\[([^\]]*)\]/
