@@ -226,9 +226,7 @@ describe('review', () => {
     expect(sizes).toContainEqual([642, 210]);
     expect(sizes).toContainEqual([160, 80]);
     expect(f.handoffs[0].handoff.section).toContain('<!-- describe-part:fold:open -->');
-    expect(f.handoffs[0].handoff.section).toContain(
-      '| Screen | Where | Zoom: before, after, diff |',
-    );
+    expect(f.handoffs[0].handoff.section).toContain('| Where | Zoom: before, after, diff |');
   });
 
   it("uploads nothing for the record's result, even on a new head, and renders it from the record's links", () => {
@@ -274,47 +272,43 @@ describe('review', () => {
           { label: 'Desktop', file: '{state}-visual-webkit-linux.png' },
         ],
       }) as Settings;
-    /** 20 states moved, each light on the phone and desktop and dark on the desktop, and one new. */
+    /** 20 states moved, each light on the phone and desktop and dark on the desktop, and one new. A state's dark shot is `<state>-dark`. */
     const over = () => {
       const pr: Record<string, Buffer> = {};
       const main: Record<string, Buffer> = {};
       for (let i = 0; i < 20; i++) {
-        for (const name of [
-          'light-visual-phone-webkit',
-          'light-visual-webkit',
-          'dark-visual-webkit',
-        ]) {
+        for (const name of ['visual-phone-webkit', 'visual-webkit', 'dark-visual-webkit']) {
           const file = `shots/s${String(i).padStart(2, '0')}-${name}-linux.png`;
           pr[file] = testPng(10, 10, 5);
           main[file] = testPng();
         }
       }
-      for (const name of [
-        'light-visual-phone-webkit',
-        'light-visual-webkit',
-        'dark-visual-webkit',
-      ]) {
+      for (const name of ['visual-phone-webkit', 'visual-webkit', 'dark-visual-webkit']) {
         pr[`shots/zz-new-${name}-linux.png`] = testPng();
       }
+      pr['shots/zz-new-dark-visual-phone-webkit-linux.png'] = testPng();
       return { 1: pr, 2: main };
     };
     const altOf = (section: string, picture: string) =>
       new RegExp(`src="./${picture}" alt="([^"]*)"`).exec(section)?.[1];
 
-    it('hands off the new shots first, dark and phone before light desktop, and names the screens left out', () => {
+    it('hands off the dark views first, new ones before changed ones, and names the screens left out', () => {
       const f = fake({ shots: over() });
       review(PR, { s: boardGames(), io: f.io });
       const { handoff, files } = f.handoffs[0];
       expect(files).toHaveLength(50);
+      // The new screen's dark phone, then its dark desktop, then each changed screen's dark row whole.
       expect([1, 2, 3, 4].map((i) => altOf(handoff.section, `0${i}.png`))).toEqual([
+        'zz-new-dark, phone, after',
         'zz-new-dark, desktop, after',
-        'zz-new-light, phone, after',
-        'zz-new-light, desktop, after',
         's00-dark, desktop, after',
+        's00-dark, desktop, before',
       ]);
-      expect(handoff.section).toContain('Visual changes: 42 screens changed');
-      expect(handoff.section).toContain('**8 screens left out:**');
-      expect(handoff.section).not.toContain('<b>s19-dark, desktop</b>');
+      expect(handoff.section).toContain('Visual changes: 21 screens changed');
+      expect(handoff.section).toContain('pictures not shown.**');
+      expect(handoff.section).toContain('actions/runs/1)');
+      // A screen with no picture keeps a line of its own, saying so.
+      expect(handoff.section).toMatch(/<b>s19<\/b> · [^\n]*\n\nNot shown, too many pictures\./);
     });
 
     it("reuses the record's links for the same pictures, and uploads again once a renamed column changes which", () => {
@@ -325,7 +319,7 @@ describe('review', () => {
       const same = fake({ shots: over(), body: recorded({ ...record, assets }) });
       review(PR, { s: boardGames(), io: same.io });
       expect(same.handoffs[0].files).toEqual([]);
-      expect(same.handoffs[0].handoff.section).toContain('**8 screens left out:**');
+      expect(same.handoffs[0].handoff.section).toContain('pictures not shown.**');
       // A phone column no longer read as a phone's: the same result, other pictures.
       const renamed = fake({ shots: over(), body: recorded({ ...record, assets }) });
       review(PR, { s: boardGames('Small'), io: renamed.io });
@@ -397,24 +391,23 @@ describe('review', () => {
     });
 
     it('counts a screen left out for pictures once, when the table is also trimmed to fit', () => {
-      // 60 screens with long names, one shot each: 50 get a picture, and
+      // 60 new screens with long names, one shot each: 50 get a picture, and
       // those 50 rows are too long for the description.
       const pr: Record<string, Buffer> = {};
       const main: Record<string, Buffer> = {};
-      for (let i = 0; i < 60; i++) {
-        const file = `shots/${String(i).padStart(2, '0')}${'x'.repeat(200)}-visual-webkit-linux.png`;
-        pr[file] = testPng(10, 10, 60 - i);
-        main[file] = testPng();
-      }
+      // Shots no column takes are named by their path, which can be long.
+      const deep = ['a', 'b', 'c', 'd'].map((c) => c.repeat(250)).join('/');
+      for (let i = 0; i < 60; i++)
+        pr[`shots/${deep}/${String(i).padStart(2, '0')}.png`] = testPng();
       const f = fake({ shots: { 1: pr, 2: main } });
       review(PR, { s: boardGames(), io: f.io });
       const { section } = f.handoffs[0].handoff;
-      const rows = section.match(/^\| <b>/gm)?.length ?? 0;
+      const rows = section.match(/^<b>/gm)?.length ?? 0;
       const trimmed = Number(/(\d+) more screens? changed, not shown/.exec(section)?.[1]);
       expect(section).toContain('Visual changes: 60 screens changed');
-      expect(section).toContain('**10 screens left out:**');
+      expect(section).toContain('**10 pictures not shown.**');
       expect(trimmed).toBeGreaterThan(0);
-      expect(rows + trimmed + 10).toBe(60);
+      expect(rows + trimmed).toBe(60);
     });
   });
 
@@ -440,7 +433,10 @@ describe('review', () => {
       },
     });
     review(PR, { s, io: f.io });
-    expect(f.handoffs[0].handoff).toMatchObject({ legacy: ['N'], record: { format: 4 } });
+    expect(f.handoffs[0].handoff).toMatchObject({
+      legacy: ['N'],
+      record: { format: UPLOAD_FORMAT },
+    });
     expect(f.handoffs[0].files).toHaveLength(3);
   });
 

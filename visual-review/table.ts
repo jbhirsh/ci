@@ -1,6 +1,5 @@
 // The table `Visual changes` writes into a PR's or a mockup issue's
-// description (ci#64, ci#87): one row per screen and size, largest change
-// first. Pure: the comparison's changes and the attachment links come in,
+// description (ci#64, ci#87): one block per screen, largest change first. Pure: the comparison's changes and the attachment links come in,
 // Markdown goes out. describe/ puts it between the `describe:visual-review`
 // markers, or, a screen at a time, in the slots an author put under the
 // changes that made them (ci#80).
@@ -8,17 +7,22 @@
 // A change is big when at least `minor` of the screen's pixels differ (0.1%),
 // or the shot is new, gone or resized; otherwise it's minor, and shows where
 // it is and a zoom of it (zoom.ts) instead of a screen that looks the same.
-// Big rows are `Screen | Before | After | Diff`, the share under the name;
-// minor rows are `Screen | Where | Zoom` (the zoom picture holds before, after and diff).
+// A screen is its name once, on a line above its table (ci#225): the table is
+// `Before | After | Diff` for a big row, `Where | Zoom` for a minor one, one row
+// a view, with no column for the screen or the size; a new screen's views are
+// just its pictures side by side, with nothing to compare them with. Up front are the screen's
+// dark phone and dark desktop rows (frontOf says which); every other view folds
+// into one `<details>` under it. A screen whose rows, folded ones too, are all
+// minor goes in the section's fold of minor edge differences.
 //
 // The section is parts (describe/describe.ts says how they're written): the
-// summary line (`head`), the two tables' header rows (`header:big`,
-// `header:minor`), a part of rows a screen and kind (`big:<state>`,
-// `minor:<state>`; no state, for a shot no column takes, named by its path or
-// a state a slot can't name), and the fold's label with whether it starts
-// open (`fold:open` when every change is minor, `fold:closed` otherwise).
-// describe makes each table from its header and rows, so a screen under its
-// change and the leftovers in the bot's block alike have one header.
+// summary line (`head`), one part a screen, whole (`big:<state>` or
+// `minor:<state>`, the state without its `-dark`; no state, for a shot no
+// column takes, named by its path or a state a slot can't name), and the
+// fold's label with whether it starts open (`fold:open` when every change is
+// minor, `fold:closed` otherwise). Older sections had the tables' header rows
+// as parts (`header:big`, `header:minor`) and joined the rows of many screens
+// into one table; describe still reads them.
 //
 // A row is a screen in one of the app's `columns` (phone and desktop, light
 // and dark), paired by lib/baselines.ts's rules. A shot no column takes gets
@@ -27,13 +31,14 @@
 // The pictures are GitHub attachments, uploaded into the description by
 // the attach job (attach.ts, ci#144), which swaps each picture's local path
 // in the table for its link; at most UPLOAD_LIMIT go up per result: gh attaches at most 50 files a
-// command. pick() decides which: one picture a row first (a big row's after,
-// a minor row's zoom), then the rest of each row, then the diffs. When they
-// don't all fit, the shots a PR adds go first (ci#209), dark and phone ones
-// before the rest (rank), so a PR that moves many screens still shows what it
-// adds. A picture left out says so in its cell; a screen left with none
-// leaves the tables, and a sentence under the summary names it. When they all
-// fit, nothing here differs from before ci#209.
+// command. pick() decides which, when they don't all fit (ci#209, ci#225):
+// whole rows (after or zoom, before, diff), a new phone shot up front first,
+// then the other new shots up front, the changed ones up front, then the
+// folded views, new before changed (rank), until one doesn't fit. A picture
+// left out says so in its cell; a screen left with none leaves the section,
+// and a sentence under the summary says how many pictures are not shown and
+// links the run holding the full set; each such screen says so on its own line. When they all
+// fit, every picture goes up.
 
 import path from 'node:path';
 import { isScreenState, partMarker } from '../describe/describe.ts';
@@ -129,19 +134,81 @@ export function lines(changes: readonly Change[], columns: readonly Column[]): L
   );
 }
 
+/** What a row shows: its theme and its size. */
+export type View = { dark: boolean; size: 'phone' | 'desktop' | 'other' };
+
+/** Text as lowercase whole words, so `darkroom` isn't `dark`. */
+const wordsOf = (text = '') => text.toLowerCase().split(/[^a-z0-9]+/);
+
 /**
- * A row's place when the pictures don't all fit: 0, a new shot that is dark
- * or a phone's; 1, any other new shot; 2, the rest. Read from the app's own
- * names (ci#209): BoardGames' dark shots are states ending `-dark`, sift's a
- * `Dark` column; a phone's column is labelled `Phone` or `Mobile`. Whole words
- * only, so `darkroom` isn't dark.
+ * A row's view, read from the app's own names (ci#209, ci#225): BoardGames'
+ * dark shots are states ending `-dark`, sift's a `Dark` column; a phone's
+ * column has the word phone or mobile, a desktop's desktop, wide or laptop;
+ * any other size (a tablet) is `other`.
  */
-export function rank(row: Line) {
-  if (row.change.kind !== 'added') return 2;
-  const words = (text = '') => text.toLowerCase().split(/[^a-z0-9]+/);
-  const size = words(row.size);
-  const dark = words(row.state).includes('dark') || size.includes('dark');
-  return dark || size.includes('phone') || size.includes('mobile') ? 0 : 1;
+export function view(row: Line): View {
+  const state = wordsOf(row.state);
+  const size = wordsOf(row.size);
+  const has = (words: string[], ...names: string[]) => names.some((n) => words.includes(n));
+  // The state may say `dark`; only the column says a size, so a state called `mobile-nav` isn't a phone's.
+  return {
+    dark: has(size, 'dark') || has(state, 'dark'),
+    size: has(size, 'phone', 'mobile')
+      ? 'phone'
+      : has(size, 'desktop', 'wide', 'laptop')
+        ? 'desktop'
+        : 'other',
+  };
+}
+
+/** The order a screen's views show in. */
+const ORDER: View['size'][] = ['phone', 'desktop', 'other'];
+
+/** A row's screen: its state without a trailing `-dark`, or its path for a shot no column takes. */
+export const screenOf = (row: Line) => (row.state ?? row.label).replace(/-dark$/i, '');
+
+/** The rows by screen, in the order the screens first appear. */
+const byScreen = (rows: readonly Line[]) => {
+  const screens = new Map<string, Line[]>();
+  for (const row of rows) screens.set(screenOf(row), [...(screens.get(screenOf(row)) ?? []), row]);
+  return screens;
+};
+
+/**
+ * The rows shown up front (ci#225), the rest folding into "Other views": a
+ * screen's dark phone and dark desktop rows, or its dark rows of any size; a
+ * screen with none, its phone and desktop rows; a screen with neither, every row, so no screen is
+ * hidden entirely. A shot no column takes is a screen of its own and is
+ * never folded.
+ */
+export function frontOf(rows: readonly Line[]): Set<Line> {
+  const screens = byScreen(rows);
+  const front = new Set<Line>();
+  for (const group of screens.values()) {
+    const seen = group.map((row) => ({ row, ...view(row) }));
+    let chosen = seen.filter((v) => v.dark && v.size !== 'other');
+    // sift's columns are themes, not sizes: its dark shot is up front whole.
+    if (chosen.length === 0) chosen = seen.filter((v) => v.dark);
+    if (chosen.length === 0) chosen = seen.filter((v) => v.size !== 'other');
+    if (chosen.length === 0) chosen = seen;
+    for (const { row } of chosen) front.add(row);
+  }
+  return front;
+}
+
+/**
+ * A row's place when the pictures don't all fit: 0, a new shot up front
+ * that is a phone's; 1, any other new shot up front; 2, a changed shot up
+ * front; 3, a new shot in the fold; 4, the rest.
+ */
+export function rank(row: Line, front: ReadonlySet<Line>) {
+  const added = row.change.kind === 'added';
+  if (front.has(row)) {
+    const { dark, size } = view(row);
+    // sift's dark column has no size: its new dark shot comes first, as before ci#225.
+    return added ? (size === 'phone' || (dark && size === 'other') ? 0 : 1) : 2;
+  }
+  return added ? 3 : 4;
 }
 
 /**
@@ -175,17 +242,25 @@ export function allPictures(rows: readonly Line[]): Picture[] {
 
 /**
  * The pictures to upload, at most `limit`: allPictures' order when they all
- * fit; otherwise the same, over the rows in rank's order (lines' order within
- * a rank), cut at `limit`.
+ * fit; otherwise whole rows (after or zoom, before, diff) in rank's order,
+ * largest change first within a rank, until one doesn't fit, which keeps as
+ * many of its pictures as do.
  */
 export function pick(rows: readonly Line[], limit: number = UPLOAD_LIMIT): Picture[] {
   const all = allPictures(rows);
   if (all.length <= limit) return all;
-  return allPictures([...rows].sort((a, b) => rank(a) - rank(b))).slice(0, limit);
+  const front = frontOf(rows);
+  const out: Picture[] = [];
+  for (const row of [...rows].sort((a, b) => rank(a, front) - rank(b, front))) {
+    const own = allPictures([row]);
+    if (out.length + own.length > limit) {
+      out.push(...own.slice(0, limit - out.length));
+      break;
+    }
+    out.push(...own);
+  }
+  return out;
 }
-
-/** A row's screen: its state, or its path for a shot no column takes. */
-const screenOf = (row: Line) => row.state ?? row.label;
 
 /**
  * The screens none of whose rows has a picture in `pictures`, in the rows'
@@ -224,48 +299,70 @@ export function summary({
   base,
   repo,
   allMinor = false,
+  kinds,
 }: {
   count: number;
   base: string;
   repo: string;
   allMinor?: boolean;
+  kinds?: { added: number; modified: number; removed: number };
 }) {
+  // How many are new, modified and gone, when any isn't just modified (ci#225).
+  const split = kinds
+    ? [`${kinds.added} new`, `${kinds.modified} modified`, `${kinds.removed} removed`].filter(
+        (_, i) => [kinds.added, kinds.modified, kinds.removed][i] > 0,
+      )
+    : [];
   const what =
     count === 0
       ? 'none'
-      : `${count} screen${count === 1 ? '' : 's'} changed${allMinor ? ', all minor edge differences' : ''}`;
+      : `${count} screen${count === 1 ? '' : 's'} changed${split.length > 0 && !(kinds && kinds.modified === count) ? ` (${split.join(', ')})` : ''}${allMinor ? ', all minor edge differences' : ''}`;
   return `Visual changes: ${what} · compared with main at [\`${base.slice(0, 7)}\`](https://github.com/${repo}/commit/${base})`;
 }
 
-/** The two tables' header rows. */
+/** The two tables' header rows. The screen's name is a line above its table, so no column holds it. */
 const HEADERS = {
-  big: ['| Screen | Before | After | Diff |', '|---|---|---|---|'],
-  minor: ['| Screen | Where | Zoom: before, after, diff |', '|---|---|---|'],
+  big: ['| Before | After | Diff |', '|---|---|---|'],
+  minor: ['| Where | Zoom: before, after, diff |', '|---|---|'],
 };
 
 /**
- * The sentence naming the screens no picture of which fit (ci#209): the
- * first NAMED, each with its sizes, then how many more.
+ * The summary line for pictures that don't all fit (ci#209, ci#225): how many
+ * are not shown, the order they were kept in and a link to the run with the
+ * full set. Each screen says for itself what of it is not shown; the first
+ * NAMED with no picture at all keep a line of their own, and `unlisted` more
+ * are only counted.
  */
-function leftSentence(rows: readonly Line[], left: readonly string[], needed: number) {
-  const named = left.slice(0, NAMED).map((screen) => {
-    const sizes = rows.filter((r) => screenOf(r) === screen && r.size).map((r) => r.size);
-    return `${html(screen)}${sizes.length > 0 ? ` (${sizes.join(', ')})` : ''}`;
-  });
-  const more = left.length - named.length;
-  const n = left.length;
-  return `**${n} screen${n === 1 ? '' : 's'} left out:** these changes need ${needed} pictures and GitHub attaches ${UPLOAD_LIMIT} a run, so new screens come first, dark and phone ones before the rest, then the largest changes. No picture: ${named.join(', ')}${more > 0 ? `, and ${more} more` : ''}.`;
+function leftSentence(left: number, unlisted: number, needed: number, runUrl: string | undefined) {
+  const hidden = Math.max(needed - UPLOAD_LIMIT, 0);
+  const lead =
+    hidden > 0
+      ? `**${hidden} picture${hidden === 1 ? '' : 's'} not shown.** GitHub attaches ${UPLOAD_LIMIT} a run, so new screens come first, dark phone then dark desktop, then the largest changes.`
+      : `**${left} screen${left === 1 ? '' : 's'} not shown.**`;
+  const link = runUrl ? ` [Full set of screenshots](${runUrl}).` : '';
+  const more =
+    unlisted > 0
+      ? ` ${unlisted} more screen${unlisted === 1 ? '' : 's'} with no picture not listed.`
+      : '';
+  return `${lead}${link}${more}`;
 }
 
 /**
- * The section's Markdown: the summary, then the rows as parts.
+ * The section's Markdown: the summary, then each screen as a part of its own.
+ *
+ * A screen is its name on a line, a table of the rows shown up front (its
+ * dark phone and dark desktop, frontOf), a second table for its minor rows,
+ * and the other views folded under it in a `<details>`; the part is a big one
+ * when any of its rows is (a folded one too), else a minor one. describe puts a screen's part in
+ * the slot named for its state, with or without `-dark`.
  *
  * @param input `links`: each uploaded picture's attachment URL, by keyOf;
  *   `minor`: the share that makes a change minor, for the fold's label;
  *   `omitted`: how many more screens changed that `rows` leaves out to fit
  *   (review.ts); `left`: the screens of `rows` with no picture (leftOut),
- *   whose rows leave the tables, and `needed`: how many pictures all the
- *   rows have, for the sentence that names them
+ *   which keep a line saying so (the first NAMED), and `needed`: how many pictures all the rows
+ *   have, for the sentence that says how many are not shown; `runUrl`: the
+ *   run holding every screenshot, which that sentence links
  */
 export function renderTable({
   rows,
@@ -276,6 +373,7 @@ export function renderTable({
   omitted = 0,
   left = [],
   needed = 0,
+  runUrl,
 }: {
   rows: Line[];
   links: Map<string, string>;
@@ -285,30 +383,29 @@ export function renderTable({
   omitted?: number;
   left?: readonly string[];
   needed?: number;
+  runUrl?: string;
 }) {
   const picture = (row: Line, side: Picture['side'], width: number) => {
     const url = links.get(keyOf({ file: row.change.file, side }));
     if (!url) return 'not shown (too many pictures)';
     return `<img src="${html(url)}" alt="${html(`${row.label}, ${side}`)}" width="${width}">`;
   };
-  const name = (row: Line) => {
+  const how = (row: Line) => {
     const c = row.change;
-    const how =
-      c.kind === 'added'
-        ? 'new'
-        : c.kind === 'removed'
-          ? 'removed'
-          : c.resized
-            ? 'resized'
-            : share(c.ratio ?? 0);
-    return `<b>${html(row.label)}</b><br><sub>${how}</sub>`;
+    return c.kind === 'added'
+      ? 'new'
+      : c.kind === 'removed'
+        ? 'removed'
+        : c.resized
+          ? 'resized'
+          : share(c.ratio ?? 0);
   };
   const bigRow = (row: Line) => {
     const c = row.change;
-    const before = c.kind === 'added' ? 'new' : picture(row, 'before', row.width);
+    const before = picture(row, 'before', row.width);
     const after = c.kind === 'removed' ? 'removed' : picture(row, 'after', row.width);
     const diff = c.kind === 'changed' && c.diff ? picture(row, 'diff', row.width) : '–';
-    return `| ${name(row)} | ${before} | ${after} | ${diff} |`;
+    return `| ${before} | ${after} | ${diff} |`;
   };
   const minorRow = (row: Line) => {
     const look = row.change.look as Look;
@@ -316,15 +413,74 @@ export function renderTable({
     const zoom = look.large
       ? picture(row, 'diff', row.width)
       : picture(row, 'zoom', zoomWidth(look));
-    return `| ${name(row)} | ${where} | ${zoom} |`;
+    return `| ${where} | ${zoom} |`;
+  };
+  const hasPicture = (r: Line) =>
+    (['before', 'after', 'diff', 'where', 'zoom'] as const).some((side) =>
+      links.has(keyOf({ file: r.change.file, side })),
+    );
+  /**
+   * Some rows, as a reader takes them in: new views side by side in one line
+   * (there is nothing to compare them with), then a table of the big changes
+   * and one of the minor ones.
+   */
+  /** A view as a reader names it: `dark phone`, `light desktop`; a shot no column takes is its path. */
+  const viewName = (row: Line) => {
+    if (row.state === undefined) return row.label;
+    const v = view(row);
+    return `${v.dark ? 'dark' : 'light'}${v.size === 'other' ? '' : ` ${v.size}`}`;
+  };
+  const tablesOf = (all: readonly Line[]) => {
+    // A view with no picture at all is no row: one line says how many were left out.
+    const group = all.filter(hasPicture);
+    const missing = all.length - group.length;
+    const fresh = group.filter((r) => r.change.kind === 'added');
+    const rest = group.filter((r) => r.change.kind !== 'added');
+    return [
+      fresh.map((r) => picture(r, 'after', r.width)).join(' '),
+      ...(['big', 'minor'] as const).map((kind) => {
+        const ofKind = rest.filter((r) => isMinor(r) === (kind === 'minor'));
+        return ofKind.length === 0
+          ? ''
+          : [...HEADERS[kind], ...ofKind.map(kind === 'big' ? bigRow : minorRow)].join('\n');
+      }),
+      missing > 0
+        ? `Not shown, too many pictures: ${all
+            .filter((r) => !hasPicture(r))
+            .map(viewName)
+            .join(', ')}.`
+        : '',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
   };
 
   const count = new Set(rows.map(screenOf)).size;
   const allMinor = rows.every(isMinor);
-  const shown = rows.filter((r) => !left.includes(screenOf(r)));
-  const smalls = shown.filter(isMinor);
-  const out = [partMarker('head'), summary({ count: count + omitted, base, repo, allMinor })];
-  if (left.length > 0) out.push('', leftSentence(rows, left, needed));
+  const unlisted = left.slice(NAMED);
+  const shown = rows.filter((r) => !unlisted.includes(screenOf(r)));
+  const front = frontOf(shown);
+  const smalls = shown.filter((r) => isMinor(r) && !left.includes(screenOf(r)));
+  // Each screen is new, gone or modified by what its views did; omitted screens' kinds aren't known.
+  const kinds = { added: 0, modified: 0, removed: 0 };
+  for (const group of byScreen(rows).values()) {
+    if (group.every((r) => r.change.kind === 'added')) kinds.added++;
+    else if (group.every((r) => r.change.kind === 'removed')) kinds.removed++;
+    else kinds.modified++;
+  }
+  const out = [
+    partMarker('head'),
+    summary({
+      count: count + omitted,
+      base,
+      repo,
+      allMinor,
+      kinds: omitted === 0 ? kinds : undefined,
+    }),
+  ];
+  if (left.length > 0 || needed > UPLOAD_LIMIT) {
+    out.push('', leftSentence(left.length, unlisted.length, needed, runUrl));
+  }
   if (smalls.length > 0) {
     // The largest small change, so a reader knows how small "small" is.
     const top = smalls[0] as Line;
@@ -338,28 +494,65 @@ export function renderTable({
   if (omitted > 0) {
     out.push('', `${omitted} more screen${omitted === 1 ? '' : 's'} changed, not shown.`);
   }
-  for (const kind of ['big', 'minor'] as const) {
-    const ofKind = shown.filter((r) => isMinor(r) === (kind === 'minor'));
-    if (ofKind.length === 0) continue;
-    out.push('', partMarker(`header:${kind}`), ...HEADERS[kind]);
-    const groups: Map<string, Line[]> = new Map();
-    for (const row of ofKind) {
-      const key = row.state !== undefined && isScreenState(row.state) ? row.state : '';
-      groups.set(key, [...(groups.get(key) ?? []), row]);
+  const screens = byScreen(shown);
+  /** A screen's rows phone first, then desktop, then any other size, each as lines has them. */
+  const bySize = (group: readonly Line[]) =>
+    [...group].sort((a, b) => ORDER.indexOf(view(a).size) - ORDER.indexOf(view(b).size));
+  const block = (name: string, group: Line[]) => {
+    const up = bySize(group.filter((r) => front.has(r)));
+    const folded = bySize(group.filter((r) => !front.has(r)));
+    // One number when the views agree; otherwise each is named, so a reader knows which is which.
+    const hows = up.map(how);
+    const says =
+      new Set(hows).size <= 1
+        ? (hows[0] ?? '')
+        : up
+            .map((r, i) => {
+              const size = view(r).size;
+              return size === 'other' ? hows[i] : `${size} ${hows[i]}`;
+            })
+            .join(', ');
+    // A screen with no picture at all is its name and one line, with no fold.
+    if (!group.some(hasPicture)) {
+      return {
+        kind: group.every(isMinor) ? 'minor' : 'big',
+        text: `<b>${html(name)}</b> · ${says}\n\nNot shown, too many pictures.`,
+      };
     }
-    for (const [state, group] of groups) {
+    const parts = [`<b>${html(name)}</b> · ${says}`, tablesOf(up)];
+    if (folded.length > 0 && !folded.some(hasPicture)) {
+      // Nothing to open: say so in place of an empty fold.
+      parts.push(tablesOf(folded));
+    } else if (folded.length > 0) {
+      parts.push(
+        `<details><summary>Other views (${folded.length})</summary>\n\n${tablesOf(folded)}\n\n</details>`,
+      );
+    }
+    // A big change in a folded view keeps the screen out of the minor fold.
+    return { kind: group.every(isMinor) ? 'minor' : 'big', text: parts.join('\n\n') };
+  };
+  const kindsMade: string[] = [];
+  for (const kind of ['big', 'minor'] as const) {
+    for (const [name, group] of screens) {
+      const made = block(name, group);
+      if (made.kind !== kind) continue;
+      kindsMade.push(kind);
+      const state = group[0].state;
       out.push(
         '',
-        partMarker(state ? `${kind}:${state}` : kind),
-        ...group.map(kind === 'big' ? bigRow : minorRow),
+        partMarker(state !== undefined && isScreenState(name) ? `${kind}:${name}` : kind),
+        made.text,
       );
     }
   }
-  const pct = `${Number((minor * 100).toPrecision(2))}%`;
-  out.push(
-    '',
-    partMarker(rows.length > 0 && allMinor ? 'fold:open' : 'fold:closed'),
-    `Minor edge differences (under ${pct})`,
-  );
+  // The fold's label only when some screen goes in it: with none there is nothing to say.
+  if (kindsMade.includes('minor')) {
+    const pct = `${Number((minor * 100).toPrecision(2))}%`;
+    out.push(
+      '',
+      partMarker(rows.length > 0 && allMinor ? 'fold:open' : 'fold:closed'),
+      `Minor edge differences (under ${pct})`,
+    );
+  }
   return out.join('\n');
 }

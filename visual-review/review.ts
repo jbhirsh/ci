@@ -59,6 +59,7 @@ import {
   lines,
   pick,
   renderTable,
+  screenOf,
   summary,
 } from './table.ts';
 import { crop, enlarge, outlined, sideBySide } from './zoom.ts';
@@ -131,9 +132,10 @@ export type Handoff = {
  * changes (table.ts, describe/describe.ts), so a PR whose last upload is
  * the old form gets one new upload in the new form, though its pictures
  * didn't change: the fingerprint alone would leave it as it was. 4: the
- * pictures in the description, no upload comment (ci#144).
+ * pictures in the description, no upload comment (ci#144). 5: a screen's
+ * dark phone and desktop up front, its other views folded (ci#225).
  */
-export const UPLOAD_FORMAT = 4;
+export const UPLOAD_FORMAT = 5;
 
 /**
  * Whether `to` is `from` or comes after it on the history GitHub compares.
@@ -367,7 +369,7 @@ const SECTION_BUDGET = MAX_CHARS - 20_000;
  * How many screens `all` has that `shown` doesn't.
  */
 const dropped = (all: readonly Line[], shown: readonly Line[]) => {
-  const count = (rows: readonly Line[]) => new Set(rows.map((r) => r.state ?? r.label)).size;
+  const count = (rows: readonly Line[]) => new Set(rows.map(screenOf)).size;
   return count(all) - count(shown);
 };
 
@@ -492,6 +494,7 @@ function render(
     slack,
     left,
     needed,
+    run,
   }: {
     rows: Line[];
     links: Map<string, string>;
@@ -500,9 +503,11 @@ function render(
     slack: (section: string) => number;
     left: readonly string[];
     needed: number;
+    /** the screenshot run, which holds every picture */
+    run: number;
   },
 ) {
-  const screen = (r: Line) => r.state ?? r.label;
+  const screen = screenOf;
   let shown = rows;
   let section: string;
   for (;;) {
@@ -518,6 +523,7 @@ function render(
             omitted: dropped(rows, shown),
             left,
             needed,
+            runUrl: `https://github.com/${io.repo}/actions/runs/${run}`,
           });
     const droppable = shown.filter((r) => !left.includes(screen(r)));
     if (section.length + slack(section) <= SECTION_BUDGET || droppable.length <= 1) break;
@@ -666,6 +672,7 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
           slack: () => assets.length * (SAMPLE_ID.length + 1),
           left,
           needed,
+          run: target.run,
         }),
         pictures: [],
         assets,
@@ -693,6 +700,7 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
           slack: (section) => growth(section, files.length),
           left,
           needed,
+          run: target.run,
         }),
         pictures: files.map((f) => f.name),
         assets: [],

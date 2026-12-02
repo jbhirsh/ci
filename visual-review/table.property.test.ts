@@ -1,8 +1,17 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { allPictures, keyOf, leftOut, lines, pick, rank, renderTable } from './table.ts';
+import {
+  allPictures,
+  frontOf,
+  keyOf,
+  leftOut,
+  lines,
+  pick,
+  rank,
+  renderTable,
+  screenOf,
+} from './table.ts';
 import type { Change } from './compare.ts';
-import type { Line } from './table.ts';
 
 /** BoardGames' columns and sift's: a state's theme in its name, or in a column. */
 const COLUMNS = [
@@ -64,8 +73,6 @@ const result = fc
   );
 const limit = fc.nat({ max: 200 });
 
-const screenOf = (r: Line) => r.state ?? r.label;
-
 describe('pick, for any changes and limit', () => {
   it('takes no more than the limit, none twice, each one of the pictures the rows have', () => {
     fc.assert(
@@ -92,20 +99,26 @@ describe('pick, for any changes and limit', () => {
     );
   });
 
-  it('over the limit, gives a row of a higher rank no picture before every row ranked above it has one', () => {
+  it("over the limit, is the first pictures of the rows' own, in rank's order: new dark phone shots are the last to go", () => {
     fc.assert(
       fc.property(result, limit, ({ changes, columns }, n) => {
         const rows = lines(changes, columns);
         fc.pre(allPictures(rows).length > n);
-        const shown = new Set(pick(rows, n).map((p) => p.file));
-        // Each new shot's after comes before any changed row's picture, and
-        // a dark or phone one's before any other new one's.
-        const ranks = rows.map(rank);
-        for (const row of rows) {
-          if (!shown.has(row.change.file)) continue;
-          for (const [i, other] of rows.entries()) {
-            if (ranks[i] < rank(row)) expect(shown.has(other.change.file)).toBe(true);
-          }
+        const front = frontOf(rows);
+        const ordered = [...rows].sort((a, b) => rank(a, front) - rank(b, front));
+        const expected = ordered.flatMap((row) => allPictures([row])).slice(0, n);
+        expect(pick(rows, n)).toEqual(expected);
+      }),
+    );
+  });
+
+  it('shows every screen up front: a row of it is in the front, whatever its names', () => {
+    fc.assert(
+      fc.property(result, ({ changes, columns }) => {
+        const rows = lines(changes, columns);
+        const front = frontOf(rows);
+        for (const screen of new Set(rows.map(screenOf))) {
+          expect(rows.some((r) => screenOf(r) === screen && front.has(r))).toBe(true);
         }
       }),
     );
