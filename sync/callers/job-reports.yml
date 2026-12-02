@@ -1,0 +1,29 @@
+name: Job reports
+
+# Publishes the job reports of CI, E2E and the deployment smoke test to the
+# repository's GitHub Pages and keeps the one comment on the run's pull
+# request with every job's summary: jbhirsh/ci's reusable job-reports.yml
+# (its header says how). It runs when one of those workflows finishes
+# (workflow_run), so GitHub files the run under main and no pull request's
+# checks list shows a row for it (ci#230). A change to the report code takes
+# effect once it is merged: this file is always main's copy.
+#
+# The reports come a few seconds after the checks finish, not inside them. A
+# workflow that isn't in the list below isn't reported.
+#
+# This is the canonical copy every app holds (sync/manifest.json); change it
+# in jbhirsh/ci, never in an app.
+on:
+  workflow_run:
+    workflows: [CI, E2E, Deployment Smoke Test]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  reports:
+    permissions:
+      contents: write
+      actions: read
+      pull-requests: write
+    uses: jbhirsh/ci/.github/workflows/job-reports.yml@main

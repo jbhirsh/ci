@@ -1,0 +1,22 @@
+name: Job reports
+
+# This repo's own job reports (job-summary): publishes CI's reports to Pages
+# and keeps one comment on the run's pull request, from job-reports.yml. It
+# runs when CI finishes (workflow_run), so GitHub files the run under main and
+# no pull request's checks list shows a row for it (ci#230), as in every app
+# (sync/callers/job-reports.yml). A change to the report code takes effect once it
+# is merged: this file is always main's copy.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  reports:
+    permissions:
+      contents: write
+      actions: read
+      pull-requests: write
+    uses: ./.github/workflows/job-reports.yml
