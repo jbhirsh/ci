@@ -212,7 +212,8 @@ says when it runs, [`sync/sync.ts`](https://github.com/jbhirsh/ci/blob/main/sync
 
 - **When a run goes red,** its log names the app and the cause; nothing waits, and a PR that
   gets stuck later is reported at the next run (a ci change, or one by hand).
-  - **An unresolved review thread:** read it and resolve it in the app; never auto-resolved.
+  - **An unresolved review thread:** read it and resolve it in the app (`pr-template/threads.ts`
+    lists, answers and resolves them); never auto-resolved.
     CodeQL raises one ("unpinned action") once on each newly synced workflow.
   - **`Visual changes` in the app** ("1 screen changed, and this PR merges itself"): the
     app's visual review holds any PR that merges itself when a screen changed, a sync PR too
