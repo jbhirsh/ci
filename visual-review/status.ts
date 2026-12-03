@@ -104,6 +104,11 @@ export function readMark(
 
 /** A link to a Claude artifact, as the app and the Artifact tool give it. */
 const ARTIFACT_LINK = /(?:^|[\s(<[])https:\/\/claude\.ai\/(?:code\/)?artifact\/[\w-]+/;
+/**
+ * `(compare <12 hex>)`: the hash visual-review/mock-check/cli.ts prints when every pair passes.
+ * Only its form is checked here: CI can't tell a printed hash from a typed one.
+ */
+const COMPARE_HASH = /\(compare [0-9a-f]{12}\)/;
 /** A line that opens with the words, checked or plain, never an unchecked box. */
 const REVIEW_WORDS = /^[\s>*_-]*(?:\[[xX]\]\s*)?[*_]*screens?[ -]review\b/i;
 
@@ -130,7 +135,8 @@ function withoutComments(text: string) {
  * Whether a description has the screens review line (ci#223): one line that
  * opens with "screens review" (after a bullet or a ticked box, never an
  * unchecked one) and links a Claude artifact, outside any HTML comment or
- * code fence, so the template's own advice can't pass it. The wording keeps
+ * code fence, so the template's own advice can't pass it, and ends in `(compare <hash>)`,
+ * which only a passing run of mock-check prints (ci#243). The wording keeps
  * the plan's own review page, also a claude.ai link, from passing by
  * accident; whether the page shows what it should is the owner's review,
  * not CI's.
@@ -139,7 +145,7 @@ export function hasReviewPage(body: string | null | undefined) {
   return withoutComments(body ?? '')
     .replace(/```[\s\S]*?```/g, '')
     .split('\n')
-    .some((line) => REVIEW_WORDS.test(line) && ARTIFACT_LINK.test(line));
+    .some((line) => REVIEW_WORDS.test(line) && ARTIFACT_LINK.test(line) && COMPARE_HASH.test(line));
 }
 
 /** How a failed status for want of main's shots of `base` begins. */
@@ -221,7 +227,7 @@ export function status({
   if (!pull.bot && !pull.reviewPage) {
     return {
       state: 'failure',
-      description: `${n} changed: add a "Screens review: <artifact link>" line (mockups vs build, with diffs)${tag}`,
+      description: `${n} changed: add "Screens review: <link> (compare <hash>)", the hash from mock-check${tag}`,
     };
   }
   const am = pull.autoMerge;

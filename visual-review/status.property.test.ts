@@ -98,11 +98,11 @@ describe('hasReviewPage, for any text', () => {
     );
   });
 
-  it('never throws, and a line with the words and a link always counts', () => {
+  it('never throws, and a line with the words, a link and a compare hash always counts', () => {
     fc.assert(
       fc.property(fc.string(), fc.string(), (before, id) => {
         expect(typeof hasReviewPage(before)).toBe('boolean');
-        const line = `Screens review: https://claude.ai/artifact/${id.replace(/\W/g, 'x') || 'x'}`;
+        const line = `Screens review: https://claude.ai/artifact/${id.replace(/\W/g, 'x') || 'x'} (compare 0123456789ab)`;
         expect(hasReviewPage(`${before.replace(/\n/g, ' ')}\n${line}`)).toBe(true);
       }),
     );

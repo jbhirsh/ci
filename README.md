@@ -35,7 +35,7 @@ as one PR that merges itself once the app's checks pass.
   description on their own whenever a push changes a GIF scenario (`gif/`), each PR's
   screenshots compared with main's, as an inline before/after table in its description and a
   `Visual changes` status that holds a PR that merges itself, or one that changes a screen
-  without linking its screens review page (`visual-review/`, with `visual-shots/` in the app's
+  without linking its screens review page and the mock-check hash (`visual-review/`, with `visual-shots/` in the app's
   screenshot job, its attach job uploading the pictures straight into the description, with no
   comment, and `describe/` placing each screen under its change), README screenshots
   that refresh themselves (`readme-screenshots/`), and a CI run's pictures attached to an
