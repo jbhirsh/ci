@@ -460,6 +460,14 @@ export function renderTable({
     const v = view(row);
     return `${v.dark ? 'dark' : 'light'}${v.size === 'other' ? '' : ` ${v.size}`}`;
   };
+  /**
+   * New views in one row, each in a cell of its own aligned to the top: inline pictures sit on
+   * one baseline, which leaves a short desktop shot hanging at the bottom of a tall phone's.
+   */
+  const sideBySide = (pictures: readonly string[]) =>
+    pictures.length < 2
+      ? pictures.join('')
+      : `<table><tr>${pictures.map((p) => `<td valign="top">${p}</td>`).join('')}</tr></table>`;
   const tablesOf = (all: readonly Line[]) => {
     // A view with no picture at all is no row: one line says how many were left out.
     const group = all.filter(hasPicture);
@@ -467,7 +475,7 @@ export function renderTable({
     const fresh = group.filter((r) => r.change.kind === 'added');
     const rest = group.filter((r) => r.change.kind !== 'added');
     return [
-      fresh.map((r) => picture(r, 'after', shownWidth(r))).join(' '),
+      sideBySide(fresh.map((r) => picture(r, 'after', shownWidth(r)))),
       ...(['big', 'minor'] as const).map((kind) => {
         const ofKind = rest.filter((r) => isMinor(r) === (kind === 'minor'));
         return ofKind.length === 0
