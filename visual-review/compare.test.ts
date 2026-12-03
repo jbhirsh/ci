@@ -67,6 +67,16 @@ describe('compareShots', () => {
     expect(changes[1].after).toBe('');
   });
 
+  it("records the PR's shot size, read from the PNG, for a new and a changed shot", () => {
+    const before = tree({ 'c.png': testPng(7, 9) });
+    const after = tree({ 'c.png': testPng(7, 11), 'n.png': testPng(5, 13) });
+    const sizes = compareShots({ before, after, ratio: 0, pixels }).map((c) => [c.file, c.size]);
+    expect(sizes).toEqual([
+      ['c.png', { width: 7, height: 11 }],
+      ['n.png', { width: 5, height: 13 }],
+    ]);
+  });
+
   it('lets a change within the ratio pass, and counts a new size as a change', () => {
     const before = tree({ 'a.png': testPng(), 'b.png': testPng() });
     const after = tree({ 'a.png': testPng(10, 10, 5), 'b.png': testPng(8, 8) });

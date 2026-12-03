@@ -13,6 +13,7 @@ import {
   renderTable,
   screenOf,
   share,
+  shownWidth,
   summary,
   view,
 } from './table.ts';
@@ -935,5 +936,27 @@ describe('a result that fits, in each app', () => {
     const all = allPictures(rows);
     expect(pick(rows, all.length)).toEqual(all);
     expect(pick(rows, all.length - 1)).not.toEqual(all.slice(0, -1));
+  });
+});
+
+describe('shownWidth', () => {
+  const row = (size?: { width: number; height: number }) =>
+    ({
+      label: 'x',
+      width: 300,
+      change: { file: 'x.png', kind: 'added', after: 'a', size },
+    }) as Line;
+  it('keeps the column width when the size is unknown', () => {
+    expect(shownWidth(row())).toBe(300);
+  });
+  it('keeps a phone of ordinary height at the column width', () => {
+    expect(shownWidth(row({ width: 402, height: 700 }))).toBe(300);
+  });
+  it('narrows a very tall screen so it is never over 560px tall', () => {
+    expect(shownWidth(row({ width: 402, height: 874 }))).toBe(257);
+    expect(shownWidth(row({ width: 402, height: 2500 }))).toBe(120);
+  });
+  it('shows a desktop wider than a phone so its text reads', () => {
+    expect(shownWidth(row({ width: 1280, height: 800 }))).toBe(420);
   });
 });

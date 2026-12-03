@@ -71,6 +71,28 @@ const NAMED = 20;
 /** A picture's width when its column sets none, in pixels. */
 export const DEFAULT_WIDTH = 300;
 
+/** The most a picture may be tall once shown, in pixels. */
+const MAX_SHOWN_HEIGHT = 560;
+/** The fewest pixels wide a picture is shown, however tall the screen is. */
+const MIN_SHOWN_WIDTH = 120;
+/** The width a screen at least this wide (a desktop's) is shown at, so its text still reads. */
+const WIDE_SHOWN_WIDTH = 420;
+/** A real screenshot at least this many pixels wide is a desktop's. */
+const WIDE_FROM = 768;
+
+/**
+ * The width a row's pictures are shown at: its column's, unless that would show a tall screen
+ * over MAX_SHOWN_HEIGHT or a desktop too small to read. A row whose shot size is unknown (a removed
+ * one) keeps its column's width.
+ */
+export function shownWidth(row: Line) {
+  const size = row.change.size;
+  if (!size || size.width <= 0 || size.height <= 0) return row.width;
+  const width = size.width >= WIDE_FROM ? Math.max(row.width, WIDE_SHOWN_WIDTH) : row.width;
+  const capped = Math.floor((MAX_SHOWN_HEIGHT * size.width) / size.height);
+  return Math.max(Math.min(width, capped), MIN_SHOWN_WIDTH);
+}
+
 /** A picture to upload: which side of which shot. */
 export type Picture = { file: string; side: 'before' | 'after' | 'diff' | 'where' | 'zoom' };
 
@@ -405,16 +427,17 @@ export function renderTable({
   };
   const bigRow = (row: Line) => {
     const c = row.change;
-    const before = picture(row, 'before', row.width);
-    const after = c.kind === 'removed' ? 'removed' : picture(row, 'after', row.width);
-    const diff = c.kind === 'changed' && c.diff ? picture(row, 'diff', row.width) : '–';
+    const width = shownWidth(row);
+    const before = picture(row, 'before', width);
+    const after = c.kind === 'removed' ? 'removed' : picture(row, 'after', width);
+    const diff = c.kind === 'changed' && c.diff ? picture(row, 'diff', width) : '–';
     return `| ${before} | ${after} | ${diff} |`;
   };
   const minorRow = (row: Line) => {
     const look = row.change.look as Look;
     const where = picture(row, 'where', Math.min(WHERE_WIDTH, look.width));
     const zoom = look.large
-      ? picture(row, 'diff', row.width)
+      ? picture(row, 'diff', shownWidth(row))
       : picture(row, 'zoom', zoomWidth(look));
     return `| ${where} | ${zoom} |`;
   };
@@ -440,7 +463,7 @@ export function renderTable({
     const fresh = group.filter((r) => r.change.kind === 'added');
     const rest = group.filter((r) => r.change.kind !== 'added');
     return [
-      fresh.map((r) => picture(r, 'after', r.width)).join(' '),
+      fresh.map((r) => picture(r, 'after', shownWidth(r))).join(' '),
       ...(['big', 'minor'] as const).map((kind) => {
         const ofKind = rest.filter((r) => isMinor(r) === (kind === 'minor'));
         return ofKind.length === 0

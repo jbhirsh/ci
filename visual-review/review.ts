@@ -133,9 +133,10 @@ export type Handoff = {
  * the old form gets one new upload in the new form, though its pictures
  * didn't change: the fingerprint alone would leave it as it was. 4: the
  * pictures in the description, no upload comment (ci#144). 5: a screen's
- * dark phone and desktop up front, its other views folded (ci#225).
+ * dark phone and desktop up front, its other views folded (ci#225). 6: pictures
+ * shown at a width that fits the screen's real size, not one width for all.
  */
-export const UPLOAD_FORMAT = 5;
+export const UPLOAD_FORMAT = 6;
 
 /**
  * Whether `to` is `from` or comes after it on the history GitHub compares.
