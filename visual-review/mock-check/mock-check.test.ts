@@ -148,18 +148,46 @@ describe('padding never throws', () => {
   });
 });
 
+/** A lint result whose build has one icon off the middle of its row (a finding), marked or not. */
+const lintResult = (mark: 'fix' | 'deliberate' | 'none', over: Record<string, unknown> = {}) => {
+  const row = { id: 'row', label: 'row', kind: 'box', box: { x: 0, y: 0, w: 100, h: 80 } };
+  const icon = {
+    id: 'icon',
+    label: 'icon',
+    kind: 'icon',
+    container: 'row',
+    centres: { x: false, y: true },
+    box: { x: 0, y: 30, w: 20, h: 20 },
+    ink: { x: 0, y: mark === 'none' ? 30 : 36, w: 20, h: 20 },
+    ...(mark === 'deliberate' ? { ok: [{ rule: 'centred', reason: 'optical' }] } : {}),
+  };
+  const screen = { width: 402, height: 100, items: [row, icon] };
+  return {
+    name: 'normal',
+    findings: [] as unknown[],
+    checked: 10,
+    build: screen,
+    mock: { ...screen, items: [row] },
+    buildFile: 'b.png',
+    mockFile: 'm.png',
+    ...over,
+  };
+};
+
 describe('run', () => {
   const setup = (
     mockH: number,
     buildH: number,
     checklist: Entry[],
     reviewer: Entry[] | null = checklist,
+    lint: ReturnType<typeof lintResult> = lintResult('none'),
   ) => {
     const dir = mkdtempSync(path.join(tmpdir(), 'mock-check-'));
     writeFileSync(path.join(dir, 'm.png'), testPng(20, mockH));
     writeFileSync(path.join(dir, 'b.png'), testPng(20, buildH));
     writeFileSync(path.join(dir, 'c.json'), JSON.stringify(checklist));
     writeFileSync(path.join(dir, 'r.json'), JSON.stringify(reviewer ?? []));
+    writeFileSync(path.join(dir, 'l.json'), JSON.stringify(lint));
     const file = path.join(dir, 'pairs.json');
     const spec = {
       states: ['normal'],
@@ -169,6 +197,7 @@ describe('run', () => {
           mock: 'm.png',
           build: 'b.png',
           checklist: 'c.json',
+          lint: 'l.json',
           ...(reviewer ? { reviewer: 'r.json' } : {}),
         },
       ],
@@ -186,6 +215,54 @@ describe('run', () => {
     expect(readFileSync(path.join(out, 'normal-compare.png')).length).toBeGreaterThan(0);
     expect(report(result)).toBe(`PASS compare ${result.hash}`);
     expect(result.hash).toMatch(/^[0-9a-f]{12}$/);
+  });
+
+  it('fails a pair whose layout lint has a finding nobody marked as an exception', () => {
+    const { file, out } = setup(100, 100, [box('all', 0, 100)], undefined, lintResult('fix'));
+    const result = run(file, out, PIXELS);
+    expect(result.ok).toBe(false);
+    expect(report(result)).toMatch(/layout lint: icon sits far too low in row \(centred\)/);
+  });
+
+  it('passes a deliberate finding, and the lint file is in the hash', () => {
+    const clean = setup(100, 100, [box('all', 0, 100)]);
+    const marked = setup(100, 100, [box('all', 0, 100)], undefined, lintResult('deliberate'));
+    const a = run(clean.file, clean.out, PIXELS);
+    const b = run(marked.file, marked.out, PIXELS);
+    expect(b.ok).toBe(true);
+    expect(b.hash).not.toBe(a.hash);
+  });
+
+  it("ignores a result file's own severity: only a mark in the measured screens is an exception", () => {
+    const tampered = {
+      ...lintResult('fix'),
+      findings: [
+        { rule: 'centred', severity: 'deliberate', item: 'icon', title: 't', measured: 'm' },
+      ],
+    };
+    const { file, out } = setup(100, 100, [box('all', 0, 100)], undefined, tampered);
+    expect(run(file, out, PIXELS).ok).toBe(false);
+  });
+
+  it('fails a lint run for another state, or one that never had a mock', () => {
+    const wrong = setup(
+      100,
+      100,
+      [box('all', 0, 100)],
+      undefined,
+      lintResult('none', { name: 'empty' }),
+    );
+    expect(report(run(wrong.file, wrong.out, PIXELS))).toMatch(
+      /lint result is for "empty", not "normal"/,
+    );
+    const noMock = setup(
+      100,
+      100,
+      [box('all', 0, 100)],
+      undefined,
+      lintResult('none', { mock: undefined }),
+    );
+    expect(report(run(noMock.file, noMock.out, PIXELS))).toMatch(/ran without --mock/);
   });
 
   it('hashes the checklists too, so editing one changes it', () => {
@@ -249,6 +326,7 @@ describe('run', () => {
     bad({ states: ['../x'], pairs: [{ ...pair, state: '../x' }] }, /state "..\/x" is letters/);
     bad({ states: ['normal'], pairs: [pair, pair] }, /listed twice/);
     bad({ states: ['empty'], pairs: [pair] }, /not in "states"/);
+    bad({ states: ['normal'], pairs: [{ ...pair, lint: undefined }] }, /every pair needs "lint"/);
     bad({ states: ['normal'], pairs: [null] }, /every pair needs "state"/);
     bad({ states: ['normal'], pairs: [{ ...pair, reviewer: 3 }] }, /"reviewer" is a file name/);
   });
