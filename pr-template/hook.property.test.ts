@@ -64,4 +64,17 @@ describe('the command parsers, for any input', () => {
       ),
     );
   });
+
+  it('reads the same push with any redirection added (ci#237)', () => {
+    const redirect = fc.constantFrom('2>&1', '>out.log', '2>/dev/null', '&>out.log', '>> log');
+    fc.assert(
+      fc.property(
+        fc.constantFrom('', 'origin', 'origin HEAD', 'origin feature'),
+        redirect,
+        (args, r) => {
+          expect(pushOf(`git push ${args} ${r}`)).toEqual(pushOf(`git push ${args}`));
+        },
+      ),
+    );
+  });
 });

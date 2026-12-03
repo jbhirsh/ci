@@ -259,9 +259,25 @@ function checkReady(call: { repo: string; number: number }, deps: Deps): string 
   return blockMessage(call.repo, call.number, threads, clone);
 }
 
+/**
+ * The words without shell redirections (`2>&1`, `>out`, `2> out`, `&>out`, `<in`): they are no
+ * argument of the command, and `git push … 2>&1` is the plain push (ci#237: it was read as a
+ * third argument and let through unchecked).
+ *
+ * @param w the words of one simple command
+ */
+function withoutRedirects(w: string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < w.length; i++) {
+    if (/^(\d*|&)>>?$|^\d*<$/.test(w[i])) i++;
+    else if (!/^(\d*|&)(>>?|<)/.test(w[i])) out.push(w[i]);
+  }
+  return out;
+}
+
 /** The branch a `git push` sends, when it is the plain case, else null. */
 export function pushOf(command: string): { branch: string | null; remote: string | null } | null {
-  const w = words(command).map((x) => x.text);
+  const w = withoutRedirects(words(command).map((x) => x.text));
   if (w[0] !== 'git') return null;
   const at = w.indexOf('push');
   if (at === -1 || w.slice(1, at).some((x) => !x.startsWith('-'))) return null;
