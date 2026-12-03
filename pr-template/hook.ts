@@ -36,6 +36,7 @@ import { ghApi } from '../lib/comment.ts';
 import { bodyProblems } from './body.ts';
 import { repoOf, sh } from './describe.ts';
 import { message, preflight, realExists, realRun } from './preflight.ts';
+import { blockMessage, openThreads } from './threads.ts';
 import type { Api } from '../lib/comment.ts';
 import type { Deps as PreDeps } from './preflight.ts';
 import type { Sh } from './describe.ts';
@@ -231,6 +232,33 @@ export function apiCall(command: string, heredoc: string | null, read: Deps['rea
   return { kind, repo, number, head: head && !head.dynamic ? head.value : null, body };
 }
 
+/** The PR a `gh api …/ccr/ready_for_review` command marks ready, if it does. */
+export function readyCall(command: string): { repo: string; number: number } | null {
+  const w = words(command);
+  if (w[0]?.text !== 'gh' || w[1]?.text !== 'api') return null;
+  for (const word of w.slice(2)) {
+    const m = /^\/?repos\/([^/]+\/[^/]+)\/pulls\/(\d+)\/ccr\/ready_for_review\/?(?:\?.*)?$/.exec(
+      word.text,
+    );
+    if (m) return { repo: m[1], number: Number(m[2]) };
+  }
+  return null;
+}
+
+/** Why a PR can't be marked ready (it has unresolved review threads), or null. */
+function checkReady(call: { repo: string; number: number }, deps: Deps): string | null {
+  if ((repoHere(deps) ?? '').toLowerCase() !== call.repo.toLowerCase()) return null;
+  let threads;
+  try {
+    threads = openThreads(deps.api, call.repo, call.number);
+  } catch {
+    return null;
+  }
+  if (threads.length === 0) return null;
+  const clone = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  return blockMessage(call.repo, call.number, threads, clone);
+}
+
 /** The branch a `git push` sends, when it is the plain case, else null. */
 export function pushOf(command: string): { branch: string | null; remote: string | null } | null {
   const w = words(command).map((x) => x.text);
@@ -266,6 +294,12 @@ const MOVES_HEAD =
 export function verdict(command: string, deps: Deps): string | null {
   const { commands, heredoc } = split(command);
   for (const one of commands) {
+    const ready = readyCall(one);
+    if (ready !== null) {
+      const found = checkReady(ready, deps);
+      if (found) return found;
+      continue;
+    }
     const call = apiCall(one, heredoc, deps.read);
     if (call?.body != null) {
       const found = checkCall({ ...call, body: call.body }, deps);

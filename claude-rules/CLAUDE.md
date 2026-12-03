@@ -205,6 +205,30 @@ Bug fixes and chores skip the ticket and the plan. Every PR still gets the revie
   review" and reads as needing the owner when it doesn't. End the turn when the PR has merged,
   or when something only the owner can do is left (a ready PR still waiting on its checks is
   not that).
+- **Answer and resolve every review thread, yours to do.** The branch rule holds a merge while
+  any thread is open, whoever wrote it (Claude Review, CodeQL, Semgrep, a person), and nothing
+  else reads them for you.
+  - List them after each push and before marking ready, from the ci clone (an inline bot
+    comment may not reach the PR-activity subscription):
+
+    ```sh
+    node <ci clone>/pr-template/threads.ts list jbhirsh/<repo> <pr>
+    ```
+
+  - For each, fix it in your next batched push, or reply with why you won't (a false positive,
+    or an expected finding such as CodeQL's "unpinned action" on a synced workflow), then
+    resolve it once addressed:
+
+    ```sh
+    node <ci clone>/pr-template/threads.ts reply jbhirsh/<repo> <pr> <id> "Fixed in <sha>: <what>"
+    node <ci clone>/pr-template/threads.ts resolve jbhirsh/<repo> <pr> <id>
+    ```
+
+  - Never allowlist or exclude a security finding to close its thread: fix the code, or explain.
+  - A PR with an open thread isn't ready, and a hook refuses `gh api -X POST …/ccr/ready_for_review` until none is left, and the
+    same holds for any other way of marking it ready.
+    A Dependabot PR's threads are the owner's.
+
 - **Mark a PR ready for review yourself, once it has passed everything a draft runs.** No one
   else does it.
   1. Wait until every check on the draft has finished and passed, and it has no conflicts.
