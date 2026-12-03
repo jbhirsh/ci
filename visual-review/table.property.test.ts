@@ -185,4 +185,18 @@ describe('renderTable, for any changes and limit', () => {
       }),
     );
   });
+
+  it('puts a state and its -dark and -light twins on one screen, never throwing (ci#239)', () => {
+    const state = fc
+      .stringMatching(/^[a-z0-9]+(-[a-z0-9]+){0,3}$/)
+      .filter((x) => !/-(dark|light)$/.test(x));
+    fc.assert(
+      fc.property(state, (name) => {
+        const row = (s: string) => ({ state: s, label: s }) as Parameters<typeof screenOf>[0];
+        expect(screenOf(row(`${name}-dark`))).toBe(name);
+        expect(screenOf(row(`${name}-light`))).toBe(name);
+        expect(screenOf(row(name))).toBe(name);
+      }),
+    );
+  });
 });

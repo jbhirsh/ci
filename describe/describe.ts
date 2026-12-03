@@ -36,7 +36,7 @@
 // description has any slot.
 // Since ci#225 a part is a whole screen (its name, tables and fold), so a section
 // may have no header parts, and the parts are then set apart by a blank line; a
-// slot named `<state>-dark` takes `<state>`'s part too.
+// slot named `<state>-dark` (or `-light`) takes `<state>`'s part too.
 // A section with no part line is one part, as before. The author puts
 // `<!-- describe:<bot>:<state> -->` … `<!-- /describe:<bot>:<state> -->`
 // (a slot) under a change, and the part of that state goes in it; every
@@ -247,12 +247,16 @@ function writeSection(body: string, bot: string, section: string) {
   });
   /** Parts whole screens (ci#225) have no header; an older section's rows are by state, as they were. */
   const whole = !has('header:big') && !has('header:minor');
-  const base = (state: string) => state.replace(/-dark$/, '');
-  /** A slot named `home-dark` takes `home`'s part too, unless `home` has a slot of its own. */
+  const base = (state: string) => state.replace(/-(dark|light)$/i, '');
+  /** The first slot of a screen's variants (`home-dark`, `home-light`): it alone takes the screen's part. */
+  const firstOf = (slot: string) => [...slots].find((x) => base(x) === base(slot)) === slot;
+  /** A slot named `home-dark` or `home-light` takes `home`'s part too, unless `home` has a slot of its own. */
   const owns = (slot: string, p: { state?: string }) =>
-    p.state === slot || (whole && p.state === base(slot) && !slots.has(base(slot)));
+    p.state === slot ||
+    (whole && p.state === base(slot) && !slots.has(base(slot)) && firstOf(slot));
   const slotOf = (state: string | undefined) =>
-    state !== undefined && (slots.has(state) || (whole && slots.has(`${state}-dark`)));
+    state !== undefined &&
+    (slots.has(state) || (whole && (slots.has(`${state}-dark`) || slots.has(`${state}-light`))));
   for (const state of slots) {
     const mine = tables((p) => owns(state, p));
     const text = [
