@@ -134,9 +134,10 @@ export type Handoff = {
  * didn't change: the fingerprint alone would leave it as it was. 4: the
  * pictures in the description, no upload comment (ci#144). 5: a screen's
  * dark phone and desktop up front, its other views folded (ci#225). 6: pictures
- * shown at a width that fits the screen's real size, not one width for all.
+ * shown at a width that fits the screen's real size, not one width for all. 7: a
+ * screen's new views in one row of top-aligned cells.
  */
-export const UPLOAD_FORMAT = 6;
+export const UPLOAD_FORMAT = 7;
 
 /**
  * Whether `to` is `from` or comes after it on the history GitHub compares.

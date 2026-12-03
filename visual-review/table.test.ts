@@ -810,7 +810,7 @@ describe('a result that fits, in each app', () => {
       <!-- describe-part:big:scores -->
       <b>scores</b> · new
 
-      <img src="https://u/after:v/scores-dark-visual-phone-webkit-linux.png" alt="scores-dark, phone, after" width="300"> <img src="https://u/after:v/scores-dark-visual-webkit-linux.png" alt="scores-dark, desktop, after" width="300">
+      <table><tr><td valign="top"><img src="https://u/after:v/scores-dark-visual-phone-webkit-linux.png" alt="scores-dark, phone, after" width="300"></td><td valign="top"><img src="https://u/after:v/scores-dark-visual-webkit-linux.png" alt="scores-dark, desktop, after" width="300"></td></tr></table>
 
       <!-- describe-part:big:home -->
       <b>home</b> · phone 20%, desktop 10%
@@ -856,7 +856,7 @@ describe('a result that fits, in each app', () => {
       <!-- describe-part:big:scores -->
       <b>scores</b> · new
 
-      <img src="https://u/after:v/dark-scores-dark.png" alt="scores-dark, dark, after" width="220"> <img src="https://u/after:v/light-scores-dark.png" alt="scores-dark, light, after" width="220">
+      <table><tr><td valign="top"><img src="https://u/after:v/dark-scores-dark.png" alt="scores-dark, dark, after" width="220"></td><td valign="top"><img src="https://u/after:v/light-scores-dark.png" alt="scores-dark, light, after" width="220"></td></tr></table>
 
       <!-- describe-part:big:home -->
       <b>home</b> · 10%
@@ -909,7 +909,7 @@ describe('a result that fits, in each app', () => {
       <!-- describe-part:big:scores -->
       <b>scores</b> · new
 
-      <img src="https://u/after:v/scores-dark-mobile-linux.png" alt="scores-dark, mobile, after" width="200"> <img src="https://u/after:v/scores-dark-desktop-linux.png" alt="scores-dark, desktop, after" width="300">
+      <table><tr><td valign="top"><img src="https://u/after:v/scores-dark-mobile-linux.png" alt="scores-dark, mobile, after" width="200"></td><td valign="top"><img src="https://u/after:v/scores-dark-desktop-linux.png" alt="scores-dark, desktop, after" width="300"></td></tr></table>
 
       <!-- describe-part:big:home -->
       <b>home</b> · phone 20%, desktop 10%
