@@ -25,7 +25,8 @@ const REPO = 'jbhirsh/app';
 const HEAD = 'a'.repeat(40);
 const BASE = 'b'.repeat(40);
 const MB = 'c'.repeat(40);
-const REVIEW_LINE = '- [x] Screens review: https://claude.ai/artifact/abc123';
+const REVIEW_LINE =
+  '- [x] Screens review: https://claude.ai/artifact/abc123 (compare 0123456789ab)';
 const s = settings({ workflow: 'visual.yml', job: 'visual', folders: ['shots'] }) as Settings;
 /** Main's push runs of a commit. */
 const pushed = (sha: string) =>
@@ -446,7 +447,7 @@ describe('review', () => {
     const post = f.calls.find((c) => c.method === 'POST' && c.route.includes('/statuses/'));
     const body = post?.body as { state: string; description: string };
     expect(body.state).toBe('failure');
-    expect(body.description).toMatch(/^1 screen changed: add a "Screens review:/);
+    expect(body.description).toMatch(/^1 screen changed: add "Screens review:/);
     expect(body.description).toMatch(/\[vr:[0-9a-f]{8}@\d+\]$/);
   });
 

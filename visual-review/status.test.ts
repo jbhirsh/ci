@@ -46,7 +46,7 @@ describe('status', () => {
     expect(s).toEqual({
       state: 'failure',
       description:
-        '3 screens changed: add a "Screens review: <artifact link>" line (mockups vs build, with diffs) [vr:abcdef12@10]',
+        '3 screens changed: add "Screens review: <link> (compare <hash>)", the hash from mock-check [vr:abcdef12@10]',
     });
   });
 
@@ -256,25 +256,34 @@ describe('shownAt', () => {
 describe('hasReviewPage', () => {
   it('wants a screens review line with a Claude artifact link', () => {
     for (const body of [
-      'Screens review: https://claude.ai/artifact/TeX9k3LQtfGN44pbR58HQE',
-      '- [x] screens review: [page](https://claude.ai/code/artifact/d7cab4a8-6407-4a3b-b605-1817956968db)',
-      'Intro\n\n**Screens-review** https://claude.ai/artifact/abc',
+      'Screens review: https://claude.ai/artifact/TeX9k3LQtfGN44pbR58HQE (compare 0123456789ab)',
+      '- [x] screens review: [page](https://claude.ai/code/artifact/d7cab4a8-6407-4a3b-b605-1817956968db) (compare 0123456789ab)',
+      'Intro\n\n**Screens-review** https://claude.ai/artifact/abc (compare 0123456789ab)',
     ]) {
       expect(hasReviewPage(body)).toBe(true);
     }
   });
 
   it('reads a line after a closed comment, and a comment hiding a joined one', () => {
-    expect(hasReviewPage('<!-- note -->\nScreens review: https://claude.ai/artifact/abc')).toBe(
-      true,
-    );
-    expect(hasReviewPage('<!<!---->--\nScreens review: https://claude.ai/artifact/abc')).toBe(true);
+    expect(
+      hasReviewPage(
+        '<!-- note -->\nScreens review: https://claude.ai/artifact/abc (compare 0123456789ab)',
+      ),
+    ).toBe(true);
+    expect(
+      hasReviewPage(
+        '<!<!---->--\nScreens review: https://claude.ai/artifact/abc (compare 0123456789ab)',
+      ),
+    ).toBe(true);
   });
 
   it("doesn't take the plan's page, a bare link, or the words alone", () => {
     for (const body of [
       'Plan: https://claude.ai/artifact/abc',
       'Screens review: done',
+      'Screens review: https://claude.ai/artifact/abc',
+      'Screens review: https://claude.ai/artifact/abc (compare 123)',
+      'Screens review: https://claude.ai/artifact/abc (compare 0123456789AB)',
       'Screens review: https://example.com/artifact/abc',
       'Screens review:\nhttps://claude.ai/artifact/abc',
       '- [ ] Screens review: https://claude.ai/artifact/abc',

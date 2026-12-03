@@ -37,7 +37,7 @@ const PULL = JSON.stringify({
       pullRequest: {
         author: { login: 'jbhirsh', __typename: 'User' },
         headRefName: 'claude/x',
-        body: 'Screens review: https://claude.ai/artifact/abc123',
+        body: 'Screens review: https://claude.ai/artifact/abc123 (compare 0123456789ab)',
         state: 'OPEN',
         autoMergeRequest: null,
         timelineItems: { nodes: [] },

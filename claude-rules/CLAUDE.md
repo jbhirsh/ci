@@ -81,7 +81,7 @@ Every new feature request, in this order:
    mockup files, briefed with the issue, these rules and DESIGN.md but not your reasoning, so
    its read is independent.
    - It checks the plan, and each mockup: every unchanged element against the live app (it
-     must exist there), and DESIGN.md's layout checks, measuring the grid, centring and
+     must exist there), and the screen as a whole, not just the changed part, and DESIGN.md's layout checks, measuring the grid, centring and
      button sizes at full width and 640px itself.
    - Record its findings only as Revisions rows, the ones you reject too, with the reason, and
      a clean review too ("review: no findings"): no separate comment for a review.
@@ -119,19 +119,38 @@ Every new feature request, in this order:
 8. **Screens review, for a plan that changed a screen.** Once the code is written and reviewed
    (the code review below), and before the feature is called ready, publish a second Claude
    review page of the finished screens, with the Artifact tool, for the owner.
+   - **Build the whole screen from the approved mockup**, not only its new parts: an element
+     the mockup doesn't show is removed, or listed as a deviation with its reason.
    - Build and run the app locally and take screenshots of the finished screens: dark, the
      iPhone at 402px, in every state the approved mockups showed (normal, empty, loading,
-     error).
-   - Show each approved mockup beside its finished screenshot, with a visual diff between the
-     two (a pixel difference image, with a line saying what differs and why). The owner can
-     comment on any part of it, as in step 5.
+     error). Capture the mockup the same way (402px, dark, its frame cropped off), so the pair
+     is comparable.
    - Keep the approved mockups' images, for this: they are the picked option's pictures in the
      Plan comment (step 6), so a later session finds them there.
+   - **Check every pair before the owner sees it.** Write each state's checklist (one entry
+     for each element of the mockup: its box, and `match`, `deviation` or `extra` with a
+     reason) and run the tool from the ci clone; `visual-review/mock-check/cli.ts`'s header
+     says the file formats:
+
+     ```sh
+     node <ci clone>/visual-review/mock-check/cli.ts pairs.json
+     ```
+
+     - Fix what it fails, or list it openly as a deviation with its reason. A height gap over
+       8px is never waived: redraw the mockup at the real screen's height, or fix the build.
+     - Then spawn a review agent, briefed with the mockup, the build screenshot and these
+       rules but not your checklist, to list the elements itself and run the tool with its own
+       checklist; its output goes on the page.
+
+   - Show each approved mockup beside its finished screenshot, with the tool's diff, its
+     output as it is, and the deviations, so the owner can comment on any part of it, as in
+     step 5.
    - The feature is not ready until the owner has reviewed that page. Log what they ask to
      change as Revisions rows on the page, fix it, and show the page again.
    - Open the PR and own it through green CI as "After opening a PR" says; the PR links the
-     review page in its Checklist, as `- [x] Screens review: <link>`. The `Visual changes`
-     status fails a PR that changes a screen until that line is there (jbhirsh/ci#223).
+     review page in its Checklist, as `- [x] Screens review: <link> (compare <hash>)`, the
+     hash the passing run printed. The `Visual changes` status fails a PR that changes a
+     screen until that line is there (jbhirsh/ci#223).
 
 Bug fixes and chores skip the ticket and the plan. Every PR still gets the review below.
 
