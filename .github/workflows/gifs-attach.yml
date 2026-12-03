@@ -1,13 +1,9 @@
-# This repo's own attach caller, in the shape the apps held before ci#230
-# (lint/fixtures/pr-gif-attach-caller.yml holds it in step; ci#176), beside
-# gifs.yml, whose workflow ("PR GIFs") `workflows:` names: lint/actions.ts
-# checks the name is one of this repo's workflows. The reusable pr-gif.yml
-# is named "PR GIFs" too, but only ever runs called, inside gifs.yml's run,
-# so only that run wakes this. Named gifs-attach.yml, as pr-gif-attach.yml
-# here is the reusable workflow it calls.
+# This repo's own attach caller, a copy of gif/callers/pr-gif-attach.yml, woken
+# by the "PR" workflows and keeping to gifs.yml's runs (ci#239): lint/actions.ts
+# checks `workflows:` names a workflow of this repo.
 name: PR GIFs attach
 
-# Attaches the GIFs a PR's PR GIFs run (gifs.yml, on pull_request)
+# Attaches the GIFs a PR's GIF run (gifs.yml, on pull_request)
 # recorded: jbhirsh/ci's reusable pr-gif-attach.yml (its header says how).
 # workflow_run always runs main's copy of this file, in a run of its own, so
 # BOT_PR_TOKEN is never in a run holding the PR's code. It checks the run is
@@ -20,13 +16,15 @@ name: PR GIFs attach
 # or autofix trigger depends on it.
 on:
   workflow_run:
-    workflows: [PR GIFs]
+    workflows: [PR]
     types: [completed]
 
 permissions: {}
 
 jobs:
   gif:
+    # Several workflows are named PR: only pr-gif.yml's runs record anything.
+    if: contains(github.event.workflow_run.path, '/gifs.yml')
     permissions:
       contents: read
       actions: read

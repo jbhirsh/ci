@@ -8,8 +8,8 @@
 # workflow whose pull_request run records: "PR" (the app's pr-gif.yml, one
 # job; the description, revision and screens checks are named PR too, so the
 # caller's job keeps to pr-gif.yml's runs) for a web app, its CI ("CI") for
-# an app whose CI records videos (sift). This repo's own gifs-attach.yml keeps
-# the older shape, waiting for "PR GIFs":
+# an app whose CI records videos (sift). This repo's own gifs-attach.yml is the
+# same caller, keeping to gifs.yml's runs:
 #
 #   on:
 #     workflow_run:

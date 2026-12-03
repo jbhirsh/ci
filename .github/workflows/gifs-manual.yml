@@ -1,0 +1,41 @@
+# This repo's own by-hand caller, a copy of gif/callers/pr-gif-manual.yml: PR GIFs
+# by hand, which runs the reusable pr-gif.yml as the apps' copies do (ci#239).
+name: PR GIFs by hand
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: The PR's number
+        required: true
+        type: number
+      scenarios:
+        description: Paths from the repo's root, space-separated (a scenario file)
+        required: true
+        type: string
+      side-by-side:
+        description: One labelled GIF of before and after side by side
+        type: boolean
+        default: false
+      after-only:
+        description: Only "after", for a screen main doesn't have
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  gif:
+    permissions:
+      contents: read
+    uses: jbhirsh/ci/.github/workflows/pr-gif.yml@main
+    with:
+      pr: ${{ inputs.pr }}
+      scenarios: ${{ inputs.scenarios }}
+      side-by-side: ${{ inputs.side-by-side == true }}
+      after-only: ${{ inputs.after-only == true }}
+    secrets:
+      # A person's fine-grained token (Contents and Pull requests write):
+      # GitHub refuses the Actions token for attachments. Only this run by
+      # hand holds it, never a pull_request run, whose code is the PR's.
+      bot-token: ${{ secrets.BOT_PR_TOKEN }}

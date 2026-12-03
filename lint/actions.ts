@@ -603,8 +603,8 @@ export function main(root: string, app: string | null) {
   // The names a workflow_run can wait for: GitHub names a workflow with no
   // `name:` by its path. A reusable workflow (only `workflow_call`) never
   // runs on its own, so its name wakes nothing: this repo's pr-gif.yml is
-  // named "PR GIFs" as its callers are, and counting it would pass an attach
-  // caller whose recording workflow is gone (ci#176).
+  // named "PR GIFs", and counting it would pass an attach caller waiting for
+  // that name, whose recording workflow is gone (ci#176).
   const named = (base: string) => {
     const docs = workflows(base).map((file) => [file, read(file)] as const);
     const runs = docs.filter(([, doc]) => {

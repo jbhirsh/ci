@@ -7,9 +7,9 @@ import { lintGifCallers } from './gif-callers.ts';
 const read = (file: string) => parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
 /**
  * A caller, as the rules see it: `pr-gif` is the fixture, the shape that calls the reusable
- * workflow on pull_request and by hand (how this repo records its own page, and how the apps
- * did before ci#230: the apps' pr-gif.yml now runs steps, and pr-gif-manual.yml is the by-hand
- * call), so every rule about that shape keeps a test; the others are gif/callers/'s.
+ * workflow on pull_request and by hand (how the apps called it before ci#230: their
+ * pr-gif.yml now runs steps, and pr-gif-manual.yml is the by-hand call), so every rule about that
+ * shape keeps a test; the others are gif/callers/'s.
  */
 const canonical = (name: string) =>
   name === 'pr-gif'
@@ -296,21 +296,27 @@ describe("this repo's own callers", () => {
       string,
       unknown
     >;
+  const shape = ({ name, on, jobs, permissions }: Record<string, unknown>) => ({
+    name,
+    on,
+    jobs,
+    permissions,
+  });
 
-  // gifs.yml and gifs-attach.yml are copies of the fixtures (ci#176): the shape the apps held
-  // before ci#230, which this repo keeps for its own page and which the rules still cover. Only
-  // their header comments differ, which parsing drops.
+  // This repo's callers are copies of gif/callers/'s (ci#239), as the apps' are, so its page shows
+  // the one "PR / Record and Attach GIFs" row they do. Only their header comments differ, which
+  // parsing drops; the attach caller keeps to gifs.yml's runs, as this repo's own recording
+  // workflow is gifs.yml, not pr-gif.yml (that is the reusable workflow).
   it.each([
     ['gifs.yml', 'pr-gif'],
-    ['gifs-attach.yml', 'pr-gif-attach-ci'],
-  ])('%s has the name, triggers and jobs of the fixture for %s', (file, caller) => {
-    const { name, on, jobs, permissions } = own(file);
-    const template = canonical(caller) as Record<string, unknown>;
-    expect({ name, on, jobs, permissions }).toEqual({
-      name: template.name,
-      on: template.on,
-      jobs: template.jobs,
-      permissions: template.permissions,
-    });
+    ['gifs-manual.yml', 'pr-gif-manual'],
+  ])('%s has the name, triggers and jobs of gif/callers/%s.yml', (file, caller) => {
+    expect(shape(own(file))).toEqual(shape(read(`../gif/callers/${caller}.yml`)));
+  });
+
+  it("gifs-attach.yml is gif/callers/pr-gif-attach.yml, for gifs.yml's runs", () => {
+    const template = shape(read('../gif/callers/pr-gif-attach.yml'));
+    const mine = shape(own('gifs-attach.yml'));
+    expect(JSON.parse(JSON.stringify(mine).replace('/gifs.yml', '/pr-gif.yml'))).toEqual(template);
   });
 });
