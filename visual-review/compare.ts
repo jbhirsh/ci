@@ -73,7 +73,12 @@ export type Change = {
   look?: Look;
   /** the PR's shot's SHA-256, '' when it's gone */
   after: string;
+  /** the PR's shot's size in pixels, from its header (none when it's gone) */
+  size?: { width: number; height: number };
 };
+
+/** A PNG's size, read from its IHDR chunk, which `read` has checked the signature of. */
+const sizeOf = (png: Buffer) => ({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) });
 
 /**
  * The PR's shots against main's.
@@ -112,7 +117,7 @@ export function compareShots({
     }
     const b = read(after, file);
     if (!main.includes(file)) {
-      changes.push({ file, kind: 'added', after: sha(b) });
+      changes.push({ file, kind: 'added', after: sha(b), size: sizeOf(b) });
       continue;
     }
     const d = diff(read(before, file), b, pixels, { withImage: true, maskBelow: minor });
@@ -124,6 +129,7 @@ export function compareShots({
       kind: 'changed',
       ratio: d.ratio,
       after: sha(b),
+      size: sizeOf(b),
       ...(d.image ? { diff: d.image } : {}),
       ...(d.resized ? { resized: true } : {}),
       ...(look ? { look } : {}),
