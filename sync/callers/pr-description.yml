@@ -7,7 +7,9 @@ name: PR
 #
 # Every edit triggers it as well as every push: the tools that write the
 # description (PR changes, PR GIFs) edit it, and the check must see the
-# finished text. A newer run supersedes the older.
+# finished text. A newer run supersedes the older. It doesn't run again at ready:
+# marking a PR ready changes nothing it reads, and it ran when the PR opened,
+# a draft too.
 #
 # A required check, so it has no `paths:` filter: a filtered-out workflow never
 # reports, and the PR would wait on it forever.
@@ -16,7 +18,7 @@ name: PR
 # jbhirsh/ci, never in an app.
 on:
   pull_request:
-    types: [opened, edited, synchronize, reopened, ready_for_review]
+    types: [opened, edited, synchronize, reopened]
 
 concurrency:
   group: pr-description-${{ github.event.pull_request.number }}
