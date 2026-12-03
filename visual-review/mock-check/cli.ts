@@ -2,13 +2,14 @@
 //
 //   node <ci clone>/visual-review/mock-check/cli.ts pairs.json [out dir]
 //
+// `lint` is the layout lint's result for the state (layout-lint/cli.ts, ci#250).
 // `pairs.json` lists every state the approved mockups showed (normal, empty, loading,
 // error), each with its mock and build PNG and its checklist (check.ts), paths relative to
 // the file:
 //
 //   { "states": ["normal", "empty"],
 //     "pairs": [{ "state": "normal", "mock": "normal-mock.png", "build": "normal-build.png",
-//                 "checklist": "normal.json", "reviewer": "normal-reviewer.json" }] }
+//                 "checklist": "normal.json", "lint": "normal-lint.json", "reviewer": "normal-reviewer.json" }] }
 //
 // `states` is copied from the pictures in the Plan comment, and a state with no pair fails.
 // `reviewer` is the independent review agent's own list, which it adds when it runs this: a
@@ -22,6 +23,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { align } from './align.ts';
 import { crossCheck, entriesOf, failures } from './check.ts';
+import { findingsFor, readResult } from '../layout-lint/result.ts';
 import type { Pixels } from '../../lib/pixels.ts';
 
 export type Result = {
@@ -35,7 +37,15 @@ const text = (file: string) => JSON.parse(readFileSync(file, 'utf8')) as unknown
 
 /** What a pairs file holds, as an agent wrote it. */
 type Spec = { states?: unknown; pairs?: unknown };
-type Pair = { state: string; mock: string; build: string; checklist: string; reviewer?: string };
+type Pair = {
+  state: string;
+  mock: string;
+  build: string;
+  checklist: string;
+  /** the layout lint's `<state>-lint.json` (visual-review/layout-lint, ci#250) */
+  lint: string;
+  reviewer?: string;
+};
 
 /** The pairs file's pairs, checked: its edge is the one place untrusted names enter. */
 function pairsOf(spec: Spec, file: string): { states: string[]; pairs: Pair[] } {
@@ -49,7 +59,7 @@ function pairsOf(spec: Spec, file: string): { states: string[]; pairs: Pair[] } 
   }
   const seen = new Set<string>();
   const pairs = spec.pairs.map((p: Partial<Record<keyof Pair, unknown>> | null) => {
-    for (const k of ['state', 'mock', 'build', 'checklist'] as const) {
+    for (const k of ['state', 'mock', 'build', 'checklist', 'lint'] as const) {
       if (typeof p?.[k] !== 'string') throw new Error(`${file}: every pair needs "${k}"`);
     }
     if (p?.reviewer !== undefined && typeof p.reviewer !== 'string') {
@@ -92,6 +102,28 @@ export function run(file: string, out: string, pixels: Pixels): Result {
     add(mock);
     add(build);
     add(authorText);
+    // the layout lint: its findings are derived again from the measured screens (a result file's
+    // own severity is never trusted), and a finding nobody marked data-lint-ok fails the pair
+    const lintText = readFileSync(at(p.lint), 'utf8');
+    const lintResult = readResult(at(p.lint));
+    add(lintText);
+    if (lintResult.name !== p.state) {
+      found.push(
+        `the lint result is for "${lintResult.name}", not "${p.state}": run the lint for this state`,
+      );
+    }
+    if (!lintResult.mock) {
+      found.push(
+        'the lint ran without --mock, so it never held the build to the mock: run it again with the mock',
+      );
+    }
+    for (const f of findingsFor(lintResult)) {
+      if (f.severity === 'fix') {
+        found.push(
+          `layout lint: ${f.title} (${f.rule}): fix it, or mark it data-lint-ok="${f.rule}: reason"`,
+        );
+      }
+    }
     if (p.reviewer) {
       const reviewerText = readFileSync(at(p.reviewer), 'utf8');
       const reviewer = entriesOf(JSON.parse(reviewerText), `${p.state} reviewer's checklist`);

@@ -139,6 +139,21 @@ Every new feature request, in this order:
 
      - Fix what it fails, or list it openly as a deviation with its reason. A height gap over
        8px is never waived: redraw the mockup at the real screen's height, or fix the build.
+     - Run the layout lint on each state first (it measures centring on the glyphs' ink,
+       widths, edges, gaps, text sizes, tap areas and the screen edge, and holds the build to
+       the mock), and put its `<state>-lint.json` in `pairs.json` as `lint`:
+
+       ```sh
+       node <ci clone>/visual-review/layout-lint/cli.ts lint --url <build url> --mock <mock url> --name <state> --out <dir>
+       node <ci clone>/visual-review/layout-lint/cli.ts page <dir> --title "<screen>"
+       ```
+
+       A finding fails until it is fixed or marked `data-lint-ok="rule: reason"` in the code.
+       `page` writes the review page (`<dir>/index.html`): publish it with the Artifact tool,
+       its pictures as `files`, in place of a page of raw pixel diffs. The page's Done button
+       needs the `db` and `comments` capabilities when published. `--mock` is one screen at
+       phone size, never the 2 by 2 options page.
+
      - Then spawn a review agent, briefed with the mockup, the build screenshot and these
        rules but not your checklist, to list the elements itself and run the tool with its own
        checklist; its output goes on the page.
