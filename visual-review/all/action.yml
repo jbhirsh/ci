@@ -44,6 +44,18 @@ runs:
         node-version: 24
         package-manager-cache: false
 
+    # A push to a PR's branch: its description's table is of an older commit
+    # until the new head's screenshots are compared, so say so now, before
+    # find, which then reviews the head if its run has already finished
+    # (waiting.ts's header, ci#239).
+    - name: Replace a stale table with a waiting note
+      if: github.event_name == 'pull_request' && github.event.action == 'synchronize'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      run: node "$GITHUB_ACTION_PATH/../waiting.ts"
+
     # Which reviews the event calls for (find.ts's header). A workflow_run
     # of anything but a PR, a push or a run by hand (a schedule's) calls for
     # nothing.

@@ -11,6 +11,7 @@ import {
   pick,
   rank,
   renderTable,
+  screenOf,
   share,
   summary,
   view,
@@ -350,6 +351,17 @@ describe('renderTable, written by describe', () => {
     expect(out.match(/<b>trips<\/b>/g)).toHaveLength(1);
   });
 
+  it("gives a slot named for a screen's light state the whole screen too (ci#239)", () => {
+    const out = write(`1. Trips.\n\n${slot('trips-light')}`);
+    expect(out.indexOf('<b>trips</b>')).toBeLessThan(out.indexOf('Visual changes: 4 screens'));
+    expect(out.match(/<b>trips<\/b>/g)).toHaveLength(1);
+  });
+
+  it('gives a screen to one slot when both its `-dark` and `-light` slots exist (ci#239)', () => {
+    const out = write(`1. Trips.\n\n${slot('trips-dark')}\n\n${slot('trips-light')}`);
+    expect(out.match(/<b>trips<\/b>/g)).toHaveLength(1);
+  });
+
   it("puts the rows no slot took in the bot's block, the minor ones in a fold with their count", () => {
     const out = write(`1. Trips.\n\n${slot('trips')}`);
     expect(out).toContain('_Not placed under a change yet._');
@@ -455,6 +467,23 @@ describe('frontOf', () => {
 
   it("keeps a screen's dark phone and dark desktop, folding its light ones", () => {
     expect(front(boardGames('scores', added), APPS.BoardGames)).toEqual(['scores-dark, desktop']);
+  });
+
+  it('folds a `-light` state under its dark screen, and keeps a screen with only a light shot up front (ci#239)', () => {
+    const list = [
+      added('v/picker-cards-dark-visual-phone-webkit-linux.png'),
+      added('v/picker-cards-dark-visual-webkit-linux.png'),
+      added('v/picker-cards-light-visual-phone-webkit-linux.png'),
+      added('v/picker-cards-light-visual-webkit-linux.png'),
+      added('v/timer-light-visual-phone-webkit-linux.png'),
+    ];
+    expect(front(list, APPS.BoardGames)).toEqual([
+      'picker-cards-dark, desktop',
+      'picker-cards-dark, phone',
+      'timer-light, phone',
+    ]);
+    const rows = lines(list, APPS.BoardGames);
+    expect(new Set(rows.map(screenOf))).toEqual(new Set(['picker-cards', 'timer']));
   });
 });
 

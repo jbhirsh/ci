@@ -1,8 +1,10 @@
 name: PR
 
 # The row a PR's checks list shows for visual review (ci#64, ci#230): "PR /
-# Screens Check". It runs when a person edits the description or turns
-# auto-merge on or off, as pull_request (not pull_request_target, which
+# Screens Check". It runs when a person edits the description, turns
+# auto-merge on or off, or pushes to the branch (to replace the table of the
+# older commit with a waiting note until the new head's screenshots are
+# compared, ci#239), as pull_request (not pull_request_target, which
 # GitHub blocks in public repositories by default, ci#230): a same-repo PR
 # runs its own copy of this file with BOT_PR_TOKEN, a fork's PR gets no
 # secrets, and a Dependabot-triggered run is skipped (read-only token, no
@@ -25,7 +27,7 @@ name: PR
 # in jbhirsh/ci, never in an app.
 on:
   pull_request:
-    types: [edited, auto_merge_enabled, auto_merge_disabled]
+    types: [edited, auto_merge_enabled, auto_merge_disabled, synchronize]
 
 permissions: {}
 

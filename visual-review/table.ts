@@ -17,7 +17,7 @@
 //
 // The section is parts (describe/describe.ts says how they're written): the
 // summary line (`head`), one part a screen, whole (`big:<state>` or
-// `minor:<state>`, the state without its `-dark`; no state, for a shot no
+// `minor:<state>`, the state without its `-dark` or `-light`; no state, for a shot no
 // column takes, named by its path or a state a slot can't name), and the
 // fold's label with whether it starts open (`fold:open` when every change is
 // minor, `fold:closed` otherwise). Older sections had the tables' header rows
@@ -164,8 +164,11 @@ export function view(row: Line): View {
 /** The order a screen's views show in. */
 const ORDER: View['size'][] = ['phone', 'desktop', 'other'];
 
-/** A row's screen: its state without a trailing `-dark`, or its path for a shot no column takes. */
-export const screenOf = (row: Line) => (row.state ?? row.label).replace(/-dark$/i, '');
+/**
+ * A row's screen: its state without a trailing `-dark` or `-light` (ci#239: the light shot
+ * folds under its dark screen), or its path for a shot no column takes.
+ */
+export const screenOf = (row: Line) => (row.state ?? row.label).replace(/-(dark|light)$/i, '');
 
 /** The rows by screen, in the order the screens first appear. */
 const byScreen = (rows: readonly Line[]) => {
@@ -354,7 +357,7 @@ function leftSentence(left: number, unlisted: number, needed: number, runUrl: st
  * dark phone and dark desktop, frontOf), a second table for its minor rows,
  * and the other views folded under it in a `<details>`; the part is a big one
  * when any of its rows is (a folded one too), else a minor one. describe puts a screen's part in
- * the slot named for its state, with or without `-dark`.
+ * the slot named for its state, with or without `-dark` or `-light`.
  *
  * @param input `links`: each uploaded picture's attachment URL, by keyOf;
  *   `minor`: the share that makes a change minor, for the fold's label;
