@@ -47,7 +47,7 @@ import { parseUpload } from '../describe/describe.ts';
 import { MergeTokenError } from '../dependabot-merge/enable.ts';
 import { parseManifest, MANIFEST } from '../visual-shots/shots.ts';
 import type { Manifest } from '../visual-shots/shots.ts';
-import { compareShots } from './compare.ts';
+import { compareShots, tallShots } from './compare.ts';
 import { BOT, assetLink, parseRecord } from './record.ts';
 import { CONTEXT, fingerprint, hasReviewPage, readMark, shownAt, status } from './status.ts';
 import {
@@ -619,11 +619,13 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
       pixels: io.pixels,
     });
     const rows = lines(changes, s.columns);
+    const tall = tallShots(changes);
     return {
       result: {
         kind: 'compared',
         screens: rows.length,
         fingerprint: fingerprint(changes.map((c) => ({ name: c.file, after: c.after }))),
+        ...(tall.length ? { tall } : {}),
       },
       compared: { rows, changes, before: ref.ready },
     };

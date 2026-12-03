@@ -225,6 +225,30 @@ describe('status', () => {
   });
 });
 
+describe('status, a shot taller than one screen', () => {
+  it('fails, even with a review page, naming the file', () => {
+    const st = status({
+      result: { ...changed, tall: ['home-grid-whole.png'] },
+      pull: pull(),
+      owner: OWNER,
+      shown: 10,
+    });
+    expect(st.state).toBe('failure');
+    expect(st.description).toBe(
+      'home-grid-whole.png is taller than one screen: capture one screen, not the whole page',
+    );
+  });
+  it('counts the others', () => {
+    const st = status({
+      result: { ...changed, tall: ['a.png', 'b.png', 'c.png'] },
+      pull: pull({ bot: true }),
+      owner: OWNER,
+      shown: 10,
+    });
+    expect(st.description).toContain('a.png and 2 more are taller');
+  });
+});
+
 describe('fingerprint', () => {
   it('ignores order and tells different changes apart', () => {
     const a = { name: 'a.png', after: '11' };

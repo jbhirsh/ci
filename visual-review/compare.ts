@@ -81,6 +81,20 @@ export type Change = {
 const sizeOf = (png: Buffer) => ({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) });
 
 /**
+ * How much taller than wide a shot may be: one screen. A real iPhone Pro
+ * screen is 2.17 times its width, a laptop's under 1; a capture of a whole
+ * scrolling page (ci#247) is more, and fails.
+ */
+export const MAX_SHOT_ASPECT = 2.4;
+
+/** The new or changed shots taller than one screen, by file name. */
+export function tallShots(changes: Change[]) {
+  return changes
+    .filter((c) => c.size && c.size.height > c.size.width * MAX_SHOT_ASPECT)
+    .map((c) => c.file);
+}
+
+/**
  * The PR's shots against main's.
  *
  * @param options `before`: main's tree; `after`: the PR's; `minor`: the share

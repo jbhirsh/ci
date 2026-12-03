@@ -40,7 +40,7 @@ export const CONTEXT = 'Visual changes';
 
 /** What the comparison found for the head. */
 export type Result =
-  | { kind: 'compared'; screens: number; fingerprint: string }
+  | { kind: 'compared'; screens: number; fingerprint: string; tall?: string[] }
   | { kind: 'no-shots' }
   | { kind: 'job-failed'; job: string }
   | { kind: 'waiting'; base: string }
@@ -215,6 +215,16 @@ export function status({
     case 'no-shots':
     case 'compared':
       break;
+  }
+  if (result.kind === 'compared' && result.tall?.length) {
+    // A capture of a whole scrolling page (ci#247): never a screen anyone reviews.
+    const [first, ...rest] = result.tall;
+    return {
+      state: 'failure',
+      description: clip(
+        `${first.split('/').pop()}${rest.length ? ` and ${rest.length} more are` : ' is'} taller than one screen: capture one screen, not the whole page`,
+      ),
+    };
   }
   if (result.kind === 'no-shots' || result.screens === 0) {
     return {
