@@ -175,6 +175,17 @@ describe('pushOf', () => {
     expect(pushOf('git -C x push')).toBeNull();
     expect(pushOf('echo git push')).toBeNull();
   });
+
+  it('reads a push through its redirections and pipes as the plain push (ci#237)', () => {
+    const plain = { branch: 'feature', remote: 'origin' };
+    expect(pushOf('git push -u origin feature 2>&1')).toEqual(plain);
+    expect(pushOf('git push -u origin feature >out.log 2>&1')).toEqual(plain);
+    expect(pushOf('git push origin feature > out.log')).toEqual(plain);
+    expect(pushOf('git push origin feature &>out.log')).toEqual(plain);
+    expect(pushOf('git push 2>&1 origin feature')).toEqual(plain);
+    expect(pushOf('git push origin feature 2>/dev/null')).toEqual(plain);
+    expect(pushOf('git push origin a b 2>&1')).toMatchObject({ branch: null });
+  });
 });
 
 describe('verdict', () => {
@@ -264,6 +275,11 @@ describe('run', () => {
     expect((await run(event('git push -u origin HEAD'), deps(), never)).message).toMatch(
       /^PR description hook skipped: preflight ran/,
     );
+    // Redirected or piped, as an agent usually runs it, it is the same push (ci#237).
+    for (const command of ['git push -u origin HEAD 2>&1', 'git push origin HEAD 2>&1 | tail -15'])
+      expect((await run(event(command), deps(), never)).message).toMatch(
+        /^PR description hook skipped: preflight ran/,
+      );
     // Another refspec or branch, and commands that push nothing, never reach it.
     for (const command of [
       'git push origin other',
