@@ -124,7 +124,8 @@ Every new feature request, in this order:
    - Build and run the app locally and take screenshots of the finished screens: dark, the
      iPhone at 402px, in every state the approved mockups showed (normal, empty, loading,
      error). Capture the mockup the same way (402px, dark, its frame cropped off), so the pair
-     is comparable.
+     is comparable. A screenshot is one screen, never a whole scrolling page: visual review fails
+     a new or changed one taller than 2.4 times its width (ci#247).
    - Keep the approved mockups' images, for this: they are the picked option's pictures in the
      Plan comment (step 6), so a later session finds them there.
    - **Check every pair before the owner sees it.** Write each state's checklist (one entry

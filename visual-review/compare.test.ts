@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PIXELS as pixels } from '../lib/pixels.ts';
 import { testPng } from '../lib/test-pixels.ts';
-import { compareShots, isShotPath, MAX_SHOT_BYTES, shotsIn } from './compare.ts';
+import { compareShots, isShotPath, MAX_SHOT_BYTES, shotsIn, tallShots } from './compare.ts';
 
 /**
  * A folder tree holding these files.
@@ -117,5 +117,27 @@ describe('compareShots', () => {
     expect(() =>
       compareShots({ before: tree({}), after: tree({ 'a.png': big }), ratio: 0, pixels }),
     ).toThrow(/over 10 MB/);
+  });
+});
+
+describe('tallShots', () => {
+  const shot = (file: string, width: number, height: number) => ({
+    file,
+    kind: 'added' as const,
+    after: 'x',
+    size: { width, height },
+  });
+  it('lets one screen through: a phone, a laptop, a simulator shot', () => {
+    expect(tallShots([shot('a', 402, 874), shot('b', 1470, 956), shot('c', 1206, 2622)])).toEqual(
+      [],
+    );
+  });
+  it('names a capture of a whole page', () => {
+    expect(tallShots([shot('a', 402, 874), shot('home-grid-whole.png', 1280, 3821)])).toEqual([
+      'home-grid-whole.png',
+    ]);
+  });
+  it('skips a shot with no size (a removed one)', () => {
+    expect(tallShots([{ file: 'gone', kind: 'removed', after: '' }])).toEqual([]);
   });
 });
