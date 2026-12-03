@@ -12,9 +12,12 @@
 //     left alone: it asks GitHub whether N is a PR): the body is checked with
 //     `bodyProblems`, as CI does, naming the checkout's HEAD;
 //   - `git push` of the checked-out branch, plain or with a remote and `HEAD`
-//     or the branch's name, when the branch has an open PR: the PR's live
-//     description must already name the commit going out (describe.ts writes
-//     it before the push), so CI's first run on the push passes.
+//     or the branch's name: the preflight runs. It
+//     writes the generated parts of the PR's live description (describe.ts)
+//     itself, and holds the push for the commit messages, formatting, Semgrep
+//     and the words still missing from the description, all listed at once.
+//     A command that changes HEAD and pushes in one go is held: the head
+//     that goes out isn't known, so commit first and push on its own.
 // A failed check blocks with exit code 2 and says how to fix it on stderr.
 //
 // It allows, saying nothing is wrong, whatever it can't tell, and leaves it
@@ -22,18 +25,19 @@
 // missing file), a push of any other refspec, a branch with no PR, a PR of
 // another branch than the checkout's or whose head the checkout hasn't
 // pulled, and any error of its own. It runs `git` and `gh` in the session's
-// directory, not one a command `cd`s to first. A push in the same command as a
-// commit, rebase or merge can't know the HEAD that will go out, so its
-// description is checked for shape only. Only a Claude session runs it: CI
+// directory, not one a command `cd`s to first. Only a Claude session runs it: CI
 // stays the check for everything else.
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { appRoot } from '../lib/app.ts';
 import { ghApi } from '../lib/comment.ts';
 import { bodyProblems } from './body.ts';
-import { findPull, repoOf, sh } from './describe.ts';
+import { repoOf, sh } from './describe.ts';
+import { message, preflight, realExists, realRun } from './preflight.ts';
 import type { Api } from '../lib/comment.ts';
+import type { Deps as PreDeps } from './preflight.ts';
 import type { Sh } from './describe.ts';
 
 export type Deps = {
@@ -228,7 +232,7 @@ export function apiCall(command: string, heredoc: string | null, read: Deps['rea
 }
 
 /** The branch a `git push` sends, when it is the plain case, else null. */
-export function pushOf(command: string): { branch: string | null } | null {
+export function pushOf(command: string): { branch: string | null; remote: string | null } | null {
   const w = words(command).map((x) => x.text);
   if (w[0] !== 'git') return null;
   const at = w.indexOf('push');
@@ -237,13 +241,17 @@ export function pushOf(command: string): { branch: string | null } | null {
   const positional: string[] = [];
   for (let i = at + 1; i < w.length; i++) {
     if (takes.has(w[i])) i++;
-    else if (/^--(delete|tags|mirror|all|prune)$|^-d$/.test(w[i])) return { branch: null };
-    else if (!w[i].startsWith('-')) positional.push(w[i]);
+    else if (/^--(delete|tags|mirror|all|prune|dry-run)$|^-[dn]$/.test(w[i])) {
+      return { branch: null, remote: null };
+    } else if (!w[i].startsWith('-')) positional.push(w[i]);
   }
-  if (positional.length > 2) return { branch: null };
+  const remote = positional[0] ?? null;
+  if (positional.length > 2) return { branch: null, remote };
   const ref = positional[1];
-  if (ref === undefined || ref === 'HEAD') return { branch: '' };
-  return /^[\w./-]+$/.test(ref) && !ref.startsWith('+') ? { branch: ref } : { branch: null };
+  if (ref === undefined || ref === 'HEAD') return { branch: '', remote };
+  return /^[\w./-]+$/.test(ref) && !ref.startsWith('+')
+    ? { branch: ref, remote }
+    : { branch: null, remote };
 }
 
 const MOVES_HEAD =
@@ -257,19 +265,12 @@ const MOVES_HEAD =
  */
 export function verdict(command: string, deps: Deps): string | null {
   const { commands, heredoc } = split(command);
-  let moves = false;
   for (const one of commands) {
-    if (MOVES_HEAD.test(one)) moves = true;
     const call = apiCall(one, heredoc, deps.read);
     if (call?.body != null) {
       const found = checkCall({ ...call, body: call.body }, deps);
       if (found) return found;
       continue;
-    }
-    const push = pushOf(one);
-    if (push && push.branch !== null) {
-      const found = checkPush(push.branch, moves, deps);
-      if (found) return found;
     }
   }
   return null;
@@ -323,28 +324,6 @@ function checkCall(call: Call & { body: string }, deps: Deps): string | null {
 }
 
 /**
- * What is wrong with the live description of the PR a push would update, or null.
- *
- * @param named the refspec's branch, or '' for HEAD
- * @param moves the command changes HEAD before the push
- * @param deps
- */
-function checkPush(named: string, moves: boolean, deps: Deps): string | null {
-  const branch = branchOf(deps);
-  if (branch === 'HEAD' || (named !== '' && named !== branch)) return null;
-  const repo = repoHere(deps);
-  if (repo === null) return null;
-  const pull = findPull(deps.api, repo, branch);
-  if (pull === null) return null;
-  const here = head(deps);
-  if ((pull.head === here && !moves) || !reaches(deps, pull.head)) return null;
-  const live = (deps.api('GET', `repos/${repo}/pulls/${pull.number}`) as { body: string | null })
-    .body;
-  // A commit in the same command isn't known yet: only the shape can be held to.
-  return problems(live ?? '', moves ? undefined : here, true, "the PR's description");
-}
-
-/**
  * The block message for a description, or null when it passes.
  *
  * @param body
@@ -363,6 +342,37 @@ function problems(body: string, at: string | undefined, pushed: boolean, what: s
   ].join('\n');
 }
 
+/**
+ * Whether the command pushes the checked-out branch, and whether it changes
+ * HEAD first (so the head that goes out isn't known yet).
+ *
+ * @param command
+ * @param deps
+ */
+export function pushing(command: string, deps: Deps): { moves: boolean } | null {
+  const { commands } = split(command);
+  const here = branchOf(deps);
+  const pushes = commands.some((one) => {
+    const push = pushOf(one);
+    return (
+      push !== null &&
+      push.branch !== null &&
+      (push.remote === null || push.remote === 'origin') &&
+      (push.branch === '' || push.branch === here)
+    );
+  });
+  if (!pushes || here === 'HEAD') return null;
+  return { moves: commands.some((one) => MOVES_HEAD.test(one)) };
+}
+
+const realPre: PreDeps = {
+  sh,
+  api: ghApi,
+  run: realRun,
+  exists: realExists,
+  root: appRoot(),
+};
+
 const real: Deps = {
   sh,
   api: ghApi,
@@ -377,17 +387,39 @@ const real: Deps = {
 
 /**
  * The hook's exit code and message for the JSON Claude Code sends on stdin.
+ * A push of the checked-out branch runs the preflight (preflight.ts) after the
+ * description checks: it writes the description's generated parts, and holds
+ * the push for the commit messages, formatting, Semgrep and the words left.
  *
  * @param input
  * @param deps
+ * @param pre the preflight's own dependencies
  */
-export function run(input: string, deps: Deps = real): { code: number; message: string } {
+export async function run(
+  input: string,
+  deps: Deps = real,
+  pre: PreDeps = realPre,
+): Promise<{ code: number; message: string }> {
   try {
     const event = JSON.parse(input) as { tool_name?: string; tool_input?: { command?: unknown } };
     const command = event.tool_input?.command;
     if (event.tool_name !== 'Bash' || typeof command !== 'string') return { code: 0, message: '' };
-    const why = verdict(command, deps);
-    return why === null ? { code: 0, message: '' } : { code: 2, message: why };
+    const found = verdict(command, deps);
+    if (found !== null) return { code: 2, message: found };
+    const push = pushing(command, deps);
+    if (push === null) return { code: 0, message: '' };
+    if (push.moves) {
+      return {
+        code: 2,
+        message:
+          'Preflight: this command changes HEAD and pushes in one go, so the head that goes out is not known to check. Commit (or rebase) first, then push in its own command.',
+      };
+    }
+    const result = await preflight(pre);
+    const why = message(result);
+    // What it couldn't check is told on a pass too, so a skipped check is seen.
+    if (why === null) return { code: 0, message: result.notes.join('\n') };
+    return { code: 2, message: why };
   } catch (error) {
     // A failure of its own never blocks: CI is the check.
     return {
@@ -398,7 +430,7 @@ export function run(input: string, deps: Deps = real): { code: number; message: 
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { code, message } = run(readFileSync(0, 'utf8'));
-  if (message !== '') console.error(message);
+  const { code, message: text } = await run(readFileSync(0, 'utf8'));
+  if (text !== '') console.error(text);
   process.exitCode = code;
 }
