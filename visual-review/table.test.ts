@@ -954,7 +954,11 @@ describe('shownWidth', () => {
   });
   it('narrows a very tall screen so it is never over 560px tall', () => {
     expect(shownWidth(row({ width: 402, height: 874 }))).toBe(257);
-    expect(shownWidth(row({ width: 402, height: 2500 }))).toBe(120);
+    expect(shownWidth(row({ width: 402, height: 2500 }))).toBe(200);
+  });
+  it('keeps a very tall desktop page readable instead of a strip', () => {
+    expect(shownWidth(row({ width: 1280, height: 3840 }))).toBe(300);
+    expect(shownWidth(row({ width: 1280, height: 20000 }))).toBe(300);
   });
   it('shows a desktop wider than a phone so its text reads', () => {
     expect(shownWidth(row({ width: 1280, height: 800 }))).toBe(420);
