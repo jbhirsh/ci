@@ -74,7 +74,9 @@ export const DEFAULT_WIDTH = 300;
 /** The most a picture may be tall once shown, in pixels. */
 const MAX_SHOWN_HEIGHT = 560;
 /** The fewest pixels wide a picture is shown, however tall the screen is. */
-const MIN_SHOWN_WIDTH = 120;
+const MIN_SHOWN_WIDTH = 200;
+/** The fewest for a desktop-wide shot, whose text is small to begin with. */
+const MIN_WIDE_SHOWN_WIDTH = 300;
 /** The width a screen at least this wide (a desktop's) is shown at, so its text still reads. */
 const WIDE_SHOWN_WIDTH = 420;
 /** A real screenshot at least this many pixels wide is a desktop's. */
@@ -82,7 +84,8 @@ const WIDE_FROM = 768;
 
 /**
  * The width a row's pictures are shown at: its column's, unless that would show a tall screen
- * over MAX_SHOWN_HEIGHT or a desktop too small to read. A row whose shot size is unknown (a removed
+ * over MAX_SHOWN_HEIGHT or a desktop too small to read, never narrower than the MIN_ widths: a
+ * very tall page shows taller than the cap rather than as an unreadable strip. A row whose shot size is unknown (a removed
  * one) keeps its column's width.
  */
 export function shownWidth(row: Line) {
@@ -90,7 +93,8 @@ export function shownWidth(row: Line) {
   if (!size || size.width <= 0 || size.height <= 0) return row.width;
   const width = size.width >= WIDE_FROM ? Math.max(row.width, WIDE_SHOWN_WIDTH) : row.width;
   const capped = Math.floor((MAX_SHOWN_HEIGHT * size.width) / size.height);
-  return Math.max(Math.min(width, capped), MIN_SHOWN_WIDTH);
+  const least = size.width >= WIDE_FROM ? MIN_WIDE_SHOWN_WIDTH : MIN_SHOWN_WIDTH;
+  return Math.max(Math.min(width, capped), least);
 }
 
 /** A picture to upload: which side of which shot. */
