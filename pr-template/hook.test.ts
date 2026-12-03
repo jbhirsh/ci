@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { apiCall, pushOf, run, split, verdict, words } from './hook.ts';
 import type { Deps } from './hook.ts';
+import type { Deps as PreDeps } from './preflight.ts';
 
 const GOOD =
   '## Goal\n\nx. Closes #1.\n\n## Changes\n\n### 1. y\n\n<!-- pr-changes:change:1 -->\n[`abc1234`](https://x/commit/abc1234)\n<!-- /pr-changes:change:1 -->\n\n## Checklist\n\n## Revisions\n';
 const BAD = '## Goal\n\nOnly this.';
-/** A description whose current revision names `sha`, as describe.ts writes it. */
-const at = (sha: string) =>
-  `${GOOD}\n<!-- pr-changes:revisions -->\n<details open>\n<summary><b>👉 <a href="https://github.com/o/r/commit/${sha}"><code>${sha.slice(0, 7)}</code></a></b> (current) · Opened</summary>\n\n| What changed | Why |\n| --- | --- |\n| x | y |\n\n</details>\n<!-- /pr-changes:revisions -->\n`;
 const HEAD = 'a'.repeat(40);
 const OLD = 'b'.repeat(40);
 
@@ -159,15 +157,20 @@ describe('apiCall', () => {
 
 describe('pushOf', () => {
   it('knows the plain push of the checked-out branch, and gives up on anything else', () => {
-    expect(pushOf('git push')).toEqual({ branch: '' });
-    expect(pushOf('git push -u origin HEAD')).toEqual({ branch: '' });
-    expect(pushOf('git push --force-with-lease origin feature')).toEqual({ branch: 'feature' });
-    expect(pushOf('git push -o ci.skip origin')).toEqual({ branch: '' });
-    expect(pushOf('git push origin HEAD:refs/heads/x')).toEqual({ branch: null });
-    expect(pushOf('git push origin +feature')).toEqual({ branch: null });
-    expect(pushOf('git push origin a b')).toEqual({ branch: null });
-    expect(pushOf('git push --delete origin x')).toEqual({ branch: null });
-    expect(pushOf('git push --tags')).toEqual({ branch: null });
+    expect(pushOf('git push')).toEqual({ branch: '', remote: null });
+    expect(pushOf('git push -u origin HEAD')).toEqual({ branch: '', remote: 'origin' });
+    expect(pushOf('git push --force-with-lease origin feature')).toEqual({
+      branch: 'feature',
+      remote: 'origin',
+    });
+    expect(pushOf('git push -o ci.skip origin')).toEqual({ branch: '', remote: 'origin' });
+    expect(pushOf('git push origin HEAD:refs/heads/x')).toMatchObject({ branch: null });
+    expect(pushOf('git push origin +feature')).toMatchObject({ branch: null });
+    expect(pushOf('git push origin a b')).toMatchObject({ branch: null });
+    expect(pushOf('git push --delete origin x')).toMatchObject({ branch: null });
+    expect(pushOf('git push --tags')).toMatchObject({ branch: null });
+    expect(pushOf('git push --dry-run')).toMatchObject({ branch: null });
+    expect(pushOf('git push -n origin')).toMatchObject({ branch: null });
     expect(pushOf('git status')).toBeNull();
     expect(pushOf('git -C x push')).toBeNull();
     expect(pushOf('echo git push')).toBeNull();
@@ -194,14 +197,12 @@ describe('verdict', () => {
     expect(
       verdict("gh api -X PATCH \\\n  repos/o/r/pulls/7 \\\n  -f body='Only this'", deps()),
     ).toContain('add the heading');
-    expect(verdict('git push \\\n  origin HEAD', deps({ body: BAD }))).toContain('add the heading');
   });
 
   it('leaves a PR alone whose head this checkout has not pulled', () => {
     expect(
       verdict("gh api -X PATCH repos/o/r/pulls/7 -f body='x'", deps({ behind: true })),
     ).toBeNull();
-    expect(verdict('git push', deps({ body: BAD, behind: true }))).toBeNull();
   });
 
   it("allows what it can't tell: an issue, another repo or branch, an unreadable body", () => {
@@ -212,48 +213,39 @@ describe('verdict', () => {
     expect(verdict('gh api repos/o/r/pulls/7/comments -f body=x', deps())).toBeNull();
     expect(verdict('ls', deps())).toBeNull();
   });
-
-  it("holds a push to the PR's live description naming the commit going out", () => {
-    expect(verdict('git push -u origin HEAD', deps({ body: BAD }))).toContain(
-      "the PR's description isn't in the shared shape yet",
-    );
-    expect(verdict('git push', deps({ body: at(HEAD) }))).toBeNull();
-    // Nothing new goes out, or there is no PR, or it is another refspec or branch.
-    expect(verdict('git push', deps({ body: BAD, head: HEAD }))).toBeNull();
-    expect(verdict('git push', deps({ body: BAD, pull: false }))).toBeNull();
-    expect(verdict('git push origin HEAD:x', deps({ body: BAD }))).toBeNull();
-    expect(verdict('git push origin other', deps({ body: BAD }))).toBeNull();
-  });
-
-  it('checks only the shape of a push that follows a commit in the same command', () => {
-    const stale = at(OLD);
-    expect(verdict('git push', deps({ body: stale }))).toContain('update Revisions');
-    expect(verdict('git commit -qm x && git push', deps({ body: stale }))).toBeNull();
-    expect(verdict('git commit -qm x && git push', deps({ body: BAD }))).toContain(
-      'add the heading',
-    );
-    expect(verdict('git push', deps({ head: HEAD, body: BAD }))).toBeNull();
-    expect(verdict('git rebase main && git push', deps({ head: HEAD, body: BAD }))).toContain(
-      'add the heading',
-    );
-  });
 });
 
 describe('run', () => {
   const event = (command: string, tool = 'Bash') =>
     JSON.stringify({ tool_name: tool, tool_input: { command } });
+  /** Preflight dependencies that fail the test if the hook reaches them. */
+  const never: PreDeps = {
+    sh: () => {
+      throw new Error('preflight ran');
+    },
+    api: () => {
+      throw new Error('preflight ran');
+    },
+    run: () => {
+      throw new Error('preflight ran');
+    },
+    exists: () => false,
+    root: '/app',
+  };
 
-  it('exits 2 with the message for a block, and 0 for everything else', () => {
-    const blocked = run(event("gh api repos/o/r/pulls -f body='Only this'"), deps());
+  it('exits 2 with the message for a block, and 0 for everything else', async () => {
+    const blocked = await run(event("gh api repos/o/r/pulls -f body='Only this'"), deps(), never);
     expect(blocked.code).toBe(2);
     expect(blocked.message).toContain('add the heading');
-    expect(run(event('ls'), deps())).toEqual({ code: 0, message: '' });
-    expect(run(event('ls', 'Read'), deps())).toEqual({ code: 0, message: '' });
-    expect(run(JSON.stringify({ tool_name: 'Bash', tool_input: {} }), deps()).code).toBe(0);
+    expect(await run(event('ls'), deps(), never)).toEqual({ code: 0, message: '' });
+    expect(await run(event('ls', 'Read'), deps(), never)).toEqual({ code: 0, message: '' });
+    expect(
+      (await run(JSON.stringify({ tool_name: 'Bash', tool_input: {} }), deps(), never)).code,
+    ).toBe(0);
   });
 
-  it('never blocks for a failure of its own, and says so', () => {
-    const out = run('not json');
+  it('never blocks for a failure of its own, and says so', async () => {
+    const out = await run('not json');
     expect(out.code).toBe(0);
     expect(out.message).toMatch(/^PR description hook skipped:/);
     const broken: Deps = {
@@ -262,9 +254,30 @@ describe('run', () => {
         throw new Error('git is gone');
       },
     };
-    expect(run(event("gh api repos/o/r/pulls -f body='x'"), broken)).toEqual({
+    expect(await run(event("gh api repos/o/r/pulls -f body='x'"), broken, never)).toEqual({
       code: 0,
       message: 'PR description hook skipped: git is gone',
     });
+  });
+
+  it('runs the preflight for a push of the checked-out branch, and only then', async () => {
+    expect((await run(event('git push -u origin HEAD'), deps(), never)).message).toMatch(
+      /^PR description hook skipped: preflight ran/,
+    );
+    // Another refspec or branch, and commands that push nothing, never reach it.
+    for (const command of [
+      'git push origin other',
+      'git push origin HEAD:x',
+      'git push fork HEAD',
+      'git push --dry-run',
+      'git status',
+    ])
+      expect(await run(event(command), deps(), never)).toEqual({ code: 0, message: '' });
+  });
+
+  it('holds a push that changes HEAD in the same command', async () => {
+    const out = await run(event('git commit -qm x && git push'), deps(), never);
+    expect(out.code).toBe(2);
+    expect(out.message).toContain('Commit (or rebase) first');
   });
 });

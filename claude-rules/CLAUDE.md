@@ -148,24 +148,23 @@ Bug fixes and chores skip the ticket and the plan. Every PR still gets the revie
   description later, keep its empty marker pairs (`pr-changes:change`, `pr-changes:revisions`,
   `pr-gif`) and the `pr-changes:index` block: the tools fill only inside them, and a
   description rewritten without them gets no table.
-- **Before every push, after the commit, write the description's generated parts, then its
-  Revisions rows.** A push adds a revision to the description's Revisions block
-  (`pr-changes/revisions.ts`'s header has the grammar); the head is known once the commit
-  exists, so its row is written before the push and CI's first run on it passes.
-  - Run this in the checkout, again after any amend or rebase. It fills each change's title,
-    commit and files and the Revisions frame, and lists what is left:
-    ```sh
-    node <ci clone>/pr-template/describe.ts body.md
-    ```
+- **Before every push, commit, then push on its own: the preflight checks it for you.** A
+  hook runs it on every `git push` of the branch, and blocks the push with everything CI would
+  fail, listed at once: commit messages, Prettier on the changed files, Semgrep (installed
+  when missing; a note when it can't run), and the PR's description. A command that commits
+  and pushes together is held: commit first.
+  - It writes the description's generated parts (each change's title, commit and files, the
+    Revisions frame for the new head) into the live description itself, so there is no order to
+    get wrong. Run it by hand with `node <ci clone>/pr-template/describe.ts body.md` only to
+    write a description before the PR exists.
   - What is left is words: the why under each change, and one Revisions row for each change
-    this push makes, in plain words and never a commit's subject. A rebase is a change too:
-    say what it brought in. Edit the description with the file, then push.
-  - A hook blocks a PR create or edit, and a push, while the description isn't in the shared
-    shape, and says what to fix; CI stays the check where no hook runs.
+    this push makes (`pr-changes/revisions.ts`'s header has the grammar), in plain words and
+    never a commit's subject. A rebase is a change too: say what it brought in. Edit the live
+    description, then push again.
   - After the push, re-read the live description once: the `PR changes` run it starts turns
     the counts into pictures, and can write an older copy over a later edit; redo your rows
     if it did.
-  - An agent you brief to push is told all of this in its brief.
+  - An agent you brief to push is told to push this way in its brief.
 - **A bug someone can see gets a photo, before and after.** When the Problem's Example is
   something on a screen or in a rendered page (a blank card, a misplaced control, a
   description that shows plain text where pictures belong), the Example carries a picture of

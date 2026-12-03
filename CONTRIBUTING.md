@@ -73,13 +73,18 @@ applies to every repo's next session:
   The link reads the clone as it stands, so pull it to pick up a change.
 
 - **Claude Review** reads the rules from its own checkout of this repo (`review/prompt.md`).
-- **The PR description hook** (ci#227): `.claude/settings.json`, synced into each app from
-  `sync/claude/settings.json`, runs `pr-template/hook.ts` before a Claude session's Bash
-  commands. It blocks a PR create, a description edit or a push of a PR branch while the
-  description isn't in the shared shape, finding the clone through the link above, so a
-  session without the link isn't held. `pr-template/describe.ts` writes the generated parts
-  it asks for (its header says how). An app with a `.claude/settings.json` of its own gets
-  this one over it on the sync's next PR: add a variant for it in `sync/manifest.json`.
+- **The PR description hook** (ci#227) and **the preflight**: `.claude/settings.json`,
+  synced into each app from `sync/claude/settings.json`, runs `pr-template/hook.ts` before a
+  Claude session's Bash commands, finding the clone through the link above, so a session
+  without the link isn't held.
+  - It blocks a PR create or a description edit while the description isn't in the shared
+    shape.
+  - On a `git push` of the branch it runs `pr-template/preflight.ts`: commit messages
+    (`commits/check.ts`'s rules), Prettier on the changed files with the app's own, Semgrep as
+    CI runs it (pip-installed when missing; a note, not a block, when it can't run) and the live
+    description, whose generated parts it writes itself. Every problem is listed at once.
+  - An app with a `.claude/settings.json` of its own gets this one over it on the sync's next
+    PR: add a variant for it in `sync/manifest.json`.
 
 ## Claude Review
 
