@@ -46,7 +46,8 @@
 //                       GITHUB_EVENT_NAME, GITHUB_RUN_ID,
 //                       GITHUB_RUN_ATTEMPT, RUNNER_TEMP; GH_TOKEN for gh)
 
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { globSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -208,7 +209,7 @@ export type Io = {
   /** milliseconds */
   now?: number;
   /** an earlier run's record */
-  download?: (runId: number, artifact: string) => string | null;
+  download?: (runId: number, artifact: string) => string | null | Promise<string | null>;
   /** milliseconds, for the history's time limit */
   clock?: () => number;
   /** git in the checkout */
@@ -229,7 +230,11 @@ export type Built = {
   report: string | null;
 };
 
-export function build(env: Record<string, string | undefined>, gh: Gh, io: Io = {}): Built {
+export async function build(
+  env: Record<string, string | undefined>,
+  gh: Gh,
+  io: Io = {},
+): Promise<Built> {
   const read = io.read ?? ((f) => readFileSync(f, 'utf8'));
   const clock = io.clock ?? Date.now;
   const git = io.git ?? realGit;
@@ -266,7 +271,7 @@ export function build(env: Record<string, string | undefined>, gh: Gh, io: Io = 
   let measured: PastRun[] = [];
   // One time limit for reading the history and asking git about it.
   const until = clock() + HISTORY_MS;
-  const found = current(env, gh);
+  const found = await current(env, gh);
   if ('problem' in found) {
     problem = found.problem;
   } else {
@@ -276,13 +281,23 @@ export function build(env: Record<string, string | undefined>, gh: Gh, io: Io = 
       problem = `no job named "${job}" in this attempt; it has ${names || 'none'}.`;
     } else {
       run = found.run;
-      past = history(repo, run, found.defaultBranch, job, HISTORY, gh, io.download, until, clock);
+      past = await history(
+        repo,
+        run,
+        found.defaultBranch,
+        job,
+        HISTORY,
+        gh,
+        io.download,
+        until,
+        clock,
+      );
       // Measurements against main's runs of one event only (history.ts):
       // the one named, else this run's. With a time limit of their own: the steps' may be spent by now, and
       // a probe's job is short, so up to another HISTORY_MS can't hold it
       // near its own limit.
       if (results)
-        measured = history(
+        measured = await history(
           repo,
           run,
           found.defaultBranch,
@@ -366,12 +381,12 @@ export function build(env: Record<string, string | undefined>, gh: Gh, io: Io = 
   };
 }
 
-function realGh(args: string[]): string {
-  return execFileSync('gh', args, {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-    timeout: 20_000,
-  });
+const run = promisify(execFile);
+
+/** gh, asynchronously so the calls for earlier runs can overlap (history.ts). */
+async function realGh(args: string[]): Promise<string> {
+  const { stdout } = await run('gh', args, { encoding: 'utf8', timeout: 20_000 });
+  return stdout;
 }
 
 /**
@@ -380,13 +395,13 @@ function realGh(args: string[]): string {
  * upload as the job's artifact. Never throws: a summary that can't be
  * written is a warning.
  */
-export function main(
+export async function main(
   env: Record<string, string | undefined> = process.env,
   gh: Gh = realGh,
   io: Io = {},
 ) {
   try {
-    const built = build(env, gh, io);
+    const built = await build(env, gh, io);
     summary(built.markdown);
     if (built.record || built.report) {
       const name = artifactName(env.JOB ?? '');
@@ -403,4 +418,4 @@ export function main(
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
