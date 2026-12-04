@@ -1,0 +1,12 @@
+{
+  "id": 46547767877,
+  "number": 492,
+  "workflow": "CI",
+  "branch": "fix/visual-review-new-first",
+  "sha": "8f9168df54c6a11275d44fee70c15e62e6eda1ac",
+  "created": "2026-12-01T00:45:13Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/46547767877",
+  "jobs": [
+    "check"
+  ]
+}

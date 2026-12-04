@@ -1,0 +1,12 @@
+{
+  "id": 46298214836,
+  "number": 481,
+  "workflow": "CI",
+  "branch": "claude/gracious-gates-d1ccwf-main-shots",
+  "sha": "35dd777cdee9178b7ecbc4905910a5f625bd86e1",
+  "created": "2026-11-29T18:58:30Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/46298214836",
+  "jobs": [
+    "check"
+  ]
+}

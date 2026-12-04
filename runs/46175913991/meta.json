@@ -1,0 +1,12 @@
+{
+  "id": 46175913991,
+  "number": 461,
+  "workflow": "CI",
+  "branch": "gif-pictures-mutants",
+  "sha": "073dc8d031489fc3143e74610496217b64feb758",
+  "created": "2026-11-28T18:26:56Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/46175913991",
+  "jobs": [
+    "check"
+  ]
+}

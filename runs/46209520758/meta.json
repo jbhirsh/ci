@@ -1,0 +1,12 @@
+{
+  "id": 46209520758,
+  "number": 470,
+  "workflow": "CI",
+  "branch": "fold-step-outputs",
+  "sha": "46a638eb4ef54c0cba2c4eab01e3083f8304c542",
+  "created": "2026-11-29T01:05:24Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/46209520758",
+  "jobs": [
+    "check"
+  ]
+}

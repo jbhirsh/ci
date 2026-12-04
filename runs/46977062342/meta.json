@@ -1,0 +1,12 @@
+{
+  "id": 46977062342,
+  "number": 550,
+  "workflow": "CI",
+  "branch": "claude/project-thread-srrrsv",
+  "sha": "cbdbabb9606e2f0b35af5b59b119431e75f414d7",
+  "created": "2026-12-02T21:41:35Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/46977062342",
+  "jobs": [
+    "check"
+  ]
+}
