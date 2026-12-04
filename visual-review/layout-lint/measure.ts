@@ -10,18 +10,66 @@ export const MEASURE = String.raw`(() => {
   const SKIP = new Set(['SCRIPT', 'STYLE', 'HEAD', 'META', 'LINK', 'NOSCRIPT', 'TITLE', 'BR', 'PATH', 'CIRCLE', 'RECT', 'G', 'LINE', 'POLYLINE', 'POLYGON', 'USE', 'DEFS']);
   const CONTROL = 'button,a[href],input,select,textarea,summary,label,[role=button],[role=switch],[role=tab],[role=checkbox],[role=link],[role=menuitem]';
   const win = window;
+  // A browser may answer a colour as oklab() or color(): paint it on a pixel to read it back as rgba, so every rule reads one format
+  const pix = document.createElement('canvas'); pix.width = pix.height = 1;
+  const pg = pix.getContext('2d', { willReadFrequently: true });
+  const col = (c) => { if (!c || /^rgba?\(/.test(c) || c === 'transparent') return c; pg.clearRect(0, 0, 1, 1); pg.fillStyle = '#000'; pg.fillStyle = c; pg.fillRect(0, 0, 1, 1); const d = pg.getImageData(0, 0, 1, 1).data; return 'rgba(' + d[0] + ', ' + d[1] + ', ' + d[2] + ', ' + Math.round(d[3] / 2.55) / 100 + ')'; };
   const sx = win.scrollX, sy = win.scrollY;
   const items = [];
   const ids = new Map();
-  const visible = (el, cs, r) => cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) > 0 && r.width > 0 && r.height > 0;
+  const closedAway = (el) => { const d = el.parentElement && el.parentElement.closest('details:not([open])'); return !!d && !(el.tagName === 'SUMMARY' && el.parentElement === d) && !(el.closest('summary') && el.closest('summary').parentElement === d); };
+  const visible = (el, cs, r) => cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) > 0 && r.width > 0 && r.height > 0
+    // a 1px by 1px piece is a screen-reader-only label (sr-only), kept off the picture on purpose
+    && !(r.width <= 1 && r.height <= 1)
+    // a closed <details> shows only its summary: WebKit still lays out the rest, under what follows it
+    && !closedAway(el);
+  // whether a box is as tall as what is in it: with a height, a minimum or a stretch of its own taken away, does it stay the same height? (a panel the layout stretches is not padded by its words)
+  const fitsContent = (el) => {
+    const h0 = el.getBoundingClientRect().height, st = el.style, was = [st.height, st.minHeight, st.alignSelf, st.flex];
+    st.height = 'max-content'; st.minHeight = '0'; st.alignSelf = 'flex-start'; st.flex = 'none';
+    const h1 = el.getBoundingClientRect().height;
+    [st.height, st.minHeight, st.alignSelf, st.flex] = was;
+    // a page scrolled as far as it goes is pulled up when it is shorter for a moment: put it back, so every piece is measured at the scroll the picture is taken at
+    if (win.scrollY !== sy) win.scrollTo(sx, sy);
+    return Math.abs(h0 - h1) <= 0.5;
+  };
+  const capsCanvas = document.createElement('canvas');
   const box = (r) => ({ x: r.left + sx, y: r.top + sy, w: r.width, h: r.height });
-  const hasPaint = (cs) => (cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent') || ['Top', 'Right', 'Bottom', 'Left'].some((s) => parseFloat(cs['border' + s + 'Width']) > 0 && cs['border' + s + 'Style'] !== 'none') || (cs.boxShadow && cs.boxShadow !== 'none');
+  const hasPaint = (cs) => (col(cs.backgroundColor) && col(cs.backgroundColor) !== 'rgba(0, 0, 0, 0)' && col(cs.backgroundColor) !== 'transparent') || ['Top', 'Right', 'Bottom', 'Left'].some((s) => parseFloat(cs['border' + s + 'Width']) > 0 && cs['border' + s + 'Style'] !== 'none') || (cs.boxShadow && cs.boxShadow !== 'none');
+  // a component the page's own HTML names: one it marks (data-lint-name, data-lint-top) or a semantic one (dialog, menu, toolbar, group, region, search, form, table, navigation, listbox, tablist) named by its aria-label, its labelling element, its caption or legend, or its first heading; a semantic one with no name is reported, so the lint can ask for an aria-label
+  const hasTops = !!document.querySelector('[data-lint-top]');
+  const SEMANTIC = /^(dialog|alertdialog|menu|menubar|toolbar|group|region|search|form|table|grid|navigation|listbox|tablist|radiogroup)$/;
+  const semantic = (a) => {
+    const role = a.getAttribute('role');
+    const tag = a.tagName.toLowerCase();
+    const named = a.getAttribute('aria-label') || (a.getAttribute('aria-labelledby') ? a.getAttribute('aria-labelledby').split(' ').map((i) => (document.getElementById(i) || {}).textContent || '').join(' ') : '');
+    const kind = role ? (SEMANTIC.test(role) ? role : '') : ({ dialog: 'dialog', form: 'form', table: 'table', nav: 'navigation', search: 'search', fieldset: 'group' }[tag] || ((tag === 'section' || tag === 'aside') && named ? 'region' : ''));
+    if (!kind) return null;
+    const inner = (a.querySelector(':scope > legend, :scope > caption') || (kind === 'dialog' || kind === 'menu' || kind === 'region' ? a.querySelector('h1,h2,h3,h4,h5,h6,[role=heading]') : null));
+    const name = (named || (inner ? inner.textContent : '') || '').replace(/\s+/g, ' ').trim();
+    return { kind, name };
+  };
+  const components = (el) => {
+    const path = [];
+    let unnamed;
+    let inTop = false;
+    for (let a = el; a && a !== document.body; a = a.parentElement) {
+      const sem = semantic(a);
+      const n = a.getAttribute('data-lint-name') || a.getAttribute('data-lint-top') || (sem && sem.name);
+      if (n) path.unshift(n);
+      else if (sem && !unnamed) unnamed = sem.kind + '|' + idOf(a);
+      if (a.hasAttribute('data-lint-top')) { inTop = true; break; }
+    }
+    // when the page marks the components under review, what lies outside them (the hero, a theme switch) is not judged
+    return { path: path.length ? path : undefined, inTop, unnamed: hasTops && !inTop ? undefined : unnamed };
+  };
   const idOf = (el) => { if (!ids.has(el)) ids.set(el, 'i' + ids.size); return ids.get(el); };
   const okOf = (el) => {
     // the element's own mark, or its control's (a mark on a button covers its label), never a far ancestor's
     const out = [];
-    for (let e = el; e && e !== document.documentElement; e = e.parentElement) {
-      if (e !== el && !e.matches(CONTROL)) break;
+    for (let e = el, i = 0; e && e !== document.documentElement; e = e.parentElement, i++) {
+      // up through plain wrappers (button > span > span) to the control; never past it, never into a far ancestor
+      if (e !== el && !e.matches(CONTROL) && !(i < 4 && /^(SPAN|I|B|EM|STRONG|SMALL)$/.test(e.tagName))) break;
       const v = e.getAttribute && e.getAttribute('data-lint-ok');
       if (!v) continue;
       for (const part of v.split(';')) {
@@ -32,17 +80,46 @@ export const MEASURE = String.raw`(() => {
     }
     return out;
   };
+  // what a person calls the place an item sits in: a data-lint-name, an aria-label, or the short
+  // heading just before a container, nearest first
+  const areaOf = (el) => {
+    const root = win.__lintScope && document.querySelector(win.__lintScope);
+    const out = [];
+    for (let a = el.parentElement; a && a !== document.body && out.length < 3; a = a.parentElement) {
+      let t = a.getAttribute('data-lint-name') || a.getAttribute('aria-label') || '';
+      const p = a.previousElementSibling;
+      if (!t && p && !p.matches(CONTROL) && !p.querySelector(CONTROL) && p.children.length <= 2) {
+        const w = (p.textContent || '').trim();
+        if (w && w.length <= 40) t = w;
+      }
+      if (t && !out.includes(t)) out.push(t);
+      if (a === root) break;
+    }
+    return out;
+  };
   const labelOf = (el) => {
     const a = el.getAttribute('aria-label') || el.getAttribute('alt') || el.getAttribute('title');
-    const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(' ').replace(/\s+/g, ' ').trim();
+    // a text split in two nodes reads as one text; an element between two is a break
+    const own = [...el.childNodes].map((n) => (n.nodeType === 3 ? n.textContent : ' ')).join('').replace(/\s+/g, ' ').trim();
     // a box that holds only a short text (a pill around its words) is named by those words
     const all = (el.textContent || '').replace(/\s+/g, ' ').trim();
     const s = a || own || (all.length <= 40 ? all : '');
-    if (s) return '"' + (s.length > 28 ? s.slice(0, 27) + '…' : s) + '"';
+    if (s) return '"' + s + '"';
     const tag = el.tagName.toLowerCase();
     const ctl = el.parentElement && el.parentElement.closest(CONTROL);
     if ((tag === 'svg' || tag === 'img') && ctl) return 'the icon in ' + labelOf(ctl);
-    return 'the ' + (tag === 'svg' ? 'icon' : el.classList[0] || tag);
+    if (tag === 'svg') return 'an icon';
+    if (tag === 'img') return 'a picture';
+    // a control that holds only a picture (no words, no label) is an icon button, not a plain box
+    const iconOnly = el.matches(CONTROL) && !!el.querySelector('svg,img');
+    // a plain box has no name of its own (its classes are plumbing): it is named by the nearest words it sits in
+    for (let p = el.parentElement, n = 0; p && p !== document.body && n < 4; p = p.parentElement, n++) {
+      const a2 = p.getAttribute('aria-label') || p.getAttribute('title');
+      const all2 = (p.textContent || '').replace(/\s+/g, ' ').trim();
+      const w = a2 || (all2.length <= 40 ? all2 : '');
+      if (w) return (iconOnly ? 'an icon button' : 'a box') + ' in "' + w + '"';
+    }
+    return iconOnly ? 'an icon button' : 'a box';
   };
   const containerOf = (el) => {
     for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
@@ -59,13 +136,71 @@ export const MEASURE = String.raw`(() => {
     const px = win.scrollX, py = win.scrollY;
     return () => { for (const [p, l, t] of saved) { p.scrollLeft = l; p.scrollTop = t; } win.scrollTo(px, py); };
   };
+  // what is drawn over a piece: something that paints (not a transparent click-catcher), that is neither it nor its parts
+  // a floating layer (a menu, a popover, a dropdown): positioned out of the flow, with a shadow or a menu-like role; it is drawn over what is below it by design
+  const floatingLayer = (e) => e.closest('[role=menu],[role=listbox],[role=radiogroup][aria-expanded],[role=tooltip],[popover]') || (() => { for (let n = e; n && n !== document.body; n = n.parentElement) { const q = getComputedStyle(n); if ((q.position === 'absolute' || q.position === 'fixed') && q.boxShadow !== 'none' && Number(q.zIndex) > 0) return n; } return null; })();
+  let lastCover = null;
+  // how many probe points a floating layer (an open menu) is over: what it hides is judged on the screen without it
+  let floatHits = 0;
+  const paints = (e) => {
+    // what is invisible (opacity 0, or inside something that is) draws nothing, whatever it catches taps for
+    for (let n = e; n && n !== document.documentElement; n = n.parentElement) { const q = getComputedStyle(n); if (Number(q.opacity) === 0 || q.visibility === 'hidden') return false; }
+    const c = getComputedStyle(e), a = /^rgba\(.*,\s*0\)$/.test(col(c.backgroundColor)) || col(c.backgroundColor) === 'transparent';
+    const edge = parseFloat(c.borderTopWidth) > 0 && c.borderTopStyle !== 'none' && !/^rgba\(.*,\s*0\)$/.test(col(c.borderTopColor));
+    // a transparent button or input with no edge (a tap area laid over a picture) draws nothing of its own, whatever small badge it holds in a corner: the badge is hit, and judged, as itself
+    return !a || c.backgroundImage !== 'none' || edge || /^(IMG|SVG|CANVAS|VIDEO)$/i.test(e.tagName) || [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+  };
+  // something paints over it when anything from the hit element up to (not including) a parent of the piece paints:
+  // a painted sheet whose words sit in transparent layout boxes still covers
+  const over1 = (el, e) => {
+    if (!e || el.contains(e)) return false;
+    // an open menu, list or tooltip is drawn over what is below it by design
+    if (floatingLayer(e) && !floatingLayer(el)) { floatHits++; return false; }
+    if (floatingLayer(e)) return false;
+    for (let n = e; n && !n.contains(el); n = n.parentElement) if (paints(n)) return true;
+    return false;
+  };
+  // where a piece is drawn: a control or picture by its box, a line of words by the words (its box may reach under its neighbours)
+  const drawnRect = (el) => {
+    if (el.matches(CONTROL) || /^(IMG|SVG)$/i.test(el.tagName)) return el.getBoundingClientRect();
+    const rg = document.createRange();
+    let box = null;
+    for (const n of el.childNodes) {
+      if (n.nodeType !== 3 || !n.textContent.trim()) continue;
+      rg.selectNodeContents(n);
+      const r = rg.getBoundingClientRect();
+      if (!r.width) continue;
+      box = box ? { left: Math.min(box.left, r.left), top: Math.min(box.top, r.top), right: Math.max(box.right, r.right), bottom: Math.max(box.bottom, r.bottom) } : { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    }
+    return box ? { left: box.left, top: box.top, right: box.right, bottom: box.bottom, width: box.right - box.left, height: box.bottom - box.top } : el.getBoundingClientRect();
+  };
+  // an element with pointer-events: none is never the answer of a hit test, so it is made one while it is looked at
   const covered = (el) => {
+    const none = getComputedStyle(el).pointerEvents === 'none';
+    const was = [el.style.getPropertyValue('pointer-events'), el.style.getPropertyPriority('pointer-events')];
+    if (none) el.style.setProperty('pointer-events', 'auto', 'important');
+    try { return coveredAt(el); } finally { if (none) { if (was[0]) el.style.setProperty('pointer-events', was[0], was[1]); else el.style.removeProperty('pointer-events'); } }
+  };
+  const coveredAt = (el) => {
+    // on screen already: judge what covers it where it is, at five points (a sticky bar over the foot of a list hides what is under it)
+    const at = drawnRect(el);
+    lastCover = null;
+    floatHits = 0;
+    if (at.width > 0 && at.height > 0 && at.top >= 0 && at.left >= 0 && at.bottom <= win.innerHeight && at.right <= win.innerWidth) {
+      let over = 0;
+      for (const [fx, fy] of [[0.5, 0.5], [0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]]) {
+        const e = document.elementFromPoint(at.left + at.width * fx, at.top + at.height * fy);
+        if (over1(el, e)) { over++; lastCover = e; }
+      }
+      return over;
+    }
     const back = scrollBack(el);
     el.scrollIntoView({ block: 'center', inline: 'center' });
     const r = el.getBoundingClientRect();
     const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     back();
-    return !!e && e !== el && !el.contains(e) && !e.contains(el);
+    if (over1(el, e)) { lastCover = e; return 5; }
+    return 0;
   };
   const tapOf = (el) => {
     const back = scrollBack(el);
@@ -81,15 +216,33 @@ export const MEASURE = String.raw`(() => {
     back();
     return out;
   };
+  // a pill is as wide as its words; a button given a width of its own (a 80px chip) is not, so its width is held to its neighbours'
+  const asWideAsWords = (el, cs, r) => {
+    const rg = document.createRange();
+    rg.selectNodeContents(el);
+    const room = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth);
+    return Math.abs(r.width - (rg.getBoundingClientRect().width + room)) <= 1.5;
+  };
   const seen = new Map();
+  const buriedEls = new Set();
   const walk = (el) => {
     if (SKIP.has(el.tagName.toUpperCase()) || el.closest('svg') && el.tagName.toLowerCase() !== 'svg') return;
+    // what moves on its own has no place to measure (capture.ts marks it)
+    if (el.hasAttribute('data-lint-moving')) return;
     const cs = getComputedStyle(el), r = el.getBoundingClientRect();
     // display: contents draws no box of its own: its children are measured as if they were its parent's
     if (cs.display === 'contents') { for (const ch of el.children) walk(ch); return; }
-    if (!visible(el, cs, r)) return;
+    if (!visible(el, cs, r)) {
+      // a box with no area (a portal's root, an empty wrapper) is not judged, but what it holds can still be drawn outside it
+      if (cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity) > 0 && cs.overflow === 'visible' && !(r.width > 0 && r.height > 0) && !(r.width <= 1 && r.height <= 1 && r.width > 0)) for (const ch of el.children) walk(ch);
+      return;
+    }
+    // what is inside a piece that is hidden is hidden with it: one finding for the piece, not one for each part
+    for (let q = el.parentElement; q; q = q.parentElement) if (buriedEls.has(q)) return;
     // wholly before the page's origin (a skip link parked at left:-9999px) can't be seen, so nothing is judged of it
     if (r.right <= 0 || r.bottom <= 0) return;
+    // a drawer or a toast parked beyond the side edge by a transform (translateX(100%)) is out of the way on purpose
+    if ((r.left >= win.innerWidth || r.top >= win.innerHeight) && (() => { for (let p = el; p; p = p.parentElement) if (getComputedStyle(p).transform !== 'none') return true; return false; })()) return;
     const tag = el.tagName.toLowerCase();
     const isControl = el.matches(CONTROL) && !(tag === 'label' && !el.querySelector('input,select,textarea'));
     const directText = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
@@ -99,7 +252,43 @@ export const MEASURE = String.raw`(() => {
     else if (isControl) kind = 'control';
     else if (hasPaint(cs) && parseFloat(cs.borderTopLeftRadius) > 0 && r.height <= 64 && r.width <= 320) kind = 'box';
     else if (directText) kind = 'text';
-    if (kind && covered(el)) kind = null;
+    // what something else is drawn over is not judged where it is drawn, but it is reported: a piece hidden is a slip
+    let buriedBy = 0;
+    if (kind) { floatHits = 0; buriedBy = covered(el); if (floatHits >= 3) kind = null; }
+    // under a bar while content scrolls (a list's foot beneath a sticky footer, a page under its tab bar) is what scrolling is:
+    // left out, not reported. A piece that is itself fixed does not scroll, and a cover that scrolls with it is a real overlap.
+    const pinnedEl = (e) => { for (let p = e; p; p = p.parentElement) { const cp = getComputedStyle(p); if (cp.position === 'fixed' || cp.position === 'sticky') return true; /* a piece inside a box that scrolls (a sheet's list under a fixed sheet) moves with that box, so the fixed sheet round it does not pin it */ if (p !== e && (cp.overflowY === 'auto' || cp.overflowY === 'scroll') && p.scrollHeight > p.clientHeight + 1) return false; } return false; };
+    // the nearest box that scrolls this piece (the page itself is the window, not a box)
+    const scrollerOf = (e) => { for (let p = e.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) { const c = getComputedStyle(p); if (c.position === 'fixed' || c.position === 'sticky') return null; if ((c.overflowY === 'auto' || c.overflowY === 'scroll') && p.scrollHeight > p.clientHeight) return p; } return null; };
+    // scrolling could move the piece out from under its cover: tried, not guessed (a header over the top of a page, or a bar over its foot, stays over it at the end of the scroll)
+    const uncoverable = () => {
+      const saved = lastCover, back = scrollBack(el);
+      let clear = false;
+      for (const block of ['center', 'start', 'end']) {
+        el.scrollIntoView({ block, inline: 'nearest' });
+        if (covered(el) === 0) { clear = true; break; }
+      }
+      back();
+      lastCover = saved;
+      return clear;
+    };
+    const scrolling = () => {
+      if (!lastCover || pinnedEl(el)) return false;
+      // a cover that moves with the piece (in the same scrolling box, or just in the page's flow) is a real overlap;
+      // one that stays put while the content scrolls (fixed, sticky, or outside the box) is what scrolling gets out from under
+      const sc = scrollerOf(el);
+      const stays = pinnedEl(lastCover) || (!!sc && !sc.contains(lastCover));
+      return stays && uncoverable();
+    };
+    if (buriedBy > 0 && scrolling()) { if (buriedBy >= 3) kind = null; buriedBy = 0; }
+    else if (kind && buriedBy >= 3) {
+      buriedEls.add(el);
+      // it takes its place in the count for its key, so the next one like it is not paired with the mock's first
+      const bl = labelOf(el), bk = el.getAttribute('data-lint-key') || tag + ':' + bl, bn = (seen.get(bk) || 0) + 1;
+      seen.set(bk, bn);
+      items.push({ id: idOf(el), label: bl, kind: 'box', box: box(r), buried: buriedBy, ok: okOf(el), key: bk + '#' + bn, explicit: !!el.getAttribute('data-lint-key') || undefined });
+      kind = null;
+    }
     if (kind) {
       const c = containerOf(el);
       const parent = el.parentElement;
@@ -118,10 +307,13 @@ export const MEASURE = String.raw`(() => {
       while (top.parentElement && top.parentElement !== cc) top = top.parentElement;
       // sole: nothing else sits in the container beside it (an icon beside a label is not centred by itself)
       let chain = top.parentElement === cc && !!cc;
-      for (let n = top; chain && n !== el; n = n.firstElementChild) chain = n.childElementCount === 1 && !ownText(n);
-      const sole = chain && cc.childElementCount === 1 && !ownText(cc);
+      const shown = (n) => [...n.children].filter((x) => { const q = x.getBoundingClientRect(); return !(q.width > 0 && q.width <= 1 && q.height > 0 && q.height <= 1); }).length;
+      for (let n = top; chain && n !== el; n = n.firstElementChild) chain = shown(n) === 1 && !ownText(n);
+      const sole = chain && shown(cc) === 1 && !ownText(cc);
       const flex = ccs ? /flex|grid/.test(ccs.display) : false;
-      const single = cc ? cc.childElementCount + (ownText(cc) ? 1 : 0) === 1 : false;
+      // a column flex swaps the axes: align-items centres across, justify-content centres down
+      const col2 = flex && /^column/.test(ccs.flexDirection);
+      const single = cc ? shown(cc) + (ownText(cc) ? 1 : 0) === 1 : false;
       const toControl = cc ? cc.matches(CONTROL) : false;
       const self = chain ? getComputedStyle(top).alignSelf : '';
       // an icon beside a label in a row that centres its items (align-items: center) has to sit on the row's middle too, whatever else is in the row; padding that is not even above and below moves the middle, so those rows are not judged
@@ -131,33 +323,168 @@ export const MEASURE = String.raw`(() => {
       const txt = (el.textContent || '').trim();
       const level = !txt || (/[A-Z0-9bdfhklt]/.test(txt) && !/[gjpqyQ,;()\[\]{}|@$]/.test(txt));
       const centres = ccs ? {
-        x: (own || sole) && (ccs.textAlign === 'center' || (flex && ccs.justifyContent === 'center') || (toControl && single && ccs.textAlign !== 'left' && ccs.textAlign !== 'start')),
-        y: (own || rowc || (sole && ((flex && (self === 'center' || ((self === 'auto' || self === 'normal') && ccs.alignItems === 'center'))) || (toControl && single)))) && level,
+        x: (own || sole) && (flex ? (col2 ? ccs.alignItems === 'center' : /^(center|space-around|space-evenly)$/.test(ccs.justifyContent)) || (ccs.justifyContent === 'normal' && ccs.display === 'grid' && ccs.justifyItems === 'center') : ccs.textAlign === 'center' || (toControl && single && !/^(left|start|right|end)$/.test(ccs.textAlign))),
+        y: (own || rowc || (sole && ((flex && (col2 ? ccs.justifyContent === 'center' : self === 'center' || ((self === 'auto' || self === 'normal') && ccs.alignItems === 'center'))) || (toControl && single)))) && level,
       } : { x: false, y: false };
       const it = {
-        id: idOf(el), label, kind, box: box(r), container: cc ? idOf(cc) : undefined, centres, group, hugs: /^inline/.test(cs.display) || (!!parent && getComputedStyle(parent).display === 'flex' && cs.flexGrow === '0' && cs.flexBasis === 'auto' && directText),
+        id: idOf(el), label, kind, box: box(r), container: cc ? idOf(cc) : undefined, centres, group,
+        // a small painted card is a box the padding rule judges too (the larger ones are added below, with the same paint)
+        ...(kind === 'box' ? { fits: fitsContent(el), paint: { bg: col(cs.backgroundColor), border: parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none' ? parseFloat(cs.borderTopWidth) + 'px ' + col(cs.borderTopColor) : '', radius: parseFloat(cs.borderTopLeftRadius) || 0 } } : {}), hugs: /^inline/.test(cs.display) || (!!parent && getComputedStyle(parent).display === 'flex' && cs.flexGrow === '0' && cs.flexBasis === 'auto' && directText && asWideAsWords(el, cs, r)),
         stack: parent && (kind === 'control' || kind === 'image') ? idOf(parent) + '|' + kind : undefined,
-        key: k + '#' + n, ok: okOf(el),
+        area: kind === 'control' || kind === 'text' ? areaOf(el) : undefined,
+        // the component the page itself names (data-lint-name), from the nearest data-lint-top down: it beats a guess from the words round it
+        component: components(el).path,
+        ...(el.parentElement && el.parentElement.closest('[role=switch],[role=slider]') && el.children.length > 0 ? { travel: true } : {}),
+        ...(parent && getComputedStyle(parent).display.includes('flex') && parseFloat(cs.flexGrow) > 0 ? { fills: true } : {}),
+        ...(components(el).inTop ? { inTop: true } : {}),
+        ...(components(el).unnamed ? { unnamed: components(el).unnamed } : {}),
+        key: k + '#' + n, ok: okOf(el), explicit: !!el.getAttribute('data-lint-key') || undefined,
         scrolls: (() => { for (let p = el.parentElement; p; p = p.parentElement) { const o = getComputedStyle(p).overflowX; if ((o === 'auto' || o === 'scroll') && p.scrollWidth > p.clientWidth) return true; } return false; })(),
       };
-      if (kind === 'text' || own) it.font = { size: parseFloat(cs.fontSize), weight: Number(cs.fontWeight) || 400, family: cs.fontFamily.split(',')[0].replace(/["']/g, '').trim() };
-      if (kind === 'control') it.tap = tapOf(el);
+      if (kind === 'text' || own) it.font = { size: parseFloat(cs.fontSize), weight: Number(cs.fontWeight) || 400, family: cs.fontFamily.split(',')[0].replace(/["']/g, '').trim(), spacing: parseFloat(cs.letterSpacing) || 0 };
+      { const bw = parseFloat(cs.borderTopWidth) || 0; it.style = { color: col(cs.color), bg: col(cs.backgroundColor), border: bw > 0 && cs.borderTopStyle !== 'none' ? bw + 'px ' + col(cs.borderTopColor) : '', radius: parseFloat(cs.borderTopLeftRadius) || 0 }; }
+      // an icon is drawn in its stroke or fill colour, and by its paths: both are compared with the mock's
+      if (kind === 'icon' && el.tagName.toLowerCase() === 'svg') {
+        const shape1 = [...el.querySelectorAll('path,circle,rect,line,polyline,polygon,ellipse')].map((n) => getComputedStyle(n)).find((c) => (c.stroke && c.stroke !== 'none') || (c.fill && c.fill !== 'none')) || cs;
+        const paint = shape1.stroke && shape1.stroke !== 'none' ? shape1.stroke : shape1.fill;
+        if (paint && paint !== 'none') it.style.color = col(paint);
+        it.shape = (el.getAttribute('viewBox') || '') + '|' + [...el.querySelectorAll('path,circle,rect,line,polyline,polygon,ellipse')].map((n) => n.tagName + [...n.attributes].filter((a) => !/^(class|style|id|stroke|fill|opacity)/.test(a.name)).map((a) => a.name + '=' + a.value).sort().join(',')).join(';');
+      }
+      // a control that holds a painted shape beside its own words (a label with a switch in it) is compared by its words, as a mock draws them alone
+      if ((kind === 'control' || own) && directText && [...el.children].some((c) => c.tagName.toLowerCase() !== 'svg' && !c.textContent.trim() && hasPaint(getComputedStyle(c)))) {
+        const rg = document.createRange(), tb = { x: Infinity, y: Infinity, x1: -Infinity, y1: -Infinity };
+        for (const n of el.childNodes) if (n.nodeType === 3 && n.textContent.trim()) { rg.selectNodeContents(n); const q = rg.getBoundingClientRect(); tb.x = Math.min(tb.x, q.left); tb.y = Math.min(tb.y, q.top); tb.x1 = Math.max(tb.x1, q.right); tb.y1 = Math.max(tb.y1, q.bottom); }
+        it.textBox = box({ left: tb.x, top: tb.y, width: tb.x1 - tb.x, height: tb.y1 - tb.y });
+      }
+      // where its first line's capital letters start and its last line's baseline is, which is what the eye reads a box's padding to (a descender hangs below it and a bare ink edge would count it)
+      if (kind === 'text' && directText) {
+        const lines = [];
+        const crg = document.createRange();
+        for (const n of el.childNodes) if (n.nodeType === 3 && n.textContent.trim()) { crg.selectNodeContents(n); for (const q of crg.getClientRects()) if (q.width > 0) lines.push(q); }
+        // the width of its own words, whatever block they sit in (a note is as wide as the label beside it)
+        if (lines.length) it.wordsW = Math.max(...lines.map((q) => q.right)) - Math.min(...lines.map((q) => q.left));
+        if (lines.length) {
+          const c2 = capsCanvas.getContext('2d');
+          c2.font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+          const m = c2.measureText('H');
+          const asc = m.fontBoundingBoxAscent, cap = m.actualBoundingBoxAscent;
+          if (asc > 0 && cap > 0) {
+            const first = lines.reduce((a, q) => (q.top < a.top ? q : a)), last = lines.reduce((a, q) => (q.bottom > a.bottom ? q : a));
+            it.caps = { top: first.top + sy + (asc - cap), base: last.top + sy + asc };
+          }
+        }
+      }
+      // how many lines its words run over (the most in any one piece of them): a control whose words wrap is taller than its one-line neighbours by design
+      if (kind === 'text' || kind === 'control') {
+        const lrg = document.createRange(), walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        let most = 0;
+        for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+          if (!n.textContent.trim()) continue;
+          lrg.selectNodeContents(n);
+          const tops = new Set();
+          for (const q of lrg.getClientRects()) if (q.width > 0) tops.add(Math.round(q.top));
+          most = Math.max(most, tops.size);
+        }
+        if (most > 1) it.lines = most;
+      }
+      // words the box cuts off (an ellipsis, a clip): the box is narrower or shorter than its text
+      if (directText && (kind === 'text' || own) && cs.overflowX !== 'visible' && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)) it.clipped = true;
+      // part of it outside a parent that hides overflow (not one that scrolls)
+      for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+        const o = getComputedStyle(p);
+        if (!/^(hidden|clip)$/.test(o.overflowX) && !/^(hidden|clip)$/.test(o.overflowY)) continue;
+        const q = p.getBoundingClientRect();
+        if (r.left < q.left - 2 || r.right > q.right + 2 || r.top < q.top - 2 || r.bottom > q.bottom + 2) { it.cut = true; break; }
+      }
+      // how well its text reads: its colour over the plain colour behind it (nothing is said over a picture or gradient)
+      // a switched-off control is exempt from the contrast rule (WCAG 1.4.3), as it is meant to look faded
+      if (directText && (kind === 'text' || own) && !el.closest(':disabled, [aria-disabled="true"]')) {
+        const rgbaOf = (c) => { const q = /^rgba?\(([^)]+)\)$/.exec(c.trim()); if (!q) return null; const v = q[1].split(/[ ,\/]+/).filter(Boolean).map(Number); return [v[0], v[1], v[2], v.length > 3 ? v[3] : 1]; };
+        const over = (f, b) => [0, 1, 2].map((i) => f[i] * f[3] + b[i] * (1 - f[3])).concat([1]);
+        const lum = (c) => { const f = c.slice(0, 3).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * f[0] + 0.7152 * f[1] + 0.0722 * f[2]; };
+        const layers = []; let plain = true;
+        for (let p = el; p; p = p.parentElement) {
+          const ps = getComputedStyle(p);
+          if (ps.backgroundImage !== 'none') { plain = false; break; }
+          const c = rgbaOf(col(ps.backgroundColor));
+          if (c && c[3] > 0) { layers.push(c); if (c[3] >= 1) break; }
+        }
+        if (plain && layers.length && layers[layers.length - 1][3] >= 1) {
+          let bg = layers.pop();
+          while (layers.length) bg = over(layers.pop(), bg);
+          const fg = rgbaOf(col(cs.color));
+          // a faded element reads fainter: its opacity, and its parents', lowers the text's own
+          if (fg) for (let p = el; p; p = p.parentElement) fg[3] *= Number(getComputedStyle(p).opacity);
+          // the colour as it is without any fade, the plain background, and how faded it is: the page offers colours from these
+          if (fg) { const hx = (c) => '#' + c.slice(0, 3).map((v) => Math.round(v).toString(16).padStart(2, '0')).join(''); it.contrastData = { fg: hx(rgbaOf(col(cs.color))), bg: hx(bg), fade: Math.round(fg[3] * 100) / 100 }; }
+          if (fg) { const a = lum(over(fg, bg)), b = lum(bg); it.contrast = Math.round(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)) * 100) / 100; }
+        }
+      }
+      if ((kind === 'control' || own) && directText && [...el.children].some((c) => c.tagName.toLowerCase() === 'svg' || c.querySelector('svg'))) it.mixed = true;
+      if (kind === 'control') {
+        it.tap = tapOf(el);
+        // an icon button: a small picture and no words anyone can see (a screen-reader label is not seen)
+        const pics = [...el.querySelectorAll('svg,img')];
+        const seesWords = [el, ...el.querySelectorAll('*')].some((n) => [...n.childNodes].some((c) => c.nodeType === 3 && c.data.trim()) && (n.getBoundingClientRect().width > 1 || n.getBoundingClientRect().height > 1));
+        const filled = !/^rgba\(.*,\s*0\)$/.test(col(cs.backgroundColor)) && col(cs.backgroundColor) !== 'transparent', edged = parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none';
+        if (pics.length && !seesWords && (filled || edged || cs.backgroundImage !== 'none') && pics.every((p) => { const b = p.getBoundingClientRect(); return b.width <= 40 && b.height <= 40; })) it.iconOnly = true;
+      }
+      if ((kind === 'control' || kind === 'box') && (el.matches('input,select,textarea,[role=textbox],[role=combobox],[role=spinbutton],[role=searchbox]') || el.querySelector('input,select,textarea'))) it.field = true;
       if (kind === 'icon' || kind === 'text' || own) it.drawsInk = true;
       if (own) it.inkInset = 3;
+      if (buriedBy > 0 && buriedBy < 3) it.buried = buriedBy;
+      // fixed to a screen edge (or stuck to it): its place is the edge's, whatever moves above it
+      for (let p = el; p; p = p.parentElement) { const ps = getComputedStyle(p); const pr = p.getBoundingClientRect(); const stuck = ps.position === 'sticky' && (Math.abs(pr.top - parseFloat(ps.top)) < 1 || Math.abs(win.innerHeight - pr.bottom - parseFloat(ps.bottom)) < 1); if (ps.position === 'fixed' || stuck) { it.pinned = pr.top + pr.height / 2 > win.innerHeight / 2 ? 'bottom' : 'top'; break; } }
+      if (floatingLayer(el)) it.floating = true;
       items.push(it);
+      // an empty field draws its placeholder: not a text node, so it is measured here as the text it looks like (a mock draws the same words in a span)
+      if ((tag === 'input' || tag === 'textarea') && el.getAttribute('placeholder') && !el.value) {
+        const ph = el.getAttribute('placeholder'), pcs = getComputedStyle(el, '::placeholder');
+        const c3 = capsCanvas.getContext('2d');
+        c3.font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+        const tw = c3.measureText(ph).width, th = (parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2);
+        const px = r.left + (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.paddingLeft) || 0);
+        const pr2 = { left: px, top: r.top + (r.height - th) / 2, width: tw, height: th };
+        items.push({
+          id: it.id + 'p', label: '"' + ph + '"', kind: 'text', box: box(pr2), container: it.id, centres: { x: false, y: false },
+          component: it.component, ...(it.inTop ? { inTop: true } : {}), key: 'placeholder:' + ph + '#' + n, ok: it.ok,
+          font: { size: parseFloat(cs.fontSize), weight: Number(cs.fontWeight) || 400, family: cs.fontFamily.split(',')[0].replace(/["']/g, '').trim(), spacing: parseFloat(cs.letterSpacing) || 0 },
+          style: { color: col(pcs.color), bg: col(cs.backgroundColor), border: '', radius: 0 }, drawsInk: true, nested: it.id,
+        });
+      }
     }
     if (tag !== 'svg') for (const ch of el.children) walk(ch);
   };
   // an open dialog is measured alone: the page behind it is not part of the screen under review
-  walk((win.__lintScope && document.querySelector(win.__lintScope)) || document.body);
+  // an open dialog is the screen under review (the page behind a sheet is judged on its own screen); with none open, the whole page
+  const openDialog = [...document.querySelectorAll('[role=dialog],[role=alertdialog],[aria-modal=true],dialog[open]')].filter((d) => { const c = getComputedStyle(d); return c.display !== 'none' && c.visibility !== 'hidden' && d.getBoundingClientRect().width > 0; }).pop();
+  walk((win.__lintScope && document.querySelector(win.__lintScope)) || openDialog || document.body);
+  // an item inside another (an emphasised word in a heading) is a part of it, not something drawn over it
+  const byId = new Map(items.map((i) => [i.id, i]));
+  for (const [el, id] of ids) {
+    const it = byId.get(id);
+    if (!it) continue;
+    for (let p = el.parentElement; p; p = p.parentElement) if (ids.has(p) && byId.has(ids.get(p))) { it.nested = ids.get(p); break; }
+  }
   const containers = new Set(items.map((i) => i.container).filter(Boolean));
   for (const [el, id] of ids) {
     if (!containers.has(id) || items.some((i) => i.id === id)) continue;
     const r = el.getBoundingClientRect();
-    items.push({ id, label: labelOf(el), kind: 'box', box: box(r), ok: okOf(el) });
+    const isRoot = !!win.__lintScope && el === document.querySelector(win.__lintScope);
+    const cs = getComputedStyle(el), bw = parseFloat(cs.borderTopWidth) || 0;
+    // the component itself is compared with the mock's: its fill, border and corners
+    items.push({ id, label: isRoot ? 'The whole component' : labelOf(el), kind: 'box', box: box(r), ok: okOf(el), fits: fitsContent(el), paint: { bg: col(cs.backgroundColor), border: bw > 0 && cs.borderTopStyle !== 'none' ? bw + 'px ' + col(cs.borderTopColor) : '', radius: parseFloat(cs.borderTopLeftRadius) || 0 }, ...(isRoot ? { key: 'the component#1', style: { color: col(cs.color), bg: col(cs.backgroundColor), border: bw > 0 && cs.borderTopStyle !== 'none' ? bw + 'px ' + col(cs.borderTopColor) : '', radius: parseFloat(cs.borderTopLeftRadius) || 0 } } : {}) });
   }
+  // the regions the feature under review occupies: each element marked data-lint-feature, and each match of the manifest's selectors
+  const featureBoxes = () => {
+    const out = [];
+    const add = (e, name) => { const r = e.getBoundingClientRect(), cs = getComputedStyle(e); if (r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none') out.push({ name, box: box(r) }); };
+    document.querySelectorAll('[data-lint-feature]').forEach((e) => add(e, e.getAttribute('data-lint-feature') || 'feature'));
+    for (const sel of win.__lintFeature || []) document.querySelectorAll(sel).forEach((e) => add(e, sel));
+    return out;
+  };
   // one screen: what starts below the fold (a sheet's long list) is on another screen, and the picture is only this tall
-  const shown = items.filter((i) => i.box.y - sy < win.innerHeight);
-  return { width: document.documentElement.clientWidth, height: Math.min(Math.ceil(Math.max(0, ...shown.map((i) => i.box.y + i.box.h)) + 16), win.innerHeight), items: shown };
+  const shown = items.filter((i) => i.box.y - sy < win.innerHeight && (i.kind === 'box' || i.box.y - sy + i.box.h <= win.innerHeight));
+  return { width: document.documentElement.clientWidth, height: Math.min(Math.ceil(Math.max(0, ...shown.map((i) => i.box.y + i.box.h)) + 16), win.innerHeight), items: shown, features: featureBoxes(), marked: hasTops || undefined, tops: [...document.querySelectorAll('[data-lint-top],[role],dialog,form,table,nav,search,fieldset,section,aside')].filter((e) => e.hasAttribute('data-lint-top') || (semantic(e) && semantic(e).name)).length, names: [...document.querySelectorAll('[data-lint-name],[data-lint-key]')].flatMap((e) => [e.getAttribute('data-lint-name'), e.getAttribute('data-lint-key')]).filter(Boolean) };
 })()
 `;

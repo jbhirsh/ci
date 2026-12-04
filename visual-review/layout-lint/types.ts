@@ -12,7 +12,22 @@ export type Rule =
   | 'text-sizes'
   | 'tap-area'
   | 'on-screen'
-  | 'matches-mock';
+  | 'padded'
+  | 'between-neighbours'
+  | 'icon-size'
+  | 'big-control'
+  | 'label-field'
+  | 'alike'
+  | 'placed-alike'
+  | 'text-clipped'
+  | 'hidden-part'
+  | 'buried'
+  | 'contrast'
+  | 'overlapping'
+  | 'matches-mock'
+  | 'mock-edit'
+  | 'long-name'
+  | 'components';
 
 /** A deliberate difference an author marked in the code, `data-lint-ok="rule: reason"`. */
 export type Ok = { rule: Rule; reason: string };
@@ -20,6 +35,18 @@ export type Ok = { rule: Rule; reason: string };
 export type Item = {
   /** unique on the screen */
   id: string;
+  /** the places it sits in, nearest first: a `data-lint-name`, an aria-label, or the heading before a container */
+  area?: string[];
+  /** the page's own names for where the item sits: from the nearest `data-lint-top` down to the nearest `data-lint-name` */
+  component?: string[];
+  /** the kind of semantic component (dialog, menu, toolbar...) this item sits in that has no name: aria-label, a labelling element, a caption, legend or heading */
+  unnamed?: string;
+  /** the item sits inside a component the page marks `data-lint-top` */
+  inTop?: boolean;
+  /** the item grows to fill its flex row, so its width is what its siblings (a count badge, say) leave */
+  fills?: boolean;
+  /** a track the control's knob travels along (inside a switch or slider): the knob's insets follow its state, so padding does not judge it */
+  travel?: boolean;
   /** what a person calls it: its text, aria-label, or tag */
   label: string;
   kind: 'text' | 'icon' | 'control' | 'image' | 'box';
@@ -38,17 +65,103 @@ export type Item = {
   stack?: string;
   /** what the same item is called in the mock and the build, to pair them */
   key?: string;
-  font?: { size: number; weight: number; family: string };
+  /** the author named it with `data-lint-key`, so it is counted and paired even when it is only plumbing */
+  explicit?: boolean;
+  /** where its first line's capital letters start and its last line's baseline is (page y), for the padding check */
+  caps?: { top: number; base: number };
+  /** the width of its own words, for text that sits in a block wider than they are */
+  wordsW?: number;
+  /** the box of its own words, when the control holds other things beside them */
+  textBox?: Box;
+  font?: { size: number; weight: number; family: string; spacing?: number };
+  /** fixed or sticky to the top or the bottom of the screen: where it sits does not move with the content above it */
+  pinned?: 'top' | 'bottom';
+  /** how many of five points on it something else is drawn over (3 or more: it is not judged, only reported) */
+  buried?: number;
+  /** In a floating layer (a menu or popover), which is drawn over other things by design. */
+  floating?: boolean;
+  /** The id of the item this one sits inside (an emphasised word in a heading). */
+  nested?: string;
+  /** an icon's drawing: its viewBox and shapes, to tell one icon from another */
+  shape?: string;
+  /** how it is painted, as the browser computes it: colours are `rgb(a)` text, a missing fill or border is '' */
+  style?: { color: string; bg: string; border: string; radius: number };
+  /** a box is as tall as what is in it (not stretched or given a height), so its words' room above and below is its padding */
+  fits?: boolean;
+  /** a box's own fill, border and corners, for the padding check */
+  paint?: { bg: string; border: string; radius: number };
+  /** an input, a select or a text area (or a box that holds one): a field a person types or picks in */
+  field?: boolean;
+  /** a control that holds only a small picture, no words: an icon button */
+  iconOnly?: boolean;
   /** how far the control answers a tap, for a control */
   tap?: Box;
+  /** a control that stacks an icon and its words: the ink covers both, and the icon's own drawing moves its middle */
+  mixed?: boolean;
+  /** how many lines its own words run over, when more than one: a control whose words wrap is taller than its one-line neighbours by design */
+  lines?: number;
+  /** its words are wider (or taller) than the box that holds them, and the box cuts them off */
+  clipped?: boolean;
+  /** part of it lies outside a box that hides what overflows it (overflow: hidden) */
+  cut?: boolean;
+  /** the contrast ratio of its text against what it is drawn on, when that is one plain colour */
+  contrast?: number;
+  /** the text's own colour, the plain colour behind it, and how faded it is (1 is full strength), for the page's colour picker */
+  contrastData?: { fg: string; bg: string; fade: number };
   /** inside something that scrolls sideways, so it may run past the screen */
   scrolls?: boolean;
   ok?: Ok[];
 };
 
-export type Screen = { width: number; height: number; items: Item[] };
+export type Screen = {
+  width: number;
+  height: number;
+  items: Item[];
+  /** the width of the screen this one was cut from, when it is a part (a component): the rules about the phone and the pointer are judged by that */
+  viewport?: number;
+  /** every `data-lint-name` and `data-lint-key` the page carries, for the rule that holds names short */
+  names?: string[];
+  /** how many components the page marks `data-lint-top` (the ones under review) */
+  tops?: number;
+  /** the page marks components under review (`data-lint-top`): only what is inside them is judged */
+  marked?: boolean;
+  /** the regions of the screen that belong to the feature under review (`data-lint-feature`, or the manifest's selectors), for the page's "Where the feature is" */
+  features?: { name: string; box: Box }[];
+};
 
-export type Severity = 'fix' | 'deliberate';
+/** A fix fails the lint; a warning is only said (it never fails); a deliberate difference is an override the owner must have approved. */
+export type Severity = 'fix' | 'warning' | 'deliberate';
+
+/** The way a built item differs from its mock, for the page's one-line-each list. */
+export type Dir =
+  | 'lower'
+  | 'higher'
+  | 'left'
+  | 'right'
+  | 'wider'
+  | 'narrower'
+  | 'taller'
+  | 'shorter'
+  | 'bigger'
+  | 'smaller'
+  | 'bolder'
+  | 'lighter'
+  | 'font'
+  | 'color'
+  | 'spacing'
+  | 'shape'
+  | 'fill'
+  | 'border'
+  | 'rounder'
+  | 'squarer';
+export type Part = {
+  dir: Dir;
+  label: string;
+  /** the amount, shown on hover */
+  amount: string;
+  /** the check it is a failure of, when it is not a mock difference */
+  check?: string;
+};
 
 export type Finding = {
   rule: Rule;
@@ -63,4 +176,16 @@ export type Finding = {
   /** the measured numbers, for the lint's own output */
   measured: string;
   reason?: string;
+  /** a mock-and-build difference: what is missing or extra, or each way the item differs */
+  drift?: 'missing' | 'extra' | 'differs';
+  /** the name the page shows for the item, with no sentence around it */
+  name?: string;
+  /** where a piece of main that the mock lacks stands in main, which is where the pictures show it */
+  at?: Box;
+  parts?: Part[];
+  area?: string[];
+  /** what the item is, to name a group of them */
+  look?: { kind: Item['kind']; bold: boolean };
+  /** for a contrast finding: what the page needs to offer colours */
+  contrast?: { fg: string; bg: string; fade: number; ratio: number; need: number; sample: string };
 };
