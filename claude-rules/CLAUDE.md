@@ -286,6 +286,14 @@ Bug fixes and chores skip the ticket and the plan. Every PR still gets the revie
   - a PR review or its comment: `#pullrequestreview-<id>` or `#discussion_r<id>`;
   - a Revisions row: the Plan comment's link.
 
+- **Keep a live task checklist for any multi-step or long-running work.** Use the session's
+  checklist tool (`update_progress_checklist` or the equivalent) so the owner can see what is
+  happening without asking:
+  - post it when the work starts, listing the steps in order;
+  - show each step as done, in progress or next, with one in progress at a time;
+  - update it as each step finishes, never in a batch at the end;
+  - bring every line to its true end state before the final reply.
+
 ## Stacked PRs
 
 Use a GitHub stack when a plan has three or more PRs that each build on the one before, so each
