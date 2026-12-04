@@ -82,7 +82,7 @@ const files: Record<string, string> = {
   'notes.json': '{"Simulator": "iPhone 17 Pro"}',
   'load.csv': `time,load,busy\n${T0 / 1000 + 10},300,95\n${T0 / 1000 + 20},40,bad\n${T0 / 1000 + 30},40,20`,
   'a/x.test.mjs':
-    "describe('x', () => {\n  it('reads it', () => {\n    expect(1).toBe(2);\n  });\n});",
+    "describe('x', () => {\n  it('reads it', async () => {\n    expect(1).toBe(2);\n  });\n});",
 };
 const git: Git = (args) => {
   if (args[0] === 'ls-files') return 'a/x.test.mjs\n';
@@ -101,7 +101,7 @@ const io = {
 };
 
 describe('reportFiles', () => {
-  it('expands each pattern, sorted, each file once, blank lines ignored', () => {
+  it('expands each pattern, sorted, each file once, blank lines ignored', async () => {
     const tree: Record<string, string[]> = {
       'r/*.xml': ['r/suite.xml', 'r/19.retry.xml'],
       'r/suite.xml': ['r/suite.xml'],
@@ -113,13 +113,13 @@ describe('reportFiles', () => {
     expect(reportFiles('')).toEqual([]);
   });
 
-  it('globs the real file system by default', () => {
+  it('globs the real file system by default', async () => {
     expect(reportFiles('job-summary/summary.ts')).toEqual(['job-summary/summary.ts']);
   });
 });
 
 describe('readTests', () => {
-  it("reads one row per test, re-runs settled, and none from a report it can't read", () => {
+  it("reads one row per test, re-runs settled, and none from a report it can't read", async () => {
     expect(readTests('r/*.xml', io.read, () => ['r/a.xml', 'r/T.retry.xml', 'r/gone.xml'])).toEqual(
       [
         {
@@ -146,13 +146,13 @@ describe('readTests', () => {
     );
   });
 
-  it('is null when no reports were asked for', () => {
+  it('is null when no reports were asked for', async () => {
     expect(readTests('  \n', io.read)).toBeNull();
   });
 });
 
 describe('record', () => {
-  it("keeps each test's name, time and result", () => {
+  it("keeps each test's name, time and result", async () => {
     expect(
       JSON.parse(
         record(
@@ -190,7 +190,7 @@ const modelOf = (page: string | null): Model => {
 };
 
 describe('parseNotes', () => {
-  it('reads an object or a list of pairs, and says when it is not JSON', () => {
+  it('reads an object or a list of pairs, and says when it is not JSON', async () => {
     expect(parseNotes('{"Simulator": "iPhone 17 Pro", "Waited": 160}')).toEqual([
       ['Simulator', 'iPhone 17 Pro'],
       ['Waited', '160'],
@@ -202,7 +202,7 @@ describe('parseNotes', () => {
 });
 
 describe('parseLoad', () => {
-  it("reads time, load and busy rows into times from the job's start, leaving out the rest", () => {
+  it("reads time, load and busy rows into times from the job's start, leaving out the rest", async () => {
     expect(parseLoad(files['load.csv'], T0 + 5000, 300)).toEqual([
       { t: 5, load: 300, busy: 95 },
       { t: 25, load: 40, busy: 20 },
@@ -213,7 +213,7 @@ describe('parseLoad', () => {
     ]);
   });
 
-  it('leaves out samples from outside the job, such as times in milliseconds', () => {
+  it('leaves out samples from outside the job, such as times in milliseconds', async () => {
     expect(
       parseLoad(`${T0},50,50\n${T0 / 1000 - 600},1,1\n${T0 / 1000 + 400},2,2`, T0, 300),
     ).toEqual([]);
@@ -221,8 +221,8 @@ describe('parseLoad', () => {
 });
 
 describe('build', () => {
-  it("summarizes this attempt's job, records its tests, and writes its report", () => {
-    const built = build(
+  it("summarizes this attempt's job, records its tests, and writes its report", async () => {
+    const built = await build(
       {
         ...env,
         NOUN: 'check',
@@ -270,19 +270,19 @@ describe('build', () => {
     ]);
   });
 
-  it('links a report base it is given, and leaves out notes and samples it was not', () => {
-    const built = build({ ...env, REPORT_BASE: 'https://ci.example/sift/' }, fakeGh(), io);
+  it('links a report base it is given, and leaves out notes and samples it was not', async () => {
+    const built = await build({ ...env, REPORT_BASE: 'https://ci.example/sift/' }, fakeGh(), io);
     expect(built.markdown).toContain('(https://ci.example/sift/runs/42/accessibility-audit/)');
     expect(modelOf(built.report)).toMatchObject({ notes: [], load: [], settle: null });
   });
 
-  it("finds each test's file, and a snippet of the ones worth reading", () => {
+  it("finds each test's file, and a snippet of the ones worth reading", async () => {
     const more: Record<string, string> = {
       ...files,
       'v.xml':
         '<testcase classname="a/x.test.mjs" name="x &gt; reads it" time="0.2"><failure message="expected 1 to be 2">AssertionError: expected 1 to be 2\n ❯ a/x.test.mjs:3:15</failure></testcase><testcase classname="a/x.test.mjs" name="x &gt; other" time="0.1"/>',
     };
-    const built = build({ ...env, JUNIT: 'v.xml' }, fakeGh(), {
+    const built = await build({ ...env, JUNIT: 'v.xml' }, fakeGh(), {
       ...io,
       read: (f) => more[f] ?? '',
       glob: () => ['v.xml'],
@@ -294,7 +294,7 @@ describe('build', () => {
         'a/x.test.mjs',
         2,
         [
-          [2, "  it('reads it', () => {", false],
+          [2, "  it('reads it', async () => {", false],
           [3, '    expect(1).toBe(2);', true],
           [4, '  });', false],
         ],
@@ -306,7 +306,7 @@ describe('build', () => {
     );
   });
 
-  it('compares with earlier runs, reading their records and asking git what changed', () => {
+  it('compares with earlier runs, reading their records and asking git what changed', async () => {
     const runs = 'repos/jbhirsh/sift/actions/workflows/7/runs?';
     const earlier = {
       ...thisRun,
@@ -335,7 +335,7 @@ describe('build', () => {
     });
     const asked: [number, string][] = [];
     const gitCalls: string[][] = [];
-    const built = build(env, gh, {
+    const built = await build(env, gh, {
       ...io,
       git: (args) => {
         gitCalls.push(args);
@@ -361,30 +361,34 @@ describe('build', () => {
     ]);
   });
 
-  it("says why there's no history when the job isn't found or the API refuses", () => {
-    const missing = build({ ...env, JOB: 'Audit' }, fakeGh(), io);
+  it("says why there's no history when the job isn't found or the API refuses", async () => {
+    const missing = await build({ ...env, JOB: 'Audit' }, fakeGh(), io);
     expect(missing.markdown).toContain(
       'No step times or history: no job named "Audit" in this attempt; it has "Accessibility audit".',
     );
     expect(missing.report).toBeNull();
-    const refused = build(
-      env,
-      () => {
-        throw new Error('HTTP 403');
-      },
-      io,
+    const refused = (
+      await build(
+        env,
+        () => {
+          throw new Error('HTTP 403');
+        },
+        io,
+      )
     ).markdown;
     expect(refused).toContain("the run's jobs couldn't be read (HTTP 403)");
-    const none = build(
-      { ...env, JOB: 'X' },
-      (args) => JSON.stringify(args[1].includes('attempts') ? { jobs: [] } : thisRun),
-      io,
+    const none = (
+      await build(
+        { ...env, JOB: 'X' },
+        (args) => JSON.stringify(args[1].includes('attempts') ? { jobs: [] } : thisRun),
+        io,
+      )
     ).markdown;
     expect(none).toContain('it has none.');
   });
 
-  it("records the job's time without reports, and says when the notes can't be read", () => {
-    const built = build({ ...env, JUNIT: '', NOTES: 'gone.json' }, fakeGh(), io);
+  it("records the job's time without reports, and says when the notes can't be read", async () => {
+    const built = await build({ ...env, JUNIT: '', NOTES: 'gone.json' }, fakeGh(), io);
     expect(JSON.parse(built.record ?? '')).toEqual({
       version: 2,
       job: 'Accessibility audit',
@@ -392,10 +396,10 @@ describe('build', () => {
       tests: null,
     });
     expect(modelOf(built.report).notes).toEqual([['Notes', "gone.json couldn't be read"]]);
-    expect(build({ ...env, JUNIT: '', JOB: 'Nope' }, fakeGh(), io).record).toBeNull();
+    expect((await build({ ...env, JUNIT: '', JOB: 'Nope' }, fakeGh(), io)).record).toBeNull();
   });
 
-  it('reads the notes and samples job-summary/note and sample-load left, without the inputs', () => {
+  it('reads the notes and samples job-summary/note and sample-load left, without the inputs', async () => {
     const left = path.join('/rt', 'job-summary');
     const withLeft = {
       ...io,
@@ -405,31 +409,33 @@ describe('build', () => {
         return io.read(f);
       },
     };
-    const model = modelOf(build({ ...env, RUNNER_TEMP: '/rt' }, fakeGh(), withLeft).report);
+    const model = modelOf((await build({ ...env, RUNNER_TEMP: '/rt' }, fakeGh(), withLeft)).report);
     expect(model.notes).toEqual([['Cores', '4']]);
     expect(model.load).toHaveLength(2);
     // The inputs win, and a file that isn't there is no note.
     const given = modelOf(
-      build({ ...env, RUNNER_TEMP: '/rt', NOTES: 'notes.json' }, fakeGh(), withLeft).report,
+      (await build({ ...env, RUNNER_TEMP: '/rt', NOTES: 'notes.json' }, fakeGh(), withLeft)).report,
     );
     expect(given.notes).toEqual([['Simulator', 'iPhone 17 Pro']]);
-    const none = modelOf(build({ ...env, RUNNER_TEMP: '/elsewhere' }, fakeGh(), withLeft).report);
+    const none = modelOf(
+      (await build({ ...env, RUNNER_TEMP: '/elsewhere' }, fakeGh(), withLeft)).report,
+    );
     expect(none).toMatchObject({ notes: [], load: [] });
   });
 
-  it('needs the job name', () => {
-    expect(() => build({ ...env, JOB: '' }, fakeGh())).toThrow('JOB is not set');
+  it('needs the job name', async () => {
+    await expect(build({ ...env, JOB: '' }, fakeGh())).rejects.toThrow('JOB is not set');
   });
 });
 
 describe('main', () => {
-  it('writes the summary, puts the record and report in one folder, and names it in the outputs', () => {
+  it('writes the summary, puts the record and report in one folder, and names it in the outputs', async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'job-summary-test-'));
     vi.stubEnv('GITHUB_STEP_SUMMARY', path.join(dir, 'summary.md'));
     const out = stepOutputs();
     vi.stubEnv('GITHUB_OUTPUT', out.file);
     try {
-      main({ ...env, RUNNER_TEMP: dir }, fakeGh(), io);
+      await main({ ...env, RUNNER_TEMP: dir }, fakeGh(), io);
       expect(readFileSync(path.join(dir, 'summary.md'), 'utf8')).toContain(
         '### Accessibility audit',
       );
@@ -447,12 +453,12 @@ describe('main', () => {
     }
   });
 
-  it("leaves the job's comment section beside its report", () => {
+  it("leaves the job's comment section beside its report", async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'job-summary-test-'));
     vi.stubEnv('GITHUB_STEP_SUMMARY', path.join(dir, 'summary.md'));
     vi.stubEnv('GITHUB_OUTPUT', path.join(dir, 'output'));
     try {
-      main({ ...env, RUNNER_TEMP: dir }, fakeGh(), io);
+      await main({ ...env, RUNNER_TEMP: dir }, fakeGh(), io);
       const folder = path.join(dir, 'job-summary', 'job-summary-accessibility-audit');
       expect(readFileSync(path.join(folder, 'section.md'), 'utf8')).toBe(
         '**Accessibility audit:** ✅ 2 tests passed, 1 on re-run · 5m 00s · [Full report](https://jbhirsh.github.io/sift/runs/42/accessibility-audit/)\n- **Passed on re-run:** T\n- **Flaky:** T, failed 1 of its last 1 runs',
@@ -463,10 +469,10 @@ describe('main', () => {
     }
   });
 
-  it('warns instead of failing', () => {
+  it('warns instead of failing', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    main({}, fakeGh(), io);
-    main({ JOB: 'X', JUNIT: 'x' }, fakeGh(), {
+    await main({}, fakeGh(), io);
+    await main({ JOB: 'X', JUNIT: 'x' }, fakeGh(), {
       ...io,
       read: () => {
         throw 'odd';
@@ -552,7 +558,7 @@ describe('without measurements', () => {
   ];
   for (const [name, given, gh, options] of scenarios) {
     it(`builds ${name} as it did`, async () => {
-      const built = build({ ...given, GITHUB_WORKFLOW: 'CI' }, gh, {
+      const built = await build({ ...given, GITHUB_WORKFLOW: 'CI' }, gh, {
         ...options,
         page: template(),
       });
@@ -619,8 +625,8 @@ describe('with measurements', () => {
   const given = { ...env, MEASUREMENTS: 'probe.json', GITHUB_EVENT_NAME: 'deployment_status' };
   const line = 'games › browser, warm: 410ms, usually 230ms (+78%)';
 
-  it("records each value, version 3, and compares it with main's runs of this event", () => {
-    const built = build(given, gh, options);
+  it("records each value, version 3, and compares it with main's runs of this event", async () => {
+    const built = await build(given, gh, options);
     expect(JSON.parse(built.record ?? '')).toMatchObject({
       version: 3,
       measurements: {
@@ -647,19 +653,21 @@ describe('with measurements', () => {
     ]);
   });
 
-  it("compares with main's runs of the event named, in place of this run's", () => {
+  it("compares with main's runs of the event named, in place of this run's", async () => {
     const pr = { ...given, GITHUB_EVENT_NAME: 'pull_request' };
-    const runs = (e: Record<string, string>) =>
-      modelOf(build(e, gh, options).report).measurements?.runs.map((r) => r.number);
+    const runs = async (e: Record<string, string>) =>
+      modelOf((await build(e, gh, options)).report).measurements?.runs.map((r) => r.number);
     // This run's own event by default: main has no pull_request runs.
-    expect(runs(pr)).toEqual([]);
-    expect(runs({ ...pr, MEASUREMENTS_HISTORY_EVENT: 'deployment_status' })).toEqual([39, 40, 41]);
-    expect(runs({ ...given, MEASUREMENTS_HISTORY_EVENT: '' })).toEqual([39, 40, 41]);
+    expect(await runs(pr)).toEqual([]);
+    expect(await runs({ ...pr, MEASUREMENTS_HISTORY_EVENT: 'deployment_status' })).toEqual([
+      39, 40, 41,
+    ]);
+    expect(await runs({ ...given, MEASUREMENTS_HISTORY_EVENT: '' })).toEqual([39, 40, 41]);
   });
 
-  it('draws the card, and leaves it out of a job without them', () => {
-    const page = (e: Record<string, string>) =>
-      build(e, gh, { ...options, page: template() }).report ?? '';
+  it('draws the card, and leaves it out of a job without them', async () => {
+    const page = async (e: Record<string, string>) =>
+      (await build(e, gh, { ...options, page: template() })).report ?? '';
     const shown = (html: string) => {
       const { JSDOM }: { JSDOM: new (html: string, o: object) => { window: Window } } =
         createRequire(import.meta.url)('jsdom');
@@ -671,12 +679,12 @@ describe('with measurements', () => {
       }).window;
       return !document.getElementById('measures-card')?.hidden;
     };
-    expect(shown(page(given))).toBe(true);
-    expect(shown(page(env))).toBe(false);
+    expect(shown(await page(given))).toBe(true);
+    expect(shown(await page(env))).toBe(false);
   });
 
-  it("says when the results file couldn't be read, and records no measurements", () => {
-    const built = build({ ...given, MEASUREMENTS: 'gone.json' }, gh, options);
+  it("says when the results file couldn't be read, and records no measurements", async () => {
+    const built = await build({ ...given, MEASUREMENTS: 'gone.json' }, gh, options);
     expect(JSON.parse(built.record ?? '')).toEqual({
       version: 2,
       job: 'Accessibility audit',
@@ -689,12 +697,12 @@ describe('with measurements', () => {
     expect(modelOf(built.report).measurements?.notes).toEqual([
       "gone.json couldn't be read: not there.",
     ]);
-    const bad = build({ ...given, MEASUREMENTS: 'r/b.xml' }, gh, options);
+    const bad = await build({ ...given, MEASUREMENTS: 'r/b.xml' }, gh, options);
     expect(modelOf(bad.report).measurements?.notes).toEqual([
       "r/b.xml couldn't be read: not JSON.",
     ]);
     // Any other reason, as it is.
-    const folder = build({ ...given, MEASUREMENTS: 'job-summary' }, gh, {
+    const folder = await build({ ...given, MEASUREMENTS: 'job-summary' }, gh, {
       ...options,
       read: (f) => readFileSync(f, 'utf8'),
     });

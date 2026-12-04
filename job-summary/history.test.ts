@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   artifactName,
+  CONCURRENCY,
   current,
   downloadRecord,
   history,
@@ -40,7 +41,7 @@ const fakeGh =
   };
 
 describe('artifactName', () => {
-  it("is the job's name made safe for an artifact", () => {
+  it("is the job's name made safe for an artifact", async () => {
     expect(artifactName('E2E Tests (Maestro)')).toBe('job-summary-e2e-tests-maestro');
     expect(artifactName('Against sift')).toBe('job-summary-against-sift');
     expect(artifactName('!!!')).toBe('job-summary-job');
@@ -48,7 +49,7 @@ describe('artifactName', () => {
 });
 
 describe('current', () => {
-  it("reads this attempt's jobs, the run and the default branch, attempt 1 by default", () => {
+  it("reads this attempt's jobs, the run and the default branch, attempt 1 by default", async () => {
     const calls: string[][] = [];
     const gh = fakeGh(
       {
@@ -60,7 +61,7 @@ describe('current', () => {
       },
       calls,
     );
-    expect(current(env, gh)).toEqual({
+    expect(await current(env, gh)).toEqual({
       run: run(42, 'pr', '2026-10-29T10:00:00Z'),
       defaultBranch: 'main',
       jobs: [{ name: 'Build' }],
@@ -68,9 +69,9 @@ describe('current', () => {
     expect(calls[0][1]).toContain('/attempts/1/');
   });
 
-  it("names the API's error when it refuses, and says when the run can't be read", () => {
+  it("names the API's error when it refuses, and says when the run can't be read", async () => {
     expect(
-      current(env, () => {
+      await current(env, () => {
         throw new Error('gh: Resource not accessible by integration (HTTP 403)\nmore');
       }),
     ).toEqual({
@@ -78,28 +79,28 @@ describe('current', () => {
         "the run's jobs couldn't be read (gh: Resource not accessible by integration (HTTP 403)); the job needs actions: read.",
     });
     expect(
-      current(env, () => {
+      await current(env, () => {
         throw 'odd';
       }),
     ).toEqual({ problem: "the run's jobs couldn't be read (odd); the job needs actions: read." });
     const noRun = fakeGh({
       'repos/jbhirsh/sift/actions/runs/42/attempts/2/jobs?per_page=100': { jobs: [] },
     });
-    expect(current(env, () => '{}')).toEqual({
+    expect(await current(env, () => '{}')).toEqual({
       problem:
         "the run's jobs couldn't be read (no jobs in the answer); the job needs actions: read.",
     });
-    expect(current({ ...env, GITHUB_RUN_ATTEMPT: '2' }, noRun)).toEqual({
+    expect(await current({ ...env, GITHUB_RUN_ATTEMPT: '2' }, noRun)).toEqual({
       problem: "this run couldn't be read.",
     });
   });
 
-  it("leaves the default branch empty when the repository can't be read", () => {
+  it("leaves the default branch empty when the repository can't be read", async () => {
     const gh = fakeGh({
       'repos/jbhirsh/sift/actions/runs/42/attempts/1/jobs?per_page=100': { jobs: [] },
       'repos/jbhirsh/sift/actions/runs/42': run(42, 'pr', '2026-10-29T10:00:00Z'),
     });
-    expect(current(env, gh)).toMatchObject({ defaultBranch: '' });
+    expect(await current(env, gh)).toMatchObject({ defaultBranch: '' });
   });
 });
 
@@ -107,7 +108,7 @@ describe('pastRuns', () => {
   const runs = (branch: string) =>
     `repos/o/r/actions/workflows/7/runs?branch=${branch}&status=completed&created=%3C2026-10-29T10%3A00%3A00Z&per_page=2`;
 
-  it("merges this branch's earlier runs and the default branch's, newest first", () => {
+  it("merges this branch's earlier runs and the default branch's, newest first", async () => {
     const gh = fakeGh({
       [runs('feat%2Fx')]: {
         workflow_runs: [
@@ -129,15 +130,17 @@ describe('pastRuns', () => {
       },
     });
     expect(
-      pastRuns('o/r', run(42, 'feat/x', '2026-10-29T10:00:00Z'), 'main', 2, gh).map((r) => r.id),
+      (await pastRuns('o/r', run(42, 'feat/x', '2026-10-29T10:00:00Z'), 'main', 2, gh)).map(
+        (r) => r.id,
+      ),
     ).toEqual([41, 40]);
   });
 
-  it('asks once when the run is on the default branch, and skips a page that fails', () => {
+  it('asks once when the run is on the default branch, and skips a page that fails', async () => {
     const calls: string[][] = [];
     expect(
-      pastRuns('o/r', run(42, null, ''), 'main', 2, fakeGh({}, calls)).concat(
-        pastRuns('o/r', run(42, 'main', ''), 'main', 2, fakeGh({}, calls)),
+      (await pastRuns('o/r', run(42, null, ''), 'main', 2, fakeGh({}, calls))).concat(
+        await pastRuns('o/r', run(42, 'main', ''), 'main', 2, fakeGh({}, calls)),
       ),
     ).toEqual([]);
     expect(calls).toHaveLength(2);
@@ -145,7 +148,7 @@ describe('pastRuns', () => {
 });
 
 describe('pastJob', () => {
-  it('finds the job by name, finished, in the run', () => {
+  it('finds the job by name, finished, in the run', async () => {
     const gh = fakeGh({
       'repos/o/r/actions/runs/9/jobs?per_page=100': {
         jobs: [
@@ -154,17 +157,17 @@ describe('pastJob', () => {
         ],
       },
     });
-    expect(pastJob('o/r', run(9, 'main', ''), 'E2E', gh)).toEqual({
+    expect(await pastJob('o/r', run(9, 'main', ''), 'E2E', gh)).toEqual({
       name: 'E2E',
       completed_at: '2026-10-29T10:00:00Z',
     });
-    expect(pastJob('o/r', run(9, 'main', ''), 'Other', gh)).toBeNull();
-    expect(pastJob('o/r', run(8, 'main', ''), 'E2E', gh)).toBeNull();
+    expect(await pastJob('o/r', run(9, 'main', ''), 'Other', gh)).toBeNull();
+    expect(await pastJob('o/r', run(8, 'main', ''), 'E2E', gh)).toBeNull();
   });
 });
 
 describe('parseRecord', () => {
-  it("reads a record's tests, leaving out any it can't trust", () => {
+  it("reads a record's tests, leaving out any it can't trust", async () => {
     expect(
       parseRecord(
         JSON.stringify({
@@ -187,13 +190,13 @@ describe('parseRecord', () => {
     });
   });
 
-  it("reads the job's time, with or without tests", () => {
+  it("reads the job's time, with or without tests", async () => {
     expect(parseRecord('{"seconds": 90, "tests": null}')).toEqual({ tests: null, seconds: 90 });
     expect(parseRecord('{"seconds": 90, "tests": []}')).toEqual({ tests: [], seconds: 90 });
     expect(parseRecord('{"seconds": -1, "tests": []}')).toEqual({ tests: [], seconds: null });
   });
 
-  it("is null for what isn't a record", () => {
+  it("is null for what isn't a record", async () => {
     expect(parseRecord('not json')).toBeNull();
     expect(parseRecord('null')).toBeNull();
     expect(parseRecord('{"tests": "no"}')).toBeNull();
@@ -201,9 +204,9 @@ describe('parseRecord', () => {
 });
 
 describe('downloadRecord', () => {
-  it('downloads the artifact with gh and reads its JSON', () => {
+  it('downloads the artifact with gh and reads its JSON', async () => {
     const calls: string[][] = [];
-    const text = downloadRecord(
+    const text = await downloadRecord(
       (args) => {
         calls.push(args);
         const dir = args[args.indexOf('--dir') + 1];
@@ -227,12 +230,12 @@ describe('downloadRecord', () => {
     ]);
   });
 
-  it('is null when the download fails or holds no JSON', () => {
+  it('is null when the download fails or holds no JSON', async () => {
     const fail = () => {
       throw new Error('no artifact');
     };
-    expect(downloadRecord(fail, 'o/r', 9, 'x')).toBeNull();
-    expect(downloadRecord(() => '', 'o/r', 9, 'x')).toBeNull();
+    expect(await downloadRecord(fail, 'o/r', 9, 'x')).toBeNull();
+    expect(await downloadRecord(() => '', 'o/r', 9, 'x')).toBeNull();
   });
 });
 
@@ -256,9 +259,9 @@ describe('history', () => {
     },
   });
 
-  it("gives each earlier run with the job its job and record's tests, skipping runs without it", () => {
+  it("gives each earlier run with the job its job and record's tests, skipping runs without it", async () => {
     const asked: [number, string][] = [];
-    const past = history('o/r', now, 'main', 'E2E', 3, gh, (id, artifact) => {
+    const past = await history('o/r', now, 'main', 'E2E', 3, gh, (id, artifact) => {
       asked.push([id, artifact]);
       return id === 3
         ? '{"seconds":70,"tests":[{"name":"T","seconds":1,"result":"passed"}]}'
@@ -274,21 +277,52 @@ describe('history', () => {
     ]);
   });
 
-  it('downloads the records with gh by default', () => {
-    const past = history('o/r', now, 'main', 'E2E', 3, gh);
+  it('downloads the records with gh by default', async () => {
+    const past = await history('o/r', now, 'main', 'E2E', 3, gh);
     expect(past.map((p) => p.tests)).toEqual([null, null]);
   });
 
-  it('stops looking once its time is up, keeping what it read', () => {
+  it("asks about the earlier runs together, never more than CONCURRENCY at once, and keeps the runs' order", async () => {
+    const count = CONCURRENCY + 3;
+    const runs = Array.from({ length: count }, (_, n) =>
+      run(100 - n, 'main', `2026-10-29T${String(20 - n).padStart(2, '0')}:00:00Z`),
+    );
+    const list = `repos/o/r/actions/workflows/7/runs?branch=main&status=completed&created=%3C2026-10-29T21%3A00%3A00Z&per_page=${count}`;
+    let asked = 0;
+    let inFlight = 0;
+    let most = 0;
+    const waiting: (() => void)[] = [];
+    const slow: Gh = async (args) => {
+      if (args[1] === list) return JSON.stringify({ workflow_runs: runs });
+      inFlight++;
+      most = Math.max(most, inFlight);
+      // the first wave answers only once all of it has been asked: a run asked about alone would wait for ever
+      if (++asked <= CONCURRENCY) {
+        await new Promise<void>((go) => {
+          waiting.push(go);
+          if (waiting.length === CONCURRENCY) while (waiting.length) waiting.shift()?.();
+        });
+      }
+      inFlight--;
+      const id = Number(args[1].match(/runs\/(\d+)\/jobs/)?.[1]);
+      return JSON.stringify({ jobs: [{ name: 'E2E', completed_at: `done ${id}` }] });
+    };
+    const late = run(500, 'main', '2026-10-29T21:00:00Z');
+    const past = await history('o/r', late, 'main', 'E2E', count, slow, () => null);
+    expect(past.map((p) => p.run.id)).toEqual(runs.map((r) => r.id));
+    expect(most).toBe(CONCURRENCY);
+  });
+
+  it('stops looking once its time is up, keeping what it read', async () => {
     let t = 0;
     const clock = () => (t += 1000);
-    const past = history('o/r', now, 'main', 'E2E', 3, gh, () => null, 1500, clock);
+    const past = await history('o/r', now, 'main', 'E2E', 3, gh, () => null, 1500, clock);
     expect(past.map((p) => p.run.id)).toEqual([3]);
   });
 });
 
 describe("measurements' history", () => {
-  it("reads only the branches and event it's given", () => {
+  it("reads only the branches and event it's given", async () => {
     const calls: string[][] = [];
     const gh = fakeGh(
       {
@@ -299,14 +333,14 @@ describe("measurements' history", () => {
     );
     const only = { event: 'deployment_status', branches: ['main'] };
     expect(
-      pastRuns('o/r', run(42, 'feat', '2026-10-29T10:00:00Z'), 'main', 2, gh, only).map(
+      (await pastRuns('o/r', run(42, 'feat', '2026-10-29T10:00:00Z'), 'main', 2, gh, only)).map(
         (r) => r.id,
       ),
     ).toEqual([41]);
     expect(calls).toHaveLength(1);
   });
 
-  it("keeps a version 3 record's measurements, and reads a version 2 record as before", () => {
+  it("keeps a version 3 record's measurements, and reads a version 2 record as before", async () => {
     const values = [{ name: 'games', phase: 'total', start: 'warm', ms: 34.1 }];
     expect(
       parseRecord(
@@ -330,7 +364,7 @@ describe("measurements' history", () => {
     });
   });
 
-  it('gives each earlier run its measurements, only when its record kept some', () => {
+  it('gives each earlier run its measurements, only when its record kept some', async () => {
     const gh = fakeGh({
       'repos/o/r/actions/workflows/7/runs?branch=main&event=push&status=completed&created=%3C2026-10-29T10%3A00%3A00Z&per_page=3':
         {
@@ -342,7 +376,7 @@ describe("measurements' history", () => {
       'repos/o/r/actions/runs/3/jobs?per_page=100': { jobs: [{ name: 'P', completed_at: 'x' }] },
       'repos/o/r/actions/runs/1/jobs?per_page=100': { jobs: [{ name: 'P', completed_at: 'x' }] },
     });
-    const past = history(
+    const past = await history(
       'o/r',
       run(4, 'feat', '2026-10-29T10:00:00Z'),
       'main',

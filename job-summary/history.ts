@@ -20,7 +20,11 @@ import { parseRecorded } from './measures.ts';
 import type { TestCase } from './junit.ts';
 import type { Recorded } from './measures.ts';
 
-export type Gh = (args: string[]) => string;
+/** `gh` with these arguments: its answer, or a promise of it (the real one is asynchronous so calls can overlap). */
+export type Gh = (args: string[]) => string | Promise<string>;
+
+/** How many of the calls for earlier runs are in flight at once: the Actions API's secondary rate limit is the ceiling, and a limited call fails its lookup at once (no pause, no retry). */
+export const CONCURRENCY = 9;
 
 /** A job's step, as the Actions API gives it. */
 export type Step = {
@@ -104,9 +108,9 @@ export function artifactName(job: string) {
 /**
  * JSON from gh, or null when the call or the parse fails.
  */
-function api<T>(gh: Gh, args: string[]): T | null {
+async function api<T>(gh: Gh, args: string[]): Promise<T | null> {
   try {
-    return JSON.parse(gh(['api', ...args]));
+    return JSON.parse(await gh(['api', ...args]));
   } catch {
     return null;
   }
@@ -116,27 +120,33 @@ function api<T>(gh: Gh, args: string[]): T | null {
  * The run this is in, the repository's default branch and this attempt's
  * jobs, or why they couldn't be read.
  */
-export function current(
+export async function current(
   env: Record<string, string | undefined>,
   gh: Gh,
-): { run: Run; defaultBranch: string; jobs: Job[] } | { problem: string } {
+): Promise<{ run: Run; defaultBranch: string; jobs: Job[] } | { problem: string }> {
   const repo = env.GITHUB_REPOSITORY;
   const attempt = env.GITHUB_RUN_ATTEMPT || '1';
-  let jobs;
-  try {
-    jobs = JSON.parse(
-      gh([
+  // the three lookups are independent, so they overlap
+  const jobsAnswer = (async () =>
+    JSON.parse(
+      await gh([
         'api',
         `repos/${repo}/actions/runs/${env.GITHUB_RUN_ID}/attempts/${attempt}/jobs?per_page=100`,
       ]),
-    ).jobs;
+    ).jobs)();
+  jobsAnswer.catch(() => undefined);
+  const runAnswer = api<Run>(gh, [`repos/${repo}/actions/runs/${env.GITHUB_RUN_ID}`]);
+  const repositoryAnswer = api<{ default_branch?: string }>(gh, [`repos/${repo}`]);
+  let jobs;
+  try {
+    jobs = await jobsAnswer;
     if (!Array.isArray(jobs)) throw new Error('no jobs in the answer');
   } catch (error) {
     const reason = error instanceof Error ? error.message.split('\n')[0] : String(error);
     return { problem: `the run's jobs couldn't be read (${reason}); the job needs actions: read.` };
   }
-  const run: Run | null = api(gh, [`repos/${repo}/actions/runs/${env.GITHUB_RUN_ID}`]);
-  const repository: { default_branch?: string } | null = api(gh, [`repos/${repo}`]);
+  const run = await runAnswer;
+  const repository = await repositoryAnswer;
   if (!run) return { problem: "this run couldn't be read." };
   return { run, defaultBranch: repository?.default_branch ?? '', jobs };
 }
@@ -148,22 +158,27 @@ export function current(
  * fork's commits are left out, as a fork's branch can share a name with
  * this repository's (a fork's `main`).
  */
-export function pastRuns(
+export async function pastRuns(
   repo: string,
   run: Run,
   defaultBranch: string,
   count: number,
   gh: Gh,
   only: Only = {},
-): Run[] {
+): Promise<Run[]> {
   const named = (b: string | null): b is string => Boolean(b);
   const branches = [...new Set((only.branches ?? [run.head_branch, defaultBranch]).filter(named))];
   const event = only.event ? `&event=${encodeURIComponent(only.event)}` : '';
   const found: Map<number, Run> = new Map();
-  for (const branch of branches) {
-    const page: { workflow_runs?: Run[] } | null = api(gh, [
-      `repos/${repo}/actions/workflows/${run.workflow_id}/runs?branch=${encodeURIComponent(branch)}${event}&status=completed&created=${encodeURIComponent(`<${run.created_at}`)}&per_page=${count}`,
-    ]);
+  // one lookup for each branch, together; read in the branches' order
+  const pages = await Promise.all(
+    branches.map((branch) =>
+      api<{ workflow_runs?: Run[] }>(gh, [
+        `repos/${repo}/actions/workflows/${run.workflow_id}/runs?branch=${encodeURIComponent(branch)}${event}&status=completed&created=${encodeURIComponent(`<${run.created_at}`)}&per_page=${count}`,
+      ]),
+    ),
+  );
+  for (const page of pages) {
     for (const r of page?.workflow_runs ?? []) {
       const fork = r.head_repository && r.head_repository.full_name !== repo;
       if (!fork && r.id !== run.id && Date.parse(r.created_at) < Date.parse(run.created_at)) {
@@ -179,8 +194,8 @@ export function pastRuns(
 /**
  * The job, by name, in an earlier run's latest attempt.
  */
-export function pastJob(repo: string, run: Run, name: string, gh: Gh): Job | null {
-  const data: { jobs?: Job[] } | null = api(gh, [
+export async function pastJob(repo: string, run: Run, name: string, gh: Gh): Promise<Job | null> {
+  const data = await api<{ jobs?: Job[] }>(gh, [
     `repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`,
   ]);
   return data?.jobs?.find((j) => j.name === name && j.completed_at) ?? null;
@@ -224,10 +239,15 @@ export function parseRecord(text: string): RunRecord | null {
 /**
  * Downloads a run's record with gh, returning its JSON, or null.
  */
-export function downloadRecord(gh: Gh, repo: string, runId: number, name: string): string | null {
+export async function downloadRecord(
+  gh: Gh,
+  repo: string,
+  runId: number,
+  name: string,
+): Promise<string | null> {
   const dir = mkdtempSync(path.join(tmpdir(), 'job-summary-'));
   try {
-    gh(['run', 'download', String(runId), '--repo', repo, '--name', name, '--dir', dir]);
+    await gh(['run', 'download', String(runId), '--repo', repo, '--name', name, '--dir', dir]);
     const file = readdirSync(dir).find((f) => f.endsWith('.json'));
     return file ? readFileSync(path.join(dir, file), 'utf8') : null;
   } catch {
@@ -254,34 +274,45 @@ export function downloadRecord(gh: Gh, repo: string, runId: number, name: string
  * @param clock
  * @param only which runs, in place of this branch's and the default branch's
  */
-export function history(
+export async function history(
   repo: string,
   run: Run,
   defaultBranch: string,
   name: string,
   count: number,
   gh: Gh,
-  record?: (runId: number, artifact: string) => string | null,
+  record?: (runId: number, artifact: string) => string | null | Promise<string | null>,
   until: number = Infinity,
   clock: () => number = Date.now,
   only: Only = {},
-): PastRun[] {
+): Promise<PastRun[]> {
   const read = record ?? ((id, artifact) => downloadRecord(gh, repo, id, artifact));
-  const past: PastRun[] = [];
-  for (const r of pastRuns(repo, run, defaultBranch, count, gh, only)) {
-    if (clock() > until) break;
-    const job = pastJob(repo, r, name, gh);
-    if (!job) continue;
-    const text = read(r.id, artifactName(name));
-    const kept = text === null ? null : parseRecord(text);
-    past.push({
-      run: r,
-      job,
-      tests: kept?.tests ?? null,
-      recorded: kept !== null,
-      seconds: kept?.seconds ?? null,
-      ...(kept?.measurements ? { measurements: kept.measurements } : {}),
-    });
-  }
+  const runs = await pastRuns(repo, run, defaultBranch, count, gh, only);
+  // each earlier run's lookups (its jobs, then its record) go together with the others', at most
+  // CONCURRENCY at once, started in order: once the time is up no later run starts, and what was
+  // read is kept, in the runs' order
+  let next = 0;
+  const found: (PastRun | null)[] = runs.map(() => null);
+  const worker = async () => {
+    while (next < runs.length) {
+      const n = next++;
+      if (clock() > until) return;
+      const r = runs[n];
+      const job = await pastJob(repo, r, name, gh);
+      if (!job) continue;
+      const text = await read(r.id, artifactName(name));
+      const kept = text === null ? null : parseRecord(text);
+      found[n] = {
+        run: r,
+        job,
+        tests: kept?.tests ?? null,
+        recorded: kept !== null,
+        seconds: kept?.seconds ?? null,
+        ...(kept?.measurements ? { measurements: kept.measurements } : {}),
+      };
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, runs.length) }, worker));
+  const past = found.filter((p): p is PastRun => p !== null);
   return past;
 }
