@@ -4,11 +4,13 @@
 // transitions off, no caret, no focus ring, the pointer parked off the page.
 
 import { readFileSync } from 'node:fs';
+import { Worker } from 'node:worker_threads';
 import { importFromApp } from '../../lib/app.ts';
 import { PIXELS } from '../../lib/pixels.ts';
 import { inkBox, scaleBox } from './ink.ts';
+import { limited } from './limit.ts';
 import { MEASURE } from './measure.ts';
-import type { Item, Screen } from './types.ts';
+import type { Box, Item, Screen } from './types.ts';
 
 /** Device pixels for each CSS pixel: ink is read at 4x so a half pixel is two whole ones. */
 export const SCALE = 4;
@@ -21,10 +23,16 @@ export type Step =
   | { fill: [string, string] }
   | { press: string }
   | { wait: string }
-  | { goto: string };
+  | { goto: string }
+  | { scroll: number }
+  /** A slice of a tall page: scrolled there with its sticky bars put in their own place (see UNSTICK). */
+  | { slice: number }
+  /** A script run in the page: for a step that only applies when something is there (nothing to click otherwise). */
+  | { run: string };
 
 export type Page = {
   goto: (url: string) => Promise<unknown>;
+  setDefaultTimeout?: (ms: number) => void;
   click: (s: string) => Promise<void>;
   fill: (s: string, v: string) => Promise<void>;
   keyboard: { press: (k: string) => Promise<void> };
@@ -35,6 +43,7 @@ export type Page = {
   screenshot: (o: {
     fullPage: boolean;
     clip: { x: number; y: number; width: number; height: number };
+    omitBackground?: boolean;
   }) => Promise<Buffer>;
 };
 export type Browser = {
@@ -46,19 +55,62 @@ export type Browser = {
   close: () => Promise<void>;
 };
 
-const CALM =
-  '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}*:focus{outline:none!important}';
+// a sticky bar rides over what scrolls under it, by design: a slice of a tall page is measured with it in its own place
+const UNSTICK =
+  "document.querySelectorAll('*').forEach((e) => { if (getComputedStyle(e).position === 'sticky') { e.style.position = 'relative'; e.style.inset = 'auto'; } })";
 
+// the browser keeps what is on screen where it is when the layout above it changes, by moving the
+// scroll position a pixel or two as the page settles: how far depends on the load the machine is
+// under, so a slice is scrolled with that off, to be where it was asked to be every time
+const NO_ANCHOR =
+  "document.head.appendChild(Object.assign(document.createElement('style'), { textContent: '*{overflow-anchor:none!important}' }))";
+
+/** Marks what is animating for ever, or for a second or more, as `data-lint-moving`. */
+const MARK_MOVING =
+  "document.getAnimations().forEach((a) => { const t = a.effect && a.effect.target; if (!t || !t.setAttribute || a.playState !== 'running') return; const ti = a.effect.getComputedTiming(); if (ti.iterations === Infinity || ti.activeDuration >= 1000) t.setAttribute('data-lint-moving', ''); })";
+
+const CALM =
+  '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}*:focus{outline:none!important}';
+
+/** WebKit, only: it is what an iPhone draws, so it is the one browser the lint measures in. */
 export async function launch(): Promise<Browser> {
+  type Kind = { launch: () => Promise<Browser> };
   const mod = (await importFromApp('playwright').catch(() => import('playwright'))) as {
-    chromium?: { launch: (o?: { executablePath?: string }) => Promise<Browser> };
-    default?: { chromium: { launch: (o?: { executablePath?: string }) => Promise<Browser> } };
+    webkit?: Kind;
+    default?: { webkit: Kind };
   };
-  const chromium = mod.chromium ?? mod.default?.chromium;
-  if (!chromium) throw new Error("playwright has no chromium: install the app's dependencies");
-  // A browser the runner already has (the session's pre-installed one) beats the version's own.
-  const executablePath = process.env.LAYOUT_LINT_CHROMIUM;
-  return chromium.launch(executablePath ? { executablePath } : undefined);
+  const kind = mod.webkit ?? mod.default?.webkit;
+  if (!kind) throw new Error("playwright has no webkit: install the app's dependencies");
+  return kind.launch();
+}
+
+/** Runs the steps that reach a state. */
+export async function runSteps(page: Page, steps: readonly Step[], lenient = false): Promise<void> {
+  // a control main lacks is found missing quickly, not after the usual 30 seconds
+  if (lenient) page.setDefaultTimeout?.(2000);
+  for (const s of steps) {
+    // a lenient run (main, which lacks the feature's own controls) skips a step whose element is not there
+    if (lenient) {
+      try {
+        await runSteps(page, [s]);
+      } catch {
+        // main may not have this control: the state is reached as far as it goes
+      }
+      continue;
+    }
+    if ('click' in s) await page.click(s.click);
+    else if ('fill' in s) await page.fill(s.fill[0], s.fill[1]);
+    else if ('press' in s) await page.keyboard.press(s.press);
+    else if ('goto' in s) await page.goto(s.goto);
+    else if ('scroll' in s)
+      await page.evaluate(`window.scrollTo({ top: ${s.scroll}, left: 0, behavior: 'instant' })`);
+    else if ('run' in s) await page.evaluate(s.run);
+    else if ('slice' in s)
+      await page.evaluate(
+        `${NO_ANCHOR}; ${UNSTICK}; window.scrollTo({ top: ${s.slice}, left: 0, behavior: 'instant' })`,
+      );
+    else await page.locator(s.wait).waitFor();
+  }
 }
 
 /** Runs the steps, then measures the screen. */
@@ -69,8 +121,26 @@ export async function capture(
   height = 874,
   open: () => Promise<Browser> = launch,
   scope?: string,
-): Promise<{ screen: Screen; png: Buffer }> {
+  band = false,
+  feature?: readonly string[],
+): Promise<{ screen: Screen; png: Buffer; shown?: Buffer; pageHeight?: number; scrollY?: number }> {
+  return limited(() => captureOne(url, steps, width, height, open, scope, band, feature));
+}
+
+async function captureOne(
+  url: string,
+  steps: readonly Step[],
+  width: number,
+  height: number,
+  open: () => Promise<Browser>,
+  scope: string | undefined,
+  band: boolean,
+  feature: readonly string[] | undefined,
+): Promise<{ screen: Screen; png: Buffer; shown?: Buffer; pageHeight?: number; scrollY?: number }> {
   const browser = await open();
+  // closed as soon as the picture is taken, so its memory is free while the ink is read
+  let closed: Promise<void> | undefined;
+  const closing = () => (closed ??= browser.close());
   try {
     // dark, as every screen is reviewed (claude-rules/CLAUDE.md)
     const page = await browser.newPage({
@@ -79,30 +149,211 @@ export async function capture(
       colorScheme: 'dark',
     });
     await page.goto(url);
-    for (const s of steps) {
-      if ('click' in s) await page.click(s.click);
-      else if ('fill' in s) await page.fill(s.fill[0], s.fill[1]);
-      else if ('press' in s) await page.keyboard.press(s.press);
-      else if ('goto' in s) await page.goto(s.goto);
-      else await page.locator(s.wait).waitFor();
-    }
+    await runSteps(page, steps);
+    // what moves on its own (a reel that scrolls for ever, confetti thrown across the screen) has no
+    // place to measure: it is marked before the page is calmed, and the measuring leaves it out
+    await page.evaluate(MARK_MOVING);
     await page.addStyleTag({ content: CALM });
+    // glyphs are measured, so the page's fonts are in first (the page says when, no timer)
+    await page.evaluate('document.fonts.ready.then(() => true)');
     await page.mouse.move(0, 0);
-    const screen = await page.evaluate<Screen>(
-      `(window.__lintScope = ${JSON.stringify(scope ?? '')}, ${MEASURE})`,
+    const pageHeight = await page.evaluate<number>('document.documentElement.scrollHeight');
+    const measured = await page.evaluate<Screen>(
+      `(window.__lintScope = ${JSON.stringify(scope ?? '')}, window.__lintFeature = ${JSON.stringify(feature ?? [])}, ${MEASURE})`,
     );
+    // a scope is a component: the picture and the items' coordinates start at its corner, so a
+    // mock of one component is set beside the same component of the build, not beside the page
+    const rawCrop = scope
+      ? await page.evaluate<CropBox | null>(`(() => { /* lint-crop */
+          const e = document.querySelector(${JSON.stringify(scope)});
+          if (!e) return null;
+          const r = e.getBoundingClientRect();
+          return { x: Math.floor(r.left), y: Math.floor(r.top), w: Math.ceil(r.width), h: Math.ceil(r.height), sx: window.scrollX, sy: window.scrollY };
+        })()`)
+      : null;
+    if (scope && !rawCrop) throw new Error(`nothing matches --scope ${scope}: is the page up?`);
+    const crop = rawCrop ? seenPart(rawCrop) : null;
+    // the picture is the viewport: a page scrolled down has its items' coordinates start at the viewport's top
+    const scrolled = crop ? 0 : await page.evaluate<number>('window.scrollY');
+    if (scrolled)
+      for (const it of measured.items) {
+        it.box = { ...it.box, y: it.box.y - scrolled };
+        if (it.textBox) it.textBox = { ...it.textBox, y: it.textBox.y - scrolled };
+        // the rows of its words and the area that answers a tap are in the same page coordinates
+        if (it.caps) it.caps = { top: it.caps.top - scrolled, base: it.caps.base - scrolled };
+        if (it.tap) it.tap = { ...it.tap, y: it.tap.y - scrolled };
+      }
+    if (scrolled)
+      for (const f of measured.features ?? []) f.box = { ...f.box, y: f.box.y - scrolled };
+    const screen = crop ? cropScreen(measured, crop, height) : measured;
     // the page as tall as its content: a screen under review is one screen (visual review fails a
     // shot over 2.4 times its width, ci#247), so the lint is pointed at one screen's state
     // not fullPage: that re-lays the page out taller, so a sheet sized in viewport units (85svh)
     // would be drawn differently from where it was measured
+    // `band`: only the rows the ink is read in are taken (a layer opened over a tall page has a few
+    // items, and the rest of the page's rows would be drawn, sent and decoded for nothing)
+    const rows = band && !crop ? inkRows(screen) : null;
     const png = await page.screenshot({
       fullPage: false,
-      clip: { x: 0, y: 0, width: screen.width, height: screen.height },
+      clip: {
+        x: rows ? rows.x : (crop?.x ?? 0),
+        y: rows ? rows.y : (crop?.y ?? 0),
+        width: rows ? rows.w : screen.width,
+        height: rows ? rows.h : screen.height,
+      },
     });
-    return { screen: withInk(screen, png), png };
+    // the picture and the measuring are one screen: a picture of another height means the items
+    // sit at rows the picture lacks, and every number read from it would be off
+    const want = (rows ? rows.h : screen.height) * SCALE;
+    const got = pngHeight(png);
+    if (Math.abs(got - want) > 1)
+      throw new Error(
+        `the picture is ${(want - got) / SCALE}px shorter than the screen it was measured on (${scope ?? 'page'})`,
+      );
+    // what a person is shown: the component alone, its own corners on a clear background, with
+    // nothing of the page round it. The measuring above used the opaque picture; this is only for looking at.
+    let shown: Buffer | undefined;
+    if (scope) {
+      await page.addStyleTag({
+        content: `html,body{background:transparent!important}*{visibility:hidden!important}${scope},${scope} *{visibility:visible!important}`,
+      });
+      shown = await page.screenshot({
+        fullPage: false,
+        omitBackground: true,
+        clip: { x: crop?.x ?? 0, y: crop?.y ?? 0, width: screen.width, height: screen.height },
+      });
+    }
+    await closing();
+    const inked = rows ? await inkInRows(screen, png, rows) : await inkOnWorker(screen, png);
+    return { screen: inked, png, shown, pageHeight, scrollY: scrolled };
   } finally {
-    await browser.close();
+    await closing();
   }
+}
+
+/** The part of the picture that `withInk` reads: every item that draws ink, with its margin. */
+export function inkRows(screen: Screen): { x: number; y: number; w: number; h: number } {
+  let top = Infinity;
+  let bottom = -Infinity;
+  let left = Infinity;
+  let right = -Infinity;
+  for (const it of screen.items) {
+    if (!(it as Item & { drawsInk?: boolean }).drawsInk) continue;
+    top = Math.min(top, it.box.y - MARGIN);
+    bottom = Math.max(bottom, it.box.y + it.box.h + MARGIN);
+    left = Math.min(left, it.box.x - MARGIN);
+    right = Math.max(right, it.box.x + it.box.w + MARGIN);
+  }
+  // whole CSS pixels (so whole device pixels), a pixel wider each way, inside the picture
+  const y = Math.max(0, Math.floor(top) - 1);
+  const end = Math.min(screen.height, Math.ceil(bottom) + 1);
+  const x = Math.max(0, Math.floor(left) - 1);
+  const xEnd = Math.min(screen.width, Math.ceil(right) + 1);
+  return top > bottom
+    ? { x: 0, y: 0, w: 1, h: 1 }
+    : { x, y, w: Math.max(1, xEnd - x), h: Math.max(1, end - y) };
+}
+
+/** Reads the ink from a picture that starts `x` and `y` CSS pixels into the screen. */
+async function inkInRows(
+  screen: Screen,
+  png: Buffer,
+  at: { x: number; y: number },
+): Promise<Screen> {
+  const up = <T extends { box: Box }>(it: T, dx: number, dy: number): T => ({
+    ...it,
+    box: { ...it.box, x: it.box.x + dx, y: it.box.y + dy },
+  });
+  const shifted = { ...screen, items: screen.items.map((it) => up(it, -at.x, -at.y)) };
+  const read = await inkOnWorker(shifted, png);
+  return {
+    ...read,
+    items: read.items.map((it, n) => ({
+      ...it,
+      box: screen.items[n].box,
+      ...(it.ink ? { ink: up({ box: it.ink }, at.x, at.y).box } : {}),
+    })),
+  };
+}
+
+/** `withInk` on a thread of its own: the same function, so the same answer, off the main thread. */
+function inkOnWorker(screen: Screen, png: Buffer): Promise<Screen> {
+  return new Promise((resolve, reject) => {
+    const w = new Worker(new URL('./ink-worker.ts', import.meta.url), {
+      workerData: { screen, png: new Uint8Array(png) },
+    });
+    w.once('message', resolve);
+    w.once('error', reject);
+  });
+}
+
+/** Where a scoped component sits: its corner and size in the viewport, and the page's scroll. */
+export type CropBox = { x: number; y: number; w: number; h: number; sx: number; sy: number };
+
+/**
+ * The part of a component the browser can draw: a screenshot cannot reach above or left of the
+ * viewport, so a component that starts there (a phone frame cut by the top edge) is cropped to
+ * the part inside it. Otherwise its items count rows the picture does not have, and the picture
+ * comes out shorter than the screen it was measured on.
+ */
+export function seenPart(c: CropBox): CropBox {
+  const x = Math.max(0, c.x);
+  const y = Math.max(0, c.y);
+  return { ...c, x, y, w: c.w - (x - c.x), h: c.h - (y - c.y) };
+}
+
+/**
+ * The screen of one component: its items move so the component's corner is 0,0, and the screen is
+ * as big as the component (as tall as the viewport shows of it, one screen being what is reviewed).
+ */
+export function cropScreen(screen: Screen, c0: CropBox, viewportHeight: number): Screen {
+  const c = seenPart(c0);
+  const h = Math.min(c.h, Math.max(0, viewportHeight - c.y));
+  const items = screen.items
+    .map((it): Item => ({
+      ...it,
+      box: { ...it.box, x: it.box.x - c.x - c.sx, y: it.box.y - c.y - c.sy },
+      ...(it.textBox
+        ? { textBox: { ...it.textBox, x: it.textBox.x - c.x - c.sx, y: it.textBox.y - c.y - c.sy } }
+        : {}),
+      ...(it.caps
+        ? { caps: { top: it.caps.top - c.y - c.sy, base: it.caps.base - c.y - c.sy } }
+        : {}),
+      ...(it.tap ? { tap: { ...it.tap, x: it.tap.x - c.x - c.sx, y: it.tap.y - c.y - c.sy } } : {}),
+    }))
+    .filter(
+      (it) =>
+        it.box.x >= -1 &&
+        it.box.x + it.box.w <= c.w + 1 + (it.kind === 'box' ? c.w : 0) &&
+        it.box.y >= -1 &&
+        it.box.y < h &&
+        (it.kind === 'box' || it.box.y + it.box.h <= h),
+    );
+  return {
+    width: c.w,
+    height: h,
+    items,
+    viewport: screen.viewport ?? screen.width,
+    ...(screen.names ? { names: screen.names } : {}),
+    ...(screen.tops ? { tops: screen.tops } : {}),
+    ...(screen.marked ? { marked: true } : {}),
+    ...(screen.features
+      ? {
+          // each region is cut to the picture: one that runs past its edge (a column of 30 cells in a picture of 4) is drawn only where the picture is, and one wholly outside it is dropped
+          features: screen.features.flatMap((f) => {
+            const x0 = Math.max(0, f.box.x - c.x - c.sx);
+            const y0 = Math.max(0, f.box.y - c.y - c.sy);
+            const x1 = Math.min(c.w, f.box.x - c.x - c.sx + f.box.w);
+            const y1 = Math.min(h, f.box.y - c.y - c.sy + f.box.h);
+            // a sliver of a region that mostly lies below the picture (the next row's cell showing 14px) is another part, not this one: under a third of it is not drawn
+            const share = ((x1 - x0) * (y1 - y0)) / (f.box.w * f.box.h);
+            return x1 - x0 > 0 && y1 - y0 > 0 && share >= 0.3
+              ? [{ ...f, box: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } }]
+              : [];
+          }),
+        }
+      : {}),
+  };
 }
 
 /** Adds each item's ink, read from the screenshot's own pixels. */
@@ -129,4 +380,9 @@ export function stepsOf(file: string): Step[] {
   const v = JSON.parse(readFileSync(file, 'utf8')) as unknown;
   if (!Array.isArray(v)) throw new Error(`${file}: expected a list of steps`);
   return v as Step[];
+}
+
+/** A PNG's height in device pixels, from its header. */
+export function pngHeight(png: Buffer): number {
+  return png.readUInt32BE(20);
 }

@@ -15,7 +15,7 @@ const text = (file: string) => readFileSync(path.join(CI_ROOT, file), 'utf8');
 const settings = JSON.parse(text(SOURCE)) as {
   hooks: { PreToolUse: { matcher: string; hooks: { type: string; command: string }[] }[] };
 };
-const [entry] = settings.hooks.PreToolUse;
+const [entry, artifactEntry] = settings.hooks.PreToolUse;
 
 /** A home whose user rules link to this clone, or to nothing. */
 function home(linked: boolean) {
@@ -54,11 +54,29 @@ function hook(command: string, { linked = true } = {}) {
 
 describe('the hook settings', () => {
   it('hooks Bash with one command, and the file is the same here and in the sync', () => {
-    expect(settings.hooks.PreToolUse).toHaveLength(1);
+    expect(settings.hooks.PreToolUse).toHaveLength(2);
     expect(entry.matcher).toBe('Bash');
     expect(entry.hooks).toHaveLength(1);
     expect(entry.hooks[0].type).toBe('command');
     expect(text('.claude/settings.json')).toBe(text(SOURCE));
+  });
+
+  it('holds an Artifact publish of a review page with the layout lint gate hook', () => {
+    expect(artifactEntry.matcher).toBe('Artifact');
+    expect(artifactEntry.hooks).toHaveLength(1);
+    expect(artifactEntry.hooks[0].command).toContain('visual-review/layout-lint/gate-hook.ts');
+    const input = JSON.stringify({
+      tool_name: 'Artifact',
+      tool_input: { file_path: '/none.html' },
+    });
+    const run = (linked: boolean) =>
+      spawnSync('bash', ['-c', artifactEntry.hooks[0].command], {
+        input,
+        encoding: 'utf8',
+        env: { PATH: process.env.PATH ?? '', HOME: home(linked) },
+      });
+    expect(run(true).status).toBe(0);
+    expect(run(false).status).toBe(0);
   });
 
   it('is synced into every app, byte for byte', () => {

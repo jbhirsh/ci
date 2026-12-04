@@ -95,6 +95,23 @@ describe('sameSize', () => {
   });
 });
 
+describe('sameSize of words that wrap', () => {
+  const chip = (id: string, h: number, lines?: number) =>
+    item(id, { kind: 'control', group: 'g', box: { x: 0, y: 0, w: 80, h }, lines });
+  it('holds controls with as many lines as each other to one height, and lets a wrapped one be taller', () => {
+    expect(sameSize(screen([chip('a', 36), chip('b', 36), chip('c', 41.45, 2)]))).toEqual([]);
+    expect(
+      sameSize(screen([chip('a', 36), chip('b', 36), chip('c', 41.45, 2), chip('d', 41.45, 2)])),
+    ).toEqual([]);
+  });
+  it('still names a control that is taller than the others with its own number of lines', () => {
+    const found = sameSize(screen([chip('a', 36), chip('b', 36), chip('c', 48)]));
+    expect(found.map((f) => f.title)).toEqual(['c is a quarter taller than the others like it']);
+    const two = sameSize(screen([chip('a', 41.45, 2), chip('b', 41.45, 2), chip('c', 52, 2)]));
+    expect(two.map((f) => f.item)).toEqual(['c']);
+  });
+});
+
 describe('sameEdges and gaps', () => {
   const stack = (xs: number[], gaps: number[]) => {
     let y = 0;
@@ -124,7 +141,10 @@ describe('textSizes', () => {
     item(id, { kind: 'text', font: { size, weight: 400, family: 'x' } });
   it('allows five sizes and fails six', () => {
     const five = [28, 20, 16, 14, 12].map((s) => text(`t${s}`, s));
-    expect(textSizes(screen(five))).toEqual([]);
+    // exactly five is a warning only: it never fails
+    expect(textSizes(screen(five)).map((f) => f.severity)).toEqual(['warning']);
+    expect(textSizes(screen(five))[0].measured).toContain('4 reads more cleanly');
+    expect(textSizes(screen([...five, text('odd', 13)]))[0].severity).toBe('fix');
     expect(textSizes(screen([...five, text('odd', 13)]))[0].title).toContain('6 text sizes');
   });
   it("fails a size the scale doesn't have", () => {
@@ -198,8 +218,7 @@ describe('matchesMock', () => {
     ]);
     const titles = matchesMock(mock, build).map((f) => f.title);
     expect(titles).toEqual([
-      'a is about 2 times wider than in the mock',
-      'The text of a is a quarter smaller than in the mock',
+      'a differs from the mock: is about 2 times wider, its text is a quarter smaller',
     ]);
   });
 });

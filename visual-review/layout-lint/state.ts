@@ -1,0 +1,176 @@
+// Lints one state: captures its build (and its mock), writes the pictures and `<state>-lint.json`
+// (ci#250). The one place a result file is made, for `lint` (one state from flags) and `run`
+// (every state of a manifest).
+
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { mustShowSomething } from './blank.ts';
+import { PIXELS } from '../../lib/pixels.ts';
+import { capture, cropScreen, SCALE } from './capture.ts';
+import type { Step } from './capture.ts';
+import { checkCount } from './rules.ts';
+import { findingsFor } from './result.ts';
+import type { LintResult } from './result.ts';
+import type { Screen } from './types.ts';
+
+export type StateInput = {
+  name: string;
+  out: string;
+  url: string;
+  steps?: Step[];
+  width?: number;
+  height?: number;
+  mock?: string;
+  mockSteps?: Step[];
+  /** the app as main has it (the same steps as the build): the mock is held to it outside the feature */
+  main?: string;
+  /** the steps to reach the same state in main, when the feature's own controls are not there to click (default: the build's) */
+  mainSteps?: Step[];
+  /** css selectors of the same regions in main's own page (the bar the feature redraws, say): what main shows there is the feature's, not an edit */
+  mainFeature?: string[];
+  mockWidth?: number;
+  mockHeight?: number;
+  scale?: number[];
+  /** the component to lint (a css selector): picture and measures are cut to it */
+  scope?: string;
+  /** the mock's own component, when its selector differs from the build's */
+  mockScope?: string;
+  /** css selectors of the regions the feature occupies (one box for each match), shown on the page's "Where the feature is"; a page can also mark them with `data-lint-feature="name"` */
+  feature?: string[];
+  /** count items missing from or extra in the build as drift (what `run` does) */
+  drift?: boolean;
+};
+
+/** A mock under this share of the build's area is a part of it, and needs a scope. */
+const MOCK_SMALLER = 0.6;
+
+/** A page's address: a local file's path becomes a file address, anything with a scheme stays. */
+export const addressOf = (u: string) =>
+  /^[a-z][a-z0-9+.-]*:/i.test(u) ? u : pathToFileURL(path.resolve(u)).href;
+
+/** A screen cut to its top-left `w` by `h`. */
+export const fitTo = (sc: Screen, w: number, h: number): Screen => ({
+  ...cropScreen(sc, { x: 0, y: 0, w, h, sx: 0, sy: 0 }, h),
+  width: w,
+  height: h,
+});
+
+/** A picture cut to its top-left `w` by `h` CSS pixels. */
+export function fitPng(png: Buffer, w: number, h: number): Buffer {
+  const img = PIXELS.read(png);
+  const W = Math.round(w * SCALE);
+  const H = Math.round(h * SCALE);
+  const data = new Uint8Array(W * H * 4);
+  for (let y = 0; y < H; y++)
+    data.set(img.data.subarray(y * img.width * 4, (y * img.width + W) * 4), y * W * 4);
+  return PIXELS.write({ width: W, height: H, data });
+}
+
+/** An empty page (a dev server's error overlay, a wrong url) would otherwise pass with no checks. */
+function nothingMeasured(screen: Screen, what: string) {
+  if (screen.items.length === 0)
+    throw new Error(`nothing was measured in ${what}: is the page up, and is --scope right?`);
+}
+
+/**
+ * Captures and measures a state, and writes its result and pictures to `out`.
+ *
+ * @param i what to capture
+ * @param grab the capture, replaced in tests
+ */
+export async function lintState(
+  i: StateInput,
+  grab: typeof capture = capture,
+): Promise<LintResult> {
+  if (!/^[\w-]+$/.test(i.name)) throw new Error(`a state name is letters, digits, - and _`);
+  mkdirSync(i.out, { recursive: true });
+  // the mock is captured beside the build, not after it (a browser each; see limit.ts)
+  const building = grab(
+    addressOf(i.url),
+    i.steps ?? [],
+    i.width,
+    i.height,
+    undefined,
+    i.scope,
+    false,
+    i.feature,
+  );
+  const mocking = i.mock
+    ? grab(
+        addressOf(i.mock),
+        i.mockSteps ?? [],
+        i.mockWidth ?? i.width,
+        i.mockHeight ?? i.height,
+        undefined,
+        i.mockScope ?? i.scope,
+        false,
+        i.feature,
+      )
+    : undefined;
+  const mainly =
+    i.mock && i.main
+      ? grab(
+          addressOf(i.main),
+          i.mainSteps ?? i.steps ?? [],
+          i.width,
+          i.height,
+          undefined,
+          i.scope,
+          false,
+          i.mainFeature,
+        )
+      : undefined;
+  mainly?.catch(() => undefined);
+  // the build's own failure is the one reported, so the other's is held until it is awaited
+  building.catch(() => undefined);
+  mocking?.catch(() => undefined);
+  const build = await building;
+  nothingMeasured(build.screen, 'the build');
+  mustShowSomething(build.shown ?? build.png, 'build');
+  const result: LintResult = {
+    name: i.name,
+    findings: [],
+    checked: checkCount(build.screen),
+    scale: i.scale,
+    build: build.screen,
+    // the pictures are the lint's own (4x), never the pair's 402px dark screenshots mock-check reads
+    buildFile: `${i.name}-lint-build.png`,
+  };
+  if (i.drift) result.drift = true;
+  writeFileSync(path.join(i.out, result.buildFile), build.shown ?? build.png);
+  if (mocking) {
+    const mock = await mocking;
+    nothingMeasured(mock.screen, 'the mock');
+    mustShowSomething(mock.shown ?? mock.png, 'mock');
+    // a mock of one component, held to a whole page, would come back all missing, extra or different
+    const area = (sc: Screen) => sc.width * sc.height;
+    if (!i.scope && area(mock.screen) < MOCK_SMALLER * area(build.screen))
+      throw new Error(
+        `${i.name}: the mock is smaller than the build (${mock.screen.width}x${mock.screen.height} against ${build.screen.width}x${build.screen.height}): set a scope (and a mockScope) so the same component of each is compared`,
+      );
+    // both pictures show the same area: the part of the screen they share, from the top left
+    const w = Math.min(build.screen.width, mock.screen.width);
+    const h = Math.min(build.screen.height, mock.screen.height);
+    if (build.screen.width !== w || build.screen.height !== h) {
+      result.build = fitTo(build.screen, w, h);
+      writeFileSync(path.join(i.out, result.buildFile), fitPng(build.shown ?? build.png, w, h));
+    }
+    if (mock.screen.width !== w || mock.screen.height !== h) {
+      mock.screen = fitTo(mock.screen, w, h);
+      mock.shown = fitPng(mock.shown ?? mock.png, w, h);
+    }
+    result.mock = mock.screen;
+    if (mainly) {
+      const main = await mainly;
+      nothingMeasured(main.screen, 'main');
+      result.main = fitTo(main.screen, w, h);
+    }
+    result.mockFile = `${i.name}-lint-mock.png`;
+    writeFileSync(path.join(i.out, result.mockFile), mock.shown ?? mock.png);
+    result.checked += checkCount(mock.screen) + mock.screen.items.length * 4;
+  }
+  result.findings = findingsFor(result);
+  writeFileSync(path.join(i.out, `${i.name}-lint.json`), JSON.stringify(result, null, 1));
+  return result;
+}

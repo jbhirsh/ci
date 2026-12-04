@@ -4,9 +4,16 @@
 // marked `data-lint-ok="rule: reason"` still gets its finding, as `deliberate` with that reason,
 // so the owner sees every exception. Limits: centring 0.5px, every other measure 1px.
 
-import type { Box, Finding, Item, Ok, Rule, Screen } from './types.ts';
+import type { Box, Dir, Finding, Item, Ok, Rule, Screen } from './types.ts';
 
 export const CENTRE_LIMIT = 0.5;
+/** The limit for a control that stacks an icon and its words. */
+export const MIXED_LIMIT = 1;
+/** A painted box's contents may sit this much nearer one edge than the other, or this close to an edge. */
+const PAD_SLACK = 4;
+const PAD_MIN = 6;
+/** Above and below its words a box is as roomy on both sides, to this many px measured from the capital letters of the first line to the baseline of the last, so a descender does not count (a lopsided box looks off even when both gaps are roomy). */
+const PAD_EVEN = 0.5;
 export const SIZE_LIMIT = 1;
 /** The widest screen held to the phone's thumb limit. */
 const PHONE_MAX = 520;
@@ -47,6 +54,126 @@ function make(item: Item, rule: Rule, title: string, measured: string, other?: I
   };
 }
 
+const OVERHANG: Record<string, string> = {
+  top: 'above the box',
+  bottom: 'below the box',
+  left: 'past the box on the left',
+  right: 'past the box on the right',
+};
+
+/**
+ * The room round a box's contents on one side against the other, in words: a negative room is
+ * content that sticks out of the box ("the content sticks out 9px above the box"), never "-9px".
+ */
+export function roomText(lo: number, tight: string, hi: number, rule: string): string {
+  if (lo >= 0)
+    return `${num(lo)}px on the ${tight} side against ${num(hi)}px on the other (${rule})`;
+  return `the content sticks out ${num(-lo)}px ${OVERHANG[tight] ?? `past the ${tight} of the box`} (the other side has ${num(hi)}px of room; ${rule})`;
+}
+
+const OPPOSITE: Record<string, string> = {
+  top: 'bottom',
+  bottom: 'top',
+  left: 'right',
+  right: 'left',
+};
+
+/** `roomText` short, for a list of failures (the check above the list says the rule): "sticks out 9px above the box (29px of room below)". */
+export function roomShort(lo: number, tight: string, hi: number): string {
+  const far = OPPOSITE[tight] ?? 'other';
+  if (lo >= 0) return `${num(lo)}px of room on the ${tight}, ${num(hi)}px on the ${far}`;
+  return `sticks out ${num(-lo)}px ${OVERHANG[tight] ?? `past the ${tight} of the box`} (${num(hi)}px of room on the ${far})`;
+}
+
+/**
+ * A painted box (a card, a row, a pill) whose contents sit far closer to one edge than the
+ * opposite one, or hard against an edge: the box has no breathing room on that side.
+ */
+export function padded(screen: Screen): Finding[] {
+  const out: Finding[] = [];
+  const kids = new Map<string, Item[]>();
+  for (const it of screen.items) {
+    if (!it.container || it.container === it.id || it.kind === 'box') continue;
+    kids.set(it.container, [...(kids.get(it.container) ?? []), it]);
+  }
+  const isPainted = (i: Item) => {
+    const p = i.paint;
+    return !!p && !!(rgba(p.bg) || p.border) && p.radius > 0;
+  };
+  const within = (a: Box, b: Box) =>
+    a.x >= b.x - 0.5 &&
+    a.y >= b.y - 0.5 &&
+    a.x + a.w <= b.x + b.w + 0.5 &&
+    a.y + a.h <= b.y + b.h + 0.5;
+  for (const c of screen.items) {
+    if (!isPainted(c) || c.box.w > screen.width * 0.9) continue;
+    // a switch's track or a slider's rail holds a knob that sits at one end by design: its insets follow the control's state
+    if (c.travel) continue;
+    // what the eye sees inside a card is its own words and controls, and the painted rows and pictures within it: a nested painted box is one piece of it, whatever it holds
+    const nested = screen.items.filter(
+      (i) =>
+        i !== c && i.kind === 'box' && isPainted(i) && within(i.box, c.box) && i.box.h < c.box.h,
+    );
+    const inNested = (i: Item) => nested.some((n) => n !== i && within(i.box, n.box));
+    const direct = kids.get(c.id) ?? [];
+    // a picture drawn in a frame inside the card (its frame is not its container) is contents too
+    const pictures = screen.items.filter(
+      (i) => i.kind === 'image' && !direct.includes(i) && within(i.box, c.box) && !inNested(i),
+    );
+    // a button that is its own container (its words are its own) is contents too, beside words or pictures: a painted one by its whole shape, a plain one by its words
+    const controls = screen.items
+      .filter(
+        (i) => i.kind === 'control' && i.container === i.id && within(i.box, c.box) && !inNested(i),
+      )
+      .map((i) => (i.style && (rgba(i.style.bg) || i.style.border) ? { ...i, ink: i.box } : i));
+    const words = [...direct, ...pictures, ...nested.filter((n) => !inNested(n))];
+    // a box that holds only buttons (a segmented track, a toolbar) has them for its whole contents, set close by design: they count only beside words or pictures
+    if (words.length === 0) continue;
+    const inside = [...words, ...controls];
+    const drawn = inside.map((i) => i.ink ?? i.box);
+    const x0 = Math.min(...drawn.map((b) => b.x));
+    const y0 = Math.min(...inside.map((i) => i.caps?.top ?? (i.ink ?? i.box).y));
+    const x1 = Math.max(...drawn.map((b) => b.x + b.w));
+    const y1 = Math.max(
+      ...inside.map((i) => i.caps?.base ?? (i.ink ?? i.box).y + (i.ink ?? i.box).h),
+    );
+    const gaps = {
+      top: y0 - c.box.y,
+      bottom: c.box.y + c.box.h - y1,
+      left: x0 - c.box.x,
+      right: c.box.x + c.box.w - x1,
+    };
+    for (const [a, b] of [
+      ['top', 'bottom'],
+      ['left', 'right'],
+    ] as const) {
+      const lo = Math.min(gaps[a], gaps[b]);
+      const hi = Math.max(gaps[a], gaps[b]);
+      const vertical = a === 'top';
+      // a box the layout made taller than its words (a stretched panel, a set height) has room below them by layout, not by padding
+      const evenly = vertical && c.fits !== false;
+      if (evenly ? hi - lo <= PAD_EVEN : hi - lo <= PAD_SLACK || lo >= PAD_MIN) continue;
+      const tight = gaps[a] < gaps[b] ? a : b;
+      out.push(
+        make(
+          c,
+          'padded',
+          evenly && lo >= PAD_MIN
+            ? `${c.label} has more room on its ${tight === 'top' ? 'bottom' : 'top'} side than on its ${tight}`
+            : `${c.label} has no room on its ${tight} side`,
+          roomText(
+            lo,
+            tight,
+            hi,
+            `the contents should sit at least ${PAD_MIN}px from each edge, or evenly${evenly ? ` to ${PAD_EVEN}px` : ''}`,
+          ),
+        ),
+      );
+    }
+  }
+  return out;
+}
+
 /** An icon, number or label whose ink is not in the middle of its whole container. */
 export function centred(screen: Screen): Finding[] {
   const byId = new Map(screen.items.map((i) => [i.id, i]));
@@ -54,12 +181,22 @@ export function centred(screen: Screen): Finding[] {
   for (const it of screen.items) {
     const c = it.container ? byId.get(it.container) : undefined;
     if (!it.ink || !c) continue;
+    // an item the screen's edge cuts has only part of its ink in the picture: nothing to measure
+    if (
+      it.box.y < -0.5 ||
+      it.box.y + it.box.h > screen.height + 0.5 ||
+      it.box.x < -0.5 ||
+      it.box.x + it.box.w > screen.width + 0.5
+    )
+      continue;
     const dx = it.centres?.x ? centreX(it.ink) - centreX(c.box) : 0;
     const dy = it.centres?.y ? centreY(it.ink) - centreY(c.box) : 0;
-    if (Math.abs(dx) <= CENTRE_LIMIT && Math.abs(dy) <= CENTRE_LIMIT) continue;
+    // an icon over its label: the ink is both, and each icon's drawing moves its middle a little
+    const limit = it.mixed ? MIXED_LIMIT : CENTRE_LIMIT;
+    if (Math.abs(dx) <= limit && Math.abs(dy) <= limit) continue;
     const parts = [
-      Math.abs(dy) > CENTRE_LIMIT ? say(dy, 'too high', 'too low') : '',
-      Math.abs(dx) > CENTRE_LIMIT ? say(dx, 'too far left', 'too far right') : '',
+      Math.abs(dy) > limit ? say(dy, 'too high', 'too low') : '',
+      Math.abs(dx) > limit ? say(dx, 'too far left', 'too far right') : '',
     ].filter(Boolean);
     out.push(
       make(
@@ -68,14 +205,153 @@ export function centred(screen: Screen): Finding[] {
         c.id === it.id
           ? `${it.label} sits ${parts.join(' and ')} in its box`
           : `${it.label} sits ${parts.join(' and ')} in ${c.label}`,
-        `ink centre is ${num(dx)}px across and ${num(dy)}px down from the middle of ${c.label} (limit ${CENTRE_LIMIT}px)`,
+        `ink centre is ${num(dx)}px across and ${num(dy)}px down from the middle of ${c.label} (limit ${limit}px)`,
       ),
     );
   }
   return out;
 }
 
-/** Items that share a container and a row: their ink should share one middle line. */
+/** How close side-by-side controls sit to count as one row of buttons. */
+const BESIDE_GAP = 24;
+/** How far apart the left edges of one column's items may be (a shifted item is still in its column). */
+const COLUMN_SLACK = 12;
+
+/**
+ * Buttons side by side in one row (a Reset beside a Done) are one family whatever their classes:
+ * they share a height, a text size and a weight. Pieces of different kinds (an icon button beside
+ * a text button) are not compared.
+ */
+export function buttonsBeside(screen: Screen): Finding[] {
+  const out: Finding[] = [];
+  const stacks = new Map<string, Item[]>();
+  for (const it of screen.items) {
+    if (it.kind !== 'control' || !it.stack) continue;
+    stacks.set(it.stack, [...(stacks.get(it.stack) ?? []), it]);
+  }
+  for (const all of stacks.values()) {
+    const row = [...all].sort((a, b) => a.box.x - b.box.x);
+    for (let i = 1; i < row.length; i++) {
+      const a = row[i - 1];
+      const b = row[i];
+      const gap = b.box.x - (a.box.x + a.box.w);
+      const overlap = Math.min(a.box.y + a.box.h, b.box.y + b.box.h) - Math.max(a.box.y, b.box.y);
+      const sameRow = overlap >= Math.min(a.box.h, b.box.h) / 2;
+      // a field (an input, a textarea) is not a button: a button is not held to its height
+      if (gap < 0 || gap > BESIDE_GAP || !sameRow || a.field || b.field) continue;
+      if (a.group === undefined || a.group !== b.group) {
+        if (Math.abs(a.box.h - b.box.h) > SIZE_LIMIT)
+          out.push(
+            make(
+              b,
+              'same-size',
+              `${b.label} is ${ratio(b.box.h, a.box.h, 'taller', 'shorter')} than ${a.label} beside it`,
+              `height ${num(b.box.h)}px against ${num(a.box.h)}px (limit ${SIZE_LIMIT}px)`,
+              a,
+            ),
+          );
+      }
+      // an icon button beside a text button shares its height, but has no text to compare
+      if (!a.font || !b.font) continue;
+      if (Math.abs(a.font.size - b.font.size) > 0.5)
+        out.push(
+          make(
+            b,
+            'same-size',
+            `${b.label} has ${ratio(b.font.size, a.font.size, 'bigger', 'smaller')} text than ${a.label} beside it`,
+            `text ${num(b.font.size)}px against ${num(a.font.size)}px`,
+            a,
+          ),
+        );
+      else if (Math.abs(a.font.weight - b.font.weight) >= 100)
+        out.push(
+          make(
+            b,
+            'same-size',
+            `${b.label} is ${b.font.weight > a.font.weight ? 'bolder' : 'lighter'} than ${a.label} beside it`,
+            `weight ${b.font.weight} against ${a.font.weight}`,
+            a,
+          ),
+        );
+    }
+  }
+  return out;
+}
+
+/** How far from the middle a row may sit and still count as centred in its box (px). */
+const CENTRED_ROW = 2;
+
+/**
+ * The same row of named buttons (the pair a section repeats, the actions of each card) must sit the
+ * same way in its box everywhere it is shown: all centred, all at the left, or all at the right.
+ * A row is two or more controls on one line, each named with `data-lint-key`; two rows are the
+ * same when they hold the same names. The box is the nearest painted ancestor wider than the row.
+ */
+export function placedAlike(screen: Screen): Finding[] {
+  const rows = new Map<string, Item[][]>();
+  const stacks = new Map<string, Item[]>();
+  for (const it of screen.items) {
+    if (it.kind !== 'control' || !it.explicit || !it.key || !it.stack) continue;
+    stacks.set(it.stack, [...(stacks.get(it.stack) ?? []), it]);
+  }
+  for (const row of stacks.values()) {
+    if (row.length < 2) continue;
+    const sorted = [...row].sort((a, b) => a.box.x - b.box.x);
+    const name = sorted.map((i) => (i.key as string).replace(/#\d+$/, '')).join('|');
+    rows.set(name, [...(rows.get(name) ?? []), sorted]);
+  }
+  const out: Finding[] = [];
+  const placeOf = (row: Item[]) => {
+    const left = row[0].box.x;
+    const right = row[row.length - 1].box.x + row[row.length - 1].box.w;
+    const top = Math.min(...row.map((i) => i.box.y));
+    const bottom = Math.max(...row.map((i) => i.box.y + i.box.h));
+    // the smallest painted box round the row that is wider than the row itself
+    let box: Item | undefined;
+    for (const c of screen.items) {
+      if (c.kind !== 'box' || c.box.w <= right - left + 8) continue;
+      const b = c.box;
+      if (b.x > left + 1 || b.x + b.w < right - 1 || b.y > top + 1 || b.y + b.h < bottom - 1)
+        continue;
+      if (!box || b.w * b.h < box.box.w * box.box.h) box = c;
+    }
+    if (!box) return undefined;
+    const before = left - box.box.x;
+    const after = box.box.x + box.box.w - right;
+    const where =
+      Math.abs(before - after) <= 2 * CENTRED_ROW ? 'centred' : before < after ? 'left' : 'right';
+    return { where, before, after };
+  };
+  for (const [name, same] of rows) {
+    if (same.length < 2) continue;
+    const placed = same.map((r) => ({ row: r, at: placeOf(r) })).filter((p) => p.at);
+    const tally = new Map<string, number>();
+    for (const p of placed) tally.set(p.at!.where, (tally.get(p.at!.where) ?? 0) + 1);
+    if (tally.size < 2) continue;
+    // the way most of them sit is the way they should; a tie goes to the first one
+    const usual = [...tally.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    const labels = name.split('|').join(' and ');
+    for (const p of placed) {
+      if (p.at!.where === usual) continue;
+      out.push(
+        make(
+          p.row[0],
+          'placed-alike',
+          `${labels} sit at the ${p.at!.where === 'centred' ? 'middle' : p.at!.where} here, but ${usual === 'centred' ? 'in the middle' : `at the ${usual}`} of their box in the other ${tally.get(usual)} place${tally.get(usual) === 1 ? '' : 's'}`,
+          `gap ${num(p.at!.before)}px before and ${num(p.at!.after)}px after the row, ${p.at!.where}`,
+        ),
+      );
+    }
+  }
+  return out;
+}
+
+/**
+ * Items that share a container and a row: their ink should share one middle line. A row is the
+ * items whose ink spans overlap in height (so two rows in one container are two rows), and a
+ * mark smaller than half the row's tallest ink (a full stop, a dash, a dot between words) has its
+ * own place on the line and is not held to the middle.
+ */
 export function aligned(screen: Screen): Finding[] {
   const out: Finding[] = [];
   const byContainer = new Map<string, Item[]>();
@@ -83,26 +359,38 @@ export function aligned(screen: Screen): Finding[] {
     if (!it.ink || !it.container || !it.centres?.y) continue;
     byContainer.set(it.container, [...(byContainer.get(it.container) ?? []), it]);
   }
+  const span = (i: Item) => i.ink as Box;
+  const overlap = (a: Box, b: Box) => Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
   for (const items of byContainer.values()) {
     if (items.length < 2) continue;
-    const mid = items.map((i) => centreY(i.ink as Box)).sort((a, b) => a - b)[
-      Math.floor(items.length / 2)
-    ];
-    for (const it of items) {
-      const dy = centreY(it.ink as Box) - mid;
-      // only items in the same row: their ink spans overlap in height
-      const sameRow = items.every(
-        (o) => Math.abs(centreY(o.ink as Box) - mid) < (o.ink as Box).h || o === it,
+    // rows: an item joins the first row it shares at least half its height with
+    const rows: Item[][] = [];
+    for (const it of [...items].sort((a, b) => span(a).y - span(b).y)) {
+      const row = rows.find((r) =>
+        r.some((o) => overlap(span(o), span(it)) >= Math.min(span(o).h, span(it).h) / 2),
       );
-      if (!sameRow || Math.abs(dy) <= CENTRE_LIMIT) continue;
-      out.push(
-        make(
-          it,
-          'aligned',
-          `${it.label} is ${say(dy, 'higher', 'lower')} than the others beside it`,
-          `ink centre is ${num(dy)}px from the row's middle line (limit ${CENTRE_LIMIT}px)`,
-        ),
-      );
+      if (row) row.push(it);
+      else rows.push([it]);
+    }
+    for (const row of rows) {
+      const tall = Math.max(...row.map((i) => span(i).h));
+      const main = row.filter((i) => span(i).h * 2 >= tall);
+      if (main.length < 2) continue;
+      const mid = main.map((i) => centreY(span(i))).sort((a, b) => a - b)[
+        Math.floor(main.length / 2)
+      ];
+      for (const it of main) {
+        const dy = centreY(span(it)) - mid;
+        if (Math.abs(dy) <= CENTRE_LIMIT) continue;
+        out.push(
+          make(
+            it,
+            'aligned',
+            `${it.label} is ${say(dy, 'higher', 'lower')} than the others beside it`,
+            `ink centre is ${num(dy)}px from the row's middle line (limit ${CENTRE_LIMIT}px)`,
+          ),
+        );
+      }
     }
   }
   return out;
@@ -128,68 +416,149 @@ function usual(values: number[], tol: number): number {
   return best;
 }
 
+/**
+ * Icons are held to each other only when they sit together: a leading icon and a disclosure
+ * chevron at the far end of a row have different jobs, so they are not one family.
+ */
+const ICON_NEAR = 24;
+/** A box thinner than this (px) is a line or bar, not a piece held to its neighbours' size. */
+const THIN = 8;
+function groupsApart(all: Item[][]): Item[][] {
+  const out: Item[][] = [];
+  for (const g of all) {
+    if (g[0].kind !== 'icon') {
+      out.push(g);
+      continue;
+    }
+    const sorted = [...g].sort((a, b) => a.box.x - b.box.x || a.box.y - b.box.y);
+    let run: Item[] = [];
+    for (const it of sorted) {
+      const last = run[run.length - 1];
+      const sameRow =
+        !!last &&
+        Math.min(last.box.y + last.box.h, it.box.y + it.box.h) > Math.max(last.box.y, it.box.y);
+      const near =
+        !!last &&
+        (sameRow
+          ? it.box.x - (last.box.x + last.box.w) <= ICON_NEAR
+          : it.box.y - (last.box.y + last.box.h) <= ICON_NEAR);
+      if (run.length && !near) {
+        if (run.length >= 2) out.push(run);
+        run = [];
+      }
+      run.push(it);
+    }
+    if (run.length >= 2) out.push(run);
+  }
+  return out;
+}
+
 /** Same-kind items should be one width and one height, with exceptions marked. */
 export function sameSize(screen: Screen): Finding[] {
   const out: Finding[] = [];
-  for (const all of groups(screen.items, (i) => i.group, 2)) {
+  // a thin bar or rule (a drawn line, a progress track, a skeleton line) is as long as its drawing says, not as its neighbours
+  const drawn = screen.items.filter(
+    (i) => !(i.kind === 'box' && Math.min(i.box.w, i.box.h) < THIN),
+  );
+  for (const all of groupsApart(groups(drawn, (i) => i.group, 2))) {
     for (const dim of ['w', 'h'] as const) {
       // a pill is as wide as its words: only the height of those is held to its neighbours
-      const g = dim === 'w' ? all.filter((i) => !i.hugs) : all;
-      if (g.length < 2) continue;
-      const word = dim === 'w' ? ['wider', 'narrower'] : ['taller', 'shorter'];
-      const noun = dim === 'w' ? 'width' : 'height';
-      if (g.length === 2) {
-        // two of a kind can't name an odd one out, so the second says how it differs from the first
-        const [a, b] = g;
-        if (Math.abs(a.box[dim] - b.box[dim]) > SIZE_LIMIT) {
-          out.push(
-            make(
-              b,
-              'same-size',
-              `${b.label} is ${ratio(b.box[dim], a.box[dim], word[0], word[1])} than ${a.label} beside it`,
-              `${noun} ${num(b.box[dim])}px against ${num(a.box[dim])}px (limit ${SIZE_LIMIT}px)`,
-              a,
-            ),
-          );
-        }
-        continue;
+      const wide = dim === 'w' ? all.filter((i) => !i.hugs) : all;
+      // words that wrap onto more lines make their control taller: only those with as many lines are held to one height
+      const byLines = new Map<number, Item[]>();
+      for (const i of wide) {
+        const n = dim === 'h' ? (i.lines ?? 1) : 1;
+        byLines.set(n, [...(byLines.get(n) ?? []), i]);
       }
-      const u = usual(
-        g.map((i) => i.box[dim]),
-        SIZE_LIMIT,
-      );
-      for (const it of g) {
-        const v = it.box[dim];
-        if (Math.abs(v - u) <= SIZE_LIMIT) continue;
-        out.push(
-          make(
-            it,
-            'same-size',
-            `${it.label} is ${ratio(v, u, word[0], word[1])} than the others like it`,
-            `${noun} ${num(v)}px, the rest ${num(u)}px (limit ${SIZE_LIMIT}px)`,
-          ),
-        );
-      }
+      for (const g of byLines.values()) sameSizeOf(g, dim, out);
     }
   }
   return out;
 }
 
+/** One family of items, one dimension: the odd one out, or how two of a kind differ. */
+function sameSizeOf(g: Item[], dim: 'w' | 'h', out: Finding[]): void {
+  if (g.length < 2) return;
+  const word = dim === 'w' ? ['wider', 'narrower'] : ['taller', 'shorter'];
+  const noun = dim === 'w' ? 'width' : 'height';
+  if (g.length === 2) {
+    // two of a kind can't name an odd one out, so the second says how it differs from the first
+    const [a, b] = g;
+    if (Math.abs(a.box[dim] - b.box[dim]) > SIZE_LIMIT) {
+      out.push(
+        make(
+          b,
+          'same-size',
+          `${b.label} is ${ratio(b.box[dim], a.box[dim], word[0], word[1])} than ${a.label} beside it`,
+          `${noun} ${num(b.box[dim])}px against ${num(a.box[dim])}px (limit ${SIZE_LIMIT}px)`,
+          a,
+        ),
+      );
+    }
+    return;
+  }
+  const u = usual(
+    g.map((i) => i.box[dim]),
+    SIZE_LIMIT,
+  );
+  for (const it of g) {
+    const v = it.box[dim];
+    if (Math.abs(v - u) <= SIZE_LIMIT) continue;
+    out.push(
+      make(
+        it,
+        'same-size',
+        `${it.label} is ${ratio(v, u, word[0], word[1])} than the others like it`,
+        `${noun} ${num(v)}px, the rest ${num(u)}px (limit ${SIZE_LIMIT}px)`,
+      ),
+    );
+  }
+}
+
 /** Siblings in a stack share a left edge, and the gaps between them match. */
 export function sameEdges(screen: Screen): Finding[] {
   const out: Finding[] = [];
-  for (const g of groups(screen.items, (i) => i.stack)) {
-    // a stack is one above another: items side by side (a row of buttons) have no shared left edge
+  // a grid (a chip grid of two columns) is judged column by column: items whose left edges are
+  // within COLUMN_SLACK of each other are one column
+  const columns = (g: Item[]): Item[][] => {
+    const sorted = [...g].sort((a, b) => a.box.x - b.box.x);
+    const cols: Item[][] = [];
+    for (const it of sorted) {
+      const last = cols[cols.length - 1];
+      if (last && it.box.x - last[0].box.x <= COLUMN_SLACK) last.push(it);
+      else cols.push([it]);
+    }
+    return cols;
+  };
+  // one above another: no item starts above the foot of the one before it
+  const below = (g: Item[]) => {
     const tops = [...g].sort((a, b) => a.box.y - b.box.y);
-    if (tops.some((it, i) => i > 0 && it.box.y < tops[i - 1].box.y + tops[i - 1].box.h - 1))
-      continue;
+    return !tops.some((it, i) => i > 0 && it.box.y < tops[i - 1].box.y + tops[i - 1].box.h - 1);
+  };
+  // a stack is one above another: items side by side (a row of buttons) have no shared left edge
+  const stacks = groups(screen.items, (i) => i.stack).flatMap((g) =>
+    below(g)
+      ? [g]
+      : // only a grid of one width has columns: wrapped chips of different widths are a flow, with no shared edge
+        g.every((i) => Math.abs(i.box.w - g[0].box.w) <= SIZE_LIMIT)
+        ? columns(g).filter((c) => c.length >= 3 && below(c))
+        : [],
+  );
+  for (const g of stacks) {
     const left = usual(
       g.map((i) => i.box.x),
       SIZE_LIMIT,
     );
+    // a stack may be set against its own middle or its right edge (a centred column of buttons):
+    // that is one way of lining up, and only a stack that lines up no way has an odd one out
+    const lined = (edge: (i: Item) => number) => {
+      const at = usual(g.map(edge), SIZE_LIMIT);
+      return g.every((i) => Math.abs(edge(i) - at) <= SIZE_LIMIT);
+    };
+    const otherWay = lined((i) => i.box.x + i.box.w / 2) || lined((i) => i.box.x + i.box.w);
     for (const it of g) {
       const d = it.box.x - left;
-      if (Math.abs(d) > SIZE_LIMIT) {
+      if (!otherWay && Math.abs(d) > SIZE_LIMIT) {
         out.push(
           make(
             it,
@@ -201,10 +570,27 @@ export function sameEdges(screen: Screen): Finding[] {
       }
     }
     const sorted = [...g].sort((a, b) => a.box.y - b.box.y);
+    // a gap with words or a picture between the two is not a gap between neighbours
+    const between = (a: Item, b: Item) =>
+      screen.items.some(
+        (o) =>
+          !g.includes(o) &&
+          o.kind !== 'box' &&
+          o.box.w > 1 &&
+          o.box.h > 1 &&
+          o.box.y >= a.box.y + a.box.h - 1 &&
+          o.box.y + o.box.h <= b.box.y + 1 &&
+          o.box.x < Math.max(a.box.x + a.box.w, b.box.x + b.box.w) &&
+          o.box.x + o.box.w > Math.min(a.box.x, b.box.x),
+      );
     const gaps = sorted.slice(1).map((it, i) => it.box.y - (sorted[i].box.y + sorted[i].box.h));
-    const gap = usual(gaps, SIZE_LIMIT);
+    const plain = gaps.map((v, i) => !between(sorted[i], sorted[i + 1]));
+    const gap = usual(
+      gaps.filter((_, i) => plain[i]),
+      SIZE_LIMIT,
+    );
     gaps.forEach((v, i) => {
-      if (Math.abs(v - gap) <= SIZE_LIMIT) return;
+      if (!plain[i] || Math.abs(v - gap) <= SIZE_LIMIT) return;
       out.push(
         make(
           sorted[i + 1],
@@ -238,6 +624,16 @@ export function textSizes(screen: Screen, scale?: readonly number[]): Finding[] 
       ),
     );
   }
+  if (sizes.length === MAX_TEXT_SIZES) {
+    const it = text[0];
+    out.push({
+      rule: 'text-sizes',
+      severity: 'warning',
+      item: it.id,
+      title: `The screen uses ${sizes.length} text sizes, the most allowed`,
+      measured: `sizes ${sizes.join(', ')}px: on a phone, 4 reads more cleanly`,
+    });
+  }
   if (scale) {
     for (const it of text) {
       const s = (it.font as { size: number }).size;
@@ -260,7 +656,7 @@ export function textSizes(screen: Screen, scale?: readonly number[]): Finding[] 
 export function tapArea(screen: Screen): Finding[] {
   const out: Finding[] = [];
   // the 44px thumb limit is the phone's: a wider screen is used with a pointer (the app's `sm:` from 521px)
-  if (screen.width > PHONE_MAX) return out;
+  if ((screen.viewport ?? screen.width) > PHONE_MAX) return out;
   for (const it of screen.items) {
     if (it.kind !== 'control') continue;
     const t = it.tap ?? it.box;
@@ -273,6 +669,280 @@ export function tapArea(screen: Screen): Finding[] {
         `tap area ${num(t.w)} by ${num(t.h)}px (at least ${TAP_MIN})`,
       ),
     );
+  }
+  return out;
+}
+
+/** The nearest item on each side of `it` in its row (their heights overlap), within `reach` px. */
+function beside(screen: Screen, it: Item, reach: number): { left?: Item; right?: Item } {
+  const row = screen.items.filter(
+    (o) =>
+      o !== it &&
+      o.kind !== 'box' &&
+      o.box.y < it.box.y + it.box.h &&
+      o.box.y + o.box.h > it.box.y &&
+      o.box.w > 0,
+  );
+  const left = row
+    .filter((o) => o.box.x + o.box.w <= it.box.x + 0.5 && it.box.x - (o.box.x + o.box.w) <= reach)
+    .sort((a, b) => b.box.x + b.box.w - (a.box.x + a.box.w))[0];
+  const right = row
+    .filter((o) => o.box.x >= it.box.x + it.box.w - 0.5 && o.box.x - (it.box.x + it.box.w) <= reach)
+    .sort((a, b) => a.box.x - b.box.x)[0];
+  return { left, right };
+}
+
+/**
+ * Spacing between neighbours in a row:
+ * - a lone icon with a label or icon on each side sits as far from one as from the other;
+ * - a row of three or more alike items (chips, tiles) has one gap between them, so a gap that
+ *   differs from the usual one is named.
+ * A control with a different control beside it (a label, a field and a button) is not "between"
+ * anything and is left alone.
+ */
+export function betweenNeighbours(screen: Screen): Finding[] {
+  const out: Finding[] = [];
+  for (const it of screen.items) {
+    if (it.kind !== 'icon') continue;
+    if (it.group && screen.items.filter((o) => o.group === it.group).length >= 3) continue;
+    const { left, right } = beside(screen, it, 48);
+    if (!left || !right || left.kind === 'control' || right.kind === 'control') continue;
+    // only what shares the icon's own row: an icon beside its label is not "between" the next tile's
+    if (left.container !== it.container || right.container !== it.container) continue;
+    const l = it.box.x - (left.box.x + left.box.w);
+    const rt = right.box.x - (it.box.x + it.box.w);
+    if (Math.abs(l - rt) <= SIZE_LIMIT) continue;
+    out.push(
+      make(
+        it,
+        'between-neighbours',
+        `${it.label} is not centred between ${left.label} and ${right.label}: ${say(l - rt, 'nearer the left one', 'nearer the right one')}`,
+        `${num(l)}px from ${left.label}, ${num(rt)}px from ${right.label} (limit ${SIZE_LIMIT}px)`,
+        right,
+      ),
+    );
+  }
+  // alike items in one section (the same parent, so two columns of chips are one section and the
+  // next section's chips are not its neighbours): the gap between neighbours in a row is one gap
+  const sections = new Map<string, Item[]>();
+  for (const it of screen.items) {
+    if (it.kind === 'box') continue;
+    const look =
+      it.group ??
+      (it.kind === 'control' ? `size ${Math.round(it.box.w)}x${Math.round(it.box.h)}` : undefined);
+    if (!look) continue;
+    const key = `${it.stack ?? it.container ?? ''}|${look}`;
+    sections.set(key, [...(sections.get(key) ?? []), it]);
+  }
+  for (const section of sections.values()) {
+    if (section.length < 3) continue;
+    const rows = new Map<number, Item[]>();
+    for (const it of section)
+      rows.set(Math.round(it.box.y), [...(rows.get(Math.round(it.box.y)) ?? []), it]);
+    const pairs: { it: Item; before: Item; gap: number }[] = [];
+    for (const row of rows.values()) {
+      const sorted = [...row].sort((a, b) => a.box.x - b.box.x);
+      sorted.slice(1).forEach((it, i) =>
+        pairs.push({
+          it,
+          before: sorted[i],
+          gap: it.box.x - (sorted[i].box.x + sorted[i].box.w),
+        }),
+      );
+    }
+    if (pairs.length < 2) continue;
+    const common = usual(
+      pairs.map((p) => p.gap),
+      SIZE_LIMIT,
+    );
+    for (const p of pairs) {
+      if (Math.abs(p.gap - common) <= SIZE_LIMIT) continue;
+      out.push(
+        make(
+          p.it,
+          'between-neighbours',
+          `The space before ${p.it.label} is ${ratio(p.gap, common, 'bigger', 'smaller')} than between the others in its section`,
+          `gap ${num(p.gap)}px, the rest ${num(common)}px (limit ${SIZE_LIMIT}px)`,
+          p.before,
+        ),
+      );
+    }
+  }
+  return out;
+}
+
+/** An icon beside text is about the text's height: not a speck, not a block. */
+export function iconSize(screen: Screen): Finding[] {
+  const out: Finding[] = [];
+  for (const it of screen.items) {
+    if (it.kind !== 'icon') continue;
+    const { left, right } = beside(screen, it, 16);
+    const text = [left, right].find((o) => o?.font && o.kind !== 'icon');
+    if (!text?.font) continue;
+    // only an icon with its own label: an icon in a button beside a number outside it (a stepper) is not
+    if (it.container !== text.container) continue;
+    const k = it.box.h / text.font.size;
+    if (k >= 0.8 && k <= 1.8) continue;
+    out.push(
+      make(
+        it,
+        'icon-size',
+        `${it.label} is ${ratio(it.box.h, text.font.size, 'bigger', 'smaller')} than the text beside it`,
+        `${num(it.box.h)}px tall beside ${text.font.size}px text (between 0.8 and 1.8 times)`,
+        text,
+      ),
+    );
+  }
+  return out;
+}
+
+/** The largest a visible icon-sized control gets: the tap area, not the drawing, is 44px. */
+export const BIG_CONTROL = 40;
+
+/** A small control (an icon button) draws small and answers a tap through an invisible area. */
+export function bigControl(screen: Screen): Finding[] {
+  const out: Finding[] = [];
+  for (const it of screen.items) {
+    // a button with words, or a picture button (a cover), is not an icon that should draw small
+    if (it.kind !== 'control' || !it.iconOnly || it.box.w > 96) continue;
+    if (it.box.w <= BIG_CONTROL || it.box.h <= BIG_CONTROL) continue;
+    out.push(
+      make(
+        it,
+        'big-control',
+        `${it.label} is drawn much bigger than a small control needs to be`,
+        `${num(it.box.w)} by ${num(it.box.h)}px drawn (over ${BIG_CONTROL}px each way: draw about 24 to 32px and give it a 44px tap area)`,
+      ),
+    );
+  }
+  return out;
+}
+
+/**
+ * The same component (the same `key`) on different screens looks the same: width, height and text
+ * size. Run across a set of screens; the odd one out is told how it differs. Screens are compared
+ * only with others of their own width: a desktop's sizes are not a phone's.
+ *
+ * @param screens each state's screen, by name
+ * @returns findings by state name
+ */
+export function alike(screens: ReadonlyMap<string, Screen>): Map<string, Finding[]> {
+  const out = new Map<string, Finding[]>();
+  const byKey = new Map<string, { state: string; it: Item }[]>();
+  for (const [state, s] of screens) {
+    const seen = new Set<string>();
+    const wide = String(s.width);
+    for (const it of [...s.items].sort((a, b) => a.box.y - b.box.y)) {
+      // an icon or picture is keyed by its place in the tag, not by what it is, so it can't be matched across screens
+      if (
+        !it.key ||
+        it.kind === 'box' ||
+        it.kind === 'icon' ||
+        it.kind === 'image' ||
+        seen.has(it.key)
+      )
+        continue;
+      seen.add(it.key);
+      const k = `${wide}|${it.key}`;
+      byKey.set(k, [...(byKey.get(k) ?? []), { state, it }]);
+    }
+  }
+  for (const list of byKey.values()) {
+    if (list.length < 3) continue;
+    for (const dim of ['w', 'h', 'size'] as const) {
+      const val = (it: Item) => (dim === 'size' ? it.font?.size : it.box[dim]);
+      // a piece that fills its row is as wide as its siblings leave it: a badge beside it changes its width by design
+      const have = list.filter((e) => val(e.it) !== undefined && !(dim === 'w' && e.it.fills));
+      if (have.length < 3) continue;
+      const u = usual(
+        have.map((e) => val(e.it) as number),
+        SIZE_LIMIT,
+      );
+      for (const e of have) {
+        const v = val(e.it) as number;
+        if (Math.abs(v - u) <= SIZE_LIMIT) continue;
+        const noun = dim === 'w' ? 'width' : dim === 'h' ? 'height' : 'text size';
+        const word =
+          dim === 'size'
+            ? ['bigger', 'smaller']
+            : dim === 'w'
+              ? ['wider', 'narrower']
+              : ['taller', 'shorter'];
+        out.set(e.state, [
+          ...(out.get(e.state) ?? []),
+          make(
+            e.it,
+            'alike',
+            `${e.it.label} is ${ratio(v, u, word[0], word[1])} than the same thing on the other screens`,
+            `${noun} ${num(v)}px here, ${num(u)}px on most (limit ${SIZE_LIMIT}px)`,
+          ),
+        ]);
+      }
+    }
+  }
+  return out;
+}
+
+/** How many times its own value's width a field may be before it is a lot of empty box. */
+export const FIELD_ROOM = 2;
+/** The widest box still taken for a form field. */
+const FIELD_MAX = 200;
+
+/**
+ * A label and its field on one row: the value in the field is not bigger than the label, and the
+ * field is not much wider than the value it holds.
+ */
+export function labelField(screen: Screen): Finding[] {
+  const out: Finding[] = [];
+  const inside = (o: Item, f: Item) =>
+    o !== f &&
+    o.box.x >= f.box.x - 0.5 &&
+    o.box.y >= f.box.y - 0.5 &&
+    o.box.x + o.box.w <= f.box.x + f.box.w + 0.5 &&
+    o.box.y + o.box.h <= f.box.y + f.box.h + 0.5;
+  for (const f of screen.items) {
+    // a small form field, not a table cell or a card
+    if ((f.kind !== 'box' && f.kind !== 'control') || f.box.h > 48 || f.box.w > FIELD_MAX) continue;
+    // a field is an input, or a box that draws its edge round a value: a filled badge, or a button, is not one
+    if (!f.field && !(f.kind === 'box' && f.paint?.border)) continue;
+    // and it holds its value and nothing else (no icon beside the words)
+    const inner = screen.items.filter((o) => inside(o, f) && o.kind !== 'box');
+    const held = inner.filter((o) => o.kind === 'text' && o.font);
+    if (held.length !== 1 || inner.length !== 1) continue;
+    const value = held[0];
+    const label = screen.items
+      .filter(
+        (o) =>
+          o.kind === 'text' &&
+          o.font &&
+          !inside(o, f) &&
+          o.box.x + o.box.w <= f.box.x + 0.5 &&
+          f.box.x - (o.box.x + o.box.w) <= 48 &&
+          o.box.y < f.box.y + f.box.h &&
+          o.box.y + o.box.h > f.box.y,
+      )
+      .sort((a, b) => b.box.x - a.box.x)[0];
+    if (!label?.font || !value.font) continue;
+    if (value.font.size > label.font.size + 0.5)
+      out.push(
+        make(
+          value,
+          'label-field',
+          `${value.label} is ${ratio(value.font.size, label.font.size, 'bigger', 'smaller')} than its label ${label.label}`,
+          `${value.font.size}px against ${label.font.size}px`,
+          label,
+        ),
+      );
+    if (f.box.w > FIELD_ROOM * value.box.w)
+      out.push(
+        make(
+          f,
+          'label-field',
+          `The field for ${label.label} is ${ratio(f.box.w, value.box.w, 'wider', 'narrower')} than ${value.label} needs`,
+          `field ${num(f.box.w)}px for a value ${num(value.box.w)}px wide (at most ${FIELD_ROOM} times)`,
+          value,
+        ),
+      );
   }
   return out;
 }
@@ -297,111 +967,950 @@ export function onScreen(screen: Screen): Finding[] {
 }
 
 /**
+ * The page's own HTML says what its components are: a dialog, menu, toolbar, group, region, search,
+ * form, table or navigation, each named by its aria-label (or a heading, caption or legend). A screen
+ * with none named cannot be told apart on the review page, and one with no name at all is unlabelled.
+ */
+function componentNames(screen: Screen): Finding[] {
+  const first = screen.items[0];
+  if (!first || screen.tops === undefined) return [];
+  const out: Finding[] = [];
+  if (screen.tops === 0)
+    out.push(
+      make(
+        first,
+        'components',
+        'No component is named on this screen',
+        'no dialog, menu, toolbar, group, region, search, form or table with an aria-label: give each one an aria-label',
+      ),
+    );
+  const seen = new Set<string>();
+  for (const it of screen.items) {
+    if (!it.unnamed || seen.has(it.unnamed)) continue;
+    seen.add(it.unnamed);
+    const kind = it.unnamed.split('|')[0];
+    out.push(
+      make(
+        it,
+        'components',
+        `${it.label} is in a ${kind} with no name`,
+        `a ${kind} needs an aria-label (or a heading, caption or legend) so the review page can name it`,
+      ),
+    );
+  }
+  return out;
+}
+
+/** The longest a `data-lint-name` or `data-lint-key` may be before the page says to shorten it. */
+export const NAME_MAX = 30;
+
+/** A name a person reads on the review page reads better short: a long one is a warning, never a failure. */
+function longNames(screen: Screen): Finding[] {
+  const first = screen.items[0];
+  if (!first) return [];
+  return [...new Set(screen.names ?? [])]
+    .filter((n) => n.length > NAME_MAX)
+    .map((n) => ({
+      rule: 'long-name' as const,
+      severity: 'warning' as const,
+      item: first.id,
+      title: `The name "${n}" is long`,
+      measured: `${n.length} characters (over ${NAME_MAX}): shorten it, names read better short`,
+    }));
+}
+
+/**
  * Every rule that needs only one screen, run on the build or on the mock (the owner wants a
  * mock's own centring, sizes and edges held too, so a slip is fixed before it is built).
  */
 export function lint(
-  screen: Screen,
+  all: Screen,
   scale?: readonly number[],
   side: 'mock' | 'build' = 'build',
 ): Finding[] {
+  // what is mostly hidden behind something else is only reported: measuring it where it is drawn would judge the thing on top
+  // a screen that marks its feature is judged only where the feature is: the rest is main's own page
+  const reviewed = underReview(all);
+  const screen = {
+    ...all,
+    items: onlyFeature(reviewed).items.filter((i) => (i.buried ?? 0) < 3),
+  };
   const found = [
+    ...buried(all),
     ...centred(screen),
     ...aligned(screen),
     ...sameSize(screen),
+    ...buttonsBeside(screen),
+    ...placedAlike(screen),
     ...sameEdges(screen),
     ...textSizes(screen, scale),
     ...tapArea(screen),
     ...onScreen(screen),
+    ...padded(screen),
+    ...betweenNeighbours(screen),
+    ...iconSize(screen),
+    ...bigControl(screen),
+    ...labelField(screen),
+    ...textClipped(screen),
+    ...hiddenPart(screen),
+    ...contrast(screen),
+    ...overlapping(screen),
+    ...longNames(screen),
+    ...componentNames(all),
   ];
   return side === 'mock' ? found.map((f) => ({ ...f, side })) : found;
 }
 
-/**
- * The build against the mock: the same item (same `key`) has to be in the same place, size and
- * text size. A taller thing above moves what is below it, so an item's place is judged by the
- * gap to the nearest item wholly above it (as the mock has that gap), never by the items beside it
- * or the ones that contain it: only a change beyond what the one above explains counts.
- */
-export function matchesMock(mock: Screen, build: Screen): Finding[] {
+/** An `rgb(…)`/`rgba(…)` text as channels and alpha; '' (no fill) and fully transparent are null. */
+function rgba(c: string): [number, number, number, number] | null {
+  const m = /^rgba?\(([^)]+)\)$/.exec(c.trim());
+  if (!m) return null;
+  const [r, g, b, a = 1] = m[1]
+    .split(/[ ,/]+/)
+    .filter(Boolean)
+    .map(Number);
+  return a === 0 ? null : [r, g, b, a];
+}
+/** A colour as the page reads it: hex, with its alpha when it isn't solid; "none" for no colour. */
+function hex(c: string): string {
+  const v = rgba(c);
+  if (!v) return 'none';
+  const h = v
+    .slice(0, 3)
+    .map((n) => Math.round(n).toString(16).padStart(2, '0'))
+    .join('');
+  return `#${h}${v[3] < 1 ? ` ${Math.round(v[3] * 100)}%` : ''}`;
+}
+
+/** Words a box cuts off: an ellipsis or a clip, so a person cannot read all of them. */
+export function textClipped(screen: Screen): Finding[] {
+  return screen.items
+    .filter((it) => it.clipped)
+    .map((it) =>
+      make(
+        it,
+        'text-clipped',
+        `${it.label} is cut short: its text does not fit its box`,
+        `the box is ${Math.round(it.box.w)}px wide and the text runs past it`,
+      ),
+    );
+}
+
+/** A piece something else is drawn over: mostly hidden, or partly covered. */
+export function buried(screen: Screen): Finding[] {
+  return screen.items
+    .filter((it) => (it.buried ?? 0) > 0)
+    .map((it) => {
+      const most = (it.buried ?? 0) >= 3;
+      return make(
+        it,
+        'buried',
+        `${it.label} is ${most ? 'hidden behind' : 'partly covered by'} something else`,
+        `something else is drawn over ${it.buried} of 5 points on it`,
+      );
+    });
+}
+
+/** Something partly outside a box that hides what overflows it. */
+export function hiddenPart(screen: Screen): Finding[] {
+  return screen.items
+    .filter((it) => it.cut)
+    .map((it) =>
+      make(
+        it,
+        'hidden-part',
+        `${it.label} is partly hidden by the box it sits in`,
+        'part of it lies outside a box that hides overflow',
+      ),
+    );
+}
+
+/** Text against its background: 4.5 to 1, or 3 to 1 for large text (WCAG AA). */
+export const CONTRAST_MIN = 4.5;
+export const CONTRAST_LARGE = 3;
+export function contrast(screen: Screen): Finding[] {
   const out: Finding[] = [];
-  const theirs = new Map(mock.items.filter((i) => i.key).map((i) => [i.key as string, i]));
-  const pairs = build.items
-    .filter((i) => i.key && theirs.has(i.key))
-    .map((it) => ({ it, m: theirs.get(it.key as string) as Item }))
-    .sort((a, b) => a.it.box.y - b.it.box.y);
-  for (const { it, m } of pairs) {
-    const above = pairs
-      .filter(
-        (p) =>
-          p.it !== it &&
-          p.it.box.y + p.it.box.h <= it.box.y + SIZE_LIMIT &&
-          p.m.box.y + p.m.box.h <= m.box.y + SIZE_LIMIT,
-      )
-      .sort((a, b) => b.it.box.y + b.it.box.h - (a.it.box.y + a.it.box.h))[0];
-    const dy = above
-      ? it.box.y - (above.it.box.y + above.it.box.h) - (m.box.y - (above.m.box.y + above.m.box.h))
-      : it.box.y - m.box.y;
-    const dx = it.box.x - m.box.x;
-    const dw = it.box.w - m.box.w;
-    const dh = it.box.h - m.box.h;
-    const about = (title: string, measured: string) =>
-      out.push(make(it, 'matches-mock', title, measured, m));
-    if (Math.abs(dy) > SIZE_LIMIT) {
-      about(
-        `${it.label} sits ${say(dy, 'higher', 'lower')} than in the mock`,
-        `${num(dy)}px from the mock's place${above ? ` below ${above.it.label}` : ''} (limit ${SIZE_LIMIT}px)`,
-      );
-    }
-    if (Math.abs(dx) > SIZE_LIMIT) {
-      about(
-        `${it.label} sits ${say(dx, 'further left', 'further right')} than in the mock`,
-        `${num(dx)}px across from the mock's place`,
-      );
-    }
-    if (Math.abs(dw) > SIZE_LIMIT) {
-      about(
-        `${it.label} is ${ratio(it.box.w, m.box.w, 'wider', 'narrower')} than in the mock`,
-        `width ${num(it.box.w)}px, mock ${num(m.box.w)}px`,
-      );
-    }
-    if (Math.abs(dh) > SIZE_LIMIT) {
-      about(
-        `${it.label} is ${ratio(it.box.h, m.box.h, 'taller', 'shorter')} than in the mock`,
-        `height ${num(it.box.h)}px, mock ${num(m.box.h)}px`,
-      );
-    }
-    if (it.font && m.font && it.font.size !== m.font.size) {
-      about(
-        `The text of ${it.label} is ${ratio(it.font.size, m.font.size, 'bigger', 'smaller')} than in the mock`,
-        `${it.font.size}px, mock ${m.font.size}px`,
+  for (const it of screen.items) {
+    if (it.contrast === undefined) continue;
+    const size = it.font?.size ?? 14;
+    const large = size >= 24 || (size >= 18.66 && (it.font?.weight ?? 400) >= 700);
+    const need = large ? CONTRAST_LARGE : CONTRAST_MIN;
+    if (it.contrast >= need) continue;
+    out.push({
+      ...make(
+        it,
+        'contrast',
+        `${it.label} is hard to read against what is behind it`,
+        `contrast ${num(it.contrast)} to 1, at least ${need} to 1 is needed`,
+      ),
+      ...(it.contrastData
+        ? {
+            contrast: {
+              ...it.contrastData,
+              ratio: it.contrast,
+              need,
+              sample: it.label.replace(/^"(.*)"$/s, '$1'),
+            },
+          }
+        : {}),
+    });
+  }
+  return out;
+}
+
+/** Two controls, or two pieces of text, drawn over each other, neither inside the other. */
+export function overlapping(screen: Screen): Finding[] {
+  const out: Finding[] = [];
+  const cs = screen.items.filter((i) => i.kind === 'control' || i.kind === 'text');
+  const inside = (a: Box, b: Box) =>
+    a.x >= b.x - 0.5 &&
+    a.y >= b.y - 0.5 &&
+    a.x + a.w <= b.x + b.w + 0.5 &&
+    a.y + a.h <= b.y + b.h + 0.5;
+  for (let i = 0; i < cs.length; i++) {
+    for (let j = i + 1; j < cs.length; j++) {
+      const a = cs[i].box;
+      const b = cs[j].box;
+      const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+      const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+      // a control and the words in it are one thing: only like meets like
+      if (cs[i].kind !== cs[j].kind) continue;
+      // a word inside a heading is part of it; a menu is laid over the page by design
+      if (cs[i].nested === cs[j].id || cs[j].nested === cs[i].id) continue;
+      if (!!cs[i].floating !== !!cs[j].floating) continue;
+      if (w <= 2 || h <= 2 || inside(a, b) || inside(b, a)) continue;
+      out.push(
+        make(
+          cs[j],
+          'overlapping',
+          `${cs[j].label} overlaps ${cs[i].label}`,
+          `they share ${Math.round(w)} by ${Math.round(h)}px`,
+        ),
       );
     }
   }
   return out;
 }
 
-/** How many individual checks `lint` ran on a screen, so a list can say how many passed. */
-export function checkCount(screen: Screen): number {
-  const grouped = (key: (i: Item) => string | undefined) =>
-    groups(screen.items, key).reduce((n, g) => n + g.length, 0);
+/** Whether two colours read differently: a step in a channel past what the eye tells apart, or in alpha. */
+function colourDiffers(a: string, b: string): boolean {
+  const x = rgba(a);
+  const y = rgba(b);
+  if (!x || !y) return !!x !== !!y;
   return (
-    screen.items.filter((i) => i.ink && i.centres && i.container).length +
-    grouped((i) => i.group) * 2 +
-    grouped((i) => i.stack) * 2 +
-    screen.items.filter((i) => i.font).length +
-    screen.items.filter((i) => i.kind === 'control').length +
-    screen.items.length
+    x.slice(0, 3).some((n, i) => Math.abs(n - y[i]) > COLOUR_LIMIT) || Math.abs(x[3] - y[3]) > 0.08
   );
 }
+/** The most a colour channel may differ (out of 255) before it reads as another colour. */
+const COLOUR_LIMIT = 6;
+
+/** An item's key without its tag: a mock tags a thing as it likes, so a named item pairs by name and number. */
+/**
+ * The two boxes to compare for a pair: a control with a switch in it is judged by its own words
+ * when the mock draws the words alone, so a switch is never counted as the label growing.
+ */
+export function pairBoxes(it: Item, m: Item): { it: Box; m: Box } {
+  if (it.textBox && !m.textBox) return { it: it.textBox, m: m.box };
+  if (m.textBox && !it.textBox) return { it: it.box, m: m.textBox };
+  return { it: it.box, m: m.box };
+}
+
+export const pairKey = (k: string) => k.replace(/^[^:"]*:(?=")/, '');
+
+/**
+ * The mock's item that is this one: the one with the same name and number, of the same kind when
+ * there are several (a button and the text inside it share a name, and must not swap), and one the
+ * build's other items have not already taken.
+ */
+export function pairOf(mock: readonly Item[], it: Item, taken?: Set<Item>): Item | undefined {
+  if (!it.key) return undefined;
+  const key = pairKey(it.key);
+  const same = mock.filter((m) => m.key && pairKey(m.key) === key && !taken?.has(m));
+  // else the one that is text too (a mock's chip may be a plain box where the build's is a button)
+  return (
+    same.find((m) => m.kind === it.kind) ?? same.find((m) => !!m.font === !!it.font) ?? same[0]
+  );
+}
+
+/**
+ * The build against the mock: the same item (same name, whatever its tag) has to be in the same place, size and
+ * text size. A taller thing above moves what is below it, so an item's place is judged by the
+ * gap to the nearest item wholly above it (as the mock has that gap), never by the items beside it
+ * or the ones that contain it: only a change beyond what the one above explains counts.
+ */
+/**
+ * A screen whose page marks the components under review (or names them in its HTML) is judged
+ * only inside them: the hero or a theme switch round a filter bar is not part of what is reviewed.
+ */
+export function underReview(s: Screen): Screen {
+  if (s.marked) return { ...s, items: s.items.filter((i) => i.inTop) };
+  return s.tops ? { ...s, items: s.items.filter((i) => i.component) } : s;
+}
+
+/**
+ * Where both screens mark the feature's regions, only what touches one is compared: the mock is the
+ * running app with only the feature changed, so a difference elsewhere is not the feature's to show.
+ */
+export function inFeature(mock: Screen, build: Screen): [Screen, Screen] {
+  if (!mock.features?.length || !build.features?.length) return [mock, build];
+  return [onlyFeature(mock), onlyFeature(build)];
+}
+
+/** An item touching one of the screen's feature regions (every item when it marks none). */
+export function touchesFeature(s: Screen, i: Item): boolean {
+  if (!s.features?.length) return true;
+  // mostly inside a region: a table header lying half under an open menu is the page's own, not the menu's
+  const area = i.box.w * i.box.h;
+  return s.features.some((f) => {
+    const w = Math.min(i.box.x + i.box.w, f.box.x + f.box.w) - Math.max(i.box.x, f.box.x);
+    const h = Math.min(i.box.y + i.box.h, f.box.y + f.box.h) - Math.max(i.box.y, f.box.y);
+    return w > 0 && h > 0 && (area <= 0 || (w * h) / area >= 0.5);
+  });
+}
+/** The screen with only the items that touch its feature regions. */
+export function onlyFeature(s: Screen): Screen {
+  return s.features?.length ? { ...s, items: s.items.filter((i) => touchesFeature(s, i)) } : s;
+}
+
+export function matchesMock(mock1: Screen, build1: Screen, missing = false): Finding[] {
+  const [mockF, buildF] = inFeature(mock1, build1);
+  const mock0 = underReview(mockF);
+  const build0 = underReview(buildF);
+  // what is mostly hidden behind something is reported by its own rule, not compared
+  const live = (s: Screen): Screen => ({ ...s, items: s.items.filter((i) => (i.buried ?? 0) < 3) });
+  // a piece hidden in one screen is still there: its pair in the other is neither missing nor extra
+  const hiddenPair = (hide: Screen, other: Screen) =>
+    new Set(
+      hide.items
+        .filter((i) => (i.buried ?? 0) >= 3)
+        .map((i) => pairOf(other.items, i))
+        .filter((i): i is Item => !!i),
+    );
+  const noMock = hiddenPair(build0, mock0);
+  const noBuild = hiddenPair(mock0, build0);
+  const mock = live({ ...mock0, items: mock0.items.filter((i) => !noMock.has(i)) });
+  const build = live({ ...build0, items: build0.items.filter((i) => !noBuild.has(i)) });
+  const out: Finding[] = [];
+  // the mock is a stand-in page and tags a thing as it likes (a span for the build's button), so a
+  // named item pairs by its name and number, never its tag
+  const taken = new Set<Item>();
+  const pairs = build.items
+    .map((it) => ({ it, m: pairOf(mock.items, it, taken) }))
+    .filter((p): p is { it: Item; m: Item } => {
+      if (p.m) taken.add(p.m);
+      return !!p.m;
+    })
+    .sort((a, b) => a.it.box.y - b.it.box.y);
+  for (const { it, m } of pairs) {
+    // a pinned bar does not move with the content, and content does not move with it: neither is the other's "above"
+    const above = pairs
+      .filter(
+        (p) =>
+          p.it !== it &&
+          p.it.pinned === it.pinned &&
+          p.it.box.x < it.box.x + it.box.w &&
+          p.it.box.x + p.it.box.w > it.box.x &&
+          p.m.box.x < m.box.x + m.box.w &&
+          p.m.box.x + p.m.box.w > m.box.x &&
+          p.it.box.y + p.it.box.h <= it.box.y + SIZE_LIMIT &&
+          p.m.box.y + p.m.box.h <= m.box.y + SIZE_LIMIT,
+      )
+      .sort((a, b) => b.it.box.y + b.it.box.h - (a.it.box.y + a.it.box.h))[0];
+    const pb = pairBoxes(it, m);
+    const dy = above
+      ? pb.it.y - (above.it.box.y + above.it.box.h) - (pb.m.y - (above.m.box.y + above.m.box.h))
+      : pb.it.y - pb.m.y;
+    const dx = pb.it.x - pb.m.x;
+    const dw = pb.it.w - pb.m.w;
+    const dh = pb.it.h - pb.m.h;
+    // each way it differs: how it reads alone, how it reads after "differs from the mock:", and the numbers
+    const parts: {
+      alone: string;
+      within: string;
+      measured: string;
+      dir: Dir;
+      label: string;
+      amount: string;
+    }[] = [];
+    if (Math.abs(dy) > SIZE_LIMIT) {
+      const w = say(dy, 'higher', 'lower');
+      parts.push({
+        alone: `${it.label} sits ${w} than in the mock`,
+        within: `sits ${w}`,
+        measured: `${num(dy)}px from the mock's place${above ? ` below ${above.it.label}` : ''} (limit ${SIZE_LIMIT}px)`,
+        dir: dy > 0 ? 'lower' : 'higher',
+        label: dy > 0 ? 'Lower' : 'Higher',
+        amount: `${num(Math.abs(dy))}px`,
+      });
+    }
+    if (Math.abs(dx) > SIZE_LIMIT) {
+      const w = say(dx, 'further left', 'further right');
+      parts.push({
+        alone: `${it.label} sits ${w} than in the mock`,
+        within: `sits ${w}`,
+        measured: `${num(dx)}px across from the mock's place`,
+        dir: dx > 0 ? 'right' : 'left',
+        label: dx > 0 ? 'Right' : 'Left',
+        amount: `${num(Math.abs(dx))}px`,
+      });
+    }
+    if (Math.abs(dw) > SIZE_LIMIT) {
+      const w = ratio(pb.it.w, pb.m.w, 'wider', 'narrower');
+      parts.push({
+        alone: `${it.label} is ${w} than in the mock`,
+        within: `is ${w}`,
+        measured: `width ${num(pb.it.w)}px, mock ${num(pb.m.w)}px`,
+        dir: dw > 0 ? 'wider' : 'narrower',
+        label: dw > 0 ? 'Wider' : 'Narrower',
+        amount: `${num(pb.m.w)} → ${num(pb.it.w)}px`,
+      });
+    }
+    if (Math.abs(dh) > SIZE_LIMIT) {
+      const w = ratio(pb.it.h, pb.m.h, 'taller', 'shorter');
+      parts.push({
+        alone: `${it.label} is ${w} than in the mock`,
+        within: `is ${w}`,
+        measured: `height ${num(pb.it.h)}px, mock ${num(pb.m.h)}px`,
+        dir: dh > 0 ? 'taller' : 'shorter',
+        label: dh > 0 ? 'Taller' : 'Shorter',
+        amount: `${num(pb.m.h)} → ${num(pb.it.h)}px`,
+      });
+    }
+    if (it.font && m.font && it.font.size !== m.font.size) {
+      const w = ratio(it.font.size, m.font.size, 'bigger', 'smaller');
+      parts.push({
+        alone: `The text of ${it.label} is ${w} than in the mock`,
+        within: `its text is ${w}`,
+        measured: `${it.font.size}px, mock ${m.font.size}px`,
+        dir: it.font.size > m.font.size ? 'bigger' : 'smaller',
+        label: it.font.size > m.font.size ? 'Bigger' : 'Smaller',
+        amount: `${m.font.size} → ${it.font.size}px`,
+      });
+    }
+    // how it is painted: weight, font, colours, border and corners (position and size are above)
+    if (it.font && m.font && it.font.weight !== m.font.weight) {
+      const up = it.font.weight > m.font.weight;
+      parts.push({
+        alone: `The text of ${it.label} is ${up ? 'bolder' : 'lighter'} than in the mock`,
+        within: `its text is ${up ? 'bolder' : 'lighter'}`,
+        measured: `weight ${it.font.weight}, mock ${m.font.weight}`,
+        dir: up ? 'bolder' : 'lighter',
+        label: up ? 'Bolder' : 'Lighter',
+        amount: `${m.font.weight} → ${it.font.weight}`,
+      });
+    }
+    if (it.font && m.font && it.font.family !== m.font.family) {
+      parts.push({
+        alone: `The font of ${it.label} is not the mock's`,
+        within: `its font differs`,
+        measured: `${it.font.family}, mock ${m.font.family}`,
+        dir: 'font',
+        label: 'Font',
+        amount: `${m.font.family} → ${it.font.family}`,
+      });
+    }
+    if (it.font && m.font && Math.abs((it.font.spacing ?? 0) - (m.font.spacing ?? 0)) > 0.1) {
+      const wide = (it.font.spacing ?? 0) > (m.font.spacing ?? 0);
+      parts.push({
+        alone: `The letters of ${it.label} are ${wide ? 'further apart' : 'closer together'} than in the mock`,
+        within: `its letters are ${wide ? 'further apart' : 'closer together'}`,
+        measured: `letter spacing ${num(it.font.spacing ?? 0)}px, mock ${num(m.font.spacing ?? 0)}px`,
+        dir: 'spacing',
+        label: 'Letter spacing',
+        amount: `${num(m.font.spacing ?? 0)} → ${num(it.font.spacing ?? 0)}px`,
+      });
+    }
+    if (it.kind === 'icon' && it.shape && m.shape && it.shape !== m.shape) {
+      parts.push({
+        alone: `${it.label} is drawn differently from the mock's`,
+        within: `its drawing differs`,
+        measured: `a different icon from the mock's (its shapes differ)`,
+        dir: 'shape',
+        label: 'Drawing',
+        amount: 'a different icon',
+      });
+    }
+    if (it.kind === 'icon' && it.style && m.style && colourDiffers(it.style.color, m.style.color)) {
+      parts.push({
+        alone: `The colour of ${it.label} is not the mock's`,
+        within: `its colour differs`,
+        measured: `${it.style.color}, mock ${m.style.color}`,
+        dir: 'color',
+        label: 'Icon colour',
+        amount: `${hex(m.style.color)} → ${hex(it.style.color)}`,
+      });
+    }
+    if (
+      it.style &&
+      m.style &&
+      it.kind !== 'icon' &&
+      colourDiffers(it.style.color, m.style.color) &&
+      (it.font || it.kind === 'text')
+    ) {
+      parts.push({
+        alone: `The text colour of ${it.label} is not the mock's`,
+        within: `its text colour differs`,
+        measured: `${it.style.color}, mock ${m.style.color}`,
+        dir: 'color',
+        label: 'Text colour',
+        amount: `${hex(m.style.color)} → ${hex(it.style.color)}`,
+      });
+    }
+    if (it.style && m.style && colourDiffers(it.style.bg, m.style.bg)) {
+      parts.push({
+        alone: `The background of ${it.label} is not the mock's`,
+        within: `its background differs`,
+        measured: `${it.style.bg || 'none'}, mock ${m.style.bg || 'none'}`,
+        dir: 'fill',
+        label: 'Background',
+        amount: `${hex(m.style.bg)} → ${hex(it.style.bg)}`,
+      });
+    }
+    if (it.style && m.style && it.style.border !== m.style.border) {
+      const colourOnly = (b: string) => b.replace(/^[\d.]+px /, '');
+      const widthOf = (b: string) => (b ? parseFloat(b) : 0);
+      if (
+        widthOf(it.style.border) !== widthOf(m.style.border) ||
+        colourDiffers(colourOnly(it.style.border), colourOnly(m.style.border))
+      )
+        parts.push({
+          alone: `The border of ${it.label} is not the mock's`,
+          within: `its border differs`,
+          measured: `${it.style.border || 'none'}, mock ${m.style.border || 'none'}`,
+          dir: 'border',
+          label: 'Border',
+          amount: `${m.style.border ? `${widthOf(m.style.border)}px ${hex(colourOnly(m.style.border))}` : 'none'} → ${it.style.border ? `${widthOf(it.style.border)}px ${hex(colourOnly(it.style.border))}` : 'none'}`,
+        });
+    }
+    // the browser draws a radius no bigger than half the box's shorter side
+    const drawn = (r: number, b: Box) => Math.min(r, b.w / 2, b.h / 2);
+    const rIt = it.style ? drawn(it.style.radius, pb.it) : 0;
+    const rM = m.style ? drawn(m.style.radius, pb.m) : 0;
+    if (it.style && m.style && Math.abs(rIt - rM) > SIZE_LIMIT) {
+      const up = rIt > rM;
+      parts.push({
+        alone: `The corners of ${it.label} are ${up ? 'rounder' : 'squarer'} than in the mock`,
+        within: `its corners are ${up ? 'rounder' : 'squarer'}`,
+        measured: `radius ${num(rIt)}px, mock ${num(rM)}px`,
+        dir: up ? 'rounder' : 'squarer',
+        label: up ? 'Rounder' : 'Squarer',
+        amount: `${num(rM)} → ${num(rIt)}px`,
+      });
+    }
+    // one line for one item, however many ways it differs
+    const listed = parts.map(({ dir, label, amount }) => ({ dir, label, amount }));
+    if (parts.length === 1)
+      out.push({
+        ...make(it, 'matches-mock', parts[0].alone, parts[0].measured, m),
+        drift: 'differs',
+        name: it.label,
+        area: it.area,
+        look: { kind: it.kind, bold: (it.font?.weight ?? 400) >= 600 },
+        parts: listed,
+      });
+    else if (parts.length > 1)
+      out.push({
+        ...make(
+          it,
+          'matches-mock',
+          `${it.label} differs from the mock: ${parts.map((p) => p.within).join(', ')}`,
+          parts.map((p) => p.measured).join('; '),
+          m,
+        ),
+        drift: 'differs',
+        name: it.label,
+        area: it.area,
+        look: { kind: it.kind, bold: (it.font?.weight ?? 400) >= 600 },
+        parts: listed,
+      });
+  }
+  if (missing) {
+    // drift in what is there at all, counted by what each thing says: the mock and the build may
+    // tag the same thing differently, so a key is no use here. A label with fewer of it in the
+    // build is missing, with more is extra (icons all say "the icon", so they count by number).
+    const key = (i: Item) =>
+      i.explicit ? `key:${i.key}` : i.kind === 'icon' ? 'the icon' : i.label.toLowerCase();
+    const shown = (i: Item) =>
+      i.explicit
+        ? (i.key ?? i.label).replace(/#\d+$/, '')
+        : i.kind === 'icon'
+          ? 'the icon'
+          : i.label;
+    const paired = new Set<Item>(pairs.flatMap((p) => [p.it, p.m]));
+    const count = (s: Screen) => {
+      const m = new Map<string, Item[]>();
+      for (const i of s.items) {
+        // what already has its pair in the other screen was compared above: it is neither missing nor extra
+        if (i.kind === 'icon') continue;
+        if (paired.has(i)) continue;
+        // what sits inside a piece that has its pair (a chip's own words) was compared with it
+        if (
+          [...paired].some(
+            (p) =>
+              p !== i &&
+              s.items.includes(p) &&
+              !p.key?.startsWith('the component') &&
+              (p.box.w > i.box.w + 1 || p.box.h > i.box.h + 1) &&
+              i.box.x >= p.box.x - 0.5 &&
+              i.box.y >= p.box.y - 0.5 &&
+              i.box.x + i.box.w <= p.box.x + p.box.w + 0.5 &&
+              i.box.y + i.box.h <= p.box.y + p.box.h + 0.5,
+          )
+        )
+          continue;
+        // a wrapper named only by its tag or class ("the inline-flex") is the page's plumbing, not a thing to compare
+        if (
+          !i.explicit &&
+          (i.kind === 'box' || (/^(the |a box)/.test(i.label) && i.kind !== 'image'))
+        )
+          continue;
+        // a control that holds two or more other things is named by what is in it ("Sort A→Z"): its parts are compared
+        const inside = s.items.filter(
+          (o) =>
+            o !== i &&
+            o.kind !== 'box' &&
+            o.box.x >= i.box.x - 0.5 &&
+            o.box.y >= i.box.y - 0.5 &&
+            o.box.x + o.box.w <= i.box.x + i.box.w + 0.5 &&
+            o.box.y + o.box.h <= i.box.y + i.box.h + 0.5,
+        );
+        if (!i.explicit && i.kind === 'control' && inside.length >= 2) continue;
+        // an icon is named for what it sits in ("the icon in Strategy"): count icons as icons
+        // a heading the page draws in capitals is the same words as the mock's lower case
+        const name = key(i);
+        m.set(name, [...(m.get(name) ?? []), i]);
+      }
+      return m;
+    };
+    const ours = count(build);
+    const mine = count(mock);
+    // an icon is counted inside the control it sits in (the Time pill's infinity mark is the Time pill's), by that control's pair
+    const holder = (i: Item, s: Screen, side: 'it' | 'm') => {
+      let best: number | undefined;
+      let area = Infinity;
+      pairs.forEach((p, n) => {
+        const c = p[side];
+        if (c === i || c.kind === 'icon' || !s.items.includes(c)) return;
+        const within =
+          i.box.x >= c.box.x - 0.5 &&
+          i.box.y >= c.box.y - 0.5 &&
+          i.box.x + i.box.w <= c.box.x + c.box.w + 0.5 &&
+          i.box.y + i.box.h <= c.box.y + c.box.h + 0.5;
+        if (within && c.box.w * c.box.h < area) {
+          area = c.box.w * c.box.h;
+          best = n;
+        }
+      });
+      return best === undefined ? 'none' : String(best);
+    };
+    const iconsBy = (s: Screen, side: 'it' | 'm') => {
+      const m = new Map<string, Item[]>();
+      for (const i of s.items.filter((x) => x.kind === 'icon')) {
+        const k = holder(i, s, side);
+        m.set(k, [...(m.get(k) ?? []), i]);
+      }
+      return m;
+    };
+    const iconsOurs = iconsBy(build, 'it');
+    const iconsMine = iconsBy(mock, 'm');
+    for (const [k, list] of iconsMine) {
+      const have = (iconsOurs.get(k) ?? []).length;
+      for (const gone of list.slice(have))
+        out.push({
+          ...make(
+            gone,
+            'matches-mock',
+            `${gone.label} is in the mock but missing from the build`,
+            `the mock has ${list.length} here, the build ${have}; it is at ${num(gone.box.x)},${num(gone.box.y)} in the mock`,
+            gone,
+          ),
+          drift: 'missing',
+          name: gone.label,
+        });
+    }
+    for (const [k, list] of iconsOurs) {
+      const had = (iconsMine.get(k) ?? []).length;
+      for (const extra of list.slice(had))
+        out.push({
+          ...make(
+            extra,
+            'matches-mock',
+            `${extra.label} is in the build but not in the mock`,
+            `the build has ${list.length} here, the mock ${had}`,
+          ),
+          drift: 'extra',
+          name: extra.label,
+        });
+    }
+    for (const list of mine.values()) {
+      const label = shown(list[0]);
+      const have = (ours.get(key(list[0])) ?? []).length;
+      if (list.length > have)
+        out.push({
+          ...make(
+            list[have],
+            'matches-mock',
+            have === 0
+              ? `${label} is in the mock but missing from the build`
+              : `${list.length - have} of ${list.length} ${label} in the mock are missing from the build`,
+            `the mock has ${list.length}, the build ${have}; the first missing one is at ${num(list[have].box.x)},${num(list[have].box.y)} in the mock`,
+            list[have],
+          ),
+          drift: 'missing',
+          name: have === 0 ? label : `${list.length - have} of ${list.length} ${label}`,
+        });
+    }
+    for (const list of ours.values()) {
+      const label = shown(list[0]);
+      const had = (mine.get(key(list[0])) ?? []).length;
+      if (list.length > had)
+        out.push({
+          ...make(
+            list[had],
+            'matches-mock',
+            had === 0
+              ? `${label} is in the build but not in the mock`
+              : `${list.length - had} more ${label} in the build than in the mock`,
+            `the build has ${list.length}, the mock ${had}; the first extra one is at ${num(list[had].box.x)},${num(list[had].box.y)}`,
+          ),
+          drift: 'extra',
+          name: had === 0 ? label : `${list.length - had} more ${label}`,
+        });
+    }
+  }
+  return out;
+}
+
+/** One kind of check and how many of it ran, in words a person can read. */
+export type Check = {
+  label: string;
+  /** the checks in plain steps, for the hover */
+  steps: string[];
+  /** one sentence, for the lint's own output */
+  what: string;
+  n: number;
+  /** how many of the n passed, once the failures are taken off (the review page fills it in) */
+  pass?: number;
+  /** what failed under it, by name */
+  failed?: string[];
+  /** the same failures as words for the hover: each piece named, the missing and the extra counted */
+  failedText?: string;
+  /** each rule of the check, in order, with the pieces that failed it (the review page fills it in) */
+  rules?: { text: string; failedText?: string }[];
+};
+
+/** The check a rule belongs to, as the review page lists them. */
+export const CHECK_OF: Record<string, string> = {
+  centred: 'Centring',
+  aligned: 'Alignment',
+  'same-edges': 'Alignment',
+  'between-neighbours': 'Alignment',
+  'label-field': 'Alignment',
+  'same-size': 'Same size',
+  'same-gaps': 'Same size',
+  alike: 'Same size',
+  'placed-alike': 'Alignment',
+  'icon-size': 'Same size',
+  'text-sizes': 'Text sizes',
+  'tap-area': 'Tap areas',
+  'big-control': 'Tap areas',
+  'on-screen': 'On screen',
+  padded: 'Padding',
+  'text-clipped': 'Readable',
+  'hidden-part': 'Readable',
+  buried: 'On screen',
+  contrast: 'Readable',
+  overlapping: 'Readable',
+  'long-name': 'Readable',
+  components: 'Readable',
+  'matches-mock': 'Matches the mock',
+  'mock-edit': 'Matches the mock',
+};
+
+export const STEPS: Record<string, string[]> = {
+  Centring: [
+    'Measure the drawn pixels of the icon, label or number',
+    'Find the middle of its button or row',
+    'Pass when the two are within half a pixel',
+  ],
+  'Same size': [
+    'Find things made to look alike, such as chips or list rows',
+    'Compare their widths and heights',
+    'Compare the gaps between them',
+  ],
+  Alignment: [
+    'Find columns and rows of things',
+    'A column shares one left edge',
+    'A row shares one middle line',
+  ],
+  'Text sizes': [
+    'Collect every text size on the screen',
+    'They must come from one scale',
+    'No one-off sizes',
+  ],
+  'Tap areas': [
+    'Find every button, link and switch',
+    'Measure the area that answers a tap',
+    'Pass at 44px or more, however small it is drawn',
+  ],
+  Padding: [
+    'Find cards and rows with a fill or border',
+    'Measure the gap from the content to each edge',
+    'Pass at 6px or more, or even on both sides',
+  ],
+  Readable: [
+    'Find text that a box cuts short, or a piece partly hidden',
+    'Measure the text colour against the colour behind it',
+    'Pass at 4.5 to 1 (3 to 1 for large text), and no two buttons on top of each other',
+  ],
+  'On screen': ['Find everything drawn', 'Nothing is cut off by the screen edge'],
+  'Matches the mock': [
+    'Place: where it sits',
+    'Size: width and height',
+    'Text: size and weight',
+    'Look: colours and corners',
+  ],
+};
+
+/**
+ * What `lint` checked on a screen, kind by kind. With `within`, only the items that sit inside that
+ * box (a component of the screen).
+ */
+export function checksOf(screen: Screen, within?: Box, only?: string): Check[] {
+  const items = only
+    ? screen.items.filter((i) => i.id === only || i.container === only)
+    : within
+      ? screen.items.filter(
+          (i) =>
+            i.box.x >= within.x - 0.5 &&
+            i.box.y >= within.y - 0.5 &&
+            i.box.x + i.box.w <= within.x + within.w + 0.5 &&
+            i.box.y + i.box.h <= within.y + within.h + 0.5,
+        )
+      : screen.items;
+  const grouped = (key: (i: Item) => string | undefined) =>
+    groups(items, key).reduce((n, g) => n + g.length, 0);
+  return [
+    {
+      label: 'Centring',
+      steps: STEPS['Centring'],
+      what: 'Icons, labels and numbers are measured on their drawn pixels, not their box, and must sit within half a pixel of the middle of their button or row.',
+      n: items.filter((i) => i.ink && i.centres && i.container).length,
+    },
+    {
+      label: 'Same size',
+      steps: STEPS['Same size'],
+      what: 'Things made to look alike (a row of chips, the rows of a list) must be the same width and height, with the same gap between each.',
+      n: grouped((i) => i.group) * 2,
+    },
+    {
+      label: 'Alignment',
+      steps: STEPS['Alignment'],
+      what: 'A column of things must share one left edge, and a row of things must share one middle line.',
+      n: grouped((i) => i.stack) * 2,
+    },
+    {
+      label: 'Text sizes',
+      steps: STEPS['Text sizes'],
+      what: 'Text uses only a few sizes from one scale (title, body, subtext), never a one-off size.',
+      n: items.filter((i) => i.font).length,
+    },
+    {
+      label: 'Tap areas',
+      steps: STEPS['Tap areas'],
+      what: 'Every button, link and switch answers a tap on at least 44px, even when it is drawn smaller.',
+      n: items.filter((i) => i.kind === 'control').length,
+    },
+    {
+      label: 'Padding',
+      steps: STEPS['Padding'],
+      what: 'A card or row leaves room inside it: its content sits at least 6px from each edge, or evenly spaced.',
+      n: items.filter((i) => i.kind === 'box' && i.paint).length,
+    },
+    {
+      label: 'On screen',
+      steps: STEPS['On screen'],
+      what: 'Nothing is cut off by, or runs past, the edge of the screen.',
+      n: items.length,
+    },
+  ];
+}
+
+/** How many individual checks `lint` ran on a screen, so a list can say how many passed. */
+export const checkCount = (screen: Screen): number => checksOf(screen).reduce((n, c) => n + c.n, 0);
 
 /**
  * Every finding for a measured build (and its mock), derived from the screens: severity comes only
  * from the `data-lint-ok` marks the items carry, so a result file can't talk a finding away.
  */
-export function findingsOf(build: Screen, mock?: Screen, scale?: readonly number[]): Finding[] {
+/** A matches-mock sentence read the other way round: what it calls the build is the mock, and the mock is main. */
+const aboutMock = (text: string): string =>
+  text
+    .replace(/\bthe mock\b/g, '\u0000')
+    .replace(/\bthe build\b/g, 'the mock')
+    .replace(/\u0000/g, 'main');
+
+/**
+ * The mock is the running app with only the feature changed (ci#250): compared with a snapshot of
+ * main, whatever lies outside the feature's regions must be the same. A difference there is an edit
+ * the mock should not have made, and it is the mock's to undo, not the build's to follow.
+ *
+ * @param mock the mock's screen, whose feature regions say what may differ
+ * @param main the same state of the app as main has it
+ */
+export function mockEdits(mock: Screen, main: Screen, build?: Screen): Finding[] {
+  if (!mock.features?.length) return [];
+  // where the feature is: the mock's regions and the build's (a piece of main they cover and the mock does not show at
+  // all is hidden by the feature, not removed), and in main the regions the state names there (`mainFeature`)
+  const drawn = [...mock.features, ...(build?.features ?? [])];
+  const mockOutside = mock.items.filter((i) => !touchesFeature({ ...mock, features: drawn }, i));
+  const outside = (s: Screen): Item[] =>
+    s.items.filter((i) => {
+      if (s === main)
+        return !(
+          (!!main.features?.length && touchesFeature({ ...s, features: main.features }, i)) ||
+          (!pairOf(mockOutside, i) && touchesFeature({ ...s, features: drawn }, i))
+        );
+      return !touchesFeature({ ...s, features: drawn }, i);
+    });
+  // a mock is a frame of main's page: what main shows below the mock's last piece is cut off, not removed
+  const frameEnd = Math.max(0, ...mock.items.map((i) => i.box.y + i.box.h));
+  const there = outside(main).filter((i) => i.box.y < frameEnd);
+  // the feature reflows what lies round it (a taller toolbar pushes the table down), so a piece's place and size are
+  // not compared: what the mock may not change outside the feature is a piece's look, its words, and its being there
+  const settled = outside(mock).map((i) => {
+    const m = pairOf(there, i);
+    return m ? { ...i, box: m.box, ink: m.ink, tap: m.tap } : i;
+  });
+  return matchesMock(
+    { ...main, features: undefined, marked: false, tops: undefined, items: there },
+    { ...mock, features: undefined, marked: false, tops: undefined, items: settled },
+    true,
+  ).map((f) => ({
+    ...f,
+    rule: 'mock-edit' as const,
+    side: 'mock' as const,
+    // main was compared as the reference and the mock as the piece under test: said the way the page reads
+    title: `${aboutMock(f.title)} (outside the feature, where the mock must be main as it is)`,
+    measured: aboutMock(f.measured),
+  }));
+}
+
+export function findingsOf(
+  build: Screen,
+  mock?: Screen,
+  scale?: readonly number[],
+  drift = false,
+  main?: Screen,
+): Finding[] {
   return [
     ...lint(build, scale),
-    ...(mock ? [...lint(mock, scale, 'mock'), ...matchesMock(mock, build)] : []),
+    ...(mock
+      ? [
+          ...lint(mock, scale, 'mock'),
+          ...matchesMock(mock, build, drift),
+          ...(main ? mockEdits(mock, main, build) : []),
+        ]
+      : []),
   ];
 }

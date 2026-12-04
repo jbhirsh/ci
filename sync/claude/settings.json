@@ -10,6 +10,16 @@
             "command": "l=\"$HOME/.claude/rules/jbhirsh-ci.md\"; [ -e \"$l\" ] || exit 0; f=\"$(dirname \"$(readlink -f \"$l\")\")/../pr-template/hook.ts\"; [ -f \"$f\" ] || exit 0; exec node \"$f\""
           }
         ]
+      },
+      {
+        "matcher": "Artifact",
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 60,
+            "command": "l=\"$HOME/.claude/rules/jbhirsh-ci.md\"; [ -e \"$l\" ] || exit 0; f=\"$(dirname \"$(readlink -f \"$l\")\")/../visual-review/layout-lint/gate-hook.ts\"; [ -f \"$f\" ] || exit 0; exec node \"$f\""
+          }
+        ]
       }
     ]
   }

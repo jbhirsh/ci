@@ -148,9 +148,51 @@ Every new feature request, in this order:
        node <ci clone>/visual-review/layout-lint/cli.ts page <dir> --title "<screen>"
        ```
 
-       A finding fails until it is fixed or marked `data-lint-ok="rule: reason"` in the code.
-       `page` writes the review page (`<dir>/index.html`): publish it with the Artifact tool,
-       its pictures as `files`, in place of a page of raw pixel diffs. The page's Done button
+       A finding fails until it is fixed or marked `data-lint-ok="rule: reason"` in the code, and
+       that mark is allowed only when the owner has approved that specific exception (quote their
+       approval in the reason); the review page lists every override as a warning for them. Five
+       text sizes is the most a screen may use, and exactly five is a warning (a phone reads
+       best with four).
+       A group of pieces is named on the review page from the nearest `data-lint-name="…"`, aria-label or
+       short heading before it: put `data-lint-name` on the container of a repeated piece (a chip grid)
+       to give it a better name. Put the same `data-lint-key="name"` on the same piece in the mock and in the build (a switch's
+       track and thumb, say): the lint pairs those by name, whatever their tags, and reports one that
+       is in only one of them. A piece with no name is plumbing and is not compared.
+       A `data-lint-name` or `data-lint-key` over 30 characters is a warning on the page: keep names short.
+       A mock starts from main's own page, never a drawn one: `cli.ts snapshot --url <main's running app>
+--out mock.html` freezes its html in the state under review, and only the feature is edited
+       in it. Name main's running address as the state's `main` in `states.json` (a state with a
+       mock and no `main` is refused): the lint holds the mock to main everywhere outside the
+       feature's regions, and a difference there fails as an edit the mock must undo. The feature's
+       selectors must match in the mock and in the build, or the page is refused. Everything the feature adds
+       to the app's html, against main's (each control and text by role and name, hidden menus
+       included, read from the DOM of every state that names a `main`), must appear in some state's
+       measured items: `cli.ts run` (or `cli.ts coverage states.json`) fails `coverage: "<name>" is
+new in the build … add a state that opens it`, and `page` is refused until none is left. A
+       name no screen can show goes in the manifest's `coverageNotShown` with its reason. Build the mock and
+       the build with semantic html (roles, aria-labels, headings): the page's component names come
+       from them, and a piece with no name fails the lint. Whoever owns the mock or the build fixes
+       what the lint finds there, and an owner's comment on the page that no rule caught is a rule to
+       add (`round`), not only a fix.
+       Mark each region of the feature under review `data-lint-feature="name"` (or give the state `feature: [css selectors]` in `states.json`) so the page can outline where it is.
+       A mock of one component (a panel, a sheet) names it: `scope` in the build and `mockScope` in the mock are
+       css selectors, and both pictures are cut to that component; a mock much smaller than its build with
+       no scope fails. For more than one state, list them in a `states.json` and run the three passes (every
+       mock, every build, each against its build, with items missing or extra counted as drift)
+       with `cli.ts run states.json`; `--only <state>` runs one again and `--watch` runs a state
+       again as its local files change. `page` writes the page only when the passes it feeds are
+       clean and current.
+       The account is capped at 200 artifact publishes a day, so publish a review page once
+       for each round of the owner's feedback: while she comments, change and publish nothing;
+       when she presses Done, run `cli.ts round <dir> --comments comments.json --threads <n>`
+       (each comment classified as an existing rule's miss, a new rule, or not a rule), fix
+       everything, run again and publish once. A hook on the Artifact tool holds a second
+       publish in the same round and logs every publish to
+       `/mnt/project-files/logs/artifact-publishes.log`.
+       `page` writes the review page (`<dir>/index.html`) and then lints that page itself at
+       402px and 1470px, printing the result (any other artifact is linted the same way before
+       it is published): publish it with the Artifact tool, its pictures as `files`, in place
+       of a page of raw pixel diffs. The hook holds a page edited after that lint. The page's Done button
        needs the `db` and `comments` capabilities when published. `--mock` is one screen at
        phone size, never the 2 by 2 options page.
 

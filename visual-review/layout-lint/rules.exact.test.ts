@@ -114,8 +114,8 @@ describe('aligned, exactly', () => {
 
   it('takes the middle one of an unsorted row as the line', () => {
     const fs = aligned(screen([at('a', 30), at('b', 10), at('c', 20)]));
-    expect(fs.map((f) => f.item)).toEqual(['a', 'b']);
-    expect(titles(fs)).toEqual([
+    expect(fs.map((f) => f.item).sort()).toEqual(['a', 'b']);
+    expect(titles(fs).sort()).toEqual([
       'a is far lower than the others beside it',
       'b is far higher than the others beside it',
     ]);
@@ -127,10 +127,25 @@ describe('aligned, exactly', () => {
     expect(aligned(screen([at('a', 20), at('b', 20), other, noCentres]))).toEqual([]);
   });
 
-  it('flags only the item on another line, not the row it left', () => {
+  it('judges each line of one container on its own, and does not hold a lone line to the others', () => {
+    // a and b are a row 2px apart; c is another line, alone: it has no row to be held to
     expect(aligned(screen([at('a', 20), at('b', 22), at('c', 200)])).map((f) => f.item)).toEqual([
-      'c',
+      'a',
     ]);
+    expect(
+      aligned(screen([at('a', 20), at('b', 20), at('c', 200), at('d', 203)])).map((f) => f.item),
+    ).toEqual(['c']);
+  });
+
+  it('does not hold a full stop or a dash to the middle of the words it sits among', () => {
+    const word = at('w', 20);
+    const dot = at('dot', 28, { ink: { x: 0, y: 26, w: 2, h: 2 } });
+    expect(aligned(screen([word, at('v', 20), dot]))).toEqual([]);
+  });
+
+  it('keeps an item half the height of the tallest in its row', () => {
+    const half = at('half', 25, { ink: { x: 0, y: 20, w: 10, h: 10 } });
+    expect(aligned(screen([at('a', 20), at('b', 20), half])).map((f) => f.item)).toEqual(['half']);
   });
 });
 
@@ -261,7 +276,7 @@ describe('text-sizes, exactly', () => {
 
   it('allows five sizes, and judges each text against a given scale', () => {
     const five = [24, 20, 16, 14, 13].map((s) => text(`t${s}`, s));
-    expect(textSizes(screen(five))).toEqual([]);
+    expect(textSizes(screen(five)).every((f) => f.severity === 'warning')).toBe(true);
     const fs = textSizes(screen([text('a', 12), text('b', 13)]), [10, 13]);
     expect(titles(fs)).toEqual(["a is in a text size the scale doesn't have"]);
     expect(fs[0].measured).toBe('12px, the scale is 10, 13px');
@@ -379,28 +394,28 @@ describe('matches-mock, exactly', () => {
     const build = screen([keyed('a', 1.5, 0, 150, 80, { font: { size: 18 } as Item['font'] })]);
     const fs = matchesMock(mock, build);
     expect(titles(fs)).toEqual([
-      'a sits a little further right than in the mock',
-      'a is about 1.5 times wider than in the mock',
-      'a is about 2 times taller than in the mock',
-      'The text of a is about 1.5 times bigger than in the mock',
+      'a differs from the mock: sits a little further right, is about 1.5 times wider, is about 2 times taller, its text is about 1.5 times bigger',
     ]);
     expect(fs.map((f) => f.measured)).toEqual([
-      "1.5px across from the mock's place",
-      'width 150px, mock 100px',
-      'height 80px, mock 40px',
-      '18px, mock 12px',
+      "1.5px across from the mock's place; width 150px, mock 100px; height 80px, mock 40px; 18px, mock 12px",
     ]);
     expect(fs.every((f) => f.other === 'a')).toBe(true);
+    // the same finding, as one entry for each way it differs, with its amount for a hover
+    expect(fs[0].drift).toBe('differs');
+    expect(fs[0].name).toBe('a');
+    expect(fs[0].parts).toEqual([
+      { dir: 'right', label: 'Right', amount: '1.5px' },
+      { dir: 'wider', label: 'Wider', amount: '100 → 150px' },
+      { dir: 'taller', label: 'Taller', amount: '40 → 80px' },
+      { dir: 'bigger', label: 'Bigger', amount: '12 → 18px' },
+    ]);
   });
 
   it('words an item to the left, narrower, shorter or smaller', () => {
     const mock = screen([keyed('a', 10, 0, 100, 40, { font: { size: 12 } as Item['font'] })]);
     const build = screen([keyed('a', 0, 0, 50, 20, { font: { size: 6 } as Item['font'] })]);
     expect(titles(matchesMock(mock, build))).toEqual([
-      'a sits far further left than in the mock',
-      'a is about 2 times narrower than in the mock',
-      'a is about 2 times shorter than in the mock',
-      'The text of a is about 2 times smaller than in the mock',
+      'a differs from the mock: sits far further left, is about 2 times narrower, is about 2 times shorter, its text is about 2 times smaller',
     ]);
   });
 

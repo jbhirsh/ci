@@ -19,8 +19,12 @@ export type LintResult = {
   scale?: number[];
   build: Screen;
   mock?: Screen;
+  /** main's own screen in the same state: what the mock is held to outside the feature */
+  main?: Screen;
   buildFile: string;
   mockFile?: string;
+  /** a `run` result: items missing from or extra in the build count as drift too (off in older results) */
+  drift?: boolean;
 };
 
 const finite = (n: unknown) => typeof n === 'number' && Number.isFinite(n);
@@ -69,9 +73,15 @@ export function readResult(file: string): LintResult {
   const bad = (what: string) =>
     new Error(`${file} is not a layout lint result (${what}): run the lint to write one`);
   if (!v || typeof v.name !== 'string' || !/^[\w-]+$/.test(v.name)) throw bad('name');
-  if (!screenOk(v.build) || (v.mock !== undefined && !screenOk(v.mock))) throw bad('screen');
+  if (
+    !screenOk(v.build) ||
+    (v.mock !== undefined && !screenOk(v.mock)) ||
+    (v.main !== undefined && !screenOk(v.main))
+  )
+    throw bad('screen');
   if (!fileOk(v.buildFile) || (v.mockFile !== undefined && !fileOk(v.mockFile)))
     throw bad('picture');
+  if (v.drift !== undefined && typeof v.drift !== 'boolean') throw bad('drift');
   if (v.scale !== undefined && !(Array.isArray(v.scale) && v.scale.every(finite)))
     throw bad('scale');
   return {
@@ -82,4 +92,5 @@ export function readResult(file: string): LintResult {
 }
 
 /** The result's findings, derived from its screens. */
-export const findingsFor = (r: LintResult): Finding[] => findingsOf(r.build, r.mock, r.scale);
+export const findingsFor = (r: LintResult): Finding[] =>
+  findingsOf(r.build, r.mock, r.scale, r.drift === true, r.main);
