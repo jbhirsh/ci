@@ -119,8 +119,10 @@ jobs:
           repository: jbhirsh/${{ matrix.app }}
           ref: main
           path: app
-          # The scope and audit tools read the app's history.
-          fetch-depth: 0
+          # The self-tests read the files (`git ls-files`) and one step of
+          # mutation's reads the last commit against its parent (HEAD^), so two commits
+          # are enough: with none behind it that step skips, and nothing else looks back.
+          fetch-depth: 2
       - uses: actions/setup-node@v7
         with:
           node-version: 24
