@@ -427,6 +427,43 @@ step reviews on its own. A single PR, or PRs that don't depend on each other, do
   checks by job name, so a renamed job is no longer required, and a new one isn't until the
   rule names it; meanwhile bots' PRs auto-merge without it. Update the rule in the same PR.
 
+## Data (Turso)
+
+BoardGames and fog-and-frontier keep their data in Turso (libSQL). Each app's `CLAUDE.md` holds
+its exact hosts and its own data traps; these rules are the same in both.
+
+- **Read and edit data directly; change the shape only in code.** A table, column or index
+  changes through the app's own migration or schema code, never a statement sent from a
+  session.
+- **No token, ever.** The cloud environment holds the Turso tokens as network secrets. Send
+  the request with **no `Authorization` header**; the proxy adds it. Never ask for, look for,
+  print or save a token.
+- **The request:**
+
+  ```sh
+  curl -s -X POST "https://<host>/v2/pipeline" \
+    -H "Content-Type: application/json" \
+    -d '{"requests":[{"type":"execute","stmt":{"sql":"SELECT 1"}},{"type":"close"}]}'
+  ```
+
+  An argument is typed (`{"type":"text","value":"x"}`, an integer's value a string). Each host
+  is exact, as a wildcard doesn't match. The token reads, adds and updates, with no deletes or
+  schema changes, and expires about every 30 days: when a request is refused as unauthorized,
+  tell the owner.
+
+- **Preview first.** Try an edit on preview. Ask the owner before changing anything visitors
+  see on production, and reply with the old values of every row you change so it can be
+  reversed. Every PR's preview shares one database, so never change what its smoke check
+  needs.
+- **Reads check production too**: it can hold rows preview lacks.
+- **Read the row first**, and keep related columns in step (a text value with its min and max).
+- **Never read or print `auth_*` rows** (sessions, tokens, passkeys), though the token allows
+  it.
+- **Never delete a record this way**: the app's own Delete or Remove also removes what hangs
+  off it (files, reviews, photos).
+- **A session started before the secrets existed can't reach the database**: start a new one.
+- **sift has no database.**
+
 ## Docs
 
 Put each line where the person who needs it reads it, when they need it:
