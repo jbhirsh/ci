@@ -16,13 +16,23 @@ what to do without a label explaining it. The owner's own words shaped this (ci#
 - **Say it once.** A label, name or value is not repeated where it is already shown above or
   beside it (a heading and a button saying the same thing, a title repeated in a row's
   summary). Cut the second one.
-- **Few styles.** At most 3 text sizes in view, 2 weights, one accent colour. Variety comes
-  from space and scale, not extra decoration.
+- **Few styles.** At most 5 text sizes on a page (see "One type scale" below), 2 weights, one
+  accent colour. Variety comes from space and scale, not extra decoration.
 - **Progressive detail.** Show the summary first; put the rest behind a tap (a sheet, a fold,
   a detail page).
 
 ## 2. Intuitive
 
+- **No explanation text.** If a screen needs a sentence or a hint to be understood, redesign
+  it: a clearer control, icon, order or grouping, not more words. Test: a first-time user gets
+  it with every help line, caption and tooltip removed.
+- **One obvious next step.** Each screen has one most prominent action; everything else is
+  quieter.
+- **Labels are nouns or verbs only.** "Players", "Add game": no sentences.
+- **State shows on the control itself**: a toggle's position, a filled chip, a check mark,
+  never a line saying what is on.
+- **Empty states are one icon and one action**, not a paragraph.
+- **Errors sit beside what failed**, in a few words.
 - **Familiar patterns.** Lists scroll, tabs switch views, sheets slide up, back goes back. Do
   not invent a gesture when a standard one fits.
 - **The right control for the job.** Use the control people already know for the action: a date
@@ -59,7 +69,35 @@ what to do without a label explaining it. The owner's own words shaped this (ci#
 - **Motion with purpose.** Short (150 to 250 ms) transitions that explain a change, such as a
   sheet rising; none that only decorate.
 
-## 4. Layout checks
+## 4. Patterns the owner likes
+
+Reuse these before inventing a new way (jbhirsh/ci#211's thread, and the box art and keyword
+redesigns in BoardGames). Apple-like: beautiful, simple, intuitive, smooth.
+
+- **The look is Apple-like.** Calm, soft and smooth: generous but even spacing, restrained
+  colour from the app's tokens, gentle motion. Review pages, findings pages and other tooling
+  are held to it too, in the app's own tokens and style, not utilitarian.
+- **Minimal text, icons over words.** An icon with a short label; a notice is one short line;
+  a check or step is one line each.
+- **Rows that open sheets.** A settings-style list: each row shows its label and current value,
+  and a tap opens a sheet to change it (BoardGames' box art form, option B). No inline forms
+  stacked on the screen.
+- **Chips in labelled groups.** A set of tags or keywords is chips under a small group label,
+  in aligned equal columns, not one long wrapped run. Use it wherever such a set appears in
+  the app, so it looks the same everywhere.
+- **One type scale.** A heading, a body and a caption, plus up to two more steps from the
+  app's one scale (BoardGames: 12, 14, 16, 22 and 30px); big display type is a step of that
+  scale, never an off-scale size. At most 5 sizes on a page; at exactly 5, flag it (a phone
+  may want 4).
+- **Small look, big target.** A visible control is small (24 to 32px) with an invisible 44px
+  tap area, never a 44px slab.
+- **A mockup of anything GitHub renders** (an issue, a Plan comment, a PR description, a bot
+  comment) shows exactly how GitHub renders it, in its Markdown limits, not fancy HTML. No
+  labels that state the obvious ("phone", "light").
+- **Same thing, same look.** One component looks and measures the same on every screen and
+  for every item (a badge, a chip, a row, a score pad's frame).
+
+## 5. Layout checks
 
 Run these on every mockup before showing it, and on every UI change in a review. They catch
 what has gone wrong before.
@@ -77,7 +115,7 @@ what has gone wrong before.
 - **Check at both sizes.** Look at the phone and the desktop before showing anything; at the
   widest and narrowest text, nothing clips, wraps badly or collides.
 
-## 5. Works for everyone
+## 6. Works for everyone
 
 - **Phone first.** Design at 402px with 44px touch targets and the main action within a
   thumb's reach, then widen.
@@ -86,7 +124,7 @@ what has gone wrong before.
 - **Contrast and size.** AA contrast in both themes, text that scales, and never colour alone
   to carry meaning.
 
-## 6. What every mockup shows
+## 7. What every mockup shows
 
 - Dark mode, shown on the phone by default.
 - **Built from the real screen, run locally.** Always build and run the app locally first,
@@ -150,10 +188,14 @@ what has gone wrong before.
      height, so their tops and bottoms line up and nothing hangs off one; the frame's radius,
      border, top inset (44px) and bottom inset (34px) are the same on every phone and every
      page.
-  8. **Three text sizes.** A title, a body, a caption, in two weights.
-     Fix and measure again until each number holds; the reviewer agent repeats the
+  8. **One type scale.** A heading, a body, a caption (more only from the scale in section 4), in two
+     weights. Fix and measure again until each number holds; the reviewer agent repeats the
      measurement.
-- Desktop, light and other views in a fold, not in the lead.
+- Desktop, light and other views in a fold, not in the lead. On a review page every fold
+  starts closed.
+- **Motion is shown as a GIF** that steps through the taps one at a time, with a visible
+  pointer and a red ripple on each tap.
+- **Zoom closes on a tap** on the picture: no +, - or X buttons.
 
 ## Per-app notes
 
