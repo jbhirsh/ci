@@ -21,51 +21,18 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { launch, runSteps } from './capture.ts';
 import type { Browser } from './capture.ts';
+import { INVENTORY, inventoryKey, taken } from './inventory.ts';
+import type { Entry } from './inventory.ts';
 import { limited } from './limit.ts';
+
+export type { Entry } from './inventory.ts';
+export { INVENTORY } from './inventory.ts';
 import { readResult } from './result.ts';
 import { addressOf } from './state.ts';
 import type { Manifest } from './run.ts';
 
-export type Entry = { role: string; name: string };
 type Size = { width: number; height: number };
 export type Coverage = { failures: string[]; checked: number };
-
-/** Run in the page: every accessible role and name, and the page's text, hidden or not. */
-export const INVENTORY = `(() => {
-  const out = [];
-  const clean = (s) => (s || '').replace(/\\s+/g, ' ').trim().slice(0, 120);
-  const NAMED_BY_TEXT = new Set(['button', 'link', 'option', 'heading', 'radio', 'checkbox', 'tab', 'menuitem', 'menuitemradio', 'menuitemcheckbox', 'switch', 'summary']);
-  const IMPLICIT = { button: 'button', summary: 'summary', select: 'combobox', textarea: 'textbox', option: 'option', h1: 'heading', h2: 'heading', h3: 'heading', h4: 'heading', h5: 'heading', h6: 'heading' };
-  const roleOf = (el) => {
-    const r = el.getAttribute('role');
-    if (r) return r.split(' ')[0];
-    const t = el.tagName.toLowerCase();
-    if (t === 'a') return el.hasAttribute('href') ? 'link' : '';
-    if (t === 'input') { const ty = (el.getAttribute('type') || 'text').toLowerCase(); return ty === 'checkbox' || ty === 'radio' ? ty : ty === 'button' || ty === 'submit' ? 'button' : 'textbox'; }
-    return IMPLICIT[t] || (el.hasAttribute('data-dd') ? 'menu' : '');
-  };
-  const nameOf = (el, role) => {
-    const al = el.getAttribute('aria-label');
-    if (al) return clean(al);
-    const lb = el.getAttribute('aria-labelledby');
-    if (lb) return clean(lb.split(' ').map((i) => (document.getElementById(i) || {}).textContent || '').join(' '));
-    const t = el.tagName.toLowerCase();
-    if (t === 'input' || t === 'textarea' || t === 'select') {
-      const l = el.id && document.querySelector('label[for="' + CSS.escape(el.id) + '"]');
-      return clean(el.getAttribute('placeholder') || (l && l.textContent) || (el.closest('label') || {}).textContent || el.getAttribute('title'));
-    }
-    if (NAMED_BY_TEXT.has(role)) return clean(el.textContent) || clean(el.getAttribute('title'));
-    return clean(el.getAttribute('data-dd') || el.getAttribute('title'));
-  };
-  for (const el of document.body.querySelectorAll('*')) {
-    if (el.closest('script,style,template,noscript,svg')) continue;
-    const role = roleOf(el);
-    if (role) { const name = nameOf(el, role); if (name) out.push({ role, name }); }
-    const own = clean([...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(' '));
-    if (own) out.push({ role: 'text', name: own });
-  }
-  return out;
-})()`;
 
 /** A name as compared: its words only, lower case, so "Time: Any" holds "time" and "Filters · 3" is "Filters 3". */
 export const norm = (s: string): string =>
@@ -344,10 +311,12 @@ export async function checkCoverage(
     s: Size,
     lenient = false,
   ) => {
-    const key = JSON.stringify([url, steps, s.width, s.height, lenient]);
+    const key = inventoryKey(addressOf(url), steps, s.width, s.height, lenient);
     if (seen.has(key)) return;
     seen.add(key);
-    into.push(...(await inventory(open, url, steps, s.width, s.height, lenient)));
+    // read while `run` captured the state, when it did (inventory.ts)
+    const got = taken.get(key);
+    into.push(...(got ?? (await inventory(open, url, steps, s.width, s.height, lenient))));
   };
   await Promise.all(
     withMain.flatMap((s) => {

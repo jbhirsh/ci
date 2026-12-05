@@ -11,10 +11,221 @@
 // labelled with how many differences it covers), under an iOS / Desktop toggle when the states say their platform.
 // No template literals here: the script is a String.raw template.
 
+/** What the crop boxes need: the air round a piece, and the smallest crop. */
+export const CROP = { PAD: 9, MIN_W: 150, MIN_H: 64 };
+
+/**
+ * The crop of one piece (`regionOf`), as text: run in the page, and by page.ts when it writes the
+ * page, so each box is worked out once, in Node, rather than at every load (a search over the
+ * pieces round it, about 20ms a crop: 10 seconds a load on a page of 12 states, and the page's own
+ * lint loads it 80 times). It reads only its arguments and `CROP`'s names.
+ */
+export const REGION = String.raw`function regionOf(st, it, only, minHigh) {
+  var boxes = ['mock', 'build'].filter(function (s) { return it[s] && (!only || s === only); }).map(function (s) { return it[s]; });
+  if (!boxes.length) return { x: 0, y: 0, w: MIN_W, h: 60 };
+  var x0 = Math.min.apply(null, boxes.map(function (b) { return b.x; })), y0 = Math.min.apply(null, boxes.map(function (b) { return b.y; }));
+  var x1 = Math.max.apply(null, boxes.map(function (b) { return b.x + b.w; })), y1 = Math.max.apply(null, boxes.map(function (b) { return b.y + b.h; }));
+  var sizes = ['mock', 'build'].filter(function (s) { return st.size[s] && (!only || s === only); }).map(function (s) { return st.size[s]; });
+  var W = Math.max.apply(null, sizes.map(function (z) { return z[0]; })), H = Math.max.apply(null, sizes.map(function (z) { return z[1]; }));
+  // the piece itself, before any context above it is added: a crop is trimmed back to it, never into it
+  var core = { x0: x0, y0: y0, x1: x1, y1: y1 };
+  var dirs = [];
+  it.parts.forEach(function (p) { dirs.push(p.dir); });
+  var has = function (re) { return dirs.some(function (d) { return re.test(d); }); };
+  if (has(/^(higher|lower)$/) && it.above) (only ? [only] : ['mock', 'build']).forEach(function (s) { var a = it.above[s]; if (a) y0 = Math.min(y0, a.y + a.h - 6); });
+  // the piece is centred with the context added above it, not on its own
+  var ctxY0 = y0;
+  // a corner's radius is read at the corner, not over the whole box
+  if (dirs.length && dirs.every(function (d) { return d === 'squarer' || d === 'rounder'; })) { x1 = Math.min(x1, x0 + 48); y1 = Math.min(y1, y0 + 48); }
+  x0 = Math.max(0, x0 - PAD); y0 = Math.max(0, y0 - PAD);
+  x1 = Math.min(W, x1 + PAD); y1 = y1 + PAD + (has(/^(wider|narrower)$/) ? 4 : 0);
+  if (x1 - x0 < MIN_W) { var m = (x0 + x1) / 2; x0 = Math.max(0, Math.min(m - MIN_W / 2, W - MIN_W)); x1 = Math.min(W, x0 + MIN_W); }
+  var reg = { x: x0, y: y0, w: x1 - x0, h: Math.min(y1, H) - y0 };
+  // a crop is never a sliver: at least MIN_H tall (and MIN_W wide above), taken from the picture around the piece
+  var tall = Math.max(MIN_H, minHigh || 0);
+  if (reg.h < tall) { var ny = Math.max(0, Math.min(reg.y - (tall - reg.h) / 2, H - tall)); reg = { x: reg.x, y: ny, w: reg.w, h: Math.min(tall, H) }; }
+  var lim = { w: Math.max(6 * reg.w, 960), h: Math.max(6 * reg.h, 400) };
+  // the box's edges are chosen against the pieces round it: a piece a crop would cut is either taken in whole or left out, whichever costs less, and a crop is never cut through a word, control, chip or icon of either picture by more than the air left round a piece
+  var pcs = []; (only ? [only] : ['mock', 'build']).forEach(function (s) { pcs = pcs.concat((st.pieces && st.pieces[s]) || []); });
+  if (dirs.length && dirs.every(function (d) { return d === 'squarer' || d === 'rounder'; })) return reg;
+  pcs = pcs.map(function (b) { return { x: b.x, y: b.y, w: Math.min(b.x + b.w, W) - b.x, h: Math.min(b.y + b.h, H) - b.y }; });
+  var near = pcs.filter(function (b) { return b.w <= lim.w && b.h <= lim.h && b.x < reg.x + reg.w + 450 && b.x + b.w > reg.x - 450 && b.y < reg.y + reg.h + 450 && b.y + b.h > reg.y - 450; });
+  // the smallest control the piece sits in (a row, a pill): a crop drawn inside it can be centred on the piece only as wide as the control's room on its nearer side
+  var hostBox = null;
+  near.forEach(function (b) {
+    if (b.x <= core.x0 + 1 && b.y <= core.y0 + 1 && b.x + b.w >= core.x1 - 1 && b.y + b.h >= core.y1 - 1 && (b.w > core.x1 - core.x0 + 2 || b.h > core.y1 - core.y0 + 2)) {
+      // where the piece sits in several controls (a chip in a row), the room is what they all hold
+      hostBox = hostBox ? { x: Math.max(hostBox.x, b.x), y: Math.max(hostBox.y, b.y), w: Math.min(hostBox.x + hostBox.w, b.x + b.w) - Math.max(hostBox.x, b.x), h: Math.min(hostBox.y + hostBox.h, b.y + b.h) - Math.max(hostBox.y, b.y) } : b;
+    }
+  });
+  // a neighbour that overlaps the piece itself (not one that holds it) can't be told apart from it by any crop of the piece: it is not held to the margin
+  function meets(b) {
+    var ox = Math.min(core.x1, b.x + b.w) - Math.max(core.x0, b.x), oy = Math.min(core.y1, b.y + b.h) - Math.max(core.y0, b.y);
+    return ox > 1 && oy > 1 && !(b.x <= core.x0 + 1 && b.y <= core.y0 + 1 && b.x + b.w >= core.x1 - 1 && b.y + b.h >= core.y1 - 1);
+  }
+  // cost is asked of the same box many times, and of boxes that differ on one axis: each answer is
+  // kept, and the pieces a box could cut are first narrowed to those it overlaps up and down (in
+  // their own order, so the sum is the same, term for term)
+  var meet = near.map(meets), costs = {}, rowsOf = {}, colsOf = {};
+  // the pieces a box overlaps on one axis: the search moves one axis at a time, so the other's list is kept
+  function overlapping(e) {
+    var kx = e.x0 + ',' + e.x1, ky = e.y0 + ',' + e.y1;
+    if (rowsOf[ky]) return rowsOf[ky];
+    if (colsOf[kx]) return colsOf[kx];
+    var rows = [], cols = [];
+    for (var i = 0; i < near.length; i++) {
+      var b = near[i];
+      if (Math.min(e.y1, b.y + b.h) - Math.max(e.y0, b.y) > 1) rows.push(i);
+      if (Math.min(e.x1, b.x + b.w) - Math.max(e.x0, b.x) > 1) cols.push(i);
+    }
+    rowsOf[ky] = rows; colsOf[kx] = cols;
+    return rows.length < cols.length ? rows : cols;
+  }
+  function cost(e) {
+    var key = e.x0 + ',' + e.y0 + ',' + e.x1 + ',' + e.y1;
+    if (key in costs) return costs[key];
+    return (costs[key] = costOf(e));
+  }
+  function costOf(e) {
+    var w = e.x1 - e.x0, ht = e.y1 - e.y0, c = (w + ht) * 0.05;
+    var wf = 40, wm = MIN_W, hf = 36, hm = tall;
+    if (hostBox && e.x0 >= hostBox.x - 1 && e.x1 <= hostBox.x + hostBox.w + 1 && e.y0 >= hostBox.y - 1 && e.y1 <= hostBox.y + hostBox.h + 1) {
+      var room = 2 * Math.min((core.x0 + core.x1) / 2 - hostBox.x, hostBox.x + hostBox.w - (core.x0 + core.x1) / 2) - 2, roomY = 2 * Math.min((core.y0 + core.y1) / 2 - hostBox.y, hostBox.y + hostBox.h - (core.y0 + core.y1) / 2) - 2;
+      wf = Math.min(wf, room); wm = Math.min(wm, room); hf = Math.min(hf, roomY); hm = Math.min(hm, roomY);
+    }
+    // a crop a little narrower than usual is better than one that is cut through a neighbour or off the piece's middle; never a sliver
+    if (w < wf) c += 5000 * (wf - w);
+    if (w < wm) c += 2 * (wm - Math.max(w, wf) + (w < wf ? wf - w : 0));
+    if (ht < hf) c += 5000 * (hf - ht);
+    if (ht < hm) c += 2 * (hm - Math.max(ht, hf));
+    // a crop is no wider than it needs to be (a neighbour's whole text is not taken in), and the piece sits in the middle of it
+    if (w > 300) c += 3 * (w - 300);
+    var wl = Math.max(330, core.x1 - core.x0 + 80);
+    if (w > wl) c += 200 * (w - wl);
+    // up and down the piece sits between its own middle and the middle of it with the context added above it
+    var cyA = (core.y0 + core.y1) / 2, cyB = (Math.min(core.y0, ctxY0) + core.y1) / 2;
+    var dx = Math.abs((e.x0 + e.x1) / 2 - (core.x0 + core.x1) / 2) - 4, dy = Math.max(Math.min(cyA, cyB) - (e.y0 + e.y1) / 2, (e.y0 + e.y1) / 2 - Math.max(cyA, cyB), 0) - 4;
+    if (dx > 0) c += 1.0 * dx * dx;
+    if (dx > 7) c += 500 * (dx - 7);
+    if (dy > 0) c += 1.0 * dy * dy;
+    var idx = overlapping(e);
+    for (var n = 0; n < idx.length; n++) {
+      var b = near[idx[n]];
+      var ox = Math.min(e.x1, b.x + b.w) - Math.max(e.x0, b.x), oy = Math.min(e.y1, b.y + b.h) - Math.max(e.y0, b.y);
+      if (ox <= 1 || oy <= 1) continue;
+      var inside = b.x >= e.x0 - 1 && b.y >= e.y0 - 1 && b.x + b.w <= e.x1 + 1 && b.y + b.h <= e.y1 + 1;
+      var holds = b.x <= e.x0 + 1 && b.y <= e.y0 + 1 && b.x + b.w >= e.x1 - 1 && b.y + b.h >= e.y1 - 1;
+      if (inside || holds || meet[idx[n]]) continue;
+      var d = Math.min(ox, oy);
+      c += d <= 5 ? 3 * d * d : 75 + 400 * (d - 5);
+    }
+    return c;
+  }
+  // how far a box is from the gate: the deepest cut into a neighbour past the margin, or the width past what a crop may take in
+  function worst(t) {
+    var w = 0, wl = Math.max(330, core.x1 - core.x0 + 80);
+    if (t.x1 - t.x0 > wl) w = t.x1 - t.x0 - wl;
+    near.forEach(function (b) {
+      var ox = Math.min(t.x1, b.x + b.w) - Math.max(t.x0, b.x), oy = Math.min(t.y1, b.y + b.h) - Math.max(t.y0, b.y);
+      if (ox <= 1 || oy <= 1) return;
+      var inside = b.x >= t.x0 - 1 && b.y >= t.y0 - 1 && b.x + b.w <= t.x1 + 1 && b.y + b.h <= t.y1 + 1;
+      var holds = b.x <= t.x0 + 1 && b.y <= t.y0 + 1 && b.x + b.w >= t.x1 - 1 && b.y + b.h >= t.y1 - 1;
+      if (!inside && !holds) w = Math.max(w, Math.min(ox, oy) - 5);
+    });
+    return w;
+  }
+  var e = { x0: reg.x, y0: reg.y, x1: reg.x + reg.w, y1: reg.y + reg.h };
+  // an edge may sit anywhere from the piece's own edge (with a little air) out to a neighbour's edge
+  function cands(key) {
+    var out = [];
+    var lo = key === 'x0' || key === 'y0', horiz = key === 'x0' || key === 'x1';
+    var c0 = horiz ? core.x0 : core.y0, c1 = horiz ? core.x1 : core.y1, limit = horiz ? W : H;
+    var floor = lo ? c0 - 3 : c1 + 3;
+    var add = function (v) { v = Math.max(0, Math.min(limit, v)); if (lo ? v <= floor : v >= floor) out.push(v); };
+    add(e[key]); add(lo ? c0 - 4 : c1 + 4); add(lo ? c0 - PAD : c1 + PAD); add(lo ? 0 : limit);
+    var opp = horiz ? (lo ? e.x1 : e.x0) : (lo ? e.y1 : e.y0);
+    if (horiz) add(lo ? opp - MIN_W : opp + MIN_W); else add(lo ? opp - tall : opp + tall);
+    // the edge that centres the piece against the opposite one
+    add(c0 + c1 - opp);
+    near.forEach(function (b) {
+      var a = horiz ? b.x : b.y, z = horiz ? b.x + b.w : b.y + b.h;
+      add(a); add(z);
+    });
+    return out;
+  }
+  function descend() {
+  for (var round = 0; round < 6; round++) {
+    var moved = false;
+    ['x0', 'x1', 'y0', 'y1'].forEach(function (key) {
+      var best = e[key], bc = cost(e);
+      cands(key).forEach(function (v) {
+        var t = { x0: e.x0, y0: e.y0, x1: e.x1, y1: e.y1 }; t[key] = v;
+        var tc = cost(t);
+        if (tc < bc - 0.01) { bc = tc; best = v; }
+      });
+      if (best !== e[key]) { e[key] = best; moved = true; }
+    });
+    // both edges of an axis together: a neighbour cut on one side is cleared by moving the far edge too, which no single edge step shows as cheaper
+    if (worst(e) > 0) ['x', 'y'].forEach(function (ax) {
+      var k0 = ax + '0', k1 = ax + '1', lo = cands(k0), hi = cands(k1), c0 = ax === 'x' ? core.x0 : core.y0, c1 = ax === 'x' ? core.x1 : core.y1, lim2 = ax === 'x' ? W : H;
+      // the edges that centre the piece against each edge chosen
+      lo.slice().forEach(function (v) { var m = Math.min(lim2, Math.max(0, c0 + c1 - v)); if (m >= c1 + 3) hi.push(m); });
+      hi.slice().forEach(function (v) { var m = Math.min(lim2, Math.max(0, c0 + c1 - v)); if (m <= c0 - 3) lo.push(m); });
+      // only edges a crop could use: within the widest crop's reach of the piece, each once
+      var near0 = function (v) { return v >= c0 - 340 && v <= c1 + 340; };
+      var uniq = function (a) { var seen = {}; return a.filter(function (v) { v = Math.round(v * 2); if (seen[v] || !near0(v / 2)) return false; seen[v] = 1; return true; }); };
+      lo = uniq(lo); hi = uniq(hi);
+      var cur = cost(e), bl = e[k0], bh = e[k1];
+      lo.forEach(function (a) { hi.forEach(function (z) {
+        if (z <= a) return;
+        var t = { x0: e.x0, y0: e.y0, x1: e.x1, y1: e.y1 }; t[k0] = a; t[k1] = z;
+        var tc = cost(t);
+        if (tc < cur - 0.01) { cur = tc; bl = a; bh = z; }
+      }); });
+      if (bl !== e[k0] || bh !== e[k1]) { e[k0] = bl; e[k1] = bh; moved = true; }
+    });
+    // taking a cut piece in whole needs more than one edge to move at once, which no single edge step shows as cheaper
+    var bc2 = cost(e);
+    near.forEach(function (b) {
+      var t = { x0: Math.min(e.x0, b.x), y0: Math.min(e.y0, b.y), x1: Math.max(e.x1, b.x + b.w), y1: Math.max(e.y1, b.y + b.h) };
+      var tc = cost(t);
+      if (tc < bc2 - 0.01) { e = t; bc2 = tc; moved = true; }
+      // or it is cut away: the edge facing it moves to its far side and the opposite edge makes up the size
+      var outs = [
+        { x0: b.x + b.w, y0: e.y0, x1: Math.max(e.x1, b.x + b.w + MIN_W), y1: e.y1 },
+        { x0: Math.min(e.x0, b.x - MIN_W), y0: e.y0, x1: b.x, y1: e.y1 },
+        { x0: e.x0, y0: b.y + b.h, x1: e.x1, y1: Math.max(e.y1, b.y + b.h + tall) },
+        { x0: e.x0, y0: Math.min(e.y0, b.y - tall), x1: e.x1, y1: b.y },
+      ];
+      outs.forEach(function (o) {
+        if (o.x0 < 0 || o.y0 < 0 || o.x1 > W || o.y1 > H || o.x0 > core.x0 + 3 || o.y0 > core.y0 + 3 || o.x1 < core.x1 - 3 || o.y1 < core.y1 - 3) return;
+        var oc = cost(o);
+        if (oc < bc2 - 0.01) { e = o; bc2 = oc; moved = true; }
+      });
+    });
+    if (!moved) break;
+  }
+  }
+  var start = { x0: e.x0, y0: e.y0, x1: e.x1, y1: e.y1 };
+  descend();
+  // or the crop starts drawn inside the control the piece sits in (a row, a pill), centred on the piece, as far out as the crop reached and the control's room on its nearer side allows: the search from there reaches boxes the first never gets to, as a cut piece is cleared on both axes at once
+  if (hostBox) {
+    var first = e, firstCost = cost(e), hb = hostBox, cxx = (core.x0 + core.x1) / 2, cyy = (core.y0 + core.y1) / 2;
+    var hx = Math.min(cxx - hb.x, hb.x + hb.w - cxx, Math.max(cxx - start.x0, start.x1 - cxx)), hy = Math.min(cyy - hb.y, hb.y + hb.h - cyy, Math.max(cyy - start.y0, start.y1 - cyy, tall / 2));
+    e = { x0: cxx - hx, y0: cyy - hy, x1: cxx + hx, y1: cyy + hy };
+    descend();
+    if (cost(e) >= firstCost - 0.01) e = first;
+  }
+  // never past the picture, whatever a piece reaches
+  e.x0 = Math.max(0, e.x0); e.y0 = Math.max(0, e.y0); e.x1 = Math.min(W, e.x1); e.y1 = Math.min(H, e.y1);
+  reg = { x: e.x0, y: e.y0, w: e.x1 - e.x0, h: e.y1 - e.y0 };
+  return reg;
+}`;
+
 export const CLIENT = String.raw`
 (async function () {
   var data = JSON.parse(document.getElementById('data').textContent);
-  var NS = 'http://www.w3.org/2000/svg', PAD = 9, MIN_W = 150, MIN_H = 64, BACKDROP = '#111113';
+  var NS = 'http://www.w3.org/2000/svg', PAD = ${CROP.PAD}, MIN_W = ${CROP.MIN_W}, MIN_H = ${CROP.MIN_H}, BACKDROP = '#111113';
   var P = {
     higher: 'M12 19V5M6 11l6-6 6 6', lower: 'M12 5v14M6 13l6 6 6-6', right: 'M5 12h14M13 6l6 6-6 6',
     left: 'M19 12H5M11 6l-6 6 6 6', wider: 'M8 7l-5 5 5 5M16 7l5 5-5 5', narrower: 'M3 7l5 5-5 5M21 7l-5 5 5 5',
@@ -169,182 +380,12 @@ export const CLIENT = String.raw`
 
   // ---- pictures ----
   // one box for a part, in one set of coordinates: the union of where the mock has it and where the build has it (and what sits just above it, for a height), drawn on both pictures at one scale
+  // worked out once when the page is written (page.ts, "reg" on each item, for the boxes the page draws as it opens); a box it lacks (a crop made taller to be readable) is worked out here
   function region(st, it, only, minHigh) {
-    var boxes = ['mock', 'build'].filter(function (s) { return it[s] && (!only || s === only); }).map(function (s) { return it[s]; });
-    if (!boxes.length) return { x: 0, y: 0, w: MIN_W, h: 60 };
-    var x0 = Math.min.apply(null, boxes.map(function (b) { return b.x; })), y0 = Math.min.apply(null, boxes.map(function (b) { return b.y; }));
-    var x1 = Math.max.apply(null, boxes.map(function (b) { return b.x + b.w; })), y1 = Math.max.apply(null, boxes.map(function (b) { return b.y + b.h; }));
-    var sizes = ['mock', 'build'].filter(function (s) { return st.size[s] && (!only || s === only); }).map(function (s) { return st.size[s]; });
-    var W = Math.max.apply(null, sizes.map(function (z) { return z[0]; })), H = Math.max.apply(null, sizes.map(function (z) { return z[1]; }));
-    // the piece itself, before any context above it is added: a crop is trimmed back to it, never into it
-    var core = { x0: x0, y0: y0, x1: x1, y1: y1 };
-    var dirs = [];
-    it.parts.forEach(function (p) { dirs.push(p.dir); });
-    var has = function (re) { return dirs.some(function (d) { return re.test(d); }); };
-    if (has(/^(higher|lower)$/) && it.above) (only ? [only] : ['mock', 'build']).forEach(function (s) { var a = it.above[s]; if (a) y0 = Math.min(y0, a.y + a.h - 6); });
-    // the piece is centred with the context added above it, not on its own
-    var ctxY0 = y0;
-    // a corner's radius is read at the corner, not over the whole box
-    if (dirs.length && dirs.every(function (d) { return d === 'squarer' || d === 'rounder'; })) { x1 = Math.min(x1, x0 + 48); y1 = Math.min(y1, y0 + 48); }
-    x0 = Math.max(0, x0 - PAD); y0 = Math.max(0, y0 - PAD);
-    x1 = Math.min(W, x1 + PAD); y1 = y1 + PAD + (has(/^(wider|narrower)$/) ? 4 : 0);
-    if (x1 - x0 < MIN_W) { var m = (x0 + x1) / 2; x0 = Math.max(0, Math.min(m - MIN_W / 2, W - MIN_W)); x1 = Math.min(W, x0 + MIN_W); }
-    var reg = { x: x0, y: y0, w: x1 - x0, h: Math.min(y1, H) - y0 };
-    // a crop is never a sliver: at least MIN_H tall (and MIN_W wide above), taken from the picture around the piece
-    var tall = Math.max(MIN_H, minHigh || 0);
-    if (reg.h < tall) { var ny = Math.max(0, Math.min(reg.y - (tall - reg.h) / 2, H - tall)); reg = { x: reg.x, y: ny, w: reg.w, h: Math.min(tall, H) }; }
-    var lim = { w: Math.max(6 * reg.w, 960), h: Math.max(6 * reg.h, 400) };
-    // the box's edges are chosen against the pieces round it: a piece a crop would cut is either taken in whole or left out, whichever costs less, and a crop is never cut through a word, control, chip or icon of either picture by more than the air left round a piece
-    var pcs = []; (only ? [only] : ['mock', 'build']).forEach(function (s) { pcs = pcs.concat((st.pieces && st.pieces[s]) || []); });
-    if (dirs.length && dirs.every(function (d) { return d === 'squarer' || d === 'rounder'; })) return reg;
-    pcs = pcs.map(function (b) { return { x: b.x, y: b.y, w: Math.min(b.x + b.w, W) - b.x, h: Math.min(b.y + b.h, H) - b.y }; });
-    var near = pcs.filter(function (b) { return b.w <= lim.w && b.h <= lim.h && b.x < reg.x + reg.w + 450 && b.x + b.w > reg.x - 450 && b.y < reg.y + reg.h + 450 && b.y + b.h > reg.y - 450; });
-    // the smallest control the piece sits in (a row, a pill): a crop drawn inside it can be centred on the piece only as wide as the control's room on its nearer side
-    var hostBox = null;
-    near.forEach(function (b) {
-      if (b.x <= core.x0 + 1 && b.y <= core.y0 + 1 && b.x + b.w >= core.x1 - 1 && b.y + b.h >= core.y1 - 1 && (b.w > core.x1 - core.x0 + 2 || b.h > core.y1 - core.y0 + 2)) {
-        // where the piece sits in several controls (a chip in a row), the room is what they all hold
-        hostBox = hostBox ? { x: Math.max(hostBox.x, b.x), y: Math.max(hostBox.y, b.y), w: Math.min(hostBox.x + hostBox.w, b.x + b.w) - Math.max(hostBox.x, b.x), h: Math.min(hostBox.y + hostBox.h, b.y + b.h) - Math.max(hostBox.y, b.y) } : b;
-      }
-    });
-    // a neighbour that overlaps the piece itself (not one that holds it) can't be told apart from it by any crop of the piece: it is not held to the margin
-    function meets(b) {
-      var ox = Math.min(core.x1, b.x + b.w) - Math.max(core.x0, b.x), oy = Math.min(core.y1, b.y + b.h) - Math.max(core.y0, b.y);
-      return ox > 1 && oy > 1 && !(b.x <= core.x0 + 1 && b.y <= core.y0 + 1 && b.x + b.w >= core.x1 - 1 && b.y + b.h >= core.y1 - 1);
-    }
-    function cost(e) {
-      var w = e.x1 - e.x0, ht = e.y1 - e.y0, c = (w + ht) * 0.05;
-      var wf = 40, wm = MIN_W, hf = 36, hm = tall;
-      if (hostBox && e.x0 >= hostBox.x - 1 && e.x1 <= hostBox.x + hostBox.w + 1 && e.y0 >= hostBox.y - 1 && e.y1 <= hostBox.y + hostBox.h + 1) {
-        var room = 2 * Math.min((core.x0 + core.x1) / 2 - hostBox.x, hostBox.x + hostBox.w - (core.x0 + core.x1) / 2) - 2, roomY = 2 * Math.min((core.y0 + core.y1) / 2 - hostBox.y, hostBox.y + hostBox.h - (core.y0 + core.y1) / 2) - 2;
-        wf = Math.min(wf, room); wm = Math.min(wm, room); hf = Math.min(hf, roomY); hm = Math.min(hm, roomY);
-      }
-      // a crop a little narrower than usual is better than one that is cut through a neighbour or off the piece's middle; never a sliver
-      if (w < wf) c += 5000 * (wf - w);
-      if (w < wm) c += 2 * (wm - Math.max(w, wf) + (w < wf ? wf - w : 0));
-      if (ht < hf) c += 5000 * (hf - ht);
-      if (ht < hm) c += 2 * (hm - Math.max(ht, hf));
-      // a crop is no wider than it needs to be (a neighbour's whole text is not taken in), and the piece sits in the middle of it
-      if (w > 300) c += 3 * (w - 300);
-      var wl = Math.max(330, core.x1 - core.x0 + 80);
-      if (w > wl) c += 200 * (w - wl);
-      // up and down the piece sits between its own middle and the middle of it with the context added above it
-      var cyA = (core.y0 + core.y1) / 2, cyB = (Math.min(core.y0, ctxY0) + core.y1) / 2;
-      var dx = Math.abs((e.x0 + e.x1) / 2 - (core.x0 + core.x1) / 2) - 4, dy = Math.max(Math.min(cyA, cyB) - (e.y0 + e.y1) / 2, (e.y0 + e.y1) / 2 - Math.max(cyA, cyB), 0) - 4;
-      if (dx > 0) c += 1.0 * dx * dx;
-      if (dx > 7) c += 500 * (dx - 7);
-      if (dy > 0) c += 1.0 * dy * dy;
-      near.forEach(function (b) {
-        var ox = Math.min(e.x1, b.x + b.w) - Math.max(e.x0, b.x), oy = Math.min(e.y1, b.y + b.h) - Math.max(e.y0, b.y);
-        if (ox <= 1 || oy <= 1) return;
-        var inside = b.x >= e.x0 - 1 && b.y >= e.y0 - 1 && b.x + b.w <= e.x1 + 1 && b.y + b.h <= e.y1 + 1;
-        var holds = b.x <= e.x0 + 1 && b.y <= e.y0 + 1 && b.x + b.w >= e.x1 - 1 && b.y + b.h >= e.y1 - 1;
-        if (inside || holds || meets(b)) return;
-        var d = Math.min(ox, oy);
-        c += d <= 5 ? 3 * d * d : 75 + 400 * (d - 5);
-      });
-      return c;
-    }
-    // how far a box is from the gate: the deepest cut into a neighbour past the margin, or the width past what a crop may take in
-    function worst(t) {
-      var w = 0, wl = Math.max(330, core.x1 - core.x0 + 80);
-      if (t.x1 - t.x0 > wl) w = t.x1 - t.x0 - wl;
-      near.forEach(function (b) {
-        var ox = Math.min(t.x1, b.x + b.w) - Math.max(t.x0, b.x), oy = Math.min(t.y1, b.y + b.h) - Math.max(t.y0, b.y);
-        if (ox <= 1 || oy <= 1) return;
-        var inside = b.x >= t.x0 - 1 && b.y >= t.y0 - 1 && b.x + b.w <= t.x1 + 1 && b.y + b.h <= t.y1 + 1;
-        var holds = b.x <= t.x0 + 1 && b.y <= t.y0 + 1 && b.x + b.w >= t.x1 - 1 && b.y + b.h >= t.y1 - 1;
-        if (!inside && !holds) w = Math.max(w, Math.min(ox, oy) - 5);
-      });
-      return w;
-    }
-    var e = { x0: reg.x, y0: reg.y, x1: reg.x + reg.w, y1: reg.y + reg.h };
-    // an edge may sit anywhere from the piece's own edge (with a little air) out to a neighbour's edge
-    function cands(key) {
-      var out = [];
-      var lo = key === 'x0' || key === 'y0', horiz = key === 'x0' || key === 'x1';
-      var c0 = horiz ? core.x0 : core.y0, c1 = horiz ? core.x1 : core.y1, limit = horiz ? W : H;
-      var floor = lo ? c0 - 3 : c1 + 3;
-      var add = function (v) { v = Math.max(0, Math.min(limit, v)); if (lo ? v <= floor : v >= floor) out.push(v); };
-      add(e[key]); add(lo ? c0 - 4 : c1 + 4); add(lo ? c0 - PAD : c1 + PAD); add(lo ? 0 : limit);
-      var opp = horiz ? (lo ? e.x1 : e.x0) : (lo ? e.y1 : e.y0);
-      if (horiz) add(lo ? opp - MIN_W : opp + MIN_W); else add(lo ? opp - tall : opp + tall);
-      // the edge that centres the piece against the opposite one
-      add(c0 + c1 - opp);
-      near.forEach(function (b) {
-        var a = horiz ? b.x : b.y, z = horiz ? b.x + b.w : b.y + b.h;
-        add(a); add(z);
-      });
-      return out;
-    }
-    function descend() {
-    for (var round = 0; round < 6; round++) {
-      var moved = false;
-      ['x0', 'x1', 'y0', 'y1'].forEach(function (key) {
-        var best = e[key], bc = cost(e);
-        cands(key).forEach(function (v) {
-          var t = { x0: e.x0, y0: e.y0, x1: e.x1, y1: e.y1 }; t[key] = v;
-          var tc = cost(t);
-          if (tc < bc - 0.01) { bc = tc; best = v; }
-        });
-        if (best !== e[key]) { e[key] = best; moved = true; }
-      });
-      // both edges of an axis together: a neighbour cut on one side is cleared by moving the far edge too, which no single edge step shows as cheaper
-      if (worst(e) > 0) ['x', 'y'].forEach(function (ax) {
-        var k0 = ax + '0', k1 = ax + '1', lo = cands(k0), hi = cands(k1), c0 = ax === 'x' ? core.x0 : core.y0, c1 = ax === 'x' ? core.x1 : core.y1, lim2 = ax === 'x' ? W : H;
-        // the edges that centre the piece against each edge chosen
-        lo.slice().forEach(function (v) { var m = Math.min(lim2, Math.max(0, c0 + c1 - v)); if (m >= c1 + 3) hi.push(m); });
-        hi.slice().forEach(function (v) { var m = Math.min(lim2, Math.max(0, c0 + c1 - v)); if (m <= c0 - 3) lo.push(m); });
-        // only edges a crop could use: within the widest crop's reach of the piece, each once
-        var near0 = function (v) { return v >= c0 - 340 && v <= c1 + 340; };
-        var uniq = function (a) { var seen = {}; return a.filter(function (v) { v = Math.round(v * 2); if (seen[v] || !near0(v / 2)) return false; seen[v] = 1; return true; }); };
-        lo = uniq(lo); hi = uniq(hi);
-        var cur = cost(e), bl = e[k0], bh = e[k1];
-        lo.forEach(function (a) { hi.forEach(function (z) {
-          if (z <= a) return;
-          var t = { x0: e.x0, y0: e.y0, x1: e.x1, y1: e.y1 }; t[k0] = a; t[k1] = z;
-          var tc = cost(t);
-          if (tc < cur - 0.01) { cur = tc; bl = a; bh = z; }
-        }); });
-        if (bl !== e[k0] || bh !== e[k1]) { e[k0] = bl; e[k1] = bh; moved = true; }
-      });
-      // taking a cut piece in whole needs more than one edge to move at once, which no single edge step shows as cheaper
-      var bc2 = cost(e);
-      near.forEach(function (b) {
-        var t = { x0: Math.min(e.x0, b.x), y0: Math.min(e.y0, b.y), x1: Math.max(e.x1, b.x + b.w), y1: Math.max(e.y1, b.y + b.h) };
-        var tc = cost(t);
-        if (tc < bc2 - 0.01) { e = t; bc2 = tc; moved = true; }
-        // or it is cut away: the edge facing it moves to its far side and the opposite edge makes up the size
-        var outs = [
-          { x0: b.x + b.w, y0: e.y0, x1: Math.max(e.x1, b.x + b.w + MIN_W), y1: e.y1 },
-          { x0: Math.min(e.x0, b.x - MIN_W), y0: e.y0, x1: b.x, y1: e.y1 },
-          { x0: e.x0, y0: b.y + b.h, x1: e.x1, y1: Math.max(e.y1, b.y + b.h + tall) },
-          { x0: e.x0, y0: Math.min(e.y0, b.y - tall), x1: e.x1, y1: b.y },
-        ];
-        outs.forEach(function (o) {
-          if (o.x0 < 0 || o.y0 < 0 || o.x1 > W || o.y1 > H || o.x0 > core.x0 + 3 || o.y0 > core.y0 + 3 || o.x1 < core.x1 - 3 || o.y1 < core.y1 - 3) return;
-          var oc = cost(o);
-          if (oc < bc2 - 0.01) { e = o; bc2 = oc; moved = true; }
-        });
-      });
-      if (!moved) break;
-    }
-    }
-    var start = { x0: e.x0, y0: e.y0, x1: e.x1, y1: e.y1 };
-    descend();
-    // or the crop starts drawn inside the control the piece sits in (a row, a pill), centred on the piece, as far out as the crop reached and the control's room on its nearer side allows: the search from there reaches boxes the first never gets to, as a cut piece is cleared on both axes at once
-    if (hostBox) {
-      var first = e, firstCost = cost(e), hb = hostBox, cxx = (core.x0 + core.x1) / 2, cyy = (core.y0 + core.y1) / 2;
-      var hx = Math.min(cxx - hb.x, hb.x + hb.w - cxx, Math.max(cxx - start.x0, start.x1 - cxx)), hy = Math.min(cyy - hb.y, hb.y + hb.h - cyy, Math.max(cyy - start.y0, start.y1 - cyy, tall / 2));
-      e = { x0: cxx - hx, y0: cyy - hy, x1: cxx + hx, y1: cyy + hy };
-      descend();
-      if (cost(e) >= firstCost - 0.01) e = first;
-    }
-    // never past the picture, whatever a piece reaches
-    e.x0 = Math.max(0, e.x0); e.y0 = Math.max(0, e.y0); e.x1 = Math.min(W, e.x1); e.y1 = Math.min(H, e.y1);
-    reg = { x: e.x0, y: e.y0, w: e.x1 - e.x0, h: e.y1 - e.y0 };
-    return reg;
+    var pre = !minHigh && it.reg && it.reg[only || 'both'];
+    return pre ? { x: pre.x, y: pre.y, w: pre.w, h: pre.h } : regionOf(st, it, only, minHigh);
   }
+  ${REGION}
   window.__reviewRegion = function (i, u, it, only) { return region(data.states[i], data.states[i].units[u].items[it], only); };
   function crop(st, side, reg, z) {
     var sz = st.size[side], e = h('span', 'crop');
@@ -575,7 +616,7 @@ export const CLIENT = String.raw`
       head.appendChild(hd);
       head.appendChild(pair(ukeys, u.title, 'grp'));
       var cv = h('button', 'cv'); cv.type = 'button'; cv.setAttribute('aria-label', 'Open or close ' + u.title); cv.innerHTML = icon(CHEV, 20); head.appendChild(cv);
-      function toggle() { var sh = card.classList.toggle('shut'); hd.setAttribute('aria-expanded', String(!sh)); if (!sh) wholeTitles(); }
+      function toggle() { var sh = card.classList.toggle('shut'); hd.setAttribute('aria-expanded', String(!sh)); if (!sh) wholeTitles(card); }
       hd.addEventListener('click', toggle);
       cv.addEventListener('click', toggle);
       card.appendChild(head);
@@ -602,11 +643,11 @@ export const CLIENT = String.raw`
         var apart = !!(it.mock && it.build);
         function layout(minHigh) {
           // each picture is cut round its own piece and its own neighbours: the two layouts differ (the mock's pills are not where the build's are), so one box over both would cut through a pill on one of them
-          var both = region(st, it, undefined, minHigh);
           var here = it.mock && !it.build ? 'mock' : it.build && !it.mock ? 'build' : '';
           // a piece on one picture only: that picture is cut round it, and the other shows the same place
           if (here) { var own = region(st, it, here, minHigh); regs.mock = own; regs.build = own; }
-          else ['mock', 'build'].forEach(function (s) { regs[s] = apart && it[s] ? region(st, it, s, minHigh) : both; });
+          else if (apart) ['mock', 'build'].forEach(function (s) { regs[s] = region(st, it, s, minHigh); });
+          else { var both = region(st, it, undefined, minHigh); regs.mock = both; regs.build = both; }
           reg = { x: 0, y: 0, w: Math.max(regs.mock.w, regs.build.w), h: Math.max(regs.mock.h, regs.build.h) };
           var side = avail / 2 / reg.w, want = reg.h < 100 || reg.w < 200 ? 2 : 1;
           stack = side < want && reg.h * Math.min(3, avail / reg.w) <= 520;
@@ -765,14 +806,18 @@ export const CLIENT = String.raw`
     Array.prototype.forEach.call(row.querySelectorAll('b,.v'), function (e) { var w = wrappedLines(e); n += w.n; h = Math.max(h, w.h); });
     return { n: n, h: h };
   }
-  function wholeTitles() {
-    Array.prototype.forEach.call(document.querySelectorAll('.hd h3, .lr b'), function (t) {
+  // over the whole page, or one section just opened (only its rows change: a pass over every row read
+  // each one's height after the last one's was set, a layout of the whole page each time, and opening
+  // every section that way took 8 seconds on a page of 12 states)
+  function wholeTitles(root) {
+    var within = root && root.querySelectorAll ? root : document;
+    Array.prototype.forEach.call(within.querySelectorAll('.hd h3, .lr b'), function (t) {
       t.style.height = '';
       var r = t.getBoundingClientRect().height;
       if (r) t.style.height = Math.round(r) + 'px';
     });
     // a row is a whole, even number of pixels tall, so what it centres (a 32px button, a line) lands on a whole pixel
-    Array.prototype.forEach.call(document.querySelectorAll('.lr'), function (row) {
+    Array.prototype.forEach.call(within.querySelectorAll('.lr'), function (row) {
       var tx = row.querySelector('.tx');
       row.style.minHeight = '';
       if (tx) tx.style.minHeight = '';
@@ -787,7 +832,7 @@ export const CLIENT = String.raw`
       }
     });
     // rows of one list whose words run over the same number of lines are one height (a long sentence in one must not make it taller than its neighbours)
-    Array.prototype.forEach.call(document.querySelectorAll('.list'), function (list) {
+    Array.prototype.forEach.call(within.querySelectorAll('.list'), function (list) {
       var byLines = {};
       Array.prototype.forEach.call(list.querySelectorAll('.lr'), function (row) {
         if (!row.getBoundingClientRect().height) return;

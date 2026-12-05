@@ -95,6 +95,7 @@ export async function lintState(
     i.scope,
     false,
     i.feature,
+    true,
   );
   const mocking = i.mock
     ? grab(
@@ -119,6 +120,7 @@ export async function lintState(
           i.scope,
           false,
           i.mainFeature,
+          true,
         )
       : undefined;
   mainly?.catch(() => undefined);

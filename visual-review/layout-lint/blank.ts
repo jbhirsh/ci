@@ -3,7 +3,8 @@
 // page showing it is a grey box beside a real screen. Found by the share of pixels that are the
 // most common colour, so a page with a few words on it still counts as drawn.
 
-import { PNG } from 'pngjs';
+import type { Image } from '../../lib/pixels.ts';
+import { readPng } from './png.ts';
 
 /** The share of one colour above which a picture is a placeholder, not a screen. */
 export const BLANK_SHARE = 0.995;
@@ -15,9 +16,9 @@ export const BLANK_SHARE = 0.995;
  * @returns the share of the most common colour, or null when it can't be read
  */
 export function flatShare(png: Buffer): number | null {
-  let img: PNG;
+  let img: Image;
   try {
-    img = PNG.sync.read(png);
+    img = readPng(png);
   } catch {
     return null;
   }

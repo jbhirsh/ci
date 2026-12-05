@@ -15,6 +15,7 @@ import {
   withInk,
 } from './capture.ts';
 import type { Browser, Page } from './capture.ts';
+import { INVENTORY, inventoryKey, taken } from './inventory.ts';
 import type { Item, Screen } from './types.ts';
 
 /** A white PNG with one black block, the size a 4x capture of `w` by `h` CSS pixels would be. */
@@ -106,6 +107,22 @@ describe('capture', () => {
     const m = measured.filter((x) => x.startsWith('(window'));
     expect(m[0]).toMatch(/^\(window\.__lintScope = "\[role=dialog\]", /);
     expect(m[1]).toMatch(/^\(window\.__lintScope = "", /);
+  });
+
+  it("keeps the coverage gate's reading of the state, right after its steps, when asked", async () => {
+    measured.length = 0;
+    taken.clear();
+    const screen: Screen = { width: 40, height: 40, items: [icon()] };
+    await capture('http://x/', [{ click: 'b' }], 40, 874, fake(screen));
+    expect(taken.size).toBe(0);
+    measured.length = 0;
+    await capture('http://x/', [{ click: 'b' }], 40, 874, fake(screen), undefined, false, [], true);
+    expect([...taken.keys()]).toEqual([inventoryKey('http://x/', [{ click: 'b' }], 40, 874)]);
+    // taken before anything is marked or calmed, as the gate's own visit reads it
+    expect(measured.findIndex((m) => m === INVENTORY)).toBeLessThan(
+      measured.findIndex((m) => m.includes('getAnimations')),
+    );
+    taken.clear();
   });
 
   it('cuts a slice of a tall page, takes the sticky bars off it, and starts its items at the viewport top', async () => {

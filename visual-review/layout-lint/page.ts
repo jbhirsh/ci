@@ -12,6 +12,7 @@ import type { Box, Dir, Finding } from './types.ts';
 import { CHECK_OF } from './rules.ts';
 import type { Check } from './rules.ts';
 import { CLIENT } from './page-client.ts';
+import { withRegions } from './regions.ts';
 import type { Namer, Side } from './names.ts';
 
 export type PageState = {
@@ -950,25 +951,30 @@ export function pageHtml(input: PageInput): string {
     )
     .join('');
   const data = JSON.stringify({
-    states: input.states.map((s) => ({
-      name: s.name,
-      label: labelOf(s),
-      ...groupOf(s, input.states),
-      features: s.features ?? {},
-      pieces: s.pieces ?? {},
-      platform: platformOf(s) ?? '',
-      files: { mock: s.mock?.file, build: s.build.file },
-      size: {
-        ...(s.mock ? { mock: sizeOf(s.mock) } : {}),
-        build: sizeOf(s.build),
-      },
-      shown: {
-        ...(s.mock?.picture ? { mock: sizeOf(s.mock.picture) } : {}),
-        ...(s.build.picture ? { build: sizeOf(s.build.picture) } : {}),
-      },
-      areas: areaDiffers(s),
-      units: areaDiffers(s) ? JSON.parse(softer(JSON.stringify(unitsFor.get(s)))) : unitsFor.get(s),
-    })),
+    // each crop's box is worked out here, once, not at every load of the page (regions.ts)
+    states: withRegions(
+      input.states.map((s) => ({
+        name: s.name,
+        label: labelOf(s),
+        ...groupOf(s, input.states),
+        features: s.features ?? {},
+        pieces: s.pieces ?? {},
+        platform: platformOf(s) ?? '',
+        files: { mock: s.mock?.file, build: s.build.file },
+        size: {
+          ...(s.mock ? { mock: sizeOf(s.mock) } : {}),
+          build: sizeOf(s.build),
+        },
+        shown: {
+          ...(s.mock?.picture ? { mock: sizeOf(s.mock.picture) } : {}),
+          ...(s.build.picture ? { build: sizeOf(s.build.picture) } : {}),
+        },
+        areas: areaDiffers(s),
+        units: areaDiffers(s)
+          ? JSON.parse(softer(JSON.stringify(unitsFor.get(s))))
+          : unitsFor.get(s),
+      })),
+    ),
   }).replace(/</g, '\\u003c');
   return `<meta charset="utf-8"><title>${esc(input.title)}</title>
 <meta name="claude:viewport-fit-sides" content="cover">

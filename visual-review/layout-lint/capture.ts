@@ -6,10 +6,12 @@
 import { readFileSync } from 'node:fs';
 import { Worker } from 'node:worker_threads';
 import { importFromApp } from '../../lib/app.ts';
-import { PIXELS } from '../../lib/pixels.ts';
 import { inkBox, scaleBox } from './ink.ts';
 import { limited } from './limit.ts';
 import { MEASURE } from './measure.ts';
+import { readPng } from './png.ts';
+import { INVENTORY, inventoryKey, taken } from './inventory.ts';
+import type { Entry } from './inventory.ts';
 import type { Box, Item, Screen } from './types.ts';
 
 /** Device pixels for each CSS pixel: ink is read at 4x so a half pixel is two whole ones. */
@@ -123,8 +125,9 @@ export async function capture(
   scope?: string,
   band = false,
   feature?: readonly string[],
+  keep = false,
 ): Promise<{ screen: Screen; png: Buffer; shown?: Buffer; pageHeight?: number; scrollY?: number }> {
-  return limited(() => captureOne(url, steps, width, height, open, scope, band, feature));
+  return limited(() => captureOne(url, steps, width, height, open, scope, band, feature, keep));
 }
 
 async function captureOne(
@@ -136,6 +139,7 @@ async function captureOne(
   scope: string | undefined,
   band: boolean,
   feature: readonly string[] | undefined,
+  keep: boolean,
 ): Promise<{ screen: Screen; png: Buffer; shown?: Buffer; pageHeight?: number; scrollY?: number }> {
   const browser = await open();
   // closed as soon as the picture is taken, so its memory is free while the ink is read
@@ -150,6 +154,9 @@ async function captureOne(
     });
     await page.goto(url);
     await runSteps(page, steps);
+    // the coverage gate's reading of this state, taken as its own visit would (inventory.ts)
+    if (keep)
+      taken.set(inventoryKey(url, steps, width, height), await page.evaluate<Entry[]>(INVENTORY));
     // what moves on its own (a reel that scrolls for ever, confetti thrown across the screen) has no
     // place to measure: it is marked before the page is calmed, and the measuring leaves it out
     await page.evaluate(MARK_MOVING);
@@ -358,7 +365,7 @@ export function cropScreen(screen: Screen, c0: CropBox, viewportHeight: number):
 
 /** Adds each item's ink, read from the screenshot's own pixels. */
 export function withInk(screen: Screen, png: Buffer): Screen {
-  const image = PIXELS.read(png);
+  const image = readPng(png);
   const items = screen.items.map((it): Item => {
     const drawn = it as Item & { drawsInk?: boolean; inkInset?: number };
     if (!drawn.drawsInk) return it;

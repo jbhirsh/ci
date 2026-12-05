@@ -13,6 +13,7 @@ import {
   uncovered,
 } from './coverage.ts';
 import type { Entry } from './coverage.ts';
+import { inventoryKey, taken } from './inventory.ts';
 import { readManifest } from './run.ts';
 
 const e = (role: string, name: string): Entry => ({ role, name });
@@ -108,6 +109,30 @@ describe('checkCoverage', () => {
     const open = browser({ 'http://b/': [e('button', 'Time')], 'http://m/': [] });
     expect((await checkCoverage(m('http://m/'), {}, open)).failures).toHaveLength(1);
     expect((await checkCoverage(m(), {}, open)).failures[0]).toContain('"main"');
+  });
+  it("reads a page the run's capture already read from that reading, without opening it", async () => {
+    const opened: string[] = [];
+    const open = async () =>
+      ({
+        newPage: async () => {
+          let url = '';
+          return {
+            goto: async (u: string) => (opened.push(u), (url = u)),
+            evaluate: async () => (url === 'http://m/' ? [] : [e('button', 'Other')]),
+          };
+        },
+        close: async () => undefined,
+      }) as never;
+    taken.set(inventoryKey('http://b/', [], 402, 874), [e('button', 'Time')]);
+    try {
+      const r = await checkCoverage(m('http://m/'), {}, open);
+      expect(r.failures).toHaveLength(1);
+      expect(r.failures[0]).toContain('Time');
+      expect(opened).not.toContain('http://b/');
+      expect(opened).toContain('http://m/');
+    } finally {
+      taken.clear();
+    }
   });
 });
 
