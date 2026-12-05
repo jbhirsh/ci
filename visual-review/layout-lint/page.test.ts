@@ -22,6 +22,15 @@ const state = (name = 'normal'): PageState => ({
 });
 const html = pageHtml({ title: 'Edit game', states: [state()], lintOutput: 'out <x>' });
 
+describe('pageHtml, a note', () => {
+  it('marks a note blue, named Note, with no fix or not-fixing choice', () => {
+    const note: Row = { n: 1, mark: 'note', title: 'Five sizes', detail: 'A note: nothing fails.' };
+    const page = pageHtml({ title: 't', states: [{ ...state(), rows: [note] }], lintOutput: '' });
+    expect(page).toContain('class="ic n" role="img" aria-label="Note"');
+    expect(page).not.toContain('class="pick"');
+  });
+});
+
 describe('pageHtml', () => {
   it('has the pictures side by side at their own aspect ratio', () => {
     expect(html).toContain('aspect-ratio:402/300');

@@ -1,5 +1,6 @@
 // The measured list a person reads (ci#250): one numbered row for each finding, worst first, in
-// plain words. A red `!` is a fix, a yellow `!` a deliberate difference (with its reason), and one
+// plain words. A red `!` is a fix, a yellow `!` a deliberate difference (with its reason), a blue `i`
+// a note that never fails (five text sizes, where the phone may want four), and one
 // green check says how many things matched. The numbers are what the page's pictures show as
 // markers, so row N and marker N are the same thing. The pixel measures stay in `measured`.
 
@@ -7,7 +8,7 @@ import type { Box, Finding, Item, Screen } from './types.ts';
 
 export type Row = {
   n: number;
-  mark: 'fix' | 'deliberate' | 'matched';
+  mark: 'fix' | 'deliberate' | 'note' | 'matched';
   title: string;
   detail: string;
   /** where to point on the mock and on the build, in CSS pixels of each screenshot */
@@ -17,10 +18,11 @@ export type Row = {
   item?: string;
 };
 
-const ORDER = { fix: 0, deliberate: 1 } as const;
+const ORDER = { fix: 0, deliberate: 1, note: 2 } as const;
 
 /** A finding's reason for a person: the author's reason, or the question the gate asks. */
 function detailOf(f: Finding): string {
+  if (f.severity === 'note') return 'A note: nothing fails.';
   return f.severity === 'deliberate' ? `Deliberate: ${f.reason}` : 'Exception? Why?';
 }
 
@@ -67,7 +69,8 @@ export function rows(
       item: f.item,
     };
   });
-  const passed = Math.max(0, checked - findings.length);
+  // a note is a check that passed, so it still counts among the matched
+  const passed = Math.max(0, checked - findings.filter((f) => f.severity !== 'note').length);
   out.push({
     n: out.length + 1,
     mark: 'matched',
@@ -77,17 +80,30 @@ export function rows(
   return out;
 }
 
+const MARK = { fix: '✗', deliberate: '!', note: 'i' } as const;
+const AFTER = {
+  fix: () => '\n    Exception? Why?',
+  deliberate: (f: Finding) => `\n    deliberate: ${f.reason}`,
+  note: () => '\n    a note: nothing fails',
+} as const;
+
 /** The findings as the lint prints them, with measured numbers, for a run's log. */
 export function printed(findings: readonly Finding[], checked: number): string {
   if (findings.length === 0) return `layout lint: ${checked} checks, all pass`;
   const lines = findings.map(
     (f) =>
-      `${f.severity === 'fix' ? '✗' : '!'} ${f.rule}${f.side === 'mock' ? ' (mock)' : ''}: ${f.title}\n    ${f.measured}${f.severity === 'deliberate' ? `\n    deliberate: ${f.reason}` : '\n    Exception? Why?'}`,
+      `${MARK[f.severity]} ${f.rule}${f.side === 'mock' ? ' (mock)' : ''}: ${f.title}\n    ${f.measured}${AFTER[f.severity](f)}`,
   );
-  const note = findings.some((f) => f.side === 'mock')
+  const note = findings.some((f) => f.side === 'mock' && f.severity === 'fix')
     ? ['(mock) is a slip in the mock itself; it fails the pair like any other']
     : [];
-  return [`layout lint: ${findings.length} of ${checked} checks`, ...lines, ...note].join('\n');
+  const flagged = findings.filter((f) => f.severity !== 'note').length;
+  const notes = findings.length - flagged;
+  const head =
+    flagged === 0
+      ? `layout lint: ${checked} checks, all pass, ${notes} ${notes === 1 ? 'note' : 'notes'}`
+      : `layout lint: ${flagged} of ${checked} checks`;
+  return [head, ...lines, ...note].join('\n');
 }
 
 /** Whether a run fails: any finding that is not a marked exception. */

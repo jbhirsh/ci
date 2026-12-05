@@ -233,6 +233,20 @@ describe('run', () => {
     expect(b.hash).not.toBe(a.hash);
   });
 
+  it('passes a pair whose only lint finding is the note at five text sizes', () => {
+    const texts = [32, 24, 16, 14, 12].map((size, i) => ({
+      id: `t${size}`,
+      label: `t${size}`,
+      kind: 'text',
+      font: { size, weight: 400, family: 'x' },
+      box: { x: 0, y: i * 16, w: 60, h: 16 },
+    }));
+    const screen = { width: 402, height: 100, items: texts };
+    const fives = { ...lintResult('none'), build: screen, mock: screen };
+    const { file, out } = setup(100, 100, [box('all', 0, 100)], undefined, fives);
+    expect(run(file, out, PIXELS).ok).toBe(true);
+  });
+
   it("ignores a result file's own severity: only a mark in the measured screens is an exception", () => {
     const tampered = {
       ...lintResult('fix'),

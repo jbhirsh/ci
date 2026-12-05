@@ -13,6 +13,8 @@ const PHONE_MAX = 520;
 export const TAP_MIN = 44;
 /** The most distinct text sizes a screen may use (title, body, subtext and two more). */
 export const MAX_TEXT_SIZES = 5;
+/** At exactly the most, a note: the phone may read calmer with one fewer (the owner, fog-and-frontier#397). */
+export const PHONE_TEXT_SIZES = MAX_TEXT_SIZES - 1;
 
 const num = (n: number) => +n.toFixed(2);
 const centreX = (b: Box) => b.x + b.w / 2;
@@ -225,6 +227,16 @@ export function textSizes(screen: Screen, scale?: readonly number[]): Finding[] 
   const sizes = [...new Set(text.map((i) => (i.font as { size: number }).size))].sort(
     (a, b) => b - a,
   );
+  if (sizes.length === MAX_TEXT_SIZES) {
+    const it = text.find((i) => i.font?.size === sizes[sizes.length - 1]) as Item;
+    out.push({
+      rule: 'text-sizes',
+      severity: 'note',
+      item: it.id,
+      title: `The screen uses ${MAX_TEXT_SIZES} text sizes, the most allowed: the phone may read calmer with ${PHONE_TEXT_SIZES}`,
+      measured: `sizes ${sizes.join(', ')}px (at most ${MAX_TEXT_SIZES})`,
+    });
+  }
   if (sizes.length > MAX_TEXT_SIZES) {
     const count = (s: number) => text.filter((i) => i.font?.size === s).length;
     const rare = [...sizes].sort((a, b) => count(a) - count(b))[0];
