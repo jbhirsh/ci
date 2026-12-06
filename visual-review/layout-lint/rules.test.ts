@@ -36,6 +36,14 @@ describe('centred', () => {
       ...over,
     });
 
+  it("takes the mark on the box an icon is centred in as the icon's", () => {
+    const marked = { ...row, ok: [{ rule: 'centred' as const, reason: 'optical' }] };
+    const [f] = centred(screen([marked, icon(6)]));
+    expect(f.severity).toBe('deliberate');
+    expect(f.reason).toBe('optical');
+    expect(f.item).toBe('icon');
+  });
+
   it('passes ink within half a pixel of the middle of the whole row', () => {
     expect(centred(screen([row, icon(0.5)]))).toEqual([]);
   });

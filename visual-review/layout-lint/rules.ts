@@ -63,9 +63,12 @@ export function centred(screen: Screen): Finding[] {
       Math.abs(dy) > CENTRE_LIMIT ? say(dy, 'too high', 'too low') : '',
       Math.abs(dx) > CENTRE_LIMIT ? say(dx, 'too far left', 'too far right') : '',
     ].filter(Boolean);
+    // the box it is centred in can carry the mark too: an icon off the middle of a
+    // button is the button's to explain, and an icon component may pass no attributes
+    const marked = { ...it, ok: [...(it.ok ?? []), ...(c.ok ?? [])] };
     out.push(
       make(
-        it,
+        marked,
         'centred',
         c.id === it.id
           ? `${it.label} sits ${parts.join(' and ')} in its box`
