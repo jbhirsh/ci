@@ -40,7 +40,7 @@ export const CONTEXT = 'Visual changes';
 
 /** What the comparison found for the head. */
 export type Result =
-  | { kind: 'compared'; screens: number; fingerprint: string; tall?: string[] }
+  | { kind: 'compared'; screens: number; fingerprint: string; tall?: string[]; noPhone?: string[] }
   | { kind: 'no-shots' }
   | { kind: 'job-failed'; job: string }
   | { kind: 'waiting'; base: string }
@@ -223,6 +223,16 @@ export function status({
       state: 'failure',
       description: clip(
         `${first.split('/').pop()}${rest.length ? ` and ${rest.length} more are` : ' is'} taller than one screen: capture one screen, not the whole page`,
+      ),
+    };
+  }
+  if (result.kind === 'compared' && result.noPhone?.length) {
+    // A new screen shot on a desktop only (ci#257): the phone is shown first, so it is never left out.
+    const [first, ...rest] = result.noPhone;
+    return {
+      state: 'failure',
+      description: clip(
+        `No phone shot of ${first}${rest.length ? ` and ${rest.length} more new screens` : ''}: take each new screen on a phone too`,
       ),
     };
   }

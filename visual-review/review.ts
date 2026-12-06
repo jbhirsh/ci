@@ -54,6 +54,7 @@ import {
   UPLOAD_LIMIT,
   allPictures,
   isMinor,
+  phoneless,
   keyOf,
   leftOut,
   lines,
@@ -620,12 +621,14 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
     });
     const rows = lines(changes, s.columns);
     const tall = tallShots(changes);
+    const noPhone = phoneless(rows, s.columns);
     return {
       result: {
         kind: 'compared',
         screens: rows.length,
         fingerprint: fingerprint(changes.map((c) => ({ name: c.file, after: c.after }))),
         ...(tall.length ? { tall } : {}),
+        ...(noPhone.length ? { noPhone } : {}),
       },
       compared: { rows, changes, before: ref.ready },
     };
