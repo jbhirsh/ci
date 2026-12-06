@@ -225,6 +225,21 @@ describe('status', () => {
   });
 });
 
+describe('status, a new screen with no phone shot', () => {
+  it('fails, naming the screen and how many more', () => {
+    const st = status({
+      result: { ...changed, noPhone: ['score-taboo', 'score-hearts'] },
+      pull: pull(),
+      owner: OWNER,
+      shown: 10,
+    });
+    expect(st.state).toBe('failure');
+    expect(st.description).toBe(
+      'No phone shot of score-taboo and 1 more new screens: take each new screen on a phone too',
+    );
+  });
+});
+
 describe('status, a shot taller than one screen', () => {
   it('fails, even with a review page, naming the file', () => {
     const st = status({

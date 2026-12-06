@@ -226,6 +226,27 @@ export function frontOf(rows: readonly Line[]): Set<Line> {
 }
 
 /**
+ * The new screens shot on a desktop and not on a phone, by name, when the app's columns have both
+ * (ci#257): its phone is the first thing the owner looks at, so a screen without one is a hole the
+ * check refuses rather than a table the owner reads without it. An app whose columns name no phone
+ * (sift's are themes) has none to miss.
+ */
+export function phoneless(rows: readonly Line[], columns: readonly Column[]): string[] {
+  const sizes = columns.map((c) => wordsOf(c.label));
+  const named = (...names: string[]) => sizes.some((w) => names.some((n) => w.includes(n)));
+  if (!named('phone', 'mobile') || !named('desktop', 'wide', 'laptop')) return [];
+  const missing: string[] = [];
+  for (const [screen, group] of byScreen(rows)) {
+    const added = group
+      .filter((row) => row.change.kind === 'added')
+      .map((row) => ({ row, ...view(row) }));
+    if (added.some((v) => v.size === 'desktop') && !added.some((v) => v.size === 'phone'))
+      missing.push(screen);
+  }
+  return missing;
+}
+
+/**
  * A row's place when the pictures don't all fit: 0, a new shot up front
  * that is a phone's; 1, any other new shot up front; 2, a changed shot up
  * front; 3, a new shot in the fold; 4, the rest.

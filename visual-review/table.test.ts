@@ -8,6 +8,7 @@ import {
   leftOut,
   lines,
   frontOf,
+  phoneless,
   pick,
   rank,
   renderTable,
@@ -962,5 +963,43 @@ describe('shownWidth', () => {
   });
   it('shows a desktop wider than a phone so its text reads', () => {
     expect(shownWidth(row({ width: 1280, height: 800 }))).toBe(420);
+  });
+});
+
+describe('phoneless', () => {
+  const added = (file: string): Change => ({ file, kind: 'added', after: 'a' });
+  it('names a new screen shot on a desktop and not on a phone', () => {
+    const rows = lines(
+      [
+        added('m/both-desktop-linux.png'),
+        added('m/both-mobile-linux.png'),
+        added('m/wide-desktop-linux.png'),
+      ],
+      columns,
+    );
+    expect(phoneless(rows, columns)).toEqual(['wide']);
+  });
+
+  it('counts a phone shot of the other theme as the same screen', () => {
+    const rows = lines(
+      [added('m/a-dark-desktop-linux.png'), added('m/a-dark-mobile-linux.png')],
+      columns,
+    );
+    expect(phoneless(rows, columns)).toEqual([]);
+  });
+
+  it('leaves a screen that only changed, and an app whose columns have no phone, alone', () => {
+    const changed: Change = {
+      file: 'm/old-desktop-linux.png',
+      kind: 'changed',
+      ratio: 0.2,
+      after: 'b',
+    };
+    expect(phoneless(lines([changed], columns), columns)).toEqual([]);
+    const themes = [
+      { label: 'Light', file: ['{state}-light.png'] },
+      { label: 'Dark', file: ['{state}-dark.png'] },
+    ];
+    expect(phoneless(lines([added('m/x-light.png')], themes), themes)).toEqual([]);
   });
 });
