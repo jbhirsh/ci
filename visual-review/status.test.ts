@@ -7,81 +7,80 @@ import {
   shownAt,
   status,
   waitsOnMain,
-  hasReviewPage,
+  approvalOf,
+  unticked,
 } from './status.ts';
 import type { Pull } from './status.ts';
 
-const OWNER = 'jbhirsh';
 const changed = { kind: 'compared' as const, screens: 3, fingerprint: 'abcdef12' };
 const none = { kind: 'compared' as const, screens: 0, fingerprint: '00000000' };
-const pull = (over: Partial<Pull> = {}) => ({
-  author: OWNER,
+const pull = (over: Partial<Pull> = {}): Pull => ({
   bot: false,
-  autoMerge: null,
-  reviewPage: true,
+  autoMerge: false,
+  approval: 'ticked',
   ...over,
 });
 
 describe('status', () => {
   it('passes when nothing changed', () => {
-    expect(status({ result: none, pull: pull(), owner: OWNER, shown: 10 })).toEqual({
+    expect(status({ result: none, pull: pull(), shown: 10 })).toEqual({
       state: 'success',
       description: 'No visual changes',
     });
   });
 
-  it('passes a change a person will merge, with the mark', () => {
-    const s = status({ result: changed, pull: pull(), owner: OWNER, shown: 10 });
-    expect(s.state).toBe('success');
-    expect(s.description).toBe('3 screens changed: see the table [vr:abcdef12@10]');
+  it('passes a changed screen once the owner ticked Screens approved, with the mark', () => {
+    const s = status({ result: changed, pull: pull(), shown: 10 });
+    expect(s).toEqual({
+      state: 'success',
+      description: '3 screens changed, approved [vr:abcdef12@10]',
+    });
   });
 
-  it('fails a changed screen until the description has the screens review line', () => {
-    const s = status({
-      result: changed,
-      pull: pull({ reviewPage: false }),
-      owner: OWNER,
-      shown: 10,
-    });
+  it('passes a ticked change on a PR that merges itself, so the tick is what lets it in', () => {
+    const s = status({ result: changed, pull: pull({ autoMerge: true }), shown: 10 });
+    expect(s.state).toBe('success');
+  });
+
+  it('fails a changed screen while the box is open, asking for the tick', () => {
+    const s = status({ result: changed, pull: pull({ approval: 'open' }), shown: 10 });
     expect(s).toEqual({
       state: 'failure',
       description:
-        '3 screens changed: add "Screens review: <link> (compare <hash>)", the hash from mock-check [vr:abcdef12@10]',
+        '3 screens changed: tick "Screens approved" in the Checklist once you\'ve looked at them [vr:abcdef12@10]',
     });
   });
 
-  it('fails without the line even when the owner accepted by auto-merge', () => {
-    const s = status({
-      result: changed,
-      pull: pull({ reviewPage: false, autoMerge: { by: OWNER, at: 99 } }),
-      owner: OWNER,
-      shown: 10,
+  it('fails a changed screen whose description has no box, asking for it', () => {
+    const s = status({ result: changed, pull: pull({ approval: 'missing' }), shown: 10 });
+    expect(s).toEqual({
+      state: 'failure',
+      description:
+        '3 screens changed: add the "Screens approved" box to the Checklist [vr:abcdef12@10]',
     });
-    expect(s.state).toBe('failure');
-    expect(s.description).toMatch(/Screens review/);
   });
 
-  it("asks a bot's PR for no screens review line", () => {
-    const s = status({
-      result: changed,
-      pull: pull({ bot: true, reviewPage: false }),
-      owner: OWNER,
-      shown: 10,
-    });
-    expect(s.state).toBe('success');
+  it('asks for no box when nothing changed', () => {
+    for (const approval of ['open', 'missing'] as const) {
+      expect(status({ result: none, pull: pull({ approval }), shown: 10 }).state).toBe('success');
+    }
   });
 
-  it('asks for no line when nothing changed', () => {
-    const s = status({ result: none, pull: pull({ reviewPage: false }), owner: OWNER, shown: 10 });
-    expect(s.state).toBe('success');
+  it("asks a bot's PR for no box, and passes it with auto-merge off", () => {
+    for (const approval of ['open', 'missing'] as const) {
+      const s = status({ result: changed, pull: pull({ bot: true, approval }), shown: 10 });
+      expect(s).toEqual({
+        state: 'success',
+        description: '3 screens changed: see the table [vr:abcdef12@10]',
+      });
+    }
   });
 
-  it("blocks a change on a bot's PR with auto-merge on, whoever turned it on", () => {
-    for (const by of [OWNER, 'github-actions[bot]']) {
+  it("blocks a change on a bot's PR with auto-merge on, a tick or not", () => {
+    for (const approval of ['ticked', 'open'] as const) {
       const s = status({
         result: changed,
-        pull: pull({ author: 'dependabot[bot]', bot: true, autoMerge: { by, at: 99 } }),
-        owner: OWNER,
+        pull: pull({ bot: true, autoMerge: true, approval }),
         shown: 10,
       });
       expect(s.state).toBe('failure');
@@ -89,57 +88,10 @@ describe('status', () => {
     }
   });
 
-  it("blocks a bot/* branch's PR even though the owner opened it", () => {
-    const s = status({
-      result: changed,
-      pull: pull({ bot: true, autoMerge: { by: OWNER, at: 99 } }),
-      owner: OWNER,
-      shown: 10,
-    });
-    expect(s.state).toBe('failure');
-  });
-
-  it("blocks auto-merge turned on by someone else on the owner's PR", () => {
-    const s = status({
-      result: changed,
-      pull: pull({ autoMerge: { by: 'github-actions[bot]', at: 99 } }),
-      owner: OWNER,
-      shown: 10,
-    });
-    expect(s.state).toBe('failure');
-  });
-
-  it('accepts auto-merge the owner turned on after the result was shown', () => {
-    const s = status({
-      result: changed,
-      pull: pull({ autoMerge: { by: OWNER, at: 11 } }),
-      owner: OWNER,
-      shown: 10,
-    });
-    expect(s).toEqual({
-      state: 'success',
-      description: '3 screens changed, accepted by turning on auto-merge [vr:abcdef12@10]',
-    });
-  });
-
-  it('blocks auto-merge turned on before the result was shown, a tie included', () => {
-    for (const at of [9, 10]) {
-      const s = status({
-        result: changed,
-        pull: pull({ autoMerge: { by: OWNER, at } }),
-        owner: OWNER,
-        shown: 10,
-      });
-      expect(s.state).toBe('failure');
-      expect(s.description).toMatch(/turn it off and on to accept/);
-    }
-  });
-
   it('says one screen, not one screens', () => {
     const s = status({
       result: { ...changed, screens: 1 },
       pull: pull(),
-      owner: OWNER,
       shown: 10,
     });
     expect(s.description).toMatch(/^1 screen changed/);
@@ -149,7 +101,6 @@ describe('status', () => {
     const s = status({
       result: { kind: 'no-shots' },
       pull: pull(),
-      owner: OWNER,
       shown: 10,
     });
     expect(s).toEqual({ state: 'success', description: 'No screens taken' });
@@ -159,7 +110,6 @@ describe('status', () => {
     const s = status({
       result: { kind: 'job-failed', job: 'x'.repeat(300) },
       pull: pull(),
-      owner: OWNER,
       shown: 10,
     });
     expect(s.state).toBe('failure');
@@ -172,7 +122,6 @@ describe('status', () => {
       status({
         result: { kind: 'waiting', base },
         pull: pull(),
-        owner: OWNER,
         shown: 1,
       }),
     ).toEqual({ state: 'pending', description: "Waiting for main's screenshots of 0123456" });
@@ -180,7 +129,6 @@ describe('status', () => {
       status({
         result: { kind: 'no-reference', base, workflow: 'e2e.yml' },
         pull: pull(),
-        owner: OWNER,
         shown: 1,
       }),
     ).toEqual({
@@ -195,13 +143,11 @@ describe('status', () => {
       status({
         result: { kind: 'no-reference', base, workflow: 'e2e.yml' },
         pull: pull(),
-        owner: OWNER,
         shown: 1,
       });
     const waiting = status({
       result: { kind: 'waiting', base: '0123456789' },
       pull: pull(),
-      owner: OWNER,
       shown: 1,
     });
     expect(waitsOnMain(waiting, '0123456')).toBe(true);
@@ -230,7 +176,6 @@ describe('status, a new screen with no phone shot', () => {
     const st = status({
       result: { ...changed, noPhone: ['score-taboo', 'score-hearts'] },
       pull: pull(),
-      owner: OWNER,
       shown: 10,
     });
     expect(st.state).toBe('failure');
@@ -245,7 +190,6 @@ describe('status, a shot taller than one screen', () => {
     const st = status({
       result: { ...changed, tall: ['home-grid-whole.png'] },
       pull: pull(),
-      owner: OWNER,
       shown: 10,
     });
     expect(st.state).toBe('failure');
@@ -257,7 +201,6 @@ describe('status, a shot taller than one screen', () => {
     const st = status({
       result: { ...changed, tall: ['a.png', 'b.png', 'c.png'] },
       pull: pull({ bot: true }),
-      owner: OWNER,
       shown: 10,
     });
     expect(st.description).toContain('a.png and 2 more are taller');
@@ -292,50 +235,70 @@ describe('shownAt', () => {
   });
 });
 
-describe('hasReviewPage', () => {
-  it('wants a screens review line with a Claude artifact link', () => {
+describe('approvalOf', () => {
+  it('reads the Screens approved box: ticked, open, or missing', () => {
+    expect(approvalOf('## Checklist\n\n- [x] **You:** Screens approved: tick once seen')).toBe(
+      'ticked',
+    );
+    expect(approvalOf('- [X] Screens approved')).toBe('ticked');
+    expect(approvalOf('* [ ] **You:** Screens approved')).toBe('open');
+    expect(approvalOf('1. [ ] screens approved')).toBe('open');
+    expect(approvalOf('> - [x] __You:__ Screens approved')).toBe('ticked');
+    expect(approvalOf('- [x] done\n- [x] Screens review: https://claude.ai/artifact/abc')).toBe(
+      'missing',
+    );
+    expect(approvalOf('')).toBe('missing');
+    expect(approvalOf(null)).toBe('missing');
+    expect(approvalOf(undefined)).toBe('missing');
+  });
+
+  it('counts several boxes as ticked only when every one is', () => {
+    expect(approvalOf('- [x] Screens approved\n- [ ] Screens approved')).toBe('open');
+    expect(approvalOf('- [x] Screens approved\n- [x] Screens approved')).toBe('ticked');
+  });
+
+  it("doesn't take words that aren't the box", () => {
     for (const body of [
-      'Screens review: https://claude.ai/artifact/TeX9k3LQtfGN44pbR58HQE (compare 0123456789ab)',
-      '- [x] screens review: [page](https://claude.ai/code/artifact/d7cab4a8-6407-4a3b-b605-1817956968db) (compare 0123456789ab)',
-      'Intro\n\n**Screens-review** https://claude.ai/artifact/abc (compare 0123456789ab)',
+      'Screens approved',
+      '- Screens approved',
+      '- [x] Not screens approved',
+      '- [x] **You:** look: Screens approved',
+      '- [x]Screens approved',
+      '- [x] Screens approvedish',
+      '<!--\n- [x] Screens approved\n-->',
+      '<!-- never closed\n- [x] Screens approved',
+      '```\n- [x] Screens approved\n```',
     ]) {
-      expect(hasReviewPage(body)).toBe(true);
+      expect(approvalOf(body)).toBe('missing');
     }
   });
 
-  it('reads a line after a closed comment, and a comment hiding a joined one', () => {
-    expect(
-      hasReviewPage(
-        '<!-- note -->\nScreens review: https://claude.ai/artifact/abc (compare 0123456789ab)',
-      ),
-    ).toBe(true);
-    expect(
-      hasReviewPage(
-        '<!<!---->--\nScreens review: https://claude.ai/artifact/abc (compare 0123456789ab)',
-      ),
-    ).toBe(true);
+  it('reads a box after a closed comment, and a comment hiding a joined one', () => {
+    expect(approvalOf('<!-- note -->\n- [x] Screens approved')).toBe('ticked');
+    expect(approvalOf('<!<!---->--\n- [x] Screens approved')).toBe('ticked');
+    expect(approvalOf('```\ncode\n```\n- [ ] Screens approved')).toBe('open');
+  });
+});
+
+describe('unticked', () => {
+  it('opens every ticked box and nothing else', () => {
+    const body =
+      '- [x] done\n- [x] **You:** Screens approved: tick\n- [X] Screens approved\n- [x] other';
+    expect(unticked(body)).toBe(
+      '- [x] done\n- [ ] **You:** Screens approved: tick\n- [ ] Screens approved\n- [x] other',
+    );
   });
 
-  it("doesn't take the plan's page, a bare link, or the words alone", () => {
-    for (const body of [
-      'Plan: https://claude.ai/artifact/abc',
-      'Screens review: done',
-      'Screens review: https://claude.ai/artifact/abc',
-      'Screens review: https://claude.ai/artifact/abc (compare 123)',
-      'Screens review: https://claude.ai/artifact/abc (compare 0123456789AB)',
-      'Screens review: https://example.com/artifact/abc',
-      'Screens review:\nhttps://claude.ai/artifact/abc',
-      '- [ ] Screens review: https://claude.ai/artifact/abc',
-      'Plan (not screens review): https://claude.ai/artifact/abc',
-      'Screens review: https://evil.example/?u=https://claude.ai/artifact/abc',
-      '<!--\nScreens review: https://claude.ai/artifact/abc\n-->',
-      '```\nScreens review: https://claude.ai/artifact/abc\n```',
-      '<!-- never closed\nScreens review: https://claude.ai/artifact/abc',
-      '',
-      null,
-      undefined,
-    ]) {
-      expect(hasReviewPage(body)).toBe(false);
-    }
+  it('leaves a box in a comment or a fence as it is', () => {
+    const body =
+      '<!--\n- [x] Screens approved\n-->\n```\n- [x] Screens approved\n```\n- [x] Screens approved';
+    expect(unticked(body)).toBe(
+      '<!--\n- [x] Screens approved\n-->\n```\n- [x] Screens approved\n```\n- [ ] Screens approved',
+    );
+  });
+
+  it('returns a body with no ticked box unchanged', () => {
+    expect(unticked('- [ ] Screens approved')).toBe('- [ ] Screens approved');
+    expect(unticked('')).toBe('');
   });
 });

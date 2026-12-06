@@ -3,31 +3,30 @@
 // that merges itself. Pure: the facts come in, a state and a description go
 // out. review.ts gathers the facts and posts the status.
 //
-// A changed screen blocks only a PR that merges itself:
-//   - auto-merge off: a person merges, so a person sees the table: success;
-//   - auto-merge on, on a bot's PR (Dependabot's, a `bot/*` branch), or
-//     turned on by anyone but the owner: failure, until it's turned off.
-//     On a bot's PR the owner's name accepts nothing: enable.ts and the
-//     sync turn it on with the owner's BOT_PR_TOKEN;
-//   - auto-merge turned on by the owner, on the owner's own PR, after this
-//     result was first shown: the owner accepted it: success;
-//   - turned on before that: failure, until it's turned off and on again.
-// A changed screen also needs the owner's review page (ci#223): on a PR that
-// isn't a bot's, the status fails until the description has a line that says
-// "screens review" and links a Claude artifact (hasReviewPage), the page of
-// the finished screens beside the approved mockups. It sits here, not in the
-// description check, because only this status knows which screens changed
-// and runs again when the description is edited. A bot's PR has no such
-// page, so it's exempt (Dependabot's and `bot/` branches too). Visual
-// review alone decides whether a screen changed; whether the description
-// has the shared shape is the description check's job
-// (pr-template/check-body.ts), never read here.
+// A changed screen on a PR a person merges needs the owner's approval, a box
+// in the description's Checklist (`- [ ] **You:** Screens approved ...`) the
+// owner ticks once they've looked at the diff page of the finished screens
+// (approvalOf). Ticking edits the description, which runs this check again:
+//   - box ticked: success, whether or not auto-merge is on, so a PR that
+//     merges itself goes in once the owner ticks;
+//   - box open, or missing: failure, saying which.
+// The tick belongs to one head: review.ts unticks it on the first result of
+// any new head (a push, a rebase, "Update branch"), so what merges is what
+// was approved. Agents never tick it (the shared rules and pr-template/hook.ts
+// say so). A bot's PR (Dependabot's, a `bot/*` branch) has no such box: it
+// passes with auto-merge off, and fails with it on, since the owner's name on
+// its auto-merge (enable.ts and the sync turn it on with the owner's
+// BOT_PR_TOKEN) accepts nothing. Visual review alone decides whether a screen
+// changed; whether the description has the shared shape is the description
+// check's job (pr-template/check-body.ts), never read here. The box is read
+// here, not in the description check, because only this status knows which
+// screens changed and runs again when the description is edited.
 //
 // Each result has a fingerprint, a short hash of what changed (the screens'
 // names and their "after" pictures), and the time it was first shown. Both
 // ride at the end of the description, `[vr:<hash>@<epoch>]`, because the
 // status is the one record a PR can't edit: a later run reads them back
-// (readMark) to keep an acceptance across new heads that show the same
+// (readMark) to keep a result's first-shown time across new heads that show the same
 // result, such as "Update branch". GitHub cuts a status description at 140
 // characters, so every description here stays within that.
 
@@ -48,14 +47,12 @@ export type Result =
 
 /** The PR, as the rule reads it. */
 export type Pull = {
-  /** its author's login */
-  author: string;
   /** a bot's PR: its author is a bot, or its branch is `bot/*` */
   bot: boolean;
-  /** who turned auto-merge on and when (epoch seconds), or null when it's off */
-  autoMerge: { by: string; at: number } | null;
-  /** the description has the screens review line (hasReviewPage) */
-  reviewPage: boolean;
+  /** whether auto-merge is on */
+  autoMerge: boolean;
+  /** the description's Screens approved box (approvalOf) */
+  approval: Approval;
 };
 
 export type Status = {
@@ -102,50 +99,77 @@ export function readMark(
   return m ? { hash: m[1], shown: Number(m[2]) } : null;
 }
 
-/** A link to a Claude artifact, as the app and the Artifact tool give it. */
-const ARTIFACT_LINK = /(?:^|[\s(<[])https:\/\/claude\.ai\/(?:code\/)?artifact\/[\w-]+/;
-/**
- * `(compare <12 hex>)`: the hash visual-review/mock-check/cli.ts prints when every pair passes.
- * Only its form is checked here: CI can't tell a printed hash from a typed one.
- */
-const COMPARE_HASH = /\(compare [0-9a-f]{12}\)/;
-/** A line that opens with the words, checked or plain, never an unchecked box. */
-const REVIEW_WORDS = /^[\s>*_-]*(?:\[[xX]\]\s*)?[*_]*screens?[ -]review\b/i;
+/** The Screens approved box: ticked, open, or not in the description. */
+export type Approval = 'ticked' | 'open' | 'missing';
 
 /**
- * The text without its HTML comments, each cut at its first `-->`; one never
- * closed hides the rest, as GitHub shows it. Found with indexOf, not a
- * regexp: a replace would leave `<!<!---->--` joined into a new comment, which
- * CodeQL flags as incomplete sanitization.
+ * A box line: a list item, `[ ]` or `[x]`, then "Screens approved", after the template's
+ * `**You:**` if it has one. The box's own `[x]` is group 1.
  */
-function withoutComments(text: string) {
+const APPROVAL_BOX =
+  /^([ \t>]*(?:[-*+]|\d+[.)])[ \t]+\[)([ xX])(\][ \t]+(?:[*_]*you:[*_]*[ \t]*)?[*_]*screens approved\b)/gim;
+
+/**
+ * The text with every HTML comment and code fence blanked out, each character
+ * but a newline a space, so a match's position is the same in the text itself.
+ * A comment is cut at its first `-->`; one never closed hides the rest, as GitHub shows it
+ * (found with indexOf, not a regexp, which CodeQL flags as incomplete sanitization).
+ */
+function blanked(text: string) {
+  const blank = (s: string) => s.replace(/[^\n]/g, ' ');
   let out = '';
   let from = 0;
   for (;;) {
     const open = text.indexOf('<!--', from);
-    if (open === -1) return out + text.slice(from);
+    if (open === -1) {
+      out += text.slice(from);
+      break;
+    }
     out += text.slice(from, open);
     const close = text.indexOf('-->', open + 4);
-    if (close === -1) return out;
+    if (close === -1) {
+      out += blank(text.slice(open));
+      break;
+    }
+    out += blank(text.slice(open, close + 3));
     from = close + 3;
   }
+  return out.replace(/```[\s\S]*?```/g, blank);
+}
+
+/** Where each Screens approved box's mark is, and whether it's ticked. */
+function boxes(body: string) {
+  return [...blanked(body).matchAll(APPROVAL_BOX)].map((m) => ({
+    at: m.index + m[1].length,
+    ticked: m[2] !== ' ',
+  }));
 }
 
 /**
- * Whether a description has the screens review line (ci#223): one line that
- * opens with "screens review" (after a bullet or a ticked box, never an
- * unchecked one) and links a Claude artifact, outside any HTML comment or
- * code fence, so the template's own advice can't pass it, and ends in `(compare <hash>)`,
- * which only a passing run of mock-check prints (ci#243). The wording keeps
- * the plan's own review page, also a claude.ai link, from passing by
- * accident; whether the page shows what it should is the owner's review,
- * not CI's.
+ * Whether the description's Checklist has its Screens approved box ticked. A box in an
+ * HTML comment or a code fence, such as the template's own advice, doesn't count. Several boxes
+ * count as ticked only when all are.
  */
-export function hasReviewPage(body: string | null | undefined) {
-  return withoutComments(body ?? '')
-    .replace(/```[\s\S]*?```/g, '')
-    .split('\n')
-    .some((line) => REVIEW_WORDS.test(line) && ARTIFACT_LINK.test(line) && COMPARE_HASH.test(line));
+export function approvalOf(body: string | null | undefined): Approval {
+  const found = boxes(body ?? '');
+  if (found.length === 0) return 'missing';
+  return found.every((b) => b.ticked) ? 'ticked' : 'open';
+}
+
+/** How many Screens approved boxes are ticked. */
+export function tickedBoxes(body: string | null | undefined) {
+  return boxes(body ?? '').filter((b) => b.ticked).length;
+}
+
+/**
+ * The description with every Screens approved box open again.
+ */
+export function unticked(body: string) {
+  let out = body;
+  for (const { at, ticked } of boxes(body)) {
+    if (ticked) out = `${out.slice(0, at)} ${out.slice(at + 1)}`;
+  }
+  return out;
 }
 
 /** How a failed status for want of main's shots of `base` begins. */
@@ -176,13 +200,10 @@ const screens = (n: number) => `${n} screen${n === 1 ? '' : 's'}`;
 export function status({
   result,
   pull,
-  owner,
   shown,
 }: {
   result: Result;
   pull: Pull;
-  /** the repository owner's login */
-  owner: string;
   /**
    * when this result was first shown, epoch seconds: from the previous status with the same
    * fingerprint, else now
@@ -244,32 +265,23 @@ export function status({
   }
   const n = screens(result.screens);
   const tag = ` ${mark(result.fingerprint, shown)}`;
-  if (!pull.bot && !pull.reviewPage) {
-    return {
-      state: 'failure',
-      description: `${n} changed: add "Screens review: <link> (compare <hash>)", the hash from mock-check${tag}`,
-    };
-  }
-  const am = pull.autoMerge;
-  if (!am) return { state: 'success', description: `${n} changed: see the table${tag}` };
-  const ownersOwn = !pull.bot && pull.author === owner && am.by === owner;
-  if (!ownersOwn) {
+  if (pull.bot) {
+    if (!pull.autoMerge)
+      return { state: 'success', description: `${n} changed: see the table${tag}` };
     return {
       state: 'failure',
       description: `${n} changed, and this PR merges itself. Turn auto-merge off to look${tag}`,
     };
   }
-  // A tie counts as before: the owner can't have seen a table posted in
-  // the same second.
-  if (am.at > shown) {
-    return {
-      state: 'success',
-      description: `${n} changed, accepted by turning on auto-merge${tag}`,
-    };
+  if (pull.approval === 'ticked') {
+    return { state: 'success', description: `${n} changed, approved${tag}` };
   }
   return {
     state: 'failure',
-    description: `${n} changed since auto-merge was turned on: turn it off and on to accept${tag}`,
+    description:
+      pull.approval === 'open'
+        ? `${n} changed: tick "Screens approved" in the Checklist once you've looked at them${tag}`
+        : `${n} changed: add the "Screens approved" box to the Checklist${tag}`,
   };
 }
 
@@ -283,7 +295,7 @@ function clip(text: string) {
 
 /**
  * Whether this result's first-shown time carries over from the previous
- * status: the same fingerprint keeps its time (and so any acceptance);
+ * status: the same fingerprint keeps its time (the mark's time);
  * anything else is shown now.
  *
  * @param hash this result's fingerprint

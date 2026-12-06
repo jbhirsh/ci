@@ -36,6 +36,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { appRoot } from '../lib/app.ts';
 import { ghApi } from '../lib/comment.ts';
+import { tickedBoxes } from '../visual-review/status.ts';
 import { bodyProblems } from './body.ts';
 import { repoOf, sh } from './describe.ts';
 import { message, preflight, pushCommits, realExists, realRun } from './preflight.ts';
@@ -356,12 +357,42 @@ const branchOf = (deps: Deps) => deps.sh('git', ['rev-parse', '--abbrev-ref', 'H
 const repoHere = (deps: Deps) => repoOf(deps.sh('git', ['config', '--get', 'remote.origin.url']));
 
 /**
+ * The block message when a create or an edit would tick the description's Screens approved box,
+ * or null. That tick is the owner's alone (visual-review/status.ts): a body that keeps a tick
+ * the live description already has, as a regenerated one does, passes. An edit of an issue is
+ * left alone: the live read says no PR.
+ *
+ * @param call
+ * @param deps
+ */
+function tickProblem(call: Call & { body: string }, deps: Deps): string | null {
+  const sent = tickedBoxes(call.body);
+  if (sent === 0) return null;
+  if (call.kind === 'edit') {
+    try {
+      const live = deps.api('GET', `repos/${call.repo}/pulls/${call.number}`) as {
+        body?: string | null;
+      };
+      if (sent <= tickedBoxes(live.body)) return null;
+    } catch {
+      return null;
+    }
+  }
+  return [
+    `PR description: the description you are sending has its "Screens approved" box ticked. That tick is the owner's, never yours: it says they looked at the screens, and \`Visual changes\` passes on it.`,
+    'Send the box open (`- [ ]`) and tell the owner the diff page is ready for them to tick it.',
+  ].join('\n');
+}
+
+/**
  * What is wrong with the body of a create or an edit, or null.
  *
  * @param call
  * @param deps
  */
 function checkCall(call: Call & { body: string }, deps: Deps): string | null {
+  const ticked = tickProblem(call, deps);
+  if (ticked !== null) return ticked;
   const branch = branchOf(deps);
   if (repoHere(deps) !== call.repo) return null;
   let pushed = false;

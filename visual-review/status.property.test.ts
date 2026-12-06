@@ -1,8 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { fingerprint, hasReviewPage, mark, MAX_DESCRIPTION, readMark, status } from './status.ts';
+import { approvalOf, fingerprint, mark, MAX_DESCRIPTION, readMark, status } from './status.ts';
 
-const login = fc.string({ minLength: 1, maxLength: 39 });
 const epoch = fc.integer({ min: 0, max: 99_999_999_999 });
 const sha = fc.stringMatching(/^[0-9a-f]{40}$/);
 
@@ -19,48 +18,47 @@ const result = fc.oneof(
 );
 
 const pull = fc.record({
-  author: login,
   bot: fc.boolean(),
-  reviewPage: fc.boolean(),
-  autoMerge: fc.option(fc.record({ by: login, at: epoch }), { nil: null }),
+  autoMerge: fc.boolean(),
+  approval: fc.constantFrom('ticked' as const, 'open' as const, 'missing' as const),
 });
 
 describe('status, for any facts', () => {
   it('never throws, and always fits a status description', () => {
     fc.assert(
-      fc.property(result, pull, login, epoch, (r, p, owner, shown) => {
-        const s = status({ result: r, pull: p, owner, shown });
+      fc.property(result, pull, epoch, (r, p, shown) => {
+        const s = status({ result: r, pull: p, shown });
         expect(['success', 'failure', 'pending']).toContain(s.state);
         expect(s.description.length).toBeLessThanOrEqual(MAX_DESCRIPTION);
       }),
     );
   });
 
-  it('never passes a changed screen on a PR that merges itself unless the owner accepted it', () => {
+  it("passes a changed screen only on a bot's PR with auto-merge off, or with the box ticked", () => {
     fc.assert(
-      fc.property(
-        fc.integer({ min: 1, max: 10_000 }),
-        pull,
-        login,
-        epoch,
-        (screens, p, owner, shown) => {
-          const s = status({
-            result: { kind: 'compared', screens, fingerprint: 'abcdef12' },
-            pull: p,
-            owner,
-            shown,
-          });
-          const am = p.autoMerge;
-          const accepted =
-            am !== null && !p.bot && p.author === owner && am.by === owner && am.at > shown;
-          if (am && !accepted) expect(s.state).toBe('failure');
-          if (s.state === 'success') expect(readMark(s.description)?.hash).toBe('abcdef12');
-          if (!p.bot && !p.reviewPage) {
-            expect(s.state).toBe('failure');
-            expect(readMark(s.description)?.hash).toBe('abcdef12');
-          }
-        },
-      ),
+      fc.property(fc.integer({ min: 1, max: 10_000 }), pull, epoch, (screens, p, shown) => {
+        const s = status({
+          result: { kind: 'compared', screens, fingerprint: 'abcdef12' },
+          pull: p,
+          shown,
+        });
+        const passes = p.bot ? !p.autoMerge : p.approval === 'ticked';
+        expect(s.state).toBe(passes ? 'success' : 'failure');
+        expect(readMark(s.description)?.hash).toBe('abcdef12');
+      }),
+    );
+  });
+});
+
+describe('approvalOf, for any text', () => {
+  it('never throws, and reads back a box it writes', () => {
+    fc.assert(
+      fc.property(fc.string(), (text) => {
+        expect(['ticked', 'open', 'missing']).toContain(approvalOf(text));
+        // An opened comment or fence would hide the box, as it should.
+        const plain = text.replace(/[<`]/g, '');
+        expect(approvalOf(`${plain}\n- [x] Screens approved`)).not.toBe('missing');
+      }),
     );
   });
 });
@@ -83,27 +81,6 @@ describe('readMark, for any text', () => {
       fc.property(fc.string(), fc.stringMatching(/^[0-9a-f]{8}$/), epoch, (text, hash, shown) => {
         readMark(text);
         expect(readMark(`${text} ${mark(hash, shown)}`)).toEqual({ hash, shown });
-      }),
-    );
-  });
-});
-
-describe('hasReviewPage, for any text', () => {
-  it('is false for text without the words "screens review"', () => {
-    fc.assert(
-      fc.property(fc.string(), (text) => {
-        fc.pre(!/screens?[ -]review/i.test(text));
-        expect(hasReviewPage(`${text}\nhttps://claude.ai/artifact/x`)).toBe(false);
-      }),
-    );
-  });
-
-  it('never throws, and a line with the words, a link and a compare hash always counts', () => {
-    fc.assert(
-      fc.property(fc.string(), fc.string(), (before, id) => {
-        expect(typeof hasReviewPage(before)).toBe('boolean');
-        const line = `Screens review: https://claude.ai/artifact/${id.replace(/\W/g, 'x') || 'x'} (compare 0123456789ab)`;
-        expect(hasReviewPage(`${before.replace(/\n/g, ' ')}\n${line}`)).toBe(true);
       }),
     );
   });

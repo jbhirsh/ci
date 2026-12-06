@@ -13,8 +13,8 @@
 // `states` is copied from the pictures in the Plan comment, and a state with no pair fails.
 // `reviewer` is the independent review agent's own list, which it adds when it runs this: a
 // pair with none fails, so only the reviewer's run prints a hash. On success it prints
-// `compare <hash>`, a hash of every image, for the PR's `Screens review:` line
-// (visual-review/status.ts requires it); the diff sheets and `result.json` are written to
+// `compare <hash>`, a hash of every image, to cite beside the review page's link in the PR's
+// Checklist (nothing checks it: `Visual changes` waits for the owner's tick); the diff sheets and `result.json` are written to
 // the out directory (beside pairs.json by default), and the page embeds this output as it is.
 
 import { createHash } from 'node:crypto';
