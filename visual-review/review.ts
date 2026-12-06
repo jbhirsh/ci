@@ -653,7 +653,46 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
   // came from an upload comment, that comment.
   const record = parseRecord(body);
   const legacy = record ? [] : uploads(io, number);
+  // A table is wanted but can't be made: main has no shots of the base, or this
+  // run failed. The description would otherwise keep the "Waiting for
+  // screenshots" note (waiting.ts) for ever, saying the run is still going: the
+  // note says what happened instead, keeping the record so the next review that
+  // can compare still reuses its pictures. Only a PR whose description already
+  // has a visual-review block has a stale note to replace.
+  const unsettled = (r: Result, base: string) => {
+    if (!record || record.sha === run.head_sha) return;
+    const sha = run.head_sha.slice(0, 7);
+    const why =
+      r.kind === 'no-reference'
+        ? `main has no screenshots of \`${base.slice(0, 7)}\` to compare with. Run \`${s.workflow}\` by hand on main, or update this branch; the table appears when the review runs again.`
+        : r.kind === 'job-failed'
+          ? `the screenshot run \`${s.job}\` failed. The table appears once a run on this head passes.`
+          : r.kind === 'waiting'
+            ? `waiting for main's screenshots of \`${base.slice(0, 7)}\`. The table appears when they exist.`
+            : '';
+    if (!why) return;
+    const { assets, ...kept } = record;
+    io.handoff(
+      {
+        version: 1,
+        kind: 'pr',
+        number,
+        head: run.head_sha,
+        run: target.run,
+        record: { ...kept, sha: run.head_sha, run: Math.max(kept.run, target.run) },
+        section: `⚠️ **No table for \`${sha}\`:** ${why}`,
+        pictures: [],
+        assets,
+        legacy: [],
+      },
+      [],
+    );
+  };
   const publish = () => {
+    if (result.kind !== 'compared' && target.kind === 'pr') {
+      unsettled(result, manifest?.base ?? '');
+      return;
+    }
     if (result.kind !== 'compared' || !compared || !manifest) return;
     const { rows, changes, before: mainShots } = compared;
     const pictures = pick(rows);
