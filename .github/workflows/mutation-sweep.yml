@@ -74,3 +74,34 @@ jobs:
       - uses: jbhirsh/ci/mutation/sweep-merge@main
         with:
           count: ${{ needs.plan.outputs.count }}
+
+  # A sweep that fails turns only its run red, which nobody watches: this opens
+  # one issue (or comments on the open one) in the repo that ran it. It needs
+  # `issues: write` from the caller's job, so every caller grants it (a caller
+  # that doesn't fails to start, saying so). Not on a cancelled run.
+  notify:
+    name: notify
+    needs: [plan, shard, merge]
+    if: ${{ !cancelled() && (needs.plan.result == 'failure' || needs.shard.result == 'failure' || needs.merge.result == 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: jbhirsh/ci
+          ref: main
+          path: ci
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Open or update the issue
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULTS: '{"plan":"${{ needs.plan.result }}","shard":"${{ needs.shard.result }}","merge":"${{ needs.merge.result }}"}'
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SHA: ${{ github.sha }}
+        run: node ci/mutation/sweep-notify.ts
