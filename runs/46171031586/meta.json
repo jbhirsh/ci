@@ -1,0 +1,12 @@
+{
+  "id": 46171031586,
+  "number": 456,
+  "workflow": "CI",
+  "branch": "mutation-job-summary",
+  "sha": "1eed5ece5beb4203753e52155d72cfe4b6aed915",
+  "created": "2026-11-28T17:32:34Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/46171031586",
+  "jobs": [
+    "check"
+  ]
+}
