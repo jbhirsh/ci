@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { apiCall, pushOf, run, split, verdict, words } from './hook.ts';
+import { afterCommit, apiCall, pushOf, run, split, verdict, words } from './hook.ts';
 import type { Deps } from './hook.ts';
 import type { Deps as PreDeps } from './preflight.ts';
 
@@ -164,7 +164,13 @@ describe('pushOf', () => {
       remote: 'origin',
     });
     expect(pushOf('git push -o ci.skip origin')).toEqual({ branch: '', remote: 'origin' });
-    expect(pushOf('git push origin HEAD:refs/heads/x')).toMatchObject({ branch: null });
+    expect(pushOf('git push origin HEAD:refs/heads/x')).toEqual({ branch: '', remote: 'origin' });
+    expect(pushOf('git push origin feature:feature')).toEqual({
+      branch: 'feature',
+      remote: 'origin',
+    });
+    expect(pushOf('git push origin a:b:c')).toMatchObject({ branch: null });
+    expect(pushOf('git push origin HEAD:$X')).toMatchObject({ branch: null });
     expect(pushOf('git push origin +feature')).toMatchObject({ branch: null });
     expect(pushOf('git push origin a b')).toMatchObject({ branch: null });
     expect(pushOf('git push --delete origin x')).toMatchObject({ branch: null });
@@ -283,7 +289,6 @@ describe('run', () => {
     // Another refspec or branch, and commands that push nothing, never reach it.
     for (const command of [
       'git push origin other',
-      'git push origin HEAD:x',
       'git push fork HEAD',
       'git push --dry-run',
       'git status',
@@ -295,5 +300,37 @@ describe('run', () => {
     const out = await run(event('git commit -qm x && git push'), deps(), never);
     expect(out.code).toBe(2);
     expect(out.message).toContain('Commit (or rebase) first');
+  });
+});
+
+describe('afterCommit', () => {
+  const event = (command: string) => JSON.stringify({ tool_name: 'Bash', tool_input: { command } });
+  const log = (subject: string) =>
+    `${'a'.repeat(40)}\x1f\x1fD\x1fd@e.f\x1f${subject}\n\nWhy.\n\x1e`;
+  const withLog = (out: string, branch = 'feature'): Deps => ({
+    ...deps(),
+    sh: (_cmd, args) => {
+      if (args[0] === 'rev-parse') return branch;
+      if (args[0] === 'symbolic-ref') return 'origin/main';
+      if (args[0] === 'log') return out;
+      return '';
+    },
+  });
+
+  it('holds a commit whose subject is over 72 characters, right when it is written', () => {
+    const out = afterCommit(event('git commit -m x'), withLog(log('A'.repeat(73))));
+    expect(out.code).toBe(2);
+    expect(out.message).toContain('subject is 73 characters; the limit is 72.');
+    expect(afterCommit(event('git commit -m x'), withLog(log('A'.repeat(72)))).code).toBe(0);
+  });
+
+  it('only looks after a command that writes commits, on a branch', () => {
+    const bad = withLog(log('A'.repeat(73)));
+    expect(afterCommit(event('ls'), bad).code).toBe(0);
+    expect(afterCommit(event('git rebase origin/main'), bad).code).toBe(2);
+    expect(afterCommit(event('git commit -m x'), withLog(log('A'.repeat(73)), 'HEAD')).code).toBe(
+      0,
+    );
+    expect(afterCommit('not json', bad).code).toBe(0);
   });
 });

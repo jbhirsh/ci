@@ -13,7 +13,10 @@ import { CI_ROOT, loadManifest } from '../sync/manifest.ts';
 const SOURCE = 'sync/claude/settings.json';
 const text = (file: string) => readFileSync(path.join(CI_ROOT, file), 'utf8');
 const settings = JSON.parse(text(SOURCE)) as {
-  hooks: { PreToolUse: { matcher: string; hooks: { type: string; command: string }[] }[] };
+  hooks: {
+    PreToolUse: { matcher: string; hooks: { type: string; command: string }[] }[];
+    PostToolUse: { matcher: string; hooks: { type: string; command: string }[] }[];
+  };
 };
 const [entry] = settings.hooks.PreToolUse;
 
@@ -53,6 +56,12 @@ function hook(command: string, { linked = true } = {}) {
 }
 
 describe('the hook settings', () => {
+  it('also runs the hook after Bash with --after, for the commit messages', () => {
+    const [post] = settings.hooks.PostToolUse;
+    expect(post.matcher).toBe('Bash');
+    expect(post.hooks[0].command).toBe(`${entry.hooks[0].command} --after`);
+  });
+
   it('hooks Bash with one command, and the file is the same here and in the sync', () => {
     expect(settings.hooks.PreToolUse).toHaveLength(1);
     expect(entry.matcher).toBe('Bash');

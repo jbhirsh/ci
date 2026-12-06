@@ -18,6 +18,9 @@
 //     and the words still missing from the description, all listed at once.
 //     A command that changes HEAD and pushes in one go is held: the head
 //     that goes out isn't known, so commit first and push on its own.
+// With `--after` (a `PostToolUse` hook) it instead checks the commits a `git commit`, `rebase`,
+// `cherry-pick`, `am`, `merge`, `pull` or `revert` just wrote against CI's `Commit messages`
+// rules, so a subject over 72 characters is reworded when written.
 // A failed check blocks with exit code 2 and says how to fix it on stderr.
 //
 // It allows, saying nothing is wrong, whatever it can't tell, and leaves it
@@ -35,7 +38,8 @@ import { appRoot } from '../lib/app.ts';
 import { ghApi } from '../lib/comment.ts';
 import { bodyProblems } from './body.ts';
 import { repoOf, sh } from './describe.ts';
-import { message, preflight, realExists, realRun } from './preflight.ts';
+import { message, preflight, pushCommits, realExists, realRun } from './preflight.ts';
+import { problems as commitProblems } from '../commits/check.ts';
 import { blockMessage, openThreads } from './threads.ts';
 import type { Api } from '../lib/comment.ts';
 import type { Deps as PreDeps } from './preflight.ts';
@@ -293,9 +297,13 @@ export function pushOf(command: string): { branch: string | null; remote: string
   if (positional.length > 2) return { branch: null, remote };
   const ref = positional[1];
   if (ref === undefined || ref === 'HEAD') return { branch: '', remote };
-  return /^[\w./-]+$/.test(ref) && !ref.startsWith('+')
-    ? { branch: ref, remote }
-    : { branch: null, remote };
+  // `src:dst` (`HEAD:refs/heads/x`, `feature:feature`) sends `src`: what is checked is that head,
+  // wherever it lands (the commit-subject check was skipped for these).
+  const [src, dst = src] = ref.split(':');
+  const plain = /^[\w./-]+$/;
+  if (ref.split(':').length > 2 || !plain.test(src) || !plain.test(dst))
+    return { branch: null, remote };
+  return { branch: src === 'HEAD' ? '' : src, remote };
 }
 
 const MOVES_HEAD =
@@ -479,8 +487,53 @@ export async function run(
   }
 }
 
+const WRITES_COMMITS = /\bgit\s+(?:-\S+\s+)*(commit|rebase|cherry-pick|am|merge|pull|revert)\b/;
+
+/**
+ * The `PostToolUse` half: right after a command that writes commits, holds them to CI's
+ * `Commit messages` rules (commits/check.ts), so a 73-character subject is fixed (amend) when it
+ * is written, not found at the push. Looks at the commits ahead of origin's default branch as
+ * fetched; says nothing when it can't tell. Exit 2 shows the message to the session.
+ *
+ * @param input
+ * @param deps
+ */
+export function afterCommit(input: string, deps: Deps = real): { code: number; message: string } {
+  try {
+    const event = JSON.parse(input) as { tool_name?: string; tool_input?: { command?: unknown } };
+    const command = event.tool_input?.command;
+    if (event.tool_name !== 'Bash' || typeof command !== 'string') return { code: 0, message: '' };
+    if (!split(command).commands.some((one) => WRITES_COMMITS.test(one))) {
+      return { code: 0, message: '' };
+    }
+    if (branchOf(deps) === 'HEAD') return { code: 0, message: '' };
+    let base: string;
+    try {
+      base = deps.sh('git', ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']).trim();
+    } catch {
+      base = 'origin/main';
+    }
+    const found = pushCommits(deps.sh, base).flatMap((c) =>
+      commitProblems(c).map((p) => `commit ${c.sha} "${c.message.split('\n')[0]}": ${p}`),
+    );
+    if (found.length === 0) return { code: 0, message: '' };
+    return {
+      code: 2,
+      message: [
+        'Commit messages: CI would fail these commits. Amend (or reword, for an earlier one) now, before any push:',
+        ...found.map((p) => `  - ${p}`),
+      ].join('\n'),
+    };
+  } catch {
+    return { code: 0, message: '' };
+  }
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { code, message: text } = await run(readFileSync(0, 'utf8'));
+  const input = readFileSync(0, 'utf8');
+  const { code, message: text } = process.argv.includes('--after')
+    ? afterCommit(input)
+    : await run(input);
   if (text !== '') console.error(text);
   process.exitCode = code;
 }

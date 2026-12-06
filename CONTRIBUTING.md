@@ -82,7 +82,11 @@ applies to every repo's next session:
   - On a `git push` of the branch it runs `pr-template/preflight.ts`: commit messages
     (`commits/check.ts`'s rules), Prettier on the changed files with the app's own, Semgrep as
     CI runs it (pip-installed when missing; a note, not a block, when it can't run) and the live
-    description, whose generated parts it writes itself. Every problem is listed at once.
+    description, whose generated parts it writes itself. Every problem is listed at once. A
+    refspec push (`HEAD:branch`, `branch:branch`) is the same push.
+  - After a Bash command that writes commits (`commit`, `rebase`, `cherry-pick`, `am`, `merge`,
+    `pull`, `revert`) the same hook runs with `--after` (a `PostToolUse` entry) and holds the
+    commits to `commits/check.ts` at once, so a 73-character subject is amended when written.
   - An app with a `.claude/settings.json` of its own gets this one over it on the sync's next
     PR: add a variant for it in `sync/manifest.json`.
 
