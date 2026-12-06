@@ -48,7 +48,8 @@ export type Item = {
 
 export type Screen = { width: number; height: number; items: Item[] };
 
-export type Severity = 'fix' | 'deliberate';
+/** fix fails the run; deliberate is a marked exception; note is a heads-up that never fails. */
+export type Severity = 'fix' | 'deliberate' | 'note';
 
 export type Finding = {
   rule: Rule;

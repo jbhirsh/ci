@@ -1,6 +1,6 @@
 // Writes the mock-vs-build review page (ci#250) for the owner to comment on and finish with
 // Done: for each state the mock and the build side by side, the measured list under them
-// (plain words, a red `!` to fix, a yellow `!` deliberate, a green check matched), numbered
+// (plain words, a red `!` to fix, a yellow `!` deliberate, a blue `i` a note, a green check matched), numbered
 // pins on the pictures that match the list, an eye on each row, and a wrench and an X to say
 // fix or not fixing. Pure: it returns the HTML, and the CLI writes it beside the pictures.
 // What the page does is in page-client.ts; the owner's rules for it are in the tests.
@@ -31,14 +31,15 @@ const ICON = {
   deliberate: SVG(
     '<path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17v.01"/>',
   ),
+  note: SVG('<circle cx="12" cy="12" r="10"/><path d="M12 11v6M12 7.5v.01"/>'),
   matched: SVG('<circle cx="12" cy="12" r="10"/><path d="M8 12.5l3 3 5-6"/>'),
 };
 const WRENCH = SVG(
   '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.4 2.4-2.6-.6-.6-2.6z"/>',
 );
 const X = SVG('<path d="M6 6l12 12M18 6L6 18"/>');
-const CLASS = { fix: 'f', deliberate: 'x', matched: 'p' } as const;
-const LABEL = { fix: 'Fix', deliberate: 'Deliberate', matched: 'Matched' } as const;
+const CLASS = { fix: 'f', deliberate: 'x', note: 'n', matched: 'p' } as const;
+const LABEL = { fix: 'Fix', deliberate: 'Deliberate', note: 'Note', matched: 'Matched' } as const;
 
 const CSS = `
 :root{--bg:#0f1114;--fg:#e8eaed;--mut:#9aa3ae;--bd:#2a2f36;--card:#171a1f;--a:#5aa2ff;--bad:#fb923c;--red:#f87171;--yel:#facc15;--grn:#4ade80;color-scheme:dark}
@@ -62,7 +63,7 @@ figure{margin:0;min-width:0}figcaption{text-align:center}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 0;box-shadow:0 1px 0 var(--bd)}
 .rows>.row:last-child{box-shadow:none}
 .ic{flex:none;display:flex;align-items:center;justify-content:center;width:20px;height:22px}
-.f{color:var(--red)}.x{color:var(--yel)}.p{color:var(--grn)}
+.f{color:var(--red)}.x{color:var(--yel)}.n{color:var(--a)}.p{color:var(--grn)}
 .row>div{min-width:0;flex:1 1 140px}.t{display:block;font-weight:600;line-height:22px}.d{color:var(--mut);font-size:13px}
 .pick{flex:none;display:flex;gap:6px;margin-left:auto;align-self:center}
 .pick label,.eye{box-sizing:border-box;position:relative;display:flex;align-items:center;justify-content:center;width:44px;height:44px;border:1px solid var(--bd);border-radius:8px;background:none;color:var(--mut);cursor:pointer;padding:0}
@@ -80,7 +81,8 @@ pre{font-size:13px;line-height:20px;white-space:pre-wrap;word-break:break-word;b
 function row(stateName: string, r: Row): string {
   const k = `${stateName}.${r.n}`;
   const pick =
-    r.mark === 'matched'
+    // a note asks nothing, so it has no fix or not-fixing choice
+    r.mark === 'matched' || r.mark === 'note'
       ? ''
       : `<div class="pick" data-row="${esc(k)}"><label class="w" title="Fix it">${WRENCH}<input type="radio" name="${esc(k)}" value="fix" aria-label="Fix item ${r.n}"></label><label title="Not fixing">${X}<input type="radio" name="${esc(k)}" value="skip" aria-label="Not fixing item ${r.n}"></label></div>`;
   return `<div class="row"><span class="ic ${CLASS[r.mark]}" role="img" aria-label="${LABEL[r.mark]}">${ICON[r.mark]}</span><div><span class="t">${r.n}. ${esc(r.title)}</span><span class="d">${esc(r.detail)}</span></div>${pick}</div>`;

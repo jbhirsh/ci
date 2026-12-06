@@ -57,7 +57,7 @@ export const CLIENT = String.raw`
     var fix = [], skip = [];
     data.states.forEach(function (st) {
       st.rows.forEach(function (r) {
-        if (r.mark === 'matched') return;
+        if (r.mark === 'matched' || r.mark === 'note') return;
         var k = st.name + '.' + r.n;
         (state[k] === 'skip' ? skip : fix).push(k);
       });

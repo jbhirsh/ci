@@ -77,6 +77,37 @@ describe('printed and failed', () => {
     expect(out).toContain('Exception? Why?');
     expect(printed([{ ...finding('a', 'fix'), side: 'mock' }], 9)).toContain('centred (mock)');
   });
+  it('prints a note with its own mark and no question, and never fails for it', () => {
+    const out = printed([finding('a', 'note')], 9);
+    expect(out).toContain('i centred: a is off');
+    expect(out).toContain('a note: nothing fails');
+    expect(out).not.toContain('Exception? Why?');
+    expect(failed([finding('a', 'note')])).toBe(false);
+  });
+  it('heads a run with only notes as all passing', () => {
+    expect(printed([finding('a', 'note')], 9).split('\n')[0]).toBe(
+      'layout lint: 9 checks, all pass, 1 note',
+    );
+    expect(printed([finding('a', 'note'), finding('b', 'fix')], 9).split('\n')[0]).toBe(
+      'layout lint: 1 of 9 checks',
+    );
+  });
+  it('says a mock-side note fails nothing', () => {
+    const out = printed([{ ...finding('m', 'note'), side: 'mock' }], 9);
+    expect(out).toContain('centred (mock)');
+    expect(out).not.toContain('fails the pair');
+  });
+  it('lists a note after fixes and deliberate ones, saying nothing fails', () => {
+    const r = rows(
+      [finding('b', 'note'), finding('a', 'deliberate', 'x'), finding('a', 'fix')],
+      build,
+      mock,
+      10,
+    );
+    expect(r.map((x) => x.mark)).toEqual(['fix', 'deliberate', 'note', 'matched']);
+    expect(r[2].detail).toBe('A note: nothing fails.');
+    expect(r[3].title).toBe('8 other checks matched');
+  });
   it('fails only for a finding that is not a marked exception', () => {
     expect(failed([finding('a', 'deliberate', 'x')])).toBe(false);
     expect(failed([finding('a', 'deliberate', 'x'), finding('b', 'fix')])).toBe(true);

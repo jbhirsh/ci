@@ -259,9 +259,21 @@ describe('text-sizes, exactly', () => {
     expect(f.measured).toBe('sizes 24, 20, 16, 14, 13, 10px (at most 5)');
   });
 
-  it('allows five sizes, and judges each text against a given scale', () => {
+  it('notes five sizes, that the phone may want four, on the smallest text', () => {
     const five = [24, 20, 16, 14, 13].map((s) => text(`t${s}`, s));
-    expect(textSizes(screen(five))).toEqual([]);
+    expect(textSizes(screen(five))).toEqual([
+      {
+        rule: 'text-sizes',
+        severity: 'note',
+        item: 't13',
+        title: 'The screen uses 5 text sizes, the most allowed: the phone may read calmer with 4',
+        measured: 'sizes 24, 20, 16, 14, 13px (at most 5)',
+      },
+    ]);
+    expect(textSizes(screen(five.slice(0, 4)))).toEqual([]);
+  });
+
+  it('judges each text against a given scale', () => {
     const fs = textSizes(screen([text('a', 12), text('b', 13)]), [10, 13]);
     expect(titles(fs)).toEqual(["a is in a text size the scale doesn't have"]);
     expect(fs[0].measured).toBe('12px, the scale is 10, 13px');

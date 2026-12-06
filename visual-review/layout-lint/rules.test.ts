@@ -36,6 +36,14 @@ describe('centred', () => {
       ...over,
     });
 
+  it("takes the mark on the box an icon is centred in as the icon's", () => {
+    const marked = { ...row, ok: [{ rule: 'centred' as const, reason: 'optical' }] };
+    const [f] = centred(screen([marked, icon(6)]));
+    expect(f.severity).toBe('deliberate');
+    expect(f.reason).toBe('optical');
+    expect(f.item).toBe('icon');
+  });
+
   it('passes ink within half a pixel of the middle of the whole row', () => {
     expect(centred(screen([row, icon(0.5)]))).toEqual([]);
   });
@@ -122,14 +130,20 @@ describe('sameEdges and gaps', () => {
 describe('textSizes', () => {
   const text = (id: string, size: number) =>
     item(id, { kind: 'text', font: { size, weight: 400, family: 'x' } });
-  it('allows five sizes and fails six', () => {
+  it('notes five sizes, allows four and fails six', () => {
     const five = [28, 20, 16, 14, 12].map((s) => text(`t${s}`, s));
-    expect(textSizes(screen(five))).toEqual([]);
+    expect(textSizes(screen(five.slice(1)))).toEqual([]);
+    expect(textSizes(screen(five)).map((f) => f.severity)).toEqual(['note']);
     expect(textSizes(screen([...five, text('odd', 13)]))[0].title).toContain('6 text sizes');
   });
   it("fails a size the scale doesn't have", () => {
     const f = textSizes(screen([text('a', 13)]), [12, 14]);
     expect(f[0].title).toContain("doesn't have");
+  });
+  it('gives both the scale finding and the note at five sizes off the scale', () => {
+    const five = [28, 20, 16, 14, 13].map((s) => text(`t${s}`, s));
+    const f = textSizes(screen(five), [12, 14, 16, 20, 28]);
+    expect(f.map((x) => x.severity).sort()).toEqual(['fix', 'note']);
   });
 });
 
