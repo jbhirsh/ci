@@ -691,6 +691,35 @@ describe('review', () => {
     expect(f.posted()?.description).toMatch(/^Main has no screenshots/);
   });
 
+  it("replaces the 'waiting' note with why there is no table when main has no shots", () => {
+    const f = fake({
+      body: recorded({ sha: MB, assets: ['0001aaaa-1111'] }),
+      shots: { 1: { 'shots/a.png': testPng() }, 2: null },
+    });
+    review(PR, { s, io: f.io });
+    expect(f.handoffs).toHaveLength(1);
+    const { handoff } = f.handoffs[0];
+    expect(handoff.section).toMatch(
+      /^⚠️ \*\*No table for `aaaaaaa`:\*\* main has no screenshots of `bbbbbbb`/,
+    );
+    expect(handoff.record).toMatchObject({ sha: HEAD });
+    expect(handoff.assets).toEqual(['0001aaaa-1111']);
+    expect(handoff.pictures).toEqual([]);
+  });
+
+  it('says so when the screenshot run failed, and writes nothing where no table was ever there', () => {
+    const failed = fake({
+      body: recorded({ sha: MB }),
+      shots: { 1: null },
+      conclusion: 'failure',
+    });
+    review(PR, { s, io: failed.io });
+    expect(failed.handoffs[0].handoff.section).toContain('the screenshot run `visual` failed');
+    const fresh = fake({ shots: { 1: null }, conclusion: 'failure' });
+    review(PR, { s, io: fresh.io });
+    expect(fresh.handoffs).toEqual([]);
+  });
+
   it("takes main's shots from a run by hand on main that is no mockup when the base has no push run", () => {
     const f = fake({
       shots: {
