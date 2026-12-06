@@ -141,11 +141,14 @@ its own bold "**Example**" paragraph under its pair, as the one under Goal does.
 ## Checklist
 
 <!--
-Only what CI doesn't show: "- [x] done" for what you did, and, when the PR changes a
-screen, "- [x] Screens review: <link to the Claude review page of the finished screens,
-beside the approved mockups> (compare <hash>)" (the Visual changes check fails without it), and, for
-anything the owner has to do, an open box that starts "**You:**". Keep the heading: the
-description check needs it. Write "Nothing to do." when there is nothing to list.
+Only what CI doesn't show: "- [x] done" for what you did, and, for anything the owner has
+to do, an open box that starts "**You:**". When the PR changes a screen, add these two lines
+(the Visual changes check fails without the box):
+"- [x] Screens review: <link to the Claude review page of the finished screens, beside the
+approved mockups>" and "- [ ] **You:** Screens approved: tick once you've looked at the page".
+Leave the second box open: the owner ticks it, never you, and a new push opens it again.
+Keep the heading: the description check needs it. Write "Nothing to do." when there is nothing
+to list.
 -->
 
 <!--

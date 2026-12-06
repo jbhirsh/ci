@@ -37,7 +37,7 @@ const PULL = JSON.stringify({
       pullRequest: {
         author: { login: 'jbhirsh', __typename: 'User' },
         headRefName: 'claude/x',
-        body: 'Screens review: https://claude.ai/artifact/abc123 (compare 0123456789ab)',
+        body: '- [ ] **You:** Screens approved',
         state: 'OPEN',
         autoMergeRequest: null,
         timelineItems: { nodes: [] },
@@ -298,7 +298,6 @@ describe('main, against a fake gh', () => {
           GITHUB_REPOSITORY: REPO,
           GH_TOKEN: 'actions',
           UPLOAD_TOKEN: 'bot',
-          OWNER: 'jbhirsh',
           DEFAULT_BRANCH: 'trunk',
           TARGET: PR5,
           HANDOFF_DIR: dir,
@@ -311,12 +310,14 @@ describe('main, against a fake gh', () => {
     expect(handoff.pictures.length).toBeGreaterThan(0);
     for (const name of handoff.pictures) expect(existsSync(path.join(dir, name))).toBe(true);
     expect(output.read().handoff).toBe('true');
-    // The owner's own PR: the check passes, and the table says what changed.
+    // A person's PR with its box open: the check waits for the owner's tick.
     expect(github.posted).toEqual([
       {
-        state: 'success',
+        state: 'failure',
         context: 'Visual changes',
-        description: expect.stringMatching(/^1 screen changed: see the table \[vr:\w+@\d+\]$/),
+        description: expect.stringMatching(
+          /^1 screen changed: tick "Screens approved".* \[vr:\w+@\d+\]$/,
+        ),
       },
     ]);
     expect(github.calls.filter(([token]) => token !== 'actions')).toEqual([
@@ -405,7 +406,6 @@ describe('gitHubIo', () => {
   const io = (
     answer: (args: string[]) => string,
     env: Record<string, string> = {
-      OWNER: 'jbhirsh',
       DEFAULT_BRANCH: 'trunk',
       UPLOAD_LOGIN: 'jbhirsh',
     },
@@ -477,10 +477,9 @@ describe('gitHubIo', () => {
     expect(() => g.artifact(3, '/d')).toThrow(/502/);
   });
 
-  it("names the owner OWNER says, else the repository's, and the default branch main when none is given", () => {
-    expect(io(() => '', { OWNER: 'someone' }).owner).toBe('someone');
+  it('names the default branch main when none is given', () => {
     const g = io(() => '', {});
-    expect([g.owner, g.main, g.uploader]).toEqual(['jbhirsh', 'main', '']);
+    expect([g.main, g.uploader]).toEqual(['main', '']);
     // An event with no repository in its payload gives an empty default branch.
     expect(io(() => '', { DEFAULT_BRANCH: '' }).main).toBe('main');
   });

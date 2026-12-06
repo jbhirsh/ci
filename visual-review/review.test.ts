@@ -25,8 +25,19 @@ const REPO = 'jbhirsh/app';
 const HEAD = 'a'.repeat(40);
 const BASE = 'b'.repeat(40);
 const MB = 'c'.repeat(40);
-const REVIEW_LINE =
-  '- [x] Screens review: https://claude.ai/artifact/abc123 (compare 0123456789ab)';
+const TICKED =
+  '## Checklist\n\n- [x] **You:** Screens approved: tick once you have looked at the diff page';
+const OPEN = TICKED.replace('[x]', '[ ]');
+/** An earlier result of this head, so the review isn't its first look. */
+const LOOKED = [
+  {
+    id: 7,
+    context: 'Visual changes',
+    state: 'failure',
+    description: '1 screen changed: tick "Screens approved" [vr:abcdef12@1]',
+    creator: { login: 'github-actions[bot]' },
+  },
+];
 const s = settings({ workflow: 'visual.yml', job: 'visual', folders: ['shots'] }) as Settings;
 /** Main's push runs of a commit. */
 const pushed = (sha: string) =>
@@ -56,7 +67,7 @@ function fake(
     typename?: string;
     autoMerge?: unknown;
     headRef?: string;
-    /** the PR's description as GraphQL gives it; default holds the screens review line */
+    /** the PR's description as GraphQL gives it; default has the Screens approved box ticked */
     prBody?: string;
     conclusion?: string;
     prHead?: string;
@@ -97,13 +108,13 @@ function fake(
       { workflow_runs: [{ id: 2, status: 'completed' }] },
     [byHand(BASE)]: { workflow_runs: [] },
     [`GET repos/${REPO}/issues/5/comments?per_page=100&page=1`]: [],
-    [`GET repos/${REPO}/commits/${HEAD}/statuses?per_page=100&page=1`]: o.statuses ?? [],
+    [`GET repos/${REPO}/commits/${HEAD}/statuses?per_page=100&page=1`]: o.statuses ?? LOOKED,
     [`POST repos/${REPO}/statuses/${HEAD}`]: {},
+    [`PATCH repos/${REPO}/pulls/5`]: {},
     ...o.routes,
   };
   const io: Io = {
     repo: REPO,
-    owner: 'jbhirsh',
     main: 'main',
     api: (method, route, body) => {
       calls.push({ method, route, body });
@@ -116,7 +127,7 @@ function fake(
         pullRequest: {
           author: { login: o.author ?? 'jbhirsh', __typename: o.typename ?? 'User' },
           headRefName: o.headRef ?? 'claude/x',
-          body: o.prBody ?? REVIEW_LINE,
+          body: o.prBody ?? TICKED,
           state: 'OPEN',
           autoMergeRequest: o.autoMerge ?? null,
           timelineItems: { nodes: o.pushed ?? [] },
@@ -180,7 +191,7 @@ function firstResult() {
 }
 
 describe('review', () => {
-  it('compares, hands off the pictures and the table, and passes a change a person will merge', () => {
+  it('compares, hands off the pictures and the table, and passes a change the owner ticked', () => {
     const f = fake();
     expect(review(PR, { s, io: f.io })).toBe(5);
     expect(f.handoffs).toHaveLength(1);
@@ -204,11 +215,10 @@ describe('review', () => {
     expect(f.posted()).toEqual({
       state: 'success',
       context: 'Visual changes',
-      description: expect.stringMatching(
-        /^1 screen changed: see the table \[vr:[0-9a-f]{8}@1000\]$/,
-      ),
+      description: expect.stringMatching(/^1 screen changed, approved \[vr:[0-9a-f]{8}@1000\]$/),
     });
     expect(f.enabled).toEqual([]);
+    expect(f.calls.some((c) => c.method === 'PATCH')).toBe(false);
   });
 
   it('hands off where a small change is and a zoom of it, not the screens', () => {
@@ -441,17 +451,88 @@ describe('review', () => {
     expect(f.handoffs[0].files).toHaveLength(3);
   });
 
-  it('fails a changed screen whose description has no screens review line, and keeps the mark', () => {
+  it('fails a changed screen whose description has no Screens approved box, and keeps the mark', () => {
     const f = fake({ prBody: 'Mine.' });
     review(PR, { s, io: f.io });
-    const post = f.calls.find((c) => c.method === 'POST' && c.route.includes('/statuses/'));
-    const body = post?.body as { state: string; description: string };
-    expect(body.state).toBe('failure');
-    expect(body.description).toMatch(/^1 screen changed: add "Screens review:/);
-    expect(body.description).toMatch(/\[vr:[0-9a-f]{8}@\d+\]$/);
+    expect(f.posted()?.state).toBe('failure');
+    expect(f.posted()?.description).toMatch(/^1 screen changed: add the "Screens approved" box/);
+    expect(f.posted()?.description).toMatch(/\[vr:[0-9a-f]{8}@\d+\]$/);
   });
 
-  it("asks a bot's PR for no screens review line", () => {
+  it('fails a changed screen while its box is open, and leaves the description alone', () => {
+    const f = fake({ prBody: OPEN, body: OPEN });
+    review(PR, { s, io: f.io });
+    expect(f.posted()?.state).toBe('failure');
+    expect(f.posted()?.description).toMatch(/^1 screen changed: tick "Screens approved"/);
+    expect(f.calls.some((c) => c.method === 'PATCH')).toBe(false);
+  });
+
+  it("opens the box again on a head's first result: a tick there is the last head's", () => {
+    const f = fake({ statuses: [], prBody: TICKED, body: TICKED });
+    review(PR, { s, io: f.io });
+    expect(f.posted()?.state).toBe('failure');
+    expect(f.posted()?.description).toMatch(/^1 screen changed: tick "Screens approved"/);
+    const patch = f.calls.find((c) => c.method === 'PATCH');
+    expect(patch?.body).toEqual({ body: OPEN });
+  });
+
+  it("opens a stale tick when main's shots only arrive on the second look", () => {
+    const f = fake({
+      statuses: [],
+      prBody: TICKED,
+      body: TICKED,
+      routes: {
+        [pushed(BASE)]: { workflow_runs: [{ id: 2, status: 'in_progress' }] },
+      },
+    });
+    let reads = 0;
+    const api = f.io.api;
+    f.io.api = (method, route, body) => {
+      if (route.includes('event=push')) {
+        return { workflow_runs: [{ id: 2, status: ++reads === 1 ? 'in_progress' : 'completed' }] };
+      }
+      return api(method, route, body);
+    };
+    review(PR, { s, io: f.io });
+    const posts = f.calls.filter((c) => c.method === 'POST');
+    expect(posts.map((c) => (c.body as { state: string }).state)).toEqual(['pending', 'failure']);
+    expect(f.calls.some((c) => c.method === 'PATCH')).toBe(true);
+  });
+
+  it('opens the box before it marks the head, so a failed edit is tried again', () => {
+    const f = fake({ statuses: [], prBody: TICKED, body: TICKED });
+    review(PR, { s, io: f.io });
+    expect(f.calls.findIndex((c) => c.method === 'PATCH')).toBeLessThan(
+      f.calls.findIndex((c) => c.method === 'POST'),
+    );
+  });
+
+  it('opens nothing for a PR that moved on, and keeps a tick made on a head already looked at', () => {
+    const moved = fake({ statuses: [], prBody: TICKED, body: TICKED });
+    const api = moved.io.api;
+    let reads = 0;
+    moved.io.api = (method, route, body) => {
+      const got = api(method, route, body);
+      return method === 'GET' && route === `repos/${REPO}/pulls/5` && ++reads > 1
+        ? { head: { sha: MB }, body: TICKED }
+        : got;
+    };
+    review(PR, { s, io: moved.io });
+    expect(moved.calls.some((c) => c.method === 'PATCH')).toBe(false);
+    // The same head's later runs (the owner's tick edits the description) keep the tick.
+    const again = fake({ prBody: TICKED, body: TICKED });
+    review(PR, { s, io: again.io });
+    expect(again.posted()?.state).toBe('success');
+    expect(again.calls.some((c) => c.method === 'PATCH')).toBe(false);
+  });
+
+  it('passes a ticked change on a PR that merges itself, since the tick is the acceptance', () => {
+    const f = fake({ autoMerge: { enabledAt: '1970-01-01T00:10:00Z' } });
+    review(PR, { s, io: f.io });
+    expect(f.posted()?.state).toBe('success');
+  });
+
+  it("asks a bot's PR for no Screens approved box", () => {
     const f = fake({ prBody: 'Bump.', typename: 'Bot' });
     review(PR, { s, io: f.io });
     const post = f.calls.find((c) => c.method === 'POST' && c.route.includes('/statuses/'));
@@ -474,26 +555,11 @@ describe('review', () => {
     expect(growth(section, 2)).toBe(2 * 37 + 3 * (79 - 8));
   });
 
-  it("keeps the owner's acceptance from an earlier head with the same result", () => {
-    const record = firstResult();
-    const mark = `1 screen changed: see the table [vr:${record.fingerprint}@500]`;
-    const f = fake({
-      autoMerge: { enabledAt: '1970-01-01T00:10:00Z', enabledBy: { login: 'jbhirsh' } },
-      routes: {
-        [`GET repos/${REPO}/pulls/5/commits?per_page=100&page=1`]: [{ sha: MB }, { sha: HEAD }],
-        [`GET repos/${REPO}/commits/${MB}/statuses?per_page=100&page=1`]: [
-          actions('success', mark),
-        ],
-      },
-    });
-    review(PR, { s, io: f.io });
-    expect(f.posted()?.description).toMatch(/accepted by turning on auto-merge/);
-  });
-
-  it('takes no mark from a status anyone else posted', () => {
+  it('takes no first look from a status anyone else posted', () => {
     const record = firstResult();
     const f = fake({
-      autoMerge: { enabledAt: '1970-01-01T00:10:00Z', enabledBy: { login: 'jbhirsh' } },
+      prBody: TICKED,
+      body: TICKED,
       statuses: [
         {
           id: 1,
@@ -505,15 +571,16 @@ describe('review', () => {
       ],
     });
     review(PR, { s, io: f.io });
-    // Shown now (1000), so auto-merge turned on at 600 came before it.
     expect(f.posted()?.state).toBe('failure');
+    expect(f.calls.some((c) => c.method === 'PATCH')).toBe(true);
   });
 
-  it("never reads the earlier result from the description's record", () => {
+  it("never reads a head's first look from the description's record", () => {
     const record = firstResult();
-    // A record naming a commit whose status accepted this result: not one of the PR's heads.
+    // A record naming a commit with a marked status: not this head's.
     const f = fake({
-      autoMerge: { enabledAt: '1970-01-01T00:10:00Z', enabledBy: { login: 'jbhirsh' } },
+      statuses: [],
+      prBody: TICKED,
       body: recorded({ ...record, sha: MB }),
       routes: {
         [`GET repos/${REPO}/commits/${MB}/statuses?per_page=100&page=1`]: [
@@ -566,8 +633,8 @@ describe('review', () => {
     expect(f.posted()?.description).toMatch(/merges itself\. Turn auto-merge off to look/);
   });
 
-  it("blocks a bot/* branch's PR the owner opened and set to merge after the result was shown", () => {
-    // Everything but the branch reads as the owner's own acceptance: the bot guard alone holds it.
+  it("blocks a bot/* branch's PR the owner opened and set to merge", () => {
+    // Everything but the branch reads as the owner's own PR: the bot guard alone holds it.
     const f = fake({
       headRef: 'bot/sync-files',
       autoMerge: { enabledAt: '1970-01-01T01:00:00Z', enabledBy: { login: 'jbhirsh' } },
@@ -575,12 +642,12 @@ describe('review', () => {
     review(PR, { s, io: f.io });
     expect(f.posted()?.state).toBe('failure');
     expect(f.posted()?.description).toMatch(/merges itself/);
-    // The same PR on a branch of the owner's own is accepted.
+    // The same PR on a branch of the owner's own, its box ticked, goes in.
     const own = fake({
       autoMerge: { enabledAt: '1970-01-01T01:00:00Z', enabledBy: { login: 'jbhirsh' } },
     });
     review(PR, { s, io: own.io });
-    expect(own.posted()?.description).toMatch(/accepted by turning on auto-merge/);
+    expect(own.posted()?.description).toMatch(/approved/);
   });
 
   it("waits for main's shots", () => {

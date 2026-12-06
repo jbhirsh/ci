@@ -224,15 +224,18 @@ says when it runs, [`sync/sync.ts`](https://github.com/jbhirsh/ci/blob/main/sync
     (fog-and-frontier's first, [#373](https://github.com/jbhirsh/fog-and-frontier/pull/373)).
     Look at the PR's table, then merge it or turn its auto-merge off, as the status says. If
     the change is noise, fix the flaky screen in the app.
-  - **`Visual changes` asking for the screens review** ("3 screens changed: add "Screens
-    review: <link> (compare <hash>)", the hash from mock-check"): a PR that isn't a bot's and
-    changes a screen fails until its Checklist has `- [x] Screens review: <link> (compare <hash>)`,
-    the Claude page of the finished screens beside the approved mockups
-    ([ci#223](https://github.com/jbhirsh/ci/issues/223)). The hash is what
-    `node <ci clone>/visual-review/mock-check/cli.ts pairs.json` prints when every mockup and
-    its build pass the whole-screen check ([ci#243](https://github.com/jbhirsh/ci/issues/243);
-    its header says the file formats). Bot PRs are exempt. Editing the
-    description re-runs the check.
+  - **`Visual changes` waiting for the owner's tick** ("3 screens changed: tick "Screens
+    approved" in the Checklist once you've looked at them"): a PR that isn't a bot's and
+    changes a screen fails until its Checklist's `- [ ] **You:** Screens approved` box is
+    ticked. The owner ticks it after looking at the diff page of the finished screens, and
+    the tick is the owner's alone: a session's hook refuses a description it sends with the box
+    ticked, and the session tells the owner when the page is ready. The tick belongs to one
+    head: the first result of any new head (a push, a rebase, "Update branch") opens the box
+    again, so what merges is what was approved. Ticking edits the description, which re-runs
+    the check; with auto-merge on, the PR then merges by itself. A PR whose description has
+    no such box fails with "add the "Screens approved" box to the Checklist". Bot PRs are
+    exempt. Nothing is entered for the mock-check hash any more
+    ([ci#243](https://github.com/jbhirsh/ci/issues/243)).
   - **A failed required check:** fix its cause. A synced file's source is fixed here, and the
     next run rebuilds the PR. For a cause in the app, fix it on the app's `main`, then close
     the sync PR and run the sync by hand, which opens a fresh one from the app's head (never

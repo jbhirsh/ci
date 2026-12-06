@@ -149,9 +149,12 @@ Every new feature request, in this order:
    - The feature is not ready until the owner has reviewed that page. Log what they ask to
      change as Revisions rows on the page, fix it, and show the page again.
    - Open the PR and own it through green CI as "After opening a PR" says; the PR links the
-     review page in its Checklist, as `- [x] Screens review: <link> (compare <hash>)`, the
-     hash the passing run printed. The `Visual changes` status fails a PR that changes a
-     screen until that line is there (jbhirsh/ci#223).
+     review page in its Checklist, as `- [x] Screens review: <link>`, with an open
+     `- [ ] **You:** Screens approved` box under it. The `Visual changes` status fails a PR that
+     changes a screen until the owner ticks that box (jbhirsh/ci#223). **Never tick it
+     yourself**, and never send a description with it ticked (the push hook refuses one): it
+     says the owner looked at the screens. When the page is ready, tell the owner to tick it.
+     A new push opens the box again, so the owner approves the head that merges.
 
 Bug fixes and chores skip the ticket and the plan. Every PR still gets the review below.
 
@@ -262,11 +265,11 @@ Bug fixes and chores skip the ticket and the plan. Every PR still gets the revie
      ready until all of them have passed, and look at the checks again right before you say
      so.
   - The one exception is `Visual changes` on a PR that changes a screen: it passes only once
-    the owner accepts the screens by turning on auto-merge ("Never", below), which GitHub
-    can't do on a draft. Mark the PR ready without it, say it is ready once everything else
-    has passed, and that the screens are the owner's last step. The Checklist's
-    `Screens review:` line is yours to add first: never leave `Visual changes` red for want
-    of the link.
+    the owner ticks the Checklist's "Screens approved" box. Mark the PR ready without it, say
+    it is ready once everything else has passed, and that the screens are the owner's last
+    step, with the link to the review page. The box and the `Screens review:` line are yours
+    to add first, the box open: never leave `Visual changes` red for want of the box, and
+    never tick it. A push opens it again: tell the owner when it needs a new tick.
 
 ## Issues
 
@@ -335,8 +338,11 @@ step reviews on its own. A single PR, or PRs that don't depend on each other, do
 
 - `git add -A` or `git add .`: stage files by name.
 - Change a test to make it pass: fix the implementation.
-- Turn on a PR's auto-merge: GitHub records it as the owner's, and the owner turning it on is
-  how a changed screen is accepted (`Visual changes`, jbhirsh/ci#64). The owner merges.
+- Tick a PR's "Screens approved" box, or send a description with it ticked: the tick says the
+  owner looked at the screens (`Visual changes`), and the push hook refuses it.
+- Turn on a PR's auto-merge: GitHub records it as the owner's. The owner merges, and turns it
+  on when they want the PR to merge once its checks pass (`Visual changes` reads the
+  "Screens approved" tick, never auto-merge, as the owner accepting a changed screen).
   - The exceptions, by the owner's decision, are tools that turn it on with the owner's
     `BOT_PR_TOKEN`, so the merge starts main's workflows. Even there, you never turn it on.
     - jbhirsh/ci's sync (jbhirsh/ci#109) turns it on for its own `bot/sync-files` PR in each
@@ -350,7 +356,7 @@ step reviews on its own. A single PR, or PRs that don't depend on each other, do
       from autofix and visual review, once `Visual changes` finds no change (an app with a
       `visual-review` key); in jbhirsh/ci from its own `dependabot-merge.yml`, once CI has run.
       The required checks still gate it, `Visual changes` included where the app has it: a
-      changed screen counts as accepted only on the owner's own PR, and Dependabot's isn't,
+      changed screen on a bot's PR with auto-merge on fails,
       so it holds the PR until a person turns auto-merge off and merges it.
       When GitHub refuses auto-merge because the PR is already clean (CI has finished), it
       merges the PR at once instead, by rebase, with the same token and the same gates.

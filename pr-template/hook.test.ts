@@ -210,6 +210,33 @@ describe('verdict', () => {
     );
   });
 
+  it('never lets a session tick the Screens approved box, though it keeps the owner’s tick', () => {
+    const box = (mark: string) => `${GOOD}\n- [${mark}] **You:** Screens approved`;
+    const create = (body: string) => `gh api repos/o/r/pulls -f head=feature -f body='${body}'`;
+    const edit = (body: string) => `gh api -X PATCH repos/o/r/pulls/7 -f body='${body}'`;
+    // Open box: fine. Ticked on a create, or on an edit of an open one: refused.
+    expect(verdict(create(box(' ')), deps())).toBeNull();
+    expect(verdict(edit(box(' ')), deps({ body: box(' '), head: HEAD }))).toBeNull();
+    for (const call of [create(box('x')), edit(box('x')), edit(box('X'))]) {
+      const why = verdict(call, deps({ body: box(' ') }));
+      expect(why).toContain('Screens approved');
+      expect(why).toContain("owner's");
+    }
+    // Even through the issues route, and when the live description has no box at all.
+    expect(
+      verdict(`gh api -X PATCH repos/o/r/issues/7 -f body='${box('x')}'`, deps({ body: GOOD })),
+    ).toContain('Screens approved');
+    // One more tick than the live description has, among several boxes.
+    const two = (a: string, b: string) => `${box(a)}\n- [${b}] Screens approved`;
+    expect(verdict(edit(two('x', 'x')), deps({ body: two('x', ' '), head: HEAD }))).toContain(
+      'Screens approved',
+    );
+    // The owner ticked it: a regenerated description keeps the tick.
+    expect(verdict(edit(box('x')), deps({ body: box('x'), head: HEAD }))).toBeNull();
+    // An issue's description isn't a PR's.
+    expect(verdict(`gh api -X PATCH repos/o/r/issues/8 -f body='${box('x')}'`, deps())).toBeNull();
+  });
+
   it('holds a call written over several lines', () => {
     expect(
       verdict("gh api -X PATCH \\\n  repos/o/r/pulls/7 \\\n  -f body='Only this'", deps()),

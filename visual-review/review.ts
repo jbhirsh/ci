@@ -17,7 +17,9 @@
 //      find.ts). None with shots: the status fails, saying to run the
 //      workflow on main by hand, whose finish settles it too;
 //   3. the comparison, its rows and its fingerprint (status.ts);
-//   4. the status, on the run's head commit;
+//   4. the status, on the run's head commit; on a head's first result with
+//      screens, the description's Screens approved box is opened first, since
+//      a tick there is the last head's (status.ts);
 //   5. the hand-off to the attach job (attach.ts, ci#144), an artifact: when
 //      the result differs from the one the description's record names
 //      (record.ts), the pictures and the table with each picture's local
@@ -33,7 +35,7 @@
 //      acceptance on a bot's PR.
 // A mockup does 1 to 3 and 5 on its issue, and sets no status.
 //
-// The result shown before, which keeps an acceptance across heads, comes
+// The result shown before, which keeps a result's first-shown time across heads, comes
 // from the Actions token's own `Visual changes` statuses on the PR's heads
 // (earlierResult), never from the description or a comment, which the PR
 // can edit.
@@ -49,7 +51,7 @@ import { parseManifest, MANIFEST } from '../visual-shots/shots.ts';
 import type { Manifest } from '../visual-shots/shots.ts';
 import { compareShots, tallShots } from './compare.ts';
 import { BOT, assetLink, parseRecord } from './record.ts';
-import { CONTEXT, fingerprint, hasReviewPage, readMark, shownAt, status } from './status.ts';
+import { CONTEXT, approvalOf, fingerprint, readMark, shownAt, status, unticked } from './status.ts';
 import {
   UPLOAD_LIMIT,
   allPictures,
@@ -81,8 +83,6 @@ export { BOT };
 export type Io = {
   /** owner/name */
   repo: string;
-  /** the repository owner's login */
-  owner: string;
   /** the default branch */
   main: string;
   /** the Actions token's REST API */
@@ -248,7 +248,7 @@ export type PullData = {
   author: { login: string; __typename: string } | null;
   headRefName: string;
   body: string;
-  autoMergeRequest: { enabledAt: string; enabledBy: { login: string } | null } | null;
+  autoMergeRequest: { enabledAt: string } | null;
 };
 
 /**
@@ -261,23 +261,18 @@ function pullFacts(io: Io, number: number) {
         repository(owner: $owner, name: $name) {
           pullRequest(number: $number) {
             author { login __typename } headRefName body
-            autoMergeRequest { enabledAt enabledBy { login } }
+            autoMergeRequest { enabledAt }
           }
         }
       }`,
     { owner, name, number },
   ) as { repository: { pullRequest: PullData } };
   const pr = data.repository.pullRequest;
-  const author = pr.author?.login ?? '';
-  const am = pr.autoMergeRequest;
   return {
     pull: {
-      author,
       bot: pr.author?.__typename === 'Bot' || pr.headRefName.startsWith('bot/'),
-      autoMerge: am
-        ? { by: am.enabledBy?.login ?? '', at: Math.floor(Date.parse(am.enabledAt) / 1000) }
-        : null,
-      reviewPage: hasReviewPage(pr.body),
+      autoMerge: pr.autoMergeRequest !== null,
+      approval: approvalOf(pr.body),
     } satisfies Pull,
     headRefName: pr.headRefName,
   };
@@ -311,7 +306,7 @@ export type ForcePush = {
 /**
  * The heads a PR's force-pushes replaced and made, newest first, from
  * GraphQL: the REST timeline names only the head a force-push made, and the
- * one it replaced is where an accepted result's status sits after a rebase.
+ * one it replaced is where a result's mark sits after a rebase.
  */
 function forcePushedHeads(io: Io, number: number): string[] {
   const [owner, name] = io.repo.split('/');
@@ -337,7 +332,7 @@ function forcePushedHeads(io: Io, number: number): string[] {
  * The description of the result the PR shows, or showed last: the Actions
  * token's `Visual changes` on `head`, then on the PR's earlier heads, newest
  * first (its commits, then the heads its force-pushes made and replaced, so
- * a rebase keeps an acceptance), from the first that holds a result: a mark,
+ * a rebase keeps its mark), from the first that holds a result: a mark,
  * or a success with none ("No visual changes"), so a result that went away
  * and came back is shown afresh. A pending or a failed status is no result,
  * and the walk passes it. At most HEADS_LOOKED_AT commits (of the 250
@@ -537,6 +532,24 @@ function render(
 }
 
 /**
+ * Opens the description's Screens approved box again, for a head the owner
+ * hasn't looked at. Read again right before the write, and only while the PR
+ * is still at `head`: a tick made since is the owner's, on this head.
+ */
+function untick(io: Io, number: number, head: string) {
+  const pr = io.api('GET', `repos/${io.repo}/pulls/${number}`) as {
+    head: { sha: string };
+    body?: string | null;
+  };
+  if (pr.head.sha !== head) return;
+  const body = pr.body ?? '';
+  const open = unticked(body);
+  if (open === body) return;
+  io.api('PATCH', `repos/${io.repo}/pulls/${number}`, { body: open });
+  io.log(`visual-review: #${number} has a new head: its Screens approved box is open again`);
+}
+
+/**
  * Does one review. Returns the PR's or issue's number, or null when there
  * was nothing to do.
  */
@@ -725,13 +738,26 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
 
   const facts = pullFacts(io, number);
   const before = earlierResult(io, number, run.head_sha);
+  // Whether this head already has a result with screens in it: the first one
+  // is the first look at the head, so a tick the description holds is the
+  // last head's, never this one's.
+  const looked = readMark(statusOn(io, run.head_sha)?.description) !== null;
+  const stale = () =>
+    result.kind === 'compared' &&
+    result.screens > 0 &&
+    !facts.pull.bot &&
+    !looked &&
+    facts.pull.approval === 'ticked';
   const postStatus = () => {
     const shown =
       result.kind === 'compared' ? shownAt(result.fingerprint, before, io.now()) : io.now();
+    // Opened before the status that marks the head as looked at is posted, so a
+    // failed edit leaves the head unmarked and its next run opens the box again.
+    const old = stale();
+    if (old) untick(io, number, run.head_sha);
     const st = status({
       result,
-      pull: facts.pull,
-      owner: io.owner,
+      pull: old ? { ...facts.pull, approval: 'open' } : facts.pull,
       shown,
     });
     io.api('POST', `repos/${io.repo}/statuses/${run.head_sha}`, {

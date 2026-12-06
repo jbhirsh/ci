@@ -198,6 +198,20 @@ suite('describe', () => {
     expect(out.todo).toEqual([]);
   });
 
+  it("keeps the owner's tick of the Screens approved box, and an open box open, when it writes", async () => {
+    const work = repo();
+    commit(work, 'b.txt', 'x\n', 'Add b');
+    for (const mark of ['x', ' ']) {
+      const box = `- [${mark}] **You:** Screens approved`;
+      const out = await describe(BODY.replace('Nothing to do.', box), {
+        sh: at(work),
+        api: github(null),
+        log: () => {},
+      });
+      expect(out.body).toContain(box);
+    }
+  });
+
   it("writes the Revisions frame for the new head of a PR that already has one, and says the row is the author's", async () => {
     const work = repo();
     const first = commit(work, 'b.txt', 'x\n', 'Add b');

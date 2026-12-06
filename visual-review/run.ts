@@ -8,7 +8,7 @@
 //
 //   node run.ts   (env: GH_TOKEN, UPLOAD_TOKEN, TARGET (one
 //                   matrix entry, JSON), GITHUB_REPOSITORY, DEFAULT_BRANCH,
-//                   OWNER, HANDOFF_DIR; from the app's checkout of main, for
+//                   HANDOFF_DIR; from the app's checkout of main, for
 //                   its settings)
 
 import { spawnSync } from 'node:child_process';
@@ -89,7 +89,6 @@ export function gitHubIo({
 }): Io {
   return {
     repo,
-    owner: env.OWNER ?? repo.split('/')[0],
     main: env.DEFAULT_BRANCH || 'main',
     api,
     graphql: (query, variables) => {
