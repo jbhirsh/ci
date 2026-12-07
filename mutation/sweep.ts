@@ -212,14 +212,26 @@ export function shardTable(shards: Shard[], fromResults: boolean, testsStatic = 
   return [`| Shard | Files | Weight (${unit}) |`, '| --- | --- | --- |', ...rows, ''].join('\n');
 }
 
+/** The least a shard's first full test run may take before Stryker gives up (its default is 5). */
+export const DRY_RUN_MINUTES = 30;
+
 /**
- * The Stryker config for one shard: no break threshold, and `ignoreStatic`
- * when the sweep sets one (null keeps the config's).
+ * The Stryker config for one shard: no break threshold, `ignoreStatic` when
+ * the sweep sets one (null keeps the config's), and at least DRY_RUN_MINUTES
+ * for the first test run. Every shard runs the whole suite there, on a shared
+ * runner, and BoardGames' takes about 4.5 minutes: with Stryker's own 5, one
+ * slow runner fails the shard ("Initial test run timed out"), and the merge
+ * then refuses a sweep missing it. A hung run still ends at the job's limit.
  */
 export function shardConfig(config: Record<string, unknown>, ignoreStatic: boolean | null = null) {
   const thresholds =
     typeof config.thresholds === 'object' && config.thresholds !== null ? config.thresholds : {};
-  const shard = { ...config, thresholds: { ...thresholds, break: null } };
+  const own = typeof config.dryRunTimeoutMinutes === 'number' ? config.dryRunTimeoutMinutes : 0;
+  const shard = {
+    ...config,
+    dryRunTimeoutMinutes: Math.max(own, DRY_RUN_MINUTES),
+    thresholds: { ...thresholds, break: null },
+  };
   return ignoreStatic === null ? shard : { ...shard, ignoreStatic };
 }
 
