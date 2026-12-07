@@ -94,7 +94,7 @@ describe('commentBody', () => {
         MARKER,
         "**Claude Review didn't review this PR**: the Claude account hit its 5-hour limit, which resets 2026-11-14 00:40 UTC.",
         '',
-        "It was retried on the owner's Claude subscription, which stopped too.",
+        "It stopped on the owner's Claude subscription, and the retry on the API stopped too.",
         '',
         'The check fails until a review finishes. Re-run the Claude Review job after 2026-11-14 00:40 UTC.',
       ].join('\n'),
@@ -112,7 +112,7 @@ describe('commentBody', () => {
       limit: { name: null, resets: null },
     });
     expect(credit).toContain('the API credit is spent, and the API gave no time it renews');
-    expect(credit).toContain('so it was not retried');
+    expect(credit).toContain('so it ran on the API alone');
     expect(credit).toContain('job once the credit or limit resets.');
     expect(reason({ ...stop, limit: { name: null, resets: null } })).toBe(
       'a spend or usage limit was reached, and the API gave no reset time',
@@ -145,18 +145,26 @@ describe('stopFrom', () => {
       limit: { name: null, resets: null },
       turns: 7,
     });
-    // The most turns an attempt ran, not the retry's: the API attempt got further.
+    // The most turns an attempt ran, not the retry's: the subscription
+    // attempt got further. Its limit, not the API retry's, is the one named,
+    // since a re-run starts on the subscription again.
+    const apiStop = path.join(dir, 'api.json');
+    writeFileSync(apiStop, JSON.stringify([{ type: 'result', is_error: true }]));
     expect(
       stopFrom(
         {
           REVIEW_STOPPED: 'limit',
           REVIEW_FALLBACK: 'true',
           REVIEW_TURNS: '40',
-          REVIEW_FILE: FIXTURE,
+          REVIEW_FILE: apiStop,
+          REVIEW_LIMIT_FILE: FIXTURE,
         },
         NOW,
       ),
     ).toMatchObject({ pass: 'review', fallback: true, turns: 40, limit: { name: '5-hour limit' } });
+    expect(
+      stopFrom({ REVIEW_STOPPED: 'limit', REVIEW_FILE: apiStop, REVIEW_LIMIT_FILE: '' }, NOW),
+    ).toMatchObject({ limit: { name: null, resets: null } });
     expect(stopFrom({}, NOW)).toBeNull();
   });
   it('reads no limit from a missing file', () => {

@@ -26,26 +26,30 @@
 // Model: "sonnet", the alias for the newest Sonnet. With `review.advisor`
 // set, Sonnet may consult that model (the advisor tool, `advisorModel`).
 //
-// Sign-in: workload identity federation, with a fresh GitHub OIDC token per
-// pass (a token can be exchanged once: `jti_reused` otherwise), written to
-// ANTHROPIC_IDENTITY_TOKEN_FILE; the federated token lasts an hour, longer
-// than the job's timeout. An API key (ANTHROPIC_API_KEY) works instead.
+// Sign-in: the owner's Claude subscription first, when CLAUDE_CODE_OAUTH_TOKEN
+// is set (made by `claude setup-token`), so a pass costs its 5-hour and
+// weekly limits, which the owner's interactive Claude Code shares, before
+// it costs API credit: the owner's choice once the Max plan's API credit
+// was spent and auto-reload charged her card every day or two. Without the
+// token, the API alone: workload identity federation, with a fresh GitHub
+// OIDC token per API attempt (a token can be exchanged once: `jti_reused`
+// otherwise), written to ANTHROPIC_IDENTITY_TOKEN_FILE; the federated
+// token lasts an hour, longer than the job's timeout. An API key
+// (ANTHROPIC_API_KEY) works instead of federation.
 //
-// A pass refused for credit or a spend or usage limit isn't the PR's fault.
-// With CLAUDE_CODE_OAUTH_TOKEN set (the owner's Claude subscription, made
-// by `claude setup-token`), the same pass runs once more on it, from a
-// fresh config folder with a fresh guard, so it can't read the stopped
-// attempt's files (#57). Its prompt says an earlier attempt may have left
-// comments, not to repeat. The retry's cost goes into the subscription's
-// own 5-hour and weekly limits, which the owner's interactive Claude Code
-// shares. Each attempt's environment holds exactly one credential, since
-// the bundled CLI picks by precedence (ANTHROPIC_AUTH_TOKEN, then
-// ANTHROPIC_API_KEY, then CLAUDE_CODE_OAUTH_TOKEN, then federation): the
-// API attempt never sees the subscription token, nor the retry the key,
-// the federation IDs or the OIDC token file. A pass still stopped after
-// that, or with no token to retry with, ends with a warning and the output
-// `stopped` (credit or limit); action.yml skips the coverage check and the
-// follow-up on it, and stopped.ts fails the check.
+// A pass stopped for credit or a spend or usage limit isn't the PR's fault.
+// One the subscription stopped (a usage or spend limit, or credit) runs once
+// more on the API, from a fresh config folder with a fresh guard, so it can't read
+// the stopped attempt's files (#57). Its prompt says an earlier attempt may
+// have left comments, not to repeat. Each attempt's environment holds
+// exactly one credential, since the bundled CLI picks by precedence
+// (ANTHROPIC_AUTH_TOKEN, then ANTHROPIC_API_KEY, then
+// CLAUDE_CODE_OAUTH_TOKEN, then federation): the subscription attempt never
+// sees the key, the federation IDs or the OIDC token file, nor the API
+// attempt the subscription token. A pass still stopped after that, or
+// stopped on the API alone, ends with a warning and the output `stopped`
+// (credit or limit); action.yml skips the coverage check and the follow-up
+// on it, and stopped.ts fails the check.
 //
 // CLI: `node sdk.ts`, run from the app's checkout, with
 //   PROMPT          the rendered prompt (render.ts)
@@ -60,9 +64,11 @@
 //   the federation variables (ANTHROPIC_FEDERATION_RULE_ID,
 //   _ORGANIZATION_ID, _SERVICE_ACCOUNT_ID, _WORKSPACE_ID) or
 //   ANTHROPIC_API_KEY, and the Actions OIDC variables
-//   CLAUDE_CODE_OAUTH_TOKEN   the subscription to retry a stop on, or empty
-// Step outputs: `execution_file`, `stopped`, `fallback` ("true" when the
-// subscription retry ran) and `turns` (the most any attempt ran). Exits 1 when the pass didn't finish (result.ts
+//   CLAUDE_CODE_OAUTH_TOKEN   the subscription to run on first, or empty
+// Step outputs: `execution_file`, `limit_file` (the subscription attempt's
+// messages, when it stopped and the API retry ran: its limit and reset),
+// `stopped`, `fallback` ("true" when a subscription stop went to the API
+// retry) and `turns` (the most any attempt ran). Exits 1 when the pass didn't finish (result.ts
 // then judges it), 0 otherwise.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -97,7 +103,7 @@ const FEDERATION = [
 /** What the retry's prompt adds: the stopped attempt may have posted. */
 export const RETRY_NOTE = [
   '',
-  'An earlier attempt at this pass stopped, out of API credit or at a limit,',
+  'An earlier attempt at this pass stopped at a usage or spend limit,',
   'and may already have left inline comments and a summary on the PR. Read',
   "them with `mcp__review__pr` first, and don't post an inline comment",
   "that's already there.",
@@ -108,8 +114,8 @@ export type Auth = 'api' | 'subscription';
 
 /**
  * The reviewer's environment: the allowlist, its one credential and where
- * its config folder is. The API attempt gets the key, or else the
- * federation variables and the OIDC token file; the subscription retry
+ * its config folder is. An API attempt gets the key, or else the
+ * federation variables and the OIDC token file; the subscription attempt
  * gets CLAUDE_CODE_OAUTH_TOKEN and nothing else that signs in.
  */
 export function reviewerEnv(
@@ -446,7 +452,8 @@ async function attempt({
 }
 
 /**
- * Runs one pass, and retries a stopped one on the subscription. Returns the
+ * Runs one pass, on the subscription when its token is given, and retries
+ * one the subscription stopped on the API. Returns the
  * outputs and whether it finished.
  */
 export async function main(
@@ -458,6 +465,7 @@ export async function main(
   } = {},
 ): Promise<{
   executionFile: string;
+  limitFile: string;
   stopped: 'credit' | 'limit' | null;
   finished: boolean;
   fallback: boolean;
@@ -475,11 +483,16 @@ export async function main(
   const temp = path.join(need('RUNNER_TEMP'), 'claude-review-sdk');
   mkdirSync(temp, { recursive: true });
 
-  let tokenFile = null;
-  if (!env.ANTHROPIC_API_KEY) {
-    tokenFile = path.join(temp, 'oidc-token');
-    writeFileSync(tokenFile, await oidcToken(env, fetchImpl), { mode: 0o600 });
-  }
+  // The API attempt's sign-in: the key, or else a fresh OIDC token for
+  // federation, fetched only when that attempt runs.
+  const apiAs = async () => {
+    let tokenFile = null;
+    if (!env.ANTHROPIC_API_KEY) {
+      tokenFile = path.join(temp, 'oidc-token');
+      writeFileSync(tokenFile, await oidcToken(env, fetchImpl), { mode: 0o600 });
+    }
+    return { auth: 'api' as const, tokenFile };
+  };
 
   const ctx = {
     repoDir: root,
@@ -495,35 +508,66 @@ export async function main(
     advisor: env.ADVISOR || null,
     ciDir: need('CI_DIR'),
   };
+  // The subscription pays first when its token is given, as the owner
+  // chose: the API (and its auto-reload) only takes over a pass the
+  // subscription stopped at its usage limit.
+  const subscription = Boolean(env.CLAUDE_CODE_OAUTH_TOKEN);
   const first = await attempt({
     sdk,
     ctx,
     env,
-    as: { auth: 'api', tokenFile, configDir: path.join(temp, 'config') },
+    as: {
+      ...(subscription ? { auth: 'subscription', tokenFile: null } : await apiAs()),
+      configDir: path.join(temp, 'config'),
+    },
     run,
   });
-  const fallback = first.stopped !== null && Boolean(env.CLAUDE_CODE_OAUTH_TOKEN);
-  const last = fallback
-    ? await attempt({
+  const fallback = subscription && first.stopped !== null;
+  let last = first;
+  let retryFailure = '';
+  if (fallback) {
+    // The retry's sign-in can fail only now, after the subscription attempt
+    // may have posted: it's then reported as the stop it is, not a crash.
+    let as = null;
+    try {
+      as = await apiAs();
+    } catch (error) {
+      retryFailure = error instanceof Error ? error.message : String(error);
+    }
+    if (as) {
+      last = await attempt({
         sdk,
         ctx,
         env,
-        as: { auth: 'subscription', tokenFile: null, configDir: path.join(temp, 'config-retry') },
+        as: { ...as, configDir: path.join(temp, 'config-retry') },
         run: { ...run, prompt: `${run.prompt}\n${RETRY_NOTE}` },
-      })
-    : first;
+      });
+    }
+  }
   const executionFile = env.OUT_FILE || path.join(temp, 'execution.json');
   writeFileSync(executionFile, JSON.stringify(last.messages));
+  // The subscription's stop says which window and when it resets, which is
+  // when a re-run (subscription first again) can work: kept beside the
+  // execution file, which holds only the last attempt's messages.
+  let limitFile = '';
+  if (fallback) {
+    limitFile = executionFile.replace(/(\.json)?$/, '-subscription.json');
+    writeFileSync(limitFile, JSON.stringify(first.messages));
+  }
+  const retried = retryFailure
+    ? `the API retry couldn't sign in: ${retryFailure}`
+    : `retried on the API:\n\n${last.report}`;
   return {
     executionFile,
+    limitFile,
     stopped: last.stopped,
     finished: last.finished,
     fallback,
-    // How far the pass got: a stopped API attempt may have read and posted
+    // How far the pass got: a stopped first attempt may have read and posted
     // more than a retry that stopped on its first turn.
     turns: Math.max(first.turns, last.turns),
     report: fallback
-      ? `${first.report}\n\nStopped (${first.stopped}); retried on the Claude subscription:\n\n${last.report}`
+      ? `${first.report}\n\nStopped (${first.stopped}) on the Claude subscription; ${retried}`
       : last.report,
   };
 }
@@ -531,6 +575,7 @@ export async function main(
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const {
     executionFile,
+    limitFile,
     stopped,
     finished,
     fallback,
@@ -538,6 +583,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     report: text,
   } = await main(process.env);
   setOutput('execution_file', executionFile);
+  setOutput('limit_file', limitFile);
   setOutput('stopped', stopped ?? '');
   setOutput('fallback', fallback ? 'true' : '');
   setOutput('turns', String(turns));
@@ -547,8 +593,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const why =
       stopped === 'credit' ? 'the API credit is spent' : 'a spend or usage limit was reached';
     const retry = fallback
-      ? 'The retry on the Claude subscription stopped too.'
-      : 'No subscription token was given to retry on.';
+      ? 'It stopped on the Claude subscription, and the retry on the API stopped too.'
+      : 'No subscription token was given, so it ran on the API alone.';
     console.log(
       `::warning title=Claude Review stopped::Claude Review didn't finish: ${why}. ${retry}`,
     );

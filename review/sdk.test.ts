@@ -298,43 +298,63 @@ describe('main', () => {
     });
   });
 
-  it('retries a stopped pass once on the subscription, with only that credential', async () => {
-    const credit = { ...success, is_error: true, result: 'API Error: Credit balance is too low' };
-    const { sdk, seen } = fakeSdk([{ type: 'assistant', n: 1 }, credit], {
-      then: [{ type: 'assistant', n: 2 }, success],
-    });
+  it('runs on the subscription first, with only that credential and no OIDC token', async () => {
+    const { sdk, seen } = fakeSdk([success]);
     const vars = env({ CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-1' });
-    const out = await main(vars, { sdk, fetchImpl: oidc, root: '/app' });
-    expect(out).toMatchObject({ stopped: null, finished: true, fallback: true });
-    expect(out.report).toContain('retried on the Claude subscription');
-    // The execution file holds the retry's messages only.
-    expect(JSON.parse(readFileSync(out.executionFile, 'utf8'))).toEqual([
-      { type: 'assistant', n: 2 },
-      success,
-    ]);
-
-    expect(seen.calls).toHaveLength(2);
-    const [api, retry] = seen.calls;
-    expect(api.options.env.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined();
-    expect(api.options.env.ANTHROPIC_IDENTITY_TOKEN_FILE).toBeDefined();
-    expect(retry.options.env).toMatchObject({ CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-1' });
+    const out = await main(vars, { sdk, fetchImpl: fakeFetch({}), root: '/app' });
+    expect(out).toMatchObject({ stopped: null, finished: true, fallback: false });
+    expect(seen.calls).toHaveLength(1);
+    const o = seen.calls[0].options;
+    expect(o.env).toMatchObject({ CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-1' });
     for (const name of [
       'ANTHROPIC_API_KEY',
       'ANTHROPIC_FEDERATION_RULE_ID',
       'ANTHROPIC_ORGANIZATION_ID',
       'ANTHROPIC_IDENTITY_TOKEN_FILE',
     ]) {
-      expect(retry.options.env[name]).toBeUndefined();
+      expect(o.env[name]).toBeUndefined();
     }
+    expect(seen.calls[0].prompt).toBe('Review it.');
+  });
+
+  it('retries a pass the subscription stopped once on the API, with only that credential', async () => {
+    const usage = { ...success, is_error: true, api_error: 'usage_limit_reached', result: 'x' };
+    const { sdk, seen } = fakeSdk([{ type: 'assistant', n: 1 }, usage], {
+      then: [{ type: 'assistant', n: 2 }, success],
+    });
+    const vars = env({ CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-1' });
+    const out = await main(vars, { sdk, fetchImpl: oidc, root: '/app' });
+    expect(out).toMatchObject({ stopped: null, finished: true, fallback: true });
+    expect(out.report).toContain('on the Claude subscription; retried on the API');
+    // The execution file holds the retry's messages only.
+    expect(JSON.parse(readFileSync(out.executionFile, 'utf8'))).toEqual([
+      { type: 'assistant', n: 2 },
+      success,
+    ]);
+    // The subscription's stop, for stopped.ts to name its limit and reset.
+    expect(JSON.parse(readFileSync(out.limitFile, 'utf8'))).toEqual([
+      { type: 'assistant', n: 1 },
+      usage,
+    ]);
+
+    expect(seen.calls).toHaveLength(2);
+    const [first, retry] = seen.calls;
+    expect(first.options.env.CLAUDE_CODE_OAUTH_TOKEN).toBe('sk-ant-oat-1');
+    expect(first.options.env.ANTHROPIC_IDENTITY_TOKEN_FILE).toBeUndefined();
+    expect(retry.options.env.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined();
+    expect(retry.options.env.ANTHROPIC_FEDERATION_RULE_ID).toBeDefined();
+    expect(readFileSync(String(retry.options.env.ANTHROPIC_IDENTITY_TOKEN_FILE), 'utf8')).toBe(
+      'jwt-1',
+    );
     // A fresh config folder, which its guard's roots name instead of the first's.
-    expect(retry.options.env.CLAUDE_CONFIG_DIR).not.toBe(api.options.env.CLAUDE_CONFIG_DIR);
+    expect(retry.options.env.CLAUDE_CONFIG_DIR).not.toBe(first.options.env.CLAUDE_CONFIG_DIR);
     const read = retry.options.hooks.PreToolUse[0].hooks[0];
-    const firstFile = path.join(String(api.options.env.CLAUDE_CONFIG_DIR), 'session.jsonl');
+    const firstFile = path.join(String(first.options.env.CLAUDE_CONFIG_DIR), 'session.jsonl');
     expect(await read({ tool_name: 'Read', tool_input: { file_path: firstFile } })).toMatchObject({
       hookSpecificOutput: { permissionDecision: 'deny' },
     });
     expect(retry.prompt).toBe(`Review it.\n${RETRY_NOTE}`);
-    expect(api.prompt).toBe('Review it.');
+    expect(first.prompt).toBe('Review it.');
 
     // Nothing sdk.ts itself wrote holds the token. What the real CLI writes
     // under its config folder isn't covered: the fake SDK runs no CLI.
@@ -346,6 +366,34 @@ describe('main', () => {
     }
   });
 
+  it("reports a subscription stop whose API retry couldn't sign in, rather than crashing", async () => {
+    const usage = { ...success, is_error: true, api_error: 'usage_limit_reached', result: 'x' };
+    const { sdk, seen } = fakeSdk([usage]);
+    const vars = env({ CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-1', ACTIONS_ID_TOKEN_REQUEST_URL: '' });
+    const out = await main(vars, { sdk, fetchImpl: fakeFetch({}), root: '/app' });
+    expect(seen.calls).toHaveLength(1);
+    expect(out).toMatchObject({ stopped: 'limit', finished: false, fallback: true });
+    expect(out.report).toContain("the API retry couldn't sign in: no GitHub OIDC token");
+    expect(JSON.parse(readFileSync(out.limitFile, 'utf8'))).toEqual([usage]);
+  });
+
+  it('retries on the API key, never shown to the subscription attempt, with no OIDC token', async () => {
+    const usage = { ...success, is_error: true, api_error: 'usage_limit_reached', result: 'x' };
+    const { sdk, seen } = fakeSdk([usage], { then: [success] });
+    const vars = env({
+      CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-1',
+      ANTHROPIC_API_KEY: 'sk-test',
+      ACTIONS_ID_TOKEN_REQUEST_URL: '',
+    });
+    const out = await main(vars, { sdk, fetchImpl: fakeFetch({}), root: '/app' });
+    expect(out).toMatchObject({ stopped: null, finished: true, fallback: true });
+    const [first, retry] = seen.calls;
+    expect(first.options.env.ANTHROPIC_API_KEY).toBeUndefined();
+    expect(retry.options.env.ANTHROPIC_API_KEY).toBe('sk-test');
+    expect(retry.options.env.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined();
+    expect(retry.options.env.ANTHROPIC_IDENTITY_TOKEN_FILE).toBeUndefined();
+  });
+
   it('retries at most once, and not at all without a token or a stop', async () => {
     const limit = { ...success, is_error: true, result: 'You have reached your spend limit' };
     const twice = fakeSdk([{ ...limit, num_turns: 40 }], { then: [{ ...limit, num_turns: 1 }] });
@@ -354,7 +402,7 @@ describe('main', () => {
       stopped: 'limit',
       finished: false,
       fallback: true,
-      // How far the pass got: the API attempt's 40 turns, not the retry's one.
+      // How far the pass got: the first attempt's 40 turns, not the retry's one.
       turns: 40,
     });
     expect(twice.seen.calls).toHaveLength(2);
@@ -637,6 +685,7 @@ describe('the command line', () => {
     expect(r.code).toBe(0);
     expect(r.outputs).toEqual({
       execution_file: r.executionFile,
+      limit_file: '',
       stopped: '',
       fallback: '',
       turns: '3',
@@ -658,16 +707,17 @@ describe('the command line', () => {
     const r = await run([[credit]]);
     expect(r.outputs).toMatchObject({ stopped: 'credit', fallback: '' });
     expect(r.logs.at(-1)).toBe(
-      "::warning title=Claude Review stopped::Claude Review didn't finish: the API credit is spent. No subscription token was given to retry on.",
+      "::warning title=Claude Review stopped::Claude Review didn't finish: the API credit is spent. No subscription token was given, so it ran on the API alone.",
     );
     expect(r.exits).toEqual([]);
   });
 
-  it('warns on a limit the subscription retry stopped at too', async () => {
+  it('warns on a limit the API retry stopped at too', async () => {
     const r = await run([[limit], [limit]], { CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-1' });
     expect(r.outputs).toMatchObject({ stopped: 'limit', fallback: 'true' });
+    expect(r.outputs.limit_file).toMatch(/-subscription\.json$/);
     expect(r.logs.at(-1)).toBe(
-      "::warning title=Claude Review stopped::Claude Review didn't finish: a spend or usage limit was reached. The retry on the Claude subscription stopped too.",
+      "::warning title=Claude Review stopped::Claude Review didn't finish: a spend or usage limit was reached. It stopped on the Claude subscription, and the retry on the API stopped too.",
     );
     expect(r.exits).toEqual([]);
   });
