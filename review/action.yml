@@ -58,8 +58,10 @@
 #      review of the PR read, whose part of the diff has the same patch-id
 #      now, needn't be read again; the prompt lists it as already reviewed.
 #      The record lives in an Actions cache per PR, saved only by a run
-#      that read everything it had to. To force a full review, add the
-#      label `claude-review:full` to the PR (it applies from the next push).
+#      that read everything it had to. An edit to the prompts, the shared
+#      rules or the app's CLAUDE.md doesn't void it (carry.ts). To force a
+#      full review, add the label `claude-review:full` to the PR (it
+#      applies from the next push).
 #
 # A pass that runs past its turn cap but finishes is not a failure
 # (result.ts); coverage decides.

@@ -29,14 +29,14 @@
 // isn't exactly the shape below is thrown away whole, and it is only ever
 // compared with what git says, never run.
 //
-// The record is void (everything is read) when any of these changed since:
-// prompt.md, followup.md, system.md (the reviewer's system prompt), the
-// shared Claude rules the prompts point at
-// (claude-rules/CLAUDE.md, read from this checkout of jbhirsh/ci, so
-// renaming it fails the review until this follows), the
-// app's review settings (its advisor and skipped bots among them) and
-// guide, the app's CLAUDE.md on the base branch,
-// or the base branch's name. Its `context` is a hash of them all.
+// The record is void (everything is read) only when the base branch's name
+// changed. Its `context` is a hash of that and RECORD_VERSION. A change to
+// the review's prompts, the shared Claude rules, the app's review settings
+// or guide, or the app's CLAUDE.md doesn't void it: a file already read is
+// not read again under the new wording, which applies to what changes next.
+// The owner's choice: those files change most days, and each change made
+// every open PR's next review a full one (BoardGames#461 paid about $5 of
+// its $7.58 on Dec 6 that way), for little that a reviewer then found.
 //
 // CLI, run from the app's checkout:
 //   `node carry.ts plan`  reads RECORD (the restored record, if any) and
@@ -55,14 +55,11 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import { setOutput, summary } from '../lib/actions.ts';
 import { appRoot } from '../lib/app.ts';
-import { readAppFile } from './config.ts';
 import { filesToRead } from './coverage.ts';
 import { reviewSettings } from './settings.ts';
-
-const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 export const RECORD_VERSION = 1;
 /** More than any PR will have; a record past it is not one we wrote. */
@@ -132,23 +129,11 @@ export function patchId(
 }
 
 /**
- * A hash of everything that decides what a review looks for; a record made
- * under another is void.
+ * The hash a record is kept under: a record made under another is void.
  */
-export function contextHash(parts: {
-  prompt: string;
-  followup: string;
-  system: string;
-  rules: string;
-  settings: unknown;
-  claudeMd: string | null;
-  base: string;
-}): string {
-  const { prompt, followup, system, rules, settings, claudeMd, base } = parts;
+export function contextHash({ base }: { base: string }): string {
   return createHash('sha256')
-    .update(
-      JSON.stringify([RECORD_VERSION, prompt, followup, system, rules, settings, claudeMd, base]),
-    )
+    .update(JSON.stringify([RECORD_VERSION, base]))
     .digest('hex');
 }
 
@@ -255,27 +240,10 @@ function readOrNull(file: string | undefined): string | null {
 }
 
 /**
- * The context of this run: the prompts, the shared rules, the app's settings and CLAUDE.md
- * as the base branch holds them, and the base's name.
+ * The context of this run: the base branch's name (contextHash).
  */
-export function currentContext({
-  root,
-  ref,
-  base,
-}: {
-  root: string;
-  ref?: string;
-  base: string;
-}): string {
-  return contextHash({
-    prompt: readFileSync(path.join(HERE, 'prompt.md'), 'utf8'),
-    followup: readFileSync(path.join(HERE, 'followup.md'), 'utf8'),
-    system: readFileSync(path.join(HERE, 'system.md'), 'utf8'),
-    rules: readFileSync(path.join(HERE, '..', 'claude-rules', 'CLAUDE.md'), 'utf8'),
-    settings: reviewSettings({ root, ref }),
-    claudeMd: readAppFile('CLAUDE.md', { root, ref }),
-    base,
-  });
+export function currentContext({ base }: { base: string }): string {
+  return contextHash({ base });
 }
 
 /**
@@ -317,7 +285,7 @@ export function main(
     const gone = new Set(removed);
     const files = filesToRead(changedFiles({ root, base }), skip).filter((f) => !gone.has(f));
     const ids = Object.fromEntries(files.map((f) => [f, patchId(f, { root, base })]));
-    const context = currentContext({ root, ref, base });
+    const context = currentContext({ base });
     const p = plan(ids, parseRecord(readOrNull(recordFile)), context);
     mkdirSync(path.dirname(planFile), { recursive: true });
     writeFileSync(planFile, JSON.stringify(p));

@@ -259,54 +259,14 @@ describe('plan and nextRecord', () => {
 });
 
 describe('the context', () => {
-  const parts = {
-    prompt: 'p',
-    followup: 'f',
-    system: 's',
-    rules: 'r',
-    settings: { instructions: 'g.md', guide: 'G', skip: [] },
-    claudeMd: '# app',
-    base: 'main',
-  };
-
-  it.each([
-    ['the prompt', { prompt: 'p2' }],
-    ['the follow-up prompt', { followup: 'f2' }],
-    ["the reviewer's system prompt", { system: 's2' }],
-    ['the bots whose PRs are skipped', { settings: { ...parts.settings, skipBots: ['x[bot]'] } }],
-    ['the advisor', { settings: { ...parts.settings, advisor: 'opus' } }],
-    ['the shared Claude rules', { rules: 'r2' }],
-    ["the app's instructions", { settings: { ...parts.settings, guide: 'G2' } }],
-    ["the app's CLAUDE.md", { claudeMd: '# app, edited' }],
-    ['the base branch', { base: 'develop' }],
-  ])('changes with %s, voiding every carry-over', (_, change) => {
-    const before = contextHash(parts);
-    const after = contextHash({ ...parts, ...change });
+  it('changes only with the base branch, voiding every carry-over', () => {
+    const before = contextHash({ base: 'main' });
+    expect(before).toMatch(/^[0-9a-f]{64}$/);
+    expect(currentContext({ base: 'main' })).toBe(before);
+    const after = contextHash({ base: 'develop' });
     expect(after).not.toBe(before);
     const record = nextRecord(plan({ 'a.ts': SHA1 }, null, before), SHA1);
     expect(plan({ 'a.ts': SHA1 }, record, after).carried).toEqual({});
-  });
-
-  it("reads the app's guide and CLAUDE.md from the base branch", () => {
-    const root = testApp({
-      '.github/ci.json': '{"review": {"instructions": "g.md"}}',
-      'g.md': '## Auth',
-      'CLAUDE.md': '# App',
-    });
-    const where = { root, ref: 'origin/main', base: 'main' };
-    const before = currentContext(where);
-    expect(before).toMatch(/^[0-9a-f]{64}$/);
-    // The working tree (a PR's own edit) doesn't count; the base does.
-    writeFiles(root, { 'g.md': '## Auth, edited' });
-    expect(currentContext(where)).toBe(before);
-    commit(root, { 'g.md': '## Auth, edited' });
-    git(root, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
-    const afterGuide = currentContext(where);
-    expect(afterGuide).not.toBe(before);
-    commit(root, { 'CLAUDE.md': '# App, edited' });
-    git(root, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
-    expect(currentContext(where)).not.toBe(afterGuide);
-    expect(currentContext({ ...where, base: 'develop' })).not.toBe(currentContext(where));
   });
 });
 
@@ -376,6 +336,28 @@ describe('main', () => {
     expect(second.note).toContain(`- \`a.ts\`, read at ${env.HEAD_SHA.slice(0, 7)}`);
   });
 
+  it("carries over still after the app's CLAUDE.md, guide and review settings change on the base", () => {
+    // The owner's choice (the header): new wording applies to what changes
+    // next, never to a file already read.
+    const root = prApp();
+    const dir = mkdtempSync(path.join(tmpdir(), 'carry-'));
+    const env = {
+      RECORD: path.join(dir, 'record.json'),
+      PLAN: path.join(dir, 'plan.json'),
+      BASE_REF: 'main',
+      CONFIG_REF: 'origin/main',
+      HEAD_SHA: git(root, 'rev-parse', 'HEAD').trim(),
+    };
+    main('plan', env, root);
+    main('save', env, root);
+    moveBase(root, {
+      'CLAUDE.md': '# App, edited',
+      'g.md': '## Auth',
+      '.github/ci.json': '{"review": {"instructions": "g.md", "advisor": "opus"}}',
+    });
+    expect(main('plan', env, root).carried).toEqual(['a.ts', 'b.ts']);
+  });
+
   it('reads everything when the record is corrupt', () => {
     const root = prApp();
     const dir = mkdtempSync(path.join(tmpdir(), 'carry-'));
@@ -422,7 +404,7 @@ describe('main', () => {
     commit(root, { '.github/ci.json': '{"review": {"skip": ["a.ts"]}}' });
     main('plan', env, root);
     expect(readPlan(env.PLAN)).toMatchObject({
-      context: currentContext({ root, ref: 'origin/main', base: 'main' }),
+      context: currentContext({ base: 'main' }),
     });
     expect(Object.keys(readPlan(env.PLAN)?.patchIds ?? {})).toEqual(['.github/ci.json', 'a.ts']);
     main('plan', { ...env, CONFIG_REF: '' }, root);

@@ -10,9 +10,7 @@
 //   - the coverage rules (coverage.ts) judge the fixture transcripts in
 //     fixtures/ as they should, the app's skip globs applied, the SDK's
 //     (sdk-read-all.json) among them;
-//   - the carry-over's context (carry.ts) reads the app's settings and
-//     CLAUDE.md, and the fixture passes' result (result.ts) is a finished
-//     review;
+//   - the fixture passes' result (result.ts) is a finished review;
 //   - BoardGames #320's usage-limit stop (usage-limit.json) reads as a
 //     limit (sdk.ts), with its name and reset for the comment (stopped.ts).
 // Prints what it checked; exits 1 on the first problem.
@@ -21,7 +19,6 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { currentContext } from './carry.ts';
 import { globToRegExp, toolCalls, unreadFiles } from './coverage.ts';
 import { renderPrompt } from './render.ts';
 import { judge } from './result.ts';
@@ -107,13 +104,10 @@ export function selftest(root: string): string[] {
   }
   log.push('coverage: the fixture transcripts are judged as expected');
 
-  if (!/^[0-9a-f]{64}$/.test(currentContext({ root, base: 'main' }))) {
-    throw new Error('carry-over: no context hash');
-  }
   if (!judge(execution('read-all.json')).finished) {
     throw new Error('result: read-all.json is not a finished review');
   }
-  log.push("carry-over: the app's context hashes; the fixture review finished");
+  log.push('result: the fixture review finished');
 
   const limited = execution('usage-limit.json') as unknown[];
   const limit = limitOf(limited, Date.UTC(2026, 10, 13, 22));
