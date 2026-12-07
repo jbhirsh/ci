@@ -10,6 +10,7 @@ import {
   mutantWeight,
   plan,
   reportWeights,
+  DRY_RUN_MINUTES,
   shardConfig,
   shardMatrix,
   shardTable,
@@ -296,6 +297,7 @@ describe('shardConfig', () => {
       shardConfig({ testRunner: 'jest', thresholds: { high: 80, low: 65, break: 80 } }),
     ).toEqual({
       testRunner: 'jest',
+      dryRunTimeoutMinutes: DRY_RUN_MINUTES,
       thresholds: { high: 80, low: 65, break: null },
     });
   });
@@ -303,15 +305,24 @@ describe('shardConfig', () => {
   it('works with no thresholds', () => {
     expect(shardConfig({ testRunner: 'jest' })).toEqual({
       testRunner: 'jest',
+      dryRunTimeoutMinutes: DRY_RUN_MINUTES,
       thresholds: { break: null },
     });
   });
 
+  it('gives the first test run at least DRY_RUN_MINUTES, never less than the config asks', () => {
+    expect(shardConfig({}).dryRunTimeoutMinutes).toBe(DRY_RUN_MINUTES);
+    expect(shardConfig({ dryRunTimeoutMinutes: 5 }).dryRunTimeoutMinutes).toBe(DRY_RUN_MINUTES);
+    expect(shardConfig({ dryRunTimeoutMinutes: 90 }).dryRunTimeoutMinutes).toBe(90);
+    expect(shardConfig({ dryRunTimeoutMinutes: '15' }).dryRunTimeoutMinutes).toBe(DRY_RUN_MINUTES);
+  });
+
   it("sets ignoreStatic when the sweep sets it, and keeps the config's otherwise", () => {
     const own = { ignoreStatic: true, thresholds: {} };
-    expect(shardConfig(own, false)).toEqual({ ignoreStatic: false, thresholds: { break: null } });
-    expect(shardConfig({}, true)).toEqual({ ignoreStatic: true, thresholds: { break: null } });
-    expect(shardConfig(own, null)).toEqual({ ignoreStatic: true, thresholds: { break: null } });
+    const rest = { dryRunTimeoutMinutes: DRY_RUN_MINUTES, thresholds: { break: null } };
+    expect(shardConfig(own, false)).toEqual({ ignoreStatic: false, ...rest });
+    expect(shardConfig({}, true)).toEqual({ ignoreStatic: true, ...rest });
+    expect(shardConfig(own, null)).toEqual({ ignoreStatic: true, ...rest });
     expect(shardConfig({})).not.toHaveProperty('ignoreStatic');
   });
 });
@@ -653,7 +664,11 @@ describe('main', () => {
     const root = app();
     expect(main(['config', 'reports/shard.json'], root)).toBe(0);
     const written = JSON.parse(readFileSync(path.join(root, 'reports/shard.json'), 'utf8'));
-    expect(written).toEqual({ ...config, thresholds: { ...config.thresholds, break: null } });
+    expect(written).toEqual({
+      ...config,
+      dryRunTimeoutMinutes: DRY_RUN_MINUTES,
+      thresholds: { ...config.thresholds, break: null },
+    });
   });
 
   it('refuses to test static mutants in the sweep alone when PR runs test them too', () => {
