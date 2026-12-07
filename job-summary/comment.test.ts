@@ -10,6 +10,7 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import fc from 'fast-check';
 import { describe, expect, it, vi } from 'vitest';
 import {
   END,
@@ -27,7 +28,9 @@ import {
   mergeSections,
   parseSections,
   pullRequestsOf,
+  readSections,
   statusOf,
+  updateComment,
 } from './comment.ts';
 import { runAsScript } from '../lib/test-script.ts';
 import type { Api } from '../lib/comment.ts';
@@ -193,6 +196,94 @@ describe('mergeSections', () => {
   });
 });
 
+describe('mergeSections, in a longer list', () => {
+  it('orders many workflows by name and each one’s jobs as they came', () => {
+    const existing = [
+      sec('Zeta', 'z2'),
+      sec('Beta', 'b2'),
+      sec('Zeta', 'z1'),
+      sec('Alpha', 'a1'),
+      sec('Beta', 'b1'),
+      sec('Zeta', 'z3'),
+    ];
+    const own = [sec('Mid', 'm3'), sec('Mid', 'm1'), sec('Mid', 'm2')];
+    expect(mergeSections(existing, own, 'Mid').map((s) => `${s.workflow}/${s.job}`)).toEqual([
+      'Alpha/a1',
+      'Beta/b2',
+      'Beta/b1',
+      'Mid/m3',
+      'Mid/m1',
+      'Mid/m2',
+      'Zeta/z2',
+      'Zeta/z1',
+      'Zeta/z3',
+    ]);
+  });
+});
+
+describe('mergeSections and readSections, for any list', () => {
+  it('orders the sections by workflow (by code unit), each one’s in the order they came', () => {
+    fc.assert(
+      fc.property(
+        fc.array(fc.constantFrom('CI', 'E2E', 'Visual', 'a-flow', 'b', 'B'), { maxLength: 14 }),
+        fc.array(fc.constantFrom('CI', 'E2E', 'Visual', 'a-flow', 'b', 'B'), { maxLength: 14 }),
+        fc.constantFrom('CI', 'E2E', 'Visual', 'a-flow', 'b', 'B'),
+        (before, mine, workflow) => {
+          const existing = before.map((w, i) => sec(w, `old${i}`));
+          const own = mine.map((_, i) => sec(workflow, `new${i}`));
+          const kept = existing.filter((s) => s.workflow !== workflow);
+          const expected = [...kept, ...own]
+            .map((s, i) => ({ s, i }))
+            .sort((a, b) =>
+              a.s.workflow < b.s.workflow ? -1 : a.s.workflow > b.s.workflow ? 1 : a.i - b.i,
+            )
+            .map(({ s }) => s);
+          expect(mergeSections(existing, own, workflow)).toEqual(expected);
+        },
+      ),
+    );
+  });
+
+  it('reads the jobs in the run’s order, the rest by name', () => {
+    fc.assert(
+      fc.property(
+        fc.uniqueArray(fc.stringMatching(/^[a-z][a-z0-9-]{0,5}$/), { minLength: 1, maxLength: 9 }),
+        fc.array(fc.nat(8), { maxLength: 9 }),
+        (jobs, ranks) => {
+          const dir = mkdtempSync(path.join(tmpdir(), 'read-sections-'));
+          for (const job of jobs) {
+            mkdirSync(path.join(dir, `job-summary-${job}`));
+            writeFileSync(path.join(dir, `job-summary-${job}`, 'section.md'), `**${job}:** ok`);
+          }
+          const order = new Map(
+            jobs.slice(0, ranks.length).map((job, i) => [job, ranks[i]] as const),
+          );
+          const rank = (job: string) => order.get(job) ?? Infinity;
+          const expected = [...jobs].sort(
+            (a, b) =>
+              (rank(a) === rank(b) ? 0 : rank(a) < rank(b) ? -1 : 1) ||
+              (a < b ? -1 : a > b ? 1 : 0),
+          );
+          expect(readSections(dir, order, 'CI', HEAD).map((s) => s.job)).toEqual(expected);
+        },
+      ),
+      { numRuns: 60 },
+    );
+  });
+});
+
+describe('updateComment, on a pull request that moved on', () => {
+  it('names both commits, seven characters of each', () => {
+    const run = { name: 'CI', run_number: 3, head_sha: HEAD, html_url: 'u' };
+    const api: Api = () => ({ head: { sha: OLD } });
+    expect(updateComment(api, REPO, 7, run, [sec('CI', 'a')])).toBe(
+      `::notice::job-reports: #7 is at ${OLD.slice(0, 7)} now, newer than this run's ${HEAD.slice(0, 7)}; its comment is left to that commit's runs.`,
+    );
+    const noHead: Api = () => ({});
+    expect(updateComment(noHead, REPO, 7, run, [sec('CI', 'a')])).toContain('is at another commit');
+  });
+});
+
 describe('composeComment', () => {
   it('heads it with the commit, marks each section and names the run that updated it', () => {
     const body = composeComment(REPO, HEAD, [sec('CI', 'ci', '**ci:** ✅ fine')], by);
@@ -352,6 +443,37 @@ describe('pullRequestsOf', () => {
   });
 });
 
+describe('readSections, in a folder of artifacts', () => {
+  const folder = (jobs: string[]) => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'read-sections-'));
+    for (const job of jobs) {
+      mkdirSync(path.join(dir, `job-summary-${job}`));
+      writeFileSync(path.join(dir, `job-summary-${job}`, 'section.md'), `**${job}:** ✅ fine`);
+    }
+    return dir;
+  };
+
+  it('takes the jobs the order names first, and the rest by name', () => {
+    const dir = folder(['zed', 'job-summary-x', 'beta', 'alpha', 'build']);
+    const order = new Map([
+      ['build', 0],
+      ['alpha', 1],
+    ]);
+    expect(readSections(dir, order, 'CI', HEAD).map((s) => s.job)).toEqual([
+      'build',
+      'alpha',
+      'beta',
+      'job-summary-x',
+      'zed',
+    ]);
+  });
+
+  it('orders jobs the order does not name by name when it names none', () => {
+    const dir = folder(['c', 'a', 'b']);
+    expect(readSections(dir, new Map(), 'CI', HEAD).map((s) => s.job)).toEqual(['a', 'b', 'c']);
+  });
+});
+
 describe('findComment and jobOrder', () => {
   it('finds the comment that starts with the marker, over pages, or none', () => {
     const bot = { login: AUTHOR };
@@ -393,6 +515,8 @@ describe('findComment and jobOrder', () => {
       ['e2e-tests-playwright', 1],
     ]);
     expect(jobOrder(() => ({}), REPO, '9').size).toBe(0);
+    const prefixed = fakeGitHub({ jobs: ['job summary x'] }).api;
+    expect([...jobOrder(prefixed, REPO, '9')]).toEqual([['job-summary-x', 0]]);
     const failing = fakeGitHub({
       fail: { 'GET repos/jbhirsh/BoardGames/actions/runs/9/jobs': httpError(500) },
     });

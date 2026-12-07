@@ -21,6 +21,7 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { align } from './align.ts';
 import { crossCheck, entriesOf, failures } from './check.ts';
 import { findingsFor, readResult } from '../layout-lint/result.ts';
@@ -167,18 +168,18 @@ export function report(result: Result) {
   return lines.join('\n');
 }
 
-/* v8 ignore start: the command line */
-if (import.meta.main) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [file, out] = process.argv.slice(2);
   if (!file) {
     console.error('usage: node visual-review/mock-check/cli.ts pairs.json [out dir]');
     process.exit(2);
   }
+  let code: number;
   try {
     const { PIXELS } = await import('../../lib/pixels.ts');
     const result = run(file, out ?? path.join(path.dirname(file), 'compare'), PIXELS);
     console.log(report(result));
-    process.exit(result.ok ? 0 : 1);
+    code = result.ok ? 0 : 1;
   } catch (error) {
     const e = error as NodeJS.ErrnoException;
     console.error(
@@ -186,7 +187,7 @@ if (import.meta.main) {
         ? 'a dependency is missing: run `npm ci` in the ci clone, then try again'
         : e.message,
     );
-    process.exit(2);
+    code = 2;
   }
+  process.exit(code);
 }
-/* v8 ignore stop */

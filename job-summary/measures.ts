@@ -290,9 +290,8 @@ function treeOrder(paths: string[]): string[] {
     const parts = p.split('.');
     return parts.map((_, i) => seen(parts.slice(0, i + 1).join('.')));
   };
-  const ranks = new Map(paths.map((p) => [p, rank(p)]));
   return [...paths].sort((a, b) => {
-    const [x, y] = [ranks.get(a) ?? [], ranks.get(b) ?? []];
+    const [x, y] = [rank(a), rank(b)];
     for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return x[i] - y[i];
     return x.length - y.length;
   });

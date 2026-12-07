@@ -148,11 +148,9 @@ export function parseUpload(comment: Comment, login: string): Upload | null {
 }
 
 /**
- * A section's parts, in order, or null when it has no part line.
+ * A section's parts, in order, or none when it has no part line.
  */
-function partsOf(
-  section: string,
-): { key: string; kind: string; state?: string; text: string }[] | null {
+function partsOf(section: string): { key: string; kind: string; state?: string; text: string }[] {
   const parts: { key: string; kind: string; state?: string; lines: string[] }[] = [];
   let any = false;
   for (const line of section.split('\n')) {
@@ -163,9 +161,9 @@ function partsOf(
       // A part named twice reads as two, and a slot takes both.
       parts.push({ key, kind, state, lines: [] });
     } else if (parts.length > 0) parts[parts.length - 1].lines.push(line);
-    else if (line.trim() !== '') parts.push({ key: 'rest', kind: 'rest', lines: [line] });
+    else parts.push({ key: 'rest', kind: 'rest', lines: [line] });
   }
-  if (!any) return null;
+  if (!any) return [];
   return parts.map(({ key, kind, state, lines }) => ({
     key,
     kind,
@@ -216,7 +214,7 @@ const table = (header: string, rows: string[]) =>
  * The description with one bot's section in it.
  */
 function writeSection(body: string, bot: string, section: string) {
-  const parts = partsOf(section) ?? [];
+  const parts = partsOf(section);
   const has = (kind: string) => parts.find((p) => p.kind === kind)?.text ?? '';
   // The block is emptied first, and the slots that count are read from what
   // is left: writing it later can't destroy a marker that made a slot not
@@ -266,8 +264,8 @@ function writeSection(body: string, bot: string, section: string) {
     ];
     out = blocks.write(out, `${bot}:${state}`, text.filter(Boolean).join('\n\n'));
   }
-  if (!partsOf(section)) return blocks.write(out, bot, section);
-  const left = tables((p) => p.state === undefined || !slotOf(p.state));
+  if (parts.length === 0) return blocks.write(out, bot, section);
+  const left = tables((p) => !slotOf(p.state));
   const fold = parts.find((p) => p.kind === 'fold:open' || p.kind === 'fold:closed');
   // What's left for the bot's block: the heading and the rows no slot took.
   // With slots in the description, say they're waiting for a place.
@@ -296,8 +294,8 @@ function writeSection(body: string, bot: string, section: string) {
  */
 export function withSections(body: string, sections: ReadonlyMap<string, { section: string }>) {
   let out = body;
-  for (const [bot, { section }] of [...sections].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    out = writeSection(out, bot, section);
+  for (const bot of [...sections.keys()].sort()) {
+    out = writeSection(out, bot, (sections.get(bot) as { section: string }).section);
   }
   return out;
 }
