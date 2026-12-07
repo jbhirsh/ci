@@ -101,5 +101,3 @@ Its body had the old Visual changes box and Validation sections; the box was nev
 <!-- /pr-changes:revisions -->
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-https://claude.ai/code/session_019ECXoiXXuwAJAQmvNhK1D2
