@@ -1,5 +1,20 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { afterCommit, apiCall, pushOf, run, split, verdict, words } from './hook.ts';
+import {
+  afterCommit,
+  apiCall,
+  checkoutOf,
+  enter,
+  pushOf,
+  run,
+  split,
+  verdict,
+  words,
+  workDir,
+} from './hook.ts';
 import type { Deps } from './hook.ts';
 import type { Deps as PreDeps } from './preflight.ts';
 
@@ -178,7 +193,8 @@ describe('pushOf', () => {
     expect(pushOf('git push --dry-run')).toMatchObject({ branch: null });
     expect(pushOf('git push -n origin')).toMatchObject({ branch: null });
     expect(pushOf('git status')).toBeNull();
-    expect(pushOf('git -C x push')).toBeNull();
+    expect(pushOf('git -C x push')).toMatchObject({ branch: '', remote: null });
+    expect(pushOf('git -C x status')).toBeNull();
     expect(pushOf('echo git push')).toBeNull();
   });
 
@@ -359,5 +375,87 @@ describe('afterCommit', () => {
       0,
     );
     expect(afterCommit('not json', bad).code).toBe(0);
+  });
+});
+
+describe('workDir', () => {
+  it('stays in the session directory for a command that goes nowhere', () => {
+    expect(workDir('git push', '/home/user')).toBe('/home/user');
+  });
+
+  it('follows a static cd, absolute or relative, in order', () => {
+    expect(workDir('cd /home/user/ci && git push', '/home/user')).toBe('/home/user/ci');
+    expect(workDir('cd ci; cd ../sift\ngit push', '/home/user')).toBe('/home/user/sift');
+  });
+
+  it('follows the -C of a git command that pushes or commits, and only of those', () => {
+    expect(workDir('git -C BoardGames push', '/home/user')).toBe('/home/user/BoardGames');
+    expect(workDir('git -C sift commit -m x', '/home/user')).toBe('/home/user/sift');
+    expect(workDir('git -C sift status', '/home/user')).toBe('/home/user');
+    expect(workDir('cd ci && git -C ../sift push', '/home/user')).toBe('/home/user/sift');
+  });
+
+  it("takes -C from the options before the verb, not from the verb's own arguments", () => {
+    expect(workDir('git commit -C HEAD', '/home/user')).toBe('/home/user');
+    expect(workDir('git commit --amend -C abc123', '/home/user/ci')).toBe('/home/user/ci');
+    expect(workDir('git -c core.x=1 -C sift commit -m x', '/home/user')).toBe('/home/user/sift');
+    expect(pushOf('git commit -C HEAD')).toBeNull();
+    expect(pushOf('git -c a=b -C x push origin HEAD')).toMatchObject({ branch: '' });
+  });
+
+  it('leaves the directory where it was for a cd it cannot read', () => {
+    expect(workDir('cd "$REPO" && git push', '/home/user')).toBe('/home/user');
+    expect(workDir('cd - && git push', '/home/user')).toBe('/home/user');
+    expect(workDir('cd && git push', '/home/user')).toBe('/home/user');
+  });
+});
+
+describe('commands that move HEAD', () => {
+  it('reads a git -C and other options before the verb, in linear time (CodeQL, ci#272)', () => {
+    const hostile = `git ${'-C -! '.repeat(5000)}x`;
+    const started = Date.now();
+    expect(pushOf(hostile)).toBeNull();
+    expect(
+      afterCommit(JSON.stringify({ tool_name: 'Bash', tool_input: { command: hostile } })).code,
+    ).toBe(0);
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+});
+
+describe('checkoutOf', () => {
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'enter-')));
+  const repo = path.join(root, 'app');
+  mkdirSync(path.join(repo, 'src'), { recursive: true });
+  execFileSync('git', ['init', '-q', repo]);
+  const plain = path.join(root, 'plain');
+  mkdirSync(plain);
+  const event = (command: unknown, cwd?: string) =>
+    JSON.stringify({ tool_name: 'Bash', cwd, tool_input: { command } });
+
+  it('is the repo a cd goes to, from a session that starts outside one', () => {
+    expect(checkoutOf(event(`cd ${repo}/src && git push`, plain))).toBe(repo);
+  });
+
+  it('is the repo a pushing git -C names', () => {
+    expect(checkoutOf(event(`git -C ${repo} push`, plain))).toBe(repo);
+  });
+
+  it("starts from the event's directory, and from the process's when it has none", () => {
+    expect(checkoutOf(event('git push', repo))).toBe(repo);
+    expect(checkoutOf(event('git push'))).toBe(checkoutOf(event('git push', process.cwd())));
+  });
+
+  it('is null outside a checkout, or for a command it cannot read', () => {
+    expect(checkoutOf(event('git push', plain))).toBeNull();
+    expect(checkoutOf(event(7, repo))).toBeNull();
+    expect(checkoutOf('not json')).toBeNull();
+  });
+
+  it('leaves the process where it is when there is no checkout', () => {
+    const here = process.cwd();
+    const root = process.env.APP_ROOT;
+    enter(event('git push', plain));
+    expect(process.cwd()).toBe(here);
+    expect(process.env.APP_ROOT).toBe(root);
   });
 });

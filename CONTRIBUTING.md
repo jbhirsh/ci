@@ -82,8 +82,15 @@ applies to every repo's next session:
   - On a `git push` of the branch it runs `pr-template/preflight.ts`: commit messages
     (`commits/check.ts`'s rules), Prettier on the changed files with the app's own, Semgrep as
     CI runs it (pip-installed when missing; a note, not a block, when it can't run) and the live
-    description, whose generated parts it writes itself. Every problem is listed at once. A
-    refspec push (`HEAD:branch`, `branch:branch`) is the same push.
+    description, whose generated parts it writes itself, and the app's own cheap CI checks: its
+    `lint`, `typecheck` and `depcruise` scripts, whichever its `package.json` has, and only the unit
+    tests that import the changed files (Vitest `related`, Jest `--findRelatedTests`; the full
+    suite is CI's), within a minute (the
+    browser jobs, mutation tests, evals, build and audit stay with CI). Every problem is listed
+    at once. A refspec push (`HEAD:branch`, `branch:branch`) is the same push.
+  - It works in the checkout the command works in: the session's directory, then each `cd` and a
+    pushing `git -C <dir>`, so a session that starts outside a repo (a project's parent folder)
+    is checked too. When GitHub can't be reached the local checks still run.
   - After a Bash command that writes commits (`commit`, `rebase`, `cherry-pick`, `am`, `merge`,
     `pull`, `revert`) the same hook runs with `--after` (a `PostToolUse` entry) and holds the
     commits to `commits/check.ts` at once, so a 73-character subject is amended when written.

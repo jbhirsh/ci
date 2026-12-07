@@ -1,6 +1,16 @@
 import { beforeEach, describe as suite, expect, it, vi } from 'vitest';
 import { describe } from './describe.ts';
-import { changedFiles, formatting, message, preflight, pushCommits, semgrep } from './preflight.ts';
+import {
+  appChecks,
+  changedFiles,
+  formatting,
+  message,
+  preflight,
+  pushCommits,
+  realRun,
+  realRunAll,
+  semgrep,
+} from './preflight.ts';
 import type { Deps, Ran } from './preflight.ts';
 
 vi.mock('./describe.ts', async (original) => ({
@@ -22,6 +32,10 @@ type Setup = {
   runs?: Record<string, Ran>;
   bodies?: string[];
   prettier?: boolean;
+  /** GitHub refuses every call */
+  github?: 'down';
+  noOriginHead?: boolean;
+  defaultBranch?: string;
 };
 
 /** A checkout of o/r on branch `feature`, with PR 7 when asked. */
@@ -36,10 +50,14 @@ function setup(over: Setup = {}) {
     exists: () => over.prettier ?? true,
     sh: (command, args) => {
       const key = `${command} ${args.join(' ')}`;
+      if (key === 'git symbolic-ref --short refs/remotes/origin/HEAD') {
+        if (over.noOriginHead) throw new Error('no origin/HEAD');
+        return `origin/${over.defaultBranch ?? 'main'}\n`;
+      }
       if (key === 'git config --get remote.origin.url') return 'https://github.com/o/r.git\n';
       if (key === 'git rev-parse --abbrev-ref HEAD') return 'feature\n';
       if (key === 'git rev-parse HEAD') return `${HEAD}\n`;
-      if (key === 'git fetch --quiet origin main') return '';
+      if (key === `git fetch --quiet origin ${over.defaultBranch ?? 'main'}`) return '';
       if (key.startsWith('git log')) return commits;
       if (key.startsWith('git diff')) return files.join('\0') + '\0';
       if (key.startsWith('git merge-base --is-ancestor')) {
@@ -50,6 +68,7 @@ function setup(over: Setup = {}) {
       throw new Error(`unexpected ${key}`);
     },
     api: (method, route, body) => {
+      if (over.github === 'down') throw new Error('GitHub access is not enabled');
       if (route.includes('/pulls?')) {
         return pull
           ? [{ number: 7, base: { ref: 'main' }, head: { sha: OLD }, user: { login: 'j' } }]
@@ -77,8 +96,8 @@ beforeEach(() => {
   vi.mocked(describe).mockResolvedValue({ body: 'live', todo: [] });
 });
 
-suite('pushCommits and changedFiles', () => {
-  it('reads each message whole, and marks a bot', () => {
+suite('pushCommits and changedFiles', async () => {
+  it('reads each message whole, and marks a bot', async () => {
     const { deps } = setup({
       commits: record(HEAD, GOOD) + record(OLD, 'x\n\ny', 'dependabot[bot]'),
     });
@@ -90,7 +109,7 @@ suite('pushCommits and changedFiles', () => {
     expect(out[0].parents).toBe(1);
   });
 
-  it('splits changed files on NUL, so a name with spaces survives', () => {
+  it('splits changed files on NUL, so a name with spaces survives', async () => {
     expect(changedFiles(setup({ files: ['a b.ts', 'c.md'] }).deps.sh, 'origin/main')).toEqual([
       'a b.ts',
       'c.md',
@@ -98,10 +117,10 @@ suite('pushCommits and changedFiles', () => {
   });
 });
 
-suite('formatting', () => {
-  it('passes, names the files it would rewrite, or says it was not run', () => {
-    expect(formatting(setup().deps, [])).toEqual({ problems: [], notes: [] });
-    expect(formatting(setup().deps, ['a.ts']).problems).toEqual([]);
+suite('formatting', async () => {
+  it('passes, names the files it would rewrite, or says it was not run', async () => {
+    expect(await formatting(setup().deps, [])).toEqual({ problems: [], notes: [] });
+    expect((await formatting(setup().deps, ['a.ts'])).problems).toEqual([]);
     const bad = setup({
       runs: {
         prettier: {
@@ -110,15 +129,19 @@ suite('formatting', () => {
         },
       },
     });
-    expect(formatting(bad.deps, ['src/a.ts']).problems[0]).toContain('would rewrite src/a.ts');
-    expect(formatting(setup({ prettier: false }).deps, ['a.ts']).notes[0]).toContain('npm ci');
+    expect((await formatting(bad.deps, ['src/a.ts'])).problems[0]).toContain(
+      'would rewrite src/a.ts',
+    );
+    expect((await formatting(setup({ prettier: false }).deps, ['a.ts'])).notes[0]).toContain(
+      'npm ci',
+    );
     const broke = setup({ runs: { prettier: { status: 2, output: 'bad config' } } });
-    expect(formatting(broke.deps, ['a.ts']).notes[0]).toContain('bad config');
+    expect((await formatting(broke.deps, ['a.ts'])).notes[0]).toContain('bad config');
   });
 });
 
-suite('semgrep', () => {
-  it('scans only the changed files, and installs Semgrep when it is missing', () => {
+suite('semgrep', async () => {
+  it('scans only the changed files, and installs Semgrep when it is missing', async () => {
     const s = setup({ files: ['src/a.ts'] });
     let calls = 0;
     const deps: Deps = {
@@ -131,34 +154,48 @@ suite('semgrep', () => {
         return s.deps.run(command, args, ...rest);
       },
     };
-    expect(semgrep(deps, ['src/a.ts'])).toEqual({ problems: [], notes: [] });
+    expect(await semgrep(deps, ['src/a.ts'])).toEqual({ problems: [], notes: [] });
     expect(s.ran[0]).toBe('pip install --quiet semgrep');
     expect(s.ran.at(-1)).toContain('--error');
     expect(s.ran.at(-1)).toMatch(/src\/a\.ts$/);
   });
 
-  it('runs nothing for files outside the app settings, a finding fails, an error is a note', () => {
-    expect(semgrep(setup().deps, [])).toEqual({ problems: [], notes: [] });
+  it('runs nothing for files outside the app settings, a finding fails, an error is a note', async () => {
+    expect(await semgrep(setup().deps, [])).toEqual({ problems: [], notes: [] });
     const found = setup({ runs: { semgrep: { status: 1, output: 'finding here' } } });
-    expect(semgrep(found.deps, ['a.ts']).problems[0]).toContain('finding here');
+    expect((await semgrep(found.deps, ['a.ts'])).problems[0]).toContain('finding here');
     const broke = setup({ runs: { semgrep: { status: 2, output: 'cannot fetch rules' } } });
-    expect(semgrep(broke.deps, ['a.ts'])).toEqual({
+    expect(await semgrep(broke.deps, ['a.ts'])).toEqual({
       problems: [],
       notes: ["Semgrep wasn't run: cannot fetch rules"],
     });
     const noPip = setup({
       runs: { semgrep: { status: null, output: '' }, pip: { status: 1, output: '' } },
     });
-    expect(semgrep(noPip.deps, ['a.ts']).notes[0]).toContain('pip install semgrep');
+    expect((await semgrep(noPip.deps, ['a.ts'])).notes[0]).toContain('pip install semgrep');
   });
 });
 
-suite('preflight', () => {
+suite('preflight', async () => {
   it('passes a clean push', async () => {
     const { deps, patched } = setup();
     expect(await preflight(deps)).toEqual({ problems: [], notes: [] });
     expect(patched).toEqual([]);
     expect(message({ problems: [], notes: [] })).toBeNull();
+  });
+
+  it('holds every tool to one deadline for the whole push', async () => {
+    const { deps } = setup();
+    const limits: number[] = [];
+    await preflight({
+      ...deps,
+      run: (command, args, cwd, ms) => {
+        limits.push(ms);
+        return deps.run(command, args, cwd, ms);
+      },
+    });
+    expect(limits.length).toBeGreaterThan(0);
+    expect(Math.max(...limits)).toBeLessThanOrEqual(50_000);
   });
 
   it('lists a long commit subject with the other problems, all at once', async () => {
@@ -208,5 +245,161 @@ suite('preflight', () => {
     const none = setup({ pull: false });
     expect(await preflight(none.deps)).toEqual({ problems: [], notes: [] });
     expect(describe).not.toHaveBeenCalled();
+  });
+});
+
+suite('appChecks', async () => {
+  const app = (scripts: Record<string, string>, fails: string[] = [], modules = true) => {
+    const calls: string[] = [];
+    const deps = {
+      root: '/app',
+      exists: () => modules,
+      sh: () => '',
+      api: () => ({}),
+      run: (command: string, args: string[]): Ran => {
+        calls.push(`${command} ${args.join(' ')}`);
+        if (command === 'node') return { status: 0, output: JSON.stringify(scripts) };
+        const name = args[2];
+        return fails.includes(name)
+          ? { status: 1, output: `${name} broke\n` }
+          : { status: 0, output: '' };
+      },
+    } as Deps;
+    return { deps, calls };
+  };
+
+  it('runs the app scripts CI runs, in order, skipping the ones it lacks', async () => {
+    const { deps, calls } = app({ lint: 'x', typecheck: 'y', build: 'z', test: 't' });
+    expect(await appChecks(deps, ['src/a.ts'])).toEqual({ problems: [], notes: [] });
+    expect(calls.slice(1)).toEqual([
+      'npm run --silent lint',
+      'npm run --silent typecheck',
+      '/app/node_modules/.bin/vitest related --run --passWithNoTests src/a.ts',
+    ]);
+  });
+
+  it('reports every script that fails, with its output', async () => {
+    const { deps } = app({ lint: 'x', typecheck: 'y' }, ['lint', 'typecheck']);
+    const result = await appChecks(deps, ['src/a.ts']);
+    expect(result.problems).toHaveLength(2);
+    expect(result.problems[0]).toContain('npm run lint');
+    expect(result.problems[0]).toContain('lint broke');
+    expect(result.problems[1]).toContain('npm run typecheck');
+  });
+
+  it('runs only the tests that import the changed files, with Jest when it has no Vitest', async () => {
+    const { deps, calls } = app({});
+    deps.exists = (file: string) => !file.endsWith('vitest');
+    await appChecks(deps, ['src/a.ts', 'src/b.ts']);
+    expect(calls.slice(1)).toEqual([
+      '/app/node_modules/.bin/jest --passWithNoTests --findRelatedTests src/a.ts src/b.ts',
+    ]);
+  });
+
+  it('runs no tests when nothing changed', async () => {
+    const { deps, calls } = app({});
+    await appChecks(deps, []);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('makes a script that cannot finish in its time a note, not a block', async () => {
+    const { deps } = app({ lint: 'x' });
+    const run = deps.run;
+    deps.run = (command, args, cwd, timeout) =>
+      command === 'npm' ? { status: null, output: 'timed out' } : run(command, args, cwd, timeout);
+    const result = await appChecks(deps, ['src/a.ts']);
+    expect(result.problems).toEqual([]);
+    expect(result.notes[0]).toContain('npm run lint');
+  });
+
+  it('says it was not run, rather than failing, without node_modules', async () => {
+    const { deps, calls } = app({ lint: 'x' }, [], false);
+    const result = await appChecks(deps, ['src/a.ts']);
+    expect(result.problems).toEqual([]);
+    expect(result.notes[0]).toContain('node_modules');
+    expect(calls).toHaveLength(1);
+  });
+});
+
+suite('appChecks in parallel', async () => {
+  it('starts every check before waiting for any of them', async () => {
+    const started: string[] = [];
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const deps = {
+      root: '/app',
+      exists: () => true,
+      sh: () => '',
+      api: () => ({}),
+      run: () => ({ status: 0, output: JSON.stringify({ lint: 'x', typecheck: 'y' }) }),
+      runAll: async (jobs: { args: string[] }[]) => {
+        jobs.forEach((j) => started.push(j.args.join(' ')));
+        await gate;
+        return jobs.map(() => ({ status: 0, output: '' }));
+      },
+    } as unknown as Deps;
+    const done = appChecks(deps, ['src/a.ts']);
+    await Promise.resolve();
+    expect(started).toHaveLength(3);
+    release();
+    expect(await done).toEqual({ problems: [], notes: [] });
+  });
+});
+
+suite('preflight without GitHub', () => {
+  it('still runs the local checks, against the default branch, with a note', async () => {
+    const down = setup({ github: 'down', commits: record(HEAD, 'x'.repeat(80)) });
+    const result = await preflight(down.deps);
+    expect(result.problems.join('\n')).toContain('commit aaaaaaa');
+    expect(result.notes[0]).toContain('The PR description was not checked: GitHub said');
+    expect(result.notes[0]).toContain('GitHub access is not enabled');
+    expect(down.patched).toEqual([]);
+  });
+
+  it("reads origin's default branch, whatever it is called", async () => {
+    const down = setup({ github: 'down', defaultBranch: 'trunk' });
+    expect(await preflight(down.deps)).toMatchObject({ problems: [] });
+  });
+
+  it('falls back to main when origin has no default branch recorded', async () => {
+    const down = setup({ github: 'down', noOriginHead: true });
+    expect(await preflight(down.deps)).toMatchObject({ problems: [] });
+  });
+});
+
+suite('realRun and realRunAll', () => {
+  const node = (code: string, timeoutMs = 10_000) => ({
+    command: process.execPath,
+    args: ['-e', code],
+    cwd: process.cwd(),
+    timeoutMs,
+  });
+
+  it('runs programs at once and keeps their order, exit codes and output', async () => {
+    const ran = await realRunAll([
+      node("process.stdout.write('out'); process.stderr.write('err')"),
+      node('process.exit(3)'),
+    ]);
+    expect(ran[0]).toEqual({ status: 0, output: 'outerr' });
+    expect(ran[1]).toEqual({ status: 3, output: '' });
+  });
+
+  it('runs in the job directory', async () => {
+    const [ran] = await realRunAll([{ ...node('process.stdout.write(process.cwd())'), cwd: '/' }]);
+    expect(ran.output).toBe('/');
+  });
+
+  it('says null, with the reason, for a program that cannot start', async () => {
+    const [ran] = await realRunAll([{ ...node(''), command: '/no/such/program' }]);
+    expect(ran.status).toBeNull();
+    expect(ran.output).toContain('ENOENT');
+  });
+
+  it('runs one program through realRun', async () => {
+    const job = node("process.stdout.write('one')");
+    expect(await realRun(job.command, job.args, job.cwd, job.timeoutMs)).toEqual({
+      status: 0,
+      output: 'one',
+    });
   });
 });
