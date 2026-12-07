@@ -27,10 +27,12 @@
 // to CI: a body it can't read (a variable, a `$(…)` other than `$(cat file)`, a
 // missing file), a push of any other refspec, a branch with no PR, a PR of
 // another branch than the checkout's or whose head the checkout hasn't
-// pulled, and any error of its own. It runs `git` and `gh` in the session's
-// directory, not one a command `cd`s to first. Only a Claude session runs it: CI
+// pulled, and any error of its own. It runs `git` and `gh` in the checkout the command works in
+// (`enter`: the session's directory, then each `cd` and a pushing `git -C` of the command; a
+// session that starts outside a repo is checked there too). Only a Claude session runs it: CI
 // stays the check for everything else.
 
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -39,7 +41,7 @@ import { ghApi } from '../lib/comment.ts';
 import { tickedBoxes } from '../visual-review/status.ts';
 import { bodyProblems } from './body.ts';
 import { repoOf, sh } from './describe.ts';
-import { message, preflight, pushCommits, realExists, realRun } from './preflight.ts';
+import { message, preflight, pushCommits, realExists, realRun, realRunAll } from './preflight.ts';
 import { problems as commitProblems } from '../commits/check.ts';
 import { blockMessage, openThreads } from './threads.ts';
 import type { Api } from '../lib/comment.ts';
@@ -280,12 +282,33 @@ function withoutRedirects(w: string[]): string[] {
   return out;
 }
 
+/**
+ * Where the `-C` of `git [options] <verb>` is in the words, or -1: only the options before the
+ * verb count (`git commit -C HEAD` reuses a commit's message; it is no directory).
+ */
+const dirOption = (w: string[]) => {
+  if (w[0] !== 'git') return -1;
+  for (let i = 1; i < w.length && w[i].startsWith('-');) {
+    if (w[i] === '-C') return i;
+    i += ['-c', '--git-dir', '--work-tree', '--namespace', '--exec-path'].includes(w[i]) ? 2 : 1;
+  }
+  return -1;
+};
+
+/** `git -C <dir> …` as `git …`: the directory is `workDir`'s to follow. */
+const withoutC = (w: string[]) => {
+  const at = dirOption(w);
+  return at === -1 ? w : [...w.slice(0, at), ...w.slice(at + 2)];
+};
+
 /** The branch a `git push` sends, when it is the plain case, else null. */
 export function pushOf(command: string): { branch: string | null; remote: string | null } | null {
-  const w = withoutRedirects(words(command).map((x) => x.text));
+  const w = withoutC(withoutRedirects(words(command).map((x) => x.text)));
   if (w[0] !== 'git') return null;
   const at = w.indexOf('push');
-  if (at === -1 || w.slice(1, at).some((x) => !x.startsWith('-'))) return null;
+  if (at === -1 || w.slice(1, at).some((x, i, o) => !x.startsWith('-') && o[i - 1] !== '-c')) {
+    return null;
+  }
   const takes = new Set(['-o', '--push-option', '--repo', '--receive-pack', '--exec']);
   const positional: string[] = [];
   for (let i = at + 1; i < w.length; i++) {
@@ -307,8 +330,69 @@ export function pushOf(command: string): { branch: string | null; remote: string
   return { branch: src === 'HEAD' ? '' : src, remote };
 }
 
+/**
+ * The directory a command line works in: where the session is (`start`), then each static
+ * `cd <dir>` in turn, and the `-C <dir>` of a `git` command that pushes or writes commits. A
+ * `cd` with a variable, `-`, or no directory leaves it where it was.
+ *
+ * @param command a Bash command line
+ * @param start the session's directory
+ */
+export function workDir(command: string, start: string): string {
+  let dir = start;
+  let target: string | null = null;
+  for (const one of split(command).commands) {
+    const w = words(one);
+    if (w.some((x) => x.dynamic)) continue;
+    const t = w.map((x) => x.text);
+    if (t[0] === 'cd' && t[1] !== undefined && t[1] !== '-' && !t[1].startsWith('-')) {
+      dir = path.resolve(dir, t[1].replace(/^~(?=\/|$)/, process.env.HOME ?? '~'));
+    }
+    const c = dirOption(t);
+    if (c > 0 && t[c + 1] !== undefined && (pushOf(one) !== null || WRITES_COMMITS.test(one))) {
+      target = path.resolve(dir, t[c + 1]);
+    }
+  }
+  return target ?? dir;
+}
+
+/**
+ * The top of the git checkout the command works in, or null when that directory isn't in one (or
+ * the input isn't a command it can read).
+ *
+ * @param input the hook's JSON
+ */
+export function checkoutOf(input: string): string | null {
+  try {
+    const event = JSON.parse(input) as { cwd?: unknown; tool_input?: { command?: unknown } };
+    const command = event.tool_input?.command;
+    if (typeof command !== 'string') return null;
+    const start = typeof event.cwd === 'string' ? event.cwd : process.cwd();
+    return execFileSync('git', ['-C', workDir(command, start), 'rev-parse', '--show-toplevel'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  } catch {
+    // not in a checkout: the checks below say nothing, as for any command they can't read
+    return null;
+  }
+}
+
+/**
+ * Moves the process into that checkout, so the git, gh and app checks below run there: a session
+ * that starts outside a repo (a project's parent folder) still has its pushes checked.
+ *
+ * @param input the hook's JSON
+ */
+export function enter(input: string): void {
+  const top = checkoutOf(input);
+  if (top === null) return;
+  process.chdir(top);
+  process.env.APP_ROOT = top;
+}
+
 const MOVES_HEAD =
-  /\bgit\s+(?:-\S+\s+)*(commit|rebase|merge|reset|cherry-pick|am|pull|checkout|switch|revert)\b/;
+  /\bgit\s+(?:-[Cc]\s+\S+\s+|-(?![Cc]\s)\S*\s+)*(commit|rebase|merge|reset|cherry-pick|am|pull|checkout|switch|revert)\b/;
 
 /**
  * Why a command is not to run, or null.
@@ -458,8 +542,11 @@ const realPre: PreDeps = {
   sh,
   api: ghApi,
   run: realRun,
+  runAll: realRunAll,
   exists: realExists,
-  root: appRoot(),
+  get root() {
+    return appRoot();
+  },
 };
 
 const real: Deps = {
@@ -518,7 +605,8 @@ export async function run(
   }
 }
 
-const WRITES_COMMITS = /\bgit\s+(?:-\S+\s+)*(commit|rebase|cherry-pick|am|merge|pull|revert)\b/;
+const WRITES_COMMITS =
+  /\bgit\s+(?:-[Cc]\s+\S+\s+|-(?![Cc]\s)\S*\s+)*(commit|rebase|cherry-pick|am|merge|pull|revert)\b/;
 
 /**
  * The `PostToolUse` half: right after a command that writes commits, holds them to CI's
@@ -562,6 +650,7 @@ export function afterCommit(input: string, deps: Deps = real): { code: number; m
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const input = readFileSync(0, 'utf8');
+  enter(input);
   const { code, message: text } = process.argv.includes('--after')
     ? afterCommit(input)
     : await run(input);

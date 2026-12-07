@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "timeout": 600,
+            "timeout": 60,
             "command": "l=\"$HOME/.claude/rules/jbhirsh-ci.md\"; [ -e \"$l\" ] || exit 0; f=\"$(dirname \"$(readlink -f \"$l\")\")/../pr-template/hook.ts\"; [ -f \"$f\" ] || exit 0; exec node \"$f\""
           }
         ]
@@ -28,7 +28,7 @@
         "hooks": [
           {
             "type": "command",
-            "timeout": 600,
+            "timeout": 60,
             "command": "l=\"$HOME/.claude/rules/jbhirsh-ci.md\"; [ -e \"$l\" ] || exit 0; f=\"$(dirname \"$(readlink -f \"$l\")\")/../pr-template/hook.ts\"; [ -f \"$f\" ] || exit 0; exec node \"$f\" --after"
           }
         ]
