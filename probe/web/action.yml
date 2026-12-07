@@ -66,7 +66,7 @@ runs:
     # Only Playwright, at the app's release, into the runner's temp folder:
     # the app's other packages would take about a minute more, and none of
     # their install scripts run.
-    - name: Install Playwright and WebKit
+    - name: Install Playwright
       shell: bash
       env:
         DIR: ${{ runner.temp }}/probe-playwright
@@ -76,7 +76,11 @@ runs:
         cd "$DIR"
         echo '{"private": true}' > package.json
         npm install --no-save --ignore-scripts --no-audit --no-fund "playwright@$VERSION"
-        npx playwright install --with-deps webkit
+
+    - name: Install WebKit
+      uses: jbhirsh/ci/playwright-install@main
+      with:
+        directory: ${{ runner.temp }}/probe-playwright
 
     # Before Node starts, so the log hides the secret wherever it might
     # appear: GitHub's documented way to mask a value, in the shell.

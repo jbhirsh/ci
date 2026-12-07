@@ -74,8 +74,9 @@ runs:
     # chromium here then).
     - name: Install the browsers
       if: steps.app.outputs.source == 'web'
-      shell: bash
-      run: npx playwright install --with-deps chromium webkit
+      uses: jbhirsh/ci/playwright-install@main
+      with:
+        browsers: chromium webkit
 
     # Joins the frames (web) or cuts the videos (ci-videos); the runner's
     # image has no ffmpeg. Ubuntu's is built with freetype, for the

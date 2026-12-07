@@ -1,0 +1,39 @@
+name: Install Playwright's browsers
+description: >-
+  `npx playwright install --with-deps` for the given browsers, from the
+  Playwright in the working directory, that can't hang a job to its limit. The step apt-gets about 176 MB of system libraries; when the
+  runner's Ubuntu mirror throttles, that download crawls (a 13 MB package
+  took 100 s) and the job ran out its whole timeout, 15 minutes, with
+  nothing after the install ever running. Each attempt is therefore cut at
+  `timeout` seconds, and a second one follows at once, on a fresh
+  connection, with the packages already downloaded kept by apt. Both
+  limits only end a hang: neither is a wait the install depends on.
+
+inputs:
+  browsers:
+    description: The browsers to install, space-separated (`webkit`, `chromium webkit`).
+    default: webkit
+  directory:
+    description: The folder whose Playwright installs the browsers (where `npx` finds it).
+    default: "."
+  timeout:
+    description: Seconds one attempt may run before it is cut and tried again. A healthy install takes 5 to 60.
+    default: "240"
+
+runs:
+  using: composite
+  steps:
+    - name: Install the browsers and their system libraries
+      shell: bash
+      working-directory: ${{ inputs.directory }}
+      env:
+        BROWSERS: ${{ inputs.browsers }}
+        LIMIT: ${{ inputs.timeout }}
+      # $BROWSERS stays unquoted so a list becomes separate arguments.
+      run: |
+        # shellcheck disable=SC2086
+        timeout "$LIMIT" npx playwright install --with-deps $BROWSERS || {
+          echo "::warning::playwright install didn't finish in ${LIMIT}s (a slow Ubuntu mirror?): trying once more"
+          # shellcheck disable=SC2086
+          timeout "$LIMIT" npx playwright install --with-deps $BROWSERS
+        }
