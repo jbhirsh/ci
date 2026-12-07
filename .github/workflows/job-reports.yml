@@ -6,7 +6,7 @@
 #
 #   on:
 #     workflow_run:
-#       workflows: [CI, E2E, Deployment Smoke Test, Visual regression]
+#       workflows: [CI, E2E, Deployment Smoke Test, Visual regression, Cold-start bench]
 #       types: [completed]
 #   jobs:
 #     reports:
