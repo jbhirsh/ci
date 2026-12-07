@@ -6,7 +6,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { importOnly, runAsScript, stepOutputs } from '../lib/test-script.ts';
 import { fakeFetch } from './fakeFetch.ts';
 import { github, type Fetch } from './github.ts';
-import { RETRY_NOTE, lastResult, main, oidcToken, report, reviewerEnv, stoppedBy } from './sdk.ts';
+import {
+  RETRY_NOTE,
+  lastResult,
+  main,
+  oidcToken,
+  refusedSignIn,
+  report,
+  reviewerEnv,
+  stoppedBy,
+} from './sdk.ts';
 import { appGit, testApp } from './testApp.ts';
 import * as tools from './tools.ts';
 
@@ -394,6 +403,29 @@ describe('main', () => {
     expect(retry.options.env.ANTHROPIC_IDENTITY_TOKEN_FILE).toBeUndefined();
   });
 
+  it('runs a pass whose subscription token was refused on the API, warning to renew it', async () => {
+    const refused = {
+      ...success,
+      is_error: true,
+      num_turns: 1,
+      result: 'Failed to authenticate. API Error: 401 OAuth access token is invalid',
+    };
+    const { sdk, seen } = fakeSdk([refused], { then: [success] });
+    const vars = env({ CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-old' });
+    const out = await main(vars, { sdk, fetchImpl: oidc, root: '/app' });
+    expect(out).toMatchObject({
+      stopped: null,
+      finished: true,
+      fallback: true,
+      refused: true,
+      limitFile: '',
+    });
+    expect(out.report).toContain('The Claude subscription token was refused; retried on the API');
+    expect(seen.calls).toHaveLength(2);
+    expect(seen.calls[1].options.env.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined();
+    expect(seen.calls[1].options.env.ANTHROPIC_IDENTITY_TOKEN_FILE).toBeDefined();
+  });
+
   it('retries at most once, and not at all without a token or a stop', async () => {
     const limit = { ...success, is_error: true, result: 'You have reached your spend limit' };
     const twice = fakeSdk([{ ...limit, num_turns: 40 }], { then: [{ ...limit, num_turns: 1 }] });
@@ -470,6 +502,26 @@ describe('main', () => {
     await expect(
       main(env({ REPO: '' }), { sdk: fakeSdk([]).sdk, fetchImpl: oidc }),
     ).rejects.toThrow('REPO is not set');
+  });
+});
+
+describe('refusedSignIn', () => {
+  it("reads a refused credential from the API's error, never the reviewer's words", () => {
+    const failed = (result: string) => [{ ...success, is_error: true, result }];
+    expect(
+      refusedSignIn(
+        failed('Failed to authenticate. API Error: 401 OAuth access token is invalid'),
+        '',
+      ),
+    ).toBe(true);
+    expect(refusedSignIn([{ type: 'assistant', error: 'authentication_failed' }], 'exited')).toBe(
+      true,
+    );
+    expect(refusedSignIn([], 'API Error: 401 {"type":"authentication_error"}')).toBe(true);
+    // A pass that finished, whatever it says, or failed for another reason.
+    expect(refusedSignIn([{ ...success, result: 'This PR handles a 401.' }], '')).toBe(false);
+    expect(refusedSignIn(failed('Credit balance is too low'), '')).toBe(false);
+    expect(refusedSignIn([], '')).toBe(false);
   });
 });
 
