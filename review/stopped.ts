@@ -1,30 +1,31 @@
 // What action.yml runs when a review pass stopped short for reasons not the
-// PR's (sdk.ts's `stopped`: out of API credit, or a spend or usage limit)
-// and the retry on the owner's Claude subscription didn't cure it, or there
-// was no subscription token to retry with (#57).
+// PR's (sdk.ts's `stopped`: out of API credit, or a spend or usage limit):
+// on the owner's Claude subscription and then on the API retry, or on the
+// API alone where no subscription token is set (#57).
 //
 // The PR isn't reviewed, so the check fails, whoever opened the PR: a
 // green check would let a PR that merges itself (a Dependabot bump, the
 // README screenshot bot's `bot/` branch, anything with auto-merge on)
 // merge unreviewed. One PR comment, marked MARKER and kept by AUTHOR
-// (lib/comment.ts), says what wasn't reviewed, whether the subscription
+// (lib/comment.ts), says what wasn't reviewed, whether the API
 // retry ran, which limit stopped it and when that resets, and to re-run the
 // Claude Review job after then. A later stop updates it in place, and
 // `clear` (run once no pass stopped) deletes it. Posting is best-effort: a
 // token that can't comment (a fork's) is a warning, never the result.
 //
-// Which limit and when it resets come from the last attempt's execution
-// file: the subscription's own when the retry ran. The API's error carries
-// them (`rate_limit_info` on the limited message, else the rejected window
-// of a `rate_limit_event` that resets last). An API credit or spend stop
-// has no reset time, and the comment says so. Everything read from the file
+// Which limit and when it resets come from the subscription attempt's
+// messages when it stopped and the API retry ran (sdk.ts's `limit_file`),
+// since a re-run starts on the subscription again; else from the execution
+// file. The API's error carries them (`rate_limit_info` on the limited
+// message, else the rejected window of a `rate_limit_event` that resets
+// last). An API credit or spend stop has no reset time, and the comment says so. Everything read from the file
 // is untrusted: only a known limit's name, or a plain identifier, and a
 // reset time in range reach the comment; the API's own text never does.
 //
 // CLI: `node stopped.ts report`, with REPO, PR, GH_TOKEN (for gh) and each
 // pass's outputs: REVIEW_STOPPED, REVIEW_FALLBACK, REVIEW_TURNS,
-// REVIEW_FILE and the same for FOLLOWUP_ (empty when the follow-up didn't
-// run). Exits 1.
+// REVIEW_FILE, REVIEW_LIMIT_FILE and the same for FOLLOWUP_ (empty when
+// the follow-up didn't run). Exits 1.
 // `node stopped.ts clear`, with REPO, PR and GH_TOKEN: deletes the
 // comment; exits 0 whatever happens.
 
@@ -62,7 +63,7 @@ export type Stop = {
   pass: 'review' | 'followup';
   /** why (sdk.ts's stoppedBy) */
   stopped: 'credit' | 'limit';
-  /** whether the subscription retry ran */
+  /** whether the API retry of a subscription stop ran */
   fallback: boolean;
   limit: Limit;
   /** the most turns an attempt at the pass ran (sdk.ts's `turns`; 0 when unknown) */
@@ -159,8 +160,8 @@ export function commentBody(stop: Stop): string {
         ? `**Claude Review stopped partway (${stop.turns} turns), so this PR isn't fully reviewed**`
         : "**Claude Review didn't review this PR**";
   const retry = stop.fallback
-    ? "It was retried on the owner's Claude subscription, which stopped too."
-    : 'No subscription token is set (`claude_code_oauth_token`), so it was not retried.';
+    ? "It stopped on the owner's Claude subscription, and the retry on the API stopped too."
+    : 'No subscription token is set (`claude_code_oauth_token`), so it ran on the API alone.';
   const when = stop.limit.resets ? `after ${stop.limit.resets}` : 'once the credit or limit resets';
   return [
     MARKER,
@@ -214,7 +215,8 @@ const firstLine = (error: unknown) =>
 
 /**
  * The pass that stopped (the follow-up's, when it ran and stopped), as action.yml's
- * outputs give it, with its last attempt's messages.
+ * outputs give it, with the limit from the subscription's stop when the API
+ * retry ran, else from its last attempt's messages.
  *
  * @returns null when neither pass stopped
  */
@@ -225,7 +227,8 @@ export function stopFrom(env: Record<string, string | undefined>, now: number): 
   const stopped = env[`${prefix}_STOPPED`] === 'credit' ? 'credit' : 'limit';
   let messages: unknown = [];
   try {
-    messages = JSON.parse(readFileSync(env[`${prefix}_FILE`] ?? '', 'utf8'));
+    const file = env[`${prefix}_LIMIT_FILE`] || env[`${prefix}_FILE`];
+    messages = JSON.parse(readFileSync(file ?? '', 'utf8'));
   } catch {
     // No file to read: the limit is unknown, and the comment says so.
   }
@@ -275,8 +278,8 @@ export function main(
     return 1;
   }
   const retry = stop.fallback
-    ? 'The retry on the Claude subscription stopped too.'
-    : 'No subscription token was given to retry on.';
+    ? 'It stopped on the Claude subscription, and the retry on the API stopped too.'
+    : 'No subscription token was given, so it ran on the API alone.';
   const message = `${stop.pass === 'followup' ? 'The follow-up' : 'The review'} stopped: ${reason(stop)}. ${retry} The check fails until a review finishes.`;
   io.log(`::error title=${TITLE}::${escapeData(message)}`);
   io.summary(`**${TITLE}.** ${message}`);

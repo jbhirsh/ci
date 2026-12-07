@@ -2,8 +2,9 @@
 # as its required "Claude Review" check. The app's workflow
 # (.github/workflows/claude-review.yml) is a stub: its trigger, its job (whose
 # `name:` is the required check), the job's permissions, and one step calling
-# this action at @main with its Claude credentials (the federation IDs, or
-# an API key, and the subscription token a stopped pass is retried on).
+# this action at @main with its Claude credentials (the subscription token
+# each pass runs on first, and the federation IDs, or an API key, that a
+# pass the subscription stopped is retried on).
 # Everything else is here, so a
 # change to the review reaches all three apps at once.
 #
@@ -13,10 +14,13 @@
 # job's token, as github-actions[bot], each inline comment marked for
 # autofix (sdk.ts and guard.ts say how it's locked down).
 #
-# A pass the API refuses for credit or a spend or usage limit is tried once
-# more on the owner's Claude subscription, when the stub passes its token
-# (`claude_code_oauth_token`, #57). A pass still stopped after that, or with
-# no token, fails the check for every PR, since a green check would let a
+# Each pass runs on the owner's Claude subscription first, when the stub
+# passes its token (`claude_code_oauth_token`), so reviews use the plan's
+# own limits before API credit: the owner's choice once the Max plan's API
+# credit was spent and auto-reload charged her card every day or two. A
+# pass the subscription stops at its usage limit is tried once more on the
+# API (#57). A pass still stopped after that, or stopped on the API alone
+# where no token is given, fails the check for every PR, since a green check would let a
 # self-merging PR (a Dependabot bump, a bot's branch, auto-merge) in
 # unreviewed; one PR comment says which limit and when to re-run
 # (stopped.ts), and goes once a review runs without stopping. Two passes
@@ -96,12 +100,11 @@ inputs:
     default: ""
   claude_code_oauth_token:
     description: >-
-      Subscription fallback only: the federation inputs or an API key sign
-      in first. The owner's Claude subscription token (the app's
+      The owner's Claude subscription token (the app's
       CLAUDE_CODE_OAUTH_TOKEN secret, made by `claude setup-token`, set for
-      Actions and for Dependabot): a pass the API refuses for credit or a
-      spend or usage limit runs once more on it (sdk.ts). Without it, no
-      retry.
+      Actions and for Dependabot). Each pass signs in with it first; one it
+      stops at its usage limit runs once more on the federation inputs or
+      the API key (sdk.ts). Without it, the API alone.
     required: false
     default: ""
   anthropic_federation_rule_id:
@@ -280,8 +283,8 @@ runs:
 
     # The review (sdk.ts says how it's locked down). continue-on-error: it
     # fails when the pass doesn't finish, for result.ts to judge. A pass the
-    # API refuses for credit or a limit is retried on the subscription; one
-    # still stopped ends with a warning (`stopped`), which skips the coverage
+    # subscription stops at its limit is retried on the API; one still
+    # stopped ends with a warning (`stopped`), which skips the coverage
     # check, the follow-up and the record, and "Fail a review that stopped"
     # fails the check.
     - name: Review with the Agent SDK
@@ -436,9 +439,10 @@ runs:
         path: ${{ runner.temp }}/claude-review/record.json
         key: claude-review-pr${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}
 
-    # A pass still stopped after the subscription retry, or with no token to
-    # retry on: the PR isn't reviewed, so this fails the check, whoever
-    # opened the PR, and keeps one PR comment saying why (stopped.ts). A
+    # A pass still stopped after the API retry, or stopped on the API alone
+    # where no subscription token is given: the PR isn't reviewed, so this
+    # fails the check, whoever opened the PR, and keeps one PR comment
+    # saying why (stopped.ts). A
     # first-pass stop skips the coverage check and the follow-up; a
     # follow-up stop fails here even with nothing left unread, as it may
     # have stopped before posting what it found. `!cancelled()`: the pass
@@ -454,10 +458,12 @@ runs:
         REVIEW_FALLBACK: ${{ steps.review.outputs.fallback }}
         REVIEW_TURNS: ${{ steps.review.outputs.turns }}
         REVIEW_FILE: ${{ steps.review.outputs.execution_file }}
+        REVIEW_LIMIT_FILE: ${{ steps.review.outputs.limit_file }}
         FOLLOWUP_STOPPED: ${{ steps.followup.outputs.stopped }}
         FOLLOWUP_FALLBACK: ${{ steps.followup.outputs.fallback }}
         FOLLOWUP_TURNS: ${{ steps.followup.outputs.turns }}
         FOLLOWUP_FILE: ${{ steps.followup.outputs.execution_file }}
+        FOLLOWUP_LIMIT_FILE: ${{ steps.followup.outputs.limit_file }}
       run: node "$GITHUB_ACTION_PATH/stopped.ts" report
 
     # No pass stopped (a retry that cured a stop included): an earlier run's
