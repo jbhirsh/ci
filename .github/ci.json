@@ -33,7 +33,7 @@
       "timeoutMinutes": 80
     },
     "sweep": {
-      "shards": 16,
+      "shards": 32,
       "timeoutMinutes": 180,
       "ignoreStatic": false
     }
