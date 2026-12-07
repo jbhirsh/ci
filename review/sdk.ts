@@ -38,8 +38,9 @@
 // (ANTHROPIC_API_KEY) works instead of federation.
 //
 // A pass stopped for credit or a spend or usage limit isn't the PR's fault.
-// One the subscription stopped (a usage or spend limit, or credit) runs once
-// more on the API, from a fresh config folder with a fresh guard, so it can't read
+// One the subscription stopped (a usage or spend limit, or credit), or whose
+// token the API refused (expired or revoked: refusedSignIn, with a warning
+// to renew it), runs once more on the API, from a fresh config folder with a fresh guard, so it can't read
 // the stopped attempt's files (#57). Its prompt says an earlier attempt may
 // have left comments, not to repeat. Each attempt's environment holds
 // exactly one credential, since the bundled CLI picks by precedence
@@ -212,6 +213,37 @@ export function stoppedBy(messages: unknown[], failure: string): 'credit' | 'lim
   if (billing || /credit balance is too low/i.test(text)) return 'credit';
   if (usage || /(spend|spending|usage) limit/i.test(text)) return 'limit';
   return null;
+}
+
+/** The API's answer to a credential it refuses: an expired or revoked token, say. */
+const REFUSED = /failed to authenticate|authentication_error|\b401\b|invalid x-api-key/i;
+
+/**
+ * Whether a pass failed because the API refused its credential, as it does
+ * a subscription token that expired or was revoked ("Failed to
+ * authenticate. API Error: 401 OAuth access token is invalid"): the
+ * subscription attempt then hands the pass to the API, as for a limit,
+ * rather than failing every review until the token is renewed. Read, as
+ * stoppedBy reads a stop, from the API's error only, never the reviewer's
+ * words; false for a pass that finished.
+ *
+ * @param messages the pass's messages
+ * @param failure what the query threw, or ''
+ */
+export function refusedSignIn(messages: unknown[], failure: string): boolean {
+  const result = lastResult(messages);
+  if (failure === '' && result?.is_error !== true) return false;
+  const errors = [failure];
+  if (result?.is_error === true && typeof result.result === 'string') errors.push(result.result);
+  if (Array.isArray(result?.errors)) errors.push(...result.errors.map(String));
+  for (const m of messages) {
+    const message = (m && typeof m === 'object' ? m : {}) as { type?: unknown; error?: unknown };
+    if (message.type === 'assistant' && typeof message.error === 'string') {
+      if (message.error === 'authentication_failed') return true;
+      errors.push(JSON.stringify(m));
+    }
+  }
+  return REFUSED.test(errors.join('\n'));
 }
 
 /**
@@ -402,6 +434,8 @@ export type Attempt = {
   messages: unknown[];
   stopped: 'credit' | 'limit' | null;
   finished: boolean;
+  /** whether it failed because its credential was refused (refusedSignIn) */
+  refused: boolean;
   /** how many turns it ran (0 when it gave no count) */
   turns: number;
   report: string;
@@ -446,6 +480,7 @@ async function attempt({
     messages,
     stopped: stoppedBy(messages, failure),
     finished: !failure && result?.subtype === 'success' && result.is_error !== true,
+    refused: refusedSignIn(messages, failure),
     turns: Number.isSafeInteger(result?.num_turns) ? (result?.num_turns as number) : 0,
     report: failure ? `${report(result)}\n\nThe pass failed: ${failure}` : report(result),
   };
@@ -469,6 +504,8 @@ export async function main(
   stopped: 'credit' | 'limit' | null;
   finished: boolean;
   fallback: boolean;
+  /** whether the API refused the subscription token, which the owner must renew */
+  refused: boolean;
   turns: number;
   report: string;
 }> {
@@ -522,7 +559,9 @@ export async function main(
     },
     run,
   });
-  const fallback = subscription && first.stopped !== null;
+  // A stop, or a subscription token the API refused: until the owner
+  // renews it (`claude setup-token`), every pass runs on the API.
+  const fallback = subscription && (first.stopped !== null || first.refused);
   let last = first;
   let retryFailure = '';
   if (fallback) {
@@ -550,7 +589,7 @@ export async function main(
   // when a re-run (subscription first again) can work: kept beside the
   // execution file, which holds only the last attempt's messages.
   let limitFile = '';
-  if (fallback) {
+  if (fallback && first.stopped) {
     limitFile = executionFile.replace(/(\.json)?$/, '-subscription.json');
     writeFileSync(limitFile, JSON.stringify(first.messages));
   }
@@ -566,8 +605,9 @@ export async function main(
     // How far the pass got: a stopped first attempt may have read and posted
     // more than a retry that stopped on its first turn.
     turns: Math.max(first.turns, last.turns),
+    refused: subscription && first.refused,
     report: fallback
-      ? `${first.report}\n\nStopped (${first.stopped}) on the Claude subscription; ${retried}`
+      ? `${first.report}\n\n${first.refused ? 'The Claude subscription token was refused' : `Stopped (${first.stopped}) on the Claude subscription`}; ${retried}`
       : last.report,
   };
 }
@@ -579,6 +619,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     stopped,
     finished,
     fallback,
+    refused,
     turns,
     report: text,
   } = await main(process.env);
@@ -589,6 +630,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   setOutput('turns', String(turns));
   summary(text);
   console.log(text);
+  if (refused) {
+    console.log(
+      '::warning title=Claude subscription token refused::The API refused CLAUDE_CODE_OAUTH_TOKEN, so this review ran on API credit. Renew it with `claude setup-token` and update the secret.',
+    );
+  }
   if (stopped) {
     const why =
       stopped === 'credit' ? 'the API credit is spent' : 'a spend or usage limit was reached';
