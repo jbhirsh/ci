@@ -41,6 +41,15 @@ const GOOD = [
 ].join('\n');
 
 describe('bodyProblems', () => {
+  it('refuses the Requested by line and session or project links', () => {
+    const line =
+      '_Requested by **Jess** · [project thread](https://claude.ai/code/project/chan_x?thread=cmsg_y)_';
+    expect(bodyProblems(`${line}\n${GOOD}`)).toHaveLength(2);
+    expect(bodyProblems(`${GOOD}\nhttps://claude.ai/code/session_abc`)).toHaveLength(1);
+    expect(
+      bodyProblems(`<!-- claude-projects-attribution: {"github_login":"x"} -->\n${GOOD}`),
+    ).toEqual([]);
+  });
   it('passes descriptions that tools have filled in, written from the template', () => {
     expect(bodyProblems(fixture('step-of-a-plan.md'))).toEqual([]);
     expect(bodyProblems(fixture('with-boxes.md'))).toEqual([]);

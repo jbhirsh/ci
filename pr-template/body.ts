@@ -822,6 +822,20 @@ export function bodyProblems(
     if (name !== null && place(name) !== -1) found.push({ at: place(name), line, name });
   });
   const problems: string[] = [];
+  // The owner keeps threads and sessions out of public descriptions (only the hidden
+  // attribution comment stays), so these lines fail until they are removed.
+  (body ?? '').split('\n').forEach((text) => {
+    if (/^\s*_?Requested by\b/.test(text)) {
+      problems.push(
+        'remove the visible "Requested by … · project thread" line (keep only the hidden attribution comment)',
+      );
+    }
+    if (/https?:\/\/claude\.ai\/code\/(?:session_|project\/|[^\s)]*[?&]thread=)/.test(text)) {
+      problems.push(
+        'remove the claude.ai session or project-thread link (keep only the hidden attribution comment)',
+      );
+    }
+  });
   HEADINGS.forEach((names, at) => {
     const n = found.filter((f) => f.at === at).length;
     const wanted = names.map((name) => `\`## ${name}\``).join(' or ');

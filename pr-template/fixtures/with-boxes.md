@@ -62,5 +62,3 @@ A PR that moves something gets its before/after GIFs without the author recordin
 <!-- /pr-changes:revisions -->
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-https://claude.ai/code/session_019ECXoiXXuwAJAQmvNhK1D2
