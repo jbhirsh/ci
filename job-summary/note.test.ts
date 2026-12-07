@@ -1,7 +1,9 @@
+import { fileURLToPath } from 'node:url';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { runAsScript } from '../lib/test-script.ts';
 import { main, thisMachine } from './note.ts';
 
 const machine = () => ({ cores: 2, memory: 7 * 2 ** 30, node: 'v24.0.0' });
@@ -15,7 +17,14 @@ function runnerTemp() {
 const read = (file: string) => Object.entries(JSON.parse(readFileSync(file, 'utf8')));
 
 describe('note main', () => {
-  vi.spyOn(console, 'log').mockImplementation(() => {});
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+  it('prints each line it says', () => {
+    log.mockClear();
+    const said = main({}, machine);
+    expect(said.length).toBeGreaterThan(0);
+    expect(log.mock.calls.map(([line]) => line)).toEqual(said);
+  });
 
   it('notes the machine first, then each call merges its notes in', () => {
     const { temp, file } = runnerTemp();
@@ -73,5 +82,16 @@ describe('thisMachine', () => {
     expect(m.cores).toBeGreaterThan(0);
     expect(m.memory).toBeGreaterThan(0);
     expect(m.node).toBe(process.version);
+  });
+});
+
+describe('note.ts as a script', () => {
+  it('runs main when it is the file Node runs', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    log.mockClear();
+    await runAsScript(fileURLToPath(new URL('./note.ts', import.meta.url)), [], {});
+    expect(log.mock.calls.map(([line]) => line)).toEqual([
+      '::warning::job-summary/note: RUNNER_TEMP is not set, so there is nowhere to note',
+    ]);
   });
 });

@@ -28,6 +28,8 @@ describe('settings', () => {
     expect(s?.columns).toEqual([{ label: 'Mobile', file: ['{state}-mobile-linux.png'] }]);
     expect(s?.ratio).toBe(0.01);
     expect(settings({ ...ok, minor: 0.05 })?.minor).toBe(0.05);
+    expect(settings({ ...ok, minor: 1 })?.minor).toBe(1);
+    expect(settings({ ...ok, minor: 0 })?.minor).toBe(0);
   });
 
   it('refuses what it can not use', () => {
@@ -38,6 +40,8 @@ describe('settings', () => {
       [{ ...ok, ratio: 1 }, /ratio/],
       [{ ...ok, minor: 2 }, /minor/],
       [{ ...ok, minor: 'x' }, /minor/],
+      [{ ...ok, minor: '0.5' }, /minor/],
+      [{ ...ok, minor: -1 }, /minor/],
       [{ ...ok, folders: [] }, /folders/],
       [{ ...ok, folders: ['../x'] }, /folders/],
       [{ ...ok, mockupPaths: ['/abs'] }, /mockupPaths/],

@@ -44,6 +44,11 @@ describe('cropFaults: a report from an older format', () => {
       's: the crop of "Sort" (mock) was not measured for centring and width: the report is from an older format',
     ]);
   });
+  it.each(['off', 'wide', 'piece'] as const)('names a crop missing only its %s measure', (key) => {
+    const old: CropReport['crops'][number] = { ...crop() };
+    delete old[key];
+    expect(cropFaults({ crops: [old], features: [] })).toHaveLength(1);
+  });
   it('passes a crop measured in the current format', () => {
     expect(cropFaults({ crops: [crop()], features: [] })).toEqual([]);
   });

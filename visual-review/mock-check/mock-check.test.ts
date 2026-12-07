@@ -322,6 +322,13 @@ describe('run', () => {
       expect(() => run(file, out, PIXELS)).toThrow(message);
     };
     bad({ pairs: spec.pairs }, /"states" must list/);
+    bad({ states: [], pairs: spec.pairs }, /"states" must list/);
+    bad({ states: ['normal', 5], pairs: spec.pairs }, /"states" must list/);
+    bad(
+      { states: ['bad state!'], pairs: [{ ...pair, state: 'bad state!' }] },
+      /state "bad state!" is letters/,
+    );
+    bad({ states: ['ok!'], pairs: [{ ...pair, state: 'ok!' }] }, /state "ok!" is letters/);
     bad({ states: ['normal'], pairs: [] }, /at least one state/);
     bad({ states: ['../x'], pairs: [{ ...pair, state: '../x' }] }, /state "..\/x" is letters/);
     bad({ states: ['normal'], pairs: [pair, pair] }, /listed twice/);
@@ -329,6 +336,59 @@ describe('run', () => {
     bad({ states: ['normal'], pairs: [{ ...pair, lint: undefined }] }, /every pair needs "lint"/);
     bad({ states: ['normal'], pairs: [null] }, /every pair needs "state"/);
     bad({ states: ['normal'], pairs: [{ ...pair, reviewer: 3 }] }, /"reviewer" is a file name/);
+  });
+
+  it('fails the run when a state has no pair even though every pair passes', () => {
+    const { file, out, spec } = setup(100, 100, [box('all', 0, 100)]);
+    rewrite(file, { ...spec, states: ['normal', 'empty'] });
+    const result = run(file, out, PIXELS);
+    expect(result.ok).toBe(false);
+    expect(result.hash).toBe('');
+    expect(result.missing).toEqual(['empty']);
+  });
+
+  it('fails the run when any one pair fails, not only when all do', () => {
+    const { dir, file, spec, out } = setup(100, 100, [box('all', 0, 100)]);
+    writeFileSync(path.join(dir, 'm2.png'), testPng(20, 100));
+    writeFileSync(path.join(dir, 'b2.png'), testPng(20, 150));
+    rewrite(file, {
+      states: ['normal', 'second'],
+      pairs: [
+        spec.pairs[0],
+        { ...spec.pairs[0], state: 'second', mock: 'm2.png', build: 'b2.png' },
+      ],
+    });
+    writeFileSync(path.join(dir, 'l.json'), JSON.stringify(lintResult('none')));
+    const result = run(file, out, PIXELS);
+    expect(result.ok).toBe(false);
+    expect(result.pairs.map((p) => p.failures.length > 0)).toEqual([false, true]);
+  });
+
+  it('hashes everything the pair is judged on, so changing any one changes the hash', () => {
+    const base = () => setup(100, 100, [box('all', 0, 100)]);
+    const hashOf = (f: (x: ReturnType<typeof base>) => void) => {
+      const x = base();
+      f(x);
+      return run(x.file, x.out, PIXELS).hash;
+    };
+    const plain = hashOf(() => {});
+    expect(plain).toMatch(/^[0-9a-f]{12}$/);
+    const changed = [
+      // the mock's picture and the build's, each by one shade
+      hashOf((x) => writeFileSync(path.join(x.dir, 'm.png'), testPng(20, 100, 1))),
+      hashOf((x) => writeFileSync(path.join(x.dir, 'b.png'), testPng(20, 100, 1))),
+      // the reviewer's checklist, written another way round
+      hashOf((x) =>
+        writeFileSync(path.join(x.dir, 'r.json'), JSON.stringify([box('all', 0, 100)], null, 1)),
+      ),
+      // the states of the plan, and the state's name
+      hashOf((x) => {
+        const s = { ...x.spec, states: ['normal', 'normal2'] };
+        writeFileSync(x.file, JSON.stringify({ ...s, pairs: x.spec.pairs }));
+      }),
+    ];
+    for (const h of changed) expect(h).not.toBe(plain);
+    expect(new Set(changed).size).toBe(changed.length);
   });
 
   it('reads an absolute path as it is', () => {

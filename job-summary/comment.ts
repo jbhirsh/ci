@@ -63,6 +63,9 @@ export type RunInfo = {
   pull_requests?: { number: number; url?: string }[];
 };
 
+/** What every job-summary artifact's name starts with (history.ts's artifactName). */
+const ARTIFACT_PREFIX = 'job-summary-';
+
 /** The marker the comment starts with, to find it again. */
 export const MARKER = '<!-- job-reports -->';
 // Who posts it (lib/comment.ts), the most it may hold, how many pages are
@@ -251,15 +254,15 @@ export function readSections(
   sha: string,
 ): Section[] {
   return readdirSync(dir)
-    .filter((name) => name.startsWith('job-summary-'))
+    .filter((name) => name.startsWith(ARTIFACT_PREFIX))
     .filter((name) => existsSync(path.join(dir, name, 'section.md')))
-    .map((name) => name.replace(/^job-summary-/, ''))
+    .map((name) => name.slice(ARTIFACT_PREFIX.length))
     .sort((a, b) => (order.get(a) ?? Infinity) - (order.get(b) ?? Infinity) || (a < b ? -1 : 1))
     .map((job) => ({
       workflow,
       job,
       sha,
-      text: readFileSync(path.join(dir, `job-summary-${job}`, 'section.md'), 'utf8'),
+      text: readFileSync(path.join(dir, `${ARTIFACT_PREFIX}${job}`, 'section.md'), 'utf8'),
     }))
     .filter((s) => clean(s.text));
 }
@@ -274,8 +277,8 @@ export function jobOrder(api: Api, repo: string, runId: string): Map<string, num
       jobs?: { name?: string }[];
     };
     const order: Map<string, number> = new Map();
-    for (const [i, job] of (answer?.jobs ?? []).entries()) {
-      const slug = artifactName(String(job.name ?? '')).replace(/^job-summary-/, '');
+    for (const [i, job] of (answer.jobs ?? []).entries()) {
+      const slug = artifactName(String(job.name ?? '')).slice(ARTIFACT_PREFIX.length);
       if (!order.has(slug)) order.set(slug, i);
     }
     return order;

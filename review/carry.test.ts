@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { importOnly, runAsScript, stepOutputs } from '../lib/test-script.ts';
 import {
   RECORD_VERSION,
@@ -138,6 +138,14 @@ describe('patch-ids across pushes', () => {
     const root = prApp();
     expect(patchId('c.ts', { root, base: 'main' })).toBeNull();
     expect(carriedAfter({ 'c.ts': null }, { 'c.ts': null })).toEqual([]);
+  });
+
+  it('keeps git’s own complaints off the log when it fails', () => {
+    const write = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    const nowhere = mkdtempSync(path.join(tmpdir(), 'not-a-repo-'));
+    expect(() => changedFiles({ root: nowhere, base: 'main' })).toThrow();
+    expect(write).not.toHaveBeenCalled();
+    write.mockRestore();
   });
 
   it('re-reads a file whose change differs only in whitespace', () => {

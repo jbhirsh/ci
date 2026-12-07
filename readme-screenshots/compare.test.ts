@@ -1,8 +1,17 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  readFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakePixels as pixels, fakePng as png, testPng } from '../lib/test-pixels.ts';
+import { runAsScript } from '../lib/test-script.ts';
 import { compare, diffRatio, main, shouldReplace } from './compare.ts';
 
 // Outputs print instead of reaching the real job's, should these run in Actions.
@@ -77,7 +86,36 @@ describe('main', () => {
     expect(await main([fresh, out], root)).toEqual(['a.png']);
   });
 
+  it('sets the changed output to the names it replaced, space apart', async () => {
+    const root = temp();
+    mkdirSync(path.join(root, '.github'));
+    writeFileSync(path.join(root, '.github', 'ci.json'), '{"readme-screenshots":{"dir":"img"}}');
+    const fresh = temp();
+    writeFileSync(path.join(fresh, 'a.png'), testPng());
+    writeFileSync(path.join(fresh, 'b.png'), testPng());
+    const file = path.join(temp(), 'output');
+    vi.stubEnv('GITHUB_OUTPUT', file);
+    await main([fresh, path.join(temp(), 'out')], root);
+    expect(readFileSync(file, 'utf8')).toMatch(/changed<<(\S+)\na.png b.png\n\1\n/);
+  });
+
   it('needs both folders', async () => {
     await expect(main(['x'], temp())).rejects.toThrow('usage');
+  });
+});
+
+describe('compare.ts as a script', () => {
+  it('compares the two folders it is given and says what it replaced, on stderr', async () => {
+    const root = temp();
+    mkdirSync(path.join(root, '.github'));
+    writeFileSync(path.join(root, '.github', 'ci.json'), '{"readme-screenshots":{"dir":"img"}}');
+    const fresh = temp();
+    writeFileSync(path.join(fresh, 'a.png'), testPng());
+    const out = path.join(temp(), 'out');
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await runAsScript(fileURLToPath(new URL('./compare.ts', import.meta.url)), [fresh, out], {
+      APP_ROOT: root,
+    });
+    expect(error.mock.calls).toEqual([['readme-screenshots: 1 replaced'], ['  a.png']]);
   });
 });

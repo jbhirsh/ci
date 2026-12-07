@@ -6,6 +6,7 @@ import {
   APPS,
   companionProblem,
   loadManifest,
+  lstatOrNull,
   manifestProblems,
   parseManifest,
   pathProblem,
@@ -159,7 +160,9 @@ describe('manifestProblems', () => {
     expect(companions([{ key: [], value: 'v' }])).toMatch(/key must be a non-empty array/);
     expect(companions([{ key: ['a', ''], value: 'v' }])).toMatch(/key must be a non-empty array/);
     expect(companions([{ key: ['a'], value: '' }])).toMatch(/value must be a non-empty string/);
-    expect(companions([{ key: ['a', '__proto__'], value: 'v' }])).toMatch(/may not use/);
+    expect(companions([{ key: ['a', '__proto__'], value: 'v' }])).toMatch(
+      /may not use __proto__, constructor, prototype/,
+    );
     expect(
       companions([
         { key: ['a'], value: 'v' },
@@ -254,6 +257,29 @@ describe('loadManifest', () => {
     );
     expect(() => loadManifest(root)).toThrow(/variants\.sift\.source "v\.yml" is not a file/);
     expect(() => loadManifest(root)).toThrow(/unsynced\[0\]\.source "u" is not a file/);
+  });
+
+  it('reports a missing variant, or a missing canonical, without reading either', () => {
+    const missingVariant = repo({
+      'sync/manifest.json': JSON.stringify(
+        manifest([entry({ variants: { sift: { source: 'v.yml', why: 'w' } } })]),
+      ),
+      'sync/callers/a.yml': 'a',
+    });
+    expect(() => loadManifest(missingVariant)).toThrow(
+      /variants\.sift\.source "v\.yml" is not a file/,
+    );
+    const missingCanonical = repo({
+      'sync/manifest.json': JSON.stringify(
+        manifest([entry({ variants: { sift: { source: 'v.yml', why: 'w' } } })]),
+      ),
+      'v.yml': 'b',
+    });
+    expect(() => loadManifest(missingCanonical)).toThrow(/files\[0\]\.source .* is not a file/);
+  });
+
+  it('answers null for a path with nothing at it', () => {
+    expect(lstatOrNull(path.join(tmpdir(), 'no-such-file-here'))).toBeNull();
   });
 
   it('refuses a variant that is the canonical’s bytes', () => {

@@ -169,6 +169,70 @@ describe('ownSamples', () => {
     );
   });
 
+  it('takes an event, and the sample, at exactly the first mark', () => {
+    const loader: [string, string][] = [['link', 'node:internal/modules/esm/module_job']];
+    const p = profile([loader]);
+    expect(ownSamples(p, log([{ t: 1000, kind: 'load', url: app }], 1000, 5000), own)).toEqual(
+      new Map([['/app/a.js', 1000]]),
+    );
+  });
+
+  it('owns a sample by an event at the very moment of the sample', () => {
+    const loader: [string, string][] = [['link', 'node:internal/modules/esm/module_job']];
+    const p = profile([loader, loader]);
+    expect(ownSamples(p, log([{ t: 2000, kind: 'load', url: app }]), own)).toEqual(
+      new Map([
+        [null, 1000],
+        ['/app/a.js', 1000],
+      ]),
+    );
+  });
+
+  it('leaves a frame called (idle) to no one only when it has no file', () => {
+    const p = profile([[['(idle)', '/app/a.js']]]);
+    expect(ownSamples(p, log([]), own)).toEqual(new Map([['/app/a.js', 1000]]));
+  });
+
+  it('gives a sample whose frame or parent is not in the profile to the loader', () => {
+    const orphan: Profile = {
+      nodes: [{ id: 1, functionName: 'f', url: '', parent: 77 }],
+      startTime: 0,
+      endTime: 2000,
+      samples: [1, 99],
+      timeDeltas: [1000, 1000],
+    };
+    expect(ownSamples(orphan, log([{ t: 0, kind: 'load', url: app }]), own)).toEqual(
+      new Map([['/app/a.js', 1000]]),
+    );
+  });
+
+  it('reads each frame once, however many samples hang from it', () => {
+    let reads = 0;
+    const shared = {
+      id: 2,
+      functionName: 'shared',
+      get url() {
+        reads += 1;
+        return 'file:///app/a.js';
+      },
+      parent: 1,
+    };
+    const p: Profile = {
+      nodes: [
+        { id: 1, functionName: '(root)', url: '', parent: null },
+        shared,
+        { id: 3, functionName: 'x', url: '', parent: 2 },
+        { id: 4, functionName: 'y', url: '', parent: 2 },
+      ],
+      startTime: 0,
+      endTime: 5000,
+      samples: [3, 4, 3, 4],
+      timeDeltas: [1000, 1000, 1000, 1000],
+    };
+    ownSamples(p, log([]), own);
+    expect(reads).toBe(1);
+  });
+
   it('counts only samples between the marks, the last cut at after', () => {
     const p = profile([[['f', app]], [['f', app]], [['f', app]]]);
     // Samples at 1000, 2000, 3000: the first is before, the last cut at 3500.
@@ -201,6 +265,34 @@ describe('importTable', () => {
   });
 });
 
+describe('importTable, on files a run only resolved', () => {
+  it('counts the files a run loaded, not those it only resolved', () => {
+    const url = 'file:///app/node_modules/p/i.js';
+    const other = 'file:///app/node_modules/q/j.js';
+    const table = importTable(
+      [
+        {
+          profile: profile([[['f', url]], [['g', other]]]),
+          log: {
+            before: 0,
+            after: 1e9,
+            events: [
+              { t: 0, kind: 'resolve', url: other },
+              { t: 0, kind: 'load', url },
+            ],
+            bytes: { [url]: 10, [other]: 7 },
+          },
+        },
+      ],
+      { root: '/app', own },
+    );
+    expect(table.rows).toEqual([
+      { name: 'p', ms: 1, files: 1, bytes: 10 },
+      { name: 'q', ms: 1, files: 0, bytes: 0 },
+    ]);
+  });
+});
+
 describe('groupOf and fileOf', () => {
   it('names the innermost package, a scoped one whole, and an app file from the checkout', () => {
     expect(groupOf('/app/node_modules/a/node_modules/b/i.js', '/app')).toBe('b');
@@ -208,6 +300,8 @@ describe('groupOf and fileOf', () => {
     expect(groupOf('/app/api/graphql.js', '/app')).toBe('api/graphql.js');
     expect(groupOf('/elsewhere/x.js', '/app')).toBe('/elsewhere/x.js');
     expect(groupOf('/app/node_modules', '/app')).toBe('node_modules');
+    expect(groupOf('/app/node_modules/@scope', '/app')).toBe('@scope');
+    expect(groupOf('node_modules/p/i.js', '/app')).toBe('p');
   });
 
   it('reads a file URL or an absolute path, and nothing else', () => {
@@ -294,10 +388,24 @@ describe('parseProfile and parseLog', () => {
       parseLog({
         before: 1,
         after: 2,
-        events: [{ t: 1, kind: 'load', url: 'u' }, { t: 1, kind: 'run', url: 'u' }, 3],
-        bytes: { u: 3, v: -1, w: 'x' },
+        events: [
+          { t: 1, kind: 'load', url: 'u' },
+          { t: 1, kind: 'resolve', url: 'v' },
+          { t: 1, kind: 'run', url: 'u' },
+          { t: 1, kind: 'load', url: 5 },
+          3,
+        ],
+        bytes: { u: 3, v: -1, w: 'x', z: 0 },
       }),
-    ).toEqual({ before: 1, after: 2, events: [{ t: 1, kind: 'load', url: 'u' }], bytes: { u: 3 } });
+    ).toEqual({
+      before: 1,
+      after: 2,
+      events: [
+        { t: 1, kind: 'load', url: 'u' },
+        { t: 1, kind: 'resolve', url: 'v' },
+      ],
+      bytes: { u: 3, z: 0 },
+    });
     expect(parseLog({ before: 1 })).toBeNull();
   });
 });

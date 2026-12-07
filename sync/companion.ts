@@ -30,38 +30,40 @@ import type { Companion } from './manifest.ts';
  * An object in the text: where its closing brace is, where its last member's value ends (null when
  * it has none), and its members by key.
  */
-export type ObjectAt = { close: number; lastEnd: number | null; members: Map<string, Value> };
-
-export type Value = { start: number; object: ObjectAt | null };
+export type ObjectAt = {
+  close: number;
+  lastEnd: number | null;
+  members: Map<string, ObjectAt | null>;
+};
 
 /**
  * Reads a JSON value from `text` at `at` (after whitespace), recording where
- * each object's parts are. Text that JSON.parse accepts is all it is given.
+ * each object's parts are: the object it is, or null for any other value.
+ * Text that JSON.parse accepts is all it is given.
  */
-function readValue(text: string, at: { i: number }): Value {
+function readValue(text: string, at: { i: number }): ObjectAt | null {
   skip(text, at);
-  const start = at.i;
   const char = text[at.i];
-  if (char === '{') return { start, object: readObject(text, at) };
+  if (char === '{') return readObject(text, at);
   if (char === '[') {
     at.i++;
     skip(text, at);
     if (text[at.i] === ']') {
       at.i++;
-      return { start, object: null };
+      return null;
     }
     for (;;) {
       readValue(text, at);
       skip(text, at);
-      if (text[at.i++] === ']') return { start, object: null };
+      if (text[at.i++] === ']') return null;
     }
   }
   if (char === '"') {
     readString(text, at);
-    return { start, object: null };
+    return null;
   }
   while (at.i < text.length && !/[\s,\]}]/.test(text[at.i])) at.i++;
-  return { start, object: null };
+  return null;
 }
 
 /**
@@ -82,7 +84,7 @@ function readString(text: string, at: { i: number }) {
  */
 function readObject(text: string, at: { i: number }): ObjectAt {
   at.i++;
-  const members: Map<string, Value> = new Map();
+  const members: Map<string, ObjectAt | null> = new Map();
   let lastEnd: number | null = null;
   skip(text, at);
   if (text[at.i] === '}') return { close: at.i++, lastEnd, members };
@@ -140,18 +142,18 @@ export function addCompanions(text: string, companions: Companion[]): string {
     }
     if (holds(parsed as Record<string, unknown>, key)) continue;
     // The deepest object on the key's path that the text holds.
-    let object = readValue(out, { i: 0 }).object as ObjectAt;
+    let object = readValue(out, { i: 0 }) as ObjectAt;
     let depth = 0;
     while (depth < key.length - 1) {
       const found = object.members.get(key[depth]);
-      if (!found) break;
-      if (!found.object) {
+      if (found === undefined) break;
+      if (found === null) {
         // Never written over: a key on the way holds something else.
         throw new Error(
           `${SETTINGS_FILE}: "${key.slice(0, depth + 1).join('.')}" is not an object, so "${key.join('.')}" can't be set`,
         );
       }
-      object = found.object;
+      object = found;
       depth++;
     }
     let member: unknown = value;

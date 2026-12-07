@@ -150,9 +150,40 @@ describe('parseRecorded', () => {
         ],
       }),
     ).toEqual({ environment: '', values: [{ name: 'a', phase: 'total', start: 'warm', ms: 1 }] });
+    expect(
+      parseRecorded({
+        values: [
+          { name: 1, phase: 'total', start: 'warm', ms: 1 },
+          { name: ['a'], phase: 'total', start: 'warm', ms: 1 },
+          { name: 'a', phase: 1, start: 'warm', ms: 1 },
+          { name: 'a', phase: 'total', start: 'warm', ms: '1' },
+          { name: 'a', phase: 'total', start: 'warm', ms: Number.NaN },
+          { name: 'a', phase: 'total', start: 'warm', ms: Number.POSITIVE_INFINITY },
+          'text',
+          7,
+        ],
+      }),
+    ).toEqual({ environment: '', values: [] });
+    expect(
+      parseRecorded({ values: [{ name: 'a', phase: 'total', start: 'cold', ms: 0 }] })?.values,
+    ).toHaveLength(1);
+    expect(parseRecorded('text')).toBeNull();
+    expect(parseRecorded(7)).toBeNull();
     expect(parseRecorded(null)).toBeNull();
     expect(parseRecorded([])).toBeNull();
     expect(parseRecorded({ values: 'no' })).toBeNull();
+  });
+});
+
+describe('requests, with a leaf and a branch of fields', () => {
+  it('keeps each field after its parent, siblings in the order first seen', () => {
+    const [first] = requests([
+      games('total', 'warm', 30),
+      games('field.a', 'warm', 10, { label: 'A', calls: 1, atMs: 1 }),
+      games('field.a.x', 'warm', 4, { label: 'X', calls: 1, atMs: 2 }),
+      games('field.b', 'warm', 5, { label: 'B', calls: 1, atMs: 3 }),
+    ]);
+    expect(first.parts.map((p) => p.key)).toEqual(['total', 'field.a', 'field.a.x', 'field.b']);
   });
 });
 

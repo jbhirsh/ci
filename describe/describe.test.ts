@@ -35,6 +35,18 @@ group('parseUpload', () => {
     });
   });
 
+  it('refuses a comment with no author at all', () => {
+    const bare = { id: 1, node_id: 'N1', body: upload(1, 'visual-review', A, 'x').body };
+    expect(parseUpload(bare, BOT)).toBeNull();
+    expect(parseUpload({ ...bare, user: null }, BOT)).toBeNull();
+  });
+
+  it('refuses a comment with a section but no upload marker, without reading it', () => {
+    expect(
+      parseUpload({ id: 1, node_id: 'N', user: { login: BOT }, body: `${SECTION}\nx` }, BOT),
+    ).toBeNull();
+  });
+
   it("refuses another author's, an unmarked one, one without a section, and outside links", () => {
     expect(parseUpload(upload(1, 'visual-review', A, 'x', 'someone'), BOT)).toBeNull();
     expect(parseUpload({ id: 1, node_id: 'N', user: { login: BOT }, body: 'hi' }, BOT)).toBeNull();
@@ -77,13 +89,15 @@ group('place', () => {
    */
   const io = (reads: string[]) => {
     const written: string[] = [];
+    const logs: string[] = [];
     let i = 0;
     return {
       written,
+      logs,
       io: {
         body: () => reads[Math.min(i++, reads.length - 1)],
         write: (b: string) => written.push(b),
-        log: () => {},
+        log: (line: string) => logs.push(line),
       },
     };
   };
@@ -94,12 +108,14 @@ group('place', () => {
     expect(f.written).toEqual([
       'Mine.\n\n<!-- describe:visual-review -->\nnew\n<!-- /describe:visual-review -->\n',
     ]);
+    expect(f.logs).toEqual(["describe: visual-review's section written"]);
   });
 
   it('writes nothing when the description already holds it', () => {
     const f = io([withSections('Mine.', one('new'))]);
     expect(place(f.io, 'visual-review', 'new')).toBe(false);
     expect(f.written).toEqual([]);
+    expect(f.logs).toEqual(["describe: visual-review's section already up to date"]);
   });
 
   it('tidies the description as read before the section goes in', () => {
@@ -333,5 +349,101 @@ group('withSections, for the table parts', () => {
     expect(out).toContain(
       '<details open><summary>Minor edge differences (under 0.1%): 3 screens</summary>',
     );
+  });
+});
+
+group('withSections, for the slots and the order of bots', () => {
+  const part = (key: string, text: string) => `${partMarker(key)}\n${text}`;
+  const place = (body: string, parts: string[]) => written(parts.join('\n\n'), body);
+
+  it('writes the bots in name order, whatever order they come in', () => {
+    const sections = new Map([
+      ['c-bot', { section: 'C' }],
+      ['a-bot', { section: 'A' }],
+      ['b-bot', { section: 'B' }],
+    ]);
+    const out = withSections('Body', sections);
+    expect(out.indexOf('<!-- describe:a-bot -->')).toBeLessThan(
+      out.indexOf('<!-- describe:b-bot -->'),
+    );
+    expect(out.indexOf('<!-- describe:b-bot -->')).toBeLessThan(
+      out.indexOf('<!-- describe:c-bot -->'),
+    );
+  });
+
+  it('keeps a section with no part line exactly, indentation included', () => {
+    expect(written('   indented\nplain')).toBe(
+      '<!-- describe:visual-review -->\n   indented\nplain\n<!-- /describe:visual-review -->\n',
+    );
+  });
+
+  it('counts a screen row each for a part with no state, and a state part once', () => {
+    const out = place('', [
+      part('head', 'HEAD'),
+      part('header:minor', '| M |\n|---|'),
+      part('minor:a', '| R1 |\n| R2 |\n| R3 |'),
+      part('minor', '| R4 |\n| R5 |\n| R6 |\n| R7 |'),
+      part('fold:open', 'Minor'),
+    ]);
+    expect(out).toContain('Minor: 5 screens');
+  });
+
+  it("gives a state with a name that only looks like a variant's no part of another", () => {
+    const out = place(slot('a-dark-b'), [part('screen:a-b', 'AB')]);
+    const inSlot = out.slice(
+      out.indexOf('<!-- describe:visual-review:a-dark-b -->'),
+      out.indexOf('<!-- /describe:visual-review:a-dark-b -->'),
+    );
+    expect(inSlot).not.toContain('AB');
+    expect(out).toContain('AB');
+  });
+
+  it("gives each variant's slot its own screen's part, and not another screen's", () => {
+    const body = `${slot('home-dark')}\n\n${slot('other-dark')}`;
+    const out = place(body, [part('screen:home', 'HOME'), part('screen:other', 'OTHER')]);
+    const between = (state: string) =>
+      out.slice(
+        out.indexOf(`<!-- describe:visual-review:${state} -->`),
+        out.indexOf(`<!-- /describe:visual-review:${state} -->`),
+      );
+    expect(between('home-dark')).toContain('HOME');
+    expect(between('home-dark')).not.toContain('OTHER');
+    expect(between('other-dark')).toContain('OTHER');
+    expect(between('other-dark')).not.toContain('HOME');
+  });
+
+  it('leaves a part with no state in the block, even when a slot is named after "undefined"', () => {
+    const out = place(slot('undefined-dark'), [part('big', '| ROWX |')]);
+    const block = out.slice(out.indexOf('<!-- describe:visual-review -->'));
+    expect(block).toContain('| ROWX |');
+  });
+
+  it('says what waits for a place only when some rows have none', () => {
+    const slotted = slot('a');
+    const withRows = (parts: string[]) => place(slotted, parts);
+    const none = withRows([
+      part('head', 'HEAD'),
+      part('header:big', '| B |\n|---|'),
+      part('big:a', '| ROWA |'),
+    ]);
+    expect(none).not.toContain('Not placed');
+    const bigLeft = withRows([
+      part('head', 'HEAD'),
+      part('header:big', '| B |\n|---|'),
+      part('big:b', '| ROWB |'),
+    ]);
+    expect(bigLeft).toContain('_Not placed under a change yet._');
+    const minorLeft = withRows([
+      part('head', 'HEAD'),
+      part('header:minor', '| M |\n|---|'),
+      part('minor:b', '| ROWB |'),
+    ]);
+    expect(minorLeft).toContain('_Not placed under a change yet._');
+    const noSlot = place('', [
+      part('head', 'HEAD'),
+      part('header:big', '| B |\n|---|'),
+      part('big:b', '| ROWB |'),
+    ]);
+    expect(noSlot).not.toContain('Not placed');
   });
 });

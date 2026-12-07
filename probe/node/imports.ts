@@ -166,7 +166,7 @@ export function fileOf(url: string): string | null {
     try {
       return fileURLToPath(url);
     } catch {
-      return null;
+      // A URL that names no file here (another host's) is none, as below.
     }
   }
   return url.startsWith('/') ? url : null;
@@ -201,7 +201,7 @@ export function ownSamples(
   const events = log.events
     .filter((e) => {
       const file = fileOf(e.url);
-      return e.t >= log.before && e.t <= log.after && file !== null && !own(file);
+      return e.t >= log.before && file !== null && !own(file);
     })
     .sort((a, b) => a.t - b.t);
   const owners = new Map<string | null, number>();
@@ -223,7 +223,7 @@ export function ownSamples(
       walked.push(id);
       const node = byId.get(id);
       if (!node) break;
-      const file = node.url.startsWith('node:') ? null : fileOf(node.url);
+      const file = fileOf(node.url);
       if (file !== null && !own(file)) {
         found = file;
         break;

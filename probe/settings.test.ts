@@ -189,6 +189,21 @@ describe('parseNodeSettings', () => {
     expect(parseNodeSettings({ ...NODE, cold: 'first-use' }).cold).toBe('first-use');
   });
 
+  it('takes a dot-led file name or folder as a path, never `.` or `..` alone', () => {
+    expect(parseNodeSettings({ ...NODE, entry: '.vercel/.hidden/x.js' }).entry).toBe(
+      '.vercel/.hidden/x.js',
+    );
+    expect(parseNodeSettings({ ...NODE, entry: 'a/..b' }).entry).toBe('a/..b');
+    expect(() => parseNodeSettings({ ...NODE, entry: 'a/.' })).toThrow('probe-node.entry');
+    expect(() => parseNodeSettings({ ...NODE, entry: 'a/..' })).toThrow('probe-node.entry');
+    expect(() => parseNodeSettings({ ...NODE, env: [['A']] })).toThrow(
+      'probe-node.env must be a list',
+    );
+    expect(() => parseNodeSettings({ ...NODE, env: ['A', 1] })).toThrow(
+      'probe-node.env must be a list',
+    );
+  });
+
   it.each([
     [null, 'probe-node must be an object'],
     [{ ...NODE, runs: 3 }, 'probe-node has "runs", which isn\'t one of'],
