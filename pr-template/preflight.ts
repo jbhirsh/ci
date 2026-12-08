@@ -405,8 +405,11 @@ export const realRunAll = (jobs: Job[]): Promise<Ran[]> =>
             { cwd: job.cwd, encoding: 'utf8', timeout: job.timeoutMs, maxBuffer: 64 << 20 },
             (error, stdout, stderr) => {
               const code = (error as { code?: unknown } | null)?.code;
+              // A program stopped at its time limit never finished, whatever code it exits with on the
+              // signal (Vitest answers SIGTERM with 143): a note, never a failure.
+              const stopped = (error as { killed?: unknown } | null)?.killed === true;
               resolve({
-                status: error === null ? 0 : typeof code === 'number' ? code : null,
+                status: error === null ? 0 : typeof code === 'number' && !stopped ? code : null,
                 output: `${stdout}${stderr}${error !== null && typeof code !== 'number' ? String(error) : ''}`,
               });
             },
