@@ -8,6 +8,13 @@ description: >-
   `timeout` seconds, and a second one follows at once, on a fresh
   connection, with the packages already downloaded kept by apt. Both
   limits only end a hang: neither is a wait the install depends on.
+  Cutting an attempt stops npx but not the `sudo apt-get` it started, which
+  runs on as root and holds dpkg's lock, so the second attempt's apt-get
+  would fail at once on that lock: APT is told to wait for the lock
+  instead (`DPkg::Lock::Timeout`), which returns as soon as the first
+  apt-get is done, and the second finds its packages there. The setting
+  covers dpkg's locks, not the lists lock `apt-get update` takes: an
+  attempt cut during its update can still fail the second at once.
 
 inputs:
   browsers:
@@ -31,6 +38,11 @@ runs:
         LIMIT: ${{ inputs.timeout }}
       # $BROWSERS stays unquoted so a list becomes separate arguments.
       run: |
+        # Where the runner has APT (Ubuntu): wait for dpkg's lock rather
+        # than fail on it, at most one attempt's limit.
+        if [ -d /etc/apt/apt.conf.d ]; then
+          echo "DPkg::Lock::Timeout \"$LIMIT\";" | sudo tee /etc/apt/apt.conf.d/90-playwright-install-lock > /dev/null
+        fi
         # shellcheck disable=SC2086
         timeout "$LIMIT" npx playwright install --with-deps $BROWSERS || {
           echo "::warning::playwright install didn't finish in ${LIMIT}s (a slow Ubuntu mirror?): trying once more"
