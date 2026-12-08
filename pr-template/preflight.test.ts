@@ -36,6 +36,8 @@ type Setup = {
   github?: 'down';
   noOriginHead?: boolean;
   defaultBranch?: string;
+  remote?: string;
+  branch?: string;
 };
 
 /** A checkout of o/r on branch `feature`, with PR 7 when asked. */
@@ -54,8 +56,9 @@ function setup(over: Setup = {}) {
         if (over.noOriginHead) throw new Error('no origin/HEAD');
         return `origin/${over.defaultBranch ?? 'main'}\n`;
       }
-      if (key === 'git config --get remote.origin.url') return 'https://github.com/o/r.git\n';
-      if (key === 'git rev-parse --abbrev-ref HEAD') return 'feature\n';
+      if (key === 'git config --get remote.origin.url')
+        return over.remote ?? 'https://github.com/o/r.git\n';
+      if (key === 'git rev-parse --abbrev-ref HEAD') return `${over.branch ?? 'feature'}\n`;
       if (key === 'git rev-parse HEAD') return `${HEAD}\n`;
       if (key === `git fetch --quiet origin ${over.defaultBranch ?? 'main'}`) return '';
       if (key.startsWith('git log')) return commits;
@@ -97,6 +100,15 @@ beforeEach(() => {
 });
 
 suite('pushCommits and changedFiles', async () => {
+  it('does nothing for a detached HEAD, or a remote that is not GitHub', async () => {
+    for (const over of [{ branch: 'HEAD' }, { remote: 'nowhere\n' }]) {
+      const s = setup(over);
+      expect(await preflight(s.deps)).toEqual({ problems: [], notes: [] });
+      expect(s.patched).toEqual([]);
+      expect(describe).not.toHaveBeenCalled();
+    }
+  });
+
   it('reads each message whole, and marks a bot', async () => {
     const { deps } = setup({
       commits: record(HEAD, GOOD) + record(OLD, 'x\n\ny', 'dependabot[bot]'),
@@ -393,6 +405,16 @@ suite('realRun and realRunAll', () => {
     const [ran] = await realRunAll([{ ...node(''), command: '/no/such/program' }]);
     expect(ran.status).toBeNull();
     expect(ran.output).toContain('ENOENT');
+  });
+
+  it('says null for a program stopped at its time limit, even when it exits with a code on the signal (vitest does)', async () => {
+    const [ran] = await realRunAll([
+      node(
+        "process.on('SIGTERM', () => process.exit(143)); setInterval(() => {}, 1000); console.log('up')",
+        1500,
+      ),
+    ]);
+    expect(ran.status).toBeNull();
   });
 
   it('runs one program through realRun', async () => {
