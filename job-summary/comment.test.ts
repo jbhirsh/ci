@@ -143,7 +143,8 @@ function fakeGitHub(
   };
   const download: Download = (_runId, dir) => {
     const sections = opts.sections ?? {};
-    if (!Object.keys(sections).length) throw new Error('no artifacts');
+    if (!Object.keys(sections).length)
+      throw new Error('no artifact matches any of the names or patterns provided');
     for (const [slug, text] of Object.entries(sections)) {
       mkdirSync(path.join(dir, `job-summary-${slug}`), { recursive: true });
       writeFileSync(path.join(dir, `job-summary-${slug}`, 'report.html'), '<p>report</p>');
@@ -606,6 +607,17 @@ describe('keepComments', () => {
     expect(parseSections(gh.comments[0].body).map((s) => s.job)).toEqual(['ci']);
   });
 
+  it('says so when the download itself fails, rather than that the run has no reports', () => {
+    const gh = fakeGitHub({ sections: { ci: 'x' } });
+    for (const message of ['HTTP 401: Bad credentials', 'spawnSync gh ETIMEDOUT']) {
+      expect(
+        keepComments(env, gh.api, () => {
+          throw new Error(message);
+        }),
+      ).toEqual([`::warning::job-reports: no comment on run 9: ${message}`]);
+    }
+  });
+
   it('removes the folder it downloaded into, even one already gone', () => {
     const gh = fakeGitHub({ sections: { ci: 'x' } });
     let into = '';
@@ -618,7 +630,7 @@ describe('keepComments', () => {
     expect(
       keepComments(env, gh.api, (_runId, dir) => {
         rmSync(dir, { recursive: true });
-        throw new Error('no artifacts');
+        throw new Error('no artifact matches any of the names or patterns provided');
       }),
     ).toEqual(['Run 9 has no job reports, so no comment.']);
   });
@@ -700,7 +712,7 @@ describe('main', () => {
     });
     expect(log.mock.calls.map((c) => c[0])).toEqual([
       'Posted the job reports comment on #7.',
-      'Run 9 has no job reports, so no comment.',
+      '::warning::job-reports: no comment on run 9: gone',
     ]);
     log.mockRestore();
   });
@@ -729,7 +741,7 @@ describe('main', () => {
     const seen = path.join(bin, 'args');
     writeFileSync(
       path.join(bin, 'gh'),
-      `#!/bin/sh\nprintf '%s\\n' "$@" '--' >> '${seen}'\nexit 1\n`,
+      `#!/bin/sh\nprintf '%s\\n' "$@" '--' >> '${seen}'\necho 'no artifact matches any of the names or patterns provided' >&2\nexit 1\n`,
     );
     chmodSync(path.join(bin, 'gh'), 0o755);
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});

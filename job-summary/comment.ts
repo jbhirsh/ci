@@ -389,8 +389,13 @@ export function keepComments(
   try {
     try {
       download(runId, work);
-    } catch {
-      return [`Run ${runId} has no job reports, so no comment.`];
+    } catch (error) {
+      // gh says this when the run uploaded no job-summary artifact; any other failure (auth,
+      // network, the timeout) is not "no reports" and must not read as one.
+      if (/no artifacts? match/i.test(reason(error))) {
+        return [`Run ${runId} has no job reports, so no comment.`];
+      }
+      return [`::warning::job-reports: no comment on run ${runId}: ${reason(error)}`];
     }
     const run = api('GET', `repos/${repo}/actions/runs/${runId}`) as RunInfo;
     const own = readSections(work, jobOrder(api, repo, runId), run.name, run.head_sha);
