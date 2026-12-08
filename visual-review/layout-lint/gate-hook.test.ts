@@ -46,6 +46,43 @@ describe('the Artifact hook', () => {
     expect(verdict(publish(plain)).code).toBe(0);
   });
 
+  it("reads the artifacts server's publish calls too", async () => {
+    const { dir, file } = await page();
+    const files = (as: string) =>
+      JSON.stringify({
+        tool_name: 'mcp__claude-artifacts__publish_files',
+        tool_input: { files: [{ as, path: file }] },
+      });
+    expect(verdict(files('logo.png')).code).toBe(0);
+    expect(
+      verdict(
+        JSON.stringify({
+          tool_name: 'mcp__claude-artifacts__publish_files',
+          tool_input: { files: [] },
+        }),
+      ).code,
+    ).toBe(0);
+    expect(verdict(files('index.html')).code).toBe(0);
+    expect(readGate(dir)?.published).toBe(1);
+    const again = verdict(files('index.html'));
+    expect(again.code).toBe(2);
+    expect(again.message).toContain('200 artifact publishes a day');
+  });
+
+  it('holds a review page sent as text, which has no gate beside it', () => {
+    const send = (content: unknown) =>
+      JSON.stringify({
+        tool_name: 'mcp__claude-artifacts__publish_version',
+        tool_input: { content },
+      });
+    const held = verdict(send('<meta name="layout-lint-review" content="p-1"><p>x</p>'));
+    expect(held.code).toBe(2);
+    expect(held.message).toContain('publish_files');
+    expect(held.log).toContain('p-1');
+    expect(verdict(send('<p>not a review page</p>')).code).toBe(0);
+    expect(verdict(send(42)).code).toBe(0);
+  });
+
   it('allows one publish for each round, and says why it holds the second', async () => {
     const { dir, file } = await page();
     expect(verdict(publish(file)).code).toBe(0);

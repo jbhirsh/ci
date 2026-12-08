@@ -1,4 +1,4 @@
-// A Claude Code `PreToolUse` hook for the Artifact tool (ci#250), beside the push hook in
+// A Claude Code `PreToolUse` hook for the Artifact tool and the artifacts server's publish calls (ci#250), beside the push hook in
 // `sync/claude/settings.json`. It holds a review page back until it is worth a publish:
 //
 //   - the account is capped at 200 artifact publishes a day (hit 2026-12-03, resets at midnight
@@ -26,6 +26,32 @@ export const LOG = '/mnt/project-files/logs/artifact-publishes.log';
 
 export type Verdict = { code: number; message: string; log?: string };
 
+/**
+ * What a publish sends: the page's file path, the html itself (`publish_version`), or null when
+ * the call is no publish of a page (a read, a list, an asset upload, a removal, an edit by
+ * replaced text). The Artifact tool of the Claude apps takes `file_path`; the artifacts
+ * server's `publish_files` names its pages in `files`.
+ */
+function publishedPage(
+  tool: string | undefined,
+  t: Record<string, unknown> | undefined,
+): string | { content: string } | null {
+  if (tool === 'Artifact') {
+    const action = t?.action ?? 'publish';
+    if (action !== 'publish' || t?.asset || typeof t?.file_path !== 'string') return null;
+    return t.file_path;
+  }
+  if (tool !== undefined && /^mcp__.*artifacts__publish_files$/.test(tool)) {
+    const files = Array.isArray(t?.files) ? (t.files as { as?: unknown; path?: unknown }[]) : [];
+    const index = files.find((f) => f.as === 'index.html');
+    return typeof index?.path === 'string' ? index.path : null;
+  }
+  if (tool !== undefined && /^mcp__.*artifacts__publish_version$/.test(tool)) {
+    return typeof t?.content === 'string' ? { content: t.content } : null;
+  }
+  return null;
+}
+
 /** The hook's verdict for the JSON Claude Code sends on stdin. */
 export function verdict(input: string): Verdict {
   let event: { tool_name?: string; tool_input?: Record<string, unknown> };
@@ -35,13 +61,19 @@ export function verdict(input: string): Verdict {
     return { code: 0, message: '' };
   }
   const t = event.tool_input;
-  const file = t?.file_path;
-  // only a publish of a page: not a read, a list, an asset upload or a type's data
-  const action = t?.action ?? 'publish';
-  if (event.tool_name !== 'Artifact' || action !== 'publish' || t?.asset)
-    return { code: 0, message: '' };
-  if (typeof file !== 'string' || !/\.html?$/i.test(file) || !existsSync(file))
-    return { code: 0, message: '' };
+  const target = publishedPage(event.tool_name, t);
+  if (target === null) return { code: 0, message: '' };
+  if (typeof target !== 'string') {
+    // `publish_version` sends the html itself, with no folder for the gate to be read from
+    if (!MARKER.test(target.content)) return { code: 0, message: '' };
+    return block(
+      MARKER.exec(target.content)?.[1] ?? '',
+      'a review page sent as text, so its gate cannot be read',
+      "publish it with `publish_files`, naming the page folder's index.html, so the gate beside it can be checked",
+    );
+  }
+  const file = target;
+  if (!/\.html?$/i.test(file) || !existsSync(file)) return { code: 0, message: '' };
   const dir = path.dirname(file);
   let page: string | undefined;
   try {
