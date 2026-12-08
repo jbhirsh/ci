@@ -65,6 +65,7 @@ describe('parseSettings', () => {
     expect(() => parseSettings({ sweep: { shards: 1.5 } })).toThrow('positive integer');
     expect(() => parseSettings({ cache: [] })).toThrow('"cache" must be an object');
     expect(() => parseSettings({ install: 3 })).toThrow('"install" must be a string');
+    expect(() => parseSettings({ browsers: ['webkit'] })).toThrow('"browsers" must be a string');
     expect(() => parseSettings({ formatCheck: 'yes' })).toThrow('must be a boolean');
     expect(() => parseSettings({ perFileThreshold: 101 })).toThrow('from 0 to 100');
     expect(() => parseSettings({ perFileThreshold: '80' })).toThrow('from 0 to 100');
@@ -133,13 +134,20 @@ describe('main', () => {
   it('writes the settings the actions read as outputs', () => {
     const out = stepOutputs();
     process.env.GITHUB_OUTPUT = out.file;
-    const root = app({ mutation: { perFileThreshold: 80, nodeOptions: '--x' } });
+    const root = app({
+      mutation: { perFileThreshold: 80, nodeOptions: '--x', browsers: 'webkit' },
+    });
     expect(main(root)).toBe(0);
-    expect(out.read()).toMatchObject({ 'per-file-threshold': '80', 'node-options': '--x' });
+    expect(out.read()).toMatchObject({
+      'per-file-threshold': '80',
+      'node-options': '--x',
+      browsers: 'webkit',
+    });
     expect(out.read()).toHaveProperty('cache-prefix');
     const again = stepOutputs();
     process.env.GITHUB_OUTPUT = again.file;
     main(app({}));
     expect(again.read()['per-file-threshold']).toBe('');
+    expect(again.read().browsers).toBe('');
   });
 });

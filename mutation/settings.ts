@@ -30,6 +30,10 @@
 //                      Needs the `json` reporter in the Stryker config.
 //   nodeOptions        NODE_OPTIONS for Stryker's runs (default none).
 //   install            The command that installs the app (default `npm ci`).
+//   browsers           Playwright browsers the run needs beyond `install`,
+//                      space-separated (default none): installed, and cached
+//                      with the system libraries they need, by
+//                      playwright-install after `install`.
 //   cache.prefix       The incremental results' cache key prefix (default
 //                      `stryker-incremental`): `<prefix>-pr-<n>-…` per PR,
 //                      `<prefix>-main-…` for main's baseline.
@@ -70,6 +74,7 @@ export type Settings = {
   perFileThreshold: number | null;
   nodeOptions: string;
   install: string;
+  browsers: string;
   cache: { prefix: string; restoreMain: boolean; restartOn: string[] };
   push: { timeoutMinutes: number };
   sweep: { shards: number; timeoutMinutes: number; ignoreStatic: boolean | null };
@@ -85,6 +90,7 @@ export function defaults(): Settings {
     perFileThreshold: null,
     nodeOptions: '',
     install: 'npm ci',
+    browsers: '',
     cache: { prefix: 'stryker-incremental', restoreMain: true, restartOn: [] },
     push: { timeoutMinutes: 170 },
     sweep: { shards: 8, timeoutMinutes: 180, ignoreStatic: null },
@@ -215,6 +221,7 @@ export function main(root: string = appRoot()) {
   setOutput('stryker-config', settings.strykerConfig);
   setOutput('node-options', settings.nodeOptions);
   setOutput('install', settings.install);
+  setOutput('browsers', settings.browsers);
   setOutput('per-file-threshold', String(settings.perFileThreshold ?? ''));
   setOutput('cache-prefix', settings.cache.prefix);
   setOutput('restore-main', String(settings.cache.restoreMain));

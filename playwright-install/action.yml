@@ -16,7 +16,22 @@ description: >-
   covers dpkg's locks, not the lists lock `apt-get update` takes: an
   attempt cut during its update can still fail the second at once.
 
+  Both downloads are cached (`actions/cache`), keyed on the Playwright
+  version, the browsers and the runner image: the browsers' folder
+  (`~/.cache/ms-playwright`) and the `.deb` files apt fetched
+  (`~/.cache/playwright-apt`, which apt is pointed at as its archive
+  folder). A hit finds both on disk, so a slow mirror costs only
+  `apt-get update`. Only a miss saves, so each entry is written once per
+  Playwright version; an old version's entry ages out unused. `save` is
+  false for a run that executes a PR's code in main's cache scope.
+
 inputs:
+  save:
+    description: >-
+      Whether a miss saves the caches. Set `false` where the job runs a
+      pull request's code in a run whose cache scope is main's: that code
+      could otherwise write files for main's runs to restore.
+    default: "true"
   browsers:
     description: The browsers to install, space-separated (`webkit`, `chromium webkit`).
     default: webkit
@@ -30,6 +45,34 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Find the cache keys
+      id: keys
+      shell: bash
+      working-directory: ${{ inputs.directory }}
+      env:
+        BROWSERS: ${{ inputs.browsers }}
+      run: |
+        version=$(npx playwright --version | sed 's/^Version //')
+        key="${RUNNER_OS}-${RUNNER_ARCH}-${ImageOS:-image}-${version}-${BROWSERS// /-}"
+        echo "key=$key" >> "$GITHUB_OUTPUT"
+        # apt downloads as _apt, root's sandbox user: the folder must let it in.
+        mkdir -p "$HOME/.cache/playwright-apt/partial"
+        chmod -R a+rwX "$HOME/.cache/playwright-apt"
+        if [ -d /etc/apt/apt.conf.d ]; then
+          echo "Dir::Cache::Archives \"$HOME/.cache/playwright-apt/\";" | sudo tee /etc/apt/apt.conf.d/91-playwright-install-archives > /dev/null
+        fi
+
+    - name: Restore the browsers and apt's packages
+      id: cache
+      uses: actions/cache/restore@v6
+      with:
+        path: |
+          ~/.cache/ms-playwright
+          ~/.cache/playwright-apt
+          !~/.cache/playwright-apt/lock
+          !~/.cache/playwright-apt/partial
+        key: playwright-${{ steps.keys.outputs.key }}
+
     - name: Install the browsers and their system libraries
       shell: bash
       working-directory: ${{ inputs.directory }}
@@ -49,3 +92,19 @@ runs:
           # shellcheck disable=SC2086
           timeout "$LIMIT" npx playwright install --with-deps $BROWSERS
         }
+
+    # Only after an install that worked, and only on a miss. apt's lock file
+    # is root's alone, so the folder is opened for the archive to read it.
+    - name: Save the browsers and apt's packages
+      if: inputs.save == 'true' && steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: sudo chmod -R a+rX "$HOME/.cache/playwright-apt" "$HOME/.cache/ms-playwright"
+    - uses: actions/cache/save@v6
+      if: inputs.save == 'true' && steps.cache.outputs.cache-hit != 'true'
+      with:
+        path: |
+          ~/.cache/ms-playwright
+          ~/.cache/playwright-apt
+          !~/.cache/playwright-apt/lock
+          !~/.cache/playwright-apt/partial
+        key: playwright-${{ steps.keys.outputs.key }}

@@ -38,6 +38,12 @@ runs:
         INSTALL: ${{ steps.settings.outputs.install }}
       run: bash -c "$INSTALL"
 
+    - name: Install the browsers
+      if: steps.settings.outputs.browsers != ''
+      uses: jbhirsh/ci/playwright-install@main
+      with:
+        browsers: ${{ steps.settings.outputs.browsers }}
+
     - name: Write the shard's config
       shell: bash
       run: node "$GITHUB_ACTION_PATH/../sweep.ts" config reports/stryker-shard.config.json

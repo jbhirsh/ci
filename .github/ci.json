@@ -9,7 +9,8 @@
     "scale": 2
   },
   "mutation": {
-    "install": "npm ci && npx playwright install --with-deps webkit",
+    "install": "npm ci",
+    "browsers": "webkit",
     "wiring": [
       "vitest.config.ts",
       "lib/test-tmpdir.ts",

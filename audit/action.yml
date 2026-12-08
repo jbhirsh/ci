@@ -48,7 +48,8 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.github-token }}
-      run: node "$GITHUB_ACTION_PATH/run.ts" "${{ inputs.check }}"
+        CHECK: ${{ inputs.check }}
+      run: node "$GITHUB_ACTION_PATH/run.ts" "$CHECK"
 
     # Every Markdown file in the checkout; local links resolve against it,
     # and --include-fragments checks #anchors too. The action's major, with
@@ -80,8 +81,9 @@ runs:
 
     - name: Install Graphviz
       if: inputs.check == 'graph'
-      shell: bash
-      run: sudo apt-get update -q && sudo apt-get install -y -q graphviz
+      uses: jbhirsh/ci/apt-install@main
+      with:
+        packages: graphviz
 
     - name: Draw the graph
       if: inputs.check == 'graph'

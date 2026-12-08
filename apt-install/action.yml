@@ -1,0 +1,64 @@
+name: Install apt packages, cached
+description: >-
+  `apt-get install` for the given packages, with the `.deb` files cached
+  (`actions/cache`) so a slow Ubuntu mirror costs only `apt-get update`
+  (ci's Playwright install once took 19 minutes at 154 kB/s). apt is pointed
+  at `~/.cache/ci-apt` as its archive folder; the cache is keyed on the
+  packages and the runner image, and only a miss saves it, so an entry is
+  written once. `save` is false where the job runs a pull request's code in
+  a run whose cache scope is main's.
+
+inputs:
+  packages:
+    description: The packages to install, space-separated.
+    required: true
+  save:
+    description: Whether a miss saves the cache (`false` where a PR's code runs in main's cache scope).
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: Point apt at the cached folder
+      id: key
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      run: |
+        echo "key=apt-${RUNNER_OS}-${RUNNER_ARCH}-${ImageOS:-image}-${PACKAGES// /-}" >> "$GITHUB_OUTPUT"
+        # apt downloads as _apt, root's sandbox user: the folder must let it in.
+        mkdir -p "$HOME/.cache/ci-apt/partial"
+        chmod -R a+rwX "$HOME/.cache/ci-apt"
+        echo "Dir::Cache::Archives \"$HOME/.cache/ci-apt/\";" | sudo tee /etc/apt/apt.conf.d/91-ci-apt-archives > /dev/null
+
+    - name: Restore apt's packages
+      id: cache
+      uses: actions/cache/restore@v6
+      with:
+        path: |
+          ~/.cache/ci-apt
+          !~/.cache/ci-apt/lock
+          !~/.cache/ci-apt/partial
+        key: ${{ steps.key.outputs.key }}
+
+    - name: Install
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      # $PACKAGES stays unquoted so a list becomes separate arguments.
+      # shellcheck disable=SC2086
+      run: sudo apt-get update -q && sudo apt-get install -y -q $PACKAGES
+
+    - name: Open the folder for the archive
+      if: inputs.save == 'true' && steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: sudo chmod -R a+rX "$HOME/.cache/ci-apt"
+
+    - uses: actions/cache/save@v6
+      if: inputs.save == 'true' && steps.cache.outputs.cache-hit != 'true'
+      with:
+        path: |
+          ~/.cache/ci-apt
+          !~/.cache/ci-apt/lock
+          !~/.cache/ci-apt/partial
+        key: ${{ steps.key.outputs.key }}
