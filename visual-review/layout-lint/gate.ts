@@ -135,6 +135,7 @@ export function problems(dir: string, g: Gate, kind: Kind, withOpen = true): str
   const out: string[] = [];
   const all = names(dir);
   if (all.length === 0) return [`${dir} has no *-lint.json: run the lint first`];
+  let unreadable = false;
   for (const n of all) {
     let r;
     try {
@@ -143,6 +144,7 @@ export function problems(dir: string, g: Gate, kind: Kind, withOpen = true): str
         out.push(`${n}: changed since it was last run, run it again`);
     } catch (e) {
       out.push(`${n}: ${(e as Error).message}`);
+      unreadable = true;
       continue;
     }
     const open = withOpen ? findingsFor(r).filter((f) => f.severity === 'fix') : [];
@@ -170,8 +172,8 @@ export function problems(dir: string, g: Gate, kind: Kind, withOpen = true): str
       if (d) out.push(`${n}: ${d} unresolved drift from the mock`);
     }
   }
-  const cross = alikeOf(dir);
-  for (const [n, fs] of withOpen ? cross : []) {
+  // alikeOf reads every result again: with one unreadable it would throw and lose the messages above.
+  for (const [n, fs] of withOpen && !unreadable ? alikeOf(dir) : []) {
     const open = fs.filter((f) => f.severity === 'fix').length;
     if (open && kind !== 'mock')
       out.push(`${n}: ${open} unlike the same thing on the other screens`);
