@@ -11,12 +11,9 @@
 //
 // Splitting: the files are those the Stryker config's `mutate` globs select
 // among the tracked ones (scope.ts's matching, so the sweep and PR runs
-// can't drift). Each goes whole to one shard, except a file heavier than
-// an even share of the total (a 3,400-mutant rules.ts took one shard two hours):
-// the last results say where its mutants are, and it is cut into line ranges
-// (`file:first-last`, which Stryker mutates only when a range holds a mutant
-// whole, so a cut never falls inside a mutant that spans lines; a stretch
-// no cut can pass stays in one range). Pieces go biggest first, each to the lightest shard so far, ties to the lower shard and equal
+// can't drift). Each goes whole to one shard (a line range can't split a
+// file safely: a mutant spanning two ranges belongs to neither), biggest
+// first, each to the lightest shard so far, ties to the lower shard and equal
 // weights in path order, so the same files and weights always give the same
 // split. A file weighs what testing it took in the last results (main's
 // baseline, when the cache has one): each mutant Stryker ran counts one,
@@ -33,9 +30,8 @@
 // static mutants. One ignored for another reason (an excluded mutator, a
 // disable comment) still never runs, and weighs nothing.
 //
-// Merging: each shard mutated its own files or ranges, so a file cut into
-// ranges has its mutants joined from the shards; a mutant in two shards means
-// the ranges overlapped, and the merge stops.
+// Merging: each shard mutated its own files, so the reports' files are
+// disjoint; a file in two means the split went wrong, and the merge stops.
 // Every shard ran the whole suite, but Stryker numbers a report's tests in
 // the order its run met them, so test "7" in one shard is another test in
 // the next. Tests are matched across shards as Stryker's incremental mode
@@ -151,72 +147,6 @@ export function fileWeights(
   return new Map(files.map((file) => [file, known.get(file) ?? Math.round(lines(file) * perLine)]));
 }
 
-export type Piece = { start: number; end: number; weight: number };
-
-/**
- * Each file's mutants as pieces (first line, last line, weight) in a set of
- * results, by cwd-relative name, weighed as `reportWeights` does.
- */
-export function reportPieces(
-  report: Report,
-  cwd: string,
-  testsStatic = false,
-): Map<string, Piece[]> {
-  const pieces: Map<string, Piece[]> = new Map();
-  for (const [name, file] of Object.entries(report.files ?? {})) {
-    const suite = testsStatic ? relatedTests(file.mutants ?? []) : null;
-    pieces.set(
-      relativeName(name, cwd),
-      (file.mutants ?? []).flatMap((m) => {
-        const start = m.location?.start?.line;
-        const end = m.location?.end?.line;
-        return start === undefined || end === undefined
-          ? []
-          : [{ start, end, weight: mutantWeight(m, suite) }];
-      }),
-    );
-  }
-  return pieces;
-}
-
-/**
- * `file` as line ranges (`file:first-last`) of at most about `cap` weight
- * each, or `[file]` when it fits or can't be cut. Stryker mutates a mutant
- * only when a range holds it whole, so a cut never falls inside a mutant that
- * spans lines (a function's body, say): such a stretch stays in one slice.
- */
-export function sliceFile(file: string, pieces: Piece[], cap: number, lines: number) {
-  const total = pieces.reduce((sum, p) => sum + p.weight, 0);
-  if (cap <= 0 || total <= cap) return [file];
-  // A cut after line L is open when no mutant starts at or before L and ends after it.
-  const blocked = new Array<number>(lines + 2).fill(0);
-  for (const { start, end } of pieces) {
-    if (end > start) {
-      blocked[start]++;
-      blocked[end]--;
-    }
-  }
-  const atLine = new Array<number>(lines + 2).fill(0);
-  for (const { start, weight } of pieces) atLine[Math.min(start, lines)] += weight;
-  const count = Math.ceil(total / cap);
-  const target = total / count;
-  const ranges: string[] = [];
-  let first = 1;
-  let open = 0;
-  let sum = 0;
-  for (let line = 1; line <= lines; line++) {
-    open += blocked[line];
-    sum += atLine[line];
-    if (open === 0 && sum >= target && line < lines && ranges.length < count - 1) {
-      ranges.push(`${file}:${first}-${line}`);
-      first = line + 1;
-      sum = 0;
-    }
-  }
-  ranges.push(`${file}:${first}-${lines}`);
-  return ranges.length === 1 ? [file] : ranges;
-}
-
 /**
  * The files in at most `count` shards of near-equal weight (never an empty
  * one), each shard's files in path order.
@@ -267,33 +197,10 @@ export function plan({
     throw new Error(`no tracked file matches the mutate globs (${mutate.join(', ')})`);
   }
   const known = results ? reportWeights(results, cwd, testsStatic) : new Map();
-  const weights = fileWeights(files, lines, known);
-  // A file heavier than an even share is cut into line ranges, so no shard
-  // has to take all of it; only results say where the mutants are.
-  const pieces = results ? reportPieces(results, cwd, testsStatic) : new Map<string, Piece[]>();
-  const share = [...weights.values()].reduce((sum, w) => sum + w, 0) / count;
-  const cuts: Map<string, number> = new Map();
-  for (const file of files) {
-    const own = pieces.get(file);
-    if (!own || (weights.get(file) ?? 0) <= share) {
-      cuts.set(file, weights.get(file) ?? 0);
-      continue;
-    }
-    const entries = sliceFile(file, own, share, lines(file));
-    if (entries.length === 1) {
-      cuts.set(file, weights.get(file) ?? 0);
-      continue;
-    }
-    for (const entry of entries) {
-      const range = /:(\d+)-(\d+)$/.exec(entry);
-      const [from, to] = range ? [Number(range[1]), Number(range[2])] : [0, Infinity];
-      cuts.set(
-        entry,
-        own.filter((p) => p.start >= from && p.start <= to).reduce((sum, p) => sum + p.weight, 0),
-      );
-    }
-  }
-  return { shards: splitShards(cuts, count), fromResults: known.size > 0 };
+  return {
+    shards: splitShards(fileWeights(files, lines, known), count),
+    fromResults: known.size > 0,
+  };
 }
 
 /**
@@ -357,8 +264,6 @@ export function testKey(fileName: string, test: Test, cwd: string) {
   return `${relativeName(fileName, cwd)}@${start?.line ?? 0}:${start?.column ?? 0}\n${test.name}`;
 }
 
-const extra = (mutant: object) => mutant as Record<string, unknown>;
-
 /**
  * The shards' results as one, tests numbered once across them, with the
  * config's whole scope and thresholds. Throws on a file in two shards.
@@ -370,8 +275,7 @@ export function mergeReports(
 ): Report {
   const files: NonNullable<Report['files']> = {};
   const testFiles: NonNullable<Report['testFiles']> = {};
-  const seen: Set<string> = new Set();
-  const names: Map<string, string> = new Map();
+  const seen = new Set();
   const ids: Map<string, string> = new Map();
   for (const report of reports) {
     const local: Map<string, string> = new Map();
@@ -388,31 +292,21 @@ export function mergeReports(
         local.set(test.id, id);
       }
     }
-    const here: Set<string> = new Set();
     const renumber = (list: string[] | undefined) =>
       list?.map((id) => local.get(id)).filter((id) => id !== undefined);
     for (const [fileName, file] of Object.entries(report.files ?? {})) {
       const name = relativeName(fileName, cwd);
-      // A file cut into line ranges reports from several shards, each its own
-      // mutants; a mutant twice means two ranges overlapped.
-      const mutants = (file.mutants ?? []).map((mutant) => ({
-        ...mutant,
-        coveredBy: renumber(mutant.coveredBy),
-        killedBy: renumber(mutant.killedBy),
-      }));
-      for (const mutant of mutants.filter((m) => m.location)) {
-        const key = `${name}:${JSON.stringify([mutant.location, extra(mutant).mutatorName, extra(mutant).replacement])}`;
-        if (seen.has(key)) throw new Error(`${name} has a mutant in more than one shard's results`);
-        here.add(key);
-      }
-      const key = names.get(name) ?? fileName;
-      names.set(name, key);
-      const earlier = files[key];
-      files[key] = earlier
-        ? { ...earlier, mutants: [...(earlier.mutants ?? []), ...mutants] }
-        : { ...file, mutants };
+      if (seen.has(name)) throw new Error(`${name} is in more than one shard's results`);
+      seen.add(name);
+      files[fileName] = {
+        ...file,
+        mutants: (file.mutants ?? []).map((mutant) => ({
+          ...mutant,
+          coveredBy: renumber(mutant.coveredBy),
+          killedBy: renumber(mutant.killedBy),
+        })),
+      };
     }
-    for (const key of here) seen.add(key);
   }
   const [first = {}] = reports;
   return {
