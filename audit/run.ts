@@ -39,7 +39,6 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { setOutput, summary } from '../lib/actions.ts';
 import { appConfig, appRoot } from '../lib/app.ts';
 import { sync } from './issue.ts';
@@ -48,6 +47,7 @@ import { KNIP_CONFIG_LOCATIONS, suppressions, suppressionsMessage } from './supp
 import type { Findings } from './report.ts';
 import type { Suppression } from './suppressions.ts';
 import type { Gh } from './issue.ts';
+import { isMain } from '../lib/entry.ts';
 
 /** Each check's tracking issue. */
 export const TITLES = {
@@ -261,6 +261,6 @@ export function main(argv: string[], deps: Deps = defaultDeps()) {
   return done;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   console.log(main(process.argv.slice(2)));
 }

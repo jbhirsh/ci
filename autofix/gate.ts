@@ -31,9 +31,9 @@
 //                           on the head, as `file (status/conclusion)`
 
 import { execFileSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
 import { appRoot } from '../lib/app.ts';
 import { autofixSettings } from './settings.ts';
+import { isMain } from '../lib/entry.ts';
 
 /** A workflow run as the REST API returns it, the fields read here. */
 export type Run = {
@@ -186,7 +186,7 @@ export function main(
 }
 
 /* c8 ignore start: the CLI's lines, run by action.yml */
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   const fetchRuns: (repo: string, sha: string) => unknown = (repo, sha) =>
     JSON.parse(
       execFileSync(

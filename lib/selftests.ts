@@ -16,7 +16,8 @@
 
 import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { isMain } from './entry.ts';
 
 /** The tools with a self-test, by directory. */
 export const TOOLS = [
@@ -91,7 +92,7 @@ export function findSelftests(
 }
 
 /* c8 ignore start: the CLI's lines, run by CI */
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   const { files, problems } = findSelftests(
     path.dirname(path.dirname(fileURLToPath(import.meta.url))),
   );

@@ -10,7 +10,7 @@
 // 1 otherwise, saying which on stdout.
 
 import { readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { isMain } from '../lib/entry.ts';
 
 export type Outcome = {
   finished: boolean;
@@ -46,7 +46,7 @@ export function main(file: string | undefined): Outcome {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   const { finished, why } = main(process.argv[2]);
   console.log(`Claude Review: ${why}.`);
   if (!finished) process.exit(1);

@@ -10,10 +10,10 @@
 
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { appConfig } from '../lib/app.ts';
 import { main, settings, spawn as realSpawn } from './run.ts';
 import type { Spawn } from './run.ts';
+import { isMain } from '../lib/entry.ts';
 
 /**
  * @param root
@@ -64,6 +64,6 @@ export function cli(argv: string[], log: (line: string) => void = console.log): 
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   process.exitCode = cli(process.argv.slice(2));
 }

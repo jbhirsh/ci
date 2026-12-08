@@ -26,6 +26,7 @@ function checkout(files: string[]) {
   }
   mkdirSync(path.join(dir, 'lib'), { recursive: true });
   copyFileSync(path.join(root, 'lib', 'selftests.ts'), path.join(dir, 'lib', 'selftests.ts'));
+  copyFileSync(path.join(root, 'lib', 'entry.ts'), path.join(dir, 'lib', 'entry.ts'));
   return dir;
 }
 

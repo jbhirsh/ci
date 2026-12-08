@@ -31,9 +31,9 @@
 
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { appRoot, importFromApp } from '../lib/app.ts';
 import { autofixSettings } from './settings.ts';
+import { isMain } from '../lib/entry.ts';
 
 export const STUB = 'claude-autofix.yml';
 
@@ -151,7 +151,7 @@ export async function checkTriggers(
 }
 
 /* c8 ignore start: the CLI's lines, run by check-triggers/action.yml */
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   const { workflows, problems } = await checkTriggers(appRoot());
   for (const problem of problems) console.log(`::error::${problem}`);
   if (problems.length > 0) process.exit(1);

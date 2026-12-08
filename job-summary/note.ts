@@ -15,9 +15,9 @@
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
-import { pathToFileURL } from 'node:url';
 import { machineNotes, mergeNotes, parseNoteLines, telemetryFiles } from './telemetry.ts';
 import type { Machine } from './telemetry.ts';
+import { isMain } from '../lib/entry.ts';
 
 /** The machine's cores, memory and Node, from this process. */
 export function thisMachine(): Machine {
@@ -61,4 +61,4 @@ export function main(
   return said;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
+if (isMain(import.meta.url)) main();

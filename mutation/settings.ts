@@ -56,10 +56,10 @@
 // `node settings.ts` writes them as step outputs for the composite actions.
 
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { setOutput } from '../lib/actions.ts';
 import { appConfig, appRoot } from '../lib/app.ts';
 import { isRecord, readText } from './report.ts';
+import { isMain } from '../lib/entry.ts';
 
 export type Settings = {
   strykerConfig: string;
@@ -224,4 +224,4 @@ export function main(root: string = appRoot()) {
   return 0;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) process.exitCode = main();
+if (isMain(import.meta.url)) process.exitCode = main();

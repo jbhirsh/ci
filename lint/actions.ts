@@ -41,9 +41,10 @@
 
 import { existsSync, globSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { lintGifCallers, triggers } from './gif-callers.ts';
+import { isMain } from '../lib/entry.ts';
 
 export type Doc = Record<string, unknown>;
 export type Target = { inputs: Map<string, boolean>; secrets: Map<string, boolean> | null };
@@ -633,7 +634,7 @@ export function main(root: string, app: string | null) {
 }
 
 /* c8 ignore start: the CLI's lines, run by CI */
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   const flag = process.argv.indexOf('--app');
   const app = flag === -1 ? null : path.resolve(process.argv[flag + 1]);
   const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));

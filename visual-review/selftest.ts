@@ -15,9 +15,9 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { appConfig } from '../lib/app.ts';
 import { settings } from './settings.ts';
+import { isMain } from '../lib/entry.ts';
 
 /**
  * A workflow's `name:`, or null.
@@ -74,6 +74,6 @@ export function selftest(root: string): string[] {
   ];
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   for (const line of selftest(path.resolve(process.argv[2] ?? '.'))) console.log(line);
 }

@@ -20,10 +20,10 @@
 import { createHash } from 'node:crypto';
 import { globSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { setOutput } from '../lib/actions.ts';
 import { appRoot } from '../lib/app.ts';
 import { readSettings } from './settings.ts';
+import { isMain } from '../lib/entry.ts';
 
 /**
  * A hash of the files the globs match under `root` (names and contents, in
@@ -98,6 +98,6 @@ export function main(
   return 0;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (isMain(import.meta.url)) {
   process.exitCode = main(process.argv.slice(2));
 }

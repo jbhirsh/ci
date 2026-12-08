@@ -47,10 +47,10 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { appConfig, appRoot } from '../lib/app.ts';
 import { matches } from '../lib/match.ts';
 import { isReason } from '../lib/reason.ts';
+import { isMain } from '../lib/entry.ts';
 
 /** Where the coverage run writes its report, from the app's root. */
 export const REPORT = 'coverage/coverage-final.json';
@@ -280,6 +280,6 @@ export function main(
   return messages.length === 0 ? 0 : 1;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   process.exitCode = main(appRoot());
 }

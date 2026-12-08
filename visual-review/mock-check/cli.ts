@@ -21,11 +21,11 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { align } from './align.ts';
 import { crossCheck, entriesOf, failures } from './check.ts';
 import { findingsFor, readResult } from '../layout-lint/result.ts';
 import type { Pixels } from '../../lib/pixels.ts';
+import { isMain } from '../../lib/entry.ts';
 
 export type Result = {
   ok: boolean;
@@ -168,7 +168,7 @@ export function report(result: Result) {
   return lines.join('\n');
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   const [file, out] = process.argv.slice(2);
   if (!file) {
     console.error('usage: node visual-review/mock-check/cli.ts pairs.json [out dir]');

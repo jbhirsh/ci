@@ -27,13 +27,13 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { setOutput, summary } from '../lib/actions.ts';
 import { appRoot } from '../lib/app.ts';
 import { createGuard } from '../review/guard.ts';
 import { lastResult, oidcToken, report, stoppedBy } from '../review/sdk.ts';
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import type { Fetch } from '../review/github.ts';
+import { isMain } from '../lib/entry.ts';
 
 /** The tools the fixer has: claude-code-action's, plus the web. */
 export const TOOLS = [
@@ -249,7 +249,7 @@ export async function main(
   };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   const { executionFile, stopped, finished, report: text } = await main(process.env);
   setOutput('execution_file', executionFile);
   summary(text);

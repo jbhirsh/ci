@@ -23,11 +23,11 @@
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { appSettings, SETTINGS_FILE } from '../lib/app.ts';
 import { APPS, CI_ROOT, companionProblem, loadManifest, lstatOrNull, resolve } from './manifest.ts';
 import { changesFor, report } from './plan.ts';
 import type { Manifest } from './manifest.ts';
+import { isMain } from '../lib/entry.ts';
 
 /**
  * The app the self-test is for, or undefined when none is named.
@@ -134,6 +134,6 @@ export function cli(
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   process.exitCode = cli(process.argv.slice(2));
 }

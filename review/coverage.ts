@@ -65,8 +65,8 @@
 // after `git diff --stat ... | tail -60 &&`, when any chain read nothing.
 
 import { readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
 import { readAll } from '../lib/actions.ts';
+import { isMain } from '../lib/entry.ts';
 
 /** Lockfiles and binaries may always be skipped, as the prompt allows. */
 const SKIPPABLE =
@@ -598,7 +598,7 @@ export function main(
 }
 
 /* c8 ignore start: the CLI's three lines, run by action.yml */
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   const unread = main(process.argv.slice(2), await readAll(), process.env, (m) =>
     process.stderr.write(m),
   );

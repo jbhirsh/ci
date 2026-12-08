@@ -8,9 +8,9 @@
 
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { problems } from './check.ts';
 import type { Commit } from './check.ts';
+import { isMain } from '../lib/entry.ts';
 
 /** How far back to read. */
 export const DEPTH = 200;
@@ -68,6 +68,6 @@ export function cli(argv: string[], log: (line: string) => void = console.log): 
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   process.exitCode = cli(process.argv.slice(2));
 }

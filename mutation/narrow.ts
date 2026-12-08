@@ -36,11 +36,11 @@
 
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { appRoot } from '../lib/app.ts';
 import { inRanges, parseReport, parseScope, readText, relativeName } from './report.ts';
 import { readSettings, readStrykerConfig } from './settings.ts';
 import type { Mutant, Report } from './report.ts';
+import { isMain } from '../lib/entry.ts';
 
 /**
  * Which end lines (1-based) stay where they were when Stryker diffs the
@@ -157,6 +157,6 @@ export function main(args: string[], cwd: string = appRoot()) {
   return 0;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (isMain(import.meta.url)) {
   process.exitCode = main(process.argv.slice(2));
 }

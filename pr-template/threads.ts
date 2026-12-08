@@ -14,9 +14,9 @@
 //
 // The ready-for-review gate in hook.ts calls `openThreads` and `blockMessage`.
 
-import { pathToFileURL } from 'node:url';
 import { ghApi } from '../lib/comment.ts';
 import type { Api } from '../lib/comment.ts';
+import { isMain } from '../lib/entry.ts';
 
 export type Thread = {
   path: string | null;
@@ -149,7 +149,7 @@ export function cli(args: string[], api: Api): string {
   throw new Error('usage: threads.ts list|reply|resolve <owner/name> <pr> …');
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   try {
     console.log(cli(process.argv.slice(2), ghApi));
   } catch (error) {

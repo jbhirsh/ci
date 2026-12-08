@@ -11,7 +11,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { appConfig } from '../lib/app.ts';
 import { PIXELS, readPng } from '../lib/pixels.ts';
 import { matchesAny } from '../lib/match.ts';
@@ -19,6 +18,7 @@ import { diffRatio } from './compare.ts';
 import { changedSince, decide } from './decide.ts';
 import { isShotName, settings } from './settings.ts';
 import type { Run } from './decide.ts';
+import { isMain } from '../lib/entry.ts';
 
 /** How far back decide's rules are tried. */
 export const DEPTH = 20;
@@ -85,6 +85,6 @@ export async function cli(
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   process.exitCode = await cli(process.argv.slice(2));
 }

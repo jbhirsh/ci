@@ -20,12 +20,12 @@
 // a file is under the threshold or the report is missing.
 
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { summary } from '../lib/actions.ts';
 import { appRoot } from '../lib/app.ts';
 import { counts, inRanges, parseReport, parseScope, readText, relativeName } from './report.ts';
 import { readSettings } from './settings.ts';
 import type { Report, Scope } from './report.ts';
+import { isMain } from '../lib/entry.ts';
 
 export type FileScore = { file: string; score: number | null };
 
@@ -110,6 +110,6 @@ export function main(
   return pass ? 0 : 1;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (isMain(import.meta.url)) {
   process.exitCode = main(process.argv.slice(2));
 }

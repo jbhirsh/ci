@@ -14,13 +14,13 @@
 // Usage: node selftest.ts <app checkout>   Exits 1 on any failure.
 
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { matches } from '../lib/match.ts';
 import { readText } from './report.ts';
 import { gitIn, inMutateScope, scopeFor } from './scope.ts';
 import { readSettings, readStrykerConfig, wiringGlobs } from './settings.ts';
 import { plan, shardConfig } from './sweep.ts';
 import type { Settings, StrykerConfig } from './settings.ts';
+import { isMain } from '../lib/entry.ts';
 
 /**
  * Runs the checks against the app at `root`, reporting through `log`.
@@ -113,6 +113,6 @@ export async function main(args: string[]) {
   return failed > 0 ? 1 : 0;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (isMain(import.meta.url)) {
   process.exitCode = await main(process.argv.slice(2));
 }

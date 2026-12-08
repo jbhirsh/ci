@@ -14,12 +14,13 @@
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { setOutput } from '../lib/actions.ts';
 import { appRoot } from '../lib/app.ts';
 import { bullets, fill } from '../review/template.ts';
 import { autofixSettings } from './settings.ts';
 import type { AutofixSettings } from './settings.ts';
+import { isMain } from '../lib/entry.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -93,7 +94,7 @@ export function main(
 }
 
 /* c8 ignore start: the CLI's lines, run by action.yml */
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   setOutput('prompt', main(process.argv[2], process.env, appRoot()));
 }
 /* c8 ignore stop */

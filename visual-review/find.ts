@@ -28,7 +28,6 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { setOutput } from '../lib/actions.ts';
 import { appConfig, appRoot } from '../lib/app.ts';
 import { ghApi } from '../lib/comment.ts';
@@ -40,6 +39,7 @@ import { settings } from './settings.ts';
 import { CONTEXT, waitsOnMain } from './status.ts';
 import type { Api } from '../lib/comment.ts';
 import type { Target } from './review.ts';
+import { isMain } from '../lib/entry.ts';
 
 /** The run, as far as this reads it. */
 export type Run = {
@@ -302,6 +302,6 @@ export function main(
   return found;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   main(process.env);
 }

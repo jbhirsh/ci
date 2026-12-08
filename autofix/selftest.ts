@@ -11,11 +11,11 @@
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { checkTriggers, STUB } from './check-triggers.ts';
 import { appFacts, entryProblem } from './commands.ts';
 import { renderPrompt } from './render.ts';
 import { DEFAULT_CHECKS, autofixSettings } from './settings.ts';
+import { isMain } from '../lib/entry.ts';
 
 const USES = 'jbhirsh/ci/autofix@';
 
@@ -80,7 +80,7 @@ export async function selftest(
 }
 
 /* c8 ignore start: the CLI's lines, run by CI */
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   const root = path.resolve(process.argv[2] ?? '.');
   try {
     for (const line of await selftest(root)) console.log(`autofix: ${line}`);

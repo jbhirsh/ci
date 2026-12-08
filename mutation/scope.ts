@@ -47,13 +47,13 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { setOutput } from '../lib/actions.ts';
 import { appRoot, importFromApp } from '../lib/app.ts';
 import { matches } from '../lib/match.ts';
 import { readSettings, readStrykerConfig, wiringGlobs } from './settings.ts';
 import type { Settings } from './settings.ts';
 import type { LineRange } from './report.ts';
+import { isMain } from '../lib/entry.ts';
 
 /**
  * Whether the ordered `mutate` globs select `file` (a repo-relative path).
@@ -341,6 +341,6 @@ export async function main(args: string[], root: string = appRoot()) {
   return 0;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (isMain(import.meta.url)) {
   process.exitCode = await main(process.argv.slice(2));
 }

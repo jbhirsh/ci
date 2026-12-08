@@ -36,7 +36,6 @@
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
 import { ghApi } from '../lib/comment.ts';
 import { pages } from '../lib/github.ts';
 import { blocks } from '../pr-changes/changes.ts';
@@ -49,6 +48,7 @@ import type { Commit } from '../pr-changes/changes.ts';
 import type { TimelineEvent } from '../pr-changes/revisions.ts';
 import type { Io as ChangesIo } from '../pr-changes/run.ts';
 import type { Compare, Io as RevisionsIo } from '../pr-changes/revisions-run.ts';
+import { isMain } from '../lib/entry.ts';
 
 /** Runs `git` or `gh` and returns its output; throws when it fails. */
 export type Sh = (command: 'git' | 'gh', args: string[]) => string;
@@ -376,6 +376,6 @@ export async function main(argv: string[], options: Options = {}): Promise<numbe
   return 1;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   process.exitCode = await main(process.argv.slice(2));
 }

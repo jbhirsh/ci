@@ -25,9 +25,9 @@
 import { execFileSync } from 'node:child_process';
 import { copyFileSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { appConfig, appRoot } from '../lib/app.ts';
 import { BRANCH, CHANGED_RATIO, isShotName, settings } from './settings.ts';
+import { isMain } from '../lib/entry.ts';
 
 const BOT = [
   '-c',
@@ -234,7 +234,7 @@ export function main(env: Record<string, string | undefined>, run: Run, root: st
   return `${open ? 'Updated' : 'Opened'} #${pr} with ${files.join(', ')}.`;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   const root = appRoot();
   const run: Run = (command, args, input) =>
     execFileSync(command, args, {

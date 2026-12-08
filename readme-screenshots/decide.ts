@@ -13,12 +13,12 @@
 
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { setOutput } from '../lib/actions.ts';
 import { appConfig, appRoot } from '../lib/app.ts';
 import { pick } from '../lib/match.ts';
 import { settings } from './settings.ts';
 import type { Settings } from './settings.ts';
+import { isMain } from '../lib/entry.ts';
 
 /**
  * The workflow file a run belongs to, from GITHUB_WORKFLOW_REF
@@ -111,7 +111,7 @@ export function main(env: Record<string, string | undefined>, run: Run, root: st
   ];
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   const root = appRoot();
   const run: Run = (command, args) =>
     execFileSync(command, args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });

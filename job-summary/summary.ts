@@ -51,7 +51,6 @@ import { promisify } from 'node:util';
 import { globSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { setOutput, summary } from '../lib/actions.ts';
 import { parseResults } from '../probe/results.ts';
 import { artifactName, current, history } from './history.ts';
@@ -69,6 +68,7 @@ import type { TestCase } from './junit.ts';
 import type { Recorded } from './measures.ts';
 import type { Git } from './source.ts';
 import type { Sample } from './model.ts';
+import { isMain } from '../lib/entry.ts';
 
 /** How many earlier runs are compared. */
 export const HISTORY = 9;
@@ -418,4 +418,4 @@ export async function main(
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
+if (isMain(import.meta.url)) await main();

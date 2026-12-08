@@ -44,10 +44,10 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { appRoot, requireFromApp } from '../lib/app.ts';
 import { parseJsonc } from './jsonc.ts';
 import type { CommentRange, Node } from 'typescript';
+import { isMain } from '../lib/entry.ts';
 
 /** The config files knip reads, in the order it looks (knip's KNIP_CONFIG_LOCATIONS). */
 export const KNIP_CONFIG_LOCATIONS = [
@@ -543,6 +543,6 @@ export function cli(
   return 1;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   process.exitCode = cli(process.argv.slice(2));
 }

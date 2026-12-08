@@ -55,11 +55,11 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { setOutput, summary } from '../lib/actions.ts';
 import { appRoot } from '../lib/app.ts';
 import { filesToRead } from './coverage.ts';
 import { reviewSettings } from './settings.ts';
+import { isMain } from '../lib/entry.ts';
 
 export const RECORD_VERSION = 1;
 /** More than any PR will have; a record past it is not one we wrote. */
@@ -304,7 +304,7 @@ export function main(
   throw new Error('usage: carry.ts plan|save');
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   const { note, carried, removed } = main(process.argv[2], process.env, appRoot());
   if (note) summary(note);
   if (process.argv[2] === 'plan') {
