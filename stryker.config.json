@@ -3,8 +3,7 @@
   "packageManager": "npm",
   "testRunner": "vitest",
   "vitest": {
-    "configFile": "vitest.config.ts",
-    "related": false
+    "configFile": "vitest.config.ts"
   },
   "coverageAnalysis": "perTest",
   "ignoreStatic": true,
