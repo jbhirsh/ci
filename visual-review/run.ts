@@ -14,7 +14,6 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { setOutput } from '../lib/actions.ts';
 import { appConfig, appRoot } from '../lib/app.ts';
 import { ghApi } from '../lib/comment.ts';
@@ -26,6 +25,7 @@ import { settings } from './settings.ts';
 import { CONTEXT, MAX_DESCRIPTION } from './status.ts';
 import type { Io, Target } from './review.ts';
 import type { Api } from '../lib/comment.ts';
+import { isMain } from '../lib/entry.ts';
 
 /**
  * A matrix entry, checked: it comes from find.ts, but through the
@@ -183,6 +183,6 @@ export function main(
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   main(process.env);
 }

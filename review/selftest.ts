@@ -18,7 +18,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { globToRegExp, toolCalls, unreadFiles } from './coverage.ts';
 import { renderPrompt } from './render.ts';
 import { judge } from './result.ts';
@@ -26,6 +26,7 @@ import { stoppedBy } from './sdk.ts';
 import { reviewSettings } from './settings.ts';
 import { limitOf } from './stopped.ts';
 import type { ToolCall } from './coverage.ts';
+import { isMain } from '../lib/entry.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -119,7 +120,7 @@ export function selftest(root: string): string[] {
 }
 
 /* c8 ignore start: the CLI's lines, run by CI */
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   const root = path.resolve(process.argv[2] ?? '.');
   try {
     for (const line of selftest(root)) console.log(`review: ${line}`);

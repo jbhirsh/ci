@@ -48,9 +48,9 @@
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { appRoot } from '../lib/app.ts';
 import { isReason, notes } from '../lib/reason.ts';
+import { isMain } from '../lib/entry.ts';
 
 export type Finding = { file: string; line: number; message: string };
 
@@ -551,6 +551,6 @@ export function main(
   return found.length === 0 ? 0 : 1;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   process.exitCode = main(appRoot());
 }

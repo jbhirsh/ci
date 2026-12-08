@@ -31,8 +31,8 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { KEEP_DAYS } from './report.ts';
+import { isMain } from '../lib/entry.ts';
 
 export type Run = (args: string[], cwd?: string, env?: Record<string, string>) => string;
 
@@ -304,6 +304,6 @@ export function publish(
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   console.log(publish(process.env));
 }

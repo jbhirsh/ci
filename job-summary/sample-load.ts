@@ -24,7 +24,7 @@ import { spawn } from 'node:child_process';
 import type { SpawnOptions } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import {
   LOAD_HEADER,
   SAMPLE_MS,
@@ -36,6 +36,7 @@ import {
   telemetryFiles,
 } from './telemetry.ts';
 import type { CpuTimes } from './telemetry.ts';
+import { isMain } from '../lib/entry.ts';
 
 /** A load average and the CPU's times at one moment. */
 type Reading = { load: number; cpu: CpuTimes };
@@ -132,7 +133,7 @@ export function start(
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   if (process.argv[2] === '--loop') loop(process.argv[3]);
   else console.log(start());
 }

@@ -36,10 +36,10 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { appConfig, appRoot } from '../lib/app.ts';
 import { mockupMayChange, settings } from '../visual-review/settings.ts';
 import type { Settings } from '../visual-review/settings.ts';
+import { isMain } from '../lib/entry.ts';
 
 /** The manifest's file name, beside the shots. */
 export const MANIFEST = 'visual-shots.json';
@@ -258,6 +258,6 @@ export function main(
   throw new Error('usage: shots.ts collect <out dir> | shots.ts mockup');
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   console.log(main(process.argv.slice(2), process.env));
 }

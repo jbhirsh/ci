@@ -9,8 +9,8 @@
 //   - Dependabot's PRs, and a PR from a `bot/` branch (the README screenshots
 //     and baseline refreshes): their text is a tool's, not an author's.
 
-import { pathToFileURL } from 'node:url';
 import { bodyProblems } from './body.ts';
+import { isMain } from '../lib/entry.ts';
 
 export type Pr = {
   body: string | undefined;
@@ -75,6 +75,6 @@ export function main(
   return code;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   process.exitCode = main(process.env);
 }

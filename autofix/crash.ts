@@ -37,8 +37,8 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { setOutput } from '../lib/actions.ts';
+import { isMain } from '../lib/entry.ts';
 
 export type Fixer = 'ci' | 'review';
 
@@ -166,7 +166,7 @@ export function main(
   return { log: 'Claude never got to work, twice: released the marker', fail: true };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   const run: (cmd: string, args: string[], input?: string) => string = (cmd, args, input) =>
     execFileSync(cmd, args, { encoding: 'utf8', input, maxBuffer: 64 * 1024 * 1024 });
   const io: Io = {

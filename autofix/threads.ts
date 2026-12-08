@@ -15,8 +15,8 @@
 // answer on stdin (nodes with isResolved and the first comment's author
 // and body); prints how many unresolved threads count.
 
-import { pathToFileURL } from 'node:url';
 import { readAll } from '../lib/actions.ts';
+import { isMain } from '../lib/entry.ts';
 
 /** The hidden line on each of Claude Review's inline comments (review/tools.ts). */
 export const REVIEW_MARKER = '<!-- claude-review -->';
@@ -57,7 +57,7 @@ export function countThreads(page: unknown, owner: string): number {
 }
 
 /* c8 ignore start: the CLI's lines, run by action.yml */
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   console.log(countThreads(JSON.parse(await readAll()), process.argv[2] ?? ''));
 }
 /* c8 ignore stop */

@@ -44,7 +44,6 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { attachToDescription } from '../lib/attach.ts';
 import { ghApi } from '../lib/comment.ts';
@@ -54,6 +53,7 @@ import { BOT, assetLink, parseRecord, recordLine } from './record.ts';
 import type { Handoff } from './review.ts';
 import type { Api } from '../lib/comment.ts';
 import type { Command } from '../lib/gh.ts';
+import { isMain } from '../lib/entry.ts';
 
 /** A picture's file in the hand-off: `01.png` to `50.png`. */
 const PICTURE = /^\d{2}\.png$/;
@@ -316,7 +316,7 @@ export function main(
   });
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   if (process.argv[2] === 'pictures') {
     const dir = process.env.HANDOFF_DIR ?? '';
     console.log(existsSync(dir) ? (readHandoff(dir)?.pictures.length ?? 0) : 0);

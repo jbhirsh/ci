@@ -20,7 +20,6 @@
 //                      DEFAULT_BRANCH)
 
 import { readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
 import { appConfig, appRoot } from '../lib/app.ts';
 import { ghApi } from '../lib/comment.ts';
 import { newest } from '../lib/github.ts';
@@ -28,6 +27,7 @@ import { place } from '../describe/describe.ts';
 import { BOT, parseRecord, recordLine } from './record.ts';
 import { settings } from './settings.ts';
 import type { Api } from '../lib/comment.ts';
+import { isMain } from '../lib/entry.ts';
 
 /** A screenshot run, as far as this reads it. */
 type Run = { id: number; name?: string; status?: string };
@@ -131,6 +131,6 @@ export function main(env: Record<string, string | undefined>, api: Api = ghApi) 
   });
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   main(process.env);
 }

@@ -13,10 +13,10 @@
 // line). Step output `skip`: "true" or "false". With no bots it asks
 // GitHub nothing and says "false".
 
-import { pathToFileURL } from 'node:url';
 import { setOutput } from '../lib/actions.ts';
 import { github } from './github.ts';
 import type { Fetch } from './github.ts';
+import { isMain } from '../lib/entry.ts';
 
 /**
  * Whether every commit is by one of the bots (no commits: false).
@@ -60,7 +60,7 @@ export async function main(
 }
 
 /* c8 ignore start: the CLI's lines, run by action.yml */
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   setOutput('skip', String(await main(process.env)));
 }
 /* c8 ignore stop */

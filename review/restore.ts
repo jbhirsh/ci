@@ -21,8 +21,8 @@
 import { execFileSync } from 'node:child_process';
 import { lstatSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { appRoot } from '../lib/app.ts';
+import { isMain } from '../lib/entry.ts';
 
 /**
  * Whether a repo path is Claude's: instructions or settings, or a `.claude`
@@ -100,7 +100,7 @@ export function restoreFromBase({ root, base }: { root: string; base: string }):
   return { restored, removed };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   const { restored, removed } = restoreFromBase({
     root: appRoot(),
     base: process.env.BASE_REF || 'main',

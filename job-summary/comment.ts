@@ -28,12 +28,12 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { MAX_CHARS, findComment as findMarked, ghApi, statusOf } from '../lib/comment.ts';
 import { artifactName } from './history.ts';
 import { cell } from './render.ts';
 import { pagesBase } from './report.ts';
 import type { Api } from '../lib/comment.ts';
+import { isMain } from '../lib/entry.ts';
 
 /** Downloads a run's job-summary-* artifacts into a folder, throwing when there are none. */
 export type Download = (runId: string, dir: string) => void;
@@ -446,4 +446,4 @@ export function main(
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
+if (isMain(import.meta.url)) main();

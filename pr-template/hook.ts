@@ -35,7 +35,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { appRoot } from '../lib/app.ts';
 import { ghApi } from '../lib/comment.ts';
 import { tickedBoxes } from '../visual-review/status.ts';
@@ -47,6 +47,7 @@ import { blockMessage, openThreads } from './threads.ts';
 import type { Api } from '../lib/comment.ts';
 import type { Deps as PreDeps } from './preflight.ts';
 import type { Sh } from './describe.ts';
+import { isMain } from '../lib/entry.ts';
 
 export type Deps = {
   sh: Sh;
@@ -648,7 +649,7 @@ export function afterCommit(input: string, deps: Deps = real): { code: number; m
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   const input = readFileSync(0, 'utf8');
   enter(input);
   const { code, message: text } = process.argv.includes('--after')

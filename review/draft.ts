@@ -20,8 +20,8 @@
 // LABEL (the added label, for a `labeled` event). Step output `skip`:
 // "true" or "false".
 
-import { pathToFileURL } from 'node:url';
 import { setOutput } from '../lib/actions.ts';
+import { isMain } from '../lib/entry.ts';
 
 /** The label that asks for a review of a draft. */
 export const REVIEW_LABEL = 'claude-review';
@@ -48,7 +48,7 @@ export function skipFromEnv(env: Record<string, string | undefined>): boolean {
 }
 
 /* c8 ignore start: the CLI's lines, run by action.yml */
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   setOutput('skip', String(skipFromEnv(process.env)));
 }
 /* c8 ignore stop */

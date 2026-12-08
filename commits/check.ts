@@ -21,7 +21,7 @@
 // and GITHUB_REPOSITORY set, as commits/action.yml runs it.
 
 import { execFileSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
+import { isMain } from '../lib/entry.ts';
 
 /** One commit as the check reads it. */
 export type Commit = {
@@ -167,7 +167,7 @@ export function main(
   return 0;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   const gh = (args: string[]) =>
     execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   process.exitCode = main(process.env, gh);

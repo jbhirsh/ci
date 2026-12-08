@@ -30,10 +30,10 @@
 // comment; exits 0 whatever happens.
 
 import { readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
 import { summary } from '../lib/actions.ts';
 import { findComment, ghApi } from '../lib/comment.ts';
 import type { Api } from '../lib/comment.ts';
+import { isMain } from '../lib/entry.ts';
 
 /** The hidden first line of the comment. */
 export const MARKER = '<!-- claude-review:stopped -->';
@@ -294,7 +294,7 @@ export function main(
 }
 
 /* c8 ignore start: the CLI's lines, run by action.yml */
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   process.exit(main(process.argv[2], process.env, ghApi, { log: console.log, summary }));
 }
 /* c8 ignore stop */

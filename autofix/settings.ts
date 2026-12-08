@@ -40,7 +40,6 @@
 // CLI: `node settings.ts`, run from the app's checkout, with CONFIG_REF
 // (where to read them). Step output `advisor`.
 
-import { pathToFileURL } from 'node:url';
 import { setOutput } from '../lib/actions.ts';
 import { appRoot } from '../lib/app.ts';
 import {
@@ -50,6 +49,7 @@ import {
   onlyKnownKeys,
   stringList,
 } from '../review/config.ts';
+import { isMain } from '../lib/entry.ts';
 
 export const DEFAULT_CHECKS = [
   'the `run:` steps of `.github/workflows/ci.yml` that can run here (copy their commands)',
@@ -106,7 +106,7 @@ export function autofixSettings(where: { root: string; ref?: string }): AutofixS
   };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   const settings = autofixSettings({ root: appRoot(), ref: process.env.CONFIG_REF || undefined });
   setOutput('advisor', settings.advisor ?? '');
 }

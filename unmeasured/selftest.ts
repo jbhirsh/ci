@@ -6,10 +6,10 @@
 // matches. It prints, never judges: the app's own CI step is what fails.
 
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { appConfig } from '../lib/app.ts';
 import { matches } from '../lib/match.ts';
 import { isSource, readEntries, trackedFiles } from './check.ts';
+import { isMain } from '../lib/entry.ts';
 
 /**
  * Reads the app's setting and files and returns what to print; throws when
@@ -44,6 +44,6 @@ export function cli(argv: string[], log: (line: string) => void = console.log): 
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   process.exitCode = cli(process.argv.slice(2));
 }

@@ -66,7 +66,6 @@
 
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { attachToDescription } from '../lib/attach.ts';
 import { ghApi } from '../lib/comment.ts';
 import { ghIn } from '../lib/gh.ts';
@@ -85,6 +84,7 @@ import {
 import type { Api } from '../lib/comment.ts';
 import type { Command } from '../lib/gh.ts';
 import type { Commit, Level } from './changes.ts';
+import { isMain } from '../lib/entry.ts';
 
 /** How many times a write is worked out again because the description moved under it. */
 const ATTEMPTS = 3;
@@ -537,6 +537,6 @@ export async function main(env: Record<string, string | undefined>) {
   });
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   await main(process.env);
 }

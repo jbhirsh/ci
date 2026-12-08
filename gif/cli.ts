@@ -63,7 +63,6 @@
 import { mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { appPlaywright, appRoot } from '../lib/app.ts';
 import { addBaseTree, build, git, serve, stopServers } from './build.ts';
 import { checkFfmpeg, framesToGif, sideBySide } from './ffmpeg.ts';
@@ -87,6 +86,7 @@ import type { OptionSpecs, Options } from './options.ts';
 import type { GifSettings } from './settings.ts';
 import type { Clip } from './timeline.ts';
 import type { Browser, Page } from 'playwright';
+import { isMain } from '../lib/entry.ts';
 
 export type Side = 'before' | 'after';
 
@@ -416,9 +416,6 @@ export async function runEntry(
 
 // Run as a script: import.meta.main, or on a Node that strips types but has
 // no import.meta.main yet (23.6 to 24.1), the path Node was given.
-if (
-  import.meta.main ??
-  (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
-) {
+if (import.meta.main ?? isMain(import.meta.url)) {
   await runEntry(process.argv.slice(2));
 }

@@ -86,7 +86,6 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { ghApi, statusOf } from '../lib/comment.ts';
 import { SETTINGS_FILE } from '../lib/app.ts';
 import { pages } from '../lib/github.ts';
@@ -109,6 +108,7 @@ import {
 import type { Companion, Resolved } from './manifest.ts';
 import type { Change, Thread } from './plan.ts';
 import type { Api } from '../lib/comment.ts';
+import { isMain } from '../lib/entry.ts';
 
 export type Graphql = (query: string, variables: Record<string, unknown>) => unknown;
 export type Git = (
@@ -1214,6 +1214,6 @@ export async function main(
 }
 
 /* c8 ignore next 3: the command line itself, run by the action */
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   process.exitCode = await main(process.argv.slice(2), process.env);
 }

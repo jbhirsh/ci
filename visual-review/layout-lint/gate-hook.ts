@@ -17,9 +17,9 @@
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { markPublished, problems, readGate } from './gate.ts';
 import { pageStampOf } from './page-lint.ts';
+import { isMain } from '../../lib/entry.ts';
 
 const MARKER = /<meta\s+name="layout-lint-review"\s+content="([\w-]+)"/;
 export const LOG = '/mnt/project-files/logs/artifact-publishes.log';
@@ -140,7 +140,7 @@ export function logLine(
 }
 
 /* v8 ignore start: the process's own ends */
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   let v: Verdict = { code: 0, message: '' };
   try {
     v = verdict(readFileSync(0, 'utf8'));

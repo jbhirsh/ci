@@ -44,7 +44,6 @@
 // the reason (a fork's PR, which the caller deliberately gives none, only
 // says so); the job is never a required check.
 
-import { pathToFileURL } from 'node:url';
 import { MAX_CHARS, ghApi } from '../lib/comment.ts';
 import { PAGES, pages, prTarget } from '../lib/github.ts';
 import { renderedLines, revisionsPair } from '../pr-template/body.ts';
@@ -67,6 +66,7 @@ import {
 } from './revisions.ts';
 import type { Api } from '../lib/comment.ts';
 import type { Table, TimelineEvent } from './revisions.ts';
+import { isMain } from '../lib/entry.ts';
 
 /** How many times the row is worked out again because the description moved under it. */
 const ATTEMPTS = 3;
@@ -462,6 +462,6 @@ export function main(env: Record<string, string | undefined>) {
   });
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   main(process.env);
 }

@@ -20,8 +20,8 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { appConfig, appRoot } from '../lib/app.ts';
+import { isMain } from '../lib/entry.ts';
 
 export const EXCLUDED_RULES = [
   // The apps track floating major action tags (@v7) for patch and minor
@@ -93,7 +93,7 @@ export function main(
   return run('semgrep', semgrepArgs(options), root) ?? 1;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   process.exitCode = main(appRoot(), (command, args, cwd) => {
     const result = spawnSync(command, args, { cwd, stdio: 'inherit' });
     if (result.error) throw result.error;

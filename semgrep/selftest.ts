@@ -5,9 +5,9 @@
 // installs, and its registry rules change from week to week.
 
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { appConfig } from '../lib/app.ts';
 import { missingPaths, semgrepArgs, settings } from './scan.ts';
+import { isMain } from '../lib/entry.ts';
 
 /**
  * @returns what to print
@@ -33,6 +33,6 @@ export function cli(argv: string[], log: (line: string) => void = console.log): 
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   process.exitCode = cli(process.argv.slice(2));
 }

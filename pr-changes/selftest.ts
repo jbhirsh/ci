@@ -11,11 +11,11 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { bodyProblems } from '../pr-template/body.ts';
 import { fill, ownBlock, placed } from './changes.ts';
 import { revisions } from './revisions-run.ts';
 import type { Io } from './revisions-run.ts';
+import { isMain } from '../lib/entry.ts';
 
 const TEMPLATE = '.github/pull_request_template.md';
 const SHA = 'a'.repeat(40);
@@ -119,6 +119,6 @@ export function cli(argv: string[], log: (line: string) => void = console.log): 
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   process.exitCode = cli(process.argv.slice(2));
 }

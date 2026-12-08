@@ -74,7 +74,7 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { setOutput, summary } from '../lib/actions.ts';
 import { appRoot } from '../lib/app.ts';
 import { createGuard } from './guard.ts';
@@ -85,6 +85,7 @@ import type { Fetch } from './github.ts';
 import type { Context, Result } from './tools.ts';
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { isMain } from '../lib/entry.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -612,7 +613,7 @@ export async function main(
   };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   const {
     executionFile,
     limitFile,

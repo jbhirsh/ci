@@ -11,7 +11,7 @@
 //                                       GITHUB_REPOSITORY, and calls `gh api` with GH_TOKEN
 
 import { spawnSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
+import { isMain } from '../lib/entry.ts';
 
 export const TITLE = 'Mutation sweep failed';
 
@@ -84,6 +84,6 @@ export function main(env: Record<string, string | undefined>, call: Call = gh): 
   return number === null ? 'Nothing failed.' : `Reported on issue #${number}.`;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (isMain(import.meta.url)) {
   console.log(main(process.env));
 }

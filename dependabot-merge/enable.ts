@@ -33,8 +33,8 @@
 //                      for the merge)
 
 import { execFileSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
 import { summary } from '../lib/actions.ts';
+import { isMain } from '../lib/entry.ts';
 
 export type Gh = (args: string[]) => string;
 
@@ -265,7 +265,7 @@ export function enable(
   return `#${number}: ${reason}`;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   const run = (token: string | undefined) => (args: string[]) =>
     execFileSync('gh', args, {
       encoding: 'utf8',

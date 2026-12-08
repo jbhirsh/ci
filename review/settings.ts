@@ -37,7 +37,6 @@
 // (where to read them, `origin/<base>`). Step outputs `advisor` and
 // `skip_bots` (one per line), for action.yml's steps.
 
-import { pathToFileURL } from 'node:url';
 import { setOutput } from '../lib/actions.ts';
 import { appRoot } from '../lib/app.ts';
 import {
@@ -48,6 +47,7 @@ import {
   readAppFile,
   stringList,
 } from './config.ts';
+import { isMain } from '../lib/entry.ts';
 
 export type ReviewSettings = {
   /** the guide's path, if the app names one */
@@ -82,7 +82,7 @@ export function reviewSettings(where: { root: string; ref?: string }): ReviewSet
   return { instructions, guide: guide.trim(), ...rest };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   const settings = reviewSettings({ root: appRoot(), ref: process.env.CONFIG_REF || undefined });
   setOutput('advisor', settings.advisor ?? '');
   setOutput('skip_bots', settings.skipBots.join('\n'));

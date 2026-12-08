@@ -13,12 +13,12 @@
 
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { setOutput } from '../lib/actions.ts';
 import { appConfig, appRoot } from '../lib/app.ts';
 import { diff, PIXELS } from '../lib/pixels.ts';
 import { CHANGED_RATIO, isShotName, settings } from './settings.ts';
 import type { Pixels } from '../lib/pixels.ts';
+import { isMain } from '../lib/entry.ts';
 
 /**
  * The share of pixels that differ between two PNGs, or 1 when their sizes
@@ -82,7 +82,7 @@ export async function main(argv: string[], root: string = appRoot()) {
   return replaced;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   const replaced = await main(process.argv.slice(2));
   console.error(`readme-screenshots: ${replaced.length} replaced`);
   for (const name of replaced) console.error(`  ${name}`);

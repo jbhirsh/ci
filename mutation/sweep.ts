@@ -69,7 +69,6 @@
 
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { setOutput, summary } from '../lib/actions.ts';
 import { appRoot } from '../lib/app.ts';
 import { judge } from './gate.ts';
@@ -77,6 +76,7 @@ import { allMutants, counts, parseReport, readText, relativeName } from './repor
 import { gitIn, inMutateScope } from './scope.ts';
 import { breakThreshold, readSettings, readStrykerConfig } from './settings.ts';
 import type { Counts, Mutant, Report, Test } from './report.ts';
+import { isMain } from '../lib/entry.ts';
 
 export type Shard = { files: string[]; weight: number };
 
@@ -473,6 +473,6 @@ export function main(args: string[], root: string = appRoot()) {
   return 2;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (isMain(import.meta.url)) {
   process.exitCode = main(process.argv.slice(2));
 }
