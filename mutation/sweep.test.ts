@@ -9,7 +9,9 @@ import {
   mergeReports,
   mutantWeight,
   plan,
+  reportPieces,
   reportWeights,
+  sliceFile,
   DRY_RUN_MINUTES,
   shardConfig,
   shardMatrix,
@@ -82,7 +84,7 @@ describe('reportWeights', () => {
     expect(reportWeights({}, CWD).size).toBe(0);
   });
 
-  it('weighs static mutants as every test in the results when testing them', () => {
+  it('weighs static mutants as the tests loading their file when testing them', () => {
     const report: Report = {
       files: {
         'src/a.ts': {
@@ -103,10 +105,11 @@ describe('reportWeights', () => {
         'c.test.ts': {},
       },
     };
-    expect(reportWeights(report, CWD, true)).toEqual(new Map([['src/a.ts', 4 + 2]]));
+    // The file's other mutant is covered by one test, which loads it.
+    expect(reportWeights(report, CWD, true)).toEqual(new Map([['src/a.ts', 2 + 2]]));
     expect(reportWeights(report, CWD)).toEqual(new Map([['src/a.ts', 2]]));
     expect(reportWeights({ files: report.files }, CWD, true)).toEqual(
-      new Map([['src/a.ts', 1 + 2]]),
+      new Map([['src/a.ts', 2 + 2]]),
     );
   });
 });
@@ -285,7 +288,7 @@ describe('shardMatrix and shardTable', () => {
     );
     expect(shardTable(shards, false)).toContain('| Weight (lines) |');
     expect(shardTable(shards, true, true)).toContain(
-      '| Weight (mutants plus covering tests, static ones as the whole suite, last results) |',
+      '| Weight (mutants plus covering tests, static ones as the tests loading the file, last results) |',
     );
     expect(shardTable(shards, false, true)).toContain('| Weight (lines) |');
   });
@@ -473,11 +476,31 @@ describe('mergeReports', () => {
     });
   });
 
-  it('stops when two shards mutated the same file, however it is named', () => {
-    const again = { files: { '/repo/src/a.ts': { mutants: [] } } };
-    expect(() => mergeReports([shardA, again], config, '/repo')).toThrow(
-      "src/a.ts is in more than one shard's results",
+  it('joins the mutants of a file cut into ranges across shards', () => {
+    const at = (line: number) => ({ id: 'x', location: { start: { line }, end: { line } } });
+    const out = mergeReports(
+      [
+        { files: { '/repo/src/a.ts': { mutants: [at(1)] } } },
+        { files: { 'src/a.ts': { mutants: [at(9)] } } },
+      ],
+      config,
+      '/repo',
     );
+    expect(out.files?.['/repo/src/a.ts'].mutants).toHaveLength(2);
+  });
+
+  it('stops when two shards both tested the same mutant, however the file is named', () => {
+    const same = { location: { start: { line: 1 }, end: { line: 1 } }, mutatorName: 'm' };
+    expect(() =>
+      mergeReports(
+        [
+          { files: { '/repo/src/a.ts': { mutants: [same] } } },
+          { files: { 'src/a.ts': { mutants: [same] } } },
+        ],
+        config,
+        '/repo',
+      ),
+    ).toThrow('src/a.ts has a mutant in more than one shard');
   });
 
   it('copes with reports missing their lists, and with none', () => {
@@ -692,13 +715,18 @@ describe('main', () => {
     );
   });
 
-  it('plans static mutants as the whole suite only when the sweep tests them', () => {
-    // a.ts's one static mutant, ignored last time, runs both tests: 3, against
-    // b.ts's 2; ignored, it weighs nothing, and b.ts is the heavier.
+  it('plans static mutants as the tests loading their file only when the sweep tests them', () => {
+    // a.ts's static mutant, ignored last time, runs the one test that loads it:
+    // 2 more, 4 against b.ts's 3; ignored, it weighs nothing, and b.ts is heavier.
     const last = {
       files: {
-        'src/a.ts': { mutants: [{ status: 'Ignored', static: true, statusReason: STATIC }] },
-        'src/b.ts': { mutants: [{ status: 'Killed', coveredBy: ['0'] }] },
+        'src/a.ts': {
+          mutants: [
+            { status: 'Ignored', static: true, statusReason: STATIC },
+            { status: 'Killed', coveredBy: ['0'] },
+          ],
+        },
+        'src/b.ts': { mutants: [{ status: 'Killed', coveredBy: ['0', '1'] }] },
         'src/c.ts': { mutants: [] },
       },
       testFiles: {
@@ -808,5 +836,74 @@ describe('main', () => {
     const root = app();
     expect(main(args, root)).toBe(2);
     expect(console.error).toHaveBeenCalledWith(expect.stringMatching(/^Usage:/));
+  });
+});
+
+describe('sliceFile', () => {
+  const at = (start: number, weight: number, end = start) => ({ start, end, weight });
+
+  it('keeps a file that fits whole, and one with no cap', () => {
+    expect(sliceFile('a.ts', [at(1, 5), at(2, 5)], 10, 20)).toEqual(['a.ts']);
+    expect(sliceFile('a.ts', [at(1, 5), at(2, 5)], 0, 20)).toEqual(['a.ts']);
+  });
+
+  it('cuts a heavy file into ranges that cover every line once', () => {
+    const pieces = [at(2, 4), at(5, 4), at(8, 4), at(11, 4)];
+    expect(sliceFile('a.ts', pieces, 8, 12)).toEqual(['a.ts:1-5', 'a.ts:6-12']);
+  });
+
+  it('never cuts inside a mutant that spans lines', () => {
+    // A body from line 2 to 9 holds the weight, so only after line 9 is open.
+    const pieces = [at(2, 6, 9), at(4, 6), at(10, 6)];
+    expect(sliceFile('a.ts', pieces, 12, 12)).toEqual(['a.ts:1-9', 'a.ts:10-12']);
+  });
+
+  it('keeps a file whole when no cut is open', () => {
+    expect(sliceFile('a.ts', [at(1, 20, 30), at(2, 20)], 10, 30)).toEqual(['a.ts']);
+  });
+});
+
+describe('reportPieces', () => {
+  it('gives each mutant its lines and weight, skipping any without a location', () => {
+    const report: Report = {
+      files: {
+        '/repo/a.ts': {
+          mutants: [
+            {
+              status: 'Killed',
+              coveredBy: ['1', '2'],
+              location: { start: { line: 3 }, end: { line: 4 } },
+            },
+            { status: 'Killed' },
+          ],
+        },
+      },
+    };
+    expect(reportPieces(report, '/repo').get('a.ts')).toEqual([{ start: 3, end: 4, weight: 3 }]);
+  });
+});
+
+describe('plan with a heavy file', () => {
+  it('cuts it into ranges so no shard takes all of it', () => {
+    const mutant = (line: number) => ({
+      status: 'Killed',
+      coveredBy: [],
+      location: { start: { line }, end: { line } },
+    });
+    const results: Report = {
+      files: {
+        '/repo/big.ts': { mutants: [mutant(1), mutant(2), mutant(3), mutant(4)] },
+        '/repo/small.ts': { mutants: [mutant(1)] },
+      },
+    };
+    const { shards } = plan({
+      tracked: ['big.ts', 'small.ts'],
+      mutate: ['*.ts'],
+      results,
+      lines: () => 4,
+      count: 2,
+      cwd: '/repo',
+    });
+    expect(shards.flatMap((s) => s.files).sort()).toEqual(['big.ts:1-2', 'big.ts:3-4', 'small.ts']);
   });
 });

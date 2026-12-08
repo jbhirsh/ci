@@ -16,10 +16,22 @@ describe('plan without testsStatic', () => {
   it('weighs an ignored static mutant as nothing unless asked to run the suite', () => {
     const results = {
       files: {
-        'src/a.ts': { mutants: [{ status: 'Ignored', static: true, statusReason: STATIC }] },
-        'src/b.ts': { mutants: [{ status: 'Killed', coveredBy: ['0'] }] },
+        'src/a.ts': {
+          mutants: [
+            { status: 'Ignored', static: true, statusReason: STATIC },
+            { status: 'Killed', coveredBy: ['0'] },
+          ],
+        },
+        'src/b.ts': { mutants: [{ status: 'Killed', coveredBy: ['0', '1'] }] },
       },
-      testFiles: { 't.ts': { tests: [{ id: '0', name: 'x' }] } },
+      testFiles: {
+        't.ts': {
+          tests: [
+            { id: '0', name: 'x' },
+            { id: '1', name: 'y' },
+          ],
+        },
+      },
     };
     const base = {
       tracked: ['src/b.ts', 'src/a.ts'],
@@ -29,8 +41,8 @@ describe('plan without testsStatic', () => {
       count: 2,
       cwd: '/x',
     };
-    expect(plan(base).shards.map((s) => s.weight)).toEqual([2, 0]);
-    expect(plan({ ...base, testsStatic: true }).shards.map((s) => s.weight)).toEqual([2, 2]);
+    expect(plan(base).shards.map((s) => s.weight)).toEqual([3, 2]);
+    expect(plan({ ...base, testsStatic: true }).shards.map((s) => s.weight)).toEqual([4, 3]);
   });
 });
 
@@ -103,7 +115,9 @@ describe('main', () => {
     );
     writeFiles(apart, { 'last.json': JSON.stringify(last) });
     main(['plan', 'last.json'], apart);
-    expect(vi.mocked(console.log).mock.calls[0]![0]).toContain('static ones as the whole suite');
+    expect(vi.mocked(console.log).mock.calls[0]![0]).toContain(
+      'static ones as the tests loading the file',
+    );
     const plain = app();
     writeFiles(plain, { 'last.json': JSON.stringify(last) });
     vi.mocked(console.log).mockClear();
