@@ -12,7 +12,7 @@
         ]
       },
       {
-        "matcher": "Artifact",
+        "matcher": "Artifact|mcp__.*artifacts__(publish_files|publish_version)",
         "hooks": [
           {
             "type": "command",

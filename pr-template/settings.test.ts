@@ -71,7 +71,12 @@ describe('the hook settings', () => {
   });
 
   it('holds an Artifact publish of a review page with the layout lint gate hook', () => {
-    expect(artifactEntry.matcher).toBe('Artifact');
+    const matches = (tool: string) => new RegExp(`^(?:${artifactEntry.matcher})$`).test(tool);
+    expect(matches('Artifact')).toBe(true);
+    expect(matches('mcp__claude-artifacts__publish_files')).toBe(true);
+    expect(matches('mcp__claude-artifacts__publish_version')).toBe(true);
+    expect(matches('mcp__claude-artifacts__read_file')).toBe(false);
+    expect(matches('Bash')).toBe(false);
     expect(artifactEntry.hooks).toHaveLength(1);
     expect(artifactEntry.hooks[0].command).toContain('visual-review/layout-lint/gate-hook.ts');
     const input = JSON.stringify({

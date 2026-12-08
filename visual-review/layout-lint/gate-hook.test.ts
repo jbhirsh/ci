@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -44,6 +44,105 @@ describe('the Artifact hook', () => {
     const plain = path.join(mkdtempSync(path.join(tmpdir(), 'plain-')), 'a.html');
     writeFileSync(plain, '<p>x</p>');
     expect(verdict(publish(plain)).code).toBe(0);
+  });
+
+  it("reads the artifacts server's publish calls too", async () => {
+    const { dir, file } = await page();
+    const files = (as: string) =>
+      JSON.stringify({
+        tool_name: 'mcp__claude-artifacts__publish_files',
+        tool_input: { files: [{ as, path: file }] },
+      });
+    expect(verdict(files('logo.png')).code).toBe(0);
+    expect(
+      verdict(
+        JSON.stringify({
+          tool_name: 'mcp__claude-artifacts__publish_files',
+          tool_input: { files: [] },
+        }),
+      ).code,
+    ).toBe(0);
+    expect(verdict(files('index.html')).code).toBe(0);
+    expect(readGate(dir)?.published).toBe(1);
+    const again = verdict(files('index.html'));
+    expect(again.code).toBe(2);
+    expect(again.message).toContain('200 artifact publishes a day');
+  });
+
+  it('holds a review page sent as text, which has no gate beside it', () => {
+    const send = (content: unknown) =>
+      JSON.stringify({
+        tool_name: 'mcp__claude-artifacts__publish_version',
+        tool_input: { content },
+      });
+    const held = verdict(send('<meta name="layout-lint-review" content="p-1"><p>x</p>'));
+    expect(held.code).toBe(2);
+    expect(held.message).toContain('publish_files');
+    expect(held.log).toContain('p-1');
+    expect(verdict(send('<p>not a review page</p>')).code).toBe(0);
+    expect(verdict(send(42)).code).toBe(0);
+  });
+
+  it('lets through every call that is no publish of a page, even when its round was published', async () => {
+    const { dir, file } = await page();
+    expect(verdict(publish(file)).code).toBe(0);
+    expect(verdict(publish(file)).code).toBe(2);
+    expect(verdict(publish(file, { action: 'read' })).code).toBe(0);
+    expect(verdict(publish(file, { asset: true })).code).toBe(0);
+    expect(
+      verdict(JSON.stringify({ tool_name: 'Artifact', tool_input: { action: 'list' } })).code,
+    ).toBe(0);
+    expect(verdict(JSON.stringify({ tool_name: 'Artifact' })).code).toBe(0);
+    expect(verdict(JSON.stringify({ tool_name: 'Artifact', tool_input: null })).code).toBe(0);
+    expect(verdict(JSON.stringify({ tool_input: { file_path: file } })).code).toBe(0);
+    const call = (tool: string, input: unknown) =>
+      verdict(JSON.stringify({ tool_name: tool, tool_input: input })).code;
+    const one = { files: [{ as: 'index.html', path: file }] };
+    expect(call('mcp__claude-artifacts__publish_files', one)).toBe(2);
+    expect(call('xmcp__claude-artifacts__publish_files', one)).toBe(0);
+    expect(call('mcp__claude-artifacts__publish_files_all', one)).toBe(0);
+    expect(call('mcp__claude-artifacts__publish_files', {})).toBe(0);
+    expect(call('mcp__claude-artifacts__publish_files', { files: 'index.html' })).toBe(0);
+    expect(call('mcp__claude-artifacts__publish_files', { files: [{ as: 'index.html' }] })).toBe(0);
+    const marked = `<meta name="layout-lint-review" content="p-2">`;
+    expect(call('mcp__claude-artifacts__publish_version', { content: marked })).toBe(2);
+    expect(call('xmcp__claude-artifacts__publish_version', { content: marked })).toBe(0);
+    expect(call('mcp__claude-artifacts__publish_version_x', { content: marked })).toBe(0);
+    expect(call('mcp__claude-artifacts__publish_version', {})).toBe(0);
+    expect(dir).toBeTruthy();
+  });
+
+  it('checks only a readable html file', async () => {
+    const { dir, file } = await page();
+    expect(verdict(publish(file)).code).toBe(0);
+    expect(verdict(publish(file)).code).toBe(2);
+    for (const name of ['copy.txt', 'copy.html.txt', 'copy.xhtml.txt']) {
+      const other = path.join(dir, name);
+      writeFileSync(other, readFileSync(file));
+      expect(verdict(publish(other)).code).toBe(0);
+    }
+    const htm = path.join(dir, 'copy.htm');
+    writeFileSync(htm, readFileSync(file));
+    expect(verdict(publish(htm)).code).toBe(2);
+    expect(verdict(publish(path.join(dir, 'missing.html'))).code).toBe(0);
+    const folder = path.join(dir, 'folder.html');
+    mkdirSync(folder);
+    expect(verdict(publish(folder)).code).toBe(0);
+  });
+
+  it('sends back a hand-made page only when lint results sit beside it', () => {
+    const made = (extra?: string) => {
+      const dir = mkdtempSync(path.join(tmpdir(), 'hand-'));
+      const file = path.join(dir, 'a.html');
+      writeFileSync(file, '<p>hand</p>');
+      if (extra) writeFileSync(path.join(dir, extra), '{}');
+      return file;
+    };
+    expect(verdict(publish(made())).code).toBe(0);
+    expect(verdict(publish(made('notes.txt'))).code).toBe(0);
+    expect(verdict(publish(made('s-lint.json'))).code).toBe(2);
+    expect(verdict(publish(made('s-lint.json.txt'))).code).toBe(0);
+    expect(verdict(publish(made('lint.json'))).code).toBe(0);
   });
 
   it('allows one publish for each round, and says why it holds the second', async () => {
