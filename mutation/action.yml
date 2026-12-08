@@ -78,6 +78,12 @@ runs:
         INSTALL: ${{ steps.settings.outputs.install }}
       run: bash -c "$INSTALL"
 
+    - name: Install the browsers
+      if: (github.event_name == 'push' || steps.pre.outputs.run == 'true') && steps.settings.outputs.browsers != ''
+      uses: jbhirsh/ci/playwright-install@main
+      with:
+        browsers: ${{ steps.settings.outputs.browsers }}
+
     # Again with the app's Prettier, now installed: a file changed only in
     # formatting drops out here.
     - name: Determine mutation scope

@@ -60,6 +60,15 @@ runs:
       with:
         node-version: 24
 
+    # Joins the frames (web) or cuts the videos (ci-videos); the runner's
+    # image has no ffmpeg. Ubuntu's is built with freetype, for the
+    # side-by-side labels. Before any of the PR's code runs, so its cache
+    # entry (main's scope) is saved from a job that hasn't run it yet.
+    - name: Install ffmpeg
+      uses: jbhirsh/ci/apt-install@main
+      with:
+        packages: ffmpeg
+
     - name: Read the app's gif settings
       id: app
       shell: bash
@@ -77,13 +86,8 @@ runs:
       uses: jbhirsh/ci/playwright-install@main
       with:
         browsers: chromium webkit
-
-    # Joins the frames (web) or cuts the videos (ci-videos); the runner's
-    # image has no ffmpeg. Ubuntu's is built with freetype, for the
-    # side-by-side labels.
-    - name: Install ffmpeg
-      shell: bash
-      run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
+        # npm ci ran the PR's code: main's cache scope takes nothing from it.
+        save: "false"
 
     - name: Record the GIFs
       shell: bash
