@@ -638,7 +638,7 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
     return {
       result: {
         kind: 'compared',
-        screens: rows.length,
+        screens: new Set(rows.map(screenOf)).size,
         fingerprint: fingerprint(changes.map((c) => ({ name: c.file, after: c.after }))),
         ...(tall.length ? { tall } : {}),
         ...(noPhone.length ? { noPhone } : {}),
