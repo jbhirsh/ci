@@ -184,8 +184,19 @@ export function reportPieces(
  * each, or `[file]` when it fits or can't be cut. Stryker mutates a mutant
  * only when a range holds it whole, so a cut never falls inside a mutant that
  * spans lines (a function's body, say): such a stretch stays in one slice.
+ * The pieces are from the last results, which may not have the mutants of
+ * code changed since, so with the file's `source` a cut also falls only before
+ * a line that starts a top-level statement (a letter or a comment at column
+ * 0, never a closing brace or text inside a template string), where no
+ * mutant of any version can span it.
  */
-export function sliceFile(file: string, pieces: Piece[], cap: number, lines: number) {
+export function sliceFile(
+  file: string,
+  pieces: Piece[],
+  cap: number,
+  lines: number,
+  source: string[] | null = null,
+) {
   const total = pieces.reduce((sum, p) => sum + p.weight, 0);
   if (cap <= 0 || total <= cap) return [file];
   // A cut after line L is open when no mutant starts at or before L and ends after it.
@@ -207,7 +218,9 @@ export function sliceFile(file: string, pieces: Piece[], cap: number, lines: num
   for (let line = 1; line <= lines; line++) {
     open += blocked[line];
     sum += atLine[line];
-    if (open === 0 && sum >= target && line < lines && ranges.length < count - 1) {
+    const starts =
+      source === null || /^(?!else\b|catch\b|finally\b)[A-Za-z/@]/.test(source[line] ?? '');
+    if (open === 0 && starts && sum >= target && line < lines && ranges.length < count - 1) {
       ranges.push(`${file}:${first}-${line}`);
       first = line + 1;
       sum = 0;
@@ -248,6 +261,7 @@ export function plan({
   mutate,
   results,
   lines,
+  source,
   count,
   cwd,
   testsStatic = false,
@@ -256,6 +270,7 @@ export function plan({
   mutate: string[];
   results: Report | null;
   lines: (file: string) => number;
+  source?: (file: string) => string[];
   count: number;
   cwd: string;
   testsStatic?: boolean;
@@ -279,7 +294,7 @@ export function plan({
       cuts.set(file, weights.get(file) ?? 0);
       continue;
     }
-    const entries = sliceFile(file, own, share, lines(file));
+    const entries = sliceFile(file, own, share, lines(file), source?.(file) ?? null);
     if (entries.length === 1) {
       cuts.set(file, weights.get(file) ?? 0);
       continue;
@@ -536,6 +551,7 @@ export function main(args: string[], root: string = appRoot()) {
       mutate: config.mutate,
       results: rest[0] ? parseReport(readText(at(rest[0]))) : null,
       lines: (file) => (readText(at(file)) ?? '').split('\n').length,
+      source: (file) => (readText(at(file)) ?? '').split('\n'),
       count: settings.sweep.shards,
       cwd: root,
       testsStatic: settings.sweep.ignoreStatic === false,

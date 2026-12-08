@@ -858,6 +858,33 @@ describe('sliceFile', () => {
     expect(sliceFile('a.ts', pieces, 12, 12)).toEqual(['a.ts:1-9', 'a.ts:10-12']);
   });
 
+  it("cuts only before a line that starts a top-level statement, with the file's source", () => {
+    const pieces = [at(2, 4), at(5, 4), at(8, 4), at(11, 4)];
+    // Line 6 would be the first cut by weight, but line 6 is indented.
+    const source = [
+      'a',
+      '  b',
+      '  c',
+      '  d',
+      '  e',
+      '  f',
+      'function g() {',
+      '  h',
+      '}',
+      '',
+      'const i = 1',
+      '  j',
+    ];
+    expect(sliceFile('a.ts', pieces, 8, 12, source)).toEqual(['a.ts:1-6', 'a.ts:7-12']);
+    expect(
+      sliceFile('a.ts', pieces, 8, 12, ['  x'.repeat(1)].concat(source.map(() => '  y'))),
+    ).toEqual(['a.ts']);
+    // A closing brace, an else or a catch is never a start: the cut waits for line 5.
+    expect(
+      sliceFile('a.ts', [at(1, 9), at(3, 9)], 10, 5, ['a', '}', 'else', 'catch', 'x']),
+    ).toEqual(['a.ts:1-4', 'a.ts:5-5']);
+  });
+
   it('keeps a file whole when no cut is open', () => {
     expect(sliceFile('a.ts', [at(1, 20, 30), at(2, 20)], 10, 30)).toEqual(['a.ts']);
   });
