@@ -84,6 +84,10 @@
       "source": "sync/callers/visual-review.yml",
       "apps": ["BoardGames", "sift"],
       "variants": {
+        "BoardGames": {
+          "source": "sync/variants/BoardGames/visual-review.yml",
+          "why": "BoardGames' screenshots come from its own Visual shots workflow (visual-shots.yml), split from E2E so the two run at once on two machines, so it listens for that, not E2E."
+        },
         "sift": {
           "source": "sync/variants/sift/visual-review.yml",
           "why": "sift's screenshots come from its CI and its GIF bot is the by-hand PR GIFs workflow, so it listens for those, not E2E and PR."

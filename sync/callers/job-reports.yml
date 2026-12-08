@@ -1,7 +1,8 @@
 name: Job reports
 
 # Publishes the job reports of CI, E2E, the deployment smoke test,
-# fog-and-frontier's Visual regression and BoardGames' Cold-start bench to
+# fog-and-frontier's Visual regression, BoardGames' Visual shots and Cold-start
+# bench to
 # the repository's GitHub Pages and keeps the one comment on the run's pull
 # request with every job's summary: jbhirsh/ci's reusable job-reports.yml
 # (its header says how). It runs when one of those workflows finishes
@@ -16,7 +17,7 @@ name: Job reports
 # in jbhirsh/ci, never in an app.
 on:
   workflow_run:
-    workflows: [CI, E2E, Deployment Smoke Test, Visual regression, Cold-start bench]
+    workflows: [CI, E2E, Deployment Smoke Test, Visual regression, Visual shots, Cold-start bench]
     types: [completed]
 
 permissions: {}

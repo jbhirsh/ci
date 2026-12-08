@@ -1,0 +1,44 @@
+name: Visual review
+
+# Visual review (ci#64) after a screenshot run: when Visual shots or the GIF bot
+# finishes, each PR's screenshots are compared with main's, the `Visual
+# changes` status is set and the before/after table goes into the PR's
+# description. Runs from the default branch's copy of this file, on events
+# GitHub starts there, so a PR can't change it, and never checks out or runs
+# a PR's code. Several workflows are named PR (the description, revision and
+# screens checks, the GIFs), so the job runs only for the GIF bot's runs
+# (pr-gif.yml) of those, and never for its own kind: a run of this workflow
+# is named Visual review, so it can't wake itself.
+#
+# A run here belongs to main, so it shows no row on a PR; the row a PR shows
+# is pr-screens.yml's "PR / Screens Check". Both run the same action, and
+# take turns on a PR's description.
+#
+# This is the canonical copy every app holds (sync/manifest.json); change it
+# in jbhirsh/ci, never in an app.
+on:
+  workflow_run:
+    workflows: [Visual shots, PR]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  screens:
+    name: Screens Check
+    if: github.event.workflow_run.name != 'PR' || contains(github.event.workflow_run.path, '/pr-gif.yml')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      actions: read
+      contents: read
+      statuses: write
+      pull-requests: write
+      issues: write
+    concurrency:
+      group: visual-review-${{ github.repository }}-${{ github.event.workflow_run.pull_requests[0].number || github.event.workflow_run.id }}
+      cancel-in-progress: false
+    steps:
+      - uses: jbhirsh/ci/visual-review/all@main
+        with:
+          upload-token: ${{ secrets.BOT_PR_TOKEN }}
