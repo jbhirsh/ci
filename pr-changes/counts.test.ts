@@ -188,3 +188,49 @@ describe('the index', () => {
     expect(indexText(new Map([[SHA, LINK]]))).not.toMatch(/<!-- \/?[a-z][a-z0-9-]*:[^\s<>]+ -->/);
   });
 });
+
+describe('the index, read and written', () => {
+  const id = (n: number) => `${String(n).repeat(8)}-1111-1111-1111-${String(n).repeat(12)}`;
+  const sha = (c: string) => c.repeat(64);
+
+  it('writes its entries in hash order, however they came', () => {
+    const links = new Map([
+      [sha('b'), `https://github.com/user-attachments/assets/${id(2)}`],
+      [sha('a'), `https://github.com/user-attachments/assets/${id(1)}`],
+      [sha('c'), `https://github.com/user-attachments/assets/${id(3)}`],
+    ]);
+    expect(indexText(links)).toBe(
+      `<!-- ${sha('a')}=${id(1)} ${sha('b')}=${id(2)} ${sha('c')}=${id(3)} -->`,
+    );
+  });
+
+  it('reads the left mark only inside the index block', () => {
+    const outside = `<!-- left=7 -->\n${blocks.write('', 'index', indexText(new Map()))}`;
+    expect(readLeft(outside)).toBe(0);
+    const inside = `<!-- left=7 -->\n${blocks.write('', 'index', '<!-- left=3 -->')}`;
+    expect(readLeft(inside)).toBe(3);
+  });
+
+  it('reads an entry only with a whole link id, and only inside the index block', () => {
+    const entry = `${sha('a')}=${id(1)}`;
+    expect(
+      readIndex(`<!-- ${entry} -->\n${blocks.write('', 'index', `<!-- ${sha('b')}=${id(2)} -->`)}`)
+        .size,
+    ).toBe(1);
+    expect(readIndex(blocks.write('', 'index', `<!-- ${sha('a')}=${id(1)}0 -->`)).size).toBe(0);
+  });
+});
+
+describe('indexText order', () => {
+  it('lists links in hash order, however they were given', () => {
+    const shas = ['d', 'c', 'b', 'a', 'e'].map((c) => c.repeat(64));
+    const link = (id: string) => `https://github.com/user-attachments/assets/${id}`;
+    const text = (list: string[]) =>
+      indexText(new Map(list.map((sha, i) => [sha, link(String(i))])));
+    const sorted = [...shas].sort();
+    const out = text(shas);
+    const positions = sorted.map((sha) => out.indexOf(sha));
+    expect(positions).toEqual([...positions].sort((x, y) => x - y));
+    expect(positions.every((p) => p >= 0)).toBe(true);
+  });
+});

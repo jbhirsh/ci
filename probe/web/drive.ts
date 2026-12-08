@@ -117,8 +117,8 @@ export function setsBypassCookie(
   target: string,
 ): boolean {
   const cookie = response.headersArray().some(({ name }) => name.toLowerCase() === 'set-cookie');
-  const location = response.headers()['location'];
-  if (!location) return cookie;
+  // No location reads as '', which resolves to the target itself.
+  const location = response.headers()['location'] ?? '';
   let to: URL;
   try {
     to = new URL(location, target);
@@ -310,8 +310,8 @@ export async function drive({
     // With coldFirst, on the first page's first load: the named request,
     // the requests held until its wait ends, and that end.
     const named =
-      first && page === settings.pages[0] && settings.coldFirst !== undefined
-        ? (requests.get(settings.coldFirst) as RequestSpec)
+      first && page === settings.pages[0]
+        ? (requests.get(settings.coldFirst as string) ?? null)
         : null;
     const holding = new Set<Request>();
     // Whether the named request's wait has ended: from then on, nothing is

@@ -47,11 +47,7 @@ function readValue(text: string, at: { i: number }): ObjectAt | null {
   if (char === '{') return readObject(text, at);
   if (char === '[') {
     at.i++;
-    skip(text, at);
-    if (text[at.i] === ']') {
-      at.i++;
-      return null;
-    }
+    // An empty array is read as one element that is nothing, then the bracket.
     for (;;) {
       readValue(text, at);
       skip(text, at);
@@ -104,7 +100,7 @@ function readObject(text: string, at: { i: number }): ObjectAt {
 }
 
 function skip(text: string, at: { i: number }) {
-  while (at.i < text.length && /\s/.test(text[at.i])) at.i++;
+  while (/\s/.test(text[at.i])) at.i++;
 }
 
 /**
@@ -204,8 +200,9 @@ export async function formatSettings(text: string, root: string): Promise<string
 function objectOf(text: string): Record<string, unknown> | null {
   try {
     const value: unknown = JSON.parse(text.trim() === '' ? '{}' : text);
-    return typeof value === 'object' && value !== null && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
+    // `null` is an object to typeof, and is the null this returns for it.
+    return typeof value === 'object' && !Array.isArray(value)
+      ? (value as Record<string, unknown> | null)
       : null;
   } catch {
     return null;
@@ -250,7 +247,7 @@ export function settingsProblems(before: string, after: string, companions: Comp
   const { removed, added } = lineDiff(before, after);
   const gained = new Set(added);
   for (const line of removed) {
-    if (line.trim() === '' && before.trim() === '') continue;
+    if (before.trim() === '') continue;
     if (!gained.has(`${line},`)) {
       problems.push(
         `${SETTINGS_FILE} in the sync PR removes or rewrites the line ${JSON.stringify(line)}`,

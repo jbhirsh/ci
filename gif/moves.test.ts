@@ -192,6 +192,18 @@ describe('swipe', () => {
     expect(full.at(-1) ?? 0).toBeGreaterThan(20);
   });
 
+  it('moves down and up as well as sideways, in a straight line', async () => {
+    const { page, sent } = fakePage();
+    await play(glide(page, { x: 100, y: 100 }, 0));
+    await play(swipe(page, { x: 100, y: 100 }, { x: 100, y: 400 }, 160));
+    const moves = sent.filter((s) => s.what === 'touch move');
+    expect(moves.length).toBeGreaterThan(5);
+    const ys = moves.map((m) => Number(m.y));
+    expect(ys).toEqual([...ys].sort((a, b) => a - b));
+    expect(ys[0]).toBeGreaterThanOrEqual(100);
+    expect(ys.at(-1)).toBe(400);
+  });
+
   it('starts the next move where it lifted', async () => {
     const { page, sent } = fakePage();
     await play(swipe(page, { x: 330, y: 500 }, { x: 70, y: 500 }, 100));
@@ -307,6 +319,78 @@ describe('touchStep', () => {
     ]);
     // A move can be claimed, as a swipe that stops the page scrolling does.
     expect(prevented).toBe(true);
+  });
+
+  it('sends each event as a cancelable, composed one that bubbles, with the touch’s own pointer', () => {
+    const el = document.createElement('div');
+    document.body.append(el);
+    vi.stubGlobal('scrollX', 30);
+    vi.stubGlobal('scrollY', 70);
+    const seen: Record<string, Record<string, unknown>> = {};
+    const note = (event: Event) => {
+      type Touches = { pageX: number; pageY: number }[];
+      const e = event as Event & {
+        pointerId?: number;
+        isPrimary?: boolean;
+        button?: number;
+        buttons?: number;
+        pressure?: number;
+        touches?: Touches;
+        changedTouches?: Touches;
+        targetTouches?: Touches;
+      };
+      seen[e.type] = {
+        // Heard on the document: it bubbled up there.
+        bubbled: e.currentTarget === document,
+        cancelable: e.cancelable,
+        composed: e.composed,
+        pointerId: e.pointerId,
+        isPrimary: e.isPrimary,
+        button: e.button,
+        buttons: e.buttons,
+        pressure: e.pressure,
+        page: e.touches?.[0] ? [e.touches[0].pageX, e.touches[0].pageY] : undefined,
+        changedPage: e.changedTouches?.[0]
+          ? [e.changedTouches[0].pageX, e.changedTouches[0].pageY]
+          : undefined,
+        targetTouches: e.targetTouches?.length,
+      };
+    };
+    const types = [
+      'pointerdown',
+      'pointermove',
+      'pointerup',
+      'touchstart',
+      'touchmove',
+      'touchend',
+    ];
+    for (const type of types) document.addEventListener(type, note);
+    under = el;
+    try {
+      touchStep({ type: 'start', at: { x: 5, y: 6 } });
+      touchStep({ type: 'move', at: { x: 7, y: 8 } });
+      touchStep({ type: 'end', at: { x: 9, y: 10 } });
+    } finally {
+      for (const type of types) document.removeEventListener(type, note);
+      el.remove();
+      vi.unstubAllGlobals();
+    }
+    const pointer = {
+      bubbled: true,
+      cancelable: true,
+      composed: true,
+      pointerId: 2,
+      isPrimary: true,
+    };
+    expect(seen.pointerdown).toMatchObject({ ...pointer, button: 0, buttons: 1, pressure: 0.5 });
+    expect(seen.pointermove).toMatchObject({ ...pointer, button: -1, buttons: 1, pressure: 0.5 });
+    expect(seen.pointerup).toMatchObject({ ...pointer, button: 0, buttons: 0, pressure: 0 });
+    for (const type of ['touchstart', 'touchmove', 'touchend']) {
+      expect(seen[type]).toMatchObject({ bubbled: true, cancelable: true, composed: true });
+    }
+    expect(seen.touchstart).toMatchObject({ page: [35, 76], targetTouches: 1 });
+    expect(seen.touchmove).toMatchObject({ page: [37, 78], targetTouches: 1 });
+    expect(seen.touchend).toMatchObject({ changedPage: [39, 80], targetTouches: 0 });
   });
 
   it('touches the page itself where nothing is under the finger, and does nothing for a touch never started', () => {

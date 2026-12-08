@@ -171,3 +171,50 @@ describe('scenarioName', () => {
     expect(scenarioName('a\\b\\c.ts', 3)).toBe('c');
   });
 });
+
+describe('parseOptions, on names that only look right', () => {
+  it('keeps the parser’s own error as the cause of the one it throws', () => {
+    let error: unknown;
+    try {
+      parseOptions(['a.ts', '--colour'], { settings });
+    } catch (e) {
+      error = e;
+    }
+    expect((error as Error).cause).toBeInstanceOf(Error);
+    expect(((error as Error).cause as Error).message).toContain("Unknown option '--colour'");
+  });
+
+  it('takes a --dir with dots in it, and only a name made of nothing but dots is refused', () => {
+    expect(parseOptions(['a.ts', '--dir', 'v1..'], { settings }).dir).toBe('v1..');
+    expect(parseOptions(['a.ts', '--dir', '.hidden'], { settings }).dir).toBe('.hidden');
+    expect(parseOptions(['a.ts', '--dir', '..a'], { settings }).dir).toBe('..a');
+    expect(() => parseOptions(['a.ts', '--dir', '...'], { settings })).toThrow(
+      '--dir is one folder name',
+    );
+  });
+
+  it.each([['a b/c'], ['a/b c'], ['a/b/c'], ['a/'], ['/b'], ['x y/z']])(
+    'turns away --repo %j',
+    (repo) => {
+      expect(() => parseOptions(['a.ts', '--repo', repo], { settings })).toThrow(
+        '--repo must be owner/name',
+      );
+    },
+  );
+
+  it('takes --repo as owner/name with dots and dashes', () => {
+    expect(parseOptions(['a.ts', '--repo', 'o-w.n/na_me.x'], { settings }).repo).toBe(
+      'o-w.n/na_me.x',
+    );
+  });
+});
+
+describe('scenarioName, on paths that look like more than a name', () => {
+  it('takes off only the last extension, and every folder before the file', () => {
+    expect(scenarioName('/x/my.scenario.ts', undefined)).toBe('my.scenario');
+    expect(scenarioName('dir.d/a.b.c.ts', undefined)).toBe('a.b.c');
+    // A line break in the path stops the folders from being read as one.
+    expect(scenarioName('x\ny/z.ts', undefined)).toBe('x\ny/z');
+    expect(scenarioName('noext', undefined)).toBe('noext');
+  });
+});

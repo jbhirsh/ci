@@ -10,7 +10,7 @@ export function isReason(text: string): boolean {
   const words = text
     .replace(/\b[0-9a-f]{40}\b/gi, ' ')
     .replace(/\bv?\d+(?:\.[\w-]+)*/g, ' ')
-    .split(/[^A-Za-z]+/)
+    .split(/[^A-Za-z]/)
     .filter((word) => word.length > 1);
   return words.length >= REASON_WORDS;
 }

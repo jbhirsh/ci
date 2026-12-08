@@ -56,6 +56,7 @@ describe('byteSizes', () => {
     expect(
       byteSizes([
         { t: 0, kind: 'resolve', url },
+        { t: 0, kind: 'resolve', url: pathToFileURL(path.join(dir, 'missing.js')).href },
         { t: 1, kind: 'load', url },
         { t: 2, kind: 'load', url },
         { t: 3, kind: 'load', url: 'node:fs' },

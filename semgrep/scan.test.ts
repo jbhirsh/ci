@@ -1,7 +1,9 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { runAsScript } from '../lib/test-script.ts';
 import { EXCLUDED_RULES, main, missingPaths, semgrepArgs, settings } from './scan.ts';
 import { cli, selftest } from './selftest.ts';
 
@@ -87,5 +89,37 @@ describe('cli', () => {
     expect(cli([app({})], (l) => lines.push(l))).toBe(0);
     expect(cli([app({ paths: ['gone'] })], (l) => lines.push(l))).toBe(1);
     expect(lines.at(-1)).toMatch(/^semgrep self-test failed: .*gone/);
+  });
+});
+
+describe('scan.ts, run in this process', () => {
+  const script = fileURLToPath(new URL('./scan.ts', import.meta.url));
+
+  /** A folder with a semgrep first on PATH that notes where it ran and with what, and exits `code`. */
+  function fakeSemgrep(code: number) {
+    const bin = mkdtempSync(path.join(tmpdir(), 'bin-'));
+    const log = path.join(bin, 'calls.log');
+    writeFileSync(
+      path.join(bin, 'semgrep'),
+      `#!/bin/sh\necho "$PWD $@" >> '${log}'\nexit ${code}\n`,
+    );
+    chmodSync(path.join(bin, 'semgrep'), 0o755);
+    return { bin, log };
+  }
+
+  it('runs semgrep in the app’s checkout, and exits with its code', async () => {
+    const { bin, log } = fakeSemgrep(3);
+    const root = app({ paths: ['src'] });
+    expect(await runAsScript(script, [], { PATH: bin, APP_ROOT: root })).toBe(3);
+    expect(readFileSync(log, 'utf8')).toBe(
+      `${root} ${semgrepArgs({ paths: ['src'] }).join(' ')}\n`,
+    );
+  });
+
+  it('fails for a semgrep that is not there, rather than passing for want of one', async () => {
+    const empty = mkdtempSync(path.join(tmpdir(), 'bin-'));
+    await expect(runAsScript(script, [], { PATH: empty, APP_ROOT: app({}) })).rejects.toThrow(
+      /ENOENT/,
+    );
   });
 });

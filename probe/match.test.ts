@@ -27,11 +27,15 @@ describe('sameOrigin', () => {
     expect(sameOrigin('https://app-abc.vercel.app.evil.example/x', TARGET)).toBe(false);
     expect(sameOrigin('https://o1.ingest.sentry.io/api', TARGET)).toBe(false);
     expect(sameOrigin('not a url', TARGET)).toBe(false);
+    expect(sameOrigin('https://app-abc.vercel.app/api', 'not a url')).toBe(false);
     expect(sameOrigin('data:text/plain,hi', 'data:text/plain,hi')).toBe(false);
   });
 });
 
 describe('operationOf', () => {
+  it.each(['null', '5', '"x"', '[1]', '', '{'])('finds no operation in the body %j', (body) => {
+    expect(operationOf('https://a/api/graphql', body)).toBeNull();
+  });
   it('reads operationName from the query string or the JSON body', () => {
     expect(operationOf('https://a/api/graphql?query=q&operationName=Games', null)).toBe('Games');
     expect(operationOf('https://a/api/graphql', '{"operationName":"Session"}')).toBe('Session');
@@ -52,6 +56,12 @@ describe('operationOf', () => {
     expect(operationOf('https://a/g', 'not json')).toBe(null);
     expect(operationOf('https://a/g', '[1]')).toBe(null);
     expect(operationOf('nope', null)).toBe(null);
+    // A body that is JSON but no object, or a query that is no string, names nothing.
+    expect(operationOf('https://a/g', 'null')).toBe(null);
+    expect(operationOf('https://a/g', '"query Foo { a }"')).toBe(null);
+    expect(operationOf('https://a/g', JSON.stringify({ query: ['query Foo { a }'] }))).toBe(null);
+    expect(operationOf('https://a/g', JSON.stringify({ query: 5 }))).toBe(null);
+    expect(operationOf('https://a/g', '')).toBe(null);
   });
 });
 

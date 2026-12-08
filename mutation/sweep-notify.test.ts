@@ -77,6 +77,20 @@ describe('main', () => {
   });
 });
 
+describe('payloads and defaults', () => {
+  it('posts the body as the comment, and fills missing variables with empty text', () => {
+    const calls: { args: string[]; input?: string }[] = [];
+    const call = (args: string[], input?: string) => {
+      calls.push({ args, input });
+      return args.includes('-X') ? '{"number":9}' : JSON.stringify([{ number: 2, title: TITLE }]);
+    };
+    expect(main({ RESULTS: '{"merge":"failure"}' }, call)).toBe('Reported on issue #2.');
+    expect(calls[0]!.args).toEqual(['api', 'repos//issues?state=open&per_page=100']);
+    expect(JSON.parse(calls[1]!.input!)).toEqual({ body: bodyFor(['merge'], '', '') });
+    expect(calls[1]!.input).toContain('mutation sweep of `` failed: [the run]()');
+  });
+});
+
 describe('gh', () => {
   const withStub = (script: string, run: () => void) => {
     const dir = mkdtempSync(path.join(tmpdir(), 'gh-'));
@@ -94,6 +108,12 @@ describe('gh', () => {
 
   it('returns what gh printed, passing its input on', () => {
     withStub('cat; echo " $1"', () => expect(gh(['api'], 'body')).toBe('body api\n'));
+  });
+
+  it('names only the first three arguments in its failure message', () => {
+    withStub('exit 1', () => {
+      expect(() => gh(['api', '-X', 'POST', 'secret-path'])).toThrow(/^gh api -X POST failed: /);
+    });
   });
 
   it("throws with gh's own message when it fails", () => {

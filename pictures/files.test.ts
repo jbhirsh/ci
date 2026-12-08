@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  mkdtempSync,
+  symlinkSync,
+  truncateSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -98,5 +106,18 @@ describe('checkFiles', () => {
     expect(() => checkFiles(dir, [named('text.gif')])).toThrow("text.gif isn't a GIF");
     expect(() => checkFiles(dir, [named('empty.png')])).toThrow("empty.png isn't a PNG");
     expect(() => checkFiles(dir, [named('short.png')])).toThrow("short.png isn't a PNG");
+  });
+});
+
+describe('checkFiles descriptors', () => {
+  it.skipIf(!existsSync('/proc/self/fd'))('leaves no file open, passing or refusing', () => {
+    const dir = folder({ 'a.png': PNG, 'b.png': 'not a png at all' });
+    const open = () => readdirSync('/proc/self/fd').length;
+    const before = open();
+    for (let i = 0; i < 20; i++) {
+      checkFiles(dir, [named('a.png')]);
+      expect(() => checkFiles(dir, [named('b.png')])).toThrow("isn't a PNG");
+    }
+    expect(open()).toBe(before);
   });
 });

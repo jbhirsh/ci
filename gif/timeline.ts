@@ -217,7 +217,6 @@ export function jpegSize(jpeg: Uint8Array): { width: number; height: number } | 
     }
     if (marker === 0xda || marker === 0xd9) return null;
     const length = view.getUint16(at + 2);
-    if (length < 2) return null;
     // SOF0-SOF15, but for DHT (c4), JPG (c8) and DAC (cc).
     const frame = marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker);
     if (frame) {

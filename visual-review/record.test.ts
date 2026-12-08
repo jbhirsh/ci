@@ -64,3 +64,24 @@ describe('outsideOwnBlocks', () => {
     expect(outsideOwnBlocks(torn)).toBe(torn);
   });
 });
+
+describe('parseRecord: only the block, and only real attachment ids', () => {
+  it('reads the block, not a record line written above it', () => {
+    const other = recordLine({ ...RECORD, run: 1 });
+    const body = blocks.write(`Goal.\n\n${other}\n`, BOT, `${recordLine(RECORD)}\ntable`);
+    expect(parseRecord(body)).toEqual(RECORD);
+    expect(parseRecord(blocks.write(`${other}\n`, BOT, 'table'))).toBeNull();
+  });
+
+  it('refuses an id that is too short or starts with a dash, though it reads as hex', () => {
+    for (const assets of [['abcdef1'], ['-abcdef12'], ['3f493072', 'abc']]) {
+      expect(parseRecord(blocks.write('', BOT, recordLine({ ...RECORD, assets })))).toBeNull();
+    }
+    expect(
+      parseRecord(blocks.write('', BOT, recordLine({ ...RECORD, assets: ['abcdef12'] }))),
+    ).toEqual({
+      ...RECORD,
+      assets: ['abcdef12'],
+    });
+  });
+});

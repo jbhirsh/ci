@@ -511,7 +511,8 @@ export function guard({
     if (file.sha !== blobSha(want))
       problems.push(`${file.filename} is not byte-identical to its source`);
     const now = modeAt(api, repo, head, file.filename);
-    const before = file.status === 'added' ? null : modeAt(api, repo, base, file.filename);
+    // An added file is not at the base: its mode there is null.
+    const before = modeAt(api, repo, base, file.filename);
     if (now !== (before ?? '100644') || !PLAIN.has(String(now))) {
       problems.push(`${file.filename} has mode ${now}, not ${before ?? '100644'} (a plain file)`);
     }
@@ -964,7 +965,7 @@ export function publish(
       companions,
     });
     if (problems.length > 0) {
-      if (!fresh && pull?.auto_merge) autoMergeOff(graphql, pull);
+      if (!fresh && (pull as Pull).auto_merge) autoMergeOff(graphql, pull as Pull);
       throw new Error(
         `${app}: the guard refused ${BRANCH} at ${head.slice(0, 7)}; auto-merge is off:\n  - ${problems.join('\n  - ')}`,
       );
@@ -1033,7 +1034,7 @@ export function publish(
               statuses: { context: string; state: string }[];
             }
           ).statuses,
-      mergeable: fresh ? null : (pull?.mergeable_state ?? null),
+      mergeable: fresh ? null : (current.mergeable_state ?? null),
       ruleTypes: rules.types,
     });
     if (causes.length > 0) {
@@ -1112,7 +1113,7 @@ function readSettingsAt(api: Api, repo: string, ref: string) {
 /**
  * GitHub's GraphQL API through gh (GH_TOKEN from the environment).
  */
-function ghGraphql(query: string, variables: Record<string, unknown>): unknown {
+export function ghGraphql(query: string, variables: Record<string, unknown>): unknown {
   const out = execFileSync('gh', ['api', 'graphql', '--input', '-'], {
     input: JSON.stringify({ query, variables }),
     encoding: 'utf8',

@@ -45,10 +45,35 @@ describe('pages', () => {
   });
 });
 
+describe('pages and newest, at their edges', () => {
+  it('stops at PAGES with no one to tell', () => {
+    const full = Array.from({ length: 100 }, (_, i) => i);
+    expect(pages(() => full, 'x')).toHaveLength(PAGES * 100);
+  });
+
+  it('takes the later of two with the same id', () => {
+    const a = { id: 3, name: 'earlier' };
+    const b = { id: 3, name: 'later' };
+    expect(newest([a, b])).toBe(b);
+    expect(newest([b, a])).toBe(a);
+  });
+});
+
 describe('newest', () => {
   it('takes the highest id', () => {
     expect(newest([{ id: 2 }, { id: 9 }, { id: 4 }])).toEqual({ id: 9 });
     expect(newest([])).toBeUndefined();
+  });
+});
+
+describe('statusFrom, on a status with no creator', () => {
+  it('passes over a status whose account is missing or null', () => {
+    const list = [
+      { id: 1, context: 'V', state: 'success', description: 'no creator field' },
+      { id: 2, context: 'V', state: 'success', description: 'null creator', creator: null },
+      { id: 3, context: 'V', state: 'success', description: 'no login', creator: {} },
+    ];
+    expect(statusFrom(() => list, 'a/b', 'sha', 'V')).toBeNull();
   });
 });
 
@@ -103,7 +128,14 @@ describe('prTarget', () => {
     [{ GITHUB_REPOSITORY: 'a/b', NUMBER: '0' }],
     [{ GITHUB_REPOSITORY: 'a/b', NUMBER: '1.5' }],
     [{ GITHUB_REPOSITORY: 'a b/c', NUMBER: '1' }],
+    [{ GITHUB_REPOSITORY: 'a/b c', NUMBER: '1' }],
+    [{ GITHUB_REPOSITORY: 'a/b/c', NUMBER: '1' }],
+    [{ GITHUB_REPOSITORY: 'a/b', NUMBER: '-1' }],
   ])('refuses %j', (env) => {
     expect(() => prTarget(env)).toThrow('GITHUB_REPOSITORY and NUMBER');
+  });
+
+  it('takes the first pull request', () => {
+    expect(prTarget({ GITHUB_REPOSITORY: 'a/b', NUMBER: '1' }).number).toBe(1);
   });
 });

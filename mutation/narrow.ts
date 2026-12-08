@@ -53,13 +53,8 @@ export function staysPut(before: string, now: string): (end: number) => boolean 
   const text = now.replace(/\r\n/g, '\n');
   const current = text.split('\n');
   let unchanged = 0;
-  while (
-    unchanged < old.length &&
-    unchanged < current.length &&
-    old[unchanged] === current[unchanged]
-  ) {
-    unchanged++;
-  }
+  // A line past the end of `current` reads as undefined, never equal to one of `old`.
+  while (unchanged < old.length && old[unchanged] === current[unchanged]) unchanged++;
   return (end) =>
     end >= 1 && end <= unchanged && text.indexOf(old.slice(0, end).join('\n'), 1) === -1;
 }

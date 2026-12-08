@@ -80,7 +80,7 @@ export function appFacts(root: string): AppFacts {
  * @param facts
  */
 export function commandProblem(part: string, facts: AppFacts): string | null {
-  const words = part.trim().split(/\s+/).filter(Boolean);
+  const words = part.trim().split(/\s+/);
   const [tool = '', ...rest] = words;
   const args = rest.filter((word) => !word.startsWith('-'));
   if (tool === 'git' || tool === 'test') return null;

@@ -1,4 +1,6 @@
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { runAsScript, stepOutputs } from '../lib/test-script.ts';
 import { REVIEW_LABEL, skipFromEnv, skipsReview } from './draft.ts';
 
 describe('skipsReview', () => {
@@ -41,5 +43,21 @@ describe('skipFromEnv', () => {
   });
   it('reviews a ready PR when the event is missing', () => {
     expect(skipFromEnv({})).toBe(false);
+  });
+});
+
+describe('draft.ts as a script', () => {
+  it('writes the skip output for the step’s environment', async () => {
+    const file = fileURLToPath(new URL('./draft.ts', import.meta.url));
+    const out = stepOutputs();
+    await runAsScript(file, [], { GITHUB_OUTPUT: out.file, DRAFT: 'true', EVENT_ACTION: 'opened' });
+    expect(out.read()).toEqual({ skip: 'true' });
+    const live = stepOutputs();
+    await runAsScript(file, [], {
+      GITHUB_OUTPUT: live.file,
+      DRAFT: 'false',
+      EVENT_ACTION: 'opened',
+    });
+    expect(live.read()).toEqual({ skip: 'false' });
   });
 });

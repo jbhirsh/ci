@@ -60,6 +60,50 @@ describe('parseInputs', () => {
   });
 });
 
+describe('parseInputs, padded and malformed values', () => {
+  it('trims the repo, the artifact and the numbers', () => {
+    expect(
+      parseInputs({
+        ...env,
+        REPO: ' jbhirsh/sift ',
+        ARTIFACT: ' ios-screenshots ',
+        TARGET: ' 222 ',
+        HOST_PR: '\t240\n',
+        RUN_ID: ' 7 ',
+      }),
+    ).toMatchObject({
+      repo: 'jbhirsh/sift',
+      artifact: 'ios-screenshots',
+      target: '222',
+      hostPr: '240',
+      runId: '7',
+    });
+  });
+
+  it.each(['jbhirsh/sift extra', 'x jbhirsh/sift', 'jbhirsh/sift/more', 'a/b\nc'])(
+    'refuses REPO %j, showing it',
+    (repo) => {
+      expect(() => parseInputs({ ...env, REPO: repo })).toThrow(`not "${repo}"`);
+    },
+  );
+
+  it.each(['ios screenshots', 'ios/screenshots', '-ios', 'ios\nx'])(
+    'refuses ARTIFACT %j, showing it',
+    (artifact) => {
+      expect(() => parseInputs({ ...env, ARTIFACT: artifact })).toThrow(`not "${artifact}"`);
+    },
+  );
+
+  it('shows what it was given, or nothing, in each refusal', () => {
+    expect(() => parseInputs({ ...env, TARGET: '12a' })).toThrow('not "12a"');
+    expect(() => parseInputs({ ...env, TARGET: undefined })).toThrow('not ""');
+    expect(() => parseInputs({ ...env, REPO: undefined })).toThrow('not ""');
+    expect(() => parseInputs({ ...env, ARTIFACT: undefined })).toThrow('not ""');
+    expect(() => parseInputs({ ...env, BLOCK: 'a b' })).toThrow('not "a b"');
+    expect(() => parseInputs({ ...env, BLOCK: undefined })).toThrow('not ""');
+  });
+});
+
 describe('parseFiles', () => {
   it('passes blank lines over and takes the name for a missing caption', () => {
     expect(parseFiles('\n  a.png  \n\r\nb/c.jpg |  \nd.gif | Has | bars\n')).toEqual([

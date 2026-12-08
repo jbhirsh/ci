@@ -116,4 +116,17 @@ describe('table', () => {
       table(results([{ name: 'a|b', phase: '<x>', start: 'warm', ms: 1 }]), { title: 'Probe' }),
     ).toContain('| a\\|b | &lt;x&gt; | not seen this run | 1ms |');
   });
+
+  it('leaves out the where line and the notes when it has none', () => {
+    const out = table({ ...results(warm5('games', 'total', 12)), target: '', environment: '' });
+    expect(out.startsWith('### Performance probe\n\n| Request')).toBe(true);
+    expect(out.endsWith('|\n')).toBe(true);
+    expect(out).not.toContain('- ');
+  });
+
+  it('names the target and environment together', () => {
+    expect(table(results([]))).toContain(
+      '### Performance probe\n\nhttps://board-games-abc.vercel.app/, preview\n\n',
+    );
+  });
 });

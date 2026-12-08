@@ -128,4 +128,24 @@ describe('checkFfmpeg', () => {
     exec.mockReturnValueOnce(' ... scale  V->V\n');
     expect(() => checkFfmpeg(true)).toThrow('no drawtext filter');
   });
+
+  it('lists the filters as text with only stdout piped, and keeps the cause of a failure', () => {
+    exec.mockClear();
+    exec.mockReturnValueOnce(' T.C drawtext   V->V  Draw text\n');
+    checkFfmpeg(true);
+    expect(exec).toHaveBeenCalledWith('ffmpeg', ['-hide_banner', '-filters'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    const cause = new Error('ENOENT');
+    exec.mockImplementationOnce(() => {
+      throw cause;
+    });
+    expect.assertions(2);
+    try {
+      checkFfmpeg(false);
+    } catch (error) {
+      expect((error as Error).cause).toBe(cause);
+    }
+  });
 });

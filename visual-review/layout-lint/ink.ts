@@ -26,7 +26,7 @@ export function inkBox(image: Image, region: Box, inset = 0): Box | null {
   const at = (x: number, y: number) => (y * image.width + x) * 4;
   // the background is the corner pixel, or with an inset (a control's own fill, whose rounded corner
   // is outside the fill) the pixel at the middle of the left edge
-  const o = inset > 0 ? at(x0, Math.min(y1 - 1, Math.floor((y0 + y1) / 2))) : at(x0, y0);
+  const o = inset > 0 ? at(x0, Math.floor((y0 + y1) / 2)) : at(x0, y0);
   const [br, bg, bb] = [image.data[o], image.data[o + 1], image.data[o + 2]];
   let left = Infinity;
   let right = -1;

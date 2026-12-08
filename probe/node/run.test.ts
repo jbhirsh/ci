@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parseResults } from '../results.ts';
 import { childEnv, importNotes, medianRows, run } from './run.ts';
 import type { Measurement } from '../results.ts';
@@ -247,5 +247,127 @@ describe('importNotes', () => {
       'import: api/graphql.js 12ms (1 file, 4 KB)',
       "import: no module's (garbage collection, the profiler's own, Node before the first hook) 80ms",
     ]);
+  });
+});
+
+describe('run, on the edges of what it reads and reports', () => {
+  /** The sibling's own, in the load-only runs only: the profiler's flag. */
+  const PROFILING = "process.execArgv.some((a) => a.startsWith('--cpu-prof'))";
+
+  it('takes a 299 as an answer, discards only the first run, reports to the summary and the log, and leaves out its own hooks', async () => {
+    const root = app(
+      `appendFileSync(process.env.COUNT, 'x');
+  const n = readFileSync(process.env.COUNT, 'utf8').length;
+  res.statusCode = 299;
+  res.setHeader('Server-Timing', 'cold, total;dur=' + n * 100);
+  res.end('ok');`,
+      { env: ['COUNT'] },
+      "import { readFileSync } from 'node:fs';\nconsole.log('hello before listening');",
+    );
+    const count = path.join(root, 'count.txt');
+    writeFileSync(count, '');
+    const summaryFile = path.join(root, 'summary.md');
+    vi.stubEnv('GITHUB_STEP_SUMMARY', summaryFile);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const { code, results } = await probe(root, { COUNT: count });
+      expect(code).toBe(0);
+      expect(error).not.toHaveBeenCalled();
+      // Runs 2 to 10 are kept: the median of 200..1000 is 600, not 550 (all ten) or 100 (the first).
+      expect(results.measurements.find((m) => m.phase === 'total')?.ms).toBe(600);
+      expect(readFileSync(summaryFile, 'utf8')).toContain('### Performance probe, node');
+      const imports = results.notes.filter((n) => n.startsWith('import: '));
+      expect(imports.length).toBeGreaterThan(0);
+      for (const note of imports) expect(note).not.toMatch(/load\.ts|server\.ts|probe\/node/);
+    } finally {
+      error.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('says what an error annotation names, to the log', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const { code } = await probe(app(`res.statusCode = 300; ${ANSWER}`));
+      expect(code).toBe(1);
+      expect(error).toHaveBeenCalledTimes(1);
+      expect(error).toHaveBeenCalledWith('::error title=Performance probe::Games: answered 300');
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it("gives the server's last lines without its stack frames or Node's version line", async () => {
+    const { results } = await probe(
+      app(
+        `console.error('boom\\n    at somewhere (x.js:1:1)\\nNode.js v99'); res.statusCode = 500; ${ANSWER}`,
+      ),
+    );
+    expect(results.notes).toEqual(['measuring broke: Games: answered 500: boom']);
+  });
+
+  it('says a request failed when the server drops it, and the server problem when it died', async () => {
+    const dropped = await probe(app('req.socket.destroy();'));
+    expect(dropped.results.notes).toEqual([
+      'measuring broke: Games: the request failed: socket hang up',
+    ]);
+    const late = await probe(app(`${ANSWER}\n  throw new Error('late');`));
+    expect(late.results.notes).toHaveLength(1);
+    expect(late.results.notes[0]).toMatch(
+      /^measuring broke: Games: the server exited with code 1: Error: late$/,
+    );
+  });
+
+  it('stops at the first load-only run that fails, and says why', async () => {
+    const { code, results } = await probe(
+      app(ANSWER, {}, `if (${PROFILING}) throw new Error('profiled only');`),
+    );
+    expect(code).toBe(1);
+    const broke = results.notes.filter((n) => n.startsWith('measuring broke: '));
+    expect(broke).toHaveLength(1);
+    expect(broke[0]).toMatch(
+      /^measuring broke: a load-only run exited with code 1: .*profiled only/,
+    );
+    expect(results.notes.some((n) => n.startsWith('import: '))).toBe(false);
+  });
+
+  it('says so when a load-only run leaves no profile or log', async () => {
+    const { code, results } = await probe(
+      app(ANSWER, {}, `if (${PROFILING}) process.reallyExit(0);`),
+    );
+    expect(code).toBe(1);
+    expect(results.notes.filter((n) => n.startsWith('measuring broke: '))).toEqual([
+      'measuring broke: a load-only run left no profile or log to read',
+    ]);
+  });
+});
+
+describe('importNotes sizes, at their thresholds', () => {
+  it.each([
+    [1023, '1023 B'],
+    [1024, '1 KB'],
+    [1024 * 1024 - 1, '1024 KB'],
+    [1024 * 1024, '1.0 MB'],
+  ])('writes %d bytes as %s', (bytes, written) => {
+    const notes = importNotes({
+      rows: [{ name: 'm', ms: 1, files: 2, bytes }],
+      unowned: 0,
+      loadMs: 5,
+    });
+    expect(notes[1]).toBe(`import: m 1ms (2 files, ${written})`);
+  });
+});
+
+describe('medianRows, on labels', () => {
+  it('takes the first label there is, from whichever run has it, and none when none has', () => {
+    const row = (label?: string): Measurement => ({
+      name: 'Games',
+      phase: 'f',
+      start: 'cold',
+      ms: 1,
+      ...(label === undefined ? {} : { label }),
+    });
+    expect(medianRows([[row()], [row('Query.games')]])).toStrictEqual([row('Query.games')]);
+    expect(medianRows([[row()], [row()]])).toStrictEqual([row()]);
   });
 });

@@ -10,7 +10,8 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { importOnly, runAsScript } from '../lib/test-script.ts';
 import { BRANCH, TRIES, addRun, indexPage, prune, publish, runsIn } from './publish.ts';
 import type { Run } from './publish.ts';
 
@@ -37,6 +38,19 @@ function downloads(artifacts: Record<string, string | null>) {
     if (html !== null) writeFileSync(path.join(dir, name, 'report.html'), html);
   }
   return dir;
+}
+
+/**
+ * The run, with the creation time its facts name set to `at`.
+ */
+function runCreated(run: Run, at: number): Run {
+  return (args, cwd, env) =>
+    args[0] === 'gh' && args[1] === 'api'
+      ? JSON.stringify({
+          ...JSON.parse(run(args, cwd, env)),
+          created_at: new Date(at).toISOString(),
+        })
+      : run(args, cwd, env);
 }
 
 /**
@@ -90,6 +104,18 @@ describe('prune', () => {
     expect(prune(site, 30, NOW).sort()).toEqual(['1', '3']);
     expect(readdirSync(path.join(site, 'runs'))).toEqual(['2']);
     expect(prune(temp(), 30, NOW)).toEqual([]);
+  });
+});
+
+describe('prune, at the edge of the days kept', () => {
+  it('keeps a run exactly the days old, deleting its folder with what is in it only past that', () => {
+    const site = temp();
+    const day = 86_400_000;
+    const at = (ms: number) => new Date(NOW - ms).toISOString();
+    addRun(site, downloads({ 'job-summary-a': 'x' }), meta(1, at(30 * day)));
+    addRun(site, downloads({ 'job-summary-a': 'x' }), meta(2, at(30 * day + 1000)));
+    expect(prune(site, 30, NOW)).toEqual(['2']);
+    expect(readdirSync(path.join(site, 'runs'))).toEqual(['1']);
   });
 });
 
@@ -230,6 +256,7 @@ describe('publish', () => {
   it('publishes nothing for a run with no reports', () => {
     const none = setup({}, { noArtifacts: true });
     expect(publish(none.env, none.run, NOW)).toBe('Run 77 has no job reports.');
+    expect(none.calls.some((args) => args[1] === 'api')).toBe(false);
     const empty = setup({ 'job-summary-check': null });
     expect(publish(empty.env, empty.run, NOW)).toBe('Run 77 has no job reports.');
     expect(existsSync(path.join(empty.env.REMOTE, 'refs/heads', BRANCH))).toBe(false);
@@ -239,5 +266,186 @@ describe('publish', () => {
     expect(() => publish({ RUN_ID: 'x', GITHUB_REPOSITORY: 'a/b' })).toThrow(
       'GITHUB_REPOSITORY and RUN_ID are needed',
     );
+    for (const RUN_ID of ['12x', 'x12', '1 2', '', undefined]) {
+      expect(() => publish({ RUN_ID, GITHUB_REPOSITORY: 'a/b' })).toThrow(
+        'GITHUB_REPOSITORY and RUN_ID are needed',
+      );
+    }
+    expect(() => publish({ RUN_ID: '12', GITHUB_REPOSITORY: '' })).toThrow(
+      'GITHUB_REPOSITORY and RUN_ID are needed',
+    );
+  });
+
+  it('gives git its token through the environment, as the header GitHub reads', () => {
+    const s = setup({ 'job-summary-check': 'x' });
+    publish(s.env, s.run, NOW);
+    const header = `AUTHORIZATION: basic ${Buffer.from('x-access-token:token').toString('base64')}`;
+    expect(s.envs.filter((e) => e.GIT_CONFIG_VALUE_0 !== undefined)).not.toHaveLength(0);
+    for (const e of s.envs.filter((e) => e.GIT_CONFIG_VALUE_0 !== undefined)) {
+      expect(e).toEqual({
+        GIT_CONFIG_COUNT: '1',
+        GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader',
+        GIT_CONFIG_VALUE_0: header,
+      });
+    }
+  });
+
+  it('records the run’s branch, or none for one with no branch', () => {
+    const branchOf = (s: ReturnType<typeof setup>, run: Run) => {
+      publish(s.env, run, NOW);
+      const meta = execFileSync(
+        'git',
+        ['-C', s.env.REMOTE, 'show', `${BRANCH}:runs/77/meta.json`],
+        {
+          encoding: 'utf8',
+        },
+      );
+      return JSON.parse(meta).branch;
+    };
+    const named = setup({ 'job-summary-check': 'x' });
+    expect(branchOf(named, named.run)).toBe('feat');
+    const bare = setup({ 'job-summary-check': 'x' });
+    const none: Run = (args, cwd, env) =>
+      args[0] === 'gh' && args[1] === 'api'
+        ? JSON.stringify({
+            run_number: 77,
+            name: 'CI',
+            head_branch: null,
+            head_sha: 'abcdef1234',
+            created_at: '2026-10-29T11:00:00Z',
+            html_url: 'https://gh/run/77',
+          })
+        : bare.run(args, cwd, env);
+    expect(branchOf(bare, none)).toBe('');
+  });
+
+  it('makes the folder the artifacts are downloaded into, and leaves no working folder behind', () => {
+    const s = setup({ 'job-summary-check': 'x' });
+    let existed = false;
+    const spy: Run = (args, cwd, env) => {
+      if (args[0] === 'gh' && args[1] === 'run')
+        existed = existsSync(args[args.indexOf('--dir') + 1]);
+      return s.run(args, cwd, env);
+    };
+    publish(s.env, spy, NOW);
+    expect(existed).toBe(true);
+    const left = () => readdirSync(tmpdir()).filter((f) => f.startsWith('job-reports-'));
+    expect(left()).toEqual([]);
+    const stuck = setup({ 'job-summary-check': 'x' }, { failPushes: TRIES + 3, fakeGit: true });
+    expect(() => publish(stuck.env, stuck.run, NOW)).toThrow('stale info');
+    expect(left()).toEqual([]);
+    const none = setup({}, { noArtifacts: true });
+    publish(none.env, none.run, NOW);
+    expect(left()).toEqual([]);
+  });
+
+  it('is not undone by its working folder going before it is cleaned up', () => {
+    const s = setup({ 'job-summary-check': 'x' });
+    const spy: Run = (args, cwd, env) => {
+      const out = s.run(args, cwd, env);
+      if (args.includes('push') && cwd) rmSync(path.dirname(cwd), { recursive: true });
+      return out;
+    };
+    expect(publish(s.env, spy, NOW)).toContain('Published 1 report');
+  });
+
+  it('adds the jobs in name order', () => {
+    const s = setup({
+      'job-summary-z': 'z',
+      'job-summary-m': 'm',
+      'job-summary-a': 'a',
+      'job-summary-q': 'q',
+    });
+    expect(publish(s.env, s.run, NOW)).toContain('a, m, q, z');
+  });
+
+  it('prunes by the days kept, KEEP_DAYS when none is given', () => {
+    const day = 86_400_000;
+    const site = setup({ 'job-summary-check': 'x' });
+    // A run 10 days old is already on the branch.
+    const old = setup({ 'job-summary-check': 'old' });
+    const oldNow = NOW - 10 * day;
+    publish(
+      { ...old.env, RUN_ID: '70', REMOTE: site.env.REMOTE },
+      runCreated(old.run, oldNow),
+      oldNow,
+    );
+    expect(site.tree()).toContain('runs/70/check/index.html');
+    publish(site.env, site.run, NOW);
+    // Kept by default: KEEP_DAYS is longer than 10 days.
+    expect(site.tree()).toContain('runs/70/check/index.html');
+    publish({ ...site.env, KEEP_DAYS: '5' }, site.run, NOW);
+    expect(site.tree()).not.toContain('runs/70/check/index.html');
+    expect(site.tree()).toContain('runs/77/check/index.html');
+  });
+
+  it('forgets a lease when the branch it fetched can’t be checked out', () => {
+    const s = setup({ 'job-summary-check': 'x' }, { fakeGit: true });
+    const run: Run = (args, cwd, env) => {
+      if (args[0] === 'git' && args[1] === 'fetch') return '';
+      if (args[0] === 'git' && args[1] === 'rev-parse') return 'abc123\n';
+      if (args[0] === 'git' && args[1] === 'checkout') throw new Error('cannot check out');
+      return s.run(args, cwd, env);
+    };
+    publish(s.env, run, NOW);
+    const push = s.calls.find((c) => c.includes('push')) ?? [];
+    expect(push).toContain(`--force-with-lease=refs/heads/${BRANCH}:`);
+  });
+});
+
+describe('node job-summary/publish.ts, in this process', () => {
+  it('runs gh and git as commands, in the site folder, and prints what it published', async () => {
+    const bin = temp();
+    const gh = path.join(bin, 'gh');
+    writeFileSync(
+      gh,
+      `#!/bin/sh
+if [ "$2" = download ]; then
+  while [ $# -gt 0 ]; do [ "$1" = --dir ] && d="$2"; shift; done
+  mkdir -p "$d/job-summary-check"
+  echo '<p>report</p>' > "$d/job-summary-check/report.html"
+else
+  echo '{"run_number":77,"name":"CI","head_branch":"feat","head_sha":"abcdef1234","created_at":"'$(date -u +%Y-%m-%dT%H:%M:%SZ)'","html_url":"https://gh/run/77"}'
+fi
+`,
+      { mode: 0o755 },
+    );
+    const remote = temp();
+    execFileSync('git', ['init', '-q', '--bare', remote]);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const before = readdirSync(process.cwd()).sort();
+    try {
+      const code = await runAsScript(path.join(import.meta.dirname, 'publish.ts'), [], {
+        PATH: `${bin}:${process.env.PATH}`,
+        HOME: temp(),
+        TMPDIR: tmpdir(),
+        GIT_TERMINAL_PROMPT: '0',
+        GITHUB_REPOSITORY: 'jbhirsh/sift',
+        RUN_ID: '77',
+        GH_TOKEN: 'token',
+        REMOTE: remote,
+      });
+      expect(code).toBe(0);
+      expect(log).toHaveBeenCalledWith('Published 1 report for run 77: check.');
+    } finally {
+      log.mockRestore();
+    }
+    const tree = execFileSync('git', ['-C', remote, 'ls-tree', '-r', '--name-only', BRANCH], {
+      encoding: 'utf8',
+    });
+    expect(tree).toContain('runs/77/check/index.html');
+    expect(readdirSync(process.cwd()).sort()).toEqual(before);
+  });
+});
+
+describe('importing job-summary/publish.ts', () => {
+  it('publishes nothing and prints nothing', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      expect(await importOnly(path.join(import.meta.dirname, 'publish.ts'))).toBeUndefined();
+      expect(log).not.toHaveBeenCalled();
+    } finally {
+      log.mockRestore();
+    }
   });
 });

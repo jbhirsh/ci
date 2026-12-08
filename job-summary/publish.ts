@@ -46,6 +46,8 @@ export const BRANCH = 'job-reports';
  * PR's required Vercel check.
  */
 export const VERCEL_JSON = `${JSON.stringify({ git: { deploymentEnabled: false } }, null, 2)}\n`;
+/** What each job's report artifact's name starts with; the rest is the job's slug. */
+const ARTIFACT_PREFIX = 'job-summary-';
 /** How many times a push is tried when another publish got there first. */
 export const TRIES = 6;
 
@@ -102,13 +104,13 @@ export function runsIn(site: string): RunMeta[] {
  */
 export function addRun(site: string, downloaded: string, meta: Omit<RunMeta, 'jobs'>): string[] {
   const jobs = readdirSync(downloaded)
-    .filter((name) => name.startsWith('job-summary-'))
+    .filter((name) => name.startsWith(ARTIFACT_PREFIX))
     .filter((name) => existsSync(path.join(downloaded, name, 'report.html')))
     .sort();
   if (!jobs.length) return [];
   const runDir = path.join(site, 'runs', String(meta.id));
   const slugs = jobs.map((name) => {
-    const slug = name.replace(/^job-summary-/, '');
+    const slug = name.slice(ARTIFACT_PREFIX.length);
     mkdirSync(path.join(runDir, slug), { recursive: true });
     cpSync(path.join(downloaded, name, 'report.html'), path.join(runDir, slug, 'index.html'));
     return slug;

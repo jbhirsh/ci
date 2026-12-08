@@ -72,7 +72,8 @@ export function isSource(file: string) {
   const segments = file.split('/');
   const name = segments.at(-1) ?? '';
   if (TEST.test(name) || DECLARATION.test(name)) return false;
-  if (segments.slice(0, -1).some((s) => TEST_FOLDERS.has(s))) return false;
+  // The file's own name has an extension, so it is never a folder's.
+  if (segments.some((s) => TEST_FOLDERS.has(s))) return false;
   if (segments.length === 1 && (CONFIG.test(name) || name.startsWith('.'))) return false;
   return true;
 }

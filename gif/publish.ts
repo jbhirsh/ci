@@ -177,7 +177,7 @@ export function commitOnTip(
   const parent = fetched.status === 0 ? git(['rev-parse', 'FETCH_HEAD']).stdout.trim() : null;
   const env = { ...process.env, GIT_INDEX_FILE: path.join(scratch, 'index') };
   rmSync(env.GIT_INDEX_FILE, { force: true });
-  const add = (file: string) => git(['hash-object', '-w', file], { env }).stdout.trim();
+  const add = (file: string) => git(['hash-object', '-w', file]).stdout.trim();
   if (parent) git(['read-tree', parent], { env });
   else {
     const vercel = path.join(scratch, 'vercel.json');
@@ -188,9 +188,13 @@ export function commitOnTip(
     git(['update-index', '--add', '--cacheinfo', `100644,${add(local)},${file}`], { env });
   }
   const tree = git(['write-tree'], { env }).stdout.trim();
-  const commit = git(['commit-tree', tree, ...(parent ? ['-p', parent] : []), '-m', message], {
-    env,
-  }).stdout.trim();
+  const commit = git([
+    'commit-tree',
+    tree,
+    ...(parent ? ['-p', parent] : []),
+    '-m',
+    message,
+  ]).stdout.trim();
   return { commit, parent };
 }
 
@@ -242,7 +246,7 @@ export function publishFiles(
       log(`pr-gif: ${branch} moved on; adding the GIFs to its new tip…`);
     }
   } finally {
-    rmSync(scratch, { recursive: true, force: true });
+    rmSync(scratch, { recursive: true });
   }
 }
 
@@ -305,11 +309,8 @@ export function withBlock(body: string, key: string, block: string) {
   const pairs = pairsOf(body, key);
   const target = pairs.findLast((p) => EMPTY.test(p.inner));
   if (target) {
-    const autos = pairs.filter((p) => p !== target && automaticInner(p.inner));
-    if (
-      autos.length > 0 &&
-      pairs.every((p) => p.from < target.from || p === target || automaticInner(p.inner))
-    ) {
+    const autos = pairs.filter((p) => automaticInner(p.inner));
+    if (pairs.every((p) => p.from <= target.from || automaticInner(p.inner))) {
       // From the last range to the first, so each one's place still holds.
       let out = body;
       for (const p of [...autos, target].sort((a, b) => b.from - a.from)) {

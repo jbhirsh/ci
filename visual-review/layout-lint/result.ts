@@ -27,7 +27,7 @@ export type LintResult = {
   drift?: boolean;
 };
 
-const finite = (n: unknown) => typeof n === 'number' && Number.isFinite(n);
+const finite = (n: unknown) => Number.isFinite(n);
 const boxOk = (b: unknown) => {
   const v = b as Record<string, unknown> | null;
   return !!v && ['x', 'y', 'w', 'h'].every((k) => finite(v[k]));

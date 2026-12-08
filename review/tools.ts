@@ -191,8 +191,7 @@ export function listing(ctx: Context, flag: '--name-status' | '--stat'): Result 
 
 export function show(ctx: Context, { ref, path }: { ref?: unknown; path?: unknown }): Result {
   const refs = ['HEAD', `origin/${ctx.base}`];
-  if (typeof ref !== 'string' || !refs.includes(ref))
-    return refuse(`ref must be ${refs.join(' or ')}`);
+  if (!refs.includes(ref as string)) return refuse(`ref must be ${refs.join(' or ')}`);
   if (!isPath(path)) return refuse('path must be a repository path');
   try {
     return { text: git(ctx.repoDir, ['show', `${ref}:${path}`]) };
@@ -234,8 +233,7 @@ async function findSummary(
   for (const c of comments) {
     const comment = (c ?? {}) as { id?: unknown; body?: unknown; user?: { login?: unknown } };
     if (
-      typeof comment.user?.login === 'string' &&
-      authors.includes(comment.user.login) &&
+      authors.includes(comment.user?.login as string) &&
       typeof comment.body === 'string' &&
       comment.body.startsWith(SUMMARY_MARKER) &&
       typeof comment.id === 'number'

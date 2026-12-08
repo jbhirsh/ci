@@ -358,12 +358,12 @@ export async function preflight(unbounded: Deps): Promise<Result> {
     const head = deps.sh('git', ['rev-parse', 'HEAD']).trim();
     // Only a checkout strictly behind GitHub is held back; a rebased branch (HEAD no longer
     // contains the PR's head) is the case whose Revisions row matters most.
-    let behind: boolean;
+    let behind = false;
     try {
       deps.sh('git', ['merge-base', '--is-ancestor', head, pull.head]);
       behind = head !== pull.head;
     } catch {
-      behind = false;
+      // HEAD is not an ancestor of the PR's head: a rebase, so not behind.
     }
     found.push(
       behind

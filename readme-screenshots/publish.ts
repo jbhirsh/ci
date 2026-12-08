@@ -40,7 +40,7 @@ const BOT = [
  * The replaced files, checked: names only, PNGs only.
  */
 export function changedFiles(changed: string | undefined): string[] {
-  const files = (changed ?? '').split(/\s+/).filter(Boolean);
+  const files = (changed ?? '').split(/\s/).filter(Boolean);
   const bad = files.filter((f) => !isShotName(f));
   if (bad.length > 0) throw new Error(`not a screenshot name: ${bad.join(', ')}`);
   return files;

@@ -273,20 +273,17 @@ function history(
   const why = goalSentence(renderedLines(body));
   const newest = chain.length;
   // A failed read of one range (a rate limit, a 5xx) costs that row its detail, not the table.
-  const ranges = new Map(
-    kept
-      .filter((k) => k.rev > 1)
-      .map((k) => {
-        try {
-          return [k.rev, io.compare(chain[k.rev - 2], k.sha)];
-        } catch (error) {
-          io.log(
-            `::warning::pr-changes: the commits of revision ${k.rev} couldn't be compared (${message(error)}): its row says so`,
-          );
-          return [k.rev, undefined];
-        }
-      }),
-  );
+  const ranges = new Map<number, Compare | null>();
+  for (const k of kept) {
+    if (k.rev === 1) continue;
+    try {
+      ranges.set(k.rev, io.compare(chain[k.rev - 2], k.sha));
+    } catch (error) {
+      io.log(
+        `::warning::pr-changes: the commits of revision ${k.rev} couldn't be compared (${message(error)}): its row says so`,
+      );
+    }
+  }
   /**
    * A revision after the first: the head before it (its compare link), and its note.
    */
@@ -408,10 +405,9 @@ export function revisions(
   }
   let current = io.body();
   for (let attempt = 1; ; attempt++) {
-    // The pair is made only for a push that moved the head: a PR at one head,
-    // or an `edited` run that has no BEFORE, is left as it is.
-    const moved = before !== null && before !== pull.headSha;
-    const base = moved ? withPair(current) : current;
+    // The pair is put in always: a PR at one head, or an `edited` run that has no BEFORE, has
+    // no earlier head to write a row from, and `plan` then writes nothing.
+    const base = withPair(current);
     const planned = plan(io, base, { repo, head: pull.headSha, before });
     if (planned === null) return false;
     if (pull.headRepo !== repo) {

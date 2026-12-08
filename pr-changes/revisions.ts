@@ -384,7 +384,7 @@ function cells(line: string): string[] {
 function markdownLines(what: string, bold: boolean): string[] {
   return what
     .split('<br>')
-    .map((l) => (bold && /^\*\*[\s\S]+\*\*$/.test(l) && l.length > 4 ? l.slice(2, -2) : l))
+    .map((l) => (bold && /^\*\*[\s\S]+\*\*$/.test(l) ? l.slice(2, -2) : l))
     .map((l) => lineText(l))
     .filter((l) => l !== '');
 }
@@ -485,10 +485,10 @@ export function summaryReader(where: string): (label: string) => Summary | null 
    * What is left from `from`: a note after ` · ` (`''` when only spaces follow it), no note
    * (`undefined`) when only spaces are left, or else null.
    */
-  const tail = (middle: string, from: number) => {
+  const tail = (middle: string, from: number): { note?: string } | null => {
     const sep = read(dot, middle, from);
     if (sep) return { note: middle.slice(from + sep[0].length).trim() };
-    return middle.slice(from).trim() === '' ? { note: undefined } : null;
+    return middle.slice(from).trim() === '' ? {} : null;
   };
   return (label) => {
     if (!label.endsWith(END)) return null;
@@ -557,7 +557,7 @@ export function parseTable(inner: string, repo: string): Table {
     TABLE_EMPTY_LINE.test(line);
   const keepLine = (line: string) =>
     rest.push(
-      inert(line.trim().replace(/[\u2028\u2029]/g, ' '))
+      inert(line.replace(/[\u2028\u2029]/g, ' '))
         .replace(STRUCTURAL, '&lt;')
         .replace(/\(current\)/g, '(current\u200b)'),
     );
@@ -708,7 +708,7 @@ export function parseTable(inner: string, repo: string): Table {
       );
     } else if (c.length >= 4) {
       // The old shape, Rev | Head | What changed | Why, the Why again the rest of the line.
-      if (c.length > 4) c.splice(3, c.length - 3, c.slice(3).join(' | '));
+      c.push(c.splice(3).join(' | '));
       const rev = REV.exec(c[0]);
       const oldHead = rev ? head.exec(c[1]) : null;
       if (rev && oldHead && oldHead[2].startsWith(oldHead[1])) {
@@ -732,7 +732,7 @@ export function parseTable(inner: string, repo: string): Table {
   // when a note says rows between it and the rest were left out.
   const gap = omitted + capped;
   rows.forEach((r, i) => {
-    if (r.rev === 0) r.rev = gap > 0 && i === rows.length - 1 ? 1 : rows.length + gap - i;
+    if (r.rev === 0) r.rev = i === rows.length - 1 ? 1 : rows.length + gap - i;
   });
   return { rows, rest, omitted, capped };
 }

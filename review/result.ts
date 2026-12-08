@@ -25,7 +25,8 @@ export function judge(execution: unknown): Outcome {
   const messages = Array.isArray(execution) ? execution : [];
   let result: Record<string, unknown> | undefined;
   for (const m of messages) {
-    if (m && typeof m === 'object' && (m as { type?: unknown }).type === 'result') {
+    // Anything else (null, a string, a number) has no type, so isn't a result.
+    if ((m as { type?: unknown } | null)?.type === 'result') {
       result = m as Record<string, unknown>;
     }
   }

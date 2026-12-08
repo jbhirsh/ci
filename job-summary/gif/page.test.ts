@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { buildModel } from '../model.ts';
 import { report } from '../report.ts';
+import { importOnly, runAsScript } from '../../lib/test-script.ts';
 import { fixture } from './fixture.ts';
 import { buildPage, main } from './page.ts';
 
@@ -48,5 +49,36 @@ describe('page.ts', () => {
     const run = spawnSync(process.execPath, [script], { encoding: 'utf8' });
     expect(run.status).toBe(1);
     expect(run.stderr).toMatch(/usage: node job-summary\/gif\/page\.ts <out folder>/);
+  });
+});
+
+describe('page.ts, run in this process', () => {
+  it('builds into the folder after the script’s path, and says so', async () => {
+    const out = path.join(mkdtempSync(path.join(tmpdir(), 'gif-page-')), 'dist');
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      expect(await runAsScript(script, [out], {})).toBe(0);
+      expect(log).toHaveBeenCalledWith(`job-summary: wrote ${path.join(out, 'index.html')}`);
+    } finally {
+      log.mockRestore();
+    }
+    expect(readFileSync(path.join(out, 'index.html'), 'utf8')).toBe(report(buildModel(fixture())));
+  });
+
+  it('fails with no folder, saying how to run it', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(await runAsScript(script, [], {})).toBe(1);
+      expect(error).toHaveBeenCalledWith('usage: node job-summary/gif/page.ts <out folder>');
+    } finally {
+      error.mockRestore();
+    }
+  });
+});
+
+describe('importing page.ts as a module', () => {
+  it('runs no command line and sets no exit code', async () => {
+    const file = path.join(import.meta.dirname, 'page.ts');
+    expect(await importOnly(file)).toBeUndefined();
   });
 });

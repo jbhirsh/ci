@@ -63,13 +63,13 @@ export function operationOf(url: string, body: string | null): string | null {
     query = params.get('query');
   } else if (body) {
     try {
-      const json: unknown = JSON.parse(body);
-      if (typeof json === 'object' && json !== null && !Array.isArray(json)) {
-        name = (json as Record<string, unknown>).operationName;
-        query = (json as Record<string, unknown>).query;
-      }
+      // Anything but an object (an array, a string, null) has neither field.
+      // (JSON `null` throws on the reads, and so lands in the catch, as no operation.)
+      const json = JSON.parse(body) as Record<string, unknown>;
+      name = json.operationName;
+      query = json.query;
     } catch {
-      return null;
+      // Not JSON: no operation.
     }
   }
   if (typeof name === 'string' && name !== '') return name;
@@ -81,7 +81,8 @@ export function operationOf(url: string, body: string | null): string | null {
 export function isListed(listed: Listed, seen: Seen, target: string): boolean {
   if (!sameOrigin(seen.url, target)) return false;
   if (listed.method !== undefined && listed.method !== seen.method.toUpperCase()) return false;
-  if (parse(seen.url)?.pathname !== listed.path) return false;
+  // sameOrigin has read it as a URL already.
+  if (new URL(seen.url).pathname !== listed.path) return false;
   return listed.operation === undefined || operationOf(seen.url, seen.body) === listed.operation;
 }
 

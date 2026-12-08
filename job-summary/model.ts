@@ -19,7 +19,7 @@ import type { Results, Start } from '../probe/results.ts';
 import type { Kind, Part } from './measures.ts';
 import type { TestCase } from './junit.ts';
 import type { Job, PastRun, Run } from './history.ts';
-import type { Outcome, StepRow } from './trends.ts';
+import type { Outcome, StepRow, Trend } from './trends.ts';
 import type { Located } from './source.ts';
 
 /** One CPU sample: seconds into the job, the load average, % busy. */
@@ -288,7 +288,8 @@ export function parts(t: TestCase) {
     t.suite && t.name.startsWith(`${t.suite} › `) ? t.name.slice(t.suite.length + 3) : t.name;
   const names = rest.split(/ › | > /);
   const title = names.pop() ?? rest;
-  const suite = t.suite && t.name !== t.suite && rest !== t.name ? t.suite : '';
+  // `rest` differs from the name only for a suite the name starts with.
+  const suite = rest !== t.name ? t.suite : '';
   const cut = suite.lastIndexOf('/') + 1;
   return { folder: suite.slice(0, cut), file: suite.slice(cut), block: names.join(' › '), title };
 }
@@ -331,16 +332,17 @@ export function buildModel(input: Input): Model {
     // The job's last step still running is the summary itself: left out,
     // as its time is only how far it has got.
     steps: (steps.at(-1)?.conclusion === 'running' ? steps.slice(0, -1) : steps).map((s, k) => {
-      const trend = sTrends.get(s.name);
+      // stepTrends holds a trend for each of the steps it is given.
+      const trend = sTrends.get(s.name) as Trend;
       return {
         i: k + 1,
         name: s.name,
         start: Math.max(0, (s.start - zero) / 1000),
         seconds: s.seconds,
         conclusion: s.conclusion,
-        usual: trend?.usual ?? null,
-        slower: trend?.slower ?? false,
-        past: trend?.times ?? ordered.map(() => null),
+        usual: trend.usual,
+        slower: trend.slower,
+        past: trend.times,
       };
     }),
     runs: ordered.map((p) => ({

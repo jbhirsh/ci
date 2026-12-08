@@ -296,3 +296,86 @@ describe('fit', () => {
     expect(fit('short')).toBe('short');
   });
 });
+
+describe('fit, with short lines', () => {
+  it('stays inside the limit, note included, and loses no more than a line', () => {
+    const cut = fit(Array.from({ length: 200_000 }, () => 'y'.repeat(9)).join('\n'));
+    expect(Buffer.byteLength(cut)).toBeLessThanOrEqual(MAX_BYTES);
+    expect(Buffer.byteLength(cut)).toBeGreaterThan(MAX_BYTES - 11);
+  });
+});
+
+describe('at the edges of each size and count', () => {
+  it('writes a time on either side of each boundary as people say it', () => {
+    expect([1, 10, 59.6, 60, 3599.6, 3600].map(duration)).toEqual([
+      '1s',
+      '10s',
+      '1m 00s',
+      '1m 00s',
+      '1h 00m',
+      '1h 00m',
+    ]);
+    expect([1, 10, 60.4].map(duration)).toEqual(['1s', '10s', '1m 00s']);
+  });
+
+  it('writes a measurement at each boundary, rounding as a person would', () => {
+    expect(milliseconds(1)).toBe('1ms');
+    expect(milliseconds(0.04)).toBe('0.0ms');
+    expect(milliseconds(1000)).toBe('1s');
+    expect(milliseconds(500.5)).toBe('501ms');
+    expect(milliseconds(10)).toBe('10ms');
+  });
+
+  it('takes a usual time of nothing, or less, as the seconds over it', () => {
+    expect(over(40, -5)).toBe('+45s');
+    expect(over(40, 0)).toBe('+40s');
+  });
+
+  it('says 5% either way is a difference, and less is as long as usual', () => {
+    const run = (seconds: number) => verdict(model({ seconds, usual: 100, tests: undefined }));
+    expect(run(105)).toContain('5% slower than usual');
+    expect(run(95)).toContain('5% faster than usual');
+    expect(run(104)).toContain('about as long as usual');
+    expect(run(96)).toContain('about as long as usual');
+  });
+
+  it('lists as many as it may, and says how many more only past that', () => {
+    const many = (n: number, over: Partial<ModelTest>) =>
+      Array.from({ length: n }, (_, i) => mt({ name: `t${i}`, title: `t${i}`, ...over }));
+    const asked = (tests: ModelTest[]) => attention(model({ tests, steps: [] })).join('\n');
+    expect(asked(many(ATTENTION, { result: 'failed' }))).not.toContain('more failed');
+    expect(asked(many(ATTENTION + 1, { result: 'failed' }))).toContain(
+      '…and 1 more failed flows, in the report',
+    );
+    expect(asked(many(ATTENTION, { result: 'passed on re-run' }))).not.toContain(
+      'more in the report',
+    );
+    expect(asked(many(ATTENTION + 1, { result: 'passed on re-run' }))).toContain(
+      '…and 1 more in the report',
+    );
+  });
+
+  it('takes the first line of a failure that holds something, past lines of white space', () => {
+    const items = attention(
+      model({
+        steps: [],
+        tests: [
+          mt({ name: 'F', title: 'F', result: 'failed', message: '   \n\t\nreal reason\nlater' }),
+        ],
+      }),
+    );
+    expect(items).toEqual(['- **Failed:** F after 1s: real reason']);
+  });
+
+  it('keeps a summary of exactly the limit, and cuts to whole lines inside it', () => {
+    const exact = 'x'.repeat(MAX_BYTES);
+    expect(fit(exact)).toBe(exact);
+    const note = "\n\n…cut here: the summary would be over GitHub's 1 MiB limit.";
+    const cut = fit(Array.from({ length: 10_000 }, () => 'y'.repeat(200)).join('\n'));
+    const body = cut.slice(0, cut.length - note.length);
+    expect(body.split('\n').every((line) => line === 'y'.repeat(200))).toBe(true);
+    // As much as fits: no more than a line short of the limit.
+    expect(Buffer.byteLength(cut)).toBeGreaterThan(MAX_BYTES - 201 - 1);
+    expect(Buffer.byteLength(cut)).toBeLessThanOrEqual(MAX_BYTES);
+  });
+});

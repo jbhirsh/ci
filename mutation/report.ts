@@ -62,10 +62,9 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
  * whose `files` and `testFiles` (when present) are objects.
  */
 export function parseReport(text: string | null): Report | null {
-  if (text === null) return null;
   let value: unknown;
   try {
-    value = JSON.parse(text);
+    value = JSON.parse(text ?? '');
   } catch {
     return null;
   }

@@ -88,7 +88,7 @@ export function main(
   const { key, restoreKeys } = cacheKeys({
     prefix: cache.prefix,
     pr: kind === 'pr' ? pr : null,
-    hash: kind === 'pr' ? filesHash(cache.restartOn, root) : '',
+    hash: filesHash(cache.restartOn, root),
     restoreMain: cache.restoreMain,
     runId: env.GITHUB_RUN_ID ?? 'local',
     attempt: env.GITHUB_RUN_ATTEMPT ?? '1',

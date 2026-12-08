@@ -226,8 +226,8 @@ function parseLine(command: string): { cd: string | null; parts: string[][][] } 
       endWord();
       parts.push([[]]);
     } else if (ch === '|') {
-      // A pipe, not `||`, which runs its right side only when the left failed.
-      if (chars[i + 1] === '|') return null;
+      // A pipe. `||`, which runs its right side only when the left failed,
+      // reads as two, leaving an empty stage between them: refused below.
       endWord();
       parts[parts.length - 1].push([]);
     } else if (COMPOUND.test(ch) || ch === '$' || (ch === '#' && !inWord)) {
@@ -415,9 +415,8 @@ export function mcpCommand(call: ToolCall, base: string): string[] | null {
       return input.ref === 'HEAD' && typeof input.path === 'string'
         ? ['git', 'show', `HEAD:${input.path}`]
         : null;
-    default:
-      return null;
   }
+  return null;
 }
 
 /**
@@ -513,7 +512,7 @@ function resultText(content: unknown): string {
     const parts: unknown[] = content;
     return parts
       .map((part) => {
-        const text = part && typeof part === 'object' ? (part as { text?: unknown }).text : '';
+        const text = (part as { text?: unknown } | null | undefined)?.text;
         return typeof text === 'string' ? text : '';
       })
       .join('\n');
@@ -529,10 +528,6 @@ export function toolCalls(execution: unknown): ToolCall[] {
   const uses: { id: string; call: ToolCall }[] = [];
   const results: Map<string, { text: string; failed: boolean }> = new Map();
   const visit = (node: unknown) => {
-    if (Array.isArray(node)) {
-      node.forEach(visit);
-      return;
-    }
     if (!node || typeof node !== 'object') return;
     const o = node as Record<string, unknown>;
     if (
@@ -570,10 +565,8 @@ export function main(
   env: Record<string, string | undefined>,
   warn: (message: string) => void,
 ): string[] {
-  const changed = stdin
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean);
+  // Blank lines name no file: filesToRead drops them.
+  const changed = stdin.split('\n').map((line) => line.trim());
   const calls = executionFiles.flatMap((file) => {
     try {
       const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'));
@@ -583,11 +576,7 @@ export function main(
       return [];
     }
   });
-  const lines = (value: string | undefined) =>
-    (value ?? '')
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean);
+  const lines = (value: string | undefined) => (value ?? '').split('\n').map((line) => line.trim());
   return unreadFiles(changed, calls, {
     repoDir: env.REPO_DIR || process.cwd(),
     base: env.BASE_REF || 'main',

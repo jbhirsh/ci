@@ -191,7 +191,7 @@ export function parseNotes(text: string): [string, string][] {
 export function parseLoad(text: string, start: number, seconds: number): Sample[] {
   return text
     .split('\n')
-    .map((line) => line.split(',').map((v) => Number(v.trim())))
+    .map((line) => line.split(',').map(Number))
     .filter((r) => r.length >= 3 && r.every(Number.isFinite))
     .map(([time, load, busy]) => ({
       t: time - start / 1000,

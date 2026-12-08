@@ -2,7 +2,8 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { importOnly, runAsScript } from '../lib/test-script.ts';
 import { loop, nextRow, reading, start } from './sample-load.ts';
 import { SAMPLE_MS } from './telemetry.ts';
 
@@ -30,6 +31,20 @@ describe('reading', () => {
     ).toBeNull();
     expect(reading('linux', (f) => (f === '/proc/stat' ? '' : proc[f]))).toBeNull();
     expect(reading('linux', (f) => (f === '/proc/loadavg' ? '' : proc[f]))).toBeNull();
+  });
+
+  it('reads nothing of /proc away from Linux', () => {
+    const r = reading('darwin', () => {
+      throw new Error('no /proc here');
+    });
+    expect(r?.load).toBeGreaterThanOrEqual(0);
+    expect(r?.cpu.total).toBeGreaterThan(0);
+  });
+
+  it('reads the real /proc on Linux unless told otherwise', () => {
+    const r = reading('linux');
+    expect(r?.load).toBeGreaterThanOrEqual(0);
+    expect(r?.cpu.total).toBeGreaterThanOrEqual(r?.cpu.idle ?? Infinity);
   });
 
   it('reads os.loadavg() and os.cpus() elsewhere', () => {
@@ -118,6 +133,18 @@ describe('start', () => {
     expect(run).toHaveBeenCalledTimes(1);
   });
 
+  it('makes the folders it writes into, however many are missing', () => {
+    const { temp } = runnerTemp();
+    const deep = path.join(temp, 'a', 'b');
+    const run = vi.fn(() => ({ on: vi.fn(), unref: vi.fn() }));
+    expect(start({ RUNNER_TEMP: deep }, run)).toBe(
+      `Sampling the machine's CPU every 10 s into ${path.join(deep, 'job-summary', 'machine-cpu.csv')}`,
+    );
+    expect(readFileSync(path.join(deep, 'job-summary', 'machine-cpu.csv'), 'utf8')).toBe(
+      'time,load,busy\n',
+    );
+  });
+
   it('warns rather than failing, without RUNNER_TEMP or when it cannot start', () => {
     expect(start({})).toBe('::warning::job-summary/sample-load: RUNNER_TEMP is not set');
     const { temp } = runnerTemp();
@@ -127,5 +154,52 @@ describe('start', () => {
     expect(start({ RUNNER_TEMP: temp }, run)).toBe(
       '::warning::job-summary/sample-load: spawn EAGAIN',
     );
+  });
+});
+
+describe('sample-load.ts, run in this process', () => {
+  const script = fileURLToPath(new URL('./sample-load.ts', import.meta.url));
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('starts the sampler of the file it is given with --loop, and says nothing', async () => {
+    vi.useFakeTimers();
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const { file } = runnerTemp();
+      expect(await runAsScript(script, ['--loop', file], {})).toBe(0);
+      expect(vi.getTimerCount()).toBe(1);
+      expect(log).not.toHaveBeenCalled();
+    } finally {
+      vi.clearAllTimers();
+      log.mockRestore();
+    }
+  });
+
+  it('otherwise starts the sampler as a step and says what it did', async () => {
+    vi.useFakeTimers();
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      expect(await runAsScript(script, [], {})).toBe(0);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(log).toHaveBeenCalledWith(
+        '::warning::job-summary/sample-load: RUNNER_TEMP is not set',
+      );
+    } finally {
+      log.mockRestore();
+    }
+  });
+});
+
+describe('importing job-summary/sample-load.ts', () => {
+  it('starts no sampler and prints nothing', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      await importOnly(path.join(import.meta.dirname, 'sample-load.ts'));
+      expect(log).not.toHaveBeenCalled();
+    } finally {
+      log.mockRestore();
+    }
   });
 });

@@ -32,8 +32,11 @@ export interface Sent {
   body?: string | null;
   /** Its request.resourceType(): `fetch` when absent, `document` for the navigation. */
   type?: string;
-  /** Fails in the network once it leaves the browser, with this errorText: no response. */
-  fail?: string;
+  /**
+   * Fails in the network once it leaves the browser, with this errorText: no
+   * response. `null` fails it with no failure() to read.
+   */
+  fail?: string | null;
   /** The URL the deployment redirects it to: the response is that request's. */
   redirectTo?: string;
   /** The requests the page sends once this one is answered. */
@@ -45,6 +48,8 @@ export interface Answer {
   status?: number;
   headers?: Record<string, string>;
   timing?: { requestStart: number; responseStart: number; responseEnd: number };
+  /** What response.finished() says went wrong, when something did. */
+  finished?: string;
 }
 
 /** A request that left the browser. */
@@ -69,7 +74,7 @@ interface FakeResponse {
   request: () => FakeRequest;
   status: () => number;
   allHeaders: () => Promise<Record<string, string>>;
-  finished: () => Promise<null>;
+  finished: () => Promise<string | null>;
 }
 
 interface FakeRoute {
@@ -97,17 +102,27 @@ export function testBrowser({
   page,
   answer,
   gotoFails,
+  gotoFailsAfterSending,
+  routeFails,
   bypass = 200,
 }: {
   page: (url: string, load: number) => Sent[];
   answer: (request: Sent & { method: string }, load: number) => Answer;
   gotoFails?: string;
+  /** The page starts its requests and then fails to load, not waiting for them. */
+  gotoFailsAfterSending?: string;
+  /** A message for a request whose route.continue throws it, by its URL. */
+  routeFails?: (url: string) => string | undefined;
   bypass?: Bypass;
 }) {
   const seen: Hit[] = [];
   const aborted: string[] = [];
   const contexts: unknown[] = [];
   const setups: { url: string; options: unknown }[] = [];
+  const timeouts: number[] = [];
+  const gotos: { url: string; options: unknown }[] = [];
+  /** Requests whose route.continue came after their context closed. */
+  const refused: string[] = [];
   let loads = 0;
   let hung = 0;
   let closed = false;
@@ -123,6 +138,7 @@ export function testBrowser({
       let handler: Handler | undefined;
       const listeners: ((response: FakeResponse) => void)[] = [];
       let waiters: Waiter[] = [];
+      let contextClosed = false;
       /** Pages reading a response before they send what comes next. */
       let reading = 0;
       const failedListeners: ((request: FakeRequest) => void)[] = [];
@@ -137,7 +153,7 @@ export function testBrowser({
           postData: () => body,
           headers: () => ({ accept: '*/*' }),
           resourceType: () => sent.type ?? 'fetch',
-          failure: () => (sent.fail === undefined ? null : { errorText: sent.fail }),
+          failure: () => (typeof sent.fail === 'string' ? { errorText: sent.fail } : null),
           redirectedFrom: () => null,
           timing: () => ({
             startTime: 0,
@@ -148,6 +164,12 @@ export function testBrowser({
         let headers = request.headers();
         const route: FakeRoute = {
           continue: async (overrides) => {
+            if (contextClosed) {
+              refused.push(sent.url);
+              throw new Error('Target closed');
+            }
+            const failure = routeFails?.(sent.url);
+            if (failure !== undefined) throw new Error(failure);
             fate = 'sent';
             if (overrides?.headers) headers = overrides.headers;
           },
@@ -175,7 +197,7 @@ export function testBrowser({
           request: () => final,
           status: () => answered.status ?? 200,
           allHeaders: async () => answered.headers ?? {},
-          finished: async () => null,
+          finished: async () => answered.finished ?? null,
         };
         for (const listener of listeners) listener(response);
         waiters = waiters.filter((w) => {
@@ -213,7 +235,9 @@ export function testBrowser({
         },
         on: (_event: string, listener: (response: FakeResponse) => void) =>
           listeners.push(listener),
-        close: async () => {},
+        close: async () => {
+          contextClosed = true;
+        },
         newPage: async () => ({
           on: (_event: 'requestfailed', listener: (request: FakeRequest) => void) =>
             failedListeners.push(listener),
@@ -222,14 +246,20 @@ export function testBrowser({
             options: { timeout: number },
           ) =>
             new Promise((resolve, reject) => {
+              timeouts.push(options.timeout);
               waiters.push({
                 predicate,
                 resolve,
                 reject: () => reject(new Error(`Timeout ${options.timeout}ms exceeded`)),
               });
             }),
-          goto: async (url: string) => {
+          goto: async (url: string, options: unknown) => {
+            gotos.push({ url, options });
             if (gotoFails) throw new Error(gotoFails);
+            if (gotoFailsAfterSending) {
+              for (const sent of page(url, load)) send(sent).catch(() => {});
+              throw new Error(gotoFailsAfterSending);
+            }
             await send({ url, type: 'document' });
             const sending = page(url, load).map(send);
             do await nextTurn();
@@ -249,6 +279,11 @@ export function testBrowser({
     aborted,
     contexts,
     setups,
+    /** The timeout each waitForResponse was given. */
+    timeouts,
+    /** Each goto's URL and options. */
+    gotos,
+    refused,
     isClosed: () => closed,
     /** How many waits have ended at the hang limit. */
     hung: () => hung,

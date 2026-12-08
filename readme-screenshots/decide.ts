@@ -101,7 +101,7 @@ export function main(env: Record<string, string | undefined>, run: Run, root: st
   const verdict = decide({
     event,
     since,
-    changed: since ? changedSince(since, run) : [],
+    changed: since ? changedSince(since, run) : null,
     settings: s,
   });
   setOutput('capture', String(verdict.capture));

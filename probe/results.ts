@@ -75,8 +75,9 @@ const NUMBERS = [
   'responseStartMs',
 ] as const;
 
+// Number.isFinite is false for anything that is not a number.
 const amount = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isFinite(value) && value >= 0;
+  Number.isFinite(value) && (value as number) >= 0;
 
 const label = (value: unknown): value is string => typeof value === 'string' && value !== '';
 
@@ -85,8 +86,8 @@ const label = (value: unknown): value is string => typeof value === 'string' && 
  * valid are dropped.
  */
 function measurement(value: unknown): Measurement | null {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
-  const row = value as Record<string, unknown>;
+  // Anything but an object (null, an array, a string) has no name, so fails below.
+  const row = (value ?? {}) as Record<string, unknown>;
   if (!label(row.name) || !label(row.phase) || !amount(row.ms)) return null;
   if (row.start !== 'cold' && row.start !== 'warm') return null;
   const out: Measurement = { name: row.name, phase: row.phase, start: row.start, ms: row.ms };
@@ -119,10 +120,8 @@ export function timingRows(name: string, entries: TimingEntry[], start: Start): 
 
 /** Reads parsed results JSON: whatever isn't valid is left out. */
 export function parseResults(value: unknown): Results {
-  const doc =
-    typeof value === 'object' && value !== null && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : {};
+  // Anything but an object (null, an array, a string) has none of these fields.
+  const doc = (value ?? {}) as Record<string, unknown>;
   const text = (v: unknown) => (typeof v === 'string' ? v : '');
   return {
     version: 1,

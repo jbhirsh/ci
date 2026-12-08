@@ -166,9 +166,8 @@ export function tickedBoxes(body: string | null | undefined) {
  */
 export function unticked(body: string) {
   let out = body;
-  for (const { at, ticked } of boxes(body)) {
-    if (ticked) out = `${out.slice(0, at)} ${out.slice(at + 1)}`;
-  }
+  // an open box's mark is a space already, so writing a space there changes nothing
+  for (const { at } of boxes(body)) out = `${out.slice(0, at)} ${out.slice(at + 1)}`;
   return out;
 }
 

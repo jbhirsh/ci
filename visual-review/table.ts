@@ -475,9 +475,8 @@ export function renderTable({
    * (there is nothing to compare them with), then a table of the big changes
    * and one of the minor ones.
    */
-  /** A view as a reader names it: `dark phone`, `light desktop`; a shot no column takes is its path. */
+  /** A view as a reader names it: `dark phone`, `light desktop`. (A shot no column takes is a screen of one view, so it is never named in a list of several.) */
   const viewName = (row: Line) => {
-    if (row.state === undefined) return row.label;
     const v = view(row);
     return `${v.dark ? 'dark' : 'light'}${v.size === 'other' ? '' : ` ${v.size}`}`;
   };
@@ -543,11 +542,12 @@ export function renderTable({
   if (smalls.length > 0) {
     // The largest small change, so a reader knows how small "small" is.
     const top = smalls[0] as Line;
-    const { look, ratio } = top.change;
-    const px = Math.max(1, Math.round((ratio ?? 0) * (look?.width ?? 0) * (look?.height ?? 0)));
+    const { ratio } = top.change;
+    const look = top.change.look as Look;
+    const px = Math.max(1, Math.round((ratio ?? 0) * look.width * look.height));
     out.push(
       '',
-      `The most is ${share(ratio ?? 0)}, about ${px} pixels of a ${look?.width}×${look?.height} screen. Largest first. The outline shows where on the screen.`,
+      `The most is ${share(ratio ?? 0)}, about ${px} pixels of a ${look.width}×${look.height} screen. Largest first. The outline shows where on the screen.`,
     );
   }
   if (omitted > 0) {
@@ -590,12 +590,12 @@ export function renderTable({
     // A big change in a folded view keeps the screen out of the minor fold.
     return { kind: group.every(isMinor) ? 'minor' : 'big', text: parts.join('\n\n') };
   };
-  const kindsMade: string[] = [];
+  let minorMade = false;
   for (const kind of ['big', 'minor'] as const) {
     for (const [name, group] of screens) {
       const made = block(name, group);
       if (made.kind !== kind) continue;
-      kindsMade.push(kind);
+      if (kind === 'minor') minorMade = true;
       const state = group[0].state;
       out.push(
         '',
@@ -605,11 +605,11 @@ export function renderTable({
     }
   }
   // The fold's label only when some screen goes in it: with none there is nothing to say.
-  if (kindsMade.includes('minor')) {
+  if (minorMade) {
     const pct = `${Number((minor * 100).toPrecision(2))}%`;
     out.push(
       '',
-      partMarker(rows.length > 0 && allMinor ? 'fold:open' : 'fold:closed'),
+      partMarker(allMinor ? 'fold:open' : 'fold:closed'),
       `Minor edge differences (under ${pct})`,
     );
   }

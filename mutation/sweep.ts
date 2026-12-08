@@ -182,7 +182,7 @@ export function plan({
   cwd: string;
   testsStatic?: boolean;
 }) {
-  const files = tracked.filter((file) => inMutateScope(file, mutate)).sort();
+  const files = tracked.filter((file) => inMutateScope(file, mutate));
   // No file means no shard, and GitHub fails an empty matrix with a message
   // that names neither the globs nor this repo: say what's wrong here.
   if (files.length === 0) {
@@ -224,8 +224,7 @@ export const DRY_RUN_MINUTES = 30;
  * then refuses a sweep missing it. A hung run still ends at the job's limit.
  */
 export function shardConfig(config: Record<string, unknown>, ignoreStatic: boolean | null = null) {
-  const thresholds =
-    typeof config.thresholds === 'object' && config.thresholds !== null ? config.thresholds : {};
+  const thresholds = typeof config.thresholds === 'object' ? config.thresholds : {};
   const own = typeof config.dryRunTimeoutMinutes === 'number' ? config.dryRunTimeoutMinutes : 0;
   const shard = {
     ...config,

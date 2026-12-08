@@ -122,9 +122,7 @@ export function recordedBy(
     (job) =>
       (RECORD_JOB.test(job.name) && job.conclusion !== 'skipped') ||
       (OWN_JOB.test(job.name) &&
-        (job.steps ?? []).some(
-          (step) => step.name === RECORD_STEP && step.conclusion !== 'skipped',
-        )),
+        job.steps?.some((step) => step.name === RECORD_STEP && step.conclusion !== 'skipped')),
   );
 }
 
@@ -275,7 +273,7 @@ export function readManifest(text: string | Buffer): Manifest {
   if (Object.keys(m).some((k) => !keys.includes(k)) || keys.some((k) => !(k in m))) {
     throw fail(`must hold exactly ${keys.join(', ')}`);
   }
-  if (typeof m.pr !== 'number' || !Number.isSafeInteger(m.pr) || m.pr < 1) {
+  if (!Number.isSafeInteger(m.pr) || (m.pr as number) < 1) {
     throw fail("'s pr isn't a PR number");
   }
   if (typeof m.head !== 'string' || !SHA.test(m.head)) throw fail("'s head isn't a commit SHA");
@@ -301,7 +299,7 @@ export function parseNameStatus(text: string): Change[] {
   const changes: Change[] = [];
   for (let i = 0; i + 1 < fields.length; i += 2) {
     if (!fields[i]) break;
-    changes.push({ file: fields[i + 1], removed: fields[i].startsWith('D') });
+    changes.push({ file: fields[i + 1], removed: fields[i] === 'D' });
   }
   return changes;
 }
@@ -314,7 +312,6 @@ export function parseNameStatus(text: string): Change[] {
 export function parseApiFiles(text: string): Change[] {
   const changes: Change[] = [];
   for (const line of text.split('\n')) {
-    if (!line.trim()) continue;
     let value: unknown;
     try {
       value = JSON.parse(line);
@@ -341,7 +338,7 @@ export function changedScenarios(
   source: 'web' | 'ci-videos',
 ) {
   if (!folder) return [];
-  const dir = path.posix.normalize(folder).replace(/\/+$/, '');
+  const dir = path.posix.normalize(folder).replace(/\/$/, '');
   const files = changes
     .filter(({ file, removed }) => {
       if (removed || path.posix.dirname(file) !== dir) return false;
@@ -539,7 +536,7 @@ function isGif(file: string) {
   } finally {
     closeSync(fd);
   }
-  return /^GIF8[79]a$/.test(head.toString('latin1'));
+  return /GIF8[79]a/.test(head.toString('latin1'));
 }
 
 /**
@@ -782,14 +779,15 @@ function checkStep(
   const changed = changedScenarios(changes, settings.scenarios, settings.source);
   // A web app's run says whether it recorded: its record job ran.
   const recorded =
-    settings.source === 'web' &&
-    recordedBy(
-      (
-        JSON.parse(api([`repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`])) as {
-          jobs: Parameters<typeof recordedBy>[0];
-        }
-      ).jobs,
-    );
+    settings.source === 'web'
+      ? recordedBy(
+          (
+            JSON.parse(api([`repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`])) as {
+              jobs: Parameters<typeof recordedBy>[0];
+            }
+          ).jobs,
+        )
+      : undefined;
   const verdict = checkRun({ run, pull, repo, fork, changed, source: settings.source, recorded });
   log(`pr-gif: ${verdict.why}`);
   const server = env.GITHUB_SERVER_URL ?? 'https://github.com';
@@ -862,7 +860,7 @@ function recordStep(
     // One run for every scenario: what it left is what recorded.
     const left = existsSync(out) ? collectGifs(root).map((s) => s.name) : [];
     recorded.push(...left);
-    if (inputs.automatic) failed.push(...inputs.scenarios.filter((n) => !left.includes(n)));
+    failed.push(...inputs.scenarios.filter((n) => !left.includes(n)));
   }
   const head =
     inputs.head ??
@@ -880,13 +878,9 @@ function recordStep(
   );
   if (failedRuns.length > 0 || failed.length > 0) {
     // A web run is one scenario's file; sift's one run is the PR's number.
-    const which = (
-      source === 'web' && failedRuns.length > 0
-        ? failedRuns
-        : failed.length > 0
-          ? failed
-          : failedRuns
-    ).join(', ');
+    const which = (source === 'web' ? failedRuns : failed.length > 0 ? failed : failedRuns).join(
+      ', ',
+    );
     log(
       inputs.automatic
         ? `pr-gif: ${which} failed; what recorded will be attached, and the rest marked not updated`
@@ -956,8 +950,10 @@ async function attachStep(
       }
       if (!manifest.automatic) throw new Error("pr-gif: the artifact is a run by hand's");
     }
-    const found = record && manifest && existsSync(path.join(cwd, OUT)) ? collectGifs(cwd) : [];
-    scenarios = found.filter((s) => manifest?.recorded.includes(s.name));
+    scenarios =
+      record && manifest && existsSync(path.join(cwd, OUT))
+        ? collectGifs(cwd).filter((s) => manifest.recorded.includes(s.name))
+        : [];
     const attached = scenarios.map((s) => s.name);
     failed = manifest
       ? [...manifest.failed, ...manifest.recorded.filter((n) => !attached.includes(n))]
@@ -1027,16 +1023,24 @@ export async function main(argv: readonly string[], context: Context = {}) {
   throw new Error('usage: node gif/workflow.ts source | changed | record | check | attach');
 }
 
+/**
+ * The command line's own part: runs `run` (main) on the arguments, leaving its
+ * code as the exit code, and turns a failure into its message, its cause's,
+ * and exit code 1.
+ */
+export async function runEntry(
+  argv: readonly string[],
+  run: (argv: readonly string[]) => Promise<number> = main,
+) {
+  try {
+    process.exitCode = await run(argv);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+    if (error instanceof Error && error.cause instanceof Error) console.error(error.cause.message);
+    process.exitCode = 1;
+  }
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  main(process.argv.slice(2)).then(
-    (code) => {
-      process.exitCode = code;
-    },
-    (error: unknown) => {
-      console.error(error instanceof Error ? error.message : error);
-      if (error instanceof Error && error.cause instanceof Error)
-        console.error(error.cause.message);
-      process.exitCode = 1;
-    },
-  );
+  await runEntry(process.argv.slice(2));
 }

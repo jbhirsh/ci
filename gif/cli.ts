@@ -414,8 +414,9 @@ export async function runEntry(
   }
 }
 
-// Run as a script: import.meta.main, or on a Node that strips types but has
-// no import.meta.main yet (23.6 to 24.1), the path Node was given.
-if (import.meta.main ?? isMain(import.meta.url)) {
+// Run as a script: import.meta.main, or the path Node was given (a Node that
+// strips types but has no import.meta.main yet, 23.6 to 24.1, and a test
+// that runs the file in its own process, where import.meta.main is false).
+if (import.meta.main || isMain(import.meta.url)) {
   await runEntry(process.argv.slice(2));
 }

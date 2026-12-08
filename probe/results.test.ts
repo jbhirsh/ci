@@ -144,6 +144,60 @@ describe('median', () => {
   });
 });
 
+describe('parseResults, on shapes that are no object', () => {
+  it('reads a field that is no list as none, and a primitive or array document as empty', () => {
+    expect(parseResults({ measurements: 'x', notes: 'y' })).toEqual({
+      version: 1,
+      driver: '',
+      target: '',
+      environment: '',
+      measurements: [],
+      notes: [],
+    });
+    for (const value of [null, undefined, 3, 'x', true, ['a']]) {
+      expect(parseResults(value)).toEqual(parseResults({}));
+    }
+    expect(parseResults({ measurements: [null, 3, 'x', [], { name: 'a' }] }).measurements).toEqual(
+      [],
+    );
+  });
+
+  it('reads a number only when it is a number', () => {
+    const row = (ms: unknown, calls: unknown) => ({
+      name: 'a',
+      phase: 'p',
+      start: 'warm',
+      ms,
+      calls,
+    });
+    expect(
+      parseResults({ measurements: [row('5', 1), row(null, 1), row(true, 1)] }).measurements,
+    ).toEqual([]);
+    expect(
+      parseResults({ measurements: [row(5, '2'), row(5, true), row(5, null)] }).measurements,
+    ).toStrictEqual([
+      { name: 'a', phase: 'p', start: 'warm', ms: 5 },
+      { name: 'a', phase: 'p', start: 'warm', ms: 5 },
+      { name: 'a', phase: 'p', start: 'warm', ms: 5 },
+    ]);
+  });
+});
+
+describe('aggregate, on labels', () => {
+  const row = (label: string | undefined, ms: number) => ({
+    name: 'g',
+    phase: 'f',
+    start: 'warm' as const,
+    ms,
+    ...(label === undefined ? {} : { label }),
+  });
+
+  it('takes the first label there is, and keeps it', () => {
+    expect(aggregate([row(undefined, 1), row('A', 2), row('B', 3)])[0].label).toBe('A');
+    expect(aggregate([row('A', 1), row('B', 2)])[0].label).toBe('A');
+  });
+});
+
 describe('aggregate', () => {
   it('pairs each phase’s cold row with its warm median, in the order first seen', () => {
     const warm = (phase: string, ms: number) => ({
@@ -202,5 +256,24 @@ describe('timingRows', () => {
       { name: 'games', phase: 'total', start: 'cold', ms: 3400 },
     ]);
     expect(timingRows('games', parseServerTiming('cold'), 'warm')).toEqual([]);
+    // A row carries only what its entry has: no key for the rest.
+    expect(timingRows('g', parseServerTiming('a;dur=1'), 'warm')).toStrictEqual([
+      { name: 'g', phase: 'a', start: 'warm', ms: 1 },
+    ]);
+    expect(timingRows('g', parseServerTiming('a;dur=1;desc=x'), 'warm')).toStrictEqual([
+      { name: 'g', phase: 'a', start: 'warm', ms: 1, label: 'x' },
+    ]);
+    expect(timingRows('g', parseServerTiming('a;dur=1;calls=2'), 'warm')).toStrictEqual([
+      { name: 'g', phase: 'a', start: 'warm', ms: 1, calls: 2 },
+    ]);
+    expect(timingRows('g', parseServerTiming('a;dur=1;slowest=2'), 'warm')).toStrictEqual([
+      { name: 'g', phase: 'a', start: 'warm', ms: 1, slowestMs: 2 },
+    ]);
+    expect(timingRows('g', parseServerTiming('a;dur=1;start=2'), 'warm')).toStrictEqual([
+      { name: 'g', phase: 'a', start: 'warm', ms: 1, atMs: 2 },
+    ]);
+    expect(timingRows('g', parseServerTiming('a;dur=1;span=2'), 'warm')).toStrictEqual([
+      { name: 'g', phase: 'a', start: 'warm', ms: 1, spanMs: 2 },
+    ]);
   });
 });

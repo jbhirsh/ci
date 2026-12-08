@@ -53,6 +53,7 @@ import { checkCrops } from './crops.ts';
 import { coverageFailures, runCoverage } from './coverage.ts';
 import { lintPage, pageStampOf, viewsOf } from './page-lint.ts';
 import { readManifest, runStates, watchStates } from './run.ts';
+import { isMain } from '../../lib/entry.ts';
 import { lintState } from './state.ts';
 import { findingsFor, readResult } from './result.ts';
 import type { LintResult } from './result.ts';
@@ -339,28 +340,50 @@ export function runRound(dir: string, flags: Map<string, string>): number {
   return 0;
 }
 
-/* v8 ignore start: the command line */
-if (import.meta.main) {
-  const { flags, rest } = args(process.argv.slice(2));
+/** What the command line reaches outside this file: replaced in tests, which have no browser. */
+export type Seams = {
+  grab?: typeof capture;
+  snap?: typeof snapshot;
+  coverage?: typeof runCoverage;
+  watch?: typeof watchStates;
+};
+
+/**
+ * One run of the command line.
+ *
+ * @param argv the arguments after the script's name
+ * @param seams the browser, the snapshot, the coverage check and the watcher
+ * @returns the exit code, or undefined for `run --watch`, which keeps the process alive
+ */
+export async function command(
+  argv: string[],
+  { grab = capture, snap = snapshot, coverage = runCoverage, watch = watchStates }: Seams = {},
+): Promise<number | undefined> {
+  const { flags, rest } = args(argv);
   try {
     if (rest[0] === 'run' && rest[1]) {
       const m = readManifest(rest[1]);
       const only = flags.get('only')?.split(',').filter(Boolean);
-      let code = await runStates(m, only);
+      let code = await runStates(m, only, grab);
       // the new html is judged once every state is measured: not on a run of one state
       if (!only?.length && !flags.has('watch'))
-        code = (await runCoverage(m, m.coverageNotShown)) || code;
-      if (flags.has('watch')) watchStates(m);
-      else process.exit(code);
-    } else if (rest[0] === 'coverage' && rest[1]) {
+        code = (await coverage(m, m.coverageNotShown)) || code;
+      if (flags.has('watch')) {
+        watch(m, grab);
+        return undefined;
+      }
+      return code;
+    }
+    if (rest[0] === 'coverage' && rest[1]) {
       const m = readManifest(rest[1]);
-      process.exit(await runCoverage(m, m.coverageNotShown));
-    } else if (rest[0] === 'snapshot') {
+      return await coverage(m, m.coverageNotShown);
+    }
+    if (rest[0] === 'snapshot') {
       const url = flags.get('url');
       const out = flags.get('out');
       if (!url || !out) throw new Error('snapshot needs --url <main app> and --out <file.html>');
       const steps = flags.get('steps') ? stepsOf(flags.get('steps') as string) : [];
-      const html = await snapshot(
+      const html = await snap(
         addressOf(url),
         steps,
         Number(flags.get('width') ?? 402),
@@ -368,22 +391,23 @@ if (import.meta.main) {
       );
       writeFileSync(out, html);
       console.log(`wrote ${out} (${html.length} bytes): edit only the feature in it`);
-      process.exit(0);
-    } else {
-      const code =
-        rest[0] === 'lint'
-          ? await runLint(flags)
-          : rest[0] === 'page' && rest[1]
-            ? await runPage(rest[1], flags)
-            : rest[0] === 'round' && rest[1]
-              ? runRound(rest[1], flags)
-              : (console.error(`usage: see the header of ${import.meta.filename}`), 2);
-      process.exit(code);
+      return 0;
     }
+    if (rest[0] === 'lint') return await runLint(flags, grab);
+    if (rest[0] === 'page' && rest[1]) return await runPage(rest[1], flags, grab);
+    if (rest[0] === 'round' && rest[1]) return runRound(rest[1], flags);
+    console.error(`usage: see the header of ${import.meta.filename}`);
+    return 2;
   } catch (e) {
     console.error((e as Error).message);
-    process.exit(2);
+    return 2;
   }
+}
+
+/* v8 ignore start: the process's own exit */
+if (isMain(import.meta.url)) {
+  const code = await command(process.argv.slice(2));
+  if (code !== undefined) process.exit(code);
 }
 
 /* v8 ignore stop */

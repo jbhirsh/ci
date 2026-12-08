@@ -125,6 +125,10 @@ describe('slower', () => {
     expect(slower(3, 2)).toBe(false);
     expect(slower(20, 10)).toBe(true);
     expect(slower(1000, null)).toBe(false);
+    // Exactly the ratio (80 x 1.15 is 92), and the seconds it takes to count.
+    expect(slower(92, 80)).toBe(true);
+    // Over the ratio, but only 2 s over: the seconds are the difference, not the sum.
+    expect(slower(7, 5)).toBe(false);
   });
 });
 
@@ -178,6 +182,26 @@ describe('stepTrends', () => {
       times: [null, 52, null, 50],
     });
     expect(trends.get('Summary')?.slower).toBe(false);
+  });
+
+  it('leaves a running step out of the usual, the times and the slower', () => {
+    const running = pastRun('success', { Test: 100 });
+    (running.job.steps ?? [])[0].conclusion = 'running';
+    const past = [
+      pastRun('success', { Test: 100 }),
+      pastRun('success', { Test: 100 }),
+      pastRun('success', { Test: 100 }),
+      running,
+    ];
+    const trends = stepTrends(
+      [
+        { name: 'Test', start: T0, seconds: 900, conclusion: 'running' },
+        { name: 'Other', start: T0, seconds: 900, conclusion: 'success' },
+      ],
+      past,
+      T0,
+    );
+    expect(trends.get('Test')).toEqual({ usual: 100, slower: false, times: [null, 100, 100, 100] });
   });
 
   it('reads a past job with no steps as none', () => {
@@ -248,6 +272,17 @@ describe('testTrends', () => {
     expect(trend([P, F], 'passed', 10, ['a', 'b', 'c'])?.flaky).toBe(false);
     expect(trend([P, F, P], 'failed')?.flaky).toBe(true);
     expect(trend([P, F, t('skipped'), [], P], 'passed')?.flaky).toBe(false);
+  });
+
+  it('counts a change of result after the commit that edited the test, not on it', () => {
+    const P = t('passed');
+    const F = t('failed');
+    const edit = new Set(['t.test.mjs']);
+    // The edit is on the run of the first result: the change after it still counts.
+    expect(trend([P, F, P], 'failed', 10, [], [edit, null, null, null])?.flaky).toBe(true);
+    // An edit on the run of the change excuses that change only.
+    expect(trend([P, F, P, F], 'passed', 10, [], [null, edit, null, null, null])?.flaky).toBe(true);
+    expect(trend([P, F, P], 'failed', 10, [], [null, edit, null, null])?.flaky).toBe(false);
   });
 
   it("doesn't count a change of result on a commit that edited the test", () => {
