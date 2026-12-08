@@ -1,0 +1,39 @@
+# One-off: proves the reviews federation rule signs in and bills the reviews
+# workspace. Runs from this branch only, never on main; the branch is deleted
+# after.
+name: WIF check
+on:
+  push:
+    branches: [claude/wif-check]
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+      - name: Fetch an identity token
+        run: |
+          umask 077
+          curl -sS --fail -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https%3A%2F%2Fapi.anthropic.com" \
+            | jq -er .value > "$RUNNER_TEMP/anthropic-identity.jwt"
+      - name: One tiny call through the reviews rule
+        env:
+          ANTHROPIC_FEDERATION_RULE_ID: fdrl_011yy4LgkpgNokhLaLnYCdhF
+          ANTHROPIC_ORGANIZATION_ID: 22970ab4-b9f2-4f4b-a7d7-d2e0bab4fcac
+          ANTHROPIC_SERVICE_ACCOUNT_ID: svac_012datm3gmcLfqiZFCNtjUX3
+          ANTHROPIC_WORKSPACE_ID: wrkspc_01BGBfmbM5MmdUCtdd3FDzWY
+          ANTHROPIC_IDENTITY_TOKEN_FILE: ${{ runner.temp }}/anthropic-identity.jwt
+        run: |
+          node --input-type=module -e "
+          import Anthropic from '@anthropic-ai/sdk';
+          const m = await new Anthropic().messages.create({model:'claude-haiku-5-5',max_tokens:8,messages:[{role:'user',content:'Say ok'}]});
+          console.log('WIF-OK', m.content[0].text);
+          "
