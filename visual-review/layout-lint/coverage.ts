@@ -248,7 +248,7 @@ async function inventory(
   steps: Parameters<typeof runSteps>[1],
   width: number,
   height: number,
-  lenient = false,
+  lenient: boolean,
 ): Promise<Entry[]> {
   return limited(async () => {
     const browser = await open();

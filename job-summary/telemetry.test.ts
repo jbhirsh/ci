@@ -159,3 +159,32 @@ describe('loadRow', () => {
     ).toEqual([{ t: 10, load: 2, busy: 37.5 }]);
   });
 });
+
+describe('what the readers do with white space and with edges', () => {
+  it('leaves a line of white space out of the skipped, and trims one it skips', () => {
+    expect(parseNoteLines('   \n\t\n  no label here  \n')).toEqual({
+      notes: [],
+      skipped: ['no label here'],
+    });
+  });
+
+  it('reads the cpu line itself, not a line that merely holds "cpu "', () => {
+    expect(parseProcStat('intr cpu  9 9 9 9\ncpu  1 2 3 4 5\n')).toEqual({ idle: 9, total: 15 });
+    expect(parseProcStat('not cpu  9 9 9 9\n')).toBeNull();
+  });
+
+  it('wants four numbers on the cpu line, none negative or unreadable, and ignores trailing white space', () => {
+    expect(parseProcStat('cpu  1 2 3 \n')).toBeNull();
+    expect(parseProcStat('cpu  1 2 3 -4\n')).toBeNull();
+    expect(parseProcStat('cpu  1 2 3 x\n')).toBeNull();
+    expect(parseProcStat('cpu  1 2 3 4 \r\n')).toEqual({ idle: 4, total: 10 });
+    expect(parseProcStat('cpu  0 0 0 0\n')).toEqual({ idle: 0, total: 0 });
+  });
+
+  it('reads a load of 0 as 0, and a line of white space as none', () => {
+    expect(parseLoadavg('0.00 0.01 0.05 1/100 1\n')).toBe(0);
+    expect(parseLoadavg('  \n')).toBeNull();
+    expect(parseLoadavg(' 0.52 0.58 0.59\n')).toBe(0.52);
+    expect(parseLoadavg('0.52  0.58')).toBe(0.52);
+  });
+});

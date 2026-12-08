@@ -148,12 +148,8 @@ export function parseSections(body: string): Section[] {
  */
 export function mergeSections(existing: Section[], own: Section[], workflow: string): Section[] {
   const all = [...existing.filter((s) => s.workflow !== workflow), ...own];
-  return all
-    .map((s, i) => ({ s, i }))
-    .sort((a, b) =>
-      a.s.workflow < b.s.workflow ? -1 : a.s.workflow > b.s.workflow ? 1 : a.i - b.i,
-    )
-    .map(({ s }) => s);
+  // Array.prototype.sort is stable: equal workflows keep the order they came in.
+  return all.sort((a, b) => (a.workflow < b.workflow ? -1 : a.workflow > b.workflow ? 1 : 0));
 }
 
 /**

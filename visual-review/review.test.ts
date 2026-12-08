@@ -1084,3 +1084,282 @@ describe('checkBase', () => {
     expect(f.calls).toHaveLength(1);
   });
 });
+
+describe('review: what it says and what it leaves alone', () => {
+  /** A fake whose log lines are collected. */
+  const logging = (o: Parameters<typeof fake>[0] = {}) => {
+    const f = fake(o);
+    const logged: string[] = [];
+    f.io.log = (line) => logged.push(line);
+    return { ...f, logged };
+  };
+  const AGAIN = 'its Screens approved box is open again';
+
+  it('names a base by its short commit, and a missing merge base reads as too old', () => {
+    expect(() =>
+      checkBase(
+        fake({ routes: { [`GET repos/${REPO}/compare/${BASE}...main`]: { status: 'diverged' } } })
+          .io,
+        BASE,
+        null,
+      ),
+    ).toThrow("the shots' base bbbbbbb isn't on main");
+    expect(() =>
+      checkBase(
+        fake({ routes: { [`GET repos/${REPO}/compare/main...${HEAD}`]: {} } }).io,
+        BASE,
+        HEAD,
+      ),
+    ).toThrow("the shots' base bbbbbbb is older than the PR's merge base");
+    expect(() =>
+      checkBase(
+        fake({ routes: { [`GET repos/${REPO}/compare/${MB}...${BASE}`]: { status: 'behind' } } })
+          .io,
+        BASE,
+        HEAD,
+      ),
+    ).toThrow("the shots' base bbbbbbb is older than the PR's merge base");
+  });
+
+  it('names the commit the shots say they are of by its short form', () => {
+    const manifest = { version: 1, sha: 'd'.repeat(40), base: BASE, event: 'pull_request' };
+    expect(() => review(PR, { s, io: fake({ manifest }).io })).toThrow(
+      "the shots say they're of ddddddd, not the run's commit",
+    );
+  });
+
+  it('logs a head the PR has moved on from, by its short commit', () => {
+    const f = logging({ prHead: MB });
+    review(PR, { s, io: f.io });
+    expect(f.logged).toEqual(['visual-review: #5 has moved on from aaaaaaa']);
+  });
+
+  it('logs the status it posts, and the result of a mockup', () => {
+    const f = logging();
+    review(PR, { s, io: f.io });
+    expect(f.logged).toEqual([`visual-review: #5 success: ${f.posted()?.description}`]);
+    const m = logging({
+      manifest: { version: 1, sha: HEAD, base: HEAD, event: 'workflow_dispatch', mockupIssue: 9 },
+      routes: {
+        [`GET repos/${REPO}/issues/9`]: { state: 'open', body: 'Plan.' },
+        [`GET repos/${REPO}/compare/${HEAD}...main`]: { status: 'identical' },
+        [`GET repos/${REPO}/actions/workflows/visual.yml/runs?event=push&branch=main&head_sha=${HEAD}&per_page=10`]:
+          { workflow_runs: [{ id: 2, status: 'completed' }] },
+        [`GET repos/${REPO}/issues/9/comments?per_page=100&page=1`]: [],
+      },
+    });
+    review({ kind: 'issue', number: 9, run: 1 }, { s, io: m.io });
+    expect(m.logged).toEqual(['visual-review: mockup on #9: compared']);
+  });
+
+  it('skips a run by hand with no shots or no mockup, saying so, and refuses a closed issue', () => {
+    const issue = { kind: 'issue', number: 9, run: 1 } as const;
+    const none = logging({ shots: { 1: null } });
+    expect(review(issue, { s, io: none.io })).toBeNull();
+    expect(none.logged).toEqual(['visual-review: a run by hand that is no mockup: nothing to do']);
+    const m = { version: 1, sha: HEAD, base: HEAD, event: 'workflow_dispatch', mockupIssue: 9 };
+    const closed = fake({
+      manifest: m,
+      routes: { [`GET repos/${REPO}/issues/9`]: { state: 'closed' } },
+    });
+    expect(() => review(issue, { s, io: closed.io })).toThrow(/isn't an open issue/);
+  });
+
+  it('opens the box again, saying so, only where the description holds a tick', () => {
+    const ticked = logging({ statuses: [], prBody: TICKED, body: TICKED });
+    review(PR, { s, io: ticked.io });
+    expect(ticked.logged).toContain(`visual-review: #5 has a new head: ${AGAIN}`);
+    // The live description is already open: nothing to write, nothing to say.
+    const open = logging({ statuses: [], prBody: TICKED, body: 'Mine.' });
+    review(PR, { s, io: open.io });
+    expect(open.calls.some((c) => c.method === 'PATCH')).toBe(false);
+    expect(open.logged.some((l) => l.includes(AGAIN))).toBe(false);
+  });
+
+  it("opens the box for a first look at a change a person's PR has, and for nothing else", () => {
+    const first = { statuses: [], prBody: TICKED, body: TICKED };
+    const patched = (f: ReturnType<typeof logging>) => f.calls.some((c) => c.method === 'PATCH');
+    const bot = logging({ ...first, typename: 'Bot' });
+    review(PR, { s, io: bot.io });
+    expect(patched(bot)).toBe(false);
+    const same = { 'shots/a.png': testPng() };
+    const nothing = logging({ ...first, shots: { 1: same, 2: same } });
+    review(PR, { s, io: nothing.io });
+    expect(patched(nothing)).toBe(false);
+    const noShots = logging({ ...first, shots: { 1: null } });
+    review(PR, { s, io: noShots.io });
+    expect(patched(noShots)).toBe(false);
+    const looked = logging({ prBody: TICKED, body: TICKED });
+    review(PR, { s, io: looked.io });
+    expect(patched(looked)).toBe(false);
+    // An open box has nothing to open.
+    const open = logging({ statuses: [], prBody: OPEN, body: OPEN });
+    review(PR, { s, io: open.io });
+    expect(open.logged.some((l) => l.includes(AGAIN))).toBe(false);
+  });
+
+  it('reads a PR whose author is gone as no bot, and keeps the result already shown', () => {
+    const f = logging({ prBody: TICKED, body: TICKED });
+    const graphql = f.io.graphql;
+    f.io.graphql = (query, vars) => {
+      const data = graphql(query, vars) as {
+        repository: { pullRequest: { author: unknown } };
+      };
+      data.repository.pullRequest.author = null;
+      return data;
+    };
+    review(PR, { s, io: f.io });
+    expect(f.posted()?.state).toBe('success');
+  });
+
+  it('keeps when a result was first shown while the screens stay the same', () => {
+    const fingerprint = firstResult().fingerprint;
+    const f = fake({
+      statuses: [
+        actions('failure', `1 screen changed: tick "Screens approved" [vr:${fingerprint}@7]`),
+      ],
+      prBody: OPEN,
+      body: OPEN,
+    });
+    review(PR, { s, io: f.io });
+    expect(f.posted()?.description).toMatch(/@7\]$/);
+    const other = fake({
+      statuses: [actions('failure', 'x [vr:00000000@7]')],
+      prBody: OPEN,
+      body: OPEN,
+    });
+    review(PR, { s, io: other.io });
+    expect(other.posted()?.description).toMatch(/@1000\]$/);
+  });
+
+  it('passes over a force-push with no head on one side', () => {
+    const asked: string[] = [];
+    const f = fake({
+      statuses: [],
+      pushed: [{ afterCommit: { oid: 'e'.repeat(40) } }, { beforeCommit: { oid: 'f'.repeat(40) } }],
+      routes: {
+        [`GET repos/${REPO}/pulls/5/commits?per_page=100&page=1`]: [],
+      },
+    });
+    const api = f.io.api;
+    f.io.api = (method, route, body) => {
+      const m = /commits\/([0-9a-f]{40})\/statuses/.exec(route);
+      if (m) {
+        asked.push(m[1]);
+        return [];
+      }
+      return api(method, route, body);
+    };
+    expect(earlierResult(f.io, 5, HEAD)).toBeNull();
+    expect(asked).toEqual([HEAD, 'f'.repeat(40), 'e'.repeat(40)]);
+  });
+
+  it("counts a section's growth only for the pictures it has", () => {
+    expect(growth('<img src="./03.png">', 2)).toBe(2 * 37);
+    expect(growth('<img src="./01.png"><img src="./02.png">', 0)).toBe(0);
+  });
+
+  it('says why a table is missing for a run still waiting on main, and only where one was shown', () => {
+    const waiting = {
+      [pushed(BASE)]: { workflow_runs: [{ id: 2, status: 'in_progress' }] },
+    };
+    const f = fake({ body: recorded({ sha: MB, assets: ['0001aaaa-1111'] }), routes: waiting });
+    review(PR, { s, io: f.io });
+    expect(f.handoffs[0].handoff.section).toBe(
+      "⚠️ **No table for `aaaaaaa`:** waiting for main's screenshots of `bbbbbbb`. The table appears when they exist.",
+    );
+    expect(f.handoffs[0].handoff.record.run).toBe(1);
+    // Nothing to replace where the description names no earlier table, or this very head.
+    const fresh = fake({ routes: waiting });
+    review(PR, { s, io: fresh.io });
+    expect(fresh.handoffs).toEqual([]);
+    const same = fake({ body: recorded({ sha: HEAD }), routes: waiting });
+    review(PR, { s, io: same.io });
+    expect(same.handoffs).toEqual([]);
+    // A run with no shots that is no failure has no reason to give.
+    const noShots = fake({ body: recorded({ sha: MB }), shots: { 1: null } });
+    review(PR, { s, io: noShots.io });
+    expect(noShots.handoffs).toEqual([]);
+  });
+
+  it("keeps the newer run in the note's record, and gives a mockup no such note", () => {
+    const f = fake({
+      body: recorded({ sha: MB, run: 9 }),
+      shots: { 1: null },
+      conclusion: 'failure',
+    });
+    review(PR, { s, io: f.io });
+    expect(f.handoffs[0].handoff.record.run).toBe(9);
+    expect(f.handoffs[0].handoff).toMatchObject({ kind: 'pr', legacy: [], pictures: [] });
+    const body = blocks.write(
+      'Plan.',
+      BOT,
+      recordLine({
+        sha: MB,
+        fingerprint: '00000000',
+        format: UPLOAD_FORMAT,
+        layout: '00000000',
+        run: 1,
+        assets: [],
+      }),
+    );
+    const mockup = fake({
+      manifest: { version: 1, sha: HEAD, base: HEAD, event: 'workflow_dispatch', mockupIssue: 9 },
+      shots: { 1: { 'shots/a.png': testPng() }, 2: null },
+      routes: {
+        [`GET repos/${REPO}/issues/9`]: { state: 'open', body },
+        [byHand(HEAD)]: { workflow_runs: [] },
+        [`GET repos/${REPO}/compare/${HEAD}...main`]: { status: 'identical' },
+        [`GET repos/${REPO}/actions/workflows/visual.yml/runs?event=push&branch=main&head_sha=${HEAD}&per_page=10`]:
+          { workflow_runs: [{ id: 2, status: 'completed' }] },
+      },
+    });
+    review({ kind: 'issue', number: 9, run: 1 }, { s, io: mockup.io });
+    expect(mockup.handoffs).toEqual([]);
+  });
+
+  it('uploads again when only the fingerprint differs, and replaces an upload comment for no change', () => {
+    const record = firstResult();
+    const f = fake({ body: recorded({ ...record, fingerprint: '00000000' }) });
+    review(PR, { s, io: f.io });
+    expect(f.handoffs[0].files.length).toBeGreaterThan(0);
+    // The screens went back to main's, and only an old upload comment shows a table.
+    const same = { 'shots/a.png': testPng() };
+    const legacy = fake({
+      shots: { 1: same, 2: same },
+      routes: {
+        [`GET repos/${REPO}/issues/5/comments?per_page=100&page=1`]: [
+          {
+            id: 70,
+            node_id: 'N',
+            user: { login: 'jbhirsh' },
+            body: `${uploadMarker(BOT, MB)}\nfingerprint: 00000000\nformat: 3\nlayout: 00000000\n\n${SECTION}\ntable`,
+          },
+        ],
+      },
+    });
+    review(PR, { s, io: legacy.io });
+    expect(legacy.handoffs[0].handoff.legacy).toEqual(['N']);
+  });
+
+  it('sizes a reused table as its upload was, and fits a long one into the description', () => {
+    const pr: Record<string, Buffer> = {};
+    const deep = ['a', 'b', 'c', 'd'].map((c) => c.repeat(250)).join('/');
+    for (let i = 0; i < 60; i++) pr[`shots/${deep}/${String(i).padStart(2, '0')}.png`] = testPng();
+    const first = fake({ shots: { 1: pr, 2: {} } });
+    review(PR, { s, io: first.io });
+    const { handoff, files } = first.handoffs[0];
+    expect(handoff.section.length + growth(handoff.section, files.length)).toBeLessThanOrEqual(
+      45_000,
+    );
+    const assets = handoff.pictures.map((_, i) => `${String(i).padStart(4, '0')}aaaa-1111`);
+    const again = fake({
+      shots: { 1: pr, 2: {} },
+      body: recorded({ ...handoff.record, assets }),
+    });
+    review(PR, { s, io: again.io });
+    const reused = again.handoffs[0].handoff;
+    expect(reused.pictures).toEqual([]);
+    expect(reused.section.length + assets.length * 37).toBeLessThanOrEqual(45_000);
+  });
+});

@@ -37,3 +37,16 @@ describe('withRegions', () => {
     expect(st.units[0].items[0].reg).not.toHaveProperty('build');
   });
 });
+
+describe('withRegions: each side is cut for itself', () => {
+  it('cuts the mock’s crop round the mock’s piece alone, and the build’s round the build’s', () => {
+    const [st] = withRegions([
+      state({ mock: { x: 10, y: 10, w: 40, h: 20 }, build: { x: 300, y: 10, w: 40, h: 20 } }),
+    ]);
+    const reg = st.units[0].items[0].reg!;
+    expect(reg.mock.x + reg.mock.w).toBeLessThan(200);
+    expect(reg.build.x).toBeGreaterThan(200);
+    expect(reg.mock.x).toBeLessThanOrEqual(10);
+    expect(reg.build.x + reg.build.w).toBeGreaterThanOrEqual(340);
+  });
+});

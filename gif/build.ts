@@ -17,6 +17,7 @@ import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import type { BuildSettings } from './settings.ts';
 import type { ChildProcess } from 'node:child_process';
+import type { AddressInfo } from 'node:net';
 
 /**
  * Git in `cwd`, returning what it printed, trimmed.
@@ -144,8 +145,7 @@ export function freePort(host = '127.0.0.1'): Promise<number> {
     const server = createServer();
     server.once('error', failed);
     server.listen(0, host, () => {
-      const address = server.address();
-      const port = typeof address === 'object' && address ? address.port : 0;
+      const { port } = server.address() as AddressInfo;
       server.close(() => done(port));
     });
   });

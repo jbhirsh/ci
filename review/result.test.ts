@@ -42,7 +42,8 @@ describe('judge', () => {
     expect(
       judge([...run(ok), { type: 'result', subtype: 'error_during_execution' }]).finished,
     ).toBe(false);
-    expect(judge([null, 7, ...run(ok)]).finished).toBe(true);
+    expect(judge([null, 7, 'result', ...run(ok)]).finished).toBe(true);
+    expect(judge([null, 7, 'result']).finished).toBe(false);
     // What follows the result is not a result, and doesn't replace it.
     expect(judge([...run(ok), { type: 'assistant', subtype: 'x' }]).finished).toBe(true);
   });

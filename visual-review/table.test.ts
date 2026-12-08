@@ -950,6 +950,17 @@ describe('shownWidth', () => {
   it('keeps the column width when the size is unknown', () => {
     expect(shownWidth(row())).toBe(300);
   });
+  it('keeps the column width for a size with no width or no height', () => {
+    expect(shownWidth(row({ width: 0, height: 700 }))).toBe(300);
+    expect(shownWidth(row({ width: 1280, height: 0 }))).toBe(300);
+    expect(shownWidth(row({ width: 402, height: 0 }))).toBe(300);
+  });
+  it('counts a screen of 768px as a desktop, and one of 767px as a phone', () => {
+    expect(shownWidth(row({ width: 768, height: 800 }))).toBe(420);
+    expect(shownWidth(row({ width: 767, height: 800 }))).toBe(300);
+    expect(shownWidth(row({ width: 768, height: 20000 }))).toBe(300);
+    expect(shownWidth(row({ width: 767, height: 20000 }))).toBe(200);
+  });
   it('keeps a phone of ordinary height at the column width', () => {
     expect(shownWidth(row({ width: 402, height: 700 }))).toBe(300);
   });
@@ -1001,5 +1012,7 @@ describe('phoneless', () => {
       { label: 'Dark', file: ['{state}-dark.png'] },
     ];
     expect(phoneless(lines([added('m/x-light.png')], themes), themes)).toEqual([]);
+    const noDesktop = [columns[0], { label: 'Dark', file: ['{state}-dark-linux.png'] }];
+    expect(phoneless(lines([added('m/wide-desktop-linux.png')], noDesktop), noDesktop)).toEqual([]);
   });
 });

@@ -253,7 +253,7 @@ export function refusedSignIn(messages: unknown[], failure: string): boolean {
 export function lastResult(messages: unknown[]): Record<string, unknown> | undefined {
   let result: Record<string, unknown> | undefined;
   for (const m of messages) {
-    if (m && typeof m === 'object' && (m as { type?: unknown }).type === 'result') {
+    if ((m as { type?: unknown } | null | undefined)?.type === 'result') {
       result = m as Record<string, unknown>;
     }
   }

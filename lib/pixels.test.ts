@@ -1,7 +1,7 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { diff, PIXELS, readPng } from './pixels.ts';
 import { fakePixels as pixels, fakePng as png, testPng } from './test-pixels.ts';
 
@@ -31,6 +31,34 @@ describe('diff', () => {
   });
 });
 
+describe('diff, with the pixels that differ', () => {
+  const real = PIXELS;
+  const marked = (n: number) => new Uint8Array(100).fill(0).map((_, i) => (i < n ? 1 : 0));
+
+  it('says which pixels differ when fewer than maskBelow do, and the size', () => {
+    const found = diff(testPng(10, 10), testPng(10, 10, 5), real, { maskBelow: 0.5 });
+    expect(found.ratio).toBe(0.05);
+    expect(found.mask).toEqual(marked(5));
+    expect([found.width, found.height]).toEqual([10, 10]);
+  });
+
+  it('says nothing of which differ when none do, when as many as maskBelow do, or when it is not asked', () => {
+    expect(diff(testPng(), testPng(), real, { maskBelow: 0.5 })).toEqual({ ratio: 0 });
+    expect(diff(testPng(), testPng(10, 10, 5), real, { maskBelow: 0.05 })).toEqual({ ratio: 0.05 });
+    expect(diff(testPng(), testPng(10, 10, 5), real)).toEqual({ ratio: 0.05 });
+    expect(diff(testPng(), testPng(10, 10, 5), real, { maskBelow: 0.06 }).mask).toBeDefined();
+  });
+
+  it('asks pixelmatch for a colour threshold of 0.1, and for only the differing pixels the second time', () => {
+    const match = vi.fn(real.match);
+    diff(testPng(), testPng(10, 10, 5), { ...real, match }, { maskBelow: 0.5 });
+    expect(match.mock.calls.map((c) => c[5])).toEqual([
+      { threshold: 0.1 },
+      { threshold: 0.1, diffMask: true },
+    ]);
+  });
+});
+
 describe('PIXELS', () => {
   it('compares real PNGs with pixelmatch and pngjs', () => {
     const real = PIXELS;
@@ -49,5 +77,12 @@ describe('readPng', () => {
     expect(() => readPng(path.join(dir, 'b.png'))).toThrow(
       `${path.join(dir, 'b.png')} is not a PNG pngjs reads: `,
     );
+    let error: unknown;
+    try {
+      readPng(path.join(dir, 'b.png'));
+    } catch (e) {
+      error = e;
+    }
+    expect((error as Error).cause).toBeInstanceOf(Error);
   });
 });

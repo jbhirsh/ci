@@ -300,3 +300,109 @@ describe('settleReruns', () => {
     ).toEqual(['failed', 'failed', 'failed', 'passed']);
   });
 });
+
+describe('parseJunit, on what is trimmed, cut and told apart', () => {
+  const one = (xml: string) => parseJunit(xml)[0];
+
+  it('reads the first and last character a code point can be', () => {
+    expect(unescapeXml('&#0;')).toBe('\0');
+    expect(unescapeXml('&#x10ffff;')).toBe(String.fromCodePoint(0x10ffff));
+    expect(unescapeXml('&#x110000;')).toBe('&#x110000;');
+  });
+
+  it('trims the end of a failure’s first line', () => {
+    expect(one('<testcase name="a"><failure message="boom   \r\nmore"/></testcase>').message).toBe(
+      'boom',
+    );
+  });
+
+  it('cuts a first line only past its length', () => {
+    const exact = 'x'.repeat(MESSAGE_LENGTH);
+    expect(one(`<testcase name="a"><failure message="${exact}"/></testcase>`).message).toBe(exact);
+    expect(one(`<testcase name="a"><failure message="${exact}y"/></testcase>`).message).toBe(
+      `${'x'.repeat(MESSAGE_LENGTH - 1)}…`,
+    );
+  });
+
+  it('trims the suite, the file and the name, in the name and in their own fields', () => {
+    const named = one('<testcase classname="  a.test.ts " name=" b " file=" f.yaml " time="1"/>');
+    expect(named.name).toBe('a.test.ts › b');
+    expect(named.suite).toBe('a.test.ts');
+    expect(named.source).toBe('f.yaml');
+    expect(one('<testcase file="  flow.yaml  "/>').name).toBe('flow.yaml');
+  });
+
+  it('keeps a line that merely mentions a frame in node_modules', () => {
+    const body = ['see at node_modules/x for why', '  at f (node_modules/y/z.js:1:1)', 'end'].join(
+      '\n',
+    );
+    expect(one(`<testcase name="a"><failure>${body}</failure></testcase>`).detail).toBe(
+      'see at node_modules/x for why\nend',
+    );
+  });
+
+  it('keeps a whole message of exactly its length, and cuts one a character over', () => {
+    const exact = 'z'.repeat(DETAIL_LENGTH);
+    expect(one(`<testcase name="a"><failure>${exact}</failure></testcase>`).detail).toBe(exact);
+    expect(one(`<testcase name="a"><failure>${exact}z</failure></testcase>`).detail).toBe(
+      `${'z'.repeat(DETAIL_LENGTH - 1)}…`,
+    );
+  });
+
+  it('reads an unfinished CDATA section as text up to the end, so what is in it is no element', () => {
+    const xml =
+      '<testcase name="a"/><testcase name="b"><system-out><![CDATA[ <failure message="boom"/></testcase>';
+    expect(parseJunit(xml).map((c) => c.name)).toEqual(['a']);
+  });
+
+  it('reads a status of skip or skipped as a skip, and none that merely contains them', () => {
+    const status = (s: string) => one(`<testcase name="a" status="${s}"/>`).result;
+    expect(status('skip')).toBe('skipped');
+    expect(status('SKIPPED')).toBe('skipped');
+    expect(status('skipping')).toBe('failed');
+    expect(status('unskipped')).toBe('failed');
+  });
+
+  it('weighs a message and a text the same trimmed or not', () => {
+    // The text repeats the attribute, so it stands alone.
+    expect(
+      one('<testcase name="a"><failure message=" boom ">boom\nmore</failure></testcase>').detail,
+    ).toBe('boom\nmore');
+    // A text of white space is no text: the attribute stands.
+    expect(
+      one('<testcase name="a"><failure message="boom">  \n </failure></testcase>').detail,
+    ).toBe('boom');
+    const flaky = (inner: string) =>
+      one(`<testcase name="a"><flakyFailure message=" boom ">${inner}</flakyFailure></testcase>`);
+    expect(flaky('<stackTrace>boom\nmore</stackTrace>').detail).toBe('boom\nmore');
+    expect(flaky('<stackTrace>  \n </stackTrace>').detail).toBe('boom');
+  });
+
+  it('finds a flaky try’s stack trace through its attributes and a spaced closing tag', () => {
+    const flaky = one(
+      '<testcase name="a"><flakyFailure message="m"><stackTrace kind="x">the trace</stackTrace ><system-out>no</system-out></flakyFailure></testcase>',
+    );
+    expect(flaky.result).toBe('passed on re-run');
+    expect(flaky.detail).toBe('m\nthe trace');
+  });
+});
+
+describe('settleReruns, on cases that did not fail', () => {
+  it('leaves a pass or a skip alone though another report passed the same test', () => {
+    const tc = (result: TestCase['result'], file: string): TestCase => ({
+      name: 'T',
+      seconds: 1,
+      result,
+      file,
+      message: '',
+      detail: '',
+      suite: '',
+      source: '',
+    });
+    expect(
+      settleReruns([tc('passed', 'a.xml'), tc('passed', 'b.xml'), tc('skipped', 'c.xml')]).map(
+        (c) => c.result,
+      ),
+    ).toEqual(['passed', 'passed', 'skipped']);
+  });
+});

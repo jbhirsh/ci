@@ -43,6 +43,19 @@ describe('checkGh', () => {
     expect(() => checkGh(() => '')).toThrow('none found');
   });
 
+  it.each([
+    ['2.99.0', true],
+    ['2.98.9', false],
+    ['2.98.99', false],
+    ['1.99.0', false],
+    ['3.0.0', true],
+    ['2.100.0', true],
+    ['2.99.1', true],
+  ])('weighs %s against 2.99.0 a part at a time (%s)', (v, ok) => {
+    if (ok) expect(() => checkGh(at(v))).not.toThrow();
+    else expect(() => checkGh(at(v))).toThrow('install gh');
+  });
+
   it('names 2.99.0, the release that added --attach', () => {
     expect(MIN_GH).toBe('2.99.0');
   });

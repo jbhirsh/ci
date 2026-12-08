@@ -264,14 +264,8 @@ export function suppressionTags(
   ts: TypeScript,
   fileName = 'file.ts',
 ): { tag: string; line: number }[] {
-  const kind = fileName.endsWith('.tsx')
-    ? ts.ScriptKind.TSX
-    : fileName.endsWith('.jsx')
-      ? ts.ScriptKind.JSX
-      : /\.[mc]?js$/.test(fileName)
-        ? ts.ScriptKind.JS
-        : ts.ScriptKind.TS;
-  const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, false, kind);
+  // The script kind (TSX, JSX, JS, TS) is read off the file name's extension.
+  const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, false);
   const comments: Map<number, CommentRange> = new Map();
   const jsxText: [number, number][] = [];
   const add = (ranges: CommentRange[] | undefined) => {

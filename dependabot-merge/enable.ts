@@ -254,9 +254,7 @@ export function enable(
     '--paginate',
     '--jq',
     '.[].event',
-  ])
-    .split('\n')
-    .filter(Boolean);
+  ]).split('\n');
   const visual = pr.headRefOid ? visualStatus(repo, pr.headRefOid, gh) : undefined;
   const { enable: on, reason } = decide(pr, events, visual);
   if (on && turnOn(repo, number, { gh, merge, warn })) {

@@ -134,7 +134,6 @@ export async function current(
         `repos/${repo}/actions/runs/${env.GITHUB_RUN_ID}/attempts/${attempt}/jobs?per_page=100`,
       ]),
     ).jobs)();
-  jobsAnswer.catch(() => undefined);
   const runAnswer = api<Run>(gh, [`repos/${repo}/actions/runs/${env.GITHUB_RUN_ID}`]);
   const repositoryAnswer = api<{ default_branch?: string }>(gh, [`repos/${repo}`]);
   let jobs;

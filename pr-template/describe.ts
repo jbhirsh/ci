@@ -97,7 +97,7 @@ export function parseNumstat(out: string): Commit['files'] {
   const parts = out.split('\0');
   const files: Commit['files'] = [];
   for (let i = 0; i < parts.length; i++) {
-    const m = /^(\d+|-)\t(\d+|-)\t(.*)$/s.exec(parts[i]);
+    const m = /^(\d+|-)\t(\d+|-)\t(.*)/s.exec(parts[i]);
     if (!m) continue;
     const [, added, removed, name] = m;
     // A rename or a copy: the path is empty here, and the old and new paths follow.
@@ -196,7 +196,7 @@ export function localCompare(sh: Sh, prev: string, head: string): Compare | null
       .filter((s) => s !== '');
   const behindBy = list(`${head}..${prev}`).length;
   return {
-    status: base === prev ? 'ahead' : behindBy > 0 && base === head ? 'behind' : 'diverged',
+    status: base === prev ? 'ahead' : base === head ? 'behind' : 'diverged',
     behindBy,
     base,
     shas: list(`${prev}..${head}`),
@@ -359,11 +359,11 @@ export async function describe(
 }
 
 export async function main(argv: string[], options: Options = {}): Promise<number> {
-  const file = argv[0];
-  if (file === undefined || argv.length !== 1) {
+  if (argv.length !== 1) {
     console.error('usage: node pr-template/describe.ts <description file>');
     return 2;
   }
+  const file = argv[0];
   const { body, todo } = await describe(readFileSync(file, 'utf8'), options);
   writeFileSync(file, body);
   const log = options.log ?? console.log;

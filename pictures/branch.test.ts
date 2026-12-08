@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ATTACH_MAX_BYTES } from '../lib/attach.ts';
+import { importOnly, runAsScript, stepOutputs } from '../lib/test-script.ts';
 import {
   ARTIFACT,
   deleteBranch,
@@ -314,6 +315,58 @@ describe('readBranch', () => {
     expect(refusal({}, 'a.png', { ref: other }).message).toContain("isn't a branch's commit");
   });
 
+  it("refuses a ref with no object, or no ref at all, as no branch's commit", () => {
+    const bare = { ref: `refs/heads/${BRANCH}` };
+    expect(refusal({}, 'a.png', { ref: bare }).message).toBe(
+      `pictures: refs/heads/${BRANCH} isn't a branch's commit`,
+    );
+    expect(() =>
+      readBranch({
+        api: () => null,
+        repo: REPO,
+        branch: BRANCH,
+        files: [named('a.png')],
+        dir: freshDir(),
+      }),
+    ).toThrow(`pictures: refs/heads/${BRANCH} isn't a branch's commit`);
+  });
+
+  it('keeps the API failure as the cause of a missing branch', () => {
+    const { api } = fakeApi({});
+    let thrown: unknown;
+    try {
+      readBranch({
+        api,
+        repo: REPO,
+        branch: 'pictures/other',
+        files: [named('a.png')],
+        dir: freshDir(),
+      });
+    } catch (e) {
+      thrown = e;
+    }
+    expect((thrown as Error).cause).toMatchObject({ status: 404 });
+  });
+
+  it('refuses a folder named with a plain-file mode', () => {
+    expect(refusal({ d: { mode: '100644', type: 'tree' } }, 'd').message).toContain(
+      'mode 100644: tree',
+    );
+  });
+
+  it('refuses the same file named twice, never overwriting the first', () => {
+    const { api } = fakeApi({ 'a.png': { bytes: PNG } });
+    expect(() =>
+      readBranch({
+        api,
+        repo: REPO,
+        branch: BRANCH,
+        files: [named('a.png'), named('a.png')],
+        dir: freshDir(),
+      }),
+    ).toThrow('EEXIST');
+  });
+
   it('refuses a tree too big to read whole', () => {
     expect(refusal({ 'a.png': { bytes: PNG } }, 'a.png', { truncated: true }).message).toBe(
       `pictures: ${BRANCH} holds too many files to read: push only the pictures`,
@@ -368,6 +421,15 @@ describe('deleteBranch', () => {
     expect(() =>
       deleteBranch({ api: fakeApi({}, { del }).api, repo: REPO, branch: BRANCH, log: () => {} }),
     ).toThrow('Cannot delete');
+  });
+
+  it('fails on a 500 even when its text says the reference does not exist', () => {
+    const del = () => {
+      throw Object.assign(new Error('gh: Reference does not exist (HTTP 500)'), { status: 500 });
+    };
+    expect(() =>
+      deleteBranch({ api: fakeApi({}, { del }).api, repo: REPO, branch: BRANCH, log: () => {} }),
+    ).toThrow('HTTP 500');
   });
 
   it('fails on any other error', () => {
@@ -467,5 +529,28 @@ describe('main', () => {
     const r = run(argv);
     expect(r.code).toBe(2);
     expect(r.errors).toEqual(['usage: node pictures/branch.ts name | fetch <dir> | delete']);
+  });
+});
+
+describe('as a script', () => {
+  it('reads its arguments from the command line and its inputs from the environment', async () => {
+    const out = stepOutputs();
+    const code = await runAsScript(path.join(import.meta.dirname, 'branch.ts'), ['name'], {
+      BRANCH,
+      GITHUB_OUTPUT: out.file,
+    });
+    expect(code).toBe(0);
+    expect(out.read()).toEqual({ branch: BRANCH });
+  });
+
+  it('exits 2 on a usage error', async () => {
+    const code = await runAsScript(path.join(import.meta.dirname, 'branch.ts'), [], {});
+    expect(code).toBe(2);
+  });
+});
+
+describe('importing pictures/branch.ts', () => {
+  it('runs no command line and sets no exit code', async () => {
+    expect(await importOnly(path.join(import.meta.dirname, 'branch.ts'))).toBeUndefined();
   });
 });

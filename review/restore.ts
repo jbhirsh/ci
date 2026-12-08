@@ -79,7 +79,7 @@ export function restoreFromBase({ root, base }: { root: string; base: string }):
   removed: string[];
 } {
   const ref = `origin/${base}`;
-  const list = (args: string[]) => git(root, args).split('\0').filter(Boolean).filter(isClaudeFile);
+  const list = (args: string[]) => git(root, args).split('\0').filter(isClaudeFile);
   const inBase = new Set(list(['ls-tree', '-r', '-z', '--name-only', ref]));
   const inHead = list(['ls-files', '-z']);
   const restored = [];

@@ -42,6 +42,9 @@ describe('isShotName', () => {
     expect(isShotName('a/b.png')).toBe(false);
     expect(isShotName('.hidden.png')).toBe(false);
     expect(isShotName('x.jpg')).toBe(false);
+    expect(isShotName('a.pngx')).toBe(false);
+    expect(isShotName('a.png.exe')).toBe(false);
+    expect(isShotName('a.png\n')).toBe(false);
   });
 
   it('never takes a name with a slash, for any input', () => {
@@ -50,5 +53,16 @@ describe('isShotName', () => {
         if (isShotName(name)) expect(/[/\\]/.test(name) || name.startsWith('.')).toBe(false);
       }),
     );
+  });
+});
+
+describe('settings, at the edges', () => {
+  it('takes every trailing slash off the folder', () => {
+    expect(settings({ dir: 'docs/shots//' }).dir).toBe('docs/shots');
+  });
+
+  it('refuses a source of only spaces, and one that is no string at all', () => {
+    expect(() => settings({ source: '   ' })).toThrow('source must be text');
+    expect(() => settings({ source: 5 })).toThrow('source must be text');
   });
 });

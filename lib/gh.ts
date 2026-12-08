@@ -38,8 +38,9 @@ export function ghVersion(text: string): [number, number, number] | null {
  * Whether `have` is at least `want`.
  */
 function atLeast(have: readonly number[], want: readonly number[]) {
-  for (let i = 0; i < want.length; i++) {
-    if (have[i] !== want[i]) return have[i] > want[i];
+  for (const [i, number] of want.entries()) {
+    if (have[i] > number) return true;
+    if (have[i] < number) return false;
   }
   return true;
 }
@@ -68,7 +69,7 @@ export function checkGh(
   const want = ghVersion(`gh version ${floor}`) as [number, number, number];
   const shows = have ? `yours is ${have.join('.')}` : 'none found';
   const install = issue
-    ? `install gh ≥ ${floor.replace(/\.0$/, '')}, which can attach files to an issue`
+    ? `install gh ≥ ${floor.split('.').slice(0, 2).join('.')}, which can attach files to an issue`
     : 'install gh ≥ 2.99, which can attach files to a PR';
   if (!have || !atLeast(have, want)) {
     throw new Error(`${install} (\`gh --version\` shows yours; ${shows})`);
@@ -87,6 +88,7 @@ function issueEditHelp() {
 
 /** What the installed gh's `--version` prints. */
 function ghVersionText() {
+  // With no gh at all, stdout is null: no version, which checkGh names.
   const result = spawnSync('gh', ['--version'], { encoding: 'utf8' });
   if (result.error) throw result.error;
   return result.stdout ?? '';

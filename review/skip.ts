@@ -25,7 +25,8 @@ import { isMain } from '../lib/entry.ts';
  * @param bots
  */
 export function allByBots(commits: unknown[], bots: string[]): boolean {
-  if (bots.length === 0 || commits.length === 0) return false;
+  // With no commits, or no bots (nothing in the set to match), no commit is a bot's.
+  if (commits.length === 0) return false;
   const wanted = new Set(bots.map((b) => b.toLowerCase()));
   return commits.every((c) => {
     const commit = (c && typeof c === 'object' ? c : {}) as {

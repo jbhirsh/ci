@@ -3,6 +3,7 @@ import { buildModel, noteworthy, parts } from './model.ts';
 import type { TestCase } from './junit.ts';
 import type { PastRun } from './history.ts';
 import type { Input } from './model.ts';
+import type { Results } from '../probe/results.ts';
 
 const T0 = Date.parse('2026-10-29T10:00:00Z');
 /** @param s seconds after T0 */
@@ -153,9 +154,11 @@ const input = (over: Partial<Input> = {}): Input => ({
 });
 
 describe('buildModel', () => {
-  const model = buildModel(input());
+  // Built inside each test, so each test is the one that runs the code.
+  const build = () => buildModel(input());
 
   it("times the steps from the job's start, beside their earlier runs, oldest first", () => {
+    const model = build();
     expect(model.steps).toEqual([
       {
         i: 1,
@@ -181,6 +184,7 @@ describe('buildModel', () => {
   });
 
   it('lists the earlier runs oldest first, linking the ones with a record to their report', () => {
+    const model = build();
     expect(model.runs.map((r) => [r.number, r.url, r.seconds, r.conclusion, r.branch])).toEqual([
       [0, 'https://pages/runs/0/check/', 60, 'success', ''],
       [1, 'https://pages/runs/1/check/', 60, 'success', 'main'],
@@ -199,6 +203,7 @@ describe('buildModel', () => {
   });
 
   it('gives each test its place, history, the runs that edited it and its snippet', () => {
+    const model = build();
     expect(model.tests).toEqual([
       {
         name: 'a/x.test.mjs › reads it',
@@ -309,5 +314,74 @@ describe('noteworthy', () => {
     }));
     expect(noteworthy({ ...base, tests })).toEqual(new Set(['a', 'b', 'c', 'd']));
     expect(noteworthy({ ...base, tests: null })).toEqual(new Set());
+  });
+});
+
+describe('buildModel, on one commit', () => {
+  it('calls a test flaky that passed and failed on the same commit', () => {
+    const earlier = pastRun(4, 'failure', [
+      { name: 'a/x.test.mjs › reads it', seconds: 1, result: 'passed' },
+    ]);
+    const m = buildModel(
+      input({
+        past: [{ ...earlier, run: { ...earlier.run, head_sha: 'sha9' } }],
+        changed: [null, null],
+        tests: [tc({ name: 'a/x.test.mjs › reads it', suite: 'a/x.test.mjs', result: 'failed' })],
+      }),
+    );
+    expect(m.tests?.[0].flaky).toBe(true);
+  });
+});
+
+describe('buildModel, at its edges', () => {
+  const results: Results = {
+    version: 1,
+    driver: 'web',
+    target: '',
+    environment: 'preview',
+    measurements: [{ name: 'games', phase: 'browser', start: 'warm', ms: 400 }],
+    notes: [],
+  };
+  const withMeasured = (n: number, environment: string, ms: number): PastRun => ({
+    ...pastRun(n, 'success', null),
+    measurements: {
+      environment,
+      values: [{ name: 'games', phase: 'browser', start: 'warm' as const, ms }],
+    },
+  });
+
+  it('lists only the earlier runs that kept measurements, and the environments they name', () => {
+    const past = [
+      withMeasured(5, 'production', 100),
+      pastRun(4, 'success', null),
+      withMeasured(3, '', 200),
+      withMeasured(2, 'production', 300),
+    ];
+    const m = buildModel(input({ past, measurements: { results, past } })).measurements;
+    expect(m?.runs.map((r) => r.number)).toEqual([2, 3, 5]);
+    expect(m?.usualEnvironment).toBe('production');
+    const node = m?.ops[0].nodes.find((n) => n.key === 'browser');
+    expect(node?.warm?.past).toEqual([300, 200, 100]);
+  });
+
+  it('links the report of a run exactly the days kept old, and the job page of an older one', () => {
+    const day = 86_400_000;
+    const at = (age: number): PastRun => {
+      const run = pastRun(7, 'success', []);
+      return { ...run, run: { ...run.run, created_at: new Date(T0 - age).toISOString() } };
+    };
+    const kept = (age: number) =>
+      buildModel(input({ now: T0, past: [at(age)] })).runs[0].url.startsWith('https://pages/');
+    const days = 30;
+    expect(kept(days * day)).toBe(true);
+    expect(kept(days * day + 1)).toBe(false);
+  });
+
+  it("takes a failed run's time out of the usual, and reads the run's page when no job is known", () => {
+    const slow = (id: number) => ({ ...pastRun(id, 'failure', null), seconds: 6000 });
+    const failures = [8, 9, 10, 11, 12, 13].map(slow);
+    const m = buildModel(input({ past: [...failures, ...input().past], current: null }));
+    expect(m.usual).toBe(60);
+    expect(m.run?.url).toBe('https://gh/run/9');
   });
 });

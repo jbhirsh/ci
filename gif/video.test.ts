@@ -32,6 +32,8 @@ describe('parseColor', () => {
     expect(RING).toEqual([0xe1, 0x1d, 0x48]);
     expect(parseColor('ff3B30')).toEqual([0xff, 0x3b, 0x30]);
     expect(() => parseColor('#fff')).toThrow('not a #rrggbb colour: #fff');
+    expect(() => parseColor('#e11d48ff')).toThrow('not a #rrggbb colour: #e11d48ff');
+    expect(() => parseColor('x#e11d48')).toThrow('not a #rrggbb colour: x#e11d48');
   });
 });
 
@@ -233,5 +235,39 @@ describe('keptStretches, for any touches', () => {
         },
       ),
     );
+  });
+});
+
+describe('what the readers of ffmpeg and pixels leave out', () => {
+  it('reads a showinfo line only when its tag stands apart from what follows', () => {
+    expect(keptTimes('[Parsed_showinfo_1pts_time:3')).toEqual([]);
+    expect(keptTimes('[Parsed_showinfo_1 @ 0] pts_time:3')).toEqual([3]);
+    // A line break after the tag is white space too.
+    expect(keptTimes('[Parsed_showinfo_1\n pts_time:4')).toEqual([4]);
+  });
+
+  it('is not led by an opening still that lies inside the window, nor by a change before it', () => {
+    // The opening still at 1 is not a change, though the window holds it.
+    expect(lastChangeIn([1, 5], { start: 0.5, end: 3 })).toBe(0);
+    // A change before the window is not in it.
+    expect(lastChangeIn([0, 1], { start: 2, end: 5 })).toBe(0);
+  });
+
+  it('counts a pixel that differs from the ring in blue alone only inside the tolerance', () => {
+    const [r, g, b] = RING;
+    const near = RING_TOLERANCE - 1;
+    expect(ringPixels(Uint8Array.of(r, g, b + near), RING)).toBe(1);
+    expect(ringPixels(Uint8Array.of(r, g, b - near), RING)).toBe(1);
+    expect(ringPixels(Uint8Array.of(r, g, b - RING_TOLERANCE), RING)).toBe(0);
+    // Far in blue, near in the others: not the ring.
+    expect(ringPixels(Uint8Array.of(r, g, b + 40), RING)).toBe(0);
+    // The three channels add up: each is within the tolerance alone, but not together.
+    const each = Math.ceil(RING_TOLERANCE / Math.sqrt(3));
+    expect(ringPixels(Uint8Array.of(r - each, g + each, b - each), RING)).toBe(0);
+  });
+
+  it('joins touch frames exactly TOUCH_JOIN_S apart into one touch', () => {
+    const many = RING_MIN_PIXELS;
+    expect(touchSpans([0, TOUCH_JOIN_S], [many, many])).toEqual([{ start: 0, end: TOUCH_JOIN_S }]);
   });
 });

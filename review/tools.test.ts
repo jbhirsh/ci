@@ -241,3 +241,178 @@ describe('GitHub tools', () => {
     expect(refused.text).toContain('422');
   });
 });
+
+describe('git tools, on their edges', () => {
+  it('refuses a path that is empty, has a NUL, starts with a dash or is not text', () => {
+    for (const bad of ['', 'a\0b', '-x', 5, null]) {
+      expect(diff(ctx(), { paths: [bad] }), String(bad)).toEqual({
+        text: 'paths must be a list of paths',
+        isError: true,
+      });
+    }
+    expect(show(ctx(), { ref: 'HEAD', path: '' }).text).toBe('path must be a repository path');
+    expect(show(ctx(), { ref: 'HEAD', path: 5 }).text).toBe('path must be a repository path');
+    expect(show(ctx(), { ref: ['HEAD'], path: 'src/a.ts' }).text).toBe(
+      'ref must be HEAD or origin/main',
+    );
+  });
+  it('numbers a diff in one part too, and hands out the last part, whole and in order', () => {
+    const one = diff(ctx(), { paths: ['src/a.ts'], part: 1 });
+    expect(one.text.startsWith('Part 1 of 1 of this diff.\ndiff --git')).toBe(true);
+    expect(diff(ctx(), { paths: ['src/a.ts'], part: 2 })).toEqual({
+      text: 'there are only 1 parts',
+      isError: true,
+    });
+    const big = path.join(repoDir, 'big2.ts');
+    writeFileSync(big, 'y'.repeat(100).concat('\n').repeat(450));
+    git(['add', 'big2.ts']);
+    git(['commit', '-q', '-m', 'big2']);
+    try {
+      const bodies = [1, 2, 3].map((part) => {
+        const text = diff(ctx(), { paths: ['big2.ts'], part }).text;
+        expect(text.startsWith(`Part ${part} of 3 of this diff.\n`)).toBe(true);
+        return text.slice(`Part ${part} of 3 of this diff.\n`.length);
+      });
+      const whole = git(['diff', '-M', 'origin/main...HEAD', '--', 'big2.ts']);
+      expect(bodies.join('')).toBe(whole);
+    } finally {
+      git(['reset', '-q', '--hard', 'HEAD~1']);
+    }
+  });
+  it('splits a diff to the byte: exactly the limit fits, one more does not', () => {
+    const line = `${'x'.repeat(PART_LIMIT / 2 - 1)}\n`;
+    expect(splitParts(line + line)).toEqual([line + line]);
+    expect(splitParts(`${line}${line}y`)).toEqual([line + line, 'y']);
+    // A line of the limit alone is one part; a byte more is cut inside it.
+    expect(splitParts('x'.repeat(PART_LIMIT)).map((p) => p.length)).toEqual([PART_LIMIT]);
+    expect(splitParts('x'.repeat(PART_LIMIT + 5)).map((p) => p.length)).toEqual([PART_LIMIT, 5]);
+    // A line over the limit starts a part of its own.
+    expect(splitParts(`short\n${'x'.repeat(PART_LIMIT + 5)}`).map((p) => p.length)).toEqual([
+      6,
+      PART_LIMIT,
+      5,
+    ]);
+  });
+  it('takes a commit by a hash alone, whole', () => {
+    const hash = prSha.slice(0, 8);
+    for (const sha of [`x${hash}`, `${hash}zz`, `-${hash}`, [hash], 5, undefined]) {
+      expect(commit(ctx(), { sha }), String(sha)).toEqual({
+        text: 'sha must be a commit hash',
+        isError: true,
+      });
+    }
+    expect(commit(ctx(), { sha: 'a'.repeat(40) }).text).toBe(
+      `${'a'.repeat(40)} is not one of this PR's commits`,
+    );
+  });
+});
+
+describe('GitHub tools, on their edges', () => {
+  const comments = 'GET https://api.github.com/repos/o/r/issues/7/comments?per_page=100';
+  const pulls = 'GET https://api.github.com/repos/o/r/pulls/7';
+  const pullComments = 'GET https://api.github.com/repos/o/r/pulls/7/comments?per_page=100';
+  const bot = { login: 'github-actions[bot]' };
+  const marked = `${SUMMARY_MARKER}\nbody`;
+
+  it('reads a PR whose comments have no author, and skips a summary that is malformed', async () => {
+    const result = await pr(
+      ctx({
+        [pulls]: [200, { title: 'T' }],
+        [pullComments]: [200, [{ path: 'a.ts', line: 1, body: 'x' }, null]],
+        [comments]: [
+          200,
+          [
+            { id: 1, body: marked },
+            { id: 2, body: 5, user: bot },
+            { id: '3', body: marked, user: bot },
+            { id: 4, body: 'no marker', user: bot },
+            { body: marked, user: bot },
+            { id: 6, body: marked, user: { login: 7 } },
+            null,
+          ],
+        ],
+      }),
+    );
+    const data = JSON.parse(result.text);
+    expect(data.earlierSummary).toBeNull();
+    expect(data.reviewComments).toEqual([{ path: 'a.ts', line: 1, body: 'x' }, {}]);
+  });
+  it('posts the body as it is when it already starts with the marker, never doubling it', async () => {
+    const calls: { url: string; method?: string; body?: string }[] = [];
+    const route = 'POST https://api.github.com/repos/o/r/issues/7/comments';
+    const sent = async (body: unknown) => {
+      calls.length = 0;
+      const result = await postSummary(
+        ctx({ [comments]: [200, []], [route]: [201, { id: 1 }] }, calls),
+        { body },
+      );
+      return { result, sent: JSON.parse(calls.at(-1)?.body ?? '{}').body };
+    };
+    expect((await sent(`${SUMMARY_MARKER}\nfirst`)).sent).toBe(`${SUMMARY_MARKER}\nfirst`);
+    expect((await sent(`first\n${SUMMARY_MARKER}`)).sent).toBe(
+      `${SUMMARY_MARKER}\nfirst\n${SUMMARY_MARKER}`,
+    );
+    for (const bad of ['', '  \n', 5, undefined]) {
+      expect((await sent(bad)).result, String(bad)).toEqual({
+        text: 'body must be the summary',
+        isError: true,
+      });
+    }
+  });
+
+  describe('an inline comment', () => {
+    const route = 'POST https://api.github.com/repos/o/r/pulls/7/comments';
+    const comment = async (input: Record<string, unknown>) => {
+      const calls: { url: string; method?: string; body?: string }[] = [];
+      const result = await inlineComment(ctx({ [route]: [201, { id: 5 }] }, calls), {
+        path: 'src/a.ts',
+        body: 'Bug',
+        ...input,
+      });
+      return { result, sent: calls.map((c) => JSON.parse(c.body ?? '{}')) };
+    };
+
+    it('asks for a line number from 1, a whole one', async () => {
+      for (const line of [0, -3, 1.5, 0.5, '2', undefined, null]) {
+        const { result, sent } = await comment({ line });
+        expect(result, String(line)).toEqual({ text: 'line must be a line number', isError: true });
+        expect(sent).toEqual([]);
+      }
+      expect((await comment({ line: 1 })).result.text).toBe('Commented on src/a.ts:1 (5).');
+    });
+    it('asks for a start line, a whole number before the line', async () => {
+      for (const startLine of [2, 5, 1.5, '1', null]) {
+        const { result, sent } = await comment({ line: 2, startLine });
+        expect(result, String(startLine)).toEqual({
+          text: 'startLine must be a line number before line',
+          isError: true,
+        });
+        expect(sent).toEqual([]);
+      }
+      const { sent } = await comment({ line: 2, startLine: 1, side: 'LEFT' });
+      expect(sent[0]).toMatchObject({ start_line: 1, start_side: 'LEFT', side: 'LEFT' });
+    });
+    it('puts the comment on the right side unless the left is asked for, and nothing else', async () => {
+      expect((await comment({ line: 2 })).sent[0]).toEqual({
+        body: `Bug\n\n${REVIEW_MARKER}`,
+        commit_id: prSha,
+        path: 'src/a.ts',
+        line: 2,
+        side: 'RIGHT',
+      });
+      expect((await comment({ line: 2, side: 'LEFT' })).sent[0].side).toBe('LEFT');
+      for (const side of ['UP', 'right', 5, null]) {
+        const { result, sent } = await comment({ line: 2, side });
+        expect(result, String(side)).toEqual({ text: 'side must be RIGHT or LEFT', isError: true });
+        expect(sent).toEqual([]);
+      }
+    });
+    it('asks for a body with something in it', async () => {
+      for (const body of ['', '  \n', 5, undefined, null]) {
+        const { result, sent } = await comment({ line: 2, body });
+        expect(result, String(body)).toEqual({ text: 'body must be the comment', isError: true });
+        expect(sent).toEqual([]);
+      }
+    });
+  });
+});

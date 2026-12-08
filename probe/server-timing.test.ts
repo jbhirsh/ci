@@ -89,6 +89,47 @@ describe('parseServerTiming', () => {
   });
 });
 
+describe('parseServerTiming, on what it must tell apart', () => {
+  it('skips tabs as it skips spaces, wherever they fall', () => {
+    for (const header of [
+      'a;\tdur=5',
+      'a\t;dur=5',
+      '\ta;dur=5',
+      'a;dur=\t5',
+      'a ;\t dur\t=\t5\t',
+    ]) {
+      expect(parseServerTiming(header)).toEqual([{ name: 'a', dur: 5 }]);
+    }
+  });
+
+  it('drops a number too big to be finite, and any parameter it does not know', () => {
+    expect(parseServerTiming('a;dur=1e999;calls=2;foo=1;bar')).toStrictEqual([
+      { name: 'a', calls: 2 },
+    ]);
+    expect(parseServerTiming('a;dur=.5, b;dur=5., c;dur=1E3')).toEqual([
+      { name: 'a', dur: 0.5 },
+      { name: 'b', dur: 5 },
+      { name: 'c', dur: 1000 },
+    ]);
+  });
+
+  it('reads a parameter with no value as an empty one, and goes on to the next', () => {
+    expect(parseServerTiming('a;desc;dur=3')).toEqual([{ name: 'a', desc: '', dur: 3 }]);
+    expect(parseServerTiming('a;dur;desc=x')).toEqual([{ name: 'a', desc: 'x' }]);
+  });
+
+  it('drops an entry with something other than a parameter after its name', () => {
+    expect(parseServerTiming('a xy;dur=1, ok')).toEqual([{ name: 'ok' }]);
+    expect(parseServerTiming('a x y;dur=1')).toEqual([]);
+  });
+
+  it('skips a broken entry through any quoted text in it, commas and all', () => {
+    // The first quote opens at "a,b;desc=", closes, and the last never closes.
+    expect(parseServerTiming('"a,b;desc="x";dur=3, good')).toEqual([]);
+    expect(parseServerTiming('"a,b", good;dur=1')).toEqual([{ name: 'good', dur: 1 }]);
+  });
+});
+
 describe('hasEntry', () => {
   it('finds the cold flag wherever it sits, and only by its exact name', () => {
     expect(hasEntry(parseServerTiming(BOARDGAMES), 'cold')).toBe(true);

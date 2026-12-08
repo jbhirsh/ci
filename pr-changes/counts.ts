@@ -133,7 +133,8 @@ export function readIndex(body: string): Map<string, string> {
   const index = ownBlock(body, 'index');
   if (index) {
     for (const [, sha, id] of body.slice(index.from, index.to).matchAll(ENTRY)) {
-      if (isLink(PREFIX + id)) found.set(sha, PREFIX + id);
+      // The entry's id is a whole UUID (ENTRY), so the link is in its attachment form.
+      found.set(sha, PREFIX + id);
     }
   }
   const staging = ownBlock(body, 'staging');

@@ -1,8 +1,9 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { stepOutputs } from '../../lib/test-script.ts';
+import { importOnly, runAsScript, stepOutputs } from '../../lib/test-script.ts';
 import { commandData, readInputs, run, version } from './run.ts';
 import { testBrowser } from './test-browser.ts';
 
@@ -224,5 +225,86 @@ describe('version', () => {
       vi.unstubAllEnvs();
     }
     expect(out.read()).toEqual({ version: '1.65.0' });
+  });
+});
+
+describe('run, on where it launches from and whom it trusts', () => {
+  it('launches the WebKit of the Playwright in the folder named, when it is given no launcher', async () => {
+    const root = app(PROBE);
+    const modules = path.join(root, 'node_modules', 'playwright');
+    mkdirSync(modules, { recursive: true });
+    writeFileSync(
+      path.join(modules, 'package.json'),
+      JSON.stringify({ name: 'playwright', main: 'index.js' }),
+    );
+    writeFileSync(
+      path.join(modules, 'index.js'),
+      "exports.webkit = { launch: () => Promise.reject(new Error('webkit launch asked')) };\n",
+    );
+    const code = await run({ env: withResults({ PROBE_URL: TARGET }), root });
+    expect(code).toBe(1);
+    expect(results().notes).toEqual(['measuring broke: webkit launch asked']);
+  });
+
+  it('holds a url to probe.hosts and to https only when it sends a secret', async () => {
+    const launch = vi.fn(() => Promise.reject(new Error('launched')));
+    const code = await run({
+      env: withResults({ PROBE_URL: 'http://example.com/' }),
+      root: app(PROBE),
+      launch,
+    });
+    expect(code).toBe(1);
+    expect(launch).toHaveBeenCalledTimes(1);
+    expect(results().notes).toEqual(['measuring broke: launched']);
+  });
+
+  it('sends a secret to a host that matches any one of probe.hosts', async () => {
+    const launch = vi.fn(() => Promise.reject(new Error('launched')));
+    const code = await run({
+      env: withResults({ PROBE_URL: TARGET, PROBE_SECRET: 's3cret' }),
+      root: app({ ...PROBE, hosts: ['*.example.org', '*.vercel.app'] }),
+      launch,
+    });
+    expect(code).toBe(1);
+    expect(launch).toHaveBeenCalledTimes(1);
+    expect(results().notes).toEqual(['measuring broke: launched']);
+  });
+});
+
+describe('run.ts, run in this process', () => {
+  const script = fileURLToPath(new URL('./run.ts', import.meta.url));
+
+  it('sets the version output with "version"', async () => {
+    const out = stepOutputs();
+    expect(
+      await runAsScript(script, ['version'], { APP_ROOT: app(PROBE), GITHUB_OUTPUT: out.file }),
+    ).toBe(0);
+    expect(out.read()).toEqual({ version: '1.65.0' });
+    expect(errors).toEqual([]);
+  });
+
+  it('says what is wrong with "version" when the app pins no Playwright', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'probe-run-'));
+    writeFileSync(path.join(root, 'package-lock.json'), JSON.stringify({ packages: {} }));
+    const out = stepOutputs();
+    expect(
+      await runAsScript(script, ['version'], { APP_ROOT: root, GITHUB_OUTPUT: out.file }),
+    ).toBe(1);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(/^::error title=Performance probe::.*playwright/);
+    expect(out.read()).toEqual({});
+  });
+
+  it('probes with no argument, and writes what it found where PROBE_RESULTS says', async () => {
+    const env = withResults({ APP_ROOT: app(PROBE), PROBE_URL: 'nope' });
+    expect(await runAsScript(script, [], env)).toBe(1);
+    expect(results().notes).toEqual(['measuring broke: url: "nope" isn\'t a URL']);
+  });
+});
+
+describe('importing run.ts as a module', () => {
+  it('runs no command line and sets no exit code', async () => {
+    const file = path.join(import.meta.dirname, 'run.ts');
+    expect(await importOnly(file)).toBeUndefined();
   });
 });

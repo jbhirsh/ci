@@ -129,8 +129,8 @@ export function actionPaths(
     'g',
   );
   return [...text.matchAll(re)].map((m) => {
-    const base = m[1] ?? m[2];
-    return { token: m[0], path: (base === undefined ? '' : (bases.get(base) ?? '')) + m[3] };
+    // The braced action_path form names no variable: the folder itself.
+    return { token: m[0], path: (bases.get(m[1] ?? m[2] ?? '') ?? '') + m[3] };
   });
 }
 
@@ -468,7 +468,7 @@ export function lintScripts(file: string, doc: unknown, tree: Tree): string[] {
   for (const [id, raw] of Object.entries(jobs)) {
     const job = isObject(raw) ? (raw as Doc) : {};
     if (typeof job.uses === 'string' && job.uses.startsWith('./')) {
-      const problem = missing(`${file}: job ${id}`, `uses ${job.uses}`, job.uses.slice(2), tree);
+      const problem = missing(`${file}: job ${id}`, `uses ${job.uses}`, job.uses, tree);
       if (problem) errors.push(problem);
     }
     const steps = (Array.isArray(job.steps) ? job.steps : []).map((step) =>
@@ -496,7 +496,8 @@ export function lintScripts(file: string, doc: unknown, tree: Tree): string[] {
         ({ dir }) => dir === '.' || at === dir || at.startsWith(`${dir}/`),
       );
       if (!holder?.mine) return null;
-      return holder.dir === '.' ? at : at === holder.dir ? '.' : at.slice(holder.dir.length + 1);
+      // The checkout's own folder slices to '', the repo's root.
+      return holder.dir === '.' ? at : at.slice(holder.dir.length + 1);
     };
     const jobDir = workingDirectory(job.defaults) ?? workingDirectory(workflow.defaults) ?? '.';
     steps.forEach((step, i) => {

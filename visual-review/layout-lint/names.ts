@@ -27,14 +27,14 @@ const unquote = (s: string) => s.replace(/^"([\s\S]*)"$/, '$1');
 const GLYPHS = /[›‹▲▼▴▾✕✖✓⌄⌃▸◂]/g;
 const tidy = (s: string) => s.replace(GLYPHS, ' ').replace(/\s+/g, ' ').trim();
 /** a value that a label above or beside it gives its meaning ("Any", "4", "2–7") */
-const valueLike = (s: string) => /^(any|[\d][\d–\-.,]*)$/i.test(s.trim());
+const valueLike = (s: string) => /^(any|[\d][\d–\-.,]*)$/i.test(s);
 /**
  * A sentence of more than 40 characters, as its first clause or its first words (cut at a word,
  * never with "…"): "30 games, 10 min to 8 hrs. What fits tonight?" is "30 games, 10 min to 8 hrs".
  */
 export function shorten(s: string): string {
   if (s.length <= 40 || !/\s/.test(s)) return s;
-  const clause = /^(.{12,}?)\s*(?:[.!?—–]|\s-\s)(?:\s|$)/.exec(s)?.[1];
+  const clause = /^(.{12,}?)\s*(?:[.!?—–]|\s-)(?:\s|$)/.exec(s)?.[1];
   if (clause && clause.length <= 40) return clause.replace(/[,:;\s]+$/, '');
   let out = '';
   for (const w of s.split(/\s+/)) {
@@ -47,7 +47,7 @@ const finish = (s: string) =>
   shorten(tidy(s).replace(/^([^\s:]+(?: [^\s:]+)?) Any$/, '$1: Any')) || s;
 const quoted = (s: string) => /^"[\s\S]*"$/.test(s);
 /** a label that holds words or a number, not only a glyph ("›", "▲") */
-const hasWords = (s: string) => (s.match(/[\p{L}\p{N}]/gu) ?? []).length >= 2;
+const hasWords = (s: string) => (s.match(/[\p{L}\p{N}]/gu)?.length ?? 0) >= 2;
 const line = (a: Box, b: Box) =>
   Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) >= 0.5 * Math.min(a.h, b.h);
 const across = (a: Box, b: Box) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
@@ -64,13 +64,13 @@ export function namerOf(build: Screen, mock?: Screen): Namer {
   const screens: Record<Side, Screen | undefined> = { build, mock };
   const byId: Record<Side, Map<string, Item>> = {
     build: new Map(build.items.map((i) => [i.id, i])),
-    mock: new Map((mock?.items ?? []).map((i) => [i.id, i])),
+    mock: new Map(mock?.items.map((i) => [i.id, i])),
   };
 
   /** The words of the text pieces inside a control, in reading order, one for each piece. */
   const partsOf = (it: Item, s: Screen): string[] =>
     s.items
-      .filter((o) => o !== it && o.kind === 'text' && quoted(o.label) && inside(o.box, it.box))
+      .filter((o) => o.kind === 'text' && quoted(o.label) && inside(o.box, it.box))
       // reading order: words on one line go left to right, however their boxes differ in height
       .sort((a, b) => (line(a.box, b.box) ? a.box.x - b.box.x : a.box.y - b.box.y))
       .map((o) => tidy(unquote(o.label)))
@@ -105,18 +105,15 @@ export function namerOf(build: Screen, mock?: Screen): Namer {
     const text = unquote(it.label);
     if (it.kind !== 'control' && it.kind !== 'box') return tidy(text);
     // a bar of several controls is named by them, "Sort, Time, Players, Keywords", never by their texts run together
-    const kids = it.kind === 'box' || it.kind === 'control' ? controlsIn(it, side) : [];
-    if (kids.length >= 2) {
-      const each = kids.map((k) => partsOf(k, s)[0] ?? tidy(unquote(k.label)));
-      const list = each.filter((t, i) => t && each.indexOf(t) === i);
-      if (list.length >= 2)
-        return list.length > 4
-          ? `${list.slice(0, 2).join(', ')} and ${list.length - 2} others`
-          : list.join(', ');
-    }
+    const each = controlsIn(it, side).map((k) => partsOf(k, s)[0] ?? tidy(unquote(k.label)));
+    const list = each.filter((t, i) => t && each.indexOf(t) === i);
+    if (list.length >= 2)
+      return list.length > 4
+        ? `${list.slice(0, 2).join(', ')} and ${list.length - 2} others`
+        : list.join(', ');
     const parts = partsOf(it, s);
-    const flat = (x: string) => tidy(x).replace(/\s+/g, '');
-    if (parts.length === 0 || parts.join('').replace(/\s+/g, '') !== flat(text)) {
+    const flat = (x: string) => tidy(x).replace(/\s/g, '');
+    if (parts.join('').replace(/\s/g, '') !== flat(text)) {
       // the label is the pieces run together: put a space between a lowercase letter and a capital or a number
       const split = tidy(
         text.replace(/([a-z])([A-Z0-9])/g, '$1 $2').replace(/(\d)([A-Za-z])/g, '$1 $2'),
@@ -152,7 +149,7 @@ export function namerOf(build: Screen, mock?: Screen): Namer {
       ? (it.key ?? it.label)
           .replace(/#\d+$/, '')
           .replace(/^[a-z0-9]+:/, '')
-          .replace(/[-_]+/g, ' ')
+          .replace(/[-_]/g, ' ')
       : words(it, s);
 
   /** The nearest piece round it that has a name of its own: a button holding its words and icon. */
@@ -268,7 +265,7 @@ export function namerOf(build: Screen, mock?: Screen): Namer {
         where(it, side)
       );
     },
-    marked: !!(screens.mock?.tops || screens.build?.tops),
+    marked: !!(mock?.tops || build.tops),
     outside(id, side) {
       const s = screens[side] as Screen | undefined;
       const it = find(id, side);

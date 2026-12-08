@@ -85,7 +85,7 @@ const WITHHELD =
  */
 export function allowedCommand(command: unknown): boolean {
   if (typeof command !== 'string') return false;
-  const first = command.trim().split(/\s+/)[0] ?? '';
+  const first = command.trim().split(/\s/)[0] ?? '';
   return PROGRAMS.has(first);
 }
 

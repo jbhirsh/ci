@@ -39,7 +39,7 @@ export function github(token: string, fetchImpl: Fetch = fetch as unknown as Fet
     const res = await fetchImpl(url.startsWith('http') ? url : `${API}${url}`, {
       method,
       headers: body === undefined ? headers : { ...headers, 'content-type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: JSON.stringify(body),
     });
     if (!res.ok) {
       const text = await res.text().catch(() => '');

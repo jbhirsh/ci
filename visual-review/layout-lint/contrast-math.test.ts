@@ -102,3 +102,23 @@ describe('options for a faded text', () => {
     );
   });
 });
+
+describe('toRgb strictness', () => {
+  it('takes the hash or none, trims, and refuses anything around the six digits', () => {
+    expect(toRgb('112233')).toEqual([17, 34, 51]);
+    expect(toRgb('  #112233 ')).toEqual([17, 34, 51]);
+    expect(() => toRgb('xx112233')).toThrow('not a colour');
+    expect(() => toRgb('#112233ff')).toThrow('not a colour');
+  });
+});
+
+describe('stepBefore edges', () => {
+  const grey = (t: number) => mix('#ffffff', '#000000', t);
+  it('reaches the very last step when only it passes', () => {
+    expect(stepBefore(grey, '#ffffff', 21)).toBe(grey(254 / 255));
+  });
+  it('is null when the first step already passes, or none does', () => {
+    expect(stepBefore(grey, '#ffffff', 1)).toBeNull();
+    expect(stepBefore(() => '#777777', '#777777', 2)).toBeNull();
+  });
+});

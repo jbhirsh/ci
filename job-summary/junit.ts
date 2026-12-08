@@ -53,7 +53,8 @@ export function unescapeXml(text: string) {
     if (code[0] !== '#') return ENTITIES[code.toLowerCase()] ?? whole;
     const n =
       code[1] === 'x' || code[1] === 'X' ? parseInt(code.slice(2), 16) : Number(code.slice(1));
-    return Number.isInteger(n) && n >= 0 && n <= 0x10ffff ? String.fromCodePoint(n) : whole;
+    // The pattern holds only digits, so n is a whole number from 0 up.
+    return n <= 0x10ffff ? String.fromCodePoint(n) : whole;
   });
 }
 
@@ -158,7 +159,7 @@ export function parseJunit(xml: string, file = ''): TestCase[] {
       if (failed) {
         ({ message, detail } = describeFailure(
           (attributes(failed[2]).message ?? '').trim(),
-          unescapeXml(failed[4] ?? '').trim(),
+          unescapeXml(failed[4] ?? ''),
         ));
       }
     }
@@ -171,7 +172,7 @@ export function parseJunit(xml: string, file = ''): TestCase[] {
       const trace = (retried[4] ?? '').match(/<stackTrace\b[^>]*>([\s\S]*?)<\/stackTrace\s*>/);
       ({ message, detail } = describeFailure(
         (attributes(retried[2]).message ?? '').trim(),
-        unescapeXml(trace?.[1] ?? '').trim(),
+        unescapeXml(trace?.[1] ?? ''),
       ));
     }
     const seconds = Number(attrs.time);

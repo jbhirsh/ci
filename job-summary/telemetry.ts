@@ -116,7 +116,7 @@ export function parseProcStat(text: string): CpuTimes | null {
  * 12345"), null when it doesn't read as one.
  */
 export function parseLoadavg(text: string) {
-  const load = Number(text.trim().split(/\s+/)[0]);
+  const load = Number(text.trim().split(/\s/)[0]);
   return text.trim() && Number.isFinite(load) && load >= 0 ? load : null;
 }
 

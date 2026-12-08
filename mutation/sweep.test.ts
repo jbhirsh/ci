@@ -406,9 +406,11 @@ describe('testKey', () => {
 });
 
 describe('mergeReports', () => {
-  const merged = mergeReports([shardA, shardB], config, '/repo');
+  // Merged inside each test: one made while the file is collected belongs to no test.
+  const mergedOf = () => mergeReports([shardA, shardB], config, '/repo');
 
   it("keeps every shard's files", () => {
+    const merged = mergedOf();
     expect(Object.keys(merged.files ?? {})).toEqual(['src/a.ts', 'src/b.ts']);
     expect(merged.files?.['src/a.ts'].source).toBe('a');
     expect(merged.files?.['src/b.ts'].mutants?.map((m) => m.status)).toEqual([
@@ -420,6 +422,7 @@ describe('mergeReports', () => {
   });
 
   it('lists each test once, numbered across the shards', () => {
+    const merged = mergedOf();
     expect(merged.testFiles?.['src/__tests__/a.test.ts']).toEqual({
       source: 'tests',
       tests: [
@@ -431,6 +434,7 @@ describe('mergeReports', () => {
   });
 
   it("renumbers each shard's mutants to the merged tests, dropping a test the shard doesn't list", () => {
+    const merged = mergedOf();
     const [killed, survived] = merged.files?.['src/a.ts'].mutants ?? [];
     expect(killed.coveredBy).toEqual(['0', '1']);
     expect(killed.killedBy).toEqual(['1']);
@@ -458,6 +462,7 @@ describe('mergeReports', () => {
   });
 
   it("takes the first shard's report, with the config's whole scope and thresholds", () => {
+    const merged = mergedOf();
     expect(merged.schemaVersion).toBe('1.0');
     expect(merged.projectRoot).toBe('/repo');
     expect(merged.thresholds).toEqual(config.thresholds);
@@ -487,6 +492,7 @@ describe('mergeReports', () => {
   });
 
   it('scores the merge as Stryker does', () => {
+    const merged = mergedOf();
     expect(counts(allMutants(merged))).toEqual({
       killed: 1,
       timeout: 1,

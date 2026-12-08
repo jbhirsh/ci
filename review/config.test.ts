@@ -46,7 +46,7 @@ describe('stringList', () => {
     expect(stringList('x', ['a', 'b'], [])).toEqual(['a', 'b']);
   });
   it('refuses anything else', () => {
-    for (const bad of ['a', [1], [''], ['  '], null, {}]) {
+    for (const bad of ['a', [1], [''], ['  '], null, {}, ['a', 1], ['a', ''], [' ', 'a']]) {
       expect(() => stringList('review.skip', bad, [])).toThrow('"review.skip" must be a list');
     }
   });

@@ -52,8 +52,7 @@ function fastRead(png: Buffer): Image | undefined {
         data[o + 2] = cur[x * 3 + 2];
         data[o + 3] = 255;
       }
-    if (bpp === 3) [spare, prev] = [prev, cur];
-    else prev = cur;
+    [spare, prev] = [prev, cur];
   }
   return { width, height, data };
 }

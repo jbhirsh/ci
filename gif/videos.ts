@@ -437,7 +437,7 @@ export async function ringCounts(video: string, ring: readonly [number, number, 
     'csv=p=0',
     video,
   ])
-    .stdout.split(/\s+/)
+    .stdout.split(/\s/)
     .filter(Boolean)
     .map((t) => Number(t.replace(/,$/, '')));
   const counts: number[] = [];

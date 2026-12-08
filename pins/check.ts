@@ -73,8 +73,9 @@ export function rangeOf(spec: string): string | null {
  * matching it holds the package below its major.
  */
 function namesMinor(version: string) {
-  const [, minor] = version.replace(/^[=v\s]+/, '').split('.');
-  return minor !== undefined && /^\d/.test(minor);
+  // A leading `=`, `v` or `~` is part of the major, which is never read.
+  const [, minor] = version.split('.');
+  return /^\d/.test(minor ?? '');
 }
 
 /**
@@ -91,9 +92,7 @@ export function isPinnedRange(range: string) {
       if (!/^\d+(?:\.0)*$/.test(below[1] ?? '')) return true;
       p = p.replace(below[0], '').trim();
     }
-    if (p === '' || p.startsWith('^') || !/\d/.test(p)) return false;
-    if (p.startsWith('>')) return false;
-    if (p.startsWith('~')) return namesMinor(p.replace(/^~>?/, ''));
+    if (p.startsWith('^') || p.startsWith('>')) return false;
     return namesMinor(p);
   });
 }
@@ -337,7 +336,7 @@ const isComment = (line: string) => line.trimStart().startsWith('#');
 function commentAbove(lines: string[], index: number) {
   const block = [];
   for (let i = index - 1; i >= 0 && isComment(lines[i] ?? ''); i -= 1) {
-    block.unshift((lines[i] ?? '').trim().replace(/^#+/, ''));
+    block.unshift(lines[i] ?? '');
   }
   return block.join(' ');
 }
@@ -383,7 +382,7 @@ export function dependabotFindings(text: string, file: string): Finding[] {
 export function isPinnedImage(image: string) {
   if (/@sha256:/.test(image)) return true;
   const tag = /:([^/:]+)$/.exec(image)?.[1];
-  return tag !== undefined && /^v?\d+\.\d+/.test(tag);
+  return /^v?\d+\.\d/.test(tag ?? '');
 }
 
 /**
@@ -400,7 +399,7 @@ export function pinOnLine(code: string): string | null {
   if (uses && !uses.startsWith('./')) {
     const at = uses.lastIndexOf('@');
     const ref = at === -1 ? '' : uses.slice(at + 1);
-    if (/^[0-9a-f]{40}$/i.test(ref) || /^v?\d+\.\d+/.test(ref)) {
+    if (/^[0-9a-f]{40}$/i.test(ref) || /^v?\d+\.\d/.test(ref)) {
       return `${uses.slice(0, at)} is used at ${ref}, below its major`;
     }
     return null;
@@ -409,14 +408,14 @@ export function pinOnLine(code: string): string | null {
   if (image && isPinnedImage(image)) return `the image ${image} is pinned to a version`;
   if (/\bdocker\s+(?:run|pull)\b/.test(code)) {
     const pinned = code
-      .split(/\s+/)
+      .split(/\s/)
       .find(
         (token) => /^[a-z0-9][\w./-]*(?::[\w.-]+|@sha256:\w+)$/.test(token) && isPinnedImage(token),
       );
     if (pinned) return `the image ${pinned} is pinned to a version`;
   }
   const version =
-    /^\s*(?:-\s+)?([\w-]*version|default)\s*:\s*["']?(v?\d+\.\d+[\w.+-]*)["']?\s*$/i.exec(code);
+    /^\s*(?:-\s+)?([\w-]*version|default)\s*:\s*["']?(v?\d+\.\d[\w.+-]*)["']?\s*$/i.exec(code);
   if (version) return `${version[1]} holds ${version[2]}, below its major`;
   return null;
 }

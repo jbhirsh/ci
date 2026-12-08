@@ -50,7 +50,6 @@ export function testPath(test: Pick<TestCase, 'suite' | 'source'>, files: string
   const known = new Set(files);
   for (const candidate of [test.source, test.suite]) {
     const clean = candidate.replace(/^\.\//, '');
-    if (!clean) continue;
     if (known.has(clean)) return clean;
     const ending = files.filter((f) => f.endsWith(`/${clean}`));
     if (ending.length === 1) return ending[0];
@@ -70,7 +69,7 @@ export function testLine(lines: string[], title: string) {
   if (!title) return 1;
   const quoted = ["'", '"', '`'].map((q) => `${q}${title}${q}`);
   const at = lines.findIndex((l) => quoted.some((q) => l.includes(q)));
-  return at < 0 ? 1 : at + 1;
+  return Math.max(1, at + 1);
 }
 
 /**
@@ -96,7 +95,6 @@ export function failureLine(detail: string, path: string) {
  * @returns line number, text, and whether it's the failure's
  */
 export function snippet(lines: string[], start: number, hit: number): [number, string, boolean][] {
-  if (!lines.length) return [];
   let from = start;
   if (hit && (hit < start || hit >= start + SNIPPET_LINES)) from = Math.max(1, hit - 8);
   const indent = (l: string) => l.length - l.trimStart().length;
@@ -105,8 +103,7 @@ export function snippet(lines: string[], start: number, hit: number): [number, s
   for (let n = from; n <= lines.length && out.length < SNIPPET_LINES; n++) {
     const line = lines[n - 1];
     out.push([n, line, n === hit]);
-    const closes =
-      n > from && line.trim() !== '' && indent(line) <= base && /^\s*[)}\]]/.test(line);
+    const closes = n > from && indent(line) <= base && /^\s*[)}\]]/.test(line);
     if (closes && (!hit || n >= hit)) break;
   }
   return out;

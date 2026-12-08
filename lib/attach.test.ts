@@ -152,6 +152,47 @@ describe('attachToDescription', () => {
     ]);
   });
 
+  it('attaches files even when the body it writes is the one it read', () => {
+    const fake = fakeGh('Same');
+    const cwd = mkdtempSync(path.join(tmpdir(), 'lib-attach-'));
+    attachToDescription({
+      repo: 'o/r',
+      pr: '9',
+      cwd,
+      files: ['a.png'],
+      was: 'Same',
+      body: 'Same',
+      view: fake.view,
+      gh: fake.gh,
+      prefix: 'pictures',
+      noun: 'picture',
+      log: () => {},
+    });
+    expect(fake.calls).toHaveLength(1);
+    expect(fake.calls[0]).toContain('./a.png');
+  });
+
+  it('fails with the error that stopped it, not with one about its body file it never wrote', () => {
+    const fake = fakeGh('Old');
+    const cwd = path.join(mkdtempSync(path.join(tmpdir(), 'lib-attach-')), 'missing');
+    expect(() =>
+      attachToDescription({
+        repo: 'o/r',
+        pr: '9',
+        cwd,
+        files: [],
+        was: 'Old',
+        body: 'New',
+        view: fake.view,
+        gh: fake.gh,
+        prefix: 'pictures',
+        noun: 'picture',
+        log: () => {},
+      }),
+    ).toThrow(/ENOENT.*open/);
+    expect(fake.calls).toEqual([]);
+  });
+
   it('checks for local references only in the span this run wrote, when given one', () => {
     // An earlier run's leftover, before ---, isn't this run's to fix: a gh
     // that rewrites only the reference after it.

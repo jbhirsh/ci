@@ -146,12 +146,11 @@ function isObject(value: unknown): value is Record<string, unknown> {
  * the shape this module writes: then everything is read.
  */
 export function parseRecord(text: string | null): ReviewRecord | null {
-  if (text === null) return null;
-  let value: unknown;
+  let value: unknown = null;
   try {
-    value = JSON.parse(text);
+    value = JSON.parse(text ?? '');
   } catch {
-    return null;
+    // Not JSON: no record, as for any other value that isn't one.
   }
   if (!isObject(value) || value.version !== RECORD_VERSION) return null;
   const { context, files } = value;
@@ -209,12 +208,11 @@ export function nextRecord(done: Plan, head: string): ReviewRecord {
  * is): null when it is missing or malformed, and then nothing is carried.
  */
 export function readPlan(file: string | undefined): Plan | null {
-  if (!file) return null;
-  let value: unknown;
+  let value: unknown = null;
   try {
-    value = JSON.parse(readFileSync(file, 'utf8'));
+    value = JSON.parse(readFileSync(file ?? '', 'utf8'));
   } catch {
-    return null;
+    // Missing or not JSON: no plan, as for any other value that isn't one.
   }
   if (!isObject(value) || !isObject(value.patchIds) || !isObject(value.carried)) return null;
   const record = parseRecord(
@@ -231,9 +229,8 @@ export function readPlan(file: string | undefined): Plan | null {
 }
 
 function readOrNull(file: string | undefined): string | null {
-  if (!file) return null;
   try {
-    return readFileSync(file, 'utf8');
+    return readFileSync(file ?? '', 'utf8');
   } catch {
     return null;
   }

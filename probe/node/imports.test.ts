@@ -408,4 +408,33 @@ describe('parseProfile and parseLog', () => {
     });
     expect(parseLog({ before: 1 })).toBeNull();
   });
+
+  it('skips an event that is null or has no time, and a sample that is no node', () => {
+    expect(
+      parseLog({
+        before: 1,
+        after: 2,
+        events: [null, 'x', { kind: 'load', url: 'u' }, { t: 'x', kind: 'load', url: 'u' }],
+      })?.events,
+    ).toEqual([]);
+    const nodes = [{ id: 1, callFrame: { functionName: 'f', url: 'u' } }];
+    const base = { nodes, startTime: 0, endTime: 1 };
+    expect(parseProfile({ ...base, samples: [1], timeDeltas: [1] })?.nodes).toEqual([
+      { id: 1, functionName: 'f', url: 'u', parent: null },
+    ]);
+    expect(parseProfile({ ...base, samples: [1, 9], timeDeltas: [1, 1] })).toBeNull();
+    expect(parseProfile({ ...base, samples: [9, 1], timeDeltas: [1, 1] })).toBeNull();
+  });
+
+  it('takes no number that is not finite, or a delta list with one that is not', () => {
+    const nodes = [{ id: 1, callFrame: {} }];
+    const base = { nodes, startTime: 0, endTime: 1, samples: [1, 1], timeDeltas: [1, 1] };
+    expect(parseProfile(base)).not.toBeNull();
+    expect(parseProfile({ ...base, startTime: Number.NaN })).toBeNull();
+    expect(parseProfile({ ...base, endTime: Number.POSITIVE_INFINITY })).toBeNull();
+    expect(parseProfile({ ...base, timeDeltas: [1, 'x'] })).toBeNull();
+    expect(parseProfile({ ...base, timeDeltas: [1, Number.NaN] })).toBeNull();
+    expect(parseLog({ before: Number.NaN, after: 2 })).toBeNull();
+    expect(parseLog({ before: 1, after: Number.NEGATIVE_INFINITY })).toBeNull();
+  });
 });

@@ -132,8 +132,6 @@ export function sync(
         `The ${date} weekly audit found nothing, so this is resolved: ${runUrl}`,
       ]);
       break;
-    default:
-      break;
   }
   return `${title}: ${action}${existing ? ` (#${existing.number})` : ''}.`;
 }

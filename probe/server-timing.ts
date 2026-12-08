@@ -38,11 +38,11 @@ const NUMBER = /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
 const NUMERIC = ['dur', 'calls', 'slowest', 'start', 'span'] as const;
 type Numeric = (typeof NUMERIC)[number];
 
-/** A parameter's value as a number of at least 0, or undefined. */
+/** A parameter's value as a number of at least 0 (NUMBER holds no sign), or undefined. */
 function amount(value: string): number | undefined {
   if (!NUMBER.test(value)) return undefined;
   const n = Number(value);
-  return Number.isFinite(n) && n >= 0 ? n : undefined;
+  return Number.isFinite(n) ? n : undefined;
 }
 
 /**

@@ -117,6 +117,10 @@ describe('clockOffset', () => {
   it("trusts stamps on the epoch's clock, and shifts any other to the first frame's arrival", () => {
     expect(clockOffset(1_000_000, 1_000_050)).toBe(0);
     expect(clockOffset(1_000_000, 1_009_999)).toBe(0);
+    // Exactly 10 s off, either way, is still the epoch's clock.
+    expect(clockOffset(1_000_000, 1_010_000)).toBe(0);
+    expect(clockOffset(1_010_000, 1_000_000)).toBe(0);
+    expect(clockOffset(1_010_000, 1_000_000 - 1)).toBe(-10_001);
     expect(clockOffset(5000, 1_700_000_000_000)).toBe(1_700_000_000_000 - 5000);
   });
 });
@@ -168,6 +172,7 @@ describe('recordFrames', () => {
   function fakePage({
     stamps = () => Date.now() - 2,
     size,
+    sizeAt,
     viewport = { width: 1100, height: 640 },
     dpr = 1,
     silent = false,
@@ -179,6 +184,8 @@ describe('recordFrames', () => {
   }: {
     stamps?: (n: number) => number;
     size?: { width: number; height: number };
+    /** the header size of frame n, where it differs from frame to frame */
+    sizeAt?: (n: number) => { width: number; height: number };
     viewport?: { width: number; height: number };
     dpr?: number;
     silent?: boolean;
@@ -198,7 +205,8 @@ describe('recordFrames', () => {
             sending = setInterval(() => {
               const i = n++;
               const tag = `frame ${Math.floor(i / same)}`;
-              const data = size ? jpeg(size.width, size.height, tag) : Buffer.from(tag);
+              const header = sizeAt ? sizeAt(i) : size;
+              const data = header ? jpeg(header.width, header.height, tag) : Buffer.from(tag);
               onFrame({ data, timestamp: stamps(i) });
             }, 5);
           }
@@ -307,6 +315,63 @@ describe('recordFrames', () => {
     expect(readFileSync(path.join(dir, 'crop.txt'), 'utf8')).toBe('crop=400:300:0:0');
   });
 
+  it('crops by the size the first frame came at, whatever the later ones say', async () => {
+    const dir = temp();
+    const { page } = fakePage({
+      sizeAt: (n) => (n === 0 ? { width: 402, height: 874 } : { width: 100, height: 100 }),
+      viewport: { width: 402, height: 874 },
+      dpr: 2,
+    });
+    const stop = await recordFrames(as(page), { x: 0, y: 80, width: 402, height: 400 }, dir);
+    await vi.advanceTimersByTimeAsync(40);
+    await stop();
+    expect(readFileSync(path.join(dir, 'crop.txt'), 'utf8')).toBe('crop=402:400:0:80');
+  });
+
+  it('records into a folder that does not exist yet, parents and all, and empties one with folders in it', async () => {
+    const root = temp();
+    const nested = path.join(root, 'a', 'b', 'frames');
+    const { page } = fakePage();
+    const stop = await recordFrames(as(page), { x: 0, y: 0, width: 10, height: 10 }, nested);
+    await vi.advanceTimersByTimeAsync(20);
+    await stop();
+    expect(readdirSync(nested)).toContain('frames.ffconcat');
+
+    const again = path.join(root, 'again');
+    mkdirSync(path.join(again, 'old-folder'), { recursive: true });
+    writeFileSync(path.join(again, 'old-folder', 'x.jpg'), 'old');
+    const second = fakePage();
+    const stopAgain = await recordFrames(
+      as(second.page),
+      { x: 0, y: 0, width: 10, height: 10 },
+      again,
+    );
+    await vi.advanceTimersByTimeAsync(20);
+    await stopAgain();
+    expect(readdirSync(again)).not.toContain('old-folder');
+  });
+
+  it('shows a long still for the time the page was still plus one frame of the rate asked', async () => {
+    const dir = temp();
+    const t0 = Date.now();
+    const { page } = fakePage({
+      stamps: (n) => t0 + n * 3000,
+      ticks: [
+        { t: t0 + 1000, moving: false },
+        { t: t0 + 2000, moving: true },
+      ],
+    });
+    const stop = await recordFrames(as(page), { x: 0, y: 0, width: 10, height: 10 }, dir, {
+      fps: 2,
+      holds: { lead: 5000, tail: 5000 },
+    });
+    await vi.advanceTimersByTimeAsync(30);
+    await stop();
+    const list = readFileSync(path.join(dir, 'frames.ffconcat'), 'utf8');
+    // 1000 ms still, and one frame at 2 a second (500 ms), of the 3000 on screen.
+    expect(list).toContain(`file '${frameName(0)}'\noption framerate 100\nduration 1.500\n`);
+  });
+
   it('crops by the size frames came at, when that isn’t the size asked for', async () => {
     const dir = temp();
     const { page } = fakePage({
@@ -332,6 +397,9 @@ describe('recordFrames', () => {
       ...readFileSync(path.join(dir, 'frames.ffconcat'), 'utf8').matchAll(/duration ([\d.]+)/g),
     ].map((m) => Number(m[1]));
     for (const d of durations) expect(d).toBeLessThan(2);
+    // Placed by arrival, the last frame has been up for moments, not for the
+    // closing hold a stamp thousands of seconds back would give it.
+    expect(durations.at(-1)).toBeLessThan(0.5);
   });
 
   it('warns when the pointer rested outside the clip, from the moves the overlay kept', async () => {

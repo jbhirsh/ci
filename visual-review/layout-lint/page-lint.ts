@@ -57,7 +57,7 @@ export function pageStates(html: string): (readonly [string, readonly Step[]])[]
   // a picture opens from a card, and a card is there only while a finding is open: a page with
   // none has nothing to open (the click would wait its 30 seconds and fail the page's own lint)
   const out = html.includes('"parts":[') ? [...PAGE_STATES] : PAGE_STATES.slice(0, 1);
-  if (out.length > 2 && html.includes('Background'))
+  if (out.length > 1 && html.includes('Background'))
     out.push([
       ' with the same-difference question',
       [
