@@ -300,8 +300,12 @@ describe('review', () => {
       pr['shots/zz-new-dark-visual-phone-webkit-linux.png'] = testPng();
       return { 1: pr, 2: main };
     };
-    const altOf = (section: string, picture: string) =>
-      new RegExp(`src="./${picture}" alt="([^"]*)"`).exec(section)?.[1];
+    const altOf = (section: string, picture: string) => {
+      const at = section.indexOf(`src="./${picture}" alt="`);
+      if (at < 0) return undefined;
+      const from = at + `src="./${picture}" alt="`.length;
+      return section.slice(from, section.indexOf('"', from));
+    };
 
     it('hands off the dark views first, new ones before changed ones, and names the screens left out', () => {
       const f = fake({ shots: over() });
@@ -320,6 +324,13 @@ describe('review', () => {
       expect(handoff.section).toContain('actions/runs/1)');
       // A screen with no picture keeps a line of its own, saying so.
       expect(handoff.section).toMatch(/<b>s19<\/b> · [^\n]*\n\nNot shown, too many pictures\./);
+    });
+
+    it('counts screens, not their views, in the status', () => {
+      const f = fake({ shots: over() });
+      review(PR, { s: boardGames(), io: f.io });
+      expect(f.handoffs[0].handoff.section).toContain('Visual changes: 21 screens changed');
+      expect(f.posted()?.description).toMatch(/^21 screens changed/);
     });
 
     it("reuses the record's links for the same pictures, and uploads again once a renamed column changes which", () => {
