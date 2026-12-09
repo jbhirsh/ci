@@ -1,0 +1,212 @@
+# Claude autofix's scheduled mode: a scheduled check on the default branch
+# (the Instagram canary, say) failed for good, and nobody else will look
+# until someone reads the failed-run email. Run it from a job that `needs`
+# the check's job, with `if: failure() && <the check's own "it lasted"
+# output>`, so a blip the check already re-read never gets here.
+#
+# Everything this job uploads is treated as hostile (collect.ts and
+# ../publish.ts say how): Claude ran npm here.
+#
+# Read-only, on purpose. The check may read a third party's pages (a post's
+# caption is a stranger's words), so Claude runs with no GitHub token, no gh
+# and no web (../sdk.ts, READ_ONLY), in a job the app gives only read
+# permissions and id-token write (for the federated Claude sign-in, which
+# sdk.ts keeps from Claude's own process). It leaves its fix in the working
+# tree and pr.md, or findings.md, in an artifact; publish/action.yml, in a
+# later job with no Claude, checks the patch's paths and opens the draft PR
+# or the issue.
+#
+# One pass per failure: an open issue or PR labelled `label` is the item
+# already following it, so this skips Claude and the publish job comments
+# the new report there. Merging that PR or closing that issue lets the next
+# failure start a new pass.
+#
+# Steps: find an open item; check out the default branch; install the
+# app's dependencies (Claude runs the check and the app's commands) and
+# this repo's runtime ones (the Agent SDK); render prompt.md with the app's
+# task file and the report; run the pass, once more at once if it crashed
+# before its first turn (collect.ts crashed, as ../crash.ts says); then
+# collect the tree's changes into the artifact `autofix-<name>`.
+name: Claude autofix (scheduled)
+description: >-
+  Has Claude find why a scheduled check on the default branch keeps failing
+  and leave a fix or its findings, read-only, for publish/action.yml to
+  turn into a draft PR or an issue.
+
+inputs:
+  name:
+    description: >-
+      The check's short name (lowercase letters, digits and -): it names the
+      artifact, the fix's branch and the issue.
+    required: true
+  task:
+    description: >-
+      The app's task file for this check, relative to its root: what the
+      check reads, which files a fix may change and how to prove one.
+    required: true
+  report_artifact:
+    description: >-
+      The artifact the check's job uploaded with its report.
+    required: true
+  report_file:
+    description: >-
+      The report's file name inside that artifact.
+    required: true
+  label:
+    description: >-
+      The label that marks an issue or PR as following this check's
+      failure.
+    required: true
+  anthropic_api_key:
+    description: Anthropic API key. Give this or the federation inputs below.
+    required: false
+    default: ""
+  anthropic_federation_rule_id:
+    description: >-
+      Workload identity federation rule (fdrl_...), as ../action.yml takes
+      it: the job's OIDC token for a short-lived Claude API token.
+    required: false
+    default: ""
+  anthropic_organization_id:
+    description: Anthropic organization UUID, with the federation rule.
+    required: false
+    default: ""
+  anthropic_service_account_id:
+    description: Service account (svac_...), with the federation rule.
+    required: false
+    default: ""
+  anthropic_workspace_id:
+    description: Workspace (wrkspc_...), with the federation rule.
+    required: false
+    default: ""
+  github_token:
+    description: >-
+      Token for the open-item lookup only: issues and pull-requests read.
+      Claude never gets it.
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  open:
+    description: The open issue or PR already following this failure, or empty.
+    value: ${{ steps.find.outputs.open }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+
+    - name: Look for an open item
+      id: find
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github_token }}
+        REPO: ${{ github.repository }}
+        LABEL: ${{ inputs.label }}
+      run: node "$GITHUB_ACTION_PATH/publish.ts" find
+
+    - uses: actions/checkout@v7
+      # The ref that started the run: main on a schedule, a branch on a
+      # manual run from it.
+      with:
+        # No token in git config: Claude's tree holds no credential.
+        persist-credentials: false
+
+    # Into RUNNER_TEMP, outside the tree, so the report isn't part of the fix.
+    - uses: actions/download-artifact@v8
+      with:
+        name: ${{ inputs.report_artifact }}
+        path: ${{ runner.temp }}/autofix-report
+
+    - name: Install
+      if: steps.find.outputs.open == ''
+      shell: bash
+      run: |
+        npm ci --no-audit --no-fund
+        npm ci --omit=dev --ignore-scripts --no-audit --no-fund --prefix "$GITHUB_ACTION_PATH/../.."
+
+    - name: Read autofix's settings
+      id: settings
+      if: steps.find.outputs.open == ''
+      shell: bash
+      env:
+        CONFIG_REF: ""
+      run: node "$GITHUB_ACTION_PATH/../settings.ts"
+
+    - name: Render the prompt
+      id: prompt
+      if: steps.find.outputs.open == ''
+      shell: bash
+      env:
+        REPO: ${{ github.repository }}
+        NAME: ${{ inputs.name }}
+        TASK: ${{ inputs.task }}
+        REPORT_FILE: ${{ runner.temp }}/autofix-report/${{ inputs.report_file }}
+        OUT_DIR: ${{ runner.temp }}/autofix-out
+        # A schedule's event carries no repository, so the run's own ref.
+        BASE_REF: ${{ github.event.repository.default_branch || github.ref_name }}
+      run: node "$GITHUB_ACTION_PATH/prompt.ts"
+
+    - name: Find the cause with the Agent SDK
+      id: pass
+      if: steps.find.outputs.open == ''
+      continue-on-error: true
+      shell: bash
+      env:
+        READ_ONLY: "true"
+        PROMPT: ${{ steps.prompt.outputs.prompt }}
+        ADVISOR: ${{ steps.settings.outputs.advisor }}
+        OUT_FILE: ${{ runner.temp }}/claude-autofix/scheduled.json
+        ANTHROPIC_API_KEY: ${{ inputs.anthropic_api_key }}
+        ANTHROPIC_FEDERATION_RULE_ID: ${{ inputs.anthropic_federation_rule_id }}
+        ANTHROPIC_ORGANIZATION_ID: ${{ inputs.anthropic_organization_id }}
+        ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ inputs.anthropic_service_account_id }}
+        ANTHROPIC_WORKSPACE_ID: ${{ inputs.anthropic_workspace_id }}
+      run: node "$GITHUB_ACTION_PATH/../sdk.ts"
+
+    - name: Decide whether to retry
+      id: retry
+      if: steps.pass.outcome == 'failure'
+      shell: bash
+      env:
+        EXECUTION_FILE: ${{ steps.pass.outputs.execution_file }}
+      run: node "$GITHUB_ACTION_PATH/collect.ts" crashed
+
+    - name: Find the cause with the Agent SDK (again)
+      id: again
+      if: steps.retry.outputs.retry == 'true'
+      continue-on-error: true
+      shell: bash
+      env:
+        READ_ONLY: "true"
+        PROMPT: ${{ steps.prompt.outputs.prompt }}
+        ADVISOR: ${{ steps.settings.outputs.advisor }}
+        OUT_FILE: ${{ runner.temp }}/claude-autofix/scheduled-again.json
+        ANTHROPIC_API_KEY: ${{ inputs.anthropic_api_key }}
+        ANTHROPIC_FEDERATION_RULE_ID: ${{ inputs.anthropic_federation_rule_id }}
+        ANTHROPIC_ORGANIZATION_ID: ${{ inputs.anthropic_organization_id }}
+        ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ inputs.anthropic_service_account_id }}
+        ANTHROPIC_WORKSPACE_ID: ${{ inputs.anthropic_workspace_id }}
+      run: node "$GITHUB_ACTION_PATH/../sdk.ts"
+
+    # Always, so the publish job has the report even when an open item
+    # skipped the pass or the pass failed.
+    - name: Collect the result
+      if: always()
+      shell: bash
+      env:
+        OUT_DIR: ${{ runner.temp }}/autofix-out
+        REPORT_FILE: ${{ runner.temp }}/autofix-report/${{ inputs.report_file }}
+        EXECUTION_FILES: |
+          ${{ steps.pass.outputs.execution_file }}
+          ${{ steps.again.outputs.execution_file }}
+      run: node "$GITHUB_ACTION_PATH/collect.ts" collect
+
+    - uses: actions/upload-artifact@v7
+      if: always()
+      with:
+        name: autofix-${{ inputs.name }}
+        path: ${{ runner.temp }}/autofix-out
+        include-hidden-files: true

@@ -21,8 +21,8 @@
 // already reads.
 //
 // CLI: `node sdk.ts`, run from the app's checkout, with PROMPT, ADVISOR,
-// GH_TOKEN (the bot token, for gh), OUT_FILE, RUNNER_TEMP, and the review's
-// sign-in variables. Step output `execution_file`. Exits 1 when the pass
+// GH_TOKEN (the bot token, for gh; none with READ_ONLY=true, the scheduled
+// mode's pass), OUT_FILE, RUNNER_TEMP, and the review's sign-in variables. Step output `execution_file`. Exits 1 when the pass
 // didn't finish, for crash.ts to judge.
 
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -72,6 +72,14 @@ export const ALLOWED = [
 /** The programs Bash may start: the hook's second line, by first word. */
 const PROGRAMS = new Set(['git', 'npm', 'npx', 'gh', 'make']);
 /**
+ * A read-only pass (`READ_ONLY=true`, scheduled/action.yml): Claude leaves
+ * its fix in the working tree and its words in a file, and a job without
+ * Claude publishes them. It has no GitHub token and no gh, and no web, since
+ * what it diagnoses may be a stranger's page (a shared post's caption).
+ */
+const READ_ONLY_DROPPED = new Set(['WebSearch', 'WebFetch', 'Bash(gh:*)', 'gh']);
+const READ_ONLY_WITHHELD = /^(GH_TOKEN|GITHUB_TOKEN|BOT_TOKEN|GH_ENTERPRISE_TOKEN)$/;
+/**
  * Environment the fixer's process never gets. CLAUDE_CODE_OAUTH_TOKEN, the
  * owner's subscription, is the review's retry credential (#57): here it
  * would reach the bump's npm scripts, and outrank the federated sign-in.
@@ -83,10 +91,10 @@ const WITHHELD =
  * Whether a Bash command starts one of the allowed programs, as
  * `Bash(git:*)` and the like allowed: its first word only.
  */
-export function allowedCommand(command: unknown): boolean {
+export function allowedCommand(command: unknown, readOnly = false): boolean {
   if (typeof command !== 'string') return false;
   const first = command.trim().split(/\s/)[0] ?? '';
-  return PROGRAMS.has(first);
+  return PROGRAMS.has(first) && !(readOnly && READ_ONLY_DROPPED.has(first));
 }
 
 /**
@@ -95,11 +103,17 @@ export function allowedCommand(command: unknown): boolean {
  */
 export function fixerEnv(
   env: Record<string, string | undefined>,
-  { tokenFile, configDir }: { tokenFile: string | null; configDir: string },
+  {
+    tokenFile,
+    configDir,
+    readOnly = false,
+  }: { tokenFile: string | null; configDir: string; readOnly?: boolean },
 ): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [name, value] of Object.entries(env)) {
-    if (value !== undefined && !WITHHELD.test(name)) out[name] = value;
+    if (value === undefined || WITHHELD.test(name)) continue;
+    if (readOnly && READ_ONLY_WITHHELD.test(name)) continue;
+    out[name] = value;
   }
   if (tokenFile) out.ANTHROPIC_IDENTITY_TOKEN_FILE = tokenFile;
   out.CLAUDE_CONFIG_DIR = configDir;
@@ -115,17 +129,21 @@ export function queryOptions({
   advisor,
   env,
   guard,
+  readOnly = false,
 }: {
   cwd: string;
   advisor: string | null;
   env: Record<string, string>;
   guard: ReturnType<typeof createGuard>;
+  readOnly?: boolean;
 }): Options {
+  const keep = (name: string) => !readOnly || !READ_ONLY_DROPPED.has(name);
+  const programs = [...PROGRAMS].filter(keep);
   return {
     model: 'sonnet',
     ...(advisor ? { settings: { advisorModel: advisor } } : {}),
-    tools: TOOLS,
-    allowedTools: ALLOWED,
+    tools: TOOLS.filter(keep),
+    allowedTools: ALLOWED.filter(keep),
     permissionMode: 'default',
     settingSources: ['project'],
     strictMcpConfig: true,
@@ -140,8 +158,10 @@ export function queryOptions({
               const { tool_name, tool_input } = input as { tool_name: string; tool_input: unknown };
               const args = (tool_input ?? {}) as Record<string, unknown>;
               let refused: string | null = null;
-              if (tool_name === 'Bash' && !allowedCommand(args.command)) {
-                refused = `Bash may run only ${[...PROGRAMS].join(', ')}`;
+              if (tool_name === 'Bash' && !allowedCommand(args.command, readOnly)) {
+                refused = `Bash may run only ${programs.join(', ')}`;
+              } else if (!keep(tool_name)) {
+                refused = `${tool_name} isn't available in a read-only pass`;
               } else if (tool_name === 'WebSearch' || tool_name === 'WebFetch') {
                 const decision = guard.before(tool_name, tool_input);
                 if (!decision.allow) refused = decision.reason;
@@ -218,11 +238,13 @@ export async function main(
     tokenFile = path.join(temp, 'oidc-token');
     writeFileSync(tokenFile, await oidcToken(env, fetchImpl), { mode: 0o600 });
   }
-  need('GH_TOKEN');
+  const readOnly = env.READ_ONLY === 'true';
+  if (!readOnly) need('GH_TOKEN');
   const options = queryOptions({
     cwd: root,
     advisor: env.ADVISOR || null,
-    env: fixerEnv(env, { tokenFile, configDir }),
+    readOnly,
+    env: fixerEnv(env, { tokenFile, configDir, readOnly }),
     // The web only: Read and the rest aren't limited for the fixer, as
     // they weren't under claude-code-action.
     guard: createGuard({ roots: [root], cwd: root }),

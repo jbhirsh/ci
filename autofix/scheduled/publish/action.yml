@@ -1,0 +1,80 @@
+# Publishes what the scheduled fixer (../action.yml) left: a comment on the
+# open item already following the failure, a draft PR for a fix whose files
+# all match `allowed`, or an issue. Its own job, after the fixer's, with no
+# Claude in it, since it holds the write tokens (../publish.ts says each
+# case). The job needs issues and pull-requests write; the push and the PR
+# are the bot token's, so the PR's workflows start.
+name: Claude autofix (scheduled, publish)
+description: >-
+  Turns the scheduled fixer's artifact into a draft PR or an issue, or
+  comments on the item already open for the failure.
+
+inputs:
+  name:
+    description: The check's short name, as given to ../action.yml.
+    required: true
+  label:
+    description: The label marking an issue or PR as following this failure.
+    required: true
+  open:
+    description: The fixer job's `open` output.
+    required: false
+    default: ""
+  allowed:
+    description: >-
+      Newline-separated globs of the files a fix may change (`*` within a
+      folder, `**` across folders). `.github/` is refused whatever they say,
+      and so is a fix touching any file none matches: that becomes an issue.
+    required: true
+  bot_token:
+    description: >-
+      The app's BOT_PR_TOKEN (Contents and Pull requests write), which
+      pushes the fix's branch and opens its PR, so the PR's workflows run.
+    required: true
+  github_token:
+    description: The job's token, for labels, comments and issues.
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  url:
+    description: The PR or issue opened, or empty for a comment.
+    value: ${{ steps.publish.outputs.url }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+
+    - uses: actions/checkout@v7
+      # The ref that started the run, as the fixer's job checked out.
+      with:
+        persist-credentials: false
+
+    # A fixer job that died before uploading leaves none: publish then
+    # opens the "no fix and no findings" issue.
+    - uses: actions/download-artifact@v8
+      continue-on-error: true
+      with:
+        name: autofix-${{ inputs.name }}
+        path: ${{ runner.temp }}/autofix-out
+
+    - name: Publish
+      id: publish
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github_token }}
+        BOT_TOKEN: ${{ inputs.bot_token }}
+        REPO: ${{ github.repository }}
+        NAME: ${{ inputs.name }}
+        LABEL: ${{ inputs.label }}
+        OPEN: ${{ inputs.open }}
+        ALLOWED: ${{ inputs.allowed }}
+        DIR: ${{ runner.temp }}/autofix-out
+        # A schedule's event carries no repository, so the run's own ref.
+        BASE_REF: ${{ github.event.repository.default_branch || github.ref_name }}
+        RUN_ID: ${{ github.run_id }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: node "$GITHUB_ACTION_PATH/../publish.ts" publish
