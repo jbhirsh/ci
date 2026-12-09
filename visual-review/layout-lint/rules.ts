@@ -1288,13 +1288,15 @@ export function matchesMock(mock1: Screen, build1: Screen, missing = false): Fin
   // the mock is a stand-in page and tags a thing as it likes (a span for the build's button), so a
   // named item pairs by its name and number, never its tag
   const taken = new Set<Item>();
-  const pairs = build.items
-    .map((it) => ({ it, m: pairOf(mock.items, it, taken) }))
-    .filter((p): p is { it: Item; m: Item } => {
-      if (p.m) taken.add(p.m);
-      return !!p.m;
-    })
-    .sort((a, b) => a.it.box.y - b.it.box.y);
+  const pairs: { it: Item; m: Item }[] = [];
+  for (const it of build.items) {
+    // one at a time, so a mock piece an earlier build piece took is not taken again
+    const m = pairOf(mock.items, it, taken);
+    if (!m) continue;
+    taken.add(m);
+    pairs.push({ it, m });
+  }
+  pairs.sort((a, b) => a.it.box.y - b.it.box.y);
   // a button the build names by one word ("Players") that the mock draws as one control holding two
   // texts ("PlayersAny"): the button pairs with that control, and its text with the mock's text, not
   // the button with the mock's text and its own text with nothing
