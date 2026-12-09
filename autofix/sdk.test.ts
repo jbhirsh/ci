@@ -226,6 +226,54 @@ describe('allowedCommand', () => {
   });
 });
 
+describe('a read-only pass', () => {
+  it('runs with no GitHub token, no gh and no web', async () => {
+    const { sdk, seen } = fakeSdk([success]);
+    const e: Record<string, string> = { ...env({ READ_ONLY: 'true', BOT_TOKEN: 'b' }) };
+    delete e.GH_TOKEN;
+    const out = await main({ ...e, GH_TOKEN: '' }, { sdk, fetchImpl: oidc, root: '/app' });
+    expect(out.finished).toBe(true);
+    const o = seen.options as Loose;
+    expect(o.tools).toEqual(TOOLS.filter((t) => t !== 'WebSearch' && t !== 'WebFetch'));
+    expect(o.allowedTools).not.toContain('Bash(gh:*)');
+    expect(o.allowedTools).not.toContain('WebFetch');
+    for (const name of ['GH_TOKEN', 'BOT_TOKEN', 'GITHUB_TOKEN']) {
+      expect(o.env[name]).toBeUndefined();
+    }
+    const pre = o.hooks.PreToolUse[0].hooks[0];
+    expect(await pre({ tool_name: 'Bash', tool_input: { command: 'gh pr list' } })).toEqual({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason: 'Bash may run only git, npm, npx, make',
+      },
+    });
+    expect(await pre({ tool_name: 'WebFetch', tool_input: { url: 'https://x' } })).toEqual({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason: "WebFetch isn't available in a read-only pass",
+      },
+    });
+    expect(await pre({ tool_name: 'Bash', tool_input: { command: 'npm test' } })).toEqual({
+      continue: true,
+    });
+  });
+
+  it('still needs the bot token when not read-only', async () => {
+    const { sdk } = fakeSdk([success]);
+    await expect(
+      main(env({ GH_TOKEN: '' }), { sdk, fetchImpl: oidc, root: '/app' }),
+    ).rejects.toThrow('GH_TOKEN is not set');
+  });
+
+  it('allowedCommand refuses gh only when read-only', () => {
+    expect(allowedCommand('gh pr view', true)).toBe(false);
+    expect(allowedCommand('gh pr view')).toBe(true);
+    expect(allowedCommand('git diff', true)).toBe(true);
+  });
+});
+
 describe('fixerEnv', () => {
   it("passes the job's environment, less the runner's tokens and the subscription's", () => {
     // Strict: a variable the job left unset isn't passed as undefined either.

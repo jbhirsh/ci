@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { testApp } from '../review/testApp.ts';
-import { selftest } from './selftest.ts';
+import { scheduledTasks, selftest } from './selftest.ts';
 
 // Workflows written as JSON, which is YAML, so JSON.parse can stand in for
 // the app's YAML parser.
@@ -69,5 +69,37 @@ describe('selftest', () => {
     });
     expect((await selftest(root, parse)).join('\n')).toContain('triggers: not checked');
     expect((await selftest(testApp({}), parse)).join('\n')).toContain('triggers: not checked');
+  });
+});
+
+describe('scheduledTasks', () => {
+  const settings = {
+    ciFixChecks: ['`npm test`'],
+    reviewFixChecks: [],
+    cannotRun: [],
+    exempt: {},
+    advisor: null,
+  };
+  const step = (task: string) =>
+    `jobs:\n  fix:\n    steps:\n      - uses: jbhirsh/ci/autofix/scheduled@main\n        with:\n          name: x\n${task}`;
+  it('renders each task a workflow names', () => {
+    const root = testApp({
+      '.github/workflows/canary.yml': step('          task: .github/autofix/x.md\n'),
+      '.github/autofix/x.md': 'The task.',
+    });
+    expect(scheduledTasks(root, settings)).toEqual([
+      expect.stringMatching(/^scheduled \(canary\.yml\): \.github\/autofix\/x\.md renders/),
+    ]);
+  });
+  it('fails a missing task, or a step naming none', () => {
+    const missing = testApp({
+      '.github/workflows/canary.yml': step('          task: .github/autofix/x.md\n'),
+    });
+    expect(() => scheduledTasks(missing, settings)).toThrow("doesn't exist");
+    const none = testApp({ '.github/workflows/canary.yml': step('') });
+    expect(() => scheduledTasks(none, settings)).toThrow('names no task');
+  });
+  it('passes an app with no workflows', () => {
+    expect(scheduledTasks(testApp({}), settings)).toEqual([]);
   });
 });

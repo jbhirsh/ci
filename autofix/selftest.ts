@@ -6,15 +6,18 @@
 // with nothing left unfilled and the app's checks in them, and that the
 // stub's trigger list holds every pull-request workflow the app doesn't
 // exempt (check-triggers.ts, reading YAML with the app's `yaml` package, so
-// the app's dependencies must be installed). Prints what it checked; exits
+// the app's dependencies must be installed), and that each workflow calling
+// the scheduled mode (scheduled/action.yml) names a task file that renders. Prints what it checked; exits
 // 1 on the first problem.
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { checkTriggers, STUB } from './check-triggers.ts';
 import { appFacts, entryProblem } from './commands.ts';
 import { renderPrompt } from './render.ts';
+import { renderPrompt as renderScheduled } from './scheduled/prompt.ts';
 import { DEFAULT_CHECKS, autofixSettings } from './settings.ts';
+import type { AutofixSettings } from './settings.ts';
 import { isMain } from '../lib/entry.ts';
 
 const USES = 'jbhirsh/ci/autofix@';
@@ -25,6 +28,44 @@ function readOrNull(file: string): string | null {
   } catch {
     return null;
   }
+}
+
+const SCHEDULED = 'jbhirsh/ci/autofix/scheduled@';
+
+/**
+ * Each workflow calling the scheduled mode names a task file the app holds,
+ * and its prompt renders with it. Read by pattern: the step's `task:` is the
+ * first one after its `uses:`.
+ */
+export function scheduledTasks(root: string, settings: AutofixSettings): string[] {
+  const dir = path.join(root, '.github', 'workflows');
+  let files: string[] = [];
+  try {
+    files = readdirSync(dir).filter((f) => /\.ya?ml$/.test(f));
+  } catch {
+    // No workflows folder: nothing calls it.
+  }
+  const log: string[] = [];
+  for (const file of files) {
+    const text = readFileSync(path.join(dir, file), 'utf8');
+    for (const part of text.split(SCHEDULED).slice(1)) {
+      const task = /^\s*task:\s*["']?([^"'\s]+)/m.exec(part)?.[1];
+      if (!task) throw new Error(`${file}: a ${SCHEDULED} step names no task`);
+      const body = readOrNull(path.join(root, task));
+      if (body === null) throw new Error(`${file}: the scheduled task ${task} doesn't exist`);
+      const prompt = renderScheduled(settings, {
+        repo: 'jbhirsh/app',
+        name: 'check',
+        base: 'main',
+        repoDir: root,
+        outDir: '/tmp/out',
+        task: body,
+        report: 'The report.',
+      });
+      log.push(`scheduled (${file}): ${task} renders, ${prompt.length} characters`);
+    }
+  }
+  return log;
 }
 
 /**
@@ -64,6 +105,7 @@ export async function selftest(
     if (missing) throw new Error(`the ${fixer} prompt is missing the check ${missing}`);
     log.push(`${fixer} prompt: renders, ${prompt.length} characters`);
   }
+  log.push(...scheduledTasks(root, settings));
   // Only an app whose autofix is this action's has the list it checks: one
   // still on its own workflow (an app's main before it moves) is skipped.
   if (!(readOrNull(path.join(root, '.github', 'workflows', STUB)) ?? '').includes(USES)) {
