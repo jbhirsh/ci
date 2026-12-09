@@ -138,7 +138,8 @@ export function split(command: string): { commands: string[]; heredoc: string | 
       continue;
     }
     if (c === ';' || c === '\n' || c === '|' || (c === '&' && rest[i + 1] === '&')) {
-      if (c === '&' || (c === '|' && rest[i + 1] === '|')) i++;
+      // The second `&` of `&&`; the second `|` of `||` ends an empty command, which is dropped below.
+      if (c === '&') i++;
       commands.push(current);
       current = '';
       continue;
@@ -205,7 +206,7 @@ export function apiCall(command: string, heredoc: string | null, read: Deps['rea
     }
   }
   if (route === null) return null;
-  route = route.replace(/^\/+/, '').replace(/\?.*$/, '');
+  route = route.replace(/^\/+/, '').replace(/\?.*/, '');
   const verb = method ?? (fields.size > 0 || input !== null ? 'POST' : 'GET');
   const m = /^repos\/([^/]+\/[^/]+)\/(pulls|issues)(?:\/(\d+))?$/.exec(route);
   if (!m) return null;
@@ -231,10 +232,11 @@ export function apiCall(command: string, heredoc: string | null, read: Deps['rea
   } else if (input !== null && !input.dynamic) {
     const text = input.text === '-' ? heredoc : read(input.text);
     try {
-      const parsed = text === null ? null : (JSON.parse(text) as { body?: unknown });
-      if (typeof parsed?.body === 'string') body = parsed.body;
+      // `null` parses to null, which has no `body` to read: the throw is the same as for bad JSON.
+      const parsed = JSON.parse(text as string) as { body?: unknown };
+      if (typeof parsed.body === 'string') body = parsed.body;
     } catch {
-      body = null;
+      // not JSON, or no text: no body to read
     }
   }
   return { kind, repo, number, head: head && !head.dynamic ? head.value : null, body };
@@ -244,7 +246,7 @@ export function apiCall(command: string, heredoc: string | null, read: Deps['rea
 export function readyCall(command: string): { repo: string; number: number } | null {
   const w = words(command);
   if (w[0]?.text !== 'gh' || w[1]?.text !== 'api') return null;
-  for (const word of w.slice(2)) {
+  for (const word of w) {
     const m = /^\/?repos\/([^/]+\/[^/]+)\/pulls\/(\d+)\/ccr\/ready_for_review\/?(?:\?.*)?$/.exec(
       word.text,
     );
@@ -321,7 +323,7 @@ export function pushOf(command: string): { branch: string | null; remote: string
   const remote = positional[0] ?? null;
   if (positional.length > 2) return { branch: null, remote };
   const ref = positional[1];
-  if (ref === undefined || ref === 'HEAD') return { branch: '', remote };
+  if (ref === undefined) return { branch: '', remote };
   // `src:dst` (`HEAD:refs/heads/x`, `feature:feature`) sends `src`: what is checked is that head,
   // wherever it lands (the commit-subject check was skipped for these).
   const [src, dst = src] = ref.split(':');
@@ -346,11 +348,11 @@ export function workDir(command: string, start: string): string {
     const w = words(one);
     if (w.some((x) => x.dynamic)) continue;
     const t = w.map((x) => x.text);
-    if (t[0] === 'cd' && t[1] !== undefined && t[1] !== '-' && !t[1].startsWith('-')) {
+    if (t[0] === 'cd' && t[1] !== undefined && !t[1].startsWith('-')) {
       dir = path.resolve(dir, t[1].replace(/^~(?=\/|$)/, process.env.HOME ?? '~'));
     }
     const c = dirOption(t);
-    if (c > 0 && t[c + 1] !== undefined && (pushOf(one) !== null || WRITES_COMMITS.test(one))) {
+    if (c !== -1 && t[c + 1] !== undefined && (pushOf(one) !== null || WRITES_COMMITS.test(one))) {
       target = path.resolve(dir, t[c + 1]);
     }
   }
@@ -365,9 +367,9 @@ export function workDir(command: string, start: string): string {
  */
 export function checkoutOf(input: string): string | null {
   try {
-    const event = JSON.parse(input) as { cwd?: unknown; tool_input?: { command?: unknown } };
-    const command = event.tool_input?.command;
-    if (typeof command !== 'string') return null;
+    const event = JSON.parse(input) as { cwd?: unknown; tool_input: { command?: unknown } };
+    // No input or no command makes `workDir` throw: the same null as for any command it can't read.
+    const command = event.tool_input.command as string;
     const start = typeof event.cwd === 'string' ? event.cwd : process.cwd();
     return execFileSync('git', ['-C', workDir(command, start), 'rev-parse', '--show-toplevel'], {
       encoding: 'utf8',
@@ -530,7 +532,6 @@ export function pushing(command: string, deps: Deps): { moves: boolean } | null 
     const push = pushOf(one);
     return (
       push !== null &&
-      push.branch !== null &&
       (push.remote === null || push.remote === 'origin') &&
       (push.branch === '' || push.branch === here)
     );
@@ -620,10 +621,12 @@ const WRITES_COMMITS =
  */
 export function afterCommit(input: string, deps: Deps = real): { code: number; message: string } {
   try {
-    const event = JSON.parse(input) as { tool_name?: string; tool_input?: { command?: unknown } };
-    const command = event.tool_input?.command;
-    if (event.tool_name !== 'Bash' || typeof command !== 'string') return { code: 0, message: '' };
-    if (!split(command).commands.some((one) => WRITES_COMMITS.test(one))) {
+    const event = JSON.parse(input) as { tool_name?: string; tool_input: { command?: unknown } };
+    if (event.tool_name !== 'Bash') return { code: 0, message: '' };
+    // A Bash event with no command makes `split` throw: the same nothing as below.
+    if (
+      !split(event.tool_input.command as string).commands.some((one) => WRITES_COMMITS.test(one))
+    ) {
       return { code: 0, message: '' };
     }
     if (branchOf(deps) === 'HEAD') return { code: 0, message: '' };

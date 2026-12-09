@@ -22,6 +22,18 @@ export const TAP_MIN = 44;
 export const MAX_TEXT_SIZES = 5;
 
 const num = (n: number) => +n.toFixed(2);
+/** Whether `a` lies inside `b`, to half a pixel at each edge. */
+const within = (a: Box, b: Box) =>
+  a.x >= b.x - 0.5 &&
+  a.y >= b.y - 0.5 &&
+  a.x + a.w <= b.x + b.w + 0.5 &&
+  a.y + a.h <= b.y + b.h + 0.5;
+/** The share of `a`'s area that `b` lies over (negative or NaN when they do not overlap). */
+const overlapShare = (a: Box, b: Box) => {
+  const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+  const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+  return w > 0 ? (w * h) / (a.w * a.h) : 0;
+};
 const centreX = (b: Box) => b.x + b.w / 2;
 const centreY = (b: Box) => b.y + b.h / 2;
 
@@ -91,28 +103,22 @@ export function roomShort(lo: number, tight: string, hi: number): string {
  */
 export function padded(screen: Screen): Finding[] {
   const out: Finding[] = [];
-  const kids = new Map<string, Item[]>();
+  const kids = new Map<string | undefined, Item[]>();
   for (const it of screen.items) {
-    if (!it.container || it.container === it.id || it.kind === 'box') continue;
+    if (it.container === it.id || it.kind === 'box') continue;
     kids.set(it.container, [...(kids.get(it.container) ?? []), it]);
   }
   const isPainted = (i: Item) => {
     const p = i.paint;
     return !!p && !!(rgba(p.bg) || p.border) && p.radius > 0;
   };
-  const within = (a: Box, b: Box) =>
-    a.x >= b.x - 0.5 &&
-    a.y >= b.y - 0.5 &&
-    a.x + a.w <= b.x + b.w + 0.5 &&
-    a.y + a.h <= b.y + b.h + 0.5;
   for (const c of screen.items) {
     if (!isPainted(c) || c.box.w > screen.width * 0.9) continue;
     // a switch's track or a slider's rail holds a knob that sits at one end by design: its insets follow the control's state
     if (c.travel) continue;
     // what the eye sees inside a card is its own words and controls, and the painted rows and pictures within it: a nested painted box is one piece of it, whatever it holds
     const nested = screen.items.filter(
-      (i) =>
-        i !== c && i.kind === 'box' && isPainted(i) && within(i.box, c.box) && i.box.h < c.box.h,
+      (i) => i.kind === 'box' && isPainted(i) && within(i.box, c.box) && i.box.h < c.box.h,
     );
     const inNested = (i: Item) => nested.some((n) => n !== i && within(i.box, n.box));
     const direct = kids.get(c.id) ?? [];
@@ -177,19 +183,9 @@ export function padded(screen: Screen): Finding[] {
 /** An icon, number or label whose ink is not in the middle of its whole container. */
 /** Whether another piece, neither holding nor held by the box, lies over at least a tenth of it. */
 function coveredBy(screen: Screen, c: Item): boolean {
-  const area = c.box.w * c.box.h;
-  if (area <= 0) return false;
-  const within = (a: Box, b: Box) =>
-    a.x >= b.x - 0.5 &&
-    a.y >= b.y - 0.5 &&
-    a.x + a.w <= b.x + b.w + 0.5 &&
-    a.y + a.h <= b.y + b.h + 0.5;
-  return screen.items.some((o) => {
-    if (o === c || within(o.box, c.box) || within(c.box, o.box)) return false;
-    const w = Math.min(o.box.x + o.box.w, c.box.x + c.box.w) - Math.max(o.box.x, c.box.x);
-    const h = Math.min(o.box.y + o.box.h, c.box.y + c.box.h) - Math.max(o.box.y, c.box.y);
-    return w > 0 && h > 0 && (w * h) / area >= 0.1;
-  });
+  return screen.items.some(
+    (o) => !within(o.box, c.box) && !within(c.box, o.box) && overlapShare(c.box, o.box) >= 0.1,
+  );
 }
 
 export function centred(screen: Screen): Finding[] {
@@ -345,7 +341,6 @@ export function placedAlike(screen: Screen): Finding[] {
     return { where, before, after };
   };
   for (const [name, same] of rows) {
-    if (same.length < 2) continue;
     const placed = same.map((r) => ({ row: r, at: placeOf(r) })).filter((p) => p.at);
     const tally = new Map<string, number>();
     for (const p of placed) tally.set(p.at!.where, (tally.get(p.at!.where) ?? 0) + 1);
@@ -384,7 +379,6 @@ export function aligned(screen: Screen): Finding[] {
   const span = (i: Item) => i.ink as Box;
   const overlap = (a: Box, b: Box) => Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
   for (const items of byContainer.values()) {
-    if (items.length < 2) continue;
     // rows: an item joins the first row it shares at least half its height with
     const rows: Item[][] = [];
     for (const it of [...items].sort((a, b) => span(a).y - span(b).y)) {
@@ -397,7 +391,6 @@ export function aligned(screen: Screen): Finding[] {
     for (const row of rows) {
       const tall = Math.max(...row.map((i) => span(i).h));
       const main = row.filter((i) => span(i).h * 2 >= tall);
-      if (main.length < 2) continue;
       const mid = main.map((i) => centreY(span(i))).sort((a, b) => a - b)[
         Math.floor(main.length / 2)
       ];
@@ -465,12 +458,12 @@ function groupsApart(all: Item[][]): Item[][] {
           ? it.box.x - (last.box.x + last.box.w) <= ICON_NEAR
           : it.box.y - (last.box.y + last.box.h) <= ICON_NEAR);
       if (run.length && !near) {
-        if (run.length >= 2) out.push(run);
+        out.push(run);
         run = [];
       }
       run.push(it);
     }
-    if (run.length >= 2) out.push(run);
+    out.push(run);
   }
   return out;
 }
@@ -500,7 +493,6 @@ export function sameSize(screen: Screen): Finding[] {
 
 /** One family of items, one dimension: the odd one out, or how two of a kind differ. */
 function sameSizeOf(g: Item[], dim: 'w' | 'h', out: Finding[]): void {
-  if (g.length < 2) return;
   const word = dim === 'w' ? ['wider', 'narrower'] : ['taller', 'shorter'];
   const noun = dim === 'w' ? 'width' : 'height';
   if (g.length === 2) {
@@ -757,7 +749,6 @@ export function betweenNeighbours(screen: Screen): Finding[] {
     sections.set(key, [...(sections.get(key) ?? []), it]);
   }
   for (const section of sections.values()) {
-    if (section.length < 3) continue;
     const rows = new Map<number, Item[]>();
     for (const it of section)
       rows.set(Math.round(it.box.y), [...(rows.get(Math.round(it.box.y)) ?? []), it]);
@@ -772,7 +763,6 @@ export function betweenNeighbours(screen: Screen): Finding[] {
         }),
       );
     }
-    if (pairs.length < 2) continue;
     const common = usual(
       pairs.map((p) => p.gap),
       SIZE_LIMIT,
@@ -870,7 +860,6 @@ export function alike(screens: ReadonlyMap<string, Screen>): Map<string, Finding
     }
   }
   for (const list of byKey.values()) {
-    if (list.length < 3) continue;
     for (const dim of ['w', 'h', 'size'] as const) {
       // text is as wide as its own words: the block round them is as wide as the widest thing in it
       const val = (it: Item) =>
@@ -918,12 +907,7 @@ const FIELD_MAX = 200;
  */
 export function labelField(screen: Screen): Finding[] {
   const out: Finding[] = [];
-  const inside = (o: Item, f: Item) =>
-    o !== f &&
-    o.box.x >= f.box.x - 0.5 &&
-    o.box.y >= f.box.y - 0.5 &&
-    o.box.x + o.box.w <= f.box.x + f.box.w + 0.5 &&
-    o.box.y + o.box.h <= f.box.y + f.box.h + 0.5;
+  const inside = (o: Item, f: Item) => o !== f && within(o.box, f.box);
   for (const f of screen.items) {
     // a small form field, not a table cell or a card
     if ((f.kind !== 'box' && f.kind !== 'control') || f.box.h > 48 || f.box.w > FIELD_MAX) continue;
@@ -1032,7 +1016,7 @@ export const NAME_MAX = 30;
 function longNames(screen: Screen): Finding[] {
   const first = screen.items[0];
   if (!first) return [];
-  return [...new Set(screen.names ?? [])]
+  return [...new Set(screen.names)]
     .filter((n) => n.length > NAME_MAX)
     .map((n) => ({
       rule: 'long-name' as const,
@@ -1089,10 +1073,7 @@ export function lint(
 function rgba(c: string): [number, number, number, number] | null {
   const m = /^rgba?\(([^)]+)\)$/.exec(c.trim());
   if (!m) return null;
-  const [r, g, b, a = 1] = m[1]
-    .split(/[ ,/]+/)
-    .filter(Boolean)
-    .map(Number);
+  const [r, g, b, a = 1] = m[1].split(/[ ,/]/).filter(Boolean).map(Number);
   return a === 0 ? null : [r, g, b, a];
 }
 /** A colour as the page reads it: hex, with its alpha when it isn't solid; "none" for no colour. */
@@ -1156,8 +1137,8 @@ export function contrast(screen: Screen): Finding[] {
   const out: Finding[] = [];
   for (const it of screen.items) {
     if (it.contrast === undefined) continue;
-    const size = it.font?.size ?? 14;
-    const large = size >= 24 || (size >= 18.66 && (it.font?.weight ?? 400) >= 700);
+    const large =
+      !!it.font && (it.font.size >= 24 || (it.font.size >= 18.66 && it.font.weight >= 700));
     const need = large ? CONTRAST_LARGE : CONTRAST_MIN;
     if (it.contrast >= need) continue;
     out.push({
@@ -1186,28 +1167,23 @@ export function contrast(screen: Screen): Finding[] {
 export function overlapping(screen: Screen): Finding[] {
   const out: Finding[] = [];
   const cs = screen.items.filter((i) => i.kind === 'control' || i.kind === 'text');
-  const inside = (a: Box, b: Box) =>
-    a.x >= b.x - 0.5 &&
-    a.y >= b.y - 0.5 &&
-    a.x + a.w <= b.x + b.w + 0.5 &&
-    a.y + a.h <= b.y + b.h + 0.5;
-  for (let i = 0; i < cs.length; i++) {
-    for (let j = i + 1; j < cs.length; j++) {
-      const a = cs[i].box;
-      const b = cs[j].box;
+  for (const [i, first] of cs.entries()) {
+    for (const second of cs.slice(i + 1)) {
+      const a = first.box;
+      const b = second.box;
       const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
       const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
       // a control and the words in it are one thing: only like meets like
-      if (cs[i].kind !== cs[j].kind) continue;
+      if (first.kind !== second.kind) continue;
       // a word inside a heading is part of it; a menu is laid over the page by design
-      if (cs[i].nested === cs[j].id || cs[j].nested === cs[i].id) continue;
-      if (!!cs[i].floating !== !!cs[j].floating) continue;
-      if (w <= 2 || h <= 2 || inside(a, b) || inside(b, a)) continue;
+      if (first.nested === second.id || second.nested === first.id) continue;
+      if (!!first.floating !== !!second.floating) continue;
+      if (w <= 2 || h <= 2 || within(a, b) || within(b, a)) continue;
       out.push(
         make(
-          cs[j],
+          second,
           'overlapping',
-          `${cs[j].label} overlaps ${cs[i].label}`,
+          `${second.label} overlaps ${first.label}`,
           `they share ${Math.round(w)} by ${Math.round(h)}px`,
         ),
       );
@@ -1222,7 +1198,8 @@ function colourDiffers(a: string, b: string): boolean {
   const y = rgba(b);
   if (!x || !y) return !!x !== !!y;
   return (
-    x.slice(0, 3).some((n, i) => Math.abs(n - y[i]) > COLOUR_LIMIT) || Math.abs(x[3] - y[3]) > 0.08
+    // alpha is 0 to 1, so its step never passes the channel limit: it is judged on its own below
+    x.some((n, i) => Math.abs(n - y[i]) > COLOUR_LIMIT) || Math.abs(x[3] - y[3]) > 0.08
   );
 }
 /** The most a colour channel may differ (out of 255) before it reads as another colour. */
@@ -1286,12 +1263,8 @@ export function touchesFeature(s: Screen, i: Item): boolean {
   // mostly inside a region: a table header lying half under an open menu is the page's own, not the menu's
   // only the part on the screen counts: a tile cut off by the frame's bottom edge is in the region the frame cuts too
   const bottom = Math.min(i.box.y + i.box.h, s.height > i.box.y ? s.height : Infinity);
-  const area = i.box.w * Math.max(0, bottom - i.box.y);
-  return s.features.some((f) => {
-    const w = Math.min(i.box.x + i.box.w, f.box.x + f.box.w) - Math.max(i.box.x, f.box.x);
-    const h = Math.min(bottom, f.box.y + f.box.h) - Math.max(i.box.y, f.box.y);
-    return w > 0 && h > 0 && (area <= 0 || (w * h) / area >= 0.5);
-  });
+  const shown = { ...i.box, h: bottom - i.box.y };
+  return s.features.some((f) => overlapShare(shown, f.box) >= 0.5);
 }
 /** The screen with only the items that touch its feature regions. */
 export function onlyFeature(s: Screen): Screen {
@@ -1306,12 +1279,7 @@ export function matchesMock(mock1: Screen, build1: Screen, missing = false): Fin
   const live = (s: Screen): Screen => ({ ...s, items: s.items.filter((i) => (i.buried ?? 0) < 3) });
   // a piece hidden in one screen is still there: its pair in the other is neither missing nor extra
   const hiddenPair = (hide: Screen, other: Screen) =>
-    new Set(
-      hide.items
-        .filter((i) => (i.buried ?? 0) >= 3)
-        .map((i) => pairOf(other.items, i))
-        .filter((i): i is Item => !!i),
-    );
+    new Set(hide.items.filter((i) => (i.buried ?? 0) >= 3).map((i) => pairOf(other.items, i)));
   const noMock = hiddenPair(build0, mock0);
   const noBuild = hiddenPair(mock0, build0);
   const mock = live({ ...mock0, items: mock0.items.filter((i) => !noMock.has(i)) });
@@ -1331,26 +1299,17 @@ export function matchesMock(mock1: Screen, build1: Screen, missing = false): Fin
   // texts ("PlayersAny"): the button pairs with that control, and its text with the mock's text, not
   // the button with the mock's text and its own text with nothing
   const words = (i: Item) => i.label.replace(/"/g, '').toLowerCase();
-  const heldBy = (c: Item, t: Item) =>
-    t.box.x >= c.box.x - 0.5 &&
-    t.box.y >= c.box.y - 0.5 &&
-    t.box.x + t.box.w <= c.box.x + c.box.w + 0.5 &&
-    t.box.y + t.box.h <= c.box.y + c.box.h + 0.5;
+  const heldBy = (c: Item, t: Item) => within(t.box, c.box);
   for (const p of [...pairs]) {
     if (p.it.kind !== 'control' || p.m.kind !== 'text') continue;
     const text = p.m;
     const holder = mock.items.find(
       (o) =>
-        !taken.has(o) &&
-        o.kind === 'control' &&
-        o !== text &&
-        heldBy(o, text) &&
-        words(o).includes(words(text)),
+        !taken.has(o) && o.kind === 'control' && heldBy(o, text) && words(o).includes(words(text)),
     );
     if (!holder) continue;
     const twin = build.items.find(
       (b) =>
-        b !== p.it &&
         b.kind === 'text' &&
         !pairs.some((q) => q.it === b) &&
         !!b.key &&
@@ -1527,7 +1486,7 @@ export function matchesMock(mock1: Screen, build1: Screen, missing = false): Fin
         amount: `${hex(m.style.bg)} → ${hex(it.style.bg)}`,
       });
     }
-    if (it.style && m.style && it.style.border !== m.style.border) {
+    if (it.style && m.style) {
       const colourOnly = (b: string) => b.replace(/^[\d.]+px /, '');
       const widthOf = (b: string) => (b ? parseFloat(b) : 0);
       if (
@@ -1569,7 +1528,7 @@ export function matchesMock(mock1: Screen, build1: Screen, missing = false): Fin
         look: { kind: it.kind, bold: (it.font?.weight ?? 400) >= 600 },
         parts: listed,
       });
-    else if (parts.length > 1)
+    else if (parts.length)
       out.push({
         ...make(
           it,
@@ -1588,15 +1547,9 @@ export function matchesMock(mock1: Screen, build1: Screen, missing = false): Fin
   if (missing) {
     // drift in what is there at all, counted by what each thing says: the mock and the build may
     // tag the same thing differently, so a key is no use here. A label with fewer of it in the
-    // build is missing, with more is extra (icons all say "the icon", so they count by number).
-    const key = (i: Item) =>
-      i.explicit ? `key:${i.key}` : i.kind === 'icon' ? 'the icon' : i.label.toLowerCase();
-    const shown = (i: Item) =>
-      i.explicit
-        ? (i.key ?? i.label).replace(/#\d+$/, '')
-        : i.kind === 'icon'
-          ? 'the icon'
-          : i.label;
+    // build is missing, with more is extra (icons are counted apart, by the control they sit in).
+    const key = (i: Item) => (i.explicit ? `key:${i.key}` : i.label.toLowerCase());
+    const shown = (i: Item) => (i.explicit ? (i.key ?? i.label).replace(/#\d+$/, '') : i.label);
     const paired = new Set<Item>(pairs.flatMap((p) => [p.it, p.m]));
     const count = (s: Screen) => {
       const m = new Map<string, Item[]>();
@@ -1608,14 +1561,10 @@ export function matchesMock(mock1: Screen, build1: Screen, missing = false): Fin
         if (
           [...paired].some(
             (p) =>
-              p !== i &&
               s.items.includes(p) &&
               !p.key?.startsWith('the component') &&
               (p.box.w > i.box.w + 1 || p.box.h > i.box.h + 1) &&
-              i.box.x >= p.box.x - 0.5 &&
-              i.box.y >= p.box.y - 0.5 &&
-              i.box.x + i.box.w <= p.box.x + p.box.w + 0.5 &&
-              i.box.y + i.box.h <= p.box.y + p.box.h + 0.5,
+              within(i.box, p.box),
           )
         )
           continue;
@@ -1626,17 +1575,8 @@ export function matchesMock(mock1: Screen, build1: Screen, missing = false): Fin
         )
           continue;
         // a control that holds two or more other things is named by what is in it ("Sort A→Z"): its parts are compared
-        const inside = s.items.filter(
-          (o) =>
-            o !== i &&
-            o.kind !== 'box' &&
-            o.box.x >= i.box.x - 0.5 &&
-            o.box.y >= i.box.y - 0.5 &&
-            o.box.x + o.box.w <= i.box.x + i.box.w + 0.5 &&
-            o.box.y + o.box.h <= i.box.y + i.box.h + 0.5,
-        );
+        const inside = s.items.filter((o) => o !== i && o.kind !== 'box' && within(o.box, i.box));
         if (!i.explicit && i.kind === 'control' && inside.length >= 2) continue;
-        // an icon is named for what it sits in ("the icon in Strategy"): count icons as icons
         // a heading the page draws in capitals is the same words as the mock's lower case
         const name = key(i);
         m.set(name, [...(m.get(name) ?? []), i]);
@@ -1646,28 +1586,23 @@ export function matchesMock(mock1: Screen, build1: Screen, missing = false): Fin
     const ours = count(build);
     const mine = count(mock);
     // an icon is counted inside the control it sits in (the Time pill's infinity mark is the Time pill's), by that control's pair
-    const holder = (i: Item, s: Screen, side: 'it' | 'm') => {
+    const holder = (i: Item, side: 'it' | 'm') => {
       let best: number | undefined;
       let area = Infinity;
       pairs.forEach((p, n) => {
         const c = p[side];
-        if (c === i || c.kind === 'icon' || !s.items.includes(c)) return;
-        const within =
-          i.box.x >= c.box.x - 0.5 &&
-          i.box.y >= c.box.y - 0.5 &&
-          i.box.x + i.box.w <= c.box.x + c.box.w + 0.5 &&
-          i.box.y + i.box.h <= c.box.y + c.box.h + 0.5;
-        if (within && c.box.w * c.box.h < area) {
+        if (c.kind === 'icon') return;
+        if (within(i.box, c.box) && c.box.w * c.box.h < area) {
           area = c.box.w * c.box.h;
           best = n;
         }
       });
-      return best === undefined ? 'none' : String(best);
+      return String(best);
     };
     const iconsBy = (s: Screen, side: 'it' | 'm') => {
       const m = new Map<string, Item[]>();
       for (const i of s.items.filter((x) => x.kind === 'icon')) {
-        const k = holder(i, s, side);
+        const k = holder(i, side);
         m.set(k, [...(m.get(k) ?? []), i]);
       }
       return m;
@@ -1850,17 +1785,11 @@ export const STEPS: Record<string, string[]> = {
  * What `lint` checked on a screen, kind by kind. With `within`, only the items that sit inside that
  * box (a component of the screen).
  */
-export function checksOf(screen: Screen, within?: Box, only?: string): Check[] {
+export function checksOf(screen: Screen, region?: Box, only?: string): Check[] {
   const items = only
     ? screen.items.filter((i) => i.id === only || i.container === only)
-    : within
-      ? screen.items.filter(
-          (i) =>
-            i.box.x >= within.x - 0.5 &&
-            i.box.y >= within.y - 0.5 &&
-            i.box.x + i.box.w <= within.x + within.w + 0.5 &&
-            i.box.y + i.box.h <= within.y + within.h + 0.5,
-        )
+    : region
+      ? screen.items.filter((i) => within(i.box, region))
       : screen.items;
   const grouped = (key: (i: Item) => string | undefined) =>
     groups(items, key).reduce((n, g) => n + g.length, 0);
@@ -1938,21 +1867,13 @@ export function mockEdits(mock: Screen, main: Screen, build?: Screen): Finding[]
   // all is hidden by the feature, not removed), and in main the regions the state names there (`mainFeature`)
   const drawn = [...mock.features, ...(build?.features ?? []), ...(main.features ?? [])];
   const mockOutside = mock.items.filter((i) => !touchesFeature({ ...mock, features: drawn }, i));
-  const inFeaturePair = (i: Item) => {
-    const m = pairOf(mock.items, i);
-    return !!m && touchesFeature({ ...mock, features: drawn }, m);
-  };
   const outside = (s: Screen): Item[] =>
     s.items.filter((i) => {
       if (s === main) {
         // a piece the mock shows outside its feature is compared with main's, even when main's region (a whole row) covers it
         if (pairOf(mockOutside, i)) return true;
-        return !(
-          (!!main.features?.length && touchesFeature({ ...s, features: main.features }, i)) ||
-          touchesFeature({ ...s, features: drawn }, i) ||
-          // its pair in the mock lies in the feature (the feature pushed the row there): the feature's to explain
-          inFeaturePair(i)
-        );
+        // or it lies in the feature, or its pair in the mock does (the feature pushed the row there): the feature's to explain
+        return !(touchesFeature({ ...s, features: drawn }, i) || pairOf(mock.items, i));
       }
       return !touchesFeature({ ...s, features: drawn }, i);
     });
@@ -1969,17 +1890,7 @@ export function mockEdits(mock: Screen, main: Screen, build?: Screen): Finding[]
   const newPieces = mock.items.filter(
     (o) => !pairOf(main.items, o) && touchesFeature({ ...mock, features: drawn }, o),
   );
-  const coveredByNew = (i: Item) => {
-    const area = i.box.w * i.box.h;
-    return (
-      area > 0 &&
-      newPieces.some((o) => {
-        const w = Math.min(o.box.x + o.box.w, i.box.x + i.box.w) - Math.max(o.box.x, i.box.x);
-        const h = Math.min(o.box.y + o.box.h, i.box.y + i.box.h) - Math.max(o.box.y, i.box.y);
-        return w > 0 && h > 0 && (w * h) / area >= 0.1;
-      })
-    );
-  };
+  const coveredByNew = (i: Item) => newPieces.some((o) => overlapShare(i.box, o.box) >= 0.1);
   const there = outside(main).filter(
     (i) =>
       !(coveredByNew(i) && !pairOf(mockOutside, i)) &&

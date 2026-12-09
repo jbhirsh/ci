@@ -91,8 +91,8 @@ const isSize = (value: unknown): value is { width: number; height: number } =>
   typeof value.height === 'number' &&
   value.height > 0;
 
-const isPoint = (value: unknown): value is { x: number; y: number } =>
-  isObject(value) && typeof value.x === 'number' && typeof value.y === 'number';
+const isPoint = (value: Record<string, unknown>) =>
+  typeof value.x === 'number' && typeof value.y === 'number';
 
 /**
  * What's wrong with a scenario module's default export, or nothing.

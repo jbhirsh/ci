@@ -80,7 +80,7 @@ function parseKey(key: string): { kind: string; state?: string } | null {
     return { kind: key };
   }
   if (key === 'fold:open' || key === 'fold:closed') return { kind: key };
-  const m = /^(screen|big|minor):(.+)$/.exec(key);
+  const m = /^(screen|big|minor):(.+)/.exec(key);
   return m && isScreenState(m[2]) ? { kind: m[1], state: m[2] } : null;
 }
 

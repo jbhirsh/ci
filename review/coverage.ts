@@ -567,15 +567,18 @@ export function main(
 ): string[] {
   // Blank lines name no file: filesToRead drops them.
   const changed = stdin.split('\n').map((line) => line.trim());
-  const calls = executionFiles.flatMap((file) => {
-    try {
-      const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'));
-      return toolCalls(parsed);
-    } catch {
-      warn(`Could not read the execution file ${file}.\n`);
-      return [];
-    }
-  });
+  const calls = executionFiles
+    .map((file) => {
+      try {
+        const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'));
+        return toolCalls(parsed);
+      } catch {
+        warn(`Could not read the execution file ${file}.\n`);
+        return null;
+      }
+    })
+    .filter((read): read is ToolCall[] => read !== null)
+    .flat();
   const lines = (value: string | undefined) => (value ?? '').split('\n').map((line) => line.trim());
   return unreadFiles(changed, calls, {
     repoDir: env.REPO_DIR || process.cwd(),

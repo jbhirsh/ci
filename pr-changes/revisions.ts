@@ -429,7 +429,7 @@ function fromOld(
 const FRAME =
   /^(?:(?:<\/?(?:table|thead|tbody|tfoot|colgroup|col)\b[^>]*>\s*)+|<thead\b[\s\S]*<\/thead>|<tr>\s*<th\b[\s\S]*<\/tr>)$/i;
 /** A row of one cell across the old HTML table, which holds a revision's next line. */
-const MORE = /^[ \t]*<tr>\s*<td\b[^>]*>([\s\S]*?)<\/td>\s*<\/tr>[ \t]*$/;
+const MORE = /^[ \t]*<tr>\s*<td\b[^>]*>([\s\S]*?)<\/td>\s*<\/tr>$/;
 // The header and the rule of a Markdown table of two columns, which the tool writes again, and the
 // row of a revision that has none yet (no cell holds anything): TABLE_HEAD_LINE, TABLE_RULE_LINE and
 // TABLE_EMPTY_LINE, from pr-template/body.ts, so that the check reads the same frame.
@@ -546,7 +546,45 @@ export function parseTable(inner: string, repo: string): Table {
   let omitted = 0;
   let capped = 0;
   // The revision the last row of the old HTML table opened, while the rows after it are its lines.
-  let open: Row | null = null;
+  let open: string[] | null = null;
+  /** A line starting `|` read as one revision's row of the two-column or the old four-column shape, or null. */
+  const markdownRow = (line: string): Row | null => {
+    const c = cells(line);
+    // The two-column shape: the head link opens the first cell; every cell after it is the Why
+    // (a pipe in the Why is the author's text, not another column).
+    const asBold = c.length >= 2 ? bold.exec(c[0]) : null;
+    const lead = asBold ?? (c.length >= 2 ? plain.exec(c[0]) : null);
+    if (lead && lead[2].startsWith(lead[1])) {
+      // Only a row written bold has its What unbolded: a plain row's What is as typed.
+      return {
+        rev: 0,
+        current: lead[3] !== undefined,
+        sha: lead[2],
+        typed: [],
+        ...fromOld(
+          markdownLines(lead[4] ?? '', asBold !== null),
+          lineText(c.slice(1).join(' | ')),
+          lead[2],
+        ),
+      };
+    }
+    if (c.length >= 4) {
+      // The old shape, Rev | Head | What changed | Why, the Why again the rest of the line.
+      c.push(c.splice(3).join(' | '));
+      const rev = REV.exec(c[0]);
+      const oldHead = rev ? head.exec(c[1]) : null;
+      if (rev && oldHead && oldHead[2].startsWith(oldHead[1])) {
+        return {
+          rev: Number(rev[1]),
+          current: rev[2] !== undefined,
+          sha: oldHead[2],
+          typed: [],
+          ...fromOld(markdownLines(c[2], false), lineText(c[3]), oldHead[2]),
+        };
+      }
+    }
+    return null;
+  };
   const lines = inner.split(/\r?\n/);
   // What the tool writes again, and so never keeps: the heading, an old Markdown table's header and
   // rule, and a table's empty row.
@@ -601,7 +639,7 @@ export function parseTable(inner: string, repo: string): Table {
       const block = [...original];
       block[0] = details[1];
       const at = block.findIndex((l) => l.trim() !== '');
-      const label = at === -1 ? '' : block[at].trim().replace(/<\/details>\s*$/i, '');
+      const label = at === -1 ? '' : block[at].trim().replace(/<\/details>$/i, '');
       const s = readSummary(label);
       if (s) {
         const row: Row = {
@@ -651,7 +689,7 @@ export function parseTable(inner: string, repo: string): Table {
         text += `\n${lines[end].trimEnd()}`;
       }
       const h = text.endsWith('</tr>') ? (htmlBold.exec(text) ?? htmlPlain.exec(text)) : null;
-      const more = h || !open || !text.endsWith('</tr>') ? null : MORE.exec(text);
+      const more = MORE.exec(text);
       if (h) {
         const row: Row = {
           rev: 0,
@@ -667,63 +705,22 @@ export function parseTable(inner: string, repo: string): Table {
           .trim()
           .replace(/\r\n?|[\u2028\u2029]/g, '\n')
           .replace(/\s*\n\s*\n\s*/g, '<br><br>');
-        old.set(row, { what: [], why: lineText(why) });
+        const entry = { what: [] as string[], why: lineText(why) };
+        old.set(row, entry);
         rows.push(row);
-        open = row;
+        open = entry.what;
         i = end;
         continue;
       }
       if (more && open) {
         const what = lineText(more[1]);
-        if (what !== '') old.get(open)?.what.push(what);
+        if (what !== '') open.push(what);
         i = end;
         continue;
       }
     }
     open = null;
-    const c = line.startsWith('|') ? cells(line) : [];
-    // The two-column shape: the head link opens the first cell; every cell after it is the Why
-    // (a pipe in the Why is the author's text, not another column).
-    const asBold = c.length >= 2 ? bold.exec(c[0]) : null;
-    const lead = asBold ?? (c.length >= 2 ? plain.exec(c[0]) : null);
-    let row: Row | null = null;
-    if (lead && lead[2].startsWith(lead[1])) {
-      row = {
-        rev: 0,
-        current: lead[3] !== undefined,
-        sha: lead[2],
-        prev: null,
-        note: '',
-        rows: [],
-        typed: [],
-      };
-      // Only a row written bold has its What unbolded: a plain row's What is as typed.
-      Object.assign(
-        row,
-        fromOld(
-          markdownLines(lead[4] ?? '', asBold !== null),
-          lineText(c.slice(1).join(' | ')),
-          lead[2],
-        ),
-      );
-    } else if (c.length >= 4) {
-      // The old shape, Rev | Head | What changed | Why, the Why again the rest of the line.
-      c.push(c.splice(3).join(' | '));
-      const rev = REV.exec(c[0]);
-      const oldHead = rev ? head.exec(c[1]) : null;
-      if (rev && oldHead && oldHead[2].startsWith(oldHead[1])) {
-        row = {
-          rev: Number(rev[1]),
-          current: rev[2] !== undefined,
-          sha: oldHead[2],
-          prev: null,
-          note: '',
-          rows: [],
-          typed: [],
-        };
-        Object.assign(row, fromOld(markdownLines(c[2], false), lineText(c[3]), oldHead[2]));
-      }
-    }
+    const row = line.startsWith('|') ? markdownRow(line) : null;
     if (row) rows.push(row);
     else keepLine(line);
   }
@@ -857,7 +854,7 @@ export function goalSentence(lines: readonly string[]): string {
   if (at === -1) return '';
   const text = lines.slice(at + 1).find((l) => l.trim() !== '' && !/^#{1,6}\s/.test(l.trim()));
   if (text === undefined) return '';
-  const first = /^(.+?[.!?])(\s|$)/.exec(text.trim())?.[1] ?? text.trim();
+  const first = /^(.+?[.!?])\s/.exec(text.trim())?.[1] ?? text.trim();
   const cut = [...first].slice(0, WHY_CHARS).join('');
   return escape(cut);
 }
@@ -909,7 +906,6 @@ export function addRevision(
 export function budgeted(table: Table, repo: string, options: { heading: boolean }): string {
   const text = (t: Table) => renderTable(t, repo, options);
   let list = table;
-  if (text(list).length <= REVISIONS_BUDGET) return text(list);
   const newest = Math.max(...list.rows.map((r) => r.rev));
   const middle = (r: Row) => r.rev !== 1 && r.rev !== newest;
   while (text(list).length > REVISIONS_BUDGET) {

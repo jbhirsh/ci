@@ -140,7 +140,7 @@ export function expoManaged(root: string, pkg: Record<string, unknown>): Set<str
   const listed = Object.keys(record(JSON.parse(readFileSync(file, 'utf8'))));
   const managed = new Set(['expo', '@types/react', ...listed]);
   const exclude = record(record(record(pkg.expo).install)).exclude;
-  for (const name of Array.isArray(exclude) ? exclude : []) managed.delete(String(name));
+  if (Array.isArray(exclude)) for (const name of exclude) managed.delete(String(name));
   return managed;
 }
 
@@ -231,8 +231,8 @@ function shellWords(script: string): Word[] {
       i += 1;
     } else if (/[;&|\n]/.test(c)) {
       end();
+      // `&&` and `||` come as two operators, which end an empty command between them.
       words.push({ text: c, op: true });
-      if ((c === '&' || c === '|') && script[i + 1] === c) i += 1;
     } else if (/\s/.test(c)) {
       end();
     } else {
@@ -253,15 +253,19 @@ const TYPE_COVERAGE = /(?:^|\/)type-coverage(?:@[^/]*)?$/;
  */
 export function ignoreFilesArgs(script: string): string[] {
   const globs: string[] = [];
-  const commands: string[][] = [[]];
+  const commands: string[][] = [];
+  let current: string[] = [];
   for (const word of shellWords(script)) {
-    if (word.op) commands.push([]);
-    else commands.at(-1)?.push(word.text);
+    if (word.op) {
+      commands.push(current);
+      current = [];
+    } else current.push(word.text);
   }
+  commands.push(current);
   for (const words of commands) {
     if (!words.some((word) => TYPE_COVERAGE.test(word))) continue;
     for (let i = 0; i < words.length; i += 1) {
-      const word = words[i] ?? '';
+      const word = words[i];
       if (word.startsWith('--ignore-files=')) {
         globs.push(word.slice('--ignore-files='.length));
       } else if (word === '--ignore-files') {
@@ -287,12 +291,10 @@ export function typeCoverageFindings(text: string): Finding[] {
   const ignored: Map<string, { line: number; where: string }> = new Map();
   const config = text.indexOf('"typeCoverage"');
   for (const glob of notes(record(pkg.typeCoverage).ignoreFiles)) {
-    if (!ignored.has(glob)) {
-      ignored.set(glob, {
-        line: lineOfKey(text, 'ignoreFiles', config),
-        where: 'typeCoverage.ignoreFiles',
-      });
-    }
+    ignored.set(glob, {
+      line: lineOfKey(text, 'ignoreFiles', config),
+      where: 'typeCoverage.ignoreFiles',
+    });
   }
   const scripts = text.indexOf('"scripts"');
   for (const [name, script] of Object.entries(record(pkg.scripts))) {
@@ -335,8 +337,8 @@ const isComment = (line: string) => line.trimStart().startsWith('#');
  */
 function commentAbove(lines: string[], index: number) {
   const block = [];
-  for (let i = index - 1; i >= 0 && isComment(lines[i] ?? ''); i -= 1) {
-    block.unshift(lines[i] ?? '');
+  for (let i = index - 1; i >= 0 && isComment(lines[i]); i -= 1) {
+    block.unshift(lines[i]);
   }
   return block.join(' ');
 }
@@ -353,11 +355,11 @@ export function dependabotFindings(text: string, file: string): Finding[] {
     const above = commentAbove(lines, start);
     let reason = isReason(above) ? above : '';
     for (let i = start + 1; i < lines.length; i += 1) {
-      const current = lines[i] ?? '';
+      const current = lines[i];
       if (current.trim() === '') continue;
       // The list may sit at its key's own indent, each entry a `- `.
-      const sameLevel = indentOf(current) === indent && current.trimStart().startsWith('- ');
-      if (indentOf(current) < indent || (indentOf(current) === indent && !sameLevel)) break;
+      const at = indentOf(current);
+      if (at < indent || (at === indent && !current.trimStart().startsWith('- '))) break;
       if (isComment(current)) {
         const block = commentAbove(lines, i + 1);
         reason = isReason(block) ? block : '';
@@ -424,10 +426,10 @@ export function pinOnLine(code: string): string | null {
  * The line (0-based) where the step or list item holding line `index` starts.
  */
 function itemStart(lines: string[], index: number) {
-  let indent = indentOf(lines[index] ?? '');
-  if ((lines[index] ?? '').trimStart().startsWith('- ')) return index;
+  let indent = indentOf(lines[index]);
+  if (lines[index].trimStart().startsWith('- ')) return index;
   for (let i = index - 1; i >= 0; i -= 1) {
-    const line = lines[i] ?? '';
+    const line = lines[i];
     if (line.trim() === '' || isComment(line) || indentOf(line) >= indent) continue;
     if (line.trimStart().startsWith('- ')) return i;
     indent = indentOf(line);
@@ -440,11 +442,12 @@ function itemStart(lines: string[], index: number) {
  * `default:`.
  */
 function parentKey(lines: string[], index: number) {
-  const indent = indentOf(lines[index] ?? '');
+  const indent = indentOf(lines[index]);
   for (let i = index - 1; i >= 0; i -= 1) {
-    const line = lines[i] ?? '';
+    const line = lines[i];
     if (line.trim() === '' || isComment(line) || indentOf(line) >= indent) continue;
-    return line.trim().replace(/^-\s+/, '').split(':')[0] ?? '';
+    // Only whether it names a version is asked, so a leading `- ` and the indent are no matter.
+    return line.split(':')[0];
   }
   return '';
 }

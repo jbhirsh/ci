@@ -160,7 +160,7 @@ const MODULE_FLAGS = new Set(['-r', '--require', '--import', '--loader', '--expe
  * quoted text holding a space (an echo's message) left out.
  */
 function shellText(run: string) {
-  const lines: string[] = [];
+  let text = '';
   let heredoc: string | null = null;
   for (const line of run.split('\n')) {
     if (heredoc !== null) {
@@ -168,11 +168,11 @@ function shellText(run: string) {
       continue;
     }
     const kept = line.replace(/"[^"]*\s[^"]*"|'[^']*\s[^']*'/g, ' ').replace(/(^|\s)#.*$/, '$1');
-    const opens = /<<-?\s*['"]?(\w+)['"]?/.exec(kept);
+    const opens = /<<-?\s*['"]?(\w+)/.exec(kept);
     if (opens) heredoc = opens[1];
-    lines.push(kept);
+    text += `${kept}\n`;
   }
-  return lines.join('\n');
+  return text;
 }
 
 /** The node options after which no script is named. */
@@ -195,7 +195,7 @@ export function scriptsIn(run: string): string[] {
       .replace(/\$\{\{\s*github\.workspace\s*\}\}/g, '$GITHUB_WORKSPACE')
       .replace(/\$\{\{[\s\S]*?\}\}/g, '$EXPRESSION'),
   )
-    .split(/[\s;|&()<>]+/)
+    .split(/[\s;|&()<>]/)
     .map((word) => word.replace(/\\$/, '').replace(/^["']+|["']+$/g, ''))
     .filter(Boolean);
   const found: Set<string> = new Set();
@@ -275,8 +275,8 @@ export function lintAction(
   if (runs.using !== 'composite') errors.push(`${file}: runs.using must be composite`);
   const steps = Array.isArray(runs.steps) ? runs.steps : [];
   if (steps.length === 0) errors.push(`${file}: no steps`);
-  const inputs = new Set(isObject(action.inputs) ? Object.keys(action.inputs as Doc) : []);
-  const ids: string[] = [];
+  const inputs = new Set(Object.keys(isObject(action.inputs) ? (action.inputs as Doc) : {}));
+  const ids: Set<unknown> = new Set();
   steps.forEach((raw: unknown, i: number) => {
     const step = isObject(raw) ? (raw as Doc) : {};
     const where = `${file}: step ${i + 1}${typeof step.name === 'string' ? ` (${step.name})` : ''}`;
@@ -288,7 +288,7 @@ export function lintAction(
         if (!inputs.has(name)) errors.push(`${where}: inputs.${name} is not declared`);
       }
       for (const name of names(expression, 'steps')) {
-        if (!ids.includes(name)) errors.push(`${where}: steps.${name} is not an earlier step`);
+        if (!ids.has(name)) errors.push(`${where}: steps.${name} is not an earlier step`);
       }
       if (names(expression, 'secrets').length > 0) {
         errors.push(`${where}: secrets are out of reach in an action; take them as inputs`);
@@ -298,13 +298,13 @@ export function lintAction(
     if (target !== null && !exists(target))
       errors.push(`${where}: ${String(step.uses)} names nothing here`);
     errors.push(...lintActionPaths(where, path.posix.dirname(file), step, tree));
-    if (typeof step.id === 'string') ids.push(step.id);
+    ids.add(step.id);
   });
   if (isObject(action.outputs)) {
     for (const [name, output] of Object.entries(action.outputs as Doc)) {
       for (const expression of expressions(output)) {
         for (const id of names(expression, 'steps')) {
-          if (!ids.includes(id))
+          if (!ids.has(id))
             errors.push(`${file}: output ${name} reads steps.${id}, which no step has`);
         }
       }

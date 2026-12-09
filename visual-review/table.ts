@@ -164,7 +164,7 @@ export function lines(changes: readonly Change[], columns: readonly Column[]): L
 export type View = { dark: boolean; size: 'phone' | 'desktop' | 'other' };
 
 /** Text as lowercase whole words, so `darkroom` isn't `dark`. */
-const wordsOf = (text = '') => text.toLowerCase().split(/[^a-z0-9]+/);
+const wordsOf = (text = ''): string[] => text.toLowerCase().match(/[a-z0-9]+/g) ?? [];
 
 /**
  * A row's view, read from the app's own names (ci#209, ci#225): BoardGames'
