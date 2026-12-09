@@ -63,10 +63,12 @@ function pairsOf(spec: Spec, file: string): { states: string[]; pairs: Pair[] } 
     for (const k of ['state', 'mock', 'build', 'checklist', 'lint'] as const) {
       if (typeof p?.[k] !== 'string') throw new Error(`${file}: every pair needs "${k}"`);
     }
-    if (p?.reviewer !== undefined && typeof p.reviewer !== 'string') {
+    // every key above is a string, so p is an object
+    const named = p as Partial<Record<keyof Pair, unknown>>;
+    if (named.reviewer !== undefined && typeof named.reviewer !== 'string') {
       throw new Error(`${file}: "reviewer" is a file name`);
     }
-    const state = p?.state as string;
+    const state = named.state as string;
     if (!/^[\w-]+$/.test(state))
       throw new Error(`${file}: state "${state}" is letters, digits, - and _`);
     if (seen.has(state)) throw new Error(`${file}: state "${state}" is listed twice`);
@@ -99,7 +101,6 @@ export function run(file: string, out: string, pixels: Pixels): Result {
     const authorText = readFileSync(at(p.checklist), 'utf8');
     const author = entriesOf(JSON.parse(authorText), `${p.state} checklist`);
     const found = failures(aligned, author);
-    add(p.state);
     add(mock);
     add(build);
     add(authorText);

@@ -525,6 +525,69 @@ describe('refusedSignIn', () => {
   });
 });
 
+describe('refusedSignIn, which messages count', () => {
+  const failed = (extra: Record<string, unknown>) => ({ ...success, is_error: true, ...extra });
+  it('reads the errors list of a failed result', () => {
+    expect(refusedSignIn([failed({ result: 'x', errors: ['Failed to authenticate'] })], '')).toBe(
+      true,
+    );
+    expect(refusedSignIn([failed({ result: 'x', errors: 'Failed to authenticate' })], '')).toBe(
+      false,
+    );
+  });
+  it('reads a result text only from a failed result, and only a string', () => {
+    expect(refusedSignIn([failed({ result: 'API Error: 401' })], '')).toBe(true);
+    expect(refusedSignIn([failed({ result: { a: '401' } })], '')).toBe(false);
+    // The query threw for another reason, and the pass finished: the reviewer's words don't count.
+    expect(refusedSignIn([{ ...success, result: 'API Error: 401' }], 'boom')).toBe(false);
+  });
+  it('reads an assistant message by its own error only', () => {
+    const stray = { type: 'assistant', error: 'authentication_failed' };
+    // A finished pass is never a refused sign-in, whatever a message in it says.
+    expect(refusedSignIn([stray, success], '')).toBe(false);
+    expect(refusedSignIn([{ type: 'user', error: 'authentication_failed' }], 'boom')).toBe(false);
+    expect(refusedSignIn([{ type: 'assistant', error: 5 }], 'boom')).toBe(false);
+    expect(refusedSignIn([{ type: 'assistant', error: 'rate_limit' }], 'boom')).toBe(false);
+    expect(
+      refusedSignIn([{ type: 'assistant', error: 'rate_limit', note: 'HTTP 401' }], 'boom'),
+    ).toBe(true);
+    expect(refusedSignIn([{ type: 'user', error: 'x', note: 'HTTP 401' }], 'boom')).toBe(false);
+    expect(refusedSignIn([null, 5, 'x'], 'boom')).toBe(false);
+  });
+});
+
+describe('main, the file that keeps the subscription limit', () => {
+  it('is named after the execution file, whether or not it ends in .json', async () => {
+    const usage = { ...success, is_error: true, api_error: 'usage_limit_reached', result: 'x' };
+    for (const name of ['exec.json', 'exec']) {
+      const { sdk } = fakeSdk([usage], { then: [success] });
+      const out = path.join(mkdtempSync(path.join(tmpdir(), 'sdk-limit-')), name);
+      const vars = env({ CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-1', OUT_FILE: out });
+      const got = await main(vars, { sdk, fetchImpl: oidc, root: '/app' });
+      expect(got.executionFile).toBe(out);
+      expect(got.limitFile).toBe(`${out.replace(/\.json$/, '')}-subscription.json`);
+    }
+  });
+});
+
+describe('main, a refused credential', () => {
+  const denied = [
+    { type: 'assistant', error: 'authentication_failed' },
+    { ...success, is_error: true, result: 'Failed to authenticate. API Error: 401' },
+  ];
+  it('is a refused subscription token only when the pass ran on the subscription', async () => {
+    const api = await main(env(), { sdk: fakeSdk(denied).sdk, fetchImpl: oidc, root: '/app' });
+    expect(api.refused).toBe(false);
+    const sub = await main(env({ CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-1' }), {
+      sdk: fakeSdk(denied, { then: [success] }).sdk,
+      fetchImpl: oidc,
+      root: '/app',
+    });
+    expect(sub.refused).toBe(true);
+    expect(sub.fallback).toBe(true);
+  });
+});
+
 describe('oidcToken', () => {
   it('needs id-token: write, and a token back', async () => {
     await expect(oidcToken({}, oidc)).rejects.toThrow('id-token: write');

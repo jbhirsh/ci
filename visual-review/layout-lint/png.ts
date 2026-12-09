@@ -38,7 +38,7 @@ function fastRead(png: Buffer): Image | undefined {
   const data = new Uint8Array(width * height * 4);
   // RGBA rows are unfiltered in place, in the picture; RGB rows in a row of their own, then spread
   let prev = new Uint8Array(stride);
-  let spare = new Uint8Array(bpp === 4 ? 0 : stride);
+  let spare = new Uint8Array(stride);
   for (let y = 0; y < height; y++) {
     const at = y * (stride + 1);
     const filter = raw[at];

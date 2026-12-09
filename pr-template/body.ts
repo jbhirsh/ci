@@ -83,7 +83,7 @@ const TOOL_START = /^ *<!-- ([a-z][a-z0-9-]*:[^\s<>]+) -->\s*$/;
 const OPTIONAL = ['Plan', 'Checklist', 'Revisions'];
 /** The goal's last words: an issue it closes or is part of, or that there is none. */
 const ISSUE =
-  /\b(?:closes|part of)\s+\[?(?:(?:[\w.-]{1,100}\/[\w.-]{1,100})?#\d+|https?:\/\/\S{1,200}\/issues\/\d+)|\bno issues?\b/i;
+  /\b(?:closes|part of)\s+\[?(?:(?:[\w.-]{1,100}\/[\w.-]{1,100})?#\d|https?:\/\/\S{1,200}\/issues\/\d)|\bno issues?\b/i;
 /** A bug fix's example: a bold paragraph, as the template says. */
 const EXAMPLE = /^ {0,3}\*\*Example:?\*\*/m;
 /**
@@ -190,7 +190,7 @@ function withoutTables(text: string): { text: string; back: (at: number) => numb
  */
 function currentRevision(
   description: string,
-): { head: string; rows: string[] | null; framed: boolean } | null {
+): { head: string; rows: string[] | null; framed: boolean | undefined } | null {
   const { text, back } = withoutTables(description);
   const found: { index: number; head: string; summary?: number }[] = [];
   for (const re of [CURRENT_BOLD, CURRENT_PLAIN]) {
@@ -212,7 +212,7 @@ function currentRevision(
   if (found.length === 0) return null;
   const first = found.reduce((a, b) => (b.index < a.index ? b : a));
   const read = first.summary === undefined ? null : revisionRows(description, back(first.summary));
-  return { head: first.head, rows: read?.rows ?? null, framed: read?.framed ?? true };
+  return { head: first.head, rows: read?.rows ?? null, framed: read?.framed };
 }
 
 /**
@@ -246,21 +246,23 @@ const blockEnds = (row: string) =>
  * @param at
  */
 function revisionRows(text: string, at: number): { rows: string[]; framed: boolean } | null {
-  const from = text.lastIndexOf('\n', at - 1) + 1;
+  const from = text.lastIndexOf('\n', at) + 1;
   const lines = text.slice(from).split('\n');
   // The summary may wrap: its rows start after the line that closes it.
   let close = 0;
-  while (!/<\/summary>/i.test(close === 0 ? lines[0].slice(at - from) : lines[close])) {
+  // Before the summary's own tag its line holds only the `<details>` tag, which has no `>` in it to close one.
+  while (!/<\/summary>/i.test(lines[close])) {
     close++;
     if (close === lines.length || blockEnds(lines[close].trim())) return null;
   }
-  if (close === 0 && /^\s*<details\b/i.test(lines[0]) && /<\/details>\s*$/i.test(lines[0]))
-    return { rows: [], framed: true };
+  // A one-line block has no rows: the lines after it are another block's.
+  const oneLine =
+    close === 0 && /^\s*<details\b/i.test(lines[0]) && /<\/details>\s*$/i.test(lines[0]);
   const rows: string[] = [];
   let head = false;
   let rule = false;
   let comment = false;
-  for (const raw of lines.slice(close + 1)) {
+  for (const raw of oneLine ? [] : lines.slice(close + 1)) {
     const row = raw.trim();
     if (blockEnds(row)) break;
     if (comment || row.startsWith('<!--')) {
@@ -377,7 +379,7 @@ const COMMIT = /\/commit\/[0-9a-f]{7,40}/;
 /** A change's slot, the pair the changes tool fills with its commit and files. */
 const CHANGE_SLOT = /^pr-changes:change:\d+$/;
 /** What the template's example change says. */
-const SAMPLE_HEADING = /^The first change, as a goal\b/i;
+const SAMPLE_HEADING = /^ {0,3}### +\d+\.[ \t]+The first change, as a goal\b/i;
 const SAMPLE_WHY = /^\s*(?:[-*]|\d+\.)?\s*Why this change\.\s*$/im;
 /**
  * The plan table's template row: this PR's row with the "What" cell empty,
@@ -552,7 +554,6 @@ function endMarkers(lines: string[]): (key: string, after: number) => number {
   const ends: Map<string, { at: number[]; next: number }> = new Map();
   lines.forEach((line, n) => {
     const text = line.trim();
-    if (!text.startsWith(open)) return;
     const found = ends.get(text);
     if (found) found.at.push(n);
     else ends.set(text, { at: [n], next: 0 });
@@ -560,7 +561,7 @@ function endMarkers(lines: string[]): (key: string, after: number) => number {
   return (key, after) => {
     const found = ends.get(end(key));
     if (!found) return lines.length;
-    while (found.next < found.at.length && found.at[found.next] <= after) found.next++;
+    while (found.at[found.next] <= after) found.next++;
     return found.at[found.next] ?? lines.length;
   };
 }
@@ -645,23 +646,22 @@ function findRun(text: string, from: number, n: number) {
  */
 function headingText(line: string, level: number) {
   let at = 0;
-  while (line[at] === ' ' && at < 4) at++;
+  while (line[at] === ' ') at++;
   if (at > 3 || !line.startsWith('#'.repeat(level), at) || line[at + level] !== ' ') return null;
   let end = line.length;
-  while (end > at && /\s/.test(line[end - 1])) end--;
+  while (/\s/.test(line[end - 1])) end--;
   let hashes = end;
-  while (hashes > at + level && line[hashes - 1] === '#') hashes--;
-  if (hashes < end && line[hashes - 1] === ' ') end = hashes - 1;
-  while (end > at && line[end - 1] === ' ') end--;
-  const text = line.slice(at + level, end).trim();
-  return text === '' ? null : text;
+  while (line[hashes - 1] === '#') hashes--;
+  if (line[hashes - 1] === ' ') end = hashes - 1;
+  // Whatever the heading's text is (empty included, which names no heading).
+  return line.slice(at + level, end).trim();
 }
 
 /**
  * @param name a heading's text
  * @returns its place in HEADINGS, or -1
  */
-const place = (name: string): number => HEADINGS.findIndex((names) => names.includes(name.trim()));
+const place = (name: string): number => HEADINGS.findIndex((names) => names.includes(name));
 
 /**
  * What is wrong with a Plan's table: it must be the template's HTML one, so
@@ -679,7 +679,7 @@ function planTableProblems(plan: string): string[] {
   }
   const found: string[] = [];
   const bodies = [...plan.matchAll(/<tbody>([\s\S]*?)<\/tbody>/gi)].map((m) => m[1]);
-  if (bodies.some((b) => (b.match(/<tr>\s*<td/gi) ?? []).length > 1)) {
+  if (bodies.some((b) => [...b.matchAll(/<tr>\s*<td/gi)].length > 1)) {
     found.push("put each step in its own `<tbody>`, as the template's table does");
   }
   if (bodies.filter((b) => /^\s*<tr>\s*<\/tr>/i.test(b)).length !== 1) {
@@ -699,7 +699,7 @@ const LOCAL_GIF = /\]\(\.\/pr-gif\//;
 /** The first line of a block PR GIFs marked stale. */
 const STALE_BLOCK = /^\*\*Not updated for `[0-9a-f]{7,40}`: /;
 /** A numbered change's heading (from before the tool wrote each change's title). */
-const NUMBERED = /^ {0,3}### +\d+\.[ \t]+\S/;
+const NUMBERED = /^ {0,3}### +(\d+)\.[ \t]+\S/;
 
 /**
  * What is wrong with the GIF and screen blocks the tools wrote: a GIF that
@@ -742,7 +742,7 @@ function pictureProblems(
         `the GIF for \`${key.slice(7)}\` is marked "Not updated": its latest recording failed, so it shows old behaviour. Re-run PR GIFs for it`,
       );
     }
-    if (changes === undefined || first === Infinity || at < first || at >= end) {
+    if (at < first || at >= end) {
       problems.push(
         `put the ${what} block \`${key}\` under the change it belongs to: add an empty \`<!-- ${key} -->\` and \`<!-- /${key} -->\` pair there (a ${what} at the top or the very end belongs to no change), then ${
           gif
@@ -862,7 +862,7 @@ export function bodyProblems(
     );
   }
   const goal = section(0).join('\n');
-  if (found.some((f) => f.at === 0) && goal.trim() !== '' && !ISSUE.test(goal)) {
+  if (goal.trim() !== '' && !ISSUE.test(goal)) {
     problems.push(
       "say the goal's issue: `Closes #N`, or `Part of #N` when the issue is bigger than this PR (`owner/repo#N` or a link will do); or say there is no issue",
     );
@@ -876,13 +876,15 @@ export function bodyProblems(
     );
   }
   problems.push(...pictureProblems(blocks, found, lines));
-  if (found.some((f) => f.at === 2)) {
+  const changesHeading = found.find((f) => f.at === 2);
+  if (changesHeading) {
     const changes = section(2);
     const kept = section(2, withTools);
-    const headings: number[] = [];
+    const headings: { at: number; n: number }[] = [];
     const pairs: { at: number; n: number }[] = [];
     kept.forEach((l, i) => {
-      if (NUMBERED.test(l)) headings.push(i);
+      const heading = NUMBERED.exec(l);
+      if (heading) headings.push({ at: i, n: Number(heading[1]) });
       const slot = /^@@tool:pr-changes:change:([1-9]\d*)@@$/.exec(l);
       if (slot) pairs.push({ at: i, n: Number(slot[1]) });
     });
@@ -894,17 +896,13 @@ export function bodyProblems(
     const starts = pairs.length
       ? pairs.map(({ at, n }, i) => {
           const lead = headings.findLast(
-            (h) => h < at && h > (pairs[i - 1]?.at ?? -1) && Number(/\d+/.exec(kept[h])?.[0]) === n,
+            (h) => h.at < at && h.at > (pairs[i - 1]?.at ?? -1) && h.n === n,
           );
-          return { from: lead ?? at, n, led: lead !== undefined };
+          return { from: lead?.at ?? at, n, led: lead !== undefined };
         })
-      : headings.map((from) => ({
-          from,
-          n: Number(/\d+/.exec(kept[from])?.[0]),
-          led: true,
-        }));
+      : headings.map(({ at, n }) => ({ from: at, n, led: true }));
     // `at` and the lines here index alike, from the line after the Changes heading.
-    const base = (found.find((f) => f.at === 2)?.line ?? -1) + 1;
+    const base = changesHeading.line + 1;
     starts.forEach(({ from, n, led }, i) => {
       const to = starts[i + 1]?.from;
       const part = kept.slice(from, to);
@@ -920,7 +918,7 @@ export function bodyProblems(
         );
       }
       // The tool writes the title; the why is the author's, under the pair.
-      if (!led && !part.slice(1).some((l) => l.trim() !== '' && !l.startsWith('@@tool:'))) {
+      if (!led && !part.some((l) => l.trim() !== '' && !l.startsWith('@@tool:'))) {
         problems.push(
           `under change ${n}, write why: bullets (or numbered steps) under its \`<!-- pr-changes:change:${n} -->\` pair, since the changes tool writes only the title, the commit and the files`,
         );
@@ -928,11 +926,7 @@ export function bodyProblems(
     });
     // With no heading to carry a number, the pair's own number is the change's
     // only identity: the Nth commit goes in the pair numbered N.
-    if (
-      pairs.length > 0 &&
-      starts.every((st) => !st.led) &&
-      pairs.some((pr, i) => pr.n !== i + 1)
-    ) {
+    if (starts.every((st) => !st.led) && pairs.some((pr, i) => pr.n !== i + 1)) {
       problems.push(
         `number the change pairs 1, 2, 3… in the order they appear (they are ${pairs.map((pr) => pr.n).join(', ')}): the changes tool puts the Nth commit in the pair numbered N`,
       );
@@ -942,11 +936,7 @@ export function bodyProblems(
         'under `## Changes`, add a change: an empty `<!-- pr-changes:change:1 -->` and `<!-- /pr-changes:change:1 -->` pair, each marker alone on its line (the changes tool writes its title, commit and files), then why in bullets under it',
       );
     }
-    const numbered = changes.flatMap((l) => {
-      const m = /^ {0,3}### +\d+\.[ \t]+(\S.*)$/.exec(l);
-      return m ? [m[1].trimEnd()] : [];
-    });
-    if (numbered.some((text) => SAMPLE_HEADING.test(text)) || SAMPLE_WHY.test(changes.join('\n'))) {
+    if (changes.some((l) => SAMPLE_HEADING.test(l)) || SAMPLE_WHY.test(changes.join('\n'))) {
       problems.push(
         'replace the template\'s sample change (its "Why this change." line, or a heading `### 1. The first change, as a goal`) with your own',
       );

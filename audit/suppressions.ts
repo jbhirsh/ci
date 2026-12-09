@@ -265,11 +265,11 @@ export function suppressionTags(
   fileName = 'file.ts',
 ): { tag: string; line: number }[] {
   // The script kind (TSX, JSX, JS, TS) is read off the file name's extension.
-  const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, false);
+  const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest);
   const comments: Map<number, CommentRange> = new Map();
   const jsxText: [number, number][] = [];
   const add = (ranges: CommentRange[] | undefined) => {
-    for (const range of ranges ?? []) comments.set(range.pos, range);
+    ranges?.forEach((range) => comments.set(range.pos, range));
   };
   const visit = (node: Node) => {
     if (node.kind === ts.SyntaxKind.JsxText) jsxText.push([node.pos, node.end]);
@@ -285,21 +285,20 @@ export function suppressionTags(
     .sort((a, b) => a.pos - b.pos);
   for (const { pos, end, kind: type } of ranges) {
     if (type === ts.SyntaxKind.SingleLineCommentTrivia) {
-      const lineStart = text.lastIndexOf('\n', pos - 1) + 1;
+      const lineStart = text.slice(0, pos).lastIndexOf('\n') + 1;
       if (!/^[ \t]*$/.test(text.slice(lineStart, pos))) continue;
     }
-    let at = text.indexOf('@', pos);
-    while (at !== -1 && at < end) {
-      let stop = at + 1;
-      while (stop < end && /[A-Za-z0-9_]/.test(text[stop])) stop++;
-      const tag = text.slice(at, stop);
-      if (TAGS.has(tag))
-        found.push({ tag, line: source.getLineAndCharacterOfPosition(at).line + 1 });
-      at = text.indexOf('@', stop);
+    for (const { 0: tag, index } of text.slice(pos, end).matchAll(/@[A-Za-z0-9_]*/g)) {
+      if (TAGS.has(tag)) {
+        found.push({ tag, line: source.getLineAndCharacterOfPosition(pos + index).line + 1 });
+      }
     }
   }
   return found;
 }
+
+/** A string of a JSON text from its opening quote, closed or cut off by the end of the text. */
+const STRING = /"[^"\\]*(?:\\[\s\S]?[^"\\]*)*"?/y;
 
 /**
  * The line of each object key in a JSON(C) text, by its path of keys (joined
@@ -315,8 +314,10 @@ export function keyLines(text: string): Map<string, number> {
     for (;;) {
       if (text[i] === '\n') line++;
       if (/\s/.test(text[i] ?? '')) i++;
-      else if (text.startsWith('//', i)) while (i < text.length && text[i] !== '\n') i++;
-      else if (text.startsWith('/*', i)) {
+      else if (text.startsWith('//', i)) {
+        const newline = text.indexOf('\n', i);
+        i = newline === -1 ? text.length : newline;
+      } else if (text.startsWith('/*', i)) {
         const end = text.indexOf('*/', i + 2);
         const stop = end === -1 ? text.length : end + 2;
         for (let k = i; k < stop; k++) if (text[k] === '\n') line++;
@@ -324,17 +325,16 @@ export function keyLines(text: string): Map<string, number> {
       } else return;
     }
   };
-  while (i < text.length) {
+  for (;;) {
     skipTrivia();
     const c = text[i];
     if (c === undefined) break;
     if (c === '"') {
-      const start = i;
       const at = line;
-      i++;
-      while (i < text.length && text[i] !== '"') i += text[i] === '\\' ? 2 : 1;
-      i++;
-      const raw = text.slice(start, i);
+      // Up to the closing quote, an escape taking the character after it; to the end if none.
+      STRING.lastIndex = i;
+      const raw = (STRING.exec(text) as RegExpExecArray)[0];
+      i += raw.length;
       const top = stack.at(-1);
       skipTrivia();
       if (top && !top.array && text[i] === ':') {

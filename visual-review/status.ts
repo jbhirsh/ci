@@ -232,9 +232,6 @@ export function status({
         state: 'failure',
         description: clip(`No screenshots: ${result.job} failed`),
       };
-    case 'no-shots':
-    case 'compared':
-      break;
   }
   if (result.kind === 'compared' && result.tall?.length) {
     // A capture of a whole scrolling page (ci#247): never a screen anyone reviews.

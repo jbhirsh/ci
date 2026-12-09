@@ -186,10 +186,10 @@ function headerMap(name: string, value: unknown, key?: string): Record<string, s
 /** A hang limit in seconds, above 0 and at most 600: 90 by default. */
 function hangLimit(value: unknown, key?: string): number {
   if (value === undefined) return 90;
-  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || value > 600) {
+  if (!Number.isFinite(value) || (value as number) <= 0 || (value as number) > 600) {
     throw fail('timeout', key)('must be a number of seconds above 0, at most 600');
   }
-  return value;
+  return value as number;
 }
 
 /**
@@ -286,14 +286,13 @@ export function parseSettings(raw: unknown): ProbeSettings {
   let repeats = 5;
   if (raw.repeats !== undefined) {
     if (
-      typeof raw.repeats !== 'number' ||
       !Number.isInteger(raw.repeats) ||
-      raw.repeats < 1 ||
-      raw.repeats > 20
+      (raw.repeats as number) < 1 ||
+      (raw.repeats as number) > 20
     ) {
       throw fail('repeats')('must be a whole number from 1 to 20');
     }
-    repeats = raw.repeats;
+    repeats = raw.repeats as number;
   }
 
   let hosts: string[] = [];
@@ -312,13 +311,12 @@ export function parseSettings(raw: unknown): ProbeSettings {
 
   let coldFirst: string | undefined;
   if (raw.coldFirst !== undefined) {
-    if (typeof raw.coldFirst !== 'string' || !names.includes(raw.coldFirst)) {
-      throw fail('coldFirst')('must be a name from probe.requests');
-    }
-    if (!pages[0].expect.includes(raw.coldFirst)) {
+    const wanted = raw.coldFirst as string;
+    if (!names.includes(wanted)) throw fail('coldFirst')('must be a name from probe.requests');
+    if (!pages[0].expect.includes(wanted)) {
       throw fail('coldFirst')('must be a request probe.pages[0].expect lists');
     }
-    coldFirst = raw.coldFirst;
+    coldFirst = wanted;
   }
 
   return {

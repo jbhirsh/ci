@@ -50,13 +50,13 @@ const LINE_MAX = 80;
  * ("Any length" and "Any" in one toolbar), sit together, so a person sees one place, not two. Slips are never grouped.
  */
 function grouped(out: Row[], screens: (r: Row) => Screen | undefined) {
-  const chain = (s: Screen | undefined, id: string | undefined) => {
+  const chain = (s: Screen, id: string | undefined) => {
     const ids: string[] = [];
-    let it = s?.items.find((i) => i.id === id);
+    let it = s.items.find((i) => i.id === id);
     while (it?.container && !ids.includes(it.container)) {
       ids.push(it.container);
       const up = it.container;
-      it = s?.items.find((i) => i.id === up);
+      it = s.items.find((i) => i.id === up);
     }
     return ids;
   };
@@ -72,9 +72,10 @@ function grouped(out: Row[], screens: (r: Row) => Screen | undefined) {
   };
   for (const a of drift)
     for (const b of drift) {
-      if (a === b || a.kind !== b.kind) continue;
+      if (a.kind !== b.kind) continue;
+      // rows of one kind are on one picture; a missing piece's is the mock, which may not exist
       const s = screens(a);
-      if (s !== screens(b) || !s) continue;
+      if (!s) continue;
       if (big(a, s) || big(b, s)) continue;
       const ca = chain(s, a.item);
       const shared = chain(s, b.item).find((id) => ca.includes(id));

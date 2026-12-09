@@ -118,7 +118,7 @@ export function namerOf(build: Screen, mock?: Screen): Namer {
       const split = tidy(
         text.replace(/([a-z])([A-Z0-9])/g, '$1 $2').replace(/(\d)([A-Za-z])/g, '$1 $2'),
       );
-      const lv = /^(.+?) (Any|\d[\d–\-.,]*)$/.exec(split);
+      const lv = /(.+?) (Any|\d[\d–\-.,]*)$/.exec(split);
       return lv ? `${lv[1]}: ${lv[2]}` : split;
     }
     if (parts.length === 2 && valueLike(parts[1])) return `${parts[0]}: ${parts[1]}`;

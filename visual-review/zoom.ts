@@ -58,50 +58,45 @@ export type Look = {
  * @param height
  */
 export function places(mask: Uint8Array, width: number, height: number): Box[] {
-  const cols = Math.ceil(width / GAP);
-  const rows = Math.ceil(height / GAP);
-  const cells: Map<number, { x0: number; y0: number; x1: number; y1: number; n: number }> =
-    new Map();
-  for (let i = 0; i < mask.length; i++) {
-    if (!mask[i]) continue;
+  type Cell = { cx: number; cy: number; x0: number; y0: number; x1: number; y1: number; n: number };
+  const cells = new Map<string, Cell>();
+  const keyOf = (cx: number, cy: number) => `${cx},${cy}`;
+  mask.subarray(0, width * height).forEach((set, i) => {
+    if (!set) return;
     const x = i % width;
     const y = Math.floor(i / width);
-    const key = Math.floor(y / GAP) * cols + Math.floor(x / GAP);
-    const c = cells.get(key);
+    const cx = Math.floor(x / GAP);
+    const cy = Math.floor(y / GAP);
+    const c = cells.get(keyOf(cx, cy));
     if (c) {
       c.x0 = Math.min(c.x0, x);
       c.y0 = Math.min(c.y0, y);
       c.x1 = Math.max(c.x1, x);
       c.y1 = Math.max(c.y1, y);
       c.n++;
-    } else cells.set(key, { x0: x, y0: y, x1: x, y1: y, n: 1 });
-  }
+    } else cells.set(keyOf(cx, cy), { cx, cy, x0: x, y0: y, x1: x, y1: y, n: 1 });
+  });
   // Join cells that touch, by flood fill.
   const groups: { x0: number; y0: number; x1: number; y1: number; n: number }[] = [];
-  const seen = new Set();
-  for (const start of cells.keys()) {
+  const seen = new Set<string>();
+  for (const [start, first] of cells) {
     if (seen.has(start)) continue;
     const group = { x0: Infinity, y0: Infinity, x1: -1, y1: -1, n: 0 };
-    const todo = [start];
+    const todo = [first];
     seen.add(start);
     while (todo.length > 0) {
-      const key = todo.pop() as number;
-      const c = cells.get(key) as NonNullable<ReturnType<typeof cells.get>>;
+      const c = todo.pop() as Cell;
       group.x0 = Math.min(group.x0, c.x0);
       group.y0 = Math.min(group.y0, c.y0);
       group.x1 = Math.max(group.x1, c.x1);
       group.y1 = Math.max(group.y1, c.y1);
       group.n += c.n;
-      const cx = key % cols;
-      const cy = Math.floor(key / cols);
       for (let dy = -1; dy <= 1; dy++) {
         for (let dx = -1; dx <= 1; dx++) {
-          const nx = cx + dx;
-          const ny = cy + dy;
-          if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
-          const next = ny * cols + nx;
-          if (cells.has(next) && !seen.has(next)) {
-            seen.add(next);
+          const key = keyOf(c.cx + dx, c.cy + dy);
+          const next = cells.get(key);
+          if (next && !seen.has(key)) {
+            seen.add(key);
             todo.push(next);
           }
         }
@@ -189,8 +184,9 @@ export function outlined(image: Image, boxes: Box[], maxWidth: number = WHERE_WI
   const data = new Uint8Array(width * height * 4);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      const sx = Math.min(image.width - 1, Math.floor(x / k));
-      const sy = Math.min(image.height - 1, Math.floor(y / k));
+      // x / k stays inside the image: the thumbnail is no wider than its screen
+      const sx = Math.floor(x / k);
+      const sy = Math.floor(y / k);
       data.set(
         image.data.subarray((sy * image.width + sx) * 4, (sy * image.width + sx) * 4 + 4),
         (y * width + x) * 4,
@@ -207,14 +203,8 @@ export function outlined(image: Image, boxes: Box[], maxWidth: number = WHERE_WI
     const y0 = Math.floor((b.y - 2) * k);
     const x1 = Math.ceil((b.x + b.w + 1) * k);
     const y1 = Math.ceil((b.y + b.h + 1) * k);
-    for (let x = x0; x <= x1; x++) {
-      red(x, y0);
-      red(x, y1);
-    }
-    for (let y = y0; y <= y1; y++) {
-      red(x0, y);
-      red(x1, y);
-    }
+    for (let y = y0; y <= y1; y++)
+      for (let x = x0; x <= x1; x++) if (x === x0 || x === x1 || y === y0 || y === y1) red(x, y);
   }
   return { width, height, data };
 }

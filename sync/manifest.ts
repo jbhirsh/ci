@@ -193,10 +193,9 @@ function checkEntry(entry: unknown, at: string, problems: string[]) {
   if (checkPath(entry.path, `${at}.path`, problems) && entry.path === SETTINGS_FILE) {
     problems.push(`${at}.path is ${SETTINGS_FILE}: the app's own settings are never synced`);
   }
-  const source =
-    checkPath(entry.source, `${at}.source`, problems) && typeof entry.source === 'string'
-      ? entry.source
-      : undefined;
+  checkPath(entry.source, `${at}.source`, problems);
+  // Only a variant's valid path is compared with it, so an invalid source can't be equalled.
+  const source = typeof entry.source === 'string' ? entry.source : undefined;
   let apps: string[] = [];
   if (!Array.isArray(entry.apps) || entry.apps.length === 0) {
     problems.push(`${at}.apps must be a non-empty array`);

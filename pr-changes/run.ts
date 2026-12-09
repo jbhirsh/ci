@@ -429,10 +429,7 @@ export async function changes(io: Io, where: { repo: string; number: number }): 
     reserve: reserve(pairsAt(commits, 'full').length),
   });
   const pairs = level === null ? [] : pairsAt(commits, level);
-  const { known, tried, missing } =
-    pairs.length > 0
-      ? await resolve(io, first, pairs)
-      : { known: new Map<string, string>(), tried: false, missing: 0 };
+  const { known, tried, missing } = await resolve(io, first, pairs);
   // The pairs still without a picture: marked for the run this write wakes only when
   // this run's upload made progress, so the marks strictly shrink and end. A run that
   // tried nothing keeps a mark it found for pairs still missing (it may not upload,

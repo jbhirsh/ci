@@ -158,7 +158,7 @@ export type Inputs = {
 export function parseInputs(env: Record<string, string | undefined>): Inputs {
   const pr = env.PR ?? '';
   if (!/^[1-9]\d*$/.test(pr)) throw new Error(`pr-gif: PR is the PR's number, not "${pr}"`);
-  const scenarios = (env.SCENARIOS ?? '').split(/[\s,]+/).filter(Boolean);
+  const scenarios = (env.SCENARIOS ?? '').split(/[\s,]/).filter(Boolean);
   for (const file of scenarios) {
     // A path in the app, never an option or a way out of it.
     if (!/^[\w][\w./-]*$/.test(file) || file.split('/').includes('..')) {

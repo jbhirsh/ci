@@ -142,7 +142,6 @@ const plain = (s: string) =>
  */
 export function listNames(all: readonly string[]): string {
   const uniq = [...new Set(all)];
-  if (uniq.length <= 2 && uniq.join(', ').length <= 60) return uniq.join(', ');
   const keep = uniq.slice(0, 2).join(', ').length <= 60 ? 2 : 1;
   const rest = uniq.length - keep;
   const head = uniq.slice(0, keep).join(', ');
@@ -188,8 +187,7 @@ function sentence(title: string, piece: string | undefined): string {
 
 /** What a group of similar pieces is called when there is no screen to name the place from. */
 function groupTitle(g: Row[], root?: Box): string {
-  const shared = (g[0].area ?? []).filter((a) => g.every((r) => r.area?.includes(a)));
-  const where = shared.at(-1);
+  const where = g[0].area?.filter((a) => g.every((r) => r.area?.includes(a))).at(-1);
   if (root && g.every((r) => r.buildAt && r.buildAt.y - root.y < 32)) return 'Panel header';
   return where ? `${where}: ${names(g)}` : names(g);
 }
@@ -256,13 +254,17 @@ export function unitsOf(
   const groups: Row[][] = [];
   const byGroup = new Map<string, Row[]>();
   for (const r of fix) {
-    const id = r.group === undefined || r.kind === 'slip' ? undefined : `${r.kind}.${r.group}`;
-    const known = id === undefined ? undefined : byGroup.get(id);
+    // a row with no group number, and a slip, is a group of its own
+    const id =
+      r.group === undefined || r.kind === 'slip'
+        ? `alone.${groups.length}`
+        : `${r.kind}.${r.group}`;
+    const known = byGroup.get(id);
     if (known) known.push(r);
     else {
       const g = [r];
       groups.push(g);
-      if (id !== undefined) byGroup.set(id, g);
+      byGroup.set(id, g);
     }
   }
   const pieceOf = (r: Row): string => {
@@ -349,7 +351,7 @@ function distinctItems(items: UnitItem[]): UnitItem[] {
       const b = at(i);
       return b ? (wide ? b.x : b.y) : 0;
     };
-    const rank = [...same].sort((a, b) => pos(a) - pos(b)).indexOf(it);
+    const rank = same.toSorted((a, b) => pos(a) - pos(b)).indexOf(it);
     // the nearest piece with another name that stands before it
     const before = all
       .filter((o) => o.name !== it.name && at(o) && at(it) && pos(o) < pos(it))
@@ -391,7 +393,7 @@ function distinctTitles(units: Unit[]): Unit[] {
   const count = (t: string) => out.filter((u) => u.title === t).length;
   // two groups with one title say what is in them, unless the title already does
   const second = out.map((u, i) => {
-    const first = units[i].items[0]?.name ?? '';
+    const first = units[i].items[0].name;
     return count(u.title) > 1 && !u.title.toLowerCase().includes(first.toLowerCase())
       ? { ...u, title: `${u.title} (${firstNames(units[i].items)})` }
       : u;
@@ -436,7 +438,7 @@ export function nested(units: Unit[], containerOf: (item: string) => string | un
   });
   // a loop (a group holding items at two levels) is cut at the group that closes it
   parent.forEach((_, i) => {
-    const seen = new Set([i]);
+    const seen = new Set<number>();
     for (let p = parent[i]; p >= 0; p = parent[p]) {
       if (seen.has(p)) {
         parent[i] = -1;
@@ -585,7 +587,13 @@ const MOCK_STEP: Record<string, number> = {
  * passes or fails (the earlier ones say how it finds the pieces); "Matches the mock" files a
  * difference under the rule for what differs (place, size, text, look).
  */
-function passing(checks: readonly Check[], fails: readonly Fail[]): Check[] {
+type Passed = Check & {
+  pass: number;
+  failed: string[];
+  failedText: string;
+  rules: { text: string; failedText?: string }[];
+};
+function passing(checks: readonly Check[], fails: readonly Fail[]): Passed[] {
   return checks.map((c) => {
     const failed = fails.filter((f) => f.part.check === c.label);
     const rules = c.steps.map((text, i) => {
@@ -605,12 +613,11 @@ function passing(checks: readonly Check[], fails: readonly Fail[]): Check[] {
     };
   });
 }
-const failingSum = (checks: readonly Check[]) =>
-  checks.reduce((n, c) => n + (c.failed?.length ?? 0), 0);
+const failingSum = (checks: readonly Passed[]) => checks.reduce((n, c) => n + c.failed.length, 0);
 /** Where the checks stand, with no count of how often they ran: all pass, or how many differences are left. */
-const headline = (checks: readonly Check[]) =>
+const headline = (checks: readonly Passed[]) =>
   failingSum(checks) ? `Checks: ${failingSum(checks)} to decide` : 'Checks: all pass';
-const passingSum = (checks: readonly Check[]) => checks.reduce((n, c) => n + (c.pass ?? 0), 0);
+const passingSum = (checks: readonly Passed[]) => checks.reduce((n, c) => n + c.pass, 0);
 
 const within = (a: number, b: number) => Math.abs(a - b) <= 3;
 const centreIn = (inner: Box, outer: Box) =>
@@ -691,7 +698,7 @@ function foldIcons(groups: Row[][]): Row[][] {
     const host = rows
       .filter((r) => {
         const rb = boxOn(r, onMock);
-        return r !== icon && !isIcon(r) && ib && rb && area(rb) > area(ib) && centreIn(ib, rb);
+        return !isIcon(r) && ib && rb && area(rb) > area(ib) && centreIn(ib, rb);
       })
       .sort((a, b) => area(boxOn(a, onMock)) - area(boxOn(b, onMock)))[0];
     if (!host) continue;
@@ -893,11 +900,11 @@ function matched(s: PageState, units: readonly Unit[]): string {
   const list = checks
     .filter((c) => c.n > 0)
     .map((c) => {
-      const rules = (c.rules ?? []).map(
+      const rules = c.rules.map(
         (r) =>
           `<li><span class="mk${r.failedText ? ' bad' : ''}">${r.failedText ? '×' : '✓'}</span><span>${esc(r.text)}${r.failedText ? `<span class="no">Failed: ${failHtml(r.failedText)}</span>` : ''}</span></li>`,
       );
-      return `<li><div class="rh"><span class="tick${c.failed?.length ? ' bad' : ''}"></span>${esc(c.label)}</div><ul class="sr">${rules.join('')}</ul></li>`;
+      return `<li><div class="rh"><span class="tick${c.failed.length ? ' bad' : ''}"></span>${esc(c.label)}</div><ul class="sr">${rules.join('')}</ul></li>`;
     })
     .join('');
   const html = `<details class="ok"><summary>${headline(checks)}, whole screen</summary>${list ? `<ul class="rl">${list}</ul>` : ''}</details>`;
@@ -960,19 +967,19 @@ export function groupOf(
 /** The page's HTML. */
 export function pageHtml(input: PageInput): string {
   const at = input.at ?? new Date().toISOString();
-  const unitsFor = new Map(
-    input.states.map((s) => [s, unitsOf(s.name, s.rows, s.checksIn, s.containerOf, s.namer)]),
+  const unitsFor = input.states.map((s) =>
+    unitsOf(s.name, s.rows, s.checksIn, s.containerOf, s.namer),
   );
   const states = input.states
     .map(
-      (s) =>
-        `<section class="state" id="state-${esc(s.name)}"><div class="over"></div>${extras(s)}<div class="tree"></div><div class="units"></div>${matched(s, unitsFor.get(s) ?? [])}</section>`,
+      (s, i) =>
+        `<section class="state" id="state-${esc(s.name)}"><div class="over"></div>${extras(s)}<div class="tree"></div><div class="units"></div>${matched(s, unitsFor[i])}</section>`,
     )
     .join('');
   const data = JSON.stringify({
     // each crop's box is worked out here, once, not at every load of the page (regions.ts)
     states: withRegions(
-      input.states.map((s) => ({
+      input.states.map((s, i) => ({
         name: s.name,
         label: labelOf(s),
         ...groupOf(s, input.states),
@@ -989,9 +996,7 @@ export function pageHtml(input: PageInput): string {
           ...(s.build.picture ? { build: sizeOf(s.build.picture) } : {}),
         },
         areas: areaDiffers(s),
-        units: areaDiffers(s)
-          ? JSON.parse(softer(JSON.stringify(unitsFor.get(s))))
-          : unitsFor.get(s),
+        units: areaDiffers(s) ? JSON.parse(softer(JSON.stringify(unitsFor[i]))) : unitsFor[i],
       })),
     ),
   }).replace(/</g, '\\u003c');
