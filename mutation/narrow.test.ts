@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { main, narrow, narrowFile, staysPut } from './narrow.ts';
 
@@ -107,6 +108,15 @@ describe('narrow', () => {
   it('copes with a report that has no files, or a file with no mutants', () => {
     expect(narrow({}, ['src/a.ts'], '/repo').files).toEqual({});
     expect(
+      narrow({ files: { 'src/a.ts': {} } }, ['src/a.ts'], '/repo', reads('x'), true).files?.[
+        'src/a.ts'
+      ].mutants,
+    ).toEqual([]);
+    expect(
+      narrow({ files: { 'src/a.ts': { source: 'x' } } }, ['src/a.ts:1-2'], '/repo', reads('x'))
+        .files?.['src/a.ts'].mutants,
+    ).toEqual([]);
+    expect(
       narrow({ files: { 'src/a.ts': {} } }, ['src/a.ts:1-2'], '/repo', reads('x')).files?.[
         'src/a.ts'
       ].mutants,
@@ -160,9 +170,11 @@ describe('narrow', () => {
     const one = (source: unknown) => ({
       files: { 'src/a.ts': { source, mutants: [at('1', 1)] } },
     });
+    const read = vi.fn(reads('x'));
     expect(
-      narrow(one(undefined), ['src/a.ts:1-1'], '/r', reads('x')).files?.['src/a.ts'].mutants,
+      narrow(one(undefined), ['src/a.ts:1-1'], '/r', read).files?.['src/a.ts'].mutants,
     ).toEqual([]);
+    expect(read).not.toHaveBeenCalled();
     expect(narrow(one(42), ['src/a.ts:1-1'], '/r', reads('x')).files?.['src/a.ts'].mutants).toEqual(
       [],
     );
@@ -172,6 +184,20 @@ describe('narrow', () => {
     expect(
       narrow(one('x'), ['src/a.ts:1-1'], '/r', reads('x')).files?.['src/a.ts'].mutants,
     ).toHaveLength(1);
+  });
+
+  it('keeps no mutant whose location lacks its lines', () => {
+    const partial = {
+      files: {
+        'src/a.ts': {
+          source: 'x',
+          mutants: [{ id: 'none' }, { id: 'start', location: { start: { line: 1, column: 1 } } }],
+        },
+      },
+    };
+    expect(narrow(partial, ['src/a.ts:1-1'], '/r', reads('x')).files?.['src/a.ts'].mutants).toEqual(
+      [],
+    );
   });
 
   it('reads the file now from the app checkout by default', () => {
@@ -293,5 +319,33 @@ describe('main', () => {
     expect(main([tests.file, 'src/b.ts'], tests.cwd)).toBe(0);
     expect(ids(tests.file)).toEqual(['5', '6']);
     log.mockRestore();
+  });
+});
+
+// The command line runs only when the module is the script node started on,
+// with the arguments after the script's own path.
+describe('as a script', () => {
+  it('runs main on the arguments after its own path', async () => {
+    const argv = process.argv;
+    const exitCode = process.exitCode;
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    // argv[0] names no file: read as the incremental file, as a run that
+    // took argv whole would, it would be narrowed instead of refused.
+    process.argv = [
+      path.join(scratch(), 'missing.json'),
+      fileURLToPath(new URL('./narrow.ts', import.meta.url)),
+    ];
+    try {
+      vi.resetModules();
+      await import('./narrow.ts');
+      expect(process.exitCode).toBe(2);
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('Usage: narrow.ts'));
+    } finally {
+      process.argv = argv;
+      process.exitCode = exitCode;
+      error.mockRestore();
+      log.mockRestore();
+    }
   });
 });

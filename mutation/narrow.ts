@@ -85,7 +85,7 @@ export function narrow(
     const key = relativeName(name, cwd);
     if (!wanted.has(key)) continue;
     const file = ignoresStatic
-      ? { ...original, mutants: (original.mutants ?? []).filter(kept) }
+      ? { ...original, mutants: original.mutants?.filter(kept) ?? [] }
       : original;
     const ranges = wanted.get(key);
     if (!ranges) {
@@ -101,9 +101,11 @@ export function narrow(
     const stays = staysPut(before, now);
     files[name] = {
       ...file,
-      mutants: (file.mutants ?? []).filter(
-        (m) => inRanges(m, ranges) && stays(Number(m.location?.end?.line)),
-      ),
+      mutants:
+        file.mutants?.filter((m) => {
+          const end = Number(m.location?.end?.line);
+          return inRanges(m, ranges) && stays(end);
+        }) ?? [],
     };
   }
   return { ...report, files };
