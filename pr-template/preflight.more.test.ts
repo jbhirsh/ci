@@ -13,6 +13,7 @@ import {
   pushCommits,
   realExists,
   realRun,
+  findingLines,
   semgrep,
 } from './preflight.ts';
 import type { Deps, Ran } from './preflight.ts';
@@ -291,6 +292,35 @@ suite('semgrep, in detail', () => {
       problems: ['Semgrep found:\na\nb'],
       notes: [],
     });
+  });
+
+  it('shows the finding itself, not the scan summary that follows it', () => {
+    const output = [
+      '  Scanning 3 files',
+      '┌────────────────┐',
+      '│ 1 Code Finding │',
+      '└────────────────┘',
+      '                ',
+      '    sync/plan.ts',
+      '    ❯❱ some.rule',
+      '          122┆ at = at[segment];',
+      '',
+      '┌──────────────┐',
+      '│ Scan Summary │',
+      '└──────────────┘',
+      ' • Findings: 1 (1 blocking)',
+    ].join('\n');
+    expect(findingLines(output)).toEqual([
+      '    sync/plan.ts',
+      '    ❯❱ some.rule',
+      '          122┆ at = at[segment];',
+    ]);
+    expect(findingLines('x\ny\n')).toEqual(['x', 'y']);
+    expect(findingLines('┌\n│ Scan Summary │\n│ 1 Code Finding │')).toEqual([
+      '┌',
+      '│ Scan Summary │',
+      '│ 1 Code Finding │',
+    ]);
   });
 });
 
