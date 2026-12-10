@@ -106,6 +106,21 @@ inputs:
       the counts are plain text, and the run says why. Never pass it for a
       fork's PR.
     default: ""
+  write-token:
+    description: >-
+      A GitHub App's installation token (Pull requests and Issues write) for the
+      final description writes. An edit by it starts the workflows an edit by
+      the Actions token doesn't, as the person's does, but it spends none of the
+      person's 5,000 calls an hour, which every run in every app shares. Empty:
+      `token` writes, as before. `token` is then only for attaching a picture.
+    default: ""
+  logins:
+    description: >-
+      The accounts whose edits are this run's own, comma-separated: the one `token`
+      posts as, and the app's bot (`<slug>[bot]`) when `write-token` is set. Empty:
+      the account `token` posts as is looked up with it, which costs one of its
+      calls on an `edited` run.
+    default: ""
   github-token:
     description: The Actions token, which reads the commits and writes the description.
     default: ${{ github.token }}
@@ -141,7 +156,7 @@ runs:
     # app, and a run that finds it spent failed here on a lookup it didn't need.
     - name: The token's account
       id: login
-      if: inputs.token != '' && github.event.action == 'edited'
+      if: inputs.token != '' && inputs.logins == '' && github.event.action == 'edited'
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.token }}
@@ -155,7 +170,8 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.github-token }}
         UPLOAD_TOKEN: ${{ inputs.token }}
-        TOKEN_LOGIN: ${{ steps.login.outputs.login }}
+        WRITE_TOKEN: ${{ inputs.write-token }}
+        TOKEN_LOGIN: ${{ inputs.logins || steps.login.outputs.login }}
         EVENT_ACTION: ${{ github.event.action }}
         SENDER: ${{ github.event.sender.login }}
         NUMBER: ${{ inputs.number }}
@@ -169,6 +185,7 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.github-token }}
         UPLOAD_TOKEN: ${{ inputs.token }}
+        WRITE_TOKEN: ${{ inputs.write-token }}
         BEFORE: ${{ github.event.before }}
         NUMBER: ${{ inputs.number }}
       run: node "$GITHUB_ACTION_PATH/revisions-run.ts"
