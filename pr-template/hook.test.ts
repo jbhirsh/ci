@@ -5,6 +5,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   afterCommit,
+  afterDescription,
   apiCall,
   checkoutOf,
   enter,
@@ -457,5 +458,81 @@ describe('checkoutOf', () => {
     enter(event('git push', plain));
     expect(process.cwd()).toBe(here);
     expect(process.env.APP_ROOT).toBe(root);
+  });
+});
+
+describe('afterDescription', () => {
+  const event = (command: string, tool = 'Bash') =>
+    JSON.stringify({ tool_name: tool, tool_input: { command } });
+
+  it('holds the live description that CI would fail, after a push or a description edit', () => {
+    const bad = deps({ body: BAD, head: HEAD });
+    const push = afterDescription(event('git push origin feature'), bad);
+    expect(push.code).toBe(2);
+    expect(push.message).toContain("isn't in the shared shape");
+    expect(push.message).toContain('no new push needed');
+    const edit = afterDescription(
+      event('gh api -X PATCH repos/o/r/pulls/7 --input body.json'),
+      bad,
+    );
+    expect(edit.code).toBe(2);
+    expect(
+      afterDescription(event('gh api repos/o/r/pulls -f head=feature -f title=t'), bad).code,
+    ).toBe(2);
+  });
+
+  it('passes a description in the shape, and says nothing about other commands', () => {
+    const good = deps({ body: GOOD, head: HEAD });
+    expect(
+      afterDescription(event('git push'), deps({ body: BAD, head: HEAD, pull: false })).code,
+    ).toBe(0);
+    expect(afterDescription(event('ls'), deps({ body: BAD, head: HEAD })).code).toBe(0);
+    expect(
+      afterDescription(event('git push origin other'), deps({ body: BAD, head: HEAD })).code,
+    ).toBe(0);
+    expect(
+      afterDescription(event('git push --dry-run'), deps({ body: BAD, head: HEAD })).code,
+    ).toBe(0);
+    expect(
+      afterDescription(
+        event('gh api repos/o/r/pulls -f head=other'),
+        deps({ body: BAD, head: HEAD }),
+      ).code,
+    ).toBe(0);
+    expect(afterDescription(event('git push', 'Edit'), deps({ body: BAD, head: HEAD })).code).toBe(
+      0,
+    );
+    expect(
+      afterDescription(event('gh api -X PATCH repos/o/r/pulls/7 --input b.json'), good).message,
+    ).toBe('');
+    // a head GitHub hasn't caught up to is not judged
+    expect(afterDescription(event('git push'), deps({ body: BAD, head: OLD })).code).toBe(0);
+    expect(afterDescription('not json', good).code).toBe(0);
+  });
+
+  it('leaves a detached HEAD, a dependabot PR, a bot branch and any error alone', () => {
+    const base = deps({ body: BAD, head: HEAD });
+    const on = (branch: string): Deps => ({
+      ...base,
+      sh: (command, args) =>
+        args.join(' ') === 'rev-parse --abbrev-ref HEAD' ? branch : base.sh(command, args),
+    });
+    expect(afterDescription(event('git push'), on('HEAD')).code).toBe(0);
+    expect(afterDescription(event('git push'), on('bot/sync-files')).code).toBe(0);
+    const dependabot: Deps = {
+      ...base,
+      api: (method, route) => {
+        const out = base.api(method, route);
+        return Array.isArray(out) ? [{ ...out[0], user: { login: 'dependabot[bot]' } }] : out;
+      },
+    };
+    expect(afterDescription(event('git push'), dependabot).code).toBe(0);
+    const broken: Deps = {
+      ...base,
+      api: () => {
+        throw new Error('HTTP 500');
+      },
+    };
+    expect(afterDescription(event('git push'), broken).code).toBe(0);
   });
 });

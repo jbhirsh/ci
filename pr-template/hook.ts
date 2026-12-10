@@ -21,6 +21,10 @@
 // With `--after` (a `PostToolUse` hook) it instead checks the commits a `git commit`, `rebase`,
 // `cherry-pick`, `am`, `merge`, `pull` or `revert` just wrote against CI's `Commit messages`
 // rules, so a subject over 72 characters is reworded when written.
+// It then reads the live description after a `gh api` create or edit of it and after a push of
+// the branch (`afterDescription`), and holds it to CI's check: a body its `PreToolUse` read
+// couldn't see (written by the same command) or a preflight that didn't finish is found within
+// seconds, and an edit of the description reruns the check, so the fix needs no new push.
 // A failed check blocks with exit code 2 and says how to fix it on stderr.
 //
 // It allows, saying nothing is wrong, whatever it can't tell, and leaves it
@@ -40,7 +44,7 @@ import { appRoot } from '../lib/app.ts';
 import { ghApi } from '../lib/comment.ts';
 import { tickedBoxes } from '../visual-review/status.ts';
 import { bodyProblems } from './body.ts';
-import { repoOf, sh } from './describe.ts';
+import { findPull, repoOf, sh } from './describe.ts';
 import { message, preflight, pushCommits, realExists, realRun, realRunAll } from './preflight.ts';
 import { problems as commitProblems } from '../commits/check.ts';
 import { blockMessage, openThreads } from './threads.ts';
@@ -652,11 +656,75 @@ export function afterCommit(input: string, deps: Deps = real): { code: number; m
   }
 }
 
+/**
+ * The `PostToolUse` half for the description: right after a command that creates or edits a PR's
+ * description, or pushes the branch, reads the description GitHub now holds and holds it to the
+ * check CI runs on every push and edit. This catches what the `PreToolUse` read could not: a
+ * body written by the same command, a file it couldn't read, a preflight that ran out of time or
+ * couldn't reach GitHub. A description edit reruns the check, so the fix needs no new push. Says
+ * nothing when it can't tell (no PR, a head GitHub hasn't caught up to, a bot's PR).
+ *
+ * @param input the hook's JSON
+ * @param deps
+ */
+export function afterDescription(
+  input: string,
+  deps: Deps = real,
+): { code: number; message: string } {
+  const none = { code: 0, message: '' };
+  try {
+    const event = JSON.parse(input) as { tool_name?: string; tool_input: { command?: unknown } };
+    if (event.tool_name !== 'Bash') return none;
+    const { commands, heredoc } = split(event.tool_input.command as string);
+    const branch = branchOf(deps);
+    if (branch === 'HEAD') return none;
+    const edits = commands.some((one) => {
+      const call = apiCall(one, heredoc, () => null);
+      return call !== null && (call.head === null || call.head === branch);
+    });
+    const pushes = commands.some((one) => {
+      const push = pushOf(one);
+      return (
+        push !== null &&
+        (push.remote === null || push.remote === 'origin') &&
+        (push.branch === '' || push.branch === branch)
+      );
+    });
+    const repo = repoHere(deps);
+    if ((!edits && !pushes) || repo === null) return none;
+    const pull = findPull(deps.api, repo, branch);
+    if (pull === null || pull.author === 'dependabot[bot]' || branch.startsWith('bot/'))
+      return none;
+    const live = deps.api('GET', `repos/${repo}/pulls/${pull.number}`) as {
+      body: string | null;
+      head: { sha: string };
+    };
+    if (live.head.sha !== head(deps)) return none;
+    const found = bodyProblems(live.body, live.head.sha, { pushed: pushes });
+    if (found.length === 0) return none;
+    const clone = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+    return {
+      code: 2,
+      message: [
+        `PR description: the description on GitHub right now isn't in the shared shape, so CI's \`Description Check\` fails it:`,
+        ...found.map((p) => `  - ${p}`),
+        `Edit the description now (the check reruns on the edit, no new push needed); \`node ${clone}/pr-template/describe.ts <body file>\` writes the generated parts.`,
+      ].join('\n'),
+    };
+  } catch {
+    return none;
+  }
+}
+
 if (isMain(import.meta.url)) {
   const input = readFileSync(0, 'utf8');
   enter(input);
-  const { code, message: text } = process.argv.includes('--after')
-    ? afterCommit(input)
+  const after = process.argv.includes('--after');
+  const commits = after ? afterCommit(input) : null;
+  const { code, message: text } = after
+    ? commits !== null && commits.code !== 0
+      ? commits
+      : afterDescription(input)
     : await run(input);
   if (text !== '') console.error(text);
   process.exitCode = code;
