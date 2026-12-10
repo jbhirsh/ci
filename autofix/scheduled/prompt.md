@@ -1,10 +1,10 @@
 REPO: {{repo}}
 CHECK: {{name}}
 
-A scheduled check on `{{base}}` failed for good: a check that reads a third
-party's pages ran again straight away and failed again, so it isn't a
-blip. Nobody else will look at it until a person reads the failed-run
-email or the issue. The default branch is checked out at `{{repoDir}}`.
+A scheduled check on `{{base}}` failed for good: not a blip (a check that
+reads a third party's pages has already run again and failed again).
+Nobody else will look at it until a person reads the failed-run email or
+the issue. The default branch is checked out at `{{repoDir}}`.
 
 This is a read-only pass. {{access}} You leave your work in the working tree and in `{{outDir}}`, and a later job
 without you publishes it as a draft PR or an issue. Nothing you write can

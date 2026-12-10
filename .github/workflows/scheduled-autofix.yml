@@ -83,6 +83,13 @@ on:
           recheck, and a PR needs none (as for a check without one).
         type: string
         default: ""
+      recheck_data:
+        description: >-
+          Data the recheck command reads as RECHECK_DATA: the check's own
+          job output (the sweep's `recheck-data`, say), which nothing the
+          fixer runs can change, as an artifact could be.
+        type: string
+        default: ""
       recheck_setup:
         description: none, semgrep, lychee or mutation (recheck/action.yml).
         type: string
@@ -183,6 +190,7 @@ jobs:
         with:
           name: ${{ inputs.name }}
           recheck: ${{ inputs.recheck }}
+          recheck_data: ${{ inputs.recheck_data }}
           setup: ${{ inputs.recheck_setup }}
           allowed: ${{ inputs.allowed }}
           refused: ${{ inputs.refused }}

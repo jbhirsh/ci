@@ -27,6 +27,8 @@ function app(
     'package.json': '{}',
     'src/a.ts': 'export const a = 1;\n',
     'src/b.ts': 'export const b = 1;\n',
+    'src/b.test.mjs': 'test',
+    '.github/scripts/c.test.mjs': 'test',
   });
   made.commit({ 'src/a.ts': 'export const a = 2;\n' });
   return made;
@@ -49,11 +51,17 @@ describe('selftest', () => {
     expect(lines).toContain('ok    per-file gate: 80%');
     expect(lines).toContain('ok    scope on the last commit: changed (1 entry)');
     expect(lines).toContain('ok    sweep plan: 2 file(s) in 2 shard(s)');
+    // The test under .github/ is out of a fix's reach, as every workflow file is.
+    expect(lines).toContain('ok    sweep autofix: 1 test file(s) a fix may change');
     expect(lines).toContain('warn  wiring glob patches/** matches no tracked file');
   });
 
   it('passes on the defaults, and a first commit with no parent', async () => {
-    const { root } = repo({ 'stryker.config.json': '{"mutate":["src/**/*.ts"]}', 'src/a.ts': 'a' });
+    const { root } = repo({
+      'stryker.config.json': '{"mutate":["src/**/*.ts"]}',
+      'src/a.ts': 'a',
+      'src/a.spec.ts': 'a',
+    });
     const { failed, lines } = await run(root);
     expect(failed).toBe(0);
     expect(lines).toContain('ok    smoke scope: none (a setup-only PR skips Stryker)');
@@ -92,6 +100,27 @@ describe('selftest', () => {
     expect(result.lines.find((line) => line.startsWith('FAIL'))).toMatch(
       /^FAIL {2}scope on the last commit: /,
     );
+  });
+});
+
+describe('sweep autofix', () => {
+  it('fails an app with no test a fix may change', async () => {
+    const { root } = repo({ 'stryker.config.json': '{"mutate":["src/**/*.ts"]}', 'src/a.ts': 'a' });
+    const { lines } = await run(root);
+    expect(lines).toContain(
+      'FAIL  sweep autofix: no tracked test file a fix may change matches **/*.test.* or **/*.spec.*',
+    );
+  });
+
+  it('fails a Stryker config no fix may change', async () => {
+    const { root } = repo({
+      '.github/ci.json': JSON.stringify({ mutation: { strykerConfig: '.github/stryker.json' } }),
+      '.github/stryker.json': '{"mutate":["src/**/*.ts"]}',
+      'src/a.ts': 'a',
+      'src/a.test.ts': 'a',
+    });
+    const { lines } = await run(root);
+    expect(lines).toContain('FAIL  sweep autofix: a fix could never change .github/stryker.json');
   });
 });
 

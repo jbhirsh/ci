@@ -9,7 +9,8 @@ description: >-
   tests every mutant and writes them all, which is what the merge reads.
   Only a finished run's results are uploaded: Stryker can save a partial
   file when interrupted, and the merge must count a shard cut short as
-  missing.
+  missing. Stryker's output and the shard's files are uploaded always, for
+  the sweep's report (sweep-report.ts).
 inputs:
   shard:
     description: The shard's number, from 1, naming its artifacts.
@@ -54,7 +55,12 @@ runs:
       env:
         MUTATE_SCOPE: ${{ inputs.mutate }}
         NODE_OPTIONS: ${{ steps.settings.outputs.node-options }}
-      run: npx stryker run reports/stryker-shard.config.json --incremental --mutate "$MUTATE_SCOPE"
+      # Its output is kept as well (bash's pipefail keeps Stryker's exit),
+      # for the sweep's report (sweep-report.ts) to quote a failing test.
+      run: |
+        mkdir -p reports/sweep-log
+        printf '%s' "$MUTATE_SCOPE" > reports/sweep-log/files.txt
+        npx stryker run reports/stryker-shard.config.json --incremental --mutate "$MUTATE_SCOPE" 2>&1 | tee reports/sweep-log/stryker.log
 
     - name: Upload the shard's results
       if: steps.stryker.outcome == 'success'
@@ -63,6 +69,16 @@ runs:
         name: stryker-sweep-results-${{ inputs.shard }}
         path: reports/stryker-incremental.json
         if-no-files-found: error
+        retention-days: 7
+
+    # Even when Stryker failed: that's when the report needs it.
+    - name: Upload the shard's log
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: stryker-sweep-log-${{ inputs.shard }}
+        path: reports/sweep-log
+        if-no-files-found: ignore
         retention-days: 7
 
     - name: Upload the shard's mutation report
