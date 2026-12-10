@@ -44,6 +44,30 @@ inputs:
       The app's task file for this check, relative to its root: what the
       check reads, which files a fix may change and how to prove one.
     required: true
+  task_from:
+    description: >-
+      `ci` to read `task` from this repo's tree instead (a check whose task
+      is the same in every app, as the mutation sweep's is), or `app`.
+    required: false
+    default: app
+  web:
+    description: >-
+      `true` to give the read-only pass WebSearch and WebFetch (still no
+      token and no gh): for a check whose fix is found on the web, as a dead
+      link's replacement is. WebFetch opens only URLs from the report or a
+      search result.
+    required: false
+    default: "false"
+  max_searches:
+    description: The most WebSearch calls a pass with `web` makes.
+    required: false
+    default: "5"
+  recheck:
+    description: >-
+      The command the recheck job (recheck/action.yml) will run on the fix,
+      named in the prompt so Claude aims at it. Empty when there is none.
+    required: false
+    default: ""
   report_artifact:
     description: >-
       The artifact the check's job uploaded with its report.
@@ -79,6 +103,12 @@ inputs:
     description: Workspace (wrkspc_...), with the federation rule.
     required: false
     default: ""
+  issue:
+    description: >-
+      The check's own tracking issue, as publish/action.yml takes it: with
+      one, only an open PR stops a new pass.
+    required: false
+    default: ""
   github_token:
     description: >-
       Token for the open-item lookup only: issues and pull-requests read.
@@ -105,6 +135,7 @@ runs:
         GH_TOKEN: ${{ inputs.github_token }}
         REPO: ${{ github.repository }}
         LABEL: ${{ inputs.label }}
+        ISSUE: ${{ inputs.issue }}
       run: node "$GITHUB_ACTION_PATH/publish.ts" find
 
     - uses: actions/checkout@v7
@@ -143,6 +174,10 @@ runs:
         REPO: ${{ github.repository }}
         NAME: ${{ inputs.name }}
         TASK: ${{ inputs.task }}
+        TASK_FROM: ${{ inputs.task_from }}
+        WEB: ${{ inputs.web }}
+        MAX_SEARCHES: ${{ inputs.max_searches }}
+        RECHECK: ${{ inputs.recheck }}
         REPORT_FILE: ${{ runner.temp }}/autofix-report/${{ inputs.report_file }}
         OUT_DIR: ${{ runner.temp }}/autofix-out
         # A schedule's event carries no repository, so the run's own ref.
@@ -156,6 +191,9 @@ runs:
       shell: bash
       env:
         READ_ONLY: "true"
+        WEB: ${{ inputs.web }}
+        MAX_SEARCHES: ${{ inputs.max_searches }}
+        SEED_URLS_FILE: ${{ runner.temp }}/autofix-report/${{ inputs.report_file }}
         PROMPT: ${{ steps.prompt.outputs.prompt }}
         ADVISOR: ${{ steps.settings.outputs.advisor }}
         OUT_FILE: ${{ runner.temp }}/claude-autofix/scheduled.json
@@ -181,6 +219,9 @@ runs:
       shell: bash
       env:
         READ_ONLY: "true"
+        WEB: ${{ inputs.web }}
+        MAX_SEARCHES: ${{ inputs.max_searches }}
+        SEED_URLS_FILE: ${{ runner.temp }}/autofix-report/${{ inputs.report_file }}
         PROMPT: ${{ steps.prompt.outputs.prompt }}
         ADVISOR: ${{ steps.settings.outputs.advisor }}
         OUT_FILE: ${{ runner.temp }}/claude-autofix/scheduled-again.json

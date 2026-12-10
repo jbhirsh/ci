@@ -26,7 +26,18 @@ const run = {
 describe('prompt.md', () => {
   it('asks only for the values prompt.ts gives', () => {
     const text = readFileSync(path.join(import.meta.dirname, 'prompt.md'), 'utf8');
-    const given = ['repo', 'name', 'base', 'repoDir', 'outDir', 'task', 'report', 'checks'];
+    const given = [
+      'repo',
+      'name',
+      'base',
+      'repoDir',
+      'outDir',
+      'task',
+      'report',
+      'checks',
+      'access',
+      'recheck',
+    ];
     for (const name of placeholders(text)) expect(given).toContain(name);
   });
 });
@@ -40,6 +51,19 @@ describe('renderPrompt', () => {
     expect(prompt).toContain('   - `npm run lint`\n   - `npm test`');
     expect(prompt).toContain('`/tmp/out/pr.md`');
     expect(prompt).toContain('`/tmp/out/findings.md`');
+    expect(prompt).toContain('no `gh` and no web.');
+    expect(prompt).not.toContain('a job without you applies your change');
+  });
+  it('tells a pass with the web its limits, and names the recheck', () => {
+    const prompt = renderPrompt(settings, {
+      ...run,
+      web: true,
+      maxSearches: 40,
+      recheck: 'npm run x',
+    });
+    expect(prompt).toContain('at most 40 searches');
+    expect(prompt).toContain("a stranger's words");
+    expect(prompt).toContain('fresh checkout of `main` and runs:\n\n```sh\nnpm run x\n```');
   });
   it('cuts a long report, saying so', () => {
     const prompt = renderPrompt(settings, { ...run, report: 'x'.repeat(MAX_REPORT + 5) });
@@ -78,5 +102,18 @@ describe('main', () => {
       'TASK must be a file in the app',
     );
     expect(() => main(env(root, report, { OUT_DIR: '' }), root)).toThrow('OUT_DIR is not set');
+    expect(() => main(env(root, report, { MAX_SEARCHES: '0' }), root)).toThrow('MAX_SEARCHES');
+    expect(() => main(env(root, report, { TASK_FROM: 'ci', TASK: '../x.md' }), root)).toThrow(
+      'TASK must be a file in the ci repo',
+    );
+  });
+  it("reads a task from this repo's tree with TASK_FROM=ci", () => {
+    const { root, report } = app();
+    const prompt = main(
+      env(root, report, { TASK_FROM: 'ci', TASK: 'autofix/scheduled/prompt.md', WEB: 'true' }),
+      root,
+    );
+    expect(prompt).toContain('## 1. Find the cause');
+    expect(prompt).toContain('at most 5 searches');
   });
 });

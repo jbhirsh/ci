@@ -1,0 +1,220 @@
+# Claude autofix for a scheduled check that failed on the default branch,
+# for an app's workflow to call as a job after the check's own (ci#289):
+#
+#   fix      autofix/scheduled: Claude's read-only pass, which leaves a patch
+#            and pr.md, or findings.md, or both, in an artifact;
+#   recheck  autofix/scheduled/recheck: with no Claude, no secret and no
+#            id-token, applies the patch to a fresh checkout and runs
+#            `recheck`, so a fix is proved by a job Claude never ran in;
+#   publish  autofix/scheduled/publish: with no Claude, a draft PR when the
+#            recheck passed for this very patch, else an issue (or a
+#            comment on the check's own tracking issue).
+# Each action's header says what it does and why; this file only orders
+# them and grants each job its own permissions.
+#
+# A separate workflow, not jobs inside the check's (the mutation sweep's,
+# the weekly audit's): a called workflow can only narrow its caller's
+# permissions, and a job asking for more fails the whole run at start, so
+# jobs here would stop every caller that hasn't opted in. An app opts in by
+# calling this, granting the four below and passing BOT_PR_TOKEN:
+#
+#   autofix:
+#     needs: <the check's job>
+#     if: failure() && needs.<job>.outputs.<it failed for good> == 'true'
+#     uses: jbhirsh/ci/.github/workflows/scheduled-autofix.yml@main
+#     permissions:
+#       contents: read
+#       issues: write
+#       pull-requests: write
+#       id-token: write
+#     secrets:
+#       bot_pr_token: ${{ secrets.BOT_PR_TOKEN }}
+#     with:
+#       name: <check>
+#       ...
+#
+# The check's report must be an artifact of the same run. The Claude sign-in
+# is workload identity federation with the apps' shared rule (the IDs below
+# aren't secret, and are the same in every app).
+name: Scheduled autofix
+
+on:
+  workflow_call:
+    inputs:
+      name:
+        description: The check's short name (lowercase letters, digits and -).
+        type: string
+        required: true
+      label:
+        description: The label marking the PR or issue that follows this check.
+        type: string
+        required: true
+      task:
+        description: The task file Claude reads for this check.
+        type: string
+        required: true
+      task_from:
+        description: "`app` (the default) or `ci`: whose tree `task` is in."
+        type: string
+        default: app
+      report_artifact:
+        description: The artifact the check uploaded with its report.
+        type: string
+        required: true
+      report_file:
+        description: The report's file name in that artifact.
+        type: string
+        required: true
+      allowed:
+        description: Newline-separated globs a fix may change.
+        type: string
+        required: true
+      refused:
+        description: Newline-separated globs a fix may never change.
+        type: string
+        default: ""
+      refused_lines:
+        description: Newline-separated patterns no added line may hold.
+        type: string
+        default: ""
+      recheck:
+        description: >-
+          The command proving a fix, run by the recheck job. Empty: no
+          recheck, and a PR needs none (as for a check without one).
+        type: string
+        default: ""
+      recheck_setup:
+        description: none, semgrep, lychee or mutation (recheck/action.yml).
+        type: string
+        default: none
+      recheck_minutes:
+        description: The recheck job's time limit.
+        type: number
+        default: 30
+      web:
+        description: "`true` gives the pass WebSearch and WebFetch."
+        type: string
+        default: "false"
+      max_searches:
+        description: The most searches a pass with the web makes.
+        type: string
+        default: "5"
+      issue:
+        description: The check's own tracking issue, to comment on.
+        type: string
+        default: ""
+      issue_label:
+        description: The label that tracking issue carries.
+        type: string
+        default: ""
+      title:
+        description: The title every issue takes; empty for Claude's.
+        type: string
+        default: ""
+    secrets:
+      bot_pr_token:
+        description: The app's BOT_PR_TOKEN, which pushes the fix and opens its PR.
+        required: true
+    outputs:
+      url:
+        description: The PR or issue opened, or empty for a comment.
+        value: ${{ jobs.publish.outputs.url }}
+
+permissions:
+  contents: read
+
+jobs:
+  fix:
+    name: Find why with Claude
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      open: ${{ steps.fix.outputs.open }}
+    # Read-only: id-token only for the federated Claude sign-in, which
+    # autofix/sdk.ts keeps from Claude's own process.
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      id-token: write
+    steps:
+      # Before Claude runs: publish checks the issue carries this label, and
+      # would refuse it only after the pass was spent.
+      - name: Check the inputs
+        if: ${{ inputs.issue != '' && inputs.issue_label == '' }}
+        run: |
+          echo "::error::issue needs issue_label, the label that tracking issue carries"
+          exit 1
+
+      - id: fix
+        uses: jbhirsh/ci/autofix/scheduled@main
+        with:
+          name: ${{ inputs.name }}
+          task: ${{ inputs.task }}
+          task_from: ${{ inputs.task_from }}
+          report_artifact: ${{ inputs.report_artifact }}
+          report_file: ${{ inputs.report_file }}
+          label: ${{ inputs.label }}
+          issue: ${{ inputs.issue }}
+          web: ${{ inputs.web }}
+          max_searches: ${{ inputs.max_searches }}
+          recheck: ${{ inputs.recheck }}
+          anthropic_federation_rule_id: fdrl_011yy4LgkpgNokhLaLnYCdhF
+          anthropic_organization_id: 22970ab4-b9f2-4f4b-a7d7-d2e0bab4fcac
+          anthropic_service_account_id: svac_012datm3gmcLfqiZFCNtjUX3
+          anthropic_workspace_id: wrkspc_01BGBfmbM5MmdUCtdd3FDzWY
+
+  recheck:
+    name: Recheck the fix
+    needs: fix
+    # Not when an open item skipped the pass, and not for a check with no
+    # recheck. !cancelled(): also after a fixer that failed past its upload.
+    if: ${{ !cancelled() && inputs.recheck != '' && needs.fix.outputs.open == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.recheck_minutes }}
+    outputs:
+      result: ${{ steps.recheck.outputs.result }}
+    # It runs the patched tree's code: nothing to write with, no secret.
+    permissions:
+      contents: read
+    steps:
+      - id: recheck
+        uses: jbhirsh/ci/autofix/scheduled/recheck@main
+        with:
+          name: ${{ inputs.name }}
+          recheck: ${{ inputs.recheck }}
+          setup: ${{ inputs.recheck_setup }}
+          allowed: ${{ inputs.allowed }}
+          refused: ${{ inputs.refused }}
+          refused_lines: ${{ inputs.refused_lines }}
+
+  publish:
+    name: Open a PR or an issue
+    needs: [fix, recheck]
+    # After fix and recheck, even when either failed: a pass that died
+    # still gets an issue.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      url: ${{ steps.publish.outputs.url }}
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - id: publish
+        uses: jbhirsh/ci/autofix/scheduled/publish@main
+        with:
+          name: ${{ inputs.name }}
+          label: ${{ inputs.label }}
+          open: ${{ needs.fix.outputs.open }}
+          allowed: ${{ inputs.allowed }}
+          refused: ${{ inputs.refused }}
+          refused_lines: ${{ inputs.refused_lines }}
+          recheck_required: ${{ inputs.recheck != '' }}
+          recheck_result: ${{ needs.recheck.outputs.result }}
+          issue: ${{ inputs.issue }}
+          issue_label: ${{ inputs.issue_label }}
+          title: ${{ inputs.title }}
+          bot_token: ${{ secrets.bot_pr_token }}

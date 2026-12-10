@@ -23,9 +23,52 @@ inputs:
   allowed:
     description: >-
       Newline-separated globs of the files a fix may change (`*` within a
-      folder, `**` across folders). `.github/` is refused whatever they say,
-      and so is a fix touching any file none matches: that becomes an issue.
+      folder, `**` across folders). `.github/` and npm's files are refused
+      whatever they say (../patch.ts), and so is a fix touching any file
+      none matches: that becomes an issue.
     required: true
+  refused:
+    description: >-
+      Newline-separated globs a fix may never change, even where `allowed`
+      matches (../patch.ts adds the workflows and npm's files to them).
+    required: false
+    default: ""
+  refused_lines:
+    description: >-
+      Newline-separated patterns no line a fix adds may hold (`nosemgrep`),
+      case ignored: a fix that silences the check that way is refused.
+    required: false
+    default: ""
+  recheck_required:
+    description: >-
+      `true` when the caller ran recheck/action.yml: a PR then needs its
+      pass, for this very patch.
+    required: false
+    default: "false"
+  recheck_result:
+    description: >-
+      The recheck job's `result` output, passed through that job's
+      outputs (never an artifact, which the fixer's job could forge).
+    required: false
+    default: ""
+  issue:
+    description: >-
+      An open issue that tracks this check on its own (the weekly audit's):
+      comment there instead of opening an issue, and count only an open PR
+      as the item following the failure. Used only while it's open and
+      labelled `issue_label`.
+    required: false
+    default: ""
+  issue_label:
+    description: The label `issue` must carry.
+    required: false
+    default: ""
+  title:
+    description: >-
+      The title every issue takes, for a check whose issue keeps a title of
+      its own ("Mutation sweep failed"). Empty: Claude's title.
+    required: false
+    default: ""
   bot_token:
     description: >-
       The app's BOT_PR_TOKEN (Contents and Pull requests write), which
@@ -72,6 +115,13 @@ runs:
         LABEL: ${{ inputs.label }}
         OPEN: ${{ inputs.open }}
         ALLOWED: ${{ inputs.allowed }}
+        REFUSED: ${{ inputs.refused }}
+        REFUSED_LINES: ${{ inputs.refused_lines }}
+        RECHECK_REQUIRED: ${{ inputs.recheck_required }}
+        RECHECK_RESULT: ${{ inputs.recheck_result }}
+        ISSUE: ${{ inputs.issue }}
+        ISSUE_LABEL: ${{ inputs.issue_label }}
+        TITLE: ${{ inputs.title }}
         DIR: ${{ runner.temp }}/autofix-out
         # A schedule's event carries no repository, so the run's own ref.
         BASE_REF: ${{ github.event.repository.default_branch || github.ref_name }}

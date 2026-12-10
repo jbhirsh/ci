@@ -30,12 +30,17 @@ function readOrNull(file: string): string | null {
   }
 }
 
-const SCHEDULED = 'jbhirsh/ci/autofix/scheduled@';
+const SCHEDULED =
+  /jbhirsh\/ci\/(?:autofix\/scheduled|\.github\/workflows\/scheduled-autofix\.yml)@/;
+/** This repo's root, for a task file of its own (`task_from: ci`). */
+const CI_ROOT = path.resolve(import.meta.dirname, '..');
 
 /**
- * Each workflow calling the scheduled mode names a task file the app holds,
- * and its prompt renders with it. Read by pattern: the step's `task:` is the
- * first one after its `uses:`.
+ * Each workflow calling the scheduled mode (the action, or the workflow
+ * .github/workflows/scheduled-autofix.yml) names a task file the app holds,
+ * or this repo with `task_from: ci`, and its prompt renders with it. Read by
+ * pattern: the call's `task:` and `task_from:` are the first after its
+ * `uses:`.
  */
 export function scheduledTasks(root: string, settings: AutofixSettings): string[] {
   const dir = path.join(root, '.github', 'workflows');
@@ -49,9 +54,11 @@ export function scheduledTasks(root: string, settings: AutofixSettings): string[
   for (const file of files) {
     const text = readFileSync(path.join(dir, file), 'utf8');
     for (const part of text.split(SCHEDULED).slice(1)) {
-      const task = /^\s*task:\s*["']?([^"'\s]+)/m.exec(part)?.[1];
-      if (!task) throw new Error(`${file}: a ${SCHEDULED} step names no task`);
-      const body = readOrNull(path.join(root, task));
+      const call = part.split(/\buses:/)[0];
+      const task = /^\s*task:\s*["']?([^"'\s]+)/m.exec(call)?.[1];
+      if (!task) throw new Error(`${file}: a scheduled autofix call names no task`);
+      const fromCi = /^\s*task_from:\s*["']?ci\b/m.test(call);
+      const body = readOrNull(path.join(fromCi ? CI_ROOT : root, task));
       if (body === null) throw new Error(`${file}: the scheduled task ${task} doesn't exist`);
       const prompt = renderScheduled(settings, {
         repo: 'jbhirsh/app',
