@@ -163,6 +163,7 @@ describe('a synced workflow that runs on a pull request carries its autofix exem
       '.github/ISSUE_TEMPLATE/feature.md',
       '.github/ISSUE_TEMPLATE/config.yml',
       '.claude/settings.json',
+      '.githooks/typecov.sh',
     ]);
     expect(exemptionProblems(files, () => 'not yaml: [')).toEqual([]);
   });
