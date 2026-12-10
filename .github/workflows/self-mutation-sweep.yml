@@ -5,6 +5,11 @@
 # runs skip, so it runs in 16 shards. On the 2nd at 06:00 UTC, a day after
 # the apps' sweeps, so it never queues behind theirs; by hand as well.
 # No required check depends on its jobs' names.
+#
+# A failed sweep goes to Claude (ci#289): `autofix: true` makes the sweep
+# write a report instead of its issue, and the `autofix` job hands it to
+# scheduled-autofix.yml, whose draft PR is proved by mutation/recheck.ts in a
+# job Claude never ran in (mutation/autofix.md is the task).
 name: Mutation sweep
 
 on:
@@ -22,3 +27,36 @@ jobs:
       contents: read
       issues: write
     uses: ./.github/workflows/mutation-sweep.yml
+    with:
+      autofix: true
+
+  autofix:
+    needs: sweep
+    if: ${{ !cancelled() && needs.sweep.outputs.failed == 'true' }}
+    uses: ./.github/workflows/scheduled-autofix.yml
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+      id-token: write
+    secrets:
+      bot_pr_token: ${{ secrets.BOT_PR_TOKEN }}
+    with:
+      name: mutation-sweep
+      label: mutation-sweep
+      title: Mutation sweep failed
+      task_from: ci
+      task: mutation/autofix.md
+      report_artifact: ${{ needs.sweep.outputs.report }}
+      report_file: sweep-report.md
+      allowed: ${{ needs.sweep.outputs.allowed }}
+      refused: |
+        .github/**
+        package.json
+        package-lock.json
+      refused_lines: ${{ needs.sweep.outputs.refused-lines }}
+      recheck: node "$CI_DIR/mutation/recheck.ts"
+      recheck_data: ${{ needs.sweep.outputs.recheck-data }}
+      recheck_setup: mutation
+      # The sweep's own shard limit (`.github/ci.json`, mutation.sweep).
+      recheck_minutes: 180
