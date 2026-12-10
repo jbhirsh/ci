@@ -37,9 +37,27 @@ jobs:
     if: github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      # An app that hasn't the CI app's secrets yet falls back to BOT_PR_TOKEN alone.
+      HAS_APP: ${{ secrets.CI_APP_ID != '' && secrets.CI_APP_PRIVATE_KEY != '' && github.event.pull_request.head.repo.full_name == github.repository }}
     steps:
+      # The CI app writes the description (an edit by it starts the description
+      # check, as the person's does) so that BOT_PR_TOKEN's 5,000 calls an hour,
+      # shared by every run in every app, go only on attaching a picture.
+      - id: app
+        if: env.HAS_APP == 'true'
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          permission-pull-requests: write
+          permission-issues: write
       - uses: jbhirsh/ci/pr-changes@main
         with:
           number: ${{ github.event.pull_request.number }}
           # A fork's PR gets no person's token: its counts are plain text.
           token: ${{ github.event.pull_request.head.repo.full_name == github.repository && secrets.BOT_PR_TOKEN || '' }}
+          write-token: ${{ steps.app.outputs.token }}
+          # The accounts whose edits are the run's own: BOT_PR_TOKEN's, which is the
+          # repository's owner here, and the app's bot.
+          logins: ${{ github.repository_owner }}${{ steps.app.outputs.app-slug && format(',{0}[bot]', steps.app.outputs.app-slug) || '' }}

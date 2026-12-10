@@ -175,6 +175,7 @@ Claude Review runs on the Claude Agent SDK (`review/sdk.ts`). An app's settings 
     - The heads of plain pushes: one revision covers the commits of several between two force-pushes.
     - A head force-pushed away and never fetched.
     - For a PR whose timeline names no force-push, the only record of the opening head is the push event's `before`, so revision 1 shows the head before the push that first wrote the blocks: after two pushes in quick succession, or when the first push's run failed (no token, say), that is the head between them.
+- **The CI app writes the description** when the repository has the `CI_APP_ID` and `CI_APP_PRIVATE_KEY` secrets (a GitHub App on the owner's account, installed on each repository, with Pull requests and Issues write): `.github/workflows/pr-changes.yml` mints its installation token with `actions/create-github-app-token` and passes it as `write-token`. An edit by an app starts the workflows an edit by the Actions token doesn't, as the person's does, but it spends none of the person's 5,000 calls an hour, which every run in every app shares and which the Revision Check once ran out of. `BOT_PR_TOKEN` is then only for attaching a picture. Without the secrets the workflow behaves as before, with `BOT_PR_TOKEN` writing.
 - **Without a token** (a fork's PR, or no secret) the counts are plain text and the run says why. `BOT_PR_TOKEN` also needs Contents, Pull requests and Issues read and write on this repository to try the tool here.
 
 ## Visual review

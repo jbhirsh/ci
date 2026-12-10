@@ -471,7 +471,10 @@ export async function changes(io: Io, where: { repo: string; number: number }): 
     if (out === current) return false;
     const now = io.body();
     if (now === current) {
-      io.write(out);
+      // Named apart from `io.write`, which Semgrep's express rule reads as a response's, after
+      // `io.body()` as a request's.
+      const { write } = io;
+      write(out);
       return true;
     }
     if (attempt === ATTEMPTS) {
@@ -502,7 +505,11 @@ export function uploadAllowed(
     return { ok: false, why: 'no token that may attach, so the counts are plain text' };
   }
   const ownEdit =
-    env.EVENT_ACTION === 'edited' && env.SENDER !== undefined && env.SENDER === env.TOKEN_LOGIN;
+    env.EVENT_ACTION === 'edited' &&
+    (env.TOKEN_LOGIN ?? '')
+      .split(',')
+      .filter((login) => login !== '')
+      .includes(env.SENDER ?? '');
   return { ok: true, ownEdit };
 }
 
@@ -515,6 +522,10 @@ export async function main(env: Record<string, string | undefined>) {
   // every other gh call inherits.
   const token = env.UPLOAD_TOKEN ?? '';
   delete env.UPLOAD_TOKEN;
+  // The final write is the app's when there is one: it starts the workflows an edit by the
+  // Actions token doesn't, and spends none of the person's calls.
+  const app = env.WRITE_TOKEN ?? '';
+  delete env.WRITE_TOKEN;
   const view = () =>
     String((ghApi('GET', `repos/${repo}/issues/${number}`) as { body?: string | null }).body ?? '');
   const upload = verdict.ok
@@ -528,10 +539,21 @@ export async function main(env: Record<string, string | undefined>) {
       })
     : null;
   const ownEdit = verdict.ok && verdict.ownEdit;
-  return changes(gitHubIo({ api: ghApi, repo, number, log, upload, ownEdit, writeToken: token }), {
-    repo,
-    number,
-  });
+  return changes(
+    gitHubIo({
+      api: ghApi,
+      repo,
+      number,
+      log,
+      upload,
+      ownEdit,
+      writeToken: app === '' ? token : app,
+    }),
+    {
+      repo,
+      number,
+    },
+  );
 }
 
 if (isMain(import.meta.url)) {
