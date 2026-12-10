@@ -106,6 +106,10 @@ Claude Review runs on the Claude Agent SDK (`review/sdk.ts`). An app's settings 
 { "review": { "advisor": "opus", "skipBots": ["dependabot[bot]"] } }
 ```
 
+- **Size.** A PR changing more than 200 files a review has to read (lockfiles, images, fonts and
+  the app's `review.skip` globs aside) isn't reviewed: the run passes with the reason in its
+  summary, since a review that big leaves most files unread and fails after spending
+  (`review/size.ts` has the numbers). No setting or label changes it.
 - **Payment.** The Max plan's API credit, in the linked Console organization, pays for it;
   it doesn't pay for Claude Code, which is why the review left claude-code-action
   (jbhirsh/ci#68). The review shows each pass's cost in its job summary.

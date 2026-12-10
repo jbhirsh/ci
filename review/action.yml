@@ -40,6 +40,7 @@
 # when marked ready, and on each push after.
 #
 # What it does:
+#   0. Skips a PR changing more than 200 files to read (size.ts).
 #   1. Renders the prompt (render.ts): prompt.md, the shared review, plus
 #      the app's own guide (`review.instructions` in `.github/ci.json`,
 #      settings.ts), both read from the PR's base branch.
@@ -212,15 +213,39 @@ runs:
         echo "$msg"
         echo "$msg" >> "$GITHUB_STEP_SUMMARY"
 
-    # The one answer the steps below read: skipped for either reason.
+    # A PR changing more files than a review can read (size.ts's MAX_FILES)
+    # isn't reviewed: it would fail with most files unread, after spending
+    # on the run. The check passes with the reason in the summary, like a
+    # draft. No label or setting turns this off.
+    - name: Skip a PR too big to review
+      id: size
+      if: steps.draft.outputs.skip != 'true' && steps.bots.outputs.skip != 'true'
+      shell: bash
+      env:
+        BASE_REF: ${{ github.event.pull_request.base.ref }}
+        CONFIG_REF: origin/${{ github.event.pull_request.base.ref }}
+      run: node "$GITHUB_ACTION_PATH/size.ts"
+
+    - name: Note a PR too big to review
+      if: steps.size.outputs.skip == 'true'
+      shell: bash
+      env:
+        FILES: ${{ steps.size.outputs.files }}
+      run: |
+        msg="Not reviewed: this PR changes $FILES files a review has to read, more than the 200 it can finish. Split it into smaller PRs to get a review."
+        echo "$msg"
+        echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+
+    # The one answer the steps below read: skipped for any reason.
     - name: Decide whether to review
       id: skip
       shell: bash
       env:
         DRAFT_SKIP: ${{ steps.draft.outputs.skip }}
         BOTS_SKIP: ${{ steps.bots.outputs.skip }}
+        SIZE_SKIP: ${{ steps.size.outputs.skip }}
       run: |
-        if [ "$DRAFT_SKIP" = true ] || [ "$BOTS_SKIP" = true ]; then
+        if [ "$DRAFT_SKIP" = true ] || [ "$BOTS_SKIP" = true ] || [ "$SIZE_SKIP" = true ]; then
           echo "skip=true" >> "$GITHUB_OUTPUT"
         else
           echo "skip=false" >> "$GITHUB_OUTPUT"
