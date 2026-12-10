@@ -26,7 +26,9 @@
 # With `autofix: true`, a failed sweep writes a report for Claude instead of
 # the issue, and the caller adds a job after this one that calls
 # scheduled-autofix.yml with the outputs (ci#289; mutation/autofix.md is the
-# task, mutation/recheck.ts the proof):
+# task, mutation/recheck.ts the proof). With `retry: true` as well, a first
+# attempt whose failed shards all lost their runners is run again once
+# instead, by the synced mutation-sweep-retry.yml (mutation/sweep-retry.ts):
 #   autofix:
 #     needs: sweep
 #     if: ${{ !cancelled() && needs.sweep.outputs.failed == 'true' }}
@@ -57,6 +59,16 @@ on:
           true when the caller hands a failed sweep to Claude (ci#289): the
           `report` job writes the report and its outputs, and `notify`
           stays quiet unless the report failed. False keeps today's issue.
+        type: boolean
+        default: false
+      retry:
+        description: >-
+          true when the caller's repository holds the synced
+          mutation-sweep-retry.yml: with `autofix`, a first attempt whose
+          failed shards all lost their runners leaves a marker for it to run
+          them again, instead of a report (mutation/sweep-retry.ts). Without
+          that workflow nothing would report the failure, so it is off by
+          default.
         type: boolean
         default: false
     outputs:
@@ -155,7 +167,8 @@ jobs:
           node-version: 24
       # Either may be missing (a plan that failed leaves no log; a merge
       # missing a shard writes no results): the report says what it had.
-      - uses: actions/download-artifact@v8
+      - id: logs
+        uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           pattern: stryker-sweep-log-*
@@ -165,7 +178,39 @@ jobs:
         with:
           name: mutation-results
           path: ${{ runner.temp }}/sweep-results
+      # A first attempt whose failed shards all lost their runners (no
+      # results, no log) is run again instead of reported, once: this leaves
+      # the marker the app's mutation-sweep-retry.yml looks for once the run
+      # has finished (mutation/sweep-retry.ts says why).
+      - id: shard-results
+        if: inputs.retry && github.run_attempt == 1
+        uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          pattern: stryker-sweep-results-*
+          path: ${{ runner.temp }}/sweep-shard-results
+      # Only when both downloads worked: a log missing for want of a download
+      # would look like a lost runner.
+      - name: Did every failed shard lose its runner?
+        id: lost
+        if: steps.logs.outcome == 'success' && steps.shard-results.outcome == 'success'
+        shell: bash
+        env:
+          COUNT: ${{ needs.plan.outputs.count }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: node .ci/mutation/sweep-retry.ts lost "$RUNNER_TEMP/sweep-logs" "$RUNNER_TEMP/sweep-shard-results" "${COUNT:-0}"
+      - name: Ask for a re-run
+        if: steps.lost.outputs.retry == 'true'
+        shell: bash
+        run: echo "Every failed shard lost its runner, so the failed jobs run again." > "$RUNNER_TEMP/retry.txt"
+      - if: steps.lost.outputs.retry == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: mutation-sweep-retry
+          path: ${{ runner.temp }}/retry.txt
+          retention-days: 1
       - name: Write the report
+        if: steps.lost.outputs.retry != 'true'
         id: report
         shell: bash
         env:
@@ -173,7 +218,8 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           SHA: ${{ github.sha }}
         run: node .ci/mutation/sweep-report.ts "$RUNNER_TEMP/sweep-logs" "$RUNNER_TEMP/sweep-results/stryker-incremental.json" "$RUNNER_TEMP/sweep-report"
-      - uses: actions/upload-artifact@v7
+      - if: steps.lost.outputs.retry != 'true'
+        uses: actions/upload-artifact@v7
         with:
           name: mutation-sweep-report
           path: ${{ runner.temp }}/sweep-report/sweep-report.md

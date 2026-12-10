@@ -1,0 +1,28 @@
+name: Mutation sweep retry
+description: >-
+  Runs a finished mutation sweep's failed jobs again, once, when its first
+  attempt failed only because shards lost their runners: the sweep's
+  `report` job left the `mutation-sweep-retry` marker instead of handing the
+  failure to Claude (mutation/sweep-retry.ts). Any other failure, and any
+  later attempt, is left as it is. For the app's synced
+  mutation-sweep-retry.yml, on the sweep's `workflow_run`.
+inputs:
+  token:
+    description: >-
+      A token with `actions: write` on the repository (the job's own).
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+
+    - name: Run the lost shards again
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        RUN_ID: ${{ github.event.workflow_run.id }}
+        RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+      run: node "$GITHUB_ACTION_PATH/../sweep-retry.ts" rerun

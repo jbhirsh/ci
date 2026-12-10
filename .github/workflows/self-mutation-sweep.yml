@@ -9,7 +9,9 @@
 # A failed sweep goes to Claude (ci#289): `autofix: true` makes the sweep
 # write a report instead of its issue, and the `autofix` job hands it to
 # scheduled-autofix.yml, whose draft PR is proved by mutation/recheck.ts in a
-# job Claude never ran in (mutation/autofix.md is the task).
+# job Claude never ran in (mutation/autofix.md is the task). `retry: true`
+# first runs again, once, shards that lost their runners
+# (mutation-sweep-retry.yml).
 name: Mutation sweep
 
 on:
@@ -29,6 +31,7 @@ jobs:
     uses: ./.github/workflows/mutation-sweep.yml
     with:
       autofix: true
+      retry: true
 
   autofix:
     needs: sweep
