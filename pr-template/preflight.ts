@@ -102,12 +102,32 @@ export function changedFiles(sh: Sh, base: string): string[] {
     .filter((f) => f !== '');
 }
 
+/** The most lines of Semgrep's findings a block shows. */
+const FINDING_LINES = 40;
+
 /** The last lines of a tool's output. */
 const tail = (output: string) =>
   output
     .split('\n')
     .filter((l) => l.trim() !== '')
     .slice(-TAIL);
+
+/**
+ * Semgrep's findings out of its output: the lines between the "Code Finding" box and the "Scan
+ * Summary" box, which is what a session needs (the file, the rule, the line). The last lines
+ * alone are the summary and left the finding itself out. Output in another shape is its tail.
+ */
+export function findingLines(output: string): string[] {
+  const lines = output.split('\n');
+  const start = lines.findIndex((l) => l.includes('Code Finding'));
+  const end = lines.findIndex((l) => l.includes('Scan Summary'));
+  if (start === -1 || end <= start) return tail(output);
+  return lines
+    .slice(start + 2, end - 1)
+    .filter((l) => l.trim() !== '')
+    .map((l) => l.trimEnd())
+    .slice(0, FINDING_LINES);
+}
 
 /**
  * What the app's Prettier would rewrite among `files`.
@@ -177,7 +197,7 @@ export async function semgrep(deps: Deps, files: string[]): Promise<Result> {
   if (ran.status === 0) return { problems: [], notes: [] };
   // With --error, 1 is a finding; anything else is Semgrep itself failing (rules not fetched).
   if (ran.status === 1) {
-    return { problems: [`Semgrep found:\n${tail(ran.output).join('\n')}`], notes: [] };
+    return { problems: [`Semgrep found:\n${findingLines(ran.output).join('\n')}`], notes: [] };
   }
   return { problems: [], notes: [`Semgrep wasn't run: ${tail(ran.output).join(' | ')}`] };
 }
