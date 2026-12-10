@@ -30,6 +30,31 @@ name: Weekly audit
 
 on:
   workflow_call:
+    # For the weekly autofix (ci#291): each check's findings count, their
+    # keys (the recheck's baseline) and its tracking issue's number. An app
+    # passes them to jbhirsh/ci's scheduled-autofix.yml from a job of its
+    # own, so this file asks for no new permission, with the recheck
+    # `node "$CI_DIR/audit/run.ts" recheck <check> && npm test` (the check
+    # before the fixed tree's own code runs, then the tests).
+    outputs:
+      knip-findings:
+        value: ${{ jobs.dead-code.outputs.findings }}
+      knip-keys:
+        value: ${{ jobs.dead-code.outputs.keys }}
+      knip-issue:
+        value: ${{ jobs.dead-code.outputs.issue }}
+      jscpd-findings:
+        value: ${{ jobs.duplicates.outputs.findings }}
+      jscpd-keys:
+        value: ${{ jobs.duplicates.outputs.keys }}
+      jscpd-issue:
+        value: ${{ jobs.duplicates.outputs.issue }}
+      lychee-findings:
+        value: ${{ jobs.links.outputs.findings }}
+      lychee-keys:
+        value: ${{ jobs.links.outputs.keys }}
+      lychee-issue:
+        value: ${{ jobs.links.outputs.issue }}
 
 permissions:
   contents: read
@@ -42,8 +67,13 @@ jobs:
     permissions:
       contents: read
       issues: write
+    outputs:
+      findings: ${{ steps.audit.outputs.findings }}
+      keys: ${{ steps.audit.outputs.keys }}
+      issue: ${{ steps.audit.outputs.issue }}
     steps:
-      - uses: jbhirsh/ci/audit@main
+      - id: audit
+        uses: jbhirsh/ci/audit@main
         with:
           check: knip
 
@@ -54,8 +84,13 @@ jobs:
     permissions:
       contents: read
       issues: write
+    outputs:
+      findings: ${{ steps.audit.outputs.findings }}
+      keys: ${{ steps.audit.outputs.keys }}
+      issue: ${{ steps.audit.outputs.issue }}
     steps:
-      - uses: jbhirsh/ci/audit@main
+      - id: audit
+        uses: jbhirsh/ci/audit@main
         with:
           check: jscpd
 
@@ -66,8 +101,13 @@ jobs:
     permissions:
       contents: read
       issues: write
+    outputs:
+      findings: ${{ steps.audit.outputs.findings }}
+      keys: ${{ steps.audit.outputs.keys }}
+      issue: ${{ steps.audit.outputs.issue }}
     steps:
-      - uses: jbhirsh/ci/audit@main
+      - id: audit
+        uses: jbhirsh/ci/audit@main
         with:
           check: lychee
 

@@ -6,6 +6,8 @@
 //                                                    broken links, from the
 //                                                    report lychee-action wrote
 //   node run.ts graph <out dir>                     the architecture graph
+//   node run.ts recheck knip|jscpd|lychee           the weekly autofix's
+//                                                    proof (recheck())
 //
 // The graph is dependency-cruiser's picture of the import graph, by folder
 // (architecture.svg) and by module (modules.svg, both drawn by Graphviz's
@@ -32,6 +34,10 @@
 // then fails, so a suppression the PR-time step missed still turns the run
 // red.
 // `--dry-run` leaves the issue alone, for a local run or a self-test.
+// For the weekly autofix (ci#291), each check also sets the outputs `keys`
+// (its findings' keys, report.ts) and `issue` (the tracking issue's number,
+// while it has findings), and with REPORT_DIR set writes audit-report.md
+// there.
 // The issue needs GH_TOKEN (issues write); the run's link comes from
 // GITHUB_SERVER_URL, GITHUB_REPOSITORY and GITHUB_RUN_ID.
 
@@ -41,7 +47,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setOutput, summary } from '../lib/actions.ts';
 import { appConfig, appRoot } from '../lib/app.ts';
-import { sync } from './issue.ts';
+import { findIssue, sync } from './issue.ts';
 import { jscpdFindings, knipFindings, lycheeFindings } from './report.ts';
 import { KNIP_CONFIG_LOCATIONS, suppressions, suppressionsMessage } from './suppressions.ts';
 import type { Findings } from './report.ts';
@@ -187,24 +193,43 @@ function defaultDeps(): Deps {
 }
 
 /**
- * Runs one check and returns what it did with the issue.
+ * lychee's arguments, as audit/action.yml passes them to lychee-action,
+ * less `--root-dir` and the files (a test holds the two in step): the
+ * recheck runs lychee itself.
  */
-export function main(argv: string[], deps: Deps = defaultDeps()) {
-  const dryRun = argv.includes('--dry-run');
-  const [check, ...rest] = argv.filter((arg) => arg !== '--dry-run');
-  if (check === 'graph') {
-    const [out] = rest;
-    if (!out) throw new Error('graph <out dir>');
-    const { graph } = settings(appConfig('audit', deps.root));
-    const files = drawGraph(deps.root, graph, path.resolve(out), deps.spawn);
-    return `Architecture graph of ${graph.join(', ')}: ${files.join(', ')}.`;
-  }
-  let findings: Findings;
-  let refused: string | undefined;
+export const LYCHEE_ARGS = [
+  '--no-progress',
+  '--include-fragments',
+  '--max-concurrency',
+  '8',
+  '--exclude-path',
+  'node_modules',
+  '--exclude-path',
+  'dist',
+];
+
+/**
+ * What the recheck adds to LYCHEE_ARGS: a link a site rate-limits (429)
+ * passes. Its job has no token for GitHub's links, as the audit's has, so
+ * more of them answer 429 there; counted as dead, they'd fail a fix that
+ * mended the links it was given.
+ */
+export const RECHECK_LYCHEE_ARGS = ['--accept', '100..=103,200..=299,429'];
+
+/**
+ * One check's findings, and the suppression that fails it, if any. `rest`
+ * is lychee's report and exit code.
+ */
+export function findingsFor(
+  check: string | undefined,
+  rest: string[],
+  deps: Pick<Deps, 'root' | 'spawn'>,
+): { findings: Findings; refused?: string } {
   if (check === 'knip') {
     // A config the scan can't read (a knip.ts) fails the run too, and heads
     // the issue as one suppression would, but only once the issue shows
     // this week's findings.
+    let refused: string | undefined;
     let hidden: { config: string; list: Suppression[] } = {
       config: knipConfig(deps.root),
       list: [],
@@ -214,7 +239,7 @@ export function main(argv: string[], deps: Deps = defaultDeps()) {
     } catch (error) {
       refused = (error as Error).message;
     }
-    findings = knipFindings(runKnip(deps.root, deps.spawn), hidden.config);
+    let findings = knipFindings(runKnip(deps.root, deps.spawn), hidden.config);
     if (hidden.list.length > 0) refused = suppressionsMessage(hidden);
     if (refused) {
       const count = Math.max(1, hidden.list.length);
@@ -222,11 +247,14 @@ export function main(argv: string[], deps: Deps = defaultDeps()) {
       findings = {
         count: findings.count + count,
         markdown: [top, findings.markdown].filter(Boolean).join('\n\n'),
+        keys: [...Array<string>(count).fill('suppression'), ...findings.keys],
       };
     }
-  } else if (check === 'jscpd') {
-    findings = jscpdFindings(runJscpd(deps.root, deps.spawn), deps.root);
-  } else if (check === 'lychee') {
+    return { findings, refused };
+  }
+  if (check === 'jscpd')
+    return { findings: jscpdFindings(runJscpd(deps.root, deps.spawn), deps.root) };
+  if (check === 'lychee') {
     const [report, exitCode] = rest;
     if (!report || exitCode === undefined) throw new Error('lychee <report.json> <exit code>');
     if (exitCode !== '0' && exitCode !== '2') throw new Error(`lychee failed (exit ${exitCode})`);
@@ -239,15 +267,126 @@ export function main(argv: string[], deps: Deps = defaultDeps()) {
     if (!('error_map' in r) && !('fail_map' in r)) {
       throw new Error("lychee's report has no error_map: update lycheeFindings to its format");
     }
-    findings = lycheeFindings(parsed);
-  } else {
-    throw new Error(
-      'usage: run.ts knip|jscpd [--dry-run] | lychee <report.json> <exit code> [--dry-run] | graph <out dir>',
-    );
+    return { findings: lycheeFindings(parsed) };
   }
-  const title = TITLES[check];
+  throw new Error(
+    'usage: run.ts knip|jscpd [--dry-run] | lychee <report.json> <exit code> [--dry-run] | graph <out dir> | recheck knip|jscpd|lychee',
+  );
+}
+
+/** Each key's count. */
+function tally(keys: string[]) {
+  const counts: Map<string, number> = new Map();
+  for (const key of keys) counts.set(key, (counts.get(key) ?? 0) + 1);
+  return counts;
+}
+
+/**
+ * Whether a fix's findings prove it: fewer than the audit's, and none the
+ * audit didn't have (a key counted more often than before is new).
+ */
+export function compareKeys(before: string[], after: string[]) {
+  const was = tally(before);
+  const now = tally(after);
+  const added = [...now].filter(([key, n]) => n > (was.get(key) ?? 0)).map(([key]) => key);
+  const gone = [...was].reduce((sum, [key, n]) => sum + Math.max(0, n - (now.get(key) ?? 0)), 0);
+  const pass = added.length === 0 && after.length < before.length;
+  const lines = [`Findings: ${before.length} in the audit, ${after.length} now (${gone} gone).`];
+  if (added.length > 0) lines.push('New:', ...added.map((key) => `- ${key}`));
+  lines.push(
+    pass
+      ? 'Proved: fewer findings, and none new.'
+      : added.length > 0
+        ? 'Not proved: the fix added findings.'
+        : 'Not proved: no fewer findings.',
+  );
+  return { pass, text: lines.join('\n') };
+}
+
+/** RECHECK_DATA, the audit job's `keys` output: a list of keys. */
+export function parseKeys(text: string | undefined): string[] {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text ?? '');
+  } catch {
+    throw new Error('RECHECK_DATA is not JSON');
+  }
+  if (!Array.isArray(raw) || !raw.every((k) => typeof k === 'string')) {
+    throw new Error('RECHECK_DATA must be a list of keys');
+  }
+  return raw;
+}
+
+/**
+ * The weekly autofix's recheck (ci#291), in its own job on the fixed tree
+ * with no token: runs the check again (lychee as well, from PATH), never
+ * touching the issue, and compares its findings with the audit's
+ * (RECHECK_DATA). Returns the exit code.
+ */
+export function recheck(
+  check: string | undefined,
+  deps: Pick<Deps, 'root' | 'spawn' | 'env'>,
+  log: (line: string) => void = console.log,
+) {
+  const before = parseKeys(deps.env.RECHECK_DATA);
+  let rest: string[] = [];
+  let out: string | undefined;
+  if (check === 'lychee') {
+    out = mkdtempSync(path.join(tmpdir(), 'lychee-'));
+    const report = path.join(out, 'lychee.json');
+    const args = [
+      ...LYCHEE_ARGS,
+      ...RECHECK_LYCHEE_ARGS,
+      '--root-dir',
+      deps.root,
+      '--format',
+      'json',
+      '--output',
+      report,
+    ];
+    const result = deps.spawn('lychee', [...args, './**/*.md'], deps.root);
+    rest = [report, String(result.status)];
+  }
+  try {
+    const { findings, refused } = findingsFor(check, rest, deps);
+    if (refused) {
+      log(`Not proved: ${refused}`);
+      return 1;
+    }
+    const result = compareKeys(before, findings.keys);
+    log(result.text);
+    return result.pass ? 0 : 1;
+  } finally {
+    if (out) rmSync(out, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Runs one check and returns what it did with the issue.
+ */
+export function main(argv: string[], deps: Deps = defaultDeps()) {
+  const dryRun = argv.includes('--dry-run');
+  const [check, ...rest] = argv.filter((arg) => arg !== '--dry-run');
+  if (check === 'graph') {
+    const [out] = rest;
+    if (!out) throw new Error('graph <out dir>');
+    const { graph } = settings(appConfig('audit', deps.root));
+    const files = drawGraph(deps.root, graph, path.resolve(out), deps.spawn);
+    return `Architecture graph of ${graph.join(', ')}: ${files.join(', ')}.`;
+  }
+  const { findings, refused } = findingsFor(check, rest, deps);
+  const title = TITLES[check as keyof typeof TITLES];
   deps.summary(`## ${title}\n\n${findings.markdown || 'Nothing found.'}`);
   deps.setOutput('findings', String(findings.count));
+  deps.setOutput('keys', JSON.stringify(findings.keys));
+  // The weekly autofix's report (ci#291), when the action asks for one.
+  if (deps.env.REPORT_DIR) {
+    mkdirSync(deps.env.REPORT_DIR, { recursive: true });
+    writeFileSync(
+      path.join(deps.env.REPORT_DIR, 'audit-report.md'),
+      `# ${title}\n\n${findings.markdown || 'Nothing found.'}\n`,
+    );
+  }
   let done = `${title}: ${findings.count} found (dry run, issue left alone).`;
   if (!dryRun) {
     const { GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID } = deps.env;
@@ -256,11 +395,18 @@ export function main(argv: string[], deps: Deps = defaultDeps()) {
       { title, findings: findings.markdown, runUrl, date: deps.now.toISOString().slice(0, 10) },
       deps.gh,
     );
+    // The issue the autofix comments on, once it exists.
+    if (findings.count > 0) {
+      const issue = findIssue(deps.gh, title);
+      if (issue) deps.setOutput('issue', String(issue.number));
+    }
   }
   if (refused) throw new Error(refused);
   return done;
 }
 
 if (isMain(import.meta.url)) {
-  console.log(main(process.argv.slice(2)));
+  const [command, check] = process.argv.slice(2);
+  if (command === 'recheck') process.exitCode = recheck(check, defaultDeps());
+  else console.log(main(process.argv.slice(2)));
 }

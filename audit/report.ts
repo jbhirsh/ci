@@ -3,8 +3,14 @@
 // issue): a count, and Markdown saying what was found, where, and what to do
 // about it. Each takes the report as the tool wrote it, untrusted in shape,
 // so each tolerates fields it doesn't know.
+//
+// Each finding also has a key, for the weekly autofix's recheck (run.ts
+// `recheck`, ci#291) to tell a finding the fix left from a new one: what it
+// is and where, by file and never by line, since a fix moves lines (a knip
+// item's type, file and names; a clone's two files; a link's doc and URL).
+// Two findings can share a key, so keys are compared as counts.
 
-export type Findings = { count: number; markdown: string };
+export type Findings = { count: number; markdown: string; keys: string[] };
 
 const isRecord = (value: unknown) =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -70,11 +76,14 @@ function knipItems(value: unknown): unknown[] {
  */
 export function knipFindings(report: unknown, config: string): Findings {
   const byType: Map<string, string[]> = new Map();
-  const add = (type: string, entry: string) =>
+  const keys: string[] = [];
+  const add = (type: string, entry: string, key: string) => {
     byType.set(type, [...(byType.get(type) ?? []), entry]);
+    keys.push(`${type} ${key}`);
+  };
   // Older knip listed unused files at the top level.
   for (const file of list(record(report).files)) {
-    if (typeof file === 'string') add('files', `\`${file}\``);
+    if (typeof file === 'string') add('files', `\`${file}\``, file);
   }
   for (const issue of list(record(report).issues)) {
     const fields = record(issue);
@@ -83,19 +92,24 @@ export function knipFindings(report: unknown, config: string): Findings {
       if (KNIP_NOT_FINDINGS.has(type)) continue;
       // An unused file is the finding itself, with no name beside it.
       if (type === 'files' && (value === true || namedItems(knipItems(value)).length > 0)) {
-        add('files', `\`${file}\``);
+        add('files', `\`${file}\``, file);
         continue;
       }
       for (const item of knipItems(value)) {
         const named = namedItems(item);
         if (named.length === 0) continue;
         const where = named[0].line ? `${file}:${named[0].line}` : file;
-        add(type, `${named.map((n) => `\`${n.name}\``).join(', ')} in \`${where}\``);
+        const names = named.map((n) => n.name);
+        add(
+          type,
+          `${names.map((n) => `\`${n}\``).join(', ')} in \`${where}\``,
+          `${file} ${names.join(',')}`,
+        );
       }
     }
   }
   const count = [...byType.values()].reduce((sum, entries) => sum + entries.length, 0);
-  if (count === 0) return { count, markdown: '' };
+  if (count === 0) return { count, markdown: '', keys };
   const sections = [...byType].map(
     ([type, entries]) =>
       `### ${KNIP_LABELS[type] ?? type} (${entries.length})\n\n${entries.map((e) => `- ${e}`).join('\n')}`,
@@ -106,6 +120,7 @@ export function knipFindings(report: unknown, config: string): Findings {
       `[knip](https://knip.dev) found code and dependencies nothing uses. Delete them, or, if something does use them in a way knip can’t see, use them a way it reads (an import, a package script) or make their file an \`entry\` in \`${config}\`: an ignore fails the audit.`,
       ...sections,
     ].join('\n\n'),
+    keys,
   };
 }
 
@@ -135,7 +150,9 @@ export function jscpdFindings(report: unknown, root: string): Findings {
       second: record(c.secondFile),
     }))
     .sort((a, b) => b.lines - a.lines);
-  if (clones.length === 0) return { count: 0, markdown: '' };
+  if (clones.length === 0) return { count: 0, markdown: '', keys: [] };
+  const name = (loc: Record<string, unknown>) => relative(String(loc.name ?? '?'), root);
+  const keys = clones.map((c) => [name(c.first), name(c.second)].sort().join(' '));
   const at = (loc: Record<string, unknown>) =>
     `\`${relative(String(loc.name ?? '?'), root)}:${loc.start}-${loc.end}\``;
   const total = record(record(record(report).statistics).total);
@@ -148,6 +165,7 @@ export function jscpdFindings(report: unknown, root: string): Findings {
       '| Lines | First | Second |\n|---:|---|---|\n' +
         clones.map((c) => `| ${c.lines} | ${at(c.first)} | ${at(c.second)} |`).join('\n'),
     ].join('\n\n'),
+    keys,
   };
 }
 
@@ -175,7 +193,8 @@ export function lycheeFindings(report: unknown): Findings {
     .filter(([, failures]) => failures.length > 0)
     .sort(([a], [b]) => a.localeCompare(b));
   const count = docs.reduce((sum, [, failures]) => sum + failures.length, 0);
-  if (count === 0) return { count, markdown: '' };
+  if (count === 0) return { count, markdown: '', keys: [] };
+  const keys: string[] = [];
   const lines = [
     'Links in the docs that no longer resolve: dead pages, missing files or images, or anchors that no heading matches. Fix or remove each; a host that refuses scripts goes in a `.lycheeignore` (one URL pattern per line).',
   ];
@@ -184,7 +203,8 @@ export function lycheeFindings(report: unknown): Findings {
     for (const failure of failures) {
       const f = record(failure);
       lines.push(`- ${String(f.url)} — ${statusText(f.status)}`);
+      keys.push(`${doc} ${String(f.url)}`);
     }
   }
-  return { count, markdown: lines.join('\n') };
+  return { count, markdown: lines.join('\n'), keys };
 }

@@ -2,7 +2,20 @@ import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isolateGit } from '../mutation/test-repo.ts';
-import { TITLES, drawGraph, knipConfig, main, runJscpd, runKnip, settings } from './run.ts';
+import {
+  compareKeys,
+  drawGraph,
+  knipConfig,
+  LYCHEE_ARGS,
+  main,
+  parseKeys,
+  RECHECK_LYCHEE_ARGS,
+  recheck,
+  runJscpd,
+  runKnip,
+  settings,
+  TITLES,
+} from './run.ts';
 import { cli, selftest } from './selftest.ts';
 import { app, cleanApps } from './test-app.ts';
 import type { Deps, Spawn } from './run.ts';
@@ -125,7 +138,11 @@ describe('main', () => {
     expect(out.summary[0]).toContain(
       'make their file an `entry` in `knip.jsonc`: an ignore fails the audit',
     );
-    expect(out.outputs).toEqual([['findings', '1']]);
+    expect(out.outputs).toEqual([
+      ['findings', '1'],
+      ['keys', '["exports a.ts x"]'],
+      ['issue', '4'],
+    ]);
     expect(gh.mock.calls[1][0]).toEqual(['issue', 'edit', '4', '--body-file', '-']);
   });
 
@@ -144,7 +161,11 @@ describe('main', () => {
     expect(out.summary[0]).toContain('- `knip.jsonc:3` `ignoreDependencies` (`x`): delete it.');
     expect(out.summary[0]).toContain('- `src/a.ts:1` `@public`: delete the tag.');
     expect(out.summary[0]).toContain('### Unused exports (1)');
-    expect(out.outputs).toEqual([['findings', '3']]);
+    expect(out.outputs).toEqual([
+      ['findings', '3'],
+      ['keys', '["suppression","suppression","exports a.ts x"]'],
+      ['issue', '4'],
+    ]);
     expect(gh.mock.calls[1][0]).toEqual(['issue', 'edit', '4', '--body-file', '-']);
     expect((gh.mock.calls[1] as unknown[])[1]).toContain('### Suppressions (2)');
   });
@@ -313,5 +334,133 @@ describe('cli', () => {
     const lines = [] as string[];
     expect(cli([root()], (l) => lines.push(l))).toBe(1);
     expect(lines.at(-1)).toBe("audit self-test failed: audit.graph names what isn't there: src");
+  });
+});
+
+describe('compareKeys', () => {
+  it('passes fewer findings with none new, counting repeats', () => {
+    const result = compareKeys(['a', 'b', 'b'], ['b']);
+    expect(result.pass).toBe(true);
+    expect(result.text).toBe(
+      'Findings: 3 in the audit, 1 now (2 gone).\nProved: fewer findings, and none new.',
+    );
+  });
+
+  it('fails a key counted more often than before, though the total fell', () => {
+    const result = compareKeys(['a', 'b', 'c'], ['b', 'b']);
+    expect(result.pass).toBe(false);
+    expect(result.text).toContain('New:\n- b\nNot proved: the fix added findings.');
+  });
+
+  it('fails no fewer findings', () => {
+    expect(compareKeys(['a'], ['a']).text).toContain('Not proved: no fewer findings.');
+    expect(compareKeys([], []).pass).toBe(false);
+  });
+});
+
+describe('parseKeys', () => {
+  it('reads a list of keys', () => {
+    expect(parseKeys('["a b","c"]')).toEqual(['a b', 'c']);
+  });
+
+  it.each([
+    [undefined, 'not JSON'],
+    ['x', 'not JSON'],
+    ['{}', 'a list of keys'],
+    ['[1]', 'a list of keys'],
+  ])('refuses %s', (text, message) => {
+    expect(() => parseKeys(text)).toThrow(message);
+  });
+});
+
+describe('recheck', () => {
+  const knipReport = (names: string[]) =>
+    JSON.stringify({ issues: [{ file: 'a.ts', exports: names.map((name) => ({ name })) }] });
+
+  it('runs knip again, never the issue, and proves fewer findings', () => {
+    const lines: string[] = [];
+    const { d, gh } = deps({
+      env: { RECHECK_DATA: JSON.stringify(['exports a.ts x', 'exports a.ts y']) },
+      spawn: () => ({ status: 1, stdout: knipReport(['y']), stderr: '' }),
+    });
+    expect(recheck('knip', d, (l) => lines.push(l))).toBe(0);
+    expect(gh).not.toHaveBeenCalled();
+    expect(lines.at(-1)).toContain('Proved');
+  });
+
+  it('fails a new finding, and a suppression', () => {
+    const lines: string[] = [];
+    const { d } = deps({
+      env: { RECHECK_DATA: JSON.stringify(['exports a.ts x', 'exports a.ts y']) },
+      spawn: () => ({ status: 1, stdout: knipReport(['z']), stderr: '' }),
+    });
+    expect(recheck('knip', d, (l) => lines.push(l))).toBe(1);
+    const hidden = deps({
+      root: root({ 'knip.json': '{"ignore":["a.ts"]}' }),
+      env: { RECHECK_DATA: '["exports a.ts x"]' },
+      spawn: () => ({ status: 0, stdout: '{"issues":[]}', stderr: '' }),
+    });
+    expect(recheck('knip', hidden.d, (l) => lines.push(l))).toBe(1);
+    expect(lines.at(-1)).toMatch(/^Not proved: /);
+  });
+
+  it('runs lychee itself on the Markdown, as the action does, and reads its report', () => {
+    const calls: string[][] = [];
+    const { d } = deps({
+      env: { RECHECK_DATA: JSON.stringify(['a.md https://x', 'a.md https://y']) },
+      spawn: (command, args) => {
+        calls.push([command, ...args]);
+        const report = args[args.indexOf('--output') + 1];
+        writeFileSync(
+          report,
+          JSON.stringify({ error_map: { 'a.md': [{ url: 'https://y', status: 'x' }] } }),
+        );
+        return { status: 2, stdout: '', stderr: '' };
+      },
+    });
+    expect(recheck('lychee', d, () => {})).toBe(0);
+    expect(calls[0].slice(0, LYCHEE_ARGS.length + 3)).toEqual([
+      'lychee',
+      ...LYCHEE_ARGS,
+      ...RECHECK_LYCHEE_ARGS,
+    ]);
+    expect(calls[0]).toContain(d.root);
+    expect(calls[0].at(-1)).toBe('./**/*.md');
+  });
+
+  it("fails when lychee breaks, and holds its arguments to the action's", () => {
+    const { d } = deps({
+      env: { RECHECK_DATA: '["a"]' },
+      spawn: () => ({ status: 1, stdout: '', stderr: '' }),
+    });
+    expect(() => recheck('lychee', d, () => {})).toThrow('lychee failed (exit 1)');
+    const action = readFileSync(new URL('./action.yml', import.meta.url), 'utf8');
+    const args = /args: >-\n([\s\S]*?)\n\s*'\.\/\*\*\/\*\.md'/.exec(action)?.[1] ?? '';
+    const words = args.replace('--root-dir "${{ github.workspace }}"', '').split(/\s+/);
+    expect(words.filter(Boolean)).toEqual(LYCHEE_ARGS);
+  });
+});
+
+describe('main, for the weekly autofix', () => {
+  it('writes the report where REPORT_DIR says', () => {
+    const { d } = deps();
+    const dir = path.join(d.root, 'out');
+    d.env.REPORT_DIR = dir;
+    main(['knip', '--dry-run'], d);
+    expect(readFileSync(path.join(dir, 'audit-report.md'), 'utf8')).toMatch(
+      /^# Dead code \(weekly audit\)\n\n.*`x` in `a\.ts`/s,
+    );
+  });
+
+  it('names no issue when there is none, or nothing was found', () => {
+    const none = deps({ gh: vi.fn((args: string[]) => (args[1] === 'list' ? '[]' : '')) });
+    main(['knip'], none.d);
+    expect(none.out.outputs.map(([name]) => name)).toEqual(['findings', 'keys']);
+    const clean = deps({ spawn: () => ({ status: 0, stdout: '{"issues":[]}', stderr: '' }) });
+    main(['knip'], clean.d);
+    expect(clean.out.outputs).toEqual([
+      ['findings', '0'],
+      ['keys', '[]'],
+    ]);
   });
 });
