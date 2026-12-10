@@ -344,7 +344,33 @@ export type Thread = {
   line: number | null;
   /** its first comment */
   url?: string;
+  /** the thread's own id, to reply to and resolve it */
+  id?: string;
+  /** the login of its first comment's author */
+  author?: string;
+  /** its first comment's text */
+  body?: string;
 };
+
+/**
+ * CodeQL's "Unpinned tag" finding on a synced workflow: the callers use
+ * `jbhirsh/ci@main` on purpose (CLAUDE.md: the apps run `main` with no pin),
+ * so this finding is expected on every file the sync adds, and nobody is left
+ * to answer it on a bot's PR. The sync guard holds the PR to files byte for
+ * byte from jbhirsh/ci, so a finding on a workflow file there is a finding
+ * on a synced file.
+ *
+ * @returns whether the thread is that expected finding, unresolved
+ */
+export function expectedPinFinding(thread: Thread): boolean {
+  return (
+    !thread.isResolved &&
+    thread.id !== undefined &&
+    thread.author === 'github-advanced-security' &&
+    (thread.path ?? '').startsWith('.github/workflows/') &&
+    /^## CodeQL \/ Unpinned tag for a non-immutable Action/.test(thread.body ?? '')
+  );
+}
 
 /** The conclusions of a check run that pass a required check. */
 const PASSED = new Set(['success', 'skipped', 'neutral']);
