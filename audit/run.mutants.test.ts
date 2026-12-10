@@ -223,7 +223,7 @@ describe('the default dependencies', () => {
     expect(main(['lychee', report, '0', '--dry-run'])).toBe(
       'Broken links (weekly audit): 0 found (dry run, issue left alone).',
     );
-    expect(out.read()).toEqual({ findings: '0' });
+    expect(out.read()).toEqual({ findings: '0', keys: '[]' });
     expect(readFileSync(summaryFile, 'utf8')).toContain('## Broken links (weekly audit)');
   });
 

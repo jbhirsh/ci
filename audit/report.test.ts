@@ -13,7 +13,7 @@ const knipIssue = (file: string, fields: Record<string, unknown>) => ({
 
 describe('knipFindings', () => {
   it('is empty when knip found nothing', () => {
-    expect(knipFindings({ issues: [] }, 'knip.json')).toEqual({ count: 0, markdown: '' });
+    expect(knipFindings({ issues: [] }, 'knip.json')).toEqual({ count: 0, markdown: '', keys: [] });
     expect(knipFindings({}, 'knip.json').count).toBe(0);
     expect(knipFindings(null, 'knip.json').count).toBe(0);
     expect(knipFindings({ issues: [knipIssue('src/a.ts', {})] }, 'knip.json').count).toBe(0);
@@ -138,7 +138,11 @@ const loc = (name: string, start: number, end: number) => ({ name, start, end })
 
 describe('jscpdFindings', () => {
   it('is empty when jscpd found no clones', () => {
-    expect(jscpdFindings({ duplicates: [] }, '/repo')).toEqual({ count: 0, markdown: '' });
+    expect(jscpdFindings({ duplicates: [] }, '/repo')).toEqual({
+      count: 0,
+      markdown: '',
+      keys: [],
+    });
     expect(jscpdFindings({}, '/repo').count).toBe(0);
   });
 
@@ -225,7 +229,51 @@ describe('lycheeFindings', () => {
   });
 
   it('is empty without failures', () => {
-    expect(lycheeFindings({})).toEqual({ count: 0, markdown: '' });
+    expect(lycheeFindings({})).toEqual({ count: 0, markdown: '', keys: [] });
     expect(lycheeFindings({ fail_map: { 'a.md': 'oops' } }).count).toBe(0);
+  });
+});
+
+describe('finding keys', () => {
+  it('names a knip finding by type, file and names, never its line', () => {
+    const report = {
+      files: ['old.ts'],
+      issues: [
+        {
+          file: 'a.ts',
+          files: true,
+          exports: [{ name: 'x', line: 3 }],
+          duplicates: [[{ name: 'p' }, { name: 'q' }]],
+        },
+      ],
+    };
+    expect(knipFindings(report, 'knip.json').keys).toEqual([
+      'files old.ts',
+      'files a.ts',
+      'exports a.ts x',
+      'duplicates a.ts p,q',
+    ]);
+  });
+
+  it("names a clone by its two files, in order, relative, so either side's lines can move", () => {
+    const clone = (a: string, b: string) => ({
+      lines: 5,
+      firstFile: { name: a, start: 1, end: 5 },
+      secondFile: { name: b, start: 9, end: 13 },
+    });
+    expect(
+      jscpdFindings(
+        { duplicates: [clone('/repo/b.ts', '/repo/a.ts'), clone('a.ts', 'b.ts'), {}] },
+        '/repo',
+      ).keys,
+    ).toEqual(['a.ts b.ts', 'a.ts b.ts', '? ?']);
+  });
+
+  it('names a broken link by its doc and URL', () => {
+    expect(
+      lycheeFindings({
+        error_map: { 'b.md': [{ url: 'https://y' }], 'a.md': [{ url: 'https://x' }] },
+      }).keys,
+    ).toEqual(['a.md https://x', 'b.md https://y']);
   });
 });

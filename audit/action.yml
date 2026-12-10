@@ -5,7 +5,9 @@ description: >-
   Markdown) or the dependency-cruiser graph (an artifact). run.ts's header
   says what each runs and reads, and audit/issue.ts's how the issue is kept.
   The reusable workflow .github/workflows/audit.yml runs all four as jobs;
-  an app calls that, not this.
+  an app calls that, not this. For the weekly autofix (ci#291), a check with
+  findings also uploads `audit-<check>` (audit-report.md) and sets the
+  outputs below.
 
 inputs:
   check:
@@ -16,6 +18,17 @@ inputs:
       Issues write, for the tracking issue (unused by graph). lychee also uses
       it, so github.com links aren't rate-limited.
     default: ${{ github.token }}
+
+outputs:
+  findings:
+    description: How many findings the check made (knip, jscpd and lychee).
+    value: ${{ steps.run.outputs.findings || steps.links.outputs.findings }}
+  keys:
+    description: The findings' keys as a JSON list (audit/report.ts), for the autofix's recheck.
+    value: ${{ steps.run.outputs.keys || steps.links.outputs.keys }}
+  issue:
+    description: The check's tracking issue, while it has findings.
+    value: ${{ steps.run.outputs.issue || steps.links.outputs.issue }}
 
 runs:
   using: composite
@@ -44,17 +57,21 @@ runs:
       run: npm ci
 
     - name: Run ${{ inputs.check }}
+      id: run
       if: inputs.check == 'knip' || inputs.check == 'jscpd'
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.github-token }}
         CHECK: ${{ inputs.check }}
+        REPORT_DIR: ${{ runner.temp }}/audit-report
       run: node "$GITHUB_ACTION_PATH/run.ts" "$CHECK"
 
     # Every Markdown file in the checkout; local links resolve against it,
     # and --include-fragments checks #anchors too. The action's major, with
     # the lychee it carries: run.ts reads lychee's JSON report, and fails
     # when the report no longer has the field it reads (a format change).
+    # run.ts's LYCHEE_ARGS are these args, for the autofix's recheck: a test
+    # holds the two in step.
     - name: Run lychee
       id: lychee
       if: inputs.check == 'lychee'
@@ -72,12 +89,24 @@ runs:
         token: ${{ inputs.github-token }}
 
     - name: Report the broken links
+      id: links
       if: inputs.check == 'lychee'
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.github-token }}
         EXIT_CODE: ${{ steps.lychee.outputs.exit_code }}
+        REPORT_DIR: ${{ runner.temp }}/audit-report
       run: node "$GITHUB_ACTION_PATH/run.ts" lychee "$RUNNER_TEMP/lychee.json" "$EXIT_CODE"
+
+    # Even when the knip check failed on a suppression, after writing it.
+    - name: Upload the report
+      if: always() && (steps.run.outputs.findings || steps.links.outputs.findings || '0') != '0'
+      uses: actions/upload-artifact@v7
+      with:
+        name: audit-${{ inputs.check }}
+        path: ${{ runner.temp }}/audit-report/audit-report.md
+        if-no-files-found: error
+        retention-days: 7
 
     - name: Install Graphviz
       if: inputs.check == 'graph'
