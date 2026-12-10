@@ -106,9 +106,14 @@
       "companions": [
         {
           "key": ["autofix", "exempt", "Code Security"],
-          "value": "A leaked secret needs rotating, not a code change, and a Semgrep finding is fixed or allowlisted in jbhirsh/ci's semgrep/scan.ts: neither is a change autofix can make."
+          "value": "A leaked secret needs rotating, not a code change, and a pull request's Semgrep finding is its author's to fix (or allowlist in jbhirsh/ci's semgrep/scan.ts): neither is a change PR autofix makes. Semgrep on main has its own autofix, semgrep-autofix.yml (ci#290)."
         }
       ]
+    },
+    {
+      "path": ".github/workflows/semgrep-autofix.yml",
+      "source": "sync/callers/semgrep-autofix.yml",
+      "apps": ["BoardGames", "fog-and-frontier", "sift"]
     },
     {
       "path": ".github/workflows/pr-gif-attach.yml",

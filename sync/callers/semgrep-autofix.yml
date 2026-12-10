@@ -1,0 +1,67 @@
+name: Semgrep autofix
+
+# Semgrep on main, with Claude to fix what it finds (ci#290). Code
+# Security's Semgrep job fails a pull request with a finding, for its author
+# to fix; a new registry rule matching code already merged shows up only on
+# main. This scans main with jbhirsh/ci's semgrep action, as Code Security
+# does, and hands a failed scan's report to jbhirsh/ci's scheduled-autofix
+# workflow: a draft PR with a fix the scan passes on, or an issue. A false
+# positive is allowlisted in jbhirsh/ci's semgrep/scan.ts, never with
+# `nosemgrep` or `.semgrepignore`.
+#
+# Its own workflow, not a job of Code Security: that one runs on every pull
+# request, Dependabot's included, where a job asking for write permissions
+# fails the whole run. Monday 06:00 UTC, with the weekly audit and
+# Dependabot, and by hand.
+#
+# This is the canonical copy every app holds (sync/manifest.json); change it
+# in jbhirsh/ci, never in an app.
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  semgrep:
+    name: Semgrep
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      findings: ${{ steps.semgrep.outputs.findings }}
+      allowed: ${{ steps.semgrep.outputs.allowed }}
+    steps:
+      - id: semgrep
+        uses: jbhirsh/ci/semgrep@main
+
+  # Only for findings: a scan that failed to install spends no pass.
+  autofix:
+    name: Autofix
+    needs: semgrep
+    if: ${{ failure() && needs.semgrep.outputs.findings != '' && needs.semgrep.outputs.findings != '0' }}
+    uses: jbhirsh/ci/.github/workflows/scheduled-autofix.yml@main
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+      id-token: write
+    secrets:
+      bot_pr_token: ${{ secrets.BOT_PR_TOKEN }}
+    with:
+      name: semgrep
+      label: semgrep
+      task_from: ci
+      task: semgrep/autofix.md
+      report_artifact: semgrep-report
+      report_file: semgrep-report.md
+      allowed: ${{ needs.semgrep.outputs.allowed }}
+      refused: "**/.semgrepignore"
+      refused_lines: nosemgrep
+      recheck: node "$CI_DIR/semgrep/scan.ts"
+      recheck_setup: semgrep

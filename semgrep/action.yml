@@ -4,7 +4,17 @@ description: >-
   failing on any finding. What it scans (the app's `semgrep.paths` in
   .github/ci.json) and the shared rule allowlist are in scan.ts's header.
   Needs only contents read: findings go to the log and the exit code, with no
-  PR comments.
+  PR comments. Off a pull request, a scan with findings also uploads
+  `semgrep-report` (semgrep-report.md, report.ts) for the weekly autofix
+  job, which reads the outputs below (ci#290).
+
+outputs:
+  findings:
+    description: How many findings the scan made (0 when Semgrep wrote no JSON).
+    value: ${{ steps.scan.outputs.findings }}
+  allowed:
+    description: The globs a fix for a finding may change, the paths scanned, newline-separated.
+    value: ${{ steps.scan.outputs.allowed }}
 
 runs:
   using: composite
@@ -22,5 +32,17 @@ runs:
       run: pipx install semgrep
 
     - name: Run Semgrep
+      id: scan
       shell: bash
+      env:
+        REPORT_DIR: ${{ runner.temp }}/semgrep
       run: node "$GITHUB_ACTION_PATH/scan.ts"
+
+    - name: Upload the report
+      if: always() && github.event_name != 'pull_request' && steps.scan.outputs.findings != '' && steps.scan.outputs.findings != '0'
+      uses: actions/upload-artifact@v7
+      with:
+        name: semgrep-report
+        path: ${{ runner.temp }}/semgrep/semgrep-report.md
+        if-no-files-found: error
+        retention-days: 7
