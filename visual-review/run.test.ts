@@ -276,10 +276,9 @@ describe('main, against a fake gh', () => {
         { gh, api },
       ),
     ).toBe(5);
-    expect(calls[0]).toEqual(['bot', ['api', 'user', '--jq', '.login']]);
-    // BOT_PR_TOKEN reads only which account it is: the rest is the Actions
-    // token's GraphQL (the PR's facts and its earlier pushes), and no download.
-    const later = calls.slice(1).map(([token, args]) => [token, args[1]]);
+    // UPLOAD_LOGIN names the account, so BOT_PR_TOKEN is never called: it is
+    // the Actions token's GraphQL (the PR's facts and its earlier pushes), and no download.
+    const later = calls.map(([token, args]) => [token, args[1]]);
     expect(later.length).toBeGreaterThan(0);
     expect(later).toEqual(later.map(() => ['actions', 'graphql']));
     // No shots, so nothing to hand off.
