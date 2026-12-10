@@ -115,13 +115,13 @@ export function blobSha(bytes: Uint8Array) {
  * Whether a companion's key is already in the app's settings (it is then
  * never written: an app's own value stays).
  */
-export function holds(settings: Record<string, unknown>, key: string[]) {
-  let at: unknown = settings;
-  for (const segment of key) {
-    if (typeof at !== 'object' || at === null || !Object.hasOwn(at, segment)) return false;
-    at = (at as Record<string, unknown>)[segment];
-  }
-  return true;
+export function holds(settings: Record<string, unknown>, key: string[]): boolean {
+  const [segment, ...rest] = key;
+  if (segment === undefined) return true;
+  if (!Object.hasOwn(settings, segment)) return false;
+  const next = settings[segment];
+  if (rest.length === 0) return true;
+  return typeof next === 'object' && next !== null && holds(next as Record<string, unknown>, rest);
 }
 
 /**
