@@ -1,0 +1,37 @@
+name: Does the PR touch the UI
+description: >-
+  Whether a pull request can change what a screen shows, as the output `ui`
+  ("true" or "false"), for the first job of a workflow whose browser jobs only
+  matter then (the screenshots visual review compares, the end-to-end tests).
+  Those jobs read `needs.<this job>.outputs.ui` and skip on "false"; a skipped
+  job passes its required check, and visual review reads a screenshot run that
+  succeeded without shots as "No screens taken". It is "false" only for a PR
+  whose every changed file is one the browser never loads and no screen is
+  built from (ui-scope/scope.ts lists them: the API, migrations, scripts,
+  unit tests, documents); a push, a run by hand, an unreadable file list or
+  any other file makes it "true". No setting: the rule is the same in every
+  app. It reads the PR's file list through the API with the Actions token: no
+  checkout, and none of the PR's code runs. The job needs `pull-requests: read`.
+
+outputs:
+  ui:
+    description: '"false" when no changed file can change a screen, else "true".'
+    value: ${{ steps.scope.outputs.ui }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        package-manager-cache: false
+
+    - name: Which files the PR changes
+      id: scope
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        EVENT_NAME: ${{ github.event_name }}
+        REPO: ${{ github.repository }}
+        PR: ${{ github.event.pull_request.number }}
+      run: node "$GITHUB_ACTION_PATH/scope.ts"
