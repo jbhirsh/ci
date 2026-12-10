@@ -22,10 +22,59 @@
 #     name: Mutation sweep
 #     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
 #     uses: jbhirsh/ci/.github/workflows/mutation-sweep.yml@main
+#
+# With `autofix: true`, a failed sweep writes a report for Claude instead of
+# the issue, and the caller adds a job after this one that calls
+# scheduled-autofix.yml with the outputs (ci#289; mutation/autofix.md is the
+# task, mutation/recheck.ts the proof):
+#   autofix:
+#     needs: sweep
+#     if: ${{ !cancelled() && needs.sweep.outputs.failed == 'true' }}
+#     uses: jbhirsh/ci/.github/workflows/scheduled-autofix.yml@main
+#     permissions: { contents: read, issues: write, pull-requests: write, id-token: write }
+#     secrets: { bot_pr_token: ${{ secrets.BOT_PR_TOKEN }} }
+#     with:
+#       name: mutation-sweep
+#       label: mutation-sweep
+#       title: Mutation sweep failed
+#       task_from: ci
+#       task: mutation/autofix.md
+#       report_artifact: ${{ needs.sweep.outputs.report }}
+#       report_file: sweep-report.md
+#       allowed: ${{ needs.sweep.outputs.allowed }}
+#       refused_lines: ${{ needs.sweep.outputs.refused-lines }}
+#       recheck: node "$CI_DIR/mutation/recheck.ts"
+#       recheck_data: ${{ needs.sweep.outputs.recheck-data }}
+#       recheck_setup: mutation
+#       recheck_minutes: 180
 name: Mutation sweep
 
 on:
   workflow_call:
+    inputs:
+      autofix:
+        description: >-
+          true when the caller hands a failed sweep to Claude (ci#289): the
+          `report` job writes the report and its outputs, and `notify`
+          stays quiet unless the report failed. False keeps today's issue.
+        type: boolean
+        default: false
+    outputs:
+      failed:
+        description: "`true` when the sweep failed and the report was written (autofix only)."
+        value: ${{ jobs.report.outputs.failed }}
+      report:
+        description: The artifact holding sweep-report.md.
+        value: ${{ jobs.report.outputs.report }}
+      allowed:
+        description: The globs a fix may change, newline-separated (sweep-report.ts).
+        value: ${{ jobs.report.outputs.allowed }}
+      refused-lines:
+        description: The patterns no line a fix adds may hold (sweep-report.ts).
+        value: ${{ jobs.report.outputs.refused-lines }}
+      recheck-data:
+        description: What mutation/recheck.ts proves the fix against, as JSON.
+        value: ${{ jobs.report.outputs.recheck-data }}
 
 permissions:
   contents: read
@@ -75,14 +124,72 @@ jobs:
         with:
           count: ${{ needs.plan.outputs.count }}
 
+  # With `autofix`, a failed sweep's report for Claude (mutation/sweep-report.ts
+  # says what it holds): the shards' logs, and the merged results when the
+  # merge wrote them. Its outputs are the caller's autofix job's inputs, job
+  # outputs so that nothing the fixer runs can change them.
+  report:
+    name: report
+    needs: [plan, shard, merge]
+    if: ${{ !cancelled() && inputs.autofix && (needs.plan.result == 'failure' || needs.shard.result == 'failure' || needs.merge.result == 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      failed: ${{ steps.report.outputs.failed }}
+      report: mutation-sweep-report
+      allowed: ${{ steps.report.outputs.allowed }}
+      refused-lines: ${{ steps.report.outputs.refused-lines }}
+      recheck-data: ${{ steps.report.outputs.recheck-data }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: jbhirsh/ci
+          ref: main
+          path: .ci
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      # Either may be missing (a plan that failed leaves no log; a merge
+      # missing a shard writes no results): the report says what it had.
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          pattern: stryker-sweep-log-*
+          path: ${{ runner.temp }}/sweep-logs
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: mutation-results
+          path: ${{ runner.temp }}/sweep-results
+      - name: Write the report
+        id: report
+        shell: bash
+        env:
+          RESULTS: '{"plan":"${{ needs.plan.result }}","shard":"${{ needs.shard.result }}","merge":"${{ needs.merge.result }}"}'
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SHA: ${{ github.sha }}
+        run: node .ci/mutation/sweep-report.ts "$RUNNER_TEMP/sweep-logs" "$RUNNER_TEMP/sweep-results/stryker-incremental.json" "$RUNNER_TEMP/sweep-report"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mutation-sweep-report
+          path: ${{ runner.temp }}/sweep-report/sweep-report.md
+          if-no-files-found: error
+          retention-days: 7
+
   # A sweep that fails turns only its run red, which nobody watches: this opens
   # one issue (or comments on the open one) in the repo that ran it. It needs
   # `issues: write` from the caller's job, so every caller grants it (a caller
-  # that doesn't fails to start, saying so). Not on a cancelled run.
+  # that doesn't fails to start, saying so). Not on a cancelled run, and not
+  # when the report was written for the caller's autofix, which opens that
+  # issue itself (a report that failed still lands here).
   notify:
     name: notify
-    needs: [plan, shard, merge]
-    if: ${{ !cancelled() && (needs.plan.result == 'failure' || needs.shard.result == 'failure' || needs.merge.result == 'failure') }}
+    needs: [plan, shard, merge, report]
+    if: ${{ !cancelled() && needs.report.result != 'success' && (needs.plan.result == 'failure' || needs.shard.result == 'failure' || needs.merge.result == 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

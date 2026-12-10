@@ -7,7 +7,10 @@
 //   - the PR scope runs on the app's last commit (HEAD against its parent),
 //     with the app's Prettier when it's installed;
 //   - the sweep plans: every in-scope tracked file in exactly one shard, and
-//     the shard config written without a break threshold.
+//     the shard config written without a break threshold;
+//   - a fix for a failed sweep (sweep-report.ts) can reach the app's tests,
+//     its Stryker config and every in-scope file, past the paths no
+//     scheduled fix may touch (../autofix/scheduled/patch.ts).
 // A wiring glob that matches no tracked file is only a warning: the defaults
 // name files not every app has.
 //
@@ -19,6 +22,8 @@ import { readText } from './report.ts';
 import { gitIn, inMutateScope, scopeFor } from './scope.ts';
 import { readSettings, readStrykerConfig, wiringGlobs } from './settings.ts';
 import { plan, shardConfig } from './sweep.ts';
+import { TEST_GLOBS } from './sweep-report.ts';
+import { matchesGlob, refusedPaths } from '../autofix/scheduled/patch.ts';
 import type { Settings, StrykerConfig } from './settings.ts';
 import { isMain } from '../lib/entry.ts';
 
@@ -96,6 +101,19 @@ export async function selftest(root: string, log: (line: string) => void = conso
       throw new Error('the shard config keeps a break threshold');
     }
     return `${inScope.length} file(s) in ${shards.length} shard(s)`;
+  });
+  await step('sweep autofix', () => {
+    // A test under .github/ stays out of reach, as every workflow file does.
+    const matched = tracked.filter((file) => TEST_GLOBS.some((g) => matchesGlob(g, file)));
+    const tests = matched.filter((file) => refusedPaths([file], TEST_GLOBS).length === 0);
+    if (tests.length === 0) {
+      throw new Error(`no tracked test file a fix may change matches ${TEST_GLOBS.join(' or ')}`);
+    }
+    const inScope = tracked.filter((file) => inMutateScope(file, c.mutate));
+    const allowed = [...TEST_GLOBS, s.strykerConfig, ...inScope];
+    const refused = refusedPaths([s.strykerConfig, ...inScope], allowed);
+    if (refused.length > 0) throw new Error(`a fix could never change ${refused.join(', ')}`);
+    return `${tests.length} test file(s) a fix may change`;
   });
   return failed;
 }

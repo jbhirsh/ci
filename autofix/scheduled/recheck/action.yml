@@ -31,6 +31,12 @@ inputs:
       (exit 0 passes). CI_DIR holds this repo's root, for a command that
       runs one of its tools.
     required: true
+  recheck_data:
+    description: >-
+      Data for the command, as RECHECK_DATA: a job output of the check's
+      run, never an artifact the fixer's job could have replaced.
+    required: false
+    default: ""
   setup:
     description: >-
       A tool the command needs beyond Node and the app's packages: `semgrep`
@@ -149,6 +155,7 @@ runs:
       shell: bash
       env:
         RECHECK: ${{ inputs.recheck }}
+        RECHECK_DATA: ${{ inputs.recheck_data }}
         CI_DIR: ${{ github.action_path }}/../../..
         NODE_OPTIONS: ${{ steps.mutation.outputs.node-options }}
       run: |
