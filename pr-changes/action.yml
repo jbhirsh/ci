@@ -135,10 +135,13 @@ runs:
         }
 
     # The account the token posts as, so a run woken by an edit from that account
-    # (an upload's own, or a hand edit under a person's token) can be told.
+    # (an upload's own, or a hand edit under a person's token) can be told. Only an
+    # `edited` run reads it (run.ts), so no other run spends a call of the person's
+    # token on it: that token's 5,000 calls an hour are shared by every run in every
+    # app, and a run that finds it spent failed here on a lookup it didn't need.
     - name: The token's account
       id: login
-      if: inputs.token != ''
+      if: inputs.token != '' && github.event.action == 'edited'
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.token }}
