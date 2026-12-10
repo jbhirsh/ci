@@ -102,6 +102,9 @@ runs:
       env:
         PR: ${{ inputs.pr }}
         GH_TOKEN: ${{ inputs.token }}
+        # The reads (the head and the body) take the Actions token: only
+        # the attaching needs the person's, whose rate limit is shared.
+        READ_TOKEN: ${{ inputs.github-token }}
         AUTOMATIC: ${{ inputs.automatic }}
         RECORD: ${{ inputs.record }}
         HEAD_SHA: ${{ inputs.head-sha }}

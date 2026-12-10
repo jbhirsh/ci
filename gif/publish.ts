@@ -493,6 +493,7 @@ export function attachToPr({
   gh = ghIn(cwd),
   log = console.log,
   headSha,
+  readToken,
   change = (body) =>
     scenarios.reduce((b, s) => withBlock(b, s.name, attachmentTable(s, { base })), body),
 }: {
@@ -504,11 +505,16 @@ export function attachToPr({
   gh?: Gh;
   log?: (line: string) => void;
   headSha?: string;
+  /** reads the description with this token (the Actions token), sparing the attaching person's */
+  readToken?: string;
   change?: (body: string) => string;
 }) {
   const files = shownFiles(scenarios);
+  const readOptions = readToken ? { env: { ...process.env, GH_TOKEN: readToken } } : undefined;
   const view = () =>
-    JSON.parse(gh(['pr', 'view', pr, '--repo', repo, '--json', 'body,headRefOid']).stdout) as {
+    JSON.parse(
+      gh(['pr', 'view', pr, '--repo', repo, '--json', 'body,headRefOid'], readOptions).stdout,
+    ) as {
       body: string;
       headRefOid: string;
     };

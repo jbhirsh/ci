@@ -968,7 +968,16 @@ async function attachStep(
   }
   let body: string;
   try {
-    body = attachToPr({ repo, pr, cwd, scenarios, log, headSha: head, change });
+    body = attachToPr({
+      repo,
+      pr,
+      cwd,
+      scenarios,
+      log,
+      headSha: head,
+      readToken: env.READ_TOKEN,
+      change,
+    });
   } catch (error) {
     if (!(error instanceof HeadMovedError)) throw error;
     log(error.message);
