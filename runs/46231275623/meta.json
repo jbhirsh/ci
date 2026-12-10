@@ -1,0 +1,12 @@
+{
+  "id": 46231275623,
+  "number": 478,
+  "workflow": "CI",
+  "branch": "claude/gracious-gates-d1ccwf-profile-cycle",
+  "sha": "0765871f89af7fb59e36631797fdd4fad883c820",
+  "created": "2026-11-29T05:56:29Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/46231275623",
+  "jobs": [
+    "check"
+  ]
+}

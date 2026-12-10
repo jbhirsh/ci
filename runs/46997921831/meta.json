@@ -1,0 +1,12 @@
+{
+  "id": 46997921831,
+  "number": 566,
+  "workflow": "CI",
+  "branch": "claude/project-thread-r84ebh-fixes",
+  "sha": "e35848d58ee05c67b8803e5dae0d67cefb01ecad",
+  "created": "2026-12-02T23:48:30Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/46997921831",
+  "jobs": [
+    "check"
+  ]
+}

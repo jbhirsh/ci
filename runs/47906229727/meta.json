@@ -1,0 +1,12 @@
+{
+  "id": 47906229727,
+  "number": 651,
+  "workflow": "CI",
+  "branch": "claude/project-thread-pfmbql",
+  "sha": "f8910d038d1e1f93d6a50dcc4ed27e943c772686",
+  "created": "2026-12-07T20:00:16Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/47906229727",
+  "jobs": [
+    "check"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "id": 46967046841,
+  "number": 544,
+  "workflow": "CI",
+  "branch": "claude/project-thread-ta8okf",
+  "sha": "e8964b24501e92408491859b9f15b6a3251c6663",
+  "created": "2026-12-02T20:46:25Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/46967046841",
+  "jobs": [
+    "check"
+  ]
+}

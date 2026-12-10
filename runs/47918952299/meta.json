@@ -1,0 +1,12 @@
+{
+  "id": 47918952299,
+  "number": 655,
+  "workflow": "CI",
+  "branch": "claude/project-thread-k8poxv",
+  "sha": "6dd500985a0cb1f7a49d03d29db7dc1b3d82b7c9",
+  "created": "2026-12-07T21:05:57Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/47918952299",
+  "jobs": [
+    "check"
+  ]
+}
