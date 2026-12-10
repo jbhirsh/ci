@@ -74,6 +74,8 @@ Every new feature request, in this order:
    - Do not wait for CI for these. The app's own visual review still runs on the PR that
      builds the screen, and an app's mockup run (its `CLAUDE.md` gives the command, with
      `mockup_patch` and `mockup_issue`) is kept for when the exact CI rendering matters.
+   - When the owner wants to click through the real app rather than a mockup, run it on her
+     Mac (`LOCAL-REVIEW.md`, beside `DESIGN.md`).
    - `DESIGN.md` is in jbhirsh/ci's `claude-rules/`, beside these rules in the clone the
      session setup makes (`CONTRIBUTING.md`, "The shared Claude rules"). Without a clone,
      read it with `gh api repos/jbhirsh/ci/contents/claude-rules/DESIGN.md`.
@@ -539,6 +541,7 @@ Put each line where the person who needs it reads it, when they need it:
 | `CONTRIBUTING.md`                                                             | People working on it                    | Installing, running, testing and deploying; one-time setup (secrets, GitHub settings, Pages); the required checks                                                                         |
 | `CLAUDE.md`                                                                   | Every Claude session, so it stays short | Commands that aren't obvious, traps that cross files, rules no tool enforces, and pointers only where names don't tell. No file-by-file map: folder names and module headers are the map. |
 | `claude-rules/DESIGN.md`                                                      | Whoever makes or reviews a screen       | The shared design guidelines and layout checks; not loaded in every session                                                                                                               |
+| `claude-rules/LOCAL-REVIEW.md`                                                | Whoever shows a screen live             | A branch run live on the owner's Mac, in her browser pane, with no PR; not loaded in every session                                                                                        |
 | These shared rules                                                            | Every Claude session in every repo      | What `CLAUDE.md` would say in every repo                                                                                                                                                  |
 
 None of them repeats another.
