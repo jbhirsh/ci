@@ -22,10 +22,10 @@
 //
 // CLI: `node sdk.ts`, run from the app's checkout, with PROMPT, ADVISOR,
 // GH_TOKEN (the bot token, for gh; none with READ_ONLY=true, the scheduled
-// mode's pass), OUT_FILE, RUNNER_TEMP, and the review's sign-in variables. Step output `execution_file`. Exits 1 when the pass
+// mode's pass, which WEB, MAX_SEARCHES and SEED_URLS_FILE may give the web), OUT_FILE, RUNNER_TEMP, and the review's sign-in variables. Step output `execution_file`. Exits 1 when the pass
 // didn't finish, for crash.ts to judge.
 
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { setOutput, summary } from '../lib/actions.ts';
 import { appRoot } from '../lib/app.ts';
@@ -75,7 +75,12 @@ const PROGRAMS = new Set(['git', 'npm', 'npx', 'gh', 'make']);
  * A read-only pass (`READ_ONLY=true`, scheduled/action.yml): Claude leaves
  * its fix in the working tree and its words in a file, and a job without
  * Claude publishes them. It has no GitHub token and no gh, and no web, since
- * what it diagnoses may be a stranger's page (a shared post's caption).
+ * what it diagnoses may be a stranger's page (a shared post's caption),
+ * unless the check's task needs the web (`WEB=true`: a dead link's
+ * replacement is found by searching). Then the guard holds it to
+ * MAX_SEARCHES searches, and WebFetch to URLs from a search result or the
+ * check's report (SEED_URLS_FILE); with no token, all it can do with a page
+ * is the patch the publish job checks.
  */
 const READ_ONLY_DROPPED = new Set(['WebSearch', 'WebFetch', 'Bash(gh:*)', 'gh']);
 const READ_ONLY_WITHHELD = /^(GH_TOKEN|GITHUB_TOKEN|BOT_TOKEN|GH_ENTERPRISE_TOKEN)$/;
@@ -130,14 +135,19 @@ export function queryOptions({
   env,
   guard,
   readOnly = false,
+  web = false,
 }: {
   cwd: string;
   advisor: string | null;
   env: Record<string, string>;
   guard: ReturnType<typeof createGuard>;
   readOnly?: boolean;
+  web?: boolean;
 }): Options {
-  const keep = (name: string) => !readOnly || !READ_ONLY_DROPPED.has(name);
+  const keep = (name: string) =>
+    !readOnly ||
+    !READ_ONLY_DROPPED.has(name) ||
+    (web && (name === 'WebSearch' || name === 'WebFetch'));
   const programs = [...PROGRAMS].filter(keep);
   return {
     model: 'sonnet',
@@ -240,14 +250,19 @@ export async function main(
   }
   const readOnly = env.READ_ONLY === 'true';
   if (!readOnly) need('GH_TOKEN');
+  const maxSearches = env.MAX_SEARCHES ? Number(env.MAX_SEARCHES) : undefined;
+  // The web only: Read and the rest aren't limited for the fixer, as
+  // they weren't under claude-code-action.
+  const guard = createGuard({ roots: [root], cwd: root, maxSearches });
+  // The report's links (a dead link's page), which WebFetch may then open.
+  if (env.SEED_URLS_FILE) guard.after('mcp__review__pr', readFileSync(env.SEED_URLS_FILE, 'utf8'));
   const options = queryOptions({
     cwd: root,
     advisor: env.ADVISOR || null,
     readOnly,
+    web: readOnly && env.WEB === 'true',
     env: fixerEnv(env, { tokenFile, configDir, readOnly }),
-    // The web only: Read and the rest aren't limited for the fixer, as
-    // they weren't under claude-code-action.
-    guard: createGuard({ roots: [root], cwd: root }),
+    guard,
   });
 
   const messages: unknown[] = [];

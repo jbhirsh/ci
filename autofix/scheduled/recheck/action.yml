@@ -1,0 +1,161 @@
+# Proves a scheduled fix in a job Claude never ran in (../action.yml's pass
+# ran npm there, so a result written in that job could be planted). Its
+# own job, after the fixer's and before publish's, with only contents read:
+# no secret, no id-token and no write permission, since it runs the
+# patched tree's code (npm ci, the check).
+#
+# Steps: check out the default branch; take only fix.patch from the
+# fixer's artifact; apply it after ../patch.ts's checks (the same publish
+# makes, so a patch publish would refuse never runs here); install the app
+# and the tool the check needs; run `recheck`, last. The `result` output,
+# the only result publish reads (../recheck.ts says why an output and not
+# an artifact), is built here by expression from the run step's outcome
+# and the SHA apply took before any patched code ran: once that code runs,
+# it can rewrite this action's files or write a later step's outputs, but
+# not the runner's own record of how the step ended. The end of the log in
+# it is for reading only. No patch, or a refused one: the result says so,
+# and the check doesn't run.
+name: Claude autofix (scheduled, recheck)
+description: >-
+  Applies the scheduled fixer's patch to a fresh checkout, with no Claude
+  and no secrets, and runs the check again, for publish/action.yml to
+  trust.
+
+inputs:
+  name:
+    description: The check's short name, as given to ../action.yml.
+    required: true
+  recheck:
+    description: >-
+      The command that proves the fix, run with bash in the checkout's root
+      (exit 0 passes). CI_DIR holds this repo's root, for a command that
+      runs one of its tools.
+    required: true
+  setup:
+    description: >-
+      A tool the command needs beyond Node and the app's packages: `semgrep`
+      (pipx), `lychee` (lychee-action's binary on PATH), `mutation` (the app's
+      mutation settings: its install command, browsers and NODE_OPTIONS, as
+      a sweep shard has them, mutation/settings.ts), or `none`.
+    required: false
+    default: none
+  allowed:
+    description: The globs a fix may change, as publish/action.yml takes them.
+    required: true
+  refused:
+    description: Globs a fix may never change, as publish/action.yml takes them.
+    required: false
+    default: ""
+  refused_lines:
+    description: Patterns no added line may hold, as publish/action.yml takes them.
+    required: false
+    default: ""
+
+outputs:
+  result:
+    description: >-
+      The recheck's result as JSON (../recheck.ts), for publish/action.yml's
+      `recheck_result`.
+    value: >-
+      ${{ steps.apply.outputs.applied == 'true'
+        && format('{{"status":"{0}","sha":"{1}","output":{2}}}',
+          steps.run.outcome == 'success' && 'passed' || 'failed',
+          steps.apply.outputs.sha,
+          toJSON(steps.run.outputs.log || ''))
+        || steps.apply.outputs.result }}
+
+runs:
+  using: composite
+  steps:
+    - name: Check the setup
+      shell: bash
+      env:
+        SETUP: ${{ inputs.setup }}
+      run: |
+        case "$SETUP" in
+          none | semgrep | lychee | mutation) ;;
+          *) echo "::error::setup must be none, semgrep, lychee or mutation, not '$SETUP'"; exit 1 ;;
+        esac
+
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+
+    # A fixer that died before uploading leaves none: apply then says so.
+    - uses: actions/download-artifact@v8
+      continue-on-error: true
+      with:
+        name: autofix-${{ inputs.name }}
+        path: ${{ runner.temp }}/autofix-fix
+
+    - name: Apply the fix
+      id: apply
+      shell: bash
+      env:
+        DIR: ${{ runner.temp }}/autofix-fix
+        ALLOWED: ${{ inputs.allowed }}
+        REFUSED: ${{ inputs.refused }}
+        REFUSED_LINES: ${{ inputs.refused_lines }}
+      run: node "$GITHUB_ACTION_PATH/../recheck.ts" apply
+
+    - name: Read the mutation settings
+      id: mutation
+      if: steps.apply.outputs.applied == 'true' && inputs.setup == 'mutation'
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/../../../mutation/settings.ts"
+
+    # Semgrep reads the code and runs none of it: no packages.
+    - name: Install
+      if: steps.apply.outputs.applied == 'true' && inputs.setup != 'semgrep'
+      shell: bash
+      env:
+        INSTALL: ${{ steps.mutation.outputs.install || 'npm ci --no-audit --no-fund' }}
+      run: bash -c "$INSTALL"
+
+    - name: Install Semgrep
+      if: steps.apply.outputs.applied == 'true' && inputs.setup == 'semgrep'
+      shell: bash
+      run: pipx install semgrep
+
+    # The action's major, as audit/action.yml runs it: here only for the
+    # binary it puts on PATH.
+    - name: Install lychee
+      if: steps.apply.outputs.applied == 'true' && inputs.setup == 'lychee'
+      uses: lycheeverse/lychee-action@v2
+      with:
+        args: --version
+        fail: false
+        jobSummary: false
+
+    - name: Install the browsers
+      if: steps.apply.outputs.applied == 'true' && steps.mutation.outputs.browsers != ''
+      uses: jbhirsh/ci/playwright-install@main
+      with:
+        # The patched tree's code ran here: its caches mustn't be main's.
+        save: "false"
+        browsers: ${{ steps.mutation.outputs.browsers }}
+
+    # The check's own exit decides the step's outcome, which is the result;
+    # continue-on-error keeps a failed recheck from failing the job, so
+    # publish still files the issue. Its output's last lines go in `log`.
+    - name: Run the check
+      id: run
+      if: steps.apply.outputs.applied == 'true'
+      continue-on-error: true
+      shell: bash
+      env:
+        RECHECK: ${{ inputs.recheck }}
+        CI_DIR: ${{ github.action_path }}/../../..
+        NODE_OPTIONS: ${{ steps.mutation.outputs.node-options }}
+      run: |
+        set +e
+        bash -c "$RECHECK" > "$RUNNER_TEMP/recheck.log" 2>&1
+        status=$?
+        tail -n 200 "$RUNNER_TEMP/recheck.log"
+        delimiter="recheck_$(openssl rand -hex 16)"
+        { echo "log<<$delimiter"; tail -n 200 "$RUNNER_TEMP/recheck.log" | tail -c 20000; echo; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
+        exit "$status"

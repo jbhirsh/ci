@@ -1,6 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { matchesGlob, patchPaths, refusedPaths, titled } from './publish.ts';
+import { matchesGlob, patchPaths, refusedPaths } from './patch.ts';
+import { titled } from './publish.ts';
 
 const segment = fc.stringMatching(/^[A-Za-z0-9_.-]{1,8}$/).filter((s) => s !== '..');
 const filePath = fc.array(segment, { minLength: 1, maxLength: 4 }).map((s) => s.join('/'));
@@ -16,11 +17,16 @@ describe('publish helpers, for any input', () => {
       }),
     );
   });
-  it('allow a path by its own name, and ** allows any path outside .github/', () => {
+  it('allow a path by its own name, and ** allows any path not always refused', () => {
     fc.assert(
       fc.property(filePath, (p) => {
-        expect(refusedPaths([p], [p])).toEqual(p.startsWith('.github/') ? [p] : []);
-        expect(refusedPaths([p], ['**'])).toEqual(p.startsWith('.github/') ? [p] : []);
+        const always =
+          p.startsWith('.github/') ||
+          /(^|\/)(package\.json|package-lock\.json|npm-shrinkwrap\.json|\.npmrc)$|(^|\/)node_modules\//.test(
+            p,
+          );
+        expect(refusedPaths([p], [p])).toEqual(always ? [p] : []);
+        expect(refusedPaths([p], ['**'])).toEqual(always ? [p] : []);
       }),
     );
   });

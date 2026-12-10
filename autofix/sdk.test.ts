@@ -260,6 +260,34 @@ describe('a read-only pass', () => {
     });
   });
 
+  it("keeps the web with WEB=true, held to MAX_SEARCHES and the report's links", async () => {
+    const { sdk, seen } = fakeSdk([success]);
+    const seed = path.join(mkdtempSync(path.join(tmpdir(), 'seed-')), 'report.md');
+    writeFileSync(seed, '| x | dead | https://dead.example/page |');
+    const e = env({ READ_ONLY: 'true', WEB: 'true', MAX_SEARCHES: '1', SEED_URLS_FILE: seed });
+    await main({ ...e, GH_TOKEN: '' }, { sdk, fetchImpl: oidc, root: '/app' });
+    const o = seen.options as Loose;
+    expect(o.tools).toEqual(TOOLS);
+    expect(o.allowedTools).not.toContain('Bash(gh:*)');
+    const pre = o.hooks.PreToolUse[0].hooks[0];
+    expect(
+      await pre({ tool_name: 'WebFetch', tool_input: { url: 'https://dead.example/page' } }),
+    ).toEqual({ continue: true });
+    expect(
+      (await pre({ tool_name: 'WebFetch', tool_input: { url: 'https://other.example' } }))
+        .hookSpecificOutput,
+    ).toMatchObject({ permissionDecision: 'deny' });
+    expect(await pre({ tool_name: 'WebSearch', tool_input: { query: 'a' } })).toEqual({
+      continue: true,
+    });
+    expect(
+      (await pre({ tool_name: 'WebSearch', tool_input: { query: 'b' } })).hookSpecificOutput,
+    ).toMatchObject({ permissionDecisionReason: 'at most 1 searches a pass' });
+    expect(await pre({ tool_name: 'Bash', tool_input: { command: 'gh pr list' } })).toMatchObject({
+      hookSpecificOutput: { permissionDecision: 'deny' },
+    });
+  });
+
   it('still needs the bot token when not read-only', async () => {
     const { sdk } = fakeSdk([success]);
     await expect(

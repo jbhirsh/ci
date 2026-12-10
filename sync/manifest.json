@@ -151,6 +151,10 @@
     {
       "source": ".github/workflows/job-reports.yml",
       "why": "A reusable workflow the apps call at @main from the synced job-reports.yml caller (and bench-like workflows of their own), so no file of an app is a copy of it."
+    },
+    {
+      "source": ".github/workflows/scheduled-autofix.yml",
+      "why": "A reusable workflow an app calls at @main as a job after a scheduled check of its own (the mutation sweep, the weekly audit, the link audit), with that check's inputs; no file of an app is a copy of it."
     }
   ]
 }

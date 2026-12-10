@@ -91,6 +91,15 @@ describe('scheduledTasks', () => {
       expect.stringMatching(/^scheduled \(canary\.yml\): \.github\/autofix\/x\.md renders/),
     ]);
   });
+  it("reads a task from this repo's tree for a workflow call with task_from: ci", () => {
+    const root = testApp({
+      '.github/workflows/sweep.yml':
+        'jobs:\n  autofix:\n    uses: jbhirsh/ci/.github/workflows/scheduled-autofix.yml@main\n    with:\n      task_from: ci\n      task: autofix/scheduled/prompt.md\n  other:\n    uses: x/y@v1\n    with:\n      task: nope.md\n',
+    });
+    expect(scheduledTasks(root, settings)).toEqual([
+      expect.stringMatching(/^scheduled \(sweep\.yml\): autofix\/scheduled\/prompt\.md renders/),
+    ]);
+  });
   it('fails a missing task, or a step naming none', () => {
     const missing = testApp({
       '.github/workflows/canary.yml': step('          task: .github/autofix/x.md\n'),
