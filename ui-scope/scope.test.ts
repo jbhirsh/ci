@@ -1,0 +1,129 @@
+import { describe, expect, it } from 'vitest';
+import { PAGES } from '../lib/github.ts';
+import { changedPaths, decide, leavesScreens, touchesUi } from './scope.ts';
+import type { Api } from '../lib/comment.ts';
+
+const files =
+  (...list: { filename: string; previous_filename?: string }[]): Api =>
+  (_method, route) => {
+    expect(route).toMatch(/^repos\/o\/r\/pulls\/7\/files\?per_page=100&page=1$/);
+    return list;
+  };
+
+describe('leavesScreens', () => {
+  it.each([
+    'api/_lib/rulebookSearch.ts',
+    'api/_resolvers/index.ts',
+    'src/__tests__/claudeCache.test.ts',
+    'src/utils/thing.test.tsx',
+    'drizzle/0015_x.sql',
+    'scripts/index-files.ts',
+    'eval/prompts.ts',
+    'docs/plan.md',
+    'README.md',
+    'CLAUDE.md',
+    'LICENSE',
+    '.claude/settings.json',
+    '.github/pull_request_template.md',
+    '.github/CODEOWNERS',
+    '.github/ISSUE_TEMPLATE/feature.md',
+  ])('%s changes no screen', (file) => {
+    expect(leavesScreens(file)).toBe(true);
+  });
+
+  it.each([
+    'src/components/GameCard.tsx',
+    'src/index.css',
+    'src/gql/graphql.ts',
+    'public/icon.svg',
+    'index.html',
+    'package.json',
+    'package-lock.json',
+    'vite.config.ts',
+    'e2e/visual.ts',
+    'e2e/phone.spec.ts',
+    'shared/isoRegions.ts',
+    'test-fixtures/game-room.fixture.json',
+    '.prettierrc',
+    '.github/workflows/e2e.yml',
+    '.github/workflows/visual-shots.yml',
+    '.github/actions/setup/action.yml',
+    '.github/ci.json',
+    'api/screen.png',
+  ])('%s may change a screen', (file) => {
+    expect(leavesScreens(file)).toBe(file === 'api/screen.png');
+  });
+});
+
+describe('touchesUi', () => {
+  it('is false only when every file leaves the screens alone', () => {
+    expect(touchesUi(['api/_lib/a.ts', 'src/__tests__/a.test.ts'])).toBe(false);
+    expect(touchesUi(['api/_lib/a.ts', 'src/App.tsx'])).toBe(true);
+  });
+
+  it('is true for no files at all: a diff nobody can read is no proof', () => {
+    expect(touchesUi([])).toBe(true);
+  });
+});
+
+describe('changedPaths', () => {
+  it("lists a rename's old path too, so a file moved out of the UI counts", () => {
+    expect(
+      changedPaths(files({ filename: 'api/a.ts', previous_filename: 'src/a.ts' }), 'o/r', 7),
+    ).toEqual(['api/a.ts', 'src/a.ts']);
+  });
+
+  it('gives null when the list may be cut short', () => {
+    const full: Api = () => Array.from({ length: 100 }, (_, i) => ({ filename: `api/${i}.ts` }));
+    expect(changedPaths(full, 'o/r', 7)).toBeNull();
+    expect(PAGES).toBeGreaterThan(0);
+  });
+});
+
+describe('decide', () => {
+  const pr = { EVENT_NAME: 'pull_request', REPO: 'o/r', PR: '7' };
+
+  it('skips the UI jobs for an API-only PR (BoardGames#518)', () => {
+    const out = decide(
+      pr,
+      files(
+        { filename: 'api/_lib/rulebookSearch.ts' },
+        { filename: 'src/__tests__/claudeCache.test.ts' },
+      ),
+    );
+    expect(out.ui).toBe(false);
+    expect(out.why).toContain('2 file(s)');
+  });
+
+  it('runs everything for a UI file, naming it', () => {
+    const out = decide(pr, files({ filename: 'api/a.ts' }, { filename: 'src/Card.tsx' }));
+    expect(out).toEqual({
+      ui: true,
+      why: 'src/Card.tsx can change a screen: everything runs',
+    });
+  });
+
+  it.each(['push', 'workflow_dispatch', undefined])('runs everything for a %s', (event) => {
+    expect(decide({ ...pr, EVENT_NAME: event }, files()).ui).toBe(true);
+  });
+
+  it.each(['', 'x', '0', '1.5', undefined])('runs everything for the PR number %s', (n) => {
+    expect(decide({ ...pr, PR: n }, files()).ui).toBe(true);
+  });
+
+  it('runs everything when the list is cut short or the call fails', () => {
+    const full: Api = () => Array.from({ length: 100 }, (_, i) => ({ filename: `api/${i}.ts` }));
+    expect(decide(pr, full).why).toBe('too many files to list: everything runs');
+    const broken: Api = () => {
+      throw new Error('HTTP 502');
+    };
+    expect(decide(pr, broken)).toEqual({
+      ui: true,
+      why: 'the file list failed (HTTP 502): everything runs',
+    });
+  });
+
+  it('names no file when a PR has none', () => {
+    expect(decide(pr, files()).why).toBe('no files can change a screen: everything runs');
+  });
+});
