@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { stepOutputs } from '../lib/test-script.ts';
 import { cacheKeys, filesHash, main } from './cache.ts';
@@ -83,5 +84,30 @@ describe('main', () => {
       expect(main(args, app({}), {})).toBe(2);
     }
     expect(error).toHaveBeenCalledWith('Usage: cache.ts pr <number> | main');
+  });
+});
+
+// The command line runs only when the module is the script node started on,
+// with the arguments after the script's own path.
+describe('as a script', () => {
+  it('runs main on the arguments after its own path', async () => {
+    const argv = process.argv;
+    const exitCode = process.exitCode;
+    const out = stepOutputs();
+    process.env.GITHUB_OUTPUT = out.file;
+    vi.stubEnv('APP_ROOT', dir({ '.github/ci.json': '{}' }));
+    // `main` only after the script's path: a run that took argv whole would
+    // read argv[0] as the kind and refuse it.
+    process.argv = ['node', fileURLToPath(new URL('./cache.ts', import.meta.url)), 'main'];
+    try {
+      vi.resetModules();
+      await import('./cache.ts');
+      expect(process.exitCode).toBe(0);
+      expect(out.read().key).toMatch(/^stryker-incremental-main-/);
+    } finally {
+      process.argv = argv;
+      process.exitCode = exitCode;
+      vi.unstubAllEnvs();
+    }
   });
 });
