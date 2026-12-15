@@ -16,6 +16,7 @@ import {
   pairsAt,
   uploadAllowed,
 } from './run.ts';
+import { runAsScript } from '../lib/test-script.ts';
 import type { Api } from '../lib/comment.ts';
 import type { Io } from './run.ts';
 
@@ -50,6 +51,10 @@ function fakeApi(routes: Record<string, unknown>) {
 
 const routes = {
   [`GET repos/${REPO}/issues/5`]: { body: `## Changes\n\n${SLOT}\n` },
+  [`GET repos/${REPO}/pulls/5`]: {
+    head: { ref: 'feature/a', repo: { full_name: REPO } },
+    labels: [],
+  },
   [`GET repos/${REPO}/pulls/5/commits?per_page=100&page=1`]: [
     { sha: A, commit: { message: 'Add a\n\nbody' }, parents: [1], author: { login: 'jbhirsh' } },
     {
@@ -86,6 +91,36 @@ describe('gitHubIo', () => {
       route: `repos/${REPO}/issues/5`,
       body: { body: 'new' },
     });
+  });
+
+  it("counts an autofix PR's bot commits, which are all it has (ci#307)", () => {
+    const { api } = fakeApi({
+      ...routes,
+      [`GET repos/${REPO}/pulls/5`]: {
+        head: { ref: 'autofix/audit-knip-1', repo: { full_name: REPO } },
+        labels: [{ name: 'autofix-audit-knip' }],
+      },
+      [`GET repos/${REPO}/commits/${B}?per_page=100&page=1`]: { files: [] },
+      [`GET repos/${REPO}/commits/${D}?per_page=100&page=1`]: { files: [] },
+    });
+    const io = gitHubIo({ api, repo: REPO, number: 5, log: () => {} });
+    // The bots' commits stay, a merge still goes.
+    expect(io.commits().map((c) => c.sha)).toEqual([A, B, D]);
+  });
+
+  it("drops the bots' commits of a person's autofix/ branch with no label, or a fork's", () => {
+    for (const pull of [
+      { head: { ref: 'autofix/x', repo: { full_name: REPO } }, labels: [] },
+      {
+        head: { ref: 'autofix/x', repo: { full_name: 'other/app' } },
+        labels: [{ name: 'autofix-audit-knip' }],
+      },
+      { head: { ref: 'autofix/x', repo: null }, labels: [{ name: 'autofix-audit-knip' }] },
+    ]) {
+      const { api } = fakeApi({ ...routes, [`GET repos/${REPO}/pulls/5`]: pull });
+      const io = gitHubIo({ api, repo: REPO, number: 5, log: () => {} });
+      expect(io.commits().map((c) => c.sha)).toEqual([A]);
+    }
   });
 
   it("writes the description with the person's token only when there is one", () => {
@@ -399,6 +434,17 @@ describe('changes', () => {
     const { io, state } = fakeIo({ body, verify: (_l, sha) => sha === small.sha });
     await changes(io, WHERE);
     expect(state.uploads).toEqual([[large.file]]);
+  });
+
+  it('draws a pair as plain counts, and indexes no link, while only its large size is there', async () => {
+    const [small, large] = images(3, 1);
+    const body = `${DESC}\n${putBlock('', 'index', indexText(new Map([[large.sha, linkFor(large.sha)]])))}`;
+    const { io, state } = fakeIo({ body, verify: (_l, sha) => sha === large.sha, upload: false });
+    await changes(io, WHERE);
+    expect(state.body).not.toContain('<picture>');
+    expect(state.body).toContain('+3 −1');
+    expect(readIndex(state.body).has(large.sha)).toBe(false);
+    expect(readIndex(state.body).has(small.sha)).toBe(false);
   });
 
   it('never uses a forged index entry: a link of any other form, or one in the wrong place', async () => {
@@ -1407,6 +1453,43 @@ describe('changes: marks, levels and slots', () => {
   });
 });
 
+describe('changes: the level uploaded for is the level the write shows', () => {
+  const files = Array.from(
+    { length: 80 },
+    (_, i) => [`dir/file${i}.ts`, (i % 10) + 1, 1] as [string, number, number],
+  );
+  const at = async (pad: number) => {
+    const { io, state } = fakeIo({ body: `${DESC}\n${'x'.repeat(pad)}\n`, files: [files] });
+    await changes(io, WHERE);
+    return {
+      shown: (state.body.match(/<picture>/g) ?? []).length > 80,
+      uploaded: state.uploads.flat().length,
+    };
+  };
+
+  it('stops uploading every pair within a few characters of where the write stops showing them', async () => {
+    const flip = async (past: (r: Awaited<ReturnType<typeof at>>) => boolean) => {
+      let lo = 0;
+      let hi = 60_000;
+      while (hi - lo > 1) {
+        const mid = (lo + hi) >> 1;
+        if (past(await at(mid))) lo = mid;
+        else hi = mid;
+      }
+      return lo;
+    };
+    const shownTo = await flip((r) => r.shown);
+    const uploadedTo = await flip((r) => r.uploaded > 2);
+    // Both sizes of the ten different pairs of the files, and of the commit's total.
+    expect((await at(uploadedTo)).uploaded).toBe(22);
+    // Only the commit's total, in both sizes.
+    expect((await at(uploadedTo + 1)).uploaded).toBe(2);
+    // The estimate of the index the write adds is a little over its real size, never far.
+    expect(uploadedTo).toBeGreaterThanOrEqual(shownTo);
+    expect(uploadedTo - shownTo).toBeLessThan(300);
+  });
+});
+
 describe('main with a token', () => {
   afterEach(() => vi.unstubAllEnvs());
   const indexed = `## Changes\n\n${SLOT}\n\n<!-- pr-changes:index -->\n\n<!-- /pr-changes:index -->\n`;
@@ -1458,5 +1541,14 @@ describe('main with a token', () => {
     expect(lines.some((l) => /attaching the pictures failed/.test(l))).toBe(false);
     expect(lines.some((l) => /no link came back/.test(l))).toBe(true);
     log.mockRestore();
+  });
+});
+
+describe('the command line', () => {
+  it('runs main when the file is the script, and fails on a missing repo', async () => {
+    const file = new URL('./run.ts', import.meta.url).pathname;
+    await expect(runAsScript(file, [], { GITHUB_REPOSITORY: 'nope', NUMBER: '1' })).rejects.toThrow(
+      /needs GITHUB_REPOSITORY and NUMBER/,
+    );
   });
 });

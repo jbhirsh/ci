@@ -28,6 +28,7 @@ function serve(writes: unknown[][]) {
         state: 'open',
         user: { login: 'person' },
         head: { ref: 'feature', sha: B, repo: { full_name: 'o/r' } },
+        labels: [],
       };
     }
     return { body: BODY };

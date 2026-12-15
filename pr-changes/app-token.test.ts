@@ -38,6 +38,7 @@ function serve(body: string): Call[] {
           state: 'open',
           user: { login: 'person' },
           head: { ref: 'feature', sha: B, repo: { full_name: REPO } },
+          labels: [],
         };
       }
       return { body };
