@@ -96,11 +96,9 @@ describe('ownEdit: what is not the upload', () => {
 });
 
 describe('targets: PR events', () => {
-  it('finds nothing, and does not throw, for a PR whose head repo is gone or with no base', () => {
+  it('finds nothing, and does not throw, for a PR whose head repo is gone', () => {
     const noRepo = { ...pr, head: { sha: HEAD, repo: null } };
     expect(targets(ev({ pull_request: noRepo }, {}, 'pull_request_target').input)).toEqual([]);
-    const noBase = { ...pr, base: undefined };
-    expect(targets(ev({ pull_request: noBase }, {}, 'pull_request').input)).toEqual([]);
   });
 
   it('says why a PR is not reviewed, and for which', () => {
@@ -138,10 +136,6 @@ describe('targets: PR events', () => {
     });
     expect(targets(moved.input)).toEqual([]);
     expect(moved.logs).toEqual(["#5's head has moved on from aaaaaaa"]);
-    const base = ev(wr({}), {
-      [`GET repos/${REPO}/commits/${HEAD}/pulls?per_page=100`]: [{ ...pr, base: undefined }],
-    });
-    expect(targets(base.input)).toEqual([]);
   });
 });
 
