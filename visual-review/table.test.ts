@@ -643,6 +643,34 @@ describe('pick, over the limit', () => {
     ]);
   });
 
+  it("takes a screen's dark phone with its dark desktop, largest screen first, however each row's own change compares", () => {
+    const rows = lines(
+      [
+        moved('v/a-dark-visual-webkit-linux.png', 0.9),
+        moved('v/a-dark-visual-phone-webkit-linux.png', 0.05),
+        moved('v/b-dark-visual-webkit-linux.png', 0.5),
+        moved('v/b-dark-visual-phone-webkit-linux.png', 0.45),
+        moved('v/c-dark-visual-webkit-linux.png', 0.6),
+        moved('v/c-dark-visual-phone-webkit-linux.png', 0.01),
+      ],
+      APPS.BoardGames,
+    );
+    const rowsOf = (limit: number) =>
+      [...new Set(pick(rows, limit).map((p) => p.file))].filter((f) => f.includes('-dark-'));
+    // Six pictures are two whole rows: the largest screen's phone, then its desktop.
+    expect(rowsOf(6)).toEqual([
+      'v/a-dark-visual-phone-webkit-linux.png',
+      'v/a-dark-visual-webkit-linux.png',
+    ]);
+    // Twelve are four: the next screen by its largest row is c, then its phone before its desktop.
+    expect(rowsOf(12)).toEqual([
+      'v/a-dark-visual-phone-webkit-linux.png',
+      'v/a-dark-visual-webkit-linux.png',
+      'v/c-dark-visual-phone-webkit-linux.png',
+      'v/c-dark-visual-webkit-linux.png',
+    ]);
+  });
+
   it('keeps no more than the limit, and cuts the row that crosses it to its first pictures', () => {
     const rows = lines(many(20), APPS.BoardGames);
     const picked = pick(rows);

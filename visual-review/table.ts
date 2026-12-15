@@ -34,7 +34,8 @@
 // command. pick() decides which, when they don't all fit (ci#209, ci#225):
 // whole rows (after or zoom, before, diff), a new phone shot up front first,
 // then the other new shots up front, the changed ones up front, then the
-// folded views, new before changed (rank), until one doesn't fit. A picture
+// folded views, new before changed (rank), the largest screen first and its phone before its
+// desktop within a rank (order), until one doesn't fit. A picture
 // left out says so in its cell; a screen left with none leaves the section,
 // and a sentence under the summary says how many pictures are not shown and
 // links the run holding the full set; each such screen says so on its own line. When they all
@@ -291,17 +292,34 @@ export function allPictures(rows: readonly Line[]): Picture[] {
 }
 
 /**
+ * How rows sort when the pictures don't all fit: by rank, then the largest screen first (a
+ * screen weighs as much as its heaviest row), then a screen's phone before its desktop. A
+ * screen's rows stay together, so a limit that falls inside one cuts its last view, never
+ * leaves a screen with a desktop picture and no phone one. Rows the order can't tell apart
+ * keep the order `lines` gave them.
+ */
+function order(rows: readonly Line[], front: ReadonlySet<Line>) {
+  const heaviest = new Map<string, number>();
+  for (const row of rows)
+    heaviest.set(screenOf(row), Math.max(heaviest.get(screenOf(row)) ?? 0, weight(row.change)));
+  return (a: Line, b: Line) =>
+    rank(a, front) - rank(b, front) ||
+    (heaviest.get(screenOf(b)) as number) - (heaviest.get(screenOf(a)) as number) ||
+    (screenOf(a) < screenOf(b) ? -1 : screenOf(a) > screenOf(b) ? 1 : 0) ||
+    ORDER.indexOf(view(a).size) - ORDER.indexOf(view(b).size);
+}
+
+/**
  * The pictures to upload, at most `limit`: allPictures' order when they all
- * fit; otherwise whole rows (after or zoom, before, diff) in rank's order,
- * largest change first within a rank, until one doesn't fit, which keeps as
- * many of its pictures as do.
+ * fit; otherwise whole rows (after or zoom, before, diff) in order()'s order,
+ * until one doesn't fit, which keeps as many of its pictures as do.
  */
 export function pick(rows: readonly Line[], limit: number = UPLOAD_LIMIT): Picture[] {
   const all = allPictures(rows);
   if (all.length <= limit) return all;
   const front = frontOf(rows);
   const out: Picture[] = [];
-  for (const row of [...rows].sort((a, b) => rank(a, front) - rank(b, front))) {
+  for (const row of [...rows].sort(order(rows, front))) {
     const own = allPictures([row]);
     if (out.length + own.length > limit) {
       out.push(...own.slice(0, limit - out.length));
