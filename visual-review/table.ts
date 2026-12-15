@@ -348,12 +348,15 @@ export function summary({
   count,
   base,
   repo,
+  onto = 'main',
   allMinor = false,
   kinds,
 }: {
   count: number;
   base: string;
   repo: string;
+  /** what the base commit is of: main, or the branch a stacked PR sits on */
+  onto?: string;
   allMinor?: boolean;
   kinds?: { added: number; modified: number; removed: number };
 }) {
@@ -367,7 +370,7 @@ export function summary({
     count === 0
       ? 'none'
       : `${count} screen${count === 1 ? '' : 's'} changed${split.length > 0 && !(kinds && kinds.modified === count) ? ` (${split.join(', ')})` : ''}${allMinor ? ', all minor edge differences' : ''}`;
-  return `Visual changes: ${what} · compared with main at [\`${base.slice(0, 7)}\`](https://github.com/${repo}/commit/${base})`;
+  return `Visual changes: ${what} · compared with ${onto} at [\`${base.slice(0, 7)}\`](https://github.com/${repo}/commit/${base})`;
 }
 
 /** The two tables' header rows. The screen's name is a line above its table, so no column holds it. */
@@ -419,6 +422,7 @@ export function renderTable({
   links,
   base,
   repo,
+  onto,
   minor,
   omitted = 0,
   left = [],
@@ -429,6 +433,7 @@ export function renderTable({
   links: Map<string, string>;
   base: string;
   repo: string;
+  onto?: string;
   minor: number;
   omitted?: number;
   left?: readonly string[];
@@ -532,6 +537,7 @@ export function renderTable({
       count: count + omitted,
       base,
       repo,
+      onto,
       allMinor,
       kinds: omitted === 0 ? kinds : undefined,
     }),

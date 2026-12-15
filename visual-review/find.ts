@@ -19,6 +19,9 @@
 //     and slots is the attach job's upload (ci#144) and calls for nothing
 //     (ownEdit): otherwise each upload would start a review of its own.
 //
+// A PR stacked on another PR's branch is reviewed as any other: review.ts
+// compares it with the finished shots of the branch below it.
+//
 // A mockup's target carries its issue's number, read from its shots'
 // manifest, so the attach job's concurrency group (keyed on the number) is
 // known when the job starts. It runs main's code and reads the event, the
@@ -56,7 +59,6 @@ export type Pull = {
   number: number;
   state: string;
   head: { sha: string; repo: { full_name: string } | null };
-  base?: { ref: string };
 };
 
 /**
@@ -116,8 +118,8 @@ export function latestRun(api: Api, repo: string, workflow: string, sha: string)
   const got = api(
     'GET',
     `repos/${repo}/actions/workflows/${workflow}/runs?event=pull_request&head_sha=${sha}&status=completed&per_page=10`,
-  ) as { workflow_runs?: Run[] };
-  return newest(got.workflow_runs ?? [])?.id ?? null;
+  ) as { workflow_runs: Run[] };
+  return newest(got.workflow_runs)?.id ?? null;
 }
 
 /**
@@ -181,7 +183,7 @@ export function targets({
 
   if (name === 'pull_request_target' || name === 'pull_request') {
     const pr = payload.pull_request as Pull;
-    if (pr.state !== 'open' || pr.head.repo?.full_name !== repo || pr.base?.ref !== main) return [];
+    if (pr.state !== 'open' || pr.head.repo?.full_name !== repo) return [];
     if (ownEdit(payload)) {
       log(`#${pr.number}: only visual review's own block changed: nothing to review`);
       return [];
@@ -197,8 +199,6 @@ export function targets({
       log(found.why);
       return [];
     }
-    // A PR into another branch has no main shots to compare with.
-    if (found.pull.base?.ref !== main) return [];
     // Other than the screenshot workflow, only the GIF bot's finished run
     // changes a PR's pictures: the PR's other workflows (the description and
     // revision checks, named PR as the GIF bot is) call for nothing.

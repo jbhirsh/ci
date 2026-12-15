@@ -288,17 +288,16 @@ describe('targets', () => {
     ).toEqual([]);
   });
 
-  it('skips a PR into another branch', () => {
+  it('reviews a PR stacked on another branch: its table compares with main', () => {
     const into = (ref: string) => ({
       number: 5,
       state: 'open',
       head: { sha: HEAD, repo: own },
       base: { ref },
     });
-    expect(targets(event(wr({}), { [pulls]: [into('release')] }))).toEqual([]);
-    expect(targets(event({ pull_request: into('release') }, {}, 'pull_request_target'))).toEqual(
-      [],
-    );
+    expect(targets(event(wr({}), { [pulls]: [into('release')] }))).toEqual([
+      { kind: 'pr', number: 5, run: 11 },
+    ]);
   });
 
   it('ignores runs elsewhere, and refuses an event it was not made for', () => {
@@ -428,13 +427,15 @@ describe('downloadShots and mockupIssue', () => {
 
 describe('latestRun', () => {
   it('is null with no finished run', () => {
-    expect(latestRun(api({ [runs(HEAD)]: {} }), REPO, 'visual.yml', HEAD)).toBeNull();
+    expect(
+      latestRun(api({ [runs(HEAD)]: { workflow_runs: [] } }), REPO, 'visual.yml', HEAD),
+    ).toBeNull();
   });
 });
 
 describe('main', () => {
   it("reads the event and the app's settings, and writes the matrix", async () => {
-    const { mkdirSync, mkdtempSync, writeFileSync } = await import('node:fs');
+    const { mkdirSync, mkdtempSync, readFileSync, writeFileSync } = await import('node:fs');
     const { tmpdir } = await import('node:os');
     const path = await import('node:path');
     const { main } = await import('./find.ts');
@@ -458,6 +459,50 @@ describe('main', () => {
           }),
         ),
       ).toEqual([]);
+      // The matrix goes to the step's outputs, and a repo and default branch of the
+      // job's own are used, not main's or none.
+      const outputs = path.join(root, 'outputs');
+      process.env.GITHUB_OUTPUT = outputs;
+      writeFileSync(file, JSON.stringify(wr({ event: 'workflow_dispatch', head_branch: 'trunk' })));
+      const seen: string[] = [];
+      const spy = (routes: Record<string, unknown>) => (method: string, route: string) => {
+        seen.push(route);
+        return api(routes)(method, route);
+      };
+      expect(
+        main(
+          {
+            GITHUB_EVENT_PATH: file,
+            GITHUB_EVENT_NAME: 'workflow_run',
+            GITHUB_REPOSITORY: REPO,
+            DEFAULT_BRANCH: 'trunk',
+          },
+          spy({
+            [`GET repos/${REPO}/actions/runs/11/artifacts?name=visual-shots&per_page=100&page=1`]: {
+              artifacts: [],
+            },
+          }),
+        ),
+      ).toEqual([]);
+      expect(seen).toEqual([
+        `repos/${REPO}/actions/runs/11/artifacts?name=visual-shots&per_page=100&page=1`,
+      ]);
+      writeFileSync(file, JSON.stringify(wr({})));
+      const found = main(
+        { GITHUB_EVENT_PATH: file, GITHUB_EVENT_NAME: 'workflow_run', GITHUB_REPOSITORY: REPO },
+        api({
+          [pulls]: [
+            { number: 5, state: 'open', head: { sha: HEAD, repo: own }, base: { ref: 'main' } },
+          ],
+        }),
+      );
+      expect(found).toEqual([{ kind: 'pr', number: 5, run: 11 }]);
+      const written = readFileSync(outputs, 'utf8');
+      expect(written).toMatch(/targets<<(\S+)\n\[\]\n\1\nany<<(\S+)\nfalse\n\2\n/);
+      expect(written).toMatch(
+        /targets<<(\S+)\n\[\{"kind":"pr","number":5,"run":11\}\]\n\1\nany<<(\S+)\ntrue\n\2\n/,
+      );
+      delete process.env.GITHUB_OUTPUT;
       process.env.APP_ROOT = tmpdir();
       expect(() => main({}, api({}))).toThrow(/no visual-review key/);
     } finally {
