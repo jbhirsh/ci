@@ -125,7 +125,7 @@ esac
     expect(log).toHaveBeenCalledWith('#208: turning auto-merge on');
     const calls = readFileSync(app.calls, 'utf8').trim().split('\n');
     expect(calls).toContain(
-      'actions|pr view 208 --repo jbhirsh/sift --json state,author,headRefName,autoMergeRequest,headRefOid',
+      'actions|pr view 208 --repo jbhirsh/sift --json state,author,headRefName,autoMergeRequest,headRefOid,isDraft,labels,isCrossRepository',
     );
     expect(calls).toContain('bot|pr merge 208 --repo jbhirsh/sift --auto --rebase');
   });

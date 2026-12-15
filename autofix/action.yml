@@ -106,7 +106,7 @@ inputs:
     description: >-
       The app's BOT_PR_TOKEN, a fine-grained token on the app with Contents
       and Pull requests read and write (the push, the fixer's comment,
-      resolving threads, a Dependabot npm bump's auto-merge, so its merge
+      resolving threads, a Dependabot npm bump's or an audit fix's auto-merge, its review label and ready mark, so its merge
       starts main's workflows) and Actions read (the failed runs' logs),
       which the fixer pushes with and runs gh with (sdk.ts). Pushes by it start the
       PR's workflows, as the Claude app's did. No Workflows permission: it
@@ -159,8 +159,12 @@ runs:
         NUMBER=$(echo "$PR_JSON" | jq -r '.number')
         # Bots' PRs only (Dependabot today). A bot can't answer a review
         # or fix its own build, so autofix does it; a person's PR is
-        # theirs to change.
-        if [ "$(echo "$PR_JSON" | jq -r '.user.type')" != "Bot" ]; then
+        # theirs to change. The weekly audit's autofix PRs (ci#307) are the
+        # other: the publisher opens them with the owner's token, so they
+        # show a person as author, but they are the bot's work, marked by
+        # their branch and its `autofix-<check>` label (lib/autofix-pr.ts).
+        AUTOFIX=$(echo "$PR_JSON" | jq -r '(.head.ref | startswith("autofix/")) and ([.labels[].name | startswith("autofix-")] | any)')
+        if [ "$(echo "$PR_JSON" | jq -r '.user.type')" != "Bot" ] && [ "$AUTOFIX" != "true" ]; then
           echo "PR #$NUMBER was opened by a person — leaving it to its author"
           exit 0
         fi
@@ -175,7 +179,9 @@ runs:
           echo "skip=false" >> "$GITHUB_OUTPUT"
         fi
 
-    # Dependabot's npm bumps merge themselves once the branch rule is
+    # Dependabot's npm bumps, and the weekly audit's fix PRs (opened as drafts,
+    # which enable.ts marks ready once their checks and a review pass), merge
+    # themselves once the branch rule is
     # satisfied: auto-merge goes on here, the first time a check on the PR
     # completes, rather than in a workflow on the PR, whose job would show
     # as a skipped check on every other PR. Once per PR, and before the
@@ -184,13 +190,13 @@ runs:
     # neither step failing (auto-merge off in the repo's settings, an API
     # error) stops the fixers below.
     - uses: actions/setup-node@v7
-      if: startsWith(steps.pr.outputs.branch, 'dependabot/npm_and_yarn/')
+      if: startsWith(steps.pr.outputs.branch, 'dependabot/npm_and_yarn/') || startsWith(steps.pr.outputs.branch, 'autofix/')
       continue-on-error: true
       with:
         node-version: 24
 
-    - name: Turn on auto-merge for a Dependabot npm bump
-      if: startsWith(steps.pr.outputs.branch, 'dependabot/npm_and_yarn/')
+    - name: Turn on auto-merge for a Dependabot npm bump or an audit fix
+      if: startsWith(steps.pr.outputs.branch, 'dependabot/npm_and_yarn/') || startsWith(steps.pr.outputs.branch, 'autofix/')
       continue-on-error: true
       shell: bash
       env:
@@ -272,7 +278,9 @@ runs:
             echo "A Dependabot blocked-* group — red until another package catches up, leaving its checks"
             exit 0 ;;
           dependabot/npm_and_yarn/*) ;;
-          *) echo "Not an npm bump — leaving it"; exit 0 ;;
+          # The weekly audit's fix PR (ci#307): its own change broke the check.
+          autofix/*) ;;
+          *) echo "Not an npm bump or an audit fix — leaving it"; exit 0 ;;
         esac
         # Only the PR's current head; a newer push gets its own runs.
         CURRENT=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '.head.sha')
