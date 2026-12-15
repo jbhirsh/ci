@@ -36,7 +36,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { setOutput } from '../../lib/actions.ts';
+import { setOutput, summary } from '../../lib/actions.ts';
 import { appRoot } from '../../lib/app.ts';
 import { isMain } from '../../lib/entry.ts';
 import type { Fetch } from '../../review/github.ts';
@@ -383,7 +383,8 @@ function readOrNull(file: string): string | null {
 
 /**
  * The CLI, minus process handling. Returns the step outputs: the main
- * item's url (empty for a comment) and kind.
+ * item's url (empty for a comment) and kind, and the job summary's Markdown
+ * (`summary`, which writeOutputs writes to the job summary, not an output).
  */
 export async function main(
   command: string | undefined,
@@ -449,6 +450,9 @@ export async function main(
     }
   }
   let first: Record<string, string> = prUrl ? { url: prUrl, kind: 'pr' } : {};
+  const did: string[] = [];
+  const opened = actions.find((a) => a.kind === 'pr');
+  if (prUrl && opened) did.push(`Opened a draft PR: [${opened.title}](${prUrl})`);
   for (const action of actions) {
     if (action.kind === 'pr') continue;
     // Only a PR that was opened leaves afterPr actions: a refused one replaced them.
@@ -456,9 +460,16 @@ export async function main(
       ? `Claude's fix for the rest is in ${prUrl}.\n\n${action.body}`
       : action.body;
     if (action.kind === 'comment') {
-      await api(fetchImpl, token, 'POST', `/repos/${repo}/issues/${action.number}/comments`, {
-        body,
-      });
+      const made = (await api(
+        fetchImpl,
+        token,
+        'POST',
+        `/repos/${repo}/issues/${action.number}/comments`,
+        { body },
+      )) as { html_url?: string } | null;
+      did.push(
+        `Commented on [#${action.number}](${made?.html_url ?? `${env.GITHUB_SERVER_URL || 'https://github.com'}/${repo}/issues/${action.number}`})`,
+      );
       if (!first.kind) first = { url: '', kind: 'comment' };
     } else {
       const made = (await api(fetchImpl, token, 'POST', `/repos/${repo}/issues`, {
@@ -466,10 +477,16 @@ export async function main(
         body,
         labels: [label],
       })) as { html_url: string };
+      did.push(`Opened an issue: [${action.title}](${made.html_url})`);
       if (!first.kind) first = { url: made.html_url, kind: 'issue' };
     }
   }
-  return first;
+  return { ...first, summary: summaryOf(name, did) };
+}
+
+/** The job summary: what this pass of the `name` check published, linked. */
+export function summaryOf(name: string, did: string[]): string {
+  return `## Autofix: ${name}\n\n${did.map((line) => `- ${line}`).join('\n')}\n`;
 }
 
 /** The issue (or comment) for a patch whose staged files were refused. */
@@ -530,8 +547,11 @@ export function writeOutputs(
   outputs: Record<string, string>,
   set: (name: string, value: string) => void = setOutput,
   log: (line: string) => void = console.log,
+  note: (markdown: string) => void = summary,
 ): void {
-  for (const [k, v] of Object.entries(outputs)) set(k, v);
+  const { summary: text, ...rest } = outputs;
+  if (text) note(text);
+  for (const [k, v] of Object.entries(rest)) set(k, v);
   if (outputs.url) log(`Published: ${outputs.url}`);
 }
 

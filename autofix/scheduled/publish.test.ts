@@ -88,6 +88,21 @@ describe('writeOutputs', () => {
     );
     expect(log).toHaveLength(1);
   });
+  it('writes the summary to the job summary, never as an output', () => {
+    const set: string[][] = [];
+    const notes: string[] = [];
+    writeOutputs(
+      { url: '', kind: 'comment', summary: '## S\n' },
+      (k, v) => set.push([k, v]),
+      () => {},
+      (m) => notes.push(m),
+    );
+    expect(notes).toEqual(['## S\n']);
+    expect(set).toEqual([
+      ['url', ''],
+      ['kind', 'comment'],
+    ]);
+  });
 });
 
 describe('excerpt', () => {
@@ -379,7 +394,10 @@ describe('main', () => {
       fetchImpl,
       root: '/x',
     });
-    expect(out).toEqual({ url: '', kind: 'comment' });
+    expect(out).toMatchObject({ url: '', kind: 'comment' });
+    expect(out.summary).toBe(
+      '## Autofix: instagram\n\n- Commented on [#5](https://github.com/jbhirsh/app/issues/5)\n',
+    );
     expect(calls[0].body).toContain('R');
   });
 
@@ -397,7 +415,8 @@ describe('main', () => {
       fetchImpl,
       root: '/x',
     });
-    expect(out).toEqual({ url: 'https://i/1', kind: 'issue' });
+    expect(out).toMatchObject({ url: 'https://i/1', kind: 'issue' });
+    expect(out.summary).toBe('## Autofix: instagram\n\n- Opened an issue: [Down](https://i/1)\n');
     const made = JSON.parse(calls[2].body ?? '{}');
     expect(made).toMatchObject({ title: 'Down', labels: ['instagram-canary'] });
     expect(made.body).toMatch(/^X\n/);
@@ -424,7 +443,10 @@ describe('main', () => {
         return args[0] === 'diff' ? ':100644 100644 a b M\0api/_instagram.ts\0' : '';
       },
     });
-    expect(out).toEqual({ url: 'https://p/9', kind: 'pr' });
+    expect(out).toMatchObject({ url: 'https://p/9', kind: 'pr' });
+    expect(out.summary).toBe(
+      '## Autofix: instagram\n\n- Opened a draft PR: [Fix it](https://p/9)\n',
+    );
     expect(ran[0]).toEqual(['switch', '-c', 'autofix/instagram-77']);
     expect(ran[1]).toEqual(['apply', '--index', '--', path.join(d, 'fix.patch')]);
     expect(ran[4].at(-1)).toBe('HEAD:refs/heads/autofix/instagram-77');
@@ -459,7 +481,7 @@ describe('main', () => {
           : '';
       },
     });
-    expect(out).toEqual({ url: 'https://i/2', kind: 'issue' });
+    expect(out).toMatchObject({ url: 'https://i/2', kind: 'issue' });
     expect(ran.at(-1)).toEqual(['reset', '--hard', 'HEAD']);
     const body = String(JSON.parse(calls.at(-1)?.body ?? '{}').body);
     expect(body).toContain('- `api/_instagram.link.ts`\n- `.github/w.yml`');
@@ -487,7 +509,7 @@ describe('main', () => {
     });
     expect(
       await main('publish', env({ DIR: dir({ 'findings.md': '# X' }) }), { fetchImpl, root: '/x' }),
-    ).toEqual({ url: '', kind: 'comment' });
+    ).toMatchObject({ url: '', kind: 'comment' });
   });
 
   it('with a tracking issue, counts only an open PR and comments on the issue', async () => {
@@ -516,7 +538,7 @@ describe('main', () => {
       env({ ISSUE: '3', ISSUE_LABEL: 'weekly-audit', DIR: dir({ 'findings.md': '# Left\n\nY' }) }),
       { fetchImpl, root: '/x' },
     );
-    expect(out).toEqual({ url: '', kind: 'comment' });
+    expect(out).toMatchObject({ url: '', kind: 'comment' });
     expect(calls.at(-1)?.body).toContain('## Left');
   });
 
@@ -595,7 +617,7 @@ describe('main', () => {
         },
       },
     );
-    expect(out).toEqual({ url: 'https://i/7', kind: 'issue' });
+    expect(out).toMatchObject({ url: 'https://i/7', kind: 'issue' });
     expect(JSON.parse(calls.at(-1)?.body ?? '{}').title).toBe('Instagram canary failed');
   });
 
@@ -626,7 +648,7 @@ describe('main', () => {
         git: (...args) => (args[0] === 'diff' ? ':100644 100644 a b M\0api/_instagram.ts\0' : ''),
       },
     );
-    expect(out).toEqual({ url: 'https://p/9', kind: 'pr' });
+    expect(out).toMatchObject({ url: 'https://p/9', kind: 'pr' });
     const body = (url: string) => JSON.parse(calls.find((c) => c.url === url)?.body ?? '{}');
     expect(body(`${API}/repos/jbhirsh/app/labels`)).toEqual({
       name: 'instagram-canary',
@@ -665,7 +687,7 @@ describe('main', () => {
       fetchImpl,
       root: app,
     });
-    expect(out).toEqual({ url: 'https://p/9', kind: 'pr' });
+    expect(out).toMatchObject({ url: 'https://p/9', kind: 'pr' });
     expect(git(origin, 'show', 'autofix/instagram-77:api/_instagram.ts')).toBe('b\n');
   });
 
@@ -702,7 +724,7 @@ describe('main', () => {
         git: (...args) => (args[0] === 'diff' ? ':100644 100644 a b M\0api/_instagram.ts\0' : ''),
       },
     );
-    expect(out).toEqual({ url: 'https://p/9', kind: 'pr' });
+    expect(out).toMatchObject({ url: 'https://p/9', kind: 'pr' });
     const pr = JSON.parse(calls.find((c) => c.url.endsWith('/pulls'))?.body ?? '{}');
     expect(pr.body).toContain('ok 3');
     const issue = JSON.parse(calls.at(-1)?.body ?? '{}');
@@ -726,7 +748,7 @@ describe('main', () => {
         }),
         { fetchImpl: noRecheck, root: '/x', git: () => '' },
       ),
-    ).toEqual({ url: 'https://i/6', kind: 'issue' });
+    ).toMatchObject({ url: 'https://i/6', kind: 'issue' });
   });
 
   it('throws on an API error and a bad command', async () => {
