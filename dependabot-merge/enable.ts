@@ -1,4 +1,8 @@
-// Turns on auto-merge (rebase) for a Dependabot npm PR, once. It runs where
+// Turns on auto-merge (rebase) for a Dependabot npm PR, once; and for the weekly
+// audit's autofix PRs (ci#307, lib/autofix-pr.ts), which are opened as drafts by the
+// owner's token: a draft is first held until its checks pass, asked for a Claude Review
+// (the `claude-review` label, off then on, as a push to a draft skips the review) and, once
+// that passed, marked ready; then the same wait for `Visual changes` and the same auto-merge. It runs where
 // a PR's checks finish, never as a check on the PR, so PRs list no "Enable
 // auto-merge" row: in the apps it's a step of autofix (../autofix/
 // action.yml), which runs whenever a check on a bot's PR completes; here,
@@ -34,6 +38,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { summary } from '../lib/actions.ts';
+import { isAutofixPr } from '../lib/autofix-pr.ts';
 import { isMain } from '../lib/entry.ts';
 
 export type Gh = (args: string[]) => string;
@@ -49,7 +54,24 @@ export type Pr = {
   autoMergeRequest: unknown;
   /** the head commit */
   headRefOid?: string;
+  isDraft?: boolean;
+  labels?: { name: string }[];
+  /** whether the head is in another repository (a fork) */
+  isCrossRepository?: boolean;
 };
+
+/**
+ * Whether this is a PR of the weekly audit's autofix (lib/autofix-pr.ts), which the
+ * publisher opens with the owner's token, so its author is a person.
+ */
+export function isAutofix(pr: Pr, repo: string): boolean {
+  return isAutofixPr({
+    headRef: pr.headRefName,
+    labels: pr.labels?.map((l) => l.name),
+    headRepo: pr.isCrossRepository ? '' : repo,
+    repo,
+  });
+}
 
 /**
  * BOT_PR_TOKEN couldn't turn auto-merge on: a refusal the owner fixes in
@@ -85,18 +107,23 @@ const NO_VISUAL_CHANGE = ['No visual changes', 'No screens taken'];
  * @param visual in an app with visual review, the
  *   `Visual changes` description on the head (null: none yet); undefined
  *   in an app without it
+ * @param autofix the PR is the audit's autofix (isAutofix): it is let through in place
+ *   of Dependabot's author and npm-branch tests
  */
 export function decide(
   pr: Pr,
   events: string[],
   visual?: string | null,
+  autofix = false,
 ): { enable: boolean; reason: string } {
   if (pr.state !== 'OPEN') return { enable: false, reason: 'the PR is not open' };
-  if (!/^(app\/)?dependabot(\[bot\])?$/.test(pr.author.login)) {
-    return { enable: false, reason: 'not a Dependabot PR' };
-  }
-  if (!pr.headRefName.startsWith(NPM_BRANCH)) {
-    return { enable: false, reason: 'not an npm bump (those are merged by hand)' };
+  if (!autofix) {
+    if (!/^(app\/)?dependabot(\[bot\])?$/.test(pr.author.login)) {
+      return { enable: false, reason: 'not a Dependabot PR' };
+    }
+    if (!pr.headRefName.startsWith(NPM_BRANCH)) {
+      return { enable: false, reason: 'not an npm bump (those are merged by hand)' };
+    }
   }
   if (pr.autoMergeRequest) return { enable: false, reason: 'auto-merge is already on' };
   // The timeline names the method: a rebase is auto_rebase_enabled.
@@ -146,6 +173,117 @@ function visualStatus(repo: string, sha: string, gh: Gh) {
     '[.[] | select(.context == "Visual changes" and .creator.login == "github-actions[bot]")][0].description // ""',
   ]).trim();
   return found || null;
+}
+
+/** The label that makes Claude Review review a draft (it skips drafts until then). */
+export const REVIEW_LABEL = 'claude-review';
+
+/** The review's check name, and the checks the CI fixer never acts on (autofix/action.yml). */
+const REVIEW_CHECK = 'Claude Review';
+const FIXER_IGNORES = [REVIEW_CHECK, 'Description Check', 'PR description'];
+
+export type CheckRun = {
+  name: string;
+  status: string;
+  conclusion: string | null;
+  started_at: string | null;
+};
+
+/** What the audit's draft PR is waiting on before it is marked ready. */
+export type DraftStep =
+  | { step: 'wait'; reason: string }
+  | { step: 'label'; reason: string }
+  | { step: 'ready'; reason: string };
+
+/** The latest run of each check on the head: an earlier one a push superseded no longer counts. */
+export function latestRuns(runs: CheckRun[]): CheckRun[] {
+  const latest = new Map<string, CheckRun>();
+  for (const run of runs) {
+    const seen = latest.get(run.name);
+    const later = (run.started_at ?? '') > (seen?.started_at ?? '');
+    // Started together: the one that isn't a success, so the order the API gave them in can't hide a failure.
+    const tie = (run.started_at ?? '') === (seen?.started_at ?? '') && run.conclusion !== 'success';
+    if (!seen || later || tie) latest.set(run.name, run);
+  }
+  return [...latest.values()];
+}
+
+/**
+ * What a draft autofix PR needs next, so that it is ready for review only once everything a
+ * draft runs has passed (the shared rules' order): the checks, then Claude Review, which runs
+ * on a draft only once labelled, and then it is marked ready.
+ *
+ * @param runs every check run on the head
+ * @param labelledAt when `claude-review` was last put on, null if it never was
+ */
+export function draftStep(runs: CheckRun[], labelledAt: string | null): DraftStep {
+  const latest = latestRuns(runs);
+  // Before the other workflows have started their runs there is nothing to judge (and the
+  // review would be asked for, and paid for, too early).
+  if (!latest.some((r) => r.name !== REVIEW_CHECK)) {
+    return { step: 'wait', reason: 'no check has started yet' };
+  }
+  const pending = latest.filter((r) => r.status !== 'completed').map((r) => r.name);
+  if (pending.length)
+    return { step: 'wait', reason: `checks still running: ${pending.join(', ')}` };
+  // What the CI fixer acts on (autofix/action.yml's FAILED): the others it leaves, and a draft must not wait on them for ever.
+  const failed = latest
+    .filter(
+      (r) =>
+        ['failure', 'timed_out', 'startup_failure'].includes(r.conclusion ?? '') &&
+        !FIXER_IGNORES.includes(r.name),
+    )
+    .map((r) => r.name);
+  if (failed.length) {
+    return {
+      step: 'wait',
+      reason: `checks failed: ${failed.join(', ')} (the CI fixer takes them)`,
+    };
+  }
+  if (!labelledAt)
+    return { step: 'label', reason: `asking for Claude Review with ${REVIEW_LABEL}` };
+  const review = latest.find((r) => r.name === REVIEW_CHECK);
+  if (!review || (review.started_at ?? '') < labelledAt) {
+    return { step: 'wait', reason: 'waiting for the Claude Review the label asked for' };
+  }
+  // A push to a draft skips the review and leaves the label on, which then starts nothing:
+  // the label goes on again, for this head.
+  if (review.conclusion === 'skipped') {
+    return {
+      step: 'label',
+      reason: `the review skipped this head: asking again with ${REVIEW_LABEL}`,
+    };
+  }
+  return { step: 'ready', reason: 'every draft check and the review passed' };
+}
+
+/**
+ * The checks on a commit and when the review label was last put on the PR.
+ */
+function draftFacts(repo: string, number: string, sha: string, gh: Gh) {
+  const runs = gh([
+    'api',
+    `repos/${repo}/commits/${sha}/check-runs`,
+    '--paginate',
+    '--jq',
+    '.check_runs[] | {name, status, conclusion, started_at}',
+  ])
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line) as CheckRun);
+  // One line for each page of the timeline (the page's last time, or nothing): the last is the latest.
+  const labelledAt =
+    gh([
+      'api',
+      `repos/${repo}/issues/${number}/timeline`,
+      '--paginate',
+      '--jq',
+      `[.[] | select(.event == "labeled" and .label.name == "${REVIEW_LABEL}") | .created_at] | last // empty`,
+    ])
+      .trim()
+      .split('\n')
+      .at(-1) || null;
+  return { runs, labelledAt };
 }
 
 /**
@@ -245,9 +383,40 @@ export function enable(
       '--repo',
       repo,
       '--json',
-      'state,author,headRefName,autoMergeRequest,headRefOid',
+      'state,author,headRefName,autoMergeRequest,headRefOid,isDraft,labels,isCrossRepository',
     ]),
-  );
+  ) as Pr;
+  const autofix = isAutofix(pr, repo);
+  if (autofix && pr.isDraft && pr.headRefOid) {
+    const facts = draftFacts(repo, number, pr.headRefOid, gh);
+    const next = draftStep(facts.runs, facts.labelledAt);
+    if (next.step === 'wait') return `#${number}: ${next.reason}`;
+    if (!merge) {
+      // The Actions token's label and ready mark start no workflow, so the review would never run.
+      throw new MergeTokenError(
+        `${repo}#${number}: an audit fix PR needs BOT_PR_TOKEN to ask for its review and to be marked ready (the Actions token starts no workflow)`,
+      );
+    }
+    if (next.step === 'label') {
+      // Off, then on: the label stays on a PR across pushes, and only putting it on starts a review.
+      try {
+        merge(['api', '-X', 'DELETE', `repos/${repo}/issues/${number}/labels/${REVIEW_LABEL}`]);
+      } catch {
+        // it wasn't on
+      }
+      merge([
+        'api',
+        '-X',
+        'POST',
+        `repos/${repo}/issues/${number}/labels`,
+        '-f',
+        `labels[]=${REVIEW_LABEL}`,
+      ]);
+      return `#${number}: ${next.reason}`;
+    }
+    // A draft can't auto-merge; the ready mark starts the checks a draft skips.
+    merge(['pr', 'ready', number, '--repo', repo]);
+  }
   const events = gh([
     'api',
     `repos/${repo}/issues/${number}/timeline`,
@@ -256,7 +425,7 @@ export function enable(
     '.[].event',
   ]).split('\n');
   const visual = pr.headRefOid ? visualStatus(repo, pr.headRefOid, gh) : undefined;
-  const { enable: on, reason } = decide(pr, events, visual);
+  const { enable: on, reason } = decide(pr, events, visual, autofix);
   if (on && turnOn(repo, number, { gh, merge, warn })) {
     return `#${number}: already clean, merged now`;
   }
