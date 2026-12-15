@@ -463,10 +463,19 @@ describe('revisions', () => {
     ['closed', { state: 'closed' }],
     ['Dependabot’s', { author: 'dependabot[bot]' }],
     ['a bot/ branch', { headRef: 'bot/refresh' }],
+    [
+      'an autofix/ branch with the audit’s label',
+      { headRef: 'autofix/audit-knip-1', labels: ['autofix-audit-knip'] },
+    ],
   ])('leaves a %s PR alone', (_name, pull) => {
     const f = fake({ pull });
     expect(run(f)).toBe(false);
     expect(f.writes).toEqual([]);
+  });
+
+  it('does not take a person’s autofix/ branch with no label for the audit’s', () => {
+    const f = fake({ pull: { headRef: 'autofix/x', labels: [] } });
+    expect(run(f)).toBe(true);
   });
 
   it('leaves a description with no pair alone when no push moved the head, and warns about a torn one', () => {
@@ -609,6 +618,7 @@ describe('gitHubIo', () => {
             state: 'open',
             user: { login: 'me' },
             head: { ref: 'f', sha: A, repo: { full_name: REPO } },
+            labels: [],
           },
           [`repos/${REPO}/issues/5`]: { body: null },
         },
@@ -625,6 +635,7 @@ describe('gitHubIo', () => {
       headRef: 'f',
       headSha: A,
       headRepo: REPO,
+      labels: [],
     });
     expect(io.body()).toBe('');
     expect(io.commits()).toEqual([
@@ -649,6 +660,7 @@ describe('gitHubIo', () => {
           state: 'open',
           user: null,
           head: { ref: 'f', sha: A, repo: null },
+          labels: [],
         },
       }),
       repo: REPO,

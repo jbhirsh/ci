@@ -19,7 +19,7 @@
 //
 // What it writes, and when:
 //   - nothing for a PR with one head, a closed PR, Dependabot's, or one from a
-//     `bot/` branch; and nothing for a PR whose description has a torn or
+//     `bot/` or `autofix/` branch (the audit's: nobody fills its rows in, ci#307); and nothing for a PR whose description has a torn or
 //     repeated pair of revisions markers (a warning says so);
 //   - the empty pair itself, when a push has moved the head and the
 //     description has no revisions marker at all (an author or a tool
@@ -66,6 +66,7 @@ import {
 } from './revisions.ts';
 import type { Api } from '../lib/comment.ts';
 import type { Table, TimelineEvent } from './revisions.ts';
+import { isAutofixPr } from '../lib/autofix-pr.ts';
 import { isMain } from '../lib/entry.ts';
 
 /** How many times the row is worked out again because the description moved under it. */
@@ -79,6 +80,8 @@ export type Pull = {
   headSha: string;
   /** `owner/name` of the head's repository */
   headRepo: string;
+  /** the label names (none where a caller has no need of them) */
+  labels?: string[];
 };
 
 export type Commit = {
@@ -137,6 +140,7 @@ export function gitHubIo({
         state: string;
         user: { login: string } | null;
         head: { ref: string; sha: string; repo: { full_name: string } | null };
+        labels: { name: string }[];
       };
       return {
         state: p.state,
@@ -144,6 +148,7 @@ export function gitHubIo({
         headRef: p.head.ref,
         headSha: p.head.sha,
         headRepo: p.head.repo?.full_name ?? '',
+        labels: p.labels.map((l) => l.name),
       };
     },
     body: () => String((api('GET', issue) as { body?: string | null }).body ?? ''),
@@ -399,7 +404,8 @@ export function revisions(
   if (
     pull.state !== 'open' ||
     pull.author === 'dependabot[bot]' ||
-    pull.headRef.startsWith('bot/')
+    pull.headRef.startsWith('bot/') ||
+    isAutofixPr({ headRef: pull.headRef, labels: pull.labels, headRepo: pull.headRepo, repo })
   ) {
     return false;
   }
