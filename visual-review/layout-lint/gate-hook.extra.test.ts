@@ -1,12 +1,13 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { capture } from './capture.ts';
 import type { Gate } from './gate.ts';
 import { readGate, stamp, writeGate } from './gate.ts';
 import { logLine, verdict } from './gate-hook.ts';
 import { pageStampOf } from './page-lint.ts';
+import { hashOf, recordStamp } from './stamps.ts';
 import { lintState } from './state.ts';
 
 const grab = (async () => ({
@@ -70,6 +71,10 @@ describe('what the hook leaves alone', () => {
   });
 });
 
+beforeEach(() => {
+  process.env.LAYOUT_LINT_STAMPS = mkdtempSync(path.join(tmpdir(), 'stamps-'));
+});
+
 describe('a page with no marker', () => {
   it('is sent back when only a gate sits beside it, or only lint results', async () => {
     const onlyGate = await page(false);
@@ -91,6 +96,9 @@ describe('a page with no marker', () => {
     rmSync(path.join(dir, 'gate.json'));
     for (const f of readdirSync(dir)) if (f.endsWith('-lint.json')) rmSync(path.join(dir, f));
     writeFileSync(path.join(dir, '-lint.json.bak'), '{}');
+    // it is a plain page, so only a lint of its bytes lets it through
+    expect(verdict(publish(file)).log).toMatch(/blocked the page was never linted/);
+    recordStamp(hashOf(readFileSync(file)), true);
     expect(verdict(publish(file)).code).toBe(0);
   });
 

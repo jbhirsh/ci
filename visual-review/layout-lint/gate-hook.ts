@@ -9,7 +9,8 @@
 //     the hook needs the `gate.json` beside it to name that page, its passes to be clean and
 //     current (gate.ts), and its round to be above the round it was last published in;
 //   - a page with no marker but a gate or lint results beside it is a hand-made review page, and is
-//     sent back to the generator. A page with neither is not a review page and is left alone.
+//     sent back to the generator. A page with neither is not a review page, but it still has to have been
+//     linted: `check-page` records a clean page's fingerprint (stamps.ts) and the hook holds back any other.
 //
 // Every publish and every block is appended to `/mnt/project-files/logs/artifact-publishes.log`
 // (override: LAYOUT_LINT_PUBLISH_LOG), and a log that can't be written never blocks. Like the push
@@ -19,6 +20,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from
 import path from 'node:path';
 import { markPublished, problems, readGate } from './gate.ts';
 import { pageStampOf } from './page-lint.ts';
+import { hashOf, stampOf } from './stamps.ts';
 import { isMain } from '../../lib/entry.ts';
 
 const MARKER = /<meta\s+name="layout-lint-review"\s+content="([\w-]+)"/;
@@ -48,8 +50,9 @@ function publishedPage(
       : undefined;
     return typeof index?.path === 'string' ? index.path : null;
   }
-  // what is not text has no marker, so it is let through like any other page
-  if (/^mcp__.*artifacts__publish_version$/.test(tool)) return { content: `${t.content}` };
+  // what is not text is no page to lint, so it is let through
+  if (/^mcp__.*artifacts__publish_version$/.test(tool))
+    return typeof t.content === 'string' ? { content: t.content } : null;
   return null;
 }
 
@@ -66,7 +69,7 @@ export function verdict(input: string): Verdict {
   if (typeof target !== 'string') {
     // `publish_version` sends the html itself, with no folder for the gate to be read from
     const marked = MARKER.exec(target.content);
-    if (!marked) return { code: 0, message: '' };
+    if (!marked) return unmarked(hashOf(target.content));
     return block(
       marked[1],
       'a review page sent as text, so its gate cannot be read',
@@ -85,7 +88,7 @@ export function verdict(input: string): Verdict {
   const gate = readGate(dir);
   if (!page) {
     const results = existsSync(dir) && readdirSync(dir).some((f) => f.endsWith('-lint.json'));
-    if (!gate && !results) return { code: 0, message: '' };
+    if (!gate && !results) return unmarked(pageStampOf(file));
     return block(
       '',
       'a review page not made by the generator',
@@ -115,6 +118,22 @@ export function verdict(input: string): Verdict {
     );
   markPublished(dir, gate);
   return { code: 0, message: '', log: `${page} allowed round ${gate.round}` };
+}
+
+/**
+ * A page that is no review page: it must have been linted by `check-page` (stamps.ts) and be unchanged since. A page
+ * sent as text is held to the same, and told to be published from its file so the hash is the one that was linted.
+ */
+function unmarked(hash: string): Verdict {
+  const seen = stampOf(hash);
+  if (seen?.clean) return { code: 0, message: '', log: `- allowed ${hash} (linted)` };
+  return block(
+    '',
+    seen
+      ? 'the page was linted and had findings'
+      : 'the page was never linted, or was edited since',
+    'run `node <ci clone>/visual-review/layout-lint/cli.ts check-page <the page file>`, fix what it prints, and publish that file unchanged with `publish_files`',
+  );
 }
 
 function block(page: string, why: string, how: string): Verdict {

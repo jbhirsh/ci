@@ -6,6 +6,7 @@ import { command } from './cli.ts';
 import type { Seams } from './cli.ts';
 import type { capture } from './capture.ts';
 import { readGate } from './gate.ts';
+import { hashOf, stampOf } from './stamps.ts';
 import type { Item, Screen } from './types.ts';
 
 afterEach(() => vi.restoreAllMocks());
@@ -238,5 +239,37 @@ describe('command: lint, page and round', () => {
     expect(String(err.mock.calls[0][0])).toMatch(/^usage: see the header of .*cli\.ts$/);
     expect(await command(['run', '/no/such/states.json'], s)).toBe(2);
     expect(String(err.mock.calls[2][0])).toContain('no such file');
+  });
+});
+
+describe('check-page', () => {
+  const planFile = () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'plan-'));
+    const file = path.join(dir, 'plan.html');
+    writeFileSync(file, '<p>plan</p>');
+    return file;
+  };
+  it('records a clean page so the hook lets exactly its bytes through, and a page with findings not', async () => {
+    process.env.LAYOUT_LINT_STAMPS = mkdtempSync(path.join(tmpdir(), 'stamps-'));
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const clean = planFile();
+    expect(await command(['check-page', clean], seams({ grab: grabOf() }).s)).toBe(0);
+    expect(stampOf(hashOf(readFileSync(clean)))).toEqual({ clean: true });
+    const off: Item[] = [
+      { ...item('row'), kind: 'box', box: { x: 0, y: 0, w: 100, h: 80 } },
+      {
+        ...item('icon'),
+        kind: 'icon',
+        container: 'row',
+        centres: { x: false, y: true },
+        box: { x: 0, y: 30, w: 20, h: 20 },
+        ink: { x: 0, y: 28, w: 16, h: 20 },
+      },
+    ];
+    const bad = planFile();
+    writeFileSync(bad, '<p>plan with a problem</p>');
+    expect(await command(['check-page', bad], seams({ grab: grabOf(off) }).s)).toBe(1);
+    expect(stampOf(hashOf(readFileSync(bad)))).toEqual({ clean: false });
   });
 });
