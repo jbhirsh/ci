@@ -182,7 +182,9 @@ new in the build … add a state that opens it`, and `page` is refused until non
        no scope fails. For more than one state, list them in a `states.json` and run the three passes (every
        mock, every build, each against its build, with items missing or extra counted as drift)
        with `cli.ts run states.json`; `--only <state>` runs one again and `--watch` runs a state
-       again as its local files change. `page` writes the page only when the passes it feeds are
+       again as its local files change. `--views phone` runs the phone screens first: fix them, run
+       them again, and publish the phone page (`page <dir> --views phone`) while the desktop screens
+       (`--views desktop`) are still being built. `page` writes the page only when the passes it feeds are
        clean and current.
        The account is capped at 200 artifact publishes a day, so publish a review page once
        for each round of the owner's feedback: while she comments, change and publish nothing;
@@ -192,8 +194,9 @@ new in the build … add a state that opens it`, and `page` is refused until non
        publish in the same round and logs every publish to
        `/mnt/project-files/logs/artifact-publishes.log`.
        `page` writes the review page (`<dir>/index.html`) and then lints that page itself at
-       402px and 1470px, printing the result (any other artifact is linted the same way before
-       it is published): publish it with the Artifact tool, its pictures as `files`, in place
+       402px and 1470px, printing the result (any other artifact, a plan page too, is linted the same way
+       with `cli.ts check-page <file>` before it is published, and the hook holds one that was not):
+       publish it with the Artifact tool, its pictures as `files`, in place
        of a page of raw pixel diffs. The hook holds a page edited after that lint. The page's Done button
        needs the `db` and `comments` capabilities when published. `--mock` is one screen at
        phone size, never the 2 by 2 options page.
