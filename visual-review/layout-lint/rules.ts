@@ -180,6 +180,69 @@ export function padded(screen: Screen): Finding[] {
   return out;
 }
 
+/** The room a painted button or pill leaves between its own label and its painted edge, at least. */
+const LABEL_ROOM = 6;
+/** A control shorter than this is a badge or a count, set tight by design. */
+const BADGE_HEIGHT = 24;
+/**
+ * A painted button or pill whose only content is its own label: the label needs room to the painted edge on both
+ * sides, and the same on both (it is centred). `padded` cannot see it: the label is the button, so no words are
+ * left to measure. A badge, an icon button, words that wrap, an icon beside the words and a label the box cuts
+ * off are not judged, nor are the segments of a track that touch each other.
+ */
+export function labelRoom(screen: Screen): Finding[] {
+  const out: Finding[] = [];
+  const controls = screen.items.filter((i) => i.kind === 'control');
+  const paintedBox = (i: Item) => !!i.style && !!(rgba(i.style.bg) || i.style.border);
+  for (const c of controls) {
+    if (!c.wordsBox || c.container !== c.id || !c.font || !paintedBox(c) || c.style!.radius <= 0)
+      continue;
+    if (c.iconOnly || c.mixed || c.clipped || (c.lines ?? 1) > 1 || c.box.h < BADGE_HEIGHT)
+      continue;
+    // a segment of a track touches the next one by design
+    const touching = controls.some(
+      (o) =>
+        o !== c &&
+        paintedBox(o) &&
+        o.box.y < c.box.y + c.box.h &&
+        c.box.y < o.box.y + o.box.h &&
+        (Math.abs(o.box.x - (c.box.x + c.box.w)) <= 2 ||
+          Math.abs(c.box.x - (o.box.x + o.box.w)) <= 2),
+    );
+    if (touching) continue;
+    const left = c.wordsBox.x - c.box.x;
+    const right = c.box.x + c.box.w - (c.wordsBox.x + c.wordsBox.w);
+    const lo = Math.min(left, right);
+    const hi = Math.max(left, right);
+    const tight = left < right ? 'left' : 'right';
+    if (lo < LABEL_ROOM) {
+      out.push(
+        make(
+          c,
+          'padded',
+          `${c.label} has no room on its ${tight} side`,
+          roomText(
+            lo,
+            tight,
+            hi,
+            `the label should sit at least ${LABEL_ROOM}px from each edge of its button`,
+          ),
+        ),
+      );
+    } else if (hi - lo > SIZE_LIMIT) {
+      out.push(
+        make(
+          c,
+          'padded',
+          `${c.label} is off the middle of its button`,
+          `${num(left)}px of room on the left, ${num(right)}px on the right (they should match to ${SIZE_LIMIT}px)`,
+        ),
+      );
+    }
+  }
+  return out;
+}
+
 /** An icon, number or label whose ink is not in the middle of its whole container. */
 /** Whether another piece, neither holding nor held by the box, lies over at least a tenth of it. */
 function coveredBy(screen: Screen, c: Item): boolean {
@@ -1055,6 +1118,7 @@ export function lint(
     ...tapArea(screen),
     ...onScreen(screen),
     ...padded(screen),
+    ...labelRoom(screen),
     ...betweenNeighbours(screen),
     ...iconSize(screen),
     ...bigControl(screen),
