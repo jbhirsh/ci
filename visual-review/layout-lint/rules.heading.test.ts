@@ -65,4 +65,11 @@ describe('heading size against the text under it', () => {
         ?.severity,
     ).toBe('deliberate');
   });
+
+  it('judges a heading against the text that follows it, not a larger number further down', () => {
+    // a small heading, a 14px caption right under it, then a 24px figure: the caption is its body
+    const figure = text('figure', 160, 24, { font: { size: 24, weight: 700, family: 'f' } });
+    expect(found(heading(16), body(130, 14), figure)).toEqual([]);
+    expect(found(heading(14), body(130, 16), figure)).toEqual(['Goal']);
+  });
 });

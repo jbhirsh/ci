@@ -41,6 +41,13 @@ describe('label room in a painted control', () => {
     expect(rooms(button(16, 16.9))).toEqual([]);
   });
 
+  it('leaves alone a left-aligned label in a wide row, which is off the middle by design', () => {
+    // 100px wide: 16 left and 70 right, as an option card or a list row button reads
+    expect(rooms(button(16, 70))).toEqual([]);
+    // a button that hugs its words, 12 against 20, is still a slip
+    expect(rooms(button(12, 20))).toEqual(['b20']);
+  });
+
   it('passes room of 6px or more, evenly', () => {
     expect(rooms(button(6, 6))).toEqual([]);
     expect(rooms(button(5, 5))).toEqual(['b20']);

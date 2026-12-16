@@ -143,16 +143,27 @@ describe('the Artifact hook', () => {
     const made = (extra?: string) => {
       const dir = mkdtempSync(path.join(tmpdir(), 'hand-'));
       const file = path.join(dir, 'a.html');
-      writeFileSync(file, '<p>hand</p>');
+      writeFileSync(file, `<p>hand${extra ? ' ' + extra : ''}</p>`);
       if (extra) writeFileSync(path.join(dir, extra), '{}');
       return file;
     };
-    recordStamp(hashOf('<p>hand</p>'), true);
+    for (const e of ['', ' notes.txt', ' s-lint.json.txt', ' lint.json'])
+      recordStamp(hashOf(`<p>hand${e}</p>`), true);
     expect(verdict(publish(made())).code).toBe(0);
     expect(verdict(publish(made('notes.txt'))).code).toBe(0);
     expect(verdict(publish(made('s-lint.json'))).code).toBe(2);
     expect(verdict(publish(made('s-lint.json.txt'))).code).toBe(0);
     expect(verdict(publish(made('lint.json'))).code).toBe(0);
+  });
+
+  it('lets a page linted clean through even with a review page results file beside it', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'beside-'));
+    const file = path.join(dir, 'plan.html');
+    writeFileSync(file, '<p>plan</p>');
+    writeFileSync(path.join(dir, 's-lint.json'), '{}');
+    expect(verdict(publish(file)).code).toBe(2);
+    recordStamp(hashOf('<p>plan</p>'), true);
+    expect(verdict(publish(file)).code).toBe(0);
   });
 
   it('holds a page nobody linted, one edited after its lint, and one whose lint found something', () => {

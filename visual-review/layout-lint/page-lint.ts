@@ -4,7 +4,7 @@
 // the page's fingerprint and whether it was clean, so the Artifact hook can hold a page that was
 // edited afterwards, or never linted, back from a publish.
 
-import { createHash } from 'node:crypto';
+import { hashOf } from './stamps.ts';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { capture, type Step } from './capture.ts';
@@ -75,8 +75,7 @@ export function pageStates(html: string): (readonly [string, readonly Step[]])[]
 }
 
 /** A page file's fingerprint: its bytes. */
-export const pageStampOf = (file: string): string =>
-  createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 16);
+export const pageStampOf = (file: string): string => hashOf(readFileSync(file));
 
 export type PageLint = { clean: boolean; text: string };
 

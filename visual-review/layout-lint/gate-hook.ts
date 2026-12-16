@@ -87,6 +87,8 @@ export function verdict(input: string): Verdict {
   }
   const gate = readGate(dir);
   if (!page) {
+    // a page that was linted clean, unchanged, is let through even beside a review page's results
+    if (stampOf(pageStampOf(file))?.clean) return unmarked(pageStampOf(file));
     const results = existsSync(dir) && readdirSync(dir).some((f) => f.endsWith('-lint.json'));
     if (!gate && !results) return unmarked(pageStampOf(file));
     return block(

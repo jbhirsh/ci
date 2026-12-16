@@ -88,7 +88,7 @@ export function localFile(address: string | undefined): string | undefined {
 }
 
 /** The widest a phone screen is: the apps switch to their desktop layout from 769px. */
-export const PHONE_MAX = 768;
+const PHONE_VIEW_MAX = 768;
 
 /**
  * The names of the states in one view: `phone` is the screens up to 768px wide, `desktop` the wider ones. A run of
@@ -98,7 +98,7 @@ export const PHONE_MAX = 768;
 export function statesInView(m: Manifest, view: string): string[] {
   if (view !== 'phone' && view !== 'desktop') throw new Error('--views is phone or desktop');
   return m.states
-    .filter((s) => (s.width ?? 402) <= PHONE_MAX === (view === 'phone'))
+    .filter((s) => (s.width ?? 402) <= PHONE_VIEW_MAX === (view === 'phone'))
     .map((s) => s.name);
 }
 
