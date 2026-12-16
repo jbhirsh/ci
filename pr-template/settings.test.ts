@@ -75,6 +75,7 @@ describe('the hook settings', () => {
     expect(matches('Artifact')).toBe(true);
     expect(matches('mcp__claude-artifacts__publish_files')).toBe(true);
     expect(matches('mcp__claude-artifacts__publish_version')).toBe(true);
+    expect(matches('mcp__claude-artifacts__edit_version')).toBe(true);
     expect(matches('mcp__claude-artifacts__read_file')).toBe(false);
     expect(matches('Bash')).toBe(false);
     expect(artifactEntry.hooks).toHaveLength(1);

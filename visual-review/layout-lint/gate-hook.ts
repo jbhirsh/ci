@@ -8,6 +8,7 @@
 //   - a page the generator wrote carries `<meta name="layout-lint-review" content="<page id>">`;
 //     the hook needs the `gate.json` beside it to name that page, its passes to be clean and
 //     current (gate.ts), and its round to be above the round it was last published in;
+//   - an edit of a live page by replaced text (`edit_version`) is held: its result is a page nobody linted;
 //   - a page with no marker but a gate or lint results beside it is a hand-made review page, and is
 //     sent back to the generator. A page with neither is not a review page, but it still has to have been
 //     linted: `check-page` records a clean page's fingerprint (stamps.ts) and the hook holds back any other.
@@ -56,6 +57,12 @@ function publishedPage(
   return null;
 }
 
+/** An edit of a live page by replaced text: the artifacts server's `edit_version`, or the Artifact tool's `edit`. */
+function editsByText(tool = '', t: Record<string, unknown> = {}): boolean {
+  if (tool === 'Artifact') return t.action === 'edit';
+  return /^mcp__.*artifacts__edit_version$/.test(tool);
+}
+
 /** The hook's verdict for the JSON Claude Code sends on stdin. */
 export function verdict(input: string): Verdict {
   let event: { tool_name?: string; tool_input?: Record<string, unknown> };
@@ -64,6 +71,12 @@ export function verdict(input: string): Verdict {
   } catch {
     return { code: 0, message: '' };
   }
+  if (editsByText(event.tool_name, event.tool_input ?? undefined))
+    return block(
+      '',
+      'an edit by replaced text, which makes a page nobody linted (the live page is not on disk to check)',
+      'change the page file, run `node <ci clone>/visual-review/layout-lint/cli.ts check-page <the page file>` (even for a text-only change), fix what it prints, and publish that file unchanged with `publish_files`',
+    );
   const target = publishedPage(event.tool_name, event.tool_input ?? undefined);
   if (target === null) return { code: 0, message: '' };
   if (typeof target !== 'string') {
@@ -160,16 +173,26 @@ export function logLine(
   }
 }
 
-/* v8 ignore start: the process's own ends */
-if (isMain(import.meta.url)) {
+/**
+ * The hook as a process runs it: the verdict for what `read` gives (the event on stdin), its log line and
+ * message passed on, and the exit code. A hook that can't read its input allows the call, saying so.
+ */
+export function run(
+  read: () => string,
+  log: (line: string) => void = logLine,
+  say: (message: string) => void = console.error,
+): number {
   let v: Verdict = { code: 0, message: '' };
   try {
-    v = verdict(readFileSync(0, 'utf8'));
+    v = verdict(read());
   } catch (e) {
-    console.error(`artifact hook skipped: ${(e as Error).message}`);
+    say(`artifact hook skipped: ${(e as Error).message}`);
   }
-  if (v.log) logLine(v.log);
-  if (v.message) console.error(v.message);
-  process.exitCode = v.code;
+  if (v.log) log(v.log);
+  if (v.message) say(v.message);
+  return v.code;
 }
+
+/* v8 ignore start: the process's own end */
+if (isMain(import.meta.url)) process.exitCode = run(() => readFileSync(0, 'utf8'));
 /* v8 ignore stop */
