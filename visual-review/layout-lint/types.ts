@@ -76,6 +76,10 @@ export type Item = {
   /** the box its own words take, for a control: its painted fill hides the words' ink, so the room round them is read from this */
   wordsBox?: Box;
   font?: { size: number; weight: number; family: string; spacing?: number };
+  /** its words are a heading (h1 to h6, or role heading) or inside one */
+  heading?: boolean;
+  /** its words are set in capitals (a small section label), which a heading may be smaller than the lines under it */
+  upper?: boolean;
   /** fixed or sticky to the top or the bottom of the screen: where it sits does not move with the content above it */
   pinned?: 'top' | 'bottom';
   /** how many of five points on it something else is drawn over (3 or more: it is not judged, only reported) */
