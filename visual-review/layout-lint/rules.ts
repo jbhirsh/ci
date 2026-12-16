@@ -1229,7 +1229,7 @@ export function contrast(screen: Screen): Finding[] {
   return out;
 }
 
-/** Two controls, or two pieces of text, drawn over each other, neither inside the other. */
+/** Two controls, or two pieces of text, drawn over each other, neither inside the other; and words that run into a control. */
 export function overlapping(screen: Screen): Finding[] {
   const out: Finding[] = [];
   const cs = screen.items.filter((i) => i.kind === 'control' || i.kind === 'text');
@@ -1250,6 +1250,27 @@ export function overlapping(screen: Screen): Finding[] {
           second,
           'overlapping',
           `${second.label} overlaps ${first.label}`,
+          `they share ${Math.round(w)} by ${Math.round(h)}px`,
+        ),
+      );
+    }
+  }
+  // words that run into a control beside them (a note longer than its row, over the button at its end): judged by the
+  // words' ink, as the eye reads them. Words inside the control, a layer laid over the page by design and a piece nested
+  // in another are left alone
+  for (const t of screen.items.filter((i) => i.kind === 'text')) {
+    for (const c of screen.items.filter((i) => i.kind === 'control')) {
+      if (t.container === c.id || t.nested === c.id || c.nested === t.id) continue;
+      if (!!t.floating !== !!c.floating) continue;
+      const a = t.ink ?? t.box;
+      const w = Math.min(a.x + a.w, c.box.x + c.box.w) - Math.max(a.x, c.box.x);
+      const h = Math.min(a.y + a.h, c.box.y + c.box.h) - Math.max(a.y, c.box.y);
+      if (w <= 2 || h <= 2 || within(a, c.box) || within(c.box, a)) continue;
+      out.push(
+        make(
+          t,
+          'overlapping',
+          `${t.label} runs into ${c.label}`,
           `they share ${Math.round(w)} by ${Math.round(h)}px`,
         ),
       );
