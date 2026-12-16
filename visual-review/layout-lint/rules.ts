@@ -1137,8 +1137,10 @@ export function contrast(screen: Screen): Finding[] {
   const out: Finding[] = [];
   for (const it of screen.items) {
     if (it.contrast === undefined) continue;
+    // a picture needs 3 to 1 (WCAG 1.4.11), as large text does
     const large =
-      !!it.font && (it.font.size >= 24 || (it.font.size >= 18.66 && it.font.weight >= 700));
+      it.kind === 'icon' ||
+      (!!it.font && (it.font.size >= 24 || (it.font.size >= 18.66 && it.font.weight >= 700)));
     const need = large ? CONTRAST_LARGE : CONTRAST_MIN;
     if (it.contrast >= need) continue;
     out.push({

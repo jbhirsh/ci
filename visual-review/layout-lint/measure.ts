@@ -398,7 +398,9 @@ export const MEASURE = String.raw`(() => {
       }
       // how well its text reads: its colour over the plain colour behind it (nothing is said over a picture or gradient)
       // a switched-off control is exempt from the contrast rule (WCAG 1.4.3), as it is meant to look faded
-      if (directText && (kind === 'text' || own) && !el.closest(':disabled, [aria-disabled="true"]')) {
+      // a picture is judged the same way, at 3 to 1 (WCAG 1.4.11), in its stroke or fill colour, unless its control also shows words (the words carry the meaning)
+      const drawnIcon = kind === 'icon' && el.tagName.toLowerCase() === 'svg' && !!it.style.color && !(() => { const h = el.closest('button,a,[role=button],[role=tab],[role=menuitem],label,summary'); return !!h && [h, ...h.querySelectorAll('*')].some((n) => [...n.childNodes].some((c) => c.nodeType === 3 && c.data.trim())); })();
+      if (((directText && (kind === 'text' || own)) || drawnIcon) && !el.closest(':disabled, [aria-disabled="true"]')) {
         const rgbaOf = (c) => { const q = /^rgba?\(([^)]+)\)$/.exec(c.trim()); if (!q) return null; const v = q[1].split(/[ ,\/]+/).filter(Boolean).map(Number); return [v[0], v[1], v[2], v.length > 3 ? v[3] : 1]; };
         const over = (f, b) => [0, 1, 2].map((i) => f[i] * f[3] + b[i] * (1 - f[3])).concat([1]);
         const lum = (c) => { const f = c.slice(0, 3).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * f[0] + 0.7152 * f[1] + 0.0722 * f[2]; };
@@ -412,11 +414,12 @@ export const MEASURE = String.raw`(() => {
         if (plain && layers.length && layers[layers.length - 1][3] >= 1) {
           let bg = layers.pop();
           while (layers.length) bg = over(layers.pop(), bg);
-          const fg = rgbaOf(col(cs.color));
+          const paintCss = drawnIcon ? it.style.color : cs.color;
+          const fg = rgbaOf(col(paintCss));
           // a faded element reads fainter: its opacity, and its parents', lowers the text's own
           if (fg) for (let p = el; p; p = p.parentElement) fg[3] *= Number(getComputedStyle(p).opacity);
           // the colour as it is without any fade, the plain background, and how faded it is: the page offers colours from these
-          if (fg) { const hx = (c) => '#' + c.slice(0, 3).map((v) => Math.round(v).toString(16).padStart(2, '0')).join(''); it.contrastData = { fg: hx(rgbaOf(col(cs.color))), bg: hx(bg), fade: Math.round(fg[3] * 100) / 100 }; }
+          if (fg) { const hx = (c) => '#' + c.slice(0, 3).map((v) => Math.round(v).toString(16).padStart(2, '0')).join(''); it.contrastData = { fg: hx(rgbaOf(col(paintCss))), bg: hx(bg), fade: Math.round(fg[3] * 100) / 100 }; }
           if (fg) { const a = lum(over(fg, bg)), b = lum(bg); it.contrast = Math.round(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)) * 100) / 100; }
         }
       }
