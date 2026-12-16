@@ -243,6 +243,41 @@ export function labelRoom(screen: Screen): Finding[] {
   return out;
 }
 
+/** How far under a heading its body text can be and still be its body. */
+const BODY_REACH = 320;
+/**
+ * A heading must not be smaller than the body text under it, in its own component (an h1 to h6 or a role of heading),
+ * unless it is heavier than that text. A small heading set in capitals is a section label and may be smaller; a heading
+ * with no text under it, other headings and text smaller than the heading are not judged.
+ */
+export function headingSize(screen: Screen): Finding[] {
+  const out: Finding[] = [];
+  const zone = (i: Item) => (i.component ?? i.area ?? []).join('/');
+  const words = screen.items.filter((i) => i.kind === 'text' && i.font);
+  for (const h of words.filter((i) => i.heading && !i.upper)) {
+    const lines = words.filter(
+      (b) =>
+        !b.heading &&
+        zone(b) === zone(h) &&
+        b.box.y >= h.box.y + h.box.h - 1 &&
+        b.box.y <= h.box.y + h.box.h + BODY_REACH,
+    );
+    const biggest = lines.reduce((m, b) => Math.max(m, b.font!.size), 0);
+    const heaviest = lines.reduce((m, b) => Math.max(m, b.font!.weight), 0);
+    if (!lines.length || h.font!.size > biggest) continue;
+    if (h.font!.weight > heaviest) continue;
+    out.push(
+      make(
+        h,
+        'text-sizes',
+        `${h.label} is a heading but no larger than the text under it`,
+        `heading ${num(h.font!.size)}px (weight ${h.font!.weight}), its lines up to ${num(biggest)}px (weight ${heaviest}): a heading should be larger, or heavier at the same size`,
+      ),
+    );
+  }
+  return out;
+}
+
 /** An icon, number or label whose ink is not in the middle of its whole container. */
 /** Whether another piece, neither holding nor held by the box, lies over at least a tenth of it. */
 function coveredBy(screen: Screen, c: Item): boolean {
@@ -1115,6 +1150,7 @@ export function lint(
     ...placedAlike(screen),
     ...sameEdges(screen),
     ...textSizes(screen, scale),
+    ...headingSize(screen),
     ...tapArea(screen),
     ...onScreen(screen),
     ...padded(screen),
