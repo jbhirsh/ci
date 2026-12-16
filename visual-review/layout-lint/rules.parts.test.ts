@@ -133,10 +133,12 @@ describe('overlapping', () => {
     expect(overlapping(screen([c('a', 0, 0, 100, 40), c('b', 10, 30.5, 20, 10)]))).toEqual([]);
     expect(overlapping(screen([c('a', 0, 0, 100, 40), c('b', 10, 31, 20, 10)]))).toHaveLength(1);
   });
-  it('compares only controls with controls and text with text, never a box, never nested', () => {
+  it('compares controls with controls, text with text and words with a control, never a box, never nested', () => {
     const tx = (id: string, x: number) =>
       item(id, { kind: 'text', box: { x, y: 0, w: 50, h: 20 } });
-    expect(overlapping(screen([c('a', 0), tx('b', 30)]))).toEqual([]);
+    // words running into a control are found (rules.runsinto.test.ts); words that are the control's own are not
+    expect(overlapping(screen([c('a', 0), tx('b', 30)]))).toHaveLength(1);
+    expect(overlapping(screen([c('a', 0), { ...tx('b', 30), container: 'a' }]))).toEqual([]);
     expect(overlapping(screen([tx('a', 0), tx('b', 30)]))).toHaveLength(1);
     expect(
       overlapping(

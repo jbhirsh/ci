@@ -78,7 +78,9 @@ describe('overlapping', () => {
       item(id, { kind: 'text', box: { x, y: 0, w: 100, h: 20 } });
     expect(overlapping(scr([text('A', 0), text('B', 60)]))).toHaveLength(1);
     expect(overlapping(scr([text('A', 0), text('B', 120)]))).toEqual([]);
-    expect(overlapping(scr([at('Btn', 0, 0), text('Words', 10)]))).toEqual([]);
+    expect(overlapping(scr([at('Btn', 0, 0), { ...text('Words', 10), container: 'Btn' }]))).toEqual(
+      [],
+    );
   });
   it('counts a control that pokes out by half a pixel as inside, and by more as overlapping', () => {
     expect(overlapping(scr([at('A', 0, 0), at('B', -0.4, 5, 50, 20)]))).toEqual([]);
@@ -90,10 +92,13 @@ describe('overlapping', () => {
     expect(overlapping(scr([at('A', 0, 0), at('B', 60, 5, 41, 20)]))).toHaveLength(1);
     expect(overlapping(scr([at('A', 0, 0), at('B', 5, 25, 50, 16)]))).toHaveLength(1);
   });
-  it('passes a control inside another, and ignores what is not a control', () => {
+  it('passes a control inside another, and ignores a box', () => {
     expect(overlapping(scr([at('A', 0, 0), at('B', 10, 5, 50, 20)]))).toEqual([]);
     expect(overlapping(scr([at('B', 10, 5, 50, 20), at('A', 0, 0)]))).toEqual([]);
+    const box = item('T', { kind: 'box', box: { x: 50, y: 10, w: 100, h: 40 } });
+    expect(overlapping(scr([at('A', 0, 0), box]))).toEqual([]);
+    // words that cross a control's edge are found, as another kind of overlap
     const text = item('T', { kind: 'text', box: { x: 50, y: 10, w: 100, h: 40 } });
-    expect(overlapping(scr([at('A', 0, 0), text]))).toEqual([]);
+    expect(overlapping(scr([at('A', 0, 0), text]))).toHaveLength(1);
   });
 });
