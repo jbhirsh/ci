@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { logLine, verdict } from './gate-hook.ts';
+import { logLine, run, verdict } from './gate-hook.ts';
 import { pageStampOf } from './page-lint.ts';
 import { hashOf, recordStamp } from './stamps.ts';
 import type { Gate } from './gate.ts';
@@ -222,5 +222,55 @@ describe('logLine', () => {
     const blocker = path.join(path.dirname(f), 'file');
     writeFileSync(blocker, 'x');
     expect(() => logLine('x', 's', path.join(blocker, 'x.log'))).not.toThrow();
+  });
+
+  it('holds an edit of a live page by replaced text, whose result is a page nobody linted', () => {
+    const edit = (tool: string, input: unknown = { edits: [{ old_text: 'a', new_text: 'b' }] }) =>
+      verdict(JSON.stringify({ tool_name: tool, tool_input: input }));
+    const held = edit('mcp__claude-artifacts__edit_version');
+    expect(held.code).toBe(2);
+    expect(held.message).toContain('check-page');
+    expect(held.message).toContain('publish_files');
+    expect(held.log).toContain('edit');
+    expect(edit('mcp__claude_ai_artifacts__edit_version').code).toBe(2);
+    expect(edit('xmcp__claude-artifacts__edit_version').code).toBe(0);
+    expect(edit('mcp__claude-artifacts__edit_version_x').code).toBe(0);
+    expect(edit('mcp__claude-artifacts__read_artifact').code).toBe(0);
+    expect(edit('Artifact', { action: 'edit', old_text: 'a', new_text: 'b' }).code).toBe(2);
+    expect(edit('Artifact', { action: 'read' }).code).toBe(0);
+  });
+
+  it('runs as the process does: the verdict, its log line and message, and the exit code', () => {
+    const logs: string[] = [];
+    const said: string[] = [];
+    const go = (read: () => string) =>
+      run(
+        read,
+        (l) => logs.push(l),
+        (m) => said.push(m),
+      );
+    const edit = JSON.stringify({
+      tool_name: 'mcp__claude-artifacts__edit_version',
+      tool_input: {},
+    });
+    expect(go(() => edit)).toBe(2);
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain('Publish held');
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toContain('blocked');
+    // a call that is allowed says nothing and logs nothing
+    logs.length = 0;
+    said.length = 0;
+    expect(go(() => JSON.stringify({ tool_name: 'Bash', tool_input: {} }))).toBe(0);
+    expect(logs).toEqual([]);
+    expect(said).toEqual([]);
+    // an input that cannot be read lets the call through, saying why
+    expect(
+      go(() => {
+        throw new Error('no stdin');
+      }),
+    ).toBe(0);
+    expect(said).toEqual(['artifact hook skipped: no stdin']);
+    expect(logs).toEqual([]);
   });
 });
