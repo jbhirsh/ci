@@ -308,21 +308,28 @@ const withoutC = (w: string[]) => {
   return at === -1 ? w : [...w.slice(0, at), ...w.slice(at + 2)];
 };
 
-/** The branch a `git push` sends, when it is the plain case, else null. */
-export function pushOf(command: string): { branch: string | null; remote: string | null } | null {
+/** The words after `push` of a plain `git push` command (flags kept), else null. */
+function pushWords(command: string): string[] | null {
   const w = withoutC(withoutRedirects(words(command).map((x) => x.text)));
   if (w[0] !== 'git') return null;
   const at = w.indexOf('push');
   if (at === -1 || w.slice(1, at).some((x, i, o) => !x.startsWith('-') && o[i - 1] !== '-c')) {
     return null;
   }
+  return w.slice(at + 1);
+}
+
+/** The branch a `git push` sends, when it is the plain case, else null. */
+export function pushOf(command: string): { branch: string | null; remote: string | null } | null {
+  const after = pushWords(command);
+  if (after === null) return null;
   const takes = new Set(['-o', '--push-option', '--repo', '--receive-pack', '--exec']);
   const positional: string[] = [];
-  for (let i = at + 1; i < w.length; i++) {
-    if (takes.has(w[i])) i++;
-    else if (/^--(delete|tags|mirror|all|prune|dry-run)$|^-[dn]$/.test(w[i])) {
+  for (let i = 0; i < after.length; i++) {
+    if (takes.has(after[i])) i++;
+    else if (/^--(delete|tags|mirror|all|prune|dry-run)$|^-[dn]$/.test(after[i])) {
       return { branch: null, remote: null };
-    } else if (!w[i].startsWith('-')) positional.push(w[i]);
+    } else if (!after[i].startsWith('-')) positional.push(after[i]);
   }
   const remote = positional[0] ?? null;
   if (positional.length > 2) return { branch: null, remote };
@@ -356,7 +363,7 @@ export function workDir(command: string, start: string): string {
       dir = path.resolve(dir, t[1].replace(/^~(?=\/|$)/, process.env.HOME ?? '~'));
     }
     const c = dirOption(t);
-    if (c !== -1 && t[c + 1] !== undefined && (pushOf(one) !== null || WRITES_COMMITS.test(one))) {
+    if (c !== -1 && t[c + 1] !== undefined && (pushOf(one) !== null || writesCommits(one))) {
       target = path.resolve(dir, t[c + 1]);
     }
   }
@@ -398,8 +405,11 @@ export function enter(input: string): void {
   process.env.APP_ROOT = top;
 }
 
-const MOVES_HEAD =
-  /\bgit\s+(?:-[Cc]\s+\S+\s+|-(?![Cc]\s)\S*\s+)*(commit|rebase|merge|reset|cherry-pick|am|pull|checkout|switch|revert)\b/;
+/** Whether a command is a git one that moves HEAD (a function, so each mutant of its pattern is tested). */
+const movesHead = (command: string) =>
+  /\bgit\s+(?:-[Cc]\s+\S+\s+|-(?![Cc]\s)\S*\s+)*(commit|rebase|merge|reset|cherry-pick|am|pull|checkout|switch|revert)\b/.test(
+    command,
+  );
 
 /**
  * Why a command is not to run, or null.
@@ -523,6 +533,22 @@ function problems(body: string, at: string | undefined, pushed: boolean, what: s
 }
 
 /**
+ * Whether a `git push` sends to a `claude/local-run-*` branch: the owner's live-review branches
+ * (claude-rules/LOCAL-REVIEW.md), which have no PR and no CI, so there is no description or CI
+ * to preflight and the push must be quick. Anything else, any other destination in the same
+ * command included, is checked in full.
+ *
+ * @param command
+ */
+export function toLocalRun(command: string): boolean {
+  const after = pushWords(command);
+  if (after === null) return false;
+  const positional = after.filter((x) => !x.startsWith('-'));
+  const dst = positional[1]?.split(':').pop();
+  return positional.length === 2 && /^(refs\/heads\/)?claude\/local-run-[\w.-]+$/.test(dst ?? '');
+}
+
+/**
  * Whether the command pushes the checked-out branch, and whether it changes
  * HEAD first (so the head that goes out isn't known yet).
  *
@@ -536,12 +562,13 @@ export function pushing(command: string, deps: Deps): { moves: boolean } | null 
     const push = pushOf(one);
     return (
       push !== null &&
+      !toLocalRun(one) &&
       (push.remote === null || push.remote === 'origin') &&
       (push.branch === '' || push.branch === here)
     );
   });
   if (!pushes || here === 'HEAD') return null;
-  return { moves: commands.some((one) => MOVES_HEAD.test(one)) };
+  return { moves: commands.some((one) => movesHead(one)) };
 }
 
 const realPre: PreDeps = {
@@ -611,8 +638,11 @@ export async function run(
   }
 }
 
-const WRITES_COMMITS =
-  /\bgit\s+(?:-[Cc]\s+\S+\s+|-(?![Cc]\s)\S*\s+)*(commit|rebase|cherry-pick|am|merge|pull|revert)\b/;
+/** Whether a command is a git one that writes commits (a function, so each mutant of its pattern is tested). */
+const writesCommits = (command: string) =>
+  /\bgit\s+(?:-[Cc]\s+\S+\s+|-(?![Cc]\s)\S*\s+)*(commit|rebase|cherry-pick|am|merge|pull|revert)\b/.test(
+    command,
+  );
 
 /**
  * The `PostToolUse` half: right after a command that writes commits, holds them to CI's
@@ -628,9 +658,7 @@ export function afterCommit(input: string, deps: Deps = real): { code: number; m
     const event = JSON.parse(input) as { tool_name?: string; tool_input: { command?: unknown } };
     if (event.tool_name !== 'Bash') return { code: 0, message: '' };
     // A Bash event with no command makes `split` throw: the same nothing as below.
-    if (
-      !split(event.tool_input.command as string).commands.some((one) => WRITES_COMMITS.test(one))
-    ) {
+    if (!split(event.tool_input.command as string).commands.some((one) => writesCommits(one))) {
       return { code: 0, message: '' };
     }
     if (branchOf(deps) === 'HEAD') return { code: 0, message: '' };
