@@ -65,6 +65,12 @@ export async function snapshot(
       else if ('run' in s) await page.evaluate(s.run);
       else await page.locator(s.wait).waitFor();
     }
+    // an app that has not drawn yet freezes as an empty shell, which then measures nothing: add a wait step
+    const drawn = await page.evaluate<boolean>('document.body.innerText.trim().length > 0');
+    if (!drawn)
+      throw new Error(
+        `${url} has drawn nothing yet: add a wait step ({"wait": "<a selector the page shows once drawn>"}) so the snapshot is not an empty shell`,
+      );
     return await page.evaluate<string>(FREEZE);
   } finally {
     await browser.close();
