@@ -11,12 +11,12 @@ its Simulator flows instead.
 
 1. **A throwaway branch, no PR.** The cloud session pushes to `claude/local-run-<topic>` (the
    first one is `claude/local-run-temp`). CI and eval workflows run only on a PR or on `main`,
-   so a push there costs nothing (a Vercel preview may build). The owner chose to keep these
+   so a push there costs nothing (a Vercel preview may build). Its push is quick too: the push preflight hook skips a `HEAD:refs/heads/claude/local-run-*` push, and each app's `.githooks/pre-push` skips its tests, build and type coverage for one (the pre-commit lint and typecheck still run at commit). Every other branch keeps the full checks, so nothing reaches a PR without them. The owner chose to keep these
    branches: never delete one.
 2. **A helper on the Mac.** A Remote Control session in her existing app folder (no clone)
    runs `local-review/local-review.sh` from this repo. It serves a separate git worktree, so
    her working folder, branch and staged changes are never touched, and fetches the branch
-   every 30 seconds, hard-resetting to it and running `npm ci` when the lockfile changed. Vite
+   every 5 seconds, hard-resetting to it and running `npm ci` when the lockfile changed. Vite
    hot-reloads each change.
 3. **Her browser pane.** The page is `http://localhost:5173` in the desktop app's built-in
    browser. The cloud session can drive the same pane with the Claude_Browser tools (read the
@@ -45,7 +45,7 @@ its Simulator flows instead.
    changes, never push, never delete a branch. Save the script below as
    ~/local-review.sh (chmod +x), then from this folder run
    `~/local-review.sh start claude/local-run-temp` and report the commit and address it prints.
-   Keep the session open: the script's background loop follows the branch every 30 seconds.
+   Keep the session open: the script's background loop follows the branch every 5 seconds.
    To stop it later, run `~/local-review.sh stop`. Then check that the page loads and report
    any console errors.
    ```
@@ -57,7 +57,7 @@ its Simulator flows instead.
 
 ## Traps
 
-- **The 30-second follow is a poll on purpose**, an exception to "No fixed-time waits" that Jess
+- **The 5-second follow is a poll on purpose**, an exception to "No fixed-time waits" that Jess
   chose (2026-12-10): nothing can notify her Mac of a push, and she won't say "pull" each time.
   It runs only on her machine, never in CI, a test or a workflow.
 - **The cloud session can't message the helper.** Only the owner's own messages reach it, so
