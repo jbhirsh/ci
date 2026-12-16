@@ -229,7 +229,7 @@ export function labelRoom(screen: Screen): Finding[] {
           ),
         ),
       );
-    } else if (hi - lo > SIZE_LIMIT) {
+    } else if (hi - lo > SIZE_LIMIT && hi - lo <= ALIGNED_BY_DESIGN) {
       out.push(
         make(
           c,
@@ -243,6 +243,8 @@ export function labelRoom(screen: Screen): Finding[] {
   return out;
 }
 
+/** A label further than this off the middle of its button is aligned that way by design (a left-aligned row), not slipped. */
+const ALIGNED_BY_DESIGN = 12;
 /** How far under a heading its body text can be and still be its body. */
 const BODY_REACH = 320;
 /**
@@ -262,16 +264,22 @@ export function headingSize(screen: Screen): Finding[] {
         b.box.y >= h.box.y + h.box.h - 1 &&
         b.box.y <= h.box.y + h.box.h + BODY_REACH,
     );
-    const biggest = lines.reduce((m, b) => Math.max(m, b.font!.size), 0);
-    const heaviest = lines.reduce((m, b) => Math.max(m, b.font!.weight), 0);
-    if (!lines.length || h.font!.size > biggest) continue;
+    // the body is the text that follows the heading, not the biggest thing under it (a stat's number may be larger)
+    const first = lines.reduce<Item | undefined>(
+      (m, b) => (!m || b.box.y < m.box.y ? b : m),
+      undefined,
+    );
+    if (!first) continue;
+    const biggest = first.font!.size;
+    const heaviest = first.font!.weight;
+    if (h.font!.size > biggest) continue;
     if (h.font!.weight > heaviest) continue;
     out.push(
       make(
         h,
         'text-sizes',
         `${h.label} is a heading but no larger than the text under it`,
-        `heading ${num(h.font!.size)}px (weight ${h.font!.weight}), its lines up to ${num(biggest)}px (weight ${heaviest}): a heading should be larger, or heavier at the same size`,
+        `heading ${num(h.font!.size)}px (weight ${h.font!.weight}), the text under it is ${num(biggest)}px (weight ${heaviest}): a heading should be larger, or heavier at the same size`,
       ),
     );
   }
