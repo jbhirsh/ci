@@ -3,7 +3,7 @@
 // (missing and extra items count as drift), writes each state's result and pictures and stamps
 // them in `gate.json`, so the page generator can tell a result that is still current.
 //
-//   node <ci clone>/visual-review/layout-lint/cli.ts run states.json [--only <state>] [--watch]
+//   node <ci clone>/visual-review/layout-lint/cli.ts run states.json [--only <state>] [--views phone|desktop] [--watch]
 //
 // states.json:
 //   { "out": "results", "states": [ { "name": "normal", "url": "http://localhost:4173/x",
