@@ -4,7 +4,7 @@
 // block when it can't find it.
 
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, symlinkSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -90,7 +90,26 @@ describe('the hook settings', () => {
         env: { PATH: process.env.PATH ?? '', HOME: home(linked) },
       });
     expect(run(true).status).toBe(0);
-    expect(run(false).status).toBe(0);
+    // a gate that isn't installed says so and holds the publish, rather than letting every page through unlinted
+    const missing = run(false);
+    expect(missing.status).toBe(2);
+    expect(missing.stderr).toContain('layout lint gate is not installed');
+    const empty = mkdtempSync(path.join(tmpdir(), 'clone-'));
+    mkdirSync(path.join(empty, 'claude-rules'));
+    writeFileSync(path.join(empty, 'claude-rules', 'CLAUDE.md'), '');
+    const bare = mkdtempSync(path.join(tmpdir(), 'home-'));
+    mkdirSync(path.join(bare, '.claude', 'rules'), { recursive: true });
+    symlinkSync(
+      path.join(empty, 'claude-rules', 'CLAUDE.md'),
+      path.join(bare, '.claude', 'rules', 'jbhirsh-ci.md'),
+    );
+    const noHook = spawnSync('bash', ['-c', artifactEntry.hooks[0].command], {
+      input,
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH ?? '', HOME: bare },
+    });
+    expect(noHook.status).toBe(2);
+    expect(noHook.stderr).toContain('gate hook is missing');
   });
 
   it('is synced into every app, byte for byte', () => {
