@@ -424,8 +424,8 @@ export const MEASURE = String.raw`(() => {
       }
       // how well its text reads: its colour over the plain colour behind it (nothing is said over a picture or gradient)
       // a switched-off control is exempt from the contrast rule (WCAG 1.4.3), as it is meant to look faded
-      // a picture is judged the same way, at 3 to 1 (WCAG 1.4.11), in its stroke or fill colour, unless its control also shows words (the words carry the meaning)
-      const drawnIcon = kind === 'icon' && el.tagName.toLowerCase() === 'svg' && !!it.style.color && !(() => { const h = el.closest('button,a,[role=button],[role=tab],[role=menuitem],label,summary'); return !!h && [h, ...h.querySelectorAll('*')].some((n) => [...n.childNodes].some((c) => c.nodeType === 3 && c.data.trim())); })();
+      // a picture is judged the same way, at 3 to 1 (WCAG 1.4.11), in its stroke or fill colour, unless its control also shows words (the words carry the meaning), or it is hidden from assistive tech and in no control (decorative, like a faint stand-in for a missing photo)
+      const drawnIcon = kind === 'icon' && el.tagName.toLowerCase() === 'svg' && !!it.style.color && !(el.closest('[aria-hidden="true"]') && !el.closest('button,a,[role=button],[role=tab],[role=menuitem],[role=switch],[role=checkbox],label,summary')) && !(() => { const h = el.closest('button,a,[role=button],[role=tab],[role=menuitem],label,summary'); return !!h && [h, ...h.querySelectorAll('*')].some((n) => [...n.childNodes].some((c) => c.nodeType === 3 && c.data.trim())); })();
       if (((directText && (kind === 'text' || own)) || drawnIcon) && !el.closest(':disabled, [aria-disabled="true"]')) {
         const rgbaOf = (c) => { const q = /^rgba?\(([^)]+)\)$/.exec(c.trim()); if (!q) return null; const v = q[1].split(/[ ,\/]+/).filter(Boolean).map(Number); return [v[0], v[1], v[2], v.length > 3 ? v[3] : 1]; };
         const over = (f, b) => [0, 1, 2].map((i) => f[i] * f[3] + b[i] * (1 - f[3])).concat([1]);
