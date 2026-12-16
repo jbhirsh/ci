@@ -1,9 +1,10 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { logLine, verdict } from './gate-hook.ts';
 import { pageStampOf } from './page-lint.ts';
+import { hashOf, recordStamp } from './stamps.ts';
 import type { Gate } from './gate.ts';
 import { gateOf, readGate, stamp, startRound, writeGate } from './gate.ts';
 import { lintState } from './state.ts';
@@ -33,6 +34,10 @@ async function page(marker = true) {
   return { dir, file };
 }
 
+beforeEach(() => {
+  process.env.LAYOUT_LINT_STAMPS = mkdtempSync(path.join(tmpdir(), 'stamps-'));
+});
+
 describe('the Artifact hook', () => {
   it('allows what is not a publish of a review page', async () => {
     const { file } = await page();
@@ -43,6 +48,8 @@ describe('the Artifact hook', () => {
     expect(verdict(publish('/none.html')).code).toBe(0);
     const plain = path.join(mkdtempSync(path.join(tmpdir(), 'plain-')), 'a.html');
     writeFileSync(plain, '<p>x</p>');
+    expect(verdict(publish(plain)).code).toBe(2);
+    recordStamp(hashOf('<p>x</p>'), true);
     expect(verdict(publish(plain)).code).toBe(0);
   });
 
@@ -79,6 +86,8 @@ describe('the Artifact hook', () => {
     expect(held.code).toBe(2);
     expect(held.message).toContain('publish_files');
     expect(held.log).toContain('p-1');
+    expect(verdict(send('<p>not a review page</p>')).code).toBe(2);
+    recordStamp(hashOf('<p>not a review page</p>'), true);
     expect(verdict(send('<p>not a review page</p>')).code).toBe(0);
     expect(verdict(send(42)).code).toBe(0);
   });
@@ -138,11 +147,28 @@ describe('the Artifact hook', () => {
       if (extra) writeFileSync(path.join(dir, extra), '{}');
       return file;
     };
+    recordStamp(hashOf('<p>hand</p>'), true);
     expect(verdict(publish(made())).code).toBe(0);
     expect(verdict(publish(made('notes.txt'))).code).toBe(0);
     expect(verdict(publish(made('s-lint.json'))).code).toBe(2);
     expect(verdict(publish(made('s-lint.json.txt'))).code).toBe(0);
     expect(verdict(publish(made('lint.json'))).code).toBe(0);
+  });
+
+  it('holds a page nobody linted, one edited after its lint, and one whose lint found something', () => {
+    const file = path.join(mkdtempSync(path.join(tmpdir(), 'plan-')), 'plan.html');
+    writeFileSync(file, '<p>plan</p>');
+    const never = verdict(publish(file));
+    expect(never.code).toBe(2);
+    expect(never.message).toContain('check-page');
+    recordStamp(hashOf('<p>plan</p>'), false);
+    expect(verdict(publish(file)).message).toContain('had findings');
+    recordStamp(hashOf('<p>plan</p>'), true);
+    const ok = verdict(publish(file));
+    expect(ok.code).toBe(0);
+    expect(ok.log).toContain('linted');
+    writeFileSync(file, '<p>plan, edited</p>');
+    expect(verdict(publish(file)).code).toBe(2);
   });
 
   it('allows one publish for each round, and says why it holds the second', async () => {
