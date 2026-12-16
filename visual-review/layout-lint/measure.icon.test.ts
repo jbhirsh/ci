@@ -68,4 +68,16 @@ describe.skipIf(!hasBrowser)('icon contrast', () => {
     );
     expect(icon(grad)?.contrast).toBeUndefined();
   });
+
+  it('says nothing of a decorative icon outside any control (a faint stand-in for a missing picture)', async () => {
+    const stand = `<div style="margin:20px;width:56px;height:56px;background:#2a2a2e;display:flex;align-items:center;justify-content:center">${pencil('#33333a')}</div>`;
+    const s = await measure(stand);
+    expect(icon(s)?.contrast).toBeUndefined();
+    // the same icon alone in a control still has to be read: nothing else names what the control does
+    const control = await measure(circle('#2a2a2e', pencil('#33333a')));
+    expect(icon(control)?.contrast).toBeLessThan(1.5);
+    // an icon with no aria-hidden is meant to be seen, so it is judged
+    const shown = await measure(stand.replace(' aria-hidden="true"', ''));
+    expect(icon(shown)?.contrast).toBeLessThan(1.5);
+  });
 });

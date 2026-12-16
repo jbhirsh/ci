@@ -195,7 +195,7 @@ new in the build … add a state that opens it`, and `page` is refused until non
        `/mnt/project-files/logs/artifact-publishes.log`.
        `page` writes the review page (`<dir>/index.html`) and then lints that page itself at
        402px and 1470px, printing the result (any other artifact, a plan page too, is linted the same way
-       with `cli.ts check-page <file>` before it is published, and the hook holds one that was not):
+       with `cli.ts check-page <file>` before it is published, and the hook holds one that was not, an edit by replaced text (`edit_version`) included: change the file, `check-page` it, publish it):
        publish it with the Artifact tool, its pictures as `files`, in place
        of a page of raw pixel diffs. The hook holds a page edited after that lint. The page's Done button
        needs the `db` and `comments` capabilities when published. `--mock` is one screen at
