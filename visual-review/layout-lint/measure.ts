@@ -174,6 +174,19 @@ export const MEASURE = String.raw`(() => {
     }
     return box ? { left: box.left, top: box.top, right: box.right, bottom: box.bottom, width: box.right - box.left, height: box.bottom - box.top } : el.getBoundingClientRect();
   };
+  // the rectangle each line of a piece's own words takes, when they wrap: the one box that spans them also holds the
+  // words beside them, so a point in it may be on another piece that is not drawn over this one
+  const lineRects = (el) => {
+    if (el.matches(CONTROL) || /^(IMG|SVG)$/i.test(el.tagName)) return [];
+    const rg = document.createRange();
+    const out = [];
+    for (const n of el.childNodes) {
+      if (n.nodeType !== 3 || !n.textContent.trim()) continue;
+      rg.selectNodeContents(n);
+      for (const q of rg.getClientRects()) if (q.width > 0 && q.height > 0) out.push(q);
+    }
+    return out.some((q) => Math.abs(q.top - out[0].top) > 2) ? out : [];
+  };
   // an element with pointer-events: none is never the answer of a hit test, so it is made one while it is looked at
   const covered = (el) => {
     const none = getComputedStyle(el).pointerEvents === 'none';
@@ -188,8 +201,10 @@ export const MEASURE = String.raw`(() => {
     floatHits = 0;
     if (at.width > 0 && at.height > 0 && at.top >= 0 && at.left >= 0 && at.bottom <= win.innerHeight && at.right <= win.innerWidth) {
       let over = 0;
-      for (const [fx, fy] of [[0.5, 0.5], [0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]]) {
-        const e = document.elementFromPoint(at.left + at.width * fx, at.top + at.height * fy);
+      const lines = lineRects(el);
+      for (const [n, [fx, fy]] of [[0.5, 0.5], [0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]].entries()) {
+        const l = lines.length ? lines[n % lines.length] : at;
+        const e = document.elementFromPoint(l.left + l.width * fx, l.top + l.height * fy);
         if (over1(el, e)) { over++; lastCover = e; }
       }
       return over;
