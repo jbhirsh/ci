@@ -3,7 +3,7 @@
 //   node <ci clone>/visual-review/layout-lint/cli.ts lint --url <url> --name <state> --out <dir>
 //        [--steps steps.json] [--mock <url> --mock-steps mock-steps.json] [--scale 12,14,16] [--scope <css selector of an open dialog>]
 //        [--width 1470 --height 956] (a desktop screen; --mock-width and --mock-height when the mock differs)
-//   node <ci clone>/visual-review/layout-lint/cli.ts run states.json [--only <state>[,<state>]] [--watch]
+//   node <ci clone>/visual-review/layout-lint/cli.ts run states.json [--only <state>[,<state>]] [--views phone|desktop] [--watch]
 //        (the three passes over every state: mock, build, and each against the other; run.ts)
 //   node <ci clone>/visual-review/layout-lint/cli.ts coverage states.json
 //        (the new html, against main's, must be shown by some state: coverage.ts; `run` does it after every state)
@@ -55,7 +55,7 @@ import { checkCrops } from './crops.ts';
 import { coverageFailures, runCoverage } from './coverage.ts';
 import { PAGE_WIDTHS, lintPage, pageStampOf, viewsOf } from './page-lint.ts';
 import { hashOf, recordStamp } from './stamps.ts';
-import { readManifest, runStates, watchStates } from './run.ts';
+import { readManifest, runStates, statesInView, watchStates } from './run.ts';
 import { isMain } from '../../lib/entry.ts';
 import { lintState } from './state.ts';
 import { findingsFor, readResult } from './result.ts';
@@ -386,7 +386,14 @@ export async function command(
   try {
     if (rest[0] === 'run' && rest[1]) {
       const m = readManifest(rest[1]);
-      const only = flags.get('only')?.split(',').filter(Boolean);
+      const view = flags.get('views');
+      const named = flags.get('only')?.split(',').filter(Boolean) ?? [];
+      const inView = view ? statesInView(m, view) : [];
+      if (view && !inView.length) throw new Error(`no ${view} state in ${rest[1]}`);
+      const only =
+        view && named.length ? named.filter((n) => inView.includes(n)) : view ? inView : named;
+      if (view && named.length && !only.length)
+        throw new Error(`none of ${named.join(', ')} is a ${view} state`);
       let code = await runStates(m, only, grab);
       // the new html is judged once every state is measured: not on a run of one state
       if (!only?.length && !flags.has('watch'))
