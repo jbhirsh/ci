@@ -254,7 +254,10 @@ export const MEASURE = String.raw`(() => {
     else if (directText) kind = 'text';
     // what something else is drawn over is not judged where it is drawn, but it is reported: a piece hidden is a slip
     let buriedBy = 0;
-    if (kind) { floatHits = 0; buriedBy = covered(el); if (floatHits >= 3) kind = null; }
+    // a piece that starts below the first screen is left out of the answer (the filter at the end), so what is
+    // drawn over it is not looked for: that scrolls the page to it and probes it, the largest cost of a long page
+    const belowFold = r.top >= win.innerHeight;
+    if (kind && !belowFold) { floatHits = 0; buriedBy = covered(el); if (floatHits >= 3) kind = null; }
     // under a bar while content scrolls (a list's foot beneath a sticky footer, a page under its tab bar) is what scrolling is:
     // left out, not reported. A piece that is itself fixed does not scroll, and a cover that scrolls with it is a real overlap.
     const pinnedEl = (e) => { for (let p = e; p; p = p.parentElement) { const cp = getComputedStyle(p); if (cp.position === 'fixed' || cp.position === 'sticky') return true; /* a piece inside a box that scrolls (a sheet's list under a fixed sheet) moves with that box, so the fixed sheet round it does not pin it */ if (p !== e && (cp.overflowY === 'auto' || cp.overflowY === 'scroll') && p.scrollHeight > p.clientHeight + 1) return false; } return false; };
@@ -433,7 +436,7 @@ export const MEASURE = String.raw`(() => {
       }
       if ((kind === 'control' || own) && directText && [...el.children].some((c) => c.tagName.toLowerCase() === 'svg' || c.querySelector('svg'))) it.mixed = true;
       if (kind === 'control') {
-        it.tap = tapOf(el);
+        if (!belowFold) it.tap = tapOf(el);
         // an icon button: a small picture and no words anyone can see (a screen-reader label is not seen)
         const pics = [...el.querySelectorAll('svg,img')];
         const seesWords = [el, ...el.querySelectorAll('*')].some((n) => [...n.childNodes].some((c) => c.nodeType === 3 && c.data.trim()) && (n.getBoundingClientRect().width > 1 || n.getBoundingClientRect().height > 1));
