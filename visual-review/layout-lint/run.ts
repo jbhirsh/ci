@@ -87,6 +87,21 @@ export function localFile(address: string | undefined): string | undefined {
   return address.startsWith('file://') ? new URL(address).pathname : path.resolve(address);
 }
 
+/** The widest a phone screen is: the apps switch to their desktop layout from 769px. */
+export const PHONE_MAX = 768;
+
+/**
+ * The names of the states in one view: `phone` is the screens up to 768px wide, `desktop` the wider ones. A run of
+ * one view first reports the phone screens, which are fixed and run again while the desktop ones are still being
+ * built, and the phone page can be published early (`page <dir> --views phone`).
+ */
+export function statesInView(m: Manifest, view: string): string[] {
+  if (view !== 'phone' && view !== 'desktop') throw new Error('--views is phone or desktop');
+  return m.states
+    .filter((s) => (s.width ?? 402) <= PHONE_MAX === (view === 'phone'))
+    .map((s) => s.name);
+}
+
 /**
  * Runs the states (all, or the ones in `only`), stamps them and prints each one's findings.
  *
