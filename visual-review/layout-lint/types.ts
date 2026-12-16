@@ -73,6 +73,8 @@ export type Item = {
   wordsW?: number;
   /** the box of its own words, when the control holds other things beside them */
   textBox?: Box;
+  /** the box its own words take, for a control: its painted fill hides the words' ink, so the room round them is read from this */
+  wordsBox?: Box;
   font?: { size: number; weight: number; family: string; spacing?: number };
   /** fixed or sticky to the top or the bottom of the screen: where it sits does not move with the content above it */
   pinned?: 'top' | 'bottom';

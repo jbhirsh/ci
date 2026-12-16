@@ -356,6 +356,12 @@ export const MEASURE = String.raw`(() => {
         for (const n of el.childNodes) if (n.nodeType === 3 && n.textContent.trim()) { rg.selectNodeContents(n); const q = rg.getBoundingClientRect(); tb.x = Math.min(tb.x, q.left); tb.y = Math.min(tb.y, q.top); tb.x1 = Math.max(tb.x1, q.right); tb.y1 = Math.max(tb.y1, q.bottom); }
         it.textBox = box({ left: tb.x, top: tb.y, width: tb.x1 - tb.x, height: tb.y1 - tb.y });
       }
+      // the box its own words take: a painted control's fill hides their ink, so the room round them is read from here
+      if ((kind === 'control' || own) && directText) {
+        const wr = document.createRange(), wb = { x: Infinity, y: Infinity, x1: -Infinity, y1: -Infinity };
+        for (const n of el.childNodes) if (n.nodeType === 3 && n.textContent.trim()) { wr.selectNodeContents(n); const q = wr.getBoundingClientRect(); wb.x = Math.min(wb.x, q.left); wb.y = Math.min(wb.y, q.top); wb.x1 = Math.max(wb.x1, q.right); wb.y1 = Math.max(wb.y1, q.bottom); }
+        if (wb.x1 > wb.x) it.wordsBox = box({ left: wb.x, top: wb.y, width: wb.x1 - wb.x, height: wb.y1 - wb.y });
+      }
       // where its first line's capital letters start and its last line's baseline is, which is what the eye reads a box's padding to (a descender hangs below it and a bare ink edge would count it)
       if (kind === 'text' && directText) {
         const lines = [];
