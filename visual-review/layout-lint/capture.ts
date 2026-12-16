@@ -32,6 +32,7 @@ export type Step =
   /** A script run in the page: for a step that only applies when something is there (nothing to click otherwise). */
   | { run: string };
 
+type Request = { resourceType: () => string };
 export type Page = {
   goto: (url: string) => Promise<unknown>;
   setDefaultTimeout?: (ms: number) => void;
@@ -42,6 +43,8 @@ export type Page = {
   addStyleTag: (o: { content: string }) => Promise<unknown>;
   mouse: { move: (x: number, y: number) => Promise<void> };
   evaluate: <T>(s: string) => Promise<T>;
+  /** The page's network events (`request`, `requestfinished`, `requestfailed`), when the page has them. */
+  on?: (event: string, listener: (request: Request) => void) => unknown;
   screenshot: (o: {
     fullPage: boolean;
     clip: { x: number; y: number; width: number; height: number };
@@ -136,6 +139,37 @@ export async function capture(
   return limited(() => captureOne(url, steps, width, height, open, scope, band, feature, keep));
 }
 
+// a stream is answered only when it ends, which may be never: it is no data the screen waits for
+const STREAMS = new Set(['eventsource', 'websocket', 'ping']);
+
+/**
+ * Follows the requests a page makes. The returned function resolves once every one of them has been answered (or
+ * has failed): a screen measured while its data was still on its way differed from the same screen measured after
+ * it, and which came first depended on how loaded the machine was. The ten seconds only end a hang.
+ */
+function answered(page: Page): () => Promise<void> {
+  const out = new Set<Request>();
+  let wake: (() => void) | undefined;
+  const done = (r: Request) => {
+    if (out.delete(r) && !out.size) wake?.();
+  };
+  page.on?.('request', (r) => {
+    if (!STREAMS.has(r.resourceType())) out.add(r);
+  });
+  page.on?.('requestfinished', done);
+  page.on?.('requestfailed', done);
+  return async () => {
+    while (out.size) {
+      let hang: ReturnType<typeof setTimeout> | undefined;
+      const timedOut = new Promise<true>((r) => (hang = setTimeout(() => r(true), 10_000)));
+      const quiet = new Promise<false>((r) => (wake = () => r(false)));
+      const gaveUp = await Promise.race([timedOut, quiet]);
+      clearTimeout(hang);
+      if (gaveUp) return;
+    }
+  };
+}
+
 async function captureOne(
   url: string,
   steps: readonly Step[],
@@ -158,8 +192,10 @@ async function captureOne(
       deviceScaleFactor: SCALE,
       colorScheme: 'dark',
     });
+    const quiet = answered(page);
     await page.goto(url);
     await runSteps(page, steps);
+    await quiet();
     // the coverage gate's reading of this state, taken as its own visit would (inventory.ts)
     if (keep)
       taken.set(inventoryKey(url, steps, width, height), await page.evaluate<Entry[]>(INVENTORY));
