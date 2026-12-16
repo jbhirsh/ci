@@ -86,6 +86,13 @@ runs:
         if [ -d /etc/apt/apt.conf.d ]; then
           echo "DPkg::Lock::Timeout \"$LIMIT\";" | sudo tee /etc/apt/apt.conf.d/90-playwright-install-lock > /dev/null
         fi
+        # Microsoft's apt repository, when the runner image lists it, answers 403 for an
+        # Ubuntu release it does not serve yet (26.04, seen 2026-12-16), which fails `apt-get
+        # update` and so the whole install. Playwright's libraries come from Ubuntu's own repositories.
+        if [ -d /etc/apt/sources.list.d ]; then
+          sudo find /etc/apt/sources.list.d -type f \( -name '*.list' -o -name '*.sources' \) \
+            -exec grep -l 'packages.microsoft.com' {} + 2>/dev/null | sudo xargs -r rm -f || true
+        fi
         # shellcheck disable=SC2086
         timeout "$LIMIT" npx playwright install --with-deps $BROWSERS || {
           echo "::warning::playwright install didn't finish in ${LIMIT}s (a slow Ubuntu mirror?): trying once more"
