@@ -1227,10 +1227,13 @@ export function pairOf(mock: readonly Item[], it: Item, taken?: Set<Item>): Item
   if (!it.key) return undefined;
   const key = pairKey(it.key);
   const same = mock.filter((m) => m.key && pairKey(m.key) === key && !taken?.has(m));
-  // else the one that is text too (a mock's chip may be a plain box where the build's is a button)
-  return (
-    same.find((m) => m.kind === it.kind) ?? same.find((m) => !!m.font === !!it.font) ?? same[0]
-  );
+  const best = (from: readonly Item[]) =>
+    // else the one that is text too (a mock's chip may be a plain box where the build's is a button)
+    from.find((m) => m.kind === it.kind) ?? from.find((m) => !!m.font === !!it.font) ?? from[0];
+  // the piece with the very same key (tag included) is its own copy: two pieces of different tags may share a name
+  // and number once the tag is dropped (a filter's "Players" label and the table's "Players" header)
+  const own = same.filter((m) => m.key === it.key);
+  return best(own.length ? own : same);
 }
 
 /**
@@ -1869,11 +1872,17 @@ export function mockEdits(mock: Screen, main: Screen, build?: Screen): Finding[]
   // all is hidden by the feature, not removed), and in main the regions the state names there (`mainFeature`)
   const drawn = [...mock.features, ...(build?.features ?? []), ...(main.features ?? [])];
   const mockOutside = mock.items.filter((i) => !touchesFeature({ ...mock, features: drawn }, i));
+  // the mock's piece outside the feature that is this one's: not by name alone when the mock has the very same piece
+  // elsewhere (inside the feature), as a filter's "Players" label must not take the table's "Players" header for its copy
+  const outsidePair = (i: Item): Item | undefined => {
+    const p = pairOf(mockOutside, i);
+    return p && (p.key === i.key || !mock.items.some((m) => m.key === i.key)) ? p : undefined;
+  };
   const outside = (s: Screen): Item[] =>
     s.items.filter((i) => {
       if (s === main) {
         // a piece the mock shows outside its feature is compared with main's, even when main's region (a whole row) covers it
-        if (pairOf(mockOutside, i)) return true;
+        if (outsidePair(i)) return true;
         // or it lies in the feature, or its pair in the mock does (the feature pushed the row there): the feature's to explain
         return !(touchesFeature({ ...s, features: drawn }, i) || pairOf(mock.items, i));
       }
@@ -1883,7 +1892,7 @@ export function mockEdits(mock: Screen, main: Screen, build?: Screen): Finding[]
   const frameEnd = Math.max(0, ...mock.items.map((i) => i.box.y + i.box.h));
   // the feature reflows rows too (taller tag cells push a row below the picture): main's rows past the last piece
   // the mock shows are cut off by its frame, not removed
-  const shown = outside(main).filter((i) => pairOf(mockOutside, i));
+  const shown = outside(main).filter((i) => outsidePair(i));
   const lastShown = Math.max(-1, ...shown.map((i) => i.box.y));
   // only below the feature: a piece above it that the mock lacks was removed, whatever follows it
   const featureTop = Math.min(...drawn.map((r) => r.box.y));
@@ -1895,7 +1904,7 @@ export function mockEdits(mock: Screen, main: Screen, build?: Screen): Finding[]
   const coveredByNew = (i: Item) => newPieces.some((o) => overlapShare(i.box, o.box) >= 0.1);
   const there = outside(main).filter(
     (i) =>
-      !(coveredByNew(i) && !pairOf(mockOutside, i)) &&
+      !(coveredByNew(i) && !outsidePair(i)) &&
       i.box.y < frameEnd &&
       (shown.length === 0 || i.box.y <= lastShown + 10 || i.box.y < featureTop),
   );
