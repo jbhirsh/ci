@@ -135,6 +135,66 @@
       "path": ".github/workflows/claude-review.yml",
       "source": "sync/callers/claude-review.yml",
       "apps": ["BoardGames", "fog-and-frontier", "sift"]
+    },
+    {
+      "path": "e2e/coverage/keys.ts",
+      "source": "visual-coverage/keys.ts",
+      "apps": ["BoardGames"]
+    },
+    {
+      "path": "e2e/coverage/patterns.ts",
+      "source": "visual-coverage/patterns.ts",
+      "apps": ["BoardGames"]
+    },
+    {
+      "path": "e2e/coverage/crawl.ts",
+      "source": "visual-coverage/crawl.ts",
+      "apps": ["BoardGames"]
+    },
+    {
+      "path": "e2e/coverage/record.ts",
+      "source": "visual-coverage/record.ts",
+      "apps": ["BoardGames"]
+    },
+    {
+      "path": "e2e/coverage/generate.ts",
+      "source": "visual-coverage/generate.ts",
+      "apps": ["BoardGames"]
+    },
+    {
+      "path": "e2e/coverage/coverage.spec.ts",
+      "source": "visual-coverage/templates/coverage.spec.ts.tmpl",
+      "apps": ["BoardGames"]
+    },
+    {
+      "path": "tests/visual/coverage/keys.ts",
+      "source": "visual-coverage/keys.ts",
+      "apps": ["fog-and-frontier"]
+    },
+    {
+      "path": "tests/visual/coverage/patterns.ts",
+      "source": "visual-coverage/patterns.ts",
+      "apps": ["fog-and-frontier"]
+    },
+    {
+      "path": "tests/visual/coverage/crawl.ts",
+      "source": "visual-coverage/crawl.ts",
+      "apps": ["fog-and-frontier"]
+    },
+    {
+      "path": "tests/visual/coverage/record.ts",
+      "source": "visual-coverage/record.ts",
+      "apps": ["fog-and-frontier"]
+    },
+    {
+      "path": "tests/visual/coverage/generate.ts",
+      "source": "visual-coverage/generate.ts",
+      "apps": ["fog-and-frontier"]
+    },
+    {
+      "path": "tests/visual/coverage/coverage.spec.ts",
+      "source": "visual-coverage/templates/coverage.spec.ts.tmpl",
+      "apps": ["fog-and-frontier"]
     }
   ],
   "unsynced": [

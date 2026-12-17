@@ -115,7 +115,7 @@ const APPROVAL_BOX =
  * A comment is cut at its first `-->`; one never closed hides the rest, as GitHub shows it
  * (found with indexOf, not a regexp, which CodeQL flags as incomplete sanitization).
  */
-function blanked(text: string) {
+export function blanked(text: string) {
   const blank = (s: string) => s.replace(/[^\n]/g, ' ');
   let out = '';
   let from = 0;
