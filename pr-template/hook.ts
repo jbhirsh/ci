@@ -166,14 +166,20 @@ export type Call = {
   body: string | null;
 };
 
+/** A parsed `gh api` command. */
+export type GhApi = {
+  verb: string;
+  route: string;
+  fields: Map<string, { value: string; dynamic: boolean; raw: boolean }>;
+  input: { text: string; dynamic: boolean } | null;
+};
+
 /**
- * The PR a `gh api` command creates or edits, if it does.
+ * A `gh api` command's method, route (no leading slash or query) and fields.
  *
  * @param command one simple command
- * @param heredoc the text a heredoc gave it
- * @param read
  */
-export function apiCall(command: string, heredoc: string | null, read: Deps['read']): Call | null {
+export function parseGh(command: string): GhApi | null {
   const w = words(command);
   if (w[0]?.text !== 'gh' || w[1]?.text !== 'api') return null;
   let method: string | null = null;
@@ -212,18 +218,19 @@ export function apiCall(command: string, heredoc: string | null, read: Deps['rea
   if (route === null) return null;
   route = route.replace(/^\/+/, '').replace(/\?.*/, '');
   const verb = method ?? (fields.size > 0 || input !== null ? 'POST' : 'GET');
-  const m = /^repos\/([^/]+\/[^/]+)\/(pulls|issues)(?:\/(\d+))?$/.exec(route);
-  if (!m) return null;
-  const [, repo, collection, n] = m;
-  const kind =
-    verb === 'POST' && collection === 'pulls' && n === undefined
-      ? 'create'
-      : verb === 'PATCH' && n !== undefined
-        ? 'edit'
-        : null;
-  if (kind === null) return null;
-  const number = n === undefined ? null : Number(n);
-  const head = fields.get('head');
+  return { verb, route, fields, input };
+}
+
+/**
+ * The body a `gh api` command sends, when it can be read: a literal, `@file`, `-f body="$(cat file)"`,
+ * or a JSON `--input` file or heredoc. Null when it is built from a variable or can't be read.
+ *
+ * @param call
+ * @param heredoc the text a heredoc gave the command
+ * @param read
+ */
+export function bodyOf(call: GhApi, heredoc: string | null, read: Deps['read']): string | null {
+  const { fields, input } = call;
   let body: string | null = null;
   const field = fields.get('body');
   const cat = field && /^\$\(cat\s+([^\s$`;&|()<>]+)\)$/.exec(field.value);
@@ -243,6 +250,33 @@ export function apiCall(command: string, heredoc: string | null, read: Deps['rea
       // not JSON, or no text: no body to read
     }
   }
+  return body;
+}
+
+/**
+ * The PR a `gh api` command creates or edits, if it does.
+ *
+ * @param command one simple command
+ * @param heredoc the text a heredoc gave it
+ * @param read
+ */
+export function apiCall(command: string, heredoc: string | null, read: Deps['read']): Call | null {
+  const parsed = parseGh(command);
+  if (parsed === null) return null;
+  const { verb, route, fields } = parsed;
+  const m = /^repos\/([^/]+\/[^/]+)\/(pulls|issues)(?:\/(\d+))?$/.exec(route);
+  if (!m) return null;
+  const [, repo, collection, n] = m;
+  const kind =
+    verb === 'POST' && collection === 'pulls' && n === undefined
+      ? 'create'
+      : verb === 'PATCH' && n !== undefined
+        ? 'edit'
+        : null;
+  if (kind === null) return null;
+  const number = n === undefined ? null : Number(n);
+  const head = fields.get('head');
+  const body = bodyOf(parsed, heredoc, read);
   return { kind, repo, number, head: head && !head.dynamic ? head.value : null, body };
 }
 

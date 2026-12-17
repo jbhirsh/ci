@@ -8,6 +8,11 @@
             "type": "command",
             "timeout": 60,
             "command": "l=\"$HOME/.claude/rules/jbhirsh-ci.md\"; [ -e \"$l\" ] || exit 0; f=\"$(dirname \"$(readlink -f \"$l\")\")/../pr-template/hook.ts\"; [ -f \"$f\" ] || exit 0; exec node \"$f\""
+          },
+          {
+            "type": "command",
+            "timeout": 30,
+            "command": "l=\"$HOME/.claude/rules/jbhirsh-ci.md\"; [ -e \"$l\" ] || exit 0; f=\"$(dirname \"$(readlink -f \"$l\")\")/../claude-rules/flow-hook.ts\"; [ -f \"$f\" ] || exit 0; exec node \"$f\""
           }
         ]
       },
@@ -30,6 +35,17 @@
             "type": "command",
             "timeout": 60,
             "command": "l=\"$HOME/.claude/rules/jbhirsh-ci.md\"; [ -e \"$l\" ] || exit 0; f=\"$(dirname \"$(readlink -f \"$l\")\")/../pr-template/hook.ts\"; [ -f \"$f\" ] || exit 0; exec node \"$f\" --after"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 30,
+            "command": "l=\"$HOME/.claude/rules/jbhirsh-ci.md\"; [ -e \"$l\" ] || exit 0; f=\"$(dirname \"$(readlink -f \"$l\")\")/../claude-rules/flow-hook.ts\"; [ -f \"$f\" ] || exit 0; exec node \"$f\" --stop"
           }
         ]
       }
