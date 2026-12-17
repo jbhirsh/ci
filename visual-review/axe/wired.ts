@@ -1,0 +1,93 @@
+// The axe scan's wiring in an app's checkout (ci#317), checked by visual review's self-test. The scan is one shared file, `axe-check.ts`, copied into the app's test folder, and a visual spec
+// opts every test in it in with `axeAfterEach(test)`. That one call per file would be an opt-in a new
+// spec could forget, so this fails when the app holds the file and a visual spec (a spec that takes
+// screenshots, directly or through a helper it imports) doesn't call it. An app that doesn't hold
+// the file yet is told so and passes: the app's own PR adds it and wires it.
+
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+
+const SKIP = new Set(['node_modules', 'dist', 'visual-shots', 'test-results', 'coverage']);
+
+/** Every file under `dir` that `keep` accepts, skipping dot folders, build output and dependencies. */
+function filesUnder(dir: string, keep: (name: string) => boolean): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const full = path.join(dir, e.name);
+    if (e.isDirectory())
+      return SKIP.has(e.name) || e.name.startsWith('.') ? [] : filesUnder(full, keep);
+    return keep(e.name) ? [full] : [];
+  });
+}
+
+/** The file a relative import names (`./visual` is visual.ts or visual.tsx), or null when it's none we can read. */
+function resolved(from: string, spec: string): string | null {
+  const base = path.resolve(path.dirname(from), spec);
+  return (
+    ['', '.ts', '.tsx', '/index.ts']
+      .map((x) => base + x)
+      .find((f) => existsSync(f) && /\.tsx?$/.test(f)) ?? null
+  );
+}
+
+/** Source text without its comments, so a call named in a comment is no call. */
+export function code(text: string): string {
+  return text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*/gm, '');
+}
+
+/**
+ * The names a file defines (a function, or a const) whose body takes a screenshot. A body runs to the
+ * next closing brace at the start of a line, as Prettier writes top-level code.
+ */
+export function shooters(text: string): string[] {
+  return [...text.matchAll(/^(?:export )?(?:async )?(?:function (\w+)|const (\w+) =)/gm)].flatMap(
+    (m) => {
+      const body = text.slice(m.index).split('\n}')[0];
+      return body.includes('toHaveScreenshot(') ? [m[1] ?? m[2]] : [];
+    },
+  );
+}
+
+/**
+ * Whether a spec takes screenshots: itself, or by calling a helper a relative import defines that does
+ * (one hop, which is how the apps' visual specs are written). A spec that only calls a helper that
+ * waits, or a helper that calls the shooter, is no visual spec.
+ */
+function shoots(file: string): boolean {
+  const text = code(readFileSync(file, 'utf8'));
+  if (text.includes('toHaveScreenshot(')) return true;
+  const called = new Set([...text.matchAll(/\b([A-Za-z_$][\w$]*)\(/g)].map((m) => m[1]));
+  return [...text.matchAll(/from ['"](\.[^'"]+)['"]/g)].some((m) => {
+    const dep = resolved(file, m[1]);
+    return dep !== null && shooters(code(readFileSync(dep, 'utf8'))).some((n) => called.has(n));
+  });
+}
+
+/** The app's specs that take screenshots, relative to its root. */
+export function visualSpecs(root: string): string[] {
+  return filesUnder(root, (n) => /\.spec\.ts$/.test(n))
+    .filter((f) => shoots(f))
+    .map((f) => path.relative(root, f));
+}
+
+/**
+ * @returns what to print; throws when a visual spec is not scanned
+ */
+export function wired(root: string): string[] {
+  const specs = visualSpecs(root);
+  if (!specs.length) return ['axe: no visual specs; nothing to scan.'];
+  const held = filesUnder(root, (n) => n === 'axe-check.ts');
+  if (!held.length) {
+    return [
+      `axe: ${specs.length} visual spec(s) and no axe-check.ts yet; the app's own PR adds and wires it.`,
+    ];
+  }
+  const bare = specs.filter(
+    (s) => !code(readFileSync(path.join(root, s), 'utf8')).includes('axeAfterEach('),
+  );
+  if (bare.length) {
+    throw new Error(
+      `${bare.join(', ')} take screenshots but never call axeAfterEach(test): add it at the top of the spec, so every state it shoots is scanned`,
+    );
+  }
+  return [`axe: ${specs.length} visual spec(s), all scanned (${specs.join(', ')}).`];
+}
