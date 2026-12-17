@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import {
-  CLICK_LIMIT_MS,
-  DEPTH,
-  MAX_PAGES,
-  MAX_TRIGGERS,
-  OPEN_LIMIT_MS,
-  PER_LOOK,
-  crawl,
-} from './crawl.ts';
+import { crawl } from './crawl.ts';
+
+// crawl.ts's limits, written again here so that changing one is noticed.
+const MAX_PAGES = 120;
+const MAX_TRIGGERS = 60;
+const PER_LOOK = 2;
+const DEPTH = 2;
+const OPEN_LIMIT_MS = 1500;
+const CLICK_LIMIT_MS = 3000;
 import type { Page } from './crawl.ts';
 
 interface Trigger {

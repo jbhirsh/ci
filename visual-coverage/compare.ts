@@ -25,7 +25,7 @@
 //   - A shot of a key the crawl never found is fine (a hand-written error
 //     state, a page opened by its address): it is only counted, never failed.
 
-import { keyOf, routeOf } from './keys.ts';
+import { keyOf } from './keys.ts';
 import type { Open } from './keys.ts';
 import { patternOf } from './patterns.ts';
 
@@ -85,6 +85,9 @@ export interface Report {
   exceptionCount: number;
   handwrittenCount: number;
 }
+
+/** The route part of a key. */
+const routeOf = (key: string): string => key.split(' › ')[0];
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);

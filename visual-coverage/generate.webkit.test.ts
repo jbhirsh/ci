@@ -10,7 +10,7 @@ import path from 'node:path';
 import { webkit } from 'playwright';
 import type { Browser } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { generate, shotName } from './generate.ts';
+import { generate } from './generate.ts';
 
 const runs = Boolean(process.env.CI) || existsSync(webkit.executablePath());
 
@@ -18,17 +18,6 @@ const PAGES: Record<string, string> = {
   '/': `<a href="/about">About</a><button aria-haspopup="dialog" onclick="const d=document.createElement('div');d.setAttribute('role','dialog');d.setAttribute('aria-label','Add');d.textContent='x';document.body.append(d)">Add</button>`,
   '/about': '<p>about</p>',
 };
-
-describe('shotName', () => {
-  it('has no address in it, and a name for the home page', () => {
-    expect(shotName('/rules/:param › dialog:Kingdom cards', 'dark')).toBe(
-      'route-rules-param-dialog-kingdom-cards-dark',
-    );
-    expect(shotName('/', 'light')).toBe('route-home-light');
-    expect(shotName('//a//', 'x')).toBe('route-a-x');
-    expect(shotName('A-b', 'x')).toBe('route-a-b-x');
-  });
-});
 
 describe.skipIf(!runs)('generate, in WebKit', () => {
   let server: Server;

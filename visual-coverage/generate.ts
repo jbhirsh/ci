@@ -19,6 +19,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { crawl, replay } from './crawl.ts';
+import { shotName } from './keys.ts';
 import type { Offered, Page } from './crawl.ts';
 import { SIDE, SHOTS, pngsSince, writeLine } from './record.ts';
 
@@ -33,15 +34,6 @@ export interface Adapter<P extends Page> {
   ready(page: P): Promise<void>;
   /** takes the shot: the app's own helper, writing the file named for `name` */
   shoot(page: P, name: string): Promise<void>;
-}
-
-/** The shot's name for a key and a theme: lower case words joined by dashes, no address in it. */
-export function shotName(key: string, theme: string): string {
-  const words = key
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
-  return `route-${words || 'home'}-${theme}`;
 }
 
 /**
