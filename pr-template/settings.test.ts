@@ -65,7 +65,8 @@ describe('the hook settings', () => {
   it('hooks Bash with one command, and the file is the same here and in the sync', () => {
     expect(settings.hooks.PreToolUse).toHaveLength(2);
     expect(entry.matcher).toBe('Bash');
-    expect(entry.hooks).toHaveLength(1);
+    expect(entry.hooks).toHaveLength(2);
+    expect(entry.hooks[1].command).toContain('claude-rules/flow-hook.ts');
     expect(entry.hooks[0].type).toBe('command');
     expect(text('.claude/settings.json')).toBe(text(SOURCE));
   });
@@ -133,5 +134,18 @@ describe('the hook settings', () => {
     });
     expect(out.status).toBe(0);
     expect(out.stderr).toBe('');
+  });
+});
+
+describe('the feature path hooks', () => {
+  const stop = (settings.hooks as unknown as { Stop: { hooks: { command: string }[] }[] }).Stop;
+
+  it('runs the Stop hook from the same clone, quietly when it is not linked', () => {
+    expect(stop[0].hooks[0].command).toMatch(/flow-hook\.ts.*--stop$/);
+    const run = spawnSync('bash', ['-c', stop[0].hooks[0].command], {
+      env: { PATH: process.env.PATH ?? '', HOME: home(false) },
+      input: '{}',
+    });
+    expect(run.status).toBe(0);
   });
 });

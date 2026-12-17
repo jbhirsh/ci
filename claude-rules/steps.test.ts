@@ -23,6 +23,19 @@ describe('the rules file names the 13 steps', () => {
   });
 });
 
+describe('the hooks name steps that exist', () => {
+  it('quotes each "Step N · Name" in the hooks and shape checks as the rules write it', () => {
+    const real = parseSteps(rules).map((x) => `Step ${x.n} · ${x.name}`);
+    for (const file of ['flow-hook.ts', 'shape.ts']) {
+      const quoted = readFileSync(new URL(`./${file}`, import.meta.url), 'utf8').match(
+        /Step \d+ · [A-Z][A-Za-z ]*[A-Za-z]/g,
+      );
+      expect(quoted?.length).toBeGreaterThan(0);
+      for (const q of quoted ?? []) expect(real).toContain(q);
+    }
+  });
+});
+
 describe('parseSteps', () => {
   it('trims the name and sorts by number', () => {
     expect(parseSteps('**Step 2 · Draft plan .** **Step 1 · Ticket ,**')).toEqual([
