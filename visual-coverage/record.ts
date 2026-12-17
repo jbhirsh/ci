@@ -36,6 +36,7 @@ export const SIDE = path.join(SHOTS, 'coverage');
 export interface TestInfoLike {
   title: string;
   parallelIndex: number;
+  project: { name: string };
   annotations: { type: string; description?: string }[];
 }
 
@@ -52,6 +53,26 @@ export function pngsSince(base: string, dir: string, since: number): string[] {
     }
   }
   return out;
+}
+
+/** What Playwright puts after a shot's name in its file: the project and the platform. */
+export const suffixOf = (project: { name: string }) => `-${project.name}-${process.platform}.png`;
+
+/**
+ * The pictures a test took among those written meanwhile. With other tests
+ * running in parallel, "written since" holds their pictures too, so it keeps
+ * only the ones named for this test: `<name>[-light|-dark]<suffix>`. A test
+ * whose pictures aren't named for it (several shots, another name) keeps
+ * all of them, the less exact answer.
+ */
+export function ownPngs(pngs: string[], name: string, suffix: string): string[] {
+  const own = pngs.filter((rel) => {
+    const file = path.basename(rel);
+    if (!file.startsWith(name) || !file.endsWith(suffix)) return false;
+    const middle = file.slice(name.length, file.length - suffix.length);
+    return middle === '' || middle === '-light' || middle === '-dark';
+  });
+  return own.length > 0 ? own : pngs;
 }
 
 /**
@@ -80,7 +101,7 @@ export async function recordCoverage(
     name: info.title,
     path: where,
     open: await openNow(page),
-    pngs,
+    pngs: ownPngs(pngs, info.title, suffixOf(info.project)),
     generated: false,
     why: note('why')?.description,
   };

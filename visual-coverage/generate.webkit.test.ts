@@ -12,6 +12,8 @@ import type { Browser } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { generate } from './generate.ts';
 
+const SUF = '-p-linux.png';
+
 const runs = Boolean(process.env.CI) || existsSync(webkit.executablePath());
 
 const PAGES: Record<string, string> = {
@@ -55,10 +57,13 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
         shoot: async (_p, name) => {
           events.push('shoot');
           if (name.includes('about') && name.endsWith('light')) throw new Error('boom');
-          writeFileSync(path.join(base, 'visual-shots/s-snapshots', `${name}.png`), name);
+          writeFileSync(path.join(base, 'visual-shots/s-snapshots', `${name}${SUF}`), name);
+          // Another test's picture, written meanwhile by a parallel worker.
+          writeFileSync(path.join(base, 'visual-shots/s-snapshots', `other${SUF}`), 'x');
         },
       },
       3,
+      SUF,
       base,
     );
     expect(out.offered.map((o) => o.key).sort()).toEqual(['/', '/ › dialog:Add', '/about']);
@@ -79,6 +84,9 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
       open: [{ role: 'dialog', name: 'Add' }],
       generated: true,
     });
+    // Each line holds its own picture, not the one another worker wrote meanwhile.
+    for (const l of lines)
+      expect(l.pngs).toEqual([path.join('visual-shots', 's-snapshots', `${l.name}${SUF}`)]);
     expect(themes).toContain('light');
     // The crawl came first, in the first theme, and the app's own ready ran in it.
     const first = events.indexOf('shoot');
@@ -107,6 +115,7 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
         },
       },
       0,
+      SUF,
       base,
     );
     expect(out.failed['/']).toBe('x'.repeat(300));
@@ -127,6 +136,7 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
         },
       },
       0,
+      SUF,
       base,
     );
     expect(out.failed['/']).toBe('plain text');

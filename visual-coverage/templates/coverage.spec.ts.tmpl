@@ -12,6 +12,7 @@
 
 import { adapter } from './adapter.ts';
 import { generate } from './generate.ts';
+import { suffixOf } from './record.ts';
 
 adapter.test(
   'generated shots of everything the app offers',
@@ -19,6 +20,12 @@ adapter.test(
   async ({ page, baseURL }, info) => {
     // A limit, never the success path: a crawl of a large app takes minutes.
     adapter.test.setTimeout(30 * 60_000);
-    await generate(page, new URL(baseURL ?? 'http://localhost').origin, adapter, info.parallelIndex);
+    await generate(
+      page,
+      new URL(baseURL ?? 'http://localhost').origin,
+      adapter,
+      info.parallelIndex,
+      suffixOf(info.project),
+    );
   },
 );

@@ -21,7 +21,7 @@ import path from 'node:path';
 import { crawl, replay } from './crawl.ts';
 import { shotName } from './keys.ts';
 import type { Offered, Page } from './crawl.ts';
-import { SIDE, SHOTS, pngsSince, writeLine } from './record.ts';
+import { SIDE, SHOTS, ownPngs, pngsSince, writeLine } from './record.ts';
 
 /** What an app gives the generator: its own helpers, which know its stubs, themes and screenshot settings. */
 export interface Adapter<P extends Page> {
@@ -43,6 +43,7 @@ export interface Adapter<P extends Page> {
  * @param origin the app's origin
  * @param adapter the app's helpers
  * @param worker the test's parallel index, for the sidecar file
+ * @param suffix what the project and platform add after a shot's name in its file (`suffixOf`)
  * @param base the app's root
  */
 export async function generate<P extends Page & { url(): string }>(
@@ -50,6 +51,7 @@ export async function generate<P extends Page & { url(): string }>(
   origin: string,
   adapter: Adapter<P>,
   worker: number,
+  suffix: string,
   base = '.',
 ): Promise<{ offered: Offered[]; failed: Record<string, string> }> {
   const found = await crawl(page, origin, {
@@ -75,7 +77,7 @@ export async function generate<P extends Page & { url(): string }>(
         name,
         path: o.path,
         open: o.open,
-        pngs: pngsSince(base, adapter.shots ?? SHOTS, since),
+        pngs: ownPngs(pngsSince(base, adapter.shots ?? SHOTS, since), name, suffix),
         generated: true,
       });
     }

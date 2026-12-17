@@ -3,11 +3,17 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { pngsSince, recordCoverage } from './record.ts';
+import { ownPngs, pngsSince, recordCoverage, suffixOf } from './record.ts';
 import type { Page } from './crawl.ts';
 
 const root = () => mkdtempSync(path.join(tmpdir(), 'cov-'));
-const info = (o: object = {}) => ({ title: 't', parallelIndex: 2, annotations: [], ...o });
+const info = (o: object = {}) => ({
+  title: 't',
+  parallelIndex: 2,
+  project: { name: 'p' },
+  annotations: [],
+  ...o,
+});
 const page = (url: string, open: unknown[] = []) =>
   ({ url: () => url, evaluate: async () => open }) as unknown as Page & { url(): string };
 
@@ -84,5 +90,58 @@ describe('recordCoverage', () => {
       generated: false,
       why: 'filled',
     });
+  });
+});
+
+describe('suffixOf', () => {
+  it('is the project and the platform, then the extension', () => {
+    expect(suffixOf({ name: 'visual-phone' })).toBe(`-visual-phone-${process.platform}.png`);
+  });
+});
+
+describe('ownPngs', () => {
+  const S = '-p-linux.png';
+  const at = (f: string) => path.join('visual-shots', f);
+
+  it('keeps only the pictures named for the test, with or without a theme', () => {
+    const all = [
+      'rules-dark',
+      'rules-light',
+      'rules',
+      'rules-loading-dark',
+      'ruless-dark',
+      'other-dark',
+    ];
+    expect(
+      ownPngs(
+        all.map((n) => at(n + S)),
+        'rules',
+        S,
+      ),
+    ).toEqual(['rules-dark', 'rules-light', 'rules'].map((n) => at(n + S)));
+  });
+
+  it('leaves out a picture of another project', () => {
+    expect(ownPngs([at('a-dark-q-linux.png'), at('a-dark-p-linux.png')], 'a', S)).toEqual([
+      at('a-dark-p-linux.png'),
+    ]);
+  });
+
+  it('keeps every picture when none is named for the test', () => {
+    const all = [at('x' + S), at('y' + S)];
+    expect(ownPngs(all, 'z', S)).toEqual(all);
+  });
+
+  it('is what a recorded line holds', async () => {
+    const base = root();
+    shot(base, 'a-snapshots/t-dark-p-' + process.platform + '.png', 5000);
+    shot(base, 'a-snapshots/u-dark-p-' + process.platform + '.png', 5000);
+    await recordCoverage(page('http://x/'), info(), 0, base);
+    const line = JSON.parse(
+      readFileSync(path.join(base, 'visual-shots/coverage/shots-2.jsonl'), 'utf8'),
+    );
+    expect(line.pngs).toEqual([
+      path.join('visual-shots', 'a-snapshots', `t-dark-p-${process.platform}.png`),
+    ]);
   });
 });
