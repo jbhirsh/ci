@@ -311,11 +311,9 @@ async function probe(
     }
     let opened = true;
     try {
-      await page.waitForFunction(
-        `document.querySelectorAll(${JSON.stringify(POPUPS)}).length > ${before.length}`,
-        undefined,
-        { timeout: OPEN_LIMIT_MS },
-      );
+      await page.waitForFunction(`(${OPEN_NOW}).length > ${before.length}`, undefined, {
+        timeout: OPEN_LIMIT_MS,
+      });
     } catch {
       opened = false;
     }

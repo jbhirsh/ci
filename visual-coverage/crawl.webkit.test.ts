@@ -17,7 +17,7 @@ import { crawl } from './crawl.ts';
 
 const runs = Boolean(process.env.CI) || existsSync(webkit.executablePath());
 
-const HOME = `<a href="/g/a">A</a><a href="/g/b">B</a><a href="/g/c">C</a><a href="/about">About</a><a href="https://elsewhere.test/x">out</a><a href="/rules/book.pdf">pdf</a><a href="/file">file</a>
+const HOME = `<a href="/g/a">A</a><a href="/g/b">B</a><a href="/g/c">C</a><a href="/about">About</a><a href="/hid">Hid</a><a href="https://elsewhere.test/x">out</a><a href="/rules/book.pdf">pdf</a><a href="/file">file</a>
 <button aria-haspopup="dialog" onclick="openAdd()">Add</button>
 <button aria-haspopup="dialog" onclick="document.body.dataset.deleted='yes'">Delete all</button>
 <button aria-expanded="false" aria-controls="none">Nothing</button>
@@ -33,6 +33,9 @@ function openAdd(){
 const PAGES: Record<string, string> = {
   '/': HOME,
   '/about': '<p>about</p>',
+  // A closed dialog kept in the page (hidden) must not stand for the one the button opens.
+  '/hid': `<div role="dialog" aria-label="Kept closed" style="display:none">x</div>
+<button aria-haspopup="dialog" onclick="setTimeout(() => { const d=document.createElement('div');d.setAttribute('role','dialog');d.setAttribute('aria-label','Real one');d.textContent='x';document.body.append(d); }, 100)">Open</button>`,
   '/g/a': '<p>a</p>',
   '/g/b': '<p>b</p>',
   '/g/c': '<p>c</p>',
@@ -74,6 +77,8 @@ describe.skipIf(!runs)('crawl, in WebKit', () => {
       [
         '/',
         '/about',
+        '/hid',
+        '/hid › dialog:Real one',
         '/g/:param',
         '/ › dialog:Add game',
         '/ › dialog:Add game › menu:More options',
