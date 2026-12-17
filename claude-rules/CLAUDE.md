@@ -11,6 +11,9 @@ reaches the issue only once the owner approves it. Each step has a fixed name, "
 and the thread's checklist uses exactly these names (Mockups and Screens review only when a
 screen changes; bug fixes and chores skip steps 1 to 7). Step 9, Code review, comes after step 10
 in this file, under "Before opening a PR", because that is where its rules sit.
+Print the checklist with `node <ci clone>/claude-rules/flow.ts checklist jbhirsh/<repo> <issue>`
+(`--screens` adds the two screen steps, `--bugfix` lists steps 9 to 13), and record the owner's
+explicit approval with `flow.ts approve jbhirsh/<repo> <issue> --message <id of their message>`.
 
 - **Step 1 · Ticket.** Open a GitHub issue in this repo (none is needed when an open one covers the
   request).
