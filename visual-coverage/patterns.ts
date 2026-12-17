@@ -16,7 +16,7 @@
 // guessed at from the shot alone.
 
 /** How many different values under one parent make a parameter. */
-export const PARAM_AT = 3;
+const PARAM_AT = 3;
 
 const idLike = (seg: string): boolean =>
   /^\d+$/.test(seg) || /^[0-9a-f]{8,}$/i.test(seg) || /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(seg);

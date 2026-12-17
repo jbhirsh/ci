@@ -55,24 +55,24 @@ interface Locator {
   click(options?: { timeout: number }): Promise<void>;
 }
 
-export const MAX_PAGES = 120;
-export const MAX_TRIGGERS = 60;
+const MAX_PAGES = 120;
+const MAX_TRIGGERS = 60;
 /** How many controls that look alike are probed. */
-export const PER_LOOK = 2;
-export const DEPTH = 2;
+const PER_LOOK = 2;
+const DEPTH = 2;
 /** How long a click waits for a pop-up before the control counts as opening none: a limit, never the success path. */
-export const OPEN_LIMIT_MS = 1500;
+const OPEN_LIMIT_MS = 1500;
 /** How long a click waits for its control to be ready: a limit, never the success path. */
-export const CLICK_LIMIT_MS = 3000;
+const CLICK_LIMIT_MS = 3000;
 /** A link to a file, not a page. */
 const FILE = /\.(pdf|png|jpe?g|gif|webp|avif|svg|ico|zip|json|xml|txt|webmanifest|mp4|webm|mp3)$/i;
-export const UNSAFE = /\b(delete|remove|sign out|log out|discard|reset|clear|erase)\b/i;
+const UNSAFE = /\b(delete|remove|sign out|log out|discard|reset|clear|erase)\b/i;
 
 const TRIGGERS = '[aria-haspopup]:not([aria-haspopup="false"]), [aria-expanded], [aria-controls]';
 const POPUPS = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
 
 /** Where a trigger is looked for: the whole page, or the innermost open pop-up. */
-export type Scope = 'body' | 'popup';
+type Scope = 'body' | 'popup';
 
 /** One step of a click path: the nth trigger of the page, or of the pop-up opened by the step before. */
 export interface Step {

@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { keyOf, openKey, openOf, routeOf } from './keys.ts';
+import { keyOf, shotName } from './keys.ts';
 
 describe('keyOf', () => {
   it('is the route, then each open pop-up, outermost first', () => {
@@ -14,17 +14,10 @@ describe('keyOf', () => {
   });
 
   it('folds spacing so the same screen has one key', () => {
-    expect(openKey({ role: ' dialog ', name: 'A\n  B' })).toBe('dialog:A B');
+    expect(keyOf('/x', [{ role: ' dialog ', name: 'A\n  B' }])).toBe('/x › dialog:A B');
   });
 
-  it('reads a key back', () => {
-    const k = keyOf('/x', [{ role: 'dialog', name: 'Add: new' }]);
-    expect(routeOf(k)).toBe('/x');
-    expect(openOf(k)).toEqual([{ role: 'dialog', name: 'Add: new' }]);
-    expect(openOf('/x')).toEqual([]);
-  });
-
-  it('never throws, and reads back what it wrote', () => {
+  it('never throws, and names each pop-up in order', () => {
     const word = fc
       .stringMatching(/^[A-Za-z0-9][A-Za-z0-9 :.-]{0,14}[A-Za-z0-9]$/)
       .filter((s) => !s.includes('  ') && !s.includes(' › '));
@@ -34,10 +27,21 @@ describe('keyOf', () => {
           maxLength: 3,
         }),
         (open) => {
-          const back = openOf(keyOf('/r', open));
-          expect(back).toEqual(open);
+          const key = keyOf('/r', open);
+          expect(key.split(' › ')).toEqual(['/r', ...open.map((o) => `${o.role}:${o.name}`)]);
         },
       ),
     );
+  });
+});
+
+describe('shotName', () => {
+  it('has no address in it, and a name for the home page', () => {
+    expect(shotName('/rules/:param › dialog:Kingdom cards', 'dark')).toBe(
+      'route-rules-param-dialog-kingdom-cards-dark',
+    );
+    expect(shotName('/', 'light')).toBe('route-home-light');
+    expect(shotName('//a//', 'x')).toBe('route-a-x');
+    expect(shotName('A-b', 'x')).toBe('route-a-b-x');
   });
 });

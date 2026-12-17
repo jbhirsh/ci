@@ -22,7 +22,7 @@ export interface Open {
 const fold = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
 /** One open sheet, menu or dialog as it appears in a key. */
-export function openKey({ role, name }: Open): string {
+function openKey({ role, name }: Open): string {
   return `${fold(role).toLowerCase()}:${fold(name)}`;
 }
 
@@ -36,18 +36,11 @@ export function keyOf(route: string, open: readonly Open[] = []): string {
   return [fold(route), ...open.map(openKey)].join(' › ');
 }
 
-/** The route part of a key. */
-export function routeOf(key: string): string {
-  return key.split(' › ')[0];
-}
-
-/** A key's open pop-ups, outermost first (none for a page). */
-export function openOf(key: string): Open[] {
-  return key
-    .split(' › ')
-    .slice(1)
-    .map((part) => {
-      const at = part.indexOf(':');
-      return { role: part.slice(0, at), name: part.slice(at + 1) };
-    });
+/** The shot's name for a key and a theme: lower case words joined by dashes, no address in it. */
+export function shotName(key: string, theme: string): string {
+  const words = key
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  return `route-${words || 'home'}-${theme}`;
 }
