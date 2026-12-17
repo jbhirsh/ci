@@ -401,7 +401,7 @@ header says how it works and what it trusts.
     views first.
   - Name the block for the repo, issue and step, `plan-<repo>-<issue>-<step>`: the host PR
     is shared, so a name without the repo can collide.
-  - The Plan comment (step 6 of the shared rules) is posted first, with an empty pair of that
+  - The Plan comment (step 7 of the shared rules) is posted first, with an empty pair of that
     block under the step. Dispatch with the host PR as `target`, then copy the finished block
     from the host into the comment's pair by REST, wrapping the other views in a `<details>`:
 

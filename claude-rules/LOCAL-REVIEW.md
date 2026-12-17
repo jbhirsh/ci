@@ -76,4 +76,4 @@ its Simulator flows instead.
   stop one helper before starting another (`PORT=5174` for a second).
 - **A live copy doesn't replace the screens review.** For a plan that changed a screen, the
   review page of finished screens and the owner's "Screens approved" tick still apply
-  (`CLAUDE.md`, step 8).
+  (`CLAUDE.md`, step 10).
