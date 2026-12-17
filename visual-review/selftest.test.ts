@@ -42,6 +42,7 @@ describe('selftest', () => {
   it("says so for an app that doesn't use visual review", () => {
     expect(selftest(app({}))).toEqual([
       'visual-review: no settings; the app uses no visual review yet.',
+      'axe: no visual specs; nothing to scan.',
     ]);
   });
 
@@ -52,6 +53,20 @@ describe('selftest', () => {
       '.github/workflows/visual-review.yml': STUB,
     });
     expect(selftest(root)[0]).toMatch(/wakes on Visual regression, PR GIFs/);
+  });
+
+  it('fails an app whose visual spec skips the axe scan, and says what the scan covers when it is wired', () => {
+    const base = {
+      '.github/ci.json': ci,
+      '.github/workflows/visual.yml': SHOTS,
+      '.github/workflows/visual-review.yml': STUB,
+      'e2e/axe-check.ts': '',
+    };
+    const spec = "await expect(page).toHaveScreenshot('a.png');\n";
+    expect(() => selftest(app({ ...base, 'e2e/v.spec.ts': spec }))).toThrow(/axeAfterEach/);
+    expect(selftest(app({ ...base, 'e2e/v.spec.ts': `${spec}axeAfterEach(test);\n` }))[1]).toMatch(
+      /all scanned/,
+    );
   });
 
   it('passes the one-job caller, which uses the action and not the reusable workflow', () => {

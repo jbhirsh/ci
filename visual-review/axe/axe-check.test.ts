@@ -1,0 +1,188 @@
+// The axe scan (axe-check.ts) in a real browser: a passing page, one failing page for each family
+// of rule, the steady-page steps, and the afterEach hook. Skipped where WebKit isn't installed (this
+// repo's CI installs it).
+import { existsSync } from 'node:fs';
+import { webkit } from 'playwright';
+import type { Page } from '@playwright/test';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  axeAfterEach,
+  axeViolations,
+  criterion,
+  describeViolations as describeFound,
+} from './axe-check.ts';
+import type { AxeTest } from './axe-check.ts';
+
+const hasBrowser = (() => {
+  try {
+    return existsSync(webkit.executablePath());
+  } catch {
+    return false;
+  }
+})();
+
+/** A page that passes every rule: one main, one h1, named controls, readable colours, a roomy button. */
+const GOOD = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Fine</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;background:#000;color:#fff;font:16px system-ui"><main>
+<h1>Games</h1><h2>Shelf</h2><button style="min-width:44px;min-height:44px">Save</button></main></body></html>`;
+
+/** `body` inside the good page's shell, so a page fails only on what it adds. */
+const inMain = (body: string) => GOOD.replace('<h1>Games</h1>', `<h1>Games</h1>${body}`);
+
+const FAILING: Record<string, [string, string]> = {
+  'a control with no name': [
+    'button-name',
+    inMain('<button style="min-width:44px;min-height:44px"></button>'),
+  ],
+  'ARIA that does not exist': ['aria-valid-attr', inMain('<div aria-nope="1">x</div>')],
+  'a skipped heading level': ['heading-order', inMain('<h4>Deep</h4>')],
+  'no main landmark': [
+    'landmark-one-main',
+    GOOD.replace('<main>', '<div>').replace('</main>', '</div>'),
+  ],
+  'text with too little contrast': [
+    'color-contrast',
+    inMain('<p style="color:#555;background:#000">Faint words here</p>'),
+  ],
+  'a target under 24px': [
+    'target-size',
+    inMain(
+      '<button aria-label="x" style="width:12px;height:12px;padding:0"></button><button aria-label="y" style="width:12px;height:12px;padding:0"></button>',
+    ),
+  ],
+  'a viewport that blocks zoom': [
+    'meta-viewport',
+    GOOD.replace('initial-scale=1', 'initial-scale=1, user-scalable=no'),
+  ],
+};
+
+describe.skipIf(!hasBrowser)('axeViolations, in a real browser', () => {
+  let browser: Awaited<ReturnType<typeof webkit.launch>>;
+  const open = async (html: string): Promise<Page> => {
+    const page = await browser.newPage();
+    await page.setContent(html);
+    return page as unknown as Page;
+  };
+  beforeAll(async () => {
+    browser = await webkit.launch();
+  });
+  afterAll(async () => {
+    await browser.close();
+  });
+
+  it('finds nothing on a page that follows the rules', async () => {
+    expect(await axeViolations(await open(GOOD))).toEqual([]);
+  });
+
+  for (const [what, [rule, html]] of Object.entries(FAILING)) {
+    it(`reports ${what} as ${rule}`, async () => {
+      const found = await axeViolations(await open(html));
+      expect(found.map((v) => v.rule)).toContain(rule);
+    });
+  }
+
+  it('names the criterion and the element of a WCAG rule', async () => {
+    const found = await axeViolations(await open(FAILING['a control with no name'][1]));
+    const v = found.find((f) => f.rule === 'button-name');
+    expect(v?.wcag).toContain('4.1.2');
+    expect(v?.offenders[0].target).toContain('button');
+  });
+
+  it('puts a sticky bar back in its place in the page, so it covers nothing a state scrolled beneath it', async () => {
+    const page = await open(
+      inMain(
+        '<header style="position:sticky;top:0;height:60px;background:#fff">Bar</header><p style="position:relative">Text</p>',
+      ),
+    );
+    await axeViolations(page);
+    expect(await page.evaluate("getComputedStyle(document.querySelector('header')).position")).toBe(
+      'static',
+    );
+    expect(await page.evaluate("getComputedStyle(document.querySelector('p')).position")).toBe(
+      'relative',
+    );
+  });
+
+  it('scans after a test paused the page clock, and after smooth scrolling and a running animation', async () => {
+    const page = await browser.newPage();
+    await page.clock.install();
+    await page.setContent(
+      inMain(
+        '<style>html{scroll-behavior:smooth}@keyframes f{to{opacity:1}}p{animation:f 100ms}</style><p>Moving words</p>',
+      ),
+    );
+    await page.clock.pauseAt(new Date(Date.now() + 60_000));
+    expect(await axeViolations(page as unknown as Page)).toEqual([]);
+    expect(
+      await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior),
+    ).toBe('auto');
+  });
+});
+
+describe('criterion', () => {
+  it('reads a success criterion out of axe tag', () => {
+    expect(criterion('wcag143')).toBe('1.4.3');
+    expect(criterion('wcag2111')).toBe('2.1.11');
+  });
+  it('ignores a tag that names no criterion', () => {
+    for (const tag of ['wcag2a', 'wcag21aa', 'cat.aria', 'best-practice', 'xwcag143', 'wcag143a'])
+      expect(criterion(tag)).toBeNull();
+  });
+});
+
+describe('describe', () => {
+  const v = (over: object) => ({
+    rule: 'button-name',
+    impact: 'critical',
+    wcag: ['4.1.2'],
+    help: 'Buttons must have discernible text',
+    offenders: [{ target: '#x', summary: 'Element has no text' }],
+    ...over,
+  });
+  it('shows the rule, its criterion and each element', () => {
+    expect(describeFound([v({})])).toBe(
+      'button-name (critical, WCAG 4.1.2): Buttons must have discernible text\n    #x — Element has no text',
+    );
+  });
+  it('says best practice when no criterion applies, and omits an empty summary', () => {
+    expect(describeFound([v({ wcag: [], offenders: [{ target: '#y', summary: '' }] })])).toBe(
+      'button-name (critical, best practice): Buttons must have discernible text\n    #y',
+    );
+  });
+});
+
+describe('axeAfterEach', () => {
+  const hookOf = (): { test: AxeTest; run: (page: Page, status?: string) => Promise<void> } => {
+    let hook: Parameters<AxeTest['afterEach']>[0] | undefined;
+    return {
+      test: { afterEach: (h) => (hook = h) },
+      run: (page, status = 'passed') => hook!({ page }, { status, expectedStatus: 'passed' }),
+    };
+  };
+  it('registers one hook', () => {
+    const { test } = hookOf();
+    let n = 0;
+    axeAfterEach({ afterEach: () => n++ });
+    axeAfterEach(test);
+    expect(n).toBe(1);
+  });
+  it.skipIf(!hasBrowser)('passes a clean page and fails a broken one with the list', async () => {
+    const browser = await webkit.launch();
+    try {
+      const { test, run } = hookOf();
+      axeAfterEach(test);
+      const good = await browser.newPage();
+      await good.setContent(GOOD);
+      await expect(run(good as unknown as Page)).resolves.toBeUndefined();
+      const bad = await browser.newPage();
+      await bad.setContent(FAILING['a control with no name'][1]);
+      await expect(run(bad as unknown as Page, 'failed')).resolves.toBeUndefined();
+      await expect(run(bad as unknown as Page)).rejects.toThrow(
+        /axe found \d+ broken rule.*button-name \(critical, WCAG 4\.1\.2\)/s,
+      );
+    } finally {
+      await browser.close();
+    }
+  });
+});
