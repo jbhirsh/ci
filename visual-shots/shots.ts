@@ -2,7 +2,8 @@
 // visual-review to compare, and, for a mockup, the patch it builds first.
 //
 //   node shots.ts collect <out dir>   copies every PNG under the app's
-//       `visual-review.folders` into <out dir>, paths kept, and writes
+//       `visual-review.folders` into <out dir>, paths kept, with the coverage check's
+//       sidecars (`visual-shots/coverage/*.json` and `*.jsonl`), and writes
 //       visual-shots.json beside them: the commit the shots are of (a
 //       PR's head, its merge commit's second parent), the commit it's built
 //       on (main's head, the first parent; for any other run, HEAD), the event,
@@ -203,6 +204,12 @@ export function main(
     if (!out) throw new Error('usage: shots.ts collect <out dir>');
     const files = shotsUnder(root, s.folders);
     for (const file of files) {
+      mkdirSync(path.dirname(path.join(out, file)), { recursive: true });
+      copyFileSync(path.join(root, file), path.join(out, file));
+    }
+    // The coverage check's sidecars (visual-coverage/record.ts), beside the shots, paths kept:
+    // data a PR's code wrote, read only as data.
+    for (const file of globSync('visual-shots/coverage/*.{json,jsonl}', { cwd: root })) {
       mkdirSync(path.dirname(path.join(out, file)), { recursive: true });
       copyFileSync(path.join(root, file), path.join(out, file));
     }
