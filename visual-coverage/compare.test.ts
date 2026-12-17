@@ -1,0 +1,203 @@
+import { describe, expect, it } from 'vitest';
+import { compare, readExceptions, readSidecar } from './compare.ts';
+import type { Facts } from './compare.ts';
+
+const shot = (o: object) => ({
+  name: 'n',
+  path: '/a',
+  open: [],
+  png: 'n.png',
+  generated: true,
+  hash: 'h',
+  ...o,
+});
+const facts = (o: Partial<Facts> = {}): Facts => ({
+  offered: [{ key: '/a', via: 'a link' }],
+  sidecar: { shots: [shot({})] },
+  pngs: new Set(['n.png']),
+  exceptions: undefined,
+  attempts: new Map(),
+  ...o,
+});
+const kinds = (f: Facts) => compare(f).findings.map((x) => x.kind);
+
+describe('compare', () => {
+  it('passes when every offered key has a shot with its picture', () => {
+    expect(compare(facts())).toMatchObject({
+      findings: [],
+      extra: [],
+      exceptionCount: 0,
+      handwrittenCount: 0,
+    });
+  });
+
+  it('fails an offered key with no shot, saying how it was reached', () => {
+    const r = compare(
+      facts({
+        offered: [
+          { key: '/a', via: 'a link' },
+          { key: '/a › dialog:Add', via: 'the Add button' },
+        ],
+      }),
+    );
+    expect(r.findings).toEqual([
+      {
+        kind: 'unshot',
+        key: '/a › dialog:Add',
+        message: '/a › dialog:Add (reached by the Add button) has no shot',
+      },
+    ]);
+  });
+
+  it('folds a shot taken at a concrete path to the crawl pattern', () => {
+    const f = facts({
+      offered: [{ key: '/rules/:param', via: 'a link' }],
+      sidecar: { shots: [shot({ path: '/rules/catan' })] },
+    });
+    expect(kinds(f)).toEqual([]);
+  });
+
+  it('does not take the sidecar at its word: the picture must exist', () => {
+    expect(kinds(facts({ pngs: new Set() }))).toEqual(['bad-sidecar', 'unshot']);
+    expect(kinds(facts({ sidecar: { shots: 3 } }))).toEqual(['bad-sidecar', 'unshot']);
+    expect(kinds(facts({ sidecar: { shots: [{ name: 1 }] } }))).toEqual(['bad-sidecar', 'unshot']);
+  });
+
+  it('accepts an exception only when CI failed to shoot the key', () => {
+    const f = {
+      offered: [{ key: '/b', via: 'x' }],
+      exceptions: { exceptions: { '/b': 'the browser prompt' } },
+    };
+    expect(kinds(facts({ ...f, attempts: new Map([['/b', 'timeout']]) }))).toEqual([]);
+    expect(kinds(facts(f))).toEqual(['stale-exception']);
+  });
+
+  it('fails an exception with no reason, or on a key that is shot', () => {
+    expect(
+      kinds(
+        facts({ offered: [{ key: '/b', via: 'x' }], exceptions: { exceptions: { '/b': ' ' } } }),
+      ),
+    ).toEqual(['no-reason']);
+    expect(kinds(facts({ exceptions: { exceptions: { '/a': 'why' } } }))).toEqual([
+      'stale-exception',
+    ]);
+  });
+
+  it('refuses an exceptions file of the wrong shape', () => {
+    expect(kinds(facts({ exceptions: { nope: 1 } }))).toEqual(['bad-exceptions']);
+  });
+
+  it('holds a handwritten shot to a why from the list', () => {
+    const hand = (o: object) => ({
+      shots: [shot({}), shot({ name: 'h', png: 'h.png', generated: false, hash: 'x', ...o })],
+    });
+    const pngs = new Set(['n.png', 'h.png']);
+    expect(kinds(facts({ pngs, sidecar: hand({ why: 'error' }) }))).toEqual([]);
+    expect(kinds(facts({ pngs, sidecar: hand({}) }))).toEqual(['missing-why']);
+    expect(kinds(facts({ pngs, sidecar: hand({ why: 'because' }) }))).toEqual(['missing-why']);
+    expect(compare(facts({ pngs, sidecar: hand({ why: 'empty' }) })).handwrittenCount).toBe(1);
+  });
+
+  it('fails a handwritten shot identical to the generated one', () => {
+    const sidecar = {
+      shots: [shot({}), shot({ name: 'h', png: 'h.png', generated: false, why: 'filled' })],
+    };
+    expect(kinds(facts({ pngs: new Set(['n.png', 'h.png']), sidecar }))).toEqual(['redundant']);
+  });
+
+  it('notes a shot of a key the crawl never found, without failing', () => {
+    const r = compare(
+      facts({
+        sidecar: {
+          shots: [
+            shot({}),
+            shot({
+              name: 'e',
+              path: '/err',
+              png: 'e.png',
+              generated: false,
+              why: 'error',
+              hash: 'q',
+            }),
+          ],
+        },
+        pngs: new Set(['n.png', 'e.png']),
+      }),
+    );
+    expect(r.findings).toEqual([]);
+    expect(r.extra).toEqual(['/err']);
+  });
+});
+
+describe('readers', () => {
+  it('read no exceptions file as none', () =>
+    expect(readExceptions(undefined)).toEqual({ entries: [], problems: [] }));
+  it('read a sidecar of anything without throwing', () => {
+    for (const v of [null, 1, 'x', [], {}, { shots: null }])
+      expect(readSidecar(v).problems.length).toBe(1);
+  });
+});
+
+describe('readSidecar, each field on its own', () => {
+  const good = { name: 'n', path: '/', png: 'a.png', open: [{ role: 'dialog', name: 'D' }] };
+  const bad = (patch: object) => readSidecar({ shots: [{ ...good, ...patch }] });
+
+  it('keeps a good shot, with its optional parts', () => {
+    const { shots, problems } = bad({ generated: true, why: 'error', hash: 'h' });
+    expect(problems).toEqual([]);
+    expect(shots).toEqual([{ ...good, generated: true, why: 'error', hash: 'h' }]);
+    expect(bad({ why: 3, hash: 4, generated: 'yes' }).shots[0]).toMatchObject({
+      generated: false,
+      why: undefined,
+      hash: undefined,
+    });
+  });
+
+  it.each([
+    ['a name that is not text', { name: 1 }],
+    ['a path that is not text', { path: 1 }],
+    ['a png that is not text', { png: 1 }],
+    ['an open that is not a list', { open: 'x' }],
+    ['an open entry that is null', { open: [null] }],
+    ['an open entry that is a list', { open: [[]] }],
+    ['an open entry without a role', { open: [{ name: 'D' }] }],
+    ['an open entry without a name', { open: [{ role: 'dialog' }] }],
+    ['an open entry whose role is a number', { open: [{ role: 1, name: 'D' }] }],
+    ['an open entry whose name is a number', { open: [{ role: 'dialog', name: 1 }] }],
+  ])('reports %s', (_what, patch) => {
+    const r = bad(patch);
+    expect(r.shots).toEqual([]);
+    expect(r.problems).toEqual(['shot 0 is not { name, path, open, png }']);
+  });
+
+  it('reports a shot that is not an object, or is a list', () => {
+    expect(readSidecar({ shots: [null, [], 'x'] }).problems).toHaveLength(3);
+  });
+
+  it('reports a sidecar without a shots list', () => {
+    expect(readSidecar({}).problems).toEqual(['the sidecar has no `shots` list']);
+    expect(readSidecar(null).problems).toHaveLength(1);
+    expect(readSidecar([]).problems).toHaveLength(1);
+  });
+});
+
+describe('readExceptions, each field on its own', () => {
+  it('is none when absent, and trims a reason', () => {
+    expect(readExceptions(undefined)).toEqual({ entries: [], problems: [] });
+    expect(readExceptions({ exceptions: { k: '  why  ', j: 3 } })).toEqual({
+      entries: [
+        { key: 'k', reason: 'why' },
+        { key: 'j', reason: '' },
+      ],
+      problems: [],
+    });
+  });
+
+  it('refuses any other shape, with no entries', () => {
+    for (const raw of [null, [], {}, { exceptions: [] }, { exceptions: null }]) {
+      const r = readExceptions(raw);
+      expect(r.entries).toEqual([]);
+      expect(r.problems).toHaveLength(1);
+    }
+  });
+});

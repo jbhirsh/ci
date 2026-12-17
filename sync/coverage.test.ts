@@ -163,6 +163,11 @@ describe('a synced workflow that runs on a pull request carries its autofix exem
       '.github/ISSUE_TEMPLATE/feature.md',
       '.github/ISSUE_TEMPLATE/config.yml',
       '.claude/settings.json',
+      ...['e2e/coverage', 'tests/visual/coverage'].flatMap((dir) =>
+        ['keys.ts', 'patterns.ts', 'crawl.ts', 'record.ts', 'generate.ts', 'coverage.spec.ts'].map(
+          (f) => `${dir}/${f}`,
+        ),
+      ),
     ]);
     expect(exemptionProblems(files, () => 'not yaml: [')).toEqual([]);
   });

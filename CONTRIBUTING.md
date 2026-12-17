@@ -179,6 +179,38 @@ Claude Review runs on the Claude Agent SDK (`review/sdk.ts`). An app's settings 
 - **`BOT_PR_TOKEN` is spent only on what needs a person.** Visual review names its uploader from the repository's owner (no `gh api user` call) and the GIF attach reads the head and description with the Actions token (`READ_TOKEN`); the token attaches pictures, opens PRs (sync, autofix, README screenshots) and turns on a Dependabot bump's auto-merge, which only a person's token can do.
 - **Without a token** (a fork's PR, or no secret) the counts are plain text and the run says why. `BOT_PR_TOKEN` also needs Contents, Pull requests and Issues read and write on this repository to try the tool here.
 
+## Visual coverage
+
+Fails when a web app offers a screen or sheet that its visual run never shoots, and when a
+PR adds motion with no GIF ([ci#317](https://github.com/jbhirsh/ci/issues/317), step 2).
+It applies to BoardGames and fog-and-frontier through the sync, with no setting.
+
+- **What the app offers** is found in the browser, in WebKit, by `visual-coverage/crawl.ts`:
+  every same-origin link, folded to route patterns, and every sheet, menu and dialog opened by a
+  control with `aria-haspopup`, `aria-expanded` or `aria-controls`, by role and accessible name. A
+  control named Delete, Remove, Sign out, Discard, Reset or Clear is never activated.
+- **What is shot** is written by the visual run itself (`record.ts`, one fixture in the app's
+  `test`) to `visual-shots/coverage/`, and is data only: a shot counts when its picture exists, and
+  pictures are hashed from the picture.
+- **Generated shots.** `coverage.spec.ts` takes a shot of every key the crawl finds, in each theme
+  and visual project, through the app's own `adapter.ts` (`generate.ts` says what it holds). So a
+  new page or sheet is shot with nothing written; only states the crawl cannot reach (error, empty,
+  loading, filled in a particular way) stay handwritten, each with `annotation: { type: 'why',
+description: 'error' }`.
+- **The comparison** (`compare.ts`) fails an offered key with no shot, a handwritten shot with no
+  `why` or identical to the generated one, and a not-shot exception that CI could shoot. The
+  exceptions file is `visual-coverage.json` in the app: `{ "exceptions": { "<key>": "<reason>" } }`.
+- **GIFs.** `gif-need.ts` says a PR needs GIFs when it adds a key the crawl finds only on its head,
+  or motion in `src/**` (not a colour transition). The PR then needs a GIF scenario with its
+  `pr-gif:<scenario>` marker, or the owner's ticked `- [ ] **You:** No GIF needed: <reason>` box.
+- **Reporting only.** The `visual-coverage` action prints both reports in the job summary and fails
+  nothing until `ENFORCING` in `visual-coverage/cli.ts` is switched on, for every app at once.
+  Not yet read, and so not yet checked: a key new on the PR's head against main's crawl, and which
+  keys each recorded scenario opened.
+
+Run the report by hand from an app's checkout with
+`node <ci clone>/visual-coverage/cli.ts report visual-shots`.
+
 ## Visual review
 
 Each app holds two synced callers (`sync/callers/visual-review.yml`, run when its screenshot workflow or the GIF bot finishes, and `sync/callers/pr-screens.yml`, run on a description edit or an auto-merge change, which is the row a PR shows: `PR / Screens Check`). Both run one action, `visual-review/all`, in one job: find the reviews the event calls for, review each, and put its table in the description. The reusable `.github/workflows/visual-review.yml` is what the apps called before ci#230 and stays until no app does.
