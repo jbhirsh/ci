@@ -164,6 +164,22 @@ describe('main', () => {
     expect(p.sha).toBe(p.base);
   });
 
+  it("collects the coverage check's sidecars beside the shots, and only json and jsonl", () => {
+    const { root } = app({
+      'shots/a-snapshots/x.png': 'x',
+      'visual-shots/coverage/shots-0.jsonl': '{}\n',
+      'visual-shots/coverage/offered-0.json': '{}',
+      'visual-shots/coverage/notes.txt': 'no',
+    });
+    const out = mkdtempSync(path.join(tmpdir(), 'out-'));
+    main(['collect', out], { GITHUB_EVENT_NAME: 'push' }, root);
+    expect(readFileSync(path.join(out, 'visual-shots/coverage/shots-0.jsonl'), 'utf8')).toBe(
+      '{}\n',
+    );
+    expect(readFileSync(path.join(out, 'visual-shots/coverage/offered-0.json'), 'utf8')).toBe('{}');
+    expect(() => readFileSync(path.join(out, 'visual-shots/coverage/notes.txt'))).toThrow();
+  });
+
   it("says to fetch deeper when a PR run's checkout has no merge parents", () => {
     const { root } = app({ 'shots/a-snapshots/x.png': 'x' });
     const out = mkdtempSync(path.join(tmpdir(), 'out-'));
