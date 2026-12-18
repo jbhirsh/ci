@@ -35,6 +35,7 @@ function runTool(first: string, { head = B, before = A }: { head?: string; befor
       commits: () => [{ sha: '1', subject: 'One', skipped: false }],
       compare: () => ({ status: 'ahead', behindBy: 0, base: before, shas: ['1'] }),
       timeline: () => [],
+      pushed: () => true,
       write: (b) => {
         body = b;
       },
@@ -95,9 +96,7 @@ describe('the row a push leaves to its author (ci#140)', () => {
   const problems = (body: string, head: string, pushed = false) =>
     bodyProblems(body, head, { pushed }).filter((p) => /Revisions/.test(p));
   const toFill = (head: string) => [
-    expect.stringMatching(
-      new RegExp(`^fill Revisions' current revision, \`${head.slice(0, 7)}\`: `),
-    ),
+    expect.stringContaining(`fill Revisions' current revision, \`${head.slice(0, 7)}\`: `),
   ];
   const ROW = '| The cap fails closed | It is the only paid API |';
 

@@ -56,6 +56,7 @@ function fake({
     ],
     compare: () => ({ status: 'ahead', behindBy: 0, base: A, shas: ['2', 'm', 'other'] }),
     timeline: () => [],
+    pushed: () => true,
     write: (b) => {
       writes.push(b);
       body = b;
@@ -102,6 +103,35 @@ describe('revisions', () => {
     // The check names the head and asks for the row the author writes (ci#140), then passes.
     expect(revisionsProblems(out, B)).toEqual(toFill(B));
     expect(revisionsProblems(filled(out), B)).toEqual([]);
+  });
+
+  it('leaves a frame the push preflight wrote for a head not pushed yet alone (an edit before the push)', () => {
+    // The first write: current revision B, as the preflight writes it, with the author's row.
+    const first = fake();
+    run(first);
+    const prewritten = filled(first.body());
+    // The PR is still at A (the push hasn't happened) and an edit wakes the tool, with no BEFORE.
+    const f = fake({ body: prewritten, pull: { headSha: A }, pushed: (sha) => sha !== B });
+    expect(run(f, null)).toBe(false);
+    expect(f.writes).toEqual([]);
+    expect(f.logs.join('\n')).toContain('not pushed yet');
+    // Once the push is made the head is B, and nothing is missing.
+    const after = fake({ body: prewritten, pull: { headSha: B } });
+    expect(run(after, A)).toBe(false);
+    expect(revisionsProblems(after.body(), B)).toEqual([]);
+  });
+
+  it('still writes for the head before this push, whether or not GitHub answers for it', () => {
+    const f = fake({ pushed: () => false });
+    expect(run(f, A)).toBe(true);
+    expect(f.writes).toHaveLength(1);
+  });
+
+  it('writes as before for an io that cannot tell whether a head was pushed', () => {
+    const f = fake({ pushed: undefined });
+    expect(run(f, A)).toBe(true);
+    const g = fake({ body: filled(f.body()), pull: { headSha: A }, pushed: undefined });
+    expect(run(g, null)).toBe(true);
   });
 
   describe('a description without the revisions pair', () => {
@@ -651,6 +681,40 @@ describe('gitHubIo', () => {
     expect(withToken).toEqual([
       ['PATCH', `repos/${REPO}/issues/5`, { body: 'new' }, { token: 'secret' }],
     ]);
+  });
+
+  describe('pushed', () => {
+    const NOT_FOUND = new Error('HTTP 404');
+    const make = (answers: Record<string, unknown>) =>
+      gitHubIo({ api: api(answers), repo: REPO, number: 5, token: '', log: () => {} });
+    const commit = `repos/${REPO}/commits/${B}`;
+    const timeline = `repos/${REPO}/issues/5/timeline`;
+
+    it('is true for a commit GitHub has, without reading the timeline', () => {
+      expect(make({ [commit]: {} }).pushed?.(B)).toBe(true);
+    });
+
+    it('is true for a head GitHub dropped that the timeline still names, by commit_id or sha', () => {
+      expect(
+        make({ [commit]: NOT_FOUND, [timeline]: [{ commit_id: A }, { commit_id: B }] }).pushed?.(B),
+      ).toBe(true);
+      expect(make({ [commit]: NOT_FOUND, [timeline]: [{ sha: B }] }).pushed?.(B)).toBe(true);
+      expect(make({ [commit]: new Error('HTTP 422'), [timeline]: [{ sha: B }] }).pushed?.(B)).toBe(
+        true,
+      );
+    });
+
+    it('is false for a head neither has: one that was never pushed', () => {
+      expect(
+        make({ [commit]: NOT_FOUND, [timeline]: [{ commit_id: A }, { sha: C }, {}] }).pushed?.(B),
+      ).toBe(false);
+    });
+
+    it('does not take another failure for an unpushed head', () => {
+      expect(() => make({ [commit]: new Error('HTTP 500'), [timeline]: [] }).pushed?.(B)).toThrow(
+        'HTTP 500',
+      );
+    });
   });
 
   it('reads a PR whose head repo was deleted, and has no write without a token', () => {

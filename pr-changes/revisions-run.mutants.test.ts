@@ -40,6 +40,7 @@ function fake({
     commits: () => [{ sha: '2', subject: 'Second', skipped: false }],
     compare: () => ({ status: 'ahead', behindBy: 0, base: A, shas: ['2'] }),
     timeline: () => [],
+    pushed: () => true,
     write: (b) => {
       writes.push(b);
       body = b;
