@@ -590,6 +590,22 @@ export const MEASURE = String.raw`(() => {
     for (const sel of win.__lintFeature || []) document.querySelectorAll(sel).forEach((e) => add(e, sel));
     return out;
   };
+  // a bar pinned to the bottom edge of a phone screen: it has to reserve the home indicator's space, which WebKit
+  // reports as 0, so what is read is whether the bar's own style asks for the safe area (env(safe-area-inset-bottom))
+  const reservesInset = (el) => {
+    const props = ['padding-bottom', 'padding', 'margin-bottom', 'bottom', 'height', 'min-height'];
+    const asks = (st) => props.some((q) => st.getPropertyValue(q).includes('safe-area-inset-bottom'));
+    const ruleAsks = (rules) => [...rules].some((r) => (r.cssRules && ruleAsks(r.cssRules)) || (r.selectorText && r.style && asks(r.style) && (() => { try { return el.matches(r.selectorText); } catch { return false; } })()));
+    const sheets = [...document.styleSheets].filter((sh) => { try { return !!sh.cssRules; } catch { return false; } });
+    return asks(el.style) || sheets.some((sh) => ruleAsks(sh.cssRules));
+  };
+  const barsOf = () => [...document.querySelectorAll('body *')].flatMap((e) => {
+    const cs = getComputedStyle(e);
+    if (cs.position !== 'fixed' && cs.position !== 'sticky') return [];
+    const r = e.getBoundingClientRect();
+    if (r.width < win.innerWidth * 0.8 || r.height <= 0 || r.height > win.innerHeight * 0.25 || cs.visibility === 'hidden' || cs.display === 'none' || Math.abs(win.innerHeight - r.bottom) > 1) return [];
+    return [{ box: box(r), clear: reservesInset(e) }];
+  });
   // one screen: what starts below the fold (a sheet's long list) is on another screen, and the picture is only this tall
   const shown = items.filter((i) => i.box.y - sy < win.innerHeight && (i.kind === 'box' || i.box.y - sy + i.box.h <= win.innerHeight));
   const motion = (win.__lintMotion || []).filter((m) => m.el.isConnected).flatMap((m) => {
@@ -598,6 +614,6 @@ export const MEASURE = String.raw`(() => {
     const label = (m.el.getAttribute('aria-label') || m.el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 30);
     return m.list.map((x) => ({ target: tag + (label ? ' "' + label + '"' : ''), what: x.what, ms: Math.round(x.ms), box: { x: b.left + win.scrollX, y: b.top + win.scrollY, w: b.width, h: b.height } }));
   });
-  return { motion, width: document.documentElement.clientWidth, height: Math.min(Math.ceil(Math.max(0, ...shown.map((i) => i.box.y + i.box.h)) + 16), win.innerHeight), items: shown, features: featureBoxes(), marked: hasTops || undefined, tops: [...document.querySelectorAll('[data-lint-top],[role],dialog,form,table,nav,search,fieldset,section,aside')].filter((e) => e.hasAttribute('data-lint-top') || (semantic(e) && semantic(e).name)).length, names: [...document.querySelectorAll('[data-lint-name],[data-lint-key]')].flatMap((e) => [e.getAttribute('data-lint-name'), e.getAttribute('data-lint-key')]).filter(Boolean) };
+  return { motion, width: document.documentElement.clientWidth, height: Math.min(Math.ceil(Math.max(0, ...shown.map((i) => i.box.y + i.box.h)) + 16), win.innerHeight), items: shown, features: featureBoxes(), bars: barsOf(), marked: hasTops || undefined, tops: [...document.querySelectorAll('[data-lint-top],[role],dialog,form,table,nav,search,fieldset,section,aside')].filter((e) => e.hasAttribute('data-lint-top') || (semantic(e) && semantic(e).name)).length, names: [...document.querySelectorAll('[data-lint-name],[data-lint-key]')].flatMap((e) => [e.getAttribute('data-lint-name'), e.getAttribute('data-lint-key')]).filter(Boolean) };
 })()
 `;
