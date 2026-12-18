@@ -109,7 +109,7 @@ describe('the spacing scale', () => {
     expect(gapScale(screen(col(12)))).toEqual([]);
     expect(gapScale(screen(col(0)))).toEqual([]);
     expect(gapScale(screen(col(1)))).toEqual([]);
-    expect(gapScale(screen(col(80)))).toEqual([]);
+    expect(gapScale(screen(col(90)))).toEqual([]);
   });
   it('flags a gap below one that is off the scale, naming both pieces', () => {
     const [f] = gapScale(screen(col(10)));
@@ -137,6 +137,25 @@ describe('the spacing scale', () => {
       item('b', at(79, 0, 60, 20), { parent: 'p', inline: true }),
     ];
     expect(gapScale(screen(words))).toEqual([]);
+  });
+  it("leaves a gap with another parent's item in it, and judges one with it beside the gap", () => {
+    const pair = [
+      item('a', at(16, 0, 200, 20), { parent: 'p' }),
+      item('b', at(16, 57, 200, 20), { parent: 'p' }),
+    ];
+    const inside = item('row', at(16, 28, 200, 17), { parent: 'q' });
+    expect(gapScale(screen(pair))).toHaveLength(1);
+    expect(gapScale(screen([...pair, inside]))).toEqual([]);
+    const aside = item('row', at(300, 28, 50, 17), { parent: 'q' });
+    expect(gapScale(screen([...pair, aside]))).toHaveLength(1);
+    const touching = item('row', at(16, 20, 200, 37), { parent: 'q' });
+    expect(gapScale(screen([...pair, touching]))).toEqual([]);
+    const justBefore = item('row', at(16, 56.5, 200, 0.5), { parent: 'q' });
+    expect(gapScale(screen([...pair, justBefore]))).toHaveLength(1);
+    for (const flag of ['positioned', 'floating', 'buried'] as const) {
+      const layer = item('layer', at(16, 28, 200, 17), { parent: 'q', [flag]: true });
+      expect(gapScale(screen([...pair, layer]))).toHaveLength(1);
+    }
   });
   it('leaves the free space a layout spreads: along its own axis only', () => {
     const row = [
@@ -285,15 +304,15 @@ describe('the boundaries', () => {
     for (const g of [3.24, 4.76, 7.24, 8.76, 20, 28, 31.24, 32.76, 36])
       expect(onScale(g)).toBe(false);
   });
-  it('a gap is spacing from 2px to 100px', () => {
+  it('a gap is spacing from 2px to 60px', () => {
     const col = (gap: number) => [
       item('a', at(16, 0, 200, 20), { parent: 'p' }),
       item('b', at(16, 20 + gap, 200, 20), { parent: 'p' }),
     ];
     expect(gapScale(screen(col(1.9)))).toHaveLength(0);
     expect(gapScale(screen(col(2)))).toHaveLength(1);
-    expect(gapScale(screen(col(100)))).toHaveLength(1);
-    expect(gapScale(screen(col(100.1)))).toHaveLength(0);
+    expect(gapScale(screen(col(60)))).toHaveLength(1);
+    expect(gapScale(screen(col(60.1)))).toHaveLength(0);
   });
   it('names the gap to a tenth of a pixel', () => {
     const f = gapScale(
@@ -405,6 +424,7 @@ describe('the boundaries', () => {
     expect(gapScale(screen(col({ buried: 3 })))).toEqual([]);
     expect(gapScale(screen(col({ parent: undefined })))).toEqual([]);
     expect(gapScale(screen(col({ inline: true })))).toEqual([]);
+    expect(gapScale(screen(col({ positioned: true })))).toEqual([]);
   });
 });
 
@@ -448,5 +468,26 @@ describe('the gutter boundaries', () => {
       { buried: 3 },
     ])
       expect(near(8, set)).toEqual([]);
+  });
+  it('leaves a button with no fill and no border: what is in it is judged on its own', () => {
+    const style = (bg: string, border = '') => ({ color: '#fff', bg, border, radius: 0 });
+    const plain = style('rgba(0, 0, 0, 0)');
+    expect(near(8, { kind: 'control', style: plain })).toEqual([]);
+    expect(near(8, { kind: 'control', style: style('transparent') })).toEqual([]);
+    expect(near(8, { kind: 'control', style: style('') })).toEqual([]);
+    expect(near(8, { kind: 'control', style: style('rgba(0, 0, 0, 0.1)') })).toHaveLength(1);
+    expect(near(8, { kind: 'control', style: style('rgb(20, 20, 20)') })).toHaveLength(1);
+    expect(near(8, { kind: 'control', style: style('rgba(0, 0, 0, 0)', '1px #fff') })).toHaveLength(
+      1,
+    );
+    expect(near(8, { kind: 'text', style: plain })).toHaveLength(1);
+    const paint = (bg: string, border = '') => ({ bg, border, radius: 0 });
+    expect(near(8, { kind: 'box', paint: paint('rgba(0, 0, 0, 0)') })).toEqual([]);
+    expect(near(8, { kind: 'box', paint: paint('rgb(9, 9, 9)') })).toHaveLength(1);
+    expect(near(8, { kind: 'box', paint: paint('x rgba(9, 9, 9, 0.5)') })).toEqual([]);
+    expect(near(8, { kind: 'box', paint: paint('rgba(9, 9, 9, 0.5) x') })).toEqual([]);
+    expect(near(8, { kind: 'box', paint: paint('rgba(0, 0, 0, 0)', '1px #fff') })).toHaveLength(1);
+    expect(near(8, { kind: 'box', style: plain, paint: paint('rgb(9, 9, 9)') })).toHaveLength(1);
+    expect(near(8, { kind: 'box' })).toHaveLength(1);
   });
 });

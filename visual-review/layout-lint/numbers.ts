@@ -16,7 +16,7 @@ export const BODY_MIN = 14;
 export const GAPS: readonly number[] = [4, 8, 12, 16, 24];
 const BIG_GAP_STEP = 8;
 /** A gap above this is a break between sections, not spacing between siblings. */
-const GAP_MAX = 100;
+const GAP_MAX = 60;
 /** A gap under this is two pieces touching, as a hairline divider or a rounding leaves them. */
 const GAP_MIN = 2;
 /** What a sibling may overlap the one before it by, and still follow it: layout rounds boxes to fractions of a pixel. */
@@ -135,28 +135,38 @@ function after(a: Item, group: readonly Item[], way: keyof typeof WAYS): Item | 
   return next;
 }
 
-/** The gap from each sibling to the one after it, down and to the right, unless a layout spreads the room between them. */
-function gapsOf(group: readonly Item[]): { a: Item; b: Item; gap: number; down: boolean }[] {
+/** The gap from each sibling to the one after it, down and to the right, unless a layout spreads the room between them or another item (of another parent) sits in it. */
+function gapsOf(
+  group: readonly Item[],
+  all: readonly Item[],
+): { a: Item; b: Item; gap: number; down: boolean }[] {
   return group
     .flatMap((a) =>
       (['down', 'right'] as const).map((way) => ({ a, way, b: after(a, group, way) })),
     )
-    .flatMap(({ a, way, b }) => {
+    .filter(({ a, way, b }) => {
       const k = WAYS[way];
       const spread = a.spread === k.at || b?.spread === k.at;
-      return b && !spread
-        ? [{ a, b, gap: b.box[k.at] - (a.box[k.at] + a.box[k.size]), down: way === 'down' }]
-        : [];
-    });
+      return b && !spread && after(a, all, way)!.box[k.at] >= b.box[k.at] - TOUCH;
+    })
+    .map(({ a, way, b }) => ({
+      a,
+      b: b!,
+      gap: b!.box[WAYS[way].at] - (a.box[WAYS[way].at] + a.box[WAYS[way].size]),
+      down: way === 'down',
+    }));
 }
 
 /** Gaps between siblings are 4, 8, 12, 16 or 24px, or a larger break between groups in steps of 8. */
 export function gapScale(screen: Screen): Finding[] {
   const siblings = screen.items.filter(
-    (i) => i.parent && !(i.inline || i.floating || i.nested || i.buried),
+    (i) => i.parent && !(i.inline || i.positioned || i.floating || i.nested || i.buried),
   );
   return [...new Set(siblings.map((i) => i.parent))].flatMap((parent) =>
-    gapsOf(siblings.filter((i) => i.parent === parent))
+    gapsOf(
+      siblings.filter((i) => i.parent === parent),
+      screen.items.filter((i) => !(i.positioned || i.floating || i.buried)),
+    )
       .filter((p) => p.gap >= GAP_MIN && p.gap <= GAP_MAX && !onScale(p.gap))
       .map((p) =>
         make(
@@ -174,6 +184,18 @@ export function gapScale(screen: Screen): Finding[] {
 /** Whether a distance to the screen edge is short of the gutter, without being the edge itself. */
 const tooClose = (n: number) => n > AT_EDGE && n < GUTTER - SLACK;
 
+/** Whether a measured colour paints anything: not empty, `transparent` or an alpha of 0. */
+const paints = (colour: string): boolean => {
+  const m = /^rgba?\(([^)]*)\)$/.exec(colour);
+  return m !== null && (m[1]!.split(',')[3] ?? '1').trim() !== '0';
+};
+
+/** Whether a button or a box is drawn as a shape (a fill or a border): one with neither is only what is in it, and that is judged on its own. */
+const drawn = (i: Item): boolean => {
+  const look = i.paint ?? i.style;
+  return !(i.kind === 'control' || i.kind === 'box') || !look || !!look.border || paints(look.bg);
+};
+
 /** What a gutter finding does not judge: a bar pinned to an edge, a layer, a carousel, a part or a piece covered over. */
 const GUTTER_KINDS: readonly Item['kind'][] = ['text', 'control', 'image', 'box'];
 
@@ -184,6 +206,7 @@ export function gutter(screen: Screen): Finding[] {
     .filter(
       (i) =>
         GUTTER_KINDS.includes(i.kind) &&
+        drawn(i) &&
         !(i.pinned || i.floating || i.scrolls || i.nested || i.cut || i.buried),
     )
     .flatMap((i) => {

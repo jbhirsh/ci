@@ -94,6 +94,8 @@ export type Item = {
   edge?: { fg: string; bg: string; ratio: number; what: 'border' | 'fill' };
   /** drawn inline in running text (display: inline), whose gap to its neighbours is a space, not a spacing choice */
   inline?: boolean;
+  /** placed by coordinates (position absolute or fixed), so where it sits is not a spacing choice */
+  positioned?: boolean;
   /** the room between it and its siblings along 'x' (a row) or 'y' (a column) is free space the layout spreads (space-between, an auto margin), not a spacing choice */
   spread?: 'x' | 'y';
   /** the id of the element it sits in: items sharing one are siblings, and the gap between them is a spacing choice */
