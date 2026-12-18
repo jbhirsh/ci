@@ -202,6 +202,14 @@ describe.skipIf(!hasBrowser)('keyboardProblems, in a real browser', () => {
     expect(found.some((p) => p.criterion === '2.1.1' && p.where.startsWith('button'))).toBe(true);
   });
 
+  it('finds a trap that takes focus back after the next frame, not only at once', async () => {
+    const trap = shell(
+      '<input aria-label="Trap" onblur="requestAnimationFrame(() => this.focus())"><button>After</button>',
+    );
+    const found = await walk(trap);
+    expect(found.some((p) => p.criterion === '2.1.1' && p.where.startsWith('button'))).toBe(true);
+  });
+
   it('does not ask for the other radios or tabs of a group: the arrow keys move them', async () => {
     const group =
       '<div role="radiogroup" aria-label="Size"><input type="radio" name="s" aria-label="S" checked><input type="radio" name="s" aria-label="M"></div>' +
