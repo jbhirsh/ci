@@ -4,7 +4,7 @@
 // marked `data-lint-ok="rule: reason"` still gets its finding, as `deliberate` with that reason,
 // so the owner sees every exception. Limits: centring 0.5px, every other measure 1px.
 
-import type { Box, Dir, Finding, Item, Ok, Rule, Screen } from './types.ts';
+import type { Box, Dir, Finding, Item, Ok, Rule, Screen, Stress } from './types.ts';
 
 export const CENTRE_LIMIT = 0.5;
 /** The limit for a control that stacks an icon and its words. */
@@ -1158,6 +1158,37 @@ export function axeFindings(screen: Screen, side: 'mock' | 'build'): Finding[] {
 }
 
 /**
+ * What a harder condition (text at 200%, a 320px screen, WCAG 1.4.12 spacing) breaks: the rules that
+ * judge whether a person can still read the screen, run on the screen measured under it. The
+ * condition's name leads each title, so the page says which one it was.
+ */
+export function stressFindings(stress: readonly Stress[]): Finding[] {
+  return stress.flatMap((s) =>
+    (
+      [
+        ['build', s.build],
+        ['mock', s.mock],
+      ] as const
+    ).flatMap(([side, all]) => {
+      if (!all) return [];
+      const screen = { ...all, items: onlyFeature(underReview(all)).items };
+      return [
+        ...onScreen(screen),
+        ...textClipped(screen),
+        ...hiddenPart(screen),
+        ...overlapping(screen),
+      ].map((f): Finding => ({
+        ...f,
+        rule: 'stress',
+        side,
+        title: `${s.condition}: ${f.title}`,
+        at: undefined,
+      }));
+    }),
+  );
+}
+
+/**
  * Every rule that needs only one screen, run on the build or on the mock (the owner wants a
  * mock's own centring, sizes and edges held too, so a slip is fixed before it is built).
  */
@@ -1896,6 +1927,7 @@ export const CHECK_OF: Record<string, string> = {
   'matches-mock': 'Matches the mock',
   'mock-edit': 'Matches the mock',
   axe: 'Accessibility',
+  stress: 'Text size and zoom',
 };
 
 export const STEPS: Record<string, string[]> = {
@@ -1935,6 +1967,11 @@ export const STEPS: Record<string, string[]> = {
     'Pass at 4.5 to 1 (3 to 1 for large text), and no two buttons on top of each other',
   ],
   'On screen': ['Find everything drawn', 'Nothing is cut off by the screen edge'],
+  'Text size and zoom': [
+    'Measure the screen again with text at 200%, at 320px wide, and with WCAG 1.4.12 spacing',
+    'Nothing is cut off, hidden or run into another piece',
+    'Nothing runs past the screen edge',
+  ],
   Accessibility: [
     "Run axe-core's WCAG A and AA rules and its best-practice rules in WebKit",
     'Each element a rule fails on is one finding',
@@ -2107,8 +2144,10 @@ export function findingsOf(
   scale?: readonly number[],
   drift = false,
   main?: Screen,
+  stress?: readonly Stress[],
 ): Finding[] {
   return [
+    ...(stress ? stressFindings(stress) : []),
     ...lint(build, scale),
     ...(mock
       ? [

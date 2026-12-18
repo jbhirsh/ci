@@ -47,6 +47,28 @@ function shiftHits(hits: readonly AxeHit[], dx: number, dy: number): AxeHit[] {
   return hits.map((h) => ({ ...h, box: { ...h.box, x: h.box.x - dx, y: h.box.y - dy } }));
 }
 
+/**
+ * Harder conditions a state is measured under again (WCAG 1.4.4, 1.4.10 and 1.4.12): the page is
+ * changed after its steps, so only what the person's settings would change differs. Each is a
+ * script run in the page (text, not a function: coverage would instrument a function sent in).
+ */
+export const STRESS = {
+  'text at 200%': `(() => {
+  const els = [...document.querySelectorAll('body *')].filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()));
+  const sizes = els.map((e) => parseFloat(getComputedStyle(e).fontSize));
+  els.forEach((e, i) => e.style.setProperty('font-size', sizes[i] * 2 + 'px', 'important'));
+})()`,
+  'text spacing (WCAG 1.4.12)': `(() => {
+  const s = document.createElement('style');
+  s.textContent = '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important } p { margin-bottom: 2em !important }';
+  document.head.append(s);
+})()`,
+  'a 320px screen': '',
+} as const;
+export type Condition = keyof typeof STRESS;
+/** The width of the screen WCAG 1.4.10 asks content to reflow to. */
+export const NARROW = 320;
+
 /** A step to reach a state before capturing it. */
 export type Step =
   | { click: string }
@@ -163,8 +185,11 @@ export async function capture(
   band = false,
   feature?: readonly string[],
   keep = false,
+  condition?: Condition,
 ): Promise<{ screen: Screen; png: Buffer; shown?: Buffer; pageHeight?: number; scrollY?: number }> {
-  return limited(() => captureOne(url, steps, width, height, open, scope, band, feature, keep));
+  return limited(() =>
+    captureOne(url, steps, width, height, open, scope, band, feature, keep, condition),
+  );
 }
 
 // a stream is answered only when it ends, which may be never: it is no data the screen waits for
@@ -208,6 +233,7 @@ async function captureOne(
   band: boolean,
   feature: readonly string[] | undefined,
   keep: boolean,
+  condition: Condition | undefined,
 ): Promise<{ screen: Screen; png: Buffer; shown?: Buffer; pageHeight?: number; scrollY?: number }> {
   const browser = await open();
   // closed as soon as the picture is taken, so its memory is free while the ink is read
@@ -227,6 +253,7 @@ async function captureOne(
     // the coverage gate's reading of this state, taken as its own visit would (inventory.ts)
     if (keep)
       taken.set(inventoryKey(url, steps, width, height), await page.evaluate<Entry[]>(INVENTORY));
+    if (condition && STRESS[condition]) await page.evaluate(STRESS[condition]);
     // what moves on its own (a reel that scrolls for ever, confetti thrown across the screen) has no
     // place to measure: it is marked before the page is calmed, and the measuring leaves it out
     await page.evaluate(LOADED);

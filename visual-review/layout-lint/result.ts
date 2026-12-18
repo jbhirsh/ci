@@ -9,7 +9,7 @@
 
 import { readFileSync } from 'node:fs';
 import { findingsOf } from './rules.ts';
-import type { Finding, Item, Screen } from './types.ts';
+import type { Finding, Item, Screen, Stress } from './types.ts';
 
 export type LintResult = {
   name: string;
@@ -25,6 +25,8 @@ export type LintResult = {
   mockFile?: string;
   /** a `run` result: items missing from or extra in the build count as drift too (off in older results) */
   drift?: boolean;
+  /** the state measured again under each harder condition (text at 200%, 320px wide, text spacing) */
+  stress?: Stress[];
 };
 
 const finite = (n: unknown) => Number.isFinite(n);
@@ -82,6 +84,19 @@ export function readResult(file: string): LintResult {
   if (!fileOk(v.buildFile) || (v.mockFile !== undefined && !fileOk(v.mockFile)))
     throw bad('picture');
   if (v.drift !== undefined && typeof v.drift !== 'boolean') throw bad('drift');
+  if (
+    v.stress !== undefined &&
+    !(
+      Array.isArray(v.stress) &&
+      v.stress.every(
+        (s) =>
+          typeof s?.condition === 'string' &&
+          screenOk(s.build) &&
+          (s.mock === undefined || screenOk(s.mock)),
+      )
+    )
+  )
+    throw bad('stress');
   if (v.scale !== undefined && !(Array.isArray(v.scale) && v.scale.every(finite)))
     throw bad('scale');
   return {
@@ -93,4 +108,4 @@ export function readResult(file: string): LintResult {
 
 /** The result's findings, derived from its screens. */
 export const findingsFor = (r: LintResult): Finding[] =>
-  findingsOf(r.build, r.mock, r.scale, r.drift === true, r.main);
+  findingsOf(r.build, r.mock, r.scale, r.drift === true, r.main, r.stress);

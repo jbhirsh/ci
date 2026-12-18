@@ -7,12 +7,12 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { mustShowSomething } from './blank.ts';
 import { PIXELS } from '../../lib/pixels.ts';
-import { capture, cropScreen, SCALE } from './capture.ts';
-import type { Step } from './capture.ts';
+import { capture, cropScreen, NARROW, SCALE, STRESS } from './capture.ts';
+import type { Condition, Step } from './capture.ts';
 import { checkCount } from './rules.ts';
 import { findingsFor } from './result.ts';
 import type { LintResult } from './result.ts';
-import type { Screen } from './types.ts';
+import type { Screen, Stress } from './types.ts';
 
 export type StateInput = {
   name: string;
@@ -71,6 +71,42 @@ export function fitPng(png: Buffer, w: number, h: number): Buffer {
 function nothingMeasured(screen: Screen, what: string) {
   if (screen.items.length === 0)
     throw new Error(`nothing was measured in ${what}: is the page up, and is --scope right?`);
+}
+
+/**
+ * The state measured again under each harder condition (WCAG 1.4.4, 1.4.10, 1.4.12): the build, and
+ * the mock when there is one, so a slip is found before it is built.
+ */
+async function stressOf(i: StateInput, grab: typeof capture): Promise<Stress[]> {
+  const conditions = Object.keys(STRESS) as Condition[];
+  return Promise.all(
+    conditions.map(async (condition) => {
+      const width = condition === 'a 320px screen' ? NARROW : i.width;
+      const at = (
+        url: string,
+        steps: Step[] | undefined,
+        scope: string | undefined,
+        feature?: string[],
+      ) =>
+        grab(
+          addressOf(url),
+          steps ?? [],
+          width,
+          i.height,
+          undefined,
+          scope,
+          false,
+          feature,
+          false,
+          condition,
+        );
+      const [build, mock] = await Promise.all([
+        at(i.url, i.steps, i.scope, i.feature),
+        i.mock ? at(i.mock, i.mockSteps, i.mockScope ?? i.scope, i.feature) : undefined,
+      ]);
+      return { condition, build: build.screen, ...(mock ? { mock: mock.screen } : {}) };
+    }),
+  );
 }
 
 /**
@@ -172,6 +208,7 @@ export async function lintState(
     writeFileSync(path.join(i.out, result.mockFile), mock.shown ?? mock.png);
     result.checked += checkCount(mock.screen) + mock.screen.items.length * 4;
   }
+  result.stress = await stressOf(i, grab);
   result.findings = findingsFor(result);
   writeFileSync(path.join(i.out, `${i.name}-lint.json`), JSON.stringify(result, null, 1));
   return result;

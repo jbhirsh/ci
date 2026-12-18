@@ -188,7 +188,9 @@ export function rows(
   const out: Row[] = sorted.map((f, i) => {
     const onMock = f.side === 'mock';
     const gone = f.drift === 'missing';
-    const it = byId(onMock || gone ? mock : build, f.item);
+    // a stressed screen is laid out differently from the picture: its items are not on it
+    const stressed = f.rule === 'stress';
+    const it = stressed ? undefined : byId(onMock || gone ? mock : build, f.item);
     const theirs =
       onMock || gone
         ? undefined
