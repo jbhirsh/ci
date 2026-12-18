@@ -1,0 +1,418 @@
+// The keyboard walk (keys-check.ts) in a real browser: a page that passes, one failing page for each
+// thing it checks, and a modal. Skipped where WebKit isn't installed (this repo's CI installs it).
+import { existsSync } from 'node:fs';
+import { webkit } from 'playwright';
+import type { Browser, Page } from 'playwright';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  contrast,
+  describeProblems,
+  indicator,
+  keyboardProblems,
+  RING_MIN,
+  tooFaint,
+} from './keys-check.ts';
+import type { Layer, Look } from './keys-check.ts';
+
+const hasBrowser = (() => {
+  try {
+    return existsSync(webkit.executablePath());
+  } catch {
+    return false;
+  }
+})();
+
+const RING =
+  'button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #0040c0;outline-offset:2px}';
+const shell = (body: string, css = RING) =>
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>t</title><style>body{margin:0;background:#fff;color:#000;font:16px system-ui}${css}</style></head><body><main><h1>Games</h1>${body}</main></body></html>`;
+
+describe.skipIf(!hasBrowser)('keyboardProblems, in a real browser', () => {
+  let browser: Browser;
+  let page: Page;
+  beforeAll(async () => {
+    browser = await webkit.launch();
+    page = await browser.newPage({ viewport: { width: 402, height: 700 } });
+  });
+  afterAll(async () => {
+    await browser.close();
+  });
+  const walk = async (html: string) => {
+    await page.setContent(html);
+    return keyboardProblems(page as never);
+  };
+
+  it('passes a page whose controls are all reached and show where focus is', async () => {
+    expect(
+      await walk(shell('<button>Save</button><a href="#x">Rules</a><input aria-label="Name">')),
+    ).toEqual([]);
+  });
+
+  it('passes a page with nothing to tab to', async () => {
+    expect(await walk(shell('<p>Just words</p>'))).toEqual([]);
+  });
+
+  it('finds a control that shows no sign of focus (2.4.7)', async () => {
+    const found = await walk(shell('<button>Save</button>', 'button:focus{outline:none}'));
+    expect(found).toEqual([
+      { criterion: '2.4.7', what: 'shows no sign of focus', where: 'button "Save"' },
+    ]);
+  });
+
+  it('finds a focus ring too faint against its background (1.4.11)', async () => {
+    const found = await walk(
+      shell('<button>Save</button>', 'button:focus-visible{outline:3px solid #e0e0e0}'),
+    );
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ criterion: '1.4.11', where: 'button "Save"' });
+    expect(found[0].what).toMatch(/sign of focus is 1\.\d to 1 .*needs 3 to 1/);
+  });
+
+  it('counts a ring drawn as a shadow, and measures it', async () => {
+    const good = shell(
+      '<button>Save</button>',
+      'button{background:#eee;border:1px solid #888}button:focus-visible{outline:none;box-shadow:0 0 0 3px #0040c0}',
+    );
+    expect(await walk(good)).toEqual([]);
+    const faint = shell(
+      '<button>Save</button>',
+      'button{background:#eee;border:1px solid #888}button:focus-visible{outline:none;box-shadow:0 0 0 3px #eeeeee}',
+    );
+    expect((await walk(faint))[0].criterion).toBe('1.4.11');
+  });
+
+  it('counts a border or a fill that changes on focus as the sign, and measures it', async () => {
+    const border = (c: string) =>
+      shell(
+        '<input aria-label="Name">',
+        `input{background:#fff;border:1px solid #888;outline:none}input:focus{border-color:${c}}`,
+      );
+    expect(await walk(border('#0040c0'))).toEqual([]);
+    expect((await walk(border('#888888')))[0]).toMatchObject({ criterion: '2.4.7' });
+    const fill = (c: string) =>
+      shell(
+        '<button>Save</button>',
+        `button{background:#fff;border:0;outline:none}button:focus-visible{background:${c}}`,
+      );
+    expect(await walk(fill('#202020'))).toEqual([]);
+    expect((await walk(fill('#f4f4f4')))[0]).toMatchObject({ criterion: '1.4.11' });
+  });
+
+  it('reads a ring written in oklch as the colour it is', async () => {
+    const ring = (c: string) =>
+      shell('<button>Save</button>', `button:focus-visible{outline:3px solid ${c}}`);
+    expect(await walk(ring('oklch(0.4 0.2 260)'))).toEqual([]);
+    expect((await walk(ring('oklch(0.95 0 0)')))[0]).toMatchObject({ criterion: '1.4.11' });
+  });
+
+  it('does not judge contrast over a picture, which has no one colour behind it', async () => {
+    const found = await walk(
+      shell(
+        '<button>Save</button>',
+        'button{background-image:linear-gradient(#ddd,#eee)}button:focus-visible{outline:3px solid #e0e0e0}',
+      ),
+    );
+    expect(found).toEqual([]);
+  });
+
+  it('starts at the top however the page was used before: a control above the last click is reached', async () => {
+    await page.setContent(
+      shell('<a href="#a">Top</a><button id="m">Middle</button><button>End</button>'),
+    );
+    await page.click('#m');
+    expect(await keyboardProblems(page as never)).toEqual([]);
+  });
+
+  it('does not judge contrast for a control drawn over a picture', async () => {
+    const found = await walk(
+      shell(
+        '<div style="position:relative"><img alt="" style="pointer-events:none" width="200" height="100" src="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw=="><button style="position:absolute;left:10px;top:10px">Next</button></div>',
+        'button:focus-visible{outline:3px solid #e0e0e0}',
+      ),
+    );
+    expect(found).toEqual([]);
+  });
+
+  it("takes the browser's own focus ring as a sign, without measuring it", async () => {
+    expect(await walk(shell('<button>Save</button>', ''))).toEqual([]);
+  });
+
+  it('walks through the parts of a date field, which Tab visits one by one', async () => {
+    expect(
+      await walk(shell('<input type="date" aria-label="Arrives"><button>After</button>')),
+    ).toEqual([]);
+  });
+
+  it('judges a control as focus moves on, not only the last one', async () => {
+    const found = await walk(
+      shell(
+        '<button class="x">One</button><button>Two</button>',
+        '.x:focus{outline:none}button{background:#fff;border:0}',
+      ),
+    );
+    expect(found).toEqual([
+      { criterion: '2.4.7', what: 'shows no sign of focus', where: 'button.x "One"' },
+    ]);
+  });
+
+  it('lets a field hold Tab five times, as a date does, and finds a trap that holds it longer', async () => {
+    const field = (held: number) =>
+      shell(
+        `<script>window.n = 0</script><input aria-label="Held" onkeydown="if (event.key === 'Tab' && (window.n = (window.n || 0) + 1) <= ${held}) event.preventDefault()"><button>After</button>`,
+      );
+    expect(await walk(field(5))).toEqual([]);
+    const found = await walk(field(6));
+    expect(found).toEqual([
+      { criterion: '2.1.1', what: 'is never reached by Tab', where: 'button "After"' },
+    ]);
+  });
+
+  it('gives up on a field that never lets go after a handful of Tabs, and still judges it', async () => {
+    const found = await walk(
+      shell(
+        '<script>window.t = 0</script><input aria-label="Stuck" onkeydown="window.t = (window.t || 0) + 1; if (event.key === \'Tab\') event.preventDefault()" style="outline:none"><button>After</button>',
+      ),
+    );
+    expect(await page.evaluate('window.t')).toBeLessThanOrEqual(8);
+    expect(found).toContainEqual({
+      criterion: '2.4.7',
+      what: 'shows no sign of focus',
+      where: 'input "Stuck"',
+    });
+  });
+
+  it('does not ask for what a closed disclosure holds, but does for its summary', async () => {
+    const closed = '<details><summary>More</summary><a href="#x">Inside</a></details>';
+    expect(await walk(shell(closed))).toEqual([]);
+    expect(await walk(shell(closed.replace('<details>', '<details open>')))).toEqual([]);
+  });
+
+  it('finds a control Tab never reaches: a div that acts as a button (2.1.1)', async () => {
+    const found = await walk(shell('<button>Save</button><div role="button">Fake</div>'));
+    expect(found).toEqual([
+      { criterion: '2.1.1', what: 'is never reached by Tab', where: 'div "Fake"' },
+    ]);
+  });
+
+  it('finds a trap: focus that cannot leave a field (2.1.2 / 2.1.1)', async () => {
+    const trap = shell(
+      '<input aria-label="Trap" onblur="setTimeout(() => this.focus(), 0)"><button>After</button>',
+    );
+    const found = await walk(trap);
+    expect(found.some((p) => p.criterion === '2.1.1' && p.where.startsWith('button'))).toBe(true);
+  });
+
+  it('does not ask for the other radios or tabs of a group: the arrow keys move them', async () => {
+    const group =
+      '<div role="radiogroup" aria-label="Size"><input type="radio" name="s" aria-label="S" checked><input type="radio" name="s" aria-label="M"></div>' +
+      '<div role="tablist"><button role="tab" tabindex="0">A</button><button role="tab" tabindex="-1">B</button></div>';
+    expect(await walk(shell(group))).toEqual([]);
+  });
+
+  it('counts the sign on a child that fills the control (a card whose picture is ringed)', async () => {
+    const css =
+      'button{outline:none;display:block;width:200px}button .pic{display:block;height:100px;outline:0 solid #000}button:focus-visible .pic{outline:3px solid #000;outline-offset:2px}';
+    expect(await walk(shell('<button><span class="pic"></span>Card</button>', css))).toEqual([]);
+  });
+
+  it('does not count the sign on a small child: a tiny dot ringed is not where focus is', async () => {
+    const css =
+      'button{outline:none;display:block;width:200px;height:100px}button .dot{display:block;width:6px;height:6px;outline:0 solid #000}button:focus-visible .dot{outline:3px solid #000}';
+    const found = await walk(shell('<button><span class="dot"></span>Card</button>', css));
+    expect(found.map((p) => p.criterion)).toEqual(['2.4.7']);
+  });
+
+  it('asks only for what is inside an open modal, and not for the page behind it', async () => {
+    const modal = `<button>Behind</button><div id="m" role="dialog" aria-modal="true" aria-label="Edit"><button>Done</button></div>
+<script>document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { document.getElementById('m').remove(); document.querySelector('button').focus(); } });</script>`;
+    expect(await walk(shell(modal))).toEqual([]);
+  });
+
+  it('finds a modal that Escape does not close (2.1.2)', async () => {
+    const stuck =
+      '<div role="dialog" aria-modal="true" aria-label="Edit"><button>Done</button></div>';
+    const found = await walk(shell(stuck));
+    expect(found).toEqual([
+      { criterion: '2.1.2', what: 'does not close when Escape is pressed', where: 'div "Edit"' },
+    ]);
+  });
+
+  it('passes a modal Escape closes with focus handed to a control, and finds one that drops it', async () => {
+    const closes = (focusOpener: boolean) =>
+      shell(
+        `<button id="o">Open</button><div id="m" role="dialog" aria-modal="true" aria-label="Edit"><button>Done</button></div>
+<script>document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { document.getElementById('m').remove(); ${focusOpener ? "document.getElementById('o').focus();" : 'document.activeElement.blur();'} } });</script>`,
+      );
+    expect(await walk(closes(true))).toEqual([]);
+    expect(await walk(closes(false))).toEqual([
+      {
+        criterion: '2.1.2',
+        what: 'closed with Escape, but focus fell to the page instead of a control',
+        where: 'the closed modal',
+      },
+    ]);
+  });
+
+  it('asks only the modal on top to close, when one is open over another', async () => {
+    const nested = `<button id="o">Open</button>
+<div id="a" role="dialog" aria-modal="true" aria-label="Outer"><button id="b">Inner opener</button></div>
+<div id="c" role="dialog" aria-modal="true" aria-label="Inner"><button id="d">Done</button></div>
+<script>document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { document.getElementById('c').remove(); document.getElementById('b').focus(); } });</script>`;
+    expect(await walk(shell(nested))).toEqual([]);
+  });
+
+  it('lets a confirmation that has to be answered (an alert dialog) stay open on Escape', async () => {
+    const alert =
+      '<div role="alertdialog" aria-modal="true" aria-label="Time\'s up"><button>Reset</button></div>';
+    expect(await walk(shell(alert))).toEqual([]);
+  });
+});
+
+describe('describeProblems', () => {
+  it('writes one line for each problem, with its criterion', () => {
+    expect(
+      describeProblems([
+        { criterion: '2.4.7', what: 'shows no sign of focus', where: 'button "Save"' },
+        { criterion: '2.1.1', what: 'is never reached by Tab', where: 'div "Fake"' },
+      ]),
+    ).toBe(
+      'WCAG 2.4.7: button "Save" shows no sign of focus\nWCAG 2.1.1: div "Fake" is never reached by Tab',
+    );
+    expect(describeProblems([])).toBe('');
+  });
+});
+
+const layer = (over: Partial<Layer> = {}): Layer => ({
+  outline: null,
+  shadows: [],
+  border: [0, 0, 0, 0],
+  background: [255, 255, 255, 1],
+  underline: false,
+  behind: [255, 255, 255, 1],
+  ...over,
+});
+const look = (...layers: Layer[]): Look => ({ who: 'button', image: false, layers });
+
+describe('contrast', () => {
+  it('is 21 for black on white, 1 for the same colour, and ignores which comes first', () => {
+    expect(contrast([0, 0, 0, 1], [255, 255, 255, 1])).toBeCloseTo(21, 5);
+    expect(contrast([255, 255, 255, 1], [0, 0, 0, 1])).toBeCloseTo(21, 5);
+    expect(contrast([9, 9, 9, 1], [9, 9, 9, 1])).toBe(1);
+  });
+  it('draws a see-through top colour over the one under it', () => {
+    expect(contrast([0, 0, 0, 0], [255, 255, 255, 1])).toBe(1);
+  });
+});
+
+describe('tooFaint', () => {
+  it('is for a ratio under the least, and not for one at it', () => {
+    expect(RING_MIN).toBe(3);
+    expect(tooFaint(2.99)).toBe(true);
+    expect(tooFaint(3)).toBe(false);
+    expect(tooFaint(3.01)).toBe(false);
+  });
+});
+
+describe('indicator', () => {
+  const blue: [number, number, number, number] = [0, 64, 192, 1];
+  const white: [number, number, number, number] = [255, 255, 255, 1];
+  it('takes an outline, a shadow that is new, a border or a fill that changed, an underline', () => {
+    expect(indicator(look(layer({ outline: blue })), look(layer()))).toEqual({
+      sign: blue,
+      against: white,
+    });
+    const ring = { text: '0 0 0 3px blue', color: blue };
+    expect(indicator(look(layer({ shadows: [ring] })), look(layer()))).toMatchObject({
+      sign: blue,
+    });
+    expect(indicator(look(layer({ border: blue })), look(layer()))).toMatchObject({ sign: blue });
+    expect(indicator(look(layer({ background: [0, 0, 0, 1] })), look(layer()))).toMatchObject({
+      sign: [0, 0, 0, 1],
+    });
+    expect(indicator(look(layer({ underline: true })), look(layer()))).toBe('text');
+  });
+  it("takes the browser's own ring as a sign whatever else changes, and measures none of it", () => {
+    const faint = { text: 'x', color: [250, 250, 250, 1] as [number, number, number, number] };
+    expect(indicator(look(layer({ outline: 'auto', shadows: [faint] })), look(layer()))).toBe(
+      'text',
+    );
+  });
+  it('finds nothing when nothing changed, or a shadow that was there all along', () => {
+    const ring = {
+      text: '0 1px 2px black',
+      color: [0, 0, 0, 0.2] as [number, number, number, number],
+    };
+    expect(indicator(look(layer()), look(layer()))).toBeNull();
+    expect(
+      indicator(look(layer({ shadows: [ring] })), look(layer({ shadows: [ring] }))),
+    ).toBeNull();
+    expect(
+      indicator(look(layer({ underline: true })), look(layer({ underline: true }))),
+    ).toBeNull();
+  });
+  it('ignores a shadow that cannot be seen, and a border with no colour', () => {
+    const clear = {
+      text: '0 0 0 3px transparent',
+      color: [0, 0, 0, 0] as [number, number, number, number],
+    };
+    expect(indicator(look(layer({ shadows: [clear] })), look(layer()))).toBeNull();
+    expect(
+      indicator(look(layer({ border: [9, 9, 9, 0] })), look(layer({ border: [0, 0, 0, 0] }))),
+    ).toBeNull();
+  });
+  it('counts a shadow that is not among the ones the control had', () => {
+    const had = {
+      text: '0 1px 2px black',
+      color: [0, 0, 0, 0.2] as [number, number, number, number],
+    };
+    const ring = {
+      text: '0 0 0 3px blue',
+      color: [0, 64, 192, 1] as [number, number, number, number],
+    };
+    expect(
+      indicator(look(layer({ shadows: [had, ring] })), look(layer({ shadows: [had] }))),
+    ).toMatchObject({ sign: [0, 64, 192, 1] });
+    expect(
+      indicator(look(layer({ shadows: [ring] })), look(layer({ shadows: [had] }))),
+    ).toMatchObject({ sign: [0, 64, 192, 1] });
+  });
+  it('takes the strongest of several signs, and one drawn by an element around the control', () => {
+    const faint = {
+      text: '0 0 0 3px pale',
+      color: [230, 238, 250, 1] as [number, number, number, number],
+    };
+    const found = indicator(
+      look(layer({ shadows: [faint] }), layer({ border: blue })),
+      look(layer(), layer()),
+    );
+    expect(found).toMatchObject({ sign: blue });
+  });
+});
+
+describe.skipIf(!hasBrowser)('a field whose box draws the focus sign', () => {
+  it('counts the sign on the label around an input, and on a border beside a faint halo', async () => {
+    const browser = await webkit.launch();
+    const page = await browser.newPage({ viewport: { width: 402, height: 700 } });
+    const run = async (html: string) => {
+      await page.setContent(html);
+      return keyboardProblems(page as never);
+    };
+    expect(
+      await run(
+        shell(
+          '<label class="b"><input aria-label="Players"></label>',
+          '.b{display:inline-block;border:2px solid #888;background:#fff}.b:focus-within{border-color:#0040c0}input{border:0;outline:none;background:#fff}',
+        ),
+      ),
+    ).toEqual([]);
+    expect(
+      await run(
+        shell(
+          '<input aria-label="Search">',
+          'input{background:#fff;border:1px solid #888;outline:none;box-shadow:0 1px 2px rgba(0,0,0,.2)}input:focus{border-color:#0040c0;box-shadow:0 1px 2px rgba(0,0,0,.2),0 0 0 3px #dbe6fa}',
+        ),
+      ),
+    ).toEqual([]);
+    await browser.close();
+  });
+});
