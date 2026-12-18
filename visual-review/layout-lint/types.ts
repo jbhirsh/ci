@@ -29,7 +29,8 @@ export type Rule =
   | 'long-name'
   | 'components'
   | 'axe'
-  | 'stress';
+  | 'stress'
+  | 'copy';
 
 /** A deliberate difference an author marked in the code, `data-lint-ok="rule: reason"`. */
 export type Ok = { rule: Rule; reason: string };
@@ -80,6 +81,10 @@ export type Item = {
   font?: { size: number; weight: number; family: string; spacing?: number };
   /** its words are a heading (h1 to h6, or role heading) or inside one */
   heading?: boolean;
+  /** the words a control shows on screen (not its aria-label), for the copy lint */
+  shown?: string;
+  /** inside an alert (role alert or alertdialog), which is where an error message sits */
+  alert?: boolean;
   /** its words are set in capitals (a small section label), which a heading may be smaller than the lines under it */
   upper?: boolean;
   /** fixed or sticky to the top or the bottom of the screen: where it sits does not move with the content above it */

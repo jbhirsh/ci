@@ -1928,6 +1928,7 @@ export const CHECK_OF: Record<string, string> = {
   'mock-edit': 'Matches the mock',
   axe: 'Accessibility',
   stress: 'Text size and zoom',
+  copy: 'Copy',
 };
 
 export const STEPS: Record<string, string[]> = {
@@ -1976,6 +1977,11 @@ export const STEPS: Record<string, string[]> = {
     "Run axe-core's WCAG A and AA rules and its best-practice rules in WebKit",
     'Each element a rule fails on is one finding',
     "On a mock only the feature's own regions fail",
+  ],
+  Copy: [
+    'Read the words of every button, message and label',
+    'A button names its action in a few words, and no spelling is British',
+    'An error says what to do next',
   ],
   'Matches the mock': [
     'Place: where it sits',
