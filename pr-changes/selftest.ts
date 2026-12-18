@@ -43,6 +43,7 @@ function revisionsSelftest(template: string): string {
     commits: () => [{ sha: head, subject: 'Second push', skipped: false }],
     compare: () => ({ status: 'ahead', behindBy: 0, base: opened, shas: [head] }),
     timeline: () => [],
+    pushed: () => true,
     write: (text) => {
       body = text;
     },

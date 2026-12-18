@@ -110,6 +110,11 @@ export type Io = {
   compare: (prev: string, head: string) => Compare | null;
   /** the PR's timeline events, oldest first */
   timeline: () => TimelineEvent[];
+  /**
+   * Whether a head was ever pushed: GitHub has the commit, or the PR's timeline names it. A caller
+   * that only has pushed heads (the preflight's own run, before the push) leaves it out.
+   */
+  pushed?: (sha: string) => boolean;
   /** with the person's token */
   write: (body: string) => void;
   /** whether a person's token is at hand */
@@ -173,6 +178,18 @@ export function gitHubIo({
           `::warning::pr-changes: the PR's timeline is longer than ${PAGES * 100} events: only the first are read, so the table may miss the latest heads`,
         ),
       ) as TimelineEvent[],
+    pushed: (sha) => {
+      try {
+        api('GET', `repos/${repo}/commits/${sha}`);
+        return true;
+      } catch (error) {
+        if (!/HTTP (404|422)/.test(message(error))) throw error;
+      }
+      // A head pushed away and garbage collected is still in the timeline.
+      return (pages(api, `repos/${repo}/issues/${number}/timeline`) as TimelineEvent[]).some(
+        (e) => e.commit_id === sha || e.sha === sha,
+      );
+    },
     compare: (prev, head) => {
       try {
         const route = `repos/${repo}/compare/${prev}...${head}`;
@@ -356,6 +373,14 @@ function plan(
   }
   const prev = previousHead(table.rows) ?? before;
   if (prev === null || prev === head) return null;
+  // A current revision whose head was never pushed is the frame the push preflight wrote for the
+  // push about to be made (pr-template/preflight.ts), with the author's row already in it. An
+  // edit's run at the live head must leave it be: a revision for the old head would put a blank
+  // row in front of the author's, which the next push then has to fill again.
+  if (prev !== before && io.pushed?.(prev) === false) {
+    io.log('::notice::pr-changes: the current revision names a head not pushed yet; left alone');
+    return null;
+  }
   if (table.rows.length === 0) {
     const first = history(io, body, table, { head, before: prev });
     if (first) {
