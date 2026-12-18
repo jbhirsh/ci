@@ -361,6 +361,18 @@ export const MEASURE = String.raw`(() => {
       };
       if (kind === 'text' || own) it.font = { size: parseFloat(cs.fontSize), weight: Number(cs.fontWeight) || 400, family: cs.fontFamily.split(',')[0].replace(/["']/g, '').trim(), spacing: parseFloat(cs.letterSpacing) || 0 };
       if (kind === 'text' && el.closest('h1,h2,h3,h4,h5,h6,[role=heading]')) it.heading = true;
+      if (el.closest('[role=alert],[role=alertdialog]')) it.alert = true;
+      // what a plain button shows: its words in one element, so a row or card with a title and a value is not a label, and a visually hidden word is not shown
+      if (kind === 'control' && el.matches('button:not([role]),[role=button]')) {
+        const parts = [];
+        const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+          const text = (t.textContent || '').replace(/\s+/g, ' ').trim();
+          const q = t.parentElement ? t.parentElement.getBoundingClientRect() : null;
+          if (text && q && q.width > 1 && q.height > 1) parts.push({ p: t.parentElement, text });
+        }
+        it.shown = new Set(parts.map((x) => x.p)).size === 1 ? parts.map((x) => x.text).join(' ').slice(0, 200) : '';
+      }
       if (kind === 'text' && cs.textTransform === 'uppercase') it.upper = true;
       { const bw = parseFloat(cs.borderTopWidth) || 0; it.style = { color: col(cs.color), bg: col(cs.backgroundColor), border: bw > 0 && cs.borderTopStyle !== 'none' ? bw + 'px ' + col(cs.borderTopColor) : '', radius: parseFloat(cs.borderTopLeftRadius) || 0 }; }
       // an icon is drawn in its stroke or fill colour, and by its paths: both are compared with the mock's
