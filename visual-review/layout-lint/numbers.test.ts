@@ -12,6 +12,10 @@ import {
   LINE_WARN,
   numberFindings,
   onScale,
+  rowAlign,
+  wrappedButton,
+  wrappedText,
+  textColumn,
 } from './numbers.ts';
 import type { Box, Item, Screen } from './types.ts';
 
@@ -489,5 +493,300 @@ describe('the gutter boundaries', () => {
     expect(near(8, { kind: 'box', paint: paint('rgba(0, 0, 0, 0)', '1px #fff') })).toHaveLength(1);
     expect(near(8, { kind: 'box', style: plain, paint: paint('rgb(9, 9, 9)') })).toHaveLength(1);
     expect(near(8, { kind: 'box' })).toHaveLength(1);
+  });
+});
+
+describe('row align', () => {
+  const ctl = (id: string, box: Box, extra: Partial<Item> = {}) =>
+    item(id, box, { kind: 'control', parent: 'row', ...extra });
+  const run = (b: Partial<Item> = {}, y = 0, h = 32) =>
+    rowAlign(screen([ctl('field', at(16, 0, 200, 44)), ctl('go', at(224, y, 60, h), b)]));
+  it('passes controls on one middle line, within a pixel', () => {
+    expect(run({}, 6)).toEqual([]);
+    expect(run({}, 0, 44)).toEqual([]);
+    expect(run({}, 6.9)).toEqual([]);
+  });
+  it('flags a control above or below the middle of its neighbour, and says which way', () => {
+    expect(run({}, 0)[0]).toMatchObject({
+      rule: 'row-align',
+      severity: 'fix',
+      item: 'go',
+      other: 'field',
+    });
+    expect(run({}, 0)[0]!.title).toBe('"go" sits 6px higher than "field", beside it');
+    expect(run({}, 12)[0]!.title).toBe('"go" sits 6px lower than "field", beside it');
+    expect(run({}, 0)[0]!.measured).toBe('middles are 6px apart (limit 1px)');
+  });
+  it('judges at 1px and a little past it', () => {
+    expect(run({}, 7.1)).toHaveLength(1);
+    expect(run({}, 4.9)).toHaveLength(1);
+  });
+  it('leaves blocks, other kinds, other rows and set-aside pieces', () => {
+    expect(rowAlign(screen([ctl('a', at(16, 0, 200, 120)), ctl('b', at(224, 0, 60, 32))]))).toEqual(
+      [],
+    );
+    expect(
+      rowAlign(screen([ctl('a', at(16, 0, 200, 64)), ctl('b', at(224, 0, 60, 32))])),
+    ).toHaveLength(1);
+    expect(
+      rowAlign(
+        screen([ctl('a', at(16, 0, 200, 44)), item('t', at(224, 0, 60, 20), { parent: 'row' })]),
+      ),
+    ).toEqual([]);
+    expect(
+      rowAlign(
+        screen([ctl('a', at(16, 0, 200, 44)), ctl('b', at(224, 0, 60, 32), { parent: 'other' })]),
+      ),
+    ).toEqual([]);
+    for (const k of ['inline', 'positioned', 'floating', 'buried'] as const) {
+      const flag = k === 'buried' ? 5 : true;
+      expect(run({ [k]: flag } as Partial<Item>)).toEqual([]);
+    }
+    expect(run({ nested: 'x' })).toEqual([]);
+    expect(
+      rowAlign(
+        screen([
+          ctl('a', at(16, 0, 200, 44)),
+          { ...ctl('b', at(224, 0, 60, 32)), parent: undefined },
+        ]),
+      ),
+    ).toEqual([]);
+  });
+  it('flags two buttons with words that are not one height, and leaves a field or a wordless button', () => {
+    const word = (id: string, box: Box) => ctl(id, box, { shown: id });
+    const [f] = rowAlign(
+      screen([word('Pause', at(16, 0, 200, 64)), word('Reset', at(224, 16, 80, 32))]),
+    );
+    expect(f).toMatchObject({ rule: 'row-align', severity: 'fix', item: 'Reset', other: 'Pause' });
+    expect(f!.title).toBe('"Reset" is 32px tall beside "Pause", which is 64px');
+    expect(f!.measured).toBe(
+      'heights are 32px apart (limit 2px): buttons side by side are one height',
+    );
+    expect(
+      rowAlign(screen([word('A', at(16, 0, 100, 44)), word('B', at(124, 0, 80, 42))])),
+    ).toEqual([]);
+    expect(
+      rowAlign(screen([word('A', at(16, 0, 100, 44)), word('B', at(124, 0, 80, 41.9))])),
+    ).toHaveLength(1);
+    expect(
+      rowAlign(screen([ctl('field', at(16, 0, 200, 44)), word('Go', at(224, 6, 60, 32))])),
+    ).toEqual([]);
+  });
+  it('shows an approved exception as deliberate', () => {
+    expect(run({ ok: [{ rule: 'row-align', reason: 'Jess approved' }] })[0]).toMatchObject({
+      severity: 'deliberate',
+      reason: 'Jess approved',
+    });
+  });
+});
+
+describe('text column', () => {
+  const words = (w: number, h: number, extra: Partial<Item> = {}) =>
+    item('words', at(16, 0, w, h), {
+      parent: 'row',
+      font: { size: 14, weight: 400, family: 'x' },
+      ...extra,
+    });
+  const btn = (box: Box = at(w0, 0, 80, 32)) =>
+    item('btn', box, { kind: 'control', parent: 'row' });
+  const w0 = 200;
+  it('flags three lines in under 160px with a button beside them', () => {
+    const [f] = textColumn(screen([words(150, 60), btn()]));
+    expect(f).toMatchObject({ rule: 'text-column', severity: 'fix', item: 'words' });
+    expect(f!.title).toBe('"words" is squeezed into a column 150px wide beside a button');
+    expect(f!.measured).toBe(
+      '150px wide and 60px tall, a column is at least 160px or the button moves below',
+    );
+  });
+  it('passes a wide column, two lines, or no button beside', () => {
+    expect(textColumn(screen([words(160, 60), btn(at(200, 0, 80, 32))]))).toEqual([]);
+    expect(textColumn(screen([words(150, 50.3), btn()]))).toEqual([]);
+    expect(textColumn(screen([words(150, 50.5), btn()]))).toHaveLength(1);
+    expect(textColumn(screen([words(150, 60)]))).toEqual([]);
+    expect(textColumn(screen([words(150, 60), btn(at(16, 70, 80, 32))]))).toEqual([]);
+    expect(textColumn(screen([words(150, 60), { ...btn(), parent: 'other' }]))).toEqual([]);
+  });
+  it('judges three lines at exactly 1.2 times the type size, and only a control beside it', () => {
+    expect(textColumn(screen([words(150, 3 * 14 * 1.2), btn()]))).toHaveLength(1);
+    const text2 = item('other', at(200, 0, 80, 32), { parent: 'row' });
+    expect(textColumn(screen([words(150, 60), text2]))).toEqual([]);
+    // below, touching, and over the words are not beside them
+    expect(textColumn(screen([words(150, 60), btn(at(200, 60, 80, 32))]))).toEqual([]);
+    expect(textColumn(screen([words(150, 60), btn(at(200, 59, 80, 32))]))).toHaveLength(1);
+    expect(textColumn(screen([words(150, 60), btn(at(90, 0, 80, 32))]))).toEqual([]);
+    expect(textColumn(screen([words(150, 60), btn(at(200, -32, 80, 32))]))).toEqual([]);
+  });
+  it('sees a button on the left too, and one just touching', () => {
+    expect(textColumn(screen([words(150, 60), btn(at(165.5, 0, 80, 32))]))).toHaveLength(1);
+    expect(textColumn(screen([words(150, 60), btn(at(-63.5, 0, 80, 32))]))).toHaveLength(1);
+    expect(textColumn(screen([words(150, 60), btn(at(-63.4, 0, 80, 32))]))).toEqual([]);
+    expect(textColumn(screen([words(150, 60), btn(at(-70, 0, 80, 32))]))).toHaveLength(1);
+    expect(textColumn(screen([words(150, 60), btn(at(165.6, 0, 80, 32))]))).toHaveLength(1);
+    expect(textColumn(screen([words(150, 60), btn(at(165.4, 0, 80, 32))]))).toEqual([]);
+  });
+  it('leaves other kinds, no parent, no font and set-aside pieces', () => {
+    expect(textColumn(screen([words(150, 60, { kind: 'box' }), btn()]))).toEqual([]);
+    expect(textColumn(screen([words(150, 60, { parent: undefined }), btn()]))).toEqual([]);
+    expect(textColumn(screen([words(150, 60, { font: undefined }), btn()]))).toEqual([]);
+    for (const k of ['inline', 'positioned', 'floating'] as const)
+      expect(textColumn(screen([words(150, 60, { [k]: true }), btn()]))).toEqual([]);
+    expect(textColumn(screen([words(150, 60, { buried: 5 }), btn()]))).toEqual([]);
+  });
+  it('shows an approved exception as deliberate', () => {
+    const ok = [{ rule: 'text-column' as const, reason: 'Jess approved' }];
+    expect(textColumn(screen([words(150, 60, { ok }), btn()]))[0]).toMatchObject({
+      severity: 'deliberate',
+    });
+  });
+});
+
+describe('wrapped button', () => {
+  const line = { x: 16, w: 370 };
+  const words = (extra: Partial<Item> = {}) =>
+    item('words', at(16, 0, 370, 40), { parent: 'row', ...extra });
+  const btn = (box: Box, extra: Partial<Item> = {}) =>
+    item('try', box, { kind: 'control', parent: 'row', shown: 'Try again', line, ...extra });
+  const run = (box: Box, extra: Partial<Item> = {}, others: Item[] = [words()]) =>
+    wrappedButton(screen([...others, btn(box, extra)]));
+  it('flags a button alone on its line that is narrower than the row, with the shortfall', () => {
+    const [f] = run(at(16, 52, 100, 32));
+    expect(f).toMatchObject({ rule: 'wrapped-button', severity: 'fix', item: 'try' });
+    expect(f!.title).toBe('"try" sits alone on its line and is 100px wide in a row 370px wide');
+    expect(f!.measured).toBe('a button that wraps onto its own line fills it (270px short)');
+  });
+  it('passes one that fills the row, to a pixel', () => {
+    expect(run(at(16, 52, 370, 32))).toEqual([]);
+    expect(run(at(16, 52, 369.3, 32))).toEqual([]);
+    expect(run(at(16, 52, 369.2, 32))).toHaveLength(1);
+  });
+  it('passes one beside its words, one with nothing above it, and one that is not in a wrapping row', () => {
+    expect(run(at(300, 0, 86, 32))).toEqual([]);
+    expect(run(at(16, 0, 100, 32), {}, [])).toEqual([]);
+    expect(run(at(16, 52, 100, 32), { line: undefined })).toEqual([]);
+  });
+  it('leaves words, an unworded control and set-aside pieces', () => {
+    expect(run(at(16, 52, 100, 32), { shown: undefined })).toEqual([]);
+    expect(run(at(16, 52, 100, 32), { kind: 'text' })).toEqual([]);
+    for (const extra of [
+      { inline: true },
+      { positioned: true },
+      { floating: true },
+      { nested: 'x' },
+      { buried: 1 },
+    ])
+      expect(run(at(16, 52, 100, 32), extra)).toEqual([]);
+  });
+  it('counts a neighbour that ends where the button starts as above it, and one that runs into it as beside it', () => {
+    expect(run(at(16, 40, 100, 32))).toHaveLength(1);
+    expect(run(at(16, 39.5, 100, 32))).toEqual([]);
+    expect(run(at(16, 20, 100, 32))).toEqual([]);
+  });
+  it('is judged at the row width less 0.75px', () => {
+    expect(run(at(16, 52, 369.25, 32))).toEqual([]);
+    expect(run(at(16, 52, 369.2, 32))).toHaveLength(1);
+  });
+  it('needs a neighbour of its own row above it, and none of its row beside it', () => {
+    const other = item('other', at(16, 0, 370, 40), { parent: 'elsewhere' });
+    expect(run(at(16, 52, 100, 32), {}, [other])).toEqual([]);
+    expect(run(at(16, 52, 100, 32), {}, [words(), other])).toHaveLength(1);
+    const beside = item('beside', at(130, 52, 100, 32), { parent: 'row' });
+    expect(run(at(16, 52, 100, 32), {}, [words(), beside])).toEqual([]);
+    const below = item('below', at(16, 100, 100, 32), { parent: 'row' });
+    expect(run(at(16, 52, 100, 32), {}, [words(), below])).toHaveLength(1);
+    const half = item('half', at(130, 60, 100, 32), { parent: 'row' });
+    expect(run(at(16, 52, 100, 32), {}, [words(), half])).toEqual([]);
+    const strip = item('strip', at(130, 40, 100, 12), { parent: 'row' });
+    expect(run(at(16, 52, 100, 32), {}, [words(), strip])).toHaveLength(1);
+    const above = item('above', at(130, 30, 100, 32), { parent: 'row' });
+    expect(run(at(16, 52, 100, 32), {}, [words(), above])).toEqual([]);
+  });
+});
+
+describe('wrapped text', () => {
+  const line = { x: 16, w: 370 };
+  const words = (extra: Partial<Item> = {}) =>
+    item('words', at(16, 0, 370, 40), { parent: 'row', line, ...extra });
+  const btn = (box: Box, extra: Partial<Item> = {}) =>
+    item('try', box, { kind: 'control', parent: 'row', ...extra });
+  const run = (w: Partial<Item> = {}, c: Box = at(16, 52, 370, 32), cx: Partial<Item> = {}) =>
+    wrappedText(screen([words(w), btn(c, cx)]));
+  it('flags words left-aligned above a button on the next line', () => {
+    const [f] = run();
+    expect(f).toMatchObject({ rule: 'wrapped-text', severity: 'fix', item: 'words' });
+    expect(f!.title).toBe('"words" is left-aligned above a button on the next line');
+    expect(f!.measured).toBe('words with a button wrapped below them are centred over it');
+  });
+  it('passes words that are centred, by their own alignment or their box', () => {
+    expect(run({ wordsCentred: true })).toEqual([]);
+    expect(run({ centres: { x: true, y: false } })).toEqual([]);
+    expect(run({ centres: { x: false, y: true } })).toHaveLength(1);
+  });
+  it('passes a button beside the words or above them, and rows that do not wrap', () => {
+    expect(run({}, at(300, 0, 86, 32))).toEqual([]);
+    expect(wrappedText(screen([words(), btn(at(16, -40, 370, 32))]))).toEqual([]);
+    expect(run({ line: undefined })).toEqual([]);
+    expect(run({}, at(16, 52, 370, 32), { parent: 'other' })).toEqual([]);
+  });
+  it('judges a button that starts where the words end, to a pixel', () => {
+    expect(run({}, at(16, 39.25, 370, 32))).toHaveLength(1);
+    expect(run({}, at(16, 39.3, 370, 32))).toHaveLength(1);
+    expect(run({}, at(16, 39.2, 370, 32))).toEqual([]);
+  });
+  it('leaves other kinds and set-aside pieces', () => {
+    expect(run({ kind: 'control' })).toEqual([]);
+    expect(run({}, at(16, 52, 370, 32), { kind: 'text' })).toEqual([]);
+    for (const extra of [
+      { inline: true },
+      { positioned: true },
+      { floating: true },
+      { nested: 'x' },
+      { buried: 1 },
+    ])
+      expect(run(extra)).toEqual([]);
+  });
+});
+
+describe('the spacing scale with a sibling in another column', () => {
+  const labels = (extra: Item[]) =>
+    gapScale(
+      screen([
+        item('a', at(16, 0, 80, 20), { parent: 'grid' }),
+        item('b', at(16, 51, 80, 20), { parent: 'grid' }),
+        ...extra,
+      ]),
+    );
+  const side = (y: number, h: number, extra: Partial<Item> = {}) =>
+    item('field', at(112, y, 200, h), { kind: 'control', parent: 'grid', ...extra });
+  it('flags the gap between two items with nothing in it', () => {
+    expect(labels([])).toHaveLength(1);
+  });
+  it('leaves two labels with a field in the next column across the room between them (a grid row)', () => {
+    expect(labels([side(10, 34)])).toEqual([]);
+  });
+  it('judges the gap when the item is of another parent', () => {
+    expect(labels([side(10, 34, { parent: 'other' })])).toHaveLength(1);
+  });
+  it('takes only an item clear of the second label: one over its width is in its column', () => {
+    const run = (o: Box) =>
+      gapScale(
+        screen([
+          item('a', at(16, 0, 40, 20), { parent: 'grid' }),
+          item('b', at(16, 51, 184, 20), { parent: 'grid' }),
+          item('o', o, { parent: 'grid' }),
+        ]),
+      );
+    expect(run(at(100, 28, 50, 15))).toHaveLength(1);
+    expect(run(at(200, 28, 50, 15))).toEqual([]);
+    expect(run(at(199.5, 28, 50, 15))).toHaveLength(1);
+  });
+  it('takes only a column of its own: one that touches the labels edge to edge counts, one that shares width does not', () => {
+    expect(labels([item('f', at(96, 10, 100, 34), { parent: 'grid' })])).toEqual([]);
+    expect(labels([item('f', at(95, 28, 100, 15), { parent: 'grid' })])).toEqual([]);
+  });
+  it('judges an item that only just reaches into the room, and one that only touches it', () => {
+    expect(labels([side(0, 20.5)])).toHaveLength(1);
+    expect(labels([side(0, 20.6)])).toEqual([]);
+    expect(labels([side(50.5, 20)])).toHaveLength(1);
+    expect(labels([side(50.4, 20)])).toEqual([]);
   });
 });

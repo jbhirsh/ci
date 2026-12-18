@@ -388,6 +388,7 @@ export const MEASURE = String.raw`(() => {
         area: kind === 'control' || kind === 'text' ? areaOf(el) : undefined,
         // the component the page itself names (data-lint-name), from the nearest data-lint-top down: it beats a guess from the words round it
         component: components(el).path,
+        ...(tag === 'svg' ? { svg: true } : {}),
         ...(el.parentElement && el.parentElement.closest('[role=switch],[role=slider]') && el.children.length > 0 ? { travel: true } : {}),
         ...(parent && getComputedStyle(parent).display.includes('flex') && parseFloat(cs.flexGrow) > 0 ? { fills: true } : {}),
         ...(components(el).inTop ? { inTop: true } : {}),
@@ -517,16 +518,24 @@ export const MEASURE = String.raw`(() => {
         const around = behind(el.parentElement);
         if (around) {
           const edge = (cssc, what) => { const c = rgbaOf(col(cssc)); if (!c || c[3] <= 0) return null; const k = over(c, around); return { fg: hexOf(k), bg: hexOf(around), ratio: ratioOf(lum(k), lum(around)), what }; };
-          const found = [parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none' ? edge(cs.borderTopColor, 'border') : null, edge(cs.backgroundColor, 'fill')].filter(Boolean);
+          const found = [['Top', 'Right', 'Bottom', 'Left'].every((s) => parseFloat(cs['border' + s + 'Width']) > 0 && cs['border' + s + 'Style'] !== 'none') ? edge(cs.borderTopColor, 'border') : null, edge(cs.backgroundColor, 'fill')].filter(Boolean);
           if (found.length) it.edge = found.reduce((a, q) => (q.ratio > a.ratio ? q : a));
         }
       }
       if (/^inline$/.test(cs.display)) it.inline = true;
+      if (kind === 'text' && cs.textAlign === 'center') it.wordsCentred = true;
       if (/^(absolute|fixed)$/.test(cs.position)) it.positioned = true;
       if (parent) {
         it.parent = idOf(parent);
         const sp = spreadOf(parent);
         if (sp) it.spread = sp;
+        const pcs = getComputedStyle(parent);
+        // a row that wraps: the width its lines fill, so a control left alone on a line can be held to it
+        if (/flex/.test(pcs.display) && pcs.flexWrap !== 'nowrap' && !/^column/.test(pcs.flexDirection)) {
+          const pr = parent.getBoundingClientRect();
+          const left = pr.left + parseFloat(pcs.borderLeftWidth) + parseFloat(pcs.paddingLeft);
+          it.line = { x: left, w: pr.right - parseFloat(pcs.borderRightWidth) - parseFloat(pcs.paddingRight) - left };
+        }
       }
       if (kind === 'icon' || kind === 'text' || own) it.drawsInk = true;
       if (own) it.inkInset = 3;

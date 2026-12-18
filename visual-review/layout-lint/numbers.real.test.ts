@@ -41,6 +41,18 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
     expect(await found(sw('#8a8a8a'), 'edge-contrast')).toEqual([]);
   });
 
+  it('edge contrast: a rule above a row of words is a divider, not an outline, so it is not judged', async () => {
+    const row = (border: string) =>
+      `<label style="display:flex;gap:8px;margin:16px;width:300px;padding-top:12px;border:${border};color:#fff"><input type="checkbox" aria-label="Bonus"><span>Longest route</span></label>`;
+    expect(
+      await found(
+        row('0 solid #222').replace('border:0 solid #222', 'border-top:1px solid #222'),
+        'edge-contrast',
+      ),
+    ).toEqual([]);
+    expect(await found(row('1px solid #222'), 'edge-contrast')).toHaveLength(1);
+  });
+
   it('edge contrast: a field over a picture, or a disabled one, is not judged', async () => {
     const over = `<div style="background:linear-gradient(#000,#111);padding:16px"><input aria-label="Name" style="width:300px;height:44px;background:#000;border:1px solid #222"></div>`;
     expect(await found(over, 'edge-contrast')).toEqual([]);
@@ -152,5 +164,61 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
         1470,
       ),
     ).toEqual([]);
+  });
+
+  it('row align: a short button top-aligned beside a field fails, one centred or as tall passes', async () => {
+    const row = (align: string, h: number) =>
+      `<div style="display:flex;gap:8px;margin:16px;align-items:${align}"><input aria-label="Search" style="height:44px;box-sizing:border-box;width:200px"><button style="height:${h}px">Go</button></div>`;
+    expect(await found(row('flex-start', 32), 'row-align')).toHaveLength(1);
+    expect(await found(row('center', 32), 'row-align')).toEqual([]);
+    expect(await found(row('stretch', 44), 'row-align')).toEqual([]);
+  });
+
+  it('row align: a tall text area beside a button is a block, not one line of a row', async () => {
+    const box = `<div style="display:flex;gap:8px;margin:16px;align-items:flex-start"><textarea aria-label="Note" style="height:120px;width:200px"></textarea><button style="height:32px">Send</button></div>`;
+    expect(await found(box, 'row-align')).toEqual([]);
+  });
+
+  it('text column: three lines in a thin column beside a button fail, a wide column or a button below passes', async () => {
+    const words = 'Your session ended while you were away so sign in again to keep going';
+    const thin = `<div style="display:flex;gap:8px;margin:16px"><span style="width:120px">${words}</span><button>Sign in</button></div>`;
+    expect(await found(thin, 'text-column')).toHaveLength(1);
+    const wide = `<div style="display:flex;gap:8px;margin:16px"><span style="width:220px">${words}</span><button>Sign in</button></div>`;
+    expect(await found(wide, 'text-column')).toEqual([]);
+    const below = `<div style="margin:16px"><span style="display:block;width:120px">${words}</span><button>Sign in</button></div>`;
+    expect(await found(below, 'text-column')).toEqual([]);
+  });
+
+  it('spacing: labels over one column of a grid with their fields in the other are not a gap, a stack of them is', async () => {
+    const grid = `<div style="display:grid;grid-template-columns:max-content 1fr;gap:12px 16px;margin:16px;width:400px"><label for="a" style="font-size:14px">Game</label><input id="a" style="height:34px"><label for="b" style="font-size:14px">Added by</label><input id="b" style="height:34px"></div>`;
+    expect(await found(grid, 'gap-scale')).toEqual([]);
+    const stack = `<div style="margin:16px;width:400px"><p style="margin:0;font-size:14px">Game</p><p style="margin:31px 0 0;font-size:14px">Added by</p></div>`;
+    expect(await found(stack, 'gap-scale')).toHaveLength(1);
+  });
+
+  it('wrapped button: one alone on its line narrower than the row fails, a full-width one or one beside its words passes', async () => {
+    const words = 'That tick did not save, so it was undone and you can try it once more now';
+    const row = (btn: string) =>
+      `<div style="display:flex;flex-wrap:wrap;gap:12px;margin:16px;width:300px"><span style="flex:1;min-width:280px">${words}</span><button style="${btn}">Try again</button></div>`;
+    expect(await found(row(''), 'wrapped-button')).toHaveLength(1);
+    expect(await found(row('flex:1 1 auto'), 'wrapped-button')).toEqual([]);
+    const beside = `<div style="display:flex;flex-wrap:wrap;gap:12px;margin:16px;width:300px"><span style="flex:1">Saved</span><button>Undo</button></div>`;
+    expect(await found(beside, 'wrapped-button')).toEqual([]);
+  });
+
+  it('wrapped text: words left-aligned above a button wrapped below fail, centred ones or ones beside it pass', async () => {
+    const row = (align: string) =>
+      `<div style="display:flex;flex-wrap:wrap;gap:12px;margin:16px;width:300px"><span style="flex:1;min-width:280px;text-align:${align}">That tick did not save, so it was undone and you can try again</span><button style="flex:1 1 100%">Try again</button></div>`;
+    expect(await found(row('left'), 'wrapped-text')).toHaveLength(1);
+    expect(await found(row('center'), 'wrapped-text')).toEqual([]);
+    const beside = `<div style="display:flex;flex-wrap:wrap;gap:12px;margin:16px;width:300px"><span style="flex:1">Saved</span><button>Undo</button></div>`;
+    expect(await found(beside, 'wrapped-text')).toEqual([]);
+  });
+
+  it('row align: a tall Pause beside a short Reset fails, two buttons of one height pass', async () => {
+    const row = (h: number) =>
+      `<div style="display:flex;gap:12px;margin:16px;align-items:center"><button style="flex:1;height:64px">Pause</button><button style="height:${h}px">Reset</button></div>`;
+    expect(await found(row(32), 'row-align')).toHaveLength(1);
+    expect(await found(row(64), 'row-align')).toEqual([]);
   });
 });
