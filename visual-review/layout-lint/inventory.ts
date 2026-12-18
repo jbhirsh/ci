@@ -51,7 +51,13 @@ export const inventoryKey = (
   width: number,
   height: number,
   lenient = false,
-): string => JSON.stringify([address, steps, width, height, lenient]);
+  scheme: 'dark' | 'light' = 'dark',
+): string =>
+  JSON.stringify(
+    scheme === 'dark'
+      ? [address, steps, width, height, lenient]
+      : [address, steps, width, height, lenient, scheme],
+  );
 
 /** The readings taken during this process's captures, by key. */
 export const taken = new Map<string, Entry[]>();

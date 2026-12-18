@@ -101,11 +101,13 @@ export type Page = {
     omitBackground?: boolean;
   }) => Promise<Buffer>;
 };
+/** The page's colour scheme: every screen is reviewed dark, and a state can name light as well. */
+export type Scheme = 'dark' | 'light';
 export type Browser = {
   newPage: (o: {
     viewport: { width: number; height: number };
     deviceScaleFactor: number;
-    colorScheme: 'dark';
+    colorScheme: Scheme;
   }) => Promise<Page>;
   close: () => Promise<void>;
 };
@@ -186,9 +188,10 @@ export async function capture(
   feature?: readonly string[],
   keep = false,
   condition?: Condition,
+  scheme: Scheme = 'dark',
 ): Promise<{ screen: Screen; png: Buffer; shown?: Buffer; pageHeight?: number; scrollY?: number }> {
   return limited(() =>
-    captureOne(url, steps, width, height, open, scope, band, feature, keep, condition),
+    captureOne(url, steps, width, height, open, scope, band, feature, keep, condition, scheme),
   );
 }
 
@@ -234,17 +237,18 @@ async function captureOne(
   feature: readonly string[] | undefined,
   keep: boolean,
   condition: Condition | undefined,
+  scheme: Scheme,
 ): Promise<{ screen: Screen; png: Buffer; shown?: Buffer; pageHeight?: number; scrollY?: number }> {
   const browser = await open();
   // closed as soon as the picture is taken, so its memory is free while the ink is read
   let closed: Promise<void> | undefined;
   const closing = () => (closed ??= browser.close());
   try {
-    // dark, as every screen is reviewed (claude-rules/CLAUDE.md)
+    // dark, as every screen is reviewed (claude-rules/CLAUDE.md), unless the state names light
     const page = await browser.newPage({
       viewport: { width, height },
       deviceScaleFactor: SCALE,
-      colorScheme: 'dark',
+      colorScheme: scheme,
     });
     const quiet = answered(page);
     await page.goto(url);
@@ -252,7 +256,10 @@ async function captureOne(
     await quiet();
     // the coverage gate's reading of this state, taken as its own visit would (inventory.ts)
     if (keep)
-      taken.set(inventoryKey(url, steps, width, height), await page.evaluate<Entry[]>(INVENTORY));
+      taken.set(
+        inventoryKey(url, steps, width, height, false, scheme),
+        await page.evaluate<Entry[]>(INVENTORY),
+      );
     if (condition && STRESS[condition]) await page.evaluate(STRESS[condition]);
     // what moves on its own (a reel that scrolls for ever, confetti thrown across the screen) has no
     // place to measure: it is marked before the page is calmed, and the measuring leaves it out

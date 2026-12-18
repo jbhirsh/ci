@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { mustShowSomething } from './blank.ts';
 import { PIXELS } from '../../lib/pixels.ts';
 import { capture, cropScreen, NARROW, SCALE, STRESS } from './capture.ts';
-import type { Condition, Step } from './capture.ts';
+import type { Condition, Scheme, Step } from './capture.ts';
 import { checkCount } from './rules.ts';
 import { findingsFor } from './result.ts';
 import type { LintResult } from './result.ts';
@@ -21,6 +21,8 @@ export type StateInput = {
   steps?: Step[];
   width?: number;
   height?: number;
+  /** light, to lint the state in the light theme too (a state of its own, named for it); dark by default */
+  scheme?: Scheme;
   mock?: string;
   mockSteps?: Step[];
   /** the app as main has it (the same steps as the build): the mock is held to it outside the feature */
@@ -109,16 +111,24 @@ async function stressOf(i: StateInput, grab: typeof capture): Promise<Stress[]> 
   );
 }
 
+/** A capture that opens every page in `scheme`: the colour scheme is the capture's eleventh argument. */
+const inScheme = (grab: typeof capture, scheme: Scheme): typeof capture =>
+  ((...args: Parameters<typeof capture>) => {
+    args[10] = scheme;
+    return grab(...args);
+  }) as typeof capture;
+
 /**
  * Captures and measures a state, and writes its result and pictures to `out`.
  *
  * @param i what to capture
- * @param grab the capture, replaced in tests
+ * @param capturing the capture, replaced in tests
  */
 export async function lintState(
   i: StateInput,
-  grab: typeof capture = capture,
+  capturing: typeof capture = capture,
 ): Promise<LintResult> {
+  const grab = i.scheme ? inScheme(capturing, i.scheme) : capturing;
   if (!/^[\w-]+$/.test(i.name)) throw new Error(`a state name is letters, digits, - and _`);
   mkdirSync(i.out, { recursive: true });
   // the mock is captured beside the build, not after it (a browser each; see limit.ts)
