@@ -8,8 +8,9 @@
 //     sheet, menu or dialog), or
 //   - motion added to `src/**`: `@keyframes`, an `animate-*` class, a
 //     transition on transform, opacity, height, width or everything, or a
-//     drag or swipe handler. A colour-only transition (`transition-colors`) is
-//     not motion.
+//     drag or touch-move handler, that the file has more of than before (motion
+//     that only moved, and a comment about it, add none). A colour-only
+//     transition (`transition-colors`) is not motion.
 //
 // What satisfies it: the PR adds or changes a GIF scenario, with its
 // `pr-gif:<scenario>` marker in the description, and for a new key a scenario
@@ -22,6 +23,8 @@ export interface GifFacts {
   newKeys: string[];
   /** the lines each changed file adds, by path (only `src/**` is read) */
   added: Record<string, string[]>;
+  /** the lines each changed file removes, by path: motion that was already there moves, it isn't new */
+  removed?: Record<string, string[]>;
   /** the GIF scenarios the PR adds or changes */
   scenarios: string[];
   /** the keys each of those scenarios opened when recorded */
@@ -47,24 +50,50 @@ const MOTION_TOKEN = [
   /^animate-(?!none$)/,
 ];
 const MOTION_LINE = [
-  /@keyframes\b/,
-  /\b(onPointerMove|onTouchMove|onDrag\w*|useDrag|useSwipe\w*)\b/,
-  /\bswipe(Left|Right|Up|Down)?\b/i,
+  /@keyframes\b/g,
+  /\b(?:onPointerMove|onTouchMove|onDrag\w*|useDrag|useSwipe\w*)\b/g,
 ];
 
-/** Whether an added line moves something. */
-export function movesSomething(line: string): boolean {
-  if (MOTION_LINE.some((p) => p.test(line))) return true;
-  return line
+/** Whether a line is only a comment: a note about motion adds none. */
+export function isComment(line: string): boolean {
+  return /^\s*(?:\/\/|\/\*|\*|\{\/\*|<!--)/.test(line);
+}
+
+/**
+ * The motion a line adds, one entry for each: a transition or animation class,
+ * or a keyframes rule or drag handler. A comment adds none, and a class named
+ * in a trailing `/* ... *\/` is not read.
+ */
+export function motionTokens(line: string): string[] {
+  if (isComment(line)) return [];
+  const code = line.replace(/\/\*.*?\*\//g, ' ');
+  const fromLine = MOTION_LINE.flatMap((p) => code.match(p) ?? []);
+  const fromClasses = code
     .split(/[\s"'`{}();]/)
     .map((t) =>
       t.replace(/^(?:(?:[a-z0-9-]+|\[[^\]]*\])(?:-\[[^\]]*\])?:)+/i, '').replace(/^!/, ''),
     )
-    .some((t) => MOTION_TOKEN.some((p) => p.test(t)));
+    .filter((t) => MOTION_TOKEN.some((p) => p.test(t)));
+  return [...fromLine, ...fromClasses];
 }
 
-/** The files and lines of `src/**` that add motion. */
-export function motionAdded(added: Record<string, string[]>): string[] {
+/** How many of each motion the lines hold. */
+function counted(lines: string[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const t of lines.flatMap(motionTokens)) counts.set(t, (counts.get(t) ?? 0) + 1);
+  return counts;
+}
+
+/**
+ * The files of `src/**` that add motion: a transition, animation, keyframes rule
+ * or drag handler the file has more of than before. One that only moves (a
+ * line reflowed, a class re-sorted, a handler passed on) is the same motion and
+ * adds none, and neither does a comment that talks about it.
+ */
+export function motionAdded(
+  added: Record<string, string[]>,
+  removed: Record<string, string[]> = {},
+): string[] {
   return Object.entries(added)
     .filter(
       ([file]) =>
@@ -72,7 +101,10 @@ export function motionAdded(added: Record<string, string[]>): string[] {
         !/\.(test|spec)\.[cm]?[jt]sx?$/.test(file) &&
         !file.includes('__tests__/'),
     )
-    .filter(([, lines]) => lines.some(movesSomething))
+    .filter(([file, lines]) => {
+      const before = counted(removed[file] ?? []);
+      return [...counted(lines)].some(([token, n]) => n > (before.get(token) ?? 0));
+    })
     .map(([file]) => file);
 }
 
@@ -84,7 +116,7 @@ export function motionAdded(added: Record<string, string[]>): string[] {
 export function gifVerdict(facts: GifFacts): Verdict {
   const needs = [
     ...facts.newKeys.map((k) => `new: ${k}`),
-    ...motionAdded(facts.added).map((f) => `motion added in ${f}`),
+    ...motionAdded(facts.added, facts.removed).map((f) => `motion added in ${f}`),
   ];
   if (needs.length === 0) return { needs, missing: [] };
   if (facts.waiver.state === 'ticked') {
