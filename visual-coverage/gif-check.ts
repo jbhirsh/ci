@@ -10,23 +10,24 @@
 // needed" box (`- [ ] **You:** No GIF needed: <reason>`), which only the
 // owner ticks.
 //
-// Not read yet, and so the verdict covers motion and nothing about new
-// screens until enforcement: which keys the crawl finds on the PR's head and
-// not on main (`newKeys`), and which keys each recorded scenario opened
-// (`opened`). Both need main's crawl and the PR's recordings, which the
-// privileged visual review reads; this check ships reporting only.
+// The new keys (`newKeys`) come from the caller: the privileged visual review
+// compares the PR's crawl with main's (delta.ts), which this check can't read.
+// Which keys a scenario opens (`opened`) is read from the scenario's source at
+// the PR's head (openedBy): a recording would be exact, but the review runs
+// before the GIFs exist, so a scenario counts when its source names the dialog
+// or the route.
 
 import { blanked } from '../visual-review/status.ts';
 import { appConfig, appRoot } from '../lib/app.ts';
-import { changedScenarios, fileScenarioName, parseApiFiles } from '../gif/workflow.ts';
+import { changedScenarios, fileScenarioName } from '../gif/workflow.ts';
 import { gifVerdict } from './gif-need.ts';
 import type { GifFacts, Verdict } from './gif-need.ts';
 
-/** The lines a unified patch adds, without their `+`. */
+/** The lines a unified patch adds, without their `+`. A file's `patch` has hunks only, never `+++` headers. */
 export function addedLines(patch: string): string[] {
   return patch
     .split('\n')
-    .filter((l) => l.startsWith('+') && !l.startsWith('+++'))
+    .filter((l) => l.startsWith('+'))
     .map((l) => l.slice(1));
 }
 
@@ -34,7 +35,7 @@ export function addedLines(patch: string): string[] {
 export function removedLines(patch: string): string[] {
   return patch
     .split('\n')
-    .filter((l) => l.startsWith('-') && !l.startsWith('---'))
+    .filter((l) => l.startsWith('-'))
     .map((l) => l.slice(1));
 }
 
@@ -57,18 +58,101 @@ export function waiverOf(body: string): GifFacts['waiver'] {
   return m[1] === ' ' ? { state: 'open', reason } : { state: 'ticked', reason };
 }
 
+/** The static start of a route pattern: `/rules/:slug` is `/rules/`. */
+const routeStart = (route: string): string => route.split(':')[0];
+
 /**
- * A PR's GIF verdict.
+ * The new keys each scenario's source opens. A key with a pop-up is opened when the
+ * source names the innermost pop-up's accessible name in quotes and the route's own
+ * start; a bare route when the source names the route's start in quotes. It is a
+ * reading of the source, not a recording: it can say yes to a scenario that only
+ * mentions the name, and the owner's eye on the GIF is the rest of the check.
+ *
+ * @param sources each scenario's name and its source
+ * @param newKeys the keys the head adds
+ */
+export function openedBy(
+  sources: Record<string, string>,
+  newKeys: string[],
+): Record<string, string[]> {
+  const quoted = (source: string, text: string) =>
+    ["'", '"', '`'].some((q) => source.includes(`${q}${text}`) || source.includes(`${text}${q}`));
+  const result: Record<string, string[]> = {};
+  for (const [name, source] of Object.entries(sources)) {
+    result[name] = newKeys.filter((key) => {
+      const [route, ...pops] = key.split(' › ');
+      const start = routeStart(route);
+      const popup = pops[pops.length - 1];
+      const named = pops.length === 0 || quoted(source, popup.slice(popup.indexOf(':') + 1));
+      return named && quoted(source, start || '/');
+    });
+  }
+  return result;
+}
+
+/** What a PR's verdict is read from. */
+export interface PrFacts {
+  /** the PR's files, as the API lists them (a file with no patch, a binary, has none) */
+  files: { filename: string; status: string; patch?: string }[];
+  /** the description */
+  body: string;
+  /** the keys the head's crawl finds and the base's does not */
+  newKeys: string[];
+  /** a file of the PR at its head */
+  source: (file: string) => string;
+}
+
+/**
+ * A PR's GIF verdict from its facts.
+ *
+ * @param facts what the API says of the PR
+ * @param root the app's checkout, for its `gif` setting
+ */
+export function verdictOf(facts: PrFacts, root: string = appRoot()): Verdict {
+  const added: Record<string, string[]> = {};
+  const removed: Record<string, string[]> = {};
+  for (const f of facts.files) {
+    if (typeof f.patch === 'string') {
+      added[f.filename] = addedLines(f.patch);
+      removed[f.filename] = removedLines(f.patch);
+    }
+  }
+  const gif = appConfig('gif', root) as { scenarios?: string; source?: 'web' | 'ci-videos' };
+  const changed = changedScenarios(
+    facts.files.map((f) => ({ file: f.filename, removed: f.status === 'removed' })),
+    gif.scenarios,
+    gif.source ?? 'web',
+  );
+  const sources: Record<string, string> = {};
+  if (facts.newKeys.length > 0) {
+    for (const file of changed) sources[fileScenarioName(file)] = facts.source(file);
+  }
+  return gifVerdict({
+    newKeys: facts.newKeys,
+    added,
+    removed,
+    scenarios: changed.map(fileScenarioName),
+    opened: openedBy(sources, facts.newKeys),
+    markers: markersOf(facts.body),
+    waiver: waiverOf(facts.body),
+  });
+}
+
+/**
+ * A PR's GIF verdict, read with `gh api`.
  *
  * @param repo owner/name
  * @param pr the PR's number
  * @param api `gh api` with its arguments, returning its output
+ * @param root the app's checkout, for its `gif` setting
+ * @param newKeys the keys the head's crawl finds and the base's does not
  */
 export function checkPr(
   repo: string,
   pr: number,
   api: (args: string[]) => string,
   root: string = appRoot(),
+  newKeys: string[] = [],
 ): Verdict {
   const raw = api([
     '--paginate',
@@ -76,33 +160,34 @@ export function checkPr(
     '--jq',
     '.[] | {filename, status, patch}',
   ]);
-  const added: Record<string, string[]> = {};
-  const removed: Record<string, string[]> = {};
+  const files: PrFacts['files'] = [];
   for (const line of raw.split('\n')) {
-    let f: { filename?: unknown; patch?: unknown };
+    let f: { filename?: unknown; status?: unknown; patch?: unknown } | null;
     try {
       f = JSON.parse(line) as typeof f;
     } catch {
       continue; // not a file line
     }
-    if (typeof f.filename === 'string' && typeof f.patch === 'string') {
-      added[f.filename] = addedLines(f.patch);
-      removed[f.filename] = removedLines(f.patch);
+    if (f !== null && typeof f.filename === 'string') {
+      files.push({ filename: f.filename, status: f.status as string, patch: f.patch as string });
     }
   }
-  const gif = appConfig('gif', root) as { scenarios?: string; source?: 'web' | 'ci-videos' };
-  const scenarios = changedScenarios(parseApiFiles(raw), gif.scenarios, gif.source ?? 'web').map(
-    fileScenarioName,
+  const pull = JSON.parse(api([`repos/${repo}/pulls/${pr}`])) as {
+    body?: string | null;
+    head: { sha: string };
+  };
+  return verdictOf(
+    {
+      files,
+      body: pull.body ?? '',
+      newKeys,
+      source: (file) =>
+        api([
+          '-H',
+          'Accept: application/vnd.github.raw',
+          `repos/${repo}/contents/${file}?ref=${pull.head.sha}`,
+        ]),
+    },
+    root,
   );
-  const body =
-    (JSON.parse(api([`repos/${repo}/pulls/${pr}`])) as { body?: string | null }).body ?? '';
-  return gifVerdict({
-    newKeys: [],
-    added,
-    removed,
-    scenarios,
-    opened: {},
-    markers: markersOf(body),
-    waiver: waiverOf(body),
-  });
 }

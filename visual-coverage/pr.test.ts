@@ -1,0 +1,157 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { prCoverage } from './pr.ts';
+
+const NOT_FOUND = new Error('gh: Not Found (HTTP 404)');
+
+/** A collected shots folder: the keys the crawl offered, and the handwritten shot names. */
+function shots(keys: string[], handwritten: string[] = []): string {
+  const dir = mkdtempSync(path.join(tmpdir(), 'cov-pr-'));
+  mkdirSync(path.join(dir, 'coverage'));
+  writeFileSync(
+    path.join(dir, 'coverage/offered-a.json'),
+    JSON.stringify({ offered: keys.map((key) => ({ key, steps: [] })) }),
+  );
+  writeFileSync(
+    path.join(dir, 'coverage/shots-a.jsonl'),
+    handwritten
+      .map((name) =>
+        JSON.stringify({
+          name,
+          path: '/',
+          open: [],
+          pngs: [`${name}.png`],
+          generated: false,
+          why: 'w',
+        }),
+      )
+      .join('\n'),
+  );
+  return dir;
+}
+
+const root = mkdtempSync(path.join(tmpdir(), 'cov-root-'));
+mkdirSync(path.join(root, '.github'));
+writeFileSync(
+  path.join(root, '.github/ci.json'),
+  JSON.stringify({ gif: { scenarios: 'scripts/gif-scenarios' } }),
+);
+
+const b64 = (s: string) => ({ content: Buffer.from(s).toString('base64'), encoding: 'base64' });
+
+function input(
+  over: {
+    mine: string;
+    before: string | null;
+    body?: string;
+    files?: object[];
+    exceptions?: { head?: unknown; base?: unknown };
+    sources?: Record<string, string>;
+  },
+  seen: string[] = [],
+) {
+  return {
+    api: (method: string, route: string) => {
+      seen.push(`${method} ${route}`);
+      if (route.includes('/contents/visual-coverage.json?ref=h')) {
+        if (over.exceptions?.head === undefined) throw NOT_FOUND;
+        return b64(JSON.stringify(over.exceptions.head));
+      }
+      if (route.includes('/contents/visual-coverage.json?ref=b')) {
+        if (over.exceptions?.base === undefined) throw NOT_FOUND;
+        return b64(JSON.stringify(over.exceptions.base));
+      }
+      if (route.includes('/contents/')) {
+        const file = route.split('/contents/')[1].split('?')[0];
+        if (over.sources?.[file] === undefined) throw NOT_FOUND;
+        return b64(over.sources[file]);
+      }
+      if (route.includes('/files')) return over.files ?? [];
+      throw new Error(route);
+    },
+    repo: 'o/r',
+    number: 3,
+    head: 'h',
+    base: 'b',
+    body: over.body ?? '',
+    mine: over.mine,
+    before: over.before,
+    root,
+  };
+}
+
+describe('prCoverage', () => {
+  it('asks nothing of a PR that adds nothing', () => {
+    expect(
+      prCoverage(input({ mine: shots(['/', '/a']), before: shots(['/', '/a']) })),
+    ).toBeUndefined();
+  });
+
+  it('asks nothing when main has no coverage data to compare with', () => {
+    expect(prCoverage(input({ mine: shots(['/', '/a']), before: shots([]) }))).toBeUndefined();
+    expect(prCoverage(input({ mine: shots(['/', '/a']), before: null }))).toBeUndefined();
+  });
+
+  it('holds a new screen that no GIF scenario opens', () => {
+    const c = prCoverage(input({ mine: shots(['/', '/new']), before: shots(['/']) }));
+    expect(c?.blocked).toContain('new: /new has no GIF');
+  });
+
+  it('lets a new screen through when a scenario of the PR opens it', () => {
+    const c = prCoverage(
+      input({
+        mine: shots(['/', '/new']),
+        before: shots(['/']),
+        body: '<!-- pr-gif:new -->',
+        files: [{ filename: 'scripts/gif-scenarios/new.ts', status: 'added', patch: '+x' }],
+        sources: { 'scripts/gif-scenarios/new.ts': "await page.goto('/new')" },
+      }),
+    );
+    expect(c?.blocked).toBeNull();
+    expect(c?.what).toBe('GIF in place');
+  });
+
+  it('holds new exceptions and handwritten scenarios until the box is ticked', () => {
+    const base = shots(['/'], ['old']);
+    const mine = shots(['/'], ['old', 'fresh']);
+    const exceptions = { head: { exceptions: { '/x': 'why' } }, base: { exceptions: {} } };
+    const held = prCoverage(input({ mine, before: base, exceptions }));
+    expect(held?.blocked).toBe(
+      '2 new exceptions: add the "New exceptions approved" box to the Checklist',
+    );
+    const open = prCoverage(
+      input({ mine, before: base, exceptions, body: '- [ ] **You:** New exceptions approved' }),
+    );
+    expect(open?.blocked).toContain('tick "New exceptions approved"');
+    const ticked = prCoverage(
+      input({ mine, before: base, exceptions, body: '- [x] **You:** New exceptions approved' }),
+    );
+    expect(ticked?.blocked).toBeNull();
+  });
+
+  it('fails loudly when GitHub fails for a reason other than a missing file', () => {
+    const i = input({ mine: shots(['/']), before: shots(['/']) });
+    expect(() =>
+      prCoverage({
+        ...i,
+        api: (method, route) => {
+          if (route.includes('/contents/')) throw new Error('gh: HTTP 502');
+          return i.api(method, route);
+        },
+      }),
+    ).toThrow('502');
+  });
+
+  it('holds motion added in src without a GIF, even with nothing new in the crawl', () => {
+    const c = prCoverage(
+      input({
+        mine: shots(['/']),
+        before: shots(['/']),
+        files: [{ filename: 'src/Sheet.tsx', status: 'modified', patch: '+animate-spin' }],
+      }),
+    );
+    expect(c?.blocked).toContain('motion added in src/Sheet.tsx has no GIF');
+  });
+});

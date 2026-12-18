@@ -227,6 +227,17 @@ describe('verdict', () => {
     );
   });
 
+  it('never lets a session tick New exceptions approved or No GIF needed either', () => {
+    const create = (body: string) => `gh api repos/o/r/pulls -f head=feature -f body='${body}'`;
+    for (const line of [
+      '- [x] **You:** New exceptions approved',
+      '- [x] **You:** No GIF needed: colour only',
+    ]) {
+      expect(verdict(create(`${GOOD}\n${line}`), deps())).toContain("owner's box ticked");
+    }
+    expect(verdict(create(`${GOOD}\n- [ ] **You:** New exceptions approved`), deps())).toBeNull();
+  });
+
   it('never lets a session tick the Screens approved box, though it keeps the owner’s tick', () => {
     const box = (mark: string) => `${GOOD}\n- [${mark}] **You:** Screens approved`;
     const create = (body: string) => `gh api repos/o/r/pulls -f head=feature -f body='${body}'`;

@@ -492,7 +492,7 @@ const branchOf = (deps: Deps) => deps.sh('git', ['rev-parse', '--abbrev-ref', 'H
 const repoHere = (deps: Deps) => repoOf(deps.sh('git', ['config', '--get', 'remote.origin.url']));
 
 /**
- * The block message when a create or an edit would tick the description's Screens approved box,
+ * The block message when a create or an edit would tick one of the description's owner boxes (Screens approved, New exceptions approved, No GIF needed),
  * or null. That tick is the owner's alone (visual-review/status.ts): a body that keeps a tick
  * the live description already has, as a regenerated one does, passes. An edit of an issue is
  * left alone: the live read says no PR.
@@ -514,7 +514,7 @@ function tickProblem(call: Call & { body: string }, deps: Deps): string | null {
     }
   }
   return [
-    `PR description: the description you are sending has its "Screens approved" box ticked. That tick is the owner's, never yours: it says they looked at the screens, and \`Visual changes\` passes on it.`,
+    `PR description: the description you are sending has an owner's box ticked ("Screens approved", "New exceptions approved" or "No GIF needed"). That tick is the owner's, never yours: it says they looked, and \`Visual changes\` passes on it.`,
     'Send the box open (`- [ ]`) and tell the owner the diff page is ready for them to tick it.',
   ].join('\n');
 }

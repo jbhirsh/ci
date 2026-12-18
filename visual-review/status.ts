@@ -45,6 +45,19 @@ export type Result =
   | { kind: 'waiting'; base: string }
   | { kind: 'no-reference'; base: string; workflow: string };
 
+/**
+ * What the coverage check asks of a PR (visual-coverage/gate.ts): a feature
+ * without a GIF, or new exceptions to the crawl, the owner has not approved.
+ */
+export type Coverage = {
+  /** the failure to show, or null when everything the PR needs is approved */
+  blocked: string | null;
+  /** the success line for what it needs: "GIF in place" */
+  what: string;
+  /** a short hash of what it needs, so the head's mark says it was looked at */
+  hash: string;
+};
+
 /** The PR, as the rule reads it. */
 export type Pull = {
   /** a bot's PR: its author is a bot, or its branch is `bot/*` */
@@ -53,6 +66,8 @@ export type Pull = {
   autoMerge: boolean;
   /** the description's Screens approved box (approvalOf) */
   approval: Approval;
+  /** what the coverage check asks of it, absent when nothing (a bot's PR has none) */
+  coverage?: Coverage;
 };
 
 export type Status = {
@@ -137,6 +152,14 @@ export function blanked(text: string) {
   return out.replace(/```[\s\S]*?```/g, blank);
 }
 
+/**
+ * Every box only the owner ticks: Screens approved, New exceptions approved
+ * and No GIF needed (visual-coverage/gate.ts, gif-check.ts). The box's own
+ * `[x]` is group 2.
+ */
+const OWNER_BOX =
+  /^([ \t>]*(?:[-*+]|\d+[.)])[ \t]+\[)([ xX])(\][ \t]+(?:[*_]*you:[*_]*[ \t]*)?[*_]*(?:screens approved|new exceptions approved|no gif needed)\b)/gim;
+
 /** Where each Screens approved box's mark is, and whether it's ticked. */
 function boxes(body: string) {
   return [...blanked(body).matchAll(APPROVAL_BOX)].map((m) => ({
@@ -156,18 +179,26 @@ export function approvalOf(body: string | null | undefined): Approval {
   return found.every((b) => b.ticked) ? 'ticked' : 'open';
 }
 
-/** How many Screens approved boxes are ticked. */
+/** Where each owner box's mark is, and whether it's ticked. */
+function ownerBoxes(body: string) {
+  return [...blanked(body).matchAll(OWNER_BOX)].map((m) => ({
+    at: m.index + m[1].length,
+    ticked: m[2] !== ' ',
+  }));
+}
+
+/** How many owner boxes (Screens approved, New exceptions approved, No GIF needed) are ticked. */
 export function tickedBoxes(body: string | null | undefined) {
-  return boxes(body ?? '').filter((b) => b.ticked).length;
+  return ownerBoxes(body ?? '').filter((b) => b.ticked).length;
 }
 
 /**
- * The description with every Screens approved box open again.
+ * The description with every owner box open again.
  */
 export function unticked(body: string) {
   let out = body;
   // an open box's mark is a space already, so writing a space there changes nothing
-  for (const { at } of boxes(body)) out = `${out.slice(0, at)} ${out.slice(at + 1)}`;
+  for (const { at } of ownerBoxes(body)) out = `${out.slice(0, at)} ${out.slice(at + 1)}`;
   return out;
 }
 
@@ -253,31 +284,48 @@ export function status({
       ),
     };
   }
-  if (result.kind === 'no-shots' || result.screens === 0) {
+  const cov = pull.bot ? undefined : pull.coverage;
+  const changed = result.kind === 'compared' && result.screens > 0 ? result : null;
+  if (!changed && !cov) {
     return {
       state: 'success',
       description: result.kind === 'no-shots' ? 'No screens taken' : 'No visual changes',
     };
   }
-  const n = screens(result.screens);
-  const tag = ` ${mark(result.fingerprint, shown)}`;
-  if (pull.bot) {
-    if (!pull.autoMerge)
-      return { state: 'success', description: `${n} changed: see the table${tag}` };
+  // with no changed screen the check's own hash marks the head, and it asks something
+  const tag = ` ${mark(changed ? changed.fingerprint : (cov as Coverage).hash, shown)}`;
+  if (changed) {
+    const n = screens(changed.screens);
+    if (pull.bot) {
+      if (!pull.autoMerge)
+        return { state: 'success', description: `${n} changed: see the table${tag}` };
+      return {
+        state: 'failure',
+        description: `${n} changed, and this PR merges itself. Turn auto-merge off to look${tag}`,
+      };
+    }
+    if (pull.approval !== 'ticked') {
+      return {
+        state: 'failure',
+        description:
+          pull.approval === 'open'
+            ? `${n} changed: tick "Screens approved" in the Checklist once you've looked at them${tag}`
+            : `${n} changed: add the "Screens approved" box to the Checklist${tag}`,
+      };
+    }
+  }
+  if (cov?.blocked) {
     return {
       state: 'failure',
-      description: `${n} changed, and this PR merges itself. Turn auto-merge off to look${tag}`,
+      description: `${clip(cov.blocked, MAX_DESCRIPTION - tag.length)}${tag}`,
     };
   }
-  if (pull.approval === 'ticked') {
-    return { state: 'success', description: `${n} changed, approved${tag}` };
-  }
+  const what = cov ? `${cov.what}` : '';
   return {
-    state: 'failure',
-    description:
-      pull.approval === 'open'
-        ? `${n} changed: tick "Screens approved" in the Checklist once you've looked at them${tag}`
-        : `${n} changed: add the "Screens approved" box to the Checklist${tag}`,
+    state: 'success',
+    description: changed
+      ? `${screens(changed.screens)} changed, approved${what ? `; ${what}` : ''}${tag}`
+      : `${what}${tag}`,
   };
 }
 
@@ -285,8 +333,8 @@ export function status({
  * A description cut to fit, for one that holds text from elsewhere (a job's
  * name).
  */
-function clip(text: string) {
-  return text.length <= MAX_DESCRIPTION ? text : `${text.slice(0, MAX_DESCRIPTION - 1)}…`;
+function clip(text: string, max: number = MAX_DESCRIPTION) {
+  return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
 }
 
 /**

@@ -275,6 +275,10 @@ Bug fixes and chores skip the ticket and the plan. Every PR still gets the revie
   closing, a drag, swipe or scroll, a multi-step flow. Commit a GIF scenario for it where the
   repo's CONTRIBUTING says, so PR GIFs records it, and put an empty `pr-gif:<scenario>` marker
   pair under the change in the description for the GIFs to fill. Stills alone don't show motion.
+  `Visual changes` holds a PR that adds a screen or sheet (a key the crawl finds only on its head)
+  or motion without one, and one that adds a visual-coverage exception or handwritten scenario:
+  the owner's ticked `No GIF needed: <reason>` or `New exceptions approved` box clears it, and
+  you never tick either.
 - **Step 9 · Code review: review the full diff first.** Once the local checks pass, spawn a code review agent on
   the diff, briefed with the issue (if any) and these rules rather than your conclusions,
   and fix what it finds. Then open the PR: review gates PR creation, rather than following

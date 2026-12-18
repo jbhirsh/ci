@@ -14,7 +14,10 @@
 //
 //   node <ci clone>/visual-coverage/cli.ts gif <owner/repo> <pr> [--enforce]
 //
-// The GIF requirement for a PR (gif-check.ts), the same way.
+// What the job summary says of the GIF requirement for a PR (gif-check.ts): it never
+// fails the job. The requirement itself is held by the `Visual changes` status
+// (visual-review/review.ts, visual-coverage/pr.ts), which also knows the screens the
+// PR adds, and clears with the owner's ticked boxes.
 
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
@@ -67,7 +70,7 @@ export function main(
         ? 'PR GIFs needed: no (no new screen and no motion added).'
         : `PR GIFs needed: ${verdict.needs.join('; ')}\n${verdict.missing.length === 0 ? 'Present.' : verdict.missing.map((m) => `  ✗ ${m}`).join('\n')}`,
     );
-    return (ENFORCING || rest.includes('--enforce')) && verdict.missing.length > 0 ? 1 : 0;
+    return rest.includes('--enforce') && verdict.missing.length > 0 ? 1 : 0;
   }
   if (cmd !== 'report' || !dir) {
     out(
