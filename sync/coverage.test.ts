@@ -168,6 +168,8 @@ describe('a synced workflow that runs on a pull request carries its autofix exem
           (f) => `${dir}/${f}`,
         ),
       ),
+      'e2e/axe-check.ts',
+      'tests/visual/axe-check.ts',
     ]);
     expect(exemptionProblems(files, () => 'not yaml: [')).toEqual([]);
   });

@@ -195,6 +195,16 @@
       "path": "tests/visual/coverage/coverage.spec.ts",
       "source": "visual-coverage/templates/coverage.spec.ts.tmpl",
       "apps": ["fog-and-frontier"]
+    },
+    {
+      "path": "e2e/axe-check.ts",
+      "source": "visual-review/axe/axe-check.ts",
+      "apps": ["BoardGames"]
+    },
+    {
+      "path": "tests/visual/axe-check.ts",
+      "source": "visual-review/axe/axe-check.ts",
+      "apps": ["fog-and-frontier"]
     }
   ],
   "unsynced": [
