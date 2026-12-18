@@ -583,6 +583,12 @@ export const MEASURE = String.raw`(() => {
   };
   // one screen: what starts below the fold (a sheet's long list) is on another screen, and the picture is only this tall
   const shown = items.filter((i) => i.box.y - sy < win.innerHeight && (i.kind === 'box' || i.box.y - sy + i.box.h <= win.innerHeight));
-  return { width: document.documentElement.clientWidth, height: Math.min(Math.ceil(Math.max(0, ...shown.map((i) => i.box.y + i.box.h)) + 16), win.innerHeight), items: shown, features: featureBoxes(), marked: hasTops || undefined, tops: [...document.querySelectorAll('[data-lint-top],[role],dialog,form,table,nav,search,fieldset,section,aside')].filter((e) => e.hasAttribute('data-lint-top') || (semantic(e) && semantic(e).name)).length, names: [...document.querySelectorAll('[data-lint-name],[data-lint-key]')].flatMap((e) => [e.getAttribute('data-lint-name'), e.getAttribute('data-lint-key')]).filter(Boolean) };
+  const motion = (win.__lintMotion || []).filter((m) => m.el.isConnected).flatMap((m) => {
+    const b = m.el.getBoundingClientRect();
+    const tag = m.el.tagName.toLowerCase();
+    const label = (m.el.getAttribute('aria-label') || m.el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 30);
+    return m.list.map((x) => ({ target: tag + (label ? ' "' + label + '"' : ''), what: x.what, ms: Math.round(x.ms), box: { x: b.left + win.scrollX, y: b.top + win.scrollY, w: b.width, h: b.height } }));
+  });
+  return { motion, width: document.documentElement.clientWidth, height: Math.min(Math.ceil(Math.max(0, ...shown.map((i) => i.box.y + i.box.h)) + 16), win.innerHeight), items: shown, features: featureBoxes(), marked: hasTops || undefined, tops: [...document.querySelectorAll('[data-lint-top],[role],dialog,form,table,nav,search,fieldset,section,aside')].filter((e) => e.hasAttribute('data-lint-top') || (semantic(e) && semantic(e).name)).length, names: [...document.querySelectorAll('[data-lint-name],[data-lint-key]')].flatMap((e) => [e.getAttribute('data-lint-name'), e.getAttribute('data-lint-key')]).filter(Boolean) };
 })()
 `;

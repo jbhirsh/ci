@@ -12,7 +12,7 @@ import { MEASURE } from './measure.ts';
 import { readPng } from './png.ts';
 import { INVENTORY, inventoryKey, taken } from './inventory.ts';
 import type { Entry } from './inventory.ts';
-import type { AxeHit, Box, Item, Screen } from './types.ts';
+import type { AxeHit, Box, Item, MotionHit, Screen } from './types.ts';
 
 /** Device pixels for each CSS pixel: ink is read at 4x so a half pixel is two whole ones. */
 export const SCALE = 4;
@@ -43,7 +43,7 @@ async function axeScript(): Promise<string> {
 }
 
 /** Moves a scan's boxes by the same offset as the items' (a scrolled page, a component's corner). */
-function shiftHits(hits: readonly AxeHit[], dx: number, dy: number): AxeHit[] {
+function shiftHits<T extends { box: Box }>(hits: readonly T[], dx: number, dy: number): T[] {
   return hits.map((h) => ({ ...h, box: { ...h.box, x: h.box.x - dx, y: h.box.y - dy } }));
 }
 
@@ -121,6 +121,30 @@ const UNSTICK =
 // under, so a slice is scrolled with that off, to be where it was asked to be every time
 const NO_ANCHOR =
   "document.head.appendChild(Object.assign(document.createElement('style'), { textContent: '*{overflow-anchor:none!important}' }))";
+
+/**
+ * Reads how long every visible element's transitions and finite animations run, before the page is
+ * calmed (the calm turns them all to none), and keeps the elements for the measure to place.
+ */
+const SAMPLE_MOTION = `window.__lintMotion = [];
+document.querySelectorAll('*').forEach((el) => {
+  const cs = getComputedStyle(el);
+  if (cs.display === 'none' || cs.visibility === 'hidden') return;
+  const r = el.getBoundingClientRect();
+  if (r.width === 0 || r.height === 0) return;
+  // only what the screen shows: below the fold, off to the side and inside a closed <details> are not judged
+  if (r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth || el.closest('details:not([open])')) return;
+  const secs = (v) => v.split(',').map((x) => (x.trim().endsWith('ms') ? parseFloat(x) : parseFloat(x) * 1000));
+  const names = (v) => v.split(',').map((x) => x.trim());
+  const list = [];
+  const props = names(cs.transitionProperty);
+  secs(cs.transitionDuration).forEach((ms, i) => { if (ms > 0 && props[i % props.length] !== 'none') list.push({ what: 'transition of ' + props[i % props.length], ms }); });
+  const an = names(cs.animationName);
+  const reps = names(cs.animationIterationCount);
+  secs(cs.animationDuration).forEach((ms, i) => { if (ms > 0 && an[i % an.length] !== 'none' && reps[i % reps.length] !== 'infinite') list.push({ what: 'animation ' + an[i % an.length], ms }); });
+  if (list.length) window.__lintMotion.push({ el, list });
+});
+true`;
 
 /** Marks what is animating for ever, or for a second or more, as `data-lint-moving`. */
 const MARK_MOVING =
@@ -265,6 +289,7 @@ async function captureOne(
     // place to measure: it is marked before the page is calmed, and the measuring leaves it out
     await page.evaluate(LOADED);
     await page.evaluate(MARK_MOVING);
+    await page.evaluate(SAMPLE_MOTION);
     await page.addStyleTag({ content: CALM });
     // glyphs are measured, so the page's fonts are in first (the page says when, no timer)
     await page.evaluate('document.fonts.ready.then(() => true)');
@@ -299,9 +324,12 @@ async function captureOne(
     if (scrolled)
       for (const f of measured.features ?? []) f.box = { ...f.box, y: f.box.y - scrolled };
     const found = crop ? hits : shiftHits(hits, 0, scrolled);
+    const motion = crop
+      ? (measured.motion ?? [])
+      : shiftHits<MotionHit>(measured.motion ?? [], 0, scrolled);
     const screen = crop
-      ? cropScreen({ ...measured, axe: found }, crop, height)
-      : { ...measured, axe: found };
+      ? cropScreen({ ...measured, axe: found, motion }, crop, height)
+      : { ...measured, axe: found, motion };
     // the page as tall as its content: a screen under review is one screen (visual review fails a
     // shot over 2.4 times its width, ci#247), so the lint is pointed at one screen's state
     // not fullPage: that re-lays the page out taller, so a sheet sized in viewport units (85svh)
@@ -418,6 +446,21 @@ export function seenPart(c: CropBox): CropBox {
   return { ...c, x, y, w: c.w - (x - c.x), h: c.h - (y - c.y) };
 }
 
+/** The hits whose centre is inside a picture `w` wide and `h` tall (the bottom edge is outside, as for items). */
+export function hitsInside<T extends { box: { x: number; y: number; w: number; h: number } }>(
+  hits: T[],
+  w: number,
+  h: number,
+): T[] {
+  return hits.filter(
+    (a) =>
+      a.box.x + a.box.w / 2 >= 0 &&
+      a.box.x + a.box.w / 2 <= w &&
+      a.box.y + a.box.h / 2 >= 0 &&
+      a.box.y + a.box.h / 2 < h,
+  );
+}
+
 /**
  * The screen of one component: its items move so the component's corner is 0,0, and the screen is
  * as big as the component (as tall as the viewport shows of it, one screen being what is reviewed).
@@ -451,16 +494,11 @@ export function cropScreen(screen: Screen, c0: CropBox, viewportHeight: number):
     items,
     viewport: screen.viewport ?? screen.width,
     ...(screen.axe
-      ? {
-          // what axe found in the component, with its corner as 0,0
-          axe: shiftHits(screen.axe, c.x + c.sx, c.y + c.sy).filter(
-            (a) =>
-              a.box.x + a.box.w / 2 >= 0 &&
-              a.box.x + a.box.w / 2 <= c.w &&
-              a.box.y + a.box.h / 2 >= 0 &&
-              a.box.y + a.box.h / 2 < h,
-          ),
-        }
+      ? // what axe found in the component, with its corner as 0,0
+        { axe: hitsInside(shiftHits(screen.axe, c.x + c.sx, c.y + c.sy), c.w, h) }
+      : {}),
+    ...(screen.motion
+      ? { motion: hitsInside(shiftHits(screen.motion, c.x + c.sx, c.y + c.sy), c.w, h) }
       : {}),
     ...(screen.names ? { names: screen.names } : {}),
     ...(screen.tops ? { tops: screen.tops } : {}),
