@@ -30,6 +30,14 @@ export function addedLines(patch: string): string[] {
     .map((l) => l.slice(1));
 }
 
+/** The lines a unified patch removes, without their `-`. */
+export function removedLines(patch: string): string[] {
+  return patch
+    .split('\n')
+    .filter((l) => l.startsWith('-') && !l.startsWith('---'))
+    .map((l) => l.slice(1));
+}
+
 /** The scenarios the description has a `pr-gif:<scenario>` marker for. */
 export function markersOf(body: string): string[] {
   // Markers are HTML comments, so they are read from the raw text, not the blanked one.
@@ -69,6 +77,7 @@ export function checkPr(
     '.[] | {filename, status, patch}',
   ]);
   const added: Record<string, string[]> = {};
+  const removed: Record<string, string[]> = {};
   for (const line of raw.split('\n')) {
     let f: { filename?: unknown; patch?: unknown };
     try {
@@ -76,8 +85,10 @@ export function checkPr(
     } catch {
       continue; // not a file line
     }
-    if (typeof f.filename === 'string' && typeof f.patch === 'string')
+    if (typeof f.filename === 'string' && typeof f.patch === 'string') {
       added[f.filename] = addedLines(f.patch);
+      removed[f.filename] = removedLines(f.patch);
+    }
   }
   const gif = appConfig('gif', root) as { scenarios?: string; source?: 'web' | 'ci-videos' };
   const scenarios = changedScenarios(parseApiFiles(raw), gif.scenarios, gif.source ?? 'web').map(
@@ -88,6 +99,7 @@ export function checkPr(
   return gifVerdict({
     newKeys: [],
     added,
+    removed,
     scenarios,
     opened: {},
     markers: markersOf(body),
