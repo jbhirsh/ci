@@ -61,6 +61,8 @@ export function readManifest(file: string): Manifest {
     for (const key of ['feature', 'mainFeature'] as const)
       if (s[key] !== undefined && !(Array.isArray(s[key]) && s[key].every(text)))
         throw new Error(`${file}: "${key}" is a list of css selectors, in state "${s.name}"`);
+    if (s.scheme !== undefined && s.scheme !== 'dark' && s.scheme !== 'light')
+      throw new Error(`${file}: "scheme" is "dark" or "light", in state "${s.name}"`);
     if (seen.has(s.name)) throw new Error(`${file}: the state "${s.name}" is there twice`);
     seen.add(s.name);
     if (s.main !== undefined && !text(s.main))
