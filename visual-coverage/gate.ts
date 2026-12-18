@@ -19,12 +19,14 @@ import type { Verdict } from './gif-need.ts';
 /** The "New exceptions approved" box: ticked, open, or not in the description. */
 export type ExceptionsBox = 'ticked' | 'open' | 'missing';
 
-const BOX =
-  /^[ \t>]*(?:[-*+]|\d+[.)])[ \t]+\[([ xX])\][ \t]+(?:[*_]*you:[*_]*[ \t]*)?[*_]*new exceptions approved\b/gim;
+/** The box's line: its `[x]` is group 1. (A function, so every read has a pattern of its own.) */
+function boxPattern(): RegExp {
+  return /^[ \t>]*(?:[-*+]|\d+[.)])[ \t]+\[([ xX])\][ \t]+(?:[*_]*you:[*_]*[ \t]*)?[*_]*new exceptions approved\b/gim;
+}
 
 /** The description's "New exceptions approved" box; one in a comment or a code fence doesn't count, and several count as ticked only when all are. */
 export function exceptionsBoxOf(body: string | null | undefined): ExceptionsBox {
-  const found = [...blanked(body ?? '').matchAll(BOX)];
+  const found = [...blanked(body ?? '').matchAll(boxPattern())];
   if (found.length === 0) return 'missing';
   return found.every((m) => m[1] !== ' ') ? 'ticked' : 'open';
 }

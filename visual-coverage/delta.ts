@@ -20,16 +20,18 @@ export interface Delta {
 }
 
 /** The handwritten shots' names of a side. */
-const handwrittenOf = (facts: Facts): Set<string> =>
-  new Set(
+function handwrittenOf(facts: Facts): Set<string> {
+  return new Set(
     readSidecar(facts.sidecar)
       .shots.filter((s) => !s.generated)
       .map((s) => s.name),
   );
+}
 
 /** Whether a side holds any coverage data at all. */
-const hasData = (facts: Facts): boolean =>
-  facts.offered.length > 0 || readSidecar(facts.sidecar).shots.length > 0;
+function hasData(facts: Facts): boolean {
+  return facts.offered.length > 0 || readSidecar(facts.sidecar).shots.length > 0;
+}
 
 /**
  * The delta of a head over its base.
