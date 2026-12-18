@@ -135,6 +135,24 @@ function after(a: Item, group: readonly Item[], way: keyof typeof WAYS): Item | 
   return next;
 }
 
+/** Whether a sibling clear of the pair's column sits in the room between two (a field beside a label in a grid row, which holds the labels apart): the gap is the row's, not a spacing choice. */
+function inGap(o: Item, a: Item, b: Item, k: (typeof WAYS)[keyof typeof WAYS]): boolean {
+  const clear =
+    overlap(
+      o.box[k.across],
+      o.box[k.across] + o.box[k.wide],
+      b.box[k.across],
+      b.box[k.across] + b.box[k.wide],
+    ) <= 0;
+  const room = overlap(
+    o.box[k.at],
+    o.box[k.at] + o.box[k.size],
+    a.box[k.at] + a.box[k.size],
+    b.box[k.at],
+  );
+  return o.parent === a.parent && clear && room > TOUCH;
+}
+
 /** The gap from each sibling to the one after it, down and to the right, unless a layout spreads the room between them or another item (of another parent) sits in it. */
 function gapsOf(
   group: readonly Item[],
@@ -147,7 +165,12 @@ function gapsOf(
     .filter(({ a, way, b }) => {
       const k = WAYS[way];
       const spread = a.spread === k.at || b?.spread === k.at;
-      return b && !spread && after(a, all, way)!.box[k.at] >= b.box[k.at] - TOUCH;
+      return (
+        b &&
+        !spread &&
+        after(a, all, way)!.box[k.at] >= b.box[k.at] - TOUCH &&
+        !all.some((o) => inGap(o, a, b, k))
+      );
     })
     .map(({ a, way, b }) => ({
       a,
@@ -227,6 +250,147 @@ export function gutter(screen: Screen): Finding[] {
     });
 }
 
+/** How far apart the middles of two controls in a row may sit (px): ink and borders move a middle a little. */
+const ROW_SLACK = 1;
+/** Which way a control's middle sits from its neighbour's, by the sign of the gap (never 0 where it is said). */
+const HIGHER_LOWER: Record<number, string> = { [-1]: 'higher', 1: 'lower' };
+/** A control taller than this is a block (a text area, a card), not one line of a row. */
+const ROW_MAX_H = 64;
+
+/** Controls side by side in one row sit on one middle line: a button beside a field is as tall as it, or centred on it. */
+export function rowAlign(screen: Screen): Finding[] {
+  const row = screen.items.filter(
+    (i) =>
+      i.kind === 'control' &&
+      i.parent &&
+      i.box.h <= ROW_MAX_H &&
+      !(i.inline || i.positioned || i.floating || i.nested || i.buried),
+  );
+  return [...new Set(row.map((i) => i.parent))].flatMap((parent) => {
+    const group = row.filter((i) => i.parent === parent);
+    return group.flatMap((a) => {
+      const b = after(a, group, 'right');
+      if (!b) return [];
+      const off = b.box.y + b.box.h / 2 - (a.box.y + a.box.h / 2);
+      // two buttons with words, side by side, are one height: a big Pause beside a small Reset reads as two sizes of one control
+      const tall = Math.abs(b.box.h - a.box.h);
+      if (a.shown && b.shown && tall > ROW_SLACK * 2)
+        return [
+          make(
+            b,
+            'row-align',
+            `${b.label} is ${px(b.box.h)} tall beside ${a.label}, which is ${px(a.box.h)}`,
+            `heights are ${px(tall)} apart (limit ${ROW_SLACK * 2}px): buttons side by side are one height`,
+            false,
+            a,
+          ),
+        ];
+      if (Math.abs(off) <= ROW_SLACK) return [];
+      return [
+        make(
+          b,
+          'row-align',
+          `${b.label} sits ${px(Math.abs(off))} ${HIGHER_LOWER[Math.sign(off)]} than ${a.label}, beside it`,
+          `middles are ${px(Math.abs(off))} apart (limit ${ROW_SLACK}px)`,
+          false,
+          a,
+        ),
+      ];
+    });
+  });
+}
+
+/** The narrowest column a few lines of words may be squeezed into beside a control (px). */
+const COLUMN_MIN = 160;
+/** How many lines of a column count as squeezed. */
+const SQUEEZED_LINES = 3;
+
+/** Words set beside a button do not wrap into a thin column: three or more lines in under 160px. */
+export function textColumn(screen: Screen): Finding[] {
+  return screen.items
+    .filter((t) => {
+      const size = t.font?.size;
+      return (
+        t.kind === 'text' &&
+        t.parent &&
+        size &&
+        t.box.w < COLUMN_MIN &&
+        t.box.h >= SQUEEZED_LINES * size * 1.2 &&
+        !(t.inline || t.positioned || t.floating || t.buried) &&
+        screen.items.some(
+          (c) =>
+            c.kind === 'control' &&
+            c.parent === t.parent &&
+            overlap(c.box.y, c.box.y + c.box.h, t.box.y, t.box.y + t.box.h) > 0 &&
+            (c.box.x >= t.box.x + t.box.w - TOUCH || c.box.x + c.box.w <= t.box.x + TOUCH),
+        )
+      );
+    })
+    .map((t) =>
+      make(
+        t,
+        'text-column',
+        `${t.label} is squeezed into a column ${px(t.box.w)} wide beside a button`,
+        `${px(t.box.w)} wide and ${px(t.box.h)} tall, a column is at least ${COLUMN_MIN}px or the button moves below`,
+      ),
+    );
+}
+
+/** A button that wraps onto a line of its own fills the line: left alone and narrower than the row, it reads as stranded. */
+export function wrappedButton(screen: Screen): Finding[] {
+  return screen.items
+    .filter(
+      (c) =>
+        c.kind === 'control' &&
+        c.shown &&
+        c.parent &&
+        c.line &&
+        c.box.w < c.line.w - SLACK &&
+        !(c.inline || c.positioned || c.floating || c.nested || c.buried) &&
+        screen.items.some((s) => s.parent === c.parent && s.box.y + s.box.h <= c.box.y) &&
+        !screen.items.some(
+          (s) =>
+            s.parent === c.parent &&
+            s !== c &&
+            overlap(s.box.y, s.box.y + s.box.h, c.box.y, c.box.y + c.box.h) > 0,
+        ),
+    )
+    .map((c) =>
+      make(
+        c,
+        'wrapped-button',
+        `${c.label} sits alone on its line and is ${px(c.box.w)} wide in a row ${px(c.line!.w)} wide`,
+        `a button that wraps onto its own line fills it (${px(c.line!.w - c.box.w)} short)`,
+      ),
+    );
+}
+
+/** Words in a row whose button wrapped below them are centred over it: left-aligned, they hang above a full-width button. */
+export function wrappedText(screen: Screen): Finding[] {
+  return screen.items
+    .filter(
+      (t) =>
+        t.kind === 'text' &&
+        t.parent &&
+        t.line &&
+        !t.wordsCentred &&
+        !t.centres?.x &&
+        !(t.inline || t.positioned || t.floating || t.nested || t.buried) &&
+        screen.items.some(
+          (c) =>
+            c.kind === 'control' && c.parent === t.parent && c.box.y >= t.box.y + t.box.h - SLACK,
+        ),
+    )
+    .map((t) =>
+      make(
+        t,
+        'wrapped-text',
+        `${t.label} is left-aligned above a button on the next line`,
+        'words with a button wrapped below them are centred over it',
+      ),
+    );
+}
+
 /** Every number DESIGN.md sets, run on one screen. */
 export const numberFindings = (screen: Screen): Finding[] => [
   ...edgeContrast(screen),
@@ -234,4 +398,8 @@ export const numberFindings = (screen: Screen): Finding[] => [
   ...bodySize(screen),
   ...gapScale(screen),
   ...gutter(screen),
+  ...rowAlign(screen),
+  ...textColumn(screen),
+  ...wrappedButton(screen),
+  ...wrappedText(screen),
 ];

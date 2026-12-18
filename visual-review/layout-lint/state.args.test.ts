@@ -310,15 +310,21 @@ describe('lintState under the harder conditions', () => {
     expect(seen.map(([, w, c]) => `${c} ${w}`).sort()).toEqual([
       'a 320px screen 320',
       'a 320px screen 320',
+      'a long name 1470',
+      'a long name 1470',
       'text at 200% 1470',
       'text at 200% 1470',
       'text spacing (WCAG 1.4.12) 1470',
       'text spacing (WCAG 1.4.12) 1470',
+      'text twice as long 1470',
+      'text twice as long 1470',
     ]);
-    expect(seen.filter(([u]) => u === 'http://m/')).toHaveLength(3);
+    expect(seen.filter(([u]) => u === 'http://m/')).toHaveLength(5);
     expect(res.stress?.map((s) => [s.condition, !!s.mock])).toEqual([
       ['text at 200%', true],
       ['text spacing (WCAG 1.4.12)', true],
+      ['text twice as long', true],
+      ['a long name', true],
       ['a 320px screen', true],
     ]);
   });

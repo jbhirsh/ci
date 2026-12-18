@@ -80,4 +80,51 @@ describe.skipIf(!hasBrowser)('the harder conditions, in a real browser', () => {
     expect((await under(fixed, 'text spacing (WCAG 1.4.12)')).length).toBeGreaterThan(0);
     expect(await under(grows, 'text spacing (WCAG 1.4.12)')).toEqual([]);
   });
+
+  it('doubles every run of words, and leaves a single word and a script alone', async () => {
+    const f = path.join(mkdtempSync(path.join(tmpdir(), 'st-')), 'index.html');
+    writeFileSync(
+      f,
+      '<!doctype html><html lang="en"><meta charset="utf-8"><title>t</title><body><main><h1>Hi</h1><p id="a">two words</p><p id="b">Save</p><style id="c">p{margin:0}</style></main>',
+    );
+    const { screen } = await capture(
+      `file://${f}`,
+      [],
+      402,
+      700,
+      undefined,
+      undefined,
+      false,
+      undefined,
+      false,
+      'text twice as long',
+    );
+    const labels = screen.items.map((i) => i.label);
+    expect(labels).toContain('"two words two words"');
+    expect(labels).toContain('"Save"');
+    expect(labels).not.toContain('"Save Save"');
+  });
+
+  it('puts a 30-letter name in what the page marks as typed in, and nothing else', async () => {
+    const f = path.join(mkdtempSync(path.join(tmpdir(), 'st-')), 'index.html');
+    writeFileSync(
+      f,
+      '<!doctype html><html lang="en"><meta charset="utf-8"><title>t</title><body><main><h1>Hi</h1><span data-lint-input>Ann</span><p>Ann</p>',
+    );
+    const { screen } = await capture(
+      `file://${f}`,
+      [],
+      402,
+      700,
+      undefined,
+      undefined,
+      false,
+      undefined,
+      false,
+      'a long name',
+    );
+    const labels = screen.items.map((i) => i.label);
+    expect(labels).toContain('"Wolfeschlegelsteinhausenberger"');
+    expect(labels).toContain('"Ann"');
+  });
 });

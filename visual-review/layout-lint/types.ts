@@ -36,7 +36,11 @@ export type Rule =
   | 'body-size'
   | 'gap-scale'
   | 'gutter'
-  | 'motion';
+  | 'motion'
+  | 'row-align'
+  | 'wrapped-button'
+  | 'wrapped-text'
+  | 'text-column';
 
 /** A deliberate difference an author marked in the code, `data-lint-ok="rule: reason"`. */
 export type Ok = { rule: Rule; reason: string };
@@ -52,6 +56,8 @@ export type Item = {
   unnamed?: string;
   /** the item sits inside a component the page marks `data-lint-top` */
   inTop?: boolean;
+  /** drawn by an svg: a dial or a chart is laid out by the page, where a map tile or a photo is a layer */
+  svg?: boolean;
   /** the item grows to fill its flex row, so its width is what its siblings (a count badge, say) leave */
   fills?: boolean;
   /** a track the control's knob travels along (inside a switch or slider): the knob's insets follow its state, so padding does not judge it */
@@ -101,6 +107,10 @@ export type Item = {
   spread?: 'x' | 'y';
   /** the id of the element it sits in: items sharing one are siblings, and the gap between them is a spacing choice */
   parent?: string;
+  /** its own words are centred in their box (text-align: center) */
+  wordsCentred?: boolean;
+  /** the room a line of its wrapping row (a flex-wrap parent) fills: where the content box starts and how wide it is */
+  line?: { x: number; w: number };
   /** inside an alert (role alert or alertdialog), which is where an error message sits */
   alert?: boolean;
   /** its words are set in capitals (a small section label), which a heading may be smaller than the lines under it */

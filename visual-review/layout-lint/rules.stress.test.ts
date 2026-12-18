@@ -28,6 +28,32 @@ describe('stressFindings', () => {
     expect(found[0].at).toBeUndefined();
   });
 
+  it('adds a thin column beside a button only under the two longer-text conditions', () => {
+    const thin: Item[] = [
+      {
+        id: 'words',
+        label: 'words',
+        kind: 'text',
+        parent: 'row',
+        font: { size: 14, weight: 400, family: 'x' },
+        box: { x: 16, y: 0, w: 120, h: 80 },
+      },
+      {
+        id: 'go',
+        label: 'go',
+        kind: 'control',
+        parent: 'row',
+        box: { x: 150, y: 0, w: 80, h: 32 },
+      },
+    ];
+    const under = (condition: string) =>
+      stressFindings([{ condition, build: screen(thin) }]).map((f) => f.item);
+    expect(under('text twice as long')).toEqual(['words']);
+    expect(under('a long name')).toEqual(['words']);
+    expect(under('text at 200%')).toEqual([]);
+    expect(under('a 320px screen')).toEqual([]);
+  });
+
   it('holds the mock to the same, on its own side', () => {
     const found = stressFindings([
       { condition: 'a 320px screen', build: screen([]), mock: screen([clipped('m')]) },

@@ -5,7 +5,7 @@
 // so the owner sees every exception. Limits: centring 0.5px, every other measure 1px.
 
 import type { Box, Dir, Finding, Item, Ok, Rule, Screen, Stress } from './types.ts';
-import { numberFindings } from './numbers.ts';
+import { numberFindings, textColumn } from './numbers.ts';
 import { motionLengths } from './motion.ts';
 
 export const CENTRE_LIMIT = 0.5;
@@ -1179,6 +1179,10 @@ export function stressFindings(stress: readonly Stress[]): Finding[] {
         ...textClipped(screen),
         ...hiddenPart(screen),
         ...overlapping(screen),
+        // words twice as long wrap into a thin column beside a button only if the layout lets them
+        ...(s.condition === 'text twice as long' || s.condition === 'a long name'
+          ? textColumn(screen)
+          : []),
       ].map((f): Finding => ({
         ...f,
         rule: 'stress',
@@ -1333,6 +1337,9 @@ export function contrast(screen: Screen): Finding[] {
   return out;
 }
 
+/** The share of the screen's width a drawing spans before it is a backdrop that controls are laid over by design. */
+const BACKDROP = 0.9;
+
 /** Two controls, or two pieces of text, drawn over each other, neither inside the other; and words that run into a control. */
 export function overlapping(screen: Screen): Finding[] {
   const out: Finding[] = [];
@@ -1375,6 +1382,31 @@ export function overlapping(screen: Screen): Finding[] {
           t,
           'overlapping',
           `${t.label} runs into ${c.label}`,
+          `they share ${Math.round(w)} by ${Math.round(h)}px`,
+        ),
+      );
+    }
+  }
+  // (a drawing across the screen is a backdrop, and one pinned to an edge is a layer; controls are laid over both by design. A photo or a map tile is a layer too, so only an svg counts)
+  // a control or words drawn partly over a picture or an icon beside them (a pill over the edge of a dial). A layer
+  // that takes no clicks leaves the picture "unburied" to the page's hit test, so the boxes are compared instead
+  for (const t of screen.items.filter((i) => i.kind === 'control' || i.kind === 'text')) {
+    for (const g of screen.items.filter(
+      (i) =>
+        (i.kind === 'icon' || (i.kind === 'image' && i.svg)) &&
+        !i.pinned &&
+        i.box.w < BACKDROP * screen.width,
+    )) {
+      if (t.pinned || t.container === g.id || t.nested === g.id || g.nested === t.id) continue;
+      if (!!t.floating !== !!g.floating) continue;
+      const w = Math.min(t.box.x + t.box.w, g.box.x + g.box.w) - Math.max(t.box.x, g.box.x);
+      const h = Math.min(t.box.y + t.box.h, g.box.y + g.box.h) - Math.max(t.box.y, g.box.y);
+      if (w <= 2 || h <= 2 || within(t.box, g.box) || within(g.box, t.box)) continue;
+      out.push(
+        make(
+          t,
+          'overlapping',
+          `${t.label} overlaps ${g.label}`,
           `they share ${Math.round(w)} by ${Math.round(h)}px`,
         ),
       );
@@ -1939,6 +1971,10 @@ export const CHECK_OF: Record<string, string> = {
   'gap-scale': 'Spacing',
   gutter: 'Spacing',
   motion: 'Motion length',
+  'row-align': 'Alignment',
+  'wrapped-button': 'Alignment',
+  'wrapped-text': 'Alignment',
+  'text-column': 'Readable',
 };
 
 export const STEPS: Record<string, string[]> = {

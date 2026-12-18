@@ -63,6 +63,19 @@ export const STRESS = {
   s.textContent = '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important } p { margin-bottom: 2em !important }';
   document.head.append(s);
 })()`,
+  'text twice as long': `(() => {
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const t = n.textContent.trim();
+    if (t && !['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(n.parentElement.tagName) && t.includes(' ')) nodes.push(n);
+  }
+  nodes.forEach((n) => { n.textContent = n.textContent.trimEnd() + ' ' + n.textContent.trim(); });
+})()`,
+  // Typed text only: a page opts in by marking the element that shows what a person entered (a name, a note) data-lint-input; without the mark this run changes nothing.
+  'a long name': `(() => {
+  document.querySelectorAll('[data-lint-input]').forEach((e) => { e.textContent = 'Wolfeschlegelsteinhausenberger'; });
+})()`,
   'a 320px screen': '',
 } as const;
 export type Condition = keyof typeof STRESS;
