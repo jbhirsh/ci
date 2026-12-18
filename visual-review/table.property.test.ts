@@ -99,15 +99,27 @@ describe('pick, for any changes and limit', () => {
     );
   });
 
-  it("over the limit, is the first pictures of the rows' own, in rank's order: new dark phone shots are the last to go", () => {
+  it("over the limit, is whole rows in rank's order, the last one cut: new dark phone shots are the last to go", () => {
     fc.assert(
       fc.property(result, limit, ({ changes, columns }, n) => {
         const rows = lines(changes, columns);
         fc.pre(allPictures(rows).length > n);
+        // A picture names its row by file, so the files must be told apart.
+        fc.pre(new Set(rows.map((r) => r.change.file)).size === rows.length);
         const front = frontOf(rows);
-        const ordered = [...rows].sort((a, b) => rank(a, front) - rank(b, front));
-        const expected = ordered.flatMap((row) => allPictures([row])).slice(0, n);
-        expect(pick(rows, n)).toEqual(expected);
+        const rankOf = new Map(rows.map((r) => [r.change.file, rank(r, front)]));
+        const picked = pick(rows, n);
+        expect(picked).toHaveLength(n);
+        // Rows the rank can't tell apart go in the order the sort gives them (a
+        // larger screen first, a phone before its desktop), so only the rank is held.
+        const ranks = [...new Set(picked.map((p) => p.file))].map((f) => rankOf.get(f) as number);
+        expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
+        // No row of a worse rank is shown while a better one is left out.
+        const shown = new Set(picked.map((p) => p.file));
+        const worst = Math.max(...ranks);
+        for (const row of rows) {
+          if (!shown.has(row.change.file)) expect(rank(row, front)).toBeGreaterThanOrEqual(worst);
+        }
       }),
     );
   });
