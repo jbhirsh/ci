@@ -181,8 +181,9 @@ export function indicator(on: Look, off: Look): { sign: Rgba; against: Rgba } | 
     for (const sh of l.shadows)
       if (sh.color[3] > 0 && !o.shadows.some((x) => x.text === sh.text))
         found.push({ sign: sh.color, against: l.behind });
-    if (l.border[3] > 0 && differs(l.border, o.border))
+    if (l.border[3] > 0 && differs(l.border, o.border)) {
       found.push({ sign: l.border, against: l.behind });
+    }
     if (differs(l.background, o.background))
       found.push({ sign: over(l.background, l.behind), against: over(o.background, l.behind) });
     if (l.underline && !o.underline) underlined = true;
@@ -277,8 +278,9 @@ export async function keyboardProblems(page: Page): Promise<KeyProblem[]> {
   const unreached = await page.evaluate<string[]>(
     `(() => { ${DESCRIBE} return window.__keysExpected.filter((e) => !window.__keysSeen.has(e)).map(describe); })()`,
   );
-  for (const who of unreached)
+  for (const who of unreached) {
     problems.push({ criterion: '2.1.1', what: 'is never reached by Tab', where: who });
+  }
   await page.evaluate(`document.getElementById('__keys-calm')?.remove()`);
   if (modalOpen) {
     // a modal hears Escape while focus is in it, as a person who tabbed in has it
@@ -295,18 +297,9 @@ export async function keyboardProblems(page: Page): Promise<KeyProblem[]> {
     } catch {
       closed = false;
     }
-    const isAlert = await page.evaluate<boolean>(
-      `document.querySelector('[role=alertdialog]') !== null`,
-    );
-    if (!closed && !isAlert)
-      problems.push({
-        criterion: '2.1.2',
-        what: 'does not close when Escape is pressed',
-        where: await page.evaluate<string>(
-          `(() => { ${DESCRIBE} return describe(window.__keysModal); })()`,
-        ),
-      });
-    else if (closed) {
+    const alertQuery = `document.querySelector('[role=alertdialog]') !== null`;
+    const isAlert = await page.evaluate<boolean>(alertQuery);
+    if (closed) {
       const onPage = await page.evaluate<boolean>(
         `document.activeElement === null || document.activeElement === document.body`,
       );
@@ -316,6 +309,13 @@ export async function keyboardProblems(page: Page): Promise<KeyProblem[]> {
           what: 'closed with Escape, but focus fell to the page instead of a control',
           where: 'the closed modal',
         });
+    } else if (!isAlert) {
+      const describeModal = `(() => { ${DESCRIBE} return describe(window.__keysModal); })()`;
+      problems.push({
+        criterion: '2.1.2',
+        what: 'does not close when Escape is pressed',
+        where: await page.evaluate<string>(describeModal),
+      });
     }
   }
   return problems;
