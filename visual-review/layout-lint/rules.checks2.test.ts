@@ -55,6 +55,7 @@ describe('checksOf', () => {
       'Tap areas',
       'Padding',
       'On screen',
+      'Accessibility',
     ]);
     expect(Object.fromEntries(c.map((x) => [x.label, x.n]))).toEqual({
       Centring: 2,
@@ -64,6 +65,7 @@ describe('checksOf', () => {
       'Tap areas': 2,
       Padding: 1,
       'On screen': 6,
+      Accessibility: 0,
     });
     for (const x of c) {
       expect(x.steps).toBe(STEPS[x.label]);

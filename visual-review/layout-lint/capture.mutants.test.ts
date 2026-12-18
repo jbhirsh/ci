@@ -98,6 +98,9 @@ describe('runSteps', () => {
 });
 
 describe('capture of a scrolled and scoped page', () => {
+  beforeEach(() => {
+    app.mod = { default: { source: '/* axe */' } };
+  });
   type Shot = { fullPage: boolean; omitBackground?: boolean; clip: Box & { width?: number } };
   const png = (w: number, h: number) =>
     PIXELS.write({
@@ -116,13 +119,15 @@ describe('capture of a scrolled and scoped page', () => {
       addStyleTag: async (o: { content: string }) => void styles.push(o.content),
       mouse: { move: async () => undefined },
       evaluate: async (f: string) =>
-        f === 'document.documentElement.scrollHeight'
-          ? 900
-          : f === 'window.scrollY'
-            ? (opts.scrollY ?? 0)
-            : f.includes('lint-crop')
-              ? (opts.crop ?? null)
-              : screen,
+        f.includes('lint-axe')
+          ? []
+          : f === 'document.documentElement.scrollHeight'
+            ? 900
+            : f === 'window.scrollY'
+              ? (opts.scrollY ?? 0)
+              : f.includes('lint-crop')
+                ? (opts.crop ?? null)
+                : screen,
       screenshot: async (o: Shot & { clip: { width: number; height: number } }) => {
         shots.push(o as Shot);
         return png(o.clip.width, opts.shotHeight ?? o.clip.height);

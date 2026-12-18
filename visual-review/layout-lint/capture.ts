@@ -12,12 +12,40 @@ import { MEASURE } from './measure.ts';
 import { readPng } from './png.ts';
 import { INVENTORY, inventoryKey, taken } from './inventory.ts';
 import type { Entry } from './inventory.ts';
-import type { Box, Item, Screen } from './types.ts';
+import type { AxeHit, Box, Item, Screen } from './types.ts';
 
 /** Device pixels for each CSS pixel: ink is read at 4x so a half pixel is two whole ones. */
 export const SCALE = 4;
 /** CSS pixels cut round an icon's box when reading its ink. */
 const MARGIN = 2;
+
+// Runs inside the page, so it is text (a function sent in would be instrumented by coverage). The
+// scan is axe-core's whole rule set with `target-size`, as the visual run's axe-check.ts runs it.
+const AXE_RUN = `/* lint-axe */ window.axe.run(document, { elementRef: true, rules: { 'target-size': { enabled: true } } }).then((r) => r.violations.flatMap((v) => v.nodes.map((n) => {
+  const b = n.element.getBoundingClientRect();
+  return {
+    rule: v.id,
+    help: v.help,
+    wcag: v.tags.flatMap((t) => { const m = /^wcag(\\d)(\\d)(\\d+)$/.exec(t); return m ? [m[1] + '.' + m[2] + '.' + m[3]] : []; }),
+    target: n.target.join(' '),
+    box: { x: b.left + window.scrollX, y: b.top + window.scrollY, w: b.width, h: b.height },
+  };
+})))`;
+
+let axeSource: string | undefined;
+/** The app's own axe-core, as the text a page runs; an app without it fails loudly rather than skipping the scan. */
+async function axeScript(): Promise<string> {
+  if (axeSource) return axeSource;
+  const mod = (await importFromApp('axe-core').catch(() => {
+    throw new Error("the app has no axe-core: add it as a devDependency (ci#317's axe scan)");
+  })) as { default: { source: string } };
+  return (axeSource = mod.default.source);
+}
+
+/** Moves a scan's boxes by the same offset as the items' (a scrolled page, a component's corner). */
+function shiftHits(hits: readonly AxeHit[], dx: number, dy: number): AxeHit[] {
+  return hits.map((h) => ({ ...h, box: { ...h.box, x: h.box.x - dx, y: h.box.y - dy } }));
+}
 
 /** A step to reach a state before capturing it. */
 export type Step =
@@ -211,6 +239,7 @@ async function captureOne(
     const measured = await page.evaluate<Screen>(
       `(window.__lintScope = ${JSON.stringify(scope ?? '')}, window.__lintFeature = ${JSON.stringify(feature ?? [])}, ${MEASURE})`,
     );
+    const hits = await page.evaluate<AxeHit[]>(`${await axeScript()};\n${AXE_RUN}`);
     // a scope is a component: the picture and the items' coordinates start at its corner, so a
     // mock of one component is set beside the same component of the build, not beside the page
     const rawCrop = scope
@@ -235,7 +264,10 @@ async function captureOne(
       }
     if (scrolled)
       for (const f of measured.features ?? []) f.box = { ...f.box, y: f.box.y - scrolled };
-    const screen = crop ? cropScreen(measured, crop, height) : measured;
+    const found = crop ? hits : shiftHits(hits, 0, scrolled);
+    const screen = crop
+      ? cropScreen({ ...measured, axe: found }, crop, height)
+      : { ...measured, axe: found };
     // the page as tall as its content: a screen under review is one screen (visual review fails a
     // shot over 2.4 times its width, ci#247), so the lint is pointed at one screen's state
     // not fullPage: that re-lays the page out taller, so a sheet sized in viewport units (85svh)
@@ -384,6 +416,18 @@ export function cropScreen(screen: Screen, c0: CropBox, viewportHeight: number):
     height: h,
     items,
     viewport: screen.viewport ?? screen.width,
+    ...(screen.axe
+      ? {
+          // what axe found in the component, with its corner as 0,0
+          axe: shiftHits(screen.axe, c.x + c.sx, c.y + c.sy).filter(
+            (a) =>
+              a.box.x + a.box.w / 2 >= 0 &&
+              a.box.x + a.box.w / 2 <= c.w &&
+              a.box.y + a.box.h / 2 >= 0 &&
+              a.box.y + a.box.h / 2 < h,
+          ),
+        }
+      : {}),
     ...(screen.names ? { names: screen.names } : {}),
     ...(screen.tops ? { tops: screen.tops } : {}),
     ...(screen.marked ? { marked: true } : {}),
