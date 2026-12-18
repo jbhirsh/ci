@@ -1,6 +1,6 @@
-// The keyboard and focus walk in real WebKit (ci#317, step 5). Not yet synced or called: the step
-// that enables it adds this file to sync/manifest.json, so jbhirsh/ci's sync puts it into each web
-// app's test folder beside axe-check.ts. Edit it here, never there. On the page a visual test ends on it presses Tab through the page, as a person
+// The keyboard and focus walk in real WebKit (ci#317, step 5). jbhirsh/ci's sync puts this file into each
+// web app's test folder beside axe-check.ts (sync/manifest.json), which runs it after the axe scan on every
+// page a visual test ends on: edit it here, never there. It presses Tab through the page, as a person
 // without a pointer does, and checks what WCAG asks of that:
 //
 //   - every control a person can tab to is reached, and focus leaves no part of the page out (2.1.1,

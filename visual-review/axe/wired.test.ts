@@ -119,6 +119,28 @@ describe('wired', () => {
     const root = app({ 'e2e/axe-check.ts': '', 'e2e/a.spec.ts': `${SHOOTS}axeAfterEach(test);\n` });
     expect(wired(root)[0]).toBe('axe: 1 visual spec(s), all scanned (e2e/a.spec.ts).');
   });
+  it('fails, naming the file, when axe-check.ts has no keys-check.ts beside it', () => {
+    const root = app({
+      'e2e/axe-check.ts': "import { keyboardProblems } from './keys-check.ts';\n",
+      'tests/keys-check.ts': '',
+      'e2e/a.spec.ts': `${SHOOTS}axeAfterEach(test);\n`,
+    });
+    expect(() => wired(root)).toThrow(/e2e\/axe-check\.ts imports keys-check\.ts, which is not/);
+    // a copy from before the walk imports nothing, so an app the sync has not reached yet passes
+    expect(
+      wired(app({ 'e2e/axe-check.ts': '', 'e2e/a.spec.ts': `${SHOOTS}axeAfterEach(test);\n` }))[0],
+    ).toMatch(/all scanned/);
+    // and one that imports it with the file beside it passes
+    expect(
+      wired(
+        app({
+          'e2e/axe-check.ts': "import { keyboardProblems } from './keys-check.ts';\n",
+          'e2e/keys-check.ts': '',
+          'e2e/a.spec.ts': `${SHOOTS}axeAfterEach(test);\n`,
+        }),
+      )[0],
+    ).toMatch(/all scanned/);
+  });
   it('fails, naming the spec, when one is not wired', () => {
     const root = app({
       'tests/axe-check.ts': '',

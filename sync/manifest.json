@@ -205,6 +205,16 @@
       "path": "tests/visual/axe-check.ts",
       "source": "visual-review/axe/axe-check.ts",
       "apps": ["fog-and-frontier"]
+    },
+    {
+      "path": "e2e/keys-check.ts",
+      "source": "visual-review/axe/keys-check.ts",
+      "apps": ["BoardGames"]
+    },
+    {
+      "path": "tests/visual/keys-check.ts",
+      "source": "visual-review/axe/keys-check.ts",
+      "apps": ["fog-and-frontier"]
     }
   ],
   "unsynced": [
