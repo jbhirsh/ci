@@ -38,6 +38,8 @@ describe("this repo's manifest", () => {
       ),
       'e2e/axe-check.ts',
       'tests/visual/axe-check.ts',
+      'e2e/keys-check.ts',
+      'tests/visual/keys-check.ts',
     ]);
   });
 });
@@ -62,10 +64,10 @@ describe('appName', () => {
 describe('selftest', () => {
   it('passes an app that holds none of the files, or has no settings', () => {
     expect(selftest(app({}))[0]).toBe(
-      'sync: 30 synced files (no app named, so every entry) fit this checkout.',
+      'sync: 32 synced files (no app named, so every entry) fit this checkout.',
     );
     expect(selftest(app({}), 'BoardGames')[0]).toBe(
-      'sync: BoardGames holds 23 synced files; they fit this checkout.',
+      'sync: BoardGames holds 24 synced files; they fit this checkout.',
     );
   });
 

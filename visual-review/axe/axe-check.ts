@@ -1,4 +1,4 @@
-// The app's accessibility scan in real WebKit (ci#317). jbhirsh/ci's sync puts this one file into
+// The app's accessibility scan in real WebKit (ci#317), then the keyboard walk (keys-check.ts). jbhirsh/ci's sync puts this one file into
 // each web app's test folder (sync/manifest.json): edit it here, never there. It runs axe-core's whole rule set (the WCAG
 // A and AA rules and axe's best-practice rules, plus `target-size`, WCAG 2.5.8's 24px floor, which axe
 // leaves off unless it is named) on the page a visual test ends on, so every state the
@@ -7,7 +7,7 @@
 // wrong finding on one element is marked in the app's code, with a reason the owner approved.
 //
 //   import { test } from './fixtures';
-//   import { axeAfterEach } from './axe-check';
+//   import { axeAfterEach } from './axe-check';   // also runs keys-check.ts beside it: the keyboard walk
 //   axeAfterEach(test);
 //
 // A test is scanned in the state it ends on: a test that shoots several states scans the last, so
@@ -21,6 +21,7 @@
 
 import axe from 'axe-core';
 import type { Page } from '@playwright/test';
+import { describeProblems, keyboardProblems } from './keys-check.ts';
 
 /** One element axe found a rule broken on. */
 type Offender = { target: string; summary: string };
@@ -82,13 +83,21 @@ export function describeViolations(found: readonly Violation[]): string {
 }
 
 /** The part of Playwright's `test` this file needs: its afterEach, which also gets the test's info. */
-type TestInfo = { status?: string; expectedStatus: string };
+type TestInfo = {
+  status?: string;
+  expectedStatus: string;
+  timeout: number;
+  setTimeout: (ms: number) => void;
+};
 export type AxeTest = {
   afterEach: (hook: (fixtures: { page: Page }, info: TestInfo) => Promise<void>) => void;
 };
 
+/** What the keyboard walk may take, added to the test's own time. */
+const KEYS_TIME = 90_000;
+
 /**
- * Scans the page every test in this file ends on, and fails the test on any violation.
+ * Scans the page every test in this file ends on (axe, then the keyboard walk), and fails the test on any violation.
  * Call it once, at the top of the spec file.
  */
 export function axeAfterEach(test: AxeTest): void {
@@ -97,8 +106,17 @@ export function axeAfterEach(test: AxeTest): void {
     // error on top would hide the real one.
     if (info.status !== info.expectedStatus) return;
     const found = await axeViolations(page);
-    if (!found.length) return;
-    const list = describeViolations(found);
-    throw new Error(`axe found ${found.length} broken rule(s):\n${list}`);
+    if (found.length) {
+      const list = describeViolations(found);
+      throw new Error(`axe found ${found.length} broken rule(s):\n${list}`);
+    }
+    // the keyboard walk presses Tab through the page, which takes longer than the test the page was
+    // built for was given: it gets its own allowance, on top of the test's
+    info.setTimeout(info.timeout + KEYS_TIME);
+    const stuck = await keyboardProblems(page);
+    if (stuck.length)
+      throw new Error(
+        `the keyboard walk found ${stuck.length} problem(s):\n${describeProblems(stuck)}`,
+      );
   });
 }

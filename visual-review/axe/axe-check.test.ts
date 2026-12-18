@@ -153,11 +153,21 @@ describe('describe', () => {
 });
 
 describe('axeAfterEach', () => {
+  const timeouts: number[] = [];
   const hookOf = (): { test: AxeTest; run: (page: Page, status?: string) => Promise<void> } => {
     let hook: Parameters<AxeTest['afterEach']>[0] | undefined;
     return {
       test: { afterEach: (h) => (hook = h) },
-      run: (page, status = 'passed') => hook!({ page }, { status, expectedStatus: 'passed' }),
+      run: (page, status = 'passed') =>
+        hook!(
+          { page },
+          {
+            status,
+            expectedStatus: 'passed',
+            timeout: 30_000,
+            setTimeout: (ms) => void timeouts.push(ms),
+          },
+        ),
     };
   };
   it('registers one hook', () => {
@@ -185,4 +195,26 @@ describe('axeAfterEach', () => {
       await browser.close();
     }
   });
+  it.skipIf(!hasBrowser)(
+    'walks the keyboard after a clean scan, with time added for it, and fails what it finds',
+    async () => {
+      const browser = await webkit.launch();
+      try {
+        const { test, run } = hookOf();
+        axeAfterEach(test);
+        // axe passes this page: its one control shows no ring at all while it has focus
+        const page = await browser.newPage();
+        await page.setContent(
+          '<!doctype html><html lang="en"><head><title>t</title><style>button{outline:none}</style></head><body><main><h1>Page</h1><button>Go</button></main></body></html>',
+        );
+        timeouts.length = 0;
+        await expect(run(page as unknown as Page)).rejects.toThrow(
+          /the keyboard walk found \d+ problem/,
+        );
+        expect(timeouts).toEqual([120_000]);
+      } finally {
+        await browser.close();
+      }
+    },
+  );
 });

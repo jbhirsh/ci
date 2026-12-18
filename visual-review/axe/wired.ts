@@ -81,6 +81,18 @@ export function wired(root: string): string[] {
       `axe: ${specs.length} visual spec(s) and no axe-check.ts yet; the app's own PR adds and wires it.`,
     ];
   }
+  // a copy that imports the keyboard walk from beside it fails every spec without it; one from before the
+  // walk (an app the sync has not reached yet) does not import it, and the sync adds both
+  const lone = held.filter(
+    (f) =>
+      code(readFileSync(f, 'utf8')).includes('./keys-check') &&
+      !existsSync(path.join(path.dirname(f), 'keys-check.ts')),
+  );
+  if (lone.length) {
+    throw new Error(
+      `${lone.map((f) => path.relative(root, f)).join(', ')} imports keys-check.ts, which is not beside it: jbhirsh/ci's sync puts both files in the test folder, so run the sync (or copy keys-check.ts from jbhirsh/ci's visual-review/axe/)`,
+    );
+  }
   const bare = specs.filter(
     (s) => !code(readFileSync(path.join(root, s), 'utf8')).includes('axeAfterEach('),
   );

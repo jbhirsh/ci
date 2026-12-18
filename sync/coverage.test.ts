@@ -170,6 +170,8 @@ describe('a synced workflow that runs on a pull request carries its autofix exem
       ),
       'e2e/axe-check.ts',
       'tests/visual/axe-check.ts',
+      'e2e/keys-check.ts',
+      'tests/visual/keys-check.ts',
     ]);
     expect(exemptionProblems(files, () => 'not yaml: [')).toEqual([]);
   });
