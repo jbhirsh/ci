@@ -209,7 +209,7 @@ export function rows(
             : f.at
           : it && theirs
             ? pairBoxes(it, theirs).it
-            : it?.box,
+            : (it?.box ?? f.at),
       mockAt:
         onMock || gone ? (it?.box ?? f.at) : it && theirs ? pairBoxes(it, theirs).m : theirs?.box,
       rule: f.rule,

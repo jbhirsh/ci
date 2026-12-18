@@ -1134,6 +1134,30 @@ function longNames(screen: Screen): Finding[] {
 }
 
 /**
+ * What axe-core found on the page (ci#317), one finding for each element. A mock is a frozen
+ * snapshot of main, so a finding outside the feature's regions is main's own: a warning that
+ * says so, never a failure; every finding on a build fails.
+ */
+export function axeFindings(screen: Screen, side: 'mock' | 'build'): Finding[] {
+  const first = screen.items[0];
+  return (screen.axe ?? []).map((a) => {
+    const mine =
+      side === 'build' ||
+      !screen.features?.length ||
+      screen.features.some((f) => overlapShare(a.box, f.box) >= 0.5);
+    const std = a.wcag.length ? `WCAG ${a.wcag.join(', ')}` : 'best practice';
+    return {
+      rule: 'axe' as const,
+      severity: mine ? ('fix' as const) : ('warning' as const),
+      item: first?.id ?? a.target,
+      title: `${a.help} (${std})${mine ? '' : ", main's own, outside the feature"}`,
+      measured: `${a.rule} on ${a.target}`,
+      at: a.box,
+    };
+  });
+}
+
+/**
  * Every rule that needs only one screen, run on the build or on the mock (the owner wants a
  * mock's own centring, sizes and edges held too, so a slip is fixed before it is built).
  */
@@ -1173,6 +1197,7 @@ export function lint(
     ...overlapping(screen),
     ...longNames(screen),
     ...componentNames(all),
+    ...axeFindings(all, side),
   ];
   return side === 'mock' ? found.map((f) => ({ ...f, side })) : found;
 }
@@ -1870,6 +1895,7 @@ export const CHECK_OF: Record<string, string> = {
   components: 'Readable',
   'matches-mock': 'Matches the mock',
   'mock-edit': 'Matches the mock',
+  axe: 'Accessibility',
 };
 
 export const STEPS: Record<string, string[]> = {
@@ -1909,6 +1935,11 @@ export const STEPS: Record<string, string[]> = {
     'Pass at 4.5 to 1 (3 to 1 for large text), and no two buttons on top of each other',
   ],
   'On screen': ['Find everything drawn', 'Nothing is cut off by the screen edge'],
+  Accessibility: [
+    "Run axe-core's WCAG A and AA rules and its best-practice rules in WebKit",
+    'Each element a rule fails on is one finding',
+    "On a mock only the feature's own regions fail",
+  ],
   'Matches the mock': [
     'Place: where it sits',
     'Size: width and height',
@@ -1971,6 +2002,12 @@ export function checksOf(screen: Screen, region?: Box, only?: string): Check[] {
       steps: STEPS['On screen'],
       what: 'Nothing is cut off by, or runs past, the edge of the screen.',
       n: items.length,
+    },
+    {
+      label: 'Accessibility',
+      steps: STEPS['Accessibility'],
+      what: "axe-core's WCAG A and AA rules and its best-practice rules run on the real page in WebKit; each element a rule fails on is a finding.",
+      n: screen.axe ? 1 : 0,
     },
   ];
 }

@@ -439,6 +439,6 @@ describe.skipIf(!hasBrowser)('what an open menu covers is not judged where it is
     const page =
       '<button style="position:absolute;top:100px;left:20px;width:100px;height:20px">Below</button><div role="radiogroup" aria-label="Length" style="position:absolute;top:90px;left:10px;width:200px;height:80px;background:#444;box-shadow:0 4px 12px #000;z-index:5"><div role="radio" aria-checked="true">Short</div></div>';
     const s = await measure(page);
-    expect(lint(s).filter((f) => f.severity === 'fix')).toEqual([]);
+    expect(lint(s).filter((f) => f.severity === 'fix' && f.rule !== 'axe')).toEqual([]);
   });
 });

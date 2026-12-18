@@ -32,6 +32,7 @@ function fake() {
     mouse: { move: async () => undefined },
     on: (e: string, cb: (r: Req) => void) => void (on[e] = cb),
     evaluate: async <T>(f: unknown) => {
+      if (String(f).includes('lint-axe')) return [] as T;
       if (String(f).includes('__lintScope')) calls.push('measure');
       if (f === 'document.documentElement.scrollHeight') return 900 as T;
       if (f === 'window.scrollY') return 0 as T;

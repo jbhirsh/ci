@@ -27,7 +27,8 @@ export type Rule =
   | 'matches-mock'
   | 'mock-edit'
   | 'long-name'
-  | 'components';
+  | 'components'
+  | 'axe';
 
 /** A deliberate difference an author marked in the code, `data-lint-ok="rule: reason"`. */
 export type Ok = { rule: Rule; reason: string };
@@ -119,6 +120,16 @@ export type Item = {
   ok?: Ok[];
 };
 
+/** One element axe-core found a rule broken on, with where it sits (page coordinates, like an item's box). */
+export type AxeHit = {
+  rule: string;
+  /** the WCAG criteria it belongs to ("1.4.3"); none for a best-practice rule */
+  wcag: string[];
+  help: string;
+  target: string;
+  box: Box;
+};
+
 export type Screen = {
   width: number;
   height: number;
@@ -133,6 +144,8 @@ export type Screen = {
   marked?: boolean;
   /** the regions of the screen that belong to the feature under review (`data-lint-feature`, or the manifest's selectors), for the page's "Where the feature is" */
   features?: { name: string; box: Box }[];
+  /** what axe-core found on the page (the real-browser accessibility scan, ci#317) */
+  axe?: AxeHit[];
 };
 
 /** A fix fails the lint; a warning is only said (it never fails); a deliberate difference is an override the owner must have approved. */
