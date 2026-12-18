@@ -43,6 +43,7 @@ describe('selftest', () => {
     expect(selftest(app({}))).toEqual([
       'visual-review: no settings; the app uses no visual review yet.',
       'axe: no visual specs; nothing to scan.',
+      'motion: no visual specs; nothing to scan.',
     ]);
   });
 
@@ -67,6 +68,10 @@ describe('selftest', () => {
     expect(selftest(app({ ...base, 'e2e/v.spec.ts': `${spec}axeAfterEach(test);\n` }))[1]).toMatch(
       /all scanned/,
     );
+    const both = { ...base, 'e2e/motion-check.ts': '' };
+    expect(() =>
+      selftest(app({ ...both, 'e2e/v.spec.ts': `${spec}axeAfterEach(test);\n` })),
+    ).toThrow(/motionAfterEach/);
   });
 
   it('passes the one-job caller, which uses the action and not the reusable workflow', () => {

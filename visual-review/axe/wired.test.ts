@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { code, shooters, visualSpecs, wired } from './wired.ts';
+import { code, motionWired, shooters, visualSpecs, wired } from './wired.ts';
 
 /** An app checkout with these files (path to text). */
 function app(files: Record<string, string>): string {
@@ -150,5 +150,37 @@ describe('wired', () => {
     expect(() => wired(root)).toThrow(
       /tests\/b\.spec\.ts take screenshots but never call axeAfterEach\(test\)/,
     );
+  });
+});
+
+describe('motionWired', () => {
+  it('has nothing to check without visual specs', () => {
+    expect(motionWired(app({ 'e2e/a.spec.ts': 'test()' }))).toEqual([
+      'motion: no visual specs; nothing to scan.',
+    ]);
+  });
+  it('says so, and passes, while the app holds no motion-check.ts', () => {
+    expect(motionWired(app({ 'e2e/a.spec.ts': SHOOTS }))[0]).toMatch(/no motion-check\.ts yet/);
+  });
+  it('passes when every visual spec calls motionAfterEach, and an axe-only app is not enough', () => {
+    const root = app({
+      'e2e/motion-check.ts': '',
+      'e2e/a.spec.ts': `${SHOOTS}motionAfterEach(test);\n`,
+    });
+    expect(motionWired(root)[0]).toBe('motion: 1 visual spec(s), all checked (e2e/a.spec.ts).');
+    const bare = app({
+      'e2e/motion-check.ts': '',
+      'e2e/a.spec.ts': `${SHOOTS}axeAfterEach(test);\n`,
+    });
+    expect(() => motionWired(bare)).toThrow(
+      /e2e\/a\.spec\.ts take screenshots but never call motionAfterEach\(test\)/,
+    );
+  });
+  it('does not count a call that only a comment names', () => {
+    const root = app({
+      'e2e/motion-check.ts': '',
+      'e2e/a.spec.ts': `${SHOOTS}// motionAfterEach(test) goes here\n`,
+    });
+    expect(() => motionWired(root)).toThrow(/never call motionAfterEach/);
   });
 });

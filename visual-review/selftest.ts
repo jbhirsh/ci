@@ -16,7 +16,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { appConfig } from '../lib/app.ts';
-import { wired } from './axe/wired.ts';
+import { motionWired, wired } from './axe/wired.ts';
 import { settings } from './settings.ts';
 import { isMain } from '../lib/entry.ts';
 
@@ -30,7 +30,12 @@ const nameOf = (text: string) => /^name:\s*["']?(.+?)["']?\s*$/m.exec(text)?.[1]
  */
 export function selftest(root: string): string[] {
   const s = settings(appConfig('visual-review', root));
-  if (!s) return ['visual-review: no settings; the app uses no visual review yet.', ...wired(root)];
+  if (!s)
+    return [
+      'visual-review: no settings; the app uses no visual review yet.',
+      ...wired(root),
+      ...motionWired(root),
+    ];
   const workflows = path.join(root, '.github', 'workflows');
   const shots = path.join(workflows, s.workflow);
   if (!existsSync(shots))
@@ -73,6 +78,7 @@ export function selftest(root: string): string[] {
   return [
     `visual-review: ${s.workflow} (${s.job}) takes the shots of ${s.folders.join(', ')}; visual-review.yml wakes on ${listed.join(', ')}.`,
     ...wired(root),
+    ...motionWired(root),
   ];
 }
 
