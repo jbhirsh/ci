@@ -29,13 +29,16 @@ export function flatShare(png: Buffer): number | null {
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   const total = px.length / 4;
-  return total === 0 ? null : Math.max(...counts.values()) / total;
+  // a loop, not Math.max(...counts.values()): a photograph holds millions of colours, and a spread that wide overflows the stack
+  let most = 0;
+  for (const n of counts.values()) most = Math.max(most, n);
+  return total === 0 ? null : most / total;
 }
 
 /** Throws when the picture is a flat placeholder. */
 export function mustShowSomething(png: Buffer, what: string): void {
-  const share = flatShare(png);
-  if (share !== null && share >= BLANK_SHARE)
+  const share = flatShare(png) ?? 0; // bytes that are not a PNG are not judged
+  if (share >= BLANK_SHARE)
     throw new Error(
       `the ${what} picture is blank (${Math.round(share * 1000) / 10}% one colour): the screenshot was cut from a place the page did not draw, so check the url, the scope and that the page's images loaded`,
     );
