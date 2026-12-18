@@ -2,7 +2,16 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { addedLines, checkPr, markersOf, waiverOf } from './gif-check.ts';
+import { addedLines, checkPr, markersOf, removedLines, waiverOf } from './gif-check.ts';
+
+describe('removedLines', () => {
+  it('takes the removed lines of a patch, never its headers or additions', () => {
+    expect(removedLines('@@ -1,2 +1 @@\n--- x\n-old\n+new\n context\n-animate-spin')).toEqual([
+      'old',
+      'animate-spin',
+    ]);
+  });
+});
 
 describe('addedLines', () => {
   it('takes the added lines of a patch, never its headers or removals', () => {
@@ -72,6 +81,26 @@ describe('checkPr', () => {
     );
     expect(v.needs).toEqual(['motion added in src/Sheet.tsx']);
     expect(v.missing[0]).toBe('the PR adds or changes no GIF scenario');
+  });
+
+  it('does not count motion a file only moved', () => {
+    const v = checkPr(
+      'o/r',
+      1,
+      api(
+        [
+          {
+            filename: 'src/Sheet.tsx',
+            status: 'modified',
+            patch:
+              '-<div className="p-4 transition-transform">\n+<div className="transition-transform p-4">',
+          },
+        ],
+        '',
+      ),
+      root,
+    );
+    expect(v).toEqual({ needs: [], missing: [] });
   });
 
   it('is met by a scenario with its marker', () => {

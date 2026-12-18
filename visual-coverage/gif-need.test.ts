@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gifVerdict, motionAdded, movesSomething } from './gif-need.ts';
+import { gifVerdict, isComment, motionAdded, motionTokens } from './gif-need.ts';
 import type { GifFacts } from './gif-need.ts';
 
 const base: GifFacts = {
@@ -11,7 +11,7 @@ const base: GifFacts = {
   waiver: { state: 'absent' },
 };
 
-describe('movesSomething', () => {
+describe('motionTokens, what moves', () => {
   it.each([
     ['<div className="transition-transform duration-200">'],
     ['<div className="transition duration-150">'],
@@ -22,8 +22,11 @@ describe('movesSomething', () => {
     ['<div className="transition-[height,opacity]">'],
     ['@keyframes fade {'],
     ['onPointerMove={move}'],
-    ['swipeLeft()'],
-  ])('moves: %s', (line) => expect(movesSomething(line)).toBe(true));
+    ['onTouchMove={slide}'],
+    ['onDragEnd={drop}'],
+    ['const s = useSwipeDown();'],
+    ['const d = useDrag();'],
+  ])('moves: %s', (line) => expect(motionTokens(line).length).toBeGreaterThan(0));
 
   it.each([
     ['<div className="transition-colors hover:bg-gold">'],
@@ -31,7 +34,38 @@ describe('movesSomething', () => {
     ['<div className="transition-none">'],
     ['<div className="p-4 text-[13px]">'],
     ['const duration = 3;'],
-  ])('does not move: %s', (line) => expect(movesSomething(line)).toBe(false));
+    ['<div data-swipe-box>'],
+    ['// a swipe down slides it, with a transition-transform'],
+    [' * the drag (onPointerMove) turns the page'],
+    ['/* animate-spin */'],
+    ['{/* transition-all */}'],
+    ['<!-- animate-pulse -->'],
+    ['<div className="p-4"> {/* animate-spin */}'],
+    ['const swipe = 1;'],
+  ])('does not move: %s', (line) => expect(motionTokens(line)).toEqual([]));
+});
+
+describe('motionTokens', () => {
+  it('lists each motion of a line, once per use', () => {
+    expect(
+      motionTokens('<i className="transition-transform animate-spin hover:transition-opacity">'),
+    ).toEqual(['transition-transform', 'animate-spin', 'transition-opacity']);
+    expect(motionTokens('onPointerMove={a} onPointerMove={b}')).toEqual([
+      'onPointerMove',
+      'onPointerMove',
+    ]);
+    expect(motionTokens('@keyframes fade {')).toEqual(['@keyframes']);
+  });
+});
+
+describe('isComment', () => {
+  it.each([['// x'], ['  // x'], ['/* x'], [' * x'], ['{/* x */}'], ['<!-- x -->']])(
+    'is: %s',
+    (line) => expect(isComment(line)).toBe(true),
+  );
+  it.each([['const x = 1; // y'], ['a * b'], ['<a href="//x">'], ['']])('is not: %s', (line) =>
+    expect(isComment(line)).toBe(false),
+  );
 });
 
 describe('motionAdded', () => {
@@ -45,6 +79,32 @@ describe('motionAdded', () => {
         'src/B.tsx': ['p-4'],
       }),
     ).toEqual(['src/A.tsx']);
+  });
+
+  it('counts only motion the file has more of than before', () => {
+    const moved = { 'src/A.tsx': ['<i className="transition-transform duration-200 p-4">'] };
+    const before = { 'src/A.tsx': ['<i className="p-4 transition-transform">'] };
+    expect(motionAdded(moved, before)).toEqual([]);
+    expect(motionAdded(moved, {})).toEqual(['src/A.tsx']);
+    expect(motionAdded(moved, { 'src/B.tsx': before['src/A.tsx'] })).toEqual(['src/A.tsx']);
+    // a second use of the same transition is added motion
+    expect(
+      motionAdded(
+        { 'src/A.tsx': ['transition-transform', 'transition-transform'] },
+        { 'src/A.tsx': ['transition-transform'] },
+      ),
+    ).toEqual(['src/A.tsx']);
+    // a different one in its place is too
+    expect(
+      motionAdded(
+        { 'src/A.tsx': ['transition-opacity'] },
+        { 'src/A.tsx': ['transition-transform'] },
+      ),
+    ).toEqual(['src/A.tsx']);
+  });
+
+  it('reads no comment as motion', () => {
+    expect(motionAdded({ 'src/A.tsx': ['// a transition-transform slides it'] })).toEqual([]);
   });
 });
 
@@ -99,16 +159,16 @@ describe('gifVerdict', () => {
   });
 });
 
-describe('movesSomething, the edges', () => {
+describe('motionTokens, the edges', () => {
   it.each([
     ['<div className="[&>*]:animate-spin">'],
     ['<div className="group-[.open]:transition-all">'],
     ['<div className="sm:md:!transition-opacity">'],
     ['<div className="!animate-spin">'],
-  ])('moves: %s', (line) => expect(movesSomething(line)).toBe(true));
+  ])('moves: %s', (line) => expect(motionTokens(line).length).toBeGreaterThan(0));
 
   it('does not take a mark after a name for its prefix', () => {
-    expect(movesSomething('<div className="transition!">')).toBe(false);
+    expect(motionTokens('<div className="transition!">')).toEqual([]);
   });
 });
 
