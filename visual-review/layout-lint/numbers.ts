@@ -1,0 +1,214 @@
+// The design numbers (ci#317, step 8): what DESIGN.md says in numbers, measured on a screen's items.
+// Edge contrast (WCAG 1.4.11), line length, the body text floor, the spacing scale and the phone's
+// 16px gutter. Each is a plain comparison of what the capture measured with a number below, so a
+// finding names the number it missed.
+
+import type { Finding, Item, Ok, Rule, Screen } from './types.ts';
+
+/** What a field's border or fill, or a switch's track, needs against what is behind it (WCAG 1.4.11). */
+export const EDGE_MIN = 3;
+/** A line of prose is a warning from this many characters (DESIGN.md says "about 65") and a failure above LINE_FAIL. */
+export const LINE_WARN = 66;
+export const LINE_FAIL = 80;
+/** Text that runs over more than one line (a paragraph) is body text, which DESIGN.md keeps at 14px or more. */
+export const BODY_MIN = 14;
+/** The gaps DESIGN.md allows between siblings, and the step a larger gap between groups moves in. */
+export const GAPS: readonly number[] = [4, 8, 12, 16, 24];
+const BIG_GAP_STEP = 8;
+/** A gap above this is a break between sections, not spacing between siblings. */
+const GAP_MAX = 100;
+/** A gap under this is two pieces touching, as a hairline divider or a rounding leaves them. */
+const GAP_MIN = 2;
+/** What a sibling may overlap the one before it by, and still follow it: layout rounds boxes to fractions of a pixel. */
+const TOUCH = 0.5;
+/** What a measured gap may differ from a number by and still be that number. */
+const SLACK = 0.75;
+/** The space between a phone's edge and what sits on it, and the widest screen the rule judges. */
+export const GUTTER = 16;
+const PHONE_MAX = 520;
+/** An item this near the edge is edge to edge (a band, a divider), not a thing set too close to it. */
+const AT_EDGE = 1.5;
+
+function make(
+  item: Item,
+  rule: Rule,
+  title: string,
+  measured: string,
+  warn = false,
+  other?: Item,
+): Finding {
+  const ok: Ok | undefined = item.ok?.find((o) => o.rule === rule);
+  return {
+    rule,
+    severity: ok ? 'deliberate' : warn ? 'warning' : 'fix',
+    item: item.id,
+    other: other?.id,
+    title,
+    measured,
+    reason: ok?.reason,
+  };
+}
+
+const px = (n: number) => `${Math.round(n * 10) / 10}px`;
+
+/** A field's border or fill, and a switch's track, must stand out from what is behind it at 3 to 1. */
+export function edgeContrast(screen: Screen): Finding[] {
+  return screen.items
+    .filter((i) => i.edge && i.edge.ratio < EDGE_MIN)
+    .map((i) =>
+      make(
+        i,
+        'edge-contrast',
+        `${i.label} does not stand out from what is behind it`,
+        `its ${i.edge!.what} is ${i.edge!.ratio} to 1 against the background, at least ${EDGE_MIN} to 1 is needed`,
+      ),
+    );
+}
+
+/** A line of prose of 66 characters or more is a warning, and over 80 a failure. */
+export function lineLength(screen: Screen): Finding[] {
+  return screen.items
+    .filter((i) => i.chars! >= LINE_WARN)
+    .map((i) =>
+      make(
+        i,
+        'line-length',
+        `${i.label} runs ${i.chars} characters on a line`,
+        `${i.chars} characters on its longest line, ${i.chars! > LINE_FAIL ? `at most ${LINE_FAIL}` : `about ${LINE_WARN - 1} reads best`}`,
+        i.chars! <= LINE_FAIL,
+      ),
+    );
+}
+
+/** A paragraph (text over more than one line) is body text and stays at 14px or more. */
+export function bodySize(screen: Screen): Finding[] {
+  return screen.items
+    .filter(
+      (i) =>
+        i.kind === 'text' &&
+        !i.heading &&
+        !i.upper &&
+        i.lines !== undefined &&
+        i.font !== undefined &&
+        i.font.size < BODY_MIN,
+    )
+    .map((i) =>
+      make(
+        i,
+        'body-size',
+        `${i.label} is body text set smaller than ${BODY_MIN}px`,
+        `${px(i.font!.size)} over ${i.lines} lines, body text is ${BODY_MIN}px or more`,
+      ),
+    );
+}
+
+/** Whether a gap is one DESIGN.md allows: 4, 8, 12, 16 or 24, or a larger break between groups, a multiple of 8. */
+export function onScale(gap: number): boolean {
+  const near = (to: number) => Math.abs(gap - to) <= SLACK;
+  return GAPS.some(near) || near(Math.round(gap / BIG_GAP_STEP) * BIG_GAP_STEP);
+}
+
+const overlap = (a0: number, a1: number, b0: number, b1: number) =>
+  Math.min(a1, b1) - Math.max(a0, b0);
+
+/** The two directions a sibling can follow another in: which of a box's numbers run along it and across it. */
+const WAYS = {
+  down: { at: 'y', size: 'h', across: 'x', wide: 'w' },
+  right: { at: 'x', size: 'w', across: 'y', wide: 'h' },
+} as const;
+
+/** The sibling that comes next after `a` in a direction, with something of it beside `a`: the nearest start past a's end. */
+function after(a: Item, group: readonly Item[], way: keyof typeof WAYS): Item | undefined {
+  const k = WAYS[way];
+  const end = a.box[k.at] + a.box[k.size];
+  let next: Item | undefined;
+  for (const b of group) {
+    const beside = overlap(
+      a.box[k.across],
+      a.box[k.across] + a.box[k.wide],
+      b.box[k.across],
+      b.box[k.across] + b.box[k.wide],
+    );
+    if (b.box[k.at] >= end - TOUCH && beside > 0 && (!next || b.box[k.at] < next.box[k.at]))
+      next = b;
+  }
+  return next;
+}
+
+/** The gap from each sibling to the one after it, down and to the right, unless a layout spreads the room between them. */
+function gapsOf(group: readonly Item[]): { a: Item; b: Item; gap: number; down: boolean }[] {
+  return group
+    .flatMap((a) =>
+      (['down', 'right'] as const).map((way) => ({ a, way, b: after(a, group, way) })),
+    )
+    .flatMap(({ a, way, b }) => {
+      const k = WAYS[way];
+      const spread = a.spread === k.at || b?.spread === k.at;
+      return b && !spread
+        ? [{ a, b, gap: b.box[k.at] - (a.box[k.at] + a.box[k.size]), down: way === 'down' }]
+        : [];
+    });
+}
+
+/** Gaps between siblings are 4, 8, 12, 16 or 24px, or a larger break between groups in steps of 8. */
+export function gapScale(screen: Screen): Finding[] {
+  const siblings = screen.items.filter(
+    (i) => i.parent && !(i.inline || i.floating || i.nested || i.buried),
+  );
+  return [...new Set(siblings.map((i) => i.parent))].flatMap((parent) =>
+    gapsOf(siblings.filter((i) => i.parent === parent))
+      .filter((p) => p.gap >= GAP_MIN && p.gap <= GAP_MAX && !onScale(p.gap))
+      .map((p) =>
+        make(
+          p.b,
+          'gap-scale',
+          `${p.b.label} sits ${px(p.gap)} ${p.down ? 'below' : 'beside'} ${p.a.label}, which is not on the spacing scale`,
+          `gap ${px(p.gap)}, gaps are ${GAPS.join(', ')}px, or a multiple of ${BIG_GAP_STEP} above that`,
+          false,
+          p.a,
+        ),
+      ),
+  );
+}
+
+/** Whether a distance to the screen edge is short of the gutter, without being the edge itself. */
+const tooClose = (n: number) => n > AT_EDGE && n < GUTTER - SLACK;
+
+/** What a gutter finding does not judge: a bar pinned to an edge, a layer, a carousel, a part or a piece covered over. */
+const GUTTER_KINDS: readonly Item['kind'][] = ['text', 'control', 'image', 'box'];
+
+/** On a phone, what sits near an edge sits 16px from it: only a band that runs edge to edge ignores it. */
+export function gutter(screen: Screen): Finding[] {
+  if ((screen.viewport ?? screen.width) > PHONE_MAX) return [];
+  return screen.items
+    .filter(
+      (i) =>
+        GUTTER_KINDS.includes(i.kind) &&
+        !(i.pinned || i.floating || i.scrolls || i.nested || i.cut || i.buried),
+    )
+    .flatMap((i) => {
+      const sides = [
+        ['left', i.box.x],
+        ['right', screen.width - (i.box.x + i.box.w)],
+      ] as const;
+      return sides
+        .filter(([, n]) => tooClose(n))
+        .map(([side, n]) =>
+          make(
+            i,
+            'gutter',
+            `${i.label} sits ${px(n)} from the ${side} edge, not the ${GUTTER}px gutter`,
+            `${px(n)} from the ${side} edge of the screen, the gutter is ${GUTTER}px`,
+          ),
+        );
+    });
+}
+
+/** Every number DESIGN.md sets, run on one screen. */
+export const numberFindings = (screen: Screen): Finding[] => [
+  ...edgeContrast(screen),
+  ...lineLength(screen),
+  ...bodySize(screen),
+  ...gapScale(screen),
+  ...gutter(screen),
+];

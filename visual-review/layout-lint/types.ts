@@ -30,7 +30,12 @@ export type Rule =
   | 'components'
   | 'axe'
   | 'stress'
-  | 'copy';
+  | 'copy'
+  | 'edge-contrast'
+  | 'line-length'
+  | 'body-size'
+  | 'gap-scale'
+  | 'gutter';
 
 /** A deliberate difference an author marked in the code, `data-lint-ok="rule: reason"`. */
 export type Ok = { rule: Rule; reason: string };
@@ -83,6 +88,16 @@ export type Item = {
   heading?: boolean;
   /** the words a control shows on screen (not its aria-label), for the copy lint */
   shown?: string;
+  /** how many characters its longest line holds, for prose of 60 or more (the line length rule) */
+  chars?: number;
+  /** what sets a field or a switch apart from what is round it: its border or its fill, whichever stands out more, against the plain colour behind it (WCAG 1.4.11) */
+  edge?: { fg: string; bg: string; ratio: number; what: 'border' | 'fill' };
+  /** drawn inline in running text (display: inline), whose gap to its neighbours is a space, not a spacing choice */
+  inline?: boolean;
+  /** the room between it and its siblings along 'x' (a row) or 'y' (a column) is free space the layout spreads (space-between, an auto margin), not a spacing choice */
+  spread?: 'x' | 'y';
+  /** the id of the element it sits in: items sharing one are siblings, and the gap between them is a spacing choice */
+  parent?: string;
   /** inside an alert (role alert or alertdialog), which is where an error message sits */
   alert?: boolean;
   /** its words are set in capitals (a small section label), which a heading may be smaller than the lines under it */

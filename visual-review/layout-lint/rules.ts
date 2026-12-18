@@ -5,6 +5,7 @@
 // so the owner sees every exception. Limits: centring 0.5px, every other measure 1px.
 
 import type { Box, Dir, Finding, Item, Ok, Rule, Screen, Stress } from './types.ts';
+import { numberFindings } from './numbers.ts';
 
 export const CENTRE_LIMIT = 0.5;
 /** The limit for a control that stacks an icon and its words. */
@@ -1229,6 +1230,7 @@ export function lint(
     ...longNames(screen),
     ...componentNames(all),
     ...axeFindings(all, side),
+    ...numberFindings(screen),
   ];
   return side === 'mock' ? found.map((f) => ({ ...f, side })) : found;
 }
@@ -1929,6 +1931,11 @@ export const CHECK_OF: Record<string, string> = {
   axe: 'Accessibility',
   stress: 'Text size and zoom',
   copy: 'Copy',
+  'edge-contrast': 'Readable',
+  'line-length': 'Readable',
+  'body-size': 'Text sizes',
+  'gap-scale': 'Spacing',
+  gutter: 'Spacing',
 };
 
 export const STEPS: Record<string, string[]> = {
@@ -1949,7 +1956,7 @@ export const STEPS: Record<string, string[]> = {
   ],
   'Text sizes': [
     'Collect every text size on the screen',
-    'They must come from one scale',
+    'They must come from one scale, with paragraphs at 14px or more',
     'No one-off sizes',
   ],
   'Tap areas': [
@@ -1964,8 +1971,8 @@ export const STEPS: Record<string, string[]> = {
   ],
   Readable: [
     'Find text that a box cuts short, or a piece partly hidden',
-    'Measure the text colour against the colour behind it',
-    'Pass at 4.5 to 1 (3 to 1 for large text), and no two buttons on top of each other',
+    'Measure the text colour against the colour behind it, and a field or switch edge against its background',
+    'Pass at 4.5 to 1 (3 to 1 for large text and edges), lines of 80 characters or fewer, and no two buttons on top of each other',
   ],
   'On screen': ['Find everything drawn', 'Nothing is cut off by the screen edge'],
   'Text size and zoom': [
@@ -1977,6 +1984,11 @@ export const STEPS: Record<string, string[]> = {
     "Run axe-core's WCAG A and AA rules and its best-practice rules in WebKit",
     'Each element a rule fails on is one finding',
     "On a mock only the feature's own regions fail",
+  ],
+  Spacing: [
+    'Find the gaps between pieces that sit side by side or one under another',
+    'A gap is 4, 8, 12, 16 or 24px, or a multiple of 8 above that',
+    'On a phone, nothing sits closer than 16px to the screen edge unless it runs edge to edge',
   ],
   Copy: [
     'Read the words of every button, message and label',
