@@ -28,7 +28,8 @@ export type Rule =
   | 'mock-edit'
   | 'long-name'
   | 'components'
-  | 'axe';
+  | 'axe'
+  | 'stress';
 
 /** A deliberate difference an author marked in the code, `data-lint-ok="rule: reason"`. */
 export type Ok = { rule: Rule; reason: string };
@@ -129,6 +130,9 @@ export type AxeHit = {
   target: string;
   box: Box;
 };
+
+/** A screen measured under a harder condition (text at 200%, a 320px width, WCAG 1.4.12 spacing). */
+export type Stress = { condition: string; build: Screen; mock?: Screen };
 
 export type Screen = {
   width: number;

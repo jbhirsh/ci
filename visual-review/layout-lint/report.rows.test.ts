@@ -544,3 +544,14 @@ describe('printed', () => {
     expect(printed([f('fix'), f('fix')], 9).endsWith('Exception? Why?')).toBe(true);
   });
 });
+
+describe('rows: a finding from a stressed screen', () => {
+  it('points at no box on the picture, even when an item of that name is on it', () => {
+    const build = screen([item('t', { x: 10, y: 10, w: 50, h: 20 })]);
+    const out = rows([found({ item: 't', rule: 'stress', side: 'build' })], build, undefined, 1);
+    expect(out[0].buildAt).toBeUndefined();
+    // the same finding from a plain screen does point at it
+    const plain = rows([found({ item: 't', side: 'build' })], build, undefined, 1);
+    expect(plain[0].buildAt).toEqual({ x: 10, y: 10, w: 50, h: 20 });
+  });
+});

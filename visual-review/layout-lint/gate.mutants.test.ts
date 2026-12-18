@@ -18,8 +18,13 @@ const item = (over: Partial<Item> = {}): Item =>
     ...over,
   }) as Item;
 const grab = (build: Item[], mock: Item[]) =>
-  (async (url: string) => ({
-    screen: { width: 402, height: 300, items: url.endsWith('/mock') ? mock : build },
+  (async (url: string, ...rest: unknown[]) => ({
+    // the harder conditions measure a screen that breaks nothing: the slips here are the plain state's
+    screen: {
+      width: 402,
+      height: 300,
+      items: rest[8] !== undefined ? [] : url.endsWith('/mock') ? mock : build,
+    },
     png: Buffer.from(url),
   })) as unknown as typeof capture;
 const dir = () => mkdtempSync(path.join(tmpdir(), 'gate-m-'));
