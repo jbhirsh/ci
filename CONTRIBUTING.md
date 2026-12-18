@@ -181,8 +181,8 @@ Claude Review runs on the Claude Agent SDK (`review/sdk.ts`). An app's settings 
 
 ## Visual coverage
 
-Fails when a web app offers a screen or sheet that its visual run never shoots, and when a
-PR adds motion with no GIF ([ci#317](https://github.com/jbhirsh/ci/issues/317), step 2).
+Fails when a web app offers a screen or sheet that its visual run never shoots, and holds a
+PR that adds a feature or motion with no GIF, or exceptions the owner hasn't approved ([ci#317](https://github.com/jbhirsh/ci/issues/317), step 2).
 It applies to BoardGames and fog-and-frontier through the sync, with no setting.
 
 - **What the app offers** is found in the browser, in WebKit, by `visual-coverage/crawl.ts`:
@@ -200,13 +200,22 @@ description: 'error' }`.
 - **The comparison** (`compare.ts`) fails an offered key with no shot, a handwritten shot with no
   `why` or identical to the generated one, and a not-shot exception that CI could shoot. The
   exceptions file is `visual-coverage.json` in the app: `{ "exceptions": { "<key>": "<reason>" } }`.
-- **GIFs.** `gif-need.ts` says a PR needs GIFs when it adds a key the crawl finds only on its head,
-  or motion in `src/**` (not a colour transition). The PR then needs a GIF scenario with its
-  `pr-gif:<scenario>` marker, or the owner's ticked `- [ ] **You:** No GIF needed: <reason>` box.
-- **Reporting only.** The `visual-coverage` action prints both reports in the job summary and fails
-  nothing until `ENFORCING` in `visual-coverage/cli.ts` is switched on, for every app at once.
-  Not yet read, and so not yet checked: a key new on the PR's head against main's crawl, and which
-  keys each recorded scenario opened.
+- **GIFs.** `gif-need.ts` says a PR needs GIFs when it adds a key the crawl finds only on its head
+  (against main's crawl, `delta.ts`), or motion in `src/**` (not a colour transition). The PR then
+  needs a GIF scenario with its `pr-gif:<scenario>` marker whose source names the new key's dialog
+  and route (`gif-check.ts`'s `openedBy`), or the owner's ticked
+  `- [ ] **You:** No GIF needed: <reason>` box.
+- **New exceptions.** A PR that adds an exception to `visual-coverage.json`, or a handwritten
+  scenario, needs the owner's ticked `- [ ] **You:** New exceptions approved` box, so the list of
+  what the crawl can't reach never grows quietly.
+- **Held by `Visual changes`.** Both are held by the required `Visual changes` status
+  (`visual-coverage/pr.ts`, read by `visual-review/review.ts` with the Actions token, as data only),
+  never by a check of their own: it fails with what is missing until the box is ticked, and every
+  owner box (Screens approved, New exceptions approved, No GIF needed) is opened again by a new
+  head. The hook refuses an agent's tick of any of them. A bot's PR has none of these boxes.
+- **The job summary** still prints both reports. The coverage report fails the visual job once
+  `ENFORCING` in `visual-coverage/cli.ts` is switched on, for every app at once; the GIF step in the
+  summary never fails it.
 
 Run the report by hand from an app's checkout with
 `node <ci clone>/visual-coverage/cli.ts report visual-shots`.

@@ -51,7 +51,16 @@ import { parseManifest, MANIFEST } from '../visual-shots/shots.ts';
 import type { Manifest } from '../visual-shots/shots.ts';
 import { compareShots, tallShots } from './compare.ts';
 import { BOT, assetLink, parseRecord } from './record.ts';
-import { CONTEXT, approvalOf, fingerprint, readMark, shownAt, status, unticked } from './status.ts';
+import {
+  CONTEXT,
+  approvalOf,
+  fingerprint,
+  readMark,
+  shownAt,
+  status,
+  tickedBoxes,
+  unticked,
+} from './status.ts';
 import {
   UPLOAD_LIMIT,
   allPictures,
@@ -67,6 +76,7 @@ import {
 } from './table.ts';
 import { crop, enlarge, outlined, sideBySide } from './zoom.ts';
 import { MAX_CHARS } from '../lib/comment.ts';
+import { prCoverage } from '../visual-coverage/pr.ts';
 import type { Settings } from './settings.ts';
 import type { Pull, Result } from './status.ts';
 import type { Comment } from '../describe/describe.ts';
@@ -308,6 +318,7 @@ function pullFacts(io: Io, number: number) {
       autoMerge: pr.autoMergeRequest !== null,
       approval: approvalOf(pr.body),
     } satisfies Pull,
+    body: pr.body,
     headRefName: pr.headRefName,
   };
 }
@@ -811,12 +822,27 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
   // is the first look at the head, so a tick the description holds is the
   // last head's, never this one's.
   const looked = readMark(statusOn(io, run.head_sha)?.description) !== null;
+  // What the coverage check asks of the PR (a feature without a GIF, new
+  // exceptions to the crawl): read once a screen comparison exists, since its
+  // new screens come from the shots; a bot's PR has no owner boxes to tick.
+  const coverage = (text: string) =>
+    facts.pull.bot || result.kind !== 'compared'
+      ? undefined
+      : prCoverage({
+          api: io.api,
+          repo: io.repo,
+          number,
+          head: run.head_sha,
+          base,
+          body: text,
+          mine,
+          before: compared?.before ?? null,
+        });
   const stale = () =>
-    result.kind === 'compared' &&
-    result.screens > 0 &&
     !facts.pull.bot &&
     !looked &&
-    facts.pull.approval === 'ticked';
+    tickedBoxes(facts.body) > 0 &&
+    ((result.kind === 'compared' && result.screens > 0) || coverage(facts.body) !== undefined);
   const postStatus = () => {
     const shown =
       result.kind === 'compared' ? shownAt(result.fingerprint, before, io.now()) : io.now();
@@ -824,9 +850,15 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
     // failed edit leaves the head unmarked and its next run opens the box again.
     const old = stale();
     if (old) untick(io, number, run.head_sha);
+    const text = old ? unticked(facts.body) : facts.body;
+    const cov = coverage(text);
     const st = status({
       result,
-      pull: old ? { ...facts.pull, approval: 'open' } : facts.pull,
+      pull: {
+        ...facts.pull,
+        ...(old ? { approval: 'open' as const } : {}),
+        ...(cov ? { coverage: cov } : {}),
+      },
       shown,
     });
     io.api('POST', `repos/${io.repo}/statuses/${run.head_sha}`, {

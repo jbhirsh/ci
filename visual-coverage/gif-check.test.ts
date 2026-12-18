@@ -2,11 +2,12 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { addedLines, checkPr, markersOf, removedLines, waiverOf } from './gif-check.ts';
+import { addedLines, checkPr, markersOf, openedBy, removedLines, waiverOf } from './gif-check.ts';
 
 describe('removedLines', () => {
-  it('takes the removed lines of a patch, never its headers or additions', () => {
-    expect(removedLines('@@ -1,2 +1 @@\n--- x\n-old\n+new\n context\n-animate-spin')).toEqual([
+  it('takes the removed lines of a patch, never its additions, and keeps a removed `--x` line', () => {
+    expect(removedLines('@@ -1,2 +1 @@\n---x: 1\n-old\n+new\n context\n-animate-spin')).toEqual([
+      '--x: 1',
       'old',
       'animate-spin',
     ]);
@@ -14,9 +15,10 @@ describe('removedLines', () => {
 });
 
 describe('addedLines', () => {
-  it('takes the added lines of a patch, never its headers or removals', () => {
-    expect(addedLines('@@ -1 +1,2 @@\n-old\n+new\n context\n+++ x\n+animate-spin')).toEqual([
+  it('takes the added lines of a patch, never its removals, and keeps an added `++x` line', () => {
+    expect(addedLines('@@ -1 +1,2 @@\n-old\n+new\n context\n+++x\n+animate-spin')).toEqual([
       'new',
+      '++x',
       'animate-spin',
     ]);
   });
@@ -60,8 +62,19 @@ describe('checkPr', () => {
     JSON.stringify({ gif: { scenarios: 'scripts/gif-scenarios' } }),
   );
   const files = (list: object[]) => list.map((f) => JSON.stringify(f)).join('\n');
-  const api = (list: object[], body: string) => (args: string[]) =>
-    args.some((a) => a.includes('/files')) ? files(list) : JSON.stringify({ body });
+  const api =
+    (list: object[], body: string, sources: Record<string, string> = {}) =>
+    (args: string[]) =>
+      args.some((a) => a.includes('/files'))
+        ? files(list)
+        : args.some((a) => a.includes('/contents/'))
+          ? (sources[
+              args
+                .find((a) => a.includes('/contents/'))!
+                .split('/contents/')[1]
+                .split('?')[0]
+            ] ?? '')
+          : JSON.stringify({ body, head: { sha: 'abc123' } });
 
   it('needs a scenario and its marker for motion in src', () => {
     const v = checkPr(
@@ -181,5 +194,94 @@ describe('checkPr, the files and the config', () => {
     ]);
     expect(run(root, [{ filename: 5, patch: '+animate-spin' }]).needs).toEqual([]);
     expect(run(root, [{ filename: 'src/A.tsx', patch: 5 }]).needs).toEqual([]);
+  });
+});
+
+describe('openedBy', () => {
+  const key = '/rules/:slug › dialog:Kingdom cards';
+  it('says a scenario opens a key when its source names the dialog and the route', () => {
+    const src =
+      "await page.goto('/rules/dominion'); await page.getByRole('dialog', { name: 'Kingdom cards' });";
+    expect(openedBy({ a: src }, [key])).toEqual({ a: [key] });
+  });
+  it('does not when the dialog is never named, or the route is not', () => {
+    expect(openedBy({ a: "goto('/rules/dominion')" }, [key])).toEqual({ a: [] });
+    expect(openedBy({ a: "name: 'Kingdom cards'; goto('/other')" }, [key])).toEqual({ a: [] });
+  });
+  it('reads a bare route by its static start, and the home page as /', () => {
+    expect(openedBy({ a: 'goto(`/poll/x`)' }, ['/poll/:id'])).toEqual({ a: ['/poll/:id'] });
+    expect(openedBy({ a: "goto('/')" }, ['/'])).toEqual({ a: ['/'] });
+    expect(openedBy({ a: 'nothing' }, ['/'])).toEqual({ a: [] });
+  });
+  it('takes the innermost pop-up name of a nested key', () => {
+    const k = '/g › dialog:A › menu:View';
+    expect(openedBy({ a: "'/g' 'View'" }, [k])).toEqual({ a: [k] });
+    expect(openedBy({ a: "'/g' 'A'" }, [k])).toEqual({ a: [] });
+  });
+});
+
+describe('checkPr with new keys', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'gifchk3-'));
+  mkdirSync(path.join(root, '.github'));
+  writeFileSync(
+    path.join(root, '.github/ci.json'),
+    JSON.stringify({ gif: { scenarios: 'scripts/gif-scenarios' } }),
+  );
+  const list = [{ filename: 'scripts/gif-scenarios/kingdom.ts', status: 'added', patch: '+x' }];
+  const make = (source: string) => (args: string[]) =>
+    args.some((a) => a.includes('/files'))
+      ? list.map((f) => JSON.stringify(f)).join('\n')
+      : args.some((a) => a.includes('scripts/gif-scenarios/kingdom.ts?ref=abc123'))
+        ? source
+        : JSON.stringify({ body: '<!-- pr-gif:kingdom -->', head: { sha: 'abc123' } });
+  const key = '/rules/:slug › dialog:Kingdom cards';
+  it('is met when the scenario names the key', () => {
+    expect(checkPr('o/r', 1, make("goto('/rules/x'); name: 'Kingdom cards'"), root, [key])).toEqual(
+      { needs: [`new: ${key}`], missing: [] },
+    );
+  });
+  it('says which key no scenario opens', () => {
+    expect(checkPr('o/r', 1, make("goto('/rules/x')"), root, [key]).missing).toEqual([
+      `no GIF scenario opens ${key}`,
+      'or add the box "- [ ] **You:** No GIF needed: <reason>" for the owner to tick',
+    ]);
+  });
+});
+
+describe('checkPr, lines that are not files', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'gifchk4-'));
+  mkdirSync(path.join(root, '.github'));
+  writeFileSync(
+    path.join(root, '.github/ci.json'),
+    JSON.stringify({ gif: { scenarios: 'scripts/gif-scenarios' } }),
+  );
+  const run = (lines: string[]) =>
+    checkPr(
+      'o/r',
+      1,
+      (args) =>
+        args.some((a) => a.includes('/files'))
+          ? lines.join('\n')
+          : JSON.stringify({ body: '', head: { sha: 'abc' } }),
+      root,
+    );
+
+  it('passes over text that is not JSON, and objects with no file name', () => {
+    expect(
+      run([
+        'not json',
+        '{"status":"modified"}',
+        'null',
+        '{"filename":"src/A.tsx","status":"modified","patch":"+animate-spin"}',
+      ]).needs,
+    ).toEqual(['motion added in src/A.tsx']);
+  });
+
+  it('does not count a removed scenario as one the PR adds', () => {
+    const v = run([
+      '{"filename":"src/A.tsx","status":"modified","patch":"+animate-spin"}',
+      '{"filename":"scripts/gif-scenarios/a.ts","status":"removed","patch":"-x"}',
+    ]);
+    expect(v.missing[0]).toBe('the PR adds or changes no GIF scenario');
   });
 });

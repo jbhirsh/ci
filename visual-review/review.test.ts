@@ -4,6 +4,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { enable } from '../dependabot-merge/enable.ts';
 import { PIXELS } from '../lib/pixels.ts';
+import { readMark } from './status.ts';
 import { testPng } from '../lib/test-pixels.ts';
 import { blocks, SECTION, uploadMarker } from '../describe/describe.ts';
 import { recordLine } from './record.ts';
@@ -58,6 +59,8 @@ const dispatched = (mockupIssue: number | null, sha = BASE) => ({
  * A fake GitHub: routes answer by "METHOD route", the shots each run's
  * artifact holds, and a record of what was posted.
  */
+const NOT_FOUND = new Error('gh: Not Found (HTTP 404)');
+
 function fake(
   o: {
     routes?: Record<string, unknown>;
@@ -111,6 +114,7 @@ function fake(
     [`GET repos/${REPO}/commits/${HEAD}/statuses?per_page=100&page=1`]: o.statuses ?? LOOKED,
     [`POST repos/${REPO}/statuses/${HEAD}`]: {},
     [`PATCH repos/${REPO}/pulls/5`]: {},
+    [`GET repos/${REPO}/pulls/5/files?per_page=100&page=1`]: [],
     ...o.routes,
   };
   const io: Io = {
@@ -119,6 +123,9 @@ function fake(
     api: (method, route, body) => {
       calls.push({ method, route, body });
       const key = `${method} ${route}`;
+      // an app with no exceptions file: any commit's is missing unless a test gives one
+      if (!(key in routes) && route.startsWith(`repos/${REPO}/contents/visual-coverage.json?ref=`))
+        throw NOT_FOUND;
       if (!(key in routes)) throw new Error(`unexpected ${key}`);
       return routes[key];
     },
@@ -483,6 +490,63 @@ describe('review', () => {
     expect(f.posted()?.state).toBe('failure');
     expect(f.posted()?.description).toMatch(/^1 screen changed: tick "Screens approved"/);
     expect(f.calls.some((c) => c.method === 'PATCH')).toBe(false);
+  });
+
+  describe('what the coverage check asks (ci#317)', () => {
+    const offered = (keys: string[]) =>
+      Buffer.from(JSON.stringify({ offered: keys.map((key) => ({ key, steps: [] })) }));
+    /** The head's shots offer a new screen the base's don't; `same` leaves the pictures alone. */
+    const crawl = (same: boolean) => ({
+      1: {
+        'shots/a.png': same ? testPng() : testPng(10, 10, 5),
+        'shots/b.png': testPng(),
+        'coverage/offered-a.json': offered(['/', '/new']),
+      },
+      2: {
+        'shots/a.png': testPng(),
+        'shots/b.png': testPng(),
+        'coverage/offered-a.json': offered(['/']),
+      },
+    });
+
+    it('fails a new screen with no GIF, though its screens are approved', () => {
+      const f = fake({ shots: crawl(false) });
+      review(PR, { s, io: f.io });
+      expect(f.posted()?.state).toBe('failure');
+      expect(f.posted()?.description).toMatch(/^new: \/new has no GIF/);
+      expect(f.posted()?.description).toMatch(/\[vr:[0-9a-f]{8}@\d+\]$/);
+    });
+
+    it('fails a PR with no changed screen too, marked so the head counts as looked at', () => {
+      const f = fake({ shots: crawl(true), prBody: 'Mine.' });
+      review(PR, { s, io: f.io });
+      expect(f.posted()?.state).toBe('failure');
+      expect(f.posted()?.description).toMatch(/^new: \/new has no GIF/);
+      expect(readMark(f.posted()?.description)).not.toBeNull();
+    });
+
+    it('passes once the owner ticked No GIF needed with a reason', () => {
+      const body = `${TICKED}\n- [x] **You:** No GIF needed: only the crawl found it`;
+      const f = fake({ shots: crawl(false), prBody: body, body });
+      review(PR, { s, io: f.io });
+      expect(f.posted()?.state).toBe('success');
+      expect(f.posted()?.description).toMatch(/^1 screen changed, approved; GIF in place/);
+    });
+
+    it("opens every owner box on a head's first result, not only the screens one", () => {
+      const ticked = `${TICKED}\n- [x] **You:** No GIF needed: old head`;
+      const f = fake({ shots: crawl(false), statuses: [], prBody: ticked, body: ticked });
+      review(PR, { s, io: f.io });
+      expect(f.posted()?.state).toBe('failure');
+      const patch = f.calls.find((c) => c.method === 'PATCH');
+      expect(patch?.body).toEqual({ body: ticked.replaceAll('[x]', '[ ]') });
+    });
+
+    it("asks nothing of a bot's PR", () => {
+      const f = fake({ shots: crawl(true), author: 'dependabot[bot]', typename: 'Bot' });
+      review(PR, { s, io: f.io });
+      expect(f.posted()?.description).toBe('No visual changes');
+    });
   });
 
   it("opens the box again on a head's first result: a tick there is the last head's", () => {

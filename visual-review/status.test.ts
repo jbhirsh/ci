@@ -302,3 +302,94 @@ describe('unticked', () => {
     expect(unticked('')).toBe('');
   });
 });
+
+describe('status, with what the coverage check asks', () => {
+  const need = { blocked: null, what: 'GIF in place', hash: 'c0ffee00' };
+  const blocked = (text: string) => ({ ...need, blocked: text });
+
+  it('is unchanged when the check asks nothing', () => {
+    expect(
+      status({ result: none, pull: pull({ coverage: undefined }), shown: 10 }).description,
+    ).toBe('No visual changes');
+  });
+
+  it('fails a PR that adds no screen change but lacks its GIF, marked with its own hash', () => {
+    const s = status({
+      result: none,
+      pull: pull({ coverage: blocked('new: /x has no GIF (no scenario)') }),
+      shown: 10,
+    });
+    expect(s).toEqual({
+      state: 'failure',
+      description: 'new: /x has no GIF (no scenario) [vr:c0ffee00@10]',
+    });
+  });
+
+  it('passes with the line saying what was approved, still marked', () => {
+    expect(status({ result: none, pull: pull({ coverage: need }), shown: 10 })).toEqual({
+      state: 'success',
+      description: 'GIF in place [vr:c0ffee00@10]',
+    });
+  });
+
+  it('asks for the screens tick first, then for the coverage one', () => {
+    const open = pull({ approval: 'open', coverage: blocked('x') });
+    expect(status({ result: changed, pull: open, shown: 10 }).description).toContain(
+      'tick "Screens approved"',
+    );
+    const ok = pull({ coverage: blocked('2 new exceptions: tick "New exceptions approved"') });
+    expect(status({ result: changed, pull: ok, shown: 10 })).toEqual({
+      state: 'failure',
+      description: '2 new exceptions: tick "New exceptions approved" [vr:abcdef12@10]',
+    });
+  });
+
+  it('passes both once both are approved, with the screens fingerprint in the mark', () => {
+    expect(status({ result: changed, pull: pull({ coverage: need }), shown: 10 })).toEqual({
+      state: 'success',
+      description: '3 screens changed, approved; GIF in place [vr:abcdef12@10]',
+    });
+  });
+
+  it('cuts a long failure to fit with its mark', () => {
+    const s = status({
+      result: none,
+      pull: pull({ coverage: blocked('x'.repeat(300)) }),
+      shown: 10,
+    });
+    expect(s.description.length).toBeLessThanOrEqual(MAX_DESCRIPTION);
+    expect(s.description.endsWith(' [vr:c0ffee00@10]')).toBe(true);
+    expect(s.description).toContain('…');
+  });
+
+  it('asks what the check asks of a PR whose run took no shots', () => {
+    expect(
+      status({ result: { kind: 'no-shots' }, pull: pull({ coverage: need }), shown: 10 }),
+    ).toEqual({ state: 'success', description: 'GIF in place [vr:c0ffee00@10]' });
+  });
+
+  it('asks nothing of a bot PR, which has no owner boxes', () => {
+    expect(
+      status({ result: none, pull: pull({ bot: true, coverage: blocked('x') }), shown: 10 }),
+    ).toEqual({ state: 'success', description: 'No visual changes' });
+  });
+});
+
+describe('unticked, every owner box', () => {
+  it('opens Screens approved, New exceptions approved and No GIF needed, and nothing else', () => {
+    const body = [
+      '- [x] **You:** Screens approved',
+      '- [X] **You:** New exceptions approved',
+      '- [x] **You:** No GIF needed: colour only',
+      '- [x] Screens review: link',
+    ].join('\n');
+    expect(unticked(body)).toBe(
+      [
+        '- [ ] **You:** Screens approved',
+        '- [ ] **You:** New exceptions approved',
+        '- [ ] **You:** No GIF needed: colour only',
+        '- [x] Screens review: link',
+      ].join('\n'),
+    );
+  });
+});
