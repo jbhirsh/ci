@@ -47,19 +47,23 @@ export function markersOf(body: string): string[] {
   ];
 }
 
-const WAIVER =
-  /^[ \t>]*(?:[-*+]|\d+[.)])[ \t]+\[([ xX])\][ \t]+(?:[*_]*you:[*_]*[ \t]*)?[*_]*no gif needed\b[*_]*:?[ \t]*(.*)$/im;
+/** The box's line: its `[x]` is group 1, its reason group 2. */
+function waiverPattern(): RegExp {
+  return /^[ \t>]*(?:[-*+]|\d+[.)])[ \t]+\[([ xX])\][ \t]+(?:[*_]*you:[*_]*[ \t]*)?[*_]*no gif needed\b[*_]*:?[ \t]*(.*)$/im;
+}
 
 /** The description's "No GIF needed" box: ticked or open, with its reason; a box in a comment or a code fence doesn't count. */
 export function waiverOf(body: string): GifFacts['waiver'] {
-  const m = WAIVER.exec(blanked(body));
+  const m = waiverPattern().exec(blanked(body));
   if (!m) return { state: 'absent' };
   const reason = m[2].replace(/[*_<>]/g, '').trim();
   return m[1] === ' ' ? { state: 'open', reason } : { state: 'ticked', reason };
 }
 
 /** The static start of a route pattern: `/rules/:slug` is `/rules/`. */
-const routeStart = (route: string): string => route.split(':')[0];
+function routeStart(route: string): string {
+  return route.split(':')[0];
+}
 
 /**
  * The new keys each scenario's source opens. A key with a pop-up is opened when the

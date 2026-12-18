@@ -121,8 +121,9 @@ export type Approval = 'ticked' | 'open' | 'missing';
  * A box line: a list item, `[ ]` or `[x]`, then "Screens approved", after the template's
  * `**You:**` if it has one. The box's own `[x]` is group 1.
  */
-const APPROVAL_BOX =
-  /^([ \t>]*(?:[-*+]|\d+[.)])[ \t]+\[)([ xX])(\][ \t]+(?:[*_]*you:[*_]*[ \t]*)?[*_]*screens approved\b)/gim;
+function approvalBox(): RegExp {
+  return /^([ \t>]*(?:[-*+]|\d+[.)])[ \t]+\[)([ xX])(\][ \t]+(?:[*_]*you:[*_]*[ \t]*)?[*_]*screens approved\b)/gim;
+}
 
 /**
  * The text with every HTML comment and code fence blanked out, each character
@@ -157,12 +158,13 @@ export function blanked(text: string) {
  * and No GIF needed (visual-coverage/gate.ts, gif-check.ts). The box's own
  * `[x]` is group 2.
  */
-const OWNER_BOX =
-  /^([ \t>]*(?:[-*+]|\d+[.)])[ \t]+\[)([ xX])(\][ \t]+(?:[*_]*you:[*_]*[ \t]*)?[*_]*(?:screens approved|new exceptions approved|no gif needed)\b)/gim;
+function ownerBox(): RegExp {
+  return /^([ \t>]*(?:[-*+]|\d+[.)])[ \t]+\[)([ xX])(\][ \t]+(?:[*_]*you:[*_]*[ \t]*)?[*_]*(?:screens approved|new exceptions approved|no gif needed)\b)/gim;
+}
 
 /** Where each Screens approved box's mark is, and whether it's ticked. */
 function boxes(body: string) {
-  return [...blanked(body).matchAll(APPROVAL_BOX)].map((m) => ({
+  return [...blanked(body).matchAll(approvalBox())].map((m) => ({
     at: m.index + m[1].length,
     ticked: m[2] !== ' ',
   }));
@@ -181,7 +183,7 @@ export function approvalOf(body: string | null | undefined): Approval {
 
 /** Where each owner box's mark is, and whether it's ticked. */
 function ownerBoxes(body: string) {
-  return [...blanked(body).matchAll(OWNER_BOX)].map((m) => ({
+  return [...blanked(body).matchAll(ownerBox())].map((m) => ({
     at: m.index + m[1].length,
     ticked: m[2] !== ' ',
   }));
@@ -203,7 +205,9 @@ export function unticked(body: string) {
 }
 
 /** How a failed status for want of main's shots of `base` begins. */
-const noReference = (base: string) => `Main has no screenshots of ${base.slice(0, 7)}:`;
+function noReference(base: string): string {
+  return `Main has no screenshots of ${base.slice(0, 7)}:`;
+}
 
 /**
  * Whether a `Visual changes` status waits on main's shots of the commit
@@ -222,7 +226,9 @@ export function waitsOnMain(st: { state: string; description: string } | null, s
 /**
  * "1 screen" or "3 screens".
  */
-const screens = (n: number) => `${n} screen${n === 1 ? '' : 's'}`;
+function screens(n: number): string {
+  return `${n} screen${n === 1 ? '' : 's'}`;
+}
 
 /**
  * The status for a head.
