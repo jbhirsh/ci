@@ -218,6 +218,8 @@ export const MEASURE = String.raw`(() => {
     return 0;
   };
   const tapOf = (el) => {
+    // where the control sits before it is scrolled into view: the answer is its reach around this box, whatever an inner scroller moves while probing
+    const at = el.getBoundingClientRect(), atX = at.left + win.scrollX, atY = at.top + win.scrollY;
     const back = scrollBack(el);
     // elementFromPoint answers only on screen, so bring the control into view, and put it back
     el.scrollIntoView({ block: 'center', inline: 'center' });
@@ -227,7 +229,7 @@ export const MEASURE = String.raw`(() => {
     // probes sit half a pixel inside each next pixel, so an edge at an exact pixel counts whole
     const reach = (dx, dy) => { let n = 0; while (n < 40 && hit(cx + dx * (r.width / 2 + n + 0.5), cy + dy * (r.height / 2 + n + 0.5))) n++; return n; };
     const l = reach(-1, 0), rt = reach(1, 0), u = reach(0, -1), d = reach(0, 1);
-    const out = { x: r.left + win.scrollX - l, y: r.top + win.scrollY - u, w: r.width + l + rt, h: r.height + u + d };
+    const out = { x: atX - l, y: atY - u, w: r.width + l + rt, h: r.height + u + d };
     back();
     return out;
   };
