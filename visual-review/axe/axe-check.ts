@@ -114,9 +114,9 @@ export function axeAfterEach(test: AxeTest): void {
     // built for was given: it gets its own allowance, on top of the test's
     info.setTimeout(info.timeout + KEYS_TIME);
     const stuck = await keyboardProblems(page);
-    if (stuck.length)
-      throw new Error(
-        `the keyboard walk found ${stuck.length} problem(s):\n${describeProblems(stuck)}`,
-      );
+    if (stuck.length) {
+      const list = describeProblems(stuck);
+      throw new Error(`the keyboard walk found ${stuck.length} problem(s):\n${list}`);
+    }
   });
 }
