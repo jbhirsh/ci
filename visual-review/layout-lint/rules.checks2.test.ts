@@ -56,6 +56,7 @@ describe('checksOf', () => {
       'Padding',
       'On screen',
       'Accessibility',
+      'Copy',
       'Motion length',
     ]);
     expect(Object.fromEntries(c.map((x) => [x.label, x.n]))).toEqual({
@@ -67,6 +68,7 @@ describe('checksOf', () => {
       Padding: 1,
       'On screen': 6,
       Accessibility: 0,
+      Copy: 2,
       'Motion length': 0,
     });
     for (const x of c) {
@@ -76,7 +78,7 @@ describe('checksOf', () => {
     expect(c[0].what).toBe(
       'Icons, labels and numbers are measured on their drawn pixels, not their box, and must sit within half a pixel of the middle of their button or row.',
     );
-    expect(checkCount(scr(items))).toBe(2 + 6 + 6 + 2 + 2 + 1 + 6);
+    expect(checkCount(scr(items))).toBe(2 + 6 + 6 + 2 + 2 + 1 + 6 + 2);
     expect(checkCount(scr([]))).toBe(0);
   });
   it('needs ink, centring and a container to count a centring check', () => {

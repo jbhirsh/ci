@@ -449,7 +449,7 @@ describe('checkCount, exactly', () => {
       item('i8', { group: 'h' }),
       item('i9', { group: 'h' }),
     ];
-    // 1 centred + 3x2 grouped + 3x2 stacked + 1 text + 1 control + 9 items on screen
-    expect(checkCount(screen(items))).toBe(1 + 6 + 6 + 1 + 1 + 9);
+    // 1 centred + 3x2 grouped + 3x2 stacked + 1 text + 1 control + 9 items on screen + 1 control read for its words
+    expect(checkCount(screen(items))).toBe(1 + 6 + 6 + 1 + 1 + 9 + 1);
   });
 });

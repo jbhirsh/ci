@@ -1,7 +1,7 @@
 // The copy lint (ci#317, step 9): what the words on a screen say, read from the items the capture
 // already measured. It is a short list of exact words that grows by a line when a case is found,
-// never a fuzzy match. A single clear verb (Save, Delete, Done) passes. Nothing in `rules.ts` calls
-// it until the step that enables it, so no screen is judged by it yet.
+// never a fuzzy match. A single clear verb (Save, Delete, Done) passes. `lint` in rules.ts runs it
+// on every screen, mock and build alike.
 
 import type { Finding, Item, Ok, Screen } from './types.ts';
 
