@@ -69,16 +69,19 @@ export function visualSpecs(root: string): string[] {
     .map((f) => path.relative(root, f));
 }
 
+/** A shared helper a visual spec opts into: the file an app holds, and the call a spec makes. */
+type Helper = { label: string; file: string; call: string; does: string };
+
 /**
- * @returns what to print; throws when a visual spec is not scanned
+ * @returns what to print; throws when a visual spec doesn't call the helper
  */
-export function wired(root: string): string[] {
+function checkWired(root: string, h: Helper): string[] {
   const specs = visualSpecs(root);
-  if (!specs.length) return ['axe: no visual specs; nothing to scan.'];
-  const held = filesUnder(root, (n) => n === 'axe-check.ts');
+  if (!specs.length) return [`${h.label}: no visual specs; nothing to scan.`];
+  const held = filesUnder(root, (n) => n === h.file);
   if (!held.length) {
     return [
-      `axe: ${specs.length} visual spec(s) and no axe-check.ts yet; the app's own PR adds and wires it.`,
+      `${h.label}: ${specs.length} visual spec(s) and no ${h.file} yet; the app's own PR adds and wires it.`,
     ];
   }
   // a copy that imports the keyboard walk from beside it fails every spec without it; one from before the
@@ -94,12 +97,30 @@ export function wired(root: string): string[] {
     );
   }
   const bare = specs.filter(
-    (s) => !code(readFileSync(path.join(root, s), 'utf8')).includes('axeAfterEach('),
+    (s) => !code(readFileSync(path.join(root, s), 'utf8')).includes(`${h.call}(`),
   );
   if (bare.length) {
     throw new Error(
-      `${bare.join(', ')} take screenshots but never call axeAfterEach(test): add it at the top of the spec, so every state it shoots is scanned`,
+      `${bare.join(', ')} take screenshots but never call ${h.call}(test): add it at the top of the spec, so every state it shoots is ${h.does}`,
     );
   }
-  return [`axe: ${specs.length} visual spec(s), all scanned (${specs.join(', ')}).`];
+  return [`${h.label}: ${specs.length} visual spec(s), all ${h.does} (${specs.join(', ')}).`];
 }
+
+/** The axe scan's wiring: every visual spec calls `axeAfterEach(test)`. */
+export const wired = (root: string): string[] =>
+  checkWired(root, {
+    label: 'axe',
+    file: 'axe-check.ts',
+    call: 'axeAfterEach',
+    does: 'scanned',
+  });
+
+/** The reduced-motion check's wiring (ci#317, step 7): every visual spec calls `motionAfterEach(test)`. */
+export const motionWired = (root: string): string[] =>
+  checkWired(root, {
+    label: 'motion',
+    file: 'motion-check.ts',
+    call: 'motionAfterEach',
+    does: 'checked',
+  });

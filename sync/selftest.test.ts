@@ -13,7 +13,7 @@ const app = (files: Record<string, string>) => {
 };
 
 describe("this repo's manifest", () => {
-  it('loads, and holds these thirty files, in order', () => {
+  it('loads, and holds these thirty-two files, in order', () => {
     expect(loadManifest().files.map((f) => f.path)).toEqual([
       '.github/pull_request_template.md',
       '.github/ISSUE_TEMPLATE/feature.md',
@@ -40,6 +40,8 @@ describe("this repo's manifest", () => {
       'tests/visual/axe-check.ts',
       'e2e/keys-check.ts',
       'tests/visual/keys-check.ts',
+      'e2e/motion-check.ts',
+      'tests/visual/motion-check.ts',
     ]);
   });
 });
