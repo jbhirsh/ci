@@ -213,9 +213,8 @@ description: 'error' }`.
   never by a check of their own: it fails with what is missing until the box is ticked, and every
   owner box (Screens approved, New exceptions approved, No GIF needed) is opened again by a new
   head. The hook refuses an agent's tick of any of them. A bot's PR has none of these boxes.
-- **The job summary** still prints both reports. The coverage report fails the visual job once
-  `ENFORCING` in `visual-coverage/cli.ts` is switched on, for every app at once; the GIF step in the
-  summary never fails it.
+- **The job summary** still prints both reports. The coverage report fails the visual job on a finding, for every
+  app at once; the GIF step in the summary never fails it.
 
 Run the report by hand from an app's checkout with
 `node <ci clone>/visual-coverage/cli.ts report visual-shots`.

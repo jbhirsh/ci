@@ -12,8 +12,8 @@ description: >-
   the owner's ticked "No GIF needed" box. It runs from the app's checkout
   and reads only data (the sidecars, the PR's files and description through
   the API with the Actions token); it runs none of the PR's code. It
-  reports without failing the job until ENFORCING, in cli.ts, is switched on in
-  this repo, for every app at once.
+  fails the job on a screen or pop-up with no shot, for every app at once (the GIF
+  step only reports: `Visual changes` holds the requirement).
 
 inputs:
   github-token:

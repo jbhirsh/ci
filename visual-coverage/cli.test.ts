@@ -78,15 +78,14 @@ describe('readFacts', () => {
 });
 
 describe('main', () => {
-  it('reports the unshot key, and fails only when enforcing', () => {
+  it('reports the unshot key and fails on it', () => {
     const { dir } = folder();
     const out: string[] = [];
-    expect(main(['report', dir], (s) => out.push(s))).toBe(0);
+    expect(main(['report', dir], (s) => out.push(s))).toBe(1);
     expect(out.join('\n')).toContain(
       '✗ unshot: / › dialog:Add (reached by clicking Add) has no shot',
     );
     expect(out.join('\n')).toContain('Shot, but not found by the crawl (fine): /err');
-    expect(main(['report', dir, '--enforce'], () => {})).toBe(1);
   });
 
   it('is clean with an exception CI could not shoot, and writes json when asked', () => {
@@ -98,9 +97,7 @@ describe('main', () => {
       exceptions: { exceptions: { '/ › dialog:Add': 'the browser prompt' } },
     });
     const json = path.join(dir, 'out.json');
-    expect(
-      main(['report', dir, '--exceptions', exceptions, '--enforce', '--json', json], () => {}),
-    ).toBe(0);
+    expect(main(['report', dir, '--exceptions', exceptions, '--json', json], () => {})).toBe(0);
     expect(JSON.parse(readFileSync(json, 'utf8')).exceptionCount).toBe(1);
   });
 
@@ -120,7 +117,9 @@ describe('main', () => {
         : JSON.stringify({ body: null });
     const quiet: string[] = [];
     expect(main(['gif', 'o/r', '5', '--enforce'], (s) => quiet.push(s), none)).toBe(0);
-    expect(quiet[0]).toBe('PR GIFs needed: no (no new screen and no motion added).');
+    expect(quiet[0]).toBe(
+      'PR GIFs needed: no (no motion added; new screens are held by Visual changes).',
+    );
   });
 
   it('prints usage for anything else', () => {
