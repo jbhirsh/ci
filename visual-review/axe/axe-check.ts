@@ -1,6 +1,5 @@
-// The app's accessibility scan in real WebKit (ci#317). Each web app holds a copy of this one file in
-// its test folder (the app's own PR adds it; a later ci PR lists it in sync/manifest.json so the sync keeps
-// the copies equal): edit it here, never there. It runs axe-core's whole rule set (the WCAG
+// The app's accessibility scan in real WebKit (ci#317). jbhirsh/ci's sync puts this one file into
+// each web app's test folder (sync/manifest.json): edit it here, never there. It runs axe-core's whole rule set (the WCAG
 // A and AA rules and axe's best-practice rules, plus `target-size`, WCAG 2.5.8's 24px floor, which axe
 // leaves off unless it is named) on the page a visual test ends on, so every state the
 // visual run already opens is scanned in its own theme and viewport, and fails that test with every
