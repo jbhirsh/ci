@@ -5,6 +5,7 @@
 // so the owner sees every exception. Limits: centring 0.5px, every other measure 1px.
 
 import type { Box, Dir, Finding, Item, Ok, Rule, Screen, Stress } from './types.ts';
+import { copyFindings } from './copy.ts';
 import { numberFindings, textColumn } from './numbers.ts';
 import { motionLengths } from './motion.ts';
 
@@ -1236,6 +1237,7 @@ export function lint(
     ...componentNames(all),
     ...axeFindings(all, side),
     ...numberFindings(screen),
+    ...copyFindings(screen),
     ...motionLengths(all),
   ];
   return side === 'mock' ? found.map((f) => ({ ...f, side })) : found;
@@ -2107,6 +2109,12 @@ export function checksOf(screen: Screen, region?: Box, only?: string): Check[] {
       steps: STEPS['Accessibility'],
       what: "axe-core's WCAG A and AA rules and its best-practice rules run on the real page in WebKit; each element a rule fails on is a finding.",
       n: screen.axe ? 1 : 0,
+    },
+    {
+      label: 'Copy',
+      steps: STEPS['Copy'],
+      what: 'Buttons say what they do in a few words, spellings are American, and an error says what to do next.',
+      n: items.filter((i) => i.kind === 'control' || i.alert).length,
     },
     {
       label: 'Motion length',

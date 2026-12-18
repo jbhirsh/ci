@@ -275,6 +275,6 @@ describe('checkCount', () => {
   it('counts each item once for the screen edge, and the rest by rule', () => {
     expect(checkCount(screen([]))).toBe(0);
     const btn = item('b', { kind: 'control', font: { size: 14, weight: 400, family: 'x' } });
-    expect(checkCount(screen([btn]))).toBe(3);
+    expect(checkCount(screen([btn]))).toBe(4);
   });
 });
