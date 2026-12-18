@@ -98,6 +98,14 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
     expect(await found(row(8), 'gap-scale')).toEqual([]);
   });
 
+  it('gap scale: pieces placed by coordinates are not spaced by choice', async () => {
+    const layer = (top: number) =>
+      `<div style="position:relative;height:100px;margin:16px"><span style="position:absolute;top:0;left:0">One</span><span style="position:absolute;top:${top}px;left:0">Two</span></div>`;
+    expect(await found(layer(33), 'gap-scale')).toEqual([]);
+    const flow = `<div style="margin:16px"><div style="height:20px">One</div><div style="height:20px;margin-top:10px">Two</div></div>`;
+    expect(await found(flow, 'gap-scale')).toHaveLength(1);
+  });
+
   it('gap scale: free space a layout spreads is not a spacing choice', async () => {
     const row = (style: string, second = '') =>
       `<div style="display:flex;margin:16px;${style}"><span>Left</span><span ${second}>Right</span></div>`;
@@ -127,6 +135,13 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
     expect(
       await found('<div style="height:44px;background:#222;margin-top:16px"></div>', 'gutter'),
     ).toEqual([]);
+  });
+
+  it('gutter: a quiet icon button is its icon, which sits on the gutter, while a filled one is its box', async () => {
+    const button = (style: string) =>
+      `<div style="display:flex;justify-content:flex-end;margin-top:16px"><button aria-label="View" style="margin-right:6px;width:34px;height:34px;border:0;${style}"><svg width="20" height="20"><circle cx="10" cy="10" r="8" fill="#fff"/></svg></button></div>`;
+    expect(await found(button('background:transparent'), 'gutter')).toEqual([]);
+    expect(await found(button('background:#222'), 'gutter')).toHaveLength(1);
   });
 
   it('gutter: nothing is judged on a desktop width', async () => {

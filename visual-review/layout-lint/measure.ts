@@ -522,6 +522,7 @@ export const MEASURE = String.raw`(() => {
         }
       }
       if (/^inline$/.test(cs.display)) it.inline = true;
+      if (/^(absolute|fixed)$/.test(cs.position)) it.positioned = true;
       if (parent) {
         it.parent = idOf(parent);
         const sp = spreadOf(parent);
