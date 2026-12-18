@@ -17,6 +17,14 @@ describe('flatShare', () => {
     expect(flatShare(picture(100, 100))).toBe(1);
     expect(flatShare(picture(100, 100, dots(2500)))).toBe(0.75);
   });
+  it('reads a photograph, where almost every pixel is its own colour', () => {
+    // 400 x 400 = 160,000 pixels with 160,000 different colours: a spread of that many arguments overflows the stack
+    const photo = picture(400, 400, (img) => {
+      for (let i = 0; i < 160000; i++) img.data.set([i & 255, (i >> 8) & 255, i >> 16, 255], i * 4);
+    });
+    expect(flatShare(photo)).toBe(1 / 160000);
+    expect(() => mustShowSomething(photo, 'build')).not.toThrow();
+  });
   it('does not judge bytes that are not a PNG', () => {
     expect(flatShare(Buffer.from('png'))).toBeNull();
   });
