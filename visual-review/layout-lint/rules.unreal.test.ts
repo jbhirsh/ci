@@ -147,7 +147,7 @@ describe('the module as it loads', () => {
       Readable: 3,
       'On screen': 2,
       'Text size and zoom': 3,
-      Accessibility: 3,
+      Accessibility: 4,
       Copy: 3,
       Spacing: 3,
       'Motion length': 3,

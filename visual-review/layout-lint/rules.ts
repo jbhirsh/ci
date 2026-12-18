@@ -1136,6 +1136,38 @@ function longNames(screen: Screen): Finding[] {
     }));
 }
 
+/** The home indicator's height on the newest iPhones: a bar pinned to the bottom edge keeps its controls above it. */
+const HOME_INDICATOR = 34;
+
+/**
+ * A bar pinned to the bottom edge of a phone screen reserves the home indicator's space (ci#317, DESIGN.md:
+ * 34px from the frame's edge). WebKit reports the safe-area inset as 0, so the bar is read for whether its own
+ * style asks for it (`env(safe-area-inset-bottom)`): one that does not puts its controls under the indicator
+ * on a real phone. Only a phone screen has an indicator; a mock is main's snapshot, so a bar outside the
+ * feature's regions is main's own and a warning.
+ */
+export function barFindings(screen: Screen, side: 'mock' | 'build'): Finding[] {
+  if ((screen.viewport ?? screen.width) > PHONE_MAX) return [];
+  const first = screen.items[0];
+  return (screen.bars ?? []).flatMap((b) => {
+    if (b.clear) return [];
+    const mine =
+      side === 'build' ||
+      !screen.features?.length ||
+      screen.features.some((f) => overlapShare(b.box, f.box) >= 0.5);
+    return [
+      {
+        rule: 'safearea' as const,
+        severity: mine ? ('fix' as const) : ('warning' as const),
+        item: first?.id ?? 'bar',
+        title: `A bar at the bottom edge leaves no room for the home indicator (${HOME_INDICATOR}px)${mine ? '' : ", main's own, outside the feature"}`,
+        measured: `its style never uses env(safe-area-inset-bottom)`,
+        at: b.box,
+      },
+    ];
+  });
+}
+
 /**
  * What axe-core found on the page (ci#317), one finding for each element. A mock is a frozen
  * snapshot of main, so a finding outside the feature's regions is main's own: a warning that
@@ -1239,6 +1271,7 @@ export function lint(
     ...numberFindings(screen),
     ...copyFindings(screen),
     ...motionLengths(all),
+    ...barFindings(all, side),
   ];
   return side === 'mock' ? found.map((f) => ({ ...f, side })) : found;
 }
@@ -1965,6 +1998,7 @@ export const CHECK_OF: Record<string, string> = {
   'matches-mock': 'Matches the mock',
   'mock-edit': 'Matches the mock',
   axe: 'Accessibility',
+  safearea: 'Accessibility',
   stress: 'Text size and zoom',
   copy: 'Copy',
   'edge-contrast': 'Readable',
@@ -2025,6 +2059,7 @@ export const STEPS: Record<string, string[]> = {
   Accessibility: [
     "Run axe-core's WCAG A and AA rules and its best-practice rules in WebKit",
     'Each element a rule fails on is one finding',
+    "A bar pinned to the bottom of a phone screen reserves the home indicator's space",
     "On a mock only the feature's own regions fail",
   ],
   Spacing: [
@@ -2109,7 +2144,7 @@ export function checksOf(screen: Screen, region?: Box, only?: string): Check[] {
       label: 'Accessibility',
       steps: STEPS['Accessibility'],
       what: "axe-core's WCAG A and AA rules and its best-practice rules run on the real page in WebKit; each element a rule fails on is a finding.",
-      n: screen.axe ? 1 : 0,
+      n: (screen.axe ? 1 : 0) + (screen.bars?.length ?? 0),
     },
     {
       label: 'Copy',

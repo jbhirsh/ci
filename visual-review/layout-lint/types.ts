@@ -29,6 +29,7 @@ export type Rule =
   | 'long-name'
   | 'components'
   | 'axe'
+  | 'safearea'
   | 'stress'
   | 'copy'
   | 'edge-contrast'
@@ -195,6 +196,8 @@ export type Screen = {
   axe?: AxeHit[];
   /** the lengths of the transitions and animations the page declares (ci#317, step 7) */
   motion?: MotionHit[];
+  /** the bars pinned to the bottom edge, and whether each one reserves the home indicator's space */
+  bars?: { box: Box; clear: boolean }[];
 };
 
 /** A fix fails the lint; a warning is only said (it never fails); a deliberate difference is an override the owner must have approved. */
