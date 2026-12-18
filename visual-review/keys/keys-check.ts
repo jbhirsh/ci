@@ -35,6 +35,9 @@ const MODAL = `(() => {
   return open.at(-1) ?? null;
 })()`;
 
+/** Resolves after the next frame and the timers already waiting: a yield to the page's own turn, never a chosen delay. */
+const SETTLED = `new Promise((done) => requestAnimationFrame(() => setTimeout(done, 0)))`;
+
 /** True once the modal the walk pressed Escape on is gone from the page, or has no size left. */
 const GONE = `(() => {
   const m = window.__keysModal;
@@ -253,6 +256,8 @@ export async function keyboardProblems(page: Page): Promise<KeyProblem[]> {
   const stops = expectedCount * 2 + 20;
   for (let i = 0; i < stops; i++) {
     await page.keyboard.press('Tab');
+    // a page that takes focus back after a frame or a timer (a trap, a widget that restores focus) has done so before the stop is read
+    await page.evaluate(SETTLED);
     const step = await page.evaluate<Step>(STEP);
     if (pending && step.off) {
       judge(pending, step.off);
