@@ -31,16 +31,18 @@ runs:
     - name: Coverage report
       shell: bash
       run: |
+        status=0
         {
           echo '### Visual coverage'
           echo '<pre>'
           node "$GITHUB_ACTION_PATH/../visual-shots/shots.ts" collect "$RUNNER_TEMP/coverage-shots" >&2
-          node "$GITHUB_ACTION_PATH/cli.ts" report "$RUNNER_TEMP/coverage-shots" --exceptions visual-coverage.json | tee /dev/stderr | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g'
+          node "$GITHUB_ACTION_PATH/cli.ts" report "$RUNNER_TEMP/coverage-shots" --exceptions visual-coverage.json | tee /dev/stderr | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' || status=$?
           echo '</pre>'
         } >> "$GITHUB_STEP_SUMMARY"
+        exit "$status"
 
     - name: GIFs for new features
-      if: github.event_name == 'pull_request'
+      if: always() && github.event_name == 'pull_request'
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.github-token }}
