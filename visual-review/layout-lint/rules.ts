@@ -6,6 +6,7 @@
 
 import type { Box, Dir, Finding, Item, Ok, Rule, Screen, Stress } from './types.ts';
 import { numberFindings } from './numbers.ts';
+import { motionLengths } from './motion.ts';
 
 export const CENTRE_LIMIT = 0.5;
 /** The limit for a control that stacks an icon and its words. */
@@ -1231,6 +1232,7 @@ export function lint(
     ...componentNames(all),
     ...axeFindings(all, side),
     ...numberFindings(screen),
+    ...motionLengths(all),
   ];
   return side === 'mock' ? found.map((f) => ({ ...f, side })) : found;
 }
@@ -1936,6 +1938,7 @@ export const CHECK_OF: Record<string, string> = {
   'body-size': 'Text sizes',
   'gap-scale': 'Spacing',
   gutter: 'Spacing',
+  motion: 'Motion length',
 };
 
 export const STEPS: Record<string, string[]> = {
@@ -1994,6 +1997,11 @@ export const STEPS: Record<string, string[]> = {
     'Read the words of every button, message and label',
     'A button names its action in a few words, and no spelling is British',
     'An error says what to do next',
+  ],
+  'Motion length': [
+    'Read how long every transition and animation on the screen runs',
+    'Each should run between 150 and 250ms',
+    'A length outside that is a warning, never a failure',
   ],
   'Matches the mock': [
     'Place: where it sits',
@@ -2063,6 +2071,12 @@ export function checksOf(screen: Screen, region?: Box, only?: string): Check[] {
       steps: STEPS['Accessibility'],
       what: "axe-core's WCAG A and AA rules and its best-practice rules run on the real page in WebKit; each element a rule fails on is a finding.",
       n: screen.axe ? 1 : 0,
+    },
+    {
+      label: 'Motion length',
+      steps: STEPS['Motion length'],
+      what: 'Transitions and animations run between 150 and 250ms; a different length is a warning, since it reads as a flicker or a wait.',
+      n: screen.motion ? 1 : 0,
     },
   ];
 }

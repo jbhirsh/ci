@@ -35,7 +35,8 @@ export type Rule =
   | 'line-length'
   | 'body-size'
   | 'gap-scale'
-  | 'gutter';
+  | 'gutter'
+  | 'motion';
 
 /** A deliberate difference an author marked in the code, `data-lint-ok="rule: reason"`. */
 export type Ok = { rule: Rule; reason: string };
@@ -151,6 +152,15 @@ export type AxeHit = {
   box: Box;
 };
 
+/** A transition or animation the page declares, read before the lint calms it: how long it runs, and where its element sits. */
+export type MotionHit = {
+  target: string;
+  /** "transition of opacity", "animation spin" */
+  what: string;
+  ms: number;
+  box: Box;
+};
+
 /** A screen measured under a harder condition (text at 200%, a 320px width, WCAG 1.4.12 spacing). */
 export type Stress = { condition: string; build: Screen; mock?: Screen };
 
@@ -170,6 +180,8 @@ export type Screen = {
   features?: { name: string; box: Box }[];
   /** what axe-core found on the page (the real-browser accessibility scan, ci#317) */
   axe?: AxeHit[];
+  /** the lengths of the transitions and animations the page declares (ci#317, step 7) */
+  motion?: MotionHit[];
 };
 
 /** A fix fails the lint; a warning is only said (it never fails); a deliberate difference is an override the owner must have approved. */
