@@ -102,6 +102,19 @@ describe.skipIf(!hasBrowser)('motionProblems, in a real browser', () => {
     expect(await check(shell('<div class="s"></div>', css))).toHaveLength(1);
   });
 
+  it('finds a moving svg, which has no layout box of its own, and not one with no size', async () => {
+    const css = `${SPIN}.v{animation:spin 1s linear infinite}`;
+    const drawn =
+      '<svg class="v" width="20" height="20" aria-label="Busy"><circle cx="10" cy="10" r="8"/></svg>';
+    const flat = '<svg class="v" width="0" height="0" aria-label="Flat"></svg>';
+    expect((await check(shell(drawn + flat, css))).map((f) => f.where)).toEqual(['svg "Busy"']);
+  });
+
+  it('ignores an empty box however far it has turned, as a spin makes it drawn part of each turn', async () => {
+    const css = `@keyframes quarter{from{transform:rotate(45deg)}to{transform:rotate(45deg)}}.e{animation:quarter 1s linear infinite}`;
+    expect(await check(shell('<div class="e"></div>', css))).toEqual([]);
+  });
+
   it('ignores motion nobody can see: hidden, display none or empty', async () => {
     const css = `${SPIN}.a{width:20px;height:20px;animation:spin 1s linear infinite;visibility:hidden}.b{display:none;animation:spin 1s linear infinite}.c{animation:spin 1s linear infinite}`;
     expect(
