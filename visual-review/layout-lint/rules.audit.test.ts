@@ -1,0 +1,64 @@
+// Every rule has a real page that it flags and a real page it leaves alone (ci#317, step 10). A rule
+// added to `CHECK_OF` with no proof listed here fails this test, naming the rule: write its bad and
+// good page in the file it names (or `rules.proofs.real.test.ts`) and list it below.
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { CHECK_OF } from './rules.ts';
+
+const here = (f: string) => new URL(f, import.meta.url);
+const PAGES = 'rules.pages.test.ts';
+const PROOFS = 'rules.proofs.real.test.ts';
+const NUMBERS = 'numbers.real.test.ts';
+
+/** Where each rule's real-page proof is. */
+const PROOF_OF: Record<string, string> = {
+  centred: PAGES,
+  aligned: PAGES,
+  'same-edges': PAGES,
+  'between-neighbours': PAGES,
+  'label-field': PAGES,
+  'same-size': PAGES,
+  'same-gaps': PAGES,
+  'icon-size': PAGES,
+  'text-sizes': PAGES,
+  'tap-area': PAGES,
+  'big-control': PAGES,
+  'on-screen': PAGES,
+  padded: PAGES,
+  'text-clipped': PAGES,
+  'hidden-part': PAGES,
+  buried: PAGES,
+  contrast: PAGES,
+  overlapping: PAGES,
+  alike: PROOFS,
+  'placed-alike': PROOFS,
+  stress: PROOFS,
+  'mock-edit': PROOFS,
+  copy: 'copy.real.test.ts',
+  'long-name': 'measure.real.test.ts',
+  components: 'measure.real.test.ts',
+  'matches-mock': 'page.real.test.ts',
+  axe: 'capture.axe.test.ts',
+  motion: 'capture.motion.test.ts',
+  'edge-contrast': NUMBERS,
+  'line-length': NUMBERS,
+  'body-size': NUMBERS,
+  'gap-scale': NUMBERS,
+  gutter: NUMBERS,
+  'row-align': NUMBERS,
+  'wrapped-button': NUMBERS,
+  'wrapped-text': NUMBERS,
+  'text-column': NUMBERS,
+};
+
+describe('every rule has a real page that proves it', () => {
+  it.each(Object.keys(CHECK_OF))('%s names a proof file that exists', (rule) => {
+    expect(PROOF_OF[rule], `${rule} has no proof listed in rules.audit.test.ts`).toBeDefined();
+    expect(() => readFileSync(here(PROOF_OF[rule]))).not.toThrow();
+  });
+
+  it.each(Object.entries(PROOF_OF))('the file for %s mentions it by name', (rule, file) => {
+    const text = readFileSync(here(file), 'utf8');
+    expect(text.toLowerCase()).toContain(rule);
+  });
+});
