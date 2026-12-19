@@ -4,6 +4,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { enable } from '../dependabot-merge/enable.ts';
 import { PIXELS } from '../lib/pixels.ts';
+import { readMark } from './status.ts';
 import { testPng } from '../lib/test-pixels.ts';
 import { blocks, SECTION, uploadMarker } from '../describe/describe.ts';
 import { recordLine } from './record.ts';
@@ -58,6 +59,8 @@ const dispatched = (mockupIssue: number | null, sha = BASE) => ({
  * A fake GitHub: routes answer by "METHOD route", the shots each run's
  * artifact holds, and a record of what was posted.
  */
+const NOT_FOUND = new Error('gh: Not Found (HTTP 404)');
+
 function fake(
   o: {
     routes?: Record<string, unknown>;
@@ -111,6 +114,7 @@ function fake(
     [`GET repos/${REPO}/commits/${HEAD}/statuses?per_page=100&page=1`]: o.statuses ?? LOOKED,
     [`POST repos/${REPO}/statuses/${HEAD}`]: {},
     [`PATCH repos/${REPO}/pulls/5`]: {},
+    [`GET repos/${REPO}/pulls/5/files?per_page=100&page=1`]: [],
     ...o.routes,
   };
   const io: Io = {
@@ -119,6 +123,9 @@ function fake(
     api: (method, route, body) => {
       calls.push({ method, route, body });
       const key = `${method} ${route}`;
+      // an app with no exceptions file: any commit's is missing unless a test gives one
+      if (!(key in routes) && route.startsWith(`repos/${REPO}/contents/visual-coverage.json?ref=`))
+        throw NOT_FOUND;
       if (!(key in routes)) throw new Error(`unexpected ${key}`);
       return routes[key];
     },
@@ -209,6 +216,9 @@ describe('review', () => {
     });
     expect(handoff.record.fingerprint).toMatch(/^[0-9a-f]{8}$/);
     expect(files.map((x) => x.name)).toEqual(handoff.pictures);
+    // The before picture is main's shot and the after picture the PR's.
+    expect(files.some((x) => x.bytes.equals(testPng()))).toBe(true);
+    expect(files.some((x) => x.bytes.equals(testPng(10, 10, 5)))).toBe(true);
     expect(handoff.section).toContain('Visual changes: 1 screen changed');
     // Each picture by its local path, for attach to swap for its link.
     for (const p of handoff.pictures) expect(handoff.section).toContain(`src="./${p}"`);
@@ -234,8 +244,10 @@ describe('review', () => {
       const png = PIXELS.read(bytes);
       return [png.width, png.height];
     });
-    expect(sizes).toContainEqual([642, 210]);
-    expect(sizes).toContainEqual([160, 80]);
+    expect(sizes).toEqual([
+      [642, 210],
+      [160, 80],
+    ]);
     expect(f.handoffs[0].handoff.section).toContain('<!-- describe-part:fold:open -->');
     expect(f.handoffs[0].handoff.section).toContain('| Where | Zoom: before, after, diff |');
   });
@@ -250,6 +262,7 @@ describe('review', () => {
     const { handoff, files } = f.handoffs[0];
     expect(files).toEqual([]);
     expect(handoff.pictures).toEqual([]);
+    expect(handoff.legacy).toEqual([]);
     expect(handoff.assets).toEqual(record.assets);
     expect(handoff.record).toEqual({ ...record, assets: undefined, run: 1 });
     expect(handoff.section).toContain('https://github.com/user-attachments/assets/0000aaaa-1111');
@@ -268,6 +281,7 @@ describe('review', () => {
       const f = fake({ body: recorded({ ...record, ...other }) });
       review(PR, { s, io: f.io });
       expect(f.handoffs[0].handoff.pictures).toHaveLength(3);
+      expect(f.handoffs[0].handoff.legacy).toEqual([]);
     }
   });
 
@@ -476,6 +490,63 @@ describe('review', () => {
     expect(f.posted()?.state).toBe('failure');
     expect(f.posted()?.description).toMatch(/^1 screen changed: tick "Screens approved"/);
     expect(f.calls.some((c) => c.method === 'PATCH')).toBe(false);
+  });
+
+  describe('what the coverage check asks (ci#317)', () => {
+    const offered = (keys: string[]) =>
+      Buffer.from(JSON.stringify({ offered: keys.map((key) => ({ key, steps: [] })) }));
+    /** The head's shots offer a new screen the base's don't; `same` leaves the pictures alone. */
+    const crawl = (same: boolean) => ({
+      1: {
+        'shots/a.png': same ? testPng() : testPng(10, 10, 5),
+        'shots/b.png': testPng(),
+        'coverage/offered-a.json': offered(['/', '/new']),
+      },
+      2: {
+        'shots/a.png': testPng(),
+        'shots/b.png': testPng(),
+        'coverage/offered-a.json': offered(['/']),
+      },
+    });
+
+    it('fails a new screen with no GIF, though its screens are approved', () => {
+      const f = fake({ shots: crawl(false) });
+      review(PR, { s, io: f.io });
+      expect(f.posted()?.state).toBe('failure');
+      expect(f.posted()?.description).toMatch(/^new: \/new has no GIF/);
+      expect(f.posted()?.description).toMatch(/\[vr:[0-9a-f]{8}@\d+\]$/);
+    });
+
+    it('fails a PR with no changed screen too, marked so the head counts as looked at', () => {
+      const f = fake({ shots: crawl(true), prBody: 'Mine.' });
+      review(PR, { s, io: f.io });
+      expect(f.posted()?.state).toBe('failure');
+      expect(f.posted()?.description).toMatch(/^new: \/new has no GIF/);
+      expect(readMark(f.posted()?.description)).not.toBeNull();
+    });
+
+    it('passes once the owner ticked No GIF needed with a reason', () => {
+      const body = `${TICKED}\n- [x] **You:** No GIF needed: only the crawl found it`;
+      const f = fake({ shots: crawl(false), prBody: body, body });
+      review(PR, { s, io: f.io });
+      expect(f.posted()?.state).toBe('success');
+      expect(f.posted()?.description).toMatch(/^1 screen changed, approved; GIF in place/);
+    });
+
+    it("opens every owner box on a head's first result, not only the screens one", () => {
+      const ticked = `${TICKED}\n- [x] **You:** No GIF needed: old head`;
+      const f = fake({ shots: crawl(false), statuses: [], prBody: ticked, body: ticked });
+      review(PR, { s, io: f.io });
+      expect(f.posted()?.state).toBe('failure');
+      const patch = f.calls.find((c) => c.method === 'PATCH');
+      expect(patch?.body).toEqual({ body: ticked.replaceAll('[x]', '[ ]') });
+    });
+
+    it("asks nothing of a bot's PR", () => {
+      const f = fake({ shots: crawl(true), author: 'dependabot[bot]', typename: 'Bot' });
+      review(PR, { s, io: f.io });
+      expect(f.posted()?.description).toBe('No visual changes');
+    });
   });
 
   it("opens the box again on a head's first result: a tick there is the last head's", () => {
@@ -716,6 +787,8 @@ describe('review', () => {
     expect(handoff.record).toMatchObject({ sha: HEAD });
     expect(handoff.assets).toEqual(['0001aaaa-1111']);
     expect(handoff.pictures).toEqual([]);
+    expect(handoff.legacy).toEqual([]);
+    expect(f.handoffs[0].files).toEqual([]);
   });
 
   it('says so when the screenshot run failed, and writes nothing where no table was ever there', () => {
@@ -873,6 +946,116 @@ describe('review', () => {
     expect(f.handoffs).toHaveLength(1);
   });
 
+  it('posts "waiting" once when main\'s run is still going on the second look', () => {
+    const route = `GET repos/${REPO}/actions/workflows/visual.yml/runs?event=push&branch=main&head_sha=${BASE}&per_page=10`;
+    const f = fake({ routes: { [route]: { workflow_runs: [{ id: 2, status: 'in_progress' }] } } });
+    review(PR, { s, io: f.io });
+    const posts = f.calls.filter((c) => c.method === 'POST');
+    expect(posts.map((c) => (c.body as { state: string }).state)).toEqual(['pending']);
+    expect(f.handoffs).toHaveLength(0);
+  });
+
+  it('says why there is no table when main has no runs of the base at all', () => {
+    const f = fake({
+      body: recorded({ sha: MB, assets: ['0001aaaa-1111'] }),
+      routes: { [pushed(BASE)]: {}, [byHand(BASE)]: {} },
+    });
+    review(PR, { s, io: f.io });
+    expect(f.handoffs[0].handoff.section).toContain('main has no screenshots of `bbbbbbb`');
+  });
+
+  it("passes over a run by hand whose manifest doesn't say whether it is a mockup's", () => {
+    const f = fake({
+      body: recorded({ sha: MB, assets: ['0001aaaa-1111'] }),
+      shots: {
+        1: { 'shots/a.png': testPng(10, 10, 5) },
+        3: { 'shots/a.png': testPng() },
+      },
+      manifests: { 3: { version: 1, sha: BASE, base: BASE, event: 'workflow_dispatch' } },
+      routes: {
+        [pushed(BASE)]: { workflow_runs: [] },
+        [byHand(BASE)]: { workflow_runs: [{ id: 3 }] },
+      },
+    });
+    review(PR, { s, io: f.io });
+    expect(f.handoffs[0].handoff.section).toContain('main has no screenshots of `bbbbbbb`');
+  });
+
+  it('fails a shot taller than one screen, naming it', () => {
+    const f = fake({
+      shots: {
+        1: { 'shots/a.png': testPng(10, 30, 5) },
+        2: { 'shots/a.png': testPng(10, 30) },
+      },
+    });
+    review(PR, { s, io: f.io });
+    expect(f.posted()).toMatchObject({
+      state: 'failure',
+      description: 'a.png is taller than one screen: capture one screen, not the whole page',
+    });
+  });
+
+  it('fails a new screen shot on a desktop only', () => {
+    const wide = settings({
+      workflow: 'visual.yml',
+      job: 'visual',
+      folders: ['shots'],
+      columns: [
+        { label: 'Phone', file: '{state}-phone.png' },
+        { label: 'Desktop', file: '{state}-desktop.png' },
+      ],
+    }) as Settings;
+    const f = fake({
+      shots: { 1: { 'shots/home-desktop.png': testPng(10, 10, 5) }, 2: {} },
+    });
+    review(PR, { s: wide, io: f.io });
+    expect(f.posted()).toMatchObject({
+      state: 'failure',
+      description: expect.stringContaining('No phone shot of home'),
+    });
+  });
+
+  it('fingerprints what the shots hold, so another picture is another result', () => {
+    const fingerprintOf = (seed: number) => {
+      const f = fake({
+        shots: { 1: { 'shots/a.png': testPng(10, 10, seed) }, 2: { 'shots/a.png': testPng() } },
+      });
+      review(PR, { s, io: f.io });
+      return f.handoffs[0].handoff.record.fingerprint;
+    };
+    expect(fingerprintOf(5)).toBe(fingerprintOf(5));
+    expect(fingerprintOf(5)).not.toBe(fingerprintOf(9));
+  });
+
+  it("doesn't open the Screens approved box for a new head whose box is already open", () => {
+    const f = fake({ prBody: OPEN, statuses: [] });
+    review(PR, { s, io: f.io });
+    expect(f.calls.some((c) => c.method === 'PATCH')).toBe(false);
+  });
+
+  it('drops the last screens until the table fits a description, keeping the first', () => {
+    const deep = 'abcdef'
+      .split('')
+      .map((c) => c.repeat(250))
+      .join('/');
+    const names = Array.from(
+      { length: 120 },
+      (_, i) => `shots/${deep}/screen-${String(i).padStart(3, '0')}.png`,
+    );
+    const f = fake({
+      shots: {
+        1: Object.fromEntries(names.map((n) => [n, testPng(10, 10, 5)])),
+        2: Object.fromEntries(names.map((n) => [n, testPng()])),
+      },
+    });
+    review(PR, { s, io: f.io });
+    const { section } = f.handoffs[0].handoff;
+    expect(section.length).toBeLessThanOrEqual(45_000);
+    expect(section.length).toBeGreaterThan(30_000);
+    expect(section).toContain('screen-000');
+    expect(section).not.toContain('screen-119');
+  });
+
   it("logs, and doesn't fail, when auto-merge can't be turned on: an error only when BOT_PR_TOKEN was refused", () => {
     const f = fake({ headRef: 'dependabot/npm_and_yarn/x' });
     const logged: string[] = [];
@@ -908,7 +1091,7 @@ describe('review', () => {
     ]);
   });
 
-  it("refuses shots of another commit, and a base that isn't on main or is too old", () => {
+  it('refuses shots of another commit, and a base that is too old', () => {
     expect(() =>
       review(PR, {
         s,
@@ -921,18 +1104,88 @@ describe('review', () => {
       review(PR, {
         s,
         io: fake({
-          routes: { [`GET repos/${REPO}/compare/${BASE}...main`]: { status: 'diverged' } },
-        }).io,
-      }),
-    ).toThrow(/isn't on main/);
-    expect(() =>
-      review(PR, {
-        s,
-        io: fake({
           routes: { [`GET repos/${REPO}/compare/${MB}...${BASE}`]: { status: 'behind' } },
         }).io,
       }),
     ).toThrow(/older than the PR's merge base/);
+  });
+
+  describe("a PR stacked on another PR's branch", () => {
+    const STACK = 'c'.repeat(40);
+    const stacked = (
+      o: Parameters<typeof fake>[0] = {},
+      below: unknown = { workflow_runs: [{ id: 2, status: 'completed' }] },
+    ) =>
+      fake({
+        manifest: { version: 1, sha: HEAD, base: STACK, event: 'pull_request', mockupIssue: null },
+        ...o,
+        routes: {
+          [`GET repos/${REPO}/compare/${STACK}...main`]: { status: 'diverged' },
+          [`GET repos/${REPO}/actions/workflows/visual.yml/runs?event=pull_request&head_sha=${STACK}&per_page=10`]:
+            below,
+          ...o.routes,
+        },
+      });
+
+    it("compares with the branch below's own finished shots, and says so", () => {
+      const f = stacked();
+      expect(review(PR, { s, io: f.io })).toBe(5);
+      const { section } = f.handoffs[0].handoff;
+      expect(section).toContain('compared with the branch below it at [`ccccccc`]');
+      expect(section).not.toContain('compared with main');
+      expect(f.calls.map((c) => c.route)).not.toContain(`repos/${REPO}/compare/main...${HEAD}`);
+    });
+
+    it("waits while the branch below's shots are still being taken", () => {
+      const f = stacked(
+        { body: recorded({ sha: MB, assets: ['0001aaaa-1111'] }) },
+        {
+          workflow_runs: [{ id: 2, status: 'in_progress' }],
+        },
+      );
+      review(PR, { s, io: f.io });
+      expect(f.handoffs[0].handoff.section).toContain(
+        "waiting for the branch below's screenshots of `ccccccc`",
+      );
+    });
+
+    it('has no table when the branch below has no run or its shots are gone', () => {
+      const none = stacked({ body: recorded({ sha: MB, assets: ['0001aaaa-1111'] }) }, {});
+      review(PR, { s, io: none.io });
+      expect(none.handoffs[0].handoff.section).toContain(
+        'the branch below it has no screenshots of `ccccccc`',
+      );
+      const gone = stacked({
+        body: recorded({ sha: MB, assets: ['0001aaaa-1111'] }),
+        shots: { 1: { 'shots/a.png': testPng() }, 2: null },
+      });
+      review(PR, { s, io: gone.io });
+      expect(gone.handoffs[0].handoff.section).toContain('No table for `aaaaaaa`');
+    });
+  });
+
+  it("refuses a mockup whose shots' base isn't on main, as a PR's stacked one may be", () => {
+    expect(() =>
+      review(
+        { kind: 'issue', number: 9, run: 1 },
+        {
+          s,
+          io: fake({
+            manifest: {
+              version: 1,
+              sha: HEAD,
+              base: BASE,
+              event: 'workflow_dispatch',
+              mockupIssue: 9,
+            },
+            routes: {
+              [`GET repos/${REPO}/issues/9`]: { state: 'open', body: 'Plan.' },
+              [`GET repos/${REPO}/compare/${BASE}...main`]: { status: 'diverged' },
+            },
+          }).io,
+        },
+      ),
+    ).toThrow("the shots' base bbbbbbb isn't on main");
   });
 
   /** A mockup's fake GitHub, for issue 9. */
@@ -948,6 +1201,12 @@ describe('review', () => {
         ...routes,
       },
     });
+
+  it('hands off nothing for a mockup main has no shots to compare with', () => {
+    const f = mockup({ [pushed(HEAD)]: {}, [byHand(HEAD)]: {} });
+    expect(review({ kind: 'issue', number: 9, run: 1 }, { s, io: f.io })).toBe(9);
+    expect(f.handoffs).toEqual([]);
+  });
 
   it("hands off a mockup's table for its issue, with no status", () => {
     const f = mockup();
@@ -1351,6 +1610,26 @@ describe('review: what it says and what it leaves alone', () => {
     });
     review(PR, { s, io: legacy.io });
     expect(legacy.handoffs[0].handoff.legacy).toEqual(['N']);
+  });
+
+  it('ignores an upload comment from another author or another tool', () => {
+    const same = { 'shots/a.png': testPng() };
+    const body = `${uploadMarker(BOT, MB)}\nfingerprint: 00000000\nformat: 3\nlayout: 00000000\n\n${SECTION}\ntable`;
+    const other = (user: string, text: string) =>
+      fake({
+        shots: { 1: same, 2: same },
+        routes: {
+          [`GET repos/${REPO}/issues/5/comments?per_page=100&page=1`]: [
+            { id: 71, node_id: 'M', user: { login: user }, body: text },
+          ],
+        },
+      });
+    const stranger = other('someone-else', body);
+    review(PR, { s, io: stranger.io });
+    expect(stranger.handoffs).toEqual([]);
+    const tool = other('jbhirsh', body.replace(BOT, 'other-bot'));
+    review(PR, { s, io: tool.io });
+    expect(tool.handoffs).toEqual([]);
   });
 
   it('sizes a reused table as its upload was, and fits a long one into the description', () => {

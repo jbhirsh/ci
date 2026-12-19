@@ -4,7 +4,9 @@
 // marked `data-lint-ok="rule: reason"` still gets its finding, as `deliberate` with that reason,
 // so the owner sees every exception. Limits: centring 0.5px, every other measure 1px.
 
-import type { Box, Dir, Finding, Item, Ok, Rule, Screen } from './types.ts';
+import type { Box, Dir, Finding, Item, Ok, Rule, Screen, Stress } from './types.ts';
+import { numberFindings, textColumn } from './numbers.ts';
+import { motionLengths } from './motion.ts';
 
 export const CENTRE_LIMIT = 0.5;
 /** The limit for a control that stacks an icon and its words. */
@@ -176,6 +178,112 @@ export function padded(screen: Screen): Finding[] {
         ),
       );
     }
+  }
+  return out;
+}
+
+/** The room a painted button or pill leaves between its own label and its painted edge, at least. */
+const LABEL_ROOM = 6;
+/** A control shorter than this is a badge or a count, set tight by design. */
+const BADGE_HEIGHT = 24;
+/**
+ * A painted button or pill whose only content is its own label: the label needs room to the painted edge on both
+ * sides, and the same on both (it is centred). `padded` cannot see it: the label is the button, so no words are
+ * left to measure. A badge, an icon button, words that wrap, an icon beside the words and a label the box cuts
+ * off are not judged, nor are the segments of a track that touch each other.
+ */
+export function labelRoom(screen: Screen): Finding[] {
+  const out: Finding[] = [];
+  const controls = screen.items.filter((i) => i.kind === 'control');
+  const paintedBox = (i: Item) => !!i.style && !!(rgba(i.style.bg) || i.style.border);
+  for (const c of controls) {
+    if (!c.wordsBox || c.container !== c.id || !c.font || !paintedBox(c) || c.style!.radius <= 0)
+      continue;
+    if (c.iconOnly || c.mixed || c.clipped || (c.lines ?? 1) > 1 || c.box.h < BADGE_HEIGHT)
+      continue;
+    // a segment of a track touches the next one by design
+    const touching = controls.some(
+      (o) =>
+        o !== c &&
+        paintedBox(o) &&
+        o.box.y < c.box.y + c.box.h &&
+        c.box.y < o.box.y + o.box.h &&
+        (Math.abs(o.box.x - (c.box.x + c.box.w)) <= 2 ||
+          Math.abs(c.box.x - (o.box.x + o.box.w)) <= 2),
+    );
+    if (touching) continue;
+    const left = c.wordsBox.x - c.box.x;
+    const right = c.box.x + c.box.w - (c.wordsBox.x + c.wordsBox.w);
+    const lo = Math.min(left, right);
+    const hi = Math.max(left, right);
+    const tight = left < right ? 'left' : 'right';
+    if (lo < LABEL_ROOM) {
+      out.push(
+        make(
+          c,
+          'padded',
+          `${c.label} has no room on its ${tight} side`,
+          roomText(
+            lo,
+            tight,
+            hi,
+            `the label should sit at least ${LABEL_ROOM}px from each edge of its button`,
+          ),
+        ),
+      );
+    } else if (hi - lo > SIZE_LIMIT && hi - lo <= ALIGNED_BY_DESIGN) {
+      out.push(
+        make(
+          c,
+          'padded',
+          `${c.label} is off the middle of its button`,
+          `${num(left)}px of room on the left, ${num(right)}px on the right (they should match to ${SIZE_LIMIT}px)`,
+        ),
+      );
+    }
+  }
+  return out;
+}
+
+/** A label further than this off the middle of its button is aligned that way by design (a left-aligned row), not slipped. */
+const ALIGNED_BY_DESIGN = 12;
+/** How far under a heading its body text can be and still be its body. */
+const BODY_REACH = 320;
+/**
+ * A heading must not be smaller than the body text under it, in its own component (an h1 to h6 or a role of heading),
+ * unless it is heavier than that text. A small heading set in capitals is a section label and may be smaller; a heading
+ * with no text under it, other headings and text smaller than the heading are not judged.
+ */
+export function headingSize(screen: Screen): Finding[] {
+  const out: Finding[] = [];
+  const zone = (i: Item) => (i.component ?? i.area ?? []).join('/');
+  const words = screen.items.filter((i) => i.kind === 'text' && i.font);
+  for (const h of words.filter((i) => i.heading && !i.upper)) {
+    const lines = words.filter(
+      (b) =>
+        !b.heading &&
+        zone(b) === zone(h) &&
+        b.box.y >= h.box.y + h.box.h - 1 &&
+        b.box.y <= h.box.y + h.box.h + BODY_REACH,
+    );
+    // the body is the text that follows the heading, not the biggest thing under it (a stat's number may be larger)
+    const first = lines.reduce<Item | undefined>(
+      (m, b) => (!m || b.box.y < m.box.y ? b : m),
+      undefined,
+    );
+    if (!first) continue;
+    const biggest = first.font!.size;
+    const heaviest = first.font!.weight;
+    if (h.font!.size > biggest) continue;
+    if (h.font!.weight > heaviest) continue;
+    out.push(
+      make(
+        h,
+        'text-sizes',
+        `${h.label} is a heading but no larger than the text under it`,
+        `heading ${num(h.font!.size)}px (weight ${h.font!.weight}), the text under it is ${num(biggest)}px (weight ${heaviest}): a heading should be larger, or heavier at the same size`,
+      ),
+    );
   }
   return out;
 }
@@ -1028,6 +1136,65 @@ function longNames(screen: Screen): Finding[] {
 }
 
 /**
+ * What axe-core found on the page (ci#317), one finding for each element. A mock is a frozen
+ * snapshot of main, so a finding outside the feature's regions is main's own: a warning that
+ * says so, never a failure; every finding on a build fails.
+ */
+export function axeFindings(screen: Screen, side: 'mock' | 'build'): Finding[] {
+  const first = screen.items[0];
+  return (screen.axe ?? []).map((a) => {
+    const mine =
+      side === 'build' ||
+      !screen.features?.length ||
+      screen.features.some((f) => overlapShare(a.box, f.box) >= 0.5);
+    const std = a.wcag.length ? `WCAG ${a.wcag.join(', ')}` : 'best practice';
+    return {
+      rule: 'axe' as const,
+      severity: mine ? ('fix' as const) : ('warning' as const),
+      item: first?.id ?? a.target,
+      title: `${a.help} (${std})${mine ? '' : ", main's own, outside the feature"}`,
+      measured: `${a.rule} on ${a.target}`,
+      at: a.box,
+    };
+  });
+}
+
+/**
+ * What a harder condition (text at 200%, a 320px screen, WCAG 1.4.12 spacing) breaks: the rules that
+ * judge whether a person can still read the screen, run on the screen measured under it. The
+ * condition's name leads each title, so the page says which one it was.
+ */
+export function stressFindings(stress: readonly Stress[]): Finding[] {
+  return stress.flatMap((s) =>
+    (
+      [
+        ['build', s.build],
+        ['mock', s.mock],
+      ] as const
+    ).flatMap(([side, all]) => {
+      if (!all) return [];
+      const screen = { ...all, items: onlyFeature(underReview(all)).items };
+      return [
+        ...onScreen(screen),
+        ...textClipped(screen),
+        ...hiddenPart(screen),
+        ...overlapping(screen),
+        // words twice as long wrap into a thin column beside a button only if the layout lets them
+        ...(s.condition === 'text twice as long' || s.condition === 'a long name'
+          ? textColumn(screen)
+          : []),
+      ].map((f): Finding => ({
+        ...f,
+        rule: 'stress',
+        side,
+        title: `${s.condition}: ${f.title}`,
+        at: undefined,
+      }));
+    }),
+  );
+}
+
+/**
  * Every rule that needs only one screen, run on the build or on the mock (the owner wants a
  * mock's own centring, sizes and edges held too, so a slip is fixed before it is built).
  */
@@ -1052,9 +1219,11 @@ export function lint(
     ...placedAlike(screen),
     ...sameEdges(screen),
     ...textSizes(screen, scale),
+    ...headingSize(screen),
     ...tapArea(screen),
     ...onScreen(screen),
     ...padded(screen),
+    ...labelRoom(screen),
     ...betweenNeighbours(screen),
     ...iconSize(screen),
     ...bigControl(screen),
@@ -1065,6 +1234,9 @@ export function lint(
     ...overlapping(screen),
     ...longNames(screen),
     ...componentNames(all),
+    ...axeFindings(all, side),
+    ...numberFindings(screen),
+    ...motionLengths(all),
   ];
   return side === 'mock' ? found.map((f) => ({ ...f, side })) : found;
 }
@@ -1137,8 +1309,10 @@ export function contrast(screen: Screen): Finding[] {
   const out: Finding[] = [];
   for (const it of screen.items) {
     if (it.contrast === undefined) continue;
+    // a picture needs 3 to 1 (WCAG 1.4.11), as large text does
     const large =
-      !!it.font && (it.font.size >= 24 || (it.font.size >= 18.66 && it.font.weight >= 700));
+      it.kind === 'icon' ||
+      (!!it.font && (it.font.size >= 24 || (it.font.size >= 18.66 && it.font.weight >= 700)));
     const need = large ? CONTRAST_LARGE : CONTRAST_MIN;
     if (it.contrast >= need) continue;
     out.push({
@@ -1163,7 +1337,10 @@ export function contrast(screen: Screen): Finding[] {
   return out;
 }
 
-/** Two controls, or two pieces of text, drawn over each other, neither inside the other. */
+/** The share of the screen's width a drawing spans before it is a backdrop that controls are laid over by design. */
+const BACKDROP = 0.9;
+
+/** Two controls, or two pieces of text, drawn over each other, neither inside the other; and words that run into a control. */
 export function overlapping(screen: Screen): Finding[] {
   const out: Finding[] = [];
   const cs = screen.items.filter((i) => i.kind === 'control' || i.kind === 'text');
@@ -1184,6 +1361,52 @@ export function overlapping(screen: Screen): Finding[] {
           second,
           'overlapping',
           `${second.label} overlaps ${first.label}`,
+          `they share ${Math.round(w)} by ${Math.round(h)}px`,
+        ),
+      );
+    }
+  }
+  // words that run into a control beside them (a note longer than its row, over the button at its end): judged by the
+  // words' ink, as the eye reads them. Words inside the control, a layer laid over the page by design and a piece nested
+  // in another are left alone
+  for (const t of screen.items.filter((i) => i.kind === 'text')) {
+    for (const c of screen.items.filter((i) => i.kind === 'control')) {
+      if (t.container === c.id || t.nested === c.id || c.nested === t.id) continue;
+      if (!!t.floating !== !!c.floating) continue;
+      const a = t.ink ?? t.box;
+      const w = Math.min(a.x + a.w, c.box.x + c.box.w) - Math.max(a.x, c.box.x);
+      const h = Math.min(a.y + a.h, c.box.y + c.box.h) - Math.max(a.y, c.box.y);
+      if (w <= 2 || h <= 2 || within(a, c.box) || within(c.box, a)) continue;
+      out.push(
+        make(
+          t,
+          'overlapping',
+          `${t.label} runs into ${c.label}`,
+          `they share ${Math.round(w)} by ${Math.round(h)}px`,
+        ),
+      );
+    }
+  }
+  // (a drawing across the screen is a backdrop, and one pinned to an edge is a layer; controls are laid over both by design. A photo or a map tile is a layer too, so only an svg counts)
+  // a control or words drawn partly over a picture or an icon beside them (a pill over the edge of a dial). A layer
+  // that takes no clicks leaves the picture "unburied" to the page's hit test, so the boxes are compared instead
+  for (const t of screen.items.filter((i) => i.kind === 'control' || i.kind === 'text')) {
+    for (const g of screen.items.filter(
+      (i) =>
+        (i.kind === 'icon' || (i.kind === 'image' && i.svg)) &&
+        !i.pinned &&
+        i.box.w < BACKDROP * screen.width,
+    )) {
+      if (t.pinned || t.container === g.id || t.nested === g.id || g.nested === t.id) continue;
+      if (!!t.floating !== !!g.floating) continue;
+      const w = Math.min(t.box.x + t.box.w, g.box.x + g.box.w) - Math.max(t.box.x, g.box.x);
+      const h = Math.min(t.box.y + t.box.h, g.box.y + g.box.h) - Math.max(t.box.y, g.box.y);
+      if (w <= 2 || h <= 2 || within(t.box, g.box) || within(g.box, t.box)) continue;
+      out.push(
+        make(
+          t,
+          'overlapping',
+          `${t.label} overlaps ${g.label}`,
           `they share ${Math.round(w)} by ${Math.round(h)}px`,
         ),
       );
@@ -1227,10 +1450,13 @@ export function pairOf(mock: readonly Item[], it: Item, taken?: Set<Item>): Item
   if (!it.key) return undefined;
   const key = pairKey(it.key);
   const same = mock.filter((m) => m.key && pairKey(m.key) === key && !taken?.has(m));
-  // else the one that is text too (a mock's chip may be a plain box where the build's is a button)
-  return (
-    same.find((m) => m.kind === it.kind) ?? same.find((m) => !!m.font === !!it.font) ?? same[0]
-  );
+  const best = (from: readonly Item[]) =>
+    // else the one that is text too (a mock's chip may be a plain box where the build's is a button)
+    from.find((m) => m.kind === it.kind) ?? from.find((m) => !!m.font === !!it.font) ?? from[0];
+  // the piece with the very same key (tag included) is its own copy: two pieces of different tags may share a name
+  // and number once the tag is dropped (a filter's "Players" label and the table's "Players" header)
+  const own = same.filter((m) => m.key === it.key);
+  return best(own.length ? own : same);
 }
 
 /**
@@ -1736,6 +1962,19 @@ export const CHECK_OF: Record<string, string> = {
   components: 'Readable',
   'matches-mock': 'Matches the mock',
   'mock-edit': 'Matches the mock',
+  axe: 'Accessibility',
+  stress: 'Text size and zoom',
+  copy: 'Copy',
+  'edge-contrast': 'Readable',
+  'line-length': 'Readable',
+  'body-size': 'Text sizes',
+  'gap-scale': 'Spacing',
+  gutter: 'Spacing',
+  motion: 'Motion length',
+  'row-align': 'Alignment',
+  'wrapped-button': 'Alignment',
+  'wrapped-text': 'Alignment',
+  'text-column': 'Readable',
 };
 
 export const STEPS: Record<string, string[]> = {
@@ -1756,7 +1995,7 @@ export const STEPS: Record<string, string[]> = {
   ],
   'Text sizes': [
     'Collect every text size on the screen',
-    'They must come from one scale',
+    'They must come from one scale, with paragraphs at 14px or more',
     'No one-off sizes',
   ],
   'Tap areas': [
@@ -1771,10 +2010,35 @@ export const STEPS: Record<string, string[]> = {
   ],
   Readable: [
     'Find text that a box cuts short, or a piece partly hidden',
-    'Measure the text colour against the colour behind it',
-    'Pass at 4.5 to 1 (3 to 1 for large text), and no two buttons on top of each other',
+    'Measure the text colour against the colour behind it, and a field or switch edge against its background',
+    'Pass at 4.5 to 1 (3 to 1 for large text and edges), lines of 80 characters or fewer, and no two buttons on top of each other',
   ],
   'On screen': ['Find everything drawn', 'Nothing is cut off by the screen edge'],
+  'Text size and zoom': [
+    'Measure the screen again with text at 200%, at 320px wide, and with WCAG 1.4.12 spacing',
+    'Nothing is cut off, hidden or run into another piece',
+    'Nothing runs past the screen edge',
+  ],
+  Accessibility: [
+    "Run axe-core's WCAG A and AA rules and its best-practice rules in WebKit",
+    'Each element a rule fails on is one finding',
+    "On a mock only the feature's own regions fail",
+  ],
+  Spacing: [
+    'Find the gaps between pieces that sit side by side or one under another',
+    'A gap is 4, 8, 12, 16 or 24px, or a multiple of 8 above that',
+    'On a phone, nothing sits closer than 16px to the screen edge unless it runs edge to edge',
+  ],
+  Copy: [
+    'Read the words of every button, message and label',
+    'A button names its action in a few words, and no spelling is British',
+    'An error says what to do next',
+  ],
+  'Motion length': [
+    'Read how long every transition and animation on the screen runs',
+    'Each should run between 150 and 250ms',
+    'A length outside that is a warning, never a failure',
+  ],
   'Matches the mock': [
     'Place: where it sits',
     'Size: width and height',
@@ -1838,6 +2102,18 @@ export function checksOf(screen: Screen, region?: Box, only?: string): Check[] {
       what: 'Nothing is cut off by, or runs past, the edge of the screen.',
       n: items.length,
     },
+    {
+      label: 'Accessibility',
+      steps: STEPS['Accessibility'],
+      what: "axe-core's WCAG A and AA rules and its best-practice rules run on the real page in WebKit; each element a rule fails on is a finding.",
+      n: screen.axe ? 1 : 0,
+    },
+    {
+      label: 'Motion length',
+      steps: STEPS['Motion length'],
+      what: 'Transitions and animations run between 150 and 250ms; a different length is a warning, since it reads as a flicker or a wait.',
+      n: screen.motion ? 1 : 0,
+    },
   ];
 }
 
@@ -1869,11 +2145,17 @@ export function mockEdits(mock: Screen, main: Screen, build?: Screen): Finding[]
   // all is hidden by the feature, not removed), and in main the regions the state names there (`mainFeature`)
   const drawn = [...mock.features, ...(build?.features ?? []), ...(main.features ?? [])];
   const mockOutside = mock.items.filter((i) => !touchesFeature({ ...mock, features: drawn }, i));
+  // the mock's piece outside the feature that is this one's: not by name alone when the mock has the very same piece
+  // elsewhere (inside the feature), as a filter's "Players" label must not take the table's "Players" header for its copy
+  const outsidePair = (i: Item): Item | undefined => {
+    const p = pairOf(mockOutside, i);
+    return p && (p.key === i.key || !mock.items.some((m) => m.key === i.key)) ? p : undefined;
+  };
   const outside = (s: Screen): Item[] =>
     s.items.filter((i) => {
       if (s === main) {
         // a piece the mock shows outside its feature is compared with main's, even when main's region (a whole row) covers it
-        if (pairOf(mockOutside, i)) return true;
+        if (outsidePair(i)) return true;
         // or it lies in the feature, or its pair in the mock does (the feature pushed the row there): the feature's to explain
         return !(touchesFeature({ ...s, features: drawn }, i) || pairOf(mock.items, i));
       }
@@ -1883,7 +2165,7 @@ export function mockEdits(mock: Screen, main: Screen, build?: Screen): Finding[]
   const frameEnd = Math.max(0, ...mock.items.map((i) => i.box.y + i.box.h));
   // the feature reflows rows too (taller tag cells push a row below the picture): main's rows past the last piece
   // the mock shows are cut off by its frame, not removed
-  const shown = outside(main).filter((i) => pairOf(mockOutside, i));
+  const shown = outside(main).filter((i) => outsidePair(i));
   const lastShown = Math.max(-1, ...shown.map((i) => i.box.y));
   // only below the feature: a piece above it that the mock lacks was removed, whatever follows it
   const featureTop = Math.min(...drawn.map((r) => r.box.y));
@@ -1895,7 +2177,7 @@ export function mockEdits(mock: Screen, main: Screen, build?: Screen): Finding[]
   const coveredByNew = (i: Item) => newPieces.some((o) => overlapShare(i.box, o.box) >= 0.1);
   const there = outside(main).filter(
     (i) =>
-      !(coveredByNew(i) && !pairOf(mockOutside, i)) &&
+      !(coveredByNew(i) && !outsidePair(i)) &&
       i.box.y < frameEnd &&
       (shown.length === 0 || i.box.y <= lastShown + 10 || i.box.y < featureTop),
   );
@@ -1930,8 +2212,10 @@ export function findingsOf(
   scale?: readonly number[],
   drift = false,
   main?: Screen,
+  stress?: readonly Stress[],
 ): Finding[] {
   return [
+    ...(stress ? stressFindings(stress) : []),
     ...lint(build, scale),
     ...(mock
       ? [

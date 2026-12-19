@@ -13,7 +13,7 @@ const app = (files: Record<string, string>) => {
 };
 
 describe("this repo's manifest", () => {
-  it('loads, and holds these sixteen files, in order', () => {
+  it('loads, and holds these thirty-four files, in order', () => {
     expect(loadManifest().files.map((f) => f.path)).toEqual([
       '.github/pull_request_template.md',
       '.github/ISSUE_TEMPLATE/feature.md',
@@ -31,6 +31,17 @@ describe("this repo's manifest", () => {
       '.github/workflows/semgrep-autofix.yml',
       '.github/workflows/pr-gif-attach.yml',
       '.github/workflows/claude-review.yml',
+      ...['e2e/coverage', 'tests/visual/coverage'].flatMap((dir) =>
+        ['keys.ts', 'patterns.ts', 'crawl.ts', 'record.ts', 'generate.ts', 'coverage.spec.ts'].map(
+          (f) => `${dir}/${f}`,
+        ),
+      ),
+      'e2e/axe-check.ts',
+      'tests/visual/axe-check.ts',
+      'e2e/keys-check.ts',
+      'tests/visual/keys-check.ts',
+      'e2e/motion-check.ts',
+      'tests/visual/motion-check.ts',
     ]);
   });
 });
@@ -55,10 +66,10 @@ describe('appName', () => {
 describe('selftest', () => {
   it('passes an app that holds none of the files, or has no settings', () => {
     expect(selftest(app({}))[0]).toBe(
-      'sync: 16 synced files (no app named, so every entry) fit this checkout.',
+      'sync: 34 synced files (no app named, so every entry) fit this checkout.',
     );
     expect(selftest(app({}), 'BoardGames')[0]).toBe(
-      'sync: BoardGames holds 16 synced files; they fit this checkout.',
+      'sync: BoardGames holds 25 synced files; they fit this checkout.',
     );
   });
 

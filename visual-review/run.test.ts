@@ -206,6 +206,9 @@ function changedScreen() {
   const posted: unknown[] = [];
   const api: Api = (method, route, body) => {
     const key = `${method} ${route}`;
+    if (route.includes('/contents/visual-coverage.json'))
+      throw new Error('gh: Not Found (HTTP 404)');
+    if (route.includes('/pulls/5/files')) return [];
     if (!(key in routes)) throw new Error(`unexpected ${key}`);
     if (method === 'POST') posted.push(body);
     return routes[key];

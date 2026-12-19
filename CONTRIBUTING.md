@@ -179,6 +179,46 @@ Claude Review runs on the Claude Agent SDK (`review/sdk.ts`). An app's settings 
 - **`BOT_PR_TOKEN` is spent only on what needs a person.** Visual review names its uploader from the repository's owner (no `gh api user` call) and the GIF attach reads the head and description with the Actions token (`READ_TOKEN`); the token attaches pictures, opens PRs (sync, autofix, README screenshots) and turns on a Dependabot bump's auto-merge, which only a person's token can do.
 - **Without a token** (a fork's PR, or no secret) the counts are plain text and the run says why. `BOT_PR_TOKEN` also needs Contents, Pull requests and Issues read and write on this repository to try the tool here.
 
+## Visual coverage
+
+Fails when a web app offers a screen or sheet that its visual run never shoots, and holds a
+PR that adds a feature or motion with no GIF, or exceptions the owner hasn't approved ([ci#317](https://github.com/jbhirsh/ci/issues/317), step 2).
+It applies to BoardGames and fog-and-frontier through the sync, with no setting.
+
+- **What the app offers** is found in the browser, in WebKit, by `visual-coverage/crawl.ts`:
+  every same-origin link, folded to route patterns, and every sheet, menu and dialog opened by a
+  control with `aria-haspopup`, `aria-expanded` or `aria-controls`, by role and accessible name. A
+  control named Delete, Remove, Sign out, Discard, Reset or Clear is never activated.
+- **What is shot** is written by the visual run itself (`record.ts`, one fixture in the app's
+  `test`) to `visual-shots/coverage/`, and is data only: a shot counts when its picture exists, and
+  pictures are hashed from the picture.
+- **Generated shots.** `coverage.spec.ts` takes a shot of every key the crawl finds, in each theme
+  and visual project, through the app's own `adapter.ts` (`generate.ts` says what it holds). So a
+  new page or sheet is shot with nothing written; only states the crawl cannot reach (error, empty,
+  loading, filled in a particular way) stay handwritten, each with `annotation: { type: 'why',
+description: 'error' }`.
+- **The comparison** (`compare.ts`) fails an offered key with no shot, a handwritten shot with no
+  `why` or identical to the generated one, and a not-shot exception that CI could shoot. The
+  exceptions file is `visual-coverage.json` in the app: `{ "exceptions": { "<key>": "<reason>" } }`.
+- **GIFs.** `gif-need.ts` says a PR needs GIFs when it adds a key the crawl finds only on its head
+  (against main's crawl, `delta.ts`), or motion in `src/**` (not a colour transition). The PR then
+  needs a GIF scenario with its `pr-gif:<scenario>` marker whose source names the new key's dialog
+  and route (`gif-check.ts`'s `openedBy`), or the owner's ticked
+  `- [ ] **You:** No GIF needed: <reason>` box.
+- **New exceptions.** A PR that adds an exception to `visual-coverage.json`, or a handwritten
+  scenario, needs the owner's ticked `- [ ] **You:** New exceptions approved` box, so the list of
+  what the crawl can't reach never grows quietly.
+- **Held by `Visual changes`.** Both are held by the required `Visual changes` status
+  (`visual-coverage/pr.ts`, read by `visual-review/review.ts` with the Actions token, as data only),
+  never by a check of their own: it fails with what is missing until the box is ticked, and every
+  owner box (Screens approved, New exceptions approved, No GIF needed) is opened again by a new
+  head. The hook refuses an agent's tick of any of them. A bot's PR has none of these boxes.
+- **The job summary** still prints both reports. The coverage report fails the visual job on a finding, for every
+  app at once; the GIF step in the summary never fails it.
+
+Run the report by hand from an app's checkout with
+`node <ci clone>/visual-coverage/cli.ts report visual-shots`.
+
 ## Visual review
 
 Each app holds two synced callers (`sync/callers/visual-review.yml`, run when its screenshot workflow or the GIF bot finishes, and `sync/callers/pr-screens.yml`, run on a description edit or an auto-merge change, which is the row a PR shows: `PR / Screens Check`). Both run one action, `visual-review/all`, in one job: find the reviews the event calls for, review each, and put its table in the description. The reusable `.github/workflows/visual-review.yml` is what the apps called before ci#230 and stays until no app does.
@@ -369,7 +409,7 @@ header says how it works and what it trusts.
     views first.
   - Name the block for the repo, issue and step, `plan-<repo>-<issue>-<step>`: the host PR
     is shared, so a name without the repo can collide.
-  - The Plan comment (step 6 of the shared rules) is posted first, with an empty pair of that
+  - The Plan comment (step 7 of the shared rules) is posted first, with an empty pair of that
     block under the step. Dispatch with the host PR as `target`, then copy the finished block
     from the host into the comment's pair by REST, wrapping the other views in a `<details>`:
 

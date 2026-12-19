@@ -8,8 +8,10 @@
 //   - a page the generator wrote carries `<meta name="layout-lint-review" content="<page id>">`;
 //     the hook needs the `gate.json` beside it to name that page, its passes to be clean and
 //     current (gate.ts), and its round to be above the round it was last published in;
+//   - an edit of a live page by replaced text (`edit_version`) is held: its result is a page nobody linted;
 //   - a page with no marker but a gate or lint results beside it is a hand-made review page, and is
-//     sent back to the generator. A page with neither is not a review page and is left alone.
+//     sent back to the generator. A page with neither is not a review page, but it still has to have been
+//     linted: `check-page` records a clean page's fingerprint (stamps.ts) and the hook holds back any other.
 //
 // Every publish and every block is appended to `/mnt/project-files/logs/artifact-publishes.log`
 // (override: LAYOUT_LINT_PUBLISH_LOG), and a log that can't be written never blocks. Like the push
@@ -19,6 +21,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from
 import path from 'node:path';
 import { markPublished, problems, readGate } from './gate.ts';
 import { pageStampOf } from './page-lint.ts';
+import { hashOf, stampOf } from './stamps.ts';
 import { isMain } from '../../lib/entry.ts';
 
 const MARKER = /<meta\s+name="layout-lint-review"\s+content="([\w-]+)"/;
@@ -48,9 +51,16 @@ function publishedPage(
       : undefined;
     return typeof index?.path === 'string' ? index.path : null;
   }
-  // what is not text has no marker, so it is let through like any other page
-  if (/^mcp__.*artifacts__publish_version$/.test(tool)) return { content: `${t.content}` };
+  // what is not text is no page to lint, so it is let through
+  if (/^mcp__.*artifacts__publish_version$/.test(tool))
+    return typeof t.content === 'string' ? { content: t.content } : null;
   return null;
+}
+
+/** An edit of a live page by replaced text: the artifacts server's `edit_version`, or the Artifact tool's `edit`. */
+function editsByText(tool = '', t: Record<string, unknown> = {}): boolean {
+  if (tool === 'Artifact') return t.action === 'edit';
+  return /^mcp__.*artifacts__edit_version$/.test(tool);
 }
 
 /** The hook's verdict for the JSON Claude Code sends on stdin. */
@@ -61,12 +71,18 @@ export function verdict(input: string): Verdict {
   } catch {
     return { code: 0, message: '' };
   }
+  if (editsByText(event.tool_name, event.tool_input ?? undefined))
+    return block(
+      '',
+      'an edit by replaced text, which makes a page nobody linted (the live page is not on disk to check)',
+      'change the page file, run `node <ci clone>/visual-review/layout-lint/cli.ts check-page <the page file>` (even for a text-only change), fix what it prints, and publish that file unchanged with `publish_files`',
+    );
   const target = publishedPage(event.tool_name, event.tool_input ?? undefined);
   if (target === null) return { code: 0, message: '' };
   if (typeof target !== 'string') {
     // `publish_version` sends the html itself, with no folder for the gate to be read from
     const marked = MARKER.exec(target.content);
-    if (!marked) return { code: 0, message: '' };
+    if (!marked) return unmarked(hashOf(target.content));
     return block(
       marked[1],
       'a review page sent as text, so its gate cannot be read',
@@ -84,8 +100,10 @@ export function verdict(input: string): Verdict {
   }
   const gate = readGate(dir);
   if (!page) {
+    // a page that was linted clean, unchanged, is let through even beside a review page's results
+    if (stampOf(pageStampOf(file))?.clean) return unmarked(pageStampOf(file));
     const results = existsSync(dir) && readdirSync(dir).some((f) => f.endsWith('-lint.json'));
-    if (!gate && !results) return { code: 0, message: '' };
+    if (!gate && !results) return unmarked(pageStampOf(file));
     return block(
       '',
       'a review page not made by the generator',
@@ -117,6 +135,22 @@ export function verdict(input: string): Verdict {
   return { code: 0, message: '', log: `${page} allowed round ${gate.round}` };
 }
 
+/**
+ * A page that is no review page: it must have been linted by `check-page` (stamps.ts) and be unchanged since. A page
+ * sent as text is held to the same, and told to be published from its file so the hash is the one that was linted.
+ */
+function unmarked(hash: string): Verdict {
+  const seen = stampOf(hash);
+  if (seen?.clean) return { code: 0, message: '', log: `- allowed ${hash} (linted)` };
+  return block(
+    '',
+    seen
+      ? 'the page was linted and had findings'
+      : 'the page was never linted, or was edited since',
+    'run `node <ci clone>/visual-review/layout-lint/cli.ts check-page <the page file>`, fix what it prints, and publish that file unchanged with `publish_files`',
+  );
+}
+
 function block(page: string, why: string, how: string): Verdict {
   return {
     code: 2,
@@ -139,16 +173,26 @@ export function logLine(
   }
 }
 
-/* v8 ignore start: the process's own ends */
-if (isMain(import.meta.url)) {
+/**
+ * The hook as a process runs it: the verdict for what `read` gives (the event on stdin), its log line and
+ * message passed on, and the exit code. A hook that can't read its input allows the call, saying so.
+ */
+export function run(
+  read: () => string,
+  log: (line: string) => void = logLine,
+  say: (message: string) => void = console.error,
+): number {
   let v: Verdict = { code: 0, message: '' };
   try {
-    v = verdict(readFileSync(0, 'utf8'));
+    v = verdict(read());
   } catch (e) {
-    console.error(`artifact hook skipped: ${(e as Error).message}`);
+    say(`artifact hook skipped: ${(e as Error).message}`);
   }
-  if (v.log) logLine(v.log);
-  if (v.message) console.error(v.message);
-  process.exitCode = v.code;
+  if (v.log) log(v.log);
+  if (v.message) say(v.message);
+  return v.code;
 }
+
+/* v8 ignore start: the process's own end */
+if (isMain(import.meta.url)) process.exitCode = run(() => readFileSync(0, 'utf8'));
 /* v8 ignore stop */

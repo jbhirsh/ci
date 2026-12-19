@@ -64,6 +64,40 @@ export const MEASURE = String.raw`(() => {
     return { path: path.length ? path : undefined, inTop, unnamed: hasTops && !inTop ? undefined : unnamed };
   };
   const idOf = (el) => { if (!ids.has(el)) ids.set(el, 'i' + ids.size); return ids.get(el); };
+  // colour maths shared by the text, picture and edge contrast: channels, a colour laid over another, relative luminance, and the plain colour an element is drawn on (null over a picture or gradient)
+  const rgbaOf = (c) => { const q = /^rgba?\(([^)]+)\)$/.exec(c.trim()); if (!q) return null; const v = q[1].split(/[ ,\/]+/).filter(Boolean).map(Number); return [v[0], v[1], v[2], v.length > 3 ? v[3] : 1]; };
+  const over = (f, b) => [0, 1, 2].map((i) => f[i] * f[3] + b[i] * (1 - f[3])).concat([1]);
+  const lum = (c) => { const f = c.slice(0, 3).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * f[0] + 0.7152 * f[1] + 0.0722 * f[2]; };
+  const ratioOf = (a, b) => Math.round(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)) * 100) / 100;
+  const hexOf = (c) => '#' + c.slice(0, 3).map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
+  // whether the room between a parent's children is free space rather than a spacing choice: space-between, space-around or space-evenly, or an auto margin that takes what is left ('x' along a row, 'y' down a column)
+  const spreadOf = (p) => {
+    const pcs = getComputedStyle(p);
+    if (!/flex|grid/.test(pcs.display)) return '';
+    const column = /^column/.test(pcs.flexDirection) && /flex/.test(pcs.display);
+    const axis = column ? 'y' : 'x';
+    if (/^(space-between|space-around|space-evenly)$/.test(pcs.justifyContent)) return axis;
+    if (pcs.flexWrap !== 'nowrap' || /grid/.test(pcs.display)) return '';
+    const kids = [...p.children].filter((c) => { const q = getComputedStyle(c); return q.display !== 'none' && q.position !== 'absolute' && q.position !== 'fixed'; });
+    const inner = column ? p.clientHeight - parseFloat(pcs.paddingTop) - parseFloat(pcs.paddingBottom) : p.clientWidth - parseFloat(pcs.paddingLeft) - parseFloat(pcs.paddingRight);
+    const size = (c) => (column ? c.getBoundingClientRect().height : c.getBoundingClientRect().width);
+    const margin = (c) => { const q = getComputedStyle(c); return column ? parseFloat(q.marginTop) + parseFloat(q.marginBottom) : parseFloat(q.marginLeft) + parseFloat(q.marginRight); };
+    const free = inner - kids.reduce((n, c) => n + size(c), 0) - (parseFloat(column ? pcs.rowGap : pcs.columnGap) || 0) * Math.max(0, kids.length - 1);
+    return free > 1 && Math.abs(kids.reduce((n, c) => n + margin(c), 0) - free) <= 1 ? axis : '';
+  };
+  const behind = (start) => {
+    const layers = [];
+    for (let p = start; p; p = p.parentElement) {
+      const ps = getComputedStyle(p);
+      if (ps.backgroundImage !== 'none') return null;
+      const c = rgbaOf(col(ps.backgroundColor));
+      if (c && c[3] > 0) { layers.push(c); if (c[3] >= 1) break; }
+    }
+    if (!layers.length || layers[layers.length - 1][3] < 1) return null;
+    let bg = layers.pop();
+    while (layers.length) bg = over(layers.pop(), bg);
+    return bg;
+  };
   const okOf = (el) => {
     // the element's own mark, or its control's (a mark on a button covers its label), never a far ancestor's
     const out = [];
@@ -174,6 +208,19 @@ export const MEASURE = String.raw`(() => {
     }
     return box ? { left: box.left, top: box.top, right: box.right, bottom: box.bottom, width: box.right - box.left, height: box.bottom - box.top } : el.getBoundingClientRect();
   };
+  // the rectangle each line of a piece's own words takes, when they wrap: the one box that spans them also holds the
+  // words beside them, so a point in it may be on another piece that is not drawn over this one
+  const lineRects = (el) => {
+    if (el.matches(CONTROL) || /^(IMG|SVG)$/i.test(el.tagName)) return [];
+    const rg = document.createRange();
+    const out = [];
+    for (const n of el.childNodes) {
+      if (n.nodeType !== 3 || !n.textContent.trim()) continue;
+      rg.selectNodeContents(n);
+      for (const q of rg.getClientRects()) if (q.width > 0 && q.height > 0) out.push(q);
+    }
+    return out.some((q) => Math.abs(q.top - out[0].top) > 2) ? out : [];
+  };
   // an element with pointer-events: none is never the answer of a hit test, so it is made one while it is looked at
   const covered = (el) => {
     const none = getComputedStyle(el).pointerEvents === 'none';
@@ -188,8 +235,10 @@ export const MEASURE = String.raw`(() => {
     floatHits = 0;
     if (at.width > 0 && at.height > 0 && at.top >= 0 && at.left >= 0 && at.bottom <= win.innerHeight && at.right <= win.innerWidth) {
       let over = 0;
-      for (const [fx, fy] of [[0.5, 0.5], [0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]]) {
-        const e = document.elementFromPoint(at.left + at.width * fx, at.top + at.height * fy);
+      const lines = lineRects(el);
+      for (const [n, [fx, fy]] of [[0.5, 0.5], [0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]].entries()) {
+        const l = lines.length ? lines[n % lines.length] : at;
+        const e = document.elementFromPoint(l.left + l.width * fx, l.top + l.height * fy);
         if (over1(el, e)) { over++; lastCover = e; }
       }
       return over;
@@ -203,6 +252,8 @@ export const MEASURE = String.raw`(() => {
     return 0;
   };
   const tapOf = (el) => {
+    // where the control sits before it is scrolled into view: the answer is its reach around this box, whatever an inner scroller moves while probing
+    const at = el.getBoundingClientRect(), atX = at.left + win.scrollX, atY = at.top + win.scrollY;
     const back = scrollBack(el);
     // elementFromPoint answers only on screen, so bring the control into view, and put it back
     el.scrollIntoView({ block: 'center', inline: 'center' });
@@ -212,7 +263,7 @@ export const MEASURE = String.raw`(() => {
     // probes sit half a pixel inside each next pixel, so an edge at an exact pixel counts whole
     const reach = (dx, dy) => { let n = 0; while (n < 40 && hit(cx + dx * (r.width / 2 + n + 0.5), cy + dy * (r.height / 2 + n + 0.5))) n++; return n; };
     const l = reach(-1, 0), rt = reach(1, 0), u = reach(0, -1), d = reach(0, 1);
-    const out = { x: r.left + win.scrollX - l, y: r.top + win.scrollY - u, w: r.width + l + rt, h: r.height + u + d };
+    const out = { x: atX - l, y: atY - u, w: r.width + l + rt, h: r.height + u + d };
     back();
     return out;
   };
@@ -254,7 +305,10 @@ export const MEASURE = String.raw`(() => {
     else if (directText) kind = 'text';
     // what something else is drawn over is not judged where it is drawn, but it is reported: a piece hidden is a slip
     let buriedBy = 0;
-    if (kind) { floatHits = 0; buriedBy = covered(el); if (floatHits >= 3) kind = null; }
+    // a piece that starts below the first screen is left out of the answer (the filter at the end), so what is
+    // drawn over it is not looked for: that scrolls the page to it and probes it, the largest cost of a long page
+    const belowFold = r.top >= win.innerHeight;
+    if (kind && !belowFold) { floatHits = 0; buriedBy = covered(el); if (floatHits >= 3) kind = null; }
     // under a bar while content scrolls (a list's foot beneath a sticky footer, a page under its tab bar) is what scrolling is:
     // left out, not reported. A piece that is itself fixed does not scroll, and a cover that scrolls with it is a real overlap.
     const pinnedEl = (e) => { for (let p = e; p; p = p.parentElement) { const cp = getComputedStyle(p); if (cp.position === 'fixed' || cp.position === 'sticky') return true; /* a piece inside a box that scrolls (a sheet's list under a fixed sheet) moves with that box, so the fixed sheet round it does not pin it */ if (p !== e && (cp.overflowY === 'auto' || cp.overflowY === 'scroll') && p.scrollHeight > p.clientHeight + 1) return false; } return false; };
@@ -334,6 +388,7 @@ export const MEASURE = String.raw`(() => {
         area: kind === 'control' || kind === 'text' ? areaOf(el) : undefined,
         // the component the page itself names (data-lint-name), from the nearest data-lint-top down: it beats a guess from the words round it
         component: components(el).path,
+        ...(tag === 'svg' ? { svg: true } : {}),
         ...(el.parentElement && el.parentElement.closest('[role=switch],[role=slider]') && el.children.length > 0 ? { travel: true } : {}),
         ...(parent && getComputedStyle(parent).display.includes('flex') && parseFloat(cs.flexGrow) > 0 ? { fills: true } : {}),
         ...(components(el).inTop ? { inTop: true } : {}),
@@ -342,6 +397,20 @@ export const MEASURE = String.raw`(() => {
         scrolls: (() => { for (let p = el.parentElement; p; p = p.parentElement) { const o = getComputedStyle(p).overflowX; if ((o === 'auto' || o === 'scroll') && p.scrollWidth > p.clientWidth) return true; } return false; })(),
       };
       if (kind === 'text' || own) it.font = { size: parseFloat(cs.fontSize), weight: Number(cs.fontWeight) || 400, family: cs.fontFamily.split(',')[0].replace(/["']/g, '').trim(), spacing: parseFloat(cs.letterSpacing) || 0 };
+      if (kind === 'text' && el.closest('h1,h2,h3,h4,h5,h6,[role=heading]')) it.heading = true;
+      if (el.closest('[role=alert],[role=alertdialog]')) it.alert = true;
+      // what a plain button shows: its words in one element, so a row or card with a title and a value is not a label, and a visually hidden word is not shown
+      if (kind === 'control' && el.matches('button:not([role]),[role=button]')) {
+        const parts = [];
+        const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+          const text = (t.textContent || '').replace(/\s+/g, ' ').trim();
+          const q = t.parentElement ? t.parentElement.getBoundingClientRect() : null;
+          if (text && q && q.width > 1 && q.height > 1) parts.push({ p: t.parentElement, text });
+        }
+        it.shown = new Set(parts.map((x) => x.p)).size === 1 ? parts.map((x) => x.text).join(' ').slice(0, 200) : '';
+      }
+      if (kind === 'text' && cs.textTransform === 'uppercase') it.upper = true;
       { const bw = parseFloat(cs.borderTopWidth) || 0; it.style = { color: col(cs.color), bg: col(cs.backgroundColor), border: bw > 0 && cs.borderTopStyle !== 'none' ? bw + 'px ' + col(cs.borderTopColor) : '', radius: parseFloat(cs.borderTopLeftRadius) || 0 }; }
       // an icon is drawn in its stroke or fill colour, and by its paths: both are compared with the mock's
       if (kind === 'icon' && el.tagName.toLowerCase() === 'svg') {
@@ -355,6 +424,12 @@ export const MEASURE = String.raw`(() => {
         const rg = document.createRange(), tb = { x: Infinity, y: Infinity, x1: -Infinity, y1: -Infinity };
         for (const n of el.childNodes) if (n.nodeType === 3 && n.textContent.trim()) { rg.selectNodeContents(n); const q = rg.getBoundingClientRect(); tb.x = Math.min(tb.x, q.left); tb.y = Math.min(tb.y, q.top); tb.x1 = Math.max(tb.x1, q.right); tb.y1 = Math.max(tb.y1, q.bottom); }
         it.textBox = box({ left: tb.x, top: tb.y, width: tb.x1 - tb.x, height: tb.y1 - tb.y });
+      }
+      // the box its own words take: a painted control's fill hides their ink, so the room round them is read from here
+      if ((kind === 'control' || own) && directText) {
+        const wr = document.createRange(), wb = { x: Infinity, y: Infinity, x1: -Infinity, y1: -Infinity };
+        for (const n of el.childNodes) if (n.nodeType === 3 && n.textContent.trim()) { wr.selectNodeContents(n); const q = wr.getBoundingClientRect(); wb.x = Math.min(wb.x, q.left); wb.y = Math.min(wb.y, q.top); wb.x1 = Math.max(wb.x1, q.right); wb.y1 = Math.max(wb.y1, q.bottom); }
+        if (wb.x1 > wb.x) it.wordsBox = box({ left: wb.x, top: wb.y, width: wb.x1 - wb.x, height: wb.y1 - wb.y });
       }
       // where its first line's capital letters start and its last line's baseline is, which is what the eye reads a box's padding to (a descender hangs below it and a bare ink edge would count it)
       if (kind === 'text' && directText) {
@@ -387,6 +462,21 @@ export const MEASURE = String.raw`(() => {
         }
         if (most > 1) it.lines = most;
       }
+      // how many characters sit on its longest line, for the line length rule: prose only, and only when it could be long
+      if (kind === 'text' && directText && !el.closest('h1,h2,h3,h4,h5,h6,[role=heading]') && cs.textTransform !== 'uppercase') {
+        const wr2 = document.createRange(), rows = new Map();
+        let total = 0;
+        for (const n of el.childNodes) if (n.nodeType === 3) for (const m of n.data.matchAll(/\S+/g)) {
+          total += m[0].length + 1;
+          wr2.setStart(n, m.index); wr2.setEnd(n, m.index + 1);
+          const q = wr2.getClientRects()[0];
+          if (!q || q.width === 0) continue;
+          const y = Math.round(q.top), row = rows.get(y) || { c: 0, w: 0 };
+          row.c += m[0].length; row.w += 1; rows.set(y, row);
+        }
+        const most = total >= 60 ? Math.max(0, ...[...rows.values()].map((q) => q.c + q.w - 1)) : 0;
+        if (most >= 60) it.chars = most;
+      }
       // words the box cuts off (an ellipsis, a clip): the box is narrower or shorter than its text
       if (directText && (kind === 'text' || own) && cs.overflowX !== 'visible' && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)) it.clipped = true;
       // part of it outside a parent that hides overflow (not one that scrolls)
@@ -398,31 +488,23 @@ export const MEASURE = String.raw`(() => {
       }
       // how well its text reads: its colour over the plain colour behind it (nothing is said over a picture or gradient)
       // a switched-off control is exempt from the contrast rule (WCAG 1.4.3), as it is meant to look faded
-      if (directText && (kind === 'text' || own) && !el.closest(':disabled, [aria-disabled="true"]')) {
-        const rgbaOf = (c) => { const q = /^rgba?\(([^)]+)\)$/.exec(c.trim()); if (!q) return null; const v = q[1].split(/[ ,\/]+/).filter(Boolean).map(Number); return [v[0], v[1], v[2], v.length > 3 ? v[3] : 1]; };
-        const over = (f, b) => [0, 1, 2].map((i) => f[i] * f[3] + b[i] * (1 - f[3])).concat([1]);
-        const lum = (c) => { const f = c.slice(0, 3).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * f[0] + 0.7152 * f[1] + 0.0722 * f[2]; };
-        const layers = []; let plain = true;
-        for (let p = el; p; p = p.parentElement) {
-          const ps = getComputedStyle(p);
-          if (ps.backgroundImage !== 'none') { plain = false; break; }
-          const c = rgbaOf(col(ps.backgroundColor));
-          if (c && c[3] > 0) { layers.push(c); if (c[3] >= 1) break; }
-        }
-        if (plain && layers.length && layers[layers.length - 1][3] >= 1) {
-          let bg = layers.pop();
-          while (layers.length) bg = over(layers.pop(), bg);
-          const fg = rgbaOf(col(cs.color));
+      // a picture is judged the same way, at 3 to 1 (WCAG 1.4.11), in its stroke or fill colour, unless its control also shows words (the words carry the meaning), or it is hidden from assistive tech and in no control (decorative, like a faint stand-in for a missing photo)
+      const drawnIcon = kind === 'icon' && el.tagName.toLowerCase() === 'svg' && !!it.style.color && !(el.closest('[aria-hidden="true"]') && !el.closest('button,a,[role=button],[role=tab],[role=menuitem],[role=switch],[role=checkbox],label,summary')) && !(() => { const h = el.closest('button,a,[role=button],[role=tab],[role=menuitem],label,summary'); return !!h && [h, ...h.querySelectorAll('*')].some((n) => [...n.childNodes].some((c) => c.nodeType === 3 && c.data.trim())); })();
+      if (((directText && (kind === 'text' || own)) || drawnIcon) && !el.closest(':disabled, [aria-disabled="true"]')) {
+        const bg = behind(el);
+        if (bg) {
+          const paintCss = drawnIcon ? it.style.color : cs.color;
+          const fg = rgbaOf(col(paintCss));
           // a faded element reads fainter: its opacity, and its parents', lowers the text's own
           if (fg) for (let p = el; p; p = p.parentElement) fg[3] *= Number(getComputedStyle(p).opacity);
           // the colour as it is without any fade, the plain background, and how faded it is: the page offers colours from these
-          if (fg) { const hx = (c) => '#' + c.slice(0, 3).map((v) => Math.round(v).toString(16).padStart(2, '0')).join(''); it.contrastData = { fg: hx(rgbaOf(col(cs.color))), bg: hx(bg), fade: Math.round(fg[3] * 100) / 100 }; }
-          if (fg) { const a = lum(over(fg, bg)), b = lum(bg); it.contrast = Math.round(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)) * 100) / 100; }
+          if (fg) it.contrastData = { fg: hexOf(rgbaOf(col(paintCss))), bg: hexOf(bg), fade: Math.round(fg[3] * 100) / 100 };
+          if (fg) it.contrast = ratioOf(lum(over(fg, bg)), lum(bg));
         }
       }
       if ((kind === 'control' || own) && directText && [...el.children].some((c) => c.tagName.toLowerCase() === 'svg' || c.querySelector('svg'))) it.mixed = true;
       if (kind === 'control') {
-        it.tap = tapOf(el);
+        if (!belowFold) it.tap = tapOf(el);
         // an icon button: a small picture and no words anyone can see (a screen-reader label is not seen)
         const pics = [...el.querySelectorAll('svg,img')];
         const seesWords = [el, ...el.querySelectorAll('*')].some((n) => [...n.childNodes].some((c) => c.nodeType === 3 && c.data.trim()) && (n.getBoundingClientRect().width > 1 || n.getBoundingClientRect().height > 1));
@@ -430,6 +512,31 @@ export const MEASURE = String.raw`(() => {
         if (pics.length && !seesWords && (filled || edged || cs.backgroundImage !== 'none') && pics.every((p) => { const b = p.getBoundingClientRect(); return b.width <= 40 && b.height <= 40; })) it.iconOnly = true;
       }
       if ((kind === 'control' || kind === 'box') && (el.matches('input,select,textarea,[role=textbox],[role=combobox],[role=spinbutton],[role=searchbox]') || el.querySelector('input,select,textarea'))) it.field = true;
+      // what sets a field or a switch apart from what is round it (WCAG 1.4.11): its border or its fill, whichever stands out more, against the plain colour behind it
+      // a switch, checkbox or radio that shows words or a picture is known by them (a segmented option, an icon button), so only a field or a bare mark needs its edge
+      if ((it.field || (el.matches('[role=switch],[role=checkbox],[role=radio],[role=slider],input:not([type=hidden])') && !(el.innerText || '').trim() && !el.querySelector('svg,img'))) && !el.closest(':disabled, [aria-disabled="true"]')) {
+        const around = behind(el.parentElement);
+        if (around) {
+          const edge = (cssc, what) => { const c = rgbaOf(col(cssc)); if (!c || c[3] <= 0) return null; const k = over(c, around); return { fg: hexOf(k), bg: hexOf(around), ratio: ratioOf(lum(k), lum(around)), what }; };
+          const found = [['Top', 'Right', 'Bottom', 'Left'].every((s) => parseFloat(cs['border' + s + 'Width']) > 0 && cs['border' + s + 'Style'] !== 'none') ? edge(cs.borderTopColor, 'border') : null, edge(cs.backgroundColor, 'fill')].filter(Boolean);
+          if (found.length) it.edge = found.reduce((a, q) => (q.ratio > a.ratio ? q : a));
+        }
+      }
+      if (/^inline$/.test(cs.display)) it.inline = true;
+      if (kind === 'text' && cs.textAlign === 'center') it.wordsCentred = true;
+      if (/^(absolute|fixed)$/.test(cs.position)) it.positioned = true;
+      if (parent) {
+        it.parent = idOf(parent);
+        const sp = spreadOf(parent);
+        if (sp) it.spread = sp;
+        const pcs = getComputedStyle(parent);
+        // a row that wraps: the width its lines fill, so a control left alone on a line can be held to it
+        if (/flex/.test(pcs.display) && pcs.flexWrap !== 'nowrap' && !/^column/.test(pcs.flexDirection)) {
+          const pr = parent.getBoundingClientRect();
+          const left = pr.left + parseFloat(pcs.borderLeftWidth) + parseFloat(pcs.paddingLeft);
+          it.line = { x: left, w: pr.right - parseFloat(pcs.borderRightWidth) - parseFloat(pcs.paddingRight) - left };
+        }
+      }
       if (kind === 'icon' || kind === 'text' || own) it.drawsInk = true;
       if (own) it.inkInset = 3;
       if (buriedBy > 0 && buriedBy < 3) it.buried = buriedBy;
@@ -485,6 +592,12 @@ export const MEASURE = String.raw`(() => {
   };
   // one screen: what starts below the fold (a sheet's long list) is on another screen, and the picture is only this tall
   const shown = items.filter((i) => i.box.y - sy < win.innerHeight && (i.kind === 'box' || i.box.y - sy + i.box.h <= win.innerHeight));
-  return { width: document.documentElement.clientWidth, height: Math.min(Math.ceil(Math.max(0, ...shown.map((i) => i.box.y + i.box.h)) + 16), win.innerHeight), items: shown, features: featureBoxes(), marked: hasTops || undefined, tops: [...document.querySelectorAll('[data-lint-top],[role],dialog,form,table,nav,search,fieldset,section,aside')].filter((e) => e.hasAttribute('data-lint-top') || (semantic(e) && semantic(e).name)).length, names: [...document.querySelectorAll('[data-lint-name],[data-lint-key]')].flatMap((e) => [e.getAttribute('data-lint-name'), e.getAttribute('data-lint-key')]).filter(Boolean) };
+  const motion = (win.__lintMotion || []).filter((m) => m.el.isConnected).flatMap((m) => {
+    const b = m.el.getBoundingClientRect();
+    const tag = m.el.tagName.toLowerCase();
+    const label = (m.el.getAttribute('aria-label') || m.el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 30);
+    return m.list.map((x) => ({ target: tag + (label ? ' "' + label + '"' : ''), what: x.what, ms: Math.round(x.ms), box: { x: b.left + win.scrollX, y: b.top + win.scrollY, w: b.width, h: b.height } }));
+  });
+  return { motion, width: document.documentElement.clientWidth, height: Math.min(Math.ceil(Math.max(0, ...shown.map((i) => i.box.y + i.box.h)) + 16), win.innerHeight), items: shown, features: featureBoxes(), marked: hasTops || undefined, tops: [...document.querySelectorAll('[data-lint-top],[role],dialog,form,table,nav,search,fieldset,section,aside')].filter((e) => e.hasAttribute('data-lint-top') || (semantic(e) && semantic(e).name)).length, names: [...document.querySelectorAll('[data-lint-name],[data-lint-key]')].flatMap((e) => [e.getAttribute('data-lint-name'), e.getAttribute('data-lint-key')]).filter(Boolean) };
 })()
 `;

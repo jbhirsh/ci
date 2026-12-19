@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MergeTokenError, decide, enable } from './enable.ts';
+import { MergeTokenError, decide, draftStep, enable, isAutofix } from './enable.ts';
 
 const PR = {
   state: 'OPEN',
@@ -356,5 +356,207 @@ describe('the visual review gate', () => {
 
   it('is off in an app without visual review', () => {
     expect(decide(PR, [], undefined).enable).toBe(true);
+  });
+});
+
+describe('the weekly audit’s autofix PR (ci#307)', () => {
+  const AUTOFIX = {
+    state: 'OPEN',
+    author: { login: 'jbhirsh' },
+    headRefName: 'autofix/audit-knip-1',
+    autoMergeRequest: null,
+    headRefOid: 'abc',
+    isDraft: false,
+    isCrossRepository: false,
+    labels: [{ name: 'autofix-audit-knip' }],
+  };
+  const env = { GITHUB_REPOSITORY: 'jbhirsh/app', PR_NUMBER: '7' };
+  const run = (name: string, conclusion: string | null, started = '2026-12-15T01:00:00Z') => ({
+    name,
+    status: conclusion === null ? 'in_progress' : 'completed',
+    conclusion,
+    started_at: started,
+  });
+  const lines = (runs: object[]) => runs.map((r) => JSON.stringify(r)).join('\n');
+
+  it('is let through in place of Dependabot’s author and branch tests', () => {
+    expect(decide(AUTOFIX, [], undefined, true).enable).toBe(true);
+    expect(decide(AUTOFIX, [], undefined, false).reason).toBe('not a Dependabot PR');
+  });
+
+  it('is the audit’s only with its branch, its label and a head in this repository', () => {
+    expect(isAutofix(AUTOFIX, 'jbhirsh/app')).toBe(true);
+    expect(isAutofix({ ...AUTOFIX, labels: [] }, 'jbhirsh/app')).toBe(false);
+    expect(isAutofix({ ...AUTOFIX, isCrossRepository: true }, 'jbhirsh/app')).toBe(false);
+    expect(isAutofix({ ...AUTOFIX, headRefName: 'feature/x' }, 'jbhirsh/app')).toBe(false);
+  });
+
+  it('still waits for Visual changes to find no change', () => {
+    const gh = fakeGh({ 'pr view': JSON.stringify(AUTOFIX) }, []);
+    // No .github/ci.json answer, so no visual review: it goes on.
+    expect(enable(env, gh)).toBe('#7: turning auto-merge on');
+  });
+
+  describe('draftStep', () => {
+    it('waits while a check is running or failed', () => {
+      expect(draftStep([run('CI', null)], null)).toMatchObject({ step: 'wait' });
+      expect(draftStep([run('CI', 'failure')], null)).toMatchObject({
+        step: 'wait',
+        reason: expect.stringContaining('CI fixer'),
+      });
+    });
+
+    it('counts only the latest run of each check', () => {
+      const runs = [
+        run('CI', 'failure', '2026-12-15T01:00:00Z'),
+        run('CI', 'success', '2026-12-15T02:00:00Z'),
+      ];
+      expect(draftStep(runs, null).step).toBe('label');
+      expect(draftStep([...runs].reverse(), null).step).toBe('label');
+    });
+
+    it('asks for the review once the checks pass, then waits for it, then is ready', () => {
+      const passed = [
+        run('CI', 'success'),
+        run('Claude Review', 'success', '2026-12-15T01:00:00Z'),
+      ];
+      expect(draftStep(passed, null).step).toBe('label');
+      // The review shown is from before the label: that push's skipped run.
+      expect(draftStep(passed, '2026-12-15T03:00:00Z').step).toBe('wait');
+      expect(draftStep([run('CI', 'success')], '2026-12-15T03:00:00Z').step).toBe('wait');
+      expect(draftStep(passed, '2026-12-15T00:30:00Z').step).toBe('ready');
+    });
+
+    it('names what it waits for', () => {
+      expect(draftStep([run('CI', null), run('E2E', 'success')], null).reason).toBe(
+        'checks still running: CI',
+      );
+      expect(draftStep([run('CI', 'failure'), run('E2E', 'timed_out')], null).reason).toBe(
+        'checks failed: CI, E2E (the CI fixer takes them)',
+      );
+    });
+
+    it('takes the worse of two runs that started together, and the review that started with the label as its own', () => {
+      const same = '2026-12-15T01:00:00Z';
+      const both = [run('CI', 'success', same), run('CI', 'failure', same)];
+      expect(draftStep(both, null).step).toBe('wait');
+      expect(draftStep([...both].reverse(), null).step).toBe('wait');
+      expect(
+        draftStep([run('CI', 'success'), run('Claude Review', 'success', same)], same).step,
+      ).toBe('ready');
+    });
+
+    it('does not wait on what the CI fixer leaves alone, or on a run that was cancelled', () => {
+      const runs = [
+        run('CI', 'success'),
+        run('Description Check', 'failure'),
+        run('PR description', 'failure'),
+        run('Claude Review', 'failure'),
+        run('E2E', 'cancelled'),
+      ];
+      expect(draftStep(runs, null).step).toBe('label');
+    });
+
+    it('judges nothing before a check besides the review has started', () => {
+      expect(draftStep([], null)).toMatchObject({ step: 'wait' });
+      expect(draftStep([run('Claude Review', 'success')], null).step).toBe('wait');
+    });
+
+    it('asks again for a review that skipped this head, as the label stays on across pushes', () => {
+      const runs = [run('CI', 'success'), run('Claude Review', 'skipped', '2026-12-15T05:00:00Z')];
+      expect(draftStep(runs, '2026-12-15T03:00:00Z')).toMatchObject({
+        step: 'label',
+        reason: expect.stringContaining('skipped this head'),
+      });
+    });
+
+    it('lets skipped and neutral checks through', () => {
+      const runs = [run('a', 'skipped'), run('b', 'neutral'), run('CI', 'success')];
+      expect(draftStep(runs, null).step).toBe('label');
+    });
+  });
+
+  describe('enable on a draft', () => {
+    const draft = { ...AUTOFIX, isDraft: true };
+    const checks = (runs: object[], labelled = '') => ({
+      'pr view': JSON.stringify(draft),
+      'api repos/jbhirsh/app/commits/abc/check-runs': lines(runs),
+      'api repos/jbhirsh/app/issues/7/timeline': labelled,
+    });
+
+    it('labels it with BOT_PR_TOKEN once the draft checks pass, off then on, and goes no further', () => {
+      const calls: string[][] = [];
+      const merged: string[][] = [];
+      const gh = fakeGh(checks([run('CI', 'success')]), calls);
+      const merge = (args: string[]) => (merged.push(args), '');
+      expect(enable(env, gh, { merge })).toMatch(/^#7: asking for Claude Review/);
+      expect(merged).toEqual([
+        ['api', '-X', 'DELETE', 'repos/jbhirsh/app/issues/7/labels/claude-review'],
+        ['api', '-X', 'POST', 'repos/jbhirsh/app/issues/7/labels', '-f', 'labels[]=claude-review'],
+      ]);
+    });
+
+    it('still puts the label on when it was not on to take off', () => {
+      const merged: string[][] = [];
+      const gh = fakeGh(checks([run('CI', 'success')]), []);
+      const merge = (args: string[]) => {
+        merged.push(args);
+        if (args[2] === 'DELETE') throw new Error('404');
+        return '';
+      };
+      expect(enable(env, gh, { merge })).toMatch(/^#7: asking for Claude Review/);
+      expect(merged.at(-1)?.[2]).toBe('POST');
+    });
+
+    it('refuses without BOT_PR_TOKEN, as the Actions token’s label and ready mark start no workflow', () => {
+      const gh = fakeGh(checks([run('CI', 'success')]), []);
+      expect(() => enable(env, gh)).toThrow(MergeTokenError);
+      // Waiting needs no token.
+      expect(enable(env, fakeGh(checks([run('CI', null)]), []))).toMatch(/still running/);
+    });
+
+    it('waits, touching nothing, while a check runs', () => {
+      const merged: string[][] = [];
+      const gh = fakeGh(checks([run('CI', null)]), []);
+      expect(enable(env, gh, { merge: (a) => (merged.push(a), '') })).toMatch(/still running/);
+      expect(merged).toEqual([]);
+    });
+
+    it('reads every check line and the last time the label went on', () => {
+      const merged: string[][] = [];
+      const gh = fakeGh(
+        {
+          'pr view': JSON.stringify(draft),
+          'api repos/jbhirsh/app/commits/abc/check-runs': `${lines([
+            run('CI', 'success'),
+            run('Claude Review', 'success', '2026-12-15T04:00:00Z'),
+          ])}\n`,
+          'api repos/jbhirsh/app/issues/7/timeline': '2026-12-15T01:00:00Z\n2026-12-15T03:00:00Z\n',
+        },
+        [],
+      );
+      expect(enable(env, gh, { merge: (a) => (merged.push(a), '') })).toBe(
+        '#7: turning auto-merge on',
+      );
+      expect(merged[0]?.slice(0, 2)).toEqual(['pr', 'ready']);
+    });
+
+    it('marks it ready, then turns auto-merge on, once the review it asked for passed', () => {
+      const merged: string[][] = [];
+      const gh = fakeGh(
+        checks(
+          [run('CI', 'success'), run('Claude Review', 'success', '2026-12-15T04:00:00Z')],
+          '2026-12-15T03:00:00Z',
+        ),
+        [],
+      );
+      expect(enable(env, gh, { merge: (a) => (merged.push(a), '') })).toBe(
+        '#7: turning auto-merge on',
+      );
+      expect(merged.map((a) => a.slice(0, 2))).toEqual([
+        ['pr', 'ready'],
+        ['pr', 'merge'],
+      ]);
+    });
   });
 });

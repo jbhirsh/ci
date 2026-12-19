@@ -41,7 +41,8 @@ type Shot = { screen: Screen; png: Buffer; shown?: Buffer };
 function recorder(answer: (url: string) => Shot) {
   const calls: Call[] = [];
   const grab = (async (...args: unknown[]) => {
-    calls.push(args);
+    // the harder conditions are measured again with a condition as the last argument: not asked of these
+    if (args[9] === undefined) calls.push(args);
     return answer(String(args[0]));
   }) as unknown as typeof capture;
   return { calls, grab };
@@ -292,5 +293,75 @@ describe('lintState', () => {
       const mock = PIXELS.read(readFileSync(path.join(out, 's-lint-mock.png')));
       expect(mock.width).toBe(240);
     });
+  });
+});
+
+describe('lintState under the harder conditions', () => {
+  it('measures the build and the mock again under each condition, a 320px screen at that width', async () => {
+    const seen: [string, unknown, unknown][] = [];
+    const grab = (async (...a: unknown[]) => {
+      if (a[9] !== undefined) seen.push([String(a[0]), a[2], a[9]]);
+      return flat();
+    }) as unknown as typeof capture;
+    const res = await lintState(
+      { name: 's', out: dir(), url: 'http://b/', mock: 'http://m/', width: 1470, height: 900 },
+      grab,
+    );
+    expect(seen.map(([, w, c]) => `${c} ${w}`).sort()).toEqual([
+      'a 320px screen 320',
+      'a 320px screen 320',
+      'a long name 1470',
+      'a long name 1470',
+      'text at 200% 1470',
+      'text at 200% 1470',
+      'text spacing (WCAG 1.4.12) 1470',
+      'text spacing (WCAG 1.4.12) 1470',
+      'text twice as long 1470',
+      'text twice as long 1470',
+    ]);
+    expect(seen.filter(([u]) => u === 'http://m/')).toHaveLength(5);
+    expect(res.stress?.map((s) => [s.condition, !!s.mock])).toEqual([
+      ['text at 200%', true],
+      ['text spacing (WCAG 1.4.12)', true],
+      ['text twice as long', true],
+      ['a long name', true],
+      ['a 320px screen', true],
+    ]);
+  });
+
+  it('asks for no band and no kept pictures, takes the steps as given, and a mock scope of its own', async () => {
+    const calls: unknown[][] = [];
+    const grab = (async (...a: unknown[]) => {
+      if (a[9] !== undefined) calls.push(a);
+      return flat();
+    }) as unknown as typeof capture;
+    await lintState(
+      { name: 's', out: dir(), url: 'http://b/', mock: 'http://m/', scope: '.build' },
+      grab,
+    );
+    // no steps given: an empty list, not nothing; the mock falls back to the build's scope
+    expect(calls.every((a) => Array.isArray(a[1]) && (a[1] as unknown[]).length === 0)).toBe(true);
+    expect(calls.every((a) => a[6] === false && a[8] === false)).toBe(true);
+    expect(calls.filter((a) => a[0] === 'http://m/').every((a) => a[5] === '.build')).toBe(true);
+    calls.length = 0;
+    await lintState(
+      {
+        name: 's',
+        out: dir(),
+        url: 'http://b/',
+        mock: 'http://m/',
+        scope: '.build',
+        mockScope: '.mock',
+      },
+      grab,
+    );
+    expect(calls.filter((a) => a[0] === 'http://m/').every((a) => a[5] === '.mock')).toBe(true);
+    expect(calls.filter((a) => a[0] === 'http://b/').every((a) => a[5] === '.build')).toBe(true);
+  });
+
+  it('has no mock side when the state has no mock', async () => {
+    const res = await lintState({ name: 's', out: dir(), url: 'http://b/' }, (async () =>
+      flat()) as unknown as typeof capture);
+    expect(res.stress?.every((s) => s.mock === undefined)).toBe(true);
   });
 });

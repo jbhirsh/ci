@@ -151,12 +151,17 @@ runs:
         name: ${{ inputs.report_artifact }}
         path: ${{ runner.temp }}/autofix-report
 
-    - name: Install
+    - name: Install the app's packages
       if: steps.find.outputs.open == ''
       shell: bash
-      run: |
-        npm ci --no-audit --no-fund
-        npm ci --omit=dev --ignore-scripts --no-audit --no-fund --prefix "$GITHUB_ACTION_PATH/../.."
+      run: npm ci --no-audit --no-fund
+
+    # Also when an open item skips the pass: Collect the result below imports the
+    # SDK module, which needs zod, so without it that step crashed and the job failed
+    # (ci#310).
+    - name: Install this repo's packages
+      shell: bash
+      run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund --prefix "$GITHUB_ACTION_PATH/../.."
 
     - name: Read autofix's settings
       id: settings

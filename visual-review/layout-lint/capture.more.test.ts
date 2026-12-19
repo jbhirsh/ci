@@ -18,6 +18,7 @@ function pageOf(
     mouse: { move: async () => undefined },
     evaluate: async (f: string) => {
       seen.push(f);
+      if (f.includes('lint-axe')) return [];
       return f === 'document.documentElement.scrollHeight'
         ? 900
         : f === 'window.scrollY'

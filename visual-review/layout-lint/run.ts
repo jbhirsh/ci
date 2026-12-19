@@ -3,7 +3,7 @@
 // (missing and extra items count as drift), writes each state's result and pictures and stamps
 // them in `gate.json`, so the page generator can tell a result that is still current.
 //
-//   node <ci clone>/visual-review/layout-lint/cli.ts run states.json [--only <state>] [--watch]
+//   node <ci clone>/visual-review/layout-lint/cli.ts run states.json [--only <state>] [--views phone|desktop] [--watch]
 //
 // states.json:
 //   { "out": "results", "states": [ { "name": "normal", "url": "http://localhost:4173/x",
@@ -61,6 +61,8 @@ export function readManifest(file: string): Manifest {
     for (const key of ['feature', 'mainFeature'] as const)
       if (s[key] !== undefined && !(Array.isArray(s[key]) && s[key].every(text)))
         throw new Error(`${file}: "${key}" is a list of css selectors, in state "${s.name}"`);
+    if (s.scheme !== undefined && s.scheme !== 'dark' && s.scheme !== 'light')
+      throw new Error(`${file}: "scheme" is "dark" or "light", in state "${s.name}"`);
     if (seen.has(s.name)) throw new Error(`${file}: the state "${s.name}" is there twice`);
     seen.add(s.name);
     if (s.main !== undefined && !text(s.main))
@@ -85,6 +87,21 @@ export function readManifest(file: string): Manifest {
 export function localFile(address: string | undefined): string | undefined {
   if (!address || /^https?:/.test(address)) return undefined;
   return address.startsWith('file://') ? new URL(address).pathname : path.resolve(address);
+}
+
+/** The widest a phone screen is: the apps switch to their desktop layout from 769px. */
+const PHONE_VIEW_MAX = 768;
+
+/**
+ * The names of the states in one view: `phone` is the screens up to 768px wide, `desktop` the wider ones. A run of
+ * one view first reports the phone screens, which are fixed and run again while the desktop ones are still being
+ * built, and the phone page can be published early (`page <dir> --views phone`).
+ */
+export function statesInView(m: Manifest, view: string): string[] {
+  if (view !== 'phone' && view !== 'desktop') throw new Error('--views is phone or desktop');
+  return m.states
+    .filter((s) => (s.width ?? 402) <= PHONE_VIEW_MAX === (view === 'phone'))
+    .map((s) => s.name);
 }
 
 /**

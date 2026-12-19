@@ -4,7 +4,7 @@
 // block when it can't find it.
 
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, symlinkSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -65,7 +65,8 @@ describe('the hook settings', () => {
   it('hooks Bash with one command, and the file is the same here and in the sync', () => {
     expect(settings.hooks.PreToolUse).toHaveLength(2);
     expect(entry.matcher).toBe('Bash');
-    expect(entry.hooks).toHaveLength(1);
+    expect(entry.hooks).toHaveLength(2);
+    expect(entry.hooks[1].command).toContain('claude-rules/flow-hook.ts');
     expect(entry.hooks[0].type).toBe('command');
     expect(text('.claude/settings.json')).toBe(text(SOURCE));
   });
@@ -75,6 +76,7 @@ describe('the hook settings', () => {
     expect(matches('Artifact')).toBe(true);
     expect(matches('mcp__claude-artifacts__publish_files')).toBe(true);
     expect(matches('mcp__claude-artifacts__publish_version')).toBe(true);
+    expect(matches('mcp__claude-artifacts__edit_version')).toBe(true);
     expect(matches('mcp__claude-artifacts__read_file')).toBe(false);
     expect(matches('Bash')).toBe(false);
     expect(artifactEntry.hooks).toHaveLength(1);
@@ -90,7 +92,26 @@ describe('the hook settings', () => {
         env: { PATH: process.env.PATH ?? '', HOME: home(linked) },
       });
     expect(run(true).status).toBe(0);
-    expect(run(false).status).toBe(0);
+    // a gate that isn't installed says so and holds the publish, rather than letting every page through unlinted
+    const missing = run(false);
+    expect(missing.status).toBe(2);
+    expect(missing.stderr).toContain('layout lint gate is not installed');
+    const empty = mkdtempSync(path.join(tmpdir(), 'clone-'));
+    mkdirSync(path.join(empty, 'claude-rules'));
+    writeFileSync(path.join(empty, 'claude-rules', 'CLAUDE.md'), '');
+    const bare = mkdtempSync(path.join(tmpdir(), 'home-'));
+    mkdirSync(path.join(bare, '.claude', 'rules'), { recursive: true });
+    symlinkSync(
+      path.join(empty, 'claude-rules', 'CLAUDE.md'),
+      path.join(bare, '.claude', 'rules', 'jbhirsh-ci.md'),
+    );
+    const noHook = spawnSync('bash', ['-c', artifactEntry.hooks[0].command], {
+      input,
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH ?? '', HOME: bare },
+    });
+    expect(noHook.status).toBe(2);
+    expect(noHook.stderr).toContain('gate hook is missing');
   });
 
   it('is synced into every app, byte for byte', () => {
@@ -113,5 +134,18 @@ describe('the hook settings', () => {
     });
     expect(out.status).toBe(0);
     expect(out.stderr).toBe('');
+  });
+});
+
+describe('the feature path hooks', () => {
+  const stop = (settings.hooks as unknown as { Stop: { hooks: { command: string }[] }[] }).Stop;
+
+  it('runs the Stop hook from the same clone, quietly when it is not linked', () => {
+    expect(stop[0].hooks[0].command).toMatch(/flow-hook\.ts.*--stop$/);
+    const run = spawnSync('bash', ['-c', stop[0].hooks[0].command], {
+      env: { PATH: process.env.PATH ?? '', HOME: home(false) },
+      input: '{}',
+    });
+    expect(run.status).toBe(0);
   });
 });

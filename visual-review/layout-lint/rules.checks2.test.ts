@@ -55,6 +55,8 @@ describe('checksOf', () => {
       'Tap areas',
       'Padding',
       'On screen',
+      'Accessibility',
+      'Motion length',
     ]);
     expect(Object.fromEntries(c.map((x) => [x.label, x.n]))).toEqual({
       Centring: 2,
@@ -64,6 +66,8 @@ describe('checksOf', () => {
       'Tap areas': 2,
       Padding: 1,
       'On screen': 6,
+      Accessibility: 0,
+      'Motion length': 0,
     });
     for (const x of c) {
       expect(x.steps).toBe(STEPS[x.label]);
@@ -201,24 +205,26 @@ describe('findingsOf and mockEdits', () => {
       ['on-screen', 'mock'],
     ]);
     expect(findingsOf(build).map((x) => x.rule)).toEqual(['on-screen']);
+    // a desktop width: the phone gutter is not what these screens are about
+    const wide = (items: Item[], over: Partial<Screen> = {}) => scr(items, { width: 600, ...over });
     const drifted = findingsOf(
-      scr([t('b', 'A', 0)]),
-      scr([t('m', 'A', 0), t('x', 'Gone', 40)]),
+      wide([t('b', 'A', 0)]),
+      wide([t('m', 'A', 0), t('x', 'Gone', 40)]),
       undefined,
       true,
     );
     expect(drifted.map((x) => x.title)).toEqual(['Gone is in the mock but missing from the build']);
     expect(
-      findingsOf(scr([t('b', 'A', 0)]), scr([t('m', 'A', 0), t('x', 'Gone', 40)])).map(
+      findingsOf(wide([t('b', 'A', 0)]), wide([t('m', 'A', 0), t('x', 'Gone', 40)])).map(
         (x) => x.title,
       ),
     ).toEqual([]);
     const edits = findingsOf(
-      scr([t('b', 'A', 0), f1('bf')]),
-      scr([t('m', 'A', 0), f1('mf')], { features: [feature] }),
+      wide([t('b', 'A', 0), f1('bf')]),
+      wide([t('m', 'A', 0), f1('mf')], { features: [feature] }),
       undefined,
       false,
-      scr([t('a', 'A', 0), t('c', 'C', 30)]),
+      wide([t('a', 'A', 0), t('c', 'C', 30)]),
     );
     expect(edits.map((x) => x.rule)).toEqual(['mock-edit']);
   });

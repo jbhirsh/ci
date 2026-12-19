@@ -6,214 +6,223 @@ repeated here.
 
 ## New features: ticket, plan, mockups, review, approval
 
-Every new feature request, in this order:
+Every new feature request, in this order. The plan is drafted and reviewed in Claude first, and
+reaches the issue only once the owner approves it. Each step has a fixed name, "Step N · Name",
+and the thread's checklist uses exactly these names (Mockups and Screens review only when a
+screen changes; bug fixes and chores skip steps 1 to 7). Step 9, Code review, comes after step 10
+in this file, under "Before opening a PR", because that is where its rules sit.
+Hooks refuse the moves that skip a step, and each message names its step and the fix. Print the
+checklist with `node <ci clone>/claude-rules/flow.ts checklist jbhirsh/<repo> <issue>`
+(`--screens` adds the two screen steps, `--bugfix` lists steps 9 to 13), and record the owner's
+explicit approval with `flow.ts approve jbhirsh/<repo> <issue> --message <id of their message>`.
 
-- The plan is drafted and reviewed in Claude first.
-- It reaches the issue only once the owner approves it.
+- **Step 1 · Ticket.** Open a GitHub issue in this repo (none is needed when an open one covers the
+  request).
+  - The body holds only:
+    - a first section: Goal for a feature, Problem for a bug, with no sub-label inside it
+      (a Goal is one "make X so that Y" sentence, then the why as bullets; a Problem is what
+      is wrong and why it matters);
+    - Acceptance criteria, as a checkbox list (`- [ ]`);
+    - Examples and Out of scope, where they help;
+    - Coordinates with (linking related issues).
+  - The body never holds the approach.
+  - Link wherever you can, in the body, the Plan comment and Revisions alike: issues and
+    PRs (with a few words on what they are or why), the comments a decision came from,
+    source files (blob links) and repos.
+  - Put anything copied, run or read verbatim in a fenced code block with a language (`sh`,
+    `json`, `text`), in the body and the Plan comment alike: commands, error and log
+    messages, commit messages, config snippets, file trees. Names and paths inside a
+    sentence stay inline code.
+  - Once the Plan comment exists (step 7), edit "The plan, with its revisions, is in
+    [the Plan comment](URL)" into that first section. Until then the first section says the
+    plan is in review in Claude.
+  - An existing issue whose body holds the approach, or that has no Plan comment:
+    - Move the approach into a Plan comment.
+    - Rewrite the body as the Goal (Problem for a bug), Acceptance criteria (checkboxes) and
+      Out of scope: old Problem becomes Goal; old What to add and Scope become criteria and
+      out of scope.
+    - Add a Revisions row ("**Restructured.** Approach moved from the body into this plan").
+    - Don't paste the old body anywhere (GitHub keeps its edit history).
+    - The owner asked for this structure: edit the body without asking.
+- **Step 2 · Draft plan.** Draft the plan in a local file, not on the issue and not yet shown to the owner.
+  - It uses the layout of `.github/ISSUE_TEMPLATE/feature.md` in jbhirsh/ci (Status, In
+    short, How it works, Decided, What could break, Rollout, Details, Revisions). Keep its
+    Status line in step with these steps.
+  - Write for a reader who only reads the top:
+    - the top stands alone and lines are short;
+    - bullets, numbered steps, checkbox lists and tables beat paragraphs, in the issue body
+      (Goal, Examples, Out of scope, Coordinates too) as much as here.
+  - Link and fence as the ticket step says.
+  - Revisions: a heading row for each batch of changes, then one row for each change under
+    it (start the row with "↳"), newest batch first, with no numbers.
+    - "What changed" opens with a short bold title, then the change.
+    - The last column says who (the owner, a review agent, or you) and states the question
+      asked or the decision in plain words, never a bare quote ("You, asked whether X:
+      yes"); quote them only when the quote stands alone, and link the source.
+- **Step 3 · Mockups,** only for a plan that changes a screen (a new or changed screen, page, or state
+  of one). Read `DESIGN.md` first (below).
+  - First run the app locally and capture the real screens the change touches; build the
+    mockups from those captures or the app's own components, never an invented page.
+  - Build them locally, as live HTML files from the app's own styles and components (a
+    throwaway build, never committed). They belong inside the plan step or feature they
+    show, next to its text, never in a separate mockups section.
+  - Give 2 to 4 options (A to D), each as DESIGN.md's "What every mockup shows" says: dark, a
+    short description, why, pros and cons, and your recommendation. Lay them out to compare,
+    in a 2 by 2 grid (A and B, then C and D) on the phone, at 402px where there is room and
+    scaled down evenly, never stacked, in a narrow pane such as the chat panel. Each
+    option's name, description, why and pros and cons sit above its own picture, never in a separate
+    write-up elsewhere. The desktop grid and the light and other views go in a fold
+    (`<details>` on GitHub).
+  - Before the review, measure the page at full width and at 640px, the chat pane
+    (DESIGN.md, "What every mockup shows": 2 by 2 kept, centring, button size, nothing
+    off-screen) and fix what fails, as the reviewer agent measures it again.
+  - Do not wait for CI for these. The app's own visual review still runs on the PR that
+    builds the screen, and an app's mockup run (its `CLAUDE.md` gives the command, with
+    `mockup_patch` and `mockup_issue`) is kept for when the exact CI rendering matters.
+  - When the owner wants to click through the real app rather than a mockup, run it on her
+    Mac (`LOCAL-REVIEW.md`, beside `DESIGN.md`).
+  - `DESIGN.md` is in jbhirsh/ci's `claude-rules/`, beside these rules in the clone the
+    session setup makes (`CONTRIBUTING.md`, "The shared Claude rules"). Without a clone,
+    read it with `gh api repos/jbhirsh/ci/contents/claude-rules/DESIGN.md`.
+- **Step 4 · Plan review,** before the owner sees anything. Spawn a reviewer agent on the draft and the
+  mockup files, briefed with the issue, these rules and DESIGN.md but not your reasoning, so
+  its read is independent.
+  - It checks the plan, and each mockup: every unchanged element against the live app (it
+    must exist there), and the screen as a whole, not just the changed part, and DESIGN.md's layout checks, measuring the grid, centring and
+    button sizes at full width and 640px itself.
+  - Record its findings only as Revisions rows, the ones you reject too, with the reason, and
+    a clean review too ("review: no findings"): no separate comment for a review.
+  - Fix what it finds.
+- **Step 5 · Review page,** shown to the owner in Claude. Where you have the Artifact tool, publish the draft as a
+  review page: the plan, with the mockups inline in their steps, so the owner can use the
+  comment pointer on any line or any part of a mockup, and you can reply and edit in the same
+  threads. Otherwise show the plan and mockups in the chat.
+  - A change the owner asks for is made in the review page and logged as a Revisions row;
+    reply in the thread saying what changed.
+  - An owner's answer to a question is a Revisions row as well (the question and the
+    decision).
+- **Step 6 · Approval.** Wait for the owner's approval of the plan and its mockups before
+  writing code.
+- **Step 7 · Plan comment.** Only then post the plan as ONE comment on the issue, titled "Plan
+  (current)", with Status "approved", edited in place afterwards so it always holds the
+  latest approved plan.
+  - The owner's approval on the review page is also the approval to post to the issue: post
+    the Plan comment at once, without asking again.
+  - Post it with an empty `<!-- pictures:<block> --><!-- /pictures:<block> -->` pair under
+    each step that has mockups, then put the picked option's pictures in through the
+    pictures route (`CONTRIBUTING.md`, "Pictures from a session": a plan's mockups), with the
+    other views in a `<details>`.
+  - Earlier plan and review comments on the issue: fold what is still true into the plan and
+    note any decision one carried in a Revisions row; collapse one under a `Superseded` note
+    that links the Plan comment (inside `<details>`, text unchanged, blank lines around its
+    Markdown so tables still render) only when it holds something the plan lacks; never
+    delete one (jbhirsh/ci#109 is the example).
+  - A change after approval is made in Claude, shown to the owner, and copied into the
+    comment only once they approve it.
+- **Step 8 · Implement** against the approved plan, ticking each acceptance criterion as it is met.
+  If the owner approves a change to the plan or its mockups, update the Plan comment as step
+  7 says, add a Revisions row, and tell the user. A PR that is one of several leaves the
+  issue open: tick what it meets, and set the Status to implemented when every criterion is
+  ticked.
+- **Step 10 · Screens review,** for a plan that changed a screen. Once the code is written and
+  reviewed (step 9), and before the feature is called ready, publish a second Claude
+  review page of the finished screens, with the Artifact tool, for the owner.
+  - **Build the whole screen from the approved mockup**, not only its new parts: an element
+    the mockup doesn't show is removed, or listed as a deviation with its reason.
+  - Build and run the app locally and take screenshots of the finished screens: dark, the
+    iPhone at 402px, in every state the approved mockups showed (normal, empty, loading,
+    error). Capture the mockup the same way (402px, dark, its frame cropped off), so the pair
+    is comparable. A screenshot is one screen, never a whole scrolling page: visual review fails
+    a new or changed one taller than 2.4 times its width (ci#247).
+  - Keep the approved mockups' images, for this: they are the picked option's pictures in the
+    Plan comment (step 7), so a later session finds them there.
+  - **Check every pair before the owner sees it.** Write each state's checklist (one entry
+    for each element of the mockup: its box, and `match`, `deviation` or `extra` with a
+    reason) and run the tool from the ci clone; `visual-review/mock-check/cli.ts`'s header
+    says the file formats:
 
-1. **Ticket.** Open a GitHub issue in this repo (none is needed when an open one covers the
-   request).
-   - The body holds only:
-     - a first section: Goal for a feature, Problem for a bug, with no sub-label inside it
-       (a Goal is one "make X so that Y" sentence, then the why as bullets; a Problem is what
-       is wrong and why it matters);
-     - Acceptance criteria, as a checkbox list (`- [ ]`);
-     - Examples and Out of scope, where they help;
-     - Coordinates with (linking related issues).
-   - The body never holds the approach.
-   - Link wherever you can, in the body, the Plan comment and Revisions alike: issues and
-     PRs (with a few words on what they are or why), the comments a decision came from,
-     source files (blob links) and repos.
-   - Put anything copied, run or read verbatim in a fenced code block with a language (`sh`,
-     `json`, `text`), in the body and the Plan comment alike: commands, error and log
-     messages, commit messages, config snippets, file trees. Names and paths inside a
-     sentence stay inline code.
-   - Once the Plan comment exists (step 6), edit "The plan, with its revisions, is in
-     [the Plan comment](URL)" into that first section. Until then the first section says the
-     plan is in review in Claude.
-   - An existing issue whose body holds the approach, or that has no Plan comment:
-     - Move the approach into a Plan comment.
-     - Rewrite the body as the Goal (Problem for a bug), Acceptance criteria (checkboxes) and
-       Out of scope: old Problem becomes Goal; old What to add and Scope become criteria and
-       out of scope.
-     - Add a Revisions row ("**Restructured.** Approach moved from the body into this plan").
-     - Don't paste the old body anywhere (GitHub keeps its edit history).
-     - The owner asked for this structure: edit the body without asking.
-2. **Draft the plan** in a local file, not on the issue and not yet shown to the owner.
-   - It uses the layout of `.github/ISSUE_TEMPLATE/feature.md` in jbhirsh/ci (Status, In
-     short, How it works, Decided, What could break, Rollout, Details, Revisions). Keep its
-     Status line in step with these steps.
-   - Write for a reader who only reads the top:
-     - the top stands alone and lines are short;
-     - bullets, numbered steps, checkbox lists and tables beat paragraphs, in the issue body
-       (Goal, Examples, Out of scope, Coordinates too) as much as here.
-   - Link and fence as the ticket step says.
-   - Revisions: a heading row for each batch of changes, then one row for each change under
-     it (start the row with "↳"), newest batch first, with no numbers.
-     - "What changed" opens with a short bold title, then the change.
-     - The last column says who (the owner, a review agent, or you) and states the question
-       asked or the decision in plain words, never a bare quote ("You, asked whether X:
-       yes"); quote them only when the quote stands alone, and link the source.
-3. **Mockups, only for a plan that changes a screen** (a new or changed screen, page, or state
-   of one). Read `DESIGN.md` first (below).
-   - First run the app locally and capture the real screens the change touches; build the
-     mockups from those captures or the app's own components, never an invented page.
-   - Build them locally, as live HTML files from the app's own styles and components (a
-     throwaway build, never committed). They belong inside the plan step or feature they
-     show, next to its text, never in a separate mockups section.
-   - Give 2 to 4 options (A to D), each as DESIGN.md's "What every mockup shows" says: dark, a
-     short description, why, pros and cons, and your recommendation. Lay them out to compare,
-     in a 2 by 2 grid (A and B, then C and D) on the phone, at 402px where there is room and
-     scaled down evenly, never stacked, in a narrow pane such as the chat panel. Each
-     option's name, description, why and pros and cons sit above its own picture, never in a separate
-     write-up elsewhere. The desktop grid and the light and other views go in a fold
-     (`<details>` on GitHub).
-   - Before the review, measure the page at full width and at 640px, the chat pane
-     (DESIGN.md, "What every mockup shows": 2 by 2 kept, centring, button size, nothing
-     off-screen) and fix what fails, as the reviewer agent measures it again.
-   - Do not wait for CI for these. The app's own visual review still runs on the PR that
-     builds the screen, and an app's mockup run (its `CLAUDE.md` gives the command, with
-     `mockup_patch` and `mockup_issue`) is kept for when the exact CI rendering matters.
-   - When the owner wants to click through the real app rather than a mockup, run it on her
-     Mac (`LOCAL-REVIEW.md`, beside `DESIGN.md`).
-   - `DESIGN.md` is in jbhirsh/ci's `claude-rules/`, beside these rules in the clone the
-     session setup makes (`CONTRIBUTING.md`, "The shared Claude rules"). Without a clone,
-     read it with `gh api repos/jbhirsh/ci/contents/claude-rules/DESIGN.md`.
-4. **Plan review before the owner sees anything.** Spawn a reviewer agent on the draft and the
-   mockup files, briefed with the issue, these rules and DESIGN.md but not your reasoning, so
-   its read is independent.
-   - It checks the plan, and each mockup: every unchanged element against the live app (it
-     must exist there), and the screen as a whole, not just the changed part, and DESIGN.md's layout checks, measuring the grid, centring and
-     button sizes at full width and 640px itself.
-   - Record its findings only as Revisions rows, the ones you reject too, with the reason, and
-     a clean review too ("review: no findings"): no separate comment for a review.
-   - Fix what it finds.
-5. **Show the owner, in Claude.** Where you have the Artifact tool, publish the draft as a
-   review page: the plan, with the mockups inline in their steps, so the owner can use the
-   comment pointer on any line or any part of a mockup, and you can reply and edit in the same
-   threads. Otherwise show the plan and mockups in the chat.
-   - A change the owner asks for is made in the review page and logged as a Revisions row;
-     reply in the thread saying what changed.
-   - An owner's answer to a question is a Revisions row as well (the question and the
-     decision).
-6. **Approval, then the issue.** Wait for the owner's approval of the plan and its mockups
-   before writing code. Only then post the plan as ONE comment on the issue, titled "Plan
-   (current)", with Status "approved", edited in place afterwards so it always holds the
-   latest approved plan.
-   - The owner's approval on the review page is also the approval to post to the issue: post
-     the Plan comment at once, without asking again.
-   - Post it with an empty `<!-- pictures:<block> --><!-- /pictures:<block> -->` pair under
-     each step that has mockups, then put the picked option's pictures in through the
-     pictures route (`CONTRIBUTING.md`, "Pictures from a session": a plan's mockups), with the
-     other views in a `<details>`.
-   - Earlier plan and review comments on the issue: fold what is still true into the plan and
-     note any decision one carried in a Revisions row; collapse one under a `Superseded` note
-     that links the Plan comment (inside `<details>`, text unchanged, blank lines around its
-     Markdown so tables still render) only when it holds something the plan lacks; never
-     delete one (jbhirsh/ci#109 is the example).
-   - A change after approval is made in Claude, shown to the owner, and copied into the
-     comment only once they approve it.
-7. **Implement** against the approved plan, ticking each acceptance criterion as it is met.
-   If the owner approves a change to the plan or its mockups, update the Plan comment as step
-   6 says, add a Revisions row, and tell the user. A PR that is one of several leaves the
-   issue open: tick what it meets, and set the Status to implemented when every criterion is
-   ticked.
-8. **Screens review, for a plan that changed a screen.** Once the code is written and reviewed
-   (the code review below), and before the feature is called ready, publish a second Claude
-   review page of the finished screens, with the Artifact tool, for the owner.
-   - **Build the whole screen from the approved mockup**, not only its new parts: an element
-     the mockup doesn't show is removed, or listed as a deviation with its reason.
-   - Build and run the app locally and take screenshots of the finished screens: dark, the
-     iPhone at 402px, in every state the approved mockups showed (normal, empty, loading,
-     error). Capture the mockup the same way (402px, dark, its frame cropped off), so the pair
-     is comparable. A screenshot is one screen, never a whole scrolling page: visual review fails
-     a new or changed one taller than 2.4 times its width (ci#247).
-   - Keep the approved mockups' images, for this: they are the picked option's pictures in the
-     Plan comment (step 6), so a later session finds them there.
-   - **Check every pair before the owner sees it.** Write each state's checklist (one entry
-     for each element of the mockup: its box, and `match`, `deviation` or `extra` with a
-     reason) and run the tool from the ci clone; `visual-review/mock-check/cli.ts`'s header
-     says the file formats:
+    ```sh
+    node <ci clone>/visual-review/mock-check/cli.ts pairs.json
+    ```
 
-     ```sh
-     node <ci clone>/visual-review/mock-check/cli.ts pairs.json
-     ```
+    - Fix what it fails, or list it openly as a deviation with its reason. A height gap over
+      8px is never waived: redraw the mockup at the real screen's height, or fix the build.
+    - Run the layout lint on each state first (it measures centring on the glyphs' ink,
+      widths, edges, gaps, text sizes, tap areas and the screen edge, and holds the build to
+      the mock), and put its `<state>-lint.json` in `pairs.json` as `lint`:
 
-     - Fix what it fails, or list it openly as a deviation with its reason. A height gap over
-       8px is never waived: redraw the mockup at the real screen's height, or fix the build.
-     - Run the layout lint on each state first (it measures centring on the glyphs' ink,
-       widths, edges, gaps, text sizes, tap areas and the screen edge, and holds the build to
-       the mock), and put its `<state>-lint.json` in `pairs.json` as `lint`:
+      ```sh
+      node <ci clone>/visual-review/layout-lint/cli.ts lint --url <build url> --mock <mock url> --name <state> --out <dir>
+      node <ci clone>/visual-review/layout-lint/cli.ts page <dir> --title "<screen>"
+      ```
 
-       ```sh
-       node <ci clone>/visual-review/layout-lint/cli.ts lint --url <build url> --mock <mock url> --name <state> --out <dir>
-       node <ci clone>/visual-review/layout-lint/cli.ts page <dir> --title "<screen>"
-       ```
-
-       A finding fails until it is fixed or marked `data-lint-ok="rule: reason"` in the code, and
-       that mark is allowed only when the owner has approved that specific exception (quote their
-       approval in the reason); the review page lists every override as a warning for them. Five
-       text sizes is the most a screen may use, and exactly five is a warning (a phone reads
-       best with four).
-       A group of pieces is named on the review page from the nearest `data-lint-name="…"`, aria-label or
-       short heading before it: put `data-lint-name` on the container of a repeated piece (a chip grid)
-       to give it a better name. Put the same `data-lint-key="name"` on the same piece in the mock and in the build (a switch's
-       track and thumb, say): the lint pairs those by name, whatever their tags, and reports one that
-       is in only one of them. A piece with no name is plumbing and is not compared.
-       A `data-lint-name` or `data-lint-key` over 30 characters is a warning on the page: keep names short.
-       A mock starts from main's own page, never a drawn one: `cli.ts snapshot --url <main's running app>
+      A finding fails until it is fixed or marked `data-lint-ok="rule: reason"` in the code, and
+      that mark is allowed only when the owner has approved that specific exception (quote their
+      approval in the reason); the review page lists every override as a warning for them. Five
+      text sizes is the most a screen may use, and exactly five is a warning (a phone reads
+      best with four).
+      A group of pieces is named on the review page from the nearest `data-lint-name="…"`, aria-label or
+      short heading before it: put `data-lint-name` on the container of a repeated piece (a chip grid)
+      to give it a better name. Put the same `data-lint-key="name"` on the same piece in the mock and in the build (a switch's
+      track and thumb, say): the lint pairs those by name, whatever their tags, and reports one that
+      is in only one of them. A piece with no name is plumbing and is not compared.
+      A `data-lint-name` or `data-lint-key` over 30 characters is a warning on the page: keep names short.
+      A mock starts from main's own page, never a drawn one: `cli.ts snapshot --url <main's running app>
 --out mock.html` freezes its html in the state under review, and only the feature is edited
-       in it. Name main's running address as the state's `main` in `states.json` (a state with a
-       mock and no `main` is refused): the lint holds the mock to main everywhere outside the
-       feature's regions, and a difference there fails as an edit the mock must undo. The feature's
-       selectors must match in the mock and in the build, or the page is refused. Everything the feature adds
-       to the app's html, against main's (each control and text by role and name, hidden menus
-       included, read from the DOM of every state that names a `main`), must appear in some state's
-       measured items: `cli.ts run` (or `cli.ts coverage states.json`) fails `coverage: "<name>" is
+      in it. Name main's running address as the state's `main` in `states.json` (a state with a
+      mock and no `main` is refused): the lint holds the mock to main everywhere outside the
+      feature's regions, and a difference there fails as an edit the mock must undo. The feature's
+      selectors must match in the mock and in the build, or the page is refused. Everything the feature adds
+      to the app's html, against main's (each control and text by role and name, hidden menus
+      included, read from the DOM of every state that names a `main`), must appear in some state's
+      measured items: `cli.ts run` (or `cli.ts coverage states.json`) fails `coverage: "<name>" is
 new in the build … add a state that opens it`, and `page` is refused until none is left. A
-       name no screen can show goes in the manifest's `coverageNotShown` with its reason. Build the mock and
-       the build with semantic html (roles, aria-labels, headings): the page's component names come
-       from them, and a piece with no name fails the lint. Whoever owns the mock or the build fixes
-       what the lint finds there, and an owner's comment on the page that no rule caught is a rule to
-       add (`round`), not only a fix.
-       Mark each region of the feature under review `data-lint-feature="name"` (or give the state `feature: [css selectors]` in `states.json`) so the page can outline where it is.
-       A mock of one component (a panel, a sheet) names it: `scope` in the build and `mockScope` in the mock are
-       css selectors, and both pictures are cut to that component; a mock much smaller than its build with
-       no scope fails. For more than one state, list them in a `states.json` and run the three passes (every
-       mock, every build, each against its build, with items missing or extra counted as drift)
-       with `cli.ts run states.json`; `--only <state>` runs one again and `--watch` runs a state
-       again as its local files change. `page` writes the page only when the passes it feeds are
-       clean and current.
-       The account is capped at 200 artifact publishes a day, so publish a review page once
-       for each round of the owner's feedback: while she comments, change and publish nothing;
-       when she presses Done, run `cli.ts round <dir> --comments comments.json --threads <n>`
-       (each comment classified as an existing rule's miss, a new rule, or not a rule), fix
-       everything, run again and publish once. A hook on the Artifact tool holds a second
-       publish in the same round and logs every publish to
-       `/mnt/project-files/logs/artifact-publishes.log`.
-       `page` writes the review page (`<dir>/index.html`) and then lints that page itself at
-       402px and 1470px, printing the result (any other artifact is linted the same way before
-       it is published): publish it with the Artifact tool, its pictures as `files`, in place
-       of a page of raw pixel diffs. The hook holds a page edited after that lint. The page's Done button
-       needs the `db` and `comments` capabilities when published. `--mock` is one screen at
-       phone size, never the 2 by 2 options page.
+      name no screen can show goes in the manifest's `coverageNotShown` with its reason. Build the mock and
+      the build with semantic html (roles, aria-labels, headings): the page's component names come
+      from them, and a piece with no name fails the lint. Whoever owns the mock or the build fixes
+      what the lint finds there, and an owner's comment on the page that no rule caught is a rule to
+      add (`round`), not only a fix.
+      Mark each region of the feature under review `data-lint-feature="name"` (or give the state `feature: [css selectors]` in `states.json`) so the page can outline where it is.
+      A mock of one component (a panel, a sheet) names it: `scope` in the build and `mockScope` in the mock are
+      css selectors, and both pictures are cut to that component; a mock much smaller than its build with
+      no scope fails. For more than one state, list them in a `states.json` and run the three passes (every
+      mock, every build, each against its build, with items missing or extra counted as drift)
+      with `cli.ts run states.json`; `--only <state>` runs one again and `--watch` runs a state
+      again as its local files change. `--views phone` runs the phone screens first: fix them, run
+      them again, and publish the phone page (`page <dir> --views phone`) while the desktop screens
+      (`--views desktop`) are still being built. `page` writes the page only when the passes it feeds are
+      clean and current.
+      The account is capped at 200 artifact publishes a day, so publish a review page once
+      for each round of the owner's feedback: while she comments, change and publish nothing;
+      when she presses Done, run `cli.ts round <dir> --comments comments.json --threads <n>`
+      (each comment classified as an existing rule's miss, a new rule, or not a rule), fix
+      everything, run again and publish once. A hook on the Artifact tool holds a second
+      publish in the same round and logs every publish to
+      `/mnt/project-files/logs/artifact-publishes.log`.
+      `page` writes the review page (`<dir>/index.html`) and then lints that page itself at
+      402px and 1470px, printing the result (any other artifact, a plan page too, is linted the same way
+      with `cli.ts check-page <file>` before it is published, and the hook holds one that was not, an edit by replaced text (`edit_version`) included: change the file, `check-page` it, publish it):
+      publish it with the Artifact tool, its pictures as `files`, in place
+      of a page of raw pixel diffs. The hook holds a page edited after that lint. The page's Done button
+      needs the `db` and `comments` capabilities when published. `--mock` is one screen at
+      phone size, never the 2 by 2 options page.
 
-     - Then spawn a review agent, briefed with the mockup, the build screenshot and these
-       rules but not your checklist, to list the elements itself and run the tool with its own
-       checklist; its output goes on the page.
+    - Then spawn a review agent, briefed with the mockup, the build screenshot and these
+      rules but not your checklist, to list the elements itself and run the tool with its own
+      checklist; its output goes on the page.
 
-   - Show each approved mockup beside its finished screenshot, with the tool's diff, its
-     output as it is, and the deviations, so the owner can comment on any part of it, as in
-     step 5.
-   - The feature is not ready until the owner has reviewed that page. Log what they ask to
-     change as Revisions rows on the page, fix it, and show the page again.
-   - Open the PR and own it through green CI as "After opening a PR" says; the PR links the
-     review page in its Checklist, as `- [x] Screens review: <link>`, with an open
-     `- [ ] **You:** Screens approved` box under it. The `Visual changes` status fails a PR that
-     changes a screen until the owner ticks that box (jbhirsh/ci#223). **Never tick it
-     yourself**, and never send a description with it ticked (the push hook refuses one): it
-     says the owner looked at the screens. When the page is ready, tell the owner to tick it.
-     A new push opens the box again, so the owner approves the head that merges.
+  - Show each approved mockup beside its finished screenshot, with the tool's diff, its
+    output as it is, and the deviations, so the owner can comment on any part of it, as in
+    step 5.
+  - The feature is not ready until the owner has reviewed that page. Log what they ask to
+    change as Revisions rows on the page, fix it, and show the page again.
+  - Open the PR and own it through green CI as "After opening a PR" says; the PR links the
+    review page in its Checklist, as `- [x] Screens review: <link>`, with an open
+    `- [ ] **You:** Screens approved` box under it. The `Visual changes` status fails a PR that
+    changes a screen until the owner ticks that box (jbhirsh/ci#223). **Never tick it
+    yourself**, and never send a description with it ticked (the push hook refuses one): it
+    says the owner looked at the screens. When the page is ready, tell the owner to tick it.
+    A new push opens the box again, so the owner approves the head that merges.
 
 Bug fixes and chores skip the ticket and the plan. Every PR still gets the review below.
 
@@ -266,7 +275,11 @@ Bug fixes and chores skip the ticket and the plan. Every PR still gets the revie
   closing, a drag, swipe or scroll, a multi-step flow. Commit a GIF scenario for it where the
   repo's CONTRIBUTING says, so PR GIFs records it, and put an empty `pr-gif:<scenario>` marker
   pair under the change in the description for the GIFs to fill. Stills alone don't show motion.
-- **Review the full diff first.** Once the local checks pass, spawn a code review agent on
+  `Visual changes` holds a PR that adds a screen or sheet (a key the crawl finds only on its head)
+  or motion without one, and one that adds a visual-coverage exception or handwritten scenario:
+  the owner's ticked `No GIF needed: <reason>` or `New exceptions approved` box clears it, and
+  you never tick either.
+- **Step 9 · Code review: review the full diff first.** Once the local checks pass, spawn a code review agent on
   the diff, briefed with the issue (if any) and these rules rather than your conclusions,
   and fix what it finds. Then open the PR: review gates PR creation, rather than following
   it. The PR says `Closes #<issue>` when it finishes the issue, `Part of #<issue>` when it is
@@ -274,7 +287,7 @@ Bug fixes and chores skip the ticket and the plan. Every PR still gets the revie
 
 ## After opening a PR
 
-- **You own every PR you open until it merges.** Open it as a draft. Subscribe to its activity
+- **Step 11 · Open PR: you own every PR you open until it merges.** Open it as a draft. Subscribe to its activity
   right away, with the session's PR-activity subscription, and keep it subscribed.
   - Fix a failing check or a merge conflict as soon as it appears, without being told: push
     the fix, after writing that push's Revisions rows (above).
@@ -282,7 +295,7 @@ Bug fixes and chores skip the ticket and the plan. Every PR still gets the revie
     force-pushing it, as for any rework of your own branch.
   - A failure that isn't the PR's own (a newly published audit advisory, say) is fixed in its
     own small PR first, or reported to the owner with the evidence, never left red.
-- **While a PR waits on CI or auto-merge, keep working.** Wait in the foreground (a long
+- **Step 12 · Green: while a PR waits on CI or auto-merge, keep working.** Wait in the foreground (a long
   timeout), not by ending your turn, since an ended turn files the thread under "ready for
   review" and reads as needing the owner when it doesn't. End the turn when the PR has merged,
   or when something only the owner can do is left (a ready PR still waiting on its checks is
@@ -311,18 +324,17 @@ Bug fixes and chores skip the ticket and the plan. Every PR still gets the revie
     same holds for any other way of marking it ready.
     A Dependabot PR's threads are the owner's.
 
-- **Mark a PR ready for review yourself, once it has passed everything a draft runs.** No one
-  else does it.
+- **Step 13 · Ready: mark a PR ready for review yourself, once it has passed everything a
+  draft runs.** No one else does it.
   1. Wait until every check on the draft has finished and passed, and it has no conflicts.
-  2. Add the `claude-review` label: Claude Review skips a draft until then
-     ([ci#228](https://github.com/jbhirsh/ci/issues/228)). Read the result of the run that
-     label started, by its id: the check's name is green on a skipped push too.
-  3. Once that review has passed, mark the PR ready with the session's ready-for-review call,
-     without asking.
-  4. Marking it ready starts a second review and the checks that skip a draft (the eval, the
-     GIFs). Stay on the PR and fix what they find. Say nothing to the owner about it being
-     ready until all of them have passed, and look at the checks again right before you say
-     so.
+  2. Mark the PR ready with the session's ready-for-review call, without asking. Do not add a
+     label: marking it ready starts the one Claude Review run for the PR (it skips a draft,
+     [ci#228](https://github.com/jbhirsh/ci/issues/228)) and the checks that skip a draft (the
+     eval, the GIFs).
+  3. Stay on the PR and fix what they find; a fix push runs the review again. Read the result
+     of a run by its id: the check's name is green on a skipped push too. Say nothing to the
+     owner about it being ready until all of them have passed, and look at the checks again
+     right before you say so.
   - The one exception is `Visual changes` on a PR that changes a screen: it passes only once
     the owner ticks the Checklist's "Screens approved" box. Mark the PR ready without it, say
     it is ready once everything else has passed, and that the screens are the owner's last

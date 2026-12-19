@@ -3,13 +3,15 @@
 //   node <ci clone>/visual-review/layout-lint/cli.ts lint --url <url> --name <state> --out <dir>
 //        [--steps steps.json] [--mock <url> --mock-steps mock-steps.json] [--scale 12,14,16] [--scope <css selector of an open dialog>]
 //        [--width 1470 --height 956] (a desktop screen; --mock-width and --mock-height when the mock differs)
-//   node <ci clone>/visual-review/layout-lint/cli.ts run states.json [--only <state>[,<state>]] [--watch]
+//   node <ci clone>/visual-review/layout-lint/cli.ts run states.json [--only <state>[,<state>]] [--views phone|desktop] [--watch]
 //        (the three passes over every state: mock, build, and each against the other; run.ts)
 //   node <ci clone>/visual-review/layout-lint/cli.ts coverage states.json
 //        (the new html, against main's, must be shown by some state: coverage.ts; `run` does it after every state)
 //   node <ci clone>/visual-review/layout-lint/cli.ts page <dir> [--title <title>] [--kind mock|build|screens] [--findings] [--views phone|desktop]
 //   node <ci clone>/visual-review/layout-lint/cli.ts snapshot --url <main's running app> --out mock.html [--steps steps.json] [--width 402 --height 874]
 //        (the mock's starting point: main's own html in that state, frozen; edit only the feature in it, then name main's address as the state's "main")
+//   node <ci clone>/visual-review/layout-lint/cli.ts check-page <page.html>
+//        (any other page, a plan or a report: lints it at 402px and 1470px and, when clean, lets exactly these bytes be published; gate-hook.ts)
 //   node <ci clone>/visual-review/layout-lint/cli.ts round <dir> --comments comments.json --threads <n>
 //        (when the owner presses Done: record what each comment says about the rules, open the next round)
 //
@@ -51,8 +53,9 @@ import {
 import type { Kind, RoundComment } from './gate.ts';
 import { checkCrops } from './crops.ts';
 import { coverageFailures, runCoverage } from './coverage.ts';
-import { lintPage, pageStampOf, viewsOf } from './page-lint.ts';
-import { readManifest, runStates, watchStates } from './run.ts';
+import { PAGE_WIDTHS, lintPage, pageStampOf, viewsOf } from './page-lint.ts';
+import { hashOf, recordStamp } from './stamps.ts';
+import { readManifest, runStates, statesInView, watchStates } from './run.ts';
 import { isMain } from '../../lib/entry.ts';
 import { lintState } from './state.ts';
 import { findingsFor, readResult } from './result.ts';
@@ -349,6 +352,26 @@ export type Seams = {
 };
 
 /**
+ * `check-page <file>`: lints any page (a plan, a report, a tooling page) at 402px and 1470px, and when it is clean
+ * records its fingerprint so the Artifact hook lets exactly these bytes through. An edit makes it unlinted again.
+ */
+async function runCheckPage(file: string, grab: typeof capture): Promise<number> {
+  const linted = await lintPage(file, grab);
+  console.log(
+    `The page was linted at ${PAGE_WIDTHS.map((w) => w + 'px').join(' and ')}:\n${linted.text}`,
+  );
+  recordStamp(hashOf(readFileSync(file)), linted.clean);
+  if (!linted.clean) {
+    console.error(
+      'the page has findings: fix them, run check-page again, then publish this file unchanged',
+    );
+    return 1;
+  }
+  console.log('clean: publish this file unchanged (any edit needs another check-page)');
+  return 0;
+}
+
+/**
  * One run of the command line.
  *
  * @param argv the arguments after the script's name
@@ -363,7 +386,14 @@ export async function command(
   try {
     if (rest[0] === 'run' && rest[1]) {
       const m = readManifest(rest[1]);
-      const only = flags.get('only')?.split(',').filter(Boolean);
+      const view = flags.get('views');
+      const named = flags.get('only')?.split(',').filter(Boolean) ?? [];
+      const inView = view ? statesInView(m, view) : [];
+      if (view && !inView.length) throw new Error(`no ${view} state in ${rest[1]}`);
+      const only =
+        view && named.length ? named.filter((n) => inView.includes(n)) : view ? inView : named;
+      if (view && named.length && !only.length)
+        throw new Error(`none of ${named.join(', ')} is a ${view} state`);
       let code = await runStates(m, only, grab);
       // the new html is judged once every state is measured: not on a run of one state
       if (!only?.length && !flags.has('watch'))
@@ -395,6 +425,7 @@ export async function command(
     }
     if (rest[0] === 'lint') return await runLint(flags, grab);
     if (rest[0] === 'page' && rest[1]) return await runPage(rest[1], flags, grab);
+    if (rest[0] === 'check-page' && rest[1]) return await runCheckPage(rest[1], grab);
     if (rest[0] === 'round' && rest[1]) return runRound(rest[1], flags);
     console.error(`usage: see the header of ${import.meta.filename}`);
     return 2;

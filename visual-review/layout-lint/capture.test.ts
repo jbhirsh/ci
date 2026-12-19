@@ -79,6 +79,7 @@ describe('capture', () => {
       mouse: { move: async () => void calls.push('park') },
       evaluate: async <T>(f: unknown) => {
         measured.push(String(f));
+        if (String(f).includes('lint-axe')) return [] as T;
         if (f === 'document.documentElement.scrollHeight') return 900 as T;
         if (f === 'window.scrollY') return scrollY as T;
         if (String(f).includes('window.scrollTo(')) calls.push(String(f).replace(/^.*; /, ''));
@@ -367,11 +368,13 @@ describe('band', () => {
       addStyleTag: async () => undefined,
       mouse: { move: async () => undefined },
       evaluate: (async (f: string) =>
-        f === 'document.documentElement.scrollHeight'
-          ? 300
-          : f === 'window.scrollY'
-            ? 0
-            : screen) as Page['evaluate'],
+        f.includes('lint-axe')
+          ? []
+          : f === 'document.documentElement.scrollHeight'
+            ? 300
+            : f === 'window.scrollY'
+              ? 0
+              : screen) as Page['evaluate'],
       screenshot: async (o) => {
         clips.push({ x: o.clip.x, y: o.clip.y, width: o.clip.width, height: o.clip.height });
         const W = o.clip.width * SCALE;

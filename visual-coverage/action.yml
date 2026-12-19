@@ -1,0 +1,57 @@
+name: Visual coverage
+description: >-
+  The coverage check (ci#317, step 2), run as the last step of an app's
+  screenshot job, after its shots and the generated ones
+  (visual-coverage/templates/coverage.spec.ts.tmpl) are taken. It reads what
+  the visual run wrote under `visual-shots/coverage/`, compares what the crawl
+  found the app offers with what was shot, and prints the findings in the job
+  summary: a screen or sheet with no shot, an exception that is not needed, a
+  handwritten scenario with no reason or that repeats a generated shot. On a
+  pull request it also checks the GIF requirement (visual-coverage/gif-check.ts):
+  a PR that adds motion to `src/**` needs a GIF scenario and its marker, or
+  the owner's ticked "No GIF needed" box. It runs from the app's checkout
+  and reads only data (the sidecars, the PR's files and description through
+  the API with the Actions token); it runs none of the PR's code. It
+  fails the job on a screen or pop-up with no shot, for every app at once (the GIF
+  step only reports: `Visual changes` holds the requirement).
+
+inputs:
+  github-token:
+    description: Reads the PR's files and description (pull-requests read).
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        package-manager-cache: false
+
+    - name: Coverage report
+      shell: bash
+      run: |
+        status=0
+        {
+          echo '### Visual coverage'
+          echo '<pre>'
+          node "$GITHUB_ACTION_PATH/../visual-shots/shots.ts" collect "$RUNNER_TEMP/coverage-shots" >&2
+          node "$GITHUB_ACTION_PATH/cli.ts" report "$RUNNER_TEMP/coverage-shots" --exceptions visual-coverage.json | tee /dev/stderr | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' || status=$?
+          echo '</pre>'
+        } >> "$GITHUB_STEP_SUMMARY"
+        exit "$status"
+
+    - name: GIFs for new features
+      if: always() && github.event_name == 'pull_request'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        REPO: ${{ github.repository }}
+        PR: ${{ github.event.pull_request.number }}
+      run: |
+        {
+          echo '### GIFs for new features'
+          echo '<pre>'
+          node "$GITHUB_ACTION_PATH/cli.ts" gif "$REPO" "$PR" | tee /dev/stderr | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g'
+          echo '</pre>'
+        } >> "$GITHUB_STEP_SUMMARY"

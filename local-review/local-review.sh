@@ -3,7 +3,7 @@
 # Control helper session to start, so a cloud thread only pushes. Read
 # claude-rules/LOCAL-REVIEW.md first; it says when to use this and what the owner sees.
 #
-#   local-review.sh start <branch>   fetch <branch>, serve it, then follow it every 30 s
+#   local-review.sh start <branch>   fetch <branch>, serve it, then follow it every 5 s
 #   local-review.sh stop             stop the server and the follower this script started
 #   local-review.sh status           the commit served, the address, and whether both run
 #
@@ -18,11 +18,11 @@
 # preview (below), so the page shows the preview database's data. A signed-in session can't
 # exist on localhost (its cookie belongs to the live host), so every owner-only call, a vote
 # or a save included, is refused: the copy reads, never writes.
-# The 30-second follow is a poll on purpose, by the owner's decision (2026-12-10): nothing can
+# The 5-second follow is a poll on purpose, by the owner's decision (2026-12-10): nothing can
 # reach the Mac when the cloud session pushes (it can't message this helper, and the Mac has
 # no address GitHub could call), and she won't send "pull" after each push. It runs on her
 # machine only, never in CI, a test or a workflow.
-# Settings (environment): PORT (5173), LOCAL_API_ORIGIN, LOCAL_REVIEW_INTERVAL (30 seconds),
+# Settings (environment): PORT (5173), LOCAL_API_ORIGIN, LOCAL_REVIEW_INTERVAL (5 seconds),
 # LOCAL_REVIEW_DEV (the command that starts the server, in place of Vite's).
 set -euo pipefail
 
@@ -33,7 +33,7 @@ repo="$(basename "$here")"
 tree="$(dirname "$here")/$repo-local-review"
 state="$tree.state"
 port="${PORT:-5173}"
-interval="${LOCAL_REVIEW_INTERVAL:-30}"
+interval="${LOCAL_REVIEW_INTERVAL:-5}"
 
 # The branch's own Vercel preview serves /api over the preview database, so edits made on
 # preview show here. Previews sit behind Vercel login: a Protection Bypass secret for the

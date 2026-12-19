@@ -1,9 +1,10 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { logLine, verdict } from './gate-hook.ts';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { logLine, run, verdict } from './gate-hook.ts';
 import { pageStampOf } from './page-lint.ts';
+import { hashOf, recordStamp } from './stamps.ts';
 import type { Gate } from './gate.ts';
 import { gateOf, readGate, stamp, startRound, writeGate } from './gate.ts';
 import { lintState } from './state.ts';
@@ -33,6 +34,10 @@ async function page(marker = true) {
   return { dir, file };
 }
 
+beforeEach(() => {
+  process.env.LAYOUT_LINT_STAMPS = mkdtempSync(path.join(tmpdir(), 'stamps-'));
+});
+
 describe('the Artifact hook', () => {
   it('allows what is not a publish of a review page', async () => {
     const { file } = await page();
@@ -43,6 +48,8 @@ describe('the Artifact hook', () => {
     expect(verdict(publish('/none.html')).code).toBe(0);
     const plain = path.join(mkdtempSync(path.join(tmpdir(), 'plain-')), 'a.html');
     writeFileSync(plain, '<p>x</p>');
+    expect(verdict(publish(plain)).code).toBe(2);
+    recordStamp(hashOf('<p>x</p>'), true);
     expect(verdict(publish(plain)).code).toBe(0);
   });
 
@@ -79,6 +86,8 @@ describe('the Artifact hook', () => {
     expect(held.code).toBe(2);
     expect(held.message).toContain('publish_files');
     expect(held.log).toContain('p-1');
+    expect(verdict(send('<p>not a review page</p>')).code).toBe(2);
+    recordStamp(hashOf('<p>not a review page</p>'), true);
     expect(verdict(send('<p>not a review page</p>')).code).toBe(0);
     expect(verdict(send(42)).code).toBe(0);
   });
@@ -134,15 +143,43 @@ describe('the Artifact hook', () => {
     const made = (extra?: string) => {
       const dir = mkdtempSync(path.join(tmpdir(), 'hand-'));
       const file = path.join(dir, 'a.html');
-      writeFileSync(file, '<p>hand</p>');
+      writeFileSync(file, `<p>hand${extra ? ' ' + extra : ''}</p>`);
       if (extra) writeFileSync(path.join(dir, extra), '{}');
       return file;
     };
+    for (const e of ['', ' notes.txt', ' s-lint.json.txt', ' lint.json'])
+      recordStamp(hashOf(`<p>hand${e}</p>`), true);
     expect(verdict(publish(made())).code).toBe(0);
     expect(verdict(publish(made('notes.txt'))).code).toBe(0);
     expect(verdict(publish(made('s-lint.json'))).code).toBe(2);
     expect(verdict(publish(made('s-lint.json.txt'))).code).toBe(0);
     expect(verdict(publish(made('lint.json'))).code).toBe(0);
+  });
+
+  it('lets a page linted clean through even with a review page results file beside it', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'beside-'));
+    const file = path.join(dir, 'plan.html');
+    writeFileSync(file, '<p>plan</p>');
+    writeFileSync(path.join(dir, 's-lint.json'), '{}');
+    expect(verdict(publish(file)).code).toBe(2);
+    recordStamp(hashOf('<p>plan</p>'), true);
+    expect(verdict(publish(file)).code).toBe(0);
+  });
+
+  it('holds a page nobody linted, one edited after its lint, and one whose lint found something', () => {
+    const file = path.join(mkdtempSync(path.join(tmpdir(), 'plan-')), 'plan.html');
+    writeFileSync(file, '<p>plan</p>');
+    const never = verdict(publish(file));
+    expect(never.code).toBe(2);
+    expect(never.message).toContain('check-page');
+    recordStamp(hashOf('<p>plan</p>'), false);
+    expect(verdict(publish(file)).message).toContain('had findings');
+    recordStamp(hashOf('<p>plan</p>'), true);
+    const ok = verdict(publish(file));
+    expect(ok.code).toBe(0);
+    expect(ok.log).toContain('linted');
+    writeFileSync(file, '<p>plan, edited</p>');
+    expect(verdict(publish(file)).code).toBe(2);
   });
 
   it('allows one publish for each round, and says why it holds the second', async () => {
@@ -185,5 +222,55 @@ describe('logLine', () => {
     const blocker = path.join(path.dirname(f), 'file');
     writeFileSync(blocker, 'x');
     expect(() => logLine('x', 's', path.join(blocker, 'x.log'))).not.toThrow();
+  });
+
+  it('holds an edit of a live page by replaced text, whose result is a page nobody linted', () => {
+    const edit = (tool: string, input: unknown = { edits: [{ old_text: 'a', new_text: 'b' }] }) =>
+      verdict(JSON.stringify({ tool_name: tool, tool_input: input }));
+    const held = edit('mcp__claude-artifacts__edit_version');
+    expect(held.code).toBe(2);
+    expect(held.message).toContain('check-page');
+    expect(held.message).toContain('publish_files');
+    expect(held.log).toContain('edit');
+    expect(edit('mcp__claude_ai_artifacts__edit_version').code).toBe(2);
+    expect(edit('xmcp__claude-artifacts__edit_version').code).toBe(0);
+    expect(edit('mcp__claude-artifacts__edit_version_x').code).toBe(0);
+    expect(edit('mcp__claude-artifacts__read_artifact').code).toBe(0);
+    expect(edit('Artifact', { action: 'edit', old_text: 'a', new_text: 'b' }).code).toBe(2);
+    expect(edit('Artifact', { action: 'read' }).code).toBe(0);
+  });
+
+  it('runs as the process does: the verdict, its log line and message, and the exit code', () => {
+    const logs: string[] = [];
+    const said: string[] = [];
+    const go = (read: () => string) =>
+      run(
+        read,
+        (l) => logs.push(l),
+        (m) => said.push(m),
+      );
+    const edit = JSON.stringify({
+      tool_name: 'mcp__claude-artifacts__edit_version',
+      tool_input: {},
+    });
+    expect(go(() => edit)).toBe(2);
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain('Publish held');
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toContain('blocked');
+    // a call that is allowed says nothing and logs nothing
+    logs.length = 0;
+    said.length = 0;
+    expect(go(() => JSON.stringify({ tool_name: 'Bash', tool_input: {} }))).toBe(0);
+    expect(logs).toEqual([]);
+    expect(said).toEqual([]);
+    // an input that cannot be read lets the call through, saying why
+    expect(
+      go(() => {
+        throw new Error('no stdin');
+      }),
+    ).toBe(0);
+    expect(said).toEqual(['artifact hook skipped: no stdin']);
+    expect(logs).toEqual([]);
   });
 });

@@ -51,7 +51,16 @@ import { parseManifest, MANIFEST } from '../visual-shots/shots.ts';
 import type { Manifest } from '../visual-shots/shots.ts';
 import { compareShots, tallShots } from './compare.ts';
 import { BOT, assetLink, parseRecord } from './record.ts';
-import { CONTEXT, approvalOf, fingerprint, readMark, shownAt, status, unticked } from './status.ts';
+import {
+  CONTEXT,
+  approvalOf,
+  fingerprint,
+  readMark,
+  shownAt,
+  status,
+  tickedBoxes,
+  unticked,
+} from './status.ts';
 import {
   UPLOAD_LIMIT,
   allPictures,
@@ -67,6 +76,7 @@ import {
 } from './table.ts';
 import { crop, enlarge, outlined, sideBySide } from './zoom.ts';
 import { MAX_CHARS } from '../lib/comment.ts';
+import { prCoverage } from '../visual-coverage/pr.ts';
 import type { Settings } from './settings.ts';
 import type { Pull, Result } from './status.ts';
 import type { Comment } from '../describe/describe.ts';
@@ -149,6 +159,39 @@ function reaches(io: Io, from: string, to: string) {
 }
 
 /**
+ * The finished screenshots of a branch's tip that is not on main, downloaded
+ * into a folder under `dir`: the reference for a PR stacked on that branch
+ * (its base is another PR's branch), so its table shows only what the PR
+ * itself changed, against the work below it. They come from the newest
+ * pull_request run of the screenshot workflow on the tip. 'waiting' while
+ * that run is still going, 'missing' when it has none to read (the PR below
+ * has no run on this tip, or its shots expired).
+ *
+ * @param io
+ * @param s
+ * @param base the branch tip the PR's shots were built on
+ * @param dir
+ */
+export function stackedReference(
+  io: Io,
+  s: Settings,
+  base: string,
+  dir: string,
+): { ready: string } | 'waiting' | 'missing' {
+  const run = newest(
+    (
+      io.api(
+        'GET',
+        `repos/${io.repo}/actions/workflows/${s.workflow}/runs?event=pull_request&head_sha=${base}&per_page=10`,
+      ) as { workflow_runs?: { id: number; status: string }[] }
+    ).workflow_runs ?? [],
+  );
+  if (run?.status !== 'completed') return run ? 'waiting' : 'missing';
+  const into = mkdtempSync(path.join(dir, 'run-'));
+  return io.artifact(run.id, into) === 'ok' ? { ready: into } : 'missing';
+}
+
+/**
  * Checks the base a PR's run says it was built on: on main, and no older
  * than the PR's merge base. Throws otherwise.
  *
@@ -221,7 +264,8 @@ export function reference(
     try {
       const raw: unknown = JSON.parse(readFileSync(path.join(into, MANIFEST), 'utf8'));
       // parseManifest reads a missing issue as none: main's shots need it said.
-      if (typeof raw !== 'object' || raw === null || !('mockupIssue' in raw)) {
+      // (`in` on a non-object throws, which the catch below passes over as well.)
+      if (!('mockupIssue' in (raw as object))) {
         throw new Error(`${MANIFEST} doesn't say whether it's a mockup's`);
       }
       m = parseManifest(raw);
@@ -274,6 +318,7 @@ function pullFacts(io: Io, number: number) {
       autoMerge: pr.autoMergeRequest !== null,
       approval: approvalOf(pr.body),
     } satisfies Pull,
+    body: pr.body,
     headRefName: pr.headRefName,
   };
 }
@@ -358,12 +403,6 @@ export function earlierResult(io: Io, number: number, head: string) {
 }
 
 /**
- * How many screens a table is allowed, in characters, so it fits a
- * description (MAX_CHARS) beside the text around it.
- */
-const SECTION_BUDGET = MAX_CHARS - 20_000;
-
-/**
  * How many screens `all` has that `shown` doesn't.
  */
 const dropped = (all: readonly Line[], shown: readonly Line[]) => {
@@ -432,15 +471,8 @@ function pictureBytes(
   }: { pictures: Picture[]; changes: Change[]; before: string; after: string },
 ) {
   const byFile = new Map(changes.map((c) => [c.file, c]));
-  const decoded: Map<string, Image> = new Map();
-  /**
-   * A shot's pixels, decoded once.
-   */
-  const image = (root: string, file: string) => {
-    const key = `${root}\0${file}`;
-    if (!decoded.has(key)) decoded.set(key, io.pixels.read(readFileSync(path.join(root, file))));
-    return decoded.get(key) as Image;
-  };
+  /** A shot's pixels. */
+  const image = (root: string, file: string) => io.pixels.read(readFileSync(path.join(root, file)));
   const png = (img: Image) => io.pixels.write(img);
   /**
    * The bytes of one picture: a shot as it is, pixelmatch's diff, or a
@@ -474,7 +506,7 @@ function pictureBytes(
 /**
  * The finished section for `links`, each picture's link by keyOf. GitHub
  * refuses a description over 65,536 characters, and the section goes in
- * beside the rest of it: a table over SECTION_BUDGET, less `slack`, drops
+ * beside the rest of it: a table over MAX_CHARS less 20,000 characters (room for the description around it), less `slack`, drops
  * its last (smallest) screens and says how many. A screen already left out
  * for pictures (`left`) is never dropped too, so it's counted once.
  *
@@ -488,6 +520,7 @@ function render(
     rows,
     links,
     base,
+    onto,
     minor,
     slack,
     left,
@@ -497,6 +530,7 @@ function render(
     rows: Line[];
     links: Map<string, string>;
     base: string;
+    onto: string;
     minor: number;
     slack: (section: string) => number;
     left: readonly string[];
@@ -511,11 +545,12 @@ function render(
   for (;;) {
     section =
       shown.length === 0
-        ? summary({ count: 0, base, repo: io.repo })
+        ? summary({ count: 0, base, onto, repo: io.repo })
         : renderTable({
             rows: shown,
             links,
             base,
+            onto,
             repo: io.repo,
             minor,
             omitted: dropped(rows, shown),
@@ -524,7 +559,7 @@ function render(
             runUrl: `https://github.com/${io.repo}/actions/runs/${run}`,
           });
     const droppable = shown.filter((r) => !left.includes(screen(r)));
-    if (section.length + slack(section) <= SECTION_BUDGET || droppable.length <= 1) break;
+    if (section.length + slack(section) <= MAX_CHARS - 20_000 || droppable.length <= 1) break;
     const last = screen(droppable[droppable.length - 1]);
     shown = shown.filter((r) => screen(r) !== last);
   }
@@ -603,6 +638,11 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
     body = pr.body ?? '';
   }
 
+  const base = manifest?.base ?? '';
+  // A PR stacked on another PR's branch was built on that branch's tip, which
+  // main has no shots of: its reference is that branch's own finished shots.
+  const stacked = manifest !== null && target.kind === 'pr' && !reaches(io, base, io.main);
+  const onto = stacked ? 'the branch below it' : 'main';
   const theirs = mkdtempSync(path.join(tmpdir(), 'main-'));
   const assess = (): {
     result: Result;
@@ -616,12 +656,11 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
       }
       return { result: { kind: 'job-failed', job: s.job }, compared: null };
     }
-    const ref = reference(io, s, manifest.base, theirs);
-    if (ref === 'waiting')
-      return { result: { kind: 'waiting', base: manifest.base }, compared: null };
+    const ref = stacked ? stackedReference(io, s, base, theirs) : reference(io, s, base, theirs);
+    if (ref === 'waiting') return { result: { kind: 'waiting', base }, compared: null };
     if (ref === 'missing') {
       return {
-        result: { kind: 'no-reference', base: manifest.base, workflow: s.workflow },
+        result: { kind: 'no-reference', base, workflow: s.workflow },
         compared: null,
       };
     }
@@ -646,7 +685,7 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
       compared: { rows, changes, before: ref.ready },
     };
   };
-  if (manifest) checkBase(io, manifest.base, target.kind === 'pr' ? run.head_sha : null);
+  if (manifest && !stacked) checkBase(io, base, target.kind === 'pr' ? run.head_sha : null);
   let { result, compared } = assess();
 
   // What the description shows now: its record, or, on a PR whose table
@@ -664,11 +703,11 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
     const sha = run.head_sha.slice(0, 7);
     const why =
       r.kind === 'no-reference'
-        ? `main has no screenshots of \`${base.slice(0, 7)}\` to compare with. Run \`${s.workflow}\` by hand on main, or update this branch; the table appears when the review runs again.`
+        ? `${onto} has no screenshots of \`${base.slice(0, 7)}\` to compare with. ${stacked ? 'Push the PR below it, or update this branch' : `Run \`${s.workflow}\` by hand on main, or update this branch`}; the table appears when the review runs again.`
         : r.kind === 'job-failed'
           ? `the screenshot run \`${s.job}\` failed. The table appears once a run on this head passes.`
           : r.kind === 'waiting'
-            ? `waiting for main's screenshots of \`${base.slice(0, 7)}\`. The table appears when they exist.`
+            ? `waiting for ${stacked ? "the branch below's" : "main's"} screenshots of \`${base.slice(0, 7)}\`. The table appears when they exist.`
             : '';
     if (!why) return;
     const { assets, ...kept } = record;
@@ -690,7 +729,7 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
   };
   const publish = () => {
     if (result.kind !== 'compared' && target.kind === 'pr') {
-      unsettled(result, manifest?.base ?? '');
+      unsettled(result, base);
       return;
     }
     if (result.kind !== 'compared' || !compared || !manifest) return;
@@ -726,7 +765,8 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
         section: render(io, {
           rows,
           links,
-          base: manifest.base,
+          base,
+          onto,
           minor: s.minor,
           slack: () => assets.length * (SAMPLE_ID.length + 1),
           left,
@@ -754,7 +794,8 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
         section: render(io, {
           rows,
           links,
-          base: manifest.base,
+          base,
+          onto,
           minor: s.minor,
           slack: (section) => growth(section, files.length),
           left,
@@ -781,12 +822,27 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
   // is the first look at the head, so a tick the description holds is the
   // last head's, never this one's.
   const looked = readMark(statusOn(io, run.head_sha)?.description) !== null;
+  // What the coverage check asks of the PR (a feature without a GIF, new
+  // exceptions to the crawl): read once a screen comparison exists, since its
+  // new screens come from the shots; a bot's PR has no owner boxes to tick.
+  const coverage = (text: string) =>
+    facts.pull.bot || result.kind !== 'compared'
+      ? undefined
+      : prCoverage({
+          api: io.api,
+          repo: io.repo,
+          number,
+          head: run.head_sha,
+          base,
+          body: text,
+          mine,
+          before: compared?.before ?? null,
+        });
   const stale = () =>
-    result.kind === 'compared' &&
-    result.screens > 0 &&
     !facts.pull.bot &&
     !looked &&
-    facts.pull.approval === 'ticked';
+    tickedBoxes(facts.body) > 0 &&
+    ((result.kind === 'compared' && result.screens > 0) || coverage(facts.body) !== undefined);
   const postStatus = () => {
     const shown =
       result.kind === 'compared' ? shownAt(result.fingerprint, before, io.now()) : io.now();
@@ -794,9 +850,15 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
     // failed edit leaves the head unmarked and its next run opens the box again.
     const old = stale();
     if (old) untick(io, number, run.head_sha);
+    const text = old ? unticked(facts.body) : facts.body;
+    const cov = coverage(text);
     const st = status({
       result,
-      pull: old ? { ...facts.pull, approval: 'open' } : facts.pull,
+      pull: {
+        ...facts.pull,
+        ...(old ? { approval: 'open' as const } : {}),
+        ...(cov ? { coverage: cov } : {}),
+      },
       shown,
     });
     io.api('POST', `repos/${io.repo}/statuses/${run.head_sha}`, {

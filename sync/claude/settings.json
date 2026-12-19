@@ -8,16 +8,21 @@
             "type": "command",
             "timeout": 60,
             "command": "l=\"$HOME/.claude/rules/jbhirsh-ci.md\"; [ -e \"$l\" ] || exit 0; f=\"$(dirname \"$(readlink -f \"$l\")\")/../pr-template/hook.ts\"; [ -f \"$f\" ] || exit 0; exec node \"$f\""
+          },
+          {
+            "type": "command",
+            "timeout": 30,
+            "command": "l=\"$HOME/.claude/rules/jbhirsh-ci.md\"; [ -e \"$l\" ] || exit 0; f=\"$(dirname \"$(readlink -f \"$l\")\")/../claude-rules/flow-hook.ts\"; [ -f \"$f\" ] || exit 0; exec node \"$f\""
           }
         ]
       },
       {
-        "matcher": "Artifact|mcp__.*artifacts__(publish_files|publish_version)",
+        "matcher": "Artifact|mcp__.*artifacts__(publish_files|publish_version|edit_version)",
         "hooks": [
           {
             "type": "command",
             "timeout": 60,
-            "command": "l=\"$HOME/.claude/rules/jbhirsh-ci.md\"; [ -e \"$l\" ] || exit 0; f=\"$(dirname \"$(readlink -f \"$l\")\")/../visual-review/layout-lint/gate-hook.ts\"; [ -f \"$f\" ] || exit 0; exec node \"$f\""
+            "command": "l=\"$HOME/.claude/rules/jbhirsh-ci.md\"; [ -e \"$l\" ] || { echo 'Publish held: the layout lint gate is not installed here (~/.claude/rules/jbhirsh-ci.md does not link to a clone of jbhirsh/ci). Make the link as jbhirsh/ci CONTRIBUTING.md says, then publish again.' >&2; exit 2; }; f=\"$(dirname \"$(readlink -f \"$l\")\")/../visual-review/layout-lint/gate-hook.ts\"; [ -f \"$f\" ] || { echo \"Publish held: the layout lint gate hook is missing from the ci clone the rules link to (\\\"$f\\\"). Pull the clone, then publish again.\" >&2; exit 2; }; exec node \"$f\""
           }
         ]
       }
@@ -30,6 +35,17 @@
             "type": "command",
             "timeout": 60,
             "command": "l=\"$HOME/.claude/rules/jbhirsh-ci.md\"; [ -e \"$l\" ] || exit 0; f=\"$(dirname \"$(readlink -f \"$l\")\")/../pr-template/hook.ts\"; [ -f \"$f\" ] || exit 0; exec node \"$f\" --after"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 30,
+            "command": "l=\"$HOME/.claude/rules/jbhirsh-ci.md\"; [ -e \"$l\" ] || exit 0; f=\"$(dirname \"$(readlink -f \"$l\")\")/../claude-rules/flow-hook.ts\"; [ -f \"$f\" ] || exit 0; exec node \"$f\" --stop"
           }
         ]
       }

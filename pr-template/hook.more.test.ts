@@ -17,6 +17,8 @@ import {
   split,
   verdict,
   words,
+  toLocalRun,
+  workDir,
 } from './hook.ts';
 import type { Deps } from './hook.ts';
 import type { Deps as PreDeps } from './preflight.ts';
@@ -381,6 +383,33 @@ describe('verdict, which calls it holds', () => {
   });
 });
 
+describe('a push to a local-run branch', () => {
+  it('is recognised by its destination only', () => {
+    expect(toLocalRun('git push origin HEAD:refs/heads/claude/local-run-temp')).toBe(true);
+    expect(toLocalRun('git push -u origin HEAD:claude/local-run-dominion')).toBe(true);
+    expect(toLocalRun('git push origin claude/local-run-temp')).toBe(true);
+    expect(toLocalRun('git push origin HEAD:refs/heads/claude/project-thread-x')).toBe(false);
+    expect(toLocalRun('git push origin HEAD:refs/heads/claude/local-run-')).toBe(false);
+    expect(toLocalRun('git push origin HEAD')).toBe(false);
+    expect(toLocalRun('git push')).toBe(false);
+    expect(toLocalRun('git push origin a b:claude/local-run-x')).toBe(false);
+    expect(toLocalRun('git status')).toBe(false);
+    expect(toLocalRun('git push origin claude/local-run-x extra')).toBe(false);
+    expect(toLocalRun('git push origin HEAD:xclaude/local-run-a')).toBe(false);
+    expect(toLocalRun('git push origin HEAD:refs/heads/claude/local-run-a/b')).toBe(false);
+    expect(toLocalRun('git push origin HEAD:refs/heads/refs/heads/claude/local-run-a')).toBe(false);
+    expect(toLocalRun('git push origin HEAD:claude/local-runa')).toBe(false);
+    expect(toLocalRun('git push origin HEAD:claude/local-run-a%')).toBe(false);
+    expect(toLocalRun('git push origin HEAD:refs/heads/claude/local-run-a.b_c-1')).toBe(true);
+  });
+
+  it('is not preflighted, while the same branch pushed to its own name is', () => {
+    const deps = checkout();
+    expect(pushing('git push origin HEAD:refs/heads/claude/local-run-temp', deps)).toBeNull();
+    expect(pushing('git push origin HEAD', deps)).toEqual({ moves: false });
+  });
+});
+
 describe('pushing', () => {
   it('is a push of the checked-out branch, to origin or none, and says whether HEAD moves', () => {
     const deps = checkout();
@@ -663,3 +692,54 @@ describe('hook.ts as a command', () => {
 
 const { readFileSync: readFileSyncReal } =
   await vi.importActual<typeof import('node:fs')>('node:fs');
+
+describe('the git verbs that move HEAD, and those that write commits', () => {
+  const moves = (command: string) => pushing(`${command} && git push`, checkout())?.moves;
+  const MOVING = [
+    'commit',
+    'rebase',
+    'merge',
+    'reset',
+    'cherry-pick',
+    'am',
+    'pull',
+    'checkout',
+    'switch',
+    'revert',
+  ];
+  const WRITING = ['commit', 'rebase', 'cherry-pick', 'am', 'merge', 'pull', 'revert'];
+
+  it('moves HEAD for each of its verbs, however the git command is spelled', () => {
+    for (const verb of MOVING) {
+      expect(moves(`git ${verb}`)).toBe(true);
+      expect(moves(`git  ${verb}`)).toBe(true);
+      expect(moves(`git -C /a/b ${verb}`)).toBe(true);
+      expect(moves(`git -C  /a/b  ${verb}`)).toBe(true);
+      expect(moves(`git -C x ${verb}`)).toBe(true);
+      expect(moves(`git -c a.b=c ${verb}`)).toBe(true);
+      expect(moves(`git --no-pager ${verb}`)).toBe(true);
+      expect(moves(`git -p -q ${verb}`)).toBe(true);
+      expect(moves(`git -C /a -p ${verb}`)).toBe(true);
+      expect(moves(`git ${verb}x`)).toBe(false);
+      expect(moves(`xgit ${verb}`)).toBe(false);
+    }
+    expect(moves('git status')).toBe(false);
+    expect(moves('git -C /a status')).toBe(false);
+    expect(moves('git -C commit')).toBe(false);
+  });
+
+  it('writes commits for each of its verbs, and not for reset, checkout or switch', () => {
+    for (const verb of [...MOVING, 'status']) {
+      const writes = WRITING.includes(verb);
+      const at = (command: string) => workDir(command, '/start');
+      const want = (target: string) => (writes ? target : '/start');
+      expect(at(`git -C /a/b ${verb}`)).toBe(want('/a/b'));
+      expect(at(`git -C /a/b  ${verb}`)).toBe(want('/a/b'));
+      expect(at(`git -C x ${verb}`)).toBe(want('/start/x'));
+      expect(at(`git -C /ab  -p ${verb}`)).toBe(want('/ab'));
+      expect(at(`git  -C /a/b ${verb}`)).toBe(want('/a/b'));
+      expect(at(`git -C /a/b ${verb}x`)).toBe('/start');
+      expect(at(`xgit -C /a/b ${verb}`)).toBe('/start');
+    }
+  });
+});

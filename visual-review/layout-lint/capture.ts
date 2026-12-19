@@ -12,12 +12,75 @@ import { MEASURE } from './measure.ts';
 import { readPng } from './png.ts';
 import { INVENTORY, inventoryKey, taken } from './inventory.ts';
 import type { Entry } from './inventory.ts';
-import type { Box, Item, Screen } from './types.ts';
+import type { AxeHit, Box, Item, MotionHit, Screen } from './types.ts';
 
 /** Device pixels for each CSS pixel: ink is read at 4x so a half pixel is two whole ones. */
 export const SCALE = 4;
 /** CSS pixels cut round an icon's box when reading its ink. */
 const MARGIN = 2;
+
+// Runs inside the page, so it is text (a function sent in would be instrumented by coverage). The
+// scan is axe-core's whole rule set with `target-size`, as the visual run's axe-check.ts runs it.
+const AXE_RUN = `/* lint-axe */ window.axe.run(document, { elementRef: true, rules: { 'target-size': { enabled: true } } }).then((r) => r.violations.flatMap((v) => v.nodes.map((n) => {
+  const b = n.element.getBoundingClientRect();
+  return {
+    rule: v.id,
+    help: v.help,
+    wcag: v.tags.flatMap((t) => { const m = /^wcag(\\d)(\\d)(\\d+)$/.exec(t); return m ? [m[1] + '.' + m[2] + '.' + m[3]] : []; }),
+    target: n.target.join(' '),
+    box: { x: b.left + window.scrollX, y: b.top + window.scrollY, w: b.width, h: b.height },
+  };
+})))`;
+
+let axeSource: string | undefined;
+/** The app's own axe-core, as the text a page runs; an app without it fails loudly rather than skipping the scan. */
+async function axeScript(): Promise<string> {
+  if (axeSource) return axeSource;
+  const mod = (await importFromApp('axe-core').catch(() => {
+    throw new Error("the app has no axe-core: add it as a devDependency (ci#317's axe scan)");
+  })) as { default: { source: string } };
+  return (axeSource = mod.default.source);
+}
+
+/** Moves a scan's boxes by the same offset as the items' (a scrolled page, a component's corner). */
+function shiftHits<T extends { box: Box }>(hits: readonly T[], dx: number, dy: number): T[] {
+  return hits.map((h) => ({ ...h, box: { ...h.box, x: h.box.x - dx, y: h.box.y - dy } }));
+}
+
+/**
+ * Harder conditions a state is measured under again (WCAG 1.4.4, 1.4.10 and 1.4.12): the page is
+ * changed after its steps, so only what the person's settings would change differs. Each is a
+ * script run in the page (text, not a function: coverage would instrument a function sent in).
+ */
+export const STRESS = {
+  'text at 200%': `(() => {
+  const els = [...document.querySelectorAll('body *')].filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()));
+  const sizes = els.map((e) => parseFloat(getComputedStyle(e).fontSize));
+  els.forEach((e, i) => e.style.setProperty('font-size', sizes[i] * 2 + 'px', 'important'));
+})()`,
+  'text spacing (WCAG 1.4.12)': `(() => {
+  const s = document.createElement('style');
+  s.textContent = '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important } p { margin-bottom: 2em !important }';
+  document.head.append(s);
+})()`,
+  'text twice as long': `(() => {
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const t = n.textContent.trim();
+    if (t && !['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(n.parentElement.tagName) && t.includes(' ')) nodes.push(n);
+  }
+  nodes.forEach((n) => { n.textContent = n.textContent.trimEnd() + ' ' + n.textContent.trim(); });
+})()`,
+  // Typed text only: a page opts in by marking the element that shows what a person entered (a name, a note) data-lint-input; without the mark this run changes nothing.
+  'a long name': `(() => {
+  document.querySelectorAll('[data-lint-input]').forEach((e) => { e.textContent = 'Wolfeschlegelsteinhausenberger'; });
+})()`,
+  'a 320px screen': '',
+} as const;
+export type Condition = keyof typeof STRESS;
+/** The width of the screen WCAG 1.4.10 asks content to reflow to. */
+export const NARROW = 320;
 
 /** A step to reach a state before capturing it. */
 export type Step =
@@ -32,6 +95,7 @@ export type Step =
   /** A script run in the page: for a step that only applies when something is there (nothing to click otherwise). */
   | { run: string };
 
+type Request = { resourceType: () => string };
 export type Page = {
   goto: (url: string) => Promise<unknown>;
   setDefaultTimeout?: (ms: number) => void;
@@ -42,17 +106,21 @@ export type Page = {
   addStyleTag: (o: { content: string }) => Promise<unknown>;
   mouse: { move: (x: number, y: number) => Promise<void> };
   evaluate: <T>(s: string) => Promise<T>;
+  /** The page's network events (`request`, `requestfinished`, `requestfailed`), when the page has them. */
+  on?: (event: string, listener: (request: Request) => void) => unknown;
   screenshot: (o: {
     fullPage: boolean;
     clip: { x: number; y: number; width: number; height: number };
     omitBackground?: boolean;
   }) => Promise<Buffer>;
 };
+/** The page's colour scheme: every screen is reviewed dark, and a state can name light as well. */
+export type Scheme = 'dark' | 'light';
 export type Browser = {
   newPage: (o: {
     viewport: { width: number; height: number };
     deviceScaleFactor: number;
-    colorScheme: 'dark';
+    colorScheme: Scheme;
   }) => Promise<Page>;
   close: () => Promise<void>;
 };
@@ -66,6 +134,30 @@ const UNSTICK =
 // under, so a slice is scrolled with that off, to be where it was asked to be every time
 const NO_ANCHOR =
   "document.head.appendChild(Object.assign(document.createElement('style'), { textContent: '*{overflow-anchor:none!important}' }))";
+
+/**
+ * Reads how long every visible element's transitions and finite animations run, before the page is
+ * calmed (the calm turns them all to none), and keeps the elements for the measure to place.
+ */
+const SAMPLE_MOTION = `window.__lintMotion = [];
+document.querySelectorAll('*').forEach((el) => {
+  const cs = getComputedStyle(el);
+  if (cs.display === 'none' || cs.visibility === 'hidden') return;
+  const r = el.getBoundingClientRect();
+  if (r.width === 0 || r.height === 0) return;
+  // only what the screen shows: below the fold, off to the side and inside a closed <details> are not judged
+  if (r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth || el.closest('details:not([open])')) return;
+  const secs = (v) => v.split(',').map((x) => (x.trim().endsWith('ms') ? parseFloat(x) : parseFloat(x) * 1000));
+  const names = (v) => v.split(',').map((x) => x.trim());
+  const list = [];
+  const props = names(cs.transitionProperty);
+  secs(cs.transitionDuration).forEach((ms, i) => { if (ms > 0 && props[i % props.length] !== 'none') list.push({ what: 'transition of ' + props[i % props.length], ms }); });
+  const an = names(cs.animationName);
+  const reps = names(cs.animationIterationCount);
+  secs(cs.animationDuration).forEach((ms, i) => { if (ms > 0 && an[i % an.length] !== 'none' && reps[i % reps.length] !== 'infinite') list.push({ what: 'animation ' + an[i % an.length], ms }); });
+  if (list.length) window.__lintMotion.push({ el, list });
+});
+true`;
 
 /** Marks what is animating for ever, or for a second or more, as `data-lint-moving`. */
 const MARK_MOVING =
@@ -132,8 +224,43 @@ export async function capture(
   band = false,
   feature?: readonly string[],
   keep = false,
+  condition?: Condition,
+  scheme: Scheme = 'dark',
 ): Promise<{ screen: Screen; png: Buffer; shown?: Buffer; pageHeight?: number; scrollY?: number }> {
-  return limited(() => captureOne(url, steps, width, height, open, scope, band, feature, keep));
+  return limited(() =>
+    captureOne(url, steps, width, height, open, scope, band, feature, keep, condition, scheme),
+  );
+}
+
+// a stream is answered only when it ends, which may be never: it is no data the screen waits for
+const STREAMS = new Set(['eventsource', 'websocket', 'ping']);
+
+/**
+ * Follows the requests a page makes. The returned function resolves once every one of them has been answered (or
+ * has failed): a screen measured while its data was still on its way differed from the same screen measured after
+ * it, and which came first depended on how loaded the machine was. The ten seconds only end a hang.
+ */
+function answered(page: Page): () => Promise<void> {
+  const out = new Set<Request>();
+  let wake: (() => void) | undefined;
+  const done = (r: Request) => {
+    if (out.delete(r) && !out.size) wake?.();
+  };
+  page.on?.('request', (r) => {
+    if (!STREAMS.has(r.resourceType())) out.add(r);
+  });
+  page.on?.('requestfinished', done);
+  page.on?.('requestfailed', done);
+  return async () => {
+    while (out.size) {
+      let hang: ReturnType<typeof setTimeout> | undefined;
+      const timedOut = new Promise<true>((r) => (hang = setTimeout(() => r(true), 10_000)));
+      const quiet = new Promise<false>((r) => (wake = () => r(false)));
+      const gaveUp = await Promise.race([timedOut, quiet]);
+      clearTimeout(hang);
+      if (gaveUp) return;
+    }
+  };
 }
 
 async function captureOne(
@@ -146,27 +273,36 @@ async function captureOne(
   band: boolean,
   feature: readonly string[] | undefined,
   keep: boolean,
+  condition: Condition | undefined,
+  scheme: Scheme,
 ): Promise<{ screen: Screen; png: Buffer; shown?: Buffer; pageHeight?: number; scrollY?: number }> {
   const browser = await open();
   // closed as soon as the picture is taken, so its memory is free while the ink is read
   let closed: Promise<void> | undefined;
   const closing = () => (closed ??= browser.close());
   try {
-    // dark, as every screen is reviewed (claude-rules/CLAUDE.md)
+    // dark, as every screen is reviewed (claude-rules/CLAUDE.md), unless the state names light
     const page = await browser.newPage({
       viewport: { width, height },
       deviceScaleFactor: SCALE,
-      colorScheme: 'dark',
+      colorScheme: scheme,
     });
+    const quiet = answered(page);
     await page.goto(url);
     await runSteps(page, steps);
+    await quiet();
     // the coverage gate's reading of this state, taken as its own visit would (inventory.ts)
     if (keep)
-      taken.set(inventoryKey(url, steps, width, height), await page.evaluate<Entry[]>(INVENTORY));
+      taken.set(
+        inventoryKey(url, steps, width, height, false, scheme),
+        await page.evaluate<Entry[]>(INVENTORY),
+      );
+    if (condition && STRESS[condition]) await page.evaluate(STRESS[condition]);
     // what moves on its own (a reel that scrolls for ever, confetti thrown across the screen) has no
     // place to measure: it is marked before the page is calmed, and the measuring leaves it out
     await page.evaluate(LOADED);
     await page.evaluate(MARK_MOVING);
+    await page.evaluate(SAMPLE_MOTION);
     await page.addStyleTag({ content: CALM });
     // glyphs are measured, so the page's fonts are in first (the page says when, no timer)
     await page.evaluate('document.fonts.ready.then(() => true)');
@@ -175,6 +311,7 @@ async function captureOne(
     const measured = await page.evaluate<Screen>(
       `(window.__lintScope = ${JSON.stringify(scope ?? '')}, window.__lintFeature = ${JSON.stringify(feature ?? [])}, ${MEASURE})`,
     );
+    const hits = await page.evaluate<AxeHit[]>(`${await axeScript()};\n${AXE_RUN}`);
     // a scope is a component: the picture and the items' coordinates start at its corner, so a
     // mock of one component is set beside the same component of the build, not beside the page
     const rawCrop = scope
@@ -199,7 +336,13 @@ async function captureOne(
       }
     if (scrolled)
       for (const f of measured.features ?? []) f.box = { ...f.box, y: f.box.y - scrolled };
-    const screen = crop ? cropScreen(measured, crop, height) : measured;
+    const found = crop ? hits : shiftHits(hits, 0, scrolled);
+    const motion = crop
+      ? (measured.motion ?? [])
+      : shiftHits<MotionHit>(measured.motion ?? [], 0, scrolled);
+    const screen = crop
+      ? cropScreen({ ...measured, axe: found, motion }, crop, height)
+      : { ...measured, axe: found, motion };
     // the page as tall as its content: a screen under review is one screen (visual review fails a
     // shot over 2.4 times its width, ci#247), so the lint is pointed at one screen's state
     // not fullPage: that re-lays the page out taller, so a sheet sized in viewport units (85svh)
@@ -316,6 +459,21 @@ export function seenPart(c: CropBox): CropBox {
   return { ...c, x, y, w: c.w - (x - c.x), h: c.h - (y - c.y) };
 }
 
+/** The hits whose centre is inside a picture `w` wide and `h` tall (the bottom edge is outside, as for items). */
+export function hitsInside<T extends { box: { x: number; y: number; w: number; h: number } }>(
+  hits: T[],
+  w: number,
+  h: number,
+): T[] {
+  return hits.filter(
+    (a) =>
+      a.box.x + a.box.w / 2 >= 0 &&
+      a.box.x + a.box.w / 2 <= w &&
+      a.box.y + a.box.h / 2 >= 0 &&
+      a.box.y + a.box.h / 2 < h,
+  );
+}
+
 /**
  * The screen of one component: its items move so the component's corner is 0,0, and the screen is
  * as big as the component (as tall as the viewport shows of it, one screen being what is reviewed).
@@ -348,6 +506,13 @@ export function cropScreen(screen: Screen, c0: CropBox, viewportHeight: number):
     height: h,
     items,
     viewport: screen.viewport ?? screen.width,
+    ...(screen.axe
+      ? // what axe found in the component, with its corner as 0,0
+        { axe: hitsInside(shiftHits(screen.axe, c.x + c.sx, c.y + c.sy), c.w, h) }
+      : {}),
+    ...(screen.motion
+      ? { motion: hitsInside(shiftHits(screen.motion, c.x + c.sx, c.y + c.sy), c.w, h) }
+      : {}),
     ...(screen.names ? { names: screen.names } : {}),
     ...(screen.tops ? { tops: screen.tops } : {}),
     ...(screen.marked ? { marked: true } : {}),

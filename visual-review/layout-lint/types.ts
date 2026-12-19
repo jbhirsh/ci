@@ -27,7 +27,20 @@ export type Rule =
   | 'matches-mock'
   | 'mock-edit'
   | 'long-name'
-  | 'components';
+  | 'components'
+  | 'axe'
+  | 'stress'
+  | 'copy'
+  | 'edge-contrast'
+  | 'line-length'
+  | 'body-size'
+  | 'gap-scale'
+  | 'gutter'
+  | 'motion'
+  | 'row-align'
+  | 'wrapped-button'
+  | 'wrapped-text'
+  | 'text-column';
 
 /** A deliberate difference an author marked in the code, `data-lint-ok="rule: reason"`. */
 export type Ok = { rule: Rule; reason: string };
@@ -43,6 +56,8 @@ export type Item = {
   unnamed?: string;
   /** the item sits inside a component the page marks `data-lint-top` */
   inTop?: boolean;
+  /** drawn by an svg: a dial or a chart is laid out by the page, where a map tile or a photo is a layer */
+  svg?: boolean;
   /** the item grows to fill its flex row, so its width is what its siblings (a count badge, say) leave */
   fills?: boolean;
   /** a track the control's knob travels along (inside a switch or slider): the knob's insets follow its state, so padding does not judge it */
@@ -73,7 +88,33 @@ export type Item = {
   wordsW?: number;
   /** the box of its own words, when the control holds other things beside them */
   textBox?: Box;
+  /** the box its own words take, for a control: its painted fill hides the words' ink, so the room round them is read from this */
+  wordsBox?: Box;
   font?: { size: number; weight: number; family: string; spacing?: number };
+  /** its words are a heading (h1 to h6, or role heading) or inside one */
+  heading?: boolean;
+  /** the words a control shows on screen (not its aria-label), for the copy lint */
+  shown?: string;
+  /** how many characters its longest line holds, for prose of 60 or more (the line length rule) */
+  chars?: number;
+  /** what sets a field or a switch apart from what is round it: its border or its fill, whichever stands out more, against the plain colour behind it (WCAG 1.4.11) */
+  edge?: { fg: string; bg: string; ratio: number; what: 'border' | 'fill' };
+  /** drawn inline in running text (display: inline), whose gap to its neighbours is a space, not a spacing choice */
+  inline?: boolean;
+  /** placed by coordinates (position absolute or fixed), so where it sits is not a spacing choice */
+  positioned?: boolean;
+  /** the room between it and its siblings along 'x' (a row) or 'y' (a column) is free space the layout spreads (space-between, an auto margin), not a spacing choice */
+  spread?: 'x' | 'y';
+  /** the id of the element it sits in: items sharing one are siblings, and the gap between them is a spacing choice */
+  parent?: string;
+  /** its own words are centred in their box (text-align: center) */
+  wordsCentred?: boolean;
+  /** the room a line of its wrapping row (a flex-wrap parent) fills: where the content box starts and how wide it is */
+  line?: { x: number; w: number };
+  /** inside an alert (role alert or alertdialog), which is where an error message sits */
+  alert?: boolean;
+  /** its words are set in capitals (a small section label), which a heading may be smaller than the lines under it */
+  upper?: boolean;
   /** fixed or sticky to the top or the bottom of the screen: where it sits does not move with the content above it */
   pinned?: 'top' | 'bottom';
   /** how many of five points on it something else is drawn over (3 or more: it is not judged, only reported) */
@@ -113,6 +154,28 @@ export type Item = {
   ok?: Ok[];
 };
 
+/** One element axe-core found a rule broken on, with where it sits (page coordinates, like an item's box). */
+export type AxeHit = {
+  rule: string;
+  /** the WCAG criteria it belongs to ("1.4.3"); none for a best-practice rule */
+  wcag: string[];
+  help: string;
+  target: string;
+  box: Box;
+};
+
+/** A transition or animation the page declares, read before the lint calms it: how long it runs, and where its element sits. */
+export type MotionHit = {
+  target: string;
+  /** "transition of opacity", "animation spin" */
+  what: string;
+  ms: number;
+  box: Box;
+};
+
+/** A screen measured under a harder condition (text at 200%, a 320px width, WCAG 1.4.12 spacing). */
+export type Stress = { condition: string; build: Screen; mock?: Screen };
+
 export type Screen = {
   width: number;
   height: number;
@@ -127,6 +190,10 @@ export type Screen = {
   marked?: boolean;
   /** the regions of the screen that belong to the feature under review (`data-lint-feature`, or the manifest's selectors), for the page's "Where the feature is" */
   features?: { name: string; box: Box }[];
+  /** what axe-core found on the page (the real-browser accessibility scan, ci#317) */
+  axe?: AxeHit[];
+  /** the lengths of the transitions and animations the page declares (ci#317, step 7) */
+  motion?: MotionHit[];
 };
 
 /** A fix fails the lint; a warning is only said (it never fails); a deliberate difference is an override the owner must have approved. */

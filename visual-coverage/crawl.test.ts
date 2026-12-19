@@ -1,0 +1,345 @@
+import { describe, expect, it } from 'vitest';
+import { crawl } from './crawl.ts';
+
+// crawl.ts's limits, written again here so that changing one is noticed.
+const MAX_PAGES = 120;
+const MAX_TRIGGERS = 60;
+const PER_LOOK = 2;
+const DEPTH = 2;
+const OPEN_LIMIT_MS = 1500;
+const CLICK_LIMIT_MS = 3000;
+import type { Page } from './crawl.ts';
+
+interface Trigger {
+  name: string;
+  sig?: string;
+  inAlert?: boolean;
+  /** the pop-up it opens, by name */
+  opens?: string;
+  /** its role (a dialog by default) */
+  role?: string;
+  /** the control cannot be clicked */
+  stuck?: boolean;
+  /** clicking it changes the page's triggers to these */
+  becomes?: Trigger[];
+}
+interface Site {
+  [path: string]: {
+    links?: string[];
+    headers?: Record<string, string>;
+    download?: boolean;
+    triggers?: Trigger[];
+    /** triggers inside the pop-up of this name */
+    popups?: Record<string, Trigger[]>;
+  };
+}
+
+interface FakeLocator {
+  locator(sel: string): FakeLocator | { last(): FakeLocator };
+  nth(n: number): FakeLocator;
+  click(o: { timeout: number }): Promise<void>;
+}
+
+/** A page of an invented site: just enough of Playwright's surface for the crawl. */
+function fake(
+  site: Site,
+  log: { gotos: string[]; clicks: unknown[]; timeouts: unknown[]; options: unknown[] } = {
+    gotos: [],
+    clicks: [],
+    timeouts: [],
+    options: [],
+  },
+) {
+  let path = '/';
+  let open: { role: string; name: string }[] = [];
+  let live: Trigger[] = [];
+  const state = () => site[path] ?? {};
+  const triggersIn = (scope: 'body' | 'popup') =>
+    scope === 'body' ? live : (state().popups?.[open[open.length - 1]?.name] ?? []);
+  const locator = (scope: 'body' | 'popup', nth = 0): FakeLocator => ({
+    locator: (sel: string) =>
+      sel === 'body'
+        ? locator('body')
+        : sel.startsWith('[role="dialog"]')
+          ? { last: () => locator('popup') }
+          : locator(scope),
+    nth: (n: number) => locator(scope, n),
+    click: async (o: { timeout: number }) => {
+      if (o.timeout !== CLICK_LIMIT_MS) throw new Error('a click with no limit');
+      log.timeouts.push(o.timeout);
+      const t = triggersIn(scope)[nth];
+      log.clicks.push(t.name);
+      if (t.stuck) throw new Error('not clickable');
+      if (t.opens) open.push({ role: t.role ?? 'dialog', name: t.opens });
+      if (t.becomes) live = t.becomes;
+    },
+  });
+  const page: Page = {
+    goto: async (url, options) => {
+      log.options.push(options);
+      path = new URL(url).pathname;
+      log.gotos.push(path);
+      if (site[path]?.download) return null;
+      open = [];
+      live = state().triggers ?? [];
+      return { headers: () => state().headers ?? { 'content-type': 'text/html' } };
+    },
+    evaluate: async (expr) => {
+      if (expr.includes('a[href]'))
+        return (state().links ?? []).map((l) => new URL(l, 'http://app.test').href);
+      if (expr.includes('inAlert')) {
+        const scope = expr.includes('document.body') ? 'body' : 'popup';
+        return triggersIn(scope).map((t) => ({
+          name: t.name,
+          inAlert: t.inAlert ?? false,
+          sig: t.sig ?? t.name,
+        }));
+      }
+      return [...open];
+    },
+    locator: (sel: string) => (sel === 'body' ? locator('body') : { last: () => locator('popup') }),
+    waitForFunction: async (expr, _arg, o) => {
+      log.timeouts.push(o.timeout);
+      const count = Number(/> (\d+)$/.exec(expr)![1]);
+      if (open.length > count) return true;
+      throw new Error('timeout');
+    },
+  } as Page;
+  return { page, log };
+}
+
+const run = (site: Site) => {
+  const f = fake(site);
+  return crawl(f.page, 'http://app.test').then((c) => ({ ...c, ...f }));
+};
+const keys = (c: { offered: { key: string }[] }) => c.offered.map((o) => o.key);
+
+describe('crawl, links', () => {
+  it('follows same-origin links once each, and never a file or another origin', async () => {
+    const c = await run({
+      '/': { links: ['/a', '/a', '/b.pdf', 'https://other.test/x', '/c?x=1#y'] },
+      '/a': { links: ['/'] },
+      '/c': {},
+    });
+    expect(keys(c)).toEqual(['/', '/a', '/c']);
+    // Once to crawl it and once to probe it, never again for the second link.
+    expect(c.log.gotos.filter((p) => p === '/a')).toHaveLength(2);
+    expect(c.log.gotos).not.toContain('/b.pdf');
+    expect(c.skipped).toEqual([]);
+  });
+
+  it('notes a download or a page that is not HTML, and goes on', async () => {
+    const c = await run({
+      '/': { links: ['/dl', '/json', '/attach', '/ok'] },
+      '/dl': { download: true },
+      '/json': { headers: { 'content-type': 'application/json' } },
+      '/attach': {
+        headers: { 'content-type': 'text/html', 'content-disposition': 'attachment; x' },
+      },
+      '/ok': {},
+    });
+    expect(c.skipped.sort()).toEqual([
+      '/attach: a download',
+      '/dl: a download',
+      '/json: not a page',
+    ]);
+    expect(keys(c)).toEqual(['/', '/ok']);
+  });
+
+  it('takes a page with no content type for a page', async () => {
+    const c = await run({ '/': { links: ['/x'] }, '/x': { headers: {} } });
+    expect(keys(c)).toEqual(['/', '/x']);
+  });
+
+  it('stops at the page limit and says how many were left', async () => {
+    const links = Array.from({ length: MAX_PAGES + 5 }, (_, i) => `/p${i}x`);
+    const c = await run({ '/': { links }, ...Object.fromEntries(links.map((l) => [l, {}])) });
+    expect(new Set(c.log.gotos).size).toBe(MAX_PAGES);
+    expect(c.capped).toEqual([
+      `pages: stopped at ${MAX_PAGES}, /p${MAX_PAGES - 1}x and 5 more were not loaded`,
+    ]);
+  });
+
+  it('does not stop short of the limit', async () => {
+    const links = Array.from({ length: MAX_PAGES - 1 }, (_, i) => `/p${i}x`);
+    const c = await run({ '/': { links }, ...Object.fromEntries(links.map((l) => [l, {}])) });
+    expect(c.capped).toEqual([]);
+    expect(new Set(c.log.gotos.filter((p) => p.startsWith('/p'))).size).toBe(MAX_PAGES - 1);
+  });
+
+  it('shoots a parameter route once, at a real path', async () => {
+    const c = await run({
+      '/': { links: ['/g/a', '/g/b', '/g/c'] },
+      '/g/a': {},
+      '/g/b': {},
+      '/g/c': {},
+    });
+    expect(c.offered.filter((o) => o.route === '/g/:param')).toEqual([
+      { key: '/g/:param', route: '/g/:param', path: '/g/a', open: [], steps: [] },
+    ]);
+  });
+});
+
+describe('crawl, pop-ups', () => {
+  it('offers a pop-up by role and name, and the one inside it, with how it was reached', async () => {
+    const c = await run({
+      '/': {
+        triggers: [{ name: 'Add', opens: 'Add' }],
+        popups: { Add: [{ name: 'Menu', opens: 'More' }] },
+      },
+    });
+    expect(keys(c)).toEqual(['/', '/ › dialog:Add', '/ › dialog:Add › dialog:More']);
+    expect(c.offered[1].steps).toEqual([{ scope: 'body', nth: 0, name: 'Add' }]);
+    expect(c.offered[2].steps).toEqual([
+      { scope: 'body', nth: 0, name: 'Add' },
+      { scope: 'popup', nth: 0, name: 'Menu' },
+    ]);
+    expect(c.offered[2].open).toEqual([
+      { role: 'dialog', name: 'Add' },
+      { role: 'dialog', name: 'More' },
+    ]);
+    expect(c.log.timeouts).toContain(CLICK_LIMIT_MS);
+    expect(c.log.timeouts).toContain(OPEN_LIMIT_MS);
+  });
+
+  it('goes no deeper than the depth limit', async () => {
+    const popups: Record<string, Trigger[]> = {};
+    for (let i = 0; i < DEPTH + 2; i += 1)
+      popups[`L${i}`] = [{ name: `go${i}`, opens: `L${i + 1}` }];
+    const c = await run({ '/': { triggers: [{ name: 'go', opens: 'L0' }], popups } });
+    expect(keys(c)).toHaveLength(1 + DEPTH);
+  });
+
+  it('never activates a destructive control or one in an alert dialog, and says so', async () => {
+    const c = await run({
+      '/': {
+        triggers: [
+          { name: 'Delete game', opens: 'Sure' },
+          { name: 'Fine', inAlert: true, opens: 'Nope' },
+          { name: 'Sign out' },
+        ],
+      },
+    });
+    expect(keys(c)).toEqual(['/']);
+    expect(c.log.clicks).toEqual([]);
+    expect(c.skipped).toEqual([
+      '/: "Delete game" (a destructive name)',
+      '/: "Fine" (inside an alert dialog)',
+      '/: "Sign out" (a destructive name)',
+    ]);
+  });
+
+  it('notes a control that cannot be clicked, and carries on with the next', async () => {
+    const c = await run({
+      '/': {
+        triggers: [
+          { name: 'Stuck', stuck: true },
+          { name: 'Add', opens: 'Add' },
+        ],
+      },
+    });
+    expect(c.skipped).toEqual(['/: "Stuck" (could not be clicked)']);
+    expect(keys(c)).toContain('/ › dialog:Add');
+  });
+
+  it('probes controls that look alike only PER_LOOK times', async () => {
+    const triggers = Array.from({ length: PER_LOOK + 3 }, (_, i) => ({
+      name: `Row ${i}`,
+      sig: 'row',
+    }));
+    const c = await run({ '/': { triggers } });
+    expect(c.log.clicks).toEqual(triggers.slice(0, PER_LOOK).map((t) => t.name));
+  });
+
+  it('stops at the control limit, and says so, when every control looks different', async () => {
+    const triggers = Array.from({ length: MAX_TRIGGERS + 4 }, (_, i) => ({ name: `T${i}` }));
+    const c = await run({ '/': { triggers } });
+    expect(c.log.clicks).toHaveLength(MAX_TRIGGERS);
+    expect(c.capped).toEqual([`/: stopped after ${MAX_TRIGGERS} controls`]);
+  });
+
+  it('does not stop short of the control limit', async () => {
+    const triggers = Array.from({ length: MAX_TRIGGERS }, (_, i) => ({ name: `T${i}` }));
+    const c = await run({ '/': { triggers } });
+    expect(c.log.clicks).toHaveLength(MAX_TRIGGERS);
+    expect(c.capped).toEqual([]);
+  });
+
+  it('puts the page back after a control that changed it without opening anything', async () => {
+    const c = await run({
+      '/': {
+        triggers: [
+          { name: 'Toggle', becomes: [{ name: 'Other' }, { name: 'Add', opens: 'Add' }] },
+          { name: 'Add', opens: 'Add' },
+        ],
+      },
+    });
+    // The toggle changed the page's controls, so it was loaded again before the next click.
+    expect(c.log.gotos.filter((p) => p === '/').length).toBeGreaterThanOrEqual(3);
+    expect(keys(c)).toContain('/ › dialog:Add');
+  });
+
+  it('does not load again after a control that changed nothing', async () => {
+    const c = await run({ '/': { triggers: [{ name: 'Same', becomes: [{ name: 'Same' }] }] } });
+    expect(c.log.gotos).toEqual(['/', '/']);
+  });
+
+  it('counts a pop-up already open as not new', async () => {
+    // Opening a second pop-up with the same name adds nothing to the list.
+    const c = await run({
+      '/': {
+        triggers: [
+          { name: 'A', opens: 'Same' },
+          { name: 'B', opens: 'Same' },
+        ],
+      },
+    });
+    expect(keys(c)).toEqual(['/', '/ › dialog:Same']);
+  });
+});
+
+describe('crawl, the details', () => {
+  it('loads each page with the load event', async () => {
+    const c = await run({ '/': { links: ['/a'] }, '/a': {} });
+    expect(c.log.options.length).toBeGreaterThan(0);
+    expect(c.log.options.every((o) => (o as { waitUntil: string }).waitUntil === 'load')).toBe(
+      true,
+    );
+  });
+
+  it('probes what a pop-up opens only once, however many controls open it', async () => {
+    const c = await run({
+      '/': {
+        triggers: [
+          { name: 'A', opens: 'Same' },
+          { name: 'B', opens: 'Same' },
+        ],
+        popups: { Same: [{ name: 'In' }] },
+      },
+    });
+    expect(c.log.clicks.filter((n) => n === 'In')).toHaveLength(1);
+  });
+
+  it('tells a menu from a dialog of the same name', async () => {
+    const c = await run({
+      '/': {
+        triggers: [{ name: 'Add', opens: 'Add' }],
+        popups: { Add: [{ name: 'More', opens: 'Add', role: 'menu' }] },
+      },
+    });
+    expect(keys(c)).toEqual(['/', '/ › dialog:Add', '/ › dialog:Add › menu:Add']);
+  });
+
+  it('starts again after a click that changed the controls, so the next one is the right one', async () => {
+    const c = await run({
+      '/': {
+        triggers: [
+          { name: 'Toggle', becomes: [{ name: 'Other' }] },
+          { name: 'Add', opens: 'Add' },
+        ],
+      },
+    });
+    expect(c.skipped).toEqual([]);
+    expect(keys(c)).toContain('/ › dialog:Add');
+  });
+});

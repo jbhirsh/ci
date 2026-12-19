@@ -34,7 +34,8 @@
 // command. pick() decides which, when they don't all fit (ci#209, ci#225):
 // whole rows (after or zoom, before, diff), a new phone shot up front first,
 // then the other new shots up front, the changed ones up front, then the
-// folded views, new before changed (rank), until one doesn't fit. A picture
+// folded views, new before changed (rank), the largest screen first and its phone before its
+// desktop within a rank (order), until one doesn't fit. A picture
 // left out says so in its cell; a screen left with none leaves the section,
 // and a sentence under the summary says how many pictures are not shown and
 // links the run holding the full set; each such screen says so on its own line. When they all
@@ -291,17 +292,34 @@ export function allPictures(rows: readonly Line[]): Picture[] {
 }
 
 /**
+ * How rows sort when the pictures don't all fit: by rank, then the largest screen first (a
+ * screen weighs as much as its heaviest row), then a screen's phone before its desktop. A
+ * screen's rows stay together, so a limit that falls inside one cuts its last view, never
+ * leaves a screen with a desktop picture and no phone one. Rows the order can't tell apart
+ * keep the order `lines` gave them.
+ */
+function order(rows: readonly Line[], front: ReadonlySet<Line>) {
+  const heaviest = new Map<string, number>();
+  for (const row of rows)
+    heaviest.set(screenOf(row), Math.max(heaviest.get(screenOf(row)) ?? 0, weight(row.change)));
+  return (a: Line, b: Line) =>
+    rank(a, front) - rank(b, front) ||
+    (heaviest.get(screenOf(b)) as number) - (heaviest.get(screenOf(a)) as number) ||
+    (screenOf(a) < screenOf(b) ? -1 : screenOf(a) > screenOf(b) ? 1 : 0) ||
+    ORDER.indexOf(view(a).size) - ORDER.indexOf(view(b).size);
+}
+
+/**
  * The pictures to upload, at most `limit`: allPictures' order when they all
- * fit; otherwise whole rows (after or zoom, before, diff) in rank's order,
- * largest change first within a rank, until one doesn't fit, which keeps as
- * many of its pictures as do.
+ * fit; otherwise whole rows (after or zoom, before, diff) in order()'s order,
+ * until one doesn't fit, which keeps as many of its pictures as do.
  */
 export function pick(rows: readonly Line[], limit: number = UPLOAD_LIMIT): Picture[] {
   const all = allPictures(rows);
   if (all.length <= limit) return all;
   const front = frontOf(rows);
   const out: Picture[] = [];
-  for (const row of [...rows].sort((a, b) => rank(a, front) - rank(b, front))) {
+  for (const row of [...rows].sort(order(rows, front))) {
     const own = allPictures([row]);
     if (out.length + own.length > limit) {
       out.push(...own.slice(0, limit - out.length));
@@ -348,12 +366,15 @@ export function summary({
   count,
   base,
   repo,
+  onto = 'main',
   allMinor = false,
   kinds,
 }: {
   count: number;
   base: string;
   repo: string;
+  /** what the base commit is of: main, or the branch a stacked PR sits on */
+  onto?: string;
   allMinor?: boolean;
   kinds?: { added: number; modified: number; removed: number };
 }) {
@@ -367,7 +388,7 @@ export function summary({
     count === 0
       ? 'none'
       : `${count} screen${count === 1 ? '' : 's'} changed${split.length > 0 && !(kinds && kinds.modified === count) ? ` (${split.join(', ')})` : ''}${allMinor ? ', all minor edge differences' : ''}`;
-  return `Visual changes: ${what} · compared with main at [\`${base.slice(0, 7)}\`](https://github.com/${repo}/commit/${base})`;
+  return `Visual changes: ${what} · compared with ${onto} at [\`${base.slice(0, 7)}\`](https://github.com/${repo}/commit/${base})`;
 }
 
 /** The two tables' header rows. The screen's name is a line above its table, so no column holds it. */
@@ -419,6 +440,7 @@ export function renderTable({
   links,
   base,
   repo,
+  onto,
   minor,
   omitted = 0,
   left = [],
@@ -429,6 +451,7 @@ export function renderTable({
   links: Map<string, string>;
   base: string;
   repo: string;
+  onto?: string;
   minor: number;
   omitted?: number;
   left?: readonly string[];
@@ -532,6 +555,7 @@ export function renderTable({
       count: count + omitted,
       base,
       repo,
+      onto,
       allMinor,
       kinds: omitted === 0 ? kinds : undefined,
     }),

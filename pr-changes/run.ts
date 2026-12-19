@@ -84,6 +84,7 @@ import {
 import type { Api } from '../lib/comment.ts';
 import type { Command } from '../lib/gh.ts';
 import type { Commit, Level } from './changes.ts';
+import { isAutofixPr } from '../lib/autofix-pr.ts';
 import { isMain } from '../lib/entry.ts';
 
 /** How many times a write is worked out again because the description moved under it. */
@@ -128,6 +129,20 @@ export type Io = {
   ownEdit: boolean;
   log: (line: string) => void;
 };
+
+/** Whether pull request `number` is the weekly audit's own fix PR (see `isAutofixPr`). */
+function isAutofixOf(api: Api, repo: string, number: number): boolean {
+  const pull = api('GET', `repos/${repo}/pulls/${number}`) as {
+    head: { ref: string; repo: { full_name: string } | null };
+    labels: { name: string }[];
+  };
+  return isAutofixPr({
+    headRef: pull.head.ref,
+    labels: pull.labels.map((l) => l.name),
+    headRepo: pull.head.repo?.full_name ?? '',
+    repo,
+  });
+}
 
 /**
  * The io for one PR.
@@ -176,17 +191,20 @@ export function gitHubIo({
         api('PATCH', issue, { body });
       }
     },
-    commits: () =>
-      (
-        pages(api, `repos/${repo}/pulls/${number}/commits`) as {
-          sha: string;
-          commit: { message: string };
-          parents: unknown[];
-          author: { login: string } | null;
-          committer: { login: string } | null;
-        }[]
-      )
-        .filter((c) => c.parents.length < 2 && !(c.author ?? c.committer)?.login.endsWith('[bot]'))
+    commits: () => {
+      const all = pages(api, `repos/${repo}/pulls/${number}/commits`) as {
+        sha: string;
+        commit: { message: string };
+        parents: unknown[];
+        author: { login: string } | null;
+        committer: { login: string } | null;
+      }[];
+      const isBot = (c: (typeof all)[number]) => (c.author ?? c.committer)?.login.endsWith('[bot]');
+      // An autofix PR's commits are all the Actions bot's: they are its changes (ci#307). The
+      // PR is read only when a bot made one, so any other PR costs no further call.
+      const own = all.some(isBot) && isAutofixOf(api, repo, number);
+      return all
+        .filter((c) => c.parents.length < 2 && (own || !isBot(c)))
         .map((c) => ({
           sha: c.sha,
           subject: c.commit.message.split('\n')[0],
@@ -197,7 +215,8 @@ export function gitHubIo({
               deletions: number;
             }[]
           ).map((f) => ({ path: f.filename, added: f.additions, removed: f.deletions })),
-        })),
+        }));
+    },
     verify,
     upload,
     ownEdit,
