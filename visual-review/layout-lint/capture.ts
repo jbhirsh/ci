@@ -516,6 +516,18 @@ export function cropScreen(screen: Screen, c0: CropBox, viewportHeight: number):
     ...(screen.names ? { names: screen.names } : {}),
     ...(screen.tops ? { tops: screen.tops } : {}),
     ...(screen.marked ? { marked: true } : {}),
+    // a bar is judged where it is on the page: a component's own picture holds only the bars that lie inside it
+    ...(screen.bars
+      ? {
+          bars: screen.bars.flatMap((b) => {
+            const x = b.box.x - c.x - c.sx;
+            const y = b.box.y - c.y - c.sy;
+            return x >= 0 && y >= 0 && x + b.box.w <= c.w && y + b.box.h <= h
+              ? [{ ...b, box: { ...b.box, x, y } }]
+              : [];
+          }),
+        }
+      : {}),
     ...(screen.features
       ? {
           // each region is cut to the picture: one that runs past its edge (a column of 30 cells in a picture of 4) is drawn only where the picture is, and one wholly outside it is dropped

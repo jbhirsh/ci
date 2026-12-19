@@ -135,7 +135,7 @@ describe('the module as it loads', () => {
 
   it('names the check of every rule, and the steps of every check', async () => {
     const { CHECK_OF, STEPS } = await fresh();
-    expect(Object.keys(CHECK_OF)).toHaveLength(37);
+    expect(Object.keys(CHECK_OF)).toHaveLength(38);
     expect(CHECK_OF.centred).toBe('Centring');
     expect(Object.fromEntries(Object.entries(STEPS).map(([k, v]) => [k, v.length]))).toEqual({
       Centring: 3,
@@ -147,7 +147,7 @@ describe('the module as it loads', () => {
       Readable: 3,
       'On screen': 2,
       'Text size and zoom': 3,
-      Accessibility: 3,
+      Accessibility: 4,
       Copy: 3,
       Spacing: 3,
       'Motion length': 3,
