@@ -1,0 +1,12 @@
+{
+  "id": 47602019214,
+  "number": 616,
+  "workflow": "CI",
+  "branch": "claude/project-thread-y8sume",
+  "sha": "cce05507acfaf253bf510d4528baf1d2365c18cf",
+  "created": "2026-12-06T03:11:59Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/47602019214",
+  "jobs": [
+    "check"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "id": 50342399575,
+  "number": 844,
+  "workflow": "CI",
+  "branch": "claude/lint-copy-step9",
+  "sha": "8dd3fba6dae100b20a72cc6bd1e06e1dd8989894",
+  "created": "2026-12-18T16:49:53Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/50342399575",
+  "jobs": [
+    "check"
+  ]
+}

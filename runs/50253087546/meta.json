@@ -1,0 +1,12 @@
+{
+  "id": 50253087546,
+  "number": 834,
+  "workflow": "CI",
+  "branch": "claude/lint-stress-step4",
+  "sha": "1cd2f0c1d0fce0f58e063c9573b01ad74a0f0242",
+  "created": "2026-12-18T08:02:05Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/50253087546",
+  "jobs": [
+    "check"
+  ]
+}

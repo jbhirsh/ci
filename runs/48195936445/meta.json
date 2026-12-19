@@ -1,0 +1,12 @@
+{
+  "id": 48195936445,
+  "number": 708,
+  "workflow": "CI",
+  "branch": "claude/mutation-tests-round-three",
+  "sha": "711b9b74df48987c1182a157ff7c916175d5b20f",
+  "created": "2026-12-09T00:25:50Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/48195936445",
+  "jobs": [
+    "check"
+  ]
+}

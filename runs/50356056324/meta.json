@@ -1,0 +1,12 @@
+{
+  "id": 50356056324,
+  "number": 846,
+  "workflow": "CI",
+  "branch": "claude/lint-tap-reach-step6",
+  "sha": "11012990275af319380010f0af26f4050113ebab",
+  "created": "2026-12-18T18:02:48Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/50356056324",
+  "jobs": [
+    "check"
+  ]
+}

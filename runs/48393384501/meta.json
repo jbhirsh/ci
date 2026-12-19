@@ -1,0 +1,12 @@
+{
+  "id": 48393384501,
+  "number": 710,
+  "workflow": "CI",
+  "branch": "claude/project-thread-7bilty",
+  "sha": "9343cb1b6eec680523283b6413997a6dc7c706e6",
+  "created": "2026-12-09T20:04:34Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/48393384501",
+  "jobs": [
+    "check"
+  ]
+}

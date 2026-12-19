@@ -1,0 +1,12 @@
+{
+  "id": 46175644459,
+  "number": 460,
+  "workflow": "CI",
+  "branch": "visual-review-mutants",
+  "sha": "86da5b0bb695713663f1ec633bd35e317dbb1943",
+  "created": "2026-11-28T18:24:00Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/46175644459",
+  "jobs": [
+    "check"
+  ]
+}
