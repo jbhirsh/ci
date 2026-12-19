@@ -52,7 +52,8 @@ const MOVING = `(() => {
     if (!timing || !(target instanceof Element) || !target.isConnected) continue;
     // a frame is the shortest a person could see; an animation the setting cut to a blink has ended by then
     if (timing.iterations !== Infinity && timing.endTime <= 1) continue;
-    const box = target.getBoundingClientRect();
+    // the layout box, not the drawn one: a spin turns an empty box into a drawn one for part of each turn
+    const box = target instanceof HTMLElement ? { width: target.offsetWidth, height: target.offsetHeight } : target.getBoundingClientRect();
     if (box.width === 0 || box.height === 0 || getComputedStyle(target).visibility === 'hidden') continue;
     let excused = false;
     for (let p = target; p; p = p.parentElement) if ((p.getAttribute('data-motion-ok') || '').trim()) excused = true;
