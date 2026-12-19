@@ -1976,6 +1976,7 @@ export const CHECK_OF: Record<string, string> = {
   'row-align': 'Alignment',
   'wrapped-button': 'Alignment',
   'wrapped-text': 'Alignment',
+  'icon-text': 'Alignment',
   'text-column': 'Readable',
 };
 

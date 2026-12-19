@@ -15,6 +15,7 @@ import {
   rowAlign,
   wrappedButton,
   wrappedText,
+  iconText,
   textColumn,
 } from './numbers.ts';
 import type { Box, Item, Screen } from './types.ts';
@@ -743,6 +744,39 @@ describe('wrapped text', () => {
       { buried: 1 },
     ])
       expect(run(extra)).toEqual([]);
+  });
+});
+
+describe('icon text', () => {
+  const icon = (extra: Partial<Item> = {}) =>
+    item('icon', at(16, 10, 14, 14), { kind: 'icon', parent: 'row', ...extra });
+  const words = (extra: Partial<Item> = {}) =>
+    item('words', at(40, 8, 340, 20), { parent: 'row', wordsCentred: true, wordsW: 200, ...extra });
+  const run = (i: Partial<Item> = {}, w: Partial<Item> = {}) =>
+    iconText(screen([icon(i), words(w)]));
+  it('flags an icon left at the edge while its words are centred in a wide box', () => {
+    const [f] = run();
+    expect(f).toMatchObject({ rule: 'icon-text', severity: 'fix', item: 'icon' });
+    expect(f!.title).toBe('"icon" is 80px from "words", which is centred in a wider box');
+    expect(f!.measured).toBe('an icon sits within 16px of its words: centre them as one group');
+  });
+  it('passes an icon next to its words, to a pixel', () => {
+    expect(run({}, { wordsW: 340 })).toEqual([]);
+    expect(run({}, { wordsW: 326.5 })).toEqual([]);
+    expect(run({}, { wordsW: 326.4 })).toHaveLength(1);
+  });
+  it('passes words that are not centred, other rows, another parent, and icons set aside', () => {
+    expect(run({}, { wordsCentred: false })).toEqual([]);
+    expect(run({}, { wordsW: undefined })).toEqual([]);
+    expect(run({}, { parent: 'other' })).toEqual([]);
+    expect(run({ box: at(16, 60, 14, 14) })).toEqual([]);
+    expect(run({ box: at(16, 28, 14, 14) })).toEqual([]);
+    expect(run({ box: at(16, 27.5, 14, 14) })).toHaveLength(1);
+    expect(run({ parent: undefined })).toEqual([]);
+    for (const extra of [{ positioned: true }, { floating: true }, { nested: 'x' }, { buried: 1 }])
+      expect(run(extra)).toEqual([]);
+    expect(iconText(screen([words(), icon({ kind: 'text' })]))).toEqual([]);
+    expect(iconText(screen([icon(), words({ kind: 'icon' })]))).toEqual([]);
   });
 });
 
