@@ -50,6 +50,7 @@ const PROOF_OF: Record<string, string> = {
   'wrapped-text': NUMBERS,
   'text-column': NUMBERS,
   'icon-text': NUMBERS,
+  safearea: 'safearea.real.test.ts',
 };
 
 describe('every rule has a real page that proves it', () => {
