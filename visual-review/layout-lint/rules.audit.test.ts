@@ -49,6 +49,7 @@ const PROOF_OF: Record<string, string> = {
   'wrapped-button': NUMBERS,
   'wrapped-text': NUMBERS,
   'text-column': NUMBERS,
+  'icon-text': NUMBERS,
 };
 
 describe('every rule has a real page that proves it', () => {
