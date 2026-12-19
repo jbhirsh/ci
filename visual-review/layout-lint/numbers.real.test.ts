@@ -166,6 +166,14 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
     ).toEqual([]);
   });
 
+  it('icon text: an icon left at the edge of centred words fails, the two centred as one group pass', async () => {
+    const words = 'That tick did not save, so it was undone';
+    const bad = `<div style="display:flex;gap:12px;margin:16px;width:360px"><svg width="14" height="14"><circle cx="7" cy="7" r="6"/></svg><span style="flex:1;text-align:center">${words}</span></div>`;
+    const good = `<div style="display:flex;justify-content:center;gap:12px;margin:16px;width:360px"><svg width="14" height="14"><circle cx="7" cy="7" r="6"/></svg><span style="text-align:center">${words}</span></div>`;
+    expect(await found(bad, 'icon-text')).toHaveLength(1);
+    expect(await found(good, 'icon-text')).toEqual([]);
+  });
+
   it('row align: a short button top-aligned beside a field fails, one centred or as tall passes', async () => {
     const row = (align: string, h: number) =>
       `<div style="display:flex;gap:8px;margin:16px;align-items:${align}"><input aria-label="Search" style="height:44px;box-sizing:border-box;width:200px"><button style="height:${h}px">Go</button></div>`;

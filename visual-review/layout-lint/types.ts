@@ -40,6 +40,7 @@ export type Rule =
   | 'row-align'
   | 'wrapped-button'
   | 'wrapped-text'
+  | 'icon-text'
   | 'text-column';
 
 /** A deliberate difference an author marked in the code, `data-lint-ok="rule: reason"`. */

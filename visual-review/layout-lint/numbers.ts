@@ -391,6 +391,33 @@ export function wrappedText(screen: Screen): Finding[] {
     );
 }
 
+const ICON_TEXT_MAX = 16;
+
+/** An icon belongs to the words beside it: with the words centred in a wide box and the icon left behind at its edge, they read as two pieces. */
+export function iconText(screen: Screen): Finding[] {
+  const out: Finding[] = [];
+  for (const i of screen.items) {
+    if (i.kind !== 'icon' || !i.parent || i.positioned || i.floating || i.nested || i.buried)
+      continue;
+    for (const t of screen.items) {
+      if (t.kind !== 'text' || t.parent !== i.parent || !t.wordsCentred || t.wordsW === undefined)
+        continue;
+      if (overlap(i.box.y, i.box.y + i.box.h, t.box.y, t.box.y + t.box.h) <= 0) continue;
+      const gap = t.box.x + (t.box.w - (t.wordsW ?? t.box.w)) / 2 - (i.box.x + i.box.w);
+      if (gap > ICON_TEXT_MAX + SLACK)
+        out.push(
+          make(
+            i,
+            'icon-text',
+            `${i.label} is ${px(gap)} from ${t.label}, which is centred in a wider box`,
+            `an icon sits within ${ICON_TEXT_MAX}px of its words: centre them as one group`,
+          ),
+        );
+    }
+  }
+  return out;
+}
+
 /** Every number DESIGN.md sets, run on one screen. */
 export const numberFindings = (screen: Screen): Finding[] => [
   ...edgeContrast(screen),
@@ -402,4 +429,5 @@ export const numberFindings = (screen: Screen): Finding[] => [
   ...textColumn(screen),
   ...wrappedButton(screen),
   ...wrappedText(screen),
+  ...iconText(screen),
 ];
