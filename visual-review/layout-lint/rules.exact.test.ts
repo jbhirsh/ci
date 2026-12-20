@@ -8,6 +8,7 @@ import {
   checkCount,
   matchesMock,
   onScreen,
+  overlapping,
   ratio,
   sameEdges,
   sameSize,
@@ -25,6 +26,251 @@ const item = (id: string, over: Partial<Item> = {}): Item => ({
 });
 const screen = (items: Item[], width = 402): Screen => ({ width, height: 800, items });
 const titles = (fs: { title: string }[]) => fs.map((f) => f.title);
+
+describe('centred: an icon drawn inside its label', () => {
+  // a 32px pill, and in it a label 24px wide whose first 12px is a heart and last 8px its count
+  const pill = item('pill', { kind: 'control', box: { x: 100, y: 50, w: 32, h: 24 } });
+  const heart = (container: string) =>
+    item('heart', {
+      kind: 'icon',
+      container,
+      centres: { x: true, y: true },
+      box: { x: 104, y: 56, w: 12, h: 12 },
+      ink: { x: 104, y: 56, w: 12, h: 12 },
+    });
+  const count = (container: string, x = 120) =>
+    item('count', {
+      kind: 'text',
+      container,
+      centres: { x: true, y: true },
+      box: { x: 104, y: 56, w: 24, h: 12 },
+      ink: { x, y: 56, w: 8, h: 12 },
+    });
+
+  it('centres the icon and the words as one, under the pill or under the label itself', () => {
+    expect(centred(screen([pill, count('pill'), heart('pill')]))).toEqual([]);
+    expect(centred(screen([pill, count('pill'), heart('count')]))).toEqual([]);
+    // a label centred only up and down holds the heart all the same
+    const upright = { ...count('pill'), centres: { x: false, y: true } };
+    expect(centred(screen([pill, upright, heart('pill')]))).toEqual([]);
+  });
+
+  it("doesn't take a label of another box as the icon's", () => {
+    const other = { ...count('other'), centres: { x: false, y: true } };
+    expect(titles(centred(screen([pill, other, heart('pill')])))).toEqual([
+      'heart sits far too far left in pill',
+    ]);
+  });
+
+  it('still names the pair when the two are off the middle together', () => {
+    const off = centred(screen([pill, count('pill', 124), heart('pill')]));
+    expect(titles(off)).toEqual(['count sits some way too far right in pill']);
+  });
+
+  it('judges an icon alone when no label holds it', () => {
+    const lone = item('heart', {
+      kind: 'icon',
+      container: 'pill',
+      centres: { x: true, y: true },
+      box: { x: 104, y: 56, w: 12, h: 12 },
+      ink: { x: 104, y: 56, w: 12, h: 12 },
+    });
+    expect(titles(centred(screen([pill, lone])))).toEqual(['heart sits far too far left in pill']);
+  });
+});
+
+describe('centred: a tile that runs under the bar at its list’s foot', () => {
+  const tile = (over: Partial<Item> = {}) =>
+    item('tile', {
+      kind: 'text',
+      centres: { x: true, y: true },
+      box: { x: 0, y: 700, w: 100, h: 76 },
+      ink: { x: 30, y: 704, w: 40, h: 64 },
+      ...over,
+    });
+  const bar = item('bar', { kind: 'control', box: { x: 0, y: 772, w: 402, h: 60 } });
+
+  it('is not judged when any of it is under the bar, as only part of it shows', () => {
+    const t = { ...tile(), container: 'tile', scrollsUnder: true };
+    expect(centred(screen([t, bar]))).toEqual([]);
+  });
+
+  it('is judged when it is not in a list that scrolls, unless much of it is covered', () => {
+    const t = { ...tile(), container: 'tile' };
+    expect(titles(centred(screen([t, bar])))).toEqual(['tile sits some way too high in its box']);
+  });
+});
+
+describe('centred: words and icons side by side in one row', () => {
+  // a button 100..200 by 50..90 (middle 150, 70); a label whose ink is 120..160, left of the
+  // middle, and a chevron after it whose ink reaches 180: the two together are in the middle
+  const button = item('button', { kind: 'control', box: { x: 100, y: 50, w: 100, h: 40 } });
+  const labelItem = (over: Partial<Item> = {}) =>
+    item('label', {
+      kind: 'text',
+      container: 'button',
+      centres: { x: true, y: true },
+      box: { x: 120, y: 58, w: 50, h: 24 },
+      ink: { x: 120, y: 60, w: 40, h: 20 },
+      ...over,
+    });
+  const chevron = (over: Partial<Item> = {}) =>
+    item('chevron', {
+      kind: 'icon',
+      container: 'button',
+      centres: { x: true, y: true },
+      box: { x: 166, y: 62, w: 14, h: 16 },
+      ink: { x: 166, y: 64, w: 14, h: 12 },
+      ...over,
+    });
+  const run = (...items: Item[]) => titles(centred(screen([button, ...items])));
+  const alone = 'label sits far too far left in button';
+  // what is said of the label alone (a chevron out of its row is judged on its own too)
+  const labelOnly = (...items: Item[]) => run(...items).filter((t) => t.startsWith('label '));
+
+  it('centres the label and its chevron as one, by their whole ink', () => {
+    expect(run(labelItem(), chevron())).toEqual([]);
+    // the chevron reaching lower than the label: their ink's middle is still the button's
+    expect(
+      run(
+        labelItem({ ink: { x: 120, y: 58, w: 40, h: 20 } }),
+        chevron({ box: { x: 166, y: 64, w: 14, h: 20 }, ink: { x: 166, y: 66, w: 14, h: 16 } }),
+      ),
+    ).toEqual([]);
+  });
+
+  it('judges the label alone when what is beside it is not of its row', () => {
+    expect(run(labelItem())).toEqual([alone]);
+    expect(run(labelItem(), chevron({ ink: undefined }))).toEqual([alone]);
+    expect(run(labelItem(), chevron({ container: 'other' }))).toEqual([alone]);
+    expect(run(labelItem(), chevron({ kind: 'box' }))).toEqual([
+      alone,
+      'chevron sits far too far right in button',
+    ]);
+    expect(run(labelItem(), chevron({ centres: { x: false, y: true } }))).toEqual([alone]);
+    expect(labelOnly(labelItem(), chevron({ box: { x: 166, y: 20, w: 14, h: 38 } }))).toEqual([
+      alone,
+    ]);
+    expect(labelOnly(labelItem(), chevron({ box: { x: 166, y: 82, w: 14, h: 6 } }))).toEqual([
+      alone,
+    ]);
+    // the label, of a kind not judged with its neighbours, is judged alone
+    expect(labelOnly(labelItem({ kind: 'box' }), chevron())).toEqual([
+      'label sits far too far left in button',
+    ]);
+  });
+
+  it("doesn't take a neighbour into an item centred only one way", () => {
+    // centred up and down only: the chevron, taller, would move the label's middle (the chevron is judged alone)
+    expect(
+      run(
+        labelItem({ centres: { x: false, y: true } }),
+        chevron({ box: { x: 166, y: 50, w: 14, h: 30 }, ink: { x: 166, y: 52, w: 14, h: 28 } }),
+      ),
+    ).toEqual(['chevron sits some way too high and far too far right in button']);
+  });
+
+  it('judges a leading icon and its label once, by the label, when the two are off together', () => {
+    const icon = chevron({
+      box: { x: 106, y: 62, w: 12, h: 16 },
+      ink: { x: 106, y: 64, w: 12, h: 12 },
+    });
+    expect(run(icon, labelItem())).toEqual(['label sits far too far left in button']);
+    expect(run(labelItem(), icon)).toEqual(['label sits far too far left in button']);
+  });
+
+  it('judges a row of icons by its first, and a row of words by its first word', () => {
+    const left = chevron({
+      id: 'a',
+      label: 'a',
+      box: { x: 120, y: 62, w: 14, h: 16 },
+      ink: { x: 120, y: 64, w: 14, h: 12 },
+    });
+    const right = chevron({ id: 'b', label: 'b' });
+    expect(run(left, right)).toEqual([]);
+    expect(run(right, left)).toEqual([]);
+    expect(
+      run({ ...right, box: { ...right.box, x: 160 }, ink: { ...right.ink!, x: 160 } }, left),
+    ).toEqual(['a sits some way too far left in button']);
+    const word = (id: string, x: number) =>
+      labelItem({
+        id,
+        label: id,
+        box: { x, y: 58, w: 30, h: 24 },
+        ink: { x, y: 60, w: 30, h: 20 },
+      });
+    expect(run(word('one', 120), word('two', 150))).toEqual([]);
+    expect(run(word('two', 150), word('one', 120))).toEqual([]);
+    // off the middle together: named once, by the first word
+    expect(run(word('two', 140), word('one', 110))).toEqual([
+      'one sits far too far left in button',
+    ]);
+  });
+
+  it("doesn't take the words inside a box centred in itself as its row", () => {
+    // a tile whose ink is left of its middle, and a line of words inside it further right
+    const tile = item('tile', {
+      kind: 'text',
+      container: 'tile',
+      centres: { x: true, y: true },
+      box: { x: 100, y: 50, w: 100, h: 40 },
+      ink: { x: 110, y: 60, w: 60, h: 20 },
+    });
+    const inner = item('inner', {
+      kind: 'text',
+      container: 'tile',
+      box: { x: 120, y: 60, w: 70, h: 20 },
+      ink: { x: 150, y: 60, w: 40, h: 20 },
+    });
+    expect(titles(centred(screen([tile, inner])))).toEqual([
+      'tile sits far too far left in its box',
+    ]);
+  });
+
+  it('takes only icons drawn inside a label into its ink, not words', () => {
+    const inner = item('inner', {
+      kind: 'text',
+      container: 'button',
+      box: { x: 150, y: 60, w: 18, h: 20 },
+      ink: { x: 150, y: 60, w: 30, h: 20 },
+    });
+    expect(run(labelItem(), inner)).toEqual([alone]);
+    const icon = chevron({
+      box: { x: 150, y: 60, w: 18, h: 20 },
+      ink: { x: 150, y: 64, w: 30, h: 12 },
+      centres: undefined,
+    });
+    expect(run(labelItem(), icon)).toEqual([]);
+    expect(run(labelItem(), { ...icon, ink: undefined })).toEqual([alone]);
+    expect(run(labelItem(), { ...icon, container: 'other' })).toEqual([alone]);
+    expect(run(labelItem(), { ...icon, container: 'label' })).toEqual([]);
+  });
+
+  it('is not judged when it runs under a bar from a list whose box does not', () => {
+    const list = item('list', { box: { x: 0, y: 600, w: 402, h: 176 } });
+    const row = item('row', {
+      kind: 'text',
+      container: 'list',
+      scrollsUnder: true,
+      centres: { x: true, y: true },
+      box: { x: 0, y: 700, w: 402, h: 70 },
+      ink: { x: 100, y: 700, w: 40, h: 20 },
+    });
+    const bar = item('bar', { kind: 'control', box: { x: 0, y: 772, w: 402, h: 60 } });
+    expect(titles(centred(screen([list, row, bar])))).toEqual([]);
+    expect(titles(centred(screen([list, { ...row, scrollsUnder: false }, bar])))).toHaveLength(1);
+  });
+});
+
+describe('overlapping: a list that scrolls under the bar at its foot', () => {
+  it('leaves a row of the list under the bar alone, and names two controls drawn over each other', () => {
+    const row = item('row', { kind: 'control', box: { x: 0, y: 700, w: 402, h: 80 } });
+    const bar = item('bar', { kind: 'control', box: { x: 0, y: 760, w: 402, h: 60 } });
+    expect(overlapping(screen([{ ...row, scrollsUnder: true }, bar]))).toEqual([]);
+    expect(overlapping(screen([bar, { ...row, scrollsUnder: true }]))).toEqual([]);
+    expect(titles(overlapping(screen([row, bar])))).toEqual(['bar overlaps row']);
+  });
+});
 
 describe('ratio', () => {
   it('names each band at its edge', () => {
@@ -160,6 +406,40 @@ describe('same-size, exactly', () => {
     const [w] = sameSize(screen([sized('a', 100, 40), sized('b', 60, 40)]));
     expect(w.title).toBe('b is about 1.7 times narrower than a beside it');
     expect(w.measured).toBe('width 60px against 100px (limit 1px)');
+  });
+
+  it('holds pictures, and controls that are one (covers to pick), to one height but not one width', () => {
+    const cover = (id: string, w: number, h: number) =>
+      item(id, { kind: 'control', group: 'cover', box: { x: 0, y: 0, w, h } });
+    const art = (id: string, of: string, w: number, h: number) =>
+      item(id, { kind: 'image', container: of, box: { x: 0, y: 0, w, h } });
+    expect(
+      sameSize(
+        screen([
+          cover('a', 40, 57),
+          cover('b', 82, 57),
+          art('pa', 'a', 40, 57),
+          art('pb', 'b', 82, 57),
+        ]),
+      ),
+    ).toEqual([]);
+    expect(
+      titles(
+        sameSize(
+          screen([
+            cover('a', 40, 57),
+            cover('b', 40, 70),
+            art('pa', 'a', 40, 57),
+            art('pb', 'b', 40, 70),
+          ]),
+        ),
+      ),
+    ).toEqual(['b is a quarter taller than a beside it']);
+    const pic = (id: string, w: number) =>
+      item(id, { kind: 'image', group: 'pic', box: { x: 0, y: 0, w, h: 57 } });
+    expect(sameSize(screen([pic('a', 40), pic('b', 82)]))).toEqual([]);
+    // a control with no picture in it is still held to its neighbours' width
+    expect(sameSize(screen([cover('a', 40, 57), cover('b', 82, 57)]))).toHaveLength(1);
   });
 
   it('allows exactly one pixel, in a pair and in a larger group', () => {

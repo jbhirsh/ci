@@ -21,33 +21,102 @@ const THRESHOLD = 120;
 export function inkBox(image: Image, region: Box, inset = 0): Box | null {
   const x0 = Math.max(0, Math.floor(region.x + inset));
   const y0 = Math.max(0, Math.floor(region.y + inset));
-  const x1 = Math.min(image.width, Math.ceil(region.x + region.w - inset));
-  const y1 = Math.min(image.height, Math.ceil(region.y + region.h - inset));
+  const w = Math.max(0, Math.min(image.width, Math.ceil(region.x + region.w - inset)) - x0);
+  const h = Math.max(0, Math.min(image.height, Math.ceil(region.y + region.h - inset)) - y0);
   const at = (x: number, y: number) => (y * image.width + x) * 4;
-  // the background is the corner pixel, or with an inset (a control's own fill, whose rounded corner
-  // is outside the fill) the pixel at the middle of the left edge
-  const o = inset > 0 ? at(x0, Math.floor((y0 + y1) / 2)) : at(x0, y0);
+  // the region's pixels, row by row: k is (k % w, k / w) from its top left
+  const offsets = Array.from({ length: w * h }, (_, k) => at(x0 + (k % w), y0 + Math.floor(k / w)));
+  const edge = (k: number) => {
+    const x = k % w;
+    const y = Math.floor(k / w);
+    return x === 0 || y === 0 || x === w - 1 || y === h - 1;
+  };
+  // the background is the colour round the region's edge most often (a round fill's corners show what
+  // is behind the fill, a photo, and are a few pixels of the edge), or with an inset (a control's own
+  // fill, whose rounded corner is outside the fill) the pixel at the middle of the left edge
+  const o =
+    inset > 0
+      ? at(x0, Math.floor(y0 + h / 2))
+      : edgeColour(
+          image,
+          offsets.filter((_, k) => edge(k)),
+        );
   const [br, bg, bb] = [image.data[o], image.data[o + 1], image.data[o + 2]];
-  let left = Infinity;
-  let right = -1;
-  let top = Infinity;
-  let bottom = -1;
-  for (let y = y0; y < y1; y++) {
-    for (let x = x0; x < x1; x++) {
-      const i = at(x, y);
-      const diff =
-        Math.abs(image.data[i] - br) +
-        Math.abs(image.data[i + 1] - bg) +
-        Math.abs(image.data[i + 2] - bb);
-      if (diff <= THRESHOLD) continue;
-      left = Math.min(left, x);
-      right = Math.max(right, x);
-      top = Math.min(top, y);
-      bottom = Math.max(bottom, y);
+  const ink = Uint8Array.from(offsets, (i) =>
+    Math.abs(image.data[i] - br) +
+      Math.abs(image.data[i + 1] - bg) +
+      Math.abs(image.data[i + 2] - bb) >
+    THRESHOLD
+      ? 1
+      : 0,
+  );
+  // what reaches in from the region's edge (a photo in a round fill's corners, or the page in a
+  // control's rounded corners inside the inset) is not the glyph, which the margin or the inset
+  // keeps off the edge: it is left out, unless it is all there is
+  const inner = withoutEdge(ink, w, edge);
+  return boundsOf(inner.includes(1) ? inner : ink, w, x0, y0);
+}
+
+/**
+ * The ink mask without what touches the region's edge, through ink pixels side by side. A step off
+ * a row's end lands on the next row's edge, or off the mask, both already clear: no step needs a guard.
+ */
+function withoutEdge(ink: Uint8Array, w: number, edge: (k: number) => boolean): Uint8Array {
+  const out = Uint8Array.from(ink, (v, k) => (edge(k) ? 0 : v));
+  const stack = [...ink.keys()].filter((k) => ink[k] === 1 && edge(k));
+  const push = (k: number) => {
+    if (out[k] === 1) {
+      out[k] = 0;
+      stack.push(k);
     }
+  };
+  for (let k = stack.pop(); k !== undefined; k = stack.pop()) {
+    push(k - 1);
+    push(k + 1);
+    push(k - w);
+    push(k + w);
   }
-  if (right < 0) return null;
-  return { x: left, y: top, w: right - left + 1, h: bottom - top + 1 };
+  return out;
+}
+
+/** The bounding box of a mask's set pixels, in the image's pixels, or null when none is set. */
+function boundsOf(mask: Uint8Array, w: number, x0: number, y0: number): Box | null {
+  let box: { left: number; right: number; top: number; bottom: number } | null = null;
+  // a loop rather than Math.min(...xs): a region a whole screen wide holds millions of pixels
+  for (const [k, v] of mask.entries()) {
+    if (v !== 1) continue;
+    const x = k % w;
+    const y = Math.floor(k / w);
+    box = box
+      ? {
+          left: Math.min(box.left, x),
+          right: Math.max(box.right, x),
+          top: Math.min(box.top, y),
+          bottom: Math.max(box.bottom, y),
+        }
+      : { left: x, right: x, top: y, bottom: y };
+  }
+  if (!box) return null;
+  return {
+    x: x0 + box.left,
+    y: y0 + box.top,
+    w: box.right - box.left + 1,
+    h: box.bottom - box.top + 1,
+  };
+}
+
+/** The offset of a pixel of the colour found most often among `offsets` (the first such). */
+function edgeColour(image: Image, offsets: number[]): number {
+  const counts = new Map<number, { n: number; o: number }>();
+  for (const o of offsets) {
+    const key = (image.data[o] << 16) | (image.data[o + 1] << 8) | image.data[o + 2];
+    const c = counts.get(key);
+    if (c) c.n++;
+    else counts.set(key, { n: 1, o });
+  }
+  let best = { n: 0, o: 0 };
+  for (const c of counts.values()) if (c.n > best.n) best = c;
+  return best.o;
 }
 
 /** Scales a box by `k` (device pixels to CSS pixels is 1/4 on a 4x capture). */

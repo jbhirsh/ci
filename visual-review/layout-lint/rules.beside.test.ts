@@ -43,6 +43,60 @@ describe('buttonsBeside', () => {
     expect(buttons(ctl('a', 0), ctl('b', 70, { group: 'h' }, 100, 60, 44))).toHaveLength(1);
   });
 
+  it('leaves a button beside a card (a control that holds other pieces) alone', () => {
+    const card = ctl('card', 0, {}, 100, 300, 69);
+    const picture: Item = {
+      id: 'p',
+      label: 'p',
+      kind: 'image',
+      box: { x: 10, y: 105, w: 50, h: 50 },
+      container: 'card',
+    };
+    const line = (id: string, y: number): Item => ({
+      id,
+      label: id,
+      kind: 'text',
+      box: { x: 70, y, w: 100, h: 20 },
+      container: 'card',
+    });
+    expect(buttons(card, ctl('handle', 310, {}, 112, 44, 44), picture)).toEqual([]);
+    expect(
+      buttons(
+        ctl('handle', 0, {}, 112, 44, 44),
+        { ...card, box: { x: 54, y: 100, w: 300, h: 69 } },
+        picture,
+      ),
+    ).toEqual([]);
+    // two lines of words make a card too; one line is a button's own label
+    expect(
+      buttons(card, ctl('handle', 310, {}, 112, 44, 44), line('a', 105), line('b', 130)),
+    ).toEqual([]);
+    expect(buttons(card, ctl('handle', 310, {}, 112, 44, 44), line('a', 105))).toHaveLength(1);
+    // a card that holds nothing measured is held to its neighbour like any button
+    expect(buttons(card, ctl('handle', 310, {}, 112, 44, 44))).toHaveLength(1);
+  });
+
+  it('makes a card of a control holding a box or another control, and not of one holding its label and an icon', () => {
+    const card = ctl('card', 0, { container: 'card' }, 100, 300, 69);
+    const handle = ctl('handle', 310, { container: 'handle' }, 112, 44, 44);
+    const inside = (kind: Item['kind'], container = 'card'): Item => ({
+      id: kind,
+      label: kind,
+      kind,
+      box: { x: 10, y: 105, w: 50, h: 20 },
+      container,
+    });
+    expect(buttons(card, handle, inside('box'))).toEqual([]);
+    expect(buttons(card, handle, { ...inside('control'), stack: 'other' })).toEqual([]);
+    // the label, an icon beside it and the control itself (its own container) are a button's
+    expect(buttons(card, handle, inside('text'), inside('icon'))).toHaveLength(1);
+    expect(buttons(card, handle, inside('text'), inside('text', 'handle'))).toHaveLength(1);
+    // words held by nothing are no card's
+    expect(
+      buttons(card, handle, { ...inside('text'), container: undefined }, inside('text')),
+    ).toHaveLength(1);
+  });
+
   it('only compares neighbours with 0 to 24px between them, side by side in one row', () => {
     const tall = (gap: number) => buttons(ctl('a', 0), ctl('b', 60 + gap, {}, 100, 60, 44));
     expect(tall(0)).toHaveLength(1);
@@ -92,6 +146,15 @@ describe('buttonsBeside', () => {
       buttons(ctl('a', 0, { font: font(14, 600) }), ctl('b', 70, { font: font(14, 400) }))[0]
         .measured,
     ).toBe('weight 400 against 600');
+    // the chosen one of a set (the page's tab) may be bolder than the rest, or lighter; two chosen ones may not differ
+    expect(buttons(ctl('a', 0, { font: font(14, 600), current: true }), ctl('b', 70))).toEqual([]);
+    expect(buttons(ctl('a', 0), ctl('b', 70, { font: font(14, 600), current: true }))).toEqual([]);
+    expect(
+      buttons(
+        ctl('a', 0, { font: font(14, 600), current: true }),
+        ctl('b', 70, { font: font(14, 400), current: true }),
+      ),
+    ).toHaveLength(1);
     // a different size is reported instead of a different weight, not as well
     expect(buttons(ctl('a', 0), ctl('b', 70, { font: font(16, 700) }))).toHaveLength(1);
   });
@@ -214,6 +277,15 @@ const chip = (id: string, x: number, y = 100, over: Partial<Item> = {}): Item =>
   container: 'c',
   box: { x, y, w: 40, h: 20 },
   ...over,
+});
+
+describe('betweenNeighbours: an icon that is part of its label', () => {
+  it('leaves alone an icon drawn inside its label (a clock before "1 hr"), and names one beside it', () => {
+    // a picture 0..40, then a label 52..100 whose first 20px is its icon, then the next label at 112
+    const pic = word('pic', 0, 40, { kind: 'image' });
+    expect(between(pic, word('L', 52, 48), icon('i', 52), word('R', 112))).toEqual([]);
+    expect(between(pic, icon('i', 52), word('R', 112))).toHaveLength(1);
+  });
 });
 
 describe('betweenNeighbours: the gaps in a row of alike items', () => {

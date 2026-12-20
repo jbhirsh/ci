@@ -225,6 +225,16 @@
       "path": "tests/visual/motion-check.ts",
       "source": "visual-review/motion/motion-check.ts",
       "apps": ["fog-and-frontier"]
+    },
+    {
+      "path": "e2e/layout-check.ts",
+      "source": "visual-review/layout-lint/layout-check.ts",
+      "apps": ["BoardGames"]
+    },
+    {
+      "path": "tests/visual/layout-check.ts",
+      "source": "visual-review/layout-lint/layout-check.ts",
+      "apps": ["fog-and-frontier"]
     }
   ],
   "unsynced": [

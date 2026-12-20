@@ -63,11 +63,19 @@ const PAGES: Record<string, { bad: Piece[]; good: Piece[] }> = {
         html: '<div style="display:flex;gap:8px;margin:20px"><svg width="16" height="16"><circle cx="8" cy="8" r="7" fill="#fff"/></svg><svg width="20" height="20"><circle cx="10" cy="10" r="9" fill="#fff"/></svg></div>',
       },
       {
+        name: 'three tabs, one bolder, with none of them the current one',
+        html: '<nav style="display:flex;gap:8px;margin:20px"><a href="#Places" style="display:flex;align-items:center;justify-content:center;width:80px;height:44px;background:#222;color:#fff;text-decoration:none;font-weight:400">Places</a><a href="#Map" style="display:flex;align-items:center;justify-content:center;width:80px;height:44px;background:#222;color:#fff;text-decoration:none;font-weight:600">Map</a><a href="#Trips" style="display:flex;align-items:center;justify-content:center;width:80px;height:44px;background:#222;color:#fff;text-decoration:none;font-weight:400">Trips</a></nav>',
+      },
+      {
         name: 'two chips in a row, one 6px wider',
         html: '<div style="display:flex;gap:8px;margin:20px"><button data-lint-key="chip" style="width:80px;height:32px">One</button><button data-lint-key="chip" style="width:86px;height:32px">Two</button></div>',
       },
     ],
     good: [
+      {
+        name: 'a tab bar whose current tab is bolder than the rest',
+        html: '<nav style="display:flex;gap:8px;margin:20px"><a href="#Places" style="display:flex;align-items:center;justify-content:center;width:80px;height:44px;background:#222;color:#fff;text-decoration:none;font-weight:400">Places</a><a href="#Map" aria-current="page" style="display:flex;align-items:center;justify-content:center;width:80px;height:44px;background:#222;color:#fff;text-decoration:none;font-weight:600">Map</a><a href="#Trips" style="display:flex;align-items:center;justify-content:center;width:80px;height:44px;background:#222;color:#fff;text-decoration:none;font-weight:400">Trips</a></nav>',
+      },
       {
         name: 'grey skeleton lines of different lengths in one frame',
         html: '<div style="margin:20px;width:126px;background:#222;padding:4px 0"><div style="height:5px;width:90%;margin:6px 0;background:#888"></div><div style="height:5px;width:70%;margin:6px 0;background:#888"></div><div style="height:5px;width:95%;margin:6px 0;background:#888"></div><div style="height:5px;width:60%;margin:6px 0;background:#888"></div></div>',
@@ -277,6 +285,10 @@ const PAGES: Record<string, { bad: Piece[]; good: Piece[] }> = {
       {
         name: 'a button under an open dropdown that is a radiogroup with a shadow',
         html: '<button style="position:absolute;top:100px;left:20px;width:100px;height:44px">Below</button><div role="radiogroup" aria-label="Length" style="position:absolute;top:90px;left:10px;width:200px;height:80px;background:#444;box-shadow:0 4px 12px #000;z-index:5"><div role="radio" aria-checked="true">Short</div></div>',
+      },
+      {
+        name: 'cards of a bottom sheet clipped away at its peek, above a tab bar',
+        html: '<section style="position:fixed;left:0;right:0;bottom:60px;height:70px;overflow:clip;background:#222"><div style="height:60px">Header</div><div style="overflow-y:auto;height:0"><button style="display:block;width:120px;height:44px">Card one</button><button style="display:block;width:120px;height:44px">Card two</button></div></section><nav style="position:fixed;left:0;right:0;bottom:0;height:60px;background:#444"></nav>',
       },
       {
         name: 'a button under an open menu',

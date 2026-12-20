@@ -7,7 +7,7 @@
 import { launch, type Step } from './capture.ts';
 
 /** The page's html, as an expression the browser runs. */
-const FREEZE = `(async () => {
+export const FREEZE = `(async () => {
   const root = document.documentElement.cloneNode(true);
   let css = '';
   for (const sheet of document.styleSheets) {
