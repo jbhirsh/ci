@@ -462,6 +462,33 @@ describe.skipIf(!hasBrowser)('measure: icon over words', () => {
     expect(of('Words only')?.mixed).toBeUndefined();
   });
 
+  it("measures the capitals of a control's own words beside its icon, where the icon's middle should be", async () => {
+    // padding that is not even and a descender move the row's middle, not the capitals'
+    const s = await measure(
+      '<button style="margin:20px;display:flex;align-items:center;gap:8px;height:32px;padding:0 12px 1px;font:14px sans-serif"><svg width="16" height="16" viewBox="0 0 24 24"><path d="M12 3l7 7-7 7-7-7z" fill="#fff"/></svg>Regenerate</button><button style="margin:20px;height:32px">Words only</button>',
+    );
+    const of = (l: string) => s.items.find((i) => i.kind === 'control' && i.label === `"${l}"`);
+    const words = of('Regenerate')?.words;
+    const box = of('Regenerate')!.box;
+    expect(words).toBeDefined();
+    // the capitals of 14px words stand 9 to 11px tall, inside the button, right of the 16px icon
+    expect(words!.h).toBeGreaterThan(8);
+    expect(words!.h).toBeLessThan(12);
+    expect(words!.x).toBeGreaterThan(box.x + 12 + 16);
+    expect(words!.y).toBeGreaterThan(box.y);
+    expect(words!.y + words!.h).toBeLessThan(box.y + box.h);
+    expect(of('Words only')?.words).toBeUndefined();
+    // the diamond drawn 2 units high in its box is named, and drawn on its middle it is not
+    const icon = async (d: string) => {
+      const m = await measure(
+        `<button style="margin:20px;display:flex;align-items:center;gap:8px;height:32px;padding:0 12px 1px;font:14px sans-serif;background:#222;color:#fff;border:0"><svg width="16" height="16" viewBox="0 0 24 24"><path d="${d}" fill="#fff"/></svg>Regenerate</button>`,
+      );
+      return lint(m).filter((f) => f.title.includes('words beside it')).length;
+    };
+    expect(await icon('M12 3l7 7-7 7-7-7z')).toBe(1);
+    expect(await icon('M12 5l7 7-7 7-7-7z')).toBe(0);
+  });
+
   describe('what a drawn copy gets wrong', () => {
     const row = (o: { spacing?: string; colour?: string; path?: string }) =>
       `<button aria-label="Go" style="display:flex;gap:8px;align-items:center;margin:20px;width:160px;height:44px;border:0;background:#222;color:#fff"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="${o.colour ?? '#fff'}" stroke-width="2"><path d="${o.path ?? 'M5 12h14'}"/></svg><span style="letter-spacing:${o.spacing ?? '0'}">Open</span></button>`;

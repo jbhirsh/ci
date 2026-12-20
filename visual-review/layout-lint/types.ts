@@ -145,6 +145,8 @@ export type Item = {
   untappable?: boolean;
   /** a control that stacks an icon and its words: the ink covers both, and the icon's own drawing moves its middle */
   mixed?: boolean;
+  /** a control with an icon beside its own words: where their capitals stand, baseline to cap height, for the icon's middle */
+  words?: Box;
   /** a control whose ::before or ::after draws words (a count beside its icon): words the lint cannot measure */
   pseudoWords?: boolean;
   /** how many lines its own words run over, when more than one: a control whose words wrap is taller than its one-line neighbours by design */

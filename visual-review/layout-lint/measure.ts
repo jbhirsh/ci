@@ -562,7 +562,21 @@ export const MEASURE = String.raw`(() => {
           if (fg && fg[3] > 0) it.contrast = ratioOf(lum(over(fg, bg)), lum(bg));
         }
       }
-      if ((kind === 'control' || own) && directText && [...el.children].some((c) => c.tagName.toLowerCase() === 'svg' || c.querySelector('svg'))) it.mixed = true;
+      if ((kind === 'control' || own) && directText && [...el.children].some((c) => c.tagName.toLowerCase() === 'svg' || c.querySelector('svg'))) {
+        it.mixed = true;
+        // its own words' capitals, from the baseline up: an icon beside them sits on their middle, whatever the padding round them or a descender below
+        const words = [...el.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
+        const range = document.createRange();
+        range.selectNodeContents(words);
+        const wr = range.getBoundingClientRect();
+        const pen = document.createElement('canvas').getContext('2d');
+        if (pen && wr.height > 0) {
+          pen.font = [cs.fontStyle, cs.fontWeight, cs.fontSize, cs.fontFamily].join(' ');
+          const m = pen.measureText('H');
+          const cap = m.actualBoundingBoxAscent;
+          it.words = box({ left: wr.left, top: wr.top + m.fontBoundingBoxAscent - cap, width: wr.width, height: cap });
+        }
+      }
       if (kind === 'control') {
         if (!belowFold) it.tap = tapOf(el);
         // switched off and letting taps through to what is behind it, it takes no tap at all
