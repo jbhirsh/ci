@@ -359,9 +359,10 @@ export const MEASURE = String.raw`(() => {
     // a piece that starts below the first screen is left out of the answer (the filter at the end), so what is
     // drawn over it is not looked for: that scrolls the page to it and probes it, the largest cost of a long page
     const belowFold = r.top >= win.innerHeight;
-    // a decoration (a painted box hidden from assistive tech that lets taps through, like a piece of confetti) may lie under anything
-    const decoration = kind === 'box' && cs.pointerEvents === 'none' && !!el.closest('[aria-hidden="true"]');
-    if (kind && !belowFold && !decoration) { floatHits = 0; buriedBy = covered(el); if (floatHits >= 3) kind = null; }
+    // a decoration (a painted box hidden from assistive tech that lets taps through, like confetti and its ring) is no piece of
+    // the layout: it may lie under anything, and is no size the boxes like it must match
+    if (kind === 'box' && cs.pointerEvents === 'none' && el.closest('[aria-hidden="true"]')) kind = null;
+    if (kind && !belowFold) { floatHits = 0; buriedBy = covered(el); if (floatHits >= 3) kind = null; }
     // under a bar while content scrolls (a list's foot beneath a sticky footer, a page under its tab bar) is what scrolling is:
     // left out, not reported. A piece that is itself fixed does not scroll, and a cover that scrolls with it is a real overlap.
     const pinnedEl = (e) => { for (let p = e; p; p = p.parentElement) { const cp = getComputedStyle(p); if (cp.position === 'fixed' || cp.position === 'sticky') return true; /* a piece inside a box that scrolls (a sheet's list under a fixed sheet) moves with that box, so the fixed sheet round it does not pin it */ if (p !== e && (cp.overflowY === 'auto' || cp.overflowY === 'scroll') && p.scrollHeight > p.clientHeight + 1) return false; } return false; };

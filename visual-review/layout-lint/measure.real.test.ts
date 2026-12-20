@@ -84,9 +84,9 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
     expect(rules(await measure(pin('top:7px;left:7px')))).toContain('buried');
   });
 
-  it('lets pieces of confetti lie over each other, and still finds a painted box laid over another', async () => {
+  it('lets pieces of confetti lie over each other, and be no size like the rest, and still finds a painted box laid over another', async () => {
     const pieces = (hidden: string) =>
-      `<div ${hidden} style="position:relative;margin:60px;width:120px;height:80px"><span style="position:absolute;left:10px;top:10px;width:12px;height:10px;border-radius:2px;background:#dc2626"></span><span style="position:absolute;left:12px;top:12px;width:12px;height:10px;border-radius:2px;background:#2563eb"></span></div>`;
+      `<div ${hidden} style="position:relative;margin:60px;width:120px;height:80px"><span style="position:absolute;left:10px;top:10px;width:12px;height:10px;border-radius:2px;background:#dc2626"></span><span style="position:absolute;left:12px;top:12px;width:12px;height:10px;border-radius:2px;background:#2563eb"></span><span style="position:absolute;left:70px;top:20px;width:40px;height:40px;box-sizing:border-box;border-radius:50%;border:4px solid #fff"></span></div>`;
     expect(
       rules(
         await measure(
@@ -96,9 +96,31 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
           ),
         ),
       ),
-    ).not.toContain('buried');
+    ).not.toEqual(expect.arrayContaining(['buried']));
+    const decoration = rules(
+      await measure(
+        pieces('aria-hidden="true"').replace(
+          'style="position:relative',
+          'style="pointer-events:none;position:relative',
+        ),
+      ),
+    );
+    expect(decoration).not.toContain('buried');
+    expect(decoration).not.toContain('same-size');
     // hidden from assistive tech but taking taps, it is not a decoration
     expect(rules(await measure(pieces('aria-hidden="true"')))).toContain('buried');
+    // a decoration is no piece of the layout at all: no box to hold to the size of others like it
+    const boxes = async (html: string) =>
+      (await measure(html)).items.filter((i) => i.kind === 'box').length;
+    expect(await boxes(pieces('aria-hidden="true"'))).toBeGreaterThan(0);
+    expect(
+      await boxes(
+        pieces('aria-hidden="true"').replace(
+          'style="position:relative',
+          'style="pointer-events:none;position:relative',
+        ),
+      ),
+    ).toBe(0);
   });
 
   it("doesn't judge an icon beside a count its button draws from ::before, and still judges an icon alone", async () => {
