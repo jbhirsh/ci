@@ -382,6 +382,32 @@ export function centred(screen: Screen): Finding[] {
   return out;
 }
 
+/**
+ * An icon beside its control's own words (a sparkle before "Regenerate") sits on the words' middle:
+ * halfway up their capitals. The row may not centre it for the other checks to judge (padding that is
+ * not even, a descender in the words), so the capitals judge it here; an icon over its words is not beside them.
+ */
+export function besideWords(screen: Screen): Finding[] {
+  const byId = new Map(screen.items.map((i) => [i.id, i]));
+  const out: Finding[] = [];
+  for (const it of screen.items) {
+    const words = it.container ? byId.get(it.container)?.words : undefined;
+    if (it.kind !== 'icon' || !it.ink || !words) continue;
+    if (it.box.x < words.x + words.w && words.x < it.box.x + it.box.w) continue;
+    const dy = centreY(it.ink) - centreY(words);
+    if (Math.abs(dy) <= MIXED_LIMIT) continue;
+    out.push(
+      make(
+        it,
+        'aligned',
+        `${it.label} is ${say(dy, 'higher', 'lower')} than the words beside it`,
+        `ink centre is ${num(dy)}px from the middle of the words' capitals (limit ${MIXED_LIMIT}px)`,
+      ),
+    );
+  }
+  return out;
+}
+
 /** How close side-by-side controls sit to count as one row of buttons. */
 const BESIDE_GAP = 24;
 /** How far apart the left edges of one column's items may be (a shifted item is still in its column). */
@@ -1313,6 +1339,7 @@ export function lint(
     ...buried(all),
     ...centred(screen),
     ...aligned(screen),
+    ...besideWords(screen),
     ...sameSize(screen),
     ...buttonsBeside(screen),
     ...placedAlike(screen),
