@@ -51,30 +51,51 @@ export function inkBox(image: Image, region: Box, inset = 0): Box | null {
       : 0,
   );
   // what reaches in from the region's edge (a photo in a round fill's corners, or the page in a
-  // control's rounded corners inside the inset) is not the glyph, which the margin or the inset
-  // keeps off the edge: it is left out, unless it is all there is
-  const inner = withoutEdge(ink, w, edge);
+  // control's rounded corners inside the inset) is not the glyph, which the margin keeps off the edge:
+  // it is left out, unless it is all there is. Inside an inset the glyph may touch the edge (a link
+  // with no padding): there only what lies wholly in the corners, where a rounded corner shows, goes
+  const corner = inset > 0 ? Math.ceil(Math.min(w, h) / 3) : Infinity;
+  const inner = withoutEdge(ink, w, h, edge, corner);
   return boundsOf(inner.includes(1) ? inner : ink, w, x0, y0);
 }
 
 /**
- * The ink mask without what touches the region's edge, through ink pixels side by side. A step off
- * a row's end lands on the next row's edge, or off the mask, both already clear: no step needs a guard.
+ * The ink mask without each run of ink pixels side by side that touches the region's edge and lies
+ * wholly within `corner` pixels of a corner, both ways. The runs are found on a copy of the mask with
+ * a clear pixel all round it, so a step off a row's end lands on clear ground: no step needs a guard.
  */
-function withoutEdge(ink: Uint8Array, w: number, edge: (k: number) => boolean): Uint8Array {
-  const out = Uint8Array.from(ink, (v, k) => (edge(k) ? 0 : v));
-  const stack = [...ink.keys()].filter((k) => ink[k] === 1 && edge(k));
-  const push = (k: number) => {
-    if (out[k] === 1) {
-      out[k] = 0;
-      stack.push(k);
-    }
+function withoutEdge(
+  ink: Uint8Array,
+  w: number,
+  h: number,
+  edge: (k: number) => boolean,
+  corner: number,
+): Uint8Array {
+  const W = w + 2;
+  const padded = (k: number) => (Math.floor(k / w) + 1) * W + (k % w) + 1;
+  const grid = new Uint8Array(W * (h + 2));
+  ink.forEach((v, k) => grid.set([v], padded(k)));
+  const inCorner = (q: number) => {
+    const x = (q % W) - 1;
+    const y = Math.floor(q / W) - 1;
+    return (x < corner || x >= w - corner) && (y < corner || y >= h - corner);
   };
-  for (let k = stack.pop(); k !== undefined; k = stack.pop()) {
-    push(k - 1);
-    push(k + 1);
-    push(k - w);
-    push(k + w);
+  const out = Uint8Array.from(ink);
+  for (const start of [...ink.keys()].filter(edge).map(padded)) {
+    if (grid[start] !== 1) continue;
+    const run: number[] = [];
+    const stack = [start];
+    grid[start] = 2;
+    for (let q = stack.pop(); q !== undefined; q = stack.pop()) {
+      run.push(q);
+      for (const n of [q - 1, q + 1, q - W, q + W]) {
+        if (grid[n] !== 1) continue;
+        grid[n] = 2;
+        stack.push(n);
+      }
+    }
+    if (run.every(inCorner))
+      for (const q of run) out[(Math.floor(q / W) - 1) * w + (q % W) - 1] = 0;
   }
   return out;
 }

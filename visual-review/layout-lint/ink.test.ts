@@ -131,12 +131,106 @@ describe('inkBox, at its edges', () => {
   });
 
   it('takes the background from the middle of the left edge with an inset, not its top', () => {
-    // the top half of the region is dark, the bottom half white; a dark mark sits low down
+    // the top half of the region is dark, the bottom half white; a dark mark sits low down: on the
+    // white, the dark band (no corner's) and the mark are the ink; on the dark, the white half would be
     const img = image(20, 20, [
       [0, 0, 20, 9],
       [12, 14, 2, 2],
     ]);
-    expect(inkBox(img, { x: 0, y: 0, w: 20, h: 20 }, 1)).toEqual({ x: 12, y: 14, w: 2, h: 2 });
+    expect(inkBox(img, { x: 0, y: 0, w: 20, h: 20 }, 1)).toEqual({ x: 1, y: 1, w: 18, h: 15 });
+  });
+
+  it("keeps a glyph that touches an inset's edge, as a link with no padding does, and leaves out each corner's page", () => {
+    // a dark control 60 by 24 with the page's white in all four corners, inset 2, and words touching
+    // the inset's top, bottom, left and right edges away from the corners (the left edge's middle row
+    // is the background's sample, so the words there sit above it)
+    const img = image(60, 24, [[0, 0, 60, 24]]);
+    for (const [x, y] of [
+      [2, 2],
+      [3, 2],
+      [2, 3],
+      [57, 2],
+      [56, 2],
+      [57, 3],
+      [2, 21],
+      [3, 21],
+      [2, 20],
+      [57, 21],
+      [56, 21],
+      [57, 20],
+    ])
+      dot(img, x, y, [255, 255, 255]);
+    const words = (rects: [number, number, number, number][]) => {
+      const out = image(60, 24, [[0, 0, 60, 24]]);
+      out.data.set(img.data);
+      for (const [x, y, w, h] of rects)
+        for (let j = y; j < y + h; j++)
+          for (let i = x; i < x + w; i++) dot(out, i, j, [255, 255, 255]);
+      return out;
+    };
+    const at = (rects: [number, number, number, number][]) =>
+      inkBox(words(rects), { x: 0, y: 0, w: 60, h: 24 }, 2);
+    expect(at([[20, 8, 20, 8]])).toEqual({ x: 20, y: 8, w: 20, h: 8 });
+    expect(at([[20, 2, 20, 8]])).toEqual({ x: 20, y: 2, w: 20, h: 8 });
+    expect(at([[20, 14, 20, 8]])).toEqual({ x: 20, y: 14, w: 20, h: 8 });
+    expect(at([[2, 5, 10, 4]])).toEqual({ x: 2, y: 5, w: 10, h: 4 });
+    expect(at([[48, 9, 10, 6]])).toEqual({ x: 48, y: 9, w: 10, h: 6 });
+    // a run reaching just past a corner's reach (a third of the shorter side, 7px) is a glyph's
+    expect(
+      at([
+        [30, 9, 2, 2],
+        [9, 2, 1, 1],
+      ]),
+    ).toEqual({ x: 9, y: 2, w: 23, h: 9 });
+    expect(
+      at([
+        [30, 9, 2, 2],
+        [8, 2, 1, 1],
+      ]),
+    ).toEqual({ x: 30, y: 9, w: 2, h: 2 });
+    expect(
+      at([
+        [30, 9, 2, 2],
+        [50, 2, 1, 1],
+      ]),
+    ).toEqual({ x: 30, y: 2, w: 21, h: 9 });
+    expect(
+      at([
+        [30, 9, 2, 2],
+        [51, 2, 1, 1],
+      ]),
+    ).toEqual({ x: 30, y: 9, w: 2, h: 2 });
+    expect(
+      at([
+        [30, 9, 2, 2],
+        [2, 9, 1, 1],
+      ]),
+    ).toEqual({ x: 2, y: 9, w: 30, h: 2 });
+    expect(
+      at([
+        [30, 9, 2, 2],
+        [2, 8, 1, 1],
+      ]),
+    ).toEqual({ x: 30, y: 9, w: 2, h: 2 });
+    expect(
+      at([
+        [30, 9, 2, 2],
+        [2, 14, 1, 1],
+      ]),
+    ).toEqual({ x: 2, y: 9, w: 30, h: 6 });
+    expect(
+      at([
+        [30, 9, 2, 2],
+        [2, 15, 1, 1],
+      ]),
+    ).toEqual({ x: 30, y: 9, w: 2, h: 2 });
+  });
+
+  it("takes the fill from the inset's left edge even where bold words cover most of its edge", () => {
+    // a dark fill with a white block of words touching the inset's top and bottom across most of its width
+    const img = image(40, 20, [[0, 0, 40, 20]]);
+    for (let j = 2; j < 18; j++) for (let i = 6; i < 34; i++) dot(img, i, j, [255, 255, 255]);
+    expect(inkBox(img, { x: 0, y: 0, w: 40, h: 20 }, 2)).toEqual({ x: 6, y: 2, w: 28, h: 16 });
   });
 
   it('takes the first of two colours found as often round the edge, from the top left', () => {
