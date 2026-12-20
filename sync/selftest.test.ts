@@ -13,7 +13,7 @@ const app = (files: Record<string, string>) => {
 };
 
 describe("this repo's manifest", () => {
-  it('loads, and holds these thirty-four files, in order', () => {
+  it('loads, and holds these thirty-six files, in order', () => {
     expect(loadManifest().files.map((f) => f.path)).toEqual([
       '.github/pull_request_template.md',
       '.github/ISSUE_TEMPLATE/feature.md',
@@ -42,6 +42,8 @@ describe("this repo's manifest", () => {
       'tests/visual/keys-check.ts',
       'e2e/motion-check.ts',
       'tests/visual/motion-check.ts',
+      'e2e/layout-check.ts',
+      'tests/visual/layout-check.ts',
     ]);
   });
 });
@@ -66,10 +68,10 @@ describe('appName', () => {
 describe('selftest', () => {
   it('passes an app that holds none of the files, or has no settings', () => {
     expect(selftest(app({}))[0]).toBe(
-      'sync: 34 synced files (no app named, so every entry) fit this checkout.',
+      'sync: 36 synced files (no app named, so every entry) fit this checkout.',
     );
     expect(selftest(app({}), 'BoardGames')[0]).toBe(
-      'sync: BoardGames holds 25 synced files; they fit this checkout.',
+      'sync: BoardGames holds 26 synced files; they fit this checkout.',
     );
   });
 

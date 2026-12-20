@@ -291,11 +291,22 @@ export function headingSize(screen: Screen): Finding[] {
 
 /** An icon, number or label whose ink is not in the middle of its whole container. */
 /** Whether another piece, neither holding nor held by the box, lies over at least a tenth of it. */
-function coveredBy(screen: Screen, c: Item): boolean {
+function coveredBy(screen: Screen, c: Item, under: boolean): boolean {
   return screen.items.some(
-    (o) => !within(o.box, c.box) && !within(c.box, o.box) && overlapShare(c.box, o.box) >= 0.1,
+    (o) =>
+      !within(o.box, c.box) &&
+      !within(c.box, o.box) &&
+      // a list that scrolls runs under the bar at its foot: any of it under the bar is hidden
+      overlapShare(c.box, o.box) >= (under && !o.scrollsUnder ? 0.001 : 0.1),
   );
 }
+
+/** The smallest box holding both. */
+const union = (a: Box, b: Box): Box => {
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
+};
 
 export function centred(screen: Screen): Finding[] {
   const byId = new Map(screen.items.map((i) => [i.id, i]));
@@ -303,6 +314,36 @@ export function centred(screen: Screen): Finding[] {
   for (const it of screen.items) {
     const c = it.container ? byId.get(it.container) : undefined;
     if (!it.ink || !c) continue;
+    // an icon drawn inside a label's own box (a heart before its count) is centred with the label, as one
+    const label = (o: Item) =>
+      o.kind === 'text' &&
+      (o.container === it.container || o.id === it.container) &&
+      within(it.box, o.box);
+    if (it.kind === 'icon' && screen.items.some(label)) continue;
+    // words and icons side by side in one centred row (a label and its chevron) are centred as one: the first word judges the row
+    const row = screen.items.filter(
+      (o) =>
+        o.ink &&
+        c.id !== it.id &&
+        o.container === it.container &&
+        (o.kind === 'icon' || o.kind === 'text') &&
+        (it.kind === 'icon' || it.kind === 'text') &&
+        it.centres?.x &&
+        o.centres?.x &&
+        o.box.y < it.box.y + it.box.h &&
+        it.box.y < o.box.y + o.box.h,
+    );
+    if (row.some((o) => o.kind === 'text' && (it.kind === 'icon' || o.box.x < it.box.x))) continue;
+    if (it.kind === 'icon' && row.some((o) => o.box.x < it.box.x)) continue;
+    // (an icon's own box holds itself, the same ink again)
+    const icons = screen.items.filter(
+      (o) =>
+        o.kind === 'icon' &&
+        o.ink &&
+        (o.container === it.container || o.container === it.id) &&
+        within(o.box, it.box),
+    );
+    const ink = [...icons, ...row].reduce((u, o) => union(u, o.ink as Box), it.ink);
     // an item the screen's edge cuts has only part of its ink in the picture: nothing to measure
     if (
       it.box.y < -0.5 ||
@@ -312,9 +353,9 @@ export function centred(screen: Screen): Finding[] {
     )
       continue;
     // something drawn over part of its box (an open menu) hides part of its ink: the visible rest is not its middle
-    if (coveredBy(screen, c)) continue;
-    const dx = it.centres?.x ? centreX(it.ink) - centreX(c.box) : 0;
-    const dy = it.centres?.y ? centreY(it.ink) - centreY(c.box) : 0;
+    if (coveredBy(screen, c, !!(c.scrollsUnder || it.scrollsUnder))) continue;
+    const dx = it.centres?.x ? centreX(ink) - centreX(c.box) : 0;
+    const dy = it.centres?.y ? centreY(ink) - centreY(c.box) : 0;
     // an icon over its label: the ink is both, and each icon's drawing moves its middle a little
     const limit = it.mixed ? MIXED_LIMIT : CENTRE_LIMIT;
     if (Math.abs(dx) <= limit && Math.abs(dy) <= limit) continue;
@@ -356,6 +397,20 @@ export function buttonsBeside(screen: Screen): Finding[] {
     if (it.kind !== 'control' || !it.stack) continue;
     stacks.set(it.stack, [...(stacks.get(it.stack) ?? []), it]);
   }
+  // a control that holds other pieces (a card, a list row with a picture and words) is not a button: a button beside it is not held to it
+  // a control that holds more than its own label (a card: a picture, a box, another control, or more than one line of words) is not a button
+  const words = new Map<string | undefined, number>();
+  for (const i of screen.items)
+    if (i.kind === 'text') words.set(i.container, (words.get(i.container) ?? 0) + 1);
+  const holders = new Set([
+    ...screen.items
+      .filter(
+        (i) =>
+          i.container !== i.id && (i.kind === 'image' || i.kind === 'control' || i.kind === 'box'),
+      )
+      .map((i) => i.container),
+    ...[...words].filter(([, n]) => n > 1).map(([id]) => id),
+  ]);
   for (const all of stacks.values()) {
     const row = [...all].sort((a, b) => a.box.x - b.box.x);
     for (let i = 1; i < row.length; i++) {
@@ -366,6 +421,7 @@ export function buttonsBeside(screen: Screen): Finding[] {
       const sameRow = overlap >= Math.min(a.box.h, b.box.h) / 2;
       // a field (an input, a textarea) is not a button: a button is not held to its height
       if (gap < 0 || gap > BESIDE_GAP || !sameRow || a.field || b.field) continue;
+      if (holders.has(a.id) || holders.has(b.id)) continue;
       if (a.group === undefined || a.group !== b.group) {
         if (Math.abs(a.box.h - b.box.h) > SIZE_LIMIT)
           out.push(
@@ -390,7 +446,8 @@ export function buttonsBeside(screen: Screen): Finding[] {
             a,
           ),
         );
-      else if (Math.abs(a.font.weight - b.font.weight) >= 100)
+      // the chosen one of a set is bolder than the rest by design: only two alike in being chosen or not are held to one weight
+      else if (Math.abs(a.font.weight - b.font.weight) >= 100 && !a.current === !b.current)
         out.push(
           make(
             b,
@@ -586,8 +643,13 @@ export function sameSize(screen: Screen): Finding[] {
   );
   for (const all of groupsApart(groups(drawn, (i) => i.group, 2))) {
     for (const dim of ['w', 'h'] as const) {
-      // a pill is as wide as its words: only the height of those is held to its neighbours
-      const wide = dim === 'w' ? all.filter((i) => !i.hugs) : all;
+      // a pill is as wide as its words, and a picture (or a control that is one, a cover to pick) as wide as its shape:
+      // only the height of those is held to its neighbours
+      const pictures = new Set(
+        screen.items.filter((i) => i.kind === 'image' && i.container).map((i) => i.container),
+      );
+      const wide =
+        dim === 'w' ? all.filter((i) => !i.hugs && i.kind !== 'image' && !pictures.has(i.id)) : all;
       // words that wrap onto more lines make their control taller: only those with as many lines are held to one height
       const byLines = new Map<number, Item[]>();
       for (const i of wide) {
@@ -828,6 +890,8 @@ export function betweenNeighbours(screen: Screen): Finding[] {
   for (const it of screen.items) {
     if (it.kind !== 'icon') continue;
     if (it.group && screen.items.filter((o) => o.group === it.group).length >= 3) continue;
+    // an icon inside a label's own box (a clock before "1 hr") is a part of that label, not between it and the next
+    if (screen.items.some((o) => o.kind === 'text' && within(it.box, o.box))) continue;
     const { left, right } = beside(screen, it, 48);
     if (!left || !right || left.kind === 'control' || right.kind === 'control') continue;
     // only what shares the icon's own row: an icon beside its label is not "between" the next tile's
@@ -1390,6 +1454,8 @@ export function overlapping(screen: Screen): Finding[] {
       // a word inside a heading is part of it; a menu is laid over the page by design
       if (first.nested === second.id || second.nested === first.id) continue;
       if (!!first.floating !== !!second.floating) continue;
+      // a list that scrolls runs under the bar at its foot (a sheet's Show button) by design
+      if (!!first.scrollsUnder !== !!second.scrollsUnder) continue;
       if (w <= 2 || h <= 2 || within(a, b) || within(b, a)) continue;
       out.push(
         make(
@@ -1408,6 +1474,7 @@ export function overlapping(screen: Screen): Finding[] {
     for (const c of screen.items.filter((i) => i.kind === 'control')) {
       if (t.container === c.id || t.nested === c.id || c.nested === t.id) continue;
       if (!!t.floating !== !!c.floating) continue;
+      if (!!t.scrollsUnder !== !!c.scrollsUnder) continue;
       const a = t.ink ?? t.box;
       const w = Math.min(a.x + a.w, c.box.x + c.box.w) - Math.max(a.x, c.box.x);
       const h = Math.min(a.y + a.h, c.box.y + c.box.h) - Math.max(a.y, c.box.y);

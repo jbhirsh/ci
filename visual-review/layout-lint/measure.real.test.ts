@@ -53,6 +53,72 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
     expect(filled.items.some((i) => i.label === '"Search games..."')).toBe(false);
   });
 
+  it("wraps a text area's placeholder at the area's width, from its top", async () => {
+    const words =
+      'e.g. a chill dog-friendly weekend near the coast, with a couple of good food stops';
+    const s = await measure(
+      `<textarea rows="3" placeholder="${words}" style="display:block;box-sizing:border-box;margin:20px;width:240px;padding:8px 12px;border:1px solid #555;background:#111;color:#fff;font:14px/20px system-ui"></textarea>`,
+    );
+    const ph = s.items.find((i) => i.label === `"${words}"`);
+    expect(ph).toBeDefined();
+    expect(ph!.box.w).toBeLessThanOrEqual(240 - 24 - 2);
+    expect(ph!.box.h).toBeGreaterThanOrEqual(40);
+    expect(ph!.box.y).toBeCloseTo(20 + 1 + 8, 0);
+    expect(rules(s)).not.toContain('on-screen');
+  });
+
+  it('says nothing of text on a picture that sits beside it, and still judges text on a plain card', async () => {
+    const card = (picture: string) =>
+      `<div style="position:relative;margin:20px;width:200px;height:120px;background:#e0e3e5">${picture}<span style="position:absolute;left:12px;bottom:12px;color:#fff">Half Day</span></div>`;
+    const scrim =
+      '<div style="position:absolute;inset:0;background:linear-gradient(to top,rgba(0,0,0,.7),transparent)"></div>';
+    expect(rules(await measure(card(scrim)))).not.toContain('contrast');
+    expect(rules(await measure(card('')))).toContain('contrast');
+  });
+
+  it('lets a badge hang off a corner, and still finds a box laid over the middle', async () => {
+    const pin = (badge: string) =>
+      `<div style="position:relative;margin:40px;width:30px;height:30px"><div style="width:30px;height:30px;border-radius:50%;background:#dc2626"></div><span style="position:absolute;${badge};min-width:16px;height:16px;border-radius:8px;background:#0b2545;color:#fff;font-size:11px;text-align:center">1</span></div>`;
+    expect(rules(await measure(pin('top:-3px;right:-3px')))).not.toContain('buried');
+    expect(rules(await measure(pin('top:-8px;right:-8px')))).not.toContain('buried');
+    expect(rules(await measure(pin('top:7px;left:7px')))).toContain('buried');
+  });
+
+  it("lets a button's invisible tap area reach over the line under it, and still finds a painted one", async () => {
+    const row = (after: string) =>
+      `<style>.tap{position:relative;display:block;border:0;background:none;color:#fff;font:14px system-ui;padding:0}.tap::after{content:'';position:absolute;inset:-6px;${after}}</style><div style="margin:40px 20px"><button class="tap">Seven Wonders</button><span style="display:block;color:#aaa;font-size:12px">2–7 players</span></div>`;
+    expect(rules(await measure(row('')))).not.toContain('buried');
+    expect(rules(await measure(row('background:#333')))).toContain('buried');
+  });
+
+  it('takes a button laid on a row button, inside its box, as part of the row, and still finds one laid half off it', async () => {
+    const row = (pill: string) =>
+      `<div style="position:relative;margin:40px 20px;width:358px"><button style="display:flex;width:100%;min-height:56px;align-items:center;padding:0 16px;border:0;background:#222;color:#fff;font:16px system-ui">Setup</button><button style="position:absolute;${pill};height:32px;padding:0 12px;border:1px solid #555;border-radius:16px;background:transparent;color:#fff;font:14px system-ui">Regenerate</button></div>`;
+    expect(rules(await measure(row('right:16px;top:12px')))).not.toContain('buried');
+    expect(rules(await measure(row('right:16px;top:40px')))).toContain('buried');
+  });
+
+  it('measures a field widened under the frame that clips it as the frame shows it', async () => {
+    const box = (reach: string) =>
+      `<div style="display:flex;justify-content:space-between;align-items:center;margin:40px 20px;width:362px"><label for="n" style="font:14px system-ui">2-train routes</label><span style="display:block;width:88px;overflow:hidden;border:1px solid #888;border-radius:8px"><input id="n" placeholder="0" style="box-sizing:border-box;display:block;width:${reach};margin:0 calc((88px - ${reach}) / 2);height:44px;border:0;background:none;color:#fff;text-align:center;font:16px system-ui"></span></div>`;
+    const s = await measure(box('202px'));
+    const field = s.items.find((i) => i.field && i.kind === 'control');
+    expect(field?.box.w).toBeLessThanOrEqual(88);
+    expect(rules(s)).not.toContain('overlapping');
+    expect(rules(s)).not.toContain('hidden-part');
+  });
+
+  it('lets a list that scrolls run under the bar at its foot, and still finds words run into a button beside them', async () => {
+    const sheet = (bar: string) =>
+      `<div style="position:fixed;inset:100px 0 0 0;display:flex;flex-direction:column;background:#111"><div style="flex:1;overflow-y:auto;padding:0 20px">${'<p style="margin:0;height:60px;font:16px system-ui">Good for</p>'.repeat(12)}</div>${bar}</div>`;
+    const bar =
+      '<div style="position:absolute;left:0;right:0;bottom:0;display:flex;gap:12px;padding:12px 20px;background:#111"><button style="flex:1;height:44px">Clear all</button><button style="flex:1;height:44px">Show 6 games</button></div>';
+    expect(rules(await measure(sheet(bar)))).not.toContain('overlapping');
+    const beside =
+      '<div style="margin:40px 20px;width:200px;position:relative"><span style="white-space:nowrap;font:16px system-ui">A note far longer than its row</span><button style="position:absolute;right:0;top:-10px;height:44px">Save</button></div>';
+    expect(rules(await measure(beside))).toContain('overlapping');
+  });
+
   it('does not expect a left-aligned label in a space-between button to be centred', async () => {
     const s = await measure(
       '<button style="display:flex;justify-content:space-between;width:300px;height:44px;margin:20px;padding:0 12px;border:0;background:#222;color:#fff"><span>Hot potato</span><span>›</span></button>',

@@ -85,15 +85,22 @@ export const MEASURE = String.raw`(() => {
     const free = inner - kids.reduce((n, c) => n + size(c), 0) - (parseFloat(column ? pcs.rowGap : pcs.columnGap) || 0) * Math.max(0, kids.length - 1);
     return free > 1 && Math.abs(kids.reduce((n, c) => n + margin(c), 0) - free) <= 1 ? axis : '';
   };
+  // the pictures and gradients on the page, found once: text laid over one (a caption on a photo's scrim) has no plain colour behind it
+  let pictures;
+  const picturesOn = () => pictures || (pictures = [...document.querySelectorAll('*')].filter((e) => /^(IMG|VIDEO|CANVAS|PICTURE)$/.test(e.tagName) || getComputedStyle(e).backgroundImage !== 'none').map((e) => ({ e, r: e.getBoundingClientRect() })).filter((x) => x.r.width > 0 && x.r.height > 0));
   const behind = (start) => {
     const layers = [];
+    let base = null;
     for (let p = start; p; p = p.parentElement) {
       const ps = getComputedStyle(p);
       if (ps.backgroundImage !== 'none') return null;
       const c = rgbaOf(col(ps.backgroundColor));
-      if (c && c[3] > 0) { layers.push(c); if (c[3] >= 1) break; }
+      if (c && c[3] > 0) { layers.push(c); if (c[3] >= 1) { base = p; break; } }
     }
     if (!layers.length || layers[layers.length - 1][3] < 1) return null;
+    // a picture drawn on that plain colour, under the middle of the element (a sibling, not an ancestor), is what the element is read against
+    const sr = start.getBoundingClientRect(), cx = sr.left + sr.width / 2, cy = sr.top + sr.height / 2;
+    if (picturesOn().some(({ e, r }) => base.contains(e) && !e.contains(start) && !start.contains(e) && cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom)) return null;
     let bg = layers.pop();
     while (layers.length) bg = over(layers.pop(), bg);
     return bg;
@@ -186,8 +193,28 @@ export const MEASURE = String.raw`(() => {
   };
   // something paints over it when anything from the hit element up to (not including) a parent of the piece paints:
   // a painted sheet whose words sit in transparent layout boxes still covers
-  const over1 = (el, e) => {
+  // a hit outside the hit element's own box comes from a pseudo-element reaching past it: an invisible tap area (after:-inset-3) draws nothing there
+  const blankReach = (e, x, y) => {
+    if (x === undefined) return false;
+    const r = e.getBoundingClientRect();
+    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return false;
+    return ['::before', '::after'].every((ps) => {
+      const c = getComputedStyle(e, ps);
+      if (c.content === 'none' || c.content === 'normal') return true;
+      const clear = (v) => /^rgba\(.*,\s*0\)$/.test(col(v)) || col(v) === 'transparent';
+      const edge = parseFloat(c.borderTopWidth) > 0 && c.borderTopStyle !== 'none' && !clear(c.borderTopColor);
+      return clear(c.backgroundColor) && c.backgroundImage === 'none' && !edge && c.boxShadow === 'none' && /^(""|'')$/.test(c.content);
+    });
+  };
+  const over1 = (el, e, x, y) => {
     if (!e || el.contains(e)) return false;
+    if (blankReach(e, x, y)) return false;
+    // a button laid on a row that is a button itself (a Regenerate pill on a section's row: one may not hold the other) is a part of the row, inside its box
+    const ec = e.closest(CONTROL);
+    if (ec && el.matches(CONTROL) && !ec.contains(el)) {
+      const a = ec.getBoundingClientRect(), b = el.getBoundingClientRect();
+      if (a.left >= b.left - 0.5 && a.right <= b.right + 0.5 && a.top >= b.top - 0.5 && a.bottom <= b.bottom + 0.5) return false;
+    }
     // an open menu, list or tooltip is drawn over what is below it by design
     if (floatingLayer(e) && !floatingLayer(el)) { floatHits++; return false; }
     if (floatingLayer(e)) return false;
@@ -228,6 +255,16 @@ export const MEASURE = String.raw`(() => {
     if (none) el.style.setProperty('pointer-events', 'auto', 'important');
     try { return coveredAt(el); } finally { if (none) { if (was[0]) el.style.setProperty('pointer-events', was[0], was[1]); else el.style.removeProperty('pointer-events'); } }
   };
+  // a point a box that clips its overflow (a sheet cut to its height, a list that scrolls) leaves out of its own bounds is not drawn there at all: nothing covers it
+  const clippedAt = (el, x, y) => { for (let p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) { const c = getComputedStyle(p); if (c.overflowX === 'visible' && c.overflowY === 'visible') continue; const b = p.getBoundingClientRect(); if (x < b.left || x > b.right || y < b.top || y > b.bottom) return true; } return false; };
+  // a badge tucked onto a corner (a count on a pin's shoulder): no wider or taller than the box, holding one of its corners, its middle outside the box's middle half, and either small beside it or hanging off its edge (its middle outside the box)
+  const badgeAt = (at, e) => {
+    const b = e.getBoundingClientRect(), mx = b.left + b.width / 2, my = b.top + b.height / 2;
+    const corner = [[at.left, at.top], [at.right, at.top], [at.left, at.bottom], [at.right, at.bottom]].some(([x, y]) => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom);
+    const middle = mx > at.left + at.width / 4 && mx < at.right - at.width / 4 && my > at.top + at.height / 4 && my < at.bottom - at.height / 4;
+    const outside = mx <= at.left || mx >= at.right || my <= at.top || my >= at.bottom;
+    return corner && !middle && b.width <= at.width && b.height <= at.height && (outside || b.width * b.height <= 0.4 * at.width * at.height);
+  };
   const coveredAt = (el) => {
     // on screen already: judge what covers it where it is, at five points (a sticky bar over the foot of a list hides what is under it)
     const at = drawnRect(el);
@@ -238,17 +275,21 @@ export const MEASURE = String.raw`(() => {
       const lines = lineRects(el);
       for (const [n, [fx, fy]] of [[0.5, 0.5], [0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]].entries()) {
         const l = lines.length ? lines[n % lines.length] : at;
-        const e = document.elementFromPoint(l.left + l.width * fx, l.top + l.height * fy);
-        if (over1(el, e)) { over++; lastCover = e; }
+        const x = l.left + l.width * fx, y = l.top + l.height * fy;
+        if (clippedAt(el, x, y)) continue;
+        const e = document.elementFromPoint(x, y);
+        if (over1(el, e, x, y) && !badgeAt(at, e)) { over++; lastCover = e; }
       }
       return over;
     }
     const back = scrollBack(el);
     el.scrollIntoView({ block: 'center', inline: 'center' });
     const r = el.getBoundingClientRect();
-    const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const clipped = clippedAt(el, cx, cy);
+    const e = document.elementFromPoint(cx, cy);
     back();
-    if (over1(el, e)) { lastCover = e; return 5; }
+    if (!clipped && over1(el, e, cx, cy)) { lastCover = e; return 5; }
     return 0;
   };
   const tapOf = (el) => {
@@ -274,13 +315,23 @@ export const MEASURE = String.raw`(() => {
     const room = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth);
     return Math.abs(r.width - (rg.getBoundingClientRect().width + room)) <= 1.5;
   };
+  const framed = (el) => {
+    const r = el.getBoundingClientRect(), p = el.parentElement;
+    if (!p || getComputedStyle(p).overflowX === 'visible') return r;
+    // overflow is clipped at the frame's padding edge, inside its border
+    const b = p.getBoundingClientRect(), pcs = getComputedStyle(p);
+    const left = Math.max(r.left, b.left + (parseFloat(pcs.borderLeftWidth) || 0)), right = Math.min(r.right, b.right - (parseFloat(pcs.borderRightWidth) || 0));
+    return right > left && (left > r.left || right < r.right) ? new DOMRect(left, r.top, right - left, r.height) : r;
+  };
   const seen = new Map();
   const buriedEls = new Set();
   const walk = (el) => {
     if (SKIP.has(el.tagName.toUpperCase()) || el.closest('svg') && el.tagName.toLowerCase() !== 'svg') return;
     // what moves on its own has no place to measure (capture.ts marks it)
     if (el.hasAttribute('data-lint-moving')) return;
-    const cs = getComputedStyle(el), r = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    // a field that reaches past the box it sits in (an input widened under a clipping frame, so a tap anywhere on the frame lands in it) is the part the frame shows
+    const r = /^(INPUT|TEXTAREA)$/.test(el.tagName) ? framed(el) : el.getBoundingClientRect();
     // display: contents draws no box of its own: its children are measured as if they were its parent's
     if (cs.display === 'contents') { for (const ch of el.children) walk(ch); return; }
     if (!visible(el, cs, r)) {
@@ -396,6 +447,8 @@ export const MEASURE = String.raw`(() => {
         key: k + '#' + n, ok: okOf(el), explicit: !!el.getAttribute('data-lint-key') || undefined,
         scrolls: (() => { for (let p = el.parentElement; p; p = p.parentElement) { const o = getComputedStyle(p).overflowX; if ((o === 'auto' || o === 'scroll') && p.scrollWidth > p.clientWidth) return true; } return false; })(),
       };
+      // inside a list that scrolls up and down (a sheet's body), which runs under the bars laid at its ends
+      for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const o = getComputedStyle(p).overflowY; if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight + 1) { it.scrollsUnder = true; break; } }
       if (kind === 'text' || own) it.font = { size: parseFloat(cs.fontSize), weight: Number(cs.fontWeight) || 400, family: cs.fontFamily.split(',')[0].replace(/["']/g, '').trim(), spacing: parseFloat(cs.letterSpacing) || 0 };
       if (kind === 'text' && el.closest('h1,h2,h3,h4,h5,h6,[role=heading]')) it.heading = true;
       if (el.closest('[role=alert],[role=alertdialog]')) it.alert = true;
@@ -482,9 +535,12 @@ export const MEASURE = String.raw`(() => {
       // part of it outside a parent that hides overflow (not one that scrolls)
       for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
         const o = getComputedStyle(p);
-        if (!/^(hidden|clip)$/.test(o.overflowX) && !/^(hidden|clip)$/.test(o.overflowY)) continue;
         const q = p.getBoundingClientRect();
-        if (r.left < q.left - 2 || r.right > q.right + 2 || r.top < q.top - 2 || r.bottom > q.bottom + 2) { it.cut = true; break; }
+        const outside = r.left < q.left - 2 || r.right > q.right + 2 || r.top < q.top - 2 || r.bottom > q.bottom + 2;
+        // a list that scrolls holds what is past its edge out of sight first: that part is scrolled to, not hidden (a sheet's cards below its peek)
+        if (outside && (/^(auto|scroll)$/.test(o.overflowX) || /^(auto|scroll)$/.test(o.overflowY))) break;
+        if (!/^(hidden|clip)$/.test(o.overflowX) && !/^(hidden|clip)$/.test(o.overflowY)) continue;
+        if (outside) { it.cut = true; break; }
       }
       // how well its text reads: its colour over the plain colour behind it (nothing is said over a picture or gradient)
       // a switched-off control is exempt from the contrast rule (WCAG 1.4.3), as it is meant to look faded
@@ -505,6 +561,8 @@ export const MEASURE = String.raw`(() => {
       if ((kind === 'control' || own) && directText && [...el.children].some((c) => c.tagName.toLowerCase() === 'svg' || c.querySelector('svg'))) it.mixed = true;
       if (kind === 'control') {
         if (!belowFold) it.tap = tapOf(el);
+        // the chosen one of a set (the page's own tab, a selected option, a pressed toggle) is set apart by its weight on purpose
+        if (el.matches('[aria-current]:not([aria-current="false"]),[aria-selected="true"],[aria-pressed="true"]')) it.current = true;
         // an icon button: a small picture and no words anyone can see (a screen-reader label is not seen)
         const pics = [...el.querySelectorAll('svg,img')];
         const seesWords = [el, ...el.querySelectorAll('*')].some((n) => [...n.childNodes].some((c) => c.nodeType === 3 && c.data.trim()) && (n.getBoundingClientRect().width > 1 || n.getBoundingClientRect().height > 1));
@@ -549,9 +607,23 @@ export const MEASURE = String.raw`(() => {
         const ph = el.getAttribute('placeholder'), pcs = getComputedStyle(el, '::placeholder');
         const c3 = capsCanvas.getContext('2d');
         c3.font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
-        const tw = c3.measureText(ph).width, th = (parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2);
+        const lh = (parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2);
         const px = r.left + (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.paddingLeft) || 0);
-        const pr2 = { left: px, top: r.top + (r.height - th) / 2, width: tw, height: th };
+        let tw = c3.measureText(ph).width, th = lh, top = r.top + (r.height - th) / 2;
+        // a text area wraps its placeholder at its own width, from its top, as it wraps what is typed
+        if (tag === 'textarea') {
+          const inner = r.right - (parseFloat(cs.borderRightWidth) || 0) - (parseFloat(cs.paddingRight) || 0) - px;
+          const lines = [''];
+          for (const word of ph.split(/\s+/)) {
+            const next = lines[lines.length - 1] ? lines[lines.length - 1] + ' ' + word : word;
+            if (lines[lines.length - 1] && c3.measureText(next).width > inner) lines.push(word);
+            else lines[lines.length - 1] = next;
+          }
+          tw = Math.max(...lines.map((l) => c3.measureText(l).width));
+          th = lh * lines.length;
+          top = r.top + (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.paddingTop) || 0);
+        }
+        const pr2 = { left: px, top, width: tw, height: th };
         items.push({
           id: it.id + 'p', label: '"' + ph + '"', kind: 'text', box: box(pr2), container: it.id, centres: { x: false, y: false },
           component: it.component, ...(it.inTop ? { inTop: true } : {}), key: 'placeholder:' + ph + '#' + n, ok: it.ok,

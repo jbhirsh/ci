@@ -78,6 +78,8 @@ export type Item = {
   group?: string;
   /** Its width comes from what is in it (a pill, an inline chip), so its width is not compared with its neighbours'. */
   hugs?: boolean;
+  /** the chosen one of its kind (the page's tab, a selected option, a pressed toggle), which may stand out by its weight */
+  current?: boolean;
   /** the element a column or stack of siblings hangs from */
   stack?: string;
   /** what the same item is called in the mock and the build, to pair them */
@@ -153,6 +155,8 @@ export type Item = {
   contrastData?: { fg: string; bg: string; fade: number };
   /** inside something that scrolls sideways, so it may run past the screen */
   scrolls?: boolean;
+  /** inside a list that scrolls up and down, so it runs under a bar laid over the list's end */
+  scrollsUnder?: boolean;
   ok?: Ok[];
 };
 
