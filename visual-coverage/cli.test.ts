@@ -264,6 +264,22 @@ describe('readFacts, hostile data', () => {
     ]);
   });
 
+  it('says a key needs saved data when only the saved pass reached it', () => {
+    const f = readFacts(
+      offeredOf({
+        offered: [
+          { key: 'k', steps: [{ name: 'Player name' }], saved: true },
+          { key: 'j', steps: [{ name: 'Add' }], saved: 'yes' },
+        ],
+      }).dir,
+      undefined,
+    );
+    expect(f.offered).toEqual([
+      { key: 'k', via: 'clicking Player name, with saved data' },
+      { key: 'j', via: 'clicking Add' },
+    ]);
+  });
+
   it('survives an offered file that is not JSON, and one that is not an object', () => {
     const { dir } = folder();
     writeFileSync(path.join(dir, 'coverage/offered-0.json'), 'not json');

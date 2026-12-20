@@ -1,6 +1,8 @@
 // The generator in real WebKit, against a small site: every key gets a shot
 // named for it, in each theme, with its line in the sidecar; a shot that
-// cannot be taken is reported in `failed`, never thrown.
+// cannot be taken is reported in `failed`, never thrown; and a key only the
+// app's saved data reaches is shot with that data in storage, every other
+// with it out.
 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -9,17 +11,41 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { webkit } from 'playwright';
 import type { Browser } from 'playwright';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { generate } from './generate.ts';
 
 const SUF = '-p-linux.png';
 
 const runs = Boolean(process.env.CI) || existsSync(webkit.executablePath());
 
-const PAGES: Record<string, string> = {
+const SITE: Record<string, string> = {
   '/': `<a href="/about">About</a><button aria-haspopup="dialog" onclick="const d=document.createElement('div');d.setAttribute('role','dialog');d.setAttribute('aria-label','Add');d.textContent='x';document.body.append(d)">Add</button>`,
   '/about': '<p>about</p>',
 };
+
+// A name box whose list of remembered names opens only with names saved.
+const NAMES: Record<string, string> = {
+  '/': `<input id="box" aria-label="Player name">
+<script>
+const box = document.getElementById('box');
+if (localStorage.getItem('app:names')) {
+  box.setAttribute('role', 'combobox');
+  box.setAttribute('aria-expanded', 'false');
+  box.onclick = () => {
+    const g = document.createElement('div');
+    g.id = 'list';
+    g.setAttribute('role', 'group');
+    g.setAttribute('aria-label', 'Recent players');
+    g.textContent = 'Ana';
+    document.body.append(g);
+    box.setAttribute('aria-expanded', 'true');
+    box.setAttribute('aria-controls', 'list');
+  };
+}
+</script>`,
+};
+
+let PAGES = SITE;
 
 describe.skipIf(!runs)('generate, in WebKit', () => {
   let server: Server;
@@ -39,6 +65,9 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
   afterAll(async () => {
     await browser?.close();
     server?.close();
+  });
+  afterEach(() => {
+    PAGES = SITE;
   });
 
   it('shoots each key in each theme, and reports the ones it could not', async () => {
@@ -140,5 +169,39 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
       base,
     );
     expect(out.failed['/']).toBe('plain text');
+  });
+
+  it('shoots a key only saved data reaches with the data in, and the rest with it out', async () => {
+    PAGES = NAMES;
+    const base = mkdtempSync(path.join(tmpdir(), 'gen-'));
+    const page = await browser.newPage();
+    const seen: Record<string, { stored: unknown; list: unknown }> = {};
+    const out = await generate(
+      page,
+      origin,
+      {
+        themes: ['dark'],
+        saved: { 'app:names': '["Ana"]' },
+        prepare: async () => {},
+        ready: async () => {},
+        shoot: async (p, name) => {
+          seen[name] = {
+            stored: await p.evaluate(() => localStorage.getItem('app:names')),
+            list: await p.evaluate(() => document.getElementById('list') !== null),
+          };
+        },
+      },
+      0,
+      SUF,
+      base,
+    );
+    expect(out.offered.map((o) => [o.key, o.saved])).toEqual([
+      ['/', undefined],
+      ['/ › group:Recent players', true],
+    ]);
+    expect(seen).toEqual({
+      'route-home-dark': { stored: null, list: false },
+      'route-group-recent-players-dark': { stored: '["Ana"]', list: true },
+    });
   });
 });

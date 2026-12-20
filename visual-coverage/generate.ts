@@ -5,9 +5,10 @@
 // already pairs the app's other shots by.
 //
 // For each offered key and each theme the app has: the app's own `prepare`
-// (its stubs, the theme), a fresh load of the key's path, the clicks that
-// opened it, the app's own `ready` (settled), and the app's own `shoot`. A shot
-// that cannot be taken is not a test failure: it is written to
+// (its stubs, the theme), a fresh load of the key's path (with the app's
+// `saved` data in storage for a key only that reaches, crawl.ts's pass 3),
+// the clicks that opened it, the app's own `ready` (settled), and the app's
+// own `shoot`. A shot that cannot be taken is not a test failure: it is written to
 // `visual-shots/coverage/offered-<worker>.json` (`failed`) with the error, which is what lets a
 // not-shot exception stand (compare.ts), and the check then fails an offered
 // key with neither a shot nor an accepted exception.
@@ -34,6 +35,13 @@ export interface Adapter<P extends Page> {
   ready(page: P): Promise<void>;
   /** takes the shot: the app's own helper, writing the file named for `name` */
   shoot(page: P, name: string): Promise<void>;
+  /**
+   * What a device that has used the app keeps in localStorage (key to value,
+   * as the app writes them), for the crawl to probe each page with as well
+   * (crawl.ts, pass 3): a pop-up that only saved data opens is then shot too.
+   * Absent, every page is crawled and shot as a first visit.
+   */
+  saved?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -57,6 +65,7 @@ export async function generate<P extends Page & { url(): string }>(
   const found = await crawl(page, origin, {
     prepare: (p) => adapter.prepare(p as P, adapter.themes[0]),
     ready: (p) => adapter.ready(p as P),
+    saved: adapter.saved,
   });
   const failed: Record<string, string> = {};
   for (const theme of adapter.themes) {
@@ -64,9 +73,14 @@ export async function generate<P extends Page & { url(): string }>(
       const name = shotName(o.key, theme);
       const since = Date.now();
       try {
-        await replay(page, origin, o.path, o.steps, {
-          prepare: (p) => adapter.prepare(p as P, theme),
-        });
+        await replay(
+          page,
+          origin,
+          o.path,
+          o.steps,
+          { prepare: (p) => adapter.prepare(p as P, theme), saved: adapter.saved },
+          o.saved === true,
+        );
         await adapter.ready(page);
         await adapter.shoot(page, name);
       } catch (error) {

@@ -79,7 +79,9 @@ export function readFacts(
       const steps = Array.isArray(item.steps)
         ? (item.steps as ({ name?: unknown } | null)[]).map((s) => String(s?.name))
         : [];
-      offered.set(item.key, steps.length > 0 ? `clicking ${steps.join(' then ')}` : 'a link');
+      const via = steps.length > 0 ? `clicking ${steps.join(' then ')}` : 'a link';
+      // A key only saved data reaches: on a blank device the clicks open nothing.
+      offered.set(item.key, item.saved === true ? `${via}, with saved data` : via);
     }
     for (const [key, error] of Object.entries((o.failed ?? {}) as Record<string, unknown>))
       attempts.set(key, String(error));
