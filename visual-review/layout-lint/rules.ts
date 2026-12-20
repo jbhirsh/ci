@@ -320,6 +320,8 @@ export function centred(screen: Screen): Finding[] {
       (o.container === it.container || o.id === it.container) &&
       within(it.box, o.box);
     if (it.kind === 'icon' && screen.items.some(label)) continue;
+    // nor is an icon beside words its control draws itself (a vote count from ::before): those words have no box to measure
+    if (it.kind === 'icon' && c.pseudoWords) continue;
     // words and icons side by side in one centred row (a label and its chevron) are centred as one: the first word judges the row
     const row = screen.items.filter(
       (o) =>
@@ -843,7 +845,7 @@ export function tapArea(screen: Screen): Finding[] {
   // the 44px thumb limit is the phone's: a wider screen is used with a pointer (the app's `sm:` from 521px)
   if ((screen.viewport ?? screen.width) > PHONE_MAX) return out;
   for (const it of screen.items) {
-    if (it.kind !== 'control') continue;
+    if (it.kind !== 'control' || it.untappable) continue;
     const t = it.tap ?? it.box;
     if (t.w >= TAP_MIN - 0.5 && t.h >= TAP_MIN - 0.5) continue;
     out.push(

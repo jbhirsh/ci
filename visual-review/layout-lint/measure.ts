@@ -359,7 +359,9 @@ export const MEASURE = String.raw`(() => {
     // a piece that starts below the first screen is left out of the answer (the filter at the end), so what is
     // drawn over it is not looked for: that scrolls the page to it and probes it, the largest cost of a long page
     const belowFold = r.top >= win.innerHeight;
-    if (kind && !belowFold) { floatHits = 0; buriedBy = covered(el); if (floatHits >= 3) kind = null; }
+    // a decoration (a painted box hidden from assistive tech that lets taps through, like a piece of confetti) may lie under anything
+    const decoration = kind === 'box' && cs.pointerEvents === 'none' && !!el.closest('[aria-hidden="true"]');
+    if (kind && !belowFold && !decoration) { floatHits = 0; buriedBy = covered(el); if (floatHits >= 3) kind = null; }
     // under a bar while content scrolls (a list's foot beneath a sticky footer, a page under its tab bar) is what scrolling is:
     // left out, not reported. A piece that is itself fixed does not scroll, and a cover that scrolls with it is a real overlap.
     const pinnedEl = (e) => { for (let p = e; p; p = p.parentElement) { const cp = getComputedStyle(p); if (cp.position === 'fixed' || cp.position === 'sticky') return true; /* a piece inside a box that scrolls (a sheet's list under a fixed sheet) moves with that box, so the fixed sheet round it does not pin it */ if (p !== e && (cp.overflowY === 'auto' || cp.overflowY === 'scroll') && p.scrollHeight > p.clientHeight + 1) return false; } return false; };
@@ -555,19 +557,25 @@ export const MEASURE = String.raw`(() => {
           if (fg) for (let p = el; p; p = p.parentElement) fg[3] *= Number(getComputedStyle(p).opacity);
           // the colour as it is without any fade, the plain background, and how faded it is: the page offers colours from these
           if (fg) it.contrastData = { fg: hexOf(rgbaOf(col(paintCss))), bg: hexOf(bg), fade: Math.round(fg[3] * 100) / 100 };
-          if (fg) it.contrast = ratioOf(lum(over(fg, bg)), lum(bg));
+          // wholly see-through (the first frame of a fade-in) it is not read at all, so not judged
+          if (fg && fg[3] > 0) it.contrast = ratioOf(lum(over(fg, bg)), lum(bg));
         }
       }
       if ((kind === 'control' || own) && directText && [...el.children].some((c) => c.tagName.toLowerCase() === 'svg' || c.querySelector('svg'))) it.mixed = true;
       if (kind === 'control') {
         if (!belowFold) it.tap = tapOf(el);
+        // switched off and letting taps through to what is behind it, it takes no tap at all
+        if (cs.pointerEvents === 'none' && el.closest(':disabled, [aria-disabled="true"]')) it.untappable = true;
         // the chosen one of a set (the page's own tab, a selected option, a pressed toggle) is set apart by its weight on purpose
         if (el.matches('[aria-current]:not([aria-current="false"]),[aria-selected="true"],[aria-pressed="true"]')) it.current = true;
         // an icon button: a small picture and no words anyone can see (a screen-reader label is not seen)
         const pics = [...el.querySelectorAll('svg,img')];
         const seesWords = [el, ...el.querySelectorAll('*')].some((n) => [...n.childNodes].some((c) => c.nodeType === 3 && c.data.trim()) && (n.getBoundingClientRect().width > 1 || n.getBoundingClientRect().height > 1));
         const filled = !/^rgba\(.*,\s*0\)$/.test(col(cs.backgroundColor)) && col(cs.backgroundColor) !== 'transparent', edged = parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none';
-        if (pics.length && !seesWords && (filled || edged || cs.backgroundImage !== 'none') && pics.every((p) => { const b = p.getBoundingClientRect(); return b.width <= 40 && b.height <= 40; })) it.iconOnly = true;
+        // words drawn by the control's own ::before or ::after (a count beside its icon, kept out of its name) are words beside the icon all the same
+        const pseudoWords = ['::before', '::after'].some((w) => { const c = getComputedStyle(el, w).content; return /^["'].*\S.*["']$/.test(c) || /(attr|counter)\(/.test(c); });
+        if (pseudoWords) it.pseudoWords = true;
+        if (pics.length && !seesWords && !pseudoWords && (filled || edged || cs.backgroundImage !== 'none') && pics.every((p) => { const b = p.getBoundingClientRect(); return b.width <= 40 && b.height <= 40; })) it.iconOnly = true;
       }
       if ((kind === 'control' || kind === 'box') && (el.matches('input,select,textarea,[role=textbox],[role=combobox],[role=spinbutton],[role=searchbox]') || el.querySelector('input,select,textarea'))) it.field = true;
       // what sets a field or a switch apart from what is round it (WCAG 1.4.11): its border or its fill, whichever stands out more, against the plain colour behind it
