@@ -187,8 +187,10 @@ It applies to BoardGames and fog-and-frontier through the sync, with no setting.
 
 - **What the app offers** is found in the browser, in WebKit, by `visual-coverage/crawl.ts`:
   every same-origin link, folded to route patterns, and every sheet, menu and dialog opened by a
-  control with `aria-haspopup`, `aria-expanded` or `aria-controls`, by role and accessible name. A
-  control named Delete, Remove, Sign out, Discard, Reset or Clear is never activated.
+  control with `aria-haspopup`, `aria-expanded` or `aria-controls`, by role and accessible name, and
+  whatever an expanded combobox names in its `aria-controls`, whatever its role (a box's list of
+  suggestions). A control named Delete, Remove, Sign out, Discard, Reset or Clear is never
+  activated.
 - **What is shot** is written by the visual run itself (`record.ts`, one fixture in the app's
   `test`) to `visual-shots/coverage/`, and is data only: a shot counts when its picture exists, and
   pictures are hashed from the picture.
@@ -196,7 +198,11 @@ It applies to BoardGames and fog-and-frontier through the sync, with no setting.
   and visual project, through the app's own `adapter.ts` (`generate.ts` says what it holds). So a
   new page or sheet is shot with nothing written; only states the crawl cannot reach (error, empty,
   loading, filled in a particular way) stay handwritten, each with `annotation: { type: 'why',
-description: 'error' }`.
+description: 'error' }`. A pop-up that needs data the device has saved (a name box's list of the
+  names a phone remembers) is reached by `saved` in the app's `adapter.ts`, the localStorage
+  entries a device that has used the app keeps: the crawl probes each page again with them
+  (`crawl.ts`, pass 3), and `generate.ts` shoots what only then opens with them in storage. Every
+  other crawl and shot has those keys taken out, so first-visit shots stay as they are.
 - **The comparison** (`compare.ts`) fails an offered key with no shot, a handwritten shot with no
   `why` or identical to the generated one, and a not-shot exception that CI could shoot. The
   exceptions file is `visual-coverage.json` in the app: `{ "exceptions": { "<key>": "<reason>" } }`.

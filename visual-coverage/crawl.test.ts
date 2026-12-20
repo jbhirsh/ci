@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { crawl } from './crawl.ts';
+import { crawl, replay } from './crawl.ts';
 
 // crawl.ts's limits, written again here so that changing one is noticed.
 const MAX_PAGES = 120;
@@ -31,6 +31,10 @@ interface Site {
     triggers?: Trigger[];
     /** triggers inside the pop-up of this name */
     popups?: Record<string, Trigger[]>;
+    /** triggers there only while storage holds something, after the page's load */
+    savedTriggers?: Trigger[];
+    /** triggers inside the pop-up of this name only while storage holds something */
+    savedPopups?: Record<string, Trigger[]>;
   };
 }
 
@@ -43,25 +47,41 @@ interface FakeLocator {
 /** A page of an invented site: just enough of Playwright's surface for the crawl. */
 function fake(
   site: Site,
-  log: { gotos: string[]; clicks: unknown[]; timeouts: unknown[]; options: unknown[] } = {
+  log: {
+    gotos: string[];
+    clicks: unknown[];
+    timeouts: unknown[];
+    options: unknown[];
+    roots: string[];
+    stores: unknown[];
+  } = {
     gotos: [],
     clicks: [],
     timeouts: [],
     options: [],
+    roots: [],
+    stores: [],
   },
+  storage = new Map<string, string>(),
 ) {
   let path = '/';
   let open: { role: string; name: string }[] = [];
   let live: Trigger[] = [];
   const state = () => site[path] ?? {};
-  const triggersIn = (scope: 'body' | 'popup') =>
-    scope === 'body' ? live : (state().popups?.[open[open.length - 1]?.name] ?? []);
+  const triggersIn = (scope: 'body' | 'popup') => {
+    if (scope === 'body') return live;
+    const name = open[open.length - 1]?.name;
+    return [
+      ...(state().popups?.[name] ?? []),
+      ...(storage.size > 0 ? (state().savedPopups?.[name] ?? []) : []),
+    ];
+  };
   const locator = (scope: 'body' | 'popup', nth = 0): FakeLocator => ({
     locator: (sel: string) =>
       sel === 'body'
         ? locator('body')
         : sel.startsWith('[role="dialog"]')
-          ? { last: () => locator('popup') }
+          ? { last: () => (log.roots.push('last'), locator('popup')) }
           : locator(scope),
     nth: (n: number) => locator(scope, n),
     click: async (o: { timeout: number }) => {
@@ -81,10 +101,33 @@ function fake(
       log.gotos.push(path);
       if (site[path]?.download) return null;
       open = [];
-      live = state().triggers ?? [];
+      live = [
+        ...(state().triggers ?? []),
+        ...(storage.size > 0 ? (state().savedTriggers ?? []) : []),
+      ];
       return { headers: () => state().headers ?? { 'content-type': 'text/html' } };
     },
     evaluate: async (expr) => {
+      // The saved entries put in storage, or their keys taken out (crawl.ts's storeExpression).
+      if (expr.includes('localStorage.setItem')) {
+        const on = expr.includes('if (true)');
+        const json = /Object\.entries\((\{.*?\})\)/.exec(expr)![1];
+        const entries = JSON.parse(json) as Record<string, string>;
+        log.stores.push(on);
+        let changed = false;
+        for (const [k, v] of Object.entries(entries)) {
+          if (on ? storage.get(k) === v : !storage.has(k)) continue;
+          if (on) storage.set(k, v);
+          else storage.delete(k);
+          changed = true;
+        }
+        return changed;
+      }
+      // Where the innermost pop-up is: a box's list (role group here) by its id, else by its place.
+      if (expr.includes('top.id')) {
+        const inner = open[open.length - 1];
+        return inner.role === 'group' ? { id: inner.name } : { nth: open.length - 1 };
+      }
       if (expr.includes('a[href]'))
         return (state().links ?? []).map((l) => new URL(l, 'http://app.test').href);
       if (expr.includes('inAlert')) {
@@ -97,7 +140,12 @@ function fake(
       }
       return [...open];
     },
-    locator: (sel: string) => (sel === 'body' ? locator('body') : { last: () => locator('popup') }),
+    locator: (sel: string) =>
+      sel === 'body'
+        ? locator('body')
+        : sel.startsWith('[id=')
+          ? (log.roots.push(`id:${JSON.parse(sel.slice(4, -1))}`), locator('popup'))
+          : { nth: (n: number) => (log.roots.push(`role:${n}`), locator('popup')) },
     waitForFunction: async (expr, _arg, o) => {
       log.timeouts.push(o.timeout);
       const count = Number(/> (\d+)$/.exec(expr)![1]);
@@ -105,12 +153,12 @@ function fake(
       throw new Error('timeout');
     },
   } as Page;
-  return { page, log };
+  return { page, log, storage };
 }
 
-const run = (site: Site) => {
-  const f = fake(site);
-  return crawl(f.page, 'http://app.test').then((c) => ({ ...c, ...f }));
+const run = (site: Site, saved?: Record<string, string>, storage?: Map<string, string>) => {
+  const f = fake(site, undefined, storage);
+  return crawl(f.page, 'http://app.test', saved ? { saved } : {}).then((c) => ({ ...c, ...f }));
 };
 const keys = (c: { offered: { key: string }[] }) => c.offered.map((o) => o.key);
 
@@ -341,5 +389,118 @@ describe('crawl, the details', () => {
     });
     expect(c.skipped).toEqual([]);
     expect(keys(c)).toContain('/ › dialog:Add');
+  });
+});
+
+describe('crawl, a box and its list', () => {
+  it('looks inside a box’s list by its id, and inside a dialog by its role', async () => {
+    const c = await run({
+      '/': {
+        triggers: [
+          { name: 'Player name', opens: 'Recent players', role: 'group' },
+          { name: 'Add', opens: 'Add' },
+        ],
+        popups: {
+          'Recent players': [{ name: 'About Ana', opens: 'Ana' }],
+          Add: [{ name: 'More', opens: 'More' }],
+        },
+      },
+    });
+    expect(keys(c)).toEqual([
+      '/',
+      '/ › group:Recent players',
+      '/ › group:Recent players › dialog:Ana',
+      '/ › dialog:Add',
+      '/ › dialog:Add › dialog:More',
+    ]);
+    expect(c.log.roots).toContain('id:Recent players');
+    expect(c.log.roots).toContain('role:0');
+    expect(c.log.roots).not.toContain('id:Add');
+  });
+});
+
+describe('crawl, saved data', () => {
+  const SAVED = { 'app:names': '["Ana"]' };
+  const SITE: Site = {
+    '/': {
+      links: ['/b'],
+      triggers: [
+        { name: 'Add', opens: 'Add' },
+        { name: 'Delete all', opens: 'Sure' },
+      ],
+      savedTriggers: [{ name: 'Player name', opens: 'Recent players', role: 'group' }],
+    },
+    '/b': {},
+  };
+
+  it('probes each page again with the saved data, and keeps only what then opens, marked saved', async () => {
+    const c = await run(SITE, SAVED);
+    expect(keys(c)).toEqual(['/', '/ › dialog:Add', '/b', '/ › group:Recent players']);
+    const list = c.offered.find((o) => o.key === '/ › group:Recent players')!;
+    expect(list.saved).toBe(true);
+    expect(list.steps).toEqual([{ scope: 'body', nth: 2, name: 'Player name' }]);
+    // What a first visit reaches too stays a first visit's.
+    expect(c.offered.filter((o) => o.saved === true)).toHaveLength(1);
+    // The pass with the saved data comes last, and leaves it in storage.
+    expect(c.log.stores.at(-1)).toBe(true);
+    expect(c.storage.get('app:names')).toBe('["Ana"]');
+    // A control both passes skip is named once.
+    expect(c.skipped).toEqual(['/: "Delete all" (a destructive name)']);
+  });
+
+  it('loads the page again once storage changed, and not when it did not', async () => {
+    const c = await run({ '/': {} }, SAVED);
+    // Crawled blank, probed blank, then probed saved: loaded a second time only when the data went in.
+    expect(c.log.gotos).toEqual(['/', '/', '/', '/']);
+    expect(c.log.stores).toEqual([false, false, true]);
+  });
+
+  it('takes the saved keys out before a blank load, and loads again', async () => {
+    const storage = new Map([['app:names', '["Ana"]']]);
+    const c = await run({ '/': {} }, SAVED, storage);
+    // Loaded again once the key went out, then the blank probe found it gone (no second reload).
+    expect(c.log.gotos).toEqual(['/', '/', '/', '/', '/']);
+    expect(c.log.stores).toEqual([false, false, true]);
+    expect(c.offered.every((o) => o.saved === undefined)).toBe(true);
+  });
+
+  it('replays a saved key with the data in, and a blank one with it out', async () => {
+    const f = fake(SITE);
+    await replay(f.page, 'http://app.test', '/', [], { saved: SAVED }, true);
+    expect(f.storage.get('app:names')).toBe('["Ana"]');
+    expect(f.log.gotos).toEqual(['/', '/']);
+    await replay(f.page, 'http://app.test', '/', [], { saved: SAVED });
+    expect(f.storage.has('app:names')).toBe(false);
+    expect(f.log.gotos).toEqual(['/', '/', '/', '/']);
+  });
+
+  it('looks inside a pop-up a first visit found again, for a box it offers only then', async () => {
+    const c = await run(
+      {
+        '/': {
+          triggers: [{ name: 'Log a play', opens: 'Log' }],
+          savedPopups: { Log: [{ name: 'Player name', opens: 'Recent players', role: 'group' }] },
+        },
+      },
+      SAVED,
+    );
+    expect(keys(c)).toEqual(['/', '/ › dialog:Log', '/ › dialog:Log › group:Recent players']);
+    expect(c.offered.map((o) => o.saved)).toEqual([undefined, undefined, true]);
+  });
+
+  it('takes an empty set of saved data for none', async () => {
+    const c = await run(SITE, {});
+    expect(c.log.stores).toEqual([]);
+    expect(c.offered.some((o) => o.saved)).toBe(false);
+  });
+
+  it('never touches storage, nor probes again, when the app saves nothing', async () => {
+    const storage = new Map([['app:names', '["Ana"]']]);
+    const c = await run(SITE, undefined, storage);
+    expect(c.log.stores).toEqual([]);
+    expect(storage.get('app:names')).toBe('["Ana"]');
+    // Each page crawled once and probed once; nothing marked saved.
+    expect(c.offered.some((o) => o.saved)).toBe(false);
+    expect(c.log.gotos.filter((p) => p === '/b')).toHaveLength(2);
   });
 });
