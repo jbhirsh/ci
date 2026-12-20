@@ -67,6 +67,17 @@ describe('centred: an icon drawn inside its label', () => {
     expect(titles(off)).toEqual(['count sits some way too far right in pill']);
   });
 
+  it("doesn't judge an icon beside words its control draws itself", () => {
+    const lone = item('heart', {
+      kind: 'icon',
+      container: 'pill',
+      centres: { x: true, y: true },
+      box: { x: 104, y: 56, w: 12, h: 12 },
+      ink: { x: 104, y: 56, w: 12, h: 12 },
+    });
+    expect(centred(screen([{ ...pill, pseudoWords: true }, lone]))).toEqual([]);
+  });
+
   it('judges an icon alone when no label holds it', () => {
     const lone = item('heart', {
       kind: 'icon',
@@ -269,6 +280,14 @@ describe('overlapping: a list that scrolls under the bar at its foot', () => {
     expect(overlapping(screen([{ ...row, scrollsUnder: true }, bar]))).toEqual([]);
     expect(overlapping(screen([bar, { ...row, scrollsUnder: true }]))).toEqual([]);
     expect(titles(overlapping(screen([row, bar])))).toEqual(['bar overlaps row']);
+  });
+});
+
+describe('tapArea: a control that takes no tap', () => {
+  it('holds a small control to 44px unless it lets every tap through', () => {
+    const chip = item('chip', { kind: 'control', box: { x: 20, y: 20, w: 112, h: 32 } });
+    expect(titles(tapArea(screen([chip])))).toEqual(['chip is too small to tap easily']);
+    expect(tapArea(screen([{ ...chip, untappable: true }]))).toEqual([]);
   });
 });
 

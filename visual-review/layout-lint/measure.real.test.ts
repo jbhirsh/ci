@@ -84,6 +84,52 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
     expect(rules(await measure(pin('top:7px;left:7px')))).toContain('buried');
   });
 
+  it('lets pieces of confetti lie over each other, and still finds a painted box laid over another', async () => {
+    const pieces = (hidden: string) =>
+      `<div ${hidden} style="position:relative;margin:60px;width:120px;height:80px"><span style="position:absolute;left:10px;top:10px;width:12px;height:10px;border-radius:2px;background:#dc2626"></span><span style="position:absolute;left:12px;top:12px;width:12px;height:10px;border-radius:2px;background:#2563eb"></span></div>`;
+    expect(
+      rules(
+        await measure(
+          pieces('aria-hidden="true" class="confetti"').replace(
+            'style="position:relative',
+            'style="pointer-events:none;position:relative',
+          ),
+        ),
+      ),
+    ).not.toContain('buried');
+    // hidden from assistive tech but taking taps, it is not a decoration
+    expect(rules(await measure(pieces('aria-hidden="true"')))).toContain('buried');
+  });
+
+  it("doesn't judge an icon beside a count its button draws from ::before, and still judges an icon alone", async () => {
+    const tick = (count: string) =>
+      `<style>.t[data-count]::before{content:attr(data-count);order:1}</style><div style="margin:40px"><button class="t" ${count} aria-label="Vote" style="display:flex;align-items:center;justify-content:center;gap:8px;height:34px;min-width:50px;padding:0 10px;border:1px solid #2997ff;border-radius:8px;background:#1d2630;color:#2997ff;font:700 14px system-ui"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 4.8" stroke="currentColor" stroke-width="2" fill="none"/></svg></button></div>`;
+    expect(rules(await measure(tick('data-count="3"')))).not.toContain('centred');
+    const alone = (await measure(tick(''))).items.find((i) => i.kind === 'control');
+    expect(alone?.pseudoWords).toBeUndefined();
+    expect(alone?.iconOnly).toBe(true);
+  });
+
+  it('does not judge the contrast of words wholly see-through, as in the first frame of a fade-in', async () => {
+    const words = (opacity: string) =>
+      `<div style="margin:40px;padding:12px;background:#2c2c2e"><span style="opacity:${opacity};color:#000">Loading</span></div>`;
+    expect(rules(await measure(words('0')))).not.toContain('contrast');
+    expect(rules(await measure(words('1')))).toContain('contrast');
+  });
+
+  it("doesn't hold a locked control that lets taps through to a tap area, and still holds a switched-off one that takes them", async () => {
+    const chip = (style: string, off: string) =>
+      `<div style="margin:40px"><button ${off} style="${style}height:32px;width:112px;border:0;border-radius:8px;background:#333;color:#fff;font:14px system-ui">+ 5 XP</button></div>`;
+    expect(
+      rules(await measure(chip('pointer-events:none;', 'aria-disabled="true"'))),
+    ).not.toContain('tap-area');
+    expect(rules(await measure(chip('pointer-events:none;', 'disabled')))).not.toContain(
+      'tap-area',
+    );
+    expect(rules(await measure(chip('', 'aria-disabled="true"')))).toContain('tap-area');
+    expect(rules(await measure(chip('pointer-events:none;', '')))).toContain('tap-area');
+  });
+
   it("lets a button's invisible tap area reach over the line under it, and still finds a painted one", async () => {
     const row = (after: string) =>
       `<style>.tap{position:relative;display:block;border:0;background:none;color:#fff;font:14px system-ui;padding:0}.tap::after{content:'';position:absolute;inset:-6px;${after}}</style><div style="margin:40px 20px"><button class="tap">Seven Wonders</button><span style="display:block;color:#aaa;font-size:12px">2–7 players</span></div>`;

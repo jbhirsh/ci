@@ -141,8 +141,12 @@ export type Item = {
   iconOnly?: boolean;
   /** how far the control answers a tap, for a control */
   tap?: Box;
+  /** a control switched off that lets taps through (a locked chip): it takes no tap, so it has no tap area to judge */
+  untappable?: boolean;
   /** a control that stacks an icon and its words: the ink covers both, and the icon's own drawing moves its middle */
   mixed?: boolean;
+  /** a control whose ::before or ::after draws words (a count beside its icon): words the lint cannot measure */
+  pseudoWords?: boolean;
   /** how many lines its own words run over, when more than one: a control whose words wrap is taller than its one-line neighbours by design */
   lines?: number;
   /** its words are wider (or taller) than the box that holds them, and the box cuts them off */
