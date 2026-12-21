@@ -69,6 +69,9 @@ export async function loadModule(file: string, root: string): Promise<Record<str
   return isObject(module) ? module : {};
 }
 
+/** The exit code of a run given a helper module (no default export), which the record step passes over. */
+export const HELPER_EXIT = 3;
+
 const SCENARIO_KEYS = ['name', 'path', 'viewport', 'colorScheme', 'clip', 'width', 'setup', 'ready', 'play'];
 
 const isSize = (value: unknown): value is { width: number; height: number } =>

@@ -71,7 +71,7 @@ import { defaultWidth, parseOptions, scenarioName } from './options.ts';
 import { gitIn, gifNames, markdownTable, publishFiles, repoFromRemote, sizeNote } from './publish.ts';
 import { recordFrames, showPointer, waitForPictures } from './record.ts';
 import { PAGE_ORIGIN, routePage } from './route.ts';
-import { loadModule, scenarioProblems, setupProblems } from './scenario.ts';
+import { HELPER_EXIT, loadModule, scenarioProblems, setupProblems } from './scenario.ts';
 import { loadSettings } from './settings.ts';
 import { main as videosMain } from './videos.ts';
 import type { ChildProcess } from 'node:child_process';
@@ -204,6 +204,13 @@ export async function main(argv: readonly string[]) {
   if (settings.source === 'ci-videos') return videosMain(argv, { root, settings });
   const setup = (settings.setup ? await loadChecked(settings.setup, root, setupProblems) : {}) as Setup;
   const options = parseOptions(argv, { settings, appOptions: setup.options });
+  // A helper module beside the scenarios (no default export) that a PR changed
+  // has nothing to record: pass it over, as selftest.ts does.
+  if (!('default' in (await loadModule(options.scenario, root)))) {
+    console.log(`pr-gif: ${options.scenario} is a helper (no default export): nothing to record`);
+    process.exitCode = HELPER_EXIT;
+    return;
+  }
   checkFfmpeg(options.sideBySide);
   const scenario = (await loadChecked(options.scenario, root, scenarioProblems)) as Scenario;
   const name = scenarioName(options.scenario, scenario.name);
