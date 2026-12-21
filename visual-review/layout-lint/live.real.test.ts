@@ -8,7 +8,6 @@ import { webkit } from 'playwright';
 import type { Browser, Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { applying, liveStress, SETTLED, UNDO } from './live.ts';
-import { stressFindings } from './rules.ts';
 
 const hasBrowser = (() => {
   try {
@@ -67,8 +66,15 @@ describe.skipIf(!hasBrowser)('liveStress, in a real browser', () => {
   };
 
   it("lets the page's own script answer each condition, where its frozen copy can't", async () => {
+    // a keyword that runs past the row's right edge (20px in from the screen's) is cut off
+    const WORDS = /Worker|Engine|Deck|Bluffing/;
     const clipped = (s: Awaited<ReturnType<typeof liveStress>>) =>
-      stressFindings(s).filter((f) => /clipped|hidden/.test(f.measured + f.title));
+      s.flatMap((c) =>
+        c.build.items
+          .filter((i) => i.kind === 'text' && WORDS.test(i.label))
+          .filter((i) => i.box.x + i.box.w > c.build.width - 20 + 0.5)
+          .map((i) => `${c.condition}: ${i.label}`),
+      );
     const live = await liveStress(await open(FITTED + FITTING));
     expect(live.map((s) => s.condition)).toEqual([
       'text at 200%',
