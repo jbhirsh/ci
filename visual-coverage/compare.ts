@@ -63,13 +63,7 @@ export interface Facts {
 }
 
 export type Kind =
-  | 'unshot'
-  | 'stale-exception'
-  | 'no-reason'
-  | 'bad-sidecar'
-  | 'bad-exceptions'
-  | 'missing-why'
-  | 'redundant';
+  'unshot' | 'stale-exception' | 'no-reason' | 'bad-sidecar' | 'bad-exceptions' | 'missing-why' | 'redundant';
 
 export interface Finding {
   kind: Kind;
@@ -89,15 +83,13 @@ export interface Report {
 /** The route part of a key. */
 const routeOf = (key: string): string => key.split(' › ')[0];
 
-const isObject = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v);
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** A sidecar's shots when it has the right shape; the problems when not. */
 export function readSidecar(raw: unknown): { shots: Shot[]; problems: string[] } {
   const problems: string[] = [];
   const shots: Shot[] = [];
-  if (!isObject(raw) || !Array.isArray(raw.shots))
-    return { shots, problems: ['the sidecar has no `shots` list'] };
+  if (!isObject(raw) || !Array.isArray(raw.shots)) return { shots, problems: ['the sidecar has no `shots` list'] };
   raw.shots.forEach((s: unknown, i) => {
     if (
       !isObject(s) ||
@@ -105,9 +97,7 @@ export function readSidecar(raw: unknown): { shots: Shot[]; problems: string[] }
       typeof s.path !== 'string' ||
       typeof s.png !== 'string' ||
       !Array.isArray(s.open) ||
-      !s.open.every(
-        (o: unknown) => isObject(o) && typeof o.role === 'string' && typeof o.name === 'string',
-      )
+      !s.open.every((o: unknown) => isObject(o) && typeof o.role === 'string' && typeof o.name === 'string')
     ) {
       problems.push(`shot ${i} is not { name, path, open, png }`);
       return;

@@ -10,9 +10,7 @@ const shot = (at: number, hash: string = `h${at}`): Shot => ({ file: `f${at}.png
 describe('timeline', () => {
   it('cuts a stall by the usual 15 frames a second when no frame is given', () => {
     // 140 ms is over two frames of 66.7; the one tick says the page was moving.
-    expect(
-      timeline([shot(0), shot(140)], 210, undefined, { ticks: [{ t: 70, moving: true }] }),
-    ).toEqual([
+    expect(timeline([shot(0), shot(140)], 210, undefined, { ticks: [{ t: 70, moving: true }] })).toEqual([
       { file: 'f0.png', ms: 70 },
       { file: 'f140.png', ms: 70 },
     ]);
@@ -87,10 +85,10 @@ describe('jpegSize', () => {
   it('takes SOF15 for a header, but not DHT, JPG, DAC or a marker before SOF0', () => {
     expect(jpegSize(jpeg(0xff, 0xcf, ...SOF.slice(2)))).toEqual({ width: 32, height: 16 });
     for (const marker of [0xc4, 0xc8, 0xcc, 0x02]) {
-      expect(
-        jpegSize(jpeg(0xff, marker, 0x00, 0x04, 0xaa, 0xbb, ...SOF)),
-        marker.toString(16),
-      ).toEqual({ width: 32, height: 16 });
+      expect(jpegSize(jpeg(0xff, marker, 0x00, 0x04, 0xaa, 0xbb, ...SOF)), marker.toString(16)).toEqual({
+        width: 32,
+        height: 16,
+      });
     }
   });
 
@@ -102,11 +100,7 @@ describe('jpegSize', () => {
 describe('cropFilter', () => {
   it('cuts a clip that runs past the frame back to its edge', () => {
     expect(
-      cropFilter(
-        { x: 60, y: 60, width: 60, height: 60 },
-        { width: 150, height: 150 },
-        { width: 100, height: 100 },
-      ),
+      cropFilter({ x: 60, y: 60, width: 60, height: 60 }, { width: 150, height: 150 }, { width: 100, height: 100 }),
     ).toBe('crop=60:60:90:90');
   });
 });
@@ -134,9 +128,7 @@ describe('restsOutside', () => {
   });
 
   it('counts a rest of exactly the least that matters', () => {
-    expect(restsOutside([{ x: 0, y: 0, t: 0 }], clip, 0, 500)).toEqual([
-      { x: 0, y: 0, at: 0, ms: 500 },
-    ]);
+    expect(restsOutside([{ x: 0, y: 0, t: 0 }], clip, 0, 500)).toEqual([{ x: 0, y: 0, at: 0, ms: 500 }]);
     expect(restsOutside([{ x: 0, y: 0, t: 0 }], clip, 0, 499)).toEqual([]);
   });
 });

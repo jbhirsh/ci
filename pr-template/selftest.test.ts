@@ -5,10 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { writeFiles } from '../review/testApp.ts';
 import { cli, selftest } from './selftest.ts';
 
-const master = readFileSync(
-  new URL('../.github/pull_request_template.md', import.meta.url),
-  'utf8',
-);
+const master = readFileSync(new URL('../.github/pull_request_template.md', import.meta.url), 'utf8');
 
 const app = (files: Record<string, string>) => {
   const root = mkdtempSync(path.join(tmpdir(), 'app-'));
@@ -29,9 +26,7 @@ describe('selftest', () => {
   });
 
   it('fails without visual review, without a template, and with a box', () => {
-    expect(() => selftest(app({ '.github/ci.json': ci({}), [TEMPLATE]: master }))).toThrow(
-      /needs visual review/,
-    );
+    expect(() => selftest(app({ '.github/ci.json': ci({}), [TEMPLATE]: master }))).toThrow(/needs visual review/);
     const withReview = { 'visual-review': review };
     expect(() => selftest(app({ '.github/ci.json': ci(withReview) }))).toThrow(/is missing/);
     expect(() =>

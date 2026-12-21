@@ -47,9 +47,6 @@ export function matchesAny(file: string, globs: string[]) {
 /**
  * The files that match `include` and not `exclude`, in order.
  */
-export function pick(
-  files: string[],
-  { include, exclude }: { include: string[]; exclude: string[] },
-): string[] {
+export function pick(files: string[], { include, exclude }: { include: string[]; exclude: string[] }): string[] {
   return files.filter((file) => matchesAny(file, include) && !matchesAny(file, exclude));
 }

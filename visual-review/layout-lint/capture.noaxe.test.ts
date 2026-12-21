@@ -18,8 +18,7 @@ describe('capture without axe-core in the app', () => {
       mouse: { move: async () => undefined },
       evaluate: async () => ({ width: 1, height: 1, items: [] }),
     } as unknown as Page;
-    const open = async () =>
-      ({ newPage: async () => page, close: async () => undefined }) as unknown as Browser;
+    const open = async () => ({ newPage: async () => page, close: async () => undefined }) as unknown as Browser;
     await expect(capture('http://x/', [], 40, 40, open)).rejects.toThrow(
       "the app has no axe-core: add it as a devDependency (ci#317's axe scan)",
     );

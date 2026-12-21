@@ -59,10 +59,7 @@ describe('readPng reads with its own reader', () => {
     const noEnd = png.subarray(0, iend);
     expect(readPng(noEnd)).not.toBe(FALLBACK);
     // a stray IDAT after IEND is not part of the picture
-    const stray = Buffer.concat([
-      png,
-      Buffer.from([0, 0, 0, 3, 73, 68, 65, 84, 1, 2, 3, 0, 0, 0, 0]),
-    ]);
+    const stray = Buffer.concat([png, Buffer.from([0, 0, 0, 3, 73, 68, 65, 84, 1, 2, 3, 0, 0, 0, 0])]);
     expect(readPng(stray)).not.toBe(FALLBACK);
   });
 
@@ -124,11 +121,7 @@ describe('readPng hands anything else to the fallback', () => {
     c.writeUInt32BE(z.length, 0);
     c.write('IDAT', 4, 'latin1');
     z.copy(c, 8);
-    const bad = Buffer.concat([
-      good.subarray(0, idat[0]),
-      c,
-      good.subarray(idat[0] + 12 + idat[2]),
-    ]);
+    const bad = Buffer.concat([good.subarray(0, idat[0]), c, good.subarray(idat[0] + 12 + idat[2])]);
     expect(readPng(bad)).toBe(FALLBACK);
   });
 });

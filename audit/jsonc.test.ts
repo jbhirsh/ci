@@ -40,10 +40,7 @@ describe('parseJsonc', () => {
     expect(config.$schema).toBe('https://unpkg.com/knip@6/schema.json');
   });
 
-  it.each([['{'], ['{"a": 1,, }'], ['/* open'], ['"unterminated'], ['']])(
-    'throws a SyntaxError on %j',
-    (text) => {
-      expect(() => parseJsonc(text)).toThrow(SyntaxError);
-    },
-  );
+  it.each([['{'], ['{"a": 1,, }'], ['/* open'], ['"unterminated'], ['']])('throws a SyntaxError on %j', (text) => {
+    expect(() => parseJsonc(text)).toThrow(SyntaxError);
+  });
 });

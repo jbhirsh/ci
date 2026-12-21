@@ -1,20 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import {
-  bodyProblems,
-  holdsText,
-  maskFences,
-  renderedLines,
-  revisionRowProblems,
-  revisionsPair,
-} from './body.ts';
+import { bodyProblems, holdsText, maskFences, renderedLines, revisionRowProblems, revisionsPair } from './body.ts';
 
-const fixture = (name: string) =>
-  readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
-const master = readFileSync(
-  new URL('../.github/pull_request_template.md', import.meta.url),
-  'utf8',
-);
+const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
+const master = readFileSync(new URL('../.github/pull_request_template.md', import.meta.url), 'utf8');
 
 const GOOD = [
   '## Goal',
@@ -42,13 +31,10 @@ const GOOD = [
 
 describe('bodyProblems', () => {
   it('refuses the Requested by line and session or project links', () => {
-    const line =
-      '_Requested by **Jess** · [project thread](https://claude.ai/code/project/chan_x?thread=cmsg_y)_';
+    const line = '_Requested by **Jess** · [project thread](https://claude.ai/code/project/chan_x?thread=cmsg_y)_';
     expect(bodyProblems(`${line}\n${GOOD}`)).toHaveLength(2);
     expect(bodyProblems(`${GOOD}\nhttps://claude.ai/code/session_abc`)).toHaveLength(1);
-    expect(
-      bodyProblems(`<!-- claude-projects-attribution: {"github_login":"x"} -->\n${GOOD}`),
-    ).toEqual([]);
+    expect(bodyProblems(`<!-- claude-projects-attribution: {"github_login":"x"} -->\n${GOOD}`)).toEqual([]);
   });
   it('passes descriptions that tools have filled in, written from the template', () => {
     expect(bodyProblems(fixture('step-of-a-plan.md'))).toEqual([]);
@@ -66,17 +52,11 @@ describe('bodyProblems', () => {
   });
 
   it('says each missing heading, and takes Problem for Goal and Solution for Plan', () => {
-    expect(bodyProblems('')).toEqual([
-      'add the heading `## Goal` or `## Problem`',
-      'add the heading `## Changes`',
-    ]);
+    expect(bodyProblems('')).toEqual(['add the heading `## Goal` or `## Problem`', 'add the heading `## Changes`']);
     expect(bodyProblems(undefined)).toHaveLength(2);
     expect(
       bodyProblems(
-        GOOD.replace('## Goal', '## Problem\n\n**Example**\n').replace(
-          '## Changes',
-          '## Solution\n\nx\n\n## Changes',
-        ),
+        GOOD.replace('## Goal', '## Problem\n\n**Example**\n').replace('## Changes', '## Solution\n\nx\n\n## Changes'),
       ),
     ).toEqual([]);
   });
@@ -89,13 +69,9 @@ describe('bodyProblems', () => {
     expect(bodyProblems(GOOD.replace('## Changes', `## Plan\n\n${html}\n\n## Changes`))[0]).toMatch(
       /plan table's template row/,
     );
-    expect(
-      bodyProblems(GOOD.replace('## Changes', `## Plan\n\n${markdown}\n\n## Changes`))[0],
-    ).toMatch(/HTML table/);
+    expect(bodyProblems(GOOD.replace('## Changes', `## Plan\n\n${markdown}\n\n## Changes`))[0]).toMatch(/HTML table/);
     const filled = html.replace('<b></b>', '<b>The thing</b>');
-    expect(bodyProblems(GOOD.replace('## Changes', `## Plan\n\n${filled}\n\n## Changes`))).toEqual(
-      [],
-    );
+    expect(bodyProblems(GOOD.replace('## Changes', `## Plan\n\n${filled}\n\n## Changes`))).toEqual([]);
   });
 
   it('flags a heading twice and headings out of order', () => {
@@ -110,9 +86,7 @@ describe('bodyProblems', () => {
   });
 
   it('wants words under the goal and a numbered change under Changes', () => {
-    expect(bodyProblems(GOOD.replace('Make it work.\n\nCloses #1.', '<!-- later -->'))[0]).toMatch(
-      /write the goal/,
-    );
+    expect(bodyProblems(GOOD.replace('Make it work.\n\nCloses #1.', '<!-- later -->'))[0]).toMatch(/write the goal/);
     expect(bodyProblems(GOOD.replace('### 1. The change', '### The change'))[0]).toMatch(
       /add a change: an empty `<!-- pr-changes:change:1 -->`/,
     );
@@ -149,20 +123,15 @@ describe('bodyProblems', () => {
     const row = (n: string) => `<tr><td>${n}</td><td>x</td><td>y</td><td>next</td></tr>`;
     const mine =
       '<tbody><tr></tr><tr><td><b>2</b></td><td><b>this PR</b></td><td><b>y</b></td><td><b>👉 this PR</b></td></tr></tbody>';
-    const plan = (rows: string) =>
-      GOOD.replace('## Changes', `## Plan\n\n<table>\n${rows}\n</table>\n\n## Changes`);
+    const plan = (rows: string) => GOOD.replace('## Changes', `## Plan\n\n<table>\n${rows}\n</table>\n\n## Changes`);
     expect(bodyProblems(plan(`<tbody>${row('1')}</tbody>\n${mine}`))).toEqual([]);
     // Two steps in one body: GitHub shades every other row of it.
-    expect(bodyProblems(plan(`<tbody>${row('1')}${row('3')}</tbody>\n${mine}`))[0]).toMatch(
-      /own `<tbody>`/,
-    );
+    expect(bodyProblems(plan(`<tbody>${row('1')}${row('3')}</tbody>\n${mine}`))[0]).toMatch(/own `<tbody>`/);
     // No body marked as this PR's, or two.
     expect(bodyProblems(plan(`<tbody>${row('1')}</tbody>`))[0]).toMatch(/empty `<tr><\/tr>`/);
     expect(bodyProblems(plan(`${mine}\n${mine}`))[0]).toMatch(/empty `<tr><\/tr>`/);
     // Prose instead of a table.
-    expect(bodyProblems(GOOD.replace('## Changes', '## Plan\n\nSteps.\n\n## Changes'))[0]).toMatch(
-      /HTML table/,
-    );
+    expect(bodyProblems(GOOD.replace('## Changes', '## Plan\n\nSteps.\n\n## Changes'))[0]).toMatch(/HTML table/);
     // A bug fix's Solution is prose.
     const solved = GOOD.replace('## Goal', '## Problem\n\n**Example**\n').replace(
       '## Changes',
@@ -177,13 +146,9 @@ describe('bodyProblems', () => {
     expect(bodyProblems(GOOD.replace(link, filled))).toEqual([]);
     // The empty pair is where the tool writes it, not a commit.
     const empty = '<!-- pr-changes:change:1 -->\n<!-- /pr-changes:change:1 -->';
-    expect(bodyProblems(GOOD.replace(link, empty))[0]).toMatch(
-      /its `<!-- pr-changes:change:1 -->` pair is empty/,
-    );
+    expect(bodyProblems(GOOD.replace(link, empty))[0]).toMatch(/its `<!-- pr-changes:change:1 -->` pair is empty/);
     expect(
-      bodyProblems(
-        GOOD.replace(link, `<!-- pr-changes:change:1 -->\n \n<!-- /pr-changes:change:1 -->`),
-      ),
+      bodyProblems(GOOD.replace(link, `<!-- pr-changes:change:1 -->\n \n<!-- /pr-changes:change:1 -->`)),
     ).toHaveLength(1);
     // A pair of another change doesn't fill this one.
     const another = GOOD.replace(link, empty).replace(
@@ -205,9 +170,7 @@ describe('bodyProblems', () => {
     expect(bodyProblems(table('abcdef0'), head)).toEqual([]);
     expect(bodyProblems(table('2222222'), head)[0]).toMatch(/update Revisions.*abcdef0/);
     // Only the Head cell counts, not the sha in a later cell.
-    expect(bodyProblems(table('1111111').replace('1111111` →', 'abcdef0` →'), head)).toHaveLength(
-      1,
-    );
+    expect(bodyProblems(table('1111111').replace('1111111` →', 'abcdef0` →'), head)).toHaveLength(1);
     // Not a row quoted in a code block, and any case of the sha.
     const quoted = `\`\`\`\n| 1 (current) | x |\n\`\`\`\n${table('abcdef0')}`;
     expect(bodyProblems(quoted, head)).toEqual([]);
@@ -240,10 +203,7 @@ describe('bodyProblems', () => {
       `\`\`\`\n### 9. in a fence\n\`\`\`\n\n<!--\nnote\n-->\n## Checklist`,
     ).replace('Why.', `Why.\n\n### 2. Two\n\n${filled}`);
     expect(bodyProblems(body)).toEqual([]);
-    const stray = GOOD.replace(
-      link,
-      `\`a\n<!-- pr-changes:change:1 -->\n${link}\n<!-- /pr-changes:change:1 -->\nb\``,
-    );
+    const stray = GOOD.replace(link, `\`a\n<!-- pr-changes:change:1 -->\n${link}\n<!-- /pr-changes:change:1 -->\nb\``);
     expect(bodyProblems(stray)).toEqual([]);
     // A marker typed by hand is only text.
     expect(bodyProblems(GOOD.replace(link, '@@tool:pr-changes:change:1@@'))[0]).toMatch(/change 1/);
@@ -261,22 +221,13 @@ describe('bodyProblems', () => {
       expect(bodyProblems(under(gif('rules')))).toEqual([]);
       expect(bodyProblems(under('<!-- pr-gif:rules -->\n<!-- /pr-gif:rules -->'))).toEqual([]);
       expect(
-        bodyProblems(
-          under(
-            '<!-- describe:visual-review:home -->\ntable\n<!-- /describe:visual-review:home -->',
-          ),
-        ),
+        bodyProblems(under('<!-- describe:visual-review:home -->\ntable\n<!-- /describe:visual-review:home -->')),
       ).toEqual([]);
-      expect(
-        bodyProblems(under(gif('a')).replace('## Checklist', `${gif('b')}\n\n## Checklist`)),
-      ).toEqual([]);
+      expect(bodyProblems(under(gif('a')).replace('## Checklist', `${gif('b')}\n\n## Checklist`))).toEqual([]);
     });
 
     it('wants a block under a change, not at the top of Changes or the very end, and says how to move it', () => {
-      for (const body of [
-        atEnd(gif('rules')),
-        GOOD.replace('### 1.', `${gif('rules')}\n\n### 1.`),
-      ]) {
+      for (const body of [atEnd(gif('rules')), GOOD.replace('### 1.', `${gif('rules')}\n\n### 1.`)]) {
         const found = bodyProblems(body);
         expect(found).toHaveLength(1);
         expect(found[0]).toMatch(/put the GIF block `pr-gif:rules` under the change it belongs to/);
@@ -301,9 +252,7 @@ describe('bodyProblems', () => {
         '**Not updated for `abc1234`: recording failed ([run](https://x)).** Recorded automatically at `abc1234`.',
       );
       expect(bodyProblems(under(stale))[0]).toMatch(/marked "Not updated".*Re-run PR GIFs/);
-      expect(
-        bodyProblems(under(gif('rules', 'Recorded.\n\nNot updated for `abc1234`: x'))),
-      ).toEqual([]);
+      expect(bodyProblems(under(gif('rules', 'Recorded.\n\nNot updated for `abc1234`: x')))).toEqual([]);
     });
 
     it('flags one marker pair twice, but not a lone unpaired marker', () => {
@@ -315,11 +264,9 @@ describe('bodyProblems', () => {
     });
 
     it("leaves visual review's own block, a block in code or a comment, and CRLF alone", () => {
-      expect(
-        bodyProblems(
-          atEnd('<!-- describe:visual-review -->\ntable\n<!-- /describe:visual-review -->'),
-        ),
-      ).toEqual([]);
+      expect(bodyProblems(atEnd('<!-- describe:visual-review -->\ntable\n<!-- /describe:visual-review -->'))).toEqual(
+        [],
+      );
       expect(bodyProblems(atEnd(`\`\`\`\n${gif('rules')}\n\`\`\``))).toEqual([]);
       expect(bodyProblems(atEnd(`<!--\n${gif('rules')}\n-->`))).toEqual([]);
       expect(bodyProblems(under(gif('rules')).replace(/\n/g, '\r\n'))).toEqual([]);
@@ -336,9 +283,7 @@ describe('bodyProblems', () => {
   });
 
   it('flags the "No visible UI change" box', () => {
-    expect(bodyProblems(`${GOOD}\n\n- [x] No visible UI change`).join()).toMatch(
-      /No visible UI change/,
-    );
+    expect(bodyProblems(`${GOOD}\n\n- [x] No visible UI change`).join()).toMatch(/No visible UI change/);
   });
 
   it("reads what a reader sees, not code, comments or tools' blocks", () => {
@@ -346,9 +291,7 @@ describe('bodyProblems', () => {
     expect(bodyProblems(noChanges)).toEqual(['add the heading `## Changes`']);
     expect(bodyProblems(GOOD.replace('## Changes', '<!-- ## Changes -->'))).toHaveLength(1);
     const block = '<!-- pr-changes:revisions -->\n## Changes\n<!-- /pr-changes:revisions -->';
-    expect(bodyProblems(GOOD.replace('## Changes', block))).toEqual([
-      'add the heading `## Changes`',
-    ]);
+    expect(bodyProblems(GOOD.replace('## Changes', block))).toEqual(['add the heading `## Changes`']);
   });
 
   it('gives the same answer with Windows line endings, closing hashes and a trailing fingerprint', () => {
@@ -365,10 +308,10 @@ describe('renderedLines', () => {
   });
 
   it('reads code spans the way GitHub does: within a paragraph, by equal runs, a lone backtick is text', () => {
-    const body = GOOD.replace(
-      'Make it work.',
-      'Press the ` key, and escape a `` ` `` in names.',
-    ).replace('- [x] done', '- [x] ran `npm test`');
+    const body = GOOD.replace('Make it work.', 'Press the ` key, and escape a `` ` `` in names.').replace(
+      '- [x] done',
+      '- [x] ran `npm test`',
+    );
     expect(bodyProblems(body)).toEqual([]);
     const fenced = GOOD.replace('Why.', '````md\n```js\nx\n```\n````\n\nthen `code`.');
     expect(bodyProblems(fenced)).toEqual([]);
@@ -428,14 +371,11 @@ describe("the template's Example", () => {
 
 describe("bodyProblems: Revisions' current revision, in its details block and every shape before", () => {
   const base = GOOD.slice(0, GOOD.indexOf('## Revisions')).trimEnd();
-  const link = (sha: string) =>
-    `[\`${sha.slice(0, 7)}\`](https://github.com/o/r/commit/${sha.padEnd(40, '0')})`;
+  const link = (sha: string) => `[\`${sha.slice(0, 7)}\`](https://github.com/o/r/commit/${sha.padEnd(40, '0')})`;
   const wrap = (table: string) =>
     `${base}\n\n<!-- pr-changes:revisions -->\n## Revisions\n\n${table}\n<!-- /pr-changes:revisions -->\n`;
-  const fresh = (...lines: string[]) =>
-    ['| What changed | Why |', '| --- | --- |', ...lines].join('\n');
-  const revisions = (body: string, head: string) =>
-    bodyProblems(body, head).filter((p) => /Revisions/.test(p));
+  const fresh = (...lines: string[]) => ['| What changed | Why |', '| --- | --- |', ...lines].join('\n');
+  const revisions = (body: string, head: string) => bodyProblems(body, head).filter((p) => /Revisions/.test(p));
   const html = (sha: string, repo = 'o/r') =>
     `<a href="https://github.com/${repo}/commit/${sha.padEnd(40, '0')}"><code>${sha.slice(0, 7)}</code></a>`;
   const htmlTable = (...rows: string[]) =>
@@ -451,14 +391,10 @@ describe("bodyProblems: Revisions' current revision, in its details block and ev
     `<details open>\n<summary>${lead}</summary>\n\n| What changed | Why |\n| --- | --- |\n${rows}\n\n</details>`;
   const tables = {
     'the details block, the head bold with a pointer': [
-      summaryOf(
-        `<b>👉 ${html('abcdef0')}</b> (current) · compare · rewritten from <code>1111111</code>`,
-      ),
+      summaryOf(`<b>👉 ${html('abcdef0')}</b> (current) · compare · rewritten from <code>1111111</code>`),
       summaryOf(html('1111111')).replace('<details open>', '<details>'),
     ].join('\n\n'),
-    'a details block an author took the pointer and the bold off': summaryOf(
-      `${html('abcdef0')} (current)`,
-    ),
+    'a details block an author took the pointer and the bold off': summaryOf(`${html('abcdef0')} (current)`),
     'a details block with the summary on the details line': `<details open><summary><b>${html('abcdef0')}</b> (current)</summary>\n\n| What changed | Why |\n| --- | --- |\n| a | b |\n\n</details>`,
     'the HTML table, the current row bold with a pointer': htmlTable(
       `<tr><td><b>👉 ${html('abcdef0')}</b> (current)</td><td>y</td></tr>`,
@@ -474,9 +410,7 @@ describe("bodyProblems: Revisions' current revision, in its details block and ev
       `| **👉 ${link('abcdef0')}** (current)<br>**w** | y |`,
       `| ${link('1111111')}<br>old | |`,
     ),
-    'a current row an author took the pointer off': fresh(
-      `| **${link('abcdef0')}** (current)<br>w | y |`,
-    ),
+    'a current row an author took the pointer off': fresh(`| **${link('abcdef0')}** (current)<br>w | y |`),
     'a current row an author made plain': fresh(`| ${link('abcdef0')} (current)<br>w | y |`),
     'the old four-column table': [
       '| Rev | Head | What changed | Why |',
@@ -486,14 +420,11 @@ describe("bodyProblems: Revisions' current revision, in its details block and ev
     ].join('\n'),
   };
 
-  it.each(Object.entries(tables))(
-    'passes %s for its head, and fails it for another',
-    (_name, table) => {
-      expect(revisions(wrap(table), 'abcdef0123')).toEqual([]);
-      const [problem] = revisions(wrap(table), '2222222333');
-      expect(problem).toMatch(/names another commit than this PR's head, `2222222`/);
-    },
-  );
+  it.each(Object.entries(tables))('passes %s for its head, and fails it for another', (_name, table) => {
+    expect(revisions(wrap(table), 'abcdef0123')).toEqual([]);
+    const [problem] = revisions(wrap(table), '2222222333');
+    expect(problem).toMatch(/names another commit than this PR's head, `2222222`/);
+  });
 
   it('reads only the summary of a details block, never the table an author wrote under it', () => {
     const rows = [
@@ -505,9 +436,7 @@ describe("bodyProblems: Revisions' current revision, in its details block and ev
     const body = wrap(summaryOf(`<b>👉 ${html('abcdef0')}</b> (current)`, rows));
     expect(revisions(body, 'abcdef0123')).toEqual([]);
     // Another head: the summary's, not a row's, is the one named.
-    expect(revisions(body, '2222222333')[0]).toMatch(
-      /names another commit than this PR's head, `2222222`/,
-    );
+    expect(revisions(body, '2222222333')[0]).toMatch(/names another commit than this PR's head, `2222222`/);
     // With no current summary, a row that says (current) in a table is no current revision.
     const plain = wrap(summaryOf(html('abcdef0'), rows));
     expect(revisions(plain, '2222222333')).toEqual([]);
@@ -542,15 +471,10 @@ describe("bodyProblems: Revisions' current revision, in its details block and ev
     const old = (head: string) =>
       fresh(`| 2 (current) | ${link(head)} | w | y |`, `| 1 | ${link('1111111')} | Opened | |`);
     // An author's own <details> that is never closed, ahead of the old table.
-    expect(
-      revisions(
-        wrap(`<details>\n<summary>my notes</summary>\n\n${old('bbbbbbb')}`),
-        '2222222333',
-      )[0],
-    ).toMatch(/names another commit/);
-    expect(revisions(wrap(`<details open>\n${old('bbbbbbb')}`), '2222222333')[0]).toMatch(
+    expect(revisions(wrap(`<details>\n<summary>my notes</summary>\n\n${old('bbbbbbb')}`), '2222222333')[0]).toMatch(
       /names another commit/,
     );
+    expect(revisions(wrap(`<details open>\n${old('bbbbbbb')}`), '2222222333')[0]).toMatch(/names another commit/);
     // The table in a block the author wrapped in their own details (a summary that is no head link).
     const wrapped = `<details>\n<summary>Revisions</summary>\n\n${old('bbbbbbb')}\n\n</details>`;
     expect(revisions(wrap(wrapped), '2222222333')[0]).toMatch(/names another commit/);
@@ -590,45 +514,29 @@ describe("bodyProblems: Revisions' current revision, in its details block and ev
 
   it.each([
     ['a link that is no commit', `<a href="https://elsewhere.example/x"><code>abcdef0</code></a>`],
-    [
-      'another host',
-      `<a href="https://example.com/o/r/commit/${'a'.repeat(40)}"><code>aaaaaaa</code></a>`,
-    ],
+    ['another host', `<a href="https://example.com/o/r/commit/${'a'.repeat(40)}"><code>aaaaaaa</code></a>`],
     [
       'a sha that is not the one shown',
       `<a href="https://github.com/o/r/commit/${'1'.repeat(40)}"><code>abcdef0</code></a>`,
     ],
-    [
-      'a short sha in the link',
-      `<a href="https://github.com/o/r/commit/abcdef0"><code>abcdef0</code></a>`,
-    ],
+    ['a short sha in the link', `<a href="https://github.com/o/r/commit/abcdef0"><code>abcdef0</code></a>`],
   ])('does not read an HTML cell with %s as a current row', (_name, a) => {
-    expect(
-      revisions(wrap(htmlTable(`<tr><td>${a} (current)</td><td>y</td></tr>`)), '2222222333'),
-    ).toEqual([]);
-    expect(
-      revisions(
-        wrap(htmlTable(`<tr><td><b>👉 ${a}</b> (current)</td><td>y</td></tr>`)),
-        '2222222333',
-      ),
-    ).toEqual([]);
+    expect(revisions(wrap(htmlTable(`<tr><td>${a} (current)</td><td>y</td></tr>`)), '2222222333')).toEqual([]);
+    expect(revisions(wrap(htmlTable(`<tr><td><b>👉 ${a}</b> (current)</td><td>y</td></tr>`)), '2222222333')).toEqual(
+      [],
+    );
   });
 
   it('does not read (current) after text in the cell, or a row that is no row, as the current row', () => {
     const cell = (c: string) => wrap(htmlTable(`<tr><td>${c}</td></tr>`));
     expect(revisions(cell(`see ${html('abcdef0')} (current)`), '2222222333')).toEqual([]);
     expect(revisions(cell(`${html('abcdef0')} now`), '2222222333')).toEqual([]);
-    expect(
-      revisions(wrap(`text <tr><td>${html('abcdef0')} (current)</td></tr>`), '2222222333'),
-    ).toEqual([]);
+    expect(revisions(wrap(`text <tr><td>${html('abcdef0')} (current)</td></tr>`), '2222222333')).toEqual([]);
   });
 
   it('reads the current row, not an older row that says (current) in its text', () => {
     const body = wrap(
-      fresh(
-        `| **👉 ${link('abcdef0')}** (current)<br>**w** | y |`,
-        `| ${link('1111111')}<br>fix (current) thing | |`,
-      ),
+      fresh(`| **👉 ${link('abcdef0')}** (current)<br>**w** | y |`, `| ${link('1111111')}<br>fix (current) thing | |`),
     );
     expect(revisions(body, 'abcdef0123')).toEqual([]);
     const plainOnly = wrap(fresh(`| ${link('1111111')}<br>fix (current) thing | |`));
@@ -663,9 +571,7 @@ describe("bodyProblems: Revisions' marker pair, once a push has moved the head",
   const withPair = `${base}\n\n${START}\n${END}\n`;
   const withTable = `${base}\n\n${START}\n## Revisions\n\n| Rev | Head | What changed | Why |\n| --- | --- | --- | --- |\n${row}\n${END}\n`;
   const revisions = (body: string, event: { pushed?: boolean }) =>
-    bodyProblems(body, head, event).filter((p) =>
-      /pr-changes:revisions|Revisions:|update Revisions/.test(p),
-    );
+    bodyProblems(body, head, event).filter((p) => /pr-changes:revisions|Revisions:|update Revisions/.test(p));
 
   it('asks for the pair after a push, and says how to fix it', () => {
     const [problem] = revisions(base, { pushed: true });
@@ -681,11 +587,7 @@ describe("bodyProblems: Revisions' marker pair, once a push has moved the head",
 
   it('wants one clean pair, in order, each marker alone on its line and outside code', () => {
     expect(revisions(withPair, { pushed: true })[0]).toMatch(/no current row/);
-    for (const torn of [
-      `${base}\n${START}\n`,
-      `${base}\n${END}\n${START}\n`,
-      `${withPair}\n${START}\n${END}\n`,
-    ]) {
+    for (const torn of [`${base}\n${START}\n`, `${base}\n${END}\n${START}\n`, `${withPair}\n${START}\n${END}\n`]) {
       expect(revisions(torn, { pushed: true })[0]).toMatch(/exactly one/);
     }
     const fenced = `${base}\n\n\`\`\`\n${START}\n${END}\n\`\`\`\n`;
@@ -743,33 +645,25 @@ describe('revisionsPair and maskFences, with backslashes in the description', ()
 });
 
 describe('bodyProblems for changes the tool titles (no numbered heading)', () => {
-  const pair = (n: number, inner = '') =>
-    `<!-- pr-changes:change:${n} -->\n${inner}<!-- /pr-changes:change:${n} -->`;
-  const title = (n: number) =>
-    `**${n}. Do a thing** [\`abc1234\`](https://github.com/o/r/commit/abc1234)\n`;
+  const pair = (n: number, inner = '') => `<!-- pr-changes:change:${n} -->\n${inner}<!-- /pr-changes:change:${n} -->`;
+  const title = (n: number) => `**${n}. Do a thing** [\`abc1234\`](https://github.com/o/r/commit/abc1234)\n`;
   const withChanges = (changes: string) =>
     GOOD.replace(/### 1\. The change[\s\S]*?\n\n## Checklist/, () => `${changes}\n\n## Checklist`);
 
   it('passes a change that is a filled pair with its why under it', () => {
     expect(bodyProblems(withChanges(`${pair(1, title(1))}\n\n- Why.\n`))).toEqual([]);
-    expect(
-      bodyProblems(withChanges(`${pair(1, title(1))}\n\n- One.\n\n${pair(2, title(2))}\n\n- Two.`)),
-    ).toEqual([]);
+    expect(bodyProblems(withChanges(`${pair(1, title(1))}\n\n- One.\n\n${pair(2, title(2))}\n\n- Two.`))).toEqual([]);
   });
 
   it('says which change has its pair still empty', () => {
-    expect(
-      bodyProblems(withChanges(`${pair(1, title(1))}\n\n- One.\n\n${pair(2)}\n\n- Two.`)),
-    ).toEqual([
+    expect(bodyProblems(withChanges(`${pair(1, title(1))}\n\n- One.\n\n${pair(2)}\n\n- Two.`))).toEqual([
       'under change 2, its `<!-- pr-changes:change:2 -->` pair is empty: the changes tool fills it with the commit and files on the next push, or link the commit yourself',
     ]);
   });
 
   it('asks for a change when there is none, and for the pair to be a pair', () => {
     expect(bodyProblems(withChanges('- Only a why.'))[0]).toMatch(/add a change: an empty/);
-    expect(bodyProblems(withChanges('<!-- pr-changes:change:1 -->\n- torn'))[0]).toMatch(
-      /add a change: an empty/,
-    );
+    expect(bodyProblems(withChanges('<!-- pr-changes:change:1 -->\n- torn'))[0]).toMatch(/add a change: an empty/);
   });
 
   it('still passes a description with numbered headings, each with its pair filled the old way', () => {
@@ -798,21 +692,14 @@ describe('bodyProblems for changes the tool titles (no numbered heading)', () =>
     expect(bodyProblems(withChanges(pair(1, title(1))))).toEqual([
       'under change 1, write why: bullets (or numbered steps) under its `<!-- pr-changes:change:1 -->` pair, since the changes tool writes only the title, the commit and the files',
     ]);
-    expect(
-      bodyProblems(withChanges(`${pair(1, title(1))}\n\n- One.\n\n${pair(2, title(2))}\n\n`)),
-    ).toHaveLength(1);
+    expect(bodyProblems(withChanges(`${pair(1, title(1))}\n\n- One.\n\n${pair(2, title(2))}\n\n`))).toHaveLength(1);
     // A GIF or a screen under a pair is not a why.
     const gif = '<!-- pr-gif:swipe -->\n<!-- /pr-gif:swipe -->';
     expect(bodyProblems(withChanges(`${pair(1, title(1))}\n\n${gif}`))[0]).toMatch(/write why/);
   });
 
   it('catches the sample line indented, numbered or plain, and a heading-style change needs no why under its pair', () => {
-    for (const sample of [
-      'Why this change.',
-      '  - Why this change.',
-      '1. Why this change.',
-      '* Why this change.',
-    ]) {
+    for (const sample of ['Why this change.', '  - Why this change.', '1. Why this change.', '* Why this change.']) {
       expect(bodyProblems(withChanges(`${pair(1, title(1))}\n\n${sample}\n`))[0]).toMatch(
         /replace the template's sample change/,
       );
@@ -821,9 +708,7 @@ describe('bodyProblems for changes the tool titles (no numbered heading)', () =>
   });
 
   it('is not fooled by a numbered sub-heading in the why: the empty pair after it is still named', () => {
-    const body = withChanges(
-      `${pair(1, title(1))}\n\n- One.\n\n### 1. Steps\n\n- first\n\n${pair(2)}\n\n- Two.`,
-    );
+    const body = withChanges(`${pair(1, title(1))}\n\n- One.\n\n### 1. Steps\n\n- first\n\n${pair(2)}\n\n- Two.`);
     expect(bodyProblems(body)).toEqual([
       'under change 2, its `<!-- pr-changes:change:2 -->` pair is empty: the changes tool fills it with the commit and files on the next push, or link the commit yourself',
     ]);
@@ -836,8 +721,7 @@ describe('bodyProblems for changes the tool titles (no numbered heading)', () =>
   });
 
   it('wants the pairs numbered 1, 2, 3 in order when no heading carries the numbers', () => {
-    const numbered = (ns: number[]) =>
-      withChanges(ns.map((n) => `${pair(n, title(n))}\n\n- Why.`).join('\n\n'));
+    const numbered = (ns: number[]) => withChanges(ns.map((n) => `${pair(n, title(n))}\n\n- Why.`).join('\n\n'));
     expect(bodyProblems(numbered([1, 2, 3]))).toEqual([]);
     for (const ns of [[2, 1], [1, 3], [1, 1], [2]]) {
       const found = bodyProblems(numbered(ns));
@@ -859,8 +743,7 @@ describe("bodyProblems: the current revision's rows (ci#140)", () => {
   const base = GOOD.slice(0, GOOD.indexOf('## Revisions')).trimEnd();
   const HEAD = 'abcdef0'.padEnd(40, '1');
   const OLD = '1111111'.padEnd(40, '0');
-  const html = (sha: string) =>
-    `<a href="https://github.com/o/r/commit/${sha}"><code>${sha.slice(0, 7)}</code></a>`;
+  const html = (sha: string) => `<a href="https://github.com/o/r/commit/${sha}"><code>${sha.slice(0, 7)}</code></a>`;
   /** A revision as the tool writes it: the current one bold, its table's rows as given. */
   const block = (sha: string, rows: string[], current = true) =>
     [
@@ -877,14 +760,12 @@ describe("bodyProblems: the current revision's rows (ci#140)", () => {
     ].join('\n');
   const wrap = (inner: string) =>
     `${base}\n\n<!-- pr-changes:revisions -->\n## Revisions\n\n${inner}\n<!-- /pr-changes:revisions -->\n`;
-  const revisions = (body: string, head = HEAD) =>
-    bodyProblems(body, head).filter((p) => /Revisions/.test(p));
+  const revisions = (body: string, head = HEAD) => bodyProblems(body, head).filter((p) => /Revisions/.test(p));
   const NONE =
     "fill Revisions' current revision, `abcdef0`: its table has no row with both cells filled. In the description, write one row for each change this push made, both cells in plain words, such as `| The cap fails closed | It's the only paid API |` (each row opens with `|`; write a pipe in a cell as `\\|`). Do it once this push's `PR changes` run has ended: a run still going can write an older copy over your edit";
   const HALF = (n: number) =>
     `fill both cells of every row in Revisions' current revision, \`abcdef0\`: ${n === 1 ? '1 row has' : `${n} rows have`} an empty What changed or Why`;
-  const rowsOf = (...rows: string[]) =>
-    revisions(wrap(`${block(HEAD, rows)}\n\n${block(OLD, ['|  |  |'], false)}`));
+  const rowsOf = (...rows: string[]) => revisions(wrap(`${block(HEAD, rows)}\n\n${block(OLD, ['|  |  |'], false)}`));
 
   it.each([
     ['the placeholder', ['|  |  |'], [NONE]],
@@ -907,11 +788,7 @@ describe("bodyProblems: the current revision's rows (ci#140)", () => {
     ['a one-cell row', ['| The cap |'], [NONE]],
     ['a row with no closing pipe', ['| The cap | Paid'], []],
     ['a third cell, which GitHub does not show', ['| The cap | | Paid |'], [NONE]],
-    [
-      "a `</details>` in a row's code span",
-      ['| Close it with `</details>` | GitHub needs it |'],
-      [],
-    ],
+    ["a `</details>` in a row's code span", ['| Close it with `</details>` | GitHub needs it |'], []],
     ['the header in another case, which is the frame', ['| what changed | why |'], [NONE]],
     ['an entity for a letter, an autolink, an image', ['| &#65; | <https://x.example> |'], [NONE]],
     ['a tag or an entity in a code span, which shows as text', ['| `<summary>` | `&nbsp;` |'], []],
@@ -930,9 +807,7 @@ describe("bodyProblems: the current revision's rows (ci#140)", () => {
   it('reads the current revision wherever it stands: after an older one, or after an author block', () => {
     const older = block(OLD, ['| Opened | For the goal, in a long row of words |'], false);
     expect(revisions(wrap(`${older}\n\n${block(HEAD, ['|  |  |'])}`))).toEqual([NONE]);
-    expect(
-      revisions(wrap(`${block(OLD, ['|  |  |'], false)}\n\n${block(HEAD, ['| a | b |'])}`)),
-    ).toEqual([]);
+    expect(revisions(wrap(`${block(OLD, ['|  |  |'], false)}\n\n${block(HEAD, ['| a | b |'])}`))).toEqual([]);
     const mine = '<details>\n<summary>My notes</summary>\n\n| Notes | Here |\n\n</details>';
     expect(revisions(wrap(`${mine}\n\n${block(HEAD, ['|  |  |'])}`))).toEqual([NONE]);
   });
@@ -949,9 +824,7 @@ describe("bodyProblems: the current revision's rows (ci#140)", () => {
 
   it("stops at the next revision's block when the current one isn't closed", () => {
     const open = block(HEAD, ['|  |  |']).replace(/\n<\/details>$/, '');
-    expect(revisions(wrap(`${open}\n\n${block(OLD, ['| Opened | Goal |'], false)}`))).toEqual([
-      NONE,
-    ]);
+    expect(revisions(wrap(`${open}\n\n${block(OLD, ['| Opened | Goal |'], false)}`))).toEqual([NONE]);
   });
 
   it('does not read a row in an HTML comment block, which a reader does not see', () => {
@@ -1005,9 +878,7 @@ describe("bodyProblems: the current revision's rows (ci#140)", () => {
     expect(stale[0]).toMatch(/names another commit than this PR's head, `abcdef0`/);
     expect(revisions(base)).toEqual([]);
     // With no head given, nothing is read.
-    expect(bodyProblems(wrap(block(HEAD, ['|  |  |']))).filter((p) => /Revisions/.test(p))).toEqual(
-      [],
-    );
+    expect(bodyProblems(wrap(block(HEAD, ['|  |  |']))).filter((p) => /Revisions/.test(p))).toEqual([]);
   });
 
   it('does not judge the shapes from before the details blocks', () => {
@@ -1023,9 +894,7 @@ describe("bodyProblems: the current revision's rows (ci#140)", () => {
 
   it('says the sha, what to write and when, on a push as on an edit', () => {
     const body = wrap(block(HEAD, ['|  |  |']));
-    expect(bodyProblems(body, HEAD, { pushed: true }).filter((p) => /Revisions/.test(p))).toEqual([
-      NONE,
-    ]);
+    expect(bodyProblems(body, HEAD, { pushed: true }).filter((p) => /Revisions/.test(p))).toEqual([NONE]);
   });
 });
 
@@ -1046,9 +915,7 @@ describe("bodyProblems: a current revision's table frame", () => {
   });
 
   it('passes rows under the header and the rule', () => {
-    expect(
-      frameProblems('| What changed | Why |\n| --- | --- |\n| a change | its reason |'),
-    ).toEqual([]);
+    expect(frameProblems('| What changed | Why |\n| --- | --- |\n| a change | its reason |')).toEqual([]);
   });
 });
 

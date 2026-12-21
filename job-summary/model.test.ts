@@ -39,14 +39,12 @@ describe('parts', () => {
       block: 'render › links',
       title: 'the report',
     });
-    expect(parts(tc({ name: 'home.spec.ts › filters by players', suite: 'home.spec.ts' }))).toEqual(
-      {
-        folder: '',
-        file: 'home.spec.ts',
-        block: '',
-        title: 'filters by players',
-      },
-    );
+    expect(parts(tc({ name: 'home.spec.ts › filters by players', suite: 'home.spec.ts' }))).toEqual({
+      folder: '',
+      file: 'home.spec.ts',
+      block: '',
+      title: 'filters by players',
+    });
   });
 
   it("keeps a flow's name whole, and a suite that failed as a whole as its own title", () => {
@@ -68,12 +66,7 @@ describe('parts', () => {
 /**
  * An earlier run.
  */
-const pastRun = (
-  id: number,
-  conclusion: string,
-  tests: PastRun['tests'],
-  seconds: number | null = null,
-): PastRun => ({
+const pastRun = (id: number, conclusion: string, tests: PastRun['tests'], seconds: number | null = null): PastRun => ({
   run: {
     id,
     run_number: id,
@@ -140,10 +133,7 @@ const input = (over: Partial<Input> = {}): Input => ({
     pastRun(0, 'success', [{ name: 'a/x.test.mjs › reads it', seconds: 1.1, result: 'passed' }]),
   ],
   located: new Map([
-    [
-      'a/x.test.mjs › reads it',
-      { path: 'a/x.test.mjs', line: 2, code: [[2, "it('reads it')", true]] },
-    ],
+    ['a/x.test.mjs › reads it', { path: 'a/x.test.mjs', line: 2, code: [[2, "it('reads it')", true]] }],
   ]),
   changed: [null, null, null, new Set(['a/x.test.mjs']), null],
   reportOf: (id) => `https://pages/runs/${id}/check/`,
@@ -319,9 +309,7 @@ describe('noteworthy', () => {
 
 describe('buildModel, on one commit', () => {
   it('calls a test flaky that passed and failed on the same commit', () => {
-    const earlier = pastRun(4, 'failure', [
-      { name: 'a/x.test.mjs › reads it', seconds: 1, result: 'passed' },
-    ]);
+    const earlier = pastRun(4, 'failure', [{ name: 'a/x.test.mjs › reads it', seconds: 1, result: 'passed' }]);
     const m = buildModel(
       input({
         past: [{ ...earlier, run: { ...earlier.run, head_sha: 'sha9' } }],

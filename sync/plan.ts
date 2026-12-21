@@ -73,8 +73,7 @@ export function lineDiff(before: string, after: string): { removed: string[]; ad
   const lengths = Array.from({ length: x.length + 1 }, () => new Uint32Array(y.length + 1));
   for (let i = x.length - 1; i >= 0; i--) {
     for (let j = y.length - 1; j >= 0; j--) {
-      lengths[i][j] =
-        x[i] === y[j] ? lengths[i + 1][j + 1] + 1 : Math.max(lengths[i + 1][j], lengths[i][j + 1]);
+      lengths[i][j] = x[i] === y[j] ? lengths[i + 1][j + 1] + 1 : Math.max(lengths[i + 1][j], lengths[i][j + 1]);
     }
   }
   const removed: string[] = [];
@@ -154,8 +153,7 @@ export function changesFor(
         status: current === null ? 'added' : 'updated',
         bytes,
         stat: diffStat(before, after),
-        companions:
-          current === null ? file.companions.filter(({ key }) => !holds(settings, key)) : [],
+        companions: current === null ? file.companions.filter(({ key }) => !holds(settings, key)) : [],
       },
     ];
   });
@@ -172,8 +170,7 @@ const blob = (sha: string, file: string) => `https://github.com/${CI_REPO}/blob/
  */
 export function commitMessage(change: Change, ciSha: string): { subject: string; body: string } {
   const full = `Sync ${change.path} with ${CI_REPO}`;
-  const subject =
-    full.length <= MAX_SUBJECT ? full : `Sync ${change.path.split('/').at(-1)} with ${CI_REPO}`;
+  const subject = full.length <= MAX_SUBJECT ? full : `Sync ${change.path.split('/').at(-1)} with ${CI_REPO}`;
   const lines = [
     `${CI_REPO} holds the copy every app keeps in step (sync/manifest.json); this ` +
       `${change.status === 'added' ? 'adds it' : "brings this repo's copy to it"}, from ` +
@@ -208,23 +205,13 @@ const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '|': '&#124;', '\\': 
  * <code> with each special character as an entity holds any text.
  */
 export const codeCell = (text: string) =>
-  `<code>${text
-    .replace(/\s+/g, ' ')
-    .replace(/[&<>|\\]/g, (char) => ENTITIES[char as keyof typeof ENTITIES])}</code>`;
+  `<code>${text.replace(/\s+/g, ' ').replace(/[&<>|\\]/g, (char) => ENTITIES[char as keyof typeof ENTITIES])}</code>`;
 
 /**
  * The sync PR's description: what it changes, where each file comes from and
  * why a variant differs, in the shared template's headings.
  */
-export function prBody({
-  ciSha,
-  runUrl,
-  changes,
-}: {
-  ciSha: string;
-  runUrl?: string;
-  changes: Change[];
-}) {
+export function prBody({ ciSha, runUrl, changes }: { ciSha: string; runUrl?: string; changes: Change[] }) {
   const variants = changes.filter((change) => change.why);
   const companions = changes.flatMap((change) =>
     change.companions.map((companion) => ({ file: change.path, key: companion.key })),
@@ -251,10 +238,7 @@ export function prBody({
         `| +${change.stat.added} −${change.stat.removed} |`,
     ),
     ...(variants.length > 0
-      ? [
-          '',
-          ...variants.map((change) => `- \`${change.path}\` is this app's variant: ${change.why}`),
-        ]
+      ? ['', ...variants.map((change) => `- \`${change.path}\` is this app's variant: ${change.why}`)]
       : []),
     ...(companions.length > 0
       ? [
@@ -329,14 +313,7 @@ export function decide({
 }
 
 /** The conclusions of a check run that keep a required check from passing. */
-const FAILED = new Set([
-  'failure',
-  'timed_out',
-  'cancelled',
-  'action_required',
-  'startup_failure',
-  'stale',
-]);
+const FAILED = new Set(['failure', 'timed_out', 'cancelled', 'action_required', 'startup_failure', 'stale']);
 
 export type Thread = {
   isResolved: boolean;
@@ -423,9 +400,7 @@ export function blockers({
     ) {
       causes.push(`required check "${context}" failed`);
     }
-    const passed =
-      (run?.status === 'completed' && PASSED.has(run.conclusion ?? '')) ||
-      status?.state === 'success';
+    const passed = (run?.status === 'completed' && PASSED.has(run.conclusion ?? '')) || status?.state === 'success';
     if (!passed) allPassed = false;
   }
   if (mergeable === 'blocked' && causes.length === 0 && allPassed) {

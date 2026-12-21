@@ -5,8 +5,7 @@ import { lintAction, lintScripts, ownPath, scriptsIn } from './actions.ts';
 const treeOf = (files: string[]) => {
   const all = new Set(['.', ...files]);
   for (const file of files) {
-    for (let dir = path.posix.dirname(file); dir !== '.'; dir = path.posix.dirname(dir))
-      all.add(dir);
+    for (let dir = path.posix.dirname(file); dir !== '.'; dir = path.posix.dirname(dir)) all.add(dir);
   }
   return {
     exists: (file: string) => all.has(file),

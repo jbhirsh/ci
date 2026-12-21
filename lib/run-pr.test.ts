@@ -6,11 +6,7 @@ const SHA = 'a'.repeat(40);
 const run = { head_sha: SHA, event: 'pull_request' };
 const pr = (
   number: number,
-  {
-    state = 'open',
-    sha = SHA,
-    repo = REPO,
-  }: Partial<{ state: string; sha: string; repo: string | null }> = {},
+  { state = 'open', sha = SHA, repo = REPO }: Partial<{ state: string; sha: string; repo: string | null }> = {},
 ) => ({
   number,
   state,

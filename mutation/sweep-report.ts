@@ -141,10 +141,7 @@ export function fileCounts(report: Report, cwd: string): FileLeft[] {
 export function filesLeft(report: Report, cwd: string): FileLeft[] {
   return fileCounts(report, cwd)
     .filter((f) => f.survived + f.noCoverage > 0)
-    .sort(
-      (a, b) =>
-        b.survived + b.noCoverage - (a.survived + a.noCoverage) || (a.file < b.file ? -1 : 1),
-    );
+    .sort((a, b) => b.survived + b.noCoverage - (a.survived + a.noCoverage) || (a.file < b.file ? -1 : 1));
 }
 
 const fence = (lines: string[]) => ['```text', ...lines, '```'];
@@ -182,9 +179,7 @@ export function build({
     `- Failed: ${parts.length ? parts.map((p) => `\`${p}\``).join(', ') : 'none named'}`,
     '',
   ];
-  const firstRun = logs
-    .map((l) => ({ ...l, tests: failedTests(l.log) }))
-    .filter((l) => l.tests !== null);
+  const firstRun = logs.map((l) => ({ ...l, tests: failedTests(l.log) })).filter((l) => l.tests !== null);
   if (firstRun.length > 0) {
     lines.push(
       "## Tests failed in Stryker's initial test run",
@@ -260,11 +255,7 @@ export function readLogs(dir: string): ShardLog[] {
 }
 
 /** The command line. Returns the exit code. */
-export function main(
-  args: string[],
-  env: Record<string, string | undefined> = process.env,
-  root: string = appRoot(),
-) {
+export function main(args: string[], env: Record<string, string | undefined> = process.env, root: string = appRoot()) {
   const [logsDir, resultsFile, outDir] = args;
   if (!logsDir || !resultsFile || !outDir) {
     console.error('Usage: sweep-report.ts <logs dir> <results file> <out dir>');

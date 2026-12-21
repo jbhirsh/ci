@@ -11,27 +11,14 @@ function repo(commits: { message: string; author?: string }[]) {
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
   git('init', '-q');
   for (const { message, author = 'Someone' } of commits) {
-    git(
-      '-c',
-      `user.name=${author}`,
-      '-c',
-      'user.email=a@b.c',
-      'commit',
-      '-q',
-      '--allow-empty',
-      '-m',
-      message,
-    );
+    git('-c', `user.name=${author}`, '-c', 'user.email=a@b.c', 'commit', '-q', '--allow-empty', '-m', message);
   }
   return root;
 }
 
 describe('gitCommits', () => {
   it('reads messages, parents and Dependabot', () => {
-    const root = repo([
-      { message: 'First\n\nBody.' },
-      { message: 'Bump x', author: 'dependabot[bot]' },
-    ]);
+    const root = repo([{ message: 'First\n\nBody.' }, { message: 'Bump x', author: 'dependabot[bot]' }]);
     const commits = gitCommits(root);
     expect(commits.map((c) => [c.message, c.login, c.parents])).toEqual([
       ['Bump x', 'dependabot[bot]', 1],

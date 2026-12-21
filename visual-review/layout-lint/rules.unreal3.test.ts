@@ -14,8 +14,7 @@ const item = (id: string, over: Partial<Item> = {}): Item => ({
 });
 const box = (x: number, y: number, w: number, h: number): Box => ({ x, y, w, h });
 const scr = (...items: Item[]): Screen => ({ width: 402, height: 600, items });
-const run = (mock: Item[], build: Item[], missing = false) =>
-  matchesMock(scr(...mock), scr(...build), missing);
+const run = (mock: Item[], build: Item[], missing = false) => matchesMock(scr(...mock), scr(...build), missing);
 const differs = (fs: ReturnType<typeof run>) => fs.filter((f) => f.drift === 'differs');
 const drifts = (fs: ReturnType<typeof run>) => fs.filter((f) => f.drift !== 'differs');
 
@@ -38,10 +37,7 @@ describe('matchesMock: which pair takes the holder, and who is paired twice', ()
 
   it('gives the holder to the piece highest on the page, and only to one', () => {
     // both words lie in the holder; the build lists the lower button first
-    const found = run(
-      [holder, word('Ta', 5), word('Tb', 100)],
-      [button('Ca', 100), button('Cb', 10)],
-    );
+    const found = run([holder, word('Ta', 5), word('Tb', 100)], [button('Ca', 100), button('Cb', 10)]);
     expect(found.map((f) => [f.item, f.other])).toEqual([['Ca', 'Ta']]);
   });
 
@@ -105,11 +101,7 @@ describe('matchesMock: a button the mock draws as a control holding two texts', 
       box: box(0, 100, 200, 40),
     });
     const found = run(
-      [
-        holder(),
-        word('Ta', { box: box(5, 15, 50, 20) }),
-        word('Tb', { box: box(100, 15, 50, 20) }),
-      ],
+      [holder(), word('Ta', { box: box(5, 15, 50, 20) }), word('Tb', { box: box(100, 15, 50, 20) })],
       [lower, upper],
     );
     expect(found.map((f) => [f.item, f.other])).toEqual([['Ca', 'Ta']]);
@@ -147,9 +139,7 @@ describe('matchesMock: where a piece is judged from the piece above it', () => {
 
   it('does not take a one pixel high piece for the piece above itself', () => {
     const thin = (y: number) => item('X', { key: 'x#1', box: box(0, y, 50, 1) });
-    expect(run([thin(30)], [thin(10)]).map((f) => f.title)).toEqual([
-      'X sits far higher than in the mock',
-    ]);
+    expect(run([thin(30)], [thin(10)]).map((f) => f.title)).toEqual(['X sits far higher than in the mock']);
   });
 });
 
@@ -167,10 +157,8 @@ describe('matchesMock: what is painted', () => {
     radius: 0,
     ...over,
   });
-  const piece = (over: Partial<Item> = {}) =>
-    item('P', { key: 'p#1', font: font(), style: style(), ...over });
-  const titles = (a: Partial<Item>, b: Partial<Item>) =>
-    run([piece(b)], [piece(a)]).map((f) => f.title);
+  const piece = (over: Partial<Item> = {}) => item('P', { key: 'p#1', font: font(), style: style(), ...over });
+  const titles = (a: Partial<Item>, b: Partial<Item>) => run([piece(b)], [piece(a)]).map((f) => f.title);
 
   it('compares letter spacing as a difference, not a sum', () => {
     expect(titles({ font: font({ spacing: 1 }) }, { font: font({ spacing: 1 }) })).toEqual([]);
@@ -181,42 +169,30 @@ describe('matchesMock: what is painted', () => {
 
   it('reads the colour of the words of a control as its text colour', () => {
     const control = { kind: 'control' as const };
-    expect(
-      titles(
-        { ...control, style: style({ color: 'rgb(0, 0, 0)' }) },
-        { ...control, style: style() },
-      ),
-    ).toEqual(["The text colour of P is not the mock's"]);
+    expect(titles({ ...control, style: style({ color: 'rgb(0, 0, 0)' }) }, { ...control, style: style() })).toEqual([
+      "The text colour of P is not the mock's",
+    ]);
   });
 
   it('reads the colour of a text with no font as its text colour', () => {
     expect(
-      titles(
-        { font: undefined, style: style({ color: 'rgb(0, 0, 0)' }) },
-        { font: undefined, style: style() },
-      ),
+      titles({ font: undefined, style: style({ color: 'rgb(0, 0, 0)' }) }, { font: undefined, style: style() }),
     ).toEqual(["The text colour of P is not the mock's"]);
   });
 
   it('reads the colour of an icon as the icon colour only, whatever font it carries', () => {
     const icon = { kind: 'icon' as const };
-    expect(
-      titles({ ...icon, style: style({ color: 'rgb(0, 0, 0)' }) }, { ...icon, style: style() }),
-    ).toEqual(["The colour of P is not the mock's"]);
+    expect(titles({ ...icon, style: style({ color: 'rgb(0, 0, 0)' }) }, { ...icon, style: style() })).toEqual([
+      "The colour of P is not the mock's",
+    ]);
   });
 
   it('strips a width only from the start of a border', () => {
     expect(
-      titles(
-        { style: style({ border: ' 1px rgb(255, 0, 0)' }) },
-        { style: style({ border: ' 1px rgb(0, 0, 255)' }) },
-      ),
+      titles({ style: style({ border: ' 1px rgb(255, 0, 0)' }) }, { style: style({ border: ' 1px rgb(0, 0, 255)' }) }),
     ).toEqual([]);
     expect(
-      titles(
-        { style: style({ border: '1px rgb(255, 0, 0)' }) },
-        { style: style({ border: '1px rgb(0, 0, 255)' }) },
-      ),
+      titles({ style: style({ border: '1px rgb(255, 0, 0)' }) }, { style: style({ border: '1px rgb(0, 0, 255)' }) }),
     ).toEqual(["The border of P is not the mock's"]);
   });
 
@@ -258,23 +234,18 @@ describe('matchesMock: what is missing and what is extra', () => {
   it('names a piece without the number at the end of its key, and only there', () => {
     const named = (key: string) => item('S', { explicit: true, key, label: 'Save' });
     expect(titles([named('a#12')], [])).toEqual(['a is in the mock but missing from the build']);
-    expect(titles([named('a#1x#2')], [])).toEqual([
-      'a#1x is in the mock but missing from the build',
-    ]);
+    expect(titles([named('a#1x#2')], [])).toEqual(['a#1x is in the mock but missing from the build']);
   });
 
   it('does not take a text with "the" inside its words for the page plumbing', () => {
     const door = item('door', { label: '"Open the door"' });
-    expect(titles([door], [])).toEqual([
-      '"Open the door" is in the mock but missing from the build',
-    ]);
+    expect(titles([door], [])).toEqual(['"Open the door" is in the mock but missing from the build']);
     const plumbing = item('flex', { label: 'the inline-flex' });
     expect(titles([plumbing], [])).toEqual([]);
   });
 
   describe('a piece inside one that has its pair', () => {
-    const big = (id: string, b: Box, over: Partial<Item> = {}) =>
-      item(id, { key: 'p#1', label: 'P', box: b, ...over });
+    const big = (id: string, b: Box, over: Partial<Item> = {}) => item(id, { key: 'p#1', label: 'P', box: b, ...over });
     const inner = (b: Box) => item('inner', { label: 'Inner', box: b });
     const extras = (mock: Item[], build: Item[]) =>
       run(mock, build, true)
@@ -289,18 +260,10 @@ describe('matchesMock: what is missing and what is extra', () => {
       expect(under(box(10, -0.5, 20, 20))).toEqual([]);
       expect(under(box(80.5, 10, 20, 20))).toEqual([]);
       expect(under(box(10, 80.5, 20, 20))).toEqual([]);
-      expect(under(box(-0.6, 10, 20, 20))).toEqual([
-        'Inner is in the mock but missing from the build',
-      ]);
-      expect(under(box(10, -0.6, 20, 20))).toEqual([
-        'Inner is in the mock but missing from the build',
-      ]);
-      expect(under(box(80.6, 10, 20, 20))).toEqual([
-        'Inner is in the mock but missing from the build',
-      ]);
-      expect(under(box(10, 80.6, 20, 20))).toEqual([
-        'Inner is in the mock but missing from the build',
-      ]);
+      expect(under(box(-0.6, 10, 20, 20))).toEqual(['Inner is in the mock but missing from the build']);
+      expect(under(box(10, -0.6, 20, 20))).toEqual(['Inner is in the mock but missing from the build']);
+      expect(under(box(80.6, 10, 20, 20))).toEqual(['Inner is in the mock but missing from the build']);
+      expect(under(box(10, 80.6, 20, 20))).toEqual(['Inner is in the mock but missing from the build']);
     });
 
     it('is not compared when the piece round it is only in the other screen', () => {
@@ -337,9 +300,7 @@ describe('matchesMock: what is missing and what is extra', () => {
         box: box(0, 0, 200, 40),
       });
       const zed = item('zed', { label: 'Zed', box: box(10, 300, 30, 20) });
-      expect(extras([holder, word, zed], [button])).toEqual([
-        'Zed is in the mock but missing from the build',
-      ]);
+      expect(extras([holder, word, zed], [button])).toEqual(['Zed is in the mock but missing from the build']);
     });
   });
 
@@ -347,8 +308,7 @@ describe('matchesMock: what is missing and what is extra', () => {
     const control = item('K', { kind: 'control', label: 'Sort', box: box(0, 0, 100, 40) });
     const part = (id: string, b: Box) => item(id, { label: id, box: b });
     const first = part('one', box(10, 10, 20, 20));
-    const missing = (...parts: Item[]) =>
-      titles([control, ...parts], []).filter((t) => t.startsWith('Sort'));
+    const missing = (...parts: Item[]) => titles([control, ...parts], []).filter((t) => t.startsWith('Sort'));
     const named = ['Sort is in the mock but missing from the build'];
 
     it('is named by its parts when two are inside it, to half a pixel at each edge', () => {
@@ -372,11 +332,9 @@ describe('matchesMock: what is missing and what is extra', () => {
 
     it('is named by its parts only when it is a control', () => {
       const text = item('K', { label: 'Sort', box: box(0, 0, 100, 40) });
-      expect(
-        titles([text, first, part('two', box(40, 10, 20, 20))], []).filter((t) =>
-          t.startsWith('Sort'),
-        ),
-      ).toEqual(named);
+      expect(titles([text, first, part('two', box(40, 10, 20, 20))], []).filter((t) => t.startsWith('Sort'))).toEqual(
+        named,
+      );
     });
 
     it('is counted itself with one part, or none', () => {
@@ -396,30 +354,24 @@ describe('matchesMock: icons are counted by the control they sit in', () => {
   const far = icon('bi', box(150, 70, 16, 16));
 
   it('finds the control round an icon to half a pixel at each edge', () => {
-    const at = (b: Box) =>
-      gone([ctl('m', frame, 'k:"K"'), icon('mi', b)], [ctl('b', frame, 'k:"K"'), far]);
+    const at = (b: Box) => gone([ctl('m', frame, 'k:"K"'), icon('mi', b)], [ctl('b', frame, 'k:"K"'), far]);
     expect(at(box(-0.5, 0, 16, 16))).toEqual([]);
     expect(at(box(20, -0.5, 16, 16))).toEqual([]);
     expect(at(box(184.5, 0, 16, 16))).toEqual([]);
     expect(at(box(20, 0, 16, 16))).toEqual([]);
     const lower = icon('bi', box(150, 0, 16, 16));
-    const atLow = (b: Box) =>
-      gone([ctl('m', frame, 'k:"K"'), icon('mi', b)], [ctl('b', frame, 'k:"K"'), lower]);
+    const atLow = (b: Box) => gone([ctl('m', frame, 'k:"K"'), icon('mi', b)], [ctl('b', frame, 'k:"K"'), lower]);
     expect(atLow(box(20, 84.5, 16, 16))).toEqual([]);
   });
 
   it('does not find a control an icon lies a little outside, on any side', () => {
-    const out = (b: Box) =>
-      gone([ctl('m', frame, 'k:"K"'), icon('mi', b)], [ctl('b', frame, 'k:"K"'), far]);
+    const out = (b: Box) => gone([ctl('m', frame, 'k:"K"'), icon('mi', b)], [ctl('b', frame, 'k:"K"'), far]);
     expect(out(box(-0.6, 0, 16, 16))).toEqual(['mi', 'bi']);
     expect(out(box(20, -0.6, 16, 16))).toEqual(['mi', 'bi']);
     expect(out(box(184.6, 0, 16, 16))).toEqual(['mi', 'bi']);
     const lower = icon('bi', box(150, 0, 16, 16));
     expect(
-      gone(
-        [ctl('m', frame, 'k:"K"'), icon('mi', box(20, 84.6, 16, 16))],
-        [ctl('b', frame, 'k:"K"'), lower],
-      ),
+      gone([ctl('m', frame, 'k:"K"'), icon('mi', box(20, 84.6, 16, 16))], [ctl('b', frame, 'k:"K"'), lower]),
     ).toEqual(['mi', 'bi']);
   });
 
@@ -430,19 +382,13 @@ describe('matchesMock: icons are counted by the control they sit in', () => {
     const mockIcon = icon('mi', box(10, 110, 16, 16));
     const buildIcon = icon('bi', box(10, 10, 16, 16));
     // the inner one first, both starting at the same height
-    expect(
-      gone(
-        [inner('mn', 100), outer('mo', 300), mockIcon],
-        [inner('bn', 0), outer('bo', 0), buildIcon],
-      ),
-    ).toEqual([]);
+    expect(gone([inner('mn', 100), outer('mo', 300), mockIcon], [inner('bn', 0), outer('bo', 0), buildIcon])).toEqual(
+      [],
+    );
     // the outer one first
-    expect(
-      gone(
-        [inner('mn', 110), outer('mo', 300), mockIcon],
-        [outer('bo', 0), inner('bn', 5), buildIcon],
-      ),
-    ).toEqual([]);
+    expect(gone([inner('mn', 110), outer('mo', 300), mockIcon], [outer('bo', 0), inner('bn', 5), buildIcon])).toEqual(
+      [],
+    );
     // two of one size: the first one
     const same = (id: string, y: number, key: string) => ctl(id, box(0, y, 100, 50), key);
     expect(
@@ -455,8 +401,7 @@ describe('matchesMock: icons are counted by the control they sit in', () => {
 
   it('puts an icon with a control that is not an icon', () => {
     // the mock's icon lies in a paired icon and the control; the build's only in the control
-    const pair = (id: string, b: Box) =>
-      item(id, { kind: 'icon', key: 'ic#1', label: 'ring', box: b });
+    const pair = (id: string, b: Box) => item(id, { kind: 'icon', key: 'ic#1', label: 'ring', box: b });
     expect(
       gone(
         [ctl('m', frame, 'k:"K"'), pair('mp', box(5, 5, 20, 20)), icon('mi', box(10, 10, 4, 4))],

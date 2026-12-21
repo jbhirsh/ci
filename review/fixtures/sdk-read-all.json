@@ -2,15 +2,7 @@
   {
     "type": "system",
     "subtype": "init",
-    "tools": [
-      "Read",
-      "Grep",
-      "Glob",
-      "WebSearch",
-      "WebFetch",
-      "mcp__review__diff",
-      "mcp__review__diff_stat"
-    ]
+    "tools": ["Read", "Grep", "Glob", "WebSearch", "WebFetch", "mcp__review__diff", "mcp__review__diff_stat"]
   },
   {
     "type": "assistant",

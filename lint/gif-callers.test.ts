@@ -22,18 +22,13 @@ const NAMES = new Set(['PR GIFs', 'PR']);
 /**
  * A copy of a parsed workflow.
  */
-const copy = (doc: unknown): Record<string, unknown> =>
-  structuredClone(doc as Record<string, unknown>);
+const copy = (doc: unknown): Record<string, unknown> => structuredClone(doc as Record<string, unknown>);
 
 /**
  * The object at a dotted path of a parsed workflow.
  */
 const at = (doc: Record<string, unknown>, path: string) =>
-  (path === ''
-    ? doc
-    : path
-        .split('.')
-        .reduce((o, k) => (o as Record<string, unknown>)[k], doc as unknown)) as Record<
+  (path === '' ? doc : path.split('.').reduce((o, k) => (o as Record<string, unknown>)[k], doc as unknown)) as Record<
     string,
     unknown
   >;
@@ -54,9 +49,7 @@ describe('the canonical callers', () => {
   it('pass their own rules', () => {
     expect(lintGifCallers('pr-gif.yml', canonical('pr-gif'), NAMES)).toEqual([]);
     expect(lintGifCallers('pr-gif.yml', read('../gif/callers/pr-gif.yml'), NAMES)).toEqual([]);
-    expect(
-      lintGifCallers('pr-gif-manual.yml', read('../gif/callers/pr-gif-manual.yml'), NAMES),
-    ).toEqual([]);
+    expect(lintGifCallers('pr-gif-manual.yml', read('../gif/callers/pr-gif-manual.yml'), NAMES)).toEqual([]);
     expect(lintGifCallers('pr-gif-attach.yml', canonical('pr-gif-attach'), NAMES)).toEqual([]);
     expect(lintGifCallers('pr-gif-attach.yml', canonical('pr-gif-attach-ci'), NAMES)).toEqual([]);
   });
@@ -115,16 +108,10 @@ describe('the recording caller', () => {
   it('allows the token spaced differently, and refuses any permission past contents: read', () => {
     expect(
       bad((d) =>
-        set(
-          d,
-          'jobs.gif.secrets.bot-token',
-          "${{github.event_name=='workflow_dispatch'&&secrets.BOT_PR_TOKEN||''}}",
-        ),
+        set(d, 'jobs.gif.secrets.bot-token', "${{github.event_name=='workflow_dispatch'&&secrets.BOT_PR_TOKEN||''}}"),
       ),
     ).toBe('');
-    expect(bad((d) => set(d, 'jobs.gif.permissions.pull-requests', 'write'))).toMatch(
-      /pull-requests: write/,
-    );
+    expect(bad((d) => set(d, 'jobs.gif.permissions.pull-requests', 'write'))).toMatch(/pull-requests: write/);
     expect(bad((d) => set(d, 'jobs.gif.permissions.actions', 'write'))).toMatch(/actions: write/);
     expect(bad((d) => del(d, 'jobs.gif.permissions.contents'))).toMatch(/needs `contents: read`/);
   });
@@ -191,9 +178,7 @@ describe('the rules the review found a gap in', () => {
   it('limits the attach caller to its triggers, its permissions and the one token', () => {
     const extraTrigger = attach();
     set(extraTrigger, 'on.workflow_dispatch', {});
-    expect(lintGifCallers('f.yml', extraTrigger, NAMES).join()).toMatch(
-      /runs only on `workflow_run`/,
-    );
+    expect(lintGifCallers('f.yml', extraTrigger, NAMES).join()).toMatch(/runs only on `workflow_run`/);
     const wide = attach();
     set(wide, 'jobs.gif.permissions.issues', 'write');
     expect(lintGifCallers('f.yml', wide, NAMES).join()).toMatch(/must not grant `issues`/);
@@ -236,12 +221,7 @@ describe('lintGifCallers, for any workflow', () => {
 
   it('fails a canonical copy with any one required key dropped', () => {
     const required = {
-      'pr-gif': [
-        'jobs.gif.uses',
-        'jobs.gif.permissions',
-        'jobs.gif.permissions.contents',
-        'on.pull_request',
-      ],
+      'pr-gif': ['jobs.gif.uses', 'jobs.gif.permissions', 'jobs.gif.permissions.contents', 'on.pull_request'],
       'pr-gif-attach': [
         'on.workflow_run',
         'on.workflow_run.workflows',
@@ -292,10 +272,7 @@ describe('lintGifCallers, for any workflow', () => {
 
 describe("this repo's own callers", () => {
   const own = (file: string) =>
-    parse(readFileSync(new URL(`../.github/workflows/${file}`, import.meta.url), 'utf8')) as Record<
-      string,
-      unknown
-    >;
+    parse(readFileSync(new URL(`../.github/workflows/${file}`, import.meta.url), 'utf8')) as Record<string, unknown>;
   const shape = ({ name, on, jobs, permissions }: Record<string, unknown>) => ({
     name,
     on,

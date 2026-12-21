@@ -86,8 +86,7 @@ describe('aligned', () => {
 });
 
 describe('sameSize', () => {
-  const chip = (id: string, w: number) =>
-    item(id, { kind: 'control', group: 'g', box: { x: 0, y: 0, w, h: 30 } });
+  const chip = (id: string, w: number) => item(id, { kind: 'control', group: 'g', box: { x: 0, y: 0, w, h: 30 } });
   it('passes widths within a pixel', () => {
     expect(sameSize(screen([chip('a', 80), chip('b', 80.5), chip('c', 79.6)]))).toEqual([]);
   });
@@ -108,9 +107,7 @@ describe('sameSize of words that wrap', () => {
     item(id, { kind: 'control', group: 'g', box: { x: 0, y: 0, w: 80, h }, lines });
   it('holds controls with as many lines as each other to one height, and lets a wrapped one be taller', () => {
     expect(sameSize(screen([chip('a', 36), chip('b', 36), chip('c', 41.45, 2)]))).toEqual([]);
-    expect(
-      sameSize(screen([chip('a', 36), chip('b', 36), chip('c', 41.45, 2), chip('d', 41.45, 2)])),
-    ).toEqual([]);
+    expect(sameSize(screen([chip('a', 36), chip('b', 36), chip('c', 41.45, 2), chip('d', 41.45, 2)]))).toEqual([]);
   });
   it('still names a control that is taller than the others with its own number of lines', () => {
     const found = sameSize(screen([chip('a', 36), chip('b', 36), chip('c', 48)]));
@@ -145,8 +142,7 @@ describe('sameEdges and gaps', () => {
 });
 
 describe('textSizes', () => {
-  const text = (id: string, size: number) =>
-    item(id, { kind: 'text', font: { size, weight: 400, family: 'x' } });
+  const text = (id: string, size: number) => item(id, { kind: 'text', font: { size, weight: 400, family: 'x' } });
   it('allows five sizes and fails six', () => {
     const five = [28, 20, 16, 14, 12].map((s) => text(`t${s}`, s));
     // exactly five is a warning only: it never fails
@@ -207,9 +203,7 @@ describe('matchesMock', () => {
   const at = (key: string, y: number, over: Partial<Item> = {}) =>
     item(key, { key, label: key, box: { x: 10, y, w: 100, h: 30 }, ...over });
   it('passes when everything is where the mock has it', () => {
-    expect(
-      matchesMock(screen([at('a', 0), at('b', 50)]), screen([at('a', 0), at('b', 50)])),
-    ).toEqual([]);
+    expect(matchesMock(screen([at('a', 0), at('b', 50)]), screen([at('a', 0), at('b', 50)]))).toEqual([]);
   });
   it('blames only the first thing that moved, not everything below it', () => {
     const mock = screen([at('a', 0), at('b', 50), at('c', 100)]);
@@ -225,9 +219,7 @@ describe('matchesMock', () => {
       }),
     ]);
     const titles = matchesMock(mock, build).map((f) => f.title);
-    expect(titles).toEqual([
-      'a differs from the mock: is about 2 times wider, its text is a quarter smaller',
-    ]);
+    expect(titles).toEqual(['a differs from the mock: is about 2 times wider, its text is a quarter smaller']);
   });
 });
 

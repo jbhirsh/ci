@@ -98,9 +98,7 @@ describe('rerun', () => {
   it('leaves a later attempt, and a run that did not fail, without asking GitHub', () => {
     const call = vi.fn(() => MARKER);
     expect(rerun({ ...env, RUN_ATTEMPT: '2' }, call)).toBe('Not run again: attempt 2, failure.');
-    expect(rerun({ ...env, CONCLUSION: 'cancelled' }, call)).toBe(
-      'Not run again: attempt 1, cancelled.',
-    );
+    expect(rerun({ ...env, CONCLUSION: 'cancelled' }, call)).toBe('Not run again: attempt 1, cancelled.');
     expect(rerun({}, call)).toBe('Not run again: attempt ?, no conclusion.');
     expect(call).not.toHaveBeenCalled();
   });

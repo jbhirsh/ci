@@ -76,19 +76,10 @@ describe('parseSettings', () => {
     [{ ...minimal, pages: [] }, 'probe.pages must be a list of at least one'],
     [{ ...minimal, pages: ['/'] }, 'probe.pages[0] must be an object'],
     [{ ...minimal, pages: [{ path: 'home', expect: ['games'] }] }, 'probe.pages[0].path must be'],
-    [
-      { ...minimal, pages: [{ path: '//evil.example/', expect: ['games'] }] },
-      'probe.pages[0].path',
-    ],
-    [
-      { ...minimal, pages: [{ path: '/\\evil.example', expect: ['games'] }] },
-      'probe.pages[0].path',
-    ],
+    [{ ...minimal, pages: [{ path: '//evil.example/', expect: ['games'] }] }, 'probe.pages[0].path'],
+    [{ ...minimal, pages: [{ path: '/\\evil.example', expect: ['games'] }] }, 'probe.pages[0].path'],
     [{ ...minimal, pages: [{ path: '/?x=1', expect: ['games'] }] }, 'probe.pages[0].path'],
-    [
-      { ...minimal, pages: [{ path: '/', expect: ['games', 'games'] }] },
-      'probe.pages[0].expect names "games" twice',
-    ],
+    [{ ...minimal, pages: [{ path: '/', expect: ['games', 'games'] }] }, 'probe.pages[0].expect names "games" twice'],
     [{ ...minimal, requests: [{ name: 'g', path: '//evil.example/' }] }, 'probe.requests[0].path'],
     [{ ...minimal, pages: [{ path: '/', expect: ['nope'] }] }, 'probe.pages[0].expect must list'],
     [{ ...minimal, pages: [{ path: '/', expect: [] }] }, 'probe.pages[0].expect must list'],
@@ -96,28 +87,13 @@ describe('parseSettings', () => {
     [{ ...minimal, requests: undefined }, 'probe.requests must be a list'],
     [{ ...minimal, requests: [{ name: 'a b', path: '/' }] }, 'probe.requests[0].name must be'],
     [{ ...minimal, requests: [{ name: 'g', path: '/x?y' }] }, 'probe.requests[0].path must be'],
-    [
-      { ...minimal, requests: [{ name: 'g', path: '/', method: 'get' }] },
-      'probe.requests[0].method',
-    ],
-    [
-      { ...minimal, requests: [{ name: 'g', path: '/', operation: '1x' }] },
-      'probe.requests[0].operation',
-    ],
-    [
-      { ...minimal, requests: [minimal.requests[0], minimal.requests[0]] },
-      'probe.requests names "games" twice',
-    ],
+    [{ ...minimal, requests: [{ name: 'g', path: '/', method: 'get' }] }, 'probe.requests[0].method'],
+    [{ ...minimal, requests: [{ name: 'g', path: '/', operation: '1x' }] }, 'probe.requests[0].operation'],
+    [{ ...minimal, requests: [minimal.requests[0], minimal.requests[0]] }, 'probe.requests names "games" twice'],
     [{ ...minimal, reads: {} }, 'probe.reads must be a list'],
-    [
-      { ...minimal, reads: [{ method: 'GET', path: '/' }] },
-      'probe.reads[0].method must not be GET',
-    ],
+    [{ ...minimal, reads: [{ method: 'GET', path: '/' }] }, 'probe.reads[0].method must not be GET'],
     [{ ...minimal, reads: [{ path: '/' }] }, 'probe.reads[0].method must be'],
-    [
-      { ...minimal, previewSafe: [{ method: 'POST', path: '/', operation: '' }] },
-      'probe.previewSafe[0].operation',
-    ],
+    [{ ...minimal, previewSafe: [{ method: 'POST', path: '/', operation: '' }] }, 'probe.previewSafe[0].operation'],
     [{ ...minimal, cold: 'a b' }, 'probe.cold must be'],
     [{ ...minimal, repeats: 0 }, 'probe.repeats must be a whole number from 1 to 20'],
     [{ ...minimal, repeats: 2.5 }, 'probe.repeats'],
@@ -157,9 +133,7 @@ describe('loadSettings', () => {
     expect(loadSettings(app(undefined))).toBe(null);
   });
   it("reads the app's probe key", () => {
-    expect(loadSettings(app(JSON.stringify({ probe: minimal })))?.requests).toEqual(
-      minimal.requests,
-    );
+    expect(loadSettings(app(JSON.stringify({ probe: minimal })))?.requests).toEqual(minimal.requests);
     expect(() => loadSettings(app('{"probe": {}}'))).toThrow('probe.requests');
   });
 });
@@ -190,18 +164,12 @@ describe('parseNodeSettings', () => {
   });
 
   it('takes a dot-led file name or folder as a path, never `.` or `..` alone', () => {
-    expect(parseNodeSettings({ ...NODE, entry: '.vercel/.hidden/x.js' }).entry).toBe(
-      '.vercel/.hidden/x.js',
-    );
+    expect(parseNodeSettings({ ...NODE, entry: '.vercel/.hidden/x.js' }).entry).toBe('.vercel/.hidden/x.js');
     expect(parseNodeSettings({ ...NODE, entry: 'a/..b' }).entry).toBe('a/..b');
     expect(() => parseNodeSettings({ ...NODE, entry: 'a/.' })).toThrow('probe-node.entry');
     expect(() => parseNodeSettings({ ...NODE, entry: 'a/..' })).toThrow('probe-node.entry');
-    expect(() => parseNodeSettings({ ...NODE, env: [['A']] })).toThrow(
-      'probe-node.env must be a list',
-    );
-    expect(() => parseNodeSettings({ ...NODE, env: ['A', 1] })).toThrow(
-      'probe-node.env must be a list',
-    );
+    expect(() => parseNodeSettings({ ...NODE, env: [['A']] })).toThrow('probe-node.env must be a list');
+    expect(() => parseNodeSettings({ ...NODE, env: ['A', 1] })).toThrow('probe-node.env must be a list');
   });
 
   it.each([
@@ -219,10 +187,7 @@ describe('parseNodeSettings', () => {
     [{ ...NODE, request: { ...NODE.request, path: 'api' } }, 'probe-node.request.path must be'],
     [{ ...NODE, request: { ...NODE.request, path: '//evil.example/' } }, 'probe-node.request.path'],
     [{ ...NODE, request: { ...NODE.request, path: '/a#b' } }, 'probe-node.request.path'],
-    [
-      { ...NODE, request: { ...NODE.request, headers: { a: 'b\r\nc: d' } } },
-      'probe-node.request.headers must map',
-    ],
+    [{ ...NODE, request: { ...NODE.request, headers: { a: 'b\r\nc: d' } } }, 'probe-node.request.headers must map'],
     [{ ...NODE, env: 'DEV_DB_PATH' }, 'probe-node.env must be a list of environment variable'],
     [{ ...NODE, env: ['A=B'] }, 'probe-node.env must be a list'],
     [{ ...NODE, env: ['NODE_COMPILE_CACHE'] }, 'probe-node.env must not name NODE_COMPILE_CACHE'],
@@ -230,10 +195,7 @@ describe('parseNodeSettings', () => {
       { ...NODE, env: ['DEV_DB_PATH', 'NODE_OPTIONS'] },
       "probe-node.env must not name NODE_OPTIONS: it can preload code or change the profiler's and the heap's flags",
     ],
-    [
-      { ...NODE, env: ['DEV_DB_PATH', 'A=B'] },
-      'probe-node.env must be a list of environment variable',
-    ],
+    [{ ...NODE, env: ['DEV_DB_PATH', 'A=B'] }, 'probe-node.env must be a list of environment variable'],
     [{ ...NODE, cold: '' }, 'probe-node.cold must be'],
     [{ ...NODE, timeout: -1 }, 'probe-node.timeout must be a number of seconds'],
   ])('refuses %j, naming the setting', (raw, message) => {

@@ -135,10 +135,7 @@ describe('lintPage: a box the slice cuts', () => {
 
   it('still judges the padding of a box that is wholly in the slice', async () => {
     const whole: Item = { ...card, box: { x: 20, y: 50, w: 300, h: 200 } };
-    const r = await lintPage(
-      file('"parts":[{}]'),
-      grabOf([whole, { ...kid, box: { ...kid.box, y: 52 } }]),
-    );
+    const r = await lintPage(file('"parts":[{}]'), grabOf([whole, { ...kid, box: { ...kid.box, y: 52 } }]));
     expect(r.text).toContain('padded');
     expect(r.clean).toBe(false);
   });

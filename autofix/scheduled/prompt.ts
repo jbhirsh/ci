@@ -98,14 +98,11 @@ export function main(env: Record<string, string | undefined>, root: string): str
   const repo = required('REPO', env);
   if (!/^[^/]+\/[^/]+$/.test(repo)) throw new Error(`REPO must be owner/name, not ${repo}`);
   const name = required('NAME', env);
-  if (!NAME.test(name))
-    throw new Error(`NAME must be lowercase letters, digits and -, not ${name}`);
+  if (!NAME.test(name)) throw new Error(`NAME must be lowercase letters, digits and -, not ${name}`);
   const from = env.TASK_FROM === 'ci' ? CI_ROOT : root;
   const taskFile = path.resolve(from, required('TASK', env));
   if (!taskFile.startsWith(`${from}${path.sep}`)) {
-    throw new Error(
-      `TASK must be a file in the ${from === root ? 'app' : 'ci repo'}, not ${env.TASK}`,
-    );
+    throw new Error(`TASK must be a file in the ${from === root ? 'app' : 'ci repo'}, not ${env.TASK}`);
   }
   const maxSearches = Number(env.MAX_SEARCHES || 5);
   if (!Number.isInteger(maxSearches) || maxSearches < 1 || maxSearches > 100) {

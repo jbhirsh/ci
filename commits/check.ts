@@ -100,9 +100,7 @@ export function problems(commit: Commit): string[] {
 export function annotations(commits: Commit[]): string[] {
   return commits.flatMap((commit) => {
     const subject = commit.message.split('\n')[0];
-    return problems(commit).map(
-      (problem) => `::error title=Commit ${commit.sha}::"${subject}": ${problem}`,
-    );
+    return problems(commit).map((problem) => `::error title=Commit ${commit.sha}::"${subject}": ${problem}`);
   });
 }
 
@@ -168,7 +166,6 @@ export function main(
 }
 
 if (isMain(import.meta.url)) {
-  const gh = (args: string[]) =>
-    execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const gh = (args: string[]) => execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   process.exitCode = main(process.env, gh);
 }

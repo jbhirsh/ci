@@ -150,21 +150,15 @@ export function reviewerEnv(
  * A fresh GitHub OIDC token for the Anthropic exchange, from the Actions
  * runtime (the job needs `id-token: write`).
  */
-export async function oidcToken(
-  env: Record<string, string | undefined>,
-  fetchImpl: Fetch,
-): Promise<string> {
+export async function oidcToken(env: Record<string, string | undefined>, fetchImpl: Fetch): Promise<string> {
   const url = env.ACTIONS_ID_TOKEN_REQUEST_URL;
   const bearer = env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
   if (!url || !bearer) {
     throw new Error('no GitHub OIDC token: the job needs `permissions: id-token: write`');
   }
-  const res = await fetchImpl(
-    `${url}&audience=${encodeURIComponent('https://api.anthropic.com')}`,
-    {
-      headers: { authorization: `Bearer ${bearer}` },
-    },
-  );
+  const res = await fetchImpl(`${url}&audience=${encodeURIComponent('https://api.anthropic.com')}`, {
+    headers: { authorization: `Bearer ${bearer}` },
+  });
   if (!res.ok) throw new Error(`the GitHub OIDC token request failed: ${res.status}`);
   const { value } = (await res.json()) as { value?: unknown };
   if (typeof value !== 'string' || value === '') throw new Error('GitHub gave no OIDC token');
@@ -269,17 +263,17 @@ export function lastResult(messages: unknown[]): Record<string, unknown> | undef
  */
 export function report(result: Record<string, unknown> | undefined): string {
   if (!result) return 'Claude Review (SDK): the pass gave no result.';
-  const cost =
-    typeof result.total_cost_usd === 'number' ? `$${result.total_cost_usd.toFixed(3)}` : 'unknown';
+  const cost = typeof result.total_cost_usd === 'number' ? `$${result.total_cost_usd.toFixed(3)}` : 'unknown';
   const lines = [
     `Claude Review (SDK): ${String(result.subtype)}, ${String(result.num_turns)} turns, ${cost}.`,
     '',
     '| Model | Cost | Input | Cache write | Cache read | Output |',
     '| --- | --- | --- | --- | --- | --- |',
   ];
-  const usage = (
-    result.modelUsage && typeof result.modelUsage === 'object' ? result.modelUsage : {}
-  ) as Record<string, Record<string, unknown>>;
+  const usage = (result.modelUsage && typeof result.modelUsage === 'object' ? result.modelUsage : {}) as Record<
+    string,
+    Record<string, unknown>
+  >;
   for (const [model, u] of Object.entries(usage)) {
     const n = (key: string) => (typeof u[key] === 'number' ? String(u[key]) : '');
     const c = typeof u.costUSD === 'number' ? `$${u.costUSD.toFixed(3)}` : '';
@@ -319,11 +313,8 @@ export function queryOptions({
         { paths: z.array(z.string()).optional(), part: z.number().int().optional() },
         async (a) => wrap(tools.diff(ctx, a)),
       ),
-      tool(
-        'diff_list',
-        'Each file the PR changes, with how (`git diff --name-status`).',
-        {},
-        async () => wrap(tools.listing(ctx, '--name-status')),
+      tool('diff_list', 'Each file the PR changes, with how (`git diff --name-status`).', {}, async () =>
+        wrap(tools.listing(ctx, '--name-status')),
       ),
       tool('diff_stat', 'How much each file changed (`git diff --stat`).', {}, async () =>
         wrap(tools.listing(ctx, '--stat')),
@@ -334,20 +325,12 @@ export function queryOptions({
         { ref: z.string(), path: z.string() },
         async (a) => wrap(tools.show(ctx, a)),
       ),
-      tool('log', "The PR's commits, oldest first: short hash, author, subject.", {}, async () =>
-        wrap(tools.log(ctx)),
+      tool('log', "The PR's commits, oldest first: short hash, author, subject.", {}, async () => wrap(tools.log(ctx))),
+      tool('commit', 'One of the PR commits, with the files it touched.', { sha: z.string() }, async (a) =>
+        wrap(tools.commit(ctx, a)),
       ),
-      tool(
-        'commit',
-        'One of the PR commits, with the files it touched.',
-        { sha: z.string() },
-        async (a) => wrap(tools.commit(ctx, a)),
-      ),
-      tool(
-        'pr',
-        "The PR's title, description, review comments and this review's earlier summary.",
-        {},
-        async () => wrap(tools.pr(ctx)),
+      tool('pr', "The PR's title, description, review comments and this review's earlier summary.", {}, async () =>
+        wrap(tools.pr(ctx)),
       ),
       tool(
         'post_summary',
@@ -644,14 +627,11 @@ if (isMain(import.meta.url)) {
     );
   }
   if (stopped) {
-    const why =
-      stopped === 'credit' ? 'the API credit is spent' : 'a spend or usage limit was reached';
+    const why = stopped === 'credit' ? 'the API credit is spent' : 'a spend or usage limit was reached';
     const retry = fallback
       ? 'It stopped on the Claude subscription, and the retry on the API stopped too.'
       : 'No subscription token was given, so it ran on the API alone.';
-    console.log(
-      `::warning title=Claude Review stopped::Claude Review didn't finish: ${why}. ${retry}`,
-    );
+    console.log(`::warning title=Claude Review stopped::Claude Review didn't finish: ${why}. ${retry}`);
   } else if (!finished) {
     process.exit(1);
   }

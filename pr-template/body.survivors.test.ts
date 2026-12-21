@@ -23,8 +23,7 @@ const GOOD = [
 ].join('\n');
 
 const HEAD = 'abcdef0'.padEnd(40, '1');
-const html = (sha: string) =>
-  `<a href="https://github.com/o/r/commit/${sha}"><code>${sha.slice(0, 7)}</code></a>`;
+const html = (sha: string) => `<a href="https://github.com/o/r/commit/${sha}"><code>${sha.slice(0, 7)}</code></a>`;
 const FRAME = ['| What changed | Why |', '| --- | --- |'];
 const revision = (rows: string[], frame = FRAME) =>
   [
@@ -38,8 +37,7 @@ const revision = (rows: string[], frame = FRAME) =>
   ].join('\n');
 const wrap = (inner: string) =>
   `${GOOD}\n<!-- pr-changes:revisions -->\n## Revisions\n\n${inner}\n<!-- /pr-changes:revisions -->\n`;
-const revisionProblems = (body: string) =>
-  bodyProblems(body, HEAD).filter((p) => /Revisions/.test(p));
+const revisionProblems = (body: string) => bodyProblems(body, HEAD).filter((p) => /Revisions/.test(p));
 const NONE = /has no row with both cells filled/;
 const ROW = '| did it | because |';
 
@@ -47,16 +45,11 @@ describe('the goal and the issue it names', () => {
   it('takes two spaces after closes, and an http link to the issue', () => {
     expect(bodyProblems(GOOD.replace('Closes #1.', 'Closes  #1.'))).toEqual([]);
     expect(bodyProblems(GOOD.replace('Closes #1.', 'Part of  o/r#12.'))).toEqual([]);
-    expect(
-      bodyProblems(GOOD.replace('Closes #1.', 'Closes http://github.com/o/r/issues/4')),
-    ).toEqual([]);
+    expect(bodyProblems(GOOD.replace('Closes #1.', 'Closes http://github.com/o/r/issues/4'))).toEqual([]);
   });
 
   it('wants a bug fix Example at the start of a line, not in the middle of one', () => {
-    const bug = GOOD.replace('## Goal', '## Problem').replace(
-      'Make it work.',
-      'See **Example** here.',
-    );
+    const bug = GOOD.replace('## Goal', '## Problem').replace('Make it work.', 'See **Example** here.');
     expect(bodyProblems(bug).some((p) => p.includes('**Example**'))).toBe(true);
     expect(bodyProblems(bug.replace('See **Example** here.', '**Example** here.'))).toEqual([]);
   });
@@ -77,9 +70,7 @@ describe('the goal and the issue it names', () => {
 describe('headings', () => {
   it.each(['## Goalx#', '## Goalx #x'])('%s is not the Goal heading', (line) => {
     const problems = bodyProblems(GOOD.replace('## Goal', line));
-    expect(problems.some((p) => p.includes('add the heading `## Goal` or `## Problem`'))).toBe(
-      true,
-    );
+    expect(problems.some((p) => p.includes('add the heading `## Goal` or `## Problem`'))).toBe(true);
   });
   it('still reads closing hashes after a space', () => {
     expect(bodyProblems(GOOD.replace('## Goal', '## Goal ##'))).toEqual([]);
@@ -151,8 +142,7 @@ describe('pictures under the changes', () => {
   });
 
   it('puts the start of a change at its pair, below the Changes heading', () => {
-    const pairOf = (n: number) =>
-      `<!-- pr-changes:change:${n} -->\n<!-- /pr-changes:change:${n} -->`;
+    const pairOf = (n: number) => `<!-- pr-changes:change:${n} -->\n<!-- /pr-changes:change:${n} -->`;
     const body = GOOD.replace('Make it work.', `Make it work.\n\n${pairOf(1)}`).replace(
       '## Changes\n\n### 1. The change',
       `## Changes\n\n${gif('pr-gif:a')}\n\n### 1. The change`,
@@ -181,12 +171,8 @@ describe('pictures under the changes', () => {
         `[\`abc1234\`](https://github.com/o/r/commit/abc1234)\n\n<!-- ${key} -->\n${first}\n<!-- /${key} -->`,
       );
     const notUpdated = (p: string) => p.includes('marked "Not updated"');
-    expect(
-      bodyProblems(stale('**Not updated for `abcdef1`: failed**')).filter(notUpdated),
-    ).toHaveLength(1);
-    expect(
-      bodyProblems(stale('see **Not updated for `abcdef1`: failed**')).filter(notUpdated),
-    ).toEqual([]);
+    expect(bodyProblems(stale('**Not updated for `abcdef1`: failed**')).filter(notUpdated)).toHaveLength(1);
+    expect(bodyProblems(stale('see **Not updated for `abcdef1`: failed**')).filter(notUpdated)).toEqual([]);
   });
 });
 
@@ -198,16 +184,13 @@ describe('the changes', () => {
     expect(bodyProblems(GOOD.replace('commit/abc1234)', 'commit/abc1234567)'))).toEqual([]);
   });
 
-  it.each(['pr-changes:change:1x', 'x-pr-changes:change:1'])(
-    'a %s block is not the change slot',
-    (key) => {
-      const body = GOOD.replace(
-        '[`abc1234`](https://github.com/o/r/commit/abc1234)',
-        `<!-- ${key} -->\nfilled\n<!-- /${key} -->`,
-      );
-      expect(bodyProblems(body).filter(noCommit)).toHaveLength(1);
-    },
-  );
+  it.each(['pr-changes:change:1x', 'x-pr-changes:change:1'])('a %s block is not the change slot', (key) => {
+    const body = GOOD.replace(
+      '[`abc1234`](https://github.com/o/r/commit/abc1234)',
+      `<!-- ${key} -->\nfilled\n<!-- /${key} -->`,
+    );
+    expect(bodyProblems(body).filter(noCommit)).toHaveLength(1);
+  });
 
   it('keeps an odd tool key from making a pair', () => {
     const two = GOOD.replace(
@@ -215,10 +198,7 @@ describe('the changes', () => {
       '### 2. Second\n\n[`abc1234`](https://github.com/o/r/commit/abc1234)\n\nWhy.\n\n## Checklist',
     );
     for (const key of ['a:@@tool:pr-changes:change:5', 'pr-changes:change:5@@x']) {
-      const body = two.replace(
-        'Why.\n\n### 2.',
-        `Why.\n\n<!-- ${key} -->\nz\n<!-- /${key} -->\n\n### 2.`,
-      );
+      const body = two.replace('Why.\n\n### 2.', `Why.\n\n<!-- ${key} -->\nz\n<!-- /${key} -->\n\n### 2.`);
       expect(bodyProblems(body)).toEqual([]);
     }
   });
@@ -263,8 +243,7 @@ describe('the changes', () => {
 
 describe('the plan table sample row and the box', () => {
   const planWith = (row: string) => GOOD.replace('## Changes', `## Plan\n\n${row}\n\n## Changes`);
-  const sample = (body: string) =>
-    bodyProblems(body).some((p) => p.includes("plan table's template row"));
+  const sample = (body: string) => bodyProblems(body).some((p) => p.includes("plan table's template row"));
   it.each([
     '<table><tbody><tr><td> <b> </b> </td></tr></tbody></table>',
     '|  step  |  **this PR**  |  |',
@@ -335,9 +314,7 @@ describe('the revision rows', () => {
 
   it.each([
     [`<details open>\n<summary><b>👉 ${html(HEAD)}</b> (current)\n`],
-    [
-      `<details open>\n<summary><b>👉 ${html(HEAD)}</b> (current)\n</details>\n| a | b |\n</summary>\n`,
-    ],
+    [`<details open>\n<summary><b>👉 ${html(HEAD)}</b> (current)\n</details>\n| a | b |\n</summary>\n`],
   ])('does not read a summary that never closes', (inner) => {
     expect(revisionProblems(wrap(inner))).toEqual([]);
   });
@@ -355,12 +332,9 @@ describe('the revision rows', () => {
 });
 
 describe('what a cell holds', () => {
-  it.each(['<!-- a > b -->', '&#x41;', '&#x1F600;', '&#65;', '`-`&amp;', '<!-- a --> &amp;'])(
-    '%s is empty',
-    (cell) => {
-      expect(holdsText(cell)).toBe(false);
-    },
-  );
+  it.each(['<!-- a > b -->', '&#x41;', '&#x1F600;', '&#65;', '`-`&amp;', '<!-- a --> &amp;'])('%s is empty', (cell) => {
+    expect(holdsText(cell)).toBe(false);
+  });
   it.each(['<!-- abc', '``&amp;``', '`&amp;`', '<b', '<!-- <b> x'])('%s is text', (cell) => {
     expect(holdsText(cell)).toBe(true);
   });

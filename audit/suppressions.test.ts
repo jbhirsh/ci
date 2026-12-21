@@ -62,9 +62,7 @@ describe('knipSuppressions', () => {
   });
 
   it('refuses cycles.allow, not cycles.dynamicImports', () => {
-    expect(paths({ cycles: { allow: [['a.ts', 'b.ts']], dynamicImports: true } })).toEqual([
-      'cycles.allow',
-    ]);
+    expect(paths({ cycles: { allow: [['a.ts', 'b.ts']], dynamicImports: true } })).toEqual(['cycles.allow']);
     expect(paths({ cycles: { dynamicImports: true } })).toEqual([]);
   });
 
@@ -135,9 +133,7 @@ describe('knipSuppressions', () => {
     const found = Object.fromEntries(
       Object.entries(APP_CONFIGS).map(([name, text]) => [
         name,
-        knipSuppressions(parseJsonc(text)).map(
-          (s) => `${s.path.join('.')}: ${s.values.join(', ')}`,
-        ),
+        knipSuppressions(parseJsonc(text)).map((s) => `${s.path.join('.')}: ${s.values.join(', ')}`),
       ]),
     );
     expect(found).toEqual({
@@ -210,9 +206,7 @@ describe('suppressionTags', () => {
 
   it('stays in step past a quote in a regex, a nested template or JSX text', () => {
     const later = '\n/** @public */\nexport const x = 1;\n';
-    expect(suppressionTags(`const a = s.replace(/'/g, '');${later}`, ts)).toEqual([
-      { tag: '@public', line: 2 },
-    ]);
+    expect(suppressionTags(`const a = s.replace(/'/g, '');${later}`, ts)).toEqual([{ tag: '@public', line: 2 }]);
     expect(suppressionTags('const b = `a ${"`"} b ${`/* @beta */`}`;' + later, ts)).toEqual([
       { tag: '@public', line: 2 },
     ]);
@@ -222,9 +216,7 @@ describe('suppressionTags', () => {
       '// @beta',
     ].join('\n');
     expect(suppressionTags(jsx, ts, 'a.tsx')).toEqual([{ tag: '@beta', line: 3 }]);
-    expect(suppressionTags("const r = /'/;\n// @alias\n", ts, 'a.mjs')).toEqual([
-      { tag: '@alias', line: 2 },
-    ]);
+    expect(suppressionTags("const r = /'/;\n// @alias\n", ts, 'a.mjs')).toEqual([{ tag: '@alias', line: 2 }]);
   });
 
   it('reads an unterminated block comment to the end', () => {
@@ -254,9 +246,7 @@ describe('keyLines', () => {
 
 describe('readKnipConfig', () => {
   it('reads the first of knip’s locations, else package.json’s knip key, else none', () => {
-    expect(
-      readKnipConfig(app({ 'knip.json': '{"a":1}', 'knip.jsonc': '{"b":2}' }))?.config,
-    ).toEqual({ a: 1 });
+    expect(readKnipConfig(app({ 'knip.json': '{"a":1}', 'knip.jsonc': '{"b":2}' }))?.config).toEqual({ a: 1 });
     expect(readKnipConfig(app({ 'package.json': '{"knip":{"entry":[]}}' }))).toMatchObject({
       file: 'package.json',
       keys: ['knip'],
@@ -270,9 +260,7 @@ describe('readKnipConfig', () => {
     expect(() => readKnipConfig(app({ 'knip.ts': 'export default {}' }))).toThrow(
       "knip.ts can't be read without running it, so the audit can't check what it hides: move the config to knip.jsonc.",
     );
-    expect(() => readKnipConfig(app({ 'knip.jsonc': '{ nope' }))).toThrow(
-      /^knip.jsonc doesn't parse: /,
-    );
+    expect(() => readKnipConfig(app({ 'knip.jsonc': '{ nope' }))).toThrow(/^knip.jsonc doesn't parse: /);
   });
 });
 
@@ -327,9 +315,9 @@ describe('suppressionsMessage', () => {
       ].join('\n'),
     );
     expect(suppressionsMessage({ config: 'knip.jsonc', list: [tag] })).toMatch(/^the code hides/);
-    expect(
-      suppressionsMessage({ config: 'knip.jsonc', list: [{ ...config, lines: [] }] }),
-    ).toContain('\n- `knip.jsonc` `ignoreDependencies` (`axe-core`): delete it.\n');
+    expect(suppressionsMessage({ config: 'knip.jsonc', list: [{ ...config, lines: [] }] })).toContain(
+      '\n- `knip.jsonc` `ignoreDependencies` (`axe-core`): delete it.\n',
+    );
   });
 
   it('writes names and globs as code, so the issue shows them as they are', () => {

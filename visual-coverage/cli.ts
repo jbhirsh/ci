@@ -37,9 +37,7 @@ export function textOf(report: Report, skipped: string[], capped: string[]): str
       ? 'Visual coverage: every screen and sheet the app offers has a shot.'
       : `Visual coverage: ${report.findings.length} finding(s)`,
     ...report.findings.map((f) => `  ✗ ${f.kind}: ${f.message}`),
-    ...(report.extra.length > 0
-      ? [`Shot, but not found by the crawl (fine): ${report.extra.join(', ')}`]
-      : []),
+    ...(report.extra.length > 0 ? [`Shot, but not found by the crawl (fine): ${report.extra.join(', ')}`] : []),
     ...skipped.map((s) => `  skipped (never activated): ${s}`),
     ...capped.map((s) => `  cut short: ${s}`),
     `Exceptions: ${report.exceptionCount}. Handwritten scenarios: ${report.handwrittenCount}.`,
@@ -69,9 +67,7 @@ export function main(
     return rest.includes('--enforce') && verdict.missing.length > 0 ? 1 : 0;
   }
   if (cmd !== 'report' || !dir) {
-    out(
-      'usage: cli.ts report <dir> [--exceptions <file>] | cli.ts gif <owner/repo> <pr> [--enforce]',
-    );
+    out('usage: cli.ts report <dir> [--exceptions <file>] | cli.ts gif <owner/repo> <pr> [--enforce]');
     return 2;
   }
   const at = rest.indexOf('--exceptions');
@@ -80,10 +76,7 @@ export function main(
   out(textOf(report, facts.skipped, facts.capped));
   const json = rest.indexOf('--json');
   if (json >= 0)
-    writeFileSync(
-      rest[json + 1],
-      JSON.stringify({ ...report, skipped: facts.skipped, capped: facts.capped }, null, 2),
-    );
+    writeFileSync(rest[json + 1], JSON.stringify({ ...report, skipped: facts.skipped, capped: facts.capped }, null, 2));
   return report.findings.length > 0 ? 1 : 0;
 }
 

@@ -40,10 +40,7 @@ const isAutoMerge = (one: string) => {
   const [gh, group, verb, ...rest] = words(one).map((x) => x.text);
   if (gh !== 'gh') return false;
   if (group === 'pr') return verb === 'merge' && rest.includes('--auto');
-  return (
-    group === 'api' &&
-    (one.includes('/ccr/auto_merge') || one.includes('enablePullRequestAutoMerge'))
-  );
+  return group === 'api' && (one.includes('/ccr/auto_merge') || one.includes('enablePullRequestAutoMerge'));
 };
 
 export function bashVerdict(command: string, deps: Deps): string | null {
@@ -68,8 +65,7 @@ export function bashVerdict(command: string, deps: Deps): string | null {
       if (found.length) return refuse('This Plan comment is not ready', found);
     } else if (kind === 'pulls' && rest.length === 0) {
       const closes = /\b(?:Closes|Fixes|Resolves) #(\d+)/i.exec(body);
-      if (closes === null || /^(fix|chore)\b/i.test(call.fields.get('title')?.value ?? ''))
-        continue;
+      if (closes === null || /^(fix|chore)\b/i.test(call.fields.get('title')?.value ?? '')) continue;
       const n = Number(closes[1]);
       const issue = deps.issue(repo, n);
       const comments = deps.comments(repo, n);
@@ -136,9 +132,7 @@ export const realDeps: Deps = {
   },
   comments: (repo, n) => {
     try {
-      return (gh(`repos/${repo}/issues/${n}/comments?per_page=100`) as { body: string }[]).map(
-        (c) => c.body,
-      );
+      return (gh(`repos/${repo}/issues/${n}/comments?per_page=100`) as { body: string }[]).map((c) => c.body);
     } catch {
       return null;
     }
@@ -175,19 +169,16 @@ export const realStop: StopDeps = {
         body: string | null;
       }[];
       const named = (body: string | null) =>
-        [
-          ...(body ?? '').matchAll(
-            /(?:Closes|Fixes|Resolves|Part of) (?:[\w.-]+\/[\w.-]+)?#(\d+)\b/gi,
-          ),
-        ].map((m) => m[1]);
+        [...(body ?? '').matchAll(/(?:Closes|Fixes|Resolves|Part of) (?:[\w.-]+\/[\w.-]+)?#(\d+)\b/gi)].map(
+          (m) => m[1],
+        );
       return all.some((p) => named(p.body).includes(issue));
     } catch {
       return null;
     }
   },
   lastMessage: (file) => lastAssistantText(readFileSync(file, 'utf8')),
-  tries: (s) =>
-    existsSync(stateFile(s)) ? Number(JSON.parse(readFileSync(stateFile(s), 'utf8')).tries) : 0,
+  tries: (s) => (existsSync(stateFile(s)) ? Number(JSON.parse(readFileSync(stateFile(s), 'utf8')).tries) : 0),
   setTries: (s, n) => {
     mkdirSync(flowDir(), { recursive: true });
     writeFileSync(stateFile(s), JSON.stringify({ tries: n }));

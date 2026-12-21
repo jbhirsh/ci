@@ -75,11 +75,7 @@ describe('runKnip', () => {
   it("runs the app's knip, taking exit 1 as findings", () => {
     const spawn = vi.fn(() => ({ status: 1, stdout: '{"issues":[]}', stderr: '' }));
     expect(runKnip('/app', spawn)).toEqual({ issues: [] });
-    expect(spawn).toHaveBeenCalledWith(
-      'npx',
-      ['--no-install', 'knip', '--reporter', 'json', '--no-progress'],
-      '/app',
-    );
+    expect(spawn).toHaveBeenCalledWith('npx', ['--no-install', 'knip', '--reporter', 'json', '--no-progress'], '/app');
   });
 
   it('fails when knip breaks', () => {
@@ -94,22 +90,11 @@ describe('runJscpd', () => {
     const calls: string[][] = [];
     const report = runJscpd(root(), (command, args) => {
       calls.push([command, ...args]);
-      writeFileSync(
-        path.join(args[args.indexOf('--output') + 1], 'jscpd-report.json'),
-        '{"duplicates":[]}',
-      );
+      writeFileSync(path.join(args[args.indexOf('--output') + 1], 'jscpd-report.json'), '{"duplicates":[]}');
       return { status: 1, stdout: '', stderr: '' };
     });
     expect(report).toEqual({ duplicates: [] });
-    expect(calls[0].slice(0, 7)).toEqual([
-      'npm',
-      'run',
-      '--silent',
-      'jscpd',
-      '--',
-      '--reporters',
-      'json',
-    ]);
+    expect(calls[0].slice(0, 7)).toEqual(['npm', 'run', '--silent', 'jscpd', '--', '--reporters', 'json']);
   });
 
   it('fails when jscpd wrote no report', () => {
@@ -135,9 +120,7 @@ describe('main', () => {
     const { d, out, gh } = deps();
     expect(main(['knip'], d)).toBe('Dead code (weekly audit): update (#4).');
     expect(out.summary[0]).toMatch(/^## Dead code \(weekly audit\)\n\n\[knip\]/);
-    expect(out.summary[0]).toContain(
-      'make their file an `entry` in `knip.jsonc`: an ignore fails the audit',
-    );
+    expect(out.summary[0]).toContain('make their file an `entry` in `knip.jsonc`: an ignore fails the audit');
     expect(out.outputs).toEqual([
       ['findings', '1'],
       ['keys', '["exports a.ts x"]'],
@@ -152,9 +135,7 @@ describe('main', () => {
       'src/a.ts': '/** @public */\nexport const a = 1;\n',
     });
     const { d, out, gh } = deps({ root: app });
-    expect(() => main(['knip'], d)).toThrow(
-      /^knip\.jsonc and the code hide what the weekly audit should find\./,
-    );
+    expect(() => main(['knip'], d)).toThrow(/^knip\.jsonc and the code hide what the weekly audit should find\./);
     expect(out.summary[0]).toMatch(
       /^## Dead code \(weekly audit\)\n\n### Suppressions \(2\)\n\nknip\.jsonc and the code hide/,
     );
@@ -189,9 +170,7 @@ describe('main', () => {
 
   it('leaves the issue alone on a dry run', () => {
     const { d, gh } = deps();
-    expect(main(['knip', '--dry-run'], d)).toBe(
-      'Dead code (weekly audit): 1 found (dry run, issue left alone).',
-    );
+    expect(main(['knip', '--dry-run'], d)).toBe('Dead code (weekly audit): 1 found (dry run, issue left alone).');
     expect(gh).not.toHaveBeenCalled();
   });
 
@@ -210,10 +189,7 @@ describe('main', () => {
   it("reports lychee from its report, if lychee didn't break", () => {
     const dir = root();
     const report = path.join(dir, 'lychee.json');
-    writeFileSync(
-      report,
-      JSON.stringify({ error_map: { 'a.md': [{ url: 'u', status: 'gone' }] } }),
-    );
+    writeFileSync(report, JSON.stringify({ error_map: { 'a.md': [{ url: 'u', status: 'gone' }] } }));
     const { d, out } = deps({ gh: () => '[]' });
     expect(main(['lychee', report, '2', '--dry-run'], d)).toBe(
       `${TITLES.lychee}: 1 found (dry run, issue left alone).`,
@@ -273,18 +249,8 @@ describe('graph', () => {
       },
     });
     const out = path.join(app, 'out');
-    expect(main(['graph', out], d)).toBe(
-      'Architecture graph of src, api: architecture.svg, modules.svg, report.html.',
-    );
-    expect(calls[0]).toEqual([
-      'npx',
-      '--no-install',
-      'depcruise',
-      'src',
-      'api',
-      '--output-type',
-      'archi',
-    ]);
+    expect(main(['graph', out], d)).toBe('Architecture graph of src, api: architecture.svg, modules.svg, report.html.');
+    expect(calls[0]).toEqual(['npx', '--no-install', 'depcruise', 'src', 'api', '--output-type', 'archi']);
     expect(readFileSync(path.join(out, 'architecture.svg'), 'utf8')).toBe('<svg>archi</svg>');
     expect(readFileSync(path.join(out, 'modules.svg'), 'utf8')).toBe('<svg>dot</svg>');
     expect(readFileSync(path.join(out, 'report.html'), 'utf8')).toBe('html');
@@ -341,9 +307,7 @@ describe('compareKeys', () => {
   it('passes fewer findings with none new, counting repeats', () => {
     const result = compareKeys(['a', 'b', 'b'], ['b']);
     expect(result.pass).toBe(true);
-    expect(result.text).toBe(
-      'Findings: 3 in the audit, 1 now (2 gone).\nProved: fewer findings, and none new.',
-    );
+    expect(result.text).toBe('Findings: 3 in the audit, 1 now (2 gone).\nProved: fewer findings, and none new.');
   });
 
   it('fails a key counted more often than before, though the total fell', () => {
@@ -411,19 +375,12 @@ describe('recheck', () => {
       spawn: (command, args) => {
         calls.push([command, ...args]);
         const report = args[args.indexOf('--output') + 1];
-        writeFileSync(
-          report,
-          JSON.stringify({ error_map: { 'a.md': [{ url: 'https://y', status: 'x' }] } }),
-        );
+        writeFileSync(report, JSON.stringify({ error_map: { 'a.md': [{ url: 'https://y', status: 'x' }] } }));
         return { status: 2, stdout: '', stderr: '' };
       },
     });
     expect(recheck('lychee', d, () => {})).toBe(0);
-    expect(calls[0].slice(0, LYCHEE_ARGS.length + 3)).toEqual([
-      'lychee',
-      ...LYCHEE_ARGS,
-      ...RECHECK_LYCHEE_ARGS,
-    ]);
+    expect(calls[0].slice(0, LYCHEE_ARGS.length + 3)).toEqual(['lychee', ...LYCHEE_ARGS, ...RECHECK_LYCHEE_ARGS]);
     expect(calls[0]).toContain(d.root);
     expect(calls[0].at(-1)).toBe('./**/*.md');
   });

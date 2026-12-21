@@ -118,10 +118,7 @@ export function changedFiles({
  * The patch-id of one file's part of the PR's diff, or null when git gives
  * none (no diff at all): such a file is never carried over.
  */
-export function patchId(
-  file: string,
-  { root, base }: { root: string; base: string },
-): string | null {
+export function patchId(file: string, { root, base }: { root: string; base: string }): string | null {
   const diff = git(root, ['diff', '-M', `origin/${base}...HEAD`, '--', file]);
   if (!diff) return null;
   const id = git(root, ['patch-id', '--verbatim'], diff).split(' ')[0];
@@ -173,11 +170,7 @@ export function parseRecord(text: string | null): ReviewRecord | null {
  * Which files may be carried over: those whose patch-id is the one a
  * completed review read, under the same context.
  */
-export function plan(
-  patchIds: Record<string, string | null>,
-  record: ReviewRecord | null,
-  context: string,
-): Plan {
+export function plan(patchIds: Record<string, string | null>, record: ReviewRecord | null, context: string): Plan {
   const carried: Record<string, Entry> = {};
   if (record && record.context === context) {
     for (const [file, id] of Object.entries(patchIds)) {
@@ -196,9 +189,7 @@ export function nextRecord(done: Plan, head: string): ReviewRecord {
   const files: Record<string, Entry> = {};
   for (const [file, id] of Object.entries(done.patchIds)) {
     if (id === null) continue;
-    files[file] = Object.hasOwn(done.carried, file)
-      ? done.carried[file]
-      : { patchId: id, sha: head };
+    files[file] = Object.hasOwn(done.carried, file) ? done.carried[file] : { patchId: id, sha: head };
   }
   return { version: RECORD_VERSION, context: done.context, files };
 }
@@ -215,12 +206,9 @@ export function readPlan(file: string | undefined): Plan | null {
     // Missing or not JSON: no plan, as for any other value that isn't one.
   }
   if (!isObject(value) || !isObject(value.patchIds) || !isObject(value.carried)) return null;
-  const record = parseRecord(
-    JSON.stringify({ version: RECORD_VERSION, context: value.context, files: value.carried }),
-  );
+  const record = parseRecord(JSON.stringify({ version: RECORD_VERSION, context: value.context, files: value.carried }));
   const ids = Object.entries(value.patchIds);
-  if (!record || !ids.every(([, id]) => id === null || (typeof id === 'string' && HEX.test(id))))
-    return null;
+  if (!record || !ids.every(([, id]) => id === null || (typeof id === 'string' && HEX.test(id)))) return null;
   return {
     context: record.context,
     patchIds: Object.fromEntries(ids) as Record<string, string | null>,

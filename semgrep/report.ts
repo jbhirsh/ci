@@ -13,8 +13,7 @@ export const MAX_FINDINGS = 50;
 
 export type Finding = { rule: string; path: string; line: number; message: string };
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v);
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 const text = (v: unknown) => (typeof v === 'string' ? v : '');
 
@@ -45,8 +44,7 @@ export function parseOutput(json: string | null): { findings: Finding[]; errors:
 }
 
 /** One line, for a table cell: no newlines, and its backslashes and pipes escaped. */
-const cell = (s: string) =>
-  s.replace(/\s+/g, ' ').trim().replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
+const cell = (s: string) => s.replace(/\s+/g, ' ').trim().replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
 
 /** The report's Markdown. */
 export function renderReport(

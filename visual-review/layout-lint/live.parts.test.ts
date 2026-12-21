@@ -36,9 +36,7 @@ describe('stressFindings, with the page as it stood', () => {
       ['mock', 'old'],
     ]);
     // with nothing measured as it stood, everything counts
-    expect(
-      stressFindings([{ condition: 'text at 200%', build: page([clipped('old')]) }]),
-    ).toHaveLength(1);
+    expect(stressFindings([{ condition: 'text at 200%', build: page([clipped('old')]) }])).toHaveLength(1);
   });
 });
 
@@ -46,19 +44,16 @@ describe('readResult, with the page as it stood', () => {
   const write = (extra: Record<string, unknown>) => {
     const f = path.join(mkdtempSync(path.join(tmpdir(), 'lp-')), 'x-lint.json');
     const screen = { width: 10, height: 10, items: [] };
-    writeFileSync(
-      f,
-      JSON.stringify({ name: 'x', checked: 1, build: screen, buildFile: 'b.png', ...extra }),
-    );
+    writeFileSync(f, JSON.stringify({ name: 'x', checked: 1, build: screen, buildFile: 'b.png', ...extra }));
     return f;
   };
   it('reads it back, and names one that is not a screen', () => {
     const screen = { width: 10, height: 10, items: [] };
     const stress = [{ condition: 'a long name', build: screen, before: screen }];
     expect(readResult(write({ stress })).stress).toEqual(stress);
-    expect(() =>
-      readResult(write({ stress: [{ condition: 'c', build: screen, before: { width: 1 } }] })),
-    ).toThrow('(stress)');
+    expect(() => readResult(write({ stress: [{ condition: 'c', build: screen, before: { width: 1 } }] }))).toThrow(
+      '(stress)',
+    );
   });
 });
 

@@ -47,11 +47,7 @@ function setEnv(values: Env) {
  * Returns the exit code the module left, or undefined when it set none, and
  * puts all three back whatever happens.
  */
-async function importFresh(
-  file: string,
-  argv: string[],
-  env?: Env,
-): Promise<number | string | null | undefined> {
+async function importFresh(file: string, argv: string[], env?: Env): Promise<number | string | null | undefined> {
   const saved = { argv: process.argv, env: { ...process.env }, exitCode: process.exitCode };
   process.argv = argv;
   // TMPDIR stays unless given: it is this test file's own (lib/test-tmpdir.ts),

@@ -55,9 +55,7 @@ describe('serveOnce', () => {
       '/',
       (port) =>
         new Promise<void>((resolve) => {
-          const req = request({ host: '127.0.0.1', port, path: '/', agent: false }, () =>
-            resolve(),
-          );
+          const req = request({ host: '127.0.0.1', port, path: '/', agent: false }, () => resolve());
           req.on('error', (error: NodeJS.ErrnoException) => {
             refused = error.code ?? '';
             resolve();
@@ -102,9 +100,7 @@ describe('handlerOf', () => {
 
   it('refuses a module whose default export handles nothing', () => {
     for (const module of [{}, { default: {} }, { default: 1 }, null]) {
-      expect(() => handlerOf(module)).toThrow(
-        "the entry's default export isn't a function that handles a request",
-      );
+      expect(() => handlerOf(module)).toThrow("the entry's default export isn't a function that handles a request");
     }
   });
 });

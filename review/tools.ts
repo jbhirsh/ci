@@ -96,9 +96,7 @@ export function changedPaths(ctx: Context): Set<string> {
 }
 
 function isPath(value: unknown): value is string {
-  return (
-    typeof value === 'string' && value !== '' && !value.includes('\0') && !value.startsWith('-')
-  );
+  return typeof value === 'string' && value !== '' && !value.includes('\0') && !value.startsWith('-');
 }
 
 const refuse = (text: string): Result => ({ text, isError: true });
@@ -114,12 +112,7 @@ export function diff(ctx: Context, { paths, part }: { paths?: unknown; part?: un
     const stray = list.filter((p) => !changed.has(p));
     if (stray.length > 0) return refuse(`not changed by this PR: ${stray.join(', ')}`);
   }
-  const text = git(ctx.repoDir, [
-    'diff',
-    '-M',
-    range(ctx),
-    ...(list.length ? ['--', ...list] : []),
-  ]);
+  const text = git(ctx.repoDir, ['diff', '-M', range(ctx), ...(list.length ? ['--', ...list] : [])]);
   const parts = splitParts(text || '(no diff)');
   if (parts.length === 1 && part === undefined) return { text: parts[0] };
   if (part === undefined) {
@@ -212,11 +205,9 @@ export function log(ctx: Context): Result {
 }
 
 export function commit(ctx: Context, { sha }: { sha?: unknown }): Result {
-  if (typeof sha !== 'string' || !/^[0-9a-f]{7,40}$/.test(sha))
-    return refuse('sha must be a commit hash');
+  if (typeof sha !== 'string' || !/^[0-9a-f]{7,40}$/.test(sha)) return refuse('sha must be a commit hash');
   const ours = git(ctx.repoDir, ['rev-list', `origin/${ctx.base}..HEAD`]).split('\n');
-  if (!ours.some((full) => full.startsWith(sha)))
-    return refuse(`${sha} is not one of this PR's commits`);
+  if (!ours.some((full) => full.startsWith(sha))) return refuse(`${sha} is not one of this PR's commits`);
   return { text: git(ctx.repoDir, ['show', '--stat', '--format=fuller', sha]) };
 }
 
@@ -224,10 +215,7 @@ export function commit(ctx: Context, { sha }: { sha?: unknown }): Result {
  * The review's newest earlier summary comment by one of these authors, if
  * any.
  */
-async function findSummary(
-  ctx: Context,
-  authors: string[],
-): Promise<{ id: number; body: string } | null> {
+async function findSummary(ctx: Context, authors: string[]): Promise<{ id: number; body: string } | null> {
   const comments = await ctx.api.list(`/repos/${ctx.repo}/issues/${ctx.pr}/comments`);
   let found = null;
   for (const c of comments) {
@@ -302,13 +290,9 @@ export async function inlineComment(
     body,
   }: { path?: unknown; line?: unknown; startLine?: unknown; side?: unknown; body?: unknown },
 ): Promise<Result> {
-  if (!isPath(path) || !changedPaths(ctx).has(path))
-    return refuse(`${String(path)} is not a file this PR changes`);
+  if (!isPath(path) || !changedPaths(ctx).has(path)) return refuse(`${String(path)} is not a file this PR changes`);
   if (!Number.isInteger(line) || (line as number) < 1) return refuse('line must be a line number');
-  if (
-    startLine !== undefined &&
-    (!Number.isInteger(startLine) || (startLine as number) >= (line as number))
-  ) {
+  if (startLine !== undefined && (!Number.isInteger(startLine) || (startLine as number) >= (line as number))) {
     return refuse('startLine must be a line number before line');
   }
   const sides = ['RIGHT', 'LEFT'];
@@ -324,16 +308,12 @@ export async function inlineComment(
   };
   if (startLine !== undefined) Object.assign(comment, { start_line: startLine, start_side: at });
   try {
-    const made = (await ctx.api.send(
-      'POST',
-      `/repos/${ctx.repo}/pulls/${ctx.pr}/comments`,
-      comment,
-    )) as { id?: unknown };
+    const made = (await ctx.api.send('POST', `/repos/${ctx.repo}/pulls/${ctx.pr}/comments`, comment)) as {
+      id?: unknown;
+    };
     return { text: `Commented on ${path}:${String(line)} (${String(made.id)}).` };
   } catch (error) {
     // Usually a line outside the diff's hunks: say so, so it can move it.
-    return refuse(
-      `GitHub refused the comment: ${error instanceof Error ? error.message : String(error)}`,
-    );
+    return refuse(`GitHub refused the comment: ${error instanceof Error ? error.message : String(error)}`);
   }
 }

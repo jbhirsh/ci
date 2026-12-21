@@ -51,16 +51,7 @@ import { parseManifest, MANIFEST } from '../visual-shots/shots.ts';
 import type { Manifest } from '../visual-shots/shots.ts';
 import { compareShots, tallShots } from './compare.ts';
 import { BOT, assetLink, parseRecord } from './record.ts';
-import {
-  CONTEXT,
-  approvalOf,
-  fingerprint,
-  readMark,
-  shownAt,
-  status,
-  tickedBoxes,
-  unticked,
-} from './status.ts';
+import { CONTEXT, approvalOf, fingerprint, readMark, shownAt, status, tickedBoxes, unticked } from './status.ts';
 import {
   UPLOAD_LIMIT,
   allPictures,
@@ -235,12 +226,7 @@ export function checkBase(io: Io, base: string, head: string | null) {
  * and say outright that it's no mockup's (a `mockupIssue` of null), and
  * be of the base itself, since a run by hand takes main's head.
  */
-export function reference(
-  io: Io,
-  s: Settings,
-  base: string,
-  dir: string,
-): { ready: string } | 'waiting' | 'missing' {
+export function reference(io: Io, s: Settings, base: string, dir: string): { ready: string } | 'waiting' | 'missing' {
   const runs = (event: string, rest: string) =>
     (
       io.api(
@@ -254,9 +240,7 @@ export function reference(
     const into = fresh();
     if (io.artifact(push.id, into) === 'ok') return { ready: into };
   }
-  const byHand = runs('workflow_dispatch', 'status=success&per_page=20').toSorted(
-    (a, b) => b.id - a.id,
-  );
+  const byHand = runs('workflow_dispatch', 'status=success&per_page=20').toSorted((a, b) => b.id - a.id);
   for (const run of byHand) {
     const into = fresh();
     if (io.artifact(run.id, into) !== 'ok') continue;
@@ -418,12 +402,7 @@ const dropped = (all: readonly Line[], shown: readonly Line[]) => {
  * column changes them under the same fingerprint: the record's links would
  * otherwise land on other pictures. Under the limit it's what it was before.
  */
-const layoutOf = (
-  rows: readonly Line[],
-  minor: number,
-  pictures: readonly Picture[],
-  needed: number,
-) => {
+const layoutOf = (rows: readonly Line[], minor: number, pictures: readonly Picture[], needed: number) => {
   const over = needed > UPLOAD_LIMIT;
   return createHash('sha256')
     .update(
@@ -463,12 +442,7 @@ export function growth(section: string, count: number) {
  */
 function pictureBytes(
   io: Io,
-  {
-    pictures,
-    changes,
-    before,
-    after,
-  }: { pictures: Picture[]; changes: Change[]; before: string; after: string },
+  { pictures, changes, before, after }: { pictures: Picture[]; changes: Change[]; before: string; after: string },
 ) {
   const byFile = new Map(changes.map((c) => [c.file, c]));
   /** A shot's pixels. */
@@ -596,10 +570,7 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
   };
   const mine = mkdtempSync(path.join(tmpdir(), 'shots-'));
   const got = io.artifact(run.id, mine);
-  const manifest =
-    got === 'ok'
-      ? parseManifest(JSON.parse(readFileSync(path.join(mine, MANIFEST), 'utf8')))
-      : null;
+  const manifest = got === 'ok' ? parseManifest(JSON.parse(readFileSync(path.join(mine, MANIFEST), 'utf8'))) : null;
   if (manifest && manifest.sha !== run.head_sha) {
     throw new Error(`the shots say they're of ${manifest.sha.slice(0, 7)}, not the run's commit`);
   }
@@ -741,11 +712,7 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
     const hand = (
       rest: Omit<Handoff, 'version' | 'kind' | 'number' | 'head' | 'run'>,
       files: { name: string; bytes: Buffer }[] = [],
-    ) =>
-      io.handoff(
-        { version: 1, kind: target.kind, number, head: run.head_sha, run: target.run, ...rest },
-        files,
-      );
+    ) => io.handoff({ version: 1, kind: target.kind, number, head: run.head_sha, run: target.run, ...rest }, files);
     // The same result as the record's: the same pictures on a new head
     // ("Update branch") upload nothing. The table is rendered again from
     // the record's links, for a slot added since.
@@ -844,8 +811,7 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
     tickedBoxes(facts.body) > 0 &&
     ((result.kind === 'compared' && result.screens > 0) || coverage(facts.body) !== undefined);
   const postStatus = () => {
-    const shown =
-      result.kind === 'compared' ? shownAt(result.fingerprint, before, io.now()) : io.now();
+    const shown = result.kind === 'compared' ? shownAt(result.fingerprint, before, io.now()) : io.now();
     // Opened before the status that marks the head as looked at is posted, so a
     // failed edit leaves the head unmarked and its next run opens the box again.
     const old = stale();

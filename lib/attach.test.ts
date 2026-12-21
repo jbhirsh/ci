@@ -2,12 +2,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import {
-  ATTACH_LIMIT,
-  ATTACH_MAX_BYTES,
-  attachToDescription,
-  attachmentLinksIn,
-} from './attach.ts';
+import { ATTACH_LIMIT, ATTACH_MAX_BYTES, attachToDescription, attachmentLinksIn } from './attach.ts';
 import type { Command } from './gh.ts';
 
 describe('the limits', () => {
@@ -21,9 +16,10 @@ describe('attachmentLinksIn', () => {
   it('takes the attachment links, in order, and nothing else', () => {
     const a = 'https://github.com/user-attachments/assets/aaa-1';
     const b = 'https://github.com/user-attachments/assets/b_2';
-    expect(
-      attachmentLinksIn(`![x](${a}) https://github.com/o/r <img src="${b}" width="3"> ./local.png`),
-    ).toEqual([a, b]);
+    expect(attachmentLinksIn(`![x](${a}) https://github.com/o/r <img src="${b}" width="3"> ./local.png`)).toEqual([
+      a,
+      b,
+    ]);
     expect(attachmentLinksIn('')).toEqual([]);
   });
 });
@@ -49,11 +45,7 @@ describe('attachToDescription', () => {
     return { gh, calls, view: () => body };
   }
 
-  function attach(
-    fake: ReturnType<typeof fakeGh>,
-    files: readonly string[],
-    was: string = fake.view(),
-  ) {
+  function attach(fake: ReturnType<typeof fakeGh>, files: readonly string[], was: string = fake.view()) {
     const cwd = mkdtempSync(path.join(tmpdir(), 'lib-attach-'));
     const logs: string[] = [];
     const body = `${was}\n${files.map((f) => `![${f}](./${f})`).join('\n')}`;
@@ -122,10 +114,7 @@ describe('attachToDescription', () => {
     const fake = fakeGh('');
     const files = Array.from({ length: ATTACH_LIMIT + 1 }, (_, i) => `p${i}.png`);
     const { after, logs } = attach(fake, files);
-    expect(fake.calls.map((c) => c.filter((a) => a === '--attach').length)).toEqual([
-      ATTACH_LIMIT,
-      1,
-    ]);
+    expect(fake.calls.map((c) => c.filter((a) => a === '--attach').length)).toEqual([ATTACH_LIMIT, 1]);
     expect(after).not.toContain('](./');
     expect(logs).toEqual([`pictures: attached ${ATTACH_LIMIT + 1} pictures to #9's description`]);
   });
@@ -146,10 +135,7 @@ describe('attachToDescription', () => {
     expect(fake.calls[0].includes('--attach')).toBe(false);
     expect(attachToDescription({ ...options, was: 'New', body: 'New' })).toBe('New');
     expect(fake.calls).toHaveLength(1);
-    expect(logs).toEqual([
-      "pictures: updated #9's description",
-      "pictures: #9's description needs no change",
-    ]);
+    expect(logs).toEqual(["pictures: updated #9's description", "pictures: #9's description needs no change"]);
   });
 
   it('attaches files even when the body it writes is the one it read', () => {
@@ -202,9 +188,7 @@ describe('attachToDescription', () => {
       const at = next.indexOf('---');
       body =
         next.slice(0, at) +
-        next
-          .slice(at)
-          .replace('](./a.png)', `](${'https://github.com/user-attachments/assets/1'})`);
+        next.slice(at).replace('](./a.png)', `](${'https://github.com/user-attachments/assets/1'})`);
       return { status: 0, stdout: '', stderr: '' };
     };
     const was = body;
@@ -223,15 +207,11 @@ describe('attachToDescription', () => {
     };
     expect(() => attachToDescription(options)).toThrow('left a.png referenced locally');
     const after = attachToDescription({ ...options, span: (b) => b.slice(b.indexOf('---')) });
-    expect(after).toBe(
-      'Old block: ![x](./a.png)\n---\n![a](https://github.com/user-attachments/assets/1)',
-    );
+    expect(after).toBe('Old block: ![x](./a.png)\n---\n![a](https://github.com/user-attachments/assets/1)');
   });
 
   it('says one picture, not one pictures', () => {
-    expect(attach(fakeGh(''), ['a.png']).logs).toEqual([
-      "pictures: attached 1 picture to #9's description",
-    ]);
+    expect(attach(fakeGh(''), ['a.png']).logs).toEqual(["pictures: attached 1 picture to #9's description"]);
   });
 
   it('fails when gh left a file referenced locally', () => {

@@ -86,9 +86,6 @@ export const assetLink = (id: string) => `https://github.com/user-attachments/as
 export function outsideOwnBlocks(body: string) {
   return body
     .replace(/<!-- describe:visual-review -->[\s\S]*?<!-- \/describe:visual-review -->/g, '')
-    .replace(
-      /(<!-- describe:visual-review:([^\s<>]+) -->)[\s\S]*?(<!-- \/describe:visual-review:\2 -->)/g,
-      '$1$3',
-    )
+    .replace(/(<!-- describe:visual-review:([^\s<>]+) -->)[\s\S]*?(<!-- \/describe:visual-review:\2 -->)/g, '$1$3')
     .trimEnd();
 }

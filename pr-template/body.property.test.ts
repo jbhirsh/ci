@@ -93,13 +93,10 @@ describe('bodyProblems', () => {
         (body, ev) => {
           for (const p of bodyProblems(body, 'abcdef0123', ev)) expect(p.length).toBeGreaterThan(5);
           const pair = '<!-- pr-changes:revisions -->\n<!-- /pr-changes:revisions -->';
-          const asked = (b: string) =>
-            bodyProblems(b, undefined, ev).filter((x) => /pr-changes:revisions/.test(x));
+          const asked = (b: string) => bodyProblems(b, undefined, ev).filter((x) => /pr-changes:revisions/.test(x));
           // A description that shows the pair once, outside code, never gets a pair problem.
           if (!/pr-changes:revisions|```|~~~/.test(body)) {
-            expect(asked(`${body}\n\n${pair}\n`).filter((x) => /exactly one|no `/.test(x))).toEqual(
-              [],
-            );
+            expect(asked(`${body}\n\n${pair}\n`).filter((x) => /exactly one|no `/.test(x))).toEqual([]);
           }
         },
       ),
@@ -120,9 +117,7 @@ describe('bodyProblems', () => {
       fc.property(
         fc.array(anything).map((a) => a.join('\n')),
         (body) => {
-          expect(bodyProblems(body.replace(/\n/g, '\r\n'))).toEqual(
-            bodyProblems(body.replace(/\r/g, '')),
-          );
+          expect(bodyProblems(body.replace(/\n/g, '\r\n'))).toEqual(bodyProblems(body.replace(/\r/g, '')));
         },
       ),
     );
@@ -130,13 +125,10 @@ describe('bodyProblems', () => {
 
   it('never lets a fenced or commented heading change the verdict', () => {
     fc.assert(
-      fc.property(
-        fc.constantFrom('## Checklist', '## Goal', '## Revisions', '### 1. x'),
-        (heading) => {
-          expect(bodyProblems(`${GOOD}\n\`\`\`\n${heading}\n\`\`\`\n`)).toEqual([]);
-          expect(bodyProblems(`${GOOD}\n<!--\n${heading}\n-->\n`)).toEqual([]);
-        },
-      ),
+      fc.property(fc.constantFrom('## Checklist', '## Goal', '## Revisions', '### 1. x'), (heading) => {
+        expect(bodyProblems(`${GOOD}\n\`\`\`\n${heading}\n\`\`\`\n`)).toEqual([]);
+        expect(bodyProblems(`${GOOD}\n<!--\n${heading}\n-->\n`)).toEqual([]);
+      }),
     );
   });
 
@@ -189,10 +181,8 @@ describe('revisionsPair and maskFences', () => {
       fc.property(text, (body) => {
         expect(maskFences(body)).toHaveLength(body.length);
         const { starts, ends, at } = revisionsPair(body);
-        for (const i of starts)
-          expect(body.startsWith('<!-- pr-changes:revisions -->', i)).toBe(true);
-        for (const i of ends)
-          expect(body.startsWith('<!-- /pr-changes:revisions -->', i)).toBe(true);
+        for (const i of starts) expect(body.startsWith('<!-- pr-changes:revisions -->', i)).toBe(true);
+        for (const i of ends) expect(body.startsWith('<!-- /pr-changes:revisions -->', i)).toBe(true);
         if (at) {
           expect(starts).toHaveLength(1);
           expect(ends).toHaveLength(1);
@@ -207,8 +197,7 @@ describe('revisionsPair and maskFences', () => {
 // The check's reading of the shapes earlier PRs hold must not change: `mainCurrent` is the matcher
 // main's pr-template/body.mjs had before the details blocks (copied, as the oracle), and the check
 // must name the same head for every old-shape description, wherever an author's own tags and text sit.
-const ORACLE_LINK =
-  '\\[`([0-9a-f]{7})`\\]\\(https://github\\.com/[\\w.-]+/[\\w.-]+/commit/\\1[0-9a-f]{33}\\)';
+const ORACLE_LINK = '\\[`([0-9a-f]{7})`\\]\\(https://github\\.com/[\\w.-]+/[\\w.-]+/commit/\\1[0-9a-f]{33}\\)';
 const ORACLE_BOLD = new RegExp(`^\\|[ \\t]*\\*\\*(?:👉 )?${ORACLE_LINK}\\*\\* \\(current\\)`, 'm');
 const ORACLE_PLAIN = new RegExp(`^\\|[ \\t]*${ORACLE_LINK} \\(current\\)`, 'm');
 const ORACLE_OLD = /^\|[^|\n[]*\(current\)[^|\n[]*\|([^|\n]*)\|/m;
@@ -237,23 +226,12 @@ describe('the current revision of an old-shape description', () => {
       '',
     ),
   );
-  const rev = fc.constantFrom(
-    '1',
-    '2',
-    '2 (current)',
-    '3 (current)',
-    '(current)',
-    'fix (current) it',
-  );
+  const rev = fc.constantFrom('1', '2', '2 (current)', '3 (current)', '(current)', 'fix (current) it');
   const row = fc.oneof(
     fc.tuple(rev, head).map(([r, h]) => `| ${r} | ${h} | w | y |`),
     fc.tuple(rev, head).map(([r, h]) => `| ${r} | ${h} |`),
     head.chain((h) =>
-      fc.constantFrom(
-        `| ${h} (current)<br>w | y |`,
-        `| **👉 ${h}** (current)<br>w | y |`,
-        `| ${h} | y |`,
-      ),
+      fc.constantFrom(`| ${h} (current)<br>w | y |`, `| **👉 ${h}** (current)<br>w | y |`, `| ${h} | y |`),
     ),
     fc.constantFrom('| a | b |', '| --- | --- |', '| What changed | Why |', 'text', ''),
   );
@@ -276,9 +254,7 @@ describe('the current revision of an old-shape description', () => {
         const body = `${GOOD.slice(0, GOOD.indexOf('## Revisions'))}<!-- pr-changes:revisions -->\n## Revisions\n\n${table}\n<!-- /pr-changes:revisions -->\n`;
         const named = mainCurrent(table);
         const stale = named !== null && !named.toLowerCase().includes(h.toLowerCase());
-        const flagged = bodyProblems(body, h.padEnd(40, '0')).some((p) =>
-          /names another commit/.test(p),
-        );
+        const flagged = bodyProblems(body, h.padEnd(40, '0')).some((p) => /names another commit/.test(p));
         expect(flagged).toBe(stale);
       }),
       { numRuns: Number(process.env.REVISIONS_FUZZ_RUNS ?? 1000) },
@@ -323,8 +299,7 @@ describe("the current revision's rows", () => {
   const rows = fc.array(fc.tuple(row, fc.boolean()), { maxLength: 6 });
   const render = (list: [[{ text: string }, { text: string }], boolean][]) =>
     list.flatMap(([[what, why], gap]) => [...(gap ? [''] : []), `| ${what.text} | ${why.text} |`]);
-  const html = (sha: string) =>
-    `<a href="https://github.com/o/r/commit/${sha}"><code>${sha.slice(0, 7)}</code></a>`;
+  const html = (sha: string) => `<a href="https://github.com/o/r/commit/${sha}"><code>${sha.slice(0, 7)}</code></a>`;
   const body = (lines: string[], crlf = false) => {
     const text = `${GOOD.slice(0, GOOD.indexOf('## Revisions'))}<!-- pr-changes:revisions -->\n## Revisions\n\n<details open>\n<summary><b>👉 ${html(HEAD)}</b> (current)</summary>\n\n| What changed | Why |\n| --- | --- |\n${lines.join('\n')}\n\n</details>\n\n<details>\n<summary>${html(OLD)} · Opened</summary>\n\n|  |  |\n\n</details>\n<!-- /pr-changes:revisions -->\n`;
     return crlf ? text.replace(/\n/g, '\r\n') : text;
@@ -345,8 +320,7 @@ describe("the current revision's rows", () => {
     fc.assert(
       fc.property(rows, (list) => {
         const labels = list.map(([[what, why]]) => [what.filled, why.filled]);
-        const wanted =
-          labels.some(([what, why]) => what && why) && !labels.some(([what, why]) => what !== why);
+        const wanted = labels.some(([what, why]) => what && why) && !labels.some(([what, why]) => what !== why);
         const lines = render(list);
         expect(passes(body(lines))).toBe(wanted);
         expect(bodyProblems(body(lines, true), HEAD)).toEqual(bodyProblems(body(lines), HEAD));
@@ -472,15 +446,9 @@ describe('renderedLines against its old scans (property)', () => {
       }
       if (/^ {0,3}<!--/.test(line)) {
         let j = i;
-        while (
-          j < lines.length &&
-          !lines[j].includes('-->', j === i ? line.indexOf('<!--') + 4 : 0)
-        )
-          j++;
+        while (j < lines.length && !lines[j].includes('-->', j === i ? line.indexOf('<!--') + 4 : 0)) j++;
         const rest =
-          j < lines.length
-            ? lines[j].slice(lines[j].indexOf('-->', j === i ? line.indexOf('<!--') + 4 : 0) + 3)
-            : '';
+          j < lines.length ? lines[j].slice(lines[j].indexOf('-->', j === i ? line.indexOf('<!--') + 4 : 0) + 3) : '';
         i = j;
         kept.push(rest);
         continue;

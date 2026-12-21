@@ -40,16 +40,7 @@ import type { PageState } from './page.ts';
 import { failed, printed, rows } from './report.ts';
 import { checksOf, STEPS, touchesFeature } from './rules.ts';
 import type { Check } from './rules.ts';
-import {
-  alikeOf,
-  gateOf,
-  problems,
-  readGate,
-  stamp,
-  startRound,
-  stateRound,
-  writeGate,
-} from './gate.ts';
+import { alikeOf, gateOf, problems, readGate, stamp, startRound, stateRound, writeGate } from './gate.ts';
 import type { Kind, RoundComment } from './gate.ts';
 import { checkCrops } from './crops.ts';
 import { coverageFailures, runCoverage } from './coverage.ts';
@@ -67,8 +58,7 @@ export function args(argv: string[]) {
   const rest: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     // a flag with no value (`--findings`, `--watch`) is one followed by another flag or nothing
-    if (argv[i].startsWith('--'))
-      flags.set(argv[i].slice(2), argv[i + 1]?.startsWith('--') ? '' : (argv[++i] ?? ''));
+    if (argv[i].startsWith('--')) flags.set(argv[i].slice(2), argv[i + 1]?.startsWith('--') ? '' : (argv[++i] ?? ''));
     else rest.push(argv[i]);
   }
   return { flags, rest };
@@ -85,18 +75,13 @@ export function sizeOf(flags: Map<string, string>, name: string): number | undef
   const v = flags.get(name);
   if (v === undefined) return undefined;
   const n = Number(v);
-  if (!Number.isInteger(n) || n < 100 || n > 4000)
-    throw new Error(`--${name} is a size in px between 100 and 4000`);
+  if (!Number.isInteger(n) || n < 100 || n > 4000) throw new Error(`--${name} is a size in px between 100 and 4000`);
   return n;
 }
 
-export async function runLint(
-  flags: Map<string, string>,
-  grab: typeof capture = capture,
-): Promise<number> {
+export async function runLint(flags: Map<string, string>, grab: typeof capture = capture): Promise<number> {
   const scale = flags.get('scale')?.split(',').map(Number);
-  if (scale?.some((n) => !Number.isFinite(n)))
-    throw new Error('--scale is sizes in px, like 12,14,16');
+  if (scale?.some((n) => !Number.isFinite(n))) throw new Error('--scale is sizes in px, like 12,14,16');
   const stepsFlag = (f: string) => (flags.has(f) ? stepsOf(flags.get(f) as string) : undefined);
   const out = need(flags, 'out');
   const result = await lintState(
@@ -175,18 +160,12 @@ function piecesOf(s: Screen): Box[] {
  * width over the screen's width is the pixel ratio). A mock whose frame was cropped off the picture is
  * shorter than the screen its items were measured on, and the page seats it at the bottom.
  */
-function pictureSize(
-  dir: string,
-  file: string,
-  screenWidth: number,
-): { width: number; height: number } | undefined {
+function pictureSize(dir: string, file: string, screenWidth: number): { width: number; height: number } | undefined {
   try {
     const head = readFileSync(path.join(dir, file)).subarray(16, 24);
     const w = head.readUInt32BE(0);
     const h = head.readUInt32BE(4);
-    return w > 0 && screenWidth > 0
-      ? { width: w / (w / screenWidth), height: h / (w / screenWidth) }
-      : undefined;
+    return w > 0 && screenWidth > 0 ? { width: w / (w / screenWidth), height: h / (w / screenWidth) } : undefined;
   } catch {
     return undefined;
   }
@@ -209,10 +188,7 @@ export function statesOf(dir: string): { states: PageState[]; lintOutput: string
     const byId = new Map(r.build.items.map((i) => [i.id, i.container]));
     return {
       name: r.name,
-      mock:
-        r.mock && r.mockFile
-          ? { file: r.mockFile, ...size(r.mock), ...shown(r.mock, r.mockFile) }
-          : undefined,
+      mock: r.mock && r.mockFile ? { file: r.mockFile, ...size(r.mock), ...shown(r.mock, r.mockFile) } : undefined,
       build: { file: r.buildFile, ...size(r.build), ...shown(r.build, r.buildFile) },
       rows: rows([...findingsFor(r), ...(cross.get(r.name) ?? [])], r.build, r.mock, r.checked),
       checks: checksFor(r),
@@ -240,9 +216,7 @@ export function statesOf(dir: string): { states: PageState[]; lintOutput: string
     };
   });
   const lintOutput = results
-    .map(
-      (r) => `${r.name}\n${printed([...findingsFor(r), ...(cross.get(r.name) ?? [])], r.checked)}`,
-    )
+    .map((r) => `${r.name}\n${printed([...findingsFor(r), ...(cross.get(r.name) ?? [])], r.checked)}`)
     .join('\n\n');
   return { states, lintOutput };
 }
@@ -310,20 +284,15 @@ export async function runPage(
     clean: lintedPage.clean && cropFaults.length === 0,
     text: [lintedPage.text, ...cropFaults.map((f) => `crop: ${f}`)].filter(Boolean).join('\n'),
   };
-  if (!findings)
-    writeGate(dir, { ...gate, kind, pageStamp: pageStampOf(file), pageClean: own.clean });
+  if (!findings) writeGate(dir, { ...gate, kind, pageStamp: pageStampOf(file), pageClean: own.clean });
   console.log(
     `wrote ${file} (${states.length} states, round ${gate.round}). The page was linted at ${views.map((w) => w + 'px').join(' and ')}:\n${own.text}`,
   );
   if (!own.clean) {
-    console.error(
-      'the page itself has findings: fix the generator (page.ts), then make the page again',
-    );
+    console.error('the page itself has findings: fix the generator (page.ts), then make the page again');
     return 1;
   }
-  console.log(
-    'publish it once, with its pictures. The account is capped at 200 artifact publishes a day.',
-  );
+  console.log('publish it once, with its pictures. The account is capped at 200 artifact publishes a day.');
   return 0;
 }
 
@@ -357,14 +326,10 @@ export type Seams = {
  */
 async function runCheckPage(file: string, grab: typeof capture): Promise<number> {
   const linted = await lintPage(file, grab);
-  console.log(
-    `The page was linted at ${PAGE_WIDTHS.map((w) => w + 'px').join(' and ')}:\n${linted.text}`,
-  );
+  console.log(`The page was linted at ${PAGE_WIDTHS.map((w) => w + 'px').join(' and ')}:\n${linted.text}`);
   recordStamp(hashOf(readFileSync(file)), linted.clean);
   if (!linted.clean) {
-    console.error(
-      'the page has findings: fix them, run check-page again, then publish this file unchanged',
-    );
+    console.error('the page has findings: fix them, run check-page again, then publish this file unchanged');
     return 1;
   }
   console.log('clean: publish this file unchanged (any edit needs another check-page)');
@@ -390,14 +355,11 @@ export async function command(
       const named = flags.get('only')?.split(',').filter(Boolean) ?? [];
       const inView = view ? statesInView(m, view) : [];
       if (view && !inView.length) throw new Error(`no ${view} state in ${rest[1]}`);
-      const only =
-        view && named.length ? named.filter((n) => inView.includes(n)) : view ? inView : named;
-      if (view && named.length && !only.length)
-        throw new Error(`none of ${named.join(', ')} is a ${view} state`);
+      const only = view && named.length ? named.filter((n) => inView.includes(n)) : view ? inView : named;
+      if (view && named.length && !only.length) throw new Error(`none of ${named.join(', ')} is a ${view} state`);
       let code = await runStates(m, only, grab);
       // the new html is judged once every state is measured: not on a run of one state
-      if (!only?.length && !flags.has('watch'))
-        code = (await coverage(m, m.coverageNotShown)) || code;
+      if (!only?.length && !flags.has('watch')) code = (await coverage(m, m.coverageNotShown)) || code;
       if (flags.has('watch')) {
         watch(m, grab);
         return undefined;

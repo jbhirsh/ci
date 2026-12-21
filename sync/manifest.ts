@@ -90,8 +90,7 @@ const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const isText = (value: unknown): value is string =>
-  typeof value === 'string' && value.trim() !== '';
+const isText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
 
 /**
  * What is wrong with a manifest path, or null: it must be relative, written
@@ -100,8 +99,7 @@ const isText = (value: unknown): value is string =>
 export function pathProblem(value: unknown): string | null {
   if (typeof value !== 'string' || value === '') return 'must be a non-empty string';
   if (value.includes('\\')) return 'must be written with "/" only';
-  if (/[\p{Cc}\p{Cf}]/u.test(value))
-    return 'must have no control or invisible formatting character';
+  if (/[\p{Cc}\p{Cf}]/u.test(value)) return 'must have no control or invisible formatting character';
   if (value.startsWith('/') || /^[A-Za-z]:/.test(value)) return 'must be relative';
   const segments = value.split('/');
   if (segments.some((segment) => ['', '.', '..'].includes(segment))) {
@@ -115,12 +113,7 @@ export function pathProblem(value: unknown): string | null {
  * Pushes a problem for each key of `value` that isn't in `known`, so a typo
  * (`variant`) is refused rather than ignored.
  */
-function unknownKeys(
-  value: Record<string, unknown>,
-  known: string[],
-  at: string,
-  problems: string[],
-) {
+function unknownKeys(value: Record<string, unknown>, known: string[], at: string, problems: string[]) {
   for (const key of Object.keys(value)) {
     if (!known.includes(key)) problems.push(`${at}: unknown key "${key}"`);
   }
@@ -142,13 +135,7 @@ function checkPath(value: unknown, at: string, problems: string[]): boolean {
  * @param source this file's canonical source
  * @param problems
  */
-function checkVariants(
-  value: unknown,
-  at: string,
-  apps: string[],
-  source: string | undefined,
-  problems: string[],
-) {
+function checkVariants(value: unknown, at: string, apps: string[], source: string | undefined, problems: string[]) {
   if (!isObject(value)) return void problems.push(`${at} must be an object of app → variant`);
   for (const [app, variant] of Object.entries(value)) {
     const where = `${at}.${app}`;
@@ -326,9 +313,7 @@ export function loadManifest(root: string = CI_ROOT): Manifest {
     for (const [app, variant] of Object.entries(entry.variants)) {
       const at = `files[${i}].variants.${app}.source`;
       if (!exists(variant.source, at) || !canonical) continue;
-      const same = readFileSync(path.join(root, variant.source)).equals(
-        readFileSync(path.join(root, entry.source)),
-      );
+      const same = readFileSync(path.join(root, variant.source)).equals(readFileSync(path.join(root, entry.source)));
       if (same) problems.push(`${at} "${variant.source}" is identical to the canonical`);
     }
   });

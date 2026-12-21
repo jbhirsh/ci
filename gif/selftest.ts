@@ -52,10 +52,7 @@ function playwrightVersion(root: string): number[] {
 /**
  * The problems found in the app at `root`, saying what it checked to `log`.
  */
-export async function selftest(
-  root: string,
-  log: (line: string) => void = console.log,
-): Promise<string[]> {
+export async function selftest(root: string, log: (line: string) => void = console.log): Promise<string[]> {
   const problems: string[] = [];
   let raw: Record<string, unknown>;
   let settings: GifSettings;
@@ -119,8 +116,7 @@ export async function selftest(
           problems.push(`${file}: ${error instanceof Error ? error.message : error}`);
         }
       }
-      if (count === 0 && problems.length === 0)
-        problems.push(`gif.scenarios: no scenario in ${settings.scenarios}`);
+      if (count === 0 && problems.length === 0) problems.push(`gif.scenarios: no scenario in ${settings.scenarios}`);
       else log(`gif: ${count} scenario(s) in ${settings.scenarios} load`);
     }
   }
@@ -136,9 +132,7 @@ export async function selftest(
         `the app's Playwright ${version.join('.')} predates page.screencast's frames: update it to ${SCREENCAST_SINCE.join('.')} or later`,
       );
     } else {
-      log(
-        `gif: the app's Playwright ${version.join('.')} resolves, with WebKit and page.screencast`,
-      );
+      log(`gif: the app's Playwright ${version.join('.')} resolves, with WebKit and page.screencast`);
     }
   } catch (error) {
     problems.push(`Playwright: ${error instanceof Error ? error.message : error}`);

@@ -82,9 +82,7 @@ describe('gitHubIo', () => {
   it("reads the commits except a bot's and a merge, with their files, and writes the description", () => {
     const { api, calls } = fakeApi(routes);
     const io = gitHubIo({ api, repo: REPO, number: 5, log: () => {} });
-    expect(io.commits()).toEqual([
-      { sha: A, subject: 'Add a', files: [{ path: 'src/a.ts', added: 3, removed: 1 }] },
-    ]);
+    expect(io.commits()).toEqual([{ sha: A, subject: 'Add a', files: [{ path: 'src/a.ts', added: 3, removed: 1 }] }]);
     io.write('new');
     expect(calls.at(-1)).toEqual({
       method: 'PATCH',
@@ -512,10 +510,7 @@ describe('changes', () => {
 
   it('uploads every missing pair in one run, MAX_PAIRS an edit, and the next run uploads nothing', async () => {
     // 38 file pairs and the title's: more than one edit's worth, as on ci#201.
-    const many = Array.from(
-      { length: 38 },
-      (_, i) => [`f${i}.ts`, i + 1, 0] as [string, number, number],
-    );
+    const many = Array.from({ length: 38 }, (_, i) => [`f${i}.ts`, i + 1, 0] as [string, number, number]);
     const staged: string[] = [];
     const first = fakeIo({ body: DESC, files: [many] });
     const upload = first.io.upload as NonNullable<Io['upload']>;
@@ -531,8 +526,7 @@ describe('changes', () => {
       staged[0].replace(/\]\(\.\/([0-9a-f]{64})-\d+\.svg\)/g, (_m, sha) => `](${linkFor(sha)})`),
     );
     expect(firstLinks.size).toBe(2 * MAX_PAIRS);
-    for (const [sha, link] of firstLinks)
-      expect(staged[1]).toContain(indexText(new Map([[sha, link]])).slice(5, -4));
+    for (const [sha, link] of firstLinks) expect(staged[1]).toContain(indexText(new Map([[sha, link]])).slice(5, -4));
     expect(staged[1]).not.toContain(`](./${first.state.uploads[0][0]})`);
     // Written once, every pair a picture.
     expect(first.state.writes).toHaveLength(1);
@@ -551,19 +545,14 @@ describe('changes', () => {
 
   it('uploads at most MAX_RUN_PAIRS pairs a run, and the run its write wakes uploads the rest', async () => {
     // MAX_RUN_PAIRS files and the title's pair: one over.
-    const many = Array.from(
-      { length: MAX_RUN_PAIRS },
-      (_, i) => [`f${i}.ts`, i + 1, 0] as [string, number, number],
-    );
+    const many = Array.from({ length: MAX_RUN_PAIRS }, (_, i) => [`f${i}.ts`, i + 1, 0] as [string, number, number]);
     const title = (MAX_RUN_PAIRS * (MAX_RUN_PAIRS + 1)) / 2;
     const first = fakeIo({ body: DESC, files: [many] });
     await changes(first.io, WHERE);
     expect(first.state.uploads.flat()).toHaveLength(2 * MAX_RUN_PAIRS);
     for (const u of first.state.uploads) expect(u.length).toBeLessThanOrEqual(2 * MAX_PAIRS);
     expect(first.state.log.join()).toMatch(
-      new RegExp(
-        `${MAX_RUN_PAIRS + 1} new pairs of counts, over the ${MAX_RUN_PAIRS} a run uploads`,
-      ),
+      new RegExp(`${MAX_RUN_PAIRS + 1} new pairs of counts, over the ${MAX_RUN_PAIRS} a run uploads`),
     );
     expect(first.state.body.match(/<picture>/g)).toHaveLength(MAX_RUN_PAIRS);
     expect(first.state.body).toContain(`changed +${title} −0`);
@@ -592,10 +581,7 @@ describe('changes', () => {
   });
 
   it("keeps the first edit's pictures, and warns, when a later edit's upload fails", async () => {
-    const many = Array.from(
-      { length: 38 },
-      (_, i) => [`f${i}.ts`, i + 1, 0] as [string, number, number],
-    );
+    const many = Array.from({ length: 38 }, (_, i) => [`f${i}.ts`, i + 1, 0] as [string, number, number]);
     const { io, state } = fakeIo({ body: DESC, files: [many] });
     const upload = io.upload as NonNullable<Io['upload']>;
     let edits = 0;
@@ -627,10 +613,7 @@ describe('changes', () => {
   });
 
   it('cannot loop: a woken run that makes no progress clears the mark, and the run after tries nothing', async () => {
-    const many = Array.from(
-      { length: 38 },
-      (_, i) => [`f${i}.ts`, i + 1, 0] as [string, number, number],
-    );
+    const many = Array.from({ length: 38 }, (_, i) => [`f${i}.ts`, i + 1, 0] as [string, number, number]);
     // A push's run whose second edit fails leaves 14 pairs marked.
     const first = fakeIo({ body: DESC, files: [many] });
     const upload = first.io.upload as NonNullable<Io['upload']>;
@@ -683,10 +666,7 @@ describe('changes', () => {
   });
 
   it('never grows a mark: a woken run marks only fewer pairs than the mark that woke it', async () => {
-    const many = Array.from(
-      { length: 38 },
-      (_, i) => [`f${i}.ts`, i + 1, 0] as [string, number, number],
-    );
+    const many = Array.from({ length: 38 }, (_, i) => [`f${i}.ts`, i + 1, 0] as [string, number, number]);
     // Every pair plain, and a mark of 1 (forged, or from a run that saw less missing).
     const drawn = fakeIo({ body: DESC, files: [many], upload: false });
     await changes(drawn.io, WHERE);
@@ -706,10 +686,7 @@ describe('changes', () => {
   });
 
   it('keeps an edit a person saves between two upload edits', async () => {
-    const many = Array.from(
-      { length: 38 },
-      (_, i) => [`f${i}.ts`, i + 1, 0] as [string, number, number],
-    );
+    const many = Array.from({ length: 38 }, (_, i) => [`f${i}.ts`, i + 1, 0] as [string, number, number]);
     const { io, state } = fakeIo({ body: DESC, files: [many] });
     const upload = io.upload as NonNullable<Io['upload']>;
     let edits = 0;
@@ -735,10 +712,7 @@ describe('changes', () => {
 
   it('steps down to titles-only pictures, then plain totals, as the description grows', async () => {
     // Ten distinct pairs, so the cap on new pairs a run uploads isn't what limits it.
-    const many = Array.from(
-      { length: 80 },
-      (_, i) => [`dir/file${i}.ts`, (i % 10) + 1, 1] as [string, number, number],
-    );
+    const many = Array.from({ length: 80 }, (_, i) => [`dir/file${i}.ts`, (i % 10) + 1, 1] as [string, number, number]);
     const run = async (pad: number) => {
       const { io, state } = fakeIo({ body: `${DESC}\n${'x'.repeat(pad)}\n`, files: [many] });
       await changes(io, WHERE);
@@ -839,13 +813,7 @@ describe('changes', () => {
 
   it('works the edit out again when a person changed the description meanwhile', async () => {
     const { io, state } = fakeIo({ body: DESC, upload: false });
-    const reads = [
-      DESC,
-      DESC,
-      `Mine, edited.\n${DESC}`,
-      `Mine, edited.\n${DESC}`,
-      `Mine, edited.\n${DESC}`,
-    ];
+    const reads = [DESC, DESC, `Mine, edited.\n${DESC}`, `Mine, edited.\n${DESC}`, `Mine, edited.\n${DESC}`];
     io.body = () => reads.shift() ?? state.body;
     expect(await changes(io, WHERE)).toBe(true);
     expect(state.writes).toHaveLength(1);
@@ -1075,8 +1043,7 @@ describe('fetchVerify request', () => {
 
 describe('ghUpload files and cleanup', () => {
   const [small] = images(3, 1);
-  const staging = (inner: string) =>
-    `<!-- pr-changes:staging -->\n${inner}\n<!-- /pr-changes:staging -->`;
+  const staging = (inner: string) => `<!-- pr-changes:staging -->\n${inner}\n<!-- /pr-changes:staging -->`;
   const make = (view: () => string, run: Parameters<typeof ghUpload>[0]['run']) =>
     ghUpload({
       repo: REPO,
@@ -1172,10 +1139,7 @@ describe('changes at the edges of an upload', () => {
   });
 
   it('makes one edit for exactly MAX_PAIRS pairs', async () => {
-    const many = Array.from(
-      { length: MAX_PAIRS - 1 },
-      (_, i) => [`f${i}.ts`, i + 1, 0] as [string, number, number],
-    );
+    const many = Array.from({ length: MAX_PAIRS - 1 }, (_, i) => [`f${i}.ts`, i + 1, 0] as [string, number, number]);
     const run = fakeIo({ body: DESC, files: [many] });
     await changes(run.io, WHERE);
     expect(run.state.uploads.map((u) => u.length)).toEqual([2 * MAX_PAIRS]);
@@ -1242,9 +1206,7 @@ describe('main outside Actions', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     answer(DESC);
     expect(await main(env())).toBe(true);
-    expect(log).toHaveBeenCalledWith(
-      '::notice::pr-changes: no token that may attach, so the counts are plain text',
-    );
+    expect(log).toHaveBeenCalledWith('::notice::pr-changes: no token that may attach, so the counts are plain text');
     log.mockRestore();
   });
 
@@ -1373,10 +1335,7 @@ describe('changes: marks, levels and slots', () => {
     };
     return state;
   };
-  const many = Array.from(
-    { length: MAX_PAIRS + 5 },
-    (_, i) => [`f${i}.ts`, i + 1, 0] as [string, number, number],
-  );
+  const many = Array.from({ length: MAX_PAIRS + 5 }, (_, i) => [`f${i}.ts`, i + 1, 0] as [string, number, number]);
 
   it('marks what a failed second edit left, for an own-edit run with no index too', async () => {
     const run = fakeIo({ body: DESC, files: [many], ownEdit: true });
@@ -1454,10 +1413,7 @@ describe('changes: marks, levels and slots', () => {
 });
 
 describe('changes: the level uploaded for is the level the write shows', () => {
-  const files = Array.from(
-    { length: 80 },
-    (_, i) => [`dir/file${i}.ts`, (i % 10) + 1, 1] as [string, number, number],
-  );
+  const files = Array.from({ length: 80 }, (_, i) => [`dir/file${i}.ts`, (i % 10) + 1, 1] as [string, number, number]);
   const at = async (pad: number) => {
     const { io, state } = fakeIo({ body: `${DESC}\n${'x'.repeat(pad)}\n`, files: [files] });
     await changes(io, WHERE);

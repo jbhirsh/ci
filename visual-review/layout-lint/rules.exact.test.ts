@@ -57,9 +57,7 @@ describe('centred: an icon drawn inside its label', () => {
 
   it("doesn't take a label of another box as the icon's", () => {
     const other = { ...count('other'), centres: { x: false, y: true } };
-    expect(titles(centred(screen([pill, other, heart('pill')])))).toEqual([
-      'heart sits far too far left in pill',
-    ]);
+    expect(titles(centred(screen([pill, other, heart('pill')])))).toEqual(['heart sits far too far left in pill']);
   });
 
   it('still names the pair when the two are off the middle together', () => {
@@ -154,21 +152,12 @@ describe('centred: words and icons side by side in one row', () => {
     expect(run(labelItem())).toEqual([alone]);
     expect(run(labelItem(), chevron({ ink: undefined }))).toEqual([alone]);
     expect(run(labelItem(), chevron({ container: 'other' }))).toEqual([alone]);
-    expect(run(labelItem(), chevron({ kind: 'box' }))).toEqual([
-      alone,
-      'chevron sits far too far right in button',
-    ]);
+    expect(run(labelItem(), chevron({ kind: 'box' }))).toEqual([alone, 'chevron sits far too far right in button']);
     expect(run(labelItem(), chevron({ centres: { x: false, y: true } }))).toEqual([alone]);
-    expect(labelOnly(labelItem(), chevron({ box: { x: 166, y: 20, w: 14, h: 38 } }))).toEqual([
-      alone,
-    ]);
-    expect(labelOnly(labelItem(), chevron({ box: { x: 166, y: 82, w: 14, h: 6 } }))).toEqual([
-      alone,
-    ]);
+    expect(labelOnly(labelItem(), chevron({ box: { x: 166, y: 20, w: 14, h: 38 } }))).toEqual([alone]);
+    expect(labelOnly(labelItem(), chevron({ box: { x: 166, y: 82, w: 14, h: 6 } }))).toEqual([alone]);
     // the label, of a kind not judged with its neighbours, is judged alone
-    expect(labelOnly(labelItem({ kind: 'box' }), chevron())).toEqual([
-      'label sits far too far left in button',
-    ]);
+    expect(labelOnly(labelItem({ kind: 'box' }), chevron())).toEqual(['label sits far too far left in button']);
   });
 
   it("doesn't take a neighbour into an item centred only one way", () => {
@@ -200,9 +189,9 @@ describe('centred: words and icons side by side in one row', () => {
     const right = chevron({ id: 'b', label: 'b' });
     expect(run(left, right)).toEqual([]);
     expect(run(right, left)).toEqual([]);
-    expect(
-      run({ ...right, box: { ...right.box, x: 160 }, ink: { ...right.ink!, x: 160 } }, left),
-    ).toEqual(['a sits some way too far left in button']);
+    expect(run({ ...right, box: { ...right.box, x: 160 }, ink: { ...right.ink!, x: 160 } }, left)).toEqual([
+      'a sits some way too far left in button',
+    ]);
     const word = (id: string, x: number) =>
       labelItem({
         id,
@@ -213,9 +202,7 @@ describe('centred: words and icons side by side in one row', () => {
     expect(run(word('one', 120), word('two', 150))).toEqual([]);
     expect(run(word('two', 150), word('one', 120))).toEqual([]);
     // off the middle together: named once, by the first word
-    expect(run(word('two', 140), word('one', 110))).toEqual([
-      'one sits far too far left in button',
-    ]);
+    expect(run(word('two', 140), word('one', 110))).toEqual(['one sits far too far left in button']);
   });
 
   it("doesn't take the words inside a box centred in itself as its row", () => {
@@ -233,9 +220,7 @@ describe('centred: words and icons side by side in one row', () => {
       box: { x: 120, y: 60, w: 70, h: 20 },
       ink: { x: 150, y: 60, w: 40, h: 20 },
     });
-    expect(titles(centred(screen([tile, inner])))).toEqual([
-      'tile sits far too far left in its box',
-    ]);
+    expect(titles(centred(screen([tile, inner])))).toEqual(['tile sits far too far left in its box']);
   });
 
   it('takes only icons drawn inside a label into its ink, not words', () => {
@@ -323,9 +308,7 @@ describe('centred, exactly', () => {
   it('words both axes and measures from the container middle', () => {
     const [f] = centred(screen([row, mark({ x: 194, y: 100, w: 10, h: 4 })]));
     expect(f.title).toBe('icon sits some way too low and a little too far left in row');
-    expect(f.measured).toBe(
-      'ink centre is -1px across and 2px down from the middle of row (limit 0.5px)',
-    );
+    expect(f.measured).toBe('ink centre is -1px across and 2px down from the middle of row (limit 0.5px)');
   });
 
   it('words one axis alone, with the right direction and distance', () => {
@@ -394,12 +377,8 @@ describe('aligned, exactly', () => {
 
   it('judges each line of one container on its own, and does not hold a lone line to the others', () => {
     // a and b are a row 2px apart; c is another line, alone: it has no row to be held to
-    expect(aligned(screen([at('a', 20), at('b', 22), at('c', 200)])).map((f) => f.item)).toEqual([
-      'a',
-    ]);
-    expect(
-      aligned(screen([at('a', 20), at('b', 20), at('c', 200), at('d', 203)])).map((f) => f.item),
-    ).toEqual(['c']);
+    expect(aligned(screen([at('a', 20), at('b', 22), at('c', 200)])).map((f) => f.item)).toEqual(['a']);
+    expect(aligned(screen([at('a', 20), at('b', 20), at('c', 200), at('d', 203)])).map((f) => f.item)).toEqual(['c']);
   });
 
   it('does not hold a full stop or a dash to the middle of the words it sits among', () => {
@@ -415,8 +394,7 @@ describe('aligned, exactly', () => {
 });
 
 describe('same-size, exactly', () => {
-  const sized = (id: string, w: number, h: number) =>
-    item(id, { group: 'btn', box: { x: 0, y: 0, w, h } });
+  const sized = (id: string, w: number, h: number) => item(id, { group: 'btn', box: { x: 0, y: 0, w, h } });
 
   it('names a pair by the dimension that differs', () => {
     const [h] = sameSize(screen([sized('a', 100, 40), sized('b', 100, 80)]));
@@ -433,29 +411,14 @@ describe('same-size, exactly', () => {
     const art = (id: string, of: string, w: number, h: number) =>
       item(id, { kind: 'image', container: of, box: { x: 0, y: 0, w, h } });
     expect(
-      sameSize(
-        screen([
-          cover('a', 40, 57),
-          cover('b', 82, 57),
-          art('pa', 'a', 40, 57),
-          art('pb', 'b', 82, 57),
-        ]),
-      ),
+      sameSize(screen([cover('a', 40, 57), cover('b', 82, 57), art('pa', 'a', 40, 57), art('pb', 'b', 82, 57)])),
     ).toEqual([]);
     expect(
       titles(
-        sameSize(
-          screen([
-            cover('a', 40, 57),
-            cover('b', 40, 70),
-            art('pa', 'a', 40, 57),
-            art('pb', 'b', 40, 70),
-          ]),
-        ),
+        sameSize(screen([cover('a', 40, 57), cover('b', 40, 70), art('pa', 'a', 40, 57), art('pb', 'b', 40, 70)])),
       ),
     ).toEqual(['b is a quarter taller than a beside it']);
-    const pic = (id: string, w: number) =>
-      item(id, { kind: 'image', group: 'pic', box: { x: 0, y: 0, w, h: 57 } });
+    const pic = (id: string, w: number) => item(id, { kind: 'image', group: 'pic', box: { x: 0, y: 0, w, h: 57 } });
     expect(sameSize(screen([pic('a', 40), pic('b', 82)]))).toEqual([]);
     // a control with no picture in it is still held to its neighbours' width
     expect(sameSize(screen([cover('a', 40, 57), cover('b', 82, 57)]))).toHaveLength(1);
@@ -468,9 +431,7 @@ describe('same-size, exactly', () => {
   });
 
   it('names the odd one out of three by the usual size', () => {
-    const fs = sameSize(
-      screen([sized('a', 100, 40), sized('b', 150, 40), sized('c', 100, 80), sized('d', 100, 40)]),
-    );
+    const fs = sameSize(screen([sized('a', 100, 40), sized('b', 150, 40), sized('c', 100, 80), sized('d', 100, 40)]));
     expect(titles(fs)).toEqual([
       'b is about 1.5 times wider than the others like it',
       'c is about 2 times taller than the others like it',
@@ -486,38 +447,26 @@ describe('same-size, for items as wide as their words', () => {
 
   it('leaves their widths alone and still holds their heights', () => {
     expect(sameSize(screen([pill('a', 60, 24, true), pill('b', 80, 24, true)]))).toEqual([]);
-    expect(
-      sameSize(screen([pill('a', 60, 24, true), pill('b', 80, 24, true), pill('c', 40, 24, true)])),
-    ).toEqual([]);
+    expect(sameSize(screen([pill('a', 60, 24, true), pill('b', 80, 24, true), pill('c', 40, 24, true)]))).toEqual([]);
     const fs = sameSize(screen([pill('a', 60, 24, true), pill('b', 80, 40, true)]));
     expect(titles(fs)).toEqual(['b is about 1.7 times taller than a beside it']);
   });
 
   it('still compares a hugging item with a filled one by nothing, and two filled ones by width', () => {
     expect(sameSize(screen([pill('a', 60, 24, true), pill('b', 80, 24, false)]))).toEqual([]);
-    expect(
-      titles(sameSize(screen([pill('a', 60, 24, false), pill('b', 80, 24, false)]))),
-    ).toHaveLength(1);
+    expect(titles(sameSize(screen([pill('a', 60, 24, false), pill('b', 80, 24, false)])))).toHaveLength(1);
   });
 });
 
 describe('same-edges and same-gaps, exactly', () => {
-  const stacked = (id: string, x: number, y: number) =>
-    item(id, { stack: 's', box: { x, y, w: 100, h: 40 } });
+  const stacked = (id: string, x: number, y: number) => item(id, { stack: 's', box: { x, y, w: 100, h: 40 } });
 
   it('takes the commonest edge, the first of a tie, and counts a pixel as the same', () => {
-    const fs = sameEdges(
-      screen([stacked('a', 20, 0), stacked('b', 10, 50), stacked('c', 11, 100)]),
-    );
+    const fs = sameEdges(screen([stacked('a', 20, 0), stacked('b', 10, 50), stacked('c', 11, 100)]));
     expect(titles(fs)).toEqual(['a starts far further right than the others in its stack']);
     expect(fs[0].measured).toBe('left edge 20px, the rest 10px (limit 1px)');
     const left = sameEdges(
-      screen([
-        stacked('a', 10, 0),
-        stacked('b', 50, 50),
-        stacked('c', 50.5, 100),
-        stacked('d', 90, 150),
-      ]),
+      screen([stacked('a', 10, 0), stacked('b', 50, 50), stacked('c', 50.5, 100), stacked('d', 90, 150)]),
     );
     expect(left.map((f) => f.measured)).toEqual([
       'left edge 10px, the rest 50px (limit 1px)',
@@ -530,9 +479,7 @@ describe('same-edges and same-gaps, exactly', () => {
   });
 
   it('sorts by position before it asks whether they are side by side', () => {
-    const fs = sameEdges(
-      screen([stacked('c', 10, 100), stacked('b', 10, 50), stacked('a', 40, 0)]),
-    );
+    const fs = sameEdges(screen([stacked('c', 10, 100), stacked('b', 10, 50), stacked('a', 40, 0)]));
     expect(titles(fs)).toEqual(['a starts far further right than the others in its stack']);
   });
 
@@ -546,12 +493,8 @@ describe('same-edges and same-gaps, exactly', () => {
   });
 
   it('words the odd gap and allows a pixel', () => {
-    const fs = sameEdges(
-      screen([stacked('a', 0, 0), stacked('b', 0, 50), stacked('c', 0, 100), stacked('d', 0, 210)]),
-    );
-    expect(titles(fs)).toEqual([
-      'The space above d is about 7 times bigger than between the others',
-    ]);
+    const fs = sameEdges(screen([stacked('a', 0, 0), stacked('b', 0, 50), stacked('c', 0, 100), stacked('d', 0, 210)]));
+    expect(titles(fs)).toEqual(['The space above d is about 7 times bigger than between the others']);
     expect(fs[0].measured).toBe('gap 70px, the rest 10px (limit 1px)');
     const close = sameEdges(
       screen([stacked('a', 0, 0), stacked('b', 0, 50), stacked('c', 0, 100), stacked('d', 0, 151)]),
@@ -564,10 +507,7 @@ describe('text-sizes, exactly', () => {
   const text = (id: string, size: number) => item(id, { font: { size } as Item['font'] });
 
   it('lists the sizes largest first and names the rarest as the odd one', () => {
-    const items = [
-      ...[24, 20, 16, 14, 13].flatMap((s) => [text(`t${s}a`, s), text(`t${s}b`, s)]),
-      text('rare', 10),
-    ];
+    const items = [...[24, 20, 16, 14, 13].flatMap((s) => [text(`t${s}a`, s), text(`t${s}b`, s)]), text('rare', 10)];
     const [f] = textSizes(screen(items));
     expect(f.title).toBe('The screen uses 6 text sizes, and rare is the odd one out');
     expect(f.measured).toBe('sizes 24, 20, 16, 14, 13, 10px (at most 5)');
@@ -613,8 +553,7 @@ describe('tap-area, exactly', () => {
 });
 
 describe('on-screen, exactly', () => {
-  const at = (x: number, w: number, over: Partial<Item> = {}) =>
-    item('a', { box: { x, y: 0, w, h: 10 }, ...over });
+  const at = (x: number, w: number, over: Partial<Item> = {}) => item('a', { box: { x, y: 0, w, h: 10 }, ...over });
 
   it('allows half a pixel and words what is past on either side', () => {
     expect(onScreen(screen([at(0, 402.5)]))).toEqual([]);
@@ -631,14 +570,8 @@ describe('on-screen, exactly', () => {
 });
 
 describe('matches-mock, exactly', () => {
-  const keyed = (
-    key: string,
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-    over: Partial<Item> = {},
-  ) => item(key, { key, box: { x, y, w, h }, ...over });
+  const keyed = (key: string, x: number, y: number, w: number, h: number, over: Partial<Item> = {}) =>
+    item(key, { key, box: { x, y, w, h }, ...over });
 
   it('judges the gap below the nearest item above, and says so', () => {
     const mock = screen([keyed('a', 0, 0, 100, 40), keyed('b', 0, 50, 100, 40)]);
@@ -649,15 +582,10 @@ describe('matches-mock, exactly', () => {
   });
 
   it('judges an item with nothing above by its place', () => {
-    const [f] = matchesMock(
-      screen([keyed('a', 0, 0, 100, 40)]),
-      screen([keyed('a', 0, 3, 100, 40)]),
-    );
+    const [f] = matchesMock(screen([keyed('a', 0, 0, 100, 40)]), screen([keyed('a', 0, 3, 100, 40)]));
     expect(f.title).toBe('a sits some way lower than in the mock');
     expect(f.measured).toBe("3px from the mock's place (limit 1px)");
-    expect(
-      matchesMock(screen([keyed('a', 0, 0, 100, 40)]), screen([keyed('a', 0, -1, 100, 40)])),
-    ).toEqual([]);
+    expect(matchesMock(screen([keyed('a', 0, 0, 100, 40)]), screen([keyed('a', 0, -1, 100, 40)]))).toEqual([]);
   });
 
   it('counts an item as above when it overlaps by no more than a pixel', () => {
@@ -667,21 +595,9 @@ describe('matches-mock, exactly', () => {
   });
 
   it('takes the nearest of several above', () => {
-    const mock = screen([
-      keyed('a', 0, 0, 100, 40),
-      keyed('b', 0, 50, 100, 40),
-      keyed('c', 0, 110, 100, 40),
-    ]);
-    const build = screen([
-      keyed('a', 0, 0, 100, 40),
-      keyed('b', 0, 50, 100, 40),
-      keyed('c', 0, 100, 100, 40),
-    ]);
-    const mockB = screen([
-      keyed('a', 0, 0, 100, 40),
-      keyed('b', 0, 60, 100, 40),
-      keyed('c', 0, 110, 100, 40),
-    ]);
+    const mock = screen([keyed('a', 0, 0, 100, 40), keyed('b', 0, 50, 100, 40), keyed('c', 0, 110, 100, 40)]);
+    const build = screen([keyed('a', 0, 0, 100, 40), keyed('b', 0, 50, 100, 40), keyed('c', 0, 100, 100, 40)]);
+    const mockB = screen([keyed('a', 0, 0, 100, 40), keyed('b', 0, 60, 100, 40), keyed('c', 0, 110, 100, 40)]);
     expect(matchesMock(mockB, build).filter((f) => f.item === 'c')).toEqual([]);
     expect(matchesMock(mock, build).filter((f) => f.item === 'c')).toHaveLength(1);
   });

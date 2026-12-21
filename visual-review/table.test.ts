@@ -51,8 +51,7 @@ const small: Change = {
 };
 const REPO = 'jbhirsh/app';
 const BASE = '0123456789abcdef0123456789abcdef01234567';
-const keysOf = (md: string) =>
-  [...md.matchAll(/^<!-- describe-part:(\S+) -->$/gm)].map((m) => m[1]);
+const keysOf = (md: string) => [...md.matchAll(/^<!-- describe-part:(\S+) -->$/gm)].map((m) => m[1]);
 const urls = (rows: Line[]) => new Map(pick(rows).map((p) => [keyOf(p), `https://u/${keyOf(p)}`]));
 
 describe('lines', () => {
@@ -90,13 +89,7 @@ describe('lines', () => {
 
 describe('share', () => {
   it('names a share briefly', () => {
-    expect([0.5, 0.0655, 0.012, 0.0007, 0.00001].map(share)).toEqual([
-      '50%',
-      '6.6%',
-      '1.2%',
-      '0.07%',
-      '<0.01%',
-    ]);
+    expect([0.5, 0.0655, 0.012, 0.0007, 0.00001].map(share)).toEqual(['50%', '6.6%', '1.2%', '0.07%', '<0.01%']);
   });
 });
 
@@ -167,9 +160,7 @@ describe('renderTable', () => {
 
   it('shows a screen as its name once with the share beside it, then before, after and diff', () => {
     const md = render(changes);
-    expect(md).toContain(
-      'Visual changes: 3 screens changed (1 new, 1 modified, 1 removed) · compared with main at',
-    );
+    expect(md).toContain('Visual changes: 3 screens changed (1 new, 1 modified, 1 removed) · compared with main at');
     expect(md).toContain('<b>trips</b> · phone 20%, desktop 10%');
     expect(md).toContain('| Before | After | Diff |');
     expect(md).not.toContain('| Screen |');
@@ -226,9 +217,7 @@ describe('renderTable', () => {
   it('starts the fold open when every change is minor, and shows a large one as its diff', () => {
     const md = render([{ ...small, look: { ...LOOK, large: true } }]);
     expect(md).toContain('<!-- describe-part:fold:open -->');
-    expect(md).toMatch(
-      /\| <img [^|]*where[^|]*> \| <img src="https:\/\/u\/diff:m\/menu-mobile-linux.png"/,
-    );
+    expect(md).toMatch(/\| <img [^|]*where[^|]*> \| <img src="https:\/\/u\/diff:m\/menu-mobile-linux.png"/);
   });
 
   it('says when a picture was left out', () => {
@@ -264,22 +253,12 @@ describe('renderTable', () => {
 
   it('writes the summary and a part a screen, with no header parts', () => {
     const md = render([small, ...changes]);
-    expect(keysOf(md)).toEqual([
-      'head',
-      'big:new',
-      'big',
-      'big:trips',
-      'minor:menu',
-      'fold:closed',
-    ]);
+    expect(keysOf(md)).toEqual(['head', 'big:new', 'big', 'big:trips', 'minor:menu', 'fold:closed']);
   });
 
   it('counts screens, not their sizes, and merges a state in two folders into one part', () => {
     const rows = lines(changes, columns);
-    const twice = [
-      ...rows,
-      { ...rows[2], change: { ...rows[2].change, file: 'other/trips-mobile-linux.png' } },
-    ];
+    const twice = [...rows, { ...rows[2], change: { ...rows[2].change, file: 'other/trips-mobile-linux.png' } }];
     const md = renderTable({ rows: twice, links: new Map(), base: BASE, repo: REPO, minor: 0.001 });
     expect(md).toContain('3 screens changed');
     expect(md.match(/<!-- describe-part:big:trips -->/g)).toHaveLength(1);
@@ -312,10 +291,7 @@ describe('renderTable', () => {
 describe('renderTable, written by describe', () => {
   const rows = lines([small, ...changes], columns);
   const links = new Map(
-    pick(rows).map((p) => [
-      keyOf(p),
-      `https://github.com/user-attachments/assets/${'a'.repeat(12)}`,
-    ]),
+    pick(rows).map((p) => [keyOf(p), `https://github.com/user-attachments/assets/${'a'.repeat(12)}`]),
   );
   const md = renderTable({ rows, links, base: BASE, repo: REPO, minor: 0.001 });
   const sha = 'b'.repeat(40);
@@ -330,8 +306,7 @@ describe('renderTable, written by describe', () => {
   );
   const write = (body: string) =>
     withSections(body, new Map([['visual-review', upload as NonNullable<typeof upload>]]));
-  const slot = (state: string) =>
-    `<!-- describe:visual-review:${state} -->\n<!-- /describe:visual-review:${state} -->`;
+  const slot = (state: string) => `<!-- describe:visual-review:${state} -->\n<!-- /describe:visual-review:${state} -->`;
 
   it('takes a section describe accepts', () => {
     expect(upload).not.toBeNull();
@@ -367,9 +342,7 @@ describe('renderTable, written by describe', () => {
   it("puts the rows no slot took in the bot's block, the minor ones in a fold with their count", () => {
     const out = write(`1. Trips.\n\n${slot('trips')}`);
     expect(out).toContain('_Not placed under a change yet._');
-    expect(out).toContain(
-      '<details><summary>Minor edge differences (under 0.1%): 1 screen</summary>',
-    );
+    expect(out).toContain('<details><summary>Minor edge differences (under 0.1%): 1 screen</summary>');
     expect(out.indexOf('Not placed')).toBeLessThan(out.indexOf('<details>'));
   });
 
@@ -401,9 +374,7 @@ describe('renderTable, written by describe', () => {
       'o',
     );
     const out = withSections('Body', new Map([['visual-review', u as NonNullable<typeof u>]]));
-    expect(out).toContain(
-      '<details open><summary>Minor edge differences (under 0.1%): 1 screen</summary>',
-    );
+    expect(out).toContain('<details open><summary>Minor edge differences (under 0.1%): 1 screen</summary>');
     expect(out).not.toContain('Not placed');
   });
 });
@@ -444,8 +415,7 @@ const many = (n: number) =>
   ).flat();
 
 describe('view', () => {
-  const viewOf = (file: string, columns: (typeof APPS)[keyof typeof APPS]) =>
-    view(lines([added(file)], columns)[0]);
+  const viewOf = (file: string, columns: (typeof APPS)[keyof typeof APPS]) => view(lines([added(file)], columns)[0]);
 
   it("reads a shot's theme and size from the app's names, whole words only", () => {
     expect(viewOf('v/home-dark-visual-phone-webkit-linux.png', APPS.BoardGames)).toEqual({
@@ -498,10 +468,7 @@ describe('review findings (ci#225)', () => {
   });
 
   it('keeps a screen out of the minor fold when a folded view changed a lot', () => {
-    const list = [
-      { ...small, file: 'v/a-dark-visual-webkit-linux.png' },
-      moved('v/a-visual-webkit-linux.png', 0.3),
-    ];
+    const list = [{ ...small, file: 'v/a-dark-visual-webkit-linux.png' }, moved('v/a-visual-webkit-linux.png', 0.3)];
     const r = rows(list);
     const md = renderTable({ rows: r, links: new Map(), base: BASE, repo: REPO, minor: 0.001 });
     expect(keysOf(md)).toContain('big:a');
@@ -514,31 +481,22 @@ describe('review findings (ci#225)', () => {
     expect(md).not.toContain('Minor edge differences');
     expect(keysOf(md)).not.toContain('fold:closed');
     const all = renderTable({
-      rows: lines(
-        [moved('m/x-mobile-linux.png', 0.5), moved('m/y-mobile-linux.png', 0.4)],
-        columns,
-      ),
+      rows: lines([moved('m/x-mobile-linux.png', 0.5), moved('m/y-mobile-linux.png', 0.4)], columns),
       links: new Map(),
       base: BASE,
       repo: REPO,
       minor: 0.001,
     });
     expect(all).toContain('Visual changes: 2 screens changed ·');
-    expect(
-      summary({ count: 4, base: BASE, repo: REPO, kinds: { added: 1, modified: 3, removed: 0 } }),
-    ).toContain('4 screens changed (1 new, 3 modified)');
+    expect(summary({ count: 4, base: BASE, repo: REPO, kinds: { added: 1, modified: 3, removed: 0 } })).toContain(
+      '4 screens changed (1 new, 3 modified)',
+    );
   });
 
   it('says how many views of a screen are not shown when some of it is', () => {
-    const r = rows([
-      moved('v/a-dark-visual-webkit-linux.png', 0.3),
-      moved('v/a-visual-webkit-linux.png', 0.2),
-    ]);
+    const r = rows([moved('v/a-dark-visual-webkit-linux.png', 0.3), moved('v/a-visual-webkit-linux.png', 0.2)]);
     const links = new Map(
-      ['before', 'after', 'diff'].map((side) => [
-        `${side}:v/a-dark-visual-webkit-linux.png`,
-        'https://u/x',
-      ]),
+      ['before', 'after', 'diff'].map((side) => [`${side}:v/a-dark-visual-webkit-linux.png`, 'https://u/x']),
     );
     const md = renderTable({ rows: r, links, base: BASE, repo: REPO, minor: 0.001 });
     // Nothing in the other view to open, so no fold: the line sits under the screen.
@@ -556,12 +514,8 @@ describe('review findings (ci#225)', () => {
     const list = rows([moved('v/home-dark-visual-webkit-linux.png', 0.2)]);
     const md = renderTable({ rows: list, links: new Map(), base: BASE, repo: REPO, minor: 0.001 });
     const section = { section: md } as NonNullable<ReturnType<typeof parseUpload>>;
-    const slot = (n: string) =>
-      `<!-- describe:visual-review:${n} -->\n<!-- /describe:visual-review:${n} -->`;
-    const out = withSections(
-      `${slot('home')}\n\n${slot('home-dark')}`,
-      new Map([['visual-review', section]]),
-    );
+    const slot = (n: string) => `<!-- describe:visual-review:${n} -->\n<!-- /describe:visual-review:${n} -->`;
+    const out = withSections(`${slot('home')}\n\n${slot('home-dark')}`, new Map([['visual-review', section]]));
     expect(out.match(/<b>home<\/b>/g)).toHaveLength(1);
     const old = withSections(
       slot('home-dark'),
@@ -658,10 +612,7 @@ describe('pick, over the limit', () => {
     const rowsOf = (limit: number) =>
       [...new Set(pick(rows, limit).map((p) => p.file))].filter((f) => f.includes('-dark-'));
     // Six pictures are two whole rows: the largest screen's phone, then its desktop.
-    expect(rowsOf(6)).toEqual([
-      'v/a-dark-visual-phone-webkit-linux.png',
-      'v/a-dark-visual-webkit-linux.png',
-    ]);
+    expect(rowsOf(6)).toEqual(['v/a-dark-visual-phone-webkit-linux.png', 'v/a-dark-visual-webkit-linux.png']);
     // Twelve are four: the next screen by its largest row is c, then its phone before its desktop.
     expect(rowsOf(12)).toEqual([
       'v/a-dark-visual-phone-webkit-linux.png',
@@ -789,8 +740,7 @@ describe('renderTable, over the limit', () => {
 describe('a result that fits, in each app', () => {
   /** A few shots in an app's columns: moved, new, gone and a minor one. */
   const result = (columns: (typeof APPS)[keyof typeof APPS]) => {
-    const file = (column: number, state: string) =>
-      `v/${columns[column].file[0].replace('{state}', state)}`;
+    const file = (column: number, state: string) => `v/${columns[column].file[0].replace('{state}', state)}`;
     return lines(
       [
         { ...moved(file(1, 'about'), 1), resized: true },
@@ -1009,21 +959,14 @@ describe('phoneless', () => {
   const added = (file: string): Change => ({ file, kind: 'added', after: 'a' });
   it('names a new screen shot on a desktop and not on a phone', () => {
     const rows = lines(
-      [
-        added('m/both-desktop-linux.png'),
-        added('m/both-mobile-linux.png'),
-        added('m/wide-desktop-linux.png'),
-      ],
+      [added('m/both-desktop-linux.png'), added('m/both-mobile-linux.png'), added('m/wide-desktop-linux.png')],
       columns,
     );
     expect(phoneless(rows, columns)).toEqual(['wide']);
   });
 
   it('counts a phone shot of the other theme as the same screen', () => {
-    const rows = lines(
-      [added('m/a-dark-desktop-linux.png'), added('m/a-dark-mobile-linux.png')],
-      columns,
-    );
+    const rows = lines([added('m/a-dark-desktop-linux.png'), added('m/a-dark-mobile-linux.png')], columns);
     expect(phoneless(rows, columns)).toEqual([]);
   });
 

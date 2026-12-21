@@ -8,10 +8,7 @@ import { ALLOWED, TOOLS, allowedCommand, fixerEnv, main } from './sdk.ts';
 
 const OIDC = 'https://oidc.example/token?x=1';
 const oidc = fakeFetch({
-  [`GET ${OIDC}&audience=${encodeURIComponent('https://api.anthropic.com')}`]: [
-    200,
-    { value: 'jwt' },
-  ],
+  [`GET ${OIDC}&audience=${encodeURIComponent('https://api.anthropic.com')}`]: [200, { value: 'jwt' }],
 });
 
 /** Anything the fake SDK was handed, read loosely. */
@@ -62,10 +59,7 @@ describe('main', () => {
     const { sdk, seen } = fakeSdk([{ type: 'assistant' }, success]);
     const out = await main(env({ ADVISOR: 'opus' }), { sdk, fetchImpl: oidc, root: '/app' });
     expect(out).toMatchObject({ finished: true, stopped: null });
-    expect(JSON.parse(readFileSync(out.executionFile, 'utf8'))).toEqual([
-      { type: 'assistant' },
-      success,
-    ]);
+    expect(JSON.parse(readFileSync(out.executionFile, 'utf8'))).toEqual([{ type: 'assistant' }, success]);
     expect(out.report).toContain('Claude autofix (SDK): success, 9 turns, $0.200.');
     const o = seen.options as Loose;
     expect(o).toMatchObject({
@@ -81,12 +75,7 @@ describe('main', () => {
     });
     // gh gets the bot token; the runner's own tokens stay out.
     expect(o.env.GH_TOKEN).toBe('github_pat_bot');
-    for (const name of [
-      'ACTIONS_ID_TOKEN_REQUEST_URL',
-      'ACTIONS_RUNTIME_TOKEN',
-      'GITHUB_TOKEN',
-      'INPUT_BOT_TOKEN',
-    ]) {
+    for (const name of ['ACTIONS_ID_TOKEN_REQUEST_URL', 'ACTIONS_RUNTIME_TOKEN', 'GITHUB_TOKEN', 'INPUT_BOT_TOKEN']) {
       expect(o.env[name]).toBeUndefined();
     }
     const tokenFile = String(o.env.ANTHROPIC_IDENTITY_TOKEN_FILE);
@@ -141,11 +130,7 @@ describe('main', () => {
     });
     // gh must be the command's first word, alone: not a word further on,
     // nor the end of another program's name.
-    for (const command of [
-      `gh pr view 3 && echo ${url}`,
-      `echo ${url} gh pr view 3`,
-      'xgh pr view 3',
-    ]) {
+    for (const command of [`gh pr view 3 && echo ${url}`, `echo ${url} gh pr view 3`, 'xgh pr view 3']) {
       await post({ tool_name: 'Bash', tool_input: { command }, tool_response: `see ${url}` });
     }
     // A call that came with no input at all ran no gh either.
@@ -191,9 +176,7 @@ describe('main', () => {
 
   it('stops on spent credit, and fails a pass that threw', async () => {
     const credit = { ...success, is_error: true, result: 'Credit balance is too low' };
-    expect(
-      await main(env(), { sdk: fakeSdk([credit]).sdk, fetchImpl: oidc, root: '/app' }),
-    ).toMatchObject({
+    expect(await main(env(), { sdk: fakeSdk([credit]).sdk, fetchImpl: oidc, root: '/app' })).toMatchObject({
       stopped: 'credit',
       finished: false,
     });
@@ -219,22 +202,15 @@ describe('main', () => {
     const { sdk, seen } = fakeSdk([success]);
     await main(env({ ANTHROPIC_API_KEY: 'sk' }), { sdk, fetchImpl: fakeFetch({}), root: '/app' });
     expect((seen.options as Loose).env.ANTHROPIC_IDENTITY_TOKEN_FILE).toBeUndefined();
-    await expect(
-      main(env({ GH_TOKEN: '' }), { sdk, fetchImpl: oidc, root: '/app' }),
-    ).rejects.toThrow('GH_TOKEN is not set');
+    await expect(main(env({ GH_TOKEN: '' }), { sdk, fetchImpl: oidc, root: '/app' })).rejects.toThrow(
+      'GH_TOKEN is not set',
+    );
   });
 });
 
 describe('allowedCommand', () => {
   it("allows claude-code-action's programs by the first word, as it did", () => {
-    for (const c of [
-      'git status',
-      'npm ci',
-      'npx vitest run',
-      'gh pr view 3',
-      'make check',
-      '  git log',
-    ]) {
+    for (const c of ['git status', 'npm ci', 'npx vitest run', 'gh pr view 3', 'make check', '  git log']) {
       expect(allowedCommand(c)).toBe(true);
     }
     for (const c of ['curl x', 'bash -c git', 'env git', '', 'rm -rf /', 'gitx']) {
@@ -288,19 +264,18 @@ describe('a read-only pass', () => {
     expect(o.tools).toEqual(TOOLS);
     expect(o.allowedTools).not.toContain('Bash(gh:*)');
     const pre = o.hooks.PreToolUse[0].hooks[0];
+    expect(await pre({ tool_name: 'WebFetch', tool_input: { url: 'https://dead.example/page' } })).toEqual({
+      continue: true,
+    });
     expect(
-      await pre({ tool_name: 'WebFetch', tool_input: { url: 'https://dead.example/page' } }),
-    ).toEqual({ continue: true });
-    expect(
-      (await pre({ tool_name: 'WebFetch', tool_input: { url: 'https://other.example' } }))
-        .hookSpecificOutput,
+      (await pre({ tool_name: 'WebFetch', tool_input: { url: 'https://other.example' } })).hookSpecificOutput,
     ).toMatchObject({ permissionDecision: 'deny' });
     expect(await pre({ tool_name: 'WebSearch', tool_input: { query: 'a' } })).toEqual({
       continue: true,
     });
-    expect(
-      (await pre({ tool_name: 'WebSearch', tool_input: { query: 'b' } })).hookSpecificOutput,
-    ).toMatchObject({ permissionDecisionReason: 'at most 1 searches a pass' });
+    expect((await pre({ tool_name: 'WebSearch', tool_input: { query: 'b' } })).hookSpecificOutput).toMatchObject({
+      permissionDecisionReason: 'at most 1 searches a pass',
+    });
     expect(await pre({ tool_name: 'Bash', tool_input: { command: 'gh pr list' } })).toMatchObject({
       hookSpecificOutput: { permissionDecision: 'deny' },
     });
@@ -308,9 +283,9 @@ describe('a read-only pass', () => {
 
   it('still needs the bot token when not read-only', async () => {
     const { sdk } = fakeSdk([success]);
-    await expect(
-      main(env({ GH_TOKEN: '' }), { sdk, fetchImpl: oidc, root: '/app' }),
-    ).rejects.toThrow('GH_TOKEN is not set');
+    await expect(main(env({ GH_TOKEN: '' }), { sdk, fetchImpl: oidc, root: '/app' })).rejects.toThrow(
+      'GH_TOKEN is not set',
+    );
   });
 
   it('allowedCommand refuses gh only when read-only', () => {

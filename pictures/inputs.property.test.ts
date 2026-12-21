@@ -7,23 +7,7 @@ import { parseBlock, parseFiles } from './inputs.ts';
 // built from the pieces a way out of the folder is made of.
 const piece = fc.oneof(
   fc.string({ maxLength: 12 }),
-  fc.constantFrom(
-    '/',
-    '..',
-    '.',
-    '|',
-    '\n',
-    '\r',
-    '\r\n',
-    '\0',
-    '\\',
-    ' ',
-    'a.png',
-    '--',
-    '<',
-    '>',
-    'C:',
-  ),
+  fc.constantFrom('/', '..', '.', '|', '\n', '\r', '\r\n', '\0', '\\', ' ', 'a.png', '--', '<', '>', 'C:'),
 );
 const text = fc.oneof(
   fc.string(),

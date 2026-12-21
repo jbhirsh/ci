@@ -66,13 +66,10 @@ export function runsFromApi(json: unknown): Run[] {
   const pages = Array.isArray(json) ? json : [json];
   return pages.flatMap((page) => {
     const runs =
-      typeof page === 'object' && page !== null
-        ? (page as Record<string, unknown>).workflow_runs
-        : undefined;
+      typeof page === 'object' && page !== null ? (page as Record<string, unknown>).workflow_runs : undefined;
     if (!Array.isArray(runs)) throw new Error('expected a page of workflow runs');
     return runs.map((run) => {
-      if (typeof run !== 'object' || run === null)
-        throw new Error('a workflow run must be an object');
+      if (typeof run !== 'object' || run === null) throw new Error('a workflow run must be an object');
       const r = run as Record<string, unknown>;
       const conclusion = r.conclusion;
       if (
@@ -120,10 +117,7 @@ export function latestRuns(runs: Run[], key: (run: Run) => string): Map<string, 
  * @param runs the head's runs
  * @param skip `self`: autofix's workflow file; `exempt`: workflow names
  */
-export function pendingWorkflows(
-  runs: Run[],
-  { self, exempt }: { self: string; exempt: string[] },
-): string[] {
+export function pendingWorkflows(runs: Run[], { self, exempt }: { self: string; exempt: string[] }): string[] {
   const counted = runs.filter((run) => run.path !== self && !exempt.includes(run.name));
   return [...latestRuns(counted, (run) => run.path).values()]
     .filter((run) => run.status !== 'completed')
@@ -177,8 +171,7 @@ export function main(
     };
   }
   const repo = required('GITHUB_REPOSITORY', env);
-  if (!/^[\w.-]+\/[\w.-]+$/.test(repo))
-    throw new Error(`GITHUB_REPOSITORY must be owner/name, not ${repo}`);
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error(`GITHUB_REPOSITORY must be owner/name, not ${repo}`);
   const sha = required('HEAD_SHA', env);
   if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error(`HEAD_SHA must be a commit SHA, not ${sha}`);
   const runs = runsFromApi(fetchRuns(repo, sha));
@@ -191,12 +184,7 @@ if (isMain(import.meta.url)) {
     JSON.parse(
       execFileSync(
         'gh',
-        [
-          'api',
-          '--paginate',
-          '--slurp',
-          `repos/${repo}/actions/runs?head_sha=${sha}&event=pull_request&per_page=100`,
-        ],
+        ['api', '--paginate', '--slurp', `repos/${repo}/actions/runs?head_sha=${sha}&event=pull_request&per_page=100`],
         { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
       ),
     );

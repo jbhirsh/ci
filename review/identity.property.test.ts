@@ -16,15 +16,11 @@ describe('jwtTimes', () => {
       }),
     );
     fc.assert(
-      fc.property(
-        fc.integer({ min: 0, max: 2 ** 31 }),
-        fc.integer({ min: 1, max: 3600 }),
-        (iat, life) => {
-          const token = `h.${encode({ iat, exp: iat + life })}.s`;
-          const times = jwtTimes(token);
-          return times?.iat === iat && times.exp === iat + life;
-        },
-      ),
+      fc.property(fc.integer({ min: 0, max: 2 ** 31 }), fc.integer({ min: 1, max: 3600 }), (iat, life) => {
+        const token = `h.${encode({ iat, exp: iat + life })}.s`;
+        const times = jwtTimes(token);
+        return times?.iat === iat && times.exp === iat + life;
+      }),
     );
   });
 });

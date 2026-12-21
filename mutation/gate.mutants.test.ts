@@ -57,10 +57,7 @@ describe('main, on its edges', () => {
   it('prints the verdict, and puts it in the summary in a fence', async () => {
     const root = mkdtempSync(path.join(tmpdir(), 'gate-main-'));
     mkdirSync(path.join(root, '.github'));
-    writeFileSync(
-      path.join(root, '.github', 'ci.json'),
-      JSON.stringify({ mutation: { perFileThreshold: 50 } }),
-    );
+    writeFileSync(path.join(root, '.github', 'ci.json'), JSON.stringify({ mutation: { perFileThreshold: 50 } }));
     mkdirSync(path.join(root, 'reports', 'mutation'), { recursive: true });
     writeFileSync(
       path.join(root, 'reports', 'mutation', 'mutation.json'),
@@ -75,9 +72,7 @@ describe('main, on its edges', () => {
       GITHUB_STEP_SUMMARY: summary,
     });
     expect(code).toBe(0);
-    expect(log).toHaveBeenCalledWith(
-      '  [ok] 100.00%  a.ts\n\nAll 1 scored file(s) >= 50% mutation score.',
-    );
+    expect(log).toHaveBeenCalledWith('  [ok] 100.00%  a.ts\n\nAll 1 scored file(s) >= 50% mutation score.');
     expect(readFileSync(summary, 'utf8')).toContain(
       '### Per-file mutation scores\n\n```\n  [ok] 100.00%  a.ts\n\nAll 1 scored file(s) >= 50% mutation score.\n```',
     );

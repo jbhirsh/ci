@@ -43,8 +43,7 @@ const under = async (body: string, condition: Condition) => {
 };
 
 describe.skipIf(!hasBrowser)('the harder conditions, in a real browser', () => {
-  const label = (style: string) =>
-    `<div style="margin:8px;${style}"><span>Save your changes</span></div>`;
+  const label = (style: string) => `<div style="margin:8px;${style}"><span>Save your changes</span></div>`;
 
   it('finds a label a fixed box cuts off once text is twice the size, and passes one that grows', async () => {
     const fixed = label('width:120px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis');
@@ -67,8 +66,7 @@ describe.skipIf(!hasBrowser)('the harder conditions, in a real browser', () => {
 
   it('finds a piece too wide for a 320px screen, and passes one that fits it', async () => {
     const wide = '<button style="margin:8px;width:400px;height:44px">Go</button>';
-    const fits =
-      '<button style="margin:8px;max-width:calc(100% - 16px);width:400px;height:44px">Go</button>';
+    const fits = '<button style="margin:8px;max-width:calc(100% - 16px);width:400px;height:44px">Go</button>';
     expect((await under(wide, 'a 320px screen')).length).toBeGreaterThan(0);
     expect(await under(fits, 'a 320px screen')).toEqual([]);
   });

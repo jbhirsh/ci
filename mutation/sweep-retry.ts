@@ -62,11 +62,7 @@ export function lost(args: string[], env: Record<string, string | undefined>): b
   const [logsDir = '', resultsDir = '', count = '0'] = args;
   return (
     env.RUN_ATTEMPT === '1' &&
-    allLost(
-      Number(count),
-      shardsIn(logsDir, 'stryker-sweep-log-'),
-      shardsIn(resultsDir, 'stryker-sweep-results-'),
-    )
+    allLost(Number(count), shardsIn(logsDir, 'stryker-sweep-log-'), shardsIn(resultsDir, 'stryker-sweep-results-'))
   );
 }
 
@@ -79,18 +75,13 @@ export function rerun(env: Record<string, string | undefined>, call: Call): stri
     return `Not run again: attempt ${env.RUN_ATTEMPT ?? '?'}, ${env.CONCLUSION ?? 'no conclusion'}.`;
   }
   const names = call(['api', `${run}/artifacts?name=${MARKER}`, '--jq', '.artifacts[].name']);
-  if (!names.split('\n').includes(MARKER))
-    return 'Not run again: a shard failed for a reason of its own.';
+  if (!names.split('\n').includes(MARKER)) return 'Not run again: a shard failed for a reason of its own.';
   call(['api', '-X', 'POST', `${run}/rerun-failed-jobs`]);
   return 'Every failed shard lost its runner: its failed jobs run again.';
 }
 
 /** The script: runs one mode, writing its output; returns the exit code. */
-export function main(
-  args: string[],
-  env: Record<string, string | undefined>,
-  call: Call = gh,
-): number {
+export function main(args: string[], env: Record<string, string | undefined>, call: Call = gh): number {
   const [mode, ...rest] = args;
   if (mode === 'lost') {
     const retry = lost(rest, env);

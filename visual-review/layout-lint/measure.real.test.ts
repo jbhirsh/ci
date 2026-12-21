@@ -26,8 +26,7 @@ const page = (body: string) => {
   );
   return f;
 };
-const measure = async (body: string, width = 402) =>
-  (await capture(`file://${page(body)}`, [], width, 600)).screen;
+const measure = async (body: string, width = 402) => (await capture(`file://${page(body)}`, [], width, 600)).screen;
 const rules = (s: Awaited<ReturnType<typeof measure>>) => lint(s).map((f) => f.rule);
 
 describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
@@ -54,8 +53,7 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
   });
 
   it("wraps a text area's placeholder at the area's width, from its top", async () => {
-    const words =
-      'e.g. a chill dog-friendly weekend near the coast, with a couple of good food stops';
+    const words = 'e.g. a chill dog-friendly weekend near the coast, with a couple of good food stops';
     const s = await measure(
       `<textarea rows="3" placeholder="${words}" style="display:block;box-sizing:border-box;margin:20px;width:240px;padding:8px 12px;border:1px solid #555;background:#111;color:#fff;font:14px/20px system-ui"></textarea>`,
     );
@@ -110,8 +108,7 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
     // hidden from assistive tech but taking taps, it is not a decoration
     expect(rules(await measure(pieces('aria-hidden="true"')))).toContain('buried');
     // a decoration is no piece of the layout at all: no box to hold to the size of others like it
-    const boxes = async (html: string) =>
-      (await measure(html)).items.filter((i) => i.kind === 'box').length;
+    const boxes = async (html: string) => (await measure(html)).items.filter((i) => i.kind === 'box').length;
     expect(await boxes(pieces('aria-hidden="true"'))).toBeGreaterThan(0);
     expect(
       await boxes(
@@ -142,12 +139,8 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
   it("doesn't hold a locked control that lets taps through to a tap area, and still holds a switched-off one that takes them", async () => {
     const chip = (style: string, off: string) =>
       `<div style="margin:40px"><button ${off} style="${style}height:32px;width:112px;border:0;border-radius:8px;background:#333;color:#fff;font:14px system-ui">+ 5 XP</button></div>`;
-    expect(
-      rules(await measure(chip('pointer-events:none;', 'aria-disabled="true"'))),
-    ).not.toContain('tap-area');
-    expect(rules(await measure(chip('pointer-events:none;', 'disabled')))).not.toContain(
-      'tap-area',
-    );
+    expect(rules(await measure(chip('pointer-events:none;', 'aria-disabled="true"')))).not.toContain('tap-area');
+    expect(rules(await measure(chip('pointer-events:none;', 'disabled')))).not.toContain('tap-area');
     expect(rules(await measure(chip('', 'aria-disabled="true"')))).toContain('tap-area');
     expect(rules(await measure(chip('pointer-events:none;', '')))).toContain('tap-area');
   });
@@ -342,9 +335,7 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
     expect(s.items.find((i) => i.label === '"Hidden row text"')).toBeUndefined();
     expect(s.items.find((i) => i.label === '"Open me"')).toBeDefined();
     expect(s.items.find((i) => i.label === '"after"')).toBeDefined();
-    const o = await measure(
-      '<details open style="margin:20px"><summary>Open me</summary><p>Shown text</p></details>',
-    );
+    const o = await measure('<details open style="margin:20px"><summary>Open me</summary><p>Shown text</p></details>');
     expect(o.items.find((i) => i.label === '"Shown text"')).toBeDefined();
   });
 
@@ -383,8 +374,7 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
 });
 
 describe.skipIf(!hasBrowser)('measure: what a person cannot read', () => {
-  const one = async (body: string, label: string) =>
-    (await measure(body)).items.find((i) => i.label === `"${label}"`);
+  const one = async (body: string, label: string) => (await measure(body)).items.find((i) => i.label === `"${label}"`);
 
   it('marks text an ellipsis cuts short, and not text that fits', async () => {
     const box = (w: number) =>
@@ -420,8 +410,7 @@ describe.skipIf(!hasBrowser)('measure: what a person cannot read', () => {
 });
 
 describe.skipIf(!hasBrowser)('measure: colours and axes', () => {
-  const one = async (body: string, label: string) =>
-    (await measure(body)).items.find((i) => i.label === `"${label}"`);
+  const one = async (body: string, label: string) => (await measure(body)).items.find((i) => i.label === `"${label}"`);
 
   it('reads a colour the browser answers as oklab() as rgba', async () => {
     const s = await one(
@@ -445,8 +434,7 @@ describe.skipIf(!hasBrowser)('measure: colours and axes', () => {
     const button = (align: string) =>
       `<button style="display:flex;flex-direction:column;align-items:${align};justify-content:center;width:300px;height:60px;margin:20px;padding:0 12px;border:0;background:#222;color:#fff"><span>Left label</span></button>`;
     const found = async (a: string) =>
-      (await measure(button(a))).items.find((i) => i.kind === 'text' && i.label === '"Left label"')
-        ?.centres;
+      (await measure(button(a))).items.find((i) => i.kind === 'text' && i.label === '"Left label"')?.centres;
     expect((await found('flex-start'))?.x).toBe(false);
     expect((await found('center'))?.x).toBe(true);
   });
@@ -551,8 +539,7 @@ describe.skipIf(!hasBrowser)('measure: icon over words', () => {
 
 describe.skipIf(!hasBrowser)("measure: components named by the page's own HTML", () => {
   const btn = '<button style="display:block;margin:10px 20px;width:120px;height:44px">Go</button>';
-  const comp = (s: Awaited<ReturnType<typeof measure>>) =>
-    lint(s).filter((f) => f.rule === 'components');
+  const comp = (s: Awaited<ReturnType<typeof measure>>) => lint(s).filter((f) => f.rule === 'components');
   it('names a dialog by its aria-label', async () => {
     const s = await measure(`<div role="dialog" aria-label="Keywords menu">${btn}</div>`);
     expect(s.items.map((i) => i.component?.join('/'))).toContain('Keywords menu');
@@ -581,9 +568,7 @@ describe.skipIf(!hasBrowser)("measure: components named by the page's own HTML",
     expect(found.map((f) => f.title)).toContain('No component is named on this screen');
   });
   it('does not judge an unnamed table outside the components the page marks', async () => {
-    const s = await measure(
-      `<div data-lint-top="Bar">${btn}</div><table><tr><td>${btn}</td></tr></table>`,
-    );
+    const s = await measure(`<div data-lint-top="Bar">${btn}</div><table><tr><td>${btn}</td></tr></table>`);
     expect(comp(s)).toEqual([]);
   });
   it('fails each unnamed component once, however many pieces it holds', async () => {
@@ -600,9 +585,7 @@ describe.skipIf(!hasBrowser)('measure: content scrolling inside a fixed sheet', 
   const sheet = (hole: string) =>
     `<div style="position:fixed;left:0;right:0;top:0;height:300px;display:flex;flex-direction:column;background:#222"><div style="flex:1;overflow-y:auto"><div style="height:250px"></div><button style="display:block;margin:0 20px;width:120px;height:50px">Last chip</button><div style="height:200px"></div></div>${hole}</div>`;
   it("does not call a chip under the sheet's foot bar hidden, since the list scrolls out from under it", async () => {
-    const s = await measure(
-      sheet('<div style="height:60px;background:#06c;margin-top:0">Foot</div>'),
-    );
+    const s = await measure(sheet('<div style="height:60px;background:#06c;margin-top:0">Foot</div>'));
     expect(lint(s).map((f) => f.rule)).not.toContain('buried');
   });
   it('still reports a chip a fixed overlay covers on a page that does not scroll', async () => {
@@ -626,11 +609,9 @@ describe.skipIf(!hasBrowser)('measure: a switch track is not judged for padding'
     const pill = (role: string) =>
       `<div ${role} style="margin:20px;width:140px;height:30px;border-radius:15px;background:#444"><div><span style="margin-left:2px">Go</span></div></div>`;
     expect(lint(await measure(pill(''))).some((f) => f.rule === 'padded')).toBe(true);
-    expect(
-      lint(await measure(pill('role="switch" aria-checked="false"'))).some(
-        (f) => f.rule === 'padded',
-      ),
-    ).toBe(false);
+    expect(lint(await measure(pill('role="switch" aria-checked="false"'))).some((f) => f.rule === 'padded')).toBe(
+      false,
+    );
   });
 });
 
@@ -674,8 +655,7 @@ describe.skipIf(!hasBrowser)('measure: pieces that wrap, nest and scroll', () =>
   it('judges padding the same in a slice of a page scrolled far down as at the top', async () => {
     const card = (pad: string) =>
       `<div style="height:1500px"></div><div style="margin:20px;width:300px;padding:${pad};background:#333;border-radius:14px"><div style="font:14px/20px system-ui">Title of the card</div><div style="font:13px/19px system-ui;margin-top:8px">Second line of the card</div></div><div style="height:1500px"></div>`;
-    const slice = async (pad: string) =>
-      await capture(`file://${page(card(pad))}`, [{ slice: 1400 }], 402, 700);
+    const slice = async (pad: string) => await capture(`file://${page(card(pad))}`, [{ slice: 1400 }], 402, 700);
     // 13.5px above the title is 18px to the eye (its capitals start 4.5px under the line box); 13.5px under is 18px under the last baseline
     const even = await slice('13.5px 18px 13.5px');
     expect(even.scrollY).toBe(1400);

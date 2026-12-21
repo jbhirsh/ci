@@ -6,19 +6,13 @@ import { importOnly, runAsScript } from '../lib/test-script.ts';
 import { judge, main } from './result.ts';
 
 const init = { type: 'system', subtype: 'init' };
-const run = (result: Record<string, unknown>) => [
-  init,
-  { type: 'assistant', message: { content: [] } },
-  result,
-];
+const run = (result: Record<string, unknown>) => [init, { type: 'assistant', message: { content: [] } }, result];
 
 describe('judge', () => {
   it('passes a successful result past the turn cap, which claude-code-action fails', () => {
     // What fog-and-frontier #304's follow-up gave: "Claude reported a
     // successful result after 125 turns, exceeding the configured maximum of 100".
-    expect(
-      judge(run({ type: 'result', subtype: 'success', is_error: false, num_turns: 125 })),
-    ).toEqual({
+    expect(judge(run({ type: 'result', subtype: 'success', is_error: false, num_turns: 125 }))).toEqual({
       finished: true,
       why: 'the pass finished after 125 turns, past its turn cap or not',
     });
@@ -39,9 +33,7 @@ describe('judge', () => {
 
   it('goes by the last result', () => {
     const ok = { type: 'result', subtype: 'success', num_turns: 3 };
-    expect(
-      judge([...run(ok), { type: 'result', subtype: 'error_during_execution' }]).finished,
-    ).toBe(false);
+    expect(judge([...run(ok), { type: 'result', subtype: 'error_during_execution' }]).finished).toBe(false);
     expect(judge([null, 7, 'result', ...run(ok)]).finished).toBe(true);
     expect(judge([null, 7, 'result']).finished).toBe(false);
     // What follows the result is not a result, and doesn't replace it.
@@ -53,10 +45,7 @@ describe('main', () => {
   it('reads the execution file, and fails without a readable one', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'result-'));
     const file = path.join(dir, 'execution.json');
-    writeFileSync(
-      file,
-      JSON.stringify(run({ type: 'result', subtype: 'success', num_turns: 201 })),
-    );
+    writeFileSync(file, JSON.stringify(run({ type: 'result', subtype: 'success', num_turns: 201 })));
     expect(main(file).finished).toBe(true);
     expect(main(undefined)).toEqual({ finished: false, why: 'no execution file' });
     writeFileSync(file, '{');
@@ -85,17 +74,13 @@ describe('the command line', () => {
     const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
     const done = execution({ type: 'result', subtype: 'success', num_turns: 4 });
     expect(await runAsScript(script, [done], {})).toBe(0);
-    expect(log.mock.calls).toEqual([
-      ['Claude Review: the pass finished after 4 turns, past its turn cap or not.'],
-    ]);
+    expect(log.mock.calls).toEqual([['Claude Review: the pass finished after 4 turns, past its turn cap or not.']]);
     expect(exit).not.toHaveBeenCalled();
 
     log.mockClear();
     const capped = execution({ type: 'result', subtype: 'error_max_turns', num_turns: 9 });
     await runAsScript(script, [capped], {});
-    expect(log.mock.calls).toEqual([
-      ['Claude Review: the pass ended with error_max_turns after 9 turns.'],
-    ]);
+    expect(log.mock.calls).toEqual([['Claude Review: the pass ended with error_max_turns after 9 turns.']]);
     expect(exit.mock.calls).toEqual([[1]]);
   });
 

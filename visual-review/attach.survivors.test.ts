@@ -119,12 +119,8 @@ describe('attach: which lines are an uploaded picture', () => {
   });
 
   it('does not count a link with text before or after it on its line', () => {
-    expect(upload((t) => t.replace('![01](./01.png)', `see ![01](${LINK})`))).toThrow(
-      /no link for 01\.png/,
-    );
-    expect(upload((t) => t.replace('![01](./01.png)', `![01](${LINK}) more`))).toThrow(
-      /no link for 01\.png/,
-    );
+    expect(upload((t) => t.replace('![01](./01.png)', `see ![01](${LINK})`))).toThrow(/no link for 01\.png/);
+    expect(upload((t) => t.replace('![01](./01.png)', `![01](${LINK}) more`))).toThrow(/no link for 01\.png/);
   });
 });
 
@@ -132,9 +128,7 @@ describe('main: hiding an old comment', () => {
   it('asks gh to mark it outdated, with the job’s own token and a limit on the wait', () => {
     const { dir } = handoff({ pictures: [], legacy: ['NODE1'] });
     const api = (method: string, route: string, data?: unknown) =>
-      route.includes('pulls')
-        ? { head: { sha: HEAD } }
-        : { body: (data as { body?: string })?.body ?? '' };
+      route.includes('pulls') ? { head: { sha: HEAD } } : { body: (data as { body?: string })?.body ?? '' };
     main({ HANDOFF_DIR: dir, GITHUB_REPOSITORY: REPO, KIND: 'pr', NUMBER: '5' }, { api });
     expect(run.calls).toHaveLength(1);
     const [call] = run.calls;

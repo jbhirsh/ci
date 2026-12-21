@@ -165,8 +165,7 @@ function text(name: string, value: unknown, shape: RegExp, what: string, key?: s
 
 function onlyKeys(name: string, item: Record<string, unknown>, keys: string[], key?: string): void {
   const unknown = Object.keys(item).find((k) => !keys.includes(k));
-  if (unknown !== undefined)
-    throw fail(name, key)(`has "${unknown}", which isn't one of ${keys.join(', ')}`);
+  if (unknown !== undefined) throw fail(name, key)(`has "${unknown}", which isn't one of ${keys.join(', ')}`);
 }
 
 /** Headers: header names to one-line values. */
@@ -174,9 +173,7 @@ function headerMap(name: string, value: unknown, key?: string): Record<string, s
   if (value === undefined) return {};
   if (
     !isObject(value) ||
-    !Object.entries(value).every(
-      ([header, v]) => TOKEN.test(header) && typeof v === 'string' && HEADER_VALUE.test(v),
-    )
+    !Object.entries(value).every(([header, v]) => TOKEN.test(header) && typeof v === 'string' && HEADER_VALUE.test(v))
   ) {
     throw fail(name, key)('must map header names to one-line values');
   }
@@ -248,12 +245,7 @@ export function parseSettings(raw: unknown): ProbeSettings {
       spec.method = text(`${at}.method`, item.method, METHOD, 'an HTTP method in capitals');
     }
     if (item.operation !== undefined) {
-      spec.operation = text(
-        `${at}.operation`,
-        item.operation,
-        OPERATION,
-        'a GraphQL operation name',
-      );
+      spec.operation = text(`${at}.operation`, item.operation, OPERATION, 'a GraphQL operation name');
     }
     return spec;
   });
@@ -280,16 +272,11 @@ export function parseSettings(raw: unknown): ProbeSettings {
   const reads = list('reads', raw.reads, false, sendSpec);
   const previewSafe = list('previewSafe', raw.previewSafe, false, sendSpec);
 
-  const cold =
-    raw.cold === undefined ? 'cold' : text('cold', raw.cold, TOKEN, 'a Server-Timing entry name');
+  const cold = raw.cold === undefined ? 'cold' : text('cold', raw.cold, TOKEN, 'a Server-Timing entry name');
 
   let repeats = 5;
   if (raw.repeats !== undefined) {
-    if (
-      !Number.isInteger(raw.repeats) ||
-      (raw.repeats as number) < 1 ||
-      (raw.repeats as number) > 20
-    ) {
+    if (!Number.isInteger(raw.repeats) || (raw.repeats as number) < 1 || (raw.repeats as number) > 20) {
       throw fail('repeats')('must be a whole number from 1 to 20');
     }
     repeats = raw.repeats as number;
@@ -297,10 +284,7 @@ export function parseSettings(raw: unknown): ProbeSettings {
 
   let hosts: string[] = [];
   if (raw.hosts !== undefined) {
-    if (
-      !Array.isArray(raw.hosts) ||
-      !raw.hosts.every((h) => typeof h === 'string' && HOST_GLOB.test(h))
-    ) {
+    if (!Array.isArray(raw.hosts) || !raw.hosts.every((h) => typeof h === 'string' && HOST_GLOB.test(h))) {
       throw fail('hosts')('must be a list of host globs, such as *.vercel.app');
     }
     hosts = raw.hosts;
@@ -403,10 +387,7 @@ export function parseNodeSettings(raw: unknown): NodeSettings {
   };
   let env: string[] = [];
   if (raw.env !== undefined) {
-    if (
-      !Array.isArray(raw.env) ||
-      !raw.env.every((n) => typeof n === 'string' && ENV_NAME.test(n))
-    ) {
+    if (!Array.isArray(raw.env) || !raw.env.every((n) => typeof n === 'string' && ENV_NAME.test(n))) {
       throw fail('env', key)('must be a list of environment variable names');
     }
     const refused = REFUSED_ENV.find((name) => (raw.env as string[]).includes(name));
@@ -415,10 +396,7 @@ export function parseNodeSettings(raw: unknown): NodeSettings {
     }
     env = raw.env as string[];
   }
-  const cold =
-    raw.cold === undefined
-      ? 'cold'
-      : text('cold', raw.cold, TOKEN, 'a Server-Timing entry name', key);
+  const cold = raw.cold === undefined ? 'cold' : text('cold', raw.cold, TOKEN, 'a Server-Timing entry name', key);
   return { entry, request, env, cold, timeout: hangLimit(raw.timeout, key) };
 }
 

@@ -7,8 +7,7 @@ import { childEnv, importNotes, medianRows, run } from './run.ts';
 import type { Measurement } from '../results.ts';
 
 /** Busy work at load, by count rather than time, so a profile has something to own. */
-const work = (n: number) =>
-  `let x = 0; for (let i = 0; i < ${n}; i++) x = (x * 31 + i) % 1000003; export const w = x;`;
+const work = (n: number) => `let x = 0; for (let i = 0; i < ${n}; i++) x = (x * 31 + i) % 1000003; export const w = x;`;
 
 /**
  * An app with a built entry whose handler is `handler` (the body of an
@@ -29,8 +28,7 @@ function app(handler: string, settings: Record<string, unknown> = {}, top = '', 
         ...settings,
       },
     }),
-    'node_modules/slowpkg/package.json':
-      '{"name": "slowpkg", "type": "module", "main": "index.js"}',
+    'node_modules/slowpkg/package.json': '{"name": "slowpkg", "type": "module", "main": "index.js"}',
     'node_modules/slowpkg/index.js': work(3e7),
     'out/own.mjs': work(3e6),
     'out/entry.mjs':
@@ -92,8 +90,7 @@ describe('run, end to end, on a fixture entry', () => {
     const lines = readFileSync(pids, 'utf8').trim().split('\n');
     expect(lines).toHaveLength(10);
     expect(new Set(lines.map((l) => l.split(' ')[0])).size).toBe(10);
-    for (const line of lines)
-      expect(line.split(' ').slice(1)).toEqual(['/api/graphql?operationName=Games', '1']);
+    for (const line of lines) expect(line.split(' ').slice(1)).toEqual(['/api/graphql?operationName=Games', '1']);
     // The child saw only PATH, HOME and the names listed.
     expect(results.measurements.map((m) => [m.phase, m.start, m.label])).toEqual([
       ['loaded', 'cold', undefined],
@@ -104,9 +101,7 @@ describe('run, end to end, on a fixture entry', () => {
     expect(results.notes[0]).toBe(
       'cold: the median of 9 fresh processes, each serving one Games request, after 1 discarded',
     );
-    expect(results.notes).toContain(
-      'env: UNSET is listed but not set in this step, so the runs lack it',
-    );
+    expect(results.notes).toContain('env: UNSET is listed but not set in this step, so the runs lack it');
     const imports = results.notes.filter((n) => n.startsWith('import: '));
     expect(imports[0]).toMatch(/^import: slowpkg \S+ \(1 file, \d+ B\)$/);
     expect(imports.some((n) => n.startsWith('import: out/own.mjs '))).toBe(true);
@@ -185,9 +180,7 @@ await new Promise(() => {});
       app(`console.error('Error: no such table: games'); res.statusCode = 500; ${ANSWER}`),
     );
     expect(code).toBe(1);
-    expect(results.notes).toEqual([
-      'measuring broke: Games: answered 500: Error: no such table: games',
-    ]);
+    expect(results.notes).toEqual(['measuring broke: Games: answered 500: Error: no such table: games']);
   });
 
   it('fails with no entry built, or no settings', async () => {
@@ -227,10 +220,7 @@ describe('medianRows', () => {
         [row('loaded', 1500), row('field.games', 30, { atMs: 5 })],
         [row('loaded', 1700)],
       ]),
-    ).toEqual([
-      row('loaded', 1600),
-      row('field.games', 25, { label: 'Query.games', calls: 1, atMs: 4 }),
-    ]);
+    ).toEqual([row('loaded', 1600), row('field.games', 25, { label: 'Query.games', calls: 1, atMs: 4 })]);
   });
 });
 
@@ -299,42 +289,30 @@ describe('run, on the edges of what it reads and reports', () => {
 
   it("gives the server's last lines without its stack frames or Node's version line", async () => {
     const { results } = await probe(
-      app(
-        `console.error('boom\\n    at somewhere (x.js:1:1)\\nNode.js v99'); res.statusCode = 500; ${ANSWER}`,
-      ),
+      app(`console.error('boom\\n    at somewhere (x.js:1:1)\\nNode.js v99'); res.statusCode = 500; ${ANSWER}`),
     );
     expect(results.notes).toEqual(['measuring broke: Games: answered 500: boom']);
   });
 
   it('says a request failed when the server drops it, and the server problem when it died', async () => {
     const dropped = await probe(app('req.socket.destroy();'));
-    expect(dropped.results.notes).toEqual([
-      'measuring broke: Games: the request failed: socket hang up',
-    ]);
+    expect(dropped.results.notes).toEqual(['measuring broke: Games: the request failed: socket hang up']);
     const late = await probe(app(`${ANSWER}\n  throw new Error('late');`));
     expect(late.results.notes).toHaveLength(1);
-    expect(late.results.notes[0]).toMatch(
-      /^measuring broke: Games: the server exited with code 1: Error: late$/,
-    );
+    expect(late.results.notes[0]).toMatch(/^measuring broke: Games: the server exited with code 1: Error: late$/);
   });
 
   it('stops at the first load-only run that fails, and says why', async () => {
-    const { code, results } = await probe(
-      app(ANSWER, {}, `if (${PROFILING}) throw new Error('profiled only');`),
-    );
+    const { code, results } = await probe(app(ANSWER, {}, `if (${PROFILING}) throw new Error('profiled only');`));
     expect(code).toBe(1);
     const broke = results.notes.filter((n) => n.startsWith('measuring broke: '));
     expect(broke).toHaveLength(1);
-    expect(broke[0]).toMatch(
-      /^measuring broke: a load-only run exited with code 1: .*profiled only/,
-    );
+    expect(broke[0]).toMatch(/^measuring broke: a load-only run exited with code 1: .*profiled only/);
     expect(results.notes.some((n) => n.startsWith('import: '))).toBe(false);
   });
 
   it('says so when a load-only run leaves no profile or log', async () => {
-    const { code, results } = await probe(
-      app(ANSWER, {}, `if (${PROFILING}) process.reallyExit(0);`),
-    );
+    const { code, results } = await probe(app(ANSWER, {}, `if (${PROFILING}) process.reallyExit(0);`));
     expect(code).toBe(1);
     expect(results.notes.filter((n) => n.startsWith('measuring broke: '))).toEqual([
       'measuring broke: a load-only run left no profile or log to read',

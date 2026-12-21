@@ -63,15 +63,7 @@ export function normalUrl(url: string): string {
     .replace(/\/+$/, '');
 }
 
-export function createGuard({
-  roots,
-  cwd,
-  maxSearches = 5,
-}: {
-  roots: string[];
-  cwd: string;
-  maxSearches?: number;
-}) {
+export function createGuard({ roots, cwd, maxSearches = 5 }: { roots: string[]; cwd: string; maxSearches?: number }) {
   const allowedRoots = roots.map((r) => resolved(r, cwd));
   const seen: Set<string> = new Set();
   let searches = 0;
@@ -91,9 +83,7 @@ export function createGuard({
     const args = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
     if (OWN_TOOLS.test(tool) || tool === 'ToolSearch') return { allow: true };
     if (tool === 'Read') {
-      return args.file_path === undefined
-        ? { allow: false, reason: 'not a path' }
-        : pathAllowed(args.file_path);
+      return args.file_path === undefined ? { allow: false, reason: 'not a path' } : pathAllowed(args.file_path);
     }
     if (tool === 'Grep') return pathAllowed(args.path);
     if (tool === 'Glob') {
@@ -108,8 +98,7 @@ export function createGuard({
       return { allow: true };
     }
     if (tool === 'WebSearch') {
-      if (searches >= maxSearches)
-        return { allow: false, reason: `at most ${maxSearches} searches a pass` };
+      if (searches >= maxSearches) return { allow: false, reason: `at most ${maxSearches} searches a pass` };
       searches += 1;
       return { allow: true };
     }

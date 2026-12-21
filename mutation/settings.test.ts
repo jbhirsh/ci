@@ -59,9 +59,7 @@ describe('parseSettings', () => {
     expect(() => parseSettings({ cache: { prefx: 'x' } })).toThrow('unknown setting "cache.prefx"');
     expect(() => parseSettings({ smoke: 'src/a.ts' })).toThrow('"smoke" must be a list of strings');
     expect(() => parseSettings({ smoke: [1] })).toThrow('list of strings');
-    expect(() => parseSettings({ sweep: { shards: 0 } })).toThrow(
-      '"sweep.shards" must be a positive',
-    );
+    expect(() => parseSettings({ sweep: { shards: 0 } })).toThrow('"sweep.shards" must be a positive');
     expect(() => parseSettings({ sweep: { shards: 1.5 } })).toThrow('positive integer');
     expect(() => parseSettings({ cache: [] })).toThrow('"cache" must be an object');
     expect(() => parseSettings({ install: 3 })).toThrow('"install" must be a string');
@@ -92,9 +90,7 @@ describe('wiringGlobs', () => {
 
 describe('parseStrykerConfig', () => {
   it('reads the mutate list, thresholds and reporters', () => {
-    const c = parseStrykerConfig(
-      '{"mutate":["a"],"thresholds":{"break":68},"reporters":["json"],"testRunner":"jest"}',
-    );
+    const c = parseStrykerConfig('{"mutate":["a"],"thresholds":{"break":68},"reporters":["json"],"testRunner":"jest"}');
     expect(c.mutate).toEqual(['a']);
     expect(c.thresholds).toEqual({ break: 68 });
     expect(c.reporters).toEqual(['json']);
@@ -107,9 +103,7 @@ describe('parseStrykerConfig', () => {
     expect(c.thresholds).toEqual({});
     expect(c.reporters).toEqual([]);
     expect(breakThreshold(c)).toBeNull();
-    expect(
-      breakThreshold(parseStrykerConfig('{"mutate":[],"thresholds":{"break":null}}')),
-    ).toBeNull();
+    expect(breakThreshold(parseStrykerConfig('{"mutate":[],"thresholds":{"break":null}}'))).toBeNull();
   });
 
   it('refuses a missing, unparsable or listless config', () => {
@@ -124,9 +118,7 @@ describe('readStrykerConfig', () => {
   it("reads the config the settings name from the app's checkout", () => {
     const root = app({});
     expect(readStrykerConfig(defaults(), root).mutate).toEqual(['src/**/*.ts']);
-    expect(() => readStrykerConfig({ ...defaults(), strykerConfig: 'none.json' }, root)).toThrow(
-      'none.json not found',
-    );
+    expect(() => readStrykerConfig({ ...defaults(), strykerConfig: 'none.json' }, root)).toThrow('none.json not found');
   });
 });
 

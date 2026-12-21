@@ -145,9 +145,7 @@ export function expoManaged(root: string, pkg: Record<string, unknown>): Set<str
 }
 
 function record(value: unknown): Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
+  return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
 
 /**
@@ -411,13 +409,10 @@ export function pinOnLine(code: string): string | null {
   if (/\bdocker\s+(?:run|pull)\b/.test(code)) {
     const pinned = code
       .split(/\s/)
-      .find(
-        (token) => /^[a-z0-9][\w./-]*(?::[\w.-]+|@sha256:\w+)$/.test(token) && isPinnedImage(token),
-      );
+      .find((token) => /^[a-z0-9][\w./-]*(?::[\w.-]+|@sha256:\w+)$/.test(token) && isPinnedImage(token));
     if (pinned) return `the image ${pinned} is pinned to a version`;
   }
-  const version =
-    /^\s*(?:-\s+)?([\w-]*version|default)\s*:\s*["']?(v?\d+\.\d[\w.+-]*)["']?\s*$/i.exec(code);
+  const version = /^\s*(?:-\s+)?([\w-]*version|default)\s*:\s*["']?(v?\d+\.\d[\w.+-]*)["']?\s*$/i.exec(code);
   if (version) return `${version[1]} holds ${version[2]}, below its major`;
   return null;
 }
@@ -465,11 +460,7 @@ export function yamlFindings(text: string, file: string): Finding[] {
     if (!pin) return;
     // An input's default is a version only when the input says it is one.
     if (pin.startsWith('default ') && !/version/i.test(parentKey(lines, index))) return;
-    const reasons = [
-      cut?.[1] ?? '',
-      commentAbove(lines, index),
-      commentAbove(lines, itemStart(lines, index)),
-    ];
+    const reasons = [cut?.[1] ?? '', commentAbove(lines, index), commentAbove(lines, itemStart(lines, index))];
     if (reasons.some(isReason)) return;
     findings.push({
       file,
@@ -488,13 +479,9 @@ export function yamlFiles(root: string, dir = ''): string[] {
   for (const entry of readdirSync(path.join(root, dir), { withFileTypes: true })) {
     const rel = path.posix.join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (SKIP.has(entry.name) || (entry.name.startsWith('.') && entry.name !== '.github'))
-        continue;
+      if (SKIP.has(entry.name) || (entry.name.startsWith('.') && entry.name !== '.github')) continue;
       found.push(...yamlFiles(root, rel));
-    } else if (
-      /^action\.ya?ml$/.test(entry.name) ||
-      (dir === '.github/workflows' && /\.ya?ml$/.test(entry.name))
-    ) {
+    } else if (/^action\.ya?ml$/.test(entry.name) || (dir === '.github/workflows' && /\.ya?ml$/.test(entry.name))) {
       found.push(rel);
     }
   }

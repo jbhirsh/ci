@@ -39,8 +39,7 @@ describe('narrow, on its edges', () => {
         },
       },
     };
-    const ids = (out: ReturnType<typeof narrow>) =>
-      out.files?.['src/a.ts'].mutants?.map((m) => m.id);
+    const ids = (out: ReturnType<typeof narrow>) => out.files?.['src/a.ts'].mutants?.map((m) => m.id);
     expect(ids(narrow(report, ['src/a.ts'], '/repo', () => lines, true))).toEqual(['1', '3']);
     expect(ids(narrow(report, ['src/a.ts'], '/repo', () => lines))).toEqual(['1', '2', '3']);
   });

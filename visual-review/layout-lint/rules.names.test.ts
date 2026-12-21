@@ -53,11 +53,7 @@ describe('underReview', () => {
       height: 100,
       tops: 2,
       marked: true,
-      items: [
-        { ...mk('in', 14, ['Bar']), inTop: true },
-        mk('theme', 14, ['Colour theme']),
-        mk('hero', 40),
-      ],
+      items: [{ ...mk('in', 14, ['Bar']), inTop: true }, mk('theme', 14, ['Colour theme']), mk('hero', 40)],
     };
     expect(underReview(s).items.map((i) => i.id)).toEqual(['in']);
   });

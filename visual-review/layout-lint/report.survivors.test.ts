@@ -20,13 +20,11 @@ const found = (more: Partial<Finding> & { item: string }): Finding => ({
   measured: 'm',
   ...more,
 });
-const drift = (id: string, kind: 'missing' | 'extra' | 'differs' = 'differs') =>
-  found({ item: id, drift: kind });
+const drift = (id: string, kind: 'missing' | 'extra' | 'differs' = 'differs') => found({ item: id, drift: kind });
 const at = (x: number, y: number, w: number, h: number): Box => ({ x, y, w, h });
 
 describe('rows: a measure that only contains what a rule writes', () => {
-  const measured = (m: string) =>
-    rows([found({ item: 'a', measured: m })], screen([]), undefined, 1)[0].measured;
+  const measured = (m: string) => rows([found({ item: 'a', measured: m })], screen([]), undefined, 1)[0].measured;
   const sticks = 'the content sticks out 14px above the box (the other side has 26px of room';
 
   it('reads the sticking-out measure only from its start', () => {
@@ -52,11 +50,7 @@ describe('rows: grouping with items the screen does not hold', () => {
   });
 
   it('judges missing pieces on a mock that does not exist as no group, and fails on nothing', () => {
-    expect(group(near, [drift('x1', 'missing'), drift('x2', 'missing')])).toEqual([
-      1,
-      2,
-      undefined,
-    ]);
+    expect(group(near, [drift('x1', 'missing'), drift('x2', 'missing')])).toEqual([1, 2, undefined]);
   });
 
   it('puts two pieces on one line, with no container, in one group, whichever lacks a box', () => {
@@ -75,16 +69,8 @@ describe('rows: which picture a finding is read on', () => {
   it('orders by the mock’s picture for a finding of the mock’s, whichever comes first', () => {
     const onMock = found({ item: 'x', side: 'mock' });
     const onBuild = found({ item: 'y' });
-    expect(rows([onMock, onBuild], build, mock, 1).map((r) => r.item)).toEqual([
-      'y',
-      'x',
-      undefined,
-    ]);
-    expect(rows([onBuild, onMock], build, mock, 1).map((r) => r.item)).toEqual([
-      'y',
-      'x',
-      undefined,
-    ]);
+    expect(rows([onMock, onBuild], build, mock, 1).map((r) => r.item)).toEqual(['y', 'x', undefined]);
+    expect(rows([onBuild, onMock], build, mock, 1).map((r) => r.item)).toEqual(['y', 'x', undefined]);
   });
 
   it('points a finding of the mock’s at the mock’s box, and a missing piece too', () => {

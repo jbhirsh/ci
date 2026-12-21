@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
 const read = (name: string) => readFileSync(new URL(name, import.meta.url), 'utf8');
-const action: { runs: { steps: { uses?: string; env?: Record<string, string>; run?: string }[] } } =
-  parse(read('./action.yml'));
+const action: { runs: { steps: { uses?: string; env?: Record<string, string>; run?: string }[] } } = parse(
+  read('./action.yml'),
+);
 const script = read('./check-body.ts');
 
 describe('the PR description action', () => {

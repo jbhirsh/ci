@@ -1,12 +1,4 @@
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  mkdtempSync,
-  symlinkSync,
-  truncateSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, mkdtempSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -42,15 +34,11 @@ describe('checkFiles', () => {
       'd.gif': GIF87,
       'e.gif': GIF89,
     });
-    expect(() =>
-      checkFiles(dir, ['a/shot.png', 'b.JPG', 'c.jpeg', 'd.gif', 'e.gif'].map(named)),
-    ).not.toThrow();
+    expect(() => checkFiles(dir, ['a/shot.png', 'b.JPG', 'c.jpeg', 'd.gif', 'e.gif'].map(named))).not.toThrow();
   });
 
   it('refuses a missing file', () => {
-    expect(() => checkFiles(folder({}), [named('gone.png')])).toThrow(
-      'pictures: the artifact has no gone.png',
-    );
+    expect(() => checkFiles(folder({}), [named('gone.png')])).toThrow('pictures: the artifact has no gone.png');
   });
 
   it('refuses a folder', () => {
@@ -62,9 +50,7 @@ describe('checkFiles', () => {
     const outside = folder({ 'secret.png': PNG });
     const dir = folder({});
     symlinkSync(path.join(outside, 'secret.png'), path.join(dir, 'link.png'));
-    expect(() => checkFiles(dir, [named('link.png')])).toThrow(
-      'pictures: link.png leads out of the artifact',
-    );
+    expect(() => checkFiles(dir, [named('link.png')])).toThrow('pictures: link.png leads out of the artifact');
   });
 
   it('passes a link that stays inside it', () => {
@@ -85,9 +71,7 @@ describe('checkFiles', () => {
 
   it('refuses an extension that is no picture', () => {
     const dir = folder({ 'x.svg': '<svg/>', y: PNG });
-    expect(() => checkFiles(dir, [named('x.svg')])).toThrow(
-      "pictures: x.svg isn't a .png, .jpg, .jpeg or .gif",
-    );
+    expect(() => checkFiles(dir, [named('x.svg')])).toThrow("pictures: x.svg isn't a .png, .jpg, .jpeg or .gif");
     expect(() => checkFiles(dir, [named('y')])).toThrow("isn't a .png, .jpg, .jpeg or .gif");
   });
 
@@ -99,9 +83,7 @@ describe('checkFiles', () => {
       'empty.png': '',
       'short.png': PNG.subarray(0, 4),
     });
-    expect(() => checkFiles(dir, [named('gif.png')])).toThrow(
-      "pictures: gif.png isn't a PNG, whatever its name says",
-    );
+    expect(() => checkFiles(dir, [named('gif.png')])).toThrow("pictures: gif.png isn't a PNG, whatever its name says");
     expect(() => checkFiles(dir, [named('png.jpg')])).toThrow("png.jpg isn't a JPEG");
     expect(() => checkFiles(dir, [named('text.gif')])).toThrow("text.gif isn't a GIF");
     expect(() => checkFiles(dir, [named('empty.png')])).toThrow("empty.png isn't a PNG");

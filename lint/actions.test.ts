@@ -1,12 +1,4 @@
-import {
-  cpSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -37,16 +29,12 @@ const treeOf = (files: string[]) => {
   const asked: string[] = [];
   const all = new Set(['.', ...files]);
   for (const file of files) {
-    for (let dir = path.posix.dirname(file); dir !== '.'; dir = path.posix.dirname(dir))
-      all.add(dir);
+    for (let dir = path.posix.dirname(file); dir !== '.'; dir = path.posix.dirname(dir)) all.add(dir);
   }
   return {
     asked,
     exists: (file: string) => (asked.push(file), all.has(file)),
-    glob: (pattern: string) => (
-      asked.push(pattern),
-      files.filter((file) => path.posix.matchesGlob(file, pattern))
-    ),
+    glob: (pattern: string) => (asked.push(pattern), files.filter((file) => path.posix.matchesGlob(file, pattern))),
   };
 };
 const noFiles = treeOf([]);
@@ -71,10 +59,7 @@ describe('expressions and names', () => {
     ]);
   });
   it("takes a context's names, not a property of something else", () => {
-    expect(names(' inputs.a && github.event.inputs.b || inputs.c-d ', 'inputs')).toEqual([
-      'a',
-      'c-d',
-    ]);
+    expect(names(' inputs.a && github.event.inputs.b || inputs.c-d ', 'inputs')).toEqual(['a', 'c-d']);
   });
   it('never throws on any string', () => {
     fc.assert(
@@ -89,9 +74,7 @@ describe('expressions and names', () => {
 describe('ownPath', () => {
   it("names a path in this repo, or null for anything else's", () => {
     expect(ownPath('jbhirsh/ci/mutation/sweep-plan@main')).toBe('mutation/sweep-plan');
-    expect(ownPath('jbhirsh/ci/.github/workflows/audit.yml@main')).toBe(
-      '.github/workflows/audit.yml',
-    );
+    expect(ownPath('jbhirsh/ci/.github/workflows/audit.yml@main')).toBe('.github/workflows/audit.yml');
     expect(ownPath('actions/checkout@v7')).toBeNull();
     expect(ownPath(undefined)).toBeNull();
   });
@@ -168,9 +151,7 @@ describe('lintAction', () => {
   });
   it('refuses what is not a mapping, or has no steps', () => {
     expect(lintAction('a', [], always, noFiles)).toEqual(['a: not a YAML mapping']);
-    expect(lintAction('a', action({ runs: { using: 'composite' } }), always, noFiles)).toEqual([
-      'a: no steps',
-    ]);
+    expect(lintAction('a', action({ runs: { using: 'composite' } }), always, noFiles)).toEqual(['a: no steps']);
   });
 });
 
@@ -194,9 +175,9 @@ describe('targetOf', () => {
       inputs: new Map(),
       secrets: new Map(),
     });
-    expect(
-      targetOf({ on: { workflow_call: { secrets: { key: { required: true } } } } })?.secrets,
-    ).toEqual(new Map([['key', true]]));
+    expect(targetOf({ on: { workflow_call: { secrets: { key: { required: true } } } } })?.secrets).toEqual(
+      new Map([['key', true]]),
+    );
   });
   it('is null for anything that is neither', () => {
     expect(targetOf('x')).toBeNull();
@@ -315,10 +296,7 @@ describe('scriptsIn, read as the shell reads it', () => {
     expect(scriptsIn(run)).toEqual(['build.mjs', './after.mjs']);
   });
   it('checks the modules node loads by option, and reads past an option and its value', () => {
-    expect(scriptsIn('node -r ./setup.cjs --import=x main.mjs')).toEqual([
-      './setup.cjs',
-      'main.mjs',
-    ]);
+    expect(scriptsIn('node -r ./setup.cjs --import=x main.mjs')).toEqual(['./setup.cjs', 'main.mjs']);
     expect(scriptsIn('node --test-reporter spec lib/a.test.mjs')).toEqual(['lib/a.test.mjs']);
   });
 });
@@ -466,9 +444,7 @@ describe('lintScripts', () => {
           },
         },
       }),
-    ).toEqual([
-      '.github/workflows/w.yml: job a step 2: runs ci/gone.mjs: no gone.mjs in this repo',
-    ]);
+    ).toEqual(['.github/workflows/w.yml: job a step 2: runs ci/gone.mjs: no gone.mjs in this repo']);
   });
   it('reads nothing from what is not a mapping', () => {
     expect(lintScripts('w.yml', null, tree)).toEqual([]);
@@ -516,13 +492,8 @@ describe('main', () => {
       const file = path.join(copy, '.github', 'workflows', 'gifs.yml');
       writeFileSync(file, caller);
       expect(main(copy, null)).toEqual([]);
-      writeFileSync(
-        file,
-        caller.replace(/bot-token: .*/, 'bot-token: ${{ secrets.BOT_PR_TOKEN }}'),
-      );
-      expect(main(copy, null).join('\n')).toMatch(
-        /^\.github\/workflows\/gifs\.yml: job gif: .*bot-token/,
-      );
+      writeFileSync(file, caller.replace(/bot-token: .*/, 'bot-token: ${{ secrets.BOT_PR_TOKEN }}'));
+      expect(main(copy, null).join('\n')).toMatch(/^\.github\/workflows\/gifs\.yml: job gif: .*bot-token/);
       writeFileSync(
         file,
         caller
@@ -545,10 +516,7 @@ describe('main', () => {
       });
       const dir = path.join(copy, '.github', 'workflows');
       rmSync(path.join(dir, 'gifs.yml'), { force: true });
-      const attach = readFileSync(
-        path.join(root, 'lint', 'fixtures', 'pr-gif-attach-caller.yml'),
-        'utf8',
-      );
+      const attach = readFileSync(path.join(root, 'lint', 'fixtures', 'pr-gif-attach-caller.yml'), 'utf8');
       writeFileSync(path.join(dir, 'gifs-attach.yml'), attach);
       // Only the reusable pr-gif.yml is named "PR GIFs" now.
       expect(main(copy, null)).toEqual([
@@ -570,9 +538,7 @@ describe('main', () => {
       path.join(app, '.github', 'workflows', 'ci.yml'),
       'jobs:\n  a:\n    steps:\n      - uses: jbhirsh/ci/commits@main\n        with:\n          nope: 1\n',
     );
-    expect(main(root, app)).toEqual([
-      '.github/workflows/ci.yml: job a step 1: passes undeclared input nope',
-    ]);
+    expect(main(root, app)).toEqual(['.github/workflows/ci.yml: job a step 1: passes undeclared input nope']);
   });
 
   it("holds an app's GIF callers to their rules, with the app's workflow names", () => {
@@ -589,19 +555,13 @@ describe('main', () => {
     expect(main(root, app)).toEqual([]);
     writeFileSync(
       path.join(app, '.github', 'workflows', 'pr-gif.yml'),
-      readFileSync(path.join(root, 'gif', 'callers', 'pr-gif.yml'), 'utf8').replace(
-        /^name: PR$/m,
-        'name: Renamed',
-      ),
+      readFileSync(path.join(root, 'gif', 'callers', 'pr-gif.yml'), 'utf8').replace(/^name: PR$/m, 'name: Renamed'),
     );
     expect(main(root, app).join('\n')).toMatch(/waits for "PR"/);
     // A workflow with no `name:` is named by its path.
     writeFileSync(
       path.join(app, '.github', 'workflows', 'pr-gif.yml'),
-      readFileSync(path.join(root, 'gif', 'callers', 'pr-gif.yml'), 'utf8').replace(
-        /^name: PR$/m,
-        '',
-      ),
+      readFileSync(path.join(root, 'gif', 'callers', 'pr-gif.yml'), 'utf8').replace(/^name: PR$/m, ''),
     );
     writeFileSync(
       path.join(app, '.github', 'workflows', 'pr-gif-attach.yml'),

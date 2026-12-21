@@ -68,9 +68,7 @@ describe('commandProblem', () => {
     }
   });
   it('names what it cannot', () => {
-    expect(commandProblem('npm run format:check', facts)).toBe(
-      'package.json has no "format:check" script',
-    );
+    expect(commandProblem('npm run format:check', facts)).toBe('package.json has no "format:check" script');
     expect(commandProblem('npm install', facts)).toContain("isn't one of");
     expect(commandProblem('npx knip', facts)).toContain('"knip"');
     expect(commandProblem('make lint', facts)).toContain('"lint" target');
@@ -85,16 +83,10 @@ describe('entryProblem', () => {
     expect(entryProblem('`npm run lint && npm run nope`', facts)).toContain('"nope"');
   });
   it("checks a step entry against the workflow's step names", () => {
-    expect(
-      entryProblem('the "Bundle size budget" step of `.github/workflows/ci.yml` (copy)', facts),
-    ).toBeNull();
+    expect(entryProblem('the "Bundle size budget" step of `.github/workflows/ci.yml` (copy)', facts)).toBeNull();
     expect(entryProblem('the "Quoted step" step of `.github/workflows/ci.yml`', facts)).toBeNull();
-    expect(entryProblem('the "Nope" step of `.github/workflows/ci.yml`', facts)).toContain(
-      'no step named "Nope"',
-    );
-    expect(entryProblem('the "X" step of `.github/workflows/gone.yml`', facts)).toContain(
-      "doesn't exist",
-    );
+    expect(entryProblem('the "Nope" step of `.github/workflows/ci.yml`', facts)).toContain('no step named "Nope"');
+    expect(entryProblem('the "X" step of `.github/workflows/gone.yml`', facts)).toContain("doesn't exist");
   });
   it('fails an entry in neither form', () => {
     expect(entryProblem('run the linter', facts)).toContain('must start with');

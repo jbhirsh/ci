@@ -73,14 +73,10 @@ describe('compare', () => {
   });
 
   it('fails an exception with no reason, or on a key that is shot', () => {
-    expect(
-      kinds(
-        facts({ offered: [{ key: '/b', via: 'x' }], exceptions: { exceptions: { '/b': ' ' } } }),
-      ),
-    ).toEqual(['no-reason']);
-    expect(kinds(facts({ exceptions: { exceptions: { '/a': 'why' } } }))).toEqual([
-      'stale-exception',
+    expect(kinds(facts({ offered: [{ key: '/b', via: 'x' }], exceptions: { exceptions: { '/b': ' ' } } }))).toEqual([
+      'no-reason',
     ]);
+    expect(kinds(facts({ exceptions: { exceptions: { '/a': 'why' } } }))).toEqual(['stale-exception']);
   });
 
   it('refuses an exceptions file of the wrong shape', () => {
@@ -130,11 +126,9 @@ describe('compare', () => {
 });
 
 describe('readers', () => {
-  it('read no exceptions file as none', () =>
-    expect(readExceptions(undefined)).toEqual({ entries: [], problems: [] }));
+  it('read no exceptions file as none', () => expect(readExceptions(undefined)).toEqual({ entries: [], problems: [] }));
   it('read a sidecar of anything without throwing', () => {
-    for (const v of [null, 1, 'x', [], {}, { shots: null }])
-      expect(readSidecar(v).problems.length).toBe(1);
+    for (const v of [null, 1, 'x', [], {}, { shots: null }]) expect(readSidecar(v).problems.length).toBe(1);
   });
 });
 

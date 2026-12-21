@@ -74,12 +74,7 @@ const TAIL = 15;
  * @param base the ref they grew from
  */
 export function pushCommits(sh: Sh, base: string): Commit[] {
-  const log = sh('git', [
-    'log',
-    '--reverse',
-    '--format=%H%x1f%P%x1f%an%x1f%ae%x1f%B%x1e',
-    `${base}..HEAD`,
-  ]);
+  const log = sh('git', ['log', '--reverse', '--format=%H%x1f%P%x1f%an%x1f%ae%x1f%B%x1e', `${base}..HEAD`]);
   return log
     .split('\x1e')
     .map((r) => r.replace(/^\n/, ''))
@@ -175,17 +170,11 @@ export async function formatting(deps: Deps, files: string[]): Promise<Result> {
 export async function semgrep(deps: Deps, files: string[]): Promise<Result> {
   const { paths } = semgrepSettings(appConfig('semgrep', deps.root));
   const scoped = files.filter(
-    (f) =>
-      paths.length === 0 || paths.some((p) => f === p || f.startsWith(`${p.replace(/\/$/, '')}/`)),
+    (f) => paths.length === 0 || paths.some((p) => f === p || f.startsWith(`${p.replace(/\/$/, '')}/`)),
   );
   if (scoped.length === 0) return { problems: [], notes: [] };
   if ((await deps.run('semgrep', ['--version'], deps.root, 30_000)).status !== 0) {
-    const installed = await deps.run(
-      'pip',
-      ['install', '--quiet', 'semgrep'],
-      deps.root,
-      INSTALL_MS,
-    );
+    const installed = await deps.run('pip', ['install', '--quiet', 'semgrep'], deps.root, INSTALL_MS);
     if (installed.status !== 0) {
       return {
         problems: [],
@@ -290,12 +279,7 @@ export async function appChecks(deps: Deps, files: string[]): Promise<Result> {
  * @param pull
  * @param pull.number
  */
-export async function description(
-  deps: Deps,
-  repo: string,
-  branch: string,
-  pull: { number: number },
-): Promise<Result> {
+export async function description(deps: Deps, repo: string, branch: string, pull: { number: number }): Promise<Result> {
   const route = `repos/${repo}/pulls/${pull.number}`;
   const live = () => (deps.api('GET', route) as { body: string | null }).body ?? '';
   // Two tries: an edit that lands between the read and the write (a `PR changes`
@@ -311,9 +295,7 @@ export async function description(
     };
   }
   return {
-    problems: [
-      `PR description: it changed while it was being written (a \`PR changes\` run?). Run the push again.`,
-    ],
+    problems: [`PR description: it changed while it was being written (a \`PR changes\` run?). Run the push again.`],
     notes: [],
   };
 }
@@ -344,8 +326,7 @@ export async function preflight(unbounded: Deps): Promise<Result> {
   let base: string;
   try {
     pull = findPull(deps.api, repo, branch);
-    base =
-      pull?.base ?? (deps.api('GET', `repos/${repo}`) as { default_branch: string }).default_branch;
+    base = pull?.base ?? (deps.api('GET', `repos/${repo}`) as { default_branch: string }).default_branch;
   } catch (error) {
     // GitHub unreachable or refused: the local checks still run, against origin's default branch.
     notes.push(
@@ -389,9 +370,7 @@ export async function preflight(unbounded: Deps): Promise<Result> {
       behind
         ? {
             problems: [],
-            notes: [
-              "The PR description was not written: GitHub's branch is ahead of this checkout (pull it).",
-            ],
+            notes: ["The PR description was not written: GitHub's branch is ahead of this checkout (pull it)."],
           }
         : await description(deps, repo, branch, pull),
     );

@@ -60,9 +60,7 @@ export async function selftest(root: string): Promise<string[]> {
     png: readFileSync(path.join(docs, name)),
     size: readPng(path.join(docs, name)),
   }));
-  const other = images.find(
-    (i) => i.size.width !== images[0].size.width || i.size.height !== images[0].size.height,
-  );
+  const other = images.find((i) => i.size.width !== images[0].size.width || i.size.height !== images[0].size.height);
   if (other && diffRatio(images[0].png, other.png, PIXELS) !== 1) {
     throw new Error(`${images[0].name} and ${other.name} differ in size but not in the comparison`);
   }
@@ -72,10 +70,7 @@ export async function selftest(root: string): Promise<string[]> {
 /**
  * Runs the self-test on the app at `argv[0]` and returns the exit code.
  */
-export async function cli(
-  argv: string[],
-  log: (line: string) => void = console.log,
-): Promise<number> {
+export async function cli(argv: string[], log: (line: string) => void = console.log): Promise<number> {
   try {
     for (const line of await selftest(path.resolve(argv[0] ?? '.'))) log(line);
     return 0;

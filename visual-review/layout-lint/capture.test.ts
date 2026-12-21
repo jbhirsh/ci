@@ -4,16 +4,7 @@ import { tmpdir } from 'node:os';
 import { mkdtempSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { PIXELS } from '../../lib/pixels.ts';
-import {
-  capture,
-  cropScreen,
-  inkRows,
-  pngHeight,
-  SCALE,
-  seenPart,
-  stepsOf,
-  withInk,
-} from './capture.ts';
+import { capture, cropScreen, inkRows, pngHeight, SCALE, seenPart, stepsOf, withInk } from './capture.ts';
 import type { Browser, Page } from './capture.ts';
 import { INVENTORY, inventoryKey, taken } from './inventory.ts';
 import type { Item, Screen } from './types.ts';
@@ -24,8 +15,7 @@ function png(w: number, h: number, block: [number, number, number, number]): Buf
   const H = h * SCALE;
   const data = new Uint8Array(W * H * 4).fill(255);
   const [bx, by, bw, bh] = block.map((n) => n * SCALE);
-  for (let y = by; y < by + bh; y++)
-    for (let x = bx; x < bx + bw; x++) data.set([0, 0, 0, 255], (y * W + x) * 4);
+  for (let y = by; y < by + bh; y++) for (let x = bx; x < bx + bw; x++) data.set([0, 0, 0, 255], (y * W + x) * 4);
   return PIXELS.write({ width: W, height: H, data });
 }
 
@@ -96,14 +86,7 @@ describe('capture', () => {
   it('measures only the dialog it is scoped to, or the whole page', async () => {
     measured.length = 0;
     const screen: Screen = { width: 40, height: 40, items: [icon()] };
-    await capture(
-      'http://x/',
-      [],
-      40,
-      874,
-      fake(screen, { x: 0, y: 0, w: 40, h: 40, sx: 0, sy: 0 }),
-      '[role=dialog]',
-    );
+    await capture('http://x/', [], 40, 874, fake(screen, { x: 0, y: 0, w: 40, h: 40, sx: 0, sy: 0 }), '[role=dialog]');
     await capture('http://x/', [], 40, 874, fake(screen));
     const m = measured.filter((x) => x.startsWith('(window'));
     expect(m[0]).toMatch(/^\(window\.__lintScope = "\[role=dialog\]", /);
@@ -135,19 +118,11 @@ describe('capture', () => {
       box: { x: 1, y: 350, w: 10, h: 10 },
       textBox: { x: 1, y: 352, w: 10, h: 6 },
     };
-    const out = await capture(
-      'http://x/',
-      [{ slice: 300 }],
-      40,
-      874,
-      fake({ width: 40, height: 40, items: [it] }),
-    );
+    const out = await capture('http://x/', [{ slice: 300 }], 40, 874, fake({ width: 40, height: 40, items: [it] }));
     scrollY = 0;
     expect(
       measured.some(
-        (m) =>
-          m.includes("window.scrollTo({ top: 300, left: 0, behavior: 'instant' })") &&
-          m.includes("'sticky'"),
+        (m) => m.includes("window.scrollTo({ top: 300, left: 0, behavior: 'instant' })") && m.includes("'sticky'"),
       ),
     ).toBe(true);
     expect(out.pageHeight).toBe(900);
@@ -157,16 +132,8 @@ describe('capture', () => {
 
   it('scrolls a state to a place without taking its sticky bars off', async () => {
     measured.length = 0;
-    await capture(
-      'http://x/',
-      [{ scroll: 120 }],
-      40,
-      874,
-      fake({ width: 40, height: 40, items: [icon()] }),
-    );
-    const c = measured.find((x) =>
-      x.includes("window.scrollTo({ top: 120, left: 0, behavior: 'instant' })"),
-    );
+    await capture('http://x/', [{ scroll: 120 }], 40, 874, fake({ width: 40, height: 40, items: [icon()] }));
+    const c = measured.find((x) => x.includes("window.scrollTo({ top: 120, left: 0, behavior: 'instant' })"));
     expect(c).toBeDefined();
     expect(c).not.toContain("'sticky'");
   });
@@ -182,13 +149,7 @@ describe('capture', () => {
     const screen: Screen = { width: 40, height: 40, items: [icon()] };
     const out = await capture(
       'http://x/',
-      [
-        { click: '#a' },
-        { fill: ['#b', 'v'] },
-        { press: 'Enter' },
-        { wait: '#c' },
-        { goto: 'http://y/' },
-      ],
+      [{ click: '#a' }, { fill: ['#b', 'v'] }, { press: 'Enter' }, { wait: '#c' }, { goto: 'http://y/' }],
       40,
       874,
       fake(screen),
@@ -252,9 +213,7 @@ describe('capture', () => {
         },
       }),
     });
-    await expect(capture('u', [{ click: '#nope' }], 40, 40, failing)).rejects.toThrow(
-      'no such button',
-    );
+    await expect(capture('u', [{ click: '#nope' }], 40, 40, failing)).rejects.toThrow('no such button');
     expect(calls).toContain('close');
   });
 });
@@ -305,11 +264,7 @@ describe('cropScreen', () => {
     expect(out.items[0].tap).toEqual({ x: 20, y: 10, w: 44, h: 44 });
   });
   it('is only as tall as the viewport shows of the component', () => {
-    const out = cropScreen(
-      { width: 402, height: 900, items: [] },
-      { x: 0, y: 800, w: 100, h: 500, sx: 0, sy: 0 },
-      874,
-    );
+    const out = cropScreen({ width: 402, height: 900, items: [] }, { x: 0, y: 800, w: 100, h: 500, sx: 0, sy: 0 }, 874);
     expect(out.height).toBe(74);
   });
 });
@@ -334,9 +289,7 @@ describe('band', () => {
 
   it('is the part the ink is read in, a margin and a pixel round the items that draw ink', () => {
     expect(inkRows(screen)).toEqual({ x: 1, y: 97, w: 26, h: 56 });
-    expect(inkRows({ ...screen, items: [{ ...items[0], box: { ...items[0].box, y: 0 } }] }).y).toBe(
-      0,
-    );
+    expect(inkRows({ ...screen, items: [{ ...items[0], box: { ...items[0].box, y: 0 } }] }).y).toBe(0);
     expect(inkRows({ width: 40, height: 300, items: [items[2]] })).toEqual({
       x: 0,
       y: 0,
@@ -344,9 +297,12 @@ describe('band', () => {
       h: 1,
     });
     // and never past the screen's own side
-    expect(
-      inkRows({ ...screen, items: [{ ...items[0], box: { ...items[0].box, x: 30 } }] }),
-    ).toEqual({ x: 27, y: 97, w: 13, h: 26 });
+    expect(inkRows({ ...screen, items: [{ ...items[0], box: { ...items[0].box, x: 30 } }] })).toEqual({
+      x: 27,
+      y: 97,
+      w: 13,
+      h: 26,
+    });
   });
 
   it('takes only that part and reads the same ink as the whole picture', async () => {

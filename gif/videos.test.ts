@@ -24,11 +24,7 @@ const world = vi.hoisted(() => ({
   opts: [] as unknown[],
   /** answers a command itself, ahead of the stand-ins below */
   custom: null as
-    | null
-    | ((
-        cmd: string,
-        args: string[],
-      ) => { status: number; stdout: string | Buffer; stderr: string } | undefined),
+    null | ((cmd: string, args: string[]) => { status: number; stdout: string | Buffer; stderr: string } | undefined),
   /** the sleeps it asked for, which return at once */
   sleeps: [] as number[],
   gifBytes: 6,
@@ -55,9 +51,7 @@ function answer(
       if (world.dispatchError && args.includes('return_run_details=true')) {
         return { status: 1, stdout: '', stderr: world.dispatchError };
       }
-      return ok(
-        args.includes('return_run_details=true') ? JSON.stringify({ workflow_run_id: 12 }) : '\n',
-      );
+      return ok(args.includes('return_run_details=true') ? JSON.stringify({ workflow_run_id: 12 }) : '\n');
     }
     if (world.notFound[endpoint] > 0) {
       world.notFound[endpoint] -= 1;
@@ -68,12 +62,7 @@ function answer(
     const key = Object.keys(world.api).find((k) => endpoint.startsWith(k));
     if (!key) return { status: 1, stdout: '', stderr: `no answer for ${endpoint}` };
     const value = world.api[key];
-    const next =
-      Array.isArray(value) && value.length > 1
-        ? value.shift()
-        : Array.isArray(value)
-          ? value[0]
-          : value;
+    const next = Array.isArray(value) && value.length > 1 ? value.shift() : Array.isArray(value) ? value[0] : value;
     return ok(JSON.stringify(next));
   }
   if (cmd === 'unzip') {
@@ -104,8 +93,7 @@ function answer(
       );
     }
     const out = args.at(-1) ?? '';
-    if ([...world.failing].some((f) => out.endsWith(f)))
-      return { status: 1, stdout: '', stderr: 'broken' };
+    if ([...world.failing].some((f) => out.endsWith(f))) return { status: 1, stdout: '', stderr: 'broken' };
     writeFileSync(out, world.gifBytes === 6 ? 'GIF89a' : Buffer.alloc(world.gifBytes));
     return ok('');
   }
@@ -211,18 +199,12 @@ describe('parseVideoArgs', () => {
 
   it('takes each option, in any order', () => {
     expect(
-      parseVideoArgs(
-        ['--side-by-side', '--width', '300', '42', '--fps', '12', '--repo', 'a-b/c.d'],
-        defaults,
-      ),
+      parseVideoArgs(['--side-by-side', '--width', '300', '42', '--fps', '12', '--repo', 'a-b/c.d'], defaults),
     ).toEqual({ pr: 42, repo: 'a-b/c.d', sideBySide: true, width: 300, fps: 12, noBefore: false });
     expect(parseVideoArgs(['7', '--no-before'], defaults).noBefore).toBe(true);
     expect(parseVideoArgs(['7', '--out', 'pr-gif'], defaults).out).toBe('pr-gif');
     expect(
-      parseVideoArgs(
-        ['7', '--after-run', '11', '--head', 'b'.repeat(40), '--only', 'swipe,new-sheet'],
-        defaults,
-      ),
+      parseVideoArgs(['7', '--after-run', '11', '--head', 'b'.repeat(40), '--only', 'swipe,new-sheet'], defaults),
     ).toMatchObject({ afterRun: 11, head: 'b'.repeat(40), only: ['swipe', 'new-sheet'] });
   });
 
@@ -254,18 +236,12 @@ describe('main', () => {
     // The run by hand on main: the settings' inputs and the PR's head.
     const dispatch = asked('gh').find((a) => a.includes('POST')) ?? [];
     expect(dispatch).toEqual(
-      expect.arrayContaining([
-        'inputs[gifs_only]=true',
-        `inputs[gif_scenarios_from]=${'a'.repeat(40)}`,
-        'ref=main',
-      ]),
+      expect.arrayContaining(['inputs[gifs_only]=true', `inputs[gif_scenarios_from]=${'a'.repeat(40)}`, 'ref=main']),
     );
     expect(logged()).toContain('run 12 ended failure; using its videos anyway');
     expect(logged()).toContain("run 12's broken stopped before its last step; no GIF of it");
     expect(logged()).toContain('swipe.mp4: 1 touch stretch(es) kept');
-    expect(logged()).toContain(
-      'new-sheet: main has no recording of it (a new scenario?); after only',
-    );
+    expect(logged()).toContain('new-sheet: main has no recording of it (a new scenario?); after only');
     // Every recording's waits cut, by the ring, before its GIF.
     expect(asked('ffmpeg').filter((a) => a.includes('[cut]'))).toHaveLength(3);
     expect(world.asked.find(([c]) => c === 'publish')).toEqual([
@@ -366,15 +342,9 @@ describe('main', () => {
     world.decodeCode = 1;
     world.failing = new Set(['new-sheet-after.gif']);
     await main(['7'], { root: '/app', settings });
-    expect(logged()).toContain(
-      'cutting its waits failed (decoding swipe.mp4 failed); keeping it whole',
-    );
+    expect(logged()).toContain('cutting its waits failed (decoding swipe.mp4 failed); keeping it whole');
     expect(logged()).toContain('warning: new-sheet (after): ffmpeg');
-    expect(world.asked.find(([c]) => c === 'publish')).toEqual([
-      'publish',
-      '7/swipe-after.gif',
-      '7/swipe-before.gif',
-    ]);
+    expect(world.asked.find(([c]) => c === 'publish')).toEqual(['publish', '7/swipe-after.gif', '7/swipe-before.gif']);
   });
 
   it('stops on what it cannot get past', async () => {
@@ -387,9 +357,7 @@ describe('main', () => {
     );
     world.drawtext = true;
     world.dispatchError = 'HTTP 403: forbidden';
-    await expect(main(['7'], { root: '/app', settings })).rejects.toThrow(
-      'Starting the run on main failed: HTTP 403',
-    );
+    await expect(main(['7'], { root: '/app', settings })).rejects.toThrow('Starting the run on main failed: HTTP 403');
     world.dispatchError = null;
     world.api['repos/jbhirsh/sift/actions/runs/12'] = {
       id: 12,
@@ -403,33 +371,23 @@ describe('main', () => {
       conclusion: 'success',
     };
     world.api['repos/jbhirsh/sift/actions/runs/11/artifacts'] = { artifacts: [] };
-    await expect(main(['7'], { root: '/app', settings })).rejects.toThrow(
-      'Run 11 has no ios-gif-videos artifact',
-    );
+    await expect(main(['7'], { root: '/app', settings })).rejects.toThrow('Run 11 has no ios-gif-videos artifact');
     world.api['repos/jbhirsh/sift/actions/runs/11/artifacts'] = {
       artifacts: [{ id: 101, name: 'ios-gif-videos' }],
     };
     world.videos.after = [];
-    await expect(main(['7', '--no-before'], { root: '/app', settings })).rejects.toThrow(
-      'recorded no GIF scenarios',
-    );
+    await expect(main(['7', '--no-before'], { root: '/app', settings })).rejects.toThrow('recorded no GIF scenarios');
     world.videos.after = ['swipe.mp4'];
     world.failing = new Set(['swipe-after.gif']);
-    await expect(main(['7', '--no-before'], { root: '/app', settings })).rejects.toThrow(
-      'No GIF could be made',
-    );
+    await expect(main(['7', '--no-before'], { root: '/app', settings })).rejects.toThrow('No GIF could be made');
   });
 
   it('gives up waiting on a run that never finishes or starts', async () => {
     Object.assign(timing, { waitLimitMs: 5, startLimitMs: 5 });
     world.api['repos/jbhirsh/sift/actions/runs/11'] = { id: 11, status: 'queued' };
-    await expect(videos.waitForRun('jbhirsh/sift', 11)).rejects.toThrow(
-      'Run 11 still queued after',
-    );
+    await expect(videos.waitForRun('jbhirsh/sift', 11)).rejects.toThrow('Run 11 still queued after');
     world.api['repos/jbhirsh/sift/actions/workflows/ci.yml/runs?head_sha'] = { workflow_runs: [] };
-    await expect(videos.afterRun('jbhirsh/sift', 'ci.yml', 'abc')).rejects.toThrow(
-      'No ci.yml run for abc',
-    );
+    await expect(videos.afterRun('jbhirsh/sift', 'ci.yml', 'abc')).rejects.toThrow('No ci.yml run for abc');
     world.dispatchError = 'HTTP 422';
     await expect(videos.beforeRun('jbhirsh/sift', settings.videos, 'abc')).rejects.toThrow(
       'The run on main never started',
@@ -444,20 +402,14 @@ describe('waitForRun, on a run GitHub doesn’t serve yet', () => {
   it('asks again while a run it just started answers 404', async () => {
     world.notFound[runs] = 2;
     world.api[runs] = { id: 12, status: 'completed', conclusion: 'success' };
-    await expect(
-      videos.waitForRun('jbhirsh/sift', 12, { justStarted: true }),
-    ).resolves.toMatchObject({ id: 12 });
+    await expect(videos.waitForRun('jbhirsh/sift', 12, { justStarted: true })).resolves.toMatchObject({ id: 12 });
     expect(reads(runs)).toBe(3);
   });
 
   it('keeps the first 500 characters of why a run could not be read', async () => {
     world.custom = (cmd, args) =>
-      cmd === 'gh' && args.includes(runs)
-        ? { status: 1, stdout: '', stderr: 'z'.repeat(600) }
-        : undefined;
-    await expect(videos.waitForRun('jbhirsh/sift', 12)).rejects.toThrow(
-      new RegExp(`failed: z{500}$`),
-    );
+      cmd === 'gh' && args.includes(runs) ? { status: 1, stdout: '', stderr: 'z'.repeat(600) } : undefined;
+    await expect(videos.waitForRun('jbhirsh/sift', 12)).rejects.toThrow(new RegExp(`failed: z{500}$`));
   });
 
   it('fails on a 404 at once for a run it didn’t just start', async () => {
@@ -480,13 +432,9 @@ describe('waitForRun, on a run GitHub doesn’t serve yet', () => {
   it('fails on a 404 past the start limit, and on any other error at once', async () => {
     Object.assign(timing, { startLimitMs: 5 });
     world.notFound[runs] = Number.MAX_SAFE_INTEGER;
-    await expect(videos.waitForRun('jbhirsh/sift', 12, { justStarted: true })).rejects.toThrow(
-      'Not Found',
-    );
+    await expect(videos.waitForRun('jbhirsh/sift', 12, { justStarted: true })).rejects.toThrow('Not Found');
     const other = 'repos/jbhirsh/sift/actions/runs/99';
-    await expect(videos.waitForRun('jbhirsh/sift', 99, { justStarted: true })).rejects.toThrow(
-      'no answer for',
-    );
+    await expect(videos.waitForRun('jbhirsh/sift', 99, { justStarted: true })).rejects.toThrow('no answer for');
     expect(reads(other)).toBe(1);
   });
 });
@@ -551,9 +499,7 @@ describe('beforeRun, when GitHub won’t name the run it started', () => {
     ];
     world.api['repos/jbhirsh/sift/actions/runs/12/artifacts'] = { artifacts: [] };
     const error = await videos.beforeRun('jbhirsh/sift', settings.videos, 'abc').catch((e) => e);
-    expect(String(error)).toContain(
-      'No run by hand on main since this started finished with ios-gif-videos within',
-    );
+    expect(String(error)).toContain('No run by hand on main since this started finished with ios-gif-videos within');
     expect(String(error)).not.toMatch(/Run \d+/);
     // 12 is passed over once, not each poll.
     expect(logged().match(/run 12 on main has no/g)).toHaveLength(1);
@@ -564,12 +510,9 @@ describe('parseVideoArgs, on values that only look right', () => {
   const defaults = { width: 360, fps: 15 };
   const sha = 'a'.repeat(40);
 
-  it.each([[`${sha}a`], [`g${sha}`], [`${sha}\n`]])(
-    'wants exactly 40 hex digits for --head: %j',
-    (bad) => {
-      expect(() => parseVideoArgs(['1', '--head', bad], defaults)).toThrow('--head needs');
-    },
-  );
+  it.each([[`${sha}a`], [`g${sha}`], [`${sha}\n`]])('wants exactly 40 hex digits for --head: %j', (bad) => {
+    expect(() => parseVideoArgs(['1', '--head', bad], defaults)).toThrow('--head needs');
+  });
 
   it('drops an empty scenario name in --only, and turns away a name with a stray end or start', () => {
     expect(parseVideoArgs(['1', '--only', 'a,,b.c-d'], defaults).only).toEqual(['a', 'b.c-d']);
@@ -648,18 +591,14 @@ describe('waitForRun, as it reports and where it stops', () => {
       { id: 12, status: 'queued' },
       { id: 12, status: 'completed', conclusion: 'success' },
     ];
-    await expect(
-      videos.waitForRun('jbhirsh/sift', 12, { justStarted: true }),
-    ).resolves.toMatchObject({ id: 12 });
+    await expect(videos.waitForRun('jbhirsh/sift', 12, { justStarted: true })).resolves.toMatchObject({ id: 12 });
 
     const now = vi.spyOn(Date, 'now');
     now.mockReset();
     now.mockReturnValueOnce(0).mockReturnValue(2 * 3_600_000 + 1);
     Object.assign(timing, { waitLimitMs: 2 * 3_600_000 });
     world.api[runs] = { id: 12, status: 'queued' };
-    await expect(videos.waitForRun('jbhirsh/sift', 12)).rejects.toThrow(
-      'Run 12 still queued after 2 h',
-    );
+    await expect(videos.waitForRun('jbhirsh/sift', 12)).rejects.toThrow('Run 12 still queued after 2 h');
   });
 });
 
@@ -670,9 +609,7 @@ describe('afterRun', () => {
     vi.spyOn(Date, 'now').mockReturnValue(5000);
     Object.assign(timing, { waitLimitMs: 0 });
     world.api[heads] = [{ workflow_runs: [] }, { workflow_runs: [{ id: 11 }] }];
-    await expect(
-      videos.afterRun('jbhirsh/sift', 'ci.yml', 'abcdef0'.padEnd(40, '1')),
-    ).resolves.toEqual({
+    await expect(videos.afterRun('jbhirsh/sift', 'ci.yml', 'abcdef0'.padEnd(40, '1'))).resolves.toEqual({
       id: 11,
     });
     expect(logged()).toBe('  waiting for ci.yml to start on abcdef0…\n');
@@ -731,9 +668,7 @@ describe('beforeRun, on what it asks and where it waits', () => {
 
   it('keeps the first 500 characters of why a dispatch failed', async () => {
     world.custom = (cmd, args) =>
-      cmd === 'gh' && args.includes('POST')
-        ? { status: 1, stdout: '', stderr: 'y'.repeat(600) }
-        : undefined;
+      cmd === 'gh' && args.includes('POST') ? { status: 1, stdout: '', stderr: 'y'.repeat(600) } : undefined;
     world.api[list] = { workflow_runs: [] };
     await expect(videos.beforeRun('jbhirsh/sift', settings.videos, 'abc')).rejects.toThrow(
       new RegExp(`^Starting the run on main failed: y{500}$`),
@@ -803,10 +738,7 @@ describe('beforeRun, on what it asks and where it waits', () => {
     Object.assign(timing, { waitLimitMs: 3_600_000 });
     const now = vi.spyOn(Date, 'now');
     now.mockReturnValueOnce(0).mockReturnValue(3_600_001);
-    world.api[list] = [
-      { workflow_runs: [{ id: 5 }] },
-      { workflow_runs: [{ id: 12, status: 'queued' }, { id: 5 }] },
-    ];
+    world.api[list] = [{ workflow_runs: [{ id: 5 }] }, { workflow_runs: [{ id: 12, status: 'queued' }, { id: 5 }] }];
     await expect(videos.beforeRun('jbhirsh/sift', settings.videos, 'abc')).rejects.toThrow(
       'finished with ios-gif-videos within 1 h',
     );
@@ -915,9 +847,7 @@ describe('cutWaits', () => {
     expect(out).toBe(path.join(d, 'swipe.cut.mp4'));
     const cut = asked('ffmpeg').find((a) => a.includes('[cut]')) ?? [];
     expect(cut.at(-1)).toBe(out);
-    expect(cut).toEqual(
-      expect.arrayContaining(['-i', video, '-map', '[cut]', '-fps_mode', 'vfr', '-crf', '12']),
-    );
+    expect(cut).toEqual(expect.arrayContaining(['-i', video, '-map', '[cut]', '-fps_mode', 'vfr', '-crf', '12']));
     expect(logged()).toMatch(/^ {2}swipe\.mp4: 1 touch stretch\(es\) kept, [\d.]+ s of 10\.0 s\n$/);
   });
 
@@ -930,22 +860,17 @@ describe('cutWaits', () => {
           ? { status: 0, stdout: '30\n', stderr: '' }
           : undefined;
     await videos.cutWaits(path.join(dir(), 'swipe.mp4'), ring);
-    const stretches =
-      keptStretches(touchSpans([0, 1, 2, 20, 21, 22, 23], [0, 400, 0, 0, 0, 400, 0]), 30) ?? [];
+    const stretches = keptStretches(touchSpans([0, 1, 2, 20, 21, 22, 23], [0, 400, 0, 0, 0, 400, 0]), 30) ?? [];
     const kept = stretches.reduce((sum, w) => sum + w.end - w.start, 0);
     expect(stretches.length).toBeGreaterThan(1);
-    expect(logged()).toBe(
-      `  swipe.mp4: ${stretches.length} touch stretch(es) kept, ${kept.toFixed(1)} s of 30.0 s\n`,
-    );
+    expect(logged()).toBe(`  swipe.mp4: ${stretches.length} touch stretch(es) kept, ${kept.toFixed(1)} s of 30.0 s\n`);
   });
 
   it('keeps the video whole, and says so, when no touch shows', async () => {
     world.frames = [blank(), blank()];
     const video = path.join(dir(), 'swipe.mp4');
     expect(await videos.cutWaits(video, ring)).toBe(video);
-    expect(logged()).toBe(
-      '  swipe.mp4: no drawn touch found (were touches drawn?); keeping its whole length\n',
-    );
+    expect(logged()).toBe('  swipe.mp4: no drawn touch found (were touches drawn?); keeping its whole length\n');
     expect(asked('ffmpeg').some((a) => a.includes('[cut]'))).toBe(false);
   });
 });
@@ -996,11 +921,8 @@ describe('makeGif and makeSideBySide', () => {
   });
 
   it('refuses a video where nothing changed', () => {
-    world.custom = (cmd, args) =>
-      cmd === 'ffmpeg' && args.some((a) => a.includes('showinfo')) ? shows(0) : undefined;
-    expect(() => videos.makeGif('/v/x.mp4', '/nowhere/x.gif', options)).toThrow(
-      'nothing ever changed on screen',
-    );
+    world.custom = (cmd, args) => (cmd === 'ffmpeg' && args.some((a) => a.includes('showinfo')) ? shows(0) : undefined);
+    expect(() => videos.makeGif('/v/x.mp4', '/nowhere/x.gif', options)).toThrow('nothing ever changed on screen');
   });
 
   it('joins a pair, the shorter held to the longer, at twice the width and the taller aspect', async () => {
@@ -1036,13 +958,7 @@ describe('makeGif and makeSideBySide', () => {
       '-i',
       '/v/after.mp4',
       '-filter_complex',
-      videoSideBySideFilter(
-        { width: 600, fps: 12 },
-        before.analysis.window,
-        after.analysis.window,
-        font,
-        2,
-      ),
+      videoSideBySideFilter({ width: 600, fps: 12 }, before.analysis.window, after.analysis.window, font, 2),
       '-fps_mode',
       'vfr',
       '-final_delay',
@@ -1080,8 +996,7 @@ describe('main, as it logs, asks and cleans up', () => {
   });
 
   it('checks each link with curl, which may fail without stopping it', async () => {
-    world.custom = (cmd) =>
-      cmd === 'curl' ? { status: 7, stdout: '', stderr: 'down' } : undefined;
+    world.custom = (cmd) => (cmd === 'curl' ? { status: 7, stdout: '', stderr: 'down' } : undefined);
     await main(['7'], { root: '/app', settings });
     const curls = asked('curl');
     expect(curls).toHaveLength(3);
@@ -1122,9 +1037,7 @@ describe('main, as it logs, asks and cleans up', () => {
 
   it('removes its working folder when it fails too', async () => {
     world.videos.after = [];
-    await expect(main(['7', '--no-before'], { root: '/app', settings })).rejects.toThrow(
-      'recorded no GIF scenarios',
-    );
+    await expect(main(['7', '--no-before'], { root: '/app', settings })).rejects.toThrow('recorded no GIF scenarios');
     expect(leftOver()).toEqual([]);
   });
 });

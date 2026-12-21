@@ -37,12 +37,7 @@ describe('knipSuppressions, for any config', () => {
 
 describe('suppressionTags, for any source', () => {
   const source = fc
-    .array(
-      fc.oneof(
-        fc.string(),
-        fc.constantFrom('/*', '*/', '//', '\n', '"', "'", '`', '\\', '@public', '@beta'),
-      ),
-    )
+    .array(fc.oneof(fc.string(), fc.constantFrom('/*', '*/', '//', '\n', '"', "'", '`', '\\', '@public', '@beta')))
     .map((parts) => parts.join(''));
 
   it('never throws, and every line it reports is in the file', () => {

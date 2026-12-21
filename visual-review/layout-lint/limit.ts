@@ -6,10 +6,7 @@
 import { availableParallelism } from 'node:os';
 
 /** Captures at once: the cores, at most 4 unless `LINT_JOBS` says more. */
-export const JOBS = Math.max(
-  1,
-  Number(process.env.LINT_JOBS) || Math.min(4, availableParallelism()),
-);
+export const JOBS = Math.max(1, Number(process.env.LINT_JOBS) || Math.min(4, availableParallelism()));
 
 const waiting: (() => void)[] = [];
 let running = 0;

@@ -94,8 +94,7 @@ describe('checksOf', () => {
     expect(counts(scr([item('a', { ...base, container: undefined })])).Centring).toBe(0);
   });
   it('counts a family of two for same size no more than a family of three for alignment', () => {
-    const g = (n: number, key: 'group' | 'stack') =>
-      Array.from({ length: n }, (_, i) => item(`i${i}`, { [key]: 'x' }));
+    const g = (n: number, key: 'group' | 'stack') => Array.from({ length: n }, (_, i) => item(`i${i}`, { [key]: 'x' }));
     expect(counts(scr(g(2, 'group')))['Same size']).toBe(0);
     expect(counts(scr(g(3, 'group')))['Same size']).toBe(6);
     expect(counts(scr(g(2, 'stack'))).Alignment).toBe(0);
@@ -107,24 +106,12 @@ describe('checksOf', () => {
     const out = item('out', { kind: 'control', box: { x: 90, y: 0, w: 20, h: 20 } });
     const region = { x: 0, y: 0, w: 100, h: 100 };
     expect(counts(scr([inside, edge, out]), region)['On screen']).toBe(2);
-    expect(
-      counts(scr([item('e', { box: { x: -0.6, y: 0, w: 5, h: 5 } })]), region)['On screen'],
-    ).toBe(0);
-    expect(
-      counts(scr([item('e', { box: { x: 0, y: -0.6, w: 5, h: 5 } })]), region)['On screen'],
-    ).toBe(0);
-    expect(
-      counts(scr([item('e', { box: { x: 95.5, y: 0, w: 5, h: 5 } })]), region)['On screen'],
-    ).toBe(1);
-    expect(
-      counts(scr([item('e', { box: { x: 95.6, y: 0, w: 5, h: 5 } })]), region)['On screen'],
-    ).toBe(0);
-    expect(
-      counts(scr([item('e', { box: { x: 0, y: 95.6, w: 5, h: 5 } })]), region)['On screen'],
-    ).toBe(0);
-    expect(
-      counts(scr([item('e', { box: { x: 0, y: 95.5, w: 5, h: 5 } })]), region)['On screen'],
-    ).toBe(1);
+    expect(counts(scr([item('e', { box: { x: -0.6, y: 0, w: 5, h: 5 } })]), region)['On screen']).toBe(0);
+    expect(counts(scr([item('e', { box: { x: 0, y: -0.6, w: 5, h: 5 } })]), region)['On screen']).toBe(0);
+    expect(counts(scr([item('e', { box: { x: 95.5, y: 0, w: 5, h: 5 } })]), region)['On screen']).toBe(1);
+    expect(counts(scr([item('e', { box: { x: 95.6, y: 0, w: 5, h: 5 } })]), region)['On screen']).toBe(0);
+    expect(counts(scr([item('e', { box: { x: 0, y: 95.6, w: 5, h: 5 } })]), region)['On screen']).toBe(0);
+    expect(counts(scr([item('e', { box: { x: 0, y: 95.5, w: 5, h: 5 } })]), region)['On screen']).toBe(1);
     const parts = [item('x'), item('y', { container: 'x' }), item('z', { container: 'y' })];
     expect(counts(scr(parts), undefined, 'x')['On screen']).toBe(2);
     expect(counts(scr(parts), region, 'z')['On screen']).toBe(1);
@@ -145,9 +132,7 @@ describe('findingsOf and mockEdits', () => {
 
   it('has no edits without a region for the feature', () => {
     expect(mockEdits(scr([t('m', 'A', 0)]), scr([t('a', 'A', 0), t('b', 'B', 30)]))).toEqual([]);
-    expect(
-      mockEdits(scr([t('m', 'A', 0)], { features: [] }), scr([t('a', 'A', 0), t('b', 'B', 30)])),
-    ).toEqual([]);
+    expect(mockEdits(scr([t('m', 'A', 0)], { features: [] }), scr([t('a', 'A', 0), t('b', 'B', 30)]))).toEqual([]);
   });
   it('says a piece the mock took out, the way round the page reads it', () => {
     const mock = scr([t('m', 'A', 0), f1('mf')], { features: [feature] });
@@ -164,10 +149,7 @@ describe('findingsOf and mockEdits', () => {
   });
   it('says a piece the mock added outside the feature, and one it moved or restyled', () => {
     const main = scr([t('a', 'A', 0)]);
-    const added = mockEdits(
-      scr([t('m', 'A', 0), t('x', 'Extra', 30), f1('mf')], { features: [feature] }),
-      main,
-    );
+    const added = mockEdits(scr([t('m', 'A', 0), t('x', 'Extra', 30), f1('mf')], { features: [feature] }), main);
     expect(added.map((f) => f.title)).toEqual([
       'Extra is in the mock but not in main (outside the feature, where the mock must be main as it is)',
     ]);
@@ -184,9 +166,7 @@ describe('findingsOf and mockEdits', () => {
     );
     expect(bold[0].measured).toBe('weight 700, mock 400');
     // a place that only moved is the feature's reflow: not compared
-    expect(
-      mockEdits(scr([t('m', 'A', 12), f1('mf')], { features: [feature] }), scr([t('a', 'A', 0)])),
-    ).toEqual([]);
+    expect(mockEdits(scr([t('m', 'A', 12), f1('mf')], { features: [feature] }), scr([t('a', 'A', 0)]))).toEqual([]);
   });
   it('leaves what main shows below the mock frame, and what lies in the feature', () => {
     const mock = scr([t('m', 'A', 0), f1('mf')], { features: [feature] });
@@ -209,18 +189,11 @@ describe('findingsOf and mockEdits', () => {
     expect(findingsOf(build).map((x) => x.rule)).toEqual(['on-screen']);
     // a desktop width: the phone gutter is not what these screens are about
     const wide = (items: Item[], over: Partial<Screen> = {}) => scr(items, { width: 600, ...over });
-    const drifted = findingsOf(
-      wide([t('b', 'A', 0)]),
-      wide([t('m', 'A', 0), t('x', 'Gone', 40)]),
-      undefined,
-      true,
-    );
+    const drifted = findingsOf(wide([t('b', 'A', 0)]), wide([t('m', 'A', 0), t('x', 'Gone', 40)]), undefined, true);
     expect(drifted.map((x) => x.title)).toEqual(['Gone is in the mock but missing from the build']);
-    expect(
-      findingsOf(wide([t('b', 'A', 0)]), wide([t('m', 'A', 0), t('x', 'Gone', 40)])).map(
-        (x) => x.title,
-      ),
-    ).toEqual([]);
+    expect(findingsOf(wide([t('b', 'A', 0)]), wide([t('m', 'A', 0), t('x', 'Gone', 40)])).map((x) => x.title)).toEqual(
+      [],
+    );
     const edits = findingsOf(
       wide([t('b', 'A', 0), f1('bf')]),
       wide([t('m', 'A', 0), f1('mf')], { features: [feature] }),

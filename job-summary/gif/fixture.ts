@@ -52,13 +52,7 @@ const STEPS: [string, number, number[]][] = [
 
 /** Each test's file, describe block, title and seconds this run, then in each earlier run, newest first. */
 const TESTS: [string, string, string, number, number[]][] = [
-  [
-    'job-summary/model.test.ts',
-    'buildModel',
-    'times each step from the job',
-    0.04,
-    [0.04, 0.05, 0.04, 0.04, 0.05],
-  ],
+  ['job-summary/model.test.ts', 'buildModel', 'times each step from the job', 0.04, [0.04, 0.05, 0.04, 0.04, 0.05]],
   [
     'job-summary/model.test.ts',
     'buildModel',
@@ -73,42 +67,12 @@ const TESTS: [string, string, string, number, number[]][] = [
     0.01,
     [0.01, 0.01, 0.01, 0.01, 0.01],
   ],
-  [
-    'job-summary/report.test.ts',
-    'report',
-    'draws the steps, tests and history',
-    1.9,
-    [1.8, 1.9, 1.7, 1.8, 2],
-  ],
-  [
-    'job-summary/report.test.ts',
-    'report',
-    'escapes a test name holding </script>',
-    0.3,
-    [0.3, 0.3, 0.2, 0.3, 0.3],
-  ],
-  [
-    'job-summary/summary.test.ts',
-    'build',
-    'reads the job, its steps and its reports',
-    0.5,
-    [0.4, 0.5, 0.5, 0.4, 0.5],
-  ],
-  [
-    'gif/route.test.ts',
-    'routePage',
-    'serves a folder as its index.html',
-    0.2,
-    [0.2, 0.2, 0.2, 0.2, 0.2],
-  ],
+  ['job-summary/report.test.ts', 'report', 'draws the steps, tests and history', 1.9, [1.8, 1.9, 1.7, 1.8, 2]],
+  ['job-summary/report.test.ts', 'report', 'escapes a test name holding </script>', 0.3, [0.3, 0.3, 0.2, 0.3, 0.3]],
+  ['job-summary/summary.test.ts', 'build', 'reads the job, its steps and its reports', 0.5, [0.4, 0.5, 0.5, 0.4, 0.5]],
+  ['gif/route.test.ts', 'routePage', 'serves a folder as its index.html', 0.2, [0.2, 0.2, 0.2, 0.2, 0.2]],
   ['gif/route.test.ts', 'routePage', 'aborts every other origin', 0.1, [0.1, 0.1, 0.1, 0.1, 0.1]],
-  [
-    'gif/cli.test.ts',
-    'recordSide',
-    'plays the scenario against the routed page',
-    6.4,
-    [3.1, 3.3, 2.9, 3.2, 3],
-  ],
+  ['gif/cli.test.ts', 'recordSide', 'plays the scenario against the routed page', 6.4, [3.1, 3.3, 2.9, 3.2, 3]],
   [
     'gif/workflow.test.ts',
     'changedScenarios',
@@ -201,13 +165,7 @@ function pastRun(ago: number): PastRun {
  * then a field's calls and its slowest call's ms where it ran more than
  * once.
  */
-type PartNumbers = [
-  ms: number,
-  at: number,
-  past: (number | null)[],
-  calls?: number,
-  slowest?: number,
-];
+type PartNumbers = [ms: number, at: number, past: (number | null)[], calls?: number, slowest?: number];
 
 /** A request's part: its Server-Timing phase, a field's label, and its numbers. */
 type Part = { phase: string; label?: string; warm?: PartNumbers; cold?: PartNumbers };

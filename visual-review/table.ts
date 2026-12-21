@@ -156,8 +156,7 @@ export function lines(changes: readonly Change[], columns: readonly Column[]): L
     });
   }
   return out.sort(
-    (a, b) =>
-      weight(b.change) - weight(a.change) || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0),
+    (a, b) => weight(b.change) - weight(a.change) || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0),
   );
 }
 
@@ -180,11 +179,7 @@ export function view(row: Line): View {
   // The state may say `dark`; only the column says a size, so a state called `mobile-nav` isn't a phone's.
   return {
     dark: has(size, 'dark') || has(state, 'dark'),
-    size: has(size, 'phone', 'mobile')
-      ? 'phone'
-      : has(size, 'desktop', 'wide', 'laptop')
-        ? 'desktop'
-        : 'other',
+    size: has(size, 'phone', 'mobile') ? 'phone' : has(size, 'desktop', 'wide', 'laptop') ? 'desktop' : 'other',
   };
 }
 
@@ -238,11 +233,8 @@ export function phoneless(rows: readonly Line[], columns: readonly Column[]): st
   if (!named('phone', 'mobile') || !named('desktop', 'wide', 'laptop')) return [];
   const missing: string[] = [];
   for (const [screen, group] of byScreen(rows)) {
-    const added = group
-      .filter((row) => row.change.kind === 'added')
-      .map((row) => ({ row, ...view(row) }));
-    if (added.some((v) => v.size === 'desktop') && !added.some((v) => v.size === 'phone'))
-      missing.push(screen);
+    const added = group.filter((row) => row.change.kind === 'added').map((row) => ({ row, ...view(row) }));
+    if (added.some((v) => v.size === 'desktop') && !added.some((v) => v.size === 'phone')) missing.push(screen);
   }
   return missing;
 }
@@ -269,8 +261,7 @@ export function rank(row: Line, front: ReadonlySet<Line>) {
  */
 export function allPictures(rows: readonly Line[]): Picture[] {
   const tiers: Picture[][] = [[], [], []];
-  const add = (tier: number, file: string, side: Picture['side']) =>
-    tiers[tier].push({ file, side });
+  const add = (tier: number, file: string, side: Picture['side']) => tiers[tier].push({ file, side });
   for (const row of rows) {
     const c = row.change;
     const { look } = c;
@@ -300,8 +291,7 @@ export function allPictures(rows: readonly Line[]): Picture[] {
  */
 function order(rows: readonly Line[], front: ReadonlySet<Line>) {
   const heaviest = new Map<string, number>();
-  for (const row of rows)
-    heaviest.set(screenOf(row), Math.max(heaviest.get(screenOf(row)) ?? 0, weight(row.change)));
+  for (const row of rows) heaviest.set(screenOf(row), Math.max(heaviest.get(screenOf(row)) ?? 0, weight(row.change)));
   return (a: Line, b: Line) =>
     rank(a, front) - rank(b, front) ||
     (heaviest.get(screenOf(b)) as number) - (heaviest.get(screenOf(a)) as number) ||
@@ -337,9 +327,7 @@ export function pick(rows: readonly Line[], limit: number = UPLOAD_LIMIT): Pictu
 export function leftOut(rows: readonly Line[], pictures: readonly Picture[]): string[] {
   const shown = new Set(pictures.map((p) => p.file));
   const screens = [...new Set(rows.map(screenOf))];
-  return screens.filter((screen) =>
-    rows.every((r) => screenOf(r) !== screen || !shown.has(r.change.file)),
-  );
+  return screens.filter((screen) => rows.every((r) => screenOf(r) !== screen || !shown.has(r.change.file)));
 }
 
 /**
@@ -411,10 +399,7 @@ function leftSentence(left: number, unlisted: number, needed: number, runUrl: st
       ? `**${hidden} picture${hidden === 1 ? '' : 's'} not shown.** GitHub attaches ${UPLOAD_LIMIT} a run, so new screens come first, dark phone then dark desktop, then the largest changes.`
       : `**${left} screen${left === 1 ? '' : 's'} not shown.**`;
   const link = runUrl ? ` [Full set of screenshots](${runUrl}).` : '';
-  const more =
-    unlisted > 0
-      ? ` ${unlisted} more screen${unlisted === 1 ? '' : 's'} with no picture not listed.`
-      : '';
+  const more = unlisted > 0 ? ` ${unlisted} more screen${unlisted === 1 ? '' : 's'} with no picture not listed.` : '';
   return `${lead}${link}${more}`;
 }
 
@@ -465,13 +450,7 @@ export function renderTable({
   };
   const how = (row: Line) => {
     const c = row.change;
-    return c.kind === 'added'
-      ? 'new'
-      : c.kind === 'removed'
-        ? 'removed'
-        : c.resized
-          ? 'resized'
-          : share(c.ratio ?? 0);
+    return c.kind === 'added' ? 'new' : c.kind === 'removed' ? 'removed' : c.resized ? 'resized' : share(c.ratio ?? 0);
   };
   const bigRow = (row: Line) => {
     const c = row.change;
@@ -484,9 +463,7 @@ export function renderTable({
   const minorRow = (row: Line) => {
     const look = row.change.look as Look;
     const where = picture(row, 'where', Math.min(WHERE_WIDTH, look.width));
-    const zoom = look.large
-      ? picture(row, 'diff', shownWidth(row))
-      : picture(row, 'zoom', zoomWidth(look));
+    const zoom = look.large ? picture(row, 'diff', shownWidth(row)) : picture(row, 'zoom', zoomWidth(look));
     return `| ${where} | ${zoom} |`;
   };
   const hasPicture = (r: Line) =>
@@ -607,9 +584,7 @@ export function renderTable({
       // Nothing to open: say so in place of an empty fold.
       parts.push(tablesOf(folded));
     } else if (folded.length > 0) {
-      parts.push(
-        `<details><summary>Other views (${folded.length})</summary>\n\n${tablesOf(folded)}\n\n</details>`,
-      );
+      parts.push(`<details><summary>Other views (${folded.length})</summary>\n\n${tablesOf(folded)}\n\n</details>`);
     }
     // A big change in a folded view keeps the screen out of the minor fold.
     return { kind: group.every(isMinor) ? 'minor' : 'big', text: parts.join('\n\n') };
@@ -621,21 +596,13 @@ export function renderTable({
       if (made.kind !== kind) continue;
       if (kind === 'minor') minorMade = true;
       const state = group[0].state;
-      out.push(
-        '',
-        partMarker(state !== undefined && isScreenState(name) ? `${kind}:${name}` : kind),
-        made.text,
-      );
+      out.push('', partMarker(state !== undefined && isScreenState(name) ? `${kind}:${name}` : kind), made.text);
     }
   }
   // The fold's label only when some screen goes in it: with none there is nothing to say.
   if (minorMade) {
     const pct = `${Number((minor * 100).toPrecision(2))}%`;
-    out.push(
-      '',
-      partMarker(allMinor ? 'fold:open' : 'fold:closed'),
-      `Minor edge differences (under ${pct})`,
-    );
+    out.push('', partMarker(allMinor ? 'fold:open' : 'fold:closed'), `Minor edge differences (under ${pct})`);
   }
   return out.join('\n');
 }

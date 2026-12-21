@@ -168,9 +168,7 @@ describe('cutting the waits between touches', () => {
 
 describe('the ffmpeg filters', () => {
   it('one GIF: frame rate, still frames dropped, scaled sharp, one palette', () => {
-    expect(gifFilter({ width: 360, fps: 15 })).toBe(
-      `fps=15,mpdecimate,scale=360:-1:flags=lanczos,${PALETTE}`,
-    );
+    expect(gifFilter({ width: 360, fps: 15 })).toBe(`fps=15,mpdecimate,scale=360:-1:flags=lanczos,${PALETTE}`);
   });
 
   it("side by side: each side cut to its window, labelled, the shorter held to the longer's length", () => {
@@ -181,10 +179,7 @@ describe('the ffmpeg filters', () => {
       "/f/Bold's.ttf",
       2.1667,
     );
-    const [left, right, joined] = filter
-      .split(';[l][r]')[0]
-      .split(';')
-      .concat(filter.split(';[l][r]')[1]);
+    const [left, right, joined] = filter.split(';[l][r]')[0].split(';').concat(filter.split(';[l][r]')[1]);
     expect(left).toBe(
       '[0:v]trim=start=1:end=4,setpts=PTS-STARTPTS,fps=15,' +
         // Fitted into one box (360 wide, the taller side's shape), so the

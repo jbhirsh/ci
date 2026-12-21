@@ -12,11 +12,9 @@
 
 export type Findings = { count: number; markdown: string; keys: string[] };
 
-const isRecord = (value: unknown) =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
+const isRecord = (value: unknown) => typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const record = (value: unknown): Record<string, unknown> =>
-  isRecord(value) ? (value as Record<string, unknown>) : {};
+const record = (value: unknown): Record<string, unknown> => (isRecord(value) ? (value as Record<string, unknown>) : {});
 
 const list = (value: unknown) => (Array.isArray(value) ? (value as unknown[]) : []);
 
@@ -100,11 +98,7 @@ export function knipFindings(report: unknown, config: string): Findings {
         if (named.length === 0) continue;
         const where = named[0].line ? `${file}:${named[0].line}` : file;
         const names = named.map((n) => n.name);
-        add(
-          type,
-          `${names.map((n) => `\`${n}\``).join(', ')} in \`${where}\``,
-          `${file} ${names.join(',')}`,
-        );
+        add(type, `${names.map((n) => `\`${n}\``).join(', ')} in \`${where}\``, `${file} ${names.join(',')}`);
       }
     }
   }
@@ -153,8 +147,7 @@ export function jscpdFindings(report: unknown, root: string): Findings {
   if (clones.length === 0) return { count: 0, markdown: '', keys: [] };
   const name = (loc: Record<string, unknown>) => relative(String(loc.name ?? '?'), root);
   const keys = clones.map((c) => [name(c.first), name(c.second)].sort().join(' '));
-  const at = (loc: Record<string, unknown>) =>
-    `\`${relative(String(loc.name ?? '?'), root)}:${loc.start}-${loc.end}\``;
+  const at = (loc: Record<string, unknown>) => `\`${relative(String(loc.name ?? '?'), root)}:${loc.start}-${loc.end}\``;
   const total = record(record(record(report).statistics).total);
   const percentage = typeof total.percentage === 'number' ? total.percentage : 0;
   const n = clones.length;

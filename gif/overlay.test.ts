@@ -5,16 +5,7 @@ import { keyLabel } from './timeline.ts';
 import type { KeyPress } from './timeline.ts';
 
 // jsdom's globals, which this file runs in (the repo's lint knows Node's).
-const {
-  window,
-  document,
-  sessionStorage,
-  HTMLElement,
-  MouseEvent,
-  KeyboardEvent,
-  WheelEvent,
-  Event,
-} = globalThis;
+const { window, document, sessionStorage, HTMLElement, MouseEvent, KeyboardEvent, WheelEvent, Event } = globalThis;
 
 // overlay.ts's script as it runs in the page: once, in this file's jsdom
 // window. jsdom has no layout, so boxes are stubbed where the label is placed.
@@ -37,8 +28,7 @@ const frames = () => vi.advanceTimersByTime(40);
 const labelled = () => vi.advanceTimersByTimeAsync(40);
 const named = (press: KeyPress) => Promise.resolve(keyLabel(press));
 let naming = named;
-const pointer = (type: string, x = 0, y = 0) =>
-  window.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: y }));
+const pointer = (type: string, x = 0, y = 0) => window.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: y }));
 
 beforeAll(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'Date'] });
@@ -281,9 +271,7 @@ describe('a key press', () => {
     } finally {
       naming = named;
     }
-    expect(asked).toEqual([
-      { key: 'k', shiftKey: true, ctrlKey: false, altKey: true, metaKey: true },
-    ]);
+    expect(asked).toEqual([{ key: 'k', shiftKey: true, ctrlKey: false, altKey: true, metaKey: true }]);
     expect(label().textContent).toBe('Alt+Meta+Shift+K');
   });
 

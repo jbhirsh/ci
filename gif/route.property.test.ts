@@ -61,12 +61,7 @@ describe('pageFile, for any path', () => {
   it('finds every file it should, by any spelling of its path that stays inside', () => {
     fc.assert(
       fc.property(
-        fc.constantFrom(
-          ['index.html'],
-          ['assets', 'app.js'],
-          ['in.js'],
-          ['up', 'dist', 'index.html'],
-        ),
+        fc.constantFrom(['index.html'], ['assets', 'app.js'], ['in.js'], ['up', 'dist', 'index.html']),
         fc.array(fc.constantFrom('.', 'assets/..'), { maxLength: 3 }),
         (parts, noise) => {
           const pathname = '/' + [...noise, ...parts.map(encodeURIComponent)].join('/');

@@ -4,23 +4,16 @@ import { inferPatterns, patternOf } from './patterns.ts';
 
 describe('inferPatterns', () => {
   it('folds three or more siblings into a parameter', () => {
-    expect(
-      inferPatterns(['/rules/catan', '/rules/risk', '/rules/pandemic', '/score/catan']),
-    ).toEqual(['/rules/:param', '/score/catan']);
+    expect(inferPatterns(['/rules/catan', '/rules/risk', '/rules/pandemic', '/score/catan'])).toEqual([
+      '/rules/:param',
+      '/score/catan',
+    ]);
   });
 
   it('never folds the first segment, and folds the second under each', () => {
-    expect(
-      inferPatterns([
-        '/rules/a',
-        '/rules/b',
-        '/rules/c',
-        '/score/a',
-        '/score/b',
-        '/score/c',
-        '/timer/a',
-      ]),
-    ).toEqual(['/rules/:param', '/score/:param', '/timer/a']);
+    expect(inferPatterns(['/rules/a', '/rules/b', '/rules/c', '/score/a', '/score/b', '/score/c', '/timer/a'])).toEqual(
+      ['/rules/:param', '/score/:param', '/timer/a'],
+    );
   });
 
   it('keeps one or two siblings as they are', () => {
@@ -59,14 +52,10 @@ describe('patternOf', () => {
 
 describe('what is an id', () => {
   const folded = (seg: string) => inferPatterns([`/x/${seg}`])[0] === '/x/:id';
-  it.each([
-    '1',
-    '123',
-    'deadbeef',
-    'DEADBEEF1234',
-    '0123456789abcdef',
-    '12345678-90ab-cdef-1234-567890abcdef',
-  ])('%s is', (seg) => expect(folded(seg)).toBe(true));
+  it.each(['1', '123', 'deadbeef', 'DEADBEEF1234', '0123456789abcdef', '12345678-90ab-cdef-1234-567890abcdef'])(
+    '%s is',
+    (seg) => expect(folded(seg)).toBe(true),
+  );
   it.each([
     'a1',
     '1a',
@@ -87,9 +76,7 @@ describe('what is an id', () => {
 
 describe('patterns, the edges', () => {
   it('counts siblings under the folded parent, an id parent included', () => {
-    expect(inferPatterns(['/t/1/a', '/t/1/b', '/t/1/c', '/t/2/a', '/t/2/b', '/t/2/c'])).toEqual([
-      '/t/:id/:param',
-    ]);
+    expect(inferPatterns(['/t/1/a', '/t/1/b', '/t/1/c', '/t/2/a', '/t/2/b', '/t/2/c'])).toEqual(['/t/:id/:param']);
     expect(inferPatterns(['/t/1/a', '/t/1/b', '/t/2/a'])).toEqual(['/t/:id/a', '/t/:id/b']);
   });
 

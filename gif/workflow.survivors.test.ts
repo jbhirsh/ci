@@ -2,14 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  main,
-  parseApiFiles,
-  parseInputs,
-  readManifest,
-  recordedBy,
-  writeManifest,
-} from './workflow.ts';
+import { main, parseApiFiles, parseInputs, readManifest, recordedBy, writeManifest } from './workflow.ts';
 
 const SHA = 'a'.repeat(40);
 
@@ -35,11 +28,7 @@ describe('parseInputs, whole values', () => {
     expect(() => parseInputs({ PR: '1', HEAD_SHA: `0${SHA}` })).toThrow(/full commit SHA/);
   });
   it('splits scenarios at any run of spaces, commas and newlines', () => {
-    expect(parseInputs({ PR: '1', SCENARIOS: 'a.ts, b.ts ,\n,c.ts' }).scenarios).toEqual([
-      'a.ts',
-      'b.ts',
-      'c.ts',
-    ]);
+    expect(parseInputs({ PR: '1', SCENARIOS: 'a.ts, b.ts ,\n,c.ts' }).scenarios).toEqual(['a.ts', 'b.ts', 'c.ts']);
   });
 });
 
@@ -55,9 +44,9 @@ describe('readManifest, the head', () => {
 
 describe('parseApiFiles, lines that are no JSON', () => {
   it('passes them over', () => {
-    expect(
-      parseApiFiles('not json\n{"filename":"a.ts","status":"added"}\n\nnull\n{"filename":1}\n'),
-    ).toEqual([{ file: 'a.ts', removed: false }]);
+    expect(parseApiFiles('not json\n{"filename":"a.ts","status":"added"}\n\nnull\n{"filename":1}\n')).toEqual([
+      { file: 'a.ts', removed: false },
+    ]);
   });
 });
 
@@ -75,8 +64,7 @@ describe('the record step', () => {
     process.env.APP_ROOT = root;
     return root;
   };
-  const manifestOf = (root: string) =>
-    readManifest(readFileSync(path.join(root, 'pr-gif', 'pr-gif.json')));
+  const manifestOf = (root: string) => readManifest(readFileSync(path.join(root, 'pr-gif', 'pr-gif.json')));
 
   it('leaves out of the manifest a scenario whose name no block could hold', async () => {
     const root = app();

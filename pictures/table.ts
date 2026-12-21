@@ -42,15 +42,10 @@ export function cellText(caption: string) {
  * The host PR's block: a line saying what it's for, then each picture by its
  * local path, for gh to upload and link.
  */
-export function hostBlock(
-  files: readonly Picture[],
-  { target, runId }: { target: string; runId: string },
-) {
-  return [
-    `Pictures for #${target}, from run ${runId}.`,
-    '',
-    ...files.map((f) => `![${f.path}](./${f.path})`),
-  ].join('\n');
+export function hostBlock(files: readonly Picture[], { target, runId }: { target: string; runId: string }) {
+  return [`Pictures for #${target}, from run ${runId}.`, '', ...files.map((f) => `![${f.path}](./${f.path})`)].join(
+    '\n',
+  );
 }
 
 /**
@@ -70,8 +65,7 @@ export function pictureTable(
   { columns, width }: { columns: number; width: number },
 ) {
   const n = Math.min(columns, pictures.length);
-  const row = (cells: string[]) =>
-    `| ${[...cells, ...Array(n - cells.length).fill('')].join(' | ')} |`;
+  const row = (cells: string[]) => `| ${[...cells, ...Array(n - cells.length).fill('')].join(' | ')} |`;
   const lines: string[] = [];
   for (let i = 0; i < pictures.length; i += n) {
     const chunk = pictures.slice(i, i + n);

@@ -95,14 +95,7 @@ export function measureSlower(ms: number, typical: number | null, phase: string)
 }
 
 /** The optional numbers a summary carries, each the cold row's or the warm medians'. */
-const NUMBERS = [
-  'calls',
-  'slowestMs',
-  'atMs',
-  'spanMs',
-  'requestStartMs',
-  'responseStartMs',
-] as const;
+const NUMBERS = ['calls', 'slowestMs', 'atMs', 'spanMs', 'requestStartMs', 'responseStartMs'] as const;
 
 /**
  * Each request's phases, cold and warm, in the order each was first seen
@@ -238,9 +231,7 @@ function placed(rows: Summary[]): Map<string, Part> {
   const browser = rows.find((r) => r.phase === BROWSER);
   const total = rows.find((r) => r.phase === TOTAL);
   const end =
-    browser?.responseStartMs === undefined
-      ? undefined
-      : browser.responseStartMs - (browser.requestStartMs ?? 0);
+    browser?.responseStartMs === undefined ? undefined : browser.responseStartMs - (browser.requestStartMs ?? 0);
   // Inside the server, from its start: at their own start, or one after
   // another in header order.
   const inside = new Map<string, number>();
@@ -253,17 +244,11 @@ function placed(rows: Summary[]): Map<string, Part> {
   }
   const span =
     total?.ms ??
-    Math.max(
-      0,
-      ...rows.flatMap((r) =>
-        inside.has(r.phase) ? [(inside.get(r.phase) ?? 0) + drawnMs(r)] : [],
-      ),
-    );
+    Math.max(0, ...rows.flatMap((r) => (inside.has(r.phase) ? [(inside.get(r.phase) ?? 0) + drawnMs(r)] : [])));
   const loaded = rows.find((r) => r.phase === LOADED);
   // With no browser row at all, the server comes after loading the code,
   // from 0; a browser row without its response's start keeps it at 0.
-  const server =
-    end !== undefined ? Math.max(0, end - span) : browser === undefined ? (loaded?.ms ?? 0) : 0;
+  const server = end !== undefined ? Math.max(0, end - span) : browser === undefined ? (loaded?.ms ?? 0) : 0;
   const out = new Map<string, Part>();
   for (const r of rows) {
     const at =
@@ -284,8 +269,7 @@ function placed(rows: Summary[]): Map<string, Part> {
  * order they were first seen.
  */
 function treeOrder(paths: string[]): string[] {
-  const seen = (prefix: string) =>
-    paths.findIndex((p) => p === prefix || p.startsWith(`${prefix}.`));
+  const seen = (prefix: string) => paths.findIndex((p) => p === prefix || p.startsWith(`${prefix}.`));
   const rank = (p: string) => {
     const parts = p.split('.');
     return parts.map((_, i) => seen(parts.slice(0, i + 1).join('.')));
@@ -321,8 +305,7 @@ export function requests(measurements: Measurement[]): { name: string; parts: Pl
     const cold = placed(mine.filter((s) => s.start === 'cold'));
     const warm = placed(mine.filter((s) => s.start === 'warm'));
     const phases = [...new Set(mine.map((s) => s.phase))];
-    const label = (phase: string) =>
-      mine.find((s) => s.phase === phase && s.label)?.label ?? phase.slice(FIELD.length);
+    const label = (phase: string) => mine.find((s) => s.phase === phase && s.label)?.label ?? phase.slice(FIELD.length);
     const place = (phase: string, kind: Kind, depth: number): Place => ({
       key: phase,
       title: kind === 'field' ? label(phase) : Object.hasOwn(TITLES, phase) ? TITLES[phase] : phase,
@@ -334,9 +317,7 @@ export function requests(measurements: Measurement[]): { name: string; parts: Pl
       warm: warm.get(phase) ?? null,
     });
     const fixed = [BROWSER, LOADED, TOTAL];
-    const fields = treeOrder(
-      phases.filter((p) => p.startsWith(FIELD)).map((p) => p.slice(FIELD.length)),
-    );
+    const fields = treeOrder(phases.filter((p) => p.startsWith(FIELD)).map((p) => p.slice(FIELD.length)));
     const parts = [
       ...(phases.includes(BROWSER) ? [place(BROWSER, 'browser', 0)] : []),
       ...(phases.includes(LOADED) ? [place(LOADED, 'cold', 1)] : []),

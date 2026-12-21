@@ -57,9 +57,7 @@ function slowPlaces(m: Uint8Array, w: number, h: number) {
   const cell = (v: number) => Math.floor(v / 8);
   for (let a = 0; a < set.length; a++) {
     for (let b = a + 1; b < set.length; b++) {
-      const near =
-        Math.abs(cell(set[a][0]) - cell(set[b][0])) <= 1 &&
-        Math.abs(cell(set[a][1]) - cell(set[b][1])) <= 1;
+      const near = Math.abs(cell(set[a][0]) - cell(set[b][0])) <= 1 && Math.abs(cell(set[a][1]) - cell(set[b][1])) <= 1;
       if (near) place[root(b)] = root(a);
     }
   }
@@ -79,19 +77,17 @@ function slowPlaces(m: Uint8Array, w: number, h: number) {
 }
 
 /** Small masks crowded with pixels, so cells touch often, the shot's edges too. */
-const crowded = fc
-  .tuple(fc.integer({ min: 1, max: 40 }), fc.integer({ min: 1, max: 40 }))
-  .chain(([w, h]) =>
-    fc
-      .array(fc.tuple(fc.integer({ min: 0, max: w - 1 }), fc.integer({ min: 0, max: h - 1 })), {
-        maxLength: 30,
-      })
-      .map((set) => {
-        const m = new Uint8Array(w * h);
-        for (const [x, y] of set) m[y * w + x] = 1;
-        return { w, h, m };
-      }),
-  );
+const crowded = fc.tuple(fc.integer({ min: 1, max: 40 }), fc.integer({ min: 1, max: 40 })).chain(([w, h]) =>
+  fc
+    .array(fc.tuple(fc.integer({ min: 0, max: w - 1 }), fc.integer({ min: 0, max: h - 1 })), {
+      maxLength: 30,
+    })
+    .map((set) => {
+      const m = new Uint8Array(w * h);
+      for (const [x, y] of set) m[y * w + x] = 1;
+      return { w, h, m };
+    }),
+);
 
 describe('places, against the rule worked out the slow way', () => {
   it('finds the same places, in the same order, for any mask', () => {

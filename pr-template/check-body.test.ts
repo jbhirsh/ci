@@ -59,9 +59,7 @@ describe('report', () => {
         ].join('\n'),
       });
     }
-    expect(report({ body: rows('| The cap | Paid |'), headSha: head, action: 'edited' }).code).toBe(
-      0,
-    );
+    expect(report({ body: rows('| The cap | Paid |'), headSha: head, action: 'edited' }).code).toBe(0);
     expect(report({ body: empty, headSha: head, state: 'closed' }).code).toBe(0);
     expect(report({ body: empty, headSha: head, author: 'dependabot[bot]' }).code).toBe(0);
     expect(report({ body: empty, headSha: head, headRef: 'bot/x' }).code).toBe(0);

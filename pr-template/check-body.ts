@@ -66,10 +66,7 @@ export function run(env: Record<string, string | undefined>) {
 /**
  * Runs the check for the PR in `env` and returns the exit code.
  */
-export function main(
-  env: Record<string, string | undefined>,
-  log: (line: string) => void = console.log,
-): number {
+export function main(env: Record<string, string | undefined>, log: (line: string) => void = console.log): number {
   const { code, message } = run(env);
   log(message);
   return code;

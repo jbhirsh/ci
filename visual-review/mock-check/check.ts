@@ -49,9 +49,7 @@ export function entriesOf(value: unknown, what: string): Entry[] {
   if (!Array.isArray(value)) throw new Error(`${what}: expected a list of elements`);
   return value.map((e, i) => {
     if (!isEntry(e)) {
-      throw new Error(
-        `${what}: element ${i + 1} needs name, y, h, and status (match, deviation or extra)`,
-      );
+      throw new Error(`${what}: element ${i + 1} needs name, y, h, and status (match, deviation or extra)`);
     }
     return e;
   });
@@ -112,9 +110,7 @@ export function failures(aligned: Aligned, entries: readonly Entry[]) {
     let loose = 0;
     for (let r = top; r < bottom; r++) if (!covered.has(r)) loose += rows[r];
     if (loose / ((bottom - top) * width) > DIFFERS) {
-      out.push(
-        `unexplained difference at y ${top}-${bottom}: no element of the checklist covers it`,
-      );
+      out.push(`unexplained difference at y ${top}-${bottom}: no element of the checklist covers it`);
     }
   }
   const part = deviating(entries, height);
@@ -140,16 +136,12 @@ export function crossCheck(author: readonly Entry[], reviewer: readonly Entry[])
   const out: string[] = [];
   for (const r of reviewer) {
     if (!author.some((a) => overlaps(a, r))) {
-      out.push(
-        `the reviewer lists "${r.name}" at y ${r.y}-${r.y + r.h}, which the author's checklist lacks`,
-      );
+      out.push(`the reviewer lists "${r.name}" at y ${r.y}-${r.y + r.h}, which the author's checklist lacks`);
     }
   }
   for (const a of author) {
     if (!reviewer.some((r) => overlaps(a, r))) {
-      out.push(
-        `the author lists "${a.name}" at y ${a.y}-${a.y + a.h}, which the reviewer's checklist lacks`,
-      );
+      out.push(`the author lists "${a.name}" at y ${a.y}-${a.y + a.h}, which the reviewer's checklist lacks`);
     }
   }
   return out;

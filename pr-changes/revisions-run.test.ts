@@ -13,8 +13,7 @@ const C = 'c'.repeat(40);
 const PAIR = '<!-- pr-changes:revisions -->\n<!-- /pr-changes:revisions -->';
 const BODY = `## Goal\n\nMake it work. More.\n\n## Changes\n\n### 1. c\n\nwhy\n\n## Checklist\n\nNothing to do.\n\n${PAIR}\n`;
 /** The check's Revisions problems for a description at `head`. */
-const revisionsProblems = (text: string, head: string) =>
-  bodyProblems(text, head).filter((p) => /Revisions/.test(p));
+const revisionsProblems = (text: string, head: string) => bodyProblems(text, head).filter((p) => /Revisions/.test(p));
 /** The description with the current revision's placeholder row filled, as its author would (ci#140). */
 const filled = (text: string) => text.replace('|  |  |', '| A change | Its reason |');
 /** The check's one problem with a fresh write: the current revision's row, for `head`, is to fill. */
@@ -68,8 +67,7 @@ function fake({
   return { io, logs, writes, body: () => body };
 }
 
-const run = (f: ReturnType<typeof fake>, before: string | null = A) =>
-  revisions(f.io, { repo: REPO, before });
+const run = (f: ReturnType<typeof fake>, before: string | null = A) => revisions(f.io, { repo: REPO, before });
 
 describe('revisions', () => {
   it('writes nothing for a PR with one head and no table (no push says otherwise)', () => {
@@ -87,9 +85,7 @@ describe('revisions', () => {
     expect(out).toContain('· Opened</summary>');
     // The goal's first sentence is what the first revision was for; the tool derives nothing from commits.
     expect(out).toContain('| — | Make it work. |');
-    expect(out).toContain(
-      '<details open>\n<summary><b>👉 <a href="https://github.com/o/r/commit/bbbb',
-    );
+    expect(out).toContain('<details open>\n<summary><b>👉 <a href="https://github.com/o/r/commit/bbbb');
     expect(out).toContain(
       `· <a href="https://github.com/${REPO}/compare/${A}...${B}">compare <code>aaaaaaa…bbbbbbb</code></a></summary>`,
     );
@@ -97,9 +93,7 @@ describe('revisions', () => {
     expect(out).not.toContain('First');
     expect(out).not.toContain('Second');
     // Only the block changed.
-    expect(
-      out.replace(/<!-- pr-changes:revisions -->[\s\S]*<!-- \/pr-changes:revisions -->/, PAIR),
-    ).toBe(BODY);
+    expect(out.replace(/<!-- pr-changes:revisions -->[\s\S]*<!-- \/pr-changes:revisions -->/, PAIR)).toBe(BODY);
     // The check names the head and asks for the row the author writes (ci#140), then passes.
     expect(revisionsProblems(out, B)).toEqual(toFill(B));
     expect(revisionsProblems(filled(out), B)).toEqual([]);
@@ -188,8 +182,7 @@ describe('revisions', () => {
     // A row has no number written: it is counted from the oldest, which is what this reads.
     const revs = (out: string) =>
       parseTable(
-        /<!-- pr-changes:revisions -->([\s\S]*)<!-- \/pr-changes:revisions -->/.exec(out)?.[1] ??
-          '',
+        /<!-- pr-changes:revisions -->([\s\S]*)<!-- \/pr-changes:revisions -->/.exec(out)?.[1] ?? '',
         REPO,
       ).rows.map((r) => [r.rev, r.sha.slice(0, 7)]);
 
@@ -198,8 +191,7 @@ describe('revisions', () => {
       const f = fake({
         pull: { headSha: h3 },
         timeline: () => [{ event: 'committed' }, forced(h1), forced(h2), forced(h3)],
-        compare: (prev) =>
-          prev === h1 ? null : { status: 'diverged', behindBy: 2, base: sha(9), shas: ['2'] },
+        compare: (prev) => (prev === h1 ? null : { status: 'diverged', behindBy: 2, base: sha(9), shas: ['2'] }),
       });
       expect(run(f, h2)).toBe(true);
       const out = f.body();
@@ -216,9 +208,7 @@ describe('revisions', () => {
       expect(summaries.map((l) => l.includes('compare/'))).toEqual([true, false, false]);
       expect(out).toContain('(commits replaced by a force-push)</summary>');
       // h2 -> h3 was rewritten, 2 commits no longer on the branch.
-      expect(out).toMatch(
-        new RegExp(`rewritten from <code>${short(2)}</code> \\(2 commits dropped\\)`),
-      );
+      expect(out).toMatch(new RegExp(`rewritten from <code>${short(2)}</code> \\(2 commits dropped\\)`));
       // Only the current revision is judged: the rebuilt older ones keep their empty rows.
       expect(revisionsProblems(out, h3)).toEqual(toFill(h3));
       expect(revisionsProblems(filled(out), h3)).toEqual([]);
@@ -333,10 +323,7 @@ describe('revisions', () => {
     it('keeps what the author typed in the block, below the table', () => {
       const typed = 'My own note about these revisions.';
       const f = fake({
-        body: BODY.replace(
-          PAIR,
-          `<!-- pr-changes:revisions -->\n${typed}\n<!-- /pr-changes:revisions -->`,
-        ),
+        body: BODY.replace(PAIR, `<!-- pr-changes:revisions -->\n${typed}\n<!-- /pr-changes:revisions -->`),
         pull: { headSha: sha(3) },
         timeline: () => [forced(sha(1)), forced(sha(2)), forced(sha(3))],
       });
@@ -434,9 +421,7 @@ describe('revisions', () => {
     run(f);
     f.writes.length = 0;
     const mine = '| I changed `x` \\| in plain words | Because **y** |';
-    const edited = f
-      .body()
-      .replace('|  |  |\n\n</details>\n\n<details>', `${mine}\n\n</details>\n\n<details>`);
+    const edited = f.body().replace('|  |  |\n\n</details>\n\n<details>', `${mine}\n\n</details>\n\n<details>`);
     expect(edited).toContain(mine);
     const g = fake({
       body: edited,
@@ -445,20 +430,14 @@ describe('revisions', () => {
     });
     expect(run(g, B)).toBe(true);
     const out = g.body();
-    expect(out).toContain(
-      '<details open>\n<summary><b>👉 <a href="https://github.com/o/r/commit/cccc',
-    );
+    expect(out).toContain('<details open>\n<summary><b>👉 <a href="https://github.com/o/r/commit/cccc');
     expect(out).toContain(`<details>\n<summary><a href="https://github.com/${REPO}/commit/${B}">`);
     expect(out.match(/<details open>/g)).toHaveLength(1);
     expect(out.match(/\(current\)/g)).toHaveLength(1);
     expect(out).toContain(`\n${mine}\n`);
     // The older revision keeps its row; the new one has the empty row to fill.
     const read = parseTable(out.slice(out.indexOf('<!-- pr-changes:revisions -->')), REPO);
-    expect(read.rows.map((r) => r.rows)).toEqual([
-      [],
-      [mine],
-      [expect.stringContaining('Make it work.')],
-    ]);
+    expect(read.rows.map((r) => r.rows)).toEqual([[], [mine], [expect.stringContaining('Make it work.')]]);
   });
 
   it('does not repeat the heading an app’s template has before the markers', () => {
@@ -493,10 +472,7 @@ describe('revisions', () => {
     ['closed', { state: 'closed' }],
     ['Dependabot’s', { author: 'dependabot[bot]' }],
     ['a bot/ branch', { headRef: 'bot/refresh' }],
-    [
-      'an autofix/ branch with the audit’s label',
-      { headRef: 'autofix/audit-knip-1', labels: ['autofix-audit-knip'] },
-    ],
+    ['an autofix/ branch with the audit’s label', { headRef: 'autofix/audit-knip-1', labels: ['autofix-audit-knip'] }],
   ])('leaves a %s PR alone', (_name, pull) => {
     const f = fake({ pull });
     expect(run(f)).toBe(false);
@@ -531,10 +507,7 @@ describe('revisions', () => {
 
   it('warns about a line that is no row and keeps it below the table', () => {
     const f = fake({
-      body: BODY.replace(
-        PAIR,
-        `<!-- pr-changes:revisions -->\nnotes (current)\n<!-- /pr-changes:revisions -->`,
-      ),
+      body: BODY.replace(PAIR, `<!-- pr-changes:revisions -->\nnotes (current)\n<!-- /pr-changes:revisions -->`),
     });
     run(f);
     expect(f.logs.some((l) => /no row/.test(l))).toBe(true);
@@ -588,9 +561,7 @@ describe('revisions', () => {
 
   it('survives hostile subjects and a hostile old table', () => {
     const f = fake({
-      commits: () => [
-        { sha: '2', subject: '| <!-- --> @x [a](b) `c` \n(current)', skipped: false },
-      ],
+      commits: () => [{ sha: '2', subject: '| <!-- --> @x [a](b) `c` \n(current)', skipped: false }],
       body: BODY.replace(
         PAIR,
         `<!-- pr-changes:revisions -->\n| 1 (current) | ${'x'.repeat(5000)} | | |\n<!-- /pr-changes:revisions -->`,
@@ -675,12 +646,8 @@ describe('gitHubIo', () => {
     ]);
     io.write('new');
     expect(io.canWrite).toBe(true);
-    const withToken = calls.filter(
-      (c) => (c[3] as { token?: string } | undefined)?.token !== undefined,
-    );
-    expect(withToken).toEqual([
-      ['PATCH', `repos/${REPO}/issues/5`, { body: 'new' }, { token: 'secret' }],
-    ]);
+    const withToken = calls.filter((c) => (c[3] as { token?: string } | undefined)?.token !== undefined);
+    expect(withToken).toEqual([['PATCH', `repos/${REPO}/issues/5`, { body: 'new' }, { token: 'secret' }]]);
   });
 
   describe('pushed', () => {
@@ -695,25 +662,17 @@ describe('gitHubIo', () => {
     });
 
     it('is true for a head GitHub dropped that the timeline still names, by commit_id or sha', () => {
-      expect(
-        make({ [commit]: NOT_FOUND, [timeline]: [{ commit_id: A }, { commit_id: B }] }).pushed?.(B),
-      ).toBe(true);
+      expect(make({ [commit]: NOT_FOUND, [timeline]: [{ commit_id: A }, { commit_id: B }] }).pushed?.(B)).toBe(true);
       expect(make({ [commit]: NOT_FOUND, [timeline]: [{ sha: B }] }).pushed?.(B)).toBe(true);
-      expect(make({ [commit]: new Error('HTTP 422'), [timeline]: [{ sha: B }] }).pushed?.(B)).toBe(
-        true,
-      );
+      expect(make({ [commit]: new Error('HTTP 422'), [timeline]: [{ sha: B }] }).pushed?.(B)).toBe(true);
     });
 
     it('is false for a head neither has: one that was never pushed', () => {
-      expect(
-        make({ [commit]: NOT_FOUND, [timeline]: [{ commit_id: A }, { sha: C }, {}] }).pushed?.(B),
-      ).toBe(false);
+      expect(make({ [commit]: NOT_FOUND, [timeline]: [{ commit_id: A }, { sha: C }, {}] }).pushed?.(B)).toBe(false);
     });
 
     it('does not take another failure for an unpushed head', () => {
-      expect(() => make({ [commit]: new Error('HTTP 500'), [timeline]: [] }).pushed?.(B)).toThrow(
-        'HTTP 500',
-      );
+      expect(() => make({ [commit]: new Error('HTTP 500'), [timeline]: [] }).pushed?.(B)).toThrow('HTTP 500');
     });
   });
 
@@ -841,9 +800,7 @@ describe('gitHubIo', () => {
 
 describe('main', () => {
   it('needs the repo and the number', () => {
-    expect(() => main({ GITHUB_REPOSITORY: 'nope', NUMBER: '1' })).toThrow(
-      /needs GITHUB_REPOSITORY/,
-    );
+    expect(() => main({ GITHUB_REPOSITORY: 'nope', NUMBER: '1' })).toThrow(/needs GITHUB_REPOSITORY/);
     expect(() => main({ GITHUB_REPOSITORY: REPO, NUMBER: '0' })).toThrow(/needs GITHUB_REPOSITORY/);
   });
 

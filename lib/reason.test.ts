@@ -29,14 +29,7 @@ describe('isReason', () => {
   });
 
   it('turns away a version label, a commit or a word or two', () => {
-    for (const text of [
-      'v2.9.0',
-      ' v7.0.11',
-      'e7477775783ea5526144ba13e8db5eec57747ce8 v2',
-      'pinned',
-      'keep it',
-      '',
-    ]) {
+    for (const text of ['v2.9.0', ' v7.0.11', 'e7477775783ea5526144ba13e8db5eec57747ce8 v2', 'pinned', 'keep it', '']) {
       expect(isReason(text)).toBe(false);
     }
   });

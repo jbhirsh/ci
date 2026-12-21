@@ -11,9 +11,7 @@ import type { Entry } from './manifest.ts';
 const read = (file: string) => readFileSync(path.join(CI_ROOT, file), 'utf8');
 
 const yml = (dir: string): string[] =>
-  existsSync(path.join(CI_ROOT, dir))
-    ? readdirSync(path.join(CI_ROOT, dir)).filter((f) => f.endsWith('.yml'))
-    : [];
+  existsSync(path.join(CI_ROOT, dir)) ? readdirSync(path.join(CI_ROOT, dir)).filter((f) => f.endsWith('.yml')) : [];
 
 /**
  * Whether a workflow runs on `workflow_call`, in any form `on:` takes (a
@@ -21,8 +19,7 @@ const yml = (dir: string): string[] =>
  *
  * @param text the workflow
  */
-const isReusable = (text: string) =>
-  describeWorkflow('x.yml', parse(text)).events.includes('workflow_call');
+const isReusable = (text: string) => describeWorkflow('x.yml', parse(text)).events.includes('workflow_call');
 
 /**
  * The files an app could copy or call: every `<tool>/callers/*.yml`, and
@@ -53,9 +50,7 @@ describe('isReusable', () => {
 
 describe('the manifest covers every canonical caller and reusable workflow', () => {
   const manifest = loadManifest();
-  const synced = new Set(
-    manifest.files.flatMap((f) => [f.source, ...Object.values(f.variants).map((v) => v.source)]),
-  );
+  const synced = new Set(manifest.files.flatMap((f) => [f.source, ...Object.values(f.variants).map((v) => v.source)]));
   const unsynced = new Set(manifest.unsynced.map((u) => u.source));
 
   it('lists each as synced or unsynced with a reason', () => {
@@ -183,10 +178,7 @@ describe('a synced workflow that runs on a pull request carries its autofix exem
 
 describe('every synced workflow meets the rules the apps are held to for the PR GIF callers', () => {
   const workflows = loadManifest().files.filter((f) => f.path.startsWith('.github/workflows/'));
-  const sources = workflows.flatMap((f) => [
-    f.source,
-    ...Object.values(f.variants).map((v) => v.source),
-  ]);
+  const sources = workflows.flatMap((f) => [f.source, ...Object.values(f.variants).map((v) => v.source)]);
 
   it('holds for each canonical caller and each variant', () => {
     expect(sources).toEqual(expect.arrayContaining(['gif/callers/pr-gif.yml']));

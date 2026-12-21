@@ -26,9 +26,7 @@ describe('parseServerTiming', () => {
 
   it("reads a repeated field's span, its wall-clock time from first call to last", () => {
     expect(
-      parseServerTiming(
-        'field.games.wishlist.votes;dur=60;desc="Game.votes";calls=30;slowest=2.4;start=21;span=3.1',
-      ),
+      parseServerTiming('field.games.wishlist.votes;dur=60;desc="Game.votes";calls=30;slowest=2.4;start=21;span=3.1'),
     ).toEqual([
       {
         name: 'field.games.wishlist.votes',
@@ -55,16 +53,11 @@ describe('parseServerTiming', () => {
   });
 
   it('reads repeated headers as one list', () => {
-    expect(parseServerTiming(['cold', 'total;dur=3'])).toEqual([
-      { name: 'cold' },
-      { name: 'total', dur: 3 },
-    ]);
+    expect(parseServerTiming(['cold', 'total;dur=3'])).toEqual([{ name: 'cold' }, { name: 'total', dur: 3 }]);
   });
 
   it('leaves out a number that is not finite and at least 0, and keeps a first value', () => {
-    expect(
-      parseServerTiming('a;dur=-1, b;dur=NaN, c;dur=Infinity, d;dur=0x10, e;dur=1;dur=2, f;dur'),
-    ).toEqual([
+    expect(parseServerTiming('a;dur=-1, b;dur=NaN, c;dur=Infinity, d;dur=0x10, e;dur=1;dur=2, f;dur')).toEqual([
       { name: 'a' },
       { name: 'b' },
       { name: 'c' },
@@ -91,21 +84,13 @@ describe('parseServerTiming', () => {
 
 describe('parseServerTiming, on what it must tell apart', () => {
   it('skips tabs as it skips spaces, wherever they fall', () => {
-    for (const header of [
-      'a;\tdur=5',
-      'a\t;dur=5',
-      '\ta;dur=5',
-      'a;dur=\t5',
-      'a ;\t dur\t=\t5\t',
-    ]) {
+    for (const header of ['a;\tdur=5', 'a\t;dur=5', '\ta;dur=5', 'a;dur=\t5', 'a ;\t dur\t=\t5\t']) {
       expect(parseServerTiming(header)).toEqual([{ name: 'a', dur: 5 }]);
     }
   });
 
   it('drops a number too big to be finite, and any parameter it does not know', () => {
-    expect(parseServerTiming('a;dur=1e999;calls=2;foo=1;bar')).toStrictEqual([
-      { name: 'a', calls: 2 },
-    ]);
+    expect(parseServerTiming('a;dur=1e999;calls=2;foo=1;bar')).toStrictEqual([{ name: 'a', calls: 2 }]);
     expect(parseServerTiming('a;dur=.5, b;dur=5., c;dur=1E3')).toEqual([
       { name: 'a', dur: 0.5 },
       { name: 'b', dur: 5 },

@@ -181,8 +181,7 @@ export async function mainSource(url: string): Promise<string> {
     if (!res.ok) continue;
     const text = await res.text();
     texts.push(text);
-    for (const m of text.matchAll(/["'`](\.{0,2}\/?[\w./-]+\.js)["'`]/g))
-      todo.push(new URL(m[1], u));
+    for (const m of text.matchAll(/["'`](\.{0,2}\/?[\w./-]+\.js)["'`]/g)) todo.push(new URL(m[1], u));
   }
   return texts.join('\n');
 }
@@ -222,8 +221,7 @@ export function uncovered(
   return fresh
     .filter((e) => !said.has(nn(e.name)) && !has(e.name))
     .map(
-      (e) =>
-        `coverage: "${e.name}" is new in the build (a ${e.role}) and no state shows it: add a state that opens it`,
+      (e) => `coverage: "${e.name}" is new in the build (a ${e.role}) and no state shows it: add a state that opens it`,
     );
 }
 
@@ -304,13 +302,7 @@ export async function checkCoverage(
   const build: Entry[] = [];
   const main: Entry[] = [];
   const seen = new Set<string>();
-  const read = async (
-    into: Entry[],
-    url: string,
-    steps: Parameters<typeof runSteps>[1],
-    s: Size,
-    lenient = false,
-  ) => {
+  const read = async (into: Entry[], url: string, steps: Parameters<typeof runSteps>[1], s: Size, lenient = false) => {
     const key = inventoryKey(addressOf(url), steps, s.width, s.height, lenient);
     if (seen.has(key)) return;
     seen.add(key);
@@ -332,13 +324,8 @@ export async function checkCoverage(
   );
   const checked = build.length;
   const sourceOf = async (pick: (s: (typeof withMain)[number]) => string) =>
-    (
-      await Promise.all([...new Set(withMain.map(pick))].map((u) => mainSource(u).catch(() => '')))
-    ).join('\n');
-  const [mainText, buildText] = await Promise.all([
-    sourceOf((s) => s.main as string),
-    sourceOf((s) => s.url),
-  ]);
+    (await Promise.all([...new Set(withMain.map(pick))].map((u) => mainSource(u).catch(() => '')))).join('\n');
+  const [mainText, buildText] = await Promise.all([sourceOf((s) => s.main as string), sourceOf((s) => s.url)]);
   const lits = newLiterals(buildText, mainText);
   // where the code could be read, a name is new html only when it holds a literal the build's code added; where it could not, the page's own comparison stands
   const fresh = newEntries(build, main).filter((e) => !buildText || holdsNewLiteral(e.name, lits));
@@ -348,8 +335,7 @@ export async function checkCoverage(
 const file = (dir: string) => path.join(dir, 'coverage.json');
 
 /** Writes what the last coverage check found, for `page` to read. */
-export const writeCoverage = (dir: string, c: Coverage) =>
-  writeFileSync(file(dir), JSON.stringify(c, null, 1));
+export const writeCoverage = (dir: string, c: Coverage) => writeFileSync(file(dir), JSON.stringify(c, null, 1));
 
 /** The failures the last check wrote, or none when it never ran. */
 export function coverageFailures(dir: string): string[] {

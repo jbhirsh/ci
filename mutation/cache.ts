@@ -73,11 +73,7 @@ export function cacheKeys({
 /**
  * The command line. Returns the exit code.
  */
-export function main(
-  args: string[],
-  root: string = appRoot(),
-  env: Record<string, string | undefined> = process.env,
-) {
+export function main(args: string[], root: string = appRoot(), env: Record<string, string | undefined> = process.env) {
   const [kind, number] = args;
   const pr = Number(number);
   if (!(kind === 'main' || (kind === 'pr' && Number.isInteger(pr) && pr > 0))) {

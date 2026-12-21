@@ -66,8 +66,7 @@ function fakeGh(
     for (const file of attach) {
       if (!opts.keepLocal) next = next.replaceAll(`](${file})`, `](${ASSET}${(uploads += 1)})`);
     }
-    if (opts.extraLink && attach.length > 0)
-      next = next.replace('Pictures for', `${ASSET}x Pictures for`);
+    if (opts.extraLink && attach.length > 0) next = next.replace('Pictures for', `${ASSET}x Pictures for`);
     post.body = next;
     return ok(undefined);
   };
@@ -88,11 +87,7 @@ const env = {
 /**
  * Runs main, checking that it fetches none of the links it attached.
  */
-async function run(
-  values: Record<string, string | undefined>,
-  cwd: string,
-  fake: ReturnType<typeof fakeGh>,
-) {
+async function run(values: Record<string, string | undefined>, cwd: string, fake: ReturnType<typeof fakeGh>) {
   const logs: string[] = [];
   const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no network in tests'));
   try {
@@ -104,8 +99,7 @@ async function run(
   }
 }
 
-const verbs = (calls: string[][]) =>
-  calls.map((c) => (c[0] === 'api' ? `api ${c[1]}` : c.slice(0, 3).join(' ')));
+const verbs = (calls: string[][]) => calls.map((c) => (c[0] === 'api' ? `api ${c[1]}` : c.slice(0, 3).join(' ')));
 
 describe('main', () => {
   it('uploads to the host PR, then links the pictures into an issue', async () => {
@@ -185,9 +179,7 @@ describe('main', () => {
     const { url } = await run({ ...env, TARGET: '300', COLUMNS: '1', WIDTH: '200' }, cwd, fake);
     expect(verbs(fake.calls).slice(-2)).toEqual(['pr view 300', 'pr edit 300']);
     expect(fake.calls.at(-1)?.includes('--attach')).toBe(false);
-    expect(posts[300].body).toContain(
-      `| <img src="${ASSET}1" width="200" alt="Light"> |\n| **Dark** |`,
-    );
+    expect(posts[300].body).toContain(`| <img src="${ASSET}1" width="200" alt="Light"> |\n| **Dark** |`);
     expect(url).toBe('https://github.com/o/r/pull/300');
   });
 
@@ -238,9 +230,7 @@ describe('main', () => {
       if (args[1] === 'edit') gone[240].body = 'Someone else’s edit.';
       return out;
     };
-    await expect(run(env, cwd, { gh, calls: [] })).rejects.toThrow(
-      'block links 0 attachment(s), not the 2 attached',
-    );
+    await expect(run(env, cwd, { gh, calls: [] })).rejects.toThrow('block links 0 attachment(s), not the 2 attached');
   });
 
   it('minds only its own block on a shared host, not an earlier run’s leftover', async () => {
@@ -287,10 +277,7 @@ describe('main', () => {
     const posts = { 240: { pr: true, body: earlier }, 222: { pr: false, body: '' } };
     await run(env, cwd, fakeGh(posts));
     expect(posts[240].body.startsWith(earlier)).toBe(true);
-    expect([...posts[222].body.matchAll(/<img src="([^"]+)"/g)].map((m) => m[1])).toEqual([
-      `${ASSET}1`,
-      `${ASSET}2`,
-    ]);
+    expect([...posts[222].body.matchAll(/<img src="([^"]+)"/g)].map((m) => m[1])).toEqual([`${ASSET}1`, `${ASSET}2`]);
   });
 
   it("doesn't mind a target's body file that is gone by the time it cleans up", async () => {
@@ -317,9 +304,7 @@ describe('main', () => {
     };
     const fake = fakeGh(posts);
     await expect(run({ ...env, HOST_PR: '' }, cwd, fake)).rejects.toThrow('pictures: HOST_PR is');
-    await expect(run({ ...env, GH_TOKEN: '' }, cwd, fake)).rejects.toThrow(
-      'pictures: no token to attach with',
-    );
+    await expect(run({ ...env, GH_TOKEN: '' }, cwd, fake)).rejects.toThrow('pictures: no token to attach with');
     await expect(run(env, cwd, fake)).rejects.toThrow("pictures: dark.png isn't a PNG");
     expect(fake.calls).toEqual([]);
     await expect(run({ ...env, FILES: 'light.png', HOST_PR: '7' }, cwd, fake)).rejects.toThrow(
@@ -352,9 +337,7 @@ describe('node pictures/cli.ts, in this process', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     expect(await runAsScript(file, [], env)).toBe(0);
     expect(error).not.toHaveBeenCalled();
-    expect(log).toHaveBeenLastCalledWith(
-      'pictures: 2 picture(s) in https://github.com/o/r/issues/222',
-    );
+    expect(log).toHaveBeenLastCalledWith('pictures: 2 picture(s) in https://github.com/o/r/issues/222');
     expect(posts[222].body).toContain('| Light | Dark |');
   });
 

@@ -29,14 +29,7 @@ const PHONE_MAX = 520;
 /** An item this near the edge is edge to edge (a band, a divider), not a thing set too close to it. */
 const AT_EDGE = 1.5;
 
-function make(
-  item: Item,
-  rule: Rule,
-  title: string,
-  measured: string,
-  warn = false,
-  other?: Item,
-): Finding {
+function make(item: Item, rule: Rule, title: string, measured: string, warn = false, other?: Item): Finding {
   const ok: Ok | undefined = item.ok?.find((o) => o.rule === rule);
   return {
     rule,
@@ -108,8 +101,7 @@ export function onScale(gap: number): boolean {
   return GAPS.some(near) || near(Math.round(gap / BIG_GAP_STEP) * BIG_GAP_STEP);
 }
 
-const overlap = (a0: number, a1: number, b0: number, b1: number) =>
-  Math.min(a1, b1) - Math.max(a0, b0);
+const overlap = (a0: number, a1: number, b0: number, b1: number) => Math.min(a1, b1) - Math.max(a0, b0);
 
 /** The two directions a sibling can follow another in: which of a box's numbers run along it and across it. */
 const WAYS = {
@@ -129,8 +121,7 @@ function after(a: Item, group: readonly Item[], way: keyof typeof WAYS): Item | 
       b.box[k.across],
       b.box[k.across] + b.box[k.wide],
     );
-    if (b.box[k.at] >= end - TOUCH && beside > 0 && (!next || b.box[k.at] < next.box[k.at]))
-      next = b;
+    if (b.box[k.at] >= end - TOUCH && beside > 0 && (!next || b.box[k.at] < next.box[k.at])) next = b;
   }
   return next;
 }
@@ -138,38 +129,20 @@ function after(a: Item, group: readonly Item[], way: keyof typeof WAYS): Item | 
 /** Whether a sibling clear of the pair's column sits in the room between two (a field beside a label in a grid row, which holds the labels apart): the gap is the row's, not a spacing choice. */
 function inGap(o: Item, a: Item, b: Item, k: (typeof WAYS)[keyof typeof WAYS]): boolean {
   const clear =
-    overlap(
-      o.box[k.across],
-      o.box[k.across] + o.box[k.wide],
-      b.box[k.across],
-      b.box[k.across] + b.box[k.wide],
-    ) <= 0;
-  const room = overlap(
-    o.box[k.at],
-    o.box[k.at] + o.box[k.size],
-    a.box[k.at] + a.box[k.size],
-    b.box[k.at],
-  );
+    overlap(o.box[k.across], o.box[k.across] + o.box[k.wide], b.box[k.across], b.box[k.across] + b.box[k.wide]) <= 0;
+  const room = overlap(o.box[k.at], o.box[k.at] + o.box[k.size], a.box[k.at] + a.box[k.size], b.box[k.at]);
   return o.parent === a.parent && clear && room > TOUCH;
 }
 
 /** The gap from each sibling to the one after it, down and to the right, unless a layout spreads the room between them or another item (of another parent) sits in it. */
-function gapsOf(
-  group: readonly Item[],
-  all: readonly Item[],
-): { a: Item; b: Item; gap: number; down: boolean }[] {
+function gapsOf(group: readonly Item[], all: readonly Item[]): { a: Item; b: Item; gap: number; down: boolean }[] {
   return group
-    .flatMap((a) =>
-      (['down', 'right'] as const).map((way) => ({ a, way, b: after(a, group, way) })),
-    )
+    .flatMap((a) => (['down', 'right'] as const).map((way) => ({ a, way, b: after(a, group, way) })))
     .filter(({ a, way, b }) => {
       const k = WAYS[way];
       const spread = a.spread === k.at || b?.spread === k.at;
       return (
-        b &&
-        !spread &&
-        after(a, all, way)!.box[k.at] >= b.box[k.at] - TOUCH &&
-        !all.some((o) => inGap(o, a, b, k))
+        b && !spread && after(a, all, way)!.box[k.at] >= b.box[k.at] - TOUCH && !all.some((o) => inGap(o, a, b, k))
       );
     })
     .map(({ a, way, b }) => ({
@@ -350,9 +323,7 @@ export function wrappedButton(screen: Screen): Finding[] {
         screen.items.some((s) => s.parent === c.parent && s.box.y + s.box.h <= c.box.y) &&
         !screen.items.some(
           (s) =>
-            s.parent === c.parent &&
-            s !== c &&
-            overlap(s.box.y, s.box.y + s.box.h, c.box.y, c.box.y + c.box.h) > 0,
+            s.parent === c.parent && s !== c && overlap(s.box.y, s.box.y + s.box.h, c.box.y, c.box.y + c.box.h) > 0,
         ),
     )
     .map((c) =>
@@ -376,10 +347,7 @@ export function wrappedText(screen: Screen): Finding[] {
         !t.wordsCentred &&
         !t.centres?.x &&
         !(t.inline || t.positioned || t.floating || t.nested || t.buried) &&
-        screen.items.some(
-          (c) =>
-            c.kind === 'control' && c.parent === t.parent && c.box.y >= t.box.y + t.box.h - SLACK,
-        ),
+        screen.items.some((c) => c.kind === 'control' && c.parent === t.parent && c.box.y >= t.box.y + t.box.h - SLACK),
     )
     .map((t) =>
       make(
@@ -397,11 +365,9 @@ const ICON_TEXT_MAX = 16;
 export function iconText(screen: Screen): Finding[] {
   const out: Finding[] = [];
   for (const i of screen.items) {
-    if (i.kind !== 'icon' || !i.parent || i.positioned || i.floating || i.nested || i.buried)
-      continue;
+    if (i.kind !== 'icon' || !i.parent || i.positioned || i.floating || i.nested || i.buried) continue;
     for (const t of screen.items) {
-      if (t.kind !== 'text' || t.parent !== i.parent || !t.wordsCentred || t.wordsW === undefined)
-        continue;
+      if (t.kind !== 'text' || t.parent !== i.parent || !t.wordsCentred || t.wordsW === undefined) continue;
       if (overlap(i.box.y, i.box.y + i.box.h, t.box.y, t.box.y + t.box.h) <= 0) continue;
       const gap = t.box.x + (t.box.w - (t.wordsW ?? t.box.w)) / 2 - (i.box.x + i.box.w);
       if (gap > ICON_TEXT_MAX + SLACK)

@@ -11,12 +11,7 @@ import { execFileSync } from 'node:child_process';
  * A call to GitHub's REST API: the parsed answer, or a throw whose message or `status` carries the
  * HTTP status.
  */
-export type Api = (
-  method: string,
-  route: string,
-  body?: Record<string, unknown>,
-  options?: ApiOptions,
-) => unknown;
+export type Api = (method: string, route: string, body?: Record<string, unknown>, options?: ApiOptions) => unknown;
 
 export type ApiOptions = {
   /** a token for this one call, instead of GH_TOKEN */
@@ -52,17 +47,9 @@ export function statusOf(error: unknown): number | null {
  * The comment on a pull request that AUTHOR wrote starting with `marker`,
  * or null before the first.
  */
-export function findComment(
-  api: Api,
-  repo: string,
-  pr: number,
-  marker: string,
-): { id: number; body: string } | null {
+export function findComment(api: Api, repo: string, pr: number, marker: string): { id: number; body: string } | null {
   for (let page = 1; page <= PAGES; page++) {
-    const comments = api(
-      'GET',
-      `repos/${repo}/issues/${pr}/comments?per_page=100&page=${page}`,
-    ) as unknown;
+    const comments = api('GET', `repos/${repo}/issues/${pr}/comments?per_page=100&page=${page}`) as unknown;
     if (!Array.isArray(comments)) return null;
     for (const c of comments) {
       const comment = c as { id: number; body?: string | null; user?: { login?: string } | null };

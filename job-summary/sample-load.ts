@@ -111,10 +111,7 @@ type Spawn = (
  *
  * @returns what it did
  */
-export function start(
-  env: Record<string, string | undefined> = process.env,
-  run: Spawn = spawn,
-): string {
+export function start(env: Record<string, string | undefined> = process.env, run: Spawn = spawn): string {
   try {
     const files = telemetryFiles(env);
     if (!files) return '::warning::job-summary/sample-load: RUNNER_TEMP is not set';

@@ -41,10 +41,7 @@ export function allByBots(commits: unknown[], bots: string[]): boolean {
 /**
  * The CLI, minus process handling.
  */
-export async function main(
-  env: Record<string, string | undefined>,
-  fetchImpl?: Fetch,
-): Promise<boolean> {
+export async function main(env: Record<string, string | undefined>, fetchImpl?: Fetch): Promise<boolean> {
   const bots = (env.BOTS ?? '')
     .split('\n')
     .map((b) => b.trim())

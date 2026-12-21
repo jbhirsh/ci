@@ -1,18 +1,9 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import {
-  measureSlower,
-  measureTrend,
-  parseRecorded,
-  recorded,
-  requests,
-  summarize,
-} from './measures.ts';
+import { measureSlower, measureTrend, parseRecorded, recorded, requests, summarize } from './measures.ts';
 import { parseResults } from '../probe/results.ts';
 
-const ms = fc
-  .double({ min: 0, max: 1e7, noNaN: true, noDefaultInfinity: true })
-  .map((n) => (Object.is(n, -0) ? 0 : n));
+const ms = fc.double({ min: 0, max: 1e7, noNaN: true, noDefaultInfinity: true }).map((n) => (Object.is(n, -0) ? 0 : n));
 const phase = fc.oneof(
   fc.constantFrom('browser', 'total', 'loaded', 'db-open', 'field.games', 'field.games.bgg'),
   fc.string({ minLength: 1 }),
@@ -93,8 +84,7 @@ describe('a results file’s requests', () => {
         const found = requests(measurements);
         for (const { parts } of found) {
           expect(new Set(parts.map((p) => p.key)).size).toBe(parts.length);
-          for (const p of parts)
-            for (const v of [p.cold, p.warm]) if (v) expect(v.at).toBeGreaterThanOrEqual(0);
+          for (const p of parts) for (const v of [p.cold, p.warm]) if (v) expect(v.at).toBeGreaterThanOrEqual(0);
         }
         expect(found.reduce((n, r) => n + r.parts.length, 0)).toBe(
           new Set(summarize(measurements).map((s) => `${s.name} ${s.phase}`)).size,

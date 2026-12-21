@@ -1,13 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-  existsSync,
-} from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -77,9 +69,9 @@ describe('addRun and runsIn', () => {
     });
     expect(addRun(site, dl, meta(7, '2026-10-29T10:00:00Z'))).toEqual(['check', 'e2e']);
     expect(readFileSync(path.join(site, 'runs/7/check/index.html'), 'utf8')).toBe('<p>check</p>');
-    expect(
-      addRun(site, downloads({ 'job-summary-audit': '<p>a</p>' }), meta(7, '2026-10-29T10:00:00Z')),
-    ).toEqual(['audit']);
+    expect(addRun(site, downloads({ 'job-summary-audit': '<p>a</p>' }), meta(7, '2026-10-29T10:00:00Z'))).toEqual([
+      'audit',
+    ]);
     expect(runsIn(site).map((r) => r.jobs)).toEqual([['audit', 'check', 'e2e']]);
     expect(addRun(site, downloads({}), meta(8, '2026-10-29T11:00:00Z'))).toEqual([]);
   });
@@ -222,9 +214,7 @@ describe('publish', () => {
     ).toEqual({ git: { deploymentEnabled: false } });
     expect(s.parents()).toBe('1');
     expect(s.calls.some((c) => c.some((arg) => arg.includes('AUTHORIZATION')))).toBe(false);
-    expect(s.envs.some((e) => e.GIT_CONFIG_VALUE_0?.startsWith('AUTHORIZATION: basic '))).toBe(
-      true,
-    );
+    expect(s.envs.some((e) => e.GIT_CONFIG_VALUE_0?.startsWith('AUTHORIZATION: basic '))).toBe(true);
   });
 
   it('adds a later run beside the earlier ones, still as one commit', () => {
@@ -263,17 +253,11 @@ describe('publish', () => {
   });
 
   it('needs the repository and a run id', () => {
-    expect(() => publish({ RUN_ID: 'x', GITHUB_REPOSITORY: 'a/b' })).toThrow(
-      'GITHUB_REPOSITORY and RUN_ID are needed',
-    );
+    expect(() => publish({ RUN_ID: 'x', GITHUB_REPOSITORY: 'a/b' })).toThrow('GITHUB_REPOSITORY and RUN_ID are needed');
     for (const RUN_ID of ['12x', 'x12', '1 2', '', undefined]) {
-      expect(() => publish({ RUN_ID, GITHUB_REPOSITORY: 'a/b' })).toThrow(
-        'GITHUB_REPOSITORY and RUN_ID are needed',
-      );
+      expect(() => publish({ RUN_ID, GITHUB_REPOSITORY: 'a/b' })).toThrow('GITHUB_REPOSITORY and RUN_ID are needed');
     }
-    expect(() => publish({ RUN_ID: '12', GITHUB_REPOSITORY: '' })).toThrow(
-      'GITHUB_REPOSITORY and RUN_ID are needed',
-    );
+    expect(() => publish({ RUN_ID: '12', GITHUB_REPOSITORY: '' })).toThrow('GITHUB_REPOSITORY and RUN_ID are needed');
   });
 
   it('gives git its token through the environment, as the header GitHub reads', () => {
@@ -293,13 +277,9 @@ describe('publish', () => {
   it('records the run’s branch, or none for one with no branch', () => {
     const branchOf = (s: ReturnType<typeof setup>, run: Run) => {
       publish(s.env, run, NOW);
-      const meta = execFileSync(
-        'git',
-        ['-C', s.env.REMOTE, 'show', `${BRANCH}:runs/77/meta.json`],
-        {
-          encoding: 'utf8',
-        },
-      );
+      const meta = execFileSync('git', ['-C', s.env.REMOTE, 'show', `${BRANCH}:runs/77/meta.json`], {
+        encoding: 'utf8',
+      });
       return JSON.parse(meta).branch;
     };
     const named = setup({ 'job-summary-check': 'x' });
@@ -323,8 +303,7 @@ describe('publish', () => {
     const s = setup({ 'job-summary-check': 'x' });
     let existed = false;
     const spy: Run = (args, cwd, env) => {
-      if (args[0] === 'gh' && args[1] === 'run')
-        existed = existsSync(args[args.indexOf('--dir') + 1]);
+      if (args[0] === 'gh' && args[1] === 'run') existed = existsSync(args[args.indexOf('--dir') + 1]);
       return s.run(args, cwd, env);
     };
     publish(s.env, spy, NOW);
@@ -365,11 +344,7 @@ describe('publish', () => {
     // A run 10 days old is already on the branch.
     const old = setup({ 'job-summary-check': 'old' });
     const oldNow = NOW - 10 * day;
-    publish(
-      { ...old.env, RUN_ID: '70', REMOTE: site.env.REMOTE },
-      runCreated(old.run, oldNow),
-      oldNow,
-    );
+    publish({ ...old.env, RUN_ID: '70', REMOTE: site.env.REMOTE }, runCreated(old.run, oldNow), oldNow);
     expect(site.tree()).toContain('runs/70/check/index.html');
     publish(site.env, site.run, NOW);
     // Kept by default: KEEP_DAYS is longer than 10 days.

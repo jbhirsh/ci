@@ -93,9 +93,7 @@ describe('loop', () => {
       () => (now += SAMPLE_MS),
     );
     for (let i = 0; i < 3; i++) timers[i]();
-    expect(readFileSync(file, 'utf8')).toBe(
-      'time,load,busy\n1700000010,2,50.0\n1700000030,3,100.0\n',
-    );
+    expect(readFileSync(file, 'utf8')).toBe('time,load,busy\n1700000010,2,50.0\n1700000030,3,100.0\n');
   });
 
   it("skips a row it can't write, and carries on", () => {
@@ -118,9 +116,7 @@ describe('start', () => {
     const { temp, file } = runnerTemp();
     const child = { on: vi.fn(), unref: vi.fn() };
     const run = vi.fn(() => child);
-    expect(start({ RUNNER_TEMP: temp }, run)).toBe(
-      `Sampling the machine's CPU every 10 s into ${file}`,
-    );
+    expect(start({ RUNNER_TEMP: temp }, run)).toBe(`Sampling the machine's CPU every 10 s into ${file}`);
     expect(readFileSync(file, 'utf8')).toBe('time,load,busy\n');
     expect(run).toHaveBeenCalledWith(
       process.execPath,
@@ -140,9 +136,7 @@ describe('start', () => {
     expect(start({ RUNNER_TEMP: deep }, run)).toBe(
       `Sampling the machine's CPU every 10 s into ${path.join(deep, 'job-summary', 'machine-cpu.csv')}`,
     );
-    expect(readFileSync(path.join(deep, 'job-summary', 'machine-cpu.csv'), 'utf8')).toBe(
-      'time,load,busy\n',
-    );
+    expect(readFileSync(path.join(deep, 'job-summary', 'machine-cpu.csv'), 'utf8')).toBe('time,load,busy\n');
   });
 
   it('warns rather than failing, without RUNNER_TEMP or when it cannot start', () => {
@@ -151,9 +145,7 @@ describe('start', () => {
     const run = () => {
       throw new Error('spawn EAGAIN');
     };
-    expect(start({ RUNNER_TEMP: temp }, run)).toBe(
-      '::warning::job-summary/sample-load: spawn EAGAIN',
-    );
+    expect(start({ RUNNER_TEMP: temp }, run)).toBe('::warning::job-summary/sample-load: spawn EAGAIN');
   });
 });
 
@@ -183,9 +175,7 @@ describe('sample-load.ts, run in this process', () => {
     try {
       expect(await runAsScript(script, [], {})).toBe(0);
       expect(vi.getTimerCount()).toBe(0);
-      expect(log).toHaveBeenCalledWith(
-        '::warning::job-summary/sample-load: RUNNER_TEMP is not set',
-      );
+      expect(log).toHaveBeenCalledWith('::warning::job-summary/sample-load: RUNNER_TEMP is not set');
     } finally {
       log.mockRestore();
     }

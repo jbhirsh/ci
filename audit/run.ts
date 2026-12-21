@@ -149,8 +149,7 @@ export function runJscpd(root: string, run: Spawn): unknown {
  */
 export function drawGraph(root: string, folders: string[], out: string, run: Spawn) {
   const ok = (result: ReturnType<Spawn>, what: string) => {
-    if (result.status !== 0)
-      throw new Error(`${what} failed (exit ${result.status}): ${result.stderr.trim()}`);
+    if (result.status !== 0) throw new Error(`${what} failed (exit ${result.status}): ${result.stderr.trim()}`);
     return result.stdout;
   };
   // The module graph (`dot`) leaves out node_modules: with every package an app imports drawn
@@ -166,10 +165,7 @@ export function drawGraph(root: string, folders: string[], out: string, run: Spa
     ['archi', 'architecture.svg', []],
     ['dot', 'modules.svg', ['--exclude', '^node_modules']],
   ] as const) {
-    writeFileSync(
-      path.join(out, file),
-      ok(run('dot', ['-Tsvg'], root, cruise(type, [...more])), 'dot'),
-    );
+    writeFileSync(path.join(out, file), ok(run('dot', ['-Tsvg'], root, cruise(type, [...more])), 'dot'));
   }
   writeFileSync(path.join(out, 'report.html'), cruise('html'));
   return ['architecture.svg', 'modules.svg', 'report.html'];
@@ -258,8 +254,7 @@ export function findingsFor(
     }
     return { findings, refused };
   }
-  if (check === 'jscpd')
-    return { findings: jscpdFindings(runJscpd(deps.root, deps.spawn), deps.root) };
+  if (check === 'jscpd') return { findings: jscpdFindings(runJscpd(deps.root, deps.spawn), deps.root) };
   if (check === 'lychee') {
     const [report, exitCode] = rest;
     if (!report || exitCode === undefined) throw new Error('lychee <report.json> <exit code>');
@@ -397,10 +392,7 @@ export function main(argv: string[], deps: Deps = defaultDeps()) {
   if (!dryRun) {
     const { GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID } = deps.env;
     const runUrl = `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}`;
-    done = sync(
-      { title, findings: findings.markdown, runUrl, date: deps.now.toISOString().slice(0, 10) },
-      deps.gh,
-    );
+    done = sync({ title, findings: findings.markdown, runUrl, date: deps.now.toISOString().slice(0, 10) }, deps.gh);
     // The issue the autofix comments on, once it exists.
     if (findings.count > 0) {
       const issue = findIssue(deps.gh, title);

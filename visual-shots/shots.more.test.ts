@@ -4,14 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { runAsScript } from '../lib/test-script.ts';
-import {
-  decodePatch,
-  MANIFEST,
-  MAX_PATCH_CHARS,
-  numstatFiles,
-  parseManifest,
-  shotsUnder,
-} from './shots.ts';
+import { decodePatch, MANIFEST, MAX_PATCH_CHARS, numstatFiles, parseManifest, shotsUnder } from './shots.ts';
 
 const SHA = 'a'.repeat(40);
 

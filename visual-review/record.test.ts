@@ -77,9 +77,7 @@ describe('parseRecord: only the block, and only real attachment ids', () => {
     for (const assets of [['abcdef1'], ['-abcdef12'], ['3f493072', 'abc']]) {
       expect(parseRecord(blocks.write('', BOT, recordLine({ ...RECORD, assets })))).toBeNull();
     }
-    expect(
-      parseRecord(blocks.write('', BOT, recordLine({ ...RECORD, assets: ['abcdef12'] }))),
-    ).toEqual({
+    expect(parseRecord(blocks.write('', BOT, recordLine({ ...RECORD, assets: ['abcdef12'] })))).toEqual({
       ...RECORD,
       assets: ['abcdef12'],
     });

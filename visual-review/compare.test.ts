@@ -81,9 +81,7 @@ describe('compareShots', () => {
     const before = tree({ 'a.png': testPng(), 'b.png': testPng() });
     const after = tree({ 'a.png': testPng(10, 10, 5), 'b.png': testPng(8, 8) });
     const changes = compareShots({ before, after, ratio: 0.1, pixels });
-    expect(changes).toEqual([
-      expect.objectContaining({ file: 'b.png', kind: 'changed', ratio: 1 }),
-    ]);
+    expect(changes).toEqual([expect.objectContaining({ file: 'b.png', kind: 'changed', ratio: 1 })]);
   });
 
   it('says where a change under `minor` is, and only for one', () => {
@@ -107,16 +105,16 @@ describe('compareShots', () => {
   });
 
   it('refuses a shot that is not a PNG', () => {
-    expect(() =>
-      compareShots({ before: tree({}), after: tree({ 'a.png': 'not a png' }), ratio: 0, pixels }),
-    ).toThrow(/not a PNG/);
+    expect(() => compareShots({ before: tree({}), after: tree({ 'a.png': 'not a png' }), ratio: 0, pixels })).toThrow(
+      /not a PNG/,
+    );
   });
 
   it('refuses a shot over 10 MB', () => {
     const big = Buffer.alloc(MAX_SHOT_BYTES + 1);
-    expect(() =>
-      compareShots({ before: tree({}), after: tree({ 'a.png': big }), ratio: 0, pixels }),
-    ).toThrow(/over 10 MB/);
+    expect(() => compareShots({ before: tree({}), after: tree({ 'a.png': big }), ratio: 0, pixels })).toThrow(
+      /over 10 MB/,
+    );
   });
 });
 
@@ -128,14 +126,10 @@ describe('tallShots', () => {
     size: { width, height },
   });
   it('lets one screen through: a phone, a laptop, a simulator shot', () => {
-    expect(tallShots([shot('a', 402, 874), shot('b', 1470, 956), shot('c', 1206, 2622)])).toEqual(
-      [],
-    );
+    expect(tallShots([shot('a', 402, 874), shot('b', 1470, 956), shot('c', 1206, 2622)])).toEqual([]);
   });
   it('names a capture of a whole page', () => {
-    expect(tallShots([shot('a', 402, 874), shot('home-grid-whole.png', 1280, 3821)])).toEqual([
-      'home-grid-whole.png',
-    ]);
+    expect(tallShots([shot('a', 402, 874), shot('home-grid-whole.png', 1280, 3821)])).toEqual(['home-grid-whole.png']);
   });
   it('skips a shot with no size (a removed one)', () => {
     expect(tallShots([{ file: 'gone', kind: 'removed', after: '' }])).toEqual([]);

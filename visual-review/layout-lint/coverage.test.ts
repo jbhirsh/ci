@@ -27,9 +27,9 @@ describe('newEntries', () => {
     expect(found).toEqual([e('button', 'Time')]);
   });
   it('leaves out a name main has, in any role, whatever its case or spacing', () => {
-    expect(
-      newEntries([e('button', 'Show  GAMES'), e('text', 'Filters · 3')], [e('text', 'show games')]),
-    ).toEqual([e('text', 'Filters · 3')]);
+    expect(newEntries([e('button', 'Show  GAMES'), e('text', 'Filters · 3')], [e('text', 'show games')])).toEqual([
+      e('text', 'Filters · 3'),
+    ]);
   });
   it('finds nothing when both are the same', () => {
     expect(newEntries([e('button', 'A')], [e('button', 'A')])).toEqual([]);
@@ -75,16 +75,12 @@ describe('manifest validation', () => {
     return f;
   };
   it('reads coverageNotShown names with reasons', () => {
-    expect(
-      readManifest(write({ coverageNotShown: { Share: 'owner only' } })).coverageNotShown,
-    ).toEqual({
+    expect(readManifest(write({ coverageNotShown: { Share: 'owner only' } })).coverageNotShown).toEqual({
       Share: 'owner only',
     });
   });
   it('refuses one without a reason, or not an object', () => {
-    expect(() => readManifest(write({ coverageNotShown: { Share: '' } }))).toThrow(
-      'coverageNotShown',
-    );
+    expect(() => readManifest(write({ coverageNotShown: { Share: '' } }))).toThrow('coverageNotShown');
     expect(() => readManifest(write({ coverageNotShown: ['Share'] }))).toThrow('coverageNotShown');
     expect(checkAcknowledged('f', undefined)).toEqual({});
   });

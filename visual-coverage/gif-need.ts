@@ -32,8 +32,7 @@ export interface GifFacts {
   /** the scenarios with a `pr-gif:<scenario>` marker in the description */
   markers: string[];
   /** the description's "No GIF needed" box: absent, open, or ticked with its reason */
-  waiver:
-    { state: 'absent' } | { state: 'open'; reason: string } | { state: 'ticked'; reason: string };
+  waiver: { state: 'absent' } | { state: 'open'; reason: string } | { state: 'ticked'; reason: string };
 }
 
 export interface Verdict {
@@ -49,10 +48,7 @@ const MOTION_TOKEN = [
   /^transition-\[[^\]]*(transform|opacity|height|width|translate|scale|rotate|all)[^\]]*\]$/,
   /^animate-(?!none$)/,
 ];
-const MOTION_LINE = [
-  /@keyframes\b/g,
-  /\b(?:onPointerMove|onTouchMove|onDrag\w*|useDrag|useSwipe\w*)\b/g,
-];
+const MOTION_LINE = [/@keyframes\b/g, /\b(?:onPointerMove|onTouchMove|onDrag\w*|useDrag|useSwipe\w*)\b/g];
 
 /** Whether a line is only a comment: a note about motion adds none. */
 export function isComment(line: string): boolean {
@@ -70,9 +66,7 @@ export function motionTokens(line: string): string[] {
   const fromLine = MOTION_LINE.flatMap((p) => code.match(p) ?? []);
   const fromClasses = code
     .split(/[\s"'`{}();]/)
-    .map((t) =>
-      t.replace(/^(?:(?:[a-z0-9-]+|\[[^\]]*\])(?:-\[[^\]]*\])?:)+/i, '').replace(/^!/, ''),
-    )
+    .map((t) => t.replace(/^(?:(?:[a-z0-9-]+|\[[^\]]*\])(?:-\[[^\]]*\])?:)+/i, '').replace(/^!/, ''))
     .filter((t) => MOTION_TOKEN.some((p) => p.test(t)));
   return [...fromLine, ...fromClasses];
 }
@@ -90,16 +84,10 @@ function counted(lines: string[]): Map<string, number> {
  * line reflowed, a class re-sorted, a handler passed on) is the same motion and
  * adds none, and neither does a comment that talks about it.
  */
-export function motionAdded(
-  added: Record<string, string[]>,
-  removed: Record<string, string[]> = {},
-): string[] {
+export function motionAdded(added: Record<string, string[]>, removed: Record<string, string[]> = {}): string[] {
   return Object.entries(added)
     .filter(
-      ([file]) =>
-        file.startsWith('src/') &&
-        !/\.(test|spec)\.[cm]?[jt]sx?$/.test(file) &&
-        !file.includes('__tests__/'),
+      ([file]) => file.startsWith('src/') && !/\.(test|spec)\.[cm]?[jt]sx?$/.test(file) && !file.includes('__tests__/'),
     )
     .filter(([file, lines]) => {
       const before = counted(removed[file] ?? []);

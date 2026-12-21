@@ -3,15 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { stepOutputs } from '../lib/test-script.ts';
-import {
-  addedRanges,
-  formatOnly,
-  gitScope,
-  loadPrettier,
-  main,
-  scopeEntries,
-  subjects,
-} from './scope.ts';
+import { addedRanges, formatOnly, gitScope, loadPrettier, main, scopeEntries, subjects } from './scope.ts';
 import { cleanRepos, isolateGit, repo } from './test-repo.ts';
 import type { ScopeIo } from './scope.ts';
 
@@ -90,9 +82,7 @@ describe("the app's Prettier, on its edges", () => {
       const { parent } = prettier(index);
       return loadPrettier(parent);
     };
-    expect(
-      await own('exports.format = () => ""; exports.getFileInfo = () => ({});'),
-    ).not.toBeNull();
+    expect(await own('exports.format = () => ""; exports.getFileInfo = () => ({});')).not.toBeNull();
     expect(await own('exports.format = () => ""; exports.getFileInfo = 1;')).toBeNull();
     expect(await own('exports.format = 1; exports.getFileInfo = () => ({});')).toBeNull();
     expect(await own('exports.getFileInfo = () => ({});')).toBeNull();
@@ -123,9 +113,7 @@ describe('against git, on its edges', () => {
   it('lists the changed files without a blank one, and the touched ones with the removed', () => {
     const app = repo(base);
     app.git('checkout', '-q', '-b', 'pr');
-    app.commit({ 'src/kept.ts': 'export const a = 2;\n', 'src/new.ts': 'export const n = 1;\n' }, [
-      'src/gone.ts',
-    ]);
+    app.commit({ 'src/kept.ts': 'export const a = 2;\n', 'src/new.ts': 'export const n = 1;\n' }, ['src/gone.ts']);
     const { changed, touched, io } = gitScope(app.root, 'main', null);
     expect(changed).toEqual(['src/kept.ts', 'src/new.ts']);
     expect(touched).toEqual(['src/gone.ts', 'src/kept.ts', 'src/new.ts']);
@@ -141,9 +129,7 @@ describe('against git, on its edges', () => {
     process.env.GITHUB_OUTPUT = out.file;
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     expect(await main(['main'], app.root)).toBe(0);
-    expect(log).toHaveBeenCalledWith(
-      'No mutable lines and nothing in the Stryker setup changed: Stryker is skipped.',
-    );
+    expect(log).toHaveBeenCalledWith('No mutable lines and nothing in the Stryker setup changed: Stryker is skipped.');
     expect(out.read()).toEqual({ run: 'false', mutate: '', reason: 'none' });
   });
 });

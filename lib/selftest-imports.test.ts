@@ -37,8 +37,7 @@ const DYNAMIC =
  * import. Naive about a comment marker inside a string, which only hides an
  * import that sits on the same line.
  */
-const code = (text: string) =>
-  text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+const code = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
 
 /**
  * Whether a static import's clause is erased whole: `type X`, `type { X }`,
@@ -91,9 +90,7 @@ function packagesOf(file: string, seen: Set<string> = new Set()): Map<string, st
   return found;
 }
 
-const runtime = Object.keys(
-  JSON.parse(readFileSync(path.join(CI_ROOT, 'package.json'), 'utf8')).dependencies,
-);
+const runtime = Object.keys(JSON.parse(readFileSync(path.join(CI_ROOT, 'package.json'), 'utf8')).dependencies);
 const selftests = findSelftests(CI_ROOT).files.map((file) => path.join(CI_ROOT, file));
 
 describe('what the self-tests import', () => {
@@ -103,17 +100,11 @@ describe('what the self-tests import', () => {
 
   it('reads every import form, and no comment', () => {
     expect(selftests.map((file) => path.relative(CI_ROOT, file))).toContain('sync/selftest.ts');
-    expect(packagesOf(path.join(CI_ROOT, 'sync/content.test.ts')).get('yaml')).toBe(
-      'sync/content.test.ts',
-    );
+    expect(packagesOf(path.join(CI_ROOT, 'sync/content.test.ts')).get('yaml')).toBe('sync/content.test.ts');
     // gif/cli.ts names playwright only in types (`import type`, `typeof import`).
     expect(packagesOf(path.join(CI_ROOT, 'gif/cli.ts')).has('playwright')).toBe(false);
     expect(code("a(); // import 'x'\n/* import('y') */ import('z');")).toBe("a(); \n import('z');");
-    expect(specifiers("import('p');\nexport { q } from 'q';\nimport 'r';\n", false)).toEqual([
-      'q',
-      'r',
-      'p',
-    ]);
+    expect(specifiers("import('p');\nexport { q } from 'q';\nimport 'r';\n", false)).toEqual(['q', 'r', 'p']);
   });
 
   it('skips what Node erases from a .ts file, and keeps what it runs', () => {

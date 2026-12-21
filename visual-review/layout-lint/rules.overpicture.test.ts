@@ -20,14 +20,11 @@ const dial = (over: Partial<Item> = {}): Item => ({
   ...over,
 });
 const screen = (...items: Item[]): Screen => ({ width: 402, height: 600, items });
-const found = (...items: Item[]) =>
-  overlapping(screen(...items)).map((f) => [f.item, f.title, f.measured]);
+const found = (...items: Item[]) => overlapping(screen(...items)).map((f) => [f.item, f.title, f.measured]);
 
 describe('a control over a picture', () => {
   it('flags a pill that crosses the edge of a picture, and says by how much', () => {
-    expect(found(pill(), dial())).toEqual([
-      ['p', '"1:30" overlaps an image', 'they share 60 by 12px'],
-    ]);
+    expect(found(pill(), dial())).toEqual([['p', '"1:30" overlaps an image', 'they share 60 by 12px']]);
     expect(found(pill({ kind: 'text' }), dial({ kind: 'icon', label: 'an icon' }))).toEqual([
       ['p', '"1:30" overlaps an icon', 'they share 60 by 12px'],
     ]);

@@ -36,9 +36,7 @@ describe('shaped, where the goal ends', () => {
 describe('shaped', () => {
   it('takes out a Plan heading with no table, keeping its comment', () => {
     const body = '## Goal\n\n- Done. No issue.\n\n## Plan\n\n<!-- a comment -->\n\n## Changes\n\nx';
-    expect(shaped(body)).toBe(
-      '## Goal\n\n- Done. No issue.\n\n\n<!-- a comment -->\n\n## Changes\n\nx',
-    );
+    expect(shaped(body)).toBe('## Goal\n\n- Done. No issue.\n\n\n<!-- a comment -->\n\n## Changes\n\nx');
   });
 
   it('keeps a Plan with anything under it, for the check to judge', () => {
@@ -68,9 +66,7 @@ describe('shaped', () => {
     expect(shaped('## Goal\n\n- Dead code gone.\n\n## Changes\n\nx')).toBe(
       `## Goal\n\n- Dead code gone.\n${NO_ISSUE}\n\n## Changes\n\nx`,
     );
-    expect(shaped('## Goal\n\n- Dead code gone.')).toBe(
-      `## Goal\n\n- Dead code gone.\n${NO_ISSUE}`,
-    );
+    expect(shaped('## Goal\n\n- Dead code gone.')).toBe(`## Goal\n\n- Dead code gone.\n${NO_ISSUE}`);
   });
 
   it('puts it after the last line of text, past any blank or spaced lines, and ends a section only at a heading', () => {
@@ -88,8 +84,7 @@ describe('shaped', () => {
   });
 
   it("doesn't count the template's advice comment as naming an issue", () => {
-    const body =
-      '## Goal\n\n<!-- Ending "Closes #4" when there is an issue. no issue -->\n\n- x\n\n## Changes';
+    const body = '## Goal\n\n<!-- Ending "Closes #4" when there is an issue. no issue -->\n\n- x\n\n## Changes';
     expect(shaped(body)).toContain(NO_ISSUE);
   });
 
@@ -131,8 +126,7 @@ describe('shaped', () => {
 
 describe('the PR the scheduled fixer opens', () => {
   it('has its description shaped', () => {
-    const patch =
-      'diff --git a/api/x.ts b/api/x.ts\n--- a/api/x.ts\n+++ b/api/x.ts\n@@ -1 +1 @@\n-a\n+b\n';
+    const patch = 'diff --git a/api/x.ts b/api/x.ts\n--- a/api/x.ts\n+++ b/api/x.ts\n@@ -1 +1 @@\n-a\n+b\n';
     const [pr] = plan({
       name: 'knip',
       open: '',

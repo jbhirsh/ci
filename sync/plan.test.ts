@@ -134,9 +134,7 @@ describe('commitMessage', () => {
   it('says an added file adds it, with the companion keys it brings', () => {
     const { body } = commitMessage(change({ status: 'added', companions: [exempt] }), SHA);
     expect(body).toContain('this adds it');
-    expect(body).toContain(
-      '.github/ci.json gains what the file needs there: autofix.exempt.Hello.',
-    );
+    expect(body).toContain('.github/ci.json gains what the file needs there: autofix.exempt.Hello.');
   });
 
   it('keeps the subject within the commit check’s 72 characters', () => {
@@ -170,11 +168,7 @@ describe('prBody', () => {
   });
 
   it('has the shared headings and links the source commit and the run', () => {
-    expect([...body.matchAll(/^## (.+)$/gm)].map((m) => m[1])).toEqual([
-      'Goal',
-      'Changes',
-      'Checklist',
-    ]);
+    expect([...body.matchAll(/^## (.+)$/gm)].map((m) => m[1])).toEqual(['Goal', 'Changes', 'Checklist']);
     expect(body).toContain(`[abcdef0](https://github.com/jbhirsh/ci/commit/${SHA})`);
     expect(body).toContain('([run](https://github.com/jbhirsh/ci/actions/runs/1))');
   });
@@ -189,9 +183,7 @@ describe('prBody', () => {
 
   it("shows a variant's reason and a companion key", () => {
     expect(body).toContain("- `a\\|b<c>&.md` is this app's variant: sift | its CI records");
-    expect(body).toContain(
-      '- `.github/ci.json` gains `autofix.exempt.Hello`, which `a\\|b<c>&.md` needs',
-    );
+    expect(body).toContain('- `.github/ci.json` gains `autofix.exempt.Hello`, which `a\\|b<c>&.md` needs');
   });
 
   it('leaves out the variant and companion lists when there are none', () => {
@@ -271,11 +263,7 @@ describe('blockers', () => {
           { context: 'smoke', state: 'failure' },
         ],
       }),
-    ).toEqual([
-      'required check "test" failed',
-      'required check "Vercel" failed',
-      'required check "smoke" failed',
-    ]);
+    ).toEqual(['required check "test" failed', 'required check "Vercel" failed', 'required check "smoke" failed']);
   });
 
   it('names nothing still running, not yet started, or skipped', () => {

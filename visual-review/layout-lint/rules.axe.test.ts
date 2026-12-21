@@ -26,10 +26,7 @@ describe('axeFindings', () => {
   });
 
   it('fails each element on a build, naming the rule, its criterion and where it is', () => {
-    const [a, b] = axeFindings(
-      screen({ axe: [hit(0), hit(100, { wcag: [], rule: 'region' })] }),
-      'build',
-    );
+    const [a, b] = axeFindings(screen({ axe: [hit(0), hit(100, { wcag: [], rule: 'region' })] }), 'build');
     expect(a).toMatchObject({
       rule: 'axe',
       severity: 'fix',
@@ -47,9 +44,7 @@ describe('axeFindings', () => {
     const [inside, outside] = axeFindings(screen({ features, axe: [hit(0), hit(100)] }), 'mock');
     expect(inside.severity).toBe('fix');
     expect(outside.severity).toBe('warning');
-    expect(outside.title).toBe(
-      "Images must have alternative text (WCAG 1.1.1), main's own, outside the feature",
-    );
+    expect(outside.title).toBe("Images must have alternative text (WCAG 1.1.1), main's own, outside the feature");
   });
 
   it('holds a whole mock when it marks no feature, and a whole build whatever it marks', () => {

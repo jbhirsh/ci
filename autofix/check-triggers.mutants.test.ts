@@ -13,12 +13,8 @@ const wf = (file: string, name: string, events: string[], workflowRun?: string[]
 
 describe('describeWorkflow, the name', () => {
   it('falls back to the file path for a name that is empty or only spaces, and keeps a real one', () => {
-    expect(describeWorkflow('a.yml', { name: '   ', on: 'push' }).name).toBe(
-      '.github/workflows/a.yml',
-    );
-    expect(describeWorkflow('a.yml', { name: '', on: 'push' }).name).toBe(
-      '.github/workflows/a.yml',
-    );
+    expect(describeWorkflow('a.yml', { name: '   ', on: 'push' }).name).toBe('.github/workflows/a.yml');
+    expect(describeWorkflow('a.yml', { name: '', on: 'push' }).name).toBe('.github/workflows/a.yml');
     expect(describeWorkflow('a.yml', { name: ' A ', on: 'push' }).name).toBe(' A ');
   });
 });
@@ -89,8 +85,6 @@ describe('the command line', () => {
     }) as never);
     await expect(runAsScript(file, [], { APP_ROOT: app(['Nope', 'CI']) })).rejects.toThrow('exit');
     expect(exit).toHaveBeenCalledWith(1);
-    expect(log.mock.calls.map((c) => c[0])).toEqual([
-      `::error::${STUB} lists "Nope", which no workflow is named`,
-    ]);
+    expect(log.mock.calls.map((c) => c[0])).toEqual([`::error::${STUB} lists "Nope", which no workflow is named`]);
   });
 });

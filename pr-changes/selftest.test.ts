@@ -5,10 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { writeFiles } from '../review/testApp.ts';
 import { cli, selftest } from './selftest.ts';
 
-const master = readFileSync(
-  new URL('../.github/pull_request_template.md', import.meta.url),
-  'utf8',
-);
+const master = readFileSync(new URL('../.github/pull_request_template.md', import.meta.url), 'utf8');
 const TEMPLATE = '.github/pull_request_template.md';
 const app = (files: Record<string, string>) => {
   const root = mkdtempSync(path.join(tmpdir(), 'app-'));
@@ -41,12 +38,9 @@ describe('selftest', () => {
     try {
       const fresh = (await import('./selftest.ts')).selftest;
       // A check that accepts the placeholder.
-      expect(() => fresh(app({ [TEMPLATE]: master }))).toThrow(
-        /ask only for the new revision's row/,
-      );
+      expect(() => fresh(app({ [TEMPLATE]: master }))).toThrow(/ask only for the new revision's row/);
       // A check that keeps asking once the row is filled.
-      check = (body, sha) =>
-        real.bodyProblems(body.replace('| A change | Its reason |', '|  |  |'), sha);
+      check = (body, sha) => real.bodyProblems(body.replace('| A change | Its reason |', '|  |  |'), sha);
       expect(() => fresh(app({ [TEMPLATE]: master }))).toThrow(/once filled; it says/);
     } finally {
       vi.doUnmock('../pr-template/body.ts');
@@ -75,10 +69,7 @@ describe('cli', () => {
     const out: string[] = [];
     expect(cli([app({ [TEMPLATE]: master })], (l) => out.push(l))).toBe(0);
     expect(
-      cli(
-        [app({ [TEMPLATE]: '<!-- pr-changes:change:3 -->\n<!-- /pr-changes:change:3 -->' })],
-        (l) => out.push(l),
-      ),
+      cli([app({ [TEMPLATE]: '<!-- pr-changes:change:3 -->\n<!-- /pr-changes:change:3 -->' })], (l) => out.push(l)),
     ).toBe(1);
     expect(out.at(-1)).toMatch(/^pr-changes self-test failed: /);
   });

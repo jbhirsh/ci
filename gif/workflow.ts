@@ -121,8 +121,7 @@ export function recordedBy(
   return jobs.some(
     (job) =>
       (RECORD_JOB.test(job.name) && job.conclusion !== 'skipped') ||
-      (OWN_JOB.test(job.name) &&
-        job.steps?.some((step) => step.name === RECORD_STEP && step.conclusion !== 'skipped')),
+      (OWN_JOB.test(job.name) && job.steps?.some((step) => step.name === RECORD_STEP && step.conclusion !== 'skipped')),
   );
 }
 
@@ -175,8 +174,7 @@ export function parseInputs(env: Record<string, string | undefined>): Inputs {
   const sideBySide = flag('SIDE_BY_SIDE');
   const afterOnly = flag('AFTER_ONLY');
   const automatic = flag('AUTOMATIC');
-  if (sideBySide && afterOnly)
-    throw new Error('pr-gif: side-by-side needs a before: drop after-only');
+  if (sideBySide && afterOnly) throw new Error('pr-gif: side-by-side needs a before: drop after-only');
   if (automatic && (sideBySide || afterOnly)) {
     throw new Error('pr-gif: an automatic run records a separate before and after');
   }
@@ -212,15 +210,11 @@ export function recordRuns(
     if (scenarios.length === 0 || !scenarios.every(isName)) {
       throw new Error('pr-gif: name the scenarios the PR changes, as plain names');
     }
-    return [
-      [pr, '--out', OUT, '--after-run', afterRun, '--head', head, '--only', scenarios.join(',')],
-    ];
+    return [[pr, '--out', OUT, '--after-run', afterRun, '--head', head, '--only', scenarios.join(',')]];
   }
   if (source === 'ci-videos') {
     if (scenarios.length > 0) {
-      throw new Error(
-        "pr-gif: this app's CI records every scenario on the PR's run, so leave scenarios empty",
-      );
+      throw new Error("pr-gif: this app's CI records every scenario on the PR's run, so leave scenarios empty");
     }
     return [[pr, '--out', OUT, ...both, ...(afterOnly ? ['--no-before'] : [])]];
   }
@@ -278,8 +272,7 @@ export function readManifest(text: string | Buffer): Manifest {
   }
   if (typeof m.head !== 'string' || !SHA.test(m.head)) throw fail("'s head isn't a commit SHA");
   if (typeof m.automatic !== 'boolean') throw fail("'s automatic isn't true or false");
-  const names = (list: unknown) =>
-    Array.isArray(list) && list.every((n) => typeof n === 'string' && isName(n));
+  const names = (list: unknown) => Array.isArray(list) && list.every((n) => typeof n === 'string' && isName(n));
   if (!names(m.recorded) || !names(m.failed)) throw fail("'s lists aren't scenario names");
   return m as Manifest;
 }
@@ -332,11 +325,7 @@ export function parseApiFiles(text: string): Change[] {
  * named plainly enough to pass on as an argument and a marker (any other is
  * passed over); each once, sorted. A removed one isn't recorded.
  */
-export function changedScenarios(
-  changes: readonly Change[],
-  folder: string | undefined,
-  source: 'web' | 'ci-videos',
-) {
+export function changedScenarios(changes: readonly Change[], folder: string | undefined, source: 'web' | 'ci-videos') {
   if (!folder) return [];
   const dir = path.posix.normalize(folder).replace(/\/$/, '');
   const files = changes
@@ -470,8 +459,7 @@ export function checkRun({
       names,
       status: {
         state: 'pending',
-        description:
-          source === 'web' ? 'Checking and attaching the GIFs' : 'Making and attaching the GIFs',
+        description: source === 'web' ? 'Checking and attaching the GIFs' : 'Making and attaching the GIFs',
       },
       why: `#${pull.number} changes ${names.join(', ') || 'its GIF scenarios'}`,
     };
@@ -616,10 +604,7 @@ function output(command: string, args: readonly string[], cwd?: string) {
 /**
  * Writes step outputs, each value on one line.
  */
-function setOutputs(
-  env: Record<string, string | undefined>,
-  values: Record<string, string | number | boolean>,
-) {
+function setOutputs(env: Record<string, string | undefined>, values: Record<string, string | number | boolean>) {
   if (!env.GITHUB_OUTPUT) return;
   const lines = Object.entries(values).map(([key, value]) => {
     const text = String(value);
@@ -756,9 +741,7 @@ function checkStep(
     // GitHub leaves a fork's run without its PR: find it by its branch.
     const owner = run.head_repository?.owner?.login ?? '';
     const label = encodeURIComponent(`${owner}:${run.head_branch ?? ''}`);
-    const open: Pull[] = JSON.parse(
-      api([`repos/${repo}/pulls?state=open&head=${label}&per_page=100`]),
-    );
+    const open: Pull[] = JSON.parse(api([`repos/${repo}/pulls?state=open&head=${label}&per_page=100`]));
     pull = open.find((p) => p.head.sha === run.head_sha);
   } else {
     const number = run.pull_requests?.[0]?.number;
@@ -826,11 +809,7 @@ function checkStep(
  * manifest. A web scenario's name is its folder's, the one cli.ts made
  * (a scenario may name itself), or else its file's.
  */
-function recordStep(
-  env: Record<string, string | undefined>,
-  context: Context,
-  log: (line: string) => void,
-) {
+function recordStep(env: Record<string, string | undefined>, context: Context, log: (line: string) => void) {
   const root = appRoot();
   const { source } = loadSettings(root);
   const inputs = parseInputs(env);
@@ -862,9 +841,7 @@ function recordStep(
     recorded.push(...left);
     failed.push(...inputs.scenarios.filter((n) => !left.includes(n)));
   }
-  const head =
-    inputs.head ??
-    (context.git ?? ((args) => output('git', args, root)))(['rev-parse', 'HEAD']).trim();
+  const head = inputs.head ?? (context.git ?? ((args) => output('git', args, root)))(['rev-parse', 'HEAD']).trim();
   mkdirSync(out, { recursive: true });
   writeFileSync(
     path.join(out, MANIFEST),
@@ -878,9 +855,7 @@ function recordStep(
   );
   if (failedRuns.length > 0 || failed.length > 0) {
     // A web run is one scenario's file; sift's one run is the PR's number.
-    const which = (source === 'web' ? failedRuns : failed.length > 0 ? failed : failedRuns).join(
-      ', ',
-    );
+    const which = (source === 'web' ? failedRuns : failed.length > 0 ? failed : failedRuns).join(', ');
     log(
       inputs.automatic
         ? `pr-gif: ${which} failed; what recorded will be attached, and the rest marked not updated`
@@ -937,16 +912,13 @@ async function attachStep(
     scenarios = collectGifs(cwd);
     if (scenarios.length === 0) throw new Error(`pr-gif: no GIFs in ${OUT}/ to attach`);
     const line = manifest ? `${recordedLine(manifest.head)}\n\n` : '';
-    change = (body) =>
-      scenarios.reduce((b, s) => withBlock(b, s.name, line + attachmentTable(s)), body);
+    change = (body) => scenarios.reduce((b, s) => withBlock(b, s.name, line + attachmentTable(s)), body);
   } else {
     if (!head) throw new Error('pr-gif: an automatic attach needs HEAD_SHA, the commit checked');
     const record = env.RECORD === 'true';
     if (record && manifest) {
       if (manifest.head !== head) {
-        throw new Error(
-          `pr-gif: the artifact was recorded at ${manifest.head.slice(0, 7)}, not ${head.slice(0, 7)}`,
-        );
+        throw new Error(`pr-gif: the artifact was recorded at ${manifest.head.slice(0, 7)}, not ${head.slice(0, 7)}`);
       }
       if (!manifest.automatic) throw new Error("pr-gif: the artifact is a run by hand's");
     }
@@ -992,9 +964,7 @@ async function attachStep(
     const link = `[#${pr}](https://github.com/${repo}/pull/${pr})`;
     const lines = [];
     if (scenarios.length > 0) {
-      lines.push(
-        `Attached the GIFs of ${scenarios.map((s) => `\`${s.name}\``).join(', ')} to ${link}.`,
-      );
+      lines.push(`Attached the GIFs of ${scenarios.map((s) => `\`${s.name}\``).join(', ')} to ${link}.`);
     }
     if (failed.length > 0) {
       lines.push(`Not updated, as recording failed: ${failed.map((n) => `\`${n}\``).join(', ')}.`);
@@ -1037,10 +1007,7 @@ export async function main(argv: readonly string[], context: Context = {}) {
  * code as the exit code, and turns a failure into its message, its cause's,
  * and exit code 1.
  */
-export async function runEntry(
-  argv: readonly string[],
-  run: (argv: readonly string[]) => Promise<number> = main,
-) {
+export async function runEntry(argv: readonly string[], run: (argv: readonly string[]) => Promise<number> = main) {
   try {
     process.exitCode = await run(argv);
   } catch (error) {

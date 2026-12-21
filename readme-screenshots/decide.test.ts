@@ -20,9 +20,9 @@ const SHA = 'abcdef1234567890';
 
 describe('workflowFile', () => {
   it('reads the workflow file from GITHUB_WORKFLOW_REF', () => {
-    expect(
-      workflowFile('jbhirsh/sift/.github/workflows/readme-screenshots.yml@refs/heads/main'),
-    ).toBe('readme-screenshots.yml');
+    expect(workflowFile('jbhirsh/sift/.github/workflows/readme-screenshots.yml@refs/heads/main')).toBe(
+      'readme-screenshots.yml',
+    );
     expect(() => workflowFile(undefined)).toThrow('names no workflow');
   });
 });
@@ -70,9 +70,7 @@ describe('decide', () => {
 
 describe('changedSince', () => {
   it('lists the files changed since the commit, or null when it is gone', () => {
-    const run = vi.fn((_: string, args: string[]) =>
-      args[0] === 'diff' ? 'a.ts\nsrc/b.tsx\n' : '',
-    );
+    const run = vi.fn((_: string, args: string[]) => (args[0] === 'diff' ? 'a.ts\nsrc/b.tsx\n' : ''));
     expect(changedSince(SHA, run)).toEqual(['a.ts', 'src/b.tsx']);
     expect(run).toHaveBeenCalledWith('git', ['diff', '--name-only', SHA, 'HEAD']);
     expect(
@@ -102,22 +100,15 @@ describe('main', () => {
       },
       root,
     );
-    expect(calls[0]).toEqual(
-      expect.arrayContaining(['gh', 'run', 'list', '--workflow', 'readme-screenshots.yml']),
-    );
+    expect(calls[0]).toEqual(expect.arrayContaining(['gh', 'run', 'list', '--workflow', 'readme-screenshots.yml']));
     expect(calls[0]).toEqual(expect.arrayContaining(['--branch', 'main', '--status', 'success']));
-    expect(lines).toEqual([
-      'readme-screenshots: retake them: what they show changed since abcdef1.',
-      '  src/App.tsx',
-    ]);
+    expect(lines).toEqual(['readme-screenshots: retake them: what they show changed since abcdef1.', '  src/App.tsx']);
   });
 
   it('retakes them with no successful run, and asks nothing when run by hand', () => {
     expect(main(env, () => '', root)[0]).toContain('no successful run to count from');
     const run = vi.fn(() => '');
-    expect(main({ GITHUB_EVENT_NAME: 'workflow_dispatch' }, run, root)[0]).toContain(
-      'run by workflow_dispatch',
-    );
+    expect(main({ GITHUB_EVENT_NAME: 'workflow_dispatch' }, run, root)[0]).toContain('run by workflow_dispatch');
     expect(main({}, run, root)[0]).toContain('run by local');
     expect(run).not.toHaveBeenCalled();
   });

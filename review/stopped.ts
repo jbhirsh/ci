@@ -95,10 +95,7 @@ function limitName(type: unknown): string | null {
  * Of two rejected limits, the one that resets later; one without a usable
  * reset loses to one with, and between two such the newer wins.
  */
-function later(
-  current: Record<string, unknown> | undefined,
-  next: Record<string, unknown>,
-): Record<string, unknown> {
+function later(current: Record<string, unknown> | undefined, next: Record<string, unknown>): Record<string, unknown> {
   const time = (t: unknown) => (typeof t === 'number' && Number.isFinite(t) ? t : -Infinity);
   return current && time(current.resetsAt) > time(next.resetsAt) ? current : next;
 }
@@ -141,12 +138,8 @@ export function limitOf(messages: unknown, now: number): Limit {
  */
 export function reason({ stopped, limit }: Stop): string {
   if (stopped === 'credit') return 'the API credit is spent, and the API gave no time it renews';
-  const which = limit.name
-    ? `the Claude account hit its ${limit.name}`
-    : 'a spend or usage limit was reached';
-  return limit.resets
-    ? `${which}, which resets ${limit.resets}`
-    : `${which}, and the API gave no reset time`;
+  const which = limit.name ? `the Claude account hit its ${limit.name}` : 'a spend or usage limit was reached';
+  return limit.resets ? `${which}, which resets ${limit.resets}` : `${which}, and the API gave no reset time`;
 }
 
 /**
@@ -204,8 +197,7 @@ function clearComment(api: Api, repo: string, pr: number): string {
 /**
  * A workflow command's message, escaped as the runner expects.
  */
-const escapeData = (text: string) =>
-  text.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
+const escapeData = (text: string) => text.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
 
 /**
  * The first line of a failure, for a warning.
@@ -262,9 +254,7 @@ export function main(
     try {
       io.log(`Claude Review: ${clearComment(api, repo, pr)}.`);
     } catch (error) {
-      io.log(
-        `::warning::Claude Review: couldn't clear the stopped-review comment: ${escapeData(firstLine(error))}`,
-      );
+      io.log(`::warning::Claude Review: couldn't clear the stopped-review comment: ${escapeData(firstLine(error))}`);
     }
     return 0;
   }
@@ -286,9 +276,7 @@ export function main(
   try {
     io.log(`Claude Review: ${keepComment(api, repo, pr, commentBody(stop))}.`);
   } catch (error) {
-    io.log(
-      `::warning::Claude Review: couldn't keep the stopped-review comment: ${escapeData(firstLine(error))}`,
-    );
+    io.log(`::warning::Claude Review: couldn't keep the stopped-review comment: ${escapeData(firstLine(error))}`);
   }
   return 1;
 }

@@ -30,8 +30,7 @@ function readOrNull(file: string): string | null {
   }
 }
 
-const SCHEDULED =
-  /jbhirsh\/ci\/(?:autofix\/scheduled|\.github\/workflows\/scheduled-autofix\.yml)@/;
+const SCHEDULED = /jbhirsh\/ci\/(?:autofix\/scheduled|\.github\/workflows\/scheduled-autofix\.yml)@/;
 /** This repo's root, for a task file of its own (`task_from: ci`). */
 const CI_ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -81,10 +80,7 @@ export function scheduledTasks(root: string, settings: AutofixSettings): string[
  * @param root
  * @param options a YAML parser instead of the app's
  */
-export async function selftest(
-  root: string,
-  options: { parse?: (text: string) => unknown } = {},
-): Promise<string[]> {
+export async function selftest(root: string, options: { parse?: (text: string) => unknown } = {}): Promise<string[]> {
   const settings = autofixSettings({ root });
   const log = [
     `settings: ${settings.ciFixChecks.length} CI-fix check(s), ${settings.reviewFixChecks.length} review-fix check(s), can't run: ${settings.cannotRun.join(', ')}`,
@@ -122,9 +118,7 @@ export async function selftest(
   const { workflows, problems } = await checkTriggers(root, options);
   if (problems.length > 0) throw new Error(problems.join('; '));
   const stub = workflows.find((w) => w.file === STUB);
-  log.push(
-    `triggers: ${stub?.workflowRun?.join(', ')}; exempt: ${Object.keys(settings.exempt).join(', ') || 'none'}`,
-  );
+  log.push(`triggers: ${stub?.workflowRun?.join(', ')}; exempt: ${Object.keys(settings.exempt).join(', ') || 'none'}`);
   return log;
 }
 

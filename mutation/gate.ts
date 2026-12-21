@@ -72,9 +72,7 @@ export function judge(report: Report, scope: Scope | null, threshold: number, cw
   if (failed.length > 0) {
     lines.push(`Mutation score below ${threshold}% for ${failed.length} file(s):`);
     for (const { file, score } of failed) lines.push(`  - ${file}: ${Number(score).toFixed(2)}%`);
-    lines.push(
-      'Write tests that kill the surviving mutants (see the HTML report) to clear the bar.',
-    );
+    lines.push('Write tests that kill the surviving mutants (see the HTML report) to clear the bar.');
   } else {
     const scored = scores.filter(({ score }) => score !== null).length;
     lines.push(`All ${scored} scored file(s) >= ${threshold}% mutation score.`);
@@ -85,11 +83,7 @@ export function judge(report: Report, scope: Scope | null, threshold: number, cw
 /**
  * The command line: `[report]`. Returns the exit code.
  */
-export function main(
-  args: string[],
-  root: string = appRoot(),
-  env: Record<string, string | undefined> = process.env,
-) {
+export function main(args: string[], root: string = appRoot(), env: Record<string, string | undefined> = process.env) {
   const threshold = readSettings(root).perFileThreshold;
   if (threshold === null) {
     console.log('No per-file threshold set (mutation.perFileThreshold): nothing to gate.');
@@ -98,9 +92,7 @@ export function main(
   const file = path.resolve(root, args[0] ?? path.join('reports', 'mutation', 'mutation.json'));
   const report = parseReport(readText(file));
   if (report === null) {
-    console.error(
-      `No readable mutation report at ${file}: did Stryker run with the json reporter?`,
-    );
+    console.error(`No readable mutation report at ${file}: did Stryker run with the json reporter?`);
     return 1;
   }
   const scope = env.MUTATE_SCOPE ? parseScope(env.MUTATE_SCOPE.split(','), root) : null;

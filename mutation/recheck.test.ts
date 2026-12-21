@@ -1,16 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import {
-  compare,
-  CONFIG_FILE,
-  main,
-  MAX_FILES,
-  parseData,
-  lostChecks,
-  pickFiles,
-  RESULTS_FILE,
-} from './recheck.ts';
+import { compare, CONFIG_FILE, main, MAX_FILES, parseData, lostChecks, pickFiles, RESULTS_FILE } from './recheck.ts';
 import { DRY_RUN_MINUTES } from './sweep.ts';
 import { cleanRepos, isolateGit, repo, writeFiles } from './test-repo.ts';
 
@@ -124,30 +115,18 @@ describe('compare', () => {
 
 describe('lostChecks', () => {
   const diff = (file: string, ...lines: string[]) =>
-    [
-      `diff --git a/${file} b/${file}`,
-      `--- a/${file}`,
-      `+++ b/${file}`,
-      '@@ -1 +1 @@',
-      ...lines,
-    ].join('\n');
+    [`diff --git a/${file} b/${file}`, `--- a/${file}`, `+++ b/${file}`, '@@ -1 +1 @@', ...lines].join('\n');
 
   it('counts assertions and tests taken out of test files, net', () => {
     expect(
-      lostChecks(
-        diff('src/a.test.ts', "-  it('x', () => {", '-    expect(a).toBe(1);', '-    expect(b);'),
-      ),
+      lostChecks(diff('src/a.test.ts', "-  it('x', () => {", '-    expect(a).toBe(1);', '-    expect(b);')),
     ).toEqual(['`expect(` 2 fewer', '`it(` 1 fewer']);
     expect(lostChecks(diff('src/a.spec.tsx', "-test('y', () => {}"))).toEqual(['`test(` 1 fewer']);
   });
 
   it('keeps a line rewritten in place, and words that only end in a check', () => {
-    expect(
-      lostChecks(diff('src/a.test.ts', '-    expect(a).toBe(1);', '+    expect(a).toBe(2);')),
-    ).toEqual([]);
-    expect(lostChecks(diff('src/a.test.ts', '-  process.exit(1); re.test(s); x.it(1)'))).toEqual(
-      [],
-    );
+    expect(lostChecks(diff('src/a.test.ts', '-    expect(a).toBe(1);', '+    expect(a).toBe(2);'))).toEqual([]);
+    expect(lostChecks(diff('src/a.test.ts', '-  process.exit(1); re.test(s); x.it(1)'))).toEqual([]);
   });
 
   it('ignores files that are not tests', () => {
@@ -193,9 +172,7 @@ describe('main', () => {
     const calls: string[][] = [];
     const data = JSON.stringify({ kind: 'first-run', files: ['src/a.ts', 'src/b.ts'] });
     expect(main({ RECHECK_DATA: data }, root, (args) => (calls.push(args), 0), log)).toBe(0);
-    expect(calls).toEqual([
-      ['stryker', 'run', CONFIG_FILE, '--dryRunOnly', '--mutate', 'src/a.ts,src/b.ts'],
-    ]);
+    expect(calls).toEqual([['stryker', 'run', CONFIG_FILE, '--dryRunOnly', '--mutate', 'src/a.ts,src/b.ts']]);
     // The shard's own config: no break, the sweep's ignoreStatic, time for the run.
     expect(config(root)).toMatchObject({
       thresholds: { break: null },
@@ -288,9 +265,7 @@ describe('main', () => {
     const calls: string[][] = [];
     expect(main({ RECHECK_DATA: scoreData }, root, (a) => (calls.push(a), 0), log)).toBe(1);
     expect(calls).toEqual([]);
-    expect(lines.at(-1)).toBe(
-      'Not proved: the fix leaves the tests fewer checks (`expect(` 1 fewer).',
-    );
+    expect(lines.at(-1)).toBe('Not proved: the fix leaves the tests fewer checks (`expect(` 1 fewer).');
   });
 
   it('fails when a file was not mutated', () => {

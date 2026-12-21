@@ -69,8 +69,7 @@ export function waiting({
   const number = event.number;
   const route = `repos/${repo}/issues/${number}`;
   const body = () => String((api('GET', route) as { body?: string | null }).body ?? '');
-  const head = () =>
-    (api('GET', `repos/${repo}/pulls/${number}`) as { head: { sha: string } }).head.sha;
+  const head = () => (api('GET', `repos/${repo}/pulls/${number}`) as { head: { sha: string } }).head.sha;
   // The head now, not the event's: a later push has its own run.
   const sha = head();
   const record = parseRecord(body());
@@ -86,9 +85,7 @@ export function waiting({
   ) as { workflow_runs?: Run[] };
   const run = newest(found.workflow_runs ?? []);
   if (run?.status === 'completed') {
-    log(
-      `visual-review: #${number}'s run on ${sha.slice(0, 7)} has finished: its review writes the table`,
-    );
+    log(`visual-review: #${number}'s run on ${sha.slice(0, 7)} has finished: its review writes the table`);
     return 'skipped';
   }
   // The run may not exist yet: the commit's checks page always does.

@@ -67,12 +67,8 @@ describe('appName', () => {
 
 describe('selftest', () => {
   it('passes an app that holds none of the files, or has no settings', () => {
-    expect(selftest(app({}))[0]).toBe(
-      'sync: 36 synced files (no app named, so every entry) fit this checkout.',
-    );
-    expect(selftest(app({}), 'BoardGames')[0]).toBe(
-      'sync: BoardGames holds 26 synced files; they fit this checkout.',
-    );
+    expect(selftest(app({}))[0]).toBe('sync: 36 synced files (no app named, so every entry) fit this checkout.');
+    expect(selftest(app({}), 'BoardGames')[0]).toBe('sync: BoardGames holds 26 synced files; they fit this checkout.');
   });
 
   it('passes an app whose files and settings differ from this repo’s: that is the sync’s job', () => {
@@ -88,9 +84,7 @@ describe('selftest', () => {
 
   it('fails an app whose ci.json is not JSON, or not an object', () => {
     expect(() => selftest(app({ '.github/ci.json': '{' }))).toThrow(/ci\.json is not JSON/);
-    expect(() => selftest(app({ '.github/ci.json': '[]' }))).toThrow(
-      /ci\.json must hold an object/,
-    );
+    expect(() => selftest(app({ '.github/ci.json': '[]' }))).toThrow(/ci\.json must hold an object/);
   });
 
   it('fails an app where a companion could not be set', () => {
@@ -141,9 +135,7 @@ describe("the self-test's report of what the next sync would change", () => {
   const ours = (file: string) => readFileSync(path.join(CI_ROOT, file), 'utf8');
   /** The files sift holds when in step: the canonical, or sift's variant. */
   const inStep = () =>
-    Object.fromEntries(
-      resolve(loadManifest(), 'sift').map((file) => [file.path, ours(file.source)]),
-    );
+    Object.fromEntries(resolve(loadManifest(), 'sift').map((file) => [file.path, ours(file.source)]));
 
   it('says an app in step needs no PR', () => {
     expect(selftest(app(inStep()), 'sift').slice(1)).toEqual([

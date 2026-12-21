@@ -1,12 +1,4 @@
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -94,9 +86,10 @@ function fakeGitHub(
   } = {},
 ) {
   const workflow = opts.workflow ?? 'CI';
-  const comments: { id: number; body: string; user: { login: string } }[] = (
-    opts.comments ?? []
-  ).map((c) => ({ ...c, user: { login: AUTHOR } }));
+  const comments: { id: number; body: string; user: { login: string } }[] = (opts.comments ?? []).map((c) => ({
+    ...c,
+    user: { login: AUTHOR },
+  }));
   const calls: string[] = [];
   const api: Api = (method, route, body) => {
     calls.push(`${method} ${route}`);
@@ -109,9 +102,7 @@ function fakeGitHub(
         run_number: 412,
         head_sha: HEAD,
         html_url: 'https://github.com/jbhirsh/BoardGames/actions/runs/9',
-        pull_requests: opts.listed ?? [
-          { number: 7, url: `https://api.github.com/repos/${REPO}/pulls/7` },
-        ],
+        pull_requests: opts.listed ?? [{ number: 7, url: `https://api.github.com/repos/${REPO}/pulls/7` }],
       };
     }
     if (route.startsWith(`repos/${REPO}/actions/runs/9/jobs`)) {
@@ -143,8 +134,7 @@ function fakeGitHub(
   };
   const download: Download = (_runId, dir) => {
     const sections = opts.sections ?? {};
-    if (!Object.keys(sections).length)
-      throw new Error('no artifact matches any of the names or patterns provided');
+    if (!Object.keys(sections).length) throw new Error('no artifact matches any of the names or patterns provided');
     for (const [slug, text] of Object.entries(sections)) {
       mkdirSync(path.join(dir, `job-summary-${slug}`), { recursive: true });
       writeFileSync(path.join(dir, `job-summary-${slug}`, 'report.html'), '<p>report</p>');
@@ -235,9 +225,7 @@ describe('mergeSections and readSections, for any list', () => {
           const kept = existing.filter((s) => s.workflow !== workflow);
           const expected = [...kept, ...own]
             .map((s, i) => ({ s, i }))
-            .sort((a, b) =>
-              a.s.workflow < b.s.workflow ? -1 : a.s.workflow > b.s.workflow ? 1 : a.i - b.i,
-            )
+            .sort((a, b) => (a.s.workflow < b.s.workflow ? -1 : a.s.workflow > b.s.workflow ? 1 : a.i - b.i))
             .map(({ s }) => s);
           expect(mergeSections(existing, own, workflow)).toEqual(expected);
         },
@@ -256,14 +244,10 @@ describe('mergeSections and readSections, for any list', () => {
             mkdirSync(path.join(dir, `job-summary-${job}`));
             writeFileSync(path.join(dir, `job-summary-${job}`, 'section.md'), `**${job}:** ok`);
           }
-          const order = new Map(
-            jobs.slice(0, ranks.length).map((job, i) => [job, ranks[i]] as const),
-          );
+          const order = new Map(jobs.slice(0, ranks.length).map((job, i) => [job, ranks[i]] as const));
           const rank = (job: string) => order.get(job) ?? Infinity;
           const expected = [...jobs].sort(
-            (a, b) =>
-              (rank(a) === rank(b) ? 0 : rank(a) < rank(b) ? -1 : 1) ||
-              (a < b ? -1 : a > b ? 1 : 0),
+            (a, b) => (rank(a) === rank(b) ? 0 : rank(a) < rank(b) ? -1 : 1) || (a < b ? -1 : a > b ? 1 : 0),
           );
           expect(readSections(dir, order, 'CI', HEAD).map((s) => s.job)).toEqual(expected);
         },
@@ -324,9 +308,7 @@ describe('composeComment', () => {
     const big = Array.from({ length: 40 }, () => line).join('\n');
     const body = composeComment(REPO, HEAD, [sec('A', 'a', big), sec('B', 'b', big)], by);
     expect(body.length).toBeLessThanOrEqual(MAX_CHARS);
-    expect(body).toContain(
-      "…cut here: the comment would be over GitHub's limit of 65,536 characters.",
-    );
+    expect(body).toContain("…cut here: the comment would be over GitHub's limit of 65,536 characters.");
     expect(body).toContain('[the reports site](https://jbhirsh.github.io/BoardGames)');
     const kept = parseSections(body);
     expect(kept.map((s) => s.job)).toEqual(['a', 'b']);
@@ -342,13 +324,10 @@ describe('composeComment', () => {
 
 describe("composeComment at GitHub's limit", () => {
   /** The note a cut comment ends its sections with. */
-  const note = /…cut here[^\n]*/.exec(
-    composeComment(REPO, HEAD, [sec('A', 'a', 'z'.repeat(MAX_CHARS))], by),
-  )?.[0];
+  const note = /…cut here[^\n]*/.exec(composeComment(REPO, HEAD, [sec('A', 'a', 'z'.repeat(MAX_CHARS))], by))?.[0];
   if (!note) throw new Error('no note');
   /** The comment with a small section, then one of `n` characters. */
-  const compose = (n: number) =>
-    composeComment(REPO, HEAD, [sec('A', 'a', 'small'), sec('B', 'b', 'x'.repeat(n))], by);
+  const compose = (n: number) => composeComment(REPO, HEAD, [sec('A', 'a', 'small'), sec('B', 'b', 'x'.repeat(n))], by);
 
   it('keeps a section whole while the note would still fit after it', () => {
     // Every character of the section is one of the comment's.
@@ -390,9 +369,7 @@ describe('statusOf and explain', () => {
 
   it('is a notice when the token may not comment, a warning otherwise', () => {
     expect(explain(httpError(403), '#7')).toMatch(/^::notice::.*#7.*pull-requests: write/);
-    expect(explain(httpError(500), '#7')).toBe(
-      '::warning::job-reports: no comment on #7: gh: Something (HTTP 500)',
-    );
+    expect(explain(httpError(500), '#7')).toBe('::warning::job-reports: no comment on #7: gh: Something (HTTP 500)');
     expect(explain('odd', 'run 9')).toBe('::warning::job-reports: no comment on run 9: odd');
   });
 
@@ -402,13 +379,9 @@ describe('statusOf and explain', () => {
         '::warning::job-reports: no comment on #7: ',
         '',
       );
-    expect(failed('Command failed: gh api', '\n  gh: Not Found (HTTP 404) \n')).toBe(
-      'gh: Not Found (HTTP 404)',
-    );
+    expect(failed('Command failed: gh api', '\n  gh: Not Found (HTTP 404) \n')).toBe('gh: Not Found (HTTP 404)');
     // A blank stderr, or none, leaves the message.
-    expect(failed('Command failed: gh api\n\n   \nconnect ETIMEDOUT', '  \n')).toBe(
-      'connect ETIMEDOUT',
-    );
+    expect(failed('Command failed: gh api\n\n   \nconnect ETIMEDOUT', '  \n')).toBe('connect ETIMEDOUT');
     expect(failed('socket hang up', Buffer.from('bytes'))).toBe('socket hang up');
     // Nothing but the command line: that, as it is.
     expect(failed('Command failed: gh api')).toBe('Command failed: gh api');
@@ -535,9 +508,7 @@ describe('keepComments', () => {
         ci: '**ci:** ❌ 1 of 3 tests failed',
       },
     });
-    expect(keepComments(env, gh.api, gh.download)).toEqual([
-      'Posted the job reports comment on #7.',
-    ]);
+    expect(keepComments(env, gh.api, gh.download)).toEqual(['Posted the job reports comment on #7.']);
     expect(gh.comments).toHaveLength(1);
     expect(parseSections(gh.comments[0].body).map((s) => s.job)).toEqual(['ci', 'lint', 'zeta']);
   });
@@ -546,14 +517,10 @@ describe('keepComments', () => {
     const gh = fakeGitHub({ sections: { ci: '**ci:** ✅' } });
     keepComments(env, gh.api, gh.download);
     const again = fakeGitHub({ comments: gh.comments, sections: { ci: '**ci:** ❌ broke' } });
-    expect(keepComments(env, again.api, again.download)).toEqual([
-      'Updated the job reports comment on #7.',
-    ]);
+    expect(keepComments(env, again.api, again.download)).toEqual(['Updated the job reports comment on #7.']);
     expect(again.comments).toHaveLength(1);
     expect(again.comments[0].body).toContain('**ci:** ❌ broke');
-    expect(
-      again.calls.some((c) => c.startsWith('PATCH repos/jbhirsh/BoardGames/issues/comments/100')),
-    ).toBe(true);
+    expect(again.calls.some((c) => c.startsWith('PATCH repos/jbhirsh/BoardGames/issues/comments/100'))).toBe(true);
     const same = fakeGitHub({ comments: again.comments, sections: { ci: '**ci:** ❌ broke' } });
     expect(keepComments(env, same.api, same.download)).toEqual([
       'The job reports comment on #7 is already up to date.',
@@ -562,22 +529,14 @@ describe('keepComments', () => {
   });
 
   it("keeps the other workflow's sections, labelled when from an earlier commit", () => {
-    const e2e = composeComment(
-      REPO,
-      OLD,
-      [sec('E2E', 'e2e', '**E2E:** ✅', OLD), sec('CI', 'ci', 'old', OLD)],
-      by,
-    );
+    const e2e = composeComment(REPO, OLD, [sec('E2E', 'e2e', '**E2E:** ✅', OLD), sec('CI', 'ci', 'old', OLD)], by);
     const gh = fakeGitHub({
       comments: [{ id: 1, body: e2e }],
       sections: { ci: '**ci:** ✅ new' },
     });
     keepComments(env, gh.api, gh.download);
     const sections = parseSections(gh.comments[0].body);
-    expect(sections).toEqual([
-      sec('CI', 'ci', '**ci:** ✅ new'),
-      sec('E2E', 'e2e', '**E2E:** ✅', OLD),
-    ]);
+    expect(sections).toEqual([sec('CI', 'ci', '**ci:** ✅ new'), sec('E2E', 'e2e', '**E2E:** ✅', OLD)]);
     expect(gh.comments[0].body).toContain('<sub>From an earlier commit, `1a2b3c4`.</sub>');
     expect(gh.comments[0].body).toContain('### Job reports · `69e83c5`');
   });
@@ -588,12 +547,7 @@ describe('keepComments', () => {
       sections: { gamma: 'g', alpha: 'a', beta: 'b', zeta: 'z' },
     });
     keepComments(env, gh.api, gh.download);
-    expect(parseSections(gh.comments[0].body).map((s) => s.job)).toEqual([
-      'zeta',
-      'beta',
-      'alpha',
-      'gamma',
-    ]);
+    expect(parseSections(gh.comments[0].body).map((s) => s.job)).toEqual(['zeta', 'beta', 'alpha', 'gamma']);
   });
 
   it('reads only job-summary artifacts', () => {
@@ -659,9 +613,7 @@ describe('keepComments', () => {
       fail: { 'POST repos/jbhirsh/BoardGames/issues/7/comments': httpError(403) },
     });
     const [line] = keepComments(env, denied.api, denied.download);
-    expect(line).toMatch(
-      /^::notice::job-reports: no comment on #7: the token can't write it \(HTTP 403/,
-    );
+    expect(line).toMatch(/^::notice::job-reports: no comment on #7: the token can't write it \(HTTP 403/);
     const broken = fakeGitHub({
       sections: { ci: 'x' },
       fail: { 'GET repos/jbhirsh/BoardGames/actions/runs/9': httpError(502) },
@@ -673,32 +625,22 @@ describe('keepComments', () => {
 
   it('posts nothing without a pull request, sections or reports', () => {
     const push = fakeGitHub({ listed: [], sections: { ci: 'x' } });
-    expect(keepComments(env, push.api, push.download)).toEqual([
-      'Run 9 has no open pull request, so no comment.',
-    ]);
+    expect(keepComments(env, push.api, push.download)).toEqual(['Run 9 has no open pull request, so no comment.']);
     const old = fakeGitHub({ sections: { ci: '-', e2e: '  \n' } });
-    expect(keepComments(env, old.api, old.download)).toEqual([
-      'Run 9 has no job sections, so no comment.',
-    ]);
+    expect(keepComments(env, old.api, old.download)).toEqual(['Run 9 has no job sections, so no comment.']);
     const none = fakeGitHub();
-    expect(keepComments(env, none.api, none.download)).toEqual([
-      'Run 9 has no job reports, so no comment.',
-    ]);
+    expect(keepComments(env, none.api, none.download)).toEqual(['Run 9 has no job reports, so no comment.']);
     const needed = ['::warning::job-reports: GITHUB_REPOSITORY and RUN_ID are needed to comment.'];
     expect(keepComments({ RUN_ID: 'x' }, none.api, none.download)).toEqual(needed);
     // A run's id is digits, all of it.
     for (const RUN_ID of ['x', 'x9', '9x', '']) {
-      expect(keepComments({ GITHUB_REPOSITORY: REPO, RUN_ID }, none.api, none.download)).toEqual(
-        needed,
-      );
+      expect(keepComments({ GITHUB_REPOSITORY: REPO, RUN_ID }, none.api, none.download)).toEqual(needed);
     }
     expect(keepComments({ RUN_ID: '9' }, none.api, none.download)).toEqual(needed);
     expect(keepComments({ ...env, RUN_ID: '912' }, none.api, none.download)).toEqual([
       'Run 912 has no job reports, so no comment.',
     ]);
-    expect([...push.calls, ...old.calls, ...none.calls].some((c) => /^(PATCH|POST) /.test(c))).toBe(
-      false,
-    );
+    expect([...push.calls, ...old.calls, ...none.calls].some((c) => /^(PATCH|POST) /.test(c))).toBe(false);
   });
 });
 
@@ -729,9 +671,7 @@ describe('main', () => {
     );
     const gh = fakeGitHub();
     main(broken, gh.api, gh.download);
-    expect(log.mock.calls.map((c) => c[0])).toEqual([
-      '::warning::job-reports: no comment on this run: no environment',
-    ]);
+    expect(log.mock.calls.map((c) => c[0])).toEqual(['::warning::job-reports: no comment on this run: no environment']);
     log.mockRestore();
   });
 
@@ -759,16 +699,7 @@ describe('main', () => {
     // One call, and only the download.
     const args = readFileSync(seen, 'utf8').split('\n');
     expect(args.filter((a) => a === '--')).toHaveLength(1);
-    expect(args.slice(0, 8)).toEqual([
-      'run',
-      'download',
-      '9',
-      '--repo',
-      REPO,
-      '--pattern',
-      'job-summary-*',
-      '--dir',
-    ]);
+    expect(args.slice(0, 8)).toEqual(['run', 'download', '9', '--repo', REPO, '--pattern', 'job-summary-*', '--dir']);
     expect(path.basename(args[8])).toMatch(/^job-reports-comment-/);
     expect(args.slice(9)).toEqual(['--', '']);
   });

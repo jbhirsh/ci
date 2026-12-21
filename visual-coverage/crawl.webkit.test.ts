@@ -85,9 +85,7 @@ wire(document.getElementById('box2'), 'list2', 'Partners', 'Bo', (g) => document
 async function serve(pages: Record<string, string>): Promise<{ server: Server; origin: string }> {
   const server = createServer((req, res) => {
     const body = pages[req.url ?? ''];
-    res
-      .writeHead(body === undefined ? 404 : 200, { 'content-type': 'text/html' })
-      .end(body ?? 'no');
+    res.writeHead(body === undefined ? 404 : 200, { 'content-type': 'text/html' }).end(body ?? 'no');
   });
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   return { server, origin: `http://127.0.0.1:${(server.address() as { port: number }).port}` };
@@ -109,9 +107,7 @@ describe.skipIf(!runs)('crawl, in WebKit', () => {
         return;
       }
       const body = SITE[req.url ?? ''];
-      res
-        .writeHead(body === undefined ? 404 : 200, { 'content-type': 'text/html' })
-        .end(body ?? 'no');
+      res.writeHead(body === undefined ? 404 : 200, { 'content-type': 'text/html' }).end(body ?? 'no');
     });
     await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
     origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;

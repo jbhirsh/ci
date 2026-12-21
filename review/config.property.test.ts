@@ -3,11 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { advisorSetting, checkEngine } from './config.ts';
 
 /** Values an app's .github/ci.json might hold for a setting. */
-const value = fc.oneof(
-  fc.string(),
-  fc.constantFrom('sdk', 'action', 'opus', null, undefined),
-  fc.jsonValue(),
-);
+const value = fc.oneof(fc.string(), fc.constantFrom('sdk', 'action', 'opus', null, undefined), fc.jsonValue());
 
 /**
  * What a setting reads as, or the error it throws.
@@ -34,8 +30,7 @@ describe('engine and advisor settings, for any value in .github/ci.json', () => 
     fc.assert(
       fc.property(value, (v) => {
         const out = attempt(() => advisorSetting('review.advisor', v));
-        if (out.ok)
-          expect(out.value === null || /^[a-z0-9][a-z0-9.-]*$/.test(out.value)).toBe(true);
+        if (out.ok) expect(out.value === null || /^[a-z0-9][a-z0-9.-]*$/.test(out.value)).toBe(true);
         else expect(out.message).toContain('"review.advisor"');
       }),
     );

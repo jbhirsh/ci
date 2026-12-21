@@ -179,10 +179,7 @@ describe('loadSettings', () => {
     const root = mkdtempSync(path.join(tmpdir(), 'gif-settings-'));
     expect(loadSettings(root).source).toBe('web');
     mkdirSync(path.join(root, '.github'));
-    writeFileSync(
-      path.join(root, '.github', 'ci.json'),
-      '{"gif": {"source": "ci-videos"}, "mutation": {}}',
-    );
+    writeFileSync(path.join(root, '.github', 'ci.json'), '{"gif": {"source": "ci-videos"}, "mutation": {}}');
     expect(loadSettings(root).source).toBe('ci-videos');
   });
 });

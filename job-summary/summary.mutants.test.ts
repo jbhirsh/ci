@@ -2,14 +2,7 @@
 // system and the real gh give it, what a thrown null or a bare error code
 // reads as, and which runs git and the API are asked about.
 
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  writeFileSync,
-} from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -77,15 +70,11 @@ const options: Io = {
   now: T0 + 300_000,
 };
 const modelOf = (page: string | null): Model =>
-  JSON.parse(
-    (/const data = (.*);<\/script>/s.exec(page ?? '')?.[1] ?? 'null').replace(/\\u003c/g, '<'),
-  );
+  JSON.parse((/const data = (.*);<\/script>/s.exec(page ?? '')?.[1] ?? 'null').replace(/\\u003c/g, '<'));
 
 describe('reportFiles', () => {
   it('trims each pattern before it is globbed', () => {
-    expect(reportFiles('  r/x.xml  ', (p) => (p === 'r/x.xml' ? ['r/x.xml'] : []))).toEqual([
-      'r/x.xml',
-    ]);
+    expect(reportFiles('  r/x.xml  ', (p) => (p === 'r/x.xml' ? ['r/x.xml'] : []))).toEqual(['r/x.xml']);
   });
 });
 
@@ -105,9 +94,7 @@ describe('parseNotes', () => {
 
 describe('parseLoad', () => {
   it('leaves out a row of fewer than three fields', () => {
-    expect(parseLoad(`${T0 / 1000},5\n\n${T0 / 1000 + 1},1,1`, T0, 300)).toEqual([
-      { t: 1, load: 1, busy: 1 },
-    ]);
+    expect(parseLoad(`${T0 / 1000},5\n\n${T0 / 1000 + 1},1,1`, T0, 300)).toEqual([{ t: 1, load: 1, busy: 1 }]);
   });
 
   it('keeps a sample on the very edge of the margin, either side', () => {
@@ -280,8 +267,7 @@ describe('main', () => {
     vi.stubEnv('GITHUB_OUTPUT', path.join(dir, 'output'));
     return dir;
   }
-  const artifact = (dir: string) =>
-    path.join(dir, 'job-summary', 'job-summary-accessibility-audit');
+  const artifact = (dir: string) => path.join(dir, 'job-summary', 'job-summary-accessibility-audit');
 
   it('writes a record alone when there is no report, and no folder when there is neither', async () => {
     const warned = vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -330,9 +316,7 @@ process.stdout.write(JSON.stringify(answer));
     chmodSync(path.join(bin, 'gh'), 0o755);
     process.env.PATH = `${bin}${path.delimiter}${saved.PATH}`;
     await main({ ...env, RUNNER_TEMP: dir }, undefined, options);
-    expect(readFileSync(path.join(artifact(dir), 'record.json'), 'utf8')).toContain(
-      '"seconds":300',
-    );
+    expect(readFileSync(path.join(artifact(dir), 'record.json'), 'utf8')).toContain('"seconds":300');
     expect(readFileSync(path.join(artifact(dir), 'report.html'), 'utf8')).toContain('Audit');
   });
 });

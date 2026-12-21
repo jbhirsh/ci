@@ -39,14 +39,7 @@
 
 import { setOutput } from '../lib/actions.ts';
 import { appRoot } from '../lib/app.ts';
-import {
-  advisorSetting,
-  checkEngine,
-  loadConfig,
-  onlyKnownKeys,
-  readAppFile,
-  stringList,
-} from './config.ts';
+import { advisorSetting, checkEngine, loadConfig, onlyKnownKeys, readAppFile, stringList } from './config.ts';
 import { isMain } from '../lib/entry.ts';
 
 export type ReviewSettings = {

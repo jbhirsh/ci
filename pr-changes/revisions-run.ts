@@ -169,8 +169,7 @@ export function gitHubIo({
       ).map((c) => ({
         sha: c.sha,
         subject: c.commit.message.split('\n')[0],
-        skipped:
-          c.parents.length > 1 || Boolean((c.author ?? c.committer)?.login.endsWith('[bot]')),
+        skipped: c.parents.length > 1 || Boolean((c.author ?? c.committer)?.login.endsWith('[bot]')),
       })),
     timeline: () =>
       pages(api, `repos/${repo}/issues/${number}/timeline`, undefined, () =>
@@ -266,12 +265,7 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
  * @param table the block as it is: empty of rows, with what the author typed in it
  * @param where
  */
-function history(
-  io: Io,
-  body: string,
-  table: Table,
-  { head, before }: { head: string; before: string },
-): Table | null {
+function history(io: Io, body: string, table: Table, { head, before }: { head: string; before: string }): Table | null {
   let events: TimelineEvent[];
   try {
     events = io.timeline();
@@ -356,9 +350,7 @@ function plan(
   const at = found.at;
   if (!at) {
     if (found.starts.length + found.ends.length > 0) {
-      io.log(
-        '::warning::pr-changes: the revisions markers are torn or repeated, so Revisions is left alone',
-      );
+      io.log('::warning::pr-changes: the revisions markers are torn or repeated, so Revisions is left alone');
     }
     return null;
   }
@@ -367,9 +359,7 @@ function plan(
   const table = parseTable(body.slice(at.from + start.length, at.to - end.length), repo);
   const kept = table.rest.length;
   if (kept > 0) {
-    io.log(
-      `::warning::pr-changes: ${kept} line(s) of the Revisions block are no row; they stay below the blocks`,
-    );
+    io.log(`::warning::pr-changes: ${kept} line(s) of the Revisions block are no row; they stay below the blocks`);
   }
   const prev = previousHead(table.rows) ?? before;
   if (prev === null || prev === head) return null;
@@ -387,17 +377,14 @@ function plan(
       return { text: budgeted(first, repo, { heading: !headingBefore(body, at.from) }), at };
     }
   }
-  const opened =
-    table.rows.length === 0 ? { sha: prev, why: goalSentence(renderedLines(body)) } : null;
+  const opened = table.rows.length === 0 ? { sha: prev, why: goalSentence(renderedLines(body)) } : null;
   const byHead = io.compare(prev, head);
   if (byHead?.status === 'identical') return null;
   const how = byHead === null ? 'gone' : byHead.status === 'ahead' ? 'ahead' : 'rewritten';
   const range = rangeNote({ prev, how, dropped: byHead?.behindBy ?? 0 });
-  const text = budgeted(
-    addRevision(table, { head, prev: range.prev, note: range.note, opened }),
-    repo,
-    { heading: !headingBefore(body, at.from) },
-  );
+  const text = budgeted(addRevision(table, { head, prev: range.prev, note: range.note, opened }), repo, {
+    heading: !headingBefore(body, at.from),
+  });
   return { text, at };
 }
 
@@ -421,10 +408,7 @@ function putPair(body: string, at: { from: number; to: number }, text: string) {
  *
  * @returns whether the description was written
  */
-export function revisions(
-  io: Io,
-  { repo, before }: { repo: string; before: string | null },
-): boolean {
+export function revisions(io: Io, { repo, before }: { repo: string; before: string | null }): boolean {
   const pull = io.pull();
   if (
     pull.state !== 'open' ||

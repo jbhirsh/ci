@@ -88,10 +88,7 @@ export function stateOf(pattern: string, name: string) {
  * @param name a basename
  * @param columns
  */
-export function columnOf(
-  name: string,
-  columns: readonly Column[],
-): { label: string; state: string } | null {
+export function columnOf(name: string, columns: readonly Column[]): { label: string; state: string } | null {
   for (const column of columns) {
     for (const pattern of column.file) {
       const state = stateOf(pattern, name);
@@ -130,9 +127,7 @@ export function pairBaselines(
   /** @param cells in the columns' order */
   const cellsOf = (cells: { label: string; change: Changed }[]) =>
     Object.fromEntries(
-      columns
-        .flatMap((c) => cells.filter((cell) => cell.label === c.label))
-        .map((cell) => [cell.label, cell.change]),
+      columns.flatMap((c) => cells.filter((cell) => cell.label === c.label)).map((cell) => [cell.label, cell.change]),
     );
   const rows: Row[] = [];
   for (const [state, cells] of byState) {
@@ -169,11 +164,7 @@ export function parseColumns(value: unknown, key: string): Column[] | undefined 
     const unknown = Object.keys(c).filter((k) => !['label', 'file', 'width'].includes(k));
     if (unknown.length > 0) fail(`has an unknown key: ${unknown.join(', ')}`);
     // A label heads a Markdown table's column.
-    if (
-      typeof c.label !== 'string' ||
-      !/^[^|\n\r<>`]+$/.test(c.label) ||
-      c.label.trim() !== c.label
-    ) {
+    if (typeof c.label !== 'string' || !/^[^|\n\r<>`]+$/.test(c.label) || c.label.trim() !== c.label) {
       fail('labels must be text, with no | < > ` or line break');
     }
     const label = c.label as string;

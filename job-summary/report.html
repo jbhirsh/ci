@@ -1519,15 +1519,12 @@
           </div>
           <div class="mswitch" role="tablist" aria-label="Which request">
             <button type="button" role="tab" data-mode="warm" aria-selected="true">Warm</button
-            ><button type="button" role="tab" data-mode="cold" aria-selected="false">
-              Cold start
-            </button>
+            ><button type="button" role="tab" data-mode="cold" aria-selected="false">Cold start</button>
           </div>
         </div>
         <div class="kinds" aria-hidden="true">
-          <span><i class="k-net"></i>Network &amp; Vercel</span
-          ><span><i class="k-cold"></i>Starting up</span><span><i class="k-server"></i>Server</span
-          ><span><i class="k-field"></i>GraphQL fields</span
+          <span><i class="k-net"></i>Network &amp; Vercel</span><span><i class="k-cold"></i>Starting up</span
+          ><span><i class="k-server"></i>Server</span><span><i class="k-field"></i>GraphQL fields</span
           ><span><i class="k-slow"></i>Slower than usual</span>
         </div>
         <div class="lanes" id="measures"></div>
@@ -1548,12 +1545,7 @@
       <section class="card" id="tests-card">
         <h2 id="tests-title">Tests</h2>
         <div class="toolbar">
-          <input
-            id="q"
-            type="search"
-            placeholder="Filter by name, file or describe block"
-            aria-label="Filter tests"
-          />
+          <input id="q" type="search" placeholder="Filter by name, file or describe block" aria-label="Filter tests" />
           <span id="chips" class="toolbar"></span>
           <button type="button" class="link-btn" id="expand">Expand all</button>
           <button type="button" class="link-btn" id="collapse">Collapse all</button>
@@ -1573,11 +1565,8 @@
           <h2>CPU over the job</h2>
           <div class="legend">
             <span><i style="background: var(--bad)"></i>CPU busy</span
-            ><span id="settle-key"
-              ><i style="border: 1px dashed var(--fg)"></i>the settle wait's limit</span
-            ><span
-              ><i style="background: var(--soft); border: 1px solid var(--line)"></i>a step</span
-            >
+            ><span id="settle-key"><i style="border: 1px dashed var(--fg)"></i>the settle wait's limit</span
+            ><span><i style="background: var(--soft); border: 1px solid var(--line)"></i>a step</span>
           </div>
           <div class="chart" id="load"></div>
           <div class="stepkey" id="stepkey"></div>
@@ -1616,18 +1605,11 @@
         const ms = Date.now() - Date.parse(iso);
         if (!Number.isFinite(ms)) return '';
         const m = Math.max(0, Math.round(ms / 60000));
-        return m < 60
-          ? `${m}m ago`
-          : m < 2880
-            ? `${Math.round(m / 60)}h ago`
-            : `${Math.round(m / 1440)}d ago`;
+        return m < 60 ? `${m}m ago` : m < 2880 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`;
       };
       const $ = (id) => document.getElementById(id);
       const esc = (s) =>
-        String(s).replace(
-          /[&<>"]/g,
-          (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c],
-        );
+        String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
       const short = (sha) => String(sha).slice(0, 7);
 
       // A small highlighter for test code (JavaScript, TypeScript) and Maestro
@@ -1723,10 +1705,8 @@
           h = tip.offsetHeight;
         const px = e.clientX ?? 0,
           py = e.clientY ?? 0;
-        tip.style.left =
-          (px + 14 + w <= innerWidth - 8 ? px + 14 : Math.max(8, px - 14 - w)) + 'px';
-        tip.style.top =
-          (py + 14 + h <= innerHeight - 8 ? py + 14 : Math.max(8, py - 14 - h)) + 'px';
+        tip.style.left = (px + 14 + w <= innerWidth - 8 ? px + 14 : Math.max(8, px - 14 - w)) + 'px';
+        tip.style.top = (py + 14 + h <= innerHeight - 8 ? py + 14 : Math.max(8, py - 14 - h)) + 'px';
       }
       function hideTip() {
         tip.hidden = true;
@@ -1756,19 +1736,13 @@
       };
       // The groups (folder, file, describe block) holding a failed test.
       const failedGroups = () =>
-        groups.failed.flatMap((t) => [
-          t.folder,
-          t.folder + t.file,
-          t.folder + t.file + ' › ' + t.block,
-        ]);
+        groups.failed.flatMap((t) => [t.folder, t.folder + t.file, t.folder + t.file + ' › ' + t.block]);
       const state = {
         sort: { key: null, dir: 1 },
         filter: 'all',
         q: '',
         open: new Set(failedGroups()),
-        code: new Set(
-          tests.map((t, i) => (t.result === 'failed' && t.code ? i : -1)).filter((i) => i >= 0),
-        ),
+        code: new Set(tests.map((t, i) => (t.result === 'failed' && t.code ? i : -1)).filter((i) => i >= 0)),
       };
 
       // Redraws the charts at their card's new width (render sets it).
@@ -1798,14 +1772,10 @@
           facts.push(
             `<span>Usual <b>${fmt(data.usual)}</b> <span class="${vs >= 5 ? 'slow' : ''}">${vs >= 5 ? `${vs}% slower` : vs <= -5 ? `${-vs}% faster` : 'about the same'}</span></span>`,
           );
-        } else
-          facts.push('<span>No usual time yet: three earlier runs that passed make one</span>');
+        } else facts.push('<span>No usual time yet: three earlier runs that passed make one</span>');
         facts.push(`<span>Steps <b>${steps.length}</b></span>`);
         if (data.tests) facts.push(`<span>${Nouns} <b>${tests.length}</b></span>`);
-        if (N)
-          facts.push(
-            `<span>Compared with the last ${N} runs on this branch and the default branch</span>`,
-          );
+        if (N) facts.push(`<span>Compared with the last ${N} runs on this branch and the default branch</span>`);
         $('facts').innerHTML = facts.join('');
         $('problem-card').hidden = !data.problem;
         $('problem').textContent = data.problem;
@@ -1816,9 +1786,7 @@
         const goStep = (st) => `tabindex="0" role="link" data-go="step:${st.i}"`;
         const go = '<span class="go">Show ↓</span>';
         const where = (t) =>
-          t.file
-            ? `<span class="muted"> · ${esc(t.folder + t.file)}${t.block ? ` › ${esc(t.block)}` : ''}</span>`
-            : '';
+          t.file ? `<span class="muted"> · ${esc(t.folder + t.file)}${t.block ? ` › ${esc(t.block)}` : ''}</span>` : '';
         groups.failed.forEach((t) =>
           att.push(
             `<li ${goTest(t)}><span class="tag bad">Failed</span><span>${esc(t.title)}${where(t)} after ${fmt(t.seconds)}${go}${t.message ? message('msg', `a${tests.indexOf(t)}`, t.message, /\.ya?ml$/.test(t.path)) : ''}</span></li>`,
@@ -1826,9 +1794,7 @@
         );
         if (!groups.failed.length)
           failedSteps.forEach((s) =>
-            att.push(
-              `<li ${goStep(s)}><span class="tag bad">Failed step</span><span>${esc(s.name)}${go}</span></li>`,
-            ),
+            att.push(`<li ${goStep(s)}><span class="tag bad">Failed step</span><span>${esc(s.name)}${go}</span></li>`),
           );
         groups.rerun.forEach((t) =>
           att.push(
@@ -1878,11 +1844,7 @@
         if (data.measurements) drawMeasures();
 
         $('steps-card').hidden = !steps.length;
-        if (steps.length)
-          drawSteps(
-            steps,
-            data.seconds || steps.reduce((n, s) => Math.max(n, s.start + s.seconds), 0),
-          );
+        if (steps.length) drawSteps(steps, data.seconds || steps.reduce((n, s) => Math.max(n, s.start + s.seconds), 0));
         $('tests-card').hidden = !data.tests;
         if (data.tests) drawTests();
         $('history-card').hidden = !N;
@@ -1891,17 +1853,14 @@
         const load = data.load ?? [];
         $('notes-card').hidden = !notes.length && !load.length;
         $('notes').hidden = !notes.length;
-        $('notes').innerHTML = notes
-          .map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`)
-          .join('');
+        $('notes').innerHTML = notes.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
         $('load-wrap').hidden = !load.length;
         if (load.length) drawLoad(steps, load);
         redrawCharts = () => {
           if (N) drawHistory();
           if (load.length) drawLoad(steps, load);
         };
-        $('foot').textContent =
-          `Written by jbhirsh/ci's job-summary${data.run ? ` for run #${data.run.number}` : ''}.`;
+        $('foot').textContent = `Written by jbhirsh/ci's job-summary${data.run ? ` for run #${data.run.number}` : ''}.`;
       }
 
       const NS = 'http://www.w3.org/2000/svg';
@@ -1916,10 +1875,7 @@
         // Whole minutes once the ticks are over a minute apart, whole hours
         // past that: always about six ticks, however long the span.
         if (raw > 45)
-          return (
-            [60, 120, 180, 300, 600, 900, 1800, 3600].find((s) => s >= raw) ??
-            Math.ceil(raw / 3600) * 3600
-          );
+          return [60, 120, 180, 300, 600, 900, 1800, 3600].find((s) => s >= raw) ?? Math.ceil(raw / 3600) * 3600;
         const p = 10 ** Math.floor(Math.log10(raw));
         return [1, 2, 5, 10].map((m) => m * p).find((s) => s >= raw);
       }
@@ -1932,9 +1888,7 @@
             ...(data.run ?? { number: 0, sha: '', branch: '', when: '' }),
             seconds: data.seconds,
             conclusion:
-              groups.failed.length || data.steps.some((s) => s.conclusion === 'failure')
-                ? 'failure'
-                : 'success',
+              groups.failed.length || data.steps.some((s) => s.conclusion === 'failure') ? 'failure' : 'success',
             self: true,
           },
         ];
@@ -1958,8 +1912,7 @@
         const step = niceStep(max);
         for (let t = 0; t <= max; t += step) {
           svgEl('line', { x1: left, x2: W - 90, y1: y(t), y2: y(t) }, g);
-          svgEl('text', { x: left - 8, y: y(t) + 4, 'text-anchor': 'end' }, ax).textContent =
-            tick(t);
+          svgEl('text', { x: left - 8, y: y(t) + 4, 'text-anchor': 'end' }, ax).textContent = tick(t);
         }
         const bw = (W - left - 100) / runs.length;
         runs.forEach((r, i) => {
@@ -1989,11 +1942,8 @@
             },
             link,
           );
-          svgEl(
-            'text',
-            { x: bx + bw * 0.32, y: H - 14, 'text-anchor': 'middle', class: 'axis' },
-            ax,
-          ).textContent = r.self ? 'this' : `#${r.number}`;
+          svgEl('text', { x: bx + bw * 0.32, y: H - 14, 'text-anchor': 'middle', class: 'axis' }, ax).textContent =
+            r.self ? 'this' : `#${r.number}`;
           if (H - bottom - y(r.seconds) > 22)
             svgEl(
               'text',
@@ -2008,23 +1958,11 @@
           );
         });
         if (data.usual) {
-          svgEl(
-            'line',
-            { class: 'usual', x1: left, x2: W - 90, y1: y(data.usual), y2: y(data.usual) },
-            svg,
-          );
-          const label = svgEl(
-            'text',
-            { x: W - 84, y: y(data.usual) - 2, class: 'axis', tabindex: 0 },
-            svg,
-          );
+          svgEl('line', { class: 'usual', x1: left, x2: W - 90, y1: y(data.usual), y2: y(data.usual) }, svg);
+          const label = svgEl('text', { x: W - 84, y: y(data.usual) - 2, class: 'axis', tabindex: 0 }, svg);
           svgEl('tspan', { x: W - 84 }, label).textContent = 'usual';
           svgEl('tspan', { x: W - 84, dy: 14 }, label).textContent = fmt(data.usual);
-          bindTip(
-            label,
-            () =>
-              `<b>Usual: ${fmt(data.usual)}</b><br>The middle time of the earlier runs that passed`,
-          );
+          bindTip(label, () => `<b>Usual: ${fmt(data.usual)}</b><br>The middle time of the earlier runs that passed`);
         }
         $('history').replaceChildren(svg);
       }
@@ -2082,11 +2020,7 @@
               svg,
             );
             svgEl('circle', { cx: x(st.start) + 12, cy: top - 12, r: 9 }, badge);
-            svgEl(
-              'text',
-              { x: x(st.start) + 12, y: top - 8, 'text-anchor': 'middle' },
-              badge,
-            ).textContent = st.i;
+            svgEl('text', { x: x(st.start) + 12, y: top - 8, 'text-anchor': 'middle' }, badge).textContent = st.i;
             bindTip(
               badge,
               () =>
@@ -2099,10 +2033,7 @@
             keyed.push(st);
           });
         $('stepkey').innerHTML = keyed
-          .map(
-            (st) =>
-              `<button type="button" data-step="${st.i}"><b>${st.i}</b> ${esc(st.name)}</button>`,
-          )
+          .map((st) => `<button type="button" data-step="${st.i}"><b>${st.i}</b> ${esc(st.name)}</button>`)
           .join('');
         $('stepkey')
           .querySelectorAll('button')
@@ -2111,24 +2042,15 @@
           ax = svgEl('g', { class: 'axis' }, svg);
         for (let v = 0; v <= 100; v += 25) {
           svgEl('line', { x1: left, x2: W - right, y1: yi(v), y2: yi(v) }, g);
-          svgEl('text', { x: left - 6, y: yi(v) + 4, 'text-anchor': 'end' }, ax).textContent =
-            `${v}%`;
+          svgEl('text', { x: left - 6, y: yi(v) + 4, 'text-anchor': 'end' }, ax).textContent = `${v}%`;
         }
         const step = niceStep(total);
         for (let t = 0; t <= total; t += step)
           svgEl('text', { x: x(t), y: H - 8, 'text-anchor': 'middle' }, ax).textContent = tick(t);
-        svgEl(
-          'polyline',
-          { class: 'loadline', points: samples.map((p) => `${x(p.t)},${yi(p.busy)}`).join(' ') },
-          svg,
-        );
+        svgEl('polyline', { class: 'loadline', points: samples.map((p) => `${x(p.t)},${yi(p.busy)}`).join(' ') }, svg);
         $('settle-key').hidden = data.settle == null;
         if (data.settle != null) {
-          svgEl(
-            'line',
-            { class: 'usual', x1: left, x2: W - right, y1: yi(data.settle), y2: yi(data.settle) },
-            svg,
-          );
+          svgEl('line', { class: 'usual', x1: left, x2: W - right, y1: yi(data.settle), y2: yi(data.settle) }, svg);
           svgEl(
             'text',
             {
@@ -2237,9 +2159,7 @@
           .map((s) => {
             const cls = s.conclusion === 'failure' ? 'bad' : s.slower ? 'slow' : '';
             const was =
-              s.slower && s.usual
-                ? `<i class="was" style="left:${at(s.start)}%;width:${at(s.usual)}%"></i>`
-                : '';
+              s.slower && s.usual ? `<i class="was" style="left:${at(s.start)}%;width:${at(s.usual)}%"></i>` : '';
             const change = s.usual
               ? `${Math.round(s.change * 100) >= 0 ? '+' : ''}${Math.round(s.change * 100)}%`
               : '–';
@@ -2297,16 +2217,12 @@
           'From the browser sending the request to the last byte of its answer (Resource Timing). Most of what isn’t the server is the network and Vercel’s routing.',
         loaded:
           'Loading the function’s code, before the handler first ran. Only a cold start has it, and nothing in the server’s own time can make it shorter.',
-        total:
-          'The handler’s own time, from the request reaching it until its answer’s headers went out.',
+        total: 'The handler’s own time, from the request reaching it until its answer’s headers went out.',
         deps: 'Building the API’s services, once per instance.',
-        'db-open':
-          'Opening and checking the database, once per instance, inside the first field that reads it.',
+        'db-open': 'Opening and checking the database, once per instance, inside the first field that reads it.',
       };
       // Warm, unless no request ran warm.
-      let mmode = (data.measurements?.ops ?? []).some((op) => op.nodes.some((n) => n.warm))
-        ? 'warm'
-        : 'cold';
+      let mmode = (data.measurements?.ops ?? []).some((op) => op.nodes.some((n) => n.warm)) ? 'warm' : 'cold';
       const mopen = new Set();
       let msel = null;
       const mkey = (op, n) => JSON.stringify([op.name, n.key]);
@@ -2330,9 +2246,7 @@
         if (!v || v.usual == null) return { cls: '', text: 'no usual yet' };
         // A part that took no time on main has no ratio: say how much more.
         if (v.usual === 0)
-          return v.ms === 0
-            ? { cls: '', text: '≈ usual' }
-            : { cls: v.slower ? 'slow' : '', text: `+${mms(v.ms)}` };
+          return v.ms === 0 ? { cls: '', text: '≈ usual' } : { cls: v.slower ? 'slow' : '', text: `+${mms(v.ms)}` };
         const r = v.ms / v.usual;
         if (v.slower)
           return {
@@ -2404,8 +2318,7 @@
         const past = v.past.map((p, i) => (p == null || l.past[i] == null ? null : p + l.past[i]));
         const got = past.filter((p) => p != null).sort((a, b) => a - b);
         const mid = Math.floor(got.length / 2);
-        const usual =
-          got.length < 3 ? null : got.length % 2 ? got[mid] : (got[mid - 1] + got[mid]) / 2;
+        const usual = got.length < 3 ? null : got.length % 2 ? got[mid] : (got[mid - 1] + got[mid]) / 2;
         return { ...v, ms: v.ms + l.ms, past, usual, slower: v.slower || l.slower };
       }
       // The span a lane's bars are drawn on: its browser's time, or, without
@@ -2503,22 +2416,15 @@
             : ['Started at', `${mms(v.start)} in`, ''],
         ];
         return `<div class="detail">${what ? `<p class="what">${what}</p>` : ''}<div class="stats">${stats
-          .map(
-            ([k, val, c]) =>
-              `<div class="stat ${c}"><small>${esc(k)}</small><b>${esc(val)}</b></div>`,
-          )
-          .join(
-            '',
-          )}</div><div class="hist">${mhist(v)}</div>${v.raw ? `<pre>${esc(v.raw)}</pre>` : ''}</div>`;
+          .map(([k, val, c]) => `<div class="stat ${c}"><small>${esc(k)}</small><b>${esc(val)}</b></div>`)
+          .join('')}</div><div class="hist">${mhist(v)}</div>${v.raw ? `<pre>${esc(v.raw)}</pre>` : ''}</div>`;
       }
       function mrows(op, nodes, from, to, base) {
         return nodes
           .map((n) => {
             const v = mat(n);
             const key = mkey(op, n);
-            const k = measures.findIndex(
-              (m) => m.op === op.name && m.key === n.key && m.start === mmode,
-            );
+            const k = measures.findIndex((m) => m.op === op.name && m.key === n.key && m.start === mmode);
             const name =
               n.kind === 'field'
                 ? `<span class="lbl">${esc(n.label)}</span>${v.calls > 1 ? `<span class="x">×${v.calls}</span>` : ''}`
@@ -2618,11 +2524,7 @@
       // one per run, oldest first, this run last; each opens its run.
       function spark(s) {
         // As many earlier times as there are earlier runs, this run's last.
-        const all = [
-          ...s.past.slice(0, N),
-          ...Array(Math.max(0, N - s.past.length)).fill(null),
-          s.seconds,
-        ];
+        const all = [...s.past.slice(0, N), ...Array(Math.max(0, N - s.past.length)).fill(null), s.seconds];
         const vals = all.filter((v) => v != null);
         const max = Math.max(...vals, 0.001);
         return `<span class="minibars" data-spark="${s.i - 1}">${all
@@ -2668,9 +2570,7 @@
         $('tests-title').innerHTML =
           `${Nouns} <small>${tests.length} ${nouns} · ${g.failed.length} failed · ${g.slower.length} slower · ${g.flaky.length} flaky · ${tree ? 'by folder, file and describe block, ' : ''}slowest first</small>`;
         const q = state.q.trim().toLowerCase();
-        const pool = (
-          state.filter === 'all' ? tests : filters.find((f) => f[0] === state.filter)[2]
-        ).filter(
+        const pool = (state.filter === 'all' ? tests : filters.find((f) => f[0] === state.filter)[2]).filter(
           (t) => !q || `${t.folder}${t.file} ${t.block} ${t.title}`.toLowerCase().includes(q),
         );
         const html = [
@@ -2678,8 +2578,7 @@
         ];
         if (!pool.length) html.push(`<div class="empty">No ${nouns} match.</div>`);
         const sum = (l) => l.reduce((n, t) => n + t.seconds, 0);
-        const usum = (l) =>
-          l.every((t) => t.usual != null) ? l.reduce((n, t) => n + t.usual, 0) : null;
+        const usum = (l) => (l.every((t) => t.usual != null) ? l.reduce((n, t) => n + t.usual, 0) : null);
         const groupBy = (l, k) => {
           const m = new Map();
           l.forEach((t) => {
@@ -2704,11 +2603,7 @@
                 : t.result === 'skipped'
                   ? ['skip', '–']
                   : ['ok', '✓'];
-          const dots = [
-            ...t.hist.slice(0, N),
-            ...Array(Math.max(0, N - t.hist.length)).fill(''),
-            t.result,
-          ]
+          const dots = [...t.hist.slice(0, N), ...Array(Math.max(0, N - t.hist.length)).fill(''), t.result]
             .map((h, i) => {
               const cls = `${h === 'failed' ? 'bad' : h === 'passed on re-run' ? 'rerun' : h === '' || h === 'skipped' ? 'none' : ''} ${i === N ? 'this' : ''} ${t.edited.includes(i) ? 'changed' : ''}`;
               const href = i === N ? (data.run?.url ?? '#') : data.runs[i].url;
@@ -2814,15 +2709,12 @@
       // element, and focus would otherwise fall back to the page.
       function keepFocus(draw) {
         const a = document.activeElement;
-        const key = ['data-id', 'data-msg', 'data-code', 'data-go', 'data-op', 'data-sel'].find(
-          (k) => a?.hasAttribute(k),
+        const key = ['data-id', 'data-msg', 'data-code', 'data-go', 'data-op', 'data-sel'].find((k) =>
+          a?.hasAttribute(k),
         );
         const value = key ? a.getAttribute(key) : null;
         draw();
-        if (key)
-          [...document.querySelectorAll(`[${key}]`)]
-            .find((e) => e.getAttribute(key) === value)
-            ?.focus();
+        if (key) [...document.querySelectorAll(`[${key}]`)].find((e) => e.getAttribute(key) === value)?.focus();
       }
 
       // Scrolls to a place on the page and lights it up for a moment.
@@ -2849,9 +2741,7 @@
           $('q').value = '';
         }
         if (!state.open.has('*'))
-          [t.folder, t.folder + t.file, t.folder + t.file + ' › ' + t.block].forEach((id) =>
-            state.open.add(id),
-          );
+          [t.folder, t.folder + t.file, t.folder + t.file + ' › ' + t.block].forEach((id) => state.open.add(id));
         drawTests();
         reveal(document.querySelector(`#tree [data-ti="${ti}"]`));
       }

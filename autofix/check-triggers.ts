@@ -72,9 +72,7 @@ function strings(value: unknown): string[] {
 export function describeWorkflow(file: string, doc: unknown): Workflow {
   const workflow = isObject(doc) ? doc : {};
   const name =
-    typeof workflow.name === 'string' && workflow.name.trim() !== ''
-      ? workflow.name
-      : `.github/workflows/${file}`;
+    typeof workflow.name === 'string' && workflow.name.trim() !== '' ? workflow.name : `.github/workflows/${file}`;
   const on = workflow.on ?? workflow.true;
   const events = isObject(on) ? Object.keys(on) : strings(on);
   const run = isObject(on) && isObject(on.workflow_run) ? on.workflow_run : undefined;
@@ -91,9 +89,7 @@ export function describeWorkflow(file: string, doc: unknown): Workflow {
 export function triggerProblems(workflows: Workflow[], exempt: Record<string, string>): string[] {
   const stub = workflows.find((w) => w.file === STUB);
   if (!stub || !stub.workflowRun || stub.workflowRun.length === 0) {
-    return [
-      `.github/workflows/${STUB} must list the workflows that wake it under on.workflow_run.workflows`,
-    ];
+    return [`.github/workflows/${STUB} must list the workflows that wake it under on.workflow_run.workflows`];
   }
   const listed = new Set(stub.workflowRun);
   const names = new Set(workflows.map((w) => w.name));
@@ -102,8 +98,7 @@ export function triggerProblems(workflows: Workflow[], exempt: Record<string, st
     if (!names.has(name)) problems.push(`${STUB} lists "${name}", which no workflow is named`);
   }
   for (const name of Object.keys(exempt)) {
-    if (!names.has(name))
-      problems.push(`autofix.exempt names "${name}", which no workflow is named`);
+    if (!names.has(name)) problems.push(`autofix.exempt names "${name}", which no workflow is named`);
     if (listed.has(name)) problems.push(`"${name}" is both in ${STUB}'s list and exempt`);
   }
   for (const w of workflows) {
@@ -139,8 +134,7 @@ export async function checkTriggers(
   root: string,
   { parse, ref }: { parse?: (text: string) => unknown; ref?: string } = {},
 ): Promise<{ workflows: Workflow[]; problems: string[] }> {
-  const read =
-    parse ?? ((await importFromApp('yaml', root)) as { parse: (text: string) => unknown }).parse;
+  const read = parse ?? ((await importFromApp('yaml', root)) as { parse: (text: string) => unknown }).parse;
   const dir = path.join(root, '.github', 'workflows');
   const workflows = readdirSync(dir)
     .filter((file) => /\.ya?ml$/.test(file))
@@ -156,8 +150,6 @@ if (isMain(import.meta.url)) {
   for (const problem of problems) console.log(`::error::${problem}`);
   if (problems.length > 0) process.exit(1);
   const stub = workflows.find((w) => w.file === STUB);
-  console.log(
-    `autofix triggers: ${stub?.workflowRun?.join(', ')} (every pull-request workflow listed or exempt)`,
-  );
+  console.log(`autofix triggers: ${stub?.workflowRun?.join(', ')} (every pull-request workflow listed or exempt)`);
 }
 /* c8 ignore stop */

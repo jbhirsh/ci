@@ -101,15 +101,13 @@ describe('parseOptions', () => {
       fixtures: true,
       production: 'https://x.app',
     });
-    expect(
-      parseOptions(['a.ts', '--production', 'https://y.app'], { settings, appOptions }).app,
-    ).toEqual({
+    expect(parseOptions(['a.ts', '--production', 'https://y.app'], { settings, appOptions }).app).toEqual({
       fixtures: undefined,
       production: 'https://y.app',
     });
-    expect(() =>
-      parseOptions(['a.ts'], { settings, appOptions: { dir: { type: 'string' } } }),
-    ).toThrow("the setup module's --dir clashes with the recorder's own");
+    expect(() => parseOptions(['a.ts'], { settings, appOptions: { dir: { type: 'string' } } })).toThrow(
+      "the setup module's --dir clashes with the recorder's own",
+    );
   });
 
   it.each([
@@ -188,24 +186,15 @@ describe('parseOptions, on names that only look right', () => {
     expect(parseOptions(['a.ts', '--dir', 'v1..'], { settings }).dir).toBe('v1..');
     expect(parseOptions(['a.ts', '--dir', '.hidden'], { settings }).dir).toBe('.hidden');
     expect(parseOptions(['a.ts', '--dir', '..a'], { settings }).dir).toBe('..a');
-    expect(() => parseOptions(['a.ts', '--dir', '...'], { settings })).toThrow(
-      '--dir is one folder name',
-    );
+    expect(() => parseOptions(['a.ts', '--dir', '...'], { settings })).toThrow('--dir is one folder name');
   });
 
-  it.each([['a b/c'], ['a/b c'], ['a/b/c'], ['a/'], ['/b'], ['x y/z']])(
-    'turns away --repo %j',
-    (repo) => {
-      expect(() => parseOptions(['a.ts', '--repo', repo], { settings })).toThrow(
-        '--repo must be owner/name',
-      );
-    },
-  );
+  it.each([['a b/c'], ['a/b c'], ['a/b/c'], ['a/'], ['/b'], ['x y/z']])('turns away --repo %j', (repo) => {
+    expect(() => parseOptions(['a.ts', '--repo', repo], { settings })).toThrow('--repo must be owner/name');
+  });
 
   it('takes --repo as owner/name with dots and dashes', () => {
-    expect(parseOptions(['a.ts', '--repo', 'o-w.n/na_me.x'], { settings }).repo).toBe(
-      'o-w.n/na_me.x',
-    );
+    expect(parseOptions(['a.ts', '--repo', 'o-w.n/na_me.x'], { settings }).repo).toBe('o-w.n/na_me.x');
   });
 });
 

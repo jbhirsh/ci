@@ -296,10 +296,7 @@ describe.skipIf(!runs)('drive, in WebKit, with coldFirst', () => {
     expect(outcome.problems).toEqual([]);
     expect(arrived.slice(0, 2)).toEqual(['/api/graphql', '/api/other']);
     expect(cold).toEqual(['games total', 'games browser']);
-    expect(outcome.notes).toEqual([
-      'cold carried by: games',
-      "1 held until games's wait ended, left out",
-    ]);
+    expect(outcome.notes).toEqual(['cold carried by: games', "1 held until games's wait ended, left out"]);
     expect(outcome.measurements.filter((m) => m.start === 'warm').map((m) => m.name)).toEqual([
       'games',
       'games',
@@ -319,10 +316,7 @@ describe.skipIf(!runs)('drive, in WebKit, with coldFirst', () => {
   it('leaves out a held request even when it comes back cold', async () => {
     const { outcome, cold } = await probe(true, 'each');
     expect(outcome.problems).toEqual([]);
-    expect(outcome.notes).toEqual([
-      'cold carried by: games, other',
-      "1 held until games's wait ended, left out",
-    ]);
+    expect(outcome.notes).toEqual(['cold carried by: games, other', "1 held until games's wait ended, left out"]);
     expect(cold).toEqual(['games total', 'games browser']);
   });
 });

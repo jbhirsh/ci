@@ -1,14 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  blockers,
-  changesFor,
-  commitMessage,
-  holds,
-  lineDiff,
-  PR_TITLE,
-  prBody,
-  report,
-} from './plan.ts';
+import { blockers, changesFor, commitMessage, holds, lineDiff, PR_TITLE, prBody, report } from './plan.ts';
 import type { Change } from './plan.ts';
 
 const SHA = 'abcdef0123456789abcdef0123456789abcdef01';
@@ -71,9 +62,7 @@ describe('blockers, when GitHub blocks with nothing named', () => {
     expect(blockers({ ...base, statuses })).toEqual([
       "GitHub says it is blocked with every required check passed and no review thread open: look at its merge box; main's rules are unknown",
     ]);
-    expect(blockers({ ...base, statuses, ruleTypes: ['a', 'b'] })[0]).toMatch(
-      /main's rules are a, b$/,
-    );
+    expect(blockers({ ...base, statuses, ruleTypes: ['a', 'b'] })[0]).toMatch(/main's rules are a, b$/);
     expect(blockers({ ...base, statuses, ruleTypes: [] })[0]).toMatch(/main's rules are unknown$/);
   });
 
@@ -101,15 +90,9 @@ describe('lineDiff', () => {
   });
 
   it('works out a difference of exactly 4 million cells, and gives up past it', () => {
-    const exact = lineDiff(
-      ['p', ...lines(1998), 'q'].join('\n'),
-      ['r', ...lines(1998), 's'].join('\n'),
-    );
+    const exact = lineDiff(['p', ...lines(1998), 'q'].join('\n'), ['r', ...lines(1998), 's'].join('\n'));
     expect(exact).toEqual({ removed: ['p', 'q'], added: ['r', 's'] });
-    const over = lineDiff(
-      ['p', ...lines(1999), 'q'].join('\n'),
-      ['r', ...lines(1998), 's'].join('\n'),
-    );
+    const over = lineDiff(['p', ...lines(1999), 'q'].join('\n'), ['r', ...lines(1998), 's'].join('\n'));
     expect(over.removed).toHaveLength(2001);
     expect(over.added).toHaveLength(2000);
   });

@@ -54,15 +54,7 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import {
-  gitIn,
-  gifNames,
-  markdownTable,
-  publishFiles,
-  rawUrl,
-  repoFromRemote,
-  sizeNote,
-} from './publish.ts';
+import { gitIn, gifNames, markdownTable, publishFiles, rawUrl, repoFromRemote, sizeNote } from './publish.ts';
 import {
   activeWindow,
   cutFilter,
@@ -89,10 +81,9 @@ export const timing = {
 
 /** A bold font for the side-by-side labels, where one is found. */
 const FONT =
-  [
-    '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
-    '/System/Library/Fonts/Supplemental/Arial Bold.ttf',
-  ].find((file) => existsSync(file)) ?? null;
+  ['/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', '/System/Library/Fonts/Supplemental/Arial Bold.ttf'].find(
+    (file) => existsSync(file),
+  ) ?? null;
 
 const log = (line: string) => process.stderr.write(`${line}\n`);
 
@@ -119,10 +110,7 @@ export type VideoOptions = {
  * Reads the command line, with the width and frame rate from the settings
  * unless given.
  */
-export function parseVideoArgs(
-  argv: readonly string[],
-  defaults: { width: number; fps: number },
-): VideoOptions {
+export function parseVideoArgs(argv: readonly string[], defaults: { width: number; fps: number }): VideoOptions {
   const options: VideoOptions = {
     pr: NaN,
     repo: undefined,
@@ -133,8 +121,7 @@ export function parseVideoArgs(
   };
   const number = (flag: string, value: string | undefined) => {
     const n = Number(value);
-    if (!value || !Number.isInteger(n) || n <= 0)
-      throw new Error(`${flag} needs a whole number above 0`);
+    if (!value || !Number.isInteger(n) || n <= 0) throw new Error(`${flag} needs a whole number above 0`);
     return n;
   };
   for (let i = 0; i < argv.length; i += 1) {
@@ -181,9 +168,7 @@ export function run(
   const result = spawnSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   const out = { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
   if (out.status !== 0 && !allowFail) {
-    throw new Error(
-      `${cmd} ${args.slice(0, 4).join(' ')} failed: ${(out.stderr || out.stdout).slice(0, 500)}`,
-    );
+    throw new Error(`${cmd} ${args.slice(0, 4).join(' ')} failed: ${(out.stderr || out.stdout).slice(0, 500)}`);
   }
   return out;
 }
@@ -191,8 +176,7 @@ export function run(
 /**
  * gh api's answer, parsed, as the shape the caller reads.
  */
-const ghJson = <T>(args: readonly string[]): T =>
-  JSON.parse(run('gh', ['api', ...args]).stdout) as T;
+const ghJson = <T>(args: readonly string[]): T => JSON.parse(run('gh', ['api', ...args]).stdout) as T;
 
 /** A workflow run, as much of it as this reads. */
 export type Run = {
@@ -224,10 +208,7 @@ export async function waitForRun(
     const reply = run('gh', ['api', `repos/${repo}/actions/runs/${runId}`], { allowFail: true });
     if (reply.status !== 0) {
       const notYet =
-        justStarted &&
-        !seen &&
-        /\b404\b|Not Found/.test(reply.stderr) &&
-        Date.now() - startedAt <= timing.startLimitMs;
+        justStarted && !seen && /\b404\b|Not Found/.test(reply.stderr) && Date.now() - startedAt <= timing.startLimitMs;
       if (!notYet) {
         throw new Error(
           `gh api repos/${repo}/actions/runs/${runId} failed: ${(reply.stderr || reply.stdout).slice(0, 500)}`,
@@ -243,8 +224,7 @@ export async function waitForRun(
       if (r.conclusion === 'cancelled') {
         throw new Error(`Run ${runId} was cancelled before it finished: run this again`);
       }
-      if (r.conclusion !== 'success')
-        log(`  run ${runId} ended ${r.conclusion}; using its videos anyway`);
+      if (r.conclusion !== 'success') log(`  run ${runId} ended ${r.conclusion}; using its videos anyway`);
       return r;
     }
     if (Date.now() - startedAt > timing.waitLimitMs) {
@@ -288,9 +268,7 @@ export function downloadVideos(
   run('unzip', ['-q', '-o', zip, '-d', into]);
   const failed = path.join(into, 'failed');
   for (const f of existsSync(failed) ? readdirSync(failed) : []) {
-    log(
-      `  warning: run ${runId}'s ${path.basename(f, '.mp4')} stopped before its last step; no GIF of it`,
-    );
+    log(`  warning: run ${runId}'s ${path.basename(f, '.mp4')} stopped before its last step; no GIF of it`);
   }
   return Object.fromEntries(
     readdirSync(into)
@@ -309,8 +287,7 @@ export async function afterRun(repo: string, workflow: string, sha: string): Pro
       `repos/${repo}/actions/workflows/${workflow}/runs?head_sha=${sha}&event=pull_request&per_page=5`,
     ]);
     if (runs.length > 0) return runs[0];
-    if (Date.now() - startedAt > timing.waitLimitMs)
-      throw new Error(`No ${workflow} run for ${sha}`);
+    if (Date.now() - startedAt > timing.waitLimitMs) throw new Error(`No ${workflow} run for ${sha}`);
     log(`  waiting for ${workflow} to start on ${sha.slice(0, 7)}…`);
     await sleep(timing.pollMs);
   }
@@ -318,9 +295,9 @@ export async function afterRun(repo: string, workflow: string, sha: string): Pro
 
 const dispatchRuns = (repo: string, workflow: string): Run[] =>
   (
-    ghJson([
-      `repos/${repo}/actions/workflows/${workflow}/runs?event=workflow_dispatch&branch=main&per_page=30`,
-    ]) as { workflow_runs: Run[] }
+    ghJson([`repos/${repo}/actions/workflows/${workflow}/runs?event=workflow_dispatch&branch=main&per_page=30`]) as {
+      workflow_runs: Run[];
+    }
   ).workflow_runs;
 
 /**
@@ -341,23 +318,14 @@ export async function beforeRun(repo: string, videos: VideoSettings, sha: string
   // another dispatch's, and with no trust in the local clock).
   const newestBefore = Math.max(0, ...dispatchRuns(repo, videos.workflow).map((r) => r.id));
   // Inputs go as strings (-f): the dispatch API turns away a JSON boolean.
-  const dispatch = [
-    '-X',
-    'POST',
-    `repos/${repo}/actions/workflows/${videos.workflow}/dispatches`,
-    '-f',
-    'ref=main',
-  ];
-  for (const [name, value] of Object.entries(videos.inputs))
-    dispatch.push('-f', `inputs[${name}]=${value}`);
+  const dispatch = ['-X', 'POST', `repos/${repo}/actions/workflows/${videos.workflow}/dispatches`, '-f', 'ref=main'];
+  for (const [name, value] of Object.entries(videos.inputs)) dispatch.push('-f', `inputs[${name}]=${value}`);
   dispatch.push('-f', `inputs[${videos.scenariosInput}]=${sha}`);
   // GitHub names the run it started when asked; if it turns the question
   // away (422: nothing was dispatched), ask without it.
   let reply = run('gh', ['api', ...dispatch, '-F', 'return_run_details=true'], { allowFail: true });
-  if (reply.status !== 0 && /422|return_run_details/.test(reply.stderr))
-    reply = run('gh', ['api', ...dispatch]);
-  else if (reply.status !== 0)
-    throw new Error(`Starting the run on main failed: ${reply.stderr.slice(0, 500)}`);
+  if (reply.status !== 0 && /422|return_run_details/.test(reply.stderr)) reply = run('gh', ['api', ...dispatch]);
+  else if (reply.status !== 0) throw new Error(`Starting the run on main failed: ${reply.stderr.slice(0, 500)}`);
   const answer: { workflow_run_id?: unknown } = reply.stdout.trim() ? JSON.parse(reply.stdout) : {};
   const named = answer.workflow_run_id;
   if (typeof named === 'number') return { id: named };
@@ -413,10 +381,7 @@ function size(video: string): [number, number] {
 }
 
 const duration = (video: string) =>
-  Number(
-    run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', video])
-      .stdout,
-  );
+  Number(run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', video]).stdout);
 
 /**
  * Each frame's ring-pixel count, streamed from ffmpeg at a third of the size.
@@ -479,9 +444,7 @@ export async function cutWaits(video: string, ring: readonly [number, number, nu
   const { times, counts } = await ringCounts(video, ring);
   const stretches = keptStretches(touchSpans(times, counts), length);
   if (!stretches) {
-    log(
-      `  ${path.basename(video)}: no drawn touch found (were touches drawn?); keeping its whole length`,
-    );
+    log(`  ${path.basename(video)}: no drawn touch found (were touches drawn?); keeping its whole length`);
     return video;
   }
   const out = video.replace(/\.mp4$/, '.cut.mp4');
@@ -517,13 +480,9 @@ export async function cutWaits(video: string, ring: readonly [number, number, nu
  * Where a video changes, and the window worth keeping.
  */
 function analyse(video: string): { times: number[]; window: Window | null } {
-  const probe = run(
-    'ffmpeg',
-    ['-hide_banner', '-i', video, '-vf', 'mpdecimate,showinfo', '-f', 'null', '-'],
-    {
-      allowFail: true,
-    },
-  );
+  const probe = run('ffmpeg', ['-hide_banner', '-i', video, '-vf', 'mpdecimate,showinfo', '-f', 'null', '-'], {
+    allowFail: true,
+  });
   const times = keptTimes(probe.stderr);
   return { times, window: activeWindow(times, duration(video)) };
 }
@@ -610,10 +569,7 @@ export function makeSideBySide(
   ]);
 }
 
-export async function main(
-  argv: readonly string[],
-  { root, settings }: { root: string; settings: GifSettings },
-) {
+export async function main(argv: readonly string[], { root, settings }: { root: string; settings: GifSettings }) {
   const { videos } = settings;
   const options = parseVideoArgs(argv, videos);
   const ring = parseColor(videos.ringColor);
@@ -622,21 +578,13 @@ export async function main(
   // The GIFs are pushed to this clone's origin: links to another repository
   // would show nothing.
   if (options.repo && /github\.com/.test(origin) && repoFromRemote(origin) !== options.repo) {
-    throw new Error(
-      `This clone's origin (${origin.trim()}) isn't ${options.repo}, where the links will point`,
-    );
+    throw new Error(`This clone's origin (${origin.trim()}) isn't ${options.repo}, where the links will point`);
   }
-  if (
-    options.sideBySide &&
-    !/\sdrawtext\s/.test(run('ffmpeg', ['-hide_banner', '-filters']).stdout)
-  ) {
-    throw new Error(
-      '--side-by-side labels each side with drawtext, which this ffmpeg lacks (build it with freetype)',
-    );
+  if (options.sideBySide && !/\sdrawtext\s/.test(run('ffmpeg', ['-hide_banner', '-filters']).stdout)) {
+    throw new Error('--side-by-side labels each side with drawtext, which this ffmpeg lacks (build it with freetype)');
   }
   const { pr } = options;
-  const head =
-    options.head ?? (ghJson([`repos/${repo}/pulls/${pr}`]) as { head: { sha: string } }).head.sha;
+  const head = options.head ?? (ghJson([`repos/${repo}/pulls/${pr}`]) as { head: { sha: string } }).head.sha;
   const work = mkdtempSync(path.join(tmpdir(), `pr-gifs-${pr}-`));
   try {
     log(`PR #${pr} at ${head.slice(0, 7)}: waiting for its ${videos.workflow} run (after)…`);
@@ -646,12 +594,7 @@ export async function main(
      * The after run's videos and the scenarios to make, once it's done.
      */
     const takeAfter = (done: Run) => {
-      const recorded = downloadVideos(
-        repo,
-        done.id,
-        videos.artifact,
-        mkdtempSync(path.join(work, 'after-')),
-      );
+      const recorded = downloadVideos(repo, done.id, videos.artifact, mkdtempSync(path.join(work, 'after-')));
       for (const name of (only ?? []).filter((n) => !recorded[n])) {
         log(`  warning: run ${done.id} has no finished recording of ${name}; no GIF of it`);
       }
@@ -672,12 +615,7 @@ export async function main(
     ]);
     const { done: afterDone, recorded: afterVideos, names } = after;
     const beforeVideos = beforeDone
-      ? downloadVideos(
-          repo,
-          beforeDone.id,
-          videos.artifact,
-          mkdtempSync(path.join(work, 'before-')),
-        )
+      ? downloadVideos(repo, beforeDone.id, videos.artifact, mkdtempSync(path.join(work, 'before-')))
       : {};
 
     // Cut each recording's waits for the test driver, found by its drawn
@@ -722,18 +660,12 @@ export async function main(
       if (!after) continue;
       let before = null;
       if (beforeVideos[name]) before = gif('before');
-      else if (!options.noBefore)
-        log(`  ${name}: main has no recording of it (a new scenario?); after only`);
+      else if (!options.noBefore) log(`  ${name}: main has no recording of it (a new scenario?); after only`);
       let sideBySide = null;
       if (options.sideBySide && before) {
         const out = path.join(work, named.side);
         const joined = before;
-        if (
-          attempt(
-            `${name} (side by side)`,
-            () => (makeSideBySide(joined, after, out, options), true),
-          )
-        ) {
+        if (attempt(`${name} (side by side)`, () => (makeSideBySide(joined, after, out, options), true))) {
           files.push([`${dir}/${named.side}`, out]);
           sideBySide = `${dir}/${named.side}`;
         }
@@ -753,9 +685,7 @@ export async function main(
     }
     if (options.out) {
       for (const [file, local] of files) {
-        const name = (
-          scenarios.find((s) => [s.before, s.after, s.sideBySide].includes(file)) as Published
-        ).name;
+        const name = (scenarios.find((s) => [s.before, s.after, s.sideBySide].includes(file)) as Published).name;
         mkdirSync(path.join(options.out, name), { recursive: true });
         copyFileSync(local, path.join(options.out, name, path.posix.basename(file)));
       }
@@ -769,13 +699,9 @@ export async function main(
       log,
     });
     for (const [file] of files) {
-      const status = run(
-        'curl',
-        ['-s', '-o', '/dev/null', '-w', '%{http_code}', rawUrl(repo, sha, file)],
-        {
-          allowFail: true,
-        },
-      ).stdout;
+      const status = run('curl', ['-s', '-o', '/dev/null', '-w', '%{http_code}', rawUrl(repo, sha, file)], {
+        allowFail: true,
+      }).stdout;
       if (status !== '200') log(`  warning: ${file} answered ${status}`);
     }
     process.stdout.write(`${markdownTable(repo, sha, scenarios, { width: settings.cellWidth })}\n`);

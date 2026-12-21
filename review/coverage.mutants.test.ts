@@ -1,14 +1,7 @@
 import { Readable } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { importOnly, runAsScript } from '../lib/test-script.ts';
-import {
-  commandLine,
-  filesToRead,
-  globToRegExp,
-  main,
-  toolCalls,
-  unreadFiles,
-} from './coverage.ts';
+import { commandLine, filesToRead, globToRegExp, main, toolCalls, unreadFiles } from './coverage.ts';
 import type { ToolCall } from './coverage.ts';
 
 const REPO = '/home/runner/work/sift/sift';
@@ -24,8 +17,7 @@ const own = (name: string, input: Record<string, unknown> = {}, result = 'diff')
   result,
 });
 /** The files these calls leave unread, of `files`. */
-const unread = (files: string[], ...calls: ToolCall[]) =>
-  unreadFiles(files, calls, { repoDir: REPO });
+const unread = (files: string[], ...calls: ToolCall[]) => unreadFiles(files, calls, { repoDir: REPO });
 
 describe('globToRegExp', () => {
   it('keeps `**/` to whole folders: no folder, or any number, never part of a name', () => {
@@ -108,18 +100,14 @@ describe('what a command reads, on its edges', () => {
       expect(unreadFiles(files, [bash(command, `D\t${marker}`)], opts), command).toEqual(files);
     }
     // A stat whose output is not there at all (a pipe mixes others in).
-    expect(
-      unreadFiles(files, [bash(`git diff --stat ${RANGE} && git log`, ` ${marker} | 1 -`)], opts),
-    ).toEqual(files);
+    expect(unreadFiles(files, [bash(`git diff --stat ${RANGE} && git log`, ` ${marker} | 1 -`)], opts)).toEqual(files);
   });
 
   it('takes a path only from after `--`, never the words before it', () => {
     const files = ['HEAD', 'src/a.ts'];
     expect(unread(files, bash('git diff origin/main HEAD -- src/a.ts'))).toEqual(['HEAD']);
     const opts = { repoDir: REPO, removed: files };
-    expect(
-      unreadFiles(files, [bash('git diff --name-status origin/main HEAD -- src/a.ts')], opts),
-    ).toEqual(['HEAD']);
+    expect(unreadFiles(files, [bash('git diff --name-status origin/main HEAD -- src/a.ts')], opts)).toEqual(['HEAD']);
   });
 
   it('takes a path as the shell does: no leading ./ only, and any slashes after', () => {
@@ -158,9 +146,7 @@ describe('stat listings, on their edges', () => {
 
 describe("the reviewer's tools, on their edges", () => {
   it('reads show of HEAD whatever else the call carries, and only with a path', () => {
-    expect(unread(['src/b.ts'], own('show', { ref: 'HEAD', path: 'src/b.ts', part: 1 }))).toEqual(
-      [],
-    );
+    expect(unread(['src/b.ts'], own('show', { ref: 'HEAD', path: 'src/b.ts', part: 1 }))).toEqual([]);
     expect(unread(['undefined'], own('show', { ref: 'HEAD' }))).toEqual(['undefined']);
   });
 
@@ -170,9 +156,7 @@ describe("the reviewer's tools, on their edges", () => {
   });
   it('counts no part that failed, or came back as another part', () => {
     expect(unread(['src/a.ts'], part(1), part(2), part(3))).toEqual([]);
-    expect(unread(['src/a.ts'], part(1), part(2), part(3, 3, 3, { failed: true }))).toEqual([
-      'src/a.ts',
-    ]);
+    expect(unread(['src/a.ts'], part(1), part(2), part(3, 3, 3, { failed: true }))).toEqual(['src/a.ts']);
     // Asked for part 9, told it is part 2: not the part 2 that is missing.
     expect(unread(['src/a.ts'], part(1), part(3), part(9, 2))).toEqual(['src/a.ts']);
   });
@@ -231,9 +215,10 @@ describe('main, on its environment', () => {
     const { writeFileSync } = await import('node:fs');
     writeFileSync(execution, JSON.stringify(pass));
     const env = { SKIP: '  gen/**  \n', CARRIED: '\tc.ts \n', REMOVED: '  d.ts\n' };
-    expect(
-      main([execution], '  src/a.ts \n\n b.ts\r\n gen/x.ts\n c.ts\n d.ts\n', env, () => {}),
-    ).toEqual(['b.ts', 'd.ts']);
+    expect(main([execution], '  src/a.ts \n\n b.ts\r\n gen/x.ts\n c.ts\n d.ts\n', env, () => {})).toEqual([
+      'b.ts',
+      'd.ts',
+    ]);
   });
 
   it('judges a Read against REPO_DIR, or the working directory without one', async () => {

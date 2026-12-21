@@ -21,46 +21,31 @@ const found = (more: Partial<Finding> & { item: string }): Finding => ({
   measured: 'm',
   ...more,
 });
-const slip = (measured: string) =>
-  rows([found({ item: 'a', measured })], screen([]), undefined, 1)[0];
+const slip = (measured: string) => rows([found({ item: 'a', measured })], screen([]), undefined, 1)[0];
 
 describe('rows: a slip’s measure, short', () => {
   it('names how far the ink is off, in each direction, and nothing for under 0.05px', () => {
     expect(slip('ink centre is 0.5px across and -1.2px down (limit 0.5px)').measured).toBe(
       '1.2px too high, 0.5px too far right',
     );
-    expect(slip('ink centre is -2px across and 3px down').measured).toBe(
-      '3px too low, 2px too far left',
-    );
+    expect(slip('ink centre is -2px across and 3px down').measured).toBe('3px too low, 2px too far left');
     expect(slip('ink centre is 0.05px across and 0.05px down').measured).toBe('');
-    expect(slip('ink centre is 0.06px across and 0.06px down').measured).toBe(
-      '0.06px too low, 0.06px too far right',
-    );
+    expect(slip('ink centre is 0.06px across and 0.06px down').measured).toBe('0.06px too low, 0.06px too far right');
     expect(slip('ink centre is -0.06px across and 0px down').measured).toBe('0.06px too far left');
   });
 
   it('reads only a measure that starts the way the rule writes it', () => {
-    expect(slip('so ink centre is 1px across and 1px down').measured).toBe(
-      'so ink centre is 1px across and 1px down',
-    );
+    expect(slip('so ink centre is 1px across and 1px down').measured).toBe('so ink centre is 1px across and 1px down');
     expect(slip('so 3px on the top side against 9px on the other (padded)').measured).toBe(
       'so 3px on the top side against 9px on the other (padded)',
     );
-    expect(slip('so tap area 20 by 18px (at least 44)').measured).toBe(
-      'so tap area 20 by 18px (at least 44)',
-    );
+    expect(slip('so tap area 20 by 18px (at least 44)').measured).toBe('so tap area 20 by 18px (at least 44)');
   });
 
   it('gives the room round the contents in words, for each side', () => {
-    expect(slip(roomText(12, 'top', 19, 'padded')).measured).toBe(
-      '12px of room on the top, 19px on the bottom',
-    );
-    expect(slip(roomText(3.5, 'left', 20, 'padded')).measured).toBe(
-      '3.5px of room on the left, 20px on the right',
-    );
-    expect(slip('-4px on the top side against 9px on the other (padded)').measured).toContain(
-      'sticks out 4px',
-    );
+    expect(slip(roomText(12, 'top', 19, 'padded')).measured).toBe('12px of room on the top, 19px on the bottom');
+    expect(slip(roomText(3.5, 'left', 20, 'padded')).measured).toBe('3.5px of room on the left, 20px on the right');
+    expect(slip('-4px on the top side against 9px on the other (padded)').measured).toContain('sticks out 4px');
   });
 
   it('says how far the content sticks out, by the side it names', () => {
@@ -94,21 +79,11 @@ describe('rows: where a row points, and in what order', () => {
   it('orders rows by the side’s own picture, whichever side each finding is on', () => {
     const build = screen([item('b-low', { x: 0, y: 100, w: 10, h: 10 })]);
     const mock = screen([item('m-high', { x: 0, y: 10, w: 10, h: 10 })]);
-    const first = rows(
-      [found({ item: 'b-low' }), found({ item: 'm-high', side: 'mock' })],
-      build,
-      mock,
-      5,
-    );
+    const first = rows([found({ item: 'b-low' }), found({ item: 'm-high', side: 'mock' })], build, mock, 5);
     expect(first.map((r) => r.item)).toEqual(['m-high', 'b-low', undefined]);
     const buildHigh = screen([item('b-high', { x: 0, y: 10, w: 10, h: 10 })]);
     const mockLow = screen([item('m-low', { x: 0, y: 100, w: 10, h: 10 })]);
-    const second = rows(
-      [found({ item: 'm-low', side: 'mock' }), found({ item: 'b-high' })],
-      buildHigh,
-      mockLow,
-      5,
-    );
+    const second = rows([found({ item: 'm-low', side: 'mock' }), found({ item: 'b-high' })], buildHigh, mockLow, 5);
     expect(second.map((r) => r.item)).toEqual(['b-high', 'm-low', undefined]);
   });
 
@@ -223,15 +198,11 @@ describe('rows: which fields a row carries', () => {
     const above = (f: Finding) => 'above' in one(f);
     expect(above(found({ item: 'b', drift: 'differs', parts: [part('higher')] }))).toBe(true);
     expect(above(found({ item: 'b', drift: 'differs', parts: [part('lower')] }))).toBe(true);
-    expect(
-      above(found({ item: 'b', drift: 'differs', parts: [part('wider'), part('lower')] })),
-    ).toBe(true);
+    expect(above(found({ item: 'b', drift: 'differs', parts: [part('wider'), part('lower')] }))).toBe(true);
     expect(above(found({ item: 'b', drift: 'differs', parts: [part('wider')] }))).toBe(false);
     expect(above(found({ item: 'b', drift: 'differs' }))).toBe(false);
     expect(above(found({ item: 'b', parts: [part('lower')] }))).toBe(false);
-    expect(
-      above(found({ item: 'm', side: 'mock', drift: 'differs', parts: [part('lower')] })),
-    ).toBe(false);
+    expect(above(found({ item: 'm', side: 'mock', drift: 'differs', parts: [part('lower')] }))).toBe(false);
   });
 
   it('keeps the rule and the item, and marks by severity', () => {
@@ -257,13 +228,12 @@ describe('rows: what sits above an item', () => {
     item(id, { x: 100, y: 0, w: 100, h: 20, ...box }, more);
 
   it('is the nearest item that ends above it', () => {
-    expect(
-      aboveOf([
-        at('far', { y: 0, h: 20 }),
-        at('near', { y: 25, h: 20 }),
-        at('mid', { y: 5, h: 20 }),
-      ]),
-    ).toEqual({ x: 100, y: 25, w: 100, h: 20 });
+    expect(aboveOf([at('far', { y: 0, h: 20 }), at('near', { y: 25, h: 20 }), at('mid', { y: 5, h: 20 })])).toEqual({
+      x: 100,
+      y: 25,
+      w: 100,
+      h: 20,
+    });
   });
 
   it('judges the nearest by where an item ends, not where it starts', () => {
@@ -359,15 +329,13 @@ describe('rows: what sits above an item', () => {
 });
 
 describe('rows: the places rows are grouped in', () => {
-  const drift = (id: string, kind: 'missing' | 'extra' | 'differs' = 'differs') =>
-    found({ item: id, drift: kind });
+  const drift = (id: string, kind: 'missing' | 'extra' | 'differs' = 'differs') => found({ item: id, drift: kind });
   const groups = (items: Item[], findings: Finding[], kind: 'build' | 'mock' = 'build') => {
     const s = screen(items);
     const r = rows(findings, kind === 'build' ? s : screen([]), kind === 'mock' ? s : undefined, 1);
     return r.map((x) => x.group);
   };
-  const small = (id: string, y: number, container?: string) =>
-    item(id, { x: 10, y, w: 20, h: 20 }, { container });
+  const small = (id: string, y: number, container?: string) => item(id, { x: 10, y, w: 20, h: 20 }, { container });
 
   it('numbers rows that share a small container together, from 1', () => {
     const items = [
@@ -400,35 +368,15 @@ describe('rows: the places rows are grouped in', () => {
   });
 
   it('does not group rows of different kinds, and leaves a slip with no group', () => {
-    const items = [
-      item('C1', { x: 0, y: 0, w: 200, h: 100 }),
-      small('x1', 10, 'C1'),
-      small('x2', 60, 'C1'),
-    ];
-    expect(groups(items, [drift('x1', 'differs'), drift('x2', 'extra')])).toEqual([
-      1,
-      2,
-      undefined,
-    ]);
-    expect(groups(items, [found({ item: 'x1' }), found({ item: 'x2' })])).toEqual([
-      undefined,
-      undefined,
-      undefined,
-    ]);
+    const items = [item('C1', { x: 0, y: 0, w: 200, h: 100 }), small('x1', 10, 'C1'), small('x2', 60, 'C1')];
+    expect(groups(items, [drift('x1', 'differs'), drift('x2', 'extra')])).toEqual([1, 2, undefined]);
+    expect(groups(items, [found({ item: 'x1' }), found({ item: 'x2' })])).toEqual([undefined, undefined, undefined]);
     expect(groups(items, [drift('x1', 'extra'), drift('x2', 'extra')])).toEqual([1, 1, undefined]);
   });
 
   it('judges a missing piece on the mock’s screen', () => {
-    const items = [
-      item('C1', { x: 0, y: 0, w: 200, h: 100 }),
-      small('x1', 10, 'C1'),
-      small('x2', 60, 'C1'),
-    ];
-    expect(groups(items, [drift('x1', 'missing'), drift('x2', 'missing')], 'mock')).toEqual([
-      1,
-      1,
-      undefined,
-    ]);
+    const items = [item('C1', { x: 0, y: 0, w: 200, h: 100 }), small('x1', 10, 'C1'), small('x2', 60, 'C1')];
+    expect(groups(items, [drift('x1', 'missing'), drift('x2', 'missing')], 'mock')).toEqual([1, 1, undefined]);
   });
 
   it('counts a container up to a quarter of the screen as one place, and no more', () => {
@@ -450,23 +398,13 @@ describe('rows: the places rows are grouped in', () => {
       small('x1', 10, 'C'),
     ];
     const s = screen(items);
-    expect(rows([drift('Big'), drift('x1')], s, undefined, 1).map((r) => r.group)).toEqual([
-      1,
-      2,
-      undefined,
-    ]);
+    expect(rows([drift('Big'), drift('x1')], s, undefined, 1).map((r) => r.group)).toEqual([1, 2, undefined]);
   });
 
   it('keeps an item exactly a quarter of the screen with the ones beside it on a line', () => {
-    const items = [
-      item('Q', { x: 0, y: 0, w: 1608, h: 50 }),
-      item('N', { x: 0, y: 0, w: 20, h: 50 }),
-    ];
+    const items = [item('Q', { x: 0, y: 0, w: 1608, h: 50 }), item('N', { x: 0, y: 0, w: 20, h: 50 })];
     expect(groups(items, [drift('Q'), drift('N')]).slice(0, 2)).toEqual([1, 1]);
-    const over = [
-      item('Q', { x: 0, y: 0, w: 1609, h: 50 }),
-      item('N', { x: 0, y: 0, w: 20, h: 50 }),
-    ];
+    const over = [item('Q', { x: 0, y: 0, w: 1609, h: 50 }), item('N', { x: 0, y: 0, w: 20, h: 50 })];
     expect(groups(over, [drift('Q'), drift('N')]).slice(0, 2)).toEqual([1, 2]);
   });
 
@@ -475,8 +413,7 @@ describe('rows: the places rows are grouped in', () => {
     item('b', { x: 100, y: 0, w: 20, h: 20, ...b }),
   ];
   const together = (a: Partial<Box>, b: Partial<Box>) =>
-    groups(line(a, b), [drift('a'), drift('b')])[0] ===
-    groups(line(a, b), [drift('a'), drift('b')])[1];
+    groups(line(a, b), [drift('a'), drift('b')])[0] === groups(line(a, b), [drift('a'), drift('b')])[1];
 
   it('groups items on one line of the screen, as a toolbar’s are', () => {
     expect(together({}, {})).toBe(true);

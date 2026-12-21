@@ -29,9 +29,7 @@ describe('selftest', () => {
     expect(selftest(app({ '.github/ci.json': '{"gif": {}}' }), log)).toEqual([]);
     expect(selftest(app({}), log)).toEqual([]);
     expect(log).toHaveBeenCalledWith("probe: no probe settings; the app doesn't use the probe yet");
-    expect(log).toHaveBeenCalledWith(
-      "probe: no probe-node settings; the app doesn't use the node driver yet",
-    );
+    expect(log).toHaveBeenCalledWith("probe: no probe-node settings; the app doesn't use the node driver yet");
   });
 
   it('passes an app whose settings parse, whose lockfile pins Playwright, and that calls the probe', () => {
@@ -56,9 +54,7 @@ describe('selftest', () => {
       '.github/ci.json': JSON.stringify({ probe: PROBE }),
       'package-lock.json': LOCK,
     });
-    expect(selftest(root, () => {})).toEqual([
-      'no workflow in .github/workflows calls jbhirsh/ci/probe/web@main',
-    ]);
+    expect(selftest(root, () => {})).toEqual(['no workflow in .github/workflows calls jbhirsh/ci/probe/web@main']);
     const other = app({
       '.github/ci.json': JSON.stringify({ probe: PROBE }),
       'package-lock.json': LOCK,
@@ -73,9 +69,7 @@ describe('selftest', () => {
       'package-lock.json': JSON.stringify({ packages: {} }),
       '.github/workflows/smoke.yml': CALLER,
     });
-    expect(selftest(root, () => {})).toEqual([
-      'Playwright: package-lock.json pins no version of playwright',
-    ]);
+    expect(selftest(root, () => {})).toEqual(['Playwright: package-lock.json pins no version of playwright']);
   });
 
   it('names settings that are wrong', () => {
@@ -112,9 +106,7 @@ describe('selftest', () => {
       'package-lock.json': LOCK,
       '.github/workflows/smoke.yml': CALLER,
     });
-    expect(selftest(root, () => {})).toEqual([
-      'no workflow in .github/workflows calls jbhirsh/ci/probe/node@main',
-    ]);
+    expect(selftest(root, () => {})).toEqual(['no workflow in .github/workflows calls jbhirsh/ci/probe/node@main']);
     const wrong = app({ '.github/ci.json': JSON.stringify({ 'probe-node': { entry: '/x' } }) });
     expect(selftest(wrong, () => {})).toEqual([
       'settings: .github/ci.json: probe-node.entry must be a path inside the checkout, such as .vercel/output/functions/api/graphql.func/api/graphql.js',

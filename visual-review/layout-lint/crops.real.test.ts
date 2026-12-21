@@ -89,9 +89,7 @@ describe.skipIf(!hasBrowser)('the crop gate, in a real browser', () => {
   });
 
   it('flags a crop that runs past its picture', async () => {
-    const { by } = await measure([
-      { name: 'past', piece: P, crop: { x: 130, y: 80, w: 300, h: 70 } },
-    ]);
+    const { by } = await measure([{ name: 'past', piece: P, crop: { x: 130, y: 80, w: 300, h: 70 } }]);
     expect(by('past').out).toBe(true);
   });
 
@@ -181,8 +179,6 @@ describe.skipIf(!hasBrowser)('the crop gate, in a real browser', () => {
       { name: 'ok', piece: P, crop: { x: 130, y: 80, w: 200, h: 70 } },
       { name: 'bad', piece: P, crop: { x: 100, y: 80, w: 300, h: 70 } },
     ]);
-    expect(cropFaults(report)).toEqual([
-      'bad: the crop of "bad" (mock) has its piece 20px off the middle',
-    ]);
+    expect(cropFaults(report)).toEqual(['bad: the crop of "bad" (mock) has its piece 20px off the middle']);
   });
 });

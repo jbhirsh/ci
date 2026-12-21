@@ -7,9 +7,7 @@ const segment = fc.stringMatching(/^[A-Za-z0-9._ -]{1,8}$/).filter((s) => s !== 
 const repoPath = fc
   .array(segment, { minLength: 1, maxLength: 4 })
   .map((parts) => parts.join('/'))
-  .chain((dir) =>
-    fc.constantFrom('.ts', '.tsx', '.mjs', '.test.ts', '.d.ts', '.md').map((ext) => dir + ext),
-  );
+  .chain((dir) => fc.constantFrom('.ts', '.tsx', '.mjs', '.test.ts', '.d.ts', '.md').map((ext) => dir + ext));
 const glob = fc.oneof(
   repoPath,
   segment.map((s) => `${s}/**`),
@@ -28,9 +26,7 @@ describe('measuredFiles', () => {
       fc.property(fc.dictionary(key, fc.constant({})), (report) => {
         for (const file of measuredFiles(report, '/r/app')) {
           expect(file === '' || path.isAbsolute(file)).toBe(false);
-          expect(path.relative('/r/app', path.resolve('/r/app', file)).split(path.sep)[0]).not.toBe(
-            '..',
-          );
+          expect(path.relative('/r/app', path.resolve('/r/app', file)).split(path.sep)[0]).not.toBe('..');
         }
       }),
     );

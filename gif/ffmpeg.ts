@@ -37,11 +37,7 @@ function ffmpeg(inputs: readonly string[], filter: string, out: string) {
  * what keeps it sharp.
  */
 export function framesToGif(dir: string, out: string, { width = 600 }: { width?: number } = {}) {
-  ffmpeg(
-    [path.join(dir, 'frames.ffconcat')],
-    `[0:v]${crop(dir)},scale=${width}:-1:flags=lanczos,${PALETTE}`,
-    out,
-  );
+  ffmpeg([path.join(dir, 'frames.ffconcat')], `[0:v]${crop(dir)},scale=${width}:-1:flags=lanczos,${PALETTE}`, out);
 }
 
 // The band each half's label sits in, in GIF pixels.

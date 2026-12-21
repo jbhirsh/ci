@@ -87,12 +87,9 @@ describe('parseInputs, padded and malformed values', () => {
     },
   );
 
-  it.each(['ios screenshots', 'ios/screenshots', '-ios', 'ios\nx'])(
-    'refuses ARTIFACT %j, showing it',
-    (artifact) => {
-      expect(() => parseInputs({ ...env, ARTIFACT: artifact })).toThrow(`not "${artifact}"`);
-    },
-  );
+  it.each(['ios screenshots', 'ios/screenshots', '-ios', 'ios\nx'])('refuses ARTIFACT %j, showing it', (artifact) => {
+    expect(() => parseInputs({ ...env, ARTIFACT: artifact })).toThrow(`not "${artifact}"`);
+  });
 
   it('shows what it was given, or nothing, in each refusal', () => {
     expect(() => parseInputs({ ...env, TARGET: '12a' })).toThrow('not "12a"');
@@ -178,8 +175,7 @@ describe('node pictures/inputs.ts, in this process', () => {
   // The child-process test above, in process, so coverage and Stryker see the
   // script's own lines run (lib/test-script.ts).
   const script = path.join(import.meta.dirname, 'inputs.ts');
-  const run = (values: Record<string, string>) =>
-    runAsScript(script, [], { PATH: process.env.PATH, ...values });
+  const run = (values: Record<string, string>) => runAsScript(script, [], { PATH: process.env.PATH, ...values });
   afterEach(() => {
     vi.restoreAllMocks();
   });

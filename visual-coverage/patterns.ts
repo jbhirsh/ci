@@ -21,8 +21,7 @@ const PARAM_AT = 3;
 const idLike = (seg: string): boolean =>
   /^\d+$/.test(seg) || /^[0-9a-f]{8,}$/i.test(seg) || /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(seg);
 
-const segments = (path: string): string[] =>
-  path.split('?')[0].split('#')[0].split('/').filter(Boolean);
+const segments = (path: string): string[] => path.split('?')[0].split('#')[0].split('/').filter(Boolean);
 
 /**
  * The patterns of a set of concrete paths.
@@ -71,8 +70,7 @@ export function patternOf(path: string, patterns: readonly string[]): string {
   const hits = patterns.filter((p) => fits(p, clean));
   hits.sort(
     (a, b) =>
-      a.split('/').filter((s) => s.startsWith(':')).length -
-      b.split('/').filter((s) => s.startsWith(':')).length,
+      a.split('/').filter((s) => s.startsWith(':')).length - b.split('/').filter((s) => s.startsWith(':')).length,
   );
   return hits[0] ?? clean;
 }

@@ -34,10 +34,7 @@ describe('commandLine', () => {
     fc.assert(
       fc.property(fc.string(), (command) => {
         const line = commandLine(command);
-        expect(
-          line === null ||
-            line.commands.every((words) => words.every((w) => typeof w === 'string')),
-        ).toBe(true);
+        expect(line === null || line.commands.every((words) => words.every((w) => typeof w === 'string'))).toBe(true);
       }),
     );
   });
@@ -55,9 +52,7 @@ describe('commandLine', () => {
         const text = commands
           .map(([tool, args, piped]) => [tool, ...args].join(' ') + (piped ? ' | tail -60' : ''))
           .join(' && ');
-        const kept = commands
-          .filter(([, , piped]) => !piped)
-          .map(([tool, args]) => [...tool.split(' '), ...args]);
+        const kept = commands.filter(([, , piped]) => !piped).map(([tool, args]) => [...tool.split(' '), ...args]);
         const alone = commands.length === 1 && !commands[0][2];
         expect(commandLine(text)).toEqual({ cd: null, commands: kept, alone });
       }),
@@ -101,9 +96,7 @@ describe('filesToRead and unreadFiles', () => {
   it('a whole PR diff reads every file; no calls read none', () => {
     fc.assert(
       fc.property(fc.uniqueArray(path), (files) => {
-        const all = [
-          { name: 'Bash', input: { command: 'git diff origin/main...HEAD' }, result: '' },
-        ];
+        const all = [{ name: 'Bash', input: { command: 'git diff origin/main...HEAD' }, result: '' }];
         expect(unreadFiles(files, all, { repoDir: '/r' })).toEqual([]);
         expect(unreadFiles(files, [], { repoDir: '/r' })).toEqual(filesToRead(files));
       }),
@@ -116,11 +109,7 @@ describe('filesToRead and unreadFiles', () => {
         fc
           .uniqueArray(path)
           .chain((files) =>
-            fc.tuple(
-              fc.constant(files),
-              fc.subarray(files),
-              fc.constantFrom('--name-status', '--summary'),
-            ),
+            fc.tuple(fc.constant(files), fc.subarray(files), fc.constantFrom('--name-status', '--summary')),
           ),
         ([files, removed, flag]) => {
           const listing = [
@@ -147,11 +136,7 @@ describe('filesToRead and unreadFiles', () => {
               fc.constant(files),
               fc.subarray(files),
               fc.constantFrom('--name-status', '--summary', '--stat', '--numstat'),
-              fc.constantFrom(
-                '',
-                'git log -1 && ',
-                `git diff --stat origin/main...HEAD | tail -60 && `,
-              ),
+              fc.constantFrom('', 'git log -1 && ', `git diff --stat origin/main...HEAD | tail -60 && `),
               fc.boolean(),
             ),
           ),

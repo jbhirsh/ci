@@ -117,9 +117,7 @@ describe('notes and explains', () => {
     expect(explains(entries, 'eslint-plugin-import')).toBe(true);
     expect(explains(entries, 'eslint-plugin-jsx-a11y')).toBe(true);
     expect(explains(entries, 'test-renderer')).toBe(true);
-    expect(explains(['typescript@6: typescript-eslint loads its JS API.'], 'typescript')).toBe(
-      true,
-    );
+    expect(explains(['typescript@6: typescript-eslint loads its JS API.'], 'typescript')).toBe(true);
   });
 
   it("doesn't take a longer name, a name inside another, or a note with no reason", () => {
@@ -150,36 +148,25 @@ describe('packageFindings', () => {
       [12, '"odd"'],
       [18, '"zod"'],
     ]);
-    expect(found[0]?.message).toBe(
-      'react 19.2.3 holds it below its next major: use ^19.2.3, or say why in "//pins".',
-    );
-    expect(found[2]?.message).toBe(
-      'odd >=1 <1.5 holds it below its next major: or say why in "//pins".',
-    );
+    expect(found[0]?.message).toBe('react 19.2.3 holds it below its next major: use ^19.2.3, or say why in "//pins".');
+    expect(found[2]?.message).toBe('odd >=1 <1.5 holds it below its next major: or say why in "//pins".');
     expect(found[3]?.message).toContain('the override of zod has no reason');
   });
 
   it('reads an override keyed with a version selector by its name', () => {
     const text = json({
       overrides: { 'foo@^1': { bar: '2' }, '@s/baz@2': '3' },
-      '//overrides': [
-        'foo: its 1.x pulls a bar with a known advisory.',
-        '@s/baz: same reason as foo here.',
-      ],
+      '//overrides': ['foo: its 1.x pulls a bar with a known advisory.', '@s/baz: same reason as foo here.'],
     });
     expect(packageFindings(text)).toEqual([]);
   });
 
   it('leaves out the packages something else chooses', () => {
-    expect(
-      packageFindings(json(pkg), new Set(['react', 'typescript', 'odd'])).map((f) => f.line),
-    ).toEqual([18]);
+    expect(packageFindings(json(pkg), new Set(['react', 'typescript', 'odd'])).map((f) => f.line)).toEqual([18]);
   });
 
   it('finds nothing in a package.json with no pins', () => {
-    expect(
-      packageFindings(json({ name: 'x', dependencies: { a: '^1' }, devDependencies: { b: 7 } })),
-    ).toEqual([]);
+    expect(packageFindings(json({ name: 'x', dependencies: { a: '^1' }, devDependencies: { b: 7 } }))).toEqual([]);
   });
 });
 
@@ -198,16 +185,12 @@ describe('ignoreFilesArgs', () => {
         "for p in app api; do type-coverage -p tsconfig.$p.json --ignore-files 'src/gql/**' || exit 1; done",
       ),
     ).toEqual(['src/gql/**']);
-    expect(
-      ignoreFilesArgs('node node_modules/type-coverage/bin/type-coverage --ignore-files a\\ b'),
-    ).toEqual(['a b']);
+    expect(ignoreFilesArgs('node node_modules/type-coverage/bin/type-coverage --ignore-files a\\ b')).toEqual(['a b']);
     expect(ignoreFilesArgs('npx -y type-coverage@2 --ignore-files "x\\"y"')).toEqual(['x"y']);
   });
 
   it("leaves out another command's arguments, and a flag with no glob", () => {
-    expect(
-      ignoreFilesArgs('tool --ignore-files a && type-coverage; other --ignore-files b | c & d'),
-    ).toEqual([]);
+    expect(ignoreFilesArgs('tool --ignore-files a && type-coverage; other --ignore-files b | c & d')).toEqual([]);
     expect(ignoreFilesArgs('type-coverage --ignore-files')).toEqual([]);
     expect(ignoreFilesArgs('typecov --ignore-files a')).toEqual([]);
     expect(ignoreFilesArgs('type-coverage --ignore-files --strict')).toEqual([]);
@@ -215,10 +198,7 @@ describe('ignoreFilesArgs', () => {
 
   it('consumes the glob with its flag, so a glob is never read as a flag', () => {
     expect(ignoreFilesArgs('type-coverage --ignore-files --ignore-files=x')).toEqual([]);
-    expect(ignoreFilesArgs("type-coverage --ignore-files a --ignore-files 'b'")).toEqual([
-      'a',
-      'b',
-    ]);
+    expect(ignoreFilesArgs("type-coverage --ignore-files a --ignore-files 'b'")).toEqual(['a', 'b']);
   });
 });
 
@@ -266,9 +246,7 @@ describe('typeCoverageFindings', () => {
   });
 
   it('finds nothing when nothing is ignored', () => {
-    expect(
-      typeCoverageFindings(json({ scripts: { t: 'type-coverage' }, typeCoverage: {} })),
-    ).toEqual([]);
+    expect(typeCoverageFindings(json({ scripts: { t: 'type-coverage' }, typeCoverage: {} }))).toEqual([]);
   });
 });
 
@@ -290,9 +268,7 @@ describe('expoManaged', () => {
   });
 
   it('says to install first when the list is missing', () => {
-    expect(() => expoManaged(checkout({}), { devDependencies: { expo: '~57' } })).toThrow(
-      'run this after the install',
-    );
+    expect(() => expoManaged(checkout({}), { devDependencies: { expo: '~57' } })).toThrow('run this after the install');
   });
 });
 
@@ -505,11 +481,7 @@ describe('yamlFiles', () => {
       'ios/action.yml': '',
       '.hidden/action.yml': '',
     });
-    expect(yamlFiles(root)).toEqual([
-      '.github/actions/x/action.yaml',
-      '.github/workflows/ci.yml',
-      'tool/action.yml',
-    ]);
+    expect(yamlFiles(root)).toEqual(['.github/actions/x/action.yaml', '.github/workflows/ci.yml', 'tool/action.yml']);
   });
 });
 
@@ -540,16 +512,12 @@ describe('findings and main', () => {
     expect(out[0]).toBe(
       '::error file=package.json,line=3::typescript ~6.0.2 holds it below its next major: use ^6.0.2, or say why in "//pins".',
     );
-    expect(out.at(-1)).toBe(
-      'pins: 5 pinned or ignored without a reason (pins/check.ts says what counts).',
-    );
+    expect(out.at(-1)).toBe('pins: 5 pinned or ignored without a reason (pins/check.ts says what counts).');
   });
 
   it('passes a checkout with nothing pinned, printing file:line otherwise', () => {
     const out: string[] = [];
-    expect(main(checkout({ '.nvmrc': '24\n' }), { log: (l) => out.push(l), actions: false })).toBe(
-      0,
-    );
+    expect(main(checkout({ '.nvmrc': '24\n' }), { log: (l) => out.push(l), actions: false })).toBe(0);
     expect(out).toEqual(['pins: nothing is pinned or ignored without a reason.']);
     out.length = 0;
     main(pinned, { log: (l) => out.push(l), actions: false });

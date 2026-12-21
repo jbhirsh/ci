@@ -28,10 +28,9 @@ describe('renderChange and fill', () => {
   const commitArb = fc.record({
     sha: fc.stringMatching(/^[0-9a-f]{40}$/),
     subject: subjectArb,
-    files: fc.array(
-      fc.record({ path: fc.string({ minLength: 1 }), added: fc.nat(), removed: fc.nat() }),
-      { maxLength: 5 },
-    ),
+    files: fc.array(fc.record({ path: fc.string({ minLength: 1 }), added: fc.nat(), removed: fc.nat() }), {
+      maxLength: 5,
+    }),
   });
 
   /**
@@ -92,18 +91,14 @@ describe('renderChange and fill', () => {
     fc.assert(
       fc.property(fc.array(commitArb, { minLength: 1, maxLength: 4 }), (commits) => {
         const slots = commits
-          .map(
-            (_, i) => `<!-- pr-changes:change:${i + 1} -->\n<!-- /pr-changes:change:${i + 1} -->`,
-          )
+          .map((_, i) => `<!-- pr-changes:change:${i + 1} -->\n<!-- /pr-changes:change:${i + 1} -->`)
           .join('\n\n');
         const out = fill(`## Changes\n\n${slots}\n`, commits, WHERE).body;
         const titles = out.split('\n').filter((line) => /^\*\*\d+\. /.test(line));
         expect(titles).toHaveLength(commits.length);
         titles.forEach((line, i) => {
           expect(line.startsWith(`**${i + 1}. `)).toBe(true);
-          expect(line.endsWith(`](https://github.com/jbhirsh/app/commit/${commits[i].sha})`)).toBe(
-            true,
-          );
+          expect(line.endsWith(`](https://github.com/jbhirsh/app/commit/${commits[i].sha})`)).toBe(true);
           expect(line).toMatch(/^\*\*\d+\. \S(.*\S)?\*\* \[`[0-9a-f]{7}`\]/);
         });
       }),
@@ -114,9 +109,7 @@ describe('renderChange and fill', () => {
     fc.assert(
       fc.property(fc.array(commitArb, { minLength: 1, maxLength: 4 }), (commits) => {
         const slots = commits
-          .map(
-            (_, i) => `<!-- pr-changes:change:${i + 1} -->\n<!-- /pr-changes:change:${i + 1} -->`,
-          )
+          .map((_, i) => `<!-- pr-changes:change:${i + 1} -->\n<!-- /pr-changes:change:${i + 1} -->`)
           .join('\n\n');
         const once = fill(`## Changes\n\n${slots}\n`, commits, WHERE).body;
         expect(fill(once, commits, WHERE).body).toBe(once);
@@ -141,22 +134,16 @@ describe('fill and the budget', () => {
     const stand = (a: number, r: number) =>
       `<picture><source media="(min-width: 768px)" srcset="${link}"><img src="${link}" alt="+${a} −${r}"></picture>`;
     fc.assert(
-      fc.property(
-        fc.array(commitOf, { minLength: 1, maxLength: 3 }),
-        fc.nat(BUDGET),
-        (commits, pad) => {
-          const slots = commits
-            .map(
-              (_, i) => `<!-- pr-changes:change:${i + 1} -->\n<!-- /pr-changes:change:${i + 1} -->`,
-            )
-            .join('\n');
-          const out = fill(`${slots}\n${'x'.repeat(pad)}`, commits, WHERE, {
-            pair: stand,
-            reserve: 3000,
-          });
-          if (out.problem === null) expect(out.body.length).toBeLessThanOrEqual(BUDGET);
-        },
-      ),
+      fc.property(fc.array(commitOf, { minLength: 1, maxLength: 3 }), fc.nat(BUDGET), (commits, pad) => {
+        const slots = commits
+          .map((_, i) => `<!-- pr-changes:change:${i + 1} -->\n<!-- /pr-changes:change:${i + 1} -->`)
+          .join('\n');
+        const out = fill(`${slots}\n${'x'.repeat(pad)}`, commits, WHERE, {
+          pair: stand,
+          reserve: 3000,
+        });
+        if (out.problem === null) expect(out.body.length).toBeLessThanOrEqual(BUDGET);
+      }),
       { numRuns: 60 },
     );
   });

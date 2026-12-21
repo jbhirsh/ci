@@ -4,16 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { stepOutputs } from '../lib/test-script.ts';
-import {
-  HISTORY,
-  build,
-  main,
-  parseLoad,
-  parseNotes,
-  readTests,
-  record,
-  reportFiles,
-} from './summary.ts';
+import { HISTORY, build, main, parseLoad, parseNotes, readTests, record, reportFiles } from './summary.ts';
 import { template } from './report.ts';
 import type { Io } from './summary.ts';
 import type { Gh } from './history.ts';
@@ -81,8 +72,7 @@ const files: Record<string, string> = {
   'r/b.xml': 'garbage',
   'notes.json': '{"Simulator": "iPhone 17 Pro"}',
   'load.csv': `time,load,busy\n${T0 / 1000 + 10},300,95\n${T0 / 1000 + 20},40,bad\n${T0 / 1000 + 30},40,20`,
-  'a/x.test.mjs':
-    "describe('x', () => {\n  it('reads it', async () => {\n    expect(1).toBe(2);\n  });\n});",
+  'a/x.test.mjs': "describe('x', () => {\n  it('reads it', async () => {\n    expect(1).toBe(2);\n  });\n});",
 };
 const git: Git = (args) => {
   if (args[0] === 'ls-files') return 'a/x.test.mjs\n';
@@ -120,30 +110,28 @@ describe('reportFiles', () => {
 
 describe('readTests', () => {
   it("reads one row per test, re-runs settled, and none from a report it can't read", async () => {
-    expect(readTests('r/*.xml', io.read, () => ['r/a.xml', 'r/T.retry.xml', 'r/gone.xml'])).toEqual(
-      [
-        {
-          name: 'T',
-          seconds: 2,
-          result: 'passed on re-run',
-          file: 'r/a.xml',
-          message: '',
-          detail: '',
-          suite: '',
-          source: '',
-        },
-        {
-          name: 'U',
-          seconds: 5,
-          result: 'passed',
-          file: 'r/a.xml',
-          message: '',
-          detail: '',
-          suite: '',
-          source: '',
-        },
-      ],
-    );
+    expect(readTests('r/*.xml', io.read, () => ['r/a.xml', 'r/T.retry.xml', 'r/gone.xml'])).toEqual([
+      {
+        name: 'T',
+        seconds: 2,
+        result: 'passed on re-run',
+        file: 'r/a.xml',
+        message: '',
+        detail: '',
+        suite: '',
+        source: '',
+      },
+      {
+        name: 'U',
+        seconds: 5,
+        result: 'passed',
+        file: 'r/a.xml',
+        message: '',
+        detail: '',
+        suite: '',
+        source: '',
+      },
+    ]);
   });
 
   it('is null when no reports were asked for', async () => {
@@ -214,9 +202,7 @@ describe('parseLoad', () => {
   });
 
   it('leaves out samples from outside the job, such as times in milliseconds', async () => {
-    expect(
-      parseLoad(`${T0},50,50\n${T0 / 1000 - 600},1,1\n${T0 / 1000 + 400},2,2`, T0, 300),
-    ).toEqual([]);
+    expect(parseLoad(`${T0},50,50\n${T0 / 1000 - 600},1,1\n${T0 / 1000 + 400},2,2`, T0, 300)).toEqual([]);
   });
 });
 
@@ -234,12 +220,8 @@ describe('build', () => {
       fakeGh(),
       io,
     );
-    expect(built.markdown.split('\n')[0]).toBe(
-      '### Accessibility audit: ✅ 2 checks passed, 1 on re-run · 5m 00s',
-    );
-    expect(built.markdown).toContain(
-      '**[Full report](https://jbhirsh.github.io/sift/runs/42/accessibility-audit/)**',
-    );
+    expect(built.markdown.split('\n')[0]).toBe('### Accessibility audit: ✅ 2 checks passed, 1 on re-run · 5m 00s');
+    expect(built.markdown).toContain('**[Full report](https://jbhirsh.github.io/sift/runs/42/accessibility-audit/)**');
     expect(JSON.parse(built.record ?? '').tests).toEqual([
       { name: 'T', seconds: 2, result: 'passed on re-run' },
       { name: 'U', seconds: 5, result: 'passed' },
@@ -417,9 +399,7 @@ describe('build', () => {
       (await build({ ...env, RUNNER_TEMP: '/rt', NOTES: 'notes.json' }, fakeGh(), withLeft)).report,
     );
     expect(given.notes).toEqual([['Simulator', 'iPhone 17 Pro']]);
-    const none = modelOf(
-      (await build({ ...env, RUNNER_TEMP: '/elsewhere' }, fakeGh(), withLeft)).report,
-    );
+    const none = modelOf((await build({ ...env, RUNNER_TEMP: '/elsewhere' }, fakeGh(), withLeft)).report);
     expect(none).toMatchObject({ notes: [], load: [] });
   });
 
@@ -436,16 +416,10 @@ describe('main', () => {
     vi.stubEnv('GITHUB_OUTPUT', out.file);
     try {
       await main({ ...env, RUNNER_TEMP: dir }, fakeGh(), io);
-      expect(readFileSync(path.join(dir, 'summary.md'), 'utf8')).toContain(
-        '### Accessibility audit',
-      );
+      expect(readFileSync(path.join(dir, 'summary.md'), 'utf8')).toContain('### Accessibility audit');
       const folder = path.join(dir, 'job-summary', 'job-summary-accessibility-audit');
-      expect(JSON.parse(readFileSync(path.join(folder, 'record.json'), 'utf8')).tests).toHaveLength(
-        2,
-      );
-      expect(readFileSync(path.join(folder, 'report.html'), 'utf8')).toContain(
-        '"job":"Accessibility audit"',
-      );
+      expect(JSON.parse(readFileSync(path.join(folder, 'record.json'), 'utf8')).tests).toHaveLength(2);
+      expect(readFileSync(path.join(folder, 'report.html'), 'utf8')).toContain('"job":"Accessibility audit"');
       expect(out.read()).toEqual({ dir: folder, artifact: 'job-summary-accessibility-audit' });
     } finally {
       vi.unstubAllEnvs();
@@ -494,8 +468,9 @@ describe('main', () => {
  * with dates written alike in any time zone.
  */
 function drawn(page: string | null) {
-  const { JSDOM }: { JSDOM: new (html: string, options: object) => { window: Window } } =
-    createRequire(import.meta.url)('jsdom');
+  const { JSDOM }: { JSDOM: new (html: string, options: object) => { window: Window } } = createRequire(
+    import.meta.url,
+  )('jsdom');
   const { window } = new JSDOM(page ?? '', {
     runScripts: 'dangerously',
     beforeParse(w: Window & typeof globalThis) {
@@ -519,12 +494,7 @@ describe('without measurements', () => {
   // snapshots were written by the code before it, so a change that reaches
   // a job without the input fails here.
   const scenarios: [string, Record<string, string>, Gh, Io][] = [
-    [
-      'notes-load',
-      { ...env, NOUN: 'check', NOTES: 'notes.json', LOAD: 'load.csv', SETTLE: '80' },
-      fakeGh(),
-      io,
-    ],
+    ['notes-load', { ...env, NOUN: 'check', NOTES: 'notes.json', LOAD: 'load.csv', SETTLE: '80' }, fakeGh(), io],
     ['no-reports', { ...env, JUNIT: '' }, fakeGh(), io],
     [
       'earlier-run',
@@ -532,9 +502,7 @@ describe('without measurements', () => {
       fakeGh({
         [`repos/jbhirsh/sift/actions/workflows/7/runs?branch=feat&status=completed&created=${encodeURIComponent(`<${thisRun.created_at}`)}&per_page=${HISTORY}`]:
           {
-            workflow_runs: [
-              { ...thisRun, id: 41, run_number: 41, head_sha: 'old1', created_at: at(-3600) },
-            ],
+            workflow_runs: [{ ...thisRun, id: 41, run_number: 41, head_sha: 'old1', created_at: at(-3600) }],
           },
         'repos/jbhirsh/sift/actions/runs/41/jobs?per_page=100': {
           jobs: [
@@ -543,9 +511,7 @@ describe('without measurements', () => {
               conclusion: 'success',
               started_at: at(0),
               completed_at: at(100),
-              steps: [
-                { name: 'Audit', conclusion: 'success', started_at: at(0), completed_at: at(90) },
-              ],
+              steps: [{ name: 'Audit', conclusion: 'success', started_at: at(0), completed_at: at(90) }],
             },
           ],
         },
@@ -648,9 +614,7 @@ describe('with measurements', () => {
       notes: ['cold carried by: games'],
     });
     expect(measurements?.runs.map((r) => r.number)).toEqual([39, 40, 41]);
-    expect(measurements?.rows.filter((r) => r.slower).map((r) => [r.key, r.start])).toEqual([
-      ['browser', 'warm'],
-    ]);
+    expect(measurements?.rows.filter((r) => r.slower).map((r) => [r.key, r.start])).toEqual([['browser', 'warm']]);
   });
 
   it("compares with main's runs of the event named, in place of this run's", async () => {
@@ -659,9 +623,7 @@ describe('with measurements', () => {
       modelOf((await build(e, gh, options)).report).measurements?.runs.map((r) => r.number);
     // This run's own event by default: main has no pull_request runs.
     expect(await runs(pr)).toEqual([]);
-    expect(await runs({ ...pr, MEASUREMENTS_HISTORY_EVENT: 'deployment_status' })).toEqual([
-      39, 40, 41,
-    ]);
+    expect(await runs({ ...pr, MEASUREMENTS_HISTORY_EVENT: 'deployment_status' })).toEqual([39, 40, 41]);
     expect(await runs({ ...given, MEASUREMENTS_HISTORY_EVENT: '' })).toEqual([39, 40, 41]);
   });
 
@@ -669,8 +631,9 @@ describe('with measurements', () => {
     const page = async (e: Record<string, string>) =>
       (await build(e, gh, { ...options, page: template() })).report ?? '';
     const shown = (html: string) => {
-      const { JSDOM }: { JSDOM: new (html: string, o: object) => { window: Window } } =
-        createRequire(import.meta.url)('jsdom');
+      const { JSDOM }: { JSDOM: new (html: string, o: object) => { window: Window } } = createRequire(import.meta.url)(
+        'jsdom',
+      );
       const { document } = new JSDOM(html, {
         runScripts: 'dangerously',
         beforeParse(w: Window) {
@@ -694,20 +657,14 @@ describe('with measurements', () => {
         { name: 'U', seconds: 5, result: 'passed' },
       ],
     });
-    expect(modelOf(built.report).measurements?.notes).toEqual([
-      "gone.json couldn't be read: not there.",
-    ]);
+    expect(modelOf(built.report).measurements?.notes).toEqual(["gone.json couldn't be read: not there."]);
     const bad = await build({ ...given, MEASUREMENTS: 'r/b.xml' }, gh, options);
-    expect(modelOf(bad.report).measurements?.notes).toEqual([
-      "r/b.xml couldn't be read: not JSON.",
-    ]);
+    expect(modelOf(bad.report).measurements?.notes).toEqual(["r/b.xml couldn't be read: not JSON."]);
     // Any other reason, as it is.
     const folder = await build({ ...given, MEASUREMENTS: 'job-summary' }, gh, {
       ...options,
       read: (f) => readFileSync(f, 'utf8'),
     });
-    expect(modelOf(folder.report).measurements?.notes?.[0]).toMatch(
-      /^job-summary couldn't be read: EISDIR: /,
-    );
+    expect(modelOf(folder.report).measurements?.notes?.[0]).toMatch(/^job-summary couldn't be read: EISDIR: /);
   });
 });

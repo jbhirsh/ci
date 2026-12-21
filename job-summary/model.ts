@@ -205,18 +205,12 @@ export type Measurements = {
  * @param given the results and earlier runs
  * @param url an earlier run's page
  */
-function measurements(
-  given: { results: Results; past: PastRun[] },
-  url: (p: PastRun) => string,
-): Measurements {
+function measurements(given: { results: Results; past: PastRun[] }, url: (p: PastRun) => string): Measurements {
   const { results } = given;
   const earlier = [...given.past].reverse().filter((p) => p.measurements);
   const pastOf = (name: string, phase: string, start: Start) =>
     earlier.map(
-      (p) =>
-        p.measurements?.values.find(
-          (v) => v.name === name && v.phase === phase && v.start === start,
-        )?.ms ?? null,
+      (p) => p.measurements?.values.find((v) => v.name === name && v.phase === phase && v.start === start)?.ms ?? null,
     );
   const value = (name: string, part: Part | null): MeasureValue | null => {
     if (!part) return null;
@@ -246,9 +240,7 @@ function measurements(
       cold: value(name, cold),
     })),
   }));
-  const environments = [
-    ...new Set(earlier.map((p) => p.measurements?.environment).filter(Boolean)),
-  ];
+  const environments = [...new Set(earlier.map((p) => p.measurements?.environment).filter(Boolean))];
   return {
     environment: results.environment,
     usualEnvironment: environments.join(' and '),
@@ -284,8 +276,7 @@ function measurements(
  * around it and its own title, from its full name.
  */
 export function parts(t: TestCase) {
-  const rest =
-    t.suite && t.name.startsWith(`${t.suite} › `) ? t.name.slice(t.suite.length + 3) : t.name;
+  const rest = t.suite && t.name.startsWith(`${t.suite} › `) ? t.name.slice(t.suite.length + 3) : t.name;
   const names = rest.split(/ › | > /);
   const title = names.pop() ?? rest;
   // `rest` differs from the name only for a suite the name starts with.
@@ -305,9 +296,7 @@ export function buildModel(input: Input): Model {
   const sTrends = stepTrends(steps, past, now);
   const { tests } = input;
   const pathOf = (t: TestCase) => input.located.get(t.name)?.path ?? '';
-  const tTrends = tests
-    ? testTrends(tests, past, input.run?.head_sha ?? '', input.changed, pathOf)
-    : [];
+  const tTrends = tests ? testTrends(tests, past, input.run?.head_sha ?? '', input.changed, pathOf) : [];
   const pastSeconds = (p: PastRun) => p.seconds ?? jobSeconds(p.job, now);
   // Its report, while the Pages site still keeps it; its job page otherwise.
   const pastUrl = (p: PastRun) =>
@@ -392,9 +381,7 @@ export function buildModel(input: Input): Model {
 export function noteworthy(model: Model): Set<string> {
   return new Set(
     (model.tests ?? [])
-      .filter(
-        (t) => t.result === 'failed' || t.result === 'passed on re-run' || t.slower || t.flaky,
-      )
+      .filter((t) => t.result === 'failed' || t.result === 'passed on re-run' || t.slower || t.flaky)
       .map((t) => t.name),
   );
 }

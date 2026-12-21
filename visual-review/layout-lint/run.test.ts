@@ -27,9 +27,9 @@ describe('readManifest: the feature regions', () => {
     );
     expect(ok.states[0].feature).toEqual(['.bar', '[role=dialog]']);
     for (const feature of ['.bar', [''], [3]])
-      expect(() =>
-        readManifest(manifest([{ name: 'a', url: 'b', mock: 'm', main: 'k', feature }])),
-      ).toThrow('"feature" is a list of css selectors');
+      expect(() => readManifest(manifest([{ name: 'a', url: 'b', mock: 'm', main: 'k', feature }]))).toThrow(
+        '"feature" is a list of css selectors',
+      );
   });
 });
 
@@ -38,9 +38,7 @@ describe('readManifest', () => {
     const ok = readManifest(manifest([{ name: 'a', url: 'b', mock: 'm', main: 'k' }]));
     expect(ok.out.endsWith('/results')).toBe(true);
     expect(() => readManifest(manifest([{ name: 'a', url: 'b' }]))).toThrow('notChecked');
-    expect(() => readManifest(manifest([{ name: 'a', url: 'b', mock: 'm' }]))).toThrow(
-      'has a mock and no "main"',
-    );
+    expect(() => readManifest(manifest([{ name: 'a', url: 'b', mock: 'm' }]))).toThrow('has a mock and no "main"');
     expect(() => readManifest(manifest([]))).toThrow('not a states file');
     expect(() => readManifest(manifest([{ name: 'a' }]))).toThrow('"name" and a "url"');
     const twice = [
@@ -106,9 +104,7 @@ describe('runStates: the mock is held to main outside the feature', () => {
       };
     }) as unknown as typeof capture;
   const run = async (titleSize: number) => {
-    const m = readManifest(
-      manifest([{ name: 'a', url: 'build', mock: 'mock', main: 'main', feature: ['.menu'] }]),
-    );
+    const m = readManifest(manifest([{ name: 'a', url: 'build', mock: 'mock', main: 'main', feature: ['.menu'] }]));
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     try {
       return await runStates(m, [], grabMain(titleSize));

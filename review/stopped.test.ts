@@ -65,9 +65,7 @@ describe('limitOf', () => {
     expect(limitOf(events, NOW)).toEqual({ name: 'weekly limit', resets: '2026-11-15 03:00 UTC' });
   });
   it('gives no name or time it cannot trust', () => {
-    const odd = (info: unknown) => [
-      { type: 'assistant', api_error_params: { rate_limit_info: info } },
-    ];
+    const odd = (info: unknown) => [{ type: 'assistant', api_error_params: { rate_limit_info: info } }];
     expect(limitOf(odd({ rateLimitType: 'new_window', resetsAt: 1 }), NOW)).toEqual({
       name: 'new_window limit',
       resets: null,
@@ -102,9 +100,7 @@ describe('commentBody', () => {
   });
   it('says a partial pass, a follow-up, no retry and no reset time', () => {
     expect(commentBody({ ...stop, turns: 12 })).toContain('stopped partway (12 turns)');
-    expect(commentBody({ ...stop, pass: 'followup' })).toContain(
-      'follow-up stopped before it finished',
-    );
+    expect(commentBody({ ...stop, pass: 'followup' })).toContain('follow-up stopped before it finished');
     const credit = commentBody({
       ...stop,
       stopped: 'credit',
@@ -162,21 +158,19 @@ describe('stopFrom', () => {
         NOW,
       ),
     ).toMatchObject({ pass: 'review', fallback: true, turns: 40, limit: { name: '5-hour limit' } });
-    expect(
-      stopFrom({ REVIEW_STOPPED: 'limit', REVIEW_FILE: apiStop, REVIEW_LIMIT_FILE: '' }, NOW),
-    ).toMatchObject({ limit: { name: null, resets: null } });
+    expect(stopFrom({ REVIEW_STOPPED: 'limit', REVIEW_FILE: apiStop, REVIEW_LIMIT_FILE: '' }, NOW)).toMatchObject({
+      limit: { name: null, resets: null },
+    });
     expect(stopFrom({}, NOW)).toBeNull();
   });
   it('reads no limit from a missing file', () => {
-    expect(stopFrom({ REVIEW_STOPPED: 'limit', REVIEW_FILE: path.join(dir, 'none') }, NOW)).toEqual(
-      {
-        pass: 'review',
-        stopped: 'limit',
-        fallback: false,
-        limit: { name: null, resets: null },
-        turns: 0,
-      },
-    );
+    expect(stopFrom({ REVIEW_STOPPED: 'limit', REVIEW_FILE: path.join(dir, 'none') }, NOW)).toEqual({
+      pass: 'review',
+      stopped: 'limit',
+      fallback: false,
+      limit: { name: null, resets: null },
+      turns: 0,
+    });
   });
 });
 

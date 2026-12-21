@@ -67,17 +67,13 @@ const ASSET = /^[0-9a-f][0-9a-f-]{7,63}$/;
  * @param dir
  * @param target the matrix target it must be for
  */
-export function readHandoff(
-  dir: string,
-  target?: { kind: string; number: number },
-): Handoff | null {
+export function readHandoff(dir: string, target?: { kind: string; number: number }): Handoff | null {
   const file = path.join(dir, 'attach.json');
   if (!existsSync(file)) return null;
   const h = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
   const r = (h.record ?? {}) as Record<string, unknown>;
   const whole = (n: unknown) => Number.isInteger(n) && Number(n) > 0;
-  const strings = (v: unknown, re: RegExp) =>
-    Array.isArray(v) && v.every((x) => typeof x === 'string' && re.test(x));
+  const strings = (v: unknown, re: RegExp) => Array.isArray(v) && v.every((x) => typeof x === 'string' && re.test(x));
   const ok =
     h.version === 1 &&
     (h.kind === 'pr' || h.kind === 'issue') &&
@@ -99,9 +95,7 @@ export function readHandoff(
     strings(h.legacy, /^\S+$/);
   if (!ok) throw new Error(`visual-review: ${file} isn't a hand-off from the review job`);
   if (target && (h.kind !== target.kind || h.number !== target.number)) {
-    throw new Error(
-      `visual-review: the hand-off is for ${h.kind} #${h.number}, not ${target.kind} #${target.number}`,
-    );
+    throw new Error(`visual-review: the hand-off is for ${h.kind} #${h.number}, not ${target.kind} #${target.number}`);
   }
   const handoff = h as unknown as Handoff;
   for (const p of handoff.pictures) {
@@ -119,8 +113,7 @@ const ownBlock = (body: string) => {
 };
 
 /** An image gh rewrote, in edit 1's block: `![01](https://github.com/user-attachments/assets/<id>)`. */
-const UPLOADED =
-  /^!\[(\d{2})\]\(https:\/\/github\.com\/user-attachments\/assets\/([0-9a-f-]{8,64})\)$/gm;
+const UPLOADED = /^!\[(\d{2})\]\(https:\/\/github\.com\/user-attachments\/assets\/([0-9a-f-]{8,64})\)$/gm;
 
 /**
  * The description as edit 1 meant it, without what gh appended after it:
@@ -134,9 +127,7 @@ export function withoutAppended(body: string, meant: string) {
   const head = meant.trimEnd();
   if (!body.startsWith(head)) return body;
   const tail = body.slice(head.length);
-  return /^(\s*!\[[^\]\n]*\]\(https:\/\/github\.com\/user-attachments\/assets\/[0-9a-f-]+\))+\s*$/.test(
-    tail,
-  )
+  return /^(\s*!\[[^\]\n]*\]\(https:\/\/github\.com\/user-attachments\/assets\/[0-9a-f-]+\))+\s*$/.test(tail)
     ? `${head}\n`
     : body;
 }
@@ -201,10 +192,7 @@ export function attach(h: Handoff, io: Io): 'stale' | 'written' | 'unchanged' {
     const staged = blocks.write(
       was,
       BOT,
-      [
-        recordLine({ ...h.record, assets: [] }),
-        ...h.pictures.map((p) => `![${stem(p)}](./${p})`),
-      ].join('\n'),
+      [recordLine({ ...h.record, assets: [] }), ...h.pictures.map((p) => `![${stem(p)}](./${p})`)].join('\n'),
     );
     const after = attachToDescription({
       repo: io.repo,

@@ -69,9 +69,9 @@ describe('error messages trim the tool stderr', () => {
 
   it('depcruise and dot', () => {
     const out = path.join(root(), 'o');
-    expect(() =>
-      drawGraph('/', ['src'], out, () => ({ status: 1, stdout: '', stderr: '\n bad rule \n' })),
-    ).toThrow(/^depcruise archi failed \(exit 1\): bad rule$/);
+    expect(() => drawGraph('/', ['src'], out, () => ({ status: 1, stdout: '', stderr: '\n bad rule \n' }))).toThrow(
+      /^depcruise archi failed \(exit 1\): bad rule$/,
+    );
     expect(() =>
       drawGraph('/', ['src'], out, (command) => ({
         status: command === 'dot' ? 4 : 0,
@@ -150,11 +150,7 @@ describe('spawn', () => {
   });
 
   it('holds output well past the default buffer', () => {
-    const run = spawn(
-      process.execPath,
-      ['-e', 'process.stdout.write("x".repeat(3e6))'],
-      process.cwd(),
-    );
+    const run = spawn(process.execPath, ['-e', 'process.stdout.write("x".repeat(3e6))'], process.cwd());
     expect(run.status).toBe(0);
     expect(run.stdout).toHaveLength(3e6);
   });
@@ -167,9 +163,7 @@ describe('spawn', () => {
 describe('main', () => {
   it('takes --dry-run anywhere, even before the check', () => {
     const { d, gh } = deps();
-    expect(main(['--dry-run', 'knip'], d)).toBe(
-      'Dead code (weekly audit): 0 found (dry run, issue left alone).',
-    );
+    expect(main(['--dry-run', 'knip'], d)).toBe('Dead code (weekly audit): 0 found (dry run, issue left alone).');
     expect(gh).not.toHaveBeenCalled();
   });
 
@@ -235,10 +229,7 @@ describe('the default dependencies', () => {
   it('call gh with the body on stdin, and the run link from the environment', () => {
     const dir = root();
     const report = path.join(dir, 'l.json');
-    writeFileSync(
-      report,
-      JSON.stringify({ error_map: { 'a.md': [{ url: 'https://x.example/', status: 'gone' }] } }),
-    );
+    writeFileSync(report, JSON.stringify({ error_map: { 'a.md': [{ url: 'https://x.example/', status: 'gone' }] } }));
     const bin = mkdtempSync(path.join(tmpdir(), 'ghbin-'));
     const log = path.join(bin, 'log');
     writeFileSync(
@@ -332,8 +323,6 @@ describe('the command line', () => {
       env({ GITHUB_OUTPUT: out.file, GITHUB_STEP_SUMMARY: path.join(tmpdir(), 'summary.md') }),
     );
     expect(code).toBe(0);
-    expect(log).toHaveBeenCalledWith(
-      'Dead code (weekly audit): 0 found (dry run, issue left alone).',
-    );
+    expect(log).toHaveBeenCalledWith('Dead code (weekly audit): 0 found (dry run, issue left alone).');
   });
 });

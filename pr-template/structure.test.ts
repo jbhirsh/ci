@@ -2,10 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { HEADINGS, PAIRS, problems, visibleText } from './structure.ts';
 
-const master = readFileSync(
-  new URL('../.github/pull_request_template.md', import.meta.url),
-  'utf8',
-);
+const master = readFileSync(new URL('../.github/pull_request_template.md', import.meta.url), 'utf8');
 
 describe("this repo's template, the master", () => {
   it('has the shared shape', () => {
@@ -52,9 +49,7 @@ describe('problems', () => {
       .replace('## Changes', '## Checklist')
       .replace('## Tmp', '## Changes');
     expect(problems(swapped).join()).toMatch(/headings must be/);
-    expect(problems(`${master}\n- [ ] No visible UI change`).join()).toMatch(
-      /No visible UI change/,
-    );
+    expect(problems(`${master}\n- [ ] No visible UI change`).join()).toMatch(/No visible UI change/);
     for (const key of PAIRS) {
       expect(problems(master.replace(`<!-- ${key} -->`, '')).join()).toContain(key);
     }
@@ -67,9 +62,7 @@ describe('problems', () => {
   it('names the headings it found, or none', () => {
     const none = problems(master.replace(/^## /gm, '### '));
     expect(none[0]).toMatch(/, not none$/);
-    expect(problems(master.replace('## Plan', '## Aim'))[0]).toMatch(
-      /, not Goal, Aim, Changes, Checklist$/,
-    );
+    expect(problems(master.replace('## Plan', '## Aim'))[0]).toMatch(/, not Goal, Aim, Changes, Checklist$/);
   });
 
   it('fails a heading too many after the right ones', () => {

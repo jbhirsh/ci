@@ -44,9 +44,7 @@ describe('edge contrast', () => {
   it('flags an edge under 3 to 1, and says which part of it', () => {
     const [f] = edgeContrast(screen([item('f', at(0, 0, 200, 44), { edge: edge(1.4, 'fill') })]));
     expect(f).toMatchObject({ rule: 'edge-contrast', severity: 'fix', item: 'f' });
-    expect(f!.measured).toBe(
-      'its fill is 1.4 to 1 against the background, at least 3 to 1 is needed',
-    );
+    expect(f!.measured).toBe('its fill is 1.4 to 1 against the background, at least 3 to 1 is needed');
   });
   it('shows an author-approved exception as deliberate, with its reason', () => {
     const ok = [{ rule: 'edge-contrast' as const, reason: 'Jess approved' }];
@@ -95,12 +93,8 @@ describe('body text floor', () => {
 
 describe('the spacing scale', () => {
   it.each(GAPS)('accepts a gap of %ipx', (g) => expect(onScale(g)).toBe(true));
-  it.each([2.5, 6, 10, 14, 18, 20, 22, 28, 30])('rejects a gap of %ipx', (g) =>
-    expect(onScale(g)).toBe(false),
-  );
-  it.each([32, 40, 48, 64])('accepts %ipx as a break between groups', (g) =>
-    expect(onScale(g)).toBe(true),
-  );
+  it.each([2.5, 6, 10, 14, 18, 20, 22, 28, 30])('rejects a gap of %ipx', (g) => expect(onScale(g)).toBe(false));
+  it.each([32, 40, 48, 64])('accepts %ipx as a break between groups', (g) => expect(onScale(g)).toBe(true));
   it('allows a rounding error of under a pixel', () => {
     expect(onScale(8.5)).toBe(true);
     expect(onScale(9)).toBe(false);
@@ -120,22 +114,14 @@ describe('the spacing scale', () => {
     const [f] = gapScale(screen(col(10)));
     expect(f).toMatchObject({ rule: 'gap-scale', item: 'b', other: 'a', severity: 'fix' });
     expect(f!.title).toBe('"b" sits 10px below "a", which is not on the spacing scale');
-    expect(f!.measured).toBe(
-      'gap 10px, gaps are 4, 8, 12, 16, 24px, or a multiple of 8 above that',
-    );
+    expect(f!.measured).toBe('gap 10px, gaps are 4, 8, 12, 16, 24px, or a multiple of 8 above that');
   });
   it('flags a gap beside it too', () => {
-    const row = [
-      item('a', at(16, 0, 100, 40), { parent: 'p' }),
-      item('b', at(126, 0, 100, 40), { parent: 'p' }),
-    ];
+    const row = [item('a', at(16, 0, 100, 40), { parent: 'p' }), item('b', at(126, 0, 100, 40), { parent: 'p' })];
     expect(gapScale(screen(row))[0]!.title).toContain('beside');
   });
   it('judges only siblings, and leaves words inside a line of text alone', () => {
-    const apart = [
-      item('a', at(16, 0, 200, 20), { parent: 'p' }),
-      item('b', at(16, 30, 200, 20), { parent: 'q' }),
-    ];
+    const apart = [item('a', at(16, 0, 200, 20), { parent: 'p' }), item('b', at(16, 30, 200, 20), { parent: 'q' })];
     expect(gapScale(screen(apart))).toEqual([]);
     const words = [
       item('a', at(16, 0, 60, 20), { parent: 'p', inline: true }),
@@ -144,10 +130,7 @@ describe('the spacing scale', () => {
     expect(gapScale(screen(words))).toEqual([]);
   });
   it("leaves a gap with another parent's item in it, and judges one with it beside the gap", () => {
-    const pair = [
-      item('a', at(16, 0, 200, 20), { parent: 'p' }),
-      item('b', at(16, 57, 200, 20), { parent: 'p' }),
-    ];
+    const pair = [item('a', at(16, 0, 200, 20), { parent: 'p' }), item('b', at(16, 57, 200, 20), { parent: 'p' })];
     const inside = item('row', at(16, 28, 200, 17), { parent: 'q' });
     expect(gapScale(screen(pair))).toHaveLength(1);
     expect(gapScale(screen([...pair, inside]))).toEqual([]);
@@ -205,8 +188,7 @@ describe('the spacing scale', () => {
 });
 
 describe('the phone gutter', () => {
-  const at16 = (x: number, w = 200, extra: Partial<Item> = {}) =>
-    screen([item('t', at(x, 20, w, 20), extra)]);
+  const at16 = (x: number, w = 200, extra: Partial<Item> = {}) => screen([item('t', at(x, 20, w, 20), extra)]);
   it('passes 16px, more, and a band that runs edge to edge', () => {
     expect(gutter(at16(16, 370))).toEqual([]);
     expect(gutter(at16(24))).toEqual([]);
@@ -279,35 +261,22 @@ describe('the boundaries', () => {
   });
   it('a line is judged from 66 characters, and fails above 80', () => {
     const one = (chars: number) =>
-      lineLength(screen([item('p', at(16, 0, 300, 20), { chars })])).map((f) => [
-        f.severity,
-        f.measured,
-      ]);
+      lineLength(screen([item('p', at(16, 0, 300, 20), { chars })])).map((f) => [f.severity, f.measured]);
     expect(one(65)).toEqual([]);
-    expect(one(66)).toEqual([
-      ['warning', '66 characters on its longest line, about 65 reads best'],
-    ]);
-    expect(one(80)).toEqual([
-      ['warning', '80 characters on its longest line, about 65 reads best'],
-    ]);
+    expect(one(66)).toEqual([['warning', '66 characters on its longest line, about 65 reads best']]);
+    expect(one(80)).toEqual([['warning', '80 characters on its longest line, about 65 reads best']]);
     expect(one(81)).toEqual([['fix', '81 characters on its longest line, at most 80']]);
   });
   it('body text is judged by its size at 13.9px and not at 14px, and needs a font', () => {
     const size = (n: number) =>
-      bodySize(
-        screen([
-          item('p', at(16, 0, 300, 60), { lines: 2, font: { size: n, weight: 400, family: 'x' } }),
-        ]),
-      );
+      bodySize(screen([item('p', at(16, 0, 300, 60), { lines: 2, font: { size: n, weight: 400, family: 'x' } })]));
     expect(size(13.9)).toHaveLength(1);
     expect(size(14)).toHaveLength(0);
     expect(bodySize(screen([item('p', at(16, 0, 300, 60), { lines: 2 })]))).toEqual([]);
   });
   it('a gap is on the scale to 0.75px either side of a number, and a break is a multiple of 8', () => {
-    for (const g of [3.25, 4.75, 7.25, 8.75, 31.25, 32.75, 40.75, 48])
-      expect(onScale(g)).toBe(true);
-    for (const g of [3.24, 4.76, 7.24, 8.76, 20, 28, 31.24, 32.76, 36])
-      expect(onScale(g)).toBe(false);
+    for (const g of [3.25, 4.75, 7.25, 8.75, 31.25, 32.75, 40.75, 48]) expect(onScale(g)).toBe(true);
+    for (const g of [3.24, 4.76, 7.24, 8.76, 20, 28, 31.24, 32.76, 36]) expect(onScale(g)).toBe(false);
   });
   it('a gap is spacing from 2px to 60px', () => {
     const col = (gap: number) => [
@@ -321,10 +290,7 @@ describe('the boundaries', () => {
   });
   it('names the gap to a tenth of a pixel', () => {
     const f = gapScale(
-      screen([
-        item('a', at(16, 0, 200, 20), { parent: 'p' }),
-        item('b', at(16, 30.26, 200, 20), { parent: 'p' }),
-      ]),
+      screen([item('a', at(16, 0, 200, 20), { parent: 'p' }), item('b', at(16, 30.26, 200, 20), { parent: 'p' })]),
     );
     expect(f[0]!.title).toContain('sits 10.3px below');
   });
@@ -365,10 +331,7 @@ describe('the boundaries', () => {
     );
     expect(f.map((x) => x.measured)).toEqual([]);
     const apart = gapScale(
-      screen([
-        item('a', at(0, 0, 100, 20), { parent: 'p' }),
-        item('b', at(150, 50, 100, 20), { parent: 'p' }),
-      ]),
+      screen([item('a', at(0, 0, 100, 20), { parent: 'p' }), item('b', at(150, 50, 100, 20), { parent: 'p' })]),
     );
     expect(apart).toEqual([]);
   });
@@ -412,10 +375,7 @@ describe('the boundaries', () => {
   });
   it('a piece in another row is not beside it', () => {
     const f = gapScale(
-      screen([
-        item('a', at(16, 0, 100, 20), { parent: 'p' }),
-        item('b', at(130, 20, 100, 20), { parent: 'p' }),
-      ]),
+      screen([item('a', at(16, 0, 100, 20), { parent: 'p' }), item('b', at(130, 20, 100, 20), { parent: 'p' })]),
     );
     expect(f.filter((x) => x.measured.includes('gap 14'))).toEqual([]);
   });
@@ -455,14 +415,12 @@ describe('the gutter boundaries', () => {
   it('judges a phone to 520px and no wider, by the screen it was cut from', () => {
     expect(near(8, {}, 520)).toHaveLength(1);
     expect(near(8, {}, 521)).toEqual([]);
-    const part = (viewport: number) =>
-      gutter({ ...screen([item('t', at(8, 20, 100, 20))], 200), viewport });
+    const part = (viewport: number) => gutter({ ...screen([item('t', at(8, 20, 100, 20))], 200), viewport });
     expect(part(402)).toHaveLength(1);
     expect(part(1470)).toEqual([]);
   });
   it('judges text, controls, pictures and boxes, and each is skipped when it is set aside', () => {
-    for (const kind of ['text', 'control', 'image', 'box'] as const)
-      expect(near(8, { kind })).toHaveLength(1);
+    for (const kind of ['text', 'control', 'image', 'box'] as const) expect(near(8, { kind })).toHaveLength(1);
     expect(near(8, { kind: 'icon' })).toEqual([]);
     for (const set of [
       { pinned: 'top' as const },
@@ -482,9 +440,7 @@ describe('the gutter boundaries', () => {
     expect(near(8, { kind: 'control', style: style('') })).toEqual([]);
     expect(near(8, { kind: 'control', style: style('rgba(0, 0, 0, 0.1)') })).toHaveLength(1);
     expect(near(8, { kind: 'control', style: style('rgb(20, 20, 20)') })).toHaveLength(1);
-    expect(near(8, { kind: 'control', style: style('rgba(0, 0, 0, 0)', '1px #fff') })).toHaveLength(
-      1,
-    );
+    expect(near(8, { kind: 'control', style: style('rgba(0, 0, 0, 0)', '1px #fff') })).toHaveLength(1);
     expect(near(8, { kind: 'text', style: plain })).toHaveLength(1);
     const paint = (bg: string, border = '') => ({ bg, border, radius: 0 });
     expect(near(8, { kind: 'box', paint: paint('rgba(0, 0, 0, 0)') })).toEqual([]);
@@ -523,55 +479,32 @@ describe('row align', () => {
     expect(run({}, 4.9)).toHaveLength(1);
   });
   it('leaves blocks, other kinds, other rows and set-aside pieces', () => {
-    expect(rowAlign(screen([ctl('a', at(16, 0, 200, 120)), ctl('b', at(224, 0, 60, 32))]))).toEqual(
+    expect(rowAlign(screen([ctl('a', at(16, 0, 200, 120)), ctl('b', at(224, 0, 60, 32))]))).toEqual([]);
+    expect(rowAlign(screen([ctl('a', at(16, 0, 200, 64)), ctl('b', at(224, 0, 60, 32))]))).toHaveLength(1);
+    expect(rowAlign(screen([ctl('a', at(16, 0, 200, 44)), item('t', at(224, 0, 60, 20), { parent: 'row' })]))).toEqual(
       [],
     );
-    expect(
-      rowAlign(screen([ctl('a', at(16, 0, 200, 64)), ctl('b', at(224, 0, 60, 32))])),
-    ).toHaveLength(1);
-    expect(
-      rowAlign(
-        screen([ctl('a', at(16, 0, 200, 44)), item('t', at(224, 0, 60, 20), { parent: 'row' })]),
-      ),
-    ).toEqual([]);
-    expect(
-      rowAlign(
-        screen([ctl('a', at(16, 0, 200, 44)), ctl('b', at(224, 0, 60, 32), { parent: 'other' })]),
-      ),
-    ).toEqual([]);
+    expect(rowAlign(screen([ctl('a', at(16, 0, 200, 44)), ctl('b', at(224, 0, 60, 32), { parent: 'other' })]))).toEqual(
+      [],
+    );
     for (const k of ['inline', 'positioned', 'floating', 'buried'] as const) {
       const flag = k === 'buried' ? 5 : true;
       expect(run({ [k]: flag } as Partial<Item>)).toEqual([]);
     }
     expect(run({ nested: 'x' })).toEqual([]);
     expect(
-      rowAlign(
-        screen([
-          ctl('a', at(16, 0, 200, 44)),
-          { ...ctl('b', at(224, 0, 60, 32)), parent: undefined },
-        ]),
-      ),
+      rowAlign(screen([ctl('a', at(16, 0, 200, 44)), { ...ctl('b', at(224, 0, 60, 32)), parent: undefined }])),
     ).toEqual([]);
   });
   it('flags two buttons with words that are not one height, and leaves a field or a wordless button', () => {
     const word = (id: string, box: Box) => ctl(id, box, { shown: id });
-    const [f] = rowAlign(
-      screen([word('Pause', at(16, 0, 200, 64)), word('Reset', at(224, 16, 80, 32))]),
-    );
+    const [f] = rowAlign(screen([word('Pause', at(16, 0, 200, 64)), word('Reset', at(224, 16, 80, 32))]));
     expect(f).toMatchObject({ rule: 'row-align', severity: 'fix', item: 'Reset', other: 'Pause' });
     expect(f!.title).toBe('"Reset" is 32px tall beside "Pause", which is 64px');
-    expect(f!.measured).toBe(
-      'heights are 32px apart (limit 2px): buttons side by side are one height',
-    );
-    expect(
-      rowAlign(screen([word('A', at(16, 0, 100, 44)), word('B', at(124, 0, 80, 42))])),
-    ).toEqual([]);
-    expect(
-      rowAlign(screen([word('A', at(16, 0, 100, 44)), word('B', at(124, 0, 80, 41.9))])),
-    ).toHaveLength(1);
-    expect(
-      rowAlign(screen([ctl('field', at(16, 0, 200, 44)), word('Go', at(224, 6, 60, 32))])),
-    ).toEqual([]);
+    expect(f!.measured).toBe('heights are 32px apart (limit 2px): buttons side by side are one height');
+    expect(rowAlign(screen([word('A', at(16, 0, 100, 44)), word('B', at(124, 0, 80, 42))]))).toEqual([]);
+    expect(rowAlign(screen([word('A', at(16, 0, 100, 44)), word('B', at(124, 0, 80, 41.9))]))).toHaveLength(1);
+    expect(rowAlign(screen([ctl('field', at(16, 0, 200, 44)), word('Go', at(224, 6, 60, 32))]))).toEqual([]);
   });
   it('shows an approved exception as deliberate', () => {
     expect(run({ ok: [{ rule: 'row-align', reason: 'Jess approved' }] })[0]).toMatchObject({
@@ -588,16 +521,13 @@ describe('text column', () => {
       font: { size: 14, weight: 400, family: 'x' },
       ...extra,
     });
-  const btn = (box: Box = at(w0, 0, 80, 32)) =>
-    item('btn', box, { kind: 'control', parent: 'row' });
+  const btn = (box: Box = at(w0, 0, 80, 32)) => item('btn', box, { kind: 'control', parent: 'row' });
   const w0 = 200;
   it('flags three lines in under 160px with a button beside them', () => {
     const [f] = textColumn(screen([words(150, 60), btn()]));
     expect(f).toMatchObject({ rule: 'text-column', severity: 'fix', item: 'words' });
     expect(f!.title).toBe('"words" is squeezed into a column 150px wide beside a button');
-    expect(f!.measured).toBe(
-      '150px wide and 60px tall, a column is at least 160px or the button moves below',
-    );
+    expect(f!.measured).toBe('150px wide and 60px tall, a column is at least 160px or the button moves below');
   });
   it('passes a wide column, two lines, or no button beside', () => {
     expect(textColumn(screen([words(160, 60), btn(at(200, 0, 80, 32))]))).toEqual([]);
@@ -643,8 +573,7 @@ describe('text column', () => {
 
 describe('wrapped button', () => {
   const line = { x: 16, w: 370 };
-  const words = (extra: Partial<Item> = {}) =>
-    item('words', at(16, 0, 370, 40), { parent: 'row', ...extra });
+  const words = (extra: Partial<Item> = {}) => item('words', at(16, 0, 370, 40), { parent: 'row', ...extra });
   const btn = (box: Box, extra: Partial<Item> = {}) =>
     item('try', box, { kind: 'control', parent: 'row', shown: 'Try again', line, ...extra });
   const run = (box: Box, extra: Partial<Item> = {}, others: Item[] = [words()]) =>
@@ -668,13 +597,7 @@ describe('wrapped button', () => {
   it('leaves words, an unworded control and set-aside pieces', () => {
     expect(run(at(16, 52, 100, 32), { shown: undefined })).toEqual([]);
     expect(run(at(16, 52, 100, 32), { kind: 'text' })).toEqual([]);
-    for (const extra of [
-      { inline: true },
-      { positioned: true },
-      { floating: true },
-      { nested: 'x' },
-      { buried: 1 },
-    ])
+    for (const extra of [{ inline: true }, { positioned: true }, { floating: true }, { nested: 'x' }, { buried: 1 }])
       expect(run(at(16, 52, 100, 32), extra)).toEqual([]);
   });
   it('counts a neighbour that ends where the button starts as above it, and one that runs into it as beside it', () => {
@@ -705,10 +628,8 @@ describe('wrapped button', () => {
 
 describe('wrapped text', () => {
   const line = { x: 16, w: 370 };
-  const words = (extra: Partial<Item> = {}) =>
-    item('words', at(16, 0, 370, 40), { parent: 'row', line, ...extra });
-  const btn = (box: Box, extra: Partial<Item> = {}) =>
-    item('try', box, { kind: 'control', parent: 'row', ...extra });
+  const words = (extra: Partial<Item> = {}) => item('words', at(16, 0, 370, 40), { parent: 'row', line, ...extra });
+  const btn = (box: Box, extra: Partial<Item> = {}) => item('try', box, { kind: 'control', parent: 'row', ...extra });
   const run = (w: Partial<Item> = {}, c: Box = at(16, 52, 370, 32), cx: Partial<Item> = {}) =>
     wrappedText(screen([words(w), btn(c, cx)]));
   it('flags words left-aligned above a button on the next line', () => {
@@ -736,13 +657,7 @@ describe('wrapped text', () => {
   it('leaves other kinds and set-aside pieces', () => {
     expect(run({ kind: 'control' })).toEqual([]);
     expect(run({}, at(16, 52, 370, 32), { kind: 'text' })).toEqual([]);
-    for (const extra of [
-      { inline: true },
-      { positioned: true },
-      { floating: true },
-      { nested: 'x' },
-      { buried: 1 },
-    ])
+    for (const extra of [{ inline: true }, { positioned: true }, { floating: true }, { nested: 'x' }, { buried: 1 }])
       expect(run(extra)).toEqual([]);
   });
 });
@@ -752,8 +667,7 @@ describe('icon text', () => {
     item('icon', at(16, 10, 14, 14), { kind: 'icon', parent: 'row', ...extra });
   const words = (extra: Partial<Item> = {}) =>
     item('words', at(40, 8, 340, 20), { parent: 'row', wordsCentred: true, wordsW: 200, ...extra });
-  const run = (i: Partial<Item> = {}, w: Partial<Item> = {}) =>
-    iconText(screen([icon(i), words(w)]));
+  const run = (i: Partial<Item> = {}, w: Partial<Item> = {}) => iconText(screen([icon(i), words(w)]));
   it('flags an icon left at the edge while its words are centred in a wide box', () => {
     const [f] = run();
     expect(f).toMatchObject({ rule: 'icon-text', severity: 'fix', item: 'icon' });

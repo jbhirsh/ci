@@ -17,11 +17,7 @@ const api = (routes: Record<string, unknown>) => (method: string, route: string)
 const runs = (sha: string) =>
   `GET repos/${REPO}/actions/workflows/visual.yml/runs?event=pull_request&head_sha=${sha}&status=completed&per_page=10`;
 const pulls = `GET repos/${REPO}/commits/${HEAD}/pulls?per_page=100`;
-const event = (
-  payload: Record<string, unknown>,
-  routes: Record<string, unknown> = {},
-  name = 'workflow_run',
-) => ({
+const event = (payload: Record<string, unknown>, routes: Record<string, unknown> = {}, name = 'workflow_run') => ({
   name,
   payload,
   repo: REPO,
@@ -48,9 +44,7 @@ describe('targets', () => {
   it("reviews a PR's own screenshot run", () => {
     const got = targets(
       event(wr({}), {
-        [pulls]: [
-          { number: 5, state: 'open', head: { sha: HEAD, repo: own }, base: { ref: 'main' } },
-        ],
+        [pulls]: [{ number: 5, state: 'open', head: { sha: HEAD, repo: own }, base: { ref: 'main' } }],
       }),
     );
     expect(got).toEqual([{ kind: 'pr', number: 5, run: 11 }]);
@@ -59,9 +53,7 @@ describe('targets', () => {
   it('reviews a PR again from its newest screenshot run when another workflow (the GIFs) finished', () => {
     const got = targets(
       event(wr({ path: '.github/workflows/pr-gif.yml' }), {
-        [pulls]: [
-          { number: 5, state: 'open', head: { sha: HEAD, repo: own }, base: { ref: 'main' } },
-        ],
+        [pulls]: [{ number: 5, state: 'open', head: { sha: HEAD, repo: own }, base: { ref: 'main' } }],
         [runs(HEAD)]: { workflow_runs: [{ id: 3 }, { id: 9 }] },
       }),
     );
@@ -77,9 +69,7 @@ describe('targets', () => {
       expect(
         targets(
           event(wr({ path }), {
-            [pulls]: [
-              { number: 5, state: 'open', head: { sha: HEAD, repo: own }, base: { ref: 'main' } },
-            ],
+            [pulls]: [{ number: 5, state: 'open', head: { sha: HEAD, repo: own }, base: { ref: 'main' } }],
             [runs(HEAD)]: { workflow_runs: [{ id: 9 }] },
           }),
         ),
@@ -106,9 +96,7 @@ describe('targets', () => {
     expect(
       targets(
         event(wr({ path: '.github/workflows/pr-gif.yml' }), {
-          [pulls]: [
-            { number: 5, state: 'open', head: { sha: HEAD, repo: own }, base: { ref: 'main' } },
-          ],
+          [pulls]: [{ number: 5, state: 'open', head: { sha: HEAD, repo: own }, base: { ref: 'main' } }],
           [runs(HEAD)]: { workflow_runs: [] },
         }),
       ),
@@ -150,9 +138,9 @@ describe('targets', () => {
   });
 
   it('reviews a mockup run by hand on main', () => {
-    expect(
-      targets(event(wr({ event: 'workflow_dispatch', head_branch: 'main', head_sha: MAIN }))),
-    ).toEqual([{ kind: 'issue', number: 9, run: 11 }]);
+    expect(targets(event(wr({ event: 'workflow_dispatch', head_branch: 'main', head_sha: MAIN })))).toEqual([
+      { kind: 'issue', number: 9, run: 11 },
+    ]);
     const logs: string[] = [];
     const broken = {
       ...event(wr({ id: 13, event: 'workflow_dispatch', head_branch: 'main', head_sha: MAIN })),
@@ -162,9 +150,7 @@ describe('targets', () => {
       },
     };
     expect(targets(broken)).toEqual([]);
-    expect(logs[0]).toMatch(
-      /run 13: its shots' manifest couldn't be read \(no visual-shots.json\)/,
-    );
+    expect(logs[0]).toMatch(/run 13: its shots' manifest couldn't be read \(no visual-shots.json\)/);
   });
 
   it("settles the PRs and mockups waiting on main's shots of a commit", () => {
@@ -231,10 +217,7 @@ describe('targets', () => {
     ]);
     expect(
       targets(
-        event(
-          settles,
-          waitingPr({ state: 'pending', description: "Waiting for main's screenshots of mmmmmmm" }),
-        ),
+        event(settles, waitingPr({ state: 'pending', description: "Waiting for main's screenshots of mmmmmmm" })),
       ),
     ).toEqual([
       { kind: 'pr', number: 5, run: 21 },
@@ -242,19 +225,12 @@ describe('targets', () => {
     ]);
     // A status about another commit, or a result, isn't settled.
     expect(
-      targets(
-        event(
-          settles,
-          waitingPr({ ...failed, description: failed.description.replace('mmmmmmm', 'nnnnnnn') }),
-        ),
-      ),
+      targets(event(settles, waitingPr({ ...failed, description: failed.description.replace('mmmmmmm', 'nnnnnnn') }))),
     ).toEqual([{ kind: 'issue', number: 9, run: 30 }]);
   });
 
   it("settles a PR that failed for want of main's shots when main's push run finishes", () => {
-    expect(
-      targets(event(wr({ event: 'push', head_branch: 'main', head_sha: MAIN }), waitingPr(failed))),
-    ).toEqual([
+    expect(targets(event(wr({ event: 'push', head_branch: 'main', head_sha: MAIN }), waitingPr(failed)))).toEqual([
       { kind: 'pr', number: 5, run: 21 },
       { kind: 'issue', number: 9, run: 30 },
     ]);
@@ -263,27 +239,18 @@ describe('targets', () => {
   it('settles nothing from a mockup, a run by hand that took no shots, or one on another branch', () => {
     expect(
       targets(
-        event(
-          wr({ id: 14, event: 'workflow_dispatch', head_branch: 'main', head_sha: MAIN }),
-          waitingPr(failed),
-        ),
+        event(wr({ id: 14, event: 'workflow_dispatch', head_branch: 'main', head_sha: MAIN }), waitingPr(failed)),
       ),
     ).toEqual([]);
     // Run 11's shots are #9's mockup: its review alone, though PRs wait.
     expect(
       targets(
-        event(
-          wr({ id: 11, event: 'workflow_dispatch', head_branch: 'main', head_sha: MAIN }),
-          waitingPr(failed),
-        ),
+        event(wr({ id: 11, event: 'workflow_dispatch', head_branch: 'main', head_sha: MAIN }), waitingPr(failed)),
       ),
     ).toEqual([{ kind: 'issue', number: 9, run: 11 }]);
     expect(
       targets(
-        event(
-          wr({ id: 12, event: 'workflow_dispatch', head_branch: 'feature', head_sha: MAIN }),
-          waitingPr(failed),
-        ),
+        event(wr({ id: 12, event: 'workflow_dispatch', head_branch: 'feature', head_sha: MAIN }), waitingPr(failed)),
       ),
     ).toEqual([]);
   });
@@ -295,9 +262,7 @@ describe('targets', () => {
       head: { sha: HEAD, repo: own },
       base: { ref },
     });
-    expect(targets(event(wr({}), { [pulls]: [into('release')] }))).toEqual([
-      { kind: 'pr', number: 5, run: 11 },
-    ]);
+    expect(targets(event(wr({}), { [pulls]: [into('release')] }))).toEqual([{ kind: 'pr', number: 5, run: 11 }]);
   });
 
   it('ignores runs elsewhere, and refuses an event it was not made for', () => {
@@ -308,8 +273,7 @@ describe('targets', () => {
 });
 
 describe('ownEdit', () => {
-  const block = (inner: string) =>
-    `<!-- describe:visual-review -->\n${inner}\n<!-- /describe:visual-review -->`;
+  const block = (inner: string) => `<!-- describe:visual-review -->\n${inner}\n<!-- /describe:visual-review -->`;
   const slot = (state: string, inner: string) =>
     `<!-- describe:visual-review:${state} -->\n${inner}\n<!-- /describe:visual-review:${state} -->`;
   /**
@@ -337,12 +301,8 @@ describe('ownEdit', () => {
     // A slot added, or removed, must be reviewed so it fills.
     expect(ownEdit(edit(before, `${before}\n${slot('cards', '')}`))).toBe(false);
     expect(ownEdit(edit(before, before.replace(slot('trips', 'old T'), '')))).toBe(false);
-    expect(ownEdit(edit(before, before, { changes: { body: { from: before }, base: {} } }))).toBe(
-      false,
-    );
-    expect(ownEdit({ action: 'edited', changes: { title: { from: 'x' } }, pull_request: {} })).toBe(
-      false,
-    );
+    expect(ownEdit(edit(before, before, { changes: { body: { from: before }, base: {} } }))).toBe(false);
+    expect(ownEdit({ action: 'edited', changes: { title: { from: 'x' } }, pull_request: {} })).toBe(false);
     expect(ownEdit({ action: 'auto_merge_enabled', pull_request: { body: before } })).toBe(false);
     expect(ownEdit(edit(before, null as unknown as string))).toBe(false);
   });
@@ -356,24 +316,19 @@ describe('ownEdit', () => {
     };
     expect(targets(event(upload, routes, 'pull_request_target'))).toEqual([]);
     const theirs = { ...edit(before, 'x'), pull_request: { ...pr, body: 'x' } };
-    expect(targets(event(theirs, routes, 'pull_request_target'))).toEqual([
-      { kind: 'pr', number: 5, run: 4 },
-    ]);
+    expect(targets(event(theirs, routes, 'pull_request_target'))).toEqual([{ kind: 'pr', number: 5, run: 4 }]);
   });
 
   it('treats a pull_request event as the pull_request_target one it replaced (ci#230)', () => {
     const pr = { number: 5, state: 'open', head: { sha: HEAD, repo: own }, base: { ref: 'main' } };
     const routes = { [runs(HEAD)]: { workflow_runs: [{ id: 4 }] } };
     const theirs = { ...edit(before, 'x'), pull_request: { ...pr, body: 'x' } };
-    expect(targets(event(theirs, routes, 'pull_request'))).toEqual([
-      { kind: 'pr', number: 5, run: 4 },
-    ]);
+    expect(targets(event(theirs, routes, 'pull_request'))).toEqual([{ kind: 'pr', number: 5, run: 4 }]);
   });
 });
 
 describe('downloadShots and mockupIssue', () => {
-  const art = (id: number) =>
-    `GET repos/${REPO}/actions/runs/${id}/artifacts?name=visual-shots&per_page=100&page=1`;
+  const art = (id: number) => `GET repos/${REPO}/actions/runs/${id}/artifacts?name=visual-shots&per_page=100&page=1`;
   const routes = api({
     [art(1)]: { artifacts: [] },
     [art(2)]: { artifacts: [{ expired: true }] },
@@ -389,15 +344,11 @@ describe('downloadShots and mockupIssue', () => {
     expect(downloadShots({ api: routes, gh, repo: REPO, runId: 1, dir: '/d' })).toBe('none');
     expect(downloadShots({ api: routes, gh, repo: REPO, runId: 2, dir: '/d' })).toBe('expired');
     expect(downloadShots({ api: routes, gh, repo: REPO, runId: 3, dir: '/d' })).toBe('ok');
-    expect(calls).toEqual([
-      ['run', 'download', '3', '--repo', REPO, '--name', 'visual-shots', '--dir', '/d'],
-    ]);
+    expect(calls).toEqual([['run', 'download', '3', '--repo', REPO, '--name', 'visual-shots', '--dir', '/d']]);
     const failing = () => {
       throw new Error('HTTP 502');
     };
-    expect(() =>
-      downloadShots({ api: routes, gh: failing, repo: REPO, runId: 3, dir: '/d' }),
-    ).toThrow(/502/);
+    expect(() => downloadShots({ api: routes, gh: failing, repo: REPO, runId: 3, dir: '/d' })).toThrow(/502/);
   });
 
   it("reads a mockup's issue from its shots' manifest, null from main's, and 'none' without shots", async () => {
@@ -411,10 +362,7 @@ describe('downloadShots and mockupIssue', () => {
       mockupIssue: 9 as number | null,
     };
     const gh = (args: string[]) => {
-      writeFileSync(
-        path.join(args[args.indexOf('--dir') + 1], 'visual-shots.json'),
-        JSON.stringify(manifest),
-      );
+      writeFileSync(path.join(args[args.indexOf('--dir') + 1], 'visual-shots.json'), JSON.stringify(manifest));
       return '';
     };
     expect(mockupIssue({ api: routes, gh, repo: REPO, run: 3 })).toBe(9);
@@ -427,9 +375,7 @@ describe('downloadShots and mockupIssue', () => {
 
 describe('latestRun', () => {
   it('is null with no finished run', () => {
-    expect(
-      latestRun(api({ [runs(HEAD)]: { workflow_runs: [] } }), REPO, 'visual.yml', HEAD),
-    ).toBeNull();
+    expect(latestRun(api({ [runs(HEAD)]: { workflow_runs: [] } }), REPO, 'visual.yml', HEAD)).toBeNull();
   });
 });
 
@@ -484,24 +430,18 @@ describe('main', () => {
           }),
         ),
       ).toEqual([]);
-      expect(seen).toEqual([
-        `repos/${REPO}/actions/runs/11/artifacts?name=visual-shots&per_page=100&page=1`,
-      ]);
+      expect(seen).toEqual([`repos/${REPO}/actions/runs/11/artifacts?name=visual-shots&per_page=100&page=1`]);
       writeFileSync(file, JSON.stringify(wr({})));
       const found = main(
         { GITHUB_EVENT_PATH: file, GITHUB_EVENT_NAME: 'workflow_run', GITHUB_REPOSITORY: REPO },
         api({
-          [pulls]: [
-            { number: 5, state: 'open', head: { sha: HEAD, repo: own }, base: { ref: 'main' } },
-          ],
+          [pulls]: [{ number: 5, state: 'open', head: { sha: HEAD, repo: own }, base: { ref: 'main' } }],
         }),
       );
       expect(found).toEqual([{ kind: 'pr', number: 5, run: 11 }]);
       const written = readFileSync(outputs, 'utf8');
       expect(written).toMatch(/targets<<(\S+)\n\[\]\n\1\nany<<(\S+)\nfalse\n\2\n/);
-      expect(written).toMatch(
-        /targets<<(\S+)\n\[\{"kind":"pr","number":5,"run":11\}\]\n\1\nany<<(\S+)\ntrue\n\2\n/,
-      );
+      expect(written).toMatch(/targets<<(\S+)\n\[\{"kind":"pr","number":5,"run":11\}\]\n\1\nany<<(\S+)\ntrue\n\2\n/);
       delete process.env.GITHUB_OUTPUT;
       process.env.APP_ROOT = tmpdir();
       expect(() => main({}, api({}))).toThrow(/no visual-review key/);

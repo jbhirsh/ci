@@ -147,8 +147,7 @@ export type Input = {
 
 function recheckFold(recheck: Recheck | null | undefined): string {
   if (!recheck) return '';
-  const how =
-    recheck.exit === undefined ? recheck.status : `${recheck.status}, exit ${recheck.exit}`;
+  const how = recheck.exit === undefined ? recheck.status : `${recheck.status}, exit ${recheck.exit}`;
   return fold(
     `The recheck (${how})`,
     '```text\n' + (lastOf(recheck.output.trim(), TEXT_MAX) || '(no output)') + '\n```',
@@ -221,8 +220,7 @@ function planned(input: Input): Action[] {
     const tracking = input.issue
       ? {
           number: Number(input.issue),
-          closes:
-            input.recheck?.status === 'passed' && input.recheck.remaining === 0 && !input.findings,
+          closes: input.recheck?.status === 'passed' && input.recheck.remaining === 0 && !input.findings,
         }
       : undefined;
     actions.push({ kind: 'pr', title, body: `${shaped(body, tracking)}${proof}` });
@@ -247,19 +245,9 @@ function planned(input: Input): Action[] {
       `The ${input.name} check failed, and Claude's pass left no fix and no findings (it may have crashed or run out of turns: see the run's log). A person needs to look.`,
     );
     if (input.pr)
-      parts.push(
-        fold(
-          "Claude's description of a fix it didn't leave",
-          excerpt(input.pr, TEXT_MAX, ARTIFACT),
-        ),
-      );
+      parts.push(fold("Claude's description of a fix it didn't leave", excerpt(input.pr, TEXT_MAX, ARTIFACT)));
     if (input.log) {
-      parts.push(
-        fold(
-          "The end of Claude's pass",
-          '```text\n' + lastOf(input.log.trim(), TEXT_MAX) + '\n```',
-        ),
-      );
+      parts.push(fold("The end of Claude's pass", '```text\n' + lastOf(input.log.trim(), TEXT_MAX) + '\n```'));
     }
   }
   parts.push(report, `${run}.`);
@@ -333,13 +321,7 @@ export async function api(
  * the label, or with `prsOnly` the first open PR (when the failure has a
  * tracking issue of its own that stays open, a PR is what ends a pass).
  */
-export async function findOpen(
-  fetchImpl: Fetch,
-  token: string,
-  repo: string,
-  label: string,
-  prsOnly: boolean,
-) {
+export async function findOpen(fetchImpl: Fetch, token: string, repo: string, label: string, prsOnly: boolean) {
   const items = (await api(
     fetchImpl,
     token,
@@ -359,18 +341,12 @@ export async function checkIssue(
   label: string,
 ): Promise<string> {
   if (!/^[1-9]\d*$/.test(number)) return '';
-  const item = (await api(
-    fetchImpl,
-    token,
-    'GET',
-    `/repos/${repo}/issues/${number}`,
-    undefined,
-    404,
-  )) as { state?: string; pull_request?: unknown; labels?: { name?: string }[] } | null;
-  const ok =
-    item?.state === 'open' &&
-    !item.pull_request &&
-    item.labels?.some((l) => l.name === label) === true;
+  const item = (await api(fetchImpl, token, 'GET', `/repos/${repo}/issues/${number}`, undefined, 404)) as {
+    state?: string;
+    pull_request?: unknown;
+    labels?: { name?: string }[];
+  } | null;
+  const ok = item?.state === 'open' && !item.pull_request && item.labels?.some((l) => l.name === label) === true;
   return ok ? number : '';
 }
 
@@ -432,9 +408,7 @@ export async function main(
     runUrl: need(env, 'RUN_URL'),
     recheckRequired: env.RECHECK_REQUIRED === 'true',
     recheck: recheckFor(env.RECHECK_RESULT, readOrNull(path.join(dir, 'fix.patch'))),
-    issue: env.ISSUE
-      ? await checkIssue(fetchImpl, token, repo, env.ISSUE, need(env, 'ISSUE_LABEL'))
-      : '',
+    issue: env.ISSUE ? await checkIssue(fetchImpl, token, repo, env.ISSUE, need(env, 'ISSUE_LABEL')) : '',
     title: env.TITLE || '',
   };
   let actions = plan(input);
@@ -448,8 +422,7 @@ export async function main(
       422,
     );
   }
-  const git =
-    deps.git ?? ((...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }));
+  const git = deps.git ?? ((...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }));
   const branch = `autofix/${name}-${need(env, 'RUN_ID')}`;
   let prUrl = '';
   if (actions[0].kind === 'pr') {
@@ -469,17 +442,11 @@ export async function main(
   for (const action of actions) {
     if (action.kind === 'pr') continue;
     // Only a PR that was opened leaves afterPr actions: a refused one replaced them.
-    const body = action.afterPr
-      ? `Claude's fix for the rest is in ${prUrl}.\n\n${action.body}`
-      : action.body;
+    const body = action.afterPr ? `Claude's fix for the rest is in ${prUrl}.\n\n${action.body}` : action.body;
     if (action.kind === 'comment') {
-      const made = (await api(
-        fetchImpl,
-        token,
-        'POST',
-        `/repos/${repo}/issues/${action.number}/comments`,
-        { body },
-      )) as { html_url?: string } | null;
+      const made = (await api(fetchImpl, token, 'POST', `/repos/${repo}/issues/${action.number}/comments`, {
+        body,
+      })) as { html_url?: string } | null;
       did.push(
         `Commented on [#${action.number}](${made?.html_url ?? `${env.GITHUB_SERVER_URL || 'https://github.com'}/${repo}/issues/${action.number}`})`,
       );
@@ -505,11 +472,7 @@ export function summaryOf(name: string, did: string[]): string {
 /** The issue (or comment) for a patch whose staged files were refused. */
 function issueForRefused(input: Input, problems: string[]): Action {
   const text = `${refusedText(input, problems)}\n\n${reportFold(input)}\n\n[The run](${input.runUrl}).`;
-  return issue(
-    input,
-    `The ${input.name} check failed, and Claude's fix touched files it may not`,
-    text,
-  );
+  return issue(input, `The ${input.name} check failed, and Claude's fix touched files it may not`, text);
 }
 
 async function openPr(

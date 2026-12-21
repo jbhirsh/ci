@@ -22,9 +22,7 @@ describe('publish helpers, for any input', () => {
       fc.property(filePath, (p) => {
         const always =
           p.startsWith('.github/') ||
-          /(^|\/)(package\.json|package-lock\.json|npm-shrinkwrap\.json|\.npmrc)$|(^|\/)node_modules\//.test(
-            p,
-          );
+          /(^|\/)(package\.json|package-lock\.json|npm-shrinkwrap\.json|\.npmrc)$|(^|\/)node_modules\//.test(p);
         expect(refusedPaths([p], [p])).toEqual(always ? [p] : []);
         expect(refusedPaths([p], ['**'])).toEqual(always ? [p] : []);
       }),

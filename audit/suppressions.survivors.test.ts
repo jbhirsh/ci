@@ -32,12 +32,8 @@ describe('knipSuppressions, workspaces that are no object', () => {
 describe('suppressionTags, which comments count', () => {
   it('skips a block comment that is the text of a JSX element, even at its very start', () => {
     expect(suppressionTags('const a = <div>/* @public */</div>;', ts, 'a.tsx')).toEqual([]);
-    expect(
-      suppressionTags('const a = (\n  <div>\n    // @public\n  </div>\n);', ts, 'a.tsx'),
-    ).toEqual([]);
-    expect(suppressionTags('/* @public */\nconst a = 1;', ts, 'a.tsx')).toEqual([
-      { tag: '@public', line: 1 },
-    ]);
+    expect(suppressionTags('const a = (\n  <div>\n    // @public\n  </div>\n);', ts, 'a.tsx')).toEqual([]);
+    expect(suppressionTags('/* @public */\nconst a = 1;', ts, 'a.tsx')).toEqual([{ tag: '@public', line: 1 }]);
   });
   it('reads a tag in a file with nodes that have no comments, and ends it at the comment', () => {
     const text = 'const a = 1;\nconst b = 2;\n/* @beta */ const c = "@public";\n';
@@ -83,11 +79,7 @@ describe('keyLines, on edges', () => {
   });
   it('counts array places by their commas', () => {
     expect([...keyLines('[{"a":1},{"a":2}]').keys()]).toEqual(['0\0a', '1\0a']);
-    expect([...keyLines('{"x":[{"a":1},{"a":2}]}').keys()]).toEqual([
-      'x',
-      'x\x000\0a',
-      'x\x001\0a',
-    ]);
+    expect([...keyLines('{"x":[{"a":1},{"a":2}]}').keys()]).toEqual(['x', 'x\x000\0a', 'x\x001\0a']);
   });
 });
 

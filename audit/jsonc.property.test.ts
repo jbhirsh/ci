@@ -33,14 +33,7 @@ function commented(json: string, fillers: string[]) {
   return out;
 }
 
-const filler = fc.constantFrom(
-  ' ',
-  '\n',
-  '\t',
-  ' // a comment, with "quotes"\n',
-  '/* a, comment */',
-  '/**/',
-);
+const filler = fc.constantFrom(' ', '\n', '\t', ' // a comment, with "quotes"\n', '/* a, comment */', '/**/');
 
 describe('parseJsonc', () => {
   it('reads back any JSON value, however commented and with trailing commas', () => {

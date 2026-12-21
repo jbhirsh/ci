@@ -65,13 +65,11 @@ describe('selftest', () => {
     };
     const spec = "await expect(page).toHaveScreenshot('a.png');\n";
     expect(() => selftest(app({ ...base, 'e2e/v.spec.ts': spec }))).toThrow(/axeAfterEach/);
-    expect(selftest(app({ ...base, 'e2e/v.spec.ts': `${spec}axeAfterEach(test);\n` }))[1]).toMatch(
-      /all scanned/,
-    );
+    expect(selftest(app({ ...base, 'e2e/v.spec.ts': `${spec}axeAfterEach(test);\n` }))[1]).toMatch(/all scanned/);
     const both = { ...base, 'e2e/motion-check.ts': '' };
-    expect(() =>
-      selftest(app({ ...both, 'e2e/v.spec.ts': `${spec}axeAfterEach(test);\n` })),
-    ).toThrow(/motionAfterEach/);
+    expect(() => selftest(app({ ...both, 'e2e/v.spec.ts': `${spec}axeAfterEach(test);\n` }))).toThrow(
+      /motionAfterEach/,
+    );
   });
 
   it('passes the one-job caller, which uses the action and not the reusable workflow', () => {
@@ -94,27 +92,19 @@ describe('selftest', () => {
     };
     for (const [over, why] of [
       [{ '.github/workflows/visual.yml': '' }, /doesn't upload its shots/],
-      [
-        { '.github/workflows/visual.yml': `${SHOTS}\n  cancel-in-progress: true\n` },
-        /cancels runs in progress/,
-      ],
+      [{ '.github/workflows/visual.yml': `${SHOTS}\n  cancel-in-progress: true\n` }, /cancels runs in progress/],
       [{ '.github/workflows/visual-review.yml': 'name: x' }, /doesn't call/],
       [
         { '.github/workflows/visual-review.yml': STUB.replace('Visual regression, ', '') },
         /doesn't list Visual regression/,
       ],
-      [
-        { '.github/workflows/visual-review.yml': STUB.replace('PR GIFs', 'Visual review') },
-        /lists itself/,
-      ],
+      [{ '.github/workflows/visual-review.yml': STUB.replace('PR GIFs', 'Visual review') }, /lists itself/],
     ] as [Record<string, string>, RegExp][]) {
       expect(() => selftest(app({ ...base, ...over }))).toThrow(why);
     }
-    expect(() => selftest(app({ '.github/ci.json': ci }))).toThrow(
-      /no \.github\/workflows\/visual\.yml/,
+    expect(() => selftest(app({ '.github/ci.json': ci }))).toThrow(/no \.github\/workflows\/visual\.yml/);
+    expect(() => selftest(app({ '.github/ci.json': ci, '.github/workflows/visual.yml': SHOTS }))).toThrow(
+      /no \.github\/workflows\/visual-review\.yml/,
     );
-    expect(() =>
-      selftest(app({ '.github/ci.json': ci, '.github/workflows/visual.yml': SHOTS })),
-    ).toThrow(/no \.github\/workflows\/visual-review\.yml/);
   });
 });

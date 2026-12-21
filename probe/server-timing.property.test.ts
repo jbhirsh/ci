@@ -25,21 +25,7 @@ const headerish = fc.oneof(
     .array(
       fc.oneof(
         token,
-        fc.constantFrom(
-          ',',
-          ';',
-          '=',
-          '"',
-          '\\',
-          ' ',
-          'dur',
-          'desc',
-          'span',
-          'cold',
-          '-1',
-          '1.5',
-          'NaN',
-        ),
+        fc.constantFrom(',', ';', '=', '"', '\\', ' ', 'dur', 'desc', 'span', 'cold', '-1', '1.5', 'NaN'),
       ),
     )
     .map((parts) => parts.join('')),

@@ -69,8 +69,7 @@ export function pageStates(html: string): (readonly [string, readonly Step[]])[]
       ],
     ]);
   const tabs = (html.match(/"units":/g) ?? []).length;
-  for (let i = 1; i < tabs; i++)
-    out.push([` on its tab ${i + 1}`, [{ run: `window.__reviewShow(${i})` }, OPEN_ALL]]);
+  for (let i = 1; i < tabs; i++) out.push([` on its tab ${i + 1}`, [{ run: `window.__reviewShow(${i})` }, OPEN_ALL]]);
   return out;
 }
 
@@ -95,9 +94,7 @@ export async function lintPage(
   // each width and state is measured at once, each in a browser of its own (limit.ts holds them
   // to the cores); its slices stay one after another, as each one's height says whether there is
   // another. What they say is joined in the order the page lists them.
-  const jobs = widths.flatMap((width) =>
-    states.map(([label, steps]) => measureState(file, width, label, steps, grab)),
-  );
+  const jobs = widths.flatMap((width) => states.map(([label, steps]) => measureState(file, width, label, steps, grab)));
   for (const j of jobs) j.catch(() => undefined);
   const out: string[] = [];
   let clean = true;
@@ -122,11 +119,7 @@ async function measureState(
   // a page taller than one picture is measured in overlapping slices (an item the edge of one
   // cuts is measured whole in the next), so none of it goes unlooked-at
   let judgedTo = 0;
-  for (
-    let from = 0, height = 1;
-    from === 0 || from + SLICE_OVERLAP < height;
-    from += PAGE_HEIGHT - SLICE_OVERLAP
-  ) {
+  for (let from = 0, height = 1; from === 0 || from + SLICE_OVERLAP < height; from += PAGE_HEIGHT - SLICE_OVERLAP) {
     const { screen, pageHeight, scrollY } = await grab(
       `${pathToFileURL(file).href}#lint`,
       from ? [...steps, { slice: from }] : steps,
@@ -137,20 +130,14 @@ async function measureState(
       true,
     );
     height = pageHeight ?? 0;
-    if (screen.items.length === 0)
-      throw new Error(`nothing was measured in the page at ${width}px${label}`);
+    if (screen.items.length === 0) throw new Error(`nothing was measured in the page at ${width}px${label}`);
     // the page is scrolled as far as it goes (the last slice is clamped): the slice says where it really starts
     const top = scrollY ?? from;
     // what lay wholly inside the slice before was judged there; only what the edge cut, and what is new, is judged here
     const found = lint(screen).filter((f) => {
       const it = screen.items.find((i) => i.id === f.item);
       // a box the slice's edge cuts has only part of its contents in the slice: its padding can't be judged here
-      if (
-        f.rule === 'padded' &&
-        it &&
-        (it.box.y < -0.5 || it.box.y + it.box.h > screen.height + 0.5)
-      )
-        return false;
+      if (f.rule === 'padded' && it && (it.box.y < -0.5 || it.box.y + it.box.h > screen.height + 0.5)) return false;
       return !it || top + it.box.y + it.box.h > judgedTo || judgedTo === 0;
     });
     judgedTo = top + screen.height;

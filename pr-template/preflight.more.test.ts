@@ -108,10 +108,7 @@ suite('pushCommits, from the log', () => {
     const two = fake({
       answers: { 'git log': `${record(HEAD, OLD, GOOD)}\n${record(OLD, '', 'x')}` },
     });
-    expect(pushCommits(two.deps.sh, 'origin/main').map((c) => c.sha)).toEqual([
-      HEAD.slice(0, 7),
-      OLD.slice(0, 7),
-    ]);
+    expect(pushCommits(two.deps.sh, 'origin/main').map((c) => c.sha)).toEqual([HEAD.slice(0, 7), OLD.slice(0, 7)]);
   });
 
   it('counts the parents by their spaces, a root commit as none', () => {
@@ -137,9 +134,7 @@ suite('pushCommits, from the log', () => {
   it('asks for the range from the base to HEAD, oldest first', () => {
     const { deps, asked } = fake({ answers: { 'git log': '' } });
     pushCommits(deps.sh, 'origin/dev');
-    expect(asked).toEqual([
-      'git log --reverse --format=%H%x1f%P%x1f%an%x1f%ae%x1f%B%x1e origin/dev..HEAD',
-    ]);
+    expect(asked).toEqual(['git log --reverse --format=%H%x1f%P%x1f%an%x1f%ae%x1f%B%x1e origin/dev..HEAD']);
   });
 });
 
@@ -161,14 +156,7 @@ suite('formatting, in detail', () => {
     expect(there.ran).toEqual([
       {
         command: '/app/node_modules/.bin/prettier',
-        args: [
-          '--check',
-          '--ignore-unknown',
-          '--no-error-on-unmatched-pattern',
-          '--',
-          'a b.ts',
-          'c.md',
-        ],
+        args: ['--check', '--ignore-unknown', '--no-error-on-unmatched-pattern', '--', 'a b.ts', 'c.md'],
         cwd: '/app',
         timeout: 60_000,
       },
@@ -200,16 +188,11 @@ suite('formatting, in detail', () => {
   it('is a note, not a problem, unless Prettier exited 1 with files to name', async () => {
     const named = '[warn] src/a.ts\n[warn] Code style issues found in the above file.';
     for (const status of [2, null, 127]) {
-      const out = await formatting(fake({ runs: { prettier: { status, output: named } } }).deps, [
-        'a.ts',
-      ]);
+      const out = await formatting(fake({ runs: { prettier: { status, output: named } } }).deps, ['a.ts']);
       expect(out.problems, String(status)).toEqual([]);
       expect(out.notes, String(status)).toHaveLength(1);
     }
-    const none = await formatting(
-      fake({ runs: { prettier: { status: 1, output: 'boom' } } }).deps,
-      ['a.ts'],
-    );
+    const none = await formatting(fake({ runs: { prettier: { status: 1, output: 'boom' } } }).deps, ['a.ts']);
     expect(none).toEqual({ problems: [], notes: ["Prettier wasn't run: boom"] });
   });
 
@@ -235,14 +218,7 @@ suite('semgrep, in detail', () => {
   it('scans the changed files inside the app’s paths, a path itself or under it', async () => {
     const root = app(['src/', 'docs/x.md', 'lib']);
     const { deps, ran } = fake({ root });
-    await semgrep(deps, [
-      'src/a.ts',
-      'srcx/b.ts',
-      'docs/x.md',
-      'docs/x.md2',
-      'lib/c.ts',
-      'other.ts',
-    ]);
+    await semgrep(deps, ['src/a.ts', 'srcx/b.ts', 'docs/x.md', 'docs/x.md2', 'lib/c.ts', 'other.ts']);
     expect(ran).toHaveLength(2);
     expect(ran[0]).toMatchObject({ command: 'semgrep', args: ['--version'], timeout: 30_000 });
     expect(ran[1].command).toBe('semgrep');
@@ -310,11 +286,7 @@ suite('semgrep, in detail', () => {
       '└──────────────┘',
       ' • Findings: 1 (1 blocking)',
     ].join('\n');
-    expect(findingLines(output)).toEqual([
-      '    sync/plan.ts',
-      '    ❯❱ some.rule',
-      '          122┆ at = at[segment];',
-    ]);
+    expect(findingLines(output)).toEqual(['    sync/plan.ts', '    ❯❱ some.rule', '          122┆ at = at[segment];']);
     expect(findingLines('x\ny\n')).toEqual(['x', 'y']);
     expect(findingLines('┌\n│ Scan Summary │\n│ 1 Code Finding │')).toEqual([
       '┌',
@@ -360,9 +332,7 @@ suite('preflight, how it stands to its checkout', () => {
     expect(describe).not.toHaveBeenCalled();
     expect(out).toEqual({
       problems: [],
-      notes: [
-        "The PR description was not written: GitHub's branch is ahead of this checkout (pull it).",
-      ],
+      notes: ["The PR description was not written: GitHub's branch is ahead of this checkout (pull it)."],
     });
   });
 
@@ -419,12 +389,7 @@ suite('realRun and realExists', () => {
   });
 
   it('takes more than a megabyte of output', async () => {
-    const out = await realRun(
-      node,
-      ['-e', 'process.stdout.write("x".repeat(2e6))'],
-      tmpdir(),
-      30_000,
-    );
+    const out = await realRun(node, ['-e', 'process.stdout.write("x".repeat(2e6))'], tmpdir(), 30_000);
     expect(out.status).toBe(0);
     expect(out.output).toHaveLength(2e6);
   });

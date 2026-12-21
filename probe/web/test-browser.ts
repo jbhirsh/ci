@@ -220,8 +220,7 @@ export function testBrowser({
           get: async (url: string, options: unknown) => {
             setups.push({ url, options });
             if (typeof bypass === 'string') throw new Error(bypass);
-            const { status, headers } =
-              typeof bypass === 'number' ? { status: bypass, headers: {} } : bypass;
+            const { status, headers } = typeof bypass === 'number' ? { status: bypass, headers: {} } : bypass;
             return {
               status: () => status,
               headers: () => headers,
@@ -233,18 +232,13 @@ export function testBrowser({
         route: async (_pattern: string, h: Handler) => {
           handler = h;
         },
-        on: (_event: string, listener: (response: FakeResponse) => void) =>
-          listeners.push(listener),
+        on: (_event: string, listener: (response: FakeResponse) => void) => listeners.push(listener),
         close: async () => {
           contextClosed = true;
         },
         newPage: async () => ({
-          on: (_event: 'requestfailed', listener: (request: FakeRequest) => void) =>
-            failedListeners.push(listener),
-          waitForResponse: (
-            predicate: (response: FakeResponse) => boolean,
-            options: { timeout: number },
-          ) =>
+          on: (_event: 'requestfailed', listener: (request: FakeRequest) => void) => failedListeners.push(listener),
+          waitForResponse: (predicate: (response: FakeResponse) => boolean, options: { timeout: number }) =>
             new Promise((resolve, reject) => {
               timeouts.push(options.timeout);
               waiters.push({

@@ -127,8 +127,7 @@ export function cli(args: string[], api: Api): string {
     throw new Error('usage: threads.ts list|reply|resolve <owner/name> <pr> …');
   }
   const ids = (words: string[]) => {
-    if (words.some((w) => !/^\d+$/.test(w)))
-      throw new Error(`not a comment id: ${words.join(' ')}`);
+    if (words.some((w) => !/^\d+$/.test(w))) throw new Error(`not a comment id: ${words.join(' ')}`);
     return words.map(Number);
   };
   if (command === 'list') return listing(api, repo, pr);

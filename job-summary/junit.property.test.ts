@@ -37,8 +37,7 @@ describe('parseJunit, for any input', () => {
             const inner = {
               failed: '<failure>x</failure>',
               skipped: '<skipped/>',
-              'passed on re-run':
-                '<flakyFailure message="x"><stackTrace>x</stackTrace></flakyFailure>',
+              'passed on re-run': '<flakyFailure message="x"><stackTrace>x</stackTrace></flakyFailure>',
             }[c.result];
             return `${open}>${inner}</testcase>`;
           })

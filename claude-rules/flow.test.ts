@@ -77,20 +77,12 @@ describe('command', () => {
     expect(readFileSync(join(i.dir, 'active.json'), 'utf8')).toBe('{"repo":"o/r","issue":"7"}\n');
   });
   it('ticks the Plan comment when only one of several comments is the plan', () => {
-    const out = command(
-      ['checklist', 'o/r', '7'],
-      io([{ body: 'hi' }, { body: '# Plan (current)' }]),
-    ).out;
+    const out = command(['checklist', 'o/r', '7'], io([{ body: 'hi' }, { body: '# Plan (current)' }])).out;
     expect(out).toContain('✓ 7 Plan comment');
   });
   it('passes --bugfix and leaves a plan comment that is not the plan unticked', () => {
     const r = command(['checklist', 'o/r', '7', '--bugfix'], io([{ body: 'plan' }]));
-    expect(r.out.split('\n')).toEqual([
-      '✱ 9 Code review',
-      '○ 11 Open PR',
-      '○ 12 Green',
-      '○ 13 Ready',
-    ]);
+    expect(r.out.split('\n')).toEqual(['✱ 9 Code review', '○ 11 Open PR', '○ 12 Green', '○ 13 Ready']);
   });
   it('records an approval', () => {
     const i = io();

@@ -79,9 +79,7 @@ describe('manifestProblems', () => {
   it('refuses a manifest that is not an object, or has unknown or missing parts', () => {
     expect(manifestProblems(null)).toEqual(['the manifest must be an object']);
     expect(manifestProblems([])).toEqual(['the manifest must be an object']);
-    expect(manifestProblems({ files: [], unsynced: [], extra: 1 })).toEqual([
-      'manifest: unknown key "extra"',
-    ]);
+    expect(manifestProblems({ files: [], unsynced: [], extra: 1 })).toEqual(['manifest: unknown key "extra"']);
     expect(manifestProblems({})).toEqual(['files must be an array', 'unsynced must be an array']);
   });
 
@@ -89,9 +87,7 @@ describe('manifestProblems', () => {
     expect(manifestProblems(manifest(['a' as unknown as Record<string, unknown>]))).toEqual([
       'files[0] must be an object',
     ]);
-    const found = manifestProblems(
-      manifest([{ path: '../x', source: '', apps: [], variant: {} }]),
-    ).join('\n');
+    const found = manifestProblems(manifest([{ path: '../x', source: '', apps: [], variant: {} }])).join('\n');
     expect(found).toMatch(/files\[0\]: unknown key "variant"/);
     expect(found).toMatch(/files\[0\]\.path must have no empty/);
     expect(found).toMatch(/files\[0\]\.source must be a non-empty string/);
@@ -99,17 +95,13 @@ describe('manifestProblems', () => {
   });
 
   it('refuses an app that is unknown or repeated', () => {
-    const found = manifestProblems(manifest([entry({ apps: ['sift', 'sift', 'nope'] })])).join(
-      '\n',
-    );
+    const found = manifestProblems(manifest([entry({ apps: ['sift', 'sift', 'nope'] })])).join('\n');
     expect(found).toMatch(/"nope" is not an app/);
     expect(found).toMatch(/repeats an app/);
   });
 
   it('refuses the app’s own settings as a synced path', () => {
-    expect(manifestProblems(manifest([entry({ path: '.github/ci.json' })]))[0]).toMatch(
-      /never synced/,
-    );
+    expect(manifestProblems(manifest([entry({ path: '.github/ci.json' })]))[0]).toMatch(/never synced/);
   });
 
   it('refuses two entries for one path', () => {
@@ -119,9 +111,9 @@ describe('manifestProblems', () => {
   });
 
   it('refuses two entries whose paths differ only by case', () => {
-    expect(
-      manifestProblems(manifest([entry({ path: 'A/b.yml' }), entry({ path: 'a/B.yml' })])),
-    ).toEqual(['files[1].path "a/B.yml" is already files[0].path (case aside)']);
+    expect(manifestProblems(manifest([entry({ path: 'A/b.yml' }), entry({ path: 'a/B.yml' })]))).toEqual([
+      'files[1].path "a/B.yml" is already files[0].path (case aside)',
+    ]);
   });
 
   it('refuses a path that is a folder another entry is inside, either way round', () => {
@@ -132,17 +124,12 @@ describe('manifestProblems', () => {
     expect(manifestProblems(manifest([inner, entry({ path: 'A/B' })]))).toEqual([
       'files[0].path is inside files[1].path, a file',
     ]);
-    expect(manifestProblems(manifest([entry({ path: 'a/b' }), entry({ path: 'a/bc' })]))).toEqual(
-      [],
-    );
+    expect(manifestProblems(manifest([entry({ path: 'a/b' }), entry({ path: 'a/bc' })]))).toEqual([]);
   });
 
   it('holds a variant to its app, its reason and a difference', () => {
-    const variants = (v: unknown) =>
-      manifestProblems(manifest([entry({ apps: ['sift'], variants: v })])).join('\n');
-    expect(variants({ fog: { source: 'x.yml', why: 'w' } })).toMatch(
-      /"fog" is not one of this file's apps/,
-    );
+    const variants = (v: unknown) => manifestProblems(manifest([entry({ apps: ['sift'], variants: v })])).join('\n');
+    expect(variants({ fog: { source: 'x.yml', why: 'w' } })).toMatch(/"fog" is not one of this file's apps/);
     expect(variants({ sift: { source: 'sync/callers/a.yml', why: 'w' } })).toMatch(
       /is the canonical source: a variant must differ/,
     );
@@ -153,8 +140,7 @@ describe('manifestProblems', () => {
   });
 
   it('holds a companion to a key path and a string', () => {
-    const companions = (c: unknown) =>
-      manifestProblems(manifest([entry({ companions: c })])).join('\n');
+    const companions = (c: unknown) => manifestProblems(manifest([entry({ companions: c })])).join('\n');
     expect(companions({})).toMatch(/must be an array/);
     expect(companions(['x'])).toMatch(/\[0\] must be an object/);
     expect(companions([{ key: [], value: 'v' }])).toMatch(/key must be a non-empty array/);
@@ -173,8 +159,7 @@ describe('manifestProblems', () => {
   });
 
   it('holds an unsynced entry to a path, a reason and being unsynced', () => {
-    const unsynced = (u: unknown[]) =>
-      manifestProblems({ files: [entry()], unsynced: u }).join('\n');
+    const unsynced = (u: unknown[]) => manifestProblems({ files: [entry()], unsynced: u }).join('\n');
     expect(unsynced(['x'])).toMatch(/unsynced\[0\] must be an object/);
     expect(unsynced([{ source: 'a', why: '' }])).toMatch(/why must say why/);
     expect(unsynced([{ source: 'a', why: 'w', more: 1 }])).toMatch(/unknown key "more"/);
@@ -184,9 +169,7 @@ describe('manifestProblems', () => {
         { source: 'a', why: 'w' },
       ]),
     ).toMatch(/is listed twice/);
-    expect(unsynced([{ source: 'sync/callers/a.yml', why: 'w' }])).toMatch(
-      /is synced by a file above/,
-    );
+    expect(unsynced([{ source: 'sync/callers/a.yml', why: 'w' }])).toMatch(/is synced by a file above/);
     expect(unsynced([{ source: '../a', why: 'w' }])).toMatch(/source must have no empty/);
   });
 
@@ -252,27 +235,19 @@ describe('loadManifest', () => {
     });
     writeFileSync(path.join(root, 'target'), 'x');
     symlinkSync(path.join(root, 'target'), path.join(root, 'v.yml'));
-    expect(() => loadManifest(root)).toThrow(
-      /files\[0\]\.source "sync\/callers\/a\.yml" is not a file/,
-    );
+    expect(() => loadManifest(root)).toThrow(/files\[0\]\.source "sync\/callers\/a\.yml" is not a file/);
     expect(() => loadManifest(root)).toThrow(/variants\.sift\.source "v\.yml" is not a file/);
     expect(() => loadManifest(root)).toThrow(/unsynced\[0\]\.source "u" is not a file/);
   });
 
   it('reports a missing variant, or a missing canonical, without reading either', () => {
     const missingVariant = repo({
-      'sync/manifest.json': JSON.stringify(
-        manifest([entry({ variants: { sift: { source: 'v.yml', why: 'w' } } })]),
-      ),
+      'sync/manifest.json': JSON.stringify(manifest([entry({ variants: { sift: { source: 'v.yml', why: 'w' } } })])),
       'sync/callers/a.yml': 'a',
     });
-    expect(() => loadManifest(missingVariant)).toThrow(
-      /variants\.sift\.source "v\.yml" is not a file/,
-    );
+    expect(() => loadManifest(missingVariant)).toThrow(/variants\.sift\.source "v\.yml" is not a file/);
     const missingCanonical = repo({
-      'sync/manifest.json': JSON.stringify(
-        manifest([entry({ variants: { sift: { source: 'v.yml', why: 'w' } } })]),
-      ),
+      'sync/manifest.json': JSON.stringify(manifest([entry({ variants: { sift: { source: 'v.yml', why: 'w' } } })])),
       'v.yml': 'b',
     });
     expect(() => loadManifest(missingCanonical)).toThrow(/files\[0\]\.source .* is not a file/);
@@ -284,9 +259,7 @@ describe('loadManifest', () => {
 
   it('refuses a variant that is the canonical’s bytes', () => {
     const root = repo({
-      'sync/manifest.json': JSON.stringify(
-        manifest([entry({ variants: { sift: { source: 'v.yml', why: 'w' } } })]),
-      ),
+      'sync/manifest.json': JSON.stringify(manifest([entry({ variants: { sift: { source: 'v.yml', why: 'w' } } })])),
       'sync/callers/a.yml': 'same',
       'v.yml': 'same',
     });

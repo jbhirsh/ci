@@ -68,10 +68,7 @@ describe('runAsScript', () => {
 
   it("keeps Node's env, which holds every value as a string", async () => {
     const file = path.join(mkdtempSync(path.join(tmpdir(), 'test-script-')), 'env.mjs');
-    writeFileSync(
-      file,
-      'process.env.COUNT = 1;\nprocess.exitCode = process.env.COUNT === "1" ? 0 : 9;\n',
-    );
+    writeFileSync(file, 'process.env.COUNT = 1;\nprocess.exitCode = process.env.COUNT === "1" ? 0 : 9;\n');
     expect(await runAsScript(file, [], {})).toBe(0);
     expect(process.env.COUNT).toBe(undefined);
   });
@@ -91,9 +88,7 @@ describe('runAsScript', () => {
       values: { ...process.env },
       exitCode: process.exitCode,
     };
-    await expect(runAsScript(script(), [], { THROW: '1', EXIT: '4' })).rejects.toThrow(
-      'thrown at import',
-    );
+    await expect(runAsScript(script(), [], { THROW: '1', EXIT: '4' })).rejects.toThrow('thrown at import');
     expect(process.argv).toBe(before.argv);
     expect(process.env).toBe(before.env);
     expect({ ...process.env }).toStrictEqual(before.values);
@@ -158,9 +153,7 @@ describe('stepOutputs', () => {
       ]) {
         const out = stepOutputs();
         writeFileSync(out.file, text);
-        expect(out.read, text).toThrow(
-          `GITHUB_OUTPUT holds more than setOutput's blocks: ${stray}`,
-        );
+        expect(out.read, text).toThrow(`GITHUB_OUTPUT holds more than setOutput's blocks: ${stray}`);
       }
     }
   });

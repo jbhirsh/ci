@@ -110,11 +110,10 @@ describe('decide.ts as a script', () => {
   function checkout() {
     const dir = mkdtempSync(path.join(tmpdir(), 'decide-app-'));
     const git = (...args: string[]) =>
-      spawnSync(
-        'git',
-        ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args],
-        { cwd: dir, encoding: 'utf8' },
-      );
+      spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], {
+        cwd: dir,
+        encoding: 'utf8',
+      });
     git('init', '-q');
     mkdirSync(path.join(dir, '.github'));
     writeFileSync(

@@ -22,14 +22,9 @@ export function issueProblems(body: string): string[] {
   const all = lines(body);
   const out: string[] = [];
   if (!all.includes('## Goal') && !all.includes('## Problem')) {
-    out.push(
-      'Step 1 · Ticket: the first section must be "## Goal" (feature) or "## Problem" (bug).',
-    );
+    out.push('Step 1 · Ticket: the first section must be "## Goal" (feature) or "## Problem" (bug).');
   }
-  if (
-    !all.includes('## Acceptance criteria') ||
-    !all.some((l) => l.startsWith('- [ ] ') || l.startsWith('- [x] '))
-  ) {
+  if (!all.includes('## Acceptance criteria') || !all.some((l) => l.startsWith('- [ ] ') || l.startsWith('- [x] '))) {
     out.push('Step 1 · Ticket: add "## Acceptance criteria" as a checkbox list ("- [ ] …").');
   }
   return out;

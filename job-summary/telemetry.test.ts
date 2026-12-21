@@ -84,9 +84,7 @@ describe('mergeNotes', () => {
   });
 
   it('writes what summary.ts reads back', () => {
-    expect(parseNotes(mergeNotes(null, [['Simulator', 'iPhone 17 Pro']]))).toEqual([
-      ['Simulator', 'iPhone 17 Pro'],
-    ]);
+    expect(parseNotes(mergeNotes(null, [['Simulator', 'iPhone 17 Pro']]))).toEqual([['Simulator', 'iPhone 17 Pro']]);
   });
 });
 
@@ -154,9 +152,9 @@ describe('loadRow', () => {
   it('writes Unix seconds, the load to two places and busy to one, as parseLoad reads it', () => {
     expect(loadRow(1_761_800_000_999, 0.5, 42.25)).toBe('1761800000,0.5,42.3');
     expect(loadRow(1_761_800_010_000, 3.14159, 100)).toBe('1761800010,3.14,100.0');
-    expect(
-      parseLoad(`time,load,busy\n${loadRow(1_000_010_000, 2, 37.5)}`, 1_000_000_000, 60),
-    ).toEqual([{ t: 10, load: 2, busy: 37.5 }]);
+    expect(parseLoad(`time,load,busy\n${loadRow(1_000_010_000, 2, 37.5)}`, 1_000_000_000, 60)).toEqual([
+      { t: 10, load: 2, busy: 37.5 },
+    ]);
   });
 });
 

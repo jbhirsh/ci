@@ -17,9 +17,7 @@ describe('the parsers, for any text', () => {
   });
 
   it('never call a caret a pin, and always offer one in place of a pinned version', () => {
-    const version = fc
-      .tuple(fc.nat(99), fc.nat(99), fc.nat(99))
-      .map(([a, b, c]) => `${a}.${b}.${c}`);
+    const version = fc.tuple(fc.nat(99), fc.nat(99), fc.nat(99)).map(([a, b, c]) => `${a}.${b}.${c}`);
     fc.assert(
       fc.property(version, fc.constantFrom('', '~', '='), (v, op) => {
         expect(isPinnedRange(`^${v}`)).toBe(false);
@@ -57,17 +55,11 @@ describe('ignoreFilesArgs, for any glob however it is quoted', () => {
     fc.assert(
       fc.property(
         fc.array(arg.filter(safe), { maxLength: 5 }),
-        fc.constantFrom(
-          'type-coverage',
-          'node_modules/type-coverage/bin/type-coverage',
-          'npx type-coverage@2',
-        ),
+        fc.constantFrom('type-coverage', 'node_modules/type-coverage/bin/type-coverage', 'npx type-coverage@2'),
         fc.constantFrom('&&', '||', ';', '|', '\n'),
         (args, bin, op) => {
           const flags = args.map(([text, quoting, equals]) =>
-            equals
-              ? `--ignore-files=${quote(text, quoting)}`
-              : `--ignore-files ${quote(text, quoting)}`,
+            equals ? `--ignore-files=${quote(text, quoting)}` : `--ignore-files ${quote(text, quoting)}`,
           );
           const script = `${bin} -p tsconfig.json ${flags.join(' ')} ${op} eslint --ignore-files other`;
           expect(ignoreFilesArgs(script)).toEqual(args.map(([text]) => text));

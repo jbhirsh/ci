@@ -23,9 +23,9 @@ function run(over: Partial<Run>): Run {
 
 describe('workflowPath, on its edges', () => {
   it('takes only a ref that starts with owner/repo, then the workflow path', () => {
-    expect(() =>
-      workflowPath('x/jbhirsh/sift/.github/workflows/claude-autofix.yml@refs/heads/main'),
-    ).toThrow('not a workflow ref');
+    expect(() => workflowPath('x/jbhirsh/sift/.github/workflows/claude-autofix.yml@refs/heads/main')).toThrow(
+      'not a workflow ref',
+    );
   });
 });
 
@@ -42,20 +42,16 @@ describe('runsFromApi, on its edges', () => {
       ['conclusion', 7],
       ['conclusion', undefined],
     ] as const) {
-      expect(
-        () => runsFromApi({ workflow_runs: [{ ...run({ id: 7 }), [field]: value }] }),
-        field,
-      ).toThrow(/^workflow run (7|undefined) is missing a field$/);
+      expect(() => runsFromApi({ workflow_runs: [{ ...run({ id: 7 }), [field]: value }] }), field).toThrow(
+        /^workflow run (7|undefined) is missing a field$/,
+      );
     }
   });
 });
 
 describe('latestRuns, on its edges', () => {
   it('keeps the first of two runs with the same id', () => {
-    const latest = latestRuns(
-      [run({ id: 4, name: 'first' }), run({ id: 4, name: 'second' })],
-      () => 'k',
-    );
+    const latest = latestRuns([run({ id: 4, name: 'first' }), run({ id: 4, name: 'second' })], () => 'k');
     expect(latest.get('k')?.name).toBe('first');
   });
 });
@@ -86,17 +82,9 @@ describe('main, on its edges', () => {
     const root = testApp({
       '.github/ci.json': JSON.stringify({ autofix: { exempt: { 'PR pictures': 'pictures' } } }),
     });
-    const runs = [
-      run({ id: 2, name: 'PR pictures', path: 'v.yml', status: 'queued', conclusion: null }),
-    ];
+    const runs = [run({ id: 2, name: 'PR pictures', path: 'v.yml', status: 'queued', conclusion: null })];
     expect(main(['pending'], env, { root, fetchRuns: () => ({ workflow_runs: runs }) })).toBe('');
-    expect(
-      main(
-        ['pending'],
-        { ...env, BASE_REF: '' },
-        { root, fetchRuns: () => ({ workflow_runs: runs }) },
-      ),
-    ).toBe('');
+    expect(main(['pending'], { ...env, BASE_REF: '' }, { root, fetchRuns: () => ({ workflow_runs: runs }) })).toBe('');
   });
   it('needs no workflow ref to say which files are green', () => {
     const without = { ...env, WORKFLOW_REF: undefined };
@@ -104,9 +92,7 @@ describe('main, on its edges', () => {
   });
   it('takes only owner/name for a repository and a whole 40-digit hash for a head', () => {
     for (const GITHUB_REPOSITORY of ['a/b/c', 'a/b/', '/a/b', 'a b/c']) {
-      expect(() => main(['green', 'ci.yml'], { ...env, GITHUB_REPOSITORY }, io)).toThrow(
-        'owner/name',
-      );
+      expect(() => main(['green', 'ci.yml'], { ...env, GITHUB_REPOSITORY }, io)).toThrow('owner/name');
     }
     for (const HEAD_SHA of [`${SHA}0`, `z${SHA}`, `${SHA}\n`, SHA.toUpperCase()]) {
       expect(() => main(['green', 'ci.yml'], { ...env, HEAD_SHA }, io)).toThrow('commit SHA');
@@ -125,10 +111,7 @@ describe('the command line', () => {
     // More than the default buffer holds, as a busy PR's pages are.
     const page = { workflow_runs: [run({ id: 1 })], padding: 'x'.repeat(2 * 1024 * 1024) };
     writeFileSync(path.join(dir, 'runs.json'), JSON.stringify([page]));
-    writeFileSync(
-      path.join(bin, 'gh'),
-      `#!/bin/sh\necho "$@" > "${asked}"\ncat "${dir}/runs.json"\n`,
-    );
+    writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\necho "$@" > "${asked}"\ncat "${dir}/runs.json"\n`);
     chmodSync(path.join(bin, 'gh'), 0o755);
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     const file = new URL('./gate.ts', import.meta.url).pathname;

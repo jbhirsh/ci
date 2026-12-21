@@ -59,10 +59,7 @@ export function repoFromRemote(url: string) {
   const trimmed = url.trim();
   const github = /github\.com[^/:]*[/:](?:\d+\/)?([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(trimmed);
   if (github) return github[1];
-  const proxy =
-    /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/.*?([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(
-      trimmed,
-    );
+  const proxy = /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/.*?([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(trimmed);
   if (proxy) return proxy[1];
   throw new Error(`origin isn't a GitHub repository (${url}); pass --repo owner/name`);
 }
@@ -121,8 +118,7 @@ export function markdownTable(
   if (pairs.length > 0) {
     if (rows.length > 0) rows.push('');
     rows.push(`| Scenario | Before (\`${base}\`) | After |`, '|---|---|---|');
-    for (const s of pairs)
-      rows.push(`| ${s.name} | ${img(s.before, width)} | ${img(s.after, width)} |`);
+    for (const s of pairs) rows.push(`| ${s.name} | ${img(s.before, width)} | ${img(s.after, width)} |`);
   }
   return rows.join('\n');
 }
@@ -131,10 +127,7 @@ export function markdownTable(
  * A GIF's size for the log, and a warning when it's too big for a PR to show.
  */
 export function sizeNote(file: string, bytes: number) {
-  const size =
-    bytes >= 1024 * 1024
-      ? `${(bytes / 1024 / 1024).toFixed(1)} MB`
-      : `${Math.round(bytes / 1024)} KB`;
+  const size = bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`;
   return bytes > GIF_WARN_BYTES
     ? `pr-gif: ${file} is ${size}, over 5 MB, which a PR may not show: record a shorter flow, a narrower one (--width) or fewer frames (--fps)`
     : `pr-gif: ${file} is ${size}`;
@@ -188,13 +181,7 @@ export function commitOnTip(
     git(['update-index', '--add', '--cacheinfo', `100644,${add(local)},${file}`], { env });
   }
   const tree = git(['write-tree'], { env }).stdout.trim();
-  const commit = git([
-    'commit-tree',
-    tree,
-    ...(parent ? ['-p', parent] : []),
-    '-m',
-    message,
-  ]).stdout.trim();
+  const commit = git(['commit-tree', tree, ...(parent ? ['-p', parent] : []), '-m', message]).stdout.trim();
   return { commit, parent };
 }
 
@@ -220,9 +207,7 @@ export function publishFiles(
     for (let attempt = 1; ; attempt += 1) {
       const { commit, parent } = commitOnTip(git, files, message, branch, scratch);
       if (!push) {
-        log(
-          `pr-gif: committed ${commit} but didn't push it: git push origin ${commit}:refs/heads/${branch}`,
-        );
+        log(`pr-gif: committed ${commit} but didn't push it: git push origin ${commit}:refs/heads/${branch}`);
         return commit;
       }
       const pushed = git(['push', '-q', 'origin', `${commit}:refs/heads/${branch}`], {
@@ -431,9 +416,7 @@ export function recordedLine(
  * GIF alone when there is one.
  */
 export function shownFiles(scenarios: readonly Published[]): string[] {
-  return scenarios.flatMap(
-    (s) => (s.sideBySide ? [s.sideBySide] : [s.before, s.after].filter(Boolean)) as string[],
-  );
+  return scenarios.flatMap((s) => (s.sideBySide ? [s.sideBySide] : [s.before, s.after].filter(Boolean)) as string[]);
 }
 
 /**
@@ -445,8 +428,7 @@ export function shownFiles(scenarios: readonly Published[]): string[] {
  */
 export function attachmentTable(scenario: Published, { base = 'main' }: { base?: string } = {}) {
   const { name } = scenario;
-  const img = (file: string | null, what: string) =>
-    file ? `![GIF: ${name} ${what}](./${file})` : '(none)';
+  const img = (file: string | null, what: string) => (file ? `![GIF: ${name} ${what}](./${file})` : '(none)');
   if (scenario.sideBySide) {
     return [
       '| Scenario | Before / After |',
@@ -494,8 +476,7 @@ export function attachToPr({
   log = console.log,
   headSha,
   readToken,
-  change = (body) =>
-    scenarios.reduce((b, s) => withBlock(b, s.name, attachmentTable(s, { base })), body),
+  change = (body) => scenarios.reduce((b, s) => withBlock(b, s.name, attachmentTable(s, { base })), body),
 }: {
   repo: string;
   pr: string;
@@ -512,9 +493,7 @@ export function attachToPr({
   const files = shownFiles(scenarios);
   const readOptions = readToken ? { env: { ...process.env, GH_TOKEN: readToken } } : undefined;
   const view = () =>
-    JSON.parse(
-      gh(['pr', 'view', pr, '--repo', repo, '--json', 'body,headRefOid'], readOptions).stdout,
-    ) as {
+    JSON.parse(gh(['pr', 'view', pr, '--repo', repo, '--json', 'body,headRefOid'], readOptions).stdout) as {
       body: string;
       headRefOid: string;
     };

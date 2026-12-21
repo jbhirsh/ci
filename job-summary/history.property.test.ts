@@ -26,8 +26,7 @@ describe('parseRecord', () => {
           const kept = parseRecord(JSON.stringify(value));
           if (kept === null) return;
           expect(kept.seconds === null || kept.seconds >= 0).toBe(true);
-          for (const v of kept.measurements?.values ?? [])
-            expect(Number.isFinite(v.ms) && v.ms >= 0).toBe(true);
+          for (const v of kept.measurements?.values ?? []) expect(Number.isFinite(v.ms) && v.ms >= 0).toBe(true);
         },
       ),
     );

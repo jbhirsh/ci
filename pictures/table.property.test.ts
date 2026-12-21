@@ -10,23 +10,7 @@ const caption = fc.oneof(
     .array(
       fc.oneof(
         fc.string({ maxLength: 6 }),
-        fc.constantFrom(
-          '|',
-          '<',
-          '>',
-          '"',
-          '&',
-          '\\',
-          '*',
-          '**',
-          '`',
-          '[',
-          ']',
-          '(',
-          ')',
-          '\n',
-          '\r',
-        ),
+        fc.constantFrom('|', '<', '>', '"', '&', '\\', '*', '**', '`', '[', ']', '(', ')', '\n', '\r'),
       ),
       { maxLength: 12 },
     )

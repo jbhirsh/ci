@@ -7,8 +7,7 @@ const grey = (w: number, h: number): Image => ({
   height: h,
   data: new Uint8Array(w * h * 4).fill(128),
 });
-const paint = (img: Image, x: number, y: number, rgb: number[]) =>
-  img.data.set([...rgb, 255], (y * img.width + x) * 4);
+const paint = (img: Image, x: number, y: number, rgb: number[]) => img.data.set([...rgb, 255], (y * img.width + x) * 4);
 
 describe('inkBox: where the background is read', () => {
   it('reads it at the corner with no inset, never from the middle of the left edge', () => {

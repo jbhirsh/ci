@@ -24,26 +24,24 @@ type Call = { method: string; route: string; token?: string };
 /** Fakes every GitHub call, and records them with the token each carried. */
 function serve(body: string): Call[] {
   const calls: Call[] = [];
-  ghApi.mockImplementation(
-    (method: string, route: string, _body?: unknown, options?: { token?: string }) => {
-      calls.push({ method, route, token: options?.token });
-      if (method === 'PATCH') return {};
-      if (route.includes('/timeline')) return [];
-      if (route.includes('/compare/')) {
-        return { status: 'ahead', behind_by: 0, commits: [{ sha: '1' }] };
-      }
-      if (route.includes('/commits')) return [];
-      if (route.includes('/pulls/')) {
-        return {
-          state: 'open',
-          user: { login: 'person' },
-          head: { ref: 'feature', sha: B, repo: { full_name: REPO } },
-          labels: [],
-        };
-      }
-      return { body };
-    },
-  );
+  ghApi.mockImplementation((method: string, route: string, _body?: unknown, options?: { token?: string }) => {
+    calls.push({ method, route, token: options?.token });
+    if (method === 'PATCH') return {};
+    if (route.includes('/timeline')) return [];
+    if (route.includes('/compare/')) {
+      return { status: 'ahead', behind_by: 0, commits: [{ sha: '1' }] };
+    }
+    if (route.includes('/commits')) return [];
+    if (route.includes('/pulls/')) {
+      return {
+        state: 'open',
+        user: { login: 'person' },
+        head: { ref: 'feature', sha: B, repo: { full_name: REPO } },
+        labels: [],
+      };
+    }
+    return { body };
+  });
   return calls;
 }
 

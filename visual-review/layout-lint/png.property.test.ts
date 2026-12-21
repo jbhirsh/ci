@@ -21,9 +21,7 @@ describe('readPng, for any picture', () => {
         (width, height, colorType, filterType, bytes) => {
           const png = new PNG({ width, height });
           png.data.set(bytes.subarray(0, width * height * 4));
-          const file = PNG.sync.write(png, { colorType, filterType } as Parameters<
-            typeof PNG.sync.write
-          >[1]);
+          const file = PNG.sync.write(png, { colorType, filterType } as Parameters<typeof PNG.sync.write>[1]);
           expect(pixels(readPng(file))).toEqual(pixels(PIXELS.read(file)));
         },
       ),

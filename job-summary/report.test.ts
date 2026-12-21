@@ -8,8 +8,9 @@ import type { Measurement } from '../probe/results.ts';
 type Win = typeof globalThis;
 type DomOptions = { runScripts: string; beforeParse: (window: Win) => void };
 /** jsdom, which ships no types: the part of it these tests use. */
-const { JSDOM }: { JSDOM: new (html: string, options: DomOptions) => { window: Win } } =
-  createRequire(import.meta.url)('jsdom');
+const { JSDOM }: { JSDOM: new (html: string, options: DomOptions) => { window: Win } } = createRequire(import.meta.url)(
+  'jsdom',
+);
 
 /**
  * A model with one of everything the page draws.
@@ -185,9 +186,7 @@ describe('report', () => {
     expect(w.document.querySelectorAll('#steps tbody tr')).toHaveLength(2);
     const sort = el(w, '#steps .sortbtn[data-k="seconds"]');
     sort.click();
-    expect(
-      el(w, '#steps .sortbtn[data-k="seconds"]').closest('th')?.getAttribute('aria-sort'),
-    ).toBe('ascending');
+    expect(el(w, '#steps .sortbtn[data-k="seconds"]').closest('th')?.getAttribute('aria-sort')).toBe('ascending');
     expect(w.document.activeElement?.getAttribute('data-k')).toBe('seconds');
     el(w, '#steps .sortbtn[data-k="seconds"]').click();
     expect(w.document.querySelector('#steps tbody tr')?.id).toBe('step-2');
@@ -219,9 +218,7 @@ describe('report', () => {
     expect(more.textContent).toBe('Show all 14 lines');
     more.click();
     expect(w.document.querySelector('#tree [data-ti="0"] .msgmore')?.textContent).toBe('Show less');
-    expect(
-      w.document.querySelector('#tree [data-ti="0"] .dots a.changed')?.getAttribute('data-h'),
-    ).toBe('1');
+    expect(w.document.querySelector('#tree [data-ti="0"] .dots a.changed')?.getAttribute('data-h')).toBe('1');
   });
 
   it('filters the tests, and goes to one from Needs attention', () => {
@@ -231,15 +228,12 @@ describe('report', () => {
     expect(w.document.querySelectorAll('#tree [data-ti]')).toHaveLength(1);
     const item = el(w, '#attention [data-go="test:0"]');
     item.click();
-    expect(w.document.querySelector('.chip[aria-pressed="true"]')?.getAttribute('data-f')).toBe(
-      'all',
-    );
+    expect(w.document.querySelector('.chip[aria-pressed="true"]')?.getAttribute('data-f')).toBe('all');
     expect(w.document.querySelector('#tree [data-ti="0"]')?.classList.contains('flash')).toBe(true);
     el(w, '.chip[data-f="all"]').click();
     expect(w.document.querySelector('#tree [data-ti="0"]')).not.toBeNull();
     // Enter on a control inside an item is left to that control.
-    const key = () =>
-      new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    const key = () => new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
     const onButton = key();
     el(w, '#attention [data-go="test:0"] .msgmore').dispatchEvent(onButton);
     expect(onButton.defaultPrevented).toBe(false);
@@ -388,9 +382,7 @@ describe('the measurements card', () => {
     expect(el(w, '#measures .lane.slow .mchip').textContent).toBe('+78%');
     expect(el(w, '#measures-notes').textContent).toBe('cold carried by: <i>games</i>');
     const item = el(w, '#attention [data-go^="measure:"]');
-    expect(item.textContent).toContain(
-      'games › browser, warm (measurement): 410ms, usually 230ms (+78%)',
-    );
+    expect(item.textContent).toContain('games › browser, warm (measurement): 410ms, usually 230ms (+78%)');
     // Opens its request and picks its row.
     item.click();
     expect(el(w, '#measures .wrow.sel').textContent).toContain('Browser');
@@ -406,12 +398,7 @@ describe('the measurements card', () => {
     expect(lanes[1].textContent).toContain('games carried this run’s cold start');
     el(w, '#measures button.sum[data-op="games"]').click();
     const names = [...w.document.querySelectorAll('#measures .wname')].map((n) => n.textContent);
-    expect(names).toEqual([
-      'Browser',
-      'Loading the codeloaded',
-      'Servertotal',
-      'Opening the databasedb-open',
-    ]);
+    expect(names).toEqual(['Browser', 'Loading the codeloaded', 'Servertotal', 'Opening the databasedb-open']);
     // A row picked shows its details, needing 3 runs for a usual; picked again, it closes.
     const row = () => el(w, '#measures .wrow[data-sel*="db-open"]');
     row().focus();
@@ -473,8 +460,7 @@ describe('the measurements card', () => {
     const names = [...w.document.querySelectorAll('#measures .wname')].map((n) => n.textContent);
     expect(names).toEqual(['Loading the codeloaded', 'Servertotal', 'Opening the databasedb-open']);
     // The server's bar starts where loading the code ends, not at 0.
-    const bar = (key: string) =>
-      (el(w, `#measures .wrow[data-sel*='"${key}"'] .wbar`) as HTMLElement).style;
+    const bar = (key: string) => (el(w, `#measures .wrow[data-sel*='"${key}"'] .wbar`) as HTMLElement).style;
     expect(bar('loaded').left).toBe('0%');
     expect(Number.parseFloat(bar('total').left)).toBeGreaterThan(90);
   });
@@ -533,9 +519,7 @@ describe('the measurements card', () => {
     el(w, '#measures button.sum').click();
     const row = () => el(w, '#measures .wrow[data-sel*="votes"]');
     // Inside the server, on its 100 ms: from 21 for 3.1, not for 60.
-    expect(row().querySelector<HTMLElement>('.wbar')?.getAttribute('style')).toBe(
-      'left:21.00%;width:3.10%',
-    );
+    expect(row().querySelector<HTMLElement>('.wbar')?.getAttribute('style')).toBe('left:21.00%;width:3.10%');
     expect(row().querySelector('.wval')?.textContent).toBe('60ms');
     row().click();
     expect(el(w, '#measures .detail').textContent).toContain('30 · slowest 2.4ms · over 3.1ms');
@@ -565,9 +549,7 @@ describe('the measurements card', () => {
       measurements: { ...none, ops: [], rows: [], runs: [], environment: '' },
     });
     expect(el(w, '#measures').textContent).toBe('No measurements this run.');
-    expect(el(w, '#measures-sub').textContent).toBe(
-      'This run; main has no earlier runs to compare it with yet',
-    );
+    expect(el(w, '#measures-sub').textContent).toBe('This run; main has no earlier runs to compare it with yet');
   });
 });
 

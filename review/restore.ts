@@ -105,7 +105,5 @@ if (isMain(import.meta.url)) {
     root: appRoot(),
     base: process.env.BASE_REF || 'main',
   });
-  console.log(
-    `Claude's files from the base: ${restored.length} restored, ${removed.length} the PR added removed.`,
-  );
+  console.log(`Claude's files from the base: ${restored.length} restored, ${removed.length} the PR added removed.`);
 }

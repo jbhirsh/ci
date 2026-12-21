@@ -20,8 +20,7 @@ const treeOf = (files: string[]) => {
   const asked: string[] = [];
   const all = new Set(['.', ...files]);
   for (const file of files) {
-    for (let dir = path.posix.dirname(file); dir !== '.'; dir = path.posix.dirname(dir))
-      all.add(dir);
+    for (let dir = path.posix.dirname(file); dir !== '.'; dir = path.posix.dirname(dir)) all.add(dir);
   }
   return {
     asked,
@@ -40,9 +39,7 @@ describe('ownPath, targetOf and actionPaths, on their edges', () => {
   });
   it('names the folder itself for the braced action_path form, and a variable by its path', () => {
     const vars = new Map([['DIR', 'sub']]);
-    expect(
-      actionPaths('node "${{ github.action_path }}/a.ts" $DIR/b.ts ${DIR}/c.ts', vars),
-    ).toEqual([
+    expect(actionPaths('node "${{ github.action_path }}/a.ts" $DIR/b.ts ${DIR}/c.ts', vars)).toEqual([
       { token: '${{ github.action_path }}/a.ts', path: '/a.ts' },
       { token: '$DIR/b.ts', path: 'sub/b.ts' },
       { token: '${DIR}/c.ts', path: 'sub/c.ts' },
@@ -60,9 +57,7 @@ describe('scriptsIn, on its edges', () => {
       'node scripts/after.mjs',
     ].join('\n');
     expect(scriptsIn(run)).toEqual(['scripts/after.mjs']);
-    expect(scriptsIn("cat <<'EOF'\nnode a/one.mjs\nnode a/two.mjs\nEOF\nnode b/c.mjs")).toEqual([
-      'b/c.mjs',
-    ]);
+    expect(scriptsIn("cat <<'EOF'\nnode a/one.mjs\nnode a/two.mjs\nEOF\nnode b/c.mjs")).toEqual(['b/c.mjs']);
     expect(scriptsIn('cat <<"EOF"\nnode a/one.mjs\nEOF\nnode b/c.mjs')).toEqual(['b/c.mjs']);
   });
   it('drops a quoted message with a space, but not a quoted word without one', () => {
@@ -72,9 +67,7 @@ describe('scriptsIn, on its edges', () => {
   });
   it('reads an expression as one word, however it is spelled', () => {
     expect(scriptsIn('node ${{github.workspace}}/a/b.ts')).toEqual(['$GITHUB_WORKSPACE/a/b.ts']);
-    expect(scriptsIn('node ${{   github.workspace   }}/a/b.ts')).toEqual([
-      '$GITHUB_WORKSPACE/a/b.ts',
-    ]);
+    expect(scriptsIn('node ${{   github.workspace   }}/a/b.ts')).toEqual(['$GITHUB_WORKSPACE/a/b.ts']);
     expect(scriptsIn('node ${{ matrix.dir }}/a.ts')).toEqual(['$EXPRESSION/a.ts']);
     expect(scriptsIn('node ${{ a.b-c }}/a.ts')).toEqual(['$EXPRESSION/a.ts']);
     expect(scriptsIn('node ${{\n  a\n}}/a.ts')).toEqual(['$EXPRESSION/a.ts']);
@@ -134,12 +127,8 @@ describe('lintScripts, on its edges', () => {
   });
 
   it('says a job that uses the folder above leaves the repo, whatever its spelling', () => {
-    expect(lint({ jobs: { a: { uses: './..' } } })).toEqual([
-      'w.yml: job a: uses ./..: leaves this repo (..)',
-    ]);
-    expect(lint({ jobs: { a: { uses: './../x' } } })).toEqual([
-      'w.yml: job a: uses ./../x: leaves this repo (../x)',
-    ]);
+    expect(lint({ jobs: { a: { uses: './..' } } })).toEqual(['w.yml: job a: uses ./..: leaves this repo (..)']);
+    expect(lint({ jobs: { a: { uses: './../x' } } })).toEqual(['w.yml: job a: uses ./../x: leaves this repo (../x)']);
     expect(lint({ jobs: { a: { uses: './gone.yml' } } })).toEqual([
       'w.yml: job a: uses ./gone.yml: no gone.yml in this repo',
     ]);

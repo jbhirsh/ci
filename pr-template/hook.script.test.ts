@@ -10,8 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const script = fileURLToPath(new URL('./hook.ts', import.meta.url));
 const bad = `${'a'.repeat(40)}\x1f\x1fD\x1fd@e.f\x1f${'A'.repeat(73)}\n\nWhy.\n\x1e`;
-const { readFileSync: readFileSyncReal } =
-  await vi.importActual<typeof import('node:fs')>('node:fs');
+const { readFileSync: readFileSyncReal } = await vi.importActual<typeof import('node:fs')>('node:fs');
 
 afterEach(() => {
   vi.doUnmock('node:fs');
@@ -72,9 +71,7 @@ describe('the command line', () => {
   it('reads the file a gh api call sends as its body, and takes a missing file for no body', async () => {
     const file = path.join(root, 'body.md');
     writeFileSync(file, '## Goal\n\nOnly this.');
-    const held = await runWith(
-      bash(`gh api repos/o/r/pulls -f head=feature -F body=@${file}`, repo),
-    );
+    const held = await runWith(bash(`gh api repos/o/r/pulls -f head=feature -F body=@${file}`, repo));
     expect(held.code).toBe(2);
     expect(held.errors.join('\n')).toMatch(/isn't in the shared shape/);
     const missing = await runWith(

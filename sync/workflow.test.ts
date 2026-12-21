@@ -23,8 +23,7 @@ type Step = {
 /**
  * The steps of the action a job's step uses from this checkout (`./ci/<path>`).
  */
-const actionSteps = (step: Step): Step[] =>
-  yaml(`${step.uses.replace(/^\.\/ci\//, '')}/action.yml`).runs.steps;
+const actionSteps = (step: Step): Step[] => yaml(`${step.uses.replace(/^\.\/ci\//, '')}/action.yml`).runs.steps;
 const text = (value: unknown) => JSON.stringify(value);
 const SHA = '${{ github.event.workflow_run.head_sha || github.sha }}';
 const TRIGGER = [
@@ -39,8 +38,7 @@ const TRIGGER = [
  * (which runs the app's Prettier).
  */
 const runsAppCode = (step: Step) =>
-  String(step.with?.repository ?? '').includes('inputs.app') ||
-  /sync\.ts" prepare/.test(String(step.run));
+  String(step.with?.repository ?? '').includes('inputs.app') || /sync\.ts" prepare/.test(String(step.run));
 
 describe('sync-files.yml', () => {
   it('runs after CI on main, or by hand for one app or all, with no paths filter', () => {
@@ -121,15 +119,14 @@ describe('sync-files.yml', () => {
           expect(step.with?.ref).toBe('main');
         }
         expect(String(step.uses)).not.toMatch(/^actions\/cache/);
-        if (String(step.uses).startsWith('actions/setup-node'))
-          expect(step.with).not.toHaveProperty('cache');
+        if (String(step.uses).startsWith('actions/setup-node')) expect(step.with).not.toHaveProperty('cache');
       }
     }
   });
 
   it("never puts the token in a job that runs an app's code", () => {
-    const holding = Object.entries(workflow.jobs as Record<string, { steps: Step[] }>).filter(
-      ([, job]) => text(job).includes('secrets.BOT_PR_TOKEN }}'),
+    const holding = Object.entries(workflow.jobs as Record<string, { steps: Step[] }>).filter(([, job]) =>
+      text(job).includes('secrets.BOT_PR_TOKEN }}'),
     );
     expect(holding.map(([id]) => id)).toEqual(['publish']);
     for (const [, job] of holding) {
@@ -151,8 +148,7 @@ describe('the actions', () => {
   const publishSteps = actionSteps(publish.steps[1]);
 
   it('install nothing: the sync imports no package', () => {
-    for (const step of [...prepareSteps, ...publishSteps])
-      expect(String(step.run)).not.toMatch(/\bnpm\b/);
+    for (const step of [...prepareSteps, ...publishSteps]) expect(String(step.run)).not.toMatch(/\bnpm\b/);
   });
 
   it('check first, and run nothing more when the check says to skip', () => {
@@ -170,12 +166,8 @@ describe('the actions', () => {
   });
 
   it('hand prepared.json from Prepare to Publish as this app’s artifact', () => {
-    const upload = prepareSteps.find((step) =>
-      String(step.uses).startsWith('actions/upload-artifact'),
-    );
-    const download = publishSteps.find((step) =>
-      String(step.uses).startsWith('actions/download-artifact'),
-    );
+    const upload = prepareSteps.find((step) => String(step.uses).startsWith('actions/upload-artifact'));
+    const download = publishSteps.find((step) => String(step.uses).startsWith('actions/download-artifact'));
     expect(upload?.with.name).toBe('sync-files-${{ inputs.app }}');
     expect(download?.with.name).toBe('sync-files-${{ inputs.app }}');
     expect(upload?.with.path).toBe('${{ runner.temp }}/sync-files/prepared.json');

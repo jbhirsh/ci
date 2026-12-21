@@ -33,9 +33,7 @@ export const STEP_NAMES = [
 const STEP = /\*\*Step (\d+) · ([^.,:*]+)/g;
 
 export function parseSteps(rules: string): Step[] {
-  return [...rules.matchAll(STEP)]
-    .map((m) => ({ n: Number(m[1]), name: m[2].trim() }))
-    .sort((a, b) => a.n - b.n);
+  return [...rules.matchAll(STEP)].map((m) => ({ n: Number(m[1]), name: m[2].trim() })).sort((a, b) => a.n - b.n);
 }
 
 /** Every lowercase "step N" in the prose (never the bold labels) that is not step 1 to the last. */

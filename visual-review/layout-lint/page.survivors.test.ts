@@ -129,9 +129,7 @@ describe('unitsOf: which rows become cards', () => {
   it('drops a piece that sits outside every component under review', () => {
     const { namer } = stubNamer({ outside: (id) => id === 'out' });
     const rows = [row(1, { item: 'out' }), row(2, { item: 'in' })];
-    expect(unitsOf('s', rows, undefined, undefined, namer).map((u) => u.items[0].name)).toEqual([
-      'piece-in',
-    ]);
+    expect(unitsOf('s', rows, undefined, undefined, namer).map((u) => u.items[0].name)).toEqual(['piece-in']);
   });
 
   it('keeps a row with no piece of the screen as a card of its own', () => {
@@ -163,25 +161,17 @@ describe('unitsOf: a slip is worded as the page names its piece', () => {
   it('names an icon or a box by its piece', () => {
     expect(labelOfSlip('an icon is blurry', 'icon in Sort')).toBe('the icon in Sort is blurry');
     expect(labelOfSlip('an icon is blurry', 'Sort')).toBe('Sort is blurry');
-    expect(labelOfSlip('the icon in "Sort A→Z" is off', 'icon in Sort')).toBe(
-      'the icon in Sort is off',
-    );
+    expect(labelOfSlip('the icon in "Sort A→Z" is off', 'icon in Sort')).toBe('the icon in Sort is off');
     expect(labelOfSlip('a box in "Sort A→Z" is off', 'box in Sort')).toBe('box in Sort is off');
-    expect(labelOfSlip('In the mock: an icon is off', 'icon in Sort')).toBe(
-      'In the mock: the icon in Sort is off',
-    );
+    expect(labelOfSlip('In the mock: an icon is off', 'icon in Sort')).toBe('In the mock: the icon in Sort is off');
     expect(labelOfSlip('"Sort" is off', 'icon in Sort')).toBe('icon in Sort is off');
-    expect(labelOfSlip('"A" and an icon are off', 'icon in Sort')).toBe(
-      'icon in Sort and an icon are off',
-    );
+    expect(labelOfSlip('"A" and an icon are off', 'icon in Sort')).toBe('icon in Sort and an icon are off');
   });
 
   it('changes nothing when the quoted name is not at the start, or no space follows it', () => {
     expect(labelOfSlip('Gap above "Filters" is 4px', 'X')).toBe('Gap above "Filters" is 4px');
     expect(labelOfSlip('Gap above an icon is 4px', 'X')).toBe('Gap above an icon is 4px');
-    expect(labelOfSlip('Gap above the icon in "A" is 4px', 'X')).toBe(
-      'Gap above the icon in "A" is 4px',
-    );
+    expect(labelOfSlip('Gap above the icon in "A" is 4px', 'X')).toBe('Gap above the icon in "A" is 4px');
     expect(labelOfSlip('Gap above a box in "A" is 4px', 'X')).toBe('Gap above a box in "A" is 4px');
     expect(labelOfSlip('"Filters"is off', 'X')).toBe('"Filters"is off');
     expect(labelOfSlip('a box in "A"x is off', 'X')).toBe('a box in "A"x is off');
@@ -207,20 +197,14 @@ describe('unitsOf: which picture a row is read on', () => {
 
   it('reads a missing piece, and a slip "In the mock", on the mock', () => {
     expect(new Set(sidesOf(row(1, { kind: 'missing' })))).toEqual(new Set(['mock']));
-    expect(new Set(sidesOf(row(1, { kind: 'slip', title: 'In the mock: x' })))).toEqual(
-      new Set(['mock']),
-    );
+    expect(new Set(sidesOf(row(1, { kind: 'slip', title: 'In the mock: x' })))).toEqual(new Set(['mock']));
   });
 
   it('reads the rest on the build', () => {
     expect(new Set(sidesOf(row(1, { kind: 'differs' })))).toEqual(new Set(['build']));
     expect(new Set(sidesOf(row(1, { kind: 'extra' })))).toEqual(new Set(['build']));
-    expect(new Set(sidesOf(row(1, { kind: 'slip', title: 'x In the mock: ' })))).toEqual(
-      new Set(['build']),
-    );
-    expect(new Set(sidesOf(row(1, { kind: 'slip', title: 'In the build: x' })))).toEqual(
-      new Set(['build']),
-    );
+    expect(new Set(sidesOf(row(1, { kind: 'slip', title: 'x In the mock: ' })))).toEqual(new Set(['build']));
+    expect(new Set(sidesOf(row(1, { kind: 'slip', title: 'In the build: x' })))).toEqual(new Set(['build']));
   });
 });
 
@@ -254,10 +238,8 @@ describe('unitsOf: a card’s title', () => {
 
   it('puts what is in a bare place after it, and only the three bare places', () => {
     const titled = (title: string) =>
-      run(
-        [row(1, { item: 'a', name: 'Quick' })],
-        stubNamer({ title: () => title, piece: () => 'Quick' }).namer,
-      )[0].title;
+      run([row(1, { item: 'a', name: 'Quick' })], stubNamer({ title: () => title, piece: () => 'Quick' }).namer)[0]
+        .title;
     expect(titled('Top of the screen')).toBe('Top of the screen: Quick');
     expect(titled('Middle of the screen')).toBe('Middle of the screen: Quick');
     expect(titled('Bottom of the screen')).toBe('Bottom of the screen: Quick');
@@ -275,19 +257,11 @@ describe('unitsOf: a card’s title', () => {
         place: (id) => id,
         piece: (id) => (id === 'a' ? a : b),
       });
-      return run([row(1, { item: 'a', name: a }), row(2, { item: 'b', name: b })], namer).map(
-        (u) => u.title,
-      );
+      return run([row(1, { item: 'a', name: a }), row(2, { item: 'b', name: b })], namer).map((u) => u.title);
     };
     expect(named('Quick', 'Slow', 'Chip')).toEqual(['Chip (Quick)', 'Chip (Slow)']);
-    expect(named('quick', 'quickly', 'Quick chips')).toEqual([
-      'Quick chips',
-      'Quick chips (quickly)',
-    ]);
-    expect(named('Quick', 'quick', 'Quick chips')).toEqual([
-      'Quick chips (1 of 2)',
-      'Quick chips (2 of 2)',
-    ]);
+    expect(named('quick', 'quickly', 'Quick chips')).toEqual(['Quick chips', 'Quick chips (quickly)']);
+    expect(named('Quick', 'quick', 'Quick chips')).toEqual(['Quick chips (1 of 2)', 'Quick chips (2 of 2)']);
     expect(named('Same', 'Same', 'Chip')).toEqual(['Chip (Same) (1 of 2)', 'Chip (Same) (2 of 2)']);
   });
 });
@@ -313,23 +287,19 @@ describe('unitsOf: pieces of one name in a card', () => {
   };
 
   it('tells them apart by the piece before them, reading down when they stand in a column', () => {
-    expect(
-      named(
-        item('A', at(0, 0, 10, 10)),
-        item('B', at(0, 50, 10, 10)),
-        item('A', at(0, 100, 10, 10)),
-      ),
-    ).toEqual(['A (top)', 'B', 'A (below B)']);
+    expect(named(item('A', at(0, 0, 10, 10)), item('B', at(0, 50, 10, 10)), item('A', at(0, 100, 10, 10)))).toEqual([
+      'A (top)',
+      'B',
+      'A (below B)',
+    ]);
   });
 
   it('reads across when they stand in a line, and when the spreads are equal', () => {
-    expect(
-      named(
-        item('A', at(0, 0, 10, 10)),
-        item('B', at(50, 0, 10, 10)),
-        item('A', at(100, 0, 10, 10)),
-      ),
-    ).toEqual(['A (left)', 'B', 'A (right of B)']);
+    expect(named(item('A', at(0, 0, 10, 10)), item('B', at(50, 0, 10, 10)), item('A', at(100, 0, 10, 10)))).toEqual([
+      'A (left)',
+      'B',
+      'A (right of B)',
+    ]);
     expect(named(item('A', at(0, 0, 10, 10)), item('A', at(40, 40, 10, 10)))).toEqual(
       ['A (left)', 'A (left)'].map((n, i) => `A (${i + 1} of 2)`),
     );
@@ -337,9 +307,11 @@ describe('unitsOf: pieces of one name in a card', () => {
 
   it('judges the direction by the spread, not by sum of the extremes', () => {
     // x spread 10, y spread 25: a column. (max + min would read 30 against 25: a line)
-    expect(
-      named(item('A', at(10, 0, 5, 5)), item('B', at(0, 10, 5, 5)), item('A', at(20, 25, 5, 5))),
-    ).toEqual(['A (top)', 'B', 'A (below B)']);
+    expect(named(item('A', at(10, 0, 5, 5)), item('B', at(0, 10, 5, 5)), item('A', at(20, 25, 5, 5)))).toEqual([
+      'A (top)',
+      'B',
+      'A (below B)',
+    ]);
   });
 
   it('takes the nearest piece before them', () => {
@@ -350,19 +322,11 @@ describe('unitsOf: pieces of one name in a card', () => {
         item('A', at(0, 100, 10, 10)),
         item('A', at(0, 200, 10, 10)),
       ),
-    ).toEqual(
-      ['B', 'C', 'A (below C)', 'A (below C)'].map((n, i) => (i > 1 ? `A (${i - 1} of 2)` : n)),
-    );
+    ).toEqual(['B', 'C', 'A (below C)', 'A (below C)'].map((n, i) => (i > 1 ? `A (${i - 1} of 2)` : n)));
   });
 
   it('does not count a piece that stands where they stand as before them', () => {
-    expect(
-      named(
-        item('A', at(0, 0, 10, 10)),
-        item('B', at(0, 0, 10, 10)),
-        item('A', at(0, 100, 10, 10)),
-      ),
-    ).toEqual(
+    expect(named(item('A', at(0, 0, 10, 10)), item('B', at(0, 0, 10, 10)), item('A', at(0, 100, 10, 10)))).toEqual(
       ['A (top)', 'B', 'A (below B)'].map((n) => (n.startsWith('A (top)') ? 'A (top)' : n)),
     );
   });
@@ -395,14 +359,12 @@ describe('unitsOf: pieces of one name in a card', () => {
       ),
     ).toEqual(['Save (top)', 'Save (top)'].map((_, i) => `Save (${i + 1} of 2)`));
     expect(
-      named(
-        { name: 'Save', build: at(0, 0, 10, 10), kind: 'control' },
-        { name: 'Save', build: at(0, 30, 10, 10) },
-      ),
+      named({ name: 'Save', build: at(0, 0, 10, 10), kind: 'control' }, { name: 'Save', build: at(0, 30, 10, 10) }),
     ).toEqual(['Save (1 of 2)', 'Save (2 of 2)']);
-    expect(
-      named({ name: 'Save', build: at(0, 0, 10, 10) }, { name: 'Save', build: at(0, 30, 10, 10) }),
-    ).toEqual(['Save (1 of 2)', 'Save (2 of 2)']);
+    expect(named({ name: 'Save', build: at(0, 0, 10, 10) }, { name: 'Save', build: at(0, 30, 10, 10) })).toEqual([
+      'Save (1 of 2)',
+      'Save (2 of 2)',
+    ]);
   });
 
   it('reads the build’s place, and the mock’s only when the build has none', () => {
@@ -493,13 +455,9 @@ describe('failedText: places and pieces', () => {
   });
 
   it('writes a lone missing piece with no place as its name alone', () => {
-    expect(failedText([fail('Missing from the build', 'Save')])).toBe(
-      'Missing from the build: Save',
-    );
+    expect(failedText([fail('Missing from the build', 'Save')])).toBe('Missing from the build: Save');
     expect(failedText([fail('Not in the mock', 'Save', 'Save')])).toBe('Extra in the build: Save');
-    expect(failedText([fail('Not in the mock', 'Save', 'Bar')])).toBe(
-      'Extra in the build: Save (Bar)',
-    );
+    expect(failedText([fail('Not in the mock', 'Save', 'Bar')])).toBe('Extra in the build: Save (Bar)');
   });
 
   it('says a move in words only for a move with a length', () => {
@@ -515,42 +473,29 @@ describe('failedText: places and pieces', () => {
   });
 
   it('says a difference of the mock alone as "In the mock", and one of both once', () => {
-    expect(failedText([fail('In the mock: gap', 'P', undefined, '3px')])).toBe(
-      'P: In the mock: gap (3px)',
-    );
-    expect(failedText([fail('In the mock: gap', 'P'), fail('gap', 'P')])).toBe(
-      'P: gap (in the mock and the build)',
-    );
+    expect(failedText([fail('In the mock: gap', 'P', undefined, '3px')])).toBe('P: In the mock: gap (3px)');
+    expect(failedText([fail('In the mock: gap', 'P'), fail('gap', 'P')])).toBe('P: gap (in the mock and the build)');
     expect(failedText([fail('gap', 'P'), fail('gap', 'P')])).toBe('P: gap');
   });
 
   it('lists whole sentences as bullets, and a piece with several lines once', () => {
     expect(failedText([whole('One', 'P'), whole('Two', 'Q')])).toBe('2 differences\n- One\n- Two');
-    expect(
-      failedText([
-        fail('a', 'P', 'W'),
-        fail('b', 'P', 'W'),
-        fail('c', 'Q', 'W'),
-        fail('d', 'P', 'V'),
-      ]),
-    ).toBe('4 differences\n@ W\n> P\n- a\n- b\n- Q: c\n@ V\n- P: d');
+    expect(failedText([fail('a', 'P', 'W'), fail('b', 'P', 'W'), fail('c', 'Q', 'W'), fail('d', 'P', 'V')])).toBe(
+      '4 differences\n@ W\n> P\n- a\n- b\n- Q: c\n@ V\n- P: d',
+    );
     expect(failedText([fail('a', 'P', 'W'), fail('b', 'P', 'W'), whole('c', 'P', 'W')])).toBe(
       '3 differences\n@ W\n> P\n- a\n- b\n- c',
     );
   });
 
   it('does not name a place that all its pieces are', () => {
-    expect(failedText([fail('a', 'W', 'W'), fail('b', 'W', 'W')])).toBe(
-      '2 differences\n> W\n- a\n- b',
-    );
+    expect(failedText([fail('a', 'W', 'W'), fail('b', 'W', 'W')])).toBe('2 differences\n> W\n- a\n- b');
   });
 });
 
 describe('failHtml: headers, bullets and folds', () => {
   it('reads a count only at the end of a header line', () => {
-    expect(failHtml('Missing from the build (3) tail')).toBe(
-      '<span class="fl">Missing from the build (3) tail</span>',
-    );
+    expect(failHtml('Missing from the build (3) tail')).toBe('<span class="fl">Missing from the build (3) tail</span>');
     expect(failHtml('Missing (12)\n- a')).toContain('Missing (12)');
     expect(failHtml('Missing (12)\n- a')).toContain('<summary>Missing (12)</summary>');
     expect(failHtml('See 3 differences')).toBe('<span class="fl">See 3 differences</span>');
@@ -561,9 +506,7 @@ describe('failHtml: headers, bullets and folds', () => {
 
   it('starts a block at a line that is not a bullet, even when it holds a dash', () => {
     const h = failHtml('Header (2)\n- x\nfoo - bar');
-    expect(h).toBe(
-      '<span class="fl">Header (2)</span><span class="fl fb">• x</span><span class="fl">foo - bar</span>',
-    );
+    expect(h).toBe('<span class="fl">Header (2)</span><span class="fl fb">• x</span><span class="fl">foo - bar</span>');
   });
 
   it('starts with a bullet line as a block of its own', () => {
@@ -573,9 +516,7 @@ describe('failHtml: headers, bullets and folds', () => {
   it('folds more than eight, not eight, and never folds a header with nothing under it', () => {
     const lines = (n: number) => Array.from({ length: n }, (_, i) => `- p${i}`).join('\n');
     expect(failHtml(`H (8)\n${lines(8)}`)).not.toContain('<details');
-    expect(failHtml(`H (9)\n${lines(9)}`)).toContain(
-      '<details class="fold"><summary>H (9)</summary>',
-    );
+    expect(failHtml(`H (9)\n${lines(9)}`)).toContain('<details class="fold"><summary>H (9)</summary>');
     expect(failHtml('H (12)')).toBe('<span class="fl">H (12)</span>');
   });
 });
@@ -598,45 +539,15 @@ describe('the checks that ran, by rule', () => {
   };
 
   it('files a difference under the rule for what differs', () => {
-    expect(rulesAfter([partOf('higher', 'Matches the mock')], mock)).toEqual([
-      true,
-      false,
-      false,
-      false,
-    ]);
-    expect(rulesAfter([partOf('box', 'Matches the mock')], mock)).toEqual([
-      true,
-      false,
-      false,
-      false,
-    ]);
-    expect(rulesAfter([partOf('wider', 'Matches the mock')], mock)).toEqual([
-      false,
-      true,
-      false,
-      false,
-    ]);
-    expect(rulesAfter([partOf('bigger', 'Matches the mock')], mock)).toEqual([
-      false,
-      false,
-      true,
-      false,
-    ]);
-    expect(rulesAfter([partOf('spacing', 'Matches the mock')], mock)).toEqual([
-      false,
-      false,
-      true,
-      false,
-    ]);
+    expect(rulesAfter([partOf('higher', 'Matches the mock')], mock)).toEqual([true, false, false, false]);
+    expect(rulesAfter([partOf('box', 'Matches the mock')], mock)).toEqual([true, false, false, false]);
+    expect(rulesAfter([partOf('wider', 'Matches the mock')], mock)).toEqual([false, true, false, false]);
+    expect(rulesAfter([partOf('bigger', 'Matches the mock')], mock)).toEqual([false, false, true, false]);
+    expect(rulesAfter([partOf('spacing', 'Matches the mock')], mock)).toEqual([false, false, true, false]);
   });
 
   it('files a difference it has no step for under the last rule, and never past the last', () => {
-    expect(rulesAfter([partOf('other', 'Matches the mock')], mock)).toEqual([
-      false,
-      false,
-      false,
-      true,
-    ]);
+    expect(rulesAfter([partOf('other', 'Matches the mock')], mock)).toEqual([false, false, false, true]);
     const short: Check = { ...mock, steps: ['place', 'size'] };
     expect(rulesAfter([partOf('bigger', 'Matches the mock')], short)).toEqual([false, true]);
     expect(rulesAfter([partOf('other', 'Matches the mock')], short)).toEqual([false, true]);
@@ -773,9 +684,7 @@ describe('pageHtml: what the page says', () => {
   it('lists checks only when a row matched', () => {
     const checks: Check[] = [{ label: 'Centring', steps: ['a'], what: 'w', n: 1 }];
     expect(top(state({ checks, rows: [row(1)] }))).not.toContain('whole screen');
-    expect(top(state({ checks, rows: [row(1, { mark: 'matched', kind: 'matched' })] }))).toContain(
-      'whole screen',
-    );
+    expect(top(state({ checks, rows: [row(1, { mark: 'matched', kind: 'matched' })] }))).toContain('whole screen');
   });
 
   it('counts the failures of each state’s own rows in its own headline', () => {

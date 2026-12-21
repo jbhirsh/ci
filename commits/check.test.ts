@@ -27,9 +27,7 @@ describe('body', () => {
   });
 
   it('keeps a last paragraph with a line that is not a trailer', () => {
-    expect(body(`Subject\n\nBody.\n\n${TRAILERS}\nand more`)).toBe(
-      `Body.\n\n${TRAILERS}\nand more`,
-    );
+    expect(body(`Subject\n\nBody.\n\n${TRAILERS}\nand more`)).toBe(`Body.\n\n${TRAILERS}\nand more`);
   });
 });
 
@@ -51,9 +49,7 @@ describe('problems', () => {
   it('counts the subject in characters, up to 72', () => {
     const ok = 'a'.repeat(71) + '🎉';
     expect(problems(commit(`${ok}\n\nBody.`))).toEqual([]);
-    expect(problems(commit(`${'a'.repeat(73)}\n\nBody.`))).toEqual([
-      'subject is 73 characters; the limit is 72.',
-    ]);
+    expect(problems(commit(`${'a'.repeat(73)}\n\nBody.`))).toEqual(['subject is 73 characters; the limit is 72.']);
   });
 
   it.each([
@@ -77,9 +73,7 @@ describe('problems', () => {
     'Fixes from review',
     'Apply suggestion from @jbhirsh',
   ])('asks to squash "%s"', (subject) => {
-    expect(problems(commit(`${subject}\n\nBody.`))).toContain(
-      'squash this into the commit it patches.',
-    );
+    expect(problems(commit(`${subject}\n\nBody.`))).toContain('squash this into the commit it patches.');
   });
 
   it.each([
@@ -183,9 +177,7 @@ describe('main', () => {
   const api =
     (...messages: string[]) =>
     () =>
-      messages
-        .map((message) => JSON.stringify({ sha: 'a', login: 'me', parents: 1, message }))
-        .join('\n');
+      messages.map((message) => JSON.stringify({ sha: 'a', login: 'me', parents: 1, message })).join('\n');
 
   it('passes when every message does', () => {
     const lines = [] as string[];

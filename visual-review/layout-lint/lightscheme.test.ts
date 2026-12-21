@@ -48,19 +48,7 @@ describe('a state in the light theme', () => {
     };
     await expect(grab('http://x/', [], 40, 40, async () => browser)).rejects.toThrow('stop');
     await expect(
-      grab(
-        'http://x/',
-        [],
-        40,
-        40,
-        async () => browser,
-        undefined,
-        false,
-        undefined,
-        false,
-        undefined,
-        'light',
-      ),
+      grab('http://x/', [], 40, 40, async () => browser, undefined, false, undefined, false, undefined, 'light'),
     ).rejects.toThrow('stop');
     expect(asked).toEqual(['dark', 'light']);
   });
@@ -70,14 +58,7 @@ describe('a state in the light theme', () => {
     expect(inventoryKey('a', [], 402, 874, false, 'dark')).toBe(dark);
     expect(inventoryKey('a', [], 402, 874, false, 'light')).not.toBe(dark);
     expect(JSON.parse(dark)).toHaveLength(5);
-    expect(JSON.parse(inventoryKey('a', [], 402, 874, false, 'light'))).toEqual([
-      'a',
-      [],
-      402,
-      874,
-      false,
-      'light',
-    ]);
+    expect(JSON.parse(inventoryKey('a', [], 402, 874, false, 'light'))).toEqual(['a', [], 402, 874, false, 'light']);
   });
 
   it('takes dark or light in a manifest and refuses anything else', () => {
@@ -92,8 +73,7 @@ describe('a state in the light theme', () => {
       );
       return f;
     };
-    for (const scheme of ['dark', 'light', undefined])
-      expect(readManifest(file(scheme)).states[0].scheme).toBe(scheme);
+    for (const scheme of ['dark', 'light', undefined]) expect(readManifest(file(scheme)).states[0].scheme).toBe(scheme);
     expect(() => readManifest(file('sepia'))).toThrow('"scheme" is "dark" or "light"');
   });
 });

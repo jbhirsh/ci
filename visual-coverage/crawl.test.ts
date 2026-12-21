@@ -71,10 +71,7 @@ function fake(
   const triggersIn = (scope: 'body' | 'popup') => {
     if (scope === 'body') return live;
     const name = open[open.length - 1]?.name;
-    return [
-      ...(state().popups?.[name] ?? []),
-      ...(storage.size > 0 ? (state().savedPopups?.[name] ?? []) : []),
-    ];
+    return [...(state().popups?.[name] ?? []), ...(storage.size > 0 ? (state().savedPopups?.[name] ?? []) : [])];
   };
   const locator = (scope: 'body' | 'popup', nth = 0): FakeLocator => ({
     locator: (sel: string) =>
@@ -101,10 +98,7 @@ function fake(
       log.gotos.push(path);
       if (site[path]?.download) return null;
       open = [];
-      live = [
-        ...(state().triggers ?? []),
-        ...(storage.size > 0 ? (state().savedTriggers ?? []) : []),
-      ];
+      live = [...(state().triggers ?? []), ...(storage.size > 0 ? (state().savedTriggers ?? []) : [])];
       return { headers: () => state().headers ?? { 'content-type': 'text/html' } };
     },
     evaluate: async (expr) => {
@@ -128,8 +122,7 @@ function fake(
         const inner = open[open.length - 1];
         return inner.role === 'group' ? { id: inner.name } : { nth: open.length - 1 };
       }
-      if (expr.includes('a[href]'))
-        return (state().links ?? []).map((l) => new URL(l, 'http://app.test').href);
+      if (expr.includes('a[href]')) return (state().links ?? []).map((l) => new URL(l, 'http://app.test').href);
       if (expr.includes('inAlert')) {
         const scope = expr.includes('document.body') ? 'body' : 'popup';
         return triggersIn(scope).map((t) => ({
@@ -186,11 +179,7 @@ describe('crawl, links', () => {
       },
       '/ok': {},
     });
-    expect(c.skipped.sort()).toEqual([
-      '/attach: a download',
-      '/dl: a download',
-      '/json: not a page',
-    ]);
+    expect(c.skipped.sort()).toEqual(['/attach: a download', '/dl: a download', '/json: not a page']);
     expect(keys(c)).toEqual(['/', '/ok']);
   });
 
@@ -203,9 +192,7 @@ describe('crawl, links', () => {
     const links = Array.from({ length: MAX_PAGES + 5 }, (_, i) => `/p${i}x`);
     const c = await run({ '/': { links }, ...Object.fromEntries(links.map((l) => [l, {}])) });
     expect(new Set(c.log.gotos).size).toBe(MAX_PAGES);
-    expect(c.capped).toEqual([
-      `pages: stopped at ${MAX_PAGES}, /p${MAX_PAGES - 1}x and 5 more were not loaded`,
-    ]);
+    expect(c.capped).toEqual([`pages: stopped at ${MAX_PAGES}, /p${MAX_PAGES - 1}x and 5 more were not loaded`]);
   });
 
   it('does not stop short of the limit', async () => {
@@ -252,8 +239,7 @@ describe('crawl, pop-ups', () => {
 
   it('goes no deeper than the depth limit', async () => {
     const popups: Record<string, Trigger[]> = {};
-    for (let i = 0; i < DEPTH + 2; i += 1)
-      popups[`L${i}`] = [{ name: `go${i}`, opens: `L${i + 1}` }];
+    for (let i = 0; i < DEPTH + 2; i += 1) popups[`L${i}`] = [{ name: `go${i}`, opens: `L${i + 1}` }];
     const c = await run({ '/': { triggers: [{ name: 'go', opens: 'L0' }], popups } });
     expect(keys(c)).toHaveLength(1 + DEPTH);
   });
@@ -350,9 +336,7 @@ describe('crawl, the details', () => {
   it('loads each page with the load event', async () => {
     const c = await run({ '/': { links: ['/a'] }, '/a': {} });
     expect(c.log.options.length).toBeGreaterThan(0);
-    expect(c.log.options.every((o) => (o as { waitUntil: string }).waitUntil === 'load')).toBe(
-      true,
-    );
+    expect(c.log.options.every((o) => (o as { waitUntil: string }).waitUntil === 'load')).toBe(true);
   });
 
   it('probes what a pop-up opens only once, however many controls open it', async () => {

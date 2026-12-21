@@ -42,17 +42,13 @@ describe('knipFindings', () => {
     expect(markdown).toContain(
       '### Unused exports (2)\n\n- `WINDOW_START` in `src/utils/chorus.ts:3`\n- `WINDOW_END` in `src/utils/chorus.ts:4`',
     );
-    expect(markdown).toContain(
-      '### Unused exported types (1)\n\n- `ChorusMethod` in `src/utils/chorus.ts:9`',
-    );
+    expect(markdown).toContain('### Unused exported types (1)\n\n- `ChorusMethod` in `src/utils/chorus.ts:9`');
     // An unused file is the finding itself, with no name beside it.
     expect(markdown).toContain('### Unused files (1)\n\n- `scripts/old.mjs`');
     // Without a line, just the file.
     expect(markdown).toContain('### Unlisted dependencies (1)\n\n- `expo-system-ui` in `app.json`');
     expect(markdown.startsWith('[knip](https://knip.dev) found')).toBe(true);
-    expect(markdown).toContain(
-      'make their file an `entry` in `knip.jsonc`: an ignore fails the audit',
-    );
+    expect(markdown).toContain('make their file an `entry` in `knip.jsonc`: an ignore fails the audit');
   });
 
   it('reports a duplicate export or a cycle, a list of items, as one finding', () => {
@@ -72,12 +68,8 @@ describe('knipFindings', () => {
       },
       'knip.json',
     );
-    expect(markdown).toContain(
-      '### Duplicate exports (1)\n\n- `foo`, `default` in `src/utils/a.ts:3`',
-    );
-    expect(markdown).toContain(
-      '### Circular dependencies (1)\n\n- `src/b.ts`, `src/c.ts` in `src/b.ts`',
-    );
+    expect(markdown).toContain('### Duplicate exports (1)\n\n- `foo`, `default` in `src/utils/a.ts:3`');
+    expect(markdown).toContain('### Circular dependencies (1)\n\n- `src/b.ts`, `src/c.ts` in `src/b.ts`');
   });
 
   it("reads older knip's shapes: top-level files, file flags, members by parent", () => {
@@ -109,9 +101,9 @@ describe('knipFindings', () => {
   });
 
   it('labels a type it has no name for by its key, and skips what is not a finding', () => {
-    expect(
-      knipFindings({ issues: [knipIssue('a.ts', { futureKind: [{ name: 'x' }] })] }, 'k').markdown,
-    ).toContain('### futureKind (1)');
+    expect(knipFindings({ issues: [knipIssue('a.ts', { futureKind: [{ name: 'x' }] })] }, 'k').markdown).toContain(
+      '### futureKind (1)',
+    );
     expect(
       knipFindings(
         {
@@ -262,10 +254,7 @@ describe('finding keys', () => {
       secondFile: { name: b, start: 9, end: 13 },
     });
     expect(
-      jscpdFindings(
-        { duplicates: [clone('/repo/b.ts', '/repo/a.ts'), clone('a.ts', 'b.ts'), {}] },
-        '/repo',
-      ).keys,
+      jscpdFindings({ duplicates: [clone('/repo/b.ts', '/repo/a.ts'), clone('a.ts', 'b.ts'), {}] }, '/repo').keys,
     ).toEqual(['a.ts b.ts', 'a.ts b.ts', '? ?']);
   });
 

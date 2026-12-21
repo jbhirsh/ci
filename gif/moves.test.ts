@@ -244,14 +244,7 @@ describe('touchStep', () => {
       pointerType?: string;
     }[] = [];
     let prevented = false;
-    for (const type of [
-      'pointerdown',
-      'pointermove',
-      'pointerup',
-      'touchstart',
-      'touchmove',
-      'touchend',
-    ]) {
+    for (const type of ['pointerdown', 'pointermove', 'pointerup', 'touchstart', 'touchmove', 'touchend']) {
       // On the element, as a swipe's listener is: a document's touch
       // listeners are passive, and can't claim a move.
       start.addEventListener(type, (event) => {
@@ -350,20 +343,11 @@ describe('touchStep', () => {
         buttons: e.buttons,
         pressure: e.pressure,
         page: e.touches?.[0] ? [e.touches[0].pageX, e.touches[0].pageY] : undefined,
-        changedPage: e.changedTouches?.[0]
-          ? [e.changedTouches[0].pageX, e.changedTouches[0].pageY]
-          : undefined,
+        changedPage: e.changedTouches?.[0] ? [e.changedTouches[0].pageX, e.changedTouches[0].pageY] : undefined,
         targetTouches: e.targetTouches?.length,
       };
     };
-    const types = [
-      'pointerdown',
-      'pointermove',
-      'pointerup',
-      'touchstart',
-      'touchmove',
-      'touchend',
-    ];
+    const types = ['pointerdown', 'pointermove', 'pointerup', 'touchstart', 'touchmove', 'touchend'];
     for (const type of types) document.addEventListener(type, note);
     under = el;
     try {
@@ -395,8 +379,7 @@ describe('touchStep', () => {
 
   it('touches the page itself where nothing is under the finger, and does nothing for a touch never started', () => {
     const seen: string[] = [];
-    const note = (e: Event) =>
-      seen.push(`${e.type} ${e.target === document.documentElement ? 'root' : 'other'}`);
+    const note = (e: Event) => seen.push(`${e.type} ${e.target === document.documentElement ? 'root' : 'other'}`);
     document.addEventListener('touchstart', note);
     document.addEventListener('touchend', note);
     under = null;

@@ -113,15 +113,9 @@ describe('patchProblem', () => {
 
   it('refuses an empty patch, a rename, a mode change, and paths outside', () => {
     expect(patchProblem({ files: [], summary: '', s })).toMatch(/changes nothing/);
-    expect(patchProblem({ files: ['src/a'], summary: ' rename src/{a => b} (100%)', s })).toMatch(
-      /renames/,
-    );
-    expect(patchProblem({ files: ['src/a'], summary: ' create mode 120000 src/a', s })).toMatch(
-      /link/,
-    );
-    expect(
-      patchProblem({ files: ['src/a'], summary: ' mode change 100644 => 100755 src/a', s }),
-    ).toMatch(/mode/);
+    expect(patchProblem({ files: ['src/a'], summary: ' rename src/{a => b} (100%)', s })).toMatch(/renames/);
+    expect(patchProblem({ files: ['src/a'], summary: ' create mode 120000 src/a', s })).toMatch(/link/);
+    expect(patchProblem({ files: ['src/a'], summary: ' mode change 100644 => 100755 src/a', s })).toMatch(/mode/);
     expect(patchProblem({ files: ['.github/workflows/ci.yml'], summary: '', s })).toMatch(
       /may not: \.github\/workflows\/ci\.yml/,
     );
@@ -173,9 +167,7 @@ describe('main', () => {
     });
     const out = mkdtempSync(path.join(tmpdir(), 'out-'));
     main(['collect', out], { GITHUB_EVENT_NAME: 'push' }, root);
-    expect(readFileSync(path.join(out, 'visual-shots/coverage/shots-0.jsonl'), 'utf8')).toBe(
-      '{}\n',
-    );
+    expect(readFileSync(path.join(out, 'visual-shots/coverage/shots-0.jsonl'), 'utf8')).toBe('{}\n');
     expect(readFileSync(path.join(out, 'visual-shots/coverage/offered-0.json'), 'utf8')).toBe('{}');
     expect(() => readFileSync(path.join(out, 'visual-shots/coverage/notes.txt'))).toThrow();
   });
@@ -183,9 +175,7 @@ describe('main', () => {
   it("says to fetch deeper when a PR run's checkout has no merge parents", () => {
     const { root } = app({ 'shots/a-snapshots/x.png': 'x' });
     const out = mkdtempSync(path.join(tmpdir(), 'out-'));
-    expect(() => main(['collect', out], { GITHUB_EVENT_NAME: 'pull_request' }, root)).toThrow(
-      /fetch-depth: 2/,
-    );
+    expect(() => main(['collect', out], { GITHUB_EVENT_NAME: 'pull_request' }, root)).toThrow(/fetch-depth: 2/);
   });
 
   it('applies a mockup patch inside mockupPaths, and refuses one outside', () => {
@@ -200,9 +190,7 @@ describe('main', () => {
     writeFileSync(path.join(root, 'README.md'), 'changed\n');
     const bad = Buffer.from(git(['diff', '--binary'])).toString('base64');
     git(['checkout', '-q', '--', '.']);
-    expect(() => main(['mockup'], { ...onMain, MOCKUP_PATCH: bad }, root)).toThrow(
-      /may not: README\.md/,
-    );
+    expect(() => main(['mockup'], { ...onMain, MOCKUP_PATCH: bad }, root)).toThrow(/may not: README\.md/);
     expect(readFileSync(path.join(root, 'README.md'), 'utf8')).toBe('r\n');
   });
 
@@ -244,17 +232,15 @@ describe('main', () => {
     git(['checkout', '-q', '--', '.']);
     const onMain = { GITHUB_REF: 'refs/heads/main', DEFAULT_BRANCH: 'main', MOCKUP_PATCH: patch };
     expect(() => main(['mockup'], onMain, root)).toThrow(/mockup_issue is required/);
-    expect(() =>
-      main(['mockup'], { ...onMain, MOCKUP_ISSUE: '3', GITHUB_REF: 'refs/heads/topic' }, root),
-    ).toThrow(
+    expect(() => main(['mockup'], { ...onMain, MOCKUP_ISSUE: '3', GITHUB_REF: 'refs/heads/topic' }, root)).toThrow(
       /runs by hand on main only \(this run is on refs\/heads\/topic\).*run it again on main/,
     );
-    expect(() =>
-      main(['mockup'], { ...onMain, MOCKUP_ISSUE: '3', DEFAULT_BRANCH: undefined }, root),
-    ).toThrow(/runs by hand on the default branch only/);
-    expect(() =>
-      main(['mockup'], { ...onMain, MOCKUP_ISSUE: '3', GITHUB_REF: undefined }, root),
-    ).toThrow(/this run is on no ref/);
+    expect(() => main(['mockup'], { ...onMain, MOCKUP_ISSUE: '3', DEFAULT_BRANCH: undefined }, root)).toThrow(
+      /runs by hand on the default branch only/,
+    );
+    expect(() => main(['mockup'], { ...onMain, MOCKUP_ISSUE: '3', GITHUB_REF: undefined }, root)).toThrow(
+      /this run is on no ref/,
+    );
     expect(readFileSync(path.join(root, 'src/a.txt'), 'utf8')).toBe('one\n');
   });
 

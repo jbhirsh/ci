@@ -1,11 +1,4 @@
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  writeFileSync,
-} from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -88,9 +81,7 @@ describe('main', () => {
     expect(() => main({})).toThrow(/no visual-review key/);
     app();
     const { api, posted } = failureApi();
-    expect(() => main({ GITHUB_REPOSITORY: 'a/b', TARGET: PR5 }, { api })).toThrow(
-      /BOT_PR_TOKEN is missing/,
-    );
+    expect(() => main({ GITHUB_REPOSITORY: 'a/b', TARGET: PR5 }, { api })).toThrow(/BOT_PR_TOKEN is missing/);
     // The required check says why, rather than never reporting.
     expect(posted).toEqual([
       {
@@ -103,10 +94,7 @@ describe('main', () => {
       },
     ]);
     expect(() =>
-      main(
-        { GITHUB_REPOSITORY: 'a/b', UPLOAD_TOKEN: 'bot', TARGET: PR5 },
-        { api, gh: () => 'jbhirsh\n' },
-      ),
+      main({ GITHUB_REPOSITORY: 'a/b', UPLOAD_TOKEN: 'bot', TARGET: PR5 }, { api, gh: () => 'jbhirsh\n' }),
     ).toThrow(/HANDOFF_DIR is missing/);
   });
 
@@ -127,20 +115,16 @@ describe('main', () => {
     const api: Api = () => {
       throw new Error('HTTP 502');
     };
-    expect(() => main({ GITHUB_REPOSITORY: 'a/b', TARGET: PR5 }, { api })).toThrow(
-      /BOT_PR_TOKEN is missing/,
-    );
-    expect(warn).toHaveBeenCalledWith(
-      expect.stringMatching(/Couldn't post the failure status.*502/),
-    );
+    expect(() => main({ GITHUB_REPOSITORY: 'a/b', TARGET: PR5 }, { api })).toThrow(/BOT_PR_TOKEN is missing/);
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/Couldn't post the failure status.*502/));
   });
 
   it('posts no status for a mockup on an issue, which has no check to report', () => {
     app();
     const { api, posted } = failureApi();
-    expect(() =>
-      main({ GITHUB_REPOSITORY: 'a/b', TARGET: '{"kind":"issue","number":9,"run":1}' }, { api }),
-    ).toThrow(/BOT_PR_TOKEN is missing/);
+    expect(() => main({ GITHUB_REPOSITORY: 'a/b', TARGET: '{"kind":"issue","number":9,"run":1}' }, { api })).toThrow(
+      /BOT_PR_TOKEN is missing/,
+    );
     expect(posted).toEqual([]);
   });
 
@@ -154,16 +138,11 @@ describe('main', () => {
         throw new Error(message);
       };
       expect(() =>
-        main(
-          { GITHUB_REPOSITORY: 'a/b', UPLOAD_TOKEN: 'bot', HANDOFF_DIR: '/h', TARGET: PR5 },
-          { api, gh },
-        ),
+        main({ GITHUB_REPOSITORY: 'a/b', UPLOAD_TOKEN: 'bot', HANDOFF_DIR: '/h', TARGET: PR5 }, { api, gh }),
       ).toThrow(message);
       return (posted[0].body as { description: string }).description;
     };
-    expect(described('gh failed:\n  HTTP 401\tBad  credentials')).toBe(
-      `${prefix}gh failed: HTTP 401 Bad credentials`,
-    );
+    expect(described('gh failed:\n  HTTP 401\tBad  credentials')).toBe(`${prefix}gh failed: HTTP 401 Bad credentials`);
     // Digits, so the cut shows which end it keeps.
     const fits = '0123456789'.repeat(12).slice(0, 140 - prefix.length);
     expect(described(fits)).toBe(`${prefix}${fits}`);
@@ -197,8 +176,9 @@ function changedScreen() {
     [`GET repos/${REPO}/compare/${BASE}...trunk`]: { status: 'ahead' },
     [`GET repos/${REPO}/compare/trunk...${HEAD}`]: { merge_base_commit: { sha: MB } },
     [`GET repos/${REPO}/compare/${MB}...${BASE}`]: { status: 'ahead' },
-    [`GET repos/${REPO}/actions/workflows/visual.yml/runs?event=push&branch=trunk&head_sha=${BASE}&per_page=10`]:
-      { workflow_runs: [{ id: 2, status: 'completed' }] },
+    [`GET repos/${REPO}/actions/workflows/visual.yml/runs?event=push&branch=trunk&head_sha=${BASE}&per_page=10`]: {
+      workflow_runs: [{ id: 2, status: 'completed' }],
+    },
     [`GET repos/${REPO}/issues/5/comments?per_page=100&page=1`]: [],
     [`GET repos/${REPO}/commits/${HEAD}/statuses?per_page=100&page=1`]: [],
     [`POST repos/${REPO}/statuses/${HEAD}`]: {},
@@ -206,8 +186,7 @@ function changedScreen() {
   const posted: unknown[] = [];
   const api: Api = (method, route, body) => {
     const key = `${method} ${route}`;
-    if (route.includes('/contents/visual-coverage.json'))
-      throw new Error('gh: Not Found (HTTP 404)');
+    if (route.includes('/contents/visual-coverage.json')) throw new Error('gh: Not Found (HTTP 404)');
     if (route.includes('/pulls/5/files')) return [];
     if (!(key in routes)) throw new Error(`unexpected ${key}`);
     if (method === 'POST') posted.push(body);
@@ -230,8 +209,7 @@ function changedScreen() {
         event: 'pull_request',
         mockupIssue: null,
       };
-      if (args[2] === '1')
-        writeFileSync(path.join(dir, 'visual-shots.json'), JSON.stringify(manifest));
+      if (args[2] === '1') writeFileSync(path.join(dir, 'visual-shots.json'), JSON.stringify(manifest));
       return '';
     }
     throw new Error(`unexpected gh ${args.join(' ')}`);
@@ -317,14 +295,10 @@ describe('main, against a fake gh', () => {
       {
         state: 'failure',
         context: 'Visual changes',
-        description: expect.stringMatching(
-          /^1 screen changed: tick "Screens approved".* \[vr:\w+@\d+\]$/,
-        ),
+        description: expect.stringMatching(/^1 screen changed: tick "Screens approved".* \[vr:\w+@\d+\]$/),
       },
     ]);
-    expect(github.calls.filter(([token]) => token !== 'actions')).toEqual([
-      ['bot', ['api', 'user', '--jq', '.login']],
-    ]);
+    expect(github.calls.filter(([token]) => token !== 'actions')).toEqual([['bot', ['api', 'user', '--jq', '.login']]]);
   });
 });
 
@@ -456,16 +430,7 @@ describe('gitHubIo', () => {
       ['run', 'download', '3', '--repo', 'jbhirsh/app', '--name', 'visual-shots', '--dir', '/d'],
     ]);
     expect(g.graphql('q', { owner: 'a', number: 5 })).toEqual({ x: 1 });
-    expect(calls[1][1]).toEqual([
-      'api',
-      'graphql',
-      '-f',
-      'query=q',
-      '-f',
-      'owner=a',
-      '-F',
-      'number=5',
-    ]);
+    expect(calls[1][1]).toEqual(['api', 'graphql', '-f', 'query=q', '-f', 'owner=a', '-F', 'number=5']);
     expect(typeof g.now()).toBe('number');
     expect(g.artifact(4, '/d')).toBe('expired');
     expect(g.artifact(5, '/d')).toBe('none');
@@ -529,9 +494,7 @@ describe('gitHubIo', () => {
     );
     expect(g.enable(7)).toBe('#7: turning auto-merge on');
     const merges = calls.filter(([, args]) => args[1] === 'merge');
-    expect(merges).toEqual([
-      ['bot', ['pr', 'merge', '7', '--repo', 'jbhirsh/app', '--auto', '--rebase']],
-    ]);
+    expect(merges).toEqual([['bot', ['pr', 'merge', '7', '--repo', 'jbhirsh/app', '--auto', '--rebase']]]);
     expect(calls.filter(([token]) => token === 'bot')).toHaveLength(1);
   });
 

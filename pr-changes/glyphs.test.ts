@@ -8,9 +8,7 @@ describe('the glyph table', () => {
   });
 
   it('is the table that was taken from Mona Sans, unchanged (a checksum, so an edit is deliberate)', () => {
-    const hash = createHash('sha256')
-      .update(JSON.stringify({ GLYPHS, SPACE, RISE, DIP, UNITS }))
-      .digest('hex');
+    const hash = createHash('sha256').update(JSON.stringify({ GLYPHS, SPACE, RISE, DIP, UNITS })).digest('hex');
     expect(hash).toBe('a581c4db08ff43d83625ff3f5bc18742051ec3a6b5acf84556577bb86f77045b');
   });
 

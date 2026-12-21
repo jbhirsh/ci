@@ -51,9 +51,7 @@ function deps(
     },
     api: (_method, route) => {
       if (route.includes('/pulls?')) {
-        return pull
-          ? [{ number: 7, base: { ref: 'main' }, head: { sha: head }, user: { login: 'j' } }]
-          : [];
+        return pull ? [{ number: 7, base: { ref: 'main' }, head: { sha: head }, user: { login: 'j' } }] : [];
       }
       if (route === 'repos/o/r/pulls/7') return { body, head: { ref: 'feature', sha: head } };
       if (route === 'repos/o/r/pulls/8') throw new Error('HTTP 404');
@@ -94,9 +92,13 @@ describe('words', () => {
 
 describe('split', () => {
   it('splits a chain outside quotes and lifts out a heredoc', () => {
-    expect(
-      split("git add a && git commit -m 'x; y' ; git push | cat\ngit status").commands,
-    ).toEqual(['git add a', "git commit -m 'x; y'", 'git push', 'cat', 'git status']);
+    expect(split("git add a && git commit -m 'x; y' ; git push | cat\ngit status").commands).toEqual([
+      'git add a',
+      "git commit -m 'x; y'",
+      'git push',
+      'cat',
+      'git status',
+    ]);
     expect(split('a || b').commands).toEqual(['a', 'b']);
     expect(split('echo "a\\" && b" && c').commands).toEqual(['echo "a\\" && b"', 'c']);
     const out = split('gh api x --input - <<\'JSON\'\n{"body": "a"}\nJSON\ngit push');
@@ -109,11 +111,7 @@ describe('apiCall', () => {
   const read = (file: string) => (file === 'body.md' ? 'FROM FILE' : null);
 
   it('finds a PR create with its body, from a field, a file, or a JSON input', () => {
-    const create = apiCall(
-      "gh api repos/o/r/pulls -f title=T -f head=feature -f body='the body'",
-      null,
-      read,
-    );
+    const create = apiCall("gh api repos/o/r/pulls -f title=T -f head=feature -f body='the body'", null, read);
     expect(create).toEqual({
       kind: 'create',
       repo: 'o/r',
@@ -121,13 +119,9 @@ describe('apiCall', () => {
       head: 'feature',
       body: 'the body',
     });
-    expect(apiCall('gh api -X POST repos/o/r/pulls -F body=@body.md', null, read)?.body).toBe(
-      'FROM FILE',
-    );
+    expect(apiCall('gh api -X POST repos/o/r/pulls -F body=@body.md', null, read)?.body).toBe('FROM FILE');
     expect(apiCall('gh api repos/o/r/pulls -f body=@body.md', null, read)?.body).toBe('@body.md');
-    expect(
-      apiCall('gh api repos/o/r/pulls --input body.json', null, () => '{"body":"J"}')?.body,
-    ).toBe('J');
+    expect(apiCall('gh api repos/o/r/pulls --input body.json', null, () => '{"body":"J"}')?.body).toBe('J');
     expect(apiCall('gh api repos/o/r/pulls --input -', '{"body":"H"}', read)?.body).toBe('H');
     expect(apiCall('gh api repos/o/r/pulls --input -', 'not json', read)?.body).toBeNull();
   });
@@ -139,19 +133,13 @@ describe('apiCall', () => {
       body: 'x',
     });
     expect(apiCall('gh api -XPATCH repos/o/r/issues/7 -f body=x', null, read)?.number).toBe(7);
-    expect(apiCall('gh api -X patch /repos/o/r/issues/7?x=1 -f body=x', null, read)?.kind).toBe(
-      'edit',
-    );
+    expect(apiCall('gh api -X patch /repos/o/r/issues/7?x=1 -f body=x', null, read)?.kind).toBe('edit');
   });
 
   it('reads a body from `$(cat file)`, `@-` with a heredoc, and --method=PATCH', () => {
-    expect(apiCall('gh api repos/o/r/pulls -f body="$(cat body.md)"', null, read)?.body).toBe(
-      'FROM FILE',
-    );
+    expect(apiCall('gh api repos/o/r/pulls -f body="$(cat body.md)"', null, read)?.body).toBe('FROM FILE');
     expect(apiCall('gh api repos/o/r/pulls -F body=@-', 'HERE', read)?.body).toBe('HERE');
-    expect(apiCall('gh api --method=PATCH repos/o/r/pulls/7 -f body=x', null, read)?.kind).toBe(
-      'edit',
-    );
+    expect(apiCall('gh api --method=PATCH repos/o/r/pulls/7 -f body=x', null, read)?.kind).toBe('edit');
   });
 
   it("can't read a body the shell expands, and ignores calls that aren't a PR's description", () => {
@@ -162,9 +150,7 @@ describe('apiCall', () => {
     expect(apiCall('gh api repos/o/r/pulls/7/comments -f body=x', null, read)).toBeNull();
     expect(apiCall('gh api repos/o/r/issues -f body=x', null, read)).toBeNull();
     expect(apiCall('gh api -X PATCH repos/o/r/pulls', null, read)).toBeNull();
-    expect(
-      apiCall('gh api -H "A: b" --jq .x repos/o/r/pulls/7 -X PATCH -f body=x', null, read)?.kind,
-    ).toBe('edit');
+    expect(apiCall('gh api -H "A: b" --jq .x repos/o/r/pulls/7 -X PATCH -f body=x', null, read)?.kind).toBe('edit');
     expect(apiCall('gh pr create', null, read)).toBeNull();
     expect(apiCall('gh api', null, read)).toBeNull();
     expect(apiCall('git push', null, read)).toBeNull();
@@ -219,20 +205,13 @@ describe('verdict', () => {
     expect(why).toContain("the description you are sending isn't in the shared shape yet");
     expect(why).toContain('add the heading `## Changes`');
     expect(why).toContain('pr-template/describe.ts');
-    expect(verdict("gh api -X PATCH repos/o/r/issues/7 -f body='Only this'", deps())).toContain(
-      'add the heading',
-    );
-    expect(verdict("gh api -X PATCH repos/o/r/pulls/7 -f body='Only this'", deps())).toContain(
-      'add the heading',
-    );
+    expect(verdict("gh api -X PATCH repos/o/r/issues/7 -f body='Only this'", deps())).toContain('add the heading');
+    expect(verdict("gh api -X PATCH repos/o/r/pulls/7 -f body='Only this'", deps())).toContain('add the heading');
   });
 
   it('never lets a session tick New exceptions approved or No GIF needed either', () => {
     const create = (body: string) => `gh api repos/o/r/pulls -f head=feature -f body='${body}'`;
-    for (const line of [
-      '- [x] **You:** New exceptions approved',
-      '- [x] **You:** No GIF needed: colour only',
-    ]) {
+    for (const line of ['- [x] **You:** New exceptions approved', '- [x] **You:** No GIF needed: colour only']) {
       expect(verdict(create(`${GOOD}\n${line}`), deps())).toContain("owner's box ticked");
     }
     expect(verdict(create(`${GOOD}\n- [ ] **You:** New exceptions approved`), deps())).toBeNull();
@@ -251,14 +230,12 @@ describe('verdict', () => {
       expect(why).toContain("owner's");
     }
     // Even through the issues route, and when the live description has no box at all.
-    expect(
-      verdict(`gh api -X PATCH repos/o/r/issues/7 -f body='${box('x')}'`, deps({ body: GOOD })),
-    ).toContain('Screens approved');
-    // One more tick than the live description has, among several boxes.
-    const two = (a: string, b: string) => `${box(a)}\n- [${b}] Screens approved`;
-    expect(verdict(edit(two('x', 'x')), deps({ body: two('x', ' '), head: HEAD }))).toContain(
+    expect(verdict(`gh api -X PATCH repos/o/r/issues/7 -f body='${box('x')}'`, deps({ body: GOOD }))).toContain(
       'Screens approved',
     );
+    // One more tick than the live description has, among several boxes.
+    const two = (a: string, b: string) => `${box(a)}\n- [${b}] Screens approved`;
+    expect(verdict(edit(two('x', 'x')), deps({ body: two('x', ' '), head: HEAD }))).toContain('Screens approved');
     // The owner ticked it: a regenerated description keeps the tick.
     expect(verdict(edit(box('x')), deps({ body: box('x'), head: HEAD }))).toBeNull();
     // An issue's description isn't a PR's.
@@ -266,15 +243,13 @@ describe('verdict', () => {
   });
 
   it('holds a call written over several lines', () => {
-    expect(
-      verdict("gh api -X PATCH \\\n  repos/o/r/pulls/7 \\\n  -f body='Only this'", deps()),
-    ).toContain('add the heading');
+    expect(verdict("gh api -X PATCH \\\n  repos/o/r/pulls/7 \\\n  -f body='Only this'", deps())).toContain(
+      'add the heading',
+    );
   });
 
   it('leaves a PR alone whose head this checkout has not pulled', () => {
-    expect(
-      verdict("gh api -X PATCH repos/o/r/pulls/7 -f body='x'", deps({ behind: true })),
-    ).toBeNull();
+    expect(verdict("gh api -X PATCH repos/o/r/pulls/7 -f body='x'", deps({ behind: true }))).toBeNull();
   });
 
   it("allows what it can't tell: an issue, another repo or branch, an unreadable body", () => {
@@ -288,8 +263,7 @@ describe('verdict', () => {
 });
 
 describe('run', () => {
-  const event = (command: string, tool = 'Bash') =>
-    JSON.stringify({ tool_name: tool, tool_input: { command } });
+  const event = (command: string, tool = 'Bash') => JSON.stringify({ tool_name: tool, tool_input: { command } });
   /** Preflight dependencies that fail the test if the hook reaches them. */
   const never: PreDeps = {
     sh: () => {
@@ -311,9 +285,7 @@ describe('run', () => {
     expect(blocked.message).toContain('add the heading');
     expect(await run(event('ls'), deps(), never)).toEqual({ code: 0, message: '' });
     expect(await run(event('ls', 'Read'), deps(), never)).toEqual({ code: 0, message: '' });
-    expect(
-      (await run(JSON.stringify({ tool_name: 'Bash', tool_input: {} }), deps(), never)).code,
-    ).toBe(0);
+    expect((await run(JSON.stringify({ tool_name: 'Bash', tool_input: {} }), deps(), never)).code).toBe(0);
   });
 
   it('never blocks for a failure of its own, and says so', async () => {
@@ -338,16 +310,9 @@ describe('run', () => {
     );
     // Redirected or piped, as an agent usually runs it, it is the same push (ci#237).
     for (const command of ['git push -u origin HEAD 2>&1', 'git push origin HEAD 2>&1 | tail -15'])
-      expect((await run(event(command), deps(), never)).message).toMatch(
-        /^PR description hook skipped: preflight ran/,
-      );
+      expect((await run(event(command), deps(), never)).message).toMatch(/^PR description hook skipped: preflight ran/);
     // Another refspec or branch, and commands that push nothing, never reach it.
-    for (const command of [
-      'git push origin other',
-      'git push fork HEAD',
-      'git push --dry-run',
-      'git status',
-    ])
+    for (const command of ['git push origin other', 'git push fork HEAD', 'git push --dry-run', 'git status'])
       expect(await run(event(command), deps(), never)).toEqual({ code: 0, message: '' });
   });
 
@@ -360,8 +325,7 @@ describe('run', () => {
 
 describe('afterCommit', () => {
   const event = (command: string) => JSON.stringify({ tool_name: 'Bash', tool_input: { command } });
-  const log = (subject: string) =>
-    `${'a'.repeat(40)}\x1f\x1fD\x1fd@e.f\x1f${subject}\n\nWhy.\n\x1e`;
+  const log = (subject: string) => `${'a'.repeat(40)}\x1f\x1fD\x1fd@e.f\x1f${subject}\n\nWhy.\n\x1e`;
   const withLog = (out: string, branch = 'feature'): Deps => ({
     ...deps(),
     sh: (_cmd, args) => {
@@ -383,9 +347,7 @@ describe('afterCommit', () => {
     const bad = withLog(log('A'.repeat(73)));
     expect(afterCommit(event('ls'), bad).code).toBe(0);
     expect(afterCommit(event('git rebase origin/main'), bad).code).toBe(2);
-    expect(afterCommit(event('git commit -m x'), withLog(log('A'.repeat(73)), 'HEAD')).code).toBe(
-      0,
-    );
+    expect(afterCommit(event('git commit -m x'), withLog(log('A'.repeat(73)), 'HEAD')).code).toBe(0);
     expect(afterCommit('not json', bad).code).toBe(0);
   });
 });
@@ -427,9 +389,7 @@ describe('commands that move HEAD', () => {
     const hostile = `git ${'-C -! '.repeat(5000)}x`;
     const started = Date.now();
     expect(pushOf(hostile)).toBeNull();
-    expect(
-      afterCommit(JSON.stringify({ tool_name: 'Bash', tool_input: { command: hostile } })).code,
-    ).toBe(0);
+    expect(afterCommit(JSON.stringify({ tool_name: 'Bash', tool_input: { command: hostile } })).code).toBe(0);
     expect(Date.now() - started).toBeLessThan(1000);
   });
 });
@@ -441,8 +401,7 @@ describe('checkoutOf', () => {
   execFileSync('git', ['init', '-q', repo]);
   const plain = path.join(root, 'plain');
   mkdirSync(plain);
-  const event = (command: unknown, cwd?: string) =>
-    JSON.stringify({ tool_name: 'Bash', cwd, tool_input: { command } });
+  const event = (command: unknown, cwd?: string) => JSON.stringify({ tool_name: 'Bash', cwd, tool_input: { command } });
 
   it('is the repo a cd goes to, from a session that starts outside one', () => {
     expect(checkoutOf(event(`cd ${repo}/src && git push`, plain))).toBe(repo);
@@ -473,8 +432,7 @@ describe('checkoutOf', () => {
 });
 
 describe('afterDescription', () => {
-  const event = (command: string, tool = 'Bash') =>
-    JSON.stringify({ tool_name: tool, tool_input: { command } });
+  const event = (command: string, tool = 'Bash') => JSON.stringify({ tool_name: tool, tool_input: { command } });
 
   it('holds the live description that CI would fail, after a push or a description edit', () => {
     const bad = deps({ body: BAD, head: HEAD });
@@ -482,40 +440,22 @@ describe('afterDescription', () => {
     expect(push.code).toBe(2);
     expect(push.message).toContain("isn't in the shared shape");
     expect(push.message).toContain('no new push needed');
-    const edit = afterDescription(
-      event('gh api -X PATCH repos/o/r/pulls/7 --input body.json'),
-      bad,
-    );
+    const edit = afterDescription(event('gh api -X PATCH repos/o/r/pulls/7 --input body.json'), bad);
     expect(edit.code).toBe(2);
-    expect(
-      afterDescription(event('gh api repos/o/r/pulls -f head=feature -f title=t'), bad).code,
-    ).toBe(2);
+    expect(afterDescription(event('gh api repos/o/r/pulls -f head=feature -f title=t'), bad).code).toBe(2);
   });
 
   it('passes a description in the shape, and says nothing about other commands', () => {
     const good = deps({ body: GOOD, head: HEAD });
-    expect(
-      afterDescription(event('git push'), deps({ body: BAD, head: HEAD, pull: false })).code,
-    ).toBe(0);
+    expect(afterDescription(event('git push'), deps({ body: BAD, head: HEAD, pull: false })).code).toBe(0);
     expect(afterDescription(event('ls'), deps({ body: BAD, head: HEAD })).code).toBe(0);
-    expect(
-      afterDescription(event('git push origin other'), deps({ body: BAD, head: HEAD })).code,
-    ).toBe(0);
-    expect(
-      afterDescription(event('git push --dry-run'), deps({ body: BAD, head: HEAD })).code,
-    ).toBe(0);
-    expect(
-      afterDescription(
-        event('gh api repos/o/r/pulls -f head=other'),
-        deps({ body: BAD, head: HEAD }),
-      ).code,
-    ).toBe(0);
-    expect(afterDescription(event('git push', 'Edit'), deps({ body: BAD, head: HEAD })).code).toBe(
+    expect(afterDescription(event('git push origin other'), deps({ body: BAD, head: HEAD })).code).toBe(0);
+    expect(afterDescription(event('git push --dry-run'), deps({ body: BAD, head: HEAD })).code).toBe(0);
+    expect(afterDescription(event('gh api repos/o/r/pulls -f head=other'), deps({ body: BAD, head: HEAD })).code).toBe(
       0,
     );
-    expect(
-      afterDescription(event('gh api -X PATCH repos/o/r/pulls/7 --input b.json'), good).message,
-    ).toBe('');
+    expect(afterDescription(event('git push', 'Edit'), deps({ body: BAD, head: HEAD })).code).toBe(0);
+    expect(afterDescription(event('gh api -X PATCH repos/o/r/pulls/7 --input b.json'), good).message).toBe('');
     // a head GitHub hasn't caught up to is not judged
     expect(afterDescription(event('git push'), deps({ body: BAD, head: OLD })).code).toBe(0);
     expect(afterDescription('not json', good).code).toBe(0);
@@ -525,8 +465,7 @@ describe('afterDescription', () => {
     const base = deps({ body: BAD, head: HEAD });
     const on = (branch: string): Deps => ({
       ...base,
-      sh: (command, args) =>
-        args.join(' ') === 'rev-parse --abbrev-ref HEAD' ? branch : base.sh(command, args),
+      sh: (command, args) => (args.join(' ') === 'rev-parse --abbrev-ref HEAD' ? branch : base.sh(command, args)),
     });
     expect(afterDescription(event('git push'), on('HEAD')).code).toBe(0);
     expect(afterDescription(event('git push'), on('bot/sync-files')).code).toBe(0);

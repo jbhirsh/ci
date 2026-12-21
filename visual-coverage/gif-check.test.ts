@@ -27,9 +27,7 @@ describe('addedLines', () => {
 describe('markersOf', () => {
   it('lists each scenario once', () => {
     expect(
-      markersOf(
-        '<!-- pr-gif:add-sheet --><!-- /pr-gif:add-sheet -->\n<!--pr-gif:add-sheet-->\n<!-- pr-gif:a.b_c -->',
-      ),
+      markersOf('<!-- pr-gif:add-sheet --><!-- /pr-gif:add-sheet -->\n<!--pr-gif:add-sheet-->\n<!-- pr-gif:a.b_c -->'),
     ).toEqual(['add-sheet', 'a.b_c']);
   });
 });
@@ -57,10 +55,7 @@ describe('waiverOf', () => {
 describe('checkPr', () => {
   const root = mkdtempSync(path.join(tmpdir(), 'gifchk-'));
   mkdirSync(path.join(root, '.github'));
-  writeFileSync(
-    path.join(root, '.github/ci.json'),
-    JSON.stringify({ gif: { scenarios: 'scripts/gif-scenarios' } }),
-  );
+  writeFileSync(path.join(root, '.github/ci.json'), JSON.stringify({ gif: { scenarios: 'scripts/gif-scenarios' } }));
   const files = (list: object[]) => list.map((f) => JSON.stringify(f)).join('\n');
   const api =
     (list: object[], body: string, sources: Record<string, string> = {}) =>
@@ -105,8 +100,7 @@ describe('checkPr', () => {
           {
             filename: 'src/Sheet.tsx',
             status: 'modified',
-            patch:
-              '-<div className="p-4 transition-transform">\n+<div className="transition-transform p-4">',
+            patch: '-<div className="p-4 transition-transform">\n+<div className="transition-transform p-4">',
           },
         ],
         '',
@@ -121,9 +115,7 @@ describe('checkPr', () => {
       { filename: 'src/Sheet.tsx', status: 'modified', patch: '+animate-spin' },
       { filename: 'scripts/gif-scenarios/sheet.ts', status: 'added', patch: '+x' },
     ];
-    expect(
-      checkPr('o/r', 1, api(list, '<!-- pr-gif:sheet --><!-- /pr-gif:sheet -->'), root).missing,
-    ).toEqual([]);
+    expect(checkPr('o/r', 1, api(list, '<!-- pr-gif:sheet --><!-- /pr-gif:sheet -->'), root).missing).toEqual([]);
   });
 });
 
@@ -168,17 +160,13 @@ describe('checkPr, the files and the config', () => {
 
   it('reads a scenario only in the configured folder, in the configured source', () => {
     const web = dirWith({ gif: { scenarios: 'gifs' } });
-    expect(
-      run(web, [motion, { filename: 'gifs/s.ts', status: 'added', patch: '+x' }]).missing,
-    ).toEqual([]);
+    expect(run(web, [motion, { filename: 'gifs/s.ts', status: 'added', patch: '+x' }]).missing).toEqual([]);
     expect(run(web, [motion]).missing[0]).toBe('the PR adds or changes no GIF scenario');
     const videos = dirWith({ gif: { scenarios: 'flows', source: 'ci-videos' } });
-    expect(
-      run(videos, [motion, { filename: 'flows/s.yaml', status: 'added', patch: '+x' }]).missing,
-    ).toEqual([]);
-    expect(
-      run(videos, [motion, { filename: 'flows/s.ts', status: 'added', patch: '+x' }]).missing[0],
-    ).toBe('the PR adds or changes no GIF scenario');
+    expect(run(videos, [motion, { filename: 'flows/s.yaml', status: 'added', patch: '+x' }]).missing).toEqual([]);
+    expect(run(videos, [motion, { filename: 'flows/s.ts', status: 'added', patch: '+x' }]).missing[0]).toBe(
+      'the PR adds or changes no GIF scenario',
+    );
   });
 
   it('has no scenario at all without the setting', () => {
@@ -189,9 +177,7 @@ describe('checkPr, the files and the config', () => {
     const root = dirWith({});
     expect(run(root, [{ filename: 'src/A.tsx', status: 'modified' }]).needs).toEqual([]);
     expect(run(root, [{ status: 'modified', patch: '+animate-spin' }]).needs).toEqual([]);
-    expect(run(root, [{ filename: 'src/A.tsx', patch: '+animate-spin' }]).needs).toEqual([
-      'motion added in src/A.tsx',
-    ]);
+    expect(run(root, [{ filename: 'src/A.tsx', patch: '+animate-spin' }]).needs).toEqual(['motion added in src/A.tsx']);
     expect(run(root, [{ filename: 5, patch: '+animate-spin' }]).needs).toEqual([]);
     expect(run(root, [{ filename: 'src/A.tsx', patch: 5 }]).needs).toEqual([]);
   });
@@ -200,8 +186,7 @@ describe('checkPr, the files and the config', () => {
 describe('openedBy', () => {
   const key = '/rules/:slug › dialog:Kingdom cards';
   it('says a scenario opens a key when its source names the dialog and the route', () => {
-    const src =
-      "await page.goto('/rules/dominion'); await page.getByRole('dialog', { name: 'Kingdom cards' });";
+    const src = "await page.goto('/rules/dominion'); await page.getByRole('dialog', { name: 'Kingdom cards' });";
     expect(openedBy({ a: src }, [key])).toEqual({ a: [key] });
   });
   it('does not when the dialog is never named, or the route is not', () => {
@@ -223,10 +208,7 @@ describe('openedBy', () => {
 describe('checkPr with new keys', () => {
   const root = mkdtempSync(path.join(tmpdir(), 'gifchk3-'));
   mkdirSync(path.join(root, '.github'));
-  writeFileSync(
-    path.join(root, '.github/ci.json'),
-    JSON.stringify({ gif: { scenarios: 'scripts/gif-scenarios' } }),
-  );
+  writeFileSync(path.join(root, '.github/ci.json'), JSON.stringify({ gif: { scenarios: 'scripts/gif-scenarios' } }));
   const list = [{ filename: 'scripts/gif-scenarios/kingdom.ts', status: 'added', patch: '+x' }];
   const make = (source: string) => (args: string[]) =>
     args.some((a) => a.includes('/files'))
@@ -236,9 +218,10 @@ describe('checkPr with new keys', () => {
         : JSON.stringify({ body: '<!-- pr-gif:kingdom -->', head: { sha: 'abc123' } });
   const key = '/rules/:slug › dialog:Kingdom cards';
   it('is met when the scenario names the key', () => {
-    expect(checkPr('o/r', 1, make("goto('/rules/x'); name: 'Kingdom cards'"), root, [key])).toEqual(
-      { needs: [`new: ${key}`], missing: [] },
-    );
+    expect(checkPr('o/r', 1, make("goto('/rules/x'); name: 'Kingdom cards'"), root, [key])).toEqual({
+      needs: [`new: ${key}`],
+      missing: [],
+    });
   });
   it('says which key no scenario opens', () => {
     expect(checkPr('o/r', 1, make("goto('/rules/x')"), root, [key]).missing).toEqual([
@@ -251,18 +234,13 @@ describe('checkPr with new keys', () => {
 describe('checkPr, lines that are not files', () => {
   const root = mkdtempSync(path.join(tmpdir(), 'gifchk4-'));
   mkdirSync(path.join(root, '.github'));
-  writeFileSync(
-    path.join(root, '.github/ci.json'),
-    JSON.stringify({ gif: { scenarios: 'scripts/gif-scenarios' } }),
-  );
+  writeFileSync(path.join(root, '.github/ci.json'), JSON.stringify({ gif: { scenarios: 'scripts/gif-scenarios' } }));
   const run = (lines: string[]) =>
     checkPr(
       'o/r',
       1,
       (args) =>
-        args.some((a) => a.includes('/files'))
-          ? lines.join('\n')
-          : JSON.stringify({ body: '', head: { sha: 'abc' } }),
+        args.some((a) => a.includes('/files')) ? lines.join('\n') : JSON.stringify({ body: '', head: { sha: 'abc' } }),
       root,
     );
 

@@ -71,18 +71,16 @@ describe('checkGh, for an issue', () => {
   });
 
   it('finds --attach at the very start of the help too', () => {
-    expect(() =>
-      checkGh(at('2.104.0'), { issue: true, help: () => '--attach file\n' }),
-    ).not.toThrow();
+    expect(() => checkGh(at('2.104.0'), { issue: true, help: () => '--attach file\n' })).not.toThrow();
   });
 
   it('refuses an older gh, and one whose gh issue edit has no --attach', () => {
     expect(() => checkGh(at('2.103.9'), { issue: true, help: lists })).toThrow(
       'install gh ≥ 2.104, which can attach files to an issue (`gh --version` shows yours; yours is 2.103.9)',
     );
-    expect(() =>
-      checkGh(at('2.105.0'), { issue: true, help: () => 'Flags:\n  --add-label name\n' }),
-    ).toThrow('install gh ≥ 2.104, which can attach files to an issue (yours, 2.105.0, has no');
+    expect(() => checkGh(at('2.105.0'), { issue: true, help: () => 'Flags:\n  --add-label name\n' })).toThrow(
+      'install gh ≥ 2.104, which can attach files to an issue (yours, 2.105.0, has no',
+    );
     // A PR's check stays at 2.99, and never asks the issue's help.
     expect(() =>
       checkGh(at('2.99.0'), {
@@ -107,10 +105,7 @@ describe('checkGh, running gh', () => {
     if (version) {
       const gh = path.join(dir, 'gh');
       // The version only for `--version`, as gh prints its usage otherwise.
-      writeFileSync(
-        gh,
-        `#!/bin/sh\n[ "$1" = --version ] && echo "gh version ${version} (2026-09-01)"\nexit 0\n`,
-      );
+      writeFileSync(gh, `#!/bin/sh\n[ "$1" = --version ] && echo "gh version ${version} (2026-09-01)"\nexit 0\n`);
       chmodSync(gh, 0o755);
     }
     const saved = process.env.PATH;
@@ -151,9 +146,7 @@ describe('checkGh, running gh', () => {
     const help = '[ "$1 $2 $3" = "issue edit --help" ] && echo "  --attach file"';
     expect(() => issueHelpFrom(help)).not.toThrow();
     expect(() => issueHelpFrom(`${help} >&2`)).not.toThrow();
-    expect(() => issueHelpFrom('echo "  --title string"')).toThrow(
-      'has no `gh issue edit --attach`',
-    );
+    expect(() => issueHelpFrom('echo "  --title string"')).toThrow('has no `gh issue edit --attach`');
   });
 
   it("throws why gh issue edit's help couldn't run, rather than call it flagless", () => {
@@ -170,9 +163,7 @@ describe('commandIn and ghIn', () => {
       stdout: '',
       stderr: 'nope\n',
     });
-    expect(() => commandIn('sh', cwd)(['-c', 'echo nope >&2; exit 3'])).toThrow(
-      /^sh -c failed: nope$/,
-    );
+    expect(() => commandIn('sh', cwd)(['-c', 'echo nope >&2; exit 3'])).toThrow(/^sh -c failed: nope$/);
   });
 
   it("ends a failure's message with the last 800 characters of what it printed, trimmed", () => {
@@ -253,9 +244,7 @@ describe('main, the command line', () => {
       path.join(dir, 'gh'),
       '#!/bin/sh\n[ "$1" = issue ] && { echo "  --attach file"; exit 0; }\necho "gh version 2.104.0 (2026-11-01)"\n',
     );
-    expect(
-      execFileSync(process.execPath, [script, 'check', '--issue'], { env, encoding: 'utf8' }),
-    ).toBe('');
+    expect(execFileSync(process.execPath, [script, 'check', '--issue'], { env, encoding: 'utf8' })).toBe('');
   });
 });
 

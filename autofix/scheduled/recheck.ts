@@ -68,9 +68,7 @@ export function parseRecheck(text: string | null): Recheck | null {
     status: status as Recheck['status'],
     ...(Number.isInteger(exit) ? { exit: exit as number } : {}),
     ...(typeof sha === 'string' && /^[0-9a-f]{64}$/.test(sha) ? { sha } : {}),
-    ...(Number.isInteger(remaining) && (remaining as number) >= 0
-      ? { remaining: remaining as number }
-      : {}),
+    ...(Number.isInteger(remaining) && (remaining as number) >= 0 ? { remaining: remaining as number } : {}),
     output: tail(output),
   };
 }

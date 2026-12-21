@@ -21,22 +21,15 @@ import { changes, gitHubIo } from '../pr-changes/run.ts';
 import type { Api } from '../lib/comment.ts';
 
 // Tests that run git must not inherit the hooks' GIT_* variables.
-const env = Object.fromEntries(
-  Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')),
-) as Record<string, string>;
+const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))) as Record<
+  string,
+  string
+>;
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync(
     'git',
-    [
-      '-c',
-      'user.name=Dev',
-      '-c',
-      'user.email=dev@example.com',
-      '-c',
-      'commit.gpgsign=false',
-      ...args,
-    ],
+    ['-c', 'user.name=Dev', '-c', 'user.email=dev@example.com', '-c', 'commit.gpgsign=false', ...args],
     { cwd, env, encoding: 'utf8' },
   ).trim();
 
@@ -118,9 +111,7 @@ suite('repoOf', () => {
   it('reads the repository from any remote', () => {
     expect(repoOf('https://github.com/jbhirsh/ci.git\n')).toBe('jbhirsh/ci');
     expect(repoOf('git@github.com:jbhirsh/ci.git')).toBe('jbhirsh/ci');
-    expect(repoOf('http://local_proxy@127.0.0.1:44021/git/jbhirsh/BoardGames')).toBe(
-      'jbhirsh/BoardGames',
-    );
+    expect(repoOf('http://local_proxy@127.0.0.1:44021/git/jbhirsh/BoardGames')).toBe('jbhirsh/BoardGames');
     expect(repoOf('')).toBeNull();
   });
 });
@@ -193,9 +184,7 @@ suite('describe', () => {
     const work = repo();
     const sha = commit(work, 'b.txt', 'x\n', 'Add b');
     const out = await describe(BODY, { sh: at(work), api: github(null), log: () => {} });
-    expect(out.body).toContain(
-      `**1. Add b** [\`${sha.slice(0, 7)}\`](https://github.com/o/r/commit/${sha})`,
-    );
+    expect(out.body).toContain(`**1. Add b** [\`${sha.slice(0, 7)}\`](https://github.com/o/r/commit/${sha})`);
     expect(out.body).toContain('https://github.com/o/r/pull/42/files#diff-');
     expect(out.todo).toEqual([]);
   });
@@ -323,10 +312,7 @@ suite('describe, run again before a push', () => {
     const work = repo();
     const first = commit(work, 'b.txt', 'x\n', 'Add b');
     const pull = { number: 7, head: first };
-    const body = BODY.replace(
-      '<!-- pr-changes:revisions -->\n<!-- /pr-changes:revisions -->',
-      block({ sha: first }),
-    );
+    const body = BODY.replace('<!-- pr-changes:revisions -->\n<!-- /pr-changes:revisions -->', block({ sha: first }));
     const second = commit(work, 'c.txt', 'y\n', 'Add c');
     const once = await describe(body, { sh: at(work), api: github(pull), log: () => {} });
     expect(once.body).toContain(`/commit/${second}`);
@@ -422,8 +408,7 @@ suite('localCommits, from the log', () => {
 
   it('reads no files for a merge, and the files of any other commit', () => {
     const found = run(
-      record('m', 'a b', 'Dev', 'd@x', 'Dev', 'd@x', 'Merge') +
-        record('n', 'a', 'Dev', 'd@x', 'Dev', 'd@x', 'Plain'),
+      record('m', 'a b', 'Dev', 'd@x', 'Dev', 'd@x', 'Merge') + record('n', 'a', 'Dev', 'd@x', 'Dev', 'd@x', 'Plain'),
     );
     expect(found[0].files).toEqual([]);
     expect(found[1].files).toEqual([{ path: 'f.txt', added: 1, removed: 0 }]);
@@ -485,23 +470,16 @@ suite('dropUnpushed and restoreRows, in place', () => {
     const out = dropUnpushed(body, 'o/r', [a]);
     expect(out.body).not.toContain(d);
     expect(out.body.match(/\(current\)/g)).toHaveLength(1);
-    expect(out.body).toMatch(
-      new RegExp(`\\(current\\)[^\\n]*${c.slice(0, 7)}|${c.slice(0, 7)}[^\\n]*\\(current\\)`),
-    );
+    expect(out.body).toMatch(new RegExp(`\\(current\\)[^\\n]*${c.slice(0, 7)}|${c.slice(0, 7)}[^\\n]*\\(current\\)`));
   });
 
   it("writes no second heading when the description's own sits above the block", () => {
     const framed = (inner: string) => `## Revisions\n\n${inner}\n`;
-    const inside = block({ sha: c, rows: ['| mine | why |'] }, { sha: a }).replace(
-      '## Revisions\n\n',
-      '',
-    );
+    const inside = block({ sha: c, rows: ['| mine | why |'] }, { sha: a }).replace('## Revisions\n\n', '');
     const body = framed(inside);
     const out = dropUnpushed(body, 'o/r', [a]);
     expect(out.body.match(/## Revisions/g)).toHaveLength(1);
-    const empty = framed(
-      block({ sha: b, rows: ['|  |  |'] }, { sha: a }).replace('## Revisions\n\n', ''),
-    );
+    const empty = framed(block({ sha: b, rows: ['|  |  |'] }, { sha: a }).replace('## Revisions\n\n', ''));
     const restored = restoreRows(empty, 'o/r', b, ['| kept | why |']);
     expect(restored.match(/## Revisions/g)).toHaveLength(1);
     expect(restored).toContain('| kept | why |');
@@ -546,10 +524,7 @@ suite('describe, what it asks of git and GitHub', () => {
   it('writes no Revisions row for a PR a bot opened', async () => {
     const work = repo();
     const first = commit(work, 'b.txt', 'x\n', 'Add b');
-    const body = BODY.replace(
-      '<!-- pr-changes:revisions -->\n<!-- /pr-changes:revisions -->',
-      block({ sha: first }),
-    );
+    const body = BODY.replace('<!-- pr-changes:revisions -->\n<!-- /pr-changes:revisions -->', block({ sha: first }));
     commit(work, 'c.txt', 'y\n', 'Add c');
     const api: Api = (method, route) => {
       const answer = github({ number: 7, head: first })(method, route);
@@ -584,9 +559,7 @@ suite('describe, what it asks of git and GitHub', () => {
     expect(out.body).toContain(`compare/${one}...${two}`);
     expect(out.body).toContain(`compare/${two}...${three}`);
     expect(out.body.match(/\(none of its commits is on the PR now\)/g)).toHaveLength(1);
-    expect(out.body).toMatch(
-      new RegExp(`${two.slice(0, 7)}[^\\n]*none of its commits is on the PR now`),
-    );
+    expect(out.body).toMatch(new RegExp(`${two.slice(0, 7)}[^\\n]*none of its commits is on the PR now`));
   });
 
   it('asks for the pushed head only when the PR has one other than HEAD', async () => {
@@ -747,9 +720,7 @@ suite('describe, more', () => {
 
   it('counts a parent field of spaces as no parent', () => {
     const run = (command: 'git' | 'gh', args: string[]) =>
-      command === 'git' && args[0] === 'log'
-        ? `r\x1f \x1fDev\x1fd@x\x1fDev\x1fd@x\x1fRoot\x1e`
-        : '';
+      command === 'git' && args[0] === 'log' ? `r\x1f \x1fDev\x1fd@x\x1fDev\x1fd@x\x1fRoot\x1e` : '';
     expect(localCommits(run, 'origin/main')[0].parents).toBe(0);
   });
 
@@ -758,16 +729,11 @@ suite('describe, more', () => {
     const c = 'c'.repeat(40);
     const out = dropUnpushed(block({ sha: c }, { sha: a }), 'o/r', [a]);
     expect(out.body.match(/## Revisions/g)).toHaveLength(1);
-    const kept = restoreRows(block({ sha: c, rows: ['|  |  |'] }, { sha: a }), 'o/r', c, [
+    const kept = restoreRows(block({ sha: c, rows: ['|  |  |'] }, { sha: a }), 'o/r', c, ['| k | w |']);
+    expect(kept.match(/## Revisions/g)).toHaveLength(1);
+    const around = restoreRows(`before\n${block({ sha: c, rows: ['|  |  |'] }, { sha: a })}\nafter`, 'o/r', c, [
       '| k | w |',
     ]);
-    expect(kept.match(/## Revisions/g)).toHaveLength(1);
-    const around = restoreRows(
-      `before\n${block({ sha: c, rows: ['|  |  |'] }, { sha: a })}\nafter`,
-      'o/r',
-      c,
-      ['| k | w |'],
-    );
     expect(around.match(/before/g)).toHaveLength(1);
     expect(around.match(/after/g)).toHaveLength(1);
     expect(around.match(/pr-changes:revisions -->/g)).toHaveLength(2);
@@ -775,8 +741,6 @@ suite('describe, more', () => {
 
   it('runs nothing when only imported', async () => {
     const { importOnly } = await import('../lib/test-script.ts');
-    expect(
-      await importOnly(fileURLToPath(new URL('./describe.ts', import.meta.url))),
-    ).toBeUndefined();
+    expect(await importOnly(fileURLToPath(new URL('./describe.ts', import.meta.url)))).toBeUndefined();
   });
 });

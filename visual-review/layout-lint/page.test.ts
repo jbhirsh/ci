@@ -213,9 +213,7 @@ describe('unitsOf', () => {
       lintOutput: '',
       at: '2026-12-04T19:30:00.000Z',
     });
-    expect(h).toMatch(
-      /<button class="btn done" id="done" type="button">Done, send to agent<\/button>/,
-    );
+    expect(h).toMatch(/<button class="btn done" id="done" type="button">Done, send to agent<\/button>/);
     expect(h).not.toMatch(/id="done"[^>]*disabled/);
     expect(h).toContain('aria-label="Done: send your decisions to the agent"');
     expect(h).toContain('This page is a snapshot from <time datetime="2026-12-04T19:30:00.000Z">');

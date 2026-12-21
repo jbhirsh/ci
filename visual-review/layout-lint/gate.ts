@@ -56,16 +56,14 @@ export function readGate(dir: string): Gate | null {
     const g = JSON.parse(readFileSync(file(dir), 'utf8')) as Partial<Gate> | null;
     if (!g || typeof g.page !== 'string' || !Number.isInteger(g.round)) return null;
     if (!Number.isInteger(g.published) || !g.stamps || typeof g.stamps !== 'object') return null;
-    if (!['mock', 'build', 'screens'].includes(g.kind as string) || !Array.isArray(g.rounds))
-      return null;
+    if (!['mock', 'build', 'screens'].includes(g.kind as string) || !Array.isArray(g.rounds)) return null;
     return { ...g, notChecked: g.notChecked ?? {} } as Gate;
   } catch {
     return null;
   }
 }
 
-export const writeGate = (dir: string, g: Gate) =>
-  writeFileSync(file(dir), JSON.stringify(g, null, 1));
+export const writeGate = (dir: string, g: Gate) => writeFileSync(file(dir), JSON.stringify(g, null, 1));
 
 /** The gate in `dir`, made when there is none. */
 export function gateOf(dir: string): Gate {
@@ -140,8 +138,7 @@ export function problems(dir: string, g: Gate, kind: Kind, withOpen = true): str
     let r;
     try {
       r = readResult(path.join(dir, `${n}-lint.json`));
-      if (g.stamps[n] !== stampOf(dir, n))
-        out.push(`${n}: changed since it was last run, run it again`);
+      if (g.stamps[n] !== stampOf(dir, n)) out.push(`${n}: changed since it was last run, run it again`);
     } catch (e) {
       out.push(`${n}: ${(e as Error).message}`);
       unreadable = true;
@@ -151,8 +148,7 @@ export function problems(dir: string, g: Gate, kind: Kind, withOpen = true): str
     const mocked = !!r.mock || !!g.notChecked[n];
     const count = (pick: (side: string, rule: string) => boolean) =>
       open.filter((f) => pick(f.side ?? 'build', f.rule)).length;
-    if (kind !== 'build' && !mocked)
-      out.push(`${n}: no mock was measured and none is marked not checked`);
+    if (kind !== 'build' && !mocked) out.push(`${n}: no mock was measured and none is marked not checked`);
     if (kind !== 'build' && r.mock && !r.main)
       out.push(
         `${n}: main was not captured, so the mock was not held to it outside the feature: use run with "main" set`,
@@ -166,8 +162,7 @@ export function problems(dir: string, g: Gate, kind: Kind, withOpen = true): str
       if (b) out.push(`${n}: ${b} unresolved in the build`);
     }
     if (kind === 'screens' && r.mock) {
-      if (r.drift !== true)
-        out.push(`${n}: drift (missing and extra items) wasn't measured: use run`);
+      if (r.drift !== true) out.push(`${n}: drift (missing and extra items) wasn't measured: use run`);
       const d = count((side, rule) => side === 'build' && rule === 'matches-mock');
       if (d) out.push(`${n}: ${d} unresolved drift from the mock`);
     }
@@ -175,8 +170,7 @@ export function problems(dir: string, g: Gate, kind: Kind, withOpen = true): str
   // alikeOf reads every result again: with one unreadable it would throw and lose the messages above.
   for (const [n, fs] of withOpen && !unreadable ? alikeOf(dir) : []) {
     const open = fs.filter((f) => f.severity === 'fix').length;
-    if (open && kind !== 'mock')
-      out.push(`${n}: ${open} unlike the same thing on the other screens`);
+    if (open && kind !== 'mock') out.push(`${n}: ${open} unlike the same thing on the other screens`);
   }
   return out;
 }
@@ -203,11 +197,9 @@ export function startRound(dir: string, comments: RoundComment[], threads: numbe
   const states = new Set(names(dir));
   comments.forEach((c, i) => {
     const at = `comment ${i + 1}`;
-    if (!c || typeof c.text !== 'string' || !c.text.trim())
-      throw new Error(`${at}: needs its text`);
+    if (!c || typeof c.text !== 'string' || !c.text.trim()) throw new Error(`${at}: needs its text`);
     if (!states.has(c.state)) throw new Error(`${at}: "${c.state}" is not a state of this page`);
-    if (!OUTCOMES.includes(c.outcome))
-      throw new Error(`${at}: outcome is one of ${OUTCOMES.join(', ')}`);
+    if (!OUTCOMES.includes(c.outcome)) throw new Error(`${at}: outcome is one of ${OUTCOMES.join(', ')}`);
     if (c.outcome === 'new-rule' && !c.rule?.trim())
       throw new Error(`${at}: a new-rule comment says what the rule would measure`);
     if (c.outcome !== 'new-rule' && !c.note?.trim())

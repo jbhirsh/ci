@@ -87,10 +87,7 @@ describe('github', () => {
     expect(await api.list('/x')).toEqual([]);
   });
   it('adds per_page to a path that has a query already', async () => {
-    const api = github(
-      't',
-      fakeFetch({ 'GET https://api.github.com/x?state=all&per_page=100': [200, [1]] }),
-    );
+    const api = github('t', fakeFetch({ 'GET https://api.github.com/x?state=all&per_page=100': [200, [1]] }));
     expect(await api.list('/x?state=all')).toEqual([1]);
   });
   it('reads at most 30 pages of a list', async () => {
@@ -120,9 +117,7 @@ describe('github', () => {
       't',
       failing(500, async () => 'x'.repeat(301)),
     );
-    await expect(api.get('/r')).rejects.toThrow(
-      new Error(`GitHub GET /r failed: 500 ${'x'.repeat(300)}`),
-    );
+    await expect(api.get('/r')).rejects.toThrow(new Error(`GitHub GET /r failed: 500 ${'x'.repeat(300)}`));
   });
   it('still says which call failed when its body cannot be read', async () => {
     const api = github(

@@ -23,12 +23,7 @@ const finding = (item: string, severity: Finding['severity'], reason?: string): 
 
 describe('rows', () => {
   it('lists fixes first, then deliberate ones, in reading order, then one matched row', () => {
-    const r = rows(
-      [finding('a', 'deliberate', 'optical'), finding('a', 'fix'), finding('b', 'fix')],
-      build,
-      mock,
-      10,
-    );
+    const r = rows([finding('a', 'deliberate', 'optical'), finding('a', 'fix'), finding('b', 'fix')], build, mock, 10);
     expect(r.map((x) => [x.n, x.mark, x.item])).toEqual([
       [1, 'fix', 'b'],
       [2, 'fix', 'a'],
@@ -39,12 +34,7 @@ describe('rows', () => {
   });
 
   it('gives a fix no second line (the console asks "Exception? Why?") and a deliberate one its reason', () => {
-    const r = rows(
-      [finding('a', 'fix'), finding('b', 'deliberate', 'optical')],
-      build,
-      undefined,
-      5,
-    );
+    const r = rows([finding('a', 'fix'), finding('b', 'deliberate', 'optical')], build, undefined, 5);
     expect(r[0].detail).toBe('');
     expect(r[1].detail).toBe('Deliberate: optical');
   });
@@ -260,16 +250,13 @@ describe('rows: a piece of main the mock lacks', () => {
 
 describe('rows: a slip about one piece', () => {
   it('carries the numbers it measured, short, for the card to show', () => {
-    const items: Item[] = [
-      { id: 'a', label: '"Social"', kind: 'control', box: { x: 0, y: 0, w: 100, h: 50 } },
-    ];
+    const items: Item[] = [{ id: 'a', label: '"Social"', kind: 'control', box: { x: 0, y: 0, w: 100, h: 50 } }];
     const found: Finding = {
       rule: 'centred',
       severity: 'fix',
       item: 'a',
       title: '"Social" sits a little too high in its box',
-      measured:
-        'ink centre is -0.13px across and -1.11px down from the middle of "Social" (limit 1px)',
+      measured: 'ink centre is -0.13px across and -1.11px down from the middle of "Social" (limit 1px)',
     };
     const r = rows([found], { width: 402, height: 300, items }, undefined, 5);
     expect(r[0].measured).toBe('1.11px too high, 0.13px too far left');
@@ -277,9 +264,7 @@ describe('rows: a slip about one piece', () => {
   });
 
   it('says a tap area short, and a centring in one phrase each way', () => {
-    const items: Item[] = [
-      { id: 'a', label: '"Go"', kind: 'control', box: { x: 0, y: 0, w: 100, h: 50 } },
-    ];
+    const items: Item[] = [{ id: 'a', label: '"Go"', kind: 'control', box: { x: 0, y: 0, w: 100, h: 50 } }];
     const slip = (measured: string): Finding => ({
       rule: 'centred',
       severity: 'fix',
@@ -290,9 +275,7 @@ describe('rows: a slip about one piece', () => {
     const m = (measured: string) =>
       rows([slip(measured)], { width: 402, height: 300, items }, undefined, 5)[0].measured;
     expect(m('tap area 179 by 33px (at least 44)')).toBe('179×33px, needs 44');
-    expect(m('ink centre is 0px across and 0.9px down from the middle of "Go" (limit 0.5px)')).toBe(
-      '0.9px too low',
-    );
+    expect(m('ink centre is 0px across and 0.9px down from the middle of "Go" (limit 0.5px)')).toBe('0.9px too low');
     expect(m('ink centre is 0.6px across and 0px down from the middle of "Go" (limit 0.5px)')).toBe(
       '0.6px too far right',
     );
@@ -310,16 +293,9 @@ describe('a padding measure written with a negative room', () => {
     const [row] = rows([f], build, undefined, 1);
     expect(row.measured).toBe('sticks out 9px above the box (29px of room on the bottom)');
     // the same finding in the new wording, and a room that is not negative, read the same way
-    const again = rows(
-      [{ ...f, measured: roomText(-9, 'top', 29, 'rule') }],
-      build,
-      undefined,
-      1,
-    )[0];
+    const again = rows([{ ...f, measured: roomText(-9, 'top', 29, 'rule') }], build, undefined, 1)[0];
     expect(again.measured).toBe(row.measured);
     const ok = { ...f, measured: roomText(2, 'left', 98, 'rule') };
-    expect(rows([ok], build, undefined, 1)[0].measured).toBe(
-      '2px of room on the left, 98px on the right',
-    );
+    expect(rows([ok], build, undefined, 1)[0].measured).toBe('2px of room on the left, 98px on the right');
   });
 });

@@ -14,10 +14,7 @@ const BODY = `## Goal\n\nMake it work. More.\n\n## Changes\n\n### 1. c\n\nwhy\n\
 const sha = (n: number) => n.toString(16).padStart(2, '0').repeat(20);
 const forced = (id: string) => ({ event: 'head_ref_force_pushed', commit_id: id });
 const tableOf = (out: string) =>
-  parseTable(
-    /<!-- pr-changes:revisions -->([\s\S]*)<!-- \/pr-changes:revisions -->/.exec(out)?.[1] ?? '',
-    REPO,
-  );
+  parseTable(/<!-- pr-changes:revisions -->([\s\S]*)<!-- \/pr-changes:revisions -->/.exec(out)?.[1] ?? '', REPO);
 
 function fake({
   body: first,
@@ -51,8 +48,7 @@ function fake({
   };
   return { io, logs, writes, body: () => body };
 }
-const run = (f: ReturnType<typeof fake>, before: string | null = A) =>
-  revisions(f.io, { repo: REPO, before });
+const run = (f: ReturnType<typeof fake>, before: string | null = A) => revisions(f.io, { repo: REPO, before });
 
 describe('headingBefore', () => {
   it('reads only what is before the position', () => {
@@ -258,9 +254,7 @@ describe('revisions, writes and guards', () => {
       compare: () => ({ status: 'ahead', behindBy: 0, base: h1, shas: ['x1', 'x2'] }),
     });
     run(gone, h1);
-    expect(tableOf(gone.body()).rows.find((r) => r.rev === 2)?.note).toBe(
-      '(none of its commits is on the PR now)',
-    );
+    expect(tableOf(gone.body()).rows.find((r) => r.rev === 2)?.note).toBe('(none of its commits is on the PR now)');
   });
 
   it('does not rebuild a table that has rows, and does not read the timeline for it', () => {

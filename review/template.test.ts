@@ -11,9 +11,7 @@ describe('fill', () => {
   });
   it('throws on a name with no value, and on a stray brace pair', () => {
     expect(() => fill('{{a}} {{b}} {{b}}', { a: '' })).toThrow('No value for b');
-    expect(() => fill('{{a}} {{ b }}', { a: '' })).toThrow(
-      'A stray "{{" in the template near: {{ b }}',
-    );
+    expect(() => fill('{{a}} {{ b }}', { a: '' })).toThrow('A stray "{{" in the template near: {{ b }}');
     expect(() => fill('{{toString}}', {})).toThrow('No value for toString');
   });
   it('never leaves a placeholder in the output for any values', () => {

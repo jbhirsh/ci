@@ -42,9 +42,7 @@ export function removedLines(patch: string): string[] {
 /** The scenarios the description has a `pr-gif:<scenario>` marker for. */
 export function markersOf(body: string): string[] {
   // Markers are HTML comments, so they are read from the raw text, not the blanked one.
-  return [
-    ...new Set([...body.matchAll(/<!--\s*pr-gif:([A-Za-z0-9._-]+)\s*-->/g)].map((m) => m[1])),
-  ];
+  return [...new Set([...body.matchAll(/<!--\s*pr-gif:([A-Za-z0-9._-]+)\s*-->/g)].map((m) => m[1]))];
 }
 
 /** The box's line: its `[x]` is group 1, its reason group 2. */
@@ -75,10 +73,7 @@ function routeStart(route: string): string {
  * @param sources each scenario's name and its source
  * @param newKeys the keys the head adds
  */
-export function openedBy(
-  sources: Record<string, string>,
-  newKeys: string[],
-): Record<string, string[]> {
+export function openedBy(sources: Record<string, string>, newKeys: string[]): Record<string, string[]> {
   const quoted = (source: string, text: string) =>
     ["'", '"', '`'].some((q) => source.includes(`${q}${text}`) || source.includes(`${text}${q}`));
   const result: Record<string, string[]> = {};
@@ -186,11 +181,7 @@ export function checkPr(
       body: pull.body ?? '',
       newKeys,
       source: (file) =>
-        api([
-          '-H',
-          'Accept: application/vnd.github.raw',
-          `repos/${repo}/contents/${file}?ref=${pull.head.sha}`,
-        ]),
+        api(['-H', 'Accept: application/vnd.github.raw', `repos/${repo}/contents/${file}?ref=${pull.head.sha}`]),
     },
     root,
   );

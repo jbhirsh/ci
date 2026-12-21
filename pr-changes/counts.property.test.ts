@@ -56,8 +56,7 @@ describe('picture', () => {
   it('carries the plain pair as its alt text, for any pair', () => {
     fc.assert(
       fc.property(count, count, (a, r) => {
-        const link =
-          'https://github.com/user-attachments/assets/0123abcd-0000-1111-2222-333344445555';
+        const link = 'https://github.com/user-attachments/assets/0123abcd-0000-1111-2222-333344445555';
         expect(picture(a, r, { small: link, large: link })).toContain(`alt="${pairText(a, r)}"`);
       }),
     );
@@ -70,9 +69,7 @@ describe('the index', () => {
   it('reads back what it wrote, and never throws on any text', () => {
     fc.assert(
       fc.property(fc.array(entry, { maxLength: 20 }), (entries) => {
-        const links = new Map(
-          entries.map(([sha, id]) => [sha, `https://github.com/user-attachments/assets/${id}`]),
-        );
+        const links = new Map(entries.map(([sha, id]) => [sha, `https://github.com/user-attachments/assets/${id}`]));
         expect(readIndex(blocks.write('', 'index', indexText(links)))).toEqual(links);
       }),
     );
@@ -94,18 +91,12 @@ describe('the mark of pairs left', () => {
 
   it('reads back what it wrote beside any entries, and leaves the entries as they were', () => {
     fc.assert(
-      fc.property(
-        fc.array(entry, { maxLength: 10 }),
-        fc.integer({ min: 0, max: 999_999 }),
-        (entries, left) => {
-          const links = new Map(
-            entries.map(([sha, id]) => [sha, `https://github.com/user-attachments/assets/${id}`]),
-          );
-          const body = blocks.write('', 'index', indexWithLeft(links, left));
-          expect(readLeft(body)).toBe(left);
-          expect(readIndex(body)).toEqual(links);
-        },
-      ),
+      fc.property(fc.array(entry, { maxLength: 10 }), fc.integer({ min: 0, max: 999_999 }), (entries, left) => {
+        const links = new Map(entries.map(([sha, id]) => [sha, `https://github.com/user-attachments/assets/${id}`]));
+        const body = blocks.write('', 'index', indexWithLeft(links, left));
+        expect(readLeft(body)).toBe(left);
+        expect(readIndex(body)).toEqual(links);
+      }),
     );
   });
 

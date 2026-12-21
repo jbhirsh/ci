@@ -6,13 +6,7 @@
 import type { Finding, Item, Ok, Screen } from './types.ts';
 
 /** Labels that say nothing about what happens: a person has to read the page to learn what the button does. */
-export const VAGUE_LABELS: readonly string[] = [
-  'submit',
-  'click here',
-  'click',
-  'here',
-  'tap here',
-];
+export const VAGUE_LABELS: readonly string[] = ['submit', 'click here', 'click', 'here', 'tap here'];
 
 /** The most words a button's label may have before it reads as a sentence. */
 export const LABEL_WORDS_MAX = 4;
@@ -81,12 +75,7 @@ const plain = (text: string): string =>
     .replace(/\s+/g, ' ')
     .trim();
 
-function finding(
-  item: Item,
-  title: string,
-  measured: string,
-  severity: 'fix' | 'warning' = 'fix',
-): Finding {
+function finding(item: Item, title: string, measured: string, severity: 'fix' | 'warning' = 'fix'): Finding {
   const ok: Ok | undefined = item.ok?.find((o) => o.rule === 'copy');
   return {
     rule: 'copy',
@@ -103,11 +92,7 @@ function vague(items: Item[]): Finding[] {
   return items
     .filter((i) => i.kind === 'control' && !i.field && VAGUE_LABELS.includes(plain(said(i))))
     .map((i) =>
-      finding(
-        i,
-        `"${said(i)}" does not say what it does`,
-        `use a verb for the action, such as Save or Send`,
-      ),
+      finding(i, `"${said(i)}" does not say what it does`, `use a verb for the action, such as Save or Send`),
     );
 }
 
@@ -143,10 +128,7 @@ function sentences(items: Item[]): Finding[] {
   return items
     .filter(
       (i) =>
-        i.kind === 'control' &&
-        !i.field &&
-        i.box.h <= CARD_HEIGHT &&
-        words(i.shown ?? '').length > LABEL_WORDS_MAX,
+        i.kind === 'control' && !i.field && i.box.h <= CARD_HEIGHT && words(i.shown ?? '').length > LABEL_WORDS_MAX,
     )
     .map((i) =>
       finding(
@@ -168,13 +150,7 @@ function british(items: Item[]): Finding[] {
         .map((w) => w.toLowerCase().replace(/[^\p{L}]/gu, ''))
         .find((w) => Object.hasOwn(AMERICAN, w));
       return hit
-        ? [
-            finding(
-              i,
-              `"${hit}" is a British spelling`,
-              `write "${AMERICAN[hit]}": the app is American English`,
-            ),
-          ]
+        ? [finding(i, `"${hit}" is a British spelling`, `write "${AMERICAN[hit]}": the app is American English`)]
         : [];
     });
 }

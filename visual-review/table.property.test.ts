@@ -1,16 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import {
-  allPictures,
-  frontOf,
-  keyOf,
-  leftOut,
-  lines,
-  pick,
-  rank,
-  renderTable,
-  screenOf,
-} from './table.ts';
+import { allPictures, frontOf, keyOf, leftOut, lines, pick, rank, renderTable, screenOf } from './table.ts';
 import type { Change } from './compare.ts';
 
 /** BoardGames' columns and sift's: a state's theme in its name, or in a column. */
@@ -46,9 +36,7 @@ const shot = (columns: number) =>
     })
     .map(({ state, pattern, kind, ratio, resized, minor }): Change => {
       const file =
-        pattern === 2
-          ? `other/${state}.webp`
-          : `v/${COLUMNS[columns][pattern].file[0].replace('{state}', state)}`;
+        pattern === 2 ? `other/${state}.webp` : `v/${COLUMNS[columns][pattern].file[0].replace('{state}', state)}`;
       if (kind !== 'changed') return { file, kind, after: 'x' };
       const change: Change = {
         file,
@@ -58,9 +46,7 @@ const shot = (columns: number) =>
         diff: Buffer.from('d'),
         after: 'x',
       };
-      return minor === undefined || resized
-        ? change
-        : { ...change, look: { ...LOOK, large: minor } };
+      return minor === undefined || resized ? change : { ...change, look: { ...LOOK, large: minor } };
     });
 
 /** Up to 120 changes of distinct shots, and the columns they pair by. */
@@ -199,9 +185,7 @@ describe('renderTable, for any changes and limit', () => {
   });
 
   it('puts a state and its -dark and -light twins on one screen, never throwing (ci#239)', () => {
-    const state = fc
-      .stringMatching(/^[a-z0-9]+(-[a-z0-9]+){0,3}$/)
-      .filter((x) => !/-(dark|light)$/.test(x));
+    const state = fc.stringMatching(/^[a-z0-9]+(-[a-z0-9]+){0,3}$/).filter((x) => !/-(dark|light)$/.test(x));
     fc.assert(
       fc.property(state, (name) => {
         const row = (s: string) => ({ state: s, label: s }) as Parameters<typeof screenOf>[0];

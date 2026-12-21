@@ -14,15 +14,11 @@ describe('ratio', () => {
   });
   it('is the same either way round, and never under 1', () => {
     fc.assert(
-      fc.property(
-        fc.integer({ min: 0, max: 0xffffff }),
-        fc.integer({ min: 0, max: 0xffffff }),
-        (a, b) => {
-          const [x, y] = [a, b].map((n) => toHex([(n >> 16) & 255, (n >> 8) & 255, n & 255]));
-          expect(ratio(x, y)).toBe(ratio(y, x));
-          expect(ratio(x, y)).toBeGreaterThanOrEqual(1);
-        },
-      ),
+      fc.property(fc.integer({ min: 0, max: 0xffffff }), fc.integer({ min: 0, max: 0xffffff }), (a, b) => {
+        const [x, y] = [a, b].map((n) => toHex([(n >> 16) & 255, (n >> 8) & 255, n & 255]));
+        expect(ratio(x, y)).toBe(ratio(y, x));
+        expect(ratio(x, y)).toBeGreaterThanOrEqual(1);
+      }),
     );
   });
 });
@@ -84,20 +80,16 @@ describe('options for a faded text', () => {
   });
   it('for any colours: what is offered reaches the ratio, and the step dimmer does not', () => {
     fc.assert(
-      fc.property(
-        fc.integer({ min: 0, max: 0xffffff }),
-        fc.integer({ min: 0, max: 0xffffff }),
-        (a, b) => {
-          const hex = (n: number) => toHex([(n >> 16) & 255, (n >> 8) & 255, n & 255]);
-          const [fg, bg] = [hex(a), hex(b)];
-          const o = options(fg, bg, 4.5, 0.5);
-          for (const x of o) expect(x.ratio).toBeGreaterThanOrEqual(4.5);
-          if (o.length) {
-            const before = stepBefore((t) => mix(bg, fg, t), bg, 4.5);
-            if (before !== null) expect(ratio(before, bg)).toBeLessThan(4.5);
-          }
-        },
-      ),
+      fc.property(fc.integer({ min: 0, max: 0xffffff }), fc.integer({ min: 0, max: 0xffffff }), (a, b) => {
+        const hex = (n: number) => toHex([(n >> 16) & 255, (n >> 8) & 255, n & 255]);
+        const [fg, bg] = [hex(a), hex(b)];
+        const o = options(fg, bg, 4.5, 0.5);
+        for (const x of o) expect(x.ratio).toBeGreaterThanOrEqual(4.5);
+        if (o.length) {
+          const before = stepBefore((t) => mix(bg, fg, t), bg, 4.5);
+          if (before !== null) expect(ratio(before, bg)).toBeLessThan(4.5);
+        }
+      }),
       { numRuns: 60 },
     );
   });

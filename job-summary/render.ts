@@ -116,9 +116,7 @@ export function verdict(model: Model) {
   if (model.run && model.usual) {
     const pct = Math.round((model.seconds / model.usual - 1) * 100);
     parts.push(
-      Math.abs(pct) < 5
-        ? 'about as long as usual'
-        : `${Math.abs(pct)}% ${pct > 0 ? 'slower' : 'faster'} than usual`,
+      Math.abs(pct) < 5 ? 'about as long as usual' : `${Math.abs(pct)}% ${pct > 0 ? 'slower' : 'faster'} than usual`,
     );
   }
   return parts.join(' · ');
@@ -140,9 +138,7 @@ export function attention(model: Model): string[] {
   const items: string[] = [];
   for (const t of failed.slice(0, ATTENTION)) {
     const first = t.message.split('\n').find((l) => l.trim()) ?? '';
-    items.push(
-      `- **Failed:** ${testName(t)} after ${duration(t.seconds)}${first ? `: ${cell(first)}` : ''}`,
-    );
+    items.push(`- **Failed:** ${testName(t)} after ${duration(t.seconds)}${first ? `: ${cell(first)}` : ''}`);
   }
   if (failed.length > ATTENTION) {
     items.push(`- …and ${failed.length - ATTENTION} more failed ${model.noun}s, in the report`);
@@ -223,9 +219,7 @@ export function render(model: Model, reportLink: string): string {
  * @param reportLink the run's report ('' when there's none)
  */
 export function section(model: Model, reportLink: string): string {
-  const head = [verdict(model), reportLink ? `[Full report](${reportLink})` : '']
-    .filter(Boolean)
-    .join(' · ');
+  const head = [verdict(model), reportLink ? `[Full report](${reportLink})` : ''].filter(Boolean).join(' · ');
   const problem = model.problem ? [`- **No step times or history:** ${cell(model.problem)}`] : [];
   return [`**${cell(model.job)}:** ${head}`, ...problem, ...attention(model)].join('\n');
 }

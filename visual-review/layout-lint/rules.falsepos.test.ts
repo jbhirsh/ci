@@ -41,8 +41,7 @@ describe('same-edges on a stack', () => {
 });
 
 describe('same-gaps on a stack', () => {
-  const btn = (id: string, y: number) =>
-    item(id, { kind: 'control', stack: 's', box: { x: 20, y, w: 100, h: 40 } });
+  const btn = (id: string, y: number) => item(id, { kind: 'control', stack: 's', box: { x: 20, y, w: 100, h: 40 } });
 
   it('does not count a gap with a paragraph in it as a gap between neighbours', () => {
     const para = item('p', { kind: 'text', box: { x: 20, y: 90, w: 300, h: 40 } });
@@ -133,9 +132,7 @@ describe('big-control', () => {
     item('c', { kind: 'control', box: { x: 0, y: 0, w, h }, ...over });
 
   it('flags an icon button drawn 44px', () => {
-    expect(bigControl(screen([ctl(44, 44, { iconOnly: true })])).map((f) => f.rule)).toEqual([
-      'big-control',
-    ]);
+    expect(bigControl(screen([ctl(44, 44, { iconOnly: true })])).map((f) => f.rule)).toEqual(['big-control']);
   });
 
   it('does not take a button with words for an icon button, whatever its size', () => {
@@ -163,8 +160,6 @@ describe('tap-area on a part of the screen', () => {
   });
 
   it('judges a piece cut out of a phone screen by the phone', () => {
-    expect(tapArea(screen([small], 300, { viewport: 402 })).map((f) => f.rule)).toEqual([
-      'tap-area',
-    ]);
+    expect(tapArea(screen([small], 300, { viewport: 402 })).map((f) => f.rule)).toEqual(['tap-area']);
   });
 });

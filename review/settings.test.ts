@@ -34,12 +34,8 @@ describe('reviewSettings', () => {
   });
   it('fails on a guide that is missing, a bad path or an unknown key', () => {
     const missing = testApp({ '.github/ci.json': '{"review": {"instructions": "x.md"}}' });
-    expect(() => reviewSettings({ root: missing })).toThrow(
-      "x.md, which the checkout doesn't hold",
-    );
-    expect(() => reviewSettings({ root: missing, ref: 'origin/main' })).toThrow(
-      "x.md, which origin/main doesn't hold",
-    );
+    expect(() => reviewSettings({ root: missing })).toThrow("x.md, which the checkout doesn't hold");
+    expect(() => reviewSettings({ root: missing, ref: 'origin/main' })).toThrow("x.md, which origin/main doesn't hold");
     for (const instructions of [3, '', '  ']) {
       const bad = testApp({ '.github/ci.json': JSON.stringify({ review: { instructions } }) });
       expect(() => reviewSettings({ root: bad })).toThrow('must be a file path');

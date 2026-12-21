@@ -1,11 +1,4 @@
-import {
-  existsSync,
-  readFileSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, readFileSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -67,9 +60,7 @@ describe('compare', () => {
   it('refuses a name the bot may not write', () => {
     const fresh = temp();
     writeFileSync(path.join(fresh, '.sneaky.png'), png());
-    expect(() => compare({ fresh, docs: temp(), out: temp(), pixels })).toThrow(
-      'not a screenshot name: .sneaky.png',
-    );
+    expect(() => compare({ fresh, docs: temp(), out: temp(), pixels })).toThrow('not a screenshot name: .sneaky.png');
   });
 });
 

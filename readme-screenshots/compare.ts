@@ -39,17 +39,7 @@ export function shouldReplace(existing: Buffer | undefined, shot: Buffer, pixels
  * Copies each fresh shot that should replace the README's into `out`, and
  * returns their names, sorted.
  */
-export function compare({
-  fresh,
-  docs,
-  out,
-  pixels,
-}: {
-  fresh: string;
-  docs: string;
-  out: string;
-  pixels: Pixels;
-}) {
+export function compare({ fresh, docs, out, pixels }: { fresh: string; docs: string; out: string; pixels: Pixels }) {
   mkdirSync(out, { recursive: true });
   const names = readdirSync(fresh)
     .filter((name) => name.endsWith('.png'))
@@ -60,8 +50,7 @@ export function compare({
   for (const name of names) {
     const target = path.join(docs, name);
     const shot = readFileSync(path.join(fresh, name));
-    if (!shouldReplace(existsSync(target) ? readFileSync(target) : undefined, shot, pixels))
-      continue;
+    if (!shouldReplace(existsSync(target) ? readFileSync(target) : undefined, shot, pixels)) continue;
     copyFileSync(path.join(fresh, name), path.join(out, name));
     replaced.push(name);
   }

@@ -26,17 +26,13 @@ const grab = (build: Item[], mock: Item[]) =>
 const realPng = (w: number, h: number) => {
   const W = w * 4;
   const data = new Uint8Array(W * h * 4 * 4).fill(255);
-  for (let y = h; y < h * 2; y++)
-    for (let x = W / 4; x < W / 2; x++) data.set([0, 0, 0, 255], (y * W + x) * 4);
+  for (let y = h; y < h * 2; y++) for (let x = W / 4; x < W / 2; x++) data.set([0, 0, 0, 255], (y * W + x) * 4);
   return PIXELS.write({ width: W, height: h * 4, data });
 };
 const dir = () => mkdtempSync(path.join(tmpdir(), 'gate-'));
 
 async function run(out: string, build: Item[], mock: Item[], name = 's') {
-  await lintState(
-    { name, out, url: 'build', mock: 'mock', main: 'main', drift: true },
-    grab(build, mock),
-  );
+  await lintState({ name, out, url: 'build', mock: 'mock', main: 'main', drift: true }, grab(build, mock));
   return stamp(out, [name]);
 }
 
@@ -78,10 +74,7 @@ describe('problems', () => {
 
   it('wants main captured whenever a mock was, so the mock is held to main outside the feature', async () => {
     const out = dir();
-    await lintState(
-      { name: 's', out, url: 'build', mock: 'mock', drift: true },
-      grab([item()], [item()]),
-    );
+    await lintState({ name: 's', out, url: 'build', mock: 'mock', drift: true }, grab([item()], [item()]));
     const g = stamp(out);
     expect(problems(out, g, 'mock').join()).toContain('main was not captured');
     expect(problems(out, g, 'build')).toEqual([]);
@@ -111,13 +104,9 @@ describe('rounds', () => {
     await run(out, [item()], [item()]);
     expect(() => startRound(out, [], 2)).toThrow('classify every one');
     expect(() => startRound(out, [{ ...comment, state: 'zz' }], 1)).toThrow('not a state');
-    expect(() => startRound(out, [{ ...comment, outcome: 'x' as 'rule-bug' }], 1)).toThrow(
-      'outcome',
-    );
+    expect(() => startRound(out, [{ ...comment, outcome: 'x' as 'rule-bug' }], 1)).toThrow('outcome');
     expect(() => startRound(out, [{ ...comment, note: '' }], 1)).toThrow('which rule');
-    expect(() => startRound(out, [{ ...comment, outcome: 'new-rule' }], 1)).toThrow(
-      'would measure',
-    );
+    expect(() => startRound(out, [{ ...comment, outcome: 'new-rule' }], 1)).toThrow('would measure');
   });
 
   it('opens the next round and counts a state by the rounds that commented on it', async () => {

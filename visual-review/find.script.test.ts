@@ -82,12 +82,8 @@ describe('find.ts as a command line', () => {
       any: 'true',
     });
     const calls = t.log().trim().split('\n');
-    expect(calls[0]).toBe(
-      `api -X GET repos/${REPO}/actions/runs/11/artifacts?name=visual-shots&per_page=100&page=1`,
-    );
-    expect(calls[1]).toMatch(
-      new RegExp(`^run download 11 --repo ${REPO} --name visual-shots --dir /.+/mockup-`),
-    );
+    expect(calls[0]).toBe(`api -X GET repos/${REPO}/actions/runs/11/artifacts?name=visual-shots&per_page=100&page=1`);
+    expect(calls[1]).toMatch(new RegExp(`^run download 11 --repo ${REPO} --name visual-shots --dir /.+/mockup-`));
   });
 
   it("takes the repository's default branch from DEFAULT_BRANCH, main when there is none", async () => {

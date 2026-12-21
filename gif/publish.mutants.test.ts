@@ -26,9 +26,7 @@ function repos() {
   const dir = mkdtempSync(path.join(tmpdir(), 'gif-publish-mutants-'));
   const origin = path.join(dir, 'origin.git');
   const app = path.join(dir, 'app');
-  const env = Object.fromEntries(
-    Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')),
-  );
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
   const raw = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8', env }).trim();
   raw('init', '-q', '--bare', origin);
   raw('init', '-q', app);
@@ -160,11 +158,7 @@ describe('publishFiles', () => {
         push: true,
         log: (l) => logs.push(l),
       }),
-    ).toThrow(
-      new RegExp(
-        `failed \\(X{400}\\); push it with: git push origin [0-9a-f]{40}:refs/heads/pics$`,
-      ),
-    );
+    ).toThrow(new RegExp(`failed \\(X{400}\\); push it with: git push origin [0-9a-f]{40}:refs/heads/pics$`));
     expect(w.pushes()).toBe(3);
     expect(moves).toBe(3);
     expect(logs).toEqual(Array(2).fill('pr-gif: pics moved on; adding the GIFs to its new tip…'));
@@ -196,16 +190,12 @@ describe('publishFiles', () => {
       });
     }
     expect(() =>
-      publishFiles(
-        watched(gitIn(app), () => ({ status: 1, stdout: '', stderr: 'x' })).git,
-        [['7/a.gif', gif]],
-        {
-          message: 'm',
-          branch: 'pics',
-          push: true,
-          log: () => {},
-        },
-      ),
+      publishFiles(watched(gitIn(app), () => ({ status: 1, stdout: '', stderr: 'x' })).git, [['7/a.gif', gif]], {
+        message: 'm',
+        branch: 'pics',
+        push: true,
+        log: () => {},
+      }),
     ).toThrow();
     expect(scratch().length).toBe(before);
   });
@@ -214,9 +204,7 @@ describe('publishFiles', () => {
 describe('withBlock, with markers torn or crossed', () => {
   it('takes a start whose end is a later start’s as no pair', () => {
     const body = `${S}\nRecorded automatically at \`abcdef1\`.\n${S}\n${E}`;
-    expect(withBlock(body, 'a', 'NEW')).toBe(
-      `${S}\nRecorded automatically at \`abcdef1\`.\n${S}\nNEW\n${E}`,
-    );
+    expect(withBlock(body, 'a', 'NEW')).toBe(`${S}\nRecorded automatically at \`abcdef1\`.\n${S}\nNEW\n${E}`);
   });
 
   it('takes a start with no end after it as no pair', () => {
@@ -239,9 +227,7 @@ describe('isAutomatic and staleNote', () => {
 
   it('marks a block whose first line follows its marker directly', () => {
     const block = `${S}Recorded automatically at \`abcdef1\`.${E}`;
-    expect(staleNote(block, 'a', 'NOTE')).toBe(
-      `${S}NOTE Recorded automatically at \`abcdef1\`.${E}`,
-    );
+    expect(staleNote(block, 'a', 'NOTE')).toBe(`${S}NOTE Recorded automatically at \`abcdef1\`.${E}`);
     expect(staleNote(`${S}x\nrest${E}`, 'a', 'NOTE')).toBe(`${S}NOTE x\nrest${E}`);
   });
 });

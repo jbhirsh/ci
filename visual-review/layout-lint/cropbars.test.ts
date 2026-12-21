@@ -33,8 +33,6 @@ describe('cropScreen with bars', () => {
   });
 
   it('keeps each bar on its own: one inside stays when another is outside', () => {
-    expect(bars(bar(500, 24, 10, 10), bar(13, 24, 10, 10), bar(13, 500, 10, 10))).toEqual([
-      bar(0, 0, 10, 10),
-    ]);
+    expect(bars(bar(500, 24, 10, 10), bar(13, 24, 10, 10), bar(13, 500, 10, 10))).toEqual([bar(0, 0, 10, 10)]);
   });
 });

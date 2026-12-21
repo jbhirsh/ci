@@ -76,9 +76,7 @@ describe('pr-gif-attach.yml', () => {
       if (holdsToken(job)) expect(checkouts(job), name).toEqual([]);
     }
     expect(attach.text).not.toMatch(/ref: .*(head_sha|head_branch|pull_request|refs\/pull)/);
-    expect(Object.keys(attach.jobs).filter((name) => holdsToken(attach.jobs[name]))).toEqual([
-      'attach',
-    ]);
+    expect(Object.keys(attach.jobs).filter((name) => holdsToken(attach.jobs[name]))).toEqual(['attach']);
   });
 
   it("goes past check only on its go, so never for a fork's PR", () => {

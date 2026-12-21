@@ -14,8 +14,7 @@ const text = (id: string, y: number, size: number, over: Partial<Item> = {}): It
   component: ['How to play'],
   ...over,
 });
-const heading = (size: number, over: Partial<Item> = {}) =>
-  text('Goal', 100, size, { heading: true, ...over });
+const heading = (size: number, over: Partial<Item> = {}) => text('Goal', 100, size, { heading: true, ...over });
 const body = (y: number, size = 16, over: Partial<Item> = {}) => text(`line${y}`, y, size, over);
 const screen = (...items: Item[]): Screen => ({ width: 402, height: 900, items });
 const found = (...items: Item[]) => headingSize(screen(...items)).map((f) => f.item);
@@ -31,16 +30,12 @@ describe('heading size against the text under it', () => {
 
   it('passes a heading larger than, or as large as and heavier than, its lines', () => {
     expect(found(heading(20), body(130))).toEqual([]);
-    expect(found(heading(16, { font: { size: 16, weight: 700, family: 'f' } }), body(130))).toEqual(
-      [],
-    );
+    expect(found(heading(16, { font: { size: 16, weight: 700, family: 'f' } }), body(130))).toEqual([]);
     expect(found(heading(16), body(130))).toEqual(['Goal']);
   });
 
   it('passes a small heading that is heavier than its lines', () => {
-    expect(found(heading(14, { font: { size: 14, weight: 700, family: 'f' } }), body(130))).toEqual(
-      [],
-    );
+    expect(found(heading(14, { font: { size: 14, weight: 700, family: 'f' } }), body(130))).toEqual([]);
   });
 
   it('leaves alone a small uppercase section label and a heading with nothing under it', () => {
@@ -60,10 +55,9 @@ describe('heading size against the text under it', () => {
   it('is part of lint and honours a marked exception', () => {
     expect(lint(screen(heading(14), body(130))).map((f) => f.item)).toContain('Goal');
     const ok = heading(14, { ok: [{ rule: 'text-sizes', reason: 'Jess approved it' }] });
-    expect(
-      lint(screen(ok, body(130))).find((f) => f.item === 'Goal' && f.rule === 'text-sizes')
-        ?.severity,
-    ).toBe('deliberate');
+    expect(lint(screen(ok, body(130))).find((f) => f.item === 'Goal' && f.rule === 'text-sizes')?.severity).toBe(
+      'deliberate',
+    );
   });
 
   it('judges a heading against the text that follows it, not a larger number further down', () => {

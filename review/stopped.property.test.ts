@@ -53,8 +53,7 @@ describe('the stopped-review comment, for any execution file', () => {
         (m, pass, stopped, fallback, turns) => {
           const limit = limitOf(m, NOW);
           if (limit.name !== null) expect(limit.name).toMatch(/^[a-zA-Z0-9_ -]{1,60}$/);
-          if (limit.resets !== null)
-            expect(limit.resets).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d UTC$/);
+          if (limit.resets !== null) expect(limit.resets).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d UTC$/);
           const body = commentBody({
             pass: pass as 'review' | 'followup',
             stopped: stopped as 'credit' | 'limit',

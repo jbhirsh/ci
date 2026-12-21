@@ -104,11 +104,7 @@ function addPackage(root: string, name: string, code: string) {
 describe('appPlaywright', () => {
   it("takes Playwright Test's exports from its CommonJS default", async () => {
     const root = fakeApp(undefined);
-    addPackage(
-      root,
-      '@playwright/test',
-      'module.exports = Object.assign(() => {}, { webkit: { name: "test" } });',
-    );
+    addPackage(root, '@playwright/test', 'module.exports = Object.assign(() => {}, { webkit: { name: "test" } });');
     addPackage(root, 'playwright', 'module.exports = { webkit: { name: "plain" } };');
     expect((await appPlaywright(root)).webkit).toEqual({ name: 'test' });
   });
@@ -122,10 +118,7 @@ describe('appPlaywright', () => {
 describe('appPackageVersion', () => {
   function withLock(lock: unknown) {
     const root = fakeApp(undefined);
-    writeFileSync(
-      path.join(root, 'package-lock.json'),
-      typeof lock === 'string' ? lock : JSON.stringify(lock),
-    );
+    writeFileSync(path.join(root, 'package-lock.json'), typeof lock === 'string' ? lock : JSON.stringify(lock));
     return root;
   }
   it('reads the version the lockfile pins at the top of node_modules', () => {
@@ -140,24 +133,18 @@ describe('appPackageVersion', () => {
     expect(appPackageVersion(root, 'playwright')).toBe('1.65.0');
   });
   it('names the file when the app has none, it is not JSON, or it pins nothing', () => {
-    expect(() => appPackageVersion(fakeApp(undefined), 'playwright')).toThrow(
-      /^no package-lock\.json/,
-    );
-    expect(() => appPackageVersion(withLock('{'), 'playwright')).toThrow(
-      "package-lock.json isn't JSON",
-    );
+    expect(() => appPackageVersion(fakeApp(undefined), 'playwright')).toThrow(/^no package-lock\.json/);
+    expect(() => appPackageVersion(withLock('{'), 'playwright')).toThrow("package-lock.json isn't JSON");
     expect(() => appPackageVersion(withLock({ packages: {} }), 'playwright')).toThrow(
       'package-lock.json pins no version of playwright',
     );
   });
   it('refuses a version that is not a plain release', () => {
     for (const version of ['^1.2.3', 'latest', 'file:../x', 'git+https://x', 3]) {
-      expect(() =>
-        lockedVersion({ packages: { 'node_modules/playwright': { version } } }, 'playwright'),
-      ).toThrow("package-lock.json: playwright's version must be a release, such as 1.2.3");
+      expect(() => lockedVersion({ packages: { 'node_modules/playwright': { version } } }, 'playwright')).toThrow(
+        "package-lock.json: playwright's version must be a release, such as 1.2.3",
+      );
     }
-    expect(
-      lockedVersion({ packages: { 'node_modules/p': { version: '1.0.0-beta.2' } } }, 'p'),
-    ).toBe('1.0.0-beta.2');
+    expect(lockedVersion({ packages: { 'node_modules/p': { version: '1.0.0-beta.2' } } }, 'p')).toBe('1.0.0-beta.2');
   });
 });

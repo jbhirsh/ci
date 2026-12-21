@@ -58,13 +58,7 @@ function fastRead(png: Buffer): Image | undefined {
 }
 
 /** Undoes one row's filter (PNG's five), into `cur`; false for a filter PNG does not have. */
-function unfilter(
-  filter: number,
-  row: Uint8Array,
-  cur: Uint8Array,
-  prev: Uint8Array,
-  bpp: number,
-): boolean {
+function unfilter(filter: number, row: Uint8Array, cur: Uint8Array, prev: Uint8Array, bpp: number): boolean {
   const n = row.length;
   if (filter === 0) cur.set(row);
   else if (filter === 1) {

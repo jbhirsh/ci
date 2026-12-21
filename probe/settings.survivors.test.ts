@@ -9,13 +9,9 @@ const parse = (more: Record<string, unknown>) => parseSettings({ ...base, ...mor
 
 describe('parseSettings, single values', () => {
   it('takes an HTTP method only in capitals, whole', () => {
-    expect(parse({ reads: [{ method: 'POST', path: '/x' }] }).reads).toEqual([
-      { method: 'POST', path: '/x' },
-    ]);
+    expect(parse({ reads: [{ method: 'POST', path: '/x' }] }).reads).toEqual([{ method: 'POST', path: '/x' }]);
     for (const method of ['getPOST', 'POSTget', 'post', '', 5]) {
-      expect(() => parse({ reads: [{ method, path: '/x' }] }), String(method)).toThrow(
-        /method must be an HTTP method/,
-      );
+      expect(() => parse({ reads: [{ method, path: '/x' }] }), String(method)).toThrow(/method must be an HTTP method/);
     }
     expect(() => parse({ reads: [{ method: 'GET', path: '/x' }] })).toThrow(/must not be GET/);
     expect(() => parse({ reads: [{ method: 'HEAD', path: '/x' }] })).toThrow(/must not be GET/);
@@ -31,27 +27,22 @@ describe('parseSettings, single values', () => {
       expect(() => parse({ reads: [{ method: 'POST', path: '/x', operation }] })).toThrow(
         /operation must be a GraphQL operation name/,
       );
-      expect(() =>
-        parseSettings({ ...base, requests: [{ name: 'a', path: '/x', operation }] }),
-      ).toThrow(/operation must be a GraphQL operation name/);
+      expect(() => parseSettings({ ...base, requests: [{ name: 'a', path: '/x', operation }] })).toThrow(
+        /operation must be a GraphQL operation name/,
+      );
     }
   });
 
   it('takes a request method only in capitals', () => {
     for (const method of ['getPOST', 'POSTget']) {
-      expect(() =>
-        parseSettings({ ...base, requests: [{ name: 'a', path: '/x', method }] }),
-      ).toThrow(/method must be an HTTP method/);
+      expect(() => parseSettings({ ...base, requests: [{ name: 'a', path: '/x', method }] })).toThrow(
+        /method must be an HTTP method/,
+      );
     }
   });
 
   it('takes host globs of one character or more, and only strings', () => {
-    expect(parse({ hosts: ['a', '*', '*.vercel.app', 'a-b.c'] }).hosts).toEqual([
-      'a',
-      '*',
-      '*.vercel.app',
-      'a-b.c',
-    ]);
+    expect(parse({ hosts: ['a', '*', '*.vercel.app', 'a-b.c'] }).hosts).toEqual(['a', '*', '*.vercel.app', 'a-b.c']);
     for (const hosts of [[5], ['bad host'], ['-a'], ['a.'], 'a', [null]]) {
       expect(() => parse({ hosts }), JSON.stringify(hosts)).toThrow(/must be a list of host globs/);
     }
@@ -60,9 +51,7 @@ describe('parseSettings, single values', () => {
   it('takes headers of token names and one-line string values', () => {
     expect(parse({ headers: { 'x-a': 'b c' } }).headers).toEqual({ 'x-a': 'b c' });
     for (const headers of [{ 'bad name': 'v' }, { a: 5 }, { a: 'v\nw' }, [], 'x']) {
-      expect(() => parse({ headers }), JSON.stringify(headers)).toThrow(
-        /must map header names to one-line values/,
-      );
+      expect(() => parse({ headers }), JSON.stringify(headers)).toThrow(/must map header names to one-line values/);
     }
   });
 
@@ -84,15 +73,9 @@ describe('parseSettings, single values', () => {
   });
 
   it('takes the names a page expects only from the requests', () => {
-    expect(() => parse({ pages: [{ path: '/', expect: ['a', 'zz'] }] })).toThrow(
-      /must list at least one name/,
-    );
-    expect(() => parse({ pages: [{ path: '/', expect: ['zz'] }] })).toThrow(
-      /must list at least one name/,
-    );
-    expect(() => parse({ pages: [{ path: '/', expect: [5] }] })).toThrow(
-      /must list at least one name/,
-    );
+    expect(() => parse({ pages: [{ path: '/', expect: ['a', 'zz'] }] })).toThrow(/must list at least one name/);
+    expect(() => parse({ pages: [{ path: '/', expect: ['zz'] }] })).toThrow(/must list at least one name/);
+    expect(() => parse({ pages: [{ path: '/', expect: [5] }] })).toThrow(/must list at least one name/);
   });
 
   it('takes a cold-first name from the requests the first page lists', () => {
@@ -111,8 +94,7 @@ describe('parseSettings, single values', () => {
 });
 
 describe('parseNodeSettings, the entry path', () => {
-  const node = (entry: unknown) =>
-    parseNodeSettings({ entry, request: { name: 'a', path: '/x' } }).entry;
+  const node = (entry: unknown) => parseNodeSettings({ entry, request: { name: 'a', path: '/x' } }).entry;
   it('takes a relative path of plain segments', () => {
     for (const entry of ['a', 'a/b.js', '.hidden/a', 'a/.hidden', 'a/..b', '..a/b']) {
       expect(node(entry), entry).toBe(entry);

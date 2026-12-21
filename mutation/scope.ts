@@ -86,9 +86,7 @@ export function subjects(file: string, exists: (file: string) => boolean) {
   if (!TEST_FILE.test(file)) return [file];
   const base = file.replace(TEST_FILE, '').replace(/(^|\/)__tests__\//, '$1');
   const sources = (b: string) =>
-    SUBJECT_EXTENSIONS.map((extension) => b + extension).filter(
-      (c) => !TEST_FILE.test(c) && exists(c),
-    );
+    SUBJECT_EXTENSIONS.map((extension) => b + extension).filter((c) => !TEST_FILE.test(c) && exists(c));
   const exact = sources(base);
   return exact.length > 0 ? exact : sources(base.replace(/\.[\w-]+$/, ''));
 }
@@ -132,10 +130,7 @@ export type ScopeIo = {
  * Whether `file` changed only in formatting. Any failure counts as a real
  * change.
  */
-export async function formatOnly(
-  file: string,
-  { before, now, format }: Pick<ScopeIo, 'before' | 'now' | 'format'>,
-) {
+export async function formatOnly(file: string, { before, now, format }: Pick<ScopeIo, 'before' | 'now' | 'format'>) {
   try {
     const base = before(file);
     if (base === null) return false;
@@ -152,19 +147,13 @@ export async function formatOnly(
  */
 export async function scopeEntries(
   changed: string[],
-  {
-    mutate,
-    testSubjects,
-    formatCheck,
-  }: { mutate: string[]; testSubjects: boolean; formatCheck: boolean },
+  { mutate, testSubjects, formatCheck }: { mutate: string[]; testSubjects: boolean; formatCheck: boolean },
   io: ScopeIo,
 ) {
   const lines: Map<string, LineRange[] | null> = new Map();
   for (const file of changed) {
     const isTest = testSubjects && TEST_FILE.test(file);
-    const inScope = (isTest ? subjects(file, io.exists) : [file]).filter((f) =>
-      inMutateScope(f, mutate),
-    );
+    const inScope = (isTest ? subjects(file, io.exists) : [file]).filter((f) => inMutateScope(f, mutate));
     // Only a file that would count is read and formatted: a PR's pictures
     // and docs cost nothing.
     if (inScope.length === 0 || (formatCheck && (await formatOnly(file, io)))) continue;
@@ -297,9 +286,7 @@ export function gitScope(root: string, baseRef: string, prettier: Prettier | nul
       } catch {
         return null;
       }
-      return addedRanges(
-        git('diff', '-U0', '--no-ext-diff', '--no-color', base, 'HEAD', '--', file),
-      );
+      return addedRanges(git('diff', '-U0', '--no-ext-diff', '--no-color', base, 'HEAD', '--', file));
     },
   };
   // --diff-filter=d: a removed file must not be passed to --mutate; but

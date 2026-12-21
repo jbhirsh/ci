@@ -34,9 +34,7 @@ describe('pngsSince', () => {
     shot(base, 'a-snapshots/old.png', 1000);
     shot(base, 'a-snapshots/new.png', 5000);
     shot(base, 'coverage/x.png', 5000);
-    expect(pngsSince(base, 'visual-shots', 2000)).toEqual([
-      path.join('visual-shots', 'a-snapshots', 'new.png'),
-    ]);
+    expect(pngsSince(base, 'visual-shots', 2000)).toEqual([path.join('visual-shots', 'a-snapshots', 'new.png')]);
   });
 });
 
@@ -45,9 +43,7 @@ describe('recordCoverage, the edges', () => {
     const base = root();
     shot(base, 'a-snapshots/s.png', 5000);
     await recordCoverage(page('http://x/'), info(), 5000, base);
-    const line = JSON.parse(
-      readFileSync(path.join(base, 'visual-shots/coverage/shots-2.jsonl'), 'utf8'),
-    );
+    const line = JSON.parse(readFileSync(path.join(base, 'visual-shots/coverage/shots-2.jsonl'), 'utf8'));
     expect(line.pngs).toHaveLength(1);
     expect(line.why).toBeUndefined();
   });
@@ -71,12 +67,7 @@ describe('recordCoverage', () => {
       base,
     );
     // A generated test writes its own lines, so the fixture adds none for it.
-    await recordCoverage(
-      page('http://x/'),
-      info({ annotations: [{ type: 'generated' }] }),
-      2000,
-      base,
-    );
+    await recordCoverage(page('http://x/'), info({ annotations: [{ type: 'generated' }] }), 2000, base);
     const lines = readFileSync(path.join(base, 'visual-shots/coverage/shots-2.jsonl'), 'utf8')
       .trim()
       .split('\n')
@@ -104,14 +95,7 @@ describe('ownPngs', () => {
   const at = (f: string) => path.join('visual-shots', f);
 
   it('keeps only the pictures named for the test, with or without a theme', () => {
-    const all = [
-      'rules-dark',
-      'rules-light',
-      'rules',
-      'rules-loading-dark',
-      'ruless-dark',
-      'other-dark',
-    ];
+    const all = ['rules-dark', 'rules-light', 'rules', 'rules-loading-dark', 'ruless-dark', 'other-dark'];
     expect(
       ownPngs(
         all.map((n) => at(n + S)),
@@ -122,9 +106,7 @@ describe('ownPngs', () => {
   });
 
   it('leaves out a picture of another project', () => {
-    expect(ownPngs([at('a-dark-q-linux.png'), at('a-dark-p-linux.png')], 'a', S)).toEqual([
-      at('a-dark-p-linux.png'),
-    ]);
+    expect(ownPngs([at('a-dark-q-linux.png'), at('a-dark-p-linux.png')], 'a', S)).toEqual([at('a-dark-p-linux.png')]);
   });
 
   it('keeps every picture when none is named for the test', () => {
@@ -137,11 +119,7 @@ describe('ownPngs', () => {
     shot(base, 'a-snapshots/t-dark-p-' + process.platform + '.png', 5000);
     shot(base, 'a-snapshots/u-dark-p-' + process.platform + '.png', 5000);
     await recordCoverage(page('http://x/'), info(), 0, base);
-    const line = JSON.parse(
-      readFileSync(path.join(base, 'visual-shots/coverage/shots-2.jsonl'), 'utf8'),
-    );
-    expect(line.pngs).toEqual([
-      path.join('visual-shots', 'a-snapshots', `t-dark-p-${process.platform}.png`),
-    ]);
+    const line = JSON.parse(readFileSync(path.join(base, 'visual-shots/coverage/shots-2.jsonl'), 'utf8'));
+    expect(line.pngs).toEqual([path.join('visual-shots', 'a-snapshots', `t-dark-p-${process.platform}.png`)]);
   });
 });

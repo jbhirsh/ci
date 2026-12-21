@@ -73,12 +73,8 @@ describe('tapArea', () => {
     expect(f.measured).toBe('tap area 43.4 by 50px (at least 44)');
     expect(tapArea(screen([control(50, 43.4)]))).toHaveLength(1);
     expect(tapArea(screen([control(20, 20, { tap: { x: 0, y: 0, w: 44, h: 44 } })]))).toEqual([]);
-    expect(tapArea(screen([control(60, 60, { tap: { x: 0, y: 0, w: 20, h: 20 } })]))).toHaveLength(
-      1,
-    );
-    expect(tapArea(screen([item('t', { kind: 'text', box: { x: 0, y: 0, w: 5, h: 5 } })]))).toEqual(
-      [],
-    );
+    expect(tapArea(screen([control(60, 60, { tap: { x: 0, y: 0, w: 20, h: 20 } })]))).toHaveLength(1);
+    expect(tapArea(screen([item('t', { kind: 'text', box: { x: 0, y: 0, w: 5, h: 5 } })]))).toEqual([]);
   });
   it('is the phone only: judged by the width, or by the viewport a component was cut from', () => {
     expect(tapArea(screen([control(20, 20)], 520))).toHaveLength(1);
@@ -113,18 +109,10 @@ describe('betweenNeighbours: an icon between two pieces', () => {
   it('needs a piece on each side within 48px, that is not a control, in the same container', () => {
     const base = [at('L', 0), icon(50), at('R', 90)];
     expect(betweenNeighbours(screen(base))).toHaveLength(1);
-    expect(
-      betweenNeighbours(screen([at('L', 0, { kind: 'control' }), icon(50), at('R', 90)])),
-    ).toEqual([]);
-    expect(
-      betweenNeighbours(screen([at('L', 0), icon(50), at('R', 90, { kind: 'control' })])),
-    ).toEqual([]);
-    expect(
-      betweenNeighbours(screen([at('L', 0, { container: 'x' }), icon(50), at('R', 90)])),
-    ).toEqual([]);
-    expect(
-      betweenNeighbours(screen([at('L', 0), icon(50), at('R', 90, { container: 'x' })])),
-    ).toEqual([]);
+    expect(betweenNeighbours(screen([at('L', 0, { kind: 'control' }), icon(50), at('R', 90)]))).toEqual([]);
+    expect(betweenNeighbours(screen([at('L', 0), icon(50), at('R', 90, { kind: 'control' })]))).toEqual([]);
+    expect(betweenNeighbours(screen([at('L', 0, { container: 'x' }), icon(50), at('R', 90)]))).toEqual([]);
+    expect(betweenNeighbours(screen([at('L', 0), icon(50), at('R', 90, { container: 'x' })]))).toEqual([]);
     expect(betweenNeighbours(screen([icon(50), at('R', 90)]))).toEqual([]);
     expect(betweenNeighbours(screen([at('L', 0), icon(50)]))).toEqual([]);
     // 48px reach: left at 50 - 48 = 2 → its right edge 40 → 10px; try gap 48 and 49
@@ -134,17 +122,11 @@ describe('betweenNeighbours: an icon between two pieces', () => {
     expect(betweenNeighbours(screen([at('L', 0), icon(50), at('R', 119)]))).toEqual([]);
     // only what is in its row, and not a box
     expect(
-      betweenNeighbours(
-        screen([at('L', 0, { box: { x: 0, y: 30, w: 40, h: 20 } }), icon(50), at('R', 90)]),
-      ),
+      betweenNeighbours(screen([at('L', 0, { box: { x: 0, y: 30, w: 40, h: 20 } }), icon(50), at('R', 90)])),
     ).toEqual([]);
-    expect(betweenNeighbours(screen([at('L', 0, { kind: 'box' }), icon(50), at('R', 90)]))).toEqual(
-      [],
-    );
+    expect(betweenNeighbours(screen([at('L', 0, { kind: 'box' }), icon(50), at('R', 90)]))).toEqual([]);
     expect(
-      betweenNeighbours(
-        screen([at('L', 0, { box: { x: 0, y: 0, w: 0, h: 20 } }), icon(50), at('R', 90)]),
-      ),
+      betweenNeighbours(screen([at('L', 0, { box: { x: 0, y: 0, w: 0, h: 20 } }), icon(50), at('R', 90)])),
     ).toEqual([]);
   });
   it('leaves an icon of a family of three alone', () => {
@@ -183,29 +165,19 @@ describe('betweenNeighbours: a row of alike items', () => {
   const chip = (id: string, x: number, y = 0, over: Partial<Item> = {}) =>
     item(id, { kind: 'control', group: 'g', stack: 's', box: { x, y, w: 40, h: 20 }, ...over });
   it('names a gap that differs from the usual one in its row', () => {
-    const f = betweenNeighbours(
-      screen([chip('a', 0), chip('b', 50), chip('c', 100), chip('d', 170)]),
-    );
+    const f = betweenNeighbours(screen([chip('a', 0), chip('b', 50), chip('c', 100), chip('d', 170)]));
     expect(f).toHaveLength(1);
-    expect(f[0].title).toBe(
-      'The space before d is about 3 times bigger than between the others in its section',
-    );
+    expect(f[0].title).toBe('The space before d is about 3 times bigger than between the others in its section');
     expect(f[0].measured).toBe('gap 30px, the rest 10px (limit 1px)');
     expect(f[0].other).toBe('c');
-    expect(
-      betweenNeighbours(screen([chip('a', 0), chip('b', 50), chip('c', 100), chip('d', 151)])),
-    ).toEqual([]);
-    expect(
-      betweenNeighbours(screen([chip('a', 0), chip('b', 50), chip('c', 100), chip('d', 152)])),
-    ).toHaveLength(1);
+    expect(betweenNeighbours(screen([chip('a', 0), chip('b', 50), chip('c', 100), chip('d', 151)]))).toEqual([]);
+    expect(betweenNeighbours(screen([chip('a', 0), chip('b', 50), chip('c', 100), chip('d', 152)]))).toHaveLength(1);
   });
   it('needs three alike and two gaps, and sorts a row by x', () => {
     expect(betweenNeighbours(screen([chip('a', 0), chip('b', 100)]))).toEqual([]);
     expect(betweenNeighbours(screen([chip('a', 0), chip('b', 100), chip('c', 0, 50)]))).toEqual([]);
     expect(
-      betweenNeighbours(screen([chip('d', 170), chip('c', 100), chip('a', 0), chip('b', 50)])).map(
-        (x) => x.item,
-      ),
+      betweenNeighbours(screen([chip('d', 170), chip('c', 100), chip('a', 0), chip('b', 50)])).map((x) => x.item),
     ).toEqual(['d']);
   });
   it('keeps rows apart by y, a box out of it, and sections by stack or container', () => {
@@ -218,38 +190,25 @@ describe('betweenNeighbours: a row of alike items', () => {
       chip('c2', 180, 40),
     ];
     expect(betweenNeighbours(screen(rows)).map((x) => x.item)).toEqual(['b2', 'c2']);
-    const sameRowButNotSection = [
-      chip('a', 0),
-      chip('b', 50),
-      chip('c', 100),
-      chip('x', 300, 0, { stack: 'other' }),
-    ];
+    const sameRowButNotSection = [chip('a', 0), chip('b', 50), chip('c', 100), chip('x', 300, 0, { stack: 'other' })];
     expect(betweenNeighbours(screen(sameRowButNotSection))).toEqual([]);
     const noStack = (id: string, x: number) => chip(id, x, 0, { stack: undefined, container: 'k' });
     expect(
-      betweenNeighbours(
-        screen([noStack('a', 0), noStack('b', 50), noStack('c', 100), noStack('d', 170)]),
-      ),
+      betweenNeighbours(screen([noStack('a', 0), noStack('b', 50), noStack('c', 100), noStack('d', 170)])),
     ).toHaveLength(1);
     expect(
       betweenNeighbours(
-        screen([
-          noStack('a', 0),
-          noStack('b', 50),
-          noStack('c', 100),
-          { ...noStack('d', 170), container: 'z' },
-        ]),
+        screen([noStack('a', 0), noStack('b', 50), noStack('c', 100), { ...noStack('d', 170), container: 'z' }]),
       ),
     ).toEqual([]);
     const boxes = [chip('a', 0), chip('b', 50), chip('c', 100), chip('d', 170, 0, { kind: 'box' })];
     expect(betweenNeighbours(screen(boxes))).toEqual([]);
   });
   it('groups controls with no group by their size, and leaves other pieces with no group out', () => {
-    const plain = (id: string, x: number, over: Partial<Item> = {}) =>
-      chip(id, x, 0, { group: undefined, ...over });
-    expect(
-      betweenNeighbours(screen([plain('a', 0), plain('b', 50), plain('c', 100), plain('d', 170)])),
-    ).toHaveLength(1);
+    const plain = (id: string, x: number, over: Partial<Item> = {}) => chip(id, x, 0, { group: undefined, ...over });
+    expect(betweenNeighbours(screen([plain('a', 0), plain('b', 50), plain('c', 100), plain('d', 170)]))).toHaveLength(
+      1,
+    );
     expect(
       betweenNeighbours(
         screen([
@@ -288,9 +247,7 @@ describe('iconSize', () => {
     expect(f.other).toBe('w');
     expect(iconSize(screen([ic(36), word(20)]))).toEqual([]);
     expect(iconSize(screen([ic(36.1), word(20)]))).toHaveLength(1);
-    expect(iconSize(screen([ic(60), word(20)]))[0].title).toBe(
-      'ic is about 3 times bigger than the text beside it',
-    );
+    expect(iconSize(screen([ic(60), word(20)]))[0].title).toBe('ic is about 3 times bigger than the text beside it');
   });
   it('reads the text on either side within 16px, in its own container, with a font', () => {
     // left of the icon: its right edge 16px short of the icon's left (200) is in reach, 17px is not
@@ -313,9 +270,7 @@ describe('bigControl', () => {
   it('names an icon button drawn over 40px each way, and not over 96px wide', () => {
     const [f] = bigControl(screen([c(41, 41)]));
     expect(f.title).toBe('c is drawn much bigger than a small control needs to be');
-    expect(f.measured).toBe(
-      '41 by 41px drawn (over 40px each way: draw about 24 to 32px and give it a 44px tap area)',
-    );
+    expect(f.measured).toBe('41 by 41px drawn (over 40px each way: draw about 24 to 32px and give it a 44px tap area)');
     expect(bigControl(screen([c(40, 41)]))).toEqual([]);
     expect(bigControl(screen([c(41, 40)]))).toEqual([]);
     expect(bigControl(screen([c(96, 50)]))).toHaveLength(1);

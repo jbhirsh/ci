@@ -56,8 +56,7 @@ function setup(over: Setup = {}) {
         if (over.noOriginHead) throw new Error('no origin/HEAD');
         return `origin/${over.defaultBranch ?? 'main'}\n`;
       }
-      if (key === 'git config --get remote.origin.url')
-        return over.remote ?? 'https://github.com/o/r.git\n';
+      if (key === 'git config --get remote.origin.url') return over.remote ?? 'https://github.com/o/r.git\n';
       if (key === 'git rev-parse --abbrev-ref HEAD') return `${over.branch ?? 'feature'}\n`;
       if (key === 'git rev-parse HEAD') return `${HEAD}\n`;
       if (key === `git fetch --quiet origin ${over.defaultBranch ?? 'main'}`) return '';
@@ -73,17 +72,14 @@ function setup(over: Setup = {}) {
     api: (method, route, body) => {
       if (over.github === 'down') throw new Error('GitHub access is not enabled');
       if (route.includes('/pulls?')) {
-        return pull
-          ? [{ number: 7, base: { ref: 'main' }, head: { sha: OLD }, user: { login: 'j' } }]
-          : [];
+        return pull ? [{ number: 7, base: { ref: 'main' }, head: { sha: OLD }, user: { login: 'j' } }] : [];
       }
       if (route === 'repos/o/r') return { default_branch: 'main' };
       if (method === 'PATCH') {
         patched.push(body);
         return null;
       }
-      if (route === 'repos/o/r/pulls/7')
-        return { body: bodies[Math.min(reads++, bodies.length - 1)] };
+      if (route === 'repos/o/r/pulls/7') return { body: bodies[Math.min(reads++, bodies.length - 1)] };
       throw new Error(`unexpected ${route}`);
     },
     run: (command, args) => {
@@ -122,10 +118,7 @@ suite('pushCommits and changedFiles', async () => {
   });
 
   it('splits changed files on NUL, so a name with spaces survives', async () => {
-    expect(changedFiles(setup({ files: ['a b.ts', 'c.md'] }).deps.sh, 'origin/main')).toEqual([
-      'a b.ts',
-      'c.md',
-    ]);
+    expect(changedFiles(setup({ files: ['a b.ts', 'c.md'] }).deps.sh, 'origin/main')).toEqual(['a b.ts', 'c.md']);
   });
 });
 
@@ -141,12 +134,8 @@ suite('formatting', async () => {
         },
       },
     });
-    expect((await formatting(bad.deps, ['src/a.ts'])).problems[0]).toContain(
-      'would rewrite src/a.ts',
-    );
-    expect((await formatting(setup({ prettier: false }).deps, ['a.ts'])).notes[0]).toContain(
-      'npm ci',
-    );
+    expect((await formatting(bad.deps, ['src/a.ts'])).problems[0]).toContain('would rewrite src/a.ts');
+    expect((await formatting(setup({ prettier: false }).deps, ['a.ts'])).notes[0]).toContain('npm ci');
     const broke = setup({ runs: { prettier: { status: 2, output: 'bad config' } } });
     expect((await formatting(broke.deps, ['a.ts'])).notes[0]).toContain('bad config');
   });
@@ -236,9 +225,7 @@ suite('preflight', async () => {
     expect((await preflight(once.deps)).problems).toEqual([]);
     expect(once.patched).toEqual([{ body: 'written' }]);
     const racing = setup({ bodies: ['v1', 'v2', 'v3', 'v4'] });
-    expect((await preflight(racing.deps)).problems[0]).toContain(
-      'changed while it was being written',
-    );
+    expect((await preflight(racing.deps)).problems[0]).toContain('changed while it was being written');
     expect(racing.patched).toEqual([]);
   });
 
@@ -251,9 +238,7 @@ suite('preflight', async () => {
   });
 
   it('leaves the description when the PR is ahead of the checkout, or there is no PR', async () => {
-    expect((await preflight(setup({ behind: true }).deps)).notes[0]).toContain(
-      'ahead of this checkout',
-    );
+    expect((await preflight(setup({ behind: true }).deps)).notes[0]).toContain('ahead of this checkout');
     const none = setup({ pull: false });
     expect(await preflight(none.deps)).toEqual({ problems: [], notes: [] });
     expect(describe).not.toHaveBeenCalled();
@@ -272,9 +257,7 @@ suite('appChecks', async () => {
         calls.push(`${command} ${args.join(' ')}`);
         if (command === 'node') return { status: 0, output: JSON.stringify(scripts) };
         const name = args[2];
-        return fails.includes(name)
-          ? { status: 1, output: `${name} broke\n` }
-          : { status: 0, output: '' };
+        return fails.includes(name) ? { status: 1, output: `${name} broke\n` } : { status: 0, output: '' };
       },
     } as Deps;
     return { deps, calls };
@@ -409,10 +392,7 @@ suite('realRun and realRunAll', () => {
 
   it('says null for a program stopped at its time limit, even when it exits with a code on the signal (vitest does)', async () => {
     const [ran] = await realRunAll([
-      node(
-        "process.on('SIGTERM', () => process.exit(143)); setInterval(() => {}, 1000); console.log('up')",
-        1500,
-      ),
+      node("process.on('SIGTERM', () => process.exit(143)); setInterval(() => {}, 1000); console.log('up')", 1500),
     ]);
     expect(ran.status).toBeNull();
   });

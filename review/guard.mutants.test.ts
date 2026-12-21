@@ -13,9 +13,7 @@ const guard = () => createGuard({ roots: [repo], cwd: repo });
 describe('resolved, on its edges', () => {
   it('resolves the part of a new path that exists through its links', () => {
     const real = resolved(path.join(repo, 'real'), '/');
-    expect(resolved(path.join(repo, 'link', 'new', 'deep.ts'), '/')).toBe(
-      path.join(real, 'new', 'deep.ts'),
-    );
+    expect(resolved(path.join(repo, 'link', 'new', 'deep.ts'), '/')).toBe(path.join(real, 'new', 'deep.ts'));
   });
 });
 
@@ -56,13 +54,7 @@ describe('createGuard, on its edges', () => {
     expect(g.before('WebFetch', { url: 'http://plain.example/a' })).toEqual({ allow: true });
     expect(g.before('WebFetch', { url: 'https://secure.example/b' })).toEqual({ allow: true });
     const only = { allow: false, reason: 'only http(s) URLs' };
-    for (const url of [
-      'ftp://secure.example/b',
-      'x https://secure.example/b',
-      '',
-      5,
-      ['https://secure.example/b'],
-    ]) {
+    for (const url of ['ftp://secure.example/b', 'x https://secure.example/b', '', 5, ['https://secure.example/b']]) {
       expect(g.before('WebFetch', { url }), String(url)).toEqual(only);
     }
     expect(g.before('WebFetch', {})).toEqual(only);

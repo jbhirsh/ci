@@ -262,9 +262,7 @@ describe('main', () => {
     });
     expect(main(['missing', 'results.json', 'out'], {}, root)).toBe(0);
     expect(JSON.parse(out.read()['recheck-data'])).toEqual({ kind: 'other' });
-    expect(main(['missing', 'missing.json', 'out'], { RESULTS: '{"merge":"failure"}' }, root)).toBe(
-      0,
-    );
+    expect(main(['missing', 'missing.json', 'out'], { RESULTS: '{"merge":"failure"}' }, root)).toBe(0);
   });
 
   it('counts static mutants when the sweep scores them with the rest', () => {
@@ -274,9 +272,7 @@ describe('main', () => {
         files: { 'src/a.ts': { mutants: [{ status: 'Survived', static: true }] } },
       }),
     });
-    expect(main(['missing', 'results.json', 'out'], { RESULTS: '{"merge":"failure"}' }, root)).toBe(
-      0,
-    );
+    expect(main(['missing', 'results.json', 'out'], { RESULTS: '{"merge":"failure"}' }, root)).toBe(0);
     expect(JSON.parse(out.read()['recheck-data']).files[0].survived).toBe(1);
   });
 

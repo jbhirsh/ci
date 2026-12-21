@@ -2,14 +2,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import {
-  aggregate,
-  formatResults,
-  median,
-  parseResults,
-  timingRows,
-  writeResults,
-} from './results.ts';
+import { aggregate, formatResults, median, parseResults, timingRows, writeResults } from './results.ts';
 import { parseServerTiming } from './server-timing.ts';
 import type { Results } from './results.ts';
 
@@ -126,11 +119,7 @@ describe('parseResults', () => {
 
 describe('writeResults', () => {
   it('writes the file, making its folder', () => {
-    const file = path.join(
-      mkdtempSync(path.join(tmpdir(), 'probe-results-')),
-      'probe',
-      'results.json',
-    );
+    const file = path.join(mkdtempSync(path.join(tmpdir(), 'probe-results-')), 'probe', 'results.json');
     writeResults(file, EXAMPLE);
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual(EXAMPLE);
   });
@@ -157,9 +146,7 @@ describe('parseResults, on shapes that are no object', () => {
     for (const value of [null, undefined, 3, 'x', true, ['a']]) {
       expect(parseResults(value)).toEqual(parseResults({}));
     }
-    expect(parseResults({ measurements: [null, 3, 'x', [], { name: 'a' }] }).measurements).toEqual(
-      [],
-    );
+    expect(parseResults({ measurements: [null, 3, 'x', [], { name: 'a' }] }).measurements).toEqual([]);
   });
 
   it('reads a number only when it is a number', () => {
@@ -170,12 +157,8 @@ describe('parseResults, on shapes that are no object', () => {
       ms,
       calls,
     });
-    expect(
-      parseResults({ measurements: [row('5', 1), row(null, 1), row(true, 1)] }).measurements,
-    ).toEqual([]);
-    expect(
-      parseResults({ measurements: [row(5, '2'), row(5, true), row(5, null)] }).measurements,
-    ).toStrictEqual([
+    expect(parseResults({ measurements: [row('5', 1), row(null, 1), row(true, 1)] }).measurements).toEqual([]);
+    expect(parseResults({ measurements: [row(5, '2'), row(5, true), row(5, null)] }).measurements).toStrictEqual([
       { name: 'a', phase: 'p', start: 'warm', ms: 5 },
       { name: 'a', phase: 'p', start: 'warm', ms: 5 },
       { name: 'a', phase: 'p', start: 'warm', ms: 5 },

@@ -83,10 +83,7 @@ const SECTION =
  * take.
  */
 function wellFormed(text: string) {
-  return text.replace(
-    /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g,
-    '�',
-  );
+  return text.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '�');
 }
 
 /**
@@ -184,12 +181,7 @@ function block(s: Section, head: string) {
  * @param sections in order
  * @param by
  */
-export function composeComment(
-  repo: string,
-  head: string,
-  sections: Section[],
-  by: Updater,
-): string {
+export function composeComment(repo: string, head: string, sections: Section[], by: Updater): string {
   const top = `${MARKER}\n### Job reports · \`${short(head) || 'unknown'}\``;
   const footer = `<sub>Updated by Job reports after each run, last after [${cell(by.workflow)} #${by.number}](${by.url}).</sub>`;
   const site = pagesBase(repo);
@@ -228,8 +220,7 @@ export function composeComment(
 function reason(error: unknown) {
   const e = (error ?? {}) as { stderr?: unknown };
   const text =
-    (typeof e.stderr === 'string' && e.stderr.trim()) ||
-    (error instanceof Error ? error.message : String(error));
+    (typeof e.stderr === 'string' && e.stderr.trim()) || (error instanceof Error ? error.message : String(error));
   return text.split('\n').find((l) => l.trim() && !l.startsWith('Command failed')) ?? text;
 }
 
@@ -243,12 +234,7 @@ function reason(error: unknown) {
  * @param workflow
  * @param sha
  */
-export function readSections(
-  dir: string,
-  order: Map<string, number>,
-  workflow: string,
-  sha: string,
-): Section[] {
+export function readSections(dir: string, order: Map<string, number>, workflow: string, sha: string): Section[] {
   return readdirSync(dir)
     .filter((name) => name.startsWith(ARTIFACT_PREFIX))
     .filter((name) => existsSync(path.join(dir, name, 'section.md')))
@@ -295,15 +281,8 @@ export function pullRequestsOf(api: Api, repo: string, run: RunInfo): number[] {
   const found = api('GET', `repos/${repo}/commits/${run.head_sha}/pulls`) as unknown;
   if (!Array.isArray(found)) return [];
   return found
-    .map(
-      (p) =>
-        p as { number: number; state?: string; head?: { repo?: { full_name?: string } | null } },
-    )
-    .filter(
-      (p) =>
-        p.state === 'open' &&
-        String(p.head?.repo?.full_name ?? '').toLowerCase() === repo.toLowerCase(),
-    )
+    .map((p) => p as { number: number; state?: string; head?: { repo?: { full_name?: string } | null } })
+    .filter((p) => p.state === 'open' && String(p.head?.repo?.full_name ?? '').toLowerCase() === repo.toLowerCase())
     .map((p) => p.number);
 }
 
@@ -311,11 +290,7 @@ export function pullRequestsOf(api: Api, repo: string, run: RunInfo): number[] {
  * The comment this keeps on a pull request, or null before the first: the
  * marker alone could be anyone's, so it's also AUTHOR's.
  */
-export function findComment(
-  api: Api,
-  repo: string,
-  pr: number,
-): { id: number; body: string } | null {
+export function findComment(api: Api, repo: string, pr: number): { id: number; body: string } | null {
   return findMarked(api, repo, pr, MARKER);
 }
 
@@ -325,13 +300,7 @@ export function findComment(
  *
  * @returns what happened
  */
-export function updateComment(
-  api: Api,
-  repo: string,
-  pr: number,
-  run: RunInfo,
-  own: Section[],
-): string {
+export function updateComment(api: Api, repo: string, pr: number, run: RunInfo, own: Section[]): string {
   const pull = api('GET', `repos/${repo}/pulls/${pr}`) as { head?: { sha?: string } };
   const head = pull?.head?.sha ?? '';
   if (head !== run.head_sha) {
@@ -371,11 +340,7 @@ export function explain(error: unknown, what: string) {
  *
  * @returns what happened, a line each
  */
-export function keepComments(
-  env: Record<string, string | undefined>,
-  api: Api,
-  download: Download,
-): string[] {
+export function keepComments(env: Record<string, string | undefined>, api: Api, download: Download): string[] {
   const repo = env.GITHUB_REPOSITORY ?? '';
   const runId = env.RUN_ID ?? '';
   if (!repo || !/^\d+$/.test(runId)) {
@@ -417,17 +382,7 @@ const realDownload =
   (runId, dir) => {
     execFileSync(
       'gh',
-      [
-        'run',
-        'download',
-        runId,
-        '--repo',
-        env.GITHUB_REPOSITORY ?? '',
-        '--pattern',
-        'job-summary-*',
-        '--dir',
-        dir,
-      ],
+      ['run', 'download', runId, '--repo', env.GITHUB_REPOSITORY ?? '', '--pattern', 'job-summary-*', '--dir', dir],
       { stdio: ['ignore', 'pipe', 'pipe'], timeout: 120_000 },
     );
   };

@@ -44,20 +44,14 @@ export function blocksFor(
 ): Blocks {
   const markers = (key: string) => {
     if (!/^[^\s<>]+$/.test(key) || key.includes('--')) {
-      throw new Error(
-        `${prefix}: ${named} ${JSON.stringify(key)} can't mark its block in ${where}; rename it`,
-      );
+      throw new Error(`${prefix}: ${named} ${JSON.stringify(key)} can't mark its block in ${where}; rename it`);
     }
     return { start: `<!-- ${prefix}:${key} -->`, end: `<!-- /${prefix}:${key} -->` };
   };
 
   const find = (body: string, key: string) => {
     const { start, end } = markers(key);
-    for (
-      let from = body.lastIndexOf(start);
-      from !== -1;
-      from = body.lastIndexOf(start, from - 1)
-    ) {
+    for (let from = body.lastIndexOf(start); from !== -1; from = body.lastIndexOf(start, from - 1)) {
       const to = body.indexOf(end, from);
       if (to !== -1) return { from, to: to + end.length };
       if (from === 0) break;

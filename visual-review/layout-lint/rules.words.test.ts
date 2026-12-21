@@ -40,9 +40,7 @@ describe('besideWords', () => {
       title: 'the icon is a little higher than the words beside it',
       measured: "ink centre is -1.38px from the middle of the words' capitals (limit 1px)",
     });
-    expect(besideWords(scr(pill(), icon(3)))[0].title).toBe(
-      'the icon is some way lower than the words beside it',
-    );
+    expect(besideWords(scr(pill(), icon(3)))[0].title).toBe('the icon is some way lower than the words beside it');
   });
 
   it('runs with the other checks', () => {
@@ -56,16 +54,10 @@ describe('besideWords', () => {
   it('leaves out an icon over its words, one with no ink, a control with no words and a text item', () => {
     // over the words: its box shares their width, from either side
     expect(besideWords(scr(pill(), icon(-3, { box: { x: 39, y: 97, w: 16, h: 16 } })))).toEqual([]);
-    expect(besideWords(scr(pill(), icon(-3, { box: { x: 119, y: 97, w: 16, h: 16 } })))).toEqual(
-      [],
-    );
+    expect(besideWords(scr(pill(), icon(-3, { box: { x: 119, y: 97, w: 16, h: 16 } })))).toEqual([]);
     // just clear of them on each side, it is beside them
-    expect(
-      besideWords(scr(pill(), icon(-3, { box: { x: 24, y: 97, w: 16, h: 16 } }))),
-    ).toHaveLength(1);
-    expect(
-      besideWords(scr(pill(), icon(-3, { box: { x: 120, y: 97, w: 16, h: 16 } }))),
-    ).toHaveLength(1);
+    expect(besideWords(scr(pill(), icon(-3, { box: { x: 24, y: 97, w: 16, h: 16 } })))).toHaveLength(1);
+    expect(besideWords(scr(pill(), icon(-3, { box: { x: 120, y: 97, w: 16, h: 16 } })))).toHaveLength(1);
     expect(besideWords(scr(pill(), icon(-3, { ink: null })))).toEqual([]);
     expect(besideWords(scr(pill({ words: undefined }), icon(-3)))).toEqual([]);
     expect(besideWords(scr(pill(), icon(-3, { kind: 'text' })))).toEqual([]);

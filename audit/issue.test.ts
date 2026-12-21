@@ -73,9 +73,7 @@ describe('findIssue', () => {
   });
 
   it('is undefined when none has the title, and refuses an odd answer', () => {
-    expect(findIssue(fakeGh([{ number: 3, title: 'Other', state: 'OPEN' }]).gh, title)).toBe(
-      undefined,
-    );
+    expect(findIssue(fakeGh([{ number: 3, title: 'Other', state: 'OPEN' }]).gh, title)).toBe(undefined);
     expect(() => findIssue(() => '{}', title)).toThrow('no list');
   });
 });
@@ -85,16 +83,7 @@ describe('sync', () => {
     const { gh, calls } = fakeGh();
     expect(sync({ ...sweep, findings: 'two dead links' }, gh)).toBe(`${title}: create.`);
     expect(calls[1].args.slice(0, 4)).toEqual(['label', 'create', LABEL, '--force']);
-    expect(calls[2].args).toEqual([
-      'issue',
-      'create',
-      '--title',
-      title,
-      '--label',
-      LABEL,
-      '--body-file',
-      '-',
-    ]);
+    expect(calls[2].args).toEqual(['issue', 'create', '--title', title, '--label', LABEL, '--body-file', '-']);
     expect(calls[2].input).toContain('two dead links');
     expect(calls[2].input).toContain('(https://github.com/o/r/actions/runs/42)');
   });

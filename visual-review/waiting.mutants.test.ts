@@ -47,11 +47,7 @@ function fake(text: string, runs: unknown[] = [], head = HEAD) {
   };
   return { api, asked, writes, now: () => body };
 }
-const run = (
-  api: ReturnType<typeof fake>['api'],
-  payload: unknown,
-  log: (l: string) => void = () => {},
-) =>
+const run = (api: ReturnType<typeof fake>['api'], payload: unknown, log: (l: string) => void = () => {}) =>
   waiting({
     payload: payload as Record<string, unknown>,
     repo: REPO,
@@ -93,9 +89,7 @@ describe('waiting skips', () => {
     const logs: string[] = [];
     const g = fake(withTable, [{ id: 3, status: 'completed' }]);
     expect(run(g.api, event(), (l) => logs.push(l))).toBe('skipped');
-    expect(logs).toEqual([
-      `visual-review: #7's run on ${HEAD.slice(0, 7)} has finished: its review writes the table`,
-    ]);
+    expect(logs).toEqual([`visual-review: #7's run on ${HEAD.slice(0, 7)} has finished: its review writes the table`]);
     expect(g.writes).toEqual([]);
   });
   it('a table already for this head', () => {
@@ -112,9 +106,7 @@ describe('waiting writes', () => {
     expect(a.now()).toContain(`[Screens](https://github.com/${REPO}/actions/runs/3)`);
     const b = fake(withTable, [{ id: 3, status: 'queued' }]);
     run(b.api, event());
-    expect(b.now()).toContain(
-      '[the screenshot run](https://github.com/jbhirsh/app/actions/runs/3)',
-    );
+    expect(b.now()).toContain('[the screenshot run](https://github.com/jbhirsh/app/actions/runs/3)');
     const c = fake(withTable, []);
     run(c.api, event());
     expect(c.now()).toContain(`[its checks](https://github.com/${REPO}/commit/${HEAD}/checks)`);
@@ -157,10 +149,7 @@ describe('main', () => {
     }
   };
   const config = (dir: string, vr?: object) =>
-    writeFileSync(
-      path.join(dir, '.github', 'ci.json'),
-      JSON.stringify(vr ? { 'visual-review': vr } : {}),
-    );
+    writeFileSync(path.join(dir, '.github', 'ci.json'), JSON.stringify(vr ? { 'visual-review': vr } : {}));
   const eventFile = (dir: string, payload: unknown) => {
     const f = path.join(dir, 'event.json');
     writeFileSync(f, JSON.stringify(payload));
@@ -195,12 +184,9 @@ describe('main', () => {
       expect(main({ ...env, DEFAULT_BRANCH: undefined }, none.api)).toBe('skipped');
       expect(none.asked).toEqual([]);
       const plain = fake(withTable);
-      expect(
-        main(
-          { ...env, DEFAULT_BRANCH: undefined, GITHUB_EVENT_PATH: eventFile(dir, event()) },
-          plain.api,
-        ),
-      ).toBe('written');
+      expect(main({ ...env, DEFAULT_BRANCH: undefined, GITHUB_EVENT_PATH: eventFile(dir, event()) }, plain.api)).toBe(
+        'written',
+      );
       // another repository's PR is a fork's here
       const fork = fake(withTable);
       expect(main({ ...env, GITHUB_REPOSITORY: 'x/y' }, fork.api)).toBe('skipped');
@@ -215,8 +201,6 @@ describe('waiting.ts as a command', () => {
     mkdirSync(path.join(dir, '.github'));
     writeFileSync(path.join(dir, '.github', 'ci.json'), '{}');
     const file = fileURLToPath(new URL('./waiting.ts', import.meta.url));
-    await expect(runAsScript(file, [], { APP_ROOT: dir })).rejects.toThrow(
-      '.github/ci.json has no visual-review key',
-    );
+    await expect(runAsScript(file, [], { APP_ROOT: dir })).rejects.toThrow('.github/ci.json has no visual-review key');
   });
 });

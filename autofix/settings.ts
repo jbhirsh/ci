@@ -42,24 +42,13 @@
 
 import { setOutput } from '../lib/actions.ts';
 import { appRoot } from '../lib/app.ts';
-import {
-  advisorSetting,
-  checkEngine,
-  loadConfig,
-  onlyKnownKeys,
-  stringList,
-} from '../review/config.ts';
+import { advisorSetting, checkEngine, loadConfig, onlyKnownKeys, stringList } from '../review/config.ts';
 import { isMain } from '../lib/entry.ts';
 
 export const DEFAULT_CHECKS = [
   'the `run:` steps of `.github/workflows/ci.yml` that can run here (copy their commands)',
 ];
-export const DEFAULT_CANNOT_RUN = [
-  'E2E',
-  'visual regression',
-  'deployment smoke tests',
-  'mutation testing',
-];
+export const DEFAULT_CANNOT_RUN = ['E2E', 'visual regression', 'deployment smoke tests', 'mutation testing'];
 
 export type AutofixSettings = {
   ciFixChecks: string[];
@@ -78,23 +67,14 @@ function reasons(value: unknown): Record<string, string> {
     Array.isArray(value) ||
     !Object.values(value).every((v) => typeof v === 'string' && v.trim() !== '')
   ) {
-    throw new Error(
-      '.github/ci.json: "autofix.exempt" must map each workflow name to the reason it is exempt',
-    );
+    throw new Error('.github/ci.json: "autofix.exempt" must map each workflow name to the reason it is exempt');
   }
   return value as Record<string, string>;
 }
 
 export function autofixSettings(where: { root: string; ref?: string }): AutofixSettings {
   const section = loadConfig('autofix', where);
-  onlyKnownKeys('autofix', section, [
-    'ciFixChecks',
-    'reviewFixChecks',
-    'cannotRun',
-    'exempt',
-    'engine',
-    'advisor',
-  ]);
+  onlyKnownKeys('autofix', section, ['ciFixChecks', 'reviewFixChecks', 'cannotRun', 'exempt', 'engine', 'advisor']);
   checkEngine('autofix.engine', section.engine);
   const ciFixChecks = stringList('autofix.ciFixChecks', section.ciFixChecks, DEFAULT_CHECKS);
   return {

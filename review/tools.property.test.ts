@@ -20,8 +20,7 @@ beforeAll(() => {
     GIT_COMMITTER_NAME: 'A',
     GIT_COMMITTER_EMAIL: 'a@x',
   };
-  const git = (args: string[]) =>
-    execFileSync('git', ['-C', repoDir, ...args], { encoding: 'utf8', env });
+  const git = (args: string[]) => execFileSync('git', ['-C', repoDir, ...args], { encoding: 'utf8', env });
   git(['init', '-q', '-b', 'main']);
   writeFileSync(path.join(repoDir, 'a.ts'), 'a\n');
   git(['add', '.']);

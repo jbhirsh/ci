@@ -23,12 +23,7 @@
     ],
     "smoke": ["mutation/narrow.ts", "mutation/cache.ts"],
     "cache": {
-      "restartOn": [
-        "package-lock.json",
-        "stryker.config.json",
-        "vitest.config.ts",
-        "lib/test-tmpdir.ts"
-      ]
+      "restartOn": ["package-lock.json", "stryker.config.json", "vitest.config.ts", "lib/test-tmpdir.ts"]
     },
     "push": {
       "timeoutMinutes": 80

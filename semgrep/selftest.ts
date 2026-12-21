@@ -19,8 +19,7 @@ import { isMain } from '../lib/entry.ts';
 export function selftest(root: string): string[] {
   const options = settings(appConfig('semgrep', root));
   const missing = missingPaths(options, root);
-  if (missing.length > 0)
-    throw new Error(`semgrep.paths names what isn't there: ${missing.join(', ')}`);
+  if (missing.length > 0) throw new Error(`semgrep.paths names what isn't there: ${missing.join(', ')}`);
   return [
     `semgrep: would run semgrep ${semgrepArgs(options).join(' ')}`,
     ...nosemFiles(root).map((file) => `semgrep: warn: ${file} has a nosemgrep comment, ignored`),
@@ -34,9 +33,7 @@ export const NOSEM = /(?:#|\/\/|\/\*|<!--)\s*nosem(?:grep)?\b/;
 export function nosemFiles(root: string): string[] {
   let tracked: string[];
   try {
-    tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' })
-      .split('\0')
-      .filter(Boolean);
+    tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean);
   } catch {
     return [];
   }

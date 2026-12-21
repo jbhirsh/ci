@@ -36,20 +36,14 @@ describe('selftest', () => {
   it('runs decide over the history and compares each screenshot', async () => {
     const lines = await selftest(app(SHOTS));
     expect(lines[0]).toBe('readme-screenshots: 2 screenshots in docs/screenshots.');
-    expect(lines[1]).toMatch(
-      /^readme-screenshots: over the last 1 commits: what they show changed since \w{7}\.$/,
-    );
+    expect(lines[1]).toMatch(/^readme-screenshots: over the last 1 commits: what they show changed since \w{7}\.$/);
     expect(lines[2]).toBe('readme-screenshots: compared 2 screenshots with pixelmatch.');
   });
 
   it.each([
     ['no screenshots folder', { 'src/App.tsx': '' }, 'no docs/screenshots'],
     ['no PNGs', { 'docs/screenshots/x.txt': '', 'src/App.tsx': '' }, 'no PNGs in docs/screenshots'],
-    [
-      'a name it cannot write',
-      { 'docs/screenshots/a b.png': png(1, 1) },
-      "names the bot can't write",
-    ],
+    ['a name it cannot write', { 'docs/screenshots/a b.png': png(1, 1) }, "names the bot can't write"],
     [
       "a screenshot pngjs can't read",
       { ...SHOTS, 'docs/screenshots/c.png': 'not a png' },
@@ -70,8 +64,6 @@ describe('cli', () => {
     const lines = [] as string[];
     expect(await cli([app(SHOTS)], (l) => lines.push(l))).toBe(0);
     expect(await cli([app({ 'src/App.tsx': '' })], (l) => lines.push(l))).toBe(1);
-    expect(lines.at(-1)).toBe(
-      'readme-screenshots self-test failed: readme-screenshots.dir: no docs/screenshots',
-    );
+    expect(lines.at(-1)).toBe('readme-screenshots self-test failed: readme-screenshots.dir: no docs/screenshots');
   });
 });

@@ -51,9 +51,7 @@ describe('enable, on its edges', () => {
     enable({ ...env, HEAD_BRANCH: 'b' }, run);
     expect(calls.filter((a) => a[1] === 'list')).toEqual([]);
     calls.length = 0;
-    expect(enable({ GITHUB_REPOSITORY: 'o/r', PR_NUMBER: '' }, run)).toBe(
-      'no open PR for this run',
-    );
+    expect(enable({ GITHUB_REPOSITORY: 'o/r', PR_NUMBER: '' }, run)).toBe('no open PR for this run');
     expect(enable({ GITHUB_REPOSITORY: 'o/r' }, run)).toBe('no open PR for this run');
     expect(calls).toEqual([]);
     enable({ GITHUB_REPOSITORY: 'o/r', HEAD_BRANCH: 'b' }, run);
@@ -78,9 +76,7 @@ describe('enable, on its edges', () => {
       thrown = error;
     }
     expect(thrown).toBeInstanceOf(MergeTokenError);
-    expect((thrown as Error).message).toContain(
-      '(HTTP 403: Resource not accessible): it needs Contents',
-    );
+    expect((thrown as Error).message).toContain('(HTTP 403: Resource not accessible): it needs Contents');
     expect(((thrown as Error).cause as Error).message).toBe('Command failed');
   });
 });
@@ -133,21 +129,15 @@ esac
     const app = setup('true');
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     expect(await runAsScript(file, [], app.environment())).toBe(0);
-    expect(log.mock.calls.map((c) => String(c[0])).join('\n')).toMatch(
-      /::warning::.*no BOT_PR_TOKEN/,
-    );
+    expect(log.mock.calls.map((c) => String(c[0])).join('\n')).toMatch(/::warning::.*no BOT_PR_TOKEN/);
     expect(readFileSync(app.calls, 'utf8')).toContain('actions|pr merge 208');
   });
   it('fails the job, with an error annotation and a summary, when GitHub refuses the bot token', async () => {
-    const app = setup(
-      `echo "GraphQL: Resource not accessible by personal access token" >&2; exit 1`,
-    );
+    const app = setup(`echo "GraphQL: Resource not accessible by personal access token" >&2; exit 1`);
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     expect(await runAsScript(file, [], app.environment({ MERGE_TOKEN: 'bot' }))).toBe(1);
     expect(log).toHaveBeenCalledWith(
-      expect.stringMatching(
-        /^::error title=Auto-merge refused::BOT_PR_TOKEN couldn't turn auto-merge on/,
-      ),
+      expect.stringMatching(/^::error title=Auto-merge refused::BOT_PR_TOKEN couldn't turn auto-merge on/),
     );
     expect(readFileSync(app.summary, 'utf8')).toMatch(/^\*\*Auto-merge refused:\*\* BOT_PR_TOKEN/);
   });

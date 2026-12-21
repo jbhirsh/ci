@@ -42,9 +42,7 @@ describe('runsFromApi', () => {
   it('fails what is not a page of runs', () => {
     expect(() => runsFromApi(null)).toThrow('page of workflow runs');
     expect(() => runsFromApi({ workflow_runs: [null] })).toThrow('must be an object');
-    expect(() => runsFromApi({ workflow_runs: [{ ...run({}), status: 1 }] })).toThrow(
-      'missing a field',
-    );
+    expect(() => runsFromApi({ workflow_runs: [{ ...run({}), status: 1 }] })).toThrow('missing a field');
   });
 });
 
@@ -183,9 +181,7 @@ describe('main', () => {
     expect(() => main([], env, io)).toThrow('usage');
     expect(() => main(['green'], env, io)).toThrow('needs workflow files');
     expect(() => main(['green', 'ci.yml'], { ...env, HEAD_SHA: 'main' }, io)).toThrow('commit SHA');
-    expect(() => main(['green', 'ci.yml'], { ...env, GITHUB_REPOSITORY: 'x' }, io)).toThrow(
-      'owner/name',
-    );
+    expect(() => main(['green', 'ci.yml'], { ...env, GITHUB_REPOSITORY: 'x' }, io)).toThrow('owner/name');
     expect(() => main(['pending'], { ...env, WORKFLOW_REF: '' }, io)).toThrow('is not set');
     const bad = testApp({ '.github/ci.json': '{"autofix": {"exempt": ["PR pictures"]}}' });
     expect(() => main(['pending'], env, { ...io, root: bad })).toThrow('"autofix.exempt" must map');

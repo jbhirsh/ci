@@ -60,23 +60,15 @@ vi.mock('./record.ts', () => ({
 vi.mock('./publish.ts', async (actual) => ({
   ...(await actual()),
   publishFiles: vi.fn(
-    (
-      _git: unknown,
-      files: [string, string][],
-      options: { message: string; branch: string; push: boolean },
-    ) => {
-      calls.push(
-        `publish ${files.map(([file]) => file).join(',')} ${options.branch} ${options.push}`,
-      );
+    (_git: unknown, files: [string, string][], options: { message: string; branch: string; push: boolean }) => {
+      calls.push(`publish ${files.map(([file]) => file).join(',')} ${options.branch} ${options.push}`);
       return 'f00d';
     },
   ),
 }));
 vi.mock('./route.ts', async (actual) => ({
   ...(await actual()),
-  routePage: vi.fn((_context: unknown, dir: string) =>
-    Promise.resolve(calls.push(`route ${path.basename(dir)}`)),
-  ),
+  routePage: vi.fn((_context: unknown, dir: string) => Promise.resolve(calls.push(`route ${path.basename(dir)}`))),
 }));
 vi.mock('./videos.ts', () => ({
   main: vi.fn((argv: string[]) => Promise.resolve(calls.push(`videos ${argv.join(' ')}`))),
@@ -217,9 +209,7 @@ describe('main, for a web app', () => {
       expect.stringMatching(/^git worktree remove --force .*base$/),
     ]);
     const printed = log.mock.calls.map(([line]) => String(line)).join('\n');
-    expect(printed).toContain(
-      `pr-gif: ${path.join(root, 'pr-gif', 'flow', 'flow-before.gif')} is 0 KB`,
-    );
+    expect(printed).toContain(`pr-gif: ${path.join(root, 'pr-gif', 'flow', 'flow-before.gif')} is 0 KB`);
     expect(printed).toContain(
       publish.markdownTable(
         'jbhirsh/BoardGames',
@@ -235,11 +225,7 @@ describe('main, for a web app', () => {
         { width: 420, base: 'main' },
       ),
     );
-    const [, , options] = vi.mocked(publish.publishFiles).mock.calls[0] as [
-      unknown,
-      unknown,
-      { message: string },
-    ];
+    const [, , options] = vi.mocked(publish.publishFiles).mock.calls[0] as [unknown, unknown, { message: string }];
     expect(options.message).toMatch(
       /^Add the flow GIFs for 263\n\nRecorded from local builds of origin\/main and abc1234/,
     );
@@ -255,9 +241,7 @@ describe('main, for a web app', () => {
     expect(calls).toContain('gif frames-after flow-after.gif 300');
     expect(calls.some((c) => c.startsWith('publish'))).toBe(false);
     expect(calls.some((c) => c.startsWith('git remote'))).toBe(false);
-    expect(log.mock.calls.map(([line]) => String(line))).toContainEqual(
-      expect.stringMatching(/^pr-gif: kept /),
-    );
+    expect(log.mock.calls.map(([line]) => String(line))).toContainEqual(expect.stringMatching(/^pr-gif: kept /));
   });
 
   it('goes on with "after" alone when "before" fails and may, and only then', async () => {
@@ -277,18 +261,12 @@ describe('main, for a web app', () => {
     // Played, not built: the scenario stops on main's app.
     calls.length = 0;
     const record = await import('./record.ts');
-    vi.mocked(record.recordFrames).mockImplementationOnce(() =>
-      Promise.reject(new Error('no button')),
-    );
+    vi.mocked(record.recordFrames).mockImplementationOnce(() => Promise.reject(new Error('no button')));
     await main(['flow.mjs', '--before-may-fail']);
-    expect(calls.filter((c) => c.startsWith('gif '))).toEqual([
-      'gif frames-after flow-after.gif 402',
-    ]);
+    expect(calls.filter((c) => c.startsWith('gif '))).toEqual(['gif frames-after flow-after.gif 402']);
 
     calls.length = 0;
-    vi.mocked(record.recordFrames).mockImplementationOnce(() =>
-      Promise.reject(new Error('no button')),
-    );
+    vi.mocked(record.recordFrames).mockImplementationOnce(() => Promise.reject(new Error('no button')));
     await expect(main(['flow.mjs'])).rejects.toThrow('no button');
   });
 
@@ -310,9 +288,7 @@ describe('main, for a web app', () => {
     expect(calls).toContain('ffmpeg true');
     expect(calls).toContain('side wide-side-by-side.gif 1000');
     expect(calls).toContain('record {"x":0,"y":80,"width":1100,"height":100}');
-    expect(calls.find((c) => c.startsWith('context {'))).toContain(
-      '"deviceScaleFactor":2,"colorScheme":"dark"',
-    );
+    expect(calls.find((c) => c.startsWith('context {'))).toContain('"deviceScaleFactor":2,"colorScheme":"dark"');
     expect(calls).toContain('publish 9/wide-side-by-side.gif screenshots false');
   });
 
@@ -331,10 +307,7 @@ describe('main, for a web app', () => {
       [{ root, outDir: path.join(work, 'dist-before'), host: 'localhost', servers: [] }],
       [{ root, outDir: path.join(work, 'dist-after'), host: 'localhost', servers: [] }],
     ]);
-    expect(vi.mocked(record.recordFrames).mock.calls.map((call) => call[3])).toEqual([
-      { fps: 7 },
-      { fps: 7 },
-    ]);
+    expect(vi.mocked(record.recordFrames).mock.calls.map((call) => call[3])).toEqual([{ fps: 7 }, { fps: 7 }]);
     // Each side's server is stopped once it's recorded, and again at the end,
     // from the list serve put it in.
     expect(vi.mocked(buildModule.stopServers)).toHaveBeenCalledTimes(3);
@@ -370,11 +343,7 @@ describe('main, for a web app', () => {
     expect(printed()).toContain(`pr-gif: kept ${work}`);
     // No base, so no worktree to remove.
     expect(calls.filter((c) => c.startsWith('git worktree'))).toEqual([]);
-    const [, , options] = vi.mocked(publish.publishFiles).mock.calls.at(-1) as [
-      unknown,
-      unknown,
-      { message: string },
-    ];
+    const [, , options] = vi.mocked(publish.publishFiles).mock.calls.at(-1) as [unknown, unknown, { message: string }];
     expect(options.message).toMatch(/\n\nRecorded from local builds of abc1234 \(with any/);
     expect(printed().join('\n')).toContain(
       publish.markdownTable(
@@ -428,9 +397,7 @@ describe('main, for a web app', () => {
     expect(warn.mock.calls).toEqual([[expect.stringMatching(/ is 6\.0 MB, over 5 MB, /)]]);
     expect(warn.mock.calls[0][0]).toContain(big);
     expect(printed().some((line) => line.includes(big))).toBe(false);
-    expect(printed()).toContain(
-      `pr-gif: ${path.join(root, 'pr-gif', 'flow', 'flow-after.gif')} is 0 KB`,
-    );
+    expect(printed()).toContain(`pr-gif: ${path.join(root, 'pr-gif', 'flow', 'flow-after.gif')} is 0 KB`);
   });
 
   it('fails when "after" fails, even with --before-may-fail', async () => {
@@ -443,9 +410,7 @@ describe('main, for a web app', () => {
       .mockImplementationOnce(() => {
         throw new Error('the change broke the build');
       });
-    await expect(main(['flow.mjs', '--before-may-fail'])).rejects.toThrow(
-      'the change broke the build',
-    );
+    await expect(main(['flow.mjs', '--before-may-fail'])).rejects.toThrow('the change broke the build');
     expect(warn).not.toHaveBeenCalled();
   });
 
@@ -457,9 +422,7 @@ describe('main, for a web app', () => {
         'bad.mjs': 'export default { before() {} };',
       },
     );
-    await expect(main(['old.mjs'])).rejects.toThrow(
-      'pr-gif: old.mjs: unknown key "run"; play(page, gif) is missing',
-    );
+    await expect(main(['old.mjs'])).rejects.toThrow('pr-gif: old.mjs: unknown key "run"; play(page, gif) is missing');
     app({ setup: 'bad.mjs' }, { 'bad.mjs': 'export default { before() {} };' });
     await expect(main(['flow.mjs'])).rejects.toThrow('pr-gif: bad.mjs: unknown key "before"');
     expect(calls.some((c) => c.startsWith('build'))).toBe(false);
@@ -567,9 +530,7 @@ describe('main, for a page the repo builds itself (gif.page)', () => {
       'route dist-after',
       'gif frames-after flow-after.gif 402',
     ]);
-    expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining('"before" failed (no tools/page.mjs in the base)'),
-    );
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('"before" failed (no tools/page.mjs in the base)'));
 
     calls.length = 0;
     vi.mocked(build.build).mockImplementationOnce(() => {

@@ -8,15 +8,7 @@ import { readMark } from './status.ts';
 import { testPng } from '../lib/test-pixels.ts';
 import { blocks, SECTION, uploadMarker } from '../describe/describe.ts';
 import { recordLine } from './record.ts';
-import {
-  BOT,
-  checkBase,
-  earlierResult,
-  growth,
-  HEADS_LOOKED_AT,
-  review,
-  UPLOAD_FORMAT,
-} from './review.ts';
+import { BOT, checkBase, earlierResult, growth, HEADS_LOOKED_AT, review, UPLOAD_FORMAT } from './review.ts';
 import { settings } from './settings.ts';
 import type { Settings } from './settings.ts';
 import type { Handoff, Io } from './review.ts';
@@ -26,8 +18,7 @@ const REPO = 'jbhirsh/app';
 const HEAD = 'a'.repeat(40);
 const BASE = 'b'.repeat(40);
 const MB = 'c'.repeat(40);
-const TICKED =
-  '## Checklist\n\n- [x] **You:** Screens approved: tick once you have looked at the diff page';
+const TICKED = '## Checklist\n\n- [x] **You:** Screens approved: tick once you have looked at the diff page';
 const OPEN = TICKED.replace('[x]', '[ ]');
 /** An earlier result of this head, so the review isn't its first look. */
 const LOOKED = [
@@ -107,8 +98,9 @@ function fake(
     [`GET repos/${REPO}/compare/${BASE}...main`]: { status: 'ahead' },
     [`GET repos/${REPO}/compare/main...${HEAD}`]: { merge_base_commit: { sha: MB } },
     [`GET repos/${REPO}/compare/${MB}...${BASE}`]: { status: 'ahead' },
-    [`GET repos/${REPO}/actions/workflows/visual.yml/runs?event=push&branch=main&head_sha=${BASE}&per_page=10`]:
-      { workflow_runs: [{ id: 2, status: 'completed' }] },
+    [`GET repos/${REPO}/actions/workflows/visual.yml/runs?event=push&branch=main&head_sha=${BASE}&per_page=10`]: {
+      workflow_runs: [{ id: 2, status: 'completed' }],
+    },
     [byHand(BASE)]: { workflow_runs: [] },
     [`GET repos/${REPO}/issues/5/comments?per_page=100&page=1`]: [],
     [`GET repos/${REPO}/commits/${HEAD}/statuses?per_page=100&page=1`]: o.statuses ?? LOOKED,
@@ -124,8 +116,7 @@ function fake(
       calls.push({ method, route, body });
       const key = `${method} ${route}`;
       // an app with no exceptions file: any commit's is missing unless a test gives one
-      if (!(key in routes) && route.startsWith(`repos/${REPO}/contents/visual-coverage.json?ref=`))
-        throw NOT_FOUND;
+      if (!(key in routes) && route.startsWith(`repos/${REPO}/contents/visual-coverage.json?ref=`)) throw NOT_FOUND;
       if (!(key in routes)) throw new Error(`unexpected ${key}`);
       return routes[key];
     },
@@ -163,8 +154,7 @@ function fake(
     log: () => {},
   };
   const posted = () =>
-    calls.find((c) => c.method === 'POST')?.body as
-      { state: string; description: string } | undefined;
+    calls.find((c) => c.method === 'POST')?.body as { state: string; description: string } | undefined;
   return { io, calls, handoffs, enabled, posted };
 }
 
@@ -367,10 +357,7 @@ describe('review', () => {
       const f = fake();
       review(PR, { s, io: f.io });
       // Today's hash: the minor share, then each change's file and kind.
-      const before = createHash('sha256')
-        .update(`${s.minor}\nshots/a.png big`)
-        .digest('hex')
-        .slice(0, 8);
+      const before = createHash('sha256').update(`${s.minor}\nshots/a.png big`).digest('hex').slice(0, 8);
       expect(f.handoffs[0].handoff.record.layout).toBe(before);
     });
 
@@ -392,10 +379,7 @@ describe('review', () => {
           [
             String(s.minor),
             ...Array.from({ length: fresh }, (_, i) => `shots/n${i}.png big`),
-            ...Array.from(
-              { length: moved },
-              (_, i) => `shots/m${String(i).padStart(2, '0')}.png big`,
-            ),
+            ...Array.from({ length: moved }, (_, i) => `shots/m${String(i).padStart(2, '0')}.png big`),
           ].join('\n'),
         )
         .digest('hex')
@@ -433,8 +417,7 @@ describe('review', () => {
       const main: Record<string, Buffer> = {};
       // Shots no column takes are named by their path, which can be long.
       const deep = ['a', 'b', 'c', 'd'].map((c) => c.repeat(250)).join('/');
-      for (let i = 0; i < 60; i++)
-        pr[`shots/${deep}/${String(i).padStart(2, '0')}.png`] = testPng();
+      for (let i = 0; i < 60; i++) pr[`shots/${deep}/${String(i).padStart(2, '0')}.png`] = testPng();
       const f = fake({ shots: { 1: pr, 2: main } });
       review(PR, { s: boardGames(), io: f.io });
       const { section } = f.handoffs[0].handoff;
@@ -584,9 +567,7 @@ describe('review', () => {
   it('opens the box before it marks the head, so a failed edit is tried again', () => {
     const f = fake({ statuses: [], prBody: TICKED, body: TICKED });
     review(PR, { s, io: f.io });
-    expect(f.calls.findIndex((c) => c.method === 'PATCH')).toBeLessThan(
-      f.calls.findIndex((c) => c.method === 'POST'),
-    );
+    expect(f.calls.findIndex((c) => c.method === 'PATCH')).toBeLessThan(f.calls.findIndex((c) => c.method === 'POST'));
   });
 
   it('opens nothing for a PR that moved on, and keeps a tick made on a head already looked at', () => {
@@ -735,8 +716,9 @@ describe('review', () => {
   it("waits for main's shots", () => {
     const f = fake({
       routes: {
-        [`GET repos/${REPO}/actions/workflows/visual.yml/runs?event=push&branch=main&head_sha=${BASE}&per_page=10`]:
-          { workflow_runs: [{ id: 2, status: 'in_progress' }] },
+        [`GET repos/${REPO}/actions/workflows/visual.yml/runs?event=push&branch=main&head_sha=${BASE}&per_page=10`]: {
+          workflow_runs: [{ id: 2, status: 'in_progress' }],
+        },
       },
     });
     review(PR, { s, io: f.io });
@@ -765,8 +747,9 @@ describe('review', () => {
   it('fails when main has no push run for the base at all', () => {
     const f = fake({
       routes: {
-        [`GET repos/${REPO}/actions/workflows/visual.yml/runs?event=push&branch=main&head_sha=${BASE}&per_page=10`]:
-          { workflow_runs: [] },
+        [`GET repos/${REPO}/actions/workflows/visual.yml/runs?event=push&branch=main&head_sha=${BASE}&per_page=10`]: {
+          workflow_runs: [],
+        },
       },
     });
     review(PR, { s, io: f.io });
@@ -781,9 +764,7 @@ describe('review', () => {
     review(PR, { s, io: f.io });
     expect(f.handoffs).toHaveLength(1);
     const { handoff } = f.handoffs[0];
-    expect(handoff.section).toMatch(
-      /^⚠️ \*\*No table for `aaaaaaa`:\*\* main has no screenshots of `bbbbbbb`/,
-    );
+    expect(handoff.section).toMatch(/^⚠️ \*\*No table for `aaaaaaa`:\*\* main has no screenshots of `bbbbbbb`/);
     expect(handoff.record).toMatchObject({ sha: HEAD });
     expect(handoff.assets).toEqual(['0001aaaa-1111']);
     expect(handoff.pictures).toEqual([]);
@@ -939,9 +920,7 @@ describe('review', () => {
       return api(method, r, body);
     };
     review(PR, { s, io: f.io });
-    const posts = f.calls
-      .filter((c) => c.method === 'POST')
-      .map((c) => (c.body as { state: string }).state);
+    const posts = f.calls.filter((c) => c.method === 'POST').map((c) => (c.body as { state: string }).state);
     expect(posts).toEqual(['pending', 'success']);
     expect(f.handoffs).toHaveLength(1);
   });
@@ -1038,10 +1017,7 @@ describe('review', () => {
       .split('')
       .map((c) => c.repeat(250))
       .join('/');
-    const names = Array.from(
-      { length: 120 },
-      (_, i) => `shots/${deep}/screen-${String(i).padStart(3, '0')}.png`,
-    );
+    const names = Array.from({ length: 120 }, (_, i) => `shots/${deep}/screen-${String(i).padStart(3, '0')}.png`);
     const f = fake({
       shots: {
         1: Object.fromEntries(names.map((n) => [n, testPng(10, 10, 5)])),
@@ -1144,17 +1120,13 @@ describe('review', () => {
         },
       );
       review(PR, { s, io: f.io });
-      expect(f.handoffs[0].handoff.section).toContain(
-        "waiting for the branch below's screenshots of `ccccccc`",
-      );
+      expect(f.handoffs[0].handoff.section).toContain("waiting for the branch below's screenshots of `ccccccc`");
     });
 
     it('has no table when the branch below has no run or its shots are gone', () => {
       const none = stacked({ body: recorded({ sha: MB, assets: ['0001aaaa-1111'] }) }, {});
       review(PR, { s, io: none.io });
-      expect(none.handoffs[0].handoff.section).toContain(
-        'the branch below it has no screenshots of `ccccccc`',
-      );
+      expect(none.handoffs[0].handoff.section).toContain('the branch below it has no screenshots of `ccccccc`');
       const gone = stacked({
         body: recorded({ sha: MB, assets: ['0001aaaa-1111'] }),
         shots: { 1: { 'shots/a.png': testPng() }, 2: null },
@@ -1195,8 +1167,9 @@ describe('review', () => {
       routes: {
         [`GET repos/${REPO}/issues/9`]: { state: 'open', body: 'Plan.' },
         [`GET repos/${REPO}/compare/${HEAD}...main`]: { status: 'identical' },
-        [`GET repos/${REPO}/actions/workflows/visual.yml/runs?event=push&branch=main&head_sha=${HEAD}&per_page=10`]:
-          { workflow_runs: [{ id: 2, status: 'completed' }] },
+        [`GET repos/${REPO}/actions/workflows/visual.yml/runs?event=push&branch=main&head_sha=${HEAD}&per_page=10`]: {
+          workflow_runs: [{ id: 2, status: 'completed' }],
+        },
         [`GET repos/${REPO}/issues/9/comments?per_page=100&page=1`]: [],
         ...routes,
       },
@@ -1245,9 +1218,7 @@ describe('review', () => {
         }).io,
       }),
     ).toThrow(/isn't an open issue/);
-    expect(() => review({ ...issue, number: 8 }, { s, io: fake({ manifest: m }).io })).toThrow(
-      /are for #9, not #8/,
-    );
+    expect(() => review({ ...issue, number: 8 }, { s, io: fake({ manifest: m }).io })).toThrow(/are for #9, not #8/);
     const none = fake({ manifest: { ...m, mockupIssue: null } });
     expect(review(issue, { s, io: none.io })).toBeNull();
   });
@@ -1368,23 +1339,17 @@ describe('review: what it says and what it leaves alone', () => {
   it('names a base by its short commit, and a missing merge base reads as too old', () => {
     expect(() =>
       checkBase(
-        fake({ routes: { [`GET repos/${REPO}/compare/${BASE}...main`]: { status: 'diverged' } } })
-          .io,
+        fake({ routes: { [`GET repos/${REPO}/compare/${BASE}...main`]: { status: 'diverged' } } }).io,
         BASE,
         null,
       ),
     ).toThrow("the shots' base bbbbbbb isn't on main");
     expect(() =>
-      checkBase(
-        fake({ routes: { [`GET repos/${REPO}/compare/main...${HEAD}`]: {} } }).io,
-        BASE,
-        HEAD,
-      ),
+      checkBase(fake({ routes: { [`GET repos/${REPO}/compare/main...${HEAD}`]: {} } }).io, BASE, HEAD),
     ).toThrow("the shots' base bbbbbbb is older than the PR's merge base");
     expect(() =>
       checkBase(
-        fake({ routes: { [`GET repos/${REPO}/compare/${MB}...${BASE}`]: { status: 'behind' } } })
-          .io,
+        fake({ routes: { [`GET repos/${REPO}/compare/${MB}...${BASE}`]: { status: 'behind' } } }).io,
         BASE,
         HEAD,
       ),
@@ -1413,8 +1378,9 @@ describe('review: what it says and what it leaves alone', () => {
       routes: {
         [`GET repos/${REPO}/issues/9`]: { state: 'open', body: 'Plan.' },
         [`GET repos/${REPO}/compare/${HEAD}...main`]: { status: 'identical' },
-        [`GET repos/${REPO}/actions/workflows/visual.yml/runs?event=push&branch=main&head_sha=${HEAD}&per_page=10`]:
-          { workflow_runs: [{ id: 2, status: 'completed' }] },
+        [`GET repos/${REPO}/actions/workflows/visual.yml/runs?event=push&branch=main&head_sha=${HEAD}&per_page=10`]: {
+          workflow_runs: [{ id: 2, status: 'completed' }],
+        },
         [`GET repos/${REPO}/issues/9/comments?per_page=100&page=1`]: [],
       },
     });
@@ -1485,9 +1451,7 @@ describe('review: what it says and what it leaves alone', () => {
   it('keeps when a result was first shown while the screens stay the same', () => {
     const fingerprint = firstResult().fingerprint;
     const f = fake({
-      statuses: [
-        actions('failure', `1 screen changed: tick "Screens approved" [vr:${fingerprint}@7]`),
-      ],
+      statuses: [actions('failure', `1 screen changed: tick "Screens approved" [vr:${fingerprint}@7]`)],
       prBody: OPEN,
       body: OPEN,
     });
@@ -1580,8 +1544,9 @@ describe('review: what it says and what it leaves alone', () => {
         [`GET repos/${REPO}/issues/9`]: { state: 'open', body },
         [byHand(HEAD)]: { workflow_runs: [] },
         [`GET repos/${REPO}/compare/${HEAD}...main`]: { status: 'identical' },
-        [`GET repos/${REPO}/actions/workflows/visual.yml/runs?event=push&branch=main&head_sha=${HEAD}&per_page=10`]:
-          { workflow_runs: [{ id: 2, status: 'completed' }] },
+        [`GET repos/${REPO}/actions/workflows/visual.yml/runs?event=push&branch=main&head_sha=${HEAD}&per_page=10`]: {
+          workflow_runs: [{ id: 2, status: 'completed' }],
+        },
       },
     });
     review({ kind: 'issue', number: 9, run: 1 }, { s, io: mockup.io });
@@ -1639,9 +1604,7 @@ describe('review: what it says and what it leaves alone', () => {
     const first = fake({ shots: { 1: pr, 2: {} } });
     review(PR, { s, io: first.io });
     const { handoff, files } = first.handoffs[0];
-    expect(handoff.section.length + growth(handoff.section, files.length)).toBeLessThanOrEqual(
-      45_000,
-    );
+    expect(handoff.section.length + growth(handoff.section, files.length)).toBeLessThanOrEqual(45_000);
     const assets = handoff.pictures.map((_, i) => `${String(i).padStart(4, '0')}aaaa-1111`);
     const again = fake({
       shots: { 1: pr, 2: {} },

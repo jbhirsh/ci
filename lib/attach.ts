@@ -39,9 +39,7 @@ export const ATTACH_MAX_BYTES = 10 * 1024 * 1024;
  * The attachment links in a span of a description, in order.
  */
 export function attachmentLinksIn(text: string) {
-  return [...text.matchAll(/https:\/\/github\.com\/user-attachments\/assets\/[\w-]+/g)].map(
-    (m) => m[0],
-  );
+  return [...text.matchAll(/https:\/\/github\.com\/user-attachments\/assets\/[\w-]+/g)].map((m) => m[0]);
 }
 
 /**

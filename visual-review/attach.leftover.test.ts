@@ -10,8 +10,7 @@ import type { Io } from './attach.ts';
 
 const REPO = 'jbhirsh/app';
 const HEAD = 'a'.repeat(40);
-const LINK = (i: number) =>
-  `https://github.com/user-attachments/assets/0000000${i}-aaaa-bbbb-cccc-dddddddddddd`;
+const LINK = (i: number) => `https://github.com/user-attachments/assets/0000000${i}-aaaa-bbbb-cccc-dddddddddddd`;
 const RECORD: Handoff['record'] = {
   sha: HEAD,
   fingerprint: '1234abcd',
@@ -57,9 +56,7 @@ function github(body: string, afterUpload: (text: string) => string = (t) => t) 
     gh: (args) => {
       const text = readFileSync(args[args.indexOf('--body-file') + 1], 'utf8');
       const files = args.filter((_, i) => args[i - 1] === '--attach');
-      state.body = afterUpload(
-        files.reduce((t, f, i) => t.replaceAll(`](${f})`, `](${LINK(i + 1)})`), text),
-      );
+      state.body = afterUpload(files.reduce((t, f, i) => t.replaceAll(`](${f})`, `](${LINK(i + 1)})`), text));
       state.edits.push(state.body);
       state.uploaded = true;
       return { status: 0, stdout: '', stderr: '' };
@@ -91,8 +88,7 @@ describe('attach: only its own block names the uploaded pictures', () => {
 });
 
 describe('attach: what gh appended is dropped only from the body it appended to', () => {
-  const appended = (t: string) =>
-    `${t.trimEnd()}\n\n![x](https://github.com/user-attachments/assets/abcdef12)\n`;
+  const appended = (t: string) => `${t.trimEnd()}\n\n![x](https://github.com/user-attachments/assets/abcdef12)\n`;
 
   it('drops it when nobody else edited the description meanwhile', () => {
     const { h, dir } = handoff();
@@ -140,11 +136,7 @@ describe('attach: what it says when it edits nothing', () => {
   it("says a mockup issue shows a newer run's table", () => {
     const { h, dir } = handoff();
     const issue = { ...h, kind: 'issue' as const, number: 9, pictures: [] };
-    const newer = blocks.write(
-      'Plan.',
-      'visual-review',
-      recordLine({ ...RECORD, run: 8, assets: [] }),
-    );
+    const newer = blocks.write('Plan.', 'visual-review', recordLine({ ...RECORD, run: 8, assets: [] }));
     const g = github(newer);
     g.io.dir = dir;
     const logs: string[] = [];
@@ -158,8 +150,7 @@ describe('attach: what it says when it edits nothing', () => {
 describe('readHandoff: text that only reads as text', () => {
   it('refuses a head or a record commit that is a list holding one', () => {
     const { h, dir } = handoff();
-    const write = (over: object) =>
-      writeFileSync(path.join(dir, 'attach.json'), JSON.stringify({ ...h, ...over }));
+    const write = (over: object) => writeFileSync(path.join(dir, 'attach.json'), JSON.stringify({ ...h, ...over }));
     write({});
     expect(readHandoff(dir)?.number).toBe(5);
     write({ head: [HEAD] });

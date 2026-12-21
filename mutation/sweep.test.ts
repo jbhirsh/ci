@@ -59,11 +59,7 @@ describe('reportWeights', () => {
     const report: Report = {
       files: {
         [`${CWD}/src/utils/a.ts`]: {
-          mutants: [
-            { status: 'Killed', coveredBy: ['0'] },
-            { status: 'Survived' },
-            { status: 'Ignored' },
-          ],
+          mutants: [{ status: 'Killed', coveredBy: ['0'] }, { status: 'Survived' }, { status: 'Ignored' }],
         },
         'src/utils/b.ts': { mutants: [{ status: 'Ignored' }] },
         'src/utils/c.ts': {},
@@ -106,9 +102,7 @@ describe('reportWeights', () => {
     // The file's other mutant is covered by one test, which loads it.
     expect(reportWeights(report, CWD, true)).toEqual(new Map([['src/a.ts', 2 + 2]]));
     expect(reportWeights(report, CWD)).toEqual(new Map([['src/a.ts', 2]]));
-    expect(reportWeights({ files: report.files }, CWD, true)).toEqual(
-      new Map([['src/a.ts', 2 + 2]]),
-    );
+    expect(reportWeights({ files: report.files }, CWD, true)).toEqual(new Map([['src/a.ts', 2 + 2]]));
   });
 });
 
@@ -147,9 +141,7 @@ describe('fileWeights', () => {
   });
 
   it("ignores known weights of files that aren't in scope", () => {
-    expect(fileWeights(['b.ts'], lines, new Map([['gone.ts', 999]]))).toEqual(
-      new Map([['b.ts', 50]]),
-    );
+    expect(fileWeights(['b.ts'], lines, new Map([['gone.ts', 999]]))).toEqual(new Map([['b.ts', 50]]));
   });
 });
 
@@ -213,13 +205,7 @@ describe('splitShards', () => {
 
 describe('plan', () => {
   const mutate = ['src/utils/**/*.ts', 'src/App.tsx', 'api/**/*.ts', '!**/*.d.ts'];
-  const tracked = [
-    'src/utils/a.ts',
-    'src/utils/b.ts',
-    'src/types.d.ts',
-    'src/App.tsx',
-    'README.md',
-  ];
+  const tracked = ['src/utils/a.ts', 'src/utils/b.ts', 'src/types.d.ts', 'src/App.tsx', 'README.md'];
   const text: Record<string, number> = {
     'src/utils/a.ts': 10,
     'src/utils/b.ts': 20,
@@ -228,9 +214,9 @@ describe('plan', () => {
   const lines = (file: string) => text[file];
 
   it('refuses a scope with no file in it, naming the globs', () => {
-    expect(() =>
-      plan({ tracked: ['README.md'], mutate, results: null, lines, count: 8, cwd: '/repo' }),
-    ).toThrow('no tracked file matches the mutate globs (src/utils/**/*.ts, src/App.tsx');
+    expect(() => plan({ tracked: ['README.md'], mutate, results: null, lines, count: 8, cwd: '/repo' })).toThrow(
+      'no tracked file matches the mutate globs (src/utils/**/*.ts, src/App.tsx',
+    );
   });
 
   it('splits the files the mutate globs select among the tracked ones, by lines without results', () => {
@@ -294,9 +280,7 @@ describe('shardMatrix and shardTable', () => {
 
 describe('shardConfig', () => {
   it('drops the break threshold and keeps the rest', () => {
-    expect(
-      shardConfig({ testRunner: 'jest', thresholds: { high: 80, low: 65, break: 80 } }),
-    ).toEqual({
+    expect(shardConfig({ testRunner: 'jest', thresholds: { high: 80, low: 65, break: 80 } })).toEqual({
       testRunner: 'jest',
       dryRunTimeoutMinutes: DRY_RUN_MINUTES,
       thresholds: { high: 80, low: 65, break: null },
@@ -399,9 +383,9 @@ const shardB: Report = {
 
 describe('testKey', () => {
   it("is Stryker's key: relative test file, start position and name", () => {
-    expect(
-      testKey('/repo/src/a.test.ts', { id: '1', name: 'n', location: at(4, 2) }, '/repo'),
-    ).toBe('src/a.test.ts@4:2\nn');
+    expect(testKey('/repo/src/a.test.ts', { id: '1', name: 'n', location: at(4, 2) }, '/repo')).toBe(
+      'src/a.test.ts@4:2\nn',
+    );
     expect(testKey('src/a.test.ts', { id: '1', name: 'n' }, '/repo')).toBe('src/a.test.ts@0:0\nn');
   });
 });
@@ -455,11 +439,7 @@ describe('mergeReports', () => {
       },
     };
     const out = mergeReports([shardA, other], config, '/repo');
-    expect(out.testFiles?.['src/__tests__/a.test.ts'].tests?.map((t) => t.id)).toEqual([
-      '0',
-      '1',
-      '3',
-    ]);
+    expect(out.testFiles?.['src/__tests__/a.test.ts'].tests?.map((t) => t.id)).toEqual(['0', '1', '3']);
   });
 
   it("takes the first shard's report, with the config's whole scope and thresholds", () => {
@@ -482,11 +462,7 @@ describe('mergeReports', () => {
   });
 
   it('copes with reports missing their lists, and with none', () => {
-    const out = mergeReports(
-      [{ files: { 'src/c.ts': {} }, testFiles: { 't.ts': {} } }, {}],
-      config,
-      '/repo',
-    );
+    const out = mergeReports([{ files: { 'src/c.ts': {} }, testFiles: { 't.ts': {} } }, {}], config, '/repo');
     expect(out.files?.['src/c.ts'].mutants).toEqual([]);
     expect(out.testFiles?.['t.ts'].tests).toEqual([]);
     expect(mergeReports([], config, '/repo').files).toEqual({});
@@ -588,9 +564,9 @@ describe('verdict', () => {
     const none = verdict({ found: 1, expected: 1, counts: c, breakAt: null, statics });
     expect(none.summary).toContain('| Not static | 70.00% | none |');
     const empty = { ...c, score: null };
-    expect(
-      verdict({ found: 1, expected: 1, counts: c, breakAt: 1, statics: empty }).summary,
-    ).toContain('| Static | none | report only |');
+    expect(verdict({ found: 1, expected: 1, counts: c, breakAt: 1, statics: empty }).summary).toContain(
+      '| Static | none | report only |',
+    );
   });
 
   it('fails a complete sweep that tested nothing', () => {
@@ -659,8 +635,7 @@ describe('main', () => {
     expect(main(['plan', 'last.json'], root)).toBe(0);
     // c.ts is 1 over its 2 lines: a.ts (3 lines) weighs 2, b.ts 1.
     expect(out.read()).toEqual({
-      matrix:
-        '{"include":[{"shard":1,"mutate":"src/a.ts"},{"shard":2,"mutate":"src/b.ts,src/c.ts"}]}',
+      matrix: '{"include":[{"shard":1,"mutate":"src/a.ts"},{"shard":2,"mutate":"src/b.ts,src/c.ts"}]}',
       count: '2',
     });
     expect(main(['plan'], root)).toBe(0);
@@ -688,9 +663,7 @@ describe('main', () => {
   it("writes the sweep's ignoreStatic into the shard config", () => {
     const root = app({ sweep: { shards: 2, ignoreStatic: false } }, skipsStatic);
     expect(main(['config', 'shard.json'], root)).toBe(0);
-    expect(JSON.parse(readFileSync(path.join(root, 'shard.json'), 'utf8')).ignoreStatic).toBe(
-      false,
-    );
+    expect(JSON.parse(readFileSync(path.join(root, 'shard.json'), 'utf8')).ignoreStatic).toBe(false);
   });
 
   it('plans static mutants as the tests loading their file only when the sweep tests them', () => {
@@ -724,16 +697,13 @@ describe('main', () => {
     expect(split(app({ sweep: { shards: 2, ignoreStatic: false } }, skipsStatic))).toBe(
       '{"include":[{"shard":1,"mutate":"src/a.ts"},{"shard":2,"mutate":"src/b.ts,src/c.ts"}]}',
     );
-    expect(split(app())).toBe(
-      '{"include":[{"shard":1,"mutate":"src/b.ts"},{"shard":2,"mutate":"src/a.ts,src/c.ts"}]}',
-    );
+    expect(split(app())).toBe('{"include":[{"shard":1,"mutate":"src/b.ts"},{"shard":2,"mutate":"src/a.ts,src/c.ts"}]}');
   });
 
   const shardDir = (root: string, shards: Record<string, unknown>) => {
     for (const [name, report] of Object.entries(shards)) {
       writeFiles(root, {
-        [`shards/${name}/stryker-incremental.json`]:
-          typeof report === 'string' ? report : JSON.stringify(report),
+        [`shards/${name}/stryker-incremental.json`]: typeof report === 'string' ? report : JSON.stringify(report),
       });
     }
     writeFiles(root, { 'shards/stray-file': '' });
@@ -744,9 +714,10 @@ describe('main', () => {
     shardDir(root, { 'stryker-sweep-results-1': shardA, 'stryker-sweep-results-2': shardB });
     // 2 of 4 detected: 50%, under 68, but complete, so written.
     expect(main(['merge', 'shards', '2', 'merged.json'], root)).toBe(1);
-    expect(
-      Object.keys(JSON.parse(readFileSync(path.join(root, 'merged.json'), 'utf8')).files),
-    ).toEqual(['src/a.ts', 'src/b.ts']);
+    expect(Object.keys(JSON.parse(readFileSync(path.join(root, 'merged.json'), 'utf8')).files)).toEqual([
+      'src/a.ts',
+      'src/b.ts',
+    ]);
     expect(out.read().complete).toBe('true');
   });
 
@@ -775,10 +746,7 @@ describe('main', () => {
         },
       },
     };
-    const apart = app(
-      { perFileThreshold: 90, sweep: { shards: 1, ignoreStatic: false } },
-      skipsStatic,
-    );
+    const apart = app({ perFileThreshold: 90, sweep: { shards: 1, ignoreStatic: false } }, skipsStatic);
     shardDir(apart, { 'shard-1': shard });
     // 1 of 1 not static: 100%, over the break (68) and the per-file 90.
     expect(main(['merge', 'shards', '1', 'merged.json'], apart)).toBe(0);

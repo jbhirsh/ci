@@ -60,9 +60,7 @@ function grouped(out: Row[], screens: (r: Row) => Screen | undefined) {
     }
     return ids;
   };
-  const drift = out.filter(
-    (r) => r.kind === 'missing' || r.kind === 'extra' || r.kind === 'differs',
-  );
+  const drift = out.filter((r) => r.kind === 'missing' || r.kind === 'extra' || r.kind === 'differs');
   const parent = new Map(drift.map((r) => [r, r]));
   const find = (r: Row): Row => (parent.get(r) === r ? r : find(parent.get(r) as Row));
   // a row about something as big as a quarter of the screen (the component itself) is a place of its own
@@ -131,29 +129,19 @@ function shortMeasure(f: Finding): string {
     const down = Number(centre[2]);
     return [
       Math.abs(down) > 0.05 ? `${Math.abs(down)}px ${down < 0 ? 'too high' : 'too low'}` : '',
-      Math.abs(across) > 0.05
-        ? `${Math.abs(across)}px ${across < 0 ? 'too far left' : 'too far right'}`
-        : '',
+      Math.abs(across) > 0.05 ? `${Math.abs(across)}px ${across < 0 ? 'too far left' : 'too far right'}` : '',
     ]
       .filter(Boolean)
       .join(', ');
   }
   // room round the contents, in either wording: the numbers without the rule's reminder
-  const room =
-    /^(-?[\d.]+)px on the (top|bottom|left|right) side against ([\d.]+)px on the other/.exec(
-      f.measured,
-    );
+  const room = /^(-?[\d.]+)px on the (top|bottom|left|right) side against ([\d.]+)px on the other/.exec(f.measured);
   if (room) return roomShort(Number(room[1]), room[2], Number(room[3]));
   const out =
     /^the content sticks out ([\d.]+)px (above|below|past the box on the (left|right)) .*?\(the other side has ([\d.]+)px of room/.exec(
       f.measured,
     );
-  if (out)
-    return roomShort(
-      -Number(out[1]),
-      out[3] ?? (out[2] === 'above' ? 'top' : 'bottom'),
-      Number(out[4]),
-    );
+  if (out) return roomShort(-Number(out[1]), out[3] ?? (out[2] === 'above' ? 'top' : 'bottom'), Number(out[4]));
   const tap = /^tap area ([\d.]+) by ([\d.]+)px \(at least ([\d.]+)\)/.exec(f.measured);
   if (tap) return `${tap[1]}×${tap[2]}px, needs ${tap[3]}`;
   return f.measured.replace(/ from the middle of .*$/, '').replace(/ \(limit [^)]*\)$/, '');
@@ -171,14 +159,8 @@ function detailOf(f: Finding): string {
  * @param mock the mock's screen, when it has one
  * @param checked how many individual checks ran, so the green row can say how many passed
  */
-export function rows(
-  findings: readonly Finding[],
-  build: Screen,
-  mock: Screen | undefined,
-  checked: number,
-): Row[] {
-  const byId = (s: Screen | undefined, id: string | undefined): Item | undefined =>
-    s?.items.find((i) => i.id === id);
+export function rows(findings: readonly Finding[], build: Screen, mock: Screen | undefined, checked: number): Row[] {
+  const byId = (s: Screen | undefined, id: string | undefined): Item | undefined => s?.items.find((i) => i.id === id);
   const sorted = [...findings].sort(
     (a, b) =>
       ORDER[a.severity] - ORDER[b.severity] ||
@@ -204,16 +186,8 @@ export function rows(
       mark: f.severity,
       title: onMock ? `In the mock: ${f.title}` : f.title,
       detail: detailOf(f),
-      buildAt:
-        onMock || gone
-          ? it
-            ? undefined
-            : f.at
-          : it && theirs
-            ? pairBoxes(it, theirs).it
-            : (it?.box ?? f.at),
-      mockAt:
-        onMock || gone ? (it?.box ?? f.at) : it && theirs ? pairBoxes(it, theirs).m : theirs?.box,
+      buildAt: onMock || gone ? (it ? undefined : f.at) : it && theirs ? pairBoxes(it, theirs).it : (it?.box ?? f.at),
+      mockAt: onMock || gone ? (it?.box ?? f.at) : it && theirs ? pairBoxes(it, theirs).m : theirs?.box,
       rule: f.rule,
       item: f.item,
       kind: f.drift && !onMock ? f.drift : 'slip',

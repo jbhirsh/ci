@@ -156,9 +156,7 @@ describe('layoutAfterEach', () => {
     const h = harness();
     layoutAfterEach(h.test, ci);
     await h.before[0]({ page: h.page as never });
-    await expect(h.after[0]({ page: h.page as never }, h.info().value as never)).rejects.toThrow(
-      '✗ tap-area',
-    );
+    await expect(h.after[0]({ page: h.page as never }, h.info().value as never)).rejects.toThrow('✗ tap-area');
   });
 
   it('leaves a test that already failed to its own failure', async () => {

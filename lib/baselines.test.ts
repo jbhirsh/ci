@@ -34,15 +34,12 @@ const allChanged = (app: string) => tracked(app).map((filename) => change(filena
 /**
  * The rows with a picture in every one of these columns.
  */
-const whole = (rows: Row[], labels: string[]) =>
-  rows.filter((r) => labels.every((l) => r.cells[l]));
+const whole = (rows: Row[], labels: string[]) => rows.filter((r) => labels.every((l) => r.cells[l]));
 
 describe('stateOf', () => {
   it('matches anchored at both ends', () => {
     expect(stateOf('{state}-visual-webkit-linux.png', 'home-visual-webkit-linux.png')).toBe('home');
-    expect(stateOf('{state}-visual-webkit-linux.png', 'home-visual-phone-webkit-linux.png')).toBe(
-      null,
-    );
+    expect(stateOf('{state}-visual-webkit-linux.png', 'home-visual-phone-webkit-linux.png')).toBe(null);
     expect(stateOf('light-{state}.png', 'dark-01-setup.png')).toBe(null);
     expect(stateOf('light-{state}.png', 'light-.png')).toBe(null);
     expect(stateOf('a.{state}.png', 'aX1.png')).toBe(null);
@@ -97,11 +94,7 @@ describe('pairBaselines', () => {
   });
 
   it('makes a row per folder when one column and state is in two, in folders order', () => {
-    const changed = [
-      change('b/home-phone.png'),
-      change('a/home-phone.png'),
-      change('a/home-desktop.png', 'removed'),
-    ];
+    const changed = [change('b/home-phone.png'), change('a/home-phone.png'), change('a/home-desktop.png', 'removed')];
     const { rows } = pairBaselines(changed, columns);
     expect(rows.map((r) => [r.state, r.folder, Object.keys(r.cells)])).toEqual([
       ['home', 'b', ['Phone']],
@@ -111,16 +104,11 @@ describe('pairBaselines', () => {
   });
 
   it('lists apart a second name in one folder on the same column and state', () => {
-    const changed = [
-      change('s/curated-mobile-linux.png', 'added'),
-      change('s/curated-mobile-mobile-linux.png'),
-    ];
+    const changed = [change('s/curated-mobile-linux.png', 'added'), change('s/curated-mobile-mobile-linux.png')];
     const { rows, unpaired } = pairBaselines(changed, [
       { label: 'Phone', file: ['{state}-mobile-mobile-linux.png', '{state}-mobile-linux.png'] },
     ]);
-    expect(rows.map((r) => [r.state, r.cells.Phone.after])).toEqual([
-      ['curated', 's/curated-mobile-linux.png'],
-    ]);
+    expect(rows.map((r) => [r.state, r.cells.Phone.after])).toEqual([['curated', 's/curated-mobile-linux.png']]);
     expect(unpaired.map((c) => c.after)).toEqual(['s/curated-mobile-mobile-linux.png']);
   });
 
@@ -139,18 +127,14 @@ describe("the apps' shots, as they were committed", () => {
     ]);
     expect(rows).toHaveLength(60);
     expect(whole(rows, ['Phone', 'Desktop'])).toHaveLength(12);
-    expect(rows.filter((r) => !r.cells.Desktop).map((r) => r.state)).toEqual([
-      'filter-sheet-light',
-    ]);
+    expect(rows.filter((r) => !r.cells.Desktop).map((r) => r.state)).toEqual(['filter-sheet-light']);
     expect(unpaired).toEqual([]);
     expect(rows.some((r) => r.folder)).toBe(false);
     const signIn = rows.find((r) => r.state === 'sign-in-light');
     expect(signIn?.cells.Phone.after).toBe(
       'e2e/visual-phone.spec.ts-snapshots/sign-in-light-visual-phone-webkit-linux.png',
     );
-    expect(signIn?.cells.Desktop.after).toBe(
-      'e2e/visual-full.spec.ts-snapshots/sign-in-light-visual-webkit-linux.png',
-    );
+    expect(signIn?.cells.Desktop.after).toBe('e2e/visual-full.spec.ts-snapshots/sign-in-light-visual-webkit-linux.png');
   });
 
   it('fog-and-frontier: the ordered phone patterns pair every desktop state', () => {

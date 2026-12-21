@@ -37,12 +37,7 @@ export type LayoutTest = {
 };
 type Received = (url: string) => Promise<{ body: Buffer; type: string } | undefined>;
 type Run = {
-  lintVisualState: (
-    page: Page,
-    title: string,
-    out: string,
-    received: Received,
-  ) => Promise<string | null>;
+  lintVisualState: (page: Page, title: string, out: string, received: Received) => Promise<string | null>;
 };
 
 /** Extra time a test gets for the lint's own captures (six fresh browsers at four times the pixels). */
@@ -52,10 +47,7 @@ const EXTRA_MS = 120_000;
  * Lints the page every test in this file ends on, and fails the test with the lint's findings.
  * Call it once, at the top of the spec file.
  */
-export function layoutAfterEach(
-  test: LayoutTest,
-  ci: string | undefined = process.env.LAYOUT_LINT,
-): void {
+export function layoutAfterEach(test: LayoutTest, ci: string | undefined = process.env.LAYOUT_LINT): void {
   // Every picture the page receives, by its address: the lint draws the screen again in a browser of
   // its own, where the test's stand-ins for pictures from other origins don't answer.
   const pictures = new WeakMap<Page, Map<string, Response>>();
@@ -73,9 +65,7 @@ export function layoutAfterEach(
     // A test that already failed (or timed out) reports that; its page may be gone.
     if (!ci || info.status !== info.expectedStatus) return;
     info.setTimeout(info.timeout + EXTRA_MS);
-    const run = (await import(
-      pathToFileURL(path.join(ci, 'visual-review/layout-lint/visual-run.ts')).href
-    )) as Run;
+    const run = (await import(pathToFileURL(path.join(ci, 'visual-review/layout-lint/visual-run.ts')).href)) as Run;
     const title = [info.project.name, ...info.titlePath.slice(1)].join(' ');
     const seen = pictures.get(page);
     const received: Received = async (url) => {

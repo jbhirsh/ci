@@ -31,9 +31,7 @@ describe('jpegSize, for any bytes', () => {
   });
 
   it('reads back the size a frame header gives, after any segments before it', () => {
-    const segment = fc
-      .uint8Array({ maxLength: 20 })
-      .map((body) => [0xff, 0xe1, 0, body.length + 2, ...body]);
+    const segment = fc.uint8Array({ maxLength: 20 }).map((body) => [0xff, 0xe1, 0, body.length + 2, ...body]);
     const dimension = fc.integer({ min: 1, max: 0xffff });
     fc.assert(
       fc.property(fc.array(segment, { maxLength: 4 }), dimension, dimension, (segments, w, h) => {
