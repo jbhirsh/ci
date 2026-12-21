@@ -186,7 +186,13 @@ export type MotionHit = {
 };
 
 /** A screen measured under a harder condition (text at 200%, a 320px width, WCAG 1.4.12 spacing). */
-export type Stress = { condition: string; build: Screen; mock?: Screen };
+export type Stress = {
+  condition: string;
+  build: Screen;
+  mock?: Screen;
+  /** the same page measured as it stands, with no condition (a live page's, live.ts): what is so there already is not the condition's */
+  before?: Screen;
+};
 
 export type Screen = {
   width: number;

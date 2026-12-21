@@ -6,7 +6,14 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Finding } from './types.ts';
-import { FROZEN, frozenPage, lintVisualState, stateName, type VisualPage } from './visual-run.ts';
+import {
+  FROZEN,
+  frozenPage,
+  lintVisualState,
+  RESCROLLED,
+  stateName,
+  type VisualPage,
+} from './visual-run.ts';
 
 const finding = (over: Partial<Finding> = {}): Finding => ({
   rule: 'tap-area',
@@ -36,6 +43,12 @@ const fakePage = (
       throw new Error('unexpected script');
     },
     viewportSize: () => (o.size === undefined ? { width: 402, height: 874 } : o.size),
+    setViewportSize: async () => {
+      throw new Error('unexpected resize');
+    },
+    screenshot: async () => {
+      throw new Error('unexpected picture');
+    },
   };
   return { page, scripts };
 };
@@ -86,12 +99,16 @@ describe('frozenPage', () => {
 
 describe('lintVisualState', () => {
   const out = () => mkdtempSync(path.join(tmpdir(), 'vr-'));
+  // the conditions as the live page gave them (live.ts's own tests measure a real one)
+  const STRESSED = [{ condition: 'a 320px screen', build: { width: 320, height: 600, items: [] } }];
+  const lint = (...a: Parameters<typeof lintVisualState>) =>
+    lintVisualState(a[0], a[1], a[2], a[3], a[4], async () => STRESSED);
 
   it("writes the frozen page and lints it at the test's own size and theme", async () => {
     const dir = out();
     const inputs: unknown[] = [];
     const { page } = fakePage({ dark: false, size: { width: 390, height: 800 } });
-    const got = await lintVisualState(
+    const got = await lint(
       page,
       'phone the home page',
       dir,
@@ -109,8 +126,10 @@ describe('lintVisualState', () => {
         name: 'phone-the-home-page',
         out: dir,
         url: file,
+        steps: [{ run: RESCROLLED }],
         width: 390,
         height: 800,
+        stress: STRESSED,
         scheme: 'light',
       },
     ]);
@@ -119,7 +138,7 @@ describe('lintVisualState', () => {
   it('lints a dark page in its own theme, and a page with no size at the phone size', async () => {
     const inputs: Record<string, unknown>[] = [];
     const { page } = fakePage({ dark: true, size: null });
-    await lintVisualState(
+    await lint(
       page,
       't',
       out(),
@@ -136,16 +155,10 @@ describe('lintVisualState', () => {
   it('gives the findings as printed when one is to fix, and nothing for marked exceptions alone', async () => {
     const { page } = fakePage();
     const lintWith = (findings: Finding[]) => async () => ({ findings, checked: 3 }) as never;
-    const fix = await lintVisualState(
-      page,
-      't',
-      out(),
-      async () => undefined,
-      lintWith([finding()]),
-    );
+    const fix = await lint(page, 't', out(), async () => undefined, lintWith([finding()]));
     expect(fix).toContain('✗ tap-area: "Save" is too small to tap easily');
     expect(
-      await lintVisualState(
+      await lint(
         page,
         't',
         out(),
@@ -159,16 +172,8 @@ describe('lintVisualState', () => {
     const { page } = fakePage();
     const named = finding({ rule: 'components', title: 'No component is named on this screen' });
     const lintWith = (findings: Finding[]) => async () => ({ findings, checked: 3 }) as never;
-    expect(
-      await lintVisualState(page, 't', out(), async () => undefined, lintWith([named])),
-    ).toBeNull();
-    const both = await lintVisualState(
-      page,
-      't',
-      out(),
-      async () => undefined,
-      lintWith([named, finding()]),
-    );
+    expect(await lint(page, 't', out(), async () => undefined, lintWith([named]))).toBeNull();
+    const both = await lint(page, 't', out(), async () => undefined, lintWith([named, finding()]));
     expect(both).toContain('tap-area');
     expect(both).not.toContain('components');
   });
@@ -176,7 +181,7 @@ describe('lintVisualState', () => {
   it('makes the folder it writes to', async () => {
     const dir = path.join(out(), 'a', 'b');
     const { page } = fakePage();
-    await lintVisualState(
+    await lint(
       page,
       't',
       dir,
@@ -184,5 +189,27 @@ describe('lintVisualState', () => {
       async () => ({ findings: [], checked: 0 }) as never,
     );
     expect(existsSync(path.join(dir, 't.html'))).toBe(true);
+  });
+
+  it("measures the harder conditions on the test's own page, once its copy is frozen", async () => {
+    const { page, scripts } = fakePage();
+    const seen: { page: unknown; frozen: number }[] = [];
+    const inputs: Record<string, unknown>[] = [];
+    await lintVisualState(
+      page,
+      't',
+      out(),
+      async () => undefined,
+      async (i) => {
+        inputs.push(i as never);
+        return { findings: [], checked: 0 } as never;
+      },
+      async (p) => {
+        seen.push({ page: p, frozen: scripts.filter((x) => x === FROZEN).length });
+        return STRESSED as never;
+      },
+    );
+    expect(seen).toEqual([{ page, frozen: 1 }]);
+    expect(inputs[0].stress).toBe(STRESSED);
   });
 });
