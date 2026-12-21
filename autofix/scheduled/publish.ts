@@ -18,7 +18,10 @@
 //       output, recheck.ts): commits it on
 //       `autofix/<NAME>-<RUN_ID>`, pushes with BOT_TOKEN (so the PR's
 //       workflows start), opens a draft PR from DIR/pr.md, with BOT_TOKEN
-//       too, and labels it. DIR/findings.md beside it, what the fix left,
+//       too, and labels it. With ISSUE
+//       (the audit's tracking issue), the PR's goal says `Closes #<it>` when the
+//       recheck's `remaining` is 0 and there are no findings, else `Part of`
+//       (shape.ts), so merging it closes the issue (ci#360). DIR/findings.md beside it, what the fix left,
 //       becomes an issue linked to the PR.
 //     - Anything else (findings alone, a refused patch, a failed recheck, or
 //       no result at all): an issue, labelled, saying what it found.
@@ -213,7 +216,16 @@ function planned(input: Input): Action[] {
   if (input.patch && input.pr && why === null) {
     const { title, body } = titled(input.pr, `Fix the ${input.name} check`);
     const proof = input.recheck?.status === 'passed' ? `\n\n${recheckFold(input.recheck)}` : '';
-    actions.push({ kind: 'pr', title, body: `${shaped(body)}${proof}` });
+    // The audit's PR follows its tracking issue (ci#360): it closes it when
+    // the recheck found nothing left and Claude left nothing out.
+    const tracking = input.issue
+      ? {
+          number: Number(input.issue),
+          closes:
+            input.recheck?.status === 'passed' && input.recheck.remaining === 0 && !input.findings,
+        }
+      : undefined;
+    actions.push({ kind: 'pr', title, body: `${shaped(body, tracking)}${proof}` });
     if (input.findings) {
       const left = titled(input.findings, `What the ${input.name} fix left`);
       const leftBody = excerpt(left.body, TEXT_MAX, ARTIFACT);

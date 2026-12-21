@@ -64,10 +64,11 @@ outputs:
       `recheck_result`.
     value: >-
       ${{ steps.apply.outputs.applied == 'true'
-        && format('{{"status":"{0}","sha":"{1}","output":{2}}}',
+        && format('{{"status":"{0}","sha":"{1}","remaining":{3},"output":{2}}}',
           steps.run.outcome == 'success' && 'passed' || 'failed',
           steps.apply.outputs.sha,
-          toJSON(steps.run.outputs.log || ''))
+          toJSON(steps.run.outputs.log || ''),
+          steps.run.outputs.remaining || 'null')
         || steps.apply.outputs.result }}
 
 runs:
@@ -163,6 +164,11 @@ runs:
         bash -c "$RECHECK" > "$RUNNER_TEMP/recheck.log" 2>&1
         status=$?
         tail -n 200 "$RUNNER_TEMP/recheck.log"
+        # The audit's recheck prints `Findings: N in the audit, M now (K gone).`
+        # first, before the app's tests run: the first such line is the check's
+        # own, and M (digits only) is what a PR that clears the issue needs.
+        remaining=$(sed -n 's/^Findings: [0-9][0-9]* in the audit, \([0-9][0-9]*\) now.*/\1/p' "$RUNNER_TEMP/recheck.log" | head -n 1)
+        echo "remaining=${remaining:-null}" >> "$GITHUB_OUTPUT"
         delimiter="recheck_$(openssl rand -hex 16)"
         { echo "log<<$delimiter"; tail -n 200 "$RUNNER_TEMP/recheck.log" | tail -c 20000; echo; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
         exit "$status"

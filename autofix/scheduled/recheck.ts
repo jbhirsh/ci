@@ -36,6 +36,8 @@ export type Recheck = {
   status: 'passed' | 'failed' | 'refused' | 'no-patch';
   exit?: number;
   sha?: string;
+  /** The findings the check still made on the fix, when it says (the audit's). */
+  remaining?: number;
   output: string;
 };
 
@@ -59,13 +61,16 @@ export function parseRecheck(text: string | null): Recheck | null {
     return null;
   }
   if (!value || typeof value !== 'object') return null;
-  const { status, exit, sha, output } = value as Record<string, unknown>;
+  const { status, exit, sha, remaining, output } = value as Record<string, unknown>;
   if (!['passed', 'failed', 'refused', 'no-patch'].includes(String(status))) return null;
   if (typeof output !== 'string') return null;
   return {
     status: status as Recheck['status'],
     ...(Number.isInteger(exit) ? { exit: exit as number } : {}),
     ...(typeof sha === 'string' && /^[0-9a-f]{64}$/.test(sha) ? { sha } : {}),
+    ...(Number.isInteger(remaining) && (remaining as number) >= 0
+      ? { remaining: remaining as number }
+      : {}),
     output: tail(output),
   };
 }
