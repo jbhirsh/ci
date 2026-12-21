@@ -71,10 +71,7 @@ describe('routePage', () => {
     const context = { route } as unknown as BrowserContext;
     await routePage(context, dir);
     expect(route).toHaveBeenCalledTimes(1);
-    const [matches, handle] = route.mock.calls[0] as [
-      (url: URL) => boolean,
-      (route: unknown) => Promise<void>,
-    ];
+    const [matches, handle] = route.mock.calls[0] as [(url: URL) => boolean, (route: unknown) => Promise<void>];
     // Every request reaches the handler, which decides.
     expect(matches(new URL('https://example.com/x.js'))).toBe(true);
     const answer = async (url: string) => {

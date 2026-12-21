@@ -50,9 +50,7 @@ describe.skipIf(!hasBrowser)('the scan in the capture, in a real browser', () =>
 
   it("puts a scrolled page's findings at the viewport top, as it does the items", async () => {
     const { screen } = await capture(
-      page(
-        '<h1>Hi</h1><div style="height:900px"></div><button id="b" style="width:60px;height:44px"></button>',
-      ),
+      page('<h1>Hi</h1><div style="height:900px"></div><button id="b" style="width:60px;height:44px"></button>'),
       [{ scroll: 800 }],
       402,
       700,

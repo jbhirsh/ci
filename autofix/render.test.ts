@@ -51,9 +51,7 @@ describe('renderPrompt', () => {
     const prompt = renderPrompt('review-fix', settings, run);
     expect(prompt).toContain('repository(owner:"jbhirsh", name:"app")');
     expect(prompt).toContain('pullRequest(number: 9)');
-    expect(prompt).toContain(
-      'only if `node_modules` is missing)\n- `make check` (lint, typecheck, tests)\n',
-    );
+    expect(prompt).toContain('only if `node_modules` is missing)\n- `make check` (lint, typecheck, tests)\n');
     expect(prompt).toContain('rebase -i --autosquash origin/main');
   });
 });

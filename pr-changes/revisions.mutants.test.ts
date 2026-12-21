@@ -20,8 +20,7 @@ const C = 'c'.repeat(40);
 const ZW = String.fromCharCode(0x200b);
 const LS = String.fromCharCode(0x2028);
 const head = (sha: string) => `[\`${sha.slice(0, 7)}\`](https://github.com/${REPO}/commit/${sha})`;
-const ahref = (sha: string) =>
-  `<a href="https://github.com/${REPO}/commit/${sha}"><code>${sha.slice(0, 7)}</code></a>`;
+const ahref = (sha: string) => `<a href="https://github.com/${REPO}/commit/${sha}"><code>${sha.slice(0, 7)}</code></a>`;
 const revision = (r: Partial<Row> & { sha: string; rev: number }): Row => ({
   current: false,
   prev: null,
@@ -53,10 +52,7 @@ describe('headHistory, what is a head and what is not', () => {
   });
 
   it('skips events that are not objects', () => {
-    const events = [null, undefined, forced(A), 7, forced(B)] as unknown as Record<
-      string,
-      unknown
-    >[];
+    const events = [null, undefined, forced(A), 7, forced(B)] as unknown as Record<string, unknown>[];
     expect(headHistory(events, { head: B, before: null })).toEqual({
       chain: [A, B],
       fromTimeline: true,
@@ -64,16 +60,8 @@ describe('headHistory, what is a head and what is not', () => {
   });
 
   it('puts the head before this push in the chain only when it is a head', () => {
-    expect(headHistory([forced(A), forced(B)], { head: C, before: 'not-a-head' }).chain).toEqual([
-      A,
-      B,
-      C,
-    ]);
-    expect(headHistory([forced(A), forced(B)], { head: C, before: `${B}zz` }).chain).toEqual([
-      A,
-      B,
-      C,
-    ]);
+    expect(headHistory([forced(A), forced(B)], { head: C, before: 'not-a-head' }).chain).toEqual([A, B, C]);
+    expect(headHistory([forced(A), forced(B)], { head: C, before: `${B}zz` }).chain).toEqual([A, B, C]);
   });
 
   it('does not list the head twice when the head before it is the head', () => {
@@ -153,9 +141,7 @@ describe('parseTable: typed lines that would read as a current row', () => {
   });
 
   it('leaves a `(current)` elsewhere in a typed row alone', () => {
-    expect(rowsOf(`| a ${head(B)} (current) | y |`).rows).toEqual([
-      `| a ${head(B)} (current) | y |`,
-    ]);
+    expect(rowsOf(`| a ${head(B)} (current) | y |`).rows).toEqual([`| a ${head(B)} (current) | y |`]);
     expect(rowsOf(`| ${head(B)} x (current) | y |`).rows[0]).not.toContain(ZW);
     expect(rowsOf(`| \`abcdef0\` (current) | y |`).rows[0]).not.toContain(ZW);
     const full = `[\`abcdef0123\`](https://github.com/${REPO}/commit/${B}) (current)`;
@@ -179,8 +165,7 @@ describe('parseTable: typed lines that would read as a current row', () => {
 });
 
 describe('parseTable: rows written to two cells', () => {
-  const rowsOf = (...body: string[]) =>
-    parseTable(open(A, ...body, '', '</details>'), REPO).rows[0].rows;
+  const rowsOf = (...body: string[]) => parseTable(open(A, ...body, '', '</details>'), REPO).rows[0].rows;
 
   it('writes a row of other counts as it will read', () => {
     expect(rowsOf('| a | b | c |')).toEqual(['| a | b \\| c |']);
@@ -195,13 +180,9 @@ describe('parseTable: rows written to two cells', () => {
 });
 
 describe('parseTable: old shapes', () => {
-  const four = (what: string, why: string, rev = '1') =>
-    `| ${rev} | ${head(A)} | ${what} | ${why} |`;
+  const four = (what: string, why: string, rev = '1') => `| ${rev} | ${head(A)} | ${what} | ${why} |`;
   const read = (...lines: string[]) =>
-    parseTable(
-      ['| Rev | Head | What changed | Why |', '| --- | --- | --- | --- |', ...lines].join('\n'),
-      REPO,
-    );
+    parseTable(['| Rev | Head | What changed | Why |', '| --- | --- | --- | --- |', ...lines].join('\n'), REPO);
 
   it('keeps a compare link that ends at another head out of the revision', () => {
     const compare = `<a href="https://github.com/${REPO}/compare/${B}...${C}">compare <code>bbbbbbb…ccccccc</code></a>`;
@@ -250,11 +231,7 @@ describe('parseTable: old shapes', () => {
   });
 
   it('numbers the revisions of a table by their place, and the newest wins a tie', () => {
-    const rows = [
-      revision({ rev: 3, sha: A }),
-      revision({ rev: 3, sha: B }),
-      revision({ rev: 2, sha: C }),
-    ];
+    const rows = [revision({ rev: 3, sha: A }), revision({ rev: 3, sha: B }), revision({ rev: 2, sha: C })];
     expect(previousHead(rows)).toBe(A);
     expect(previousHead([...rows].reverse())).toBe(B);
     expect(previousHead([revision({ rev: 1, sha: A }), revision({ rev: 2, sha: B })])).toBe(B);
@@ -279,10 +256,7 @@ describe('parseTable: the details blocks', () => {
 
   it('ends a block that is one line, whatever follows on later lines', () => {
     for (const tail of ['', '  ', ' \t']) {
-      const t = parseTable(
-        `<details><summary>${ahref(A)}</summary></details>${tail}\n| stray | line |\ntyped`,
-        REPO,
-      );
+      const t = parseTable(`<details><summary>${ahref(A)}</summary></details>${tail}\n| stray | line |\ntyped`, REPO);
       expect(t.rows).toHaveLength(1);
       expect(t.rows[0].rows).toEqual([]);
       expect(t.rest).toEqual(['| stray | line |', 'typed']);
@@ -300,20 +274,14 @@ describe('parseTable: the details blocks', () => {
   });
 
   it('does not end a block at a line that only mentions a details tag', () => {
-    const t = parseTable(
-      `<details>\n<summary>${ahref(A)}</summary>\n| a | b |\nsee <details> docs`,
-      REPO,
-    );
+    const t = parseTable(`<details>\n<summary>${ahref(A)}</summary>\n| a | b |\nsee <details> docs`, REPO);
     expect(t.rows).toHaveLength(1);
     expect(t.rows[0].typed).toEqual(['see &lt;details> docs']);
     expect(t.rest).toEqual([]);
   });
 
   it('reads an indented summary line', () => {
-    const t = parseTable(
-      `<details>\n   <summary>${ahref(A)}</summary>\n| a | b |\n</details>`,
-      REPO,
-    );
+    const t = parseTable(`<details>\n   <summary>${ahref(A)}</summary>\n| a | b |\n</details>`, REPO);
     expect(t.rows).toHaveLength(1);
     expect(t.rows[0].rows).toEqual(['| a | b |']);
   });
@@ -334,8 +302,7 @@ describe('parseTable: the details blocks', () => {
 });
 
 describe('parseTable: the old HTML table', () => {
-  const row = (sha: string, why: string, mid = '') =>
-    `<tr><td>${ahref(sha)}</td>${mid}<td>${why}</td></tr>`;
+  const row = (sha: string, why: string, mid = '') => `<tr><td>${ahref(sha)}</td>${mid}<td>${why}</td></tr>`;
 
   it('reads a row followed by a row that is not a line of it', () => {
     const t = parseTable(`${row(A, 'why')}\n<tr class="x"><td>a</td></tr>`, REPO);
@@ -375,10 +342,7 @@ describe('parseTable: the old HTML table', () => {
   });
 
   it('stops a broken row at a line that starts a row or a table end, indented or not', () => {
-    const t = parseTable(
-      `<tr><td>${ahref(A)}</td>\n  </tbody>\n<td>why</td></tr>\n${row(B, 'next')}`,
-      REPO,
-    );
+    const t = parseTable(`<tr><td>${ahref(A)}</td>\n  </tbody>\n<td>why</td></tr>\n${row(B, 'next')}`, REPO);
     expect(t.rows.map((r) => r.sha)).toEqual([B]);
   });
 });
@@ -409,9 +373,7 @@ describe('renderTable and budgeted', () => {
     const pad = REVISIONS_BUDGET - base.length;
     const exact = { rows: rowsAt(pad), rest: [], omitted: 0 };
     expect(renderTable(exact, REPO, { heading: true })).toHaveLength(REVISIONS_BUDGET);
-    expect(budgeted(exact, REPO, { heading: true })).toBe(
-      renderTable(exact, REPO, { heading: true }),
-    );
+    expect(budgeted(exact, REPO, { heading: true })).toBe(renderTable(exact, REPO, { heading: true }));
     const over = { rows: rowsAt(pad + 1), rest: [], omitted: 0 };
     const out = budgeted(over, REPO, { heading: true });
     expect(out.length).toBeLessThanOrEqual(REVISIONS_BUDGET);
@@ -427,15 +389,9 @@ describe('renderTable and budgeted', () => {
 
 describe('goalSentence', () => {
   it('finds the heading with spaces around it, and the first line of text under it', () => {
-    expect(goalSentence(['  ## Goal  ', '', '   ', 'Make it work. Then more.'])).toBe(
-      'Make it work.',
-    );
-    expect(goalSentence(['## Problem', '### Sub', '#tag is text. More.'])).toMatch(
-      /^#.?tag is text\.$/,
-    );
-    expect(goalSentence(['## Goal', '  ', '  Indented words here.  '])).toBe(
-      'Indented words here.',
-    );
+    expect(goalSentence(['  ## Goal  ', '', '   ', 'Make it work. Then more.'])).toBe('Make it work.');
+    expect(goalSentence(['## Problem', '### Sub', '#tag is text. More.'])).toMatch(/^#.?tag is text\.$/);
+    expect(goalSentence(['## Goal', '  ', '  Indented words here.  '])).toBe('Indented words here.');
     expect(goalSentence(['## Goal', 'No stop at all   '])).toBe('No stop at all');
     expect(goalSentence(['## Goal', '# Title', '###### Deep', 'Words.'])).toBe('Words.');
   });
@@ -503,9 +459,7 @@ describe('parseTable: a table row needs its leading pipe', () => {
 describe('goalSentence headings', () => {
   it('takes a heading with more than one space, and text with a # inside it', () => {
     expect(goalSentence(['##  Goal', 'Fix it.'])).toBe('Fix it.');
-    expect(goalSentence(['## Goal', 'Fix C# 5 now. Then more.']).replace(ZW, '')).toBe(
-      'Fix C# 5 now.',
-    );
+    expect(goalSentence(['## Goal', 'Fix C# 5 now. Then more.']).replace(ZW, '')).toBe('Fix C# 5 now.');
   });
 
   it('skips an indented heading under the goal', () => {

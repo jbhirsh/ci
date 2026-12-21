@@ -65,8 +65,7 @@ export const blocks = blocksFor('describe', { named: 'a bot named', where: 'a de
 const ATTEMPTS = 3;
 
 /** What a part's key may name: letters, digits, `.`, `_` and `-`, no `--`; a state is a file name, and blocks.ts must take the key. */
-export const isScreenState = (state: string) =>
-  /^[A-Za-z0-9._-]+$/.test(state) && !state.includes('--');
+export const isScreenState = (state: string) => /^[A-Za-z0-9._-]+$/.test(state) && !state.includes('--');
 /** The line that starts a part in an upload's section. */
 export const partMarker = (key: string) => `<!-- describe-part:${key} -->`;
 const PART = /^<!-- describe-part:([^\s<>]+) -->$/;
@@ -182,9 +181,7 @@ function partsOf(section: string): { key: string; kind: string; state?: string; 
  * as the author wrote it.
  */
 function placedSlots(body: string, bot: string): Set<string> {
-  const marks = [
-    ...body.matchAll(new RegExp(`<!-- (/?)describe:${bot}(?::([^\\s<>]+))? -->`, 'g')),
-  ].map((m) => ({
+  const marks = [...body.matchAll(new RegExp(`<!-- (/?)describe:${bot}(?::([^\\s<>]+))? -->`, 'g'))].map((m) => ({
     end: m[1] === '/',
     state: m[2],
     from: m.index as number,
@@ -237,11 +234,7 @@ function writeSection(body: string, bot: string, section: string) {
     // one screen a row.
     minorScreens: parts
       .filter((p) => p.kind === 'minor' && takes(p))
-      .reduce(
-        (n, p) =>
-          n + (p.state === undefined && has('header:minor') ? p.text.split('\n').length : 1),
-        0,
-      ),
+      .reduce((n, p) => n + (p.state === undefined && has('header:minor') ? p.text.split('\n').length : 1), 0),
   });
   /** Parts whole screens (ci#225) have no header; an older section's rows are by state, as they were. */
   const whole = !has('header:big') && !has('header:minor');
@@ -250,11 +243,9 @@ function writeSection(body: string, bot: string, section: string) {
   const firstOf = (slot: string) => [...slots].find((x) => base(x) === base(slot)) === slot;
   /** A slot named `home-dark` or `home-light` takes `home`'s part too, unless `home` has a slot of its own. */
   const owns = (slot: string, p: { state?: string }) =>
-    p.state === slot ||
-    (whole && p.state === base(slot) && !slots.has(base(slot)) && firstOf(slot));
+    p.state === slot || (whole && p.state === base(slot) && !slots.has(base(slot)) && firstOf(slot));
   const slotOf = (state: string | undefined) =>
-    state !== undefined &&
-    (slots.has(state) || (whole && (slots.has(`${state}-dark`) || slots.has(`${state}-light`))));
+    state !== undefined && (slots.has(state) || (whole && (slots.has(`${state}-dark`) || slots.has(`${state}-light`))));
   for (const state of slots) {
     const mine = tables((p) => owns(state, p));
     const text = [
@@ -269,8 +260,7 @@ function writeSection(body: string, bot: string, section: string) {
   const fold = parts.find((p) => p.kind === 'fold:open' || p.kind === 'fold:closed');
   // What's left for the bot's block: the heading and the rows no slot took.
   // With slots in the description, say they're waiting for a place.
-  const waiting =
-    slots.size > 0 && (left.big || left.minor) ? '_Not placed under a change yet._' : '';
+  const waiting = slots.size > 0 && (left.big || left.minor) ? '_Not placed under a change yet._' : '';
   const rest = [
     ...parts
       .filter((p) => ['head', 'rest'].includes(p.kind) || (p.kind === 'screen' && !slotOf(p.state)))
@@ -319,12 +309,7 @@ export type Io = {
  * @param tidy applied to the description as read,
  *   before the section goes in (attach.ts drops what gh appended)
  */
-export function place(
-  io: Io,
-  bot: string,
-  section: string,
-  tidy: (body: string) => string = (body) => body,
-) {
+export function place(io: Io, bot: string, section: string, tidy: (body: string) => string = (body) => body) {
   const sections = new Map([[bot, { section }]]);
   for (let attempt = 1; ; attempt++) {
     const before = io.body();

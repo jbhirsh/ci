@@ -61,9 +61,7 @@ function prApp(): string {
 }
 
 const ids = (root: string) =>
-  Object.fromEntries(
-    changedFiles({ root, base: 'main' }).map((f) => [f, patchId(f, { root, base: 'main' })]),
-  );
+  Object.fromEntries(changedFiles({ root, base: 'main' }).map((f) => [f, patchId(f, { root, base: 'main' })]));
 
 /**
  * Moves origin/main on by one commit, from main.
@@ -78,10 +76,7 @@ function moveBase(root: string, files: Record<string, string>) {
 /**
  * The files a run after `before` carries over.
  */
-function carriedAfter(
-  before: Record<string, string | null>,
-  after: Record<string, string | null>,
-): string[] {
+function carriedAfter(before: Record<string, string | null>, after: Record<string, string | null>): string[] {
   const record = nextRecord(plan(before, null, CONTEXT), SHA1);
   return Object.keys(plan(after, parseRecord(JSON.stringify(record)), CONTEXT).carried);
 }
@@ -199,13 +194,11 @@ describe('the record', () => {
 
   it('is thrown away when it has more entries than any PR', () => {
     const files = (n: number) =>
-      Object.fromEntries(
-        Array.from({ length: n }, (_, i) => [`f${i}`, { patchId: SHA1, sha: SHA2 }]),
-      );
+      Object.fromEntries(Array.from({ length: n }, (_, i) => [`f${i}`, { patchId: SHA1, sha: SHA2 }]));
     expect(parseRecord(JSON.stringify({ ...record, files: files(20001) }))).toBeNull();
-    expect(
-      Object.keys(parseRecord(JSON.stringify({ ...record, files: files(20000) }))?.files ?? {}),
-    ).toHaveLength(20000);
+    expect(Object.keys(parseRecord(JSON.stringify({ ...record, files: files(20000) }))?.files ?? {})).toHaveLength(
+      20000,
+    );
   });
 
   it('takes a SHA-256 patch-id and commit as well as a SHA-1 one', () => {
@@ -312,9 +305,7 @@ describe('summaryNote', () => {
         '- `a.ts`, read at bbbbbbb',
       ].join('\n'),
     );
-    expect(summaryNote(carried, 4)).toContain(
-      '1 to read (and 4 deleted, which a listing of the diff covers):',
-    );
+    expect(summaryNote(carried, 4)).toContain('1 to read (and 4 deleted, which a listing of the diff covers):');
   });
 });
 
@@ -471,8 +462,7 @@ describe('the command line', () => {
       GITHUB_STEP_SUMMARY: summaryFile,
     };
     expect(await runAsScript(script, ['plan'], env)).toBe(0);
-    const note =
-      'Claude Review: all 2 changed file(s) to be read (and 1 deleted, which a listing of the diff covers).';
+    const note = 'Claude Review: all 2 changed file(s) to be read (and 1 deleted, which a listing of the diff covers).';
     expect(readFileSync(summaryFile, 'utf8')).toBe(`${note}\n`);
     expect(out.read()).toEqual({ carried: '', removed: 'c.ts' });
 

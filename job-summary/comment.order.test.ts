@@ -18,9 +18,7 @@ describe('mergeSections order, in a long list', () => {
   it('keeps each workflow in the order it came', () => {
     const existing = Array.from({ length: 60 }, (_, i) => sec(['C', 'A', 'B'][i % 3], `j${i}`));
     const merged = mergeSections(existing, [], 'none');
-    const expected = ['A', 'B', 'C'].flatMap((w) =>
-      existing.filter((s) => s.workflow === w).map((s) => s.job),
-    );
+    const expected = ['A', 'B', 'C'].flatMap((w) => existing.filter((s) => s.workflow === w).map((s) => s.job));
     expect(merged.map((s) => s.job)).toEqual(expected);
   });
 });

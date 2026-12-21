@@ -22,10 +22,7 @@ import { appConfig } from '../lib/app.ts';
  * @param file repo-relative path
  * @param where
  */
-export function readAppFile(
-  file: string,
-  { root, ref }: { root: string; ref?: string },
-): string | null {
+export function readAppFile(file: string, { root, ref }: { root: string; ref?: string }): string | null {
   try {
     if (!ref) return readFileSync(path.join(root, file), 'utf8');
     return execFileSync('git', ['-C', root, 'show', `${ref}:${file}`], {
@@ -41,10 +38,7 @@ export function readAppFile(
  * The app's settings for one tool (its key in `.github/ci.json`), read as
  * `ref` holds them.
  */
-export function loadConfig(
-  tool: string,
-  { root, ref }: { root: string; ref?: string },
-): Record<string, unknown> {
+export function loadConfig(tool: string, { root, ref }: { root: string; ref?: string }): Record<string, unknown> {
   if (!ref) return appConfig(tool, root);
   const text = readAppFile('.github/ci.json', { root, ref });
   if (text === null) return {};

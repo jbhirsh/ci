@@ -56,9 +56,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
  * with `showinfo` after it: the first frame, then each one that changed.
  */
 export function keptTimes(stderr: string) {
-  return [...stderr.matchAll(/Parsed_showinfo\S*\s.*?pts_time:\s*([\d.]+)/g)].map((m) =>
-    Number(m[1]),
-  );
+  return [...stderr.matchAll(/Parsed_showinfo\S*\s.*?pts_time:\s*([\d.]+)/g)].map((m) => Number(m[1]));
 }
 
 /**
@@ -176,9 +174,7 @@ export function keptStretches(spans: readonly Window[], duration: number): Windo
  * change and lose the still time after it.
  */
 export function cutFilter(stretches: readonly Window[]) {
-  const parts = stretches.map(
-    (w, i) => `[0:v]fps=30,trim=start=${w.start}:end=${w.end},setpts=PTS-STARTPTS[s${i}]`,
-  );
+  const parts = stretches.map((w, i) => `[0:v]fps=30,trim=start=${w.start}:end=${w.end},setpts=PTS-STARTPTS[s${i}]`);
   const inputs = stretches.map((_, i) => `[s${i}]`).join('');
   return `${parts.join(';')};${inputs}concat=n=${stretches.length}:v=1:a=0[cut]`;
 }

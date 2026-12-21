@@ -2,15 +2,7 @@ import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { tmpdir } from 'node:os';
-import {
-  CI_DIR,
-  appGuide,
-  carriedSection,
-  followupTurns,
-  main,
-  renderPrompt,
-  template,
-} from './render.ts';
+import { CI_DIR, appGuide, carriedSection, followupTurns, main, renderPrompt, template } from './render.ts';
 import { placeholders } from './template.ts';
 import { testApp, writeFiles } from './testApp.ts';
 
@@ -30,17 +22,7 @@ const none = {
 
 describe('the templates', () => {
   it('ask only for the values render.ts gives', () => {
-    const given = [
-      'repo',
-      'pr',
-      'base',
-      'repoDir',
-      'ciDir',
-      'skippable',
-      'appGuide',
-      'unreadPaths',
-      'carried',
-    ];
+    const given = ['repo', 'pr', 'base', 'repoDir', 'ciDir', 'skippable', 'appGuide', 'unreadPaths', 'carried'];
     for (const pass of ['review', 'followup'] as const) {
       for (const name of placeholders(template(pass))) expect(given).toContain(name);
     }
@@ -93,14 +75,10 @@ describe('renderPrompt', () => {
   });
   it('lets a deleted file be covered by its listing, but still asks why a test went', () => {
     const prompt = renderPrompt('review', none, run);
-    expect(prompt).toContain(
-      'A file the PR deletes\n   (`D` in `--name-status`) is covered by that line',
-    );
+    expect(prompt).toContain('A file the PR deletes\n   (`D` in `--name-status`) is covered by that line');
     expect(prompt).toContain('now\n   untested (a test deleted to get a failure through)');
     expect(prompt).toContain('saying of each deleted test what it covered and why it could go');
-    expect(renderPrompt('followup', none, run)).toContain(
-      'a test file\ndeleted while the code it tested stays',
-    );
+    expect(renderPrompt('followup', none, run)).toContain('a test file\ndeleted while the code it tested stays');
   });
   it('points the review at the shared Claude rules, which a file read of CLAUDE.md misses', () => {
     expect(renderPrompt('review', none, run)).toContain('SHARED_CI/claude-rules/CLAUDE.md');
@@ -115,9 +93,7 @@ describe('renderPrompt', () => {
   });
   it('tells both passes that a one-line change must be read too', () => {
     for (const pass of ['review', 'followup'] as const) {
-      expect(renderPrompt(pass, none, { ...run, unread: ['a.ts'] })).toMatch(
-        /A one-line change is a changed\s+file/,
-      );
+      expect(renderPrompt(pass, none, { ...run, unread: ['a.ts'] })).toMatch(/A one-line change is a changed\s+file/);
     }
   });
 });
@@ -129,9 +105,7 @@ describe('carried-over files', () => {
     const prompt = renderPrompt('review', none, { ...run, carried });
     expect(prompt).toContain('Already reviewed: an earlier review of this PR read these files');
     expect(prompt).toContain('   - `src/a b.ts`, reviewed at abcdef0');
-    expect(prompt).toContain(
-      'read it\n   (`mcp__review__pr`, `earlierSummary`) and keep its notes',
-    );
+    expect(prompt).toContain('read it\n   (`mcp__review__pr`, `earlierSummary`) and keep its notes');
     expect(prompt).toContain('`git diff -M origin/main...HEAD -- <file>`). You needn');
   });
 
@@ -156,8 +130,7 @@ describe('followupTurns', () => {
     expect(followupTurns(20)).toBe(100);
     expect(followupTurns(40)).toBe(180);
     expect(followupTurns(166)).toBe(300);
-    for (let n = 1; n < 200; n++)
-      expect(followupTurns(n + 1)).toBeGreaterThanOrEqual(followupTurns(n));
+    for (let n = 1; n < 200; n++) expect(followupTurns(n + 1)).toBeGreaterThanOrEqual(followupTurns(n));
   });
 });
 
@@ -216,9 +189,7 @@ describe('main', () => {
     expect(prompt).toContain('   - `a.ts`, reviewed at 0123456');
     expect(prompt).not.toContain('`b.ts`');
     expect(maxTurns).toBe('');
-    expect(main('review', { ...env, PLAN: path.join(dir, 'none') }, root).prompt).not.toContain(
-      'Already reviewed',
-    );
+    expect(main('review', { ...env, PLAN: path.join(dir, 'none') }, root).prompt).not.toContain('Already reviewed');
   });
 
   it('defaults the base to main, and refuses a bad pass or a missing value', () => {

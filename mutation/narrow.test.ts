@@ -50,8 +50,7 @@ describe('narrow', () => {
       },
     };
     const scope = ['src/a.ts', 'src/b.ts:1-13'];
-    const ids = (out: ReturnType<typeof narrow>, file: string) =>
-      out.files?.[file].mutants?.map((m) => m.id);
+    const ids = (out: ReturnType<typeof narrow>, file: string) => out.files?.[file].mutants?.map((m) => m.id);
     const skips = narrow(swept, scope, '/repo', reads(thirteen), true);
     expect(ids(skips, 'src/a.ts')).toEqual(['6', '7']);
     expect(ids(skips, 'src/b.ts')).toEqual(['6', '7']);
@@ -72,9 +71,7 @@ describe('narrow', () => {
     const abs = {
       files: { '/repo/api/graphql.ts': { mutants: [] }, '/repo/src/x.ts': { mutants: [] } },
     };
-    expect(Object.keys(narrow(abs, ['api/graphql.ts'], '/repo').files ?? {})).toEqual([
-      '/repo/api/graphql.ts',
-    ]);
+    expect(Object.keys(narrow(abs, ['api/graphql.ts'], '/repo').files ?? {})).toEqual(['/repo/api/graphql.ts']);
   });
 
   it('keeps only the mutants lying wholly on a file’s named lines', () => {
@@ -97,29 +94,21 @@ describe('narrow', () => {
       },
     };
     const out = narrow(lined, ['src/a.ts:4-5', 'src/a.ts:9-12'], '/repo', reads(thirteen));
-    expect(out.files?.['src/a.ts'].mutants?.map((m) => m.id)).toEqual([
-      'first',
-      'last',
-      'second-range',
-    ]);
+    expect(out.files?.['src/a.ts'].mutants?.map((m) => m.id)).toEqual(['first', 'last', 'second-range']);
     expect(out.files?.['src/a.ts'].language).toBe('typescript');
   });
 
   it('copes with a report that has no files, or a file with no mutants', () => {
     expect(narrow({}, ['src/a.ts'], '/repo').files).toEqual({});
     expect(
-      narrow({ files: { 'src/a.ts': {} } }, ['src/a.ts'], '/repo', reads('x'), true).files?.[
-        'src/a.ts'
-      ].mutants,
+      narrow({ files: { 'src/a.ts': {} } }, ['src/a.ts'], '/repo', reads('x'), true).files?.['src/a.ts'].mutants,
     ).toEqual([]);
     expect(
-      narrow({ files: { 'src/a.ts': { source: 'x' } } }, ['src/a.ts:1-2'], '/repo', reads('x'))
-        .files?.['src/a.ts'].mutants,
+      narrow({ files: { 'src/a.ts': { source: 'x' } } }, ['src/a.ts:1-2'], '/repo', reads('x')).files?.['src/a.ts']
+        .mutants,
     ).toEqual([]);
     expect(
-      narrow({ files: { 'src/a.ts': {} } }, ['src/a.ts:1-2'], '/repo', reads('x')).files?.[
-        'src/a.ts'
-      ].mutants,
+      narrow({ files: { 'src/a.ts': {} } }, ['src/a.ts:1-2'], '/repo', reads('x')).files?.['src/a.ts'].mutants,
     ).toEqual([]);
   });
 
@@ -154,9 +143,7 @@ describe('narrow', () => {
 
   it('drops a mutant the diff slides down past an insertion that repeats the start', () => {
     const slid = { files: { 'src/a.ts': { source: 'x\ny', mutants: [at('x', 1)] } } };
-    expect(
-      narrow(slid, ['src/a.ts:1-2'], '/repo', reads('x\nx\ny')).files?.['src/a.ts'].mutants,
-    ).toEqual([]);
+    expect(narrow(slid, ['src/a.ts:1-2'], '/repo', reads('x\nx\ny')).files?.['src/a.ts'].mutants).toEqual([]);
   });
 
   it('keeps an in-range mutant above the first change, whatever the line endings', () => {
@@ -171,19 +158,11 @@ describe('narrow', () => {
       files: { 'src/a.ts': { source, mutants: [at('1', 1)] } },
     });
     const read = vi.fn(reads('x'));
-    expect(
-      narrow(one(undefined), ['src/a.ts:1-1'], '/r', read).files?.['src/a.ts'].mutants,
-    ).toEqual([]);
+    expect(narrow(one(undefined), ['src/a.ts:1-1'], '/r', read).files?.['src/a.ts'].mutants).toEqual([]);
     expect(read).not.toHaveBeenCalled();
-    expect(narrow(one(42), ['src/a.ts:1-1'], '/r', reads('x')).files?.['src/a.ts'].mutants).toEqual(
-      [],
-    );
-    expect(
-      narrow(one('x'), ['src/a.ts:1-1'], '/r', reads(null)).files?.['src/a.ts'].mutants,
-    ).toEqual([]);
-    expect(
-      narrow(one('x'), ['src/a.ts:1-1'], '/r', reads('x')).files?.['src/a.ts'].mutants,
-    ).toHaveLength(1);
+    expect(narrow(one(42), ['src/a.ts:1-1'], '/r', reads('x')).files?.['src/a.ts'].mutants).toEqual([]);
+    expect(narrow(one('x'), ['src/a.ts:1-1'], '/r', reads(null)).files?.['src/a.ts'].mutants).toEqual([]);
+    expect(narrow(one('x'), ['src/a.ts:1-1'], '/r', reads('x')).files?.['src/a.ts'].mutants).toHaveLength(1);
   });
 
   it('keeps no mutant whose location lacks its lines', () => {
@@ -195,9 +174,7 @@ describe('narrow', () => {
         },
       },
     };
-    expect(narrow(partial, ['src/a.ts:1-1'], '/r', reads('x')).files?.['src/a.ts'].mutants).toEqual(
-      [],
-    );
+    expect(narrow(partial, ['src/a.ts:1-1'], '/r', reads('x')).files?.['src/a.ts'].mutants).toEqual([]);
   });
 
   it('reads the file now from the app checkout by default', () => {
@@ -244,9 +221,7 @@ describe('narrowFile', () => {
     expect(Object.keys(narrowed.files)).toEqual(['src/a.ts', 'src/b.ts']);
     expect(narrowed.files['src/a.ts'].mutants.map((m: { id: string }) => m.id)).toEqual(['1']);
     expect(narrowed.testFiles).toEqual(report.testFiles);
-    expect(log).toHaveBeenCalledWith(
-      "Kept 2 of 3 file(s) from the incremental file for this run's scope.",
-    );
+    expect(log).toHaveBeenCalledWith("Kept 2 of 3 file(s) from the incremental file for this run's scope.");
   });
 
   it('leaves a missing file missing', () => {
@@ -271,9 +246,7 @@ describe('narrowFile', () => {
     writeFileSync(file, '{}');
     const log = vi.fn();
     narrowFile(file, ['a.ts'], '/repo', log);
-    expect(log).toHaveBeenCalledWith(
-      "Kept 0 of 0 file(s) from the incremental file for this run's scope.",
-    );
+    expect(log).toHaveBeenCalledWith("Kept 0 of 0 file(s) from the incremental file for this run's scope.");
   });
 });
 
@@ -309,9 +282,7 @@ describe('main', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     const swept = { files: { 'src/b.ts': { mutants: [statics[0], statics[1]] } } };
     const ids = (file: string) =>
-      JSON.parse(readFileSync(file, 'utf8')).files['src/b.ts'].mutants.map(
-        (m: { id: string }) => m.id,
-      );
+      JSON.parse(readFileSync(file, 'utf8')).files['src/b.ts'].mutants.map((m: { id: string }) => m.id);
     const skips = app({ mutate: ['src/**'], ignoreStatic: true }, swept);
     expect(main([skips.file, 'src/b.ts'], skips.cwd)).toBe(0);
     expect(ids(skips.file)).toEqual(['6']);
@@ -332,10 +303,7 @@ describe('as a script', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     // argv[0] names no file: read as the incremental file, as a run that
     // took argv whole would, it would be narrowed instead of refused.
-    process.argv = [
-      path.join(scratch(), 'missing.json'),
-      fileURLToPath(new URL('./narrow.ts', import.meta.url)),
-    ];
+    process.argv = [path.join(scratch(), 'missing.json'), fileURLToPath(new URL('./narrow.ts', import.meta.url))];
     try {
       vi.resetModules();
       await import('./narrow.ts');

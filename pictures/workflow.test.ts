@@ -70,9 +70,7 @@ describe('pictures.yml', () => {
 
   it("takes pr-gif's attach group for the host, for the whole run, never cancelling", () => {
     const attachGroup = gifAttach.doc.jobs.attach.concurrency?.group;
-    expect(attachGroup).toBe(
-      'pr-gif-attach-${{ github.repository }}-${{ needs.check.outputs.pr }}',
-    );
+    expect(attachGroup).toBe('pr-gif-attach-${{ github.repository }}-${{ needs.check.outputs.pr }}');
     expect(workflow.doc.concurrency).toEqual({
       group: `pr-gif-attach-\${{ github.repository }}-${HOST}`,
       'cancel-in-progress': false,
@@ -83,9 +81,7 @@ describe('pictures.yml', () => {
   it('gives the token to Attach alone, and checks nothing out anywhere', () => {
     expect(Object.keys(jobs)).toEqual(['files', 'attach']);
     expect(JSON.stringify(jobs.files)).not.toContain('secrets.');
-    expect(jobs.attach.steps).toEqual([
-      expect.objectContaining({ uses: 'jbhirsh/ci/pictures/attach@main' }),
-    ]);
+    expect(jobs.attach.steps).toEqual([expect.objectContaining({ uses: 'jbhirsh/ci/pictures/attach@main' })]);
     expect(jobs.attach.steps[0].with?.token).toBe('${{ secrets.BOT_PR_TOKEN }}');
     expect(workflow.text.match(/secrets\./g)).toHaveLength(1);
     expect(workflow.text).not.toContain('actions/checkout');
@@ -99,9 +95,7 @@ describe('pictures.yml', () => {
   });
 
   it("attaches this run's artifact, the one Files uploads", () => {
-    expect(jobs.files.steps).toEqual([
-      expect.objectContaining({ uses: 'jbhirsh/ci/pictures/from-branch@main' }),
-    ]);
+    expect(jobs.files.steps).toEqual([expect.objectContaining({ uses: 'jbhirsh/ci/pictures/from-branch@main' })]);
     expect(jobs.attach.steps[0].with).toMatchObject({
       'run-id': '${{ github.run_id }}',
       artifact: ARTIFACT,

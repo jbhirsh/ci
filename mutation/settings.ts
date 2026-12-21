@@ -97,19 +97,14 @@ export function defaults(): Settings {
   };
 }
 
-const isStrings = (value: unknown) =>
-  Array.isArray(value) && value.every((v) => typeof v === 'string');
+const isStrings = (value: unknown) => Array.isArray(value) && value.every((v) => typeof v === 'string');
 const isPositive = (value: unknown) => Number.isInteger(value) && Number(value) > 0;
 
 /**
  * Checks one section's keys against the defaults' types, returning the merged
  * section. Throws naming the key on anything unknown or mistyped.
  */
-function merge<T extends Record<string, unknown>>(
-  given: Record<string, unknown>,
-  base: T,
-  where: string,
-): T {
+function merge<T extends Record<string, unknown>>(given: Record<string, unknown>, base: T, where: string): T {
   const out: Record<string, unknown> = { ...base };
   for (const [key, value] of Object.entries(given)) {
     const name = `${where}${key}`;
@@ -172,10 +167,7 @@ export type StrykerConfig = {
  * A Stryker config's text, checked for what the scripts read: a `mutate`
  * list of globs, and the thresholds and reporters when present.
  */
-export function parseStrykerConfig(
-  text: string | null,
-  name = 'stryker.config.json',
-): StrykerConfig {
+export function parseStrykerConfig(text: string | null, name = 'stryker.config.json'): StrykerConfig {
   if (text === null) throw new Error(`${name} not found`);
   let raw: unknown;
   try {
@@ -199,10 +191,7 @@ export function parseStrykerConfig(
  * The app's Stryker config.
  */
 export function readStrykerConfig(settings: Settings, root: string = appRoot()) {
-  return parseStrykerConfig(
-    readText(path.join(root, settings.strykerConfig)),
-    settings.strykerConfig,
-  );
+  return parseStrykerConfig(readText(path.join(root, settings.strykerConfig)), settings.strykerConfig);
 }
 
 /**

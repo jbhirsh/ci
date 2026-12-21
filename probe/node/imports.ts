@@ -84,8 +84,7 @@ export interface ImportTable {
 /** The samples that never belong to a module. */
 const UNOWNED = new Set(['(garbage collector)', '(program)', '(idle)']);
 
-const isObject = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v);
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 /**
@@ -145,10 +144,7 @@ export function parseLog(value: unknown): LoadLog | null {
   if (!isObject(value) || !finite(value.before) || !finite(value.after)) return null;
   const events = Array.isArray(value.events)
     ? value.events.flatMap((e): HookEvent[] =>
-        isObject(e) &&
-        finite(e.t) &&
-        (e.kind === 'resolve' || e.kind === 'load') &&
-        typeof e.url === 'string'
+        isObject(e) && finite(e.t) && (e.kind === 'resolve' || e.kind === 'load') && typeof e.url === 'string'
           ? [{ t: e.t, kind: e.kind, url: e.url }]
           : [],
       )
@@ -192,11 +188,7 @@ export function groupOf(file: string, root: string): string {
  * `null` is the samples no module owns. `own` says whether a file is the
  * driver's own, skipped as a frame.
  */
-export function ownSamples(
-  profile: Profile,
-  log: LoadLog,
-  own: (file: string) => boolean,
-): Map<string | null, number> {
+export function ownSamples(profile: Profile, log: LoadLog, own: (file: string) => boolean): Map<string | null, number> {
   const byId = new Map(profile.nodes.map((n) => [n.id, n]));
   const events = log.events
     .filter((e) => {
@@ -238,17 +230,12 @@ export function ownSamples(
   let current: string | null = null;
   for (let i = 0; i < profile.samples.length; i++) {
     t += profile.timeDeltas[i];
-    const end = Math.min(
-      i + 1 < profile.samples.length ? t + profile.timeDeltas[i + 1] : profile.endTime,
-      log.after,
-    );
+    const end = Math.min(i + 1 < profile.samples.length ? t + profile.timeDeltas[i + 1] : profile.endTime, log.after);
     if (t < log.before || t >= log.after) continue;
     while (next < events.length && events[next].t <= t) current = fileOf(events[next++].url);
     const leaf = byId.get(profile.samples[i]);
     const owner =
-      leaf && UNOWNED.has(leaf.functionName) && leaf.url === ''
-        ? null
-        : (fromFrames(profile.samples[i]) ?? current);
+      leaf && UNOWNED.has(leaf.functionName) && leaf.url === '' ? null : (fromFrames(profile.samples[i]) ?? current);
     owners.set(owner, (owners.get(owner) ?? 0) + Math.max(0, end - t));
   }
   return owners;

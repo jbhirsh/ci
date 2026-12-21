@@ -34,12 +34,8 @@ describe('buttonsBeside', () => {
   });
 
   it('leaves out controls of one group, which sameSize judges, and judges ones in different groups', () => {
-    expect(buttons(ctl('a', 0, { group: 'g' }), ctl('b', 70, { group: 'g' }, 100, 60, 44))).toEqual(
-      [],
-    );
-    expect(
-      buttons(ctl('a', 0, { group: 'g' }), ctl('b', 70, { group: 'h' }, 100, 60, 44)),
-    ).toHaveLength(1);
+    expect(buttons(ctl('a', 0, { group: 'g' }), ctl('b', 70, { group: 'g' }, 100, 60, 44))).toEqual([]);
+    expect(buttons(ctl('a', 0, { group: 'g' }), ctl('b', 70, { group: 'h' }, 100, 60, 44))).toHaveLength(1);
     expect(buttons(ctl('a', 0), ctl('b', 70, { group: 'h' }, 100, 60, 44))).toHaveLength(1);
   });
 
@@ -61,16 +57,10 @@ describe('buttonsBeside', () => {
     });
     expect(buttons(card, ctl('handle', 310, {}, 112, 44, 44), picture)).toEqual([]);
     expect(
-      buttons(
-        ctl('handle', 0, {}, 112, 44, 44),
-        { ...card, box: { x: 54, y: 100, w: 300, h: 69 } },
-        picture,
-      ),
+      buttons(ctl('handle', 0, {}, 112, 44, 44), { ...card, box: { x: 54, y: 100, w: 300, h: 69 } }, picture),
     ).toEqual([]);
     // two lines of words make a card too; one line is a button's own label
-    expect(
-      buttons(card, ctl('handle', 310, {}, 112, 44, 44), line('a', 105), line('b', 130)),
-    ).toEqual([]);
+    expect(buttons(card, ctl('handle', 310, {}, 112, 44, 44), line('a', 105), line('b', 130))).toEqual([]);
     expect(buttons(card, ctl('handle', 310, {}, 112, 44, 44), line('a', 105))).toHaveLength(1);
     // a card that holds nothing measured is held to its neighbour like any button
     expect(buttons(card, ctl('handle', 310, {}, 112, 44, 44))).toHaveLength(1);
@@ -92,9 +82,7 @@ describe('buttonsBeside', () => {
     expect(buttons(card, handle, inside('text'), inside('icon'))).toHaveLength(1);
     expect(buttons(card, handle, inside('text'), inside('text', 'handle'))).toHaveLength(1);
     // words held by nothing are no card's
-    expect(
-      buttons(card, handle, { ...inside('text'), container: undefined }, inside('text')),
-    ).toHaveLength(1);
+    expect(buttons(card, handle, { ...inside('text'), container: undefined }, inside('text'))).toHaveLength(1);
   });
 
   it('only compares neighbours with 0 to 24px between them, side by side in one row', () => {
@@ -118,9 +106,7 @@ describe('buttonsBeside', () => {
     const mixed = buttons(ctl('a', 0), ctl('b', 70, { font: undefined }, 100, 60, 44));
     expect(mixed.map((x) => x.rule)).toEqual(['same-size']);
     expect(buttons(ctl('a', 0), ctl('b', 70, { font: undefined }))).toEqual([]);
-    expect(
-      buttons(ctl('a', 0, { font: undefined }), ctl('b', 70, { font: undefined }, 100, 60, 44)),
-    ).toHaveLength(1);
+    expect(buttons(ctl('a', 0, { font: undefined }), ctl('b', 70, { font: undefined }, 100, 60, 44))).toHaveLength(1);
   });
 
   it('names text of another size, by more than half a pixel, and weight apart by 100 or more', () => {
@@ -129,23 +115,16 @@ describe('buttonsBeside', () => {
     expect(f).toHaveLength(1);
     expect(f[0].title).toBe('b has slightly bigger text than a beside it');
     expect(f[0].measured).toBe('text 15px against 14px');
-    expect(buttons(ctl('a', 0), ctl('b', 70, { font: font(13) }))[0].title).toContain(
-      'smaller text',
-    );
+    expect(buttons(ctl('a', 0), ctl('b', 70, { font: font(13) }))[0].title).toContain('smaller text');
     expect(buttons(ctl('a', 0), ctl('b', 70, { font: font(14, 499) }))).toEqual([]);
-    const bold = buttons(
-      ctl('a', 0),
-      ctl('b', 70, { font: font(14, 400) }),
-      ctl('c', 140, { font: font(14, 500) }),
-    );
+    const bold = buttons(ctl('a', 0), ctl('b', 70, { font: font(14, 400) }), ctl('c', 140, { font: font(14, 500) }));
     expect(bold.map((x) => x.title)).toEqual(['c is bolder than b beside it']);
-    expect(
-      buttons(ctl('a', 0, { font: font(14, 600) }), ctl('b', 70, { font: font(14, 400) }))[0].title,
-    ).toBe('b is lighter than a beside it');
-    expect(
-      buttons(ctl('a', 0, { font: font(14, 600) }), ctl('b', 70, { font: font(14, 400) }))[0]
-        .measured,
-    ).toBe('weight 400 against 600');
+    expect(buttons(ctl('a', 0, { font: font(14, 600) }), ctl('b', 70, { font: font(14, 400) }))[0].title).toBe(
+      'b is lighter than a beside it',
+    );
+    expect(buttons(ctl('a', 0, { font: font(14, 600) }), ctl('b', 70, { font: font(14, 400) }))[0].measured).toBe(
+      'weight 400 against 600',
+    );
     // the chosen one of a set (the page's tab) may be bolder than the rest, or lighter; two chosen ones may not differ
     expect(buttons(ctl('a', 0, { font: font(14, 600), current: true }), ctl('b', 70))).toEqual([]);
     expect(buttons(ctl('a', 0), ctl('b', 70, { font: font(14, 600), current: true }))).toEqual([]);
@@ -190,9 +169,7 @@ describe('betweenNeighbours: an icon between two things', () => {
     expect(f[0]).toMatchObject({ rule: 'between-neighbours', item: 'i', other: 'R' });
     expect(f[0].title).toMatch(/^i is not centred between L and R: .*nearer the right one$/);
     expect(f[0].measured).toBe('12px from L, 8px from R (limit 1px)');
-    expect(between(word('L', 0), icon('i', 48), word('R', 80))[0].title).toContain(
-      'nearer the left one',
-    );
+    expect(between(word('L', 0), icon('i', 48), word('R', 80))[0].title).toContain('nearer the left one');
   });
 
   it('needs a neighbour on each side, within 48px, in the same container, that is not a control or a box', () => {
@@ -200,24 +177,14 @@ describe('betweenNeighbours: an icon between two things', () => {
     expect(between(word('L', 0), icon('i', 52))).toEqual([]);
     expect(between(word('L', 0), icon('i', 52), word('R', 80, 40, { container: 'd' }))).toEqual([]);
     expect(between(word('L', 0, 40, { container: 'd' }), icon('i', 52), word('R', 80))).toEqual([]);
-    expect(between(word('L', 0, 40, { kind: 'control' }), icon('i', 52), word('R', 80))).toEqual(
-      [],
-    );
-    expect(between(word('L', 0), icon('i', 52), word('R', 80, 40, { kind: 'control' }))).toEqual(
-      [],
-    );
+    expect(between(word('L', 0, 40, { kind: 'control' }), icon('i', 52), word('R', 80))).toEqual([]);
+    expect(between(word('L', 0), icon('i', 52), word('R', 80, 40, { kind: 'control' }))).toEqual([]);
     expect(between(word('L', 0, 40, { kind: 'box' }), icon('i', 52), word('R', 80))).toEqual([]);
     // 48px away is still a neighbour; 49 is not
-    expect(
-      between(word('L', 0, 40), icon('i', 40 + 48 - 10), word('R', 40 + 48 + 10 + 38, 40)),
-    ).toHaveLength(0);
+    expect(between(word('L', 0, 40), icon('i', 40 + 48 - 10), word('R', 40 + 48 + 10 + 38, 40))).toHaveLength(0);
     expect(between(word('L', 0, 40), icon('i', 88), word('R', 88 + 20 + 48, 40))).toEqual([]);
     expect(
-      between(
-        word('L', 0, 40),
-        icon('i', 88),
-        word('R', 88 + 20 + 48, 40, { box: { x: 156, y: 100, w: 40, h: 20 } }),
-      ),
+      between(word('L', 0, 40), icon('i', 88), word('R', 88 + 20 + 48, 40, { box: { x: 156, y: 100, w: 40, h: 20 } })),
     ).toEqual([]);
     const far = between(word('L', 0, 40), icon('i', 88), word('R', 88 + 20 + 49, 40));
     expect(far).toEqual([]);
@@ -225,8 +192,7 @@ describe('betweenNeighbours: an icon between two things', () => {
 
   it('skips an icon that belongs to a group of three or more, and only looks at icons', () => {
     const g = (id: string, x: number) => icon(id, x, { group: 'g' });
-    const centring = (...items: Item[]) =>
-      between(...items).filter((f) => f.title.includes('is not centred'));
+    const centring = (...items: Item[]) => between(...items).filter((f) => f.title.includes('is not centred'));
     expect(centring(word('L', 0), g('i', 52), word('R', 80), g('j', 200), g('k', 300))).toEqual([]);
     expect(centring(word('L', 0), g('i', 52), word('R', 80), g('j', 200))).toHaveLength(1);
     expect(between(word('L', 0), word('i', 52, 20), word('R', 80))).toEqual([]);
@@ -234,20 +200,10 @@ describe('betweenNeighbours: an icon between two things', () => {
 
   it('only counts things beside it in its own row, to the half pixel', () => {
     // a word whose row does not overlap the icon's is not beside it
-    expect(
-      between(
-        word('L', 0, 40, { box: { x: 0, y: 120, w: 40, h: 20 } }),
-        icon('i', 52),
-        word('R', 80),
-      ),
-    ).toEqual([]);
-    expect(
-      between(
-        word('L', 0, 40, { box: { x: 0, y: 80, w: 40, h: 20 } }),
-        icon('i', 52),
-        word('R', 80),
-      ),
-    ).toEqual([]);
+    expect(between(word('L', 0, 40, { box: { x: 0, y: 120, w: 40, h: 20 } }), icon('i', 52), word('R', 80))).toEqual(
+      [],
+    );
+    expect(between(word('L', 0, 40, { box: { x: 0, y: 80, w: 40, h: 20 } }), icon('i', 52), word('R', 80))).toEqual([]);
     expect(between(word('L', 0, 0), icon('i', 52), word('R', 80))).toEqual([]);
     // a word that overlaps the icon by half a pixel or less is still on its left
     expect(between(word('L', 0, 52.5), icon('i', 52), word('R', 80))).toHaveLength(1);
@@ -257,13 +213,7 @@ describe('betweenNeighbours: an icon between two things', () => {
   });
 
   it('picks the nearest word on each side', () => {
-    const f = between(
-      word('far', 0, 10),
-      word('L', 20, 20),
-      icon('i', 52),
-      word('R', 80),
-      word('far2', 200, 10),
-    );
+    const f = between(word('far', 0, 10), word('L', 20, 20), icon('i', 52), word('R', 80), word('far2', 200, 10));
     expect(f[0].title).toContain('between L and R');
   });
 });
@@ -303,9 +253,7 @@ describe('betweenNeighbours: the gaps in a row of alike items', () => {
     expect(f[0].measured).toBe('gap 20px, the rest 8px (limit 1px)');
     expect(between(chip('a', 0), chip('b', 48), chip('c', 96), chip('d', 144.9))).toEqual([]);
     expect(between(chip('a', 0), chip('b', 48), chip('c', 96), chip('d', 145.5))).toHaveLength(1);
-    expect(between(chip('a', 0), chip('b', 48), chip('c', 96), chip('d', 140))[0].title).toContain(
-      'smaller',
-    );
+    expect(between(chip('a', 0), chip('b', 48), chip('c', 96), chip('d', 140))[0].title).toContain('smaller');
   });
 
   it('needs three items, and two gaps, in one section, with chips in a row told by their top', () => {
@@ -315,9 +263,7 @@ describe('betweenNeighbours: the gaps in a row of alike items', () => {
     // two chips in one row and one in another make a single gap
     expect(between(chip('a', 0), chip('b', 48), chip('c', 0, 140))).toEqual([]);
     // rows are told by their rounded top
-    expect(
-      between(chip('a', 0, 100.4), chip('b', 48, 100), chip('c', 96, 99.6), chip('d', 156, 100)),
-    ).toHaveLength(1);
+    expect(between(chip('a', 0, 100.4), chip('b', 48, 100), chip('c', 96, 99.6), chip('d', 156, 100))).toHaveLength(1);
     // an unsorted row is sorted by its left edge
     expect(between(chip('d', 156), chip('b', 48), chip('c', 96), chip('a', 0))).toHaveLength(1);
   });
@@ -339,17 +285,8 @@ describe('betweenNeighbours: the gaps in a row of alike items', () => {
       chip('s4', 156, 100, { stack: 'y' }),
     ];
     expect(between(...s)).toEqual([]);
-    expect(
-      between(chip('a', 0), chip('b', 48), chip('c', 96), chip('d', 156, 100, { kind: 'box' })),
-    ).toEqual([]);
-    expect(
-      between(
-        chip('a', 0),
-        chip('b', 48),
-        chip('c', 96),
-        chip('d', 156, 100, { group: undefined }),
-      ),
-    ).toEqual([]);
+    expect(between(chip('a', 0), chip('b', 48), chip('c', 96), chip('d', 156, 100, { kind: 'box' }))).toEqual([]);
+    expect(between(chip('a', 0), chip('b', 48), chip('c', 96), chip('d', 156, 100, { group: undefined }))).toEqual([]);
   });
 
   it('puts controls of one size in a section, even with no group', () => {

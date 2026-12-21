@@ -34,10 +34,7 @@ function shots(keys: string[], handwritten: string[] = []): string {
 
 const root = mkdtempSync(path.join(tmpdir(), 'cov-root-'));
 mkdirSync(path.join(root, '.github'));
-writeFileSync(
-  path.join(root, '.github/ci.json'),
-  JSON.stringify({ gif: { scenarios: 'scripts/gif-scenarios' } }),
-);
+writeFileSync(path.join(root, '.github/ci.json'), JSON.stringify({ gif: { scenarios: 'scripts/gif-scenarios' } }));
 
 const b64 = (s: string) => ({ content: Buffer.from(s).toString('base64'), encoding: 'base64' });
 
@@ -84,9 +81,7 @@ function input(
 
 describe('prCoverage', () => {
   it('asks nothing of a PR that adds nothing', () => {
-    expect(
-      prCoverage(input({ mine: shots(['/', '/a']), before: shots(['/', '/a']) })),
-    ).toBeUndefined();
+    expect(prCoverage(input({ mine: shots(['/', '/a']), before: shots(['/', '/a']) }))).toBeUndefined();
   });
 
   it('asks nothing when main has no coverage data to compare with', () => {
@@ -118,12 +113,8 @@ describe('prCoverage', () => {
     const mine = shots(['/'], ['old', 'fresh']);
     const exceptions = { head: { exceptions: { '/x': 'why' } }, base: { exceptions: {} } };
     const held = prCoverage(input({ mine, before: base, exceptions }));
-    expect(held?.blocked).toBe(
-      '2 new exceptions: add the "New exceptions approved" box to the Checklist',
-    );
-    const open = prCoverage(
-      input({ mine, before: base, exceptions, body: '- [ ] **You:** New exceptions approved' }),
-    );
+    expect(held?.blocked).toBe('2 new exceptions: add the "New exceptions approved" box to the Checklist');
+    const open = prCoverage(input({ mine, before: base, exceptions, body: '- [ ] **You:** New exceptions approved' }));
     expect(open?.blocked).toContain('tick "New exceptions approved"');
     const ticked = prCoverage(
       input({ mine, before: base, exceptions, body: '- [x] **You:** New exceptions approved' }),

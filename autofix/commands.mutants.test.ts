@@ -13,8 +13,7 @@ const facts: AppFacts = {
 describe('appFacts, make targets', () => {
   it('reads a target at the start of a line, with spaces before its colon, and not one in a recipe', () => {
     const root = testApp({
-      Makefile:
-        'check:\n\t@echo note: hi\nspaced : dep\n  indented: x\nassigned := 1\nname.v-2_x:\n',
+      Makefile: 'check:\n\t@echo note: hi\nspaced : dep\n  indented: x\nassigned := 1\nname.v-2_x:\n',
     });
     expect([...appFacts(root).makeTargets].sort()).toEqual(['check', 'name.v-2_x', 'spaced']);
   });
@@ -26,9 +25,7 @@ describe('commandProblem, the words of a command', () => {
     expect(commandProblem('\tnpm\trun\tlint', facts)).toBeNull();
     expect(commandProblem('npm  run  nope', facts)).toBe('package.json has no "nope" script');
     expect(commandProblem('  make  check', facts)).toBeNull();
-    expect(commandProblem('', facts)).toBe(
-      '"" isn\'t a command autofix knows (npm, npx, make, git, test)',
-    );
+    expect(commandProblem('', facts)).toBe('"" isn\'t a command autofix knows (npm, npx, make, git, test)');
   });
 
   it('knows npm run-script as npm run', () => {
@@ -39,15 +36,9 @@ describe('commandProblem, the words of a command', () => {
   it('takes a versioned npx package only whole, from a scope or not', () => {
     expect(commandProblem('npx foo@1.2', facts)).toBeNull();
     expect(commandProblem('npx @s/foo@1.2', facts)).toBeNull();
-    expect(commandProblem('npx x/foo@1', facts)).toBe(
-      'no package in the lockfile installs "x/foo@1" for npx',
-    );
-    expect(commandProblem('npx @s/x/foo@1', facts)).toBe(
-      'no package in the lockfile installs "@s/x/foo@1" for npx',
-    );
-    expect(commandProblem('npx foo@', facts)).toBe(
-      'no package in the lockfile installs "foo@" for npx',
-    );
+    expect(commandProblem('npx x/foo@1', facts)).toBe('no package in the lockfile installs "x/foo@1" for npx');
+    expect(commandProblem('npx @s/x/foo@1', facts)).toBe('no package in the lockfile installs "@s/x/foo@1" for npx');
+    expect(commandProblem('npx foo@', facts)).toBe('no package in the lockfile installs "foo@" for npx');
   });
 });
 

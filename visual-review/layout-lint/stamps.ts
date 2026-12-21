@@ -10,12 +10,10 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 
 /** Where the stamps are kept (LAYOUT_LINT_STAMPS, for tests, else under the home folder). */
-export const stampDir = (): string =>
-  process.env.LAYOUT_LINT_STAMPS ?? path.join(homedir(), '.layout-lint', 'stamps');
+export const stampDir = (): string => process.env.LAYOUT_LINT_STAMPS ?? path.join(homedir(), '.layout-lint', 'stamps');
 
 /** A page's fingerprint: a hash of its bytes. */
-export const hashOf = (page: string | Buffer): string =>
-  createHash('sha256').update(page).digest('hex').slice(0, 16);
+export const hashOf = (page: string | Buffer): string => createHash('sha256').update(page).digest('hex').slice(0, 16);
 
 /** Records that the page with this fingerprint was linted, and whether it came out clean. */
 export function recordStamp(hash: string, clean: boolean): void {

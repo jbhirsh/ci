@@ -1,11 +1,4 @@
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  writeFileSync,
-} from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,12 +25,9 @@ describe('settings', () => {
     expect(settings({ paths: ['src', 'index.ts'] })).toEqual({ paths: ['src', 'index.ts'] });
   });
 
-  it.each([['src'], [['']], [[3]], [['/etc']], [['../x']], [['a/../../b']]])(
-    'refuses %j',
-    (paths) => {
-      expect(() => settings({ paths })).toThrow(/semgrep\.paths/);
-    },
-  );
+  it.each([['src'], [['']], [[3]], [['/etc']], [['../x']], [['a/../../b']]])('refuses %j', (paths) => {
+    expect(() => settings({ paths })).toThrow(/semgrep\.paths/);
+  });
 });
 
 describe('semgrepArgs', () => {
@@ -84,9 +74,7 @@ describe('missingPaths', () => {
 
 describe('selftest', () => {
   it('prints the command for good settings', () => {
-    expect(selftest(app({ paths: ['src'] }))[0]).toMatch(
-      /^semgrep: would run semgrep scan .* src$/,
-    );
+    expect(selftest(app({ paths: ['src'] }))[0]).toMatch(/^semgrep: would run semgrep scan .* src$/);
   });
 
   it('fails on a path that is not there', () => {
@@ -150,9 +138,7 @@ describe('main', () => {
       GITHUB_SHA: 'abcdef1234567',
     };
     const json = {
-      results: [
-        { check_id: 'rule.x', path: 'src/a.ts', start: { line: 3 }, extra: { message: 'm' } },
-      ],
+      results: [{ check_id: 'rule.x', path: 'src/a.ts', start: { line: 3 }, extra: { message: 'm' } }],
       errors: [],
     };
     const run = (_c: string, args: string[]) => {
@@ -207,10 +193,7 @@ describe('scan.ts, run in this process', () => {
   function fakeSemgrep(code: number) {
     const bin = mkdtempSync(path.join(tmpdir(), 'bin-'));
     const log = path.join(bin, 'calls.log');
-    writeFileSync(
-      path.join(bin, 'semgrep'),
-      `#!/bin/sh\necho "$PWD $@" >> '${log}'\nexit ${code}\n`,
-    );
+    writeFileSync(path.join(bin, 'semgrep'), `#!/bin/sh\necho "$PWD $@" >> '${log}'\nexit ${code}\n`);
     chmodSync(path.join(bin, 'semgrep'), 0o755);
     return { bin, log };
   }
@@ -226,8 +209,6 @@ describe('scan.ts, run in this process', () => {
 
   it('fails for a semgrep that is not there, rather than passing for want of one', async () => {
     const empty = mkdtempSync(path.join(tmpdir(), 'bin-'));
-    await expect(runAsScript(script, [], { PATH: empty, APP_ROOT: app({}) })).rejects.toThrow(
-      /ENOENT/,
-    );
+    await expect(runAsScript(script, [], { PATH: empty, APP_ROOT: app({}) })).rejects.toThrow(/ENOENT/);
   });
 });

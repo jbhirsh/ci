@@ -144,13 +144,9 @@ export function readEntries(settings: Record<string, unknown>): {
   for (const text of value) {
     const at = text.indexOf(': ');
     if (at <= 0) {
-      malformed.push(
-        `"${text}" has no "<glob>: <reason>" shape: write the glob, ": ", then why it isn't measured.`,
-      );
+      malformed.push(`"${text}" has no "<glob>: <reason>" shape: write the glob, ": ", then why it isn't measured.`);
     } else if (!isReason(text.slice(at + 2))) {
-      malformed.push(
-        `"${text}" gives too short a reason: say in a few words why it isn't measured.`,
-      );
+      malformed.push(`"${text}" gives too short a reason: say in a few words why it isn't measured.`);
     } else {
       entries.push({ glob: text.slice(0, at), text });
     }

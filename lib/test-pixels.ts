@@ -23,8 +23,7 @@ export const fakePixels: Pixels = {
     const { w, h, px } = JSON.parse(png.toString());
     return { width: w, height: h, data: Uint8Array.from(px) };
   },
-  write: (image) =>
-    Buffer.from(JSON.stringify({ w: image.width, h: image.height, px: [...image.data] })),
+  write: (image) => Buffer.from(JSON.stringify({ w: image.width, h: image.height, px: [...image.data] })),
   match: (a, b, out) =>
     a.reduce((n, v, i) => {
       if (v === b[i]) return n;

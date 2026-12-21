@@ -1,11 +1,4 @@
-import {
-  chmodSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  truncateSync,
-  writeFileSync,
-} from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -66,9 +59,11 @@ describe('parseInputs', () => {
       afterOnly: false,
       automatic: false,
     });
-    expect(
-      parseInputs({ PR: '7', AUTOMATIC: 'true', HEAD_SHA: 'a'.repeat(40), AFTER_RUN: '99' }),
-    ).toMatchObject({ automatic: true, head: 'a'.repeat(40), afterRun: '99' });
+    expect(parseInputs({ PR: '7', AUTOMATIC: 'true', HEAD_SHA: 'a'.repeat(40), AFTER_RUN: '99' })).toMatchObject({
+      automatic: true,
+      head: 'a'.repeat(40),
+      afterRun: '99',
+    });
   });
 
   it.each([
@@ -106,9 +101,7 @@ describe('recordRuns', () => {
       ['b.ts', '--side-by-side'],
     ]);
     expect(recordRuns('web', { ...inputs, afterOnly: true })[0]).toEqual(['a.ts', '--after-only']);
-    expect(() => recordRuns('web', { ...inputs, scenarios: [] })).toThrow(
-      'name the scenario files to record',
-    );
+    expect(() => recordRuns('web', { ...inputs, scenarios: [] })).toThrow('name the scenario files to record');
   });
 
   it('runs videos.ts once for an app whose CI records videos, leaving its GIFs in pr-gif', () => {
@@ -117,9 +110,7 @@ describe('recordRuns', () => {
     expect(recordRuns('ci-videos', { ...none, sideBySide: true })).toEqual([
       ['7', '--out', 'pr-gif', '--side-by-side'],
     ]);
-    expect(recordRuns('ci-videos', { ...none, afterOnly: true })).toEqual([
-      ['7', '--out', 'pr-gif', '--no-before'],
-    ]);
+    expect(recordRuns('ci-videos', { ...none, afterOnly: true })).toEqual([['7', '--out', 'pr-gif', '--no-before']]);
     expect(() => recordRuns('ci-videos', inputs)).toThrow('leave scenarios empty');
   });
 
@@ -134,12 +125,8 @@ describe('recordRuns', () => {
     expect(recordRuns('ci-videos', sift)).toEqual([
       ['7', '--out', 'pr-gif', '--after-run', '55', '--head', head, '--only', 'swipe,sheet'],
     ]);
-    expect(() => recordRuns('ci-videos', { ...sift, afterRun: undefined })).toThrow(
-      'needs HEAD_SHA and AFTER_RUN',
-    );
-    expect(() => recordRuns('ci-videos', { ...sift, scenarios: ['e2e/gifs/a.yaml'] })).toThrow(
-      'as plain names',
-    );
+    expect(() => recordRuns('ci-videos', { ...sift, afterRun: undefined })).toThrow('needs HEAD_SHA and AFTER_RUN');
+    expect(() => recordRuns('ci-videos', { ...sift, scenarios: ['e2e/gifs/a.yaml'] })).toThrow('as plain names');
     expect(() => recordRuns('ci-videos', { ...sift, scenarios: [] })).toThrow('as plain names');
   });
 });
@@ -173,23 +160,13 @@ describe('collectGifs', () => {
   it('refuses a folder name the description could not hold, a file that is no GIF, or one too big', () => {
     const big = folder({ 'pr-gif/s/s-after.gif': GIF });
     truncateSync(path.join(big, 'pr-gif/s/s-after.gif'), ATTACH_MAX_BYTES + 1);
-    expect(() => collectGifs(big)).toThrow(
-      'pr-gif/s/s-after.gif is 10.0 MB, over the 10 MB GitHub attaches',
-    );
+    expect(() => collectGifs(big)).toThrow('pr-gif/s/s-after.gif is 10.0 MB, over the 10 MB GitHub attaches');
     truncateSync(path.join(big, 'pr-gif/s/s-after.gif'), ATTACH_MAX_BYTES);
     expect(collectGifs(big)).toHaveLength(1);
-    expect(() => collectGifs(folder({ 'pr-gif/a b/a b-after.gif': GIF }))).toThrow(
-      '"a b" isn\'t a scenario name',
-    );
-    expect(() => collectGifs(folder({ 'pr-gif/-x/-x-after.gif': GIF }))).toThrow(
-      "isn't a scenario name",
-    );
-    expect(() => collectGifs(folder({ 'pr-gif/a--b/a--b-after.gif': GIF }))).toThrow(
-      "isn't a scenario name",
-    );
-    expect(() => collectGifs(folder({ 'pr-gif/s/s-after.gif': '<html>' }))).toThrow(
-      "pr-gif/s/s-after.gif isn't a GIF",
-    );
+    expect(() => collectGifs(folder({ 'pr-gif/a b/a b-after.gif': GIF }))).toThrow('"a b" isn\'t a scenario name');
+    expect(() => collectGifs(folder({ 'pr-gif/-x/-x-after.gif': GIF }))).toThrow("isn't a scenario name");
+    expect(() => collectGifs(folder({ 'pr-gif/a--b/a--b-after.gif': GIF }))).toThrow("isn't a scenario name");
+    expect(() => collectGifs(folder({ 'pr-gif/s/s-after.gif': '<html>' }))).toThrow("pr-gif/s/s-after.gif isn't a GIF");
     expect(collectGifs(folder({ 'pr-gif/s/s-after.gif/inner': GIF }))).toEqual([]);
   });
 });
@@ -213,9 +190,7 @@ describe('attachmentLinks', () => {
       `| side | ![GIF: side before and after](${c}) |`,
       '<!-- /pr-gif:side -->',
     ].join('\n');
-    expect(
-      attachmentLinks(body, [s, { name: 'side', before: 'x', after: 'y', sideBySide: 'z' }]),
-    ).toEqual([a, b, c]);
+    expect(attachmentLinks(body, [s, { name: 'side', before: 'x', after: 'y', sideBySide: 'z' }])).toEqual([a, b, c]);
   });
 
   it('throws unless there is a link for each GIF attached', () => {
@@ -248,9 +223,7 @@ describe('main', () => {
     app({ source: 'ci-videos' });
     const output = path.join(folder({}), 'output');
     const logs: string[] = [];
-    expect(
-      await main(['source'], { env: { GITHUB_OUTPUT: output }, log: (l) => logs.push(l) }),
-    ).toBe(0);
+    expect(await main(['source'], { env: { GITHUB_OUTPUT: output }, log: (l) => logs.push(l) })).toBe(0);
     expect(readFileSync(output, 'utf8')).toBe('source=ci-videos\n');
     expect(logs).toEqual(['gif.source: ci-videos']);
     expect(await main(['source'], { env: {}, log: () => {} })).toBe(0);
@@ -289,9 +262,7 @@ describe('main', () => {
       recorded: ['sheet'],
       failed: ['b'],
     });
-    expect(logs).toEqual([
-      'pr-gif: b.ts failed; what recorded will be attached, and the rest marked not updated',
-    ]);
+    expect(logs).toEqual(['pr-gif: b.ts failed; what recorded will be attached, and the rest marked not updated']);
   });
 
   it("records sift's changed scenarios from its CI run, counting the ones it left out as failed", async () => {
@@ -312,9 +283,7 @@ describe('main', () => {
       AFTER_RUN: '55',
     };
     expect(await main(['record'], { env, run, log: () => {} })).toBe(1);
-    expect(ran).toEqual([
-      ['7', '--out', 'pr-gif', '--after-run', '55', '--head', head, '--only', 'swipe,sheet'],
-    ]);
+    expect(ran).toEqual([['7', '--out', 'pr-gif', '--after-run', '55', '--head', head, '--only', 'swipe,sheet']]);
     expect(readManifest(readFileSync(path.join(root, 'pr-gif', 'pr-gif.json')))).toMatchObject({
       recorded: ['swipe'],
       failed: ['sheet'],
@@ -385,9 +354,7 @@ fs.writeFileSync(${JSON.stringify(state)}, body);
     } finally {
       fetch.mockRestore();
     }
-    expect(gh.body()).toContain(
-      '![GIF: sheet before](https://github.com/user-attachments/assets/id-',
-    );
+    expect(gh.body()).toContain('![GIF: sheet before](https://github.com/user-attachments/assets/id-');
     expect(gh.body()).not.toContain('](./');
     expect(logs).toEqual([
       "pr-gif: attached 2 GIFs to #12's description",
@@ -401,9 +368,7 @@ fs.writeFileSync(${JSON.stringify(state)}, body);
   it('stops without a token or GIFs, and on an unknown step', async () => {
     const cwd = folder({ 'pr-gif/sheet/sheet-after.gif': GIF });
     const env = { PR: '12', GH_TOKEN: 'token', GITHUB_REPOSITORY: 'o/r' };
-    await expect(main(['attach'], { env: { ...env, GH_TOKEN: '' }, cwd })).rejects.toThrow(
-      'no token to attach with',
-    );
+    await expect(main(['attach'], { env: { ...env, GH_TOKEN: '' }, cwd })).rejects.toThrow('no token to attach with');
     await expect(main(['attach'], { env, cwd: folder({ 'pr-gif/x.txt': '' }) })).rejects.toThrow(
       'no GIFs in pr-gif/ to attach',
     );
@@ -464,20 +429,16 @@ fs.writeFileSync(${JSON.stringify(state)}, body);
       SCENARIOS: 'a.ts',
     };
     expect(await main(['changed'], { env: inputs, git, log: () => {} })).toBe(0);
-    expect(readFileSync(dispatch, 'utf8')).toBe(
-      'pr=9\nscenarios=a.ts\nhead=\nautomatic=false\nrecord=true\n',
-    );
+    expect(readFileSync(dispatch, 'utf8')).toBe('pr=9\nscenarios=a.ts\nhead=\nautomatic=false\nrecord=true\n');
 
     // sift records on its CI: nothing here.
     app({ source: 'ci-videos', scenarios: 'e2e/gifs' });
     const sift = path.join(root, 'sift');
-    expect(
-      await main(['changed'], { env: { ...env, GITHUB_OUTPUT: sift }, git, log: () => {} }),
-    ).toBe(0);
+    expect(await main(['changed'], { env: { ...env, GITHUB_OUTPUT: sift }, git, log: () => {} })).toBe(0);
     expect(readFileSync(sift, 'utf8')).toContain('record=false');
-    await expect(
-      main(['changed'], { env: { ...env, BASE_SHA: 'main' }, git, log: () => {} }),
-    ).rejects.toThrow("BASE_SHA and HEAD_SHA are the PR event's commit SHAs");
+    await expect(main(['changed'], { env: { ...env, BASE_SHA: 'main' }, git, log: () => {} })).rejects.toThrow(
+      "BASE_SHA and HEAD_SHA are the PR event's commit SHAs",
+    );
   });
 
   /**
@@ -555,9 +516,7 @@ fs.writeFileSync(${JSON.stringify(state)}, body);
       },
     });
     const logs: string[] = [];
-    expect(
-      await main(['check'], { env: world.env, api: world.api, log: (l) => logs.push(l) }),
-    ).toBe(0);
+    expect(await main(['check'], { env: world.env, api: world.api, log: (l) => logs.push(l) })).toBe(0);
     expect(world.outputs()).toEqual({
       go: 'true',
       record: 'true',
@@ -637,11 +596,7 @@ fs.writeFileSync(${JSON.stringify(state)}, body);
     gh.setBody(
       withBlock(
         withBlock(
-          withBlock(
-            withBlock('What changes.', 'sheet', old('1'.repeat(40))),
-            'broken',
-            old('1'.repeat(40)),
-          ),
+          withBlock(withBlock('What changes.', 'sheet', old('1'.repeat(40))), 'broken', old('1'.repeat(40))),
           'gone',
           old('1'.repeat(40)),
         ),
@@ -727,15 +682,15 @@ fs.writeFileSync(${JSON.stringify(state)}, body);
     await expect(main(['attach'], { env: record, cwd: manifest({ pr: 13 }) })).rejects.toThrow(
       "the artifact is #13's, not #12's",
     );
-    await expect(
-      main(['attach'], { env: record, cwd: manifest({ head: 'c'.repeat(40) }) }),
-    ).rejects.toThrow('recorded at ccccccc, not aaaaaaa');
-    await expect(
-      main(['attach'], { env: record, cwd: manifest({ automatic: false }) }),
-    ).rejects.toThrow("a run by hand's");
-    await expect(
-      main(['attach'], { env: { ...record, HEAD_SHA: '' }, cwd: manifest({}) }),
-    ).rejects.toThrow('needs HEAD_SHA');
+    await expect(main(['attach'], { env: record, cwd: manifest({ head: 'c'.repeat(40) }) })).rejects.toThrow(
+      'recorded at ccccccc, not aaaaaaa',
+    );
+    await expect(main(['attach'], { env: record, cwd: manifest({ automatic: false }) })).rejects.toThrow(
+      "a run by hand's",
+    );
+    await expect(main(['attach'], { env: { ...record, HEAD_SHA: '' }, cwd: manifest({}) })).rejects.toThrow(
+      'needs HEAD_SHA',
+    );
   });
 
   it('marks the changed scenarios not updated when the recording left nothing, dropping none', async () => {
@@ -908,9 +863,11 @@ describe('screenRun and checkRun', () => {
       record: true,
       why: '#12 changes its GIF scenarios',
     });
-    expect(
-      checkRun({ ...facts, source: 'ci-videos', changed: ['e2e/gifs/swipe.yaml'] }),
-    ).toMatchObject({ go: true, record: true, names: ['swipe'] });
+    expect(checkRun({ ...facts, source: 'ci-videos', changed: ['e2e/gifs/swipe.yaml'] })).toMatchObject({
+      go: true,
+      record: true,
+      names: ['swipe'],
+    });
     const auto = withBlock('', 'gone', `${recordedLine(head, { automatic: true })}`);
     expect(checkRun({ ...facts, pull: { ...pull, body: auto } })).toMatchObject({
       go: true,
@@ -959,12 +916,8 @@ describe('automaticChange', () => {
   it('leaves every block alone when which to keep is unknown', () => {
     const head = 'a'.repeat(40);
     const body = withBlock('', 'x', recordedLine(head, { automatic: true }));
-    expect(
-      automaticChange({ scenarios: [], failed: [], keep: null, head, runUrl: 'u' })(body),
-    ).toBe(body);
-    expect(automaticChange({ scenarios: [], failed: [], keep: [], head, runUrl: 'u' })(body)).toBe(
-      '',
-    );
+    expect(automaticChange({ scenarios: [], failed: [], keep: null, head, runUrl: 'u' })(body)).toBe(body);
+    expect(automaticChange({ scenarios: [], failed: [], keep: [], head, runUrl: 'u' })(body)).toBe('');
   });
 });
 

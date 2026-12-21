@@ -53,12 +53,8 @@ describe('matchesMock: a button the mock draws as a control holding two texts', 
   it('shows the old pairing when there is no such holder', () => {
     // a holder that is not a control, one that does not hold the text, or whose words lack the text's
     expect(run([holder({ kind: 'text' }), word()], [button(), twin()]).length).toBeGreaterThan(0);
-    expect(
-      run([holder({ box: { x: 0, y: 0, w: 200, h: 15 } }), word()], [button(), twin()]).length,
-    ).toBeGreaterThan(0);
-    expect(run([holder({ label: '"Other"' }), word()], [button(), twin()]).length).toBeGreaterThan(
-      0,
-    );
+    expect(run([holder({ box: { x: 0, y: 0, w: 200, h: 15 } }), word()], [button(), twin()]).length).toBeGreaterThan(0);
+    expect(run([holder({ label: '"Other"' }), word()], [button(), twin()]).length).toBeGreaterThan(0);
     expect(run([word()], [button(), twin()]).length).toBeGreaterThan(0);
   });
   it('lets the holder hold the text to half a pixel, and reads its words without quotes or case', () => {
@@ -74,9 +70,7 @@ describe('matchesMock: a button the mock draws as a control holding two texts', 
   it('does not take a holder the build already has a pair for, nor the text itself', () => {
     // the mock's holder is paired already with a button of its own name
     const own = button({ id: 'own', key: 'x:"PlayersAny"', label: '"PlayersAny"' });
-    expect(run([holder(), word()], [own, button(), twin()]).map((f) => f.drift)).not.toContain(
-      'missing',
-    );
+    expect(run([holder(), word()], [own, button(), twin()]).map((f) => f.drift)).not.toContain('missing');
   });
   it('wants the build twin to be text with the same name, not already paired', () => {
     // a twin that is paired with the mock text is compared with it: moved 6px, it says so
@@ -84,29 +78,24 @@ describe('matchesMock: a button the mock draws as a control holding two texts', 
     expect(run([holder(), word()], [button(), twin(moved)]).map((f) => f.item)).toEqual(['bt']);
     // no twin, or one of another kind or name, is not compared (the mock text is inside its holder)
     expect(run([holder(), word()], [button()])).toEqual([]);
+    expect(run([holder(), word()], [button(), twin({ ...moved, key: 'x:"Other"' })]).map((f) => f.item)).not.toContain(
+      'bt',
+    );
+    expect(run([holder(), word()], [button(), twin({ ...moved, key: undefined })]).map((f) => f.item)).not.toContain(
+      'bt',
+    );
     expect(
-      run([holder(), word()], [button(), twin({ ...moved, key: 'x:"Other"' })]).map((f) => f.item),
-    ).not.toContain('bt');
-    expect(
-      run([holder(), word()], [button(), twin({ ...moved, key: undefined })]).map((f) => f.item),
-    ).not.toContain('bt');
-    expect(
-      run(
-        [holder(), word({ key: 'span:"Players"' })],
-        [button(), twin({ ...moved, key: 'x:"Playerz"' })],
-      ).map((f) => f.item),
-    ).not.toContain('bt');
-    // the tag before the name does not matter
-    expect(
-      run([holder(), word()], [button(), twin({ ...moved, key: 'em:"Players"' })]).map(
+      run([holder(), word({ key: 'span:"Players"' })], [button(), twin({ ...moved, key: 'x:"Playerz"' })]).map(
         (f) => f.item,
       ),
-    ).toEqual(['bt']);
+    ).not.toContain('bt');
+    // the tag before the name does not matter
+    expect(run([holder(), word()], [button(), twin({ ...moved, key: 'em:"Players"' })]).map((f) => f.item)).toEqual([
+      'bt',
+    ]);
   });
   it('only a control paired with a text does this', () => {
-    expect(run([holder(), word({ kind: 'control' })], [button(), twin()]).length).toBeGreaterThan(
-      0,
-    );
+    expect(run([holder(), word({ kind: 'control' })], [button(), twin()]).length).toBeGreaterThan(0);
     expect(run([holder(), word()], [button({ kind: 'text' }), twin()]).length).toBeGreaterThan(0);
   });
 });

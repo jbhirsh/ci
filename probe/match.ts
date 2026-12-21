@@ -92,18 +92,13 @@ export function findListed<T extends Listed>(list: T[], seen: Seen, target: stri
 }
 
 /** Whether a request only reads by its method: GET and HEAD always go out. */
-export const readsByMethod = (method: string): boolean =>
-  ['GET', 'HEAD'].includes(method.toUpperCase());
+export const readsByMethod = (method: string): boolean => ['GET', 'HEAD'].includes(method.toUpperCase());
 
 /**
  * The headers to add to a request: the app's, only on the deployment's own
  * origin; none anywhere else.
  */
-export function addedHeaders(
-  url: string,
-  target: string,
-  headers: Record<string, string>,
-): Record<string, string> {
+export function addedHeaders(url: string, target: string, headers: Record<string, string>): Record<string, string> {
   return sameOrigin(url, target) ? { ...headers } : {};
 }
 

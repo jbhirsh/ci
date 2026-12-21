@@ -44,19 +44,9 @@ export function readManifest(file: string): Manifest {
     throw new Error(`${file} is not a states file: it needs "out" and a list of "states"`);
   const seen = new Set<string>();
   for (const s of m.states) {
-    if (
-      !s ||
-      !text(s.name) ||
-      !text(s.url) ||
-      !isSteps(s.steps) ||
-      !isSteps(s.mockSteps) ||
-      !isSteps(s.mainSteps)
-    )
+    if (!s || !text(s.name) || !text(s.url) || !isSteps(s.steps) || !isSteps(s.mockSteps) || !isSteps(s.mainSteps))
       throw new Error(`${file}: every state needs a "name" and a "url"`);
-    if (
-      (s.scope !== undefined && !text(s.scope)) ||
-      (s.mockScope !== undefined && !text(s.mockScope))
-    )
+    if ((s.scope !== undefined && !text(s.scope)) || (s.mockScope !== undefined && !text(s.mockScope)))
       throw new Error(`${file}: "scope" and "mockScope" are css selectors, in state "${s.name}"`);
     for (const key of ['feature', 'mainFeature'] as const)
       if (s[key] !== undefined && !(Array.isArray(s[key]) && s[key].every(text)))
@@ -66,9 +56,7 @@ export function readManifest(file: string): Manifest {
     if (seen.has(s.name)) throw new Error(`${file}: the state "${s.name}" is there twice`);
     seen.add(s.name);
     if (s.main !== undefined && !text(s.main))
-      throw new Error(
-        `${file}: "main" is the address of the app as main has it, in state "${s.name}"`,
-      );
+      throw new Error(`${file}: "main" is the address of the app as main has it, in state "${s.name}"`);
     if (s.mock && !text(s.main))
       throw new Error(
         `${file}: "${s.name}" has a mock and no "main": the mock is held to main outside the feature, so set "main" to the running main app's address`,
@@ -99,9 +87,7 @@ const PHONE_VIEW_MAX = 768;
  */
 export function statesInView(m: Manifest, view: string): string[] {
   if (view !== 'phone' && view !== 'desktop') throw new Error('--views is phone or desktop');
-  return m.states
-    .filter((s) => (s.width ?? 402) <= PHONE_VIEW_MAX === (view === 'phone'))
-    .map((s) => s.name);
+  return m.states.filter((s) => (s.width ?? 402) <= PHONE_VIEW_MAX === (view === 'phone')).map((s) => s.name);
 }
 
 /**
@@ -112,11 +98,7 @@ export function statesInView(m: Manifest, view: string): string[] {
  * @param grab the capture, replaced in tests
  * @returns 1 when any state has a finding that is not a marked exception
  */
-export async function runStates(
-  m: Manifest,
-  only: string[] = [],
-  grab?: typeof capture,
-): Promise<number> {
+export async function runStates(m: Manifest, only: string[] = [], grab?: typeof capture): Promise<number> {
   const picked = m.states.filter((s) => only.length === 0 || only.includes(s.name));
   const unknown = only.filter((n) => !m.states.some((s) => s.name === n));
   if (unknown.length) throw new Error(`no such state: ${unknown.join(', ')}`);

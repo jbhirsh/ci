@@ -83,8 +83,7 @@ describe('waitForPictures', () => {
         bottom: top + 50,
         width,
       } as ReturnType<typeof document.body.getBoundingClientRect>);
-    const complete = (value: boolean) =>
-      Object.defineProperty(img, 'complete', { value, configurable: true });
+    const complete = (value: boolean) => Object.defineProperty(img, 'complete', { value, configurable: true });
     try {
       box(10);
       // A lazy picture in view that hasn't started yet still counts.
@@ -199,20 +198,18 @@ describe('recordFrames', () => {
     let n = 0;
     const loads: (() => unknown)[] = [];
     const screencast = {
-      start: vi.fn(
-        ({ onFrame }: { onFrame: (frame: { data: Buffer; timestamp: number }) => void }) => {
-          if (!silent) {
-            sending = setInterval(() => {
-              const i = n++;
-              const tag = `frame ${Math.floor(i / same)}`;
-              const header = sizeAt ? sizeAt(i) : size;
-              const data = header ? jpeg(header.width, header.height, tag) : Buffer.from(tag);
-              onFrame({ data, timestamp: stamps(i) });
-            }, 5);
-          }
-          return Promise.resolve({});
-        },
-      ),
+      start: vi.fn(({ onFrame }: { onFrame: (frame: { data: Buffer; timestamp: number }) => void }) => {
+        if (!silent) {
+          sending = setInterval(() => {
+            const i = n++;
+            const tag = `frame ${Math.floor(i / same)}`;
+            const header = sizeAt ? sizeAt(i) : size;
+            const data = header ? jpeg(header.width, header.height, tag) : Buffer.from(tag);
+            onFrame({ data, timestamp: stamps(i) });
+          }, 5);
+        }
+        return Promise.resolve({});
+      }),
       stop: vi.fn(() => {
         clearInterval(sending);
         return Promise.resolve();
@@ -233,8 +230,7 @@ describe('recordFrames', () => {
     };
     return { page, screencast, sent: () => n, loads };
   }
-  const frameText = (dir: string, i: number) =>
-    readFileSync(path.join(dir, frameName(i))).toString();
+  const frameText = (dir: string, i: number) => readFileSync(path.join(dir, frameName(i))).toString();
 
   it('keeps the frames painted until stopped, thinned, with their timeline and crop', async () => {
     const dir = path.join(temp(), 'frames');
@@ -265,9 +261,7 @@ describe('recordFrames', () => {
     expect(readFileSync(path.join(dir, 'crop.txt'), 'utf8')).toBe('crop=900:400:0:80');
     const list = readFileSync(path.join(dir, 'frames.ffconcat'), 'utf8');
     expect(
-      list.startsWith(
-        `ffconcat version 1.0\nfile '${frameName(0)}'\noption framerate 100\nduration 0.100\n`,
-      ),
+      list.startsWith(`ffconcat version 1.0\nfile '${frameName(0)}'\noption framerate 100\nduration 0.100\n`),
     ).toBe(true);
     // The whole viewport at its density, at a set quality: without a size,
     // Playwright would fit frames to 800 px and drop the density.
@@ -295,9 +289,7 @@ describe('recordFrames', () => {
     const dir = temp();
     const { page, screencast } = fakePage({ viewport: { width: 402, height: 874 }, dpr: 2 });
     const stop = await recordFrames(as(page), { x: 0, y: 80, width: 402, height: 400 }, dir);
-    expect(screencast.start).toHaveBeenCalledWith(
-      expect.objectContaining({ size: { width: 804, height: 1748 } }),
-    );
+    expect(screencast.start).toHaveBeenCalledWith(expect.objectContaining({ size: { width: 804, height: 1748 } }));
     await vi.advanceTimersByTimeAsync(20);
     await stop();
     expect(readFileSync(path.join(dir, 'crop.txt'), 'utf8')).toBe('crop=804:800:0:160');
@@ -307,9 +299,7 @@ describe('recordFrames', () => {
     const dir = temp();
     const { page, screencast } = fakePage({ viewport: { width: 401, height: 301 } });
     const stop = await recordFrames(as(page), { x: 0, y: 0, width: 401, height: 301 }, dir);
-    expect(screencast.start).toHaveBeenCalledWith(
-      expect.objectContaining({ size: { width: 400, height: 300 } }),
-    );
+    expect(screencast.start).toHaveBeenCalledWith(expect.objectContaining({ size: { width: 400, height: 300 } }));
     await vi.advanceTimersByTimeAsync(20);
     await stop();
     expect(readFileSync(path.join(dir, 'crop.txt'), 'utf8')).toBe('crop=400:300:0:0');
@@ -341,11 +331,7 @@ describe('recordFrames', () => {
     mkdirSync(path.join(again, 'old-folder'), { recursive: true });
     writeFileSync(path.join(again, 'old-folder', 'x.jpg'), 'old');
     const second = fakePage();
-    const stopAgain = await recordFrames(
-      as(second.page),
-      { x: 0, y: 0, width: 10, height: 10 },
-      again,
-    );
+    const stopAgain = await recordFrames(as(second.page), { x: 0, y: 0, width: 10, height: 10 }, again);
     await vi.advanceTimersByTimeAsync(20);
     await stopAgain();
     expect(readdirSync(again)).not.toContain('old-folder');
@@ -393,9 +379,9 @@ describe('recordFrames', () => {
     const { stills, seconds } = await stop();
     expect(stills).toBeGreaterThan(0);
     expect(seconds).toBeLessThan(5);
-    const durations = [
-      ...readFileSync(path.join(dir, 'frames.ffconcat'), 'utf8').matchAll(/duration ([\d.]+)/g),
-    ].map((m) => Number(m[1]));
+    const durations = [...readFileSync(path.join(dir, 'frames.ffconcat'), 'utf8').matchAll(/duration ([\d.]+)/g)].map(
+      (m) => Number(m[1]),
+    );
     for (const d of durations) expect(d).toBeLessThan(2);
     // Placed by arrival, the last frame has been up for moments, not for the
     // closing hold a stamp thousands of seconds back would give it.
@@ -430,9 +416,9 @@ describe('recordFrames', () => {
 
   it("says what to update when the app's Playwright has no page.screencast", async () => {
     const { page } = fakePage({ noScreencast: true });
-    await expect(
-      recordFrames(as(page), { x: 0, y: 0, width: 10, height: 10 }, temp()),
-    ).rejects.toThrow("which the app's Playwright lacks: update it");
+    await expect(recordFrames(as(page), { x: 0, y: 0, width: 10, height: 10 }, temp())).rejects.toThrow(
+      "which the app's Playwright lacks: update it",
+    );
   });
 
   it('gives up on a screencast that sends nothing, still stopping it', async () => {

@@ -111,11 +111,7 @@ const BOARDGAMES = {
   timeout: 60,
 };
 const coldFirst = fc.option(
-  fc.oneof(
-    fc.jsonValue(),
-    fc.constantFrom('Games', 'Session'),
-    fc.constantFrom('WishlistVotes', 'Nope', 'games'),
-  ),
+  fc.oneof(fc.jsonValue(), fc.constantFrom('Games', 'Session'), fc.constantFrom('WishlistVotes', 'Nope', 'games')),
   { nil: undefined },
 );
 
@@ -152,10 +148,7 @@ const sometimes = <T, U>(valid: fc.Arbitrary<T>, other: fc.Arbitrary<U>) =>
   fc.oneof({ arbitrary: valid, weight: 4 }, { arbitrary: other, weight: 1 });
 const nodeish = fc.oneof(
   fc.jsonValue(),
-  fc.dictionary(
-    fc.constantFrom('entry', 'request', 'env', 'cold', 'timeout', 'other'),
-    fc.jsonValue(),
-  ),
+  fc.dictionary(fc.constantFrom('entry', 'request', 'env', 'cold', 'timeout', 'other'), fc.jsonValue()),
   fc.record(
     {
       entry: sometimes(
@@ -174,10 +167,7 @@ const nodeish = fc.oneof(
       request: sometimes(
         fc.record(
           {
-            name: sometimes(
-              fc.constantFrom('Games', 'a-1'),
-              fc.oneof(fc.constantFrom('a b', ''), fc.string()),
-            ),
+            name: sometimes(fc.constantFrom('Games', 'a-1'), fc.oneof(fc.constantFrom('a b', ''), fc.string())),
             path: sometimes(
               fc.oneof(
                 fc.constantFrom('/', '/api/graphql?operationName=Games'),
@@ -186,10 +176,7 @@ const nodeish = fc.oneof(
               fc.oneof(fc.constantFrom('//evil.example/', '/a#b'), fc.string()),
             ),
             headers: sometimes(
-              fc.dictionary(
-                fc.constantFrom('x-a', 'x-graphql-yoga-csrf'),
-                fc.constantFrom('1', 'v'),
-              ),
+              fc.dictionary(fc.constantFrom('x-a', 'x-graphql-yoga-csrf'), fc.constantFrom('1', 'v')),
               fc.oneof(fc.dictionary(fc.string(), fc.string()), fc.jsonValue()),
             ),
           },
@@ -200,23 +187,12 @@ const nodeish = fc.oneof(
       env: sometimes(
         fc.array(fc.constantFrom('DEV_DB_PATH', 'A_1')),
         fc.oneof(
-          fc.array(
-            fc.oneof(
-              fc.constantFrom('NODE_COMPILE_CACHE', 'NODE_OPTIONS', 'A=B', 'DEV_DB_PATH'),
-              fc.string(),
-            ),
-          ),
+          fc.array(fc.oneof(fc.constantFrom('NODE_COMPILE_CACHE', 'NODE_OPTIONS', 'A=B', 'DEV_DB_PATH'), fc.string())),
           fc.jsonValue(),
         ),
       ),
-      cold: sometimes(
-        fc.constantFrom('cold', 'first-use'),
-        fc.oneof(fc.constant('a b'), fc.jsonValue()),
-      ),
-      timeout: sometimes(
-        fc.double({ min: 0.1, max: 600, noNaN: true }),
-        fc.oneof(fc.double(), fc.jsonValue()),
-      ),
+      cold: sometimes(fc.constantFrom('cold', 'first-use'), fc.oneof(fc.constant('a b'), fc.jsonValue())),
+      timeout: sometimes(fc.double({ min: 0.1, max: 600, noNaN: true }), fc.oneof(fc.double(), fc.jsonValue())),
     },
     { requiredKeys: [] },
   ),
@@ -247,9 +223,7 @@ describe('parseNodeSettings, for any JSON value', () => {
         expect(path.posix.normalize(settings.entry)).toBe(settings.entry);
         expect(path.posix.isAbsolute(settings.entry)).toBe(false);
         expect(settings.entry.split('/')).not.toContain('..');
-        expect(new URL(settings.request.path, 'http://127.0.0.1:1').origin).toBe(
-          'http://127.0.0.1:1',
-        );
+        expect(new URL(settings.request.path, 'http://127.0.0.1:1').origin).toBe('http://127.0.0.1:1');
         expect(settings.env).not.toContain('NODE_COMPILE_CACHE');
         expect(settings.env).not.toContain('NODE_OPTIONS');
         for (const name of settings.env) expect(name).toMatch(/^[A-Za-z_][A-Za-z0-9_]*$/);

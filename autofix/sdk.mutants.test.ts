@@ -8,17 +8,7 @@ const options = (over: { readOnly?: boolean; web?: boolean } = {}) =>
 
 describe('what the fixer is given', () => {
   it('lists its tools and what is approved, exactly', () => {
-    expect(TOOLS).toEqual([
-      'Read',
-      'Edit',
-      'Write',
-      'Glob',
-      'Grep',
-      'Agent',
-      'Bash',
-      'WebSearch',
-      'WebFetch',
-    ]);
+    expect(TOOLS).toEqual(['Read', 'Edit', 'Write', 'Glob', 'Grep', 'Agent', 'Bash', 'WebSearch', 'WebFetch']);
     expect(ALLOWED).toEqual([
       'Read',
       'Edit',
@@ -105,13 +95,7 @@ describe('fixerEnv, which variables it keeps', () => {
       'GH_ENTERPRISE_TOKEN',
     ]);
     expect(kept(tokens, true)).toEqual([]);
-    const near = [
-      'MY_GH_TOKEN',
-      'GH_TOKEN_X',
-      'BOT_TOKEN_X',
-      'X_BOT_TOKEN',
-      'GH_ENTERPRISE_TOKEN_X',
-    ];
+    const near = ['MY_GH_TOKEN', 'GH_TOKEN_X', 'BOT_TOKEN_X', 'X_BOT_TOKEN', 'GH_ENTERPRISE_TOKEN_X'];
     expect(kept(near, true)).toEqual(near);
   });
 });

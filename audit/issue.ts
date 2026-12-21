@@ -59,23 +59,10 @@ export function issueBody(findings: string, runUrl: string, maxLength: number = 
  */
 export function findIssue(gh: Gh, title: string): Issue | undefined {
   const issues: unknown = JSON.parse(
-    gh([
-      'issue',
-      'list',
-      '--label',
-      LABEL,
-      '--state',
-      'all',
-      '--limit',
-      '100',
-      '--json',
-      'number,title,state',
-    ]),
+    gh(['issue', 'list', '--label', LABEL, '--state', 'all', '--limit', '100', '--json', 'number,title,state']),
   );
   if (!Array.isArray(issues)) throw new Error('gh issue list gave no list');
-  return (issues as Issue[])
-    .filter((issue) => issue.title === title)
-    .sort((a, b) => b.number - a.number)[0];
+  return (issues as Issue[]).filter((issue) => issue.title === title).sort((a, b) => b.number - a.number)[0];
 }
 
 /**
@@ -101,16 +88,7 @@ export function sync(
   const body = issueBody(findings, runUrl);
   switch (action) {
     case 'create':
-      gh([
-        'label',
-        'create',
-        LABEL,
-        '--force',
-        '--color',
-        'C5DEF5',
-        '--description',
-        'Found by the weekly audit',
-      ]);
+      gh(['label', 'create', LABEL, '--force', '--color', 'C5DEF5', '--description', 'Found by the weekly audit']);
       // The body goes on stdin: a long report could pass the argument limit.
       gh(['issue', 'create', '--title', title, '--label', LABEL, '--body-file', '-'], body);
       break;

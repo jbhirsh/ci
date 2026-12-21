@@ -93,10 +93,7 @@ export const QUALITY = 90;
  * KEY_LABEL binding), so no function's source goes into the page.
  */
 export async function showPointer(context: {
-  exposeBinding(
-    name: string,
-    binding: (source: unknown, sent: unknown) => unknown,
-  ): Promise<unknown>;
+  exposeBinding(name: string, binding: (source: unknown, sent: unknown) => unknown): Promise<unknown>;
   addInitScript(script: { content: string }): Promise<unknown>;
 }) {
   await context.exposeBinding(KEY_LABEL, (_, sent) => pageKeyLabel(sent));
@@ -172,9 +169,7 @@ export async function recordFrames(
 ): Promise<() => Promise<Recording>> {
   const { screencast } = page;
   if (!screencast) {
-    throw new Error(
-      "pr-gif records with page.screencast, which the app's Playwright lacks: update it",
-    );
+    throw new Error("pr-gif records with page.screencast, which the app's Playwright lacks: update it");
   }
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
@@ -211,8 +206,7 @@ export async function recordFrames(
   };
   // For the key labels, which keep inside what is recorded, and the ticks,
   // which watch it: set again on each page a scenario loads.
-  const setClip = () =>
-    page.evaluate(`window.__prGifClip = ${JSON.stringify(clip)}`).catch(() => {});
+  const setClip = () => page.evaluate(`window.__prGifClip = ${JSON.stringify(clip)}`).catch(() => {});
   page.on('domcontentloaded', setClip);
   await setClip();
   await screencast.start({ onFrame, size, quality: QUALITY });
@@ -234,13 +228,11 @@ export async function recordFrames(
     const end = Date.now();
     keep(thin.flush());
     await page.evaluate('delete window.__prGifClip').catch(() => {});
-    const ticks = ((await page.evaluate('window.__prGifTicks || []').catch(() => [])) ??
-      []) as Tick[];
+    const ticks = ((await page.evaluate('window.__prGifTicks || []').catch(() => [])) ?? []) as Tick[];
     const stills = timeline(shots, end, holds, { ticks, frame: 1000 / fps });
     writeFileSync(path.join(dir, 'frames.ffconcat'), concatList(stills));
     writeFileSync(path.join(dir, 'crop.txt'), cropFilter(clip, frame, viewport));
-    const moves = ((await page.evaluate('window.__prGifMoves || []').catch(() => [])) ??
-      []) as Move[];
+    const moves = ((await page.evaluate('window.__prGifMoves || []').catch(() => [])) ?? []) as Move[];
     const rests = restsOutside(moves, clip, start, end);
     for (const r of rests) {
       console.warn(

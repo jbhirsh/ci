@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  addedHeaders,
-  findListed,
-  hostMatches,
-  isListed,
-  operationOf,
-  readsByMethod,
-  sameOrigin,
-} from './match.ts';
+import { addedHeaders, findListed, hostMatches, isListed, operationOf, readsByMethod, sameOrigin } from './match.ts';
 
 const TARGET = 'https://app-abc.vercel.app/';
 const GAMES = { path: '/api/graphql', operation: 'Games' };
@@ -41,15 +33,9 @@ describe('operationOf', () => {
     expect(operationOf('https://a/api/graphql', '{"operationName":"Session"}')).toBe('Session');
   });
   it("else reads the document's operation name", () => {
-    expect(
-      operationOf(`https://a/api/graphql?query=${encodeURIComponent('query Games { a }')}`, null),
-    ).toBe('Games');
-    expect(
-      operationOf('https://a/g', JSON.stringify({ query: 'mutation Vote($a: ID) { v }' })),
-    ).toBe('Vote');
-    expect(operationOf('https://a/g', JSON.stringify({ query: '{ a }', operationName: '' }))).toBe(
-      null,
-    );
+    expect(operationOf(`https://a/api/graphql?query=${encodeURIComponent('query Games { a }')}`, null)).toBe('Games');
+    expect(operationOf('https://a/g', JSON.stringify({ query: 'mutation Vote($a: ID) { v }' }))).toBe('Vote');
+    expect(operationOf('https://a/g', JSON.stringify({ query: '{ a }', operationName: '' }))).toBe(null);
   });
   it('is null for anything else', () => {
     expect(operationOf('https://a/g', null)).toBe(null);
@@ -69,18 +55,12 @@ describe('isListed and findListed', () => {
   it('match by origin, exact path, method and operation', () => {
     const games = `${TARGET}api/graphql?operationName=Games&query=x`;
     expect(isListed(GAMES, get(games), TARGET)).toBe(true);
-    expect(isListed(GAMES, post(`${TARGET}api/graphql`, { operationName: 'Games' }), TARGET)).toBe(
-      true,
-    );
+    expect(isListed(GAMES, post(`${TARGET}api/graphql`, { operationName: 'Games' }), TARGET)).toBe(true);
     expect(isListed({ ...GAMES, method: 'GET' }, post(games, {}), TARGET)).toBe(false);
-    expect(isListed({ ...GAMES, method: 'GET' }, { ...get(games), method: 'get' }, TARGET)).toBe(
-      true,
-    );
+    expect(isListed({ ...GAMES, method: 'GET' }, { ...get(games), method: 'get' }, TARGET)).toBe(true);
     expect(isListed(GAMES, get(`${TARGET}api/graphql?operationName=Session`), TARGET)).toBe(false);
     expect(isListed(GAMES, get(`${TARGET}api/graphql/x?operationName=Games`), TARGET)).toBe(false);
-    expect(
-      isListed(GAMES, get(`https://other.example/api/graphql?operationName=Games`), TARGET),
-    ).toBe(false);
+    expect(isListed(GAMES, get(`https://other.example/api/graphql?operationName=Games`), TARGET)).toBe(false);
     expect(isListed({ path: '/' }, get(TARGET), TARGET)).toBe(true);
   });
   it('findListed returns the first that matches', () => {
@@ -97,12 +77,7 @@ describe('isListed and findListed', () => {
 describe('readsByMethod', () => {
   it('lets GET and HEAD go out, whatever the case', () => {
     expect(['GET', 'head'].map(readsByMethod)).toEqual([true, true]);
-    expect(['POST', 'PUT', 'DELETE', 'PATCH'].map(readsByMethod)).toEqual([
-      false,
-      false,
-      false,
-      false,
-    ]);
+    expect(['POST', 'PUT', 'DELETE', 'PATCH'].map(readsByMethod)).toEqual([false, false, false, false]);
   });
 });
 
@@ -110,9 +85,7 @@ describe('addedHeaders', () => {
   const headers = { 'x-synthetic': 'probe' };
   it("adds the app's headers on the deployment's origin only", () => {
     expect(addedHeaders(`${TARGET}api/graphql`, TARGET, headers)).toEqual(headers);
-    expect(addedHeaders('https://o1.ingest.sentry.io/api/1/envelope/', TARGET, headers)).toEqual(
-      {},
-    );
+    expect(addedHeaders('https://o1.ingest.sentry.io/api/1/envelope/', TARGET, headers)).toEqual({});
     expect(addedHeaders('https://vercel.com/sso', TARGET, headers)).toEqual({});
     expect(addedHeaders(TARGET, TARGET, {})).toEqual({});
   });

@@ -32,9 +32,7 @@ describe('flatShare', () => {
 
 describe('mustShowSomething', () => {
   it('refuses a flat picture and says which one', () => {
-    expect(() => mustShowSomething(picture(100, 100), 'mock')).toThrow(
-      'the mock picture is blank (100% one colour)',
-    );
+    expect(() => mustShowSomething(picture(100, 100), 'mock')).toThrow('the mock picture is blank (100% one colour)');
     // 49 of 10000 pixels drawn: 99.51% flat, still blank
     expect(() => mustShowSomething(picture(100, 100, dots(49)), 'build')).toThrow('blank');
   });

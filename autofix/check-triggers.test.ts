@@ -23,16 +23,9 @@ const EXEMPT = { 'PR pictures': 'wants pictures' };
 
 describe('describeWorkflow', () => {
   it('reads each form `on:` takes', () => {
-    expect(describeWorkflow('a.yml', { name: 'A', on: 'pull_request' }).events).toEqual([
-      'pull_request',
-    ]);
-    expect(describeWorkflow('a.yml', { on: ['push', 'pull_request', 1] }).events).toEqual([
-      'push',
-      'pull_request',
-    ]);
-    expect(describeWorkflow('a.yml', { true: { pull_request: null } }).events).toEqual([
-      'pull_request',
-    ]);
+    expect(describeWorkflow('a.yml', { name: 'A', on: 'pull_request' }).events).toEqual(['pull_request']);
+    expect(describeWorkflow('a.yml', { on: ['push', 'pull_request', 1] }).events).toEqual(['push', 'pull_request']);
+    expect(describeWorkflow('a.yml', { true: { pull_request: null } }).events).toEqual(['pull_request']);
     expect(
       describeWorkflow('s.yml', {
         on: { workflow_run: { workflows: 'CI', types: ['completed'] } },
@@ -64,12 +57,8 @@ describe('triggerProblems', () => {
     ]);
   });
   it('fails a listed or exempt name no workflow has, or one both listed and exempt', () => {
-    const typo = APP.map((w) =>
-      w.file === STUB ? { ...w, workflowRun: ['CI', 'Claude Review', 'E2E', 'Ci'] } : w,
-    );
-    expect(triggerProblems(typo, EXEMPT)).toEqual([
-      `${STUB} lists "Ci", which no workflow is named`,
-    ]);
+    const typo = APP.map((w) => (w.file === STUB ? { ...w, workflowRun: ['CI', 'Claude Review', 'E2E', 'Ci'] } : w));
+    expect(triggerProblems(typo, EXEMPT)).toEqual([`${STUB} lists "Ci", which no workflow is named`]);
     expect(triggerProblems(APP, { ...EXEMPT, Gone: 'x', E2E: 'y' })).toEqual([
       'autofix.exempt names "Gone", which no workflow is named',
       `"E2E" is both in ${STUB}'s list and exempt`,
@@ -77,9 +66,7 @@ describe('triggerProblems', () => {
   });
   it('fails a pull_request_target workflow not exempt', () => {
     const app = [...APP, wf('label.yml', 'Label', ['pull_request_target'])];
-    expect(triggerProblems(app, EXEMPT)).toEqual([
-      expect.stringContaining('runs on pull_request_target'),
-    ]);
+    expect(triggerProblems(app, EXEMPT)).toEqual([expect.stringContaining('runs on pull_request_target')]);
     expect(triggerProblems(app, { ...EXEMPT, Label: 'labels PRs' })).toEqual([]);
   });
   it('fails a list without CI or Claude Review, or no list at all', () => {
@@ -109,11 +96,7 @@ describe('triggerProblems', () => {
           ];
           const problems = triggerProblems(workflows, exempt);
           for (const w of workflows.slice(1)) {
-            if (
-              w.events.includes('pull_request') &&
-              !listed.includes(w.name) &&
-              !(w.name in exempt)
-            ) {
+            if (w.events.includes('pull_request') && !listed.includes(w.name) && !(w.name in exempt)) {
               expect(problems.some((p) => p.includes(`("${w.name}")`))).toBe(true);
             }
           }

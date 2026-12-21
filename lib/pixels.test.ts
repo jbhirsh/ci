@@ -52,10 +52,7 @@ describe('diff, with the pixels that differ', () => {
   it('asks pixelmatch for a colour threshold of 0.1, and for only the differing pixels the second time', () => {
     const match = vi.fn(real.match);
     diff(testPng(), testPng(10, 10, 5), { ...real, match }, { maskBelow: 0.5 });
-    expect(match.mock.calls.map((c) => c[5])).toEqual([
-      { threshold: 0.1 },
-      { threshold: 0.1, diffMask: true },
-    ]);
+    expect(match.mock.calls.map((c) => c[5])).toEqual([{ threshold: 0.1 }, { threshold: 0.1, diffMask: true }]);
   });
 });
 
@@ -74,9 +71,7 @@ describe('readPng', () => {
     writeFileSync(path.join(dir, 'a.png'), testPng(3, 2));
     writeFileSync(path.join(dir, 'b.png'), 'not a png');
     expect(readPng(path.join(dir, 'a.png'))).toMatchObject({ width: 3, height: 2 });
-    expect(() => readPng(path.join(dir, 'b.png'))).toThrow(
-      `${path.join(dir, 'b.png')} is not a PNG pngjs reads: `,
-    );
+    expect(() => readPng(path.join(dir, 'b.png'))).toThrow(`${path.join(dir, 'b.png')} is not a PNG pngjs reads: `);
     let error: unknown;
     try {
       readPng(path.join(dir, 'b.png'));

@@ -116,18 +116,14 @@ import type { Api } from '../lib/comment.ts';
 import { isMain } from '../lib/entry.ts';
 
 export type Graphql = (query: string, variables: Record<string, unknown>) => unknown;
-export type Git = (
-  args: string[],
-  options?: { input?: string | Buffer; env?: Record<string, string> },
-) => string;
+export type Git = (args: string[], options?: { input?: string | Buffer; env?: Record<string, string> }) => string;
 
 /** The secret the token comes from, as every refusal names it. */
 export const SECRET = 'BOT_PR_TOKEN';
 /** The PR template, whose shape is checked before it is synced. */
 const TEMPLATE = '.github/pull_request_template.md';
 /** The permissions the token needs on each app, as the refusals list them. */
-const TOKEN_NEEDS =
-  'Contents, Pull requests and Workflows read and write, and Checks and Commit statuses read';
+const TOKEN_NEEDS = 'Contents, Pull requests and Workflows read and write, and Checks and Commit statuses read';
 /** The identity the sync's commits are made as. */
 const COMMITTER = {
   GIT_AUTHOR_NAME: 'github-actions[bot]',
@@ -166,9 +162,7 @@ export function contentProblems(files: Resolved[], ciRoot: string): string[] {
   return files
     .filter((file) => file.path === TEMPLATE)
     .flatMap((file) =>
-      templateProblems(readFileSync(path.join(ciRoot, file.source), 'utf8')).map(
-        (p) => `${file.source}: ${p}`,
-      ),
+      templateProblems(readFileSync(path.join(ciRoot, file.source), 'utf8')).map((p) => `${file.source}: ${p}`),
     );
 }
 
@@ -351,9 +345,7 @@ export function readPrepared(file: string): { appSha: string; settings: Record<s
   try {
     text = readFileSync(file, 'utf8');
   } catch {
-    throw new Error(
-      `${file} is missing: the Prepare job for this app failed or was skipped, so its log says why.`,
-    );
+    throw new Error(`${file} is missing: the Prepare job for this app failed or was skipped, so its log says why.`);
   }
   const value: unknown = JSON.parse(text);
   const v = value as { appSha?: unknown; settings?: unknown };
@@ -457,8 +449,7 @@ function holdsExactly(
  * The mode GitHub holds for a path at a commit, or null when it holds none.
  */
 function modeAt(api: Api, repo: string, commit: string, file: string) {
-  let tree = (api('GET', `repos/${repo}/git/commits/${commit}`) as { tree: { sha: string } }).tree
-    .sha;
+  let tree = (api('GET', `repos/${repo}/git/commits/${commit}`) as { tree: { sha: string } }).tree.sha;
   const segments = file.split('/');
   for (const [i, segment] of segments.entries()) {
     const { tree: entries } = api('GET', `repos/${repo}/git/trees/${tree}`) as {
@@ -499,9 +490,7 @@ export function guard({
   const { ahead_by: ahead, behind_by: behind, files = [] } = compare(api, repo, base, head);
   const problems: string[] = [];
   if (ahead !== commits || behind !== 0) {
-    problems.push(
-      `the branch is ${ahead} commit(s) ahead and ${behind} behind its base, not ${commits} and 0`,
-    );
+    problems.push(`the branch is ${ahead} commit(s) ahead and ${behind} behind its base, not ${commits} and 0`);
   }
   const seen = new Set(files.map((file) => file.filename));
   for (const file of files) {
@@ -513,8 +502,7 @@ export function guard({
     if (!['added', 'modified'].includes(file.status) || file.previous_filename) {
       problems.push(`${file.filename} is ${file.status}: only an added or modified file is synced`);
     }
-    if (file.sha !== blobSha(want))
-      problems.push(`${file.filename} is not byte-identical to its source`);
+    if (file.sha !== blobSha(want)) problems.push(`${file.filename} is not byte-identical to its source`);
     const now = modeAt(api, repo, head, file.filename);
     // An added file is not at the base: its mode there is null.
     const before = modeAt(api, repo, base, file.filename);
@@ -527,11 +515,7 @@ export function guard({
   }
   if (expected.has(SETTINGS_FILE)) {
     problems.push(
-      ...settingsProblems(
-        settingsBefore,
-        (expected.get(SETTINGS_FILE) as Buffer).toString('utf8'),
-        companions,
-      ),
+      ...settingsProblems(settingsBefore, (expected.get(SETTINGS_FILE) as Buffer).toString('utf8'), companions),
     );
   }
   return problems;
@@ -542,9 +526,7 @@ export function guard({
  * nothing a hook or a caller set reaches it.
  */
 export function gitIn(cwd: string): Git {
-  const base = Object.fromEntries(
-    Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')),
-  );
+  const base = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
   return (args, { input, env = {} } = {}) =>
     execFileSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], {
       cwd,
@@ -576,8 +558,7 @@ const stderrOf = (error: unknown) => String((error as { stderr?: unknown })?.std
 /**
  * The text of a failed command, for matching what git said.
  */
-const said = (error: unknown) =>
-  `${error instanceof Error ? error.message : String(error)}\n${stderrOf(error)}`;
+const said = (error: unknown) => `${error instanceof Error ? error.message : String(error)}\n${stderrOf(error)}`;
 
 /**
  * The refusals GitHub gives when a PR could merge now, so auto-merge has
@@ -609,9 +590,7 @@ function autoMerge({
     graphql(
       `
         mutation ($id: ID!, $head: GitObjectID!) {
-          enablePullRequestAutoMerge(
-            input: { pullRequestId: $id, mergeMethod: SQUASH, expectedHeadOid: $head }
-          ) {
+          enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: SQUASH, expectedHeadOid: $head }) {
             clientMutationId
           }
         }
@@ -709,10 +688,7 @@ function threadsOf(graphql: Graphql, repo: string, number: number): Thread[] {
  * `expectedPinFinding`): the branch rule holds a merge while any thread is
  * open, and no person reads a bot's PR. Returns the threads still to count.
  */
-function answerExpected(
-  graphql: Graphql,
-  threads: Thread[],
-): { threads: Thread[]; said: string[] } {
+function answerExpected(graphql: Graphql, threads: Thread[]): { threads: Thread[]; said: string[] } {
   const said: string[] = [];
   for (const thread of threads) {
     if (!expectedPinFinding(thread)) continue;
@@ -849,9 +825,7 @@ function build({
         { cause: error },
       );
     }
-    if (
-      /\bdenied\b|returned error: 403\b|Authentication failed|could not read Username/i.test(text)
-    ) {
+    if (/\bdenied\b|returned error: 403\b|Authentication failed|could not read Username/i.test(text)) {
       throw new Error(
         `${SECRET} can't push to jbhirsh/${app}: give the token ${TOKEN_NEEDS} on it. Nothing was pushed.`,
         { cause: error },
@@ -907,8 +881,7 @@ export function publish(
   git(['config', 'remote.origin.url', url]);
   git(['config', 'remote.origin.promisor', 'true']);
   git(['config', 'remote.origin.partialclonefilter', 'blob:none']);
-  const remoteHead = (ref: string) =>
-    git(['ls-remote', url, ref], { env: tokenEnv(token) }).split(/\s/)[0];
+  const remoteHead = (ref: string) => git(['ls-remote', url, ref], { env: tokenEnv(token) }).split(/\s/)[0];
   const base = shaOf(remoteHead('refs/heads/main'), `jbhirsh/${app}'s main`);
   git(['fetch', '-q', '--filter=blob:none', '--depth=1', 'origin', base]);
   // Every synced file is text (Markdown, YAML, JSON), read as UTF-8: one
@@ -927,9 +900,7 @@ export function publish(
   const { changes, settingsText } = planFor({ app, ciRoot, readApp });
 
   // What the branch must change, and to what.
-  const expected: Map<string, Buffer> = new Map(
-    changes.map((change) => [change.path, change.bytes]),
-  );
+  const expected: Map<string, Buffer> = new Map(changes.map((change) => [change.path, change.bytes]));
   const companions = changes.flatMap((change) => change.companions);
   const withSettings = changes.filter((change) => change.companions.length > 0);
   if (withSettings.length > 0 && prepared.appSha !== base) {
@@ -940,22 +911,16 @@ export function publish(
   }
   for (const change of withSettings) {
     if (prepared.settings[change.path] === undefined) {
-      throw new Error(
-        `prepare wrote no ${SETTINGS_FILE} for ${change.path}, which adds companions`,
-      );
+      throw new Error(`prepare wrote no ${SETTINGS_FILE} for ${change.path}, which adds companions`);
     }
   }
   if (withSettings.length > 0) {
-    expected.set(
-      SETTINGS_FILE,
-      Buffer.from(prepared.settings[(withSettings.at(-1) as Change).path]),
-    );
+    expected.set(SETTINGS_FILE, Buffer.from(prepared.settings[(withSettings.at(-1) as Change).path]));
   }
 
   const lines: string[] = [];
   let pull = openPull(api, repo);
-  const matches =
-    pull !== null && holdsExactly(compare(api, repo, base, pull.head.sha).files ?? [], expected);
+  const matches = pull !== null && holdsExactly(compare(api, repo, base, pull.head.sha).files ?? [], expected);
   const action = decide({
     changes: changes.length,
     open: pull !== null,
@@ -999,9 +964,7 @@ export function publish(
       token,
       app,
     });
-    lines.push(
-      `${app}: pushed ${BRANCH} at ${head.slice(0, 7)}, ${changes.length} commit(s) on ${base.slice(0, 7)}.`,
-    );
+    lines.push(`${app}: pushed ${BRANCH} at ${head.slice(0, 7)}, ${changes.length} commit(s) on ${base.slice(0, 7)}.`);
   }
 
   try {
@@ -1033,18 +996,9 @@ export function publish(
         lines.push(`${app}: rewrote #${number}'s description.`);
       } else {
         number = openNew(api, repo, body, () =>
-          git(
-            [
-              'push',
-              '--atomic',
-              `--force-with-lease=refs/heads/${BRANCH}:${head}`,
-              url,
-              `:refs/heads/${BRANCH}`,
-            ],
-            {
-              env: tokenEnv(token),
-            },
-          ),
+          git(['push', '--atomic', `--force-with-lease=refs/heads/${BRANCH}:${head}`, url, `:refs/heads/${BRANCH}`], {
+            env: tokenEnv(token),
+          }),
         );
         lines.push(`${app}: opened #${number}.`);
       }
@@ -1052,18 +1006,12 @@ export function publish(
     }
     const current = pull as Pull;
     if (current.draft) {
-      lines.push(
-        `${app}: #${current.number} is a draft, so auto-merge stays off until it is marked ready.`,
-      );
+      lines.push(`${app}: #${current.number} is a draft, so auto-merge stays off until it is marked ready.`);
     } else if (!autoMergeOn) {
       if (current.auto_merge) autoMergeOff(graphql, current);
-      lines.push(
-        `${app}: #${current.number} is left for a person to merge: this run's auto-merge is off.`,
-      );
+      lines.push(`${app}: #${current.number} is left for a person to merge: this run's auto-merge is off.`);
     } else if (fresh || !current.auto_merge) {
-      lines.push(
-        `${app}: #${current.number}: ${autoMerge({ api, graphql, repo, pull: current, head })}.`,
-      );
+      lines.push(`${app}: #${current.number}: ${autoMerge({ api, graphql, repo, pull: current, head })}.`);
     } else {
       lines.push(`${app}: #${current.number} already holds these files; left as it is.`);
     }

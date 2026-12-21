@@ -24,8 +24,7 @@ const GOOD = [
 
 const HEAD = 'abcdef0'.padEnd(40, '1');
 const OLD = '1111111'.padEnd(40, '0');
-const html = (sha: string) =>
-  `<a href="https://github.com/o/r/commit/${sha}"><code>${sha.slice(0, 7)}</code></a>`;
+const html = (sha: string) => `<a href="https://github.com/o/r/commit/${sha}"><code>${sha.slice(0, 7)}</code></a>`;
 const mdLink = (sha: string) => `[\`${sha.slice(0, 7)}\`](https://github.com/o/r/commit/${sha})`;
 const FRAME = ['| What changed | Why |', '| --- | --- |'];
 const block = (sha: string, rows: string[], current = true, frame = FRAME) =>
@@ -42,15 +41,13 @@ const block = (sha: string, rows: string[], current = true, frame = FRAME) =>
   ].join('\n');
 const wrap = (inner: string) =>
   `${GOOD}\n<!-- pr-changes:revisions -->\n## Revisions\n\n${inner}\n<!-- /pr-changes:revisions -->\n`;
-const revisions = (body: string, head = HEAD) =>
-  bodyProblems(body, head).filter((p) => /Revisions/.test(p));
+const revisions = (body: string, head = HEAD) => bodyProblems(body, head).filter((p) => /Revisions/.test(p));
 const NONE = /has no row with both cells filled/;
 const HALF = /an empty What changed or Why/;
 
 describe('headings as a reader sees them', () => {
   const heading = (line: string) => bodyProblems(GOOD.replace('## Changes', line));
-  const missing = (problems: string[]) =>
-    problems.some((p) => p.includes('add the heading `## Changes`'));
+  const missing = (problems: string[]) => problems.some((p) => p.includes('add the heading `## Changes`'));
 
   it.each([
     '## Changes ##',
@@ -101,15 +98,13 @@ describe('the plan table', () => {
   });
 
   it('wants an empty row first in this PR body, even indented, and no step to share a body', () => {
-    expect(
-      bodyProblems(plan('<table><tbody>\n  <tr>  </tr><tr><td>a</td></tr></tbody></table>')),
-    ).toEqual([]);
-    expect(
-      bodyProblems(plan('<table><tbody>x<tr></tr><tr><td>a</td></tr></tbody></table>'))[0],
-    ).toMatch(/empty `<tr><\/tr>`/);
-    expect(
-      bodyProblems(plan('<table><tbody><tr></tr></tbody><tbody><tr></tr></tbody></table>'))[0],
-    ).toMatch(/empty `<tr><\/tr>`/);
+    expect(bodyProblems(plan('<table><tbody>\n  <tr>  </tr><tr><td>a</td></tr></tbody></table>'))).toEqual([]);
+    expect(bodyProblems(plan('<table><tbody>x<tr></tr><tr><td>a</td></tr></tbody></table>'))[0]).toMatch(
+      /empty `<tr><\/tr>`/,
+    );
+    expect(bodyProblems(plan('<table><tbody><tr></tr></tbody><tbody><tr></tr></tbody></table>'))[0]).toMatch(
+      /empty `<tr><\/tr>`/,
+    );
   });
 
   it('allows steps one to a body, and flags two in one', () => {
@@ -117,26 +112,20 @@ describe('the plan table', () => {
     expect(bodyProblems(plan(`<table>${steps(1)}${mine}</table>`))).toEqual([]);
     expect(bodyProblems(plan(`<table>${steps(2)}${mine}</table>`))).toHaveLength(1);
     expect(bodyProblems(plan(`<table>${steps(1)}${steps(1)}${mine}</table>`))).toEqual([]);
-    expect(
-      bodyProblems(plan(`<table>${mine}<tbody><tr> <td>a</td><tr>\n<td>b</td></tbody></table>`)),
-    ).toHaveLength(1);
+    expect(bodyProblems(plan(`<table>${mine}<tbody><tr> <td>a</td><tr>\n<td>b</td></tbody></table>`))).toHaveLength(1);
   });
 });
 
 describe('the changes and their blocks', () => {
-  const pair = (n: number, inner = '') =>
-    `<!-- pr-changes:change:${n} -->\n${inner}<!-- /pr-changes:change:${n} -->`;
-  const title = (n: number) =>
-    `**${n}. Do a thing** [\`abc1234\`](https://github.com/o/r/commit/abc1234)\n`;
+  const pair = (n: number, inner = '') => `<!-- pr-changes:change:${n} -->\n${inner}<!-- /pr-changes:change:${n} -->`;
+  const title = (n: number) => `**${n}. Do a thing** [\`abc1234\`](https://github.com/o/r/commit/abc1234)\n`;
   const withChanges = (changes: string) =>
     GOOD.replace(/### 1\. The change[\s\S]*?\n\n## Checklist/, () => `${changes}\n\n## Checklist`);
   const gif = (key = 'pr-gif:swipe', inner = '') => `<!-- ${key} -->\n${inner}<!-- /${key} -->`;
 
   it('says a GIF or screen block is outside the changes when there is no Changes section', () => {
     const body = `## Goal\n\nWords.\n\nCloses #1.\n\n${gif()}\n`;
-    expect(bodyProblems(body).filter((p) => /under the change it belongs to/.test(p))).toHaveLength(
-      1,
-    );
+    expect(bodyProblems(body).filter((p) => /under the change it belongs to/.test(p))).toHaveLength(1);
   });
 
   it('puts the block under the change: after the heading and before the next section', () => {
@@ -155,29 +144,19 @@ describe('the changes and their blocks', () => {
     expect(bodyProblems(after)).toEqual([]);
     const screen = GOOD.replace('Why.', `Why.\n\n${gif('describe:visual-review:home')}`);
     expect(bodyProblems(screen)).toEqual([]);
-    const screenAbove = GOOD.replace(
-      '## Changes',
-      `${gif('describe:visual-review:home')}\n\n## Changes`,
-    );
-    expect(bodyProblems(screenAbove)[0]).toMatch(
-      /put the screen block `describe:visual-review:home`/,
-    );
+    const screenAbove = GOOD.replace('## Changes', `${gif('describe:visual-review:home')}\n\n## Changes`);
+    expect(bodyProblems(screenAbove)[0]).toMatch(/put the screen block `describe:visual-review:home`/);
   });
 
   it('starts a change at a numbered heading that is not the Changes heading itself', () => {
     const body = `### 1. Above\n\n${GOOD.replace('### 1. The change\n', '### 1. The change\n\n' + gif() + '\n')}`;
     expect(bodyProblems(body).filter((p) => /pr-gif:swipe/.test(p))).toEqual([]);
     const heading = GOOD.replace('## Changes\n', '## Changes\n### 1. At once\n');
-    expect(bodyProblems(heading).some((p) => /Changes/.test(p) && /add the heading/.test(p))).toBe(
-      false,
-    );
+    expect(bodyProblems(heading).some((p) => /Changes/.test(p) && /add the heading/.test(p))).toBe(false);
   });
 
   it('names the GIF key without its prefix, for a local path and a stale block', () => {
-    const local = GOOD.replace(
-      'Why.',
-      'Why.\n\n<!-- pr-gif:swipe -->\n![x](./pr-gif/x.gif)\n<!-- /pr-gif:swipe -->',
-    );
+    const local = GOOD.replace('Why.', 'Why.\n\n<!-- pr-gif:swipe -->\n![x](./pr-gif/x.gif)\n<!-- /pr-gif:swipe -->');
     expect(bodyProblems(local)).toEqual([
       "the GIF for `swipe` didn't attach, so it is still a local path: re-run PR GIFs for it",
     ]);
@@ -232,8 +211,7 @@ describe('the changes and their blocks', () => {
   });
 
   it('matches a pair only when it is the whole of its line, with a number from one up', () => {
-    const slotted = (key: string) =>
-      withChanges(`<!-- ${key} -->\n${title(1)}<!-- /${key} -->\n\n- Why.`);
+    const slotted = (key: string) => withChanges(`<!-- ${key} -->\n${title(1)}<!-- /${key} -->\n\n- Why.`);
     expect(bodyProblems(slotted('pr-changes:change:1'))).toEqual([]);
     expect(bodyProblems(slotted('pr-changes:change:10'))).toEqual([
       'number the change pairs 1, 2, 3… in the order they appear (they are 10): the changes tool puts the Nth commit in the pair numbered N',
@@ -249,9 +227,7 @@ describe('the changes and their blocks', () => {
       'under change 1, write why: bullets (or numbered steps) under its `<!-- pr-changes:change:1 -->` pair, since the changes tool writes only the title, the commit and the files',
     ]);
     // A heading above an earlier pair does not lead a later pair of the same number.
-    const two = withChanges(
-      `### 1. First\n\n${pair(1, title(1))}\n\n- One.\n\n${pair(1, title(1))}`,
-    );
+    const two = withChanges(`### 1. First\n\n${pair(1, title(1))}\n\n- One.\n\n${pair(1, title(1))}`);
     expect(bodyProblems(two)).toEqual([
       'under change 1, write why: bullets (or numbered steps) under its `<!-- pr-changes:change:1 -->` pair, since the changes tool writes only the title, the commit and the files',
     ]);
@@ -261,9 +237,7 @@ describe('the changes and their blocks', () => {
     expect(bodyProblems(withChanges(`### 12. Big\n\n${pair(12, title(12))}`))).toEqual([]);
     const wrong = withChanges(`### 12. Big\n\n${pair(1, title(1))}`);
     expect(bodyProblems(wrong)).toHaveLength(1);
-    const headingOnly = withChanges(
-      '### 12. Big\n\n[`abc1234`](https://github.com/o/r/commit/abc1234)',
-    );
+    const headingOnly = withChanges('### 12. Big\n\n[`abc1234`](https://github.com/o/r/commit/abc1234)');
     expect(bodyProblems(headingOnly)).toEqual([]);
   });
 
@@ -283,20 +257,11 @@ describe('the changes and their blocks', () => {
   });
 
   it('counts a heading of two digits or spaced out as a change', () => {
-    for (const heading of [
-      '### 10. A change',
-      '###  1. A change',
-      '### 1.  A change',
-      '### 1.\tA change',
-    ]) {
+    for (const heading of ['### 10. A change', '###  1. A change', '### 1.  A change', '### 1.\tA change']) {
       expect(bodyProblems(GOOD.replace('### 1. The change', heading))).toEqual([]);
     }
-    expect(bodyProblems(GOOD.replace('### 1. The change', '### 1.A change'))[0]).toMatch(
-      /add a change/,
-    );
-    expect(bodyProblems(GOOD.replace('### 1. The change', '### x. A change'))[0]).toMatch(
-      /add a change/,
-    );
+    expect(bodyProblems(GOOD.replace('### 1. The change', '### 1.A change'))[0]).toMatch(/add a change/);
+    expect(bodyProblems(GOOD.replace('### 1. The change', '### x. A change'))[0]).toMatch(/add a change/);
   });
 
   it('knows the section end for the issue and goal even when the first heading is not first', () => {
@@ -326,10 +291,7 @@ describe('the changes and their blocks', () => {
   it('keeps a section to the next known heading, however near', () => {
     const body = GOOD.replace('## Changes', 'Closes #9.\n## Changes');
     expect(bodyProblems(body)).toEqual([]);
-    const sameLine = GOOD.replace('Closes #1.\n\n', '\n').replace(
-      '## Changes',
-      'Closes #1.\n## Changes',
-    );
+    const sameLine = GOOD.replace('Closes #1.\n\n', '\n').replace('## Changes', 'Closes #1.\n## Changes');
     expect(bodyProblems(sameLine)).toEqual([]);
   });
 });
@@ -354,8 +316,7 @@ describe("Revisions' current revision, rows and frame", () => {
   });
 
   it('reads an indented single-line details block as a block with no rows', () => {
-    const one = (tail: string, line: string) =>
-      wrap(`${line}\n\n${FRAME.join('\n')}\n| a | b |\n${tail}`);
+    const one = (tail: string, line: string) => wrap(`${line}\n\n${FRAME.join('\n')}\n| a | b |\n${tail}`);
     const summary = `<summary><b>👉 ${html(HEAD)}</b> (current)</summary>`;
     expect(revisions(one('', `<details>${summary}</details>`))[0]).toMatch(NONE);
     expect(revisions(one('', `  <details>${summary}</details>`))[0]).toMatch(NONE);
@@ -385,15 +346,13 @@ describe("Revisions' current revision, rows and frame", () => {
     expect(found).toHaveLength(1);
     expect(found[0]).toMatch(/put the header/);
     expect(found[0]).toContain('`abcdef0`');
-    expect(
-      revisions(wrap(block(HEAD, rows('| a | b |'), true, ['| What changed | Why |'])))[0],
-    ).toMatch(/put the header/);
+    expect(revisions(wrap(block(HEAD, rows('| a | b |'), true, ['| What changed | Why |'])))[0]).toMatch(
+      /put the header/,
+    );
     expect(revisions(wrap(block(HEAD, rows('| a | b |'), true, [])))[0]).toMatch(/put the header/);
     // A rule before the header does not count.
     expect(
-      revisions(
-        wrap(block(HEAD, rows('| a | b |'), true, ['| --- | --- |', '| What changed | Why |'])),
-      )[0],
+      revisions(wrap(block(HEAD, rows('| a | b |'), true, ['| --- | --- |', '| What changed | Why |'])))[0],
     ).toMatch(/put the header/);
   });
 
@@ -407,13 +366,9 @@ describe("Revisions' current revision, rows and frame", () => {
       ),
     );
     expect(revisions(indented)).toEqual([]);
-    const ends = wrap(
-      `${block(HEAD, rows('| a | b |')).replace('</details>', '   </details>   ')}\n| c | |`,
-    );
+    const ends = wrap(`${block(HEAD, rows('| a | b |')).replace('</details>', '   </details>   ')}\n| c | |`);
     expect(revisions(ends)).toEqual([]);
-    const upper = wrap(
-      `${block(HEAD, rows('| a | b |')).replace('</details>', '</DETAILS>')}\n| c | |`,
-    );
+    const upper = wrap(`${block(HEAD, rows('| a | b |')).replace('</details>', '</DETAILS>')}\n| c | |`);
     expect(revisions(upper)).toEqual([]);
     const lower = wrap(`${block(HEAD, rows('| a | b |'))}\n| c | |`);
     expect(revisions(lower)).toEqual([]);
@@ -528,14 +483,10 @@ describe('fences, markers and comments', () => {
     expect(at('<!-- /pr-changes:revisions -->')).toBeNull();
     expect(at('<!-- /pr-changes:revisions -->\n<!-- pr-changes:revisions -->')).toBeNull();
     expect(
-      at(
-        '<!-- pr-changes:revisions -->\n<!-- pr-changes:revisions -->\n<!-- /pr-changes:revisions -->',
-      ),
+      at('<!-- pr-changes:revisions -->\n<!-- pr-changes:revisions -->\n<!-- /pr-changes:revisions -->'),
     ).toBeNull();
     expect(
-      at(
-        '<!-- pr-changes:revisions -->\n<!-- /pr-changes:revisions -->\n<!-- /pr-changes:revisions -->',
-      ),
+      at('<!-- pr-changes:revisions -->\n<!-- /pr-changes:revisions -->\n<!-- /pr-changes:revisions -->'),
     ).toBeNull();
     expect(at('<!-- pr-changes:revisions --><!-- /pr-changes:revisions -->')).toBeNull();
     const pair = revisionsPair('<!-- pr-changes:revisions -->\n<!-- /pr-changes:revisions -->');
@@ -583,33 +534,20 @@ describe('fences, markers and comments', () => {
   it('does not read a tool end marker before its start, nor one of another key', () => {
     const body = '<!-- /x:y -->\n<!-- x:y -->\nin\n<!-- /x:z -->\nstill\n<!-- /x:y -->\nafter';
     const seen: [string, string[], number][] = [];
-    expect(renderedLines(body, { onBlock: (k, inner, at) => seen.push([k, inner, at]) })).toEqual([
-      '',
-      '',
-      'after',
-    ]);
+    expect(renderedLines(body, { onBlock: (k, inner, at) => seen.push([k, inner, at]) })).toEqual(['', '', 'after']);
     expect(seen).toEqual([['x:y', ['in', '<!-- /x:z -->', 'still'], 1]]);
   });
 
   it('pairs each start with the next end after it, once per marker', () => {
     const body = '<!-- x:y -->\na\n<!-- /x:y -->\nmid\n<!-- x:y -->\nb\n<!-- /x:y -->\nz';
     const seen: string[][] = [];
-    expect(renderedLines(body, { onBlock: (_k, inner) => seen.push(inner) })).toEqual([
-      '',
-      'mid',
-      '',
-      'z',
-    ]);
+    expect(renderedLines(body, { onBlock: (_k, inner) => seen.push(inner) })).toEqual(['', 'mid', '', 'z']);
     expect(seen).toEqual([['a'], ['b']]);
     // A start with its end on its own line: the end is not before it.
     const same = '<!-- x:y -->\n<!-- /x:y -->';
     expect(renderedLines(same)).toEqual(['']);
     // An end marker with trailing text is no end.
-    expect(renderedLines('<!-- x:y -->\n<!-- /x:y --> x\nrest', { keepTools: true })).toEqual([
-      '',
-      ' x',
-      'rest',
-    ]);
+    expect(renderedLines('<!-- x:y -->\n<!-- /x:y --> x\nrest', { keepTools: true })).toEqual(['', ' x', 'rest']);
     // An indented end marker is an end.
     expect(renderedLines('<!-- x:y -->\n  <!-- /x:y -->\nrest')).toEqual(['', 'rest']);
   });

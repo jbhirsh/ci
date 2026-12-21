@@ -31,10 +31,7 @@ const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
  */
 export function isShotPath(file: string) {
   const parts = file.split('/');
-  return (
-    file.endsWith('.png') &&
-    parts.every((p) => /^[A-Za-z0-9._-]+$/.test(p) && p !== '.' && p !== '..')
-  );
+  return file.endsWith('.png') && parts.every((p) => /^[A-Za-z0-9._-]+$/.test(p) && p !== '.' && p !== '..');
 }
 
 /**
@@ -89,9 +86,7 @@ export const MAX_SHOT_ASPECT = 2.4;
 
 /** The new or changed shots taller than one screen, by file name. */
 export function tallShots(changes: Change[]) {
-  return changes
-    .filter((c) => c.size && c.size.height > c.size.width * MAX_SHOT_ASPECT)
-    .map((c) => c.file);
+  return changes.filter((c) => c.size && c.size.height > c.size.width * MAX_SHOT_ASPECT).map((c) => c.file);
 }
 
 /**

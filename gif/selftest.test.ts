@@ -22,17 +22,11 @@ function app(
   if (playwright !== false) {
     const dir = path.join(root, 'node_modules', '@playwright', 'test');
     mkdirSync(dir, { recursive: true });
-    writeFileSync(
-      path.join(dir, 'package.json'),
-      '{"name": "@playwright/test", "main": "index.cjs"}',
-    );
+    writeFileSync(path.join(dir, 'package.json'), '{"name": "@playwright/test", "main": "index.cjs"}');
     writeFileSync(path.join(dir, 'index.cjs'), playwright);
     const core = path.join(root, 'node_modules', 'playwright-core');
     mkdirSync(core, { recursive: true });
-    writeFileSync(
-      path.join(core, 'package.json'),
-      JSON.stringify({ name: 'playwright-core', version }),
-    );
+    writeFileSync(path.join(core, 'package.json'), JSON.stringify({ name: 'playwright-core', version }));
   }
   return root;
 }
@@ -43,9 +37,7 @@ describe('selftest', () => {
   it('checks an app with no gif settings against the defaults, and nothing more', async () => {
     const log = vi.fn();
     expect(await selftest(app({}, false), log)).toEqual([]);
-    expect(log).toHaveBeenCalledWith(
-      'gif: no gif settings; the defaults parse, nothing more to check',
-    );
+    expect(log).toHaveBeenCalledWith('gif: no gif settings; the defaults parse, nothing more to check');
   });
 
   it("passes a web app whose setup and scenarios load, passing over the scenarios' helpers", async () => {
@@ -75,14 +67,11 @@ describe('selftest', () => {
     });
     expect(await selftest(root, log)).toEqual([]);
     expect(log).toHaveBeenCalledWith('gif: page builder tools/page.mjs is there');
+    expect(await selftest(app({ '.github/ci.json': ciJson({ page: 'tools/gone.mjs' }) }), () => {})).toEqual([
+      'gif.page: no file tools/gone.mjs',
+    ]);
     expect(
-      await selftest(app({ '.github/ci.json': ciJson({ page: 'tools/gone.mjs' }) }), () => {}),
-    ).toEqual(['gif.page: no file tools/gone.mjs']);
-    expect(
-      await selftest(
-        app({ '.github/ci.json': ciJson({ page: 'tools' }), 'tools/page.mjs': '' }),
-        () => {},
-      ),
+      await selftest(app({ '.github/ci.json': ciJson({ page: 'tools' }), 'tools/page.mjs': '' }), () => {}),
     ).toEqual(['gif.page: no file tools']);
   });
 
@@ -96,9 +85,7 @@ describe('selftest', () => {
   });
 
   it('passes an app whose CI records videos, with nothing to load', async () => {
-    expect(
-      await selftest(app({ '.github/ci.json': ciJson({ source: 'ci-videos' }) }, false), () => {}),
-    ).toEqual([]);
+    expect(await selftest(app({ '.github/ci.json': ciJson({ source: 'ci-videos' }) }, false), () => {})).toEqual([]);
   });
 
   it('checks that the scenarios folder of an app whose CI records videos holds a flow', async () => {
@@ -121,12 +108,9 @@ describe('selftest', () => {
     expect(await selftest(app({ '.github/ci.json': ciJson(gif) }, false), () => {})).toEqual([
       'gif.scenarios: no folder e2e/gifs',
     ]);
-    expect(
-      await selftest(
-        app({ '.github/ci.json': ciJson(gif), 'e2e/gifs/notes.md': '' }, false),
-        () => {},
-      ),
-    ).toEqual(['gif.scenarios: no flow in e2e/gifs']);
+    expect(await selftest(app({ '.github/ci.json': ciJson(gif), 'e2e/gifs/notes.md': '' }, false), () => {})).toEqual([
+      'gif.scenarios: no flow in e2e/gifs',
+    ]);
   });
 
   it('names every problem it finds', async () => {
@@ -171,10 +155,7 @@ describe('selftest', () => {
       'settings: gif.fps must be a number above 0',
     ]);
     expect(
-      await selftest(
-        app({ '.github/ci.json': ciJson({ scenarios: 'empty' }), 'empty/notes.md': '' }),
-        () => {},
-      ),
+      await selftest(app({ '.github/ci.json': ciJson({ scenarios: 'empty' }), 'empty/notes.md': '' }), () => {}),
     ).toEqual(['gif.scenarios: no scenario in empty']);
   });
 });

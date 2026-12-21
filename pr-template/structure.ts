@@ -17,13 +17,7 @@
  * what was wrong (Problem) and what the fix does (Solution) where a feature
  * says its goal and, for a step of a plan, the plan.
  */
-export const HEADINGS = [
-  ['Goal', 'Problem'],
-  ['Plan', 'Solution'],
-  ['Changes'],
-  ['Checklist'],
-  ['Revisions'],
-];
+export const HEADINGS = [['Goal', 'Problem'], ['Plan', 'Solution'], ['Changes'], ['Checklist'], ['Revisions']];
 
 /** The marker pairs an empty template holds. */
 export const PAIRS = ['describe:visual-review', 'pr-changes:change:1', 'pr-changes:revisions'];

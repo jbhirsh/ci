@@ -8,10 +8,7 @@ import { readResult } from './result.ts';
 const screen = { width: 10, height: 10, items: [] };
 const write = (extra: Record<string, unknown>) => {
   const f = path.join(mkdtempSync(path.join(tmpdir(), 'rs-')), 'x-lint.json');
-  writeFileSync(
-    f,
-    JSON.stringify({ name: 'x', checked: 1, build: screen, buildFile: 'b.png', ...extra }),
-  );
+  writeFileSync(f, JSON.stringify({ name: 'x', checked: 1, build: screen, buildFile: 'b.png', ...extra }));
   return f;
 };
 

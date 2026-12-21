@@ -59,12 +59,8 @@ describe('the workflows the sync writes', () => {
         ],
         unsynced: [],
       }),
-      'sync/callers/a.yml':
-        'name: A\non: push\njobs:\n  a:\n    uses: jbhirsh/ci/.github/workflows/nothing.yml@main\n',
-      'sync/callers/b.yml': readFileSync(
-        path.join(CI_ROOT, 'sync/variants/sift/pr-gif-attach.yml'),
-        'utf8',
-      ),
+      'sync/callers/a.yml': 'name: A\non: push\njobs:\n  a:\n    uses: jbhirsh/ci/.github/workflows/nothing.yml@main\n',
+      'sync/callers/b.yml': readFileSync(path.join(CI_ROOT, 'sync/variants/sift/pr-gif-attach.yml'), 'utf8'),
     });
     expect(lintSynced(root, 'BoardGames')).toEqual([
       'sync/callers/a.yml: job a: jbhirsh/ci/.github/workflows/nothing.yml@main names nothing here (for .github/workflows/a.yml)',

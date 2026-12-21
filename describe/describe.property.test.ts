@@ -1,14 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import {
-  blocks,
-  isScreenState,
-  parseUpload,
-  partMarker,
-  SECTION,
-  uploadMarker,
-  withSections,
-} from './describe.ts';
+import { blocks, isScreenState, parseUpload, partMarker, SECTION, uploadMarker, withSections } from './describe.ts';
 
 const BOT = 'jbhirsh';
 const A = 'a'.repeat(40);
@@ -41,9 +33,7 @@ describe('withSections, for any description', () => {
       fc.property(fc.string(), fc.string(), (body, section) => {
         const marked = /<!-- \/?describe:/.test(body);
         fc.pre(!marked);
-        const sections = new Map([
-          ['visual-review', { id: 1, nodeId: 'N', bot: 'visual-review', sha: A, section }],
-        ]);
+        const sections = new Map([['visual-review', { id: 1, nodeId: 'N', bot: 'visual-review', sha: A, section }]]);
         const out = withSections(body, sections);
         expect(out.startsWith(body.trimEnd())).toBe(true);
         expect(withSections(out, sections)).toBe(out);
@@ -60,9 +50,7 @@ describe('withSections, for a section in parts and any description of slots', ()
   it('never throws, shows each screen once, and writing twice changes nothing', () => {
     // Markers of every kind in any order: whole, torn, nested, overlapping, doubled.
     const marker = (state: string, start: boolean) =>
-      start
-        ? `<!-- describe:visual-review:${state} -->`
-        : `<!-- /describe:visual-review:${state} -->`;
+      start ? `<!-- describe:visual-review:${state} -->` : `<!-- /describe:visual-review:${state} -->`;
     fc.assert(
       fc.property(
         fc.array(fc.string({ maxLength: 6 }), { maxLength: 6 }),
@@ -73,11 +61,7 @@ describe('withSections, for a section in parts and any description of slots', ()
           const unusable = states.filter((s) => !isScreenState(s));
           const lines = [partMarker('head'), 'HEAD0X'];
           usable.forEach((s, i) => lines.push('', partMarker(`screen:${s}`), `SCREEN${i}X`));
-          lines.push(
-            '',
-            partMarker('rest'),
-            unusable.map((_, i) => `REST${i}X`).join('\n') || 'REST',
-          );
+          lines.push('', partMarker('rest'), unusable.map((_, i) => `REST${i}X`).join('\n') || 'REST');
           const section = lines.join('\n');
           const body = picks
             .map(([n, start, own]) =>
@@ -113,9 +97,7 @@ describe('withSections, for a section in parts and any description of slots', ()
           states.forEach((s, i) => lines.push('', partMarker(`screen:${s}`), `SCREEN${i}X`));
           const body = states
             .filter((_, i) => slotted[i])
-            .map(
-              (s) => `<!-- describe:visual-review:${s} -->\n<!-- /describe:visual-review:${s} -->`,
-            )
+            .map((s) => `<!-- describe:visual-review:${s} -->\n<!-- /describe:visual-review:${s} -->`)
             .join('\n\nauthor text\n\n');
           const out = withSections(body, upload(lines.join('\n')));
           const heading = out.indexOf('HEAD0X');
@@ -178,10 +160,7 @@ describe('withSections, for tables in parts and any slots', () => {
           lines.push('', partMarker('fold:closed'), 'Minor edge differences (under 0.1%)');
           const body = states
             .filter((_, i) => slotted[i])
-            .map(
-              (st) =>
-                `<!-- describe:visual-review:${st} -->\n<!-- /describe:visual-review:${st} -->`,
-            )
+            .map((st) => `<!-- describe:visual-review:${st} -->\n<!-- /describe:visual-review:${st} -->`)
             .join('\n\ntext\n\n');
           const out = withSections(body, upload(lines.join('\n')));
           states.forEach((_, i) => {

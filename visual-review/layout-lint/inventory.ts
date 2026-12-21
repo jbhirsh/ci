@@ -54,9 +54,7 @@ export const inventoryKey = (
   scheme: 'dark' | 'light' = 'dark',
 ): string =>
   JSON.stringify(
-    scheme === 'dark'
-      ? [address, steps, width, height, lenient]
-      : [address, steps, width, height, lenient, scheme],
+    scheme === 'dark' ? [address, steps, width, height, lenient] : [address, steps, width, height, lenient, scheme],
   );
 
 /** The readings taken during this process's captures, by key. */

@@ -55,9 +55,7 @@ describe('repoFromRemote', () => {
   });
 
   it('reads back any owner and name from a GitHub remote, or refuses, never anything else', () => {
-    const part = fc
-      .stringMatching(/^[\w-][\w.-]{0,20}$/)
-      .filter((s) => !s.endsWith('.git') && !s.endsWith('.'));
+    const part = fc.stringMatching(/^[\w-][\w.-]{0,20}$/).filter((s) => !s.endsWith('.git') && !s.endsWith('.'));
     fc.assert(
       fc.property(part, part, (owner, name) => {
         expect(repoFromRemote(`https://github.com/${owner}/${name}.git`)).toBe(`${owner}/${name}`);
@@ -159,9 +157,7 @@ function repos() {
   const origin = path.join(dir, 'origin.git');
   const app = path.join(dir, 'app');
   // Never the hooks' GIT_* variables: they'd point these at another repository.
-  const env = Object.fromEntries(
-    Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')),
-  );
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
   const raw = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8', env }).trim();
   raw('init', '-q', '--bare', origin);
   raw('init', '-q', app);
@@ -242,9 +238,7 @@ describe('publishFiles', () => {
       log,
     });
     expect(raw('-C', app, 'cat-file', '-t', sha)).toBe('commit');
-    expect(() =>
-      raw('-C', origin, 'rev-parse', '--verify', '-q', 'refs/heads/screenshots'),
-    ).toThrow();
+    expect(() => raw('-C', origin, 'rev-parse', '--verify', '-q', 'refs/heads/screenshots')).toThrow();
     expect(log).toHaveBeenCalledWith(
       `pr-gif: committed ${sha} but didn't push it: git push origin ${sha}:refs/heads/screenshots`,
     );
@@ -290,9 +284,7 @@ describe('publishFiles', () => {
         push: true,
         log: () => {},
       }),
-    ).toThrow(
-      /pushing [0-9a-f]+ to pics failed \(denied\); push it with: git push origin [0-9a-f]+:refs\/heads\/pics/,
-    );
+    ).toThrow(/pushing [0-9a-f]+ to pics failed \(denied\); push it with: git push origin [0-9a-f]+:refs\/heads\/pics/);
   });
 });
 
@@ -305,9 +297,7 @@ describe("withBlock, with an author's empty pair and a block of the tool's own",
 
   it('moves the GIF into the pair, whichever side the block of its own is on', () => {
     expect(withBlock(`A\n\n${empty}\n\nB\n\n${auto()}\n`, 'a', 'NEW')).toBe(`A\n\n${filled}\n\nB`);
-    expect(withBlock(`A\n\n${auto()}\n\nB\n\n${empty}\n\nC`, 'a', 'NEW')).toBe(
-      `A\n\nB\n\n${filled}\n\nC`,
-    );
+    expect(withBlock(`A\n\n${auto()}\n\nB\n\n${empty}\n\nC`, 'a', 'NEW')).toBe(`A\n\nB\n\n${filled}\n\nC`);
   });
 
   it('fills the pair nearest the block, so every lookup finds what was written', () => {
@@ -327,9 +317,7 @@ describe("withBlock, with an author's empty pair and a block of the tool's own",
   it('keeps a block attached by hand, and writes where it always did', () => {
     const hand = `${S}\nMy GIF.\n${E}`;
     expect(withBlock(`${empty}\n\n${hand}`, 'a', 'NEW')).toBe(`${empty}\n\n${filled}`);
-    expect(withBlock(`${empty}\n\n${auto()}\n\n${hand}`, 'a', 'NEW')).toBe(
-      `${empty}\n\n${auto()}\n\n${filled}`,
-    );
+    expect(withBlock(`${empty}\n\n${auto()}\n\n${hand}`, 'a', 'NEW')).toBe(`${empty}\n\n${auto()}\n\n${filled}`);
   });
 
   it('leaves other cases as they were: one pair, none, a pair that holds something', () => {
@@ -343,13 +331,9 @@ describe("withBlock, with an author's empty pair and a block of the tool's own",
   it('sees a block of its own written with Windows line endings, and marks it stale', () => {
     const crlf = `${S}\r\nRecorded automatically at \`abcdef1\`.\r\n${E}`;
     expect(isAutomatic(crlf, 'a')).toBe(true);
-    expect(withBlock(`x\r\n\r\n${crlf}\r\n\r\n${empty}\r\n`, 'a', 'NEW')).toBe(
-      `x\n\n${filled}\r\n`,
-    );
+    expect(withBlock(`x\r\n\r\n${crlf}\r\n\r\n${empty}\r\n`, 'a', 'NEW')).toBe(`x\n\n${filled}\r\n`);
     const noted = staleNote(crlf, 'a', '**Not updated for `abcdef1`: x.**');
-    expect(noted).toBe(
-      `${S}\r\n**Not updated for \`abcdef1\`: x.** Recorded automatically at \`abcdef1\`.\r\n${E}`,
-    );
+    expect(noted).toBe(`${S}\r\n**Not updated for \`abcdef1\`: x.** Recorded automatically at \`abcdef1\`.\r\n${E}`);
     expect(staleNote(noted, 'a', null)).toBe(crlf);
   });
 
@@ -387,9 +371,7 @@ describe('publishing to attachments', () => {
     expect(once).toBe('Intro.\n\n<!-- pr-gif:a -->\nT1\n<!-- /pr-gif:a -->\n');
     const twice = withBlock(`${once}\nAfter.`, 'a', 'T2');
     expect(twice).toBe('Intro.\n\n<!-- pr-gif:a -->\nT2\n<!-- /pr-gif:a -->\n\nAfter.');
-    expect(withBlock(twice, 'b', 'U')).toContain(
-      '<!-- /pr-gif:a -->\n\nAfter.\n\n<!-- pr-gif:b -->',
-    );
+    expect(withBlock(twice, 'b', 'U')).toContain('<!-- /pr-gif:a -->\n\nAfter.\n\n<!-- pr-gif:b -->');
     // An unclosed block isn't replaced: the new one goes after.
     expect(withBlock('<!-- pr-gif:a -->\nold', 'a', 'T')).toBe(
       '<!-- pr-gif:a -->\nold\n\n<!-- pr-gif:a -->\nT\n<!-- /pr-gif:a -->\n',
@@ -414,9 +396,7 @@ describe('publishing to attachments', () => {
       ].join('\n'),
     );
     expect(attachmentTable({ ...pair, before: null })).toContain('| sheet | (none) |');
-    expect(
-      attachmentTable({ name: 's', before: null, after: null, sideBySide: 's-side.gif' }),
-    ).toBe(
+    expect(attachmentTable({ name: 's', before: null, after: null, sideBySide: 's-side.gif' })).toBe(
       '| Scenario | Before / After |\n|---|---|\n| s | ![GIF: s before and after](./s-side.gif) |',
     );
   });
@@ -456,15 +436,7 @@ describe('publishing to attachments', () => {
       gh: fake.gh,
       log: (l) => logs.push(l),
     });
-    expect(fake.calls[0]).toEqual([
-      'pr',
-      'view',
-      '12',
-      '--repo',
-      'o/r',
-      '--json',
-      'body,headRefOid',
-    ]);
+    expect(fake.calls[0]).toEqual(['pr', 'view', '12', '--repo', 'o/r', '--json', 'body,headRefOid']);
     expect(fake.calls[1]).toEqual([
       'pr',
       'edit',
@@ -505,10 +477,7 @@ describe('publishing to attachments', () => {
       log: () => {},
     });
     const edits = fake.calls.filter((c) => c[1] === 'edit');
-    expect(edits.map((c) => c.filter((a) => a === '--attach').length)).toEqual([
-      ATTACH_LIMIT,
-      ATTACH_LIMIT,
-    ]);
+    expect(edits.map((c) => c.filter((a) => a === '--attach').length)).toEqual([ATTACH_LIMIT, ATTACH_LIMIT]);
     expect(fake.calls.map((c) => c[1])).toEqual(['view', 'edit', 'view', 'edit', 'view']);
     expect(fake.body()).not.toContain('](./');
   });
@@ -516,9 +485,7 @@ describe('publishing to attachments', () => {
   it('fails when gh left a GIF referenced locally', () => {
     const cwd = mkdtempSync(path.join(tmpdir(), 'pr-gif-attach-'));
     const fake = fakeGh('', { keepLocal: true });
-    expect(() =>
-      attachToPr({ repo: 'o/r', pr: '12', cwd, scenarios: [pair], gh: fake.gh }),
-    ).toThrow(
+    expect(() => attachToPr({ repo: 'o/r', pr: '12', cwd, scenarios: [pair], gh: fake.gh })).toThrow(
       /left pr-gif\/sheet\/sheet-before.gif, pr-gif\/sheet\/sheet-after.gif referenced locally/,
     );
   });
@@ -530,9 +497,7 @@ describe('publishing to attachments', () => {
       repo: 'o/r',
       pr: '4',
       cwd,
-      scenarios: [
-        { name: 's', before: 's-before.gif', after: 's-after.gif', sideBySide: 's-side.gif' },
-      ],
+      scenarios: [{ name: 's', before: 's-before.gif', after: 's-after.gif', sideBySide: 's-side.gif' }],
       gh: fake.gh,
       log: () => {},
     });
@@ -614,17 +579,12 @@ describe('publishing to attachments', () => {
     const logs: string[] = [];
     const log = (l: string) => logs.push(l);
     const change = (b: string) => withoutBlock(b, 'gone');
-    expect(attachToPr({ repo: 'o/r', pr: '4', cwd, scenarios: [], gh: fake.gh, change, log })).toBe(
-      'Intro',
-    );
+    expect(attachToPr({ repo: 'o/r', pr: '4', cwd, scenarios: [], gh: fake.gh, change, log })).toBe('Intro');
     expect(fake.calls.map((c) => c[1])).toEqual(['view', 'edit', 'view']);
     expect(fake.calls[1].includes('--attach')).toBe(false);
     attachToPr({ repo: 'o/r', pr: '4', cwd, scenarios: [], gh: fake.gh, change, log });
     expect(fake.calls.map((c) => c[1])).toEqual(['view', 'edit', 'view', 'view']);
-    expect(logs).toEqual([
-      "pr-gif: updated #4's description",
-      "pr-gif: #4's description needs no change",
-    ]);
+    expect(logs).toEqual(["pr-gif: updated #4's description", "pr-gif: #4's description needs no change"]);
   });
 });
 
@@ -655,9 +615,7 @@ describe('the blocks around the tables', () => {
     expect(isAutomatic(body, 'a')).toBe(true);
     expect(isAutomatic(body, 'b')).toBe(false);
     expect(isAutomatic(body, 'c')).toBe(false);
-    expect(isAutomatic(withBlock('', 'a', '| Recorded automatically at `abc1234`. |'), 'a')).toBe(
-      false,
-    );
+    expect(isAutomatic(withBlock('', 'a', '| Recorded automatically at `abc1234`. |'), 'a')).toBe(false);
   });
 
   it('marks a block not updated, once, replaces the note, and takes it off', () => {

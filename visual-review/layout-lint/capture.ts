@@ -203,8 +203,7 @@ export async function runSteps(page: Page, steps: readonly Step[], lenient = fal
     else if ('fill' in s) await page.fill(s.fill[0], s.fill[1]);
     else if ('press' in s) await page.keyboard.press(s.press);
     else if ('goto' in s) await page.goto(s.goto);
-    else if ('scroll' in s)
-      await page.evaluate(`window.scrollTo({ top: ${s.scroll}, left: 0, behavior: 'instant' })`);
+    else if ('scroll' in s) await page.evaluate(`window.scrollTo({ top: ${s.scroll}, left: 0, behavior: 'instant' })`);
     else if ('run' in s) await page.evaluate(s.run);
     else if ('slice' in s)
       await page.evaluate(
@@ -228,9 +227,7 @@ export async function capture(
   condition?: Condition,
   scheme: Scheme = 'dark',
 ): Promise<{ screen: Screen; png: Buffer; shown?: Buffer; pageHeight?: number; scrollY?: number }> {
-  return limited(() =>
-    captureOne(url, steps, width, height, open, scope, band, feature, keep, condition, scheme),
-  );
+  return limited(() => captureOne(url, steps, width, height, open, scope, band, feature, keep, condition, scheme));
 }
 
 // a stream is answered only when it ends, which may be never: it is no data the screen waits for
@@ -311,10 +308,7 @@ async function captureOne(
     await quiet();
     // the coverage gate's reading of this state, taken as its own visit would (inventory.ts)
     if (keep)
-      taken.set(
-        inventoryKey(url, steps, width, height, false, scheme),
-        await page.evaluate<Entry[]>(INVENTORY),
-      );
+      taken.set(inventoryKey(url, steps, width, height, false, scheme), await page.evaluate<Entry[]>(INVENTORY));
     if (condition && STRESS[condition]) await page.evaluate(STRESS[condition]);
     // what moves on its own (a reel that scrolls for ever, confetti thrown across the screen) has no
     // place to measure: it is marked before the page is calmed, and the measuring leaves it out
@@ -346,9 +340,7 @@ async function captureOne(
     const scrolled = crop ? 0 : await page.evaluate<number>('window.scrollY');
     if (scrolled) fromViewportTop(measured, scrolled);
     const found = crop ? hits : shiftHits(hits, 0, scrolled);
-    const motion = crop
-      ? (measured.motion ?? [])
-      : shiftHits<MotionHit>(measured.motion ?? [], 0, scrolled);
+    const motion = crop ? (measured.motion ?? []) : shiftHits<MotionHit>(measured.motion ?? [], 0, scrolled);
     const screen = crop
       ? cropScreen({ ...measured, axe: found, motion }, crop, height)
       : { ...measured, axe: found, motion };
@@ -415,17 +407,11 @@ export function inkRows(screen: Screen): { x: number; y: number; w: number; h: n
   const end = Math.min(screen.height, Math.ceil(bottom) + 1);
   const x = Math.max(0, Math.floor(left) - 1);
   const xEnd = Math.min(screen.width, Math.ceil(right) + 1);
-  return top > bottom
-    ? { x: 0, y: 0, w: 1, h: 1 }
-    : { x, y, w: Math.max(1, xEnd - x), h: Math.max(1, end - y) };
+  return top > bottom ? { x: 0, y: 0, w: 1, h: 1 } : { x, y, w: Math.max(1, xEnd - x), h: Math.max(1, end - y) };
 }
 
 /** Reads the ink from a picture that starts `x` and `y` CSS pixels into the screen. */
-async function inkInRows(
-  screen: Screen,
-  png: Buffer,
-  at: { x: number; y: number },
-): Promise<Screen> {
+async function inkInRows(screen: Screen, png: Buffer, at: { x: number; y: number }): Promise<Screen> {
   const up = <T extends { box: Box }>(it: T, dx: number, dy: number): T => ({
     ...it,
     box: { ...it.box, x: it.box.x + dx, y: it.box.y + dy },
@@ -494,16 +480,10 @@ export function cropScreen(screen: Screen, c0: CropBox, viewportHeight: number):
     .map((it): Item => ({
       ...it,
       box: { ...it.box, x: it.box.x - c.x - c.sx, y: it.box.y - c.y - c.sy },
-      ...(it.textBox
-        ? { textBox: { ...it.textBox, x: it.textBox.x - c.x - c.sx, y: it.textBox.y - c.y - c.sy } }
-        : {}),
-      ...(it.caps
-        ? { caps: { top: it.caps.top - c.y - c.sy, base: it.caps.base - c.y - c.sy } }
-        : {}),
+      ...(it.textBox ? { textBox: { ...it.textBox, x: it.textBox.x - c.x - c.sx, y: it.textBox.y - c.y - c.sy } } : {}),
+      ...(it.caps ? { caps: { top: it.caps.top - c.y - c.sy, base: it.caps.base - c.y - c.sy } } : {}),
       ...(it.tap ? { tap: { ...it.tap, x: it.tap.x - c.x - c.sx, y: it.tap.y - c.y - c.sy } } : {}),
-      ...(it.words
-        ? { words: { ...it.words, x: it.words.x - c.x - c.sx, y: it.words.y - c.y - c.sy } }
-        : {}),
+      ...(it.words ? { words: { ...it.words, x: it.words.x - c.x - c.sx, y: it.words.y - c.y - c.sy } } : {}),
     }))
     .filter(
       (it) =>
@@ -522,9 +502,7 @@ export function cropScreen(screen: Screen, c0: CropBox, viewportHeight: number):
       ? // what axe found in the component, with its corner as 0,0
         { axe: hitsInside(shiftHits(screen.axe, c.x + c.sx, c.y + c.sy), c.w, h) }
       : {}),
-    ...(screen.motion
-      ? { motion: hitsInside(shiftHits(screen.motion, c.x + c.sx, c.y + c.sy), c.w, h) }
-      : {}),
+    ...(screen.motion ? { motion: hitsInside(shiftHits(screen.motion, c.x + c.sx, c.y + c.sy), c.w, h) } : {}),
     ...(screen.names ? { names: screen.names } : {}),
     ...(screen.tops ? { tops: screen.tops } : {}),
     ...(screen.marked ? { marked: true } : {}),

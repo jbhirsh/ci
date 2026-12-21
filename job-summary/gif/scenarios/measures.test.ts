@@ -57,8 +57,7 @@ function fakePage(boxes: Record<string, Box | null>, viewport: { height: number 
       const key = options?.hasText ? `${selector} "${options.hasText}"` : selector;
       return {
         key,
-        boundingBox: async () =>
-          key in boxes ? boxes[key] : { x: 100, y: 100, width: 200, height: 20 },
+        boundingBox: async () => (key in boxes ? boxes[key] : { x: 100, y: 100, width: 200, height: 20 }),
         waitFor: async () => {
           moves.push(`wait ${key}`);
         },
@@ -121,14 +120,9 @@ describe('measures, on a page that answers as told', () => {
     const low = fakePage({}, null);
     await phone.play(low.page, low.gif);
     // Every part is below a window of no height: each turns to it.
-    expect(low.moves.filter((m) => m.startsWith('scroll'))).toEqual([
-      'scroll 84',
-      ...Array(6).fill('scroll 136'),
-    ]);
+    expect(low.moves.filter((m) => m.startsWith('scroll'))).toEqual(['scroll 84', ...Array(6).fill('scroll 136')]);
     const gone = fakePage({ '#measures-card': null }, { height: 874 });
-    await expect(phone.play(gone.page, gone.gif)).rejects.toThrow(
-      'measures: locator(#measures-card) has no box',
-    );
+    await expect(phone.play(gone.page, gone.gif)).rejects.toThrow('measures: locator(#measures-card) has no box');
   });
 });
 
@@ -144,32 +138,27 @@ describe.skipIf(!runs)('measures, in WebKit', () => {
   it.each([
     ['measures.ts', phone],
     ['measures-wide.ts', wide],
-  ])(
-    '%s opens games, picks Games.bgg, then the cold start and its database row',
-    async (_, scenario) => {
-      const { page, play, close } = await openScenario(browser, scenario);
-      // Nothing is wider than the window, closed or open: the page never
-      // scrolls sideways (the notes hold long URLs, as a real run's do).
-      const sideways = () =>
-        page.evaluate(
-          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-        );
-      expect(await sideways()).toBe(0);
-      await play();
-      expect(await sideways()).toBe(0);
-      const lane = page.locator('#measures-card button.sum[data-op="games"]');
-      expect(await lane.getAttribute('aria-expanded')).toBe('true');
-      const cold = page.locator('#measures-card .mswitch button[data-mode="cold"]');
-      expect(await cold.getAttribute('aria-selected')).toBe('true');
-      const db = page.locator('#measures .wrow', { hasText: 'Opening the database' });
-      expect(await db.getAttribute('aria-expanded')).toBe('true');
-      // Its details, just after its row, are what the scenario ends on.
-      const detail = page.locator('#measures .wrow.sel + .detail');
-      expect(await detail.textContent()).toContain('db-open;dur=249');
-      const box = await detail.boundingBox();
-      const window = page.viewportSize();
-      expect(box && window && box.y >= 0 && box.y + box.height <= window.height).toBe(true);
-      await close();
-    },
-  );
+  ])('%s opens games, picks Games.bgg, then the cold start and its database row', async (_, scenario) => {
+    const { page, play, close } = await openScenario(browser, scenario);
+    // Nothing is wider than the window, closed or open: the page never
+    // scrolls sideways (the notes hold long URLs, as a real run's do).
+    const sideways = () =>
+      page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(await sideways()).toBe(0);
+    await play();
+    expect(await sideways()).toBe(0);
+    const lane = page.locator('#measures-card button.sum[data-op="games"]');
+    expect(await lane.getAttribute('aria-expanded')).toBe('true');
+    const cold = page.locator('#measures-card .mswitch button[data-mode="cold"]');
+    expect(await cold.getAttribute('aria-selected')).toBe('true');
+    const db = page.locator('#measures .wrow', { hasText: 'Opening the database' });
+    expect(await db.getAttribute('aria-expanded')).toBe('true');
+    // Its details, just after its row, are what the scenario ends on.
+    const detail = page.locator('#measures .wrow.sel + .detail');
+    expect(await detail.textContent()).toContain('db-open;dur=249');
+    const box = await detail.boundingBox();
+    const window = page.viewportSize();
+    expect(box && window && box.y >= 0 && box.y + box.height <= window.height).toBe(true);
+    await close();
+  });
 });

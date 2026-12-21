@@ -32,21 +32,12 @@ describe('placedAlike', () => {
   const panel = (n: number, y = 90) => boxAt(`p${n}`, 20, y, 300, 50);
 
   it('names the one row that sits differently, and how many sit the usual way', () => {
-    const s = scr(
-      panel(1),
-      panel(2, 200),
-      panel(3, 300),
-      ...row(1, 125),
-      ...row(2, 125, 210),
-      ...row(3, 20, 310),
-    );
+    const s = scr(panel(1), panel(2, 200), panel(3, 300), ...row(1, 125), ...row(2, 125, 210), ...row(3, 20, 310));
     const f = placedAlike(s);
     expect(f).toHaveLength(1);
     expect(f[0].item).toBe('r3a');
     expect(f[0].rule).toBe('placed-alike');
-    expect(f[0].title).toBe(
-      'back and next sit at the left here, but in the middle of their box in the other 2 places',
-    );
+    expect(f[0].title).toBe('back and next sit at the left here, but in the middle of their box in the other 2 places');
     expect(f[0].measured).toBe('gap 0px before and 210px after the row, left');
   });
 
@@ -61,25 +52,11 @@ describe('placedAlike', () => {
   });
 
   it('reports a row at the right, and a row at the middle against a usual right', () => {
-    const s = scr(
-      panel(1),
-      panel(2, 200),
-      panel(3, 300),
-      ...row(1, 20),
-      ...row(2, 20, 210),
-      ...row(3, 230, 310),
-    );
+    const s = scr(panel(1), panel(2, 200), panel(3, 300), ...row(1, 20), ...row(2, 20, 210), ...row(3, 230, 310));
     expect(titles(s)).toEqual([
       'back and next sit at the right here, but at the left of their box in the other 2 places',
     ]);
-    const t = scr(
-      panel(1),
-      panel(2, 200),
-      panel(3, 300),
-      ...row(1, 20),
-      ...row(2, 20, 210),
-      ...row(3, 125, 310),
-    );
+    const t = scr(panel(1), panel(2, 200), panel(3, 300), ...row(1, 20), ...row(2, 20, 210), ...row(3, 125, 310));
     expect(titles(t)).toEqual([
       'back and next sit at the middle here, but at the left of their box in the other 2 places',
     ]);
@@ -93,14 +70,7 @@ describe('placedAlike', () => {
   it('judges the row by where its box ends and how near the middle it is', () => {
     // 4px either way of the middle is still the middle (2 × CENTRED_ROW); more is a side
     const mid = (shift: number) =>
-      scr(
-        panel(1),
-        panel(2, 200),
-        panel(3, 300),
-        ...row(1, 20),
-        ...row(2, 20, 210),
-        ...row(3, 125 + shift / 2, 310),
-      );
+      scr(panel(1), panel(2, 200), panel(3, 300), ...row(1, 20), ...row(2, 20, 210), ...row(3, 125 + shift / 2, 310));
     expect(titles(mid(4))[0]).toContain('sit at the middle');
     expect(titles(mid(5))[0]).toContain('sit at the');
     expect(titles(mid(5))[0]).not.toContain('sit at the middle');
@@ -110,14 +80,7 @@ describe('placedAlike', () => {
   it('needs a box wider than the row by more than 8px, that holds the row to within 1px', () => {
     const wide = (w: number) => boxAt('p', 20, 90, w, 50);
     const pair = (w: number, x: number) =>
-      scr(
-        wide(w),
-        panel(2, 200),
-        panel(3, 300),
-        ...row(1, x),
-        ...row(2, 125, 210),
-        ...row(3, 125, 310),
-      );
+      scr(wide(w), panel(2, 200), panel(3, 300), ...row(1, x), ...row(2, 125, 210), ...row(3, 125, 310));
     // the row is 90px wide: a 98px box is not wider by more than 8, a 98.5px box is
     expect(titles(pair(98, 20))).toEqual([]);
     expect(titles(pair(98.5, 20))).toHaveLength(1);
@@ -159,15 +122,7 @@ describe('placedAlike', () => {
 
   it('takes the smallest box round the row', () => {
     const big = boxAt('big', 0, 80, 402, 90);
-    const s = scr(
-      big,
-      panel(1),
-      panel(2, 200),
-      panel(3, 300),
-      ...row(1, 20),
-      ...row(2, 20, 210),
-      ...row(3, 125, 310),
-    );
+    const s = scr(big, panel(1), panel(2, 200), panel(3, 300), ...row(1, 20), ...row(2, 20, 210), ...row(3, 125, 310));
     // in the small panel the row (20) is flush left; in the 402px box it would be 20 before and 292 after: both are left, so this
     // row's finding is for the middle one
     expect(titles(s)).toEqual([
@@ -179,15 +134,7 @@ describe('placedAlike', () => {
     const other = [ctl('x1', 'save#1', 'sx', 20, 100), ctl('x2', 'cancel#1', 'sx', 70, 100)];
     expect(
       titles(
-        scr(
-          panel(1),
-          panel(2, 200),
-          panel(3, 300),
-          ...row(1, 20),
-          ...row(2, 20, 210),
-          ...row(3, 125, 310),
-          ...other,
-        ),
+        scr(panel(1), panel(2, 200), panel(3, 300), ...row(1, 20), ...row(2, 20, 210), ...row(3, 125, 310), ...other),
       ),
     ).toHaveLength(1);
     const ten = [ctl('a', 'back#12', 's1', 20), ctl('b', 'next#10', 's1', 70)];
@@ -201,14 +148,7 @@ describe('placedAlike', () => {
   });
 
   it('ignores controls that are not explicitly keyed, not controls, or alone in a stack', () => {
-    const s = scr(
-      panel(1),
-      panel(2, 200),
-      panel(3, 300),
-      ...row(1, 20),
-      ...row(2, 20, 210),
-      ...row(3, 125, 310),
-    );
+    const s = scr(panel(1), panel(2, 200), panel(3, 300), ...row(1, 20), ...row(2, 20, 210), ...row(3, 125, 310));
     const plain = s.items.map((i) => (i.id === 'r3a' ? { ...i, explicit: undefined } : i));
     expect(titles({ ...s, items: plain })).toEqual([]);
     const text = s.items.map((i) => (i.id === 'r3a' ? { ...i, kind: 'text' as const } : i));

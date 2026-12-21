@@ -26,23 +26,19 @@ const Z = String.fromCharCode(0x200b);
 const LS = String.fromCharCode(0x2028);
 const PS = String.fromCharCode(0x2029);
 const head = (sha: string) => `[\`${sha.slice(0, 7)}\`](https://github.com/${REPO}/commit/${sha})`;
-const ahref = (sha: string) =>
-  `<a href="https://github.com/${REPO}/commit/${sha}"><code>${sha.slice(0, 7)}</code></a>`;
+const ahref = (sha: string) => `<a href="https://github.com/${REPO}/commit/${sha}"><code>${sha.slice(0, 7)}</code></a>`;
 const compare = (prev: string, sha: string) =>
   `<a href="https://github.com/${REPO}/compare/${prev}...${sha}">compare <code>${prev.slice(0, 7)}…${sha.slice(0, 7)}</code></a>`;
 
 // The old four-column table, which is still read.
-const row = (rev: string, sha: string, what = 'w', why = 'y') =>
-  `| ${rev} | ${head(sha)} | ${what} | ${why} |`;
+const row = (rev: string, sha: string, what = 'w', why = 'y') => `| ${rev} | ${head(sha)} | ${what} | ${why} |`;
 const table = (...lines: string[]) =>
   ['| Rev | Head | What changed | Why |', '| --- | --- | --- | --- |', ...lines].join('\n');
 // The two-column table of ci#126: the current row bold with a pointer, an older one plain.
 const now = (sha: string, what = 'w', why = 'y') =>
   `| **👉 ${head(sha)}** (current)${what === '' ? '' : `<br>**${what}**`} | ${why} |`;
-const older = (sha: string, what = 'w', why = 'y') =>
-  `| ${head(sha)}${what === '' ? '' : `<br>${what}`} | ${why} |`;
-const fresh = (...lines: string[]) =>
-  ['| What changed | Why |', '| --- | --- |', ...lines].join('\n');
+const older = (sha: string, what = 'w', why = 'y') => `| ${head(sha)}${what === '' ? '' : `<br>${what}`} | ${why} |`;
+const fresh = (...lines: string[]) => ['| What changed | Why |', '| --- | --- |', ...lines].join('\n');
 // The HTML table of ci#132's first push: a `<tbody>` for each revision, its first row the head and
 // the Why, then a row across the table for each line of what changed.
 const htmlFirst = (sha: string, what: string[] = [], why = '', current = false) => [
@@ -89,8 +85,7 @@ const revision = (r: Partial<Row> & { sha: string; rev: number }) => ({
 /** The description the check reads, with a block between the Revisions markers. */
 const described = (inner: string) =>
   `## Goal\n\nx.\n\n## Changes\n\n### 1. c\n\nwhy\n\n<!-- pr-changes:revisions -->\n${inner}\n<!-- /pr-changes:revisions -->\n`;
-const problems = (inner: string, sha: string) =>
-  bodyProblems(described(inner), sha).filter((p) => /Revisions/.test(p));
+const problems = (inner: string, sha: string) => bodyProblems(described(inner), sha).filter((p) => /Revisions/.test(p));
 
 describe('parseTable, the details blocks', () => {
   it('reads a revision: its head, `(current)`, its compare link, its note and its rows as written', () => {
@@ -173,10 +168,9 @@ describe('parseTable, the details blocks', () => {
 
   it('ends a block that has no closing tag where the next block starts, so it can’t swallow it', () => {
     const t = parseTable(
-      [
-        `<details open>\n${summary(B, { current: true })}\n\n| a | b |`,
-        `<details>\n${summary(A)}\n\n| c | d |`,
-      ].join('\n'),
+      [`<details open>\n${summary(B, { current: true })}\n\n| a | b |`, `<details>\n${summary(A)}\n\n| c | d |`].join(
+        '\n',
+      ),
       REPO,
     );
     expect(t.rest).toEqual([]);
@@ -191,32 +185,24 @@ describe('parseTable, the details blocks', () => {
     const text = `\n\n<details open>\n\n\n<summary>${ahref(A)} (current)</summary>\n\n\n| What changed | Why |\n\n| --- | --- |\n\n| ${long} | ${long} |\n\n</details>\n\n`;
     const t = parseTable(text.replace(/\n/g, '\r\n'), REPO);
     expect(t.rest).toEqual([]);
-    expect(t.rows).toEqual([
-      revision({ rev: 1, current: true, sha: A, rows: [`| ${long} | ${long} |`] }),
-    ]);
+    expect(t.rows).toEqual([revision({ rev: 1, current: true, sha: A, rows: [`| ${long} | ${long} |`] })]);
   });
 
   it.each([
     ['another repo', `<a href="https://github.com/x/y/commit/${A}"><code>aaaaaaa</code></a>`],
-    [
-      'text that is not the sha',
-      `<a href="https://github.com/${REPO}/commit/${A}"><code>bbbbbbb</code></a>`,
-    ],
+    ['text that is not the sha', `<a href="https://github.com/${REPO}/commit/${A}"><code>bbbbbbb</code></a>`],
     ['a short sha', `<a href="https://github.com/${REPO}/commit/aaaaaaa"><code>aaaaaaa</code></a>`],
     ['text before the link', `see ${ahref(A)}`],
     ['an uppercase sha', ahref('A'.repeat(40))],
-  ])(
-    'keeps a block whose summary has %s below, never reading it, its (current) defused',
-    (_n, lead) => {
-      const text = `<details open>\n<summary>${lead} (current)</summary>\n\n| a | b |\n\n</details>`;
-      const t = parseTable(text, REPO);
-      expect(t.rows).toEqual([]);
-      expect(t.rest.join('\n')).toContain('summary');
-      expect(t.rest.join('\n')).not.toContain('(current)');
-      // Read again as kept, it is still no revision.
-      expect(parseTable(t.rest.join('\n'), REPO).rows).toEqual([]);
-    },
-  );
+  ])('keeps a block whose summary has %s below, never reading it, its (current) defused', (_n, lead) => {
+    const text = `<details open>\n<summary>${lead} (current)</summary>\n\n| a | b |\n\n</details>`;
+    const t = parseTable(text, REPO);
+    expect(t.rows).toEqual([]);
+    expect(t.rest.join('\n')).toContain('summary');
+    expect(t.rest.join('\n')).not.toContain('(current)');
+    // Read again as kept, it is still no revision.
+    expect(parseTable(t.rest.join('\n'), REPO).rows).toEqual([]);
+  });
 
   it('never reads a row of the table as a revision, or its `(current)` as the current one', () => {
     const t = parseTable(
@@ -239,10 +225,7 @@ describe('parseTable, the details blocks', () => {
     expect(
       problems(
         [
-          block(B, { current: true }, [
-            `| 2 (current) | ${head(A)} | w | y |`,
-            `| ${head(A)} (current) | y |`,
-          ]),
+          block(B, { current: true }, [`| 2 (current) | ${head(A)} | w | y |`, `| ${head(A)} (current) | y |`]),
           block(A),
         ].join('\n\n'),
         B,
@@ -296,20 +279,14 @@ describe('parseTable, the details blocks', () => {
     const spaces = ' '.repeat(65_000);
     const hostile = `<details><summary>${ahref(A)} · ${spaces}</summary>x\n</details>`;
     expect(parseTable(hostile, REPO).rows).toEqual([]);
-    const closed = parseTable(
-      `<details><summary>${ahref(A)} · ${spaces}a${spaces}</summary>`,
-      REPO,
-    );
+    const closed = parseTable(`<details><summary>${ahref(A)} · ${spaces}a${spaces}</summary>`, REPO);
     expect(closed.rows.map((r) => r.note)).toEqual(['a']);
   });
 });
 
 describe('parseTable, the shapes of earlier PRs', () => {
   it('reads the old four-column table: each revision’s row becomes one author row, its Why kept', () => {
-    const t = parseTable(
-      table(row('2 (current)', B, 'two<br>lines', 'because'), row('1', A, 'Opened')),
-      REPO,
-    );
+    const t = parseTable(table(row('2 (current)', B, 'two<br>lines', 'because'), row('1', A, 'Opened')), REPO);
     expect(t.rest).toEqual([]);
     expect(t.rows).toEqual([
       revision({ rev: 2, current: true, sha: B, rows: ['| two<br>lines | because |'] }),
@@ -349,9 +326,7 @@ describe('parseTable, the shapes of earlier PRs', () => {
     ]) {
       const t = parseTable(fresh(`| ${cell} | why |`), REPO);
       expect(t.rest).toEqual([]);
-      expect(t.rows).toEqual([
-        revision({ rev: 1, current: true, sha: A, rows: ['| what | why |'] }),
-      ]);
+      expect(t.rows).toEqual([revision({ rev: 1, current: true, sha: A, rows: ['| what | why |'] })]);
     }
   });
 
@@ -363,12 +338,7 @@ describe('parseTable, the shapes of earlier PRs', () => {
   it('reads the HTML table of ci#132’s first push: the Why, and a line for each row across it', () => {
     const t = parseTable(
       htmlTable(
-        ...htmlFirst(
-          B,
-          ['rewritten from <code>aaaaaaa</code> (2 commits dropped)', 'one', 'two'],
-          'because',
-          true,
-        ),
+        ...htmlFirst(B, ['rewritten from <code>aaaaaaa</code> (2 commits dropped)', 'one', 'two'], 'because', true),
         ...htmlFirst(A, ['Opened'], 'the goal'),
       ),
       REPO,
@@ -507,9 +477,7 @@ describe('renderTable', () => {
     expect(out).toContain(
       "</details>\n\n_2 earlier revisions left out to stay under GitHub's limit._\n\n_1 earlier head is not listed: the table keeps the first head and the latest ones._\n\nextra",
     );
-    expect(renderTable({ ...t, omitted: 1 }, REPO, { heading: false })).toContain(
-      '_1 earlier revision left out',
-    );
+    expect(renderTable({ ...t, omitted: 1 }, REPO, { heading: false })).toContain('_1 earlier revision left out');
   });
 
   it('writes one empty row for a revision with none, and keeps what the author typed below the table', () => {
@@ -539,11 +507,9 @@ describe('renderTable', () => {
       '| a [link](https://x.y) | a <br> break |',
       '| long | ' + 'w '.repeat(500) + '|',
     ];
-    const out = renderTable(
-      { rows: [revision({ rev: 1, current: true, sha: A, rows })], rest: [], omitted: 0 },
-      REPO,
-      { heading: false },
-    );
+    const out = renderTable({ rows: [revision({ rev: 1, current: true, sha: A, rows })], rest: [], omitted: 0 }, REPO, {
+      heading: false,
+    });
     for (const r of rows) expect(out).toContain(`\n${r}\n`);
     expect(parseTable(out, REPO).rows[0].rows).toEqual(rows);
   });
@@ -635,9 +601,7 @@ describe('rangeNote', () => {
     expect(rangeNote({ prev: A, how: 'rewritten', dropped: 1 }).note).toBe(
       'rewritten from <code>aaaaaaa</code> (1 commit dropped)',
     );
-    expect(rangeNote({ prev: A, how: 'rewritten', dropped: 0 }).note).toBe(
-      'rewritten from <code>aaaaaaa</code>',
-    );
+    expect(rangeNote({ prev: A, how: 'rewritten', dropped: 0 }).note).toBe('rewritten from <code>aaaaaaa</code>');
     expect(rangeNote({ prev: A, how: 'gone' })).toEqual({
       prev: null,
       note: 'rewritten, the old head <code>aaaaaaa</code> is gone',
@@ -658,17 +622,15 @@ describe('addRevision', () => {
       revision({ rev: 2, current: true, sha: B, prev: A }),
     ]);
     expect(
-      addRevision(parseTable('', REPO), { head: B, prev: A, note: '', opened: { sha: A, why: '' } })
-        .rows[0].rows,
+      addRevision(parseTable('', REPO), { head: B, prev: A, note: '', opened: { sha: A, why: '' } }).rows[0].rows,
     ).toEqual([]);
   });
 
   it('continues after the highest number, moves current, and keeps every row of the others', () => {
     const start = parseTable(
-      [
-        block(B, { current: true }, ['| mine | yours |']),
-        block(A, { note: 'Opened' }, ['| first | one |']),
-      ].join('\n\n'),
+      [block(B, { current: true }, ['| mine | yours |']), block(A, { note: 'Opened' }, ['| first | one |'])].join(
+        '\n\n',
+      ),
       REPO,
     );
     const t = addRevision(start, { head: C, prev: B, note: '', opened: null });
@@ -689,9 +651,7 @@ describe('addRevision', () => {
     });
     const out = renderTable(t, REPO, { heading: true });
     // Its placeholder row is the author's to fill (ci#140): the check asks for it, then passes.
-    expect(problems(out, B)).toEqual([
-      expect.stringMatching(/^fill Revisions' current revision, `bbbbbbb`: /),
-    ]);
+    expect(problems(out, B)).toEqual([expect.stringMatching(/^fill Revisions' current revision, `bbbbbbb`: /)]);
     expect(problems(out.replace('|  |  |', '| A change | Its reason |'), B)).toEqual([]);
     expect(problems(out, A)).toHaveLength(1);
   });
@@ -735,9 +695,7 @@ describe('budgeted', () => {
     expect(gone).toEqual(Array.from({ length: gone.length }, (_, i) => i + 2));
     // Written whole: every line is a block's frame, a row, the note, or a blank.
     for (const l of out.split('\n')) {
-      expect(l).toMatch(
-        /^(?:## Revisions|<\/?details[^>]*>|<summary>.*<\/summary>|\|.*\||_\d+ earlier .*_|)$/,
-      );
+      expect(l).toMatch(/^(?:## Revisions|<\/?details[^>]*>|<summary>.*<\/summary>|\|.*\||_\d+ earlier .*_|)$/);
     }
   });
 
@@ -761,9 +719,7 @@ describe('previousHead', () => {
   it('is the current row, else the highest Rev, else null', () => {
     const rows = parseTable(table(row('1 (current)', A), row('2', B)), REPO).rows;
     expect(previousHead(rows)).toBe(A);
-    expect(previousHead(parseTable(table(row('1', A), row('3', C), row('2', B)), REPO).rows)).toBe(
-      C,
-    );
+    expect(previousHead(parseTable(table(row('1', A), row('3', C), row('2', B)), REPO).rows)).toBe(C);
     expect(previousHead([])).toBeNull();
   });
 });
@@ -789,9 +745,7 @@ describe('withPair', () => {
 
   it('puts the pair above the index block, where the template has it', () => {
     const body = `## Goal\n\nx\n\n## Checklist\n\n- [x] y\n\n${INDEX}\n`;
-    expect(withPair(body)).toBe(
-      `## Goal\n\nx\n\n## Checklist\n\n- [x] y\n\n${START}\n${END}\n\n${INDEX}\n`,
-    );
+    expect(withPair(body)).toBe(`## Goal\n\nx\n\n## Checklist\n\n- [x] y\n\n${START}\n${END}\n\n${INDEX}\n`);
   });
 
   it('puts it ahead of a footer rule when there is no index block', () => {
@@ -822,9 +776,7 @@ describe('withPair', () => {
   it('keeps a CRLF description’s line endings, and finds its footer', () => {
     const body = '## Goal\r\n\r\nx\r\n\r\n---\r\n_Generated by a tool_\r\n';
     const out = withPair(body);
-    expect(out).toBe(
-      `## Goal\r\n\r\nx\r\n\r\n${START}\r\n${END}\r\n\r\n---\r\n_Generated by a tool_\r\n`,
-    );
+    expect(out).toBe(`## Goal\r\n\r\nx\r\n\r\n${START}\r\n${END}\r\n\r\n---\r\n_Generated by a tool_\r\n`);
     expect(out.replace(/\r\n/g, '')).not.toContain('\n');
     const index = `## Goal\r\n\r\n<!-- pr-changes:index -->\r\n<!-- /pr-changes:index -->\r\n`;
     expect(withPair(index)).toBe(
@@ -895,8 +847,7 @@ describe('headChain and capChain', () => {
 });
 
 describe('the note of heads the first write did not list', () => {
-  const note =
-    '_12 earlier heads are not listed: the table keeps the first head and the latest ones._';
+  const note = '_12 earlier heads are not listed: the table keeps the first head and the latest ones._';
 
   it('is read back as a count, not as a line that is no row, and written again once', () => {
     const t = parseTable(`${table(row('1', A), row('13', B))}\n\n${note}`, REPO);
@@ -905,9 +856,7 @@ describe('the note of heads the first write did not list', () => {
     const out = renderTable(t, REPO, { heading: false });
     expect(out.match(/earlier heads are not listed/g)).toHaveLength(1);
     expect(parseTable(out, REPO).capped).toBe(12);
-    expect(renderTable({ ...t, capped: 1 }, REPO, { heading: false })).toContain(
-      '_1 earlier head is not listed',
-    );
+    expect(renderTable({ ...t, capped: 1 }, REPO, { heading: false })).toContain('_1 earlier head is not listed');
   });
 
   it('is told apart from the limit’s note, and both survive a new row', () => {
@@ -942,9 +891,7 @@ describe('replacement patterns', () => {
     const out = renderTable(t, REPO, { heading: true });
     expect(out).toContain(`| ${patterns} | ${patterns} |`);
     expect(out).toContain(`note: ${patterns}`);
-    expect(parseTable(out, REPO).rows.find((r) => r.sha === A)?.rows).toEqual([
-      `| ${patterns} | ${patterns} |`,
-    ]);
+    expect(parseTable(out, REPO).rows.find((r) => r.sha === A)?.rows).toEqual([`| ${patterns} | ${patterns} |`]);
   });
 });
 
@@ -976,10 +923,7 @@ describe('what an author types in a row', () => {
   it('writes one open block, the newest current one, when a table has two current revisions', () => {
     const out = renderTable(
       {
-        rows: [
-          revision({ rev: 1, current: true, sha: A }),
-          revision({ rev: 2, current: true, sha: B }),
-        ],
+        rows: [revision({ rev: 1, current: true, sha: A }), revision({ rev: 2, current: true, sha: B })],
         rest: [],
         omitted: 0,
       },

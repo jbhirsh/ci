@@ -19,10 +19,7 @@ const SLOT = /\/\* __REPORT_DATA__ \*\/ null/;
  * The page's template.
  */
 export function template(): string {
-  return readFileSync(
-    path.join(path.dirname(fileURLToPath(import.meta.url)), 'report.html'),
-    'utf8',
-  );
+  return readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'report.html'), 'utf8');
 }
 
 /**

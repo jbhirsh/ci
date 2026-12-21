@@ -13,8 +13,7 @@ const item = (id: string, x: number, y: number, over: Partial<Item> = {}): Item 
 });
 const n = (s: Screen, label: string, within?: Parameters<typeof checksOf>[1], only?: string) =>
   checksOf(s, within, only).find((c) => c.label === label)?.n;
-const onScreen = (s: Screen, within?: Parameters<typeof checksOf>[1], only?: string) =>
-  n(s, 'On screen', within, only);
+const onScreen = (s: Screen, within?: Parameters<typeof checksOf>[1], only?: string) => n(s, 'On screen', within, only);
 
 describe('checksOf', () => {
   const a = item('a', 10, 10, {

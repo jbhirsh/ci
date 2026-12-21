@@ -19,11 +19,7 @@ const open = `GET repos/${REPO}/pulls?state=open&base=main&per_page=100&page=1`;
 const statuses = (sha: string) => `GET repos/${REPO}/commits/${sha}/statuses?per_page=100&page=1`;
 
 /** Run 12's shots are no mockup's, 14 took none, 15 can't be read; every other is #9's. */
-function ev(
-  payload: Record<string, unknown>,
-  routes: Record<string, unknown>,
-  name = 'workflow_run',
-) {
+function ev(payload: Record<string, unknown>, routes: Record<string, unknown>, name = 'workflow_run') {
   const logs: string[] = [];
   const asked: number[] = [];
   return {
@@ -81,17 +77,13 @@ describe('ownEdit: what is not the upload', () => {
   it('is only an edit event, whatever else it carries', () => {
     for (const action of ['opened', 'synchronize', 'auto_merge_enabled', undefined])
       expect(ownEdit({ action, changes: { body: { from: 'x' } }, ...body('x') })).toBe(false);
-    expect(ownEdit({ action: 'edited', changes: { body: { from: 'x' } }, ...body('x') })).toBe(
-      true,
-    );
+    expect(ownEdit({ action: 'edited', changes: { body: { from: 'x' } }, ...body('x') })).toBe(true);
   });
   it('is no upload when a description is not text at either end', () => {
     expect(ownEdit({ action: 'edited', changes: { body: { from: 5 } }, ...body('x') })).toBe(false);
     expect(ownEdit({ action: 'edited', changes: { body: { from: 'x' } }, ...body(5) })).toBe(false);
     expect(ownEdit({ action: 'edited', changes: { body: { from: 5 } }, ...body(5) })).toBe(false);
-    expect(ownEdit({ action: 'edited', changes: { body: { from: null } }, ...body(null) })).toBe(
-      true,
-    );
+    expect(ownEdit({ action: 'edited', changes: { body: { from: null } }, ...body(null) })).toBe(true);
   });
 });
 
@@ -115,9 +107,7 @@ describe('targets: PR events', () => {
     expect(upload.logs).toEqual(["#5: only visual review's own block changed: nothing to review"]);
     const early = ev({ pull_request: pr }, { [runs(HEAD)]: { workflow_runs: [] } }, 'pull_request');
     expect(targets(early.input)).toEqual([]);
-    expect(early.logs).toEqual([
-      '#5: no finished screenshot run on aaaaaaa yet; its finish starts a review',
-    ]);
+    expect(early.logs).toEqual(['#5: no finished screenshot run on aaaaaaa yet; its finish starts a review']);
   });
 
   it('says why a run by hand leads nowhere', () => {
@@ -130,9 +120,7 @@ describe('targets: PR events', () => {
 
   it('says why a run of a PR with a moved head or none is passed over', () => {
     const moved = ev(wr({}), {
-      [`GET repos/${REPO}/commits/${HEAD}/pulls?per_page=100`]: [
-        { ...pr, head: { sha: 'b'.repeat(40), repo: own } },
-      ],
+      [`GET repos/${REPO}/commits/${HEAD}/pulls?per_page=100`]: [{ ...pr, head: { sha: 'b'.repeat(40), repo: own } }],
     });
     expect(targets(moved.input)).toEqual([]);
     expect(moved.logs).toEqual(["#5's head has moved on from aaaaaaa"]);

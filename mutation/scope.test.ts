@@ -269,8 +269,7 @@ describe('wiringChanged', () => {
 });
 
 describe('subjects', () => {
-  const exists = (f: string) =>
-    ['src/a.ts', 'src/b.tsx', 'src/x.helpers.ts', 'src/x.ts', 'App.tsx'].includes(f);
+  const exists = (f: string) => ['src/a.ts', 'src/b.tsx', 'src/x.helpers.ts', 'src/x.ts', 'App.tsx'].includes(f);
 
   it('maps a test to the source it covers, and a source to itself', () => {
     expect(subjects('src/a.test.ts', exists)).toEqual(['src/a.ts']);
@@ -287,8 +286,7 @@ describe('subjects', () => {
   });
 
   it('maps a .mjs test to its .mjs source, and either to the other while one is renamed', () => {
-    const mixed = (f: string) =>
-      ['lib/a.mjs', 'lib/b.ts', 'lib/c.mjs', 'lib/c.ts', 'lib/x.helpers.mjs'].includes(f);
+    const mixed = (f: string) => ['lib/a.mjs', 'lib/b.ts', 'lib/c.mjs', 'lib/c.ts', 'lib/x.helpers.mjs'].includes(f);
     expect(subjects('lib/a.test.mjs', mixed)).toEqual(['lib/a.mjs']);
     expect(subjects('lib/__tests__/a.test.mjs', mixed)).toEqual(['lib/a.mjs']);
     expect(subjects('lib/a.property.test.mjs', mixed)).toEqual(['lib/a.mjs']);
@@ -350,9 +348,7 @@ describe('addedRanges', () => {
     const header = fc
       .tuple(fc.nat(500), fc.nat(500), fc.integer({ min: 1, max: 500 }), fc.nat(20))
       .map(([a, b, start, count]) => `@@ -${a},${b} +${start},${count} @@`);
-    const text = fc
-      .array(fc.oneof(header, fc.string()), { maxLength: 20 })
-      .map((l) => l.join('\n'));
+    const text = fc.array(fc.oneof(header, fc.string()), { maxLength: 20 }).map((l) => l.join('\n'));
     fc.assert(
       fc.property(text, (diff) => {
         for (const [first, last] of addedRanges(diff)) {
@@ -438,9 +434,7 @@ describe('scopeEntries', () => {
   });
 
   it('keeps a format-only change without formatCheck', async () => {
-    expect(await scopeEntries(['src/fmt.ts'], { ...rules, formatCheck: false }, r)).toEqual([
-      'src/fmt.ts:1-1',
-    ]);
+    expect(await scopeEntries(['src/fmt.ts'], { ...rules, formatCheck: false }, r)).toEqual(['src/fmt.ts:1-1']);
   });
 
   it('names each changed block of a file, and nothing for one that only lost lines', async () => {
@@ -455,10 +449,7 @@ describe('scopeEntries', () => {
         'src/b.ts': [],
       },
     });
-    expect(await scopeEntries(['src/a.ts', 'src/b.ts'], rules, lined)).toEqual([
-      'src/a.ts:3-3',
-      'src/a.ts:11-14',
-    ]);
+    expect(await scopeEntries(['src/a.ts', 'src/b.ts'], rules, lined)).toEqual(['src/a.ts:3-3', 'src/a.ts:11-14']);
   });
 
   it('keeps the source of a changed test whole, whichever is listed first', async () => {
@@ -468,9 +459,7 @@ describe('scopeEntries', () => {
   });
 
   it('maps a really changed test to its source, and a reformatted one to nothing', async () => {
-    expect(await scopeEntries(['src/tested.test.ts', 'src/covered.test.ts'], rules, r)).toEqual([
-      'src/tested.ts',
-    ]);
+    expect(await scopeEntries(['src/tested.test.ts', 'src/covered.test.ts'], rules, r)).toEqual(['src/tested.ts']);
   });
 
   it('maps a .mjs test to its .mjs source only where the mutate globs take it', async () => {
@@ -492,23 +481,15 @@ describe('scopeEntries', () => {
   });
 
   it('keeps to the globs, and lists a file once', async () => {
-    expect(
-      await scopeEntries(
-        ['src/legacy.ts', 'README.md', 'src/tested.ts', 'src/tested.test.ts'],
-        rules,
-        r,
-      ),
-    ).toEqual(['src/tested.ts']);
+    expect(await scopeEntries(['src/legacy.ts', 'README.md', 'src/tested.ts', 'src/tested.test.ts'], rules, r)).toEqual(
+      ['src/tested.ts'],
+    );
   });
 
   it('reads and formats only the files that would count', async () => {
     const read = [] as string[];
     const io = { ...r, before: (f: string) => (read.push(f), r.before(f)) };
-    await scopeEntries(
-      ['README.md', 'src/legacy.ts', 'src/fmt.ts', 'src/tested.test.ts'],
-      rules,
-      io,
-    );
+    await scopeEntries(['README.md', 'src/legacy.ts', 'src/fmt.ts', 'src/tested.test.ts'], rules, io);
     expect(read).toEqual(['src/fmt.ts', 'src/tested.test.ts']);
   });
 
@@ -523,8 +504,7 @@ describe('scopeEntries', () => {
 describe('prScope', () => {
   const settings = parseSettings({ smoke: ['src/utils/formatTime.ts', 'src/utils/sorting.ts'] });
   const io = fakeRepo({ base: { 'src/a.ts': 'a', 'src/gone.ts': 'g' }, head: { 'src/a.ts': 'b' } });
-  const run = (changed: string[], touched: string[] = changed) =>
-    prScope({ changed, touched, mutate, settings, io });
+  const run = (changed: string[], touched: string[] = changed) => prScope({ changed, touched, mutate, settings, io });
 
   it('mutates the changed lines when there are any', async () => {
     expect(await run(['src/a.ts', 'package.json'])).toEqual({

@@ -243,8 +243,7 @@ function parseLine(command: string): { cd: string | null; parts: string[][][] } 
   if (parts.some((stages) => stages.some((words) => words.length === 0))) return null;
   // A leading `cd <dir>` alone; a `cd` anywhere else moves later commands.
   const first = parts[0];
-  const cd =
-    first.length === 1 && first[0][0] === 'cd' && first[0].length === 2 ? first[0][1] : null;
+  const cd = first.length === 1 && first[0][0] === 'cd' && first[0].length === 2 ? first[0][1] : null;
   const rest = cd === null ? parts : parts.slice(1);
   if (rest.length === 0 || rest.flat().some((words) => words[0] === 'cd')) return null;
   return { cd, parts: rest };
@@ -275,8 +274,7 @@ function filesReadBy(words: string[], files: string[], base: string): string[] {
     return rest.some((w) => w.startsWith('--name') || w === '--stat') ? [] : files;
   }
   if (tool !== 'git' || (sub !== 'diff' && sub !== 'show')) return [];
-  if (rest.some((w) => NO_DIFF_FLAGS.has(w) || NO_DIFF_PREFIXES.some((p) => w.startsWith(p))))
-    return [];
+  if (rest.some((w) => NO_DIFF_FLAGS.has(w) || NO_DIFF_PREFIXES.some((p) => w.startsWith(p)))) return [];
   const dashes = rest.indexOf('--');
   const args = dashes === -1 ? rest : rest.slice(0, dashes);
   const paths = dashes === -1 ? [] : rest.slice(dashes + 1);
@@ -284,9 +282,7 @@ function filesReadBy(words: string[], files: string[], base: string): string[] {
   if (sub === 'show') {
     // Only `git show HEAD:<path>`: plain `git show HEAD` on a pull
     // request's merge commit prints no diff at all.
-    const shown = revisions
-      .filter((w) => w.startsWith('HEAD:'))
-      .map((w) => w.slice('HEAD:'.length));
+    const shown = revisions.filter((w) => w.startsWith('HEAD:')).map((w) => w.slice('HEAD:'.length));
     return files.filter((f) => shown.includes(f));
   }
   return inPrDiff(revisions, paths, files, base);
@@ -305,9 +301,7 @@ function inPrDiff(revisions: string[], paths: string[], files: string[], base: s
   if (paths.length === 0) return files;
   // A magic pathspec (`:!x`, an exclude) names no file, so reads nothing.
   const named = paths.map((p) => p.replace(/^\.\//, '').replace(/\/+$/, ''));
-  return files.filter((f) =>
-    named.some((p) => p === '' || p === '.' || f === p || f.startsWith(`${p}/`)),
-  );
+  return files.filter((f) => named.some((p) => p === '' || p === '.' || f === p || f.startsWith(`${p}/`)));
 }
 
 /**
@@ -322,12 +316,7 @@ function inPrDiff(revisions: string[], paths: string[], files: string[], base: s
  * @param output The call's output, when this command is
  *   all it ran: null when other commands' output is mixed in.
  */
-function filesListedBy(
-  words: string[],
-  removed: string[],
-  base: string,
-  output: string | null,
-): string[] {
+function filesListedBy(words: string[], removed: string[], base: string, output: string | null): string[] {
   const [tool, sub, ...rest] = words;
   if (tool !== 'git' || sub !== 'diff') return [];
   const dashes = rest.indexOf('--');
@@ -412,9 +401,7 @@ export function mcpCommand(call: ToolCall, base: string): string[] | null {
     case 'mcp__review__diff_stat':
       return ['git', 'diff', '--stat', '-M', range];
     case 'mcp__review__show':
-      return input.ref === 'HEAD' && typeof input.path === 'string'
-        ? ['git', 'show', `HEAD:${input.path}`]
-        : null;
+      return input.ref === 'HEAD' && typeof input.path === 'string' ? ['git', 'show', `HEAD:${input.path}`] : null;
   }
   return null;
 }
@@ -471,8 +458,7 @@ export function unreadFiles(
   const needed = filesToRead(changed, skip).filter((f) => !done.has(f));
   const gone = new Set(removed);
   const deleted = needed.filter((f) => gone.has(f));
-  const paths = (part: boolean) =>
-    calls.map((c) => readPath(c, part)).filter((p): p is string => p !== null);
+  const paths = (part: boolean) => calls.map((c) => readPath(c, part)).filter((p): p is string => p !== null);
   // A saved full output too long for one Read is read in parts.
   const opened = new Set(paths(true));
   const read = new Set(paths(false).map((p) => relative(p, repoDir)));
@@ -492,9 +478,7 @@ export function unreadFiles(
       const saved = SAVED_TO.exec(result.slice(0, 400))?.[1];
       if (!saved || !opened.has(saved)) continue;
     }
-    const line = own
-      ? { cd: null, commands: [own], alone: true }
-      : commandLine(call.input.command as string);
+    const line = own ? { cd: null, commands: [own], alone: true } : commandLine(call.input.command as string);
     if (!line || !inCheckout(line.cd, repoDir)) continue;
     // A stat line counts only from a whole output that is one command's.
     const output = !cut && line.alone ? result : null;
@@ -530,12 +514,7 @@ export function toolCalls(execution: unknown): ToolCall[] {
   const visit = (node: unknown) => {
     if (!node || typeof node !== 'object') return;
     const o = node as Record<string, unknown>;
-    if (
-      o.type === 'tool_use' &&
-      typeof o.name === 'string' &&
-      o.input &&
-      typeof o.input === 'object'
-    ) {
+    if (o.type === 'tool_use' && typeof o.name === 'string' && o.input && typeof o.input === 'object') {
       uses.push({
         id: String(o.id ?? ''),
         call: { name: o.name, input: o.input as Record<string, unknown> },
@@ -549,9 +528,7 @@ export function toolCalls(execution: unknown): ToolCall[] {
   return uses.map(({ id, call }) => {
     const result = results.get(id);
     // No result at all: cancelled before it ran.
-    return result
-      ? { ...call, result: result.text, failed: result.failed }
-      : { ...call, failed: true };
+    return result ? { ...call, result: result.text, failed: result.failed } : { ...call, failed: true };
   });
 }
 
@@ -591,9 +568,7 @@ export function main(
 
 /* c8 ignore start: the CLI's three lines, run by action.yml */
 if (isMain(import.meta.url)) {
-  const unread = main(process.argv.slice(2), await readAll(), process.env, (m) =>
-    process.stderr.write(m),
-  );
+  const unread = main(process.argv.slice(2), await readAll(), process.env, (m) => process.stderr.write(m));
   if (unread.length > 0) process.stdout.write(`${unread.join('\n')}\n`);
 }
 /* c8 ignore stop */

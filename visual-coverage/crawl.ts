@@ -46,17 +46,10 @@ import { inferPatterns, patternOf } from './patterns.ts';
  * alike, and a test can hand it a real page from either.
  */
 export interface Page {
-  goto(
-    url: string,
-    options?: { waitUntil?: 'load' },
-  ): Promise<{ headers(): Record<string, string> } | null>;
+  goto(url: string, options?: { waitUntil?: 'load' }): Promise<{ headers(): Record<string, string> } | null>;
   evaluate(expression: string): Promise<unknown>;
   locator(selector: string): Locator;
-  waitForFunction(
-    expression: string,
-    arg: undefined,
-    options: { timeout: number },
-  ): Promise<unknown>;
+  waitForFunction(expression: string, arg: undefined, options: { timeout: number }): Promise<unknown>;
 }
 interface Locator {
   locator(selector: string): Locator;
@@ -217,10 +210,7 @@ export async function openNow(page: Page): Promise<Open[]> {
 }
 
 /** The visible triggers inside `scope`: each one's name, and whether it sits in an alert dialog. */
-async function triggersOf(
-  page: Page,
-  scope: Scope,
-): Promise<{ name: string; inAlert: boolean; sig: string }[]> {
+async function triggersOf(page: Page, scope: Scope): Promise<{ name: string; inAlert: boolean; sig: string }[]> {
   return (await page.evaluate(triggersExpression(scope))) as {
     name: string;
     inAlert: boolean;
@@ -237,8 +227,7 @@ async function triggerLocator(page: Page, scope: Scope, nth: number): Promise<Lo
       timeout: CLICK_LIMIT_MS,
     });
     const at = (await page.evaluate(INNERMOST)) as { id: string } | { nth: number };
-    root =
-      'id' in at ? page.locator(`[id=${JSON.stringify(at.id)}]`) : page.locator(POPUPS).nth(at.nth);
+    root = 'id' in at ? page.locator(`[id=${JSON.stringify(at.id)}]`) : page.locator(POPUPS).nth(at.nth);
   }
   return root.locator(TRIGGERS).locator('visible=true').nth(nth);
 }
@@ -266,19 +255,11 @@ async function goto(page: Page, url: string): Promise<void> {
   const response = await page.goto(url, { waitUntil: 'load' });
   // A download (no response), or anything that is not a page: never taken for one.
   if (!response) throw new Error('a download');
-  if (!/html/i.test(response.headers()['content-type'] ?? 'text/html'))
-    throw new Error('not a page');
-  if (response.headers()['content-disposition']?.startsWith('attachment'))
-    throw new Error('a download');
+  if (!/html/i.test(response.headers()['content-type'] ?? 'text/html')) throw new Error('not a page');
+  if (response.headers()['content-disposition']?.startsWith('attachment')) throw new Error('a download');
 }
 
-async function load(
-  page: Page,
-  origin: string,
-  path: string,
-  seams: Seams,
-  saved: boolean,
-): Promise<void> {
+async function load(page: Page, origin: string, path: string, seams: Seams, saved: boolean): Promise<void> {
   await seams.prepare?.(page);
   const url = new URL(path, origin).href;
   await goto(page, url);
@@ -307,8 +288,7 @@ export async function replay(
   saved = false,
 ): Promise<void> {
   await load(page, origin, path, seams, saved);
-  for (const step of steps)
-    await (await triggerLocator(page, step.scope, step.nth)).click({ timeout: CLICK_LIMIT_MS });
+  for (const step of steps) await (await triggerLocator(page, step.scope, step.nth)).click({ timeout: CLICK_LIMIT_MS });
 }
 
 /**
@@ -327,9 +307,7 @@ export async function crawl(page: Page, origin: string, seams: Seams = {}): Prom
     const path = queue.shift()!;
     if (seen.has(path)) continue;
     if (seen.size >= MAX_PAGES) {
-      capped.push(
-        `pages: stopped at ${MAX_PAGES}, ${path} and ${queue.length} more were not loaded`,
-      );
+      capped.push(`pages: stopped at ${MAX_PAGES}, ${path} and ${queue.length} more were not loaded`);
       break;
     }
     seen.add(path);
@@ -404,9 +382,7 @@ async function probe(
   let looked = 0;
   for (const [nth, t] of all.entries()) {
     if (t.inAlert || UNSAFE.test(t.name)) {
-      sink.skipped.push(
-        `${at.route}: "${t.name}" (${t.inAlert ? 'inside an alert dialog' : 'a destructive name'})`,
-      );
+      sink.skipped.push(`${at.route}: "${t.name}" (${t.inAlert ? 'inside an alert dialog' : 'a destructive name'})`);
       continue;
     }
     // Controls that look alike (a row's buttons) are probed twice, not once a row.
@@ -438,8 +414,7 @@ async function probe(
     if (!opened) {
       // A control that opens nothing may still have changed the page (a toggle, a link): start again if it did.
       const now = await triggersOf(page, at.scope);
-      if (now.map((n) => n.name).join('|') !== names)
-        await replay(page, origin, at.path, at.steps, seams, at.saved);
+      if (now.map((n) => n.name).join('|') !== names) await replay(page, origin, at.path, at.steps, seams, at.saved);
       continue;
     }
     const now = await openNow(page);
@@ -456,13 +431,7 @@ async function probe(
     if (at.saved) found.saved = true;
     // With saved data, a pop-up a first visit found is looked inside again: a box in it may offer a list now.
     if (sink.add(found) || at.saved) {
-      await probe(
-        page,
-        origin,
-        { ...at, open, steps, scope: 'popup', depth: at.depth + 1 },
-        seams,
-        sink,
-      );
+      await probe(page, origin, { ...at, open, steps, scope: 'popup', depth: at.depth + 1 }, seams, sink);
     }
     // What is open now is not the page we were probing: back to it.
     await replay(page, origin, at.path, at.steps, seams, at.saved);

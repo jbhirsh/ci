@@ -33,10 +33,7 @@ const bad = () => item({ box: { x: 380, y: 0, w: 100, h: 50 } });
 
 async function state(build: Item[], mock: Item[], drift = true) {
   const out = dir();
-  await lintState(
-    { name: 's', out, url: 'build', mock: 'mock', main: 'main', drift },
-    grab(build, mock),
-  );
+  await lintState({ name: 's', out, url: 'build', mock: 'mock', main: 'main', drift }, grab(build, mock));
   return { out, g: stamp(out) };
 }
 
@@ -54,17 +51,11 @@ describe('problems by page kind', () => {
     const { out, g } = await state([item()], [bad()]);
     expect(problems(out, g, 'mock')).toEqual(['s: 1 unresolved in the mock']);
     expect(problems(out, g, 'build')).toEqual([]);
-    expect(problems(out, g, 'screens')).toEqual([
-      's: 1 unresolved in the mock',
-      's: 1 unresolved drift from the mock',
-    ]);
+    expect(problems(out, g, 'screens')).toEqual(['s: 1 unresolved in the mock', 's: 1 unresolved drift from the mock']);
   });
   it('counts both sides, each by itself', async () => {
     const { out, g } = await state([bad()], [bad()]);
-    expect(problems(out, g, 'screens')).toEqual([
-      's: 1 unresolved in the mock',
-      's: 1 unresolved in the build',
-    ]);
+    expect(problems(out, g, 'screens')).toEqual(['s: 1 unresolved in the mock', 's: 1 unresolved in the build']);
   });
   it('counts a missing item as drift, and not as a slip of the build', async () => {
     const { out, g } = await state(
@@ -79,9 +70,7 @@ describe('problems by page kind', () => {
   });
   it('says drift was not measured for a result run without it, on a screens page', async () => {
     const { out, g } = await state([item()], [item()], false);
-    expect(problems(out, g, 'screens')).toEqual([
-      "s: drift (missing and extra items) wasn't measured: use run",
-    ]);
+    expect(problems(out, g, 'screens')).toEqual(["s: drift (missing and extra items) wasn't measured: use run"]);
     expect(problems(out, g, 'mock')).toEqual([]);
     expect(problems(out, g, 'build')).toEqual([]);
   });
@@ -98,10 +87,7 @@ describe('problems by page kind', () => {
   });
   it('asks for main on a mock or screens page, not a build page', async () => {
     const out = dir();
-    await lintState(
-      { name: 's', out, url: 'build', mock: 'mock', drift: true },
-      grab([item()], [item()]),
-    );
+    await lintState({ name: 's', out, url: 'build', mock: 'mock', drift: true }, grab([item()], [item()]));
     const g = stamp(out);
     const why = (n: string) =>
       `${n}: main was not captured, so the mock was not held to it outside the feature: use run with "main" set`;
@@ -186,9 +172,7 @@ describe('startRound in detail', () => {
     return 'ok';
   };
   it('needs a comment for every thread, and allows more', async () => {
-    expect(await fails([good], 2)).toBe(
-      'the page has 2 comment threads and the list has 1: classify every one',
-    );
+    expect(await fails([good], 2)).toBe('the page has 2 comment threads and the list has 1: classify every one');
     expect(await fails([good], 1)).toBe('ok');
     expect(await fails([good, good], 1)).toBe('ok');
     expect(await fails([], 0)).toBe('ok');
@@ -199,9 +183,7 @@ describe('startRound in detail', () => {
   it('numbers the comment that is wrong from 1', async () => {
     expect(await fails([{ ...good, text: '' }])).toBe('comment 1: needs its text');
     expect(await fails([good, { ...good, text: '' }], 2)).toBe('comment 2: needs its text');
-    expect(await fails([good, good, { ...good, state: 'zz' }], 3)).toBe(
-      'comment 3: "zz" is not a state of this page',
-    );
+    expect(await fails([good, good, { ...good, state: 'zz' }], 3)).toBe('comment 3: "zz" is not a state of this page');
   });
   it('wants words in the text', async () => {
     expect(await fails([null])).toBe('comment 1: needs its text');
@@ -210,19 +192,13 @@ describe('startRound in detail', () => {
     expect(await fails([{ ...good, text: undefined }])).toBe('comment 1: needs its text');
   });
   it('names the outcomes allowed', async () => {
-    expect(await fails([{ ...good, outcome: 'x' }])).toBe(
-      'comment 1: outcome is one of rule-bug, new-rule, no-rule',
-    );
+    expect(await fails([{ ...good, outcome: 'x' }])).toBe('comment 1: outcome is one of rule-bug, new-rule, no-rule');
     expect(await fails([{ ...good, outcome: 'no-rule' }])).toBe('ok');
   });
   it('wants a rule for a new rule, and a note for any other outcome', async () => {
     const nr = { ...good, outcome: 'new-rule', note: undefined };
-    expect(await fails([{ ...nr, rule: '  ' }])).toBe(
-      'comment 1: a new-rule comment says what the rule would measure',
-    );
-    expect(await fails([nr])).toBe(
-      'comment 1: a new-rule comment says what the rule would measure',
-    );
+    expect(await fails([{ ...nr, rule: '  ' }])).toBe('comment 1: a new-rule comment says what the rule would measure');
+    expect(await fails([nr])).toBe('comment 1: a new-rule comment says what the rule would measure');
     expect(await fails([{ ...nr, rule: 'measure x' }])).toBe('ok');
     expect(await fails([{ ...good, note: '  ' }])).toBe(
       'comment 1: say in a note which rule should have caught it, or why none can',

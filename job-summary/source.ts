@@ -196,9 +196,7 @@ export function changedFiles(
     for (let j = i - 1; j >= 0; j--) if (runs[j].branch === r.branch) return runs[j].sha;
     return '';
   });
-  const wanted = [...new Set(runs.flatMap((r, i) => (before[i] ? [before[i], r.sha] : [])))].filter(
-    Boolean,
-  );
+  const wanted = [...new Set(runs.flatMap((r, i) => (before[i] ? [before[i], r.sha] : [])))].filter(Boolean);
   const have = new Set(wanted.filter(present));
   const missing = wanted.filter((sha) => !have.has(sha));
   if (missing.length && clock() < until) {

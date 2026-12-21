@@ -40,13 +40,7 @@ export type Settings = {
 };
 
 /** Files a mockup patch never changes, whatever `mockupPaths` says. */
-const LOCKFILES = [
-  '**/package-lock.json',
-  '**/npm-shrinkwrap.json',
-  '**/yarn.lock',
-  '**/pnpm-lock.yaml',
-  '**/*.lock',
-];
+const LOCKFILES = ['**/package-lock.json', '**/npm-shrinkwrap.json', '**/yarn.lock', '**/pnpm-lock.yaml', '**/*.lock'];
 
 /**
  * A list of globs inside the checkout, checked.
@@ -55,10 +49,7 @@ function globs(value: unknown, name: string) {
   if (
     !Array.isArray(value) ||
     value.length === 0 ||
-    !value.every(
-      (g) =>
-        typeof g === 'string' && g !== '' && !g.startsWith('/') && !g.split('/').includes('..'),
-    )
+    !value.every((g) => typeof g === 'string' && g !== '' && !g.startsWith('/') && !g.split('/').includes('..'))
   ) {
     throw new Error(`.github/ci.json: visual-review.${name} must list globs inside the checkout`);
   }
@@ -77,9 +68,7 @@ export function settings(config: Record<string, unknown>): Settings | null {
   }
   const { workflow, job, ratio = 0, minor = 0.001 } = config;
   if (typeof workflow !== 'string' || !/^[\w.-]+\.ya?ml$/.test(workflow)) {
-    throw new Error(
-      ".github/ci.json: visual-review.workflow is the screenshot workflow's file name (e2e.yml)",
-    );
+    throw new Error(".github/ci.json: visual-review.workflow is the screenshot workflow's file name (e2e.yml)");
   }
   if (typeof job !== 'string' || job.trim() === '' || /[\n\r]/.test(job)) {
     throw new Error(".github/ci.json: visual-review.job is the screenshot job's name");

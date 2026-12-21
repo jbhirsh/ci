@@ -3,9 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { formatResults, parseResults, timingRows } from './results.ts';
 import { parseServerTiming } from './server-timing.ts';
 
-const ms = fc
-  .double({ min: 0, max: 1e7, noNaN: true, noDefaultInfinity: true })
-  .map((n) => (Object.is(n, -0) ? 0 : n));
+const ms = fc.double({ min: 0, max: 1e7, noNaN: true, noDefaultInfinity: true }).map((n) => (Object.is(n, -0) ? 0 : n));
 const measurement = fc.record(
   {
     name: fc.string({ minLength: 1 }),

@@ -7,17 +7,7 @@ import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  afterCommit,
-  apiCall,
-  enter,
-  pushing,
-  pushOf,
-  readyCall,
-  split,
-  verdict,
-  workDir,
-} from './hook.ts';
+import { afterCommit, apiCall, enter, pushing, pushOf, readyCall, split, verdict, workDir } from './hook.ts';
 import type { Deps } from './hook.ts';
 
 afterEach(() => {
@@ -82,9 +72,9 @@ describe('readyCall', () => {
 describe('verdict over a chain', () => {
   it('goes on to the next command after a ready call it has nothing against', () => {
     const bad = `gh api repos/o/r/pulls -f head=feature -f body='## Goal\n\nOnly this.'`;
-    expect(
-      verdict(`gh api -X POST repos/other/x/pulls/3/ccr/ready_for_review && ${bad}`, checkout()),
-    ).toMatch(/isn't in the shared shape/);
+    expect(verdict(`gh api -X POST repos/other/x/pulls/3/ccr/ready_for_review && ${bad}`, checkout())).toMatch(
+      /isn't in the shared shape/,
+    );
   });
 });
 
@@ -105,12 +95,9 @@ describe('pushOf', () => {
 });
 
 describe('workDir', () => {
-  it.each(['git -c push -C', 'git -C'])(
-    'stays where it is for %j, which names no directory',
-    (command) => {
-      expect(workDir(command, '/home/user')).toBe('/home/user');
-    },
-  );
+  it.each(['git -c push -C', 'git -C'])('stays where it is for %j, which names no directory', (command) => {
+    expect(workDir(command, '/home/user')).toBe('/home/user');
+  });
   it('takes -C only from a git command', () => {
     expect(workDir('foo -C sift git commit', '/home/user')).toBe('/home/user');
     expect(workDir('foo -C sift git push', '/home/user')).toBe('/home/user');
@@ -183,8 +170,7 @@ describe('enter', () => {
   const repo = path.join(root, 'app');
   mkdirSync(repo, { recursive: true });
   execFileSync('git', ['init', '-q', repo], { stdio: 'ignore' });
-  const event = (command: unknown, cwd?: string) =>
-    JSON.stringify({ tool_name: 'Bash', cwd, tool_input: { command } });
+  const event = (command: unknown, cwd?: string) => JSON.stringify({ tool_name: 'Bash', cwd, tool_input: { command } });
 
   it('moves into the checkout and says where the app is', () => {
     const chdir = vi.spyOn(process, 'chdir').mockImplementation(() => {});

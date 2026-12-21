@@ -1,14 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { parseLoad, parseNotes } from './summary.ts';
-import {
-  busyPercent,
-  loadRow,
-  mergeNotes,
-  parseLoadavg,
-  parseNoteLines,
-  parseProcStat,
-} from './telemetry.ts';
+import { busyPercent, loadRow, mergeNotes, parseLoadavg, parseNoteLines, parseProcStat } from './telemetry.ts';
 
 describe('parseNoteLines and mergeNotes, for any notes input', () => {
   it('never throws, accounts for every line with text, and writes notes summary.ts reads back', () => {
@@ -24,9 +17,7 @@ describe('parseNoteLines and mergeNotes, for any notes input', () => {
           expect(value).toBe(value.trim());
         }
         // The last value given for a label wins.
-        expect(parseNotes(mergeNotes(null, notes))).toEqual(
-          Object.entries(Object.fromEntries(notes)),
-        );
+        expect(parseNotes(mergeNotes(null, notes))).toEqual(Object.entries(Object.fromEntries(notes)));
       }),
     );
   });

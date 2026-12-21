@@ -14,10 +14,8 @@ const REPO = 'o/r';
 const A = 'a'.repeat(40);
 const B = 'b'.repeat(40);
 const C = 'c'.repeat(40);
-const ahref = (sha: string) =>
-  `<a href="https://github.com/${REPO}/commit/${sha}"><code>${sha.slice(0, 7)}</code></a>`;
-const mdhead = (sha: string) =>
-  `[\`${sha.slice(0, 7)}\`](https://github.com/${REPO}/commit/${sha})`;
+const ahref = (sha: string) => `<a href="https://github.com/${REPO}/commit/${sha}"><code>${sha.slice(0, 7)}</code></a>`;
+const mdhead = (sha: string) => `[\`${sha.slice(0, 7)}\`](https://github.com/${REPO}/commit/${sha})`;
 const forced = (id: string) => ({ event: 'head_ref_force_pushed', commit_id: id });
 
 describe('headHistory, the head before the push', () => {
@@ -31,8 +29,7 @@ describe('headHistory, the head before the push', () => {
 
 describe('the notes of a past run, read whole lines only', () => {
   const omitted = "_3 earlier revisions left out to stay under GitHub's limit._";
-  const capped =
-    '_2 earlier heads are not listed: the table keeps the first head and the latest ones._';
+  const capped = '_2 earlier heads are not listed: the table keeps the first head and the latest ones._';
   it('counts a note that is the whole line', () => {
     expect(parseTable(omitted, REPO).omitted).toBe(3);
     expect(parseTable(capped, REPO).capped).toBe(2);
@@ -118,10 +115,7 @@ describe('summaries with a details closer inside', () => {
     expect(odd.rest).toHaveLength(1);
   });
   it('holds the block to the closing line when the opener only has `</details>` in a note', () => {
-    const t = parseTable(
-      [`<details>${summary('a </details> b')}`, '| x | y |', '</details>'].join('\n'),
-      REPO,
-    );
+    const t = parseTable([`<details>${summary('a </details> b')}`, '| x | y |', '</details>'].join('\n'), REPO);
     expect(t.rows).toHaveLength(1);
     expect(t.rows[0].rows).toEqual(['| x | y |']);
     expect(t.rows[0].note).toContain('/details');
@@ -138,9 +132,7 @@ describe('cells of a row', () => {
     expect(t.rows[0].rows.join('')).toContain('why2');
   });
   it('keeps a row of blanks as it is', () => {
-    const rows: Row[] = [
-      { rev: 1, current: false, sha: A, prev: null, note: '', rows: ['|   |'], typed: [] },
-    ];
+    const rows: Row[] = [{ rev: 1, current: false, sha: A, prev: null, note: '', rows: ['|   |'], typed: [] }];
     const out = renderTable({ rows, rest: [], omitted: 0, capped: 0 }, REPO, { heading: false });
     expect(out).toContain('\n|   |\n');
   });

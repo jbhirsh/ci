@@ -33,8 +33,7 @@ function callers(root: string, call: string, log: (line: string) => void): strin
   const dir = path.join(root, '.github', 'workflows');
   const found = existsSync(dir)
     ? readdirSync(dir).filter(
-        (file) =>
-          /\.ya?ml$/.test(file) && readFileSync(path.join(dir, file), 'utf8').includes(call),
+        (file) => /\.ya?ml$/.test(file) && readFileSync(path.join(dir, file), 'utf8').includes(call),
       )
     : [];
   if (found.length === 0) return `no workflow in .github/workflows calls ${call}main`;
@@ -54,9 +53,7 @@ function web(root: string, log: (line: string) => void): string[] {
     log("probe: no probe settings; the app doesn't use the probe yet");
     return [];
   }
-  log(
-    `probe: settings parse (${settings.pages.length} page(s), ${settings.requests.length} request(s) to time)`,
-  );
+  log(`probe: settings parse (${settings.pages.length} page(s), ${settings.requests.length} request(s) to time)`);
   const problems: string[] = [];
   try {
     log(`probe: the app's lockfile pins Playwright ${appPackageVersion(root, 'playwright')}`);

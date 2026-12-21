@@ -124,10 +124,7 @@ const TITLE = {
 } as const;
 
 const esc = (s: string) =>
-  s.replace(
-    /[&<>"']/g,
-    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string,
-  );
+  s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
 
 /** A name as a person says it: the lint keeps the quotes around a label. */
 const plain = (s: string) =>
@@ -161,8 +158,7 @@ const wholePart = (r: Row, title = r.title): UnitPart => ({
 });
 
 /** Which picture a row's boxes and item are from: a missing piece and a slip "In the mock" are the mock's. */
-const sideOf = (r: Row): Side =>
-  r.kind === 'missing' || r.title.startsWith('In the mock: ') ? 'mock' : 'build';
+const sideOf = (r: Row): Side => (r.kind === 'missing' || r.title.startsWith('In the mock: ') ? 'mock' : 'build');
 
 /**
  * A slip names its piece the way a person does: the lint's quoted label ("Filters✕", "▲") is the
@@ -175,13 +171,10 @@ function sentence(title: string, piece: string | undefined): string {
     return t ? `"${t}"` : m;
   });
   if (!piece) return title;
-  const lead =
-    /^(In the mock: )?(?:"[^"]*"|an icon|a box in "[^"]*"|the icon in "[^"]*")(?= )/s.exec(title);
+  const lead = /^(In the mock: )?(?:"[^"]*"|an icon|a box in "[^"]*"|the icon in "[^"]*")(?= )/s.exec(title);
   if (!lead) return title;
   const name =
-    piece.startsWith('icon in ') && /^(In the mock: )?(an icon|the icon in )/.test(title)
-      ? `the ${piece}`
-      : piece;
+    piece.startsWith('icon in ') && /^(In the mock: )?(an icon|the icon in )/.test(title) ? `the ${piece}` : piece;
   return `${lead[1] ?? ''}${name}${title.slice(lead[0].length)}`;
 }
 
@@ -193,11 +186,7 @@ function groupTitle(g: Row[], root?: Box): string {
 }
 
 /** A card of one piece is named as the namer titles it (a chip with its row's heading); a card of several by its place. */
-function cardTitle(
-  g: Row[],
-  place: string | undefined,
-  namer: Namer | undefined,
-): string | undefined {
+function cardTitle(g: Row[], place: string | undefined, namer: Namer | undefined): string | undefined {
   const r = g[0];
   // components the page marks are named by their path, a piece or one of several alike
   if (namer?.marked) return place;
@@ -247,18 +236,13 @@ export function unitsOf(
   const fix = rows
     .filter((r) => r.mark === 'fix' && r.kind !== 'matched')
     .map((r) =>
-      namer && r.kind === 'slip' && r.item
-        ? { ...r, title: sentence(r.title, namer.piece(r.item, sideOf(r))) }
-        : r,
+      namer && r.kind === 'slip' && r.item ? { ...r, title: sentence(r.title, namer.piece(r.item, sideOf(r))) } : r,
     );
   const groups: Row[][] = [];
   const byGroup = new Map<string, Row[]>();
   for (const r of fix) {
     // a row with no group number, and a slip, is a group of its own
-    const id =
-      r.group === undefined || r.kind === 'slip'
-        ? `alone.${groups.length}`
-        : `${r.kind}.${r.group}`;
+    const id = r.group === undefined || r.kind === 'slip' ? `alone.${groups.length}` : `${r.kind}.${r.group}`;
     const known = byGroup.get(id);
     if (known) known.push(r);
     else {
@@ -307,9 +291,7 @@ export function unitsOf(
     });
     const slip = kind === 'slip';
     const unit: Unit = {
-      title:
-        cardTitle(g, place, namer) ??
-        (slip ? g[0].title : g.length > 1 ? groupTitle(g, rootBox) : items[0].name),
+      title: cardTitle(g, place, namer) ?? (slip ? g[0].title : g.length > 1 ? groupTitle(g, rootBox) : items[0].name),
       ...(slip ? { slip: true } : {}),
       ...(slip && !place ? {} : { note: TITLE[kind] }),
       items,
@@ -486,10 +468,7 @@ const MOVES: Record<string, string> = {
 export function failedText(fails: readonly Fail[]): string {
   const out: string[] = [];
   /** the place once above its pieces, none when the pieces are the place itself */
-  const byWhere = <T extends { where?: string; piece: string }>(
-    of: readonly T[],
-    line: (x: T) => string[],
-  ) => {
+  const byWhere = <T extends { where?: string; piece: string }>(of: readonly T[], line: (x: T) => string[]) => {
     const wheres = [...new Set(of.map((x) => x.where))];
     for (const w of wheres) {
       const here = of.filter((x) => x.where === w);
@@ -510,9 +489,7 @@ export function failedText(fails: readonly Fail[]): string {
       byWhere(of, (f) => [`- ${f.piece}`]);
     }
   }
-  const rest = fails.filter(
-    (f) => f.part.label !== 'Missing from the build' && f.part.label !== 'Not in the mock',
-  );
+  const rest = fails.filter((f) => f.part.label !== 'Missing from the build' && f.part.label !== 'Not in the mock');
   type Said = {
     where?: string;
     piece: string;
@@ -536,15 +513,10 @@ export function failedText(fails: readonly Fail[]): string {
     if (known) {
       known.mock ||= inMock;
       known.build ||= !inMock;
-    } else
-      said.set(key, { where: f.where, piece: f.piece, whole, text, mock: inMock, build: !inMock });
+    } else said.set(key, { where: f.where, piece: f.piece, whole, text, mock: inMock, build: !inMock });
   }
   const tell = (v: Said) =>
-    v.mock && v.build
-      ? `${v.text} (in the mock and the build)`
-      : v.mock
-        ? `In the mock: ${v.text}`
-        : v.text;
+    v.mock && v.build ? `${v.text} (in the mock and the build)` : v.mock ? `In the mock: ${v.text}` : v.text;
   const all = [...said.values()];
   if (all.length === 1) {
     const v = all[0];
@@ -689,8 +661,7 @@ const area = (b?: Box) => (b ? b.w * b.h : 0);
  */
 function foldIcons(groups: Row[][]): Row[][] {
   const rows = groups.flat();
-  const isIcon = (r: Row) =>
-    (r.kind === 'missing' || r.kind === 'extra') && /\bicon\b/.test(r.name ?? r.title);
+  const isIcon = (r: Row) => (r.kind === 'missing' || r.kind === 'extra') && /\bicon\b/.test(r.name ?? r.title);
   const gone = new Set<Row>();
   for (const icon of rows.filter(isIcon)) {
     const onMock = icon.kind === 'missing';
@@ -706,10 +677,7 @@ function foldIcons(groups: Row[][]): Row[][] {
       ...(host.parts ?? [wholePart(host)]),
       {
         dir: 'box',
-        label:
-          icon.kind === 'missing'
-            ? 'Its icon is missing from the build'
-            : 'Its icon is not in the mock',
+        label: icon.kind === 'missing' ? 'Its icon is missing from the build' : 'Its icon is not in the mock',
         whole: true,
         amount: icon.measured ?? icon.detail,
         check: CHECK_OF[icon.rule ?? ''] ?? 'Matches the mock',
@@ -822,17 +790,12 @@ export const softer = (t: string) =>
     .replaceAll('Missing from the build', 'Outside the area the build covers')
     .replaceAll('Not in the mock', 'Outside the area the mock covers');
 
-const sizeOf = (p: { width: number; height: number }): [number, number] => [
-  Number(p.width),
-  Number(p.height),
-];
+const sizeOf = (p: { width: number; height: number }): [number, number] => [Number(p.width), Number(p.height)];
 
 function extras(s: PageState): string {
   const exc = s.rows.filter((r) => r.mark === 'deliberate');
   const warn = s.rows.filter((r) => r.mark === 'warning');
-  const none = s.notChecked
-    ? `<div class="note" role="note"><b>Mock not checked</b>${esc(s.notChecked)}</div>`
-    : '';
+  const none = s.notChecked ? `<div class="note" role="note"><b>Mock not checked</b>${esc(s.notChecked)}</div>` : '';
   // an override is allowed only when the owner has approved that one: it is called out here as a warning
   const list = exc.length
     ? `<div class="exc"><b>Lint overrides (${exc.length}): each needs the owner's approval</b><ul>${exc.map((r) => `<li>${r.n}. ${esc(r.title)}: ${esc(r.detail.replace(/^Deliberate: /, ''))}</li>`).join('')}</ul></div>`
@@ -859,12 +822,7 @@ export function failHtml(text: string): string {
   const row = (line: string) => {
     const mark = line.slice(0, 2);
     const cls = mark === '@ ' ? 'fl fh' : mark === '> ' ? 'fl fp' : mark === '- ' ? 'fl fb' : 'fl';
-    const body =
-      mark === '@ ' || mark === '> '
-        ? line.slice(2)
-        : mark === '- '
-          ? `\u2022 ${line.slice(2)}`
-          : line;
+    const body = mark === '@ ' || mark === '> ' ? line.slice(2) : mark === '- ' ? `\u2022 ${line.slice(2)}` : line;
     return `<span class="${cls}">${esc(body)}</span>`;
   };
   const blocks: { head: string; n: number; rest: string[] }[] = [];
@@ -876,12 +834,7 @@ export function failHtml(text: string): string {
   }
   return blocks
     .map((b) => {
-      const head =
-        b.rest.length || b.n
-          ? b.head.endsWith('differences')
-            ? b.head
-            : `${b.head} (${b.n})`
-          : b.head;
+      const head = b.rest.length || b.n ? (b.head.endsWith('differences') ? b.head : `${b.head} (${b.n})`) : b.head;
       if (!b.rest.length) return row(head);
       return b.n > LIST_FOLD
         ? `<span class="fl"><details class="fold"><summary>${esc(head)}</summary>${b.rest.map(row).join('')}</details></span>`
@@ -967,9 +920,7 @@ export function groupOf(
 /** The page's HTML. */
 export function pageHtml(input: PageInput): string {
   const at = input.at ?? new Date().toISOString();
-  const unitsFor = input.states.map((s) =>
-    unitsOf(s.name, s.rows, s.checksIn, s.containerOf, s.namer),
-  );
+  const unitsFor = input.states.map((s) => unitsOf(s.name, s.rows, s.checksIn, s.containerOf, s.namer));
   const states = input.states
     .map(
       (s, i) =>

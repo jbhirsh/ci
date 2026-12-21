@@ -27,14 +27,8 @@ export interface Facts {
 
 const SCREENS_ONLY = new Set(['Mockups', 'Screens review']);
 
-export function checklist(
-  steps: Step[],
-  facts: Facts,
-  opts: { screens: boolean; bugfix: boolean },
-) {
-  const shown = steps.filter(
-    (s) => (opts.screens || !SCREENS_ONLY.has(s.name)) && (!opts.bugfix || s.n >= 9),
-  );
+export function checklist(steps: Step[], facts: Facts, opts: { screens: boolean; bugfix: boolean }) {
+  const shown = steps.filter((s) => (opts.screens || !SCREENS_ONLY.has(s.name)) && (!opts.bugfix || s.n >= 9));
   const done = (s: Step) =>
     (s.name === 'Ticket' && facts.issueExists) ||
     (s.name === 'Approval' && facts.approved) ||

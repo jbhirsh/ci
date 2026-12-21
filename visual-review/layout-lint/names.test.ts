@@ -93,12 +93,8 @@ describe('a group on the page', () => {
     });
     const [u] = unitsOf('s', [slip], undefined, undefined, namerOf(build));
     expect(u.slip).toBe(true);
-    const fails = u.items.flatMap((i) =>
-      i.parts.map((part) => ({ part, piece: i.name, where: u.title })),
-    );
-    expect(failedText(fails)).toBe(
-      'the icon in Sort A→Z is partly hidden by the box it sits in (2px)',
-    );
+    const fails = u.items.flatMap((i) => i.parts.map((part) => ({ part, piece: i.name, where: u.title })));
+    expect(failedText(fails)).toBe('the icon in Sort A→Z is partly hidden by the box it sits in (2px)');
   });
 });
 
@@ -289,9 +285,7 @@ describe('slips and titles in words', () => {
       undefined,
       namerOf(build),
     );
-    expect(u.items[0].parts[0].label).toBe(
-      'sort arrow in Players is hard to read against what is behind it',
-    );
+    expect(u.items[0].parts[0].label).toBe('sort arrow in Players is hard to read against what is behind it');
   });
 });
 

@@ -35,9 +35,7 @@ describe.skipIf(!hasBrowser)('label room, in a real browser', () => {
   it('flags a button whose words sit against its edge, and one squeezed narrower than its words', async () => {
     const [tight] = labelRoom(await measure(btn('0 2px')));
     expect(tight.title).toMatch(/no room/);
-    const squeezed = labelRoom(
-      await measure(btn('0', 'A long label here', 'width:60px;white-space:nowrap')),
-    );
+    const squeezed = labelRoom(await measure(btn('0', 'A long label here', 'width:60px;white-space:nowrap')));
     expect(squeezed.length).toBe(1);
   });
 });

@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  approvalOf,
-  MAX_DESCRIPTION,
-  mark,
-  readMark,
-  status,
-  tickedBoxes,
-  unticked,
-} from './status.ts';
+import { approvalOf, MAX_DESCRIPTION, mark, readMark, status, tickedBoxes, unticked } from './status.ts';
 
 const pull = { bot: false, autoMerge: false, approval: 'ticked' as const };
 
@@ -44,9 +36,7 @@ describe('a description of exactly the most a status holds', () => {
 
 describe('the Screens approved box, hidden and open', () => {
   it('counts a box before a comment that is never closed, and hides the ones inside it', () => {
-    expect(tickedBoxes('- [x] Screens approved\n<!-- never closed\n- [x] Screens approved')).toBe(
-      1,
-    );
+    expect(tickedBoxes('- [x] Screens approved\n<!-- never closed\n- [x] Screens approved')).toBe(1);
     expect(approvalOf('before <!-- never closed - [x] Screens approved')).toBe('missing');
   });
   it('blanks a comment that spans lines without moving what follows it', () => {
@@ -58,9 +48,7 @@ describe('the Screens approved box, hidden and open', () => {
   });
   it('leaves an open box as it is', () => {
     const body = '- [ ] Screens approved\n- [x] Screens approved\n- [ ] Screens approved';
-    expect(unticked(body)).toBe(
-      '- [ ] Screens approved\n- [ ] Screens approved\n- [ ] Screens approved',
-    );
+    expect(unticked(body)).toBe('- [ ] Screens approved\n- [ ] Screens approved\n- [ ] Screens approved');
     expect(tickedBoxes(null)).toBe(0);
   });
 });

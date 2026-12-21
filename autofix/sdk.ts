@@ -37,17 +37,7 @@ import type { Fetch } from '../review/github.ts';
 import { isMain } from '../lib/entry.ts';
 
 /** The tools the fixer has: claude-code-action's, plus the web. */
-export const TOOLS = [
-  'Read',
-  'Edit',
-  'Write',
-  'Glob',
-  'Grep',
-  'Agent',
-  'Bash',
-  'WebSearch',
-  'WebFetch',
-];
+export const TOOLS = ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'Agent', 'Bash', 'WebSearch', 'WebFetch'];
 /**
  * What's approved without asking: the tools, and Bash only for those
  * programs, as claude-code-action's `--allowedTools` had it. Claude Code
@@ -90,8 +80,7 @@ const READ_ONLY_WITHHELD = /^(GH_TOKEN|GITHUB_TOKEN|BOT_TOKEN|GH_ENTERPRISE_TOKE
  * owner's subscription, is the review's retry credential (#57): here it
  * would reach the bump's npm scripts, and outrank the federated sign-in.
  */
-const WITHHELD =
-  /^(ACTIONS_ID_TOKEN_REQUEST_|ACTIONS_RUNTIME_TOKEN$|GITHUB_TOKEN$|INPUT_|CLAUDE_CODE_OAUTH_TOKEN$)/;
+const WITHHELD = /^(ACTIONS_ID_TOKEN_REQUEST_|ACTIONS_RUNTIME_TOKEN$|GITHUB_TOKEN$|INPUT_|CLAUDE_CODE_OAUTH_TOKEN$)/;
 
 /**
  * Whether a Bash command starts one of the allowed programs, as
@@ -109,11 +98,7 @@ export function allowedCommand(command: unknown, readOnly = false): boolean {
  */
 export function fixerEnv(
   env: Record<string, string | undefined>,
-  {
-    tokenFile,
-    configDir,
-    readOnly = false,
-  }: { tokenFile: string | null; configDir: string; readOnly?: boolean },
+  { tokenFile, configDir, readOnly = false }: { tokenFile: string | null; configDir: string; readOnly?: boolean },
 ): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [name, value] of Object.entries(env)) {
@@ -146,9 +131,7 @@ export function queryOptions({
   web?: boolean;
 }): Options {
   const keep = (name: string) =>
-    !readOnly ||
-    !READ_ONLY_DROPPED.has(name) ||
-    (web && (name === 'WebSearch' || name === 'WebFetch'));
+    !readOnly || !READ_ONLY_DROPPED.has(name) || (web && (name === 'WebSearch' || name === 'WebFetch'));
   const programs = [...PROGRAMS].filter(keep);
   return {
     model: 'sonnet',
@@ -204,9 +187,7 @@ export function queryOptions({
               // URL.
               const { tool_input } = input as { tool_input?: { command?: unknown } };
               // gh alone: `gh x && echo <url>` would print a URL of its choosing.
-              const fromGh =
-                tool_name === 'Bash' &&
-                /^\s*gh\s[^;&|`$<>\n]*$/.test(String(tool_input?.command ?? ''));
+              const fromGh = tool_name === 'Bash' && /^\s*gh\s[^;&|`$<>\n]*$/.test(String(tool_input?.command ?? ''));
               guard.after(fromGh ? 'mcp__review__pr' : tool_name, tool_response);
               return { continue: true };
             },
@@ -296,8 +277,7 @@ if (isMain(import.meta.url)) {
   summary(text);
   console.log(text);
   if (stopped) {
-    const why =
-      stopped === 'credit' ? 'the API credit is spent' : 'a spend or usage limit was reached';
+    const why = stopped === 'credit' ? 'the API credit is spent' : 'a spend or usage limit was reached';
     console.log(`::warning title=Claude autofix stopped::Claude autofix didn't run: ${why}.`);
   } else if (!finished) {
     process.exit(1);

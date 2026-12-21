@@ -87,8 +87,7 @@ describe('current', () => {
       'repos/jbhirsh/sift/actions/runs/42/attempts/2/jobs?per_page=100': { jobs: [] },
     });
     expect(await current(env, () => '{}')).toEqual({
-      problem:
-        "the run's jobs couldn't be read (no jobs in the answer); the job needs actions: read.",
+      problem: "the run's jobs couldn't be read (no jobs in the answer); the job needs actions: read.",
     });
     expect(await current({ ...env, GITHUB_RUN_ATTEMPT: '2' }, noRun)).toEqual({
       problem: "this run couldn't be read.",
@@ -123,17 +122,12 @@ describe('pastRuns', () => {
         ],
       },
       [runs('main')]: {
-        workflow_runs: [
-          run(41, 'main', '2026-10-29T09:00:00Z'),
-          run(30, 'main', '2026-10-28T09:00:00Z'),
-        ],
+        workflow_runs: [run(41, 'main', '2026-10-29T09:00:00Z'), run(30, 'main', '2026-10-28T09:00:00Z')],
       },
     });
-    expect(
-      (await pastRuns('o/r', run(42, 'feat/x', '2026-10-29T10:00:00Z'), 'main', 2, gh)).map(
-        (r) => r.id,
-      ),
-    ).toEqual([41, 40]);
+    expect((await pastRuns('o/r', run(42, 'feat/x', '2026-10-29T10:00:00Z'), 'main', 2, gh)).map((r) => r.id)).toEqual([
+      41, 40,
+    ]);
   });
 
   it('asks once when the run is on the default branch, and skips a page that fails', async () => {
@@ -219,15 +213,7 @@ describe('downloadRecord', () => {
       'job-summary-e2e',
     );
     expect(text).toBe('{"tests":[]}');
-    expect(calls[0].slice(0, 7)).toEqual([
-      'run',
-      'download',
-      '9',
-      '--repo',
-      'o/r',
-      '--name',
-      'job-summary-e2e',
-    ]);
+    expect(calls[0].slice(0, 7)).toEqual(['run', 'download', '9', '--repo', 'o/r', '--name', 'job-summary-e2e']);
   });
 
   it('is null when the download fails or holds no JSON', async () => {
@@ -242,14 +228,13 @@ describe('downloadRecord', () => {
 describe('history', () => {
   const now = run(4, 'main', '2026-10-29T10:00:00Z');
   const gh = fakeGh({
-    'repos/o/r/actions/workflows/7/runs?branch=main&status=completed&created=%3C2026-10-29T10%3A00%3A00Z&per_page=3':
-      {
-        workflow_runs: [
-          run(3, 'main', '2026-10-29T09:00:00Z'),
-          run(2, 'main', '2026-10-29T08:00:00Z'),
-          run(1, 'main', '2026-10-29T07:00:00Z'),
-        ],
-      },
+    'repos/o/r/actions/workflows/7/runs?branch=main&status=completed&created=%3C2026-10-29T10%3A00%3A00Z&per_page=3': {
+      workflow_runs: [
+        run(3, 'main', '2026-10-29T09:00:00Z'),
+        run(2, 'main', '2026-10-29T08:00:00Z'),
+        run(1, 'main', '2026-10-29T07:00:00Z'),
+      ],
+    },
     'repos/o/r/actions/runs/3/jobs?per_page=100': {
       jobs: [{ name: 'E2E', completed_at: '2026-10-29T09:20:00Z' }],
     },
@@ -263,9 +248,7 @@ describe('history', () => {
     const asked: [number, string][] = [];
     const past = await history('o/r', now, 'main', 'E2E', 3, gh, (id, artifact) => {
       asked.push([id, artifact]);
-      return id === 3
-        ? '{"seconds":70,"tests":[{"name":"T","seconds":1,"result":"passed"}]}'
-        : null;
+      return id === 3 ? '{"seconds":70,"tests":[{"name":"T","seconds":1,"result":"passed"}]}' : null;
     });
     expect(past.map((p) => [p.run.id, p.tests, p.seconds])).toEqual([
       [3, [{ name: 'T', seconds: 1, result: 'passed' }], 70],
@@ -333,9 +316,7 @@ describe("measurements' history", () => {
     );
     const only = { event: 'deployment_status', branches: ['main'] };
     expect(
-      (await pastRuns('o/r', run(42, 'feat', '2026-10-29T10:00:00Z'), 'main', 2, gh, only)).map(
-        (r) => r.id,
-      ),
+      (await pastRuns('o/r', run(42, 'feat', '2026-10-29T10:00:00Z'), 'main', 2, gh, only)).map((r) => r.id),
     ).toEqual([41]);
     expect(calls).toHaveLength(1);
   });
@@ -368,10 +349,7 @@ describe("measurements' history", () => {
     const gh = fakeGh({
       'repos/o/r/actions/workflows/7/runs?branch=main&event=push&status=completed&created=%3C2026-10-29T10%3A00%3A00Z&per_page=3':
         {
-          workflow_runs: [
-            run(3, 'main', '2026-10-29T09:00:00Z'),
-            run(1, 'main', '2026-10-29T07:00:00Z'),
-          ],
+          workflow_runs: [run(3, 'main', '2026-10-29T09:00:00Z'), run(1, 'main', '2026-10-29T07:00:00Z')],
         },
       'repos/o/r/actions/runs/3/jobs?per_page=100': { jobs: [{ name: 'P', completed_at: 'x' }] },
       'repos/o/r/actions/runs/1/jobs?per_page=100': { jobs: [{ name: 'P', completed_at: 'x' }] },
@@ -383,18 +361,12 @@ describe("measurements' history", () => {
       'P',
       3,
       gh,
-      (id) =>
-        id === 3
-          ? '{"seconds":5,"measurements":{"environment":"production","values":[]}}'
-          : '{"seconds":5}',
+      (id) => (id === 3 ? '{"seconds":5,"measurements":{"environment":"production","values":[]}}' : '{"seconds":5}'),
       Infinity,
       Date.now,
       { event: 'push', branches: ['main'] },
     );
-    expect(past.map((p) => p.measurements)).toEqual([
-      { environment: 'production', values: [] },
-      undefined,
-    ]);
+    expect(past.map((p) => p.measurements)).toEqual([{ environment: 'production', values: [] }, undefined]);
     expect('measurements' in past[1]).toBe(false);
   });
 });

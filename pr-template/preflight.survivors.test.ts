@@ -74,10 +74,7 @@ suite('semgrep, a path that is a folder inside a folder', () => {
   it('scans what is under it', async () => {
     const root = mkdtempSync(path.join(tmpdir(), 'preflight-survivors-'));
     mkdirSync(path.join(root, '.github'));
-    writeFileSync(
-      path.join(root, '.github/ci.json'),
-      JSON.stringify({ semgrep: { paths: ['a/b/'] } }),
-    );
+    writeFileSync(path.join(root, '.github/ci.json'), JSON.stringify({ semgrep: { paths: ['a/b/'] } }));
     const ran: string[][] = [];
     const deps: Deps = {
       root,
@@ -121,9 +118,7 @@ function checkout(over: { originHead?: string | Error; pull?: boolean; api?: 'do
     api: (_method, route) => {
       if (over.api === 'down') throw new Error('down');
       if (route.includes('/pulls?')) {
-        return over.pull
-          ? [{ number: 7, base: { ref: 'main' }, head: { sha: OLD }, user: { login: 'j' } }]
-          : [];
+        return over.pull ? [{ number: 7, base: { ref: 'main' }, head: { sha: OLD }, user: { login: 'j' } }] : [];
       }
       if (route === 'repos/o/r') return { default_branch: 'main' };
       if (route === 'repos/o/r/pulls/7') return { body: 'live' };

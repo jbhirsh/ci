@@ -3,16 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import {
-  allMutants,
-  counts,
-  inRanges,
-  isRecord,
-  parseReport,
-  parseScope,
-  readText,
-  relativeName,
-} from './report.ts';
+import { allMutants, counts, inRanges, isRecord, parseReport, parseScope, readText, relativeName } from './report.ts';
 
 const CWD = '/home/runner/work/sift/sift';
 
@@ -121,8 +112,7 @@ describe('parseScope', () => {
         expect(scope.size).toBeLessThanOrEqual(entries.filter((e) => e.trim()).length);
         for (const ranges of scope.values()) {
           if (ranges !== null)
-            for (const [first, last] of ranges)
-              expect(Number.isInteger(first) && Number.isInteger(last)).toBe(true);
+            for (const [first, last] of ranges) expect(Number.isInteger(first) && Number.isInteger(last)).toBe(true);
         }
       }),
     );

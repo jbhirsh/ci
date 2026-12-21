@@ -51,9 +51,7 @@ describe('how the page is captured', () => {
   it('opens every section, and a picture, with these steps', () => {
     const [loaded, open, picture] = pageStates('"parts":[{}]');
     expect(loaded[1]).toEqual([]);
-    expect(open[1]).toEqual([
-      { run: "document.querySelectorAll('.card.shut .hd').forEach((h) => h.click())" },
-    ]);
+    expect(open[1]).toEqual([{ run: "document.querySelectorAll('.card.shut .hd').forEach((h) => h.click())" }]);
     expect(picture[1]).toHaveLength(2);
     expect(picture[1][0]).toEqual(open[1][0]);
     expect(JSON.stringify(picture[1][1])).toContain("v('.card .pair figure')");
@@ -82,10 +80,7 @@ describe('slices of a tall page', () => {
     const calls: unknown[][] = [];
     const r = await lintPage(
       file('<p>x</p>'),
-      slices(
-        [{ screen: { width: 402, height: 8000, items: [item('a', 0, 0)] }, pageHeight: 8000 }],
-        calls,
-      ),
+      slices([{ screen: { width: 402, height: 8000, items: [item('a', 0, 0)] }, pageHeight: 8000 }], calls),
       [402],
     );
     expect(calls).toHaveLength(1);
@@ -95,10 +90,7 @@ describe('slices of a tall page', () => {
     const calls: unknown[][] = [];
     const r = await lintPage(
       file('<p>x</p>'),
-      slices(
-        [{ screen: { width: 402, height: 8000, items: [item('a', 0, 0)] }, pageHeight: 8001 }],
-        calls,
-      ),
+      slices([{ screen: { width: 402, height: 8000, items: [item('a', 0, 0)] }, pageHeight: 8001 }], calls),
       [402],
     );
     expect(calls).toHaveLength(2);
@@ -129,11 +121,7 @@ describe('slices of a tall page', () => {
   });
   it('keeps a finding on an item the slice cuts, when it is not about padding', async () => {
     const cut = item('cut', 380, -5, 50, 20);
-    const r = await lintPage(
-      file('<p>x</p>'),
-      slices([{ screen: { width: 402, height: 300, items: [cut] } }]),
-      [402],
-    );
+    const r = await lintPage(file('<p>x</p>'), slices([{ screen: { width: 402, height: 300, items: [cut] } }]), [402]);
     expect(r.text).toContain('"cut"');
     expect(r.clean).toBe(false);
   });
@@ -155,13 +143,9 @@ describe('a box at the slice edge', () => {
     container: 'c',
   });
   const padded = async (items: Item[]) =>
-    (
-      await lintPage(
-        file('<p>x</p>'),
-        slices([{ screen: { width: 402, height: 300, items } }]),
-        [402],
-      )
-    ).text.includes('padded');
+    (await lintPage(file('<p>x</p>'), slices([{ screen: { width: 402, height: 300, items } }]), [402])).text.includes(
+      'padded',
+    );
   it('is judged when it reaches half a pixel past the top or bottom, and not beyond', async () => {
     expect(await padded([card(-0.5, 200), kid(1.5)])).toBe(true);
     expect(await padded([card(-0.6, 200), kid(1.4)])).toBe(false);

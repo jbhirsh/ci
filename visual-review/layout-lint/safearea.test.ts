@@ -45,12 +45,8 @@ describe('barFindings', () => {
 
   it('judges only a phone screen: a desktop one, or a component cut from one, has no indicator', () => {
     expect(barFindings(screen({ width: 1470, bars: [bar(false)] }), 'build')).toEqual([]);
-    expect(
-      barFindings(screen({ width: 300, viewport: 1470, bars: [bar(false)] }), 'build'),
-    ).toEqual([]);
-    expect(
-      barFindings(screen({ width: 300, viewport: 402, bars: [bar(false)] }), 'build'),
-    ).toHaveLength(1);
+    expect(barFindings(screen({ width: 300, viewport: 1470, bars: [bar(false)] }), 'build')).toEqual([]);
+    expect(barFindings(screen({ width: 300, viewport: 402, bars: [bar(false)] }), 'build')).toHaveLength(1);
   });
 
   it('counts each bar as a check under Accessibility', () => {

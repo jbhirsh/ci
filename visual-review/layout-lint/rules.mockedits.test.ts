@@ -63,18 +63,12 @@ describe('mockEdits', () => {
     // an open menu (not in main) that reaches 3.5px into the 20px header: it is hidden by it, not removed
     const covered = screen();
     covered.items = covered.items.filter((i) => i.id !== 'Menu');
-    covered.items.push(
-      item('Sheet', 0, 320, { box: { x: 0, y: 320, w: 402, h: 223.5 } }),
-      item('Footer', 10, 580),
-    );
+    covered.items.push(item('Sheet', 0, 320, { box: { x: 0, y: 320, w: 402, h: 223.5 } }), item('Footer', 10, 580));
     expect(mockEdits(covered, base)).toEqual([]);
     // the same menu 1px into it covers a twentieth, so the header is missing from the mock
     const barely = screen();
     barely.items = barely.items.filter((i) => i.id !== 'Menu');
-    barely.items.push(
-      item('Sheet', 0, 320, { box: { x: 0, y: 320, w: 402, h: 221 } }),
-      item('Footer', 10, 580),
-    );
+    barely.items.push(item('Sheet', 0, 320, { box: { x: 0, y: 320, w: 402, h: 221 } }), item('Footer', 10, 580));
     expect(mockEdits(barely, base).map((f) => [f.item, f.drift])).toEqual([['Header', 'missing']]);
   });
 

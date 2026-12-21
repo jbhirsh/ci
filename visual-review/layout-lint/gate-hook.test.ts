@@ -26,10 +26,7 @@ async function page(marker = true) {
   await lintState({ name: 's', out: dir, url: 'b', mock: 'm', main: 'k', drift: true }, grab);
   const g = stamp(dir, ['s']);
   const file = path.join(dir, 'index.html');
-  writeFileSync(
-    file,
-    marker ? `<meta name="layout-lint-review" content="${g.page}">` : '<p>hand made</p>',
-  );
+  writeFileSync(file, marker ? `<meta name="layout-lint-review" content="${g.page}">` : '<p>hand made</p>');
   writeGate(dir, { ...g, kind: 'screens', pageStamp: pageStampOf(file), pageClean: true });
   return { dir, file };
 }
@@ -98,14 +95,11 @@ describe('the Artifact hook', () => {
     expect(verdict(publish(file)).code).toBe(2);
     expect(verdict(publish(file, { action: 'read' })).code).toBe(0);
     expect(verdict(publish(file, { asset: true })).code).toBe(0);
-    expect(
-      verdict(JSON.stringify({ tool_name: 'Artifact', tool_input: { action: 'list' } })).code,
-    ).toBe(0);
+    expect(verdict(JSON.stringify({ tool_name: 'Artifact', tool_input: { action: 'list' } })).code).toBe(0);
     expect(verdict(JSON.stringify({ tool_name: 'Artifact' })).code).toBe(0);
     expect(verdict(JSON.stringify({ tool_name: 'Artifact', tool_input: null })).code).toBe(0);
     expect(verdict(JSON.stringify({ tool_input: { file_path: file } })).code).toBe(0);
-    const call = (tool: string, input: unknown) =>
-      verdict(JSON.stringify({ tool_name: tool, tool_input: input })).code;
+    const call = (tool: string, input: unknown) => verdict(JSON.stringify({ tool_name: tool, tool_input: input })).code;
     const one = { files: [{ as: 'index.html', path: file }] };
     expect(call('mcp__claude-artifacts__publish_files', one)).toBe(2);
     expect(call('xmcp__claude-artifacts__publish_files', one)).toBe(0);
@@ -147,8 +141,7 @@ describe('the Artifact hook', () => {
       if (extra) writeFileSync(path.join(dir, extra), '{}');
       return file;
     };
-    for (const e of ['', ' notes.txt', ' s-lint.json.txt', ' lint.json'])
-      recordStamp(hashOf(`<p>hand${e}</p>`), true);
+    for (const e of ['', ' notes.txt', ' s-lint.json.txt', ' lint.json']) recordStamp(hashOf(`<p>hand${e}</p>`), true);
     expect(verdict(publish(made())).code).toBe(0);
     expect(verdict(publish(made('notes.txt'))).code).toBe(0);
     expect(verdict(publish(made('s-lint.json'))).code).toBe(2);

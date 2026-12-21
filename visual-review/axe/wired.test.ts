@@ -17,9 +17,7 @@ const SHOOTS = "await expect(page).toHaveScreenshot('a.png');\n";
 
 describe('visualSpecs', () => {
   it('lists a spec that shoots itself', () => {
-    expect(visualSpecs(app({ 'e2e/a.spec.ts': SHOOTS, 'e2e/b.spec.ts': 'test()' }))).toEqual([
-      'e2e/a.spec.ts',
-    ]);
+    expect(visualSpecs(app({ 'e2e/a.spec.ts': SHOOTS, 'e2e/b.spec.ts': 'test()' }))).toEqual(['e2e/a.spec.ts']);
   });
   it('follows a relative import to a helper that shoots', () => {
     const root = app({
@@ -48,8 +46,7 @@ describe('visualSpecs', () => {
     expect(
       visualSpecs(
         app({
-          'e2e/a.spec.ts':
-            "import { test } from '@playwright/test';\nimport { y } from './gone';\ny();\n",
+          'e2e/a.spec.ts': "import { test } from '@playwright/test';\nimport { y } from './gone';\ny();\n",
         }),
       ),
     ).toEqual([]);
@@ -108,9 +105,7 @@ describe('wired', () => {
   });
 
   it('has nothing to scan without visual specs', () => {
-    expect(wired(app({ 'e2e/a.spec.ts': 'test()' }))).toEqual([
-      'axe: no visual specs; nothing to scan.',
-    ]);
+    expect(wired(app({ 'e2e/a.spec.ts': 'test()' }))).toEqual(['axe: no visual specs; nothing to scan.']);
   });
   it('says so, and passes, while the app holds no axe-check.ts', () => {
     expect(wired(app({ 'e2e/a.spec.ts': SHOOTS }))[0]).toMatch(/no axe-check\.ts yet/);
@@ -127,9 +122,9 @@ describe('wired', () => {
     });
     expect(() => wired(root)).toThrow(/e2e\/axe-check\.ts imports keys-check\.ts, which is not/);
     // a copy from before the walk imports nothing, so an app the sync has not reached yet passes
-    expect(
-      wired(app({ 'e2e/axe-check.ts': '', 'e2e/a.spec.ts': `${SHOOTS}axeAfterEach(test);\n` }))[0],
-    ).toMatch(/all scanned/);
+    expect(wired(app({ 'e2e/axe-check.ts': '', 'e2e/a.spec.ts': `${SHOOTS}axeAfterEach(test);\n` }))[0]).toMatch(
+      /all scanned/,
+    );
     // and one that imports it with the file beside it passes
     expect(
       wired(
@@ -147,17 +142,13 @@ describe('wired', () => {
       'tests/a.spec.ts': `${SHOOTS}axeAfterEach(test);\n`,
       'tests/b.spec.ts': SHOOTS,
     });
-    expect(() => wired(root)).toThrow(
-      /tests\/b\.spec\.ts take screenshots but never call axeAfterEach\(test\)/,
-    );
+    expect(() => wired(root)).toThrow(/tests\/b\.spec\.ts take screenshots but never call axeAfterEach\(test\)/);
   });
 });
 
 describe('motionWired', () => {
   it('has nothing to check without visual specs', () => {
-    expect(motionWired(app({ 'e2e/a.spec.ts': 'test()' }))).toEqual([
-      'motion: no visual specs; nothing to scan.',
-    ]);
+    expect(motionWired(app({ 'e2e/a.spec.ts': 'test()' }))).toEqual(['motion: no visual specs; nothing to scan.']);
   });
   it('says so, and passes, while the app holds no motion-check.ts', () => {
     expect(motionWired(app({ 'e2e/a.spec.ts': SHOOTS }))[0]).toMatch(/no motion-check\.ts yet/);
@@ -172,9 +163,7 @@ describe('motionWired', () => {
       'e2e/motion-check.ts': '',
       'e2e/a.spec.ts': `${SHOOTS}axeAfterEach(test);\n`,
     });
-    expect(() => motionWired(bare)).toThrow(
-      /e2e\/a\.spec\.ts take screenshots but never call motionAfterEach\(test\)/,
-    );
+    expect(() => motionWired(bare)).toThrow(/e2e\/a\.spec\.ts take screenshots but never call motionAfterEach\(test\)/);
   });
   it('does not count a call that only a comment names', () => {
     const root = app({

@@ -38,8 +38,7 @@
 
 export type Doc = Record<string, unknown>;
 
-const isObject = (value: unknown) =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
+const isObject = (value: unknown) => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
  * The workflow's trigger names (`on:`; the yaml package reads YAML 1.2, where
@@ -67,13 +66,7 @@ const EVENT_ONLY = squash(EVENT);
  * @param doc the whole workflow
  * @param appNames the names of the app's workflows, when known
  */
-function lintJob(
-  where: string,
-  kind: 'record' | 'attach',
-  job: Doc,
-  doc: Doc,
-  appNames: Set<string> | null,
-): string[] {
+function lintJob(where: string, kind: 'record' | 'attach', job: Doc, doc: Doc, appNames: Set<string> | null): string[] {
   const errors: string[] = [];
   const on = triggers(doc);
   const secrets = job.secrets;
@@ -89,10 +82,7 @@ function lintJob(
     const allowed = manual ? ['contents', 'actions', 'pull-requests'] : ['contents'];
     for (const [name, level] of Object.entries(permissions)) {
       const ok = allowed.includes(name) && (name === 'actions' || level === 'read');
-      if (!ok)
-        errors.push(
-          `${where}: permission \`${name}: ${String(level)}\` isn't allowed on the recording caller`,
-        );
+      if (!ok) errors.push(`${where}: permission \`${name}: ${String(level)}\` isn't allowed on the recording caller`);
     }
     if (permissions.contents !== 'read') {
       errors.push(`${where}: the recording caller needs \`contents: read\``);
@@ -111,9 +101,7 @@ function lintJob(
   }
   const run = isObject(doc.on) ? (doc.on as Doc).workflow_run : undefined;
   const wanted = isObject(run) ? (run as Doc).workflows : undefined;
-  const listed = (Array.isArray(wanted) ? wanted : typeof wanted === 'string' ? [wanted] : []).map(
-    String,
-  );
+  const listed = (Array.isArray(wanted) ? wanted : typeof wanted === 'string' ? [wanted] : []).map(String);
   if (!on.has('workflow_run') || listed.length === 0) {
     errors.push(
       `${where}: the attach caller is woken by \`workflow_run\` with \`workflows:\` naming the recording workflow`,
@@ -121,9 +109,7 @@ function lintJob(
   } else if (appNames) {
     for (const name of listed) {
       if (!appNames.has(name))
-        errors.push(
-          `${where}: workflow_run waits for "${name}", which no workflow of the app is named`,
-        );
+        errors.push(`${where}: workflow_run waits for "${name}", which no workflow of the app is named`);
     }
   }
   /** What the reusable workflow's jobs ask for, and no more. */
@@ -135,9 +121,7 @@ function lintJob(
   ];
   for (const [name, wants] of grants) {
     if (!wants.includes(String(permissions[name]))) {
-      errors.push(
-        `${where}: the attach caller must grant \`${name}: ${wants[0]}\`, or its run fails at startup`,
-      );
+      errors.push(`${where}: the attach caller must grant \`${name}: ${wants[0]}\`, or its run fails at startup`);
     }
   }
   for (const name of Object.keys(permissions)) {
@@ -155,8 +139,7 @@ function lintJob(
 
 /** Whether a job's steps run jbhirsh/ci's recorder, the PR's code. */
 const runsRecorder = (job: Doc) =>
-  Array.isArray(job.steps) &&
-  job.steps.some((step) => /^jbhirsh\/ci\/gif\/record@/i.test(String((step as Doc)?.uses)));
+  Array.isArray(job.steps) && job.steps.some((step) => /^jbhirsh\/ci\/gif\/record@/i.test(String((step as Doc)?.uses)));
 
 /**
  * Problems in a job that records a PR's GIFs in its own steps: it runs the PR's code, so it
@@ -195,11 +178,7 @@ function lintRecorder(where: string, job: Doc, doc: Doc): string[] {
  * @param doc the parsed workflow
  * @param appNames the names of the app's workflows
  */
-export function lintGifCallers(
-  file: string,
-  doc: Doc,
-  appNames: Set<string> | null = null,
-): string[] {
+export function lintGifCallers(file: string, doc: Doc, appNames: Set<string> | null = null): string[] {
   const jobs = isObject(doc.jobs) ? (doc.jobs as Doc) : {};
   const errors: string[] = [];
   for (const [id, raw] of Object.entries(jobs)) {
@@ -214,13 +193,9 @@ export function lintGifCallers(
       );
       continue;
     }
-    const m = /^jbhirsh\/ci\/\.github\/workflows\/(pr-gif|pr-gif-attach)\.yml@/i.exec(
-      String(job.uses),
-    );
+    const m = /^jbhirsh\/ci\/\.github\/workflows\/(pr-gif|pr-gif-attach)\.yml@/i.exec(String(job.uses));
     if (!m) continue;
-    errors.push(
-      ...lintJob(`${file}: job ${id}`, m[1] === 'pr-gif' ? 'record' : 'attach', job, doc, appNames),
-    );
+    errors.push(...lintJob(`${file}: job ${id}`, m[1] === 'pr-gif' ? 'record' : 'attach', job, doc, appNames));
   }
   return errors;
 }

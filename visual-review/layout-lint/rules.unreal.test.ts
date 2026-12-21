@@ -46,9 +46,7 @@ describe('padded: what counts as the contents of a card', () => {
     expect(padded(screen([card, words, text]))).toEqual([]);
     const control = item('lone', { kind: 'control', container: 'lone', box: edge });
     const found = padded(screen([card, words, control]));
-    expect(found.map((f) => [f.item, f.title])).toEqual([
-      ['card', 'card has no room on its left side'],
-    ]);
+    expect(found.map((f) => [f.item, f.title])).toEqual([['card', 'card has no room on its left side']]);
   });
 
   it('does not count a control that sits in another container as the card contents', () => {
@@ -100,16 +98,12 @@ describe('the module as it loads', () => {
     });
     const [f] = centred(screen([row, mark]));
     expect(f.title).toBe('icon sits far too high and far too far right in row');
-    expect(f.measured).toBe(
-      'ink centre is 15px across and -8px down from the middle of row (limit 0.5px)',
-    );
+    expect(f.measured).toBe('ink centre is 15px across and -8px down from the middle of row (limit 0.5px)');
   });
 
   it('words how far a side has room, and where a content sticks out', async () => {
     const { roomText, roomShort } = await fresh();
-    expect(roomText(1.234, 'top', 5.678, 'r')).toBe(
-      '1.23px on the top side against 5.68px on the other (r)',
-    );
+    expect(roomText(1.234, 'top', 5.678, 'r')).toBe('1.23px on the top side against 5.68px on the other (r)');
     expect(roomText(-9, 'top', 29, 'r')).toBe(
       'the content sticks out 9px above the box (the other side has 29px of room; r)',
     );
@@ -122,9 +116,7 @@ describe('the module as it loads', () => {
     expect(roomShort(4, 'left', 20)).toBe('4px of room on the left, 20px on the right');
     expect(roomShort(4, 'right', 20)).toBe('4px of room on the right, 20px on the left');
     expect(roomShort(4, 'middle', 20)).toBe('4px of room on the middle, 20px on the other');
-    expect(roomShort(-9, 'top', 29)).toBe(
-      'sticks out 9px above the box (29px of room on the bottom)',
-    );
+    expect(roomShort(-9, 'top', 29)).toBe('sticks out 9px above the box (29px of room on the bottom)');
   });
 
   it('drops the tag a mock gave an item from its key', async () => {

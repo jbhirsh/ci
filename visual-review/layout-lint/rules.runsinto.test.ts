@@ -39,16 +39,12 @@ describe('text that runs into a control', () => {
   });
 
   it('passes words clear of the control, or only touching it', () => {
-    expect(
-      found(text({ box: { x: 20, y: 100, w: 150, h: 20 }, ink: undefined }), button()),
-    ).toEqual([]);
+    expect(found(text({ box: { x: 20, y: 100, w: 150, h: 20 }, ink: undefined }), button())).toEqual([]);
     expect(found(text({ ink: { x: 20, y: 103, w: 180, h: 14 } }), button())).toEqual([]);
   });
 
   it('leaves alone words inside a control, a badge that is the control’s own, and layers laid over by design', () => {
-    expect(
-      found(text({ container: 'b', box: { x: 210, y: 100, w: 60, h: 20 } }), button()),
-    ).toEqual([]);
+    expect(found(text({ container: 'b', box: { x: 210, y: 100, w: 60, h: 20 } }), button())).toEqual([]);
     expect(found(text({ floating: true }), button())).toEqual([]);
     expect(found(text(), button({ floating: true }))).toEqual([]);
     expect(found(text({ nested: 'b' }), button())).toEqual([]);
@@ -57,8 +53,6 @@ describe('text that runs into a control', () => {
   it('is part of lint and honours a marked exception', () => {
     expect(lint(screen(text(), button())).map((f) => f.rule)).toContain('overlapping');
     const ok = text({ ok: [{ rule: 'overlapping', reason: 'Jess approved it' }] });
-    expect(lint(screen(ok, button())).find((f) => f.rule === 'overlapping')?.severity).toBe(
-      'deliberate',
-    );
+    expect(lint(screen(ok, button())).find((f) => f.rule === 'overlapping')?.severity).toBe('deliberate');
   });
 });

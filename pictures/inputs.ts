@@ -59,13 +59,7 @@ function number(name: string, value: string | undefined, what: string) {
 /**
  * A whole number from `min` to `max`, or `fallback` when empty.
  */
-function within(
-  name: string,
-  value: string | undefined,
-  fallback: number,
-  min: number,
-  max: number,
-) {
+function within(name: string, value: string | undefined, fallback: number, min: number, max: number) {
   const text = (value ?? '').trim();
   if (text === '') return fallback;
   const n = NUMBER.test(text) ? Number(text) : NaN;

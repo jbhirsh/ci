@@ -27,9 +27,7 @@ describe('manifestProblems, edges', () => {
   it('wants a reason with text in it, not blanks or a number', () => {
     for (const why of [' ', '', 5, null, undefined]) {
       expect(
-        manifestProblems(
-          manifest([entry({ apps: ['sift'], variants: { sift: { source: 'x.yml', why } } })]),
-        ),
+        manifestProblems(manifest([entry({ apps: ['sift'], variants: { sift: { source: 'x.yml', why } } })])),
         String(why),
       ).toEqual(['files[0].variants.sift.why must say why the app differs']);
       expect(manifestProblems(manifest([], [{ source: 'x.yml', why }])), String(why)).toEqual([
@@ -59,13 +57,9 @@ describe('manifestProblems, edges', () => {
     expect(found).toContain('files[0].apps: "nope" is not an app');
     expect(found).toContain(`files[0].variants.nope: "nope" is not one of this file's apps`);
     const odd = manifestProblems(
-      manifest([
-        entry({ apps: 'sift', variants: { 'Stryker was here': { source: 'x.yml', why: 'w' } } }),
-      ]),
+      manifest([entry({ apps: 'sift', variants: { 'Stryker was here': { source: 'x.yml', why: 'w' } } })]),
     );
-    expect(odd).toContain(
-      `files[0].variants.Stryker was here: "Stryker was here" is not one of this file's apps`,
-    );
+    expect(odd).toContain(`files[0].variants.Stryker was here: "Stryker was here" is not one of this file's apps`);
   });
 
   it('does not call a source listed twice when its path was no path', () => {

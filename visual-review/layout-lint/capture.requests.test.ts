@@ -38,8 +38,7 @@ function fake() {
       if (f === 'window.scrollY') return 0 as T;
       return screen as T;
     },
-    screenshot: async (o: { clip: { width: number; height: number } }) =>
-      png(o.clip.width, o.clip.height),
+    screenshot: async (o: { clip: { width: number; height: number } }) => png(o.clip.width, o.clip.height),
   } as unknown as Page;
   const open = async (): Promise<Browser> => ({
     newPage: async () => page,

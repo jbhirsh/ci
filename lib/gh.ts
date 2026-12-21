@@ -109,9 +109,7 @@ export function commandIn(command: string, cwd: string): Command {
     const result = spawnSync(command, args, { cwd, encoding: 'utf8', env });
     const out = { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
     if (out.status !== 0 && !allowFail) {
-      throw new Error(
-        `${command} ${args[0]} failed: ${(out.stderr || out.stdout).trim().slice(-800)}`,
-      );
+      throw new Error(`${command} ${args[0]} failed: ${(out.stderr || out.stdout).trim().slice(-800)}`);
     }
     return out;
   };

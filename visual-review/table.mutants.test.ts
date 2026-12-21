@@ -35,11 +35,7 @@ const added = { kind: 'added', diff: undefined } as const;
 const minor = { ratio: 0.0004, look: LOOK } as const;
 /** Links for these sides of a row's file. */
 const linked = (rows: Line[], sides: string[] = ['before', 'after', 'diff', 'where', 'zoom']) =>
-  new Map(
-    rows.flatMap((r) =>
-      sides.map((s) => [`${s}:${r.change.file}`, `https://u/${s}/${r.change.file}`]),
-    ),
-  );
+  new Map(rows.flatMap((r) => sides.map((s) => [`${s}:${r.change.file}`, `https://u/${s}/${r.change.file}`])));
 const render = (rows: Line[], more: Partial<Parameters<typeof renderTable>[0]> = {}) =>
   renderTable({ rows, links: linked(rows), base: BASE, repo: REPO, minor: 0.001, ...more });
 
@@ -87,9 +83,7 @@ describe('renderTable: what it counts and says', () => {
     expect(render(rows, { left: names(21) })).toContain(
       '**21 screens not shown.** 1 more screen with no picture not listed.',
     );
-    expect(render(rows, { left: names(22) })).toContain(
-      ' 2 more screens with no picture not listed.',
-    );
+    expect(render(rows, { left: names(22) })).toContain(' 2 more screens with no picture not listed.');
     expect(render(rows, { left: names(20) })).not.toContain('more screen');
   });
 
@@ -147,9 +141,7 @@ describe('renderTable: what it counts and says', () => {
     const darkTablet = row('a', 'dark tablet');
     const md = render([phone, tablet], { links: linked([phone]) });
     expect(md).toContain('Not shown, too many pictures: light.');
-    expect(render([phone, darkTablet], { links: linked([phone]) })).toContain(
-      'Not shown, too many pictures: dark.',
-    );
+    expect(render([phone, darkTablet], { links: linked([phone]) })).toContain('Not shown, too many pictures: dark.');
   });
 
   it("names each view's share when they differ, and a size no column says plainly", () => {
@@ -190,9 +182,7 @@ describe('renderTable: what it counts and says', () => {
     const small = row('a-dark', 'phone', minor);
     const big = row('a-light', 'phone');
     const md = render([small, big], { links: new Map() });
-    expect(md).toMatch(
-      /<!-- describe-part:big:a -->\n<b>a<\/b> · [^\n]*\n\nNot shown, too many pictures\./,
-    );
+    expect(md).toMatch(/<!-- describe-part:big:a -->\n<b>a<\/b> · [^\n]*\n\nNot shown, too many pictures\./);
   });
 
   it('adds no left-out sentence when told of none', () => {

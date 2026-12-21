@@ -76,14 +76,7 @@ describe('runSteps', () => {
       [{ click: 'a' }, { click: 'b' }, { fill: ['c', 'v'] }, { press: 'Enter' }, { wait: 'w' }],
       true,
     );
-    expect(calls).toEqual([
-      'timeout 2000',
-      'click a',
-      'click b',
-      'fill c v',
-      'press Enter',
-      'wait w',
-    ]);
+    expect(calls).toEqual(['timeout 2000', 'click a', 'click b', 'fill c v', 'press Enter', 'wait w']);
   });
   it('runs a lenient list on a page that cannot set a timeout', async () => {
     const { calls, page } = recorder(undefined, false);
@@ -195,8 +188,7 @@ describe('capture of a scrolled and scoped page', () => {
 describe('cropScreen in detail', () => {
   const C = { x: 0, y: 0, w: 100, h: 100, sx: 0, sy: 0 };
   const keep = (b: Box, kind: Item['kind'] = 'text', c = C) =>
-    cropScreen({ width: 400, height: 900, items: [text('a', b, { kind })] }, c, c.h + c.y).items
-      .length === 1;
+    cropScreen({ width: 400, height: 900, items: [text('a', b, { kind })] }, c, c.h + c.y).items.length === 1;
 
   it('moves every position by the corner and the page scroll', () => {
     const c = { x: 20, y: 100, w: 300, h: 200, sx: 5, sy: 1000 };
@@ -261,11 +253,7 @@ describe('cropScreen in detail', () => {
     expect(cut(box(124, 1100, 50, 50))).toEqual([]);
   });
   it('carries what the page marks, and measures the pointer against the page’s own width', () => {
-    const marked = cropScreen(
-      { width: 402, height: 900, items: [], marked: true, tops: 1, viewport: 800 },
-      C,
-      874,
-    );
+    const marked = cropScreen({ width: 402, height: 900, items: [], marked: true, tops: 1, viewport: 800 }, C, 874);
     expect(marked).toMatchObject({ marked: true, tops: 1, viewport: 800 });
     const plain = cropScreen({ width: 402, height: 900, items: [] }, C, 874);
     expect(plain.viewport).toBe(402);
@@ -273,9 +261,7 @@ describe('cropScreen in detail', () => {
     expect('tops' in plain).toBe(false);
     expect('names' in plain).toBe(false);
     expect('features' in plain).toBe(false);
-    expect(
-      cropScreen({ width: 402, height: 900, items: [], marked: false }, C, 874),
-    ).not.toHaveProperty('marked');
+    expect(cropScreen({ width: 402, height: 900, items: [], marked: false }, C, 874)).not.toHaveProperty('marked');
   });
 });
 
@@ -287,8 +273,7 @@ describe('withInk in detail', () => {
     const data = new Uint8Array(W * h * SCALE * 4).fill(255);
     for (const [x, y, bw, bh, v] of paint)
       for (let r = y * SCALE; r < (y + bh) * SCALE; r++)
-        for (let c = x * SCALE; c < (x + bw) * SCALE; c++)
-          data.set([v, v, v, 255], (r * W + c) * 4);
+        for (let c = x * SCALE; c < (x + bw) * SCALE; c++) data.set([v, v, v, 255], (r * W + c) * 4);
     return PIXELS.write({ width: W, height: h * SCALE, data });
   };
   it('reads ink that fills the whole box, with its background taken outside it', () => {

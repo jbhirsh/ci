@@ -68,14 +68,7 @@ import { addBaseTree, build, git, serve, stopServers } from './build.ts';
 import { checkFfmpeg, framesToGif, sideBySide } from './ffmpeg.ts';
 import { click, drag, glide, scroll, swipe } from './moves.ts';
 import { defaultWidth, parseOptions, scenarioName } from './options.ts';
-import {
-  gitIn,
-  gifNames,
-  markdownTable,
-  publishFiles,
-  repoFromRemote,
-  sizeNote,
-} from './publish.ts';
+import { gitIn, gifNames, markdownTable, publishFiles, repoFromRemote, sizeNote } from './publish.ts';
 import { recordFrames, showPointer, waitForPictures } from './record.ts';
 import { PAGE_ORIGIN, routePage } from './route.ts';
 import { loadModule, scenarioProblems, setupProblems } from './scenario.ts';
@@ -134,11 +127,7 @@ export type Setup = {
  * Loads the module `file` and checks its default export, saying what's
  * wrong with it.
  */
-async function loadChecked(
-  file: string,
-  root: string,
-  problemsOf: (value: unknown) => string[],
-): Promise<unknown> {
+async function loadChecked(file: string, root: string, problemsOf: (value: unknown) => string[]): Promise<unknown> {
   const module = await loadModule(file, root);
   const problems = problemsOf(module.default);
   if (problems.length > 0) throw new Error(`pr-gif: ${file}: ${problems.join('; ')}`);
@@ -195,17 +184,13 @@ export async function recordSide({
     await setup.check?.(page, ctx);
     const viewport = scenario.viewport ?? settings.viewport;
     const clip =
-      typeof scenario.clip === 'function'
-        ? await scenario.clip(page)
-        : (scenario.clip ?? { x: 0, y: 0, ...viewport });
+      typeof scenario.clip === 'function' ? await scenario.clip(page) : (scenario.clip ?? { x: 0, y: 0, ...viewport });
     const stop = await recordFrames(page, clip, frames, { fps: options.fps });
     try {
       await scenario.play(page, gif);
     } finally {
       const { sent, stills, seconds } = await stop();
-      console.log(
-        `pr-gif: ${side}: ${sent} frames painted over ${seconds.toFixed(1)} s, ${stills} kept`,
-      );
+      console.log(`pr-gif: ${side}: ${sent} frames painted over ${seconds.toFixed(1)} s, ${stills} kept`);
     }
     await setup.check?.(page, ctx);
   } finally {
@@ -217,18 +202,14 @@ export async function main(argv: readonly string[]) {
   const root = appRoot();
   const settings = loadSettings(root);
   if (settings.source === 'ci-videos') return videosMain(argv, { root, settings });
-  const setup = (
-    settings.setup ? await loadChecked(settings.setup, root, setupProblems) : {}
-  ) as Setup;
+  const setup = (settings.setup ? await loadChecked(settings.setup, root, setupProblems) : {}) as Setup;
   const options = parseOptions(argv, { settings, appOptions: setup.options });
   checkFfmpeg(options.sideBySide);
   const scenario = (await loadChecked(options.scenario, root, scenarioProblems)) as Scenario;
   const name = scenarioName(options.scenario, scenario.name);
   const files = gifNames(name);
   // Before anything is built, so a remote it can't read stops the run first.
-  const repo = options.dir
-    ? (options.repo ?? repoFromRemote(git(root, 'remote', 'get-url', 'origin')))
-    : '';
+  const repo = options.dir ? (options.repo ?? repoFromRemote(git(root, 'remote', 'get-url', 'origin'))) : '';
   const out = path.join(root, 'pr-gif', name);
   mkdirSync(out, { recursive: true });
 
@@ -303,19 +284,14 @@ export async function main(argv: readonly string[]) {
     // Ctrl-C is this script's to handle: Playwright's own would close the
     // browser under the cleanup above. Playwright's own WebKit, always: a
     // machine's PLAYWRIGHT_CHROMIUM_EXECUTABLE is no use to it.
-    browser = await webkit
-      .launch({ handleSIGINT: false, handleSIGTERM: false })
-      .catch((error: unknown) => {
-        throw new Error(
-          "pr-gif: WebKit didn't start. Install it with: npx playwright install --with-deps webkit",
-          { cause: error },
-        );
+    browser = await webkit.launch({ handleSIGINT: false, handleSIGTERM: false }).catch((error: unknown) => {
+      throw new Error("pr-gif: WebKit didn't start. Install it with: npx playwright install --with-deps webkit", {
+        cause: error,
       });
+    });
     for (const { side, dist } of [...sides]) {
       try {
-        const origin = settings.page
-          ? PAGE_ORIGIN
-          : await serve({ root, outDir: dist, host: settings.host, servers });
+        const origin = settings.page ? PAGE_ORIGIN : await serve({ root, outDir: dist, host: settings.host, servers });
         console.log(`pr-gif: recording ${side} at ${origin}`);
         const frames = path.join(work, `frames-${side}`);
         await recordSide({
@@ -341,14 +317,9 @@ export async function main(argv: readonly string[]) {
     const made: string[] = [];
     if (options.sideBySide) {
       const width = options.width ?? defaultWidth(viewportWidth, true);
-      sideBySide(
-        path.join(work, 'frames-before'),
-        path.join(work, 'frames-after'),
-        path.join(out, files.side),
-        {
-          width,
-        },
-      );
+      sideBySide(path.join(work, 'frames-before'), path.join(work, 'frames-after'), path.join(out, files.side), {
+        width,
+      });
       made.push(files.side);
     } else {
       const width = options.width ?? scenario.width ?? defaultWidth(viewportWidth, false);
@@ -401,10 +372,7 @@ export async function main(argv: readonly string[]) {
  * The command line's own part: runs `run` (main) on the arguments and turns
  * a failure into its message, its cause's, and exit code 1.
  */
-export async function runEntry(
-  argv: readonly string[],
-  run: (argv: readonly string[]) => Promise<unknown> = main,
-) {
+export async function runEntry(argv: readonly string[], run: (argv: readonly string[]) => Promise<unknown> = main) {
   try {
     await run(argv);
   } catch (error) {

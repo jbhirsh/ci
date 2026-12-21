@@ -2,14 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import {
-  commandLine,
-  filesToRead,
-  globToRegExp,
-  main,
-  toolCalls,
-  unreadFiles,
-} from './coverage.ts';
+import { commandLine, filesToRead, globToRegExp, main, toolCalls, unreadFiles } from './coverage.ts';
 import type { ToolCall } from './coverage.ts';
 
 const REPO = '/home/runner/work/sift/sift';
@@ -162,10 +155,7 @@ describe('commandLine', () => {
 describe('unreadFiles', () => {
   it('counts a git diff of the PR for the files it names', () => {
     expect(readBy(bash(`git diff -M ${RANGE} -- src/a.ts`))).toEqual(['src/a.ts']);
-    expect(readBy(bash(`git diff ${RANGE} -- src/a.ts src/b.ts`))).toEqual([
-      'src/a.ts',
-      'src/b.ts',
-    ]);
+    expect(readBy(bash(`git diff ${RANGE} -- src/a.ts src/b.ts`))).toEqual(['src/a.ts', 'src/b.ts']);
     expect(readBy(bash('git diff origin/main..HEAD -- src/b.ts'))).toEqual(['src/b.ts']);
     expect(readBy(bash('git diff origin/main HEAD -- ./src/b.ts'))).toEqual(['src/b.ts']);
     expect(readBy(bash(`cd ${REPO} && git diff ${RANGE} -- src/a.ts`))).toEqual(['src/a.ts']);
@@ -242,9 +232,7 @@ describe('unreadFiles', () => {
 
   it('reads nothing from text that only mentions git diff: a grep, a heredoc, a pipe', () => {
     expect(readBy(bash('grep -rn "git diff" .github scripts'))).toEqual([]);
-    expect(
-      readBy(bash("gh api x -F body=@- <<'EOF'\n**Read in full** (via git diff): all\nEOF")),
-    ).toEqual([]);
+    expect(readBy(bash("gh api x -F body=@- <<'EOF'\n**Read in full** (via git diff): all\nEOF"))).toEqual([]);
     expect(readBy(bash(`git diff ${RANGE} -- src/a.ts | wc -l`))).toEqual([]);
     expect(readBy(bash(`git diff ${RANGE} -- src/a.ts | head -50`))).toEqual([]);
     expect(readBy(bash(`echo git diff ${RANGE}`))).toEqual([]);
@@ -255,11 +243,10 @@ describe('unreadFiles', () => {
       'src/a.ts',
       'src/b.ts',
     ]);
-    expect(
-      readBy(
-        bash(`cd ${REPO} && git diff --stat ${RANGE} | tail -60 && git diff ${RANGE} -- src/`),
-      ),
-    ).toEqual(['src/a.ts', 'src/b.ts']);
+    expect(readBy(bash(`cd ${REPO} && git diff --stat ${RANGE} | tail -60 && git diff ${RANGE} -- src/`))).toEqual([
+      'src/a.ts',
+      'src/b.ts',
+    ]);
     expect(readBy(bash(`git diff ${RANGE} | head -100 && git log -1`))).toEqual([]);
     expect(readBy(bash(`git stash && git diff ${RANGE}`))).toEqual([]);
   });
@@ -275,8 +262,7 @@ describe('unreadFiles', () => {
   });
 
   it('counts output cut to a preview only once its saved full output was opened', () => {
-    const cut =
-      'Output too large (80KB). Full output saved to: /tmp/out-1.txt\n\nPreview: diff --git ...';
+    const cut = 'Output too large (80KB). Full output saved to: /tmp/out-1.txt\n\nPreview: diff --git ...';
     const diff = bash(`git diff ${RANGE} -- src/a.ts`, cut);
     expect(readBy(diff)).toEqual([]);
     expect(readBy(diff, read('/tmp/out-2.txt'))).toEqual([]);
@@ -284,14 +270,10 @@ describe('unreadFiles', () => {
     expect(readBy(diff, read('/tmp/out-1.txt', { offset: 1, limit: 100 }))).toEqual(['src/a.ts']);
     expect(readBy(diff, { ...read('/tmp/out-1.txt'), failed: true })).toEqual([]);
     expect(readBy(diff, read('/tmp/out-1.txt'))).toEqual(['src/a.ts']);
-    expect(readBy(bash(`git diff ${RANGE} -- src/a.ts`, '<persisted-output>\nno path'))).toEqual(
-      [],
-    );
+    expect(readBy(bash(`git diff ${RANGE} -- src/a.ts`, '<persisted-output>\nno path'))).toEqual([]);
     // The path comes from the header, not from a diff line that quotes one.
     const quoted = `<persisted-output>\nPreview:\n${'+x\n'.repeat(200)}+// saved to: /tmp/out-1.txt`;
-    expect(readBy(bash(`git diff ${RANGE} -- src/a.ts`, quoted), read('/tmp/out-1.txt'))).toEqual(
-      [],
-    );
+    expect(readBy(bash(`git diff ${RANGE} -- src/a.ts`, quoted), read('/tmp/out-1.txt'))).toEqual([]);
   });
 
   it('judges a whole diff that merely contains the cut-off words as whole', () => {
@@ -323,11 +305,7 @@ describe('unreadFiles', () => {
   });
 
   it("runs the tests of #188's review: source read, tests and fixtures skipped", () => {
-    const files = [
-      'src/utils/sorting.ts',
-      '__tests__/unit/sorting.test.ts',
-      '__tests__/fixtures/sessions/v8.json',
-    ];
+    const files = ['src/utils/sorting.ts', '__tests__/unit/sorting.test.ts', '__tests__/fixtures/sessions/v8.json'];
     const calls = [
       bash(`git diff --stat -M ${RANGE}`),
       bash(`git diff -M ${RANGE} -- src/utils/sorting.ts src/types/index.ts`),
@@ -442,9 +420,7 @@ describe('skip globs', () => {
         ['src/gql/**', 'rules-text/*.txt'],
       ),
     ).toEqual(['src/gqlx.ts', 'b.ts']);
-    expect(
-      unreadFiles(['src/gql/a.ts', 'b.ts'], [], { repoDir: REPO, skip: ['src/gql/**'] }),
-    ).toEqual(['b.ts']);
+    expect(unreadFiles(['src/gql/a.ts', 'b.ts'], [], { repoDir: REPO, skip: ['src/gql/**'] })).toEqual(['b.ts']);
   });
 
   it('turns globs into whole-path patterns', () => {
@@ -463,9 +439,7 @@ describe('skip globs', () => {
 describe('carried-over files', () => {
   it('need no reading, while every other file still does', () => {
     const calls = [bash(`git diff -M ${RANGE} -- src/a.ts`)];
-    expect(unreadFiles(changed, calls, { repoDir: REPO, carried: ['src/b.ts'] })).toEqual([
-      '__tests__/unit/a.test.ts',
-    ]);
+    expect(unreadFiles(changed, calls, { repoDir: REPO, carried: ['src/b.ts'] })).toEqual(['__tests__/unit/a.test.ts']);
     expect(unreadFiles(changed, [], { repoDir: REPO, carried: ['src/b.ts', 'gone.ts'] })).toEqual([
       'src/a.ts',
       '__tests__/unit/a.test.ts',
@@ -497,9 +471,7 @@ describe('deleted files', () => {
     }
     expect(covered(bash(`cd ${REPO} && git diff --name-status origin/main HEAD`))).toEqual(removed);
     expect(covered(bash(`cd "${REPO}/" && git diff --name-status ${RANGE}`))).toEqual(removed);
-    expect(covered(bash(`git diff --name-status ${RANGE} -- src/old.test.ts`))).toEqual([
-      'src/old.test.ts',
-    ]);
+    expect(covered(bash(`git diff --name-status ${RANGE} -- src/old.test.ts`))).toEqual(['src/old.test.ts']);
     expect(covered(bash(`git diff --summary ${RANGE} -- src/`))).toEqual(removed);
     // --name-status wins over --stat: git prints the status lines.
     expect(covered(bash(`git diff --name-status --stat ${RANGE}`))).toEqual(removed);
@@ -513,16 +485,12 @@ describe('deleted files', () => {
       ' 3 files changed, 1 insertion(+), 63 deletions(-)',
     ].join('\n');
     expect(covered(bash(`git diff --stat -M ${RANGE}`, stat))).toEqual(removed);
-    expect(
-      covered(bash(`git diff ${RANGE} --stat -- src/gone.ts`, ' src/gone.ts | 50 ---')),
-    ).toEqual(['src/gone.ts']);
+    expect(covered(bash(`git diff ${RANGE} --stat -- src/gone.ts`, ' src/gone.ts | 50 ---'))).toEqual(['src/gone.ts']);
     const numstat = '1\t1\tsrc/a.ts\n0\t50\tsrc/gone.ts\n0\t12\tsrc/old.test.ts';
     expect(covered(bash(`git diff --numstat ${RANGE}`, numstat))).toEqual(removed);
     expect(covered(bash(`git diff --stat --summary ${RANGE}`, stat))).toEqual(removed);
     // The output's first line may come back with its leading space trimmed.
-    expect(
-      covered(bash(`git diff --stat ${RANGE} -- src/gone.ts`, 'src/gone.ts | 50 ---')),
-    ).toEqual(['src/gone.ts']);
+    expect(covered(bash(`git diff --stat ${RANGE} -- src/gone.ts`, 'src/gone.ts | 50 ---'))).toEqual(['src/gone.ts']);
   });
 
   it("aren't covered by a stat that doesn't show their whole path, or isn't the PR's", () => {
@@ -551,9 +519,7 @@ describe('deleted files', () => {
       `git diff --stat=300 ${RANGE} | tail -60 && git diff --stat ${RANGE}`,
       `git diff --stat ${RANGE} && cat notes.txt`,
     ]) {
-      expect(covered(bash(command, both)), command).toEqual(
-        command.includes('-- src/a.ts') ? ['src/a.ts'] : [],
-      );
+      expect(covered(bash(command, both)), command).toEqual(command.includes('-- src/a.ts') ? ['src/a.ts'] : []);
     }
     // A stat cut to a preview counts for nothing, even once its saved file is opened.
     const cut = `Output too large (80KB). Full output saved to: /tmp/s.txt\n\n${both}`;
@@ -562,9 +528,9 @@ describe('deleted files', () => {
 
   it('are covered by a listing inside an && chain, but not one cut by a pipe', () => {
     const cut = ' src/gone.ts | 50 ---';
-    expect(
-      covered(bash(`git diff --stat ${RANGE} | tail -60 && git diff --name-status ${RANGE}`, cut)),
-    ).toEqual(removed);
+    expect(covered(bash(`git diff --stat ${RANGE} | tail -60 && git diff --name-status ${RANGE}`, cut))).toEqual(
+      removed,
+    );
     expect(covered(bash(`git diff --name-status ${RANGE} | tail -1`))).toEqual([]);
     expect(covered(bash(`git diff --stat ${RANGE} | tail -60 && git log -1`, cut))).toEqual([]);
     expect(covered(bash(`cd api && git diff --name-status ${RANGE} && git log`))).toEqual([]);
@@ -621,9 +587,7 @@ describe('deleted files', () => {
   });
 
   it('are covered only when deleted: a listing reads no kept file', () => {
-    expect(
-      unreadFiles(files, [bash(`git diff --name-status ${RANGE}`)], { repoDir: REPO }),
-    ).toEqual(files);
+    expect(unreadFiles(files, [bash(`git diff --name-status ${RANGE}`)], { repoDir: REPO })).toEqual(files);
   });
 
   it("run as BoardGames #307's did: the deleted files listed, the rest read", () => {
@@ -701,9 +665,7 @@ describe('main', () => {
   it('counts an unreadable execution file as a pass that read nothing', () => {
     const warn = [] as string[];
     const broken = file('broken.json', '{');
-    expect(
-      main([broken, path.join(dir, 'missing.json')], 'a.ts\n', {}, (m) => warn.push(m)),
-    ).toEqual(['a.ts']);
+    expect(main([broken, path.join(dir, 'missing.json')], 'a.ts\n', {}, (m) => warn.push(m))).toEqual(['a.ts']);
     expect(warn).toHaveLength(2);
   });
 
@@ -741,11 +703,11 @@ describe('main', () => {
 });
 
 describe("the reviewer's tools", () => {
-  const own = (
-    name: string,
-    input: Record<string, unknown> = {},
-    result = 'diff --git a/x b/x',
-  ): ToolCall => ({ name: `mcp__review__${name}`, input, result });
+  const own = (name: string, input: Record<string, unknown> = {}, result = 'diff --git a/x b/x'): ToolCall => ({
+    name: `mcp__review__${name}`,
+    input,
+    result,
+  });
 
   it('count a diff of the PR, whole or for the files named', () => {
     expect(readBy(own('diff'))).toEqual(changed);
@@ -763,19 +725,13 @@ describe("the reviewer's tools", () => {
   it('cover a deleted file with a listing, and a stat that shows its whole path', () => {
     const files = ['src/gone.ts', 'src/kept.ts'];
     const opts = { repoDir: REPO, removed: ['src/gone.ts'] };
-    expect(unreadFiles(files, [own('diff_list', {}, 'D\tsrc/gone.ts')], opts)).toEqual([
-      'src/kept.ts',
-    ]);
+    expect(unreadFiles(files, [own('diff_list', {}, 'D\tsrc/gone.ts')], opts)).toEqual(['src/kept.ts']);
     const stat = own('diff_stat', {}, ' src/gone.ts | 4 ----');
     expect(unreadFiles(files, [stat], opts)).toEqual(['src/kept.ts']);
   });
   it('count a cut-off diff only once its saved output was opened', () => {
     const saved = '/tmp/config/projects/x/tool-results/mcp-review-diff-1.txt';
-    const cut = own(
-      'diff',
-      {},
-      `<persisted-output>\nOutput too large. Full output saved to: ${saved}`,
-    );
+    const cut = own('diff', {}, `<persisted-output>\nOutput too large. Full output saved to: ${saved}`);
     expect(readBy(cut)).toEqual([]);
     expect(readBy(cut, read(saved))).toEqual(changed);
   });
@@ -800,8 +756,6 @@ describe("the reviewer's tools", () => {
     expect(readBy(part(1, 2, all), part(2, 2, all))).toEqual(changed);
     expect(readBy(part(1, 2, all))).toEqual([]);
     // The notice that a diff is too long reads nothing.
-    expect(
-      readBy({ ...own('diff'), result: 'This diff is 90000 characters', failed: true }),
-    ).toEqual([]);
+    expect(readBy({ ...own('diff'), result: 'This diff is 90000 characters', failed: true })).toEqual([]);
   });
 });

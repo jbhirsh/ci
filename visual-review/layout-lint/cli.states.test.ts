@@ -80,9 +80,7 @@ describe('statesOf: the pieces a crop is never cut through', () => {
   });
 
   it('rounds each box to a tenth of a pixel', () => {
-    expect(piecesFor(screen([item('p', 'text', b(1.26, 2.34, 10.04, 20.06))]))).toEqual([
-      b(1.3, 2.3, 10, 20.1),
-    ]);
+    expect(piecesFor(screen([item('p', 'text', b(1.26, 2.34, 10.04, 20.06))]))).toEqual([b(1.3, 2.3, 10, 20.1)]);
   });
 
   it('leaves out what lies partly under a feature region, keeping what is the feature', () => {
@@ -121,9 +119,7 @@ describe('statesOf: the checks of a state', () => {
     const labels = both.checks?.map((c) => c.label) ?? [];
     expect(new Set(labels).size).toBe(labels.length);
     expect(labels.at(-1)).toBe('Matches the mock');
-    expect(both.checks?.find((c) => c.label === 'Matches the mock')?.steps.length).toBeGreaterThan(
-      0,
-    );
+    expect(both.checks?.find((c) => c.label === 'Matches the mock')?.steps.length).toBeGreaterThan(0);
     expect(n(both.checks, 'On screen')).toBe(3);
     expect(n(solo.checks, 'On screen')).toBe(2);
   });
@@ -172,18 +168,13 @@ describe('statesOf: the pictures', () => {
     const s = screen([item('a', 'text', b(0, 0, 50, 20))]);
     expect(statesOf(dirWith(s, s)).states[0].build.picture).toBeUndefined();
     const flat = { ...s, width: 0 };
-    expect(
-      statesOf(dirWith(flat, flat, { w: 800, h: 100 })).states[0].build.picture,
-    ).toBeUndefined();
+    expect(statesOf(dirWith(flat, flat, { w: 800, h: 100 })).states[0].build.picture).toBeUndefined();
   });
 
   it('carries the screen size and the feature regions of each side, and each item container', () => {
     const features = [{ name: 'menu', box: b(0, 0, 10, 10) }];
     const build = screen(
-      [
-        item('row', 'box', b(0, 0, 100, 40)),
-        item('t', 'text', b(0, 0, 50, 20), { container: 'row' }),
-      ],
+      [item('row', 'box', b(0, 0, 100, 40)), item('t', 'text', b(0, 0, 50, 20), { container: 'row' })],
       { features },
     );
     const mock = screen([item('row', 'box', b(0, 0, 100, 40))], { width: 300, height: 600 });

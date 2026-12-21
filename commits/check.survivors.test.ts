@@ -36,16 +36,12 @@ describe('subjects that are only a reply to review', () => {
 });
 
 describe('subjects that are only a patch-up', () => {
-  it.each([
-    'Correct typo',
-    'Fix format',
-    'Fix type',
-    'Fix test',
-    'Fixed tests.',
-    'Correct the build',
-  ])('asks what %j changes', (subject) => {
-    expect(on(subject)).toEqual([patchUp]);
-  });
+  it.each(['Correct typo', 'Fix format', 'Fix type', 'Fix test', 'Fixed tests.', 'Correct the build'])(
+    'asks what %j changes',
+    (subject) => {
+      expect(on(subject)).toEqual([patchUp]);
+    },
+  );
   it('leaves a subject that goes on', () => {
     expect(on('Please fix typo')).toEqual([]);
     expect(on('Fix typo handling')).toEqual([]);

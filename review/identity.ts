@@ -18,9 +18,7 @@ import { renameSync, writeFileSync } from 'node:fs';
 /** When a token was issued and when it ends, in seconds, or null when unreadable. */
 export function jwtTimes(jwt: string): { iat: number; exp: number } | null {
   try {
-    const { iat, exp } = JSON.parse(
-      Buffer.from(jwt.split('.')[1] ?? '', 'base64url').toString('utf8'),
-    ) as {
+    const { iat, exp } = JSON.parse(Buffer.from(jwt.split('.')[1] ?? '', 'base64url').toString('utf8')) as {
       iat?: unknown;
       exp?: unknown;
     };

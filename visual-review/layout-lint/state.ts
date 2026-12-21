@@ -50,8 +50,7 @@ export type StateInput = {
 const MOCK_SMALLER = 0.6;
 
 /** A page's address: a local file's path becomes a file address, anything with a scheme stays. */
-export const addressOf = (u: string) =>
-  /^[a-z][a-z0-9+.-]*:/i.test(u) ? u : pathToFileURL(path.resolve(u)).href;
+export const addressOf = (u: string) => (/^[a-z][a-z0-9+.-]*:/i.test(u) ? u : pathToFileURL(path.resolve(u)).href);
 
 /** A screen cut to its top-left `w` by `h`. */
 export const fitTo = (sc: Screen, w: number, h: number): Screen => ({
@@ -66,8 +65,7 @@ export function fitPng(png: Buffer, w: number, h: number): Buffer {
   const W = Math.round(w * SCALE);
   const H = Math.round(h * SCALE);
   const data = new Uint8Array(W * H * 4);
-  for (let y = 0; y < H; y++)
-    data.set(img.data.subarray(y * img.width * 4, (y * img.width + W) * 4), y * W * 4);
+  for (let y = 0; y < H; y++) data.set(img.data.subarray(y * img.width * 4, (y * img.width + W) * 4), y * W * 4);
   return PIXELS.write({ width: W, height: H, data });
 }
 
@@ -86,24 +84,8 @@ async function stressOf(i: StateInput, grab: typeof capture): Promise<Stress[]> 
   return Promise.all(
     conditions.map(async (condition) => {
       const width = condition === 'a 320px screen' ? NARROW : i.width;
-      const at = (
-        url: string,
-        steps: Step[] | undefined,
-        scope: string | undefined,
-        feature?: string[],
-      ) =>
-        grab(
-          addressOf(url),
-          steps ?? [],
-          width,
-          i.height,
-          undefined,
-          scope,
-          false,
-          feature,
-          false,
-          condition,
-        );
+      const at = (url: string, steps: Step[] | undefined, scope: string | undefined, feature?: string[]) =>
+        grab(addressOf(url), steps ?? [], width, i.height, undefined, scope, false, feature, false, condition);
       const [build, mock] = await Promise.all([
         at(i.url, i.steps, i.scope, i.feature),
         i.mock ? at(i.mock, i.mockSteps, i.mockScope ?? i.scope, i.feature) : undefined,
@@ -126,25 +108,12 @@ const inScheme = (grab: typeof capture, scheme: Scheme): typeof capture =>
  * @param i what to capture
  * @param capturing the capture, replaced in tests
  */
-export async function lintState(
-  i: StateInput,
-  capturing: typeof capture = capture,
-): Promise<LintResult> {
+export async function lintState(i: StateInput, capturing: typeof capture = capture): Promise<LintResult> {
   const grab = i.scheme ? inScheme(capturing, i.scheme) : capturing;
   if (!/^[\w-]+$/.test(i.name)) throw new Error(`a state name is letters, digits, - and _`);
   mkdirSync(i.out, { recursive: true });
   // the mock is captured beside the build, not after it (a browser each; see limit.ts)
-  const building = grab(
-    addressOf(i.url),
-    i.steps ?? [],
-    i.width,
-    i.height,
-    undefined,
-    i.scope,
-    false,
-    i.feature,
-    true,
-  );
+  const building = grab(addressOf(i.url), i.steps ?? [], i.width, i.height, undefined, i.scope, false, i.feature, true);
   const mocking = i.mock
     ? grab(
         addressOf(i.mock),

@@ -11,8 +11,7 @@ import type { Io } from './attach.ts';
 const REPO = 'jbhirsh/app';
 const HEAD = 'a'.repeat(40);
 const OTHER = 'b'.repeat(40);
-const LINK = (i: number) =>
-  `https://github.com/user-attachments/assets/0000000${i}-aaaa-bbbb-cccc-dddddddddddd`;
+const LINK = (i: number) => `https://github.com/user-attachments/assets/0000000${i}-aaaa-bbbb-cccc-dddddddddddd`;
 
 const RECORD: Handoff['record'] = {
   sha: HEAD,
@@ -184,11 +183,7 @@ describe('attach', () => {
       closed.io.dir = dir;
       expect(attach(h, closed.io)).toBe('stale');
     }
-    const newer = blocks.write(
-      'Plan.',
-      'visual-review',
-      recordLine({ ...RECORD, run: 8, assets: [] }),
-    );
+    const newer = blocks.write('Plan.', 'visual-review', recordLine({ ...RECORD, run: 8, assets: [] }));
     const n = github({ body: newer });
     n.io.dir = dir;
     expect(attach(h, n.io)).toBe('stale');
@@ -211,8 +206,7 @@ describe('attach', () => {
     expect(() => attach(h, local.io)).toThrow(/left 01\.png referenced locally/);
     // gh rewrote both, but a line was lost.
     const lost = github({
-      gh: (text) =>
-        text.replace(/\n!\[02\]\(\.\/02\.png\)/, '').replace('](./01.png)', `](${LINK(1)})`),
+      gh: (text) => text.replace(/\n!\[02\]\(\.\/02\.png\)/, '').replace('](./01.png)', `](${LINK(1)})`),
     });
     lost.io.dir = dir;
     expect(() => attach(h, lost.io)).toThrow(/no link for 02\.png/);
@@ -242,9 +236,7 @@ describe('withoutAppended', () => {
     expect(withoutAppended(`A\nB\n![x](${LINK(1)})\n`, 'A\nB\n')).toBe('A\nB\n');
     // Nothing appended: the body as gh left it.
     expect(withoutAppended('A\nB', 'A\nB\n')).toBe('A\nB');
-    expect(withoutAppended(`A\nB\nmine\n![x](${LINK(1)})`, 'A\nB\n')).toBe(
-      `A\nB\nmine\n![x](${LINK(1)})`,
-    );
+    expect(withoutAppended(`A\nB\nmine\n![x](${LINK(1)})`, 'A\nB\n')).toBe(`A\nB\nmine\n![x](${LINK(1)})`);
     expect(withoutAppended('Edited A\nB', 'A\nB')).toBe('Edited A\nB');
   });
 });
@@ -274,10 +266,7 @@ describe('readHandoff', () => {
       expect(() => readHandoff(dir)).toThrow(/isn't a hand-off/);
     }
     const { dir } = handoff();
-    writeFileSync(
-      path.join(dir, 'attach.json'),
-      JSON.stringify({ ...handoff().h, pictures: ['01.png', '03.png'] }),
-    );
+    writeFileSync(path.join(dir, 'attach.json'), JSON.stringify({ ...handoff().h, pictures: ['01.png', '03.png'] }));
     expect(() => readHandoff(dir)).toThrow(/lacks 03\.png/);
   });
 });
@@ -300,16 +289,14 @@ describe('main', () => {
     expect(main(env, { api: api(0) })).toBeNull();
     expect(asked).toEqual([`repos/${REPO}/actions/runs/42/artifacts?name=visual-review-attach-7`]);
     // A hand-off this run holds but the download lost fails the job.
-    expect(() => main(env, { api: api(1) })).toThrow(
-      /handed off visual-review-attach-7, but it didn't download/,
-    );
+    expect(() => main(env, { api: api(1) })).toThrow(/handed off visual-review-attach-7, but it didn't download/);
   });
 
   it('needs BOT_PR_TOKEN to upload, and wires the Actions token for the rest', () => {
     const { dir } = handoff();
-    expect(() =>
-      main({ HANDOFF_DIR: dir, GITHUB_REPOSITORY: REPO, KIND: 'pr', NUMBER: '5' }),
-    ).toThrow(/BOT_PR_TOKEN is missing/);
+    expect(() => main({ HANDOFF_DIR: dir, GITHUB_REPOSITORY: REPO, KIND: 'pr', NUMBER: '5' })).toThrow(
+      /BOT_PR_TOKEN is missing/,
+    );
     const { dir: plain } = handoff({ pictures: [], section: 'none' });
     const g = github();
     expect(

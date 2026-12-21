@@ -166,10 +166,7 @@ export function addCompanions(text: string, companions: Companion[]): string {
         `${closeIndent}${out.slice(object.close)}`;
     } else {
       const inner = indentAt(out, object.lastEnd);
-      const step =
-        inner.startsWith(closeIndent) && inner !== closeIndent
-          ? inner.slice(closeIndent.length)
-          : '  ';
+      const step = inner.startsWith(closeIndent) && inner !== closeIndent ? inner.slice(closeIndent.length) : '  ';
       const oneLine = !out.slice(object.lastEnd, object.close).includes('\n');
       const insert = oneLine
         ? `, ${name}: ${JSON.stringify(member)}`
@@ -201,9 +198,7 @@ function objectOf(text: string): Record<string, unknown> | null {
   try {
     const value: unknown = JSON.parse(text.trim() === '' ? '{}' : text);
     // `null` is an object to typeof, and is the null this returns for it.
-    return typeof value === 'object' && !Array.isArray(value)
-      ? (value as Record<string, unknown> | null)
-      : null;
+    return typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown> | null) : null;
   } catch {
     return null;
   }
@@ -230,9 +225,7 @@ export function settingsProblems(before: string, after: string, companions: Comp
       if (!Object.hasOwn(at, segment)) at[segment] = {};
       const next = at[segment];
       if (typeof next !== 'object' || next === null || Array.isArray(next)) {
-        return [
-          `${SETTINGS_FILE}: "${segment}" is not an object, so "${key.join('.')}" can't be set`,
-        ];
+        return [`${SETTINGS_FILE}: "${segment}" is not an object, so "${key.join('.')}" can't be set`];
       }
       at = next as Record<string, unknown>;
     }
@@ -249,9 +242,7 @@ export function settingsProblems(before: string, after: string, companions: Comp
   for (const line of removed) {
     if (before.trim() === '') continue;
     if (!gained.has(`${line},`)) {
-      problems.push(
-        `${SETTINGS_FILE} in the sync PR removes or rewrites the line ${JSON.stringify(line)}`,
-      );
+      problems.push(`${SETTINGS_FILE} in the sync PR removes or rewrites the line ${JSON.stringify(line)}`);
     }
   }
   return problems;

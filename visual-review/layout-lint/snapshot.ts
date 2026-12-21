@@ -41,12 +41,7 @@ export const FREEZE = `(async () => {
  * @param width the viewport's width, so media queries answer as they do on the screen
  * @param height the viewport's height
  */
-export async function snapshot(
-  url: string,
-  steps: readonly Step[] = [],
-  width = 402,
-  height = 874,
-): Promise<string> {
+export async function snapshot(url: string, steps: readonly Step[] = [], width = 402, height = 874): Promise<string> {
   const browser = await launch();
   try {
     const page = await browser.newPage({

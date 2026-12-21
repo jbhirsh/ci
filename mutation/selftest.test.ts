@@ -17,10 +17,7 @@ afterEach(() => {
 /**
  * An app with these settings and Stryker config, two commits deep.
  */
-function app(
-  mutation: unknown,
-  stryker: unknown = { mutate: ['src/**/*.ts'], reporters: ['json'] },
-) {
+function app(mutation: unknown, stryker: unknown = { mutate: ['src/**/*.ts'], reporters: ['json'] }) {
   const made = repo({
     '.github/ci.json': JSON.stringify({ mutation }),
     'stryker.config.json': JSON.stringify(stryker),
@@ -42,9 +39,7 @@ async function run(root: string) {
 
 describe('selftest', () => {
   it('passes an app whose settings, scope and sweep all work', async () => {
-    const { failed, lines } = await run(
-      app({ smoke: ['src/b.ts'], perFileThreshold: 80, sweep: { shards: 4 } }).root,
-    );
+    const { failed, lines } = await run(app({ smoke: ['src/b.ts'], perFileThreshold: 80, sweep: { shards: 4 } }).root);
     expect(failed).toBe(0);
     expect(lines).toContain('ok    settings parse: 1 mutate glob(s), 4 shard(s)');
     expect(lines).toContain('ok    smoke scope: src/b.ts');
@@ -81,25 +76,19 @@ describe('selftest', () => {
     const outside = await run(app({ smoke: ['package.json'] }).root);
     expect(outside.lines).toContain("FAIL  smoke scope: the mutate globs don't take package.json");
     const gate = await run(app({ perFileThreshold: 80 }, { mutate: ['src/**/*.ts'] }).root);
-    expect(gate.lines).toContain(
-      'FAIL  per-file gate: perFileThreshold needs the json reporter in the Stryker config',
-    );
+    expect(gate.lines).toContain('FAIL  per-file gate: perFileThreshold needs the json reporter in the Stryker config');
   });
 
   it('fails a sweep with nothing in scope, and a scope that cannot run', async () => {
     const empty = await run(app({}, { mutate: ['lib/**/*.ts'] }).root);
-    expect(empty.lines).toContain(
-      'FAIL  sweep plan: no tracked file matches the mutate globs (lib/**/*.ts)',
-    );
+    expect(empty.lines).toContain('FAIL  sweep plan: no tracked file matches the mutate globs (lib/**/*.ts)');
     // The parent commit's object gone: git can name it but not read it.
     const broken = app({});
     const parent = broken.git('rev-parse', 'HEAD^').trim();
     rmSync(path.join(broken.root, '.git', 'objects', parent.slice(0, 2), parent.slice(2)));
     const result = await run(broken.root);
     expect(result.failed).toBe(1);
-    expect(result.lines.find((line) => line.startsWith('FAIL'))).toMatch(
-      /^FAIL {2}scope on the last commit: /,
-    );
+    expect(result.lines.find((line) => line.startsWith('FAIL'))).toMatch(/^FAIL {2}scope on the last commit: /);
   });
 });
 

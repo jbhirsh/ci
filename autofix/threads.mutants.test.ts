@@ -54,10 +54,7 @@ describe('the command line', () => {
         repository: {
           pullRequest: {
             reviewThreads: {
-              nodes: [
-                thread({ __typename: 'User', login: 'me' }),
-                thread({ __typename: 'User', login: 'you' }),
-              ],
+              nodes: [thread({ __typename: 'User', login: 'me' }), thread({ __typename: 'User', login: 'you' })],
             },
           },
         },

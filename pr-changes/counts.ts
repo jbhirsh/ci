@@ -66,11 +66,7 @@ function run(text: string, x: number, fill: string): { markup: string; end: numb
 /**
  * One size of a pair, as an SVG.
  */
-export function svg(
-  added: number,
-  removed: number,
-  { size, lift }: { size: number; lift: number },
-): string {
+export function svg(added: number, removed: number, { size, lift }: { size: number; lift: number }): string {
   const plus = run(`+${added}`, 0, GREEN);
   const minus = run(`−${removed}`, plus.end + SPACE, RED);
   const k = size / UNITS;
@@ -86,8 +82,7 @@ export function svg(
 /**
  * An image's content hash, which names it and keys the index.
  */
-export const hashOf = (bytes: string | Uint8Array) =>
-  createHash('sha256').update(bytes).digest('hex');
+export const hashOf = (bytes: string | Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 
 /**
  * Both images of a pair.
@@ -95,10 +90,7 @@ export const hashOf = (bytes: string | Uint8Array) =>
  * @returns each size's image, whose file name is the hash and the size only,
  *   never from the PR
  */
-export function images(
-  added: number,
-  removed: number,
-): { size: number; svg: string; sha: string; file: string }[] {
+export function images(added: number, removed: number): { size: number; svg: string; sha: string; file: string }[] {
   return SIZES.map((look) => {
     const text = svg(added, removed, look);
     const sha = hashOf(text);
@@ -110,11 +102,7 @@ export function images(
  * The markup of a pair from its two links: the smaller image everywhere, the
  * larger from WIDE up.
  */
-export const picture = (
-  added: number,
-  removed: number,
-  { small, large }: { small: string; large: string },
-) =>
+export const picture = (added: number, removed: number, { small, large }: { small: string; large: string }) =>
   `<picture><source media="(min-width: ${WIDE}px)" srcset="${large}"><img src="${small}" alt="${pairText(added, removed)}"></picture>`;
 
 /** The index's entries: a content hash, `=`, the link's id. */

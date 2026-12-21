@@ -50,9 +50,7 @@ describe.skipIf(!hasBrowser)('icon contrast', () => {
   });
 
   it('judges the colour with the opacity of the icon and its parents', async () => {
-    const s = await measure(
-      `<div style="opacity:0.2">${circle('#2a2a2e', pencil('#f2f2f5'))}</div>`,
-    );
+    const s = await measure(`<div style="opacity:0.2">${circle('#2a2a2e', pencil('#f2f2f5'))}</div>`);
     expect(icon(s)?.contrast).toBeLessThan(3);
   });
 

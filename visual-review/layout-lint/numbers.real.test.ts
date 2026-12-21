@@ -45,10 +45,7 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
     const row = (border: string) =>
       `<label style="display:flex;gap:8px;margin:16px;width:300px;padding-top:12px;border:${border};color:#fff"><input type="checkbox" aria-label="Bonus"><span>Longest route</span></label>`;
     expect(
-      await found(
-        row('0 solid #222').replace('border:0 solid #222', 'border-top:1px solid #222'),
-        'edge-contrast',
-      ),
+      await found(row('0 solid #222').replace('border:0 solid #222', 'border-top:1px solid #222'), 'edge-contrast'),
     ).toEqual([]);
     expect(await found(row('1px solid #222'), 'edge-contrast')).toHaveLength(1);
   });
@@ -64,33 +61,25 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
     // a monospace font and a width in ch: the line holds exactly as many characters as the width says
     const col = (ch: number) =>
       `<p style="margin:0 16px;width:${ch}ch;font-family:monospace">${'word '.repeat(60).trim()}</p>`;
-    const sev = async (ch: number) =>
-      (await found(col(ch), 'line-length', 900)).map((x) => x.severity);
+    const sev = async (ch: number) => (await found(col(ch), 'line-length', 900)).map((x) => x.severity);
     expect(await sev(85)).toEqual(['fix']);
     expect(await sev(70)).toEqual(['warning']);
     expect(await sev(60)).toEqual([]);
   });
 
   it('line length: short text and a heading are not judged, however wide', async () => {
-    expect(
-      await found(
-        '<p style="margin:16px">A short sentence of ordinary length.</p>',
-        'line-length',
-        900,
-      ),
-    ).toEqual([]);
+    expect(await found('<p style="margin:16px">A short sentence of ordinary length.</p>', 'line-length', 900)).toEqual(
+      [],
+    );
     const h = `<h2 style="margin:16px;font-size:14px">${'word '.repeat(30).trim()}</h2>`;
     expect(await found(h, 'line-length', 1400)).toEqual([]);
   });
 
   it('body size: a 12px paragraph fails, a 14px one passes, and a 12px caption passes', async () => {
-    const para = (size: number) =>
-      `<p style="margin:16px;width:200px;font-size:${size}px">${'word '.repeat(20)}</p>`;
+    const para = (size: number) => `<p style="margin:16px;width:200px;font-size:${size}px">${'word '.repeat(20)}</p>`;
     expect(await found(para(12), 'body-size')).toHaveLength(1);
     expect(await found(para(14), 'body-size')).toEqual([]);
-    expect(await found('<p style="margin:16px;font-size:12px">Caption</p>', 'body-size')).toEqual(
-      [],
-    );
+    expect(await found('<p style="margin:16px;font-size:12px">Caption</p>', 'body-size')).toEqual([]);
   });
 
   it('gap scale: a 10px gap fails, a 12px gap passes, and so does a 6px gap in a line of words', async () => {
@@ -144,9 +133,7 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
       `<div style="margin:16px 0 0 ${x}px;width:200px;height:60px;background:#222;border-radius:12px"></div>`;
     expect(await found(card(8), 'gutter')).toHaveLength(1);
     expect(await found(card(16), 'gutter')).toEqual([]);
-    expect(
-      await found('<div style="height:44px;background:#222;margin-top:16px"></div>', 'gutter'),
-    ).toEqual([]);
+    expect(await found('<div style="height:44px;background:#222;margin-top:16px"></div>', 'gutter')).toEqual([]);
   });
 
   it('gutter: a quiet icon button is its icon, which sits on the gutter, while a filled one is its box', async () => {

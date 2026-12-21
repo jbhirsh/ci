@@ -32,9 +32,7 @@ export type Mouse = {
 };
 
 /** A locator (its middle), or a point in CSS pixels. */
-export type Target =
-  | { boundingBox(): Promise<{ x: number; y: number; width: number; height: number } | null> }
-  | Point;
+export type Target = { boundingBox(): Promise<{ x: number; y: number; width: number; height: number } | null> } | Point;
 
 /** How long the moves wait between the events they send, in ms. */
 export const STEP_MS = 16;
@@ -84,16 +82,10 @@ async function pointOf(target: Target): Promise<Point> {
  * rather than jumping. The first move of a page, or one of 0 ms, puts it
  * straight there. Resolves with where it went.
  */
-export async function glide(
-  page: { mouse: Pick<Mouse, 'move'> },
-  target: Target,
-  ms = 500,
-): Promise<Point> {
+export async function glide(page: { mouse: Pick<Mouse, 'move'> }, target: Target, ms = 500): Promise<Point> {
   const to = await pointOf(target);
   const from = pointers.get(page) ?? to;
-  await overTime(ms, (e) =>
-    page.mouse.move(from.x + (to.x - from.x) * e, from.y + (to.y - from.y) * e),
-  );
+  await overTime(ms, (e) => page.mouse.move(from.x + (to.x - from.x) * e, from.y + (to.y - from.y) * e));
   pointers.set(page, to);
   return to;
 }
@@ -119,12 +111,7 @@ export async function click(
 /**
  * A drag from `from` to `to`, over `ms`, holding a moment at either end.
  */
-export async function drag(
-  page: { mouse: Pick<Mouse, 'move' | 'down' | 'up'> },
-  from: Target,
-  to: Target,
-  ms = 800,
-) {
+export async function drag(page: { mouse: Pick<Mouse, 'move' | 'down' | 'up'> }, from: Target, to: Target, ms = 800) {
   await glide(page, from);
   await page.mouse.down();
   await wait(250);

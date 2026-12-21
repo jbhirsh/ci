@@ -85,10 +85,7 @@ export function refusedPaths(paths: string[], allowed: string[], refused: string
   const allow = allowed.map((g) => g.trim()).filter(Boolean);
   const deny = [...ALWAYS_REFUSED, ...refused.map((g) => g.trim()).filter(Boolean)];
   return paths.filter(
-    (p) =>
-      p.split('/').includes('..') ||
-      deny.some((g) => matchesGlob(g, p)) ||
-      !allow.some((g) => matchesGlob(g, p)),
+    (p) => p.split('/').includes('..') || deny.some((g) => matchesGlob(g, p)) || !allow.some((g) => matchesGlob(g, p)),
   );
 }
 
@@ -152,9 +149,9 @@ export function applyChecked(
   if (before.length > 0) return { ok: false, problems: before };
   git('apply', '--index', '--', patchFile);
   const staged = stagedFiles(git('diff', '--cached', '--raw', '-z', '--no-renames', 'HEAD'));
-  const problems = [
-    ...new Set([...staged.special, ...refusedPaths(staged.paths, rules.allowed, rules.refused)]),
-  ].map((p) => `\`${p}\``);
+  const problems = [...new Set([...staged.special, ...refusedPaths(staged.paths, rules.allowed, rules.refused)])].map(
+    (p) => `\`${p}\``,
+  );
   if (staged.paths.length === 0 || problems.length > 0) {
     git('reset', '--hard', 'HEAD');
     return { ok: false, problems: problems.length ? problems : ['(no files)'] };

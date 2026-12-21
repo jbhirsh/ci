@@ -8,8 +8,7 @@ const blank = (w: number, h: number, v = 255): Image => ({
   data: new Uint8Array(w * h * 4).fill(v),
 });
 const paint = (img: Image, x: number, y: number, w: number, h: number, rgb: number[]) => {
-  for (let j = y; j < y + h; j++)
-    for (let i = x; i < x + w; i++) img.data.set([...rgb, 255], (j * img.width + i) * 4);
+  for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) img.data.set([...rgb, 255], (j * img.width + i) * 4);
 };
 
 describe('inkBox edges', () => {

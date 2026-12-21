@@ -12,12 +12,7 @@ import {
 } from './source.ts';
 import type { TestCase } from './junit.ts';
 
-const FILES = [
-  'job-summary/render.test.ts',
-  'e2e/home.spec.ts',
-  'e2e/phone/home.spec.ts',
-  '.maestro/19_swipe.yaml',
-];
+const FILES = ['job-summary/render.test.ts', 'e2e/home.spec.ts', 'e2e/phone/home.spec.ts', '.maestro/19_swipe.yaml'];
 
 describe('realGit', () => {
   // In git's own words, whatever the machine's language.
@@ -51,15 +46,9 @@ describe('trackedFiles', () => {
 
 describe('testPath', () => {
   it("finds a test's file from its file attribute or suite, exactly or by its ending", () => {
-    expect(testPath({ source: './.maestro/19_swipe.yaml', suite: 'Swipe' }, FILES)).toBe(
-      '.maestro/19_swipe.yaml',
-    );
-    expect(testPath({ source: '', suite: 'job-summary/render.test.ts' }, FILES)).toBe(
-      'job-summary/render.test.ts',
-    );
-    expect(testPath({ source: '', suite: 'phone/home.spec.ts' }, FILES)).toBe(
-      'e2e/phone/home.spec.ts',
-    );
+    expect(testPath({ source: './.maestro/19_swipe.yaml', suite: 'Swipe' }, FILES)).toBe('.maestro/19_swipe.yaml');
+    expect(testPath({ source: '', suite: 'job-summary/render.test.ts' }, FILES)).toBe('job-summary/render.test.ts');
+    expect(testPath({ source: '', suite: 'phone/home.spec.ts' }, FILES)).toBe('e2e/phone/home.spec.ts');
   });
 
   it('gives nothing for a name that matches no file, or more than one', () => {
@@ -88,12 +77,7 @@ describe('testLine', () => {
 
 describe('failureLine', () => {
   it("reads the line a failure's stack points at in the test's file", () => {
-    expect(
-      failureLine(
-        'AssertionError\n ❯ job-summary/render.test.ts:142:18',
-        'job-summary/render.test.ts',
-      ),
-    ).toBe(142);
+    expect(failureLine('AssertionError\n ❯ job-summary/render.test.ts:142:18', 'job-summary/render.test.ts')).toBe(142);
     expect(failureLine('at Object.<anonymous> (a.b.test.mjs:9:1)', 'x/a.b.test.mjs')).toBe(9);
     expect(failureLine('at other.test.mjs:3:1', 'x/render.test.mjs')).toBe(0);
     expect(failureLine('anything', '')).toBe(0);
@@ -186,13 +170,10 @@ describe('snippet', () => {
 
 describe('locate', () => {
   const files: Record<string, string> = {
-    'job-summary/render.test.ts':
-      "describe('r', () => {\n  it('draws', () => {\n    expect(1).toBe(2);\n  });\n});",
+    'job-summary/render.test.ts': "describe('r', () => {\n  it('draws', () => {\n    expect(1).toBe(2);\n  });\n});",
     '.maestro/19_swipe.yaml': 'appId: x\n---\n- launchApp',
   };
-  const tc = (
-    t: Partial<TestCase> & { name: string; title: string },
-  ): TestCase & { title: string } => ({
+  const tc = (t: Partial<TestCase> & { name: string; title: string }): TestCase & { title: string } => ({
     seconds: 1,
     result: 'passed',
     file: 'r.xml',
@@ -278,14 +259,9 @@ describe('locate', () => {
   });
 
   it('leaves out a snippet of a file it could not read', () => {
-    const found = locate(
-      [tc({ name: 'a', title: 'a', suite: 'a.test.mjs' })],
-      new Set(['a']),
-      ['a.test.mjs'],
-      () => {
-        throw new Error('ENOENT');
-      },
-    );
+    const found = locate([tc({ name: 'a', title: 'a', suite: 'a.test.mjs' })], new Set(['a']), ['a.test.mjs'], () => {
+      throw new Error('ENOENT');
+    });
     expect(found.get('a')).toEqual({ path: 'a.test.mjs', line: 1, code: null });
   });
 });
@@ -295,21 +271,18 @@ describe('changedFiles', () => {
 
   it("diffs each run with its own branch's previous run, fetching the missing commits together", () => {
     const calls: string[][] = [];
-    const changed = changedFiles(
-      [r('a'), r('p1', 'pr'), r('b'), r('b'), r('p2', 'pr'), r('c')],
-      (args) => {
-        calls.push(args);
-        if (
-          args[0] === 'cat-file' &&
-          calls.filter((c) => c[0] === 'fetch').length === 0 &&
-          ['c', 'p2'].some((x) => args[2] === `${x}^{commit}`)
-        ) {
-          throw new Error('missing');
-        }
-        if (args[0] === 'diff') return `${args[2]}-${args[3]}.txt\n`;
-        return '';
-      },
-    );
+    const changed = changedFiles([r('a'), r('p1', 'pr'), r('b'), r('b'), r('p2', 'pr'), r('c')], (args) => {
+      calls.push(args);
+      if (
+        args[0] === 'cat-file' &&
+        calls.filter((c) => c[0] === 'fetch').length === 0 &&
+        ['c', 'p2'].some((x) => args[2] === `${x}^{commit}`)
+      ) {
+        throw new Error('missing');
+      }
+      if (args[0] === 'diff') return `${args[2]}-${args[3]}.txt\n`;
+      return '';
+    });
     expect(changed).toEqual([
       null,
       null,
@@ -318,9 +291,7 @@ describe('changedFiles', () => {
       new Set(['p1-p2.txt']),
       new Set(['b-c.txt']),
     ]);
-    expect(calls.filter((c) => c[0] === 'fetch')).toEqual([
-      ['fetch', '--no-tags', '--depth=1', 'origin', 'p2', 'c'],
-    ]);
+    expect(calls.filter((c) => c[0] === 'fetch')).toEqual([['fetch', '--no-tags', '--depth=1', 'origin', 'p2', 'c']]);
     // Each commit a diff needs is looked for once, before the fetch, and
     // the missing ones again after it.
     expect(calls.filter((c) => c[0] === 'cat-file').map((c) => c[2])).toEqual([

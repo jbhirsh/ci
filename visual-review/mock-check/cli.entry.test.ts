@@ -65,9 +65,7 @@ describe('cli.ts as a command', () => {
       path.join(dir, 'pairs.json'),
       JSON.stringify({
         states: ['normal'],
-        pairs: [
-          { state: 'normal', mock: 'm.png', build: 'b.png', checklist: 'c.json', lint: 'l.json' },
-        ],
+        pairs: [{ state: 'normal', mock: 'm.png', build: 'b.png', checklist: 'c.json', lint: 'l.json' }],
       }),
     );
     return dir;

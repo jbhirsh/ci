@@ -51,8 +51,7 @@ export const DETAIL_LENGTH = 4000;
 export function unescapeXml(text: string) {
   return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, code) => {
     if (code[0] !== '#') return ENTITIES[code.toLowerCase()] ?? whole;
-    const n =
-      code[1] === 'x' || code[1] === 'X' ? parseInt(code.slice(2), 16) : Number(code.slice(1));
+    const n = code[1] === 'x' || code[1] === 'X' ? parseInt(code.slice(2), 16) : Number(code.slice(1));
     // The pattern holds only digits, so n is a whole number from 0 up.
     return n <= 0x10ffff ? String.fromCodePoint(n) : whole;
   });
@@ -200,8 +199,7 @@ export function parseJunit(xml: string, file = ''): TestCase[] {
  */
 export function settleReruns(cases: TestCase[]): TestCase[] {
   return cases.map((c) =>
-    c.result === 'failed' &&
-    cases.some((o) => o.file !== c.file && o.name === c.name && o.result === 'passed')
+    c.result === 'failed' && cases.some((o) => o.file !== c.file && o.name === c.name && o.result === 'passed')
       ? { ...c, result: 'passed on re-run' }
       : c,
   );

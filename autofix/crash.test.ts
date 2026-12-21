@@ -1,11 +1,4 @@
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  writeFileSync,
-} from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -222,10 +215,7 @@ describe('the command line', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
-  const run = async (
-    args: string[],
-    { head = SHA, file = null as string | null, pages = [] as unknown[][] } = {},
-  ) => {
+  const run = async (args: string[], { head = SHA, file = null as string | null, pages = [] as unknown[][] } = {}) => {
     const dir = mkdtempSync(path.join(tmpdir(), 'autofix-crash-cli-'));
     const bin = path.join(dir, 'bin');
     mkdirSync(bin);
@@ -317,10 +307,7 @@ describe('the command line', () => {
   it("releases the bot's marker, from any page of the comments, and exits 1", async () => {
     const body = `${markerFor('ci', SHA)}\nAttempt 1 of 2.${FOOTER}`;
     const r = await run(['report', 'ci'], {
-      pages: [
-        [{ id: 1, user: { login: 'someone' }, body }],
-        [{ id: 2, user: { login: 'github-actions[bot]' }, body }],
-      ],
+      pages: [[{ id: 1, user: { login: 'someone' }, body }], [{ id: 2, user: { login: 'github-actions[bot]' }, body }]],
     });
     expect(r.code).toBe(1);
     expect(r.calls).toBe(

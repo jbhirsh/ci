@@ -16,9 +16,7 @@ describe('compare', () => {
     for (const order of [names, [...names].sort(), [...names].sort().reverse()]) {
       const fresh = temp();
       for (const name of order) writeFileSync(path.join(fresh, name), png());
-      expect(compare({ fresh, docs: temp(), out: path.join(temp(), 'out'), pixels })).toEqual(
-        [...names].sort(),
-      );
+      expect(compare({ fresh, docs: temp(), out: path.join(temp(), 'out'), pixels })).toEqual([...names].sort());
     }
   });
 });

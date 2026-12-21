@@ -54,9 +54,7 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
   beforeAll(async () => {
     server = createServer((req, res) => {
       const body = PAGES[req.url ?? ''];
-      res
-        .writeHead(body === undefined ? 404 : 200, { 'content-type': 'text/html' })
-        .end(body ?? 'no');
+      res.writeHead(body === undefined ? 404 : 200, { 'content-type': 'text/html' }).end(body ?? 'no');
     });
     await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
     origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
@@ -114,8 +112,7 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
       generated: true,
     });
     // Each line holds its own picture, not the one another worker wrote meanwhile.
-    for (const l of lines)
-      expect(l.pngs).toEqual([path.join('visual-shots', 's-snapshots', `${l.name}${SUF}`)]);
+    for (const l of lines) expect(l.pngs).toEqual([path.join('visual-shots', 's-snapshots', `${l.name}${SUF}`)]);
     expect(themes).toContain('light');
     // The crawl came first, in the first theme, and the app's own ready ran in it.
     const first = events.indexOf('shoot');
@@ -123,9 +120,7 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
     expect(before.filter((e) => e === 'ready').length).toBeGreaterThan(3);
     expect(before.filter((e) => e === 'prepare:dark').length).toBeGreaterThan(3);
     expect(new Set(before)).toEqual(new Set(['prepare:dark', 'ready']));
-    const written = JSON.parse(
-      readFileSync(path.join(base, 'visual-shots/coverage/offered-3.json'), 'utf8'),
-    );
+    const written = JSON.parse(readFileSync(path.join(base, 'visual-shots/coverage/offered-3.json'), 'utf8'));
     expect(written.failed).toEqual({ '/about': 'boom' });
   });
 

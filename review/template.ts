@@ -21,8 +21,7 @@ export function fill(template: string, values: Record<string, string>): string {
   if (missing.size > 0) throw new Error(`No value for ${[...missing].join(', ')}`);
   const rest = template.replace(PLACEHOLDER, '');
   const stray = rest.indexOf('{{');
-  if (stray !== -1)
-    throw new Error(`A stray "{{" in the template near: ${rest.slice(stray, stray + 40)}`);
+  if (stray !== -1) throw new Error(`A stray "{{" in the template near: ${rest.slice(stray, stray + 40)}`);
   return out;
 }
 

@@ -121,9 +121,7 @@ export function parseRouteInputs(env: Record<string, string | undefined>) {
     ['TARGET', env.TARGET ?? ''],
   ]) {
     if (!/^[1-9]\d*$/.test(value)) {
-      throw new Error(
-        `pictures: ${name} is a number with nothing around it, not ${JSON.stringify(value)}`,
-      );
+      throw new Error(`pictures: ${name} is a number with nothing around it, not ${JSON.stringify(value)}`);
     }
   }
   const files = parseNamedFiles(env.FILES);
@@ -194,11 +192,8 @@ export function readBranch({
     const entry = entries.get(file);
     if (!entry) throw new Error(`pictures: ${branch} has no ${file}`);
     if (entry.type !== 'blob' || entry.mode !== '100644') {
-      const what =
-        entry.mode === '120000' ? 'a link' : entry.type === 'commit' ? 'a submodule' : entry.type;
-      throw new Error(
-        `pictures: ${file} on ${branch} isn't a plain file (mode ${entry.mode}: ${what})`,
-      );
+      const what = entry.mode === '120000' ? 'a link' : entry.type === 'commit' ? 'a submodule' : entry.type;
+      throw new Error(`pictures: ${file} on ${branch} isn't a plain file (mode ${entry.mode}: ${what})`);
     }
     if ((entry.size ?? Infinity) > ATTACH_MAX_BYTES) {
       throw new Error(`pictures: ${file} on ${branch} is over the 10 MB GitHub attaches`);
@@ -243,8 +238,7 @@ export function deleteBranch({
     log(`pictures: deleted ${branch}`);
   } catch (error) {
     const status = statusOf(error);
-    const gone =
-      status === 404 || (status === 422 && /Reference does not exist/.test(String(error)));
+    const gone = status === 404 || (status === 422 && /Reference does not exist/.test(String(error)));
     if (!gone) throw error;
     log(`pictures: ${branch} was already gone`);
   }
@@ -263,13 +257,7 @@ export type Context = {
  * The command line; returns its exit code.
  */
 export function main(argv: readonly string[], context: Context = {}) {
-  const {
-    env = process.env,
-    api = ghApi,
-    output = setOutput,
-    log = console.log,
-    error = console.error,
-  } = context;
+  const { env = process.env, api = ghApi, output = setOutput, log = console.log, error = console.error } = context;
   const [command, dir, ...rest] = argv;
   const usage =
     rest.length > 0 ||

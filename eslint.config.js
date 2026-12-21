@@ -11,8 +11,7 @@ const JS = ['**/*.js'];
 /** The TypeScript files Node runs by stripping their types. */
 const TS = ['**/*.ts'];
 
-const NO_TIMERS =
-  'No fixed-time waits in the probe: wait on the event (waitForResponse, finished(), goto) instead.';
+const NO_TIMERS = 'No fixed-time waits in the probe: wait on the event (waitForResponse, finished(), goto) instead.';
 
 export default [
   { ignores: ['node_modules/', 'coverage/', 'reports/', '.stryker-tmp/'] },
@@ -73,9 +72,10 @@ export default [
       'no-restricted-imports': [
         'error',
         {
-          paths: ['node:timers', 'node:timers/promises', 'timers', 'timers/promises'].map(
-            (name) => ({ name, message: NO_TIMERS }),
-          ),
+          paths: ['node:timers', 'node:timers/promises', 'timers', 'timers/promises'].map((name) => ({
+            name,
+            message: NO_TIMERS,
+          })),
         },
       ],
     },

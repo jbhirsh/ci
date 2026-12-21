@@ -6,8 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { runAsScript, stepOutputs } from '../../lib/test-script.ts';
 import { MAX_CHARS, MAX_LINES, main, parseRecheck, sha256, tail } from './recheck.ts';
 
-const PATCH =
-  'diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-a\n+b\n';
+const PATCH = 'diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-a\n+b\n';
 const SHA = sha256(PATCH);
 const tmp = () => mkdtempSync(path.join(tmpdir(), 'recheck-'));
 
@@ -32,14 +31,7 @@ describe('parseRecheck', () => {
       status: 'refused',
       output: 'x',
     });
-    for (const bad of [
-      null,
-      'nope',
-      '1',
-      'null',
-      '{"status":"great","output":""}',
-      '{"status":"passed"}',
-    ]) {
+    for (const bad of [null, 'nope', '1', 'null', '{"status":"great","output":""}', '{"status":"passed"}']) {
       expect(parseRecheck(bad)).toBeNull();
     }
   });
@@ -54,26 +46,19 @@ describe('main', () => {
   it('applies an allowed patch, naming its SHA, and refuses one outside the rules', () => {
     const dir = tmp();
     writeFileSync(path.join(dir, 'fix.patch'), PATCH);
-    const git = (...args: string[]) =>
-      args[0] === 'diff' ? ':100644 100644 a b M\0src/a.ts\0' : '';
+    const git = (...args: string[]) => (args[0] === 'diff' ? ':100644 100644 a b M\0src/a.ts\0' : '');
     expect(main('apply', { DIR: dir, ALLOWED: 'src/**' }, { root: '/x', git })).toEqual({
       applied: 'true',
       sha: SHA,
     });
-    const out = main(
-      'apply',
-      { DIR: dir, ALLOWED: 'src/**', REFUSED: 'src/a.ts' },
-      { root: '/x', git },
-    );
+    const out = main('apply', { DIR: dir, ALLOWED: 'src/**', REFUSED: 'src/a.ts' }, { root: '/x', git });
     expect(out.applied).toBe('false');
     expect(JSON.parse(out.result)).toMatchObject({ status: 'refused', sha: SHA });
     expect(JSON.parse(out.result).output).toContain('- `src/a.ts`');
   });
   it("reads the result recheck/action.yml's expression builds", () => {
     const action = readFileSync(path.join(import.meta.dirname, 'recheck/action.yml'), 'utf8');
-    expect(action).toContain(
-      `format('{{"status":"{0}","sha":"{1}","remaining":{3},"output":{2}}}'`,
-    );
+    expect(action).toContain(`format('{{"status":"{0}","sha":"{1}","remaining":{3},"output":{2}}}'`);
     // What that format makes of a failed run whose log holds quotes.
     const built = `{"status":"failed","sha":"${SHA}","remaining":null,"output":${JSON.stringify('a "b"\nc')}}`;
     expect(parseRecheck(built)).toEqual({ status: 'failed', sha: SHA, output: 'a "b"\nc' });
@@ -81,15 +66,13 @@ describe('main', () => {
     expect(parseRecheck(cleared)).toEqual({ status: 'passed', remaining: 0, output: '' });
   });
   it('takes a sha only when the whole text is 64 hex digits', () => {
-    const result = (sha: string) =>
-      parseRecheck(JSON.stringify({ status: 'passed', sha, output: '' }));
+    const result = (sha: string) => parseRecheck(JSON.stringify({ status: 'passed', sha, output: '' }));
     expect(result('a'.repeat(64))).toMatchObject({ sha: 'a'.repeat(64) });
     expect(result(`x${'a'.repeat(64)}`)).not.toHaveProperty('sha');
     expect(result(`${'a'.repeat(64)}x`)).not.toHaveProperty('sha');
   });
   it('takes a remaining count only as a whole number from 0 up', () => {
-    const result = (remaining: unknown) =>
-      parseRecheck(JSON.stringify({ status: 'passed', remaining, output: '' }));
+    const result = (remaining: unknown) => parseRecheck(JSON.stringify({ status: 'passed', remaining, output: '' }));
     expect(result(3)).toMatchObject({ remaining: 3 });
     for (const bad of [-1, 1.5, '0', null]) expect(result(bad)).not.toHaveProperty('remaining');
   });
@@ -102,9 +85,7 @@ describe('main', () => {
       return execFileSync('sed', ['-n', script, file], { encoding: 'utf8' }).trim().split('\n')[0];
     };
     expect(count('Findings: 10 in the audit, 0 now (10 gone).\nProved.\n')).toBe('0');
-    expect(
-      count('Findings: 10 in the audit, 3 now (7 gone).\nFindings: 9 in the audit, 0 now\n'),
-    ).toBe('3');
+    expect(count('Findings: 10 in the audit, 3 now (7 gone).\nFindings: 9 in the audit, 0 now\n')).toBe('3');
     expect(count('Tests passed\n')).toBe('');
   });
   it('needs DIR and a known command', () => {

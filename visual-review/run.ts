@@ -98,8 +98,7 @@ export function gitHubIo({
       }
       return JSON.parse(gh(token, args)).data;
     },
-    artifact: (runId, dir) =>
-      downloadShots({ api, gh: (args) => gh(token, args), repo, runId, dir }),
+    artifact: (runId, dir) => downloadShots({ api, gh: (args) => gh(token, args), repo, runId, dir }),
     handoff: (handoff, files) => {
       mkdirSync(handoffDir, { recursive: true });
       for (const { name, bytes } of files) writeFileSync(path.join(handoffDir, name), bytes);
@@ -173,9 +172,7 @@ export function main(
           state: 'failure',
           context: CONTEXT,
           description:
-            description.length <= MAX_DESCRIPTION
-              ? description
-              : `${description.slice(0, MAX_DESCRIPTION - 1)}…`,
+            description.length <= MAX_DESCRIPTION ? description : `${description.slice(0, MAX_DESCRIPTION - 1)}…`,
         });
       } catch (reporting) {
         console.error(`::warning::Couldn't post the failure status: ${String(reporting)}`);

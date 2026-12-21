@@ -136,18 +136,7 @@ export function localCommits(sh: Sh, base: string): Local[] {
         files:
           parentCount > 1
             ? []
-            : parseNumstat(
-                sh('git', [
-                  'diff-tree',
-                  '-r',
-                  '-M',
-                  '--root',
-                  '--no-commit-id',
-                  '--numstat',
-                  '-z',
-                  sha,
-                ]),
-              ),
+            : parseNumstat(sh('git', ['diff-tree', '-r', '-M', '--root', '--no-commit-id', '--numstat', '-z', sha])),
       };
     });
 }
@@ -164,14 +153,14 @@ export type Pull = { number: number; base: string; head: string; author: string 
  */
 export function findPull(api: Api, repo: string, branch: string): Pull | null {
   const owner = repo.split('/')[0];
-  const found = api(
-    'GET',
-    `repos/${repo}/pulls?state=open&head=${encodeURIComponent(`${owner}:${branch}`)}`,
-  ) as { number: number; base: { ref: string }; head: { sha: string }; user: { login: string } }[];
+  const found = api('GET', `repos/${repo}/pulls?state=open&head=${encodeURIComponent(`${owner}:${branch}`)}`) as {
+    number: number;
+    base: { ref: string };
+    head: { sha: string };
+    user: { login: string };
+  }[];
   const [pr] = found;
-  return pr
-    ? { number: pr.number, base: pr.base.ref, head: pr.head.sha, author: pr.user.login }
-    : null;
+  return pr ? { number: pr.number, base: pr.base.ref, head: pr.head.sha, author: pr.user.login } : null;
 }
 
 /**
@@ -225,11 +214,7 @@ function revisionsBlock(body: string): { from: number; to: number; inner: string
  * @param keep the heads that stay: the PR's on GitHub, and HEAD
  * @returns the description and the author's rows of the revision taken out
  */
-export function dropUnpushed(
-  body: string,
-  repo: string,
-  keep: readonly string[],
-): { body: string; rows: string[] } {
+export function dropUnpushed(body: string, repo: string, keep: readonly string[]): { body: string; rows: string[] } {
   const found = revisionsBlock(body);
   if (found === null) return { body, rows: [] };
   const table = parseTable(found.inner, repo);
@@ -242,11 +227,9 @@ export function dropUnpushed(
   }
   const left = table.rows.filter((r) => r !== newest);
   const last = left.reduce((best, r) => (r.rev > best.rev ? r : best));
-  const text = renderTable(
-    { ...table, rows: left.map((r) => ({ ...r, current: r === last })) },
-    repo,
-    { heading: !headingBefore(body, found.from) },
-  );
+  const text = renderTable({ ...table, rows: left.map((r) => ({ ...r, current: r === last })) }, repo, {
+    heading: !headingBefore(body, found.from),
+  });
   const { start, end } = blocks.markers('revisions');
   const nl = body.includes('\r\n') ? '\r\n' : '\n';
   return {
@@ -292,13 +275,11 @@ export async function describe(
   { sh: run = sh, api = ghApi, log = console.log }: Options = {},
 ): Promise<{ body: string; todo: string[] }> {
   const repo = repoOf(run('git', ['config', '--get', 'remote.origin.url']));
-  if (repo === null)
-    throw new Error("describe: can't tell the repository from the `origin` remote");
+  if (repo === null) throw new Error("describe: can't tell the repository from the `origin` remote");
   const branch = run('git', ['rev-parse', '--abbrev-ref', 'HEAD']).trim();
   const head = run('git', ['rev-parse', 'HEAD']).trim();
   const pull = findPull(api, repo, branch);
-  const base =
-    pull?.base ?? (api('GET', `repos/${repo}`) as { default_branch: string }).default_branch;
+  const base = pull?.base ?? (api('GET', `repos/${repo}`) as { default_branch: string }).default_branch;
   run('git', ['fetch', '--quiet', 'origin', base]);
   const all = localCommits(run, `origin/${base}`);
   // The number the file links point at: the PR's, or the next free one.
@@ -340,11 +321,9 @@ export async function describe(
       headRepo: repo,
     }),
     body: read,
-    commits: () =>
-      all.map((c) => ({ sha: c.sha, subject: c.subject, skipped: c.parents > 1 || c.bot })),
+    commits: () => all.map((c) => ({ sha: c.sha, subject: c.subject, skipped: c.parents > 1 || c.bot })),
     compare: (prev, to) => localCompare(run, prev, to),
-    timeline: () =>
-      pull ? (pages(api, `repos/${repo}/issues/${pull.number}/timeline`) as TimelineEvent[]) : [],
+    timeline: () => (pull ? (pages(api, `repos/${repo}/issues/${pull.number}/timeline`) as TimelineEvent[]) : []),
     write,
     canWrite: true,
     log,

@@ -16,13 +16,11 @@ const assistant = (info: unknown, type = 'assistant') => ({
   api_error_params: { rate_limit_info: info },
 });
 const event = (info: unknown, type = 'rate_limit_event') => ({ type, rate_limit_info: info });
-const windows = (unifiedWindows: Record<string, unknown>, status = 'allowed') =>
-  event({ status, unifiedWindows });
+const windows = (unifiedWindows: Record<string, unknown>, status = 'allowed') => event({ status, unifiedWindows });
 
 describe('limitOf, on its edges', () => {
   it('takes a reset time from the first second of 2020 to a year past now, no other', () => {
-    const at = (resetsAt: unknown) =>
-      limitOf([assistant({ rateLimitType: 'five_hour', resetsAt })], NOW).resets;
+    const at = (resetsAt: unknown) => limitOf([assistant({ rateLimitType: 'five_hour', resetsAt })], NOW).resets;
     expect(at(1_577_836_800)).toBe('2020-01-01 00:00 UTC');
     expect(at(1_577_836_799)).toBeNull();
     expect(at(SECONDS + YEAR)).toBe('2027-11-14 22:00 UTC');
@@ -105,10 +103,7 @@ describe('stopFrom, on its edges', () => {
   it('knows no limit of an API credit stop, whatever the file holds', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'stopped-'));
     const file = path.join(dir, 'review.json');
-    writeFileSync(
-      file,
-      JSON.stringify([assistant({ rateLimitType: 'five_hour', resetsAt: FIVE })]),
-    );
+    writeFileSync(file, JSON.stringify([assistant({ rateLimitType: 'five_hour', resetsAt: FIVE })]));
     const stop = (REVIEW_STOPPED: string) => stopFrom({ REVIEW_STOPPED, REVIEW_FILE: file }, NOW);
     expect(stop('credit')?.limit).toEqual({ name: null, resets: null });
     expect(stop('limit')?.limit.name).toBe('5-hour limit');
@@ -146,12 +141,8 @@ describe('main, on its edges', () => {
 
   it('names the pass that stopped, the follow-up or the review', () => {
     const followup = run('report', { FOLLOWUP_STOPPED: 'credit' });
-    expect(followup.lines[0]).toMatch(
-      /^::error title=Claude Review stopped::The follow-up stopped: /,
-    );
-    expect(followup.summaries[0]).toMatch(
-      /^\*\*Claude Review stopped\.\*\* The follow-up stopped: /,
-    );
+    expect(followup.lines[0]).toMatch(/^::error title=Claude Review stopped::The follow-up stopped: /);
+    expect(followup.summaries[0]).toMatch(/^\*\*Claude Review stopped\.\*\* The follow-up stopped: /);
     const review = run('report', { REVIEW_STOPPED: 'credit' });
     expect(review.lines[0]).toMatch(/^::error title=Claude Review stopped::The review stopped: /);
   });
@@ -162,13 +153,7 @@ describe('main, on its edges', () => {
       const throwing: Api = () => {
         throw thrown;
       };
-      main(
-        'clear',
-        { REPO: 'o/r', PR: '9' },
-        throwing,
-        { log: (l) => lines.push(l), summary: () => {} },
-        NOW,
-      );
+      main('clear', { REPO: 'o/r', PR: '9' }, throwing, { log: (l) => lines.push(l), summary: () => {} }, NOW);
       return lines[0];
     };
     const warning = "::warning::Claude Review: couldn't clear the stopped-review comment: ";

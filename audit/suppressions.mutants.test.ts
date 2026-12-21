@@ -3,21 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { parseJsonc } from './jsonc.ts';
 import { keyLines, knipSuppressions, suppressionTags } from './suppressions.ts';
 
-const fixOf = (config: unknown, tracked: string[] = []) =>
-  knipSuppressions(config, tracked).map((s) => s.fix);
+const fixOf = (config: unknown, tracked: string[] = []) => knipSuppressions(config, tracked).map((s) => s.fix);
 
 describe('knipSuppressions, the advice for each option', () => {
   it.each([
     [{ ignore: ['a'] }, 'delete it: delete each file it names, or reach it from an `entry`.'],
     [{ ignoreFiles: ['a'] }, 'delete it: delete each file it names, or reach it from an `entry`.'],
-    [
-      { ignoreGlobalBinaries: ['a'] },
-      "delete it, and list each binary's package in devDependencies.",
-    ],
-    [
-      { ignoreUnresolved: ['a'] },
-      'delete it, and fix each import path, or the `paths` alias it needs.',
-    ],
+    [{ ignoreGlobalBinaries: ['a'] }, "delete it, and list each binary's package in devDependencies."],
+    [{ ignoreUnresolved: ['a'] }, 'delete it, and fix each import path, or the `paths` alias it needs.'],
     [{ ignoreWorkspaces: ['a'] }, 'delete it, and give each workspace its `entry`.'],
     [{ tags: ['a'] }, /^delete it, and delete each unused export/],
     [{ ignoreMembers: ['a'] }, /^delete it, and delete each unused export/],
@@ -44,8 +37,7 @@ describe('knipSuppressions, what it shows of a value', () => {
 });
 
 describe('knipSuppressions, a plugin config that names no tracked file', () => {
-  const found = (config: unknown, tracked?: string[]) =>
-    knipSuppressions(config, tracked).map((s) => s.path.join('.'));
+  const found = (config: unknown, tracked?: string[]) => knipSuppressions(config, tracked).map((s) => s.path.join('.'));
 
   it('is flagged when nothing is tracked, whatever form the config takes', () => {
     expect(found({ vitest: 'missing.config.ts' })).toEqual(['vitest']);
@@ -68,9 +60,7 @@ describe('suppressionTags, on its edges', () => {
   });
 
   it('reads a block comment after code on its line, and lists comments in file order', () => {
-    expect(suppressionTags('const z = 1; /* @public */\n', ts)).toEqual([
-      { tag: '@public', line: 1 },
-    ]);
+    expect(suppressionTags('const z = 1; /* @public */\n', ts)).toEqual([{ tag: '@public', line: 1 }]);
     expect(suppressionTags('function f() {\n  /* @beta */\n  g();\n} /* @alias */\n', ts)).toEqual([
       { tag: '@beta', line: 2 },
       { tag: '@alias', line: 4 },

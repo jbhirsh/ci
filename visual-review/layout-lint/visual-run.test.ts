@@ -6,14 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Finding } from './types.ts';
-import {
-  FROZEN,
-  frozenPage,
-  lintVisualState,
-  RESCROLLED,
-  stateName,
-  type VisualPage,
-} from './visual-run.ts';
+import { FROZEN, frozenPage, lintVisualState, RESCROLLED, stateName, type VisualPage } from './visual-run.ts';
 
 const finding = (over: Partial<Finding> = {}): Finding => ({
   rule: 'tap-area',
@@ -36,8 +29,7 @@ const fakePage = (
   const page: VisualPage = {
     evaluate: async <T>(script: string) => {
       scripts.push(script);
-      if (script === FROZEN)
-        return { html: '<!doctype html><p>frozen</p>', foreign: o.foreign ?? [] } as T;
+      if (script === FROZEN) return { html: '<!doctype html><p>frozen</p>', foreign: o.foreign ?? [] } as T;
       if (script.startsWith('((html, pictures)')) return '<!doctype html><p>with pictures</p>' as T;
       if (script.includes('prefers-color-scheme: dark')) return (o.dark ?? true) as T;
       throw new Error('unexpected script');
@@ -55,9 +47,7 @@ const fakePage = (
 
 describe('stateName', () => {
   it("makes a test's title a state name of letters, digits, - and _", () => {
-    expect(stateName('visual-phone-webkit the map, sheet half')).toBe(
-      'visual-phone-webkit-the-map-sheet-half',
-    );
+    expect(stateName('visual-phone-webkit the map, sheet half')).toBe('visual-phone-webkit-the-map-sheet-half');
     expect(stateName('  ¿¡  ')).toBe('state');
     expect(stateName('-- a list, -- ¿')).toBe('a-list');
     expect(stateName('x'.repeat(100))).toHaveLength(80);

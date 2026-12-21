@@ -42,17 +42,13 @@ group('parseUpload', () => {
   });
 
   it('refuses a comment with a section but no upload marker, without reading it', () => {
-    expect(
-      parseUpload({ id: 1, node_id: 'N', user: { login: BOT }, body: `${SECTION}\nx` }, BOT),
-    ).toBeNull();
+    expect(parseUpload({ id: 1, node_id: 'N', user: { login: BOT }, body: `${SECTION}\nx` }, BOT)).toBeNull();
   });
 
   it("refuses another author's, an unmarked one, one without a section, and outside links", () => {
     expect(parseUpload(upload(1, 'visual-review', A, 'x', 'someone'), BOT)).toBeNull();
     expect(parseUpload({ id: 1, node_id: 'N', user: { login: BOT }, body: 'hi' }, BOT)).toBeNull();
-    expect(
-      parseUpload({ id: 1, node_id: 'N', user: { login: BOT }, body: uploadMarker('x', A) }, BOT),
-    ).toBeNull();
+    expect(parseUpload({ id: 1, node_id: 'N', user: { login: BOT }, body: uploadMarker('x', A) }, BOT)).toBeNull();
     for (const bad of [
       '<img src="https://evil.example/x.png">',
       '![x](https://raw.githubusercontent.com/a/b/c.png)',
@@ -74,9 +70,7 @@ group('withSections', () => {
     const out = withSections(body, sections);
     expect(out.startsWith('Mine.')).toBe(true);
     expect(out).toContain('hand');
-    expect(out).toContain(
-      '<!-- describe:visual-review -->\ntable\n<!-- /describe:visual-review -->',
-    );
+    expect(out).toContain('<!-- describe:visual-review -->\ntable\n<!-- /describe:visual-review -->');
     expect(withSections(out, sections)).toBe(out);
   });
 });
@@ -105,9 +99,7 @@ group('place', () => {
   it("writes the section it's handed", () => {
     const f = io(['Mine.']);
     expect(place(f.io, 'visual-review', 'new')).toBe(true);
-    expect(f.written).toEqual([
-      'Mine.\n\n<!-- describe:visual-review -->\nnew\n<!-- /describe:visual-review -->\n',
-    ]);
+    expect(f.written).toEqual(['Mine.\n\n<!-- describe:visual-review -->\nnew\n<!-- /describe:visual-review -->\n']);
     expect(f.logs).toEqual(["describe: visual-review's section written"]);
   });
 
@@ -148,11 +140,7 @@ const parts = (screens: Record<string, string>, rest?: string) =>
   [
     partMarker('head'),
     'HEAD',
-    ...Object.entries(screens).flatMap(([state, text]) => [
-      '',
-      partMarker(`screen:${state}`),
-      text,
-    ]),
+    ...Object.entries(screens).flatMap(([state, text]) => ['', partMarker(`screen:${state}`), text]),
     ...(rest === undefined ? [] : ['', partMarker('rest'), rest]),
   ].join('\n');
 const slot = (state: string, inner = '') =>
@@ -182,10 +170,7 @@ group('a section in parts', () => {
   });
 
   it('puts a state under the slot an author placed, and the rest under the heading', () => {
-    const out = written(
-      parts({ trips: 'T', cards: 'C' }, 'R'),
-      `1. A.\n\n${slot('trips')}\n\n2. B.`,
-    );
+    const out = written(parts({ trips: 'T', cards: 'C' }, 'R'), `1. A.\n\n${slot('trips')}\n\n2. B.`);
     expect(out.indexOf('1. A.')).toBeLessThan(out.indexOf('T'));
     expect(out.indexOf('T')).toBeLessThan(out.indexOf('2. B.'));
     expect(out.indexOf('2. B.')).toBeLessThan(out.indexOf('HEAD'));
@@ -197,9 +182,7 @@ group('a section in parts', () => {
 
   it("shows every part in the bot's block when there is no slot, in order", () => {
     const out = written(parts({ trips: 'T', cards: 'C' }, 'R'));
-    expect(out).toBe(
-      '<!-- describe:visual-review -->\nHEAD\n\nT\n\nC\n\nR\n<!-- /describe:visual-review -->\n',
-    );
+    expect(out).toBe('<!-- describe:visual-review -->\nHEAD\n\nT\n\nC\n\nR\n<!-- /describe:visual-review -->\n');
   });
 
   it('fills a slot added later from the same upload, with no other change', () => {
@@ -237,11 +220,7 @@ group('a section in parts', () => {
 
   it('treats a state with two pairs, or a torn one, as no slot, and shows its part once', () => {
     const torn = '<!-- describe:visual-review:trips -->\nauthor';
-    for (const body of [
-      `${slot('trips')}\n\n${slot('trips')}`,
-      torn,
-      `${torn}\n${slot('trips')}`,
-    ]) {
+    for (const body of [`${slot('trips')}\n\n${slot('trips')}`, torn, `${torn}\n${slot('trips')}`]) {
       const out = written(parts({ trips: 'T' }), body);
       expect(out.split('T')).toHaveLength(2);
       expect(out.indexOf('T')).toBeGreaterThan(out.indexOf('HEAD'));
@@ -283,9 +262,7 @@ group('a section in parts', () => {
   });
 
   it('adds no blank lines for a part with no text', () => {
-    const out = written(
-      `${partMarker('head')}\nH\n${partMarker('screen:b')}\nB\n${partMarker('rest')}\n`,
-    );
+    const out = written(`${partMarker('head')}\nH\n${partMarker('screen:b')}\nB\n${partMarker('rest')}\n`);
     expect(out).toBe('<!-- describe:visual-review -->\nH\n\nB\n<!-- /describe:visual-review -->\n');
   });
 
@@ -299,9 +276,7 @@ group('a section in parts', () => {
 group('parseUpload, for the links a section may hold', () => {
   const COMMIT_LINK = `https://github.com/jbhirsh/app/commit/${A}`;
   it('takes a link to a commit and refuses any other page', () => {
-    expect(
-      parseUpload(upload(1, 'visual-review', A, `[\`abc\`](${COMMIT_LINK})`), BOT),
-    ).not.toBeNull();
+    expect(parseUpload(upload(1, 'visual-review', A, `[\`abc\`](${COMMIT_LINK})`), BOT)).not.toBeNull();
     for (const bad of [
       'https://github.com/jbhirsh/app/commit/abc',
       `https://github.com/jbhirsh/app/pull/1`,
@@ -319,12 +294,7 @@ group('withSections, for the table parts', () => {
   const write = (body: string, parts: string[]) =>
     withSections(
       body,
-      new Map([
-        [
-          'visual-review',
-          { id: 1, nodeId: 'N', bot: 'visual-review', sha: A, section: parts.join('\n\n') },
-        ],
-      ]),
+      new Map([['visual-review', { id: 1, nodeId: 'N', bot: 'visual-review', sha: A, section: parts.join('\n\n') }]]),
     );
 
   it('says none when the upload has no minor row', () => {
@@ -346,9 +316,7 @@ group('withSections, for the table parts', () => {
       part('minor', '| R3 |\n| R4 |'),
       part('fold:open', 'Minor edge differences (under 0.1%)'),
     ]);
-    expect(out).toContain(
-      '<details open><summary>Minor edge differences (under 0.1%): 3 screens</summary>',
-    );
+    expect(out).toContain('<details open><summary>Minor edge differences (under 0.1%): 3 screens</summary>');
   });
 });
 
@@ -363,12 +331,8 @@ group('withSections, for the slots and the order of bots', () => {
       ['b-bot', { section: 'B' }],
     ]);
     const out = withSections('Body', sections);
-    expect(out.indexOf('<!-- describe:a-bot -->')).toBeLessThan(
-      out.indexOf('<!-- describe:b-bot -->'),
-    );
-    expect(out.indexOf('<!-- describe:b-bot -->')).toBeLessThan(
-      out.indexOf('<!-- describe:c-bot -->'),
-    );
+    expect(out.indexOf('<!-- describe:a-bot -->')).toBeLessThan(out.indexOf('<!-- describe:b-bot -->'));
+    expect(out.indexOf('<!-- describe:b-bot -->')).toBeLessThan(out.indexOf('<!-- describe:c-bot -->'));
   });
 
   it('keeps a section with no part line exactly, indentation included', () => {
@@ -421,17 +385,9 @@ group('withSections, for the slots and the order of bots', () => {
   it('says what waits for a place only when some rows have none', () => {
     const slotted = slot('a');
     const withRows = (parts: string[]) => place(slotted, parts);
-    const none = withRows([
-      part('head', 'HEAD'),
-      part('header:big', '| B |\n|---|'),
-      part('big:a', '| ROWA |'),
-    ]);
+    const none = withRows([part('head', 'HEAD'), part('header:big', '| B |\n|---|'), part('big:a', '| ROWA |')]);
     expect(none).not.toContain('Not placed');
-    const bigLeft = withRows([
-      part('head', 'HEAD'),
-      part('header:big', '| B |\n|---|'),
-      part('big:b', '| ROWB |'),
-    ]);
+    const bigLeft = withRows([part('head', 'HEAD'), part('header:big', '| B |\n|---|'), part('big:b', '| ROWB |')]);
     expect(bigLeft).toContain('_Not placed under a change yet._');
     const minorLeft = withRows([
       part('head', 'HEAD'),
@@ -439,11 +395,7 @@ group('withSections, for the slots and the order of bots', () => {
       part('minor:b', '| ROWB |'),
     ]);
     expect(minorLeft).toContain('_Not placed under a change yet._');
-    const noSlot = place('', [
-      part('head', 'HEAD'),
-      part('header:big', '| B |\n|---|'),
-      part('big:b', '| ROWB |'),
-    ]);
+    const noSlot = place('', [part('head', 'HEAD'), part('header:big', '| B |\n|---|'), part('big:b', '| ROWB |')]);
     expect(noSlot).not.toContain('Not placed');
   });
 });

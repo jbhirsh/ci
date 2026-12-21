@@ -144,13 +144,7 @@ describe('duration and over', () => {
 
 describe('milliseconds', () => {
   it("writes a measurement's ms as the report's card does", () => {
-    expect([0, 0.2, 8.94, 34.1, 3400].map(milliseconds)).toEqual([
-      '0ms',
-      '0.2ms',
-      '8.9ms',
-      '34ms',
-      '3.4s',
-    ]);
+    expect([0, 0.2, 8.94, 34.1, 3400].map(milliseconds)).toEqual(['0ms', '0.2ms', '8.9ms', '34ms', '3.4s']);
   });
 });
 
@@ -202,17 +196,11 @@ describe('verdict', () => {
 
   it('says when everything passed, or no step failed, and leaves out what it can’t know', () => {
     const ok = model().steps.map((s) => ({ ...s, conclusion: 'success' }));
-    expect(verdict(model({ steps: ok, tests: [mt({})], usual: null }))).toBe(
-      '✅ 1 flow passed · 25m 00s',
-    );
+    expect(verdict(model({ steps: ok, tests: [mt({})], usual: null }))).toBe('✅ 1 flow passed · 25m 00s');
     expect(verdict(model({ steps: ok, tests: null, run: null }))).toBe('✅ no step failed');
-    expect(verdict(model({ steps: ok, tests: [mt({ result: 'skipped' })], run: null }))).toBe(
-      '⚪ all 1 flow skipped',
-    );
+    expect(verdict(model({ steps: ok, tests: [mt({ result: 'skipped' })], run: null }))).toBe('⚪ all 1 flow skipped');
     const open = [{ ...ok[0], conclusion: 'running' }, ok[1]];
-    expect(verdict(model({ steps: open, tests: null, run: null }))).toBe(
-      '✅ no step failed so far',
-    );
+    expect(verdict(model({ steps: open, tests: null, run: null }))).toBe('✅ no step failed so far');
   });
 });
 
@@ -276,9 +264,7 @@ describe('section', () => {
 
   it('leaves out a report it has no link for, and says why there is no history', () => {
     const ok = model().steps.map((s) => ({ ...s, conclusion: 'success', slower: false }));
-    expect(section(model({ steps: ok, tests: null, run: null, job: 'A|B' }), '')).toBe(
-      '**A\\|B:** ✅ no step failed',
-    );
+    expect(section(model({ steps: ok, tests: null, run: null, job: 'A|B' }), '')).toBe('**A\\|B:** ✅ no step failed');
     expect(section(model({ steps: ok, tests: null, problem: 'API <down>' }), '')).toBe(
       [
         '**E2E Tests (Maestro):** ✅ no step failed · 25m 00s · 36% slower than usual',
@@ -344,24 +330,16 @@ describe('at the edges of each size and count', () => {
       Array.from({ length: n }, (_, i) => mt({ name: `t${i}`, title: `t${i}`, ...over }));
     const asked = (tests: ModelTest[]) => attention(model({ tests, steps: [] })).join('\n');
     expect(asked(many(ATTENTION, { result: 'failed' }))).not.toContain('more failed');
-    expect(asked(many(ATTENTION + 1, { result: 'failed' }))).toContain(
-      '…and 1 more failed flows, in the report',
-    );
-    expect(asked(many(ATTENTION, { result: 'passed on re-run' }))).not.toContain(
-      'more in the report',
-    );
-    expect(asked(many(ATTENTION + 1, { result: 'passed on re-run' }))).toContain(
-      '…and 1 more in the report',
-    );
+    expect(asked(many(ATTENTION + 1, { result: 'failed' }))).toContain('…and 1 more failed flows, in the report');
+    expect(asked(many(ATTENTION, { result: 'passed on re-run' }))).not.toContain('more in the report');
+    expect(asked(many(ATTENTION + 1, { result: 'passed on re-run' }))).toContain('…and 1 more in the report');
   });
 
   it('takes the first line of a failure that holds something, past lines of white space', () => {
     const items = attention(
       model({
         steps: [],
-        tests: [
-          mt({ name: 'F', title: 'F', result: 'failed', message: '   \n\t\nreal reason\nlater' }),
-        ],
+        tests: [mt({ name: 'F', title: 'F', result: 'failed', message: '   \n\t\nreal reason\nlater' })],
       }),
     );
     expect(items).toEqual(['- **Failed:** F after 1s: real reason']);

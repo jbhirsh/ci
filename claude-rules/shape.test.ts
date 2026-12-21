@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { issueProblems, planProblems } from './shape.ts';
 
 const goodIssue = '## Goal\n\nMake X.\n\n## Acceptance criteria\n\n- [ ] It works.\n';
-const rows =
-  '| What changed | Why | Who |\n|---|---|---|\n| **Review** | review: no findings | Agent |';
+const rows = '| What changed | Why | Who |\n|---|---|---|\n| **Review** | review: no findings | Agent |';
 const plan = (over: { revisions?: string; omit?: string; title?: string; status?: string } = {}) =>
   [
     over.title ?? '# Plan (current)',
@@ -43,9 +42,7 @@ describe('planProblems', () => {
     expect(planProblems(plan() + '\n## Later\n| a | b |')).toEqual([]);
   });
   it('names each missing heading, and the title and status', () => {
-    expect(planProblems(plan({ omit: 'Decided' }))).toEqual([
-      'Step 7 · Plan comment: add the "## Decided" section.',
-    ]);
+    expect(planProblems(plan({ omit: 'Decided' }))).toEqual(['Step 7 · Plan comment: add the "## Decided" section.']);
     expect(planProblems(plan({ title: '# Plan' }))).toEqual([
       'Step 7 · Plan comment: it must be titled "# Plan (current)".',
     ]);
@@ -75,9 +72,7 @@ describe('planProblems', () => {
     const only = '## Revisions\n| a | b |\n|---|---|\n| review | x |';
     expect(planProblems(only).filter((p) => p.includes('"## Revisions" section'))).toEqual([]);
     const empty = '## Revisions\n## Later\n| a | b |\n|---|---|\n| review | x |';
-    expect(planProblems(empty).filter((p) => p.includes('Revisions needs its rows'))).toHaveLength(
-      1,
-    );
+    expect(planProblems(empty).filter((p) => p.includes('Revisions needs its rows'))).toHaveLength(1);
   });
   it('reads rows without a closing pipe, and only table lines', () => {
     const head = '| a | b\n|---|---\n';

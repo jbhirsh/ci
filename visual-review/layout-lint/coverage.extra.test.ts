@@ -30,26 +30,22 @@ afterEach(() => {
 
 describe('stringsOf: what counts as a literal', () => {
   it('keeps text of four characters with three letters in a row, trimmed', () => {
-    expect(
-      sorted(stringsOf(`a = "abc"; b = "ab12"; c = "abcd"; d = "  wxyz  "; e = "a b c d"`)),
-    ).toEqual(['abcd', 'wxyz']);
+    expect(sorted(stringsOf(`a = "abc"; b = "ab12"; c = "abcd"; d = "  wxyz  "; e = "a b c d"`))).toEqual([
+      'abcd',
+      'wxyz',
+    ]);
   });
   it('reads escapes in strings and templates, and a string cut off by a new line', () => {
     expect(
-      sorted(
-        stringsOf(
-          'a = "he\\"llo wor"; b = `ab\\`cd efgh`; c = "unfinished words\nd = "next words"',
-        ),
-      ),
+      sorted(stringsOf('a = "he\\"llo wor"; b = `ab\\`cd efgh`; c = "unfinished words\nd = "next words"')),
     ).toEqual(['ab`cd efgh', 'he"llo wor', 'next words', 'unfinished words']);
   });
   it('skips line and block comments, one that never ends too, and reads on after one', () => {
-    expect(
-      sorted(stringsOf('// "hidden words"\n"shown one" /* "hidden two" */ "shown two"')),
-    ).toEqual(['shown one', 'shown two']);
-    expect(sorted(stringsOf('"before it" /* "never closed words" "more words"'))).toEqual([
-      'before it',
+    expect(sorted(stringsOf('// "hidden words"\n"shown one" /* "hidden two" */ "shown two"'))).toEqual([
+      'shown one',
+      'shown two',
     ]);
+    expect(sorted(stringsOf('"before it" /* "never closed words" "more words"'))).toEqual(['before it']);
     expect(sorted(stringsOf('/* "hidden" */"shown after"'))).toEqual(['shown after']);
     expect(sorted(stringsOf('"a one" // "b two"'))).toEqual(['a one']);
   });
@@ -63,28 +59,28 @@ describe('stringsOf: what counts as a literal', () => {
     expect(sorted(stringsOf(code))).toEqual(['four four', 'one one', 'three three', 'two two']);
   });
   it('reads a slash after a name or a bracket as a division', () => {
-    expect(
-      sorted(stringsOf('a / "after name" / b; (c) / "after paren" / d; e[1] / "after index"')),
-    ).toEqual(['after index', 'after name', 'after paren']);
+    expect(sorted(stringsOf('a / "after name" / b; (c) / "after paren" / d; e[1] / "after index"'))).toEqual([
+      'after index',
+      'after name',
+      'after paren',
+    ]);
   });
   it('reads a regular expression cut off by a new line, and goes on', () => {
     expect(sorted(stringsOf('x = /unfinished\n"shown here"'))).toEqual(['shown here']);
   });
   it('follows holes, braces inside a hole, and a stray closing brace', () => {
-    expect(
-      sorted(stringsOf('`top text ${ {a: "in obj"} } bottom text ${`nested text`} tail text`')),
-    ).toEqual(['bottom text', 'in obj', 'nested text', 'tail text', 'top text']);
-    expect(sorted(stringsOf('} "stray words" `after tick` x'))).toEqual([
-      'after tick',
-      'stray words',
+    expect(sorted(stringsOf('`top text ${ {a: "in obj"} } bottom text ${`nested text`} tail text`'))).toEqual([
+      'bottom text',
+      'in obj',
+      'nested text',
+      'tail text',
+      'top text',
     ]);
+    expect(sorted(stringsOf('} "stray words" `after tick` x'))).toEqual(['after tick', 'stray words']);
     expect(sorted(stringsOf('{ { } } "plain words"'))).toEqual(['plain words']);
   });
   it('reads a dollar that opens no hole as text', () => {
-    expect(sorted(stringsOf('`cost $5 each` `plain $ words`'))).toEqual([
-      'cost $5 each',
-      'plain $ words',
-    ]);
+    expect(sorted(stringsOf('`cost $5 each` `plain $ words`'))).toEqual(['cost $5 each', 'plain $ words']);
     expect(sorted(stringsOf('`a ${x}${y} done here`'))).toEqual(['done here']);
   });
 });
@@ -100,9 +96,7 @@ describe('holdsNewLiteral', () => {
 describe('newEntries', () => {
   it('keeps the first of two of a role, and a control over text whichever comes first', () => {
     expect(newEntries([e('text', 'Time'), e('text', 'time')], [])).toEqual([e('text', 'Time')]);
-    expect(newEntries([e('button', 'Time'), e('button', 'time')], [])).toEqual([
-      e('button', 'Time'),
-    ]);
+    expect(newEntries([e('button', 'Time'), e('button', 'time')], [])).toEqual([e('button', 'Time')]);
     expect(newEntries([e('button', 'Time'), e('text', 'time')], [])).toEqual([e('button', 'Time')]);
     expect(newEntries([e('text', 'Time'), e('button', 'time')], [])).toEqual([e('button', 'time')]);
     expect(newEntries([e('text', '...'), e('text', '')], [])).toEqual([]);
@@ -124,16 +118,7 @@ describe('checkAcknowledged', () => {
       a: 'abc',
       b: 'no screen',
     });
-    for (const bad of [
-      null,
-      'text',
-      0,
-      [],
-      { a: 5 },
-      { a: 'ab' },
-      { a: 'abc', b: 'ab' },
-      { a: 'abc', b: 7 },
-    ])
+    for (const bad of [null, 'text', 0, [], { a: 5 }, { a: 'ab' }, { a: 'abc', b: 'ab' }, { a: 'abc', b: 7 }])
       expect(() => checkAcknowledged('f', bad)).toThrow('"coverageNotShown"');
   });
 });
@@ -259,8 +244,7 @@ describe('checkCoverage, reading and comparing', () => {
         close: async () => undefined,
       } as never;
     };
-  const manifest = (states: object[]) =>
-    ({ out: tmp(), states }) as unknown as Parameters<typeof checkCoverage>[0];
+  const manifest = (states: object[]) => ({ out: tmp(), states }) as unknown as Parameters<typeof checkCoverage>[0];
 
   it('reads each page once, with the steps main is given, the steps of the state, none, and the lenient ones', async () => {
     serve({});
@@ -360,25 +344,18 @@ describe('runCoverage', () => {
       out: tmp(),
       states: [{ name: 'a', url: 'http://b/', main: 'http://m/', notChecked: 'why' }],
     } as unknown as Parameters<typeof runCoverage>[0];
-    expect(
-      await runCoverage(m, {}, open({ 'http://b/': [e('button', 'One'), e('button', 'Two')] })),
-    ).toBe(1);
+    expect(await runCoverage(m, {}, open({ 'http://b/': [e('button', 'One'), e('button', 'Two')] }))).toBe(1);
     expect(log.mock.calls[0][0]).toMatch(/^coverage\n {2}coverage: "One" .*\n {2}coverage: "Two" /);
     expect(coverageFailures(m.out)).toHaveLength(2);
     expect(await runCoverage(m, {}, open({}))).toBe(0);
-    expect(log.mock.calls[1][0]).toBe(
-      'coverage: every new name in the build is shown by a state (0 read)',
-    );
+    expect(log.mock.calls[1][0]).toBe('coverage: every new name in the build is shown by a state (0 read)');
     expect(coverageFailures(m.out)).toEqual([]);
   });
 });
 
 describe('stringsOf: more edges', () => {
   it('reads a brace in a template as text, and a star as no comment', () => {
-    expect(sorted(stringsOf('`ab{cd efgh` x = a*b; y = "after star"'))).toEqual([
-      'ab{cd efgh',
-      'after star',
-    ]);
+    expect(sorted(stringsOf('`ab{cd efgh` x = a*b; y = "after star"'))).toEqual(['ab{cd efgh', 'after star']);
   });
   it('ends a comment at the first star-slash after its opening, and not before', () => {
     expect(sorted(stringsOf('/*/ "hidden words" */ "shown here"'))).toEqual(['shown here']);
@@ -406,8 +383,7 @@ describe('checkAcknowledged: more', () => {
 });
 
 describe('checkCoverage: the page it opens', () => {
-  const manifest = (states: object[]) =>
-    ({ out: tmp(), states }) as unknown as Parameters<typeof checkCoverage>[0];
+  const manifest = (states: object[]) => ({ out: tmp(), states }) as unknown as Parameters<typeof checkCoverage>[0];
   it('opens each page at the size of the state, dark, and closes the browser', async () => {
     serve({});
     const seen: unknown[] = [];

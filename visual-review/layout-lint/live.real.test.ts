@@ -103,18 +103,12 @@ describe.skipIf(!hasBrowser)('liveStress, in a real browser', () => {
     const stress = await liveStress(p);
     // the long name was put in place of the typed one, and taken back off
     const named = stress.find((s) => s.condition === 'a long name')!;
-    expect(named.build.items.some((i) => i.label.includes('Wolfeschlegelsteinhausenberger'))).toBe(
-      true,
-    );
+    expect(named.build.items.some((i) => i.label.includes('Wolfeschlegelsteinhausenberger'))).toBe(true);
     expect(stress.find((s) => s.condition === 'a 320px screen')!.build.width).toBe(320);
     expect(await p.evaluate(() => document.documentElement.outerHTML)).toBe(before);
     expect(p.viewportSize()).toEqual({ width: 402, height: 600 });
     // the very nodes are back, not copies of them
-    expect(
-      await p.evaluate(
-        () => document.getElementById('b') === (window as unknown as { b: unknown }).b,
-      ),
-    ).toBe(true);
+    expect(await p.evaluate(() => document.getElementById('b') === (window as unknown as { b: unknown }).b)).toBe(true);
     expect(await p.evaluate(() => document.getElementById('__lint-calm'))).toBeNull();
     await p.close();
   });
@@ -159,9 +153,10 @@ describe.skipIf(!hasBrowser)('liveStress, in a real browser', () => {
     // the page's own listener has seen the test's scroll; a fresh start
     await p.evaluate(() => (document.getElementById('tip')!.textContent = 'Open'));
     await liveStress(p);
-    expect(
-      await p.evaluate(() => [window.scrollY, document.getElementById('tip')!.textContent]),
-    ).toEqual([400, 'Open']);
+    expect(await p.evaluate(() => [window.scrollY, document.getElementById('tip')!.textContent])).toEqual([
+      400,
+      'Open',
+    ]);
     await p.close();
   });
 

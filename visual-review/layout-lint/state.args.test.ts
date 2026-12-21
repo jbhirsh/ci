@@ -24,12 +24,7 @@ const picture = (w: number, h: number, unique = true) => {
   for (let i = 0; i < data.length; i += 4) {
     const p = i / 4;
     // few colours when the picture goes through the blank check, which spreads its colour counts
-    data.set(
-      unique
-        ? [p & 255, (p >> 8) & 255, (p >> 16) & 255, 255]
-        : [(p % 5) * 40, (p % 3) * 80, 9, 255],
-      i,
-    );
+    data.set(unique ? [p & 255, (p >> 8) & 255, (p >> 16) & 255, 255] : [(p % 5) * 40, (p % 3) * 80, 9, 255], i);
   }
   return PIXELS.write({ width: w * 4, height: h * 4, data });
 };
@@ -82,15 +77,11 @@ describe('fitPng', () => {
 
 describe('lintState', () => {
   it('takes a state name of letters, digits, - and _ only', async () => {
-    await expect(
-      lintState({ name: 'ok!', out: dir(), url: 'b' }, recorder(() => flat()).grab),
-    ).rejects.toThrow('a state name is');
-    await expect(
-      lintState({ name: 'a b', out: dir(), url: 'b' }, recorder(() => flat()).grab),
-    ).rejects.toThrow();
-    await expect(
-      lintState({ name: 'a-b_9', out: dir(), url: 'b' }, recorder(() => flat()).grab),
-    ).resolves.toBeTruthy();
+    await expect(lintState({ name: 'ok!', out: dir(), url: 'b' }, recorder(() => flat()).grab)).rejects.toThrow(
+      'a state name is',
+    );
+    await expect(lintState({ name: 'a b', out: dir(), url: 'b' }, recorder(() => flat()).grab)).rejects.toThrow();
+    await expect(lintState({ name: 'a-b_9', out: dir(), url: 'b' }, recorder(() => flat()).grab)).resolves.toBeTruthy();
   });
 
   it('hands the capture its arguments: build, mock and main each as asked', async () => {
@@ -195,15 +186,10 @@ describe('lintState', () => {
 
   it('names an empty main', async () => {
     const r = recorder((u) =>
-      u === 'http://k/'
-        ? { screen: { width: 402, height: 300, items: [] }, png: Buffer.from('x') }
-        : flat(),
+      u === 'http://k/' ? { screen: { width: 402, height: 300, items: [] }, png: Buffer.from('x') } : flat(),
     );
     await expect(
-      lintState(
-        { name: 's', out: dir(), url: 'http://b/', mock: 'http://m/', main: 'http://k/' },
-        r.grab,
-      ),
+      lintState({ name: 's', out: dir(), url: 'http://b/', mock: 'http://m/', main: 'http://k/' }, r.grab),
     ).rejects.toThrow('nothing was measured in main');
   });
 
@@ -235,12 +221,7 @@ describe('lintState', () => {
         [60, 80],
         [60, 80],
       ]);
-      expect([
-        a.res.build.width,
-        a.res.build.height,
-        a.res.mock!.width,
-        a.res.mock!.height,
-      ]).toEqual([60, 80, 60, 80]);
+      expect([a.res.build.width, a.res.build.height, a.res.mock!.width, a.res.mock!.height]).toEqual([60, 80, 60, 80]);
       expect([a.res.main!.width, a.res.main!.height]).toEqual([60, 80]);
       const b = await run([60, 90], [100, 80]);
       expect([b.build, b.mock]).toEqual([
@@ -286,10 +267,7 @@ describe('lintState', () => {
         shown: u === 'http://m/' ? shownMock : undefined,
         screen: { width: u === 'http://m/' ? 100 : 60, height: 80, items: [item()] },
       }));
-      await lintState(
-        { name: 's', out, url: 'http://b/', mock: 'http://m/', scope: '#x' },
-        r2.grab,
-      );
+      await lintState({ name: 's', out, url: 'http://b/', mock: 'http://m/', scope: '#x' }, r2.grab);
       const mock = PIXELS.read(readFileSync(path.join(out, 's-lint-mock.png')));
       expect(mock.width).toBe(240);
     });
@@ -347,10 +325,7 @@ describe('lintState under the harder conditions', () => {
       if (a[9] !== undefined) calls.push(a);
       return flat();
     }) as unknown as typeof capture;
-    await lintState(
-      { name: 's', out: dir(), url: 'http://b/', mock: 'http://m/', scope: '.build' },
-      grab,
-    );
+    await lintState({ name: 's', out: dir(), url: 'http://b/', mock: 'http://m/', scope: '.build' }, grab);
     // no steps given: an empty list, not nothing; the mock falls back to the build's scope
     expect(calls.every((a) => Array.isArray(a[1]) && (a[1] as unknown[]).length === 0)).toBe(true);
     expect(calls.every((a) => a[6] === false && a[8] === false)).toBe(true);

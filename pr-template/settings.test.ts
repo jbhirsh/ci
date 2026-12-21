@@ -25,10 +25,7 @@ function home(linked: boolean) {
   const dir = mkdtempSync(path.join(tmpdir(), 'home-'));
   mkdirSync(path.join(dir, '.claude', 'rules'), { recursive: true });
   if (linked) {
-    symlinkSync(
-      path.join(CI_ROOT, 'claude-rules', 'CLAUDE.md'),
-      path.join(dir, '.claude', 'rules', 'jbhirsh-ci.md'),
-    );
+    symlinkSync(path.join(CI_ROOT, 'claude-rules', 'CLAUDE.md'), path.join(dir, '.claude', 'rules', 'jbhirsh-ci.md'));
   }
   return dir;
 }
@@ -36,8 +33,7 @@ function home(linked: boolean) {
 /** A checkout of o/r on branch `feature`. */
 function checkout() {
   const dir = mkdtempSync(path.join(tmpdir(), 'checkout-'));
-  const git = (...args: string[]) =>
-    spawnSync('git', args, { cwd: dir, env: { PATH: process.env.PATH ?? '' } });
+  const git = (...args: string[]) => spawnSync('git', args, { cwd: dir, env: { PATH: process.env.PATH ?? '' } });
   git('init', '-q', '-b', 'feature');
   git('remote', 'add', 'origin', 'https://github.com/o/r.git');
   git('-c', 'user.name=D', '-c', 'user.email=d@e.f', 'commit', '-q', '--allow-empty', '-m', 'x');
@@ -101,10 +97,7 @@ describe('the hook settings', () => {
     writeFileSync(path.join(empty, 'claude-rules', 'CLAUDE.md'), '');
     const bare = mkdtempSync(path.join(tmpdir(), 'home-'));
     mkdirSync(path.join(bare, '.claude', 'rules'), { recursive: true });
-    symlinkSync(
-      path.join(empty, 'claude-rules', 'CLAUDE.md'),
-      path.join(bare, '.claude', 'rules', 'jbhirsh-ci.md'),
-    );
+    symlinkSync(path.join(empty, 'claude-rules', 'CLAUDE.md'), path.join(bare, '.claude', 'rules', 'jbhirsh-ci.md'));
     const noHook = spawnSync('bash', ['-c', artifactEntry.hooks[0].command], {
       input,
       encoding: 'utf8',

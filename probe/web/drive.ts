@@ -81,14 +81,7 @@
 
 import { timingRows } from '../results.ts';
 import { hasEntry, parseServerTiming } from '../server-timing.ts';
-import {
-  addedHeaders,
-  findListed,
-  isListed,
-  operationOf,
-  readsByMethod,
-  sameOrigin,
-} from '../match.ts';
+import { addedHeaders, findListed, isListed, operationOf, readsByMethod, sameOrigin } from '../match.ts';
 
 import type { Seen } from '../match.ts';
 import type { Measurement, Start } from '../results.ts';
@@ -174,13 +167,7 @@ const count = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' :
  * Loads every listed page, 1 + repeats times each, and measures its listed
  * requests.
  */
-export async function drive({
-  browser,
-  settings,
-  target,
-  environment,
-  secret,
-}: DriveOptions): Promise<Outcome> {
+export async function drive({ browser, settings, target, environment, secret }: DriveOptions): Promise<Outcome> {
   const measurements: Measurement[] = [];
   const problems = new Set<string>();
   const coldBy = new Set<string>();
@@ -195,8 +182,7 @@ export async function drive({
   const unlisted = environment === 'preview' ? 'not a read or preview-safe' : 'not a read';
 
   /** The name a request goes by: its listed name, or how it reads. */
-  const nameOf = (seen: Seen): string =>
-    findListed(settings.requests, seen, target)?.name ?? describe(seen, target);
+  const nameOf = (seen: Seen): string => findListed(settings.requests, seen, target)?.name ?? describe(seen, target);
 
   /** Notes whether a response on the deployment carried the cold flag. */
   async function noteCold(response: Response): Promise<void> {
@@ -280,9 +266,7 @@ export async function drive({
       setsCookieHere = setsBypassCookie(response, target);
       await response.dispose();
     } catch (error) {
-      problems.add(
-        `the bypass cookie's request failed: ${error instanceof Error ? error.message : error}`,
-      );
+      problems.add(`the bypass cookie's request failed: ${error instanceof Error ? error.message : error}`);
       return false;
     }
     if (status >= 200 && status <= 299) return true;
@@ -309,10 +293,7 @@ export async function drive({
     const pending: Promise<void>[] = [];
     // With coldFirst, on the first page's first load: the named request,
     // the requests held until its wait ends, and that end.
-    const named =
-      first && page === settings.pages[0]
-        ? (requests.get(settings.coldFirst as string) ?? null)
-        : null;
+    const named = first && page === settings.pages[0] ? (requests.get(settings.coldFirst as string) ?? null) : null;
     const holding = new Set<Request>();
     // Whether the named request's wait has ended: from then on, nothing is
     // held (a request sent after it answered is measured as usual).
@@ -335,9 +316,7 @@ export async function drive({
         if (!readsByMethod(seen.method)) {
           const sent =
             findListed(settings.reads, seen, target) ??
-            (environment === 'preview'
-              ? findListed(settings.previewSafe, seen, target)
-              : undefined);
+            (environment === 'preview' ? findListed(settings.previewSafe, seen, target) : undefined);
           if (!sent) {
             const key = describe(seen, target);
             notSent.set(key, (notSent.get(key) ?? 0) + 1);
@@ -401,29 +380,21 @@ export async function drive({
       try {
         await tab.goto(url.href, { waitUntil: 'load', timeout: limit });
       } catch (error) {
-        problems.add(
-          `${page.path}: didn't load: ${error instanceof Error ? error.message : error}`,
-        );
+        problems.add(`${page.path}: didn't load: ${error instanceof Error ? error.message : error}`);
         return;
       }
       for (const { spec, response, error } of await Promise.all(waits)) {
         if (response && wasHeld(response.request())) continue;
         if (response && spec === named) {
           const headers = await response.allHeaders();
-          coldFirstWarm = !hasEntry(
-            parseServerTiming(headers['server-timing'] ?? ''),
-            settings.cold,
-          );
+          coldFirstWarm = !hasEntry(parseServerTiming(headers['server-timing'] ?? ''), settings.cold);
         }
         if (response) await measure(spec, response, first);
         else if (error instanceof Error && error.message.startsWith(`${spec.name}: failed: `)) {
           problems.add(error.message);
-        } else if ([...holding].some((request) => isListed(spec, seenOf(request), target)))
-          continue;
+        } else if ([...holding].some((request) => isListed(spec, seenOf(request), target))) continue;
         else if (!(error instanceof Error && error.message.startsWith(`${spec.name}: aborted`))) {
-          problems.add(
-            `${spec.name}: ${page.path} never made this request within ${settings.timeout}s`,
-          );
+          problems.add(`${spec.name}: ${page.path} never made this request within ${settings.timeout}s`);
         }
       }
       await Promise.all(pending);
@@ -446,12 +417,9 @@ export async function drive({
   ];
   if (coldFirstWarm) notes.push(`${settings.coldFirst} carried no cold flag on the first load`);
   if (held > 0) notes.push(`${held} held until ${settings.coldFirst}'s wait ended, left out`);
-  for (const [key, n] of notSent)
-    notes.push(`${count(n, 'request')} not sent: ${key}, ${unlisted}`);
+  for (const [key, n] of notSent) notes.push(`${count(n, 'request')} not sent: ${key}, ${unlisted}`);
   if (cached > 0) {
-    notes.push(
-      `${count(cached, 'cached response')} left out (Age above 0, or x-vercel-cache: HIT)`,
-    );
+    notes.push(`${count(cached, 'cached response')} left out (Age above 0, or x-vercel-cache: HIT)`);
   }
   if (untimed > 0) notes.push(`${count(untimed, 'response')} without the browser's own timing`);
   if (leftOut > 0) {

@@ -39,16 +39,12 @@ describe.skipIf(!hasBrowser)('the frozen copy, in a real browser', () => {
     expect(html).toContain('data-lint-scroll="0 800"');
     expect(html).toContain('data-lint-scroll="0 250"');
     // the test's page is left without the marks
-    expect(await page.evaluate(() => document.querySelectorAll('[data-lint-scroll]').length)).toBe(
-      0,
-    );
+    expect(await page.evaluate(() => document.querySelectorAll('[data-lint-scroll]').length)).toBe(0);
     const copy = await browser.newPage({ viewport: { width: 402, height: 600 } });
     await copy.setContent(html);
     expect(await copy.evaluate(() => window.scrollY)).toBe(0);
     await copy.evaluate(RESCROLLED);
-    expect(
-      await copy.evaluate(() => [window.scrollY, document.getElementById('box')!.scrollTop]),
-    ).toEqual([800, 250]);
+    expect(await copy.evaluate(() => [window.scrollY, document.getElementById('box')!.scrollTop])).toEqual([800, 250]);
     await page.close();
     await copy.close();
   });

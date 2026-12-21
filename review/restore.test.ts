@@ -1,12 +1,4 @@
-import {
-  existsSync,
-  lstatSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -41,13 +33,7 @@ describe('isClaudeFile', () => {
     ]) {
       expect(isClaudeFile(f)).toBe(true);
     }
-    for (const f of [
-      'README.md',
-      'claude.md.bak',
-      'docs/CLAUDE.md.txt',
-      '.claudeignore',
-      'x/claude/y',
-    ]) {
+    for (const f of ['README.md', 'claude.md.bak', 'docs/CLAUDE.md.txt', '.claudeignore', 'x/claude/y']) {
       expect(isClaudeFile(f)).toBe(false);
     }
   });
@@ -186,15 +172,11 @@ describe('the command line', () => {
     const env = { PATH: process.env.PATH, APP_ROOT: root };
     expect(await runAsScript(script, [], { ...env, BASE_REF: 'dev' })).toBe(0);
     expect(read(root, 'CLAUDE.md')).toBe('dev rules');
-    expect(log.mock.calls).toEqual([
-      ["Claude's files from the base: 2 restored, 1 the PR added removed."],
-    ]);
+    expect(log.mock.calls).toEqual([["Claude's files from the base: 2 restored, 1 the PR added removed."]]);
     log.mockClear();
     expect(await runAsScript(script, [], { ...env, BASE_REF: '' })).toBe(0);
     expect(read(root, 'CLAUDE.md')).toBe('main rules');
-    expect(log.mock.calls).toEqual([
-      ["Claude's files from the base: 1 restored, 2 the PR added removed."],
-    ]);
+    expect(log.mock.calls).toEqual([["Claude's files from the base: 1 restored, 2 the PR added removed."]]);
   });
 
   it('runs no command line when imported', async () => {

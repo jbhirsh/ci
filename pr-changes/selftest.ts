@@ -53,15 +53,12 @@ function revisionsSelftest(template: string): string {
   if (!revisions(io, { repo: 'owner/app', before: opened })) {
     throw new Error(`${TEMPLATE}: the Revisions table was not written for a pushed head`);
   }
-  const problems = (sha: string, text = body) =>
-    bodyProblems(text, sha).filter((p) => /Revisions/.test(p));
+  const problems = (sha: string, text = body) => bodyProblems(text, sha).filter((p) => /Revisions/.test(p));
   // The new revision's row is the author's (ci#140): the check asks for it, and only for it, until
   // it is filled.
   const fresh = problems(head);
   const filled = problems(head, body.replace('|  |  |', '| A change | Its reason |'));
-  const asks =
-    fresh.length === 1 &&
-    fresh[0].startsWith(`fill Revisions' current revision, \`${head.slice(0, 7)}\``);
+  const asks = fresh.length === 1 && fresh[0].startsWith(`fill Revisions' current revision, \`${head.slice(0, 7)}\``);
   if (!asks || filled.length > 0) {
     throw new Error(
       `${TEMPLATE}: the check should ask only for the new revision's row, then accept the table for its own head once filled; it says ${JSON.stringify(fresh)}, and filled ${JSON.stringify(filled)}`,
@@ -97,14 +94,9 @@ export function selftest(root: string): string[] {
     throw new Error(`${TEMPLATE}: without a token the counts must be plain text`);
   }
   const again = fill(body, commits, { repo: 'owner/app', number: 1 });
-  if (again.body !== body)
-    throw new Error(`${TEMPLATE}: filling the slots twice changed the description`);
-  if (placed(body).length !== slots.length)
-    throw new Error(`${TEMPLATE}: a filled slot is no longer a clean pair`);
-  return [
-    `pr-changes: ${TEMPLATE} places ${slots.length} change slot(s) and they fill.`,
-    revisionsSelftest(template),
-  ];
+  if (again.body !== body) throw new Error(`${TEMPLATE}: filling the slots twice changed the description`);
+  if (placed(body).length !== slots.length) throw new Error(`${TEMPLATE}: a filled slot is no longer a clean pair`);
+  return [`pr-changes: ${TEMPLATE} places ${slots.length} change slot(s) and they fill.`, revisionsSelftest(template)];
 }
 
 /**

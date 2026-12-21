@@ -192,8 +192,7 @@ export const UNREAD = '(its commits could not be read just now)';
 /** What a row adds when none of its commits is on the PR any more. */
 export const NO_LONGER = '(none of its commits is on the PR now)';
 /** What row 1 says when a force-push replaced the head the PR opened at. */
-export const FIRST_KNOWN =
-  "the first head GitHub's record of the PR names (earlier heads were replaced)";
+export const FIRST_KNOWN = "the first head GitHub's record of the PR names (earlier heads were replaced)";
 
 /** one event of a PR's timeline: only `event` and `commit_id` are read */
 export type TimelineEvent = Record<string, unknown>;
@@ -313,8 +312,7 @@ export const inert = (text: string) =>
     .replace(/--!?>/g, (m) => m.slice(0, -1) + '&gt;');
 
 /** A tag that would end a revision's block, a cell or the table, or open one. */
-const STRUCTURAL =
-  /<(?=\/?(?:table|thead|tbody|tfoot|tr|td|th|colgroup|col|caption|details|summary)\b)/gi;
+const STRUCTURAL = /<(?=\/?(?:table|thead|tbody|tfoot|tr|td|th|colgroup|col|caption|details|summary)\b)/gi;
 
 /**
  * One line of text as it is kept: on one line (U+2028 and U+2029 break a line for the check's
@@ -333,15 +331,10 @@ const lineText = (text: string) =>
  */
 const defusedRow = (line: string) =>
   line
-    .replace(
-      /^(\|?[ \t]*(?:\*\*)?(?:👉 )?\[`[0-9a-f]{7}`\]\([^)]*\)(?:\*\*)?\s*)\(current\)/,
-      '$1(current\u200b)',
-    )
+    .replace(/^(\|?[ \t]*(?:\*\*)?(?:👉 )?\[`[0-9a-f]{7}`\]\([^)]*\)(?:\*\*)?\s*)\(current\)/, '$1(current\u200b)')
     // The old four-column table's current row: `(current)` in its first cell, a head link in the next.
     .replace(/^(\|[^|\n[]*)(\|[ \t]*\[`[0-9a-f]{7}`\])/, (match, first, second) =>
-      /\(current\)/.test(first)
-        ? `${first.replace(/\(current\)/g, '(current\u200b)')}${second}`
-        : match,
+      /\(current\)/.test(first) ? `${first.replace(/\(current\)/g, '(current\u200b)')}${second}` : match,
     );
 
 /**
@@ -419,9 +412,7 @@ function fromOld(
     } else keep.push(line);
   }
   const rows =
-    keep.length === 0 && why === ''
-      ? []
-      : [`| ${keep.map(cellEscape).join('<br>') || '—'} | ${cellEscape(why)} |`];
+    keep.length === 0 && why === '' ? [] : [`| ${keep.map(cellEscape).join('<br>') || '—'} | ${cellEscape(why)} |`];
   return { prev, note: notes.join(' '), rows: rows.map((r) => twoCells(defusedRow(r))) };
 }
 
@@ -466,9 +457,7 @@ export type Summary = {
  */
 export function summaryReader(where: string): (label: string) => Summary | null {
   const html = htmlLink(where);
-  const leads = [htmlLeadBold(html), htmlLeadPlain(html)].map(
-    (lead) => new RegExp(String.raw`^<summary>\s*${lead}`),
-  );
+  const leads = [htmlLeadBold(html), htmlLeadPlain(html)].map((lead) => new RegExp(String.raw`^<summary>\s*${lead}`));
   const current = /\s*\(current\)/y;
   const compare = new RegExp(
     String.raw`\s*·\s*<a href="https://github\.com/${where}/compare/([0-9a-f]{40})\.\.\.([0-9a-f]{40})">compare <code>[0-9a-f]{7}…[0-9a-f]{7}</code></a>`,
@@ -561,11 +550,7 @@ export function parseTable(inner: string, repo: string): Table {
         current: lead[3] !== undefined,
         sha: lead[2],
         typed: [],
-        ...fromOld(
-          markdownLines(lead[4] ?? '', asBold !== null),
-          lineText(c.slice(1).join(' | ')),
-          lead[2],
-        ),
+        ...fromOld(markdownLines(lead[4] ?? '', asBold !== null), lineText(c.slice(1).join(' | ')), lead[2]),
       };
     }
     if (c.length >= 4) {
@@ -589,10 +574,7 @@ export function parseTable(inner: string, repo: string): Table {
   // What the tool writes again, and so never keeps: the heading, an old Markdown table's header and
   // rule, and a table's empty row.
   const isFrame = (line: string) =>
-    line === HEADING ||
-    OLD_FRAME_LINE.test(line) ||
-    TABLE_RULE_LINE.test(line) ||
-    TABLE_EMPTY_LINE.test(line);
+    line === HEADING || OLD_FRAME_LINE.test(line) || TABLE_RULE_LINE.test(line) || TABLE_EMPTY_LINE.test(line);
   const keepLine = (line: string) =>
     rest.push(
       inert(line.replace(/[\u2028\u2029]/g, ' '))
@@ -627,10 +609,7 @@ export function parseTable(inner: string, repo: string): Table {
       let end = i;
       while (
         end + 1 < lines.length &&
-        !(
-          lines[end].trim().toLowerCase() === '</details>' ||
-          (end === i && /<\/details>\s*$/i.test(lines[end]))
-        ) &&
+        !(lines[end].trim().toLowerCase() === '</details>' || (end === i && /<\/details>\s*$/i.test(lines[end]))) &&
         !/^\s*<details\b/i.test(lines[end + 1])
       ) {
         end++;
@@ -653,12 +632,7 @@ export function parseTable(inner: string, repo: string): Table {
         };
         for (const l of block.slice(at + 1)) {
           const t = l.trim().toLowerCase() === '</details>' ? '' : l.trim();
-          if (
-            t === '' ||
-            TABLE_HEAD_LINE.test(t) ||
-            TABLE_RULE_LINE.test(t) ||
-            TABLE_EMPTY_LINE.test(t)
-          ) {
+          if (t === '' || TABLE_HEAD_LINE.test(t) || TABLE_RULE_LINE.test(t) || TABLE_EMPTY_LINE.test(t)) {
             continue;
           }
           (t.startsWith('|') ? row.rows : row.typed).push(
@@ -740,9 +714,7 @@ export function parseTable(inner: string, repo: string): Table {
 export function previousHead(rows: readonly Row[]): string | null {
   const current = rows.find((r) => r.current);
   if (current) return current.sha;
-  return (
-    rows.reduce((best: Row | null, r) => (!best || r.rev > best.rev ? r : best), null)?.sha ?? null
-  );
+  return rows.reduce((best: Row | null, r) => (!best || r.rev > best.rev ? r : best), null)?.sha ?? null;
 }
 
 /**
@@ -797,10 +769,7 @@ export function renderTable(
     ...(heading ? [HEADING, ''] : []),
     ...sorted.flatMap((r, i) => [...(i > 0 ? [''] : []), ...revisionBlock(r, repo)]),
     ...(omitted > 0
-      ? [
-          '',
-          `_${omitted} earlier revision${omitted === 1 ? '' : 's'} left out to stay under GitHub's limit._`,
-        ]
+      ? ['', `_${omitted} earlier revision${omitted === 1 ? '' : 's'} left out to stay under GitHub's limit._`]
       : []),
     ...(capped > 0
       ? [

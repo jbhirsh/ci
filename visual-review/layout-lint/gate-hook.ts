@@ -35,10 +35,7 @@ export type Verdict = { code: number; message: string; log?: string };
  * replaced text). The Artifact tool of the Claude apps takes `file_path`; the artifacts
  * server's `publish_files` names its pages in `files`.
  */
-function publishedPage(
-  tool = '',
-  t: Record<string, unknown> = {},
-): string | { content: string } | null {
+function publishedPage(tool = '', t: Record<string, unknown> = {}): string | { content: string } | null {
   if (tool === 'Artifact') {
     if ((t.action ?? 'publish') !== 'publish' || t.asset || typeof t.file_path !== 'string') {
       return null;
@@ -111,11 +108,7 @@ export function verdict(input: string): Verdict {
     );
   }
   if (!gate || gate.page !== page)
-    return block(
-      page,
-      'no gate.json beside it names this page',
-      'run the lint and make the page again',
-    );
+    return block(page, 'no gate.json beside it names this page', 'run the lint and make the page again');
   const stuck = problems(dir, gate, gate.kind);
   if (stuck.length) return block(page, 'its passes are not clean and current', stuck.join('; '));
   // the page was linted by the generator, and has not been edited since
@@ -144,9 +137,7 @@ function unmarked(hash: string): Verdict {
   if (seen?.clean) return { code: 0, message: '', log: `- allowed ${hash} (linted)` };
   return block(
     '',
-    seen
-      ? 'the page was linted and had findings'
-      : 'the page was never linted, or was edited since',
+    seen ? 'the page was linted and had findings' : 'the page was never linted, or was edited since',
     'run `node <ci clone>/visual-review/layout-lint/cli.ts check-page <the page file>`, fix what it prints, and publish that file unchanged with `publish_files`',
   );
 }

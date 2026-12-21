@@ -19,17 +19,11 @@ function pageOf(
     evaluate: async (f: string) => {
       seen.push(f);
       if (f.includes('lint-axe')) return [];
-      return f === 'document.documentElement.scrollHeight'
-        ? 900
-        : f === 'window.scrollY'
-          ? 0
-          : screen;
+      return f === 'document.documentElement.scrollHeight' ? 900 : f === 'window.scrollY' ? 0 : screen;
     },
-    screenshot: async (o: { clip: { x: number; y: number; width: number; height: number } }) =>
-      shot(o.clip),
+    screenshot: async (o: { clip: { x: number; y: number; width: number; height: number } }) => shot(o.clip),
   } as unknown as Page;
-  return async () =>
-    ({ newPage: async () => page, close: async () => undefined }) as unknown as Browser;
+  return async () => ({ newPage: async () => page, close: async () => undefined }) as unknown as Browser;
 }
 const white = (w: number, h: number) =>
   PIXELS.write({ width: w, height: h, data: new Uint8Array(w * h * 4).fill(255) });
@@ -78,9 +72,7 @@ describe('capture: a picture the ink cannot be read from', () => {
     const screen: Screen = {
       width: 40,
       height: 40,
-      items: [
-        { id: 'a', label: 'a', kind: 'icon', box: box(4, 4, 10, 10), drawsInk: true } as Item,
-      ],
+      items: [{ id: 'a', label: 'a', kind: 'icon', box: box(4, 4, 10, 10), drawsInk: true } as Item],
     };
     // a real header (so its height reads) and no pixels behind it
     const head = white(40 * SCALE, 40 * SCALE).subarray(0, 40);
@@ -105,16 +97,13 @@ describe('capture: ink read from a band away from the left edge', () => {
       for (let y = 22; y < 26; y++)
         for (let x = 41; x < 45; x++)
           for (let r = y * SCALE; r < (y + 1) * SCALE; r++)
-            for (let c = x * SCALE; c < (x + 1) * SCALE; c++)
-              data.set([0, 0, 0, 255], (r * W * SCALE + c) * 4);
+            for (let c = x * SCALE; c < (x + 1) * SCALE; c++) data.set([0, 0, 0, 255], (r * W * SCALE + c) * 4);
       return PIXELS.read(PIXELS.write({ width: W * SCALE, height: H * SCALE, data }));
     })();
     const screen: Screen = {
       width: W,
       height: H,
-      items: [
-        { id: 'a', label: 'a', kind: 'icon', box: box(40, 20, 6, 6), drawsInk: true } as Item,
-      ],
+      items: [{ id: 'a', label: 'a', kind: 'icon', box: box(40, 20, 6, 6), drawsInk: true } as Item],
     };
     const shot = (c: { x: number; y: number; width: number; height: number }) => {
       const w = c.width * SCALE;
@@ -140,19 +129,13 @@ describe('cropScreen: a region that is mostly outside the picture', () => {
   const crop = { x: 0, y: 0, w: 400, h: 400, sx: 0, sy: 0 };
   const items: Item[] = [];
   const featuresOf = (region: Box) =>
-    cropScreen(
-      { width: 400, height: 400, items, features: [{ name: 'f', box: region }] },
-      crop,
-      400,
-    ).features;
+    cropScreen({ width: 400, height: 400, items, features: [{ name: 'f', box: region }] }, crop, 400).features;
 
   it('keeps it from a third of it, and drops it under a third', () => {
     // 100 of 500 rows are inside: a fifth
     expect(featuresOf(box(100, 300, 200, 500))).toEqual([]);
     // 150 of 500 rows: three tenths exactly
-    expect(featuresOf(box(100, 250, 200, 500))).toEqual([
-      { name: 'f', box: box(100, 250, 200, 150) },
-    ]);
+    expect(featuresOf(box(100, 250, 200, 500))).toEqual([{ name: 'f', box: box(100, 250, 200, 150) }]);
   });
 
   it('drops one that is beside or below the picture, though it shares its other side', () => {

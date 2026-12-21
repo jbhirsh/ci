@@ -44,9 +44,7 @@ describe('svg', () => {
         ['−', '3', '7'].reduce((n, c) => n + GLYPHS[c].advance, 0);
       const width = Math.ceil(advance * k);
       const height = Math.ceil(RISE * k) + look.lift;
-      expect(svg(81, 37, look)).toContain(
-        `width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"`,
-      );
+      expect(svg(81, 37, look)).toContain(`width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"`);
     }
   });
 
@@ -199,9 +197,7 @@ describe('the index, read and written', () => {
       [sha('a'), `https://github.com/user-attachments/assets/${id(1)}`],
       [sha('c'), `https://github.com/user-attachments/assets/${id(3)}`],
     ]);
-    expect(indexText(links)).toBe(
-      `<!-- ${sha('a')}=${id(1)} ${sha('b')}=${id(2)} ${sha('c')}=${id(3)} -->`,
-    );
+    expect(indexText(links)).toBe(`<!-- ${sha('a')}=${id(1)} ${sha('b')}=${id(2)} ${sha('c')}=${id(3)} -->`);
   });
 
   it('reads the left mark only inside the index block', () => {
@@ -213,10 +209,7 @@ describe('the index, read and written', () => {
 
   it('reads an entry only with a whole link id, and only inside the index block', () => {
     const entry = `${sha('a')}=${id(1)}`;
-    expect(
-      readIndex(`<!-- ${entry} -->\n${blocks.write('', 'index', `<!-- ${sha('b')}=${id(2)} -->`)}`)
-        .size,
-    ).toBe(1);
+    expect(readIndex(`<!-- ${entry} -->\n${blocks.write('', 'index', `<!-- ${sha('b')}=${id(2)} -->`)}`).size).toBe(1);
     expect(readIndex(blocks.write('', 'index', `<!-- ${sha('a')}=${id(1)}0 -->`)).size).toBe(0);
   });
 });
@@ -225,8 +218,7 @@ describe('indexText order', () => {
   it('lists links in hash order, however they were given', () => {
     const shas = ['d', 'c', 'b', 'a', 'e'].map((c) => c.repeat(64));
     const link = (id: string) => `https://github.com/user-attachments/assets/${id}`;
-    const text = (list: string[]) =>
-      indexText(new Map(list.map((sha, i) => [sha, link(String(i))])));
+    const text = (list: string[]) => indexText(new Map(list.map((sha, i) => [sha, link(String(i))])));
     const sorted = [...shas].sort();
     const out = text(shas);
     const positions = sorted.map((sha) => out.indexOf(sha));

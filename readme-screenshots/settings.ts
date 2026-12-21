@@ -39,12 +39,7 @@ export type Settings = {
  */
 export function settings(config: Record<string, unknown>): Settings {
   const { dir = DEFAULT_DIR, source = DEFAULT_SOURCE } = config;
-  if (
-    typeof dir !== 'string' ||
-    dir === '' ||
-    dir.startsWith('/') ||
-    dir.split('/').includes('..')
-  ) {
+  if (typeof dir !== 'string' || dir === '' || dir.startsWith('/') || dir.split('/').includes('..')) {
     throw new Error('.github/ci.json: readme-screenshots.dir must be a folder in the checkout');
   }
   if (typeof source !== 'string' || source.trim() === '') {

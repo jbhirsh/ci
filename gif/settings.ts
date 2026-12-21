@@ -122,8 +122,7 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 
 function positive(name: string, value: unknown, fallback: number) {
   if (value === undefined) return fallback;
-  if (typeof value !== 'number' || !(value > 0))
-    throw new Error(`gif.${name} must be a number above 0`);
+  if (typeof value !== 'number' || !(value > 0)) throw new Error(`gif.${name} must be a number above 0`);
   return value;
 }
 
@@ -205,18 +204,11 @@ export function parseSettings(raw: Record<string, unknown>): GifSettings {
     branch: text('branch', raw.branch, /^[\w./-]+$/) ?? 'screenshots',
     cellWidth: positive('cellWidth', raw.cellWidth, 400),
     videos: {
-      workflow:
-        text('videos.workflow', videos.workflow, /^[\w.-]+\.ya?ml$/) ?? VIDEO_DEFAULTS.workflow,
+      workflow: text('videos.workflow', videos.workflow, /^[\w.-]+\.ya?ml$/) ?? VIDEO_DEFAULTS.workflow,
       artifact: text('videos.artifact', videos.artifact) ?? VIDEO_DEFAULTS.artifact,
-      inputs:
-        videos.inputs === undefined
-          ? VIDEO_DEFAULTS.inputs
-          : strings('videos.inputs', videos.inputs),
-      scenariosInput:
-        text('videos.scenariosInput', videos.scenariosInput, /^\w+$/) ??
-        VIDEO_DEFAULTS.scenariosInput,
-      ringColor:
-        text('videos.ringColor', videos.ringColor, /^#[0-9a-fA-F]{6}$/) ?? VIDEO_DEFAULTS.ringColor,
+      inputs: videos.inputs === undefined ? VIDEO_DEFAULTS.inputs : strings('videos.inputs', videos.inputs),
+      scenariosInput: text('videos.scenariosInput', videos.scenariosInput, /^\w+$/) ?? VIDEO_DEFAULTS.scenariosInput,
+      ringColor: text('videos.ringColor', videos.ringColor, /^#[0-9a-fA-F]{6}$/) ?? VIDEO_DEFAULTS.ringColor,
       width: positive('videos.width', videos.width, VIDEO_DEFAULTS.width),
       fps: positive('videos.fps', videos.fps, VIDEO_DEFAULTS.fps),
     },

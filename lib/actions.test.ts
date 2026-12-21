@@ -21,9 +21,7 @@ describe('setOutput', () => {
   it('writes a multi-line safe output to GITHUB_OUTPUT', () => {
     process.env.GITHUB_OUTPUT = tempFile();
     setOutput('scope', 'a\nb');
-    expect(readFileSync(process.env.GITHUB_OUTPUT, 'utf8')).toMatch(
-      /^scope<<(EOF_\w+)\na\nb\n\1\n$/,
-    );
+    expect(readFileSync(process.env.GITHUB_OUTPUT, 'utf8')).toMatch(/^scope<<(EOF_\w+)\na\nb\n\1\n$/);
   });
   it('prints outside Actions', () => {
     const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);

@@ -30,12 +30,6 @@ describe('readSections order', () => {
       ['e', 0],
       ['c', 1],
     ]);
-    expect(readSections(dir, order, 'W', 'sha').map((s) => s.job)).toEqual([
-      'e',
-      'c',
-      'a',
-      'b',
-      'd',
-    ]);
+    expect(readSections(dir, order, 'W', 'sha').map((s) => s.job)).toEqual(['e', 'c', 'a', 'b', 'd']);
   });
 });

@@ -15,8 +15,7 @@ const titles = (items: Item[]) => copyFindings(screen(items)).map((f) => f.title
 
 describe('vague labels', () => {
   it('passes a single clear verb', () => {
-    for (const label of ['Save', 'Delete', 'Done', 'Send', 'Cancel'])
-      expect(titles([item('b', label)])).toEqual([]);
+    for (const label of ['Save', 'Delete', 'Done', 'Send', 'Cancel']) expect(titles([item('b', label)])).toEqual([]);
   });
 
   it.each(VAGUE_LABELS)('flags the label %s however it is cased or punctuated', (label) => {
@@ -35,10 +34,7 @@ describe('vague labels', () => {
 });
 
 describe('yes and no as the only choices', () => {
-  const pair = (container: string, a = 'Yes', b = 'No') => [
-    item('a', a, { container }),
-    item('b', b, { container }),
-  ];
+  const pair = (container: string, a = 'Yes', b = 'No') => [item('a', a, { container }), item('b', b, { container })];
 
   it('flags both buttons of a box that holds only Yes and No', () => {
     expect(titles(pair('dialog'))).toEqual([
@@ -53,9 +49,7 @@ describe('yes and no as the only choices', () => {
 
   it('passes a Yes among more choices, or a Yes and No in different boxes', () => {
     expect(titles([...pair('dialog'), item('c', 'Maybe', { container: 'dialog' })])).toEqual([]);
-    expect(
-      titles([item('a', 'Yes', { container: 'one' }), item('b', 'No', { container: 'two' })]),
-    ).toEqual([]);
+    expect(titles([item('a', 'Yes', { container: 'one' }), item('b', 'No', { container: 'two' })])).toEqual([]);
   });
 
   it('passes two Yes buttons, and a lone No', () => {
@@ -72,8 +66,7 @@ describe('yes and no as the only choices', () => {
 
 describe('a sentence on a button', () => {
   const words = (n: number) => Array.from({ length: n }, (_, i) => `word${i}`).join(' ');
-  const shows = (text: string, extra: Partial<Item> = {}) =>
-    item('b', text, { shown: text, ...extra });
+  const shows = (text: string, extra: Partial<Item> = {}) => item('b', text, { shown: text, ...extra });
 
   it(`passes a label of up to ${LABEL_WORDS_MAX} words and flags five`, () => {
     expect(titles([shows(words(LABEL_WORDS_MAX))])).toEqual([]);
@@ -131,9 +124,7 @@ describe('British spellings', () => {
     expect(titles([item('t', 'Favourite favourites', { kind: 'text' })])).toEqual([
       '"favourite" is a British spelling',
     ]);
-    expect(titles([item('t', 'Centrepiece, centred', { kind: 'text' })])).toEqual([
-      '"centred" is a British spelling',
-    ]);
+    expect(titles([item('t', 'Centrepiece, centred', { kind: 'text' })])).toEqual(['"centred" is a British spelling']);
     expect(titles([item('t', 'Concentre', { kind: 'text' })])).toEqual([]);
   });
 
@@ -197,9 +188,7 @@ describe('severity and a marked exception', () => {
       severity: 'deliberate',
       reason: 'Jess approved: the form is a legal one',
     });
-    const [other] = copyFindings(
-      screen([item('b', 'Submit', { ok: [{ rule: 'axe', reason: 'unrelated' }] })]),
-    );
+    const [other] = copyFindings(screen([item('b', 'Submit', { ok: [{ rule: 'axe', reason: 'unrelated' }] })]));
     expect(other.severity).toBe('fix');
   });
 

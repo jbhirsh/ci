@@ -56,9 +56,7 @@ describe('cropFaults: a report from an older format', () => {
 
 describe('cropFaults', () => {
   it('has none for crops that are whole and cut nothing past the margin', () => {
-    expect(
-      cropFaults({ crops: [crop(), crop({ cut: CUT_LIMIT, who: 'mock' })], features: [] }),
-    ).toEqual([]);
+    expect(cropFaults({ crops: [crop(), crop({ cut: CUT_LIMIT, who: 'mock' })], features: [] })).toEqual([]);
   });
   it('names a crop that runs past its picture', () => {
     expect(cropFaults({ crops: [crop({ out: true })], features: [] })).toEqual([
@@ -66,9 +64,9 @@ describe('cropFaults', () => {
     ]);
   });
   it('names a crop that cuts a neighbour by more than the margin', () => {
-    expect(
-      cropFaults({ crops: [crop({ cut: CUT_LIMIT + 1, who: 'build' })], features: [] }),
-    ).toEqual(['s: the crop of "Sort" (mock) cuts a neighbouring control by 6px on the build']);
+    expect(cropFaults({ crops: [crop({ cut: CUT_LIMIT + 1, who: 'build' })], features: [] })).toEqual([
+      's: the crop of "Sort" (mock) cuts a neighbouring control by 6px on the build',
+    ]);
   });
   it('names an outline that runs past its picture', () => {
     expect(cropFaults({ crops: [], features: [{ state: 's', side: 'build' }] })).toEqual([
@@ -76,9 +74,9 @@ describe('cropFaults', () => {
     ]);
   });
   it('names a feature found on one side only, and none when both or neither find it', () => {
-    expect(
-      cropFaults({ crops: [], features: [], missing: [{ state: 's', side: 'mock' }] }),
-    ).toEqual(['s: the feature is not found in the mock: its selector matches nothing there']);
+    expect(cropFaults({ crops: [], features: [], missing: [{ state: 's', side: 'mock' }] })).toEqual([
+      's: the feature is not found in the mock: its selector matches nothing there',
+    ]);
     expect(cropFaults({ crops: [], features: [], missing: [] })).toEqual([]);
   });
 });

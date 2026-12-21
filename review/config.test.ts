@@ -34,9 +34,7 @@ describe('loadConfig', () => {
 describe('onlyKnownKeys', () => {
   it('names a key the tool does not read', () => {
     expect(() => onlyKnownKeys('review', { skip: [] }, ['skip'])).not.toThrow();
-    expect(() => onlyKnownKeys('review', { skp: [] }, ['skip'])).toThrow(
-      '"review.skp" is not a setting (skip)',
-    );
+    expect(() => onlyKnownKeys('review', { skp: [] }, ['skip'])).toThrow('"review.skp" is not a setting (skip)');
   });
 });
 

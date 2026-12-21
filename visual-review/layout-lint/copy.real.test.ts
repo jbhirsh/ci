@@ -32,9 +32,7 @@ describe.skipIf(!hasBrowser)('the copy lint on a real page', () => {
   });
 
   it('does not take the same words outside an alert for an error message', async () => {
-    const page = await measure(
-      '<p>Saving failed.</p><div role="status"><span>Saving failed.</span></div>',
-    );
+    const page = await measure('<p>Saving failed.</p><div role="status"><span>Saving failed.</span></div>');
     expect(copyFindings(page)).toEqual([]);
     expect(page.items.some((i) => i.alert)).toBe(false);
   });

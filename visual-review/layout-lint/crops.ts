@@ -123,15 +123,11 @@ export function cropFaults(report: CropReport, limit = CUT_LIMIT): string[] {
       .map((c) => `${c.state}: the crop of "${c.name}" (${c.side}) runs past its picture`),
     ...report.crops
       .filter((c) => (c.off ?? 0) > CENTRE_LIMIT)
-      .map(
-        (c) =>
-          `${c.state}: the crop of "${c.name}" (${c.side}) has its piece ${c.off}px off the middle`,
-      ),
+      .map((c) => `${c.state}: the crop of "${c.name}" (${c.side}) has its piece ${c.off}px off the middle`),
     ...report.crops
       .filter((c) => (c.wide ?? 0) > Math.max(WIDE_LIMIT, (c.piece ?? 0) + 80))
       .map(
-        (c) =>
-          `${c.state}: the crop of "${c.name}" (${c.side}) is ${c.wide}px wide: it takes in a neighbour's text`,
+        (c) => `${c.state}: the crop of "${c.name}" (${c.side}) is ${c.wide}px wide: it takes in a neighbour's text`,
       ),
     ...report.crops
       .filter((c) => c.cut > limit)
@@ -140,8 +136,7 @@ export function cropFaults(report: CropReport, limit = CUT_LIMIT): string[] {
           `${c.state}: the crop of "${c.name}" (${c.side}) cuts a neighbouring control by ${c.cut}px on the ${c.who}`,
       ),
     ...(report.missing ?? []).map(
-      (f) =>
-        `${f.state}: the feature is not found in the ${f.side}: its selector matches nothing there`,
+      (f) => `${f.state}: the feature is not found in the ${f.side}: its selector matches nothing there`,
     ),
     ...report.features.map((f) => `${f.state}: an outline on the ${f.side} runs past its picture`),
   ];

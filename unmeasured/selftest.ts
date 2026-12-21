@@ -23,9 +23,7 @@ export function selftest(root: string): string[] {
     ...entries.flatMap(({ text, glob }) => {
       const count = tracked.filter((file) => isSource(file) && matches(file, glob)).length;
       const line = `  ${text} (${count} source files)`;
-      return tracked.some((file) => matches(file, glob))
-        ? [line]
-        : [line, `warn  ${glob} matches no tracked file`];
+      return tracked.some((file) => matches(file, glob)) ? [line] : [line, `warn  ${glob} matches no tracked file`];
     }),
     ...malformed.map((message) => `  malformed: ${message}`),
   ];

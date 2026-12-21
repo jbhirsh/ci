@@ -42,27 +42,22 @@ describe('refusedPaths', () => {
       '.github/workflows/x.yml',
       'a/../b',
     ]);
-    expect(refusedPaths(['api/_instagram.ts', 'api/x.ts'], ['api/_instagram*.ts', ''])).toEqual([
-      'api/x.ts',
-    ]);
+    expect(refusedPaths(['api/_instagram.ts', 'api/x.ts'], ['api/_instagram*.ts', ''])).toEqual(['api/x.ts']);
     expect(refusedPaths(['package.json', 'a/package-lock.json', 'x/.npmrc'], ['**'])).toEqual([
       'package.json',
       'a/package-lock.json',
       'x/.npmrc',
     ]);
-    expect(refusedPaths(['src/a.ts', 'src/b.ts'], ['src/**'], ['src/b.ts', ''])).toEqual([
-      'src/b.ts',
-    ]);
+    expect(refusedPaths(['src/a.ts', 'src/b.ts'], ['src/**'], ['src/b.ts', ''])).toEqual(['src/b.ts']);
   });
 });
 
 describe('stagedFiles', () => {
   it('lists each file, and the symlinks and submodules', () => {
-    expect(
-      stagedFiles(
-        ':100644 100644 a b M\0x.ts\0:000000 120000 0 c A\0l\0:160000 160000 a b M\0sub\0',
-      ),
-    ).toEqual({ paths: ['x.ts', 'l', 'sub'], special: ['l', 'sub'] });
+    expect(stagedFiles(':100644 100644 a b M\0x.ts\0:000000 120000 0 c A\0l\0:160000 160000 a b M\0sub\0')).toEqual({
+      paths: ['x.ts', 'l', 'sub'],
+      special: ['l', 'sub'],
+    });
     expect(stagedFiles('')).toEqual({ paths: [], special: [] });
   });
 });
@@ -70,9 +65,7 @@ describe('stagedFiles', () => {
 describe('added lines', () => {
   it('reads the + lines, not the +++ header', () => {
     expect(addedLines(PATCH)).toEqual(['b']);
-    expect(refusedLinesIn(`${PATCH}+x // NoSemgrep\n`, ['nosemgrep', 'eslint-disable'])).toEqual([
-      'nosemgrep',
-    ]);
+    expect(refusedLinesIn(`${PATCH}+x // NoSemgrep\n`, ['nosemgrep', 'eslint-disable'])).toEqual(['nosemgrep']);
     expect(lines(' a\n\n b \n')).toEqual(['a', 'b']);
     expect(lines(undefined)).toEqual([]);
   });
@@ -81,9 +74,7 @@ describe('added lines', () => {
 describe('patchProblems', () => {
   it('lists refused paths and lines, or no files', () => {
     expect(patchProblems(PATCH, RULES)).toEqual([]);
-    expect(patchProblems(PATCH, { ...RULES, allowed: ['src/**'] })).toEqual([
-      '`api/_instagram.ts`',
-    ]);
+    expect(patchProblems(PATCH, { ...RULES, allowed: ['src/**'] })).toEqual(['`api/_instagram.ts`']);
     expect(patchProblems(`${PATCH}+// nosemgrep\n`, RULES)).toEqual(['a line holding `nosemgrep`']);
     expect(patchProblems('', RULES)).toEqual(['(no files)']);
   });
@@ -108,9 +99,7 @@ describe('applyChecked', () => {
       applyChecked(
         (...args) => {
           bad.push(args);
-          return args[0] === 'diff'
-            ? ':000000 120000 0 c A\0api/l\0:100644 100644 a b M\0.github/w\0'
-            : '';
+          return args[0] === 'diff' ? ':000000 120000 0 c A\0api/l\0:100644 100644 a b M\0.github/w\0' : '';
         },
         '/p/fix.patch',
         PATCH,

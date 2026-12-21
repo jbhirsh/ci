@@ -48,9 +48,7 @@ describe('prCommits and main, on their edges', () => {
     const run = () => `${line}\n`;
     expect(() => main({ GITHUB_REPOSITORY: 'o/r' }, run, () => {})).toThrow('are needed');
     expect(() => main({ PR_NUMBER: '1' }, run, () => {})).toThrow('are needed');
-    expect(() => main({ GITHUB_REPOSITORY: '', PR_NUMBER: '1' }, run, () => {})).toThrow(
-      'are needed',
-    );
+    expect(() => main({ GITHUB_REPOSITORY: '', PR_NUMBER: '1' }, run, () => {})).toThrow('are needed');
     expect(main({ GITHUB_REPOSITORY: 'o/r', PR_NUMBER: '1' }, run, () => {})).toBe(0);
   });
 });

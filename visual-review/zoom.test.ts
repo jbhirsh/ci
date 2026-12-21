@@ -1,15 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  crop,
-  enlarge,
-  lookAt,
-  outlined,
-  padded,
-  places,
-  scaleFor,
-  sideBySide,
-  zoomWidth,
-} from './zoom.ts';
+import { crop, enlarge, lookAt, outlined, padded, places, scaleFor, sideBySide, zoomWidth } from './zoom.ts';
 
 /**
  * A mask `w`×`h` with these pixels set.
@@ -180,12 +170,7 @@ describe('lookAt', () => {
         100,
         100,
       )?.large;
-    expect([line(64, false), line(65, false), line(64, true), line(65, true)]).toEqual([
-      false,
-      true,
-      false,
-      true,
-    ]);
+    expect([line(64, false), line(65, false), line(64, true), line(65, true)]).toEqual([false, true, false, true]);
   });
 });
 
@@ -241,13 +226,7 @@ function rows(image: { width: number; height: number; data: Uint8Array }) {
 function drawing(out: { width: number; height: number; data: Uint8Array }, step: number) {
   return rows(out).map((row, y) =>
     row
-      .map((p, x) =>
-        p.join() === '220,38,38,255'
-          ? 'R'
-          : p.join() === `${x * step},${y * step},7,255`
-            ? '.'
-            : '?',
-      )
+      .map((p, x) => (p.join() === '220,38,38,255' ? 'R' : p.join() === `${x * step},${y * step},7,255` ? '.' : '?'))
       .join(''),
   );
 }
@@ -340,9 +319,7 @@ describe('the zoom picture', () => {
     expect([out.width, out.height]).toEqual([6 + 12, 1]);
     expect([...out.data.subarray(0, 4)]).toEqual([1, 2, 3, 255]);
     expect([...out.data.subarray(8, 12)]).toEqual([255, 255, 255, 255]);
-    const look = lookAt(mask(200, 100, [[10, 10]]), 200, 100) as NonNullable<
-      ReturnType<typeof lookAt>
-    >;
+    const look = lookAt(mask(200, 100, [[10, 10]]), 200, 100) as NonNullable<ReturnType<typeof lookAt>>;
     expect(zoomWidth(look)).toBe(3 * 30 * 7 + 12);
     expect(look.zoom.w * look.scale).toBeLessThanOrEqual(220);
   });

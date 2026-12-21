@@ -51,11 +51,7 @@ describe('the example profile (a real load-only run)', () => {
 
   it("owns each sample as the frame walk and the hooks say, never the driver's own files", () => {
     const owners = ownSamples(p, log, own);
-    expect([...owners.keys()]).toEqual([
-      '/app/out/entry.mjs',
-      '/app/node_modules/fake/index.js',
-      null,
-    ]);
+    expect([...owners.keys()]).toEqual(['/app/out/entry.mjs', '/app/node_modules/fake/index.js', null]);
     expect(owners.get('/app/out/entry.mjs')).toBeCloseTo(2923.227, 3);
     expect(owners.get('/app/node_modules/fake/index.js')).toBe(25388);
     expect(owners.get(null)).toBe(4383);
@@ -164,9 +160,7 @@ describe('ownSamples', () => {
 
   it('leaves the collector, the program and idle to no module, whatever the hooks say', () => {
     const p = profile([[['(garbage collector)', '']], [['(program)', '']], [['(idle)', '']]]);
-    expect(ownSamples(p, log([{ t: 0, kind: 'load', url: app }]), own)).toEqual(
-      new Map([[null, 3000]]),
-    );
+    expect(ownSamples(p, log([{ t: 0, kind: 'load', url: app }]), own)).toEqual(new Map([[null, 3000]]));
   });
 
   it('takes an event, and the sample, at exactly the first mark', () => {
@@ -201,9 +195,7 @@ describe('ownSamples', () => {
       samples: [1, 99],
       timeDeltas: [1000, 1000],
     };
-    expect(ownSamples(orphan, log([{ t: 0, kind: 'load', url: app }]), own)).toEqual(
-      new Map([['/app/a.js', 1000]]),
-    );
+    expect(ownSamples(orphan, log([{ t: 0, kind: 'load', url: app }]), own)).toEqual(new Map([['/app/a.js', 1000]]));
   });
 
   it('reads each frame once, however many samples hang from it', () => {
@@ -375,9 +367,7 @@ describe('parseProfile and parseLog', () => {
         ],
       }),
     ).toBeNull();
-    expect(
-      parseProfile({ ...good, nodes: [{ id: 1, children: [2] }, { id: 2 }] })?.nodes[1].parent,
-    ).toBe(1);
+    expect(parseProfile({ ...good, nodes: [{ id: 1, children: [2] }, { id: 2 }] })?.nodes[1].parent).toBe(1);
     expect(parseLog({ before: 1, after: 2 })).toEqual({
       before: 1,
       after: 2,

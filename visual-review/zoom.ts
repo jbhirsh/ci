@@ -187,10 +187,7 @@ export function outlined(image: Image, boxes: Box[], maxWidth: number = WHERE_WI
       // x / k stays inside the image: the thumbnail is no wider than its screen
       const sx = Math.floor(x / k);
       const sy = Math.floor(y / k);
-      data.set(
-        image.data.subarray((sy * image.width + sx) * 4, (sy * image.width + sx) * 4 + 4),
-        (y * width + x) * 4,
-      );
+      data.set(image.data.subarray((sy * image.width + sx) * 4, (sy * image.width + sx) * 4 + 4), (y * width + x) * 4);
     }
   }
   const red = (x: number, y: number) => {
@@ -223,10 +220,7 @@ export function sideBySide(images: Image[]): Image {
   let left = 0;
   for (const image of images) {
     for (let y = 0; y < image.height; y++) {
-      data.set(
-        image.data.subarray(y * image.width * 4, (y + 1) * image.width * 4),
-        (y * width + left) * 4,
-      );
+      data.set(image.data.subarray(y * image.width * 4, (y + 1) * image.width * 4), (y * width + left) * 4);
     }
     left += image.width + PATCH_GAP;
   }

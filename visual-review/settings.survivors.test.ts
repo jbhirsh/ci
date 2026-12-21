@@ -25,8 +25,7 @@ describe('settings: the globs', () => {
 });
 
 describe('settings: the workflow and the job', () => {
-  const refused = (more: object, message: string) =>
-    expect(() => settings({ ...ok, ...more })).toThrow(message);
+  const refused = (more: object, message: string) => expect(() => settings({ ...ok, ...more })).toThrow(message);
 
   it('wants a workflow file name, in whole', () => {
     refused({ workflow: 'visual.yml.bak' }, 'visual-review.workflow is');

@@ -89,8 +89,7 @@ const OPTIONS = new Set([
   'treatTagHintsAsErrors',
 ]);
 
-const DELETE_EXPORT =
-  'delete each unused export or member, or drop `export` where only its own file uses it.';
+const DELETE_EXPORT = 'delete each unused export or member, or drop `export` where only its own file uses it.';
 
 /**
  * How to fix each refused option.
@@ -141,18 +140,15 @@ export type Suppression = {
   fix: string;
 };
 
-const isRecord = (value: unknown) =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
+const isRecord = (value: unknown) => typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const strings = (value: unknown) =>
-  (Array.isArray(value) ? value : [value]).filter((v) => typeof v === 'string');
+const strings = (value: unknown) => (Array.isArray(value) ? value : [value]).filter((v) => typeof v === 'string');
 
 /**
  * A value as a short list for the message.
  */
 function shown(value: unknown): string[] {
-  if (Array.isArray(value))
-    return value.map((v) => (typeof v === 'string' ? v : JSON.stringify(v)));
+  if (Array.isArray(value)) return value.map((v) => (typeof v === 'string' ? v : JSON.stringify(v)));
   if (isRecord(value)) return Object.keys(value as object);
   return [JSON.stringify(value)];
 }
@@ -201,8 +197,7 @@ export function knipSuppressions(
         }
       } else if (key === 'project') {
         const negated = strings(value).filter((glob) => glob.startsWith('!'));
-        if (negated.length > 0)
-          found.push({ path: where, values: negated, fix: fixFor('project') });
+        if (negated.length > 0) found.push({ path: where, values: negated, fix: fixFor('project') });
       } else if (key === 'workspaces') {
         if (isRecord(value)) {
           for (const [name, workspace] of Object.entries(value as object)) {
@@ -230,9 +225,7 @@ export function knipSuppressions(
 function pluginSuppression(value: unknown, dir: string, tracked: string[]): string[] | null {
   if (value === false) return ['false'];
   if (isRecord(value)) {
-    const negated = strings((value as Record<string, unknown>).project).filter((glob) =>
-      glob.startsWith('!'),
-    );
+    const negated = strings((value as Record<string, unknown>).project).filter((glob) => glob.startsWith('!'));
     if (negated.length > 0) return negated.map((glob) => `project: ${glob}`);
   }
   const config =
@@ -259,11 +252,7 @@ export type TypeScript = typeof import('typescript');
  * @param ts
  * @param fileName for its extension: JSX and plain JS parse as such
  */
-export function suppressionTags(
-  text: string,
-  ts: TypeScript,
-  fileName = 'file.ts',
-): { tag: string; line: number }[] {
+export function suppressionTags(text: string, ts: TypeScript, fileName = 'file.ts'): { tag: string; line: number }[] {
   // The script kind (TSX, JSX, JS, TS) is read off the file name's extension.
   const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest);
   const comments: Map<number, CommentRange> = new Map();
@@ -361,9 +350,7 @@ export function keyLines(text: string): Map<string, number> {
  * The app's knip config: the first of knip's locations that exists, else
  * package.json's `knip` key, else none.
  */
-export function readKnipConfig(
-  root: string,
-): { file: string; keys: string[]; text: string; config: unknown } | null {
+export function readKnipConfig(root: string): { file: string; keys: string[]; text: string; config: unknown } | null {
   const file = KNIP_CONFIG_LOCATIONS.find((name) => existsSync(path.join(root, name)));
   if (file && /\.(ts|js)$/.test(file)) {
     throw new Error(
@@ -467,9 +454,7 @@ export function suppressions(
  * The repository's tracked files.
  */
 function gitFiles(root: string) {
-  return execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' })
-    .split('\0')
-    .filter(Boolean);
+  return execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean);
 }
 
 /**
@@ -508,13 +493,11 @@ export function suppressionsMessage({ config, list }: { config: string; list: Su
 export function annotations(list: Suppression[]) {
   // GitHub's workflow-command escaping: the message's, and a property's,
   // which also escapes the `,` and `:` that would end it.
-  const escape = (text: string) =>
-    text.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+  const escape = (text: string) => text.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
   const property = (text: string) => escape(text).replace(/:/g, '%3A').replace(/,/g, '%2C');
   return list.flatMap((s) =>
     (s.lines.length > 0 ? s.lines : [1]).map(
-      (line) =>
-        `::error file=${property(s.file)},line=${line}::${escape(`${s.option} hides knip findings: ${s.fix}`)}`,
+      (line) => `::error file=${property(s.file)},line=${line}::${escape(`${s.option} hides knip findings: ${s.fix}`)}`,
     ),
   );
 }
@@ -522,11 +505,7 @@ export function annotations(list: Suppression[]) {
 /**
  * Runs the scan on the app and returns the exit code.
  */
-export function cli(
-  argv: string[],
-  root: string = appRoot(),
-  log: (line: string) => void = console.log,
-) {
+export function cli(argv: string[], root: string = appRoot(), log: (line: string) => void = console.log) {
   const found = suppressions(root);
   if (found.list.length === 0) {
     log(`No knip suppressions in ${found.config} or the code.`);

@@ -93,9 +93,7 @@ describe('readResult refuses an item whose shape could hide a finding', () => {
     expect(why(withItems([item({ ok: [{ rule: 'tap-area', reason: 'abc' }] })]))).toBe('ok');
     expect(why(withItems([item({ ok: [{ rule: 'tap-area' }] })]))).toBe('screen');
     expect(why(withItems([item({ ok: [{ reason: 'a link in a sentence' }] })]))).toBe('screen');
-    expect(why(withItems([item({ ok: [ok, { rule: 5, reason: 'a link in a sentence' }] })]))).toBe(
-      'screen',
-    );
+    expect(why(withItems([item({ ok: [ok, { rule: 5, reason: 'a link in a sentence' }] })]))).toBe('screen');
     expect(why(withItems([item({ ok: [ok, null] })]))).toBe('screen');
     expect(why(withItems([item({ ok: [null, ok] })]))).toBe('screen');
   });

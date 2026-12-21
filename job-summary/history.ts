@@ -129,10 +129,7 @@ export async function current(
   // the three lookups are independent, so they overlap
   const jobsAnswer = (async () =>
     JSON.parse(
-      await gh([
-        'api',
-        `repos/${repo}/actions/runs/${env.GITHUB_RUN_ID}/attempts/${attempt}/jobs?per_page=100`,
-      ]),
+      await gh(['api', `repos/${repo}/actions/runs/${env.GITHUB_RUN_ID}/attempts/${attempt}/jobs?per_page=100`]),
     ).jobs)();
   const runAnswer = api<Run>(gh, [`repos/${repo}/actions/runs/${env.GITHUB_RUN_ID}`]);
   const repositoryAnswer = api<{ default_branch?: string }>(gh, [`repos/${repo}`]);
@@ -185,18 +182,14 @@ export async function pastRuns(
       }
     }
   }
-  return [...found.values()]
-    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
-    .slice(0, count);
+  return [...found.values()].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)).slice(0, count);
 }
 
 /**
  * The job, by name, in an earlier run's latest attempt.
  */
 export async function pastJob(repo: string, run: Run, name: string, gh: Gh): Promise<Job | null> {
-  const data = await api<{ jobs?: Job[] }>(gh, [
-    `repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`,
-  ]);
+  const data = await api<{ jobs?: Job[] }>(gh, [`repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`]);
   return data?.jobs?.find((j) => j.name === name && j.completed_at) ?? null;
 }
 
@@ -210,10 +203,7 @@ export function parseRecord(text: string): RunRecord | null {
   try {
     const data: unknown = JSON.parse(text);
     if (typeof data !== 'object' || data === null) return null;
-    const seconds =
-      'seconds' in data && typeof data.seconds === 'number' && data.seconds >= 0
-        ? data.seconds
-        : null;
+    const seconds = 'seconds' in data && typeof data.seconds === 'number' && data.seconds >= 0 ? data.seconds : null;
     const measurements = 'measurements' in data ? parseRecorded(data.measurements) : null;
     const kept = measurements ? { measurements } : {};
     if (!('tests' in data) || !Array.isArray(data.tests)) {
@@ -238,12 +228,7 @@ export function parseRecord(text: string): RunRecord | null {
 /**
  * Downloads a run's record with gh, returning its JSON, or null.
  */
-export async function downloadRecord(
-  gh: Gh,
-  repo: string,
-  runId: number,
-  name: string,
-): Promise<string | null> {
+export async function downloadRecord(gh: Gh, repo: string, runId: number, name: string): Promise<string | null> {
   const dir = mkdtempSync(path.join(tmpdir(), 'job-summary-'));
   try {
     await gh(['run', 'download', String(runId), '--repo', repo, '--name', name, '--dir', dir]);

@@ -6,16 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { importOnly, runAsScript, stepOutputs } from '../lib/test-script.ts';
 import { fakeFetch } from './fakeFetch.ts';
 import { github, type Fetch } from './github.ts';
-import {
-  RETRY_NOTE,
-  lastResult,
-  main,
-  oidcToken,
-  refusedSignIn,
-  report,
-  reviewerEnv,
-  stoppedBy,
-} from './sdk.ts';
+import { RETRY_NOTE, lastResult, main, oidcToken, refusedSignIn, report, reviewerEnv, stoppedBy } from './sdk.ts';
 import { appGit, testApp } from './testApp.ts';
 import * as tools from './tools.ts';
 
@@ -42,12 +33,12 @@ function fakeSdk(messages: unknown[], behaviour: { throws?: string; then?: unkno
       type: 'sdk',
       ...server,
     }),
-    tool: (
-      name: string,
-      description: string,
-      schema: unknown,
-      handler: (args: unknown) => Promise<unknown>,
-    ) => ({ name, description, schema, handler }),
+    tool: (name: string, description: string, schema: unknown, handler: (args: unknown) => Promise<unknown>) => ({
+      name,
+      description,
+      schema,
+      handler,
+    }),
     /**
      * @yields {unknown} each message
      */
@@ -106,10 +97,7 @@ function env(over: Record<string, string> = {}): Record<string, string> {
 }
 
 const oidc = fakeFetch({
-  [`GET ${OIDC}&audience=${encodeURIComponent('https://api.anthropic.com')}`]: [
-    200,
-    { value: 'jwt-1' },
-  ],
+  [`GET ${OIDC}&audience=${encodeURIComponent('https://api.anthropic.com')}`]: [200, { value: 'jwt-1' }],
 });
 
 describe('main, on a pass that outlives its identity token', () => {
@@ -136,10 +124,7 @@ describe('main', () => {
     const vars = env({ ADVISOR: 'opus' });
     const out = await main(vars, { sdk, fetchImpl: oidc, root: '/app' });
     expect(out).toMatchObject({ stopped: null, finished: true });
-    expect(JSON.parse(readFileSync(out.executionFile, 'utf8'))).toEqual([
-      { type: 'assistant' },
-      success,
-    ]);
+    expect(JSON.parse(readFileSync(out.executionFile, 'utf8'))).toEqual([{ type: 'assistant' }, success]);
     expect(out.report).toContain('success, 3 turns, $0.046');
     expect(out.report).toContain('| claude-sonnet-5-5 | $0.046 | 6 | 15465 | 20384 | 509 |');
 
@@ -227,8 +212,7 @@ describe('main', () => {
       'GET https://api.github.com/repos/o/r/pulls/7/comments?per_page=100': [200, []],
       'GET https://api.github.com/repos/o/r/issues/7/comments?per_page=100': [200, []],
     };
-    const fetchImpl: Fetch = (url, init) =>
-      url.startsWith(OIDC) ? oidc(url, init) : fakeFetch(routes)(url, init);
+    const fetchImpl: Fetch = (url, init) => (url.startsWith(OIDC) ? oidc(url, init) : fakeFetch(routes)(url, init));
     const { sdk, seen } = fakeSdk([success]);
     await main(env({ BASE_REF: 'dev', HEAD_SHA: headSha }), { sdk, fetchImpl, root });
     const ctx = {
@@ -253,12 +237,7 @@ describe('main', () => {
       return { content: [{ type: 'text', text }], isError: isError === true };
     };
     const cases: [string, Record<string, unknown>, Promise<unknown>, string[]][] = [
-      [
-        'diff',
-        { paths: ['a.ts'] },
-        wrapped(tools.diff(ctx, { paths: ['a.ts'] })),
-        ['paths', 'part'],
-      ],
+      ['diff', { paths: ['a.ts'] }, wrapped(tools.diff(ctx, { paths: ['a.ts'] })), ['paths', 'part']],
       ['diff_list', {}, wrapped(tools.listing(ctx, '--name-status')), []],
       ['diff_stat', {}, wrapped(tools.listing(ctx, '--stat')), []],
       [
@@ -288,11 +267,7 @@ describe('main', () => {
       isError: false,
     });
     const side = byName.create_inline_comment.schema.side as { safeParse: (v: unknown) => Loose };
-    expect(['RIGHT', 'LEFT', undefined].map((v) => side.safeParse(v).success)).toEqual([
-      true,
-      true,
-      true,
-    ]);
+    expect(['RIGHT', 'LEFT', undefined].map((v) => side.safeParse(v).success)).toEqual([true, true, true]);
     expect(side.safeParse('UP').success).toBe(false);
   });
 
@@ -354,15 +329,9 @@ describe('main', () => {
     expect(out).toMatchObject({ stopped: null, finished: true, fallback: true });
     expect(out.report).toContain('on the Claude subscription; retried on the API');
     // The execution file holds the retry's messages only.
-    expect(JSON.parse(readFileSync(out.executionFile, 'utf8'))).toEqual([
-      { type: 'assistant', n: 2 },
-      success,
-    ]);
+    expect(JSON.parse(readFileSync(out.executionFile, 'utf8'))).toEqual([{ type: 'assistant', n: 2 }, success]);
     // The subscription's stop, for stopped.ts to name its limit and reset.
-    expect(JSON.parse(readFileSync(out.limitFile, 'utf8'))).toEqual([
-      { type: 'assistant', n: 1 },
-      usage,
-    ]);
+    expect(JSON.parse(readFileSync(out.limitFile, 'utf8'))).toEqual([{ type: 'assistant', n: 1 }, usage]);
 
     expect(seen.calls).toHaveLength(2);
     const [first, retry] = seen.calls;
@@ -370,9 +339,7 @@ describe('main', () => {
     expect(first.options.env.ANTHROPIC_IDENTITY_TOKEN_FILE).toBeUndefined();
     expect(retry.options.env.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined();
     expect(retry.options.env.ANTHROPIC_FEDERATION_RULE_ID).toBeDefined();
-    expect(readFileSync(String(retry.options.env.ANTHROPIC_IDENTITY_TOKEN_FILE), 'utf8')).toBe(
-      'jwt-1',
-    );
+    expect(readFileSync(String(retry.options.env.ANTHROPIC_IDENTITY_TOKEN_FILE), 'utf8')).toBe('jwt-1');
     // A fresh config folder, which its guard's roots name instead of the first's.
     expect(retry.options.env.CLAUDE_CONFIG_DIR).not.toBe(first.options.env.CLAUDE_CONFIG_DIR);
     const read = retry.options.hooks.PreToolUse[0].hooks[0];
@@ -472,9 +439,7 @@ describe('main', () => {
 
   it("fails a pass that didn't finish, or threw, keeping what it got", async () => {
     const capped = { ...success, subtype: 'error_max_turns', is_error: true, result: undefined };
-    expect(
-      await main(env(), { sdk: fakeSdk([capped]).sdk, fetchImpl: oidc, root: '/app' }),
-    ).toMatchObject({
+    expect(await main(env(), { sdk: fakeSdk([capped]).sdk, fetchImpl: oidc, root: '/app' })).toMatchObject({
       stopped: null,
       finished: false,
     });
@@ -517,24 +482,17 @@ describe('main', () => {
   });
 
   it('needs its inputs', async () => {
-    await expect(
-      main(env({ REPO: '' }), { sdk: fakeSdk([]).sdk, fetchImpl: oidc }),
-    ).rejects.toThrow('REPO is not set');
+    await expect(main(env({ REPO: '' }), { sdk: fakeSdk([]).sdk, fetchImpl: oidc })).rejects.toThrow('REPO is not set');
   });
 });
 
 describe('refusedSignIn', () => {
   it("reads a refused credential from the API's error, never the reviewer's words", () => {
     const failed = (result: string) => [{ ...success, is_error: true, result }];
-    expect(
-      refusedSignIn(
-        failed('Failed to authenticate. API Error: 401 OAuth access token is invalid'),
-        '',
-      ),
-    ).toBe(true);
-    expect(refusedSignIn([{ type: 'assistant', error: 'authentication_failed' }], 'exited')).toBe(
+    expect(refusedSignIn(failed('Failed to authenticate. API Error: 401 OAuth access token is invalid'), '')).toBe(
       true,
     );
+    expect(refusedSignIn([{ type: 'assistant', error: 'authentication_failed' }], 'exited')).toBe(true);
     expect(refusedSignIn([], 'API Error: 401 {"type":"authentication_error"}')).toBe(true);
     // A pass that finished, whatever it says, or failed for another reason.
     expect(refusedSignIn([{ ...success, result: 'This PR handles a 401.' }], '')).toBe(false);
@@ -546,12 +504,8 @@ describe('refusedSignIn', () => {
 describe('refusedSignIn, which messages count', () => {
   const failed = (extra: Record<string, unknown>) => ({ ...success, is_error: true, ...extra });
   it('reads the errors list of a failed result', () => {
-    expect(refusedSignIn([failed({ result: 'x', errors: ['Failed to authenticate'] })], '')).toBe(
-      true,
-    );
-    expect(refusedSignIn([failed({ result: 'x', errors: 'Failed to authenticate' })], '')).toBe(
-      false,
-    );
+    expect(refusedSignIn([failed({ result: 'x', errors: ['Failed to authenticate'] })], '')).toBe(true);
+    expect(refusedSignIn([failed({ result: 'x', errors: 'Failed to authenticate' })], '')).toBe(false);
   });
   it('reads a result text only from a failed result, and only a string', () => {
     expect(refusedSignIn([failed({ result: 'API Error: 401' })], '')).toBe(true);
@@ -566,9 +520,7 @@ describe('refusedSignIn, which messages count', () => {
     expect(refusedSignIn([{ type: 'user', error: 'authentication_failed' }], 'boom')).toBe(false);
     expect(refusedSignIn([{ type: 'assistant', error: 5 }], 'boom')).toBe(false);
     expect(refusedSignIn([{ type: 'assistant', error: 'rate_limit' }], 'boom')).toBe(false);
-    expect(
-      refusedSignIn([{ type: 'assistant', error: 'rate_limit', note: 'HTTP 401' }], 'boom'),
-    ).toBe(true);
+    expect(refusedSignIn([{ type: 'assistant', error: 'rate_limit', note: 'HTTP 401' }], 'boom')).toBe(true);
     expect(refusedSignIn([{ type: 'user', error: 'x', note: 'HTTP 401' }], 'boom')).toBe(false);
     expect(refusedSignIn([null, 5, 'x'], 'boom')).toBe(false);
   });
@@ -609,20 +561,13 @@ describe('main, a refused credential', () => {
 describe('oidcToken', () => {
   it('needs id-token: write, and a token back', async () => {
     await expect(oidcToken({}, oidc)).rejects.toThrow('id-token: write');
-    await expect(oidcToken({ ACTIONS_ID_TOKEN_REQUEST_URL: OIDC }, oidc)).rejects.toThrow(
-      'id-token: write',
-    );
-    await expect(oidcToken({ ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'b' }, oidc)).rejects.toThrow(
-      'id-token: write',
-    );
+    await expect(oidcToken({ ACTIONS_ID_TOKEN_REQUEST_URL: OIDC }, oidc)).rejects.toThrow('id-token: write');
+    await expect(oidcToken({ ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'b' }, oidc)).rejects.toThrow('id-token: write');
     const vars = { ACTIONS_ID_TOKEN_REQUEST_URL: OIDC, ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'b' };
     await expect(oidcToken(vars, fakeFetch({}))).rejects.toThrow('failed: 404');
     for (const value of [undefined, '', 5]) {
       const bad = fakeFetch({
-        [`GET ${OIDC}&audience=${encodeURIComponent('https://api.anthropic.com')}`]: [
-          200,
-          { value },
-        ],
+        [`GET ${OIDC}&audience=${encodeURIComponent('https://api.anthropic.com')}`]: [200, { value }],
       });
       await expect(oidcToken(vars, bad)).rejects.toThrow('GitHub gave no OIDC token');
     }
@@ -632,10 +577,7 @@ describe('oidcToken', () => {
     const calls: { url: string; headers?: Record<string, string> }[] = [];
     const recorded = fakeFetch(
       {
-        [`GET ${OIDC}&audience=${encodeURIComponent('https://api.anthropic.com')}`]: [
-          200,
-          { value: 'jwt' },
-        ],
+        [`GET ${OIDC}&audience=${encodeURIComponent('https://api.anthropic.com')}`]: [200, { value: 'jwt' }],
       },
       calls,
     );
@@ -660,14 +602,10 @@ describe('helpers', () => {
   });
   it("reads the result's errors, and only an error message's text", () => {
     const failed = (more: Record<string, unknown>) => ({ ...success, is_error: true, ...more });
-    expect(stoppedBy([failed({ result: 'x', errors: ['Credit balance is too low'] })], '')).toBe(
-      'credit',
-    );
+    expect(stoppedBy([failed({ result: 'x', errors: ['Credit balance is too low'] })], '')).toBe('credit');
     // The result's text counts only as a string.
     expect(stoppedBy([failed({ result: ['Credit balance is too low'] })], '')).toBeNull();
-    expect(stoppedBy([failed({ result: 'x', api_error: 'usage_limit_reached' })], '')).toBe(
-      'limit',
-    );
+    expect(stoppedBy([failed({ result: 'x', api_error: 'usage_limit_reached' })], '')).toBe('limit');
     const x = failed({ result: 'x' });
     // An assistant message counts only when it carries the API's error.
     expect(stoppedBy([{ type: 'user', error: 'billing_error' }, x], '')).toBeNull();
@@ -702,9 +640,7 @@ describe('helpers', () => {
     // The code on a pass that finished, or with no error, is no stop.
     const finished = limited.map((m) => (m.type === 'result' ? { ...m, is_error: false } : m));
     expect(stoppedBy(finished, '')).toBeNull();
-    expect(
-      stoppedBy([{ ...success, is_error: true, result: 'x', api_error: 'overloaded' }], ''),
-    ).toBeNull();
+    expect(stoppedBy([{ ...success, is_error: true, result: 'x', api_error: 'overloaded' }], '')).toBeNull();
   });
   it("never stops on the reviewer's own words in a pass that finished", () => {
     const words = {
@@ -712,9 +648,7 @@ describe('helpers', () => {
       result: 'This PR handles the spend limit and credit balance is too low errors.',
     };
     expect(stoppedBy([words], '')).toBeNull();
-    expect(
-      stoppedBy([{ type: 'assistant', message: { content: 'spend limit' } }, success], ''),
-    ).toBeNull();
+    expect(stoppedBy([{ type: 'assistant', message: { content: 'spend limit' } }, success], '')).toBeNull();
   });
   it('finds the last result, and reports a pass without one', () => {
     expect(lastResult([{ type: 'result', n: 1 }, null, { type: 'result', n: 2 }])).toEqual({
@@ -756,14 +690,13 @@ describe('helpers', () => {
       ANTHROPIC_API_KEY: 'sk',
       ...app,
     });
-    expect(
-      reviewerEnv({ ...all, ANTHROPIC_API_KEY: 'sk' }, { auth: 'subscription', ...files }),
-    ).toEqual({ PATH: '/bin', CLAUDE_CODE_OAUTH_TOKEN: 'oat', ...app });
+    expect(reviewerEnv({ ...all, ANTHROPIC_API_KEY: 'sk' }, { auth: 'subscription', ...files })).toEqual({
+      PATH: '/bin',
+      CLAUDE_CODE_OAUTH_TOKEN: 'oat',
+      ...app,
+    });
     // An empty variable is left out, and with no token file there is none to name.
-    const bare = reviewerEnv(
-      { PATH: '/bin', HOME: '' },
-      { ...files, auth: 'api', tokenFile: null },
-    );
+    const bare = reviewerEnv({ PATH: '/bin', HOME: '' }, { ...files, auth: 'api', tokenFile: null });
     expect(bare).toStrictEqual({ PATH: '/bin', ...app });
   });
 });
@@ -835,9 +768,7 @@ describe('the command line', () => {
       result: 'Failed to authenticate. API Error: 401',
     };
     const r = await run([[refused], [success]], { CLAUDE_CODE_OAUTH_TOKEN: 'oat' });
-    expect(
-      r.logs.some((l) => l.startsWith('::warning title=Claude subscription token refused::')),
-    ).toBe(true);
+    expect(r.logs.some((l) => l.startsWith('::warning title=Claude subscription token refused::'))).toBe(true);
   });
 
   it('exits 1 for a pass that failed', async () => {

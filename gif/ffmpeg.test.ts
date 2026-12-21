@@ -5,13 +5,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 
 // ffmpeg itself isn't run here: what's asked of it is checked instead.
-const exec = vi.hoisted(
-  () => vi.fn(() => '') as Mock<(cmd: string, args: string[], options?: object) => string>,
-);
+const exec = vi.hoisted(() => vi.fn(() => '') as Mock<(cmd: string, args: string[], options?: object) => string>);
 vi.mock('node:child_process', () => ({ execFileSync: exec }));
 
-const { PALETTE, checkFfmpeg, ffmpegArgs, framesToGif, sideBySide, sideBySideFilter } =
-  await import('./ffmpeg.ts');
+const { PALETTE, checkFfmpeg, ffmpegArgs, framesToGif, sideBySide, sideBySideFilter } = await import('./ffmpeg.ts');
 
 function recording(crop: string) {
   const dir = mkdtempSync(path.join(tmpdir(), 'gif-ffmpeg-'));
@@ -66,27 +63,21 @@ describe('framesToGif', () => {
       { stdio: 'inherit' },
     );
     framesToGif(dir, out);
-    expect(exec.mock.calls[1][1]).toContain(
-      `[0:v]crop=2200:1120:0:160,scale=600:-1:flags=lanczos,${PALETTE}`,
-    );
+    expect(exec.mock.calls[1][1]).toContain(`[0:v]crop=2200:1120:0:160,scale=600:-1:flags=lanczos,${PALETTE}`);
   });
 });
 
 describe('sideBySideFilter', () => {
   it('labels each half, pads the shorter to the taller, and stacks them 8px apart', () => {
-    expect(sideBySideFilter(['crop=900:254:0:133', 'crop=900:300:0:133'], 1000).split(';')).toEqual(
-      [
-        "[0:v]crop=900:254:0:133,scale=496:140:flags=lanczos,pad=iw:166:0:0:color=white,pad=iw:ih+34:0:34:color=0xf3f4f6,drawtext=font=Sans:text='Before':fontsize=18:fontcolor=0x1f2937:x=(w-text_w)/2:y=(34-text_h)/2[s0]",
-        "[1:v]crop=900:300:0:133,scale=496:166:flags=lanczos,pad=iw:166:0:0:color=white,pad=iw:ih+34:0:34:color=0xf3f4f6,drawtext=font=Sans:text='After':fontsize=18:fontcolor=0x1f2937:x=(w-text_w)/2:y=(34-text_h)/2[s1]",
-        '[s0]pad=iw+8:ih:0:0:color=white[l]',
-        '[l][s1]hstack=inputs=2:shortest=0,split[a][b]',
-        '[a]palettegen=max_colors=96:stats_mode=diff[p]',
-        '[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle',
-      ],
-    );
-    expect(sideBySideFilter(['crop=10:10:0:0', 'crop=10:10:0:0'], 500, ['main', 'PR'])).toContain(
-      "text='PR'",
-    );
+    expect(sideBySideFilter(['crop=900:254:0:133', 'crop=900:300:0:133'], 1000).split(';')).toEqual([
+      "[0:v]crop=900:254:0:133,scale=496:140:flags=lanczos,pad=iw:166:0:0:color=white,pad=iw:ih+34:0:34:color=0xf3f4f6,drawtext=font=Sans:text='Before':fontsize=18:fontcolor=0x1f2937:x=(w-text_w)/2:y=(34-text_h)/2[s0]",
+      "[1:v]crop=900:300:0:133,scale=496:166:flags=lanczos,pad=iw:166:0:0:color=white,pad=iw:ih+34:0:34:color=0xf3f4f6,drawtext=font=Sans:text='After':fontsize=18:fontcolor=0x1f2937:x=(w-text_w)/2:y=(34-text_h)/2[s1]",
+      '[s0]pad=iw+8:ih:0:0:color=white[l]',
+      '[l][s1]hstack=inputs=2:shortest=0,split[a][b]',
+      '[a]palettegen=max_colors=96:stats_mode=diff[p]',
+      '[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle',
+    ]);
+    expect(sideBySideFilter(['crop=10:10:0:0', 'crop=10:10:0:0'], 500, ['main', 'PR'])).toContain("text='PR'");
   });
 });
 
@@ -106,9 +97,7 @@ describe('sideBySide', () => {
       { stdio: 'inherit' },
     );
     sideBySide(before, after, out);
-    expect(exec.mock.calls[1][1]).toContain(
-      sideBySideFilter(['crop=900:400:0:80', 'crop=1800:800:0:160'], 900),
-    );
+    expect(exec.mock.calls[1][1]).toContain(sideBySideFilter(['crop=900:400:0:80', 'crop=1800:800:0:160'], 900));
   });
 });
 

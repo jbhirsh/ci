@@ -66,18 +66,10 @@ export interface Results {
 }
 
 /** The optional numbers a row may carry, in the order they're written. */
-const NUMBERS = [
-  'calls',
-  'slowestMs',
-  'atMs',
-  'spanMs',
-  'requestStartMs',
-  'responseStartMs',
-] as const;
+const NUMBERS = ['calls', 'slowestMs', 'atMs', 'spanMs', 'requestStartMs', 'responseStartMs'] as const;
 
 // Number.isFinite is false for anything that is not a number.
-const amount = (value: unknown): value is number =>
-  Number.isFinite(value) && (value as number) >= 0;
+const amount = (value: unknown): value is number => Number.isFinite(value) && (value as number) >= 0;
 
 const label = (value: unknown): value is string => typeof value === 'string' && value !== '';
 

@@ -278,9 +278,7 @@ export function chooseLevel(
   const slots = placed(body);
   if (!matches(slots, commits.length)) return null;
   for (const level of LEVELS) {
-    const out = writeAll(body, slots, (n) =>
-      renderChange(commits[n - 1], { ...where, n, level, pair }),
-    );
+    const out = writeAll(body, slots, (n) => renderChange(commits[n - 1], { ...where, n, level, pair }));
     if (out.length + (level === 'totals' ? 0 : reserve) <= BUDGET) return level;
   }
   return null;
@@ -317,8 +315,6 @@ export function fill(
       problem: `the description would be over ${BUDGET} characters even with plain totals only: too long to write`,
     };
   }
-  const out = writeAll(body, slots, (n) =>
-    renderChange(commits[n - 1], { ...where, n, level: chosen, pair }),
-  );
+  const out = writeAll(body, slots, (n) => renderChange(commits[n - 1], { ...where, n, level: chosen, pair }));
   return { body: out, problem: null };
 }

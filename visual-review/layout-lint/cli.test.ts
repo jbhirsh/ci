@@ -115,9 +115,7 @@ describe('runLint', () => {
         grab(screen([])),
       ),
     ).rejects.toThrow('--url is needed');
-    await expect(runLint(flags(dir, [['name', '../x']]), grab(screen([])))).rejects.toThrow(
-      'a state name is letters',
-    );
+    await expect(runLint(flags(dir, [['name', '../x']]), grab(screen([])))).rejects.toThrow('a state name is letters');
   });
 });
 
@@ -192,9 +190,7 @@ describe('page', () => {
     const file = path.join(dir, 'comments.json');
     writeFileSync(
       file,
-      JSON.stringify([
-        { state: 'edit', text: 'a is off', outcome: 'no-rule', note: 'a taste call' },
-      ]),
+      JSON.stringify([{ state: 'edit', text: 'a is off', outcome: 'no-rule', note: 'a taste call' }]),
     );
     expect(
       runRound(
@@ -262,16 +258,12 @@ describe('screen size', () => {
 describe('an empty measurement', () => {
   it('fails loudly, for the build and for the mock, instead of passing with no checks', async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'cli-'));
-    await expect(runLint(flags(dir), grab(screen([])))).rejects.toThrow(
-      'nothing was measured in the build',
-    );
+    await expect(runLint(flags(dir), grab(screen([])))).rejects.toThrow('nothing was measured in the build');
     const mockEmpty: typeof capture = async (u) => ({
       screen: screen(u.endsWith('/m') ? [] : [item('a')]),
       png: Buffer.from('png'),
     });
-    await expect(runLint(flags(dir, [['mock', 'm']]), mockEmpty)).rejects.toThrow(
-      'nothing was measured in the mock',
-    );
+    await expect(runLint(flags(dir, [['mock', 'm']]), mockEmpty)).rejects.toThrow('nothing was measured in the mock');
   });
 });
 
@@ -289,8 +281,6 @@ describe('a blank picture', () => {
       screen: screen([item('a')]),
       png: u.endsWith('/m') ? flat : Buffer.from('png'),
     });
-    await expect(runLint(flags(dir, [['mock', 'm']]), blankMock)).rejects.toThrow(
-      'the mock picture is blank',
-    );
+    await expect(runLint(flags(dir, [['mock', 'm']]), blankMock)).rejects.toThrow('the mock picture is blank');
   });
 });

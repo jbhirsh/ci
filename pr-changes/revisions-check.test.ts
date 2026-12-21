@@ -48,9 +48,7 @@ function runTool(first: string, { head = B, before = A }: { head?: string; befor
 }
 
 const pairProblems = (body: string) =>
-  bodyProblems(body, B, { pushed: true }).filter((p) =>
-    /pr-changes:revisions` and|exactly one/.test(p),
-  );
+  bodyProblems(body, B, { pushed: true }).filter((p) => /pr-changes:revisions` and|exactly one/.test(p));
 
 describe('the tool and the check agree on the revisions pair', () => {
   const cases: [string, string][] = [
@@ -126,30 +124,21 @@ describe("the tool and the check read a revision's rows alike (ci#140)", () => {
   const frame = '| What changed | Why |\n| --- | --- |';
   const older = `<details>\n<summary><a href="https://github.com/${REPO}/commit/${A}"><code>aaaaaaa</code></a> · Opened</summary>\n\n${frame}\n| Opened | For the goal |\n\n</details>`;
   const shapes: [string, (row: string) => string][] = [
-    [
-      'as the tool writes it',
-      (row) => `<details open>\n${summary}\n\n${frame}\n${row}\n\n</details>`,
-    ],
+    ['as the tool writes it', (row) => `<details open>\n${summary}\n\n${frame}\n${row}\n\n</details>`],
     [
       'a summary that ends with </details> on its own line',
       (row) => `<details open>\n${summary}</details>\n\n${frame}\n${row}\n`,
     ],
     [
       'a blank line and a line with </details> in a code span before the row',
-      (row) =>
-        `<details open>\n${summary}\n\n${frame}\nSee \`</details>\` here.\n\n${row}\n\n</details>`,
+      (row) => `<details open>\n${summary}\n\n${frame}\nSee \`</details>\` here.\n\n${row}\n\n</details>`,
     ],
-    [
-      'no closing line, then the older revision',
-      (row) => `<details open>\n${summary}\n\n${frame}\n${row}\n\n${older}`,
-    ],
+    ['no closing line, then the older revision', (row) => `<details open>\n${summary}\n\n${frame}\n${row}\n\n${older}`],
   ];
   const inner = (block: string) => `## Revisions\n\n${block}\n\n${older}`;
   const body = (block: string) => `${BASE}\n${START}\n${inner(block)}\n${END}\n`;
-  const checkPasses = (block: string) =>
-    !bodyProblems(body(block), B).some((p) => /Revisions/.test(p));
-  const toolRows = (block: string) =>
-    parseTable(inner(block), REPO).rows.find((r) => r.current)?.rows ?? [];
+  const checkPasses = (block: string) => !bodyProblems(body(block), B).some((p) => /Revisions/.test(p));
+  const toolRows = (block: string) => parseTable(inner(block), REPO).rows.find((r) => r.current)?.rows ?? [];
 
   it.each(shapes)('%s', (_name, shape) => {
     expect(toolRows(shape('| A | B |'))).toContain('| A | B |');

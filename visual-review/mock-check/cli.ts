@@ -69,8 +69,7 @@ function pairsOf(spec: Spec, file: string): { states: string[]; pairs: Pair[] } 
       throw new Error(`${file}: "reviewer" is a file name`);
     }
     const state = named.state as string;
-    if (!/^[\w-]+$/.test(state))
-      throw new Error(`${file}: state "${state}" is letters, digits, - and _`);
+    if (!/^[\w-]+$/.test(state)) throw new Error(`${file}: state "${state}" is letters, digits, - and _`);
     if (seen.has(state)) throw new Error(`${file}: state "${state}" is listed twice`);
     if (!states.includes(state)) throw new Error(`${file}: state "${state}" is not in "states"`);
     seen.add(state);
@@ -110,20 +109,14 @@ export function run(file: string, out: string, pixels: Pixels): Result {
     const lintResult = readResult(at(p.lint));
     add(lintText);
     if (lintResult.name !== p.state) {
-      found.push(
-        `the lint result is for "${lintResult.name}", not "${p.state}": run the lint for this state`,
-      );
+      found.push(`the lint result is for "${lintResult.name}", not "${p.state}": run the lint for this state`);
     }
     if (!lintResult.mock) {
-      found.push(
-        'the lint ran without --mock, so it never held the build to the mock: run it again with the mock',
-      );
+      found.push('the lint ran without --mock, so it never held the build to the mock: run it again with the mock');
     }
     for (const f of findingsFor(lintResult)) {
       if (f.severity === 'fix') {
-        found.push(
-          `layout lint: ${f.title} (${f.rule}): fix it, or mark it data-lint-ok="${f.rule}: reason"`,
-        );
+        found.push(`layout lint: ${f.title} (${f.rule}): fix it, or mark it data-lint-ok="${f.rule}: reason"`);
       }
     }
     if (p.reviewer) {
@@ -157,15 +150,12 @@ export function run(file: string, out: string, pixels: Pixels): Result {
 /** The report the agent and the review page show, as it is. */
 export function report(result: Result) {
   const lines: string[] = [];
-  for (const state of result.missing)
-    lines.push(`FAIL ${state}: no mock-and-build pair for this state`);
+  for (const state of result.missing) lines.push(`FAIL ${state}: no mock-and-build pair for this state`);
   for (const p of result.pairs) {
     for (const f of p.failures) lines.push(`FAIL ${p.state}: ${f}`);
     for (const d of p.deviations) lines.push(`deviation ${p.state}: ${d}`);
   }
-  lines.push(
-    result.ok ? `PASS compare ${result.hash}` : 'FAILED: fix the above, then run it again',
-  );
+  lines.push(result.ok ? `PASS compare ${result.hash}` : 'FAILED: fix the above, then run it again');
   return lines.join('\n');
 }
 

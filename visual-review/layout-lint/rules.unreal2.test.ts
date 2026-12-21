@@ -200,10 +200,7 @@ describe('placedAlike', () => {
   });
 
   it('puts a row in the smallest box round it that reaches its top and its bottom', () => {
-    const rowA = [
-      control('x#1', 's1', box(10, 100, 100, 40)),
-      control('y#1', 's1', box(120, 104, 100, 40)),
-    ];
+    const rowA = [control('x#1', 's1', box(10, 100, 100, 40)), control('y#1', 's1', box(120, 104, 100, 40))];
     const rowB = [
       frame(box(0, 300, 400, 80)),
       control('x#2', 's2', box(95, 310, 100, 40)),
@@ -286,11 +283,7 @@ describe('aligned: rows and their middle line', () => {
   });
 
   it('measures from the middle of the middle one, found by number', () => {
-    const items = [
-      ink('A', box(0, 0, 10, 210)),
-      ink('B', box(20, 1, 10, 110)),
-      ink('C', box(40, 2, 10, 156)),
-    ];
+    const items = [ink('A', box(0, 0, 10, 210)), ink('B', box(20, 1, 10, 110)), ink('C', box(40, 2, 10, 156))];
     const found = aligned(screen(items));
     expect(titles(found)).toEqual([
       'A is far lower than the others beside it',
@@ -304,20 +297,15 @@ describe('aligned: rows and their middle line', () => {
 
   it('leaves a lone piece and a lone main piece alone', () => {
     expect(aligned(screen([ink('a', box(0, 0, 10, 20))]))).toEqual([]);
-    expect(aligned(screen([ink('a', box(0, 0, 10, 20)), ink('dot', box(20, 8, 4, 4))]))).toEqual(
-      [],
-    );
+    expect(aligned(screen([ink('a', box(0, 0, 10, 20)), ink('dot', box(20, 8, 4, 4))]))).toEqual([]);
   });
 });
 
 describe('sameSize: groups and their neighbours', () => {
-  const grouped = (id: string, b: Box, over: Partial<Item> = {}): Item =>
-    item(id, { group: 'g', box: b, ...over });
+  const grouped = (id: string, b: Box, over: Partial<Item> = {}): Item => item(id, { group: 'g', box: b, ...over });
 
   it('compares boxes in a group that lie far apart', () => {
-    const found = sameSize(
-      screen([grouped('a', box(0, 0, 100, 40)), grouped('b', box(200, 0, 120, 40))]),
-    );
+    const found = sameSize(screen([grouped('a', box(0, 0, 100, 40)), grouped('b', box(200, 0, 120, 40))]));
     expect(titles(found)).toEqual(['b is a quarter wider than a beside it']);
   });
 
@@ -328,8 +316,7 @@ describe('sameSize: groups and their neighbours', () => {
   });
 
   it('sorts icons by place, left to right and then top down', () => {
-    const icon = (id: string, x: number, y: number, w = 10) =>
-      grouped(id, box(x, y, w, 10), { kind: 'icon' });
+    const icon = (id: string, x: number, y: number, w = 10) => grouped(id, box(x, y, w, 10), { kind: 'icon' });
     const found = sameSize(
       screen([icon('i0', 0, 0), icon('i2', 0, 100, 14), icon('i1', 0, 14), icon('i3', 0, 30, 14)]),
     );
@@ -337,8 +324,7 @@ describe('sameSize: groups and their neighbours', () => {
   });
 
   it('puts icons that only touch top to bottom in one run, by their vertical gap', () => {
-    const icon = (id: string, x: number, y: number, w: number) =>
-      grouped(id, box(x, y, w, 10), { kind: 'icon' });
+    const icon = (id: string, x: number, y: number, w: number) => grouped(id, box(x, y, w, 10), { kind: 'icon' });
     const found = sameSize(screen([icon('a', 0, 0, 10), icon('b', 100, 10, 14)]));
     expect(titles(found)).toEqual(['b is about 1.4 times wider than a beside it']);
   });
@@ -346,9 +332,7 @@ describe('sameSize: groups and their neighbours', () => {
   it('keeps the lines a control runs over apart, and reads no lines as one', () => {
     const control = (id: string, h: number, lines?: number) =>
       grouped(id, box(0, 0, 100, h), { kind: 'control', lines });
-    const found = sameSize(
-      screen([control('a', 40), control('b', 80, 2), control('c', 41, 1), control('d', 90, 2)]),
-    );
+    const found = sameSize(screen([control('a', 40), control('b', 80, 2), control('c', 41, 1), control('d', 90, 2)]));
     expect(titles(found)).toEqual(['d is a bit taller than b beside it']);
     const plain = sameSize(screen([control('a', 40), control('b', 80, 2)]));
     expect(plain).toEqual([]);
@@ -368,9 +352,7 @@ describe('sameEdges: columns, lines and the gaps between', () => {
       chip('b2', 155, 30, 101),
       chip('b3', 150, 60),
     ];
-    expect(titles(sameEdges(screen(items)))).toEqual([
-      'b2 starts some way further right than the others in its stack',
-    ]);
+    expect(titles(sameEdges(screen(items)))).toEqual(['b2 starts some way further right than the others in its stack']);
   });
 
   it('counts a stack as lined up by its middle when the middles differ by the limit', () => {
@@ -438,9 +420,7 @@ describe('sameEdges: columns, lines and the gaps between', () => {
 describe('textSizes: the scale', () => {
   it('holds a size to the scale to within less than a twentieth of a pixel', () => {
     const text = item('t', { kind: 'text', font: { size: 0.05, weight: 400, family: 'x' } });
-    expect(titles(textSizes(screen([text]), [0]))).toEqual([
-      "t is in a text size the scale doesn't have",
-    ]);
+    expect(titles(textSizes(screen([text]), [0]))).toEqual(["t is in a text size the scale doesn't have"]);
   });
 });
 

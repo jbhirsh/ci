@@ -11,11 +11,7 @@ const lines = fc
     maxLength: 30,
   })
   .map((parts) => parts.join('\n'));
-const text = fc.oneof(
-  lines,
-  fc.string({ maxLength: 200 }),
-  fc.string({ unit: 'binary', maxLength: 60 }),
-);
+const text = fc.oneof(lines, fc.string({ maxLength: 200 }), fc.string({ unit: 'binary', maxLength: 60 }));
 
 /**
  * How many times each line occurs.
@@ -73,9 +69,7 @@ describe('codeCell', () => {
     html
       .replace(/^<code>|<\/code>$/g, '')
       .replace(/&#(\d+);|&(amp|lt|gt);/g, (_, code, name) =>
-        code
-          ? String.fromCharCode(Number(code))
-          : { amp: '&', lt: '<', gt: '>' }[name as 'amp' | 'lt' | 'gt'],
+        code ? String.fromCharCode(Number(code)) : { amp: '&', lt: '<', gt: '>' }[name as 'amp' | 'lt' | 'gt'],
       );
 
   it('holds any text in one table cell, and reads back as that text on one line', () => {
@@ -106,9 +100,7 @@ describe('blockers', () => {
         id: fc.nat(50),
         name,
         status: fc.constantFrom('completed', 'in_progress', 'queued'),
-        conclusion: fc.option(
-          fc.constantFrom('success', 'failure', 'skipped', 'cancelled', 'neutral'),
-        ),
+        conclusion: fc.option(fc.constantFrom('success', 'failure', 'skipped', 'cancelled', 'neutral')),
       }),
       { selector: (run) => run.id, maxLength: 6 },
     ),
@@ -133,13 +125,10 @@ describe('blockers', () => {
         for (const cause of failed) {
           const context = /"(.*)"/.exec(cause)?.[1] ?? '';
           expect(s.required).toContain(context);
-          const newest = s.checkRuns
-            .filter((r) => r.name === context)
-            .sort((x, y) => y.id - x.id)[0];
+          const newest = s.checkRuns.filter((r) => r.name === context).sort((x, y) => y.id - x.id)[0];
           const status = s.statuses.find((st) => st.context === context);
           expect(
-            (newest?.status === 'completed' &&
-              ['failure', 'cancelled'].includes(newest.conclusion ?? '')) ||
+            (newest?.status === 'completed' && ['failure', 'cancelled'].includes(newest.conclusion ?? '')) ||
               ['failure', 'error'].includes(status?.state ?? ''),
           ).toBe(true);
         }

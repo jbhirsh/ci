@@ -109,8 +109,7 @@ export const htmlLink = (where: string) =>
 export const htmlLeadBold = (link: string) => `<b>(?:👉 )?${link}</b>`;
 export const htmlLeadPlain = (link: string) => link;
 /** A head link to a GitHub commit whose sha opens with the seven characters shown, capturing them. */
-const ANY_LINK =
-  '\\[`([0-9a-f]{7})`\\]\\(https://github\\.com/[\\w.-]+/[\\w.-]+/commit/\\1[0-9a-f]{33}\\)';
+const ANY_LINK = '\\[`([0-9a-f]{7})`\\]\\(https://github\\.com/[\\w.-]+/[\\w.-]+/commit/\\1[0-9a-f]{33}\\)';
 /** Revisions' current row, as the tool wrote it in the two-column Markdown table (bold, with the pointer) or plain: the head link opens its first cell, then `(current)`. */
 const CURRENT_BOLD = new RegExp(`^\\|[ \\t]*${leadBold(ANY_LINK)} \\(current\\)`, 'm');
 const CURRENT_PLAIN = new RegExp(`^\\|[ \\t]*${leadPlain(ANY_LINK)} \\(current\\)`, 'm');
@@ -120,18 +119,9 @@ const SUMMARY_ROW = String.raw`^[ \t]*(?:<details\b[^>]*>\s*)?<summary>\s*`;
 const HTML_ROW = String.raw`^[ \t]*<tr><td\b[^>]*>[ \t]*`;
 const HTML_ANY = htmlLink('[\\w.-]+/[\\w.-]+');
 const CURRENT_HTML_BOLD = new RegExp(`${HTML_ROW}${htmlLeadBold(HTML_ANY)}\\s*\\(current\\)`, 'm');
-const CURRENT_HTML_PLAIN = new RegExp(
-  `${HTML_ROW}${htmlLeadPlain(HTML_ANY)}\\s*\\(current\\)`,
-  'm',
-);
-const CURRENT_SUMMARY_BOLD = new RegExp(
-  `${SUMMARY_ROW}${htmlLeadBold(HTML_ANY)}\\s*\\(current\\)`,
-  'm',
-);
-const CURRENT_SUMMARY_PLAIN = new RegExp(
-  `${SUMMARY_ROW}${htmlLeadPlain(HTML_ANY)}\\s*\\(current\\)`,
-  'm',
-);
+const CURRENT_HTML_PLAIN = new RegExp(`${HTML_ROW}${htmlLeadPlain(HTML_ANY)}\\s*\\(current\\)`, 'm');
+const CURRENT_SUMMARY_BOLD = new RegExp(`${SUMMARY_ROW}${htmlLeadBold(HTML_ANY)}\\s*\\(current\\)`, 'm');
+const CURRENT_SUMMARY_PLAIN = new RegExp(`${SUMMARY_ROW}${htmlLeadPlain(HTML_ANY)}\\s*\\(current\\)`, 'm');
 /** The same row in the table's old shape: its Rev cell (no link in it) says `(current)`; the next cell is its head. As it always was: whatever the Head cell holds, `currentHead` compares it with the head. */
 const CURRENT_ROW_OLD = /^\|[^|\n[]*\(current\)[^|\n[]*\|([^|\n]*)\|/m;
 
@@ -152,10 +142,7 @@ function withoutTables(text: string): { text: string; back: (at: number) => numb
     const cuts: { at: number; length: number }[] = [];
     let gone = 0;
     const next = t.replace(
-      new RegExp(
-        String.raw`<details\b[^>]*>\s*<summary>\s*${lead}[^\n]*?</summary>[\s\S]*?</details>`,
-        'gi',
-      ),
+      new RegExp(String.raw`<details\b[^>]*>\s*<summary>\s*${lead}[^\n]*?</summary>[\s\S]*?</details>`, 'gi'),
       // Keep up to the summary's end: no capture group of its own, which would shift the link's back-reference.
       (m, ...rest) => {
         const keep = m.indexOf('</summary>') + '</summary>'.length;
@@ -173,10 +160,7 @@ function withoutTables(text: string): { text: string; back: (at: number) => numb
   return {
     text: left,
     back: (at) =>
-      passes.reduceRight(
-        (pos, cuts) => pos + cuts.filter((c) => c.at <= pos).reduce((n, c) => n + c.length, 0),
-        at,
-      ),
+      passes.reduceRight((pos, cuts) => pos + cuts.filter((c) => c.at <= pos).reduce((n, c) => n + c.length, 0), at),
   };
 }
 
@@ -204,8 +188,7 @@ function currentRevision(
   for (const re of [CURRENT_SUMMARY_BOLD, CURRENT_SUMMARY_PLAIN]) {
     const m = re.exec(text);
     // The summary's own tag: the head link after it holds no `<summary>`, so it is the last one.
-    if (m)
-      found.push({ index: m.index, head: m[2], summary: m.index + m[0].lastIndexOf('<summary>') });
+    if (m) found.push({ index: m.index, head: m[2], summary: m.index + m[0].lastIndexOf('<summary>') });
   }
   const old = CURRENT_ROW_OLD.exec(text);
   if (old) found.push({ index: old.index, head: old[1] });
@@ -256,8 +239,7 @@ function revisionRows(text: string, at: number): { rows: string[]; framed: boole
     if (close === lines.length || blockEnds(lines[close].trim())) return null;
   }
   // A one-line block has no rows: the lines after it are another block's.
-  const oneLine =
-    close === 0 && /^\s*<details\b/i.test(lines[0]) && /<\/details>\s*$/i.test(lines[0]);
+  const oneLine = close === 0 && /^\s*<details\b/i.test(lines[0]) && /<\/details>\s*$/i.test(lines[0]);
   const rows: string[] = [];
   let head = false;
   let rule = false;
@@ -333,10 +315,7 @@ export function holdsText(cell: string) {
     }
     out += cell[i++];
   }
-  return (
-    LETTER.test(code) ||
-    LETTER.test(out.replace(/&(?:#\d{1,7}|#x[\da-f]{1,6}|[a-z][a-z\d]{1,31});/gi, ''))
-  );
+  return LETTER.test(code) || LETTER.test(out.replace(/&(?:#\d{1,7}|#x[\da-f]{1,6}|[a-z][a-z\d]{1,31});/gi, ''));
 }
 
 /**
@@ -438,8 +417,7 @@ export function revisionsPair(body: string): {
   at: { from: number; to: number } | null;
 } {
   const masked = maskFences(body);
-  const find = (line: RegExp) =>
-    [...masked.matchAll(line)].map((m) => (m.index as number) + m[1].length);
+  const find = (line: RegExp) => [...masked.matchAll(line)].map((m) => (m.index as number) + m[1].length);
   const starts = find(REVISIONS_START_LINE);
   const ends = find(REVISIONS_END_LINE);
   const clean = starts.length === 1 && ends.length === 1 && starts[0] < ends[0];
@@ -524,12 +502,9 @@ export function renderedLines(
     }
     if (/^ {0,3}<!--/.test(line)) {
       let j = i;
-      while (j < lines.length && !lines[j].includes('-->', j === i ? line.indexOf('<!--') + 4 : 0))
-        j++;
+      while (j < lines.length && !lines[j].includes('-->', j === i ? line.indexOf('<!--') + 4 : 0)) j++;
       const rest =
-        j < lines.length
-          ? lines[j].slice(lines[j].indexOf('-->', j === i ? line.indexOf('<!--') + 4 : 0) + 3)
-          : '';
+        j < lines.length ? lines[j].slice(lines[j].indexOf('-->', j === i ? line.indexOf('<!--') + 4 : 0) + 3) : '';
       i = j;
       kept.push(rest);
       continue;
@@ -683,9 +658,7 @@ function planTableProblems(plan: string): string[] {
     found.push("put each step in its own `<tbody>`, as the template's table does");
   }
   if (bodies.filter((b) => /^\s*<tr>\s*<\/tr>/i.test(b)).length !== 1) {
-    found.push(
-      "start this PR's `<tbody>`, and only that one, with an empty `<tr></tr>`: it is what shades the row",
-    );
+    found.push("start this PR's `<tbody>`, and only that one, with an empty `<tr></tr>`: it is what shades the row");
   }
   return found;
 }
@@ -724,9 +697,7 @@ function pictureProblems(
   const end = after ? after.line : lines.length;
   const heading = changes ? lines.findIndex((l, i) => i > changes.line && NUMBERED.test(l)) : -1;
   // A change starts at its numbered heading, or at its pair when it has none.
-  const slot = changes
-    ? blocks.find((b) => CHANGE_SLOT.test(b.key) && b.at > changes.line && b.at < end)
-    : undefined;
+  const slot = changes ? blocks.find((b) => CHANGE_SLOT.test(b.key) && b.at > changes.line && b.at < end) : undefined;
   const first = Math.min(...[heading, slot?.at ?? -1].filter((at) => at !== -1), Infinity);
   const own = blocks.filter((b) => GIF_KEY.test(b.key) || SLOT_KEY.test(b.key));
   for (const { key, inner, at } of own) {
@@ -805,11 +776,7 @@ function revisionsProblems(body: string | null | undefined, { pushed = false }: 
  * @param head the PR's head sha, when known: Revisions' current row must name it
  * @param event what the PR event says about the PR's heads
  */
-export function bodyProblems(
-  body: string | null | undefined,
-  head?: string,
-  event: PrEvent = {},
-): string[] {
+export function bodyProblems(body: string | null | undefined, head?: string, event: PrEvent = {}): string[] {
   const blocks: { key: string; inner: string[]; at: number }[] = [];
   const lines = renderedLines(body, {
     onBlock: (key, inner, at) => blocks.push({ key, inner, at }),
@@ -831,9 +798,7 @@ export function bodyProblems(
       );
     }
     if (/https?:\/\/claude\.ai\/code\/(?:session_|project\/|[^\s)]*[?&]thread=)/.test(text)) {
-      problems.push(
-        'remove the claude.ai session or project-thread link (keep only the hidden attribution comment)',
-      );
+      problems.push('remove the claude.ai session or project-thread link (keep only the hidden attribution comment)');
     }
   });
   HEADINGS.forEach((names, at) => {
@@ -843,9 +808,7 @@ export function bodyProblems(
     if (n > 1) problems.push(`keep one ${wanted} heading, not ${n}`);
   });
   if (found.some((f, i) => i > 0 && f.at < found[i - 1].at)) {
-    problems.push(
-      "put the headings in the template's order: Goal, Plan, Changes, Checklist, Revisions",
-    );
+    problems.push("put the headings in the template's order: Goal, Plan, Changes, Checklist, Revisions");
   }
   /**
    * The lines under a heading, up to the next known one.
@@ -857,9 +820,7 @@ export function bodyProblems(
     return source.slice(from.line + 1, next ? next.line : undefined);
   };
   if (found.some((f) => f.at === 0) && section(0).join('').trim() === '') {
-    problems.push(
-      'write the goal (or the problem) under the first heading: a sentence of what this gives whom',
-    );
+    problems.push('write the goal (or the problem) under the first heading: a sentence of what this gives whom');
   }
   const goal = section(0).join('\n');
   if (goal.trim() !== '' && !ISSUE.test(goal)) {
@@ -867,10 +828,7 @@ export function bodyProblems(
       "say the goal's issue: `Closes #N`, or `Part of #N` when the issue is bigger than this PR (`owner/repo#N` or a link will do); or say there is no issue",
     );
   }
-  if (
-    found.find((f) => f.at === 0)?.name === 'Problem' &&
-    !EXAMPLE.test(`${goal}\n${section(2).join('\n')}`)
-  ) {
+  if (found.find((f) => f.at === 0)?.name === 'Problem' && !EXAMPLE.test(`${goal}\n${section(2).join('\n')}`)) {
     problems.push(
       'add an `**Example**` paragraph to this bug fix, under the problem or under the change it belongs to: the simplest case that shows it (or `**Example**` and why there is none)',
     );
@@ -895,9 +853,7 @@ export function bodyProblems(
     // headings are the changes, as they were.
     const starts = pairs.length
       ? pairs.map(({ at, n }, i) => {
-          const lead = headings.findLast(
-            (h) => h.at < at && h.at > (pairs[i - 1]?.at ?? -1) && h.n === n,
-          );
+          const lead = headings.findLast((h) => h.at < at && h.at > (pairs[i - 1]?.at ?? -1) && h.n === n);
           return { from: lead?.at ?? at, n, led: lead !== undefined };
         })
       : headings.map(({ at, n }) => ({ from: at, n, led: true }));
@@ -965,9 +921,7 @@ export function bodyProblems(
   }
   problems.push(...revisionsProblems(body, event));
   if (BOX.test(lines.join('\n'))) {
-    problems.push(
-      'delete the "No visible UI change" box: visual review decides whether a screen changed',
-    );
+    problems.push('delete the "No visible UI change" box: visual review decides whether a screen changed');
   }
   return problems;
 }

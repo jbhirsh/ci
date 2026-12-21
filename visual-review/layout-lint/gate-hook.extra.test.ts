@@ -26,10 +26,7 @@ async function page(marker = true, name = 'index.html') {
   await lintState({ name: 's', out: dir, url: 'b', mock: 'm', main: 'k', drift: true }, grab);
   const g = stamp(dir, ['s']);
   const file = path.join(dir, name);
-  writeFileSync(
-    file,
-    marker ? `<meta name="layout-lint-review" content="${g.page}">` : '<p>hand made</p>',
-  );
+  writeFileSync(file, marker ? `<meta name="layout-lint-review" content="${g.page}">` : '<p>hand made</p>');
   writeGate(dir, { ...g, kind: 'screens', pageStamp: pageStampOf(file), pageClean: true });
   return { dir, file, id: g.page };
 }
@@ -38,9 +35,7 @@ describe('what the hook leaves alone', () => {
   it('lets through a call with no input, another tool, and a read of a page, without publishing', async () => {
     const { dir, file } = await page();
     expect(verdict(JSON.stringify({ tool_name: 'Artifact' }))).toEqual({ code: 0, message: '' });
-    expect(
-      verdict(JSON.stringify({ tool_name: 'Other', tool_input: { file_path: file } })),
-    ).toEqual({
+    expect(verdict(JSON.stringify({ tool_name: 'Other', tool_input: { file_path: file } }))).toEqual({
       code: 0,
       message: '',
     });
@@ -78,8 +73,7 @@ beforeEach(() => {
 describe('a page with no marker', () => {
   it('is sent back when only a gate sits beside it, or only lint results', async () => {
     const onlyGate = await page(false);
-    for (const f of readdirSync(onlyGate.dir))
-      if (f.endsWith('-lint.json')) rmSync(path.join(onlyGate.dir, f));
+    for (const f of readdirSync(onlyGate.dir)) if (f.endsWith('-lint.json')) rmSync(path.join(onlyGate.dir, f));
     expect(readGate(onlyGate.dir)).toBeTruthy();
     expect(verdict(publish(onlyGate.file)).code).toBe(2);
 

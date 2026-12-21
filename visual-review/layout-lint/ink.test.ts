@@ -31,8 +31,7 @@ describe('inkBox', () => {
       [39, 19],
     ])
       img.data.set([255, 255, 255, 255], (y * 40 + x) * 4);
-    for (let j = 8; j < 12; j++)
-      for (let i = 25; i < 31; i++) img.data.set([255, 255, 255, 255], (j * 40 + i) * 4);
+    for (let j = 8; j < 12; j++) for (let i = 25; i < 31; i++) img.data.set([255, 255, 255, 255], (j * 40 + i) * 4);
     expect(inkBox(img, { x: 0, y: 0, w: 40, h: 20 }, 2)).toEqual({ x: 25, y: 8, w: 6, h: 4 });
   });
 
@@ -50,8 +49,7 @@ describe('inkBox', () => {
       [19, 19],
     ])
       img.data.set([200, 120, 40, 255], (y * 20 + x) * 4);
-    for (let j = 8; j < 12; j++)
-      for (let i = 6; i < 14; i++) img.data.set([255, 255, 255, 255], (j * 20 + i) * 4);
+    for (let j = 8; j < 12; j++) for (let i = 6; i < 14; i++) img.data.set([255, 255, 255, 255], (j * 20 + i) * 4);
     expect(inkBox(img, { x: 0, y: 0, w: 20, h: 20 })).toEqual({ x: 6, y: 8, w: 8, h: 4 });
   });
 
@@ -67,8 +65,7 @@ describe('inkBox', () => {
       [38, 17],
     ])
       img.data.set([255, 255, 255, 255], (y * 40 + x) * 4);
-    for (let j = 8; j < 12; j++)
-      for (let i = 25; i < 31; i++) img.data.set([255, 255, 255, 255], (j * 40 + i) * 4);
+    for (let j = 8; j < 12; j++) for (let i = 25; i < 31; i++) img.data.set([255, 255, 255, 255], (j * 40 + i) * 4);
     expect(inkBox(img, { x: 0, y: 0, w: 40, h: 20 }, 1)).toEqual({ x: 25, y: 8, w: 6, h: 4 });
   });
 
@@ -164,12 +161,10 @@ describe('inkBox, at its edges', () => {
       const out = image(60, 24, [[0, 0, 60, 24]]);
       out.data.set(img.data);
       for (const [x, y, w, h] of rects)
-        for (let j = y; j < y + h; j++)
-          for (let i = x; i < x + w; i++) dot(out, i, j, [255, 255, 255]);
+        for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) dot(out, i, j, [255, 255, 255]);
       return out;
     };
-    const at = (rects: [number, number, number, number][]) =>
-      inkBox(words(rects), { x: 0, y: 0, w: 60, h: 24 }, 2);
+    const at = (rects: [number, number, number, number][]) => inkBox(words(rects), { x: 0, y: 0, w: 60, h: 24 }, 2);
     expect(at([[20, 8, 20, 8]])).toEqual({ x: 20, y: 8, w: 20, h: 8 });
     expect(at([[20, 2, 20, 8]])).toEqual({ x: 20, y: 2, w: 20, h: 8 });
     expect(at([[20, 14, 20, 8]])).toEqual({ x: 20, y: 14, w: 20, h: 8 });

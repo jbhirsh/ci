@@ -68,9 +68,7 @@ describe('main', () => {
     expect(main(['pr', '5'], app({ mutation: { cache: { restartOn: ['lock'] } } }), env)).toBe(0);
     expect(out.read()).toEqual({
       key: expect.stringMatching(/^stryker-incremental-pr-5-[0-9a-f]{16}-9-1$/),
-      'restore-keys': expect.stringMatching(
-        /^stryker-incremental-pr-5-[0-9a-f]{16}-\nstryker-incremental-main-$/,
-      ),
+      'restore-keys': expect.stringMatching(/^stryker-incremental-pr-5-[0-9a-f]{16}-\nstryker-incremental-main-$/),
     });
     const again = stepOutputs();
     process.env.GITHUB_OUTPUT = again.file;

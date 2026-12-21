@@ -55,12 +55,8 @@ describe('snapshot', () => {
       `<!doctype html><body style="margin:0;height:5000px"><p id="y">0</p>
 <script>addEventListener('scroll', () => { document.getElementById('y').textContent = 'y=' + Math.round(scrollY) })</script>`,
     );
-    expect(await snapshot(`file://${f}`, [{ scroll: 300 }, { wait: 'text=y=300' }])).toContain(
-      'y=300',
-    );
-    expect(await snapshot(`file://${f}`, [{ slice: 200 }, { wait: 'text=y=200' }])).toContain(
-      'y=200',
-    );
+    expect(await snapshot(`file://${f}`, [{ scroll: 300 }, { wait: 'text=y=300' }])).toContain('y=300');
+    expect(await snapshot(`file://${f}`, [{ slice: 200 }, { wait: 'text=y=200' }])).toContain('y=200');
   });
 
   it('opens the page at the viewport it is given, in the dark scheme', async () => {

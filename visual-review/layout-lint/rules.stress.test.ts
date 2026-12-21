@@ -46,8 +46,7 @@ describe('stressFindings', () => {
         box: { x: 150, y: 0, w: 80, h: 32 },
       },
     ];
-    const under = (condition: string) =>
-      stressFindings([{ condition, build: screen(thin) }]).map((f) => f.item);
+    const under = (condition: string) => stressFindings([{ condition, build: screen(thin) }]).map((f) => f.item);
     expect(under('text twice as long')).toEqual(['words']);
     expect(under('a long name')).toEqual(['words']);
     expect(under('text at 200%')).toEqual([]);
@@ -55,9 +54,7 @@ describe('stressFindings', () => {
   });
 
   it('holds the mock to the same, on its own side', () => {
-    const found = stressFindings([
-      { condition: 'a 320px screen', build: screen([]), mock: screen([clipped('m')]) },
-    ]);
+    const found = stressFindings([{ condition: 'a 320px screen', build: screen([]), mock: screen([clipped('m')]) }]);
     expect(found.map((f) => [f.side, f.item])).toEqual([['mock', 'm']]);
   });
 });
@@ -66,14 +63,10 @@ describe('findingsOf with stressed screens', () => {
   const build = screen([]);
   it('adds what each condition broke, and nothing when no condition was measured', () => {
     const stress = [{ condition: 'text at 200%' as const, build: screen([clipped('t')]) }];
-    expect(
-      findingsOf(build, undefined, undefined, false, undefined, stress).map((f) => f.rule),
-    ).toContain('stress');
-    expect(
-      findingsOf(build, undefined, undefined, false, undefined, undefined).map((f) => f.rule),
-    ).not.toContain('stress');
-    expect(
-      findingsOf(build, undefined, undefined, false, undefined, []).map((f) => f.rule),
-    ).not.toContain('stress');
+    expect(findingsOf(build, undefined, undefined, false, undefined, stress).map((f) => f.rule)).toContain('stress');
+    expect(findingsOf(build, undefined, undefined, false, undefined, undefined).map((f) => f.rule)).not.toContain(
+      'stress',
+    );
+    expect(findingsOf(build, undefined, undefined, false, undefined, []).map((f) => f.rule)).not.toContain('stress');
   });
 });

@@ -107,9 +107,7 @@ export function mark(hash: string, shown: number) {
  * The fingerprint and first-shown time a description ends with, or null.
  * The description is read back from GitHub, so anything else is null.
  */
-export function readMark(
-  description: string | null | undefined,
-): { hash: string; shown: number } | null {
+export function readMark(description: string | null | undefined): { hash: string; shown: number } | null {
   const m = /\[vr:([0-9a-f]{8})@(\d{1,12})\]$/.exec(description ?? '');
   return m ? { hash: m[1], shown: Number(m[2]) } : null;
 }
@@ -303,8 +301,7 @@ export function status({
   if (changed) {
     const n = screens(changed.screens);
     if (pull.bot) {
-      if (!pull.autoMerge)
-        return { state: 'success', description: `${n} changed: see the table${tag}` };
+      if (!pull.autoMerge) return { state: 'success', description: `${n} changed: see the table${tag}` };
       return {
         state: 'failure',
         description: `${n} changed, and this PR merges itself. Turn auto-merge off to look${tag}`,

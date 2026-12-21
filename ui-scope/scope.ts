@@ -72,9 +72,7 @@ export function changedPaths(api: Api, repo: string, number: number): string[] |
     cut = true;
   }) as { filename: string; previous_filename?: string }[];
   if (cut) return null;
-  return list.flatMap((f) =>
-    f.previous_filename ? [f.filename, f.previous_filename] : [f.filename],
-  );
+  return list.flatMap((f) => (f.previous_filename ? [f.filename, f.previous_filename] : [f.filename]));
 }
 
 /**
@@ -83,10 +81,7 @@ export function changedPaths(api: Api, repo: string, number: number): string[] |
  *
  * @returns "true" or "false"
  */
-export function decide(
-  env: Record<string, string | undefined>,
-  api: Api,
-): { ui: boolean; why: string } {
+export function decide(env: Record<string, string | undefined>, api: Api): { ui: boolean; why: string } {
   const number = Number(env.PR);
   if (env.EVENT_NAME !== 'pull_request' || !Number.isInteger(number) || number < 1) {
     return { ui: true, why: `a ${env.EVENT_NAME ?? 'run'}, not a pull request: everything runs` };

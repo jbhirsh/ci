@@ -43,21 +43,13 @@ describe('matchesMock: one difference, in words', () => {
     expect(f.rule).toBe('matches-mock');
     expect(f.look).toEqual({ kind: 'text', bold: false });
     expect(f.other).toBe('a');
-    expect(one({ box: { x: 10, y: 8.5, w: 100, h: 20 } }).title).toBe(
-      'Title sits a little higher than in the mock',
-    );
-    expect(one({ box: { x: 10, y: 8, w: 100, h: 20 } }).title).toBe(
-      'Title sits some way higher than in the mock',
-    );
+    expect(one({ box: { x: 10, y: 8.5, w: 100, h: 20 } }).title).toBe('Title sits a little higher than in the mock');
+    expect(one({ box: { x: 10, y: 8, w: 100, h: 20 } }).title).toBe('Title sits some way higher than in the mock');
     expect(one({ box: { x: 10, y: 8, w: 100, h: 20 } }).parts).toEqual([
       { dir: 'higher', label: 'Higher', amount: '2px' },
     ]);
-    expect(matchesMock(scr(item()), scr(item({ box: { x: 10, y: 11, w: 100, h: 20 } })))).toEqual(
-      [],
-    );
-    expect(
-      matchesMock(scr(item()), scr(item({ box: { x: 10, y: 11.1, w: 100, h: 20 } }))),
-    ).toHaveLength(1);
+    expect(matchesMock(scr(item()), scr(item({ box: { x: 10, y: 11, w: 100, h: 20 } })))).toEqual([]);
+    expect(matchesMock(scr(item()), scr(item({ box: { x: 10, y: 11.1, w: 100, h: 20 } })))).toHaveLength(1);
   });
   it('place across', () => {
     const f = one({ box: { x: 16, y: 10, w: 100, h: 20 } });
@@ -68,9 +60,7 @@ describe('matchesMock: one difference, in words', () => {
     expect(g.title).toBe('Title sits some way further left than in the mock');
     expect(g.measured).toBe("-3px across from the mock's place");
     expect(g.parts).toEqual([{ dir: 'left', label: 'Left', amount: '3px' }]);
-    expect(matchesMock(scr(item()), scr(item({ box: { x: 11, y: 10, w: 100, h: 20 } })))).toEqual(
-      [],
-    );
+    expect(matchesMock(scr(item()), scr(item({ box: { x: 11, y: 10, w: 100, h: 20 } })))).toEqual([]);
   });
   it('width and height', () => {
     const w = one({ box: { x: 10, y: 10, w: 150, h: 20 } });
@@ -87,25 +77,19 @@ describe('matchesMock: one difference, in words', () => {
     const s = one({ box: { x: 10, y: 10, w: 100, h: 10 } });
     expect(s.title).toBe('Title is about 2 times shorter than in the mock');
     expect(s.parts).toEqual([{ dir: 'shorter', label: 'Shorter', amount: '20 → 10px' }]);
-    expect(matchesMock(scr(item()), scr(item({ box: { x: 10, y: 10, w: 101, h: 21 } })))).toEqual(
-      [],
-    );
+    expect(matchesMock(scr(item()), scr(item({ box: { x: 10, y: 10, w: 101, h: 21 } })))).toEqual([]);
   });
   it('text size, weight, font and letter spacing', () => {
     const big = one({ font: font({ size: 20 }) });
     expect(big.title).toBe('The text of Title is a quarter bigger than in the mock');
     expect(big.measured).toBe('20px, mock 16px');
     expect(big.parts).toEqual([{ dir: 'bigger', label: 'Bigger', amount: '16 → 20px' }]);
-    expect(one({ font: font({ size: 8 }) }).parts).toEqual([
-      { dir: 'smaller', label: 'Smaller', amount: '16 → 8px' },
-    ]);
+    expect(one({ font: font({ size: 8 }) }).parts).toEqual([{ dir: 'smaller', label: 'Smaller', amount: '16 → 8px' }]);
     const bold = one({ font: font({ weight: 700 }) });
     expect(bold.title).toBe('The text of Title is bolder than in the mock');
     expect(bold.measured).toBe('weight 700, mock 400');
     expect(bold.look).toEqual({ kind: 'text', bold: true });
-    expect(one({ font: font({ weight: 300 }) }).title).toBe(
-      'The text of Title is lighter than in the mock',
-    );
+    expect(one({ font: font({ weight: 300 }) }).title).toBe('The text of Title is lighter than in the mock');
     const fam = one({ font: font({ family: 'Mono' }) });
     expect(fam.title).toBe("The font of Title is not the mock's");
     expect(fam.measured).toBe('Mono, mock SF');
@@ -121,12 +105,8 @@ describe('matchesMock: one difference, in words', () => {
     expect(one({ font: font({ spacing: 0.5 }) }, { font: font({ spacing: 1 }) }).measured).toBe(
       'letter spacing 0.5px, mock 1px',
     );
-    expect(
-      matchesMock(scr(item({ font: undefined })), scr(item({ font: font({ size: 20 }) }))),
-    ).toEqual([]);
-    expect(
-      matchesMock(scr(item({ font: font({ size: 20 }) })), scr(item({ font: undefined }))),
-    ).toEqual([]);
+    expect(matchesMock(scr(item({ font: undefined })), scr(item({ font: font({ size: 20 }) })))).toEqual([]);
+    expect(matchesMock(scr(item({ font: font({ size: 20 }) })), scr(item({ font: undefined })))).toEqual([]);
   });
   it('icon drawing and colour, and text colour', () => {
     const icon = (over: Partial<Item> = {}) =>
@@ -142,9 +122,7 @@ describe('matchesMock: one difference, in words', () => {
     const c = matchesMock(scr(icon()), scr(icon({ style: style({ color: 'rgb(255, 0, 0)' }) })));
     expect(c[0].title).toBe("The colour of the icon is not the mock's");
     expect(c[0].measured).toBe('rgb(255, 0, 0), mock rgb(255, 255, 255)');
-    expect(c[0].parts).toEqual([
-      { dir: 'color', label: 'Icon colour', amount: '#ffffff → #ff0000' },
-    ]);
+    expect(c[0].parts).toEqual([{ dir: 'color', label: 'Icon colour', amount: '#ffffff → #ff0000' }]);
     const t = one({ style: style({ color: 'rgb(255, 0, 0)' }) });
     expect(t.title).toBe("The text colour of Title is not the mock's");
     expect(t.parts).toEqual([{ dir: 'color', label: 'Text colour', amount: '#ffffff → #ff0000' }]);
@@ -154,43 +132,31 @@ describe('matchesMock: one difference, in words', () => {
     expect(matchesMock(scr(box('rgb(255,255,255)')), scr(box('rgb(1,2,3)')))).toEqual([]);
     const ctl = (color: string) => item({ kind: 'control', style: style({ color }) });
     expect(matchesMock(scr(ctl('rgb(255,255,255)')), scr(ctl('rgb(1,2,3)')))).toHaveLength(1);
-    const ctlNoFont = (color: string) =>
-      item({ kind: 'control', font: undefined, style: style({ color }) });
-    expect(matchesMock(scr(ctlNoFont('rgb(255,255,255)')), scr(ctlNoFont('rgb(1,2,3)')))).toEqual(
-      [],
-    );
-    expect(
-      matchesMock(scr(item({ style: undefined })), scr(item({ style: style({ color: 'red' }) }))),
-    ).toEqual([]);
-    expect(
-      matchesMock(scr(item({ style: style({ color: 'red' }) })), scr(item({ style: undefined }))),
-    ).toEqual([]);
+    const ctlNoFont = (color: string) => item({ kind: 'control', font: undefined, style: style({ color }) });
+    expect(matchesMock(scr(ctlNoFont('rgb(255,255,255)')), scr(ctlNoFont('rgb(1,2,3)')))).toEqual([]);
+    expect(matchesMock(scr(item({ style: undefined })), scr(item({ style: style({ color: 'red' }) })))).toEqual([]);
+    expect(matchesMock(scr(item({ style: style({ color: 'red' }) })), scr(item({ style: undefined })))).toEqual([]);
   });
   it('background and border', () => {
     const bg = one({ style: style({ bg: 'rgb(255, 0, 0)' }) });
     expect(bg.title).toBe("The background of Title is not the mock's");
     expect(bg.measured).toBe('rgb(255, 0, 0), mock none');
     expect(bg.parts).toEqual([{ dir: 'fill', label: 'Background', amount: 'none → #ff0000' }]);
-    expect(
-      one({ style: style({ bg: '' }) }, { style: style({ bg: 'rgb(0,0,255)' }) }).measured,
-    ).toBe('none, mock rgb(0,0,255)');
+    expect(one({ style: style({ bg: '' }) }, { style: style({ bg: 'rgb(0,0,255)' }) }).measured).toBe(
+      'none, mock rgb(0,0,255)',
+    );
     const br = one({ style: style({ border: '2px rgb(255, 0, 0)' }) });
     expect(br.title).toBe("The border of Title is not the mock's");
     expect(br.measured).toBe('2px rgb(255, 0, 0), mock none');
     expect(br.parts).toEqual([{ dir: 'border', label: 'Border', amount: 'none → 2px #ff0000' }]);
-    const gone = one(
-      { style: style({ border: '' }) },
-      { style: style({ border: '1px rgb(0, 0, 255)' }) },
-    );
+    const gone = one({ style: style({ border: '' }) }, { style: style({ border: '1px rgb(0, 0, 255)' }) });
     expect(gone.parts).toEqual([{ dir: 'border', label: 'Border', amount: '1px #0000ff → none' }]);
     expect(gone.measured).toBe('none, mock 1px rgb(0, 0, 255)');
     const wider = one(
       { style: style({ border: '3px rgb(0, 0, 255)' }) },
       { style: style({ border: '1px rgb(0, 0, 255)' }) },
     );
-    expect(wider.parts).toEqual([
-      { dir: 'border', label: 'Border', amount: '1px #0000ff → 3px #0000ff' },
-    ]);
+    expect(wider.parts).toEqual([{ dir: 'border', label: 'Border', amount: '1px #0000ff → 3px #0000ff' }]);
     const recol = one(
       { style: style({ border: '1px rgb(0, 0, 255)' }) },
       { style: style({ border: '1px rgb(0, 0, 200)' }) },
@@ -220,39 +186,23 @@ describe('matchesMock: one difference, in words', () => {
     ]);
     // 999 is as round as half the shorter side, 10
     expect(
-      matchesMock(
-        scr(item({ style: style({ radius: 10 }) })),
-        scr(item({ style: style({ radius: 999 }) })),
-      ),
+      matchesMock(scr(item({ style: style({ radius: 10 }) })), scr(item({ style: style({ radius: 999 }) }))),
     ).toEqual([]);
+    expect(matchesMock(scr(item({ style: style({ radius: 8 }) })), scr(item({ style: style({ radius: 9 }) })))).toEqual(
+      [],
+    );
     expect(
-      matchesMock(
-        scr(item({ style: style({ radius: 8 }) })),
-        scr(item({ style: style({ radius: 9 }) })),
-      ),
-    ).toEqual([]);
-    expect(
-      matchesMock(
-        scr(item({ style: style({ radius: 8 }) })),
-        scr(item({ style: style({ radius: 9.1 }) })),
-      ),
+      matchesMock(scr(item({ style: style({ radius: 8 }) })), scr(item({ style: style({ radius: 9.1 }) }))),
     ).toHaveLength(1);
     // the width limits the drawn radius too
-    const narrow = (radius: number) =>
-      item({ box: { x: 10, y: 10, w: 6, h: 40 }, style: style({ radius }) });
+    const narrow = (radius: number) => item({ box: { x: 10, y: 10, w: 6, h: 40 }, style: style({ radius }) });
     expect(matchesMock(scr(narrow(3)), scr(narrow(30)))).toEqual([]);
-    expect(
-      matchesMock(scr(item({ style: undefined })), scr(item({ style: style({ radius: 8 }) }))),
-    ).toEqual([]);
+    expect(matchesMock(scr(item({ style: undefined })), scr(item({ style: style({ radius: 8 }) })))).toEqual([]);
   });
   it('says every way one item differs on one line, with the numbers joined', () => {
     const f = one({ box: { x: 10, y: 20, w: 150, h: 20 }, font: font({ weight: 700 }) });
-    expect(f.title).toBe(
-      'Title differs from the mock: sits far lower, is about 1.5 times wider, its text is bolder',
-    );
-    expect(f.measured).toBe(
-      "10px from the mock's place (limit 1px); width 150px, mock 100px; weight 700, mock 400",
-    );
+    expect(f.title).toBe('Title differs from the mock: sits far lower, is about 1.5 times wider, its text is bolder');
+    expect(f.measured).toBe("10px from the mock's place (limit 1px); width 150px, mock 100px; weight 700, mock 400");
     expect(f.parts).toEqual([
       { dir: 'lower', label: 'Lower', amount: '10px' },
       { dir: 'wider', label: 'Wider', amount: '100 → 150px' },
@@ -279,33 +229,23 @@ describe('matchesMock: one difference, in words', () => {
     ]);
   });
   it('carries the area and a bold look of a heavy weight, from 600', () => {
-    expect(one({ area: ['Menu'], font: font({ size: 20, weight: 600 }) }, {}).area).toEqual([
-      'Menu',
-    ]);
-    expect(
-      one({ font: font({ size: 20, weight: 600 }) }, { font: font({ weight: 600 }) }).look,
-    ).toEqual({ kind: 'text', bold: true });
-    expect(
-      one({ font: font({ size: 20, weight: 599 }) }, { font: font({ weight: 599 }) }).look,
-    ).toEqual({ kind: 'text', bold: false });
-    const noFont = one(
-      { box: { x: 10, y: 20, w: 100, h: 20 }, font: undefined },
-      { font: undefined },
-    );
+    expect(one({ area: ['Menu'], font: font({ size: 20, weight: 600 }) }, {}).area).toEqual(['Menu']);
+    expect(one({ font: font({ size: 20, weight: 600 }) }, { font: font({ weight: 600 }) }).look).toEqual({
+      kind: 'text',
+      bold: true,
+    });
+    expect(one({ font: font({ size: 20, weight: 599 }) }, { font: font({ weight: 599 }) }).look).toEqual({
+      kind: 'text',
+      bold: false,
+    });
+    const noFont = one({ box: { x: 10, y: 20, w: 100, h: 20 }, font: undefined }, { font: undefined });
     expect(noFont.look).toEqual({ kind: 'text', bold: false });
   });
 });
 
 describe('matchesMock: place against the piece above', () => {
-  const at = (
-    id: string,
-    key: string,
-    x: number,
-    y: number,
-    w = 100,
-    h = 20,
-    over: Partial<Item> = {},
-  ) => item({ id, key: `k:"${key}"`, label: key, box: { x, y, w, h }, ...over });
+  const at = (id: string, key: string, x: number, y: number, w = 100, h = 20, over: Partial<Item> = {}) =>
+    item({ id, key: `k:"${key}"`, label: key, box: { x, y, w, h }, ...over });
   it('judges the gap to the piece above, as the mock has it, and says which', () => {
     const mock = scr(at('m1', 'A', 0, 0), at('m2', 'B', 0, 25));
     const build = scr(at('b1', 'A', 0, 0), at('b2', 'B', 0, 40));
@@ -363,36 +303,21 @@ describe('matchesMock: place against the piece above', () => {
     const withSwitch = item({ kind: 'text', box: { x: 10, y: 10, w: 160, h: 20 }, textBox: tb });
     expect(matchesMock(scr(wordsOnly), scr(withSwitch))).toEqual([]);
     expect(matchesMock(scr(withSwitch), scr(wordsOnly))).toEqual([]);
-    expect(
-      matchesMock(scr(wordsOnly), scr({ ...withSwitch, textBox: { ...tb, w: 160 } })),
-    ).toHaveLength(1);
+    expect(matchesMock(scr(wordsOnly), scr({ ...withSwitch, textBox: { ...tb, w: 160 } }))).toHaveLength(1);
   });
 });
 
 describe('matchesMock: the screens it compares', () => {
-  const t = (id: string, key: string, over: Partial<Item> = {}) =>
-    item({ id, key: `k:"${key}"`, label: key, ...over });
+  const t = (id: string, key: string, over: Partial<Item> = {}) => item({ id, key: `k:"${key}"`, label: key, ...over });
   it('leaves out what is mostly hidden, and its pair in the other screen', () => {
     expect(
-      matchesMock(
-        scr(t('m', 'A', { buried: 3 })),
-        scr(t('b', 'A', { box: { x: 60, y: 10, w: 100, h: 20 } })),
-        true,
-      ),
+      matchesMock(scr(t('m', 'A', { buried: 3 })), scr(t('b', 'A', { box: { x: 60, y: 10, w: 100, h: 20 } })), true),
     ).toEqual([]);
     expect(
-      matchesMock(
-        scr(t('m', 'A')),
-        scr(t('b', 'A', { buried: 4, box: { x: 60, y: 10, w: 100, h: 20 } })),
-        true,
-      ),
+      matchesMock(scr(t('m', 'A')), scr(t('b', 'A', { buried: 4, box: { x: 60, y: 10, w: 100, h: 20 } })), true),
     ).toEqual([]);
     expect(
-      matchesMock(
-        scr(t('m', 'A')),
-        scr(t('b', 'A', { buried: 2, box: { x: 60, y: 10, w: 100, h: 20 } })),
-        true,
-      ),
+      matchesMock(scr(t('m', 'A')), scr(t('b', 'A', { buried: 2, box: { x: 60, y: 10, w: 100, h: 20 } })), true),
     ).toHaveLength(1);
   });
   it('judges only the page marked under review, and only inside the feature regions', () => {
@@ -405,11 +330,7 @@ describe('matchesMock: the screens it compares', () => {
       ),
     ).toEqual([]);
     expect(
-      matchesMock(
-        marked(t('m', 'A'), true),
-        marked(t('b', 'A', { box: { x: 60, y: 10, w: 100, h: 20 } }), true),
-        true,
-      ),
+      matchesMock(marked(t('m', 'A'), true), marked(t('b', 'A', { box: { x: 60, y: 10, w: 100, h: 20 } }), true), true),
     ).toHaveLength(1);
     const f = (i: Item) => ({
       ...scr(i),

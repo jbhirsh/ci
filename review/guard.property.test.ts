@@ -43,9 +43,7 @@ describe('the guard, for any path or URL', () => {
         const decision = g.before('WebFetch', { url });
         if (decision.allow) {
           const strip = (u: string) => u.replace(/[#?].*$/, '').replace(/\/+$/, '');
-          expect(shown.some((s) => s.includes(strip(url)) || strip(s).startsWith(strip(url)))).toBe(
-            true,
-          );
+          expect(shown.some((s) => s.includes(strip(url)) || strip(s).startsWith(strip(url)))).toBe(true);
         }
       }),
       { numRuns: 300 },

@@ -79,8 +79,7 @@ describe.skipIf(!runs)('the overlay, in WebKit', () => {
       quality: 90,
       onFrame: ({ data }) => (latest = data),
     });
-    const showsArrow = (at: { x: number; y: number }) => () =>
-      latest ? arrowAt(decoder, latest, at) : false;
+    const showsArrow = (at: { x: number; y: number }) => () => (latest ? arrowAt(decoder, latest, at) : false);
     const from = { x: 100, y: 150 };
     const mid = { x: 200, y: 300 };
     const to = { x: 300, y: 450 };

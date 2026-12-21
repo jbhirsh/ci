@@ -81,11 +81,9 @@ export function downloadShots({
   runId: number;
   dir: string;
 }): 'ok' | 'none' | 'expired' {
-  const found = pages(
-    api,
-    `repos/${repo}/actions/runs/${runId}/artifacts?name=visual-shots`,
-    'artifacts',
-  ) as { expired: boolean }[];
+  const found = pages(api, `repos/${repo}/actions/runs/${runId}/artifacts?name=visual-shots`, 'artifacts') as {
+    expired: boolean;
+  }[];
   if (found.length === 0) return 'none';
   if (found.every((a) => a.expired)) return 'expired';
   gh(['run', 'download', String(runId), '--repo', repo, '--name', 'visual-shots', '--dir', dir]);
@@ -173,9 +171,7 @@ export function targets({
   const forPr = (number: number, sha: string) => {
     const run = latestRun(api, repo, workflow, sha);
     if (run === null) {
-      log(
-        `#${number}: no finished screenshot run on ${sha.slice(0, 7)} yet; its finish starts a review`,
-      );
+      log(`#${number}: no finished screenshot run on ${sha.slice(0, 7)} yet; its finish starts a review`);
       return [];
     }
     return [{ kind: 'pr' as const, number, run }];
@@ -203,9 +199,7 @@ export function targets({
     // changes a PR's pictures: the PR's other workflows (the description and
     // revision checks, named PR as the GIF bot is) call for nothing.
     if (!ours && !(run.path ?? '').includes('/pr-gif.yml')) return [];
-    return ours
-      ? [{ kind: 'pr', number: found.pull.number, run: run.id }]
-      : forPr(found.pull.number, run.head_sha);
+    return ours ? [{ kind: 'pr', number: found.pull.number, run: run.id }] : forPr(found.pull.number, run.head_sha);
   }
   if (!ours || run.head_branch !== main) return [];
   if (run.event === 'workflow_dispatch') {
@@ -222,10 +216,7 @@ export function targets({
   // Main's shots of this commit are in: settle whatever waited on them.
   const short = run.head_sha.slice(0, 7);
   const out: Target[] = [];
-  const pulls = pages(
-    api,
-    `repos/${repo}/pulls?state=open&base=${encodeURIComponent(main)}`,
-  ) as Pull[];
+  const pulls = pages(api, `repos/${repo}/pulls?state=open&base=${encodeURIComponent(main)}`) as Pull[];
   for (const pr of pulls) {
     if (pr.head.repo?.full_name !== repo) continue;
     if (waitsOnMain(statusFrom(api, repo, pr.head.sha, CONTEXT), short)) {

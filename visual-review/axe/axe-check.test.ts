@@ -5,12 +5,7 @@ import { existsSync } from 'node:fs';
 import { webkit } from 'playwright';
 import type { Page } from '@playwright/test';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
-  axeAfterEach,
-  axeViolations,
-  criterion,
-  describeViolations as describeFound,
-} from './axe-check.ts';
+import { axeAfterEach, axeViolations, criterion, describeViolations as describeFound } from './axe-check.ts';
 import type { AxeTest } from './axe-check.ts';
 
 const hasBrowser = (() => {
@@ -31,16 +26,10 @@ const GOOD = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
 const inMain = (body: string) => GOOD.replace('<h1>Games</h1>', `<h1>Games</h1>${body}`);
 
 const FAILING: Record<string, [string, string]> = {
-  'a control with no name': [
-    'button-name',
-    inMain('<button style="min-width:44px;min-height:44px"></button>'),
-  ],
+  'a control with no name': ['button-name', inMain('<button style="min-width:44px;min-height:44px"></button>')],
   'ARIA that does not exist': ['aria-valid-attr', inMain('<div aria-nope="1">x</div>')],
   'a skipped heading level': ['heading-order', inMain('<h4>Deep</h4>')],
-  'no main landmark': [
-    'landmark-one-main',
-    GOOD.replace('<main>', '<div>').replace('</main>', '</div>'),
-  ],
+  'no main landmark': ['landmark-one-main', GOOD.replace('<main>', '<div>').replace('</main>', '</div>')],
   'text with too little contrast': [
     'color-contrast',
     inMain('<p style="color:#555;background:#000">Faint words here</p>'),
@@ -96,12 +85,8 @@ describe.skipIf(!hasBrowser)('axeViolations, in a real browser', () => {
       ),
     );
     await axeViolations(page);
-    expect(await page.evaluate("getComputedStyle(document.querySelector('header')).position")).toBe(
-      'static',
-    );
-    expect(await page.evaluate("getComputedStyle(document.querySelector('p')).position")).toBe(
-      'relative',
-    );
+    expect(await page.evaluate("getComputedStyle(document.querySelector('header')).position")).toBe('static');
+    expect(await page.evaluate("getComputedStyle(document.querySelector('p')).position")).toBe('relative');
   });
 
   it('scans after a test paused the page clock, and after smooth scrolling and a running animation', async () => {
@@ -114,9 +99,7 @@ describe.skipIf(!hasBrowser)('axeViolations, in a real browser', () => {
     );
     await page.clock.pauseAt(new Date(Date.now() + 60_000));
     expect(await axeViolations(page as unknown as Page)).toEqual([]);
-    expect(
-      await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior),
-    ).toBe('auto');
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior)).toBe('auto');
   });
 });
 
@@ -208,9 +191,7 @@ describe('axeAfterEach', () => {
           '<!doctype html><html lang="en"><head><title>t</title><style>button{outline:none}</style></head><body><main><h1>Page</h1><button>Go</button></main></body></html>',
         );
         timeouts.length = 0;
-        await expect(run(page as unknown as Page)).rejects.toThrow(
-          /the keyboard walk found \d+ problem/,
-        );
+        await expect(run(page as unknown as Page)).rejects.toThrow(/the keyboard walk found \d+ problem/);
         expect(timeouts).toEqual([120_000]);
       } finally {
         await browser.close();

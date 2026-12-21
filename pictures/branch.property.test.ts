@@ -62,9 +62,7 @@ function ownRefusal<T>(parse: () => T): T | null {
 
 /** git's own reading of a branch name, with none of the hooks' GIT_* variables. */
 function gitTakes(branch: string) {
-  const env = Object.fromEntries(
-    Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')),
-  );
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
   return spawnSync('git', ['check-ref-format', `refs/heads/${branch}`], { env }).status === 0;
 }
 

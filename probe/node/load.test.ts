@@ -15,9 +15,7 @@ describe('loadHooks', () => {
     const loaded = { format: 'module' as const, source: 'export {}' };
     const context = { conditions: [], importAttributes: {}, parentURL: undefined };
     expect(hooks.resolve('./a.js', context, () => resolved)).toBe(resolved);
-    expect(hooks.load('file:///app/a.js', { ...context, format: undefined }, () => loaded)).toBe(
-      loaded,
-    );
+    expect(hooks.load('file:///app/a.js', { ...context, format: undefined }, () => loaded)).toBe(loaded);
     expect(events).toEqual([
       { t: 10, kind: 'resolve', url: 'file:///app/a.js' },
       { t: 20, kind: 'load', url: 'file:///app/a.js' },

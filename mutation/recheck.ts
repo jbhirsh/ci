@@ -60,8 +60,7 @@ export function parseData(text: string | undefined): RecheckData {
     Array.isArray(v) && v.length > 0 && v.every((s) => typeof s === 'string' && s !== '');
   const count = (v: unknown) => Number.isInteger(v) && Number(v) >= 0;
   if (raw.kind === 'other') return { kind: 'other' };
-  if (raw.kind === 'first-run' && strings(raw.files))
-    return { kind: 'first-run', files: raw.files };
+  if (raw.kind === 'first-run' && strings(raw.files)) return { kind: 'first-run', files: raw.files };
   if (
     raw.kind === 'score' &&
     Array.isArray(raw.files) &&
@@ -88,15 +87,10 @@ const left = (f: { survived: number; noCoverage: number }) => f.survived + f.noC
  * file standing for its subject), most left alive first, at most MAX_FILES;
  * the report's top ones when it touched none.
  */
-export function pickFiles(
-  report: FileLeft[],
-  changed: string[],
-  exists: (file: string) => boolean,
-): FileLeft[] {
+export function pickFiles(report: FileLeft[], changed: string[], exists: (file: string) => boolean): FileLeft[] {
   const touched = new Set(changed.flatMap((file) => subjects(file, exists)));
   const hit = report.filter((f) => touched.has(f.file));
-  const order = (list: FileLeft[]) =>
-    [...list].sort((a, b) => left(b) - left(a) || (a.file < b.file ? -1 : 1));
+  const order = (list: FileLeft[]) => [...list].sort((a, b) => left(b) - left(a) || (a.file < b.file ? -1 : 1));
   return order(hit.length > 0 ? hit : report).slice(0, MAX_FILES);
 }
 
@@ -126,10 +120,7 @@ export function compare(before: FileLeft[], after: FileLeft[]) {
   const lines = [
     '| File | Left alive in the sweep | Left alive now | Valid mutants, sweep → now |',
     '| --- | --- | --- | --- |',
-    ...rows.map(
-      (r) =>
-        `| ${r.file} | ${r.before} | ${r.after ?? 'not run'} | ${r.validBefore} → ${r.validAfter} |`,
-    ),
+    ...rows.map((r) => `| ${r.file} | ${r.before} | ${r.after ?? 'not run'} | ${r.validBefore} → ${r.validAfter} |`),
     `| All | ${totalBefore} | ${totalAfter} | |`,
     '',
     pass
@@ -172,9 +163,7 @@ export function lostChecks(diff: string): string[] {
       net.set(check, (net.get(check) ?? 0) + sign * (line.match(pattern)?.length ?? 0));
     }
   }
-  return CHECKS.filter((c) => (net.get(c) ?? 0) < 0).map(
-    (c) => `\`${c}\` ${-(net.get(c) ?? 0)} fewer`,
-  );
+  return CHECKS.filter((c) => (net.get(c) ?? 0) < 0).map((c) => `\`${c}\` ${-(net.get(c) ?? 0)} fewer`);
 }
 
 type Run = (args: string[]) => number;
@@ -216,20 +205,11 @@ export function main(
     const shard = shardConfig(config.raw, settings.sweep.ignoreStatic);
     writeFileSync(at(CONFIG_FILE), `${JSON.stringify(shard, null, 2)}\n`);
     log(`Stryker's initial test run on the failed shards' ${data.files.length} files.`);
-    const status = run([
-      'stryker',
-      'run',
-      CONFIG_FILE,
-      '--dryRunOnly',
-      '--mutate',
-      data.files.join(','),
-    ]);
+    const status = run(['stryker', 'run', CONFIG_FILE, '--dryRunOnly', '--mutate', data.files.join(',')]);
     log(status === 0 ? 'Proved: no test fails there.' : 'Not proved: the initial test run failed.');
     return status === 0 ? 0 : 1;
   }
-  const changed = gitIn(root)('diff', '--cached', '--name-only', 'HEAD')
-    .split('\n')
-    .filter(Boolean);
+  const changed = gitIn(root)('diff', '--cached', '--name-only', 'HEAD').split('\n').filter(Boolean);
   const files = pickFiles(data.files, changed, (file) => existsSync(at(file)));
   const shard = {
     ...shardConfig(config.raw, apart ? true : settings.sweep.ignoreStatic),
@@ -238,13 +218,7 @@ export function main(
   };
   writeFileSync(at(CONFIG_FILE), `${JSON.stringify(shard, null, 2)}\n`);
   log(`Stryker on ${files.map((f) => f.file).join(', ')}.`);
-  const status = run([
-    'stryker',
-    'run',
-    CONFIG_FILE,
-    '--mutate',
-    files.map((f) => f.file).join(','),
-  ]);
+  const status = run(['stryker', 'run', CONFIG_FILE, '--mutate', files.map((f) => f.file).join(',')]);
   const read = parseReport(readText(at(RESULTS_FILE)));
   if (status !== 0 || !read) {
     log('Not proved: Stryker did not finish.');

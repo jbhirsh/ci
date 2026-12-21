@@ -48,10 +48,7 @@ describe('knipFindings, on odd shapes', () => {
   });
 
   it('gives no line for a non-number line', () => {
-    const out = knipFindings(
-      { issues: [{ file: 'a.ts', exports: [{ name: 'x', line: '7' }] }] },
-      'k',
-    );
+    const out = knipFindings({ issues: [{ file: 'a.ts', exports: [{ name: 'x', line: '7' }] }] }, 'k');
     expect(out.markdown).toContain('`x` in `a.ts`');
     expect(out.markdown).not.toContain('a.ts:');
   });
@@ -75,9 +72,7 @@ describe('jscpdFindings, on roots', () => {
 
   it('strips a root with no trailing slash, only at a folder boundary', () => {
     expect(jscpdFindings(report('/app/src/a.ts'), '/app').markdown).toContain('`src/a.ts:1-5`');
-    expect(jscpdFindings(report('/application/a.ts'), '/app').markdown).toContain(
-      '`/application/a.ts:1-5`',
-    );
+    expect(jscpdFindings(report('/application/a.ts'), '/app').markdown).toContain('`/application/a.ts:1-5`');
   });
 
   it('strips a root with a trailing slash', () => {

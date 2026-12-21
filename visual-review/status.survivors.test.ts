@@ -32,9 +32,7 @@ describe('approvalOf: what hides a box', () => {
   });
 
   it('hides everything after a comment that is never closed, but not what comes before it', () => {
-    expect(approvalOf('- [x] Screens approved\n<!-- never closed\n- [ ] Screens approved')).toBe(
-      'ticked',
-    );
+    expect(approvalOf('- [x] Screens approved\n<!-- never closed\n- [ ] Screens approved')).toBe('ticked');
     expect(approvalOf('<!-- never closed\n- [x] Screens approved')).toBe('missing');
   });
 

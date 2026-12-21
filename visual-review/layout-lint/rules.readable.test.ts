@@ -13,21 +13,15 @@ const scr = (items: Item[]): Screen => ({ width: 402, height: 300, items });
 
 describe('textClipped and hiddenPart', () => {
   it('flag only an item the measuring marked', () => {
-    expect(textClipped(scr([item('a'), item('b', { clipped: true })])).map((f) => f.item)).toEqual([
-      'b',
-    ]);
-    expect(hiddenPart(scr([item('a'), item('b', { cut: true })])).map((f) => f.item)).toEqual([
-      'b',
-    ]);
+    expect(textClipped(scr([item('a'), item('b', { clipped: true })])).map((f) => f.item)).toEqual(['b']);
+    expect(hiddenPart(scr([item('a'), item('b', { cut: true })])).map((f) => f.item)).toEqual(['b']);
   });
   it('say what is wrong', () => {
     const f = textClipped(scr([item('Name', { clipped: true })]))[0];
     expect(f.rule).toBe('text-clipped');
     expect(f.title).toBe('Name is cut short: its text does not fit its box');
     expect(f.measured).toBe('the box is 100px wide and the text runs past it');
-    expect(hiddenPart(scr([item('Half', { cut: true })]))[0].title).toBe(
-      'Half is partly hidden by the box it sits in',
-    );
+    expect(hiddenPart(scr([item('Half', { cut: true })]))[0].title).toBe('Half is partly hidden by the box it sits in');
   });
 });
 
@@ -57,8 +51,7 @@ describe('contrast', () => {
 });
 
 describe('overlapping', () => {
-  const at = (id: string, x: number, y: number, w = 100, h = 40) =>
-    item(id, { box: { x, y, w, h } });
+  const at = (id: string, x: number, y: number, w = 100, h = 40) => item(id, { box: { x, y, w, h } });
   it('flags two controls that cross', () => {
     const f = overlapping(scr([at('A', 0, 0), at('B', 60, 10)]));
     expect(f).toHaveLength(1);
@@ -74,13 +67,10 @@ describe('overlapping', () => {
     expect(overlapping(scr([at('A', 0, 0), at('B', 0, 37)]))).toHaveLength(1);
   });
   it('flags two pieces of text over each other, but not a control and its own words', () => {
-    const text = (id: string, x: number): Item =>
-      item(id, { kind: 'text', box: { x, y: 0, w: 100, h: 20 } });
+    const text = (id: string, x: number): Item => item(id, { kind: 'text', box: { x, y: 0, w: 100, h: 20 } });
     expect(overlapping(scr([text('A', 0), text('B', 60)]))).toHaveLength(1);
     expect(overlapping(scr([text('A', 0), text('B', 120)]))).toEqual([]);
-    expect(overlapping(scr([at('Btn', 0, 0), { ...text('Words', 10), container: 'Btn' }]))).toEqual(
-      [],
-    );
+    expect(overlapping(scr([at('Btn', 0, 0), { ...text('Words', 10), container: 'Btn' }]))).toEqual([]);
   });
   it('counts a control that pokes out by half a pixel as inside, and by more as overlapping', () => {
     expect(overlapping(scr([at('A', 0, 0), at('B', -0.4, 5, 50, 20)]))).toEqual([]);

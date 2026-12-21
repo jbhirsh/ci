@@ -54,12 +54,12 @@ describe('runLint: its flags', () => {
     const dir = dirOf();
     await runLint(flags(dir, [['scale', '12,14,16']]), grab(screen([item('a')])));
     expect(readResult(path.join(dir, 'edit-lint.json')).scale).toEqual([12, 14, 16]);
-    await expect(
-      runLint(flags(dir, [['scale', '12,x']]), grab(screen([item('a')]))),
-    ).rejects.toThrow('--scale is sizes in px');
-    await expect(
-      runLint(flags(dir, [['scale', 'Infinity']]), grab(screen([item('a')]))),
-    ).rejects.toThrow('--scale is sizes in px');
+    await expect(runLint(flags(dir, [['scale', '12,x']]), grab(screen([item('a')])))).rejects.toThrow(
+      '--scale is sizes in px',
+    );
+    await expect(runLint(flags(dir, [['scale', 'Infinity']]), grab(screen([item('a')])))).rejects.toThrow(
+      '--scale is sizes in px',
+    );
   });
 
   it('reaches the page through the steps of each side, and prints what it found', async () => {
@@ -97,15 +97,11 @@ describe('runPage: what it says, and what it refuses', () => {
     await runLint(flags(dir), grab(screen(off)));
     expect(await runPage(dir, new Map([['kind', 'build']]), grab(screen([item('a')])))).toBe(0);
     const said = log.mock.calls.map((c) => String(c[0]));
-    expect(
-      said.some((t) => t.startsWith('findings are still open, so this is a findings page')),
-    ).toBe(true);
+    expect(said.some((t) => t.startsWith('findings are still open, so this is a findings page'))).toBe(true);
     expect(said.find((t) => t.startsWith('findings are still open'))).toMatch(/\n {2}\S/);
     log.mockClear();
     await runPage(dir, new Map([['findings', '']]), grab(screen([item('a')])));
-    expect(
-      log.mock.calls.map((c) => String(c[0])).some((t) => t.startsWith('findings are still open')),
-    ).toBe(false);
+    expect(log.mock.calls.map((c) => String(c[0])).some((t) => t.startsWith('findings are still open'))).toBe(false);
   });
 
   it('says what the page was linted at, and publishes only once, with its pictures', async () => {
@@ -129,9 +125,7 @@ describe('runPage: what it says, and what it refuses', () => {
       ]),
       grab(screen([item('a')])),
     );
-    expect(log.mock.calls.map((c) => String(c[0])).find((t) => t.startsWith('wrote '))).toContain(
-      'linted at 402px:',
-    );
+    expect(log.mock.calls.map((c) => String(c[0])).find((t) => t.startsWith('wrote '))).toContain('linted at 402px:');
   });
 
   it('does not write the page, and says what is stale, when a result changed since it ran', async () => {
@@ -213,9 +207,7 @@ describe('runRound: the count of threads', () => {
         ]),
       ),
     ).toBe(0);
-    expect(log).toHaveBeenCalledWith(
-      'round 2 is open: fix everything, run again, make the page, publish once',
-    );
+    expect(log).toHaveBeenCalledWith('round 2 is open: fix everything, run again, make the page, publish once');
     expect(readFileSync(path.join(dir, 'gate.json'), 'utf8')).toContain('"round": 2');
   });
 });

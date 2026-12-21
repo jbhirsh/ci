@@ -4,15 +4,7 @@
 // push really put there.
 
 import { execFileSync } from 'node:child_process';
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -195,8 +187,7 @@ function fakeGitHub(repo: string, bare: string) {
     }
     if (method === 'GET' && (m = /^pulls\/(\d+)$/.exec(r))) return pull(Number(m[1]));
     if (method === 'POST' && r === 'pulls') {
-      if (state.refuseCreate)
-        throw new Error('HTTP 403: Resource not accessible by personal access token');
+      if (state.refuseCreate) throw new Error('HTTP 403: Resource not accessible by personal access token');
       const number = pulls.size + 1;
       pulls.set(number, {
         number,
@@ -271,8 +262,7 @@ function fakeGitHub(repo: string, bare: string) {
           : { type },
       );
     }
-    if (method === 'GET' && /^commits\/\w+\/check-runs/.test(r))
-      return { check_runs: state.checkRuns };
+    if (method === 'GET' && /^commits\/\w+\/check-runs/.test(r)) return { check_runs: state.checkRuns };
     if (method === 'GET' && /^commits\/\w+\/status/.test(r)) return { statuses: state.statuses };
     throw new Error(`unexpected ${method} ${route}`);
   };
@@ -286,10 +276,7 @@ function fakeGitHub(repo: string, bare: string) {
       if (p) p.auto_merge = null;
       return {};
     }
-    if (
-      query.includes('addPullRequestReviewThreadReply') ||
-      query.includes('resolveReviewThread')
-    ) {
+    if (query.includes('addPullRequestReviewThreadReply') || query.includes('resolveReviewThread')) {
       return {};
     }
     if (state.clean) throw new Error('Pull request is in clean status');
@@ -362,8 +349,7 @@ const branchCommits = (bare: string, base: string) =>
     .trim()
     .split('\n');
 
-const onBranch = (bare: string, file: string) =>
-  git(bare)(['show', `refs/heads/${BRANCH}:${file}`]);
+const onBranch = (bare: string, file: string) => git(bare)(['show', `refs/heads/${BRANCH}:${file}`]);
 
 describe('publish', () => {
   it('opens one PR with a commit per file, byte-identical, auto-merge bound to its head', async () => {
@@ -401,9 +387,7 @@ describe('publish', () => {
     // A head pushed this run has no results yet: no check is read.
     expect(github.calls.some(([, route]) => route.includes('check-runs'))).toBe(false);
     expect(lines).toEqual([
-      expect.stringMatching(
-        /^BoardGames: pushed bot\/sync-files at \w{7}, 2 commit\(s\) on \w{7}\.$/,
-      ),
+      expect.stringMatching(/^BoardGames: pushed bot\/sync-files at \w{7}, 2 commit\(s\) on \w{7}\.$/),
       'BoardGames: opened #1.',
       `BoardGames: #1: auto-merge is on for ${github.branchHead().slice(0, 7)}.`,
     ]);
@@ -467,9 +451,7 @@ describe('publish', () => {
     expect(lines).toEqual(['BoardGames: closed #1: every synced file matches jbhirsh/ci again.']);
     expect(github.pulls.get(1)?.state).toBe('closed');
     expect(github.branchHead()).toBe('');
-    const comment = github.calls.find(
-      ([method, route]) => method === 'POST' && route.endsWith('/comments'),
-    );
+    const comment = github.calls.find(([method, route]) => method === 'POST' && route.endsWith('/comments'));
     expect(JSON.stringify(comment?.[2])).toContain('nothing left to sync');
     // And then there is nothing to do.
     expect((await run({ app: 'BoardGames', ci, remote, github })).lines).toEqual([
@@ -575,9 +557,9 @@ describe('publish', () => {
     ).rejects.toThrow(
       "BOT_PR_TOKEN can't push to jbhirsh/sift: give the token Contents, Pull requests and Workflows read and write",
     );
-    await expect(
-      run({ app: 'sift', ci, remote, github, wrapGit: refusing('stale info') }),
-    ).rejects.toThrow('git push failed');
+    await expect(run({ app: 'sift', ci, remote, github, wrapGit: refusing('stale info') })).rejects.toThrow(
+      'git push failed',
+    );
   });
 
   it('reads a refusal in what git said, not in the SHAs of its command line', async () => {
@@ -598,14 +580,12 @@ describe('publish', () => {
         );
       }) as Git;
     const stale = ` ! [rejected]        ${sha} -> ${BRANCH} (stale info)\n`;
-    await expect(
-      run({ app: 'sift', ci, remote, github, wrapGit: refusing(stale) }),
-    ).rejects.toThrow(/stale info/);
+    await expect(run({ app: 'sift', ci, remote, github, wrapGit: refusing(stale) })).rejects.toThrow(/stale info/);
     const forbidden =
       "fatal: unable to access 'https://github.com/jbhirsh/sift.git/': The requested URL returned error: 403\n";
-    await expect(
-      run({ app: 'sift', ci, remote, github, wrapGit: refusing(forbidden) }),
-    ).rejects.toThrow("BOT_PR_TOKEN can't push to jbhirsh/sift");
+    await expect(run({ app: 'sift', ci, remote, github, wrapGit: refusing(forbidden) })).rejects.toThrow(
+      "BOT_PR_TOKEN can't push to jbhirsh/sift",
+    );
   });
 
   it('never overwrites a branch that moved after it was read', async () => {
@@ -660,9 +640,7 @@ describe('publish', () => {
     (github.pulls.get(1) as { auto_merge: unknown }).auto_merge = null;
     remote.commit({ 'other.txt': 'unrelated\n' });
     const { lines } = await run({ app: 'BoardGames', ci, remote, github });
-    expect(lines).toEqual([
-      `BoardGames: #1: auto-merge is on for ${github.branchHead().slice(0, 7)}.`,
-    ]);
+    expect(lines).toEqual([`BoardGames: #1: auto-merge is on for ${github.branchHead().slice(0, 7)}.`]);
   });
 
   it('merges at once, bound to the head, when GitHub says there is nothing to wait for', async () => {
@@ -685,13 +663,12 @@ describe('publish', () => {
     const remote = appRemote({ '.github/workflows/hello.yml': 'old\n' });
     const github = fakeGitHub('jbhirsh/BoardGames', remote.bare);
     const graphql: Graphql = (query, variables) => {
-      if (query.includes('enablePullRequestAutoMerge'))
-        throw new Error('Auto merge is not allowed');
+      if (query.includes('enablePullRequestAutoMerge')) throw new Error('Auto merge is not allowed');
       return github.graphql(query, variables);
     };
-    await expect(
-      run({ app: 'BoardGames', ci, remote, github: { ...github, graphql } }),
-    ).rejects.toThrow('Auto merge is not allowed');
+    await expect(run({ app: 'BoardGames', ci, remote, github: { ...github, graphql } })).rejects.toThrow(
+      'Auto merge is not allowed',
+    );
   });
 
   it('leaves a draft without auto-merge', async () => {
@@ -704,9 +681,7 @@ describe('publish', () => {
     pr.auto_merge = null;
     writeFileSync(path.join(ci, 'sync/callers/hello.yml'), `${HELLO}# newer\n`);
     const { lines } = await run({ app: 'BoardGames', ci, remote, github });
-    expect(lines.at(-1)).toBe(
-      'BoardGames: #1 is a draft, so auto-merge stays off until it is marked ready.',
-    );
+    expect(lines.at(-1)).toBe('BoardGames: #1 is a draft, so auto-merge stays off until it is marked ready.');
     expect(github.mutations.filter((m) => m.query.includes('enable'))).toHaveLength(1);
   });
 
@@ -749,10 +724,7 @@ describe('publish', () => {
         ],
       },
     });
-    github.state.threads = [
-      pin('.github/workflows/a.yml'),
-      pin('.github/workflows/b.yml', 'someone'),
-    ];
+    github.state.threads = [pin('.github/workflows/a.yml'), pin('.github/workflows/b.yml', 'someone')];
     const failed = await run({ app: 'sift', ci, remote, github }).catch((error) => error);
     expect(failed.message).toBe(
       'sift: bot/sync-files is blocked: unresolved review thread on .github/workflows/b.yml:4 (u)',
@@ -762,9 +734,7 @@ describe('publish', () => {
     );
     const resolved = github.mutations.filter((m) => m.query.includes('resolveReviewThread'));
     expect(resolved.map((m) => m.variables.id)).toEqual(['T_.github/workflows/a.yml']);
-    const replies = github.mutations.filter((m) =>
-      m.query.includes('addPullRequestReviewThreadReply'),
-    );
+    const replies = github.mutations.filter((m) => m.query.includes('addPullRequestReviewThreadReply'));
     expect(String(replies[0].variables.body)).toContain('Generated by [Claude Code]');
   });
 
@@ -781,9 +751,7 @@ describe('publish', () => {
     await expect(run({ app: 'sift', ci, remote, github })).rejects.toThrow(
       /^sift: bot\/sync-files is blocked: required check "Lint, Typecheck & Unit Test" failed$/,
     );
-    github.state.checkRuns = [
-      { id: 3, name: 'E2E Tests (Maestro)', status: 'queued', conclusion: null },
-    ];
+    github.state.checkRuns = [{ id: 3, name: 'E2E Tests (Maestro)', status: 'queued', conclusion: null }];
     expect((await run({ app: 'sift', ci, remote, github })).lines).toEqual([
       'sift: #1 already holds these files; left as it is.',
     ]);
@@ -802,9 +770,7 @@ describe('publish', () => {
         files: [...c.files, { filename: 'package.json', status: 'modified', sha: 'x' }],
       };
     };
-    await expect(
-      run({ app: 'BoardGames', ci, remote, github: { ...github, api } }),
-    ).rejects.toThrow(
+    await expect(run({ app: 'BoardGames', ci, remote, github: { ...github, api } })).rejects.toThrow(
       /^BoardGames: the guard refused bot\/sync-files at \w{7}; auto-merge is off:\n {2}- package.json is not a file the sync writes$/,
     );
     expect(github.pulls.size).toBe(0);
@@ -824,8 +790,7 @@ describe('guard', () => {
   const api = (compareAnswer: object, modes: Record<string, string> = {}, baseMode = '100644') =>
     ((_method, route) => {
       if (route.includes('/compare/')) return compareAnswer;
-      if (route.includes('/git/commits/'))
-        return { tree: { sha: route.endsWith('head') ? 'th' : 'tb' } };
+      if (route.includes('/git/commits/')) return { tree: { sha: route.endsWith('head') ? 'th' : 'tb' } };
       const head = route.endsWith('/th') || route.endsWith('/thw');
       if (route.endsWith('/th') || route.endsWith('/tb')) {
         return {
@@ -873,9 +838,9 @@ describe('guard', () => {
         api: api({ ...ok, files: [{ filename: 'w/b.yml', status: 'modified', sha: 'y' }] }),
       }),
     ).toEqual(['w/b.yml is not a file the sync writes', 'w/a.yml is missing from the branch']);
-    expect(
-      guard({ ...args, api: api({ ...ok, files: [{ ...ok.files[0], sha: 'other' }] }) }),
-    ).toEqual(['w/a.yml is not byte-identical to its source']);
+    expect(guard({ ...args, api: api({ ...ok, files: [{ ...ok.files[0], sha: 'other' }] }) })).toEqual([
+      'w/a.yml is not byte-identical to its source',
+    ]);
   });
 
   it('refuses a rename, a deletion or a mode change', () => {
@@ -922,15 +887,12 @@ describe('guard', () => {
 
   it('holds ci.json to the companion keys', () => {
     const companions = [{ key: ['autofix', 'exempt', 'Hello'], value: 'hi' }];
-    const after = Buffer.from(
-      '{\n  "a": 1,\n  "autofix": { "exempt": { "Hello": "hi" } },\n  "b": 2\n}\n',
-    );
+    const after = Buffer.from('{\n  "a": 1,\n  "autofix": { "exempt": { "Hello": "hi" } },\n  "b": 2\n}\n');
     const files = [{ filename: '.github/ci.json', status: 'modified', sha: blobSha(after) }];
     const answer = ((_m, route) => {
       if (route.includes('/compare/')) return { ahead_by: 1, behind_by: 0, files };
       if (route.includes('/git/commits/')) return { tree: { sha: 't' } };
-      if (route.endsWith('/t'))
-        return { tree: [{ path: '.github', mode: '040000', type: 'tree', sha: 'g' }] };
+      if (route.endsWith('/t')) return { tree: [{ path: '.github', mode: '040000', type: 'tree', sha: 'g' }] };
       return { tree: [{ path: 'ci.json', mode: '100644', type: 'blob', sha: 'x' }] };
     }) as Api;
     expect(
@@ -941,9 +903,7 @@ describe('guard', () => {
         settingsBefore: '{\n  "a": 1\n}\n',
         companions,
       }),
-    ).toEqual([
-      '.github/ci.json in the sync PR changes more than the companion keys (autofix.exempt.Hello)',
-    ]);
+    ).toEqual(['.github/ci.json in the sync PR changes more than the companion keys (autofix.exempt.Hello)']);
   });
 });
 
@@ -970,9 +930,7 @@ describe('check', () => {
   });
 
   it('refuses a commit that is no full SHA, or whose CI has not passed', () => {
-    expect(() => check({ TOKEN_SET: 'true', CI_SHA: 'main' }, api(), here)).toThrow(
-      'CI_SHA must be a full commit SHA',
-    );
+    expect(() => check({ TOKEN_SET: 'true', CI_SHA: 'main' }, api(), here)).toThrow('CI_SHA must be a full commit SHA');
     const fake = api({ runs: 0 });
     expect(() => check({ TOKEN_SET: 'true', CI_SHA }, fake, here)).toThrow(
       "CI hasn't passed on jbhirsh/ci@abcdef0 (its push to main)",
@@ -1000,9 +958,7 @@ describe('check', () => {
 
 describe('prepare and readPrepared', () => {
   it('needs a folder to write to and a known app', async () => {
-    await expect(prepare({ APP: 'sift' }, { install: () => {} })).rejects.toThrow(
-      'SYNC_OUT names no folder',
-    );
+    await expect(prepare({ APP: 'sift' }, { install: () => {} })).rejects.toThrow('SYNC_OUT names no folder');
     await expect(prepare({ APP: 'nope', SYNC_OUT: temp() }, { install: () => {} })).rejects.toThrow(
       'the app must be one of BoardGames, fog-and-frontier, sift, not "nope"',
     );
@@ -1045,9 +1001,7 @@ describe('prepare and readPrepared', () => {
           ciRoot: ci,
         },
       ),
-    ).toThrow(
-      'prepare wrote no .github/ci.json for .github/workflows/hello.yml, which adds companions',
-    );
+    ).toThrow('prepare wrote no .github/ci.json for .github/workflows/hello.yml, which adds companions');
   });
 });
 
@@ -1076,9 +1030,7 @@ describe('dryRun and main', () => {
       '.github/workflows/hello.yml': HELLO,
       '.github/pull_request_template.md': TEMPLATE,
     });
-    expect(dryRun('BoardGames', app, ci)).toEqual([
-      'BoardGames: every synced file matches jbhirsh/ci; no PR.',
-    ]);
+    expect(dryRun('BoardGames', app, ci)).toEqual(['BoardGames: every synced file matches jbhirsh/ci; no PR.']);
   });
 
   it('runs each step from the command line, with its exit code', async () => {
@@ -1095,15 +1047,13 @@ describe('dryRun and main', () => {
       install: () => {},
     };
 
-    const checkApi = ((_m, route) =>
-      route.endsWith('commits/main') ? { sha: CI_SHA } : { total_count: 1 }) as Api;
+    const checkApi = ((_m, route) => (route.endsWith('commits/main') ? { sha: CI_SHA } : { total_count: 1 })) as Api;
     expect(
-      await main(
-        ['check'],
-        { TOKEN_SET: 'true', CI_SHA, GITHUB_OUTPUT: output },
-        (l) => log.push(l),
-        { ...deps, api: checkApi, checkedOut: () => CI_SHA },
-      ),
+      await main(['check'], { TOKEN_SET: 'true', CI_SHA, GITHUB_OUTPUT: output }, (l) => log.push(l), {
+        ...deps,
+        api: checkApi,
+        checkedOut: () => CI_SHA,
+      }),
     ).toBe(0);
     expect(readFileSync(output, 'utf8')).toBe('go=true\n');
 
@@ -1124,9 +1074,7 @@ describe('dryRun and main', () => {
 
     expect(await main(['dry-run', 'BoardGames', checkout], {}, (l) => log.push(l), deps)).toBe(0);
     expect(await main(['nothing'], {}, (l) => log.push(l))).toBe(2);
-    expect(log.at(-1)).toBe(
-      'usage: node sync/sync.ts check | prepare | publish | dry-run <app> <app dir>',
-    );
+    expect(log.at(-1)).toBe('usage: node sync/sync.ts check | prepare | publish | dry-run <app> <app dir>');
   });
 
   it('prints each line of a failure as an error, after what it did', async () => {
@@ -1234,18 +1182,14 @@ describe('publish, in the cases review found', () => {
     const remote = appRemote({ '.github/workflows/hello.yml': 'old\n' });
     const github = fakeGitHub('jbhirsh/BoardGames', remote.bare);
     const { lines } = await run({ app: 'BoardGames', ci, remote, github, autoMerge: 'false' });
-    expect(lines.at(-1)).toBe(
-      "BoardGames: #1 is left for a person to merge: this run's auto-merge is off.",
-    );
+    expect(lines.at(-1)).toBe("BoardGames: #1 is left for a person to merge: this run's auto-merge is off.");
     expect(github.mutations).toEqual([]);
     // A PR whose auto-merge an earlier run turned on has it turned off.
     (github.pulls.get(1) as { auto_merge: unknown }).auto_merge = {
       merge_method: 'squash',
     };
     await run({ app: 'BoardGames', ci, remote, github, autoMerge: 'false' });
-    expect(github.mutations.map((m) => m.query.includes('disablePullRequestAutoMerge'))).toEqual([
-      true,
-    ]);
+    expect(github.mutations.map((m) => m.query.includes('disablePullRequestAutoMerge'))).toEqual([true]);
     expect(github.pulls.get(1)?.auto_merge).toBeNull();
   });
 
@@ -1274,10 +1218,7 @@ describe('publish, in the cases review found', () => {
     expect(failed.message).toBe(
       'GitHub refused to turn auto-merge on for jbhirsh/sift#1 (Auto merge is not allowed for this repository): merge it by hand once its checks pass, or dispatch the sync again.',
     );
-    expect(failed.done).toEqual([
-      expect.stringMatching(/^sift: pushed bot\/sync-files/),
-      'sift: opened #1.',
-    ]);
+    expect(failed.done).toEqual([expect.stringMatching(/^sift: pushed bot\/sync-files/), 'sift: opened #1.']);
   });
 
   it('says what it pushed when the guard then refuses', async () => {
@@ -1288,9 +1229,7 @@ describe('publish, in the cases review found', () => {
       const answer = github.api(method, route, body);
       return route.includes('/compare/') ? { ...(answer as object), ahead_by: 9 } : answer;
     };
-    const failed = await run({ app: 'sift', ci, remote, github: { ...github, api } }).catch(
-      (e) => e,
-    );
+    const failed = await run({ app: 'sift', ci, remote, github: { ...github, api } }).catch((e) => e);
     expect(failed.message).toMatch(/the guard refused/);
     expect(failed.done).toEqual([expect.stringMatching(/^sift: pushed bot\/sync-files at \w{7}/)]);
   });
@@ -1383,10 +1322,7 @@ describe('publish, in the cases review found', () => {
     remote.commitWith(
       (dir) => {
         mkdirSync(path.join(dir, '.github/workflows'), { recursive: true });
-        writeFileSync(
-          path.join(dir, '.github/workflows/hello.yml'),
-          Buffer.from([0x6e, 0xff, 0x0a]),
-        );
+        writeFileSync(path.join(dir, '.github/workflows/hello.yml'), Buffer.from([0x6e, 0xff, 0x0a]));
       },
       ['.github/workflows/hello.yml'],
     );
@@ -1395,10 +1331,7 @@ describe('publish, in the cases review found', () => {
     const checkout = temp();
     execFileSync('git', ['clone', '-q', remote.url, checkout], { env: { PATH: process.env.PATH } });
     await expect(
-      prepare(
-        { APP: 'BoardGames', APP_ROOT: checkout, SYNC_OUT: temp(), CI_SHA },
-        { install: () => {}, ciRoot: ci },
-      ),
+      prepare({ APP: 'BoardGames', APP_ROOT: checkout, SYNC_OUT: temp(), CI_SHA }, { install: () => {}, ciRoot: ci }),
     ).rejects.toThrow(
       '.github/workflows/hello.yml in jbhirsh/BoardGames is not UTF-8 text: the sync holds only text files, so replace it in the app.',
     );
@@ -1630,11 +1563,7 @@ describe('guard, in detail', () => {
   };
   const file = { filename: 'w/a.yml', status: 'modified', sha: blobSha(content) };
   /** An API whose trees are given by sha: `{ tree: [...] }`. */
-  const trees = (
-    byCommit: Record<string, string>,
-    bySha: Record<string, object[]>,
-    compareAnswer: object,
-  ) =>
+  const trees = (byCommit: Record<string, string>, bySha: Record<string, object[]>, compareAnswer: object) =>
     ((_method, route) => {
       if (route.includes('/compare/')) return compareAnswer;
       let m;
@@ -1774,9 +1703,7 @@ describe('publish, what it hands git and GitHub', () => {
     const remote = appRemote({ '.github/workflows/hello.yml': 'old\n' });
     const github = fakeGitHub('jbhirsh/BoardGames', remote.bare);
     await run({ app: 'BoardGames', ci, remote, github });
-    const opened = github.calls.find(
-      ([method, route]) => method === 'POST' && route.endsWith('/pulls'),
-    );
+    const opened = github.calls.find(([method, route]) => method === 'POST' && route.endsWith('/pulls'));
     expect(opened?.[2]).toMatchObject({
       title: 'Sync shared files with jbhirsh/ci',
       head: 'bot/sync-files',
@@ -1785,9 +1712,7 @@ describe('publish, what it hands git and GitHub', () => {
     // A rewrite sends the title and the description, and nothing else.
     writeFileSync(path.join(ci, 'sync/callers/hello.yml'), `${HELLO}# newer\n`);
     await run({ app: 'BoardGames', ci, remote, github });
-    const patch = github.calls.filter(
-      ([method, route]) => method === 'PATCH' && route.endsWith('/pulls/1'),
-    );
+    const patch = github.calls.filter(([method, route]) => method === 'PATCH' && route.endsWith('/pulls/1'));
     expect(Object.keys(patch.at(-1)?.[2] as object).sort()).toEqual(['body', 'title']);
   });
 });
@@ -1805,9 +1730,9 @@ describe('publish, the threads and rules it reads', () => {
     const github = fakeGitHub('jbhirsh/sift', remote.bare);
     const graphql: Graphql = (query, variables) =>
       query.includes('reviewThreads') ? answer : github.graphql(query, variables);
-    expect(
-      (await run({ app: 'sift', ci, remote, github: { ...github, graphql } })).lines,
-    ).toContain('sift: opened #1.');
+    expect((await run({ app: 'sift', ci, remote, github: { ...github, graphql } })).lines).toContain(
+      'sift: opened #1.',
+    );
   });
 
   it('names a thread whose first comment is missing, with no link', async () => {
@@ -1817,9 +1742,7 @@ describe('publish, the threads and rules it reads', () => {
     for (const comments of [undefined, {}, { nodes: [] }]) {
       github.state.threads = [{ isResolved: false, path: 'a.yml', line: 3, comments }];
       const failed = await run({ app: 'sift', ci, remote, github }).catch((error) => error);
-      expect(failed.message).toBe(
-        'sift: bot/sync-files is blocked: unresolved review thread on a.yml:3',
-      );
+      expect(failed.message).toBe('sift: bot/sync-files is blocked: unresolved review thread on a.yml:3');
       github.pulls.clear();
       git(remote.bare)(['update-ref', '-d', `refs/heads/${BRANCH}`]);
     }
@@ -1834,22 +1757,20 @@ describe('publish, the threads and rules it reads', () => {
     const rules =
       (list: object[]): Api =>
       (method, route, body) =>
-        route.startsWith('repos/jbhirsh/sift/rules/branches/main')
-          ? list
-          : github.api(method, route, body);
+        route.startsWith('repos/jbhirsh/sift/rules/branches/main') ? list : github.api(method, route, body);
     // A rule of another type that names X is not a required check.
     const other = rules([
       { type: 'required_status_checks', parameters: { required_status_checks: [] } },
       { type: 'merge_queue', parameters: { required_status_checks: [{ context: 'X' }] } },
     ]);
-    expect(
-      (await run({ app: 'sift', ci, remote, github: { ...github, api: other } })).lines,
-    ).toEqual(['sift: #1 already holds these files; left as it is.']);
+    expect((await run({ app: 'sift', ci, remote, github: { ...github, api: other } })).lines).toEqual([
+      'sift: #1 already holds these files; left as it is.',
+    ]);
     // A required-checks rule with no settings names none.
     const bare = rules([{ type: 'required_status_checks' }]);
-    expect(
-      (await run({ app: 'sift', ci, remote, github: { ...github, api: bare } })).lines,
-    ).toEqual(['sift: #1 already holds these files; left as it is.']);
+    expect((await run({ app: 'sift', ci, remote, github: { ...github, api: bare } })).lines).toEqual([
+      'sift: #1 already holds these files; left as it is.',
+    ]);
     // And one that names X makes the failed run a cause.
     const named = rules([
       {
@@ -1857,9 +1778,9 @@ describe('publish, the threads and rules it reads', () => {
         parameters: { required_status_checks: [{ context: 'X' }] },
       },
     ]);
-    await expect(
-      run({ app: 'sift', ci, remote, github: { ...github, api: named } }),
-    ).rejects.toThrow('sift: bot/sync-files is blocked: required check "X" failed');
+    await expect(run({ app: 'sift', ci, remote, github: { ...github, api: named } })).rejects.toThrow(
+      'sift: bot/sync-files is blocked: required check "X" failed',
+    );
   });
 });
 
@@ -1917,9 +1838,7 @@ describe('publish, the errors it raises', () => {
       if (query.includes('enablePullRequestAutoMerge')) throw refused;
       return github.graphql(query, variables);
     };
-    const failed = await run({ app: 'sift', ci, remote, github: { ...github, graphql } }).catch(
-      (error) => error,
-    );
+    const failed = await run({ app: 'sift', ci, remote, github: { ...github, graphql } }).catch((error) => error);
     expect(failed.message).toContain('jbhirsh/sift#1 (Auto merge is not allowed)');
     expect(failed.cause).toBe(refused);
   });
@@ -1933,12 +1852,8 @@ describe('publish, the errors it raises', () => {
       if (method === 'POST' && route.endsWith('/pulls')) throw refused;
       return github.api(method, route, body);
     };
-    const failed = await run({ app: 'sift', ci, remote, github: { ...github, api } }).catch(
-      (error) => error,
-    );
-    expect(failed.message).toContain(
-      'to open the sync PR in jbhirsh/sift (Resource not accessible)',
-    );
+    const failed = await run({ app: 'sift', ci, remote, github: { ...github, api } }).catch((error) => error);
+    expect(failed.message).toContain('to open the sync PR in jbhirsh/sift (Resource not accessible)');
     expect(failed.cause).toBe(refused);
   });
 });
@@ -1949,12 +1864,10 @@ describe('main, from the command line', () => {
     const lines: string[] = [];
     const api = ((_method: string, route: string) =>
       route.endsWith('commits/main') ? { sha: CI_SHA } : { total_count: 1 }) as Api;
-    const code = await main(
-      ['check'],
-      { TOKEN_SET: 'true', CI_SHA, GITHUB_OUTPUT: out },
-      (line) => lines.push(line),
-      { api, checkedOut: () => CI_SHA },
-    );
+    const code = await main(['check'], { TOKEN_SET: 'true', CI_SHA, GITHUB_OUTPUT: out }, (line) => lines.push(line), {
+      api,
+      checkedOut: () => CI_SHA,
+    });
     expect(code).toBe(0);
     expect(readFileSync(out, 'utf8')).toBe('go=true\n');
     expect(lines).toEqual(['Syncing from jbhirsh/ci@abcdef0, whose CI passed.']);
@@ -1976,13 +1889,7 @@ describe('main, from the command line', () => {
 
   it('prints the usage for any other command, and for a dry run without its two arguments', async () => {
     const usage = 'usage: node sync/sync.ts check | prepare | publish | dry-run <app> <app dir>';
-    for (const argv of [
-      [],
-      ['nope'],
-      ['dry-run'],
-      ['dry-run', 'sift'],
-      ['dry-run', 'sift', 'a', 'b'],
-    ]) {
+    for (const argv of [[], ['nope'], ['dry-run'], ['dry-run', 'sift'], ['dry-run', 'sift', 'a', 'b']]) {
       const lines: string[] = [];
       expect(await main(argv, {}, (line) => lines.push(line)), argv.join(' ')).toBe(2);
       expect(lines).toEqual([usage]);
@@ -2017,9 +1924,7 @@ describe('publish, more of what it does', () => {
       '.github/pull_request_template.md': TEMPLATE,
     });
     await run({ app: 'BoardGames', ci, remote, github });
-    const comment = github.calls.find(
-      ([method, route]) => method === 'POST' && route.endsWith('/comments'),
-    );
+    const comment = github.calls.find(([method, route]) => method === 'POST' && route.endsWith('/comments'));
     expect(comment?.[2]).toEqual({
       body: `Every synced file in this repo matches [jbhirsh/ci@${CI_SHA.slice(0, 7)}](https://github.com/jbhirsh/ci/commit/${CI_SHA}) again, so this PR has nothing left to sync.`,
     });
@@ -2040,9 +1945,9 @@ describe('publish, more of what it does', () => {
         files: [...c.files, { filename: 'package.json', status: 'modified', sha: 'x' }],
       };
     };
-    await expect(
-      run({ app: 'BoardGames', ci, remote, github: { ...github, api } }),
-    ).rejects.toThrow('the guard refused');
+    await expect(run({ app: 'BoardGames', ci, remote, github: { ...github, api } })).rejects.toThrow(
+      'the guard refused',
+    );
     const offs = github.mutations.filter((m) => m.query.includes('disablePullRequestAutoMerge'));
     expect(offs).toHaveLength(1);
   });
@@ -2058,9 +1963,7 @@ describe('publish, more of what it does', () => {
       const answer = github.api(method, route, body);
       return route.includes('/compare/') ? { ...(answer as object), ahead_by: 9 } : answer;
     };
-    await expect(run({ app: 'sift', ci, remote, github: { ...github, api } })).rejects.toThrow(
-      'the guard refused',
-    );
+    await expect(run({ app: 'sift', ci, remote, github: { ...github, api } })).rejects.toThrow('the guard refused');
     expect(github.mutations).toHaveLength(before);
   });
 
@@ -2091,9 +1994,7 @@ describe('publish, more of what it does', () => {
       if (route.includes('/contents/')) throw Object.assign(new Error('HTTP 500'), { status: 500 });
       return github.api(method, route, body);
     };
-    await expect(run({ app: 'sift', ci, remote, github: { ...github, api } })).rejects.toThrow(
-      'HTTP 500',
-    );
+    await expect(run({ app: 'sift', ci, remote, github: { ...github, api } })).rejects.toThrow('HTTP 500');
   });
 
   it('deletes a branch that is already gone without failing, and fails on any other refusal', async () => {
@@ -2114,19 +2015,14 @@ describe('publish, more of what it does', () => {
       };
     for (const status of [404, 422]) {
       const api = refusing(Object.assign(new Error(`HTTP ${status}`), { status }));
-      expect(
-        (await run({ app: 'BoardGames', ci, remote, github: { ...github, api } })).lines,
-      ).toEqual([
+      expect((await run({ app: 'BoardGames', ci, remote, github: { ...github, api } })).lines).toEqual([
         'BoardGames: every synced file matches jbhirsh/ci; deleted a stale bot/sync-files.',
       ]);
     }
-    for (const error of [
-      Object.assign(new Error('HTTP 500'), { status: 500 }),
-      new Error('offline'),
-    ]) {
-      await expect(
-        run({ app: 'BoardGames', ci, remote, github: { ...github, api: refusing(error) } }),
-      ).rejects.toThrow(error.message);
+    for (const error of [Object.assign(new Error('HTTP 500'), { status: 500 }), new Error('offline')]) {
+      await expect(run({ app: 'BoardGames', ci, remote, github: { ...github, api: refusing(error) } })).rejects.toThrow(
+        error.message,
+      );
     }
   });
 });
@@ -2169,9 +2065,7 @@ describe('main, each command', () => {
   it('prints what prepare and the dry run would do, line by line', async () => {
     const { env, deps, checkout } = setup();
     const lines: string[] = [];
-    expect(await main(['prepare'], env, (l) => lines.push(l), { ...deps, install: () => {} })).toBe(
-      0,
-    );
+    expect(await main(['prepare'], env, (l) => lines.push(l), { ...deps, install: () => {} })).toBe(0);
     expect(lines[0]).toBe(
       'BoardGames: would open or update one PR from bot/sync-files, "Sync shared files with jbhirsh/ci", with 2 commit(s):',
     );
@@ -2208,9 +2102,7 @@ describe('main, each command', () => {
     const api = (() => {
       throw null;
     }) as unknown as Api;
-    expect(
-      await main(['check'], { TOKEN_SET: 'true', CI_SHA }, (l) => lines.push(l), { api }),
-    ).toBe(1);
+    expect(await main(['check'], { TOKEN_SET: 'true', CI_SHA }, (l) => lines.push(l), { api })).toBe(1);
     expect(lines).toEqual(['::error::null']);
   });
 
@@ -2221,10 +2113,7 @@ describe('main, each command', () => {
     );
     // An app with a file that adds a companion needs Prettier, which the app's own install brings.
     mkdirSync(path.join(checkout, 'node_modules'));
-    symlinkSync(
-      path.join(CI_ROOT, 'node_modules/prettier'),
-      path.join(checkout, 'node_modules/prettier'),
-    );
+    symlinkSync(path.join(CI_ROOT, 'node_modules/prettier'), path.join(checkout, 'node_modules/prettier'));
     const shims = temp();
     const log = path.join(shims, 'log.json');
     writeFileSync(
@@ -2284,9 +2173,9 @@ describe('ghGraphql', () => {
   });
 
   it('throws the errors it is given, each message', () => {
-    expect(() =>
-      withGh('{"errors":[{"message":"first"},{"message":"second"}]}', () => ghGraphql('q', {})),
-    ).toThrow('first; second');
+    expect(() => withGh('{"errors":[{"message":"first"},{"message":"second"}]}', () => ghGraphql('q', {}))).toThrow(
+      'first; second',
+    );
   });
 });
 

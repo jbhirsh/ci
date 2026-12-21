@@ -48,9 +48,7 @@ describe.skipIf(!runs)('show-test, in WebKit', () => {
     await play();
     await row.waitFor();
     for (const id of ['gif/', 'gif/cli.test.ts', 'gif/cli.test.ts › recordSide']) {
-      expect(await page.locator(`#tree [data-id="${id}"]`).getAttribute('aria-expanded')).toBe(
-        'true',
-      );
+      expect(await page.locator(`#tree [data-id="${id}"]`).getAttribute('aria-expanded')).toBe('true');
     }
     // Once the page's smooth scroll has brought the row on screen.
     await row.evaluate(

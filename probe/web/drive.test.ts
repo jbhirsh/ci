@@ -222,9 +222,7 @@ describe('drive', () => {
     const outcome = await run(fake, {
       settings: { ...settings, pages: [{ path: '//evil.example/', expect: ['games'] }] },
     });
-    expect(outcome.problems).toEqual([
-      "//evil.example/: leads to https://evil.example, not the deployment's origin",
-    ]);
+    expect(outcome.problems).toEqual(["//evil.example/: leads to https://evil.example, not the deployment's origin"]);
     expect(fake.contexts).toEqual([]);
   });
 
@@ -247,9 +245,7 @@ describe('drive', () => {
       if (environment === 'production') {
         expect(sent).toBe(3);
         expect(fake.aborted).toHaveLength(3);
-        expect(outcome.notes).toContain(
-          '3 requests not sent: POST /api/graphql (Vote), not a read',
-        );
+        expect(outcome.notes).toContain('3 requests not sent: POST /api/graphql (Vote), not a read');
       } else {
         expect(sent).toBe(6);
         expect(fake.aborted).toEqual([]);
@@ -277,17 +273,13 @@ describe('drive', () => {
     // neither a cold start's nor a warm repeat's.
     expect(outcome.measurements.filter((m) => m.start === 'cold')).toEqual([]);
     expect(outcome.measurements.filter((m) => m.phase === 'total')).toHaveLength(2);
-    expect(outcome.notes).toContain(
-      '1 response on the first load left out: not cold, not a repeat',
-    );
+    expect(outcome.notes).toContain('1 response on the first load left out: not cold, not a repeat');
   });
 
   it('says plainly when no response carried the cold flag, and guesses nothing', async () => {
     const fake = deployment({ answer: () => ({ headers: { 'server-timing': WARM } }) });
     const outcome = await run(fake);
-    expect(outcome.notes[0]).toBe(
-      'cold not seen this run: no response carried the cold flag (cold)',
-    );
+    expect(outcome.notes[0]).toBe('cold not seen this run: no response carried the cold flag (cold)');
     expect(outcome.measurements.every((m) => m.start === 'warm')).toBe(true);
   });
 
@@ -295,16 +287,13 @@ describe('drive', () => {
     const fake = deployment({
       answer: (request, load) => {
         if (request.url !== GAMES || load === 0) return undefined;
-        const cache: Record<string, string> =
-          load === 1 ? { 'x-vercel-cache': 'HIT' } : { age: '12' };
+        const cache: Record<string, string> = load === 1 ? { 'x-vercel-cache': 'HIT' } : { age: '12' };
         return { headers: { 'server-timing': WARM, ...cache } };
       },
     });
     const outcome = await run(fake);
     expect(outcome.measurements.filter((m) => m.start === 'warm')).toEqual([]);
-    expect(outcome.notes).toContain(
-      '2 cached responses left out (Age above 0, or x-vercel-cache: HIT)',
-    );
+    expect(outcome.notes).toContain('2 cached responses left out (Age above 0, or x-vercel-cache: HIT)');
   });
 
   it.each([
@@ -314,10 +303,7 @@ describe('drive', () => {
     ],
     [{ status: 500, headers: { 'server-timing': WARM } }, 'games: answered 500'],
     [{ headers: {} }, 'games: its response has no Server-Timing header'],
-    [
-      { headers: { 'server-timing': 'cold, miss' } },
-      'games: its Server-Timing has no entry with a dur',
-    ],
+    [{ headers: { 'server-timing': 'cold, miss' } }, 'games: its Server-Timing has no entry with a dur'],
   ])('fails when measuring breaks: %j', async (answer, problem) => {
     const fake = deployment({ answer: (r) => (r.url === GAMES ? answer : undefined) });
     const outcome = await run(fake);
@@ -342,9 +328,7 @@ describe('drive', () => {
     expect(outcome.problems).toEqual([
       'session: aborted, as POST /api/graphql (Session) is not a read or preview-safe (probe.reads, probe.previewSafe)',
     ]);
-    expect(outcome.notes).toContain(
-      '2 requests not sent: POST /api/graphql (Session), not a read or preview-safe',
-    );
+    expect(outcome.notes).toContain('2 requests not sent: POST /api/graphql (Session), not a read or preview-safe');
   });
 
   it('ends the wait of every listed request an abort matches, with no hang', async () => {
@@ -380,10 +364,7 @@ describe('drive', () => {
     });
     const outcome = await run(fake);
     expect(outcome.notes).toContain("2 responses without the browser's own timing");
-    expect(outcome.measurements.filter((m) => m.start === 'warm').map((m) => m.phase)).toEqual([
-      'total',
-      'total',
-    ]);
+    expect(outcome.measurements.filter((m) => m.start === 'warm').map((m) => m.phase)).toEqual(['total', 'total']);
   });
 });
 
@@ -423,9 +404,7 @@ describe('drive, with coldFirst', () => {
       page: () => sent,
       answer: (request, load) => {
         if (request.url.startsWith(`${TARGET}api/`)) {
-          answered.push(
-            request.url === GAMES ? 'games' : request.url === HEALTH ? 'health' : 'session',
-          );
+          answered.push(request.url === GAMES ? 'games' : request.url === HEALTH ? 'health' : 'session');
         }
         const custom = answer?.(request, load);
         if (custom) return custom;
@@ -452,10 +431,7 @@ describe('drive, with coldFirst', () => {
       '2 responses on the first load left out: not cold, not a repeat',
     ]);
     const rows = outcome.measurements.map((m) => `${m.name} ${m.start} ${m.phase}`);
-    expect(rows.filter((row) => row.includes('cold'))).toEqual([
-      'games cold total',
-      'games cold browser',
-    ]);
+    expect(rows.filter((row) => row.includes('cold'))).toEqual(['games cold total', 'games cold browser']);
     // The session query is timed on the warm loads.
     expect(rows.filter((row) => row.startsWith('session'))).toEqual(
       Array(2).fill(['session warm total', 'session warm browser']).flat(),
@@ -495,16 +471,11 @@ describe('drive, with coldFirst', () => {
   it('a held request that comes back cold is still left out', async () => {
     const { fake } = sessionFirst({
       answer: (r, load) =>
-        r.url === API && load === 0
-          ? { headers: { 'server-timing': 'cold, total;dur=700' } }
-          : undefined,
+        r.url === API && load === 0 ? { headers: { 'server-timing': 'cold, total;dur=700' } } : undefined,
     });
     const outcome = await run(fake, { settings: coldFirst });
     expect(outcome.notes[0]).toBe('cold carried by: games, session');
-    expect(outcome.measurements.filter((m) => m.start === 'cold').map((m) => m.name)).toEqual([
-      'games',
-      'games',
-    ]);
+    expect(outcome.measurements.filter((m) => m.start === 'cold').map((m) => m.name)).toEqual(['games', 'games']);
   });
 
   it.each([
@@ -518,10 +489,7 @@ describe('drive, with coldFirst', () => {
       'is never made',
       { sent: [SESSION, { url: HEALTH }] },
       undefined,
-      [
-        'games: / never made this request within 90s',
-        'games: /wishlist never made this request within 90s',
-      ],
+      ['games: / never made this request within 90s', 'games: /wishlist never made this request within 90s'],
     ],
   ])(
     'releases the held requests, with one problem, when the named request %s',
@@ -529,10 +497,7 @@ describe('drive, with coldFirst', () => {
       const { fake, answered } = sessionFirst({ sent, answer });
       const outcome = await run(fake, { settings: coldFirst });
       expect(outcome.problems).toEqual(problems);
-      expect(answered.filter((name) => name !== 'games').slice(0, 2)).toEqual([
-        'session',
-        'health',
-      ]);
+      expect(answered.filter((name) => name !== 'games').slice(0, 2)).toEqual(['session', 'health']);
       expect(outcome.notes).toContain("2 held until games's wait ended, left out");
     },
   );
@@ -544,8 +509,7 @@ describe('drive, with coldFirst', () => {
     const { fake, answered } = sessionFirst({
       sent: [SESSION, { url: HEALTH }, failing],
       answer: (r, load) => {
-        if (load === 0 && r.url.startsWith(`${TARGET}api/`))
-          hungAt.push(`${r.url}: ${fake.hung()}`);
+        if (load === 0 && r.url.startsWith(`${TARGET}api/`)) hungAt.push(`${r.url}: ${fake.hung()}`);
         return undefined;
       },
     });
@@ -565,10 +529,7 @@ describe('drive, with coldFirst', () => {
     const VOTES = { url: API, method: 'POST', body: JSON.stringify({ operationName: 'Votes' }) };
     const withVotes = parseSettings({
       pages: [{ path: '/', expect: ['games', 'session', 'votes'] }],
-      requests: [
-        ...coldFirst.requests,
-        { name: 'votes', path: '/api/graphql', method: 'POST', operation: 'Votes' },
-      ],
+      requests: [...coldFirst.requests, { name: 'votes', path: '/api/graphql', method: 'POST', operation: 'Votes' }],
       reads: [...coldFirst.reads, { method: 'POST', path: '/api/graphql', operation: 'Votes' }],
       repeats: 1,
       coldFirst: 'games',
@@ -589,9 +550,7 @@ describe('drive, with coldFirst', () => {
         expect(coldRows).toEqual(['games', 'games', 'votes', 'votes']);
       } else {
         expect(coldRows).toEqual(['games', 'games']);
-        expect(outcome.notes).toContain(
-          '1 response on the first load left out: not cold, not a repeat',
-        );
+        expect(outcome.notes).toContain('1 response on the first load left out: not cold, not a repeat');
       }
     }
   });
@@ -622,10 +581,7 @@ describe('drive, with coldFirst', () => {
     const outcome = await run(fake, { settings: coldFirst });
     expect(answered.slice(0, 3)).toEqual(['games', 'session', 'health']);
     expect(outcome.problems).toEqual([]);
-    expect(outcome.measurements.filter((m) => m.start === 'cold').map((m) => m.name)).toEqual([
-      'games',
-      'games',
-    ]);
+    expect(outcome.measurements.filter((m) => m.start === 'cold').map((m) => m.name)).toEqual(['games', 'games']);
   });
 
   it('releases the held requests, with one problem, when the named request is aborted as a write', async () => {
@@ -638,9 +594,7 @@ describe('drive, with coldFirst', () => {
     });
     const { fake, answered } = sessionFirst({ sent: [{ url: GAMES }, vote] });
     const outcome = await run(fake, { settings: voteFirst });
-    expect(outcome.problems).toEqual([
-      'vote: aborted, as POST /api/graphql (Vote) is not a read (probe.reads)',
-    ]);
+    expect(outcome.problems).toEqual(['vote: aborted, as POST /api/graphql (Vote) is not a read (probe.reads)']);
     expect(answered).toEqual(['games', 'games']);
     expect(outcome.notes).toContain("1 held until vote's wait ended, left out");
     expect(outcome.measurements.filter((m) => m.start === 'cold')).toEqual([]);

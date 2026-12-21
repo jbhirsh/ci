@@ -68,9 +68,10 @@ describe('touchesUi', () => {
 
 describe('changedPaths', () => {
   it("lists a rename's old path too, so a file moved out of the UI counts", () => {
-    expect(
-      changedPaths(files({ filename: 'api/a.ts', previous_filename: 'src/a.ts' }), 'o/r', 7),
-    ).toEqual(['api/a.ts', 'src/a.ts']);
+    expect(changedPaths(files({ filename: 'api/a.ts', previous_filename: 'src/a.ts' }), 'o/r', 7)).toEqual([
+      'api/a.ts',
+      'src/a.ts',
+    ]);
   });
 
   it('gives null when the list may be cut short', () => {
@@ -86,10 +87,7 @@ describe('decide', () => {
   it('skips the UI jobs for an API-only PR (BoardGames#518)', () => {
     const out = decide(
       pr,
-      files(
-        { filename: 'api/_lib/rulebookSearch.ts' },
-        { filename: 'src/__tests__/claudeCache.test.ts' },
-      ),
+      files({ filename: 'api/_lib/rulebookSearch.ts' }, { filename: 'src/__tests__/claudeCache.test.ts' }),
     );
     expect(out.ui).toBe(false);
     expect(out.why).toContain('2 file(s)');

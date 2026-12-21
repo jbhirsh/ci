@@ -96,8 +96,7 @@ describe('main', () => {
   it('logs the table and each shard, and writes the table to the summary', () => {
     const root = app();
     expect(main(['plan'], root)).toBe(0);
-    const table =
-      '| Shard | Files | Weight (lines) |\n| --- | --- | --- |\n| 1 | 1 | 3 |\n| 2 | 1 | 1 |\n';
+    const table = '| Shard | Files | Weight (lines) |\n| --- | --- | --- |\n| 1 | 1 | 3 |\n| 2 | 1 | 1 |\n';
     expect(console.log).toHaveBeenCalledWith(table);
     expect(console.log).toHaveBeenCalledWith('Shard 1: src/a.ts');
     expect(console.log).toHaveBeenCalledWith('Shard 2: src/b.ts');
@@ -109,15 +108,10 @@ describe('main', () => {
       files: { 'src/a.ts': { mutants: [mutant('1', 'Killed')] } },
       testFiles: {},
     };
-    const apart = app(
-      { sweep: { shards: 2, ignoreStatic: false } },
-      { ...config, ignoreStatic: true },
-    );
+    const apart = app({ sweep: { shards: 2, ignoreStatic: false } }, { ...config, ignoreStatic: true });
     writeFiles(apart, { 'last.json': JSON.stringify(last) });
     main(['plan', 'last.json'], apart);
-    expect(vi.mocked(console.log).mock.calls[0]![0]).toContain(
-      'static ones as the tests loading the file',
-    );
+    expect(vi.mocked(console.log).mock.calls[0]![0]).toContain('static ones as the tests loading the file');
     const plain = app();
     writeFiles(plain, { 'last.json': JSON.stringify(last) });
     vi.mocked(console.log).mockClear();

@@ -51,10 +51,7 @@ export function followupTurns(unread: number): number {
  * The prompt's section on files carried over from an earlier review, or ''
  * when there are none.
  */
-export function carriedSection(
-  carried: { file: string; sha: string }[],
-  { base }: { base: string },
-): string {
+export function carriedSection(carried: { file: string; sha: string }[], { base }: { base: string }): string {
   if (carried.length === 0) return '';
   const list = bullets(
     carried.map(({ file, sha }) => `\`${file}\`, reviewed at ${sha.slice(0, 7)}`),

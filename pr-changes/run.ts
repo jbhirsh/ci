@@ -71,16 +71,7 @@ import { ghApi } from '../lib/comment.ts';
 import { ghIn } from '../lib/gh.ts';
 import { pages, prTarget } from '../lib/github.ts';
 import { chooseLevel, dropBlock, fill, ownBlock, placed, plain, putBlock } from './changes.ts';
-import {
-  ENTRY_CHARS,
-  hashOf,
-  images,
-  indexText,
-  indexWithLeft,
-  picture,
-  readIndex,
-  readLeft,
-} from './counts.ts';
+import { ENTRY_CHARS, hashOf, images, indexText, indexWithLeft, picture, readIndex, readLeft } from './counts.ts';
 import type { Api } from '../lib/comment.ts';
 import type { Command } from '../lib/gh.ts';
 import type { Commit, Level } from './changes.ts';
@@ -229,11 +220,7 @@ export function gitHubIo({
  * once, never retried or waited on: a link not yet live just isn't reused.
  * Why a link failed is logged, as a notice.
  */
-export async function fetchVerify(
-  link: string,
-  sha: string,
-  log: (line: string) => void = () => {},
-): Promise<boolean> {
+export async function fetchVerify(link: string, sha: string, log: (line: string) => void = () => {}): Promise<boolean> {
   try {
     const response = await fetch(link, { redirect: 'follow', signal: AbortSignal.timeout(10_000) });
     if (response.status !== 200) {
@@ -244,9 +231,7 @@ export async function fetchVerify(
     if (!same) log(`::notice::pr-changes: ${link} answered with other bytes than were attached`);
     return same;
   } catch (error) {
-    log(
-      `::notice::pr-changes: ${link} did not answer (${error instanceof Error ? error.message : error})`,
-    );
+    log(`::notice::pr-changes: ${link} did not answer (${error instanceof Error ? error.message : error})`);
     return false;
   }
 }
@@ -275,8 +260,7 @@ export function ghUpload({
   run?: Command;
 }): NonNullable<Io['upload']> {
   // The person's token is for this one call: every other call uses the Actions token.
-  const gh: Command = (args, options = {}) =>
-    run(args, { ...options, env: { ...process.env, GH_TOKEN: token } });
+  const gh: Command = (args, options = {}) => run(args, { ...options, env: { ...process.env, GH_TOKEN: token } });
   return (files, body, was) => {
     mkdirSync(dir, { recursive: true });
     try {
@@ -359,9 +343,7 @@ async function resolve(
       // description is the author's, so what it shows is theirs to show. Nor must a run
       // only the mark lets upload: the header says why.
       else if (link !== undefined && (!mayUpload || byMark) && body.includes(`"${link}"`)) {
-        io.log(
-          '::notice::pr-changes: kept a picture the description shows, which could not be checked again',
-        );
+        io.log('::notice::pr-changes: kept a picture the description shows, which could not be checked again');
         known.set(image.sha, link);
       } else missing.push(image);
     }
@@ -391,10 +373,7 @@ async function resolve(
     // The links so far go into the index, as the staging block that holds them is
     // replaced, and with no `left` mark: a run this edit wakes doesn't upload. (A
     // first upload, to a description with no index, leaves it to the final write.)
-    const base =
-      from === 0 && ownBlock(was, 'index') === null
-        ? was
-        : putBlock(was, 'index', indexText(known));
+    const base = from === 0 && ownBlock(was, 'index') === null ? was : putBlock(was, 'index', indexText(known));
     let after: string;
     try {
       after = io.upload(files, putBlock(base, 'staging', staging), was);
@@ -415,10 +394,7 @@ async function resolve(
     for (const f of files) {
       const link = uploaded.get(f.sha);
       if (link !== undefined) known.set(f.sha, link);
-      else
-        io.log(
-          `::warning::pr-changes: no link came back for a picture; its counts stay plain text`,
-        );
+      else io.log(`::warning::pr-changes: no link came back for a picture; its counts stay plain text`);
     }
   }
   return { known, tried: true, missing };
@@ -437,12 +413,10 @@ export async function changes(io: Io, where: { repo: string; number: number }): 
   if (placed(first).length === 0) return false;
   const commits = io.commits();
 
-  const stand = (a: number, r: number) =>
-    picture(a, r, { small: LINK_STAND_IN, large: LINK_STAND_IN });
+  const stand = (a: number, r: number) => picture(a, r, { small: LINK_STAND_IN, large: LINK_STAND_IN });
   const reserve = (n: number) => BLOCK_CHARS + 2 * n * ENTRY_CHARS;
   // Measured with the index emptied: the reserve already counts the index the write puts there.
-  const unindexed = (text: string) =>
-    ownBlock(text, 'index') === null ? text : putBlock(text, 'index', '');
+  const unindexed = (text: string) => (ownBlock(text, 'index') === null ? text : putBlock(text, 'index', ''));
   const level = chooseLevel(unindexed(first), commits, where, {
     pair: stand,
     reserve: reserve(pairsAt(commits, 'full').length),
@@ -461,17 +435,14 @@ export async function changes(io: Io, where: { repo: string; number: number }): 
 
   const pair = (a: number, r: number) => {
     const [small, large] = images(a, r).map((i) => known.get(i.sha));
-    return small !== undefined && large !== undefined
-      ? picture(a, r, { small, large })
-      : plain(a, r);
+    return small !== undefined && large !== undefined ? picture(a, r, { small, large }) : plain(a, r);
   };
 
   let current = io.body();
   for (let attempt = 1; ; attempt++) {
     // The staging block, if an upload left one, is gone from what is written.
     const clean = dropBlock(current, 'staging');
-    const idx = (text: string) =>
-      indexWithLeft(new Map([...known].filter(([, link]) => text.includes(link))), left);
+    const idx = (text: string) => indexWithLeft(new Map([...known].filter(([, link]) => text.includes(link))), left);
     const ask = indexWithLeft(known, left);
     const filled = fill(unindexed(clean), commits, where, {
       pair,
@@ -483,9 +454,7 @@ export async function changes(io: Io, where: { repo: string; number: number }): 
     // in a run woken by the token's own account.
     const marked = ownBlock(clean, 'index') !== null && readIndex(clean).size === 0;
     const out =
-      index === '' && !tried && !marked
-        ? dropBlock(filled.body, 'index')
-        : putBlock(filled.body, 'index', index);
+      index === '' && !tried && !marked ? dropBlock(filled.body, 'index') : putBlock(filled.body, 'index', index);
     if (filled.problem) io.log(`::warning::pr-changes: ${filled.problem}`);
     if (out === current) return false;
     const now = io.body();
@@ -545,8 +514,7 @@ export async function main(env: Record<string, string | undefined>) {
   // Actions token doesn't, and spends none of the person's calls.
   const app = env.WRITE_TOKEN ?? '';
   delete env.WRITE_TOKEN;
-  const view = () =>
-    String((ghApi('GET', `repos/${repo}/issues/${number}`) as { body?: string | null }).body ?? '');
+  const view = () => String((ghApi('GET', `repos/${repo}/issues/${number}`) as { body?: string | null }).body ?? '');
   const upload = verdict.ok
     ? ghUpload({
         repo,

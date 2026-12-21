@@ -166,9 +166,7 @@ describe('GitHub tools', () => {
     );
     const data = JSON.parse(result.text);
     expect(data).toMatchObject({ title: 'T', description: 'B', earlierSummary: summary.body });
-    expect(data.reviewComments).toEqual([
-      { path: 'src/a.ts', line: 2, author: 'claude[bot]', body: 'fix' },
-    ]);
+    expect(data.reviewComments).toEqual([{ path: 'src/a.ts', line: 2, author: 'claude[bot]', body: 'fix' }]);
   });
   it('replaces the earlier summary, or posts one, always with the marker', async () => {
     const calls: { url: string; method?: string; body?: string }[] = [];
@@ -252,9 +250,7 @@ describe('git tools, on their edges', () => {
     }
     expect(show(ctx(), { ref: 'HEAD', path: '' }).text).toBe('path must be a repository path');
     expect(show(ctx(), { ref: 'HEAD', path: 5 }).text).toBe('path must be a repository path');
-    expect(show(ctx(), { ref: ['HEAD'], path: 'src/a.ts' }).text).toBe(
-      'ref must be HEAD or origin/main',
-    );
+    expect(show(ctx(), { ref: ['HEAD'], path: 'src/a.ts' }).text).toBe('ref must be HEAD or origin/main');
   });
   it('numbers a diff in one part too, and hands out the last part, whole and in order', () => {
     const one = diff(ctx(), { paths: ['src/a.ts'], part: 1 });
@@ -287,11 +283,7 @@ describe('git tools, on their edges', () => {
     expect(splitParts('x'.repeat(PART_LIMIT)).map((p) => p.length)).toEqual([PART_LIMIT]);
     expect(splitParts('x'.repeat(PART_LIMIT + 5)).map((p) => p.length)).toEqual([PART_LIMIT, 5]);
     // A line over the limit starts a part of its own.
-    expect(splitParts(`short\n${'x'.repeat(PART_LIMIT + 5)}`).map((p) => p.length)).toEqual([
-      6,
-      PART_LIMIT,
-      5,
-    ]);
+    expect(splitParts(`short\n${'x'.repeat(PART_LIMIT + 5)}`).map((p) => p.length)).toEqual([6, PART_LIMIT, 5]);
   });
   it('takes a commit by a hash alone, whole', () => {
     const hash = prSha.slice(0, 8);
@@ -301,9 +293,7 @@ describe('git tools, on their edges', () => {
         isError: true,
       });
     }
-    expect(commit(ctx(), { sha: 'a'.repeat(40) }).text).toBe(
-      `${'a'.repeat(40)} is not one of this PR's commits`,
-    );
+    expect(commit(ctx(), { sha: 'a'.repeat(40) }).text).toBe(`${'a'.repeat(40)} is not one of this PR's commits`);
   });
 });
 
@@ -342,16 +332,11 @@ describe('GitHub tools, on their edges', () => {
     const route = 'POST https://api.github.com/repos/o/r/issues/7/comments';
     const sent = async (body: unknown) => {
       calls.length = 0;
-      const result = await postSummary(
-        ctx({ [comments]: [200, []], [route]: [201, { id: 1 }] }, calls),
-        { body },
-      );
+      const result = await postSummary(ctx({ [comments]: [200, []], [route]: [201, { id: 1 }] }, calls), { body });
       return { result, sent: JSON.parse(calls.at(-1)?.body ?? '{}').body };
     };
     expect((await sent(`${SUMMARY_MARKER}\nfirst`)).sent).toBe(`${SUMMARY_MARKER}\nfirst`);
-    expect((await sent(`first\n${SUMMARY_MARKER}`)).sent).toBe(
-      `${SUMMARY_MARKER}\nfirst\n${SUMMARY_MARKER}`,
-    );
+    expect((await sent(`first\n${SUMMARY_MARKER}`)).sent).toBe(`${SUMMARY_MARKER}\nfirst\n${SUMMARY_MARKER}`);
     for (const bad of ['', '  \n', 5, undefined]) {
       expect((await sent(bad)).result, String(bad)).toEqual({
         text: 'body must be the summary',

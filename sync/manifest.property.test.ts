@@ -1,12 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import {
-  APPS,
-  companionProblem,
-  manifestProblems,
-  parseManifest,
-  pathProblem,
-} from './manifest.ts';
+import { APPS, companionProblem, manifestProblems, parseManifest, pathProblem } from './manifest.ts';
 
 // A path is whatever a manifest's author typed: build it from the pieces the
 // rules treat specially.
@@ -85,8 +79,7 @@ const name = fc.stringMatching(/^[a-z][a-z0-9-]{0,8}$/);
 /**
  * Whether one entry's path is a folder another entry's path is inside.
  */
-const nested = (files: { path: string }[]) =>
-  files.some((a) => files.some((b) => b.path.startsWith(`${a.path}/`)));
+const nested = (files: { path: string }[]) => files.some((a) => files.some((b) => b.path.startsWith(`${a.path}/`)));
 const file = fc.record({
   path: fc.array(name, { minLength: 1, maxLength: 3 }).map((s) => s.join('/')),
   source: fc.array(name, { minLength: 1, maxLength: 3 }).map((s) => `sync/${s.join('/')}`),
@@ -97,9 +90,7 @@ describe('manifestProblems, for entries built to be valid', () => {
   it('accepts them when their paths differ and none is inside another', () => {
     fc.assert(
       fc.property(
-        fc
-          .uniqueArray(file, { selector: (f) => f.path, maxLength: 5 })
-          .filter((files) => !nested(files)),
+        fc.uniqueArray(file, { selector: (f) => f.path, maxLength: 5 }).filter((files) => !nested(files)),
         (files) => {
           expect(manifestProblems({ files, unsynced: [] })).toEqual([]);
         },

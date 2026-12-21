@@ -30,9 +30,7 @@ export function readFacts(
   exceptionsFile: string | undefined,
 ): Facts & { skipped: string[]; capped: string[] } {
   // A collected folder keeps the sidecars where the checkout had them.
-  const side = existsSync(path.join(dir, 'visual-shots/coverage'))
-    ? 'visual-shots/coverage'
-    : 'coverage';
+  const side = existsSync(path.join(dir, 'visual-shots/coverage')) ? 'visual-shots/coverage' : 'coverage';
   const pngs = new Set(globSync('**/*.png', { cwd: dir }).filter((p) => !p.startsWith(`${side}/`)));
   const hash = (rel: string) =>
     createHash('sha256')
@@ -85,8 +83,7 @@ export function readFacts(
     }
     for (const [key, error] of Object.entries((o.failed ?? {}) as Record<string, unknown>))
       attempts.set(key, String(error));
-    for (const s of Array.isArray(o.skipped) ? (o.skipped as unknown[]) : [])
-      skipped.add(String(s));
+    for (const s of Array.isArray(o.skipped) ? (o.skipped as unknown[]) : []) skipped.add(String(s));
     for (const s of Array.isArray(o.capped) ? (o.capped as unknown[]) : []) capped.add(String(s));
   }
 
@@ -94,10 +91,7 @@ export function readFacts(
     offered: [...offered].map(([key, via]) => ({ key, via })),
     sidecar: { shots },
     pngs,
-    exceptions:
-      exceptionsFile && existsSync(exceptionsFile)
-        ? (jsonOf(exceptionsFile) ?? { bad: true })
-        : undefined,
+    exceptions: exceptionsFile && existsSync(exceptionsFile) ? (jsonOf(exceptionsFile) ?? { bad: true }) : undefined,
     attempts,
     skipped: [...skipped],
     capped: [...capped],

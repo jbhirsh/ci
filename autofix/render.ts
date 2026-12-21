@@ -68,11 +68,7 @@ function required(name: string, env: Record<string, string | undefined>): string
 /**
  * The CLI, minus process handling.
  */
-export function main(
-  fixer: string | undefined,
-  env: Record<string, string | undefined>,
-  root: string,
-): string {
+export function main(fixer: string | undefined, env: Record<string, string | undefined>, root: string): string {
   if (fixer !== 'ci-fix' && fixer !== 'review-fix') {
     throw new Error('usage: render.ts ci-fix|review-fix');
   }

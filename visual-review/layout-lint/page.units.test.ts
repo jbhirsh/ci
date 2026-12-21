@@ -1,14 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  areaDiffers,
-  failedText,
-  failHtml,
-  listNames,
-  nested,
-  pageHtml,
-  softer,
-  unitsOf,
-} from './page.ts';
+import { areaDiffers, failedText, failHtml, listNames, nested, pageHtml, softer, unitsOf } from './page.ts';
 import type { PageState } from './page.ts';
 import type { Row } from './report.ts';
 import type { Check } from './rules.ts';
@@ -47,34 +38,24 @@ describe('unitsOf: how a group is named', () => {
   });
 
   it('shares nothing when the first row has no place', () => {
-    const rows = [
-      row(1, { group: 1, look: look('icon') }),
-      row(2, { group: 1, look: look('icon'), area: ['Page'] }),
-    ];
+    const rows = [row(1, { group: 1, look: look('icon') }), row(2, { group: 1, look: look('icon'), area: ['Page'] })];
     expect(unitsOf('s', rows)[0].title).toBe('r1, r2');
   });
 
   it('names a group of three or more by its first two labels and how many others', () => {
-    const four = [1, 2, 3, 4].map((n) =>
-      row(n, { group: 1, name: ['Quick', '30 min', '60 min', '90 min'][n - 1] }),
-    );
+    const four = [1, 2, 3, 4].map((n) => row(n, { group: 1, name: ['Quick', '30 min', '60 min', '90 min'][n - 1] }));
     expect(unitsOf('s', four)[0].title).toBe('Quick, 30 min and 2 others');
     const where = four.map((r) => ({ ...r, area: ['Duration'] }));
     expect(unitsOf('s', where)[0].title).toBe('Duration: Quick, 30 min and 2 others');
   });
 
   it('never calls a group "N pieces", whatever the looks and names', () => {
-    const rows = [1, 2, 3, 4, 5].map((n) =>
-      row(n, { group: 1, look: look(n === 1 ? 'icon' : 'text') }),
-    );
+    const rows = [1, 2, 3, 4, 5].map((n) => row(n, { group: 1, look: look(n === 1 ? 'icon' : 'text') }));
     expect(unitsOf('s', rows)[0].title).not.toMatch(/pieces/);
   });
 
   it('names an icon by the control it is in, as words', () => {
-    const [u] = unitsOf('s', [
-      row(1, { name: 'the icon in "60 min"' }),
-      row(2, { name: 'an icon', group: 3 }),
-    ]);
+    const [u] = unitsOf('s', [row(1, { name: 'the icon in "60 min"' }), row(2, { name: 'an icon', group: 3 })]);
     expect(u.items[0].name).toBe('60 min icon');
     expect(unitsOf('s', [row(1, { name: 'an icon' })])[0].items[0].name).toBe('icon');
   });
@@ -98,17 +79,13 @@ describe('unitsOf: how a group is named', () => {
       row(2, { group: 1, look: look('control') }),
     ];
     expect(unitsOf('s', noBox)[1].title).toBe('r1, r2');
-    const noRoot = [1, 2].map((n) =>
-      row(n, { group: 1, look: look('control'), buildAt: at(5, 1, 20, 20) }),
-    );
+    const noRoot = [1, 2].map((n) => row(n, { group: 1, look: look('control'), buildAt: at(5, 1, 20, 20) }));
     expect(unitsOf('s', noRoot)[0].title).toBe('r1, r2');
   });
 
   it('names one item, not a group, and a slip by its title as written', () => {
     expect(unitsOf('s', [row(1, { name: '"Save"' })])[0].title).toBe('Save');
-    const [slip] = unitsOf('s', [
-      { ...base, kind: 'slip', name: undefined, title: '"Save" is low' },
-    ]);
+    const [slip] = unitsOf('s', [{ ...base, kind: 'slip', name: undefined, title: '"Save" is low' }]);
     expect(slip.title).toBe('"Save" is low');
     expect(slip.note).toBeUndefined();
     expect(slip.items[0].name).toBe('"Save" is low');
@@ -122,12 +99,7 @@ describe('unitsOf: how a group is named', () => {
       { ...base, n: 4, kind: 'slip', title: 'b', group: 1 },
     ]);
     expect(us.map((u) => u.title)).toEqual(['r1', 'r2', 'a', 'b']);
-    expect(us.map((u) => u.note)).toEqual([
-      'Missing from the build',
-      'Not in the mock',
-      undefined,
-      undefined,
-    ]);
+    expect(us.map((u) => u.note)).toEqual(['Missing from the build', 'Not in the mock', undefined, undefined]);
   });
 
   it('gives rows with no group number a group each', () => {
@@ -298,16 +270,10 @@ describe('unitsOf: pieces that belong together', () => {
 
   it('keeps them apart past 3px in width or in height', () => {
     expect(
-      unitsOf('s', [
-        row(1, { group: 1, buildAt: at(0, 0, 20, 20) }),
-        row(2, { group: 2, buildAt: at(30, 0, 24, 20) }),
-      ]),
+      unitsOf('s', [row(1, { group: 1, buildAt: at(0, 0, 20, 20) }), row(2, { group: 2, buildAt: at(30, 0, 24, 20) })]),
     ).toHaveLength(2);
     expect(
-      unitsOf('s', [
-        row(1, { group: 1, buildAt: at(0, 0, 20, 20) }),
-        row(2, { group: 2, buildAt: at(30, 0, 20, 24) }),
-      ]),
+      unitsOf('s', [row(1, { group: 1, buildAt: at(0, 0, 20, 20) }), row(2, { group: 2, buildAt: at(30, 0, 20, 24) })]),
     ).toHaveLength(2);
   });
 
@@ -318,12 +284,8 @@ describe('unitsOf: pieces that belong together', () => {
         row(2, { group: 2, kind: 'extra', buildAt: at(30, 0, 20, 20) }),
       ]),
     ).toHaveLength(2);
-    expect(
-      unitsOf('s', [row(1, { group: 1, buildAt: at(0, 0, 20, 20) }), row(2, { group: 2 })]),
-    ).toHaveLength(2);
-    expect(
-      unitsOf('s', [row(1, { group: 1 }), row(2, { group: 2, buildAt: at(30, 0, 20, 20) })]),
-    ).toHaveLength(2);
+    expect(unitsOf('s', [row(1, { group: 1, buildAt: at(0, 0, 20, 20) }), row(2, { group: 2 })])).toHaveLength(2);
+    expect(unitsOf('s', [row(1, { group: 1 }), row(2, { group: 2, buildAt: at(30, 0, 20, 20) })])).toHaveLength(2);
   });
 
   const slip = (n: number, buildAt?: ReturnType<typeof at>): Row => ({
@@ -403,12 +365,8 @@ describe('unitsOf: pieces that belong together', () => {
     const lone = (rows: Row[]) => unitsOf('s', rows).length;
     expect(lone([row(1, { buildAt: at(0, 0, 10, 10) }), slip(2, at(50, 50, 4, 4))])).toBe(2);
     expect(lone([row(1, { buildAt: at(0, 0, 100, 100) }), slip(2)])).toBe(2);
-    expect(
-      lone([row(1, { kind: 'missing', buildAt: at(0, 0, 100, 100) }), slip(2, at(40, 40, 4, 4))]),
-    ).toBe(2);
-    expect(
-      lone([row(1, { kind: 'extra', buildAt: at(0, 0, 100, 100) }), slip(2, at(40, 40, 4, 4))]),
-    ).toBe(2);
+    expect(lone([row(1, { kind: 'missing', buildAt: at(0, 0, 100, 100) }), slip(2, at(40, 40, 4, 4))])).toBe(2);
+    expect(lone([row(1, { kind: 'extra', buildAt: at(0, 0, 100, 100) }), slip(2, at(40, 40, 4, 4))])).toBe(2);
     expect(lone([row(1), slip(2, at(40, 40, 4, 4))])).toBe(2);
   });
 });
@@ -427,8 +385,7 @@ describe('pageHtml: the checks that passed', () => {
     ],
     ...more,
   });
-  const page = (s: PageState) =>
-    pageHtml({ title: 't', states: [s], lintOutput: '' }).split('<script')[0];
+  const page = (s: PageState) => pageHtml({ title: 't', states: [s], lintOutput: '' }).split('<script')[0];
 
   it('lists each check that ran with its rules, each marked, and no count of runs', () => {
     const h = page(state());
@@ -483,16 +440,15 @@ describe('pageHtml: names and notes', () => {
     );
 
   it('reads the platform from the name’s prefix and drops it from the label', () => {
-    expect(
-      labels([st('phone-default', 402), st('desk-tags', 1470), st('desk-toolbar', 1470)]),
-    ).toEqual(['ios|Default', 'desktop|Tags', 'desktop|Toolbar']);
+    expect(labels([st('phone-default', 402), st('desk-tags', 1470), st('desk-toolbar', 1470)])).toEqual([
+      'ios|Default',
+      'desktop|Tags',
+      'desktop|Toolbar',
+    ]);
   });
 
   it('takes an explicit platform over the prefix, and none when there is neither', () => {
-    expect(labels([{ ...st('phone-a', 402), platform: 'desktop' }, st('plain', 402)])).toEqual([
-      'desktop|A',
-      '|Plain',
-    ]);
+    expect(labels([{ ...st('phone-a', 402), platform: 'desktop' }, st('plain', 402)])).toEqual(['desktop|A', '|Plain']);
   });
 
   it('turns dashes into spaces and starts with a capital', () => {
@@ -574,9 +530,7 @@ describe('failedText: what failed, by name', () => {
   });
 
   it('calls what is not in the mock extra in the build', () => {
-    expect(failedText([fail('Not in the mock', 'Sort', 'Row')])).toBe(
-      'Extra in the build: Sort (Row)',
-    );
+    expect(failedText([fail('Not in the mock', 'Sort', 'Row')])).toBe('Extra in the build: Sort (Row)');
   });
 
   it('says what differs for the rest, one line each, under the place and the piece', () => {
@@ -589,9 +543,7 @@ describe('failedText: what failed, by name', () => {
         fail('Wider', 'Save', 'Bar', '10 → 20px'),
         fail('Wider', 'Undo', 'Bar', '10 → 20px'),
       ]),
-    ).toBe(
-      '3 differences\n@ Bar\n> Save\n- Higher (110 → 120px)\n- Wider (10 → 20px)\n- Undo: Wider (10 → 20px)',
-    );
+    ).toBe('3 differences\n@ Bar\n> Save\n- Higher (110 → 120px)\n- Wider (10 → 20px)\n- Undo: Wider (10 → 20px)');
   });
 
   it('lists every name, never "and N more"', () => {
@@ -630,13 +582,9 @@ describe('failedText: what failed, by name', () => {
   });
 
   it('puts each kind first, and is empty with nothing failed', () => {
-    expect(
-      failedText([
-        fail('Missing from the build', 'a'),
-        fail('Not in the mock', 'b'),
-        fail('Left', 'c'),
-      ]),
-    ).toBe('Missing from the build: a\nExtra in the build: b\nc: Left');
+    expect(failedText([fail('Missing from the build', 'a'), fail('Not in the mock', 'b'), fail('Left', 'c')])).toBe(
+      'Missing from the build: a\nExtra in the build: b\nc: Left',
+    );
     expect(failedText([])).toBe('');
   });
 });
@@ -649,10 +597,7 @@ describe('nested: which group sits inside which', () => {
   const up: Record<string, string> = { icon: 'button', label: 'button', button: 'bar' };
 
   it('puts a group under the group that holds one of its pieces, after it, indented by depth', () => {
-    const out = nested(
-      [unit('Icon', 'icon'), unit('Bar', 'bar'), unit('Button', 'button')],
-      (id) => up[id],
-    );
+    const out = nested([unit('Icon', 'icon'), unit('Bar', 'bar'), unit('Button', 'button')], (id) => up[id]);
     expect(out.map((u) => [u.title, u.depth])).toEqual([
       ['Bar', 0],
       ['Button', 1],
@@ -661,10 +606,7 @@ describe('nested: which group sits inside which', () => {
   });
 
   it('leaves unrelated groups at the top, and puts a child right after its parent', () => {
-    const out = nested(
-      [unit('Label', 'label'), unit('Bar', 'bar'), unit('Other', 'x')],
-      (id) => up[id],
-    );
+    const out = nested([unit('Label', 'label'), unit('Bar', 'bar'), unit('Other', 'x')], (id) => up[id]);
     expect(out.map((u) => [u.title, u.depth])).toEqual([
       ['Bar', 0],
       ['Label', 1],
@@ -673,10 +615,7 @@ describe('nested: which group sits inside which', () => {
   });
 
   it('cuts a loop where it closes, rather than losing a group', () => {
-    const out = nested(
-      [unit('A', 'a1', 'a2'), unit('B', 'b1', 'b2')],
-      (id) => ({ a1: 'b1', b2: 'a2' })[id],
-    );
+    const out = nested([unit('A', 'a1', 'a2'), unit('B', 'b1', 'b2')], (id) => ({ a1: 'b1', b2: 'a2' })[id]);
     expect(out).toHaveLength(2);
   });
 
@@ -706,9 +645,7 @@ describe('titles that fit a phone and carry no status', () => {
     expect(listNames(['a'])).toBe('a');
     expect(listNames(['a', 'b'])).toBe('a, b');
     expect(listNames(['a', 'b', 'c'])).toBe('a, b and 1 other');
-    expect(listNames(['Good for', 'Party', 'Family', 'Team', 'Adult'])).toBe(
-      'Good for, Party and 3 others',
-    );
+    expect(listNames(['Good for', 'Party', 'Family', 'Team', 'Adult'])).toBe('Good for, Party and 3 others');
     expect(listNames(['x'.repeat(40), 'y'.repeat(40), 'z'])).toBe(`${'x'.repeat(40)} and 2 others`);
     expect(listNames(['a', 'a', 'b'])).toBe('a, b');
   });
@@ -719,8 +656,7 @@ describe('titles that fit a phone and carry no status', () => {
     const units = unitsOf('s', [missing, slip]);
     expect(units.map((u) => u.title)).toEqual(['Any (1 of 2)', 'Any (2 of 2)']);
     expect(units[0].note).toBe('Missing from the build');
-    for (const u of units)
-      expect(u.title.toLowerCase()).not.toMatch(/missing|slip|not in the mock/);
+    for (const u of units) expect(u.title.toLowerCase()).not.toMatch(/missing|slip|not in the mock/);
   });
 
   it('says in plain words that two pictures show different areas, with no code names', () => {
@@ -786,9 +722,7 @@ describe('unitsOf: a piece shows once for each state', () => {
   it('a mock-only icon inside a piece is a line of that piece, never a card', () => {
     const units = unitsOf('s', [chip(1, 'Classic', 600), icon(3, 600)]);
     expect(units).toHaveLength(1);
-    expect(units[0].items[0].parts.map((p) => p.label)).toContain(
-      'Its icon is missing from the build',
-    );
+    expect(units[0].items[0].parts.map((p) => p.label)).toContain('Its icon is missing from the build');
   });
 
   it('an icon the build adds inside a piece is a line of it as well', () => {
@@ -819,18 +753,14 @@ describe('unitsOf: a piece shows once for each state', () => {
   it('chips of one row are told apart left to right', () => {
     const wide = (n: number, name: string, x: number) =>
       chip(n, name, 100, { mockAt: at(x, 100, 60, 30), buildAt: at(x, 100, 60, 30) });
-    const names = unitsOf('s', [
-      wide(1, 'Any', 10),
-      wide(2, 'Max', 100),
-      wide(3, 'Any', 200),
-    ])[0].items.map((i) => i.name);
+    const names = unitsOf('s', [wide(1, 'Any', 10), wide(2, 'Max', 100), wide(3, 'Any', 200)])[0].items.map(
+      (i) => i.name,
+    );
     expect(names).toEqual(['Any (left)', 'Max', 'Any (right of Max)']);
   });
 
   it('bad: two alike that no other piece tells apart are numbered, never left the same', () => {
-    const names = unitsOf('s', [chip(1, 'Any', 100), chip(2, 'Any', 200)])[0].items.map(
-      (i) => i.name,
-    );
+    const names = unitsOf('s', [chip(1, 'Any', 100), chip(2, 'Any', 200)])[0].items.map((i) => i.name);
     expect(names).toEqual(['Any (1 of 2)', 'Any (2 of 2)']);
   });
 });

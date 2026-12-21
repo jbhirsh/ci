@@ -31,9 +31,7 @@ const screen = (items: Item[], over: Partial<Screen> = {}): Screen => ({
 
 describe('textClipped, buried, hiddenPart', () => {
   it('names a clipped text with the width of its box', () => {
-    const [f] = textClipped(
-      screen([item('a', { clipped: true, box: { x: 0, y: 0, w: 99.6, h: 10 } }), item('b')]),
-    );
+    const [f] = textClipped(screen([item('a', { clipped: true, box: { x: 0, y: 0, w: 99.6, h: 10 } }), item('b')]));
     expect(f.title).toBe('a is cut short: its text does not fit its box');
     expect(f.measured).toBe('the box is 100px wide and the text runs past it');
     expect(f.rule).toBe('text-clipped');
@@ -95,12 +93,10 @@ describe('contrast', () => {
     const data = { fg: '#777777', bg: '#ffffff', fade: 1 };
     const [f] = contrast(screen([t(2, { label: '"Hello\nthere"', contrastData: data })]));
     expect(f.contrast).toEqual({ ...data, ratio: 2, need: 4.5, sample: 'Hello\nthere' });
-    expect(
-      contrast(screen([t(2, { label: 'plain "q" text', contrastData: data })]))[0].contrast?.sample,
-    ).toBe('plain "q" text');
-    expect(
-      contrast(screen([t(2, { label: '"a"b"', contrastData: data })]))[0].contrast?.sample,
-    ).toBe('a"b');
+    expect(contrast(screen([t(2, { label: 'plain "q" text', contrastData: data })]))[0].contrast?.sample).toBe(
+      'plain "q" text',
+    );
+    expect(contrast(screen([t(2, { label: '"a"b"', contrastData: data })]))[0].contrast?.sample).toBe('a"b');
   });
 });
 
@@ -113,9 +109,7 @@ describe('overlapping', () => {
     expect(f.measured).toBe('they share 20 by 20px');
     expect(f.item).toBe('b');
     expect(f.rule).toBe('overlapping');
-    expect(overlapping(screen([c('a', 0), c('b', 47.9, 0)]))[0].measured).toBe(
-      'they share 2 by 20px',
-    );
+    expect(overlapping(screen([c('a', 0), c('b', 47.9, 0)]))[0].measured).toBe('they share 2 by 20px');
     expect(overlapping(screen([c('a', 0), c('b', 48)]))).toEqual([]);
     expect(overlapping(screen([c('a', 0, 0, 50, 20), c('b', 30, 17.9, 50, 20)]))).toHaveLength(1);
     expect(overlapping(screen([c('a', 0, 0, 50, 20), c('b', 30, 18, 50, 20)]))).toEqual([]);
@@ -134,18 +128,14 @@ describe('overlapping', () => {
     expect(overlapping(screen([c('a', 0, 0, 100, 40), c('b', 10, 31, 20, 10)]))).toHaveLength(1);
   });
   it('compares controls with controls, text with text and words with a control, never a box, never nested', () => {
-    const tx = (id: string, x: number) =>
-      item(id, { kind: 'text', box: { x, y: 0, w: 50, h: 20 } });
+    const tx = (id: string, x: number) => item(id, { kind: 'text', box: { x, y: 0, w: 50, h: 20 } });
     // words running into a control are found (rules.runsinto.test.ts); words that are the control's own are not
     expect(overlapping(screen([c('a', 0), tx('b', 30)]))).toHaveLength(1);
     expect(overlapping(screen([c('a', 0), { ...tx('b', 30), container: 'a' }]))).toEqual([]);
     expect(overlapping(screen([tx('a', 0), tx('b', 30)]))).toHaveLength(1);
     expect(
       overlapping(
-        screen([
-          item('a', { box: { x: 0, y: 0, w: 50, h: 20 } }),
-          item('b', { box: { x: 30, y: 0, w: 50, h: 20 } }),
-        ]),
+        screen([item('a', { box: { x: 0, y: 0, w: 50, h: 20 } }), item('b', { box: { x: 30, y: 0, w: 50, h: 20 } })]),
       ),
     ).toEqual([]);
     expect(overlapping(screen([c('a', 0), c('b', 30, 0, 50, 20, { nested: 'a' })]))).toEqual([]);
@@ -153,18 +143,11 @@ describe('overlapping', () => {
     expect(overlapping(screen([c('a', 0, 0, 50, 20, { floating: true }), c('b', 30)]))).toEqual([]);
     expect(overlapping(screen([c('a', 0), c('b', 30, 0, 50, 20, { floating: true })]))).toEqual([]);
     expect(
-      overlapping(
-        screen([
-          c('a', 0, 0, 50, 20, { floating: true }),
-          c('b', 30, 0, 50, 20, { floating: true }),
-        ]),
-      ),
+      overlapping(screen([c('a', 0, 0, 50, 20, { floating: true }), c('b', 30, 0, 50, 20, { floating: true })])),
     ).toHaveLength(1);
   });
   it('compares every pair, not only neighbours', () => {
-    expect(overlapping(screen([c('a', 0), c('b', 200), c('c', 30)])).map((f) => f.title)).toEqual([
-      'c overlaps a',
-    ]);
+    expect(overlapping(screen([c('a', 0), c('b', 200), c('c', 30)])).map((f) => f.title)).toEqual(['c overlaps a']);
   });
 });
 
@@ -208,21 +191,14 @@ describe('pairing names', () => {
     expect(pairOf(mock, build, new Set([mock[2]]))?.id).toBe('m2');
     // a build with no text pairs with one with none
     const plain = k('p', 'x:"Go"', { kind: 'icon' });
-    expect(
-      pairOf([k('t', 'x:"Go"', { kind: 'text', font }), k('n', 'x:"Go"', { kind: 'box' })], plain)
-        ?.id,
-    ).toBe('n');
+    expect(pairOf([k('t', 'x:"Go"', { kind: 'text', font }), k('n', 'x:"Go"', { kind: 'box' })], plain)?.id).toBe('n');
   });
 });
 
 describe('what is under review', () => {
   const s = (items: Item[], over: Partial<Screen> = {}) => screen(items, over);
   it('keeps what is in a marked top, or has a component name when the page has tops', () => {
-    const items = [
-      item('a', { inTop: true, component: ['x'] }),
-      item('b', { component: ['x'] }),
-      item('c'),
-    ];
+    const items = [item('a', { inTop: true, component: ['x'] }), item('b', { component: ['x'] }), item('c')];
     expect(underReview(s(items, { marked: true })).items.map((i) => i.id)).toEqual(['a']);
     expect(underReview(s(items, { tops: 1 })).items.map((i) => i.id)).toEqual(['a', 'b']);
     expect(underReview(s(items, { tops: 0 })).items.map((i) => i.id)).toEqual(['a', 'b', 'c']);
@@ -251,15 +227,8 @@ describe('what is under review', () => {
     // only the part on the screen counts: a tile cut by the bottom edge
     const edge = { height: 100, features: [feature(0, 80, 100, 20)] };
     expect(touchesFeature(s([], edge), at(0, 90, 20, 40))).toBe(true);
-    expect(
-      touchesFeature(s([], { height: 100, features: [feature(0, 0, 100, 20)] }), at(0, 90, 20, 40)),
-    ).toBe(false);
-    expect(
-      touchesFeature(
-        s([], { height: 100, features: [feature(0, 0, 100, 20)] }),
-        at(0, 110, 20, 40),
-      ),
-    ).toBe(false);
+    expect(touchesFeature(s([], { height: 100, features: [feature(0, 0, 100, 20)] }), at(0, 90, 20, 40))).toBe(false);
+    expect(touchesFeature(s([], { height: 100, features: [feature(0, 0, 100, 20)] }), at(0, 110, 20, 40))).toBe(false);
   });
   it('cuts both screens to their features only when both name some', () => {
     const items = [
@@ -276,9 +245,7 @@ describe('what is under review', () => {
     const [m3, b3] = inFeature(s(items), s(items, { features: f }));
     expect(m3.items).toHaveLength(2);
     expect(b3.items).toHaveLength(2);
-    expect(inFeature(s(items, { features: [] }), s(items, { features: f }))[1].items).toHaveLength(
-      2,
-    );
+    expect(inFeature(s(items, { features: [] }), s(items, { features: f }))[1].items).toHaveLength(2);
     expect(onlyFeature(s(items, { features: [] })).items).toHaveLength(2);
     expect(onlyFeature(s(items, { features: f })).items).toHaveLength(1);
   });

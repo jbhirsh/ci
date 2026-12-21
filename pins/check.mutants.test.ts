@@ -43,21 +43,12 @@ describe('isPinnedRange, the edges', () => {
     expect(isPinnedRange(range)).toBe(true);
   });
 
-  it.each([
-    '<10',
-    '<10.0',
-    '<2.0.0',
-    '<v2',
-    '< 2',
-    '^1.0.0 || >=1.2.3',
-    '<2 >=1.2',
-    '1 -2',
-    '1.x1',
-    '~>1',
-    'latest.x',
-  ])('leaves %s free', (range) => {
-    expect(isPinnedRange(range)).toBe(false);
-  });
+  it.each(['<10', '<10.0', '<2.0.0', '<v2', '< 2', '^1.0.0 || >=1.2.3', '<2 >=1.2', '1 -2', '1.x1', '~>1', 'latest.x'])(
+    'leaves %s free',
+    (range) => {
+      expect(isPinnedRange(range)).toBe(false);
+    },
+  );
 
   it('pins an exact or tilde version named in any part of an || range', () => {
     expect(isPinnedRange('^1 || ~>1.2')).toBe(true);
@@ -95,11 +86,7 @@ describe('packageFindings, odd package.json', () => {
     const root = checkout({
       'node_modules/expo/bundledNativeModules.json': '{"a": "1"}',
     });
-    expect([...expoManaged(root, { dependencies: { expo: '1' } })].sort()).toEqual([
-      '@types/react',
-      'a',
-      'expo',
-    ]);
+    expect([...expoManaged(root, { dependencies: { expo: '1' } })].sort()).toEqual(['@types/react', 'a', 'expo']);
   });
 });
 
@@ -173,15 +160,11 @@ describe('dependabotFindings, where a list ends and a reason starts', () => {
   const found = (text: string) => dependabotFindings(text, 'd.yml').map((f) => f.line);
 
   it('takes a reason comment on the first line of the file', () => {
-    expect(found('# held because of a broken release\nignore:\n  - dependency-name: a\n')).toEqual(
-      [],
-    );
+    expect(found('# held because of a broken release\nignore:\n  - dependency-name: a\n')).toEqual([]);
   });
 
   it('reads a whole block of comments above, not only the nearest line', () => {
-    expect(
-      found('# held because\n# of a broken release\nignore:\n  - dependency-name: a\n'),
-    ).toEqual([]);
+    expect(found('# held because\n# of a broken release\nignore:\n  - dependency-name: a\n')).toEqual([]);
     expect(found('# one\n# two\nignore:\n  - dependency-name: a\n')).toEqual([4]);
   });
 
@@ -193,18 +176,12 @@ describe('dependabotFindings, where a list ends and a reason starts', () => {
   });
 
   it('reads an entry past blank and whitespace-only lines', () => {
-    expect(
-      found('    ignore:\n      - dependency-name: a\n\n      - dependency-name: b\n'),
-    ).toEqual([2, 4]);
-    expect(
-      found('    ignore:\n      - dependency-name: a\n  \n      - dependency-name: b\n'),
-    ).toEqual([2, 4]);
+    expect(found('    ignore:\n      - dependency-name: a\n\n      - dependency-name: b\n')).toEqual([2, 4]);
+    expect(found('    ignore:\n      - dependency-name: a\n  \n      - dependency-name: b\n')).toEqual([2, 4]);
   });
 
   it('ends the list at a line of lower indent, or a sibling key at its own', () => {
-    expect(
-      found('  x:\n    ignore:\n      - dependency-name: a\n  y:\n  - dependency-name: z\n'),
-    ).toEqual([3]);
+    expect(found('  x:\n    ignore:\n      - dependency-name: a\n  y:\n  - dependency-name: z\n')).toEqual([3]);
     expect(found('ignore:\n- dependency-name: a\nother:\n- dependency-name: z\n')).toEqual([2]);
     expect(found('ignore:\n- dependency-name: a\n- dependency-name: b\n')).toEqual([2, 3]);
   });
@@ -228,12 +205,8 @@ describe('docker images and versions on a line', () => {
 
   it('reads an image on a docker command only when it is a whole token', () => {
     expect(pinOnLine('run: docker run nginx:1.25)')).toBeNull();
-    expect(pinOnLine('run: docker run nginx:1.25')).toBe(
-      'the image nginx:1.25 is pinned to a version',
-    );
-    expect(pinOnLine('run: docker run  --rm   nginx:1.25')).toBe(
-      'the image nginx:1.25 is pinned to a version',
-    );
+    expect(pinOnLine('run: docker run nginx:1.25')).toBe('the image nginx:1.25 is pinned to a version');
+    expect(pinOnLine('run: docker run  --rm   nginx:1.25')).toBe('the image nginx:1.25 is pinned to a version');
     expect(pinOnLine('run: docker run nginx:1.25;')).toBeNull();
   });
 
@@ -265,8 +238,7 @@ describe('yamlFindings, where the reason may be', () => {
   });
 
   it('reads an input default only under a key that names a version', () => {
-    const under = (key: string, between = '') =>
-      found(`inputs:\n  ${key}:\n${between}    default: '20.1'\n`);
+    const under = (key: string, between = '') => found(`inputs:\n  ${key}:\n${between}    default: '20.1'\n`);
     expect(under('node-version')).toEqual([3]);
     expect(under('node-version', '\n')).toEqual([4]);
     expect(under('node-version', '# a note\n')).toEqual([4]);
@@ -318,11 +290,7 @@ describe('the command line', () => {
 
 describe('yamlFindings: comment lines', () => {
   it('does not read a comment at the start of a line as a docker command', () => {
-    for (const line of [
-      '# docker run node:20.1',
-      '# docker pull node:20.1',
-      '#docker run node:20.1 --x',
-    ]) {
+    for (const line of ['# docker run node:20.1', '# docker pull node:20.1', '#docker run node:20.1 --x']) {
       expect(yamlFindings(`${line}\n`, 'w.yml')).toEqual([]);
     }
     expect(yamlFindings('run: docker run node:20.1\n', 'w.yml')).toHaveLength(1);

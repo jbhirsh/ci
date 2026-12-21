@@ -74,9 +74,11 @@ describe('readInputs', () => {
       environment: 'production',
       secret: '',
     });
-    expect(
-      readInputs({ PROBE_URL: TARGET, PROBE_ENVIRONMENT: 'preview', PROBE_SECRET: 's' }),
-    ).toEqual({ url: TARGET, environment: 'preview', secret: 's' });
+    expect(readInputs({ PROBE_URL: TARGET, PROBE_ENVIRONMENT: 'preview', PROBE_SECRET: 's' })).toEqual({
+      url: TARGET,
+      environment: 'preview',
+      secret: 's',
+    });
   });
   it('refuses what it cannot probe', () => {
     expect(() => readInputs({})).toThrow(`url: "" isn't a URL`);
@@ -154,8 +156,7 @@ describe('run', () => {
     });
     expect(code).toBe(1);
     expect(launch).not.toHaveBeenCalled();
-    const problem =
-      "bypass-secret: example.com matches none of probe.hosts (*.vercel.app), so the secret isn't sent";
+    const problem = "bypass-secret: example.com matches none of probe.hosts (*.vercel.app), so the secret isn't sent";
     expect(errors).toEqual([`::error title=Performance probe::${problem}`]);
     expect(results()).toMatchObject({
       target: 'https://example.com/',
@@ -186,9 +187,7 @@ describe('run', () => {
   it('fails when the app has no probe key, or its settings are wrong', async () => {
     expect(await run({ env: withResults({ PROBE_URL: TARGET }), root: app(undefined) })).toBe(1);
     expect(errors.at(-1)).toContain('.github/ci.json has no probe key');
-    expect(await run({ env: withResults({ PROBE_URL: TARGET }), root: app({ pages: [] }) })).toBe(
-      1,
-    );
+    expect(await run({ env: withResults({ PROBE_URL: TARGET }), root: app({ pages: [] }) })).toBe(1);
     expect(errors.at(-1)).toContain('.github/ci.json: probe.requests');
   });
 
@@ -201,17 +200,15 @@ describe('run', () => {
     });
     expect(code).toBe(1);
     expect(fake.isClosed()).toBe(true);
-    expect(results().notes).toContain(
-      'measuring broke: games: / never made this request within 90s',
-    );
+    expect(results().notes).toContain('measuring broke: games: / never made this request within 90s');
   });
 
   it('writes to the temp folder when no results path is given', async () => {
     const code = await run({ env: { PROBE_URL: 'nope' }, root: app(PROBE) });
     expect(code).toBe(1);
-    expect(
-      JSON.parse(readFileSync(path.join(tmpdir(), 'probe', 'results.json'), 'utf8')).notes,
-    ).toEqual(['measuring broke: url: "nope" isn\'t a URL']);
+    expect(JSON.parse(readFileSync(path.join(tmpdir(), 'probe', 'results.json'), 'utf8')).notes).toEqual([
+      'measuring broke: url: "nope" isn\'t a URL',
+    ]);
   });
 });
 
@@ -233,10 +230,7 @@ describe('run, on where it launches from and whom it trusts', () => {
     const root = app(PROBE);
     const modules = path.join(root, 'node_modules', 'playwright');
     mkdirSync(modules, { recursive: true });
-    writeFileSync(
-      path.join(modules, 'package.json'),
-      JSON.stringify({ name: 'playwright', main: 'index.js' }),
-    );
+    writeFileSync(path.join(modules, 'package.json'), JSON.stringify({ name: 'playwright', main: 'index.js' }));
     writeFileSync(
       path.join(modules, 'index.js'),
       "exports.webkit = { launch: () => Promise.reject(new Error('webkit launch asked')) };\n",
@@ -276,9 +270,7 @@ describe('run.ts, run in this process', () => {
 
   it('sets the version output with "version"', async () => {
     const out = stepOutputs();
-    expect(
-      await runAsScript(script, ['version'], { APP_ROOT: app(PROBE), GITHUB_OUTPUT: out.file }),
-    ).toBe(0);
+    expect(await runAsScript(script, ['version'], { APP_ROOT: app(PROBE), GITHUB_OUTPUT: out.file })).toBe(0);
     expect(out.read()).toEqual({ version: '1.65.0' });
     expect(errors).toEqual([]);
   });
@@ -287,9 +279,7 @@ describe('run.ts, run in this process', () => {
     const root = mkdtempSync(path.join(tmpdir(), 'probe-run-'));
     writeFileSync(path.join(root, 'package-lock.json'), JSON.stringify({ packages: {} }));
     const out = stepOutputs();
-    expect(
-      await runAsScript(script, ['version'], { APP_ROOT: root, GITHUB_OUTPUT: out.file }),
-    ).toBe(1);
+    expect(await runAsScript(script, ['version'], { APP_ROOT: root, GITHUB_OUTPUT: out.file })).toBe(1);
     expect(errors).toHaveLength(1);
     expect(errors[0]).toMatch(/^::error title=Performance probe::.*playwright/);
     expect(out.read()).toEqual({});

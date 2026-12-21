@@ -26,8 +26,7 @@ const page = (css: string, body: string) => {
   return `file://${f}`;
 };
 const BAR = '.bar{position:fixed;left:0;right:0;bottom:0;background:#222;padding:8px 16px}';
-const bars = async (css: string, body: string, width = 402) =>
-  (await capture(page(css, body), [], width, 600)).screen;
+const bars = async (css: string, body: string, width = 402) => (await capture(page(css, body), [], width, 600)).screen;
 
 describe.skipIf(!hasBrowser)('a bar pinned to the bottom edge, in a real browser', () => {
   it('is clear when its class pads for the safe area, even inside a media query', async () => {

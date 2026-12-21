@@ -23,9 +23,7 @@ describe('pendingWorkflows', () => {
         const pending = pendingWorkflows(runs, { self, exempt });
         for (const n of pending) {
           expect(exempt).not.toContain(n);
-          const mine = runs.filter(
-            (r) => r.event === 'pull_request' && r.name === n && r.path !== self,
-          );
+          const mine = runs.filter((r) => r.event === 'pull_request' && r.name === n && r.path !== self);
           expect(mine.length).toBeGreaterThan(0);
           expect(mine.some((r) => r.status !== 'completed')).toBe(true);
         }

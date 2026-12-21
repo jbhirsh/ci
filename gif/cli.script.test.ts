@@ -23,8 +23,6 @@ describe('cli.ts as a script', () => {
     expect(said).toContain('usage: gif <scenario>');
     error.mockClear();
     expect(await runAsScript(ENTRY, ['flow.ts', '--nope'], { APP_ROOT: app })).toBe(1);
-    expect(error.mock.calls.map((c) => String(c[0])).join('\n')).toContain(
-      "Unknown option '--nope'",
-    );
+    expect(error.mock.calls.map((c) => String(c[0])).join('\n')).toContain("Unknown option '--nope'");
   });
 });

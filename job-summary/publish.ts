@@ -19,16 +19,7 @@
 //                       REMOTE, a git remote in place of GitHub's, for tests)
 
 import { execFileSync } from 'node:child_process';
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { KEEP_DAYS } from './report.ts';
@@ -69,10 +60,7 @@ export type RunMeta = {
  * Text escaped for HTML.
  */
 function esc(text: string) {
-  return text.replace(
-    /[&<>"]/g,
-    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] ?? c,
-  );
+  return text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] ?? c);
 }
 
 /**
@@ -203,11 +191,7 @@ function realRun(args: string[], cwd?: string, env?: Record<string, string>): st
  * @param now milliseconds
  * @returns what happened
  */
-export function publish(
-  env: Record<string, string | undefined>,
-  run: Run = realRun,
-  now: number = Date.now(),
-): string {
+export function publish(env: Record<string, string | undefined>, run: Run = realRun, now: number = Date.now()): string {
   const repo = env.GITHUB_REPOSITORY ?? '';
   const runId = env.RUN_ID ?? '';
   const token = env.GH_TOKEN ?? '';
@@ -218,18 +202,7 @@ export function publish(
     const downloaded = path.join(work, 'artifacts');
     mkdirSync(downloaded);
     try {
-      run([
-        'gh',
-        'run',
-        'download',
-        runId,
-        '--repo',
-        repo,
-        '--pattern',
-        'job-summary-*',
-        '--dir',
-        downloaded,
-      ]);
+      run(['gh', 'run', 'download', runId, '--repo', repo, '--pattern', 'job-summary-*', '--dir', downloaded]);
     } catch {
       return `Run ${runId} has no job reports.`;
     }
@@ -281,12 +254,7 @@ export function publish(
       writeFileSync(path.join(site, 'vercel.json'), VERCEL_JSON);
       git(['add', '--all', '.']);
       const tree = git(['write-tree']).trim();
-      const commit = git([
-        'commit-tree',
-        tree,
-        '-m',
-        `Publish job reports for run ${meta.number}`,
-      ]).trim();
+      const commit = git(['commit-tree', tree, '-m', `Publish job reports for run ${meta.number}`]).trim();
       try {
         git([
           'push',

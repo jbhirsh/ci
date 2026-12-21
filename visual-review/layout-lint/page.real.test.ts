@@ -99,9 +99,7 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
     try {
       const page = await browser.newPage({ viewport: { width: 402, height: 800 } });
       await page.goto(url);
-      await page.evaluate(() =>
-        document.querySelectorAll('.card.shut .hd').forEach((h) => (h as HTMLElement).click()),
-      );
+      await page.evaluate(() => document.querySelectorAll('.card.shut .hd').forEach((h) => (h as HTMLElement).click()));
       await page.locator('.card .lr').first().click();
       await page.locator('.card .pair figure').first().click();
       const m = await page.evaluate(() => {
@@ -220,9 +218,7 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
     try {
       const page = await browser.newPage({ viewport: { width, height: 900 } });
       await page.goto(url);
-      await page.evaluate(() =>
-        document.querySelectorAll('.card.shut .hd').forEach((h) => (h as HTMLElement).click()),
-      );
+      await page.evaluate(() => document.querySelectorAll('.card.shut .hd').forEach((h) => (h as HTMLElement).click()));
       await run(page);
     } finally {
       await browser.close();
@@ -231,14 +227,8 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
 
   it('toggles iOS and Desktop above the whole screen, and drops the platform from the names', async () => {
     await withPage(multi(), 1470, async (page) => {
-      expect(await page.locator('#platform .seg button').allTextContents()).toEqual([
-        'iOS',
-        'Desktop',
-      ]);
-      expect(await page.locator('#picker .seg button').allTextContents()).toEqual([
-        'Default',
-        'Picked',
-      ]);
+      expect(await page.locator('#platform .seg button').allTextContents()).toEqual(['iOS', 'Desktop']);
+      expect(await page.locator('#picker .seg button').allTextContents()).toEqual(['Default', 'Picked']);
       expect(await page.locator('#state-phone-default').isVisible()).toBe(true);
       expect(await page.locator('#state-desk-tags').isVisible()).toBe(false);
       await page.locator('#platform .seg button >> nth=1').click();
@@ -270,9 +260,7 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
     writeFileSync(file, pageHtml({ title: 'Many', states, lintOutput: '' }));
     await withPage(`file://${file}`, 402, async (page) => {
       const overlaps = await page.evaluate(() => {
-        const rs = Array.from(document.querySelectorAll('#picker .seg button')).map((b) =>
-          b.getBoundingClientRect(),
-        );
+        const rs = Array.from(document.querySelectorAll('#picker .seg button')).map((b) => b.getBoundingClientRect());
         let n = 0;
         for (let i = 0; i < rs.length; i++)
           for (let j = i + 1; j < rs.length; j++)
@@ -290,10 +278,7 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
   it('opens each feature with its whole screen and one pair of buttons labelled with what they cover', async () => {
     await withPage(multi(), 402, async (page) => {
       const labels = await page.locator('.over:visible .ovh .fa').allTextContents();
-      expect(labels.map((l) => l.trim())).toEqual([
-        'Match mock: all 3 differences',
-        'Accept build: all 3 differences',
-      ]);
+      expect(labels.map((l) => l.trim())).toEqual(['Match mock: all 3 differences', 'Accept build: all 3 differences']);
       const box = await page.locator('.over:visible .ovh .grp').evaluate((e) => {
         const r = e.getBoundingClientRect();
         return { right: r.right, vw: document.documentElement.clientWidth };
@@ -346,12 +331,7 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
         await page.mouse.move(x, y);
         return page.evaluate(() => {
           const l = document.querySelector('.zoomer') as HTMLElement;
-          return [
-            l.scrollLeft,
-            l.scrollWidth - l.clientWidth,
-            l.scrollTop,
-            l.scrollHeight - l.clientHeight,
-          ];
+          return [l.scrollLeft, l.scrollWidth - l.clientWidth, l.scrollTop, l.scrollHeight - l.clientHeight];
         });
       };
       const left = await at(1, 1);
@@ -367,9 +347,7 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
 
   it('keeps Done pressable, and asks in the page about findings with no decision', async () => {
     await withPage(multi(), 402, async (page) => {
-      expect(await page.locator('#done').evaluate((e) => (e as HTMLButtonElement).disabled)).toBe(
-        false,
-      );
+      expect(await page.locator('#done').evaluate((e) => (e as HTMLButtonElement).disabled)).toBe(false);
       expect(await page.locator('#doneproper').getAttribute('aria-label')).toContain('Done');
       expect(await page.locator('.snap').textContent()).toContain('snapshot from');
       await page.locator('#done').click();
@@ -390,9 +368,7 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
               const el = e as HTMLElement;
               return (
                 (cs.textOverflow === 'ellipsis' && cs.overflowX !== 'visible') ||
-                (el.matches('button,h3,b,.v') &&
-                  el.scrollWidth > el.clientWidth + 1 &&
-                  cs.overflowX !== 'visible')
+                (el.matches('button,h3,b,.v') && el.scrollWidth > el.clientWidth + 1 && cs.overflowX !== 'visible')
               );
             }).length,
         );
@@ -413,12 +389,7 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
           const svg = r.closest('svg') as SVGSVGElement;
           const b = (r as SVGGraphicsElement).getBBox();
           const box = svg.getBoundingClientRect();
-          return (
-            b.x >= 0 &&
-            b.y >= 0 &&
-            b.x + b.width <= box.width + 0.5 &&
-            b.y + b.height <= box.height + 0.5
-          );
+          return b.x >= 0 && b.y >= 0 && b.x + b.width <= box.width + 0.5 && b.y + b.height <= box.height + 0.5;
         }),
       );
       expect(out.length).toBeGreaterThan(0);
@@ -508,15 +479,17 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
       }),
     );
     await withPage(`file://${file}`, 1470, async (page) => {
-      expect(
-        await page.locator('#picker .seg >> nth=0').locator('button').allTextContents(),
-      ).toEqual(['Tags', 'Toolbar']);
+      expect(await page.locator('#picker .seg >> nth=0').locator('button').allTextContents()).toEqual([
+        'Tags',
+        'Toolbar',
+      ]);
       // the second row is there only on a screen with states
       expect(await page.locator('#picker .seg >> nth=1').isVisible()).toBe(false);
       await page.locator('#picker .seg >> nth=0').locator('button >> nth=1').click();
-      expect(
-        await page.locator('#picker .seg >> nth=1').locator('button').allTextContents(),
-      ).toEqual(['Closed', 'Sort open']);
+      expect(await page.locator('#picker .seg >> nth=1').locator('button').allTextContents()).toEqual([
+        'Closed',
+        'Sort open',
+      ]);
       await page.locator('#picker .seg >> nth=1').locator('button >> nth=1').click();
       expect(await page.locator('#state-desk-toolbar--sort-open').isVisible()).toBe(true);
       expect(await page.locator('#state-desk-toolbar').isVisible()).toBe(false);
@@ -607,12 +580,7 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
       const r = await page.evaluate(() =>
         (
           window as unknown as {
-            __reviewRegion: (
-              i: number,
-              u: number,
-              it: number,
-              s: string,
-            ) => { y: number; h: number };
+            __reviewRegion: (i: number, u: number, it: number, s: string) => { y: number; h: number };
           }
         ).__reviewRegion(0, 0, 0, 'build'),
       );
@@ -662,12 +630,7 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
       const r = await page.evaluate(() =>
         (
           window as unknown as {
-            __reviewRegion: (
-              i: number,
-              u: number,
-              it: number,
-              s: string,
-            ) => { x: number; w: number };
+            __reviewRegion: (i: number, u: number, it: number, s: string) => { x: number; w: number };
           }
         ).__reviewRegion(0, 0, 0, 'build'),
       );
@@ -722,12 +685,7 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
       const r = await page.evaluate(() =>
         (
           window as unknown as {
-            __reviewRegion: (
-              i: number,
-              u: number,
-              it: number,
-              s: string,
-            ) => { x: number; w: number };
+            __reviewRegion: (i: number, u: number, it: number, s: string) => { x: number; w: number };
           }
         ).__reviewRegion(0, 0, 0, 'build'),
       );
@@ -857,8 +815,7 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
     picture(dir, 'a-mock.png', 402, 300);
     picture(dir, 'a-build.png', 402, 300);
     const box = { x: 100, y: 100, w: 40, h: 20 };
-    const long =
-      'a very long label that wraps over a few lines at a phone width because it says so much';
+    const long = 'a very long label that wraps over a few lines at a phone width because it says so much';
     const state: PageState = {
       name: 'a',
       mock: { file: 'a-mock.png', width: 402, height: 300 },
@@ -900,10 +857,7 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
           const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT);
           for (let n = w.nextNode(); n; n = w.nextNode()) {
             rg.selectNodeContents(n);
-            most = Math.max(
-              most,
-              new Set([...rg.getClientRects()].map((q) => Math.round(q.top))).size,
-            );
+            most = Math.max(most, new Set([...rg.getClientRects()].map((q) => Math.round(q.top))).size);
           }
           return most;
         };
@@ -951,9 +905,7 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
     await withPage(`file://${file}`, 402, async (page) => {
       const flash = () =>
         page.evaluate(() =>
-          (
-            document.getElementById('state-phone-feat') as unknown as { __flash: () => void }
-          ).__flash(),
+          (document.getElementById('state-phone-feat') as unknown as { __flash: () => void }).__flash(),
         );
       await flash();
       expect(await page.locator('.over:visible figure .feat').count()).toBe(2);

@@ -14,21 +14,16 @@ describe('hostBlock', () => {
         { target: '222', runId: '99' },
       ),
     ).toBe(
-      [
-        'Pictures for #222, from run 99.',
-        '',
-        '![light/before.png](./light/before.png)',
-        '![a.png](./a.png)',
-      ].join('\n'),
+      ['Pictures for #222, from run 99.', '', '![light/before.png](./light/before.png)', '![a.png](./a.png)'].join(
+        '\n',
+      ),
     );
   });
 });
 
 describe('escapeCaption', () => {
   it('turns what would end a cell or an attribute into entities', () => {
-    expect(escapeCaption('a | b < c > d & e " f')).toBe(
-      'a &#124; b &lt; c &gt; d &amp; e &quot; f',
-    );
+    expect(escapeCaption('a | b < c > d & e " f')).toBe('a &#124; b &lt; c &gt; d &amp; e &quot; f');
     expect(escapeCaption('&amp;')).toBe('&amp;amp;');
     expect(escapeCaption('one\r\ntwo\nthree')).toBe('one two three');
   });
@@ -50,8 +45,7 @@ describe('imageCell', () => {
 });
 
 describe('pictureTable', () => {
-  const pictures = (n: number) =>
-    Array.from({ length: n }, (_, i) => ({ url: url(i), caption: `Shot ${i}` }));
+  const pictures = (n: number) => Array.from({ length: n }, (_, i) => ({ url: url(i), caption: `Shot ${i}` }));
 
   it('puts two side by side under their captions, as the plan showed', () => {
     expect(pictureTable(pictures(2), { columns: 2, width: 300 })).toBe(
@@ -85,11 +79,7 @@ describe('pictureTable', () => {
   it('escapes each caption, in its header and its alt text', () => {
     const table = pictureTable([{ url: url(0), caption: 'a|b <i>' }], { columns: 2, width: 9 });
     expect(table).toBe(
-      [
-        '| a&#124;b &lt;i&gt; |',
-        '| --- |',
-        `| <img src="${url(0)}" width="9" alt="a&#124;b &lt;i&gt;"> |`,
-      ].join('\n'),
+      ['| a&#124;b &lt;i&gt; |', '| --- |', `| <img src="${url(0)}" width="9" alt="a&#124;b &lt;i&gt;"> |`].join('\n'),
     );
   });
 });

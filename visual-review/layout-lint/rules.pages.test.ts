@@ -138,15 +138,11 @@ const PAGES: Record<string, { bad: Piece[]; good: Piece[] }> = {
     good: [
       {
         name: 'five sizes pass, with a warning that four reads better on a phone',
-        html: [12, 14, 17, 22, 28]
-          .map((n) => `<p style="margin:4px 20px;font-size:${n}px">Size ${n}</p>`)
-          .join(''),
+        html: [12, 14, 17, 22, 28].map((n) => `<p style="margin:4px 20px;font-size:${n}px">Size ${n}</p>`).join(''),
       },
       {
         name: 'three sizes',
-        html: [12, 14, 20]
-          .map((n) => `<p style="margin:4px 20px;font-size:${n}px">Size ${n}</p>`)
-          .join(''),
+        html: [12, 14, 20].map((n) => `<p style="margin:4px 20px;font-size:${n}px">Size ${n}</p>`).join(''),
       },
     ],
   },
@@ -408,9 +404,7 @@ describe.skipIf(!hasBrowser)('each rule on a real page', () => {
       for (const p of good)
         it(`leaves alone ${p.name}`, async () => {
           // a warning (five text sizes) never fails the page
-          const s = lint(await measure(p.html, p.width)).filter(
-            (f) => f.rule === rule && f.severity !== 'warning',
-          );
+          const s = lint(await measure(p.html, p.width)).filter((f) => f.rule === rule && f.severity !== 'warning');
           expect(s.map((f) => f.item)).toEqual([]);
         });
     });
@@ -424,9 +418,7 @@ describe.skipIf(!hasBrowser)('what the page is doing is not what is judged', () 
     expect(await found(REEL, 'tap-area')).toEqual([]);
   });
   it('still judges the same buttons when nothing moves', async () => {
-    expect(
-      (await found(REEL.replace('animation:reel 20s linear infinite', ''), 'tap-area')).length,
-    ).toBeGreaterThan(0);
+    expect((await found(REEL.replace('animation:reel 20s linear infinite', ''), 'tap-area')).length).toBeGreaterThan(0);
   });
   it('leaves out what sits in a closed details', async () => {
     expect(

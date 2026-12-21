@@ -115,13 +115,7 @@ describe('matchesMock: place and size', () => {
 });
 
 describe('matchesMock: place below what is above', () => {
-  const pair = (
-    mockY: number,
-    buildY: number,
-    aboveMock = 0,
-    aboveBuild = 0,
-    extra: Partial<Item> = {},
-  ) => {
+  const pair = (mockY: number, buildY: number, aboveMock = 0, aboveBuild = 0, extra: Partial<Item> = {}) => {
     const above = (y: number, h = 20) =>
       it1({
         id: 'up',
@@ -138,9 +132,7 @@ describe('matchesMock: place below what is above', () => {
     // the heading is 30px lower in the build, and the title with it: its gap is unchanged
     expect(pair(40, 70, 0, 30).map((f) => f.item)).toEqual(['up']);
     const f = pair(40, 80, 0, 30);
-    expect(f.find((x) => x.item === 'a')!.measured).toBe(
-      "10px from the mock's place below the heading (limit 1px)",
-    );
+    expect(f.find((x) => x.item === 'a')!.measured).toBe("10px from the mock's place below the heading (limit 1px)");
   });
 
   it('counts only a piece that overlaps across and ends above to within 1px', () => {
@@ -168,9 +160,8 @@ describe('matchesMock: place below what is above', () => {
       it1({ id: 'up', label: 'the heading', key: 'heading#1', box: { x: 10, y, w: 100, h } });
     const me = (y: number) => it1({ box: { x: 10, y, w: 100, h: 20 } });
     const at = (mockBottom: number, buildBottom: number) =>
-      matchesMock(scr(up(0, mockBottom), me(40)), scr(up(0, buildBottom), me(75))).find(
-        (x) => x.item === 'a',
-      )!.measured;
+      matchesMock(scr(up(0, mockBottom), me(40)), scr(up(0, buildBottom), me(75))).find((x) => x.item === 'a')!
+        .measured;
     // a heading ending 1px below the top of the title (41 against 40) is still above it, in the mock and in the build
     expect(at(41, 20)).toContain('below the heading');
     expect(at(41.5, 20)).not.toContain('below');
@@ -182,10 +173,7 @@ describe('matchesMock: place below what is above', () => {
     const mk = (y: number, id: string, pinned?: 'top') =>
       it1({ id, label: `the ${id}`, key: `${id}#1`, box: { x: 10, y, w: 100, h: 10 }, pinned });
     const me = (y: number) => it1({ box: { x: 10, y, w: 100, h: 20 } });
-    const f = matchesMock(
-      scr(mk(0, 'far'), mk(20, 'near'), me(40)),
-      scr(mk(0, 'far'), mk(20, 'near'), me(70)),
-    );
+    const f = matchesMock(scr(mk(0, 'far'), mk(20, 'near'), me(40)), scr(mk(0, 'far'), mk(20, 'near'), me(70)));
     expect(f.find((x) => x.item === 'a')!.measured).toContain('below the near');
     const p = matchesMock(scr(mk(0, 'bar', 'top'), me(40)), scr(mk(0, 'bar', 'top'), me(70)));
     expect(p.find((x) => x.item === 'a')!.measured).not.toContain('below');
@@ -232,9 +220,7 @@ describe('matchesMock: how it is painted', () => {
     none({ font: font({ spacing: 0.1 }) });
     expect(one({ font: font({ spacing: 0.15 }) }).parts![0].dir).toBe('spacing');
     // a mock with a spacing and a build with none
-    expect(one({ font: font() }, { font: font({ spacing: 0.4 }) }).title).toContain(
-      'closer together',
-    );
+    expect(one({ font: font() }, { font: font({ spacing: 0.4 }) }).title).toContain('closer together');
   });
 
   it('compares fonts only when both have one', () => {
@@ -267,30 +253,23 @@ describe('matchesMock: how it is painted', () => {
     const bg = one({ style: style({ bg: 'rgb(0, 0, 255)' }) });
     expect(bg.title).toBe("The background of the title is not the mock's");
     expect(bg.measured).toBe('rgb(0, 0, 255), mock rgba(0, 0, 0, 0)');
-    expect(
-      one({ style: style({ bg: 'rgb(0, 0, 255)' }) }, { style: style({ bg: '' }) }).measured,
-    ).toBe('rgb(0, 0, 255), mock none');
-    expect(bg.parts).toEqual([{ dir: 'fill', label: 'Background', amount: 'none → #0000ff' }]);
-    expect(
-      one({ style: style({ bg: '' }) }, { style: style({ bg: 'rgb(1, 2, 3)' }) }).measured,
-    ).toBe('none, mock rgb(1, 2, 3)');
-    expect(one({ style: style({ bg: 'rgba(0, 0, 255, 0.5)' }) }).parts![0].amount).toBe(
-      'none → #0000ff 50%',
+    expect(one({ style: style({ bg: 'rgb(0, 0, 255)' }) }, { style: style({ bg: '' }) }).measured).toBe(
+      'rgb(0, 0, 255), mock none',
     );
+    expect(bg.parts).toEqual([{ dir: 'fill', label: 'Background', amount: 'none → #0000ff' }]);
+    expect(one({ style: style({ bg: '' }) }, { style: style({ bg: 'rgb(1, 2, 3)' }) }).measured).toBe(
+      'none, mock rgb(1, 2, 3)',
+    );
+    expect(one({ style: style({ bg: 'rgba(0, 0, 255, 0.5)' }) }).parts![0].amount).toBe('none → #0000ff 50%');
   });
 
   it('lets a colour drift by a few steps and an alpha by 0.08, and no more', () => {
     none({ style: style({ color: 'rgb(250, 250, 250)' }) });
     expect(one({ style: style({ color: 'rgb(200, 255, 255)' }) }).parts![0].dir).toBe('color');
-    none(
-      { style: style({ bg: 'rgba(0, 0, 255, 0.5)' }) },
-      { style: style({ bg: 'rgba(0, 0, 255, 0.55)' }) },
-    );
+    none({ style: style({ bg: 'rgba(0, 0, 255, 0.5)' }) }, { style: style({ bg: 'rgba(0, 0, 255, 0.55)' }) });
     expect(
-      one(
-        { style: style({ bg: 'rgba(0, 0, 255, 0.5)' }) },
-        { style: style({ bg: 'rgba(0, 0, 255, 0.7)' }) },
-      ).parts![0].dir,
+      one({ style: style({ bg: 'rgba(0, 0, 255, 0.5)' }) }, { style: style({ bg: 'rgba(0, 0, 255, 0.7)' }) }).parts![0]
+        .dir,
     ).toBe('fill');
   });
 
@@ -303,33 +282,22 @@ describe('matchesMock: how it is painted', () => {
       { style: style({ border: '1px rgb(255, 0, 0)' }) },
       { style: style({ border: '2px rgb(255, 0, 0)' }) },
     );
-    expect(g.parts).toEqual([
-      { dir: 'border', label: 'Border', amount: '2px #ff0000 → 1px #ff0000' },
-    ]);
-    expect(
-      one({ style: style({ border: '' }) }, { style: style({ border: '1px rgb(255, 0, 0)' }) })
-        .measured,
-    ).toBe('none, mock 1px rgb(255, 0, 0)');
+    expect(g.parts).toEqual([{ dir: 'border', label: 'Border', amount: '2px #ff0000 → 1px #ff0000' }]);
+    expect(one({ style: style({ border: '' }) }, { style: style({ border: '1px rgb(255, 0, 0)' }) }).measured).toBe(
+      'none, mock 1px rgb(255, 0, 0)',
+    );
     const c = one(
       { style: style({ border: '1px rgb(0, 0, 255)' }) },
       { style: style({ border: '1px rgb(255, 0, 0)' }) },
     );
     expect(c.parts![0].amount).toBe('1px #ff0000 → 1px #0000ff');
     // the same colour a hair apart is the same border
-    none(
-      { style: style({ border: '1px rgb(254, 0, 0)' }) },
-      { style: style({ border: '1px rgb(255, 0, 0)' }) },
-    );
-    none(
-      { style: style({ border: '1.5px rgb(255, 0, 0)' }) },
-      { style: style({ border: '1.5px rgb(255, 0, 0)' }) },
-    );
+    none({ style: style({ border: '1px rgb(254, 0, 0)' }) }, { style: style({ border: '1px rgb(255, 0, 0)' }) });
+    none({ style: style({ border: '1.5px rgb(255, 0, 0)' }) }, { style: style({ border: '1.5px rgb(255, 0, 0)' }) });
     // a fractional width is read whole
     expect(
-      one(
-        { style: style({ border: '0.5px rgb(255, 0, 0)' }) },
-        { style: style({ border: '1.5px rgb(255, 0, 0)' }) },
-      ).parts![0].amount,
+      one({ style: style({ border: '0.5px rgb(255, 0, 0)' }) }, { style: style({ border: '1.5px rgb(255, 0, 0)' }) })
+        .parts![0].amount,
     ).toBe('1.5px #ff0000 → 0.5px #ff0000');
   });
 
@@ -348,10 +316,7 @@ describe('matchesMock: how it is painted', () => {
     none({ style: style({ radius: 999 }) }, { style: style({ radius: 10 }) });
     // the width counts: 40px wide caps the radius at 20, but the 20px height caps it at 10
     expect(
-      one(
-        { ...box(10, 10, 100, 20), style: style({ radius: 30 }) },
-        { style: style({ radius: 8 }) },
-      ).measured,
+      one({ ...box(10, 10, 100, 20), style: style({ radius: 30 }) }, { style: style({ radius: 8 }) }).measured,
     ).toBe('radius 10px, mock 8px');
   });
 
@@ -378,17 +343,13 @@ describe('matchesMock: pairing', () => {
     expect(matchesMock(scr(m), scr(b)).map((f) => f.item)).toEqual(['b']);
     // the same number is the same piece; a different number is another one
     expect(matchesMock(scr(m), scr({ ...b, key: 'button:"Save"#2' }))).toEqual([]);
-    expect(
-      matchesMock(
-        scr(it1({ key: undefined })),
-        scr(it1({ key: undefined, ...box(10, 40, 100, 20) })),
-      ),
-    ).toEqual([]);
+    expect(matchesMock(scr(it1({ key: undefined })), scr(it1({ key: undefined, ...box(10, 40, 100, 20) })))).toEqual(
+      [],
+    );
   });
 
   it('pairs two like pieces one each, never twice with the same mock piece', () => {
-    const mk = (id: string, y: number, key: string) =>
-      it1({ id, key, label: '"Delete"', ...box(10, y, 100, 20) });
+    const mk = (id: string, y: number, key: string) => it1({ id, key, label: '"Delete"', ...box(10, y, 100, 20) });
     const f = matchesMock(
       scr(mk('m1', 10, 'x:"Delete"#1'), mk('m2', 100, 'x:"Delete"#2')),
       scr(mk('b1', 10, 'x:"Delete"#1'), mk('b2', 130, 'x:"Delete"#2')),
@@ -475,27 +436,18 @@ describe('matchesMock: what is hidden is not compared', () => {
     expect(matchesMock(scr(b), scr(m), true)).toEqual([]);
     // two hidden, none paired: neither is missing
     expect(
-      matchesMock(
-        scr(m),
-        scr({ ...m, id: 'z', key: 'other#1', label: 'other', buried: 5 }),
-        true,
-      ).map((f) => f.drift),
+      matchesMock(scr(m), scr({ ...m, id: 'z', key: 'other#1', label: 'other', buried: 5 }), true).map((f) => f.drift),
     ).toEqual([]);
   });
 
   it('still compares a piece partly covered (under 3 of 5 points)', () => {
-    expect(
-      matchesMock(scr(it1({ buried: 2 })), scr(it1({ buried: 2, ...box(10, 80, 100, 20) }))),
-    ).toHaveLength(1);
-    expect(
-      matchesMock(scr(it1({ buried: 3 })), scr(it1({ buried: 3, ...box(10, 80, 100, 20) }))),
-    ).toEqual([]);
+    expect(matchesMock(scr(it1({ buried: 2 })), scr(it1({ buried: 2, ...box(10, 80, 100, 20) })))).toHaveLength(1);
+    expect(matchesMock(scr(it1({ buried: 3 })), scr(it1({ buried: 3, ...box(10, 80, 100, 20) })))).toEqual([]);
   });
 });
 
 describe('matchesMock: what is missing or extra', () => {
-  const t = (id: string, label: string, over: Partial<Item> = {}): Item =>
-    it1({ id, label, key: undefined, ...over });
+  const t = (id: string, label: string, over: Partial<Item> = {}): Item => it1({ id, label, key: undefined, ...over });
   const run = (mock: Item[], build: Item[]) => matchesMock(scr(...mock), scr(...build), true);
 
   it('names what the mock has and the build lacks, and the reverse, with where it is', () => {
@@ -503,9 +455,7 @@ describe('matchesMock: what is missing or extra', () => {
     expect(f).toHaveLength(1);
     expect(f[0]).toMatchObject({ drift: 'missing', name: 'Hello', item: 'm' });
     expect(f[0].title).toBe('Hello is in the mock but missing from the build');
-    expect(f[0].measured).toBe(
-      'the mock has 1, the build 0; the first missing one is at 30,40 in the mock',
-    );
+    expect(f[0].measured).toBe('the mock has 1, the build 0; the first missing one is at 30,40 in the mock');
     const g = run([], [t('b', 'Extra', box(30.5, 40.25, 50, 20))]);
     expect(g[0]).toMatchObject({ drift: 'extra', name: 'Extra' });
     expect(g[0].title).toBe('Extra is in the build but not in the mock');
@@ -517,9 +467,7 @@ describe('matchesMock: what is missing or extra', () => {
     const f = run(three, [t('b1', 'Row', box(10, 10, 50, 20))]);
     expect(f[0].title).toBe('2 of 3 Row in the mock are missing from the build');
     expect(f[0].name).toBe('2 of 3 Row');
-    expect(f[0].measured).toBe(
-      'the mock has 3, the build 1; the first missing one is at 10,50 in the mock',
-    );
+    expect(f[0].measured).toBe('the mock has 3, the build 1; the first missing one is at 10,50 in the mock');
     const g = run([t('m1', 'Row', box(10, 10, 50, 20))], three);
     expect(g[0].title).toBe('2 more Row in the build than in the mock');
     expect(g[0].name).toBe('2 more Row');
@@ -533,8 +481,7 @@ describe('matchesMock: what is missing or extra', () => {
     const k = (id: string, key: string, label = 'x') => it1({ id, label, key, explicit: true });
     expect(run([k('m', 'a#1', 'one')], [k('b', 'a#1', 'two')])).toEqual([]);
     expect(run([k('m', 'a#1')], [k('b', 'b#1')]).map((f) => f.name)).toEqual(['a', 'b']);
-    const ic = (id: string, label: string) =>
-      it1({ id, label, key: undefined, kind: 'icon', font: undefined });
+    const ic = (id: string, label: string) => it1({ id, label, key: undefined, kind: 'icon', font: undefined });
     expect(run([ic('m', 'the icon in Strategy')], [ic('b', 'the icon in Word')])).toEqual([]);
     // with no control round them, icons are counted for the screen: one is missing
     expect(run([ic('m', 'x'), ic('m2', 'y')], [ic('b', 'z')]).map((f) => f.title)).toEqual([
@@ -555,50 +502,30 @@ describe('matchesMock: what is missing or extra', () => {
       });
     const inner = (id: string, label: string) => t(id, label, box(10, 10, 20, 20));
     // the chip is paired and its words are inside it: not missing
-    expect(
-      run(
-        [chip('mc', 'chip#1'), inner('mw', 'Words')],
-        [chip('bc', 'chip#1'), inner('bw', 'Words')],
-      ),
-    ).toEqual([]);
+    expect(run([chip('mc', 'chip#1'), inner('mw', 'Words')], [chip('bc', 'chip#1'), inner('bw', 'Words')])).toEqual([]);
     expect(run([chip('mc', 'chip#1'), inner('mw', 'Words')], [chip('bc', 'chip#1')])).toEqual([]);
     // inside by half a pixel: counted inside; beyond that, not
-    expect(
-      run([chip('mc', 'chip#1'), t('mw', 'Words', box(-0.4, 10, 20, 20))], [chip('bc', 'chip#1')]),
-    ).toEqual([]);
-    expect(
-      run([chip('mc', 'chip#1'), t('mw', 'Words', box(-0.6, 10, 20, 20))], [chip('bc', 'chip#1')]),
-    ).toHaveLength(1);
-    expect(
-      run([chip('mc', 'chip#1'), t('mw', 'Words', box(10, -0.6, 20, 20))], [chip('bc', 'chip#1')]),
-    ).toHaveLength(1);
-    expect(
-      run([chip('mc', 'chip#1'), t('mw', 'Words', box(80.4, 10, 20, 20))], [chip('bc', 'chip#1')]),
-    ).toEqual([]);
-    expect(
-      run([chip('mc', 'chip#1'), t('mw', 'Words', box(81, 10, 20, 20))], [chip('bc', 'chip#1')]),
-    ).toHaveLength(1);
-    expect(
-      run([chip('mc', 'chip#1'), t('mw', 'Words', box(10, 20.4, 20, 20))], [chip('bc', 'chip#1')]),
-    ).toEqual([]);
-    expect(
-      run([chip('mc', 'chip#1'), t('mw', 'Words', box(10, 21, 20, 20))], [chip('bc', 'chip#1')]),
-    ).toHaveLength(1);
+    expect(run([chip('mc', 'chip#1'), t('mw', 'Words', box(-0.4, 10, 20, 20))], [chip('bc', 'chip#1')])).toEqual([]);
+    expect(run([chip('mc', 'chip#1'), t('mw', 'Words', box(-0.6, 10, 20, 20))], [chip('bc', 'chip#1')])).toHaveLength(
+      1,
+    );
+    expect(run([chip('mc', 'chip#1'), t('mw', 'Words', box(10, -0.6, 20, 20))], [chip('bc', 'chip#1')])).toHaveLength(
+      1,
+    );
+    expect(run([chip('mc', 'chip#1'), t('mw', 'Words', box(80.4, 10, 20, 20))], [chip('bc', 'chip#1')])).toEqual([]);
+    expect(run([chip('mc', 'chip#1'), t('mw', 'Words', box(81, 10, 20, 20))], [chip('bc', 'chip#1')])).toHaveLength(1);
+    expect(run([chip('mc', 'chip#1'), t('mw', 'Words', box(10, 20.4, 20, 20))], [chip('bc', 'chip#1')])).toEqual([]);
+    expect(run([chip('mc', 'chip#1'), t('mw', 'Words', box(10, 21, 20, 20))], [chip('bc', 'chip#1')])).toHaveLength(1);
     // a plumbing name is not compared, an explicit key is
     expect(run([t('m', 'the inline-flex')], [])).toEqual([]);
     expect(run([t('m', 'a box in "X"', { kind: 'control' })], [])).toEqual([]);
-    expect(
-      run([it1({ id: 'm', label: 'the inline-flex', key: 'k#1', explicit: true })], []),
-    ).toHaveLength(1);
+    expect(run([it1({ id: 'm', label: 'the inline-flex', key: 'k#1', explicit: true })], [])).toHaveLength(1);
     expect(run([it1({ id: 'm', label: 'a thing', key: undefined, kind: 'box' })], [])).toEqual([]);
     // a control that holds two things is named by them
     const wrap = (id: string) =>
       it1({ id, label: '"Sort A→Z"', key: undefined, kind: 'control', ...box(0, 0, 200, 40) });
     expect(
-      run(
-        [wrap('m'), inner('m1', 'Sort'), inner('m2', 'A to Z')],
-        [inner('b1', 'Sort'), inner('b2', 'A to Z')],
-      ),
+      run([wrap('m'), inner('m1', 'Sort'), inner('m2', 'A to Z')], [inner('b1', 'Sort'), inner('b2', 'A to Z')]),
     ).toEqual([]);
     expect(run([wrap('m'), inner('m1', 'Sort')], [])).toHaveLength(2);
   });

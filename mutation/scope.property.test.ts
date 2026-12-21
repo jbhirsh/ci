@@ -9,17 +9,7 @@ describe('subjects', () => {
       .tuple(
         fc.array(fc.oneof(segment, fc.constant('__tests__')), { maxLength: 3 }),
         segment,
-        fc.constantFrom(
-          '.ts',
-          '.tsx',
-          '.mjs',
-          '.js',
-          '.test.ts',
-          '.test.mjs',
-          '.test.tsx',
-          '.test.test.ts',
-          '',
-        ),
+        fc.constantFrom('.ts', '.tsx', '.mjs', '.js', '.test.ts', '.test.mjs', '.test.tsx', '.test.test.ts', ''),
       )
       .map(([dirs, name, extension]) => [...dirs, name + extension].join('/'));
     fc.assert(

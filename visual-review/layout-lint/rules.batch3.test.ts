@@ -1,14 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  alike,
-  centred,
-  contrast,
-  labelField,
-  matchesMock,
-  overlapping,
-  padded,
-  touchesFeature,
-} from './rules.ts';
+import { alike, centred, contrast, labelField, matchesMock, overlapping, padded, touchesFeature } from './rules.ts';
 import type { Item, Screen } from './types.ts';
 
 const item = (id: string, over: Partial<Item> = {}): Item => ({
@@ -44,9 +35,7 @@ describe('padded: more of what is inside a card', () => {
     // hard against the left edge, 0.5px out is still inside the card, 0.6px is not
     expect(padded(screen([card(), inner(9.5, 30, 100, 60)])).map((f) => f.item)).toEqual(['card']);
     expect(padded(screen([card(), inner(9.4, 30, 100, 60)]))).toEqual([]);
-    expect(padded(screen([card(), inner(110.5, 30, 100, 60)])).map((f) => f.item)).toEqual([
-      'card',
-    ]);
+    expect(padded(screen([card(), inner(110.5, 30, 100, 60)])).map((f) => f.item)).toEqual(['card']);
     expect(padded(screen([card(), inner(110.6, 30, 100, 60)]))).toEqual([]);
     // top and bottom
     expect(padded(screen([card(), inner(60, 9.5, 100, 50)])).map((f) => f.item)).toEqual(['card']);
@@ -95,9 +84,7 @@ describe('centred: when the box is covered, cut, or off by the limit', () => {
         ink: { x: 142 + dx, y: 30 + dy, w: 16, h: 20 },
       });
     expect(centred(screen([row, ic(0.5, 1)]))[0].title).toBe('icon sits a little too low in row');
-    expect(centred(screen([row, ic(1, 0.5)]))[0].title).toBe(
-      'icon sits a little too far right in row',
-    );
+    expect(centred(screen([row, ic(1, 0.5)]))[0].title).toBe('icon sits a little too far right in row');
     expect(centred(screen([row, ic(0.5, 0.5)]))).toEqual([]);
   });
 });
@@ -106,12 +93,8 @@ describe('touchesFeature below the frame', () => {
   const f = (y: number, h: number) => ({ name: 'f', box: { x: 0, y, w: 300, h } });
   const tile = (y: number) => item('t', { box: { x: 0, y, w: 100, h: 20 } });
   it('counts a piece that starts at or past the foot of the screen by its own box', () => {
-    expect(touchesFeature(screen([], { height: 300, features: [f(400, 200)] }), tile(500))).toBe(
-      true,
-    );
-    expect(touchesFeature(screen([], { height: 300, features: [f(250, 200)] }), tile(300))).toBe(
-      true,
-    );
+    expect(touchesFeature(screen([], { height: 300, features: [f(400, 200)] }), tile(500))).toBe(true);
+    expect(touchesFeature(screen([], { height: 300, features: [f(250, 200)] }), tile(300))).toBe(true);
   });
 });
 
@@ -129,8 +112,7 @@ describe('contrast sample, overlap edge', () => {
     expect(contrast(screen([t('"hi"')]))[0].contrast?.sample).toBe('hi');
   });
   it('lets a control half a pixel above its neighbour pass as inside', () => {
-    const c = (id: string, y: number) =>
-      item(id, { kind: 'control', box: { x: 0, y, w: 50, h: 20 } });
+    const c = (id: string, y: number) => item(id, { kind: 'control', box: { x: 0, y, w: 50, h: 20 } });
     const big = item('a', { kind: 'control', box: { x: 0, y: 0, w: 100, h: 40 } });
     expect(overlapping(screen([big, c('b', -0.5)]))).toEqual([]);
   });
@@ -178,36 +160,18 @@ describe('labelField: boundaries', () => {
   const label = item('label', { kind: 'text', font, box: { x: 20, y: 10, w: 60, h: 20 } });
   const value = (box: Item['box']) => item('value', { kind: 'text', font, box });
   it('holds the value to half a pixel inside the field', () => {
-    expect(
-      labelField(screen([label, field(), value({ x: 99.5, y: 10, w: 30, h: 20 })])),
-    ).toHaveLength(1);
-    expect(labelField(screen([label, field(), value({ x: 99.4, y: 10, w: 30, h: 20 })]))).toEqual(
-      [],
-    );
-    expect(
-      labelField(screen([label, field(), value({ x: 110, y: -0.5, w: 30, h: 20 })])),
-    ).toHaveLength(1);
-    expect(labelField(screen([label, field(), value({ x: 110, y: -0.6, w: 30, h: 20 })]))).toEqual(
-      [],
-    );
-    expect(
-      labelField(screen([label, field(), value({ x: 150.5, y: 10, w: 30, h: 20 })])),
-    ).toHaveLength(1);
-    expect(labelField(screen([label, field(), value({ x: 150.6, y: 10, w: 30, h: 20 })]))).toEqual(
-      [],
-    );
-    expect(
-      labelField(screen([label, field(), value({ x: 110, y: 20.5, w: 30, h: 20 })])),
-    ).toHaveLength(1);
-    expect(labelField(screen([label, field(), value({ x: 110, y: 20.6, w: 30, h: 20 })]))).toEqual(
-      [],
-    );
+    expect(labelField(screen([label, field(), value({ x: 99.5, y: 10, w: 30, h: 20 })]))).toHaveLength(1);
+    expect(labelField(screen([label, field(), value({ x: 99.4, y: 10, w: 30, h: 20 })]))).toEqual([]);
+    expect(labelField(screen([label, field(), value({ x: 110, y: -0.5, w: 30, h: 20 })]))).toHaveLength(1);
+    expect(labelField(screen([label, field(), value({ x: 110, y: -0.6, w: 30, h: 20 })]))).toEqual([]);
+    expect(labelField(screen([label, field(), value({ x: 150.5, y: 10, w: 30, h: 20 })]))).toHaveLength(1);
+    expect(labelField(screen([label, field(), value({ x: 150.6, y: 10, w: 30, h: 20 })]))).toEqual([]);
+    expect(labelField(screen([label, field(), value({ x: 110, y: 20.5, w: 30, h: 20 })]))).toHaveLength(1);
+    expect(labelField(screen([label, field(), value({ x: 110, y: 20.6, w: 30, h: 20 })]))).toEqual([]);
   });
   it('is not a field when it is a control without the field mark, even with a border', () => {
     const bordered = field({ field: false, paint: { bg: '', border: 'rgb(1,1,1)', radius: 4 } });
-    expect(labelField(screen([label, bordered, value({ x: 110, y: 10, w: 30, h: 20 })]))).toEqual(
-      [],
-    );
+    expect(labelField(screen([label, bordered, value({ x: 110, y: 10, w: 30, h: 20 })]))).toEqual([]);
   });
 });
 
@@ -224,9 +188,7 @@ describe('matchesMock: pairs, hidden, order', () => {
   it('compares what is not hidden when something else is hidden', () => {
     const mock = screen([t('ma', 'A', { ...at(0) }), t('mb', 'B', { ...at(40) })]);
     const build = screen([t('ba', 'A', { buried: 3, ...at(0) }), t('bb', 'B', { ...at(60) })]);
-    expect(matchesMock(mock, build, true).map((f) => [f.item, f.drift])).toEqual([
-      ['bb', 'differs'],
-    ]);
+    expect(matchesMock(mock, build, true).map((f) => [f.item, f.drift])).toEqual([['bb', 'differs']]);
   });
   it('lists findings from the top of the screen down', () => {
     const mock = screen([t('m1', 'A', at(0)), t('m2', 'B', at(100))]);
@@ -266,8 +228,6 @@ describe('matchesMock: the twin of a button held by a mock control', () => {
       label: '"Players"',
       box: { x: 10, y: 10, w: 60, h: 20 },
     });
-    expect(() =>
-      matchesMock(screen([holder, word]), screen([button, nameless, twin]), true),
-    ).not.toThrow();
+    expect(() => matchesMock(screen([holder, word]), screen([button, nameless, twin]), true)).not.toThrow();
   });
 });

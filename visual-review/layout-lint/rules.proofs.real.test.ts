@@ -26,8 +26,7 @@ const page = (body: string) => {
   );
   return `file://${f}`;
 };
-const shot = async (body: string, width = 402): Promise<Screen> =>
-  (await capture(page(body), [], width, 700)).screen;
+const shot = async (body: string, width = 402): Promise<Screen> => (await capture(page(body), [], width, 700)).screen;
 
 describe.skipIf(!hasBrowser)('alike, on real pages', () => {
   const key = (w: number) =>
@@ -63,9 +62,7 @@ describe.skipIf(!hasBrowser)('placed-alike, on a real page', () => {
   });
 
   it('leaves the pair alone when every box places it the same way', async () => {
-    expect(
-      placedAlike(await shot(row('flex-start') + row('flex-start') + row('flex-start'))),
-    ).toEqual([]);
+    expect(placedAlike(await shot(row('flex-start') + row('flex-start') + row('flex-start')))).toEqual([]);
   });
 });
 
@@ -78,9 +75,7 @@ describe.skipIf(!hasBrowser)('stress, on real pages', () => {
   it('flags a piece that runs off a narrow screen, naming the condition', async () => {
     const found = await stressed(600);
     expect(found.length).toBeGreaterThan(0);
-    expect(found.every((f) => f.rule === 'stress' && f.title.startsWith('a 320px screen: '))).toBe(
-      true,
-    );
+    expect(found.every((f) => f.rule === 'stress' && f.title.startsWith('a 320px screen: '))).toBe(true);
   });
 
   it('leaves a piece that fits the narrow screen alone', async () => {

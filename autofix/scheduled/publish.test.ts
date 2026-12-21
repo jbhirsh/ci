@@ -57,8 +57,7 @@ describe('fold', () => {
 });
 
 describe('recheckFor', () => {
-  const result = (patch: string) =>
-    JSON.stringify({ status: 'passed', exit: 0, sha: sha256(patch), output: '' });
+  const result = (patch: string) => JSON.stringify({ status: 'passed', exit: 0, sha: sha256(patch), output: '' });
   it('trusts a result only for this very patch', () => {
     expect(recheckFor(result(PATCH), PATCH)).toMatchObject({ status: 'passed' });
     expect(recheckFor(result(PATCH), null)).toBeNull();
@@ -110,21 +109,15 @@ describe('excerpt', () => {
     expect(excerpt('a\nb', 3, 'w')).toBe('a\nb');
   });
   it('cuts at the last line end before the limit, and says how much and where it is whole', () => {
-    expect(excerpt('ab\ncd\nef', 6, 'the artifact')).toBe(
-      'ab\ncd\n… 3 more characters, cut here: the artifact.',
-    );
+    expect(excerpt('ab\ncd\nef', 6, 'the artifact')).toBe('ab\ncd\n… 3 more characters, cut here: the artifact.');
   });
   it('cuts mid-line when there is no line end before the limit', () => {
     expect(excerpt('abcdef', 4, 'w')).toBe('abcd\n… 2 more characters, cut here: w.');
     expect(excerpt('\nabcdef', 4, 'w')).toBe('\nabc\n… 3 more characters, cut here: w.');
   });
   it('closes a code fence the cut left open, and no other', () => {
-    expect(excerpt('```text\nlog\nmore\n```', 12, 'w')).toBe(
-      '```text\nlog\n```\n… 9 more characters, cut here: w.',
-    );
-    expect(excerpt('  ```\na\n```\nb\nc', 13, 'w')).toBe(
-      '  ```\na\n```\nb\n… 2 more characters, cut here: w.',
-    );
+    expect(excerpt('```text\nlog\nmore\n```', 12, 'w')).toBe('```text\nlog\n```\n… 9 more characters, cut here: w.');
+    expect(excerpt('  ```\na\n```\nb\nc', 13, 'w')).toBe('  ```\na\n```\nb\n… 2 more characters, cut here: w.');
   });
   it('never splits a surrogate pair, at either end of the high range', () => {
     expect(excerpt('ab\u{10000}cd', 3, 'w')).toBe('ab\n… 4 more characters, cut here: w.');
@@ -146,14 +139,10 @@ describe('lastOf', () => {
     );
   });
   it('drops the line end the window starts on', () => {
-    expect(lastOf('ab\ncd', 3)).toBe(
-      "… 3 earlier characters cut: the run's `autofix-*` artifact has it all.\ncd",
-    );
+    expect(lastOf('ab\ncd', 3)).toBe("… 3 earlier characters cut: the run's `autofix-*` artifact has it all.\ncd");
   });
   it('cuts mid-line when the end is one long line', () => {
-    expect(lastOf('abcdef', 2)).toBe(
-      "… 4 earlier characters cut: the run's `autofix-*` artifact has it all.\nef",
-    );
+    expect(lastOf('abcdef', 2)).toBe("… 4 earlier characters cut: the run's `autofix-*` artifact has it all.\nef");
   });
 });
 
@@ -214,8 +203,7 @@ describe('plan', () => {
     expect(p.body).toContain("earlier characters cut: the run's `autofix-*` artifact has it all.");
   });
   describe('for the audit, whose issue the PR follows (ci#360)', () => {
-    const pr =
-      "# Fix\n\n## Goal\n\n- Clear it.\n- No issue: this is the weekly audit's own fix.\n\n## Changes\n\nx";
+    const pr = "# Fix\n\n## Goal\n\n- Clear it.\n- No issue: this is the weekly audit's own fix.\n\n## Changes\n\nx";
     const audit = (over: Partial<Parameters<typeof plan>[0]>) =>
       plan({
         ...base,
@@ -258,16 +246,12 @@ describe('plan', () => {
   it('cuts findings and lists at most 50 refused files', () => {
     const f = only({ ...base, findings: '# F\n\n' + 'f\n'.repeat(20_000) });
     expect(f.body.length).toBeLessThan(TEXT_MAX + REPORT_MAX);
-    const files = Array.from({ length: 60 }, (_, i) =>
-      PATCH.replaceAll('api/_instagram.ts', `src/x${i}.ts`),
-    ).join('');
+    const files = Array.from({ length: 60 }, (_, i) => PATCH.replaceAll('api/_instagram.ts', `src/x${i}.ts`)).join('');
     const r = only({ ...base, patch: files, pr: '# T' });
     expect(r.body).toContain('- … and 10 more');
     expect(r.body).toContain('- `src/x49.ts`');
     expect(r.body).not.toContain('- `src/x50.ts`');
-    const fifty = Array.from({ length: 50 }, (_, i) =>
-      PATCH.replaceAll('api/_instagram.ts', `src/y${i}.ts`),
-    ).join('');
+    const fifty = Array.from({ length: 50 }, (_, i) => PATCH.replaceAll('api/_instagram.ts', `src/y${i}.ts`)).join('');
     expect(only({ ...base, patch: fifty, pr: '# T' }).body).not.toContain('more');
     expect(PATCH_MAX + REPORT_MAX + 3 * TEXT_MAX).toBeLessThan(BODY_MAX);
   });
@@ -314,9 +298,7 @@ describe('plan', () => {
     const fix = { ...base, patch: PATCH, pr: '# Fix\n\nB', recheckRequired: true };
     const failed = only({ ...fix, recheck: { status: 'failed', exit: 1, output: 'boom' } });
     expect(failed.kind).toBe('issue');
-    expect(failed.body).toContain(
-      "the recheck (the check run again on the fix, in a job without Claude) didn't pass",
-    );
+    expect(failed.body).toContain("the recheck (the check run again on the fix, in a job without Claude) didn't pass");
     expect(failed.body).toContain('The recheck (failed, exit 1)');
     expect(failed.body).toContain('boom');
     expect(only({ ...fix, recheck: null }).body).toContain('The recheck left no result.');
@@ -411,25 +393,18 @@ describe('main', () => {
         fetchImpl: fakeFetch({ [`GET ${LABELS}`]: [200, [{ number: 5 }]] }),
       }),
     ).toEqual({ open: '5' });
-    expect(
-      await main('find', env(), { fetchImpl: fakeFetch({ [`GET ${LABELS}`]: [200, []] }) }),
-    ).toEqual({ open: '' });
+    expect(await main('find', env(), { fetchImpl: fakeFetch({ [`GET ${LABELS}`]: [200, []] }) })).toEqual({ open: '' });
   });
 
   it('comments on the open item', async () => {
     const calls: { url: string; body?: string }[] = [];
-    const fetchImpl = fakeFetch(
-      { [`POST ${API}/repos/jbhirsh/app/issues/5/comments`]: [201, {}] },
-      calls,
-    );
+    const fetchImpl = fakeFetch({ [`POST ${API}/repos/jbhirsh/app/issues/5/comments`]: [201, {}] }, calls);
     const out = await main('publish', env({ OPEN: '5', DIR: dir({ 'report.md': 'R' }) }), {
       fetchImpl,
       root: '/x',
     });
     expect(out).toMatchObject({ url: '', kind: 'comment' });
-    expect(out.summary).toBe(
-      '## Autofix: instagram\n\n- Commented on [#5](https://github.com/jbhirsh/app/issues/5)\n',
-    );
+    expect(out.summary).toBe('## Autofix: instagram\n\n- Commented on [#5](https://github.com/jbhirsh/app/issues/5)\n');
     expect(calls[0].body).toContain('R');
   });
 
@@ -476,9 +451,7 @@ describe('main', () => {
       },
     });
     expect(out).toMatchObject({ url: 'https://p/9', kind: 'pr' });
-    expect(out.summary).toBe(
-      '## Autofix: instagram\n\n- Opened a draft PR: [Fix it](https://p/9)\n',
-    );
+    expect(out.summary).toBe('## Autofix: instagram\n\n- Opened a draft PR: [Fix it](https://p/9)\n');
     expect(ran[0]).toEqual(['switch', '-c', 'autofix/instagram-77']);
     expect(ran[1]).toEqual(['apply', '--index', '--', path.join(d, 'fix.patch')]);
     expect(ran[4].at(-1)).toBe('HEAD:refs/heads/autofix/instagram-77');
@@ -539,9 +512,9 @@ describe('main', () => {
       [`GET ${LABELS}`]: [200, [{ number: 4 }]],
       [`POST ${API}/repos/jbhirsh/app/issues/4/comments`]: [201, {}],
     });
-    expect(
-      await main('publish', env({ DIR: dir({ 'findings.md': '# X' }) }), { fetchImpl, root: '/x' }),
-    ).toMatchObject({ url: '', kind: 'comment' });
+    expect(await main('publish', env({ DIR: dir({ 'findings.md': '# X' }) }), { fetchImpl, root: '/x' })).toMatchObject(
+      { url: '', kind: 'comment' },
+    );
   });
 
   it('with a tracking issue, counts only an open PR and comments on the issue', async () => {
@@ -557,10 +530,7 @@ describe('main', () => {
     const fetchImpl = fakeFetch(
       {
         [`GET ${PRS}`]: [200, [{ number: 3 }]],
-        [`GET ${API}/repos/jbhirsh/app/issues/3`]: [
-          200,
-          { state: 'open', labels: [{ name: 'weekly-audit' }] },
-        ],
+        [`GET ${API}/repos/jbhirsh/app/issues/3`]: [200, { state: 'open', labels: [{ name: 'weekly-audit' }] }],
         [`POST ${API}/repos/jbhirsh/app/issues/3/comments`]: [201, {}],
       },
       calls,
@@ -585,8 +555,7 @@ describe('main', () => {
   });
 
   it('takes a tracking issue only by a plain number, and by its label among others', async () => {
-    const open = (labels?: { name: string }[]) =>
-      [200, { state: 'open', labels }] as [number, unknown];
+    const open = (labels?: { name: string }[]) => [200, { state: 'open', labels }] as [number, unknown];
     const fetchImpl = fakeFetch({
       [`GET ${API}/repos/jbhirsh/app/issues/03`]: open([{ name: 'a' }]),
       [`GET ${API}/repos/jbhirsh/app/issues/3a`]: open([{ name: 'a' }]),
@@ -659,10 +628,7 @@ describe('main', () => {
     const fetchImpl = fakeFetch(
       {
         [`GET ${PRS}`]: [200, []],
-        [`GET ${API}/repos/jbhirsh/app/issues/3`]: [
-          200,
-          { state: 'open', labels: [{ name: 'w' }] },
-        ],
+        [`GET ${API}/repos/jbhirsh/app/issues/3`]: [200, { state: 'open', labels: [{ name: 'w' }] }],
         [`POST ${API}/repos/jbhirsh/app/labels`]: [201, {}],
         [`POST ${API}/repos/jbhirsh/app/pulls`]: [201, { number: 9, html_url: 'https://p/9' }],
         [`POST ${API}/repos/jbhirsh/app/issues/9/labels`]: [200, []],
@@ -671,15 +637,11 @@ describe('main', () => {
       calls,
     );
     const d = dir({ 'fix.patch': PATCH, 'pr.md': '# Fix it', 'findings.md': '# Rest\n\nZ' });
-    const out = await main(
-      'publish',
-      env({ DIR: d, ALLOWED: 'api/**', ISSUE: '3', ISSUE_LABEL: 'w' }),
-      {
-        fetchImpl,
-        root: '/x',
-        git: (...args) => (args[0] === 'diff' ? ':100644 100644 a b M\0api/_instagram.ts\0' : ''),
-      },
-    );
+    const out = await main('publish', env({ DIR: d, ALLOWED: 'api/**', ISSUE: '3', ISSUE_LABEL: 'w' }), {
+      fetchImpl,
+      root: '/x',
+      git: (...args) => (args[0] === 'diff' ? ':100644 100644 a b M\0api/_instagram.ts\0' : ''),
+    });
     expect(out).toMatchObject({ url: 'https://p/9', kind: 'pr' });
     const body = (url: string) => JSON.parse(calls.find((c) => c.url === url)?.body ?? '{}');
     expect(body(`${API}/repos/jbhirsh/app/labels`)).toEqual({
@@ -699,8 +661,7 @@ describe('main', () => {
     const tmp = mkdtempSync(path.join(tmpdir(), 'pub-git-'));
     const origin = path.join(tmp, 'origin.git');
     const app = path.join(tmp, 'app');
-    const git = (cwd: string, ...args: string[]) =>
-      execFileSync('git', args, { cwd, encoding: 'utf8' });
+    const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' });
     git(tmp, 'init', '-q', '--bare', origin);
     git(tmp, 'init', '-q', '-b', 'main', app);
     execFileSync('mkdir', ['-p', path.join(app, 'api')]);
@@ -787,8 +748,6 @@ describe('main', () => {
     const fetchImpl = fakeFetch({});
     await expect(main('find', env(), { fetchImpl })).rejects.toThrow('HTTP 404');
     await expect(main('nope', env(), { fetchImpl })).rejects.toThrow('usage');
-    await expect(main('find', env({ LABEL: '' }), { fetchImpl })).rejects.toThrow(
-      'LABEL is not set',
-    );
+    await expect(main('find', env({ LABEL: '' }), { fetchImpl })).rejects.toThrow('LABEL is not set');
   });
 });

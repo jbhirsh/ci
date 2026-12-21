@@ -55,8 +55,7 @@ export function staysPut(before: string, now: string): (end: number) => boolean 
   let unchanged = 0;
   // A line past the end of `current` reads as undefined, never equal to one of `old`.
   while (unchanged < old.length && old[unchanged] === current[unchanged]) unchanged++;
-  return (end) =>
-    end >= 1 && end <= unchanged && text.indexOf(old.slice(0, end).join('\n'), 1) === -1;
+  return (end) => end >= 1 && end <= unchanged && text.indexOf(old.slice(0, end).join('\n'), 1) === -1;
 }
 
 /**
@@ -84,9 +83,7 @@ export function narrow(
   for (const [name, original] of Object.entries(report.files ?? {})) {
     const key = relativeName(name, cwd);
     if (!wanted.has(key)) continue;
-    const file = ignoresStatic
-      ? { ...original, mutants: original.mutants?.filter(kept) ?? [] }
-      : original;
+    const file = ignoresStatic ? { ...original, mutants: original.mutants?.filter(kept) ?? [] } : original;
     const ranges = wanted.get(key);
     if (!ranges) {
       files[name] = file;

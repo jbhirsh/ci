@@ -31,15 +31,10 @@ const nameOf = (text: string) => /^name:\s*["']?(.+?)["']?\s*$/m.exec(text)?.[1]
 export function selftest(root: string): string[] {
   const s = settings(appConfig('visual-review', root));
   if (!s)
-    return [
-      'visual-review: no settings; the app uses no visual review yet.',
-      ...wired(root),
-      ...motionWired(root),
-    ];
+    return ['visual-review: no settings; the app uses no visual review yet.', ...wired(root), ...motionWired(root)];
   const workflows = path.join(root, '.github', 'workflows');
   const shots = path.join(workflows, s.workflow);
-  if (!existsSync(shots))
-    throw new Error(`visual-review.workflow: no .github/workflows/${s.workflow}`);
+  if (!existsSync(shots)) throw new Error(`visual-review.workflow: no .github/workflows/${s.workflow}`);
   const text = readFileSync(shots, 'utf8');
   if (!text.includes('jbhirsh/ci/visual-shots@')) {
     throw new Error(`${s.workflow} doesn't upload its shots (jbhirsh/ci/visual-shots)`);
@@ -51,8 +46,7 @@ export function selftest(root: string): string[] {
   }
   const name = nameOf(text) ?? s.workflow;
   const stub = path.join(workflows, 'visual-review.yml');
-  if (!existsSync(stub))
-    throw new Error('no .github/workflows/visual-review.yml calls visual review');
+  if (!existsSync(stub)) throw new Error('no .github/workflows/visual-review.yml calls visual review');
   const caller = readFileSync(stub, 'utf8');
   // The reusable workflow is the old caller (an app that hasn't moved yet); the
   // composite action is the one-job Screens Check caller (ci#230).
@@ -68,13 +62,10 @@ export function selftest(root: string): string[] {
       .split(',')
       .map((w) => w.trim().replace(/^["']|["']$/g, '')) ?? [];
   if (!listed.includes(name)) {
-    throw new Error(
-      `visual-review.yml's workflow_run doesn't list ${name}, the screenshot workflow`,
-    );
+    throw new Error(`visual-review.yml's workflow_run doesn't list ${name}, the screenshot workflow`);
   }
   const own = nameOf(caller);
-  if (own && listed.includes(own))
-    throw new Error('visual-review.yml lists itself among its triggers');
+  if (own && listed.includes(own)) throw new Error('visual-review.yml lists itself among its triggers');
   return [
     `visual-review: ${s.workflow} (${s.job}) takes the shots of ${s.folders.join(', ')}; visual-review.yml wakes on ${listed.join(', ')}.`,
     ...wired(root),

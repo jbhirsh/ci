@@ -52,9 +52,7 @@ describe('readManifest: what each field must be', () => {
     refused({ mainSteps: 'x' }, '"name" and a "url"');
     refused({ main: '' }, '"main" is the address of the app as main has it, in state "a"');
     refused({ main: 3 }, '"main" is the address');
-    expect(
-      readManifest(manifest([{ ...ok, steps: [], mockSteps: [], mainSteps: [] }])).states,
-    ).toHaveLength(1);
+    expect(readManifest(manifest([{ ...ok, steps: [], mockSteps: [], mainSteps: [] }])).states).toHaveLength(1);
   });
 
   it('refuses a feature list with any selector that is empty, and a main feature too', () => {
@@ -167,9 +165,7 @@ describe('runStates', () => {
     expect(log.mock.calls.some((c) => String(c[0]).includes('across screens'))).toBe(false);
     log.mockClear();
     expect(await runStates(m, [], grabWidths({ a: 100, b: 100, c: 160 }))).toBe(1);
-    const across = log.mock.calls
-      .map((c) => String(c[0]))
-      .filter((t) => t.startsWith('across screens, '));
+    const across = log.mock.calls.map((c) => String(c[0])).filter((t) => t.startsWith('across screens, '));
     expect(across).toHaveLength(1);
     expect(across[0]).toMatch(/^across screens, c\n/);
     expect(across[0]).toContain('wider');
@@ -186,9 +182,10 @@ describe('runStates', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     const base = grabWidths({ a: 100, b: 100, c: 160 });
     const marked = (async (url: string, ...rest: unknown[]) => {
-      const got = await (
-        base as unknown as (u: string, ...r: unknown[]) => Promise<{ screen: { items: object[] } }>
-      )(url, ...rest);
+      const got = await (base as unknown as (u: string, ...r: unknown[]) => Promise<{ screen: { items: object[] } }>)(
+        url,
+        ...rest,
+      );
       got.screen.items = got.screen.items.map((i) => ({
         ...i,
         ok: [{ rule: 'alike', reason: 'this one is wider on purpose' }],

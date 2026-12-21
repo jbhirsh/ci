@@ -1,19 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import {
-  DETAIL_LENGTH,
-  MESSAGE_LENGTH,
-  escapeXml,
-  parseJunit,
-  settleReruns,
-  unescapeXml,
-} from './junit.ts';
+import { DETAIL_LENGTH, MESSAGE_LENGTH, escapeXml, parseJunit, settleReruns, unescapeXml } from './junit.ts';
 import type { TestCase } from './junit.ts';
 
 describe('unescapeXml and escapeXml', () => {
   it('replaces named and numeric entities, and leaves unknown ones', () => {
-    expect(unescapeXml('a &amp; b &lt;c&gt; &quot;d&quot; &apos;e&apos;')).toBe(
-      `a & b <c> "d" 'e'`,
-    );
+    expect(unescapeXml('a &amp; b &lt;c&gt; &quot;d&quot; &apos;e&apos;')).toBe(`a & b <c> "d" 'e'`);
     expect(unescapeXml('&#233;&#xE9;&#XE9;')).toBe('ééé');
     expect(unescapeXml('&nbsp; &#x110000; &#99999999;')).toBe('&nbsp; &#x110000; &#99999999;');
   });
@@ -115,9 +106,7 @@ describe('parseJunit', () => {
     expect(repeats.detail).toBe('AssertionError: expected 1 to be 2\n ❯ a.test.ts:3:9');
     expect(adds.detail).toBe('boom\nstack line');
     expect(long.detail).toHaveLength(DETAIL_LENGTH);
-    const [own] = parseJunit(
-      '<testcase name="d"><failure message="x">x\n at y</failure></testcase>',
-    );
+    const [own] = parseJunit('<testcase name="d"><failure message="x">x\n at y</failure></testcase>');
     expect(own.detail).toBe('x\n at y');
     const [attrOnly] = parseJunit('<testcase name="e"><failure message="only this"/></testcase>');
     expect(attrOnly.detail).toBe('only this');
@@ -184,9 +173,7 @@ Received: 0
 </testsuites>`;
 
   it("reads Playwright's retries: a pass with flaky tries passed on re-run, the first try's message", () => {
-    expect(
-      parseJunit(retried, 'pw.xml').map((c) => [c.name, c.seconds, c.result, c.message, c.detail]),
-    ).toEqual([
+    expect(parseJunit(retried, 'pw.xml').map((c) => [c.name, c.seconds, c.result, c.message, c.detail])).toEqual([
       [
         'a.spec.mjs › flaky',
         0.01,
@@ -248,9 +235,9 @@ Received: 0
 
   it('names a case by its classname or file when it has no name, and zeroes a bad time', () => {
     expect(
-      parseJunit(
-        '<testcase classname="pkg/Only class" time="abc"/><testcase file="f.yaml" time="-3"/><testcase/>',
-      ).map((c) => [c.name, c.seconds]),
+      parseJunit('<testcase classname="pkg/Only class" time="abc"/><testcase file="f.yaml" time="-3"/><testcase/>').map(
+        (c) => [c.name, c.seconds],
+      ),
     ).toEqual([
       ['pkg/Only class', 0],
       ['f.yaml', 0],
@@ -311,9 +298,7 @@ describe('parseJunit, on what is trimmed, cut and told apart', () => {
   });
 
   it('trims the end of a failure’s first line', () => {
-    expect(one('<testcase name="a"><failure message="boom   \r\nmore"/></testcase>').message).toBe(
-      'boom',
-    );
+    expect(one('<testcase name="a"><failure message="boom   \r\nmore"/></testcase>').message).toBe('boom');
   });
 
   it('cuts a first line only past its length', () => {
@@ -333,9 +318,7 @@ describe('parseJunit, on what is trimmed, cut and told apart', () => {
   });
 
   it('keeps a line that merely mentions a frame in node_modules', () => {
-    const body = ['see at node_modules/x for why', '  at f (node_modules/y/z.js:1:1)', 'end'].join(
-      '\n',
-    );
+    const body = ['see at node_modules/x for why', '  at f (node_modules/y/z.js:1:1)', 'end'].join('\n');
     expect(one(`<testcase name="a"><failure>${body}</failure></testcase>`).detail).toBe(
       'see at node_modules/x for why\nend',
     );
@@ -350,8 +333,7 @@ describe('parseJunit, on what is trimmed, cut and told apart', () => {
   });
 
   it('reads an unfinished CDATA section as text up to the end, so what is in it is no element', () => {
-    const xml =
-      '<testcase name="a"/><testcase name="b"><system-out><![CDATA[ <failure message="boom"/></testcase>';
+    const xml = '<testcase name="a"/><testcase name="b"><system-out><![CDATA[ <failure message="boom"/></testcase>';
     expect(parseJunit(xml).map((c) => c.name)).toEqual(['a']);
   });
 
@@ -365,13 +347,11 @@ describe('parseJunit, on what is trimmed, cut and told apart', () => {
 
   it('weighs a message and a text the same trimmed or not', () => {
     // The text repeats the attribute, so it stands alone.
-    expect(
-      one('<testcase name="a"><failure message=" boom ">boom\nmore</failure></testcase>').detail,
-    ).toBe('boom\nmore');
+    expect(one('<testcase name="a"><failure message=" boom ">boom\nmore</failure></testcase>').detail).toBe(
+      'boom\nmore',
+    );
     // A text of white space is no text: the attribute stands.
-    expect(
-      one('<testcase name="a"><failure message="boom">  \n </failure></testcase>').detail,
-    ).toBe('boom');
+    expect(one('<testcase name="a"><failure message="boom">  \n </failure></testcase>').detail).toBe('boom');
     const flaky = (inner: string) =>
       one(`<testcase name="a"><flakyFailure message=" boom ">${inner}</flakyFailure></testcase>`);
     expect(flaky('<stackTrace>boom\nmore</stackTrace>').detail).toBe('boom\nmore');
@@ -400,9 +380,7 @@ describe('settleReruns, on cases that did not fail', () => {
       source: '',
     });
     expect(
-      settleReruns([tc('passed', 'a.xml'), tc('passed', 'b.xml'), tc('skipped', 'c.xml')]).map(
-        (c) => c.result,
-      ),
+      settleReruns([tc('passed', 'a.xml'), tc('passed', 'b.xml'), tc('skipped', 'c.xml')]).map((c) => c.result),
     ).toEqual(['passed', 'passed', 'skipped']);
   });
 });

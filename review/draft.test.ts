@@ -35,9 +35,7 @@ describe('skipFromEnv', () => {
     expect(skipFromEnv({ EVENT_ACTION: 'synchronize' })).toBe(false);
   });
   it('reads the label of a labeled event', () => {
-    expect(skipFromEnv({ EVENT_ACTION: 'labeled', DRAFT: 'true', LABEL: 'claude-review' })).toBe(
-      false,
-    );
+    expect(skipFromEnv({ EVENT_ACTION: 'labeled', DRAFT: 'true', LABEL: 'claude-review' })).toBe(false);
     expect(skipFromEnv({ EVENT_ACTION: 'labeled', DRAFT: 'false', LABEL: 'bug' })).toBe(true);
     expect(skipFromEnv({ EVENT_ACTION: 'labeled' })).toBe(true);
   });

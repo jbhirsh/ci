@@ -158,15 +158,7 @@ describe('build', () => {
         settings: { mode: undefined, env: { GIF_TEST_ENV: 'set' }, unsetEnv: ['GIF_TEST_GONE'] },
       });
       const built = JSON.parse(readFileSync(path.join(outDir, 'built.json'), 'utf8'));
-      expect(built.args).toEqual([
-        '--mode',
-        'test',
-        '--outDir',
-        outDir,
-        '--emptyOutDir',
-        '--logLevel',
-        'error',
-      ]);
+      expect(built.args).toEqual(['--mode', 'test', '--outDir', outDir, '--emptyOutDir', '--logLevel', 'error']);
       expect(built).toMatchObject({ env: 'set', gone: null });
       expect(log).toHaveBeenCalledWith('pr-gif: building this working tree');
       build({
@@ -201,8 +193,7 @@ describe('freePort', () => {
 });
 
 describe('namesPort', () => {
-  const line =
-    '  \x1b[32m➜\x1b[39m  \x1b[1mLocal\x1b[22m:   \x1b[36mhttp://127.0.0.1:\x1b[1m4173\x1b[22m/\x1b[39m\n';
+  const line = '  \x1b[32m➜\x1b[39m  \x1b[1mLocal\x1b[22m:   \x1b[36mhttp://127.0.0.1:\x1b[1m4173\x1b[22m/\x1b[39m\n';
 
   it("finds Vite's line for the port, through its colour codes and whatever host it names", () => {
     expect(namesPort(line, 4173)).toBe(true);
@@ -289,9 +280,7 @@ describe('serve and stopServers', () => {
     const servers: ChildProcess[] = [];
     process.env.GIF_FAKE_PREVIEW = 'empty';
     try {
-      expect(await serve({ root, outDir: 'dist', host: '127.0.0.1', servers })).toMatch(
-        /^http:\/\/127\.0\.0\.1:\d+$/,
-      );
+      expect(await serve({ root, outDir: 'dist', host: '127.0.0.1', servers })).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
     } finally {
       await stopServers(servers);
     }
@@ -503,9 +492,7 @@ writeFileSync(outDir + '/index.html', JSON.stringify({ outDir, rest, cwd: proces
 
       const before = path.join(temp(), 'dist-before');
       build({ root, cwd: base, outDir: before, mode: undefined, settings, page: 'tools/page.mjs' });
-      expect(JSON.parse(readFileSync(path.join(before, 'index.html'), 'utf8')).cwd).toBe(
-        realpathSync(base),
-      );
+      expect(JSON.parse(readFileSync(path.join(before, 'index.html'), 'utf8')).cwd).toBe(realpathSync(base));
       expect(log).toHaveBeenLastCalledWith('pr-gif: building the base with tools/page.mjs');
     } finally {
       log.mockRestore();
@@ -519,18 +506,18 @@ writeFileSync(outDir + '/index.html', JSON.stringify({ outDir, rest, cwd: proces
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     try {
       const outDir = path.join(temp(), 'dist-before');
-      expect(() =>
-        build({ root, cwd: temp(), outDir, mode: undefined, settings, page: 'page.mjs' }),
-      ).toThrow('no page.mjs in the base');
+      expect(() => build({ root, cwd: temp(), outDir, mode: undefined, settings, page: 'page.mjs' })).toThrow(
+        'no page.mjs in the base',
+      );
       expect(existsSync(outDir)).toBe(false);
       mkdirSync(path.join(root, 'folder.mjs'));
-      expect(() =>
-        build({ root, cwd: root, outDir, mode: undefined, settings, page: 'folder.mjs' }),
-      ).toThrow('no folder.mjs in this working tree');
+      expect(() => build({ root, cwd: root, outDir, mode: undefined, settings, page: 'folder.mjs' })).toThrow(
+        'no folder.mjs in this working tree',
+      );
       process.env.GIF_TEST_FAIL = '1';
-      expect(() =>
-        build({ root, cwd: root, outDir, mode: undefined, settings, page: 'page.mjs' }),
-      ).toThrow(/Command failed/);
+      expect(() => build({ root, cwd: root, outDir, mode: undefined, settings, page: 'page.mjs' })).toThrow(
+        /Command failed/,
+      );
     } finally {
       log.mockRestore();
       delete process.env.GIF_TEST_FAIL;
@@ -540,10 +527,7 @@ writeFileSync(outDir + '/index.html', JSON.stringify({ outDir, rest, cwd: proces
   it('ignores what a builder prints, however much', () => {
     const root = temp();
     // More than execFileSync would hold for it (1 MB), were it kept.
-    writeFileSync(
-      path.join(root, 'page.mjs'),
-      `process.stdout.write('x'.repeat(2 * 1024 * 1024));\n${BUILDER}`,
-    );
+    writeFileSync(path.join(root, 'page.mjs'), `process.stdout.write('x'.repeat(2 * 1024 * 1024));\n${BUILDER}`);
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     try {
       const outDir = path.join(temp(), 'dist');

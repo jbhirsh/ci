@@ -4,14 +4,7 @@ import { existsSync } from 'node:fs';
 import { webkit } from 'playwright';
 import type { Browser, Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
-  contrast,
-  describeProblems,
-  indicator,
-  keyboardProblems,
-  RING_MIN,
-  tooFaint,
-} from './keys-check.ts';
+import { contrast, describeProblems, indicator, keyboardProblems, RING_MIN, tooFaint } from './keys-check.ts';
 import type { Layer, Look } from './keys-check.ts';
 
 const hasBrowser = (() => {
@@ -22,8 +15,7 @@ const hasBrowser = (() => {
   }
 })();
 
-const RING =
-  'button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #0040c0;outline-offset:2px}';
+const RING = 'button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #0040c0;outline-offset:2px}';
 const shell = (body: string, css = RING) =>
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>t</title><style>body{margin:0;background:#fff;color:#000;font:16px system-ui}${css}</style></head><body><main><h1>Games</h1>${body}</main></body></html>`;
 
@@ -43,9 +35,7 @@ describe.skipIf(!hasBrowser)('keyboardProblems, in a real browser', () => {
   };
 
   it('passes a page whose controls are all reached and show where focus is', async () => {
-    expect(
-      await walk(shell('<button>Save</button><a href="#x">Rules</a><input aria-label="Name">')),
-    ).toEqual([]);
+    expect(await walk(shell('<button>Save</button><a href="#x">Rules</a><input aria-label="Name">'))).toEqual([]);
   });
 
   it('passes a page with nothing to tab to', async () => {
@@ -54,15 +44,11 @@ describe.skipIf(!hasBrowser)('keyboardProblems, in a real browser', () => {
 
   it('finds a control that shows no sign of focus (2.4.7)', async () => {
     const found = await walk(shell('<button>Save</button>', 'button:focus{outline:none}'));
-    expect(found).toEqual([
-      { criterion: '2.4.7', what: 'shows no sign of focus', where: 'button "Save"' },
-    ]);
+    expect(found).toEqual([{ criterion: '2.4.7', what: 'shows no sign of focus', where: 'button "Save"' }]);
   });
 
   it('finds a focus ring too faint against its background (1.4.11)', async () => {
-    const found = await walk(
-      shell('<button>Save</button>', 'button:focus-visible{outline:3px solid #e0e0e0}'),
-    );
+    const found = await walk(shell('<button>Save</button>', 'button:focus-visible{outline:3px solid #e0e0e0}'));
     expect(found).toHaveLength(1);
     expect(found[0]).toMatchObject({ criterion: '1.4.11', where: 'button "Save"' });
     expect(found[0].what).toMatch(/sign of focus is 1\.\d to 1 .*needs 3 to 1/);
@@ -99,8 +85,7 @@ describe.skipIf(!hasBrowser)('keyboardProblems, in a real browser', () => {
   });
 
   it('reads a ring written in oklch as the colour it is', async () => {
-    const ring = (c: string) =>
-      shell('<button>Save</button>', `button:focus-visible{outline:3px solid ${c}}`);
+    const ring = (c: string) => shell('<button>Save</button>', `button:focus-visible{outline:3px solid ${c}}`);
     expect(await walk(ring('oklch(0.4 0.2 260)'))).toEqual([]);
     expect((await walk(ring('oklch(0.95 0 0)')))[0]).toMatchObject({ criterion: '1.4.11' });
   });
@@ -116,9 +101,7 @@ describe.skipIf(!hasBrowser)('keyboardProblems, in a real browser', () => {
   });
 
   it('starts at the top however the page was used before: a control above the last click is reached', async () => {
-    await page.setContent(
-      shell('<a href="#a">Top</a><button id="m">Middle</button><button>End</button>'),
-    );
+    await page.setContent(shell('<a href="#a">Top</a><button id="m">Middle</button><button>End</button>'));
     await page.click('#m');
     expect(await keyboardProblems(page as never)).toEqual([]);
   });
@@ -138,9 +121,7 @@ describe.skipIf(!hasBrowser)('keyboardProblems, in a real browser', () => {
   });
 
   it('walks through the parts of a date field, which Tab visits one by one', async () => {
-    expect(
-      await walk(shell('<input type="date" aria-label="Arrives"><button>After</button>')),
-    ).toEqual([]);
+    expect(await walk(shell('<input type="date" aria-label="Arrives"><button>After</button>'))).toEqual([]);
   });
 
   it('judges a control as focus moves on, not only the last one', async () => {
@@ -150,9 +131,7 @@ describe.skipIf(!hasBrowser)('keyboardProblems, in a real browser', () => {
         '.x:focus{outline:none}button{background:#fff;border:0}',
       ),
     );
-    expect(found).toEqual([
-      { criterion: '2.4.7', what: 'shows no sign of focus', where: 'button.x "One"' },
-    ]);
+    expect(found).toEqual([{ criterion: '2.4.7', what: 'shows no sign of focus', where: 'button.x "One"' }]);
   });
 
   it('lets a field hold Tab five times, as a date does, and finds a trap that holds it longer', async () => {
@@ -162,9 +141,7 @@ describe.skipIf(!hasBrowser)('keyboardProblems, in a real browser', () => {
       );
     expect(await walk(field(5))).toEqual([]);
     const found = await walk(field(6));
-    expect(found).toEqual([
-      { criterion: '2.1.1', what: 'is never reached by Tab', where: 'button "After"' },
-    ]);
+    expect(found).toEqual([{ criterion: '2.1.1', what: 'is never reached by Tab', where: 'button "After"' }]);
   });
 
   it('gives up on a field that never lets go after a handful of Tabs, and still judges it', async () => {
@@ -189,15 +166,11 @@ describe.skipIf(!hasBrowser)('keyboardProblems, in a real browser', () => {
 
   it('finds a control Tab never reaches: a div that acts as a button (2.1.1)', async () => {
     const found = await walk(shell('<button>Save</button><div role="button">Fake</div>'));
-    expect(found).toEqual([
-      { criterion: '2.1.1', what: 'is never reached by Tab', where: 'div "Fake"' },
-    ]);
+    expect(found).toEqual([{ criterion: '2.1.1', what: 'is never reached by Tab', where: 'div "Fake"' }]);
   });
 
   it('finds a trap: focus that cannot leave a field (2.1.2 / 2.1.1)', async () => {
-    const trap = shell(
-      '<input aria-label="Trap" onblur="setTimeout(() => this.focus(), 0)"><button>After</button>',
-    );
+    const trap = shell('<input aria-label="Trap" onblur="setTimeout(() => this.focus(), 0)"><button>After</button>');
     const found = await walk(trap);
     expect(found.some((p) => p.criterion === '2.1.1' && p.where.startsWith('button'))).toBe(true);
   });
@@ -237,12 +210,9 @@ describe.skipIf(!hasBrowser)('keyboardProblems, in a real browser', () => {
   });
 
   it('finds a modal that Escape does not close (2.1.2)', async () => {
-    const stuck =
-      '<div role="dialog" aria-modal="true" aria-label="Edit"><button>Done</button></div>';
+    const stuck = '<div role="dialog" aria-modal="true" aria-label="Edit"><button>Done</button></div>';
     const found = await walk(shell(stuck));
-    expect(found).toEqual([
-      { criterion: '2.1.2', what: 'does not close when Escape is pressed', where: 'div "Edit"' },
-    ]);
+    expect(found).toEqual([{ criterion: '2.1.2', what: 'does not close when Escape is pressed', where: 'div "Edit"' }]);
   });
 
   it('passes a modal Escape closes with focus handed to a control, and finds one that drops it', async () => {
@@ -270,8 +240,7 @@ describe.skipIf(!hasBrowser)('keyboardProblems, in a real browser', () => {
   });
 
   it('lets a confirmation that has to be answered (an alert dialog) stay open on Escape', async () => {
-    const alert =
-      '<div role="alertdialog" aria-modal="true" aria-label="Time\'s up"><button>Reset</button></div>';
+    const alert = '<div role="alertdialog" aria-modal="true" aria-label="Time\'s up"><button>Reset</button></div>';
     expect(await walk(shell(alert))).toEqual([]);
   });
 });
@@ -283,9 +252,7 @@ describe('describeProblems', () => {
         { criterion: '2.4.7', what: 'shows no sign of focus', where: 'button "Save"' },
         { criterion: '2.1.1', what: 'is never reached by Tab', where: 'div "Fake"' },
       ]),
-    ).toBe(
-      'WCAG 2.4.7: button "Save" shows no sign of focus\nWCAG 2.1.1: div "Fake" is never reached by Tab',
-    );
+    ).toBe('WCAG 2.4.7: button "Save" shows no sign of focus\nWCAG 2.1.1: div "Fake" is never reached by Tab');
     expect(describeProblems([])).toBe('');
   });
 });
@@ -341,9 +308,7 @@ describe('indicator', () => {
   });
   it("takes the browser's own ring as a sign whatever else changes, and measures none of it", () => {
     const faint = { text: 'x', color: [250, 250, 250, 1] as [number, number, number, number] };
-    expect(indicator(look(layer({ outline: 'auto', shadows: [faint] })), look(layer()))).toBe(
-      'text',
-    );
+    expect(indicator(look(layer({ outline: 'auto', shadows: [faint] })), look(layer()))).toBe('text');
   });
   it('finds nothing when nothing changed, or a shadow that was there all along', () => {
     const ring = {
@@ -351,12 +316,8 @@ describe('indicator', () => {
       color: [0, 0, 0, 0.2] as [number, number, number, number],
     };
     expect(indicator(look(layer()), look(layer()))).toBeNull();
-    expect(
-      indicator(look(layer({ shadows: [ring] })), look(layer({ shadows: [ring] }))),
-    ).toBeNull();
-    expect(
-      indicator(look(layer({ underline: true })), look(layer({ underline: true }))),
-    ).toBeNull();
+    expect(indicator(look(layer({ shadows: [ring] })), look(layer({ shadows: [ring] })))).toBeNull();
+    expect(indicator(look(layer({ underline: true })), look(layer({ underline: true })))).toBeNull();
   });
   it('ignores a shadow that cannot be seen, and a border with no colour', () => {
     const clear = {
@@ -364,9 +325,7 @@ describe('indicator', () => {
       color: [0, 0, 0, 0] as [number, number, number, number],
     };
     expect(indicator(look(layer({ shadows: [clear] })), look(layer()))).toBeNull();
-    expect(
-      indicator(look(layer({ border: [9, 9, 9, 0] })), look(layer({ border: [0, 0, 0, 0] }))),
-    ).toBeNull();
+    expect(indicator(look(layer({ border: [9, 9, 9, 0] })), look(layer({ border: [0, 0, 0, 0] })))).toBeNull();
   });
   it('counts a shadow that is not among the ones the control had', () => {
     const had = {
@@ -377,22 +336,19 @@ describe('indicator', () => {
       text: '0 0 0 3px blue',
       color: [0, 64, 192, 1] as [number, number, number, number],
     };
-    expect(
-      indicator(look(layer({ shadows: [had, ring] })), look(layer({ shadows: [had] }))),
-    ).toMatchObject({ sign: [0, 64, 192, 1] });
-    expect(
-      indicator(look(layer({ shadows: [ring] })), look(layer({ shadows: [had] }))),
-    ).toMatchObject({ sign: [0, 64, 192, 1] });
+    expect(indicator(look(layer({ shadows: [had, ring] })), look(layer({ shadows: [had] })))).toMatchObject({
+      sign: [0, 64, 192, 1],
+    });
+    expect(indicator(look(layer({ shadows: [ring] })), look(layer({ shadows: [had] })))).toMatchObject({
+      sign: [0, 64, 192, 1],
+    });
   });
   it('takes the strongest of several signs, and one drawn by an element around the control', () => {
     const faint = {
       text: '0 0 0 3px pale',
       color: [230, 238, 250, 1] as [number, number, number, number],
     };
-    const found = indicator(
-      look(layer({ shadows: [faint] }), layer({ border: blue })),
-      look(layer(), layer()),
-    );
+    const found = indicator(look(layer({ shadows: [faint] }), layer({ border: blue })), look(layer(), layer()));
     expect(found).toMatchObject({ sign: blue });
   });
 });

@@ -35,9 +35,7 @@ const columns = fc
   .uniqueArray(fc.stringMatching(/^[A-Z][a-z]{0,6}$/), { minLength: 0, maxLength: 3 })
   .chain((labels) =>
     fc.tuple(
-      ...labels.map((label) =>
-        fc.array(pattern, { minLength: 1, maxLength: 3 }).map((file) => ({ label, file })),
-      ),
+      ...labels.map((label) => fc.array(pattern, { minLength: 1, maxLength: 3 }).map((file) => ({ label, file }))),
     ),
   );
 /** The name a pattern gives a state. */
@@ -66,9 +64,7 @@ describe('pairing, for any changed files', () => {
         fc.pre(cols.length > 0);
         const all = pairBaselines(changed, cols);
         const fewer = pairBaselines(changed, cols.slice(1));
-        const inFirst = all.rows.flatMap((r) =>
-          r.cells[cols[0].label] ? [r.cells[cols[0].label]] : [],
-        );
+        const inFirst = all.rows.flatMap((r) => (r.cells[cols[0].label] ? [r.cells[cols[0].label]] : []));
         // What stayed unpaired stays so; the first column's files go elsewhere.
         for (const c of all.unpaired) expect(fewer.unpaired).toContain(c);
         for (const c of fewer.unpaired) expect([...all.unpaired, ...inFirst]).toContain(c);

@@ -26,18 +26,7 @@ const run = {
 describe('prompt.md', () => {
   it('asks only for the values prompt.ts gives', () => {
     const text = readFileSync(path.join(import.meta.dirname, 'prompt.md'), 'utf8');
-    const given = [
-      'repo',
-      'name',
-      'base',
-      'repoDir',
-      'outDir',
-      'task',
-      'report',
-      'checks',
-      'access',
-      'recheck',
-    ];
+    const given = ['repo', 'name', 'base', 'repoDir', 'outDir', 'task', 'report', 'checks', 'access', 'recheck'];
     for (const name of placeholders(text)) expect(given).toContain(name);
   });
 });
@@ -98,9 +87,7 @@ describe('main', () => {
     const { root, report } = app();
     expect(() => main(env(root, report, { REPO: 'x' }), root)).toThrow('REPO must be');
     expect(() => main(env(root, report, { NAME: 'Bad Name' }), root)).toThrow('NAME must be');
-    expect(() => main(env(root, report, { TASK: '../x.md' }), root)).toThrow(
-      'TASK must be a file in the app',
-    );
+    expect(() => main(env(root, report, { TASK: '../x.md' }), root)).toThrow('TASK must be a file in the app');
     expect(() => main(env(root, report, { OUT_DIR: '' }), root)).toThrow('OUT_DIR is not set');
     expect(() => main(env(root, report, { MAX_SEARCHES: '0' }), root)).toThrow('MAX_SEARCHES');
     expect(() => main(env(root, report, { TASK_FROM: 'ci', TASK: '../x.md' }), root)).toThrow(
@@ -109,10 +96,7 @@ describe('main', () => {
   });
   it("reads a task from this repo's tree with TASK_FROM=ci", () => {
     const { root, report } = app();
-    const prompt = main(
-      env(root, report, { TASK_FROM: 'ci', TASK: 'autofix/scheduled/prompt.md', WEB: 'true' }),
-      root,
-    );
+    const prompt = main(env(root, report, { TASK_FROM: 'ci', TASK: 'autofix/scheduled/prompt.md', WEB: 'true' }), root);
     expect(prompt).toContain('## 1. Find the cause');
     expect(prompt).toContain('at most 5 searches');
   });

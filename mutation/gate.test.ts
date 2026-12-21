@@ -97,9 +97,7 @@ describe('judge', () => {
     const scope = parseScope(['src/utils/b.ts', 'src/utils/typesOnly.ts:1-3'], CWD);
     const { pass, lines } = judge(report, scope, 50, CWD);
     expect(pass).toBe(true);
-    expect(lines).toContain(
-      '  [none] nothing scorable in its changed lines — src/utils/typesOnly.ts',
-    );
+    expect(lines).toContain('  [none] nothing scorable in its changed lines — src/utils/typesOnly.ts');
     expect(lines.at(-1)).toBe('All 1 scored file(s) >= 50% mutation score.');
   });
 });
@@ -111,10 +109,7 @@ describe('main', () => {
     writeFileSync(path.join(root, '.github', 'ci.json'), JSON.stringify(ci));
     if (mutation !== undefined) {
       mkdirSync(path.join(root, 'reports', 'mutation'), { recursive: true });
-      writeFileSync(
-        path.join(root, 'reports', 'mutation', 'mutation.json'),
-        JSON.stringify(mutation),
-      );
+      writeFileSync(path.join(root, 'reports', 'mutation', 'mutation.json'), JSON.stringify(mutation));
     }
     return root;
   }
@@ -146,15 +141,9 @@ describe('main', () => {
 
   it('reads another report when given one', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
-    vi.stubEnv(
-      'GITHUB_STEP_SUMMARY',
-      path.join(mkdtempSync(path.join(tmpdir(), 'gate-sum-')), 'sum'),
-    );
+    vi.stubEnv('GITHUB_STEP_SUMMARY', path.join(mkdtempSync(path.join(tmpdir(), 'gate-sum-')), 'sum'));
     const root = app({ mutation: { perFileThreshold: 50 } });
-    writeFileSync(
-      path.join(root, 'merged.json'),
-      JSON.stringify({ files: { 'a.ts': { mutants: [at(1, 1)] } } }),
-    );
+    writeFileSync(path.join(root, 'merged.json'), JSON.stringify({ files: { 'a.ts': { mutants: [at(1, 1)] } } }));
     expect(main(['merged.json'], root, {})).toBe(0);
     vi.unstubAllEnvs();
   });

@@ -43,19 +43,14 @@ export function shorten(s: string): string {
   }
   return (out || s.split(/\s+/)[0]).replace(/[,:;\s]+$/, '');
 }
-const finish = (s: string) =>
-  shorten(tidy(s).replace(/^([^\s:]+(?: [^\s:]+)?) Any$/, '$1: Any')) || s;
+const finish = (s: string) => shorten(tidy(s).replace(/^([^\s:]+(?: [^\s:]+)?) Any$/, '$1: Any')) || s;
 const quoted = (s: string) => /^"[\s\S]*"$/.test(s);
 /** a label that holds words or a number, not only a glyph ("›", "▲") */
 const hasWords = (s: string) => (s.match(/[\p{L}\p{N}]/gu)?.length ?? 0) >= 2;
-const line = (a: Box, b: Box) =>
-  Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) >= 0.5 * Math.min(a.h, b.h);
+const line = (a: Box, b: Box) => Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) >= 0.5 * Math.min(a.h, b.h);
 const across = (a: Box, b: Box) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
 const inside = (a: Box, b: Box) =>
-  a.x >= b.x - 0.5 &&
-  a.y >= b.y - 0.5 &&
-  a.x + a.w <= b.x + b.w + 0.5 &&
-  a.y + a.h <= b.y + b.h + 0.5;
+  a.x >= b.x - 0.5 && a.y >= b.y - 0.5 && a.x + a.w <= b.x + b.w + 0.5 && a.y + a.h <= b.y + b.h + 0.5;
 
 /** How far above a piece its heading may stand (a table's header is some rows above its cells). */
 const HEADING_GAP = 300;
@@ -80,8 +75,7 @@ export function namerOf(build: Screen, mock?: Screen): Namer {
   const controlsIn = (it: Item, side: Side): Item[] => {
     const s = screens[side] as Screen;
     return s.items.filter((o) => {
-      if (o === it || o.kind !== 'control' || !quoted(o.label) || !inside(o.box, it.box))
-        return false;
+      if (o === it || o.kind !== 'control' || !quoted(o.label) || !inside(o.box, it.box)) return false;
       const seen = new Set<string>();
       for (
         let up = o.container ? byId[side].get(o.container) : undefined;
@@ -108,23 +102,17 @@ export function namerOf(build: Screen, mock?: Screen): Namer {
     const each = controlsIn(it, side).map((k) => partsOf(k, s)[0] ?? tidy(unquote(k.label)));
     const list = each.filter((t, i) => t && each.indexOf(t) === i);
     if (list.length >= 2)
-      return list.length > 4
-        ? `${list.slice(0, 2).join(', ')} and ${list.length - 2} others`
-        : list.join(', ');
+      return list.length > 4 ? `${list.slice(0, 2).join(', ')} and ${list.length - 2} others` : list.join(', ');
     const parts = partsOf(it, s);
     const flat = (x: string) => tidy(x).replace(/\s/g, '');
     if (parts.join('').replace(/\s/g, '') !== flat(text)) {
       // the label is the pieces run together: put a space between a lowercase letter and a capital or a number
-      const split = tidy(
-        text.replace(/([a-z])([A-Z0-9])/g, '$1 $2').replace(/(\d)([A-Za-z])/g, '$1 $2'),
-      );
+      const split = tidy(text.replace(/([a-z])([A-Z0-9])/g, '$1 $2').replace(/(\d)([A-Za-z])/g, '$1 $2'));
       const lv = /(.+?) (Any|\d[\d–\-.,]*)$/.exec(split);
       return lv ? `${lv[1]}: ${lv[2]}` : split;
     }
     if (parts.length === 2 && valueLike(parts[1])) return `${parts[0]}: ${parts[1]}`;
-    return parts.length > 4
-      ? `${parts.slice(0, 2).join(', ')} and ${parts.length - 2} others`
-      : parts.join(' ');
+    return parts.length > 4 ? `${parts.slice(0, 2).join(', ')} and ${parts.length - 2} others` : parts.join(' ');
   };
   /** A bare value ("4", "Any") takes its label from the control that holds it ("Players: 4"). */
   const owner = (it: Item, s: Screen, side: Side): string | undefined => {
@@ -183,8 +171,7 @@ export function namerOf(build: Screen, mock?: Screen): Namer {
       // a heading is set apart from what it heads: bold, or in capitals, or larger; words inside a control are its own
       const text = unquote(o.label);
       const up = text === text.toUpperCase() && /\p{L}/u.test(text);
-      const apart =
-        (o.font?.weight ?? 400) >= 600 || up || (o.font?.size ?? 0) >= (it.font?.size ?? 99) * 1.15;
+      const apart = (o.font?.weight ?? 400) >= 600 || up || (o.font?.size ?? 0) >= (it.font?.size ?? 99) * 1.15;
       const held = o.container ? byId[side].get(o.container) : undefined;
       const alike =
         it.font &&
@@ -216,11 +203,7 @@ export function namerOf(build: Screen, mock?: Screen): Namer {
   const where = (it: Item, side: Side): string => {
     const s = screens[side] as Screen;
     const y = (it.box.y + it.box.h / 2) / Math.max(1, s.height);
-    return y < 0.34
-      ? 'Top of the screen'
-      : y < 0.67
-        ? 'Middle of the screen'
-        : 'Bottom of the screen';
+    return y < 0.34 ? 'Top of the screen' : y < 0.67 ? 'Middle of the screen' : 'Bottom of the screen';
   };
 
   const find = (id: string, side: Side): Item | undefined => byId[side].get(id);
@@ -245,25 +228,15 @@ export function namerOf(build: Screen, mock?: Screen): Namer {
       const chip = (c: Item, name: string) => {
         const alike = (o: Item) =>
           o.kind === c.kind && Math.abs(o.box.w - c.box.w) <= 3 && Math.abs(o.box.h - c.box.h) <= 3;
-        const mates = c.group
-          ? s.items.filter((o) => o.group === c.group).length
-          : s.items.filter(alike).length;
+        const mates = c.group ? s.items.filter((o) => o.group === c.group).length : s.items.filter(alike).length;
         // a box has no font of its own: its words stand for it when the heading is looked for
-        const words = s.items.find(
-          (o) => o.kind === 'text' && quoted(o.label) && inside(o.box, c.box),
-        );
-        const h =
-          mates >= 3 ? (heading(c, side) ?? (words ? heading(words, side) : undefined)) : undefined;
+        const words = s.items.find((o) => o.kind === 'text' && quoted(o.label) && inside(o.box, c.box));
+        const h = mates >= 3 ? (heading(c, side) ?? (words ? heading(words, side) : undefined)) : undefined;
         return h && h !== name ? `${h}: ${name}` : name;
       };
       if (a) return chip(a.up, a.name);
-      if (quoted(it.label) && (it.kind === 'control' || it.kind === 'box'))
-        return chip(it, finish(nameOf(it, s)));
-      return (
-        (it.component ? it.component.join(' › ') : undefined) ??
-        heading(it, side) ??
-        where(it, side)
-      );
+      if (quoted(it.label) && (it.kind === 'control' || it.kind === 'box')) return chip(it, finish(nameOf(it, s)));
+      return (it.component ? it.component.join(' › ') : undefined) ?? heading(it, side) ?? where(it, side);
     },
     marked: !!(mock?.tops || build.tops),
     outside(id, side) {

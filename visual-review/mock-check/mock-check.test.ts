@@ -61,26 +61,21 @@ describe('failures', () => {
 
   it('fails the 608 against 837 case, even with a deviation that says why', () => {
     const tall = align(img(20, 608), img(20, 837), PIXELS);
-    const out = failures(tall, [
-      box('everything', 0, 608, 'deviation'),
-      box('rest', 608, 229, 'deviation'),
-    ]);
+    const out = failures(tall, [box('everything', 0, 608, 'deviation'), box('rest', 608, 229, 'deviation')]);
     expect(out[0]).toMatch(/mock 608px, build 837px \(229px apart/);
   });
 
   it('lets a gap of exactly the most pass the height rule', () => {
     const near = align(img(20, 100), img(20, 100 + MAX_GAP), PIXELS);
-    expect(failures(near, [box('all', 0, 100 + MAX_GAP, 'deviation')]).join()).not.toMatch(
-      /height/,
-    );
+    expect(failures(near, [box('all', 0, 100 + MAX_GAP, 'deviation')]).join()).not.toMatch(/height/);
   });
 
   it('fails an empty checklist, a box off the screen and a deviation with no reason', () => {
     expect(failures(same, [])[0]).toMatch(/checklist is empty/);
     expect(failures(same, [box('x', 90, 40)]).join()).toMatch(/outside the 100px screen/);
-    expect(
-      failures(same, [{ name: 'x', y: 0, h: 10, status: 'extra', reason: ' ' }]).join(),
-    ).toMatch(/extra with no reason/);
+    expect(failures(same, [{ name: 'x', y: 0, h: 10, status: 'extra', reason: ' ' }]).join()).toMatch(
+      /extra with no reason/,
+    );
   });
 
   it('fails a control that moved: marked match, but its own box differs', () => {
@@ -91,9 +86,7 @@ describe('failures', () => {
 
   it('fails a band that differs where no element is listed', () => {
     const moved = align(img(20, 200), img(20, 200, 20 * BAND * 2), PIXELS);
-    expect(failures(moved, [box('list', 150, 50)]).join()).toMatch(
-      /unexplained difference at y 0-48/,
-    );
+    expect(failures(moved, [box('list', 150, 50)]).join()).toMatch(/unexplained difference at y 0-48/);
   });
 
   it("doesn't let a 1px box explain the rest of its band", () => {
@@ -120,12 +113,8 @@ describe('crossCheck', () => {
 
   it('names an element only one list has', () => {
     const out = crossCheck([box('a', 0, 40)], [box('a', 0, 40), box('old form', 100, 80)]);
-    expect(out).toEqual([
-      `the reviewer lists "old form" at y 100-180, which the author's checklist lacks`,
-    ]);
-    expect(crossCheck([box('a', 0, 40), box('b', 50, 20)], [box('a', 0, 40)])[0]).toMatch(
-      /author lists "b"/,
-    );
+    expect(out).toEqual([`the reviewer lists "old form" at y 100-180, which the author's checklist lacks`]);
+    expect(crossCheck([box('a', 0, 40), box('b', 50, 20)], [box('a', 0, 40)])[0]).toMatch(/author lists "b"/);
   });
 });
 
@@ -236,32 +225,16 @@ describe('run', () => {
   it("ignores a result file's own severity: only a mark in the measured screens is an exception", () => {
     const tampered = {
       ...lintResult('fix'),
-      findings: [
-        { rule: 'centred', severity: 'deliberate', item: 'icon', title: 't', measured: 'm' },
-      ],
+      findings: [{ rule: 'centred', severity: 'deliberate', item: 'icon', title: 't', measured: 'm' }],
     };
     const { file, out } = setup(100, 100, [box('all', 0, 100)], undefined, tampered);
     expect(run(file, out, PIXELS).ok).toBe(false);
   });
 
   it('fails a lint run for another state, or one that never had a mock', () => {
-    const wrong = setup(
-      100,
-      100,
-      [box('all', 0, 100)],
-      undefined,
-      lintResult('none', { name: 'empty' }),
-    );
-    expect(report(run(wrong.file, wrong.out, PIXELS))).toMatch(
-      /lint result is for "empty", not "normal"/,
-    );
-    const noMock = setup(
-      100,
-      100,
-      [box('all', 0, 100)],
-      undefined,
-      lintResult('none', { mock: undefined }),
-    );
+    const wrong = setup(100, 100, [box('all', 0, 100)], undefined, lintResult('none', { name: 'empty' }));
+    expect(report(run(wrong.file, wrong.out, PIXELS))).toMatch(/lint result is for "empty", not "normal"/);
+    const noMock = setup(100, 100, [box('all', 0, 100)], undefined, lintResult('none', { mock: undefined }));
     expect(report(run(noMock.file, noMock.out, PIXELS))).toMatch(/ran without --mock/);
   });
 
@@ -287,10 +260,7 @@ describe('run', () => {
   });
 
   it('fails a state of the plan that has no pair, and prints deviations in full', () => {
-    const { file, out, spec } = setup(100, 100, [
-      box('all', 0, 100),
-      box('extra form', 0, 5, 'extra'),
-    ]);
+    const { file, out, spec } = setup(100, 100, [box('all', 0, 100), box('extra form', 0, 5, 'extra')]);
     rewrite(file, { ...spec, states: ['normal', 'empty'] });
     const text = report(run(file, out, PIXELS));
     expect(text).toMatch(/FAIL empty: no mock-and-build pair/);
@@ -300,18 +270,10 @@ describe('run', () => {
   it("holds the reviewer's list to the author's, and labels the reviewer's own failures", () => {
     const { dir, file, out } = setup(100, 100, [box('top', 0, 50)], [box('heading', 0, 50)]);
     expect(run(file, out, PIXELS).ok).toBe(true);
-    writeFileSync(
-      path.join(dir, 'r.json'),
-      JSON.stringify([box('heading', 0, 50), box('old form', 60, 40)]),
-    );
+    writeFileSync(path.join(dir, 'r.json'), JSON.stringify([box('heading', 0, 50), box('old form', 60, 40)]));
     expect(report(run(file, out, PIXELS))).toMatch(/reviewer lists "old form"/);
-    writeFileSync(
-      path.join(dir, 'r.json'),
-      JSON.stringify([{ name: 'x', y: 0, h: 5, status: 'extra' }]),
-    );
-    expect(report(run(file, out, PIXELS))).toMatch(
-      /reviewer's checklist: "x" is a extra with no reason/,
-    );
+    writeFileSync(path.join(dir, 'r.json'), JSON.stringify([{ name: 'x', y: 0, h: 5, status: 'extra' }]));
+    expect(report(run(file, out, PIXELS))).toMatch(/reviewer's checklist: "x" is a extra with no reason/);
   });
 
   it('refuses a file with no states, no pairs, a bad or repeated state, or a state not in the plan', () => {
@@ -324,10 +286,7 @@ describe('run', () => {
     bad({ pairs: spec.pairs }, /"states" must list/);
     bad({ states: [], pairs: spec.pairs }, /"states" must list/);
     bad({ states: ['normal', 5], pairs: spec.pairs }, /"states" must list/);
-    bad(
-      { states: ['bad state!'], pairs: [{ ...pair, state: 'bad state!' }] },
-      /state "bad state!" is letters/,
-    );
+    bad({ states: ['bad state!'], pairs: [{ ...pair, state: 'bad state!' }] }, /state "bad state!" is letters/);
     bad({ states: ['ok!'], pairs: [{ ...pair, state: 'ok!' }] }, /state "ok!" is letters/);
     bad({ states: ['normal'], pairs: [] }, /at least one state/);
     bad({ states: ['../x'], pairs: [{ ...pair, state: '../x' }] }, /state "..\/x" is letters/);
@@ -353,10 +312,7 @@ describe('run', () => {
     writeFileSync(path.join(dir, 'b2.png'), testPng(20, 150));
     rewrite(file, {
       states: ['normal', 'second'],
-      pairs: [
-        spec.pairs[0],
-        { ...spec.pairs[0], state: 'second', mock: 'm2.png', build: 'b2.png' },
-      ],
+      pairs: [spec.pairs[0], { ...spec.pairs[0], state: 'second', mock: 'm2.png', build: 'b2.png' }],
     });
     writeFileSync(path.join(dir, 'l.json'), JSON.stringify(lintResult('none')));
     const result = run(file, out, PIXELS);
@@ -378,9 +334,7 @@ describe('run', () => {
       hashOf((x) => writeFileSync(path.join(x.dir, 'm.png'), testPng(20, 100, 1))),
       hashOf((x) => writeFileSync(path.join(x.dir, 'b.png'), testPng(20, 100, 1))),
       // the reviewer's checklist, written another way round
-      hashOf((x) =>
-        writeFileSync(path.join(x.dir, 'r.json'), JSON.stringify([box('all', 0, 100)], null, 1)),
-      ),
+      hashOf((x) => writeFileSync(path.join(x.dir, 'r.json'), JSON.stringify([box('all', 0, 100)], null, 1))),
       // the states of the plan, and the state's name
       hashOf((x) => {
         const s = { ...x.spec, states: ['normal', 'normal2'] };

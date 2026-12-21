@@ -27,14 +27,7 @@
 // code writes it.
 
 import { execFileSync } from 'node:child_process';
-import {
-  appendFileSync,
-  copyFileSync,
-  globSync,
-  mkdirSync,
-  mkdtempSync,
-  writeFileSync,
-} from 'node:fs';
+import { appendFileSync, copyFileSync, globSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { appConfig, appRoot } from '../lib/app.ts';
@@ -66,9 +59,10 @@ export type Manifest = {
  * code wrote.
  */
 export function parseManifest(value: unknown): Manifest {
-  const m = (
-    typeof value === 'object' && value !== null && !Array.isArray(value) ? value : {}
-  ) as Record<string, unknown>;
+  const m = (typeof value === 'object' && value !== null && !Array.isArray(value) ? value : {}) as Record<
+    string,
+    unknown
+  >;
   const issue = m.mockupIssue ?? null;
   if (
     m.version !== 1 ||
@@ -107,9 +101,7 @@ export function mockupIssue(text: string | undefined) {
 export function decodePatch(text: string) {
   const compact = text.replace(/\s+/g, '');
   if (compact.length > MAX_PATCH_CHARS) {
-    throw new Error(
-      `mockup_patch is ${compact.length} characters; a dispatch holds at most ${MAX_PATCH_CHARS}`,
-    );
+    throw new Error(`mockup_patch is ${compact.length} characters; a dispatch holds at most ${MAX_PATCH_CHARS}`);
   }
   if (compact === '' || !/^[A-Za-z0-9+/]+={0,2}$/.test(compact) || compact.length % 4 !== 0) {
     throw new Error('mockup_patch must be base64 (git diff --binary | base64 -w0)');
@@ -123,15 +115,7 @@ export function decodePatch(text: string) {
  * @param options `files`: the paths `git apply --numstat -z` lists; `summary`:
  *   `git apply --summary`'s output
  */
-export function patchProblem({
-  files,
-  summary,
-  s,
-}: {
-  files: string[];
-  summary: string;
-  s: Settings;
-}) {
+export function patchProblem({ files, summary, s }: { files: string[]; summary: string; s: Settings }) {
   if (files.length === 0) return 'mockup_patch changes nothing';
   if (/\b(rename|copy) /.test(summary)) return 'mockup_patch renames or copies a file';
   if (/\bmode change\b|\bmode 120000\b|\bmode 100755\b/.test(summary)) {
@@ -179,26 +163,18 @@ export function shotsUnder(root: string, folders: string[]) {
  * first. Any other run is of HEAD itself.
  */
 export function commitsOf(root: string, event: string) {
-  const rev = (r: string) =>
-    execFileSync('git', ['rev-parse', r], { cwd: root, encoding: 'utf8' }).trim();
+  const rev = (r: string) => execFileSync('git', ['rev-parse', r], { cwd: root, encoding: 'utf8' }).trim();
   if (event !== 'pull_request') return { sha: rev('HEAD'), base: rev('HEAD') };
   try {
     return { sha: rev('HEAD^2'), base: rev('HEAD^1') };
   } catch {
-    throw new Error(
-      "this PR run's checkout has no merge parents: check out with `fetch-depth: 2` before visual-shots",
-    );
+    throw new Error("this PR run's checkout has no merge parents: check out with `fetch-depth: 2` before visual-shots");
   }
 }
 
-export function main(
-  argv: string[],
-  env: Record<string, string | undefined>,
-  root: string = appRoot(),
-) {
+export function main(argv: string[], env: Record<string, string | undefined>, root: string = appRoot()) {
   const s = settings(appConfig('visual-review', root));
-  if (!s)
-    throw new Error('.github/ci.json has no visual-review key: visual-shots has nothing to do');
+  if (!s) throw new Error('.github/ci.json has no visual-review key: visual-shots has nothing to do');
   const [command, out] = argv;
   if (command === 'collect') {
     if (!out) throw new Error('usage: shots.ts collect <out dir>');

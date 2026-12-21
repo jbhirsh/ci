@@ -70,9 +70,7 @@ describe('matchesMock: how a piece is painted', () => {
     const [icon] = drift({ kind: 'icon', style: red }, { kind: 'icon' });
     expect(icon.parts?.[0].label).toBe('Icon colour');
     expect(drift({ kind: 'icon', style: red }, { kind: 'icon', style: red })).toEqual([]);
-    expect(
-      drift({ kind: 'control', font: undefined, style: red }, { kind: 'control', font: undefined }),
-    ).toEqual([]);
+    expect(drift({ kind: 'control', font: undefined, style: red }, { kind: 'control', font: undefined })).toEqual([]);
   });
 
   it('names a different background, in hex and with its alpha', () => {
@@ -102,25 +100,18 @@ describe('matchesMock: how a piece is painted', () => {
     const f = only({ style: style({ border: line }) });
     expect(f.dir).toBe('border');
     expect(f.amount).toBe('none → 1px #ff0000');
-    expect(only({ style: style() }, { style: style({ border: line }) }).amount).toBe(
-      '1px #ff0000 → none',
+    expect(only({ style: style() }, { style: style({ border: line }) }).amount).toBe('1px #ff0000 → none');
+    expect(only({ style: style({ border: '2px rgb(255, 0, 0)' }) }, { style: style({ border: line }) }).amount).toBe(
+      '1px #ff0000 → 2px #ff0000',
     );
-    expect(
-      only({ style: style({ border: '2px rgb(255, 0, 0)' }) }, { style: style({ border: line }) })
-        .amount,
-    ).toBe('1px #ff0000 → 2px #ff0000');
-    expect(
-      only({ style: style({ border: '1px rgb(0, 0, 255)' }) }, { style: style({ border: line }) })
-        .amount,
-    ).toBe('1px #ff0000 → 1px #0000ff');
+    expect(only({ style: style({ border: '1px rgb(0, 0, 255)' }) }, { style: style({ border: line }) }).amount).toBe(
+      '1px #ff0000 → 1px #0000ff',
+    );
   });
 
   it('lets a border that only reads the same through the colour limit pass', () => {
     expect(
-      drift(
-        { style: style({ border: '1px rgb(250, 0, 0)' }) },
-        { style: style({ border: '1px rgb(255, 0, 0)' }) },
-      ),
+      drift({ style: style({ border: '1px rgb(250, 0, 0)' }) }, { style: style({ border: '1px rgb(255, 0, 0)' }) }),
     ).toEqual([]);
   });
 
@@ -137,9 +128,7 @@ describe('matchesMock: how a piece is painted', () => {
 
   it('compares the radius the browser draws: a pill is as round at 20px as at 999px', () => {
     const pill = { box: { x: 10, y: 10, w: 100, h: 32 } };
-    expect(
-      drift({ ...pill, style: style({ radius: 999 }) }, { ...pill, style: style({ radius: 20 }) }),
-    ).toEqual([]);
+    expect(drift({ ...pill, style: style({ radius: 999 }) }, { ...pill, style: style({ radius: 20 }) })).toEqual([]);
   });
 
   it('joins several differences of one piece into one finding', () => {
@@ -357,9 +346,9 @@ describe('matchesMock: spacing and drawing', () => {
     expect(f.dir).toBe('spacing');
     expect(f.amount).toBe('0 → 1.5px');
     expect(f.title).toContain('further apart');
-    expect(
-      only({ font: { ...font(), spacing: 0 } }, { font: { ...font(), spacing: 2 } }).title,
-    ).toContain('closer together');
+    expect(only({ font: { ...font(), spacing: 0 } }, { font: { ...font(), spacing: 2 } }).title).toContain(
+      'closer together',
+    );
   });
   it('lets spacing differ by a tenth of a pixel, not more', () => {
     expect(drift({ font: { ...font(), spacing: 0.1 } })).toEqual([]);
@@ -377,15 +366,9 @@ describe('matchesMock: spacing and drawing', () => {
 describe('buried pieces', () => {
   const covered = (n: number): Item => ({ ...item({}), buried: n });
   it('are reported: mostly hidden at three points of five, partly covered at one or two', () => {
-    expect(lint(scr(covered(5))).map((f) => f.title)).toContain(
-      'the title is hidden behind something else',
-    );
-    expect(lint(scr(covered(3))).map((f) => f.title)).toContain(
-      'the title is hidden behind something else',
-    );
-    expect(lint(scr(covered(2))).map((f) => f.title)).toContain(
-      'the title is partly covered by something else',
-    );
+    expect(lint(scr(covered(5))).map((f) => f.title)).toContain('the title is hidden behind something else');
+    expect(lint(scr(covered(3))).map((f) => f.title)).toContain('the title is hidden behind something else');
+    expect(lint(scr(covered(2))).map((f) => f.title)).toContain('the title is partly covered by something else');
     expect(lint(scr(covered(1))).map((f) => f.rule)).toContain('buried');
     expect(lint(scr(covered(0))).map((f) => f.rule)).not.toContain('buried');
   });
@@ -416,17 +399,13 @@ describe('matchesMock: a bar pinned to the screen edge', () => {
     const footer = (y: number) => at('footer', y, 60, { pinned: 'bottom' });
     const mock = screenOf([at('list', 100, 200), footer(814)]);
     const build = screenOf([at('list', 100, 200), footer(780)]);
-    expect(matchesMock(mock, build).map((f) => f.title)).toEqual([
-      'footer sits far higher than in the mock',
-    ]);
+    expect(matchesMock(mock, build).map((f) => f.title)).toEqual(['footer sits far higher than in the mock']);
   });
   it('is not the "above" of the content under it, so that content is judged as before', () => {
     const bar = (y: number) => at('bar', y, 50, { pinned: 'top' });
     const mock = screenOf([bar(0), at('row', 60, 40)]);
     const build = screenOf([bar(0), at('row', 100, 40)]);
-    expect(matchesMock(mock, build).map((f) => f.title)).toEqual([
-      'row sits far lower than in the mock',
-    ]);
+    expect(matchesMock(mock, build).map((f) => f.title)).toEqual(['row sits far lower than in the mock']);
   });
 });
 

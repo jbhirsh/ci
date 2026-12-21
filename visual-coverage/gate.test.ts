@@ -15,9 +15,7 @@ describe('exceptionsBoxOf', () => {
   it('ignores a box in a comment or a code fence, and needs all boxes ticked', () => {
     expect(exceptionsBoxOf('<!-- - [x] New exceptions approved -->')).toBe('missing');
     expect(exceptionsBoxOf('```\n- [x] New exceptions approved\n```')).toBe('missing');
-    expect(exceptionsBoxOf('- [x] New exceptions approved\n- [ ] New exceptions approved')).toBe(
-      'open',
-    );
+    expect(exceptionsBoxOf('- [x] New exceptions approved\n- [ ] New exceptions approved')).toBe('open');
   });
   it('is not fooled by another box', () => {
     expect(exceptionsBoxOf('- [x] Screens approved')).toBe('missing');
@@ -66,17 +64,12 @@ describe('coverageGate', () => {
     expect(coverageGate(none, d, 'ticked')?.what).toBe('New exceptions approved');
   });
   it('says both when both are wrong, and names both in the success line', () => {
-    const g = coverageGate(
-      { needs: ['new: /x'], missing: ['m'] },
-      { handwritten: [], exceptions: ['/b'] },
-      'open',
-    );
+    const g = coverageGate({ needs: ['new: /x'], missing: ['m'] }, { handwritten: [], exceptions: ['/b'] }, 'open');
     expect(g?.blocked).toContain('has no GIF');
     expect(g?.blocked).toContain('1 new exception:');
-    expect(
-      coverageGate({ needs: ['n'], missing: [] }, { handwritten: [], exceptions: ['/b'] }, 'ticked')
-        ?.what,
-    ).toBe('GIF in place, new exceptions approved');
+    expect(coverageGate({ needs: ['n'], missing: [] }, { handwritten: [], exceptions: ['/b'] }, 'ticked')?.what).toBe(
+      'GIF in place, new exceptions approved',
+    );
   });
   it('gives the same hash for the same needs and another for different ones', () => {
     const a = coverageGate({ needs: ['n'], missing: [] }, noDelta, 'missing');

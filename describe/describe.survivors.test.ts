@@ -1,12 +1,5 @@
 import { describe as group, expect, it } from 'vitest';
-import {
-  blocks,
-  parseUpload,
-  partMarker,
-  SECTION,
-  uploadMarker,
-  withSections,
-} from './describe.ts';
+import { blocks, parseUpload, partMarker, SECTION, uploadMarker, withSections } from './describe.ts';
 
 const BOT = 'jbhirsh';
 const A = 'a'.repeat(40);

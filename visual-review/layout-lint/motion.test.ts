@@ -40,9 +40,7 @@ describe('motionLengths', () => {
   });
 
   it('groups one kind and length into a single warning that counts the rest', () => {
-    const found = motionLengths(
-      screen([hit(300), hit(300, undefined, 'a "Rules"'), hit(300, undefined, 'a "Play"')]),
-    );
+    const found = motionLengths(screen([hit(300), hit(300, undefined, 'a "Rules"'), hit(300, undefined, 'a "Play"')]));
     expect(found).toHaveLength(1);
     expect(found[0].title).toBe('transition of opacity runs 300ms on button "Save" and 2 more');
   });

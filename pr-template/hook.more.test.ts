@@ -181,8 +181,7 @@ describe('apiCall, in detail', () => {
   it('reads no body from a call with none, or whose JSON input has none', () => {
     expect(call('gh api repos/o/r/pulls -f title=T')?.body).toBeNull();
     expect(call('gh api repos/o/r/pulls --input in.json')?.body).toBeNull();
-    const json = (text: string) =>
-      apiCall('gh api repos/o/r/pulls --input in.json', null, () => text);
+    const json = (text: string) => apiCall('gh api repos/o/r/pulls --input in.json', null, () => text);
     expect(json('{"title":"x"}')?.body).toBeNull();
     expect(json('{"body":3}')?.body).toBeNull();
     expect(json('null')?.body).toBeNull();
@@ -248,16 +247,7 @@ describe('pushOf, in detail', () => {
     expect(pushOf('git push x-d')).toEqual({ branch: '', remote: 'x-d' });
     expect(pushOf('git push -dx origin')).toEqual({ branch: '', remote: 'origin' });
     expect(pushOf('git push -nx origin')).toEqual({ branch: '', remote: 'origin' });
-    for (const option of [
-      '--delete',
-      '--tags',
-      '--mirror',
-      '--all',
-      '--prune',
-      '--dry-run',
-      '-d',
-      '-n',
-    ]) {
+    for (const option of ['--delete', '--tags', '--mirror', '--all', '--prune', '--dry-run', '-d', '-n']) {
       expect(pushOf(`git push ${option} origin`), option).toEqual({ branch: null, remote: null });
     }
     expect(pushOf('git push --push-option x origin feature')).toEqual({
@@ -341,15 +331,10 @@ describe('verdict, which calls it holds', () => {
 
   it('holds an edit of the PR of this branch whose head the checkout has, and no other', () => {
     expect(verdict(EDIT, checkout())).toContain(SHAPE);
-    expect(
-      verdict(EDIT, checkout({ pr: { head: { ref: 'other', sha: 'b'.repeat(40) } } })),
-    ).toBeNull();
+    expect(verdict(EDIT, checkout({ pr: { head: { ref: 'other', sha: 'b'.repeat(40) } } }))).toBeNull();
     expect(verdict(EDIT, checkout({ pr: new Error('HTTP 404') }))).toBeNull();
     expect(
-      verdict(
-        EDIT,
-        checkout({ branch: 'other', pr: { head: { ref: 'feature', sha: 'b'.repeat(40) } } }),
-      ),
+      verdict(EDIT, checkout({ branch: 'other', pr: { head: { ref: 'feature', sha: 'b'.repeat(40) } } })),
     ).toBeNull();
   });
 
@@ -377,9 +362,7 @@ describe('verdict, which calls it holds', () => {
     expect(verdict(ready, checkout({ threads: open }))).toContain('1 unresolved review thread');
     expect(verdict(ready, checkout({ threads: done }))).toBeNull();
     expect(verdict(ready.replace('o/r', 'o/other'), checkout({ threads: open }))).toBeNull();
-    expect(
-      verdict(ready, checkout({ threads: open, remote: 'https://github.com/O/R.git' })),
-    ).toContain('unresolved');
+    expect(verdict(ready, checkout({ threads: open, remote: 'https://github.com/O/R.git' }))).toContain('unresolved');
   });
 });
 
@@ -463,8 +446,7 @@ describe('git options that take a value', () => {
 });
 
 describe('run, answers', () => {
-  const event = (command: string, tool = 'Bash') =>
-    JSON.stringify({ tool_name: tool, tool_input: { command } });
+  const event = (command: string, tool = 'Bash') => JSON.stringify({ tool_name: tool, tool_input: { command } });
   const nothing = { code: 0, message: '' };
   const never: PreDeps = {
     sh: () => {
@@ -500,23 +482,16 @@ describe('run, answers', () => {
     exists: () => false,
     root: '/nonexistent-app',
   });
-  const commitLog = (subject: string) =>
-    `${'c'.repeat(40)}\x1f\x1fDev\x1fd@e.f\x1f${subject}\n\nWhy.\n\x1e`;
+  const commitLog = (subject: string) => `${'c'.repeat(40)}\x1f\x1fDev\x1fd@e.f\x1f${subject}\n\nWhy.\n\x1e`;
 
   it('answers nothing for an event that is not a Bash command', async () => {
     expect(await run(event(CREATE, 'Read'), checkout(), never)).toEqual(nothing);
     expect(await run(event('git push', 'Edit'), checkout(), never)).toEqual(nothing);
     expect(await run(JSON.stringify({ tool_name: 'Bash' }), checkout(), never)).toEqual(nothing);
-    expect(
-      await run(JSON.stringify({ tool_name: 'Bash', tool_input: {} }), checkout(), never),
-    ).toEqual(nothing);
-    expect(
-      await run(
-        JSON.stringify({ tool_name: 'Bash', tool_input: { command: 3 } }),
-        checkout(),
-        never,
-      ),
-    ).toEqual(nothing);
+    expect(await run(JSON.stringify({ tool_name: 'Bash', tool_input: {} }), checkout(), never)).toEqual(nothing);
+    expect(await run(JSON.stringify({ tool_name: 'Bash', tool_input: { command: 3 } }), checkout(), never)).toEqual(
+      nothing,
+    );
   });
 
   it('answers the block message for a bad call, ahead of any push', async () => {
@@ -549,8 +524,7 @@ describe('run, answers', () => {
 });
 
 describe('afterCommit, answers', () => {
-  const event = (command: string, tool = 'Bash') =>
-    JSON.stringify({ tool_name: tool, tool_input: { command } });
+  const event = (command: string, tool = 'Bash') => JSON.stringify({ tool_name: tool, tool_input: { command } });
   const bad = `${'a'.repeat(40)}\x1f\x1fD\x1fd@e.f\x1f${'A'.repeat(73)}\n\nWhy.\n\x1e`;
   const nothing = { code: 0, message: '' };
 
@@ -610,12 +584,9 @@ describe('afterCommit, answers', () => {
 
   it('answers nothing for what is not a Bash command, and when the commits are fine', () => {
     expect(afterCommit(event('git commit -m x', 'Read'), at('origin/main').deps)).toEqual(nothing);
-    expect(afterCommit(JSON.stringify({ tool_name: 'Bash' }), at('origin/main').deps)).toEqual(
-      nothing,
-    );
+    expect(afterCommit(JSON.stringify({ tool_name: 'Bash' }), at('origin/main').deps)).toEqual(nothing);
     const fine = at('origin/main');
-    fine.deps.sh = (command, args) =>
-      args[0] === 'log' ? '' : at('origin/main').deps.sh(command, args);
+    fine.deps.sh = (command, args) => (args[0] === 'log' ? '' : at('origin/main').deps.sh(command, args));
     expect(afterCommit(event('git commit -m x'), fine.deps)).toEqual(nothing);
   });
 });
@@ -690,23 +661,11 @@ describe('hook.ts as a command', () => {
   });
 });
 
-const { readFileSync: readFileSyncReal } =
-  await vi.importActual<typeof import('node:fs')>('node:fs');
+const { readFileSync: readFileSyncReal } = await vi.importActual<typeof import('node:fs')>('node:fs');
 
 describe('the git verbs that move HEAD, and those that write commits', () => {
   const moves = (command: string) => pushing(`${command} && git push`, checkout())?.moves;
-  const MOVING = [
-    'commit',
-    'rebase',
-    'merge',
-    'reset',
-    'cherry-pick',
-    'am',
-    'pull',
-    'checkout',
-    'switch',
-    'revert',
-  ];
+  const MOVING = ['commit', 'rebase', 'merge', 'reset', 'cherry-pick', 'am', 'pull', 'checkout', 'switch', 'revert'];
   const WRITING = ['commit', 'rebase', 'cherry-pick', 'am', 'merge', 'pull', 'revert'];
 
   it('moves HEAD for each of its verbs, however the git command is spelled', () => {

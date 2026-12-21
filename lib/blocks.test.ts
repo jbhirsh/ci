@@ -17,26 +17,22 @@ describe('blocksFor', () => {
         `pictures: a block named ${JSON.stringify(bad)} can't mark its block in a description; rename it`,
       );
     }
-    expect(() =>
-      blocksFor('pr-gif', { named: 'a scenario named', where: 'a PR description' }).markers('a b'),
-    ).toThrow(`pr-gif: a scenario named "a b" can't mark its block in a PR description; rename it`);
+    expect(() => blocksFor('pr-gif', { named: 'a scenario named', where: 'a PR description' }).markers('a b')).toThrow(
+      `pr-gif: a scenario named "a b" can't mark its block in a PR description; rename it`,
+    );
   });
 
   it('writes a block after the rest, then in place of itself', () => {
     const once = pictures.write('Intro\n\n', 'a', 'one');
     expect(once).toBe('Intro\n\n<!-- pictures:a -->\none\n<!-- /pictures:a -->\n');
-    expect(pictures.write(once, 'a', 'two')).toBe(
-      'Intro\n\n<!-- pictures:a -->\ntwo\n<!-- /pictures:a -->\n',
-    );
+    expect(pictures.write(once, 'a', 'two')).toBe('Intro\n\n<!-- pictures:a -->\ntwo\n<!-- /pictures:a -->\n');
     expect(pictures.write('', 'a', 'x')).toBe('<!-- pictures:a -->\nx\n<!-- /pictures:a -->\n');
   });
 
   it('reads back what it wrote, and leaves the text around it as it was', () => {
     const body = pictures.write('Before', 'a', 'table');
     const found = pictures.find(body, 'a');
-    expect(found && body.slice(found.from, found.to)).toBe(
-      '<!-- pictures:a -->\ntable\n<!-- /pictures:a -->',
-    );
+    expect(found && body.slice(found.from, found.to)).toBe('<!-- pictures:a -->\ntable\n<!-- /pictures:a -->');
     const around = `Head\n${body}Tail`;
     expect(pictures.write(around, 'a', 'new')).toBe(
       'Head\nBefore\n\n<!-- pictures:a -->\nnew\n<!-- /pictures:a -->\nTail',
@@ -68,9 +64,7 @@ describe('blocksFor', () => {
 
   it('removes a block and the blank line before it, keeping the rest', () => {
     const body = pictures.write(pictures.write('Intro', 'a', '1'), 'b', '2');
-    expect(pictures.remove(body, 'a')).toBe(
-      'Intro\n\n<!-- pictures:b -->\n2\n<!-- /pictures:b -->\n',
-    );
+    expect(pictures.remove(body, 'a')).toBe('Intro\n\n<!-- pictures:b -->\n2\n<!-- /pictures:b -->\n');
     expect(pictures.remove('Intro', 'a')).toBe('Intro');
     expect(pictures.remove(pictures.write('', 'a', '1'), 'a')).toBe('');
   });

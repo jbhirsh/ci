@@ -89,9 +89,7 @@ export async function appPlaywright(root: string): Promise<typeof import('playwr
   // Test's is a function, `test`, carrying the rest).
   const { default: cjs } = module as { default?: unknown };
   return (
-    (typeof cjs === 'object' || typeof cjs === 'function') && cjs !== null && 'webkit' in cjs
-      ? cjs
-      : module
+    (typeof cjs === 'object' || typeof cjs === 'function') && cjs !== null && 'webkit' in cjs ? cjs : module
   ) as typeof import('playwright');
 }
 
@@ -107,14 +105,12 @@ const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
  * when it pins none, or something that isn't a plain release.
  */
 export function lockedVersion(lock: unknown, name: string): string {
-  const packages =
-    typeof lock === 'object' && lock !== null && 'packages' in lock ? lock.packages : undefined;
+  const packages = typeof lock === 'object' && lock !== null && 'packages' in lock ? lock.packages : undefined;
   const entry =
     typeof packages === 'object' && packages !== null
       ? (packages as Record<string, unknown>)[`node_modules/${name}`]
       : undefined;
-  const version =
-    typeof entry === 'object' && entry !== null && 'version' in entry ? entry.version : undefined;
+  const version = typeof entry === 'object' && entry !== null && 'version' in entry ? entry.version : undefined;
   if (version === undefined) throw new Error(`${LOCKFILE} pins no version of ${name}`);
   if (typeof version !== 'string' || !VERSION.test(version)) {
     throw new Error(`${LOCKFILE}: ${name}'s version must be a release, such as 1.2.3`);

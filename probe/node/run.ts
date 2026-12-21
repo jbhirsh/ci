@@ -42,15 +42,7 @@
 // the same way. A slow number never fails it.
 
 import { spawn } from 'node:child_process';
-import {
-  closeSync,
-  existsSync,
-  mkdtempSync,
-  openSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-} from 'node:fs';
+import { closeSync, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -220,10 +212,7 @@ function start(args: string[], cwd: string, env: Env, limitMs: number): Child {
 }
 
 /** Sends the request; its status and Server-Timing once its body has ended. */
-function send(
-  port: number,
-  settings: NodeSettings,
-): Promise<{ status: number; timing: string | undefined }> {
+function send(port: number, settings: NodeSettings): Promise<{ status: number; timing: string | undefined }> {
   return new Promise((resolve, reject) => {
     const req = request(
       {
@@ -252,11 +241,7 @@ function send(
 }
 
 /** What ended a child too soon, or null when it exited cleanly. */
-function ended(
-  child: Child,
-  { code, hung }: { code: number | null; hung: boolean },
-  limit: number,
-) {
+function ended(child: Child, { code, hung }: { code: number | null; hung: boolean }, limit: number) {
   if (hung) return `hung past its hang limit (${limit}s), so it was killed`;
   if (code !== 0) {
     const said = child.stderr();
@@ -351,10 +336,7 @@ async function profiledRun(
  * Times the entry, profiles its loading, writes the results file and the
  * summary's table, and returns the exit code.
  */
-export async function run({
-  env = process.env,
-  root = appRoot(),
-}: { env?: Env; root?: string } = {}): Promise<number> {
+export async function run({ env = process.env, root = appRoot() }: { env?: Env; root?: string } = {}): Promise<number> {
   const file = env.PROBE_RESULTS || path.join(tmpdir(), 'probe', 'results.json');
   const results: Results = {
     version: 1,
@@ -371,9 +353,7 @@ export async function run({
     results.target = settings.entry;
     const entry = path.join(root, settings.entry);
     if (!existsSync(entry)) {
-      throw new Error(
-        `${NODE_KEY}.entry: ${settings.entry} isn't there: build the app's server code before the probe`,
-      );
+      throw new Error(`${NODE_KEY}.entry: ${settings.entry} isn't there: build the app's server code before the probe`);
     }
     const child = childEnv(env, settings.env);
     for (const name of child.missing) {

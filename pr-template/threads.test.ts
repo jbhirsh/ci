@@ -31,9 +31,7 @@ function fake(calls: string[] = [], threads: unknown = THREADS): Api {
 
 describe('openThreads', () => {
   it('keeps only the unresolved ones, outdated included', () => {
-    expect(openThreads(fake(), 'o/r', 7)).toEqual([
-      { path: 'b.ts', line: null, outdated: true, commentIds: [2, 3] },
-    ]);
+    expect(openThreads(fake(), 'o/r', 7)).toEqual([{ path: 'b.ts', line: null, outdated: true, commentIds: [2, 3] }]);
   });
   it('reads a null answer as none', () => {
     expect(openThreads(fake([], null), 'o/r', 7)).toEqual([]);
@@ -42,9 +40,7 @@ describe('openThreads', () => {
 
 describe('cli', () => {
   it('lists the open threads with author and opening words', () => {
-    expect(cli(['list', 'o/r', '7'], fake())).toBe(
-      '2  b.ts (outdated)  github-actions[bot]: Fix this now',
-    );
+    expect(cli(['list', 'o/r', '7'], fake())).toBe('2  b.ts (outdated)  github-actions[bot]: Fix this now');
   });
   it('says when none is open', () => {
     expect(cli(['list', 'o/r', '7'], fake([], []))).toBe('No open review threads on o/r#7.');
@@ -132,8 +128,7 @@ describe('cli arguments', () => {
 describe('arguments and output, exactly', () => {
   const quiet = () => fake([], []);
   it('takes a repo as owner/name and a PR as digits only', () => {
-    for (const repo of ['o/r', 'my-o.1/re_po.x'])
-      expect(cli(['list', repo, '7'], quiet())).toMatch(/^No open/);
+    for (const repo of ['o/r', 'my-o.1/re_po.x']) expect(cli(['list', repo, '7'], quiet())).toMatch(/^No open/);
     for (const repo of ['o', 'o/r/x', 'o r/x', '/r', 'o/', 'x o/r', 'o/r x']) {
       expect(() => cli(['list', repo, '7'], quiet())).toThrow(/usage/);
     }
@@ -142,9 +137,7 @@ describe('arguments and output, exactly', () => {
     }
   });
   it('takes comment ids as digits only, and names the whole list it refused', () => {
-    expect(() => cli(['resolve', 'o/r', '7', '10', 'x2'], quiet())).toThrow(
-      'not a comment id: 10 x2',
-    );
+    expect(() => cli(['resolve', 'o/r', '7', '10', 'x2'], quiet())).toThrow('not a comment id: 10 x2');
     expect(() => cli(['reply', 'o/r', '7', 'x2', 'hi'], quiet())).toThrow(/usage/);
     expect(() => cli(['reply', 'o/r', '7', '2x', 'hi'], quiet())).toThrow(/usage/);
     expect(() => cli(['reply', 'o/r', '7', '2'], quiet())).toThrow(/usage/);
@@ -155,18 +148,16 @@ describe('arguments and output, exactly', () => {
     expect(cli(['reply', 'o/r', '7', '4567', 'hi'], quiet())).toBe('Replied on thread 4567.');
   });
   it('shows a line number, a missing author and at most 300 characters of the opening comment', () => {
-    const threads = [
-      { resolved: false, outdated: false, path: 'a.ts', line: 12, comment_ids: [9] },
-    ];
+    const threads = [{ resolved: false, outdated: false, path: 'a.ts', line: 12, comment_ids: [9] }];
     const api: Api = (_m, route) =>
       route.endsWith('/ccr/review_threads') ? threads : { body: `  ${'x'.repeat(400)}  ` };
     expect(cli(['list', 'o/r', '7'], api)).toBe(`9  a.ts:12  ?: ${'x'.repeat(300)}`);
     const bare = [{ resolved: false, outdated: false, path: null, line: null, comment_ids: [9] }];
     const api2: Api = (_m, route) => (route.endsWith('/ccr/review_threads') ? bare : {});
     expect(cli(['list', 'o/r', '7'], api2)).toBe('9    ?: ');
-    expect(
-      blockMessage('o/r', 7, [{ path: null, line: 3, outdated: false, commentIds: [4] }], '/c'),
-    ).toContain('the PR:3 — https://github.com/o/r/pull/7#discussion_r4');
+    expect(blockMessage('o/r', 7, [{ path: null, line: 3, outdated: false, commentIds: [4] }], '/c')).toContain(
+      'the PR:3 — https://github.com/o/r/pull/7#discussion_r4',
+    );
   });
 });
 
@@ -176,9 +167,7 @@ describe('threads.ts as a script', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
       expect(await runAsScript(file, ['frob', 'o/r', '7'], {})).toBe(1);
-      expect(error).toHaveBeenCalledWith(
-        'usage: threads.ts list|reply|resolve <owner/name> <pr> …',
-      );
+      expect(error).toHaveBeenCalledWith('usage: threads.ts list|reply|resolve <owner/name> <pr> …');
       error.mockClear();
       expect(await runAsScript(file, ['frob', 'o/r', '7'], {})).toBe(1);
     } finally {

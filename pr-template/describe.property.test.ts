@@ -44,9 +44,7 @@ describe('parseNumstat, for any output', () => {
         fc.nat(),
         fc.string({ minLength: 1 }).filter((p) => !p.includes('\0') && !p.includes('\n')),
         (added, removed, file) => {
-          expect(parseNumstat(`${added}\t${removed}\t${file}\0`)).toEqual([
-            { path: file, added, removed },
-          ]);
+          expect(parseNumstat(`${added}\t${removed}\t${file}\0`)).toEqual([{ path: file, added, removed }]);
         },
       ),
     );

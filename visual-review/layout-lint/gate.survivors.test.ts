@@ -28,8 +28,7 @@ const dir = () => mkdtempSync(path.join(tmpdir(), 'gate-s-'));
 /** A directory of build results, one state for each width given, in the order given. */
 async function built(widths: Record<string, number>) {
   const out = dir();
-  for (const [name, w] of Object.entries(widths))
-    await lintState({ name, out, url: 'build' }, grab(w));
+  for (const [name, w] of Object.entries(widths)) await lintState({ name, out, url: 'build' }, grab(w));
   return { out, g: stamp(out) };
 }
 
@@ -37,9 +36,7 @@ describe('problems: the same thing on other screens', () => {
   it('names the screen whose component differs from the rest, on a page of builds', async () => {
     const { out, g } = await built({ a: 100, b: 100, c: 200 });
     expect(problems(out, g, 'build')).toEqual(['c: 1 unlike the same thing on the other screens']);
-    expect(problems(out, g, 'screens')).toContain(
-      'c: 1 unlike the same thing on the other screens',
-    );
+    expect(problems(out, g, 'screens')).toContain('c: 1 unlike the same thing on the other screens');
   });
 
   it('leaves it to a page of mocks, which holds alternatives, and to a page asked for no open findings', async () => {
@@ -60,16 +57,7 @@ describe('problems: the order of states', () => {
     for (const n of ['m', 'a', 'z', 'c', 'x', 'e', 'q', 'b']) widths[n] = 100;
     const { out } = await built(widths);
     const g: Gate = { ...gateOf(out), stamps: {} };
-    expect(problems(out, g, 'build').map((p) => p.split(':')[0])).toEqual([
-      'a',
-      'b',
-      'c',
-      'e',
-      'm',
-      'q',
-      'x',
-      'z',
-    ]);
+    expect(problems(out, g, 'build').map((p) => p.split(':')[0])).toEqual(['a', 'b', 'c', 'e', 'm', 'q', 'x', 'z']);
   });
 });
 

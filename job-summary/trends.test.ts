@@ -1,14 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  MIN_SAMPLES,
-  byTest,
-  jobSeconds,
-  slower,
-  stepRows,
-  stepTrends,
-  testTrends,
-  usual,
-} from './trends.ts';
+import { MIN_SAMPLES, byTest, jobSeconds, slower, stepRows, stepTrends, testTrends, usual } from './trends.ts';
 import type { PastRun } from './history.ts';
 import type { TestCase } from './junit.ts';
 
@@ -19,12 +10,7 @@ const at = (s: number) => new Date(T0 + s * 1000).toISOString();
 /**
  * A step as the Actions API gives it.
  */
-const step = (
-  name: string,
-  conclusion: string | null,
-  start: string | null,
-  end: string | null,
-) => ({
+const step = (name: string, conclusion: string | null, start: string | null, end: string | null) => ({
   name,
   conclusion,
   started_at: start,
@@ -91,10 +77,7 @@ describe('stepRows', () => {
   });
 
   it("never gives a negative or NaN time, nor a start it can't read", () => {
-    const rows = stepRows(
-      [step('back', 'success', at(5), at(0)), step('bad', 'success', 'yesterday', at(0))],
-      T0,
-    );
+    const rows = stepRows([step('back', 'success', at(5), at(0)), step('bad', 'success', 'yesterday', at(0))], T0);
     expect(rows.map((r) => [r.seconds, r.start])).toEqual([
       [0, T0 + 5000],
       [0, T0],
@@ -207,9 +190,11 @@ describe('stepTrends', () => {
   it('reads a past job with no steps as none', () => {
     const past = pastRun('success', {});
     delete past.job.steps;
-    expect(
-      stepTrends([{ name: 'A', start: T0, seconds: 1, conclusion: 'success' }], [past]).get('A'),
-    ).toEqual({ usual: null, slower: false, times: [null] });
+    expect(stepTrends([{ name: 'A', start: T0, seconds: 1, conclusion: 'success' }], [past]).get('A')).toEqual({
+      usual: null,
+      slower: false,
+      times: [null],
+    });
   });
 });
 
@@ -240,20 +225,16 @@ describe('testTrends', () => {
     )[0];
 
   it('takes the usual time from the runs it passed in, and skips runs with no record', () => {
-    expect(
-      trend(
-        [t('passed', 10), t('failed', 99), null, t('passed', 12), t('passed', 11), []],
-        'passed',
-        30,
-      ),
-    ).toEqual({
-      usual: 11,
-      slower: true,
-      times: [10, 99, null, 12, 11, null],
-      outcomes: ['passed', 'failed', '', 'passed', 'passed', '', 'passed'],
-      flaky: false,
-      edited: [],
-    });
+    expect(trend([t('passed', 10), t('failed', 99), null, t('passed', 12), t('passed', 11), []], 'passed', 30)).toEqual(
+      {
+        usual: 11,
+        slower: true,
+        times: [10, 99, null, 12, 11, null],
+        outcomes: ['passed', 'failed', '', 'passed', 'passed', '', 'passed'],
+        flaky: false,
+        edited: [],
+      },
+    );
   });
 
   it('calls a test broken, or broken and fixed, not flaky', () => {
@@ -298,9 +279,7 @@ describe('testTrends', () => {
     // The same with only other files changed is flaky.
     expect(trend([P, F, P], 'failed', 10, [], [null, other, other, other])?.flaky).toBe(true);
     // An edit before a gap (a run without a record) still explains the change after it.
-    expect(trend([P, F, null, P], 'failed', 10, [], [null, null, edit, null, null])?.flaky).toBe(
-      false,
-    );
+    expect(trend([P, F, null, P], 'failed', 10, [], [null, null, edit, null, null])?.flaky).toBe(false);
     // An edit explains only the changes up to it, not the ones before the
     // result it followed: P F P F, then P on a commit that edited the test.
     expect(trend([P, F, P, F], 'passed', 10, [], [null, null, null, null, edit])).toMatchObject({

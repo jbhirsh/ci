@@ -120,10 +120,7 @@ export function main(
   const output = parseOutput(existsSync(json) ? readFileSync(json, 'utf8') : null);
   if (output) {
     const runUrl = `${env.GITHUB_SERVER_URL ?? 'https://github.com'}/${env.GITHUB_REPOSITORY ?? ''}/actions/runs/${env.GITHUB_RUN_ID ?? ''}`;
-    writeFileSync(
-      path.join(dir, 'semgrep-report.md'),
-      renderReport(output, { runUrl, sha: env.GITHUB_SHA ?? '' }),
-    );
+    writeFileSync(path.join(dir, 'semgrep-report.md'), renderReport(output, { runUrl, sha: env.GITHUB_SHA ?? '' }));
   }
   setOutput('findings', String(output?.findings.length ?? 0));
   setOutput('allowed', allowedGlobs(options).join('\n'));

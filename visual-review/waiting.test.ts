@@ -15,8 +15,7 @@ const record = recordLine({
   assets: ['0123abcd'],
 });
 const table = `${record}\n**Visual changes: 1 screen changed** since \`${OLD.slice(0, 7)}\``;
-const body = (inner: string) =>
-  `Goal.\n\n<!-- describe:${BOT} -->\n${inner}\n<!-- /describe:${BOT} -->\n\nEnd.`;
+const body = (inner: string) => `Goal.\n\n<!-- describe:${BOT} -->\n${inner}\n<!-- /describe:${BOT} -->\n\nEnd.`;
 const payload = (over: Record<string, unknown> = {}) => ({
   pull_request: {
     number: 7,
@@ -63,9 +62,7 @@ describe('waiting', () => {
     const at = blocks.find(s.now(), BOT);
     const block = at ? s.now().slice(at.from, at.to) : '';
     expect(block).toContain(record);
-    expect(block).toContain(
-      note(HEAD, { name: 'E2E', url: `https://github.com/${REPO}/actions/runs/41` }),
-    );
+    expect(block).toContain(note(HEAD, { name: 'E2E', url: `https://github.com/${REPO}/actions/runs/41` }));
     expect(block).not.toContain('Visual changes');
     expect(s.now()).toContain('Goal.');
     expect(s.now()).toContain('End.');
@@ -100,9 +97,7 @@ describe('waiting', () => {
 
   it("skips a fork's PR, another base, and a closed PR", () => {
     const s = setup(body(table), []);
-    expect(run({}, s.api, payload({ head: { sha: HEAD, repo: { full_name: 'x/y' } } }))).toBe(
-      'skipped',
-    );
+    expect(run({}, s.api, payload({ head: { sha: HEAD, repo: { full_name: 'x/y' } } }))).toBe('skipped');
     expect(run({}, s.api, payload({ base: { ref: 'dev' } }))).toBe('skipped');
     expect(run({}, s.api, payload({ state: 'closed' }))).toBe('skipped');
     expect(s.writes).toEqual([]);
@@ -112,9 +107,7 @@ describe('waiting', () => {
     const s = setup(body(table), []);
     let reads = 0;
     const api: typeof s.api = (method, route, data) =>
-      route === `repos/${REPO}/pulls/7` && ++reads > 1
-        ? { head: { sha: 'b'.repeat(40) } }
-        : s.api(method, route, data);
+      route === `repos/${REPO}/pulls/7` && ++reads > 1 ? { head: { sha: 'b'.repeat(40) } } : s.api(method, route, data);
     run({}, api);
     expect(s.writes).toEqual([]);
   });

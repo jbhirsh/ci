@@ -42,9 +42,7 @@ describe('entriesOf: each field of an element', () => {
       { ...good, status: undefined },
       { ...good, reason: 3 },
     ])
-      expect(() => entriesOf([good, bad], 'f')).toThrow(
-        'f: element 2 needs name, y, h, and status',
-      );
+      expect(() => entriesOf([good, bad], 'f')).toThrow('f: element 2 needs name, y, h, and status');
   });
   it('wants a list', () => {
     expect(() => entriesOf({}, 'f')).toThrow('f: expected a list of elements');
@@ -53,9 +51,7 @@ describe('entriesOf: each field of an element', () => {
 
 describe('failures: the box of an element', () => {
   it('refuses a box with no height, a negative top, or a bottom past the screen', () => {
-    expect(failures(pair(100, 100), [e(0, 0)])).toEqual([
-      '"x": its box (y 0, h 0) is outside the 100px screen',
-    ]);
+    expect(failures(pair(100, 100), [e(0, 0)])).toEqual(['"x": its box (y 0, h 0) is outside the 100px screen']);
     expect(failures(pair(100, 100), [e(-1, 10)])).toHaveLength(1);
     expect(failures(pair(100, 100), [e(95, 6)])).toHaveLength(1);
     expect(failures(pair(100, 100), [e(0, -5)])).toHaveLength(1);
@@ -73,36 +69,29 @@ describe('failures: the box of an element', () => {
 
   it('does not judge a deviation by its pixels, but wants its reason', () => {
     expect(failures(pair(100, 100, { 5: 100 }), [e(0, 10, 'deviation'), e(10, 90)])).toEqual([]);
-    expect(
-      failures(pair(100, 100), [{ name: 'd', y: 0, h: 10, status: 'extra', reason: '  ' }]),
-    ).toEqual(['"d" is a extra with no reason: say why the build differs']);
+    expect(failures(pair(100, 100), [{ name: 'd', y: 0, h: 10, status: 'extra', reason: '  ' }])).toEqual([
+      '"d" is a extra with no reason: say why the build differs',
+    ]);
   });
 });
 
 describe('failures: a difference no element explains', () => {
-  const lone = (rows: Record<number, number>, height = 96) =>
-    failures(pair(1000, height, rows), [e(0, 1)]);
+  const lone = (rows: Record<number, number>, height = 96) => failures(pair(1000, height, rows), [e(0, 1)]);
 
   it('allows 0.2% of a band, and says where it is when over', () => {
     // a 48-row band of 1000 columns: 96 pixels is exactly 0.2%
     expect(lone({ 20: 96 })).toEqual([]);
-    expect(lone({ 20: 97 })).toEqual([
-      'unexplained difference at y 0-48: no element of the checklist covers it',
-    ]);
+    expect(lone({ 20: 97 })).toEqual(['unexplained difference at y 0-48: no element of the checklist covers it']);
   });
 
   it('measures the last band by its own height', () => {
     // 12 rows left: 24 pixels is exactly 0.2% of them
     expect(lone({ 59: 24 }, 60)).toEqual([]);
-    expect(lone({ 59: 25 }, 60)).toEqual([
-      'unexplained difference at y 48-60: no element of the checklist covers it',
-    ]);
+    expect(lone({ 59: 25 }, 60)).toEqual(['unexplained difference at y 48-60: no element of the checklist covers it']);
   });
 
   it('keeps a band to its own rows', () => {
-    expect(lone({ 48: 300 })).toEqual([
-      'unexplained difference at y 48-96: no element of the checklist covers it',
-    ]);
+    expect(lone({ 48: 300 })).toEqual(['unexplained difference at y 48-96: no element of the checklist covers it']);
   });
 
   it('counts the rows an element covers as explained, up to but not including its bottom', () => {
@@ -123,9 +112,7 @@ describe('failures: how much of the screen deviates', () => {
   });
 
   it('counts overlapping boxes once', () => {
-    expect(failures(pair(100, 100), [e(0, 10, 'deviation'), e(5, 10, 'extra'), e(15, 85)])).toEqual(
-      [],
-    );
+    expect(failures(pair(100, 100), [e(0, 10, 'deviation'), e(5, 10, 'extra'), e(15, 85)])).toEqual([]);
   });
 });
 

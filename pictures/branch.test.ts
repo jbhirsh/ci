@@ -4,15 +4,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ATTACH_MAX_BYTES } from '../lib/attach.ts';
 import { importOnly, runAsScript, stepOutputs } from '../lib/test-script.ts';
-import {
-  ARTIFACT,
-  deleteBranch,
-  main,
-  parseBranch,
-  parseNamedFiles,
-  parseRouteInputs,
-  readBranch,
-} from './branch.ts';
+import { ARTIFACT, deleteBranch, main, parseBranch, parseNamedFiles, parseRouteInputs, readBranch } from './branch.ts';
 import type { Api } from '../lib/comment.ts';
 
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
@@ -184,9 +176,7 @@ describe('parseRouteInputs', () => {
   });
 
   it('refuses a bad target, block or file before anything is read', () => {
-    expect(() => parseRouteInputs({ ...env, TARGET: '#1' })).toThrow(
-      'pictures: TARGET is a number',
-    );
+    expect(() => parseRouteInputs({ ...env, TARGET: '#1' })).toThrow('pictures: TARGET is a number');
     expect(() => parseRouteInputs({ ...env, BLOCK: 'a--b' })).toThrow('pictures: BLOCK');
     expect(() => parseRouteInputs({ ...env, FILES: '-a.png' })).toThrow('starting with -');
   });
@@ -224,11 +214,7 @@ describe('readBranch', () => {
   /**
    * Runs readBranch on one named file; returns its error and whether any blob was read.
    */
-  function refusal(
-    files: Record<string, Entry>,
-    name: string,
-    options?: Parameters<typeof fakeApi>[1],
-  ) {
+  function refusal(files: Record<string, Entry>, name: string, options?: Parameters<typeof fakeApi>[1]) {
     const { api, calls } = fakeApi(files, options);
     const dir = freshDir();
     let error: unknown;
@@ -251,15 +237,9 @@ describe('readBranch', () => {
   });
 
   it('refuses a submodule, a folder and an executable', () => {
-    expect(refusal({ m: { mode: '160000', type: 'commit' } }, 'm').message).toContain(
-      'mode 160000: a submodule',
-    );
-    expect(refusal({ d: { mode: '040000', type: 'tree' } }, 'd').message).toContain(
-      'mode 040000: tree',
-    );
-    expect(refusal({ 'x.png': { bytes: PNG, mode: '100755' } }, 'x.png').message).toContain(
-      'mode 100755: blob',
-    );
+    expect(refusal({ m: { mode: '160000', type: 'commit' } }, 'm').message).toContain('mode 160000: a submodule');
+    expect(refusal({ d: { mode: '040000', type: 'tree' } }, 'd').message).toContain('mode 040000: tree');
+    expect(refusal({ 'x.png': { bytes: PNG, mode: '100755' } }, 'x.png').message).toContain('mode 100755: blob');
   });
 
   it('refuses a file over 10 MB before reading it', () => {
@@ -277,9 +257,7 @@ describe('readBranch', () => {
   });
 
   it('refuses a missing path', () => {
-    expect(refusal({ 'a.png': { bytes: PNG } }, 'b.png').message).toBe(
-      `pictures: ${BRANCH} has no b.png`,
-    );
+    expect(refusal({ 'a.png': { bytes: PNG } }, 'b.png').message).toBe(`pictures: ${BRANCH} has no b.png`);
   });
 
   it('refuses a file that is not the picture its name says', () => {
@@ -291,9 +269,7 @@ describe('readBranch', () => {
   it('refuses a blob that comes back short or not in base64', () => {
     const files = { 'a.png': { bytes: PNG } };
     const short = () => ({ content: PNG.subarray(1).toString('base64'), encoding: 'base64' });
-    expect(refusal(files, 'a.png', { blob: short }).message).toBe(
-      "pictures: a.png's blob didn't come back whole",
-    );
+    expect(refusal(files, 'a.png', { blob: short }).message).toBe("pictures: a.png's blob didn't come back whole");
     const utf8 = () => ({ content: PNG.toString('base64'), encoding: 'utf-8' });
     expect(refusal(files, 'a.png', { blob: utf8 }).message).toContain("didn't come back whole");
   });
@@ -306,9 +282,7 @@ describe('readBranch', () => {
 
   it("refuses a ref that isn't the branch's commit", () => {
     const tag = { ref: `refs/heads/${BRANCH}`, object: { type: 'tag', sha: 'c1' } };
-    expect(refusal({}, 'a.png', { ref: tag }).message).toBe(
-      `pictures: refs/heads/${BRANCH} isn't a branch's commit`,
-    );
+    expect(refusal({}, 'a.png', { ref: tag }).message).toBe(`pictures: refs/heads/${BRANCH} isn't a branch's commit`);
     const prefix = [{ ref: `refs/heads/${BRANCH}-2`, object: { type: 'commit', sha: 'c1' } }];
     expect(refusal({}, 'a.png', { ref: prefix }).message).toContain("isn't a branch's commit");
     const other = { ref: `refs/heads/${BRANCH}-2`, object: { type: 'commit', sha: 'c1' } };
@@ -317,9 +291,7 @@ describe('readBranch', () => {
 
   it("refuses a ref with no object, or no ref at all, as no branch's commit", () => {
     const bare = { ref: `refs/heads/${BRANCH}` };
-    expect(refusal({}, 'a.png', { ref: bare }).message).toBe(
-      `pictures: refs/heads/${BRANCH} isn't a branch's commit`,
-    );
+    expect(refusal({}, 'a.png', { ref: bare }).message).toBe(`pictures: refs/heads/${BRANCH} isn't a branch's commit`);
     expect(() =>
       readBranch({
         api: () => null,
@@ -349,9 +321,7 @@ describe('readBranch', () => {
   });
 
   it('refuses a folder named with a plain-file mode', () => {
-    expect(refusal({ d: { mode: '100644', type: 'tree' } }, 'd').message).toContain(
-      'mode 100644: tree',
-    );
+    expect(refusal({ d: { mode: '100644', type: 'tree' } }, 'd').message).toContain('mode 100644: tree');
   });
 
   it('refuses the same file named twice, never overwriting the first', () => {
@@ -377,17 +347,15 @@ describe('readBranch', () => {
     const api: Api = () => {
       throw Object.assign(new Error('gh: Server Error (HTTP 500)'), { status: 500 });
     };
-    expect(() =>
-      readBranch({ api, repo: REPO, branch: BRANCH, files: [named('a.png')], dir: freshDir() }),
-    ).toThrow('HTTP 500');
+    expect(() => readBranch({ api, repo: REPO, branch: BRANCH, files: [named('a.png')], dir: freshDir() })).toThrow(
+      'HTTP 500',
+    );
   });
 
   it('never writes into a folder that already exists', () => {
     const { api } = fakeApi({ 'a.png': { bytes: PNG } });
     const dir = mkdtempSync(path.join(tmpdir(), 'pictures-branch-'));
-    expect(() =>
-      readBranch({ api, repo: REPO, branch: BRANCH, files: [named('a.png')], dir }),
-    ).toThrow('EEXIST');
+    expect(() => readBranch({ api, repo: REPO, branch: BRANCH, files: [named('a.png')], dir })).toThrow('EEXIST');
   });
 });
 
@@ -418,27 +386,27 @@ describe('deleteBranch', () => {
     const del = () => {
       throw Object.assign(new Error('gh: Cannot delete this branch (HTTP 422)'), { status: 422 });
     };
-    expect(() =>
-      deleteBranch({ api: fakeApi({}, { del }).api, repo: REPO, branch: BRANCH, log: () => {} }),
-    ).toThrow('Cannot delete');
+    expect(() => deleteBranch({ api: fakeApi({}, { del }).api, repo: REPO, branch: BRANCH, log: () => {} })).toThrow(
+      'Cannot delete',
+    );
   });
 
   it('fails on a 500 even when its text says the reference does not exist', () => {
     const del = () => {
       throw Object.assign(new Error('gh: Reference does not exist (HTTP 500)'), { status: 500 });
     };
-    expect(() =>
-      deleteBranch({ api: fakeApi({}, { del }).api, repo: REPO, branch: BRANCH, log: () => {} }),
-    ).toThrow('HTTP 500');
+    expect(() => deleteBranch({ api: fakeApi({}, { del }).api, repo: REPO, branch: BRANCH, log: () => {} })).toThrow(
+      'HTTP 500',
+    );
   });
 
   it('fails on any other error', () => {
     const del = () => {
       throw Object.assign(new Error('gh: Forbidden (HTTP 403)'), { status: 403 });
     };
-    expect(() =>
-      deleteBranch({ api: fakeApi({}, { del }).api, repo: REPO, branch: BRANCH, log: () => {} }),
-    ).toThrow('HTTP 403');
+    expect(() => deleteBranch({ api: fakeApi({}, { del }).api, repo: REPO, branch: BRANCH, log: () => {} })).toThrow(
+      'HTTP 403',
+    );
   });
 });
 
@@ -453,11 +421,7 @@ describe('main', () => {
     GITHUB_RUN_ID: '99',
   };
 
-  function run(
-    argv: string[],
-    over: Record<string, string | undefined> = {},
-    options?: Parameters<typeof fakeApi>[1],
-  ) {
+  function run(argv: string[], over: Record<string, string | undefined> = {}, options?: Parameters<typeof fakeApi>[1]) {
     const { api, calls } = fakeApi({ 'a.png': { bytes: PNG } }, options);
     const out: string[] = [];
     const errors: string[] = [];
@@ -518,18 +482,14 @@ describe('main', () => {
     expect(run(['delete'], {}, { del }).errors).toEqual(['boom']);
   });
 
-  it.each([
-    [[]],
-    [['name', 'x']],
-    [['fetch']],
-    [['delete', 'x']],
-    [['other']],
-    [['fetch', 'a', 'b']],
-  ])('prints usage for %j', (argv) => {
-    const r = run(argv);
-    expect(r.code).toBe(2);
-    expect(r.errors).toEqual(['usage: node pictures/branch.ts name | fetch <dir> | delete']);
-  });
+  it.each([[[]], [['name', 'x']], [['fetch']], [['delete', 'x']], [['other']], [['fetch', 'a', 'b']]])(
+    'prints usage for %j',
+    (argv) => {
+      const r = run(argv);
+      expect(r.code).toBe(2);
+      expect(r.errors).toEqual(['usage: node pictures/branch.ts name | fetch <dir> | delete']);
+    },
+  );
 });
 
 describe('as a script', () => {

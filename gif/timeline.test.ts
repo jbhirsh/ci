@@ -34,9 +34,7 @@ describe('timeline', () => {
   });
 
   it('merges a run of identical frames into the first, shown for the whole run', () => {
-    expect(
-      timeline([shot(0), shot(100, 'a'), shot(160, 'a'), shot(230, 'a'), shot(400)], 1000),
-    ).toEqual([
+    expect(timeline([shot(0), shot(100, 'a'), shot(160, 'a'), shot(230, 'a'), shot(400)], 1000)).toEqual([
       { file: 'f0.png', ms: 100 },
       { file: 'f100.png', ms: 300 },
       { file: 'f400.png', ms: 600 },
@@ -49,9 +47,7 @@ describe('timeline', () => {
   });
 
   it('takes its holds from the caller, and is empty with nothing recorded', () => {
-    expect(timeline([shot(0), shot(800)], 2000, { lead: 200, tail: 300 }).map((s) => s.ms)).toEqual(
-      [200, 300],
-    );
+    expect(timeline([shot(0), shot(800)], 2000, { lead: 200, tail: 300 }).map((s) => s.ms)).toEqual([200, 300]);
     expect(timeline([shot(0)], 700)).toEqual([{ file: 'f0.png', ms: 700 }]);
     expect(timeline([], 100)).toEqual([]);
   });
@@ -99,9 +95,7 @@ describe("timeline, with the page's ticks", () => {
   it('cuts a stall, a long frame while things kept moving, to one frame', () => {
     const shots = [shot(0), shot(70), shot(140), shot(390), shot(460)];
     const ticks = ticksFor(() => true);
-    expect(timeline(shots, 530, undefined, { ticks, frame }).map((s) => s.ms)).toEqual([
-      70, 70, 70, 70, 70,
-    ]);
+    expect(timeline(shots, 530, undefined, { ticks, frame }).map((s) => s.ms)).toEqual([70, 70, 70, 70, 70]);
   });
 
   it('keeps a long frame the page was still for, and cuts only the moving part', () => {
@@ -125,9 +119,7 @@ describe("timeline, with the page's ticks", () => {
   it('leaves a long frame be when no ticks cover it, and a short one always', () => {
     const shots = [shot(0), shot(70), shot(140), shot(3000)];
     const early = ticksFor(() => true).filter(({ t }) => t <= 140);
-    expect(timeline(shots, 3070, undefined, { ticks: early, frame }).map((s) => s.ms)).toEqual([
-      70, 70, 2860, 70,
-    ]);
+    expect(timeline(shots, 3070, undefined, { ticks: early, frame }).map((s) => s.ms)).toEqual([70, 70, 2860, 70]);
     expect(
       timeline([shot(0), shot(130), shot(200)], 270, undefined, {
         ticks: ticksFor(() => true),
@@ -191,14 +183,11 @@ describe('thinner', () => {
 
   it('keeps frames in the order they were painted, and at least one', () => {
     fc.assert(
-      fc.property(
-        fc.array(fc.integer({ min: 0, max: 5000 }), { minLength: 1, maxLength: 60 }),
-        (raw) => {
-          const kept = keep(raw);
-          for (let i = 1; i < kept.length; i++) expect(kept[i]).toBeGreaterThan(kept[i - 1]);
-          expect(kept.length).toBeGreaterThan(0);
-        },
-      ),
+      fc.property(fc.array(fc.integer({ min: 0, max: 5000 }), { minLength: 1, maxLength: 60 }), (raw) => {
+        const kept = keep(raw);
+        for (let i = 1; i < kept.length; i++) expect(kept[i]).toBeGreaterThan(kept[i - 1]);
+        expect(kept.length).toBeGreaterThan(0);
+      }),
     );
   });
 });
@@ -206,8 +195,8 @@ describe('thinner', () => {
 describe('jpegSize', () => {
   it('reads the frame header, past the segments before it, from a slice too', () => {
     const jpeg = Uint8Array.from([
-      0, 0xff, 0xd8, 0xff, 0xe0, 0x00, 0x06, 0xff, 0xc0, 0x00, 0x00, 0xff, 0xff, 0xc2, 0x00, 0x11,
-      0x08, 0x06, 0xd4, 0x03, 0x24, 0x03,
+      0, 0xff, 0xd8, 0xff, 0xe0, 0x00, 0x06, 0xff, 0xc0, 0x00, 0x00, 0xff, 0xff, 0xc2, 0x00, 0x11, 0x08, 0x06, 0xd4,
+      0x03, 0x24, 0x03,
     ]);
     // The APP0 segment's bytes look like a header; its length skips them.
     expect(jpegSize(jpeg.subarray(1))).toEqual({ width: 804, height: 1748 });
@@ -224,33 +213,23 @@ describe('jpegSize', () => {
 describe('cropFilter', () => {
   it("cuts the clip from a frame at the frame's scale, in whole pixels", () => {
     const viewport = { width: 1100, height: 640 };
-    expect(cropFilter({ x: 0, y: 133.4, width: 900, height: 254.6 }, viewport, viewport)).toBe(
-      'crop=900:255:0:133',
+    expect(cropFilter({ x: 0, y: 133.4, width: 900, height: 254.6 }, viewport, viewport)).toBe('crop=900:255:0:133');
+    expect(cropFilter({ x: 10, y: 20, width: 300, height: 200 }, { width: 2200, height: 1280 }, viewport)).toBe(
+      'crop=600:400:20:40',
     );
-    expect(
-      cropFilter(
-        { x: 10, y: 20, width: 300, height: 200 },
-        { width: 2200, height: 1280 },
-        viewport,
-      ),
-    ).toBe('crop=600:400:20:40');
   });
 
   it('scales each axis on its own, when rounding to even pixels cut one more than the other', () => {
     // 400 x 874 at 1.25 is 500 x 1092.5, sent as 500 x 1092.
     const viewport = { width: 400, height: 874 };
-    expect(cropFilter({ x: 0, y: 0, ...viewport }, { width: 500, height: 1092 }, viewport)).toBe(
-      'crop=500:1092:0:0',
-    );
+    expect(cropFilter({ x: 0, y: 0, ...viewport }, { width: 500, height: 1092 }, viewport)).toBe('crop=500:1092:0:0');
   });
 
   it('never reaches past the frame, however the clip rounds', () => {
     const viewport = { width: 100, height: 100 };
     const frame = { width: 150, height: 150 };
     // 33.4 and 66.7 at 1.5 round to 50 and 100: one past the edge.
-    expect(cropFilter({ x: 33.4, y: 33.4, width: 66.7, height: 66.7 }, frame, viewport)).toBe(
-      'crop=100:100:50:50',
-    );
+    expect(cropFilter({ x: 33.4, y: 33.4, width: 66.7, height: 66.7 }, frame, viewport)).toBe('crop=100:100:50:50');
   });
 });
 
@@ -290,9 +269,7 @@ describe('restsOutside', () => {
 
   it('counts a rest that began before recording only from its start, and an edge as in shot', () => {
     expect(restsOutside([{ x: 950, y: 200, t: 0 }], clip, 1000, 1400)).toEqual([]);
-    expect(restsOutside([{ x: 950, y: 200, t: 0 }], clip, 1000, 1600)).toEqual([
-      { x: 950, y: 200, at: 0, ms: 600 },
-    ]);
+    expect(restsOutside([{ x: 950, y: 200, t: 0 }], clip, 1000, 1600)).toEqual([{ x: 950, y: 200, at: 0, ms: 600 }]);
     expect(restsOutside([{ x: 900, y: 300, t: 0 }], clip, 0, 5000)).toEqual([]);
   });
 
@@ -362,9 +339,7 @@ describe('pageKeyLabel', () => {
 
   it("names a key press's fields as keyLabel does", () => {
     expect(pageKeyLabel(press)).toBe('Ctrl+K');
-    expect(pageKeyLabel({ ...press, ctrlKey: false, shiftKey: true, key: 'Tab' })).toBe(
-      'Shift+Tab',
-    );
+    expect(pageKeyLabel({ ...press, ctrlKey: false, shiftKey: true, key: 'Tab' })).toBe('Shift+Tab');
   });
 
   it('names nothing for what is not a key press, a field missing or of another type', () => {

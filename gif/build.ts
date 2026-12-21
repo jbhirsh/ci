@@ -72,16 +72,7 @@ export function buildEnv(shell: Record<string, string | undefined>, settings: Bu
  * `outDir`.
  */
 export function buildArgs(vite: string, outDir: string, mode: string | undefined) {
-  return [
-    vite,
-    'build',
-    ...(mode ? ['--mode', mode] : []),
-    '--outDir',
-    outDir,
-    '--emptyOutDir',
-    '--logLevel',
-    'error',
-  ];
+  return [vite, 'build', ...(mode ? ['--mode', mode] : []), '--outDir', outDir, '--emptyOutDir', '--logLevel', 'error'];
 }
 
 const viteBin = (root: string) => path.join(root, 'node_modules', 'vite', 'bin', 'vite.js');
@@ -187,17 +178,7 @@ export async function serve({
   const port = await freePort(host);
   const server = spawn(
     process.execPath,
-    [
-      viteBin(root),
-      'preview',
-      '--outDir',
-      outDir,
-      '--port',
-      String(port),
-      '--strictPort',
-      '--host',
-      host,
-    ],
+    [viteBin(root), 'preview', '--outDir', outDir, '--port', String(port), '--strictPort', '--host', host],
     { cwd: root, stdio: ['ignore', 'pipe', 'inherit'] },
   );
   servers.push(server);
@@ -220,12 +201,7 @@ export async function serve({
     const exited = (code: number | null, signal: NodeJS.Signals | null) =>
       settle(new Error(`vite preview exited with ${code ?? signal}`));
     const hung = setTimeout(
-      () =>
-        settle(
-          new Error(
-            `vite preview didn't say it was listening on ${origin} within ${timeoutMs / 1000} s`,
-          ),
-        ),
+      () => settle(new Error(`vite preview didn't say it was listening on ${origin} within ${timeoutMs / 1000} s`)),
       timeoutMs,
     );
     server.stdout.setEncoding('utf8');

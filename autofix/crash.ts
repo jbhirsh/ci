@@ -115,11 +115,7 @@ export type Io = {
  * The CLI, minus process handling. Returns what to print, and whether the
  * step should fail.
  */
-export function main(
-  args: string[],
-  env: Record<string, string | undefined>,
-  io: Io,
-): { log: string; fail: boolean } {
+export function main(args: string[], env: Record<string, string | undefined>, io: Io): { log: string; fail: boolean } {
   const [mode, fixer] = args;
   const report = mode === 'report' && (fixer === 'ci' || fixer === 'review');
   if (mode !== 'retry' && !report) {
@@ -128,8 +124,7 @@ export function main(
   const repo = required('GITHUB_REPOSITORY', env);
   const pr = required('PR', env);
   const sha = required('HEAD_SHA', env);
-  const file =
-    env.EXECUTION_FILE || path.join(required('RUNNER_TEMP', env), 'claude-execution-output.json');
+  const file = env.EXECUTION_FILE || path.join(required('RUNNER_TEMP', env), 'claude-execution-output.json');
   const current = io.head(repo, pr);
   if (current !== sha) {
     if (mode === 'retry') {
@@ -184,18 +179,16 @@ if (isMain(import.meta.url)) {
     },
     comments: (repo, pr) =>
       (
-        JSON.parse(
-          run('gh', ['api', '--paginate', '--slurp', `repos/${repo}/issues/${pr}/comments`]),
-        ) as { id: number; user: { login: string }; body: string }[][]
+        JSON.parse(run('gh', ['api', '--paginate', '--slurp', `repos/${repo}/issues/${pr}/comments`])) as {
+          id: number;
+          user: { login: string };
+          body: string;
+        }[][]
       )
         .flat()
         .map((c) => ({ id: c.id, user: c.user.login, body: c.body })),
     edit: (repo, id, body) => {
-      run(
-        'gh',
-        ['api', '-X', 'PATCH', `repos/${repo}/issues/comments/${id}`, '-F', 'body=@-'],
-        body,
-      );
+      run('gh', ['api', '-X', 'PATCH', `repos/${repo}/issues/comments/${id}`, '-F', 'body=@-'], body);
     },
     post: (repo, pr, body) => {
       run('gh', ['pr', 'comment', pr, '--repo', repo, '--body-file', '-'], body);

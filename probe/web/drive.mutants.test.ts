@@ -51,8 +51,7 @@ function run(
   });
 }
 
-const warm = (outcome: Awaited<ReturnType<typeof run>>) =>
-  outcome.measurements.filter((m) => m.start === 'warm');
+const warm = (outcome: Awaited<ReturnType<typeof run>>) => outcome.measurements.filter((m) => m.start === 'warm');
 
 describe('the bypass request, at the edges of its status', () => {
   it.each([200, 299])('goes on when it answers %d', async (status) => {
@@ -69,41 +68,30 @@ describe('the bypass request, at the edges of its status', () => {
     expect((await run({ bypass: status })).problems).toEqual([problem]);
   });
 
-  it.each([300, 399])(
-    'goes on when it redirects (%d) with a cookie back to the site',
-    async (status) => {
-      const bypass = { status, headers: { location: '/', 'set-cookie': 'a=b' } };
-      expect((await run({ bypass })).problems).toEqual([]);
-    },
-  );
+  it.each([300, 399])('goes on when it redirects (%d) with a cookie back to the site', async (status) => {
+    const bypass = { status, headers: { location: '/', 'set-cookie': 'a=b' } };
+    expect((await run({ bypass })).problems).toEqual([]);
+  });
 
   it('refuses a status below 200 even with a cookie back to the site', async () => {
     const bypass = { status: 150, headers: { location: '/', 'set-cookie': 'a=b' } };
-    expect((await run({ bypass })).problems).toEqual([
-      "the bypass cookie's request to / answered 150",
-    ]);
+    expect((await run({ bypass })).problems).toEqual(["the bypass cookie's request to / answered 150"]);
   });
 
   it('refuses a 400 even when it carries a cookie and a location', async () => {
     const bypass = { status: 400, headers: { location: '/', 'set-cookie': 'a=b' } };
-    expect((await run({ bypass })).problems).toEqual([
-      "the bypass cookie's request to / answered 400",
-    ]);
+    expect((await run({ bypass })).problems).toEqual(["the bypass cookie's request to / answered 400"]);
   });
 
   it('takes a cookie with no location as set, and a cookie on a location off the site as not', async () => {
-    expect(
-      (await run({ bypass: { status: 307, headers: { 'set-cookie': 'a=b' } } })).problems,
-    ).toEqual([]);
+    expect((await run({ bypass: { status: 307, headers: { 'set-cookie': 'a=b' } } })).problems).toEqual([]);
     expect(
       (
         await run({
           bypass: { status: 307, headers: { location: 'http://[bad', 'set-cookie': 'a=b' } },
         })
       ).problems,
-    ).toEqual([
-      'the bypass secret was refused (answered 307): check VERCEL_AUTOMATION_BYPASS_SECRET',
-    ]);
+    ).toEqual(['the bypass secret was refused (answered 307): check VERCEL_AUTOMATION_BYPASS_SECRET']);
   });
 });
 
@@ -122,9 +110,7 @@ describe('a measured response, at the edges of its status', () => {
   it('is measured at 299, and a 403 says to check the secret', async () => {
     const ok = await run({
       answer: (r, load) =>
-        r.url === GAMES && load > 0
-          ? { status: 299, headers: { 'server-timing': WARM } }
-          : undefined,
+        r.url === GAMES && load > 0 ? { status: 299, headers: { 'server-timing': WARM } } : undefined,
     });
     expect(ok.problems).toEqual([]);
     expect(warm(ok).length).toBeGreaterThan(0);
@@ -141,9 +127,7 @@ describe('what counts as a cache answer', () => {
   const measured = async (headers: Record<string, string>) => {
     const outcome = await run({
       answer: (r, load) =>
-        r.url === GAMES && load > 0
-          ? { headers: { 'server-timing': WARM, ...headers } }
-          : undefined,
+        r.url === GAMES && load > 0 ? { headers: { 'server-timing': WARM, ...headers } } : undefined,
     });
     return { rows: warm(outcome).length, notes: outcome.notes };
   };
@@ -178,9 +162,7 @@ describe('what counts as a cache answer', () => {
             ? { headers: { 'server-timing': COLD, age: '9' } }
             : undefined,
     });
-    expect(outcome.notes[0]).toBe(
-      'cold not seen this run: no response carried the cold flag (cold)',
-    );
+    expect(outcome.notes[0]).toBe('cold not seen this run: no response carried the cold flag (cold)');
   });
 });
 
@@ -248,9 +230,7 @@ describe('a response whose finish failed', () => {
   it('keeps its server rows, drops the browser row, and counts it untimed', async () => {
     const outcome = await run({
       answer: (r, load) =>
-        r.url === GAMES && load > 0
-          ? { headers: { 'server-timing': WARM }, finished: 'net::ERR_ABORTED' }
-          : undefined,
+        r.url === GAMES && load > 0 ? { headers: { 'server-timing': WARM }, finished: 'net::ERR_ABORTED' } : undefined,
     });
     expect(warm(outcome).filter((m) => m.phase === 'browser')).toEqual([]);
     expect(warm(outcome).filter((m) => m.phase === 'total')).toHaveLength(2);
@@ -273,9 +253,7 @@ describe('the waits a load gives its page', () => {
     });
     const limit = settings.timeout * 1000;
     expect(fake.timeouts).toEqual([limit, limit, limit]);
-    expect(fake.gotos).toEqual(
-      [0, 1, 2].map(() => ({ url: TARGET, options: { waitUntil: 'load', timeout: limit } })),
-    );
+    expect(fake.gotos).toEqual([0, 1, 2].map(() => ({ url: TARGET, options: { waitUntil: 'load', timeout: limit } })));
   });
 });
 
@@ -346,10 +324,7 @@ describe('coldFirst, at the edges of what is held', () => {
 
   it('ends the named wait only for the named request failing, not for another that failed first', async () => {
     const fake = testBrowser({
-      page: () => [
-        { url: `${TARGET}api/health`, fail: 'net::ERR_X', type: 'image' },
-        { url: GAMES },
-      ],
+      page: () => [{ url: `${TARGET}api/health`, fail: 'net::ERR_X', type: 'image' }, { url: GAMES }],
       answer: (r) => (r.url === GAMES ? { headers: { 'server-timing': COLD } } : {}),
     });
     const outcome = await go(fake);

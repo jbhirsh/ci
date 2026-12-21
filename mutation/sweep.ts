@@ -103,11 +103,7 @@ export function mutantWeight(mutant: Mutant, suite: number | null = null) {
  * Each file's weight in a set of results, by cwd-relative name; with
  * `testsStatic`, its static mutants weigh the tests that load the file.
  */
-export function reportWeights(
-  report: Report,
-  cwd: string,
-  testsStatic = false,
-): Map<string, number> {
+export function reportWeights(report: Report, cwd: string, testsStatic = false): Map<string, number> {
   const weights: Map<string, number> = new Map();
   for (const [name, file] of Object.entries(report.files ?? {})) {
     const suite = testsStatic ? relatedTests(file.mutants ?? []) : null;
@@ -292,8 +288,7 @@ export function mergeReports(
         local.set(test.id, id);
       }
     }
-    const renumber = (list: string[] | undefined) =>
-      list?.map((id) => local.get(id)).filter((id) => id !== undefined);
+    const renumber = (list: string[] | undefined) => list?.map((id) => local.get(id)).filter((id) => id !== undefined);
     for (const [fileName, file] of Object.entries(report.files ?? {})) {
       const name = relativeName(fileName, cwd);
       if (seen.has(name)) throw new Error(`${name} is in more than one shard's results`);
@@ -361,9 +356,7 @@ export function verdict({
   let pass = true;
   if (!complete) {
     pass = false;
-    lines.push(
-      "Not every shard reported, so this covers only some files, and main's baseline is left as it was.",
-    );
+    lines.push("Not every shard reported, so this covers only some files, and main's baseline is left as it was.");
   } else if (c.score === null) {
     pass = false;
     lines.push(statics ? 'No non-static mutant was tested.' : 'No mutant was tested.');
@@ -436,8 +429,7 @@ export function main(args: string[], root: string = appRoot()) {
     });
     const table = shardTable(shards, fromResults, settings.sweep.ignoreStatic === false);
     console.log(table);
-    for (const [i, { files }] of shards.entries())
-      console.log(`Shard ${i + 1}: ${files.join(', ')}`);
+    for (const [i, { files }] of shards.entries()) console.log(`Shard ${i + 1}: ${files.join(', ')}`);
     setOutput('matrix', JSON.stringify(shardMatrix(shards)));
     setOutput('count', String(shards.length));
     summary(`### Mutation sweep shards\n\n${table}`);
@@ -452,9 +444,7 @@ export function main(args: string[], root: string = appRoot()) {
   if (command === 'merge' && rest[0] && expected !== null && rest[2]) {
     const reports: Report[] = [];
     for (const shard of shardDirs(at(rest[0]))) {
-      const report = parseReport(
-        readText(path.join(at(rest[0]), shard, 'stryker-incremental.json')),
-      );
+      const report = parseReport(readText(path.join(at(rest[0]), shard, 'stryker-incremental.json')));
       if (report) reports.push(report);
       else console.error(`No readable results from ${shard}.`);
     }

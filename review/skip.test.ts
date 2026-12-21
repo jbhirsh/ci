@@ -14,9 +14,7 @@ describe('allByBots', () => {
     expect(allByBots([dependabot], ['Dependabot[bot]'])).toBe(true);
   });
   it("falls back to the committer, and counts a commit with neither as a person's", () => {
-    expect(
-      allByBots([{ author: null, committer: { login: 'dependabot[bot]' } }], ['dependabot[bot]']),
-    ).toBe(true);
+    expect(allByBots([{ author: null, committer: { login: 'dependabot[bot]' } }], ['dependabot[bot]'])).toBe(true);
     expect(allByBots([{ author: null, committer: null }], ['dependabot[bot]'])).toBe(false);
     expect(allByBots([null, 'x'], ['dependabot[bot]'])).toBe(false);
   });
@@ -65,12 +63,8 @@ describe("main, on what a PR's data may lack or pad", () => {
   });
 
   it('needs both the repository and the PR', async () => {
-    await expect(main({ BOTS: 'x', REPO: 'o/r' }, fakeFetch({}))).rejects.toThrow(
-      'REPO and PR must be set',
-    );
-    await expect(main({ BOTS: 'x', PR: '5' }, fakeFetch({}))).rejects.toThrow(
-      'REPO and PR must be set',
-    );
+    await expect(main({ BOTS: 'x', REPO: 'o/r' }, fakeFetch({}))).rejects.toThrow('REPO and PR must be set');
+    await expect(main({ BOTS: 'x', PR: '5' }, fakeFetch({}))).rejects.toThrow('REPO and PR must be set');
   });
 
   it('reviews a PR whose author is gone or has no login', async () => {

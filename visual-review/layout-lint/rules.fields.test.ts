@@ -79,8 +79,7 @@ describe('padded', () => {
   it('measures words from their capitals to their baseline, not to the box or to a descender', () => {
     // the words' box is 100..160 tall with 4px of empty room above the capitals and 8px under the baseline;
     // the ink (with a descender) reaches 5px lower than the baseline
-    const words = (over: Partial<Item>) =>
-      kid(70, 110, 100, 40, { ink: { x: 70, y: 114, w: 100, h: 40 }, ...over });
+    const words = (over: Partial<Item>) => kid(70, 110, 100, 40, { ink: { x: 70, y: 114, w: 100, h: 40 }, ...over });
     // capitals from y=114 and baseline at y=146: 14 above, 14 below (card 100..160): even
     expect(run(card(), words({ caps: { top: 114, base: 146 } }))).toEqual([]);
     // the same words with the ink alone would read 14 above and 6 below: lopsided
@@ -98,9 +97,7 @@ describe('padded', () => {
   });
 
   it('uses the ink of what is inside, not its box', () => {
-    expect(run(card(), kid(22, 120, 100, 20, { ink: { x: 60, y: 120, w: 60, h: 20 } }))).toEqual(
-      [],
-    );
+    expect(run(card(), kid(22, 120, 100, 20, { ink: { x: 60, y: 120, w: 60, h: 20 } }))).toEqual([]);
   });
 
   it('measures the whole of what is inside, from its first edge to its last', () => {
@@ -118,22 +115,14 @@ describe('padded', () => {
 
   it('judges only a painted card with rounded corners holding something and narrower than 90% of the screen', () => {
     expect(run(card({ paint: undefined }), kid(22, 120))).toEqual([]);
-    expect(
-      run(card({ paint: { bg: 'rgba(0, 0, 0, 0)', border: '', radius: 8 } }), kid(22, 120)),
-    ).toEqual([]);
-    expect(
-      run(card({ paint: { bg: 'rgba(0, 0, 0, 0)', border: '1px #fff', radius: 8 } }), kid(22, 120)),
-    ).toHaveLength(1);
-    expect(
-      run(card({ paint: { bg: 'rgb(30, 30, 30)', border: '', radius: 0 } }), kid(22, 120)),
-    ).toEqual([]);
-    expect(run(card())).toEqual([]);
-    expect(
-      padded(scr([card({ box: { x: 20, y: 100, w: 361.8, h: 60 } }), kid(22, 120)])),
-    ).toHaveLength(1);
-    expect(padded(scr([card({ box: { x: 20, y: 100, w: 362, h: 60 } }), kid(22, 120)]))).toEqual(
-      [],
+    expect(run(card({ paint: { bg: 'rgba(0, 0, 0, 0)', border: '', radius: 8 } }), kid(22, 120))).toEqual([]);
+    expect(run(card({ paint: { bg: 'rgba(0, 0, 0, 0)', border: '1px #fff', radius: 8 } }), kid(22, 120))).toHaveLength(
+      1,
     );
+    expect(run(card({ paint: { bg: 'rgb(30, 30, 30)', border: '', radius: 0 } }), kid(22, 120))).toEqual([]);
+    expect(run(card())).toEqual([]);
+    expect(padded(scr([card({ box: { x: 20, y: 100, w: 361.8, h: 60 } }), kid(22, 120)]))).toHaveLength(1);
+    expect(padded(scr([card({ box: { x: 20, y: 100, w: 362, h: 60 } }), kid(22, 120)]))).toEqual([]);
   });
 
   it('ignores pieces that are boxes, that are their own container, or have none', () => {
@@ -162,29 +151,18 @@ describe('alike', () => {
     const f = r.get('c')!;
     expect(f).toHaveLength(1);
     expect(f[0]).toMatchObject({ rule: 'alike', item: 'c1' });
-    expect(f[0].title).toBe(
-      'the title is a quarter wider than the same thing on the other screens',
-    );
+    expect(f[0].title).toBe('the title is a quarter wider than the same thing on the other screens');
     expect(f[0].measured).toBe('width 130px here, 100px on most (limit 1px)');
-    expect(
-      alike(map(['a', [t('a1', 100)]], ['b', [t('b1', 100)]], ['c', [t('c1', 100.9)]])).size,
-    ).toBe(0);
-    expect(
-      alike(map(['a', [t('a1', 100)]], ['b', [t('b1', 100)]], ['c', [t('c1', 101.5)]])).size,
-    ).toBe(1);
-    expect(
-      alike(map(['a', [t('a1', 100)]], ['b', [t('b1', 100)]], ['c', [t('c1', 70)]])).get('c')![0]
-        .title,
-    ).toContain('narrower');
+    expect(alike(map(['a', [t('a1', 100)]], ['b', [t('b1', 100)]], ['c', [t('c1', 100.9)]])).size).toBe(0);
+    expect(alike(map(['a', [t('a1', 100)]], ['b', [t('b1', 100)]], ['c', [t('c1', 101.5)]])).size).toBe(1);
+    expect(alike(map(['a', [t('a1', 100)]], ['b', [t('b1', 100)]], ['c', [t('c1', 70)]])).get('c')![0].title).toContain(
+      'narrower',
+    );
   });
 
   it('judges height and text size as well', () => {
-    const h = alike(
-      map(['a', [t('a1', 100, 20)]], ['b', [t('b1', 100, 20)]], ['c', [t('c1', 100, 30)]]),
-    ).get('c')!;
-    expect(h[0].title).toBe(
-      'the title is about 1.5 times taller than the same thing on the other screens',
-    );
+    const h = alike(map(['a', [t('a1', 100, 20)]], ['b', [t('b1', 100, 20)]], ['c', [t('c1', 100, 30)]])).get('c')!;
+    expect(h[0].title).toBe('the title is about 1.5 times taller than the same thing on the other screens');
     expect(h[0].measured).toBe('height 30px here, 20px on most (limit 1px)');
     const small = alike(
       map(
@@ -218,14 +196,7 @@ describe('alike', () => {
   it('needs three screens of one width with the thing on them, and does not compare icons, pictures or boxes', () => {
     expect(alike(map(['a', [t('a1', 100)]], ['b', [t('b1', 130)]])).size).toBe(0);
     expect(
-      alike(
-        map(
-          ['a', [t('a1', 100)]],
-          ['b', [t('b1', 100)]],
-          ['c', [t('c1', 130)]],
-          ['d', [t('d1', 130)]],
-        ),
-      ).size,
+      alike(map(['a', [t('a1', 100)]], ['b', [t('b1', 100)]], ['c', [t('c1', 130)]], ['d', [t('d1', 130)]])).size,
     ).toBe(2);
     expect(
       alike(
@@ -258,11 +229,9 @@ describe('alike', () => {
       ).size,
     ).toBe(0);
     // screens of a different width are never compared with each other
-    expect(
-      alike(
-        map(['a', [t('a1', 100)], 402], ['b', [t('b1', 100)], 402], ['c', [t('c1', 130)], 1470]),
-      ).size,
-    ).toBe(0);
+    expect(alike(map(['a', [t('a1', 100)], 402], ['b', [t('b1', 100)], 402], ['c', [t('c1', 130)], 1470])).size).toBe(
+      0,
+    );
   });
 
   it('counts a key once on one screen, the topmost, and adds findings of the same screen', () => {
@@ -272,9 +241,7 @@ describe('alike', () => {
     ];
     // the topmost (width 100) is the one that counts for screen c
     expect(alike(map(['a', [t('a1', 100)]], ['b', [t('b1', 100)]], ['c', two])).size).toBe(0);
-    const f = alike(
-      map(['a', [t('a1', 100, 20)]], ['b', [t('b1', 100, 20)]], ['c', [t('c1', 130, 30)]]),
-    ).get('c')!;
+    const f = alike(map(['a', [t('a1', 100, 20)]], ['b', [t('b1', 100, 20)]], ['c', [t('c1', 130, 30)]])).get('c')!;
     expect(f.map((x) => x.measured.split(' ')[0])).toEqual(['width', 'height']);
   });
 });
@@ -334,39 +301,19 @@ describe('labelField', () => {
 
   it('judges only a small field: a box or control of at most 48px tall and 200px wide', () => {
     expect(
-      run(
-        field({ box: { x: 100, y: 100, w: 100, h: 48 } }),
-        value({ box: { x: 110, y: 110, w: 20, h: 20 } }),
-        lab(),
-      ),
+      run(field({ box: { x: 100, y: 100, w: 100, h: 48 } }), value({ box: { x: 110, y: 110, w: 20, h: 20 } }), lab()),
     ).toHaveLength(1);
     expect(
-      run(
-        field({ box: { x: 100, y: 100, w: 100, h: 49 } }),
-        value({ box: { x: 110, y: 110, w: 20, h: 20 } }),
-        lab(),
-      ),
+      run(field({ box: { x: 100, y: 100, w: 100, h: 49 } }), value({ box: { x: 110, y: 110, w: 20, h: 20 } }), lab()),
     ).toEqual([]);
     expect(
-      run(
-        field({ box: { x: 100, y: 100, w: 200, h: 40 } }),
-        value({ box: { x: 110, y: 110, w: 20, h: 20 } }),
-        lab(),
-      ),
+      run(field({ box: { x: 100, y: 100, w: 200, h: 40 } }), value({ box: { x: 110, y: 110, w: 20, h: 20 } }), lab()),
     ).toHaveLength(1);
     expect(
-      run(
-        field({ box: { x: 100, y: 100, w: 201, h: 40 } }),
-        value({ box: { x: 110, y: 110, w: 20, h: 20 } }),
-        lab(),
-      ),
+      run(field({ box: { x: 100, y: 100, w: 201, h: 40 } }), value({ box: { x: 110, y: 110, w: 20, h: 20 } }), lab()),
     ).toEqual([]);
-    expect(
-      run(field({ kind: 'control' }), value({ box: { x: 110, y: 110, w: 20, h: 20 } }), lab()),
-    ).toHaveLength(1);
-    expect(
-      run(field({ kind: 'text' }), value({ box: { x: 110, y: 110, w: 20, h: 20 } }), lab()),
-    ).toEqual([]);
+    expect(run(field({ kind: 'control' }), value({ box: { x: 110, y: 110, w: 20, h: 20 } }), lab())).toHaveLength(1);
+    expect(run(field({ kind: 'text' }), value({ box: { x: 110, y: 110, w: 20, h: 20 } }), lab())).toEqual([]);
   });
 
   it('needs exactly one text with a font in the field, and a label with a font beside it', () => {
@@ -383,27 +330,17 @@ describe('labelField', () => {
     const narrow = { box: { x: 110, y: 110, w: 20, h: 20 } };
     // ends at 80, 20px from the field at 100
     expect(run(field(), value(narrow), lab())).toHaveLength(1);
-    expect(run(field(), value(narrow), lab({ box: { x: 0, y: 110, w: 52, h: 20 } }))).toHaveLength(
-      1,
-    );
+    expect(run(field(), value(narrow), lab({ box: { x: 0, y: 110, w: 52, h: 20 } }))).toHaveLength(1);
     expect(run(field(), value(narrow), lab({ box: { x: 0, y: 110, w: 51, h: 20 } }))).toEqual([]);
     // overlapping the field's row by any amount; touching only is not
-    expect(run(field(), value(narrow), lab({ box: { x: 20, y: 139, w: 60, h: 20 } }))).toHaveLength(
-      1,
-    );
+    expect(run(field(), value(narrow), lab({ box: { x: 20, y: 139, w: 60, h: 20 } }))).toHaveLength(1);
     expect(run(field(), value(narrow), lab({ box: { x: 20, y: 140, w: 60, h: 20 } }))).toEqual([]);
-    expect(run(field(), value(narrow), lab({ box: { x: 20, y: 81, w: 60, h: 20 } }))).toHaveLength(
-      1,
-    );
+    expect(run(field(), value(narrow), lab({ box: { x: 20, y: 81, w: 60, h: 20 } }))).toHaveLength(1);
     expect(run(field(), value(narrow), lab({ box: { x: 20, y: 80, w: 60, h: 20 } }))).toEqual([]);
     // to the right of the field is not its label; half a pixel past its left edge still is
     expect(run(field(), value(narrow), lab({ box: { x: 210, y: 110, w: 20, h: 20 } }))).toEqual([]);
-    expect(
-      run(field(), value(narrow), lab({ box: { x: 40.5, y: 110, w: 60, h: 20 } })),
-    ).toHaveLength(1);
-    expect(run(field(), value(narrow), lab({ box: { x: 40.6, y: 110, w: 60, h: 20 } }))).toEqual(
-      [],
-    );
+    expect(run(field(), value(narrow), lab({ box: { x: 40.5, y: 110, w: 60, h: 20 } }))).toHaveLength(1);
+    expect(run(field(), value(narrow), lab({ box: { x: 40.6, y: 110, w: 60, h: 20 } }))).toEqual([]);
     // the nearer of two labels names it
     const f = run(
       field(),

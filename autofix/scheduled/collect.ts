@@ -49,14 +49,12 @@ function readOrNull(file: string | undefined): string | null {
 /** The working tree's changes against HEAD, new files included, as a binary-safe patch. */
 export function treePatch(root: string): string {
   const git = (...args: string[]) =>
-    execFileSync(
-      'git',
-      ['-c', 'core.fsmonitor=', '-c', 'core.hooksPath=/dev/null', '-c', 'diff.external=', ...args],
-      { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
-    );
-  const untracked = git('ls-files', '--others', '--exclude-standard', '-z')
-    .split('\0')
-    .filter(Boolean);
+    execFileSync('git', ['-c', 'core.fsmonitor=', '-c', 'core.hooksPath=/dev/null', '-c', 'diff.external=', ...args], {
+      cwd: root,
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+    });
+  const untracked = git('ls-files', '--others', '--exclude-standard', '-z').split('\0').filter(Boolean);
   if (untracked.length > 0) git('add', '--intent-to-add', '--', ...untracked);
   return git('diff', '--no-ext-diff', '--no-textconv', '--binary', 'HEAD');
 }
@@ -98,10 +96,7 @@ export function main(
     mkdirSync(out, { recursive: true });
     // Only this step writes the patch: one Claude left there is dropped.
     rmSync(path.join(out, 'fix.patch'), { force: true });
-    writeFileSync(
-      path.join(out, 'log.md'),
-      passLog((env.EXECUTION_FILES ?? '').split('\n').filter(Boolean)),
-    );
+    writeFileSync(path.join(out, 'log.md'), passLog((env.EXECUTION_FILES ?? '').split('\n').filter(Boolean)));
     if (env.REPORT_FILE) copyFileSync(env.REPORT_FILE, path.join(out, 'report.md'));
     const patch = treePatch(root);
     if (patch.trim()) writeFileSync(path.join(out, 'fix.patch'), patch);

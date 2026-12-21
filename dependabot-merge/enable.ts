@@ -86,8 +86,7 @@ export class MergeTokenError extends Error {
  * repositories, or an expired one), as opposed to the PR (closed, already
  * merged, a conflict) or a blip (a 502).
  */
-const REFUSED =
-  /Resource not accessible|Bad credentials|HTTP 40[13]\b|not allowed for this repository|must have/i;
+const REFUSED = /Resource not accessible|Bad credentials|HTTP 40[13]\b|not allowed for this repository|must have/i;
 
 /**
  * What gh says when auto-merge can't be turned on because the PR can already
@@ -133,9 +132,7 @@ export function decide(
   if (visual !== undefined && !NO_VISUAL_CHANGE.includes(visual ?? '')) {
     return {
       enable: false,
-      reason: visual
-        ? `Visual changes says "${visual}"; a person merges it`
-        : 'waiting for Visual changes on its head',
+      reason: visual ? `Visual changes says "${visual}"; a person merges it` : 'waiting for Visual changes on its head',
     };
   }
   return { enable: true, reason: 'turning auto-merge on' };
@@ -152,9 +149,7 @@ function visualStatus(repo: string, sha: string, gh: Gh) {
   } catch (error) {
     // A repository with no .github/ci.json (this one) uses no visual review.
     if (
-      /\b404\b|Not Found/.test(
-        `${(error as Error).message}${String((error as { stderr?: unknown }).stderr ?? '')}`,
-      )
+      /\b404\b|Not Found/.test(`${(error as Error).message}${String((error as { stderr?: unknown }).stderr ?? '')}`)
     ) {
       return undefined;
     }
@@ -191,9 +186,7 @@ export type CheckRun = {
 
 /** What the audit's draft PR is waiting on before it is marked ready. */
 export type DraftStep =
-  | { step: 'wait'; reason: string }
-  | { step: 'label'; reason: string }
-  | { step: 'ready'; reason: string };
+  { step: 'wait'; reason: string } | { step: 'label'; reason: string } | { step: 'ready'; reason: string };
 
 /** The latest run of each check on the head: an earlier one a push superseded no longer counts. */
 export function latestRuns(runs: CheckRun[]): CheckRun[] {
@@ -224,14 +217,12 @@ export function draftStep(runs: CheckRun[], labelledAt: string | null): DraftSte
     return { step: 'wait', reason: 'no check has started yet' };
   }
   const pending = latest.filter((r) => r.status !== 'completed').map((r) => r.name);
-  if (pending.length)
-    return { step: 'wait', reason: `checks still running: ${pending.join(', ')}` };
+  if (pending.length) return { step: 'wait', reason: `checks still running: ${pending.join(', ')}` };
   // What the CI fixer acts on (autofix/action.yml's FAILED): the others it leaves, and a draft must not wait on them for ever.
   const failed = latest
     .filter(
       (r) =>
-        ['failure', 'timed_out', 'startup_failure'].includes(r.conclusion ?? '') &&
-        !FIXER_IGNORES.includes(r.name),
+        ['failure', 'timed_out', 'startup_failure'].includes(r.conclusion ?? '') && !FIXER_IGNORES.includes(r.name),
     )
     .map((r) => r.name);
   if (failed.length) {
@@ -240,8 +231,7 @@ export function draftStep(runs: CheckRun[], labelledAt: string | null): DraftSte
       reason: `checks failed: ${failed.join(', ')} (the CI fixer takes them)`,
     };
   }
-  if (!labelledAt)
-    return { step: 'label', reason: `asking for Claude Review with ${REVIEW_LABEL}` };
+  if (!labelledAt) return { step: 'label', reason: `asking for Claude Review with ${REVIEW_LABEL}` };
   const review = latest.find((r) => r.name === REVIEW_CHECK);
   if (!review || (review.started_at ?? '') < labelledAt) {
     return { step: 'wait', reason: 'waiting for the Claude Review the label asked for' };
@@ -404,26 +394,13 @@ export function enable(
       } catch {
         // it wasn't on
       }
-      merge([
-        'api',
-        '-X',
-        'POST',
-        `repos/${repo}/issues/${number}/labels`,
-        '-f',
-        `labels[]=${REVIEW_LABEL}`,
-      ]);
+      merge(['api', '-X', 'POST', `repos/${repo}/issues/${number}/labels`, '-f', `labels[]=${REVIEW_LABEL}`]);
       return `#${number}: ${next.reason}`;
     }
     // A draft can't auto-merge; the ready mark starts the checks a draft skips.
     merge(['pr', 'ready', number, '--repo', repo]);
   }
-  const events = gh([
-    'api',
-    `repos/${repo}/issues/${number}/timeline`,
-    '--paginate',
-    '--jq',
-    '.[].event',
-  ]).split('\n');
+  const events = gh(['api', `repos/${repo}/issues/${number}/timeline`, '--paginate', '--jq', '.[].event']).split('\n');
   const visual = pr.headRefOid ? visualStatus(repo, pr.headRefOid, gh) : undefined;
   const { enable: on, reason } = decide(pr, events, visual, autofix);
   if (on && turnOn(repo, number, { gh, merge, warn })) {
@@ -440,9 +417,7 @@ if (isMain(import.meta.url)) {
     });
   const mergeToken = process.env.MERGE_TOKEN;
   try {
-    console.log(
-      enable(process.env, run(undefined), { merge: mergeToken ? run(mergeToken) : null }),
-    );
+    console.log(enable(process.env, run(undefined), { merge: mergeToken ? run(mergeToken) : null }));
   } catch (error) {
     if (!(error instanceof MergeTokenError)) throw error;
     console.log(`::error title=Auto-merge refused::${error.message}`);

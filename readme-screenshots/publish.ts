@@ -93,8 +93,7 @@ export function prBody({
   sourcePr?: string;
   runUrl?: string;
 }) {
-  const raw = (sha: string, file: string) =>
-    `https://raw.githubusercontent.com/${repo}/${sha}/${dir}/${file}`;
+  const raw = (sha: string, file: string) => `https://raw.githubusercontent.com/${repo}/${sha}/${dir}/${file}`;
   return [
     '## Goal',
     '',

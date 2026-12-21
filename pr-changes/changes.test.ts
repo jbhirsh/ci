@@ -1,15 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import {
-  anchor,
-  BUDGET,
-  chooseLevel,
-  escape,
-  fill,
-  placed,
-  putBlock,
-  renderChange,
-} from './changes.ts';
+import { anchor, BUDGET, chooseLevel, escape, fill, placed, putBlock, renderChange } from './changes.ts';
 import type { Level } from './changes.ts';
 
 const WHERE = { repo: 'jbhirsh/app', number: 7, n: 1 };
@@ -53,13 +44,9 @@ describe('renderChange', () => {
       ]),
       WHERE,
     );
-    expect(out.split('\n')[0]).toBe(
-      `**1. Add a** [\`abcdef0\`](https://github.com/jbhirsh/app/commit/${SHA})`,
-    );
+    expect(out.split('\n')[0]).toBe(`**1. Add a** [\`abcdef0\`](https://github.com/jbhirsh/app/commit/${SHA})`);
     expect(out).toContain('<details><summary>2 files changed +8 −1</summary>');
-    expect(out).toContain(
-      `- [\`src/a.ts\`](https://github.com/jbhirsh/app/pull/7/files${anchor('src/a.ts')}) +3 −1`,
-    );
+    expect(out).toContain(`- [\`src/a.ts\`](https://github.com/jbhirsh/app/pull/7/files${anchor('src/a.ts')}) +3 −1`);
     expect(out).not.toContain('```');
     expect(out.endsWith('</details>')).toBe(true);
   });
@@ -74,9 +61,7 @@ describe('renderChange', () => {
   });
   it('numbers the title from the change, bolds the subject and puts the commit link last', () => {
     const [line] = renderChange(commit('Fix *this*'), { ...WHERE, n: 12 }).split('\n');
-    expect(line).toBe(
-      `**12. Fix \\*this\\*** [\`abcdef0\`](https://github.com/jbhirsh/app/commit/${SHA})`,
-    );
+    expect(line).toBe(`**12. Fix \\*this\\*** [\`abcdef0\`](https://github.com/jbhirsh/app/commit/${SHA})`);
   });
   it('keeps the bold closed round a subject with trailing space, a CR or nothing', () => {
     const first = (subject: string) => renderChange(commit(subject), WHERE).split('\n')[0];
@@ -95,9 +80,7 @@ describe('renderChange', () => {
     const body = `## Changes\n\n$& $1 $\` $' $$\n\n${slot1}\n\n- why $& $1\n`;
     const out = fill(body, [commit(subject)], WHERE).body;
     expect(out).toContain("**1. Fix \\$&amp; and \\$1 and \\$\\` and \\$' and \\$\\$** [");
-    expect(out.startsWith("## Changes\n\n$& $1 $` $' $$\n\n<!-- pr-changes:change:1 -->\n")).toBe(
-      true,
-    );
+    expect(out.startsWith("## Changes\n\n$& $1 $` $' $$\n\n<!-- pr-changes:change:1 -->\n")).toBe(true);
     expect(out.endsWith('\n\n- why $& $1\n')).toBe(true);
   });
   it('leaves a bidirectional override out of a subject, and stops a `www.` link', () => {
@@ -125,8 +108,7 @@ describe('placed', () => {
     expect(placed(`${slot(2)}\n${slot(1)}`)).toEqual([1, 2]);
   });
   it('ignores a slot with a marker inside, a doubled one and a torn one', () => {
-    const inside =
-      '<!-- pr-changes:change:1 -->\n<!-- describe:x -->\n<!-- /pr-changes:change:1 -->';
+    const inside = '<!-- pr-changes:change:1 -->\n<!-- describe:x -->\n<!-- /pr-changes:change:1 -->';
     expect(placed(inside)).toEqual([]);
     expect(placed(`${slot(1)}\n${slot(1)}`)).toEqual([]);
     expect(placed('<!-- pr-changes:change:1 -->\nno end')).toEqual([]);
@@ -166,9 +148,7 @@ describe('fill', () => {
     const out = fill(old, [commit('One')], WHERE).body;
     expect(out).toContain('**1. One** [`abcdef0`]');
     expect(out).not.toContain(`[\`abcdef0\`](https://github.com/jbhirsh/app/commit/${SHA}) One`);
-    expect(out.startsWith('## Changes\n\n### 1. A\n\nWhy.\n\n<!-- pr-changes:change:1 -->\n')).toBe(
-      true,
-    );
+    expect(out.startsWith('## Changes\n\n### 1. A\n\nWhy.\n\n<!-- pr-changes:change:1 -->\n')).toBe(true);
     expect(out.endsWith('\n\nTail')).toBe(true);
   });
   it('says so in every slot, and leaves no stale commit, when slots and commits differ', () => {
@@ -242,9 +222,7 @@ describe('chooseLevel', () => {
     const pad = body(padFor('full'));
     expect(chooseLevel(pad, big, WHERE, { pair: stand })).toBe('full');
     expect(chooseLevel(pad, big, WHERE, { pair: stand, reserve: 500 })).toBe('titles');
-    expect(chooseLevel(body(padFor('totals')), big, WHERE, { pair: stand, reserve: 50_000 })).toBe(
-      'totals',
-    );
+    expect(chooseLevel(body(padFor('totals')), big, WHERE, { pair: stand, reserve: 50_000 })).toBe('totals');
   });
 
   it('is null when the slots do not match the commits', () => {
@@ -274,9 +252,7 @@ describe('a block written into a description', () => {
     const text = "$& $1 $` $' $$";
     const body = `before ${text}\n\n<!-- pr-changes:x -->\nold\n<!-- /pr-changes:x -->\n\nafter ${text}\n`;
     const out = putBlock(body, 'x', text);
-    expect(out).toBe(
-      `before ${text}\n\n<!-- pr-changes:x -->\n${text}\n<!-- /pr-changes:x -->\n\nafter ${text}\n`,
-    );
+    expect(out).toBe(`before ${text}\n\n<!-- pr-changes:x -->\n${text}\n<!-- /pr-changes:x -->\n\nafter ${text}\n`);
     expect(putBlock(`plain ${text}`, 'y', text)).toContain(`<!-- pr-changes:y -->\n${text}\n`);
   });
 });

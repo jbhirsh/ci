@@ -22,8 +22,7 @@ import type { Handoff } from './review.ts';
 const FILE = fileURLToPath(new URL('./attach.ts', import.meta.url));
 const REPO = 'jbhirsh/app';
 const HEAD = 'a'.repeat(40);
-const LINK = (i: number) =>
-  `https://github.com/user-attachments/assets/0000000${i}-aaaa-bbbb-cccc-dddddddddddd`;
+const LINK = (i: number) => `https://github.com/user-attachments/assets/0000000${i}-aaaa-bbbb-cccc-dddddddddddd`;
 const RECORD: Handoff['record'] = {
   sha: HEAD,
   fingerprint: '1234abcd',
@@ -159,26 +158,20 @@ describe('main wiring', () => {
     const { dir } = handoff();
     expect(() => main(env({ HANDOFF_DIR: '' }))).toThrow(/needs HANDOFF_DIR/);
     for (const repo of ['a/b/c', '!a/b', 'a b/c', 'a', '/b', 'a/'])
-      expect(() => main(env({ HANDOFF_DIR: dir, GITHUB_REPOSITORY: repo }))).toThrow(
-        /needs HANDOFF_DIR/,
-      );
+      expect(() => main(env({ HANDOFF_DIR: dir, GITHUB_REPOSITORY: repo }))).toThrow(/needs HANDOFF_DIR/);
     expect(() => main({ HANDOFF_DIR: dir, KIND: 'pr', NUMBER: '5' })).toThrow(/needs HANDOFF_DIR/);
   });
   it('says so when the review handed nothing off', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     const api = () => ({ total_count: 0 });
     expect(main(env({ HANDOFF_DIR: path.join(tmpdir(), 'vr-none-m') }), { api })).toBeNull();
-    expect(log).toHaveBeenCalledWith(
-      'visual-review: the review handed nothing off: nothing to attach',
-    );
+    expect(log).toHaveBeenCalledWith('visual-review: the review handed nothing off: nothing to attach');
   });
   it('runs gh with the upload token as GH_TOKEN, keeping the rest of the environment', () => {
     const { dir } = handoff();
     const api = (_m: string, route: string) =>
       route.includes('pulls') ? { head: { sha: HEAD } } : { body: '', state: 'open' };
-    expect(() =>
-      main(env({ HANDOFF_DIR: dir, UPLOAD_TOKEN: 'tok-123' }), { api, hide: () => undefined }),
-    ).toThrow();
+    expect(() => main(env({ HANDOFF_DIR: dir, UPLOAD_TOKEN: 'tok-123' }), { api, hide: () => undefined })).toThrow();
     expect(gh.calls.length).toBeGreaterThan(0);
     const options = gh.calls[0].options as { env: Record<string, string> };
     expect(options.env.GH_TOKEN).toBe('tok-123');

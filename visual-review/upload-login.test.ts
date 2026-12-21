@@ -59,10 +59,7 @@ describe("the uploader's login", () => {
     app();
     const { gh, calls } = recordingGh('jbhirsh\n');
     expect(() =>
-      main(
-        { GITHUB_REPOSITORY: 'a/b', UPLOAD_TOKEN: 'bot', HANDOFF_DIR: '/h', TARGET: PR5 },
-        { api, gh },
-      ),
+      main({ GITHUB_REPOSITORY: 'a/b', UPLOAD_TOKEN: 'bot', HANDOFF_DIR: '/h', TARGET: PR5 }, { api, gh }),
     ).toThrow();
     expect(calls[0]).toEqual(['api', 'user', '--jq', '.login']);
   });

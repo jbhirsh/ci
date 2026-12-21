@@ -29,10 +29,7 @@
 import { parseArgs } from 'node:util';
 import type { GifSettings } from './settings.ts';
 
-export type OptionSpecs = Record<
-  string,
-  { type: 'boolean' | 'string'; default?: boolean | string }
->;
+export type OptionSpecs = Record<string, { type: 'boolean' | 'string'; default?: boolean | string }>;
 
 /** What cli.ts was asked to do. */
 export type Options = {
@@ -92,8 +89,7 @@ export function parseOptions(
   { settings, appOptions = {} }: { settings: GifSettings; appOptions?: OptionSpecs },
 ): Options {
   const clash = Object.keys(appOptions).filter((name) => name in OWN);
-  if (clash.length > 0)
-    throw new Error(`the setup module's --${clash[0]} clashes with the recorder's own`);
+  if (clash.length > 0) throw new Error(`the setup module's --${clash[0]} clashes with the recorder's own`);
   let parsed: ReturnType<typeof parseArgs>;
   try {
     parsed = parseArgs({
@@ -117,8 +113,7 @@ export function parseOptions(
     throw new Error(`--dir is one folder name (letters, digits, . _ -), not ${dir}`);
   }
   const repo = str('repo');
-  if (repo !== undefined && !/^[\w.-]+\/[\w.-]+$/.test(repo))
-    throw new Error('--repo must be owner/name');
+  if (repo !== undefined && !/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error('--repo must be owner/name');
   const afterOnly = values['after-only'] === true;
   const sideBySide = values['side-by-side'] === true;
   if (afterOnly && sideBySide) throw new Error('--side-by-side needs a before: drop --after-only');

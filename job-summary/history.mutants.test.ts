@@ -8,12 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { downloadRecord, history, parseRecord, pastJob, pastRuns } from './history.ts';
 import type { Gh, Run } from './history.ts';
 
-const run = (
-  id: number,
-  branch: string | null,
-  created: string,
-  extra: Partial<Run> = {},
-): Run => ({
+const run = (id: number, branch: string | null, created: string, extra: Partial<Run> = {}): Run => ({
   id,
   run_number: id,
   html_url: `https://github.com/o/r/actions/runs/${id}`,
@@ -70,14 +65,7 @@ describe('pastRuns', () => {
 
 describe('pastJob', () => {
   it('is null for an answer with no jobs in it', async () => {
-    expect(
-      await pastJob(
-        'o/r',
-        now(),
-        'E2E',
-        fakeGh({ 'repos/o/r/actions/runs/3/jobs?per_page=100': {} }),
-      ),
-    ).toBeNull();
+    expect(await pastJob('o/r', now(), 'E2E', fakeGh({ 'repos/o/r/actions/runs/3/jobs?per_page=100': {} }))).toBeNull();
   });
   function now() {
     return run(3, 'main', '2026-10-29T09:00:00Z');
@@ -96,9 +84,7 @@ describe('parseRecord', () => {
       { name: 5, seconds: 1, result: 'passed' },
       { name: 'ok', seconds: 1, result: 'passed' },
     ];
-    expect(parseRecord(JSON.stringify({ tests }))?.tests).toEqual([
-      { name: 'ok', seconds: 1, result: 'passed' },
-    ]);
+    expect(parseRecord(JSON.stringify({ tests }))?.tests).toEqual([{ name: 'ok', seconds: 1, result: 'passed' }]);
   });
 });
 
@@ -132,8 +118,9 @@ describe('downloadRecord', () => {
 describe('history', () => {
   const now = run(4, 'main', '2026-10-29T10:00:00Z');
   const answers = {
-    'repos/o/r/actions/workflows/7/runs?branch=main&status=completed&created=%3C2026-10-29T10%3A00%3A00Z&per_page=3':
-      { workflow_runs: [run(3, 'main', '2026-10-29T09:00:00Z')] },
+    'repos/o/r/actions/workflows/7/runs?branch=main&status=completed&created=%3C2026-10-29T10%3A00%3A00Z&per_page=3': {
+      workflow_runs: [run(3, 'main', '2026-10-29T09:00:00Z')],
+    },
     'repos/o/r/actions/runs/3/jobs?per_page=100': {
       jobs: [{ name: 'E2E', completed_at: '2026-10-29T09:20:00Z' }],
     },

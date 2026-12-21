@@ -11,18 +11,13 @@ const body = fc.option(fc.oneof(fc.string(), fc.json()), { nil: null });
 describe('the request matcher, for any URL, method and body', () => {
   it('never throws', () => {
     fc.assert(
-      fc.property(
-        fc.oneof(fc.webUrl({ withQueryParameters: true }), fc.string()),
-        method,
-        body,
-        (url, m, b) => {
-          const seen = { url, method: m, body: b };
-          operationOf(url, b);
-          isListed({ path: '/api/graphql', operation: 'Games', method: 'POST' }, seen, TARGET);
-          findListed([{ path: '/' }], seen, TARGET);
-          addedHeaders(url, TARGET, extra);
-        },
-      ),
+      fc.property(fc.oneof(fc.webUrl({ withQueryParameters: true }), fc.string()), method, body, (url, m, b) => {
+        const seen = { url, method: m, body: b };
+        operationOf(url, b);
+        isListed({ path: '/api/graphql', operation: 'Games', method: 'POST' }, seen, TARGET);
+        findListed([{ path: '/' }], seen, TARGET);
+        addedHeaders(url, TARGET, extra);
+      }),
     );
   });
 
@@ -49,14 +44,8 @@ describe('the request matcher, for any URL, method and body', () => {
     fc.assert(
       fc.property(name, fc.option(name, { nil: undefined }), (op, inQuery) => {
         const query = inQuery === undefined ? '{ a }' : `query ${inQuery} { a }`;
-        const fromUrl = operationOf(
-          `${TARGET}/api/graphql?${new URLSearchParams({ query, operationName: op })}`,
-          null,
-        );
-        const fromBody = operationOf(
-          `${TARGET}/api/graphql`,
-          JSON.stringify({ query, operationName: op }),
-        );
+        const fromUrl = operationOf(`${TARGET}/api/graphql?${new URLSearchParams({ query, operationName: op })}`, null);
+        const fromBody = operationOf(`${TARGET}/api/graphql`, JSON.stringify({ query, operationName: op }));
         expect(fromUrl).toBe(op);
         expect(fromBody).toBe(op);
         const noName = operationOf(`${TARGET}/g?${new URLSearchParams({ query })}`, null);

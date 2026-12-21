@@ -58,10 +58,7 @@ export function notify(
     return existing.number;
   }
   const made = JSON.parse(
-    call(
-      ['api', '-X', 'POST', `repos/${env.repo}/issues`, '--input', '-'],
-      JSON.stringify({ title: TITLE, body }),
-    ),
+    call(['api', '-X', 'POST', `repos/${env.repo}/issues`, '--input', '-'], JSON.stringify({ title: TITLE, body })),
   ) as { number: number };
   return made.number;
 }

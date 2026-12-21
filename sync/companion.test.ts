@@ -37,9 +37,7 @@ describe('addCompanions', () => {
     expect(JSON.parse(out).gif).toEqual({ scenarios: 'scripts/gifs' });
     expect(out).toContain('  },\n  "gif": {\n    "scenarios": "scripts/gifs"\n  }\n}\n');
     const deeper = addCompanions('{\n  "a": 1\n}\n', [companion(['x', 'y', 'z'])]);
-    expect(deeper).toBe(
-      '{\n  "a": 1,\n  "x": {\n    "y": {\n      "z": "its reason"\n    }\n  }\n}\n',
-    );
+    expect(deeper).toBe('{\n  "a": 1,\n  "x": {\n    "y": {\n      "z": "its reason"\n    }\n  }\n}\n');
   });
 
   it('leaves a key the app holds as it is, and every other byte', () => {
@@ -64,8 +62,7 @@ describe('addCompanions', () => {
   });
 
   it('reads strings with escapes, arrays and other values on the way', () => {
-    const text =
-      '{"a\\"}": [1, {"b": [ ]}, "x]"], "n": -1.5e3, "t": true, "z": null, "o": {"p": []}}';
+    const text = '{"a\\"}": [1, {"b": [ ]}, "x]"], "n": -1.5e3, "t": true, "z": null, "o": {"p": []}}';
     expect(JSON.parse(addCompanions(text, [companion(['o', 'q'])]))).toEqual({
       'a"}': [1, { b: [] }, 'x]'],
       n: -1500,
@@ -104,9 +101,7 @@ describe('addCompanions', () => {
     expect(() => addCompanions('{ "autofix": { "exempt": true } }', [GIFS])).toThrow(
       '.github/ci.json: "autofix.exempt" is not an object, so "autofix.exempt.PR GIFs" can\'t be set',
     );
-    expect(() => addCompanions('{}', [companion(['a']), companion(['a', 'b'])])).toThrow(
-      '"a" is not an object',
-    );
+    expect(() => addCompanions('{}', [companion(['a']), companion(['a', 'b'])])).toThrow('"a" is not an object');
   });
 
   it('refuses settings that are not a JSON object', () => {
@@ -132,9 +127,7 @@ describe('formatSettings', () => {
     // Already in Prettier's shape: the insertion is written as it would be.
     expect(await formatSettings(added, root)).toBe(added);
     const long = addCompanions(APP, [companion(['mutation', 'more'], 'x'.repeat(10))]);
-    expect(
-      await formatSettings('{"smoke":["a","b"],"wide":["aaaaaaaaaa","bbbbbbbbbb","cccc"]}', root),
-    ).toBe(
+    expect(await formatSettings('{"smoke":["a","b"],"wide":["aaaaaaaaaa","bbbbbbbbbb","cccc"]}', root)).toBe(
       // The app's printWidth of 40, not Prettier's 80: its config is read.
       '{\n  "smoke": ["a", "b"],\n  "wide": [\n    "aaaaaaaaaa",\n    "bbbbbbbbbb",\n    "cccc"\n  ]\n}\n',
     );
@@ -182,12 +175,8 @@ describe('settingsProblems', () => {
   });
 
   it('fails what is not a JSON object, on either side, or a key it can’t set', () => {
-    expect(settingsProblems('[]', '{}', [GIFS])).toEqual([
-      '.github/ci.json in the app is not a JSON object',
-    ]);
-    expect(settingsProblems(APP, '{', [GIFS])).toEqual([
-      '.github/ci.json in the sync PR is not a JSON object',
-    ]);
+    expect(settingsProblems('[]', '{}', [GIFS])).toEqual(['.github/ci.json in the app is not a JSON object']);
+    expect(settingsProblems(APP, '{', [GIFS])).toEqual(['.github/ci.json in the sync PR is not a JSON object']);
     expect(settingsProblems('{"autofix": "on"}', '{}', [GIFS])).toEqual([
       '.github/ci.json: "autofix" is not an object, so "autofix.exempt.PR GIFs" can\'t be set',
     ]);
@@ -195,9 +184,7 @@ describe('settingsProblems', () => {
       '.github/ci.json: "autofix" is not an object, so "autofix.exempt.PR GIFs" can\'t be set',
     ]);
     for (const text of ['null', '1', '"text"']) {
-      expect(settingsProblems(text, '{}', [GIFS])).toEqual([
-        '.github/ci.json in the app is not a JSON object',
-      ]);
+      expect(settingsProblems(text, '{}', [GIFS])).toEqual(['.github/ci.json in the app is not a JSON object']);
     }
   });
 });

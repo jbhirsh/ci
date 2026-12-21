@@ -43,9 +43,7 @@ describe('readResult', () => {
 
   it('reads items of a good shape, an exception with a reason included', () => {
     const ok = [{ rule: 'tap-area', reason: 'a link in a sentence' }];
-    expect(
-      read(withItems([item({ ok, tap: { x: 0, y: 0, w: 5, h: 5 } })])).build.items,
-    ).toHaveLength(1);
+    expect(read(withItems([item({ ok, tap: { x: 0, y: 0, w: 5, h: 5 } })])).build.items).toHaveLength(1);
   });
 
   it('reads an item with no ink, which the measuring writes as null', () => {

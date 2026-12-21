@@ -18,15 +18,10 @@ describe('commit messages, for any input', () => {
 
   it('a body paragraph survives any trailers after it', () => {
     fc.assert(
-      fc.property(
-        line,
-        line,
-        fc.array(fc.stringMatching(/^[A-Z][a-z-]{0,10}: \w+$/)),
-        (s, b, t) => {
-          const text = [s, '', b, ...(t.length ? ['', ...t] : [])].join('\n');
-          expect(body(text)).toBe(b);
-        },
-      ),
+      fc.property(line, line, fc.array(fc.stringMatching(/^[A-Z][a-z-]{0,10}: \w+$/)), (s, b, t) => {
+        const text = [s, '', b, ...(t.length ? ['', ...t] : [])].join('\n');
+        expect(body(text)).toBe(b);
+      }),
     );
   });
 

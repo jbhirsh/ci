@@ -10,10 +10,7 @@ import { holds } from './plan.ts';
 
 // The manifest refuses a key that reaches a prototype (manifest.ts).
 const keyName = fc
-  .oneof(
-    fc.constantFrom('autofix', 'exempt', 'PR GIFs', 'a"b', 'x\\y', '', ' '),
-    fc.string({ maxLength: 6 }),
-  )
+  .oneof(fc.constantFrom('autofix', 'exempt', 'PR GIFs', 'a"b', 'x\\y', '', ' '), fc.string({ maxLength: 6 }))
   .filter((key) => !['__proto__', 'constructor', 'prototype'].includes(key));
 const leaf = fc.oneof(
   fc.string({ maxLength: 8 }),
@@ -29,10 +26,9 @@ const settings: fc.Arbitrary<Record<string, unknown>> = fc
     }),
   }))
   .node.map((value) => value as Record<string, unknown>);
-const companions = fc.array(
-  fc.record({ key: fc.array(keyName, { minLength: 1, maxLength: 3 }), value: fc.string() }),
-  { maxLength: 3 },
-);
+const companions = fc.array(fc.record({ key: fc.array(keyName, { minLength: 1, maxLength: 3 }), value: fc.string() }), {
+  maxLength: 3,
+});
 
 /**
  * The settings with each companion set that can be, in order, never

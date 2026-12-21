@@ -44,8 +44,7 @@ export function withRegions<S extends RegionState>(states: S[]): S[] {
     for (const u of st.units)
       for (const it of u.items) {
         const reg: Record<string, Piece> = {};
-        for (const side of sidesOf(it))
-          reg[side] = find(st, it, side === 'both' ? undefined : side, 0);
+        for (const side of sidesOf(it)) reg[side] = find(st, it, side === 'both' ? undefined : side, 0);
         it.reg = reg;
       }
   return states;

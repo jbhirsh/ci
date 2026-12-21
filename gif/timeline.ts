@@ -140,9 +140,7 @@ export function timeline(
  * Now and then the screencast sends a frame painted no later than the one
  * before it; shown after it, the GIF would flick back, so it is dropped.
  */
-export function thinner<F extends { at: number }>(
-  gap = 40,
-): { push(frame: F): F | null; flush(): F | null } {
+export function thinner<F extends { at: number }>(gap = 40): { push(frame: F): F | null; flush(): F | null } {
   let pending: F | null = null;
   let kept = -Infinity;
   const decide = (next: number) => {
@@ -263,13 +261,7 @@ export function scaledHeight(crop: string, width: number) {
  * first move the pointer is nowhere the overlay can draw, so that doesn't
  * count.
  */
-export function restsOutside(
-  moves: readonly Move[],
-  clip: Clip,
-  start: number,
-  end: number,
-  min = 500,
-): Rest[] {
+export function restsOutside(moves: readonly Move[], clip: Clip, start: number, end: number, min = 500): Rest[] {
   const inside = ({ x, y }: Move) =>
     x >= clip.x && x <= clip.x + clip.width && y >= clip.y && y <= clip.y + clip.height;
   const rests: Rest[] = [];
@@ -329,9 +321,7 @@ export function keyLabel(e: KeyPress): string | null {
  * any value, as a plain Event('keydown') has no key.
  */
 export function pageKeyLabel(sent: unknown): string | null {
-  const { key, shiftKey, ctrlKey, altKey, metaKey } = Object(sent) as Partial<
-    Record<keyof KeyPress, unknown>
-  >;
+  const { key, shiftKey, ctrlKey, altKey, metaKey } = Object(sent) as Partial<Record<keyof KeyPress, unknown>>;
   return typeof key === 'string' &&
     typeof shiftKey === 'boolean' &&
     typeof ctrlKey === 'boolean' &&

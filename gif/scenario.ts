@@ -61,10 +61,7 @@ export async function loadModule(file: string, root: string): Promise<Record<str
     vite = null;
   }
   if (isObject(vite) && typeof vite.runnerImport === 'function') {
-    const runnerImport = vite.runnerImport as (
-      id: string,
-      config: object,
-    ) => Promise<{ module: unknown }>;
+    const runnerImport = vite.runnerImport as (id: string, config: object) => Promise<{ module: unknown }>;
     const { module } = await runnerImport(absolute, { root, logLevel: 'error' });
     return isObject(module) ? module : {};
   }
@@ -72,17 +69,7 @@ export async function loadModule(file: string, root: string): Promise<Record<str
   return isObject(module) ? module : {};
 }
 
-const SCENARIO_KEYS = [
-  'name',
-  'path',
-  'viewport',
-  'colorScheme',
-  'clip',
-  'width',
-  'setup',
-  'ready',
-  'play',
-];
+const SCENARIO_KEYS = ['name', 'path', 'viewport', 'colorScheme', 'clip', 'width', 'setup', 'ready', 'play'];
 
 const isSize = (value: unknown): value is { width: number; height: number } =>
   isObject(value) &&
@@ -91,8 +78,7 @@ const isSize = (value: unknown): value is { width: number; height: number } =>
   typeof value.height === 'number' &&
   value.height > 0;
 
-const isPoint = (value: Record<string, unknown>) =>
-  typeof value.x === 'number' && typeof value.y === 'number';
+const isPoint = (value: Record<string, unknown>) => typeof value.x === 'number' && typeof value.y === 'number';
 
 /**
  * What's wrong with a scenario module's default export, or nothing.
@@ -116,8 +102,7 @@ export function scenarioProblems(scenario: unknown): string[] {
   if (at !== undefined && (typeof at !== 'string' || !at.startsWith('/'))) {
     problems.push("path must start with '/'");
   }
-  if (viewport !== undefined && !isSize(viewport))
-    problems.push('viewport must be { width, height }');
+  if (viewport !== undefined && !isSize(viewport)) problems.push('viewport must be { width, height }');
   if (colorScheme !== undefined && colorScheme !== 'light' && colorScheme !== 'dark') {
     problems.push("colorScheme must be 'light' or 'dark'");
   }

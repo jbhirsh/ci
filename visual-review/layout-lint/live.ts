@@ -122,9 +122,7 @@ export const UNCALMED = `(() => {
 export async function measureLive(page: LivePage): Promise<Screen> {
   await page.evaluate(SETTLED);
   await page.evaluate('document.fonts.ready.then(() => true)');
-  const screen = await page.evaluate<Screen>(
-    `(window.__lintScope = '', window.__lintFeature = [], ${MEASURE})`,
-  );
+  const screen = await page.evaluate<Screen>(`(window.__lintScope = '', window.__lintFeature = [], ${MEASURE})`);
   const scrolled = await page.evaluate<number>('window.scrollY');
   fromViewportTop(screen, scrolled);
   const png = await page.screenshot({
@@ -140,10 +138,7 @@ export async function measureLive(page: LivePage): Promise<Screen> {
  * that hides what doesn't fit, watching only its own box) measures the words again, as it would if
  * it had drawn the larger or longer words itself, when the row's own box kept its size.
  */
-export async function nudge(
-  page: LivePage,
-  size: { width: number; height: number },
-): Promise<void> {
+export async function nudge(page: LivePage, size: { width: number; height: number }): Promise<void> {
   await page.setViewportSize({ width: size.width - 1, height: size.height });
   await page.evaluate(SETTLED);
   await page.setViewportSize(size);

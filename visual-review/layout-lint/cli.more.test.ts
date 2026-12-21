@@ -79,12 +79,9 @@ describe('statesOf: which pieces lie under the feature', () => {
   });
 
   it('drops a piece mostly hidden by the region, though a piece of it shows', () => {
-    expect(
-      piecesAt([
-        item('hidden', 'text', b(150, 60, 100, 60)),
-        item('inside', 'text', b(10, 110, 50, 20)),
-      ]),
-    ).toEqual([110]);
+    expect(piecesAt([item('hidden', 'text', b(150, 60, 100, 60)), item('inside', 'text', b(10, 110, 50, 20))])).toEqual(
+      [110],
+    );
   });
 });
 
@@ -122,8 +119,7 @@ describe('statesOf: the results folder', () => {
 
   it("prints each state's findings, its own and those found across screens", () => {
     const dir = dirOf();
-    const wide = (w: number) =>
-      screen([item('t', 'text', b(0, 0, w, 30), { key: 'shared', label: 't' })]);
+    const wide = (w: number) => screen([item('t', 'text', b(0, 0, w, 30), { key: 'shared', label: 't' })]);
     write(dir, 'a', wide(100));
     write(dir, 'b', wide(100));
     write(dir, 'c', wide(160));

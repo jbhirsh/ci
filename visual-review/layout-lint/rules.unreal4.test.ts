@@ -24,12 +24,7 @@ const screen = (items: Item[], features?: { name: string; box: Box }[]): Screen 
   features,
 });
 /** What the mock lacks (or has more of) outside its feature, by item and drift. */
-const edits = (
-  mock: Item[],
-  main: Item[],
-  features: Box[],
-  extra: { build?: Box[]; mainRegions?: Box[] } = {},
-) =>
+const edits = (mock: Item[], main: Item[], features: Box[], extra: { build?: Box[]; mainRegions?: Box[] } = {}) =>
   mockEdits(
     screen(mock, features.map(region)),
     screen(main, extra.mainRegions?.map(region)),
@@ -72,9 +67,7 @@ describe('mockEdits: how far down main is compared', () => {
 
   it('takes the top of the feature from its highest region, the build or the mock', () => {
     const main = [shown(10), inside(), beside('C', 250)];
-    expect(edits([shown(10), inside()], main, [left], { build: [box(0, 400, 100, 50)] })).toEqual(
-      [],
-    );
+    expect(edits([shown(10), inside()], main, [left], { build: [box(0, 400, 100, 50)] })).toEqual([]);
   });
 
   it('starts from the first piece when the last it shows is at the top of the screen', () => {
@@ -113,9 +106,7 @@ describe('mockEdits: a piece hidden under a new one', () => {
   it('is removed when what lies over it is in the feature and main has it too', () => {
     const pairedIn = piece('G', box(10, 250, 100, 100));
     const under = piece('H', box(10, 310, 100, 20));
-    expect(edits([pairedIn], [pairedIn, under], [box(0, 200, 200, 100)])).toEqual([
-      ['H', 'missing'],
-    ]);
+    expect(edits([pairedIn], [pairedIn, under], [box(0, 200, 200, 100)])).toEqual([['H', 'missing']]);
   });
 
   it('is removed when what lies over it is new but outside the feature', () => {
@@ -136,9 +127,7 @@ describe("mockEdits: which pieces are the mock's to keep as main has them", () =
 
   it('does not judge a piece of main that the feature covers, whatever regions it names', () => {
     const covered = piece('R', box(10, 230, 80, 20));
-    expect(
-      edits([inside()], [inside(), covered], [box(300, 200, 50, 50)], { mainRegions: [left] }),
-    ).toEqual([]);
+    expect(edits([inside()], [inside(), covered], [box(300, 200, 50, 50)], { mainRegions: [left] })).toEqual([]);
   });
 
   it('does not judge a piece of main whose pair in the mock lies in the feature', () => {
@@ -174,10 +163,7 @@ describe('mockEdits: a piece covered by exactly a tenth', () => {
 describe('mockEdits: what a finding carries', () => {
   it('says where a missing piece was in main, and nothing of the kind for a piece that differs', () => {
     const main = [piece('T', box(250, 10, 80, 20)), piece('M', box(250, 50, 80, 20))];
-    const mock = [
-      inside(),
-      piece('T', box(250, 10, 80, 20), { font: { size: 18, weight: 400, family: 'SF' } }),
-    ];
+    const mock = [inside(), piece('T', box(250, 10, 80, 20), { font: { size: 18, weight: 400, family: 'SF' } })];
     const found = mockEdits(screen(mock, [region(left)]), screen(main));
     expect(found.map((f) => [f.item, f.drift])).toEqual([
       ['T', 'differs'],

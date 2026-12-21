@@ -43,10 +43,7 @@ export function inkBox(image: Image, region: Box, inset = 0): Box | null {
         );
   const [br, bg, bb] = [image.data[o], image.data[o + 1], image.data[o + 2]];
   const ink = Uint8Array.from(offsets, (i) =>
-    Math.abs(image.data[i] - br) +
-      Math.abs(image.data[i + 1] - bg) +
-      Math.abs(image.data[i + 2] - bb) >
-    THRESHOLD
+    Math.abs(image.data[i] - br) + Math.abs(image.data[i + 1] - bg) + Math.abs(image.data[i + 2] - bb) > THRESHOLD
       ? 1
       : 0,
   );
@@ -64,13 +61,7 @@ export function inkBox(image: Image, region: Box, inset = 0): Box | null {
  * wholly within `corner` pixels of a corner, both ways. The runs are found on a copy of the mask with
  * a clear pixel all round it, so a step off a row's end lands on clear ground: no step needs a guard.
  */
-function withoutEdge(
-  ink: Uint8Array,
-  w: number,
-  h: number,
-  edge: (k: number) => boolean,
-  corner: number,
-): Uint8Array {
+function withoutEdge(ink: Uint8Array, w: number, h: number, edge: (k: number) => boolean, corner: number): Uint8Array {
   const W = w + 2;
   const padded = (k: number) => (Math.floor(k / w) + 1) * W + (k % w) + 1;
   const grid = new Uint8Array(W * (h + 2));
@@ -94,8 +85,7 @@ function withoutEdge(
         stack.push(n);
       }
     }
-    if (run.every(inCorner))
-      for (const q of run) out[(Math.floor(q / W) - 1) * w + (q % W) - 1] = 0;
+    if (run.every(inCorner)) for (const q of run) out[(Math.floor(q / W) - 1) * w + (q % W) - 1] = 0;
   }
   return out;
 }

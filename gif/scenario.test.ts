@@ -3,13 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import {
-  isScenarioFile,
-  loadModule,
-  scenarioFiles,
-  scenarioProblems,
-  setupProblems,
-} from './scenario.ts';
+import { isScenarioFile, loadModule, scenarioFiles, scenarioProblems, setupProblems } from './scenario.ts';
 
 /**
  * An app with these files, and, if `vite` is given, a Vite whose
@@ -55,10 +49,7 @@ describe('loadModule', () => {
   });
 
   it('gives an empty module for one that exports nothing it can read', async () => {
-    const root = app(
-      { 'a.ts': '' },
-      'export async function runnerImport() { return { module: null }; }',
-    );
+    const root = app({ 'a.ts': '' }, 'export async function runnerImport() { return { module: null }; }');
     expect(await loadModule('a.ts', root)).toEqual({});
   });
 
@@ -85,17 +76,12 @@ describe('scenarioProblems', () => {
         play,
       }),
     ).toEqual([]);
-    expect(
-      scenarioProblems({ play, clip: async () => ({ x: 0, y: 0, width: 1, height: 1 }) }),
-    ).toEqual([]);
+    expect(scenarioProblems({ play, clip: async () => ({ x: 0, y: 0, width: 1, height: 1 }) })).toEqual([]);
   });
 
   it('names what is wrong, such as the old name of play', () => {
     expect(scenarioProblems(null)).toEqual(['its default export is not a scenario object']);
-    expect(scenarioProblems({ run: play })).toEqual([
-      'unknown key "run"',
-      'play(page, gif) is missing',
-    ]);
+    expect(scenarioProblems({ run: play })).toEqual(['unknown key "run"', 'play(page, gif) is missing']);
     expect(
       scenarioProblems({
         play,
@@ -146,9 +132,7 @@ describe('setupProblems', () => {
 
   it('names what is wrong', () => {
     expect(setupProblems(undefined)).toEqual(['its default export is not a setup object']);
-    expect(
-      setupProblems({ before: 1, check: 'x', options: { a: { type: 'number' }, b: 3 } }),
-    ).toEqual([
+    expect(setupProblems({ before: 1, check: 'x', options: { a: { type: 'number' }, b: 3 } })).toEqual([
       'unknown key "before"',
       'check must be a function',
       "option --a needs a type, 'boolean' or 'string'",

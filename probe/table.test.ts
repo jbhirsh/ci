@@ -11,12 +11,7 @@ const results = (measurements: Measurement[], notes: string[] = []): Results => 
   notes,
 });
 
-const warm5 = (
-  name: string,
-  phase: string,
-  value: number,
-  extra: Partial<Measurement> = {},
-): Measurement[] =>
+const warm5 = (name: string, phase: string, value: number, extra: Partial<Measurement> = {}): Measurement[] =>
   [value, value * 2, value / 2, value, value * 3].map((m) => ({
     name,
     phase,
@@ -112,9 +107,9 @@ describe('table', () => {
         '',
       ].join('\n'),
     );
-    expect(
-      table(results([{ name: 'a|b', phase: '<x>', start: 'warm', ms: 1 }]), { title: 'Probe' }),
-    ).toContain('| a\\|b | &lt;x&gt; | not seen this run | 1ms |');
+    expect(table(results([{ name: 'a|b', phase: '<x>', start: 'warm', ms: 1 }]), { title: 'Probe' })).toContain(
+      '| a\\|b | &lt;x&gt; | not seen this run | 1ms |',
+    );
   });
 
   it('leaves out the where line and the notes when it has none', () => {
@@ -125,8 +120,6 @@ describe('table', () => {
   });
 
   it('names the target and environment together', () => {
-    expect(table(results([]))).toContain(
-      '### Performance probe\n\nhttps://board-games-abc.vercel.app/, preview\n\n',
-    );
+    expect(table(results([]))).toContain('### Performance probe\n\nhttps://board-games-abc.vercel.app/, preview\n\n');
   });
 });

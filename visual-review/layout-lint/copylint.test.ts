@@ -11,8 +11,7 @@ const button = (label: string): Item => ({
   box: { x: 16, y: 100, w: 120, h: 44 },
 });
 const screen = (label: string): Screen => ({ width: 402, height: 800, items: [button(label)] });
-const copyOf = (s: Screen, side: 'mock' | 'build') =>
-  lint(s, undefined, side).filter((f) => f.rule === 'copy');
+const copyOf = (s: Screen, side: 'mock' | 'build') => lint(s, undefined, side).filter((f) => f.rule === 'copy');
 
 describe('the copy lint inside lint', () => {
   it('flags a vague label on a build, and passes a clear verb', () => {

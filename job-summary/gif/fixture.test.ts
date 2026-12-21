@@ -26,9 +26,7 @@ describe('fixture', () => {
   });
 
   it('runs one step and one test slower than usual, and fails none', () => {
-    expect(model.steps.filter((s) => s.slower).map((s) => s.name)).toEqual([
-      'Run npm run test:coverage',
-    ]);
+    expect(model.steps.filter((s) => s.slower).map((s) => s.name)).toEqual(['Run npm run test:coverage']);
     expect((model.tests ?? []).filter((t) => t.slower).map((t) => t.title)).toEqual([
       'plays the scenario against the routed page',
     ]);
@@ -59,9 +57,9 @@ describe('fixture', () => {
   });
 
   it('measures only Games.bgg slower than usual, warm', () => {
-    expect(model.measurements?.rows.filter((r) => r.slower).map((r) => [r.label, r.start])).toEqual(
-      [['Games.bgg', 'warm']],
-    );
+    expect(model.measurements?.rows.filter((r) => r.slower).map((r) => [r.label, r.start])).toEqual([
+      ['Games.bgg', 'warm'],
+    ]);
   });
 
   it('links each earlier run to its report', () => {

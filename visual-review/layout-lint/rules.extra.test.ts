@@ -43,9 +43,7 @@ describe('betweenNeighbours', () => {
 
   it('needs a neighbour on each side within reach', () => {
     expect(betweenNeighbours(screen([it1('Dot', 60, 20, { kind: 'text' })]))).toEqual([]);
-    expect(
-      betweenNeighbours(screen([it1('Dot', 60, 20), it1('Far', 300, 20, { kind: 'text' })])),
-    ).toEqual([]);
+    expect(betweenNeighbours(screen([it1('Dot', 60, 20), it1('Far', 300, 20, { kind: 'text' })]))).toEqual([]);
   });
 });
 
@@ -54,9 +52,7 @@ describe('iconSize', () => {
   it('passes an icon about the text height and flags a block or a speck', () => {
     expect(iconSize(screen([it1('Icon', 8, 20), text]))).toEqual([]);
     const big = it1('Icon', 0, 28, { box: { x: 0, y: 10, w: 28, h: 60 } });
-    expect(
-      iconSize(screen([big, { ...text, box: { x: 30, y: 10, w: 60, h: 60 } }]))[0].title,
-    ).toContain('bigger');
+    expect(iconSize(screen([big, { ...text, box: { x: 30, y: 10, w: 60, h: 60 } }]))[0].title).toContain('bigger');
     const tiny = it1('Icon', 14, 8, { box: { x: 14, y: 10, w: 8, h: 8 } });
     expect(iconSize(screen([tiny, text]))[0].title).toContain('smaller');
   });
@@ -77,9 +73,7 @@ describe('bigControl', () => {
     expect(bigControl(screen([c(300, 56)]))).toEqual([]);
   });
   it('lists a marked one as deliberate', () => {
-    const f = bigControl(
-      screen([c(48, 48, [{ rule: 'big-control', reason: 'the primary action' }])]),
-    );
+    const f = bigControl(screen([c(48, 48, [{ rule: 'big-control', reason: 'the primary action' }])]));
     expect(f[0].severity).toBe('deliberate');
   });
 });
@@ -187,22 +181,13 @@ describe('matchesMock drift, plumbing', () => {
       at('c', 'Sort A', 'control', 0, 100),
     ]);
     expect(
-      matchesMock(mock, build, true).filter(
-        (f) => f.title.includes('missing') || f.title.includes('not in'),
-      ),
+      matchesMock(mock, build, true).filter((f) => f.title.includes('missing') || f.title.includes('not in')),
     ).toEqual([]);
   });
 });
 
 describe('matchesMock drift, an icon beside bare words', () => {
-  const at = (
-    id: string,
-    label: string,
-    kind: Item['kind'],
-    x: number,
-    w: number,
-    y = 0,
-  ): Item => ({
+  const at = (id: string, label: string, kind: Item['kind'], x: number, w: number, y = 0): Item => ({
     id,
     label,
     kind,
@@ -213,21 +198,12 @@ describe('matchesMock drift, an icon beside bare words', () => {
     f.filter((x) => x.title.includes('missing') || x.title.includes('not in'));
   it('pairs the build icon inside a button with the mock icon beside the words', () => {
     const mock = screen([at('a', '"A"', 'text', 0, 100), at('i1', 'the icon', 'icon', 110, 10)]);
-    const build = screen([
-      at('a', '"A"', 'control', 0, 140),
-      at('i2', 'the icon in "A"', 'icon', 120, 10),
-    ]);
+    const build = screen([at('a', '"A"', 'control', 0, 140), at('i2', 'the icon in "A"', 'icon', 120, 10)]);
     expect(icons(matchesMock(mock, build, true))).toEqual([]);
   });
   it('reports a missing and an extra icon that are far apart, as two icons', () => {
-    const mock = screen([
-      at('a', '"A"', 'text', 0, 100),
-      at('i1', 'the icon', 'icon', 110, 10, 300),
-    ]);
-    const build = screen([
-      at('a', '"A"', 'control', 0, 140),
-      at('i2', 'the icon in "A"', 'icon', 120, 10),
-    ]);
+    const mock = screen([at('a', '"A"', 'text', 0, 100), at('i1', 'the icon', 'icon', 110, 10, 300)]);
+    const build = screen([at('a', '"A"', 'control', 0, 140), at('i2', 'the icon in "A"', 'icon', 120, 10)]);
     expect(icons(matchesMock(mock, build, true))).toHaveLength(2);
   });
   it('still reports an icon on a line the build has no icon on', () => {
@@ -247,14 +223,7 @@ describe('matchesMock drift, an icon beside bare words', () => {
 });
 
 describe('matchesMock, a button the mock draws as one control with two texts', () => {
-  const mk = (
-    id: string,
-    label: string,
-    kind: Item['kind'],
-    x: number,
-    w: number,
-    h = 34,
-  ): Item => ({
+  const mk = (id: string, label: string, kind: Item['kind'], x: number, w: number, h = 34): Item => ({
     id,
     label,
     kind,
@@ -262,33 +231,20 @@ describe('matchesMock, a button the mock draws as one control with two texts', (
     box: { x, y: 0, w, h },
   });
   it('pairs the button with the control, and the text with the text', () => {
-    const mock = screen([
-      mk('mc', '"PlayersAny"', 'control', 0, 168),
-      mk('mt', '"Players"', 'text', 30, 45, 16),
-    ]);
-    const build = screen([
-      mk('bc', '"Players"', 'control', 0, 168),
-      mk('bt', '"Players"', 'text', 30, 45, 16),
-    ]);
+    const mock = screen([mk('mc', '"PlayersAny"', 'control', 0, 168), mk('mt', '"Players"', 'text', 30, 45, 16)]);
+    const build = screen([mk('bc', '"Players"', 'control', 0, 168), mk('bt', '"Players"', 'text', 30, 45, 16)]);
     expect(matchesMock(mock, build, true)).toEqual([]);
   });
   it('leaves a control that does not hold the text to the old pairing', () => {
-    const mock = screen([
-      mk('mc', '"PlayersAny"', 'control', 300, 168),
-      mk('mt', '"Players"', 'text', 30, 45, 16),
-    ]);
-    const build = screen([
-      mk('bc', '"Players"', 'control', 0, 168),
-      mk('bt', '"Players"', 'text', 30, 45, 16),
-    ]);
+    const mock = screen([mk('mc', '"PlayersAny"', 'control', 300, 168), mk('mt', '"Players"', 'text', 30, 45, 16)]);
+    const build = screen([mk('bc', '"Players"', 'control', 0, 168), mk('bt', '"Players"', 'text', 30, 45, 16)]);
     expect(matchesMock(mock, build, true).length).toBeGreaterThan(0);
   });
 });
 
 describe('matchesMock drift, case', () => {
   it('takes NAME and Name as one heading', () => {
-    const one = (label: string): Screen =>
-      screen([{ ...it1('h', 0, 40, { kind: 'text' }), label, key: label }]);
+    const one = (label: string): Screen => screen([{ ...it1('h', 0, 40, { kind: 'text' }), label, key: label }]);
     expect(matchesMock(one('NAME'), one('Name'), true)).toEqual([]);
   });
 });
@@ -299,13 +255,9 @@ describe('betweenNeighbours, left alone', () => {
       ...it1(id, x, 30, { kind: 'control' }),
       group: 'chips',
     });
-    const even = betweenNeighbours(
-      screen([chip('a', 0), chip('b', 36), chip('c', 72), chip('d', 108)]),
-    );
+    const even = betweenNeighbours(screen([chip('a', 0), chip('b', 36), chip('c', 72), chip('d', 108)]));
     expect(even).toEqual([]);
-    const odd = betweenNeighbours(
-      screen([chip('a', 0), chip('b', 36), chip('c', 82), chip('d', 118)]),
-    );
+    const odd = betweenNeighbours(screen([chip('a', 0), chip('b', 36), chip('c', 82), chip('d', 118)]));
     expect(odd).toHaveLength(1);
     expect(odd[0].title).toContain('The space before c is');
     expect(odd[0].measured).toContain('gap 16px, the rest 6px');
@@ -313,9 +265,7 @@ describe('betweenNeighbours, left alone', () => {
 
   it('ignores a field between a label and a button, and an icon beside a control', () => {
     const button = it1('Btn', 0, 40, { kind: 'control' });
-    expect(
-      betweenNeighbours(screen([button, it1('Dot', 46, 20), it1('T', 100, 40, { kind: 'text' })])),
-    ).toEqual([]);
+    expect(betweenNeighbours(screen([button, it1('Dot', 46, 20), it1('T', 100, 40, { kind: 'text' })]))).toEqual([]);
   });
 });
 
@@ -329,17 +279,10 @@ describe('matchesMock icons by control', () => {
       label: `the icon in ${id}`,
     });
     // the mock's Time pill holds an icon, the build's holds none; the Sort pill's icon is in both
-    const mock = screen([
-      box('mt', 0, 'Time'),
-      icon('time-icon', 5),
-      box('ms', 200, 'Sort'),
-      icon('sort-icon', 205),
-    ]);
+    const mock = screen([box('mt', 0, 'Time'), icon('time-icon', 5), box('ms', 200, 'Sort'), icon('sort-icon', 205)]);
     const build = screen([box('bt', 0, 'Time'), box('bs', 200, 'Sort'), icon('b-sort', 205)]);
     const f = matchesMock(mock, build, true).filter((x) => x.drift);
-    expect(f.map((x) => x.title)).toEqual([
-      'the icon in time-icon is in the mock but missing from the build',
-    ]);
+    expect(f.map((x) => x.title)).toEqual(['the icon in time-icon is in the mock but missing from the build']);
     expect(f[0].item).toBe('time-icon');
   });
 });
@@ -355,14 +298,10 @@ describe('matchesMock drift', () => {
     const build = screen([...label('Cancel'), ...icons(1)]);
     const titles = matchesMock(mock, build, true).map((f) => f.title);
     expect(titles).toContain('Save is in the mock but missing from the build');
-    expect(
-      titles.filter((t) => t === 'the icon is in the mock but missing from the build'),
-    ).toHaveLength(2);
+    expect(titles.filter((t) => t === 'the icon is in the mock but missing from the build')).toHaveLength(2);
     expect(titles).toContain('Cancel is in the build but not in the mock');
     expect(
-      matchesMock(build, mock, true).filter(
-        (f) => f.title === 'the icon is in the build but not in the mock',
-      ),
+      matchesMock(build, mock, true).filter((f) => f.title === 'the icon is in the build but not in the mock'),
     ).toHaveLength(2);
     expect(matchesMock(mock, mock, true)).toEqual([]);
   });
@@ -390,12 +329,7 @@ describe('betweenNeighbours, by section', () => {
     expect(betweenNeighbours(screen(items))).toEqual([]);
   });
   it('names a gap that differs from the rest of its own section', () => {
-    const items = [
-      chip('a', 0, 0, 's1'),
-      chip('b', 36, 0, 's1'),
-      chip('c', 0, 30, 's1'),
-      chip('d', 44, 30, 's1'),
-    ];
+    const items = [chip('a', 0, 0, 's1'), chip('b', 36, 0, 's1'), chip('c', 0, 30, 's1'), chip('d', 44, 30, 's1')];
     const f = betweenNeighbours(screen(items));
     expect(f).toHaveLength(1);
     expect(f[0].item).toBe('d');
@@ -421,9 +355,7 @@ describe('labelField', () => {
     expect(labelField(screen([label(), field(60), value(12)]))).toEqual([]);
   });
   it('flags a value bigger than its label, and a field much wider than its value', () => {
-    expect(labelField(screen([label(12), field(60), value(16)]))[0].title).toContain(
-      'bigger than its label',
-    );
+    expect(labelField(screen([label(12), field(60), value(16)]))[0].title).toContain('bigger than its label');
     const wide = labelField(screen([label(), field(122), value(12, 40)]));
     expect(wide).toHaveLength(1);
     expect(wide[0].title).toContain('wider than');
@@ -434,9 +366,7 @@ describe('labelField', () => {
   });
   it('leaves out a field with no label beside it or with two things in it', () => {
     expect(labelField(screen([field(122), value(12)]))).toEqual([]);
-    expect(
-      labelField(screen([label(), field(122), value(12), { ...value(12), id: 'b', label: 'b' }])),
-    ).toEqual([]);
+    expect(labelField(screen([label(), field(122), value(12), { ...value(12), id: 'b', label: 'b' }]))).toEqual([]);
   });
 });
 
@@ -585,9 +515,9 @@ describe('padded', () => {
     // the button ends 18px above the bottom: even with the words' 18px at the top
     expect(padded(screen([card(100), title, button(42, 'rgb(10, 132, 255)')]))).toEqual([]);
     // the same button drawn with no fill is judged by its words: they sit 28px up, the button's own shape no longer counts
-    expect(
-      padded(screen([card(100), title, button(42, 'rgba(0, 0, 0, 0)')])).map((f) => f.title),
-    ).toEqual(['the card has more room on its bottom side than on its top']);
+    expect(padded(screen([card(100), title, button(42, 'rgba(0, 0, 0, 0)')])).map((f) => f.title)).toEqual([
+      'the card has more room on its bottom side than on its top',
+    ]);
     // buttons alone (a segmented track) are set close by design and are not judged
     expect(padded(screen([card(100), button(42, 'rgb(10, 132, 255)')]))).toEqual([]);
   });
@@ -670,21 +600,14 @@ describe('placedAlike', () => {
   it('compares only rows of the same names, and only when shown more than once', () => {
     expect(placedAlike(screen([box('h', 0), ...pair('h', 8, 10, 'a')]))).toEqual([]);
     const other = pair('c', 8, 110, 'b').map((i) => ({ ...i, key: `other#1` }));
-    expect(
-      placedAlike(screen([box('h', 0), ...pair('h', 96, 10, 'a'), box('c', 100), ...other])),
-    ).toEqual([]);
+    expect(placedAlike(screen([box('h', 0), ...pair('h', 96, 10, 'a'), box('c', 100), ...other]))).toEqual([]);
   });
 
   it('ignores controls the author did not name', () => {
     const unnamed = (items: Item[]) => items.map((i) => ({ ...i, explicit: undefined }));
     expect(
       placedAlike(
-        screen([
-          box('h', 0),
-          ...unnamed(pair('h', 8, 10, 'a')),
-          box('c', 100),
-          ...unnamed(pair('c', 96, 110, 'b')),
-        ]),
+        screen([box('h', 0), ...unnamed(pair('h', 8, 10, 'a')), box('c', 100), ...unnamed(pair('c', 96, 110, 'b'))]),
       ),
     ).toEqual([]);
   });
@@ -732,8 +655,6 @@ describe('pairOf', () => {
 
   it('has no pair for an item without a name, or one the mock lacks', () => {
     expect(pairOf([mk('m', 'text', 'span:"Players"#1')], mk('b', 'control'))).toBeUndefined();
-    expect(
-      pairOf([mk('m', 'text', 'span:"Other"#1')], mk('b', 'control', 'label:"Players"#1')),
-    ).toBeUndefined();
+    expect(pairOf([mk('m', 'text', 'span:"Other"#1')], mk('b', 'control', 'label:"Players"#1'))).toBeUndefined();
   });
 });

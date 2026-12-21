@@ -70,9 +70,7 @@ describe('alike', () => {
     ]);
     expect(alike(mixed).size).toBe(0);
     for (const kind of ['box', 'icon', 'image'] as const)
-      expect(
-        alike(three(piece(100, { kind }), piece(100, { kind }), piece(150, { kind }))).size,
-      ).toBe(0);
+      expect(alike(three(piece(100, { kind }), piece(100, { kind }), piece(150, { kind }))).size).toBe(0);
     expect(alike(three(piece(100, { key: undefined }), piece(100), piece(150))).size).toBe(0);
   });
   it('counts a key once for a screen, the one nearest the top', () => {
@@ -86,9 +84,9 @@ describe('alike', () => {
   });
   it('reads the width of the words of a text, and leaves out a piece that fills its row', () => {
     const words = (w: number, wordsW: number) => piece(w, { wordsW });
-    expect(
-      alike(three(words(300, 100), words(200, 100), words(250, 150))).get('three')![0].measured,
-    ).toContain('width 150px here, 100px');
+    expect(alike(three(words(300, 100), words(200, 100), words(250, 150))).get('three')![0].measured).toContain(
+      'width 150px here, 100px',
+    );
     const fill = (w: number, fills = true) => piece(w, { fills });
     expect(alike(three(fill(100), fill(100), fill(150))).size).toBe(0);
     // the fill is left out of the width only: two unfilled widths are fewer than three
@@ -132,16 +130,10 @@ describe('labelField', () => {
   it('holds a small form field with exactly its value inside it', () => {
     const base = [label(14), field(80), value(14)];
     expect(labelField(screen(base))).toHaveLength(1);
-    expect(
-      labelField(
-        screen([label(14), field(80, { box: { x: 100, y: 0, w: 80, h: 49 } }), value(14)]),
-      ),
-    ).toEqual([]);
-    expect(
-      labelField(
-        screen([label(14), field(80, { box: { x: 100, y: 0, w: 80, h: 48 } }), value(14)]),
-      ),
-    ).toHaveLength(1);
+    expect(labelField(screen([label(14), field(80, { box: { x: 100, y: 0, w: 80, h: 49 } }), value(14)]))).toEqual([]);
+    expect(labelField(screen([label(14), field(80, { box: { x: 100, y: 0, w: 80, h: 48 } }), value(14)]))).toHaveLength(
+      1,
+    );
     expect(labelField(screen([label(14), field(201), value(14)]))).toEqual([]);
     expect(labelField(screen([label(14), field(200), value(14, 30)]))).toHaveLength(1);
     expect(labelField(screen([label(14), field(80, { kind: 'text' }), value(14)]))).toEqual([]);
@@ -150,42 +142,26 @@ describe('labelField', () => {
     const boxField = (paint: Item['paint']) =>
       item('field', { kind: 'box', paint, box: { x: 100, y: 0, w: 80, h: 40 } });
     expect(
-      labelField(
-        screen([label(14), boxField({ bg: '', border: 'rgb(1,1,1)', radius: 4 }), value(14)]),
-      ),
+      labelField(screen([label(14), boxField({ bg: '', border: 'rgb(1,1,1)', radius: 4 }), value(14)])),
     ).toHaveLength(1);
-    expect(
-      labelField(
-        screen([label(14), boxField({ bg: 'rgb(1,1,1)', border: '', radius: 4 }), value(14)]),
-      ),
-    ).toEqual([]);
-    expect(labelField(screen([label(14), boxField(undefined), value(14)]))).toEqual([]);
-    // an icon beside the words, or two words, is not just a value
-    expect(
-      labelField(
-        screen([...base, item('i', { kind: 'icon', box: { x: 150, y: 10, w: 20, h: 20 } })]),
-      ),
-    ).toEqual([]);
-    expect(
-      labelField(
-        screen([
-          ...base,
-          value(14, 10, { id: 'v2', label: 'v2', box: { x: 150, y: 10, w: 10, h: 20 } }),
-        ]),
-      ),
-    ).toEqual([]);
-    // a box inside is no content
-    expect(
-      labelField(screen([...base, item('in', { box: { x: 105, y: 5, w: 20, h: 20 } })])),
-    ).toHaveLength(1);
-    // the value must have a font
-    expect(labelField(screen([label(14), field(80), value(14, 30, { font: undefined })]))).toEqual(
+    expect(labelField(screen([label(14), boxField({ bg: 'rgb(1,1,1)', border: '', radius: 4 }), value(14)]))).toEqual(
       [],
     );
+    expect(labelField(screen([label(14), boxField(undefined), value(14)]))).toEqual([]);
+    // an icon beside the words, or two words, is not just a value
+    expect(labelField(screen([...base, item('i', { kind: 'icon', box: { x: 150, y: 10, w: 20, h: 20 } })]))).toEqual(
+      [],
+    );
+    expect(
+      labelField(screen([...base, value(14, 10, { id: 'v2', label: 'v2', box: { x: 150, y: 10, w: 10, h: 20 } })])),
+    ).toEqual([]);
+    // a box inside is no content
+    expect(labelField(screen([...base, item('in', { box: { x: 105, y: 5, w: 20, h: 20 } })]))).toHaveLength(1);
+    // the value must have a font
+    expect(labelField(screen([label(14), field(80), value(14, 30, { font: undefined })]))).toEqual([]);
   });
   it('takes the nearest text within 48px to the left in the field row as its label', () => {
-    const at = (x: number, over: Partial<Item> = {}) =>
-      label(14, { box: { x, y: 10, w: 20, h: 20 }, ...over });
+    const at = (x: number, over: Partial<Item> = {}) => label(14, { box: { x, y: 10, w: 20, h: 20 }, ...over });
     // right edge at 100 - 48 = 52 is within reach
     expect(labelField(screen([at(32), field(80), value(14)]))).toHaveLength(1);
     expect(labelField(screen([at(31), field(80), value(14)]))).toEqual([]);
@@ -198,12 +174,8 @@ describe('labelField', () => {
     expect(labelField(screen([at(80.5), field(80), value(14)]))).toHaveLength(1);
     expect(labelField(screen([at(80.6), field(80), value(14)]))).toEqual([]);
     // not on another row, not a non-text, not without a font
-    expect(
-      labelField(screen([at(60, { box: { x: 60, y: 40, w: 20, h: 20 } }), field(80), value(14)])),
-    ).toEqual([]);
-    expect(
-      labelField(screen([at(60, { box: { x: 60, y: -20, w: 20, h: 20 } }), field(80), value(14)])),
-    ).toEqual([]);
+    expect(labelField(screen([at(60, { box: { x: 60, y: 40, w: 20, h: 20 } }), field(80), value(14)]))).toEqual([]);
+    expect(labelField(screen([at(60, { box: { x: 60, y: -20, w: 20, h: 20 } }), field(80), value(14)]))).toEqual([]);
     expect(labelField(screen([at(60, { kind: 'control' }), field(80), value(14)]))).toEqual([]);
     expect(labelField(screen([at(60, { font: undefined }), field(80), value(14)]))).toEqual([]);
     expect(labelField(screen([field(80), value(14)]))).toEqual([]);
@@ -221,8 +193,7 @@ describe('labelField', () => {
 });
 
 describe('onScreen', () => {
-  const at = (x: number, w: number, over: Partial<Item> = {}) =>
-    item('a', { box: { x, y: 0, w, h: 10 }, ...over });
+  const at = (x: number, w: number, over: Partial<Item> = {}) => item('a', { box: { x, y: 0, w, h: 10 }, ...over });
   it('names an item more than half a pixel past either edge, saying how far', () => {
     const [f] = onScreen(screen([at(300, 110.6)]));
     expect(f.title).toBe('a runs off the edge of the screen');
@@ -244,30 +215,22 @@ describe('lint: component names and long names', () => {
     expect(f).toHaveLength(1);
     expect(f[0].title).toBe('No component is named on this screen');
     expect(f[0].measured).toContain('give each one an aria-label');
-    expect(lint(screen(plain, 402, { tops: 2 })).filter((x) => x.rule === 'components')).toEqual(
-      [],
-    );
+    expect(lint(screen(plain, 402, { tops: 2 })).filter((x) => x.rule === 'components')).toEqual([]);
     expect(lint(screen([], 402, { tops: 0 }))).toEqual([]);
   });
   it('names each kind of unnamed component once', () => {
-    const un = (id: string, unnamed: string) =>
-      item(id, { kind: 'text', unnamed, box: { x: 0, y: 0, w: 50, h: 10 } });
-    const f = lint(
-      screen([un('a', 'dialog|x'), un('b', 'dialog|x'), un('c', 'menu')], 402, { tops: 1 }),
-    ).filter((x) => x.rule === 'components');
-    expect(f.map((x) => x.title)).toEqual([
-      'a is in a dialog with no name',
-      'c is in a menu with no name',
-    ]);
+    const un = (id: string, unnamed: string) => item(id, { kind: 'text', unnamed, box: { x: 0, y: 0, w: 50, h: 10 } });
+    const f = lint(screen([un('a', 'dialog|x'), un('b', 'dialog|x'), un('c', 'menu')], 402, { tops: 1 })).filter(
+      (x) => x.rule === 'components',
+    );
+    expect(f.map((x) => x.title)).toEqual(['a is in a dialog with no name', 'c is in a menu with no name']);
     expect(f[0].measured).toBe(
       'a dialog needs an aria-label (or a heading, caption or legend) so the review page can name it',
     );
   });
   it('warns of a name over 30 characters, once, and not at 30', () => {
     const long = 'x'.repeat(31);
-    const f = lint(screen(plain, 402, { names: [long, long, 'y'.repeat(30)] })).filter(
-      (x) => x.rule === 'long-name',
-    );
+    const f = lint(screen(plain, 402, { names: [long, long, 'y'.repeat(30)] })).filter((x) => x.rule === 'long-name');
     expect(f).toEqual([
       {
         rule: 'long-name',

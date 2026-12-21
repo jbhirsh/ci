@@ -1,12 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import {
-  bodyProblems,
-  htmlLeadBold,
-  htmlLeadPlain,
-  htmlLink,
-  revisionsPair,
-} from '../pr-template/body.ts';
+import { bodyProblems, htmlLeadBold, htmlLeadPlain, htmlLink, revisionsPair } from '../pr-template/body.ts';
 import {
   REVISIONS_BUDGET,
   addRevision,
@@ -26,18 +20,14 @@ const REPO = 'o/r';
 // 1,000 runs a property; REVISIONS_FUZZ_RUNS and REVISIONS_FUZZ_SEED run the same properties
 // as a fuzz (100,000 runs, several seeds), which a failure reports with its seed and counterexample.
 const RUNS = Number(process.env.REVISIONS_FUZZ_RUNS ?? 1000);
-const SEED =
-  process.env.REVISIONS_FUZZ_SEED === undefined
-    ? undefined
-    : Number(process.env.REVISIONS_FUZZ_SEED);
+const SEED = process.env.REVISIONS_FUZZ_SEED === undefined ? undefined : Number(process.env.REVISIONS_FUZZ_SEED);
 const RUN: { numRuns: number; seed?: number } = {
   numRuns: RUNS,
   ...(SEED === undefined ? {} : { seed: SEED }),
 };
 
 const sha = fc.stringMatching(/^[0-9a-f]{40}$/);
-const ahref = (s: string) =>
-  `<a href="https://github.com/${REPO}/commit/${s}"><code>${s.slice(0, 7)}</code></a>`;
+const ahref = (s: string) => `<a href="https://github.com/${REPO}/commit/${s}"><code>${s.slice(0, 7)}</code></a>`;
 const mdlink = (s: string) => `[\`${s.slice(0, 7)}\`](https://github.com/${REPO}/commit/${s})`;
 const ONE = 'a'.repeat(40);
 const LS = String.fromCharCode(0x2028);
@@ -140,9 +130,7 @@ const authorRow = messy
   .filter((r) => {
     const c = r.replace(/[\u2028\u2029]/g, ' ').trim();
     return (
-      !/^\|(?:\s*\|)+$/.test(c) &&
-      !/^\|(?:\s*:?-{3,}:?\s*\|)+$/.test(c) &&
-      !/^\|\s*(?:Rev|What changed)\s*\|/.test(c)
+      !/^\|(?:\s*\|)+$/.test(c) && !/^\|(?:\s*:?-{3,}:?\s*\|)+$/.test(c) && !/^\|\s*(?:Rev|What changed)\s*\|/.test(c)
     );
   });
 
@@ -213,9 +201,7 @@ describe('parseTable', () => {
         for (const r of t.rows) {
           expect(r.rev).toBeGreaterThanOrEqual(1);
           // A place from the oldest: a Rev cell's own (6 digits at most) or the rows, counted with the notes' counts.
-          expect(r.rev).toBeLessThanOrEqual(
-            Math.max(999_999, t.rows.length + t.omitted + (t.capped ?? 0)),
-          );
+          expect(r.rev).toBeLessThanOrEqual(Math.max(999_999, t.rows.length + t.omitted + (t.capped ?? 0)));
           expect(r.sha).toMatch(/^[0-9a-f]{40}$/);
           if (r.prev !== null) expect(r.prev).toMatch(/^[0-9a-f]{40}$/);
           for (const l of [...r.rows, ...r.typed, r.note]) {
@@ -245,10 +231,7 @@ describe('parseTable', () => {
       ['details', (s) => `<summary><b>👉 ${ahref(s)} (current)</b></summary>`],
       ['details', (s) => `<summary>see ${ahref(s)} (current)</summary>`],
       ['details', (s) => `<summary>${ahref(s).replace('<code>', '<code>0')} (current)</summary>`],
-      [
-        'details',
-        (s) => `<summary>${ahref(s).replace('github.com', 'example.com')} (current)</summary>`,
-      ],
+      ['details', (s) => `<summary>${ahref(s).replace('github.com', 'example.com')} (current)</summary>`],
       ['table', (s) => `<tr><td><b>👉 ${ahref(s)}</b> (current)</td><td>y</td></tr>`],
       ['table', (s) => `<tr><td>${ahref(s)} (current)</td><td>y</td></tr>`],
       ['table', (s) => `<tr><td>${ahref(s)}</td><td>y</td></tr>`],
@@ -269,9 +252,7 @@ describe('parseTable', () => {
               ? `<table>\n${cell}\n</table>`
               : cell;
         const parsed = parseTable(text, REPO).rows.some((r) => r.current);
-        const checked = !bodyProblems(wrap(text), s, { pushed: true }).some((p) =>
-          /no current row/.test(p),
-        );
+        const checked = !bodyProblems(wrap(text), s, { pushed: true }).some((p) => /no current row/.test(p));
         expect(checked, text).toBe(parsed);
       }),
       RUN,
@@ -280,9 +261,7 @@ describe('parseTable', () => {
 
   it('reads every sha, current flag, Why and line of an old table, and loses no typed text', () => {
     const word = fc.stringMatching(/^[A-Za-z0-9 .,_*`()-]{0,12}$/);
-    const whyText = fc
-      .array(fc.oneof(word, fc.constantFrom('**')), { maxLength: 5 })
-      .map((parts) => parts.join(''));
+    const whyText = fc.array(fc.oneof(word, fc.constantFrom('**')), { maxLength: 5 }).map((parts) => parts.join(''));
     const cellText = fc
       .array(fc.oneof(word, fc.constantFrom('**', '<br>')), { maxLength: 5 })
       .map((parts) => parts.join(''));
@@ -347,9 +326,7 @@ describe('renderTable', () => {
         const current = out
           .split('\n')
           .filter((l) =>
-            /^<summary>(?:<b>👉 )?<a href=[^>]*><code>[0-9a-f]{7}<\/code><\/a>(?:<\/b>)? \(current\)/.test(
-              l,
-            ),
+            /^<summary>(?:<b>👉 )?<a href=[^>]*><code>[0-9a-f]{7}<\/code><\/a>(?:<\/b>)? \(current\)/.test(l),
           );
         expect(current.length).toBeLessThanOrEqual(t.rows.filter((r) => r.current).length);
       }),
@@ -384,9 +361,7 @@ describe('renderTable', () => {
           expect(r.rows.map(flatRow).filter((l) => l !== '')).toEqual(
             t.rows[i].rows.map(flatRow).filter((l) => l !== ''),
           );
-          expect(r.typed.map(flat).filter((l) => l !== '')).toEqual(
-            t.rows[i].typed.map(flat).filter((l) => l !== ''),
-          );
+          expect(r.typed.map(flat).filter((l) => l !== '')).toEqual(t.rows[i].typed.map(flat).filter((l) => l !== ''));
         });
       }),
       RUN,
@@ -442,9 +417,7 @@ describe('blank lines in a block', () => {
           if (named !== undefined && !fenced) {
             expect(back.rows.find((r) => r.current)?.sha).toBe(named);
             expect(
-              bodyProblems(wrap(spread), named, { pushed: true }).filter((p) =>
-                /names another commit/.test(p),
-              ),
+              bodyProblems(wrap(spread), named, { pushed: true }).filter((p) => /names another commit/.test(p)),
             ).toEqual([]);
           }
         },
@@ -459,11 +432,9 @@ describe('addRevision and budgeted', () => {
     fc.assert(
       fc.property(tables, sha, (t, head) => {
         const first = parseTable(renderTable(t, REPO, { heading: false }), REPO);
-        const out = budgeted(
-          addRevision(first, { head, prev: ONE, note: '', opened: { sha: ONE, why: '' } }),
-          REPO,
-          { heading: true },
-        );
+        const out = budgeted(addRevision(first, { head, prev: ONE, note: '', opened: { sha: ONE, why: '' } }), REPO, {
+          heading: true,
+        });
         const kept = parseTable(out, REPO);
         // Held to the budget unless nothing is left to drop: only revision 1 and the newest.
         if (out.length > REVISIONS_BUDGET) expect(kept.rows.length).toBeLessThanOrEqual(2);
@@ -481,8 +452,7 @@ describe('addRevision and budgeted', () => {
         expect(kept.rows.filter((r) => r.current && r.sha === head)).toHaveLength(1);
         // The new revision's placeholder is the author's to fill (ci#140): the one problem, until
         // its row is written. The newest revision is the first block, so its placeholder is the first.
-        const revisionsProblems = (text: string) =>
-          bodyProblems(wrap(text), head).filter((p) => /Revisions/.test(p));
+        const revisionsProblems = (text: string) => bodyProblems(wrap(text), head).filter((p) => /Revisions/.test(p));
         expect(revisionsProblems(out)).toEqual([
           `fill Revisions' current revision, \`${head.slice(0, 7)}\`: its table has no row with both cells filled. In the description, write one row for each change this push made, both cells in plain words, such as \`| The cap fails closed | It's the only paid API |\` (each row opens with \`|\`; write a pipe in a cell as \`\\|\`). Do it once this push's \`PR changes\` run has ended: a run still going can write an older copy over your edit`,
         ]);
@@ -494,30 +464,27 @@ describe('addRevision and budgeted', () => {
 
   it('keeps every row the author wrote, in order, through any number of pushes', () => {
     fc.assert(
-      fc.property(
-        fc.array(fc.array(authorRow, { maxLength: 4 }), { minLength: 1, maxLength: 6 }),
-        (perPush) => {
-          let t = parseTable('', REPO);
-          const written = [] as string[][];
-          perPush.forEach((rows, i) => {
-            const head = (i + 1).toString(16).padStart(2, '0').repeat(20);
-            t = addRevision(t, {
-              head,
-              prev: i === 0 ? ONE : written.length.toString(16).padStart(2, '0').repeat(20),
-              note: '',
-              opened: { sha: ONE, why: '' },
-            });
-            // The author fills the new current revision's rows in the description.
-            t = { ...t, rows: t.rows.map((r) => (r.current ? { ...r, rows } : r)) };
-            const out = renderTable(t, REPO, { heading: false });
-            t = parseTable(out, REPO);
-            written.push(t.rows.find((r) => r.current)?.rows ?? []);
+      fc.property(fc.array(fc.array(authorRow, { maxLength: 4 }), { minLength: 1, maxLength: 6 }), (perPush) => {
+        let t = parseTable('', REPO);
+        const written = [] as string[][];
+        perPush.forEach((rows, i) => {
+          const head = (i + 1).toString(16).padStart(2, '0').repeat(20);
+          t = addRevision(t, {
+            head,
+            prev: i === 0 ? ONE : written.length.toString(16).padStart(2, '0').repeat(20),
+            note: '',
+            opened: { sha: ONE, why: '' },
           });
-          // After every push: each revision still holds the rows read when it was written.
-          const final = t.rows.filter((r) => r.rev > 1).sort((a, b) => a.rev - b.rev);
-          expect(final.map((r) => r.rows)).toEqual(written);
-        },
-      ),
+          // The author fills the new current revision's rows in the description.
+          t = { ...t, rows: t.rows.map((r) => (r.current ? { ...r, rows } : r)) };
+          const out = renderTable(t, REPO, { heading: false });
+          t = parseTable(out, REPO);
+          written.push(t.rows.find((r) => r.current)?.rows ?? []);
+        });
+        // After every push: each revision still holds the rows read when it was written.
+        const final = t.rows.filter((r) => r.rev > 1).sort((a, b) => a.rev - b.rev);
+        expect(final.map((r) => r.rows)).toEqual(written);
+      }),
       RUN,
     );
   });
@@ -609,10 +576,7 @@ describe('headChain and capChain (property)', () => {
   it('lists heads in order, without a repeat in a row, ending at the head', () => {
     fc.assert(
       fc.property(heads, noise, sha, fc.option(sha, { nil: null }), (ids, extra, head, before) => {
-        const events = [
-          ...extra,
-          ...ids.map((commit_id) => ({ event: 'head_ref_force_pushed', commit_id })),
-        ];
+        const events = [...extra, ...ids.map((commit_id) => ({ event: 'head_ref_force_pushed', commit_id }))];
         const chain = headChain(events, { head, before });
         if (chain.length === 0) return;
         expect(chain.length).toBeGreaterThanOrEqual(2);
@@ -627,21 +591,17 @@ describe('headChain and capChain (property)', () => {
 
   it('keeps the first head and the latest, each with its true place, in order', () => {
     fc.assert(
-      fc.property(
-        fc.array(sha, { minLength: 2, maxLength: 60 }),
-        fc.integer({ min: 2, max: 25 }),
-        (chain, max) => {
-          const { kept, omitted } = capChain(chain, max);
-          expect(kept.length).toBeLessThanOrEqual(max);
-          expect(kept.length + omitted).toBe(chain.length);
-          expect(kept[0].rev).toBe(1);
-          expect(kept[kept.length - 1].rev).toBe(chain.length);
-          for (let i = 0; i < kept.length; i++) {
-            expect(kept[i].sha).toBe(chain[kept[i].rev - 1]);
-            if (i > 0) expect(kept[i].rev).toBeGreaterThan(kept[i - 1].rev);
-          }
-        },
-      ),
+      fc.property(fc.array(sha, { minLength: 2, maxLength: 60 }), fc.integer({ min: 2, max: 25 }), (chain, max) => {
+        const { kept, omitted } = capChain(chain, max);
+        expect(kept.length).toBeLessThanOrEqual(max);
+        expect(kept.length + omitted).toBe(chain.length);
+        expect(kept[0].rev).toBe(1);
+        expect(kept[kept.length - 1].rev).toBe(chain.length);
+        for (let i = 0; i < kept.length; i++) {
+          expect(kept[i].sha).toBe(chain[kept[i].rev - 1]);
+          if (i > 0) expect(kept[i].rev).toBeGreaterThan(kept[i - 1].rev);
+        }
+      }),
     );
   });
 });
@@ -649,22 +609,17 @@ describe('headChain and capChain (property)', () => {
 describe('headHistory (property)', () => {
   it('says the first head came from a force-push only when one did, apart from the head', () => {
     fc.assert(
-      fc.property(
-        fc.array(sha, { maxLength: 20 }),
-        sha,
-        fc.option(sha, { nil: null }),
-        (ids, head, before) => {
-          const events = ids.map((commit_id) => ({ event: 'head_ref_force_pushed', commit_id }));
-          const { chain, fromTimeline } = headHistory(events, { head, before });
-          expect(chain).toEqual(headChain(events, { head, before }));
-          if (chain.length === 0) {
-            expect(fromTimeline).toBe(false);
-            return;
-          }
-          if (fromTimeline) expect(ids).toContain(chain[0]);
-          else expect(chain[0] === before || ids.every((id) => id === head)).toBe(true);
-        },
-      ),
+      fc.property(fc.array(sha, { maxLength: 20 }), sha, fc.option(sha, { nil: null }), (ids, head, before) => {
+        const events = ids.map((commit_id) => ({ event: 'head_ref_force_pushed', commit_id }));
+        const { chain, fromTimeline } = headHistory(events, { head, before });
+        expect(chain).toEqual(headChain(events, { head, before }));
+        if (chain.length === 0) {
+          expect(fromTimeline).toBe(false);
+          return;
+        }
+        if (fromTimeline) expect(ids).toContain(chain[0]);
+        else expect(chain[0] === before || ids.every((id) => id === head)).toBe(true);
+      }),
     );
   });
 });

@@ -48,10 +48,7 @@ export function tooBig(files: number): boolean {
  * @param env BASE_REF and CONFIG_REF
  * @param root the app's checkout
  */
-export function main(
-  env: Record<string, string | undefined>,
-  root: string,
-): { skip: boolean; files: number } {
+export function main(env: Record<string, string | undefined>, root: string): { skip: boolean; files: number } {
   const base = env.BASE_REF || 'main';
   const { skip } = reviewSettings({ root, ref: env.CONFIG_REF || undefined });
   const files = filesToRead(changedFiles({ root, base }), skip).length;

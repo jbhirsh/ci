@@ -84,10 +84,7 @@ export const LOAD_MARGIN = 60;
  * @param patterns one per line
  * @param glob
  */
-export function reportFiles(
-  patterns: string,
-  glob: (pattern: string) => string[] = (p) => globSync(p),
-): string[] {
+export function reportFiles(patterns: string, glob: (pattern: string) => string[] = (p) => globSync(p)): string[] {
   const files = patterns
     .split('\n')
     .map((p) => p.trim())
@@ -122,12 +119,7 @@ export function readTests(
  * includes its summary's downloads and the post-job steps). Measurements
  * only with the input, which makes it version 3.
  */
-export function record(
-  job: string,
-  tests: TestCase[] | null,
-  seconds: number | null,
-  measurements?: Recorded,
-) {
+export function record(job: string, tests: TestCase[] | null, seconds: number | null, measurements?: Recorded) {
   const kept = {
     version: 2,
     job,
@@ -149,11 +141,7 @@ function readMeasurements(file: string, read: (file: string) => string): Results
     const message = error instanceof Error ? error.message : String(error);
     const code = (error as { code?: unknown } | null)?.code;
     const why =
-      error instanceof SyntaxError
-        ? 'not JSON'
-        : code === 'ENOENT' || message === 'ENOENT'
-          ? 'not there'
-          : message;
+      error instanceof SyntaxError ? 'not JSON' : code === 'ENOENT' || message === 'ENOENT' ? 'not there' : message;
     return { ...parseResults(null), notes: [`${file} couldn't be read: ${why}.`] };
   }
 }
@@ -230,11 +218,7 @@ export type Built = {
   report: string | null;
 };
 
-export async function build(
-  env: Record<string, string | undefined>,
-  gh: Gh,
-  io: Io = {},
-): Promise<Built> {
+export async function build(env: Record<string, string | undefined>, gh: Gh, io: Io = {}): Promise<Built> {
   const read = io.read ?? ((f) => readFileSync(f, 'utf8'));
   const clock = io.clock ?? Date.now;
   const git = io.git ?? realGit;
@@ -256,11 +240,7 @@ export async function build(
   const left = telemetryFiles(env);
   const notesText = optional(env.NOTES || left?.notes);
   const notes: [string, string][] =
-    notesText !== null
-      ? parseNotes(notesText)
-      : env.NOTES
-        ? [['Notes', `${env.NOTES} couldn't be read`]]
-        : [];
+    notesText !== null ? parseNotes(notesText) : env.NOTES ? [['Notes', `${env.NOTES} couldn't be read`]] : [];
   const settle = Number(env.SETTLE);
 
   let problem = '';
@@ -281,17 +261,7 @@ export async function build(
       problem = `no job named "${job}" in this attempt; it has ${names || 'none'}.`;
     } else {
       run = found.run;
-      past = await history(
-        repo,
-        run,
-        found.defaultBranch,
-        job,
-        HISTORY,
-        gh,
-        io.download,
-        until,
-        clock,
-      );
+      past = await history(repo, run, found.defaultBranch, job, HISTORY, gh, io.download, until, clock);
       // Measurements against main's runs of one event only (history.ts):
       // the one named, else this run's. With a time limit of their own: the steps' may be spent by now, and
       // a probe's job is short, so up to another HISTORY_MS can't hold it
@@ -346,10 +316,7 @@ export async function build(
     changed,
     reportOf: (id) => reportUrl(base, id, artifact),
     notes,
-    load:
-      loadText && thisJob && Number.isFinite(started)
-        ? parseLoad(loadText, started, jobSeconds(thisJob, now))
-        : [],
+    load: loadText && thisJob && Number.isFinite(started) ? parseLoad(loadText, started, jobSeconds(thisJob, now)) : [],
     settle: Number.isFinite(settle) && env.SETTLE ? settle : null,
     measurements: results && { results, past: measured },
   });
@@ -373,10 +340,7 @@ export async function build(
   return {
     markdown: render(model, link),
     section: section(model, link),
-    record:
-      tests || thisJob || kept
-        ? record(job, tests, thisJob ? jobSeconds(thisJob, now) : null, kept)
-        : null,
+    record: tests || thisJob || kept ? record(job, tests, thisJob ? jobSeconds(thisJob, now) : null, kept) : null,
     report: run ? report(model, io.page) : null,
   };
 }
@@ -395,11 +359,7 @@ async function realGh(args: string[]): Promise<string> {
  * upload as the job's artifact. Never throws: a summary that can't be
  * written is a warning.
  */
-export async function main(
-  env: Record<string, string | undefined> = process.env,
-  gh: Gh = realGh,
-  io: Io = {},
-) {
+export async function main(env: Record<string, string | undefined> = process.env, gh: Gh = realGh, io: Io = {}) {
   try {
     const built = await build(env, gh, io);
     summary(built.markdown);

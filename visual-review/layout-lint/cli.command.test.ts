@@ -23,10 +23,7 @@ const grabOf =
   (items: Item[] = [item('a')]): typeof capture =>
   async () => ({ screen: screen(items), png: Buffer.from('png') });
 
-function manifest(
-  extra: object = {},
-  states: unknown[] = [{ name: 'a', url: 'b', notChecked: 'no mock' }],
-) {
+function manifest(extra: object = {}, states: unknown[] = [{ name: 'a', url: 'b', notChecked: 'no mock' }]) {
   const dir = mkdtempSync(path.join(tmpdir(), 'cmd-'));
   const file = path.join(dir, 'states.json');
   writeFileSync(file, JSON.stringify({ out: 'results', states, ...extra }));
@@ -175,12 +172,7 @@ describe('command: snapshot', () => {
       ],
       s,
     );
-    expect(calls.snap[0]).toEqual([
-      expect.stringMatching(/^file:\/\/\/.*\/page\.html$/),
-      [{ click: '#a' }],
-      1470,
-      956,
-    ]);
+    expect(calls.snap[0]).toEqual([expect.stringMatching(/^file:\/\/\/.*\/page\.html$/), [{ click: '#a' }], 1470, 956]);
   });
 
   it('needs both the address and the file', async () => {
@@ -295,11 +287,7 @@ describe('command: run --views', () => {
   };
   it('runs the phone screens first, and the desktop ones on their own, with no coverage pass', async () => {
     const phone = await ran('--views', 'phone');
-    expect(phone.done).toEqual([
-      'phone-a-lint.json',
-      'phone-default-lint.json',
-      'tablet-edge-lint.json',
-    ]);
+    expect(phone.done).toEqual(['phone-a-lint.json', 'phone-default-lint.json', 'tablet-edge-lint.json']);
     const desk = await ran('--views', 'desktop');
     expect(desk.done).toEqual(['desk-a-lint.json', 'desk-edge-lint.json']);
     const { s, calls } = seams();
@@ -308,9 +296,7 @@ describe('command: run --views', () => {
     expect(calls.coverage).toHaveLength(0);
   });
   it('narrows to the states named, and refuses a view that is not one or has no state', async () => {
-    expect((await ran('--views', 'phone', '--only', 'phone-a,desk-a')).done).toEqual([
-      'phone-a-lint.json',
-    ]);
+    expect((await ran('--views', 'phone', '--only', 'phone-a,desk-a')).done).toEqual(['phone-a-lint.json']);
     quiet();
     const { file } = manifest({}, states);
     expect(await command(['run', file, '--views', 'tablet'], seams().s)).toBe(2);

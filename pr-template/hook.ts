@@ -285,9 +285,7 @@ export function readyCall(command: string): { repo: string; number: number } | n
   const w = words(command);
   if (w[0]?.text !== 'gh' || w[1]?.text !== 'api') return null;
   for (const word of w) {
-    const m = /^\/?repos\/([^/]+\/[^/]+)\/pulls\/(\d+)\/ccr\/ready_for_review\/?(?:\?.*)?$/.exec(
-      word.text,
-    );
+    const m = /^\/?repos\/([^/]+\/[^/]+)\/pulls\/(\d+)\/ccr\/ready_for_review\/?(?:\?.*)?$/.exec(word.text);
     if (m) return { repo: m[1], number: Number(m[2]) };
   }
   return null;
@@ -373,8 +371,7 @@ export function pushOf(command: string): { branch: string | null; remote: string
   // wherever it lands (the commit-subject check was skipped for these).
   const [src, dst = src] = ref.split(':');
   const plain = /^[\w./-]+$/;
-  if (ref.split(':').length > 2 || !plain.test(src) || !plain.test(dst))
-    return { branch: null, remote };
+  if (ref.split(':').length > 2 || !plain.test(src) || !plain.test(dst)) return { branch: null, remote };
   return { branch: src === 'HEAD' ? '' : src, remote };
 }
 
@@ -674,9 +671,7 @@ export async function run(
 
 /** Whether a command is a git one that writes commits (a function, so each mutant of its pattern is tested). */
 const writesCommits = (command: string) =>
-  /\bgit\s+(?:-[Cc]\s+\S+\s+|-(?![Cc]\s)\S*\s+)*(commit|rebase|cherry-pick|am|merge|pull|revert)\b/.test(
-    command,
-  );
+  /\bgit\s+(?:-[Cc]\s+\S+\s+|-(?![Cc]\s)\S*\s+)*(commit|rebase|cherry-pick|am|merge|pull|revert)\b/.test(command);
 
 /**
  * The `PostToolUse` half: right after a command that writes commits, holds them to CI's
@@ -729,10 +724,7 @@ export function afterCommit(input: string, deps: Deps = real): { code: number; m
  * @param input the hook's JSON
  * @param deps
  */
-export function afterDescription(
-  input: string,
-  deps: Deps = real,
-): { code: number; message: string } {
+export function afterDescription(input: string, deps: Deps = real): { code: number; message: string } {
   const none = { code: 0, message: '' };
   try {
     const event = JSON.parse(input) as { tool_name?: string; tool_input: { command?: unknown } };
@@ -755,8 +747,7 @@ export function afterDescription(
     const repo = repoHere(deps);
     if ((!edits && !pushes) || repo === null) return none;
     const pull = findPull(deps.api, repo, branch);
-    if (pull === null || pull.author === 'dependabot[bot]' || branch.startsWith('bot/'))
-      return none;
+    if (pull === null || pull.author === 'dependabot[bot]' || branch.startsWith('bot/')) return none;
     const live = deps.api('GET', `repos/${repo}/pulls/${pull.number}`) as {
       body: string | null;
       head: { sha: string };

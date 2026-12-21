@@ -16,18 +16,14 @@ const font = (size: number, weight: number, family = 'x') => ({ size, weight, fa
 describe('shorten', () => {
   it('leaves 40 characters or fewer alone, clause or not', () => {
     expect(shorten('Hello wonderful world. More')).toBe('Hello wonderful world. More');
-    expect(shorten('aaaaaaaaaaaa bbbbbbbbbbbb. ccccccccccccc')).toBe(
-      'aaaaaaaaaaaa bbbbbbbbbbbb. ccccccccccccc',
-    );
+    expect(shorten('aaaaaaaaaaaa bbbbbbbbbbbb. ccccccccccccc')).toBe('aaaaaaaaaaaa bbbbbbbbbbbb. ccccccccccccc');
     expect('aaaaaaaaaaaa bbbbbbbbbbbb. ccccccccccccc'.length).toBe(40);
   });
   it('leaves a single long word whole, with its trailing punctuation', () => {
     expect(shorten(`${'a'.repeat(45)},`)).toBe(`${'a'.repeat(45)},`);
   });
   it('takes a first clause of up to 40 characters, and drops its trailing marks', () => {
-    expect(shorten('Hello there world,;. Then more text that goes on and on and on')).toBe(
-      'Hello there world',
-    );
+    expect(shorten('Hello there world,;. Then more text that goes on and on and on')).toBe('Hello there world');
     const forty = 'aaaaaaaaaaaa bbbbbbbbbbbb cccccccccc ddd';
     expect(forty.length).toBe(40);
     expect(shorten(`${forty}. Next sentence that is long enough`)).toBe(forty);
@@ -47,14 +43,14 @@ describe('shorten', () => {
     );
   });
   it('finds a clause only from the start of the text', () => {
-    expect(
-      shorten('short\nA clause that ends here. And more words continue for a long time after.'),
-    ).toBe('short A clause that ends here. And more');
+    expect(shorten('short\nA clause that ends here. And more words continue for a long time after.')).toBe(
+      'short A clause that ends here. And more',
+    );
   });
   it('falls back to words when the clause is over 40 characters', () => {
-    expect(
-      shorten('This first sentence has far more than forty characters in it. Second one here ok.'),
-    ).toBe('This first sentence has far more than');
+    expect(shorten('This first sentence has far more than forty characters in it. Second one here ok.')).toBe(
+      'This first sentence has far more than',
+    );
   });
   it('cuts at a word, keeping a prefix of exactly 40 characters', () => {
     const w = `${'a'.repeat(20)} ${'b'.repeat(19)}`;
@@ -79,8 +75,7 @@ describe('words of text pieces', () => {
     expect(m.piece('b', 'build')).toBe('One Two');
   });
   it('puts a colon before a trailing Any of up to two words', () => {
-    const p = (label: string) =>
-      namerOf(screen([item('a', { label: `"${label}"` })])).piece('a', 'build');
+    const p = (label: string) => namerOf(screen([item('a', { label: `"${label}"` })])).piece('a', 'build');
     expect(p('Time Any')).toBe('Time: Any');
     expect(p('Good for Any')).toBe('Good for: Any');
     expect(p('one two three Any')).toBe('one two three Any');
@@ -89,8 +84,7 @@ describe('words of text pieces', () => {
     expect(p('A Any')).toBe('A: Any');
   });
   it('keeps a two-letter word and a letter with a digit, and drops a lone glyph', () => {
-    const p = (label: string) =>
-      namerOf(screen([item('a', { label: `"${label}"` })])).piece('a', 'build');
+    const p = (label: string) => namerOf(screen([item('a', { label: `"${label}"` })])).piece('a', 'build');
     expect(p('AB')).toBe('AB');
     expect(p('1a')).toBe('1a');
     expect(p('a1')).toBe('a1');
@@ -100,10 +94,7 @@ describe('words of text pieces', () => {
 
 describe('numbers and marks', () => {
   const p = (label: string, extra: Item[] = []) =>
-    namerOf(screen([item('a', { label: `"${label}"`, box: at(10, 100, 12, 12) }), ...extra])).piece(
-      'a',
-      'build',
-    );
+    namerOf(screen([item('a', { label: `"${label}"`, box: at(10, 100, 12, 12) }), ...extra])).piece('a', 'build');
   it('calls a bare number a number, however many digits', () => {
     expect(p('3')).toBe('number');
     expect(p('12')).toBe('number');
@@ -135,10 +126,7 @@ describe('numbers and marks', () => {
 
 describe('explicit names', () => {
   const p = (over: Partial<Item>) =>
-    namerOf(screen([item('a', { label: 'a box', kind: 'box', explicit: true, ...over })])).piece(
-      'a',
-      'build',
-    );
+    namerOf(screen([item('a', { label: 'a box', kind: 'box', explicit: true, ...over })])).piece('a', 'build');
   it('reads the key, else the label, without its prefix, number and dashes', () => {
     expect(p({ key: 'filter-bar_sort#2' })).toBe('filter bar sort');
     expect(p({ key: 'ctl:filter--bar#12' })).toBe('filter bar');
@@ -216,9 +204,7 @@ describe('words of a control', () => {
   const control = (label: string, texts: string[], over: Partial<Item> = {}) => {
     const items = [
       item('c', { kind: 'control', label: `"${label}"`, box: at(10, 10, 400, 40), ...over }),
-      ...texts.map((t, i) =>
-        item(`t${i}`, { label: `"${t}"`, box: at(20 + i * 60, 20, 50, 16), container: 'c' }),
-      ),
+      ...texts.map((t, i) => item(`t${i}`, { label: `"${t}"`, box: at(20 + i * 60, 20, 50, 16), container: 'c' })),
     ];
     return namerOf(screen(items)).piece('c', 'build');
   };
@@ -543,8 +529,7 @@ describe('the heading above a piece', () => {
     expect(gap(301)).toBe(NONE);
   });
   it('overlaps the piece by 30% of the narrower of the two', () => {
-    const over = (x: number, w: number, tw = 100) =>
-      head({ box: at(x, 60, w, 14) }, { box: at(52, 100, tw, 20) });
+    const over = (x: number, w: number, tw = 100) => head({ box: at(x, 60, w, 14) }, { box: at(52, 100, tw, 20) });
     // heading 10..70, piece 52..152: 18 across, 30% of 60 is 18
     expect(over(10, 60)).toBe('Heading');
     expect(over(9, 60)).toBe(NONE);
@@ -585,10 +570,7 @@ describe('the heading above a piece', () => {
 
 describe('where on the screen', () => {
   const at100 = (cy: number) =>
-    namerOf({ width: 100, height: 100, items: [item('a', { box: at(0, cy - 5, 10, 10) })] }).place(
-      'a',
-      'build',
-    );
+    namerOf({ width: 100, height: 100, items: [item('a', { box: at(0, cy - 5, 10, 10) })] }).place('a', 'build');
   it('is the top third, the middle third, then the bottom', () => {
     expect(at100(5)).toBe('Top of the screen');
     expect(at100(33)).toBe('Top of the screen');
@@ -599,10 +581,7 @@ describe('where on the screen', () => {
   });
   it('measures from the middle of the piece, down the page', () => {
     const f = (y: number, h: number) =>
-      namerOf({ width: 100, height: 100, items: [item('a', { box: at(0, y, 10, h) })] }).place(
-        'a',
-        'build',
-      );
+      namerOf({ width: 100, height: 100, items: [item('a', { box: at(0, y, 10, h) })] }).place('a', 'build');
     expect(f(29, 8)).toBe('Top of the screen');
     expect(f(30, 6)).toBe('Top of the screen');
     expect(f(31, 6)).toBe('Middle of the screen');
@@ -626,29 +605,17 @@ describe('beside a mark', () => {
   const p = (...texts: Item[]) => namerOf(screen([icon, ...texts])).piece('I', 'build');
   const word = (id: string, box: Box) => item(id, { label: `"${id}"`, box });
   it('is the nearest words on its line, by middle to middle', () => {
-    expect(p(word('Near', at(80, 110, 20, 12)), word('Far', at(200, 110, 30, 12)))).toBe(
-      'icon in Near',
-    );
-    expect(p(word('Far', at(200, 110, 30, 12)), word('Near', at(80, 110, 20, 12)))).toBe(
-      'icon in Near',
-    );
+    expect(p(word('Near', at(80, 110, 20, 12)), word('Far', at(200, 110, 30, 12)))).toBe('icon in Near');
+    expect(p(word('Far', at(200, 110, 30, 12)), word('Near', at(80, 110, 20, 12)))).toBe('icon in Near');
     // equal distances: the first stays
-    expect(p(word('Left', at(60, 110, 20, 12)), word('Right', at(132, 110, 20, 12)))).toBe(
-      'icon in Left',
-    );
+    expect(p(word('Left', at(60, 110, 20, 12)), word('Right', at(132, 110, 20, 12)))).toBe('icon in Left');
   });
   it('measures from the middle of each, not its edge', () => {
     // centre 106: a wide word at 10..110 has centre 60 (46 away); a narrow one at 140..150 centre 145 (39)
-    expect(p(word('Wide', at(10, 110, 100, 12)), word('Narrow', at(140, 110, 10, 12)))).toBe(
-      'icon in Narrow',
-    );
-    expect(p(word('Narrow', at(140, 110, 10, 12)), word('Wide', at(10, 110, 100, 12)))).toBe(
-      'icon in Narrow',
-    );
+    expect(p(word('Wide', at(10, 110, 100, 12)), word('Narrow', at(140, 110, 10, 12)))).toBe('icon in Narrow');
+    expect(p(word('Narrow', at(140, 110, 10, 12)), word('Wide', at(10, 110, 100, 12)))).toBe('icon in Narrow');
     // a wide word centred nearer than a narrow one that starts closer
-    expect(p(word('Wide', at(50, 110, 120, 12)), word('Narrow', at(113, 110, 4, 12)))).toBe(
-      'icon in Wide',
-    );
+    expect(p(word('Wide', at(50, 110, 120, 12)), word('Narrow', at(113, 110, 4, 12)))).toBe('icon in Wide');
   });
   it('takes a word on the same line only: half the shorter height overlapping', () => {
     expect(p(word('Half', at(80, 116, 20, 12)))).toBe('icon in Half');
@@ -673,9 +640,7 @@ describe('beside a mark', () => {
 
 describe('icons', () => {
   const p = (label: string, extra: Item[] = []) =>
-    namerOf(
-      screen([item('I', { kind: 'icon', label, box: at(100, 110, 12, 12) }), ...extra]),
-    ).piece('I', 'build');
+    namerOf(screen([item('I', { kind: 'icon', label, box: at(100, 110, 12, 12) }), ...extra])).piece('I', 'build');
   it('read the words the lint gave them', () => {
     expect(p('the icon in "Sort"')).toBe('icon in Sort');
     expect(p('the icon in "Sort A→Z"')).toBe('icon in Sort A→Z');
@@ -751,9 +716,7 @@ describe('titles of chips', () => {
     expect(sized([90, 90, 90], [40, 43, 37])).toBe('Good for: C0');
     expect(sized([90, 90, 90], [40, 44, 40])).toBe('C0');
     expect(sized([90, 90, 90], [40, 40, 36])).toBe('C0');
-    const kinds = namerOf(
-      rowOf(['Party', 'Family', 'Team'], (i) => ({ kind: i === 2 ? 'box' : 'control' })),
-    );
+    const kinds = namerOf(rowOf(['Party', 'Family', 'Team'], (i) => ({ kind: i === 2 ? 'box' : 'control' })));
     expect(kinds.title('ch0', 'build')).toBe('Party');
   });
   it('counts chips that are alike in both width and height, not one or the other', () => {
@@ -900,9 +863,7 @@ describe('what the lint’s own readings leave out', () => {
       namerOf(
         screen([
           item('c', { kind: 'control', label: `"${label}"`, box: at(10, 10, 600, 40) }),
-          ...texts.map((t, i) =>
-            item(`t${i}`, { label: `"${t}"`, box: at(20 + i * 60, 20, 50, 16), container: 'c' }),
-          ),
+          ...texts.map((t, i) => item(`t${i}`, { label: `"${t}"`, box: at(20 + i * 60, 20, 50, 16), container: 'c' })),
         ]),
       ).piece('c', 'build');
     expect(control('ab', ['a', 'a', 'b'])).toBe('a b');
@@ -949,18 +910,16 @@ describe('what the lint’s own readings leave out', () => {
   });
   it('calls an unquoted box a box, and says where it is', () => {
     const p = (extra: Item[] = []) =>
-      namerOf(
-        screen([item('B', { kind: 'box', label: 'a box', box: at(10, 100, 100, 20) }), ...extra]),
-      ).piece('B', 'build');
+      namerOf(screen([item('B', { kind: 'box', label: 'a box', box: at(10, 100, 100, 20) }), ...extra])).piece(
+        'B',
+        'build',
+      );
     expect(p()).toBe('box');
     expect(p([item('Near', { label: '"Near"', box: at(120, 100, 30, 20) })])).toBe('box in Near');
   });
   it('calls a digit with a mark after it a mark, not a number', () => {
     const p = (l: string) =>
-      namerOf(screen([item('a', { label: `"${l}"`, box: at(10, 100, 12, 12) })])).piece(
-        'a',
-        'build',
-      );
+      namerOf(screen([item('a', { label: `"${l}"`, box: at(10, 100, 12, 12) })])).piece('a', 'build');
     expect(p('3.')).toBe('mark');
     expect(p('3')).toBe('number');
   });

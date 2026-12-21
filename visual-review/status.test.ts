@@ -55,8 +55,7 @@ describe('status', () => {
     const s = status({ result: changed, pull: pull({ approval: 'missing' }), shown: 10 });
     expect(s).toEqual({
       state: 'failure',
-      description:
-        '3 screens changed: add the "Screens approved" box to the Checklist [vr:abcdef12@10]',
+      description: '3 screens changed: add the "Screens approved" box to the Checklist [vr:abcdef12@10]',
     });
   });
 
@@ -154,19 +153,12 @@ describe('status', () => {
     expect(waitsOnMain(failed('0123456789'), '0123456')).toBe(true);
     // Before the fix was named in it.
     expect(
-      waitsOnMain(
-        { state: 'failure', description: 'Main has no screenshots of 0123456: re-run that job' },
-        '0123456',
-      ),
+      waitsOnMain({ state: 'failure', description: 'Main has no screenshots of 0123456: re-run that job' }, '0123456'),
     ).toBe(true);
     expect(waitsOnMain(waiting, 'fedcba9')).toBe(false);
     expect(waitsOnMain(failed('fedcba9876'), '0123456')).toBe(false);
-    expect(
-      waitsOnMain({ state: 'failure', description: 'No screenshots: e2e failed' }, '0123456'),
-    ).toBe(false);
-    expect(waitsOnMain({ state: 'success', description: 'No visual changes' }, '0123456')).toBe(
-      false,
-    );
+    expect(waitsOnMain({ state: 'failure', description: 'No screenshots: e2e failed' }, '0123456')).toBe(false);
+    expect(waitsOnMain({ state: 'success', description: 'No visual changes' }, '0123456')).toBe(false);
     expect(waitsOnMain(null, '0123456')).toBe(false);
   });
 });
@@ -237,16 +229,12 @@ describe('shownAt', () => {
 
 describe('approvalOf', () => {
   it('reads the Screens approved box: ticked, open, or missing', () => {
-    expect(approvalOf('## Checklist\n\n- [x] **You:** Screens approved: tick once seen')).toBe(
-      'ticked',
-    );
+    expect(approvalOf('## Checklist\n\n- [x] **You:** Screens approved: tick once seen')).toBe('ticked');
     expect(approvalOf('- [X] Screens approved')).toBe('ticked');
     expect(approvalOf('* [ ] **You:** Screens approved')).toBe('open');
     expect(approvalOf('1. [ ] screens approved')).toBe('open');
     expect(approvalOf('> - [x] __You:__ Screens approved')).toBe('ticked');
-    expect(approvalOf('- [x] done\n- [x] Screens review: https://claude.ai/artifact/abc')).toBe(
-      'missing',
-    );
+    expect(approvalOf('- [x] done\n- [x] Screens review: https://claude.ai/artifact/abc')).toBe('missing');
     expect(approvalOf('')).toBe('missing');
     expect(approvalOf(null)).toBe('missing');
     expect(approvalOf(undefined)).toBe('missing');
@@ -282,16 +270,14 @@ describe('approvalOf', () => {
 
 describe('unticked', () => {
   it('opens every ticked box and nothing else', () => {
-    const body =
-      '- [x] done\n- [x] **You:** Screens approved: tick\n- [X] Screens approved\n- [x] other';
+    const body = '- [x] done\n- [x] **You:** Screens approved: tick\n- [X] Screens approved\n- [x] other';
     expect(unticked(body)).toBe(
       '- [x] done\n- [ ] **You:** Screens approved: tick\n- [ ] Screens approved\n- [x] other',
     );
   });
 
   it('leaves a box in a comment or a fence as it is', () => {
-    const body =
-      '<!--\n- [x] Screens approved\n-->\n```\n- [x] Screens approved\n```\n- [x] Screens approved';
+    const body = '<!--\n- [x] Screens approved\n-->\n```\n- [x] Screens approved\n```\n- [x] Screens approved';
     expect(unticked(body)).toBe(
       '<!--\n- [x] Screens approved\n-->\n```\n- [x] Screens approved\n```\n- [ ] Screens approved',
     );
@@ -308,9 +294,9 @@ describe('status, with what the coverage check asks', () => {
   const blocked = (text: string) => ({ ...need, blocked: text });
 
   it('is unchanged when the check asks nothing', () => {
-    expect(
-      status({ result: none, pull: pull({ coverage: undefined }), shown: 10 }).description,
-    ).toBe('No visual changes');
+    expect(status({ result: none, pull: pull({ coverage: undefined }), shown: 10 }).description).toBe(
+      'No visual changes',
+    );
   });
 
   it('fails a PR that adds no screen change but lacks its GIF, marked with its own hash', () => {
@@ -334,9 +320,7 @@ describe('status, with what the coverage check asks', () => {
 
   it('asks for the screens tick first, then for the coverage one', () => {
     const open = pull({ approval: 'open', coverage: blocked('x') });
-    expect(status({ result: changed, pull: open, shown: 10 }).description).toContain(
-      'tick "Screens approved"',
-    );
+    expect(status({ result: changed, pull: open, shown: 10 }).description).toContain('tick "Screens approved"');
     const ok = pull({ coverage: blocked('2 new exceptions: tick "New exceptions approved"') });
     expect(status({ result: changed, pull: ok, shown: 10 })).toEqual({
       state: 'failure',
@@ -363,15 +347,17 @@ describe('status, with what the coverage check asks', () => {
   });
 
   it('asks what the check asks of a PR whose run took no shots', () => {
-    expect(
-      status({ result: { kind: 'no-shots' }, pull: pull({ coverage: need }), shown: 10 }),
-    ).toEqual({ state: 'success', description: 'GIF in place [vr:c0ffee00@10]' });
+    expect(status({ result: { kind: 'no-shots' }, pull: pull({ coverage: need }), shown: 10 })).toEqual({
+      state: 'success',
+      description: 'GIF in place [vr:c0ffee00@10]',
+    });
   });
 
   it('asks nothing of a bot PR, which has no owner boxes', () => {
-    expect(
-      status({ result: none, pull: pull({ bot: true, coverage: blocked('x') }), shown: 10 }),
-    ).toEqual({ state: 'success', description: 'No visual changes' });
+    expect(status({ result: none, pull: pull({ bot: true, coverage: blocked('x') }), shown: 10 })).toEqual({
+      state: 'success',
+      description: 'No visual changes',
+    });
   });
 });
 

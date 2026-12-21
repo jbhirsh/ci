@@ -134,14 +134,8 @@ describe('hitsInside: the centre decides, the bottom edge is outside', () => {
       box: { x, y, w: 10, h: 10 },
     });
     const crop = { x: 100, y: 100, w: 50, h: 50, sx: 20, sy: 30 };
-    const out = cropScreen(
-      { width: 402, height: 800, items: [], motion: [m(125, 135), m(300, 300)] },
-      crop,
-      800,
-    );
+    const out = cropScreen({ width: 402, height: 800, items: [], motion: [m(125, 135), m(300, 300)] }, crop, 800);
     expect(out.motion).toEqual([m(5, 5)]);
-    expect(cropScreen({ width: 402, height: 800, items: [] }, crop, 800)).not.toHaveProperty(
-      'motion',
-    );
+    expect(cropScreen({ width: 402, height: 800, items: [] }, crop, 800)).not.toHaveProperty('motion');
   });
 });

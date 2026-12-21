@@ -30,9 +30,7 @@ describe('autofixSettings', () => {
     expect(autofixSettings({ root: both }).reviewFixChecks).toEqual(['`make check`']);
   });
   it('takes exemptions with their reasons, and refuses one without', () => {
-    expect(
-      autofixSettings({ root: app({ exempt: { 'PR pictures': 'pictures' } }) }).exempt,
-    ).toEqual({
+    expect(autofixSettings({ root: app({ exempt: { 'PR pictures': 'pictures' } }) }).exempt).toEqual({
       'PR pictures': 'pictures',
     });
     for (const exempt of [
@@ -54,9 +52,7 @@ describe('autofixSettings', () => {
     expect(() => autofixSettings({ root: app({ ciFixChecks: 'npm test' }) })).toThrow(
       '"autofix.ciFixChecks" must be a list',
     );
-    expect(() => autofixSettings({ root: app({ checks: [] }) })).toThrow(
-      '"autofix.checks" is not a setting',
-    );
+    expect(() => autofixSettings({ root: app({ checks: [] }) })).toThrow('"autofix.checks" is not a setting');
   });
   it('reads the advisor, accepts the ignored "sdk" engine, and refuses bad ones', () => {
     expect(autofixSettings({ root: app({ engine: 'sdk', advisor: 'opus' }) })).toMatchObject({

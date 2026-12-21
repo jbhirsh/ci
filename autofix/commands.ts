@@ -55,8 +55,7 @@ export function appFacts(root: string): AppFacts {
       packages?: Record<string, { bin?: Record<string, string> | string; name?: string }>;
     } = JSON.parse(lock);
     for (const [where, entry] of Object.entries(parsed.packages ?? {})) {
-      if (typeof entry.bin === 'string')
-        bins.add(entry.name ?? where.replace(/^.*node_modules\//, ''));
+      if (typeof entry.bin === 'string') bins.add(entry.name ?? where.replace(/^.*node_modules\//, ''));
       else for (const name of Object.keys(entry.bin ?? {})) bins.add(name);
     }
   } else {
@@ -67,9 +66,7 @@ export function appFacts(root: string): AppFacts {
     }
   }
   const makefile = read('Makefile') ?? '';
-  const makeTargets = new Set(
-    [...makefile.matchAll(/^([A-Za-z0-9_.-]+)\s*:(?!=)/gm)].map((match) => match[1]),
-  );
+  const makeTargets = new Set([...makefile.matchAll(/^([A-Za-z0-9_.-]+)\s*:(?!=)/gm)].map((match) => match[1]));
   return { scripts, bins, makeTargets, read };
 }
 
@@ -87,8 +84,7 @@ export function commandProblem(part: string, facts: AppFacts): string | null {
   if (tool === 'npm') {
     const [sub = '', script = ''] = args;
     if (sub === 'ci' || sub === 'audit') return null;
-    if (sub === 'test')
-      return facts.scripts.has('test') ? null : 'package.json has no "test" script';
+    if (sub === 'test') return facts.scripts.has('test') ? null : 'package.json has no "test" script';
     if (sub === 'run' || sub === 'run-script') {
       return facts.scripts.has(script) ? null : `package.json has no "${script}" script`;
     }

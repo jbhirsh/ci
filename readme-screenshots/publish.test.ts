@@ -17,9 +17,7 @@ describe('changedFiles', () => {
   });
 
   it('refuses anything but a PNG name', () => {
-    expect(() => changedFiles('map.png ../../etc/passwd')).toThrow(
-      'not a screenshot name: ../../etc/passwd',
-    );
+    expect(() => changedFiles('map.png ../../etc/passwd')).toThrow('not a screenshot name: ../../etc/passwd');
   });
 });
 
@@ -99,10 +97,7 @@ describe('prBody', () => {
  * A fake git and gh: answers `pr list` with `open` (then, after a create,
  * with 12), `rev-parse` with BASE then HEAD; records every call.
  */
-function fake({
-  open = '',
-  fail,
-}: { open?: string; fail?: { when: RegExp; message: string } } = {}) {
+function fake({ open = '', fail }: { open?: string; fail?: { when: RegExp; message: string } } = {}) {
   const calls = [] as { command: string; args: string[]; input?: string }[];
   let revs = 0;
   let created = false;
@@ -132,9 +127,7 @@ describe('main', () => {
   it('commits the changed shots on a fresh branch, opens the PR and turns on auto-merge', () => {
     const { root, shots } = app();
     const { run, calls } = fake();
-    expect(main({ ...env, CHANGED: 'map.png', SHOTS: shots }, run, root)).toBe(
-      'Opened #12 with map.png.',
-    );
+    expect(main({ ...env, CHANGED: 'map.png', SHOTS: shots }, run, root)).toBe('Opened #12 with map.png.');
     expect(readFileSync(path.join(root, 'docs/screenshots/map.png'), 'utf8')).toBe('new map');
     const lines = calls.map((c) => `${c.command} ${c.args.join(' ')}`);
     expect(lines).toContain('git switch -C bot/readme-screenshots');
@@ -144,9 +137,7 @@ describe('main', () => {
       'commit -q -m Refresh the README screenshots -m The app',
     );
     const create = calls.find((c) => c.args[1] === 'create');
-    expect(create?.args).toEqual(
-      expect.arrayContaining(['--base', 'main', '--head', 'bot/readme-screenshots']),
-    );
+    expect(create?.args).toEqual(expect.arrayContaining(['--base', 'main', '--head', 'bot/readme-screenshots']));
     expect(create?.input).toContain(`/o/r/${HEAD}/docs/screenshots/map.png`);
     expect(create?.input).toContain(`/o/r/${BASE}/docs/screenshots/map.png`);
     expect(lines.at(-1)).toBe('gh pr merge 12 --repo o/r --auto --squash');
@@ -177,9 +168,7 @@ describe('main', () => {
 
   it('brings an open PR up to date when nothing was taken, already being so is fine', () => {
     const { run, calls } = fake({ open: '4' });
-    expect(main({ ...env, CAPTURE: 'false' }, run, app().root)).toBe(
-      'Brought #4 up to date with main.',
-    );
+    expect(main({ ...env, CAPTURE: 'false' }, run, app().root)).toBe('Brought #4 up to date with main.');
     expect(calls.at(-1)?.args).toEqual(['pr', 'update-branch', '4', '--repo', 'o/r', '--rebase']);
     expect(
       main(

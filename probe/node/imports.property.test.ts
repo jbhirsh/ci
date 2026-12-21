@@ -134,9 +134,7 @@ describe('parseProfile and parseLog, for any JSON', () => {
   it('never throw', () => {
     const shaped = fc.record(
       {
-        nodes: fc.array(
-          fc.oneof(fc.jsonValue(), fc.record({ id: fc.nat(5), children: fc.array(fc.nat(5)) })),
-        ),
+        nodes: fc.array(fc.oneof(fc.jsonValue(), fc.record({ id: fc.nat(5), children: fc.array(fc.nat(5)) }))),
         startTime: fc.oneof(fc.double(), fc.jsonValue()),
         endTime: fc.oneof(fc.double(), fc.jsonValue()),
         samples: fc.oneof(fc.array(fc.nat(5)), fc.jsonValue()),
@@ -157,10 +155,7 @@ describe('parseProfile and parseLog, for any JSON', () => {
             fc.record(
               {
                 id: fc.oneof(fc.nat(5), fc.jsonValue()),
-                callFrame: fc.oneof(
-                  fc.record({ functionName: fc.jsonValue(), url: fc.jsonValue() }),
-                  fc.jsonValue(),
-                ),
+                callFrame: fc.oneof(fc.record({ functionName: fc.jsonValue(), url: fc.jsonValue() }), fc.jsonValue()),
                 children: fc.oneof(fc.array(fc.oneof(fc.nat(5), fc.jsonValue())), fc.jsonValue()),
               },
               { requiredKeys: [] },

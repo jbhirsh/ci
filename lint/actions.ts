@@ -57,8 +57,7 @@ export type Tree = { exists: (file: string) => boolean; glob: (pattern: string) 
 const EXPRESSION = /\$\{\{([\s\S]*?)\}\}/g;
 const OWN = /^jbhirsh\/ci\/(.+?)@.+$/i;
 
-const isObject = (value: unknown) =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
+const isObject = (value: unknown) => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
  * Every `${{ }}` expression in a value, however deep.
@@ -118,10 +117,7 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  * @param text
  * @param vars a variable's name, and its path from the folder
  */
-export function actionPaths(
-  text: string,
-  vars: Map<string, string> = new Map(),
-): { token: string; path: string }[] {
+export function actionPaths(text: string, vars: Map<string, string> = new Map()): { token: string; path: string }[] {
   const bases = new Map([['GITHUB_ACTION_PATH', ''], ...vars]);
   const names = [...bases.keys()].map(escape).join('|');
   const re = new RegExp(
@@ -227,12 +223,9 @@ export function scriptsIn(run: string): string[] {
  */
 function missing(where: string, token: string, file: string, tree: Tree) {
   const normal = path.posix.normalize(file);
-  if (normal === '..' || normal.startsWith('../'))
-    return `${where}: ${token}: leaves this repo (${normal})`;
+  if (normal === '..' || normal.startsWith('../')) return `${where}: ${token}: leaves this repo (${normal})`;
   if (GLOB.test(normal)) {
-    return tree.glob(normal).length > 0
-      ? null
-      : `${where}: ${token}: nothing in this repo matches ${normal}`;
+    return tree.glob(normal).length > 0 ? null : `${where}: ${token}: nothing in this repo matches ${normal}`;
   }
   return tree.exists(normal) ? null : `${where}: ${token}: no ${normal} in this repo`;
 }
@@ -245,12 +238,7 @@ function missing(where: string, token: string, file: string, tree: Tree) {
  * @param exists
  * @param tree
  */
-export function lintAction(
-  file: string,
-  doc: unknown,
-  exists: (target: string) => boolean,
-  tree: Tree,
-): string[] {
+export function lintAction(file: string, doc: unknown, exists: (target: string) => boolean, tree: Tree): string[] {
   if (!isObject(doc)) return [`${file}: not a YAML mapping`];
   const action = doc as Doc;
   const errors = [];
@@ -259,12 +247,10 @@ export function lintAction(
   }
   const described = [
     ['description', action.description],
-    ...Object.entries(isObject(action.inputs) ? (action.inputs as Doc) : {}).map(
-      ([name, input]) => [
-        `input ${name}'s description`,
-        isObject(input) ? (input as Doc).description : undefined,
-      ],
-    ),
+    ...Object.entries(isObject(action.inputs) ? (action.inputs as Doc) : {}).map(([name, input]) => [
+      `input ${name}'s description`,
+      isObject(input) ? (input as Doc).description : undefined,
+    ]),
   ];
   for (const [what, text] of described) {
     if (expressions(text).length > 0) {
@@ -281,8 +267,7 @@ export function lintAction(
     const step = isObject(raw) ? (raw as Doc) : {};
     const where = `${file}: step ${i + 1}${typeof step.name === 'string' ? ` (${step.name})` : ''}`;
     if ('run' in step && typeof step.shell !== 'string') errors.push(`${where}: run without shell`);
-    if ('timeout-minutes' in step)
-      errors.push(`${where}: timeout-minutes is not allowed in a composite step`);
+    if ('timeout-minutes' in step) errors.push(`${where}: timeout-minutes is not allowed in a composite step`);
     for (const expression of expressions(step)) {
       for (const name of names(expression, 'inputs')) {
         if (!inputs.has(name)) errors.push(`${where}: inputs.${name} is not declared`);
@@ -295,8 +280,7 @@ export function lintAction(
       }
     }
     const target = ownPath(step.uses);
-    if (target !== null && !exists(target))
-      errors.push(`${where}: ${String(step.uses)} names nothing here`);
+    if (target !== null && !exists(target)) errors.push(`${where}: ${String(step.uses)} names nothing here`);
     errors.push(...lintActionPaths(where, path.posix.dirname(file), step, tree));
     ids.add(step.id);
   });
@@ -304,8 +288,7 @@ export function lintAction(
     for (const [name, output] of Object.entries(action.outputs as Doc)) {
       for (const expression of expressions(output)) {
         for (const id of names(expression, 'steps')) {
-          if (!ids.has(id))
-            errors.push(`${file}: output ${name} reads steps.${id}, which no step has`);
+          if (!ids.has(id)) errors.push(`${file}: output ${name} reads steps.${id}, which no step has`);
         }
       }
     }
@@ -330,11 +313,7 @@ function lintActionPaths(where: string, dir: string, step: Doc, tree: Tree) {
     const match = ACTION_PATH_EXPRESSION.exec(String(value).trim());
     if (match) vars.set(name, match[1]);
   }
-  const texts = [
-    step.run,
-    ...Object.values(isObject(step.with) ? (step.with as Doc) : {}),
-    ...Object.values(env),
-  ];
+  const texts = [step.run, ...Object.values(isObject(step.with) ? (step.with as Doc) : {}), ...Object.values(env)];
   const errors: string[] = [];
   for (const text of texts) {
     if (typeof text !== 'string') continue;
@@ -380,11 +359,9 @@ export function lintCall(where: string, target: Target, given: unknown, secrets?
   const errors: string[] = [];
   const check = (declared: Map<string, boolean>, passed: unknown, kind: string) => {
     const keys = Object.keys(isObject(passed) ? (passed as Doc) : {});
-    for (const key of keys)
-      if (!declared.has(key)) errors.push(`${where}: passes undeclared ${kind} ${key}`);
+    for (const key of keys) if (!declared.has(key)) errors.push(`${where}: passes undeclared ${kind} ${key}`);
     for (const [name, required] of declared) {
-      if (required && !keys.includes(name))
-        errors.push(`${where}: misses required ${kind} ${name}`);
+      if (required && !keys.includes(name)) errors.push(`${where}: misses required ${kind} ${name}`);
     }
   };
   check(target.inputs, given, 'input');
@@ -471,9 +448,7 @@ export function lintScripts(file: string, doc: unknown, tree: Tree): string[] {
       const problem = missing(`${file}: job ${id}`, `uses ${job.uses}`, job.uses, tree);
       if (problem) errors.push(problem);
     }
-    const steps = (Array.isArray(job.steps) ? job.steps : []).map((step) =>
-      isObject(step) ? (step as Doc) : {},
-    );
+    const steps = (Array.isArray(job.steps) ? job.steps : []).map((step) => (isObject(step) ? (step as Doc) : {}));
     // Where each checkout puts its repo, and whether it's this one.
     const checkouts = steps
       .filter((step) => typeof step.uses === 'string' && /^actions\/checkout@/.test(step.uses))
@@ -492,9 +467,7 @@ export function lintScripts(file: string, doc: unknown, tree: Tree): string[] {
      * this repo holds it.
      */
     const inRepo = (at: string) => {
-      const holder = checkouts.find(
-        ({ dir }) => dir === '.' || at === dir || at.startsWith(`${dir}/`),
-      );
+      const holder = checkouts.find(({ dir }) => dir === '.' || at === dir || at.startsWith(`${dir}/`));
       if (!holder?.mine) return null;
       // The checkout's own folder slices to '', the repo's root.
       return holder.dir === '.' ? at : at.slice(holder.dir.length + 1);
@@ -557,8 +530,7 @@ function files(dir: string, keep: (name: string) => boolean): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (entry.name === 'node_modules' || (entry.name.startsWith('.') && entry.name !== '.github'))
-        return [];
+      if (entry.name === 'node_modules' || (entry.name.startsWith('.') && entry.name !== '.github')) return [];
       return files(full, keep);
     }
     return keep(entry.name) ? [full] : [];
@@ -576,9 +548,7 @@ const read = (file: string) => parse(readFileSync(file, 'utf8'));
  */
 export function targetsIn(root: string): (target: string) => Target | null {
   return (target) => {
-    const file = target.endsWith('.yml')
-      ? path.join(root, target)
-      : path.join(root, target, 'action.yml');
+    const file = target.endsWith('.yml') ? path.join(root, target) : path.join(root, target, 'action.yml');
     return existsSync(file) ? targetOf(read(file)) : null;
   };
 }
@@ -620,10 +590,7 @@ export function main(root: string, app: string | null) {
   // rules too (ci#176), with this repo's workflow names.
   const own = named(root);
   for (const [file, doc] of own.docs) {
-    errors.push(
-      ...lintWorkflow(rel(root, file), doc, resolve, own.names),
-      ...lintScripts(rel(root, file), doc, tree),
-    );
+    errors.push(...lintWorkflow(rel(root, file), doc, resolve, own.names), ...lintScripts(rel(root, file), doc, tree));
   }
   if (app) {
     const theirs = named(app);
@@ -641,9 +608,7 @@ if (isMain(import.meta.url)) {
   const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
   const errors = main(root, app);
   for (const error of errors) console.error(error);
-  console.log(
-    errors.length === 0 ? 'actions: no problems' : `actions: ${errors.length} problem(s)`,
-  );
+  console.log(errors.length === 0 ? 'actions: no problems' : `actions: ${errors.length} problem(s)`);
   process.exitCode = errors.length === 0 ? 0 : 1;
 }
 /* c8 ignore stop */

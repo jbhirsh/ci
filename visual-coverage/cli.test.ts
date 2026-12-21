@@ -58,9 +58,7 @@ describe('readFacts', () => {
       { key: '/ › dialog:Add', via: 'clicking Add' },
     ]);
     expect(f.pngs.has('a-snapshots/home.png')).toBe(true);
-    expect((f.sidecar as { shots: { hash: string }[] }).shots.map((s) => s.hash.length)).toEqual([
-      64, 64,
-    ]);
+    expect((f.sidecar as { shots: { hash: string }[] }).shots.map((s) => s.hash.length)).toEqual([64, 64]);
     expect(f.skipped).toHaveLength(1);
   });
 
@@ -71,9 +69,7 @@ describe('readFacts', () => {
 
   it('keeps a line that is not JSON for compare to report, and a missing exceptions file is none', () => {
     const { dir } = folder({ lines: ['not json'] });
-    expect(
-      (readFacts(dir, path.join(dir, 'nope.json')).sidecar as { shots: unknown[] }).shots,
-    ).toEqual(['not json']);
+    expect((readFacts(dir, path.join(dir, 'nope.json')).sidecar as { shots: unknown[] }).shots).toEqual(['not json']);
   });
 });
 
@@ -82,9 +78,7 @@ describe('main', () => {
     const { dir } = folder();
     const out: string[] = [];
     expect(main(['report', dir], (s) => out.push(s))).toBe(1);
-    expect(out.join('\n')).toContain(
-      '✗ unshot: / › dialog:Add (reached by clicking Add) has no shot',
-    );
+    expect(out.join('\n')).toContain('✗ unshot: / › dialog:Add (reached by clicking Add) has no shot');
     expect(out.join('\n')).toContain('Shot, but not found by the crawl (fine): /err');
   });
 
@@ -117,9 +111,7 @@ describe('main', () => {
         : JSON.stringify({ body: null });
     const quiet: string[] = [];
     expect(main(['gif', 'o/r', '5', '--enforce'], (s) => quiet.push(s), none)).toBe(0);
-    expect(quiet[0]).toBe(
-      'PR GIFs needed: no (no motion added; new screens are held by Visual changes).',
-    );
+    expect(quiet[0]).toBe('PR GIFs needed: no (no motion added; new screens are held by Visual changes).');
   });
 
   it('prints usage for anything else', () => {
@@ -131,9 +123,7 @@ describe('main', () => {
 
 describe('textOf', () => {
   it('says so when nothing is wrong', () => {
-    expect(
-      textOf({ findings: [], extra: [], exceptionCount: 0, handwrittenCount: 2 }, [], []),
-    ).toBe(
+    expect(textOf({ findings: [], extra: [], exceptionCount: 0, handwrittenCount: 2 }, [], [])).toBe(
       'Visual coverage: every screen and sheet the app offers has a shot.\nExceptions: 0. Handwritten scenarios: 2.',
     );
   });
@@ -219,11 +209,7 @@ describe('main, each condition on its own', () => {
 
 describe('textOf, no skipped line when none', () => {
   it('prints a line for each extra key', () => {
-    const text = textOf(
-      { findings: [], extra: ['/a', '/b'], exceptionCount: 1, handwrittenCount: 0 },
-      [],
-      [],
-    );
+    const text = textOf({ findings: [], extra: ['/a', '/b'], exceptionCount: 1, handwrittenCount: 0 }, [], []);
     expect(text).toContain('Shot, but not found by the crawl (fine): /a, /b');
     expect(text).not.toContain('skipped');
   });
@@ -236,13 +222,7 @@ describe('readFacts, hostile data', () => {
     for (const o of [
       { offered: 'x', skipped: 'x', capped: 'x', failed: null },
       {
-        offered: [
-          null,
-          3,
-          { key: 4 },
-          { key: 'k', steps: 'x' },
-          { key: 'j', steps: [null, { name: 'A' }] },
-        ],
+        offered: [null, 3, { key: 4 }, { key: 'k', steps: 'x' }, { key: 'j', steps: [null, { name: 'A' }] }],
       },
       [],
     ]) {
@@ -301,10 +281,7 @@ describe('readFacts, hostile data', () => {
 
   it('keeps what the failed list says, as text, from every worker', () => {
     const { dir } = folder({ offered: { offered: [], failed: { '/a': 7 } } });
-    writeFileSync(
-      path.join(dir, 'coverage/offered-1.json'),
-      JSON.stringify({ offered: [], failed: { '/b': 'x' } }),
-    );
+    writeFileSync(path.join(dir, 'coverage/offered-1.json'), JSON.stringify({ offered: [], failed: { '/b': 'x' } }));
     expect([...readFacts(dir, undefined).attempts]).toEqual([
       ['/a', '7'],
       ['/b', 'x'],
@@ -320,8 +297,7 @@ describe('readFacts, hostile data', () => {
         JSON.stringify({ name: 'm', path: '/', open: [], pngs: 'x' }),
       ],
     });
-    const shots = (readFacts(dir, undefined).sidecar as { shots: { png: string; hash?: string }[] })
-      .shots;
+    const shots = (readFacts(dir, undefined).sidecar as { shots: { png: string; hash?: string }[] }).shots;
     expect(shots.map((s) => s.png)).toEqual(['', 'a-snapshots/home.png']);
     expect(shots[0].hash).toBeUndefined();
     expect(shots[1].hash).toHaveLength(64);
@@ -373,11 +349,7 @@ describe('readFacts, what is not a string', () => {
 
   it('puts a line that is a bare value among the problems', () => {
     const { dir } = folder({ lines: ['5', '"x"', 'true'] });
-    expect((readFacts(dir, undefined).sidecar as { shots: unknown[] }).shots).toEqual([
-      '5',
-      '"x"',
-      'true',
-    ]);
+    expect((readFacts(dir, undefined).sidecar as { shots: unknown[] }).shots).toEqual(['5', '"x"', 'true']);
   });
 
   it('has no exceptions for a file that is not there', () => {
@@ -399,15 +371,7 @@ describe('readFacts, what is not a string', () => {
       );
     }
     const f = readFacts(dir, undefined);
-    expect((f.sidecar as { shots: { name: string }[] }).shots.map((s) => s.name)).toEqual([
-      'w1',
-      'w5',
-      'w9',
-    ]);
-    expect(f.offered.map((o) => o.key).filter((k) => k.startsWith('k'))).toEqual([
-      'k1',
-      'k5',
-      'k9',
-    ]);
+    expect((f.sidecar as { shots: { name: string }[] }).shots.map((s) => s.name)).toEqual(['w1', 'w5', 'w9']);
+    expect(f.offered.map((o) => o.key).filter((k) => k.startsWith('k'))).toEqual(['k1', 'k5', 'k9']);
   });
 });

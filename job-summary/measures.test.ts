@@ -14,12 +14,13 @@ import {
 import type { Measurement, Results } from '../probe/results.ts';
 
 /** A games row, as the probe writes one. */
-const games = (
-  phase: string,
-  start: 'cold' | 'warm',
-  ms: number,
-  more: Partial<Measurement> = {},
-): Measurement => ({ name: 'games', phase, start, ms, ...more });
+const games = (phase: string, start: 'cold' | 'warm', ms: number, more: Partial<Measurement> = {}): Measurement => ({
+  name: 'games',
+  phase,
+  start,
+  ms,
+  ...more,
+});
 
 /** The plan's example results file (ci#151): a cold load, then warm ones. */
 const example: Measurement[] = [
@@ -164,9 +165,7 @@ describe('parseRecorded', () => {
         ],
       }),
     ).toEqual({ environment: '', values: [] });
-    expect(
-      parseRecorded({ values: [{ name: 'a', phase: 'total', start: 'cold', ms: 0 }] })?.values,
-    ).toHaveLength(1);
+    expect(parseRecorded({ values: [{ name: 'a', phase: 'total', start: 'cold', ms: 0 }] })?.values).toHaveLength(1);
     expect(parseRecorded('text')).toBeNull();
     expect(parseRecorded(7)).toBeNull();
     expect(parseRecorded(null)).toBeNull();
@@ -205,8 +204,7 @@ describe('requests', () => {
 
   it('places the server to end when the browser saw its headers, and loading the code before it', () => {
     const [games] = requests(example);
-    const at = (key: string, start: 'cold' | 'warm') =>
-      games.parts.find((p) => p.key === key)?.[start]?.at;
+    const at = (key: string, start: 'cold' | 'warm') => games.parts.find((p) => p.key === key)?.[start]?.at;
     expect(at('browser', 'cold')).toBe(0);
     expect(at('total', 'cold')).toBe(210);
     // Loading the code took longer than the browser waited before the server: from 0.
@@ -356,9 +354,7 @@ describe('rawEntry', () => {
       const part = games.parts.find((p) => p.key === key);
       return rawEntry(part?.warm ?? part?.cold ?? example[0]);
     };
-    expect(raw('field.games.bgg')).toBe(
-      'field.games.bgg;dur=8.9;desc="Games.bgg";calls=1;start=22.2',
-    );
+    expect(raw('field.games.bgg')).toBe('field.games.bgg;dur=8.9;desc="Games.bgg";calls=1;start=22.2');
     expect(raw('db-open')).toBe('db-open;dur=40');
     expect(
       rawEntry({
@@ -374,8 +370,6 @@ describe('rawEntry', () => {
       }),
     ).toBe('field.v;dur=60;desc="Game.votes";calls=30;slowest=2.4;start=21;span=3.1');
     expect(raw('browser')).toBe('');
-    expect(rawEntry({ name: 'a', phase: 'total', start: 'warm', ms: 1 / 3 })).toBe(
-      'total;dur=0.33',
-    );
+    expect(rawEntry({ name: 'a', phase: 'total', start: 'warm', ms: 1 / 3 })).toBe('total;dur=0.33');
   });
 });

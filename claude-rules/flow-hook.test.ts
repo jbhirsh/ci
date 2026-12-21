@@ -44,8 +44,7 @@ const deps = (over: Partial<Deps> = {}): Deps => ({
   comments: () => [],
   ...over,
 });
-const post = (route: string, file: string, extra = '') =>
-  `gh api ${extra} repos/o/r/${route} -F body=@${file}`;
+const post = (route: string, file: string, extra = '') => `gh api ${extra} repos/o/r/${route} -F body=@${file}`;
 const verdict = (c: string, d = deps()) => bashVerdict(c, d);
 
 describe('auto-merge', () => {
@@ -108,25 +107,17 @@ describe('a new Plan comment', () => {
   it('checks only a comment, never another route, however the body starts', () => {
     files['planish.md'] = '# Plan (current)\nbroken';
     expect(verdict(post('issues/5/comments', 'planish.md'))).not.toBeNull();
-    for (const route of [
-      'issues/5/labels',
-      'issues/5',
-      'issues/5/comments/9',
-      'pulls/5/comments',
-    ]) {
+    for (const route of ['issues/5/labels', 'issues/5', 'issues/5/comments/9', 'pulls/5/comments']) {
       expect(verdict(post(route, 'planish.md'))).toBeNull();
     }
   });
 });
 
 describe('a PR that closes an issue', () => {
-  const pr = (file: string, title = "'Add x'") =>
-    `gh api repos/o/r/pulls -f title=${title} -F body=@${file}`;
+  const pr = (file: string, title = "'Add x'") => `gh api repos/o/r/pulls -f title=${title} -F body=@${file}`;
   it('refuses a Goal issue with no Plan comment, naming the issue', () => {
     seen.length = 0;
-    expect(verdict(pr('pr12.md'))).toMatch(
-      /^This PR closes Goal issue #12, which has no Plan comment/,
-    );
+    expect(verdict(pr('pr12.md'))).toMatch(/^This PR closes Goal issue #12, which has no Plan comment/);
     expect(seen).toEqual([['o/r', 12]]);
     expect(verdict(pr('pr.md'))).toContain('Step 7 · Plan comment: post the approved plan');
   });
@@ -179,9 +170,7 @@ describe('the Stop hook', () => {
   });
   it('spaces the retries 5, 10, 30, 60 minutes, then 2 hours', () => {
     const t = { n: 1 };
-    const waits = [1, 2, 3, 4, 5].map(
-      () => /wake-up in (.*?) with/.exec(stopVerdict(input, stop({}, t))!)![1],
-    );
+    const waits = [1, 2, 3, 4, 5].map(() => /wake-up in (.*?) with/.exec(stopVerdict(input, stop({}, t))!)![1]);
     expect(waits).toEqual(['5 minutes', '10 minutes', '30 minutes', '60 minutes', '2 hours']);
   });
   it('counts per session, and by "unknown" with none', () => {
@@ -213,9 +202,7 @@ describe('the Stop hook', () => {
     expect(stopVerdict(input, stop({ lastMessage: () => 'Which? Working.' }))).not.toBeNull();
     expect(stopVerdict(input, stop({ lastMessage: () => '' }))).not.toBeNull();
     const asked: string[] = [];
-    expect(
-      stopVerdict('{"session_id":"s"}', stop({ lastMessage: (t) => (asked.push(t), 'x?') })),
-    ).not.toBeNull();
+    expect(stopVerdict('{"session_id":"s"}', stop({ lastMessage: (t) => (asked.push(t), 'x?') }))).not.toBeNull();
     expect(asked).toEqual([]);
   });
 });
@@ -234,9 +221,7 @@ describe('lastAssistantText', () => {
       line({ type: 'user', message: { content: 'hi' } }),
     ].join('\n');
     expect(lastAssistantText(t)).toBe('a\nb');
-    expect(lastAssistantText(line({ type: 'assistant', message: { content: 'plain' } }))).toBe(
-      'plain',
-    );
+    expect(lastAssistantText(line({ type: 'assistant', message: { content: 'plain' } }))).toBe('plain');
     expect(lastAssistantText(line({ type: 'assistant', message: {} }))).toBe('');
     expect(lastAssistantText(line({ type: 'assistant' }))).toBe('');
     expect(lastAssistantText(line({ type: 'user' }) + '\n')).toBe('');
@@ -244,8 +229,7 @@ describe('lastAssistantText', () => {
 });
 
 describe('run', () => {
-  const bash = (command: unknown, name = 'Bash') =>
-    JSON.stringify({ tool_name: name, tool_input: { command } });
+  const bash = (command: unknown, name = 'Bash') => JSON.stringify({ tool_name: name, tool_input: { command } });
   it('refuses with exit 2 and the message, and allows with exit 0', () => {
     expect(run(bash('gh pr merge 1 --auto'), false, deps())).toEqual({
       code: 2,
@@ -291,10 +275,7 @@ describe('the real dependencies', () => {
   const fakeGh = (answer: unknown) => {
     mkdirSync(bin, { recursive: true });
     writeFileSync(join(dir, 'answer.json'), JSON.stringify(answer));
-    writeFileSync(
-      join(bin, 'gh'),
-      `#!/bin/sh\necho "$@" >> "${dir}/calls"\ncat "${dir}/answer.json"\n`,
-    );
+    writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho "$@" >> "${dir}/calls"\ncat "${dir}/answer.json"\n`);
     chmodSync(join(bin, 'gh'), 0o755);
   };
   beforeEach(() => {

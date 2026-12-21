@@ -28,9 +28,7 @@ const measured = (): Screen => ({
 });
 
 /** A page that answers the lint's scripts, and writes down each step it was asked for. */
-const fakePage = (
-  o: { size?: { width: number; height: number } | null; scrolled?: number; failAt?: number } = {},
-) => {
+const fakePage = (o: { size?: { width: number; height: number } | null; scrolled?: number; failAt?: number } = {}) => {
   const log: string[] = [];
   let measures = 0;
   const page: LivePage = {

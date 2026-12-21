@@ -47,11 +47,7 @@ const itemOk = (i: unknown) => {
     const ok = v.ok as unknown;
     if (!Array.isArray(ok)) return false;
     if (
-      !ok.every(
-        (o) =>
-          typeof o?.rule === 'string' &&
-          /[A-Za-z]{3}/.test(typeof o?.reason === 'string' ? o.reason : ''),
-      )
+      !ok.every((o) => typeof o?.rule === 'string' && /[A-Za-z]{3}/.test(typeof o?.reason === 'string' ? o.reason : ''))
     )
       return false;
   }
@@ -59,9 +55,7 @@ const itemOk = (i: unknown) => {
 };
 const screenOk = (s: unknown) => {
   const v = s as Partial<Screen> | null;
-  return (
-    !!v && finite(v.width) && finite(v.height) && Array.isArray(v.items) && v.items.every(itemOk)
-  );
+  return !!v && finite(v.width) && finite(v.height) && Array.isArray(v.items) && v.items.every(itemOk);
 };
 const fileOk = (f: unknown) => typeof f === 'string' && /^[\w.-]+$/.test(f) && !f.startsWith('.');
 
@@ -72,17 +66,11 @@ const fileOk = (f: unknown) => typeof f === 'string' && /^[\w.-]+$/.test(f) && !
  */
 export function readResult(file: string): LintResult {
   const v = JSON.parse(readFileSync(file, 'utf8')) as Partial<LintResult> | null;
-  const bad = (what: string) =>
-    new Error(`${file} is not a layout lint result (${what}): run the lint to write one`);
+  const bad = (what: string) => new Error(`${file} is not a layout lint result (${what}): run the lint to write one`);
   if (!v || typeof v.name !== 'string' || !/^[\w-]+$/.test(v.name)) throw bad('name');
-  if (
-    !screenOk(v.build) ||
-    (v.mock !== undefined && !screenOk(v.mock)) ||
-    (v.main !== undefined && !screenOk(v.main))
-  )
+  if (!screenOk(v.build) || (v.mock !== undefined && !screenOk(v.mock)) || (v.main !== undefined && !screenOk(v.main)))
     throw bad('screen');
-  if (!fileOk(v.buildFile) || (v.mockFile !== undefined && !fileOk(v.mockFile)))
-    throw bad('picture');
+  if (!fileOk(v.buildFile) || (v.mockFile !== undefined && !fileOk(v.mockFile))) throw bad('picture');
   if (v.drift !== undefined && typeof v.drift !== 'boolean') throw bad('drift');
   if (
     v.stress !== undefined &&
@@ -98,8 +86,7 @@ export function readResult(file: string): LintResult {
     )
   )
     throw bad('stress');
-  if (v.scale !== undefined && !(Array.isArray(v.scale) && v.scale.every(finite)))
-    throw bad('scale');
+  if (v.scale !== undefined && !(Array.isArray(v.scale) && v.scale.every(finite))) throw bad('scale');
   return {
     ...v,
     findings: [],

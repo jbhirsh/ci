@@ -47,21 +47,19 @@ describe('motionTokens, what moves', () => {
 
 describe('motionTokens', () => {
   it('lists each motion of a line, once per use', () => {
-    expect(
-      motionTokens('<i className="transition-transform animate-spin hover:transition-opacity">'),
-    ).toEqual(['transition-transform', 'animate-spin', 'transition-opacity']);
-    expect(motionTokens('onPointerMove={a} onPointerMove={b}')).toEqual([
-      'onPointerMove',
-      'onPointerMove',
+    expect(motionTokens('<i className="transition-transform animate-spin hover:transition-opacity">')).toEqual([
+      'transition-transform',
+      'animate-spin',
+      'transition-opacity',
     ]);
+    expect(motionTokens('onPointerMove={a} onPointerMove={b}')).toEqual(['onPointerMove', 'onPointerMove']);
     expect(motionTokens('@keyframes fade {')).toEqual(['@keyframes']);
   });
 });
 
 describe('isComment', () => {
-  it.each([['// x'], ['  // x'], ['/* x'], [' * x'], ['{/* x */}'], ['<!-- x -->']])(
-    'is: %s',
-    (line) => expect(isComment(line)).toBe(true),
+  it.each([['// x'], ['  // x'], ['/* x'], [' * x'], ['{/* x */}'], ['<!-- x -->']])('is: %s', (line) =>
+    expect(isComment(line)).toBe(true),
   );
   it.each([['const x = 1; // y'], ['a * b'], ['<a href="//x">'], ['']])('is not: %s', (line) =>
     expect(isComment(line)).toBe(false),
@@ -95,12 +93,9 @@ describe('motionAdded', () => {
       ),
     ).toEqual(['src/A.tsx']);
     // a different one in its place is too
-    expect(
-      motionAdded(
-        { 'src/A.tsx': ['transition-opacity'] },
-        { 'src/A.tsx': ['transition-transform'] },
-      ),
-    ).toEqual(['src/A.tsx']);
+    expect(motionAdded({ 'src/A.tsx': ['transition-opacity'] }, { 'src/A.tsx': ['transition-transform'] })).toEqual([
+      'src/A.tsx',
+    ]);
   });
 
   it('reads no comment as motion', () => {
@@ -147,8 +142,7 @@ describe('gifVerdict', () => {
   it('is cleared by a ticked box with a reason, never one without', () => {
     const f = { ...base, added: { 'src/A.tsx': ['animate-spin'] } };
     expect(
-      gifVerdict({ ...f, waiver: { state: 'ticked', reason: 'a spinner that was already there' } })
-        .missing,
+      gifVerdict({ ...f, waiver: { state: 'ticked', reason: 'a spinner that was already there' } }).missing,
     ).toEqual([]);
     expect(gifVerdict({ ...f, waiver: { state: 'ticked', reason: ' ' } }).missing).toEqual([
       '"No GIF needed" is ticked with no reason',
@@ -207,11 +201,7 @@ describe('gifVerdict, what a recording opened', () => {
   });
 
   it('is not met by a key that only starts with it, or by another scenario', () => {
-    expect(missing({ add: ['/x › dialog:Added'] })[0]).toBe(
-      'no GIF scenario opens /x › dialog:Add',
-    );
-    expect(missing({ other: ['/x › dialog:Add'] })[0]).toBe(
-      'no GIF scenario opens /x › dialog:Add',
-    );
+    expect(missing({ add: ['/x › dialog:Added'] })[0]).toBe('no GIF scenario opens /x › dialog:Add');
+    expect(missing({ other: ['/x › dialog:Add'] })[0]).toBe('no GIF scenario opens /x › dialog:Add');
   });
 });

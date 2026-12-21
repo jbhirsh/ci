@@ -76,14 +76,8 @@ export function stepRows(steps: Step[], now: number = Date.now()): StepRow[] {
 /**
  * A job's time, start to end (or `now`, in milliseconds).
  */
-export function jobSeconds(
-  job: { started_at: string | null; completed_at: string | null },
-  now: number = Date.now(),
-) {
-  return elapsed(
-    Date.parse(job.started_at ?? ''),
-    job.completed_at ? Date.parse(job.completed_at) : now,
-  );
+export function jobSeconds(job: { started_at: string | null; completed_at: string | null }, now: number = Date.now()) {
+  return elapsed(Date.parse(job.started_at ?? ''), job.completed_at ? Date.parse(job.completed_at) : now);
 }
 
 /**
@@ -142,11 +136,7 @@ export type Trend = {
  * @param past newest first
  * @param now milliseconds
  */
-export function stepTrends(
-  rows: StepRow[],
-  past: PastRun[],
-  now: number = Date.now(),
-): Map<string, Trend> {
+export function stepTrends(rows: StepRow[], past: PastRun[], now: number = Date.now()): Map<string, Trend> {
   const earlier = [...past].reverse().map((p) => ({
     passed: p.job.conclusion === 'success',
     rows: new Map(
@@ -157,9 +147,7 @@ export function stepTrends(
   }));
   return new Map(
     rows.map((r) => {
-      const typical = usual(
-        earlier.filter((e) => e.passed && e.rows.has(r.name)).map((e) => e.rows.get(r.name) ?? 0),
-      );
+      const typical = usual(earlier.filter((e) => e.passed && e.rows.has(r.name)).map((e) => e.rows.get(r.name) ?? 0));
       return [
         r.name,
         {
@@ -198,9 +186,7 @@ export function testTrends(
   pathOf: (test: TestCase) => string,
 ): TestTrend[] {
   const ordered = [...past].reverse();
-  const earlier = ordered.map((p) =>
-    p.tests === null ? null : new Map(p.tests.map((t) => [t.name, t])),
-  );
+  const earlier = ordered.map((p) => (p.tests === null ? null : new Map(p.tests.map((t) => [t.name, t]))));
   const shas = [...ordered.map((p) => p.run.head_sha), sha];
   return tests.map((t) => {
     const runs = earlier.map((e) => e?.get(t.name));
@@ -228,9 +214,7 @@ export function testTrends(
       times: runs.map((r) => (r && r.result !== 'skipped' ? r.seconds : null)),
       outcomes,
       flaky:
-        outcomes.includes('passed on re-run') ||
-        Object.values(byCommit).some((r) => r.size === 2) ||
-        flips >= FLIPS,
+        outcomes.includes('passed on re-run') || Object.values(byCommit).some((r) => r.size === 2) || flips >= FLIPS,
       edited,
     };
   });
