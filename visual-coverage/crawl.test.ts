@@ -151,7 +151,7 @@ function fake(
 
 const run = (site: Site, saved?: Record<string, string>, storage?: Map<string, string>) => {
   const f = fake(site, undefined, storage);
-  return crawl(f.page, 'http://app.test', saved ? { saved } : {}).then((c) => ({ ...c, ...f }));
+  return crawl(f.page, 'http://app.test', { panels: false, ...(saved ? { saved } : {}) }).then((c) => ({ ...c, ...f }));
 };
 const keys = (c: { offered: { key: string }[] }) => c.offered.map((o) => o.key);
 

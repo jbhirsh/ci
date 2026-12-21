@@ -152,6 +152,11 @@
       "apps": ["BoardGames"]
     },
     {
+      "path": "e2e/coverage/panels.ts",
+      "source": "visual-coverage/panels.ts",
+      "apps": ["BoardGames"]
+    },
+    {
       "path": "e2e/coverage/record.ts",
       "source": "visual-coverage/record.ts",
       "apps": ["BoardGames"]
@@ -179,6 +184,11 @@
     {
       "path": "tests/visual/coverage/crawl.ts",
       "source": "visual-coverage/crawl.ts",
+      "apps": ["fog-and-frontier"]
+    },
+    {
+      "path": "tests/visual/coverage/panels.ts",
+      "source": "visual-coverage/panels.ts",
       "apps": ["fog-and-frontier"]
     },
     {

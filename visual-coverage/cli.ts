@@ -19,9 +19,13 @@
 // PR adds, and clears with the owner's ticked boxes.
 
 import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { globSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { isMain } from '../lib/entry.ts';
+import { appRoot } from '../lib/app.ts';
 import { compare } from './compare.ts';
+import { checkFixture } from './fixture.ts';
+import type { Answer } from './generate.ts';
 import type { Report } from './compare.ts';
 import { checkPr } from './gif-check.ts';
 import { readFacts } from './read.ts';
@@ -29,6 +33,20 @@ import { readFacts } from './read.ts';
 /** `gh api`, with room for the files of a large PR. */
 export const gh = (args: string[]): string =>
   execFileSync('gh', ['api', ...args], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+
+/** The GraphQL answers the visual run's stubs gave (generate.ts), from every worker's file. */
+function answersOf(dir: string): Answer[] {
+  const out: Answer[] = [];
+  for (const file of globSync('coverage/answers-*.json', { cwd: dir })) {
+    try {
+      const o = JSON.parse(readFileSync(path.join(dir, file), 'utf8')) as { answers?: Answer[] };
+      if (Array.isArray(o.answers)) out.push(...o.answers);
+    } catch {
+      // A file of the wrong shape is no answers: the check then says nothing, as for an app with none.
+    }
+  }
+  return out;
+}
 
 /** The report as text, for a log or a job summary. */
 export function textOf(report: Report, skipped: string[], capped: string[]): string {
@@ -80,4 +98,30 @@ export function main(
   return report.findings.length > 0 ? 1 : 0;
 }
 
-if (isMain(import.meta.url)) process.exit(main(process.argv.slice(2)));
+/**
+ * The fixture check (fixture.ts), after the report: it loads the app's own
+ * `graphql` package, which is ESM, so it is asynchronous. Returns the exit code.
+ *
+ * @param dir the collected folder the report read
+ * @param out where lines go
+ */
+export async function fixtureReport(dir: string, out: (s: string) => void = console.log): Promise<number> {
+  const fixture = await checkFixture(appRoot(), answersOf(dir));
+  if (fixture.note) out(fixture.note);
+  for (const f of fixture.findings) out(`  ✗ ${f}`);
+  return fixture.findings.length > 0 ? 1 : 0;
+}
+
+/**
+ * The script's whole run: the report, then the fixture check for `report`. Returns the exit code.
+ *
+ * @param argv the arguments after the script
+ * @param out where lines go
+ */
+export async function run(argv: string[], out: (s: string) => void = console.log): Promise<number> {
+  const code = main(argv, out);
+  const fixture = argv[0] === 'report' && argv[1] ? await fixtureReport(argv[1], out) : 0;
+  return code || fixture;
+}
+
+if (isMain(import.meta.url)) process.exit(await run(process.argv.slice(2)));

@@ -124,6 +124,34 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
     expect(written.failed).toEqual({ '/about': 'boom' });
   });
 
+  it('records the GraphQL answers the page got, once each, for the fixture check', async () => {
+    PAGES = {
+      '/': `<script>fetch('/gql', { method: 'POST', body: JSON.stringify({ query: 'query A { a }' }) });
+fetch('/gql', { method: 'POST', body: 'not json' });
+fetch('/gql', { method: 'POST', body: JSON.stringify({ other: 1 }) });
+fetch('/gql', { method: 'GET' });</script>`,
+    };
+    const base = mkdtempSync(path.join(tmpdir(), 'gen-'));
+    const page = await browser.newPage();
+    await generate(
+      page,
+      origin,
+      {
+        themes: ['dark'],
+        prepare: async (p) => {
+          await p.route('**/gql', (r) => r.fulfill({ json: { data: { a: 1 } } }));
+        },
+        ready: async () => {},
+        shoot: async () => {},
+      },
+      4,
+      SUF,
+      base,
+    );
+    const written = JSON.parse(readFileSync(path.join(base, 'visual-shots/coverage/answers-4.json'), 'utf8'));
+    expect(written).toEqual({ answers: [{ query: 'query A { a }', data: { a: 1 } }] });
+  });
+
   it('keeps a long error to 300 characters', async () => {
     const base = mkdtempSync(path.join(tmpdir(), 'gen-'));
     const page = await browser.newPage();
