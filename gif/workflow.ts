@@ -88,7 +88,7 @@ import {
   withoutBlock,
 } from './publish.ts';
 import { scenarioName } from './options.ts';
-import { isScenarioFile } from './scenario.ts';
+import { HELPER_EXIT, isScenarioFile } from './scenario.ts';
 import { loadSettings } from './settings.ts';
 import type { Published } from './publish.ts';
 
@@ -828,7 +828,10 @@ function recordStep(env: Record<string, string | undefined>, context: Context, l
   const failedRuns: string[] = [];
   for (const args of runs) {
     const before = folders(out);
-    const ok = run(args) === 0;
+    const status = run(args);
+    // A helper module (cli.ts) is no scenario: it's neither recorded nor failed.
+    if (status === HELPER_EXIT) continue;
+    const ok = status === 0;
     if (!ok) failedRuns.push(args[0]);
     if (source === 'ci-videos') continue;
     const made = [...folders(out)].filter((name) => !before.has(name));
