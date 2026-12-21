@@ -34,7 +34,9 @@
 // token, the API alone: workload identity federation, with a fresh GitHub
 // OIDC token per API attempt (a token can be exchanged once: `jti_reused`
 // otherwise), written to ANTHROPIC_IDENTITY_TOKEN_FILE; the federated
-// token lasts an hour, longer than the job's timeout. An API key
+// token lasts an hour, longer than the job's timeout, but the GitHub token
+// it is exchanged from lasts 5 minutes, so identity.ts rewrites the file as
+// the pass runs (ci#360). An API key
 // (ANTHROPIC_API_KEY) works instead of federation.
 //
 // A pass stopped for credit or a spend or usage limit isn't the PR's fault.
@@ -79,6 +81,7 @@ import { setOutput, summary } from '../lib/actions.ts';
 import { appRoot } from '../lib/app.ts';
 import { createGuard } from './guard.ts';
 import { github } from './github.ts';
+import { signedIn } from './identity.ts';
 import * as tools from './tools.ts';
 import { z } from 'zod';
 import type { Fetch } from './github.ts';
@@ -456,7 +459,7 @@ async function attempt({
   sdk: typeof import('@anthropic-ai/claude-agent-sdk');
   ctx: Context;
   env: Record<string, string | undefined>;
-  as: { auth: Auth; tokenFile: string | null; configDir: string };
+  as: { auth: Auth; tokenFile: string | null; configDir: string; refresh?: () => Promise<void> };
   run: { prompt: string; maxTurns: number; advisor: string | null; ciDir: string };
 }): Promise<Attempt> {
   mkdirSync(as.configDir, { recursive: true });
@@ -472,7 +475,10 @@ async function attempt({
   const messages: unknown[] = [];
   let failure = '';
   try {
-    for await (const message of sdk.query({ prompt: run.prompt, options })) messages.push(message);
+    for await (const message of sdk.query({ prompt: run.prompt, options })) {
+      messages.push(message);
+      await as.refresh?.();
+    }
   } catch (error) {
     failure = error instanceof Error ? error.message : String(error);
   }
@@ -525,11 +531,12 @@ export async function main(
   // federation, fetched only when that attempt runs.
   const apiAs = async () => {
     let tokenFile = null;
+    let refresh;
     if (!env.ANTHROPIC_API_KEY) {
       tokenFile = path.join(temp, 'oidc-token');
-      writeFileSync(tokenFile, await oidcToken(env, fetchImpl), { mode: 0o600 });
+      refresh = await signedIn(tokenFile, () => oidcToken(env, fetchImpl));
     }
-    return { auth: 'api' as const, tokenFile };
+    return { auth: 'api' as const, tokenFile, refresh };
   };
 
   const ctx = {

@@ -95,6 +95,24 @@ describe('main', () => {
     expect(statSync(tokenFile).mode & 0o777).toBe(0o600);
   });
 
+  it('signs in again as the identity token ages, so a long pass stays signed in', async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const part = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+    // Already past halfway when written: each message finds it due.
+    const old = `h.${part({ iat: now - 1000, exp: now - 700 })}.s`;
+    let calls = 0;
+    const fetchImpl = (async () => {
+      calls++;
+      return { ok: true, status: 200, json: async () => ({ value: `${old}${calls}` }) };
+    }) as unknown as typeof fetch;
+    const { sdk, seen } = fakeSdk([{ type: 'assistant' }, { type: 'assistant' }, success]);
+    await main(env(), { sdk, fetchImpl: fetchImpl as never, root: '/app' });
+    // One at the start, one after each of the three messages.
+    expect(calls).toBe(4);
+    const file = String((seen.options as Loose).env.ANTHROPIC_IDENTITY_TOKEN_FILE);
+    expect(readFileSync(file, 'utf8')).toBe(`${old}4`);
+  });
+
   it('holds Bash to its programs and the web to the guard', async () => {
     const { sdk, seen } = fakeSdk([success]);
     await main(env(), { sdk, fetchImpl: oidc, root: '/app' });

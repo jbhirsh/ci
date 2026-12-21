@@ -30,6 +30,7 @@ import path from 'node:path';
 import { setOutput, summary } from '../lib/actions.ts';
 import { appRoot } from '../lib/app.ts';
 import { createGuard } from '../review/guard.ts';
+import { signedIn } from '../review/identity.ts';
 import { lastResult, oidcToken, report, stoppedBy } from '../review/sdk.ts';
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import type { Fetch } from '../review/github.ts';
@@ -244,9 +245,10 @@ export async function main(
   const configDir = path.join(temp, 'config');
   mkdirSync(configDir, { recursive: true });
   let tokenFile = null;
+  let refresh: (() => Promise<void>) | undefined;
   if (!env.ANTHROPIC_API_KEY) {
     tokenFile = path.join(temp, 'oidc-token');
-    writeFileSync(tokenFile, await oidcToken(env, fetchImpl), { mode: 0o600 });
+    refresh = await signedIn(tokenFile, () => oidcToken(env, fetchImpl));
   }
   const readOnly = env.READ_ONLY === 'true';
   if (!readOnly) need('GH_TOKEN');
@@ -268,8 +270,10 @@ export async function main(
   const messages: unknown[] = [];
   let failure = '';
   try {
-    for await (const message of sdk.query({ prompt: need('PROMPT'), options }))
+    for await (const message of sdk.query({ prompt: need('PROMPT'), options })) {
       messages.push(message);
+      await refresh?.();
+    }
   } catch (error) {
     failure = error instanceof Error ? error.message : String(error);
   }
