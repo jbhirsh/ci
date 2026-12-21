@@ -126,6 +126,11 @@ describe('drawGraph', () => {
       return { status: 0, stdout: 'x', stderr: '' };
     });
     expect(existsSync(path.join(out, 'report.html'))).toBe(true);
+    expect(calls.filter(([c]) => c === 'npx').map((c) => c.slice(3))).toEqual([
+      ['src', '--output-type', 'archi'],
+      ['src', '--exclude', '^node_modules', '--output-type', 'dot'],
+      ['src', '--output-type', 'html'],
+    ]);
     expect(calls.filter(([c]) => c === 'dot')).toEqual([
       ['dot', '-Tsvg'],
       ['dot', '-Tsvg'],
