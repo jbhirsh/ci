@@ -213,6 +213,38 @@ describe('plan', () => {
     expect(p.body).toContain("cut here: the check's report artifact has it all.");
     expect(p.body).toContain("earlier characters cut: the run's `autofix-*` artifact has it all.");
   });
+  describe('for the audit, whose issue the PR follows (ci#360)', () => {
+    const pr =
+      "# Fix\n\n## Goal\n\n- Clear it.\n- No issue: this is the weekly audit's own fix.\n\n## Changes\n\nx";
+    const audit = (over: Partial<Parameters<typeof plan>[0]>) =>
+      plan({
+        ...base,
+        patch: PATCH,
+        pr,
+        issue: '476',
+        recheckRequired: true,
+        recheck: { status: 'passed', sha: 's', remaining: 0, output: 'ok' },
+        ...over,
+      })[0].body;
+    it('closes the issue when the recheck left nothing and Claude left no findings', () => {
+      expect(audit({})).toContain('- Closes #476.');
+      expect(audit({})).not.toContain('No issue');
+    });
+    it.each([
+      ['findings remain', { recheck: { status: 'passed' as const, remaining: 2, output: '' } }],
+      ['the recheck gave no count', { recheck: { status: 'passed' as const, output: '' } }],
+    ])('is only part of it when %s', (_why, over) => {
+      expect(audit(over)).toContain('- Part of #476.');
+    });
+    it('is only part of it when Claude also left findings', () => {
+      expect(audit({ findings: '# Left\n\nthese' })).toContain('- Part of #476.');
+    });
+    it('leaves a PR with no tracking issue as it is today', () => {
+      const body = audit({ issue: undefined });
+      expect(body).toContain("- No issue: this is the weekly audit's own fix.");
+      expect(body).not.toMatch(/Closes|Part of/);
+    });
+  });
   it('quotes the recheck output trimmed', () => {
     const p = only({
       ...base,

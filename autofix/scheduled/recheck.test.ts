@@ -1,7 +1,9 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { runAsScript, stepOutputs } from '../../lib/test-script.ts';
 import { MAX_CHARS, MAX_LINES, main, parseRecheck, sha256, tail } from './recheck.ts';
 
 const PATCH =
@@ -69,14 +71,73 @@ describe('main', () => {
   });
   it("reads the result recheck/action.yml's expression builds", () => {
     const action = readFileSync(path.join(import.meta.dirname, 'recheck/action.yml'), 'utf8');
-    expect(action).toContain(`format('{{"status":"{0}","sha":"{1}","output":{2}}}'`);
+    expect(action).toContain(
+      `format('{{"status":"{0}","sha":"{1}","remaining":{3},"output":{2}}}'`,
+    );
     // What that format makes of a failed run whose log holds quotes.
-    const built = `{"status":"failed","sha":"${SHA}","output":${JSON.stringify('a "b"\nc')}}`;
+    const built = `{"status":"failed","sha":"${SHA}","remaining":null,"output":${JSON.stringify('a "b"\nc')}}`;
     expect(parseRecheck(built)).toEqual({ status: 'failed', sha: SHA, output: 'a "b"\nc' });
+    const cleared = `{"status":"passed","remaining":0,"output":""}`;
+    expect(parseRecheck(cleared)).toEqual({ status: 'passed', remaining: 0, output: '' });
+  });
+  it('takes a sha only when the whole text is 64 hex digits', () => {
+    const result = (sha: string) =>
+      parseRecheck(JSON.stringify({ status: 'passed', sha, output: '' }));
+    expect(result('a'.repeat(64))).toMatchObject({ sha: 'a'.repeat(64) });
+    expect(result(`x${'a'.repeat(64)}`)).not.toHaveProperty('sha');
+    expect(result(`${'a'.repeat(64)}x`)).not.toHaveProperty('sha');
+  });
+  it('takes a remaining count only as a whole number from 0 up', () => {
+    const result = (remaining: unknown) =>
+      parseRecheck(JSON.stringify({ status: 'passed', remaining, output: '' }));
+    expect(result(3)).toMatchObject({ remaining: 3 });
+    for (const bad of [-1, 1.5, '0', null]) expect(result(bad)).not.toHaveProperty('remaining');
+  });
+  it("reads the check's own count from the log, never one the tests print later", () => {
+    const action = readFileSync(path.join(import.meta.dirname, 'recheck/action.yml'), 'utf8');
+    const script = /remaining=\$\(sed -n '([^']+)'/.exec(action)?.[1] as string;
+    const count = (log: string) => {
+      const file = path.join(tmp(), 'recheck.log');
+      writeFileSync(file, log);
+      return execFileSync('sed', ['-n', script, file], { encoding: 'utf8' }).trim().split('\n')[0];
+    };
+    expect(count('Findings: 10 in the audit, 0 now (10 gone).\nProved.\n')).toBe('0');
+    expect(
+      count('Findings: 10 in the audit, 3 now (7 gone).\nFindings: 9 in the audit, 0 now\n'),
+    ).toBe('3');
+    expect(count('Tests passed\n')).toBe('');
   });
   it('needs DIR and a known command', () => {
     expect(() => main('apply', {})).toThrow('DIR is not set');
     expect(() => main('record', {})).toThrow('usage');
     expect(() => main('nope', {})).toThrow('usage');
+  });
+});
+
+describe('the command line', () => {
+  it('applies a patch with the real git, and sets its outputs', async () => {
+    const root = tmp();
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-C', root, '-c', 'user.email=a@b', '-c', 'user.name=x', ...args], {
+        encoding: 'utf8',
+      });
+    git('init', '-q');
+    mkdirSync(path.join(root, 'src'));
+    writeFileSync(path.join(root, 'src/a.ts'), 'a\n');
+    git('add', '.');
+    git('commit', '-qm', 'a');
+    const dir = tmp();
+    writeFileSync(path.join(dir, 'fix.patch'), PATCH);
+    const out = stepOutputs();
+    const code = await runAsScript(path.join(import.meta.dirname, 'recheck.ts'), ['apply'], {
+      DIR: dir,
+      ALLOWED: 'src/**',
+      APP_ROOT: root,
+      GITHUB_OUTPUT: out.file,
+      PATH: process.env.PATH ?? '',
+    });
+    expect(code).toBe(0);
+    expect(out.read()).toEqual({ applied: 'true', sha: SHA });
+    expect(readFileSync(path.join(root, 'src/a.ts'), 'utf8')).toBe('b\n');
   });
 });

@@ -38,14 +38,19 @@ function visible(text: string): string {
 /** What the goal says when the PR closes no issue. */
 const NO_ISSUE = "- No issue: this is the weekly audit's own fix.";
 
+/** A "No issue" bullet, which a PR that does have one mustn't also carry. */
+const NO_ISSUE_BULLET = /^\s*[-*]\s*no issues?\b/i;
+
 /**
  * The description with the Plan heading removed when nothing but a comment is
  * under it, and the goal given its "no issue" bullet when it has text that
- * names no issue.
+ * names no issue. With `tracking` (the audit's issue, ci#360), the goal names
+ * that issue instead: `Closes` when the fix clears it, else `Part of`.
  *
  * @param body a PR description, its title line already taken off
+ * @param tracking the issue this PR follows, and whether merging clears it
  */
-export function shaped(body: string): string {
+export function shaped(body: string, tracking?: { number: number; closes: boolean }): string {
   const lines = body.split('\n');
   const heading = (name: string) => lines.findIndex((l) => l.trimEnd() === `## ${name}`);
   const end = (from: number) => {
@@ -59,7 +64,14 @@ export function shaped(body: string): string {
   }
 
   const goal = Math.max(heading('Goal'), heading('Problem'));
-  if (goal !== -1) {
+  if (goal !== -1 && tracking) {
+    const from = goal + 1;
+    const kept = lines.slice(from, end(goal)).filter((l) => !NO_ISSUE_BULLET.test(l));
+    lines.splice(from, end(goal) - from, ...kept);
+    let last = end(goal);
+    while (lines[last - 1].trim() === '') last--;
+    lines.splice(last, 0, `- ${tracking.closes ? 'Closes' : 'Part of'} #${tracking.number}.`);
+  } else if (goal !== -1) {
     const to = end(goal);
     const said = visible(lines.slice(goal + 1, to).join('\n'));
     if (said !== '' && !ISSUE.test(said)) {

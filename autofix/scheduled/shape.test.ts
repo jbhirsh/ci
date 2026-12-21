@@ -5,6 +5,34 @@ import { shaped } from './shape.ts';
 
 const NO_ISSUE = "- No issue: this is the weekly audit's own fix.";
 
+describe('shaped, for a PR that follows its tracking issue', () => {
+  const body = `## Goal\n\n- Clear the audit.\n${NO_ISSUE}\n\n## Changes\n\nx`;
+  it('says it closes the issue when the fix clears it, in place of "No issue"', () => {
+    expect(shaped(body, { number: 332, closes: true })).toBe(
+      '## Goal\n\n- Clear the audit.\n- Closes #332.\n\n## Changes\n\nx',
+    );
+  });
+  it('says it is part of the issue when findings are left', () => {
+    expect(shaped(body, { number: 476, closes: false })).toContain('- Part of #476.');
+  });
+  it('names the issue even when the goal had no "No issue" line, and passes the check', () => {
+    const plain = '## Goal\n\n- Clear the audit.\n\n## Changes\n\nx';
+    const out = shaped(plain, { number: 7, closes: true });
+    expect(out).toContain('- Closes #7.');
+    expect(out).not.toContain('No issue');
+    expect(shaped('## Changes\n\nx', { number: 7, closes: true })).toBe('## Changes\n\nx');
+  });
+});
+
+describe('shaped, where the goal ends', () => {
+  it('puts the issue line right after the goal text, however many blank lines follow', () => {
+    const body = '## Goal\n\n- Clear it.\n\n  \n\n## Changes\n\nx';
+    expect(shaped(body, { number: 5, closes: true })).toBe(
+      '## Goal\n\n- Clear it.\n- Closes #5.\n\n  \n\n## Changes\n\nx',
+    );
+  });
+});
+
 describe('shaped', () => {
   it('takes out a Plan heading with no table, keeping its comment', () => {
     const body = '## Goal\n\n- Done. No issue.\n\n## Plan\n\n<!-- a comment -->\n\n## Changes\n\nx';
