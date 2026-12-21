@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { main, textOf } from './cli.ts';
+import { fixtureReport, main, run as runCli, textOf } from './cli.ts';
 import { readFacts } from './read.ts';
 
 /** A collected folder: two shots, an offered list of three keys. */
@@ -373,5 +373,113 @@ describe('readFacts, what is not a string', () => {
     const f = readFacts(dir, undefined);
     expect((f.sidecar as { shots: { name: string }[] }).shots.map((s) => s.name)).toEqual(['w1', 'w5', 'w9']);
     expect(f.offered.map((o) => o.key).filter((k) => k.startsWith('k'))).toEqual(['k1', 'k5', 'k9']);
+  });
+});
+
+describe('fixtureReport', () => {
+  const QUERY = 'query G { games { id name } }';
+  const app = () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'cov-app-'));
+    writeFileSync(path.join(root, 'codegen.ts'), "schema: './s.graphql'");
+    writeFileSync(path.join(root, 's.graphql'), 'type Game { id: ID! name: String! } type Query { games: [Game!]! }');
+    mkdirSync(path.join(root, 'node_modules'));
+    symlinkSync(path.resolve('node_modules/graphql'), path.join(root, 'node_modules/graphql'));
+    return root;
+  };
+  const withAnswers = (answers: unknown[]) => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'cov-ans-'));
+    mkdirSync(path.join(dir, 'coverage'));
+    writeFileSync(path.join(dir, 'coverage/answers-0.json'), JSON.stringify({ answers }));
+    writeFileSync(path.join(dir, 'coverage/answers-1.json'), 'not json');
+    writeFileSync(path.join(dir, 'coverage/answers-2.json'), JSON.stringify({ answers: 'x' }));
+    return dir;
+  };
+  const run = async (dir: string, root: string) => {
+    const lines: string[] = [];
+    process.env.APP_ROOT = root;
+    try {
+      return { code: await fixtureReport(dir, (l) => lines.push(l)), lines };
+    } finally {
+      delete process.env.APP_ROOT;
+    }
+  };
+
+  it('fails on a selected field no answer fills, and passes when every one is filled', async () => {
+    const empty = await run(withAnswers([{ query: QUERY, data: { games: [{ id: '1', name: '' }] } }]), app());
+    expect(empty.code).toBe(1);
+    expect(empty.lines).toEqual([
+      '  ✗ fixture: Game.name is selected by the app and empty in every answer: give a fixture row a value for it',
+    ]);
+    const full = await run(withAnswers([{ query: QUERY, data: { games: [{ id: '1', name: 'a' }] } }]), app());
+    expect(full).toEqual({ code: 0, lines: [] });
+  });
+
+  it('prints why it skips, with answers or without', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'cov-bare-'));
+    const skipped = await run(withAnswers([{ query: QUERY, data: {} }]), root);
+    expect(skipped).toEqual({
+      code: 0,
+      lines: ['fixture check skipped: the app has no codegen.ts'],
+    });
+    expect(await run(mkdtempSync(path.join(tmpdir(), 'cov-none-')), root)).toEqual({
+      code: 0,
+      lines: ['fixture check skipped: no GraphQL answers were recorded'],
+    });
+  });
+});
+
+describe('run', () => {
+  const clean = () => {
+    const { dir, exceptions } = folder({
+      offered: { offered: [{ key: '/ › dialog:Add', steps: [] }], failed: { '/ › dialog:Add': 'no' } },
+      exceptions: { exceptions: { '/ › dialog:Add': 'the browser prompt' } },
+    });
+    return { dir, args: ['report', dir, '--exceptions', exceptions] };
+  };
+  const withApp = async (fn: () => Promise<void>, graphqlApp: boolean) => {
+    const root = mkdtempSync(path.join(tmpdir(), 'cov-run-app-'));
+    if (graphqlApp) {
+      writeFileSync(path.join(root, 'codegen.ts'), "schema: './s.graphql'");
+      writeFileSync(path.join(root, 's.graphql'), 'type Game { id: ID! } type Query { games: [Game!]! }');
+      mkdirSync(path.join(root, 'node_modules'));
+      symlinkSync(path.resolve('node_modules/graphql'), path.join(root, 'node_modules/graphql'));
+    }
+    process.env.APP_ROOT = root;
+    try {
+      await fn();
+    } finally {
+      delete process.env.APP_ROOT;
+    }
+  };
+
+  it('prints the usage and fails for a command it does not know, or a report with no folder', async () => {
+    for (const argv of [['nope'], ['report']]) {
+      const lines: string[] = [];
+      expect(await runCli(argv, (l) => lines.push(l))).toBe(2);
+      expect(lines).toHaveLength(1);
+    }
+  });
+
+  it('runs the fixture check after a clean report, and fails when it finds something', async () => {
+    const { dir, args } = clean();
+    mkdirSync(path.join(dir, 'coverage'), { recursive: true });
+    const answers = { answers: [{ query: 'query { games { id } }', data: { games: [{ id: '' }] } }] };
+    writeFileSync(path.join(dir, 'coverage/answers-0.json'), JSON.stringify(answers));
+    await withApp(async () => {
+      const lines: string[] = [];
+      expect(await runCli(args, (l) => lines.push(l))).toBe(1);
+      expect(lines.at(-1)).toMatch(/^ {2}✗ fixture: Game\.id/);
+    }, true);
+  });
+
+  it('passes a clean report with a clean fixture, and takes answers that are no list as none', async () => {
+    const { dir, args } = clean();
+    mkdirSync(path.join(dir, 'coverage'), { recursive: true });
+    writeFileSync(path.join(dir, 'coverage/answers-0.json'), JSON.stringify({ answers: 'xyz' }));
+    await withApp(async () => {
+      const lines: string[] = [];
+      expect(await runCli(args, (l) => lines.push(l))).toBe(0);
+      expect(lines.at(-1)).toBe('fixture check skipped: no GraphQL answers were recorded');
+    }, true);
   });
 });

@@ -1,0 +1,231 @@
+// Pass 4's edges in real WebKit (ci#362): what it must not click, what it must put back, the pages it
+// takes from inside a panel, and its limits. Each site is small, so a crawl of it stays quick. A button
+// that wants counting calls `/__hit/<id>`, which the server tallies: the clicks pass 4 makes show as
+// the difference between a crawl with it and one without (`panels: false`).
+
+import { existsSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { Server } from 'node:http';
+import { webkit } from 'playwright';
+import type { Browser } from 'playwright';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { crawl } from './crawl.ts';
+
+const runs = Boolean(process.env.CI) || existsSync(webkit.executablePath());
+
+/** A page's script that tallies a click on `id`. */
+const hit = (id: string) => `fetch('/__hit/${id}')`;
+
+const links = (...paths: string[]) => paths.map((p) => `<a href="${p}">${p}</a>`).join('');
+
+/** A page with a button that opens one named panel, as the pages of a game do. */
+const withPanel = (
+  name: string,
+  inner = 'text',
+) => `<button id="o" aria-expanded="false">Open</button><div id="slot"></div>
+<script>document.getElementById('o').onclick = () => {
+  document.getElementById('slot').innerHTML = ${JSON.stringify(`<section aria-label="${name}">${inner}</section>`)};
+};</script>`;
+
+const GROUP = `<div role="group" aria-label="Modes">
+<button aria-pressed="true">One</button>
+<button aria-pressed="false">Two</button>
+<button aria-pressed="false" id="same">Same</button>
+<button aria-pressed="false" id="hide">Hide</button>
+<button aria-pressed="false" id="blocked" style="pointer-events:none">Blocked</button>
+<button aria-pressed="false" id="del">Delete</button>
+</div>`;
+const GROUP_SCRIPT = `<script>
+const slot = document.getElementById('slot');
+const watch = () => {
+  const group = slot.querySelector('[role=group]');
+  if (!group) return;
+  for (const b of group.querySelectorAll('button')) b.onclick = () => {
+    if (b.id === 'del') ${hit('delete')};
+    if (b.id === 'hide') slot.innerHTML = '';
+    if (b.id === 'one' || b.id === 'same' || b.id === 'del') return;
+    for (const o of group.querySelectorAll('button')) o.setAttribute('aria-pressed', String(o === b));
+  };
+};
+document.getElementById('o').addEventListener('click', () => setTimeout(watch, 0));
+</script>`;
+
+/** Three games of a route: the first and third open a panel with tabs and links in it, the second has no control. */
+const GAME_PAGES: Record<string, string> = {
+  '/h/1': `${withPanel('Panel', GROUP + links('/item/9'))}${GROUP_SCRIPT}`,
+  '/h/2': '<p>nothing to open</p>',
+  '/h/3': withPanel('Panel'),
+  '/item/9': '<p>nine</p>',
+};
+
+const FLOWS: Record<string, string> = {
+  // Start, Begin, Finish, See results: four deep, and the pass stops at three.
+  '/flow/chain': `<div id="s"></div><script>
+const names = ['Start', 'Begin', 'Finish', 'See results'];
+let i = 0;
+const show = () => {
+  const stage = document.getElementById('s');
+  stage.innerHTML = '<h1>Stage ' + i + '</h1>' + (names[i] ? '<button>' + names[i] + '</button>' : '');
+  const b = stage.querySelector('button');
+  if (b) b.onclick = () => { i += 1; show(); };
+};
+show();
+</script>`,
+  // The first Start is disabled; the second is the one that works.
+  '/flow/twin': `<h1>Twin</h1><div id="s"><button disabled>Start</button><button id="b">Start</button></div>
+<script>document.getElementById('b').onclick = () => { document.getElementById('s').innerHTML = '<h1>Started</h1>'; };</script>`,
+  // A Start that cannot be clicked, and a Finish that changes nothing.
+  '/flow/dead': `<h1>Dead</h1><button style="pointer-events:none">Start</button><button>Finish</button>`,
+};
+
+const noop = (id: string, label: string) =>
+  `<button aria-expanded="false" id="${id}">${label}</button><script>document.getElementById('${id}').onclick = () => ${hit(id)};</script>`;
+
+const CLICKS: Record<string, string> = {
+  '/': links('/noop', '/popup', '/shift', '/item/1'),
+  '/noop': noop('noop', 'Noop'),
+  // A control that opens a pop-up with an inert control in it: neither is pass 4's to click.
+  '/popup': `<button aria-haspopup="dialog" id="p">Popup</button><div id="d"></div>
+<script>document.getElementById('p').onclick = () => {
+  ${hit('popup')};
+  document.getElementById('d').innerHTML = '<div role="dialog" aria-label="Pop"><button aria-expanded="false" id="inner">Inner</button></div>';
+  document.getElementById('inner').onclick = () => ${hit('inner')};
+};</script>`,
+  // Clicking A puts a new button before B: B is where it was only on a page put back.
+  '/shift': `<button aria-expanded="false" id="a">A</button><button aria-expanded="false" id="b">B</button>
+<script>
+document.getElementById('a').onclick = () => {
+  ${hit('a')};
+  const c = document.createElement('button');
+  c.setAttribute('aria-expanded', 'false');
+  c.textContent = 'C';
+  c.onclick = () => ${hit('c')};
+  document.getElementById('b').before(c);
+};
+document.getElementById('b').onclick = () => ${hit('b')};
+</script>`,
+  // A route whose other pages are found only inside its panel and its tab.
+  '/item/1': `${withPanel('Item', links('/item/2') + '<div role="group" aria-label="Views"><button aria-pressed="true">Now</button><button aria-pressed="false" id="more">More</button></div>')}
+${noop('itemnoop', 'Idle')}
+<script>
+document.getElementById('o').addEventListener('click', () => setTimeout(() => {
+  const more = document.getElementById('more');
+  more.onclick = () => { more.parentElement.insertAdjacentHTML('afterend', ${JSON.stringify(links('/item/3'))}); more.setAttribute('aria-pressed', 'true'); };
+}, 0));
+</script>`,
+  '/item/2': withPanel('Item'),
+  '/item/3': withPanel('Item'),
+};
+
+describe.skipIf(!runs)('crawl pass 4 edges, in WebKit', () => {
+  let server: Server;
+  let browser: Browser;
+  let origin = '';
+  let site: Record<string, string> = {};
+  let hits: Record<string, number> = {};
+  beforeAll(async () => {
+    server = createServer((req, res) => {
+      const url = req.url ?? '';
+      if (url.startsWith('/__hit/')) {
+        const id = url.slice('/__hit/'.length);
+        hits[id] = (hits[id] ?? 0) + 1;
+        res.writeHead(204).end();
+        return;
+      }
+      if (url === '/download') {
+        res
+          .writeHead(200, { 'content-type': 'text/plain', 'content-disposition': 'attachment; filename=a.txt' })
+          .end('a');
+        return;
+      }
+      const body = site[url];
+      res.writeHead(body === undefined ? 404 : 200, { 'content-type': 'text/html' }).end(body ?? 'no');
+    });
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    browser = await webkit.launch();
+  });
+  afterAll(async () => {
+    await browser?.close();
+    server?.close();
+  });
+
+  /** Crawls the site once, with pass 4 or without, and returns the keys, the notes and what was clicked. */
+  const run = async (pages: Record<string, string>, panels = true) => {
+    site = pages;
+    hits = {};
+    const page = await browser.newPage();
+    const found = await crawl(page, origin, { panels });
+    await page.close();
+    return { keys: found.offered.map((o) => o.key).sort(), capped: found.capped, hits: { ...hits } };
+  };
+
+  it('counts a tab only when it flips; one that does not, hides the panel, cannot be clicked or is a delete is not', async () => {
+    const found = await run({ '/': links('/h/1', '/h/2', '/h/3'), ...GAME_PAGES });
+    expect(found.keys.filter((k) => k.includes('tab:'))).toEqual(['/h/:id › region:Panel › tab:Two']);
+    expect(found.hits.delete).toBeUndefined();
+  });
+
+  it('visits a route’s other pages with the first page’s openers, whichever page lacks a control', async () => {
+    const found = await run({ '/': links('/h/1', '/h/2', '/h/3'), ...GAME_PAGES });
+    expect(found.keys.filter((k) => k.startsWith('/h/:id'))).toEqual([
+      '/h/:id',
+      '/h/:id › page:3 › region:Panel',
+      '/h/:id › region:Panel',
+      '/h/:id › region:Panel › tab:Two',
+    ]);
+  });
+
+  it('takes the pages linked inside a panel, and leaves out a link that is a download', async () => {
+    const found = await run({
+      '/': links('/h/1', '/h/2', '/h/3'),
+      ...GAME_PAGES,
+      '/h/1': withPanel('Panel', links('/item/9', '/download')),
+    });
+    expect(found.keys).toContain('/item/:id');
+    expect(found.keys.join('\n')).not.toContain('download');
+  });
+
+  it('follows a flow three steps and no further, picks the working one of two buttons, and skips a dead one', async () => {
+    const found = await run({ '/': links('/flow/chain', '/flow/twin', '/flow/dead'), ...FLOWS });
+    expect(found.keys.filter((k) => k.startsWith('/flow'))).toEqual([
+      '/flow/:param',
+      '/flow/:param › page:twin › step:Start',
+      '/flow/:param › step:Start',
+      '/flow/:param › step:Start › step:Begin',
+      '/flow/:param › step:Start › step:Begin › step:Finish',
+    ]);
+  });
+
+  it('clicks only what the pop-up pass saw open nothing, once a page, and puts the page back after each', async () => {
+    const on = await run(CLICKS);
+    const off = await run(CLICKS, false);
+    const extra = Object.fromEntries(
+      Object.keys({ ...on.hits, ...off.hits }).map((id) => [id, (on.hits[id] ?? 0) - (off.hits[id] ?? 0)]),
+    );
+    expect(extra).toEqual({ noop: 1, popup: 0, inner: 0, a: 1, b: 1, itemnoop: 1 });
+    expect(on.keys.filter((k) => k.startsWith('/item'))).toEqual([
+      '/item/:id',
+      '/item/:id › page:2 › region:Item',
+      '/item/:id › page:3 › region:Item',
+      '/item/:id › region:Item',
+      '/item/:id › region:Item › tab:More',
+    ]);
+  }, 90_000);
+
+  it('visits twelve pages of a route with a panel and says so, and says nothing of a route with none', async () => {
+    const ids = Array.from({ length: 13 }, (_, i) => i + 1);
+    const pages: Record<string, string> = {
+      '/': links(...ids.map((n) => `/g/${n}`), ...ids.map((n) => `/plain/${n}`)),
+    };
+    for (const n of ids) {
+      pages[`/g/${n}`] = withPanel('Game');
+      pages[`/plain/${n}`] = '<p>plain</p>';
+    }
+    const found = await run(pages);
+    expect(found.capped).toEqual(['/g/:id: only 12 of 13 pages visited']);
+    expect(found.keys.filter((k) => k.startsWith('/g/')).length).toBe(1 + 1 + 11);
+    expect(found.keys).toContain('/g/:id › page:12 › region:Game');
+    expect(found.keys).not.toContain('/g/:id › page:13 › region:Game');
+  }, 180_000);
+});

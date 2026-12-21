@@ -24,6 +24,46 @@ import { shotName } from './keys.ts';
 import type { Offered, Page } from './crawl.ts';
 import { SIDE, SHOTS, ownPngs, pngsSince, writeLine } from './record.ts';
 
+/** One GraphQL answer the visual run's stubs gave: the operation as sent and the `data` it returned (fixture.ts reads them). */
+export interface Answer {
+  query: string;
+  data: unknown;
+}
+
+/** The part of a Playwright response the answers recorder reads. */
+export interface Response {
+  request(): { method(): string; postData(): string | null };
+  json(): Promise<unknown>;
+}
+
+/**
+ * Records every GraphQL answer the page gets (the app's stubs, in the visual
+ * run): the operation as sent and its `data`, for fixture.ts's check.
+ */
+export function recordAnswers(page: { on(event: 'response', cb: (r: Response) => void): void }) {
+  const pending: Promise<Answer | undefined>[] = [];
+  page.on('response', (response) => {
+    if (response.request().method() !== 'POST') return;
+    let query: unknown;
+    try {
+      query = (JSON.parse(response.request().postData() ?? '') as { query?: unknown }).query;
+    } catch {
+      // A body that is not JSON carries no query.
+    }
+    if (typeof query !== 'string') return;
+    pending.push(
+      response.json().then(
+        (body) => ({ query, data: (body as { data?: unknown } | null)?.data }),
+        () => undefined,
+      ),
+    );
+  });
+  return async (): Promise<Answer[]> => {
+    const all = (await Promise.all(pending)).filter((a): a is Answer => Boolean(a));
+    return [...new Map(all.map((a) => [JSON.stringify(a), a])).values()];
+  };
+}
+
 /** What an app gives the generator: its own helpers, which know its stubs, themes and screenshot settings. */
 export interface Adapter<P extends Page> {
   /** the folder the app's screenshots are written to (default `visual-shots`) */
@@ -62,6 +102,7 @@ export async function generate<P extends Page & { url(): string }>(
   suffix: string,
   base = '.',
 ): Promise<{ offered: Offered[]; failed: Record<string, string> }> {
+  const answered = recordAnswers(page as unknown as Parameters<typeof recordAnswers>[0]);
   const found = await crawl(page, origin, {
     prepare: (p) => adapter.prepare(p as P, adapter.themes[0]),
     ready: (p) => adapter.ready(p as P),
@@ -97,6 +138,7 @@ export async function generate<P extends Page & { url(): string }>(
     }
   }
   mkdirSync(path.join(base, SIDE), { recursive: true });
+  writeFileSync(path.join(base, SIDE, `answers-${worker}.json`), JSON.stringify({ answers: await answered() }));
   writeFileSync(
     path.join(base, SIDE, `offered-${worker}.json`),
     JSON.stringify({

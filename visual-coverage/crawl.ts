@@ -38,6 +38,8 @@
 
 import { keyOf } from './keys.ts';
 import type { Open } from './keys.ts';
+import { MAX_PAGES_PER_ROUTE, panelPass, panelStep } from './panels.ts';
+import type { Core } from './panels.ts';
 import { inferPatterns, patternOf } from './patterns.ts';
 
 /**
@@ -87,6 +89,11 @@ export interface Step {
   nth: number;
   /** the trigger's name, for the report */
   name: string;
+  /** absent for a click on a trigger; a tab of a panel or a button of a flow (panels.ts) */
+  kind?: 'tab' | 'flow';
+  /** for a tab, the panel it is in: its name (for the report) and its place among the visible panels */
+  panel?: string;
+  panelAt?: number;
 }
 
 export interface Offered {
@@ -123,6 +130,8 @@ export interface Seams {
    * those keys too.
    */
   saved?: Readonly<Record<string, string>>;
+  /** pass 4, the panels, tabs and flows (panels.ts): on unless false, which only a test of another pass sets */
+  panels?: boolean;
 }
 
 // What runs in the page is text, not a function: Stryker instruments a
@@ -259,7 +268,7 @@ async function goto(page: Page, url: string): Promise<void> {
   if (response.headers()['content-disposition']?.startsWith('attachment')) throw new Error('a download');
 }
 
-async function load(page: Page, origin: string, path: string, seams: Seams, saved: boolean): Promise<void> {
+async function load(page: Page, origin: string, path: string, seams: Seams, saved = false): Promise<void> {
   await seams.prepare?.(page);
   const url = new URL(path, origin).href;
   await goto(page, url);
@@ -288,7 +297,10 @@ export async function replay(
   saved = false,
 ): Promise<void> {
   await load(page, origin, path, seams, saved);
-  for (const step of steps) await (await triggerLocator(page, step.scope, step.nth)).click({ timeout: CLICK_LIMIT_MS });
+  for (const step of steps) {
+    if (step.kind) await panelStep(page, step);
+    else await (await triggerLocator(page, step.scope, step.nth)).click({ timeout: CLICK_LIMIT_MS });
+  }
 }
 
 /**
@@ -312,7 +324,7 @@ export async function crawl(page: Page, origin: string, seams: Seams = {}): Prom
     }
     seen.add(path);
     try {
-      await load(page, origin, path, seams, false);
+      await load(page, origin, path, seams);
     } catch (error) {
       // A link to a download, or a page that will not load: noted, and the crawl goes on.
       const why = String(error instanceof Error ? error.message : error).split('\n')[0];
@@ -322,7 +334,7 @@ export async function crawl(page: Page, origin: string, seams: Seams = {}): Prom
     }
     queue.push(...(await linksOf(page, origin)));
   }
-  const patterns = inferPatterns([...seen]);
+  let patterns = inferPatterns([...seen]);
   const offered: Offered[] = [];
   const known = new Set<string>();
   const add = (o: Offered) => {
@@ -331,13 +343,67 @@ export async function crawl(page: Page, origin: string, seams: Seams = {}): Prom
     offered.push(o);
     return true;
   };
-  const sink = { skipped, capped, add };
+  const inert = new Map<string, Set<number>>();
+  /** the body triggers of a page that the pop-up pass saw open nothing */
+  const inertAt = (path: string): Set<number> => {
+    if (!inert.has(path)) inert.set(path, new Set());
+    return inert.get(path)!;
+  };
+  const sink = { skipped, capped, add, inertAt };
   const routes: { route: string; path: string }[] = [];
-  for (const route of patterns) {
+  const visit = async (route: string) => {
     const path = [...seen].find((p) => patternOf(p, patterns) === route) ?? route;
     routes.push({ route, path });
     add({ key: keyOf(route), route, path, open: [], steps: [] });
     await probe(page, origin, { ...startOf(route, path), saved: false }, seams, sink);
+  };
+  for (const route of patterns) await visit(route);
+  if (seams.panels !== false) {
+    const withPanels = new Set<string>();
+    const found = new Set<string>();
+    /** the body triggers that opened a panel on a route's first page: the only ones its other pages need clicking */
+    const openers = new Map<string, Set<number>>();
+    const pass4 = async (route: string, path: string, base: Open[], only: Set<number>) => {
+      const res = await panelPass(page, coreOf(page, origin, path, seams, add), {
+        route,
+        path,
+        base,
+        only,
+      });
+      if (res.found) withPanels.add(route);
+      if (base.length === 0) openers.set(route, res.openers);
+      for (const l of res.links) found.add(l);
+    };
+    for (const { route, path } of routes) await pass4(route, path, [], inertAt(path));
+    // Pages linked only from inside a panel or a tab (a game's calculator, say) join the crawl.
+    for (const path of found) {
+      if (seen.has(path)) continue;
+      try {
+        await load(page, origin, path, seams);
+        seen.add(path);
+      } catch {
+        // A link that is not a page: left out, as in pass 1.
+      }
+    }
+    patterns = inferPatterns([...seen]);
+    for (const route of patterns) {
+      // Folding the new pages changed a route's name: the page already visited is not visited again.
+      const first = [...seen].find((p) => patternOf(p, patterns) === route)!;
+      if (routes.some((r) => r.path === first)) continue;
+      await visit(route);
+      const { path } = routes[routes.length - 1];
+      await pass4(route, path, [], inertAt(path));
+    }
+    // A route with a panel is visited on its other pages too, each keyed by what fills the route's parameters.
+    for (const route of withPanels) {
+      const first = routes.find((r) => r.route === route)!.path;
+      const now = patternOf(first, patterns);
+      const pages = [...seen].filter((p) => patternOf(p, patterns) === now && p !== first);
+      if (pages.length >= MAX_PAGES_PER_ROUTE)
+        capped.push(`${route}: only ${MAX_PAGES_PER_ROUTE} of ${pages.length + 1} pages visited`);
+      for (const path of pages.slice(0, MAX_PAGES_PER_ROUTE - 1))
+        await pass4(route, path, [{ role: 'page', name: pageName(now, path) }], openers.get(route)!);
+    }
   }
   // Pass 3, after the blank one, so a pop-up both reach is kept as a first visit's.
   if (savesAny(seams))
@@ -345,6 +411,24 @@ export async function crawl(page: Page, origin: string, seams: Seams = {}): Prom
       await probe(page, origin, { ...startOf(route, path), saved: true }, seams, sink);
   // The saved pass meets the same controls again: each is named once.
   return { offered, skipped: [...new Set(skipped)], capped: [...new Set(capped)] };
+}
+
+/** What fills a route's parameters in a path (`card-deck/spades` for `/rules/:param/:param`), which names the page. */
+function pageName(route: string, path: string): string {
+  const want = route.split('/').filter(Boolean);
+  const got = path.split('/').filter(Boolean);
+  return got.filter((_, i) => want[i].startsWith(':')).join('/');
+}
+
+/** What panels.ts takes from the crawl, for one page. */
+function coreOf(page: Page, origin: string, path: string, seams: Seams, add: (o: Offered) => boolean): Core {
+  return {
+    replayTo: (steps) => replay(page, origin, path, steps, seams),
+    triggers: () => triggersOf(page, 'body'),
+    clickTrigger: async (nth) => (await triggerLocator(page, 'body', nth)).click({ timeout: CLICK_LIMIT_MS }),
+    links: () => linksOf(page, origin),
+    add,
+  };
 }
 
 interface Frame {
@@ -372,7 +456,7 @@ async function probe(
   origin: string,
   at: Frame,
   seams: Seams,
-  sink: { skipped: string[]; capped: string[]; add: (o: Offered) => boolean },
+  sink: { skipped: string[]; capped: string[]; add: (o: Offered) => boolean; inertAt: (path: string) => Set<number> },
 ): Promise<void> {
   if (at.depth >= DEPTH) return;
   await replay(page, origin, at.path, at.steps, seams, at.saved);
@@ -412,6 +496,7 @@ async function probe(
       opened = false;
     }
     if (!opened) {
+      if (at.depth === 0) sink.inertAt(at.path).add(nth);
       // A control that opens nothing may still have changed the page (a toggle, a link): start again if it did.
       const now = await triggersOf(page, at.scope);
       if (now.map((n) => n.name).join('|') !== names) await replay(page, origin, at.path, at.steps, seams, at.saved);
