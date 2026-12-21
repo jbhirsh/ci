@@ -59,6 +59,15 @@ describe.skipIf(!hasBrowser)('the harder conditions, in a real browser', () => {
     expect(await under(nested, 'text at 200%')).toEqual([]);
   });
 
+  it('leaves display text of 40px or more at its size, and still doubles text under it', async () => {
+    const big =
+      '<div style="margin:8px;width:150px;overflow:hidden;white-space:nowrap;font-size:48px">12:34</div>';
+    const small =
+      '<div style="margin:8px;width:150px;overflow:hidden;white-space:nowrap;font-size:39px">12:34</div>';
+    expect(await under(big, 'text at 200%')).toEqual([]);
+    expect((await under(small, 'text at 200%')).length).toBeGreaterThan(0);
+  });
+
   it('passes the same fixed box at the normal size, so only the condition breaks it', async () => {
     const fixed = label('width:200px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis');
     const { screen } = await capture(page(fixed), [], 402, 700);

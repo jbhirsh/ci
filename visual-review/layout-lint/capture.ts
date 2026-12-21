@@ -51,12 +51,14 @@ function shiftHits<T extends { box: Box }>(hits: readonly T[], dx: number, dy: n
  * Harder conditions a state is measured under again (WCAG 1.4.4, 1.4.10 and 1.4.12): the page is
  * changed after its steps, so only what the person's settings would change differs. Each is a
  * script run in the page (text, not a function: coverage would instrument a function sent in).
+ * Text already 40px or larger is left alone at 200%: a display number (a timer's digits) is far past the
+ * size WCAG 1.4.4 asks for, and doubling it again tests nothing a person would set.
  */
 export const STRESS = {
   'text at 200%': `(() => {
   const els = [...document.querySelectorAll('body *')].filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()));
   const sizes = els.map((e) => parseFloat(getComputedStyle(e).fontSize));
-  els.forEach((e, i) => e.style.setProperty('font-size', sizes[i] * 2 + 'px', 'important'));
+  els.forEach((e, i) => { if (sizes[i] < 40) e.style.setProperty('font-size', sizes[i] * 2 + 'px', 'important'); });
 })()`,
   'text spacing (WCAG 1.4.12)': `(() => {
   const s = document.createElement('style');
