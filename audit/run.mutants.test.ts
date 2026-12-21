@@ -3,8 +3,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isolateGit } from '../mutation/test-repo.ts';
-import { stepOutputs } from '../lib/test-script.ts';
-import { drawGraph, main, runJscpd, runKnip, settings, spawn } from './run.ts';
+import { runAsScript, stepOutputs } from '../lib/test-script.ts';
+import { drawGraph, main, parseKeys, recheck, runJscpd, runKnip, settings, spawn } from './run.ts';
 import { app, cleanApps } from './test-app.ts';
 import type { Deps } from './run.ts';
 
@@ -258,5 +258,82 @@ describe('the default dependencies', () => {
     const text = readFileSync(log, 'utf8');
     expect(text).toContain('https://x.example/');
     expect(text).toContain('https://gh.example/o/r/actions/runs/55');
+  });
+});
+
+describe('parseKeys', () => {
+  it('refuses a list with any entry that is not a key', () => {
+    expect(() => parseKeys('["a",1]')).toThrow('RECHECK_DATA must be a list of keys');
+    expect(parseKeys('["a","b"]')).toEqual(['a', 'b']);
+  });
+});
+
+describe('recheck, around lychee', () => {
+  it('runs lychee only for lychee, and clears its report folder after', () => {
+    const calls: string[] = [];
+    const { d } = deps({
+      env: { RECHECK_DATA: '["a.md https://x"]' },
+      spawn: (command, args) => {
+        calls.push(command);
+        if (command === 'lychee') {
+          writeFileSync(args[args.indexOf('--output') + 1], '{"error_map":{}}');
+          reports.push(args[args.indexOf('--output') + 1]);
+        }
+        return { status: 0, stdout: '{"issues":[]}', stderr: '' };
+      },
+    });
+    const reports: string[] = [];
+    expect(recheck('knip', d, () => {})).toBe(0);
+    expect(calls).not.toContain('lychee');
+    expect(recheck('lychee', d, () => {})).toBe(0);
+    expect(reports).toHaveLength(1);
+    expect(existsSync(reports[0])).toBe(false);
+    expect(existsSync(path.dirname(reports[0]))).toBe(false);
+  });
+});
+
+describe('main, REPORT_DIR', () => {
+  it('makes the report folder with its missing parents', () => {
+    const { d } = deps();
+    const dir = path.join(d.root, 'a', 'b', 'out');
+    d.env.REPORT_DIR = dir;
+    main(['knip', '--dry-run'], d);
+    expect(existsSync(path.join(dir, 'audit-report.md'))).toBe(true);
+  });
+});
+
+describe('the command line', () => {
+  const FILE = path.join(import.meta.dirname, 'run.ts');
+  function env(extra: Record<string, string>) {
+    const bin = mkdtempSync(path.join(tmpdir(), 'fake-bin-'));
+    writeFileSync(path.join(bin, 'npx'), '#!/bin/sh\necho \'{"issues":[]}\'\n');
+    chmodSync(path.join(bin, 'npx'), 0o755);
+    return {
+      PATH: `${bin}:/usr/bin:/bin`,
+      APP_ROOT: root(),
+      GITHUB_REPOSITORY: 'o/r',
+      ...extra,
+    };
+  }
+
+  it('rechecks with "recheck <check>", reading RECHECK_DATA', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const code = await runAsScript(FILE, ['recheck', 'knip'], env({ RECHECK_DATA: '["x"]' }));
+    expect(code).toBe(0);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('Findings: 1 in the audit, 0 now'));
+  });
+
+  it('runs a check with the arguments after the script', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const out = stepOutputs();
+    const code = await runAsScript(
+      FILE,
+      ['knip', '--dry-run'],
+      env({ GITHUB_OUTPUT: out.file, GITHUB_STEP_SUMMARY: path.join(tmpdir(), 'summary.md') }),
+    );
+    expect(code).toBe(0);
+    expect(log).toHaveBeenCalledWith(
+      'Dead code (weekly audit): 0 found (dry run, issue left alone).',
+    );
   });
 });
