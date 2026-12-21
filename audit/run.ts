@@ -153,17 +153,23 @@ export function drawGraph(root: string, folders: string[], out: string, run: Spa
       throw new Error(`${what} failed (exit ${result.status}): ${result.stderr.trim()}`);
     return result.stdout;
   };
-  const cruise = (type: string) =>
+  // The module graph (`dot`) leaves out node_modules: with every package an app imports drawn
+  // in, BoardGames' came to 680 KB and Graphviz died on it ("trouble in init_rank", 2026-12-21),
+  // failing the weekly audit's graph job. The folders' own picture is what the page is for.
+  const cruise = (type: string, more: string[] = []) =>
     ok(
-      run('npx', ['--no-install', 'depcruise', ...folders, '--output-type', type], root),
+      run('npx', ['--no-install', 'depcruise', ...folders, ...more, '--output-type', type], root),
       `depcruise ${type}`,
     );
   mkdirSync(out, { recursive: true });
-  for (const [type, file] of [
-    ['archi', 'architecture.svg'],
-    ['dot', 'modules.svg'],
-  ]) {
-    writeFileSync(path.join(out, file), ok(run('dot', ['-Tsvg'], root, cruise(type)), 'dot'));
+  for (const [type, file, more] of [
+    ['archi', 'architecture.svg', []],
+    ['dot', 'modules.svg', ['--exclude', '^node_modules']],
+  ] as const) {
+    writeFileSync(
+      path.join(out, file),
+      ok(run('dot', ['-Tsvg'], root, cruise(type, [...more])), 'dot'),
+    );
   }
   writeFileSync(path.join(out, 'report.html'), cruise('html'));
   return ['architecture.svg', 'modules.svg', 'report.html'];
