@@ -112,6 +112,24 @@ const oidc = fakeFetch({
   ],
 });
 
+describe('main, on a pass that outlives its identity token', () => {
+  it('writes a new identity token while the pass runs', async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const part = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+    const old = `h.${part({ iat: now - 1000, exp: now - 700 })}.s`;
+    let calls = 0;
+    const fetchImpl = (async () => {
+      calls++;
+      return { ok: true, status: 200, json: async () => ({ value: `${old}${calls}` }) };
+    }) as unknown as Fetch;
+    const { sdk, seen } = fakeSdk([{ type: 'assistant' }, success]);
+    await main(env(), { sdk, fetchImpl, root: '/app' });
+    expect(calls).toBe(3);
+    const file = String((seen.options as Loose).env.ANTHROPIC_IDENTITY_TOKEN_FILE);
+    expect(readFileSync(file, 'utf8')).toBe(`${old}3`);
+  });
+});
+
 describe('main', () => {
   it('runs a pass locked down to reading and reporting, and writes its messages', async () => {
     const { sdk, seen } = fakeSdk([{ type: 'assistant' }, success]);
@@ -808,6 +826,18 @@ describe('the command line', () => {
     expect(r.summary).toBe(`${report(success)}\n`);
     expect(r.logs).toEqual([report(success)]);
     expect(r.exits).toEqual([]);
+  });
+
+  it('warns to renew a subscription token the API refused', async () => {
+    const refused = {
+      ...success,
+      is_error: true,
+      result: 'Failed to authenticate. API Error: 401',
+    };
+    const r = await run([[refused], [success]], { CLAUDE_CODE_OAUTH_TOKEN: 'oat' });
+    expect(
+      r.logs.some((l) => l.startsWith('::warning title=Claude subscription token refused::')),
+    ).toBe(true);
   });
 
   it('exits 1 for a pass that failed', async () => {
