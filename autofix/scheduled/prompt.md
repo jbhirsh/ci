@@ -47,6 +47,12 @@ Leave the change uncommitted in the working tree. Then write
 `.github/pull_request_template.md`: fill every section, keep every marker
 comment and empty marker pair exactly as the template has them, and put
 the check's passing output in a fenced `text` block under the change.
+Keep the Plan the template's way: its HTML table with this PR's one row,
+or the heading and table deleted for a single change, never bullets under
+the heading (the check fails them); the why goes under the change. When
+the fix touches a GIF scenario, add an empty `<!-- pr-gif:<scenario> -->`
+and `<!-- /pr-gif:<scenario> -->` pair under the change for each scenario
+it touches, or the check fails the GIFs the run attaches at the end.
 Its first line is the PR's title, as `# <title>`, imperative, under 70
 characters; the template follows it.
 
