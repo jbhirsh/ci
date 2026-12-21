@@ -1284,39 +1284,52 @@ export function axeFindings(screen: Screen, side: 'mock' | 'build'): Finding[] {
   });
 }
 
+/** The readability rules a harder condition is held to, on one screen measured under it. */
+function readable(all: Screen, condition: string): Finding[] {
+  const screen = { ...all, items: onlyFeature(underReview(all)).items };
+  return [
+    ...onScreen(screen),
+    ...textClipped(screen),
+    ...hiddenPart(screen),
+    ...overlapping(screen),
+    // words twice as long wrap into a thin column beside a button only if the layout lets them
+    ...(condition === 'text twice as long' || condition === 'a long name'
+      ? textColumn(screen)
+      : []),
+  ];
+}
+
 /**
  * What a harder condition (text at 200%, a 320px screen, WCAG 1.4.12 spacing) breaks: the rules that
  * judge whether a person can still read the screen, run on the screen measured under it. The
- * condition's name leads each title, so the page says which one it was.
+ * condition's name leads each title, so the page says which one it was. Where the same page was
+ * measured as it stands too (`before`, a live page's, live.ts), what is already so there is not
+ * the condition's doing, and is left out.
  */
 export function stressFindings(stress: readonly Stress[]): Finding[] {
-  return stress.flatMap((s) =>
-    (
+  return stress.flatMap((s) => {
+    const already = s.before
+      ? new Set(readable(s.before, s.condition).map((f) => f.title))
+      : undefined;
+    return (
       [
         ['build', s.build],
         ['mock', s.mock],
       ] as const
-    ).flatMap(([side, all]) => {
-      if (!all) return [];
-      const screen = { ...all, items: onlyFeature(underReview(all)).items };
-      return [
-        ...onScreen(screen),
-        ...textClipped(screen),
-        ...hiddenPart(screen),
-        ...overlapping(screen),
-        // words twice as long wrap into a thin column beside a button only if the layout lets them
-        ...(s.condition === 'text twice as long' || s.condition === 'a long name'
-          ? textColumn(screen)
-          : []),
-      ].map((f): Finding => ({
-        ...f,
-        rule: 'stress',
-        side,
-        title: `${s.condition}: ${f.title}`,
-        at: undefined,
-      }));
-    }),
-  );
+    ).flatMap(([side, all]) =>
+      all
+        ? readable(all, s.condition)
+            .filter((f) => side === 'mock' || !already?.has(f.title))
+            .map((f): Finding => ({
+              ...f,
+              rule: 'stress',
+              side,
+              title: `${s.condition}: ${f.title}`,
+              at: undefined,
+            }))
+        : [],
+    );
+  });
 }
 
 /**

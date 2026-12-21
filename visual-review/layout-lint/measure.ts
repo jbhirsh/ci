@@ -25,10 +25,11 @@ export const MEASURE = String.raw`(() => {
     && !closedAway(el);
   // whether a box is as tall as what is in it: with a height, a minimum or a stretch of its own taken away, does it stay the same height? (a panel the layout stretches is not padded by its words)
   const fitsContent = (el) => {
-    const h0 = el.getBoundingClientRect().height, st = el.style, was = [st.height, st.minHeight, st.alignSelf, st.flex];
+    // the style attribute is put back as it was written, so a live page (live.ts) ends exactly as it began
+    const h0 = el.getBoundingClientRect().height, st = el.style, was = el.getAttribute('style');
     st.height = 'max-content'; st.minHeight = '0'; st.alignSelf = 'flex-start'; st.flex = 'none';
     const h1 = el.getBoundingClientRect().height;
-    [st.height, st.minHeight, st.alignSelf, st.flex] = was;
+    if (was === null) el.removeAttribute('style'); else el.setAttribute('style', was);
     // a page scrolled as far as it goes is pulled up when it is shorter for a moment: put it back, so every piece is measured at the scroll the picture is taken at
     if (win.scrollY !== sy) win.scrollTo(sx, sy);
     return Math.abs(h0 - h1) <= 0.5;
@@ -251,9 +252,10 @@ export const MEASURE = String.raw`(() => {
   // an element with pointer-events: none is never the answer of a hit test, so it is made one while it is looked at
   const covered = (el) => {
     const none = getComputedStyle(el).pointerEvents === 'none';
-    const was = [el.style.getPropertyValue('pointer-events'), el.style.getPropertyPriority('pointer-events')];
+    // the style attribute is put back as it was written, so a live page (live.ts) ends exactly as it began
+    const was = el.getAttribute('style');
     if (none) el.style.setProperty('pointer-events', 'auto', 'important');
-    try { return coveredAt(el); } finally { if (none) { if (was[0]) el.style.setProperty('pointer-events', was[0], was[1]); else el.style.removeProperty('pointer-events'); } }
+    try { return coveredAt(el); } finally { if (none) { if (was === null) el.removeAttribute('style'); else el.setAttribute('style', was); } }
   };
   // a point a box that clips its overflow (a sheet cut to its height, a list that scrolls) leaves out of its own bounds is not drawn there at all: nothing covers it
   const clippedAt = (el, x, y) => { for (let p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) { const c = getComputedStyle(p); if (c.overflowX === 'visible' && c.overflowY === 'visible') continue; const b = p.getBoundingClientRect(); if (x < b.left || x > b.right || y < b.top || y > b.bottom) return true; } return false; };

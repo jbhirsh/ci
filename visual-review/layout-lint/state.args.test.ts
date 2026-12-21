@@ -329,6 +329,18 @@ describe('lintState under the harder conditions', () => {
     ]);
   });
 
+  it("takes the conditions already measured (a test's live page) in place of capturing them again", async () => {
+    const conditions: unknown[] = [];
+    const grab = (async (...a: unknown[]) => {
+      if (a[9] !== undefined) conditions.push(a[9]);
+      return flat();
+    }) as unknown as typeof capture;
+    const stress = [{ condition: 'a 320px screen', build: { width: 320, height: 600, items: [] } }];
+    const res = await lintState({ name: 's', out: dir(), url: 'http://b/', stress }, grab);
+    expect(conditions).toEqual([]);
+    expect(res.stress).toBe(stress);
+  });
+
   it('asks for no band and no kept pictures, takes the steps as given, and a mock scope of its own', async () => {
     const calls: unknown[][] = [];
     const grab = (async (...a: unknown[]) => {

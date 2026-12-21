@@ -92,7 +92,8 @@ export function readResult(file: string): LintResult {
         (s) =>
           typeof s?.condition === 'string' &&
           screenOk(s.build) &&
-          (s.mock === undefined || screenOk(s.mock)),
+          (s.mock === undefined || screenOk(s.mock)) &&
+          (s.before === undefined || screenOk(s.before)),
       )
     )
   )

@@ -169,7 +169,8 @@ const MARK_MOVING =
 const LOADED =
   "Promise.race([new Promise((r) => setTimeout(r, 10000)), Promise.all([...document.images].filter((i) => i.loading !== 'lazy' && i.currentSrc).map((i) => i.complete ? 0 : new Promise((r) => { i.addEventListener('load', r, { once: true }); i.addEventListener('error', r, { once: true }); }))).then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))]).then(() => true)";
 
-const CALM =
+/** Stops what moves (animations, transitions, a caret's blink) and hides focus rings, so a picture is the page at rest. */
+export const CALM =
   '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}*:focus{outline:none!important}';
 
 /** WebKit, only: it is what an iPhone draws, so it is the one browser the lint measures in. */
@@ -263,6 +264,23 @@ function answered(page: Page): () => Promise<void> {
   };
 }
 
+/**
+ * A page scrolled down `scrolled` px measured from the viewport's top, as its picture is taken:
+ * each item's box, words, rows of words, the capitals of its own words and tap area, and each
+ * feature's box, moved up in place.
+ */
+export function fromViewportTop(measured: Screen, scrolled: number): void {
+  for (const it of measured.items) {
+    it.box = { ...it.box, y: it.box.y - scrolled };
+    if (it.textBox) it.textBox = { ...it.textBox, y: it.textBox.y - scrolled };
+    if (it.words) it.words = { ...it.words, y: it.words.y - scrolled };
+    // the rows of its words and the area that answers a tap are in the same page coordinates
+    if (it.caps) it.caps = { top: it.caps.top - scrolled, base: it.caps.base - scrolled };
+    if (it.tap) it.tap = { ...it.tap, y: it.tap.y - scrolled };
+  }
+  for (const f of measured.features ?? []) f.box = { ...f.box, y: f.box.y - scrolled };
+}
+
 async function captureOne(
   url: string,
   steps: readonly Step[],
@@ -326,16 +344,7 @@ async function captureOne(
     const crop = rawCrop ? seenPart(rawCrop) : null;
     // the picture is the viewport: a page scrolled down has its items' coordinates start at the viewport's top
     const scrolled = crop ? 0 : await page.evaluate<number>('window.scrollY');
-    if (scrolled)
-      for (const it of measured.items) {
-        it.box = { ...it.box, y: it.box.y - scrolled };
-        if (it.textBox) it.textBox = { ...it.textBox, y: it.textBox.y - scrolled };
-        // the rows of its words and the area that answers a tap are in the same page coordinates
-        if (it.caps) it.caps = { top: it.caps.top - scrolled, base: it.caps.base - scrolled };
-        if (it.tap) it.tap = { ...it.tap, y: it.tap.y - scrolled };
-      }
-    if (scrolled)
-      for (const f of measured.features ?? []) f.box = { ...f.box, y: f.box.y - scrolled };
+    if (scrolled) fromViewportTop(measured, scrolled);
     const found = crop ? hits : shiftHits(hits, 0, scrolled);
     const motion = crop
       ? (measured.motion ?? [])
@@ -492,6 +501,9 @@ export function cropScreen(screen: Screen, c0: CropBox, viewportHeight: number):
         ? { caps: { top: it.caps.top - c.y - c.sy, base: it.caps.base - c.y - c.sy } }
         : {}),
       ...(it.tap ? { tap: { ...it.tap, x: it.tap.x - c.x - c.sx, y: it.tap.y - c.y - c.sy } } : {}),
+      ...(it.words
+        ? { words: { ...it.words, x: it.words.x - c.x - c.sx, y: it.words.y - c.y - c.sy } }
+        : {}),
     }))
     .filter(
       (it) =>
@@ -547,8 +559,8 @@ export function cropScreen(screen: Screen, c0: CropBox, viewportHeight: number):
   };
 }
 
-/** Adds each item's ink, read from the screenshot's own pixels. */
-export function withInk(screen: Screen, png: Buffer): Screen {
+/** Adds each item's ink, read from the screenshot's own pixels (`scale` device pixels to a CSS pixel). */
+export function withInk(screen: Screen, png: Buffer, scale: number = SCALE): Screen {
   const image = readPng(png);
   const items = screen.items.map((it): Item => {
     const drawn = it as Item & { drawsInk?: boolean; inkInset?: number };
@@ -556,12 +568,12 @@ export function withInk(screen: Screen, png: Buffer): Screen {
     // a margin round the glyph, so the background is sampled outside it (an icon reaching its corner)
     const m = drawn.inkInset ? 0 : MARGIN;
     const b = it.box;
-    const region = scaleBox({ x: b.x - m, y: b.y - m, w: b.w + 2 * m, h: b.h + 2 * m }, SCALE);
-    const ink = inkBox(image, region, (drawn.inkInset ?? 0) * SCALE);
+    const region = scaleBox({ x: b.x - m, y: b.y - m, w: b.w + 2 * m, h: b.h + 2 * m }, scale);
+    const ink = inkBox(image, region, (drawn.inkInset ?? 0) * scale);
     const rest: Partial<typeof drawn> = { ...drawn };
     delete rest.drawsInk;
     delete rest.inkInset;
-    return { ...(rest as Item), ink: ink ? scaleBox(ink, 1 / SCALE) : null };
+    return { ...(rest as Item), ink: ink ? scaleBox(ink, 1 / scale) : null };
   });
   return { ...screen, items };
 }

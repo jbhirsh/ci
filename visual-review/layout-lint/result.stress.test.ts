@@ -20,6 +20,7 @@ describe('readResult with stressed screens', () => {
     const stress = [
       { condition: 'text at 200%', build: screen },
       { condition: 'a 320px screen', build: screen, mock: screen },
+      { condition: 'a long name', build: screen, before: screen },
     ];
     expect(readResult(write({ stress })).stress).toEqual(stress);
     expect(readResult(write({})).stress).toBeUndefined();
@@ -31,6 +32,7 @@ describe('readResult with stressed screens', () => {
       [{ build: screen }],
       [{ condition: 'c' }],
       [{ condition: 'c', build: screen, mock: { width: 1 } }],
+      [{ condition: 'c', build: screen, before: { width: 1 } }],
       [{ condition: 'c', build: screen }, { build: screen }],
       [{ condition: 'c', build: screen }, null],
     ])

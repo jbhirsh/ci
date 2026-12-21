@@ -42,6 +42,8 @@ export type StateInput = {
   feature?: string[];
   /** count items missing from or extra in the build as drift (what `run` does) */
   drift?: boolean;
+  /** the build already measured under each harder condition (a visual test's own page, live.ts): used instead of capturing them again */
+  stress?: Stress[];
 };
 
 /** A mock under this share of the build's area is a part of it, and needs a scope. */
@@ -218,7 +220,7 @@ export async function lintState(
     writeFileSync(path.join(i.out, result.mockFile), mock.shown ?? mock.png);
     result.checked += checkCount(mock.screen) + mock.screen.items.length * 4;
   }
-  result.stress = await stressOf(i, grab);
+  result.stress = i.stress ?? (await stressOf(i, grab));
   result.findings = findingsFor(result);
   writeFileSync(path.join(i.out, `${i.name}-lint.json`), JSON.stringify(result, null, 1));
   return result;

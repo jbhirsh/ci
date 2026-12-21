@@ -13,13 +13,12 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { failed, printed } from './report.ts';
 import { FREEZE } from './snapshot.ts';
+import { liveStress } from './live.ts';
+import type { LivePage } from './live.ts';
 import { lintState } from './state.ts';
 
-/** What this needs of Playwright's page: a script run in it and its size. */
-export type VisualPage = {
-  evaluate: <T>(script: string) => Promise<T>;
-  viewportSize: () => { width: number; height: number } | null;
-};
+/** What this needs of Playwright's page: scripts run in it, its size, and a picture of it (live.ts). */
+export type VisualPage = LivePage;
 
 /** A picture from another origin, the nth of the page's, by the address it was drawn from. */
 export type Foreign = { n: number; src: string };
@@ -31,7 +30,11 @@ export type Foreign = { n: number; src: string };
  * its bytes are the response the test's page already had (layout-check.ts keeps them).
  */
 export const FROZEN = `(async () => {
-  const html = await ${FREEZE};
+  // where the page and each box in it are scrolled to goes into the copy, which opens at the top (RESCROLLED)
+  const marked = [...document.querySelectorAll('*')].filter((e) => e.scrollLeft || e.scrollTop);
+  marked.forEach((e) => e.setAttribute('data-lint-scroll', e.scrollLeft + ' ' + e.scrollTop));
+  let html;
+  try { html = await ${FREEZE}; } finally { marked.forEach((e) => e.removeAttribute('data-lint-scroll')); }
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const cache = new Map();
   const dataOf = (src) => {
@@ -65,6 +68,12 @@ export const FROZEN = `(async () => {
   }
   return { html: '<!doctype html>' + doc.documentElement.outerHTML, foreign };
 })()`;
+
+/** The frozen page scrolled where the test's page was, outermost box first, so the screen measured is the one shot. */
+export const RESCROLLED = `document.querySelectorAll('[data-lint-scroll]').forEach((e) => {
+  const [left, top] = e.getAttribute('data-lint-scroll').split(' ').map(Number);
+  e.scrollTo({ left, top, behavior: 'instant' });
+})`;
 
 /** Puts the pictures into the frozen page, each in place of its img's source. */
 const withPictures = (html: string, pictures: Record<number, string>) =>
@@ -100,7 +109,9 @@ export const stateName = (title: string) =>
 
 /**
  * Lints the screen a visual test ended on, writing the frozen page, the pictures and the result to
- * `out`. Gives the findings as the lint prints them when any is not a marked exception, else null.
+ * `out`. The screen as it stands is read from the frozen copy; the harder conditions are measured
+ * on the test's own page, where its scripts answer them (live.ts). Gives the findings as the lint
+ * prints them when any is not a marked exception, else null.
  */
 export async function lintVisualState(
   page: VisualPage,
@@ -108,6 +119,7 @@ export async function lintVisualState(
   out: string,
   received: Received,
   linting: typeof lintState = lintState,
+  stressing: typeof liveStress = liveStress,
 ): Promise<string | null> {
   const name = stateName(title);
   mkdirSync(out, { recursive: true });
@@ -115,12 +127,16 @@ export async function lintVisualState(
   writeFileSync(file, await frozenPage(page, received));
   const size = page.viewportSize() ?? { width: 402, height: 874 };
   const dark = await page.evaluate<boolean>("matchMedia('(prefers-color-scheme: dark)').matches");
+  // after the copy is frozen, so the conditions (and their undoing) never reach it
+  const stress = await stressing(page);
   const result = await linting({
     name,
     out,
     url: file,
+    steps: [{ run: RESCROLLED }],
     width: size.width,
     height: size.height,
+    stress,
     ...(dark ? {} : { scheme: 'light' as const }),
   });
   // naming the screen's components is for the review page's sake (a mock's parts, named on it), so a

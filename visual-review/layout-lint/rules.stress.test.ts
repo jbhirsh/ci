@@ -28,6 +28,26 @@ describe('stressFindings', () => {
     expect(found[0].at).toBeUndefined();
   });
 
+  it('leaves out what the page already showed as it stood, on the build alone, and keeps what the condition broke', () => {
+    const before = screen([clipped('old')]);
+    const found = stressFindings([
+      {
+        condition: 'text at 200%',
+        build: screen([clipped('old'), clipped('new')]),
+        mock: screen([clipped('old')]),
+        before,
+      },
+    ]);
+    expect(found.map((f) => [f.side, f.item])).toEqual([
+      ['build', 'new'],
+      ['mock', 'old'],
+    ]);
+    // with nothing measured as it stood, everything counts
+    expect(
+      stressFindings([{ condition: 'text at 200%', build: screen([clipped('old')]) }]),
+    ).toHaveLength(1);
+  });
+
   it('adds a thin column beside a button only under the two longer-text conditions', () => {
     const thin: Item[] = [
       {
