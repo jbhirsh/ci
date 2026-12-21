@@ -865,13 +865,19 @@ export function textSizes(screen: Screen, scale?: readonly number[]): Finding[] 
   return out;
 }
 
-/** A control a thumb has to hit answers a tap over at least 44px each way. */
+/**
+ * A control a thumb has to hit answers a tap over at least 44px each way. A link or button drawn
+ * inline in a sentence is the exception WCAG 2.5.8 makes: its size is the line's, and growing it
+ * would push the words round it apart.
+ */
 export function tapArea(screen: Screen): Finding[] {
   const out: Finding[] = [];
   // the 44px thumb limit is the phone's: a wider screen is used with a pointer (the app's `sm:` from 521px)
   if ((screen.viewport ?? screen.width) > PHONE_MAX) return out;
+  const byId = new Map(screen.items.map((i) => [i.id, i]));
   for (const it of screen.items) {
     if (it.kind !== 'control' || it.untappable) continue;
+    if (it.inline && it.parent && byId.get(it.parent)?.kind === 'text') continue;
     const t = it.tap ?? it.box;
     if (t.w >= TAP_MIN - 0.5 && t.h >= TAP_MIN - 0.5) continue;
     out.push(
