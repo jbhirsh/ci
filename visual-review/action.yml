@@ -44,10 +44,25 @@ runs:
       shell: bash
       run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund --prefix "$GITHUB_ACTION_PATH/.."
 
+    # The before-and-after page is uploaded by the review's own script (before-after/publish.ts),
+    # which needs the run's upload token: a `run` step is given it only as a JavaScript action's
+    # output, set on the one step that uploads.
+    - uses: actions/github-script@v9
+      id: runtime
+      with:
+        script: |
+          for (const name of ['ACTIONS_RUNTIME_TOKEN', 'ACTIONS_RESULTS_URL']) {
+            const value = process.env[name] ?? '';
+            if (value) core.setSecret(value);
+            core.setOutput(name, value);
+          }
+
     - name: Review
       id: review
       shell: bash
       env:
+        ACTIONS_RUNTIME_TOKEN: ${{ steps.runtime.outputs.ACTIONS_RUNTIME_TOKEN }}
+        ACTIONS_RESULTS_URL: ${{ steps.runtime.outputs.ACTIONS_RESULTS_URL }}
         GH_TOKEN: ${{ inputs.github-token }}
         UPLOAD_TOKEN: ${{ inputs.upload-token }}
         TARGET: ${{ inputs.target }}
@@ -60,7 +75,7 @@ runs:
     # same target downloads. Kept a day: it is read once, in this
     # same workflow run.
     - name: Hand the table to the attach job
-      if: steps.review.outputs.handoff == 'true'
+      if: ${{ !cancelled() && steps.review.outputs.handoff == 'true' }}
       uses: actions/upload-artifact@v7
       with:
         name: visual-review-attach-${{ fromJSON(inputs.target).kind }}-${{ fromJSON(inputs.target).number }}-${{ fromJSON(inputs.target).run }}

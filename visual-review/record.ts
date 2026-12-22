@@ -6,7 +6,7 @@
 // The record line says which result the block shows and where its pictures
 // are:
 //
-//   <!-- visual-review:upload sha=<head> fingerprint=<8 hex> format=<n> layout=<8 hex> run=<id> assets=<id>,<id> -->
+//   <!-- visual-review:upload sha=<head> fingerprint=<8 hex> format=<n> layout=<8 hex> run=<id> assets=<id>,<id> page=<run>.<artifact>.<until> -->
 //
 //   - sha, the head the result was found on; run, the screenshot run;
 //   - fingerprint, format and layout decide whether a new result needs a new
@@ -14,7 +14,9 @@
 //     table from `assets` instead, so a slot added later fills with no
 //     upload;
 //   - assets, the attachment ids, in the order the review picks its
-//     pictures (table.ts's pick).
+//     pictures (table.ts's pick);
+//   - page, when there is one, the before-and-after page (before-after/publish.ts): the run
+//     it was uploaded to, its artifact and the day GitHub deletes it.
 // It is read from the description, which the PR's author can edit, so it
 // only ever decides whether to upload again and which links to re-render
 // with: editing it can make the PR's own table stale, never change what
@@ -35,7 +37,7 @@ export const BOT = 'visual-review';
 const ASSET = /^[0-9a-f][0-9a-f-]{7,63}$/;
 
 const LINE =
-  /^<!-- visual-review:upload sha=([0-9a-f]{40}) fingerprint=([0-9a-f]{8}) format=(\d{1,4}) layout=([0-9a-f]{8}) run=(\d{1,20}) assets=([0-9a-f,-]*) -->$/m;
+  /^<!-- visual-review:upload sha=([0-9a-f]{40}) fingerprint=([0-9a-f]{8}) format=(\d{1,4}) layout=([0-9a-f]{8}) run=(\d{1,20}) assets=([0-9a-f,-]*)(?: page=(\d{1,20}\.\d{1,20}\.\d{4}-\d{2}-\d{2}))? -->$/m;
 
 /** What the record line says. */
 export type Record = {
@@ -45,13 +47,24 @@ export type Record = {
   layout: string;
   run: number;
   assets: string[];
+  page?: string;
 };
+
+/** Where a before-and-after page is, and until when. */
+export type Page = { run: number; artifact: number; until: string };
+
+export const pageId = ({ run, artifact, until }: Page) => `${run}.${artifact}.${until}`;
+
+export function parsePage(id: string): Page {
+  const [run, artifact, until] = id.split('.');
+  return { run: Number(run), artifact: Number(artifact), until };
+}
 
 /**
  * The record line for a result.
  */
-export function recordLine({ sha, fingerprint, format, layout, run, assets }: Record) {
-  return `<!-- visual-review:upload sha=${sha} fingerprint=${fingerprint} format=${format} layout=${layout} run=${run} assets=${assets.join(',')} -->`;
+export function recordLine({ sha, fingerprint, format, layout, run, assets, page }: Record) {
+  return `<!-- visual-review:upload sha=${sha} fingerprint=${fingerprint} format=${format} layout=${layout} run=${run} assets=${assets.join(',')}${page ? ` page=${page}` : ''} -->`;
 }
 
 /**
@@ -72,6 +85,7 @@ export function parseRecord(body: string): Record | null {
     layout: m[4],
     run: Number(m[5]),
     assets,
+    ...(m[7] ? { page: m[7] } : {}),
   };
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { blocks } from '../describe/describe.ts';
-import { assetLink, BOT, outsideOwnBlocks, parseRecord, recordLine } from './record.ts';
+import { assetLink, BOT, outsideOwnBlocks, pageId, parsePage, parseRecord, recordLine } from './record.ts';
 import type { Record as RecordLine } from './record.ts';
 
 const RECORD: RecordLine = {
@@ -81,5 +81,15 @@ describe('parseRecord: only the block, and only real attachment ids', () => {
       ...RECORD,
       assets: ['abcdef12'],
     });
+  });
+});
+
+describe('the page in a record', () => {
+  it('is written after the pictures and read back, and a record without one stays as it was', () => {
+    const page = pageId({ run: 7, artifact: 8, until: '2027-03-01' });
+    expect(recordLine({ ...RECORD, assets: [], page })).toContain('assets= page=7.8.2027-03-01 -->');
+    expect(parseRecord(blocks.write('', BOT, recordLine({ ...RECORD, page })))).toEqual({ ...RECORD, page });
+    expect(parsePage(page)).toEqual({ run: 7, artifact: 8, until: '2027-03-01' });
+    expect(parseRecord(blocks.write('', BOT, recordLine(RECORD)))).not.toHaveProperty('page');
   });
 });

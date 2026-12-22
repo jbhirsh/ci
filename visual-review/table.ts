@@ -46,6 +46,7 @@ import { isScreenState, partMarker } from '../describe/describe.ts';
 import { pairBaselines } from '../lib/baselines.ts';
 import { WHERE_WIDTH, zoomWidth } from './zoom.ts';
 import type { Change } from './compare.ts';
+import type { Page } from './record.ts';
 import type { Column } from '../lib/baselines.ts';
 import type { Look } from './zoom.ts';
 
@@ -64,6 +65,25 @@ function html(text: string) {
     .replace(/[@`*_[\]\\~]/g, (c) => `&#${c.charCodeAt(0)};`)
     .replace(/[\r\n]/g, ' ');
 }
+
+/** Where the before-and-after page's link goes, filled in once the page is uploaded (before-after/publish.ts). */
+export const PAGE_MARK = '<!-- visual-review:page -->';
+
+/** `2027-03-22` as a person reads it: `Mar 22`. */
+export const dayOf = (iso: string) =>
+  new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
+
+/** The line linking the before-and-after page. */
+export const pageLine = (repo: string, page: Page) =>
+  `**[Every screen, before and after](https://github.com/${repo}/actions/runs/${page.run}/artifacts/${page.artifact})** (works until ${dayOf(page.until)}).`;
+
+/** What the mark becomes when there is no page: the run's screenshots, when not all are shown. */
+export const noPageLine = ({ over, runUrl }: { over: boolean; runUrl: string }) =>
+  over ? `[Full set of screenshots](${runUrl}).` : '';
 
 /** The most pictures one result uploads. */
 export const UPLOAD_LIMIT = 50;
@@ -403,13 +423,14 @@ const HEADERS = {
  * NAMED with no picture at all keep a line of their own, and `unlisted` more
  * are only counted.
  */
-function leftSentence(left: number, unlisted: number, needed: number, runUrl: string | undefined) {
+function leftSentence(left: number, unlisted: number, needed: number, runUrl: string | undefined, page: boolean) {
   const hidden = Math.max(needed - UPLOAD_LIMIT, 0);
   const lead =
     hidden > 0
       ? `**${hidden} picture${hidden === 1 ? '' : 's'} not shown.** GitHub attaches ${UPLOAD_LIMIT} a run, so new screens come first, dark phone then dark desktop, then the largest changes.`
       : `**${left} screen${left === 1 ? '' : 's'} not shown.**`;
-  const link = runUrl ? ` [Full set of screenshots](${runUrl}).` : '';
+  const full = runUrl ? ` [Full set of screenshots](${runUrl}).` : '';
+  const link = page ? ` ${PAGE_MARK}` : full;
   const more = unlisted > 0 ? ` ${unlisted} more screen${unlisted === 1 ? '' : 's'} with no picture not listed.` : '';
   return `${lead}${link}${more}`;
 }
@@ -442,6 +463,7 @@ export function renderTable({
   left = [],
   needed = 0,
   runUrl,
+  page = false,
 }: {
   rows: Line[];
   links: Map<string, string>;
@@ -453,6 +475,8 @@ export function renderTable({
   left?: readonly string[];
   needed?: number;
   runUrl?: string;
+  /** whether a before-and-after page is to be linked: PAGE_MARK goes where its line does */
+  page?: boolean;
 }) {
   const picture = (row: Line, side: Picture['side'], width: number) => {
     const url = links.get(keyOf({ file: row.change.file, side }));
@@ -548,7 +572,9 @@ export function renderTable({
     }),
   ];
   if (left.length > 0 || needed > UPLOAD_LIMIT) {
-    out.push('', leftSentence(left.length, unlisted.length, needed, runUrl));
+    out.push('', leftSentence(left.length, unlisted.length, needed, runUrl, page));
+  } else if (page) {
+    out.push('', PAGE_MARK);
   }
   if (omitted > 0) {
     out.push('', `${omitted} more screen${omitted === 1 ? '' : 's'} changed, not shown.`);

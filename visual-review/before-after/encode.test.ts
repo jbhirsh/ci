@@ -1,0 +1,18 @@
+import { PNG } from 'pngjs';
+import { describe, expect, it } from 'vitest';
+import { webp } from './encode.ts';
+
+describe('webp', () => {
+  it('turns pixels into a WebP data URI', async () => {
+    const encode = await webp();
+    const src = await encode({ width: 4, height: 4, data: Buffer.alloc(64, 200) });
+    expect(src.startsWith('data:image/webp;base64,')).toBe(true);
+    expect(Buffer.from(src.split(',')[1], 'base64').subarray(8, 12).toString()).toBe('WEBP');
+  });
+
+  it('keeps a picture too tall for WebP as a PNG', async () => {
+    const encode = await webp();
+    const src = await encode(new PNG({ width: 1, height: 16384 }));
+    expect(src.startsWith('data:image/png;base64,')).toBe(true);
+  });
+});

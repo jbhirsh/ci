@@ -20,10 +20,11 @@ import { ghApi } from '../lib/comment.ts';
 import { PIXELS } from '../lib/pixels.ts';
 import { enable } from '../dependabot-merge/enable.ts';
 import { downloadShots } from './find.ts';
+import { addPage } from './before-after/publish.ts';
 import { review } from './review.ts';
 import { settings } from './settings.ts';
 import { CONTEXT, MAX_DESCRIPTION } from './status.ts';
-import type { Io, Target } from './review.ts';
+import type { Io, PageRequest, Target } from './review.ts';
 import type { Api } from '../lib/comment.ts';
 import { isMain } from '../lib/entry.ts';
 
@@ -78,6 +79,7 @@ export function gitHubIo({
   api,
   handoffDir,
   handedOff,
+  page,
 }: {
   env: Record<string, string | undefined>;
   repo: string;
@@ -86,8 +88,10 @@ export function gitHubIo({
   api: Api;
   handoffDir: string;
   handedOff: () => void;
+  page?: Io['page'];
 }): Io {
   return {
+    ...(page ? { page } : {}),
     repo,
     main: env.DEFAULT_BRANCH || 'main',
     api,
@@ -123,7 +127,7 @@ export function gitHubIo({
  */
 export function main(
   env: Record<string, string | undefined>,
-  { gh = realGh, api = ghApi }: { gh?: Gh; api?: Api } = {},
+  { gh = realGh, api = ghApi, page }: { gh?: Gh; api?: Api; page?: Io['page'] } = {},
 ) {
   const root = appRoot();
   const s = settings(appConfig('visual-review', root));
@@ -155,6 +159,7 @@ export function main(
       handedOff: () => {
         handoff = true;
       },
+      page,
     });
     const number = review(target, { s, io });
     setOutput('handoff', String(handoff));
@@ -182,6 +187,26 @@ export function main(
   }
 }
 
+/**
+ * The review, then the page it asked for. Without the run's runtime token (a run by hand) no page
+ * can be uploaded, and the table goes up without one.
+ */
+export async function run(env: Record<string, string | undefined>, seams: Parameters<typeof main>[1] = {}) {
+  const asked: PageRequest[] = [];
+  const can = Boolean(env.ACTIONS_RUNTIME_TOKEN && env.ACTIONS_RESULTS_URL);
+  main(env, { ...seams, ...(can ? { page: (request) => asked.push(request) } : {}) });
+  for (const request of asked) {
+    await addPage({
+      request,
+      handoffDir: env.HANDOFF_DIR as string,
+      repo: env.GITHUB_REPOSITORY ?? '',
+      runId: env.GITHUB_RUN_ID ?? '',
+      attempt: env.GITHUB_RUN_ATTEMPT,
+      api: seams.api ?? ghApi,
+    });
+  }
+}
+
 if (isMain(import.meta.url)) {
-  main(process.env);
+  await run(process.env);
 }

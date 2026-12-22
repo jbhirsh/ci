@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { testPng } from '../lib/test-pixels.ts';
 import { runAsScript, stepOutputs } from '../lib/test-script.ts';
-import { gitHubIo, main, parseTarget } from './run.ts';
+import { gitHubIo, main, parseTarget, run } from './run.ts';
 import type { Api } from '../lib/comment.ts';
 import type { Handoff } from './review.ts';
 
@@ -501,5 +501,13 @@ describe('gitHubIo', () => {
   it('tells the time in whole seconds', () => {
     vi.useFakeTimers({ now: 1_700_000_000_999 });
     expect(io(() => '').now()).toBe(1_700_000_000);
+  });
+});
+
+describe('run', () => {
+  it('asks for no page without the runtime token, and runs the review as before', async () => {
+    app();
+    const { api } = failureApi();
+    await expect(run({ GITHUB_REPOSITORY: 'a/b', TARGET: PR5 }, { api })).rejects.toThrow(/BOT_PR_TOKEN is missing/);
   });
 });

@@ -76,6 +76,19 @@ runs:
       shell: bash
       run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund --prefix "$GITHUB_ACTION_PATH/../.."
 
+    # The before-and-after page is uploaded by the review's own script (before-after/publish.ts),
+    # which needs the run's upload token: a `run` step is given it only as a JavaScript action's
+    # output, set on the one step that uploads.
+    - uses: actions/github-script@v9
+      id: runtime
+      with:
+        script: |
+          for (const name of ['ACTIONS_RUNTIME_TOKEN', 'ACTIONS_RESULTS_URL']) {
+            const value = process.env[name] ?? '';
+            if (value) core.setSecret(value);
+            core.setOutput(name, value);
+          }
+
     # Each target in turn: review, then attach what it handed off. A review
     # that wrote nothing hands nothing off, and there is then nothing to
     # attach. `--attach` came in gh 2.99 for a PR and by 2.104 for an issue
@@ -85,6 +98,8 @@ runs:
       if: steps.find.outputs.any == 'true'
       shell: bash
       env:
+        ACTIONS_RUNTIME_TOKEN: ${{ steps.runtime.outputs.ACTIONS_RUNTIME_TOKEN }}
+        ACTIONS_RESULTS_URL: ${{ steps.runtime.outputs.ACTIONS_RESULTS_URL }}
         GH_TOKEN: ${{ inputs.github-token }}
         UPLOAD_TOKEN: ${{ inputs.upload-token }}
         UPLOAD_LOGIN: ${{ github.repository_owner }}

@@ -50,9 +50,10 @@ import { MergeTokenError } from '../dependabot-merge/enable.ts';
 import { parseManifest, MANIFEST } from '../visual-shots/shots.ts';
 import type { Manifest } from '../visual-shots/shots.ts';
 import { compareShots, tallShots } from './compare.ts';
-import { BOT, assetLink, parseRecord } from './record.ts';
+import { BOT, assetLink, parsePage, parseRecord } from './record.ts';
 import { CONTEXT, approvalOf, fingerprint, readMark, shownAt, status, tickedBoxes, unticked } from './status.ts';
 import {
+  PAGE_MARK,
   UPLOAD_LIMIT,
   allPictures,
   isMinor,
@@ -60,6 +61,7 @@ import {
   keyOf,
   leftOut,
   lines,
+  pageLine,
   pick,
   renderTable,
   screenOf,
@@ -100,10 +102,26 @@ export type Io = {
   uploader: string;
   /** enable.ts, for one PR */
   enable: (number: number) => string;
+  /** asks for the before-and-after page, built once the review is done; none where it can't be uploaded */
+  page?: (request: PageRequest) => void;
   pixels: Pixels;
   /** epoch seconds */
   now: () => number;
   log: (line: string) => void;
+};
+
+/** What the before-and-after page is made from (before-after/publish.ts). */
+export type PageRequest = {
+  kind: Target['kind'];
+  number: number;
+  run: number;
+  rows: Line[];
+  /** main's shots, and the PR's */
+  before: string;
+  after: string;
+  /** more pictures than the table holds, and the run that has them all */
+  over: boolean;
+  runUrl: string;
 };
 
 /** One review to do: a PR's or a mockup's screenshot run. */
@@ -500,6 +518,7 @@ function render(
     left,
     needed,
     run,
+    page,
   }: {
     rows: Line[];
     links: Map<string, string>;
@@ -511,6 +530,8 @@ function render(
     needed: number;
     /** the screenshot run, which holds every picture */
     run: number;
+    /** whether to leave room for the before-and-after page's link */
+    page: boolean;
   },
 ) {
   const screen = screenOf;
@@ -531,6 +552,7 @@ function render(
             left,
             needed,
             runUrl: `https://github.com/${io.repo}/actions/runs/${run}`,
+            page,
           });
     const droppable = shown.filter((r) => !left.includes(screen(r)));
     if (section.length + slack(section) <= MAX_CHARS - 20_000 || droppable.length <= 1) break;
@@ -713,6 +735,19 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
       rest: Omit<Handoff, 'version' | 'kind' | 'number' | 'head' | 'run'>,
       files: { name: string; bytes: Buffer }[] = [],
     ) => io.handoff({ version: 1, kind: target.kind, number, head: run.head_sha, run: target.run, ...rest }, files);
+    const request: PageRequest = {
+      kind: target.kind,
+      number,
+      run: target.run,
+      rows,
+      before: mainShots,
+      after: mine,
+      over: needed > UPLOAD_LIMIT,
+      runUrl: `https://github.com/${io.repo}/actions/runs/${target.run}`,
+    };
+    // The record's page stands until GitHub deletes it: the same result needs no new one.
+    const today = new Date(io.now() * 1000).toISOString().slice(0, 10);
+    const kept = record?.page && parsePage(record.page).until > today ? parsePage(record.page) : null;
     // The same result as the record's: the same pictures on a new head
     // ("Update branch") upload nothing. The table is rendered again from
     // the record's links, for a slot added since.
@@ -724,26 +759,31 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
       record.assets.length === pictures.length
     ) {
       const links = new Map(pictures.map((p, i) => [keyOf(p), assetLink(record.assets[i])]));
-      const { assets, ...kept } = record;
+      const { assets, ...rest } = record;
+      delete rest.page;
+      const wanted = io.page !== undefined && rows.length > 0;
+      const section = render(io, {
+        rows,
+        links,
+        base,
+        onto,
+        minor: s.minor,
+        // Sized as the upload was, its record's ids counted alike.
+        slack: () => assets.length * (SAMPLE_ID.length + 1),
+        left,
+        needed,
+        run: target.run,
+        page: wanted || kept !== null,
+      });
       hand({
         // A newer mockup run keeps the table: an older one never overwrites it.
-        record: { ...kept, run: Math.max(kept.run, target.run) },
-        // Sized as the upload was, its record's ids counted alike.
-        section: render(io, {
-          rows,
-          links,
-          base,
-          onto,
-          minor: s.minor,
-          slack: () => assets.length * (SAMPLE_ID.length + 1),
-          left,
-          needed,
-          run: target.run,
-        }),
+        record: { ...rest, run: Math.max(rest.run, target.run), ...(kept ? { page: record.page } : {}) },
+        section: kept ? section.replaceAll(PAGE_MARK, () => pageLine(io.repo, kept)) : section,
         pictures: [],
         assets,
         legacy: [],
       });
+      if (!kept && wanted) io.page?.(request);
       return;
     }
     if (result.screens === 0 && !record && legacy.length === 0) return;
@@ -768,6 +808,7 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
           left,
           needed,
           run: target.run,
+          page: io.page !== undefined && rows.length > 0,
         }),
         pictures: files.map((f) => f.name),
         assets: [],
@@ -775,6 +816,7 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
       },
       files,
     );
+    if (rows.length > 0) io.page?.(request);
   };
 
   if (target.kind === 'issue') {

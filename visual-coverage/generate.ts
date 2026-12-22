@@ -22,7 +22,7 @@ import path from 'node:path';
 import { crawl, replay } from './crawl.ts';
 import { shotName } from './keys.ts';
 import type { Offered, Page } from './crawl.ts';
-import { SIDE, SHOTS, ownPngs, pngsSince, writeLine } from './record.ts';
+import { SIDE, SHOTS, ownPngs, partsNow, pngsSince, writeLine } from './record.ts';
 
 /** One GraphQL answer the visual run's stubs gave: the operation as sent and the `data` it returned (fixture.ts reads them). */
 export interface Answer {
@@ -139,6 +139,7 @@ export async function generate<P extends Page & { url(): string }>(
         open: o.open,
         pngs: ownPngs(pngsSince(base, adapter.shots ?? SHOTS, since), name, suffix),
         generated: true,
+        ...(await partsNow(page)),
       });
     }
   }
