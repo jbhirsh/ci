@@ -39,7 +39,7 @@ jobs:
     timeout-minutes: 10
     env:
       # An app that hasn't the CI app's secrets yet falls back to BOT_PR_TOKEN alone.
-      HAS_APP: ${{ secrets.CI_APP_ID != '' && secrets.CI_APP_PRIVATE_KEY != '' && github.event.pull_request.head.repo.full_name == github.repository }}
+      HAS_APP: ${{ (vars.CI_APP_CLIENT_ID != '' || secrets.CI_APP_ID != '') && secrets.CI_APP_PRIVATE_KEY != '' && github.event.pull_request.head.repo.full_name == github.repository }}
     steps:
       # The CI app writes the description (an edit by it starts the description
       # check, as the person's does) so that BOT_PR_TOKEN's 5,000 calls an hour,
@@ -48,7 +48,10 @@ jobs:
         if: env.HAS_APP == 'true'
         uses: actions/create-github-app-token@v3
         with:
-          app-id: ${{ secrets.CI_APP_ID }}
+          # The Client ID, which replaces the App ID; an app without that variable yet still passes the
+          # App ID.
+          client-id: ${{ vars.CI_APP_CLIENT_ID }}
+          app-id: ${{ vars.CI_APP_CLIENT_ID == '' && secrets.CI_APP_ID || '' }}
           private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
           permission-pull-requests: write
           permission-issues: write
