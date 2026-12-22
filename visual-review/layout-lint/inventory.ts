@@ -4,12 +4,14 @@
 // and its steps each, for every state).
 
 import type { Step } from './capture.ts';
+import { UNSEEN } from './unseen.ts';
 
 export type Entry = { role: string; name: string };
 
 /** Run in the page: every accessible role and name, and the page's text, hidden or not. */
 export const INVENTORY = `(() => {
   const out = [];
+  const unseen = ${UNSEEN};
   const clean = (s) => (s || '').replace(/\\s+/g, ' ').trim().slice(0, 120);
   const NAMED_BY_TEXT = new Set(['button', 'link', 'option', 'heading', 'radio', 'checkbox', 'tab', 'menuitem', 'menuitemradio', 'menuitemcheckbox', 'switch', 'summary']);
   const IMPLICIT = { button: 'button', summary: 'summary', select: 'combobox', textarea: 'textbox', option: 'option', h1: 'heading', h2: 'heading', h3: 'heading', h4: 'heading', h5: 'heading', h6: 'heading' };
@@ -39,7 +41,7 @@ export const INVENTORY = `(() => {
     const role = roleOf(el);
     if (role) { const name = nameOf(el, role); if (name) out.push({ role, name }); }
     const own = clean([...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(' '));
-    if (own) out.push({ role: 'text', name: own });
+    if (own && !unseen(el)) out.push({ role: 'text', name: own });
   }
   return out;
 })()`;
