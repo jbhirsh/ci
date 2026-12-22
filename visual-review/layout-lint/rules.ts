@@ -332,6 +332,8 @@ export function centred(screen: Screen): Finding[] {
       continue;
     // something drawn over part of its box (an open menu) hides part of its ink: the visible rest is not its middle
     if (coveredBy(screen, c, !!(c.scrollsUnder || it.scrollsUnder))) continue;
+    // a list scrolled so part of the piece or its box is out of view: the picture holds only the rest of its ink
+    if (it.cutByScroll || c.cutByScroll) continue;
     const dx = it.centres?.x ? centreX(ink) - centreX(c.box) : 0;
     const dy = it.centres?.y ? centreY(ink) - centreY(c.box) : 0;
     // an icon over its label: the ink is both, and each icon's drawing moves its middle a little
@@ -370,6 +372,8 @@ export function besideWords(screen: Screen): Finding[] {
     const words = it.container ? byId.get(it.container)?.words : undefined;
     if (it.kind !== 'icon' || !it.ink || !words) continue;
     if (it.box.x < words.x + words.w && words.x < it.box.x + it.box.w) continue;
+    // scrolled partly out of its list: the picture holds only the rest of its ink
+    if (it.cutByScroll) continue;
     const dy = centreY(it.ink) - centreY(words);
     if (Math.abs(dy) <= MIXED_LIMIT) continue;
     out.push(
