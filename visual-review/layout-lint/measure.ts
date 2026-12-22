@@ -668,6 +668,8 @@ export const MEASURE = String.raw`(() => {
         items.push({
           id: it.id + 'p', label: '"' + ph + '"', kind: 'text', box: box(pr2), container: it.id, centres: { x: false, y: false },
           component: it.component, ...(it.inTop ? { inTop: true } : {}), key: 'placeholder:' + ph + '#' + n, ok: it.ok,
+          // it lies where its field lies: in an open menu, on a pinned bar or in a scrolling list, as the field does
+          ...(it.floating ? { floating: true } : {}), ...(it.pinned ? { pinned: it.pinned } : {}), ...(it.scrollsUnder ? { scrollsUnder: true } : {}), ...(it.cutByScroll ? { cutByScroll: true } : {}),
           font: { size: parseFloat(cs.fontSize), weight: Number(cs.fontWeight) || 400, family: cs.fontFamily.split(',')[0].replace(/["']/g, '').trim(), spacing: parseFloat(cs.letterSpacing) || 0 },
           style: { color: col(pcs.color), bg: col(cs.backgroundColor), border: '', radius: 0 }, drawsInk: true, nested: it.id,
         });
