@@ -35,6 +35,7 @@ import { setOutput } from '../lib/actions.ts';
 import { appConfig, appRoot } from '../lib/app.ts';
 import { ghApi } from '../lib/comment.ts';
 import { newest, pages, statusFrom } from '../lib/github.ts';
+import { isPrRun } from '../lib/pr-run.ts';
 import { pullOfRun } from '../lib/run-pr.ts';
 import { MANIFEST, parseManifest } from '../visual-shots/shots.ts';
 import { outsideOwnBlocks } from './record.ts';
@@ -50,6 +51,7 @@ export type Run = {
   event: string;
   head_sha: string;
   head_branch?: string | null;
+  display_title?: string | null;
   path?: string;
   status?: string;
 };
@@ -109,15 +111,15 @@ export function ownEdit(payload: Record<string, unknown>) {
 }
 
 /**
- * The newest finished pull_request run of the screenshot workflow on a
- * commit, or null.
+ * The newest finished run of the screenshot workflow for a PR's commit
+ * (lib/pr-run.ts), or null.
  */
 export function latestRun(api: Api, repo: string, workflow: string, sha: string) {
   const got = api(
     'GET',
-    `repos/${repo}/actions/workflows/${workflow}/runs?event=pull_request&head_sha=${sha}&status=completed&per_page=10`,
+    `repos/${repo}/actions/workflows/${workflow}/runs?head_sha=${sha}&status=completed&per_page=20`,
   ) as { workflow_runs: Run[] };
-  return newest(got.workflow_runs)?.id ?? null;
+  return newest(got.workflow_runs.filter(isPrRun))?.id ?? null;
 }
 
 /**
@@ -189,7 +191,7 @@ export function targets({
   if (name !== 'workflow_run') throw new Error(`visual-review doesn't run on ${name}`);
   const run = payload.workflow_run as Run;
   const ours = (run.path ?? '').endsWith(`/${workflow}`);
-  if (run.event === 'pull_request') {
+  if (isPrRun(run) && !(run.event === 'workflow_dispatch' && run.head_branch === main)) {
     const found = pullOfRun(run, repo, api);
     if ('why' in found) {
       log(found.why);

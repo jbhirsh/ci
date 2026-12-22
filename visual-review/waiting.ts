@@ -19,6 +19,7 @@
 //   node waiting.ts   (env: GH_TOKEN, GITHUB_REPOSITORY, GITHUB_EVENT_PATH,
 //                      DEFAULT_BRANCH)
 
+import { isPrRun } from '../lib/pr-run.ts';
 import { readFileSync } from 'node:fs';
 import { appConfig, appRoot } from '../lib/app.ts';
 import { ghApi } from '../lib/comment.ts';
@@ -30,7 +31,13 @@ import type { Api } from '../lib/comment.ts';
 import { isMain } from '../lib/entry.ts';
 
 /** A screenshot run, as far as this reads it. */
-type Run = { id: number; name?: string; status?: string };
+type Run = {
+  event?: string;
+  display_title?: string | null;
+  id: number;
+  name?: string;
+  status?: string;
+};
 
 /** The note, naming the commit and linking the job that takes its shots. */
 export function note(sha: string, job: { name: string; url: string }) {
@@ -79,11 +86,10 @@ export function waiting({
   }
   if (record.sha === sha) return 'skipped';
 
-  const found = api(
-    'GET',
-    `repos/${repo}/actions/workflows/${workflow}/runs?event=pull_request&head_sha=${sha}&per_page=10`,
-  ) as { workflow_runs?: Run[] };
-  const run = newest(found.workflow_runs ?? []);
+  const found = api('GET', `repos/${repo}/actions/workflows/${workflow}/runs?head_sha=${sha}&per_page=20`) as {
+    workflow_runs?: Run[];
+  };
+  const run = newest((found.workflow_runs ?? []).filter(isPrRun));
   if (run?.status === 'completed') {
     log(`visual-review: #${number}'s run on ${sha.slice(0, 7)} has finished: its review writes the table`);
     return 'skipped';

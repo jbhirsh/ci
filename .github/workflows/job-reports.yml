@@ -50,7 +50,8 @@ jobs:
     if: >-
       github.actor != 'dependabot[bot]' && (
       (github.event_name == 'workflow_run' &&
-      github.event.workflow_run.head_repository.full_name == github.repository) ||
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      !(github.event.workflow_run.event == 'workflow_dispatch' && startsWith(github.event.workflow_run.head_branch, 'dependabot/'))) ||
       (github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository) ||
       (github.event_name != 'workflow_run' && github.event_name != 'pull_request'))
@@ -87,6 +88,7 @@ jobs:
       github.actor != 'dependabot[bot]' && (
       (github.event_name == 'workflow_run' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
+      !(github.event.workflow_run.event == 'workflow_dispatch' && startsWith(github.event.workflow_run.head_branch, 'dependabot/')) &&
       github.event.workflow_run.head_branch != github.event.repository.default_branch) ||
       (github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository) ||

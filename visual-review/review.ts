@@ -45,6 +45,8 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { newest, pages, statusFrom } from '../lib/github.ts';
+import { isPrRun } from '../lib/pr-run.ts';
+import type { TitledRun } from '../lib/pr-run.ts';
 import { parseUpload } from '../describe/describe.ts';
 import { MergeTokenError } from '../dependabot-merge/enable.ts';
 import { parseManifest, MANIFEST } from '../visual-shots/shots.ts';
@@ -154,7 +156,7 @@ function reaches(io: Io, from: string, to: string) {
  * into a folder under `dir`: the reference for a PR stacked on that branch
  * (its base is another PR's branch), so its table shows only what the PR
  * itself changed, against the work below it. They come from the newest
- * pull_request run of the screenshot workflow on the tip. 'waiting' while
+ * run of the screenshot workflow for a PR on the tip (lib/pr-run.ts). 'waiting' while
  * that run is still going, 'missing' when it has none to read (the PR below
  * has no run on this tip, or its shots expired).
  *
@@ -171,11 +173,10 @@ export function stackedReference(
 ): { ready: string } | 'waiting' | 'missing' {
   const run = newest(
     (
-      io.api(
-        'GET',
-        `repos/${io.repo}/actions/workflows/${s.workflow}/runs?event=pull_request&head_sha=${base}&per_page=10`,
-      ) as { workflow_runs?: { id: number; status: string }[] }
-    ).workflow_runs ?? [],
+      io.api('GET', `repos/${io.repo}/actions/workflows/${s.workflow}/runs?head_sha=${base}&per_page=20`) as {
+        workflow_runs?: ({ id: number; status: string } & TitledRun)[];
+      }
+    ).workflow_runs?.filter(isPrRun) ?? [],
   );
   if (run?.status !== 'completed') return run ? 'waiting' : 'missing';
   const into = mkdtempSync(path.join(dir, 'run-'));

@@ -8,7 +8,16 @@ import { readMark } from './status.ts';
 import { testPng } from '../lib/test-pixels.ts';
 import { blocks, SECTION, uploadMarker } from '../describe/describe.ts';
 import { recordLine } from './record.ts';
-import { BOT, checkBase, earlierResult, growth, HEADS_LOOKED_AT, review, UPLOAD_FORMAT } from './review.ts';
+import {
+  BOT,
+  checkBase,
+  earlierResult,
+  growth,
+  HEADS_LOOKED_AT,
+  pictureFile,
+  review,
+  UPLOAD_FORMAT,
+} from './review.ts';
 import { settings } from './settings.ts';
 import type { Settings } from './settings.ts';
 import type { Handoff, Io } from './review.ts';
@@ -99,7 +108,7 @@ function fake(
     [`GET repos/${REPO}/compare/main...${HEAD}`]: { merge_base_commit: { sha: MB } },
     [`GET repos/${REPO}/compare/${MB}...${BASE}`]: { status: 'ahead' },
     [`GET repos/${REPO}/actions/workflows/visual.yml/runs?event=push&branch=main&head_sha=${BASE}&per_page=10`]: {
-      workflow_runs: [{ id: 2, status: 'completed' }],
+      workflow_runs: [{ id: 2, event: 'pull_request', status: 'completed' }],
     },
     [byHand(BASE)]: { workflow_runs: [] },
     [`GET repos/${REPO}/issues/5/comments?per_page=100&page=1`]: [],
@@ -547,14 +556,16 @@ describe('review', () => {
       prBody: TICKED,
       body: TICKED,
       routes: {
-        [pushed(BASE)]: { workflow_runs: [{ id: 2, status: 'in_progress' }] },
+        [pushed(BASE)]: { workflow_runs: [{ id: 2, event: 'pull_request', status: 'in_progress' }] },
       },
     });
     let reads = 0;
     const api = f.io.api;
     f.io.api = (method, route, body) => {
       if (route.includes('event=push')) {
-        return { workflow_runs: [{ id: 2, status: ++reads === 1 ? 'in_progress' : 'completed' }] };
+        return {
+          workflow_runs: [{ id: 2, event: 'pull_request', status: ++reads === 1 ? 'in_progress' : 'completed' }],
+        };
       }
       return api(method, route, body);
     };
@@ -717,7 +728,7 @@ describe('review', () => {
     const f = fake({
       routes: {
         [`GET repos/${REPO}/actions/workflows/visual.yml/runs?event=push&branch=main&head_sha=${BASE}&per_page=10`]: {
-          workflow_runs: [{ id: 2, status: 'in_progress' }],
+          workflow_runs: [{ id: 2, event: 'pull_request', status: 'in_progress' }],
         },
       },
     });
@@ -794,7 +805,7 @@ describe('review', () => {
       manifests: { 3: dispatched(null) },
       routes: {
         [pushed(BASE)]: { workflow_runs: [] },
-        [byHand(BASE)]: { workflow_runs: [{ id: 3, status: 'completed' }] },
+        [byHand(BASE)]: { workflow_runs: [{ id: 3, event: 'pull_request', status: 'completed' }] },
       },
     });
     review(PR, { s, io: f.io });
@@ -813,7 +824,7 @@ describe('review', () => {
         3: { 'shots/a.png': testPng(), 'shots/b.png': testPng() },
       },
       manifests: { 3: dispatched(null) },
-      routes: { [byHand(BASE)]: { workflow_runs: [{ id: 3, status: 'completed' }] } },
+      routes: { [byHand(BASE)]: { workflow_runs: [{ id: 3, event: 'pull_request', status: 'completed' }] } },
     });
     review(PR, { s, io: f.io });
     expect(f.posted()?.description).toMatch(/1 screen/);
@@ -826,9 +837,9 @@ describe('review', () => {
       [pushed(BASE)]: { workflow_runs: [] },
       [byHand(BASE)]: {
         workflow_runs: [
-          { id: 3, status: 'completed' },
-          { id: 5, status: 'completed' },
-          { id: 4, status: 'completed' },
+          { id: 3, event: 'pull_request', status: 'completed' },
+          { id: 5, event: 'pull_request', status: 'completed' },
+          { id: 4, event: 'pull_request', status: 'completed' },
         ],
       },
     };
@@ -849,7 +860,7 @@ describe('review', () => {
     const only = fake({
       shots,
       manifests: { 4: dispatched(9) },
-      routes: { ...routes, [byHand(BASE)]: { workflow_runs: [{ id: 4, status: 'completed' }] } },
+      routes: { ...routes, [byHand(BASE)]: { workflow_runs: [{ id: 4, event: 'pull_request', status: 'completed' }] } },
     });
     review(PR, { s, io: only.io });
     expect(only.posted()).toEqual({
@@ -899,8 +910,8 @@ describe('review', () => {
     const f = fake({
       shots: { 1: { 'shots/a.png': testPng() } },
       routes: {
-        [pushed(BASE)]: { workflow_runs: [{ id: 2, status: 'in_progress' }] },
-        [byHand(BASE)]: { workflow_runs: [{ id: 3, status: 'completed' }] },
+        [pushed(BASE)]: { workflow_runs: [{ id: 2, event: 'pull_request', status: 'in_progress' }] },
+        [byHand(BASE)]: { workflow_runs: [{ id: 3, event: 'pull_request', status: 'completed' }] },
       },
     });
     review(PR, { s, io: f.io });
@@ -915,7 +926,7 @@ describe('review', () => {
     f.io.api = (method, r, body) => {
       if (`${method} ${r}` === route) {
         reads++;
-        return { workflow_runs: [{ id: 2, status: reads === 1 ? 'in_progress' : 'completed' }] };
+        return { workflow_runs: [{ id: 2, event: 'pull_request', status: reads === 1 ? 'in_progress' : 'completed' }] };
       }
       return api(method, r, body);
     };
@@ -927,7 +938,9 @@ describe('review', () => {
 
   it('posts "waiting" once when main\'s run is still going on the second look', () => {
     const route = `GET repos/${REPO}/actions/workflows/visual.yml/runs?event=push&branch=main&head_sha=${BASE}&per_page=10`;
-    const f = fake({ routes: { [route]: { workflow_runs: [{ id: 2, status: 'in_progress' }] } } });
+    const f = fake({
+      routes: { [route]: { workflow_runs: [{ id: 2, event: 'pull_request', status: 'in_progress' }] } },
+    });
     review(PR, { s, io: f.io });
     const posts = f.calls.filter((c) => c.method === 'POST');
     expect(posts.map((c) => (c.body as { state: string }).state)).toEqual(['pending']);
@@ -953,7 +966,7 @@ describe('review', () => {
       manifests: { 3: { version: 1, sha: BASE, base: BASE, event: 'workflow_dispatch' } },
       routes: {
         [pushed(BASE)]: { workflow_runs: [] },
-        [byHand(BASE)]: { workflow_runs: [{ id: 3 }] },
+        [byHand(BASE)]: { workflow_runs: [{ id: 3, event: 'pull_request' }] },
       },
     });
     review(PR, { s, io: f.io });
@@ -1090,15 +1103,14 @@ describe('review', () => {
     const STACK = 'c'.repeat(40);
     const stacked = (
       o: Parameters<typeof fake>[0] = {},
-      below: unknown = { workflow_runs: [{ id: 2, status: 'completed' }] },
+      below: unknown = { workflow_runs: [{ id: 2, event: 'pull_request', status: 'completed' }] },
     ) =>
       fake({
         manifest: { version: 1, sha: HEAD, base: STACK, event: 'pull_request', mockupIssue: null },
         ...o,
         routes: {
           [`GET repos/${REPO}/compare/${STACK}...main`]: { status: 'diverged' },
-          [`GET repos/${REPO}/actions/workflows/visual.yml/runs?event=pull_request&head_sha=${STACK}&per_page=10`]:
-            below,
+          [`GET repos/${REPO}/actions/workflows/visual.yml/runs?head_sha=${STACK}&per_page=20`]: below,
           ...o.routes,
         },
       });
@@ -1112,11 +1124,25 @@ describe('review', () => {
       expect(f.calls.map((c) => c.route)).not.toContain(`repos/${REPO}/compare/main...${HEAD}`);
     });
 
+    it("reads no push run on the branch below's tip, however new", () => {
+      const f = stacked(
+        {},
+        {
+          workflow_runs: [
+            { id: 2, event: 'pull_request', status: 'completed' },
+            { id: 3, event: 'push', status: 'in_progress' },
+          ],
+        },
+      );
+      review(PR, { s, io: f.io });
+      expect(f.handoffs[0].handoff.section).toContain('compared with the branch below it');
+    });
+
     it("waits while the branch below's shots are still being taken", () => {
       const f = stacked(
         { body: recorded({ sha: MB, assets: ['0001aaaa-1111'] }) },
         {
-          workflow_runs: [{ id: 2, status: 'in_progress' }],
+          workflow_runs: [{ id: 2, event: 'pull_request', status: 'in_progress' }],
         },
       );
       review(PR, { s, io: f.io });
@@ -1168,7 +1194,7 @@ describe('review', () => {
         [`GET repos/${REPO}/issues/9`]: { state: 'open', body: 'Plan.' },
         [`GET repos/${REPO}/compare/${HEAD}...main`]: { status: 'identical' },
         [`GET repos/${REPO}/actions/workflows/visual.yml/runs?event=push&branch=main&head_sha=${HEAD}&per_page=10`]: {
-          workflow_runs: [{ id: 2, status: 'completed' }],
+          workflow_runs: [{ id: 2, event: 'pull_request', status: 'completed' }],
         },
         [`GET repos/${REPO}/issues/9/comments?per_page=100&page=1`]: [],
         ...routes,
@@ -1379,7 +1405,7 @@ describe('review: what it says and what it leaves alone', () => {
         [`GET repos/${REPO}/issues/9`]: { state: 'open', body: 'Plan.' },
         [`GET repos/${REPO}/compare/${HEAD}...main`]: { status: 'identical' },
         [`GET repos/${REPO}/actions/workflows/visual.yml/runs?event=push&branch=main&head_sha=${HEAD}&per_page=10`]: {
-          workflow_runs: [{ id: 2, status: 'completed' }],
+          workflow_runs: [{ id: 2, event: 'pull_request', status: 'completed' }],
         },
         [`GET repos/${REPO}/issues/9/comments?per_page=100&page=1`]: [],
       },
@@ -1495,7 +1521,7 @@ describe('review: what it says and what it leaves alone', () => {
 
   it('says why a table is missing for a run still waiting on main, and only where one was shown', () => {
     const waiting = {
-      [pushed(BASE)]: { workflow_runs: [{ id: 2, status: 'in_progress' }] },
+      [pushed(BASE)]: { workflow_runs: [{ id: 2, event: 'pull_request', status: 'in_progress' }] },
     };
     const f = fake({ body: recorded({ sha: MB, assets: ['0001aaaa-1111'] }), routes: waiting });
     review(PR, { s, io: f.io });
@@ -1545,7 +1571,7 @@ describe('review: what it says and what it leaves alone', () => {
         [byHand(HEAD)]: { workflow_runs: [] },
         [`GET repos/${REPO}/compare/${HEAD}...main`]: { status: 'identical' },
         [`GET repos/${REPO}/actions/workflows/visual.yml/runs?event=push&branch=main&head_sha=${HEAD}&per_page=10`]: {
-          workflow_runs: [{ id: 2, status: 'completed' }],
+          workflow_runs: [{ id: 2, event: 'pull_request', status: 'completed' }],
         },
       },
     });
@@ -1614,5 +1640,11 @@ describe('review: what it says and what it leaves alone', () => {
     const reused = again.handoffs[0].handoff;
     expect(reused.pictures).toEqual([]);
     expect(reused.section.length + assets.length * 37).toBeLessThanOrEqual(45_000);
+  });
+});
+
+describe('pictureFile', () => {
+  it('numbers the pictures from 01', () => {
+    expect([pictureFile(0), pictureFile(11)]).toEqual(['01.png', '12.png']);
   });
 });

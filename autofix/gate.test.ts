@@ -39,8 +39,14 @@ describe('runsFromApi', () => {
       run({ id: 2, conclusion: null }),
     ]);
   });
+  it("keeps a run's title, which names the PR of one started by hand", () => {
+    const titled = { ...run({}), display_title: 'Visual shots · PR #5' };
+    expect(runsFromApi({ workflow_runs: [titled] })).toEqual([titled]);
+    expect(runsFromApi({ workflow_runs: [{ ...run({}), display_title: 7 }] })).toStrictEqual([run({})]);
+  });
   it('fails what is not a page of runs', () => {
     expect(() => runsFromApi(null)).toThrow('page of workflow runs');
+    expect(() => runsFromApi(null)).toThrow('expected a page');
     expect(() => runsFromApi({ workflow_runs: [null] })).toThrow('must be an object');
     expect(() => runsFromApi({ workflow_runs: [{ ...run({}), status: 1 }] })).toThrow('missing a field');
   });
@@ -166,6 +172,22 @@ describe('main', () => {
     });
     expect(out).toBe('Smoke gate');
     expect(asked).toEqual(['jbhirsh/app', SHA]);
+  });
+
+  it("counts a run a PR's job started by hand among the head's runs", () => {
+    const root = testApp({ '.github/ci.json': '{}' });
+    const started = run({
+      id: 4,
+      name: 'Visual shots',
+      path: '.github/workflows/visual-shots.yml',
+      event: 'workflow_dispatch',
+      display_title: 'Visual shots · PR #5',
+      status: 'in_progress',
+      conclusion: null,
+    });
+    const plain = run({ id: 5, event: 'workflow_dispatch', path: 'other.yml', status: 'queued', conclusion: null });
+    const out = main(['pending'], env, { root, fetchRuns: () => ({ workflow_runs: [started, plain] }) });
+    expect(out).toBe('Visual shots');
   });
 
   it('answers green for the files named', () => {

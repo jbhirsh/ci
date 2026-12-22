@@ -1,0 +1,47 @@
+name: Visual shots, their one row
+description: >-
+  The last job of a screenshot run a PR's job started (visual-shots/start):
+  sets the PR's one row, the commit status `context` on the run's commit, from
+  how the other jobs ended. Give it a job of its own with `statuses: write`
+  that checks nothing out, `needs` every job it reports and runs `always()`,
+  so a failed or cancelled run never leaves a passing row.
+
+inputs:
+  merge-sha:
+    description: >-
+      The run's `merge_sha` input. The row passes only when that commit merges
+      the run's own: a push between the event and the dispatch would otherwise
+      pass the new head on the old code's screenshots. The job needs
+      `contents: read` for this.
+    required: true
+  context:
+    description: The status's name, the required check's.
+    required: true
+  results:
+    description: "`toJSON(needs.*.result)`: skipped and success pass."
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Set the status
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        CONTEXT: ${{ inputs.context }}
+        MERGE: ${{ inputs.merge-sha }}
+        RESULTS: ${{ inputs.results }}
+        REPO: ${{ github.repository }}
+        SHA: ${{ github.sha }}
+        RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        tested=$(gh api "repos/$REPO/commits/$MERGE" --jq '.parents[1].sha')
+        if [ "$tested" != "$SHA" ]; then
+          state=failure text="The branch moved while the run started: re-run the job that starts it"
+        elif jq -e 'length > 0 and all(.[]; . == "success" or . == "skipped")' <<<"$RESULTS" >/dev/null; then
+          state=success text="The screenshots were taken"
+        else
+          state=failure text="The screenshot run failed: open it to see the part, and re-run failed jobs"
+        fi
+        gh api -X POST "repos/$REPO/statuses/$SHA" \
+          -f state="$state" -f context="$CONTEXT" -f description="$text" -f target_url="$RUN" --silent

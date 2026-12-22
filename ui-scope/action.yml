@@ -13,6 +13,13 @@ description: >-
   app. It reads the PR's file list through the API with the Actions token: no
   checkout, and none of the PR's code runs. The job needs `pull-requests: read`.
 
+inputs:
+  pr:
+    description: >-
+      The PR's number, in a run its job started by hand (visual-shots/start).
+      A pull_request run needs none.
+    default: ""
+
 outputs:
   ui:
     description: '"false" when no changed file can change a screen, else "true".'
@@ -33,5 +40,5 @@ runs:
         GH_TOKEN: ${{ github.token }}
         EVENT_NAME: ${{ github.event_name }}
         REPO: ${{ github.repository }}
-        PR: ${{ github.event.pull_request.number }}
+        PR: ${{ inputs.pr || github.event.pull_request.number }}
       run: node "$GITHUB_ACTION_PATH/scope.ts"

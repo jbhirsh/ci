@@ -1,0 +1,60 @@
+name: Visual shots, started out of sight
+description: >-
+  Starts a PR's screenshot workflow as a run of its own, so its parts don't
+  show in the PR's checks list: the PR shows one row, a commit status named
+  `context`, which this sets to pending and the run sets when it ends
+  (visual-shots/status). Run it in a job of a pull_request workflow that runs
+  none of the PR's code, with `statuses: write`. The run is started with the
+  CI GitHub App's token (Actions read and write), since a run the Actions
+  token starts wakes no workflow_run listener (visual review, job reports,
+  autofix). The screenshot workflow takes `pr` and `merge_sha` as dispatch
+  inputs, and its `run-name` ends ` · PR #<number>` (lib/pr-run.ts). The
+  branch must hold that workflow: an older branch is told to rebase.
+
+inputs:
+  token:
+    description: "The CI app's installation token, with Actions read and write."
+    required: true
+  workflow:
+    description: The screenshot workflow's file name.
+    required: true
+  context:
+    description: The status's name, the required check's.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Start the screenshot run
+      shell: bash
+      env:
+        STATUS_TOKEN: ${{ github.token }}
+        DISPATCH_TOKEN: ${{ inputs.token }}
+        WORKFLOW: ${{ inputs.workflow }}
+        CONTEXT: ${{ inputs.context }}
+        REPO: ${{ github.repository }}
+        HEAD: ${{ github.event.pull_request.head.sha }}
+        # Through env, never ${{ }} in the script: a branch name can hold
+        # quotes and $.
+        BRANCH: ${{ github.event.pull_request.head.ref }}
+        PR: ${{ github.event.pull_request.number }}
+        MERGE: ${{ github.sha }}
+        PAGE: ${{ github.server_url }}/${{ github.repository }}/actions/workflows/${{ inputs.workflow }}
+      run: |
+        status() {
+          GH_TOKEN="$STATUS_TOKEN" gh api -X POST "repos/$REPO/statuses/$HEAD" \
+            -f state="$1" -f context="$CONTEXT" -f description="$2" -f target_url="$PAGE" --silent
+        }
+        # A job of an older push that gets here late would start a run that cancels the newer one.
+        current=$(GH_TOKEN="$STATUS_TOKEN" gh api "repos/$REPO/pulls/$PR" --jq .head.sha)
+        if [ "$current" != "$HEAD" ]; then
+          echo "::notice::The PR has moved on to $current: its own run takes the screenshots."
+          exit 0
+        fi
+        status pending "Taking the screenshots"
+        if ! GH_TOKEN="$DISPATCH_TOKEN" gh api -X POST "repos/$REPO/actions/workflows/$WORKFLOW/dispatches" \
+          -f ref="$BRANCH" -f "inputs[pr]=$PR" -f "inputs[merge_sha]=$MERGE"; then
+          status failure "The screenshot run didn't start: rebase on the default branch"
+          echo "::error::The screenshot run didn't start. A branch older than this workflow needs a rebase."
+          exit 1
+        fi

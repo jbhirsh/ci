@@ -135,9 +135,12 @@ runs:
         HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
         SHA: ${{ github.event.workflow_run.head_sha }}
         EVENT: ${{ github.event.workflow_run.event }}
+        TITLE: ${{ github.event.workflow_run.display_title }}
       run: |
         echo "skip=true" >> "$GITHUB_OUTPUT"
-        if [ "$EVENT" != "pull_request" ]; then
+        # A run a PR's job started by hand names the PR in its title (lib/pr-run.ts).
+        DISPATCHED=' · PR #[1-9][0-9]*$'
+        if [ "$EVENT" != "pull_request" ] && ! { [ "$EVENT" = "workflow_dispatch" ] && [[ "$TITLE" =~ $DISPATCHED ]]; }; then
           echo "The run was for a $EVENT event, not a pull request — skipping"
           exit 0
         fi

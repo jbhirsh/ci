@@ -33,6 +33,7 @@
 import { execFileSync } from 'node:child_process';
 import { appRoot } from '../lib/app.ts';
 import { autofixSettings } from './settings.ts';
+import { isPrRun } from '../lib/pr-run.ts';
 import { isMain } from '../lib/entry.ts';
 
 /** A workflow run as the REST API returns it, the fields read here. */
@@ -43,6 +44,8 @@ export type Run = {
   /** e.g. `.github/workflows/ci.yml` */
   path: string;
   event: string;
+  /** the run's title, which names the PR of one started by hand (lib/pr-run.ts) */
+  display_title?: string;
   status: string;
   conclusion: string | null;
 };
@@ -87,6 +90,7 @@ export function runsFromApi(json: unknown): Run[] {
         name: r.name,
         path: r.path,
         event: r.event,
+        ...(typeof r.display_title === 'string' && { display_title: r.display_title }),
         status: r.status,
         conclusion: conclusion as string | null,
       };
@@ -95,13 +99,13 @@ export function runsFromApi(json: unknown): Run[] {
 }
 
 /**
- * The latest `pull_request` run of each workflow, keyed by `key` (its name
+ * The latest run for a PR (lib/pr-run.ts) of each workflow, keyed by `key` (its name
  * or its file).
  */
 export function latestRuns(runs: Run[], key: (run: Run) => string): Map<string, Run> {
   const latest: Map<string, Run> = new Map();
   for (const run of runs) {
-    if (run.event !== 'pull_request') continue;
+    if (!isPrRun(run)) continue;
     const k = key(run);
     const seen = latest.get(k);
     if (!seen || run.id > seen.id) latest.set(k, run);
@@ -182,11 +186,10 @@ export function main(
 if (isMain(import.meta.url)) {
   const fetchRuns: (repo: string, sha: string) => unknown = (repo, sha) =>
     JSON.parse(
-      execFileSync(
-        'gh',
-        ['api', '--paginate', '--slurp', `repos/${repo}/actions/runs?head_sha=${sha}&event=pull_request&per_page=100`],
-        { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
-      ),
+      execFileSync('gh', ['api', '--paginate', '--slurp', `repos/${repo}/actions/runs?head_sha=${sha}&per_page=100`], {
+        encoding: 'utf8',
+        maxBuffer: 64 * 1024 * 1024,
+      }),
     );
   console.log(main(process.argv.slice(2), process.env, { root: appRoot(), fetchRuns }));
 }

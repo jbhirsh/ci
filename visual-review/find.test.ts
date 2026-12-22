@@ -15,7 +15,7 @@ const api = (routes: Record<string, unknown>) => (method: string, route: string)
   return routes[key];
 };
 const runs = (sha: string) =>
-  `GET repos/${REPO}/actions/workflows/visual.yml/runs?event=pull_request&head_sha=${sha}&status=completed&per_page=10`;
+  `GET repos/${REPO}/actions/workflows/visual.yml/runs?head_sha=${sha}&status=completed&per_page=20`;
 const pulls = `GET repos/${REPO}/commits/${HEAD}/pulls?per_page=100`;
 const event = (payload: Record<string, unknown>, routes: Record<string, unknown> = {}, name = 'workflow_run') => ({
   name,
@@ -50,11 +50,43 @@ describe('targets', () => {
     expect(got).toEqual([{ kind: 'pr', number: 5, run: 11 }]);
   });
 
+  it("reviews a run a PR's job started by hand, and no other run by hand off main", () => {
+    const routes = { [pulls]: [{ number: 5, state: 'open', head: { sha: HEAD, repo: own }, base: { ref: 'main' } }] };
+    const started = { event: 'workflow_dispatch', display_title: 'Visual shots · PR #5' };
+    expect(targets(event(wr(started), routes))).toEqual([{ kind: 'pr', number: 5, run: 11 }]);
+    expect(targets(event(wr({ event: 'workflow_dispatch', display_title: 'Visual shots' }), routes))).toEqual([]);
+  });
+
+  it("takes the newest run that is a PR's, never a push or a plain run by hand", () => {
+    const list = {
+      workflow_runs: [
+        { id: 3, event: 'workflow_dispatch', display_title: 'Visual shots · PR #5' },
+        { id: 8, event: 'push' },
+        { id: 9, event: 'workflow_dispatch', display_title: 'Visual shots' },
+      ],
+    };
+    expect(latestRun(api({ [runs(HEAD)]: list }), REPO, 'visual.yml', HEAD)).toBe(3);
+  });
+
+  it("keeps a run by hand on main as main's, whatever its title, and a PR's own run from a branch named main", () => {
+    const pr = { number: 5, state: 'open', head: { sha: HEAD, repo: own }, base: { ref: 'main' } };
+    expect(targets(event(wr({ head_branch: 'main' }), { [pulls]: [pr] }))).toEqual([
+      { kind: 'pr', number: 5, run: 11 },
+    ]);
+    const byHand = { event: 'workflow_dispatch', head_branch: 'main', display_title: 'Visual shots · PR #5' };
+    expect(targets(event(wr(byHand)))).toEqual([{ kind: 'issue', number: 9, run: 11 }]);
+  });
+
   it('reviews a PR again from its newest screenshot run when another workflow (the GIFs) finished', () => {
     const got = targets(
       event(wr({ path: '.github/workflows/pr-gif.yml' }), {
         [pulls]: [{ number: 5, state: 'open', head: { sha: HEAD, repo: own }, base: { ref: 'main' } }],
-        [runs(HEAD)]: { workflow_runs: [{ id: 3 }, { id: 9 }] },
+        [runs(HEAD)]: {
+          workflow_runs: [
+            { id: 3, event: 'pull_request' },
+            { id: 9, event: 'pull_request' },
+          ],
+        },
       }),
     );
     expect(got).toEqual([{ kind: 'pr', number: 5, run: 9 }]);
@@ -70,7 +102,7 @@ describe('targets', () => {
         targets(
           event(wr({ path }), {
             [pulls]: [{ number: 5, state: 'open', head: { sha: HEAD, repo: own }, base: { ref: 'main' } }],
-            [runs(HEAD)]: { workflow_runs: [{ id: 9 }] },
+            [runs(HEAD)]: { workflow_runs: [{ id: 9, event: 'pull_request' }] },
           }),
         ),
         path,
@@ -114,7 +146,7 @@ describe('targets', () => {
             base: { ref: 'main' },
           },
         },
-        { [runs(HEAD)]: { workflow_runs: [{ id: 4 }] } },
+        { [runs(HEAD)]: { workflow_runs: [{ id: 4, event: 'pull_request' }] } },
         'pull_request_target',
       ),
     );
@@ -179,9 +211,9 @@ describe('targets', () => {
             creator: { login: 'someone' },
           },
         ],
-        [runs(HEAD)]: { workflow_runs: [{ id: 21 }] },
+        [runs(HEAD)]: { workflow_runs: [{ id: 21, event: 'pull_request' }] },
         [`GET repos/${REPO}/actions/workflows/visual.yml/runs?event=workflow_dispatch&head_sha=${MAIN}&status=completed&per_page=20`]:
-          { workflow_runs: [{ id: 30 }] },
+          { workflow_runs: [{ id: 30, event: 'pull_request' }] },
       }),
     );
     expect(got).toEqual([
@@ -198,9 +230,14 @@ describe('targets', () => {
     [`GET repos/${REPO}/commits/${HEAD}/statuses?per_page=100&page=1`]: [
       { id: 1, context: 'Visual changes', ...st, creator: { login: 'github-actions[bot]' } },
     ],
-    [runs(HEAD)]: { workflow_runs: [{ id: 21 }] },
+    [runs(HEAD)]: { workflow_runs: [{ id: 21, event: 'pull_request' }] },
     [`GET repos/${REPO}/actions/workflows/visual.yml/runs?event=workflow_dispatch&head_sha=${MAIN}&status=completed&per_page=20`]:
-      { workflow_runs: [{ id: 12 }, { id: 30 }] },
+      {
+        workflow_runs: [
+          { id: 12, event: 'pull_request' },
+          { id: 30, event: 'pull_request' },
+        ],
+      },
   });
   const failed = {
     state: 'failure',
@@ -309,7 +346,7 @@ describe('ownEdit', () => {
 
   it("makes targets review nothing for the upload, and the PR for an author's edit", () => {
     const pr = { number: 5, state: 'open', head: { sha: HEAD, repo: own }, base: { ref: 'main' } };
-    const routes = { [runs(HEAD)]: { workflow_runs: [{ id: 4 }] } };
+    const routes = { [runs(HEAD)]: { workflow_runs: [{ id: 4, event: 'pull_request' }] } };
     const upload = {
       ...edit(before, before.replace('old table', 'new')),
       pull_request: { ...pr, body: before.replace('old table', 'new') },
@@ -321,7 +358,7 @@ describe('ownEdit', () => {
 
   it('treats a pull_request event as the pull_request_target one it replaced (ci#230)', () => {
     const pr = { number: 5, state: 'open', head: { sha: HEAD, repo: own }, base: { ref: 'main' } };
-    const routes = { [runs(HEAD)]: { workflow_runs: [{ id: 4 }] } };
+    const routes = { [runs(HEAD)]: { workflow_runs: [{ id: 4, event: 'pull_request' }] } };
     const theirs = { ...edit(before, 'x'), pull_request: { ...pr, body: 'x' } };
     expect(targets(event(theirs, routes, 'pull_request'))).toEqual([{ kind: 'pr', number: 5, run: 4 }]);
   });
