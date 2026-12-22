@@ -1,0 +1,37 @@
+name: Visual shots, one part
+description: >-
+  For a screenshot job split across machines (a matrix running
+  `playwright test --shard=<part>/<parts>`), so a pull request waits for the
+  slowest part and not for all the shots in turn. The part's last step: it
+  uploads its shots and coverage sidecars as
+  `visual-shots-part-<part>`, for visual-shots/join to put together in the job
+  that follows. It needs no token.
+
+inputs:
+  part:
+    description: This part's number, from 1 (the matrix's).
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        package-manager-cache: false
+
+    - name: Collect this part's shots
+      shell: bash
+      env:
+        PART: ${{ inputs.part }}
+        OUT: ${{ runner.temp }}/visual-shots-part
+      run: node "$GITHUB_ACTION_PATH/../shots.ts" part "$OUT" "$PART"
+
+    # overwrite: a re-run of this part replaces its first attempt's.
+    - uses: actions/upload-artifact@v7
+      with:
+        name: visual-shots-part-${{ inputs.part }}
+        path: ${{ runner.temp }}/visual-shots-part
+        if-no-files-found: error
+        overwrite: true
+        retention-days: 7

@@ -1,0 +1,34 @@
+name: Visual shots, joined
+description: >-
+  The job after a split screenshot job's parts (visual-shots/part), and the
+  one that carries the required check's name: it copies every part's shots and
+  coverage sidecars into the app's checkout, where visual-coverage and
+  visual-shots then run as they would after an unsplit run. It fails unless
+  every part uploaded. Run it after a checkout, and fail the job first if any
+  part's job failed: an uploaded part may hold a failed run's shots.
+
+inputs:
+  parts:
+    description: How many parts the matrix ran.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        package-manager-cache: false
+
+    - uses: actions/download-artifact@v8
+      with:
+        pattern: visual-shots-part-*
+        path: ${{ runner.temp }}/visual-shots-parts
+        merge-multiple: true
+
+    - name: Join the parts
+      shell: bash
+      env:
+        PARTS: ${{ inputs.parts }}
+        FROM: ${{ runner.temp }}/visual-shots-parts
+      run: node "$GITHUB_ACTION_PATH/../shots.ts" join "$FROM" "$PARTS"

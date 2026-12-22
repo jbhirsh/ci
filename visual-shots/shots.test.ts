@@ -252,4 +252,77 @@ describe('main', () => {
     expect(() => main(['collect'], {}, r)).toThrow(/usage/);
     expect(existsSync(path.join(r, MANIFEST))).toBe(false);
   });
+
+  /** One machine's checkout after its share of the run, collected as part `n`. */
+  const partOf = (n: number, out: string, env: Record<string, string> = {}) => {
+    const { root } = app({
+      [`shots/a-snapshots/${n}.png`]: `png ${n}`,
+      'visual-shots/coverage/offered-0.json': `{"part":${n}}`,
+      'visual-shots/coverage/shots-0.jsonl': `{"part":${n}}\n`,
+    });
+    return main(['part', out, String(n)], env, root);
+  };
+  const tempDir = () => mkdtempSync(path.join(tmpdir(), 'parts-'));
+
+  it('joins split parts into one run, none overwriting another', () => {
+    const from = tempDir();
+    expect(partOf(1, from)).toBe('1 shot(s) in part 1');
+    partOf(2, from);
+    // What a part's own code added beside its shots stays out of the checkout.
+    mkdirSync(path.join(from, '.github'), { recursive: true });
+    writeFileSync(path.join(from, '.github/ci.json'), '{}');
+    const { root } = app({});
+    expect(main(['join', from, '2'], {}, root)).toBe('2 shot(s) from 2 part(s)');
+    const read = (file: string) => readFileSync(path.join(root, file), 'utf8');
+    for (const n of [1, 2]) {
+      expect(read(`shots/a-snapshots/${n}.png`)).toBe(`png ${n}`);
+      expect(read(`visual-shots/coverage/offered-0-p${n}.json`)).toBe(`{"part":${n}}`);
+      expect(read(`visual-shots/coverage/shots-0-p${n}.jsonl`)).toBe(`{"part":${n}}\n`);
+    }
+    expect(read('.github/ci.json')).toContain('visual-review');
+  });
+
+  it('refuses to join with a part missing', () => {
+    const from = tempDir();
+    partOf(1, from);
+    const { root } = app({});
+    expect(() => main(['join', from, '2'], {}, root)).toThrow(/part 2 of 2 uploaded no shots/);
+    expect(existsSync(path.join(root, 'shots/a-snapshots/1.png'))).toBe(false);
+  });
+
+  it("carries a mockup's issue from its parts to the join's job", () => {
+    const from = tempDir();
+    partOf(1, from, { VISUAL_SHOTS_MOCKUP: '3' });
+    partOf(2, from, { VISUAL_SHOTS_MOCKUP: '3' });
+    const { root } = app({});
+    const envFile = path.join(tempDir(), 'github-env');
+    writeFileSync(envFile, '');
+    main(['join', from, '2'], { GITHUB_ENV: envFile }, root);
+    expect(readFileSync(envFile, 'utf8')).toBe('VISUAL_SHOTS_MOCKUP=3\n');
+    partOf(2, from, { VISUAL_SHOTS_MOCKUP: '4' });
+    expect(() => main(['join', from, '2'], {}, root)).toThrow('the parts name different mockup issues: 3, 4');
+  });
+
+  it('leaves the job no issue for parts that applied no mockup', () => {
+    const from = tempDir();
+    partOf(1, from);
+    // A part that says nothing of a mockup is no mockup's.
+    writeFileSync(path.join(from, 'visual-shots-parts/2.json'), '{}');
+    const { root } = app({});
+    const envFile = path.join(tempDir(), 'github-env');
+    writeFileSync(envFile, '');
+    main(['join', from, '2'], { GITHUB_ENV: envFile }, root);
+    expect(readFileSync(envFile, 'utf8')).toBe('');
+  });
+
+  it('needs a folder, and numbers parts from 1 to 99', () => {
+    const { root } = app({});
+    expect(() => main(['part'], {}, root)).toThrow('usage: shots.ts part <out dir> <n>');
+    expect(() => main(['join'], {}, root)).toThrow('usage: shots.ts join <parts dir> <count>');
+    for (const bad of ['0', 'x', 'x1', '1a', '100']) {
+      expect(() => main(['part', tempDir(), bad], {}, root)).toThrow(`a part is numbered from 1 to 99, not '${bad}'`);
+    }
+    expect(() => main(['part', tempDir()], {}, root)).toThrow("not ''");
+    expect(main(['part', tempDir(), '99'], {}, root)).toBe('0 shot(s) in part 99');
+  });
 });
