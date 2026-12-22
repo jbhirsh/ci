@@ -109,15 +109,13 @@ describe('the summary', () => {
     return renderTable({ rows, links: new Map(), base: BASE, repo: REPO, minor: 0.001, omitted });
   };
 
-  it('says every change is minor and how small the most is', () => {
+  it('says every change is minor, with no line about how large', () => {
     const md = rend([small]);
     expect(md).toContain('1 screen changed, all minor edge differences');
-    expect(md).toContain('The most is 0.04%, about 129 pixels of a 402×800 screen.');
-    expect(md).toContain('Largest first. The outline shows where on the screen.');
+    expect(md).not.toContain('pixels of a');
   });
 
-  it('has no such line when nothing is minor, and counts the screens left out', () => {
-    expect(rend(changes)).not.toContain('The most is');
+  it('counts the screens left out', () => {
     const md = rend(changes, 2);
     expect(md).toContain('5 screens changed');
     expect(md).toContain('2 more screens changed, not shown.');
@@ -732,7 +730,6 @@ describe('renderTable, over the limit', () => {
       needed: 51,
     });
     expect(text).toContain('2 screens changed, all minor edge differences');
-    expect(text).toContain('The most is 0.08%');
     expect(text).toContain('<!-- describe-part:fold:open -->');
   });
 });
@@ -769,8 +766,6 @@ describe('a result that fits, in each app', () => {
     expect(render(result(APPS.BoardGames))).toMatchInlineSnapshot(`
       "<!-- describe-part:head -->
       Visual changes: 5 screens changed (1 new, 3 modified, 1 removed) · compared with main at [\`0123456\`](https://github.com/jbhirsh/app/commit/0123456789abcdef0123456789abcdef01234567)
-
-      The most is 0.04%, about 129 pixels of a 402×800 screen. Largest first. The outline shows where on the screen.
 
       <!-- describe-part:big:about -->
       <b>about</b> · resized
@@ -815,8 +810,6 @@ describe('a result that fits, in each app', () => {
     expect(render(result(APPS.sift))).toMatchInlineSnapshot(`
       "<!-- describe-part:head -->
       Visual changes: 5 screens changed (1 new, 3 modified, 1 removed) · compared with main at [\`0123456\`](https://github.com/jbhirsh/app/commit/0123456789abcdef0123456789abcdef01234567)
-
-      The most is 0.04%, about 129 pixels of a 402×800 screen. Largest first. The outline shows where on the screen.
 
       <!-- describe-part:big:about -->
       <b>about</b> · resized
@@ -868,8 +861,6 @@ describe('a result that fits, in each app', () => {
     expect(render(result(APPS.fog))).toMatchInlineSnapshot(`
       "<!-- describe-part:head -->
       Visual changes: 5 screens changed (1 new, 3 modified, 1 removed) · compared with main at [\`0123456\`](https://github.com/jbhirsh/app/commit/0123456789abcdef0123456789abcdef01234567)
-
-      The most is 0.04%, about 129 pixels of a 402×800 screen. Largest first. The outline shows where on the screen.
 
       <!-- describe-part:big:about -->
       <b>about</b> · resized
