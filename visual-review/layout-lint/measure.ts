@@ -453,7 +453,7 @@ export const MEASURE = String.raw`(() => {
         scrolls: (() => { for (let p = el.parentElement; p; p = p.parentElement) { const o = getComputedStyle(p).overflowX; if ((o === 'auto' || o === 'scroll') && p.scrollWidth > p.clientWidth) return true; } return false; })(),
       };
       // inside a list that scrolls up and down (a sheet's body), which runs under the bars laid at its ends
-      for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const o = getComputedStyle(p).overflowY; if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight + 1) { it.scrollsUnder = true; break; } }
+      for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const o = getComputedStyle(p).overflowY; if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight + 1) { it.scrollsUnder = true; const pr = p.getBoundingClientRect(); if (r.top < pr.top - 0.5 || r.bottom > pr.bottom + 0.5) it.cutByScroll = true; break; } }
       if (kind === 'text' || own) it.font = { size: parseFloat(cs.fontSize), weight: Number(cs.fontWeight) || 400, family: cs.fontFamily.split(',')[0].replace(/["']/g, '').trim(), spacing: parseFloat(cs.letterSpacing) || 0 };
       if (kind === 'text' && el.closest('h1,h2,h3,h4,h5,h6,[role=heading]')) it.heading = true;
       if (el.closest('[role=alert],[role=alertdialog]')) it.alert = true;

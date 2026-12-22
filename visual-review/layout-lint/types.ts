@@ -163,6 +163,8 @@ export type Item = {
   scrolls?: boolean;
   /** inside a list that scrolls up and down, so it runs under a bar laid over the list's end */
   scrollsUnder?: boolean;
+  /** inside a list that scrolls up and down, with part of its box scrolled out of the list's view (under a bar, or past an edge): its ink in the picture is only the part that shows */
+  cutByScroll?: boolean;
   ok?: Ok[];
 };
 

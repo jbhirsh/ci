@@ -1,0 +1,62 @@
+// A piece the picture holds only in part (scrolled out of its list, cut by the screen's edge) is not judged
+// on the ink it shows, and an icon that shares a wrapper with the words on one side only is part of that label.
+
+import { describe, expect, it } from 'vitest';
+import { besideWords, centred } from './rules.ts';
+import type { Item, Screen } from './types.ts';
+
+const item = (id: string, over: Partial<Item> = {}): Item => ({
+  id,
+  label: id,
+  kind: 'box',
+  box: { x: 0, y: 0, w: 100, h: 40 },
+  ...over,
+});
+const screen = (items: Item[], width = 402): Screen => ({ width, height: 800, items });
+const titles = (fs: { title: string }[]) => fs.map((f) => f.title);
+
+describe('centred: a piece scrolled partly out of its list', () => {
+  it('is not judged when part of it is out of view in its list, and still is when it is all in view', () => {
+    const list = item('list', { box: { x: 0, y: 100, w: 402, h: 400 } });
+    const row = item('row', {
+      kind: 'text',
+      container: 'list',
+      scrollsUnder: true,
+      centres: { x: true, y: true },
+      box: { x: 0, y: 80, w: 402, h: 70 },
+      ink: { x: 100, y: 120, w: 40, h: 20 },
+    });
+    expect(titles(centred(screen([list, { ...row, cutByScroll: true }])))).toEqual([]);
+    const inView = { ...row, box: { x: 0, y: 120, w: 402, h: 70 }, ink: { x: 100, y: 125, w: 40, h: 20 } };
+    expect(titles(centred(screen([list, inView])))).toHaveLength(1);
+    expect(titles(centred(screen([list, { ...inView, cutByScroll: true }])))).toEqual([]);
+  });
+});
+
+describe('besideWords: an icon scrolled partly out of its list', () => {
+  const words = { x: 40, y: 100, w: 80, h: 10 };
+  const pill = (): Item =>
+    item('p', {
+      label: '"Regenerate"',
+      key: 'p',
+      kind: 'control',
+      box: { x: 10, y: 90, w: 120, h: 32 },
+      mixed: true,
+      words,
+    });
+  const icon = (dy: number, over: Partial<Item> = {}): Item =>
+    item('i', {
+      label: 'the icon',
+      key: 'i',
+      kind: 'icon',
+      container: 'p',
+      box: { x: 20, y: 97, w: 16, h: 16 },
+      ink: { x: 22, y: 100 + dy, w: 10, h: 10 },
+      ...over,
+    });
+
+  it('is not judged on the ink the picture holds only in part', () => {
+    expect(besideWords(screen([pill(), icon(3, { cutByScroll: true })]))).toEqual([]);
+    expect(besideWords(screen([pill(), icon(3)]))).toHaveLength(1);
+  });
+});
