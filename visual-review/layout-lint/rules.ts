@@ -886,6 +886,9 @@ export function betweenNeighbours(screen: Screen): Finding[] {
     if (screen.items.some((o) => o.kind === 'text' && within(it.box, o.box))) continue;
     const { left, right } = beside(screen, it, 48);
     if (!left || !right || left.kind === 'control' || right.kind === 'control') continue;
+    // the icon belongs to the words on one side (they share a wrapper the other neighbour is outside of): its gap to them is the label's own, not the row's
+    const lb = it.labelBox;
+    if (lb && within(right.box, lb) !== within(left.box, lb)) continue;
     // only what shares the icon's own row: an icon beside its label is not "between" the next tile's
     if (left.container !== it.container || right.container !== it.container) continue;
     const l = it.box.x - (left.box.x + left.box.w);
