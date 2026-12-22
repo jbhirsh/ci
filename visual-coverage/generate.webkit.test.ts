@@ -122,6 +122,7 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
     expect(new Set(before)).toEqual(new Set(['prepare:dark', 'ready']));
     const written = JSON.parse(readFileSync(path.join(base, 'visual-shots/coverage/offered-3.json'), 'utf8'));
     expect(written.failed).toEqual({ '/about': 'boom' });
+    expect(written.project).toBe(SUF);
   });
 
   it('waits for the page to be ready before it replays a click', async () => {

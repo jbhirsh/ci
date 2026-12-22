@@ -50,8 +50,11 @@ export interface Shot {
 }
 
 export interface Facts {
-  /** the keys the crawl found, each with how it was reached */
-  offered: { key: string; via: string }[];
+  /**
+   * the keys the crawl found, each with how it was reached and the projects that found it (`on`, as the
+   * suffix after a shot's name, `-<project>-<platform>.png`; none from a generate.ts that wrote none)
+   */
+  offered: { key: string; via: string; on?: string[] }[];
   /** the sidecar, as read from the artifact (untrusted) */
   sidecar: unknown;
   /** the picture files found on disk, relative to the shots folder */
@@ -160,10 +163,15 @@ export function compare(facts: Facts): Report {
     } else real.push({ ...s, key: keyOfShot(s) });
   }
   const shown = new Set(real.map((s) => s.key));
+  // A shot is its project's by its file's suffix, the longest that fits, as one project's name can end another's.
+  const projects = [...new Set(facts.offered.flatMap((o) => o.on ?? []))].sort((a, b) => b.length - a.length);
+  const shownOn = new Set(real.map((s) => `${projects.find((p) => s.png.endsWith(p))} ${s.key}`));
   const excepted = new Map(exc.entries.map((e) => [e.key, e.reason]));
 
-  for (const { key, via } of facts.offered) {
-    if (shown.has(key)) {
+  for (const { key, via, on = [] } of facts.offered) {
+    // Each project that found it shoots it: one project's shot can't stand in for another's that failed.
+    const missing = on.filter((p) => !shownOn.has(`${p} ${key}`));
+    if (shown.has(key) && missing.length === 0) {
       if (excepted.has(key)) {
         findings.push({
           kind: 'stale-exception',
@@ -175,7 +183,8 @@ export function compare(facts: Facts): Report {
     }
     const reason = excepted.get(key);
     if (reason === undefined) {
-      findings.push({ kind: 'unshot', key, message: `${key} (reached by ${via}) has no shot` });
+      const where = missing.map((p) => ` in ${p.slice(1, -'.png'.length)}`).join(' and');
+      findings.push({ kind: 'unshot', key, message: `${key} (reached by ${via}) has no shot${where}` });
     } else if (reason === '') {
       findings.push({
         kind: 'no-reason',

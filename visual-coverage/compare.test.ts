@@ -21,6 +21,41 @@ const facts = (o: Partial<Facts> = {}): Facts => ({
 });
 const kinds = (f: Facts) => compare(f).findings.map((x) => x.kind);
 
+describe('compare, each project that found a key', () => {
+  const PHONE = '-mobile-web-linux.png';
+  // The desktop project's name ends the phone's, so a phone picture ends with both.
+  const DESKTOP = '-web-linux.png';
+  const on = (projects: string[], ...pngs: string[]) =>
+    facts({
+      offered: [{ key: '/a', via: 'a link', on: projects }],
+      sidecar: { shots: pngs.map((png) => shot({ png })) },
+      pngs: new Set(pngs),
+    });
+
+  it('passes when each has its own shot', () => {
+    expect(compare(on([DESKTOP, PHONE], `n${DESKTOP}`, `n${PHONE}`)).findings).toEqual([]);
+  });
+
+  it('fails a project with no shot though another has one, and names it', () => {
+    expect(compare(on([DESKTOP, PHONE], `n${PHONE}`)).findings).toEqual([
+      { kind: 'unshot', key: '/a', message: '/a (reached by a link) has no shot in web-linux' },
+    ]);
+    expect(compare(on([DESKTOP, PHONE], `n${DESKTOP}`)).findings[0].message).toContain('in mobile-web-linux');
+    expect(compare(on([DESKTOP, PHONE])).findings[0].message).toContain('in web-linux and in mobile-web-linux');
+  });
+
+  it('asks nothing of a project that did not find the key', () => {
+    expect(compare(on([DESKTOP], `n${DESKTOP}`)).findings).toEqual([]);
+  });
+
+  it('keeps an exception in force while one project has no shot', () => {
+    const f = on([DESKTOP, PHONE], `n${DESKTOP}`);
+    f.exceptions = { exceptions: { '/a': 'no phone picture' } };
+    f.attempts = new Map([['/a', 'boom']]);
+    expect(compare(f).findings).toEqual([]);
+  });
+});
+
 describe('compare', () => {
   it('passes when every offered key has a shot with its picture', () => {
     expect(compare(facts())).toMatchObject({
