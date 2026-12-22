@@ -149,8 +149,15 @@ describe.skipIf(!hasBrowser)('liveStress, in a real browser', () => {
     const p = await open(
       `<div style="height:3000px"><p style="width:300px">${'Words that grow larger and move what is below them. '.repeat(30)}</p><p id="tip">Open</p></div><script>addEventListener('scroll', () => { document.getElementById('tip').textContent = 'Closed'; });</script>`,
     );
-    await p.evaluate(() => window.scrollTo(0, 400));
-    // the page's own listener has seen the test's scroll; a fresh start
+    // a scroll is told at the next frame: wait for it, so the page's own listener (added first) has
+    // seen the test's scroll before the fresh start below
+    await p.evaluate(
+      () =>
+        new Promise((seen) => {
+          addEventListener('scroll', seen, { once: true });
+          window.scrollTo(0, 400);
+        }),
+    );
     await p.evaluate(() => (document.getElementById('tip')!.textContent = 'Open'));
     await liveStress(p);
     expect(await p.evaluate(() => [window.scrollY, document.getElementById('tip')!.textContent])).toEqual([
