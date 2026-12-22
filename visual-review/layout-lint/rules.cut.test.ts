@@ -2,7 +2,7 @@
 // on the ink it shows, and an icon that shares a wrapper with the words on one side only is part of that label.
 
 import { describe, expect, it } from 'vitest';
-import { aligned, besideWords, centred } from './rules.ts';
+import { aligned, besideWords, betweenNeighbours, centred } from './rules.ts';
 import type { Item, Screen } from './types.ts';
 
 const item = (id: string, over: Partial<Item> = {}): Item => ({
@@ -74,5 +74,26 @@ describe('besideWords: an icon scrolled partly out of its list', () => {
   it('is not judged on the ink the picture holds only in part', () => {
     expect(besideWords(screen([pill(), icon(3, { cutByScroll: true })]))).toEqual([]);
     expect(besideWords(screen([pill(), icon(3)]))).toHaveLength(1);
+  });
+});
+
+describe('betweenNeighbours: an icon and the words it shares a wrapper with', () => {
+  const it1 = (id: string, x: number, w: number, over: Partial<Item> = {}): Item => ({
+    id,
+    label: id,
+    kind: 'icon',
+    box: { x, y: 10, w, h: 20 },
+    ...over,
+  });
+
+  it('leaves an icon alone whose wrapper holds the neighbour on one side only', () => {
+    const l = it1('Left', 0, 40, { kind: 'text' });
+    const r = it1('Right', 80, 40, { kind: 'text' });
+    const dot = it1('Dot', 60, 20);
+    expect(betweenNeighbours(screen([l, dot, r]))).toHaveLength(1);
+    const wrapper = { x: 58, y: 10, w: 70, h: 20 };
+    expect(betweenNeighbours(screen([l, { ...dot, labelBox: wrapper }, r]))).toEqual([]);
+    // a wrapper that holds both neighbours says nothing about which the icon belongs to
+    expect(betweenNeighbours(screen([l, { ...dot, labelBox: { x: 0, y: 10, w: 140, h: 20 } }, r]))).toHaveLength(1);
   });
 });
