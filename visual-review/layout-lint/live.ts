@@ -16,10 +16,7 @@ export type LivePage = {
   evaluate: <T>(script: string) => Promise<T>;
   viewportSize: () => { width: number; height: number } | null;
   setViewportSize: (size: { width: number; height: number }) => Promise<void>;
-  screenshot: (o: {
-    fullPage: boolean;
-    clip: { x: number; y: number; width: number; height: number };
-  }) => Promise<Buffer>;
+  screenshot: (o: { clip: { x: number; y: number; width: number; height: number } }) => Promise<Buffer>;
 };
 
 /**
@@ -127,7 +124,6 @@ export async function measureLive(page: LivePage): Promise<Screen> {
   const scrolled = await page.evaluate<number>('window.scrollY');
   fromViewportTop(screen, scrolled);
   const png = await page.screenshot({
-    fullPage: false,
     clip: { x: 0, y: 0, width: screen.width, height: screen.height },
   });
   const scale = await page.evaluate<number>('devicePixelRatio');
