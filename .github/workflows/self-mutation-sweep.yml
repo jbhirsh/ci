@@ -1,65 +1,32 @@
-# This repo's own monthly mutation sweep (ci#157), as each app has one: the
-# reusable mutation-sweep.yml (its header says what the sweep does), called
-# on this repo's scripts with the settings in `.github/ci.json`'s `mutation`
-# key. The sweep tests static mutants (`sweep.ignoreStatic: false`), which PR
-# runs skip, so it runs in 16 shards. On the 2nd at 06:00 UTC, a day after
-# the apps' sweeps, so it never queues behind theirs; by hand as well.
-# No required check depends on its jobs' names.
-#
-# A failed sweep goes to Claude (ci#289): `autofix: true` makes the sweep
-# write a report instead of its issue, and the `autofix` job hands it to
-# scheduled-autofix.yml, whose draft PR is proved by mutation/recheck.ts in a
-# job Claude never ran in (mutation/autofix.md is the task). `retry: true`
-# first runs again, once, shards that lost their runners
-# (mutation-sweep-retry.yml).
+# Throwaway test, never merged: does a run a job started with the Actions token
+# wake a workflow_run listener when it finishes? Uses the name main already
+# knows (Mutation sweep), whose listener (Mutation sweep retry) skips a success.
 name: Mutation sweep
 
 on:
-  schedule:
-    - cron: "0 6 2 * *"
+  push:
+    branches: ["claude/project-thread-p95psj-wake-spike"]
   workflow_dispatch:
 
 permissions:
-  contents: read
+  actions: write
 
 jobs:
-  sweep:
-    name: Mutation sweep
-    permissions:
-      contents: read
-      issues: write
-    uses: ./.github/workflows/mutation-sweep.yml
-    with:
-      autofix: true
-      retry: true
+  starter:
+    name: Spike starter
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: gh api -X POST "repos/$REPO/actions/workflows/self-mutation-sweep.yml/dispatches" -f ref="$GITHUB_REF_NAME"
 
-  autofix:
-    needs: sweep
-    if: ${{ !cancelled() && needs.sweep.outputs.failed == 'true' }}
-    uses: ./.github/workflows/scheduled-autofix.yml
-    permissions:
-      contents: read
-      issues: write
-      pull-requests: write
-      id-token: write
-    secrets:
-      bot_pr_token: ${{ secrets.BOT_PR_TOKEN }}
-    with:
-      name: mutation-sweep
-      label: mutation-sweep
-      title: Mutation sweep failed
-      task_from: ci
-      task: mutation/autofix.md
-      report_artifact: ${{ needs.sweep.outputs.report }}
-      report_file: sweep-report.md
-      allowed: ${{ needs.sweep.outputs.allowed }}
-      refused: |
-        .github/**
-        package.json
-        package-lock.json
-      refused_lines: ${{ needs.sweep.outputs.refused-lines }}
-      recheck: node "$CI_DIR/mutation/recheck.ts"
-      recheck_data: ${{ needs.sweep.outputs.recheck-data }}
-      recheck_setup: mutation
-      # The sweep's own shard limit (`.github/ci.json`, mutation.sweep).
-      recheck_minutes: 180
+  part:
+    name: Spike part
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo ok
