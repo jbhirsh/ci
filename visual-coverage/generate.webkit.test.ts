@@ -124,6 +124,31 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
     expect(written.failed).toEqual({ '/about': 'boom' });
   });
 
+  it('waits for the page to be ready before it replays a click', async () => {
+    // The control is disabled until the app's own ready enables it, as an app's is while it loads.
+    PAGES = {
+      '/': `<button id="add" disabled aria-haspopup="dialog" onclick="const d=document.createElement('div');d.setAttribute('role','dialog');d.setAttribute('aria-label','Add');d.textContent='x';document.body.append(d)">Add</button>`,
+    };
+    const base = mkdtempSync(path.join(tmpdir(), 'gen-'));
+    mkdirSync(path.join(base, 'visual-shots/s-snapshots'), { recursive: true });
+    const page = await browser.newPage();
+    const out = await generate(
+      page,
+      origin,
+      {
+        themes: ['dark'],
+        prepare: async () => undefined,
+        ready: async (p) => void (await p.evaluate("document.getElementById('add').disabled = false")),
+        shoot: async (_p, name) => writeFileSync(path.join(base, 'visual-shots/s-snapshots', `${name}${SUF}`), name),
+      },
+      4,
+      SUF,
+      base,
+    );
+    expect(out.offered.map((o) => o.key).sort()).toEqual(['/', '/ › dialog:Add']);
+    expect(out.failed).toEqual({});
+  });
+
   it('records the GraphQL answers the page got, once each, for the fixture check', async () => {
     PAGES = {
       '/': `<script>fetch('/gql', { method: 'POST', body: JSON.stringify({ query: 'query A { a }' }) });

@@ -119,7 +119,12 @@ export async function generate<P extends Page & { url(): string }>(
           origin,
           o.path,
           o.steps,
-          { prepare: (p) => adapter.prepare(p as P, theme), saved: adapter.saved },
+          {
+            prepare: (p) => adapter.prepare(p as P, theme),
+            // Each click waits for the page to be ready, as the crawl's did: a control can be inert before.
+            ready: (p) => adapter.ready(p as P),
+            saved: adapter.saved,
+          },
           o.saved === true,
         );
         await adapter.ready(page);

@@ -81,6 +81,9 @@ show();
 const noop = (id: string, label: string) =>
   `<button aria-expanded="false" id="${id}">${label}</button><script>document.getElementById('${id}').onclick = () => ${hit(id)};</script>`;
 
+/** A tab whose click is tallied, for a page looked at more than once to show. */
+const CHAIN_TAB = `<div role="group" aria-label="Views"><button aria-pressed="true">Now</button><button aria-pressed="false" onclick="this.setAttribute('aria-pressed','true');${hit('chain')}">Later</button></div>`;
+
 const CLICKS: Record<string, string> = {
   '/': links('/noop', '/popup', '/shift', '/item/1'),
   '/noop': noop('noop', 'Noop'),
@@ -133,6 +136,7 @@ describe.skipIf(!runs)('crawl pass 4 edges, in WebKit', () => {
         return;
       }
       if (url === '/download') {
+        hits.download = (hits.download ?? 0) + 1;
         res
           .writeHead(200, { 'content-type': 'text/plain', 'content-disposition': 'attachment; filename=a.txt' })
           .end('a');
@@ -216,8 +220,16 @@ describe.skipIf(!runs)('crawl pass 4 edges, in WebKit', () => {
   it('visits twelve pages of a route with a panel and says so, and says nothing of a route with none', async () => {
     const ids = Array.from({ length: 13 }, (_, i) => i + 1);
     const pages: Record<string, string> = {
-      '/': links(...ids.map((n) => `/g/${n}`), ...ids.map((n) => `/plain/${n}`)),
+      '/': links(
+        ...ids.map((n) => `/g/${n}`),
+        ...ids.map((n) => `/plain/${n}`),
+        ...ids.slice(0, 12).map((n) => `/full/${n}`),
+        '/few/1',
+      ),
     };
+    // Exactly twelve pages are all visited, and so are fewer: neither is capped.
+    for (const n of ids.slice(0, 12)) pages[`/full/${n}`] = withPanel('Full');
+    pages['/few/1'] = withPanel('Few');
     for (const n of ids) {
       pages[`/g/${n}`] = withPanel('Game');
       pages[`/plain/${n}`] = '<p>plain</p>';
@@ -228,4 +240,41 @@ describe.skipIf(!runs)('crawl pass 4 edges, in WebKit', () => {
     expect(found.keys).toContain('/g/:id › page:12 › region:Game');
     expect(found.keys).not.toContain('/g/:id › page:13 › region:Game');
   }, 180_000);
+
+  it('takes the pages linked from a route’s other pages too, and follows them three rounds deep', async () => {
+    const pages: Record<string, string> = {
+      '/': links('/g/1', '/g/2', '/g/3', '/a/1'),
+      // Only the second and third games link to a calculator, so the first page cannot have found them.
+      '/g/1': withPanel('Game'),
+      '/g/2': withPanel('Game', links('/calc/2')),
+      '/g/3': withPanel('Game', links('/calc/3')),
+      '/calc/2': FLOWS['/flow/twin'],
+      '/calc/3': FLOWS['/flow/twin'],
+    };
+    // A chain: each page's panel links the next, so page 5 is found only on page 4's turn, one round too late.
+    // Each page's panel also has a tab that counts its clicks, so a page looked at twice shows as a second one; the
+    // first links a download, which is no page and is tried once, not in every round.
+    for (let n = 1; n <= 5; n++)
+      pages[`/a/${n}`] = withPanel('Next', links(`/a/${n + 1}`, ...(n === 1 ? ['/download'] : [])) + CHAIN_TAB);
+    const found = await run(pages);
+    expect(found.keys.filter((k) => k.startsWith('/calc'))).toEqual([
+      '/calc/:id',
+      '/calc/:id › page:3 › step:Start',
+      '/calc/:id › step:Start',
+    ]);
+    expect(found.keys.filter((k) => k.startsWith('/a/'))).toEqual([
+      '/a/:id',
+      '/a/:id › page:2 › region:Next',
+      '/a/:id › page:2 › region:Next › tab:Later',
+      '/a/:id › page:3 › region:Next',
+      '/a/:id › page:3 › region:Next › tab:Later',
+      '/a/:id › page:4 › region:Next',
+      '/a/:id › page:4 › region:Next › tab:Later',
+      '/a/:id › region:Next',
+      '/a/:id › region:Next › tab:Later',
+    ]);
+    const quiet = await run(pages, false);
+    expect(found.hits.chain - (quiet.hits.chain ?? 0)).toBe(4);
+    expect(found.hits.download).toBe(1);
+  }, 120_000);
 });
