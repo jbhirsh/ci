@@ -1,0 +1,22 @@
+import { describe, expect, it } from 'vitest';
+import { pageHtml } from './html.ts';
+
+describe('pageHtml', () => {
+  it('is one self-contained page whose names can reach it only as data', () => {
+    const html = pageHtml({
+      title: 'App#1 <x>',
+      pages: [{ name: '</script><img src=x onerror=alert(1)>', screens: [] }],
+      until: 'Mar 22',
+    });
+    expect(html).toContain('<title>App#1 &lt;x&gt;: before and after</title>');
+    expect(html).not.toContain('</script><img');
+    expect(html).not.toMatch(/<(script|link|img)[^>]+(src|href)=/i);
+    const data = html.match(/<script type="application\/json" id="data">(.*?)<\/script>/is)?.[1] ?? '';
+    expect(JSON.parse(data).pages[0].name).toBe('</script><img src=x onerror=alert(1)>');
+  });
+
+  it('parses as a script', () => {
+    const script = [...pageHtml({ title: 't', pages: [] }).matchAll(/<script>(.*?)<\/script>/gis)][0][1];
+    expect(() => new Function(script)).not.toThrow();
+  });
+});

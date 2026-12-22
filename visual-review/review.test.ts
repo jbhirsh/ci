@@ -8,6 +8,7 @@ import { readMark } from './status.ts';
 import { testPng } from '../lib/test-pixels.ts';
 import { blocks, SECTION, uploadMarker } from '../describe/describe.ts';
 import { recordLine } from './record.ts';
+import { PAGE_MARK } from './table.ts';
 import {
   BOT,
   checkBase,
@@ -20,7 +21,7 @@ import {
 } from './review.ts';
 import { settings } from './settings.ts';
 import type { Settings } from './settings.ts';
-import type { Handoff, Io } from './review.ts';
+import type { Handoff, PageRequest, Io } from './review.ts';
 import type { Record as RecordLine } from './record.ts';
 
 const REPO = 'jbhirsh/app';
@@ -267,6 +268,58 @@ describe('review', () => {
     expect(handoff.section).toContain('https://github.com/user-attachments/assets/0000aaaa-1111');
     expect(handoff.section).not.toContain('./0');
     expect(f.posted()?.state).toBe('success');
+  });
+
+  it('asks for the before-and-after page, and leaves room for its link, where one can be uploaded', () => {
+    const f = fake();
+    const asked: PageRequest[] = [];
+    f.io.page = (request) => asked.push(request);
+    review(PR, { s, io: f.io });
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toMatchObject({ kind: 'pr', number: 5, run: 1, over: false });
+    expect(asked[0].rows.length).toBeGreaterThan(0);
+    expect(f.handoffs[0].handoff.section).toContain(PAGE_MARK);
+  });
+
+  it('takes a page for gone on its last day, and asks for one only where one can be made', () => {
+    const record = firstResult();
+    for (const [until, asks] of [
+      ['2027-01-16', 0],
+      ['2027-01-15', 1],
+    ] as const) {
+      const f = fake({
+        body: recorded({ ...record, page: `7.8.${until}` }),
+        routes: { [`GET repos/${REPO}/commits/${MB}/statuses?per_page=100&page=1`]: [] },
+      });
+      f.io.now = () => Date.parse('2027-01-15T00:00:00Z') / 1000;
+      const asked: PageRequest[] = [];
+      f.io.page = (request) => asked.push(request);
+      review(PR, { s, io: f.io });
+      expect(asked).toHaveLength(asks);
+    }
+    const none = fake({ body: recorded(record) });
+    review(PR, { s, io: none.io });
+    expect(none.handoffs[0].handoff.section).not.toContain(PAGE_MARK);
+  });
+
+  it("keeps the record's page while GitHub still has it, and asks for another once it is gone", () => {
+    const record = firstResult();
+    for (const [until, asks] of [
+      ['2027-01-01', 0],
+      ['1969-01-01', 1],
+    ] as const) {
+      const f = fake({
+        body: recorded({ ...record, page: `7.8.${until}` }),
+        routes: { [`GET repos/${REPO}/commits/${MB}/statuses?per_page=100&page=1`]: [] },
+      });
+      const asked: PageRequest[] = [];
+      f.io.page = (request) => asked.push(request);
+      review(PR, { s, io: f.io });
+      expect(asked).toHaveLength(asks);
+      const { section } = f.handoffs[0].handoff;
+      if (asks) expect(section).toContain(PAGE_MARK);
+      else expect(section).toContain(`/actions/runs/7/artifacts/8)** (works until Jan 1).`);
+    }
   });
 
   it('uploads again for a record that lost its links, an old format or another layout', () => {

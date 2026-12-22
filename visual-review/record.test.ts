@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { blocks } from '../describe/describe.ts';
-import { assetLink, BOT, outsideOwnBlocks, parseRecord, recordLine } from './record.ts';
+import { assetLink, BOT, outsideOwnBlocks, pageId, parsePage, parseRecord, recordLine } from './record.ts';
 import type { Record as RecordLine } from './record.ts';
 
 const RECORD: RecordLine = {
@@ -81,5 +81,57 @@ describe('parseRecord: only the block, and only real attachment ids', () => {
       ...RECORD,
       assets: ['abcdef12'],
     });
+  });
+});
+
+describe('the page in a record', () => {
+  it('is written after the pictures and read back, and a record without one stays as it was', () => {
+    const page = pageId({ run: 7, artifact: 8, until: '2027-03-01' });
+    expect(recordLine({ ...RECORD, assets: [], page })).toContain('assets= page=7.8.2027-03-01 -->');
+    expect(parseRecord(blocks.write('', BOT, recordLine({ ...RECORD, page })))).toEqual({ ...RECORD, page });
+    expect(parsePage(page)).toEqual({ run: 7, artifact: 8, until: '2027-03-01' });
+    expect(parseRecord(blocks.write('', BOT, recordLine(RECORD)))).not.toHaveProperty('page');
+  });
+});
+
+describe('a record line that is not whole', () => {
+  const line = recordLine({ ...RECORD, page: '1.2.2027-03-01' });
+  const read = (text: string) => parseRecord(blocks.write('', BOT, text));
+
+  it('reads as none when a field is short, long, or not what it is written in', () => {
+    expect(read(line)).not.toBeNull();
+    for (const [from, to] of [
+      [RECORD.sha, 'a'.repeat(39)],
+      [RECORD.sha, 'g'.repeat(40)],
+      ['fingerprint=203b5d6e', 'fingerprint=203b5d6'],
+      ['fingerprint=203b5d6e', 'fingerprint=203b5d6g'],
+      ['format=4', 'format='],
+      ['format=4', 'format=12345'],
+      ['format=4', 'format=x'],
+      ['layout=5c93130b', 'layout=5c93130'],
+      ['layout=5c93130b', 'layout=5c93130z'],
+      ['run=45747339808', 'run='],
+      ['run=45747339808', 'run=x'],
+      ['page=1.2.2027-03-01', 'page=1.2.2027-3-01'],
+      ['page=1.2.2027-03-01', 'page=x.2.2027-03-01'],
+      ['page=1.2.2027-03-01', 'page=1.x.2027-03-01'],
+      [' -->', ''],
+      ['<!--', 'x <!--'],
+      [' -->', ' --> x'],
+    ]) {
+      expect(read(line.replace(from, to))).toBeNull();
+    }
+  });
+
+  it('reads as none when an asset is not an id', () => {
+    for (const bad of ['abcdef1', 'a'.repeat(65), '-bcdef012', 'abcdefgh1', 'xbcdef012', '0123456789xyz']) {
+      expect(read(recordLine({ ...RECORD, assets: [bad] }))).toBeNull();
+    }
+    expect(read(recordLine({ ...RECORD, assets: ['abcdef01', 'a'.repeat(64)] }))).not.toBeNull();
+  });
+
+  it('writes an asset as a link and a page as its three parts', () => {
+    expect(assetLink('abc')).toBe('https://github.com/user-attachments/assets/abc');
+    expect(pageId({ run: 1, artifact: 2, until: '2027-03-01' })).toBe('1.2.2027-03-01');
   });
 });

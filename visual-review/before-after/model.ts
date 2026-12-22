@@ -1,0 +1,124 @@
+// The before-and-after page's content: every changed, new and removed screen, grouped by page,
+// each with its views (phone or desktop, dark or light), its pictures and where they differ.
+
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { screenOf, view } from '../table.ts';
+import { changedBoxes } from './regions.ts';
+import { shotFacts } from './shots.ts';
+import type { Box } from './regions.ts';
+import type { ShotFacts } from './shots.ts';
+import type { Line, View } from '../table.ts';
+import type { Image, Pixels } from '../../lib/pixels.ts';
+
+export type Shown = { src: string; w: number; h: number };
+
+export type ScreenView = {
+  size: View['size'];
+  dark: boolean;
+  before?: Shown;
+  after?: Shown;
+  boxes: Box[];
+  /** the labelled parts of the screen that a change touches */
+  changed: string[];
+};
+
+export type Screen = { name: string; popup?: string; views: ScreenView[] };
+
+export type PageGroup = { name: string; screens: Screen[] };
+
+/** Turns a screenshot's pixels into the picture the page holds, as a data URI. */
+export type Encode = (image: Image) => Promise<string>;
+
+function title(text: string) {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/**
+ * A screen's page and name from its state: `poll-add` is Poll's Add; a crawled `route-…` state
+ * is named for its path.
+ */
+export function nameOf(screen: string, facts?: ShotFacts): { page: string; name: string } {
+  const plain = screen
+    .replace(/\.png$/i, '')
+    .split('/')
+    .at(-1) as string;
+  const parts = plain.split(/[-_]/).filter(Boolean);
+  if (parts[0] === 'route' && facts?.path) {
+    const at = facts.path.split('/').filter(Boolean);
+    return { page: title((at[0] ?? 'home').replace(/[-_]/g, ' ')), name: title(parts.slice(1).join(' ')) };
+  }
+  const [first, ...rest] = parts;
+  return { page: title(first ?? plain), name: title(rest.join(' ') || (first ?? plain)) };
+}
+
+/** The parts a change touches, the smallest holding each place first, each named once. */
+export function partsChanged(boxes: readonly Box[], facts: ShotFacts | undefined, width: number): string[] {
+  if (!facts?.parts.length) return [];
+  const scale = facts.width ? width / facts.width : 1;
+  const names = new Set<string>();
+  for (const box of boxes) {
+    const [cx, cy] = [(box.x + box.w / 2) / scale, (box.y + box.h / 2) / scale];
+    const holding = facts.parts
+      .filter((p) => cx >= p.x && cx <= p.x + p.w && cy >= p.y && cy <= p.y + p.h)
+      .sort((a, b) => a.w * a.h - b.w * b.h);
+    if (holding[0]) names.add(holding[0].name);
+  }
+  return [...names];
+}
+
+/**
+ * The changes' rows as pages of screens, pages and screens in name order.
+ *
+ * @param options `before`, `after`: the two shot trees
+ */
+export async function model({
+  rows,
+  before,
+  after,
+  pixels,
+  encode,
+}: {
+  rows: readonly Line[];
+  before: string;
+  after: string;
+  pixels: Pick<Pixels, 'read' | 'match'>;
+  encode: Encode;
+}): Promise<PageGroup[]> {
+  const facts = new Map([...shotFacts(before), ...shotFacts(after)]);
+  const pages = new Map<string, Map<string, Screen>>();
+  for (const row of rows) {
+    const { change } = row;
+    const image = (root: string) => pixels.read(readFileSync(path.join(root, change.file)));
+    const old = change.kind === 'added' ? undefined : image(before);
+    const now = change.kind === 'removed' ? undefined : image(after);
+    const shown = async (img: Image): Promise<Shown> => ({ src: await encode(img), w: img.width, h: img.height });
+    const known = facts.get(change.file);
+    const screen = screenOf(row);
+    const { page, name } = nameOf(screen, known);
+    const boxes = old && now ? changedBoxes(old, now, pixels) : [];
+    const { size, dark } = view(row);
+    const screens = pages.get(page) ?? new Map<string, Screen>();
+    pages.set(page, screens);
+    // two folders can hold the same state (lib/baselines.ts pairs by folder): both are shown
+    const taken = screens.get(screen)?.views.some((v) => v.size === size && v.dark === dark);
+    const folder = path.posix.basename(path.posix.dirname(change.file));
+    const key = taken ? `${screen} ${path.posix.dirname(change.file)}` : screen;
+    const entry = screens.get(key) ?? { name: taken ? `${name} (${folder})` : name, views: [] };
+    screens.set(key, entry);
+    if (known?.popups.length) entry.popup = known.popups.join(', ');
+    entry.views.push({
+      size,
+      dark,
+      ...(old ? { before: await shown(old) } : {}),
+      ...(now ? { after: await shown(now) } : {}),
+      boxes,
+      // outlines, and so names, only where there is a picture after
+      changed: partsChanged(boxes, known, now?.width ?? 0),
+    });
+  }
+  const byName = <T>(a: [string, T], b: [string, T]) => a[0].localeCompare(b[0]);
+  return [...pages]
+    .sort(byName)
+    .map(([name, screens]) => ({ name, screens: [...screens].sort(byName).map(([, s]) => s) }));
+}

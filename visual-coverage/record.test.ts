@@ -123,3 +123,44 @@ describe('ownPngs', () => {
     expect(line.pngs).toEqual([path.join('visual-shots', 'a-snapshots', `t-dark-p-${process.platform}.png`)]);
   });
 });
+
+describe('the labelled parts', () => {
+  const at = { width: 402, parts: [{ name: 'toolbar', x: 0, y: 0, w: 402, h: 44 }] };
+  const answering = (parts: () => unknown) =>
+    ({
+      url: () => 'http://x/',
+      evaluate: async (script: string) => (script.includes('data-lint-name') ? parts() : []),
+    }) as unknown as Page & { url(): string };
+  const line = async (title: string, file: string, parts: () => unknown) => {
+    const base = root();
+    shot(base, `a-snapshots/${file}`, 5000);
+    await recordCoverage(answering(parts), info({ title }), 0, base);
+    return JSON.parse(readFileSync(path.join(base, 'visual-shots/coverage/shots-2.jsonl'), 'utf8'));
+  };
+  const file = `home-dark-p-${process.platform}.png`;
+
+  it('are written for a test whose pictures are of one screen', async () => {
+    await expect(line('home', file, () => at)).resolves.toMatchObject(at);
+  });
+
+  it('are left out when one picture of several is of another screen, or the page answers nothing', async () => {
+    const base = root();
+    shot(base, `a-snapshots/${file}`, 5000);
+    shot(base, `a-snapshots/home-light-p-${process.platform}.png`, 5000);
+    await recordCoverage(
+      answering(() => at),
+      info({ title: 'home' }),
+      0,
+      base,
+    );
+    await expect(line('home', file, () => undefined)).resolves.not.toHaveProperty('parts');
+  });
+
+  it('are left out for pictures of several screens, and when reading them fails', async () => {
+    await expect(line('tour', file, () => at)).resolves.not.toHaveProperty('parts');
+    const broken = () => {
+      throw new Error('page closed');
+    };
+    await expect(line('home', file, broken)).resolves.not.toHaveProperty('parts');
+  });
+});
