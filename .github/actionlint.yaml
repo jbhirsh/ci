@@ -1,0 +1,7 @@
+# actionlint checks `with:` against its own copy of popular actions' inputs, which predates
+# create-github-app-token v3's `client-id` (its action.yml declares it, and marks `app-id`
+# deprecated). Delete this once rhysd/actionlint:latest knows it.
+paths:
+  .github/workflows/pr-changes.yml:
+    ignore:
+      - 'input "client-id" is not defined in action "actions/create-github-app-token@v3"'
