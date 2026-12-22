@@ -376,8 +376,15 @@ export async function crawl(page: Page, origin: string, seams: Seams = {}): Prom
   if (savesAny(seams))
     for (const { route, path } of routes)
       await probe(page, origin, { ...startOf(route, path), saved: true }, seams, sink);
-  // The saved pass meets the same controls again: each is named once.
-  return { offered, skipped: [...new Set(skipped)], capped: [...new Set(capped)] };
+  // A route named when it had one page is named again when pages found later fold into its pattern: the keys follow.
+  const named = new Map<string, Offered>();
+  for (const o of offered) {
+    const route = patternOf(o.path, patterns);
+    const key = keyOf(route, o.open);
+    named.set(key, { ...o, route, key });
+  }
+  // Two names that fold into one are one control.
+  return { offered: [...named.values()], skipped: [...new Set(skipped)], capped: [...new Set(capped)] };
 }
 
 /** What fills a route's parameters in a path (`card-deck/spades` for `/rules/:param/:param`), which names the page. */
