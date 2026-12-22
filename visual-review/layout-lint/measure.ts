@@ -640,11 +640,14 @@ export const MEASURE = String.raw`(() => {
         const c3 = capsCanvas.getContext('2d');
         c3.font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
         const lh = (parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2);
-        const px = r.left + (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.paddingLeft) || 0);
-        let tw = c3.measureText(ph).width, th = lh, top = r.top + (r.height - th) / 2;
+        // from the field's own box: r is only the part a clipping frame shows, so its edge plus the padding counts a widened field's padding twice
+        const er = el.getBoundingClientRect();
+        const left = er.left + (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.paddingLeft) || 0);
+        const wide = er.right - (parseFloat(cs.borderRightWidth) || 0) - (parseFloat(cs.paddingRight) || 0) - left;
+        let tw = c3.measureText(ph).width, th = lh, top = er.top + (er.height - th) / 2;
         // a text area wraps its placeholder at its own width, from its top, as it wraps what is typed
         if (tag === 'textarea') {
-          const inner = r.right - (parseFloat(cs.borderRightWidth) || 0) - (parseFloat(cs.paddingRight) || 0) - px;
+          const inner = wide;
           const lines = [''];
           for (const word of ph.split(/\s+/)) {
             const next = lines[lines.length - 1] ? lines[lines.length - 1] + ' ' + word : word;
@@ -653,8 +656,11 @@ export const MEASURE = String.raw`(() => {
           }
           tw = Math.max(...lines.map((l) => c3.measureText(l).width));
           th = lh * lines.length;
-          top = r.top + (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.paddingTop) || 0);
+          top = er.top + (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.paddingTop) || 0);
         }
+        // the words sit where the field aligns them, which in a centred one is not its left edge
+        const spare = Math.max(0, wide - tw);
+        const px = left + (cs.textAlign === 'center' ? spare / 2 : /^(right|end)$/.test(cs.textAlign) ? spare : 0);
         const pr2 = { left: px, top, width: tw, height: th };
         items.push({
           id: it.id + 'p', label: '"' + ph + '"', kind: 'text', box: box(pr2), container: it.id, centres: { x: false, y: false },
