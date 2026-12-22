@@ -970,6 +970,19 @@ describe('phoneless', () => {
     expect(phoneless(rows, columns)).toEqual([]);
   });
 
+  it("leaves out the crawl's shots, which exist only in the projects that offer the state", () => {
+    const rows = lines(
+      [
+        added('m/coverage.spec.ts-snapshots/panel-desktop-linux.png'),
+        added('coverage.spec.ts-snapshots/root-desktop-linux.png'),
+        added('m/visual.spec.ts-snapshots/wide-desktop-linux.png'),
+        added('m/mycoverage.spec.ts-snapshots/other-desktop-linux.png'),
+      ],
+      columns,
+    );
+    expect(phoneless(rows, columns)).toEqual(['other', 'wide']);
+  });
+
   it('leaves a screen that only changed, and an app whose columns have no phone, alone', () => {
     const changed: Change = {
       file: 'm/old-desktop-linux.png',
