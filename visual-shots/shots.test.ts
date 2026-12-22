@@ -66,6 +66,8 @@ describe('parseManifest', () => {
       [],
       { ...m, version: 2 },
       { ...m, sha: 'HEAD' },
+      { ...m, sha: `x${SHA}` },
+      { ...m, sha: `${SHA}x` },
       { ...m, base: 1 },
       { ...m, event: 'schedule' },
       { ...m, mockupIssue: 0 },
@@ -152,6 +154,10 @@ describe('main', () => {
     expect(readFileSync(path.join(out, 'shots/a-snapshots/x.png'), 'utf8')).toBe('x');
     const m = parseManifest(JSON.parse(readFileSync(path.join(out, MANIFEST), 'utf8')));
     expect(m).toMatchObject({ sha: head, base: moved, event: 'pull_request' });
+    // A run the PR's job started by hand on the same merge commit records the same.
+    const started = mkdtempSync(path.join(tmpdir(), 'out-'));
+    main(['collect', started], { GITHUB_EVENT_NAME: 'workflow_dispatch', VISUAL_SHOTS_PR: '7' }, root);
+    expect(parseManifest(JSON.parse(readFileSync(path.join(started, MANIFEST), 'utf8')))).toEqual(m);
     const push = mkdtempSync(path.join(tmpdir(), 'out-'));
     main(['collect', push], { GITHUB_EVENT_NAME: 'push' }, root);
     const p = parseManifest(JSON.parse(readFileSync(path.join(push, MANIFEST), 'utf8')));

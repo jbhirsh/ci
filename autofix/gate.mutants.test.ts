@@ -124,7 +124,7 @@ describe('the command line', () => {
     expect(code).toBe(0);
     expect(log).toHaveBeenCalledWith('e2e.yml (no run)');
     expect(readFileSync(asked, 'utf8').trim()).toBe(
-      `api --paginate --slurp repos/jbhirsh/app/actions/runs?head_sha=${SHA}&event=pull_request&per_page=100`,
+      `api --paginate --slurp repos/jbhirsh/app/actions/runs?head_sha=${SHA}&per_page=100`,
     );
   });
 });

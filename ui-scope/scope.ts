@@ -77,13 +77,15 @@ export function changedPaths(api: Api, repo: string, number: number): string[] |
 
 /**
  * The step output, from the environment: EVENT_NAME, REPO, PR (the number).
- * Only a pull_request can be UI-free.
+ * Only a pull_request's run can be UI-free: its own, or one its job started by
+ * hand with its number (visual-shots/start).
  *
  * @returns "true" or "false"
  */
 export function decide(env: Record<string, string | undefined>, api: Api): { ui: boolean; why: string } {
   const number = Number(env.PR);
-  if (env.EVENT_NAME !== 'pull_request' || !Number.isInteger(number) || number < 1) {
+  const ofPr = env.EVENT_NAME === 'pull_request' || env.EVENT_NAME === 'workflow_dispatch';
+  if (!ofPr || !Number.isInteger(number) || number < 1) {
     return { ui: true, why: `a ${env.EVENT_NAME ?? 'run'}, not a pull request: everything runs` };
   }
   try {

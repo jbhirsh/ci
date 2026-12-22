@@ -266,7 +266,9 @@ export function main(argv: string[], env: Record<string, string | undefined>, ro
     // The coverage check's sidecars (visual-coverage/record.ts), beside the shots, paths kept:
     // data a PR's code wrote, read only as data.
     for (const file of globSync(SIDECARS, { cwd: root })) copy(path.join(root, file), path.join(out, file));
-    const event = env.GITHUB_EVENT_NAME ?? '';
+    // A run a PR's job started by hand (visual-shots/start) checks out the PR's merge commit, as the
+    // PR's own run would, so its shots are a pull request's.
+    const event = env.VISUAL_SHOTS_PR ? 'pull_request' : (env.GITHUB_EVENT_NAME ?? '');
     const issue = mockupIssue(env.MOCKUP_ISSUE);
     const patched = env.VISUAL_SHOTS_MOCKUP;
     if (patched && String(issue) !== patched) {

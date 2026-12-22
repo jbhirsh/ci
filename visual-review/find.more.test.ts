@@ -13,7 +13,7 @@ const api = (routes: Record<string, unknown>) => (method: string, route: string)
   return routes[key];
 };
 const runs = (sha: string) =>
-  `GET repos/${REPO}/actions/workflows/visual.yml/runs?event=pull_request&head_sha=${sha}&status=completed&per_page=10`;
+  `GET repos/${REPO}/actions/workflows/visual.yml/runs?head_sha=${sha}&status=completed&per_page=20`;
 const dispatched = `GET repos/${REPO}/actions/workflows/visual.yml/runs?event=workflow_dispatch&head_sha=${MAIN}&status=completed&per_page=20`;
 const open = `GET repos/${REPO}/pulls?state=open&base=main&per_page=100&page=1`;
 const statuses = (sha: string) => `GET repos/${REPO}/commits/${sha}/statuses?per_page=100&page=1`;
@@ -139,7 +139,12 @@ describe("targets: settling main's shots", () => {
   it('logs a run by hand on main that is no mockup, and never asks about its own run again', () => {
     const t = settle(12, {
       [open]: [],
-      [dispatched]: { workflow_runs: [{ id: 12 }, { id: 30 }] },
+      [dispatched]: {
+        workflow_runs: [
+          { id: 12, event: 'pull_request' },
+          { id: 30, event: 'pull_request' },
+        ],
+      },
     });
     expect(targets(t.input)).toEqual([{ kind: 'issue', number: 9, run: 30 }]);
     expect(t.logs).toEqual(["run 12: a run by hand on main that is no mockup: main's shots"]);
@@ -149,7 +154,13 @@ describe("targets: settling main's shots", () => {
   it('settles a mockup that took no shots or cannot be read by doing nothing for it', () => {
     const t = settle(12, {
       [open]: [],
-      [dispatched]: { workflow_runs: [{ id: 14 }, { id: 15 }, { id: 30 }] },
+      [dispatched]: {
+        workflow_runs: [
+          { id: 14, event: 'pull_request' },
+          { id: 15, event: 'pull_request' },
+          { id: 30, event: 'pull_request' },
+        ],
+      },
     });
     expect(targets(t.input)).toEqual([{ kind: 'issue', number: 9, run: 30 }]);
     expect(t.logs).toEqual([
@@ -166,7 +177,7 @@ describe("targets: settling main's shots", () => {
         { number: 5, head: { sha: HEAD, repo: own }, base: { ref: 'main' } },
       ],
       [statuses(HEAD)]: [{ id: 1, context: 'Visual changes', ...waiting }],
-      [runs(HEAD)]: { workflow_runs: [{ id: 21 }] },
+      [runs(HEAD)]: { workflow_runs: [{ id: 21, event: 'pull_request' }] },
       [dispatched]: {},
     });
     expect(targets(t.input)).toEqual([{ kind: 'pr', number: 5, run: 21 }]);

@@ -93,6 +93,25 @@ describe('decide', () => {
     expect(out.why).toContain('2 file(s)');
   });
 
+  it("reads the PR's files in a run its job started by hand with its number", () => {
+    const dispatched = { ...pr, EVENT_NAME: 'workflow_dispatch' };
+    expect(decide(dispatched, files({ filename: 'api/a.ts' })).ui).toBe(false);
+    expect(decide({ ...dispatched, PR: '' }, files({ filename: 'api/a.ts' })).ui).toBe(true);
+    // 1 is a PR's number too: its files are asked for.
+    expect(decide({ ...dispatched, PR: '1' }, files({ filename: 'api/a.ts' })).why).not.toContain('not a pull request');
+  });
+
+  it.each([
+    [{ EVENT_NAME: 'push', PR: '7' }, 'a push'],
+    [{ EVENT_NAME: 'pull_request', PR: '0' }, 'a pull_request'],
+    [{ EVENT_NAME: 'pull_request', PR: '1.5' }, 'a pull_request'],
+    [{ PR: '7' }, 'a run'],
+  ])('runs everything without reading a file for %o', (env, named) => {
+    // A file list that would skip the UI jobs, had it been read.
+    const out = decide({ REPO: 'o/r', ...env }, files({ filename: 'api/a.ts' }));
+    expect(out).toEqual({ ui: true, why: `${named}, not a pull request: everything runs` });
+  });
+
   it('runs everything for a UI file, naming it', () => {
     const out = decide(pr, files({ filename: 'api/a.ts' }, { filename: 'src/Card.tsx' }));
     expect(out).toEqual({
@@ -111,7 +130,7 @@ describe('decide', () => {
 
   it('runs everything when the list is cut short or the call fails', () => {
     const full: Api = () => Array.from({ length: 100 }, (_, i) => ({ filename: `api/${i}.ts` }));
-    expect(decide(pr, full).why).toBe('too many files to list: everything runs');
+    expect(decide(pr, full)).toEqual({ ui: true, why: 'too many files to list: everything runs' });
     const broken: Api = () => {
       throw new Error('HTTP 502');
     };
@@ -123,5 +142,22 @@ describe('decide', () => {
 
   it('names no file when a PR has none', () => {
     expect(decide(pr, files()).why).toBe('no files can change a screen: everything runs');
+  });
+});
+
+describe('decide, naming what can change a screen', () => {
+  it('names three of the files at most, and none that cannot', () => {
+    const env = { EVENT_NAME: 'pull_request', REPO: 'o/r', PR: '7' };
+    const out = decide(
+      env,
+      files(
+        { filename: 'api/a.ts' },
+        { filename: 'src/A.tsx' },
+        { filename: 'src/B.tsx' },
+        { filename: 'src/C.tsx' },
+        { filename: 'src/D.tsx' },
+      ),
+    );
+    expect(out.why).toBe('src/A.tsx, src/B.tsx, src/C.tsx can change a screen: everything runs');
   });
 });

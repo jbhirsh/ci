@@ -25,7 +25,7 @@ const payload = (over: Record<string, unknown> = {}) => ({
     ...over,
   },
 });
-const RUNS = `GET repos/${REPO}/actions/workflows/e2e.yml/runs?event=pull_request&head_sha=${HEAD}&per_page=10`;
+const RUNS = `GET repos/${REPO}/actions/workflows/e2e.yml/runs?head_sha=${HEAD}&per_page=20`;
 
 /** A PR with `text` as its description, and the screenshot runs listed; returns what was written. */
 function setup(text: string, runs: unknown[], head = HEAD) {
@@ -57,7 +57,7 @@ const run = (over: Record<string, unknown>, api: ReturnType<typeof setup>['api']
 
 describe('waiting', () => {
   it("replaces an older commit's table with a note linking the running job, keeping the record", () => {
-    const s = setup(body(table), [{ id: 41, name: 'E2E', status: 'in_progress' }]);
+    const s = setup(body(table), [{ id: 41, event: 'pull_request', name: 'E2E', status: 'in_progress' }]);
     expect(run({}, s.api)).toBe('written');
     const at = blocks.find(s.now(), BOT);
     const block = at ? s.now().slice(at.from, at.to) : '';
@@ -71,6 +71,12 @@ describe('waiting', () => {
   it("links the commit's checks page while the run doesn't exist yet", () => {
     const s = setup(body(table), []);
     run({}, s.api);
+    expect(s.now()).toContain(`https://github.com/${REPO}/commit/${HEAD}/checks`);
+  });
+
+  it("passes over a run on the head that isn't the PR's", () => {
+    const s = setup(body(table), [{ id: 41, event: 'push', name: 'E2E', status: 'completed' }]);
+    expect(run({}, s.api)).toBe('written');
     expect(s.now()).toContain(`https://github.com/${REPO}/commit/${HEAD}/checks`);
   });
 
@@ -90,7 +96,7 @@ describe('waiting', () => {
   });
 
   it("leaves the table to the review when the head's run has finished", () => {
-    const s = setup(body(table), [{ id: 41, name: 'E2E', status: 'completed' }]);
+    const s = setup(body(table), [{ id: 41, event: 'pull_request', name: 'E2E', status: 'completed' }]);
     expect(run({}, s.api)).toBe('skipped');
     expect(s.writes).toEqual([]);
   });
@@ -125,5 +131,18 @@ describe('waiting', () => {
     run({}, api);
     expect(s.now()).toContain('Visual changes');
     expect(s.now()).not.toContain('Waiting');
+  });
+
+  it('still writes over a description whose table lost its record meanwhile', () => {
+    const s = setup(body(table), []);
+    let reads = 0;
+    const api: typeof s.api = (method, route, data) => {
+      if (route === `repos/${REPO}/issues/7` && method === 'GET' && ++reads === 2) {
+        s.api('PATCH', route, { body: body('edited by hand') });
+      }
+      return s.api(method, route, data);
+    };
+    expect(run({}, api)).toBe('written');
+    expect(s.now()).toContain(record);
   });
 });

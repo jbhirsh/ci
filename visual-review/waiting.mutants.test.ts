@@ -87,7 +87,7 @@ describe('waiting skips', () => {
   });
   it('a run that has finished, and says which commit by seven characters', () => {
     const logs: string[] = [];
-    const g = fake(withTable, [{ id: 3, status: 'completed' }]);
+    const g = fake(withTable, [{ id: 3, event: 'pull_request', status: 'completed' }]);
     expect(run(g.api, event(), (l) => logs.push(l))).toBe('skipped');
     expect(logs).toEqual([`visual-review: #7's run on ${HEAD.slice(0, 7)} has finished: its review writes the table`]);
     expect(g.writes).toEqual([]);
@@ -101,10 +101,10 @@ describe('waiting skips', () => {
 
 describe('waiting writes', () => {
   it('names the running job, or the commit’s checks page when there is no run yet', () => {
-    const a = fake(withTable, [{ id: 3, name: 'Screens', status: 'in_progress' }]);
+    const a = fake(withTable, [{ id: 3, event: 'pull_request', name: 'Screens', status: 'in_progress' }]);
     expect(run(a.api, event())).toBe('written');
     expect(a.now()).toContain(`[Screens](https://github.com/${REPO}/actions/runs/3)`);
-    const b = fake(withTable, [{ id: 3, status: 'queued' }]);
+    const b = fake(withTable, [{ id: 3, event: 'pull_request', status: 'queued' }]);
     run(b.api, event());
     expect(b.now()).toContain('[the screenshot run](https://github.com/jbhirsh/app/actions/runs/3)');
     const c = fake(withTable, []);
@@ -113,12 +113,10 @@ describe('waiting writes', () => {
     expect(c.now()).toContain(record);
     expect(blocks.find(c.now(), BOT)).toBeTruthy();
   });
-  it('asks for the head’s runs of the workflow it was given, ten at most', () => {
+  it('asks for the head’s runs of the workflow it was given, twenty at most', () => {
     const g = fake(withTable);
     run(g.api, event());
-    expect(g.asked).toContain(
-      `GET repos/${REPO}/actions/workflows/e2e.yml/runs?event=pull_request&head_sha=${HEAD}&per_page=10`,
-    );
+    expect(g.asked).toContain(`GET repos/${REPO}/actions/workflows/e2e.yml/runs?head_sha=${HEAD}&per_page=20`);
   });
   it('writes nothing when a newer push has taken the head meanwhile', () => {
     let reads = 0;
@@ -170,7 +168,7 @@ describe('main', () => {
   it('reads the event, the repository and the default branch, and the workflow from the settings', () => {
     const dir = root();
     config(dir, vr);
-    const g = fake(withTable, [{ id: 3, status: 'in_progress' }]);
+    const g = fake(withTable, [{ id: 3, event: 'pull_request', status: 'in_progress' }]);
     withRoot(dir, () => {
       const env = {
         GITHUB_EVENT_PATH: eventFile(dir, event({ base: { ref: 'trunk' } })),

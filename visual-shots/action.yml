@@ -22,6 +22,12 @@ inputs:
       by hand on main with none is main's reference, so a job that applied
       a mockup patch (visual-shots/mockup) and passes none here fails.
     default: ""
+  pr:
+    description: >-
+      The PR's number, in a run its job started by hand (visual-shots/start),
+      which checks out the PR's merge commit: the shots are then recorded as a
+      pull request's. Empty for every other run.
+    default: ""
 
 runs:
   using: composite
@@ -39,6 +45,7 @@ runs:
       shell: bash
       env:
         MOCKUP_ISSUE: ${{ inputs.mockup-issue }}
+        VISUAL_SHOTS_PR: ${{ inputs.pr }}
         OUT: ${{ runner.temp }}/visual-shots
       run: node "$GITHUB_ACTION_PATH/shots.ts" collect "$OUT"
 
