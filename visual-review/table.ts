@@ -529,7 +529,6 @@ export function renderTable({
   const unlisted = left.slice(NAMED);
   const shown = rows.filter((r) => !unlisted.includes(screenOf(r)));
   const front = frontOf(shown);
-  const smalls = shown.filter((r) => isMinor(r) && !left.includes(screenOf(r)));
   // Each screen is new, gone or modified by what its views did; omitted screens' kinds aren't known.
   const kinds = { added: 0, modified: 0, removed: 0 };
   for (const group of byScreen(rows).values()) {
@@ -550,17 +549,6 @@ export function renderTable({
   ];
   if (left.length > 0 || needed > UPLOAD_LIMIT) {
     out.push('', leftSentence(left.length, unlisted.length, needed, runUrl));
-  }
-  if (smalls.length > 0) {
-    // The largest small change, so a reader knows how small "small" is.
-    const top = smalls[0] as Line;
-    const { ratio } = top.change;
-    const look = top.change.look as Look;
-    const px = Math.max(1, Math.round((ratio ?? 0) * look.width * look.height));
-    out.push(
-      '',
-      `The most is ${share(ratio ?? 0)}, about ${px} pixels of a ${look.width}×${look.height} screen. Largest first. The outline shows where on the screen.`,
-    );
   }
   if (omitted > 0) {
     out.push('', `${omitted} more screen${omitted === 1 ? '' : 's'} changed, not shown.`);
