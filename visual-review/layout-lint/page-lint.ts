@@ -24,29 +24,33 @@ const PAGE_HEIGHT = 8000;
 /** How far one slice of a tall page reaches into the next, more than any item is tall. */
 const SLICE_OVERLAP = 400;
 
+// steps are built when asked for, not as the module loads, so a test of pageStates reads every one
+
+/** Every section starts closed, so what is inside one is measured with them all opened, as a person would. */
+const openAll = (): Step => ({
+  run: "document.querySelectorAll('.card.shut .hd').forEach((h) => h.click())",
+});
+
 /**
  * The states of the page that are lint-measured: as it loads, and with a picture opened larger
  * (a layer over the page, with its own buttons), which nobody sees until they tap one.
  */
-/** Every section starts closed, so what is inside one is measured with them all opened, as a person would. */
-const OPEN_ALL: Step = {
-  run: "document.querySelectorAll('.card.shut .hd').forEach((h) => h.click())",
-};
-
-const PAGE_STATES: readonly (readonly [string, readonly Step[]])[] = [
-  ['', []],
-  [' with every section open', [OPEN_ALL]],
-  [
-    ' with a picture opened',
+function everyPageStates(): (readonly [string, readonly Step[]])[] {
+  return [
+    ['', []],
+    [' with every section open', [openAll()]],
     [
-      OPEN_ALL,
-      // the first row and picture a person can see: a state's tab that is not showing holds some that are hidden
-      {
-        run: "(() => { const v = (s) => [...document.querySelectorAll(s)].find((e) => e.getClientRects().length > 0); const r = v('.card .lr'); if (r) r.click(); const f = v('.card .pair figure'); if (f) f.click(); })()",
-      },
+      ' with a picture opened',
+      [
+        openAll(),
+        // the first row and picture a person can see: a state's tab that is not showing holds some that are hidden
+        {
+          run: "(() => { const v = (s) => [...document.querySelectorAll(s)].find((e) => e.getClientRects().length > 0); const r = v('.card .lr'); if (r) r.click(); const f = v('.card .pair figure'); if (f) f.click(); })()",
+        },
+      ],
     ],
-  ],
-];
+  ];
+}
 
 /**
  * The states a given page offers: the two every page has, the question "update everywhere?" (a
@@ -56,20 +60,21 @@ const PAGE_STATES: readonly (readonly [string, readonly Step[]])[] = [
 export function pageStates(html: string): (readonly [string, readonly Step[]])[] {
   // a picture opens from a card, and a card is there only while a finding is open: a page with
   // none has nothing to open (the click would wait its 30 seconds and fail the page's own lint)
-  const out = html.includes('"parts":[') ? [...PAGE_STATES] : PAGE_STATES.slice(0, 1);
+  const every = everyPageStates();
+  const out = html.includes('"parts":[') ? every : every.slice(0, 1);
   if (out.length > 1 && html.includes('Background'))
     out.push([
       ' with the same-difference question',
       [
-        OPEN_ALL,
+        openAll(),
         {
           // only a row that offers the question has the button shown: with none, the page is measured as it is
           run: `(() => { const b = [...document.querySelectorAll('.card .lr')].filter((r) => /Background/.test(r.textContent)).flatMap((r) => [...r.querySelectorAll('.ib.fix')]).find((e) => e.getClientRects().length > 0); if (b) b.click(); })()`,
         },
       ],
     ]);
-  const tabs = (html.match(/"units":/g) ?? []).length;
-  for (let i = 1; i < tabs; i++) out.push([` on its tab ${i + 1}`, [{ run: `window.__reviewShow(${i})` }, OPEN_ALL]]);
+  const tabs = html.split('"units":').length - 1;
+  for (let i = 1; i < tabs; i++) out.push([` on its tab ${i + 1}`, [{ run: `window.__reviewShow(${i})` }, openAll()]]);
   return out;
 }
 
@@ -92,8 +97,7 @@ export async function lintPage(
 ): Promise<PageLint> {
   const states = pageStates(readFileSync(file, 'utf8'));
   // each width and state is measured at once, each in a browser of its own (limit.ts holds them
-  // to the cores); its slices stay one after another, as each one's height says whether there is
-  // another. What they say is joined in the order the page lists them.
+  // to the cores). What they say is joined in the order the page lists them.
   const jobs = widths.flatMap((width) => states.map(([label, steps]) => measureState(file, width, label, steps, grab)));
   for (const j of jobs) j.catch(() => undefined);
   const out: string[] = [];
@@ -119,7 +123,8 @@ async function measureState(
   // a page taller than one picture is measured in overlapping slices (an item the edge of one
   // cuts is measured whole in the next), so none of it goes unlooked-at
   let judgedTo = 0;
-  for (let from = 0, height = 1; from === 0 || from + SLICE_OVERLAP < height; from += PAGE_HEIGHT - SLICE_OVERLAP) {
+  // the picture is dropped as each slice comes back: slices captured ahead would hold them all at once
+  const slice = async (from: number) => {
     const { screen, pageHeight, scrollY } = await grab(
       `${pathToFileURL(file).href}#lint`,
       from ? [...steps, { slice: from }] : steps,
@@ -129,8 +134,23 @@ async function measureState(
       undefined,
       true,
     );
+    return { screen, pageHeight, scrollY };
+  };
+  const STEP = PAGE_HEIGHT - SLICE_OVERLAP;
+  // the slices the first one's height says are there are captured at once (limit.ts holds them to
+  // the cores) and judged in order; a page that turns out taller has the rest captured as found
+  const ahead = new Map<number, ReturnType<typeof slice>>();
+  for (let from = 0, height = 1; from === 0 || from + SLICE_OVERLAP < height; from += STEP) {
+    const { screen, pageHeight, scrollY } = await (ahead.get(from) ?? slice(from));
     height = pageHeight ?? 0;
     if (screen.items.length === 0) throw new Error(`nothing was measured in the page at ${width}px${label}`);
+    if (from === 0)
+      for (let next = STEP; next + SLICE_OVERLAP < height; next += STEP) {
+        const shot = slice(next);
+        // a failure is thrown where the slice is awaited, or not at all if the page turned out shorter
+        shot.catch(() => undefined);
+        ahead.set(next, shot);
+      }
     // the page is scrolled as far as it goes (the last slice is clamped): the slice says where it really starts
     const top = scrollY ?? from;
     // what lay wholly inside the slice before was judged there; only what the edge cut, and what is new, is judged here

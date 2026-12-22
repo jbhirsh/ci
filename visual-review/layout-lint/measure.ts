@@ -142,12 +142,15 @@ export const MEASURE = String.raw`(() => {
     }
     return out;
   };
+  // an element's words as one line, read once: a long page's wrappers hold all its text, and each piece in them asks again
+  const textRead = new Map();
+  const textOf = (el) => { let t = textRead.get(el); if (t === undefined) textRead.set(el, (t = (el.textContent || '').replace(/\s+/g, ' ').trim())); return t; };
   const labelOf = (el) => {
     const a = el.getAttribute('aria-label') || el.getAttribute('alt') || el.getAttribute('title');
     // a text split in two nodes reads as one text; an element between two is a break
     const own = [...el.childNodes].map((n) => (n.nodeType === 3 ? n.textContent : ' ')).join('').replace(/\s+/g, ' ').trim();
     // a box that holds only a short text (a pill around its words) is named by those words
-    const all = (el.textContent || '').replace(/\s+/g, ' ').trim();
+    const all = textOf(el);
     const s = a || own || (all.length <= 40 ? all : '');
     if (s) return '"' + s + '"';
     const tag = el.tagName.toLowerCase();
@@ -160,7 +163,7 @@ export const MEASURE = String.raw`(() => {
     // a plain box has no name of its own (its classes are plumbing): it is named by the nearest words it sits in
     for (let p = el.parentElement, n = 0; p && p !== document.body && n < 4; p = p.parentElement, n++) {
       const a2 = p.getAttribute('aria-label') || p.getAttribute('title');
-      const all2 = (p.textContent || '').replace(/\s+/g, ' ').trim();
+      const all2 = textOf(p);
       const w = a2 || (all2.length <= 40 ? all2 : '');
       if (w) return (iconOnly ? 'an icon button' : 'a box') + ' in "' + w + '"';
     }
@@ -442,7 +445,7 @@ export const MEASURE = String.raw`(() => {
       const it = {
         id: idOf(el), label, kind, box: box(r), container: cc ? idOf(cc) : undefined, centres, group,
         // a small painted card is a box the padding rule judges too (the larger ones are added below, with the same paint)
-        ...(kind === 'box' ? { fits: fitsContent(el), paint: { bg: col(cs.backgroundColor), border: parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none' ? parseFloat(cs.borderTopWidth) + 'px ' + col(cs.borderTopColor) : '', radius: parseFloat(cs.borderTopLeftRadius) || 0 } } : {}), hugs: /^inline/.test(cs.display) || (!!parent && getComputedStyle(parent).display === 'flex' && cs.flexGrow === '0' && cs.flexBasis === 'auto' && directText && asWideAsWords(el, cs, r)),
+        ...(kind === 'box' ? { fits: belowFold ? undefined : fitsContent(el), paint: { bg: col(cs.backgroundColor), border: parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none' ? parseFloat(cs.borderTopWidth) + 'px ' + col(cs.borderTopColor) : '', radius: parseFloat(cs.borderTopLeftRadius) || 0 } } : {}), hugs: /^inline/.test(cs.display) || (!!parent && getComputedStyle(parent).display === 'flex' && cs.flexGrow === '0' && cs.flexBasis === 'auto' && directText && asWideAsWords(el, cs, r)),
         stack: parent && (kind === 'control' || kind === 'image') ? idOf(parent) + '|' + kind : undefined,
         area: kind === 'control' || kind === 'text' ? areaOf(el) : undefined,
         // the component the page itself names (data-lint-name), from the nearest data-lint-top down: it beats a guess from the words round it
@@ -684,7 +687,7 @@ export const MEASURE = String.raw`(() => {
     const isRoot = !!win.__lintScope && el === document.querySelector(win.__lintScope);
     const cs = getComputedStyle(el), bw = parseFloat(cs.borderTopWidth) || 0;
     // the component itself is compared with the mock's: its fill, border and corners
-    items.push({ id, label: isRoot ? 'The whole component' : labelOf(el), kind: 'box', box: box(r), ok: okOf(el), fits: fitsContent(el), paint: { bg: col(cs.backgroundColor), border: bw > 0 && cs.borderTopStyle !== 'none' ? bw + 'px ' + col(cs.borderTopColor) : '', radius: parseFloat(cs.borderTopLeftRadius) || 0 }, ...(isRoot ? { key: 'the component#1', style: { color: col(cs.color), bg: col(cs.backgroundColor), border: bw > 0 && cs.borderTopStyle !== 'none' ? bw + 'px ' + col(cs.borderTopColor) : '', radius: parseFloat(cs.borderTopLeftRadius) || 0 } } : {}) });
+    items.push({ id, label: isRoot ? 'The whole component' : labelOf(el), kind: 'box', box: box(r), ok: okOf(el), fits: r.top >= win.innerHeight ? undefined : fitsContent(el), paint: { bg: col(cs.backgroundColor), border: bw > 0 && cs.borderTopStyle !== 'none' ? bw + 'px ' + col(cs.borderTopColor) : '', radius: parseFloat(cs.borderTopLeftRadius) || 0 }, ...(isRoot ? { key: 'the component#1', style: { color: col(cs.color), bg: col(cs.backgroundColor), border: bw > 0 && cs.borderTopStyle !== 'none' ? bw + 'px ' + col(cs.borderTopColor) : '', radius: parseFloat(cs.borderTopLeftRadius) || 0 } } : {}) });
   }
   // the regions the feature under review occupies: each element marked data-lint-feature, and each match of the manifest's selectors
   const featureBoxes = () => {

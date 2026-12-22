@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { lintPage, PAGE_WIDTHS, pageStampOf, pageStates, viewsOf } from './page-lint.ts';
+import { hashOf } from './stamps.ts';
 import type { capture } from './capture.ts';
 import type { Item } from './types.ts';
 
@@ -101,12 +102,84 @@ describe('lintPage', () => {
     expect(inFlight.slice(0, PAGE_WIDTHS.length)).toEqual([...PAGE_WIDTHS]);
   });
 
+  /** A capture of a page `height(from)` tall, noting each slice asked for at the phone's width. */
+  const tall = (height: (from: number) => number, asked: number[], hold?: Promise<void>) =>
+    (async (_u: string, steps: readonly object[], width: number) => {
+      const from = (steps.find((s) => 'slice' in s) as { slice: number } | undefined)?.slice ?? 0;
+      if (width === 402) asked.push(from);
+      if (from) await hold;
+      return { screen: { width, height: 8000, items: [text] }, png: Buffer.from('x'), pageHeight: height(from) };
+    }) as unknown as typeof capture;
+
+  it('asks for every slice the first one says there is before any of them answers', async () => {
+    const asked: number[] = [];
+    let release!: () => void;
+    const hold = new Promise<void>((go) => (release = go));
+    const done = lintPage(
+      file('<p>x</p>'),
+      tall(() => 20000, asked, hold),
+      [402],
+    );
+    // the second slice never answers until released: one at a time would stop at it
+    await expect.poll(() => asked).toEqual([0, 7600, 15200]);
+    release();
+    await done;
+    expect(asked).toEqual([0, 7600, 15200]);
+  });
+
+  it('captures the rest as found when the page turns out taller than the first slice said', async () => {
+    const asked: number[] = [];
+    const r = await lintPage(
+      file('<p>x</p>'),
+      tall((from) => (from ? 17000 : 9000), asked),
+      [402],
+    );
+    expect(asked).toEqual([0, 7600, 15200]);
+    expect(r.text).toContain('(from 15200px down)');
+  });
+
+  it('leaves out, and ignores a failure of, a slice past the foot of a page that turns out shorter', async () => {
+    const grab = (async (_u: string, steps: readonly object[], width: number) => {
+      const from = (steps.find((s) => 'slice' in s) as { slice: number } | undefined)?.slice ?? 0;
+      if (from > 7600) throw new Error('no such slice');
+      const pageHeight = from ? 9000 : 20000;
+      return { screen: { width, height: 8000, items: [text] }, png: Buffer.from('x'), pageHeight };
+    }) as unknown as typeof capture;
+    const r = await lintPage(file('<p>x</p>'), grab, [402]);
+    expect(r.text).toContain('(from 7600px down)');
+    expect(r.text).not.toContain('(from 15200px down)');
+  });
+
+  it('opens every section, then the first row and picture, before measuring those states', () => {
+    const [loaded, open, picture] = pageStates('"parts":[{}]');
+    expect(loaded[1]).toEqual([]);
+    expect(open[1]).toEqual([{ run: expect.stringContaining("'.card.shut .hd'") }]);
+    expect(picture[1]).toEqual([...open[1], { run: expect.stringContaining("'.card .pair figure'") }]);
+  });
+
+  it('adds no tab to a page that holds no unit', () => {
+    expect(pageStates('"parts":[{}]')).toHaveLength(3);
+  });
+
+  it('stays clean on a finding that is only a warning', async () => {
+    const texts: Item[] = [12, 14, 16, 22, 30].map((size, i) => ({
+      id: `t${i}`,
+      label: `t${i}`,
+      kind: 'text',
+      box: { x: 0, y: i * 60, w: 50, h: 20 },
+      font: { size, weight: 400, family: 'system-ui', spacing: 0 },
+    }));
+    const r = await lintPage(file('<p>x</p>'), grabOf(texts));
+    expect(r.text).toContain('text-sizes');
+    expect(r.clean).toBe(true);
+  });
+
   it('refuses a page where nothing was measured', async () => {
     await expect(lintPage(file('<p>x</p>'), grabOf([]))).rejects.toThrow('nothing was measured');
   });
 
   it('fingerprints the page by its bytes', () => {
-    expect(pageStampOf(file('a'))).toBe(pageStampOf(file('a')));
+    expect(pageStampOf(file('a'))).toBe(hashOf(Buffer.from('a')));
     expect(pageStampOf(file('a'))).not.toBe(pageStampOf(file('b')));
   });
 });
