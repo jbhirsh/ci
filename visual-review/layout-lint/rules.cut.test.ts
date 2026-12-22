@@ -2,7 +2,7 @@
 // on the ink it shows, and an icon that shares a wrapper with the words on one side only is part of that label.
 
 import { describe, expect, it } from 'vitest';
-import { besideWords, centred } from './rules.ts';
+import { aligned, besideWords, centred } from './rules.ts';
 import type { Item, Screen } from './types.ts';
 
 const item = (id: string, over: Partial<Item> = {}): Item => ({
@@ -30,6 +30,22 @@ describe('centred: a piece scrolled partly out of its list', () => {
     const inView = { ...row, box: { x: 0, y: 120, w: 402, h: 70 }, ink: { x: 100, y: 125, w: 40, h: 20 } };
     expect(titles(centred(screen([list, inView])))).toHaveLength(1);
     expect(titles(centred(screen([list, { ...inView, cutByScroll: true }])))).toEqual([]);
+  });
+});
+
+describe('aligned: a piece cut off by the screen or its list', () => {
+  const at = (id: string, cy: number, over: Partial<Item> = {}) =>
+    item(id, {
+      container: 'row',
+      centres: { x: false, y: true },
+      ink: { x: 0, y: cy - 10, w: 20, h: 20 },
+      ...over,
+    });
+
+  it('leaves it alone, and still judges the same row when nothing is cut', () => {
+    expect(aligned(screen([at('a', 20), at('b', 22)]))).toHaveLength(1);
+    expect(aligned(screen([at('a', 20), at('b', 22, { cutByScroll: true })]))).toEqual([]);
+    expect(aligned(screen([at('a', 20, { cutByScroll: true }), at('b', 22)]))).toEqual([]);
   });
 });
 

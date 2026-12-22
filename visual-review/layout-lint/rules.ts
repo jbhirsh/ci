@@ -113,6 +113,8 @@ export function padded(screen: Screen): Finding[] {
   };
   for (const c of screen.items) {
     if (!isPainted(c) || c.box.w > screen.width * 0.9) continue;
+    // cut off by the screen's edge or its list: the inset measured is not the real one
+    if (c.cutByScroll) continue;
     // a switch's track or a slider's rail holds a knob that sits at one end by design: its insets follow the control's state
     if (c.travel) continue;
     // what the eye sees inside a card is its own words and controls, and the painted rows and pictures within it: a nested painted box is one piece of it, whatever it holds
@@ -541,7 +543,7 @@ export function aligned(screen: Screen): Finding[] {
   const out: Finding[] = [];
   const byContainer = new Map<string, Item[]>();
   for (const it of screen.items) {
-    if (!it.ink || !it.container || !it.centres?.y) continue;
+    if (!it.ink || !it.container || !it.centres?.y || it.cutByScroll) continue;
     byContainer.set(it.container, [...(byContainer.get(it.container) ?? []), it]);
   }
   const span = (i: Item) => i.ink as Box;

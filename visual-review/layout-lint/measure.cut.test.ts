@@ -34,4 +34,14 @@ describe.skipIf(!hasBrowser)('pieces cut off, in a real browser', () => {
     expect(word('one')?.cutByScroll).toBe(true);
     expect(word('Second')?.cutByScroll).toBeUndefined();
   });
+
+  it('marks a piece that crosses the top of the screen, and not one wholly in view', async () => {
+    const body =
+      '<p style="margin:0;height:300px" id="a">First</p><p style="margin:0;height:300px">Second line</p><p style="margin:0;height:1000px">Third</p>' +
+      '<script>window.scrollTo(0, 150)</script>';
+    const { screen } = await capture(page(body), [], 402, 700);
+    const word = (t: string) => screen.items.find((i) => i.label.includes(t));
+    expect(word('First')?.cutByScroll).toBe(true);
+    expect(word('Second')?.cutByScroll).toBeUndefined();
+  });
 });
