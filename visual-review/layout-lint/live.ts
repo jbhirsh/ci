@@ -111,12 +111,13 @@ export const CALMED = `(() => {
   addEventListener('scroll', window.__lintQuiet, true);
   return true;
 })()`;
-export const UNCALMED = `(() => {
+// the scroll events the undoing caused are delivered at the next frame, before its animation callbacks: the page must still not see them
+export const UNCALMED = `new Promise((done) => requestAnimationFrame(() => {
   document.getElementById('__lint-calm')?.remove();
   removeEventListener('scroll', window.__lintQuiet, true);
   delete window.__lintQuiet;
-  return true;
-})()`;
+  done(true);
+}))`;
 
 /** The screen as the page draws it now, measured as a capture measures one, with its ink. */
 export async function measureLive(page: LivePage): Promise<Screen> {
