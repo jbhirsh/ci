@@ -15,10 +15,17 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --omit=dev --ignore-scripts
-      - uses: actions/github-script@v8
+      - uses: actions/github-script@v9
+        id: runtime
         with:
           script: |
-            for (const name of ['ACTIONS_RUNTIME_TOKEN', 'ACTIONS_RESULTS_URL']) core.exportVariable(name, process.env[name] ?? '');
+            for (const name of ['ACTIONS_RUNTIME_TOKEN', 'ACTIONS_RESULTS_URL']) {
+              const value = process.env[name] ?? '';
+              if (value) core.setSecret(value);
+              core.setOutput(name, value);
+            }
       - run: node probe/page.ts
         env:
           GH_TOKEN: ${{ github.token }}
+          ACTIONS_RUNTIME_TOKEN: ${{ steps.runtime.outputs.ACTIONS_RUNTIME_TOKEN }}
+          ACTIONS_RESULTS_URL: ${{ steps.runtime.outputs.ACTIONS_RESULTS_URL }}
