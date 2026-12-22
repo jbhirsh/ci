@@ -20,8 +20,8 @@ import type { Look } from './zoom.ts';
 
 /** The most a shot may weigh, as GitHub caps an attached image. */
 export const MAX_SHOT_BYTES = 10 * 1024 * 1024;
-/** The most shots a tree may hold: far beyond any app's, an artifact's bound. */
-export const MAX_SHOTS = 1000;
+/** The most shots a tree may hold: far beyond any app's, an artifact's bound. A crawl that shoots every state of every page (two themes, desktop and phone) holds well over a thousand. */
+export const MAX_SHOTS = 5000;
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 /**
