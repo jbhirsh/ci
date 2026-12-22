@@ -22,8 +22,7 @@
 // limit only decides "nothing changed").
 
 import { keyOf } from './keys.ts';
-import type { Open } from './keys.ts';
-import type { Offered, Page, Step } from './crawl.ts';
+import type { Offered, Open, Page, Step } from './keys.ts';
 
 const PANELS = 'section[aria-label], [role="region"][aria-label]';
 const TABS = `[role="tab"], [role="radiogroup"][aria-label] [role="radio"], [role="group"][aria-label] button[aria-pressed]`;
