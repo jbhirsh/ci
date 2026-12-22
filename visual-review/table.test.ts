@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parseUpload, SECTION, uploadMarker, withSections } from '../describe/describe.ts';
 import {
   UPLOAD_LIMIT,
@@ -84,6 +84,29 @@ describe('lines', () => {
       ['trips', 'mobile', 300],
       ['trips', 'desktop', 400],
     ]);
+  });
+});
+
+describe('the module, loaded inside a test', () => {
+  // What it defines as it loads (its headers, orders and one-line helpers) is read by a test only
+  // when the test loads it, which Stryker needs to see them.
+  it('sorts, names and heads a table', async () => {
+    vi.resetModules();
+    const t = await import('./table.ts');
+    const rows = t.lines([small, ...changes], columns);
+    expect(rows.map((r) => [r.label, t.isMinor(r), t.screenOf(r), t.view(r).size])).toEqual([
+      ['new, mobile', false, 'new', 'phone'],
+      ['odd.png', false, 'odd.png', 'other'],
+      ['trips, mobile', false, 'trips', 'phone'],
+      ['trips, desktop', false, 'trips', 'desktop'],
+      ['menu, mobile', true, 'menu', 'phone'],
+    ]);
+    expect(t.keyOf({ side: 'after', file: 'a.png' } as Parameters<typeof t.keyOf>[0])).toBe('after:a.png');
+    const links = new Map(t.pick(rows).map((p) => [t.keyOf(p), `https://u/${t.keyOf(p)}`]));
+    const md = t.renderTable({ rows, links, base: BASE, repo: REPO, minor: 0.001 });
+    expect(md).toContain('| Before | After | Diff |\n|---|---|---|');
+    expect(md).toContain('| Where | Zoom: before, after, diff |\n|---|---|');
+    expect(md.indexOf('trips-mobile')).toBeLessThan(md.indexOf('trips-desktop'));
   });
 });
 
