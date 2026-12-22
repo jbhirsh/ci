@@ -28,7 +28,7 @@ import { checkFixture } from './fixture.ts';
 import type { Answer } from './generate.ts';
 import type { Report } from './compare.ts';
 import { checkPr } from './gif-check.ts';
-import { readFacts } from './read.ts';
+import { readFacts, sideOf } from './read.ts';
 
 /** `gh api`, with room for the files of a large PR. */
 export const gh = (args: string[]): string =>
@@ -37,7 +37,7 @@ export const gh = (args: string[]): string =>
 /** The GraphQL answers the visual run's stubs gave (generate.ts), from every worker's file. */
 function answersOf(dir: string): Answer[] {
   const out: Answer[] = [];
-  for (const file of globSync('coverage/answers-*.json', { cwd: dir })) {
+  for (const file of globSync(`${sideOf(dir)}/answers-*.json`, { cwd: dir })) {
     try {
       const o = JSON.parse(readFileSync(path.join(dir, file), 'utf8')) as { answers?: Answer[] };
       if (Array.isArray(o.answers)) out.push(...o.answers);

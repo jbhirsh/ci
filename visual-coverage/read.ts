@@ -20,6 +20,15 @@ const jsonOf = (file: string): unknown => {
 };
 
 /**
+ * Where a folder keeps the sidecars: a collected folder keeps them where the checkout had them.
+ *
+ * @param dir the collected folder
+ */
+export function sideOf(dir: string): string {
+  return existsSync(path.join(dir, 'visual-shots/coverage')) ? 'visual-shots/coverage' : 'coverage';
+}
+
+/**
  * The facts of one folder.
  *
  * @param dir the collected folder: PNGs under it, and `coverage/` with the sidecars
@@ -29,8 +38,7 @@ export function readFacts(
   dir: string,
   exceptionsFile: string | undefined,
 ): Facts & { skipped: string[]; capped: string[] } {
-  // A collected folder keeps the sidecars where the checkout had them.
-  const side = existsSync(path.join(dir, 'visual-shots/coverage')) ? 'visual-shots/coverage' : 'coverage';
+  const side = sideOf(dir);
   const pngs = new Set(globSync('**/*.png', { cwd: dir }).filter((p) => !p.startsWith(`${side}/`)));
   const hash = (rel: string) =>
     createHash('sha256')

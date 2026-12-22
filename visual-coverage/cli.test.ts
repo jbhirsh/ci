@@ -472,6 +472,18 @@ describe('run', () => {
     }, true);
   });
 
+  it('reads the answers from where a collected folder keeps its sidecars', async () => {
+    const { dir, args } = clean();
+    mkdirSync(path.join(dir, 'visual-shots/coverage'), { recursive: true });
+    const answers = { answers: [{ query: 'query { games { id } }', data: { games: [{ id: '' }] } }] };
+    writeFileSync(path.join(dir, 'visual-shots/coverage/answers-0.json'), JSON.stringify(answers));
+    await withApp(async () => {
+      const lines: string[] = [];
+      expect(await runCli(args, (l) => lines.push(l))).toBe(1);
+      expect(lines.at(-1)).toMatch(/^ {2}✗ fixture: Game\.id/);
+    }, true);
+  });
+
   it('passes a clean report with a clean fixture, and takes answers that are no list as none', async () => {
     const { dir, args } = clean();
     mkdirSync(path.join(dir, 'coverage'), { recursive: true });

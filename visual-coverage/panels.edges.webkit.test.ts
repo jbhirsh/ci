@@ -217,6 +217,28 @@ describe.skipIf(!runs)('crawl pass 4 edges, in WebKit', () => {
     ]);
   }, 90_000);
 
+  it('names a route by its pattern when its pages are found in different rounds', async () => {
+    const pages: Record<string, string> = {
+      '/': links('/g/1', '/g/2', '/g/3'),
+      // The first game's calculator is found on the first round and the others' on the next: the route is
+      // named for a single page at first (three are needed for a pattern), and every key of it takes the
+      // pattern's name in the end.
+      '/g/1': withPanel('Game', links('/calc/alpha')),
+      '/g/2': withPanel('Game', links('/calc/beta')),
+      '/g/3': withPanel('Game', links('/calc/gamma')),
+      '/calc/alpha': FLOWS['/flow/twin'],
+      '/calc/beta': FLOWS['/flow/twin'],
+      '/calc/gamma': FLOWS['/flow/twin'],
+    };
+    const found = await run(pages);
+    expect(found.keys.filter((k) => k.startsWith('/calc'))).toEqual([
+      '/calc/:param',
+      '/calc/:param › page:beta › step:Start',
+      '/calc/:param › page:gamma › step:Start',
+      '/calc/:param › step:Start',
+    ]);
+  }, 120_000);
+
   it('visits twelve pages of a route with a panel and says so, and says nothing of a route with none', async () => {
     const ids = Array.from({ length: 13 }, (_, i) => i + 1);
     const pages: Record<string, string> = {
