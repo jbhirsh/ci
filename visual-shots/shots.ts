@@ -19,7 +19,18 @@
 //       issue is main's reference (visual-review/review.ts), so a mockup's
 //       shots must never go up without theirs
 //
-// Run from the app's checkout. Both read the environment Actions sets
+//   node shots.ts part <out dir> <n>   for a screenshot job split across
+//       machines (Playwright's `--shard`): collects one part's shots and
+//       sidecars into <out dir>, each sidecar's name marked with the part
+//       (every machine numbers its workers from 0, so two parts' names would
+//       collide), with its mockup's issue under `visual-shots-parts/`
+//   node shots.ts join <parts dir> <count>   in the job that follows: copies
+//       the parts' shots and sidecars into the checkout, where `collect` and
+//       the coverage check read them as one run's. It
+//       fails unless all <count> parts are there, and copies only those
+//       files: a part is written by the run's own code
+//
+// Run from the app's checkout. They read the environment Actions sets
 // (GITHUB_EVENT_NAME, GITHUB_REF), and mockup reads MOCKUP_PATCH, MOCKUP_ISSUE
 // and DEFAULT_BRANCH, which the workflow passes through env, never spliced
 // into a script.
@@ -27,7 +38,16 @@
 // code writes it.
 
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, copyFileSync, globSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  copyFileSync,
+  existsSync,
+  globSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { appConfig, appRoot } from '../lib/app.ts';
@@ -37,6 +57,10 @@ import { isMain } from '../lib/entry.ts';
 
 /** The manifest's file name, beside the shots. */
 export const MANIFEST = 'visual-shots.json';
+/** Where a part keeps what isn't a shot: its mockup's issue. */
+export const PARTS = 'visual-shots-parts';
+/** The coverage check's sidecars (visual-coverage/record.ts): data a PR's code wrote. */
+const SIDECARS = 'visual-shots/coverage/*.{json,jsonl}';
 /** The most a dispatch's inputs hold together, so a patch can't be more. */
 export const MAX_PATCH_CHARS = 65_535;
 const SHA = /^[0-9a-f]{40}$/;
@@ -172,23 +196,76 @@ export function commitsOf(root: string, event: string) {
   }
 }
 
+/** Copies `from` to `to`, making its folder. */
+function copy(from: string, to: string) {
+  mkdirSync(path.dirname(to), { recursive: true });
+  copyFileSync(from, to);
+}
+
+/** The number of a part, or of all the parts: digits, from 1. */
+function partNumber(text: string | undefined) {
+  if (!/^[1-9]\d?$/.test(text ?? '')) throw new Error(`a part is numbered from 1 to 99, not '${text ?? ''}'`);
+  return Number(text);
+}
+
+/** One part of a split screenshot job, ready to upload. */
+function part(root: string, s: Settings, out: string, n: number, env: Record<string, string | undefined>) {
+  const files = shotsUnder(root, s.folders);
+  for (const file of files) copy(path.join(root, file), path.join(out, file));
+  for (const file of globSync(SIDECARS, { cwd: root })) {
+    const { dir, name, ext } = path.parse(file);
+    copy(path.join(root, file), path.join(out, dir, `${name}-p${n}${ext}`));
+  }
+  mkdirSync(path.join(out, PARTS), { recursive: true });
+  const mockup = mockupIssue(env.VISUAL_SHOTS_MOCKUP);
+  writeFileSync(path.join(out, PARTS, `${n}.json`), `${JSON.stringify({ mockup })}\n`);
+  return `${files.length} shot(s) in part ${n}`;
+}
+
+/**
+ * The parts' downloads, copied into the checkout as one run's.
+ *
+ * Downloaded, not yet in the checkout: only its shots and sidecars are copied.
+ */
+function join(root: string, s: Settings, from: string, count: number, env: Record<string, string | undefined>) {
+  const issues = new Set<number>();
+  for (let n = 1; n <= count; n++) {
+    const file = path.join(from, PARTS, `${n}.json`);
+    if (!existsSync(file)) throw new Error(`part ${n} of ${count} uploaded no shots: re-run its job`);
+    const { mockup } = JSON.parse(readFileSync(file, 'utf8')) as { mockup?: unknown };
+    const issue = mockupIssue(mockup === null || mockup === undefined ? '' : String(mockup));
+    if (issue !== null) issues.add(issue);
+  }
+  if (issues.size > 1) throw new Error(`the parts name different mockup issues: ${[...issues].join(', ')}`);
+  const files = shotsUnder(from, s.folders);
+  for (const file of [...files, ...globSync(SIDECARS, { cwd: from })]) {
+    copy(path.join(from, file), path.join(root, file));
+  }
+  // For collect, later in this job, as `mockup` leaves it in the job that applied the patch.
+  const [issue] = issues;
+  if (issue !== undefined && env.GITHUB_ENV) appendFileSync(env.GITHUB_ENV, `VISUAL_SHOTS_MOCKUP=${issue}\n`);
+  return `${files.length} shot(s) from ${count} part(s)`;
+}
+
 export function main(argv: string[], env: Record<string, string | undefined>, root: string = appRoot()) {
   const s = settings(appConfig('visual-review', root));
   if (!s) throw new Error('.github/ci.json has no visual-review key: visual-shots has nothing to do');
   const [command, out] = argv;
+  if (command === 'part') {
+    if (!out) throw new Error('usage: shots.ts part <out dir> <n>');
+    return part(root, s, out, partNumber(argv[2]), env);
+  }
+  if (command === 'join') {
+    if (!out) throw new Error('usage: shots.ts join <parts dir> <count>');
+    return join(root, s, out, partNumber(argv[2]), env);
+  }
   if (command === 'collect') {
     if (!out) throw new Error('usage: shots.ts collect <out dir>');
     const files = shotsUnder(root, s.folders);
-    for (const file of files) {
-      mkdirSync(path.dirname(path.join(out, file)), { recursive: true });
-      copyFileSync(path.join(root, file), path.join(out, file));
-    }
+    for (const file of files) copy(path.join(root, file), path.join(out, file));
     // The coverage check's sidecars (visual-coverage/record.ts), beside the shots, paths kept:
     // data a PR's code wrote, read only as data.
-    for (const file of globSync('visual-shots/coverage/*.{json,jsonl}', { cwd: root })) {
-      mkdirSync(path.dirname(path.join(out, file)), { recursive: true });
-      copyFileSync(path.join(root, file), path.join(out, file));
-    }
+    for (const file of globSync(SIDECARS, { cwd: root })) copy(path.join(root, file), path.join(out, file));
     const event = env.GITHUB_EVENT_NAME ?? '';
     const issue = mockupIssue(env.MOCKUP_ISSUE);
     const patched = env.VISUAL_SHOTS_MOCKUP;
@@ -238,7 +315,7 @@ export function main(argv: string[], env: Record<string, string | undefined>, ro
     if (env.GITHUB_ENV) appendFileSync(env.GITHUB_ENV, `VISUAL_SHOTS_MOCKUP=${issue}\n`);
     return 'mockup patch applied';
   }
-  throw new Error('usage: shots.ts collect <out dir> | shots.ts mockup');
+  throw new Error('usage: shots.ts collect <out dir> | part <out dir> <n> | join <parts dir> <count> | mockup');
 }
 
 if (isMain(import.meta.url)) {
