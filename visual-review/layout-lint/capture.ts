@@ -163,6 +163,21 @@ true`;
 const MARK_MOVING =
   "document.getAnimations().forEach((a) => { const t = a.effect && a.effect.target; if (!t || !t.setAttribute || a.playState !== 'running') return; const ti = a.effect.getComputedTiming(); if (ti.iterations === Infinity || ti.activeDuration >= 1000) t.setAttribute('data-lint-moving', ''); })";
 
+/** Marks what an animation ends by fading out (confetti, a burst's ring) as `data-lint-gone`: stopping the animation for the picture would draw it again, over a page that no longer shows it. */
+export const MARK_GONE = `document.getAnimations().forEach((a) => {
+  const e = a.effect, t = e && e.target;
+  // a fading ripple on a pseudo-element says nothing about the element it sits on
+  if (!t || !t.setAttribute || e.pseudoElement || a.playState === 'paused') return;
+  const ti = e.getComputedTiming();
+  if (ti.iterations === Infinity || (ti.fill !== 'forwards' && ti.fill !== 'both')) return;
+  // a long wait before fading (a notice that dismisses itself): it is on the screen now
+  if (ti.delay >= 1000 && a.currentTime < ti.delay) return;
+  const last = Math.ceil(ti.iterations) % 2 === 1;
+  const backwards = ti.direction === 'reverse' || (ti.direction === 'alternate' && !last) || (ti.direction === 'alternate-reverse' && last);
+  const keys = e.getKeyframes(), end = backwards ? keys[0] : keys[keys.length - 1];
+  if (end && end.opacity === '0') t.setAttribute('data-lint-gone', '');
+})`;
+
 // the page's pictures are in, and two frames drawn, before anything is judged moving: a hero reel
 // that has not started yet (its images still arriving) was measured in one run and left out in the next;
 // the ten seconds only end a hang (a picture that never answers)
@@ -171,7 +186,7 @@ const LOADED =
 
 /** Stops what moves (animations, transitions, a caret's blink) and hides focus rings, so a picture is the page at rest. */
 export const CALM =
-  '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}*:focus{outline:none!important}';
+  '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}*:focus{outline:none!important}[data-lint-gone]:not(#a#b#c),[data-lint-gone] :not(#a#b#c){visibility:hidden!important}';
 
 /** WebKit, only: it is what an iPhone draws, so it is the one browser the lint measures in. */
 export async function launch(): Promise<Browser> {
@@ -314,6 +329,7 @@ async function captureOne(
     // place to measure: it is marked before the page is calmed, and the measuring leaves it out
     await page.evaluate(LOADED);
     await page.evaluate(MARK_MOVING);
+    await page.evaluate(MARK_GONE);
     await page.evaluate(SAMPLE_MOTION);
     await page.addStyleTag({ content: CALM });
     // glyphs are measured, so the page's fonts are in first (the page says when, no timer)

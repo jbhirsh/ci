@@ -6,7 +6,7 @@
 // screen is measured, and the condition is taken back off before the next, so the test's page ends
 // as it was. A mock still has no scripts to run, and keeps its frozen copy (state.ts).
 
-import { CALM, fromViewportTop, NARROW, STRESS, withInk } from './capture.ts';
+import { CALM, fromViewportTop, MARK_GONE, NARROW, STRESS, withInk } from './capture.ts';
 import type { Condition } from './capture.ts';
 import { MEASURE } from './measure.ts';
 import type { Screen, Stress } from './types.ts';
@@ -111,6 +111,7 @@ export const CALMED = `(() => {
 // the scroll events the undoing caused are delivered at the next frame, before its animation callbacks: the page must still not see them
 export const UNCALMED = `new Promise((done) => requestAnimationFrame(() => {
   document.getElementById('__lint-calm')?.remove();
+  for (const e of document.querySelectorAll('[data-lint-gone]')) e.removeAttribute('data-lint-gone');
   removeEventListener('scroll', window.__lintQuiet, true);
   delete window.__lintQuiet;
   done(true);
@@ -148,6 +149,7 @@ export async function nudge(page: LivePage, size: { width: number; height: numbe
 export async function liveStress(page: LivePage): Promise<Stress[]> {
   const size = page.viewportSize() ?? { width: 402, height: 874 };
   const out: Stress[] = [];
+  await page.evaluate(MARK_GONE);
   await page.evaluate(CALMED);
   try {
     // the page as it stands, so a condition is held only to what it broke; told of a resize as the
