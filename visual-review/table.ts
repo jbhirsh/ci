@@ -222,10 +222,19 @@ export function frontOf(rows: readonly Line[]): Set<Line> {
 }
 
 /**
+ * Whether a shot is the crawl's own (`coverage.spec.ts`, visual-coverage): it takes each state in each
+ * project the state exists in, and the visual coverage check already fails a state it offers and does not
+ * shoot, so a state only the desktop has (a chat panel the phone opens as a dialog) has no phone shot to miss.
+ */
+function crawled(row: Line): boolean {
+  return /(^|\/)coverage\.spec\.ts-snapshots\//.test(row.change.file);
+}
+
+/**
  * The new screens shot on a desktop and not on a phone, by name, when the app's columns have both
  * (ci#257): its phone is the first thing the owner looks at, so a screen without one is a hole the
  * check refuses rather than a table the owner reads without it. An app whose columns name no phone
- * (sift's are themes) has none to miss.
+ * (sift's are themes) has none to miss. The crawl's shots are left out (crawled).
  */
 export function phoneless(rows: readonly Line[], columns: readonly Column[]): string[] {
   const sizes = columns.map((c) => wordsOf(c.label));
@@ -233,7 +242,9 @@ export function phoneless(rows: readonly Line[], columns: readonly Column[]): st
   if (!named('phone', 'mobile') || !named('desktop', 'wide', 'laptop')) return [];
   const missing: string[] = [];
   for (const [screen, group] of byScreen(rows)) {
-    const added = group.filter((row) => row.change.kind === 'added').map((row) => ({ row, ...view(row) }));
+    const added = group
+      .filter((row) => row.change.kind === 'added' && !crawled(row))
+      .map((row) => ({ row, ...view(row) }));
     if (added.some((v) => v.size === 'desktop') && !added.some((v) => v.size === 'phone')) missing.push(screen);
   }
   return missing;
