@@ -74,7 +74,7 @@ export function readFacts(
     }
   }
 
-  const offered = new Map<string, string>();
+  const offered = new Map<string, { via: string; on: Set<string> }>();
   const attempts = new Map<string, string>();
   const skipped = new Set<string>();
   const capped = new Set<string>();
@@ -87,7 +87,9 @@ export function readFacts(
         : [];
       const via = steps.length > 0 ? `clicking ${steps.join(' then ')}` : 'a link';
       // A key only saved data reaches: on a blank device the clicks open nothing.
-      offered.set(item.key, item.saved === true ? `${via}, with saved data` : via);
+      const on = offered.get(item.key)?.on ?? new Set<string>();
+      if (typeof o.project === 'string') on.add(o.project);
+      offered.set(item.key, { via: item.saved === true ? `${via}, with saved data` : via, on });
     }
     for (const [key, error] of Object.entries((o.failed ?? {}) as Record<string, unknown>))
       attempts.set(key, String(error));
@@ -96,7 +98,7 @@ export function readFacts(
   }
 
   return {
-    offered: [...offered].map(([key, via]) => ({ key, via })),
+    offered: [...offered].map(([key, { via, on }]) => ({ key, via, ...(on.size > 0 ? { on: [...on].sort() } : {}) })),
     sidecar: { shots },
     pngs,
     exceptions: exceptionsFile && existsSync(exceptionsFile) ? (jsonOf(exceptionsFile) ?? { bad: true }) : undefined,

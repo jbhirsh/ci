@@ -147,6 +147,8 @@ export async function generate<P extends Page & { url(): string }>(
   writeFileSync(
     path.join(base, SIDE, `offered-${worker}.json`),
     JSON.stringify({
+      // Which project offered these: compare.ts asks each to shoot its own.
+      project: suffix,
       offered: found.offered,
       skipped: found.skipped,
       capped: found.capped,

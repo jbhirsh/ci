@@ -244,6 +244,20 @@ describe('readFacts, hostile data', () => {
     ]);
   });
 
+  it('keeps each project that found a key, and none from a file that names none', () => {
+    const { dir } = offeredOf({ offered: [{ key: 'k' }, { key: 'j' }], project: '-b.png' });
+    writeFileSync(
+      path.join(dir, 'coverage/offered-1.json'),
+      JSON.stringify({ offered: [{ key: 'k' }], project: '-a.png' }),
+    );
+    writeFileSync(path.join(dir, 'coverage/offered-2.json'), JSON.stringify({ offered: [{ key: 'm' }], project: 5 }));
+    expect(readFacts(dir, undefined).offered).toEqual([
+      { key: 'k', via: 'a link', on: ['-a.png', '-b.png'] },
+      { key: 'j', via: 'a link', on: ['-b.png'] },
+      { key: 'm', via: 'a link' },
+    ]);
+  });
+
   it('says a key needs saved data when only the saved pass reached it', () => {
     const f = readFacts(
       offeredOf({
