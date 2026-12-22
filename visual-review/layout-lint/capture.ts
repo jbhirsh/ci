@@ -54,7 +54,8 @@ function shiftHits<T extends { box: Box }>(hits: readonly T[], dx: number, dy: n
  */
 export const STRESS = {
   'text at 200%': `(() => {
-  const els = [...document.querySelectorAll('body *')].filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()));
+  // Every element, not just those holding text: a box sized in em grows with its words, and a field's text is no text node.
+  const els = [...document.querySelectorAll('body *')];
   const sizes = els.map((e) => parseFloat(getComputedStyle(e).fontSize));
   els.forEach((e, i) => e.style.setProperty('font-size', sizes[i] * 2 + 'px', 'important'));
 })()`,
