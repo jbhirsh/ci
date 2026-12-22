@@ -11,6 +11,8 @@
 // labelled with how many differences it covers), under an iOS / Desktop toggle when the states say their platform.
 // No template literals here: the script is a String.raw template.
 
+import { ZOOM_CLIENT } from './zoom-client.ts';
+
 /** What the crop boxes need: the air round a piece, and the smallest crop. */
 export const CROP = { PAD: 9, MIN_W: 150, MIN_H: 64 };
 
@@ -419,40 +421,7 @@ export const CLIENT = String.raw`
     e.svg = s; e.reg = reg; e.z = z; e.side = side;
     return e;
   }
-  // a picture, larger, on its own layer that can be panned and pinched
-  function openZoom(node) {
-    var lay = h('div', 'zoomer'), inner = h('div', 'zin'), copy = node.cloneNode(true);
-    var base = Math.max(1, Math.min(4, (window.innerWidth - 32) / Math.max(1, parseFloat(node.style.width) || window.innerWidth)));
-    var z = base, page = document.documentElement, held = page.style.overflow;
-    lay.setAttribute('role', 'dialog');
-    lay.setAttribute('aria-label', 'Picture, larger');
-    inner.appendChild(copy);
-    // the page behind stays where it is while this layer scrolls
-    page.style.overflow = 'hidden';
-    // zoom about the middle of what is on screen, and start on the middle of the picture
-    var set = function (v) {
-      var fx = (lay.scrollLeft + lay.clientWidth / 2) / Math.max(1, lay.scrollWidth), fy = (lay.scrollTop + lay.clientHeight / 2) / Math.max(1, lay.scrollHeight);
-      z = Math.max(1, Math.min(8, v));
-      inner.style.zoom = String(z);
-      lay.scrollLeft = fx * lay.scrollWidth - lay.clientWidth / 2;
-      lay.scrollTop = fy * lay.scrollHeight - lay.clientHeight / 2;
-    };
-    function shut() { lay.remove(); page.style.overflow = held; document.removeEventListener('keydown', esc); }
-    function esc(e) { if (e.key === 'Escape') shut(); }
-    // a tap anywhere on the larger picture puts it away (a drag that scrolls it makes no click)
-    lay.addEventListener('click', shut);
-    // a mouse pans the picture as it moves: the pointer's place on the screen is the place on the picture (a finger drags, as the layer scrolls)
-    lay.addEventListener('pointermove', function (e) {
-      if (e.pointerType !== 'mouse') return;
-      var mx = lay.scrollWidth - lay.clientWidth, my = lay.scrollHeight - lay.clientHeight;
-      if (mx > 0) lay.scrollLeft = Math.max(0, Math.min(1, e.clientX / Math.max(1, lay.clientWidth))) * mx;
-      if (my > 0) lay.scrollTop = Math.max(0, Math.min(1, e.clientY / Math.max(1, lay.clientHeight))) * my;
-    });
-    document.addEventListener('keydown', esc);
-    lay.appendChild(inner); document.body.appendChild(lay);
-    set(z);
-    Array.prototype.forEach.call(lay.querySelectorAll('.an'), function (a) { a.classList.add('go'); });
-  }
+${ZOOM_CLIENT}
   // a label for a measure: a leader from it ends on the thing it measures, with a dot, so no label stands alone
   function pill(g, x, y, t, anchor, target) {
     var w = t.length * 6.4 + 12, bx = anchor === 'middle' ? x - w / 2 : anchor === 'end' ? x - w : x;

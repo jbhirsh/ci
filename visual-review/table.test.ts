@@ -17,6 +17,9 @@ import {
   shownWidth,
   summary,
   view,
+  PAGE_MARK,
+  noPageLine,
+  pageLine,
 } from './table.ts';
 import type { Change } from './compare.ts';
 import type { Look } from './zoom.ts';
@@ -1012,5 +1015,23 @@ describe('phoneless', () => {
     expect(phoneless(lines([added('m/x-light.png')], themes), themes)).toEqual([]);
     const noDesktop = [columns[0], { label: 'Dark', file: ['{state}-dark-linux.png'] }];
     expect(phoneless(lines([added('m/wide-desktop-linux.png')], noDesktop), noDesktop)).toEqual([]);
+  });
+});
+
+describe('the before-and-after page', () => {
+  const render = (page: boolean) =>
+    renderTable({ rows: lines(changes, columns), links: new Map(), base: BASE, repo: REPO, minor: 0.001, page });
+
+  it('leaves a mark for its link only when one is asked for', () => {
+    expect(render(true)).toContain(PAGE_MARK);
+    expect(render(false)).not.toContain(PAGE_MARK);
+  });
+
+  it('links the page and the day it goes, or the run only when pictures were left out', () => {
+    expect(pageLine('o/r', { run: 1, artifact: 2, until: '2027-03-01' })).toBe(
+      '**[Every screen, before and after](https://github.com/o/r/actions/runs/1/artifacts/2)** (works until Mar 1).',
+    );
+    expect(noPageLine({ over: false, runUrl: 'u' })).toBe('');
+    expect(noPageLine({ over: true, runUrl: 'u' })).toBe('[Full set of screenshots](u).');
   });
 });
