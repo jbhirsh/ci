@@ -6,7 +6,10 @@
 // elementFromPoint), and `data-lint-ok="rule: reason; rule: reason"` marks on it or its ancestors.
 // Ink is not read here: it is found on the screenshot (capture.ts).
 
+import { UNSEEN } from './unseen.ts';
+
 export const MEASURE = String.raw`(() => {
+  const unseen = ${UNSEEN};
   const SKIP = new Set(['SCRIPT', 'STYLE', 'HEAD', 'META', 'LINK', 'NOSCRIPT', 'TITLE', 'BR', 'PATH', 'CIRCLE', 'RECT', 'G', 'LINE', 'POLYLINE', 'POLYGON', 'USE', 'DEFS']);
   const CONTROL = 'button,a[href],input,select,textarea,summary,label,[role=button],[role=switch],[role=tab],[role=checkbox],[role=link],[role=menuitem]';
   const win = window;
@@ -349,7 +352,7 @@ export const MEASURE = String.raw`(() => {
     if ((r.left >= win.innerWidth || r.top >= win.innerHeight) && (() => { for (let p = el; p; p = p.parentElement) if (getComputedStyle(p).transform !== 'none') return true; return false; })()) return;
     const tag = el.tagName.toLowerCase();
     const isControl = el.matches(CONTROL) && !(tag === 'label' && !el.querySelector('input,select,textarea'));
-    const directText = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+    const directText = !unseen(el) && [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
     let kind = null;
     if (tag === 'img' || (el.getAttribute('role') === 'img' && tag !== 'svg')) kind = 'image';
     else if (tag === 'svg') kind = r.width > 96 || r.height > 96 ? 'image' : 'icon';
