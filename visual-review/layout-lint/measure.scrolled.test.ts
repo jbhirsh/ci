@@ -38,6 +38,14 @@ describe.skipIf(!hasBrowser)('what is scrolled past, in a real browser', () => {
     screenOf(`<style>body{height:400px}</style>${body}<div style="height:900px"></div>`, run);
   const labels = async (body: string, run?: string) => (await tall(body, run)).items.map((i) => i.label);
 
+  it('walks a body that hides its sideways overflow', async () => {
+    const screen = await screenOf(
+      '<style>body{height:400px;overflow-x:hidden}</style><div style="height:600px"></div><p style="margin:0">Far down</p><div style="height:900px"></div>',
+      'window.scrollTo(0, 500)',
+    );
+    expect(screen.items.map((i) => i.label)).toContain('"Far down"');
+  });
+
   it('takes along what a clipping box up there holds', async () => {
     const found = await labels(
       '<div style="overflow:hidden;height:300px"><p style="margin:0">Framed</p></div><div style="overflow:auto;height:80px"><div style="height:200px"></div><button>Listed</button></div>',

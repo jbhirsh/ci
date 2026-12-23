@@ -358,7 +358,8 @@ export const MEASURE = String.raw`(() => {
     // ends above it on a page scrolled further than that, with all its content below)
     const scrolledPast = r.right <= 0 || r.bottom <= 0;
     // and a box up there that clips what it holds (a list, a frame) takes all of it along
-    if (scrolledPast && cs.overflow !== 'visible') return;
+    // (the page's own overflow is the screen's, so body and html clip nothing)
+    if (scrolledPast && cs.overflow !== 'visible' && el !== document.body && el !== document.documentElement) return;
     // a drawer or a toast parked beyond the side edge by a transform (translateX(100%)) is out of the way on purpose
     if ((r.left >= win.innerWidth || r.top >= win.innerHeight) && (() => { for (let p = el; p; p = p.parentElement) if (getComputedStyle(p).transform !== 'none') return true; return false; })()) return;
     const tag = el.tagName.toLowerCase();
