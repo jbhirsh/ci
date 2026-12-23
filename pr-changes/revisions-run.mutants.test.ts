@@ -1,10 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MAX_CHARS } from '../lib/comment.ts';
 import { runAsScript } from '../lib/test-script.ts';
 import { gitHubIo, headingBefore, revisions } from './revisions-run.ts';
 import { parseTable } from './revisions.ts';
 import type { Io, Pull } from './revisions-run.ts';
 import type { Api } from '../lib/comment.ts';
+
+// body.ts is loaded here, outside any test, and every later fresh import gets this copy: run again
+// inside a test, its module-level patterns count as covered by that test alone, so Stryker tries
+// their mutants against it and not against body.ts's own tests.
+const body = await vi.importActual<typeof import('../pr-template/body.ts')>('../pr-template/body.ts');
+vi.doMock('../pr-template/body.ts', () => body);
 
 const REPO = 'o/r';
 const A = 'a'.repeat(40);

@@ -23,6 +23,12 @@ import {
 import type { Deps } from './hook.ts';
 import type { Deps as PreDeps } from './preflight.ts';
 
+// body.ts is loaded here, outside any test, and every later fresh import gets this copy: run again
+// inside a test, its module-level patterns count as covered by that test alone, so Stryker tries
+// their mutants against it and not against body.ts's own tests.
+const body = await vi.importActual<typeof import('./body.ts')>('./body.ts');
+vi.doMock('./body.ts', () => body);
+
 const texts = (line: string) => words(line).map((w) => w.text);
 
 describe('words, in detail', () => {

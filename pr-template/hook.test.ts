@@ -445,6 +445,21 @@ describe('afterDescription', () => {
     expect(afterDescription(event('gh api repos/o/r/pulls -f head=feature -f title=t'), bad).code).toBe(2);
   });
 
+  it('holds a push of this branch to origin, however it is named and among other commands', () => {
+    const bad = () => deps({ body: BAD, head: HEAD });
+    expect(afterDescription(event('git push'), bad()).code).toBe(2);
+    expect(afterDescription(event('git status && git push origin feature'), bad()).code).toBe(2);
+    expect(afterDescription(event('ls && gh api -X PATCH repos/o/r/pulls/7 --input b.json'), bad()).code).toBe(2);
+    expect(afterDescription(event('git push upstream feature'), bad()).code).toBe(0);
+    expect(afterDescription(event('git push'), bad()).message).toContain('\n  - ');
+  });
+
+  it('asks for the Revisions markers after a push, which an edit alone does not', () => {
+    const unmarked = () => deps({ body: GOOD, head: HEAD });
+    expect(afterDescription(event('git push'), unmarked()).message).toContain('pr-changes:revisions');
+    expect(afterDescription(event('gh api -X PATCH repos/o/r/pulls/7 --input b.json'), unmarked()).code).toBe(0);
+  });
+
   it('passes a description in the shape, and says nothing about other commands', () => {
     const good = deps({ body: GOOD, head: HEAD });
     expect(afterDescription(event('git push'), deps({ body: BAD, head: HEAD, pull: false })).code).toBe(0);

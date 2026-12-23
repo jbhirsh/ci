@@ -20,6 +20,12 @@ import { runAsScript } from '../lib/test-script.ts';
 import { changes, gitHubIo } from '../pr-changes/run.ts';
 import type { Api } from '../lib/comment.ts';
 
+// body.ts is loaded here, outside any test, and every later fresh import gets this copy: run again
+// inside a test, its module-level patterns count as covered by that test alone, so Stryker tries
+// their mutants against it and not against body.ts's own tests.
+const body = await vi.importActual<typeof import('./body.ts')>('./body.ts');
+vi.doMock('./body.ts', () => body);
+
 // Tests that run git must not inherit the hooks' GIT_* variables.
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))) as Record<
   string,

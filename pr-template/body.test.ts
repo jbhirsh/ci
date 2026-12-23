@@ -964,3 +964,58 @@ describe('holdsText and revisionRowProblems', () => {
     expect(revisionRowProblems([], 'abcdef0123')).toHaveLength(1);
   });
 });
+
+describe('edges of what a reader sees and where it counts', () => {
+  const EXAMPLE = '**Example:** none, a sample.';
+  const change = (n: number, why = '- Why.') =>
+    `<!-- pr-changes:change:${n} -->\n[\`abc1234\`](https://github.com/o/r/commit/abc1234)\n<!-- /pr-changes:change:${n} -->\n\n${why}`;
+  const body = (goal: string, changes: string) => `## Goal\n\n${goal}\n\n## Changes\n\n${changes}\n`;
+
+  it('takes a lone carriage return as a line ending in the revisions pair', () => {
+    expect(revisionsPair('<!-- pr-changes:revisions -->\r<!-- /pr-changes:revisions -->').at).not.toBeNull();
+  });
+
+  it('keeps one line for each line of a paragraph with an inline comment', () => {
+    expect(renderedLines('a <!-- x --> b\nc\nd')).toEqual(['a  b', 'c', 'd']);
+  });
+
+  it('asks for a goal that is only spaces', () => {
+    expect(bodyProblems(body('   ', change(1)))).toContainEqual(expect.stringMatching(/write the goal/));
+  });
+
+  it('reads a repeated heading as part of its own section', () => {
+    const found = bodyProblems(body(`## Goal\n\nWords. Closes #1.\n\n${EXAMPLE}`, change(1)));
+    expect(found).toEqual([expect.stringMatching(/keep one `## Goal`/)]);
+  });
+
+  it('asks for the why under a pair followed only by blank space', () => {
+    const found = bodyProblems(body(`Words. Closes #1.\n\n${EXAMPLE}`, change(1, '   ')));
+    expect(found).toEqual([expect.stringMatching(/write why/)]);
+  });
+
+  it('does not count a change pair above the Changes heading as the change a GIF is under', () => {
+    const gif = '<!-- pr-gif:swipe -->\n<!-- /pr-gif:swipe -->';
+    const found = bodyProblems(body(`Words. Closes #1.\n\n${EXAMPLE}\n\n${change(9)}\n\n${gif}`, change(1)));
+    expect(found).toContainEqual(expect.stringMatching(/under the change it belongs to/));
+  });
+});
+
+describe('edges of fences and cells', () => {
+  it('closes a fence only on its own character, at least as long, alone on its line', () => {
+    expect(renderedLines('````\n```\nx\n````\ny')).toEqual(['', 'y']);
+    expect(renderedLines('```\na ```\nb\n```\ny')).toEqual(['', 'y']);
+    expect(renderedLines('```\n``` js\nb\n```\ny')).toEqual(['', 'y']);
+  });
+
+  it('reads an unmatched backtick as text, and a matched span only once', () => {
+    expect(holdsText('<!-- a --> `')).toBe(false);
+    expect(holdsText('`-` <!-- why --> `-`')).toBe(false);
+  });
+
+  it('finds a stale current revision in a description that ends its lines with a carriage return', () => {
+    const old = '1111111'.padEnd(40, '0');
+    const revision = `<details open>\n<summary><b>👉 <a href="https://github.com/o/r/commit/${old}"><code>1111111</code></a></b> (current) · Opened</summary>\n\n| What changed | Why |\n| --- | --- |\n| a | b |\n\n</details>`;
+    const text = `${'```'}\nx\n${'```'}\n${revision}`.replace(/\n/g, '\r');
+    expect(bodyProblems(text, 'abcdef0'.padEnd(40, '1'))).toContainEqual(expect.stringMatching(/update Revisions/));
+  });
+});

@@ -149,6 +149,13 @@ describe('withExample', () => {
     expect(bodyProblems(withExample(body))).toEqual([]);
     expect(bodyProblems(withExample(body.replace('## Changes', '<!--\n**Example**\n-->\n\n## Changes')))).toEqual([]);
   });
+  it('counts an Example and finds Changes only at the start of a line', () => {
+    const talked = body.replace('Clear it.', 'Clear it, with no **Example** and ## Changes in passing.');
+    const out = withExample(talked);
+    expect(out).toContain('in passing. No issue.\n\n**Example:** none');
+    expect(bodyProblems(out)).toEqual([]);
+  });
+
   it('leaves a description that has one', () => {
     const own = body.replace('## Changes', '**Example**\n\nA case.\n\n## Changes');
     expect(withExample(own)).toBe(own);
