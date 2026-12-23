@@ -15,6 +15,12 @@ describe('pageHtml', () => {
     expect(JSON.parse(data).pages[0].name).toBe('</script><img src=x onerror=alert(1)>');
   });
 
+  it('counts no GIF as a screen, and draws one without a note about views', () => {
+    const script = pageHtml({ title: 't', pages: [] });
+    expect(script).toContain('!s.motion && near(v) < 3');
+    expect(script).toContain('return !s.motion; }).length');
+  });
+
   it('parses as a script', () => {
     const script = [...pageHtml({ title: 't', pages: [] }).matchAll(/<script>(.*?)<\/script>/gis)][0][1];
     expect(() => new Function(script)).not.toThrow();

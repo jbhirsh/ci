@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { PAGE_MARK } from '../table.ts';
+import { gifKey } from './gifs.ts';
 import { addPage, buildPage, uploadFile } from './publish.ts';
 import type { PageRequest } from '../review.ts';
 
@@ -18,6 +19,7 @@ const request: PageRequest = {
   number: 7,
   run: 99,
   rows: [],
+  gifs: [],
   before: 'b',
   after: 'a',
   over: false,
@@ -39,7 +41,10 @@ const args = (dir: string, more: object = {}) => ({
   repo: 'o/App',
   runId: '55',
   api: () => ({ expires_at: '2027-03-01T10:00:00Z' }),
-  build: async (_: PageRequest, title: string, until: string) => `${title} ${until}`,
+  build: async (_: PageRequest, o: { title: string; until: string }) => ({
+    html: `${o.title} ${o.until}`,
+    missing: [],
+  }),
   upload: vi.fn(async () => 8),
   now: Date.parse('2026-12-22T00:00:00Z'),
   ...more,
@@ -58,6 +63,23 @@ describe('addPage', () => {
       section:
         'table\n\n**[Every screen, before and after](https://github.com/o/App/actions/runs/55/artifacts/8)** (works until Mar 1).',
     });
+  });
+
+  it('names the GIFs the page holds, and none when one is missing', async () => {
+    const gifs = [{ name: 'pad', side: 'after' as const, id: 'abcdef12' }];
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    for (const [missing, page] of [
+      [[], `55.8.2027-03-01.${gifKey(gifs)}`],
+      [['pad after: 404'], '55.8.2027-03-01'],
+    ] as const) {
+      const dir = handoff();
+      await addPage(
+        args(dir, { request: { ...request, gifs }, build: async () => ({ html: '', missing: [...missing] }) }),
+      );
+      expect(read(dir).record.page).toBe(page);
+    }
+    expect(log).toHaveBeenCalledExactlyOnceWith("::warning::a GIF isn't on the before-and-after page: pad after: 404");
+    log.mockRestore();
   });
 
   it('takes the day it asked for when GitHub names none', async () => {
@@ -84,7 +106,7 @@ describe('addPage', () => {
 
 describe('buildPage and uploadFile', () => {
   it('builds a page with its title and last day', async () => {
-    const html = await buildPage(request, 'App#7', 'Mar 22');
+    const { html } = await buildPage(request, { title: 'App#7', until: 'Mar 22', repo: 'o/App' });
     expect(html).toContain('App#7: before and after');
     expect(html).toContain('"until":"Mar 22"');
   });

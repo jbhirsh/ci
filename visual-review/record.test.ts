@@ -135,3 +135,19 @@ describe('a record line that is not whole', () => {
     expect(pageId({ run: 1, artifact: 2, until: '2027-03-01' })).toBe('1.2.2027-03-01');
   });
 });
+
+describe("a record's page", () => {
+  it('reads run and artifact ids of many digits', () => {
+    const page = '51436870053.17706148282.2027-03-01';
+    const line = recordLine({
+      sha: 'a'.repeat(40),
+      fingerprint: '00000000',
+      format: 1,
+      layout: '00000000',
+      run: 1,
+      assets: [],
+      page,
+    });
+    expect(parseRecord(blocks.write('', BOT, line))?.page).toBe(page);
+  });
+});

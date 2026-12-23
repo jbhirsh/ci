@@ -44,6 +44,7 @@ figcaption{display:none;color:var(--text2);font-size:14px;line-height:20px;text-
 .shot img{display:block;width:100%;height:auto}
 .shot b{position:absolute;border:2px solid var(--line);border-radius:6px;pointer-events:none;display:none}
 .diff .shot b{display:block}
+.motion .sws,.motion .seg{display:none}
 @media (min-width:900px){
 #app{display:grid;grid-template-columns:260px minmax(0,1fr);gap:0;padding:0;height:100dvh}
 #top{display:none}select{display:none}
@@ -65,14 +66,15 @@ const CLIENT = String.raw`(function () {
   var make = function (tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 ${ZOOM_CLIENT}
   var all = [];
-  data.pages.forEach(function (p) { p.screens.forEach(function (s) { s.views.forEach(function (v) { all.push(v); }); }); });
+  // GIFs have one view, whatever the toggles say
+  data.pages.forEach(function (p) { p.screens.forEach(function (s) { if (!s.motion) s.views.forEach(function (v) { all.push(v); }); }); });
   var sizes = ['phone', 'desktop', 'other'].filter(function (z) { return all.some(function (v) { return v.size === z; }); });
   var themes = [true, false].filter(function (d) { return all.some(function (v) { return v.dark === d; }); });
   var state = { page: 0, size: sizes[0], dark: themes[0] };
   var NAMES = { phone: 'iOS', desktop: 'Desktop', other: 'Other' };
-  function picture(v, side, screen) {
-    var fig = make('figure'), label = side === 'before' ? 'Before' : 'After', shot = v[side];
-    fig.appendChild(make('figcaption', '', label));
+  function picture(v, side, screen, both) {
+    var fig = make('figure'), label = both ? 'Before and after' : side === 'before' ? 'Before' : 'After', shot = v[side];
+    if (!both) fig.appendChild(make('figcaption', '', label));
     if (!shot) return fig;
     var b = make('button', 'shot');
     b.type = 'button';
@@ -105,15 +107,18 @@ ${ZOOM_CLIENT}
       var card = make('section', 'card'), name = s.name + (s.popup ? ' (' + s.popup + ' popup)' : '');
       card.setAttribute('aria-label', name);
       card.appendChild(make('h2', '', name));
-      if (near(v) < 3) card.appendChild(make('p', 'changed', 'No change in this view. Showing ' + NAMES[v.size] + (v.dark ? ', dark.' : ', light.')));
-      if (!v.before) card.appendChild(make('p', 'changed', 'New'));
+      if (!s.motion && near(v) < 3) card.appendChild(make('p', 'changed', 'No change in this view. Showing ' + NAMES[v.size] + (v.dark ? ', dark.' : ', light.')));
+      if (!v.before && !s.both) card.appendChild(make('p', 'changed', 'New'));
       if (!v.after) card.appendChild(make('p', 'changed', 'Removed'));
       if (v.changed.length) card.appendChild(make('p', 'changed', 'Changed: ' + v.changed.join(', ')));
-      var lab = make('div', 'lab');
-      lab.appendChild(make('span', '', 'Before')); lab.appendChild(make('span', '', 'After'));
-      card.appendChild(lab);
-      var pair = make('div', 'pair');
-      pair.appendChild(picture(v, 'before', name)); pair.appendChild(picture(v, 'after', name));
+      var pair = make('div', s.both ? 'one' : 'pair');
+      if (!s.both) {
+        var lab = make('div', 'lab');
+        lab.appendChild(make('span', '', 'Before')); lab.appendChild(make('span', '', 'After'));
+        card.appendChild(lab);
+        pair.appendChild(picture(v, 'before', name));
+      }
+      pair.appendChild(picture(v, 'after', name, s.both));
       card.appendChild(pair);
       cards.appendChild(card);
     });
@@ -121,13 +126,17 @@ ${ZOOM_CLIENT}
     $('menu').value = String(state.page);
     Array.prototype.forEach.call($('side').querySelectorAll('button'), function (b, i) { b.setAttribute('aria-pressed', String(i === state.page)); });
     if ($('sizes')) Array.prototype.forEach.call($('sizes').children, function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-size') === state.size)); });
-    document.body.classList.toggle('wide', state.size === 'desktop');
+    var motion = Boolean(page.screens[0].motion);
+    document.body.classList.toggle('wide', state.size === 'desktop' && !motion);
+    // the switches change nothing about a GIF
+    document.body.classList.toggle('motion', motion);
   }
-  var count = data.pages.reduce(function (n, p) { return n + p.screens.length; }, 0);
+  var count = data.pages.reduce(function (n, p) { return n + p.screens.filter(function (s) { return !s.motion; }).length; }, 0);
+  var noun = function (p) { return p.screens[0].motion ? 'GIF' : 'screen'; };
   var sub = count + (count === 1 ? ' screen' : ' screens') + (data.until ? ' · until ' + data.until : '');
   ['top', 'side'].forEach(function (id) { $(id).appendChild(make('h1', '', data.title)); $(id).appendChild(make('p', 'mut', sub)); });
   data.pages.forEach(function (p, i) {
-    var o = make('option', '', p.name + ' · ' + p.screens.length + (p.screens.length === 1 ? ' screen' : ' screens'));
+    var o = make('option', '', p.name + ' · ' + p.screens.length + ' ' + noun(p) + (p.screens.length === 1 ? '' : 's'));
     o.value = String(i);
     $('menu').appendChild(o);
     var b = make('button');

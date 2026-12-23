@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { gifKey, gifRefs } from './before-after/gifs.ts';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -281,6 +282,27 @@ describe('review', () => {
     expect(f.handoffs[0].handoff.section).toContain(PAGE_MARK);
   });
 
+  it('asks for no page with no screen to show', () => {
+    const same = { 'shots/a.png': testPng() };
+    const f = fake({ body: recorded(firstResult()), shots: { 1: same, 2: same } });
+    const asked: PageRequest[] = [];
+    f.io.page = (request) => asked.push(request);
+    review(PR, { s, io: f.io });
+    expect(f.handoffs).toHaveLength(1);
+    expect(asked).toEqual([]);
+  });
+
+  it("links the record's page where none can be uploaded, and keeps it in the record", () => {
+    const record = { ...firstResult(), page: '7.8.2027-01-01' };
+    const f = fake({
+      body: recorded(record),
+      routes: { [`GET repos/${REPO}/commits/${MB}/statuses?per_page=100&page=1`]: [] },
+    });
+    review(PR, { s, io: f.io });
+    expect(f.handoffs[0].handoff.record.page).toBe(record.page);
+    expect(f.handoffs[0].handoff.section).toContain('/actions/runs/7/artifacts/8)** (works until Jan 1).');
+  });
+
   it('takes a page for gone on its last day, and asks for one only where one can be made', () => {
     const record = firstResult();
     for (const [until, asks] of [
@@ -300,6 +322,28 @@ describe('review', () => {
     const none = fake({ body: recorded(record) });
     review(PR, { s, io: none.io });
     expect(none.handoffs[0].handoff.section).not.toContain(PAGE_MARK);
+  });
+
+  it('asks for another page when the description shows other GIFs than the page holds', () => {
+    const record = firstResult();
+    const gif = '![GIF: pad after](https://github.com/user-attachments/assets/abcdef12-0000)';
+    const key = gifKey(gifRefs(gif));
+    for (const [page, body, asks] of [
+      ['7.8.2027-03-01', '', 0],
+      ['7.8.2027-03-01', gif, 1],
+      [`7.8.2027-03-01.${key}`, gif, 0],
+      [`7.8.2027-03-01.${key}`, '', 1],
+    ] as const) {
+      const f = fake({
+        body: `${recorded({ ...record, page })}\n\n${body}`,
+        routes: { [`GET repos/${REPO}/commits/${MB}/statuses?per_page=100&page=1`]: [] },
+      });
+      const asked: PageRequest[] = [];
+      f.io.page = (request) => asked.push(request);
+      review(PR, { s, io: f.io });
+      expect(asked).toHaveLength(asks);
+      if (asks) expect(asked[0].gifs).toEqual(gifRefs(body));
+    }
   });
 
   it("keeps the record's page while GitHub still has it, and asks for another once it is gone", () => {
@@ -390,6 +434,14 @@ describe('review', () => {
       expect(handoff.section).toContain('actions/runs/1)');
       // A screen with no picture keeps a line of its own, saying so.
       expect(handoff.section).toMatch(/<b>s19<\/b> · [^\n]*\n\nNot shown, too many pictures\./);
+    });
+
+    it('tells the page that there are more pictures than a description takes', () => {
+      const f = fake({ shots: over() });
+      const asked: PageRequest[] = [];
+      f.io.page = (request) => asked.push(request);
+      review(PR, { s: boardGames(), io: f.io });
+      expect(asked[0].over).toBe(true);
     });
 
     it('counts screens, not their views, in the status', () => {

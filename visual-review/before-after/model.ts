@@ -23,7 +23,14 @@ export type ScreenView = {
   changed: string[];
 };
 
-export type Screen = { name: string; popup?: string; views: ScreenView[] };
+export type Screen = {
+  name: string;
+  popup?: string;
+  /** a GIF's card (gifs.ts), and whether its one picture holds before and after */
+  motion?: true;
+  both?: true;
+  views: ScreenView[];
+};
 
 export type PageGroup = { name: string; screens: Screen[] };
 
