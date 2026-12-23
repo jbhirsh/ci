@@ -17,10 +17,15 @@
 // the checks (axe, the keyboard walk, motion), which the app holds beside its own visual spec. What
 // they find is returned, not thrown, so every shot is taken and written first; the spec fails on it.
 //
+// A large app's run can be shared between machines (`VISUAL_CRAWL_SLICE`, "1/2" and "2/2"): every
+// run crawls the whole app and lists all it offers, and each shoots and checks only its own keys.
+// A key's run comes from the key alone, so two crawls that find things in another order still agree.
+//
 // What the crawl found is written to `visual-shots/coverage/offered.json` for
 // the check to read, with the keys' routes, how each was reached, and what
 // the crawl skipped or cut short.
 
+import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { crawl, replay } from './crawl.ts';
@@ -158,8 +163,36 @@ export function registerOnce(page: Scripted): void {
   };
 }
 
+/** The one call of a Playwright page's mouse a shared run makes. */
+export interface Pointed {
+  mouse: { move(x: number, y: number): Promise<void> };
+}
+
+/** One of the runs that share a crawl's shots: `index` of `of`, from 1. */
+export interface Slice {
+  index: number;
+  of: number;
+}
+
+/** The slice `VISUAL_CRAWL_SLICE` names ("2/3"); unset or empty is the whole run. Anything else is refused. */
+export function sliceOf(text: string | undefined): Slice | undefined {
+  if (!text) return undefined;
+  const match = /^([1-9])\/([1-9])$/.exec(text);
+  const index = Number(match?.[1]);
+  const of = Number(match?.[2]);
+  // No match leaves both NaN, which no comparison holds for.
+  if (!(index <= of)) throw new Error(`VISUAL_CRAWL_SLICE is '${text}': give it as 1/2, 2/2 and so on`);
+  return { index, of };
+}
+
+/** Whether a slice shoots a key: every key is in exactly one of the `of` slices. */
+export function inSlice(key: string, slice: Slice | undefined): boolean {
+  if (!slice) return true;
+  return createHash('sha256').update(key).digest().readUInt32BE() % slice.of === slice.index - 1;
+}
+
 /**
- * Crawls, then shoots every offered key in every theme, and checks each shot's page.
+ * Crawls, then shoots every offered key (of the slice's, when given one) in every theme, and checks each shot's page.
  *
  * @param page the test's page
  * @param origin the app's origin
@@ -168,6 +201,7 @@ export function registerOnce(page: Scripted): void {
  * @param suffix what the project and platform add after a shot's name in its file (`suffixOf`)
  * @param base the app's root
  * @param checks what each shot's page is held to
+ * @param slice which of the keys this run shoots, when other runs shoot the rest
  */
 export async function generate<P extends Page & { url(): string }>(
   page: P,
@@ -177,6 +211,7 @@ export async function generate<P extends Page & { url(): string }>(
   suffix: string,
   base = '.',
   checks: readonly Check<P>[] = [],
+  slice?: Slice,
 ): Promise<{ offered: Offered[]; failed: Record<string, string>; broken: Record<string, string> }> {
   registerOnce(page as unknown as Scripted);
   const answered = recordAnswers(page as unknown as Parameters<typeof recordAnswers>[0]);
@@ -188,10 +223,13 @@ export async function generate<P extends Page & { url(): string }>(
   const failed: Record<string, string> = {};
   const broken: Record<string, string> = {};
   for (const theme of adapter.themes) {
-    for (const o of found.offered) {
+    for (const o of found.offered.filter((o) => inSlice(o.key, slice))) {
       const name = shotName(o.key, theme);
       const since = Date.now();
       try {
+        // A reload leaves the pointer where the shot before clicked, and which shot that was depends on
+        // the slice: from the corner, a shot's hover is from its own clicks alone.
+        if (slice) await (page as unknown as Pointed).mouse.move(0, 0);
         await replay(
           page,
           origin,
