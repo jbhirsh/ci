@@ -91,6 +91,8 @@ const BODY = [
   '',
   '- Make a thing. Closes #1.',
   '',
+  '**Example:** none, a sample.',
+  '',
   '## Changes',
   '',
   '<!-- pr-changes:change:1 -->',

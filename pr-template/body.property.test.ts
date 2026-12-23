@@ -9,6 +9,8 @@ const GOOD = [
   '',
   'Closes #1.',
   '',
+  '**Example:** none, a sample.',
+  '',
   '## Changes',
   '',
   '### 1. The change',

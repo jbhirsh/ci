@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bodyProblems } from '../../pr-template/body.ts';
 import { plan } from './publish.ts';
-import { shaped } from './shape.ts';
+import { shaped, withExample } from './shape.ts';
 
 const NO_ISSUE = "- No issue: this is the weekly audit's own fix.";
 
@@ -139,5 +139,18 @@ describe('the PR the scheduled fixer opens', () => {
     });
     expect(pr?.body).toContain(NO_ISSUE);
     expect(pr?.body).not.toContain('## Plan');
+  });
+});
+
+describe('withExample', () => {
+  const body = '## Goal\n\n- Clear it. No issue.\n\n## Changes\n\n### 1. y\n\n[`abc1234`](https://x/commit/abc1234)';
+  it('adds a line the check accepts when the run wrote no Example', () => {
+    expect(bodyProblems(body).join()).toMatch(/Example/);
+    expect(bodyProblems(withExample(body))).toEqual([]);
+    expect(bodyProblems(withExample(body.replace('## Changes', '<!--\n**Example**\n-->\n\n## Changes')))).toEqual([]);
+  });
+  it('leaves a description that has one', () => {
+    const own = body.replace('## Changes', '**Example**\n\nA case.\n\n## Changes');
+    expect(withExample(own)).toBe(own);
   });
 });

@@ -8,6 +8,8 @@ const GOOD = [
   '',
   'Closes #1.',
   '',
+  '**Example:** none, a sample.',
+  '',
   '## Changes',
   '',
   '### 1. The change',
@@ -124,7 +126,7 @@ describe('the changes and their blocks', () => {
   const gif = (key = 'pr-gif:swipe', inner = '') => `<!-- ${key} -->\n${inner}<!-- /${key} -->`;
 
   it('says a GIF or screen block is outside the changes when there is no Changes section', () => {
-    const body = `## Goal\n\nWords.\n\nCloses #1.\n\n${gif()}\n`;
+    const body = `## Goal\n\nWords.\n\nCloses #1.\n\n**Example:** none, a sample.\n\n${gif()}\n`;
     expect(bodyProblems(body).filter((p) => /under the change it belongs to/.test(p))).toHaveLength(1);
   });
 
@@ -265,9 +267,13 @@ describe('the changes and their blocks', () => {
   });
 
   it('knows the section end for the issue and goal even when the first heading is not first', () => {
-    const noGoal = GOOD.replace('## Goal\n\nMake it work.\n\nCloses #1.', '## Goal\n\n   \n');
+    const noGoal = GOOD.replace(
+      '## Goal\n\nMake it work.\n\nCloses #1.\n\n**Example:** none, a sample.',
+      '## Goal\n\n   \n',
+    );
     expect(bodyProblems(noGoal)).toEqual([
       'write the goal (or the problem) under the first heading: a sentence of what this gives whom',
+      expect.stringMatching(/\*\*Example\*\*/),
     ]);
     const noIssue = GOOD.replace('Closes #1.', 'It is done.');
     expect(bodyProblems(noIssue)).toHaveLength(1);
@@ -277,15 +283,15 @@ describe('the changes and their blocks', () => {
     expect(bodyProblems(plan).filter((p) => /goal's issue/.test(p))).toEqual([]);
   });
 
-  it('wants an Example only under a Problem', () => {
-    const problem = GOOD.replace('## Goal', '## Problem');
-    expect(bodyProblems(problem)[0]).toMatch(/\*\*Example\*\*/);
-    expect(bodyProblems(GOOD)).toEqual([]);
-    const planFirst = problem.replace('## Problem', '## Plan\n\nx\n\n## Problem');
+  it('wants an Example under Goal, Problem or a change, and counts none under Plan or Checklist', () => {
+    const bare = GOOD.replace('**Example:** none, a sample.\n\n', '');
+    for (const body of [bare, bare.replace('## Goal', '## Problem')]) {
+      expect(bodyProblems(body)[0]).toMatch(/\*\*Example\*\*/);
+      expect(bodyProblems(body.replace('Why.', '**Example**'))).toEqual([]);
+      expect(bodyProblems(body.replace('- [x] done', '**Example**'))[0]).toMatch(/Example/);
+    }
+    const planFirst = bare.replace('## Goal', '## Plan\n\nx\n\n## Goal');
     expect(bodyProblems(planFirst).some((p) => /Example/.test(p))).toBe(true);
-    // The Example under the change counts; one under Plan or Checklist doesn't.
-    expect(bodyProblems(problem.replace('Why.', '**Example**'))).toEqual([]);
-    expect(bodyProblems(problem.replace('- [x] done', '**Example**'))[0]).toMatch(/Example/);
   });
 
   it('keeps a section to the next known heading, however near', () => {

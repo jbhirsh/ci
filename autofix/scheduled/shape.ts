@@ -1,4 +1,4 @@
-// Puts the two things Claude leaves wrong in the scheduled fixer's PR
+// Puts the things Claude leaves wrong in the scheduled fixer's PR
 // description into the shape Description Check wants (ci#310):
 //
 //   - The Plan heading with nothing but its comment under it. The template says a single
@@ -7,6 +7,8 @@
 //     under it stays, for the check to judge.
 //   - A goal that has text but doesn't say its issue. The audit's PR has none, which the
 //     check takes as a sentence ("no issue"), so one is added.
+//   - No Example (ci#101), which the check asks of every PR: a line saying
+//     the run gave none is added.
 //
 // Both are done here, not by the prompt, as a model's reading of the
 // template can't be relied on and the PR is opened with nobody to fix it.
@@ -81,4 +83,18 @@ export function shaped(body: string, tracking?: { number: number; closes: boolea
     }
   }
   return lines.join('\n');
+}
+
+/** What the description says when the run wrote no Example. */
+const NO_EXAMPLE = '**Example:** none given by the automated run; the change below shows the fix.';
+
+/**
+ * The description with a line saying there is no Example, above Changes, when
+ * it shows none (the template's own sample is in a comment, so doesn't count).
+ *
+ * @param body a PR description
+ */
+export function withExample(body: string): string {
+  if (/^ {0,3}\*\*Example:?\*\*/m.test(visible(body))) return body;
+  return body.replace(/^## Changes/m, `${NO_EXAMPLE}\n\n$&`);
 }

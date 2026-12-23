@@ -20,7 +20,7 @@ import type { Deps } from './hook.ts';
 import type { Deps as PreDeps } from './preflight.ts';
 
 const GOOD =
-  '## Goal\n\nx. Closes #1.\n\n## Changes\n\n### 1. y\n\n<!-- pr-changes:change:1 -->\n[`abc1234`](https://x/commit/abc1234)\n<!-- /pr-changes:change:1 -->\n\n## Checklist\n\n## Revisions\n';
+  '## Goal\n\nx. Closes #1.\n\n**Example:** none, a sample.\n\n## Changes\n\n### 1. y\n\n<!-- pr-changes:change:1 -->\n[`abc1234`](https://x/commit/abc1234)\n<!-- /pr-changes:change:1 -->\n\n## Checklist\n\n## Revisions\n';
 const BAD = '## Goal\n\nOnly this.';
 const HEAD = 'a'.repeat(40);
 const OLD = 'b'.repeat(40);

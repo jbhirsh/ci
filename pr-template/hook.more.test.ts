@@ -340,7 +340,7 @@ describe('verdict, which calls it holds', () => {
 
   it('says a push is coming only when the PR’s head is not this checkout’s', () => {
     const revised =
-      '## Goal\n\nx. Closes #1.\n\n## Changes\n\n### 1. y\n\n<!-- pr-changes:change:1 -->\n[`abc1234`](https://x/commit/abc1234)\n<!-- /pr-changes:change:1 -->\n\n## Checklist\n\n';
+      '## Goal\n\nx. Closes #1.\n\n**Example:** none, a sample.\n\n## Changes\n\n### 1. y\n\n<!-- pr-changes:change:1 -->\n[`abc1234`](https://x/commit/abc1234)\n<!-- /pr-changes:change:1 -->\n\n## Checklist\n\n';
     const edit = `gh api -X PATCH repos/o/r/pulls/7 -f body='${revised}'`;
     const here = { head: { ref: 'feature', sha: 'a'.repeat(40) } };
     const behind = { head: { ref: 'feature', sha: 'b'.repeat(40) } };
