@@ -1,5 +1,8 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { recordAnswers } from './generate.ts';
+import { generate, recordAnswers, registerOnce } from './generate.ts';
 import type { Response } from './generate.ts';
 
 /** A page that hands its responses to whoever listens. */
@@ -62,5 +65,88 @@ describe('recordAnswers', () => {
     for (let i = 0; i < 3; i++) emit(post('query A { a }', async () => ({ data: { a: 1 } })));
     emit(post('query A { a }', async () => ({ data: { a: 2 } })));
     expect(await answers()).toHaveLength(2);
+  });
+});
+
+describe('registerOnce', () => {
+  /** A page that notes what it was really given. */
+  function scripted() {
+    const given: unknown[][] = [];
+    const page = {
+      addInitScript: (script: unknown, arg?: unknown): Promise<unknown> => {
+        given.push([script, arg]);
+        return Promise.resolve(given.length);
+      },
+    };
+    registerOnce(page);
+    return { page, given };
+  }
+
+  it('gives the page a script once, however often it is added, and answers as the first time', async () => {
+    const { page, given } = scripted();
+    const pin = () => undefined;
+    expect(await page.addInitScript(pin)).toBe(1);
+    expect(await page.addInitScript(pin)).toBe(1);
+    expect(given).toHaveLength(1);
+  });
+
+  it('tells one function from another', async () => {
+    const { page, given } = scripted();
+    await page.addInitScript(() => 'one');
+    await page.addInitScript(() => 'two');
+    expect(given).toHaveLength(2);
+  });
+
+  it('gives it again for another argument or another script, in the order first added', async () => {
+    const { page, given } = scripted();
+    const set = (theme: string) => theme;
+    await page.addInitScript(set, 'dark');
+    await page.addInitScript(set, 'light');
+    await page.addInitScript(set, 'dark');
+    await page.addInitScript({ content: 'a()' });
+    await page.addInitScript({ content: 'b()' });
+    await page.addInitScript({ content: 'a()' });
+    expect(given.map(([script, arg]) => (typeof script === 'function' ? arg : script))).toEqual([
+      'dark',
+      'light',
+      { content: 'a()' },
+      { content: 'b()' },
+    ]);
+  });
+});
+
+describe('generate', () => {
+  it('registers what prepare adds once, though prepare runs before every load', async () => {
+    let registered = 0;
+    let prepared = 0;
+    const page = {
+      addInitScript: async () => void registered++,
+      on: () => undefined,
+      url: () => 'http://localhost/',
+      goto: async () => ({ headers: () => ({ 'content-type': 'text/html' }) }),
+      evaluate: async () => [],
+      waitForFunction: async () => undefined,
+      locator: (): never => {
+        throw new Error('nothing on the page to click');
+      },
+    };
+    await generate(
+      page,
+      'http://localhost',
+      {
+        themes: ['dark', 'light'],
+        prepare: async (p) => {
+          prepared++;
+          await p.addInitScript();
+        },
+        ready: async () => undefined,
+        shoot: async () => undefined,
+      },
+      0,
+      '',
+      mkdtempSync(path.join(tmpdir(), 'generate-')),
+    );
+    expect(prepared).toBeGreaterThan(1);
+    expect(registered).toBe(1);
   });
 });
