@@ -7,8 +7,11 @@ description: >-
   and layout-check.ts does nothing, so an app turns the lint on by adding it
   before its visual tests. It installs no browser: the lint draws with the
   app's own Playwright and WebKit (capture.ts's launch), the ones that take the
-  screenshots, so the two can't drift; the job installs them itself. Needs
-  Node 24, which the lint's TypeScript runs on.
+  screenshots, so the two can't drift; the job installs them itself. On Linux it
+  also installs Inter and draws the phone's system fonts in it: an app that asks
+  for -apple-system would otherwise be drawn in DejaVu Sans, far wider than the
+  iPhone's SF, and both its screenshots and the lint would judge a screen no one
+  sees. Needs Node 24, which the lint's TypeScript runs on.
 
 inputs:
   ref:
@@ -18,6 +21,17 @@ inputs:
 runs:
   using: composite
   steps:
+    - if: runner.os == 'Linux'
+      shell: bash
+      # One retry with fresh package lists: the runner's can be out of date.
+      run: |
+        sudo apt-get install -y --no-install-recommends fonts-inter ||
+          { sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-inter; }
+        sudo cp "$GITHUB_ACTION_PATH/56-prefer-inter.conf" /etc/fonts/conf.d/
+        fc-cache -f
+        # escaped: fc-match reads a bare hyphen as the start of a size
+        found=$(fc-match -f '%{family}' -- '\-apple\-system')
+        [[ $found == Inter* ]] || { echo "::error::-apple-system is drawn in $found, not Inter"; exit 1; }
     - uses: actions/checkout@v7
       with:
         repository: jbhirsh/ci
