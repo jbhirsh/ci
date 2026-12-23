@@ -142,6 +142,25 @@ describe('lintVisualState', () => {
     expect(inputs[0]).not.toHaveProperty('scheme');
   });
 
+  it('holds a desktop to the early-wrap rule alone, with no harder conditions', async () => {
+    const inputs: Record<string, unknown>[] = [];
+    const run = (rules: string[]) =>
+      lint(
+        fakePage({ size: { width: 1470, height: 956 } }).page,
+        't',
+        out(),
+        async () => undefined,
+        async (i) => {
+          inputs.push(i as never);
+          const findings = rules.map((rule) => ({ rule, severity: 'fix', item: 'a', title: rule, measured: '' }));
+          return { findings, checked: 1 } as never;
+        },
+      );
+    expect(await run(['line-length', 'centred'])).toBeNull();
+    expect(await run(['line-length', 'early-wrap'])).toContain('early-wrap');
+    expect(inputs[0].stress).toEqual([]);
+  });
+
   it('gives the findings as printed when one is to fix, and nothing for marked exceptions alone', async () => {
     const { page } = fakePage();
     const lintWith = (findings: Finding[]) => async () => ({ findings, checked: 3 }) as never;

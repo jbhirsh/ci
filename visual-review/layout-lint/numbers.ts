@@ -73,6 +73,27 @@ export function lineLength(screen: Screen): Finding[] {
     );
 }
 
+/** The empty room beside wrapped words that would have held more of them. */
+const EARLY_SLACK = 40;
+
+/**
+ * Words that wrap while there is empty room between them and the small piece beside them (a rule line
+ * capped far short of its page citation; measure.ts's `slack`). Lines already long enough are fixed by
+ * bringing the piece up to them, never by going past `LINE_FAIL`. Empty room after the whole row is not counted.
+ */
+export function earlyWrap(screen: Screen): Finding[] {
+  return screen.items
+    .filter((i) => i.slack! >= EARLY_SLACK)
+    .map((i) =>
+      make(
+        i,
+        'early-wrap',
+        `${i.label} wraps with empty room beside it`,
+        `${i.slack}px stay empty between it and the piece beside it`,
+      ),
+    );
+}
+
 /** A paragraph (text over more than one line) is body text and stays at 14px or more. */
 export function bodySize(screen: Screen): Finding[] {
   return screen.items
@@ -388,6 +409,7 @@ export function iconText(screen: Screen): Finding[] {
 export const numberFindings = (screen: Screen): Finding[] => [
   ...edgeContrast(screen),
   ...lineLength(screen),
+  ...earlyWrap(screen),
   ...bodySize(screen),
   ...gapScale(screen),
   ...gutter(screen),

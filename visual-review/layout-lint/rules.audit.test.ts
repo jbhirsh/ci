@@ -42,6 +42,7 @@ const PROOF_OF: Record<string, string> = {
   motion: 'capture.motion.test.ts',
   'edge-contrast': NUMBERS,
   'line-length': NUMBERS,
+  'early-wrap': NUMBERS,
   'body-size': NUMBERS,
   'gap-scale': NUMBERS,
   gutter: NUMBERS,

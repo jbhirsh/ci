@@ -371,7 +371,8 @@ export function centred(screen: Screen): Finding[] {
 }
 
 /**
- * An icon beside its control's own words (a sparkle before "Regenerate") sits on the words' middle:
+ * An icon beside its control's own words (a sparkle before "Regenerate"), or beside the words of a
+ * centred row (a winner's crown after a name), sits on the words' middle:
  * halfway up their capitals. The row may not centre it for the other checks to judge (padding that is
  * not even, a descender in the words), so the capitals judge it here; an icon over its words is not beside them.
  */
@@ -379,7 +380,7 @@ export function besideWords(screen: Screen): Finding[] {
   const byId = new Map(screen.items.map((i) => [i.id, i]));
   const out: Finding[] = [];
   for (const it of screen.items) {
-    const words = it.container ? byId.get(it.container)?.words : undefined;
+    const words = it.beside ?? (it.container ? byId.get(it.container)?.words : undefined);
     if (it.kind !== 'icon' || !it.ink || !words) continue;
     if (it.box.x < words.x + words.w && words.x < it.box.x + it.box.w) continue;
     // scrolled partly out of its list: the picture holds only the rest of its ink
@@ -2062,6 +2063,7 @@ export const CHECK_OF: Record<string, string> = {
   copy: 'Copy',
   'edge-contrast': 'Readable',
   'line-length': 'Readable',
+  'early-wrap': 'Readable',
   'body-size': 'Text sizes',
   'gap-scale': 'Spacing',
   gutter: 'Spacing',

@@ -1,4 +1,4 @@
-// The layout lint on the phone screens of an app's visual run (ci#317). jbhirsh/ci's sync puts this one
+// The layout lint on the screens of an app's visual run (ci#317). jbhirsh/ci's sync puts this one
 // file into each web app's test folder beside axe-check.ts (sync/manifest.json): edit it here,
 // never there. On the page a visual test ends on, it runs the layout lint's rules (contrast of
 // field edges, line length, text sizes, gaps on the scale, the gutter, centring, tap areas, the
@@ -11,8 +11,7 @@
 //   import { layoutAfterEach } from './layout-check';
 //   layoutAfterEach(test);
 //
-// Only a phone's screens are linted: the desktop's still have findings that are design choices for
-// the owner, so they join once those are made.
+// A desktop's screens are held to fewer rules (visual-run.ts's DESKTOP_RULES).
 //
 // The lint itself lives in jbhirsh/ci (visual-review/layout-lint/visual-run.ts), so it runs only
 // where the job names a ci checkout with its packages in LAYOUT_LINT (the
@@ -43,9 +42,6 @@ type Run = {
   lintVisualState: (page: Page, title: string, out: string, received: Received) => Promise<string | null>;
 };
 
-/** The widest screen that is a phone's: the newest iPhones are 402 to 440px. */
-const PHONE_MAX = 500;
-
 /** Extra time a test gets for the lint's own captures (six fresh browsers at four times the pixels). */
 const EXTRA_MS = 120_000;
 
@@ -70,7 +66,6 @@ export function layoutAfterEach(test: LayoutTest, ci: string | undefined = proce
   test.afterEach(async ({ page }, info) => {
     // A test that already failed (or timed out) reports that; its page may be gone.
     if (!ci || info.status !== info.expectedStatus) return;
-    if (page.viewportSize()!.width > PHONE_MAX) return;
     info.setTimeout(info.timeout + EXTRA_MS);
     const run = (await import(pathToFileURL(path.join(ci, 'visual-review/layout-lint/visual-run.ts')).href)) as Run;
     const title = [info.project.name, ...info.titlePath.slice(1)].join(' ');

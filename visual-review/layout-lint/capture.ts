@@ -286,7 +286,7 @@ function answered(page: Page): () => Promise<void> {
 
 /**
  * A page scrolled down `scrolled` px measured from the viewport's top, as its picture is taken:
- * each item's box, words, rows of words, the capitals of its own words and tap area, and each
+ * each item's box, words, rows of words, the capitals of its own words and of the words beside it and tap area, and each
  * feature's box, moved up in place.
  */
 export function fromViewportTop(measured: Screen, scrolled: number): void {
@@ -294,6 +294,7 @@ export function fromViewportTop(measured: Screen, scrolled: number): void {
     it.box = { ...it.box, y: it.box.y - scrolled };
     if (it.textBox) it.textBox = { ...it.textBox, y: it.textBox.y - scrolled };
     if (it.words) it.words = { ...it.words, y: it.words.y - scrolled };
+    if (it.beside) it.beside = { ...it.beside, y: it.beside.y - scrolled };
     // the rows of its words and the area that answers a tap are in the same page coordinates
     if (it.caps) it.caps = { top: it.caps.top - scrolled, base: it.caps.base - scrolled };
     if (it.tap) it.tap = { ...it.tap, y: it.tap.y - scrolled };
@@ -508,6 +509,7 @@ export function cropScreen(screen: Screen, c0: CropBox, viewportHeight: number):
       ...(it.caps ? { caps: { top: it.caps.top - c.y - c.sy, base: it.caps.base - c.y - c.sy } } : {}),
       ...(it.tap ? { tap: { ...it.tap, x: it.tap.x - c.x - c.sx, y: it.tap.y - c.y - c.sy } } : {}),
       ...(it.words ? { words: { ...it.words, x: it.words.x - c.x - c.sx, y: it.words.y - c.y - c.sy } } : {}),
+      ...(it.beside ? { beside: { ...it.beside, x: it.beside.x - c.x - c.sx, y: it.beside.y - c.y - c.sy } } : {}),
     }))
     .filter(
       (it) =>
