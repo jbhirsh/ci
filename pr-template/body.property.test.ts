@@ -427,10 +427,8 @@ describe('renderedLines against its old scans (property)', () => {
       const line = lines[i];
       const fence = FENCE.exec(line);
       if (fence) {
-        const [mark] = fence[1];
-        const closing = new RegExp(`^ {0,3}\\${mark}{${fence[1].length},} *$`);
         i++;
-        while (i < lines.length && !closing.test(lines[i])) i++;
+        while (i < lines.length && !/^ {0,3}(`{3,}|~{3,}) *$/.exec(lines[i])?.[1].startsWith(fence[1])) i++;
         kept.push('');
         continue;
       }
