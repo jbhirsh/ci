@@ -1446,6 +1446,12 @@ function passingUnder(a: Item, b: Item): boolean {
 /** Two controls, or two pieces of text, drawn over each other, neither inside the other; and words that run into a control. */
 export function overlapping(screen: Screen): Finding[] {
   const out: Finding[] = [];
+  const byId = new Map(screen.items.map((i) => [i.id, i]));
+  /** `a` is inside `b`, however deep: a tag in a span round a heading's last word is part of the heading. */
+  const partOf = (a: Item, b: Item) => {
+    for (let p: Item | undefined = a; p?.nested; p = byId.get(p.nested)) if (p.nested === b.id) return true;
+    return false;
+  };
   const cs = screen.items.filter((i) => i.kind === 'control' || i.kind === 'text');
   for (const [i, first] of cs.entries()) {
     for (const second of cs.slice(i + 1)) {
@@ -1456,7 +1462,7 @@ export function overlapping(screen: Screen): Finding[] {
       // a control and the words in it are one thing: only like meets like
       if (first.kind !== second.kind) continue;
       // a word inside a heading is part of it; a menu is laid over the page by design
-      if (first.nested === second.id || second.nested === first.id) continue;
+      if (partOf(first, second) || partOf(second, first)) continue;
       if (laidOver(first, second) || passingUnder(first, second)) continue;
       // a list that scrolls runs under the bar at its foot (a sheet's Show button) by design
       if (!!first.scrollsUnder !== !!second.scrollsUnder) continue;
@@ -1476,7 +1482,7 @@ export function overlapping(screen: Screen): Finding[] {
   // in another are left alone
   for (const t of screen.items.filter((i) => i.kind === 'text')) {
     for (const c of screen.items.filter((i) => i.kind === 'control')) {
-      if (t.container === c.id || t.nested === c.id || c.nested === t.id) continue;
+      if (t.container === c.id || partOf(t, c) || partOf(c, t)) continue;
       if (laidOver(t, c) || passingUnder(t, c)) continue;
       if (!!t.scrollsUnder !== !!c.scrollsUnder) continue;
       const a = t.ink ?? t.box;
@@ -1495,7 +1501,7 @@ export function overlapping(screen: Screen): Finding[] {
     for (const g of screen.items.filter(
       (i) => (i.kind === 'icon' || (i.kind === 'image' && i.svg)) && !i.pinned && i.box.w < BACKDROP * screen.width,
     )) {
-      if (t.pinned || t.container === g.id || t.nested === g.id || g.nested === t.id) continue;
+      if (t.pinned || t.container === g.id || partOf(t, g) || partOf(g, t)) continue;
       if (laidOver(t, g)) continue;
       const w = Math.min(t.box.x + t.box.w, g.box.x + g.box.w) - Math.max(t.box.x, g.box.x);
       const h = Math.min(t.box.y + t.box.h, g.box.y + g.box.h) - Math.max(t.box.y, g.box.y);

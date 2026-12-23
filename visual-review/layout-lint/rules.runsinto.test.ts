@@ -56,3 +56,19 @@ describe('text that runs into a control', () => {
     expect(lint(screen(ok, button())).find((f) => f.rule === 'overlapping')?.severity).toBe('deliberate');
   });
 });
+
+describe('words nested two deep', () => {
+  // a heading, its last word kept on one line with the tag in it (card titles at 200% text)
+  const heading = text({ id: 'h', label: '"Dunwich"', box: { x: 127, y: 61, w: 240, h: 83 }, ink: undefined });
+  const word = text({ id: 'w', nested: 'h', box: { x: 127, y: 105, w: 251, h: 39 }, ink: undefined });
+  const tag = text({ id: 'x', nested: 'w', box: { x: 236, y: 107, w: 141, h: 29 }, ink: undefined });
+
+  it('leaves a tag that is part of the heading alone, in either order', () => {
+    expect(found(heading, word, tag)).toEqual([]);
+    expect(found(tag, word, heading)).toEqual([]);
+  });
+
+  it('still flags words that only lie over the heading', () => {
+    expect(found(heading, { ...tag, nested: undefined })).toEqual(['x']);
+  });
+});
