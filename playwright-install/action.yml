@@ -9,12 +9,10 @@ description: >-
   connection, with the packages already downloaded kept by apt. Both
   limits only end a hang: neither is a wait the install depends on.
   Cutting an attempt stops npx but not the `sudo apt-get` it started, which
-  runs on as root and holds dpkg's lock, so the second attempt's apt-get
-  would fail at once on that lock: APT is told to wait for the lock
-  instead (`DPkg::Lock::Timeout`), which returns as soon as the first
-  apt-get is done, and the second finds its packages there. The setting
-  covers dpkg's locks, not the lists lock `apt-get update` takes: an
-  attempt cut during its update can still fail the second at once.
+  runs on as root, still on the slow connection, holding APT's locks: it is
+  stopped before the second attempt, which resumes from what it downloaded.
+  One already installing is left alone, and APT is told to wait for dpkg's
+  lock (`DPkg::Lock::Timeout`) rather than fail on it.
 
   Both downloads are cached (`actions/cache`), keyed on the Playwright
   version, the browsers and the runner image: the browsers' folder
@@ -96,6 +94,13 @@ runs:
         # shellcheck disable=SC2086
         timeout "$LIMIT" npx playwright install --with-deps $BROWSERS || {
           echo "::warning::playwright install didn't finish in ${LIMIT}s (a slow Ubuntu mirror?): trying once more"
+          # The cut ends npx, not the apt-get it started as root, which would keep downloading
+          # over the same slow connection while the second attempt waited for its lock. Stop it,
+          # unless dpkg is installing: cutting that could leave packages half installed, so the
+          # second attempt waits for it instead. A runner with no apt has none to stop.
+          if ! pgrep -x dpkg > /dev/null 2>&1; then
+            sudo pkill -INT -x apt-get || true
+          fi
           # shellcheck disable=SC2086
           timeout "$LIMIT" npx playwright install --with-deps $BROWSERS
         }
