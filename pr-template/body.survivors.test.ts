@@ -8,6 +8,8 @@ const GOOD = [
   '',
   'Closes #1.',
   '',
+  '**Example:** none, a sample.',
+  '',
   '## Changes',
   '',
   '### 1. The change',
@@ -48,10 +50,10 @@ describe('the goal and the issue it names', () => {
     expect(bodyProblems(GOOD.replace('Closes #1.', 'Closes http://github.com/o/r/issues/4'))).toEqual([]);
   });
 
-  it('wants a bug fix Example at the start of a line, not in the middle of one', () => {
-    const bug = GOOD.replace('## Goal', '## Problem').replace('Make it work.', 'See **Example** here.');
-    expect(bodyProblems(bug).some((p) => p.includes('**Example**'))).toBe(true);
-    expect(bodyProblems(bug.replace('See **Example** here.', '**Example** here.'))).toEqual([]);
+  it('wants the Example at the start of a line, not in the middle of one', () => {
+    const body = GOOD.replace('**Example:** none, a sample.', 'See **Example** here.');
+    expect(bodyProblems(body).some((p) => p.includes('**Example**'))).toBe(true);
+    expect(bodyProblems(body.replace('See **Example** here.', '**Example** here.'))).toEqual([]);
   });
 
   it('does not end the goal at a heading that is not one of the template', () => {
@@ -132,7 +134,7 @@ describe('pictures under the changes', () => {
   });
 
   it('finds a block outside the changes when the Changes heading is missing', () => {
-    const body = `## Goal\n\nMake it. Closes #1.\n\n${gif('pr-gif:a')}\n\nafter\n`;
+    const body = `## Goal\n\nMake it. Closes #1.\n\n**Example:** none, a sample.\n\n${gif('pr-gif:a')}\n\nafter\n`;
     expect(bodyProblems(body).filter(misplaced)).toHaveLength(1);
   });
 

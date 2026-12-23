@@ -18,10 +18,12 @@ comment's advice with the text it was for.
 For a bug fix, rename this heading "Problem": bullets for what is wrong, who
 sees it and what causes it, the last ending "Closes #N" when there is an issue.
 
-A bug fix or a change in behaviour (not a cosmetic change, a rename, a chore or a
-bot's PR) also gets an Example: the simplest case that shows it, in code, as long
-as it needs and no longer. Write it here as a bold "**Example**" paragraph, or, in
-a PR with several changes, under the change it belongs to; never as a heading.
+Every PR has an Example (the description check asks; bots' PRs aside): the
+simplest case that shows the change, in code, as long as it needs and no longer.
+Write it here as a bold "**Example**" paragraph, or, in a PR with several changes,
+under the change it belongs to; never as a heading. When there is no behavior to
+show (a cosmetic change, a rename, a chore, docs), say why in one line:
+"**Example:** none, this only renames a file."
 Use made-up code where the real code is long, a diff block where lines change
 (GitHub colours it), and input and output for a call that now returns something
 else. When the bug is something someone sees (a screen, a rendered page), add a picture of
@@ -129,7 +131,7 @@ place; without one they are added at the very end. `<scenario>` is the
 scenario's own name (the `name` it exports, else its file's name without the
 extension).
 
-In a PR with several changes, a change that fixes a bug or changes behaviour takes
+In a PR with several changes, each change with behaviour to show takes
 its own bold "**Example**" paragraph under its pair, as the one under Goal does.
 -->
 

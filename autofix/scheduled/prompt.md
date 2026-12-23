@@ -47,6 +47,8 @@ Leave the change uncommitted in the working tree. Then write
 `.github/pull_request_template.md`: fill every section, keep every marker
 comment and empty marker pair exactly as the template has them, and put
 the check's passing output in a fenced `text` block under the change.
+Give the change a bold `**Example**` paragraph, the simplest case that shows
+it, or `**Example:** none,` and why (the check fails a description without one).
 Keep the Plan the template's way: its HTML table with this PR's one row,
 or the heading and table deleted for a single change, never bullets under
 the heading (the check fails them); the why goes under the change. When

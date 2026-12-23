@@ -193,18 +193,16 @@ changes nothing a person sees (a test, a script, a type).
 ## Example
 
 Read the PR description. Skip this section on Dependabot's and other bots' PRs,
-and unless the app's `.github/ci.json` sets `visuals.sharedTemplate`: the other
-apps' templates don't mention an Example. The shared template asks a PR that
-fixes a bug or changes behaviour for a bold **Example**: the simplest case that
-shows it, in code. A cosmetic change, a rename, a chore, and a fix to how
-something looks need none: don't ask. If the diff is such a change and the
-description shows none, say so in your summary, naming the case that would
-show it, each time you write it while there is none; there is no diff line to
-attach it to, and the review doesn't re-run when the description is edited. An
-Example inside an HTML comment, such as the template's own sample, is hidden
-and doesn't count. If there is one, judge it by reading, since you can't run
-it: is it the simplest case that shows the change, and does it match what the
-diff does?
+and on a `bot/` branch. The description check already holds every other PR to a
+bold **Example** paragraph, the simplest case that shows the change in code, or
+a line saying why there is none, so don't check that one is there. Judge whether
+it is true, by reading, since you can't run it: is the case the simplest that
+shows the change, and does it match what the diff does? When it says there is
+none, does the diff really change no behavior (a cosmetic change, a rename, a
+chore, a fix to how something looks)? If either is wrong, say so in your
+summary, naming the case that would show it; there is no diff line to attach it
+to. An Example inside an HTML comment, such as the template's own sample, is
+hidden and doesn't count.
 
 ## Beyond the diff
 

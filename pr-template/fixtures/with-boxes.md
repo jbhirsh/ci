@@ -4,6 +4,8 @@ A PR that moves something gets its before/after GIFs without the author recordin
 
 **This PR:** fog-and-frontier's adoption of jbhirsh/ci's automatic PR GIFs, the GIF parts of fog#343 only. Part of jbhirsh/ci#92.
 
+**Example:** none, this changes tooling only.
+
 ## Plan
 
 <table>

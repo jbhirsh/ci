@@ -14,8 +14,9 @@
 //     push after it opened; ci#111 has the changes tool write it then);
 //   - words under Goal or Problem that say `Closes #N` or `Part of #N` (or a
 //     link to the issue), or that there is no issue;
-//   - under a Problem (a bug fix), an `**Example**` paragraph, there or under
-//     one of its changes;
+//   - an `**Example**` paragraph, under Goal or Problem or under one of the
+//     changes; a PR with no behavior to show says why in that paragraph
+//     (ci#101). Asked of every PR, so no one has to judge which need one;
 //   - under a Plan, the template's HTML table, each step its own `<tbody>` and
 //     only this PR's starting with an empty `<tr></tr>`, so that GitHub shades
 //     only this PR's row (a Markdown table shades every other row);
@@ -84,7 +85,7 @@ const OPTIONAL = ['Plan', 'Checklist', 'Revisions'];
 /** The goal's last words: an issue it closes or is part of, or that there is none. */
 const ISSUE =
   /\b(?:closes|part of)\s+\[?(?:(?:[\w.-]{1,100}\/[\w.-]{1,100})?#\d|https?:\/\/\S{1,200}\/issues\/\d)|\bno issues?\b/i;
-/** A bug fix's example: a bold paragraph, as the template says. */
+/** The description's example: a bold paragraph, as the template says. */
 const EXAMPLE = /^ {0,3}\*\*Example:?\*\*/m;
 /**
  * How a Revisions row's first cell opens, with the head link `link` (a pattern
@@ -828,9 +829,9 @@ export function bodyProblems(body: string | null | undefined, head?: string, eve
       "say the goal's issue: `Closes #N`, or `Part of #N` when the issue is bigger than this PR (`owner/repo#N` or a link will do); or say there is no issue",
     );
   }
-  if (found.find((f) => f.at === 0)?.name === 'Problem' && !EXAMPLE.test(`${goal}\n${section(2).join('\n')}`)) {
+  if (found.some((f) => f.at === 0) && !EXAMPLE.test(`${goal}\n${section(2).join('\n')}`)) {
     problems.push(
-      'add an `**Example**` paragraph to this bug fix, under the problem or under the change it belongs to: the simplest case that shows it (or `**Example**` and why there is none)',
+      'add an `**Example**` paragraph, under the goal or problem or under the change it belongs to: the simplest case that shows the change, or, when there is no behavior to show, `**Example:** none,` and why',
     );
   }
   problems.push(...pictureProblems(blocks, found, lines));

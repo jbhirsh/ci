@@ -4,6 +4,8 @@ Every PR in the three apps says its goal, where it fits in a plan, and what it c
 
 **This PR:** adds the template itself and the opt-in that lets an app drop the "No visible UI change" box, so adoption can follow app by app. Part of [#79](https://github.com/jbhirsh/ci/issues/79).
 
+**Example:** none, this changes tooling only.
+
 ## Plan
 
 <table>

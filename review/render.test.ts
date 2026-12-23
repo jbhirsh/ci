@@ -56,6 +56,11 @@ describe('renderPrompt', () => {
     expect(prompt).toContain('Lockfiles, images and fonts may\n   be skimmed');
     expect(prompt).toContain('names no review guide');
   });
+  it('judges the Example in every app, gated on no setting', () => {
+    const prompt = renderPrompt('review', none, run);
+    expect(prompt).not.toContain('sharedTemplate');
+    expect(prompt).toContain('\n## Example\n');
+  });
   it("asks the review to flag commits that undo or patch the PR's earlier ones", () => {
     const prompt = renderPrompt('review', none, run);
     expect(prompt).toContain('`mcp__review__log`, and `mcp__review__commit`');

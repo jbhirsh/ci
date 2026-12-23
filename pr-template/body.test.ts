@@ -12,6 +12,8 @@ const GOOD = [
   '',
   'Closes #1.',
   '',
+  '**Example:** none, a sample.',
+  '',
   '## Changes',
   '',
   '### 1. The change',
@@ -44,11 +46,12 @@ describe('bodyProblems', () => {
 
   it('fails the template as it comes: a goal, a change and a plan row still to write', () => {
     const found = bodyProblems(master);
-    expect(found).toHaveLength(4);
+    expect(found).toHaveLength(5);
     expect(found[0]).toMatch(/write the goal/);
-    expect(found[1]).toMatch(/under change 1, its `<!-- pr-changes:change:1 -->` pair is empty/);
-    expect(found[2]).toMatch(/replace the template's sample change/);
-    expect(found[3]).toMatch(/plan table's template row/);
+    expect(found[1]).toMatch(/add an `\*\*Example\*\*` paragraph/);
+    expect(found[2]).toMatch(/under change 1, its `<!-- pr-changes:change:1 -->` pair is empty/);
+    expect(found[3]).toMatch(/replace the template's sample change/);
+    expect(found[4]).toMatch(/plan table's template row/);
   });
 
   it('says each missing heading, and takes Problem for Goal and Solution for Plan', () => {
@@ -86,7 +89,9 @@ describe('bodyProblems', () => {
   });
 
   it('wants words under the goal and a numbered change under Changes', () => {
-    expect(bodyProblems(GOOD.replace('Make it work.\n\nCloses #1.', '<!-- later -->'))[0]).toMatch(/write the goal/);
+    expect(
+      bodyProblems(GOOD.replace('Make it work.\n\nCloses #1.\n\n**Example:** none, a sample.', '<!-- later -->'))[0],
+    ).toMatch(/write the goal/);
     expect(bodyProblems(GOOD.replace('### 1. The change', '### The change'))[0]).toMatch(
       /add a change: an empty `<!-- pr-changes:change:1 -->`/,
     );
@@ -110,13 +115,14 @@ describe('bodyProblems', () => {
     expect(bodyProblems(goal('Closes the gap between #3 and #4.'))[0]).toMatch(/Closes #N/);
   });
 
-  it('wants an Example on a bug fix, in the problem or under a change, and not in a code block', () => {
-    const fix = GOOD.replace('## Goal', '## Problem');
-    expect(bodyProblems(fix)[0]).toMatch(/\*\*Example\*\*/);
-    expect(bodyProblems(fix.replace('Why.', '**Example**\n\nA case.'))).toEqual([]);
-    expect(bodyProblems(fix.replace('Closes #1.', 'Closes #1.\n\n**Example**'))).toEqual([]);
-    expect(bodyProblems(fix.replace('Why.', '```\n**Example**\n```'))[0]).toMatch(/Example/);
-    expect(bodyProblems(GOOD)).toEqual([]);
+  it('wants an Example on every PR, under Goal, Problem or a change, and not in a code block', () => {
+    const bare = GOOD.replace('**Example:** none, a sample.\n\n', '');
+    for (const body of [bare, bare.replace('## Goal', '## Problem')]) {
+      expect(bodyProblems(body)[0]).toMatch(/\*\*Example\*\*/);
+      expect(bodyProblems(body.replace('Why.', '**Example**\n\nA case.'))).toEqual([]);
+      expect(bodyProblems(body.replace('Closes #1.', 'Closes #1.\n\n**Example:** none, a sample.'))).toEqual([]);
+      expect(bodyProblems(body.replace('Why.', '```\n**Example**\n```'))[0]).toMatch(/Example/);
+    }
   });
 
   it("wants the plan as the template's HTML table, so only this PR's row is shaded", () => {
