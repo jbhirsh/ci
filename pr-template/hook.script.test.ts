@@ -8,6 +8,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+// body.ts is loaded here, outside any test, and every later fresh import gets this copy: run again
+// inside a test, its module-level patterns count as covered by that test alone, so Stryker tries
+// their mutants against it and not against body.ts's own tests.
+const body = await vi.importActual<typeof import('./body.ts')>('./body.ts');
+vi.doMock('./body.ts', () => body);
+
 const script = fileURLToPath(new URL('./hook.ts', import.meta.url));
 const bad = `${'a'.repeat(40)}\x1f\x1fD\x1fd@e.f\x1f${'A'.repeat(73)}\n\nWhy.\n\x1e`;
 const { readFileSync: readFileSyncReal } = await vi.importActual<typeof import('node:fs')>('node:fs');
