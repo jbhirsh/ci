@@ -25,7 +25,7 @@ export async function lintVisualState(page, title, out, received) {
 };
 
 /** A Playwright-like test that keeps its hooks, and a page that fires `response` to its listeners. */
-const harness = () => {
+const harness = (width = 402) => {
   const before: Hook[] = [];
   const after: Hook[] = [];
   const test: LayoutTest = {
@@ -33,7 +33,10 @@ const harness = () => {
     afterEach: (h) => after.push(h as never),
   };
   const listeners: ((r: unknown) => void)[] = [];
-  const page = { on: (_: string, f: (r: unknown) => void) => listeners.push(f) };
+  const page = {
+    on: (_: string, f: (r: unknown) => void) => listeners.push(f),
+    viewportSize: () => ({ width, height: 874 }),
+  };
   const respond = (
     url: string,
     type: string,
@@ -77,6 +80,18 @@ const callsOf = async (ci: string) =>
   ).calls;
 
 describe('layoutAfterEach', () => {
+  it.each([
+    [500, 1],
+    [501, 0],
+    [1470, 0],
+  ])('lints a phone and leaves a desktop: a screen %ipx wide, %i times', async (width, times) => {
+    const ci = checkout(null);
+    const { test, after, page, info } = harness(width);
+    layoutAfterEach(test, ci);
+    await after[0]({ page: page as never }, info().value as never);
+    expect(await callsOf(ci)).toHaveLength(times);
+  });
+
   it('does nothing where no ci checkout is named', async () => {
     const h = harness();
     layoutAfterEach(h.test, undefined);
