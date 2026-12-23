@@ -26,7 +26,14 @@ describe('issueProblems', () => {
   it('wants a whole-line Goal or Problem heading', () => {
     expect(issueProblems(goodIssue.replace('## Goal', '## Plan'))).toHaveLength(1);
     expect(issueProblems(goodIssue.replace('## Goal', 'x## Goal'))).toHaveLength(1);
+    expect(issueProblems(goodIssue.replace('## Goal', '## x ## Goal'))).toHaveLength(1);
     expect(issueProblems(goodIssue.replace('## Goal', '## Goals'))).toHaveLength(1);
+  });
+  it('wants Goal or Problem before any other section', () => {
+    expect(issueProblems(`## Notes\n\nx\n\n${goodIssue}`)).toEqual([
+      expect.stringContaining('the first section must be "## Goal"'),
+    ]);
+    expect(issueProblems(`A line first.\n\n${goodIssue}`)).toEqual([]);
   });
   it('wants the criteria heading and a checkbox under it', () => {
     expect(issueProblems(goodIssue.replace('Acceptance criteria', 'Criteria'))).toHaveLength(1);
@@ -37,6 +44,11 @@ describe('issueProblems', () => {
 });
 
 describe('planProblems', () => {
+  it('wants In short before any other section, and says only that it is missing when it is', () => {
+    const late = plan({ omit: 'In short' }).replace('## Decided', '## In short\n## Decided');
+    expect(planProblems(late)).toEqual([expect.stringContaining('"## In short" must come first')]);
+    expect(planProblems(plan({ omit: 'In short' }))).toEqual([expect.stringContaining('add the "## In short"')]);
+  });
   it('passes a well-formed plan, and one whose Revisions is last or followed by a section', () => {
     expect(planProblems(plan())).toEqual([]);
     expect(planProblems(plan() + '\n## Later\n| a | b |')).toEqual([]);

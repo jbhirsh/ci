@@ -61,8 +61,8 @@ what to do without a label explaining it. The owner's own words shaped this (ci#
 - **One alignment.** Pick a left edge per screen and hold it; rows and cards share edges and
   baselines.
 - **Type does the hierarchy.** A strong heading, a calm body, a quiet caption. Body text stays
-  14 to 17px; lines stay under about 65 characters, except a rule line that runs up to its citation link at
-  the row's right edge.
+  14 to 17px, in lines under about 65 characters. A rule line may run longer, up to its citation
+  link at the row's right edge.
 - **Colour that is chosen, not default.** Use colour freely when it is harmonious: a palette of
   a few related hues that suits the app's subject. Take an accent, a supporting colour and soft
   tints. Keep meaning colours (success, warning, error) for state, and keep the main action's

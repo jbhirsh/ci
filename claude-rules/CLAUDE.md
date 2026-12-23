@@ -14,7 +14,8 @@ Claude first. It reaches the issue only once the owner approves it.
 - Bug fixes and chores skip steps 1 to 7.
 - Step 9, Code review, comes after step 10 in this file, under "Before opening a PR". That is where
   its rules sit.
-- Hooks refuse the moves that skip a step. Each message names its step and the fix.
+- Hooks refuse the moves that skip a step. Each message names its step and the fix. They refuse an
+  issue, a Plan comment or a PR description that breaks the writing limits too (Writing, below).
 - Print the checklist with `node <ci clone>/claude-rules/flow.ts checklist jbhirsh/<repo> <issue>`.
   `--screens` adds the two screen steps, and `--bugfix` lists steps 9 to 13.
 - Record the owner's explicit approval with
@@ -102,6 +103,8 @@ The steps:
     - the screen as a whole, not just the changed part;
     - DESIGN.md's layout checks. It measures the grid, centring and button sizes at full width and
       640px itself.
+  - It runs `node <ci clone>/prose/check.ts <draft>`, and reads the draft against the writing guide
+    (Writing, below) for what the script can't judge.
   - Record its findings only as Revisions rows, with no separate comment for a review. Include the
     ones you reject, with the reason, and a clean review too ("review: no findings").
   - Fix what it finds.
@@ -261,8 +264,8 @@ Bug fixes and chores skip the ticket and the plan. Every PR still gets the revie
   - `gh pr create --body` doesn't apply the template: read it and fill it in.
   - A bug fix renames Goal to Problem and Plan to Solution, as the template says.
   - Write every section as bullets, numbered steps, checkboxes or a table. Link every issue, PR,
-    comment and file it mentions, with a fenced code block for any command or message. A paragraph
-    is two sentences at most.
+    comment and file it mentions, with a fenced code block for any command or message.
+  - Keep to the writing guide (Writing, below).
   - Findings from your own review before the PR go to the owner in the chat, never in the
     description.
   - When you edit the description later, keep its empty marker pairs (`pr-changes:change`,
@@ -399,6 +402,31 @@ Bug fixes and chores skip the ticket and the plan. Every PR still gets the revie
   - show each step as done, in progress or next, with one in progress at a time;
   - update it as each step finishes, never in a batch at the end;
   - bring every line to its true end state before the final reply.
+
+## Writing
+
+This holds for issues, plans, PRs, docs, prompts and the words an app shows. Follow
+[ISO 24495-1](https://www.iso.org/standard/78907.html), the plain language standard. By it,
+readers get what they need, find it, understand it and can use it. For words on a screen, `DESIGN.md`
+comes first.
+
+- Start with the answer, the decision or what the reader must do.
+- Give each sentence one idea. Put conditions and exceptions in a sentence of their own.
+- Say who does what. Use the passive only when nobody needs to know who.
+- Give each paragraph one topic. Use a heading, list or table when it helps someone find something.
+- Cut words that add nothing, such as "really", "very" and "quite".
+- When a sentence is too long, cut words first. Then split it, and keep "because" and "so" where
+  they link ideas.
+- Cut any sentence the reader wouldn't miss, including a closing recap.
+- Give the fact, and leave out how important it is. Skip "not just X, but Y", forced groups of three
+  and bold for decoration.
+
+A script holds the limits, in CI and in the hooks (`prose/rules.ts` in jbhirsh/ci):
+
+- A sentence has at most 20 words, and an aside in the middle of one at most 8.
+- A paragraph has at most 6 sentences, except in app text.
+- Run it with `node <ci clone>/prose/check.ts`, on the repo you are in or on the Markdown files you
+  name.
 
 ## Stacked PRs
 

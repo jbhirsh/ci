@@ -10,7 +10,8 @@
 //   - `gh api … repos/O/R/pulls` that creates a PR, and `-X PATCH
 //     …/pulls/N` or `…/issues/N` that edits one (an issue's description is
 //     left alone: it asks GitHub whether N is a PR): the body is checked with
-//     `bodyProblems`, as CI does, naming the checkout's HEAD;
+//     `bodyProblems`, as CI does, naming the checkout's HEAD. Then its writing is held to
+//     `prose/rules.ts` (ci#406), an edit only for what it adds or changes; CI doesn't check that;
 //   - `git push` of the checked-out branch, plain or with a remote and `HEAD`
 //     or the branch's name: the preflight runs. It
 //     writes the generated parts of the PR's live description (describe.ts)
@@ -44,6 +45,7 @@ import { appRoot } from '../lib/app.ts';
 import { ghApi } from '../lib/comment.ts';
 import { tickedBoxes } from '../visual-review/status.ts';
 import { bodyProblems } from './body.ts';
+import { proseProblems } from '../prose/check.ts';
 import { findPull, repoOf, sh } from './describe.ts';
 import { message, preflight, pushCommits, realExists, realRun, realRunAll } from './preflight.ts';
 import { problems as commitProblems } from '../commits/check.ts';
@@ -111,14 +113,54 @@ export function words(text: string): { text: string; dynamic: boolean }[] {
   return out;
 }
 
-/** What a command line holds: its simple commands, and the text of its first heredoc. */
-export function split(command: string): { commands: string[]; heredoc: string | null } {
+/** What a command line holds. */
+export type Line = {
+  /** its simple commands, without their heredocs */
+  commands: string[];
+  /** the text of its first heredoc */
+  heredoc: string | null;
+  /** the text of each file it writes from heredocs (`cat > body.md <<'EOF'`, then any `>>`), by its path */
+  files: Map<string, string>;
+  /** the rest of what may write a file: its other commands, with their heredocs, and where those in `READS` redirect to */
+  others: string;
+};
+
+/** Marks a `cat` whose file's text is known. No command holds this character. */
+const KNOWN = '\0';
+
+/** Commands that change no file they name, but one they redirect to. */
+const READS = /^(?:gh|git add|cat|wc|grep|head|tail|ls|diff|test|echo) /;
+
+/** The files a command redirects its output to. A `>` inside quotes is no redirect. */
+const redirects = (command: string) =>
+  [...command.matchAll(/(>[ \t]*)?(?:"((?:\\.|[^"\\])*)"|'([^']*)')|>[ \t]*([^\s"'<>&|]+)/g)]
+    .map(([, to, double, single, bare]) => bare ?? (to === undefined ? '' : (double ?? single)))
+    .join('\n');
+
+/** Splits a command line into what it holds. */
+export function split(command: string): Line {
   let heredoc: string | null = null;
+  const files = new Map<string, string>();
+  const others: string[] = [];
   const rest = command.replace(
-    /<<-?[ \t]*(['"]?)([A-Za-z_]\w*)\1[^\n]*\n([\s\S]*?)\n[ \t]*\2[ \t]*(?=\n|$)/g,
-    (_m, _q, _tag, text: string) => {
+    /<<-?[ \t]*(['"]?)([A-Za-z_]\w*)\1([^\n]*)\n([\s\S]*?)\n[ \t]*\2[ \t]*(?=\n|$)/g,
+    (_m, _q, _tag, after: string, text: string, at: number) => {
       heredoc ??= text;
-      return '';
+      const [before] = /[^\n;&|]*$/.exec(command.slice(0, at)) as RegExpExecArray;
+      const [same] = /^[^;&|]*/.exec(after) as RegExpExecArray;
+      const whole = `${before} ${same}`;
+      const to = /(?<![\d>])(>>?)[ \t]*(['"]?)([^\s'"<>]+)\2/.exec(whole);
+      if (to && whole.replace(to[0], '').trim() === 'cat') {
+        const file = path.normalize(to[3]);
+        // What `>>` adds is known only when the command wrote the start of the file too.
+        const start = to[1] === '>>' ? files.get(file) : '';
+        if (start !== undefined) {
+          files.set(file, `${start}${text}\n`);
+          return KNOWN + after;
+        }
+      }
+      others.push(text);
+      return after;
     },
   );
   // Outside quotes, `&&`, `||`, `;`, `|` and a newline end a command.
@@ -151,8 +193,24 @@ export function split(command: string): { commands: string[]; heredoc: string | 
     current += c;
   }
   commands.push(current);
-  return { commands: commands.map((c) => c.trim()).filter((c) => c !== ''), heredoc };
+  const all = commands.map((c) => c.trim()).filter((c) => c !== '');
+  others.push(...all.filter((c) => !c.includes(KNOWN)).map((c) => (READS.test(c) ? redirects(c) : c)));
+  return {
+    commands: all.map((c) => c.replace(KNOWN, '')),
+    heredoc,
+    files,
+    others: others.join('\n'),
+  };
 }
+
+/** Reads a file as it is when the command sends it. Null when another part of the command names it, as it may change it. */
+export const readAfter =
+  ({ files, others }: Line, read: Deps['read']): Deps['read'] =>
+  (file) =>
+    others.includes(path.basename(file)) ? null : (files.get(path.normalize(file)) ?? read(file));
+
+/** The hook reads a file before the command runs, so a fix in the same command isn't seen. */
+export const FIX_FIRST = 'Fix it in a command of its own first, then send it again.';
 
 /** What a `gh api` call does to a PR. */
 export type Call = {
@@ -449,7 +507,9 @@ const movesHead = (command: string) =>
  * @param deps
  */
 export function verdict(command: string, deps: Deps): string | null {
-  const { commands, heredoc } = split(command);
+  const line = split(command);
+  const { commands, heredoc } = line;
+  const read = readAfter(line, deps.read);
   for (const one of commands) {
     const ready = readyCall(one);
     if (ready !== null) {
@@ -457,7 +517,7 @@ export function verdict(command: string, deps: Deps): string | null {
       if (found) return found;
       continue;
     }
-    const call = apiCall(one, heredoc, deps.read);
+    const call = apiCall(one, heredoc, read);
     if (call?.body != null) {
       const found = checkCall({ ...call, body: call.body }, deps);
       if (found) return found;
@@ -528,11 +588,12 @@ function checkCall(call: Call & { body: string }, deps: Deps): string | null {
   const branch = branchOf(deps);
   if (repoHere(deps) !== call.repo) return null;
   let pushed = false;
+  let before = '';
   if (call.kind === 'create') {
     if (call.head !== null && call.head !== branch) return null;
   } else {
     // An issue's description is not a PR's: ask which this is.
-    let pr: { head: { ref: string; sha: string } };
+    let pr: { body?: string | null; head: { ref: string; sha: string } };
     try {
       pr = deps.api('GET', `repos/${call.repo}/pulls/${call.number}`) as typeof pr;
     } catch {
@@ -540,8 +601,17 @@ function checkCall(call: Call & { body: string }, deps: Deps): string | null {
     }
     if (pr.head.ref !== branch || !reaches(deps, pr.head.sha)) return null;
     pushed = pr.head.sha !== head(deps);
+    before = pr.body ?? '';
   }
-  return problems(call.body, head(deps), pushed, `the description you are sending`);
+  const shape = problems(call.body, head(deps), pushed, `the description you are sending`);
+  if (shape !== null) return shape;
+  const writing = proseProblems(call.body, before);
+  if (writing.length === 0) return null;
+  return [
+    'PR description: some of its text is hard to read, so it is held:',
+    ...writing.map((p) => `  - ${p}`),
+    `${FIX_FIRST} CI does not check this.`,
+  ].join('\n');
 }
 
 /**

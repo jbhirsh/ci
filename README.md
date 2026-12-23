@@ -32,6 +32,7 @@ That PR merges itself once the app's checks pass.
 - **Gates no linter has.**
   - Commit messages (`commits/`).
   - Version pins and type-coverage ignores without a reason (`pins/`).
+  - Long sentences and asides in docs, issues, plans, PRs and app text (`prose/`).
   - Source files the coverage gate doesn't measure, with no reason (`unmeasured/`).
   - A PR description out of the shared shape (`pr-template/`).
   - Secrets ([gitleaks](https://gitleaks.io), `gitleaks/`).

@@ -12,6 +12,7 @@ import {
   apiCall,
   pushing,
   pushOf,
+  readAfter,
   readyCall,
   run,
   split,
@@ -28,6 +29,9 @@ import type { Deps as PreDeps } from './preflight.ts';
 // their mutants against it and not against body.ts's own tests.
 const body = await vi.importActual<typeof import('./body.ts')>('./body.ts');
 vi.doMock('./body.ts', () => body);
+// So is prose/check.ts, with the rules it loads.
+const prose = await vi.importActual<typeof import('../prose/check.ts')>('../prose/check.ts');
+vi.doMock('../prose/check.ts', () => prose);
 
 const texts = (line: string) => words(line).map((w) => w.text);
 
@@ -77,7 +81,55 @@ describe('split, in detail', () => {
     ];
     for (const [command, heredoc] of cases) expect(split(command).heredoc, command).toBe(heredoc);
     expect(split('cat <<EOF\nbody\nEOF\ngit push').commands).toEqual(['cat', 'git push']);
-    expect(split('cat <<EOF > out.md\nbody\nEOF').commands).toEqual(['cat']);
+    expect(split("cat <<'EOF' > out.md && gh api x\nbody\nEOF").commands).toEqual(['cat  > out.md', 'gh api x']);
+  });
+
+  it('knows the text of each file the line writes from a heredoc', () => {
+    const files = (command: string) => Object.fromEntries(split(command).files);
+    expect(files("cat > a.md <<'EOF'\nbody\nEOF\ncat <<EOF >'b.md' && x > no.md\ntwo\nlines\nEOF")).toEqual({
+      'a.md': 'body\n',
+      'b.md': 'two\nlines\n',
+    });
+    expect(files('cat > a.md <<EOF\none\nEOF\ncat >> a.md <<EOF\ntwo\nEOF')).toEqual({ 'a.md': 'one\ntwo\n' });
+    // An append to a file from before, an error stream and another command's file hold more, or something else.
+    for (const other of ['cat >> a.md <<EOF', 'cat 2> a.md <<EOF', 'x > a.md; cat <<EOF', 'cat <<EOF; x > a.md']) {
+      expect(files(`${other}\nbody\nEOF`), other).toEqual({});
+    }
+  });
+
+  it('reads a file as sent, and not at all when the command may change it another way', () => {
+    const sent = (command: string, file = 'b.md') => readAfter(split(command), () => 'OLD')(file);
+    const cat = 'cat > b.md <<EOF\nnew\nEOF';
+    const send = 'gh api x -F body=@b.md';
+    expect(sent(send)).toBe('OLD');
+    expect(sent(`${cat}\n${send}`)).toBe('new\n');
+    expect(sent(`${cat}\n${send}`, './b.md')).toBe('new\n');
+    expect(sent(`${cat}\n${send}`, 'other.md')).toBe('OLD');
+    for (const harmless of [
+      `${send} 2>&1 >/dev/null`,
+      `${send} > out.json 2>err.log`,
+      `${send} -f title="A \\" > b.md" --jq '.n > b.md'`,
+      `wc -w b.md && ${send}`,
+      `git add b.md && ${send}`,
+    ]) {
+      expect(sent(`${cat}\n${harmless}`), harmless).toBe('new\n');
+    }
+    for (const change of [
+      'python3 - > b.md <<EOF\nprint(1)\nEOF',
+      'cat top.md - > b.md <<EOF\nend\nEOF',
+      'cat >> b.md <<EOF\nend\nEOF',
+      "python3 - <<EOF\nopen('b.md', 'w')\nEOF",
+      'gh api x > b.md',
+      'gh api x >b.md',
+      'git checkout b.md',
+      'fix-cat b.md',
+      "gh api x >'b.md'",
+      'gh api x --jq "a" >> "b.md"',
+      `${cat}\nnode describe.ts ./b.md`,
+      `${cat} && sed -i s/a/b/ b.md`,
+    ]) {
+      expect(sent(`${change}\n${send}`), change).toBeNull();
+    }
   });
 
   it('does not close a heredoc on another tag, or on one the line merely starts with', () => {

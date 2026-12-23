@@ -42,6 +42,7 @@ const deps = (over: Partial<Deps> = {}): Deps => ({
   read: (f) => files[f] ?? null,
   issue: (repo, n) => (seen.push([repo, n]), goodIssue),
   comments: () => [],
+  live: () => '',
   ...over,
 });
 const post = (route: string, file: string, extra = '') => `gh api ${extra} repos/o/r/${route} -F body=@${file}`;
@@ -75,7 +76,7 @@ describe('a new issue', () => {
     expect(verdict(post('issues', 'good.md'))).toBeNull();
     expect(verdict(post('issues', 'free.md'))).toBeNull();
     expect(verdict(post('issues', 'bad.md'))).toMatch(
-      /^This new issue breaks the ticket shape, so it is held:\n {2}- Step 1 · Ticket: .*\nFix it and send it again\.$/s,
+      /^This new issue is not ready, so it is held:\n {2}- Step 1 · Ticket: .*\nFix it in a command of its own first, then send it again\.$/s,
     );
   });
   it('lets through a body it cannot read, a non-POST, and routes it does not check', () => {
@@ -110,6 +111,58 @@ describe('a new Plan comment', () => {
     for (const route of ['issues/5/labels', 'issues/5', 'issues/5/comments/9', 'pulls/5/comments']) {
       expect(verdict(post(route, 'planish.md'))).toBeNull();
     }
+  });
+});
+
+const LONG = `${Array.from({ length: 21 }, () => 'word').join(' ')}.`;
+const LONG_AGAIN = `${Array.from({ length: 22 }, () => 'word').join(' ')}.`;
+
+describe('the writing of an issue or a Plan comment', () => {
+  files['long.md'] = `${goodIssue}\n${LONG}`;
+  files['long-free.md'] = `<!-- no-template: a record -->\n${LONG}`;
+  files['long-plan.md'] = `${goodPlan}\n\n${LONG}`;
+  const edit = (route: string, file: string) => `gh api -X PATCH repos/o/r/${route} -F body=@${file}`;
+
+  it('holds a new one with a long sentence, its shape opted out or not', () => {
+    expect(verdict(post('issues', 'long.md'))).toMatch(/not ready.*Writing: "word .*21 words, over 20/s);
+    expect(verdict(post('issues', 'long-free.md'))).toContain('21 words, over 20');
+    expect(verdict(post('issues/5/comments', 'long-plan.md'))).toContain('21 words, over 20');
+  });
+
+  it('holds an edit for what it adds, not for what was there', () => {
+    const asked: string[] = [];
+    const now = (text: string | null) => deps({ live: (route) => (asked.push(route), text) });
+    const held = /^This edit adds text that is hard to read, so it is held:\n {2}- Writing: .*21 words, over 20/;
+    expect(verdict(edit('issues/5', 'long.md'), now(goodIssue))).toMatch(held);
+    expect(verdict(edit('issues/comments/9', 'long-plan.md'), now(goodPlan))).toMatch(held);
+    expect(asked).toEqual(['repos/o/r/issues/5', 'repos/o/r/issues/comments/9']);
+    expect(verdict(edit('issues/5', 'long.md'), now(`Old text.\n\n${LONG}`))).toBeNull();
+    expect(verdict(edit('issues/5', 'long.md'), now(LONG_AGAIN))).toMatch(held);
+    expect(verdict(edit('issues/5', 'good.md'), now(''))).toBeNull();
+  });
+
+  it('judges a file as the same command writes it', () => {
+    const write = (text: string) => `cat > long.md <<'EOF'\n${text}\nEOF\n${edit('issues/5', 'long.md')}`;
+    expect(verdict(write('Short now.'), deps({ live: () => '' }))).toBeNull();
+    expect(verdict(write(LONG_AGAIN), deps({ live: () => LONG }))).toContain('22 words');
+  });
+
+  it("lets through a PR's description, another comment, another route and what it cannot read", () => {
+    expect(verdict(edit('issues/5', 'long.md'), deps({ live: () => null }))).toBeNull();
+    for (const route of ['issues/comments/9', 'pulls/5', 'issues/5/labels', 'issues/x']) {
+      expect(verdict(edit(route, 'long.md'))).toBeNull();
+    }
+    expect(verdict('gh api -X PATCH repos/o/r/issues/5 -f body="$X"')).toBeNull();
+    expect(verdict('gh api -X PATCH x/repos/o/r/issues/5 -F body=@long.md')).toBeNull();
+    expect(verdict('gh api -X PUT repos/o/r/issues/5 -F body=@long.md')).toBeNull();
+  });
+
+  it('holds an edit in a repo and an issue of any name and number', () => {
+    expect(verdict('gh api -X PATCH repos/jbhirsh/fog-and-frontier/issues/478 -F body=@long.md')).toContain('21 words');
+  });
+
+  it('goes on to the commands after an edit', () => {
+    expect(verdict(`${edit('issues/5', 'good.md')} && ${post('issues', 'bad.md')}`)).toMatch(/^This new issue/);
   });
 });
 
@@ -295,6 +348,11 @@ describe('the real dependencies', () => {
     expect(realDeps.issue('o/r', 3)).toBe('b');
     fakeGh({ body: null });
     expect(realDeps.issue('o/r', 3)).toBe('');
+    expect(realDeps.live('repos/o/r/issues/3')).toBe('');
+    fakeGh({ body: 'live' });
+    expect(realDeps.live('repos/o/r/issues/comments/3')).toBe('live');
+    fakeGh({ body: 'b', pull_request: {} });
+    expect(realDeps.live('repos/o/r/issues/3')).toBeNull();
     fakeGh([{ body: 'c1' }, { body: 'c2' }]);
     expect(realDeps.comments('o/r', 3)).toEqual(['c1', 'c2']);
     fakeGh('not an object');
@@ -302,6 +360,7 @@ describe('the real dependencies', () => {
     writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n');
     expect(realDeps.issue('o/r', 3)).toBeNull();
     expect(realDeps.comments('o/r', 3)).toBeNull();
+    expect(realDeps.live('repos/o/r/issues/3')).toBeNull();
     expect(realStop.hasPr('o/r', '7')).toBeNull();
   });
 

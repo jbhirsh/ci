@@ -18,10 +18,13 @@ function under(all: string[], prefix: string): string[] | null {
   return next < 0 ? rest : rest.slice(0, next);
 }
 
+/** The first `## ` heading of a text. */
+const firstSection = (all: string[]) => all.find((l) => l.startsWith('## '));
+
 export function issueProblems(body: string): string[] {
   const all = lines(body);
   const out: string[] = [];
-  if (!all.includes('## Goal') && !all.includes('## Problem')) {
+  if (!/^## (?:Goal|Problem)$/.test(firstSection(all) ?? '')) {
     out.push('Step 1 · Ticket: the first section must be "## Goal" (feature) or "## Problem" (bug).');
   }
   if (!all.includes('## Acceptance criteria') || !all.some((l) => l.startsWith('- [ ] ') || l.startsWith('- [x] '))) {
@@ -41,6 +44,9 @@ export function planProblems(comment: string): string[] {
   }
   for (const h of PLAN_HEADINGS) {
     if (!all.includes(`## ${h}`)) out.push(`Step 7 · Plan comment: add the "## ${h}" section.`);
+  }
+  if (all.includes('## In short') && firstSection(all) !== '## In short') {
+    out.push('Step 7 · Plan comment: "## In short" must come first, before any other section.');
   }
   const rev = under(all, '## Revisions');
   if (rev === null) {

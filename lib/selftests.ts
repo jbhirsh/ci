@@ -30,6 +30,7 @@ export const TOOLS = [
   'pr-changes',
   'pr-template',
   'probe',
+  'prose',
   'readme-screenshots',
   'review',
   'semgrep',
