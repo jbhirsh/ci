@@ -2,21 +2,18 @@ name: Set up the layout lint for an app's visual run
 description: >-
   Makes the layout lint ready for layout-check.ts (ci#317), which jbhirsh/ci's
   sync puts in each web app's visual test folder: checks jbhirsh/ci out beside
-  the app, installs what the lint runs on (its own Playwright and WebKit, which
-  may be another version than the app's), and names the checkout in
+  the app, installs the lint's libraries, and names the checkout in
   LAYOUT_LINT for the steps after it. Without this step LAYOUT_LINT is unset
   and layout-check.ts does nothing, so an app turns the lint on by adding it
-  before its visual tests. Needs Node 24, which the lint's TypeScript runs on.
+  before its visual tests. It installs no browser: the lint draws with the
+  app's own Playwright and WebKit (capture.ts's launch), the ones that take the
+  screenshots, so the two can't drift; the job installs them itself. Needs
+  Node 24, which the lint's TypeScript runs on.
 
 inputs:
   ref:
     description: The jbhirsh/ci ref whose lint runs.
     default: main
-  save:
-    description: >-
-      Passed to playwright-install: `false` where the job runs a PR's code in
-      main's cache scope.
-    default: "true"
 
 runs:
   using: composite
@@ -30,9 +27,5 @@ runs:
     - shell: bash
       working-directory: .layout-lint-ci
       run: npm ci --no-audit --no-fund --ignore-scripts
-    - uses: jbhirsh/ci/playwright-install@main
-      with:
-        directory: .layout-lint-ci
-        save: ${{ inputs.save }}
     - shell: bash
       run: echo "LAYOUT_LINT=$GITHUB_WORKSPACE/.layout-lint-ci" >> "$GITHUB_ENV"
