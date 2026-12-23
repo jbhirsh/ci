@@ -9,21 +9,25 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { PAGE_MARK, dayOf, pageLine, noPageLine } from '../table.ts';
 import { pageId } from '../record.ts';
+import { gifGroup, gifKey } from './gifs.ts';
 import type { Handoff, PageRequest } from '../review.ts';
 import type { Api } from '../../lib/comment.ts';
 
 /** Uploads one file as a run artifact, giving its id. */
 export type Upload = (name: string, file: string) => Promise<number>;
 
-/** Builds the page's HTML. */
-export type Build = (request: PageRequest, title: string, until: string) => Promise<string>;
+/** Builds the page's HTML, and says which GIFs it couldn't have. */
+export type Build = (
+  request: PageRequest,
+  options: { title: string; until: string; repo: string },
+) => Promise<{ html: string; missing: string[] }>;
 
 /** How long GitHub keeps the file: its longest for a public repository. */
 export const KEPT_DAYS = 90;
 
 const DAY = 86_400_000;
 
-export const buildPage: Build = async (request, title, until) => {
+export const buildPage: Build = async (request, { title, until, repo }) => {
   const [{ webp }, { model }, { pageHtml }, { PIXELS }] = await Promise.all([
     import('./encode.ts'),
     import('./model.ts'),
@@ -31,7 +35,9 @@ export const buildPage: Build = async (request, title, until) => {
     import('../../lib/pixels.ts'),
   ]);
   const pages = await model({ ...request, pixels: PIXELS, encode: await webp() });
-  return pageHtml({ title, pages, until });
+  const { kind, number, gifs: refs } = request;
+  const { group, missing } = await gifGroup({ refs, repo, kind, number });
+  return { html: pageHtml({ title, pages: group ? [...pages, group] : pages, until }), missing };
 };
 
 export const uploadFile: Upload = async (name, file) => {
@@ -82,14 +88,17 @@ export async function addPage({
     const out = path.join(mkdtempSync(path.join(tmpdir(), 'page-')), name);
     const expected = new Date(now + KEPT_DAYS * DAY).toISOString();
     const title = `${repo.slice(repo.indexOf('/') + 1)}#${request.number}`;
-    writeFileSync(out, await build(request, title, dayOf(expected)));
+    const { html, missing } = await build(request, { title, until: dayOf(expected), repo });
+    for (const gif of missing) console.log(`::warning::a GIF isn't on the before-and-after page: ${gif}`);
+    writeFileSync(out, html);
     const id = await upload(name, out);
     // a repository may keep artifacts for less than was asked: GitHub says until when
     const made = api('GET', `repos/${repo}/actions/artifacts/${id}`) as { expires_at?: string };
     const until = (made.expires_at ?? expected).slice(0, 10);
     const page = { run: Number(runId), artifact: id, until };
     write((h) => {
-      h.record.page = pageId(page);
+      // a page short of a GIF names none, so the next review makes it again
+      h.record.page = pageId({ ...page, gifs: missing.length ? '' : gifKey(request.gifs) });
       h.section = h.section.replaceAll(PAGE_MARK, () => pageLine(repo, page));
     });
   } catch (error) {

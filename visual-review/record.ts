@@ -16,7 +16,8 @@
 //   - assets, the attachment ids, in the order the review picks its
 //     pictures (table.ts's pick);
 //   - page, when there is one, the before-and-after page (before-after/publish.ts): the run
-//     it was uploaded to, its artifact and the day GitHub deletes it.
+//     it was uploaded to, its artifact, the day GitHub deletes it and, when it holds GIFs,
+//     which (before-after/gifs.ts): other GIFs need another page.
 // It is read from the description, which the PR's author can edit, so it
 // only ever decides whether to upload again and which links to re-render
 // with: editing it can make the PR's own table stale, never change what
@@ -45,15 +46,15 @@ export type Record = {
 };
 
 /** Where a before-and-after page is, and until when. */
-export type Page = { run: number; artifact: number; until: string };
+export type Page = { run: number; artifact: number; until: string; gifs?: string };
 
-export function pageId({ run, artifact, until }: Page) {
-  return `${run}.${artifact}.${until}`;
+export function pageId({ run, artifact, until, gifs }: Page) {
+  return `${run}.${artifact}.${until}${gifs ? `.${gifs}` : ''}`;
 }
 
 export function parsePage(id: string): Page {
-  const [run, artifact, until] = id.split('.');
-  return { run: Number(run), artifact: Number(artifact), until };
+  const [run, artifact, until, gifs] = id.split('.');
+  return { run: Number(run), artifact: Number(artifact), until, ...(gifs ? { gifs } : {}) };
 }
 
 /**
@@ -72,7 +73,7 @@ export function parseRecord(body: string): Record | null {
   if (!at) return null;
   // Made here, not once for the module, so a mutation test reaches them.
   const line =
-    /^<!-- visual-review:upload sha=([0-9a-f]{40}) fingerprint=([0-9a-f]{8}) format=(\d{1,4}) layout=([0-9a-f]{8}) run=(\d{1,20}) assets=([0-9a-f,-]*)(?: page=(\d{1,20}\.\d{1,20}\.\d{4}-\d{2}-\d{2}))? -->$/m;
+    /^<!-- visual-review:upload sha=([0-9a-f]{40}) fingerprint=([0-9a-f]{8}) format=(\d{1,4}) layout=([0-9a-f]{8}) run=(\d{1,20}) assets=([0-9a-f,-]*)(?: page=(\d{1,20}\.\d{1,20}\.\d{4}-\d{2}-\d{2}(?:\.[0-9a-f]{8})?))? -->$/m;
   const m = line.exec(body.slice(at.from, at.to));
   if (!m) return null;
   const assets = m[6] === '' ? [] : m[6].split(',');

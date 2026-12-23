@@ -40,6 +40,8 @@
 // (earlierResult), never from the description or a comment, which the PR
 // can edit.
 
+import { gifKey, gifRefs } from './before-after/gifs.ts';
+import type { GifRef } from './before-after/gifs.ts';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -118,6 +120,8 @@ export type PageRequest = {
   number: number;
   run: number;
   rows: Line[];
+  /** the GIFs the description shows */
+  gifs: GifRef[];
   /** main's shots, and the PR's */
   before: string;
   after: string;
@@ -340,7 +344,9 @@ function uploads(io: Io, number: number) {
  * The `Visual changes` status on a commit, or null: only the Actions
  * token's, since a PR's own workflow could post one under that name.
  */
-const statusOn = (io: Io, sha: string) => statusFrom(io.api, io.repo, sha, CONTEXT);
+function statusOn(io: Io, sha: string) {
+  return statusFrom(io.api, io.repo, sha, CONTEXT);
+}
 
 /** How many of a PR's commits, and of the heads its force-pushes made and replaced, earlierResult looks at, at most, each. */
 export const HEADS_LOOKED_AT = 30;
@@ -437,7 +443,9 @@ const layoutOf = (rows: readonly Line[], minor: number, pictures: readonly Pictu
  * The section's local path for a picture, which the attach job swaps for
  * its link once it has uploaded it.
  */
-export const pictureFile = (i: number) => `${String(i + 1).padStart(2, '0')}.png`;
+export function pictureFile(i: number) {
+  return `${String(i + 1).padStart(2, '0')}.png`;
+}
 
 /** An attachment's id, as long as GitHub's are (a UUID). */
 const SAMPLE_ID = '00000000-0000-0000-0000-000000000000';
@@ -743,6 +751,7 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
       number,
       run: target.run,
       rows,
+      gifs: gifRefs(body),
       before: mainShots,
       after: mine,
       over: needed > UPLOAD_LIMIT,
@@ -750,7 +759,9 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
     };
     // The record's page stands until GitHub deletes it: the same result needs no new one.
     const today = new Date(io.now() * 1000).toISOString().slice(0, 10);
-    const kept = record?.page && parsePage(record.page).until > today ? parsePage(record.page) : null;
+    // and only while it holds the GIFs the description shows now
+    const page = record?.page ? parsePage(record.page) : null;
+    const kept = page && page.until > today && (page.gifs ?? '') === gifKey(request.gifs) ? page : null;
     // The same result as the record's: the same pictures on a new head
     // ("Update branch") upload nothing. The table is rendered again from
     // the record's links, for a slot added since.
