@@ -55,7 +55,10 @@ function shiftHits<T extends { box: Box }>(hits: readonly T[], dx: number, dy: n
 export const STRESS = {
   'text at 200%': `(() => {
   // Every element, not just those holding text: a box sized in em grows with its words, and a field's text is no text node.
-  const els = [...document.querySelectorAll('body *')];
+  // Not an icon (a wrapper round nothing but its drawing): it is no text, so a person's text size leaves it as it is.
+  const icon = (e) => e.childElementCount === 1 && e.firstElementChild.localName === 'svg' && !e.textContent.trim() && !e.matches('button, a, [role=button]');
+  const drawing = (e) => e.closest('svg') && icon(e.closest('svg').parentElement);
+  const els = [...document.querySelectorAll('body *')].filter((e) => !icon(e) && !drawing(e));
   const sizes = els.map((e) => parseFloat(getComputedStyle(e).fontSize));
   els.forEach((e, i) => e.style.setProperty('font-size', sizes[i] * 2 + 'px', 'important'));
 })()`,
