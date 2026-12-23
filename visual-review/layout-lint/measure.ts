@@ -187,6 +187,9 @@ export const MEASURE = String.raw`(() => {
   // what is drawn over a piece: something that paints (not a transparent click-catcher), that is neither it nor its parts
   // a floating layer (a menu, a popover, a dropdown): positioned out of the flow, with a shadow or a menu-like role; it is drawn over what is below it by design
   const floatingLayer = (e) => e.closest('[role=menu],[role=listbox],[role=radiogroup][aria-expanded],[role=tooltip],[popover]') || (() => { for (let n = e; n && n !== document.body; n = n.parentElement) { const q = getComputedStyle(n); if ((q.position === 'absolute' || q.position === 'fixed') && q.boxShadow !== 'none' && Number(q.zIndex) > 0) return n; } return null; })();
+  // the raised layers round a piece, the nearest first: a list opened in a menu has its own and the menu's
+  const raised = (e) => { const out = []; for (let n = e; n && n !== document.body; n = n.parentElement) { const q = getComputedStyle(n); if ((q.position === 'absolute' || q.position === 'fixed') && q.boxShadow !== 'none' && Number(q.zIndex) > 0) out.push(n); } return out; };
+  const openedOver = (top, under) => { const a = raised(top), b = raised(under)[0]; return !!b && a[0] !== b && a.includes(b); };
   let lastCover = null;
   // how many probe points a floating layer (an open menu) is over: what it hides is judged on the screen without it
   let floatHits = 0;
@@ -223,8 +226,8 @@ export const MEASURE = String.raw`(() => {
       if (a.left >= b.left - 0.5 && a.right <= b.right + 0.5 && a.top >= b.top - 0.5 && a.bottom <= b.bottom + 0.5) return false;
     }
     // an open menu, list or tooltip is drawn over what is below it by design
-    if (floatingLayer(e) && !floatingLayer(el)) { floatHits++; return false; }
-    if (floatingLayer(e)) return false;
+    // (and over the menu it opened from: a list in an open menu hides what that menu holds)
+    if (floatingLayer(e)) { if (!floatingLayer(el) || openedOver(e, el)) floatHits++; return false; }
     for (let n = e; n && !n.contains(el); n = n.parentElement) if (paints(n)) return true;
     return false;
   };
@@ -635,7 +638,7 @@ export const MEASURE = String.raw`(() => {
       if (buriedBy > 0 && buriedBy < 3) it.buried = buriedBy;
       // fixed to a screen edge (or stuck to it): its place is the edge's, whatever moves above it
       for (let p = el; p; p = p.parentElement) { const ps = getComputedStyle(p); const pr = p.getBoundingClientRect(); const stuck = ps.position === 'sticky' && (Math.abs(pr.top - parseFloat(ps.top)) < 1 || Math.abs(win.innerHeight - pr.bottom - parseFloat(ps.bottom)) < 1); if (ps.position === 'fixed' || stuck) { it.pinned = pr.top + pr.height / 2 > win.innerHeight / 2 ? 'bottom' : 'top'; break; } }
-      if (floatingLayer(el)) it.floating = true;
+      if (floatingLayer(el)) { it.floating = true; const layers = raised(el).map(idOf); if (layers.length) it.layers = layers; }
       items.push(it);
       // an empty field draws its placeholder: not a text node, so it is measured here as the text it looks like (a mock draws the same words in a span)
       if ((tag === 'input' || tag === 'textarea') && el.getAttribute('placeholder') && !el.value) {
@@ -669,7 +672,7 @@ export const MEASURE = String.raw`(() => {
           id: it.id + 'p', label: '"' + ph + '"', kind: 'text', box: box(pr2), container: it.id, centres: { x: false, y: false },
           component: it.component, ...(it.inTop ? { inTop: true } : {}), key: 'placeholder:' + ph + '#' + n, ok: it.ok,
           // it lies where its field lies: in an open menu, on a pinned bar or in a scrolling list, as the field does
-          ...(it.floating ? { floating: true } : {}), ...(it.pinned ? { pinned: it.pinned } : {}), ...(it.scrollsUnder ? { scrollsUnder: true } : {}), ...(it.cutByScroll ? { cutByScroll: true } : {}),
+          ...(it.floating ? { floating: true, layers: it.layers } : {}), ...(it.pinned ? { pinned: it.pinned } : {}), ...(it.scrollsUnder ? { scrollsUnder: true } : {}), ...(it.cutByScroll ? { cutByScroll: true } : {}),
           font: { size: parseFloat(cs.fontSize), weight: Number(cs.fontWeight) || 400, family: cs.fontFamily.split(',')[0].replace(/["']/g, '').trim(), spacing: parseFloat(cs.letterSpacing) || 0 },
           style: { color: col(pcs.color), bg: col(cs.backgroundColor), border: '', radius: 0 }, drawsInk: true, nested: it.id,
         });
