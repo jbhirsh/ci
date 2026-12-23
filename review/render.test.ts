@@ -13,6 +13,8 @@ const DEFAULTS = {
 };
 
 const run = { repo: 'jbhirsh/app', pr: '7', base: 'main', repoDir: '/r' };
+/** A prompt on one line, so a test pins what it says and not where its lines wrap. */
+const flat = (text: string) => text.replace(/\s+/g, ' ');
 const none = {
   instructions: null,
   guide: '',
@@ -39,7 +41,7 @@ describe('renderPrompt', () => {
     };
     const prompt = renderPrompt('review', settings, run);
     expect(prompt).toContain('PR: 7');
-    expect(prompt).toContain('`mcp__review__diff` with `paths: ["<file>"]`');
+    expect(flat(prompt)).toContain('`mcp__review__diff` with `paths: ["<file>"]`');
     expect(prompt).toContain('`mcp__review__post_summary`');
     expect(prompt).toContain('Lockfiles, images, fonts and the generated files `src/gql/**` may');
     expect(prompt).toContain('## This app (from `g.md`)\n\n## Auth\n\nGates.');
@@ -53,7 +55,7 @@ describe('renderPrompt', () => {
   });
   it('says when the app has no guide or skip globs', () => {
     const prompt = renderPrompt('review', none, run);
-    expect(prompt).toContain('Lockfiles, images and fonts may\n   be skimmed');
+    expect(prompt).toContain('Lockfiles, images and fonts may be skimmed');
     expect(prompt).toContain('names no review guide');
   });
   it('judges the Example in every app, gated on no setting', () => {
@@ -62,28 +64,28 @@ describe('renderPrompt', () => {
     expect(prompt).toContain('\n## Example\n');
   });
   it("asks the review to flag commits that undo or patch the PR's earlier ones", () => {
-    const prompt = renderPrompt('review', none, run);
+    const prompt = flat(renderPrompt('review', none, run));
     expect(prompt).toContain('`mcp__review__log`, and `mcp__review__commit`');
     expect(prompt).toContain('reverts or replaces what an earlier commit in the same PR added');
   });
   it("exempts only bots' commits, by exact author name, never an AI session's", () => {
-    const prompt = renderPrompt('review', none, run);
+    const prompt = flat(renderPrompt('review', none, run));
     expect(prompt).toContain(
-      'a commit whose author name is exactly `github-actions[bot]` (autofix,\n    README screenshots) or `claude[bot]` (autofix before\n    it moved to the Agent SDK)',
+      'a commit whose author name is exactly `github-actions[bot]` or `claude[bot]`. The first is autofix and README screenshots; the second is autofix before it moved to the Agent SDK.',
     );
     expect(prompt).toContain(
-      "A commit authored\n    `Claude <noreply@anthropic.com>` is an AI session's, not a bot's: the\n    rule applies to it in full",
+      "A commit authored `Claude <noreply@anthropic.com>` is an AI session's, not a bot's. The rule applies to it in full",
     );
     expect(prompt).toContain(
-      "every commit of a bot's PR, one whose author is `dependabot[bot]` or\n    whose head branch starts with `dependabot/` or `bot/`.",
+      "every commit of a bot's PR. That is one whose author is `dependabot[bot]` or whose head branch starts with `dependabot/` or `bot/`.",
     );
   });
   it('lets a deleted file be covered by its listing, but still asks why a test went', () => {
-    const prompt = renderPrompt('review', none, run);
-    expect(prompt).toContain('A file the PR deletes\n   (`D` in `--name-status`) is covered by that line');
-    expect(prompt).toContain('now\n   untested (a test deleted to get a failure through)');
+    const prompt = flat(renderPrompt('review', none, run));
+    expect(prompt).toContain('**A file the PR deletes** (`D` in `--name-status`) is covered by that line');
+    expect(prompt).toContain('now untested (a test deleted to get a failure through)');
     expect(prompt).toContain('saying of each deleted test what it covered and why it could go');
-    expect(renderPrompt('followup', none, run)).toContain('a test file\ndeleted while the code it tested stays');
+    expect(flat(renderPrompt('followup', none, run))).toContain('a test file deleted while the code it tested stays');
   });
   it('points the review at the shared Claude rules, which a file read of CLAUDE.md misses', () => {
     expect(renderPrompt('review', none, run)).toContain('SHARED_CI/claude-rules/CLAUDE.md');
@@ -93,12 +95,14 @@ describe('renderPrompt', () => {
     const prompt = renderPrompt('followup', none, { ...run, unread: ['a.ts', 'b "c".ts'] });
     expect(prompt).toContain('diffs:\n\n["a.ts","b \\"c\\".ts"]\n');
     expect(prompt.split('a.ts').length).toBe(2);
-    expect(prompt).toMatch(/`mcp__review__diff` with `paths`\s+set to that list/);
+    expect(flat(prompt)).toContain('`mcp__review__diff` with `paths` set to that list');
     expect(prompt).not.toContain('one file per call');
   });
   it('tells both passes that a one-line change must be read too', () => {
     for (const pass of ['review', 'followup'] as const) {
-      expect(renderPrompt(pass, none, { ...run, unread: ['a.ts'] })).toMatch(/A one-line change is a changed\s+file/);
+      expect(renderPrompt(pass, none, { ...run, unread: ['a.ts'] })).toMatch(
+        /A\s+one-line\s+change\s+is\s+a\s+changed\s+file/,
+      );
     }
   });
 });
@@ -216,7 +220,7 @@ describe('both prompts', () => {
       });
       expect(prompt).toContain('mcp__review__diff');
       expect(prompt).toContain('mcp__review__post_summary');
-      expect(prompt).toContain('CLAUDE.md is already loaded');
+      expect(flat(prompt)).toContain('CLAUDE.md is already loaded');
       // The carried-over section still names the diff its patch-ids are of.
       expect(prompt).not.toMatch(/gh (api|pr)|git (log|show)|heredoc/);
     }
