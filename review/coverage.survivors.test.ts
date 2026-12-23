@@ -1,16 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { commandLine, filesToRead, toolCalls, unreadFiles } from './coverage.ts';
+import { filesToRead, toolCalls, unreadFiles } from './coverage.ts';
 import type { ToolCall } from './coverage.ts';
 
 const REPO = '/home/runner/work/sift/sift';
-const RANGE = 'origin/main...HEAD';
-const FILE = 'src/gone.ts';
-const bash = (command: string, result = 'diff --git a/x b/x'): ToolCall => ({
-  name: 'Bash',
-  input: { command },
-  result,
-});
-
 describe('filesToRead, what may be skipped', () => {
   it('skips lockfiles and binaries by their whole name, whatever the case', () => {
     expect(
@@ -28,47 +20,6 @@ describe('filesToRead, what may be skipped', () => {
   });
 });
 
-describe('a listing of deleted files, and the flags it may carry', () => {
-  const listed = (flag: string) =>
-    unreadFiles([FILE], [bash(`git diff --name-status ${flag} ${RANGE}`, `D\t${FILE}`)], {
-      repoDir: REPO,
-      removed: [FILE],
-    });
-  it.each([
-    '-M',
-    '-M50',
-    '-M50%',
-    '-M100',
-    '-C',
-    '-C20',
-    '-C20%',
-    '-C100%',
-    '--find-renames',
-    '--find-renames=50',
-    '--find-renames=50%',
-    '--find-renames=100',
-    '--find-copies',
-    '--find-copies=50',
-    '--find-copies=5%',
-    '--find-copies=100',
-    '--no-renames',
-    '-z',
-    '--no-color',
-    '--color=never',
-    '--no-ext-diff',
-    '--diff-filter=D',
-    '--diff-filter=AD',
-  ])('lists with %s', (flag) => {
-    expect(listed(flag)).toEqual([]);
-  });
-  it.each(['--z', '--x-M', '--diff-filter=A', '--find-renames=x', '-Mx', '-C5x', '-w'])(
-    'does not trust a listing with %s',
-    (flag) => {
-      expect(listed(flag)).toEqual([FILE]);
-    },
-  );
-});
-
 describe('a cut-off output', () => {
   const read = (path: string): ToolCall => ({
     name: 'Read',
@@ -76,7 +27,7 @@ describe('a cut-off output', () => {
     result: 'x',
   });
   const cutBy = (header: string) =>
-    unreadFiles(['a.ts'], [read('/tmp/out.txt'), bash(`git diff ${RANGE}`, header)], {
+    unreadFiles(['a.ts'], [read('/tmp/out.txt'), { name: 'mcp__review__diff', input: {}, result: header }], {
       repoDir: REPO,
     });
   it('counts a diff whose saved copy was read, however the header words it', () => {
@@ -89,19 +40,6 @@ describe('a cut-off output', () => {
     expect(cutBy('<persisted-output>\nsaved to: /tmp/other.txt')).toEqual(['a.ts']);
     expect(cutBy('  \n<persisted-output>\nsaved to: /tmp/zz.txt')).toEqual(['a.ts']);
     expect(cutBy('\t Output too large\nsaved to: /tmp/zz.txt')).toEqual(['a.ts']);
-  });
-});
-
-describe('commandLine, empty stages and cd', () => {
-  it('turns away a line with an empty command in it', () => {
-    expect(commandLine('git diff && && git log')).toBeNull();
-    expect(commandLine('git log || git diff')).toBeNull();
-    expect(commandLine('git log | | tail')).toBeNull();
-  });
-  it('turns away a line with a cd after the first command', () => {
-    expect(commandLine('cd /a && git log && cd /b')).toBeNull();
-    expect(commandLine('git diff && cd /y')).toBeNull();
-    expect(commandLine('git log && cd /y && git diff')).toBeNull();
   });
 });
 

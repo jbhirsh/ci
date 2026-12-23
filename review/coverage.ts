@@ -8,113 +8,40 @@
 //
 // CLI: `node coverage.ts <execution file>...`, the PR's changed files on
 // stdin, one per line; prints each changed file no pass read, one per line.
-// BASE_REF names the PR's base branch (default `main`), REPO_DIR the checkout
-// (default the working directory), SKIP the app's extra skippable globs, one
-// per line (`review.skip` in `.github/ci.json`, read by settings.ts),
-// CARRIED the files an earlier review read whose part of the diff hasn't
-// changed since, one per line (carry.ts): those needn't be read again;
-// REMOVED the files the PR deletes, one per line (below). A missing or
-// unreadable execution file counts as a review that read nothing.
+// REPO_DIR names the checkout (default the working directory), SKIP the
+// app's extra skippable globs, one per line (`review.skip` in
+// `.github/ci.json`, read by settings.ts), CARRIED the files an earlier
+// review read whose part of the diff hasn't changed since, one per line
+// (carry.ts): those needn't be read again; REMOVED the files the PR
+// deletes, one per line (below). A missing or unreadable execution file
+// counts as a review that read nothing.
 //
 // Strict on purpose: a call it can't be sure of reads nothing. The cost of
 // a wrong "unread" is a second pass that reads the file again; the cost of
 // a wrong "read" is a skipped test passing review. A file counts as read
 // only through a call that succeeded and came back whole (or whose saved
 // full output was then opened), and that was one of:
-//   - one `git diff` with a range from origin/<base>, naming the file or a
-//     folder holding it after `--` (no path: every file);
-//   - `git show HEAD:<path>`, the file as the PR leaves it;
-//   - `gh pr diff` (every file);
 //   - Read of the file itself, whole (no offset or limit);
-//   - the reviewer's tools that run those git commands (tools.ts):
-//     `mcp__review__diff` (with or without paths; a long one only once
-//     every numbered part of it was read), `mcp__review__show` of HEAD,
-//     and for a deleted file `mcp__review__diff_list` or
-//     `mcp__review__diff_stat` (mcpCommand), judged as the same command.
+//   - `mcp__review__diff`, naming the file (no path: every file); a long one
+//     only once every numbered part of it was read;
+//   - `mcp__review__show` of HEAD, the file as the PR leaves it.
+// Those tools (tools.ts) run git in the checkout, on the PR's own range.
+// The reviewer has no Bash (sdk.ts), so no command line is judged here.
 // A cut-off output's saved file counts once a Read opened it, in parts or
 // whole: a diff too long for one Read must be read in parts.
-// A file the PR deletes is covered by any of those, or by a listing of the
-// PR's diff that shows it deleted, by its whole path: `git diff` with the
-// same range and `--name-status` or `--summary` (no path, or one holding the
-// file), run in the checkout itself. Its old contents are gone from what the
-// PR leaves, so reading them whole only spent turns (four of the six files
+// A file the PR deletes is covered by any of those, or by a listing that
+// shows it went: `mcp__review__diff_list` (`git diff --name-status`), or
+// `mcp__review__diff_stat` where its output holds the file's stat line by
+// its whole path: `--stat` shortens a long path (`.../x.ts`), which could
+// be any file. A stat cut to a preview counts for nothing, its saved file
+// opened or not. A deleted file's old contents are gone from what the PR
+// leaves, so reading them whole only spent turns (four of the six files
 // BoardGames #307's check failed on were deleted ones); the prompt still has
-// the review look at why a test was deleted. A `--stat` or `--numstat` of
-// the same kind covers it too, but only as the line's one command and where
-// its output holds the file's stat line by its whole path: a stat line shows
-// the deletion's size, yet `--stat` shortens a long path (`.../x.ts`), which
-// could be any file, and another command's output could hold such a line.
-// A stat cut to a preview counts for nothing, its saved file opened or not.
-// Other flags are allowed only from a short list that can't leave a deleted
-// file out: renames, `-z`, colour, a `--diff-filter` holding `D` (and no
-// `d`). Not `--name-only`, which doesn't say the file went, `--shortstat`,
-// which names no file, nor `-S`, `-G`, `--relative` or `-R`, which drop or
-// flip files.
-// A command line is plain commands joined by `&&`, after an optional
-// leading `cd <dir>` to the checkout (a `cd` elsewhere reads nothing); each
-// command is judged alone, as if run by itself.
-// Nothing else: no `;`, `||`, redirect, substitution, subshell, comment or
-// second line, so a grep pattern or a heredoc that mentions `git diff`
-// reads nothing. A pipe is allowed only into a reader such as `tail`, and
-// a piped command counts for nothing, since `| tail -60` can cut a file
-// out. Once a line holds more than one command, every command in it must
-// be one that changes nothing a later one prints (`git diff`, `git log`,
-// `cat`, `tail` and the like: READ_ONLY): a `git checkout` or second `cd`
-// would make the next `git diff` another diff, so that line reads nothing.
-// BoardGames #307 failed on a deleted file whose `--name-status` line came
-// after `git diff --stat ... | tail -60 &&`, when any chain read nothing.
+// the review look at why a test was deleted.
 
 import { readFileSync } from 'node:fs';
 import { readAll } from '../lib/actions.ts';
 import { isMain } from '../lib/entry.ts';
-
-/** Lockfiles and binaries may always be skipped, as the prompt allows. */
-const SKIPPABLE =
-  /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|Podfile\.lock)$|\.(png|jpe?g|gif|webp|ico|pdf|svg|ttf|otf|woff2?|mp4|mov)$/i;
-/** Flags that leave the diff out of the output, or cut it down. */
-const NO_DIFF_FLAGS = new Set([
-  '-s',
-  '--no-patch',
-  '--quiet',
-  '--stat',
-  '--numstat',
-  '--shortstat',
-  '--name-only',
-  '--name-status',
-  '--summary',
-  '--raw',
-  '--check',
-  '--dirstat',
-  '--compact-summary',
-  '--exit-code',
-]);
-/** Prefixes of such flags: `--stat-count=1` and `--dirstat-by-file` too. */
-const NO_DIFF_PREFIXES = ['--stat', '--dirstat', '--output=', '--format=', '--pretty=', '-U0'];
-/** Flags that print a deleted file as deleted, by its whole path. */
-const LISTING_FLAGS = new Set(['--name-status', '--summary']);
-/**
- * Flags that print a file's size of change, a deletion's included: they
- * cover it only where the output shows its whole path (`--stat` shortens).
- */
-const STAT_FLAGS = new Set(['--stat', '--numstat']);
-/** The only other flags a listing may have: none leaves a deleted file out. */
-const LISTING_ALLOWED =
-  /^(-M\d*%?|-C\d*%?|--find-renames(=\d+%?)?|--find-copies(=\d+%?)?|--no-renames|-z|--no-color|--color=never|--no-ext-diff|--diff-filter=[^d]*D[^d]*)$/;
-/** Shell syntax no command line here may hold, outside quotes. */
-const COMPOUND = /[;<>`\n()]/;
-/**
- * Commands that change nothing a later command in the line prints, so a
- * line of several may hold them: `git <sub>` by its subcommand, `gh pr
- * <sub>`, or the tool alone. Not `sort` or `uniq`, which can write a file.
- */
-const READ_ONLY = {
-  git: new Set(['diff', 'show', 'log', 'status', 'ls-files', 'merge-base', 'rev-parse', 'blame']),
-  gh: new Set(['pr diff', 'pr view']),
-  tools: new Set(['cat', 'head', 'tail', 'wc', 'grep', 'ls', 'echo', 'nl', 'cut', 'true']),
-};
-/** The header Claude Code puts on output it cut to a preview. */
-const CUT_OFF = /^\s*(<persisted-output>|Output too large)/i;
-const SAVED_TO = /saved to:?\s*(\S+)/i;
 
 export type ToolCall = {
   name: string;
@@ -126,29 +53,36 @@ export type ToolCall = {
 };
 
 /**
- * A glob (`*` within a folder, `**` across folders) as a regular expression
- * over a whole repo-relative path. It matches inside dot folders (`**` covers
- * `.github/`), which lib/match.ts doesn't, so an app's review `skip` globs
- * keep their meaning: that's why review has its own.
+ * Whether a glob (`*` within a folder, `**` across folders, `?` one
+ * character) matches a whole repo-relative path. It matches inside dot folders
+ * (`**` covers `.github/`), which lib/match.ts doesn't, so an app's review
+ * `skip` globs keep their meaning: that's why review has its own. It walks the
+ * path once per part of the glob, so no glob can make it backtrack.
  */
-export function globToRegExp(glob: string): RegExp {
-  let source = '';
+export function globMatches(glob: string, path: string): boolean {
+  // ends[n]: the glob read so far matches the path's first n characters.
+  let ends = [true, ...[...path.split('')].map(() => false)];
   for (let i = 0; i < glob.length; i++) {
     const ch = glob[i];
     if (ch === '*' && glob[i + 1] === '*') {
       // `**/` matches no folder or any number of them; a trailing `**` anything.
-      if (glob[i + 2] === '/') {
-        source += '(?:.*/)?';
-        i += 2;
-      } else {
-        source += '.*';
-        i += 1;
-      }
-    } else if (ch === '*') source += '[^/]*';
-    else if (ch === '?') source += '[^/]';
-    else source += ch.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+      const folders = glob[i + 2] === '/';
+      let before = false;
+      ends = ends.map((end, n) => {
+        const next = folders ? end || (before && path[n - 1] === '/') : end || before;
+        before ||= end;
+        return next;
+      });
+      i += folders ? 2 : 1;
+    } else if (ch === '*') {
+      let open = false;
+      ends = ends.map((end, n) => (open = end || (open && path[n - 1] !== '/')));
+    } else {
+      const fits = (c: string) => (ch === '?' ? c !== '/' : c === ch);
+      ends = ends.map((_, n) => n > 0 && ends[n - 1] && fits(path[n - 1]));
+    }
   }
-  return new RegExp(`^${source}$`);
+  return ends[path.length];
 }
 
 /**
@@ -156,197 +90,70 @@ export function globToRegExp(glob: string): RegExp {
  * less what matches one of the app's `skip` globs: its generated files).
  */
 export function filesToRead(changed: string[], skip: string[] = []): string[] {
-  const extra = skip.map(globToRegExp);
-  return changed.filter((f) => f && !SKIPPABLE.test(f) && !extra.some((re) => re.test(f)));
+  // Lockfiles and binaries may always be skipped, as the prompt allows.
+  const skippable =
+    /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|Podfile\.lock)$|\.(png|jpe?g|gif|webp|ico|pdf|svg|ttf|otf|woff2?|mp4|mov)$/i;
+  return changed.filter((f) => f && !skippable.test(f) && !skip.some((glob) => globMatches(glob, f)));
 }
 
-export type CommandLine = {
-  /** The leading `cd`'s directory, if any. */
-  cd: string | null;
-  /**
-   * The words of each command the line runs alone (not in a pipe), in order: the ones that may
-   * count as reads.
-   */
-  commands: string[][];
-  /** The line runs one command (after its `cd`). */
-  alone: boolean;
-};
-
 /**
- * A command line's commands, quotes honoured: plain commands joined by `&&`,
- * after an optional leading `cd <dir>`, a command possibly piped into
- * another. Null for anything else, or for a line of several commands of
- * which one could change what a later one prints (READ_ONLY).
+ * Whether an output starts with the header Claude Code puts on one it cut to
+ * a preview.
  */
-export function commandLine(command: string): CommandLine | null {
-  const line = parseLine(command);
-  if (!line) return null;
-  const all = line.parts.flat();
-  if (all.length > 1 && !all.every(readOnly)) return null;
-  const commands = line.parts.filter((stages) => stages.length === 1).map((stages) => stages[0]);
-  return { cd: line.cd, commands, alone: all.length === 1 };
+function isCutOff(output: string): boolean {
+  return /^\s*(<persisted-output>|Output too large)/i.test(output);
 }
 
 /**
- * A command line's `&&` parts, each a list of pipe stages, each a list of
- * words, after its leading `cd <dir>` (its directory apart): null for any
- * other shell syntax, or a `cd` anywhere else.
+ * The paths a diff call named: none for the whole diff.
  */
-function parseLine(command: string): { cd: string | null; parts: string[][][] } | null {
-  const parts: string[][][] = [[[]]];
-  let word = '';
-  let quote: '"' | "'" | null = null;
-  let inWord = false;
-  const chars = [...command.trim()];
-  const stage = () => {
-    const stages = parts[parts.length - 1];
-    return stages[stages.length - 1];
-  };
-  const endWord = () => {
-    if (inWord) stage().push(word);
-    word = '';
-    inWord = false;
-  };
-  for (let i = 0; i < chars.length; i++) {
-    const ch = chars[i];
-    if (quote) {
-      // A variable or substitution, even in double quotes: can't judge it.
-      if (quote === '"' && (ch === '$' || ch === '`')) return null;
-      if (ch === quote) quote = null;
-      else word += ch;
-    } else if (ch === '"' || ch === "'") {
-      quote = ch;
-      inWord = true;
-    } else if (/\s/.test(ch) && ch !== '\n') {
-      endWord();
-    } else if (ch === '&') {
-      // `&&` only: a lone `&` runs something in the background.
-      if (chars[i + 1] !== '&') return null;
-      i++;
-      endWord();
-      parts.push([[]]);
-    } else if (ch === '|') {
-      // A pipe. `||`, which runs its right side only when the left failed,
-      // reads as two, leaving an empty stage between them: refused below.
-      endWord();
-      parts[parts.length - 1].push([]);
-    } else if (COMPOUND.test(ch) || ch === '$' || (ch === '#' && !inWord)) {
-      // `#` starting a word starts a comment: the shell drops the rest.
-      return null;
-    } else {
-      word += ch;
-      inWord = true;
-    }
-  }
-  if (quote) return null;
-  endWord();
-  if (parts.some((stages) => stages.some((words) => words.length === 0))) return null;
-  // A leading `cd <dir>` alone; a `cd` anywhere else moves later commands.
-  const first = parts[0];
-  const cd = first.length === 1 && first[0][0] === 'cd' && first[0].length === 2 ? first[0][1] : null;
-  const rest = cd === null ? parts : parts.slice(1);
-  if (rest.length === 0 || rest.flat().some((words) => words[0] === 'cd')) return null;
-  return { cd, parts: rest };
+function diffPaths(call: ToolCall): string[] {
+  return Array.isArray(call.input.paths) ? call.input.paths.map(String) : [];
 }
 
 /**
- * Whether a command changes nothing a later command in its line prints.
+ * Which of the files a diff of these paths covers: every file with no path,
+ * else those named. The diff tool takes only paths the PR changes (tools.ts),
+ * so a path is a file's own name, not a folder to look under.
  */
-function readOnly([tool, sub, next, ...rest]: string[]): boolean {
-  if (tool === 'git') {
-    // `--output=<file>` writes a file, which could be one of git's own.
-    return READ_ONLY.git.has(sub) && ![next, ...rest].some((w) => w?.startsWith('--output'));
-  }
-  if (tool === 'gh') return READ_ONLY.gh.has(`${sub} ${next}`);
-  return READ_ONLY.tools.has(tool);
-}
-
-function escapeRegExp(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function covered(paths: string[], files: string[]): string[] {
+  return paths.length === 0 ? files : files.filter((f) => paths.includes(f));
 }
 
 /**
- * Which of the files one call read (none: an empty list).
+ * Whether `--stat` output holds a file's line (`<path> | <n> ---`) by its
+ * whole path.
  */
-function filesReadBy(words: string[], files: string[], base: string): string[] {
-  const [tool, sub, ...rest] = words;
-  if (tool === 'gh' && sub === 'pr' && rest[0] === 'diff') {
-    return rest.some((w) => w.startsWith('--name') || w === '--stat') ? [] : files;
-  }
-  if (tool !== 'git' || (sub !== 'diff' && sub !== 'show')) return [];
-  if (rest.some((w) => NO_DIFF_FLAGS.has(w) || NO_DIFF_PREFIXES.some((p) => w.startsWith(p)))) return [];
-  const dashes = rest.indexOf('--');
-  const args = dashes === -1 ? rest : rest.slice(0, dashes);
-  const paths = dashes === -1 ? [] : rest.slice(dashes + 1);
-  const revisions = args.filter((w) => !w.startsWith('-'));
-  if (sub === 'show') {
-    // Only `git show HEAD:<path>`: plain `git show HEAD` on a pull
-    // request's merge commit prints no diff at all.
-    const shown = revisions.filter((w) => w.startsWith('HEAD:')).map((w) => w.slice('HEAD:'.length));
-    return files.filter((f) => shown.includes(f));
-  }
-  return inPrDiff(revisions, paths, files, base);
+function hasStatLine(output: string, file: string): boolean {
+  return output.split('\n').some((line) => {
+    // The leading space may be trimmed off the output's first line.
+    const text = line.startsWith(' ') ? line.slice(1) : line;
+    return text.startsWith(file) && /^ +\| /.test(text.slice(file.length));
+  });
 }
 
 /**
- * Which of the files a `git diff` with these revisions and paths covers:
- * none unless the range is the PR's own.
- */
-function inPrDiff(revisions: string[], paths: string[], files: string[], base: string): string[] {
-  // The PR's diff and nothing else: origin/<base> to HEAD, three dots or
-  // two, or the two ends given apart.
-  const range = revisions.join(' ');
-  const ours = new RegExp(`^origin/${escapeRegExp(base)}(\\.\\.\\.?(HEAD)?| HEAD)$`);
-  if (!ours.test(range)) return [];
-  if (paths.length === 0) return files;
-  // A magic pathspec (`:!x`, an exclude) names no file, so reads nothing.
-  const named = paths.map((p) => p.replace(/^\.\//, '').replace(/\/+$/, ''));
-  return files.filter((f) => named.some((p) => p === '' || p === '.' || f === p || f.startsWith(`${p}/`)));
-}
-
-/**
- * Which of the deleted files one command listed with their status or size
- * (a `git diff --name-status` of the PR and the like): none for any other
- * command. A `--stat` or `--numstat` lists only the files whose stat line
- * the call's output holds by their whole path.
+ * Which files one of the reviewer's tool calls read (none: an empty list).
  *
- * @param words
- * @param removed
- * @param base
- * @param output The call's output, when this command is
- *   all it ran: null when other commands' output is mixed in.
+ * @param call
+ * @param needed the files to read
+ * @param deleted those of them the PR deletes, which a listing covers
+ * @param output the call's output, '' when it was cut to a preview
  */
-function filesListedBy(words: string[], removed: string[], base: string, output: string | null): string[] {
-  const [tool, sub, ...rest] = words;
-  if (tool !== 'git' || sub !== 'diff') return [];
-  const dashes = rest.indexOf('--');
-  const args = dashes === -1 ? rest : rest.slice(0, dashes);
-  const paths = dashes === -1 ? [] : rest.slice(dashes + 1);
-  const flags = args.filter((w) => w.startsWith('-'));
-  const listed = (w: string) => LISTING_FLAGS.has(w) || STAT_FLAGS.has(w);
-  if (!flags.some(listed)) return [];
-  if (!flags.every((w) => listed(w) || LISTING_ALLOWED.test(w))) return [];
-  const revisions = args.filter((w) => !w.startsWith('-'));
-  const files = inPrDiff(revisions, paths, removed, base);
-  if (flags.some((w) => LISTING_FLAGS.has(w))) return files;
-  return output === null ? [] : files.filter((f) => statLine(f, flags).test(output));
+function filesReadBy(call: ToolCall, needed: string[], deleted: string[], output: string): string[] {
+  switch (call.name) {
+    case 'mcp__review__diff':
+      return covered(diffPaths(call), needed);
+    case 'mcp__review__show':
+      // The base version isn't the change.
+      return call.input.ref === 'HEAD' ? needed.filter((f) => f === call.input.path) : [];
+    case 'mcp__review__diff_list':
+      return deleted;
+    case 'mcp__review__diff_stat':
+      return deleted.filter((f) => hasStatLine(output, f));
+  }
+  return [];
 }
-
-/**
- * A file's line in `--stat` (`<path> | <n> ---`) or `--numstat`
- * (`<added>\t<deleted>\t<path>`) output, by its whole path.
- */
-function statLine(file: string, flags: string[]): RegExp {
-  const path = escapeRegExp(file);
-  // The leading space may be trimmed off the output's first line.
-  const stat = `^ ?${path} +\\| `;
-  const numstat = `^(\\d+|-)\\t(\\d+|-)\\t${path}$`;
-  const shapes = [flags.includes('--stat') && stat, flags.includes('--numstat') && numstat];
-  return new RegExp(shapes.filter(Boolean).join('|'), 'm');
-}
-
-/** The first line of a part of a long diff (tools.ts partHeader). */
-const PART = /^Part (\d+) of (\d+) of this diff\.\n/;
 
 /**
  * Whether a call asked the reviewer's diff tool for one part of a long
@@ -358,64 +165,30 @@ function isPart(call: ToolCall): boolean {
 
 /**
  * The diffs read whole in parts: every part of the same paths, 1 to N,
- * came back without being cut. Each as the words of the git command.
+ * came back without being cut. Each as its paths.
  */
-function partedDiffs(calls: ToolCall[], base: string): string[][] {
-  const byPaths: Map<string, { of: number; seen: Set<number>; words: string[] }> = new Map();
+function partedDiffs(calls: ToolCall[]): string[][] {
+  // The first line of a part of a long diff (tools.ts partHeader).
+  const header = /^Part (\d+) of (\d+) of this diff\.\n/;
+  const byPaths: Map<string, { of: number; seen: Set<number>; paths: string[] }> = new Map();
   for (const call of calls) {
     if (call.failed || !isPart(call)) continue;
     // A part the SDK cut after all reads nothing. Parts are kept to 20 KB,
     // under the SDK's own limit, so this shouldn't happen; a diff that only
     // mentions those words further down is still read.
-    if (CUT_OFF.test((call.result ?? '').replace(PART, ''))) continue;
-    const m = PART.exec(call.result ?? '');
-    const words = mcpCommand(call, base);
-    if (!m || !words || Number(m[1]) !== call.input.part) continue;
-    const key = JSON.stringify(words);
-    const entry = byPaths.get(key) ?? { of: Number(m[2]), seen: new Set(), words };
+    if (isCutOff((call.result ?? '').replace(header, ''))) continue;
+    const m = header.exec(call.result ?? '');
+    if (!m || Number(m[1]) !== call.input.part) continue;
+    const paths = diffPaths(call);
+    const key = JSON.stringify(paths);
+    const entry = byPaths.get(key) ?? { of: Number(m[2]), seen: new Set(), paths };
     if (entry.of !== Number(m[2])) continue;
     entry.seen.add(Number(m[1]));
     byPaths.set(key, entry);
   }
   return [...byPaths.values()]
     .filter((e) => e.of > 0 && [...Array(e.of).keys()].every((i) => e.seen.has(i + 1)))
-    .map((e) => e.words);
-}
-
-/**
- * The git command one of the reviewer's tools runs (tools.ts), as the
- * words a Bash call of it would have, so it's credited the same way: the
- * tools always run in the checkout, on the PR's own range. Null for any
- * other call.
- */
-export function mcpCommand(call: ToolCall, base: string): string[] | null {
-  const range = `origin/${base}...HEAD`;
-  const { input } = call;
-  switch (call.name) {
-    case 'mcp__review__diff': {
-      const paths = Array.isArray(input.paths) ? input.paths.map(String) : [];
-      return ['git', 'diff', '-M', range, ...(paths.length ? ['--', ...paths] : [])];
-    }
-    case 'mcp__review__diff_list':
-      return ['git', 'diff', '--name-status', '-M', range];
-    case 'mcp__review__diff_stat':
-      return ['git', 'diff', '--stat', '-M', range];
-    case 'mcp__review__show':
-      return input.ref === 'HEAD' && typeof input.path === 'string' ? ['git', 'show', `HEAD:${input.path}`] : null;
-  }
-  return null;
-}
-
-/**
- * Whether a command line runs in the checkout: no leading `cd`, or one to
- * the checkout's own path. A `cd` elsewhere would read its paths from
- * there, or another repository's diff, so its line reads nothing.
- *
- * @param cd The line's leading `cd` directory, quotes gone.
- * @param repoDir
- */
-function inCheckout(cd: string | null, repoDir: string): boolean {
-  return cd === null || cd.replace(/\/+$/, '') === repoDir.replace(/\/+$/, '');
+    .map((e) => e.paths);
 }
 
 /**
@@ -448,11 +221,10 @@ export function unreadFiles(
   calls: ToolCall[],
   {
     repoDir,
-    base = 'main',
     skip = [],
     carried = [],
     removed = [],
-  }: { repoDir: string; base?: string; skip?: string[]; carried?: string[]; removed?: string[] },
+  }: { repoDir: string; skip?: string[]; carried?: string[]; removed?: string[] },
 ): string[] {
   const done = new Set(carried);
   const needed = filesToRead(changed, skip).filter((f) => !done.has(f));
@@ -464,28 +236,19 @@ export function unreadFiles(
   const read = new Set(paths(false).map((p) => relative(p, repoDir)));
   // A long diff from the reviewer's diff tool comes in numbered parts; it
   // counts once every part of the same call was read.
-  for (const words of partedDiffs(calls, base)) {
-    for (const file of filesReadBy(words, needed, base)) read.add(file);
+  for (const named of partedDiffs(calls)) {
+    for (const file of covered(named, needed)) read.add(file);
   }
   for (const call of calls) {
     if (call.failed || isPart(call)) continue;
-    const own = mcpCommand(call, base);
-    if (!own && (call.name !== 'Bash' || typeof call.input.command !== 'string')) continue;
     const result = call.result ?? '';
-    const cut = CUT_OFF.test(result);
+    const cut = isCutOff(result);
     if (cut) {
       // The saved path is in the header, not anywhere in the diff.
-      const saved = SAVED_TO.exec(result.slice(0, 400))?.[1];
+      const saved = /saved to:?\s*(\S+)/i.exec(result.slice(0, 400))?.[1];
       if (!saved || !opened.has(saved)) continue;
     }
-    const line = own ? { cd: null, commands: [own], alone: true } : commandLine(call.input.command as string);
-    if (!line || !inCheckout(line.cd, repoDir)) continue;
-    // A stat line counts only from a whole output that is one command's.
-    const output = !cut && line.alone ? result : null;
-    for (const words of line.commands) {
-      for (const file of filesReadBy(words, needed, base)) read.add(file);
-      for (const file of filesListedBy(words, deleted, base, output)) read.add(file);
-    }
+    for (const file of filesReadBy(call, needed, deleted, cut ? '' : result)) read.add(file);
   }
   return needed.filter((f) => !read.has(f));
 }
@@ -559,7 +322,6 @@ export function main(
   const lines = (value: string | undefined) => (value ?? '').split('\n').map((line) => line.trim());
   return unreadFiles(changed, calls, {
     repoDir: env.REPO_DIR || process.cwd(),
-    base: env.BASE_REF || 'main',
     skip: lines(env.SKIP),
     carried: lines(env.CARRIED),
     removed: lines(env.REMOVED),

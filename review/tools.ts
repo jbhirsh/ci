@@ -20,8 +20,8 @@
 //   post_summary {body}   creates or replaces the review's summary comment
 //   create_inline_comment an inline review comment on a line of the diff
 //
-// coverage.ts credits diff, diff_list, diff_stat and show as it credits
-// the same git commands run in a shell (mcpCommand there).
+// coverage.ts reads these calls (diff, diff_list, diff_stat and show) to
+// tell which changed files the review read.
 //
 // Inputs are checked here, the boundary: a path for diff or an inline
 // comment must be one the PR changes, a ref one of the two, a commit one of
