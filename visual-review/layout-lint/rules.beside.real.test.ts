@@ -43,6 +43,12 @@ describe.skipIf(!hasBrowser)('aligned, an icon beside words in a row, on real pa
     expect(await found(row(0))).toEqual([]);
   });
 
+  it('passes a spinner whose arc sits off its middle over a faint track', async () => {
+    const spinner =
+      '<svg viewBox="0 0 16 16" width="24" height="24" fill="none" stroke="#39f" stroke-width="2"><circle cx="8" cy="8" r="6" opacity=".25"/><path d="M8 2a6 6 0 0 1 6 6"/></svg>';
+    expect(await found(row(0).replace(crown, spinner))).toEqual([]);
+  });
+
   it('leaves an icon beside a block of two lines to be centred on the block', async () => {
     expect(
       await found(row(4, '<span style="display:block">Ana</span><span style="display:block">4 wins</span>')),

@@ -567,7 +567,7 @@ export function cropScreen(screen: Screen, c0: CropBox, viewportHeight: number):
 export function withInk(screen: Screen, png: Buffer, scale: number = SCALE): Screen {
   const image = readPng(png);
   const items = screen.items.map((it): Item => {
-    const drawn = it as Item & { drawsInk?: boolean; inkInset?: number };
+    const drawn = it as Item & { drawsInk?: boolean; inkInset?: number; faint?: boolean };
     if (!drawn.drawsInk) return it;
     // a margin round the glyph, so the background is sampled outside it (an icon reaching its corner)
     const m = drawn.inkInset ? 0 : MARGIN;
@@ -577,6 +577,8 @@ export function withInk(screen: Screen, png: Buffer, scale: number = SCALE): Scr
     const rest: Partial<typeof drawn> = { ...drawn };
     delete rest.drawsInk;
     delete rest.inkInset;
+    delete rest.faint;
+    if (drawn.faint) return { ...(rest as Item), ink: it.box };
     return { ...(rest as Item), ink: ink ? scaleBox(ink, 1 / scale) : null };
   });
   return { ...screen, items };

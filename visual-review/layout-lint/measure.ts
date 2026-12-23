@@ -726,6 +726,8 @@ export const MEASURE = String.raw`(() => {
       }
       if (kind === 'icon' || kind === 'text' || own) it.drawsInk = true;
       if (own) it.inkInset = 3;
+      // a drawing with a faint part (a spinner's track under its arc): the pixels read only the strong part, so its box stands for its ink
+      if (kind === 'icon' && [...el.querySelectorAll('[opacity],[stroke-opacity],[fill-opacity]')].some((p) => ['opacity', 'stroke-opacity', 'fill-opacity'].some((a) => p.hasAttribute(a) && parseFloat(p.getAttribute(a)) < 0.5))) it.faint = true;
       if (buriedBy > 0 && buriedBy < 3) it.buried = buriedBy;
       // fixed to a screen edge (or stuck to it): its place is the edge's, whatever moves above it
       for (let p = el; p; p = p.parentElement) { const ps = getComputedStyle(p); const pr = p.getBoundingClientRect(); const stuck = ps.position === 'sticky' && (Math.abs(pr.top - parseFloat(ps.top)) < 1 || Math.abs(win.innerHeight - pr.bottom - parseFloat(ps.bottom)) < 1); if (ps.position === 'fixed' || stuck) { it.pinned = pr.top + pr.height / 2 > win.innerHeight / 2 ? 'bottom' : 'top'; break; } }
