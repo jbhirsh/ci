@@ -34,6 +34,7 @@ export type Rule =
   | 'copy'
   | 'edge-contrast'
   | 'line-length'
+  | 'early-wrap'
   | 'body-size'
   | 'gap-scale'
   | 'gutter'
@@ -101,6 +102,8 @@ export type Item = {
   shown?: string;
   /** how many characters its longest line holds, for prose of 60 or more (the line length rule) */
   chars?: number;
+  /** for wrapped words, the empty room between them and the piece beside them, past the row's own gap */
+  slack?: number;
   /** what sets a field or a switch apart from what is round it: its border or its fill, whichever stands out more, against the plain colour behind it (WCAG 1.4.11) */
   edge?: { fg: string; bg: string; ratio: number; what: 'border' | 'fill' };
   /** drawn inline in running text (display: inline), whose gap to its neighbours is a space, not a spacing choice */
@@ -149,6 +152,8 @@ export type Item = {
   mixed?: boolean;
   /** a control with an icon beside its own words: where their capitals stand, baseline to cap height, for the icon's middle */
   words?: Box;
+  /** an icon beside words in a centred row outside any control: where those words' capitals stand */
+  beside?: Box;
   /** a control whose ::before or ::after draws words (a count beside its icon): words the lint cannot measure */
   pseudoWords?: boolean;
   /** how many lines its own words run over, when more than one: a control whose words wrap is taller than its one-line neighbours by design */

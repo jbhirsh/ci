@@ -67,6 +67,18 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
     expect(await sev(60)).toEqual([]);
   });
 
+  it('early wrap: words capped short of the chip beside them fail; a chip right after them passes', async () => {
+    const line = (css: string, left = 'auto') =>
+      `<div style="display:flex;gap:8px;margin:16px;width:700px"><p style="margin:0;${css}">${'word '.repeat(30).trim()}</p><button style="flex:none;margin-left:${left};width:60px;height:44px">p. 4</button></div>`;
+    expect(await found(line('max-width:300px'), 'early-wrap', 900)).toHaveLength(1);
+    // the same cap with the chip straight after it: the room is past the row, not between the two
+    expect(await found(line('max-width:300px', '0'), 'early-wrap', 900)).toEqual([]);
+    expect(await found(line('flex:1'), 'early-wrap', 900)).toEqual([]);
+    // a page's own side column is not a piece that goes with the words
+    const page = `<div style="display:grid;grid-template-columns:1fr 300px;width:860px"><p style="max-width:300px">${'word '.repeat(30).trim()}</p><aside style="height:80px">Side</aside></div>`;
+    expect(await found(page, 'early-wrap', 900)).toEqual([]);
+  });
+
   it('line length: short text and a heading are not judged, however wide', async () => {
     expect(await found('<p style="margin:16px">A short sentence of ordinary length.</p>', 'line-length', 900)).toEqual(
       [],

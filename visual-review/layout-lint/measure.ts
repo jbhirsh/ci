@@ -497,6 +497,40 @@ export const MEASURE = String.raw`(() => {
         if (paint && paint !== 'none') it.style.color = col(paint);
         it.shape = (el.getAttribute('viewBox') || '') + '|' + [...el.querySelectorAll('path,circle,rect,line,polyline,polygon,ellipse')].map((n) => n.tagName + [...n.attributes].filter((a) => !/^(class|style|id|stroke|fill|opacity)/.test(a.name)).map((a) => a.name + '=' + a.value).sort().join(',')).join(';');
       }
+      // an icon beside words in a centred row that is no control's own (a winner's crown after a name): the capitals it sits on
+      if (kind === 'icon' && !el.closest('button,a[href],label,summary,[role=button]')) {
+        for (let g = el.parentElement, n = 0; g && n < 3 && g !== document.body; g = g.parentElement, n++) {
+          const gs = getComputedStyle(g);
+          if (!gs.display.endsWith('flex') || gs.flexDirection.startsWith('column') || gs.alignItems !== 'center') continue;
+          const walk = document.createTreeWalker(g, NodeFilter.SHOW_TEXT);
+          const found = [];
+          for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+            if (!t.textContent.trim() || el.contains(t)) continue;
+            // words nobody sees (a screen reader's label) are not what an icon sits beside
+            const ps = getComputedStyle(t.parentElement), pb = t.parentElement.getBoundingClientRect();
+            if (ps.visibility === 'hidden' || (ps.position === 'absolute' && (pb.width <= 1 || pb.height <= 1))) continue;
+            const range = document.createRange();
+            range.selectNodeContents(t);
+            const wr = range.getBoundingClientRect();
+            if (wr.height > 0 && wr.width > 1 && wr.top < r.bottom && r.top < wr.bottom) found.push({ t, wr, lines: range.getClientRects().length });
+          }
+          if (!found.length) continue;
+          const gap = (w) => Math.max(w.left - r.right, r.left - w.right, 0);
+          found.sort((x, y) => gap(x.wr) - gap(y.wr));
+          const { t, wr, lines } = found[0];
+          const ws = getComputedStyle(t.parentElement);
+          const pen = document.createElement('canvas').getContext('2d');
+          // one line of words, not far bigger or smaller than the icon: an icon beside a block of lines is centred on the block
+          const stacked = found.some((o) => Math.abs(o.wr.top - wr.top) > wr.height / 2);
+          if (pen && lines === 1 && !stacked && r.height <= parseFloat(ws.fontSize) * 2) {
+            pen.font = [ws.fontStyle, ws.fontWeight, ws.fontSize, ws.fontFamily].join(' ');
+            const m = pen.measureText('H');
+            const cap = m.actualBoundingBoxAscent;
+            it.beside = box({ left: wr.left, top: wr.top + m.fontBoundingBoxAscent - cap, width: wr.width, height: cap });
+          }
+          break;
+        }
+      }
       // a control that holds a painted shape beside its own words (a label with a switch in it) is compared by its words, as a mock draws them alone
       if ((kind === 'control' || own) && directText && [...el.children].some((c) => c.tagName.toLowerCase() !== 'svg' && !c.textContent.trim() && hasPaint(getComputedStyle(c)))) {
         const rg = document.createRange(), tb = { x: Infinity, y: Infinity, x1: -Infinity, y1: -Infinity };
@@ -554,6 +588,21 @@ export const MEASURE = String.raw`(() => {
         }
         const most = total >= 60 ? Math.max(0, ...[...rows.values()].map((q) => q.c + q.w - 1)) : 0;
         if (most >= 60) it.chars = most;
+      }
+      // wrapped words that stop short of the piece beside them (a width cap before a citation chip): the empty room between
+      if (kind === 'text' && directText && it.lines > 1) {
+        for (let c = el, g = el.parentElement, n = 0; g && n < 3 && g !== document.body; c = g, g = g.parentElement, n++) {
+          const gs = getComputedStyle(g);
+          if (!(gs.display.endsWith('grid') || (gs.display.endsWith('flex') && !gs.flexDirection.startsWith('column')))) continue;
+          const mine = c.getBoundingClientRect();
+          const next = [...g.children].map((s) => (s === c ? null : s.getBoundingClientRect())).filter((q) => q && q.width > 1 && q.height > 1 && q.left >= mine.right - 1 && q.top < mine.bottom && mine.top < q.bottom).sort((a, b) => a.left - b.left)[0];
+          if (!next) continue;
+          // a small piece that goes with the words (a citation, a button), not a column of the page's own
+          if (next.width > 160) break;
+          const slack = next.left - r.right - (parseFloat(gs.columnGap) || 0);
+          if (slack > 0) it.slack = Math.round(slack);
+          break;
+        }
       }
       // words the box cuts off (an ellipsis, a clip): the box is narrower or shorter than its text
       if (directText && (kind === 'text' || own) && cs.overflowX !== 'visible' && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)) it.clipped = true;

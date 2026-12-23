@@ -80,16 +80,12 @@ const callsOf = async (ci: string) =>
   ).calls;
 
 describe('layoutAfterEach', () => {
-  it.each([
-    [500, 1],
-    [501, 0],
-    [1470, 0],
-  ])('lints a phone and leaves a desktop: a screen %ipx wide, %i times', async (width, times) => {
+  it.each([402, 1470])('lints a screen %ipx wide (which rules a width gets is visual-run’s)', async (width) => {
     const ci = checkout(null);
     const { test, after, page, info } = harness(width);
     layoutAfterEach(test, ci);
     await after[0]({ page: page as never }, info().value as never);
-    expect(await callsOf(ci)).toHaveLength(times);
+    expect(await callsOf(ci)).toHaveLength(1);
   });
 
   it('does nothing where no ci checkout is named', async () => {
