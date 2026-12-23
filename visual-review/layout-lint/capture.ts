@@ -192,7 +192,11 @@ const LOADED =
 export const CALM =
   '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}*:focus{outline:none!important}[data-lint-gone]:not(#a#b#c),[data-lint-gone] :not(#a#b#c){visibility:hidden!important}';
 
-/** WebKit, only: it is what an iPhone draws, so it is the one browser the lint measures in. */
+/**
+ * WebKit, only: it is what an iPhone draws, so it is the one browser the lint measures in. The
+ * app's own Playwright wherever the lint runs from an app, so its visual run lints with the
+ * release and browser that took the screenshots; this repo's only outside an app (the CLI here).
+ */
 export async function launch(): Promise<Browser> {
   type Kind = { launch: () => Promise<Browser> };
   const mod = (await importFromApp('playwright').catch(() => import('playwright'))) as {
