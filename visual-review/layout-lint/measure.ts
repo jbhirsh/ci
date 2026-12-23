@@ -661,8 +661,9 @@ export const MEASURE = String.raw`(() => {
             else lines[lines.length - 1] = next;
           }
           tw = Math.max(...lines.map((l) => c3.measureText(l).width));
-          th = lh * lines.length;
           top = er.top + (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.paddingTop) || 0);
+          // the field clips the lines it has no room for, so they reach nothing below it
+          th = Math.min(lh * lines.length, er.bottom - (parseFloat(cs.borderBottomWidth) || 0) - top);
         }
         // the words sit where the field aligns them, which in a centred one is not its left edge
         const spare = Math.max(0, wide - tw);
@@ -691,6 +692,23 @@ export const MEASURE = String.raw`(() => {
     if (!it) continue;
     for (let p = el.parentElement; p; p = p.parentElement) if (ids.has(p) && byId.has(ids.get(p))) { it.nested = ids.get(p); break; }
   }
+  // a piece of the page lying under a bar stuck to the screen (the tab bar, a header) only because of where the page is
+  // scrolled: scrolling gets it out, so the bar is not drawn over it. One no scroll gets out is hidden for good
+  const bars = [...document.querySelectorAll('body *')].filter((e) => { const c = getComputedStyle(e); if (c.position !== 'fixed' && c.position !== 'sticky') return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && c.visibility !== 'hidden'; });
+  const meets = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0;
+  const underOne = (el) => bars.some((b) => !b.contains(el) && !el.contains(b) && meets(el.getBoundingClientRect(), b.getBoundingClientRect()));
+  for (const [el, id] of ids) {
+    const it = byId.get(id);
+    if (!it || it.pinned || !underOne(el)) continue;
+    const back = scrollBack(el);
+    for (const block of ['center', 'start', 'end']) {
+      el.scrollIntoView({ block, inline: 'nearest' });
+      if (!underOne(el)) { it.underBar = true; break; }
+    }
+    back();
+  }
+  // a field's placeholder moves with its field
+  for (const it of items) if (it.nested && byId.get(it.nested)?.underBar) it.underBar = true;
   const containers = new Set(items.map((i) => i.container).filter(Boolean));
   for (const [el, id] of ids) {
     if (!containers.has(id) || items.some((i) => i.id === id)) continue;
