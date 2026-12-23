@@ -1,146 +1,62 @@
 import { Readable } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { importOnly, runAsScript } from '../lib/test-script.ts';
-import { commandLine, filesToRead, globToRegExp, main, toolCalls, unreadFiles } from './coverage.ts';
+import { filesToRead, globMatches, main, toolCalls, unreadFiles } from './coverage.ts';
 import type { ToolCall } from './coverage.ts';
 
 const REPO = '/home/runner/work/sift/sift';
-const RANGE = 'origin/main...HEAD';
-const bash = (command: string, result = 'diff --git a/x b/x'): ToolCall => ({
-  name: 'Bash',
-  input: { command },
-  result,
-});
-const own = (name: string, input: Record<string, unknown> = {}, result = 'diff'): ToolCall => ({
+/** A call of one of the reviewer's tools (tools.ts). */
+const own = (name: string, input: Record<string, unknown> = {}, result = 'diff --git a/x b/x'): ToolCall => ({
   name: `mcp__review__${name}`,
   input,
   result,
 });
+/** A diff of the PR, whole or for these paths. */
+const diff = (...paths: string[]) => own('diff', paths.length ? { paths } : {});
 /** The files these calls leave unread, of `files`. */
 const unread = (files: string[], ...calls: ToolCall[]) => unreadFiles(files, calls, { repoDir: REPO });
 
-describe('globToRegExp', () => {
+describe('globMatches', () => {
   it('keeps `**/` to whole folders: no folder, or any number, never part of a name', () => {
-    const re = globToRegExp('**/x');
-    expect(re.test('x')).toBe(true);
-    expect(re.test('a/b/x')).toBe(true);
-    expect(re.test('abx')).toBe(false);
+    expect(globMatches('**/x', 'x')).toBe(true);
+    expect(globMatches('**/x', 'a/b/x')).toBe(true);
+    expect(globMatches('**/x', 'abx')).toBe(false);
   });
 });
 
-describe('commandLine, on its edges', () => {
-  it('turns away an empty line, and a line of one cd that goes nowhere', () => {
-    for (const command of ['', '   ', '\n', 'cd', 'cd a b', 'cd /x && cd /y', 'cd /x | tail']) {
-      expect(commandLine(command), JSON.stringify(command)).toBeNull();
-    }
-    expect(commandLine('cd /x extra && git diff')).toBeNull();
-    expect(commandLine('cd /x | tail && git diff')).toBeNull();
-  });
-
-  it('ends a word at && and at a pipe with no space around it', () => {
-    expect(commandLine('git log&&git diff')).toEqual({
-      cd: null,
-      commands: [
-        ['git', 'log'],
-        ['git', 'diff'],
-      ],
-      alone: false,
-    });
-    expect(commandLine('git diff|head&&git log')).toEqual({
-      cd: null,
-      commands: [['git', 'log']],
-      alone: false,
-    });
-    expect(commandLine('git diff||git log')).toBeNull();
-  });
-
-  it('takes a line with a newline around it, which the shell runs the same', () => {
-    expect(commandLine(`git diff ${RANGE}\n`)?.commands).toEqual([['git', 'diff', RANGE]]);
-    expect(commandLine(`\ngit diff ${RANGE}`)?.commands).toEqual([['git', 'diff', RANGE]]);
-  });
-});
-
-describe('what a command reads, on its edges', () => {
+describe('what a tool call reads, on its edges', () => {
   // A file named like Stryker's own marker, so a result that holds a name
   // it shouldn't (an empty list swapped for one) shows as that file read.
   const marker = 'Stryker was here';
 
-  it('reads nothing from commands that only look like a diff', () => {
+  it('reads nothing from tools that show no file, or from a diff of other paths', () => {
     const files = [marker];
-    for (const command of [
-      'gh issue diff 188',
-      'gh pr view 188',
-      'gh pr diff 188 --stat',
-      'gh pr diff 188 --name-status',
-      'git pr diff',
-      `echo diff ${RANGE}`,
-      `cat show HEAD:${marker}`,
-      'git log',
-      `git diff ${RANGE}.. -- ${marker}x`,
-      `git diff HEAD~1 HEAD -- ${marker}`,
-      `git diff --stat ${RANGE}`,
-      `git diff --name-only ${RANGE}`,
-      `git show origin/main:${marker}`,
+    for (const call of [
+      own('log'),
+      own('pr'),
+      own('commit'),
+      own('diff_stat'),
+      own('show', { ref: 'origin/main', path: marker }),
+      diff(`${marker}x`),
     ]) {
-      expect(unread(files, bash(command)), command).toEqual(files);
+      expect(unread(files, call), call.name).toEqual(files);
     }
-  });
-
-  it('reads nothing from a listing that is not the PR, or has no listing flag', () => {
-    const files = [marker];
-    const opts = { repoDir: REPO, removed: files };
-    for (const command of [
-      `git log --name-status ${RANGE}`,
-      `git diff -M ${RANGE} --stat -w`,
-      `git diff --name-status HEAD~1 HEAD`,
-      `git show --name-status ${RANGE}`,
-      `cat diff --name-status ${RANGE}`,
-      `git diff -w --name-status ${RANGE}`,
-    ]) {
-      expect(unreadFiles(files, [bash(command, `D\t${marker}`)], opts), command).toEqual(files);
-    }
-    // A stat whose output is not there at all (a pipe mixes others in).
-    expect(unreadFiles(files, [bash(`git diff --stat ${RANGE} && git log`, ` ${marker} | 1 -`)], opts)).toEqual(files);
-  });
-
-  it('takes a path only from after `--`, never the words before it', () => {
-    const files = ['HEAD', 'src/a.ts'];
-    expect(unread(files, bash('git diff origin/main HEAD -- src/a.ts'))).toEqual(['HEAD']);
-    const opts = { repoDir: REPO, removed: files };
-    expect(unreadFiles(files, [bash('git diff --name-status origin/main HEAD -- src/a.ts')], opts)).toEqual(['HEAD']);
-  });
-
-  it('takes a path as the shell does: no leading ./ only, and any slashes after', () => {
-    expect(unread(['ab.ts'], bash(`git diff ${RANGE} -- a./b.ts`))).toEqual(['ab.ts']);
-    expect(unread(['src/a.ts'], bash(`git diff ${RANGE} -- src//`))).toEqual([]);
-    expect(unread(['src/a.ts'], bash(`git diff ${RANGE} -- ./src/`))).toEqual([]);
-  });
-
-  it('reads show of HEAD only by its own revision, not any word five characters long', () => {
-    expect(unread(['src/b.ts'], bash('git show abcdesrc/b.ts'))).toEqual(['src/b.ts']);
-    expect(unread(['src/b.ts'], bash('git show HEAD:src/b.ts'))).toEqual([]);
   });
 
   it('knows the checkout through any trailing slashes', () => {
-    const calls = [bash(`cd ${REPO}// && git diff ${RANGE} -- src/a.ts`)];
-    expect(unread(['src/a.ts'], ...calls)).toEqual([]);
     const opts = { repoDir: `${REPO}//` };
     const read: ToolCall = { name: 'Read', input: { file_path: `${REPO}/src/a.ts` }, result: 'x' };
     expect(unreadFiles(['src/a.ts'], [read], opts)).toEqual([]);
-    expect(unreadFiles(['src/a.ts'], [bash(`cd ${REPO}/ && git diff ${RANGE}`)], opts)).toEqual([]);
     const dotted: ToolCall = { name: 'Read', input: { file_path: 'a./b.ts' }, result: 'x' };
     expect(unread(['ab.ts'], dotted)).toEqual(['ab.ts']);
   });
 });
 
 describe('stat listings, on their edges', () => {
-  const opts = { repoDir: REPO, removed: ['src/gone.ts'] };
   it('does not take the word false, or a half of the pattern, for a stat line', () => {
     const files = ['src/gone.ts'];
-    for (const flag of ['--stat', '--numstat']) {
-      const call = bash(`git diff ${flag} ${RANGE}`, 'false\n src/other.ts | 2 --');
-      expect(unreadFiles(files, [call], opts), flag).toEqual(files);
-    }
+    const call = own('diff_stat', {}, 'false\n src/other.ts | 2 --');
+    expect(unreadFiles(files, [call], { repoDir: REPO, removed: files })).toEqual(files);
   });
 });
 
@@ -263,8 +179,7 @@ describe('the command line', () => {
 describe('the files a listing covers, by default', () => {
   it('covers none when the PR deletes none', () => {
     const marker = 'Stryker was here';
-    const listing = bash(`git diff --name-status ${RANGE}`, `D\t${marker}`);
-    expect(unreadFiles([marker], [listing], { repoDir: REPO })).toEqual([marker]);
+    expect(unread([marker], own('diff_list', {}, `D\t${marker}`))).toEqual([marker]);
   });
 });
 

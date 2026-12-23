@@ -1,15 +1,22 @@
 [
-  { "type": "system", "subtype": "init", "tools": ["Bash", "Read"] },
+  {
+    "type": "system",
+    "subtype": "init",
+    "tools": ["Read", "Grep", "Glob", "WebSearch", "WebFetch", "mcp__review__diff", "mcp__review__diff_stat"]
+  },
   {
     "type": "assistant",
     "message": {
       "content": [
-        { "type": "text", "text": "Listing the changes." },
+        {
+          "type": "text",
+          "text": "Listing the changes."
+        },
         {
           "type": "tool_use",
           "id": "t1",
-          "name": "Bash",
-          "input": { "command": "git diff --stat -M origin/main...HEAD" }
+          "name": "mcp__review__diff_stat",
+          "input": {}
         }
       ]
     }
@@ -33,14 +40,18 @@
         {
           "type": "tool_use",
           "id": "t2",
-          "name": "Bash",
-          "input": { "command": "git diff -M origin/main...HEAD -- src/utils/sorting.ts" }
+          "name": "mcp__review__diff",
+          "input": {
+            "paths": ["src/utils/sorting.ts"]
+          }
         },
         {
           "type": "tool_use",
           "id": "t3",
-          "name": "Bash",
-          "input": { "command": "git diff -M origin/main...HEAD -- __tests__/unit/sorting.test.ts" }
+          "name": "mcp__review__diff",
+          "input": {
+            "paths": ["__tests__/unit/sorting.test.ts"]
+          }
         }
       ]
     }
@@ -75,7 +86,11 @@
           "type": "tool_use",
           "id": "t4",
           "name": "Read",
-          "input": { "file_path": "/tmp/claude/tool-results/t3.txt", "offset": 1, "limit": 2000 }
+          "input": {
+            "file_path": "/tmp/claude/tool-results/t3.txt",
+            "offset": 1,
+            "limit": 2000
+          }
         }
       ]
     }
@@ -92,5 +107,9 @@
       ]
     }
   },
-  { "type": "result", "subtype": "success", "num_turns": 4 }
+  {
+    "type": "result",
+    "subtype": "success",
+    "num_turns": 4
+  }
 ]

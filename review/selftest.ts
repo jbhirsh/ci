@@ -8,8 +8,7 @@
 //   - both prompts render with nothing left unfilled, the app's guide in
 //     them;
 //   - the coverage rules (coverage.ts) judge the fixture transcripts in
-//     fixtures/ as they should, the app's skip globs applied, the SDK's
-//     (sdk-read-all.json) among them;
+//     fixtures/ as they should, the app's skip globs applied;
 //   - the fixture passes' result (result.ts) is a finished review;
 //   - BoardGames #320's usage-limit stop (usage-limit.json) reads as a
 //     limit (sdk.ts), with its name and reset for the comment (stopped.ts).
@@ -19,7 +18,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { globToRegExp, toolCalls, unreadFiles } from './coverage.ts';
+import { globMatches, toolCalls, unreadFiles } from './coverage.ts';
 import { renderPrompt } from './render.ts';
 import { judge } from './result.ts';
 import { stoppedBy } from './sdk.ts';
@@ -70,8 +69,7 @@ export function selftest(root: string): string[] {
   const tracked = trackedFiles(root);
   if (tracked) {
     for (const glob of settings.skip) {
-      const re = globToRegExp(glob);
-      if (!tracked.some((f) => re.test(f))) {
+      if (!tracked.some((f) => globMatches(glob, f))) {
         throw new Error(`review.skip: "${glob}" matches no tracked file`);
       }
     }
@@ -94,10 +92,8 @@ export function selftest(root: string): string[] {
     'package-lock.json',
   ];
   const options = { repoDir: root, skip: settings.skip };
-  for (const name of ['read-all.json', 'sdk-read-all.json']) {
-    const all = unreadFiles(changed.slice(0, 2), fixture(name), options);
-    if (all.length > 0) throw new Error(`coverage: ${name} left ${all.join(', ')} unread`);
-  }
+  const all = unreadFiles(changed.slice(0, 2), fixture('read-all.json'), options);
+  if (all.length > 0) throw new Error(`coverage: read-all.json left ${all.join(', ')} unread`);
   const missed = unreadFiles(changed, fixture('stat-only.json'), options).join(', ');
   const expected = '__tests__/unit/sorting.test.ts, __tests__/fixtures/sessions/v8.json';
   if (missed !== expected) {
