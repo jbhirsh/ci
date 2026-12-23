@@ -125,6 +125,8 @@ export type Item = {
   buried?: number;
   /** In a floating layer (a menu or popover), which is drawn over other things by design. */
   floating?: boolean;
+  /** The raised layers it is in, the nearest first: a list opened in a menu is over the menu's pieces by design too. */
+  layers?: string[];
   /** The id of the item this one sits inside (an emphasised word in a heading). */
   nested?: string;
   /** an icon's drawing: its viewBox and shapes, to tell one icon from another */
