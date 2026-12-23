@@ -35,8 +35,9 @@ function title(text: string) {
 }
 
 /**
- * A screen's page and name from its state: `poll-add` is Poll's Add; a crawled `route-…` state
- * is named for its path.
+ * A screen's page and name from its state: `poll-add` is Poll's Add. A crawled `route-…` state is
+ * on its path's page, named for what was opened to reach it (`Card deck golf, Start`), never for
+ * its file, which spells out the route's pattern.
  */
 export function nameOf(screen: string, facts?: ShotFacts): { page: string; name: string } {
   const plain = screen
@@ -46,10 +47,33 @@ export function nameOf(screen: string, facts?: ShotFacts): { page: string; name:
   const parts = plain.split(/[-_]/).filter(Boolean);
   if (parts[0] === 'route' && facts?.path) {
     const at = facts.path.split('/').filter(Boolean);
-    return { page: title((at[0] ?? 'home').replace(/[-_]/g, ' ')), name: title(parts.slice(1).join(' ')) };
+    const page = title((at[0] ?? 'home').replace(/[-_]/g, ' '));
+    const opened = facts.opened.map((step) => title(step.replace(/[-_/]/g, ' ')));
+    // nothing opened: the route's own words (`/poll/new`), and the page's name for a bare route
+    const own = at[0]?.split(/[-_]/).length ?? 0;
+    const words = parts.slice(1 + own).filter((word) => word !== 'param' && word !== 'id');
+    return { page, name: opened.join(', ') || title(words.join(' ')) || page };
   }
   const [first, ...rest] = parts;
   return { page: title(first ?? plain), name: title(rest.join(' ') || (first ?? plain)) };
+}
+
+/**
+ * Tells apart the screens of one page that came out with one name (a list and its detail, a
+ * dialog and a tab both called Rules): each takes its path, ids left out, then a number.
+ */
+function tellApart(screens: readonly (Screen & { path?: string })[]) {
+  const shared = () => screens.filter((s) => screens.some((o) => o !== s && o.name === s.name));
+  for (const s of shared()) {
+    if (s.path) s.name = `${s.name} (${s.path.replace(/\/(\d+|[0-9a-f]{8,})(?=\/|$)/gi, '/id')})`;
+  }
+  const seen = new Map<string, number>();
+  for (const s of shared()) {
+    const n = (seen.get(s.name) ?? 0) + 1;
+    seen.set(s.name, n);
+    if (n > 1) s.name = `${s.name} ${n}`;
+  }
+  for (const s of screens) delete s.path;
 }
 
 /** The parts a change touches, the smallest holding each place first, each named once. */
@@ -106,7 +130,10 @@ export async function model({
     const key = taken ? `${screen} ${path.posix.dirname(change.file)}` : screen;
     const entry = screens.get(key) ?? { name: taken ? `${name} (${folder})` : name, views: [] };
     screens.set(key, entry);
-    if (known?.popups.length) entry.popup = known.popups.join(', ');
+    // a crawled screen's name already says what was opened
+    const crawled = known?.path !== undefined && /(^|\/)route[-_]/.test(screen);
+    if (crawled) Object.assign(entry, { path: known.path });
+    if (known?.popups.length && !crawled) entry.popup = known.popups.join(', ');
     entry.views.push({
       size,
       dark,
@@ -118,7 +145,9 @@ export async function model({
     });
   }
   const byName = <T>(a: [string, T], b: [string, T]) => a[0].localeCompare(b[0]);
-  return [...pages]
-    .sort(byName)
-    .map(([name, screens]) => ({ name, screens: [...screens].sort(byName).map(([, s]) => s) }));
+  return [...pages].sort(byName).map(([name, screens]) => {
+    const sorted = [...screens].sort(byName).map(([, s]) => s);
+    tellApart(sorted);
+    return { name, screens: sorted };
+  });
 }

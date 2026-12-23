@@ -23,11 +23,25 @@ describe('nameOf', () => {
   });
 
   it("names a crawled state's page by its path", () => {
-    expect(nameOf('route-dialog-about', { path: '/plays/1', popups: [], parts: [] })).toEqual({
+    const at = (path: string, opened: string[] = []) => ({ path, popups: [], opened, parts: [] });
+    // what was opened names the screen: the route's other page and a step, then a dialog
+    expect(
+      nameOf(
+        'route-score-param-param-page-card-deck-golf-step-start',
+        at('/score/card-deck/golf', ['card-deck/golf', 'start']),
+      ),
+    ).toEqual({ page: 'Score', name: 'Card deck golf, Start' });
+    expect(nameOf('route-plays-id-dialog-about', at('/plays/1', ['About']))).toEqual({
       page: 'Plays',
-      name: 'Dialog about',
+      name: 'About',
     });
-    expect(nameOf('route-x', { path: '/', popups: [], parts: [] }).page).toBe('Home');
+    // nothing opened: the route's own words past its page, never a parameter
+    expect(nameOf('route-poll-new', at('/poll/new'))).toEqual({ page: 'Poll', name: 'New' });
+    expect(nameOf('route-plays-id', at('/plays/1'))).toEqual({ page: 'Plays', name: 'Plays' });
+    expect(nameOf('route-coming_soon', at('/coming-soon'))).toEqual({ page: 'Coming soon', name: 'Coming soon' });
+    expect(nameOf('route-score-param-param', at('/score/card-deck/euchre'))).toEqual({ page: 'Score', name: 'Score' });
+    expect(nameOf('route', at('/'))).toEqual({ page: 'Home', name: 'Home' });
+    expect(nameOf('route-x', { path: '/', popups: [], opened: [], parts: [] }).page).toBe('Home');
   });
 });
 
@@ -44,12 +58,12 @@ describe('partsChanged', () => {
       { x: 2, y: 100, w: 4, h: 4 },
       { x: 500, y: 500, w: 4, h: 4 },
     ];
-    expect(partsChanged(boxes, { popups: [], parts, width: 100 }, 200)).toEqual(['toolbar', 'page']);
+    expect(partsChanged(boxes, { popups: [], opened: [], parts, width: 100 }, 200)).toEqual(['toolbar', 'page']);
   });
 
   it('names nothing without parts', () => {
     expect(partsChanged([{ x: 0, y: 0, w: 1, h: 1 }], undefined, 10)).toEqual([]);
-    expect(partsChanged([{ x: 0, y: 0, w: 1, h: 1 }], { popups: [], parts }, 10)).toEqual(['toolbar']);
+    expect(partsChanged([{ x: 0, y: 0, w: 1, h: 1 }], { popups: [], opened: [], parts }, 10)).toEqual(['toolbar']);
   });
 });
 
@@ -105,20 +119,78 @@ describe('model', () => {
 describe('nameOf, the edges', () => {
   it('reads runs of separators as one, and drops those at an end', () => {
     expect(nameOf('poll--add__a--game_')).toEqual({ page: 'Poll', name: 'Add a game' });
-    expect(nameOf('a__b', { path: '/x', popups: [], parts: [] })).toEqual({ page: 'A', name: 'B' });
+    expect(nameOf('a__b', { path: '/x', popups: [], opened: [], parts: [] })).toEqual({ page: 'A', name: 'B' });
     expect(nameOf('-poll')).toEqual({ page: 'Poll', name: 'Poll' });
-    expect(nameOf('route-x', { path: '/coming_soon', popups: [], parts: [] }).page).toBe('Coming soon');
+    expect(nameOf('route-x', { path: '/coming_soon', popups: [], opened: [], parts: [] }).page).toBe('Coming soon');
   });
 
   it('names a crawled state like any other when its path is unknown', () => {
     expect(nameOf('route-dialog')).toEqual({ page: 'Route', name: 'Dialog' });
-    expect(nameOf('route-dialog', { popups: [], parts: [] })).toEqual({ page: 'Route', name: 'Dialog' });
+    expect(nameOf('route-dialog', { popups: [], opened: [], parts: [] })).toEqual({ page: 'Route', name: 'Dialog' });
+  });
+});
+
+describe('model, a crawled screen', () => {
+  const built = async (state: string, line: object) => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'c-'));
+    writeFileSync(path.join(dir, 'new.png'), png(true));
+    mkdirSync(path.join(dir, 'coverage'));
+    writeFileSync(path.join(dir, 'coverage/shots-0.jsonl'), JSON.stringify({ pngs: ['new.png'], ...line }));
+    const [page] = await model({
+      rows: [row(state, 'phone', 'added', 'new.png')],
+      before: dir,
+      after: dir,
+      pixels: PIXELS,
+      encode: async () => 'data:',
+    });
+    return page.screens[0];
+  };
+
+  it('says what was opened once, in its name, and never calls a step a pop-up', async () => {
+    const open = [{ role: 'dialog', name: 'About' }];
+    expect(await built('route-plays-dialog-about', { path: '/plays', open })).toMatchObject({ name: 'About' });
+    expect((await built('route-plays-dialog-about', { path: '/plays', open })).popup).toBeUndefined();
+    expect((await built('plays-about', { path: '/plays', open })).popup).toBe('About');
+    expect((await built('plays-start', { open: [{ role: 'step', name: 'Start' }] })).popup).toBeUndefined();
+    // with no path the name comes from the file, so the pop-up is still said
+    expect((await built('route-plays', { open })).popup).toBe('About');
+    expect((await built('en-route-plays', { path: '/en', open })).popup).toBe('About');
+  });
+});
+
+describe('model, two screens of one name', () => {
+  it('tells them apart by path, ids left out, then by number', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'd-'));
+    const shots = [
+      ['route-plays', '/plays'],
+      ['route-plays-id', '/plays/12'],
+      ['route-plays-id-b', '/plays/0f0f0f0f'],
+      ['route-plays-param', '/plays/catan'],
+      ['plays', undefined],
+    ] as const;
+    mkdirSync(path.join(dir, 'coverage'));
+    for (const [state] of shots) writeFileSync(path.join(dir, `${state}.png`), png(true));
+    writeFileSync(
+      path.join(dir, 'coverage/shots-0.jsonl'),
+      shots.map(([state, at]) => JSON.stringify({ pngs: [`${state}.png`], path: at })).join('\n'),
+    );
+    const [page] = await model({
+      rows: shots.map(([state]) => row(state.replace('-b', '-id'), 'phone', 'added', `${state}.png`)),
+      before: dir,
+      after: dir,
+      pixels: PIXELS,
+      encode: async () => 'data:',
+    });
+    const names = page.screens.map((s) => s.name);
+    expect(new Set(names).size).toBe(names.length);
+    expect(names).toContain('Plays (/plays/id)');
+    expect(page.screens.every((s) => !('path' in s))).toBe(true);
   });
 });
 
 describe('partsChanged, the edges', () => {
   const at = (x: number, y: number) => ({ x: x - 1, y: y - 1, w: 2, h: 2 });
-  const facts = { popups: [], parts: [{ name: 'p', x: 10, y: 20, w: 30, h: 40 }] };
+  const facts = { popups: [], opened: [], parts: [{ name: 'p', x: 10, y: 20, w: 30, h: 40 }] };
 
   it('holds a change on its border and not one past it', () => {
     for (const [x, y] of [
@@ -147,7 +219,7 @@ describe('partsChanged, the edges', () => {
       { name: 'strip', x: 0, y: 0, w: 20, h: 1 },
     ];
     for (const list of [parts, [...parts].reverse()]) {
-      expect(partsChanged([{ x: 0, y: 0, w: 1, h: 1 }], { popups: [], parts: list }, 0)).toEqual(['strip']);
+      expect(partsChanged([{ x: 0, y: 0, w: 1, h: 1 }], { popups: [], opened: [], parts: list }, 0)).toEqual(['strip']);
     }
   });
 });

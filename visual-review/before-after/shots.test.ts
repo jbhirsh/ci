@@ -19,7 +19,15 @@ describe('shotFacts', () => {
     const facts = shotFacts(
       tree({
         path: '/poll',
-        open: [{ role: 'dialog', name: 'Add a  game' }, { name: '' }],
+        open: [
+          { role: 'page', name: 'card-deck/golf' },
+          { role: 'step', name: 'Start' },
+          { role: 'tab', name: 'Rules' },
+          { role: 'region', name: 'Calculator' },
+          { role: 'dialog', name: 'Add a  game' },
+          { name: '' },
+          null,
+        ],
         width: 402,
         parts: [{ name: 'toolbar', x: 0, y: 1, w: 2, h: 3 }],
         pngs: ['a.png', 'b.png'],
@@ -28,6 +36,7 @@ describe('shotFacts', () => {
     expect(facts.get('b.png')).toEqual({
       path: '/poll',
       popups: ['Add a game'],
+      opened: ['card-deck/golf', 'Start', 'Rules', 'Calculator', 'Add a game'],
       width: 402,
       parts: [{ name: 'toolbar', x: 0, y: 1, w: 2, h: 3 }],
     });
@@ -49,7 +58,7 @@ describe('shotFacts', () => {
       ),
     );
     expect([...facts.keys()]).toEqual(['a.png']);
-    expect(facts.get('a.png')).toEqual({ path: undefined, popups: [], width: undefined, parts: [] });
+    expect(facts.get('a.png')).toEqual({ path: undefined, popups: [], opened: [], width: undefined, parts: [] });
   });
 
   it('holds names to one line of sixty, paths to two hundred, and parts to eighty', () => {
@@ -77,7 +86,7 @@ describe('shotFacts', () => {
     const huge = '{"pngs":["b.png"],"width":1e999,"parts":[{"name":"n","x":1e999,"y":1,"w":1,"h":1}]}';
     const facts = shotFacts(tree({ parts: [...bad, good], pngs: ['a.png'] }, huge, { parts: 'abc', pngs: ['c.png'] }));
     expect(facts.get('a.png')?.parts).toEqual([good]);
-    expect(facts.get('b.png')).toEqual({ path: undefined, popups: [], width: undefined, parts: [] });
+    expect(facts.get('b.png')).toEqual({ path: undefined, popups: [], opened: [], width: undefined, parts: [] });
     expect(facts.get('c.png')?.parts).toEqual([]);
   });
 
