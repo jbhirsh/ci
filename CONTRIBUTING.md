@@ -47,7 +47,7 @@ The checks CI runs: `npm run lint`, `npm run typecheck`, `npm run format:check`,
 ## Required checks
 
 - `Check`: this repo's commit messages, lint, formatting, types, tests at 80% lines per file,
-  pins and actionlint.
+  pins, writing (`prose/`) and actionlint.
 - `Against fog-and-frontier`, `Against sift` and `Against BoardGames`: each tool's self-test
   against that app's `main`, with its dependencies installed.
 - `Description Check`: a PR's description held to the shared shape, as in the apps. Once a push
@@ -83,7 +83,8 @@ applies to every repo's next session:
   `sync/claude/settings.json`, starts it. It finds the clone through the link above, so a
   session without the link isn't held.
   - It blocks a PR create or a description edit while the description isn't in the shared
-    shape.
+    shape. It also blocks one that breaks the writing limits (`prose/rules.ts`). An issue or a
+    Plan comment is held to those limits too (`claude-rules/flow-hook.ts`).
   - On a `git push` of the branch it runs `pr-template/preflight.ts`. That checks, within a
     minute:
     - commit messages (`commits/check.ts`'s rules);

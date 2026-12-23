@@ -209,6 +209,25 @@ describe('verdict', () => {
     expect(verdict("gh api -X PATCH repos/o/r/pulls/7 -f body='Only this'", deps())).toContain('add the heading');
   });
 
+  it('holds a description for the hard-to-read text it adds, once its shape passes', () => {
+    const long = `${Array.from({ length: 21 }, () => 'word').join(' ')}.`;
+    const worse = GOOD.replace('x. Closes', `x.\n\n${long}\n\nCloses`);
+    const why = verdict(`gh api repos/o/r/pulls -f head=feature -f body='${worse}'`, deps());
+    expect(why).toMatch(/^PR description: some of its text is hard to read, so it is held:\n {2}- Writing: "word /);
+    expect(why).toMatch(
+      /21 words, over 20.*\nFix it in a command of its own first, then send it again\. CI does not check this\.$/s,
+    );
+    const edit = `gh api -X PATCH repos/o/r/pulls/7 -f body='${worse}'`;
+    expect(verdict(edit, deps({ head: HEAD }))).toContain('21 words, over 20');
+    expect(verdict(edit, deps({ head: HEAD, body: `An older one.\n\n${long}` }))).toBeNull();
+  });
+
+  it('judges a description by the file as the same command writes it', () => {
+    const send = `cat > body.md <<'EOF'\n${GOOD}\nEOF\ngh api repos/o/r/pulls -f head=feature -F body=@body.md`;
+    expect(verdict(send, deps({ files: { 'body.md': BAD } }))).toBeNull();
+    expect(verdict(send.replace(GOOD, BAD), deps({ files: { 'body.md': GOOD } }))).toContain('add the heading');
+  });
+
   it('never lets a session tick New exceptions approved or No GIF needed either', () => {
     const create = (body: string) => `gh api repos/o/r/pulls -f head=feature -f body='${body}'`;
     for (const line of ['- [x] **You:** New exceptions approved', '- [x] **You:** No GIF needed: colour only']) {

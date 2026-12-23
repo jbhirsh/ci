@@ -3,9 +3,11 @@
  *
  * `PreToolUse` on Bash (no flag): refuses, with the step and the fix in the message,
  *   - an auto-merge call (step 13 · Ready: the owner merges);
- *   - a new issue whose body is missing a Goal or Problem, or checkbox criteria (step 1 · Ticket;
+ *   - a new issue whose body doesn't open with a Goal or Problem, or has no checkbox criteria (step 1 · Ticket;
  *     a free-form issue says `<!-- no-template: why -->` in its body);
  *   - a new Plan comment that breaks the template or has no review row (steps 4 and 7);
+ *   - an issue or a Plan comment, new or edited, whose writing breaks a limit in `prose/rules.ts`
+ *     (an edit is judged only on what it adds or changes);
  *   - a PR that closes a Goal issue with no Plan comment (step 7), unless its title starts "Fix"
  *     or "Chore".
  * `Stop` (`--stop`, skipped when the Stop hook already continued the turn, `stop_hook_active`): while a thread's feature is approved and no PR mentions it, blocks the end of a
@@ -18,9 +20,10 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { bodyOf, parseGh, split, words } from '../pr-template/hook.ts';
+import { bodyOf, FIX_FIRST, parseGh, readAfter, split, words } from '../pr-template/hook.ts';
 import { ghApi } from '../lib/comment.ts';
 import { isMain } from '../lib/entry.ts';
+import { proseProblems } from '../prose/check.ts';
 import { flowDir, isApproved } from './flow.ts';
 import { issueProblems, planProblems } from './shape.ts';
 
@@ -30,11 +33,15 @@ export type Deps = {
   issue: (repo: string, n: number) => string | null;
   /** an issue's comment bodies, or null when they can't be read */
   comments: (repo: string, n: number) => string[] | null;
+  /** the text an edit would replace: an issue's or a comment's; null for a PR's, or when it can't be read */
+  live: (route: string) => string | null;
 };
 
 function refuse(what: string, items: string[]): string {
-  return `${what}, so it is held:\n${items.map((i) => `  - ${i}`).join('\n')}\nFix it and send it again.`;
+  return `${what}, so it is held:\n${items.map((i) => `  - ${i}`).join('\n')}\n${FIX_FIRST}`;
 }
+
+const PLAN = '# Plan (current)';
 
 const isAutoMerge = (one: string) => {
   const [gh, group, verb, ...rest] = words(one).map((x) => x.text);
@@ -43,25 +50,42 @@ const isAutoMerge = (one: string) => {
   return group === 'api' && (one.includes('/ccr/auto_merge') || one.includes('enablePullRequestAutoMerge'));
 };
 
+/** Why an edit of an issue or a Plan comment is held, or null. A PR's description is `pr-template/hook.ts`'s. */
+function editVerdict(route: string, body: string, deps: Deps): string | null {
+  const at = /^repos\/[^/]+\/[^/]+\/issues\/(comments\/)?\d+$/.exec(route);
+  if (at === null || (at[1] !== undefined && !body.startsWith(PLAN))) return null;
+  const live = deps.live(route);
+  if (live === null) return null;
+  const found = proseProblems(body, live);
+  return found.length ? refuse('This edit adds text that is hard to read', found) : null;
+}
+
 export function bashVerdict(command: string, deps: Deps): string | null {
-  const { commands, heredoc } = split(command);
+  const line = split(command);
+  const { commands, heredoc } = line;
+  const read = readAfter(line, deps.read);
   for (const one of commands) {
     if (isAutoMerge(one)) {
       return 'Step 13 · Ready: a thread never turns on auto-merge. The owner merges. Leave the PR ready and say so.';
     }
     const call = parseGh(one);
-    if (call === null || call.verb !== 'POST') continue;
-    const body = bodyOf(call, heredoc, deps.read);
+    if (call === null || !/^(?:POST|PATCH)$/.test(call.verb)) continue;
+    const body = bodyOf(call, heredoc, read);
+    if (call.verb === 'PATCH') {
+      const held = body === null ? null : editVerdict(call.route, body, deps);
+      if (held !== null) return held;
+      continue;
+    }
     const [root, owner, name, kind, ...rest] = call.route.split('/');
     if (body === null || root !== 'repos') continue;
     const repo = `${owner}/${name}`;
     if (kind === 'issues' && rest.length === 0) {
-      if (body.includes('<!-- no-template:')) continue;
-      const found = issueProblems(body);
-      if (found.length) return refuse('This new issue breaks the ticket shape', found);
+      const shape = body.includes('<!-- no-template:') ? [] : issueProblems(body);
+      const found = [...shape, ...proseProblems(body)];
+      if (found.length) return refuse('This new issue is not ready', found);
     } else if (kind === 'issues' && rest.length === 2 && rest[1] === 'comments') {
-      if (!body.startsWith('# Plan (current)')) continue;
-      const found = planProblems(body);
+      if (!body.startsWith(PLAN)) continue;
+      const found = [...planProblems(body), ...proseProblems(body)];
       if (found.length) return refuse('This Plan comment is not ready', found);
     } else if (kind === 'pulls' && rest.length === 0) {
       const closes = /\b(?:Closes|Fixes|Resolves) #(\d+)/i.exec(body);
@@ -71,7 +95,7 @@ export function bashVerdict(command: string, deps: Deps): string | null {
       const comments = deps.comments(repo, n);
       if (issue === null || comments === null) continue;
       if (!issue.split('\n').some((l) => l.trimEnd() === '## Goal')) continue;
-      if (!comments.some((c) => c.startsWith('# Plan (current)'))) {
+      if (!comments.some((c) => c.startsWith(PLAN))) {
         return refuse(`This PR closes Goal issue #${n}, which has no Plan comment`, [
           'Step 7 · Plan comment: post the approved plan on the issue first, or use "Part of" for a bug fix or chore.',
         ]);
@@ -133,6 +157,14 @@ export const realDeps: Deps = {
   comments: (repo, n) => {
     try {
       return (gh(`repos/${repo}/issues/${n}/comments?per_page=100`) as { body: string }[]).map((c) => c.body);
+    } catch {
+      return null;
+    }
+  },
+  live: (route) => {
+    try {
+      const now = gh(route) as { body: string | null; pull_request?: unknown };
+      return now.pull_request === undefined ? (now.body ?? '') : null;
     } catch {
       return null;
     }

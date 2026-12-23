@@ -5,7 +5,7 @@ Write every section of this description as bullets and sub-bullets, not
 paragraphs: numbered steps where order matters, checkboxes for what the owner
 does, a table where it compares things, a hyperlink for every issue, PR,
 comment and source file it mentions, and a fenced code block (with a language)
-for any command, message or snippet. A paragraph is two sentences at most.
+for any command, message or snippet. A sentence has 20 words at most.
 
 The goal as a few short bullets: what this gives whom.
 
