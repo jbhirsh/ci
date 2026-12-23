@@ -1,0 +1,64 @@
+name: Re-run unstarted jobs
+
+# Runs a run's jobs again, up to three times, when GitHub never started them: it found no
+# runner (macOS capacity, mostly) and cancelled them, which holds a merge
+# though nothing failed. jbhirsh/ci's rerun-unstarted action does it
+# (rerun-unstarted/rerun.ts says when: never a job that ran, or that someone
+# or a newer push cancelled). A run can't re-run its own jobs while it runs,
+# so this waits for it to finish (workflow_run). A workflow that isn't in the
+# list below is left as it is, and so is a run with a job that waits for the
+# others and fails when one didn't run (BoardGames' "Join the screenshots"),
+# as that job did run.
+#
+# It needs the CI app (the CI_APP_CLIENT_ID variable or CI_APP_ID secret, and
+# CI_APP_PRIVATE_KEY), with Actions read and write.
+#
+# jbhirsh/ci runs it for its own runs too, and it is the canonical copy every
+# app holds (sync/manifest.json); change it here, never in an app.
+on:
+  workflow_run:
+    workflows:
+      - CI
+      - E2E
+      - Visual shots
+      - Visual regression
+      - Code Security
+      - Claude Review
+      - Mutation
+      - Mutation Testing
+      - Rules Assistant Eval
+      - PR
+      - Deployment Smoke Test
+      - Smoke gate
+      - Smoke gate for skipped builds
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  rerun:
+    name: rerun
+    # Only this repository's own attempts 1 to 3 that didn't pass (RERUNS), never a run
+    # a fork's pull request started under the same name.
+    if: >-
+      github.event.workflow_run.run_attempt <= 3 &&
+      contains(fromJSON('["failure", "cancelled"]'), github.event.workflow_run.conclusion) &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      checks: read
+    steps:
+      - uses: actions/create-github-app-token@v3
+        id: app
+        with:
+          client-id: ${{ vars.CI_APP_CLIENT_ID }}
+          app-id: ${{ vars.CI_APP_CLIENT_ID == '' && secrets.CI_APP_ID || '' }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          permission-actions: write
+
+      - uses: jbhirsh/ci/rerun-unstarted@main
+        with:
+          token: ${{ github.token }}
+          app-token: ${{ steps.app.outputs.token }}
