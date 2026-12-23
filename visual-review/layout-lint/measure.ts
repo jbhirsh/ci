@@ -607,6 +607,8 @@ export const MEASURE = String.raw`(() => {
         if (pseudoWords) it.pseudoWords = true;
         if (pics.length && !seesWords && !pseudoWords && (filled || edged || cs.backgroundImage !== 'none') && pics.every((p) => { const b = p.getBoundingClientRect(); return b.width <= 40 && b.height <= 40; })) it.iconOnly = true;
       }
+      // a box for several lines is taller than a one-line field by what it is for
+      if ((kind === 'control' || kind === 'box') && (tag === 'textarea' || el.querySelector('textarea'))) it.multiline = true;
       if ((kind === 'control' || kind === 'box') && (el.matches('input,select,textarea,[role=textbox],[role=combobox],[role=spinbutton],[role=searchbox]') || el.querySelector('input,select,textarea'))) it.field = true;
       // what sets a field or a switch apart from what is round it (WCAG 1.4.11): its border or its fill, whichever stands out more, against the plain colour behind it
       // a switch, checkbox or radio that shows words or a picture is known by them (a segmented option, an icon button), so only a field or a bare mark needs its edge
@@ -665,6 +667,8 @@ export const MEASURE = String.raw`(() => {
           // the field clips the lines it has no room for, so they reach nothing below it
           th = Math.min(lh * lines.length, er.bottom - (parseFloat(cs.borderBottomWidth) || 0) - top);
         }
+        // one line too long for its field is cut at the field's edge
+        tw = Math.min(tw, wide);
         // the words sit where the field aligns them, which in a centred one is not its left edge
         const spare = Math.max(0, wide - tw);
         const px = left + (cs.textAlign === 'center' ? spare / 2 : /^(right|end)$/.test(cs.textAlign) ? spare : 0);
@@ -693,19 +697,29 @@ export const MEASURE = String.raw`(() => {
     for (let p = el.parentElement; p; p = p.parentElement) if (ids.has(p) && byId.has(ids.get(p))) { it.nested = ids.get(p); break; }
   }
   // a piece of the page lying under a bar stuck to the screen (the tab bar, a header) only because of where the page is
-  // scrolled: scrolling gets it out, so the bar is not drawn over it. One no scroll gets out is hidden for good
-  const bars = [...document.querySelectorAll('body *')].filter((e) => { const c = getComputedStyle(e); if (c.position !== 'fixed' && c.position !== 'sticky') return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && c.visibility !== 'hidden'; });
+  // scrolled: a scroll the reader can make gets it out, so the bar is not drawn over it. One no scroll gets out is hidden for good
+  const pinnedEls = [...ids].filter(([, id]) => byId.get(id)?.pinned).map(([el]) => el);
   const meets = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0;
-  const underOne = (el) => bars.some((b) => !b.contains(el) && !el.contains(b) && meets(el.getBoundingClientRect(), b.getBoundingClientRect()));
+  const underOne = (el) => pinnedEls.some((b) => !b.contains(el) && !el.contains(b) && meets(el.getBoundingClientRect(), b.getBoundingClientRect()));
+  // scrollIntoView moves boxes that hide their overflow too, which no reader can scroll
+  const fixedScroll = (el) => {
+    const held = [];
+    const hides = (e) => { const c = getComputedStyle(e); return c.overflowY === 'hidden' || c.overflowY === 'clip'; };
+    for (let p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) if (hides(p)) { const top = p.scrollTop; held.push(() => p.scrollTop !== top); }
+    if (hides(document.documentElement) || hides(document.body)) { const y = win.scrollY; held.push(() => win.scrollY !== y); }
+    return () => held.some((moved) => moved());
+  };
   for (const [el, id] of ids) {
     const it = byId.get(id);
     if (!it || it.pinned || !underOne(el)) continue;
     const back = scrollBack(el);
+    const moved = fixedScroll(el);
     for (const block of ['center', 'start', 'end']) {
       el.scrollIntoView({ block, inline: 'nearest' });
-      if (!underOne(el)) { it.underBar = true; break; }
+      const clear = !moved() && !underOne(el);
+      back();
+      if (clear) { it.underBar = true; break; }
     }
-    back();
   }
   // a field's placeholder moves with its field
   for (const it of items) if (it.nested && byId.get(it.nested)?.underBar) it.underBar = true;

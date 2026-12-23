@@ -654,7 +654,8 @@ export function sameSize(screen: Screen): Finding[] {
       // words that wrap onto more lines make their control taller: only those with as many lines are held to one height
       const byLines = new Map<number, Item[]>();
       for (const i of wide) {
-        const n = dim === 'h' ? (i.lines ?? 1) : 1;
+        // and a box for several lines of typing is held only to the others like it
+        const n = dim === 'h' ? (i.multiline ? 0 : (i.lines ?? 1)) : 1;
         byLines.set(n, [...(byLines.get(n) ?? []), i]);
       }
       for (const g of byLines.values()) sameSizeOf(g, dim, out);
