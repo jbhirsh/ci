@@ -126,6 +126,16 @@ const CURRENT_SUMMARY_PLAIN = new RegExp(`${SUMMARY_ROW}${htmlLeadPlain(HTML_ANY
 /** The same row in the table's old shape: its Rev cell (no link in it) says `(current)`; the next cell is its head. As it always was: whatever the Head cell holds, `currentHead` compares it with the head. */
 const CURRENT_ROW_OLD = /^\|[^|\n[]*\(current\)[^|\n[]*\|([^|\n]*)\|/m;
 
+/** A revision's table under a tool's summary, one pattern for each lead: the link's back-reference counts groups from its own start. */
+const DETAILS_BOLD = new RegExp(
+  String.raw`<details\b[^>]*>\s*<summary>\s*${htmlLeadBold(HTML_ANY)}[^\n]*?</summary>[\s\S]*?</details>`,
+  'gi',
+);
+const DETAILS_PLAIN = new RegExp(
+  String.raw`<details\b[^>]*>\s*<summary>\s*${htmlLeadPlain(HTML_ANY)}[^\n]*?</summary>[\s\S]*?</details>`,
+  'gi',
+);
+
 /**
  * The description with what the TOOL writes under a revision's summary taken out: a closed
  * `<details>` whose `<summary>` opens with a head link of the tool's form, up to its `</details>`.
@@ -138,12 +148,11 @@ const CURRENT_ROW_OLD = /^\|[^|\n[]*\(current\)[^|\n[]*\|([^|\n]*)\|/m;
  */
 function withoutTables(text: string): { text: string; back: (at: number) => number } {
   const passes: { at: number; length: number }[][] = [];
-  // One pattern for each lead: the link's back-reference counts groups from its own start.
-  const left = [htmlLeadBold(HTML_ANY), htmlLeadPlain(HTML_ANY)].reduce((t, lead) => {
+  const left = [DETAILS_BOLD, DETAILS_PLAIN].reduce((t, pattern) => {
     const cuts: { at: number; length: number }[] = [];
     let gone = 0;
     const next = t.replace(
-      new RegExp(String.raw`<details\b[^>]*>\s*<summary>\s*${lead}[^\n]*?</summary>[\s\S]*?</details>`, 'gi'),
+      pattern,
       // Keep up to the summary's end: no capture group of its own, which would shift the link's back-reference.
       (m, ...rest) => {
         const keep = m.indexOf('</summary>') + '</summary>'.length;
@@ -369,6 +378,11 @@ const SAMPLE_ROW = /<td>\s*<b>\s*<\/b>\s*<\/td>|^\|[^|\n]*\|\s*\*\*this PR\*\*\s
 const BOX = /\[[ xX]\]\s*No visible UI change/i;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 
+/** Whether `line` closes the fence `opener` opened: the same character, at least as long, nothing after. */
+function closesFence(line: string, opener: string): boolean {
+  return /^ {0,3}(`{3,}|~{3,}) *$/.exec(line)?.[1].startsWith(opener) === true;
+}
+
 /** The revisions marker pair: each marker is the whole of its line (spaces aside), a line ending allowed. */
 const REVISIONS_END = '<!-- /pr-changes:revisions -->';
 const REVISIONS_START_LINE = /^([ \t]*)<!-- pr-changes:revisions -->[ \t]*\r?$/gm;
@@ -443,9 +457,8 @@ function withoutFences(body: string | null | undefined) {
       kept.push(lines[i]);
       continue;
     }
-    const closing = new RegExp(`^ {0,3}\\${fence[1][0]}{${fence[1].length},} *$`);
     i++;
-    while (i < lines.length && !closing.test(lines[i])) i++;
+    while (i < lines.length && !closesFence(lines[i], fence[1])) i++;
   }
   return kept.join('\n');
 }
@@ -483,10 +496,8 @@ export function renderedLines(
     const line = lines[i];
     const fence = FENCE.exec(line);
     if (fence) {
-      const [mark] = fence[1];
-      const closing = new RegExp(`^ {0,3}\\${mark}{${fence[1].length},} *$`);
       i++;
-      while (i < lines.length && !closing.test(lines[i])) i++;
+      while (i < lines.length && !closesFence(lines[i], fence[1])) i++;
       kept.push('');
       continue;
     }
