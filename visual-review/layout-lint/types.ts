@@ -169,6 +169,8 @@ export type Item = {
   labelBox?: Box;
   /** inside a list that scrolls up and down, with part of its box scrolled out of the list's view (under a bar, or past an edge): its ink in the picture is only the part that shows */
   cutByScroll?: boolean;
+  /** Under a bar stuck to the screen only where the page is scrolled now: scrolling gets it out. */
+  underBar?: boolean;
   ok?: Ok[];
 };
 
