@@ -353,7 +353,12 @@ export const MEASURE = String.raw`(() => {
     // what is inside a piece that is hidden is hidden with it: one finding for the piece, not one for each part
     for (let q = el.parentElement; q; q = q.parentElement) if (buriedEls.has(q)) return;
     // wholly before the page's origin (a skip link parked at left:-9999px) can't be seen, so nothing is judged of it
-    if (r.right <= 0 || r.bottom <= 0) return;
+    if (r.right + sx <= 0 || r.bottom + sy <= 0) return;
+    // scrolled past: not on the screen, so not judged, though what it holds may be (a body as tall as the screen
+    // ends above it on a page scrolled further than that, with all its content below)
+    const scrolledPast = r.right <= 0 || r.bottom <= 0;
+    // and a box up there that clips what it holds (a list, a frame) takes all of it along
+    if (scrolledPast && cs.overflow !== 'visible') return;
     // a drawer or a toast parked beyond the side edge by a transform (translateX(100%)) is out of the way on purpose
     if ((r.left >= win.innerWidth || r.top >= win.innerHeight) && (() => { for (let p = el; p; p = p.parentElement) if (getComputedStyle(p).transform !== 'none') return true; return false; })()) return;
     const tag = el.tagName.toLowerCase();
@@ -373,6 +378,7 @@ export const MEASURE = String.raw`(() => {
     // a decoration (a painted box hidden from assistive tech that lets taps through, like confetti and its ring) is no piece of
     // the layout: it may lie under anything, and is no size the boxes like it must match
     if (kind === 'box' && cs.pointerEvents === 'none' && el.closest('[aria-hidden="true"]')) kind = null;
+    if (scrolledPast) kind = null;
     if (kind && !belowFold) { floatHits = 0; buriedBy = covered(el); if (floatHits >= 3) kind = null; }
     // under a bar while content scrolls (a list's foot beneath a sticky footer, a page under its tab bar) is what scrolling is:
     // left out, not reported. A piece that is itself fixed does not scroll, and a cover that scrolls with it is a real overlap.
@@ -612,12 +618,15 @@ export const MEASURE = String.raw`(() => {
       if ((kind === 'control' || kind === 'box') && (el.matches('input,select,textarea,[role=textbox],[role=combobox],[role=spinbutton],[role=searchbox]') || el.querySelector('input,select,textarea'))) it.field = true;
       // what sets a field or a switch apart from what is round it (WCAG 1.4.11): its border or its fill, whichever stands out more, against the plain colour behind it
       // a switch, checkbox or radio that shows words or a picture is known by them (a segmented option, an icon button), so only a field or a bare mark needs its edge
+      // a card that is one label round a checkbox or radio is known by the mark and its words
+      const choiceCard = el.matches('label') && !!el.innerText.trim() && [...el.querySelectorAll('input,select,textarea')].every((i) => i.type === 'checkbox' || i.type === 'radio') && [...el.querySelectorAll('input')].some((i) => i.getBoundingClientRect().width > 1 && getComputedStyle(i).visibility !== 'hidden' && +getComputedStyle(i).opacity > 0);
       if ((it.field || (el.matches('[role=switch],[role=checkbox],[role=radio],[role=slider],input:not([type=hidden])') && !(el.innerText || '').trim() && !el.querySelector('svg,img'))) && !el.closest(':disabled, [aria-disabled="true"]')) {
         const around = behind(el.parentElement);
         if (around) {
           const edge = (cssc, what) => { const c = rgbaOf(col(cssc)); if (!c || c[3] <= 0) return null; const k = over(c, around); return { fg: hexOf(k), bg: hexOf(around), ratio: ratioOf(lum(k), lum(around)), what }; };
           const found = [['Top', 'Right', 'Bottom', 'Left'].every((s) => parseFloat(cs['border' + s + 'Width']) > 0 && cs['border' + s + 'Style'] !== 'none') ? edge(cs.borderTopColor, 'border') : null, edge(cs.backgroundColor, 'fill')].filter(Boolean);
-          if (found.length) it.edge = found.reduce((a, q) => (q.ratio > a.ratio ? q : a));
+          // a choice card's faint fill only groups its words; a border drawn round it is still an outline
+          if (found.length && !(choiceCard && found.every((q) => q.what === 'fill'))) it.edge = found.reduce((a, q) => (q.ratio > a.ratio ? q : a));
         }
       }
       if (/^inline$/.test(cs.display)) it.inline = true;
@@ -727,6 +736,8 @@ export const MEASURE = String.raw`(() => {
   for (const [el, id] of ids) {
     if (!containers.has(id) || items.some((i) => i.id === id)) continue;
     const r = el.getBoundingClientRect();
+    // a box scrolled past is not on the screen, whatever it holds
+    if (r.right <= 0 || r.bottom <= 0) continue;
     const isRoot = !!win.__lintScope && el === document.querySelector(win.__lintScope);
     const cs = getComputedStyle(el), bw = parseFloat(cs.borderTopWidth) || 0;
     // the component itself is compared with the mock's: its fill, border and corners
