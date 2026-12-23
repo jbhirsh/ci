@@ -18,8 +18,9 @@ adapter.test(
   'generated shots of everything the app offers',
   { annotation: { type: 'generated' } },
   async ({ page, baseURL }, info) => {
-    // A limit, never the success path: a crawl of a large app takes minutes.
-    adapter.test.setTimeout(30 * 60_000);
+    // A limit that only ends a hang, never the success path: a large app's crawl and shots take 17 to 25
+    // minutes on a CI runner. It stays inside the 45 minutes BoardGames' job allows.
+    adapter.test.setTimeout(40 * 60_000);
     await generate(
       page,
       new URL(baseURL ?? 'http://localhost').origin,

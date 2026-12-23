@@ -84,6 +84,28 @@ export interface Adapter<P extends Page> {
   saved?: Readonly<Record<string, string>>;
 }
 
+/** The one call of a Playwright page `registerOnce` wraps. */
+export interface Scripted {
+  addInitScript(script: unknown, arg?: unknown): Promise<unknown>;
+}
+
+/**
+ * Registers each distinct init script on the page once. The app's `prepare` runs before every load, on the
+ * one page the whole run uses, and a page keeps every script it was given: each load then ran all of them
+ * again, and each call sent them all to the browser again, so a long crawl got slower with every load it
+ * made. A script is the same one when its source and argument are, so it runs where it was first added:
+ * a `prepare` that goes back to an earlier argument does not move that script to the end again.
+ */
+export function registerOnce(page: Scripted): void {
+  const add = page.addInitScript.bind(page);
+  const added = new Map<string, Promise<unknown>>();
+  page.addInitScript = (script, arg) => {
+    const key = JSON.stringify([typeof script === 'function' ? String(script) : script, arg]);
+    if (!added.has(key)) added.set(key, add(script, arg));
+    return added.get(key)!;
+  };
+}
+
 /**
  * Crawls, then shoots every offered key in every theme.
  *
@@ -102,6 +124,7 @@ export async function generate<P extends Page & { url(): string }>(
   suffix: string,
   base = '.',
 ): Promise<{ offered: Offered[]; failed: Record<string, string> }> {
+  registerOnce(page as unknown as Scripted);
   const answered = recordAnswers(page as unknown as Parameters<typeof recordAnswers>[0]);
   const found = await crawl(page, origin, {
     prepare: (p) => adapter.prepare(p as P, adapter.themes[0]),
