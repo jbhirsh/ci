@@ -89,6 +89,42 @@ describe('centred: when the box is covered, cut, or off by the limit', () => {
   });
 });
 
+describe('centred: a faint disc behind an icon', () => {
+  const button = item('row', { box: { x: 44, y: 44, w: 320, h: 44 } });
+  // the words' ink starts at the check, 4px inside its disc: the fill is too faint to count as ink
+  const words = item('words', {
+    kind: 'text',
+    container: 'row',
+    centres: { x: true, y: true },
+    box: { x: 174, y: 58, w: 60, h: 16 },
+    ink: { x: 179, y: 61, w: 55, h: 10 },
+  });
+  const disc = item('disc', { kind: 'box', container: 'row', box: { x: 174, y: 58, w: 16, h: 16 } });
+  const check = item('check', { kind: 'icon', container: 'disc', box: { x: 177, y: 61, w: 10, h: 10 } });
+  it('counts the whole disc with the words beside it', () => {
+    expect(centred(screen([button, words, disc, check]))).toEqual([]);
+  });
+  it('does not count a disc apart from the words, such as one pinned to the far end', () => {
+    const far = { ...disc, box: { x: 340, y: 58, w: 16, h: 16 } };
+    const centredWords = { ...words, ink: { x: 176.5, y: 61, w: 55, h: 10 } };
+    expect(centred(screen([button, centredWords, far, check]))).toEqual([]);
+  });
+  it('does not let a tall disc hide words that sit low', () => {
+    const tall = { ...disc, box: { x: 174, y: 46, w: 16, h: 40 } };
+    const low = { ...words, box: { x: 174, y: 46, w: 60, h: 40 }, ink: { x: 179, y: 66, w: 55, h: 10 } };
+    expect(centred(screen([button, low, tall, check]))[0].title).toContain('too low');
+  });
+  it('does not count a painted chip as its own disc', () => {
+    const chip = item('chip', { container: 'chip', centres: { x: true, y: true }, box: button.box });
+    const own = { ...chip, ink: { x: 250, y: 61, w: 55, h: 10 } };
+    const icon = { ...check, container: 'chip' };
+    expect(centred(screen([own, icon]))[0].title).toContain('too far right');
+  });
+  it('does not count a painted box that holds no icon', () => {
+    expect(centred(screen([button, words, disc]))[0].title).toContain('too far right');
+  });
+});
+
 describe('touchesFeature below the frame', () => {
   const f = (y: number, h: number) => ({ name: 'f', box: { x: 0, y, w: 300, h } });
   const tile = (y: number) => item('t', { box: { x: 0, y, w: 100, h: 20 } });

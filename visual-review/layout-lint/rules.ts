@@ -323,7 +323,15 @@ export function centred(screen: Screen): Finding[] {
       (o) =>
         o.kind === 'icon' && o.ink && (o.container === it.container || o.container === it.id) && within(o.box, it.box),
     );
-    const ink = [...icons, ...row].reduce((u, o) => union(u, o.ink as Box), it.ink);
+    let ink = [...icons, ...row].reduce((u, o) => union(u, o.ink as Box), it.ink);
+    // a painted disc behind an icon within the words is seen with them, however faint its fill (too faint for the ink to find): their width runs to its edges
+    for (const disc of screen.items) {
+      if (disc.kind !== 'box' || disc.id === it.id || disc.container !== it.container || !within(disc.box, it.box))
+        continue;
+      if (!screen.items.some((i) => i.kind === 'icon' && i.container === disc.id)) continue;
+      const x = Math.min(ink.x, disc.box.x);
+      ink = { ...ink, x, w: Math.max(ink.x + ink.w, disc.box.x + disc.box.w) - x };
+    }
     // an item the screen's edge cuts has only part of its ink in the picture: nothing to measure
     if (
       it.box.y < -0.5 ||
