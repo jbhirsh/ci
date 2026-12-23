@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { describeBroken, generate, keepingMotion, recordAnswers, registerOnce } from './generate.ts';
+import { describeBroken, generate, keepingMotion, recordAnswers, registerOnce, inSlice, sliceOf } from './generate.ts';
 import type { Response } from './generate.ts';
 
 /** A page that hands its responses to whoever listens. */
@@ -149,6 +149,42 @@ describe('generate', () => {
     expect(prepared).toBeGreaterThan(1);
     expect(registered).toBe(1);
   });
+
+  it('shoots only its slice of the keys, and lists all the crawl offered', async () => {
+    const shoot = async (slice?: { index: number; of: number }) => {
+      const base = mkdtempSync(path.join(tmpdir(), 'generate-'));
+      const shot: string[] = [];
+      let moved = 0;
+      const page = {
+        mouse: { move: async (x: number, y: number) => void (x === 0 && y === 0 && moved++) },
+        addInitScript: async () => undefined,
+        on: () => undefined,
+        url: () => 'http://localhost/',
+        goto: async () => ({ headers: () => ({ 'content-type': 'text/html' }) }),
+        evaluate: async () => [],
+        waitForFunction: async () => undefined,
+        locator: (): never => {
+          throw new Error('nothing on the page to click');
+        },
+      };
+      const adapter = {
+        themes: ['dark'],
+        prepare: async () => undefined,
+        ready: async () => undefined,
+        shoot: async (_: unknown, name: string) => void shot.push(name),
+      };
+      const { offered } = await generate(page, 'http://localhost', adapter, 0, '', base, [], slice);
+      return { offered: offered.length, shot, moved };
+    };
+    const whole = await shoot();
+    expect(whole.shot.length).toBe(whole.offered);
+    // The pointer goes to the corner before each shot of a slice, and is left alone in a whole run.
+    expect(whole.moved).toBe(0);
+    const halves = [await shoot({ index: 1, of: 2 }), await shoot({ index: 2, of: 2 })];
+    expect(halves.map((h) => h.offered)).toEqual([whole.offered, whole.offered]);
+    expect(halves.map((h) => h.moved)).toEqual(halves.map((h) => h.shot.length));
+    expect(halves.flatMap((h) => h.shot).sort()).toEqual([...whole.shot].sort());
+  });
 });
 
 describe('the checks of a generated shot', () => {
@@ -184,5 +220,32 @@ describe('keepingMotion', () => {
     const { page, set } = moving(false);
     await expect(keepingMotion(page, () => Promise.reject(new Error('gone')))).rejects.toThrow('gone');
     expect(set).toEqual(['no-preference']);
+  });
+});
+
+describe('sliceOf', () => {
+  it('reads a part of the run, and takes nothing as the whole run', () => {
+    expect(sliceOf('2/3')).toEqual({ index: 2, of: 3 });
+    expect(sliceOf('1/1')).toEqual({ index: 1, of: 1 });
+    expect(sliceOf(undefined)).toBeUndefined();
+    expect(sliceOf('')).toBeUndefined();
+  });
+
+  it.each(['3/2', '0/2', '1/0', '2', '1/10', '11/11', 'x1/2', '1/2x', ' 1/2'])('refuses %j', (text) => {
+    expect(() => sliceOf(text)).toThrow(`VISUAL_CRAWL_SLICE is '${text}': give it as 1/2, 2/2 and so on`);
+  });
+});
+
+describe('inSlice', () => {
+  const keys = Array.from({ length: 200 }, (_, n) => `/page/${n}`);
+
+  it('gives every key to exactly one part, and each part a share', () => {
+    const parts = [1, 2, 3].map((index) => keys.filter((k) => inSlice(k, { index, of: 3 })));
+    expect(parts.flat().sort()).toEqual([...keys].sort());
+    for (const part of parts) expect(part.length).toBeGreaterThan(40);
+  });
+
+  it('keeps every key without a slice', () => {
+    expect(keys.every((k) => inSlice(k, undefined))).toBe(true);
   });
 });

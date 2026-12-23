@@ -194,6 +194,9 @@ It applies to BoardGames and fog-and-frontier through the sync, with no setting.
 - **What is shot** is written by the visual run itself (`record.ts`, one fixture in the app's
   `test`) to `visual-shots/coverage/`, and is data only: a shot counts when its picture exists, and
   pictures are hashed from the picture.
+- **A crawl that takes too long** can be shared between machines: a workflow job sets
+  `VISUAL_CRAWL_SLICE` to `1/2` (and another to `2/2`) for one visual project. Each crawls the whole
+  app and shoots its share of the keys; `visual-shots/join` puts them together.
 - **Generated shots.** `coverage.spec.ts` takes a shot of every key the crawl finds, in each theme
   and visual project, through the app's own `adapter.ts` (`generate.ts` says what it holds). So a
   new page or sheet is shot with nothing written; only states the crawl cannot reach (error, empty,

@@ -16,7 +16,7 @@ import { axeViolations, describeViolations } from '../axe-check.ts';
 import { describeProblems as describeKeys, keyboardProblems } from '../keys-check.ts';
 import { describeProblems as describeMotion, motionProblems } from '../motion-check.ts';
 import { adapter } from './adapter.ts';
-import { describeBroken, generate, keepingMotion } from './generate.ts';
+import { describeBroken, generate, keepingMotion, sliceOf } from './generate.ts';
 import { suffixOf } from './record.ts';
 
 adapter.test(
@@ -39,6 +39,9 @@ adapter.test(
         { everyTheme: true, find: async (p) => describeViolations(await axeViolations(p)) },
         { find: async (p) => describeKeys(await keyboardProblems(p)) },
       ],
+      // Unset, this one run shoots everything; a workflow that shares a project's shots between
+      // machines gives each its part ("1/2").
+      sliceOf(process.env.VISUAL_CRAWL_SLICE),
     );
     if (Object.keys(broken).length > 0) throw new Error(describeBroken(broken));
   },
