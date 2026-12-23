@@ -427,6 +427,14 @@ header says how it works and what it trusts.
   gh api -X PATCH repos/jbhirsh/<repo>/issues/comments/<comment id> -F body=@plan.md
   ```
 
+## Re-running jobs GitHub never started
+
+GitHub sometimes finds no runner for a job (macOS capacity, mostly) and cancels it before it
+starts, which holds a merge though nothing failed. Each app's synced `rerun-unstarted.yml` waits
+for its workflows to finish and runs such jobs again, up to three times (`rerun-unstarted/rerun.ts` says when,
+and when not). It needs the CI app (PR changes, above) with **Actions read and write**: the app
+asks for the re-run, so the workflows that wait on the run see it finish.
+
 ## Claude autofix
 
 Claude autofix runs on the Claude Agent SDK too (`autofix/sdk.ts`), signed in as the review

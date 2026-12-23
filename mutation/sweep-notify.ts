@@ -64,8 +64,8 @@ export function notify(
 }
 
 /** Runs `gh`, throwing with its message when it fails. */
-export function gh(args: string[], input?: string): string {
-  const run = spawnSync('gh', args, { encoding: 'utf8', input });
+export function gh(args: string[], input?: string, env?: NodeJS.ProcessEnv): string {
+  const run = spawnSync('gh', args, { encoding: 'utf8', input, env });
   if (run.status !== 0) throw new Error(`gh ${args.slice(0, 3).join(' ')} failed: ${run.stderr}`);
   return run.stdout;
 }

@@ -495,6 +495,8 @@ step reviews on its own. A single PR, or PRs that don't depend on each other, do
   - one immediate retry, with no pause, when a third party fails for a moment (a 429 or
     503, a service unreachable while a step sets up, a test driver that dies under a
     run), never for our own code or a test's own failure;
+  - up to three re-runs of a job GitHub never started (it found no runner), each once the
+    last has finished (`rerun-unstarted/`): it ran nothing, so a re-run can hide nothing;
   - `setTimeout(…, 0)` in a unit test, a yield to the next turn rather than a wait;
   - a pause in a GIF scenario that holds a frame for whoever watches.
 

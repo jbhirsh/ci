@@ -100,6 +100,11 @@
       "apps": ["BoardGames", "fog-and-frontier", "sift"]
     },
     {
+      "path": ".github/workflows/rerun-unstarted.yml",
+      "source": ".github/workflows/rerun-unstarted.yml",
+      "apps": ["BoardGames", "fog-and-frontier", "sift"]
+    },
+    {
       "path": ".github/workflows/job-reports.yml",
       "source": "sync/callers/job-reports.yml",
       "apps": ["BoardGames", "fog-and-frontier", "sift"]

@@ -5,3 +5,6 @@ paths:
   .github/workflows/pr-changes.yml:
     ignore:
       - 'input "client-id" is not defined in action "actions/create-github-app-token@v3"'
+  .github/workflows/rerun-unstarted.yml:
+    ignore:
+      - 'input "client-id" is not defined in action "actions/create-github-app-token@v3"'
