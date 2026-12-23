@@ -171,6 +171,8 @@ export type Item = {
   cutByScroll?: boolean;
   /** Under a bar stuck to the screen only where the page is scrolled now: scrolling gets it out. */
   underBar?: boolean;
+  /** A box for several lines of typing, or one holding such a box. */
+  multiline?: boolean;
   ok?: Ok[];
 };
 
