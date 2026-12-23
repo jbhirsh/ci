@@ -203,6 +203,10 @@ description: 'error' }`. A pop-up that needs data the device has saved (a name b
   entries a device that has used the app keeps: the crawl probes each page again with them
   (`crawl.ts`, pass 3), and `generate.ts` shoots what only then opens with them in storage. Every
   other crawl and shot has those keys taken out, so first-visit shots stay as they are.
+- **The checks on generated shots** (ci#400). Each shot's page is held to what a handwritten one is:
+  axe in every theme, the keyboard walk and reduced motion once a state. The spec fails after its
+  last shot, naming each broken one, and a failed spec uploads no shots, as a handwritten failure
+  does.
 - **The comparison** (`compare.ts`) fails an offered key with no shot, a handwritten shot with no
   `why` or identical to the generated one, and a not-shot exception that CI could shoot. The
   exceptions file is `visual-coverage.json` in the app: `{ "exceptions": { "<key>": "<reason>" } }`.

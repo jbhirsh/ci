@@ -8,10 +8,15 @@
 // says what each does).
 //
 // It never fails on a shot it could not take: generate.ts records the error,
-// and the check (visual-coverage/cli.ts) decides.
+// and the check (visual-coverage/cli.ts) decides. It does fail on a shot whose
+// page breaks a rule a handwritten one is held to (ci#400): axe in every theme,
+// and the keyboard walk and motion once a state, once all shots are taken.
 
+import { axeViolations, describeViolations } from '../axe-check.ts';
+import { describeProblems as describeKeys, keyboardProblems } from '../keys-check.ts';
+import { describeProblems as describeMotion, motionProblems } from '../motion-check.ts';
 import { adapter } from './adapter.ts';
-import { generate } from './generate.ts';
+import { describeBroken, generate, keepingMotion } from './generate.ts';
 import { suffixOf } from './record.ts';
 
 adapter.test(
@@ -19,14 +24,22 @@ adapter.test(
   { annotation: { type: 'generated' } },
   async ({ page, baseURL }, info) => {
     // A limit that only ends a hang, never the success path: a large app's crawl and shots take 17 to 25
-    // minutes on a CI runner. It stays inside the 45 minutes BoardGames' job allows.
+    // minutes on a CI runner, and the checks about 8 more. It stays inside the 45 minutes BoardGames' job allows.
     adapter.test.setTimeout(40 * 60_000);
-    await generate(
+    const { broken } = await generate(
       page,
       new URL(baseURL ?? 'http://localhost').origin,
       adapter,
       info.parallelIndex,
       suffixOf(info.project),
+      '.',
+      [
+        // Motion first, on the page as shot: the keyboard walk closes a dialog with Escape.
+        { find: (p) => keepingMotion(p, async () => describeMotion(await motionProblems(p))) },
+        { everyTheme: true, find: async (p) => describeViolations(await axeViolations(p)) },
+        { find: async (p) => describeKeys(await keyboardProblems(p)) },
+      ],
     );
+    if (Object.keys(broken).length > 0) throw new Error(describeBroken(broken));
   },
 );

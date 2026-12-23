@@ -54,8 +54,10 @@ const RUN = `window.axe.run(document, { rules: { 'target-size': { enabled: true 
 
 /** Makes the page hold still, so axe measures what a person sees at rest. */
 async function steady(page: Page): Promise<void> {
-  // A test that paused the page's clock (the timers) would hold axe's own timers for ever.
-  await page.clock.resume();
+  // A test that paused the page's clock (the timers) would hold axe's own timers for ever. Only a page
+  // that has Playwright's clock: resume() installs one on a page without, for every later load of its
+  // context, which then reads 1970 (the generated shots scan one page many times, ci#400).
+  if (await page.evaluate("'__pwClock' in window")) await page.clock.resume();
   await page.addStyleTag({ content: 'html { scroll-behavior: auto !important; }' });
   await page.evaluate(SETTLE);
   // A sticky bar sits over whatever the state was scrolled to, and axe reads that as a control hidden

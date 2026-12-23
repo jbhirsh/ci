@@ -12,7 +12,9 @@ import path from 'node:path';
 import { webkit } from 'playwright';
 import type { Browser } from 'playwright';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { generate } from './generate.ts';
+import { axeViolations } from '../visual-review/axe/axe-check.ts';
+import { motionProblems } from '../visual-review/motion/motion-check.ts';
+import { generate, keepingMotion } from './generate.ts';
 
 const SUF = '-p-linux.png';
 
@@ -95,6 +97,8 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
     );
     expect(out.offered.map((o) => o.key).sort()).toEqual(['/', '/ › dialog:Add', '/about']);
     expect(out.failed).toEqual({ '/about': 'boom' });
+    // With no checks given, nothing is broken.
+    expect(out.broken).toEqual({});
     const lines = readFileSync(path.join(base, 'visual-shots/coverage/shots-3.jsonl'), 'utf8')
       .trim()
       .split('\n')
@@ -124,6 +128,92 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
     expect(written.failed).toEqual({ '/about': 'boom' });
     expect(written.project).toBe(SUF);
   });
+
+  it('checks every shot, each theme or once a state, and returns what broke by shot', async () => {
+    const base = mkdtempSync(path.join(tmpdir(), 'gen-'));
+    mkdirSync(path.join(base, 'visual-shots/s-snapshots'), { recursive: true });
+    const page = await browser.newPage();
+    let theme = '';
+    const ran: string[] = [];
+    const out = await generate(
+      page,
+      origin,
+      {
+        themes: ['dark', 'light'],
+        prepare: async (_p, t) => void (theme = t),
+        ready: async () => undefined,
+        shoot: async (_p, name) => writeFileSync(path.join(base, 'visual-shots/s-snapshots', `${name}${SUF}`), name),
+      },
+      0,
+      SUF,
+      base,
+      [
+        {
+          everyTheme: true,
+          find: async (p) => {
+            const about = (await p.evaluate('location.pathname')) === '/about';
+            ran.push(`each:${theme}`);
+            return about ? `contrast in ${theme}` : '';
+          },
+        },
+        {
+          find: async (p) => {
+            ran.push(`once:${theme}`);
+            if ((await p.evaluate('location.pathname')) === '/about') throw new Error(`page gone${'.'.repeat(400)}`);
+            return '';
+          },
+        },
+      ],
+    );
+    expect(out.broken).toEqual({
+      // A long error is kept to 300 characters.
+      'route-about-dark': `contrast in dark\na check did not run: page gone${'.'.repeat(291)}`,
+      'route-about-light': 'contrast in light',
+    });
+    // Three states: the first check ran in both themes, the second in the first alone.
+    expect(ran.filter((r) => r === 'each:dark')).toHaveLength(3);
+    expect(ran.filter((r) => r === 'each:light')).toHaveLength(3);
+    expect(ran.filter((r) => r === 'once:dark')).toHaveLength(3);
+    expect(ran).not.toContain('once:light');
+    // A broken page is still shot, and is not an offered key the run could not shoot.
+    expect(out.failed).toEqual({});
+  });
+
+  it.each(['reduce', 'no-preference'] as const)(
+    'leaves the clock and motion (%s) as they were for the next shot, after the real checks',
+    async (reducedMotion) => {
+      const base = mkdtempSync(path.join(tmpdir(), 'gen-'));
+      mkdirSync(path.join(base, 'visual-shots/s-snapshots'), { recursive: true });
+      const page = await browser.newPage({ reducedMotion });
+      const seen: unknown[] = [];
+      await generate(
+        page,
+        origin,
+        {
+          themes: ['dark', 'light'],
+          prepare: async () => undefined,
+          ready: async () => undefined,
+          shoot: async (p, name) => {
+            seen.push(
+              await p.evaluate(
+                "[new Date().getFullYear() > 2000, matchMedia('(prefers-reduced-motion: reduce)').matches]",
+              ),
+            );
+            writeFileSync(path.join(base, 'visual-shots/s-snapshots', `${name}${SUF}`), name);
+          },
+        },
+        0,
+        SUF,
+        base,
+        [
+          { find: (p) => keepingMotion(p, async () => ((await motionProblems(p)).length ? 'moves' : '')) },
+          { everyTheme: true, find: async (p) => (await axeViolations(p), '') },
+        ],
+      );
+      expect(seen).toHaveLength(6);
+      for (const s of seen) expect(s).toEqual([true, reducedMotion === 'reduce']);
+    },
+  );
 
   it('waits for the page to be ready before it replays a click', async () => {
     // The control is disabled until the app's own ready enables it, as an app's is while it loads.

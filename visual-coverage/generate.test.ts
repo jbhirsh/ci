@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { generate, recordAnswers, registerOnce } from './generate.ts';
+import { describeBroken, generate, keepingMotion, recordAnswers, registerOnce } from './generate.ts';
 import type { Response } from './generate.ts';
 
 /** A page that hands its responses to whoever listens. */
@@ -148,5 +148,41 @@ describe('generate', () => {
     );
     expect(prepared).toBeGreaterThan(1);
     expect(registered).toBe(1);
+  });
+});
+
+describe('the checks of a generated shot', () => {
+  it('words what broke, by shot', () => {
+    expect(describeBroken({ 'route-home-dark': 'label: no name', 'route-home-light': 'contrast' })).toBe(
+      '2 generated shot(s) broke a rule:\n\nroute-home-dark\nlabel: no name\n\nroute-home-light\ncontrast',
+    );
+  });
+});
+
+describe('keepingMotion', () => {
+  const moving = (reduced: boolean) => {
+    const set: string[] = [];
+    return {
+      set,
+      page: {
+        evaluate: async () => reduced,
+        emulateMedia: async (o: { reducedMotion: 'reduce' | 'no-preference' }) => void set.push(o.reducedMotion),
+      },
+    };
+  };
+
+  it.each([
+    [true, 'reduce'],
+    [false, 'no-preference'],
+  ])('returns what the check found and puts reduced motion back (%s)', async (reduced, after) => {
+    const { page, set } = moving(reduced);
+    expect(await keepingMotion(page, async () => 'found')).toBe('found');
+    expect(set).toEqual([after]);
+  });
+
+  it('puts it back when the check throws', async () => {
+    const { page, set } = moving(false);
+    await expect(keepingMotion(page, () => Promise.reject(new Error('gone')))).rejects.toThrow('gone');
+    expect(set).toEqual(['no-preference']);
   });
 });
