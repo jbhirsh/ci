@@ -754,7 +754,34 @@ describe('areaDiffers: the 5% line', () => {
   });
 });
 
+describe('a long failure text', () => {
+  const list = (n: number) => Array.from({ length: n }, (_, i) => `- piece ${i}`).join('\n');
+
+  it('folds a list of differences counted in two digits under its own header', () => {
+    const h = failHtml(`12 differences\n${list(12)}`);
+    expect(h).toContain('<details class="fold"><summary>12 differences</summary>');
+  });
+
+  it('keeps a line with a dash in its middle out of the list above it', () => {
+    const h = failHtml(`Not in the mock (9)\n${list(9)}\nWide - narrow`);
+    expect(h).toContain('</details></span><span class="fl">Wide - narrow</span>');
+  });
+
+  it('says a piece’s name once over its two differences', () => {
+    const part = (label: string) => ({ dir: 'wider' as const, label, amount: '', key: '', check: 'Same size' });
+    const text = failedText([
+      { part: part('one'), piece: 'Save' },
+      { part: part('two'), piece: 'Save' },
+    ]);
+    expect(text).toBe('2 differences\n> Save\n- one\n- two');
+  });
+});
+
 describe('names of screens', () => {
+  it('drops a dash left at the end of a state’s name', () => {
+    expect(groupOf({ name: 'a--x-' }, [{ name: 'a--x-' }, { name: 'a' }]).sub).toBe('X');
+  });
+
   it('reads a platform only from the start of the name', () => {
     expect(platformOf({ name: 'phone-a' })).toBe('ios');
     expect(platformOf({ name: 'IOS_a' })).toBe('ios');

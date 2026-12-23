@@ -596,6 +596,11 @@ describe('nested: which group sits inside which', () => {
   });
   const up: Record<string, string> = { icon: 'button', label: 'button', button: 'bar' };
 
+  it('names the parent when it is the first group listed', () => {
+    const out = nested([unit('Bar', 'bar'), unit('Button', 'button')], (id) => up[id]);
+    expect(out[1]).toMatchObject({ title: 'Button', depth: 1, parent: 'Bar' });
+  });
+
   it('puts a group under the group that holds one of its pieces, after it, indented by depth', () => {
     const out = nested([unit('Icon', 'icon'), unit('Bar', 'bar'), unit('Button', 'button')], (id) => up[id]);
     expect(out.map((u) => [u.title, u.depth])).toEqual([
