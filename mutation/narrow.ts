@@ -27,10 +27,13 @@
 // is re-tested if it's in range, which costs time but never a wrong score; a
 // file named whole keeps every mutant, as Stryker re-places them itself.
 //
-// When the Stryker config ignores static mutants, a static one with no
-// covering test is dropped wherever it is: a run like this one ignores it,
-// but a sweep testing them (`sweep.ignoreStatic` false) left a result that
-// Stryker would carry into this run's score.
+// When the Stryker config ignores static mutants, a static one is dropped
+// wherever it is unless it was covered and caught. One no test covers is
+// ignored by a run like this one, but a sweep testing them
+// (`sweep.ignoreStatic` false) left a result that Stryker would carry into
+// this run's score. A survivor covered only because a test imported the
+// module afresh stays covered in the file after that test stops doing so,
+// and Stryker would carry it too: dropped, it is decided again.
 //
 // Usage: node narrow.ts <incremental file> <comma-separated scope>
 
@@ -62,7 +65,8 @@ export function staysPut(before: string, now: string): (end: number) => boolean 
  * The report with only the files, and lines, named in `scope` left in it. A
  * line range keeps a mutant only where it stays put between the report's
  * source and `read`'s text (null when the file can't be read). With
- * `ignoresStatic`, a static mutant with no covering test is dropped too.
+ * `ignoresStatic`, a static mutant survives only as a covered one some test
+ * caught.
  *
  * @param report
  * @param scope
@@ -79,7 +83,8 @@ export function narrow(
 ): Report {
   const wanted = parseScope(scope, cwd);
   const files: NonNullable<Report['files']> = {};
-  const kept = (m: Mutant) => !ignoresStatic || m.static !== true || Boolean(m.coveredBy?.length);
+  const kept = (m: Mutant) =>
+    !ignoresStatic || m.static !== true || (Boolean(m.coveredBy?.length) && m.status !== 'Survived');
   for (const [name, original] of Object.entries(report.files ?? {})) {
     const key = relativeName(name, cwd);
     if (!wanted.has(key)) continue;

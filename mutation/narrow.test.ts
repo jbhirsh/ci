@@ -33,16 +33,18 @@ const thirteen = Array.from({ length: 13 }, (_, i) => `line ${i + 1}`).join('\n'
  */
 const reads = (text: string | null) => () => text;
 
-// A sweep's static results: one only static (no covering test), one also
-// covered by a test, which a run ignoring static mutants still runs.
+// Earlier static results: one only static (no covering test), and ones also
+// covered by a test, a survivor and a caught one.
 const statics = [
   { ...at('5', 2), status: 'Survived', static: true, coveredBy: [] },
   { ...at('6', 3), status: 'Survived', static: true, coveredBy: ['0'] },
   { ...at('7', 4), status: 'Killed', coveredBy: ['0'] },
+  { ...at('8', 5), status: 'Killed', static: true, coveredBy: ['0'] },
+  { ...at('9', 6), status: 'Killed', static: true },
 ];
 
 describe('narrow', () => {
-  it('drops static results no covering test reaches when the run ignores static mutants', () => {
+  it('keeps of the static results only a covered, caught one when the run ignores static mutants', () => {
     const swept = {
       files: {
         'src/a.ts': { source: thirteen, mutants: statics },
@@ -52,11 +54,11 @@ describe('narrow', () => {
     const scope = ['src/a.ts', 'src/b.ts:1-13'];
     const ids = (out: ReturnType<typeof narrow>, file: string) => out.files?.[file].mutants?.map((m) => m.id);
     const skips = narrow(swept, scope, '/repo', reads(thirteen), true);
-    expect(ids(skips, 'src/a.ts')).toEqual(['6', '7']);
-    expect(ids(skips, 'src/b.ts')).toEqual(['6', '7']);
+    expect(ids(skips, 'src/a.ts')).toEqual(['7', '8']);
+    expect(ids(skips, 'src/b.ts')).toEqual(['7', '8']);
     const tests = narrow(swept, scope, '/repo', reads(thirteen));
     expect(tests.files?.['src/a.ts']).toBe(swept.files['src/a.ts']);
-    expect(ids(tests, 'src/b.ts')).toEqual(['5', '6', '7']);
+    expect(ids(tests, 'src/b.ts')).toEqual(['5', '6', '7', '8', '9']);
   });
 
   it('drops the files out of scope and keeps a whole file whole, and every test file', () => {
@@ -280,15 +282,15 @@ describe('main', () => {
 
   it("drops the sweep's static results when the Stryker config ignores static mutants", () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    const swept = { files: { 'src/b.ts': { mutants: [statics[0], statics[1]] } } };
+    const swept = { files: { 'src/b.ts': { mutants: [statics[0], statics[1], statics[3]] } } };
     const ids = (file: string) =>
       JSON.parse(readFileSync(file, 'utf8')).files['src/b.ts'].mutants.map((m: { id: string }) => m.id);
     const skips = app({ mutate: ['src/**'], ignoreStatic: true }, swept);
     expect(main([skips.file, 'src/b.ts'], skips.cwd)).toBe(0);
-    expect(ids(skips.file)).toEqual(['6']);
+    expect(ids(skips.file)).toEqual(['8']);
     const tests = app({ mutate: ['src/**'] }, swept);
     expect(main([tests.file, 'src/b.ts'], tests.cwd)).toBe(0);
-    expect(ids(tests.file)).toEqual(['5', '6']);
+    expect(ids(tests.file)).toEqual(['5', '6', '8']);
     log.mockRestore();
   });
 });
