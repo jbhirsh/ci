@@ -389,7 +389,8 @@ export const CLIENT = String.raw`
       var bt = h('button', 'fa');
       bt.type = 'button';
       bt.innerHTML = icon(b[2], 16) + b[1] + (keys.length > 1 ? ': all ' + keys.length + (noun ? ' ' + noun : '') : '');
-      bt.setAttribute('aria-label', b[1] + ' in ' + what);
+      // the name starts with the words it shows
+      bt.setAttribute('aria-label', bt.textContent + ' in ' + what);
       // the same pair is shown in many places: named, so the lint holds every one of them to one placement
       bt.setAttribute('data-lint-key', b[0] === 'fix' ? 'match-mock' : 'accept-build');
       bt.addEventListener('click', function () { apply(keys, b[0]); });
@@ -734,9 +735,6 @@ ${ZOOM_CLIENT}
         var list = h('div', 'list');
         it.parts.forEach(function (p) {
           var r = h('div', 'lr');
-          r.tabIndex = 0;
-          r.setAttribute('role', 'button');
-          r.setAttribute('aria-label', 'Show ' + p.label + ' on the pictures');
           r.innerHTML = '<span class="di">' + icon(P[p.dir] || P.box, 16) + '</span><span class="tx"><b>' + esc(p.contrast ? 'Hard to read' : p.label) + '</b><span class="v">' + (MOVE[p.dir] && !p.whole && /^[\d.]+px$/.test(p.amount) ? esc(it.name + ' sits ' + p.amount + ' ' + MOVE[p.dir] + ' than in the mock') : amountHtml(p.amount)) + '</span></span><span class="pk"></span>';
           if (p.contrast) {
             // the line says the text's colour and where its ratio stands (the pick's once there is one); a round button beside the others opens the colours that would read
@@ -744,6 +742,11 @@ ${ZOOM_CLIENT}
             vv.innerHTML = '';
             vv.appendChild(h('span', 'ctail', tailOf(p).trim()));
           }
+          // the words are the row's button, not the row: a button may not hold the other buttons
+          var tx = r.querySelector('.tx');
+          tx.tabIndex = 0;
+          tx.setAttribute('role', 'button');
+          tx.setAttribute('aria-label', 'Show ' + p.label + ' on the pictures');
           var pk = r.querySelector('.pk');
           if (p.contrast) {
             var sb = h('button', 'ib swb');
@@ -770,7 +773,7 @@ ${ZOOM_CLIENT}
             if (pb.top < 0 || pb.bottom > window.innerHeight) pr.scrollIntoView({ behavior: 'smooth', block: 'start' });
           };
           r.addEventListener('click', function (e) { if (!e.target.closest('.ib')) show(); });
-          r.addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target === r) { e.preventDefault(); show(); } });
+          r.addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target === tx) { e.preventDefault(); show(); } });
           list.appendChild(r);
         });
         body.appendChild(list);

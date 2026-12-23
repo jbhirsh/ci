@@ -93,6 +93,27 @@ const build = (): string => {
 };
 
 describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
+  it('holds no control inside another, names each button by its words and says its language', async () => {
+    const url = build();
+    const browser = (await launch()) as unknown as Br;
+    try {
+      const page = await browser.newPage({ viewport: { width: 402, height: 800 } });
+      await page.goto(url);
+      await page.evaluate(() => document.querySelectorAll('.card.shut .hd').forEach((h) => (h as HTMLElement).click()));
+      const m = await page.evaluate(() => ({
+        lang: document.documentElement.lang,
+        nested: document.querySelectorAll('button button, [role="button"] button').length,
+        rows: document.querySelectorAll('.card .lr [role="button"]').length,
+        renamed: [...document.querySelectorAll('button.fa')]
+          .map((b) => [b.textContent ?? '', b.getAttribute('aria-label') ?? ''])
+          .filter(([words, name]) => !name.startsWith(words)),
+      }));
+      expect(m).toMatchObject({ lang: 'en', nested: 0, renamed: [] });
+      expect((m as { rows: number }).rows).toBeGreaterThan(0);
+    } finally {
+      await browser.close();
+    }
+  });
   it('centres a zoomed picture in its layer, across and down', async () => {
     const url = build();
     const browser = (await launch()) as unknown as Br;

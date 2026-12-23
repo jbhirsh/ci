@@ -124,15 +124,20 @@ const TITLE = {
   slip: 'Slip in the layout',
 } as const;
 
-const esc = (s: string) =>
-  s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
+function esc(s: string) {
+  return s.replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string,
+  );
+}
 
 /** A name as a person says it: the lint keeps the quotes around a label. */
-const plain = (s: string) =>
-  s
+function plain(s: string) {
+  return s
     .replace(/^the icon in "(.*)"$/s, '$1 icon')
     .replace(/^an icon$/, 'icon')
     .replace(/^"(.*)"$/s, '$1');
+}
 
 /**
  * The first names of a group, as words: at most two, then how many others there are ("Quick, 30 min
@@ -145,21 +150,27 @@ export function listNames(all: readonly string[]): string {
   const head = uniq.slice(0, keep).join(', ');
   return rest > 0 ? `${head} and ${rest} ${rest === 1 ? 'other' : 'others'}` : head;
 }
-const names = (g: Row[]) => listNames(g.map((r) => plain(r.name ?? r.title)));
+function names(g: Row[]) {
+  return listNames(g.map((r) => plain(r.name ?? r.title)));
+}
 
 /** A row that has no lines of its own is one line: what it is, and how far off it is. */
-const wholePart = (r: Row, title = r.title): UnitPart => ({
-  dir: 'box',
-  label: r.name ? TITLE[r.kind as keyof typeof TITLE] : title,
-  ...(r.name ? {} : { whole: true }),
-  amount: r.measured ?? r.detail,
-  key: '',
-  check: CHECK_OF[r.rule ?? ''] ?? 'Matches the mock',
-  ...(r.contrast ? { contrast: r.contrast } : {}),
-});
+function wholePart(r: Row, title = r.title): UnitPart {
+  return {
+    dir: 'box',
+    label: r.name ? TITLE[r.kind as keyof typeof TITLE] : title,
+    ...(r.name ? {} : { whole: true }),
+    amount: r.measured ?? r.detail,
+    key: '',
+    check: CHECK_OF[r.rule ?? ''] ?? 'Matches the mock',
+    ...(r.contrast ? { contrast: r.contrast } : {}),
+  };
+}
 
 /** Which picture a row's boxes and item are from: a missing piece and a slip "In the mock" are the mock's. */
-const sideOf = (r: Row): Side => (r.kind === 'missing' || r.title.startsWith('In the mock: ') ? 'mock' : 'build');
+function sideOf(r: Row): Side {
+  return r.kind === 'missing' || r.title.startsWith('In the mock: ') ? 'mock' : 'build';
+}
 
 /**
  * A slip names its piece the way a person does: the lint's quoted label ("Filters✕", "▲") is the
@@ -305,7 +316,9 @@ export function unitsOf(
 }
 
 /** The names of a group's pieces for a title: two at most, then how many others (see `listNames`). */
-const firstNames = (items: readonly UnitItem[]) => listNames(items.map((i) => i.name));
+function firstNames(items: readonly UnitItem[]) {
+  return listNames(items.map((i) => i.name));
+}
 
 /**
  * Pieces of one group that share a name are told apart by where they stand: the piece before them
@@ -446,8 +459,9 @@ export function nested(units: Unit[], containerOf: (item: string) => string | un
 
 /** One failure under a check: the line it is, the piece it is about, and the group the piece sits in. */
 type Fail = { part: UnitPart; piece: string; where?: string };
-const failsOf = (items: readonly UnitItem[], where?: string): Fail[] =>
-  items.flatMap((i) => i.parts.map((part) => ({ part, piece: i.name, where })));
+function failsOf(items: readonly UnitItem[], where?: string): Fail[] {
+  return items.flatMap((i) => i.parts.map((part) => ({ part, piece: i.name, where })));
+}
 
 /**
  * What failed, in words, as short lines the page lays out as a list (never one long run of
@@ -586,18 +600,29 @@ function passing(checks: readonly Check[], fails: readonly Fail[]): Passed[] {
     };
   });
 }
-const failingSum = (checks: readonly Passed[]) => checks.reduce((n, c) => n + c.failed.length, 0);
+// declared functions, not constant arrows: a mutant of an arrow is made once at load, where no test can reach it
+function failingSum(checks: readonly Passed[]): number {
+  return checks.reduce((n, c) => n + c.failed.length, 0);
+}
 /** Where the checks stand, with no count of how often they ran: all pass, or how many differences are left. */
-const headline = (checks: readonly Passed[]) =>
-  failingSum(checks) ? `Checks: ${failingSum(checks)} to decide` : 'Checks: all pass';
-const passingSum = (checks: readonly Passed[]) => checks.reduce((n, c) => n + c.pass, 0);
+function headline(checks: readonly Passed[]): string {
+  return failingSum(checks) ? `Checks: ${failingSum(checks)} to decide` : 'Checks: all pass';
+}
+function passingSum(checks: readonly Passed[]): number {
+  return checks.reduce((n, c) => n + c.pass, 0);
+}
 
-const within = (a: number, b: number) => Math.abs(a - b) <= 3;
-const centreIn = (inner: Box, outer: Box) =>
-  inner.x + inner.w / 2 >= outer.x &&
-  inner.x + inner.w / 2 <= outer.x + outer.w &&
-  inner.y + inner.h / 2 >= outer.y &&
-  inner.y + inner.h / 2 <= outer.y + outer.h;
+function within(a: number, b: number) {
+  return Math.abs(a - b) <= 3;
+}
+function centreIn(inner: Box, outer: Box) {
+  return (
+    inner.x + inner.w / 2 >= outer.x &&
+    inner.x + inner.w / 2 <= outer.x + outer.w &&
+    inner.y + inner.h / 2 >= outer.y &&
+    inner.y + inner.h / 2 <= outer.y + outer.h
+  );
+}
 
 /**
  * Pieces of one component are one card with a picker, however the rows were split by place or by
@@ -652,8 +677,12 @@ function alike(groups: Row[][]): Row[][] {
   return foldIcons([...kept, ...lone]);
 }
 
-const boxOn = (r: Row, onMock: boolean) => (onMock ? r.mockAt : r.buildAt);
-const area = (b?: Box) => (b ? b.w * b.h : 0);
+function boxOn(r: Row, onMock: boolean) {
+  return onMock ? r.mockAt : r.buildAt;
+}
+function area(b?: Box) {
+  return b ? b.w * b.h : 0;
+}
 
 /**
  * An icon that is missing from the build or not in the mock, inside a piece that has a card of its
@@ -739,16 +768,16 @@ h1{font-size:26px;line-height:32px;letter-spacing:-.02em;margin:0}h2{font-size:1
 .seg button.num{padding:5.5px 14px 6.5px}.seg button{position:relative;min-width:44px;font:inherit;font-size:13px;font-weight:500;line-height:20px;padding:6px 14px;min-height:36px;border:0;border-radius:8px;background:none;color:var(--text2);cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--surface);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.14)}
 .list{background:var(--bg2);border-radius:14px;overflow:hidden}
-.lr{display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid var(--bd);cursor:pointer;min-height:48px}.lr:first-child{border-top:0}
+.lr{display:flex;align-items:center;gap:10px;padding:2px 12px;border-top:1px solid var(--bd);cursor:pointer;min-height:48px}.lr:first-child{border-top:0}
 .di{display:inline-flex;width:28px;height:28px;border-radius:50%;background:var(--surface);align-items:center;justify-content:center;color:var(--blue);flex:none}
-.tx{flex:1;min-width:0;display:flex;align-items:center;gap:10px}.lr b{font-weight:600;min-width:104px;max-width:62%}.lr .v{flex:1;color:var(--text2);min-width:0;display:block;overflow-wrap:break-word}
+.tx{flex:1;min-width:0;min-height:44px;box-sizing:border-box;padding:6px 0;display:flex;align-items:center;gap:10px;border-radius:8px}.lr b{font-weight:600;min-width:104px;max-width:62%}.lr .v{flex:1;color:var(--text2);min-width:0;display:block;overflow-wrap:break-word}
 .pk{display:inline-flex;gap:14px;flex:none}
 .ib{width:32px;height:32px;padding:0;border-radius:50%;border:0;background:var(--surface);display:inline-flex;align-items:center;justify-content:center;color:var(--text2);box-shadow:0 1px 2px rgba(0,0,0,.12);cursor:pointer;position:relative}.ib::after{content:"";position:absolute;inset:-7px}
 .ib.fix[aria-pressed=true]{background:var(--fill);color:var(--on)}.ib.skip[aria-pressed=true]{background:var(--text2);color:var(--surface)}
 .lr.skipped b,.lr.skipped .v{opacity:.45;text-decoration:line-through}
 .sw{display:inline-block;vertical-align:-5px;width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--sw);margin-right:6px}.sw+.arr,.arr{margin:0 4px}.arr.hx{margin:0 8px}
 @media (max-width:700px){.hrow2{flex-wrap:wrap}.hrow2 .hd{flex:1 1 0;min-width:0}.hrow2 .cv{order:2}.hrow2 .grp{order:3;flex:1 1 100%;justify-content:flex-end}}
-@media (max-width:520px){.grp{flex:1 1 100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.grp .fa{justify-content:center;min-width:0}#platform .seg,#picker .seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);width:100%}#picker .seg.many{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}#platform,#picker{width:100%}.over .ovh{display:contents}.over .ovh h2{margin-bottom:8px}.over .ovh .grp{margin-bottom:12px}.pagepair .top{flex:1 1 100%}.fa{padding:4px 6px 4px 5px;gap:4px}.tx{flex-direction:column;align-items:flex-start;gap:2px}.lr b{min-width:0;max-width:none}.lr .v{flex:none;font-size:13px}.sw{width:18px;height:18px;margin-right:4px}.sw+.arr,.arr{margin:0 2px}.arr.hx{margin:0 5px}}
+@media (max-width:520px){.grp{flex:1 1 100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.grp .fa{justify-content:center;min-width:0}#platform .seg,#picker .seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);width:100%}#picker .seg.many{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}#platform,#picker{width:100%}.over .ovh{display:contents}.over .ovh h2{margin-bottom:8px}.over .ovh .grp{margin-bottom:12px}.pagepair .top{flex:1 1 100%}.fa{padding:4px 6px 4px 5px;gap:4px}.tx{flex-direction:column;align-items:flex-start;justify-content:center;gap:2px}.lr b{min-width:0;max-width:none}.lr .v{flex:none;font-size:13px}.sw{width:18px;height:18px;margin-right:4px}.sw+.arr,.arr{margin:0 2px}.arr.hx{margin:0 5px}}
 .over{padding:0}
 .state>.over{position:sticky;top:0;z-index:20;max-height:46vh;overflow:auto;background:var(--bg);box-shadow:0 8px 12px -8px rgba(0,0,0,.25)}.over figure{display:flex;flex-direction:column-reverse;justify-content:flex-end}.over figcaption{margin:0 0 4px}
 .over .pair{margin-top:0;gap:10px;flex-wrap:nowrap;align-items:flex-start;justify-content:flex-start}
@@ -770,9 +799,10 @@ h1{font-size:26px;line-height:32px;letter-spacing:-.02em;margin:0}h2{font-size:1
 @media (max-width:520px){.grp.wide{grid-auto-flow:row;grid-template-columns:1fr;row-gap:16px}}
 .note,.exc,.miss,.ok{margin:8px 0;padding:10px 14px;border-radius:14px;background:var(--surface);box-shadow:var(--sh);font-size:14px;line-height:21px}
 .note b{display:block;padding:0 0 6px}.exc,.miss{padding:15.6px 14px 10.5px}.exc b,.miss b{display:block;font-size:15px;line-height:22px}.exc ul,.miss ul{margin:4px 0 0;padding-left:18px}
-.donewrap{margin-top:20px}.pagepair{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin:0 0 12px}.snap{margin:10px 0 0;text-align:right}.donebar{display:flex;align-items:center;justify-content:flex-end;gap:12px}.donebar .mut{margin-right:auto}.btn{position:relative;font:600 15px/20px -apple-system,system-ui,sans-serif;min-height:40px;padding:10px 22px;border:0;border-radius:999px;cursor:pointer;white-space:nowrap}.btn::after{content:"";position:absolute;inset:-2px}.btn.sec{background:var(--bg2);color:var(--text2);padding-top:10.5px;padding-bottom:9.5px}
+.donewrap{margin-top:20px}.pagepair{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin:0 0 12px}.snap{margin:10px 0 0;text-align:right}.donebar{display:flex;align-items:center;justify-content:flex-end;gap:12px}.donebar .mut{margin-right:auto}.btn{position:relative;font:600 15px/20px -apple-system,system-ui,sans-serif;min-height:40px;padding:10px 22px;border:0;border-radius:999px;cursor:pointer;white-space:nowrap}.btn::after{content:"";position:absolute;inset:-2px}.btn.sec{background:var(--bg2);color:var(--text2)}
 button.done{background:var(--fill);color:var(--on)}
 button.done:disabled{opacity:.45;cursor:default}
+.mut.snap{font-size:14px;max-width:32em;margin-inline:auto;text-align:center}
 pre{font-size:13px;line-height:20px;white-space:pre-wrap;word-break:break-word;background:var(--bg2);border-radius:12px;padding:10px}
 `;
 
@@ -785,13 +815,16 @@ export function areaDiffers(s: Pick<PageState, 'mock' | 'build'>): boolean {
 }
 
 /** Wording for a piece one picture lacks when the pictures cover different areas. */
-export const softer = (t: string) =>
-  t
+export function softer(t: string) {
+  return t
     .replaceAll('Extra in the build', 'Outside the area the mock covers')
     .replaceAll('Missing from the build', 'Outside the area the build covers')
     .replaceAll('Not in the mock', 'Outside the area the mock covers');
+}
 
-const sizeOf = (p: { width: number; height: number }): [number, number] => [Number(p.width), Number(p.height)];
+function sizeOf(p: { width: number; height: number }): [number, number] {
+  return [Number(p.width), Number(p.height)];
+}
 
 function extras(s: PageState): string {
   const exc = s.rows.filter((r) => r.mark === 'deliberate');
@@ -952,7 +985,7 @@ export function pageHtml(input: PageInput): string {
       })),
     ),
   }).replace(/</g, '\\u003c');
-  return `<meta charset="utf-8"><title>${esc(input.title)}</title>
+  return `<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(input.title)}</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 ${input.page ? `<meta name="layout-lint-review" content="${esc(input.page)}">\n` : ''}<style>${CSS}</style>
 <main>
