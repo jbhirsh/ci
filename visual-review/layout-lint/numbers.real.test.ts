@@ -67,13 +67,63 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
     expect(await sev(60)).toEqual([]);
   });
 
-  it('early wrap: words capped short of the chip beside them fail; a chip right after them passes', async () => {
+  it('early wrap: words capped short of the row edge fail, wherever the chip sits; words up to a chip on the right pass', async () => {
     const line = (css: string, left = 'auto') =>
       `<div style="display:flex;gap:8px;margin:16px;width:700px"><p style="margin:0;${css}">${'word '.repeat(30).trim()}</p><button style="flex:none;margin-left:${left};width:60px;height:44px">p. 4</button></div>`;
     expect(await found(line('max-width:300px'), 'early-wrap', 900)).toHaveLength(1);
-    // the same cap with the chip straight after it: the room is past the row, not between the two
+    // the same cap with a citation link pulled in beside the words: the row is left empty on its right
+    const link = (html: string) => html.replace('<button', '<a href="#p4"').replace('</button>', '</a>');
+    expect(await found(link(line('max-width:300px', '0')), 'early-wrap', 900)).toHaveLength(1);
+    // a button that is no citation may stay beside capped words, as the line length holds them
     expect(await found(line('max-width:300px', '0'), 'early-wrap', 900)).toEqual([]);
     expect(await found(line('flex:1'), 'early-wrap', 900)).toEqual([]);
+    // the cap on a box round the words, with the chip after that box
+    const nested = `<div style="display:flex;margin:16px;width:700px"><span style="display:flex;max-width:300px"><i style="width:20px;flex:none"></i><div style="flex:1">${'word '.repeat(30).trim()}</div></span><a href="#p4" style="flex:none;width:60px;height:44px">p. 4</a></div>`;
+    expect(await found(nested, 'early-wrap', 900)).toHaveLength(1);
+    // a bold phrase that wraps, or ends the longest line, is part of the words that fill the row
+    const bold = `<div style="display:flex;gap:8px;margin:16px;width:300px"><p style="margin:0;flex:1;font:16px monospace">aaaaaaaa <b>bbbb cccccccccccc</b> dd eeeeeeeeeeeeeeeeeeeeeee</p><button style="flex:none;width:60px;height:44px">p. 4</button></div>`;
+    expect(await found(bold, 'early-wrap', 900)).toEqual([]);
+    // words in a span are judged too, as is a cap on the whole row or through a display:contents box
+    const spaced = (inside: string, row = '') =>
+      `<div style="width:700px"><div style="display:flex;gap:8px;${row}">${inside}<a href="#p4" style="flex:none;width:60px;height:44px">p. 4</a></div></div>`;
+    const words = 'word '.repeat(30).trim();
+    expect(
+      await found(spaced(`<div style="max-width:300px"><span>${words}</span></div>`), 'early-wrap', 900),
+    ).toHaveLength(1);
+    expect(await found(spaced(`<p style="flex:1">${words}</p>`, 'max-width:360px'), 'early-wrap', 900)).toHaveLength(1);
+    expect(
+      await found(
+        spaced(`<div style="display:contents"><p style="max-width:300px">${words}</p></div>`),
+        'early-wrap',
+        900,
+      ),
+    ).toHaveLength(1);
+    // a capped row with a column beside it has no room to grow into
+    const columns = `<div style="display:flex;gap:8px;width:668px"><div style="display:flex;gap:8px;max-width:360px"><p style="margin:0;flex:1">${words}</p><a href="#p4" style="flex:none;width:60px;height:44px">p. 4</a></div><aside style="width:300px;height:80px">Side</aside></div>`;
+    expect(await found(columns, 'early-wrap', 900)).toEqual([]);
+    // nor is the margin round a centred row
+    const centred = `<div style="width:900px"><div style="display:flex;gap:8px;max-width:400px;margin:0 auto"><p style="margin:0;flex:1">${words}</p><a href="#p4" style="flex:none;width:60px;height:44px">p. 4</a></div></div>`;
+    expect(await found(centred, 'early-wrap', 900)).toEqual([]);
+    // two tiles side by side are not words and their citation
+    const tile = (t: string) => `<div style="width:150px"><p>${t}</p></div>`;
+    expect(
+      await found(
+        `<div style="display:flex;gap:8px;margin:16px">${tile('Longest continuous route bonus')}${tile('Most completed tickets bonus')}</div>`,
+        'early-wrap',
+      ),
+    ).toEqual([]);
+    // words that fill the row and wrap before a long word leave a ragged edge, not spare room
+    expect(await found(spaced(`<p style="flex:1">short words then ${'W'.repeat(40)}</p>`), 'early-wrap', 900)).toEqual(
+      [],
+    );
+    // words that run up to a chip on the right are not held to the line length
+    const long = line('flex:1').replace('word '.repeat(30).trim(), 'word '.repeat(60).trim()).replace('700px', '860px');
+    const cited = long.replace('<button', '<a href="#p4"').replace('</button>', '</a>');
+    expect(await found(cited, 'line-length', 900)).toEqual([]);
+    expect(await found(long, 'line-length', 900)).toHaveLength(1);
+    // so are words that fit on one line beside their citation
+    const oneLine = cited.replace('word '.repeat(60).trim(), 'word '.repeat(17).trim());
+    expect(await found(oneLine, 'line-length', 900)).toEqual([]);
     // a page's own side column is not a piece that goes with the words
     const page = `<div style="display:grid;grid-template-columns:1fr 300px;width:860px"><p style="max-width:300px">${'word '.repeat(30).trim()}</p><aside style="height:80px">Side</aside></div>`;
     expect(await found(page, 'early-wrap', 900)).toEqual([]);

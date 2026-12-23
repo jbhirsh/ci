@@ -589,17 +589,47 @@ export const MEASURE = String.raw`(() => {
         const most = total >= 60 ? Math.max(0, ...[...rows.values()].map((q) => q.c + q.w - 1)) : 0;
         if (most >= 60) it.chars = most;
       }
-      // wrapped words that stop short of the piece beside them (a width cap before a citation chip): the empty room between
-      if (kind === 'text' && directText && it.lines > 1) {
+      // words in a row with a small piece to their right (a citation chip): wrapped, the width the two leave unused, between them or after the piece; wrapped or not, the line may run up to a citation
+      const phrase = cs.display === 'inline' && [...el.parentElement.childNodes].some((n) => n.nodeType === 3 && n.data.trim());
+      if (kind === 'text' && directText) {
+        // where the box its words may fill ends, not where its longest line does: a line ends short of the box whenever the next word is long
+        const reach = (cs.display === 'inline' ? el.parentElement : el).getBoundingClientRect().right;
         for (let c = el, g = el.parentElement, n = 0; g && n < 3 && g !== document.body; c = g, g = g.parentElement, n++) {
-          const gs = getComputedStyle(g);
+          let gs = getComputedStyle(g);
+          if (gs.display === 'contents') { g = g.parentElement; if (!g) break; gs = getComputedStyle(g); }
           if (!(gs.display.endsWith('grid') || (gs.display.endsWith('flex') && !gs.flexDirection.startsWith('column')))) continue;
           const mine = c.getBoundingClientRect();
-          const next = [...g.children].map((s) => (s === c ? null : s.getBoundingClientRect())).filter((q) => q && q.width > 1 && q.height > 1 && q.left >= mine.right - 1 && q.top < mine.bottom && mine.top < q.bottom).sort((a, b) => a.left - b.left)[0];
+          const after = [...g.children].map((s) => (s === c ? null : s.getBoundingClientRect())).filter((q) => q && q.width > 1 && q.height > 1 && q.left >= mine.right - 1 && q.top < mine.bottom && mine.top < q.bottom).sort((a, b) => a.left - b.left);
+          const next = after[0];
           if (!next) continue;
           // a small piece that goes with the words (a citation, a button), not a column of the page's own
-          if (next.width > 160) break;
-          const slack = next.left - r.right - (parseFloat(gs.columnGap) || 0);
+          if (next.width > 160 || next.width > mine.width / 2) break;
+          // only a citation's link lets the words run long, so only it is asked to stay at the row's end: a close button or a rail does neither
+          const links = [...g.children].some((s) => {
+            if (s === c || !(s.matches('a[href]') || s.querySelector('a[href]'))) return false;
+            const q = s.getBoundingClientRect();
+            return q.left >= mine.right - 1 && q.top < mine.bottom && mine.top < q.bottom;
+          });
+          if (links) it.upToPiece = true;
+          if (!(it.lines > 1) || phrase) break;
+          const inner = (e, s) => e.getBoundingClientRect().right - (parseFloat(s.paddingRight) || 0) - (parseFloat(s.borderRightWidth) || 0);
+          let edge = inner(g, gs);
+          // a cap on the row itself leaves the same room, past the row
+          if (gs.maxWidth !== 'none' && g.parentElement) {
+            const ps = getComputedStyle(g.parentElement);
+            const start = g.parentElement.getBoundingClientRect().left + (parseFloat(ps.paddingLeft) || 0) + (parseFloat(ps.borderLeftWidth) || 0);
+            const rr = g.getBoundingClientRect();
+            const ml = parseFloat(gs.marginLeft) || 0;
+            // a centred row's room is its own margins, not room it could have filled
+            const centred = ml > 1 && Math.abs(inner(g.parentElement, ps) - rr.right - ml) < 1;
+            if (!centred && Math.abs(rr.left - ml - start) < 1) {
+              // what sits beside the capped row keeps its own room
+              const beside = [...g.parentElement.children].map((s) => (s === g ? null : s.getBoundingClientRect())).filter((q) => q && q.width > 1 && q.height > 1 && q.left >= rr.right - 1 && q.top < rr.bottom && rr.top < q.bottom);
+              edge = Math.max(edge, Math.min(inner(g.parentElement, ps), ...beside.map((q) => q.left - (parseFloat(ps.columnGap) || 0))));
+            }
+          }
+          const past = links ? Math.max(0, edge - Math.max(...after.map((q) => q.right))) : 0;
+          const slack = next.left - reach - (parseFloat(gs.columnGap) || 0) + past;
           if (slack > 0) it.slack = Math.round(slack);
           break;
         }

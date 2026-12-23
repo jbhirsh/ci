@@ -102,8 +102,10 @@ export type Item = {
   shown?: string;
   /** how many characters its longest line holds, for prose of 60 or more (the line length rule) */
   chars?: number;
-  /** for wrapped words, the empty room between them and the piece beside them, past the row's own gap */
+  /** for wrapped words, the room they and the small piece beside them leave unused: between the two past the row's own gap and, where the piece is a link, after it or past a capped row */
   slack?: number;
+  /** Words with a small piece beside them and a link to their right in the same row (a citation): not held to the line length. */
+  upToPiece?: boolean;
   /** what sets a field or a switch apart from what is round it: its border or its fill, whichever stands out more, against the plain colour behind it (WCAG 1.4.11) */
   edge?: { fg: string; bg: string; ratio: number; what: 'border' | 'fill' };
   /** drawn inline in running text (display: inline), whose gap to its neighbours is a space, not a spacing choice */
