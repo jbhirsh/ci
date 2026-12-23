@@ -58,10 +58,10 @@ export function edgeContrast(screen: Screen): Finding[] {
     );
 }
 
-/** A line of prose of 66 characters or more is a warning, and over 80 a failure. */
+/** A line of prose of 66 characters or more is a warning, and over 80 a failure. Words with a citation link to their right (`upToPiece`) are not judged. */
 export function lineLength(screen: Screen): Finding[] {
   return screen.items
-    .filter((i) => i.chars! >= LINE_WARN)
+    .filter((i) => i.chars! >= LINE_WARN && !i.upToPiece)
     .map((i) =>
       make(
         i,
@@ -77,9 +77,9 @@ export function lineLength(screen: Screen): Finding[] {
 const EARLY_SLACK = 40;
 
 /**
- * Words that wrap while there is empty room between them and the small piece beside them (a rule line
- * capped far short of its page citation; measure.ts's `slack`). Lines already long enough are fixed by
- * bringing the piece up to them, never by going past `LINE_FAIL`. Empty room after the whole row is not counted.
+ * Words that wrap while the row they share with a small piece (a page citation) leaves room unused
+ * (measure.ts's `slack`). The fix is wider words; where the piece is a link, it stays at the row's
+ * right edge (room after it counts too) and the words are not held to the line length.
  */
 export function earlyWrap(screen: Screen): Finding[] {
   return screen.items
@@ -89,7 +89,7 @@ export function earlyWrap(screen: Screen): Finding[] {
         i,
         'early-wrap',
         `${i.label} wraps with empty room beside it`,
-        `${i.slack}px stay empty between it and the piece beside it`,
+        `${i.slack}px of its row stay empty while it wraps`,
       ),
     );
 }
