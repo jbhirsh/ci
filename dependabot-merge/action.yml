@@ -41,9 +41,8 @@ runs:
       with:
         node-version: 24
 
-    # The run's PR from workflow_run; from a pull_request event too, for an
-    # app whose dependabot-merge.yml hasn't gone yet (its autofix does this
-    # now).
+    # The PR from workflow_run, or a pull_request event, for apps still holding
+    # dependabot-merge.yml (autofix does this now).
     - name: Enable auto-merge (rebase)
       shell: bash
       env:

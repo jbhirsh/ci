@@ -1,40 +1,8 @@
-// Turns on auto-merge (rebase) for a Dependabot npm PR, once; and for the weekly
-// audit's autofix PRs (ci#307, lib/autofix-pr.ts), which are opened as drafts by the
-// owner's token: a draft is first held until its checks pass, asked for a Claude Review
-// (the `claude-review` label, off then on, as a push to a draft skips the review) and, once
-// that passed, marked ready; then the same wait for `Visual changes` and the same auto-merge. It runs where
-// a PR's checks finish, never as a check on the PR, so PRs list no "Enable
-// auto-merge" row: in the apps it's a step of autofix (../autofix/
-// action.yml), which runs whenever a check on a bot's PR completes; here,
-// .github/workflows/dependabot-merge.yml runs it when CI completes. Either
-// fires again and again, so it acts only on an open Dependabot npm PR that
-// has never had auto-merge set: a person who turns it off on one PR doesn't
-// see it switched back on. When GitHub refuses auto-merge because the PR is
-// already clean ("is in clean status": CI has finished, so there is nothing
-// to wait for), it runs the same rebase merge at once, with the same token.
+// Turns on rebase auto-merge, once, for Dependabot npm PRs and audit autofix
+// PRs (ci#307, lib/autofix-pr.ts). A person who turns it off stays off. It runs
+// when checks finish, so PRs list no extra row.
 //
-// In an app that uses visual review (a `visual-review` key in main's
-// .github/ci.json, ci#64), it also waits for the `Visual changes` status on
-// the PR's head to find no change: a bump that moves a screen must not be
-// set to merge itself before anyone sees it. visual-review calls this again
-// once it has posted that status, so the wait is for that event, not a
-// clock. main's settings are read through the API, since this runs before
-// anything is checked out.
-//
-// It turns auto-merge on with BOT_PR_TOKEN (the owner's fine-grained token),
-// by the owner's decision, so the merge is the owner's and starts main's
-// push workflows: one by the Actions token starts none, so main got no E2E
-// for BoardGames' 9cce5d3 (Dependabot's #380) and every PR's `Visual
-// changes` then failed for want of main's shots. GitHub records the owner
-// as having turned it on, which visual review never reads as accepting a
-// changed screen: that counts only on the owner's own PR (status.ts), and
-// this is a bot's. With no BOT_PR_TOKEN it falls back to the Actions token,
-// warning, so an app without the secret keeps today's behaviour. Everything
-// else reads with GH_TOKEN.
-//
-//   node enable.ts   (env: GITHUB_REPOSITORY; PR_NUMBER, or HEAD_BRANCH to
-//                      look it up; GH_TOKEN for gh; MERGE_TOKEN, BOT_PR_TOKEN,
-//                      for the merge)
+//     node enable.ts   GITHUB_REPOSITORY; PR_NUMBER or HEAD_BRANCH; GH_TOKEN; MERGE_TOKEN
 
 import { execFileSync } from 'node:child_process';
 import { summary } from '../lib/actions.ts';
@@ -61,8 +29,8 @@ export type Pr = {
 };
 
 /**
- * Whether this is a PR of the weekly audit's autofix (lib/autofix-pr.ts), which the
- * publisher opens with the owner's token, so its author is a person.
+ * Whether this is the audit's autofix PR (lib/autofix-pr.ts), opened with the owner's token, so authored by a
+ * person.
  */
 export function isAutofix(pr: Pr, repo: string): boolean {
   return isAutofixPr({
@@ -73,41 +41,30 @@ export function isAutofix(pr: Pr, repo: string): boolean {
   });
 }
 
-/**
- * BOT_PR_TOKEN couldn't turn auto-merge on: a refusal the owner fixes in
- * the token's settings, so its callers report it as an error, not a blip.
- */
+/** BOT_PR_TOKEN was refused: the owner must fix its settings, so report an error, not a blip. */
 export class MergeTokenError extends Error {
   override name = 'MergeTokenError';
 }
 
-/**
- * What gh says when GitHub refuses the token itself (its permissions, its
- * repositories, or an expired one), as opposed to the PR (closed, already
- * merged, a conflict) or a blip (a 502).
- */
+/** gh refusing the token itself (permissions, repositories, expiry), not the PR or a blip. */
 const REFUSED = /Resource not accessible|Bad credentials|HTTP 40[13]\b|not allowed for this repository|must have/i;
 
-/**
- * What gh says when auto-merge can't be turned on because the PR can already
- * merge: every required check has passed, so there is nothing to wait for.
- * dependabot-merge.yml runs after CI completes, so this is the usual case there.
- */
+/** gh refusing auto-merge because the PR can already merge; usual in dependabot-merge.yml, after CI. */
 const ALREADY_CLEAN = /is in clean status/i;
 
 /** The descriptions of `Visual changes` that let a PR merge itself. */
 const NO_VISUAL_CHANGE = ['No visual changes', 'No screens taken'];
+
+// A draft autofix PR waits for checks, then review (`claude-review`, toggled,
+// as pushes skip review), then is marked ready. A clean PR merges at once.
 
 /**
  * Whether to turn auto-merge on, and why (not).
  *
  * @param pr
  * @param events the PR's timeline event names
- * @param visual in an app with visual review, the
- *   `Visual changes` description on the head (null: none yet); undefined
- *   in an app without it
- * @param autofix the PR is the audit's autofix (isAutofix): it is let through in place
- *   of Dependabot's author and npm-branch tests
+ * @param visual the `Visual changes` description (null: none yet; undefined: no visual review)
+ * @param autofix isAutofix: skips the Dependabot author and branch tests
  */
 export function decide(
   pr: Pr,
@@ -137,6 +94,9 @@ export function decide(
   }
   return { enable: true, reason: 'turning auto-merge on' };
 }
+
+// With visual review (ci#64), it waits for `Visual changes` to find no change, as visual-review calls it
+// again then. main's settings are read by API.
 
 /**
  * The `Visual changes` description on a commit, when main's settings use
@@ -202,23 +162,22 @@ export function latestRuns(runs: CheckRun[]): CheckRun[] {
 }
 
 /**
- * What a draft autofix PR needs next, so that it is ready for review only once everything a
- * draft runs has passed (the shared rules' order): the checks, then Claude Review, which runs
- * on a draft only once labelled, and then it is marked ready.
+ * A draft autofix PR's next step: checks, then Claude Review once labelled, then ready.
  *
  * @param runs every check run on the head
  * @param labelledAt when `claude-review` was last put on, null if it never was
  */
 export function draftStep(runs: CheckRun[], labelledAt: string | null): DraftStep {
   const latest = latestRuns(runs);
-  // Before the other workflows have started their runs there is nothing to judge (and the
-  // review would be asked for, and paid for, too early).
+  // Until other workflows start runs, there is nothing to judge, and review
+  // would be paid for early.
   if (!latest.some((r) => r.name !== REVIEW_CHECK)) {
     return { step: 'wait', reason: 'no check has started yet' };
   }
   const pending = latest.filter((r) => r.status !== 'completed').map((r) => r.name);
   if (pending.length) return { step: 'wait', reason: `checks still running: ${pending.join(', ')}` };
-  // What the CI fixer acts on (autofix/action.yml's FAILED): the others it leaves, and a draft must not wait on them for ever.
+  // What the CI fixer acts on (autofix/action.yml's FAILED); a draft mustn't wait forever on
+  // others.
   const failed = latest
     .filter(
       (r) =>
@@ -236,8 +195,7 @@ export function draftStep(runs: CheckRun[], labelledAt: string | null): DraftSte
   if (!review || (review.started_at ?? '') < labelledAt) {
     return { step: 'wait', reason: 'waiting for the Claude Review the label asked for' };
   }
-  // A push to a draft skips the review and leaves the label on, which then starts nothing:
-  // the label goes on again, for this head.
+  // A push to a draft skips review but keeps the label, so it goes on again.
   if (review.conclusion === 'skipped') {
     return {
       step: 'label',
@@ -276,11 +234,7 @@ function draftFacts(repo: string, number: string, sha: string, gh: Gh) {
   return { runs, labelledAt };
 }
 
-/**
- * Runs `gh pr merge --auto`; when GitHub says the PR is already clean (it
- * refuses auto-merge then), merges it now, the same rebase merge with the
- * same token, since waiting for checks is all auto-merge was for.
- */
+/** `gh pr merge --auto`; if already clean, merges now with the same method and token. */
 function mergeNowIfClean(run: Gh, args: string[]): boolean {
   try {
     run(args);
@@ -317,8 +271,7 @@ function turnOn(
   try {
     return mergeNowIfClean(merge, args);
   } catch (error) {
-    // GitHub's reason is gh's stderr; anything but a refusal of the token
-    // is rethrown as it is, for the caller's usual handling.
+    // gh's stderr holds the reason; only token refusals are special.
     const stderr = String((error as { stderr?: unknown }).stderr ?? '').trim();
     if (!REFUSED.test(stderr)) throw error;
     const said = stderr.split('\n')[0];
@@ -329,6 +282,10 @@ function turnOn(
     );
   }
 }
+
+// BOT_PR_TOKEN, the owner's by their decision, makes the merge start main's workflows. An
+// Actions-token merge gave no E2E for BoardGames' 9cce5d3 (#380). On a bot PR it accepts no
+// changed screen (status.ts). Without it, warn and fall back.
 
 /**
  * @param env
