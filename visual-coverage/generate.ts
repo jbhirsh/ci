@@ -4,7 +4,8 @@
 //
 // - A shot that can't be taken goes to `offered-<worker>.json` (`failed`), so a not-shot exception
 //   can stand (compare.ts). Check findings are returned, so every shot is written first.
-// - Runs may share a crawl (`VISUAL_CRAWL_SLICE`, "1/2"). A key's run comes from the key alone.
+// - Each run crawls the whole app. `VISUAL_CRAWL_SLICE` ("1/2") divides only the shots and checks,
+//   by key alone.
 
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
