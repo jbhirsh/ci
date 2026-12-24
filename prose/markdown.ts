@@ -1,10 +1,7 @@
 /**
- * Reads the prose out of GitHub Markdown, one string for each paragraph, list item and table cell.
- *
- * Left out, as none of it is a sentence someone writes here: front matter, fenced, indented and
- * `<pre>` code, comments, the blocks our tools write between a marker pair (`<!-- pr-gif:x -->…<!-- /pr-gif:x -->`),
- * headings, summaries, block quotes and link addresses. A code span, a bare address and a
- * `{{placeholder}}` each count as one word.
+ * Reads GitHub Markdown's prose, a string per paragraph, list item and cell. Code, comments, tool
+ * marker blocks, headings, summaries, quotes and link addresses are left out. Code spans, bare
+ * addresses and `{{placeholders}}` count as one word.
  */
 import { findings, masked, type Finding } from './rules.ts';
 

@@ -1,9 +1,7 @@
 /**
- * Reads the words an app shows out of its source, with the app's own TypeScript: the text between
- * JSX tags, the attributes a person reads or hears, and any string that reads as a sentence.
- *
- * It leaves out a rulebook's own words (`quote`), class names, queries, icon paths and the reasons
- * a lint exception gives. A value in the middle of a sentence counts as one word.
+ * Reads an app's shown words with its own TypeScript: JSX text, readable attributes, sentence-like
+ * strings. Rulebook quotes, class names, queries, icon paths and lint reasons are left out. A value
+ * counts as one word.
  */
 import type ts from 'typescript';
 
@@ -25,7 +23,7 @@ const INLINE = new Set('a b i em strong code span Text Link'.split(' '));
 const VALUE = 'X';
 const BREAK = '\n';
 
-/** Whether a string reads as a sentence: it opens with a capital and holds words, not class names or a drawing's path. */
+/** Whether a string reads as a sentence: a capital, then words, not class names or path data. */
 export function readsAsSentence(text: string): boolean {
   const t = text.trim();
   if (!/^[\p{Lu}\p{N}“"]/u.test(t) || !/\p{Ll}{2,}[,;:]? \p{Ll}{2,}/u.test(t) || /[{}<>=]/.test(t)) return false;

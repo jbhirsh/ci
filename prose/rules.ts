@@ -1,16 +1,8 @@
 /**
- * The writing rules a script can judge (ci#406): text in, findings out, with no file or network.
- * The writing guide in `claude-rules/CLAUDE.md` holds the rest, which takes a reader.
- *
- * Every text is held to the limits a sentence has:
- *   - at most 20 words;
- *   - at most 8 words in an aside, in brackets or between dashes, that a sentence carries on after.
- * Text on GitHub and in the repos' docs (`doc`) is held to three more:
- *   - at most 6 sentences in a paragraph;
- *   - none of five filler words ("actually" and "completely" are left out: they carry meaning);
- *   - no stock AI phrase.
- *
- * Code and quoted words are no prose: `markdown.ts` and `quoted` below hide them from the rules.
+ * The writing rules a script can judge (ci#406): text in, findings out, pure. The guide in
+ * `claude-rules/CLAUDE.md` holds the rest. All text gets sentence and aside limits. Docs (`doc`)
+ * also get paragraph, filler ("actually", "completely" carry meaning) and stock phrase limits. Code
+ * and quotes are hidden.
  */
 
 export const MAX_WORDS = 20;
@@ -35,9 +27,8 @@ export interface Finding {
 
 const splitter = new Intl.Segmenter('en', { granularity: 'sentence' });
 
-// Code and quoted words go through the checks behind a capital C, so that a sentence that opens with
-// them still starts a new one. Each character is moved into Unicode's private range, where no rule
-// and no sentence break can see it.
+// Code and quotes go through masked behind a capital C, so a sentence opening with them still starts
+// anew. Characters move into Unicode's private range.
 const PRIVATE = 0xf0000;
 
 /** A text as one word that `shown` turns back. A character past Unicode's first plane becomes "□". */
@@ -57,8 +48,8 @@ export function shown(text: string): string {
 }
 
 /**
- * Words between quotation marks are someone else's, so no rule reads them: up to three count as
- * themselves, more as one word. The closing mark stays, as a full stop before it ends the sentence.
+ * Quoted words are someone else's: up to three count as themselves, more as one. The closing mark
+ * stays, as a stop before it ends the sentence.
  */
 export function quoted(text: string): string {
   return text.replace(/“[^“”]*”|(?<![\p{L}\p{N}])"[^"]*"(?![\p{L}\p{N}])/gu, (q) => {
