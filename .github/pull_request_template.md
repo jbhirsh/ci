@@ -118,8 +118,9 @@ link to the commit) and its files there; you write only why, as bullets (or
 numbered steps) under the pair, with sub-bullets for detail, links, and a fenced
 block for a command or a message. There is no heading to write for a change.
 Visual review's screens go under the change that made them: add a pair
-`describe:visual-review:<screen>` for each screen (the screen's name in the
-table), written as the markers above are.
+`describe:visual-review:<screen>` for each screen (the screen's state, not the
+name heading it: its pictures' alt text starts with it), written as the markers
+above are.
 
 Does the change move something: a transition, a sheet or dialog opening or
 closing, a drag, swipe or scroll, a multi-step flow? Then it needs a GIF, which

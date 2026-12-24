@@ -271,6 +271,45 @@ describe('review', () => {
     expect(f.posted()?.state).toBe('success');
   });
 
+  it('heads each screen with its name for a reader, on an upload and on a render from the record', () => {
+    const state = 'route-rules-param-page-analyze-me-tab-game-end';
+    const sidecar = Buffer.from(
+      JSON.stringify({
+        pngs: [`shots/${state}-phone.png`],
+        path: '/rules/analyze-me',
+        open: [
+          { name: 'analyze-me', role: 'page' },
+          { name: 'Fix #12 on www.a.b', role: 'tab' },
+          { name: 'Game end', role: 'tab' },
+        ],
+      }),
+    );
+    const shot = `shots/${state}-phone.png`;
+    const phones = settings({
+      workflow: 'visual.yml',
+      job: 'visual',
+      folders: ['shots'],
+      columns: [{ label: 'Phone', file: '{state}-phone.png' }],
+    }) as Settings;
+    const trees = {
+      1: { [shot]: testPng(10, 10, 5), 'shots/coverage/shots-0.jsonl': sidecar },
+      2: { [shot]: testPng() },
+    };
+    const first = fake({ shots: trees });
+    review(PR, { s: phones, io: first.io });
+    const { record, pictures, section } = first.handoffs[0].handoff;
+    expect(section).toContain('<b>Analyze me, Fix #\u206012 on www\u2060.a.b, Game end</b>');
+    expect(section).not.toContain(`<b>${state}</b>`);
+    const again = fake({
+      shots: trees,
+      body: recorded({ ...record, assets: pictures.map((_, i) => `000${i}aaaa-1111`) }),
+      routes: { [`GET repos/${REPO}/commits/${MB}/statuses?per_page=100&page=1`]: [] },
+    });
+    review(PR, { s: phones, io: again.io });
+    expect(again.handoffs[0].handoff.pictures).toEqual([]);
+    expect(again.handoffs[0].handoff.section).toContain('<b>Analyze me, Fix #\u206012 on www\u2060.a.b, Game end</b>');
+  });
+
   it('asks for the before-and-after page, and leaves room for its link, where one can be uploaded', () => {
     const f = fake();
     const asked: PageRequest[] = [];
@@ -433,7 +472,7 @@ describe('review', () => {
       expect(handoff.section).toContain('pictures not shown.**');
       expect(handoff.section).toContain('actions/runs/1)');
       // A screen with no picture keeps a line of its own, saying so.
-      expect(handoff.section).toMatch(/<b>s19<\/b> · [^\n]*\n\nNot shown, too many pictures\./);
+      expect(handoff.section).toMatch(/<b>S19<\/b> · [^\n]*\n\nNot shown, too many pictures\./);
     });
 
     it('tells the page that there are more pictures than a description takes', () => {
