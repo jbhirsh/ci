@@ -1,90 +1,7 @@
-// An app's settings for the probe: the `probe` key of its `.github/ci.json`
-// (lib/app.ts). With no key, the app doesn't use the probe. Read at the
-// boundary: everything after trusts what parseSettings returns.
+// An app's probe settings: the `probe` key of its `.github/ci.json` (lib/app.ts). No key means the
+// app doesn't use the probe. Read at the boundary: everything after trusts parseSettings.
 //
-//   pages        the pages to load, at least one: { path, expect }, `path`
-//                from the deployment's root ("/", with no query string),
-//                `expect` the names of the requests (below) the page must
-//                make, each once. Each is loaded
-//                1 + `repeats` times, each time in a fresh browser context.
-//   requests     the requests to time, at least one: { name, path, method,
-//                operation }. `name` is the row's name in the results
-//                ("games"); `path` the exact path, with no query string;
-//                `method` (any when absent) and `operation`, the GraphQL
-//                operation name (from the query string or the JSON body),
-//                narrow it. Only a request a page `expect`s is waited for
-//                and timed: one it doesn't make within `timeout`, or
-//                answers with no `Server-Timing` entry with a `dur`, fails
-//                the probe. A request listed here but expected by no page
-//                is never timed: it only gives the cold note its name when
-//                its response carries the cold flag, and fails the probe
-//                when it's a write that's aborted (`reads` below).
-//   reads        non-GET requests that only read, sent in both
-//                environments: { method, path, operation }. Every other
-//                non-GET, non-HEAD request to the deployment is aborted
-//                before it leaves the browser, and noted.
-//   previewSafe  writes safe to repeat on a preview, sent only there: the
-//                same shape. Never sent to production.
-//   cold         the `Server-Timing` entry that marks an instance's first
-//                request ("cold"). Only a response carrying it gives cold
-//                rows; nothing else is taken as cold.
-//   repeats      the warm loads after the first (5, from 1 to 20). The
-//                warm column is their median.
-//   hosts        globs of the hosts the bypass secret may go to
-//                (`*.vercel.app`; `*` within one label). None by default:
-//                a secret given for a host none matches fails at once.
-//   headers      non-secret headers added to the browser's requests to the
-//                deployment's own origin, as a name-to-value map
-//                ({ "x-synthetic": "probe" }). A request the deployment
-//                redirects to another origin takes them along (Playwright
-//                carries a route's headers along redirects), so they must
-//                never be secret.
-//   timeout      each wait's hang limit, in seconds (90, a cold start's
-//                limit in BoardGames' smoke test). Only ever a hang limit:
-//                the probe moves on when the event it waits for happens.
-//   coldFirst    the name of one request (from `requests`, and one the
-//                first page `expect`s) to catch cold: on the first page's
-//                first load, every other same-origin fetch, XHR or
-//                EventSource request is held until that request's wait
-//                ends, so it is the first API call to reach the
-//                deployment, and a fresh instance serves it first (web/
-//                drive.ts). The held requests are left out of that load.
-//                None by default: nothing is held. Two traps: the named
-//                request must not itself wait on another API response
-//                (that one is held, so it would wait the hang limit); and
-//                an app whose root its function serves, rather than a
-//                static file, loses the cold start to the bypass cookie's
-//                request, which is sent before the page.
-
-//
-// The node driver's settings are a key of their own, `probe-node`
-// (node/run.ts); with no key, the app doesn't use it:
-//
-//   entry        the built server module to start, relative to the checkout
-//                (".vercel/output/functions/api/graphql.func/api/graphql.js"),
-//                inside it: no `..`, not absolute. Its default export
-//                handles a Node request, `(req, res)`. The app builds it
-//                before the driver runs; the driver only loads it.
-//   request      the one request each fresh process serves: { name, path,
-//                headers }. `name` is the rows' name ("Games"), as the
-//                web probe names it; `path` the path from the root, a query
-//                string allowed ("/api/graphql?operationName=Games…");
-//                `headers` a name-to-value map, none by default. It is
-//                sent as a GET.
-//   env          the names of the environment variables the child may see,
-//                taken from the step's environment ([], the default: only
-//                PATH and HOME). Nothing else from the job reaches it, so
-//                no secret or real database does by accident.
-//                NODE_COMPILE_CACHE is refused: a compile cache shared
-//                between the runs would make every run after the first
-//                warmer than a cold start. So is NODE_OPTIONS, which can
-//                preload code (--require, --import) or change the
-//                profiler's and the heap's flags.
-//   cold         the `Server-Timing` entry that marks a cold start
-//                ("cold"), which every run must carry, as each is a fresh
-//                process.
-//   timeout      each run's hang limit, in seconds (90): only ever a hang
-//                limit, as a run ends with the process's exit.
+// The node driver has its own key, `probe-node` (node/run.ts).
 
 import { appSettings, SETTINGS_FILE } from '../lib/app.ts';
 
@@ -107,17 +24,38 @@ export interface PageSpec {
 }
 
 export interface ProbeSettings {
+  /**
+   * At least one page; `expect` names the requests it must make, each once. Each loads 1 + `repeats`
+   * times in fresh contexts.
+   */
   pages: PageSpec[];
+  /**
+   * The requests to time (`path` exact, no query). Only an expected one is timed; a missing answer
+   * or `dur` fails. An unexpected one only names the cold note, and fails if aborted as a write.
+   */
   requests: RequestSpec[];
+  /** Read-only non-GETs sent in both environments; all other writes are aborted and noted. */
   reads: SendSpec[];
+  /** Writes safe to repeat, sent only on a preview, never production. */
   previewSafe: SendSpec[];
+  /** The `Server-Timing` entry marking an instance's first request; only it gives cold rows. */
   cold: string;
+  /** Warm loads after the first (5; 1 to 20); the warm column is their median. */
   repeats: number;
+  /** Host globs the bypass secret may go to. None by default: a secret then fails at once. */
   hosts: string[];
+  /**
+   * Added to requests to the deployment's origin. Redirects carry them to other origins, so they
+   * must never be secret.
+   */
   headers: Record<string, string>;
   /** Seconds. */
   timeout: number;
-  /** The request to catch cold; none when absent. */
+  /**
+   * A first-page request to catch cold (none when absent). Other same-origin calls are held on load
+   * 1 (web/drive.ts). It mustn't await another API response. A function-served root loses cold to
+   * the cookie request.
+   */
   coldFirst?: string;
 }
 
@@ -139,9 +77,8 @@ const NAME = /^[A-Za-z0-9][\w-]*$/;
 const METHOD = /^[A-Z]+$/;
 const OPERATION = /^[_A-Za-z][_0-9A-Za-z]*$/;
 /**
- * A path from the root, with no query string, fragment, space or
- * backslash, and not starting `//`: `//evil.example/` and `/\evil.example`
- * would resolve to another origin.
+ * A path from the root, no query, fragment, space or backslash, not `//`: `//evil.example/` and
+ * `/\evil.example` resolve elsewhere.
  */
 const PATH = /^\/(?![/\\])[^\s?#\\]*$/;
 /** A host glob: DNS characters and `*`. */
@@ -329,8 +266,17 @@ export function loadSettings(root: string): ProbeSettings | null {
 
 /** The node driver's settings: the `probe-node` key. */
 export interface NodeSettings {
+  /**
+   * The built server module, inside the checkout (no `..`, not absolute). Its default export handles
+   * `(req, res)`; the app builds it first.
+   */
   entry: string;
+  /** The one GET each fresh process serves; `path` may have a query string. */
   request: { name: string; path: string; headers: Record<string, string> };
+  /**
+   * Variable names the child may see besides PATH and HOME. NODE_COMPILE_CACHE (warms later runs)
+   * and NODE_OPTIONS (preloads code, changes flags) are refused.
+   */
   env: string[];
   cold: string;
   /** Seconds. */

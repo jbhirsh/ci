@@ -90,8 +90,8 @@ describe('parseSettings, for any JSON value', () => {
   });
 });
 
-// BoardGames' settings, which parse, with coldFirst anything: absent, any
-// JSON, a request name the first page expects, or one it doesn't.
+// BoardGames' valid settings with coldFirst anything: absent, any
+// JSON, or an expected or unexpected request name.
 const BOARDGAMES = {
   pages: [
     { path: '/', expect: ['Games', 'Session'] },
@@ -141,8 +141,8 @@ describe('parseSettings, for any coldFirst on settings that parse', () => {
   });
 });
 
-// Any JSON, and JSON shaped like the node settings, each key often a
-// valid value, so the valid branch is reached too.
+// Any JSON, and node-settings-shaped JSON with often-valid keys,
+// so the valid branch is reached.
 const segment = fc.oneof(fc.constantFrom('.', '..', '', 'api', '.vercel', 'a b'), fc.string());
 const sometimes = <T, U>(valid: fc.Arbitrary<T>, other: fc.Arbitrary<U>) =>
   fc.oneof({ arbitrary: valid, weight: 4 }, { arbitrary: other, weight: 1 });

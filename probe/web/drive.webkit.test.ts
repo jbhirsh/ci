@@ -1,18 +1,6 @@
-// drive.ts in real WebKit, against two local node:http servers: the
-// deployment, protected as Vercel protects a preview (a request needs the
-// bypass cookie, which a request carrying the secret and
-// `x-vercel-set-bypass-cookie` sets), and a second origin standing in for
-// Sentry's ingest, on another host (localhost rather than 127.0.0.1: a
-// cookie is kept per host, not per port). The page is reached through a
-// redirect to the second origin and back, and makes a request that
-// redirects there too, so a secret that followed a redirect would show.
-// No network, and no wait but on events: the page's own requests are
-// chained, so each one the test checks has reached its server before the
-// listed request the driver waits for goes out.
-//
-// This repo's Check job installs WebKit (ci.yml), so the test always runs
-// there. Elsewhere it runs when WebKit is installed (`npx playwright
-// install --with-deps webkit`; a Claude cloud session has only Chromium).
+// drive.ts in real WebKit against local servers: preview-like protected, and fake Sentry ingest
+// (cookies per host). Redirects between them would expose a secret that followed. Waits only on
+// events. CI installs WebKit; cloud sessions have only Chromium.
 
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -170,9 +158,8 @@ describe.skipIf(!runs)('drive, in WebKit', () => {
       expect(row.responseStartMs).toBeGreaterThanOrEqual(row.requestStartMs as number);
     }
 
-    // The secret went only in the one request per load that sets the
-    // cookie; the browser's own requests reached the protected deployment
-    // by the cookie, with the app's headers.
+    // The secret went only in each load's cookie request; the browser
+    // got in by the cookie, with the app's headers.
     const setups = deployment.filter((hit) => hit.headers[BYPASS] !== undefined);
     expect(setups).toHaveLength(3);
     const own = deployment.filter((hit) => hit.headers[BYPASS] === undefined);
@@ -182,11 +169,8 @@ describe.skipIf(!runs)('drive, in WebKit', () => {
       expect(hit.headers['x-synthetic']).toBe('probe');
     }
 
-    // The second origin, reached by a navigation's redirect, a request's
-    // redirect and the page itself, never saw the secret or the cookie, nor
-    // the write the page tried. The app's own headers reach it only by
-    // following a redirect, as Playwright carries a route's added headers
-    // along a redirect (drive.ts's header): never on a request of its own.
+    // The second origin never saw secret, cookie or the tried write. App headers reach it only by
+    // following a redirect, as Playwright carries them (drive.ts).
     expect(ingest.map((hit) => `${hit.method} ${hit.url}`).sort()).toEqual(
       ['GET /hop', 'GET /leak', 'GET /pixel'].flatMap((hit) => [hit, hit, hit]),
     );
@@ -203,18 +187,9 @@ describe.skipIf(!runs)('drive, in WebKit', () => {
   });
 });
 
-// coldFirst in WebKit: a page that sends an unlisted API call first and the
-// games query beside it, not waiting on it, against a server that marks
-// cold the first API request it serves (or, `each`, the first to each
-// path, as if each had an instance of its own).
-//
-// The two requests go out over separate connections, so which one reaches
-// the server first is a race. With coldFirst the route decides it: the
-// other request is held until the games query has been answered. The
-// control has no such hold, so its server is `gated`: it answers the
-// games query only once the other request has arrived, which makes the
-// other one the first it serves whatever the arrival order. (Gating the
-// coldFirst run would deadlock it until the hang limit.)
+// WebKit coldFirst: an unlisted call beside games; server marks first (`each`: per path) cold.
+// Connections race. The control is `gated`, holding games until the other arrives. Gating coldFirst
+// would deadlock.
 describe.skipIf(!runs)('drive, in WebKit, with coldFirst', () => {
   let arrived: string[] = [];
   let served: string[] = [];

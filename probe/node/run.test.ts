@@ -10,8 +10,7 @@ import type { Measurement } from '../results.ts';
 const work = (n: number) => `let x = 0; for (let i = 0; i < ${n}; i++) x = (x * 31 + i) % 1000003; export const w = x;`;
 
 /**
- * An app with a built entry whose handler is `handler` (the body of an
- * async `(req, res)`), loading a package and a file of its own.
+ * A built app with async `(req, res)` `handler` body, loading a package and own file.
  */
 function app(handler: string, settings: Record<string, unknown> = {}, top = '', entry?: string) {
   const root = mkdtempSync(path.join(tmpdir(), 'probe-node-app-'));
@@ -141,9 +140,8 @@ describe('run, when measuring breaks', () => {
   });
 
   it('kills a run that hangs past its limit', async () => {
-    // An entry that never finishes loading (the interval only keeps Node from
-    // exiting on an empty event loop): however slow the machine, the limit
-    // ends it before it listens.
+    // An entry that never finishes loading (the interval keeps Node
+    // alive): the limit ends it before it listens.
     const hang = 'setInterval(() => {}, 1000);\nawait new Promise(() => {});\n';
     const { code, results } = await probe(app('', { timeout: 0.5 }, '', hang));
     expect(code).toBe(1);
@@ -153,8 +151,7 @@ describe('run, when measuring breaks', () => {
   });
 
   it('ends a run at its exit, even with a grandchild holding its stdout open', async () => {
-    // The grandchild inherits the server's stdout and stderr and outlives it:
-    // a driver waiting for the pipes to close would wait as long as it lives.
+    // The grandchild keeps stdout/stderr past the server; waiting on pipe close would too.
     const hang = `import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'inherit' });

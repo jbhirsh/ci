@@ -1,35 +1,8 @@
-// Which imports a cold start's loading costs, from the load-only runs
-// (load.ts): each run's V8 CPU profile (`node --cpu-prof`) and its hooks'
-// log, read here into a table of owners and their time. Pure: run.ts
-// reads the files and writes the notes.
+// Cold-start import costs from load.ts runs: V8 profile and hooks log into owner times. Pure:
+// run.ts reads the files. parseProfile and parseLog read any JSON and never throw.
 //
-// Only samples taken between the log's two marks count, `before` and
-// `after` the entry's `import()`, as the profile also holds Node's own
-// start-up. Both are in µs on one clock: `process.hrtime`, which V8's
-// profiler also reads (CLOCK_MONOTONIC). A sample lasts until the next one
-// (the last until the profile's end), cut at `after`.
-//
-// A sample's owner, in order:
-//   1. none, for `(garbage collector)`, `(program)` and `(idle)`: they are
-//      their own row, never spread over the modules;
-//   2. its nearest frame with a file (a `file:` URL, or an absolute path,
-//      as V8 names a CommonJS module), skipping `node:` URLs, native
-//      frames (no URL) and the driver's own files, whose hooks are on
-//      every load's stack;
-//   3. with no such frame (Node's loader: compiling, linking, reading,
-//      which is most of ESM loading), the file whose resolve or load last
-//      began, by the hooks' log, until the next hook event or the end of
-//      `import()`. A builtin's resolve (`node:fs`) names no file, and the
-//      driver's own are skipped, so neither changes the owner;
-//   4. none, before the first hook event.
-// Owners are summed by package, the last `node_modules/` segment's (the
-// innermost of a nested install; `@scope/name` for a scoped one), and by
-// file for the app's own code, relative to the app's checkout. Each
-// group's files and bytes are those its loads read, by the log.
-//
-// Several runs make one table: each group's median, a run without it
-// counting 0. parseProfile and parseLog read any JSON and never throw: a
-// file a run left broken gives nothing, not a crash.
+// Only samples between the log's marks around the entry's `import()` count, as the profile also
+// holds Node's start-up. Both use µs on one clock, `process.hrtime`.
 
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -88,8 +61,8 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 /**
- * A profile from its parsed JSON, or null when it isn't one: nodes with
- * numeric ids, and as many finite deltas as samples, each naming a node.
+ * A profile from parsed JSON, or null: nodes with numeric ids, one finite delta per sample, each
+ * naming a node.
  */
 export function parseProfile(value: unknown): Profile | null {
   if (!isObject(value) || !Array.isArray(value.nodes)) return null;
@@ -118,8 +91,7 @@ export function parseProfile(value: unknown): Profile | null {
 }
 
 /**
- * Whether the parent links loop anywhere. A profile's nodes are a tree, so a
- * node that is its own ancestor means the file isn't one, and walking up from
+ * Whether parent links loop. A node that is its own ancestor isn't a profile, and walking up from
  * it would never end.
  */
 function hasCycle(nodes: Profile['nodes']): boolean {
@@ -169,8 +141,7 @@ export function fileOf(url: string): string | null {
 }
 
 /**
- * The group a file is summed in: its package, the last `node_modules/`
- * segment's, or else its path from the app's checkout.
+ * A file's group: its package (the last `node_modules/` segment's), else its app-relative path.
  */
 export function groupOf(file: string, root: string): string {
   const parts = file.split('/');
@@ -189,6 +160,9 @@ export function groupOf(file: string, root: string): string {
  * driver's own, skipped as a frame.
  */
 export function ownSamples(profile: Profile, log: LoadLog, own: (file: string) => boolean): Map<string | null, number> {
+  // A sample's owner is its nearest file frame (skipping `node:`, native and driver frames). With
+  // none (ESM loading is mostly Node's loader), it is the file whose resolve or load last began. GC
+  // and idle stay their own row.
   const byId = new Map(profile.nodes.map((n) => [n.id, n]));
   const events = log.events
     .filter((e) => {
@@ -242,9 +216,7 @@ export function ownSamples(profile: Profile, log: LoadLog, own: (file: string) =
 }
 
 /**
- * One table from several runs: each group's median ms (a run without it
- * counting 0), the median unowned time and the median `import()`; files
- * and bytes from the first run's loads.
+ * Merges runs: median ms per group (absent 0), unowned and `import()`; first run's files, bytes.
  */
 export function importTable(
   runs: { profile: Profile; log: LoadLog }[],

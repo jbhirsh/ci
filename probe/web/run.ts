@@ -1,29 +1,12 @@
-// The web probe's entry point, run by probe/web/action.yml from the app's
-// checkout of the deployment's commit:
+// Web probe entry, run by probe/web/action.yml at deployment commit:
 //
-//   node probe/web/run.ts version   sets the step output `version`: the
-//                                    Playwright release the app's lockfile
-//                                    pins, which the action installs alone
-//   node probe/web/run.ts           probes the deployment
+//     node probe/web/run.ts version   sets the step output `version`: the
+//                                      Playwright release the app's lockfile
+//                                      pins, which the action installs alone
+//     node probe/web/run.ts           probes the deployment
 //
-// The probe reads its inputs from the environment, as the action passes
-// them:
-//   PROBE_URL          the deployment's URL (required)
-//   PROBE_ENVIRONMENT  "production" (the default: reads only) or "preview"
-//   PROBE_SECRET       Vercel's Protection Bypass for Automation secret, or
-//                      empty; only over https, only when the deployment's
-//                      host matches `probe.hosts`, and only in the one
-//                      request a load makes for Vercel's bypass cookie
-//                      (drive.ts)
-//   PROBE_RESULTS      where to write the results file (../results.ts)
-//   PROBE_PLAYWRIGHT   the folder Playwright is installed in (the app's
-//                      checkout when empty)
-// It reads the app's `probe` settings (../settings.ts), launches WebKit
-// from that Playwright, drives the pages (drive.ts), then always writes
-// the results file and the cold/warm table (../table.ts) to the job
-// summary, with whatever it has. It exits 1 only when measuring broke
-// (drive.ts says when), naming each problem as an error annotation; a slow
-// number never fails it.
+// Inputs: PROBE_URL (required), PROBE_ENVIRONMENT ("production", reads only, or "preview"),
+// PROBE_SECRET, PROBE_RESULTS and PROBE_PLAYWRIGHT. It exits 1 only when measuring broke.
 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -49,6 +32,8 @@ export function readInputs(env: Env): {
   environment: 'production' | 'preview';
   secret: string;
 } {
+  // PROBE_SECRET is Vercel's bypass secret: https only, a `probe.hosts` match only, and sent only
+  // in the bypass cookie request (drive.ts). PROBE_PLAYWRIGHT defaults to the checkout.
   let url: URL;
   try {
     url = new URL(env.PROBE_URL ?? '');
@@ -66,8 +51,8 @@ export function readInputs(env: Env): {
 }
 
 /**
- * Text as a workflow command's data, escaped as `@actions/core` escapes it, so
- * a `%` or a line break can't end the command or start another.
+ * Text as workflow command data, escaped like `@actions/core`, so `%` or a line break can't start
+ * another command.
  */
 export const commandData = (text: string): string =>
   text.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
