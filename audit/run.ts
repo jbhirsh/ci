@@ -1,45 +1,15 @@
 // One weekly-audit check, run from the app's checkout (audit/action.yml):
 //
-//   node run.ts knip [--dry-run]                    dead code
-//   node run.ts jscpd [--dry-run]                   duplicated code
-//   node run.ts lychee <report.json> <exit code> [--dry-run]
-//                                                    broken links, from the
-//                                                    report lychee-action wrote
-//   node run.ts graph <out dir>                     the architecture graph
-//   node run.ts recheck knip|jscpd|lychee           the weekly autofix's
-//                                                    proof (recheck())
+//     node run.ts knip [--dry-run]                    dead code
+//     node run.ts jscpd [--dry-run]                   duplicated code
+//     node run.ts lychee <report.json> <exit code> [--dry-run]
+//                                                      broken links, from lychee-action's report
+//     node run.ts graph <out dir>                     the architecture graph
+//     node run.ts recheck knip|jscpd|lychee           the autofix's proof (recheck())
 //
-// The graph is dependency-cruiser's picture of the import graph, by folder
-// (architecture.svg) and by module (modules.svg, both drawn by Graphviz's
-// `dot`), and its HTML report (report.html), from the app's own
-// .dependency-cruiser.cjs, whose rules already gate every PR; the action
-// uploads it as the `architecture-graph` artifact. It opens no issue.
-//
-// Settings, `audit` in the app's .github/ci.json:
-//   graph  the folders dependency-cruiser draws (default ["src"])
-//
-// It runs the tool with the app's own config (knip.json or knip.jsonc,
-// .jscpd.json, .lycheeignore: what each looks at stays the app's choice) and
-// its installed version, turns the report into findings (audit/report.ts),
-// writes them to the job summary, sets the `findings` output to their count,
-// and keeps the category's tracking issue (audit/issue.ts). jscpd runs as
-// the app's `jscpd` package script, which must be bare `jscpd` (its settings
-// are .jscpd.json): the command anyone runs locally, and what tells knip the
-// package is used. Findings never fail the run; a tool that breaks does:
-// knip exiting above 1, jscpd writing no report (or the app having no
-// `jscpd` script), lychee exiting other than 0 or 2 (2 is broken links).
-// So does a knip suppression (audit/suppressions.ts: an `ignore*` option,
-// a loosened rule, an `@public` tag, …): the knip check lists them at the
-// top of the Dead code issue, counted with the findings, syncs the issue,
-// then fails, so a suppression the PR-time step missed still turns the run
-// red.
-// `--dry-run` leaves the issue alone, for a local run or a self-test.
-// For the weekly autofix (ci#291), each check also sets the outputs `keys`
-// (its findings' keys, report.ts) and `issue` (the tracking issue's number,
-// while it has findings), and with REPORT_DIR set writes audit-report.md
-// there.
-// The issue needs GH_TOKEN (issues write); the run's link comes from
-// GITHUB_SERVER_URL, GITHUB_REPOSITORY and GITHUB_RUN_ID.
+// Settings: `audit.graph` in .github/ci.json (default ["src"]). Findings never fail the run. knip
+// suppressions do, as do broken tools. Those are knip exiting above 1, or lychee beyond 0 or 2.
+// So is jscpd writing no report, or no `jscpd` script. `--dry-run` leaves the issue.
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -68,6 +38,8 @@ export const TITLES = {
 export function knipConfig(root: string) {
   return KNIP_CONFIG_LOCATIONS.find((name) => existsSync(path.join(root, name))) ?? 'knip’s config';
 }
+
+// `audit.graph`, the folders dependency-cruiser draws, from .github/ci.json.
 
 /**
  * The app's `audit` settings, checked, with the defaults filled in.
@@ -114,6 +86,8 @@ export function runKnip(root: string, run: Spawn): unknown {
   return JSON.parse(result.stdout);
 }
 
+// Runs the app's `jscpd` script, which must be bare `jscpd`: that also tells knip the package is used.
+
 /**
  * Runs the app's `jscpd` script (its .jscpd.json), its JSON report written
  * where this reads it, and returns the report. Some apps' configs exit
@@ -144,6 +118,9 @@ export function runJscpd(root: string, run: Spawn): unknown {
   }
 }
 
+// Draws by folder (architecture.svg) and module (modules.svg, via `dot`), plus report.html, from the app's
+// .dependency-cruiser.cjs. Opens no issue.
+
 /**
  * Draws the architecture graph into `out`.
  */
@@ -152,9 +129,8 @@ export function drawGraph(root: string, folders: string[], out: string, run: Spa
     if (result.status !== 0) throw new Error(`${what} failed (exit ${result.status}): ${result.stderr.trim()}`);
     return result.stdout;
   };
-  // The module graph (`dot`) leaves out node_modules: with every package an app imports drawn
-  // in, BoardGames' came to 680 KB and Graphviz died on it ("trouble in init_rank", 2026-12-21),
-  // failing the weekly audit's graph job. The folders' own picture is what the page is for.
+  // The module graph (`dot`) excludes node_modules: with all packages, BoardGames' 680 KB
+  // graph crashed Graphviz ("trouble in init_rank", 2026-12-21).
   const cruise = (type: string, more: string[] = []) =>
     ok(
       run('npx', ['--no-install', 'depcruise', ...folders, ...more, '--output-type', type], root),
@@ -194,11 +170,7 @@ function defaultDeps(): Deps {
   };
 }
 
-/**
- * lychee's arguments, as audit/action.yml passes them to lychee-action,
- * less `--root-dir` and the files (a test holds the two in step): the
- * recheck runs lychee itself.
- */
+/** lychee's arguments, as audit/action.yml passes them, less `--root-dir` and files (test-checked). */
 export const LYCHEE_ARGS = [
   '--no-progress',
   '--include-fragments',
@@ -211,12 +183,13 @@ export const LYCHEE_ARGS = [
 ];
 
 /**
- * What the recheck adds to LYCHEE_ARGS: a link a site rate-limits (429)
- * passes. Its job has no token for GitHub's links, as the audit's has, so
- * more of them answer 429 there; counted as dead, they'd fail a fix that
- * mended the links it was given.
+ * The recheck also passes rate-limited (429) links. Its job lacks a GitHub token, so more answer 429. Counting
+ * them would fail good fixes.
  */
 export const RECHECK_LYCHEE_ARGS = ['--accept', '100..=103,200..=299,429'];
+
+// Uses the app's own configs and installed tool versions. A tool breaking fails the run; lychee's exit 2 just
+// means broken links.
 
 /**
  * One check's findings, and the suppression that fails it, if any. `rest`
@@ -228,9 +201,8 @@ export function findingsFor(
   deps: Pick<Deps, 'root' | 'spawn'>,
 ): { findings: Findings; refused?: string } {
   if (check === 'knip') {
-    // A config the scan can't read (a knip.ts) fails the run too, and heads
-    // the issue as one suppression would, but only once the issue shows
-    // this week's findings.
+    // An unreadable config (a knip.ts) also fails, heading the issue, but only
+    // after it shows this week's findings.
     let refused: string | undefined;
     let hidden: { config: string; list: Suppression[] } = {
       config: knipConfig(deps.root),
@@ -282,10 +254,7 @@ function tally(keys: string[]) {
   return counts;
 }
 
-/**
- * Whether a fix's findings prove it: fewer than the audit's, and none the
- * audit didn't have (a key counted more often than before is new).
- */
+/** Whether a fix is proved: fewer findings, and no key counted more often than before. */
 export function compareKeys(before: string[], after: string[]) {
   const was = tally(before);
   const now = tally(after);
@@ -319,10 +288,8 @@ export function parseKeys(text: string | undefined): string[] {
 }
 
 /**
- * The weekly autofix's recheck (ci#291), in its own job on the fixed tree
- * with no token: runs the check again (lychee as well, from PATH), never
- * touching the issue, and compares its findings with the audit's
- * (RECHECK_DATA). Returns the exit code.
+ * The weekly autofix's recheck (ci#291), on the fixed tree with no token. Reruns
+ * the check against RECHECK_DATA, leaving the issue alone. Returns the exit code.
  */
 export function recheck(
   check: string | undefined,
@@ -361,6 +328,10 @@ export function recheck(
     if (out) rmSync(out, { recursive: true, force: true });
   }
 }
+
+// A knip suppression is listed atop the Dead code issue, synced, then fails the run. The autofix (ci#291)
+// reads the `keys` and `issue` outputs and REPORT_DIR's audit-report.md. The issue needs GH_TOKEN (issues
+// write).
 
 /**
  * Runs one check and returns what it did with the issue.

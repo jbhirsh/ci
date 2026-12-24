@@ -66,12 +66,9 @@ runs:
         REPORT_DIR: ${{ runner.temp }}/audit-report
       run: node "$GITHUB_ACTION_PATH/run.ts" "$CHECK"
 
-    # Every Markdown file in the checkout; local links resolve against it,
-    # and --include-fragments checks #anchors too. The action's major, with
-    # the lychee it carries: run.ts reads lychee's JSON report, and fails
-    # when the report no longer has the field it reads (a format change).
-    # run.ts's LYCHEE_ARGS are these args, for the autofix's recheck: a test
-    # holds the two in step.
+    # Checks all Markdown, including #anchors. run.ts reads lychee's JSON report
+    # and fails if its format changes. A test holds these args equal to run.ts's
+    # LYCHEE_ARGS.
     - name: Run lychee
       id: lychee
       if: inputs.check == 'lychee'

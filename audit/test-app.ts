@@ -1,12 +1,9 @@
-// Test data for audit/'s tests: a throwaway app checkout, and the three
-// apps' knip configs from their main before jbhirsh/ci#34 removed what they
-// ignored. Not part of the tool.
+// Test data for audit/'s tests: a throwaway app and the apps' knip configs
+// before jbhirsh/ci#34.
 //
-// Git runs with no GIT_* variable from outside, as a hook's GIT_DIR would
-// point it at this repository, and without the user's config
-// (mutation/test-repo.ts says more). Unlike that module's `repo`, an app
-// here links only TypeScript 6's API as its `typescript`, as the apps alias
-// it: this repo's own `typescript` is TypeScript 7, which has none.
+// Git runs without outside GIT_* variables, which could point it here, or user
+// config. An app links TypeScript 6 as `typescript`; this repo's TypeScript 7
+// has no API.
 
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';

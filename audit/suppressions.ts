@@ -1,45 +1,13 @@
-// What hides a finding from knip, so the weekly audit can refuse it as lint
-// refuses an eslint-disable (jbhirsh/ci#34; the shared rules' "Fix
-// weekly-audit findings rather than suppressing them"). knip has no option to
-// show or switch off its ignores, so this reads where they live: the app's
+// What hides findings from knip, so the weekly audit can refuse it
+// (jbhirsh/ci#34). knip can't show its ignores, so this reads the app's
 // knip config, and the JSDoc tags in its code.
 //
-//   node suppressions.ts [--annotate]
+//     node suppressions.ts [--annotate]
 //
-// prints what it found and exits 1 when anything is, from the app's checkout
-// (audit/suppressions/action.yml runs it as a step of each app's CI job, with
-// --annotate for `::error` lines on the PR's diff); audit/run.ts's knip
-// check lists the same at the top of the Dead code issue and fails the
-// weekly run on it.
+// Exits 1 on any suppression; audit/suppressions/action.yml runs it in each
+// app's CI.
 //
-// Refused in the config, at the root and under each `workspaces.<name>`:
-//   - every key starting `ignore` (ignore, ignoreFiles, ignoreDependencies,
-//     ignoreBinaries, ignoreIssues, …, and any later knip adds);
-//   - `rules` setting any issue type to other than "error";
-//   - `include`, `exclude` and `tags`, which narrow what knip reports;
-//   - `cycles.allow`;
-//   - a `!` glob in `project`, a plugin's included, which takes files out
-//     as `ignore` does;
-//   - a plugin set to false, or whose `config` names no tracked file, either
-//     of which stops the plugin reading what tells knip a package is used.
-// Refused in the code: the tags knip skips an export for, `@public`, `@beta`
-// and `@alias` (knip's isAlwaysIgnored), found by knip's own rule
-// (buildJSDocTagLookup, knip 6.43): in any block comment, and in a `//`
-// comment that starts its own line, a tag running from `@` to the first
-// character outside [A-Za-z0-9_]. The comments come from parsing each file
-// with the app's typescript, so the app must be installed. Unlike knip, it
-// flags such a tag above no export too, so a prose mention goes as well.
-// `@internal` hides an export only under --production, which the audit never
-// passes.
-//
-// Allowed, as they say where code starts or how to read it: entry, project
-// (without `!`), paths, compilers, preprocessors, includeEntryExports, the
-// treat…AsErrors options, workspaces as structure, and a plugin's entry,
-// project, true, or a config naming real files. `entry` stays a broad escape
-// hatch on purpose (knip reports no export of an entry file, and an entry
-// glob of everything would report no unused file); review polices it, not
-// this. A knip.ts or knip.js config can't be read without running it, so it
-// is refused with a pointer to knip.jsonc.
+// `entry` stays an allowed escape hatch on purpose; review polices it.
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -64,8 +32,16 @@ export const KNIP_CONFIG_LOCATIONS = [
 /** The files knip reads tags in (knip's DEFAULT_EXTENSIONS). */
 const SOURCE = /\.(js|mjs|cjs|jsx|ts|tsx|mts|cts)$/;
 
+// Found by knip's own rule (buildJSDocTagLookup, knip 6.43): block comments, or own-line `//` comments.
+// Unlike knip, a tag above no export counts too. `@internal` only hides under --production, which the audit
+// never passes.
+
 /** The tags knip skips an export for. */
 const TAGS = new Set(['@public', '@beta', '@alias']);
+
+// Refused, at the root and per workspace: `ignore*` keys, loosened `rules`,
+// `include`, `exclude`, `tags` and `cycles.allow`. Also `!` project globs, and
+// plugins disabled or naming no tracked file. Entry and reading options are fine.
 
 /** knip's options that are no plugin's name. */
 const OPTIONS = new Set([
@@ -154,10 +130,8 @@ function shown(value: unknown): string[] {
 }
 
 /**
- * Every suppression in a knip config, as `{ path, values, fix }`, `path`
- * naming the option's keys from the root. `tracked` is the repository's
- * files, to tell a plugin config that names a real file from one that names
- * nothing.
+ * A knip config's suppressions, `path` naming option keys from the root.
+ * `tracked` lists repository files, to check plugin configs name real ones.
  *
  * @param config the parsed config, untrusted in shape
  * @param tracked
@@ -217,11 +191,7 @@ export function knipSuppressions(
   return found;
 }
 
-/**
- * What a plugin's setting hides, or null when it hides nothing: false, a `!`
- * glob in its `project`, or a `config` (the setting itself, when it's globs)
- * that names no tracked file.
- */
+/** What a plugin's setting hides, or null: false, a `!` `project` glob, or a `config` naming no tracked file. */
 function pluginSuppression(value: unknown, dir: string, tracked: string[]): string[] | null {
   if (value === false) return ['false'];
   if (isRecord(value)) {
@@ -243,10 +213,8 @@ function pluginSuppression(value: unknown, dir: string, tracked: string[]): stri
 export type TypeScript = typeof import('typescript');
 
 /**
- * Each tag knip skips an export for, in the comments of one source file,
- * with its line. The file is parsed with TypeScript (the app's), so a quote
- * in a regex, JSX text or a template's `${}` never puts a comment out of
- * step, as it would for a hand-rolled scan.
+ * Tags knip skips an export for, with their lines. Parses with the app's TypeScript, so regexes, JSX and templates
+ * can't confuse it.
  *
  * @param text
  * @param ts
@@ -289,11 +257,7 @@ export function suppressionTags(text: string, ts: TypeScript, fileName = 'file.t
 /** A string of a JSON text from its opening quote, closed or cut off by the end of the text. */
 const STRING = /"[^"\\]*(?:\\[\s\S]?[^"\\]*)*"?/y;
 
-/**
- * The line of each object key in a JSON(C) text, by its path of keys (joined
- * with NUL), comments and strings read as such: the first place each path
- * appears.
- */
+/** Each JSON(C) object key's first line, by its NUL-joined key path. */
 export function keyLines(text: string): Map<string, number> {
   const lines: Map<string, number> = new Map();
   const stack: { array: boolean; key: string; index: number }[] = [];
@@ -346,6 +310,8 @@ export function keyLines(text: string): Map<string, number> {
   return lines;
 }
 
+// A knip.ts or knip.js config can't be read without running it, so it is refused, pointing to knip.jsonc.
+
 /**
  * The app's knip config: the first of knip's locations that exists, else
  * package.json's `knip` key, else none.
@@ -383,10 +349,7 @@ export function readKnipConfig(root: string): { file: string; keys: string[]; te
   };
 }
 
-/**
- * The app's own TypeScript, which every app here installs (its JavaScript
- * API: the `typescript` package, TypeScript 6's where the app aliases it).
- */
+/** The app's own TypeScript JavaScript API (TypeScript 6's where aliased). */
 function appTypeScript(root: string): TypeScript {
   try {
     return requireFromApp('typescript', root) as TypeScript;
@@ -457,10 +420,7 @@ function gitFiles(root: string) {
   return execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean);
 }
 
-/**
- * Text as a Markdown code span, so a glob's `**` isn't emphasis and a tag's
- * `@public` mentions no GitHub account in the issue.
- */
+/** Text as a code span, so a glob's `**` isn't emphasis and `@public` mentions nobody. */
 const code = (text: string) => {
   // A run of backticks inside needs a longer fence, and spaces inside it.
   const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
@@ -468,10 +428,7 @@ const code = (text: string) => {
   return longest > 0 ? `${fence} ${text} ${fence}` : `${fence}${text}${fence}`;
 };
 
-/**
- * What the suppressions are and how to fix each: the PR step's failure, the
- * weekly run's error and the top of its Dead code issue.
- */
+/** What the suppressions are and how to fix each, for the PR step and weekly run. */
 export function suppressionsMessage({ config, list }: { config: string; list: Suppression[] }) {
   const inConfig = list.some((s) => s.file === config);
   const inCode = list.some((s) => s.file !== config);

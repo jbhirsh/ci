@@ -148,8 +148,8 @@ describe('knipSuppressions', () => {
 });
 
 describe('suppressionTags', () => {
-  // Checked against knip 6.43: with an entry importing only `used`, knip
-  // reported e, f and g unused and hid a, b, c, d, h and i.
+  // Checked with knip 6.43: with an entry importing only `used`, it reported e,
+  // f, g and hid the others.
   const SOURCE = [
     'export const used = 1;',
     '/** @public */',

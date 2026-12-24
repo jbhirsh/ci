@@ -1,14 +1,9 @@
-// Turns each weekly-audit tool's JSON report into the findings its tracking
-// issue shows (audit/run.ts runs the tools and audit/issue.ts keeps the
-// issue): a count, and Markdown saying what was found, where, and what to do
-// about it. Each takes the report as the tool wrote it, untrusted in shape,
-// so each tolerates fields it doesn't know.
+// Turns each weekly-audit tool's JSON report into its issue's findings: a count
+// and Markdown. Reports are untrusted in shape, so unknown fields are
+// tolerated.
 //
-// Each finding also has a key, for the weekly autofix's recheck (run.ts
-// `recheck`, ci#291) to tell a finding the fix left from a new one: what it
-// is and where, by file and never by line, since a fix moves lines (a knip
-// item's type, file and names; a clone's two files; a link's doc and URL).
-// Two findings can share a key, so keys are compared as counts.
+// Each finding has a key for the autofix recheck (ci#291). It names the file,
+// never the line, since fixes move lines. Keys can repeat, so compare counts.
 
 export type Findings = { count: number; markdown: string; keys: string[] };
 
@@ -57,11 +52,7 @@ function namedItems(item: unknown): { name: string; line?: number }[] {
   });
 }
 
-/**
- * The findings under one field of a knip issue: a list of items, or (in
- * older knip) an object of lists keyed by their enum or class, or `true` for
- * an unused file.
- */
+/** Findings under one knip field: a list, older knip's object of lists, or `true` for an unused file. */
 function knipItems(value: unknown): unknown[] {
   if (Array.isArray(value)) return value;
   if (isRecord(value)) return Object.values(record(value)).flatMap(knipItems);
@@ -175,9 +166,7 @@ function statusText(status: unknown) {
 }
 
 /**
- * The broken links in lychee's JSON report (`error_map`, which older
- * releases called `fail_map`: doc → failures, each with its url and status),
- * listed by doc, since lychee's own Markdown doesn't say which doc each is in.
+ * Broken links from lychee's `error_map` (formerly `fail_map`), listed by doc, which its Markdown omits.
  */
 export function lycheeFindings(report: unknown): Findings {
   const r = record(report);
