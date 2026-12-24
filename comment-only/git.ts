@@ -9,9 +9,8 @@ import { requireFromApp } from '../lib/app.ts';
 import { createRequire } from 'node:module';
 
 /**
- * The TypeScript of the app at `root`, else this repo's, else null: a script then counts as
- * changed. With no `root`, this repo's alone: a job that must run none of a PR's code gives none,
- * as loading a package from the PR's checkout would run it.
+ * The TypeScript of the app at `root`, else this repo's, else null (scripts then count as changed). Jobs that must
+ * not run PR code give no `root`.
  */
 export function typescriptFor(root?: string): typeof ts | null {
   for (const load of [
