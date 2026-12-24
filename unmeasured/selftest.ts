@@ -1,9 +1,6 @@
 // Self-test of the unmeasured check against an app's checkout:
-// `node unmeasured/selftest.ts <app dir>`. jbhirsh/ci's own CI doesn't run
-// the app's tests, so there's no coverage report to compare; this checks
-// what holds without one: the app's `unmeasured` setting parses, and says
-// how many source files there are and which tracked files each entry's glob
-// matches. It prints, never judges: the app's own CI step is what fails.
+// `node unmeasured/selftest.ts <app dir>`. ci's CI runs no app tests, so has no coverage report. It
+// checks the setting parses and prints what each glob matches. The app's own CI step fails.
 
 import path from 'node:path';
 import { appConfig } from '../lib/app.ts';
