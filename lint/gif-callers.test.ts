@@ -6,10 +6,9 @@ import { lintGifCallers } from './gif-callers.ts';
 
 const read = (file: string) => parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
 /**
- * A caller, as the rules see it: `pr-gif` is the fixture, the shape that calls the reusable
- * workflow on pull_request and by hand (how the apps called it before ci#230: their
- * pr-gif.yml now runs steps, and pr-gif-manual.yml is the by-hand call), so every rule about that
- * shape keeps a test; the others are gif/callers/'s.
+ * A caller, as the rules see it. `pr-gif` is the fixture calling the reusable workflow on
+ * pull_request and by hand. Apps did so before ci#230, so its rules stay tested. The others
+ * are gif/callers/'s.
  */
 const canonical = (name: string) =>
   name === 'pr-gif'
@@ -238,8 +237,8 @@ describe('lintGifCallers, for any workflow', () => {
         const doc = copy(canonical(name));
         del(doc, key);
         const found = lintGifCallers('f.yml', doc, NAMES);
-        // Dropping `uses` makes the job no GIF caller at all; dropping the
-        // recording caller's pull_request makes a by-hand one, which is fine.
+        // Dropping `uses` leaves no GIF caller at all. Dropping the recording caller's
+        // pull_request makes a by-hand one, which is fine.
         if (key === 'jobs.gif.uses' || key === 'on.pull_request') expect(found, key).toEqual([]);
         else expect(found, key).not.toEqual([]);
       }
@@ -280,10 +279,9 @@ describe("this repo's own callers", () => {
     permissions,
   });
 
-  // This repo's callers are copies of gif/callers/'s (ci#239), as the apps' are, so its page shows
-  // the one "PR / Record and Attach GIFs" row they do. Only their header comments differ, which
-  // parsing drops; the attach caller keeps to gifs.yml's runs, as this repo's own recording
-  // workflow is gifs.yml, not pr-gif.yml (that is the reusable workflow).
+  // This repo's callers copy gif/callers/'s (ci#239), so it shows the same one "PR / Record and
+  // Attach GIFs" row. Parsing drops their differing header comments. The attach caller waits for
+  // gifs.yml: pr-gif.yml here is the reusable workflow.
   it.each([
     ['gifs.yml', 'pr-gif'],
     ['gifs-manual.yml', 'pr-gif-manual'],
