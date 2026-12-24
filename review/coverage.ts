@@ -1,43 +1,10 @@
-// Claude Review's coverage check: which changed files the review never read.
-// The prompt (prompt.md) says to read every changed file's diff, tests
-// included, yet a review once passed a PR having opened only its source
-// files and seen the tests in `--stat` (sift #188, twice). This reads the
-// review's own tool calls from the execution file (sdk.ts's: the SDK's
-// messages), so the action can send it back for what it missed
-// (followup.md) and fail the check on a file still unread after that.
+// Claude Review's coverage check: which changed files the review never read, from its own tool
+// calls. Added after a review saw tests only in `--stat` (sift #188, twice). Strict: a doubtful
+// call reads nothing, since a wrong "read" passes a skipped test.
 //
-// CLI: `node coverage.ts <execution file>...`, the PR's changed files on
-// stdin, one per line; prints each changed file no pass read, one per line.
-// REPO_DIR names the checkout (default the working directory), SKIP the
-// app's extra skippable globs, one per line (`review.skip` in
-// `.github/ci.json`, read by settings.ts), CARRIED the files an earlier
-// review read whose part of the diff hasn't changed since, one per line
-// (carry.ts): those needn't be read again; REMOVED the files the PR
-// deletes, one per line (below). A missing or unreadable execution file
-// counts as a review that read nothing.
-//
-// Strict on purpose: a call it can't be sure of reads nothing. The cost of
-// a wrong "unread" is a second pass that reads the file again; the cost of
-// a wrong "read" is a skipped test passing review. A file counts as read
-// only through a call that succeeded and came back whole (or whose saved
-// full output was then opened), and that was one of:
-//   - Read of the file itself, whole (no offset or limit);
-//   - `mcp__review__diff`, naming the file (no path: every file); a long one
-//     only once every numbered part of it was read;
-//   - `mcp__review__show` of HEAD, the file as the PR leaves it.
-// Those tools (tools.ts) run git in the checkout, on the PR's own range.
-// The reviewer has no Bash (sdk.ts), so no command line is judged here.
-// A cut-off output's saved file counts once a Read opened it, in parts or
-// whole: a diff too long for one Read must be read in parts.
-// A file the PR deletes is covered by any of those, or by a listing that
-// shows it went: `mcp__review__diff_list` (`git diff --name-status`), or
-// `mcp__review__diff_stat` where its output holds the file's stat line by
-// its whole path: `--stat` shortens a long path (`.../x.ts`), which could
-// be any file. A stat cut to a preview counts for nothing, its saved file
-// opened or not. A deleted file's old contents are gone from what the PR
-// leaves, so reading them whole only spent turns (four of the six files
-// BoardGames #307's check failed on were deleted ones); the prompt still has
-// the review look at why a test was deleted.
+// CLI: `node coverage.ts <execution file>...`, changed files on stdin; prints those no pass read.
+// Env: REPO_DIR, SKIP, CARRIED, REMOVED (one per line). An unreadable execution file counts as
+// nothing read.
 
 import { readFileSync } from 'node:fs';
 import { readAll } from '../lib/actions.ts';
@@ -53,11 +20,8 @@ export type ToolCall = {
 };
 
 /**
- * Whether a glob (`*` within a folder, `**` across folders, `?` one
- * character) matches a whole repo-relative path. It matches inside dot folders
- * (`**` covers `.github/`), which lib/match.ts doesn't, so an app's review
- * `skip` globs keep their meaning: that's why review has its own. It walks the
- * path once per part of the glob, so no glob can make it backtrack.
+ * Whether a glob (`*`, `**`, `?`) matches a whole path. Unlike lib/match.ts it matches inside dot
+ * folders, so `skip` globs keep their meaning. No backtracking.
  */
 export function globMatches(glob: string, path: string): boolean {
   // ends[n]: the glob read so far matches the path's first n characters.
@@ -86,8 +50,7 @@ export function globMatches(glob: string, path: string): boolean {
 }
 
 /**
- * The files a review must read: the changed ones less the skippable (and
- * less what matches one of the app's `skip` globs: its generated files).
+ * The files a review must read: changed, less skippable and the app's `skip` globs.
  */
 export function filesToRead(changed: string[], skip: string[] = []): string[] {
   // Lockfiles and binaries may always be skipped, as the prompt allows.
@@ -112,9 +75,8 @@ function diffPaths(call: ToolCall): string[] {
 }
 
 /**
- * Which of the files a diff of these paths covers: every file with no path,
- * else those named. The diff tool takes only paths the PR changes (tools.ts),
- * so a path is a file's own name, not a folder to look under.
+ * Which files a diff of these paths covers: all with none given. The diff tool takes only PR paths
+ * (tools.ts), so a path is a file.
  */
 function covered(paths: string[], files: string[]): string[] {
   return paths.length === 0 ? files : files.filter((f) => paths.includes(f));
@@ -133,7 +95,7 @@ function hasStatLine(output: string, file: string): boolean {
 }
 
 /**
- * Which files one of the reviewer's tool calls read (none: an empty list).
+ * Which files one tool call read.
  *
  * @param call
  * @param needed the files to read
@@ -141,6 +103,10 @@ function hasStatLine(output: string, file: string): boolean {
  * @param output the call's output, '' when it was cut to a preview
  */
 function filesReadBy(call: ToolCall, needed: string[], deleted: string[], output: string): string[] {
+  // Only successful whole calls (or saved output then Read) count. Those: unbounded Read,
+  // `mcp__review__diff` (all parts), HEAD `show`. Deletions also count via `diff_list` or
+  // whole-path `diff_stat` lines: shortened paths are ambiguous. Reading deleted files whole only
+  // spent turns (BoardGames #307).
   switch (call.name) {
     case 'mcp__review__diff':
       return covered(diffPaths(call), needed);
@@ -173,9 +139,8 @@ function partedDiffs(calls: ToolCall[]): string[][] {
   const byPaths: Map<string, { of: number; seen: Set<number>; paths: string[] }> = new Map();
   for (const call of calls) {
     if (call.failed || !isPart(call)) continue;
-    // A part the SDK cut after all reads nothing. Parts are kept to 20 KB,
-    // under the SDK's own limit, so this shouldn't happen; a diff that only
-    // mentions those words further down is still read.
+    // A part the SDK cut reads nothing. Parts stay at 20 KB, so
+    // this shouldn't happen.
     if (isCutOff((call.result ?? '').replace(header, ''))) continue;
     const m = header.exec(call.result ?? '');
     if (!m || Number(m[1]) !== call.input.part) continue;
@@ -234,8 +199,8 @@ export function unreadFiles(
   // A saved full output too long for one Read is read in parts.
   const opened = new Set(paths(true));
   const read = new Set(paths(false).map((p) => relative(p, repoDir)));
-  // A long diff from the reviewer's diff tool comes in numbered parts; it
-  // counts once every part of the same call was read.
+  // A long diff comes in numbered parts, counting once every part of
+  // the call was read.
   for (const named of partedDiffs(calls)) {
     for (const file of covered(named, needed)) read.add(file);
   }

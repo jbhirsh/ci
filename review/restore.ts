@@ -1,20 +1,6 @@
-// Puts the base branch's Claude instructions back in the PR's checkout
-// before the review (sdk.ts), which loads them
-// (`settingSources: ["project"]`). A PR can't then rewrite what its own
-// reviewer is told, or what it may do: every CLAUDE.md and CLAUDE.local.md,
-// at any depth, and every `.claude` and everything under one, is made as the
-// base holds it, and one the PR adds is removed. What the PR changes in
-// them is still in its diff, which the review reads.
-//
-// A PR could make one of these paths, or a folder above one, a symlink, so
-// that writing the base's copy overwrote a file elsewhere (this action's own
-// scripts, say), or a `.claude` a symlink to a folder of its own settings,
-// which git lists as the link alone. Every path is written through real
-// folders only: whatever stands on the way where a folder belongs (a
-// symlink, or a file) is removed first, and the file itself is replaced,
-// never written through. A base CLAUDE.md's `@` imports are restored only
-// where they name such a file (this repo's `@claude-rules/CLAUDE.md` does);
-// no app imports anything else today.
+// Restores base Claude instructions pre-review, so PRs can't rewrite them. Every CLAUDE.md,
+// CLAUDE.local.md, `.claude/` matches base; additions are removed. The diff still shows the
+// changes.
 //
 // CLI: `node restore.ts`, run from the app's checkout, with BASE_REF.
 
@@ -55,12 +41,13 @@ function inTheWay(p: string): boolean {
 }
 
 /**
- * The real folder holding a repo path, made through real folders only: a
- * symlink or a file on the way is removed and a folder made in its place.
+ * A repo path's real folder, via real folders only (replacing symlinks or files).
  *
  * @returns the file's absolute path
  */
 function realPathFor(root: string, file: string): string {
+  // A PR symlink could redirect base-copy writes, say onto these scripts. So write only through
+  // real folders, replacing files. Only `@` imports naming instruction files are restored.
   const parts = file.split('/');
   let dir = root;
   for (const part of parts.slice(0, -1)) {
@@ -84,8 +71,8 @@ export function restoreFromBase({ root, base }: { root: string; base: string }):
   const inHead = list(['ls-files', '-z']);
   const restored = [];
   const removed = [];
-  // What the PR added goes first: a base file the PR made a folder (or a
-  // base folder it made a file) is then no longer in the way of its copy.
+  // PR additions go first, so a file made a folder (or the reverse)
+  // isn't in the way of its copy.
   for (const file of inHead) {
     if (inBase.has(file)) continue;
     rmSync(realPathFor(root, file), { force: true, recursive: true });

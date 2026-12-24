@@ -1,17 +1,15 @@
-// Renders Claude Review's prompts (prompt.md for the review, followup.md for
-// the second pass over files it left unread) and hands action.yml what it
-// needs from the app's settings (settings.ts).
+// Renders Claude Review's prompts (prompt.md, followup.md), passing on app settings.
 //
-// CLI: `node render.ts review|followup`, run from the app's checkout, with
-//   REPO, PR       the repository (owner/name) and the PR's number
-//   BASE_REF       the PR's base branch (`main`)
-//   CONFIG_REF     where to read the settings from (`origin/main`); empty
-//                  reads the working tree
-//   PLAN           review only: carry.ts's plan, naming the files carried
-//                  over from an earlier review (none when it's missing)
-//   UNREAD         followup only: the files left unread, one per line
-// Step outputs: `prompt`, `skip` (the app's skip globs, one per line, for
-// coverage.ts), and for the follow-up `max_turns`, its turn cap.
+// CLI, in the app's checkout:
+//
+//     node render.ts review|followup
+//       REPO, PR       repository (owner/name), PR number
+//       BASE_REF       PR base branch (`main`)
+//       CONFIG_REF     settings ref (`origin/main`; empty: working tree)
+//       PLAN           review only: carry.ts's plan
+//       UNREAD         followup only: unread files, one per line
+//
+// Step outputs: `prompt`, `skip` (the app's skip globs) and `max_turns` (follow-up).
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -27,21 +25,16 @@ import { isMain } from '../lib/entry.ts';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 /**
- * This repository's root, wherever it runs from: in CI, the copy of
- * jbhirsh/ci GitHub downloaded to run the action, which the review may read
- * (sdk.ts's `additionalDirectories`) to check what a PR says about a shared
- * tool.
+ * This repo's root (in CI, the downloaded copy of jbhirsh/ci), readable by the review to check
+ * claims about shared tools.
  */
 export const CI_DIR = path.resolve(HERE, '..');
 
 export type Pass = 'review' | 'followup';
 
 /**
- * The follow-up's turn cap (sdk.ts's MAX_TURNS), from the number of files left to read: a
- * few turns a file (its diff, the saved output of a long one, a comment)
- * plus the summary's, between a floor and a ceiling. A fixed 100 ran out on
- * fog-and-frontier #304. A pass that runs past it and still finishes
- * doesn't fail the check (result.ts); the cap only stops a runaway.
+ * Follow-up turn cap: a few per file, bounded (fixed 100 ran out, fog-and-frontier #304). It only
+ * stops a runaway.
  */
 export function followupTurns(unread: number): number {
   return Math.min(300, Math.max(40, 20 + 4 * unread));

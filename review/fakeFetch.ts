@@ -1,5 +1,5 @@
-// A fetch for tests of the code that calls GitHub (github.ts): it answers
-// from a table of routes and records each call.
+// A fetch for testing GitHub calls (github.ts): answers from a route
+// table and records calls.
 
 import type { Fetch } from './github.ts';
 

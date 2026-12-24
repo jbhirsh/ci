@@ -1,13 +1,5 @@
-// Reads an app's settings for the review and autofix tools, and the files
-// they name, from the app's base branch rather than from the checkout.
-//
-// Why the base branch: on a pull request the checkout is the PR's own code,
-// so a PR could otherwise rewrite the instructions its own review follows
-// (`review.instructions` in `.github/ci.json`, or the guide file it names).
-// restore.ts puts CLAUDE.md and `.claude/` back as the base holds them for
-// the same reason. Autofix runs on `workflow_run` with the
-// PR's branch checked out, so it reads the default branch the same way.
-// With no ref (the self-tests, a local run) it reads the working tree.
+// Reads review and autofix settings and files from the base: PR code could rewrite instructions.
+// Autofix (on `workflow_run`) reads the default branch. With no ref it reads the working tree.
 
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -16,8 +8,7 @@ import path from 'node:path';
 import { appConfig } from '../lib/app.ts';
 
 /**
- * A file of the app as `ref` holds it (`origin/main`), or as the working
- * tree holds it when there's no ref; null when it doesn't exist there.
+ * A file as `ref` holds it, else the working tree's; null when absent.
  *
  * @param file repo-relative path
  * @param where
@@ -50,8 +41,7 @@ export function loadConfig(tool: string, { root, ref }: { root: string; ref?: st
 }
 
 /**
- * Throws on a key the tool doesn't read, so a typo in `.github/ci.json`
- * fails the self-test instead of silently doing nothing.
+ * Throws on an unread key, so a typo in `.github/ci.json` fails the self-test.
  */
 export function onlyKnownKeys(tool: string, section: Record<string, unknown>, known: string[]) {
   for (const key of Object.keys(section)) {
@@ -77,10 +67,8 @@ export function stringList(name: string, value: unknown, fallback: string[]): st
 }
 
 /**
- * A tool's `engine` setting (review, autofix), which no longer chooses
- * anything: the Agent SDK is the only engine (jbhirsh/ci#68). Every app
- * still sets "sdk", so the key is accepted, as "sdk" alone, and ignored; a
- * later change drops it once no repo sets it.
+ * A tool's `engine` setting (review, autofix): only "sdk" remains (jbhirsh/ci#68). Apps still set
+ * it, so it is accepted and ignored until none does.
  *
  * @param name e.g. `review.engine`
  * @param value

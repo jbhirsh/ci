@@ -1,17 +1,9 @@
-// Whether a PR's review is skipped for being a bot's own work
-// (`review.skipBots` in `.github/ci.json`, settings.ts): the PR was opened
-// by one of those bots and every commit on it is by one of them. A
-// Dependabot bump that passes CI isn't reviewed; once autofix pushes a fix
-// to it, it is: a github-actions[bot] commit, pushed with the app's
-// BOT_PR_TOKEN.
-// A commit counts by its GitHub author login, falling back to its
-// committer's when GitHub matched no account to the author. Those logins
-// come from the commit's email, which anyone who can push can set to a
-// bot's; the PR's own author can't be set, so it's checked too.
+// Whether a PR is skipped as a bot's work (`review.skipBots`): opened by a listed bot and every
+// commit theirs. An autofix push (with BOT_PR_TOKEN) gets it reviewed. Commit logins come from
+// spoofable emails, so the PR author is checked too.
 //
-// CLI: `node skip.ts`, with REPO, PR, GH_TOKEN and BOTS (the bots, one per
-// line). Step output `skip`: "true" or "false". With no bots it asks
-// GitHub nothing and says "false".
+// CLI: `node skip.ts`, with REPO, PR, GH_TOKEN and BOTS (one per line). Step
+// output `skip`. With no bots it asks GitHub nothing and says "false".
 
 import { setOutput } from '../lib/actions.ts';
 import { github } from './github.ts';

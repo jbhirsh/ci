@@ -1,13 +1,8 @@
-// Whether a review pass that failed did finish, from its execution file.
-// action.yml runs each pass with continue-on-error and asks this after a
-// failure, so this is what fails the check, saying why. A review that ran
-// long but came back with a successful result has done its job, and
-// whether it read everything is coverage.ts's call. Anything else (an
-// error result, a run stopped at the cap, no result at all, no execution
-// file) fails.
+// Whether a failed review pass did finish, from its execution file; action.yml runs each pass with
+// continue-on-error and asks this. A successful result passes (coverage.ts judges reading); all else
+// fails.
 //
-// CLI: `node result.ts <execution file>`; exits 0 for a finished review,
-// 1 otherwise, saying which on stdout.
+// CLI: `node result.ts <execution file>`; exits 0 finished, 1 otherwise, saying why.
 
 import { readFileSync } from 'node:fs';
 import { isMain } from '../lib/entry.ts';

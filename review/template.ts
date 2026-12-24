@@ -1,11 +1,6 @@
-// Fills a prompt template: each `{{name}}` in it becomes the value of that
-// name. Both tools' prompts are Markdown files beside their action.yml, so
-// they read as the prompt they are; the values (the PR's number, the app's
-// guide, the files left unread) come from the action at run time. A value
-// is inserted as it is, never scanned for placeholders itself, so text from
-// the app or the PR can't inject one. A name with no value, or a `{{` left
-// over that isn't a placeholder, throws: a prompt goes out whole or not at
-// all.
+// Fills each `{{name}}` in a prompt template (Markdown beside each action.yml). Values are never
+// rescanned, so app or PR text can't inject a placeholder. A missing value or stray `{{` throws: a
+// prompt goes out whole or not at all.
 
 const PLACEHOLDER = /\{\{(\w+)\}\}/g;
 

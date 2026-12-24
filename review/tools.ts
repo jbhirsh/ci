@@ -1,33 +1,18 @@
-// The reviewer's tools (sdk.ts): everything the reviewer can do beyond
-// reading files (Read, Grep, Glob) and the web (WebSearch, WebFetch). It
-// has no shell. A shell allowlist proved escapable (jbhirsh/ci#68's plan
-// review: newlines, `<(...)`, `git --output`, `--upload-pack`,
-// `gh --method=POST`), so each git read it needs is a tool here that runs
-// git with execFile and fixed arguments, and each post goes through code
-// holding the GitHub token (the job's own), which the reviewer's process
-// never sees. Comments come from github-actions[bot]; each inline one ends
-// with REVIEW_MARKER, which autofix looks for.
+// Reviewer tools (sdk.ts) beyond Read, Grep, Glob, web. No shell: allowlists proved escapable
+// (jbhirsh/ci#68: newlines, `<(...)`, `git --output`, `--upload-pack`, `gh --method=POST`). Git
+// args are fixed; the posting token stays hidden.
 //
-//   diff {paths?, part?}  git diff -M origin/<base>...HEAD [-- paths], in
-//                         numbered parts when it's long (PART_LIMIT)
-//   diff_list             the same with --name-status (what changed, how)
-//   diff_stat             the same with --stat (how much)
-//   show {ref, path}      git show <ref>:<path>, ref HEAD or the base
-//   log                   the PR's commits, oldest first
-//   commit {sha}          git show --stat of one of them
-//   pr                    the PR's title, description, review comments and
-//                         the review's earlier summary
-//   post_summary {body}   creates or replaces the review's summary comment
-//   create_inline_comment an inline review comment on a line of the diff
-//
-// coverage.ts reads these calls (diff, diff_list, diff_stat and show) to
-// tell which changed files the review read.
-//
-// Inputs are checked here, the boundary: a path for diff or an inline
-// comment must be one the PR changes, a ref one of the two, a commit one of
-// the PR's own. Every path and ref goes to git after `--` or inside a
-// `<ref>:<path>` argument that starts with the ref, so none can be read as
-// an option.
+//     diff {paths?, part?}  git diff -M origin/<base>...HEAD [-- paths], in
+//                           numbered parts when it's long (PART_LIMIT)
+//     diff_list             the same with --name-status (what changed, how)
+//     diff_stat             the same with --stat (how much)
+//     show {ref, path}      git show <ref>:<path>, ref HEAD or the base
+//     log                   the PR's commits, oldest first
+//     commit {sha}          git show --stat of one of them
+//     pr                    the PR's title, description, review comments and
+//                           the review's earlier summary
+//     post_summary {body}   creates or replaces the review's summary comment
+//     create_inline_comment an inline review comment on a line of the diff
 
 import { execFileSync } from 'node:child_process';
 import type { GitHub } from './github.ts';
@@ -35,16 +20,14 @@ import type { GitHub } from './github.ts';
 /** The summary comment's first line, by which a later pass finds it. */
 export const SUMMARY_MARKER = '<!-- claude-review-summary -->';
 /**
- * Who the review's comments are from: the job's own token. The summary an
- * earlier review left on claude-code-action, as claude[bot], is still read
- * (the pr tool), but the job's token can't edit it, so a new one is posted.
+ * The review's comment author: the job's token. An old claude[bot] summary is read but can't be
+ * edited, so a new one is posted.
  */
 export const POSTER = 'github-actions[bot]';
 const EARLIER_POSTERS = [POSTER, 'claude[bot]'];
 /**
- * The hidden line ending each inline comment, by which autofix's review
- * fixer knows Claude Review's threads from other github-actions[bot]
- * comments (autofix/threads.ts holds the same string).
+ * The hidden line ending inline comments, by which autofix knows Claude Review's threads
+ * (autofix/threads.ts holds the same string).
  */
 export const REVIEW_MARKER = '<!-- claude-review -->';
 
@@ -101,6 +84,9 @@ function isPath(value: unknown): value is string {
 
 const refuse = (text: string): Result => ({ text, isError: true });
 
+// coverage.ts reads diff*, show calls. Checked here: paths and commits are the PR's, refs one of
+// two. Each follows `--` or sits in `<ref>:<path>`, never an option. Inline comments end with
+// autofix's REVIEW_MARKER.
 export function diff(ctx: Context, { paths, part }: { paths?: unknown; part?: unknown }): Result {
   const list = paths === undefined ? [] : paths;
   if (!Array.isArray(list) || !list.every(isPath)) return refuse('paths must be a list of paths');
@@ -126,10 +112,7 @@ export function diff(ctx: Context, { paths, part }: { paths?: unknown; part?: un
 }
 
 /**
- * The most a diff call gives at once, in UTF-8 bytes: well under the size
- * at which the SDK cuts a tool's output itself (about 25,000 tokens, and
- * dense text can take a token a byte), where the check couldn't tell a
- * whole diff from part of one. A longer diff comes in parts.
+ * A diff call's max UTF-8 bytes, well under the SDK cut (~25,000 tokens) coverage can't detect.
  */
 export const PART_LIMIT = 20_000;
 
@@ -141,8 +124,7 @@ export function partHeader(n: number, of: number): string {
 }
 
 /**
- * A diff cut into parts of at most PART_LIMIT bytes, at line ends where it
- * can be (a line longer than that is cut inside it).
+ * A diff in parts of at most PART_LIMIT bytes, at line ends where possible.
  */
 export function splitParts(text: string): string[] {
   const parts: string[] = [];

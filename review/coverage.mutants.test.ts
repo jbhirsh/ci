@@ -25,8 +25,7 @@ describe('globMatches', () => {
 });
 
 describe('what a tool call reads, on its edges', () => {
-  // A file named like Stryker's own marker, so a result that holds a name
-  // it shouldn't (an empty list swapped for one) shows as that file read.
+  // A Stryker-marker-named file: a wrong result name (swapped empty list) reads as it.
   const marker = 'Stryker was here';
 
   it('reads nothing from tools that show no file, or from a diff of other paths', () => {

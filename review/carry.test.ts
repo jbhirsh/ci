@@ -49,8 +49,7 @@ function commit(root: string, files: Record<string, string>) {
 }
 
 /**
- * An app whose origin/main holds a.ts and b.ts (30 lines each), and a PR
- * branch, checked out, changing line 25 of both.
+ * An app whose origin/main holds 30-line a.ts and b.ts, with a PR branch changing line 25 of both.
  */
 function prApp(): string {
   const root = testApp({ 'a.ts': lines(30), 'b.ts': lines(30), 'c.ts': lines(3) });

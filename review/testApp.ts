@@ -1,6 +1,4 @@
-// Test helper (not a test): a throwaway app checkout with the files given,
-// committed to a git repo whose `origin/main` holds them, so tests can read
-// settings both from the working tree and from a ref.
+// Test helper (not a test): throwaway git app with `origin/main`, for tree and ref settings.
 
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
@@ -24,10 +22,8 @@ export function testApp(files: Record<string, string>): string {
 }
 
 /**
- * git in a test app, as a fixed author, with none of the GIT_* variables a
- * hook running the tests left behind (they would point it at this repo).
- * Returns what it printed. A commit takes `--no-gpg-sign`, as a signing
- * setting in the user's own config would otherwise apply.
+ * git in a test app as a fixed author, without hooks' GIT_* variables (they'd hit this repo).
+ * Returns its output. Commits use `--no-gpg-sign`.
  */
 export function appGit(root: string, ...args: string[]): string {
   return execFileSync('git', ['-C', root, ...args], {

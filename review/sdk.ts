@@ -1,78 +1,24 @@
-// Claude Review's pass: runs one review pass (render.ts's prompt) on the
-// Claude Agent SDK on the runner. The Max plan's API credit pays for Agent
-// SDK runs but not for Claude Code, which is why the review left
-// claude-code-action (jbhirsh/ci#68, whose step 0 proved it on #69).
+// Claude Review's pass on the Agent SDK, paid by Max-plan API credit, not Claude Code
+// (jbhirsh/ci#68). Writes the execution file.
 //
-// It writes the execution file (the SDK's messages, one JSON array) that
-// coverage.ts checks for what the pass read, and that carry.ts and the
-// follow-up build on. The reviewer reads and reports, nothing else:
-//   - tools: Read, Grep, Glob, WebSearch, WebFetch and the in-process tools
-//     (tools.ts: git reads, the PR, the two posting tools). No Bash, Edit,
-//     Write or Agent.
-//   - every call passes the guard (guard.ts) as a PreToolUse hook, which
-//     runs ahead of every other permission check: reads stay inside the
-//     checkout and this repo, searches are capped, a page is opened only
-//     from a link the reviewer was shown.
-//   - permissionMode "default", never "auto", whose classifier could
-//     approve a call; the allowed tools are approved by `allowedTools`, and
-//     anything else has no one to ask, so it's refused.
-//   - settingSources ["project"]: the base branch's CLAUDE.md (action.yml
-//     restores it and `.claude/` from the base first), so a PR can't change
-//     what loads. strictMcpConfig: no MCP servers but ours.
-//   - env: an allowlist. The GitHub token (the job's own; comments come
-//     from github-actions[bot]) is held by this process for the posting
-//     tools and never reaches the reviewer's.
+// CLI, run from the app's checkout:
 //
-// Model: "sonnet", the alias for the newest Sonnet. With `review.advisor`
-// set, Sonnet may consult that model (the advisor tool, `advisorModel`).
+//     node sdk.ts
+//       PROMPT          the rendered prompt (render.ts)
+//       MAX_TURNS       the turn cap
+//       ADVISOR         the advisor model, or empty
+//       CI_DIR          this repo's checkout (SHARED_CI)
+//       REPO, PR, BASE_REF, HEAD_SHA   the PR
+//       GH_TOKEN        the job's token, for the posting tools
+//       OUT_FILE        the execution file: last attempt only, for coverage
+//       RUNNER_TEMP     for the OIDC token file and the SDK's own files
+//       the federation variables (ANTHROPIC_FEDERATION_RULE_ID,
+//       _ORGANIZATION_ID, _SERVICE_ACCOUNT_ID, _WORKSPACE_ID) or
+//       ANTHROPIC_API_KEY, and the Actions OIDC variables
+//       CLAUDE_CODE_OAUTH_TOKEN   the subscription to run on first, or empty
 //
-// Sign-in: the owner's Claude subscription first, when CLAUDE_CODE_OAUTH_TOKEN
-// is set (made by `claude setup-token`), so a pass costs its 5-hour and
-// weekly limits, which the owner's interactive Claude Code shares, before
-// it costs API credit: the owner's choice once the Max plan's API credit
-// was spent and auto-reload charged her card every day or two. Without the
-// token, the API alone: workload identity federation, with a fresh GitHub
-// OIDC token per API attempt (a token can be exchanged once: `jti_reused`
-// otherwise), written to ANTHROPIC_IDENTITY_TOKEN_FILE; the federated
-// token lasts an hour, longer than the job's timeout, but the GitHub token
-// it is exchanged from lasts 5 minutes, so identity.ts rewrites the file as
-// the pass runs (ci#360). An API key
-// (ANTHROPIC_API_KEY) works instead of federation.
-//
-// A pass stopped for credit or a spend or usage limit isn't the PR's fault.
-// One the subscription stopped (a usage or spend limit, or credit), or whose
-// token the API refused (expired or revoked: refusedSignIn, with a warning
-// to renew it), runs once more on the API, from a fresh config folder with a fresh guard, so it can't read
-// the stopped attempt's files (#57). Its prompt says an earlier attempt may
-// have left comments, not to repeat. Each attempt's environment holds
-// exactly one credential, since the bundled CLI picks by precedence
-// (ANTHROPIC_AUTH_TOKEN, then ANTHROPIC_API_KEY, then
-// CLAUDE_CODE_OAUTH_TOKEN, then federation): the subscription attempt never
-// sees the key, the federation IDs or the OIDC token file, nor the API
-// attempt the subscription token. A pass still stopped after that, or
-// stopped on the API alone, ends with a warning and the output `stopped`
-// (credit or limit); action.yml skips the coverage check and the follow-up
-// on it, and stopped.ts fails the check.
-//
-// CLI: `node sdk.ts`, run from the app's checkout, with
-//   PROMPT          the rendered prompt (render.ts)
-//   MAX_TURNS       the turn cap
-//   ADVISOR         the advisor model, or empty
-//   CI_DIR          this repo's checkout (SHARED_CI)
-//   REPO, PR, BASE_REF, HEAD_SHA   the PR
-//   GH_TOKEN        the job's token, for the posting tools
-//   OUT_FILE        where the execution file goes: the last attempt's
-//                   messages only, so coverage credits only what it read
-//   RUNNER_TEMP     for the OIDC token file and the SDK's own files
-//   the federation variables (ANTHROPIC_FEDERATION_RULE_ID,
-//   _ORGANIZATION_ID, _SERVICE_ACCOUNT_ID, _WORKSPACE_ID) or
-//   ANTHROPIC_API_KEY, and the Actions OIDC variables
-//   CLAUDE_CODE_OAUTH_TOKEN   the subscription to run on first, or empty
-// Step outputs: `execution_file`, `limit_file` (the subscription attempt's
-// messages, when it stopped and the API retry ran: its limit and reset),
-// `stopped`, `fallback` ("true" when a subscription stop went to the API
-// retry) and `turns` (the most any attempt ran). Exits 1 when the pass didn't finish (result.ts
-// then judges it), 0 otherwise.
+// Outputs: `execution_file`, `limit_file` (the stopped subscription attempt), `stopped`, `fallback`,
+// `turns`. Exits 1 when the pass didn't finish.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -118,10 +64,9 @@ export const RETRY_NOTE = [
 export type Auth = 'api' | 'subscription';
 
 /**
- * The reviewer's environment: the allowlist, its one credential and where
- * its config folder is. An API attempt gets the key, or else the
- * federation variables and the OIDC token file; the subscription attempt
- * gets CLAUDE_CODE_OAUTH_TOKEN and nothing else that signs in.
+ * The reviewer's env: allowlist, config folder and exactly one credential, since the CLI picks by
+ * precedence. The subscription attempt sees no key, federation IDs or OIDC file, and the API
+ * attempt no subscription token.
  */
 export function reviewerEnv(
   env: Record<string, string | undefined>,
@@ -165,21 +110,12 @@ export async function oidcToken(env: Record<string, string | undefined>, fetchIm
   return value;
 }
 
-/** The API's error code for a subscription's spent usage window. */
+/** A spent subscription window's `api_error`. Its text ("your 5-hour limit") names no usage limit (BoardGames #320). */
 const USAGE_LIMIT = 'usage_limit_reached';
 
 /**
- * Why a pass that failed stopped short for reasons not the PR's: out of
- * credit, or a spend or usage limit. Null for any other failure, and for a
- * pass that finished, whatever its text says: the reviewer's own words
- * (a review of a PR about rate limits) never count, only the API's error
- * (the SDK's `error` on an assistant message, the result's error text, or
- * the query's thrown error). A subscription's usage limit (its 5-hour or
- * weekly window) is read from its `api_error`, `usage_limit_reached`, on
- * the result or the limited assistant message, since its text ("You've hit
- * your 5-hour limit") names no usage limit (BoardGames #320). A transient
- * rate limit or overload isn't a stop: it's a failure, re-run like any
- * other.
+ * Why a failed pass stopped, not the PR's fault: credit, spend or usage limit, else null. Read from
+ * API errors, never reviewer text. Transient limits and overloads aren't stops.
  *
  * @param messages the pass's messages
  * @param failure what the query threw, or ''
@@ -217,13 +153,8 @@ export function stoppedBy(messages: unknown[], failure: string): 'credit' | 'lim
 const REFUSED = /failed to authenticate|authentication_error|\b401\b|invalid x-api-key/i;
 
 /**
- * Whether a pass failed because the API refused its credential, as it does
- * a subscription token that expired or was revoked ("Failed to
- * authenticate. API Error: 401 OAuth access token is invalid"): the
- * subscription attempt then hands the pass to the API, as for a limit,
- * rather than failing every review until the token is renewed. Read, as
- * stoppedBy reads a stop, from the API's error only, never the reviewer's
- * words; false for a pass that finished.
+ * Whether the API refused the credential (expired or revoked token), so the subscription attempt
+ * hands over to the API. Read only from API errors, as stoppedBy does.
  *
  * @param messages the pass's messages
  * @param failure what the query threw, or ''
@@ -258,8 +189,7 @@ export function lastResult(messages: unknown[]): Record<string, unknown> | undef
 }
 
 /**
- * The step summary's lines for a pass: how it ended, what it cost, and each
- * model's share (the advisor's shows as its own row when it ran).
+ * The step summary's lines: how a pass ended, its cost and each model's share (advisor included).
  */
 export function report(result: Record<string, unknown> | undefined): string {
   if (!result) return 'Claude Review (SDK): the pass gave no result.';
@@ -364,20 +294,25 @@ export function queryOptions({
     ),
     'mcp__github_inline_comment__create_inline_comment',
   ];
+  // The reviewer only reads and reports, and every call passes guard.ts first.
   return {
     model: 'sonnet',
     ...(run.advisor ? { settings: { advisorModel: run.advisor } } : {}),
     systemPrompt: readFileSync(path.join(HERE, 'system.md'), 'utf8'),
+    // No Bash, Edit, Write or Agent.
     tools: BUILT_IN,
     allowedTools: [...BUILT_IN, ...ownTools],
     disallowedTools: DISALLOWED,
+    // Never "auto", whose classifier could approve a call.
     permissionMode: 'default',
+    // Loads the base's CLAUDE.md (action.yml restores it), and only our MCP servers.
     settingSources: ['project'],
     strictMcpConfig: true,
     mcpServers: { review, github_inline_comment: comments },
     maxTurns: run.maxTurns,
     cwd: ctx.repoDir,
     additionalDirectories: [run.ciDir],
+    // An allowlist: the GitHub token stays in this process.
     env: run.env,
     hooks: {
       PreToolUse: [
@@ -446,8 +381,8 @@ async function attempt({
   run: { prompt: string; maxTurns: number; advisor: string | null; ciDir: string };
 }): Promise<Attempt> {
   mkdirSync(as.configDir, { recursive: true });
-  // The SDK saves long tool output under its config folder; the reviewer
-  // reads it back, so it's one of the guard's roots.
+  // The SDK saves long tool output in its config folder, which the
+  // reviewer reads back, so it's a guard root.
   const guard = createGuard({ roots: [ctx.repoDir, run.ciDir, as.configDir], cwd: ctx.repoDir });
   const options = queryOptions({
     sdk,
@@ -516,6 +451,8 @@ export async function main(
     let tokenFile = null;
     let refresh;
     if (!env.ANTHROPIC_API_KEY) {
+      // Fresh per attempt, as reuse gives `jti_reused`. It lasts 5 minutes, so identity.ts
+      // rewrites the file (ci#360).
       tokenFile = path.join(temp, 'oidc-token');
       refresh = await signedIn(tokenFile, () => oidcToken(env, fetchImpl));
     }
@@ -536,9 +473,8 @@ export async function main(
     advisor: env.ADVISOR || null,
     ciDir: need('CI_DIR'),
   };
-  // The subscription pays first when its token is given, as the owner
-  // chose: the API (and its auto-reload) only takes over a pass the
-  // subscription stopped at its usage limit.
+  // Subscription first: the owner's choice, after auto-reload charged her card every day or two.
+  // The API takes over only a stopped or refused pass.
   const subscription = Boolean(env.CLAUDE_CODE_OAUTH_TOKEN);
   const first = await attempt({
     sdk,
@@ -550,14 +486,14 @@ export async function main(
     },
     run,
   });
-  // A stop, or a subscription token the API refused: until the owner
-  // renews it (`claude setup-token`), every pass runs on the API.
+  // A stop or refused token runs once more on the API (#57). Until renewed (`claude setup-token`),
+  // passes run there. Still stopped: warning, `stopped`, and stopped.ts fails.
   const fallback = subscription && (first.stopped !== null || first.refused);
   let last = first;
   let retryFailure = '';
   if (fallback) {
-    // The retry's sign-in can fail only now, after the subscription attempt
-    // may have posted: it's then reported as the stop it is, not a crash.
+    // A retry sign-in can fail after the first attempt posted: report
+    // the stop, not a crash.
     let as = null;
     try {
       as = await apiAs();
@@ -565,6 +501,8 @@ export async function main(
       retryFailure = error instanceof Error ? error.message : String(error);
     }
     if (as) {
+      // A fresh config folder and guard, so it can't read the stopped attempt's files. The note
+      // says not to repeat comments.
       last = await attempt({
         sdk,
         ctx,
@@ -576,9 +514,8 @@ export async function main(
   }
   const executionFile = env.OUT_FILE || path.join(temp, 'execution.json');
   writeFileSync(executionFile, JSON.stringify(last.messages));
-  // The subscription's stop says which window and when it resets, which is
-  // when a re-run (subscription first again) can work: kept beside the
-  // execution file, which holds only the last attempt's messages.
+  // The execution file holds only the last attempt. The stop's window and reset (when a re-run
+  // can work) go beside it.
   let limitFile = '';
   if (fallback && first.stopped) {
     limitFile = executionFile.replace(/(\.json)?$/, '-subscription.json');
@@ -593,8 +530,8 @@ export async function main(
     stopped: last.stopped,
     finished: last.finished,
     fallback,
-    // How far the pass got: a stopped first attempt may have read and posted
-    // more than a retry that stopped on its first turn.
+    // How far it got: a stopped first attempt may have read and posted
+    // more than the retry.
     turns: Math.max(first.turns, last.turns),
     refused: subscription && first.refused,
     report: fallback

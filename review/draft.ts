@@ -1,20 +1,6 @@
-// Whether this event is one the review skips: a PR still being worked on is
-// reviewed only when someone asks (the `claude-review` label), then on every
-// push once it is ready. Claude Review costs about $0.15 a run, and the
-// pushes to drafts were most of what it ran on (jbhirsh/ci#228).
-//
-// A skipped run still starts and still reports the required check as passed,
-// so the action is skipped here rather than the workflow: a workflow that
-// never starts leaves the check pending on the new head.
-//
-//   - `labeled`: reviewed only when the label is `claude-review`, whatever
-//     the PR's state. The label stays on the PR, so it is the event that adds
-//     it, never a later push, that starts the review.
-//   - any other event (opened, reopened, ready_for_review, synchronize):
-//     reviewed unless the PR is a draft.
-//
-// Both inputs come from the event payload, so a re-run of an old run sees
-// the draft state and label it had.
+// Whether the review skips this event. A draft is reviewed only on the `claude-review` label, since
+// draft pushes were most of its cost (jbhirsh/ci#228). The action, not the workflow, skips, so the
+// required check still reports. A `labeled` event counts only for that label.
 //
 // CLI: `node draft.ts`, with EVENT_ACTION, DRAFT ("true" for a draft) and
 // LABEL (the added label, for a `labeled` event). Step output `skip`:

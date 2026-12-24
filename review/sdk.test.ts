@@ -20,9 +20,8 @@ const OIDC = 'https://oidc.example/token?x=1';
 type Loose = { [key: string]: Loose } & ((...args: unknown[]) => Promise<Loose>);
 
 /**
- * A fake Agent SDK: records the options it's given and yields the messages,
- * or with `then`, those of `then` from its second query on; with `throws`,
- * it throws that after yielding them.
+ * A fake Agent SDK: records options and yields messages (`then`'s from the second query); `throws`
+ * throws after.
  */
 function fakeSdk(messages: unknown[], behaviour: { throws?: string; then?: unknown[] } = {}) {
   const seen: { prompt?: string; options?: Loose; calls: { prompt: string; options: Loose }[] } = {

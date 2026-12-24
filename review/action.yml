@@ -1,91 +1,6 @@
-# Claude Review: the AI code review every app runs on its pull requests,
-# as its required "Claude Review" check. The app's workflow
-# (.github/workflows/claude-review.yml) is a stub: its trigger, its job (whose
-# `name:` is the required check), the job's permissions, and one step calling
-# this action at @main with its Claude credentials (the subscription token
-# each pass runs on first, and the federation IDs, or an API key, that a
-# pass the subscription stopped is retried on).
-# Everything else is here, so a
-# change to the review reaches all three apps at once.
-#
-# Claude runs on the Claude Agent SDK, on the runner (sdk.ts), which the
-# Max plan's API credit pays for (jbhirsh/ci#68). The reviewer has no
-# shell: it reads through its own tools and posts through code holding the
-# job's token, as github-actions[bot], each inline comment marked for
-# autofix (sdk.ts and guard.ts say how it's locked down).
-#
-# Each pass runs on the owner's Claude subscription first, when the stub
-# passes its token (`claude_code_oauth_token`), so reviews use the plan's
-# own limits before API credit: the owner's choice once the Max plan's API
-# credit was spent and auto-reload charged her card every day or two. A
-# pass the subscription stops at its usage limit is tried once more on the
-# API (#57). A pass still stopped after that, or stopped on the API alone
-# where no token is given, fails the check for every PR, since a green check would let a
-# self-merging PR (a Dependabot bump, a bot's branch, auto-merge) in
-# unreviewed; one PR comment says which limit and when to re-run
-# (stopped.ts), and goes once a review runs without stopping. Two passes
-# and two retries on a big PR, with the limits hit late, can come near the
-# apps' 45-minute job timeout: accepted.
-#
-# Every Claude pass runs on the newest Sonnet (`model: "sonnet"`, the alias
-# for the newest Sonnet), rather than a default model, which can change to
-# another tier. Its thinking is adaptive (the model decides how much), at
-# that model's default effort; no effort is set. `review.advisor` lets it
-# consult a stronger model on a hard call.
-#
-# A PR every commit of which is a bot's in `review.skipBots` isn't
-# reviewed (skip.ts): the step passes, saying so. Nor is a draft, unless the
-# `claude-review` label is added to it, and no other label starts a review
-# (draft.ts): a draft's pushes were most of the review's cost. It's reviewed
-# when marked ready, and on each push after.
-#
-# What it does:
-#   0. Skips a PR changing more than 200 files to read (size.ts).
-#   1. Renders the prompt (render.ts): prompt.md, the shared review, plus
-#      the app's own guide (`review.instructions` in `.github/ci.json`,
-#      settings.ts), both read from the PR's base branch.
-#   2. Runs the review. It leaves an inline comment per
-#      merge blocker and one summary comment saying what it read.
-#   3. Checks the review read every changed file's diff (coverage.ts, from
-#      the review's own tool calls), lockfiles, images, fonts and the app's
-#      `review.skip` globs aside. A file the PR deletes needs only a listing
-#      of the diff showing it deleted (`diff_list`, or a `diff_stat` showing
-#      its whole path; coverage.ts). A file it never read goes back to a
-#      second pass (followup.md); a file still unread after that fails the
-#      check. It was added after a review passed sift #188 twice having seen
-#      its tests only in `--stat`.
-#   4. Carries files over between pushes (carry.ts): a file an earlier
-#      review of the PR read, whose part of the diff has the same patch-id
-#      now, needn't be read again; the prompt lists it as already reviewed.
-#      The record lives in an Actions cache per PR, saved only by a run
-#      that read everything it had to. An edit to the prompts, the shared
-#      rules or the app's CLAUDE.md doesn't void it (carry.ts). To force a
-#      full review, add the label `claude-review:full` to the PR (it
-#      applies from the next push).
-#
-# A pass that runs past its turn cap but finishes is not a failure
-# (result.ts); coverage decides.
-#
-# The prompts ask only for what no automated check of the apps decides:
-# each app's CI already runs lint, Prettier, the type-check and type
-# coverage, dependency-cruiser, tests with a coverage gate, mutation
-# testing, the commit-message check, secret scanning, Semgrep, npm audit, the
-# end-to-end and visual tests, and the review is told to
-# leave all of that alone. Don't add an instruction a check already covers.
-#
-# How the layout keeps a PR from steering its own review:
-#   - A PR can't change what its own review runs or reads: this action comes
-#     from jbhirsh/ci@main, the app's settings and guide are read from the
-#     base branch (config.ts), and CLAUDE.md and .claude/ are the base's
-#     before Claude starts (restore.ts).
-#   - No new route to the secrets. A pull_request run executes the PR's
-#     copy of the stub, so a same-repo PR could add a step that prints a
-#     secret, exactly as it could with the whole review in the app's file
-#     before; only people with write access can push such a branch. Fork
-#     PRs get no secrets, and Dependabot's get only Dependabot secrets.
-#     The token goes into this action as an input and from here only to
-#     sdk.ts's own code (the posting tools), never to the reviewer's
-#     process.
+# Claude Review: every app's required "Claude Review" check. The app's claude-review.yml is a stub
+# calling this at @main, so changes reach all three apps at once. It reads the PR, never runs it, and
+# posts inline comments on merge blockers and one summary.
 name: Claude Review
 description: >-
   Reviews a pull request with Claude (the Claude Agent SDK), checks it read
@@ -94,6 +9,11 @@ description: >-
   summary comment. On a later push, a file whose part of the diff is
   unchanged since a review read it is carried over rather than read again.
 
+# Subscription first (auto-reload charged her card every day or two), then one API pass
+# (jbhirsh/ci#68, #57). Still stopped fails, blocking unreviewed self-merges. Timeout accepted.
+#
+# Passes use `model: "sonnet"` (a default model could change tier), adaptive thinking.
+# `review.advisor` adds a stronger consultant.
 inputs:
   anthropic_api_key:
     description: >-
@@ -149,6 +69,9 @@ inputs:
     required: false
     default: ${{ github.token }}
 
+# PRs can't steer reviews: action from jbhirsh/ci@main; settings, guide, CLAUDE.md, .claude/ from
+# base. A writer's PR could edit the stub to print secrets, as before; forks get none. Reviewer never
+# gets tokens.
 runs:
   using: composite
   steps:
@@ -170,9 +93,8 @@ runs:
         CONFIG_REF: origin/${{ github.event.pull_request.base.ref }}
       run: node "$GITHUB_ACTION_PATH/settings.ts"
 
-    # A PR still a draft is reviewed only when the `claude-review` label is
-    # added, and any other label starts nothing (draft.ts). A skip is a
-    # passing run, so the required check reports on every push.
+    # Drafts are reviewed only when labelled `claude-review` (draft.ts): draft pushes cost most. A
+    # skip passes, so the check reports.
     - name: Skip a draft, or a label that isn't a request for a review
       id: draft
       shell: bash
@@ -212,10 +134,8 @@ runs:
         echo "$msg"
         echo "$msg" >> "$GITHUB_STEP_SUMMARY"
 
-    # A PR changing more files than a review can read (size.ts's MAX_FILES)
-    # isn't reviewed: it would fail with most files unread, after spending
-    # on the run. The check passes with the reason in the summary, like a
-    # draft. No label or setting turns this off.
+    # More files than a review can read (size.ts's MAX_FILES) would fail unread after
+    # spending, so it passes with a reason. No label or setting turns this off.
     - name: Skip a PR too big to review
       id: size
       if: steps.draft.outputs.skip != 'true' && steps.bots.outputs.skip != 'true'
@@ -251,7 +171,7 @@ runs:
         fi
 
     # The newest record of what this PR's reviews read (carry.ts). Not
-    # restored for a PR labelled claude-review:full: everything is read.
+    # restored for a PR labelled claude-review:full (from the next push): everything is read.
     - name: Restore what earlier reviews read
       if: ${{ steps.skip.outputs.skip != 'true' && !contains(github.event.pull_request.labels.*.name, 'claude-review:full') }}
       uses: actions/cache/restore@v6
@@ -260,9 +180,8 @@ runs:
         key: claude-review-pr${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: claude-review-pr${{ github.event.pull_request.number }}-
 
-    # Carry-over only saves work: if planning fails, nothing is carried and
-    # every file is read (no plan file, an empty `carried`), and no record
-    # is saved.
+    # Carry-over only saves work: if planning fails, every file is
+    # read and no record is saved.
     - name: Plan which files to read
       id: plan
       if: steps.skip.outputs.skip != 'true'
@@ -275,6 +194,8 @@ runs:
         PLAN: ${{ runner.temp }}/claude-review/plan.json
       run: node "$GITHUB_ACTION_PATH/carry.ts" plan
 
+    # Prompts ask only what no app CI check decides (lint, types, tests, audits and so on). Don't add
+    # an instruction a check covers.
     - name: Render the review prompt
       id: render
       if: steps.skip.outputs.skip != 'true'
@@ -287,9 +208,8 @@ runs:
         PLAN: ${{ runner.temp }}/claude-review/plan.json
       run: node "$GITHUB_ACTION_PATH/render.ts" review
 
-    # What the reviewer loads is the base's (restore.ts), and the
-    # checkout's git credentials go: the reviewer can't read the token
-    # files under $RUNNER_TEMP (guard.ts), and this leaves none in .git.
+    # The reviewer loads the base's files (restore.ts). Git credentials go, since guard.ts
+    # hides the token files under $RUNNER_TEMP and .git must hold none.
     - name: Restore Claude's files from the base
       if: steps.skip.outputs.skip != 'true'
       shell: bash
@@ -300,19 +220,16 @@ runs:
         { git config --local --name-only --get-regexp '^(includeif\.|http\.https://github\.com/\.extraheader)' || true; } \
           | sort -u | while IFS= read -r key; do git config --local --unset-all "$key"; done
 
-    # The Agent SDK and its peers, from this repo's lockfile into the
-    # action's own checkout: nothing in the app's workspace changes.
+    # The SDK and peers from this repo's lockfile into the action's
+    # checkout, leaving the app's workspace alone.
     - name: Install the Agent SDK
       if: steps.skip.outputs.skip != 'true'
       shell: bash
       run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund --prefix "$GITHUB_ACTION_PATH/.."
 
-    # The review (sdk.ts says how it's locked down). continue-on-error: it
-    # fails when the pass doesn't finish, for result.ts to judge. A pass the
-    # subscription stops at its limit is retried on the API; one still
-    # stopped ends with a warning (`stopped`), which skips the coverage
-    # check, the follow-up and the record, and "Fail a review that stopped"
-    # fails the check.
+    # The review (sdk.ts says how it's locked down). continue-on-error lets result.ts judge an
+    # unfinished pass. A subscription limit retries on the API. Still stopped, it skips coverage and
+    # record and fails later.
     - name: Review with the Agent SDK
       id: review
       if: steps.skip.outputs.skip != 'true'
@@ -346,6 +263,7 @@ runs:
         EXECUTION_FILE: ${{ steps.review.outputs.execution_file }}
       run: node "$GITHUB_ACTION_PATH/result.ts" "$EXECUTION_FILE"
 
+    # Added after a review passed sift #188 twice, seeing its tests only in `--stat`.
     - name: Check the review read every changed file
       id: coverage
       if: steps.review.outputs.execution_file != '' && steps.review.outputs.stopped == ''
@@ -447,8 +365,8 @@ runs:
         fi
         echo "The follow-up read the rest."
 
-    # Reached only when every pass finished and read every file it had to,
-    # so the record claims nothing a review didn't read.
+    # Reached only when every pass finished and read every file, so
+    # the record claims only what was read.
     - name: Record what this review read
       if: steps.review.outputs.execution_file != '' && steps.plan.outcome == 'success' && steps.review.outputs.stopped == '' && steps.followup.outputs.stopped == ''
       shell: bash
@@ -465,14 +383,9 @@ runs:
         path: ${{ runner.temp }}/claude-review/record.json
         key: claude-review-pr${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}
 
-    # A pass still stopped after the API retry, or stopped on the API alone
-    # where no subscription token is given: the PR isn't reviewed, so this
-    # fails the check, whoever opened the PR, and keeps one PR comment
-    # saying why (stopped.ts). A
-    # first-pass stop skips the coverage check and the follow-up; a
-    # follow-up stop fails here even with nothing left unread, as it may
-    # have stopped before posting what it found. `!cancelled()`: the pass
-    # steps are continue-on-error, but a step before this may have failed.
+    # A pass still stopped fails the check, with one PR comment (stopped.ts). A follow-up stop fails
+    # even with nothing unread: it may not have posted. `!cancelled()`: earlier steps may have
+    # failed.
     - name: Fail a review that stopped
       if: ${{ !cancelled() && (steps.review.outputs.stopped != '' || steps.followup.outputs.stopped != '') }}
       shell: bash
@@ -492,9 +405,8 @@ runs:
         FOLLOWUP_LIMIT_FILE: ${{ steps.followup.outputs.limit_file }}
       run: node "$GITHUB_ACTION_PATH/stopped.ts" report
 
-    # No pass stopped (a retry that cured a stop included): an earlier run's
-    # stopped-review comment goes, even if a later step failed for another
-    # reason. Best-effort, so it never decides the check.
+    # No pass stopped: drop an earlier run's stopped comment, even
+    # if a later step failed. Best-effort.
     - name: Clear the stopped-review comment
       if: ${{ !cancelled() && steps.review.outputs.execution_file != '' && steps.review.outputs.stopped == '' && steps.followup.outputs.stopped == '' }}
       continue-on-error: true

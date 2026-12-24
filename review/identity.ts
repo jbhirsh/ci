@@ -1,17 +1,6 @@
-// Keeps the GitHub identity token that a Claude pass signs in with fresh
-// (ci#360). Claude's federated sign-in exchanges the token in
-// ANTHROPIC_IDENTITY_TOKEN_FILE for an API token, and again when that one
-// ends. A GitHub identity token lasts 5 minutes (measured, ci#360), and the
-// weekly audit's jscpd pass, 13 minutes long, died with `Token exchange
-// failed with status 401`: most likely it found only an expired token there.
-//
-// `signedIn` writes the first token and returns `refresh`, which the pass's
-// message loop calls for each message: it rewrites the file, atomically,
-// once half of the token's own lifetime has passed. No timer: the loop
-// sees a message every few seconds, and half a lifetime leaves a tool call
-// of up to two and a half minutes without one. A token that can't be read
-// (no `exp`) is left alone, and a refresh that fails keeps the old file and
-// says so, since the pass may still finish on the API token it holds.
+// Keeps a pass's GitHub identity token fresh (ci#360): it lasts 5 minutes; a 13-minute audit 401ed.
+// `refresh`, called per message, rewrites the file atomically at half life. No timer. A token
+// without `exp` is left alone; a failed refresh keeps the old file.
 
 import { renameSync, writeFileSync } from 'node:fs';
 
