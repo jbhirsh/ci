@@ -5,7 +5,8 @@ description: >-
   job-reports, at runs/<run>/<job>/, keeping the last 30 days and an index
   (../publish.ts says how). Run by the shared job-reports.yml workflow,
   as the run's last job or after it finishes: the job needs contents write
-  and actions read.
+  and actions read. Started by workflow_run it also publishes the
+  commit's other finished runs.
   The repository's Pages must serve the job-reports branch.
 
 inputs:

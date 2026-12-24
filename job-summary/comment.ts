@@ -13,6 +13,10 @@
 // keeps the other's, labelled when they're from an earlier commit. Sections
 // go by workflow name, then by the jobs' order in the run.
 //
+// Started by workflow_run it reports the commit's other finished runs too
+// (siblings.ts), as their own jobs may have been cancelled while waiting. It
+// then replaces each of those workflows' sections, not only its own.
+//
 // Runs for one pull request take turns (the comment job's concurrency group
 // in job-reports.yml), and each reads the comment again just before writing
 // it. A run for a commit that's no longer the pull request's head writes
@@ -22,7 +26,7 @@
 // can't comment (a caller that doesn't grant pull-requests: write, a
 // Dependabot or fork token) and any other API error are logged and skipped.
 //
-//   node comment.ts   (env: RUN_ID, GITHUB_REPOSITORY, GH_TOKEN)
+//   node comment.ts   (env: RUN_ID, GITHUB_REPOSITORY, GH_TOKEN, GITHUB_EVENT_NAME)
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
@@ -34,6 +38,7 @@ import { cell } from './render.ts';
 import { pagesBase } from './report.ts';
 import type { Api } from '../lib/comment.ts';
 import { isMain } from '../lib/entry.ts';
+import { noReports, runsPath, siblingsOf, workflowOf } from './siblings.ts';
 
 /** Downloads a run's job-summary-* artifacts into a folder, throwing when there are none. */
 export type Download = (runId: string, dir: string) => void;
@@ -134,17 +139,18 @@ export function parseSections(body: string): Section[] {
 }
 
 /**
- * The comment's sections once a run's are in: the run's workflow's old
- * sections replaced by its new ones (a job this run didn't summarize goes
- * too), every other workflow's kept, ordered by workflow name, each
- * workflow's in the order it came (the run's job order for this run's).
+ * The comment's sections once a run's are in: the run's workflow's (or
+ * workflows') old sections replaced by its new ones (a job this run didn't
+ * summarize goes too), every other workflow's kept, ordered by workflow name,
+ * each workflow's in the order it came (the run's job order for this run's).
  *
  * @param existing
- * @param own this run's, in its job order
- * @param workflow this run's
+ * @param own the new ones, each workflow's in its run's job order
+ * @param workflows the workflows `own` replaces
  */
-export function mergeSections(existing: Section[], own: Section[], workflow: string): Section[] {
-  const all = [...existing.filter((s) => s.workflow !== workflow), ...own];
+export function mergeSections(existing: Section[], own: Section[], ...workflows: string[]): Section[] {
+  const replaced = new Set(workflows.map(workflowOf));
+  const all = [...existing.filter((s) => !replaced.has(workflowOf(s.workflow))), ...own];
   // Array.prototype.sort is stable: equal workflows keep the order they came in.
   return all.sort((a, b) => (a.workflow < b.workflow ? -1 : a.workflow > b.workflow ? 1 : 0));
 }
@@ -308,7 +314,7 @@ export function updateComment(api: Api, repo: string, pr: number, run: RunInfo, 
   }
   // Read again just before writing, as another run may have written since.
   const existing = findComment(api, repo, pr);
-  const sections = mergeSections(parseSections(existing?.body ?? ''), own, run.name);
+  const sections = mergeSections(parseSections(existing?.body ?? ''), own, ...own.map((s) => s.workflow));
   const body = composeComment(repo, run.head_sha, sections, {
     workflow: run.name,
     number: run.run_number,
@@ -335,6 +341,10 @@ export function explain(error: unknown, what: string) {
   return `::warning::job-reports: no comment on ${what}: ${reason(error)}`;
 }
 
+/** The log line for a run whose reports couldn't be downloaded. */
+const unreadWarning = (id: string | number, error: unknown) =>
+  `::warning::job-reports: run ${id}'s reports weren't read: ${reason(error)}`;
+
 /**
  * Keeps the comment on each of the run's pull requests.
  *
@@ -348,28 +358,80 @@ export function keepComments(env: Record<string, string | undefined>, api: Api, 
   }
   const work = mkdtempSync(path.join(tmpdir(), 'job-reports-comment-'));
   try {
-    try {
-      download(runId, work);
-    } catch (error) {
-      // gh says this when the run uploaded no job-summary artifact; any other failure (auth,
-      // network, the timeout) is not "no reports" and must not read as one.
-      if (/no artifacts? match/i.test(reason(error))) {
-        return [`Run ${runId} has no job reports, so no comment.`];
+    const alongside = env.GITHUB_EVENT_NAME === 'workflow_run';
+    const dirs = new Map<string, string>();
+    /** A run's artifacts in a folder of their own: false when it uploaded none. */
+    const fetch = (id: string): boolean => {
+      const dir = mkdtempSync(path.join(work, 'job-reports-comment-'));
+      dirs.set(id, dir);
+      try {
+        download(id, dir);
+        return true;
+      } catch (error) {
+        // gh says this when the run uploaded no job-summary artifact; any other failure (auth,
+        // network, the timeout) is not "no reports" and must not read as one.
+        if (noReports(reason(error))) return false;
+        throw error;
       }
-      return [`::warning::job-reports: no comment on run ${runId}: ${reason(error)}`];
+    };
+    let found = false;
+    // Why the run's own reports weren't read. With siblings to look at, they are still commented.
+    let failed: string | undefined;
+    try {
+      found = fetch(runId);
+    } catch (error) {
+      if (!alongside) return [`::warning::job-reports: no comment on run ${runId}: ${reason(error)}`];
+      failed = unreadWarning(runId, error);
     }
+    if (!found && !alongside) return [`Run ${runId} has no job reports, so no comment.`];
     const run = api('GET', `repos/${repo}/actions/runs/${runId}`) as RunInfo;
-    const own = readSections(work, jobOrder(api, repo, runId), run.name, run.head_sha);
-    if (!own.length) return [`Run ${runId} has no job sections, so no comment.`];
+    const runs: [string, RunInfo][] = found ? [[runId, run]] : [];
+    const warnings: string[] = failed ? [failed] : [];
+    // Each workflow's newest run that couldn't be read.
+    const unread = new Map<string, number>();
+    const cannotRead = (name: string, id: number) => {
+      const workflow = workflowOf(name);
+      unread.set(workflow, Math.max(id, unread.get(workflow) ?? 0));
+    };
+    if (failed) cannotRead(run.name, Number(runId));
+    if (alongside) {
+      let listed: unknown = null;
+      try {
+        listed = api('GET', runsPath(repo, run.head_sha));
+      } catch (error) {
+        warnings.push(`::warning::job-reports: the commit's other runs weren't listed: ${reason(error)}`);
+      }
+      for (const other of siblingsOf(listed, repo, Number(runId))) {
+        try {
+          if (fetch(String(other.id))) runs.push([String(other.id), other]);
+        } catch (error) {
+          warnings.push(unreadWarning(other.id, error));
+          cannotRead(other.name, other.id);
+        }
+      }
+    }
+    if (!runs.length) return failed ? warnings : [`Run ${runId} has no job reports, so no comment.`, ...warnings];
+    // One run a workflow, its newest: an older one's sections are out of date.
+    const newest = new Map<string, [string, RunInfo]>();
+    for (const entry of runs.sort(([a], [b]) => Number(a) - Number(b))) newest.set(workflowOf(entry[1].name), entry);
+    // An older run must not stand in for an unread newer one: the comment keeps what it has.
+    for (const [workflow, id] of unread) {
+      if (Number(newest.get(workflow)?.[0]) < id) newest.delete(workflow);
+    }
+    const own = [...newest.values()].flatMap(([id, info]) =>
+      readSections(dirs.get(id) ?? work, jobOrder(api, repo, id), info.name, info.head_sha),
+    );
+    if (!own.length) return [`Run ${runId} has no job sections, so no comment.`, ...warnings];
     const prs = pullRequestsOf(api, repo, run);
-    if (!prs.length) return [`Run ${runId} has no open pull request, so no comment.`];
-    return prs.map((pr) => {
+    if (!prs.length) return [`Run ${runId} has no open pull request, so no comment.`, ...warnings];
+    const posted = prs.map((pr) => {
       try {
         return updateComment(api, repo, pr, run, own);
       } catch (error) {
         return explain(error, `#${pr}`);
       }
     });
+    return [...posted, ...warnings];
   } catch (error) {
     return [explain(error, `run ${runId}`)];
   } finally {
