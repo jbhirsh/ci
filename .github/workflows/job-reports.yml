@@ -57,6 +57,14 @@ jobs:
       (github.event_name != 'workflow_run' && github.event_name != 'pull_request'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # One publish a commit at a time. GitHub keeps one waiting job a group and
+    # cancels an older one, so while runners are busy one publish stands for
+    # several runs: it and the comment report every finished run of the commit
+    # (job-summary/siblings.ts). A cancelled one shows as cancelled in Actions.
+    concurrency:
+      group: >-
+        job-reports-publish-${{ github.event.workflow_run.head_branch }}-${{ github.event.workflow_run.head_sha || github.run_id }}
+      cancel-in-progress: false
     permissions:
       contents: write
       actions: read
@@ -69,12 +77,13 @@ jobs:
           run-id: ${{ github.event.workflow_run.id || github.run_id }}
 
   # The pull request's comment (comment.ts), after the reports it links to
-  # are up. Its own job, so only it takes turns: runs for one branch write
+  # are up. Its own job, so it takes turns of its own: runs for one branch write
   # the comment one at a time, each reading it again just before writing.
   # GitHub keeps one waiting job per group and cancels an older waiting one
-  # when another comes; the newer run writes the comment then, keeping the
-  # cancelled run's workflow's last sections, labelled as from an earlier
-  # commit until that workflow's next run. Publishing never waits on this.
+  # when another comes; the newer run writes the comment then. On workflow_run
+  # it reports the cancelled run too when both are for one commit. Otherwise
+  # it keeps that workflow's last sections, labelled as from an earlier commit
+  # until the workflow's next run. Publishing never waits on this.
   # A push has no pull request to comment on. A deployment_status run (a
   # probe's, job-summary's measurements) comments on the open pull request
   # whose head is the deployed commit, and a production deployment of main

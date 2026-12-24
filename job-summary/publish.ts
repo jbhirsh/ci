@@ -13,9 +13,12 @@
 // replaced: a report published meanwhile is read in and kept on the next
 // try. (A concurrency group would serialize publishes instead, but GitHub
 // keeps only one waiting run per group and cancels the rest, which would
-// drop a run's reports.)
+// drop a run's reports.) The workflow does take turns per commit. So a
+// publish also adds the commit's other finished runs (siblings.ts): their
+// own publish may have been cancelled while it waited.
 //
 //   node publish.ts   (env: RUN_ID, GITHUB_REPOSITORY, GH_TOKEN, KEEP_DAYS;
+//                       GITHUB_EVENT_NAME, workflow_run adding the siblings;
 //                       REMOTE, a git remote in place of GitHub's, for tests)
 
 import { execFileSync } from 'node:child_process';
@@ -24,6 +27,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { KEEP_DAYS } from './report.ts';
 import { isMain } from '../lib/entry.ts';
+import { noReports, runsPath, siblingsOf } from './siblings.ts';
+import type { SiblingRun } from './siblings.ts';
 
 export type Run = (args: string[], cwd?: string, env?: Record<string, string>) => string;
 
@@ -182,6 +187,21 @@ function realRun(args: string[], cwd?: string, env?: Record<string, string>): st
 }
 
 /**
+ * A run's facts for its meta.json.
+ */
+function metaOf(id: number, info: SiblingRun): Omit<RunMeta, 'jobs'> {
+  return {
+    id,
+    number: info.run_number,
+    workflow: info.name,
+    branch: info.head_branch ?? '',
+    sha: info.head_sha,
+    created: info.created_at,
+    url: info.html_url,
+  };
+}
+
+/**
  * Publishes a run's reports: downloads its artifacts, then up to TRIES
  * times reads the branch, adds the run, prunes, writes the index and pushes
  * one parentless commit with a lease on the one it replaces.
@@ -199,30 +219,40 @@ export function publish(env: Record<string, string | undefined>, run: Run = real
   if (!repo || !/^\d+$/.test(runId)) throw new Error('GITHUB_REPOSITORY and RUN_ID are needed');
   const work = mkdtempSync(path.join(tmpdir(), 'job-reports-'));
   try {
-    const downloaded = path.join(work, 'artifacts');
-    mkdirSync(downloaded);
-    try {
-      run(['gh', 'run', 'download', runId, '--repo', repo, '--pattern', 'job-summary-*', '--dir', downloaded]);
-    } catch {
-      return `Run ${runId} has no job reports.`;
-    }
-    const info: {
-      run_number: number;
-      name: string;
-      head_branch: string | null;
-      head_sha: string;
-      created_at: string;
-      html_url: string;
-    } = JSON.parse(run(['gh', 'api', `repos/${repo}/actions/runs/${runId}`]));
-    const meta = {
-      id: Number(runId),
-      number: info.run_number,
-      workflow: info.name,
-      branch: info.head_branch ?? '',
-      sha: info.head_sha,
-      created: info.created_at,
-      url: info.html_url,
+    const warnings: string[] = [];
+    const found = (id: number) => {
+      const dir = path.join(work, 'artifacts', String(id));
+      mkdirSync(dir, { recursive: true });
+      try {
+        run(['gh', 'run', 'download', String(id), '--repo', repo, '--pattern', 'job-summary-*', '--dir', dir]);
+        return dir;
+      } catch (error) {
+        // A run whose own publish was cancelled has only this one, so say so.
+        const message = String((error as { stderr?: unknown }).stderr || error);
+        if (!noReports(message)) warnings.push(`::warning::job-reports: run ${id}'s reports weren't read: ${message}`);
+        return null;
+      }
     };
+    const alongside = env.GITHUB_EVENT_NAME === 'workflow_run';
+    const own = found(Number(runId));
+    const batch: { meta: Omit<RunMeta, 'jobs'>; dir: string }[] = [];
+    if (own || alongside) {
+      const info: SiblingRun = JSON.parse(run(['gh', 'api', `repos/${repo}/actions/runs/${runId}`]));
+      if (own) batch.push({ meta: metaOf(Number(runId), info), dir: own });
+      if (alongside) {
+        let listed: unknown = null;
+        try {
+          listed = JSON.parse(run(['gh', 'api', runsPath(repo, info.head_sha)]));
+        } catch (error) {
+          warnings.push(`::warning::job-reports: the commit's other runs weren't listed: ${String(error)}`);
+        }
+        for (const other of siblingsOf(listed, repo, Number(runId))) {
+          const dir = found(other.id);
+          if (dir) batch.push({ meta: metaOf(other.id, other), dir });
+        }
+      }
+    }
+    if (!batch.length) return [`Run ${runId} has no job reports.`, ...warnings].join('\n');
     const site = path.join(work, 'site');
     mkdirSync(site);
     // The token goes to git through its environment, never its command
@@ -246,15 +276,18 @@ export function publish(env: Record<string, string | undefined>, run: Run = real
       } catch {
         lease = '';
       }
-      const added = addRun(site, downloaded, meta);
-      if (!added.length) return `Run ${runId} has no job reports.`;
+      const added = batch
+        .map(({ meta, dir }) => ({ number: meta.number, jobs: addRun(site, dir, meta) }))
+        .filter(({ jobs }) => jobs.length);
+      if (!added.length) return [`Run ${runId} has no job reports.`, ...warnings].join('\n');
       prune(site, days, now);
       writeFileSync(path.join(site, 'index.html'), indexPage(repo, runsIn(site)));
       writeFileSync(path.join(site, '.nojekyll'), '');
       writeFileSync(path.join(site, 'vercel.json'), VERCEL_JSON);
       git(['add', '--all', '.']);
       const tree = git(['write-tree']).trim();
-      const commit = git(['commit-tree', tree, '-m', `Publish job reports for run ${meta.number}`]).trim();
+      const numbers = added.map(({ number }) => number).join(', ');
+      const commit = git(['commit-tree', tree, '-m', `Publish job reports for run ${numbers}`]).trim();
       try {
         git([
           'push',
@@ -263,7 +296,13 @@ export function publish(env: Record<string, string | undefined>, run: Run = real
           'origin',
           `${commit}:refs/heads/${BRANCH}`,
         ]);
-        return `Published ${added.length} report${added.length === 1 ? '' : 's'} for run ${meta.number}: ${added.join(', ')}.`;
+        return added
+          .map(
+            ({ number, jobs }) =>
+              `Published ${jobs.length} report${jobs.length === 1 ? '' : 's'} for run ${number}: ${jobs.join(', ')}.`,
+          )
+          .concat(warnings)
+          .join('\n');
       } catch (error) {
         if (attempt === TRIES) throw error;
       }

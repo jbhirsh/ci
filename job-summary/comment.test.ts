@@ -168,6 +168,12 @@ describe('parseSections', () => {
     const bad = `<!-- job-reports:section workflow=%E0%A4%A job=b sha=x -->\nbad\n${END}`;
     expect(parseSections([one, two, bad].join('\n\n'))).toEqual([sec('CI', 'a', 'first')]);
   });
+
+  it('reads markers only as lines of their own', () => {
+    const own = `<!-- job-reports:section workflow=CI job=a sha=${HEAD} -->\nfirst\n${END}`;
+    expect(parseSections(`quoted ${own}`)).toEqual([]);
+    expect(parseSections(`${own} and more`)).toEqual([]);
+  });
 });
 
 describe('mergeSections', () => {
@@ -641,6 +647,142 @@ describe('keepComments', () => {
       'Run 912 has no job reports, so no comment.',
     ]);
     expect([...push.calls, ...old.calls, ...none.calls].some((c) => /^(PATCH|POST) /.test(c))).toBe(false);
+  });
+});
+
+describe('keepComments, on workflow_run', () => {
+  const alongside = { ...env, GITHUB_EVENT_NAME: 'workflow_run' };
+  const sibling = (id: number, name: string) => ({
+    id,
+    run_number: id,
+    name,
+    event: 'pull_request',
+    conclusion: 'success',
+    head_branch: 'feat',
+    head_sha: HEAD,
+    created_at: '2026-10-29T11:00:00Z',
+    html_url: `https://github.com/${REPO}/actions/runs/${id}`,
+    head_repository: { full_name: REPO },
+  });
+
+  /** The fake GitHub, with the commit's other runs and no artifacts for `bare`. */
+  const together = (others: ReturnType<typeof sibling>[], bare: string[] = []) => {
+    const gh = fakeGitHub({ listed: [{ number: 7 }], sections: { check: '**check:** ✅ no step failed' } });
+    const api: Api = (method, route, body) => {
+      if (route.includes('head_sha=')) return { workflow_runs: others };
+      return gh.api(method, route.replace(/runs\/1\d\/jobs/, 'runs/9/jobs'), body);
+    };
+    const download: Download = (runId, dir) => {
+      if (bare.includes(runId)) throw new Error('no artifact matches any of the names or patterns provided');
+      gh.download(runId, dir);
+    };
+    return { gh, api, download };
+  };
+
+  it("writes every workflow's sections in one edit, the newest run of each", () => {
+    const { gh, api, download } = together([sibling(10, 'E2E'), sibling(11, 'E2E')]);
+    const read: string[] = [];
+    const lines = keepComments(alongside, api, (runId, dir) => {
+      read.push(runId);
+      download(runId, dir);
+    });
+    expect(lines).toEqual(['Posted the job reports comment on #7.']);
+    expect(read).toEqual(['9', '10', '11']);
+    const body = gh.comments[0].body;
+    expect(new Set(parseSections(body).map((s) => s.workflow))).toEqual(new Set(['CI', 'E2E']));
+  });
+
+  it('keeps the newer of two runs of a workflow when the run that started it is the newer', () => {
+    const older = { ...sibling(8, 'CI'), head_sha: 'f'.repeat(40) };
+    const { gh, api, download } = together([older]);
+    const jobsOfOlder: Api = (method, route, body) => api(method, route.replace('runs/8/jobs', 'runs/9/jobs'), body);
+    keepComments(alongside, jobsOfOlder, download);
+    expect(parseSections(gh.comments[0].body).map((s) => s.sha)).toEqual([HEAD]);
+  });
+
+  it('comments the others when the run that started it has no reports', () => {
+    const { gh, api, download } = together([sibling(10, 'E2E')], ['9']);
+    expect(keepComments(alongside, api, download)).toEqual(['Posted the job reports comment on #7.']);
+    expect(parseSections(gh.comments[0].body).map((s) => s.workflow)).not.toContain('CI');
+  });
+
+  it('lets an older run stand in when the run that started it has no reports', () => {
+    const { api, download } = together([sibling(8, 'CI')], ['9']);
+    const jobsOfOlder: Api = (method, route, body) => api(method, route.replace('runs/8/jobs', 'runs/9/jobs'), body);
+    expect(keepComments(alongside, jobsOfOlder, download)).toEqual(['Posted the job reports comment on #7.']);
+  });
+
+  /** `together`, with the download of the runs `broken` failing. */
+  const unreadable = (others: ReturnType<typeof sibling>[], broken: string[]) => {
+    const { gh, api, download } = together(others);
+    const failing: Download = (runId, dir) => {
+      if (broken.includes(runId)) throw new Error('HTTP 502');
+      download(runId, dir);
+    };
+    return { gh, api, download: failing };
+  };
+  const warning = (id: number) => `::warning::job-reports: run ${id}'s reports weren't read: HTTP 502`;
+
+  it('comments the rest when a sibling cannot be read, and says which', () => {
+    const { gh, api, download } = unreadable([sibling(10, 'E2E')], ['10']);
+    expect(keepComments(alongside, api, download)).toEqual(['Posted the job reports comment on #7.', warning(10)]);
+    expect(parseSections(gh.comments[0].body).map((s) => s.workflow)).toEqual(['CI']);
+  });
+
+  it('never lets an older run stand in for an unread newer one of its workflow', () => {
+    const { gh, api, download } = unreadable([sibling(8, 'E2E'), sibling(10, 'CI'), sibling(11, 'E2E')], ['10', '11']);
+    expect(keepComments(alongside, api, download)).toEqual([
+      'Run 9 has no job sections, so no comment.',
+      warning(10),
+      warning(11),
+    ]);
+    expect(gh.comments).toEqual([]);
+  });
+
+  it('keeps a newer run when only an older one of its workflow is unread', () => {
+    const { gh, api, download } = unreadable([sibling(8, 'CI')], ['8']);
+    expect(keepComments(alongside, api, download)).toEqual(['Posted the job reports comment on #7.', warning(8)]);
+    expect(parseSections(gh.comments[0].body).map((s) => s.workflow)).toEqual(['CI']);
+  });
+
+  it('comments the siblings when the run that started it cannot be read', () => {
+    const { gh, api, download } = unreadable([sibling(10, 'E2E')], ['9']);
+    expect(keepComments(alongside, api, download)).toEqual(['Posted the job reports comment on #7.', warning(9)]);
+    expect(parseSections(gh.comments[0].body).map((s) => s.workflow)).toEqual(['E2E']);
+  });
+
+  it('keeps an older run out when the run that started it is the newer unread one', () => {
+    // Run 8 is an older run of CI, run 9's workflow: unread 9 outranks it, and unread 7 doesn't lower that.
+    const { gh, api, download } = unreadable([sibling(7, 'CI'), sibling(8, 'CI')], ['9', '7']);
+    expect(keepComments(alongside, api, download)).toEqual([
+      'Run 9 has no job sections, so no comment.',
+      warning(9),
+      warning(7),
+    ]);
+    expect(gh.comments).toEqual([]);
+  });
+
+  it('gives only the warnings when no run can be read', () => {
+    const { api, download } = unreadable([], ['9']);
+    expect(keepComments(alongside, api, download)).toEqual([warning(9)]);
+  });
+
+  it("still comments the run's own when the others can't be listed", () => {
+    const { gh, api, download } = together([sibling(10, 'E2E')]);
+    const unlisted: Api = (method, route, body) => {
+      if (route.includes('head_sha=')) throw new Error('HTTP 502');
+      return api(method, route, body);
+    };
+    expect(keepComments(alongside, unlisted, download)).toEqual([
+      'Posted the job reports comment on #7.',
+      "::warning::job-reports: the commit's other runs weren't listed: HTTP 502",
+    ]);
+    expect(parseSections(gh.comments[0].body).map((s) => s.workflow)).toEqual(['CI']);
+  });
+
+  it('says so when no run of the commit has reports', () => {
+    const { api, download } = together([sibling(10, 'E2E')], ['9', '10']);
+    expect(keepComments(alongside, api, download)).toEqual(['Run 9 has no job reports, so no comment.']);
   });
 });
 
