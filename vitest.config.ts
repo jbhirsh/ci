@@ -14,7 +14,7 @@ export default defineConfig({
     env: { GITHUB_STEP_SUMMARY: '', GITHUB_OUTPUT: '' },
     // Each test file gets its own temp directory, removed at its end: Stryker's per-mutant reruns
     // filled the disk (lib/test-tmpdir.ts).
-    setupFiles: ['lib/test-tmpdir.ts'],
+    setupFiles: ['lib/test-tmpdir.ts', 'hunt/setup.ts'],
     // A hang limit, never the success path. Vitest's 5s default suits quiet machines, not starved
     // runners. In ci#127, process tests ran 15-140x slower, ~250ms a start against ~7ms. Two hit
     // 5s.
