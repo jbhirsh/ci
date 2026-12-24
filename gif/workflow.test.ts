@@ -417,6 +417,7 @@ fs.writeFileSync(${JSON.stringify(state)}, body);
         `head=${head}`,
         'automatic=true',
         'record=true',
+        'compare=true',
         '',
       ].join('\n'),
     );
@@ -941,5 +942,35 @@ describe('recordedBy', () => {
     expect(recordedBy(own('skipped'))).toBe(false);
     expect(recordedBy([{ name: 'Record and Attach GIFs', conclusion: 'success' }])).toBe(false);
     expect(recordedBy([{ name: 'Other', conclusion: 'success' }])).toBe(false);
+  });
+});
+
+describe('a scenario whose change is comments alone', () => {
+  it('is left out once TypeScript can read it', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'gif-comments-'));
+    mkdirSync(path.join(root, '.github'));
+    mkdirSync(path.join(root, 'gifs'));
+    writeFileSync(path.join(root, '.github/ci.json'), JSON.stringify({ gif: { scenarios: 'gifs' } }));
+    const output = path.join(root, 'out');
+    const git = (args: string[]) => {
+      if (args[0] === 'merge-base') return 'd'.repeat(40);
+      if (args[0] === 'show')
+        return args[1].startsWith('d') ? '// long\nexport const a = 1;\n' : '// short\nexport const a = 1;\n';
+      return args.includes('--name-only') ? 'gifs/open.ts\0' : 'M\0gifs/open.ts\0';
+    };
+    const env = {
+      EVENT_NAME: 'pull_request',
+      PR: '12',
+      BASE_SHA: 'b'.repeat(40),
+      HEAD_SHA: 'c'.repeat(40),
+      APP_ROOT: root,
+      COMMENTS: '1',
+      GITHUB_OUTPUT: output,
+    };
+    vi.stubEnv('APP_ROOT', root);
+    await main(['changed'], { env, git, log: () => {} });
+    vi.unstubAllEnvs();
+    expect(readFileSync(output, 'utf8')).toContain('scenarios=\n');
+    expect(readFileSync(output, 'utf8')).toContain('record=false\n');
   });
 });

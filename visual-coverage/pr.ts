@@ -16,6 +16,8 @@ import { appRoot } from '../lib/app.ts';
 import { delta } from './delta.ts';
 import { coverageGate, exceptionsBoxOf } from './gate.ts';
 import { verdictOf } from './gif-check.ts';
+import { commentOnly } from '../comment-only/code.ts';
+import { typescriptFor } from '../comment-only/git.ts';
 import { readFacts } from './read.ts';
 import type { Coverage } from '../visual-review/status.ts';
 import type { Api } from '../lib/comment.ts';
@@ -75,6 +77,11 @@ export function prCoverage(i: PrCoverageInput): Coverage | undefined {
       body: i.body,
       newKeys: diff.newKeys,
       source: (file) => fileAt(i.api, i.repo, file, i.head) ?? '',
+      sameCode: (file) => {
+        const [was, is] = [fileAt(i.api, i.repo, file, i.base), fileAt(i.api, i.repo, file, i.head)];
+        // This repo's TypeScript only: this review runs none of the PR's code.
+        return was !== null && is !== null && commentOnly(typescriptFor(), file, was, is);
+      },
     },
     i.root ?? appRoot(),
   );

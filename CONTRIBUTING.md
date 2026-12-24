@@ -405,6 +405,16 @@ app does.
   with one and no record uploads once in the new form at its next review. The old comment is
   then hidden.
 
+## Comment-only changes
+
+A change that only rewrites comments skips the slow checks: E2E, visual shots, GIFs and mutation
+testing. `comment-only/code.ts` decides, and reads anything it is unsure of as a code change.
+To prove a branch changes comments only, run this in its repo:
+
+```sh
+node <ci clone>/comment-only/check.ts origin/main
+```
+
 ## The sync
 
 The sync (ci#109) keeps each app's copies of the files in `sync/manifest.json` byte-identical

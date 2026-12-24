@@ -5,7 +5,9 @@ description: >-
   adds or changes (from its merge base with the base: every push re-records
   them all), as the outputs the record job reads; a run by hand passes its
   inputs through, to record. It runs none of the PR's code: git, and the
-  app's .github/ci.json read as data (gif/workflow.ts's header says how).
+  app's .github/ci.json read as data (gif/workflow.ts's header says how). A
+  scenario whose change is comments alone is not recorded
+  (comment-only/code.ts).
 
 inputs:
   pr:
@@ -24,19 +26,19 @@ inputs:
 outputs:
   pr:
     description: The PR's number.
-    value: ${{ steps.changed.outputs.pr }}
+    value: ${{ steps.compare.outputs.pr || steps.changed.outputs.pr }}
   scenarios:
     description: The scenario files to record, separated by spaces.
-    value: ${{ steps.changed.outputs.scenarios }}
+    value: ${{ steps.compare.outcome == 'success' && steps.compare.outputs.scenarios || steps.compare.outcome != 'success' && steps.changed.outputs.scenarios || '' }}
   head:
     description: On pull_request, the commit recorded; empty on a run by hand.
-    value: ${{ steps.changed.outputs.head }}
+    value: ${{ steps.compare.outputs.head || steps.changed.outputs.head }}
   automatic:
     description: '"true" on pull_request, "false" on a run by hand.'
-    value: ${{ steps.changed.outputs.automatic }}
+    value: ${{ steps.compare.outputs.automatic || steps.changed.outputs.automatic }}
   record:
     description: '"true" when there is anything to record.'
-    value: ${{ steps.changed.outputs.record }}
+    value: ${{ steps.compare.outputs.record || steps.changed.outputs.record }}
 
 runs:
   using: composite
@@ -54,6 +56,29 @@ runs:
         SCENARIOS: ${{ inputs.scenarios }}
         SIDE_BY_SIDE: ${{ inputs.side-by-side }}
         AFTER_ONLY: ${{ inputs.after-only }}
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        APP_ROOT: ${{ github.workspace }}
+      run: node "$GITHUB_ACTION_PATH/../workflow.ts" changed
+
+    # Only a PR that would record installs anything. A failure here leaves the
+    # first list standing.
+    - name: Install the TypeScript that reads comments
+      if: steps.changed.outputs.compare == 'true'
+      continue-on-error: true
+      id: install
+      shell: bash
+      run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund --prefix "$GITHUB_ACTION_PATH/../.."
+
+    - name: Leave out scenarios that changed only comments
+      if: steps.install.outcome == 'success'
+      continue-on-error: true
+      id: compare
+      shell: bash
+      env:
+        COMMENTS: "1"
+        EVENT_NAME: ${{ github.event_name }}
+        PR: ${{ github.event.pull_request.number }}
         BASE_SHA: ${{ github.event.pull_request.base.sha }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         APP_ROOT: ${{ github.workspace }}

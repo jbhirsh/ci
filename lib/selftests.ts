@@ -23,6 +23,7 @@ import { isMain } from './entry.ts';
 export const TOOLS = [
   'audit',
   'autofix',
+  'comment-only',
   'commits',
   'gif',
   'mutation',

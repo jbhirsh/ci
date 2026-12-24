@@ -1,6 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
 import { PAGES } from '../lib/github.ts';
-import { changedPaths, decide, leavesScreens, touchesUi } from './scope.ts';
+import { importOnly, runAsScript, stepOutputs } from '../lib/test-script.ts';
+import { changedPaths, commented, decide, leavesScreens, main, touchesUi, worthComparing } from './scope.ts';
 import type { Api } from '../lib/comment.ts';
 
 const files =
@@ -117,6 +122,7 @@ describe('decide', () => {
     expect(out).toEqual({
       ui: true,
       why: 'src/Card.tsx can change a screen: everything runs',
+      compare: true,
     });
   });
 
@@ -159,5 +165,113 @@ describe('decide, naming what can change a screen', () => {
       ),
     );
     expect(out.why).toBe('src/A.tsx, src/B.tsx, src/C.tsx can change a screen: everything runs');
+  });
+});
+
+describe('a change of comments alone', () => {
+  const pr = { EVENT_NAME: 'pull_request', REPO: 'o/r', PR: '7' };
+  const both = files({ filename: 'src/a.ts' }, { filename: 'api/b.ts' });
+
+  it('leaves the screens as they were', () => {
+    expect(decide(pr, both, (list) => list)).toEqual({
+      ui: false,
+      why: '2 file(s), none that can change a screen: the screenshot and browser jobs skip',
+    });
+  });
+
+  it('is only looked for when it could decide', () => {
+    expect(worthComparing(['src/a.ts', 'api/b.ts'])).toBe(true);
+    expect(worthComparing(['src/a.ts', 'public/x.png'])).toBe(false);
+    expect(worthComparing(['api/b.ts'])).toBe(false);
+  });
+
+  it('is read from a checkout', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'ui-scope-'));
+    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
+        env,
+        encoding: 'utf8',
+      });
+    const commit = (a: string, b: string) => {
+      writeFileSync(path.join(root, 'a.ts'), a);
+      writeFileSync(path.join(root, 'b.ts'), b);
+      git('add', '-A');
+      git('commit', '-qm', 'x');
+      return git('rev-parse', 'HEAD').trim();
+    };
+    git('init', '-q');
+    const base = commit('// long\nconst a = 1;\n', 'const b = 1;\n');
+    const head = commit('// short\nconst a = 1;\n', 'const b = 2;\n');
+    expect(commented(root, base, head, ['a.ts', 'b.ts', 'c.ts'])).toEqual(['a.ts']);
+
+    vi.stubEnv('GITHUB_OUTPUT', path.join(root, 'out'));
+    const api: Api = (_method, route) =>
+      route.endsWith('/7') ? { base: { sha: base }, head: { sha: head } } : [{ filename: 'a.ts' }];
+    const said: string[] = [];
+    const step = { EVENT_NAME: 'pull_request', REPO: 'o/r', PR: '7', COMMENTS: '1', HEAD_DIR: root };
+    main(step, api, (line) => said.push(line));
+    expect(readFileSync(path.join(root, 'out'), 'utf8')).toMatch(/^ui<<(\S+)\nfalse\n/);
+    expect(said).toEqual(['ui-scope: 1 file(s), none that can change a screen: the screenshot and browser jobs skip']);
+    vi.unstubAllEnvs();
+  });
+});
+
+describe('the compare output', () => {
+  const step = { EVENT_NAME: 'pull_request', REPO: 'o/r', PR: '7' };
+  const ran = (env: Record<string, string>) => {
+    const out = stepOutputs();
+    vi.stubEnv('GITHUB_OUTPUT', out.file);
+    const api: Api = (_method, route) =>
+      route.endsWith('/7') ? { base: { sha: 'x' }, head: { sha: 'y' } } : [{ filename: 'src/a.ts' }];
+    main({ ...step, ...env }, api, () => {});
+    vi.unstubAllEnvs();
+    return out.read();
+  };
+
+  it('asks for a second look when comments alone could decide', () => {
+    expect(ran({})).toEqual({ ui: 'true', compare: 'true' });
+  });
+
+  it('asks for none on the second look, even when it cannot compare', () => {
+    expect(ran({ COMMENTS: '1', HEAD_DIR: '/nowhere' })).toEqual({ ui: 'true', compare: 'false' });
+  });
+
+  it('asks for none when no comment could decide', () => {
+    const out = stepOutputs();
+    vi.stubEnv('GITHUB_OUTPUT', out.file);
+    main(
+      step,
+      () => [{ filename: 'public/x.png' }],
+      () => {},
+    );
+    vi.unstubAllEnvs();
+    expect(out.read()).toEqual({ ui: 'true', compare: 'false' });
+  });
+
+  it('is not offered for screens that skip, nor beside a change already known to be comments', () => {
+    expect(decide(step, files({ filename: 'api/b.ts' }))).not.toHaveProperty('compare');
+    expect(
+      decide(step, files({ filename: 'src/a.ts' }, { filename: 'src/b.ts' }), () => ['src/a.ts']),
+    ).not.toHaveProperty('compare');
+  });
+});
+
+describe('node ui-scope/scope.ts', () => {
+  const file = path.resolve(import.meta.dirname, 'scope.ts');
+
+  it('runs nothing when it is only imported', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    expect(await importOnly(file)).toBeUndefined();
+    expect(log).not.toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  it('decides for its environment', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const out = stepOutputs();
+    expect(await runAsScript(file, [], { EVENT_NAME: 'push', GITHUB_OUTPUT: out.file })).toBe(0);
+    expect(out.read()).toEqual({ ui: 'true', compare: 'false' });
+    log.mockRestore();
   });
 });

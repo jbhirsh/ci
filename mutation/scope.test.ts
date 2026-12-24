@@ -8,6 +8,7 @@ import { stepOutputs } from '../lib/test-script.ts';
 import {
   addedRanges,
   formatOnly,
+  gitScope,
   inMutateScope,
   loadPrettier,
   main,
@@ -646,5 +647,32 @@ describe('against a base in git', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     expect(await main([], '/nowhere')).toBe(2);
     expect(error).toHaveBeenCalledWith('Usage: scope.ts <base ref>');
+  });
+});
+
+describe('a change of comments alone', () => {
+  afterEach(cleanRepos);
+
+  it('mutates nothing, and the change beside it', async () => {
+    isolateGit();
+    const app = repo({ 'src/a.ts': '// long\nexport const a = 1;\n', 'src/b.ts': 'export const b = 1;\n' });
+    app.commit({ 'src/a.ts': '// short\nexport const a = 1;\n', 'src/b.ts': 'export const b = 2;\n' });
+    const { changed, io } = gitScope(app.root, 'HEAD~1', null);
+    const entries = await scopeEntries(
+      changed,
+      { mutate: ['src/**/*.ts'], testSubjects: true, formatCheck: false },
+      io,
+    );
+    expect(entries).toEqual(['src/b.ts:1-1']);
+    expect(io.sameCode?.('src/a.ts')).toBe(true);
+    expect(io.sameCode?.('src/none.ts')).toBe(false);
+  });
+
+  it('cannot say for a file on one side alone', () => {
+    isolateGit();
+    const app = repo({ 'a.yml': '# a\n' });
+    app.commit({ 'b.yml': '# b\n' });
+    const { io } = gitScope(app.root, 'HEAD~1', null);
+    expect(io.sameCode?.('b.yml')).toBe(false);
   });
 });
