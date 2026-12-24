@@ -65,7 +65,7 @@ const spread = (k: number): number[] => [k, k + (STEPS - k) / 3, k + (2 * (STEPS
  * Options for text `fg` on `bg` needing `need` to 1.
  * `fade` is the text's opacity as drawn (1 at full strength).
  *
- * @returns three options, the weakest passing first; empty when no color reaches it
+ * @returns up to three options, all passing, the weakest first; empty when no color reaches it
  */
 export function options(fg: string, bg: string, need: number, fade: number): Option[] {
   const out: Option[] = [];
@@ -76,7 +76,9 @@ export function options(fg: string, bg: string, need: number, fade: number): Opt
     if (k !== null)
       for (const s of spread(k)) {
         const hex = at(s / STEPS);
-        out.push({ hex, ratio: ratio(hex, bg), opacity: Math.round((s / STEPS) * 100) / 100 });
+        const got = ratio(hex, bg);
+        // a mix between two hues can dip again, so a stronger step may no longer pass
+        if (got >= need) out.push({ hex, ratio: got, opacity: Math.round((s / STEPS) * 100) / 100 });
       }
     return out;
   }
@@ -88,7 +90,8 @@ export function options(fg: string, bg: string, need: number, fade: number): Opt
   if (k === null) return out;
   for (const s of spread(k)) {
     const hex = at(s / STEPS);
-    out.push({ hex, ratio: ratio(hex, bg) });
+    const got = ratio(hex, bg);
+    if (got >= need) out.push({ hex, ratio: got });
   }
   return out;
 }

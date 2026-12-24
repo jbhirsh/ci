@@ -973,6 +973,16 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
           ) as unknown[],
       );
       expect(faded).toEqual(options('#1d1d1f', '#ffffff', 4.5, 0.4));
+      // and a pair whose stronger step drops below the ratio is left out on both sides
+      const dips = await page.evaluate(() =>
+        (window as unknown as { __reviewOffers: (...a: unknown[]) => unknown }).__reviewOffers(
+          '#930696',
+          '#36e01a',
+          4.5,
+          0.5,
+        ),
+      );
+      expect(dips).toEqual(options('#930696', '#36e01a', 4.5, 0.5));
       await page.locator('#pick .opt >> nth=1').click();
       expect(await page.locator('#pick').count()).toBe(0);
       // the row now says where the picked colour stands

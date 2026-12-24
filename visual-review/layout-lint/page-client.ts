@@ -286,7 +286,8 @@ export const CLIENT = String.raw`
     [k, k + (255 - k) / 3, k + 2 * (255 - k) / 3].forEach(function (s) {
       var hex = at(s / 255), o = { hex: hex, ratio: ratioOf(hex, bg) };
       if (faded) o.opacity = Math.round(s / 255 * 100) / 100;
-      out.push(o);
+      // a mix between two hues can dip again, so a stronger step may no longer pass
+      if (o.ratio >= need) out.push(o);
     });
     return out;
   }
