@@ -1,25 +1,6 @@
-// Runs a finished run's jobs again when GitHub never started them:
-// it found no runner and cancelled each with "The job was not acquired by
-// Runner of type hosted even after multiple attempts". That is macOS
-// capacity, mostly, and it holds a PR's merge though nothing in it failed
-// (sift#292 lost its Mac jobs three times, 2026-12-23).
-//
-// Up to three times (RERUNS, Jess, 2026-12-23: sift#292 was dropped twice in
-// a row, and a job that never started ran nothing a re-run could hide), each
-// after the last finished, so GitHub's own wait for a runner spaces them. And
-// only when every job that failed or was
-// cancelled is one of those: POST rerun-failed-jobs takes them all, so a run
-// with a real failure, or a job someone or a newer push cancelled, is left
-// as it is. So is a run its workflow has since replaced, on the same branch
-// and event: a newer pull request (or dispatched) run makes this one stale,
-// and a newer push run still going could be cancelled by running this one
-// again (a shared concurrency group). A finished push run replaces nothing:
-// each merge's own screenshots are still wanted.
-//
-// The re-run is asked for with the CI app's token: a run the Actions token
-// starts wakes no `workflow_run` listener, so visual review, the job reports
-// and the PR GIFs would never see it finish. Everything is read with the
-// job's own token.
+// Re-runs a finished run's jobs when GitHub found no runner and cancelled them ("The job was not
+// acquired…", mostly macOS; sift#292, 2026-12-23). Up to RERUNS times, each after the last, so
+// GitHub's wait spaces them.
 //
 // Usage: node rerun.ts
 //   reads GITHUB_REPOSITORY, RUN_ID, RUN_ATTEMPT, WORKFLOW_ID, BRANCH, EVENT,
@@ -74,6 +55,8 @@ export function rerun(env: Record<string, string | undefined>, call: Call = gh):
   } = env;
   if (!(Number(env.RUN_ATTEMPT) <= RERUNS)) return `Not run again: this was attempt ${env.RUN_ATTEMPT ?? '?'}.`;
 
+  // Three re-runs (Jess, 2026-12-23): sift#292 lost two in a row, and an unstarted job hid nothing.
+  // Only when every failed or cancelled job is unstarted, as rerun-failed-jobs takes all.
   const jobs = lines<Job>(
     call([
       'api',
@@ -89,7 +72,8 @@ export function rerun(env: Record<string, string | undefined>, call: Call = gh):
   if (own)
     return `Not run again: ${own.name} (${own.conclusion ?? 'no conclusion'}) is not a job GitHub never started.`;
 
-  // Newer runs of this workflow on the branch, for the same event. Run ids only grow.
+  // A newer PR or dispatch run makes this one stale. A rerun could cancel a newer, unfinished push
+  // run (shared concurrency group); finished ones replace nothing. Run ids only grow.
   const later = lines<{ id: number; status: string }>(
     call([
       'api',
@@ -100,6 +84,8 @@ export function rerun(env: Record<string, string | undefined>, call: Call = gh):
   ).filter((run) => run.id > Number(id) && (event !== 'push' || run.status !== 'completed'));
   if (later[0]) return `Not run again: run ${String(later[0].id)} is newer on ${branch}.`;
 
+  // Uses the CI app token: Actions-token reruns wake no `workflow_run` for visual review, reports,
+  // GIFs.
   call(['api', '-X', 'POST', `repos/${repo}/actions/runs/${id}/rerun-failed-jobs`], env.APP_TOKEN);
   return `GitHub never started ${unpassed.map((job) => job.name).join(', ')}: running again.`;
 }
