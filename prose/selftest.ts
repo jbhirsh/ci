@@ -1,7 +1,5 @@
-// Self-test of the writing check against an app's checkout: `node prose/selftest.ts <app dir>`.
-// It reads everything the check reads (every doc, and every source file with the app's own
-// TypeScript), so a file it can't take fails here before it fails the app's CI. What main's text
-// breaks is printed, not judged: the app's own CI step is what fails on it.
+// Self-test of the writing check: `node prose/selftest.ts <app dir>`. It reads all the check reads,
+// so an unreadable file fails here first. Main's findings are printed, not judged.
 
 import path from 'node:path';
 import { isMain } from '../lib/entry.ts';

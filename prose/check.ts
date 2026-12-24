@@ -1,15 +1,11 @@
 /**
- * The writing check (ci#406). The limits are in `rules.ts`.
+ * The writing check (ci#406); limits in `rules.ts`. No settings.
  *
- *   node prose/check.ts               the repo it runs in: its docs, and the words its app shows
- *   node prose/check.ts <file.md> …   these files only, such as a draft plan or a PR's description
+ *     node prose/check.ts               the repo it runs in: its docs, and the words its app shows
+ *     node prose/check.ts <file.md> …   these files only, such as a draft plan or a PR's description
  *
- * A repo's docs are its tracked Markdown files, but for fixtures, snapshots and the synced GitHub
- * templates. Its app text is what `source.ts` reads in `src/`, tests and generated code left out;
- * a repo with no `src/` has none. It has no settings: every app is held to the same limits.
- *
- * It exits 1 when it finds something, and each finding says how to fix it. The hooks
- * (`claude-rules/flow-hook.ts`, `pr-template/hook.ts`) hold issues, plans and descriptions to it.
+ * Docs: tracked Markdown, minus fixtures, snapshots, synced templates. App text: `source.ts` on
+ * `src/`. Exits 1 on findings. The hooks use it too.
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
