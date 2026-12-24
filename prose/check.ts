@@ -1,18 +1,19 @@
 /**
  * The writing check (ci#406); limits in `rules.ts`. No settings.
  *
- *     node prose/check.ts               the repo it runs in: its docs, and the words its app shows
+ *     node prose/check.ts               the repo it runs in: docs, app text and code comments
  *     node prose/check.ts <file.md> …   these files only, such as a draft plan or a PR's description
  *
  * Docs: tracked Markdown, minus fixtures, snapshots, synced templates. App text: `source.ts` on
- * `src/`. Exits 1 on findings. The hooks use it too.
+ * `src/`. Comments: `comments.ts`. Exits 1 on findings. The hooks use it too.
  */
-import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type ts from 'typescript';
 import { appRoot, requireFromApp } from '../lib/app.ts';
 import { isMain } from '../lib/entry.ts';
+import { repoCommentFindings } from './comments.ts';
+import { trackedFiles } from './files.ts';
 import { markdownFindings } from './markdown.ts';
 import { findings, lineOf, type Finding } from './rules.ts';
 import { textsOf } from './source.ts';
@@ -35,13 +36,6 @@ const isApp = (file: string) =>
   !under(file, NOT_APP) &&
   !/\.(?:test|spec|d)\./.test(path.basename(file));
 
-/** The repo's tracked files that are still there. */
-export function trackedFiles(root: string): string[] {
-  return execFileSync('git', ['-C', root, 'ls-files', '-z'], { encoding: 'utf8', maxBuffer: 1 << 26 })
-    .split('\0')
-    .filter((f) => f !== '' && existsSync(path.join(root, f)));
-}
-
 /** What is wrong in these Markdown files. */
 export function docFindings(root: string, files: string[]): Placed[] {
   return files.flatMap((file) =>
@@ -63,7 +57,11 @@ export function appFindings(root: string, files: string[]): Placed[] {
 /** What is wrong in the repo at `root`. */
 export function repoFindings(root: string): Placed[] {
   const files = trackedFiles(root);
-  return [...docFindings(root, files.filter(isDoc)), ...appFindings(root, files.filter(isApp))];
+  return [
+    ...docFindings(root, files.filter(isDoc)),
+    ...appFindings(root, files.filter(isApp)),
+    ...repoCommentFindings(root),
+  ];
 }
 
 /** What a hook says about a text it is about to let out: a line for each finding. `before` is the text it replaces. */

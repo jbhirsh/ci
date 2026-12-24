@@ -2,8 +2,10 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { appFindings, cli, proseProblems, repoFindings, trackedFiles } from './check.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { importOnly, runAsScript } from '../lib/test-script.ts';
+import { appFindings, cli, proseProblems, repoFindings } from './check.ts';
+import { trackedFiles } from './files.ts';
 import { cli as selftestCli } from './selftest.ts';
 
 const LONG = `${Array.from({ length: 21 }, () => 'word').join(' ')}.`;
@@ -123,5 +125,47 @@ describe('the self-test', () => {
     const { code, out } = run(selftestCli, [path.join(tmpdir(), 'no-such-app')]);
     expect(code).toBe(1);
     expect(out[0]).toMatch(/^prose self-test failed: /);
+  });
+});
+
+describe('node prose/check.ts', () => {
+  const file = path.resolve(import.meta.dirname, 'check.ts');
+
+  it('runs on the files named after the script, and not when imported', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    expect(await importOnly(file)).toBeUndefined();
+    expect(log).not.toHaveBeenCalled();
+    expect(await runAsScript(file, ['prose/action.yml'], {})).toBeTypeOf('number');
+    expect(log.mock.calls.length).toBeGreaterThan(0);
+    log.mockRestore();
+  });
+});
+
+describe('which files the check reads', () => {
+  it('asks no app for TypeScript with no app text', () => {
+    expect(appFindings('/nonexistent', [])).toEqual([]);
+  });
+
+  it('knows documents and app text in the test that uses the patterns', async () => {
+    vi.resetModules();
+    const fresh = await import('./check.ts');
+    const root = app({
+      'a.md': LONG,
+      'x/fixtures/a.md': LONG,
+      'x/ISSUE_TEMPLATE/a.md': LONG,
+      'src/a.ts': `export const a = 'Say ${LONG}';`,
+      'src/__mocks__/b.ts': `export const a = 'Say ${LONG}';`,
+    });
+    expect(fresh.repoFindings(root).map((f) => f.file)).toEqual(['a.md', 'src/a.ts']);
+  });
+});
+
+describe('an app with no app text', () => {
+  it('needs no TypeScript of its own', () => {
+    const root = app({ 'a.md': 'Fine.' });
+    rmSync(path.join(root, 'node_modules'));
+    mkdirSync(path.join(root, 'node_modules', 'typescript'), { recursive: true });
+    writeFileSync(path.join(root, 'node_modules', 'typescript', 'index.js'), 'throw new Error("loaded");');
+    expect(appFindings(root, [])).toEqual([]);
   });
 });

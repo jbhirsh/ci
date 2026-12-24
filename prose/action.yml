@@ -1,8 +1,9 @@
 name: Prose
 description: >-
-  Fails when the repo's docs or the words its app shows hold a sentence
-  that is hard to read: over 20 words, or broken up by a long aside. Docs
-  are also checked for long paragraphs, filler words and stock phrases.
+  Fails when the repo's docs, its code comments or the words its app shows
+  hold a sentence that is hard to read: over 20 words, or broken up by a long
+  aside. Docs and comments are also checked for long paragraphs, filler words
+  and stock phrases, and a comment has a length cap (comments.ts).
   The rules are in rules.ts and what is read is in check.ts's header.
   Runs as a step of the app's CI job after its checkout and install (it
   reads the source with the app's own TypeScript).

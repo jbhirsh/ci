@@ -141,6 +141,22 @@ export async function formatting(deps: Deps, files: string[]): Promise<Result> {
 }
 
 /**
+ * The comments of `files` that break the writing limits, as CI's Prose step reads them
+ * (prose/comments.ts).
+ */
+export async function comments(deps: Deps, files: string[]): Promise<Result> {
+  if (files.length === 0) return { problems: [], notes: [] };
+  const script = path.join(import.meta.dirname, '../prose/comments.ts');
+  const ran = await deps.run(process.execPath, [script, ...files], deps.root, SCRIPT_MS);
+  if (ran.status === 0) return { problems: [], notes: [] };
+  // A crash prints no count: a note, as CI stays the check.
+  if (/^comments: \d+ to fix\.$/m.test(ran.output)) {
+    return { problems: [`comments:\n${ran.output.trim().split('\n').slice(0, FINDING_LINES).join('\n')}`], notes: [] };
+  }
+  return { problems: [], notes: [`The comments weren't checked: ${tail(ran.output).join(' | ')}`] };
+}
+
+/**
  * Semgrep over `files`, as CI runs it over the app (semgrep/scan.ts).
  *
  * @param deps
@@ -321,7 +337,7 @@ export async function preflight(unbounded: Deps): Promise<Result> {
   const ref = `origin/${base}`;
   const files = changedFiles(deps.sh, ref);
   // Every program starts now and runs while the rest is read: the push waits for the slowest.
-  const running = [appChecks(deps, files), formatting(deps, files), semgrep(deps, files)];
+  const running = [appChecks(deps, files), formatting(deps, files), semgrep(deps, files), comments(deps, files)];
   const found: Result[] = [
     {
       problems: pushCommits(deps.sh, ref).flatMap((c) =>
