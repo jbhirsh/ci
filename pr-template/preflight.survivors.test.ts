@@ -1,5 +1,5 @@
-// Cases of preflight.ts the other test files leave open: the program lists it hands out, the
-// deadline each one gets, a path that ends in a folder, and the base a checkout falls back to.
+// Cases the other preflight.ts tests leave open: program lists, deadlines, folder paths
+// and the fallback base.
 
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

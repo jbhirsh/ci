@@ -1,5 +1,4 @@
-// More of preflight.ts, pinned case by case: how it reads the log, what it asks of Prettier and
-// Semgrep and of whom, and what it says for each way a checkout can stand to its PR.
+// More preflight.ts cases: log, Prettier and Semgrep asks, checkout-state messages.
 
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

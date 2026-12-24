@@ -196,9 +196,9 @@ describe('revisionsPair and maskFences', () => {
   });
 });
 
-// The check's reading of the shapes earlier PRs hold must not change: `mainCurrent` is the matcher
-// main's pr-template/body.mjs had before the details blocks (copied, as the oracle), and the check
-// must name the same head for every old-shape description, wherever an author's own tags and text sit.
+// The check must read the old shapes earlier PRs hold unchanged. `mainCurrent`, copied from main's
+// pr-template/body.mjs before the details blocks, is the oracle: same head for every old-shape
+// description.
 const ORACLE_LINK = '\\[`([0-9a-f]{7})`\\]\\(https://github\\.com/[\\w.-]+/[\\w.-]+/commit/\\1[0-9a-f]{33}\\)';
 const ORACLE_BOLD = new RegExp(`^\\|[ \\t]*\\*\\*(?:👉 )?${ORACLE_LINK}\\*\\* \\(current\\)`, 'm');
 const ORACLE_PLAIN = new RegExp(`^\\|[ \\t]*${ORACLE_LINK} \\(current\\)`, 'm');
@@ -264,11 +264,9 @@ describe('the current revision of an old-shape description', () => {
   });
 });
 
-// The current revision's rows (ci#140). Each generated cell carries its label, filled or empty, and
-// the labels are the oracle: filled cells are built with a letter or a digit in what a reader sees,
-// empty ones only from blanks, dashes, tags, entities, comments, `\|`, an emoji and U+2028. The
-// test never repeats the check's own predicate. fast-check prints the seed and the smallest
-// counterexample of a failure.
+// The current revision's rows (ci#140). Each cell's label, filled or empty, is the oracle. Filled
+// cells get a visible letter or digit, empty ones only invisibles. The check's predicate is never
+// repeated. Failures print seed and counterexample.
 describe("the current revision's rows", () => {
   const HEAD = 'abcdef0'.padEnd(40, '1');
   const OLD = '1111111'.padEnd(40, '0');
@@ -357,9 +355,8 @@ describe("the current revision's rows", () => {
 });
 
 describe('renderedLines against its old scans (property)', () => {
-  // renderedLines as it was before ci#157, kept as the reference: each tool start marker scanned
-  // every line after it for its end, and each unclosed inline `<!--` searched the rest of its
-  // paragraph for a `-->`; both quadratic, so the bodies here stay short.
+  // The pre-ci#157 renderedLines, as reference. Its scans for end markers and for `-->` were
+  // quadratic, so bodies here stay short.
   const FENCE = /^ {0,3}(`{3,}|~{3,})/;
   const TOOL_START = /^ *<!-- ([a-z][a-z0-9-]*:[^\s<>]+) -->\s*$/;
   const findRun = (text: string, from: number, n: number) => {
@@ -457,8 +454,8 @@ describe('renderedLines against its old scans (property)', () => {
     }
     return inline(kept);
   };
-  // Tool markers closed, unclosed, closed only inside a fence, repeated and spaced; fences,
-  // comments and spans that open and close around them.
+  // Tool markers closed, unclosed, fenced, repeated and spaced.
+  // Fences, comments and spans open and close around them.
   const line = fc.oneof(
     {
       weight: 6,

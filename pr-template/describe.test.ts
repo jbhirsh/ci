@@ -20,9 +20,8 @@ import { runAsScript } from '../lib/test-script.ts';
 import { changes, gitHubIo } from '../pr-changes/run.ts';
 import type { Api } from '../lib/comment.ts';
 
-// body.ts is loaded here, outside any test, and every later fresh import gets this copy: run again
-// inside a test, its module-level patterns count as covered by that test alone, so Stryker tries
-// their mutants against it and not against body.ts's own tests.
+// body.ts is loaded here, outside any test, so every later fresh import gets this copy. Run inside a
+// test, its module-level patterns would count as that test's alone to Stryker, not body.ts's tests.
 const body = await vi.importActual<typeof import('./body.ts')>('./body.ts');
 vi.doMock('./body.ts', () => body);
 
@@ -40,8 +39,7 @@ const git = (cwd: string, ...args: string[]) =>
   ).trim();
 
 /**
- * A checkout of a repository with one commit on `main`, whose origin is a
- * bare clone of it, on a branch `feature` of its own.
+ * A checkout with one commit on `main`, on its own branch `feature`, with a bare clone as origin.
  */
 function repo() {
   const root = mkdtempSync(path.join(tmpdir(), 'describe-'));

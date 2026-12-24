@@ -1,41 +1,8 @@
-// A Claude Code `PreToolUse` hook (ci#227): holds a PR's description to the
-// shared shape before the agent creates the PR, edits its description or
-// pushes its branch, so that CI's `PR description` check is green the first
-// time it runs. The apps carry it in `.claude/settings.json` (the sync's
-// `sync/claude/settings.json`); it runs `node pr-template/hook.ts` from the
-// ci clone the session setup makes, which `~/.claude/rules/jbhirsh-ci.md`
-// points into.
+// A `PreToolUse` hook (ci#227): checks PR description shape on create, edit, push, so CI passes
+// first. The sync's `sync/claude/settings.json` runs it from the ci clone. With `--after` it is a
+// `PostToolUse` hook. A failure exits 2 and says how to fix it on stderr.
 //
-// It reads the hook's JSON from stdin and, for a Bash command, looks at:
-//   - `gh api … repos/O/R/pulls` that creates a PR, and `-X PATCH
-//     …/pulls/N` or `…/issues/N` that edits one (an issue's description is
-//     left alone: it asks GitHub whether N is a PR): the body is checked with
-//     `bodyProblems`, as CI does, naming the checkout's HEAD. Then its writing is held to
-//     `prose/rules.ts` (ci#406), an edit only for what it adds or changes; CI doesn't check that;
-//   - `git push` of the checked-out branch, plain or with a remote and `HEAD`
-//     or the branch's name: the preflight runs. It
-//     writes the generated parts of the PR's live description (describe.ts)
-//     itself, and holds the push for the commit messages, formatting, Semgrep
-//     and the words still missing from the description, all listed at once.
-//     A command that changes HEAD and pushes in one go is held: the head
-//     that goes out isn't known, so commit first and push on its own.
-// With `--after` (a `PostToolUse` hook) it instead checks the commits a `git commit`, `rebase`,
-// `cherry-pick`, `am`, `merge`, `pull` or `revert` just wrote against CI's `Commit messages`
-// rules, so a subject over 72 characters is reworded when written.
-// It then reads the live description after a `gh api` create or edit of it and after a push of
-// the branch (`afterDescription`), and holds it to CI's check: a body its `PreToolUse` read
-// couldn't see (written by the same command) or a preflight that didn't finish is found within
-// seconds, and an edit of the description reruns the check, so the fix needs no new push.
-// A failed check blocks with exit code 2 and says how to fix it on stderr.
-//
-// It allows, saying nothing is wrong, whatever it can't tell, and leaves it
-// to CI: a body it can't read (a variable, a `$(…)` other than `$(cat file)`, a
-// missing file), a push of any other refspec, a branch with no PR, a PR of
-// another branch than the checkout's or whose head the checkout hasn't
-// pulled, and any error of its own. It runs `git` and `gh` in the checkout the command works in
-// (`enter`: the session's directory, then each `cd` and a pushing `git -C` of the command; a
-// session that starts outside a repo is checked there too). Only a Claude session runs it: CI
-// stays the check for everything else.
+// Whatever it can't tell, it allows and leaves to CI, the check for everything else.
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -121,7 +88,7 @@ export type Line = {
   heredoc: string | null;
   /** the text of each file it writes from heredocs (`cat > body.md <<'EOF'`, then any `>>`), by its path */
   files: Map<string, string>;
-  /** the rest of what may write a file: its other commands, with their heredocs, and where those in `READS` redirect to */
+  /** other file-writing commands, with heredocs, and where `READS` commands redirect */
   others: string;
 };
 
@@ -280,8 +247,8 @@ export function parseGh(command: string): GhApi | null {
 }
 
 /**
- * The body a `gh api` command sends, when it can be read: a literal, `@file`, `-f body="$(cat file)"`,
- * or a JSON `--input` file or heredoc. Null when it is built from a variable or can't be read.
+ * A `gh api` command's body (literal, `@file`, `$(cat file)`, `--input`, heredoc). Null if variable
+ * or unreadable.
  *
  * @param call
  * @param heredoc the text a heredoc gave the command
@@ -364,9 +331,8 @@ function checkReady(call: { repo: string; number: number }, deps: Deps): string 
 }
 
 /**
- * The words without shell redirections (`2>&1`, `>out`, `2> out`, `&>out`, `<in`): they are no
- * argument of the command, and `git push … 2>&1` is the plain push (ci#237: it was read as a
- * third argument and let through unchecked).
+ * The words without redirections (`2>&1`, `>out`): `git push … 2>&1` is the plain push (ci#237, it
+ * was let through unchecked).
  *
  * @param w the words of one simple command
  */
@@ -380,8 +346,8 @@ function withoutRedirects(w: string[]): string[] {
 }
 
 /**
- * Where the `-C` of `git [options] <verb>` is in the words, or -1: only the options before the
- * verb count (`git commit -C HEAD` reuses a commit's message; it is no directory).
+ * Where the verb's preceding `-C` is, or -1 (`git commit -C HEAD` reuses a message; it is no
+ * directory).
  */
 const dirOption = (w: string[]) => {
   if (w[0] !== 'git') return -1;
@@ -425,8 +391,8 @@ export function pushOf(command: string): { branch: string | null; remote: string
   if (positional.length > 2) return { branch: null, remote };
   const ref = positional[1];
   if (ref === undefined) return { branch: '', remote };
-  // `src:dst` (`HEAD:refs/heads/x`, `feature:feature`) sends `src`: what is checked is that head,
-  // wherever it lands (the commit-subject check was skipped for these).
+  // `src:dst` sends `src`: check that head, wherever it lands
+  // (the commit-subject check skipped these).
   const [src, dst = src] = ref.split(':');
   const plain = /^[\w./-]+$/;
   if (ref.split(':').length > 2 || !plain.test(src) || !plain.test(dst)) return { branch: null, remote };
@@ -434,9 +400,8 @@ export function pushOf(command: string): { branch: string | null; remote: string
 }
 
 /**
- * The directory a command line works in: where the session is (`start`), then each static
- * `cd <dir>` in turn, and the `-C <dir>` of a `git` command that pushes or writes commits. A
- * `cd` with a variable, `-`, or no directory leaves it where it was.
+ * The directory a command line works in: `start`, then each static `cd`, and a pushing or
+ * committing `git -C`. A variable, `-` or bare `cd` leaves it.
  *
  * @param command a Bash command line
  * @param start the session's directory
@@ -460,8 +425,7 @@ export function workDir(command: string, start: string): string {
 }
 
 /**
- * The top of the git checkout the command works in, or null when that directory isn't in one (or
- * the input isn't a command it can read).
+ * The top of the command's git checkout, or null when not in one or the input is unreadable.
  *
  * @param input the hook's JSON
  */
@@ -482,8 +446,8 @@ export function checkoutOf(input: string): string | null {
 }
 
 /**
- * Moves the process into that checkout, so the git, gh and app checks below run there: a session
- * that starts outside a repo (a project's parent folder) still has its pushes checked.
+ * Moves the process into that checkout, so a session started outside a repo still has its pushes
+ * checked.
  *
  * @param input the hook's JSON
  */
@@ -528,9 +492,8 @@ export function verdict(command: string, deps: Deps): string | null {
 }
 
 /**
- * Whether the PR's head on GitHub is HEAD or behind it. When the branch is behind GitHub (a bot
- * or "Update branch" moved the PR) a description can't be held to this checkout's HEAD: it has
- * to be pulled first.
+ * Whether the PR's head on GitHub is HEAD or behind it. A branch behind GitHub (bot or "Update
+ * branch") must be pulled first.
  *
  * @param deps
  * @param sha the PR's head
@@ -549,10 +512,8 @@ const branchOf = (deps: Deps) => deps.sh('git', ['rev-parse', '--abbrev-ref', 'H
 const repoHere = (deps: Deps) => repoOf(deps.sh('git', ['config', '--get', 'remote.origin.url']));
 
 /**
- * The block message when a create or an edit would tick one of the description's owner boxes (Screens approved, New exceptions approved, No GIF needed),
- * or null. That tick is the owner's alone (visual-review/status.ts): a body that keeps a tick
- * the live description already has, as a regenerated one does, passes. An edit of an issue is
- * left alone: the live read says no PR.
+ * The block message when a create or edit would tick an owner box (visual-review/status.ts), or
+ * null. Keeping a tick the live description has passes. An issue edit is left alone.
  *
  * @param call
  * @param deps
@@ -605,6 +566,8 @@ function checkCall(call: Call & { body: string }, deps: Deps): string | null {
   }
   const shape = problems(call.body, head(deps), pushed, `the description you are sending`);
   if (shape !== null) return shape;
+  // Writing rules too (prose/rules.ts, ci#406), which CI doesn't check. An edit is held only for
+  // what it adds or changes.
   const writing = proseProblems(call.body, before);
   if (writing.length === 0) return null;
   return [
@@ -634,10 +597,9 @@ function problems(body: string, at: string | undefined, pushed: boolean, what: s
 }
 
 /**
- * Whether a `git push` sends to a `claude/local-run-*` branch: the owner's live-review branches
- * (claude-rules/LOCAL-REVIEW.md), which have no PR and no CI, so there is no description or CI
- * to preflight and the push must be quick. Anything else, any other destination in the same
- * command included, is checked in full.
+ * Whether a push sends only to `claude/local-run-*`, live-review branches
+ * (claude-rules/LOCAL-REVIEW.md) with no PR or CI, so nothing to preflight. Any other destination
+ * is checked in full.
  *
  * @param command
  */
@@ -650,8 +612,7 @@ export function toLocalRun(command: string): boolean {
 }
 
 /**
- * Whether the command pushes the checked-out branch, and whether it changes
- * HEAD first (so the head that goes out isn't known yet).
+ * Whether the command pushes the checked-out branch, and first changes HEAD.
  *
  * @param command
  * @param deps
@@ -696,10 +657,8 @@ const real: Deps = {
 };
 
 /**
- * The hook's exit code and message for the JSON Claude Code sends on stdin.
- * A push of the checked-out branch runs the preflight (preflight.ts) after the
- * description checks: it writes the description's generated parts, and holds
- * the push for the commit messages, formatting, Semgrep and the words left.
+ * The hook's exit code and message for stdin's JSON. A push of the checked-out branch runs the
+ * preflight after the description checks.
  *
  * @param input
  * @param deps
@@ -744,10 +703,8 @@ const writesCommits = (command: string) =>
   /\bgit\s+(?:-[Cc]\s+\S+\s+|-(?![Cc]\s)\S*\s+)*(commit|rebase|cherry-pick|am|merge|pull|revert)\b/.test(command);
 
 /**
- * The `PostToolUse` half: right after a command that writes commits, holds them to CI's
- * `Commit messages` rules (commits/check.ts), so a 73-character subject is fixed (amend) when it
- * is written, not found at the push. Looks at the commits ahead of origin's default branch as
- * fetched; says nothing when it can't tell. Exit 2 shows the message to the session.
+ * The `PostToolUse` half: holds fresh commits to `Commit messages` rules (commits/check.ts), over
+ * those ahead of origin's default branch. Silent when it can't tell; exit 2 shows the message.
  *
  * @param input
  * @param deps
@@ -784,12 +741,8 @@ export function afterCommit(input: string, deps: Deps = real): { code: number; m
 }
 
 /**
- * The `PostToolUse` half for the description: right after a command that creates or edits a PR's
- * description, or pushes the branch, reads the description GitHub now holds and holds it to the
- * check CI runs on every push and edit. This catches what the `PreToolUse` read could not: a
- * body written by the same command, a file it couldn't read, a preflight that ran out of time or
- * couldn't reach GitHub. A description edit reruns the check, so the fix needs no new push. Says
- * nothing when it can't tell (no PR, a head GitHub hasn't caught up to, a bot's PR).
+ * The `PostToolUse` half for descriptions: holds what GitHub now has to CI's check, catching what
+ * `PreToolUse` couldn't see. An edit reruns CI, so no push needed. Silent when it can't tell.
  *
  * @param input the hook's JSON
  * @param deps

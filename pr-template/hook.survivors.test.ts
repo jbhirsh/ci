@@ -1,6 +1,4 @@
-// Cases of hook.ts that the other test files leave open: how a chain of commands splits, what a
-// `cd` and a `git -C` do to the directory, which `git` options come before a verb, and what
-// `enter` does with the checkout it finds.
+// Other hook.ts gaps: chain splitting, `cd`, `git -C`, pre-verb options, `enter`'s checkout.
 
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';

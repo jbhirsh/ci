@@ -78,8 +78,7 @@ describe('problems', () => {
   });
 
   it("keeps the Example's guidance inside its comment, with every fence closed", () => {
-    // GitHub ends an HTML comment at the first `-->`, even inside a code fence,
-    // so a marker in the example would let the guidance show in the description.
+    // GitHub ends comments at the first `-->`, even fenced, exposing guidance.
     const comment = master.slice(master.indexOf('<!--', master.indexOf('## Goal')));
     const guidance = comment.slice(0, comment.indexOf('-->'));
     expect(guidance).toContain('\n**Example**\n');
