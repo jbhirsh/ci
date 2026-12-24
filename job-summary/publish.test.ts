@@ -147,7 +147,7 @@ describe('publish', () => {
       calls.push(args);
       envs.push(extra);
       if (args[0] === 'gh' && args[1] === 'run') {
-        if (opts.noArtifacts) throw new Error('no artifacts');
+        if (opts.noArtifacts) throw new Error('no valid artifacts found to download');
         const dir = args[args.indexOf('--dir') + 1];
         for (const [name, html] of Object.entries(artifacts)) {
           mkdirSync(path.join(dir, name), { recursive: true });
@@ -194,6 +194,111 @@ describe('publish', () => {
       }).trim();
     return { env, run, calls, envs, tree, parents };
   }
+
+  it("on workflow_run, adds the commit's other finished runs, in one commit", () => {
+    const s = setup({ 'job-summary-check': 'x' });
+    const listed = {
+      workflow_runs: [78, 79].map((id) => ({
+        id,
+        run_number: id,
+        name: 'E2E',
+        event: 'pull_request',
+        conclusion: 'success',
+        head_branch: 'feat',
+        head_sha: 'abcdef1234',
+        created_at: '2026-10-29T11:00:00Z',
+        html_url: `https://gh/run/${id}`,
+        head_repository: { full_name: 'jbhirsh/sift' },
+      })),
+    };
+    const run: Run = (args, cwd, env) => {
+      if (args[0] === 'gh' && args[1] === 'api' && args[2].includes('head_sha=')) return JSON.stringify(listed);
+      // Run 79 uploaded no reports.
+      if (args[0] === 'gh' && args[1] === 'run' && args[3] === '79')
+        throw new Error('no valid artifacts found to download');
+      return s.run(args, cwd, env);
+    };
+    expect(publish({ ...s.env, GITHUB_EVENT_NAME: 'workflow_run' }, run, NOW)).toBe(
+      'Published 1 report for run 77: check.\nPublished 1 report for run 78: check.',
+    );
+    expect(s.tree()).toContain('runs/77/check/index.html');
+    expect(s.tree()).toContain('runs/78/check/index.html');
+    expect(s.tree()).not.toContain('runs/79/check/index.html');
+    expect(s.parents()).toBe('1');
+    const commit = s.calls.find((c) => c.includes('commit-tree'));
+    expect(commit?.at(-1)).toBe('Publish job reports for run 77, 78');
+  });
+
+  it('on workflow_run, warns of a sibling it could not read', () => {
+    const s = setup({ 'job-summary-check': 'x' }, { fakeGit: true });
+    const listed = { workflow_runs: [{ id: 78, name: 'E2E', head_repository: { full_name: 'jbhirsh/sift' } }] };
+    const run: Run = (args, cwd, env) => {
+      if (args[0] === 'gh' && args[1] === 'api' && args[2].includes('head_sha=')) return JSON.stringify(listed);
+      if (args[0] === 'gh' && args[1] === 'run' && args[3] === '78') throw new Error('HTTP 502');
+      return s.run(args, cwd, env);
+    };
+    expect(publish({ ...s.env, GITHUB_EVENT_NAME: 'workflow_run' }, run, NOW)).toContain(
+      "::warning::job-reports: run 78's reports weren't read: Error: HTTP 502",
+    );
+  });
+
+  it('on workflow_run, publishes the others when the run that started it has no reports', () => {
+    const s = setup({ 'job-summary-check': 'x' }, { fakeGit: true });
+    const run: Run = (args, cwd, env) => {
+      if (args[0] === 'gh' && args[1] === 'run' && args[3] === '77')
+        throw new Error('no valid artifacts found to download');
+      if (args[0] === 'gh' && args[1] === 'api' && args[2].includes('head_sha=')) return '{"workflow_runs":[]}';
+      return s.run(args, cwd, env);
+    };
+    expect(publish({ ...s.env, GITHUB_EVENT_NAME: 'workflow_run' }, run, NOW)).toBe('Run 77 has no job reports.');
+  });
+
+  it("on workflow_run, still publishes the run's own when the others can't be listed", () => {
+    const s = setup({ 'job-summary-check': 'x' }, { fakeGit: true });
+    const run: Run = (args, cwd, env) => {
+      if (args[0] === 'gh' && args[1] === 'api' && args[2].includes('head_sha=')) throw new Error('HTTP 502');
+      return s.run(args, cwd, env);
+    };
+    expect(publish({ ...s.env, GITHUB_EVENT_NAME: 'workflow_run' }, run, NOW)).toBe(
+      "Published 1 report for run 77: check.\n::warning::job-reports: the commit's other runs weren't listed: Error: HTTP 502",
+    );
+  });
+
+  it('keeps the warnings when the artifacts hold no report', () => {
+    const s = setup({ 'job-summary-check': null }, { fakeGit: true });
+    const run: Run = (args, cwd, env) => {
+      if (args[0] === 'gh' && args[1] === 'api' && args[2].includes('head_sha=')) throw new Error('HTTP 502');
+      return s.run(args, cwd, env);
+    };
+    expect(publish({ ...s.env, GITHUB_EVENT_NAME: 'workflow_run' }, run, NOW)).toBe(
+      "Run 77 has no job reports.\n::warning::job-reports: the commit's other runs weren't listed: Error: HTTP 502",
+    );
+  });
+
+  it('with no reports at all, says why and leaves the branch alone', () => {
+    const s = setup({}, { fakeGit: true });
+    const commands: string[] = [];
+    const run: Run = (args) => {
+      commands.push(args[0]);
+      if (args[1] === 'run') throw new Error('HTTP 502');
+      return args[2].includes('head_sha=') ? '{"workflow_runs":[]}' : '{"head_sha":"abc"}';
+    };
+    expect(publish({ ...s.env, GITHUB_EVENT_NAME: 'workflow_run' }, run, NOW)).toBe(
+      "Run 77 has no job reports.\n::warning::job-reports: run 77's reports weren't read: Error: HTTP 502",
+    );
+    expect(commands).not.toContain('git');
+  });
+
+  it('without workflow_run, asks for no other run of the commit', () => {
+    const s = setup({ 'job-summary-check': 'x' }, { fakeGit: true });
+    const asked: string[] = [];
+    const run: Run = (args, cwd, env) => {
+      asked.push(args.join(' '));
+      return s.run(args, cwd, env);
+    };
+    publish(s.env, run, NOW);
+    expect(asked.filter((a) => a.includes('head_sha='))).toEqual([]);
+  });
 
   it('starts the branch with the run, its index and no history', () => {
     const s = setup({ 'job-summary-check': '<p>check</p>' });
