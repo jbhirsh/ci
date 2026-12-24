@@ -90,6 +90,8 @@ type TestInfo = {
   expectedStatus: string;
   timeout: number;
   setTimeout: (ms: number) => void;
+  /** What the hooks have added to the test's limit (layout-check.ts adds to it too). */
+  hookTime?: number;
 };
 export type AxeTest = {
   afterEach: (hook: (fixtures: { page: Page }, info: TestInfo) => Promise<void>) => void;
@@ -97,6 +99,14 @@ export type AxeTest = {
 
 /** What the keyboard walk may take, added to the test's own time. */
 const KEYS_TIME = 90_000;
+
+/** Gives the test `ms` more, on top of what other hooks gave it. */
+function addTime(info: TestInfo, ms: number): void {
+  // Playwright's info.timeout keeps the test's own limit after a hook's setTimeout, so hooks that each
+  // add to it would replace each other's extra: each counts what it adds on the info they share.
+  info.hookTime = (info.hookTime ?? 0) + ms;
+  info.setTimeout(info.timeout + info.hookTime);
+}
 
 /**
  * Scans the page every test in this file ends on (axe, then the keyboard walk), and fails the test on any violation.
@@ -114,7 +124,7 @@ export function axeAfterEach(test: AxeTest): void {
     }
     // the keyboard walk presses Tab through the page, which takes longer than the test the page was
     // built for was given: it gets its own allowance, on top of the test's
-    info.setTimeout(info.timeout + KEYS_TIME);
+    addTime(info, KEYS_TIME);
     const stuck = await keyboardProblems(page);
     if (stuck.length) {
       const list = describeProblems(stuck);

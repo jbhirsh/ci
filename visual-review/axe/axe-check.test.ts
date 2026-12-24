@@ -137,11 +137,14 @@ describe('describe', () => {
 
 describe('axeAfterEach', () => {
   const timeouts: number[] = [];
-  const hookOf = (): { test: AxeTest; run: (page: Page, status?: string) => Promise<void> } => {
+  const hookOf = (): {
+    test: AxeTest;
+    run: (page: Page, status?: string, hookTime?: number) => Promise<void>;
+  } => {
     let hook: Parameters<AxeTest['afterEach']>[0] | undefined;
     return {
       test: { afterEach: (h) => (hook = h) },
-      run: (page, status = 'passed') =>
+      run: (page, status = 'passed', hookTime) =>
         hook!(
           { page },
           {
@@ -149,6 +152,7 @@ describe('axeAfterEach', () => {
             expectedStatus: 'passed',
             timeout: 30_000,
             setTimeout: (ms) => void timeouts.push(ms),
+            hookTime,
           },
         ),
     };
@@ -193,6 +197,10 @@ describe('axeAfterEach', () => {
         timeouts.length = 0;
         await expect(run(page as unknown as Page)).rejects.toThrow(/the keyboard walk found \d+ problem/);
         expect(timeouts).toEqual([120_000]);
+        // the lint's hook ran first and added two minutes: the walk's time goes on top of them
+        timeouts.length = 0;
+        await expect(run(page as unknown as Page, 'passed', 120_000)).rejects.toThrow(/the keyboard walk/);
+        expect(timeouts).toEqual([240_000]);
       } finally {
         await browser.close();
       }

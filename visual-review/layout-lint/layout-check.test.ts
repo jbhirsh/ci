@@ -118,6 +118,17 @@ describe('layoutAfterEach', () => {
     expect((call.pictures as { body: Buffer }[])[0].body).toEqual(Buffer.alloc(0));
   });
 
+  it("adds its two minutes on top of another hook's time, and records them for the next", async () => {
+    const ci = checkout(null);
+    const h = harness();
+    layoutAfterEach(h.test, ci);
+    await h.before[0]({ page: h.page as never });
+    const i = h.info({ hookTime: 90_000 });
+    await h.after[0]({ page: h.page as never }, i.value as never);
+    expect(i.set).toEqual([240_000]);
+    expect((i.value as { hookTime?: number }).hookTime).toBe(210_000);
+  });
+
   it("lints the test's page under its project and title, with two more minutes, and passes a clean screen", async () => {
     const ci = checkout(null);
     const h = harness();
