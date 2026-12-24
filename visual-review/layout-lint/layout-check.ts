@@ -30,6 +30,8 @@ type TestInfo = {
   project: { name: string };
   timeout: number;
   setTimeout: (ms: number) => void;
+  /** What the hooks have added to the test's limit (axe-check.ts adds to it too). */
+  hookTime?: number;
   outputPath: (...parts: string[]) => string;
 };
 /** The part of Playwright's `test` this file needs: its beforeEach, and its afterEach, which also gets the test's info. */
@@ -44,6 +46,14 @@ type Run = {
 
 /** Extra time a test gets for the lint's own captures (six fresh browsers at four times the pixels). */
 const EXTRA_MS = 120_000;
+
+/** Gives the test `ms` more, on top of what other hooks gave it. */
+function addTime(info: TestInfo, ms: number): void {
+  // Playwright's info.timeout keeps the test's own limit after a hook's setTimeout, so hooks that each
+  // add to it would replace each other's extra: each counts what it adds on the info they share.
+  info.hookTime = (info.hookTime ?? 0) + ms;
+  info.setTimeout(info.timeout + info.hookTime);
+}
 
 /**
  * Lints the page every test in this file ends on, and fails the test with the lint's findings.
@@ -66,7 +76,7 @@ export function layoutAfterEach(test: LayoutTest, ci: string | undefined = proce
   test.afterEach(async ({ page }, info) => {
     // A test that already failed (or timed out) reports that; its page may be gone.
     if (!ci || info.status !== info.expectedStatus) return;
-    info.setTimeout(info.timeout + EXTRA_MS);
+    addTime(info, EXTRA_MS);
     const run = (await import(pathToFileURL(path.join(ci, 'visual-review/layout-lint/visual-run.ts')).href)) as Run;
     const title = [info.project.name, ...info.titlePath.slice(1)].join(' ');
     const seen = pictures.get(page);
