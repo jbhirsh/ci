@@ -127,6 +127,11 @@ describe('markersOf and waiverOf, the edges', () => {
     expect(markersOf('<!-- pr-gif:a\n -->')).toEqual(['a']);
   });
 
+  it('takes `You:` and the reason with no space after either', () => {
+    expect(waiverOf('- [ ] You:No GIF needed:x')).toEqual({ state: 'open', reason: 'x' });
+    expect(waiverOf('- [ ] You:  No GIF needed: x')).toEqual({ state: 'open', reason: 'x' });
+  });
+
   it('strips the marks around a reason, and keeps the rest', () => {
     expect(waiverOf('- [ ] **You:** No GIF needed: **a** _colour_ <b>')).toEqual({
       state: 'open',
@@ -197,6 +202,11 @@ describe('openedBy', () => {
     expect(openedBy({ a: 'goto(`/poll/x`)' }, ['/poll/:id'])).toEqual({ a: ['/poll/:id'] });
     expect(openedBy({ a: "goto('/')" }, ['/'])).toEqual({ a: ['/'] });
     expect(openedBy({ a: 'nothing' }, ['/'])).toEqual({ a: [] });
+  });
+  it("reads past the owner's mark to the pop-up, or the route", () => {
+    const src = "goto('/rules/dominion'); getByRole('dialog', { name: 'Kingdom cards' })";
+    expect(openedBy({ a: src }, [`${key} › as:owner`])).toEqual({ a: [`${key} › as:owner`] });
+    expect(openedBy({ a: "goto('/plays')" }, ['/plays › as:owner'])).toEqual({ a: ['/plays › as:owner'] });
   });
   it('takes the innermost pop-up name of a nested key', () => {
     const k = '/g › dialog:A › menu:View';

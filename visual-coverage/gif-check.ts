@@ -73,7 +73,8 @@ export function openedBy(sources: Record<string, string>, newKeys: string[]): Re
   const result: Record<string, string[]> = {};
   for (const [name, source] of Object.entries(sources)) {
     result[name] = newKeys.filter((key) => {
-      const [route, ...pops] = key.split(' › ');
+      // The owner's mark (keys.ts) is no pop-up a scenario would name.
+      const [route, ...pops] = key.split(' › ').filter((p) => p !== 'as:owner');
       const start = routeStart(route);
       const popup = pops[pops.length - 1];
       const named = pops.length === 0 || quoted(source, popup.slice(popup.indexOf(':') + 1));

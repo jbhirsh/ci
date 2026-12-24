@@ -4,11 +4,13 @@
 //
 // No timer: a click waits for its pop-up, and the limit only means it opened none. Pages are ready on load.
 
-import { keyOf } from './keys.ts';
+import { keyOf, pageName } from './keys.ts';
 import type { Locator, Offered, Open, Page, Scope, Step } from './keys.ts';
 export type { Offered, Page, Step } from './keys.ts';
 import { MAX_PAGES_PER_ROUTE, panelPass, panelStep } from './panels.ts';
 import type { Core } from './panels.ts';
+import { look, ownerPass, ownerSwitch, press } from './owner.ts';
+import type { Lead, Owner } from './owner.ts';
 import { inferPatterns, patternOf } from './patterns.ts';
 
 const MAX_PAGES = 120;
@@ -68,6 +70,8 @@ export interface Seams {
    * app whose pages differ; the run is longer, with more shots.
    */
   everyPage?: boolean;
+  /** how a page becomes the owner's (owner.ts): her screens are offered too, keyed `as:owner` */
+  owner?: Owner;
 }
 
 /**
@@ -263,7 +267,10 @@ export async function replay(
 ): Promise<void> {
   await load(page, origin, path, seams, saved);
   for (const step of steps) {
-    if (step.kind) await panelStep(page, step);
+    if (step.kind === 'switch') await ownerSwitch(page, path, seams.owner!);
+    else if (step.kind === 'owner') {
+      if (!(await press(page, step, seams.owner!))) throw new Error(`"${step.name}" opened nothing`);
+    } else if (step.kind) await panelStep(page, step);
     else await (await triggerLocator(page, step.scope, step.nth)).click({ timeout: CLICK_LIMIT_MS });
   }
 }
@@ -314,7 +321,20 @@ export async function crawl(page: Page, origin: string, seams: Seams = {}): Prom
     if (!inert.has(path)) inert.set(path, new Set());
     return inert.get(path)!;
   };
-  const sink = { skipped, capped, add, inertAt };
+  const leads: Lead[] = [];
+  /** switches the screen as it is to the owner's, and notes what appeared; the next load undoes it */
+  const note = async (at: Offered): Promise<boolean> => {
+    if (!seams.owner) return false;
+    try {
+      const lead = await look(page, at, seams.owner);
+      if (lead) leads.push(lead);
+    } catch (error) {
+      // Her switch failing on one screen costs that screen, not the visitor's crawl.
+      skipped.push(`${at.key} as the owner: ${String(error).split('\n')[0]}`);
+    }
+    return true;
+  };
+  const sink = { skipped, capped, add, inertAt, note };
   const routes: { route: string; path: string }[] = [];
   const visit = async (route: string) => {
     const path = [...seen].find((p) => patternOf(p, patterns) === route) ?? route;
@@ -331,7 +351,7 @@ export async function crawl(page: Page, origin: string, seams: Seams = {}): Prom
     /** each route's first page's controls, and which of them opened a panel */
     const firsts = new Map<string, Parameters<typeof otherPageClicks>[0]>();
     const pass4 = async (route: string, path: string, base: Open[], only: Set<number>) => {
-      const res = await panelPass(page, coreOf(page, origin, path, seams, add), {
+      const res = await panelPass(page, coreOf(page, origin, path, seams, add, note), {
         route,
         path,
         base,
@@ -398,6 +418,21 @@ export async function crawl(page: Page, origin: string, seams: Seams = {}): Prom
   if (savesAny(seams))
     for (const { route, path } of routes)
       await probe(page, origin, { ...startOf(route, path), saved: true }, seams, sink);
+  if (seams.owner)
+    await ownerPass(
+      page,
+      {
+        replayTo: (path, steps) => replay(page, origin, path, steps, seams),
+        add,
+        skipped,
+        routeOf: (path) => {
+          const route = patternOf(path, patterns);
+          return { route, visited: routes.some((r) => patternOf(r.path, patterns) === route) };
+        },
+      },
+      seams.owner,
+      leads,
+    );
   // Pages found later can fold into a one-page route's pattern, renaming it: the keys follow.
   const named = new Map<string, Offered>();
   for (const o of offered) {
@@ -409,21 +444,21 @@ export async function crawl(page: Page, origin: string, seams: Seams = {}): Prom
   return { offered: [...named.values()], skipped: [...new Set(skipped)], capped: [...new Set(capped)] };
 }
 
-/** What fills a route's parameters in a path (`card-deck/spades` for `/rules/:param/:param`), which names the page. */
-function pageName(route: string, path: string): string {
-  const want = route.split('/').filter(Boolean);
-  const got = path.split('/').filter(Boolean);
-  return got.filter((_, i) => want[i].startsWith(':')).join('/');
-}
-
 /** What panels.ts takes from the crawl, for one page. */
-function coreOf(page: Page, origin: string, path: string, seams: Seams, add: (o: Offered) => boolean): Core {
+function coreOf(
+  page: Page,
+  origin: string,
+  path: string,
+  seams: Seams,
+  add: (o: Offered) => boolean,
+  note: (o: Offered) => Promise<boolean>,
+): Core {
   return {
     replayTo: (steps) => replay(page, origin, path, steps, seams),
     triggers: () => triggersOf(page, 'body'),
     clickTrigger: async (nth) => (await triggerLocator(page, 'body', nth)).click({ timeout: CLICK_LIMIT_MS }),
     links: () => linksOf(page, origin),
-    add,
+    add: async (o) => add(o) && note(o),
   };
 }
 
@@ -456,7 +491,13 @@ async function probe(
   origin: string,
   at: Frame,
   seams: Seams,
-  sink: { skipped: string[]; capped: string[]; add: (o: Offered) => boolean; inertAt: (path: string) => Set<number> },
+  sink: {
+    skipped: string[];
+    capped: string[];
+    add: (o: Offered) => boolean;
+    inertAt: (path: string) => Set<number>;
+    note: (o: Offered) => Promise<boolean>;
+  },
   /**
    * the only controls to activate on the page as loaded, and whether to offer what they open. Without
    * it, every control is; a pop-up's own always are.
@@ -520,11 +561,17 @@ async function probe(
       steps,
     };
     if (at.saved) found.saved = true;
+    const added = (only?.offer ?? true) && sink.add(found);
+    // While it is open. The load below undoes the switch.
+    if (added && !at.saved) await sink.note(found);
     // With saved data, a first-visit pop-up is looked inside again: its box may now offer a list.
-    if (((only?.offer ?? true) && sink.add(found)) || at.saved) {
+    if (added || at.saved) {
       await probe(page, origin, { ...at, open, steps, scope: 'popup', depth: at.depth + 1 }, seams, sink);
     }
     // What is open now is not the page we were probing: back to it.
     await replay(page, origin, at.path, at.steps, seams, at.saved);
   }
+  // The page itself, last: it is loaded, and nothing is open.
+  if (at.depth === 0 && !at.saved)
+    await sink.note({ key: keyOf(at.route, at.open), route: at.route, path: at.path, open: at.open, steps: at.steps });
 }

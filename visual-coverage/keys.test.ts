@@ -1,8 +1,12 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { keyOf, shotName } from './keys.ts';
+import { AS_OWNER, keyOf, shotName } from './keys.ts';
 
 describe('keyOf', () => {
+  it('marks an owner’s screen as hers', () => {
+    expect(AS_OWNER).toEqual({ role: 'as', name: 'owner' });
+  });
+
   it('is the route, then each open pop-up, outermost first', () => {
     expect(keyOf('/rules/:slug')).toBe('/rules/:slug');
     expect(
@@ -43,5 +47,12 @@ describe('shotName', () => {
     expect(shotName('/', 'light')).toBe('route-home-light');
     expect(shotName('//a//', 'x')).toBe('route-a-x');
     expect(shotName('A-b', 'x')).toBe('route-a-b-x');
+  });
+});
+
+describe('the owner’s mark', () => {
+  it('ends a key, and its shot’s name', () => {
+    expect(keyOf('/', [AS_OWNER])).toBe('/ › as:owner');
+    expect(shotName(keyOf('/', [AS_OWNER]), 'dark')).toBe('route-as-owner-dark');
   });
 });

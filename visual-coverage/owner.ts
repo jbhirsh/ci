@@ -1,0 +1,342 @@
+// The owner's screens (ci#434). Synced beside crawl.ts, which calls it and replays its steps.
+//
+// The visitor crawl opens a screen, then `look` switches that same page to the owner and notes what
+// appeared. `ownerPass` then opens only those controls, and what they lead to. So the screens both
+// see are walked once. Each shot later replays the same steps from a fresh load.
+//
+// No timers: a click waits for the screen to change, then for the app's own `settled`.
+
+import { AS_OWNER, keyOf, pageName } from './keys.ts';
+import type { Offered, Open, Page, Step } from './keys.ts';
+
+/** How an app makes a page the owner's. */
+export interface Owner {
+  /**
+   * turns the loaded visitor page into the owner's, without a reload: her session and sample data.
+   * One page serves both, so the visitor's `prepare` has to undo it on the next load.
+   */
+  switch(page: Page): Promise<void>;
+  /** the page and any open sheet have finished loading */
+  settled(page: Page): Promise<void>;
+  /** pages to open as the owner: sample records no visitor link leads to */
+  paths?: readonly string[];
+}
+
+/** Clicks from a fresh load, the visitor's included. */
+const DEPTH = 4;
+/** How many controls that look alike are opened on a screen both see. Her own screens open every one. */
+const PER_LOOK = 2;
+const CLICK_LIMIT_MS = 3000;
+/** How long a click waits for a change: a limit, never the success path. */
+const CHANGE_LIMIT_MS = 1500;
+/** Never pressed. The app's faked server is the real guard. */
+const NEVER = /\b(delete|remove|sign out|log out|discard|reset|clear|erase|save|approve|generate|regenerate|find)\b/i;
+/** A button that changes a sheet without opening another. */
+const EDIT = /^edit\b/i;
+/** Leaves a sheet or a mode, so it shows nothing new. */
+const LEAVES = /^(close|cancel|back|done|dismiss)\b/i;
+/** What opens within a page rather than over it (panels.ts). */
+const PARTS = new Set(['region', 'tab', 'step']);
+/** The step that switches the page. */
+const SWITCH: Step = { scope: 'body', nth: 0, name: 'owner', kind: 'switch' };
+
+/** A control of the screen on top: its name, how it looks, and what clicking it can do. */
+interface Control {
+  name: string;
+  /** its tag, role and pop-up, whatever its classes */
+  kind: string;
+  sig: string;
+  /** a button, or anything that opens a pop-up or unfolds */
+  presses: boolean;
+  /** an Edit button or one that unfolds: what it shows is a screen even with no new pop-up */
+  mode: boolean;
+  /** a link's path on this origin */
+  href: string;
+}
+
+interface Screen {
+  /** the pop-ups that are open, the one on top last */
+  open: Open[];
+  controls: Control[];
+  headings: string[];
+  /** headings and control names, to tell whether a press changed anything */
+  shape: string;
+}
+
+// Text, so it survives instrumentation. Each control is tagged with its place. The pop-up on top
+// is drawn over its own middle, and may come first in the page.
+const SCREEN = `(() => {
+  const clean = (t) => (t || '').replace(/\\s+/g, ' ').trim();
+  const shown = (el) => {
+    const r = el.getBoundingClientRect();
+    const s = getComputedStyle(el);
+    return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none';
+  };
+  const onTop = (el) => {
+    const r = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, Math.max(0, Math.min(r.top + r.height / 2, innerHeight - 2)));
+    return hit !== null && el.contains(hit);
+  };
+  const nameOf = (el) => {
+    const by = el.getAttribute('aria-labelledby');
+    const byId = by ? by.split(/\\s+/).map((id) => document.getElementById(id)?.textContent ?? '').join(' ') : '';
+    return clean(el.getAttribute('aria-label') || byId || el.querySelector('h1, h2, h3')?.textContent);
+  };
+  const popups = [...document.querySelectorAll('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')]
+    .filter(shown)
+    .sort((a, b) => Number(onTop(a)) - Number(onTop(b)));
+  const root = popups[popups.length - 1] ?? document.body;
+  for (const el of document.querySelectorAll('[data-crawl]')) el.removeAttribute('data-crawl');
+  const controls = [...root.querySelectorAll('button, a[href], input, select, textarea, [aria-haspopup], [aria-expanded]')]
+    .filter((el) => shown(el) && !el.disabled && !el.closest('[role="alertdialog"]'))
+    .map((el, nth) => {
+      el.setAttribute('data-crawl', String(nth));
+      const name = clean(el.getAttribute('aria-label') || el.textContent).slice(0, 80);
+      const popup = el.getAttribute('aria-haspopup');
+      const url = el.tagName === 'A' ? new URL(el.href, location.href) : null;
+      return {
+        name,
+        kind: [el.tagName, el.getAttribute('role'), popup].join('|'),
+        sig: [el.tagName, el.getAttribute('role'), popup, el.className].join('|'),
+        presses: el.tagName === 'BUTTON' || (popup !== null && popup !== 'false') || el.hasAttribute('aria-expanded'),
+        mode: el.hasAttribute('aria-expanded') || ${EDIT}.test(name),
+        href: url && url.origin === location.origin ? url.pathname : '',
+      };
+    });
+  const headings = [...root.querySelectorAll('h1, h2, h3')].filter(shown).map((h) => clean(h.textContent));
+  return {
+    open: popups.map((el) => ({ role: el.getAttribute('role'), name: nameOf(el) })),
+    controls,
+    headings,
+    shape: JSON.stringify([headings, controls.map((c) => c.name)]),
+  };
+})()`;
+
+/** What tells one screen from the next, as the page computes it. */
+const IDENTITY = `(() => { const s = ${SCREEN}; return JSON.stringify([s.open, s.shape]); })()`;
+
+const screenNow = async (page: Page): Promise<Screen> => (await page.evaluate(SCREEN)) as Screen;
+
+/** Switches the loaded page. A page only the owner has sent the visitor away, so it is opened again. */
+export async function ownerSwitch(page: Page, path: string, owner: Owner): Promise<void> {
+  await owner.switch(page);
+  const want = JSON.stringify(new URL(path, 'http://app.test').pathname);
+  // In the app, without a reload, which would undo the switch.
+  await page.evaluate(
+    `location.pathname === ${want} || (history.pushState(null, '', ${want}), dispatchEvent(new PopStateEvent('popstate')))`,
+  );
+  await owner.settled(page);
+}
+
+/** Clicks the nth control of the screen on top. False when nothing changed. */
+export async function press(page: Page, step: Step, owner: Owner): Promise<boolean> {
+  // Kept in the page, so the wait compares with it and no value is built into code.
+  await page.evaluate(`(window.__before = ${IDENTITY})`);
+  await page.locator(`[data-crawl="${step.nth}"]`).nth(0).click({ timeout: CLICK_LIMIT_MS });
+  try {
+    await page.waitForFunction(`${IDENTITY} !== window.__before`, undefined, { timeout: CHANGE_LIMIT_MS });
+  } catch {
+    return false;
+  }
+  await owner.settled(page);
+  return true;
+}
+
+/** What the switch showed on one visitor screen. */
+export interface Lead {
+  /** the visitor screen */
+  at: Offered;
+  /** the controls only the owner has there */
+  extra: Control[];
+}
+
+/** One control among a screen's: an owner's may share a visitor's name, so its kind counts too. */
+const idOf = (c: Control): string => JSON.stringify([c.name, c.kind]);
+
+/** Switches the visitor's open screen to the owner's. Returns what appeared, if anything did. */
+export async function look(page: Page, at: Offered, owner: Owner): Promise<Lead | undefined> {
+  // What is still loading is the visitor's, not hers.
+  await owner.settled(page);
+  const theirs = new Map<string, number>();
+  for (const c of (await screenNow(page)).controls) theirs.set(idOf(c), (theirs.get(idOf(c)) ?? 0) + 1);
+  await ownerSwitch(page, at.path, owner);
+  const extra = (await screenNow(page)).controls.filter((c) => {
+    const left = theirs.get(idOf(c)) ?? 0;
+    theirs.set(idOf(c), left - 1);
+    return left <= 0;
+  });
+  return extra.length > 0 ? { at, extra } : undefined;
+}
+
+/**
+ * Which leads show the same thing: a route's pop-ups with the same new controls. A pop-up's own name
+ * is taken out of theirs, so one game stands for all.
+ */
+const variantOf = ({ at, extra }: Lead): string => {
+  const plain = (name: string) =>
+    at.open.reduce((n, o) => (o.name ? n.replaceAll(o.name.toLowerCase(), '') : n), name.toLowerCase());
+  return JSON.stringify([
+    at.route,
+    at.open.map((o) => o.role),
+    [...new Set(extra.map((c) => `${plain(c.name)}|${c.sig}`))].sort(),
+  ]);
+};
+
+/** What the pass takes from crawl.ts. */
+export interface OwnerCore {
+  /** puts a fresh load of the path where `steps` lead */
+  replayTo(path: string, steps: Step[]): Promise<void>;
+  /** records an offered state; one whose key is known is dropped */
+  add(o: Offered): void;
+  skipped: string[];
+  /** the route pattern of a path, and whether the visitor's crawl has it */
+  routeOf(path: string): { route: string; visited: boolean };
+}
+
+/** A state of the owner's, before her mark. */
+interface At {
+  route: string;
+  path: string;
+  open: Open[];
+  steps: Step[];
+}
+
+const offeredOf = ({ route, path, open, steps }: At): Offered => {
+  const marked = [...open, AS_OWNER];
+  return { key: keyOf(route, marked), route, path, open: marked, steps };
+};
+
+const clicksIn = (steps: readonly Step[]): number => steps.filter((s) => s.kind !== 'switch').length;
+
+/** Opens what the leads found, then the owner's own pages. */
+export async function ownerPass(page: Page, core: OwnerCore, owner: Owner, leads: readonly Lead[]): Promise<void> {
+  /** screens already walked, by route, pop-up, headings and mode */
+  const done = new Set<string>();
+  const links = new Set<string>(owner.paths);
+  for (const { extra } of leads) for (const c of extra) if (c.href) links.add(c.href);
+  const failed = (what: string, error: unknown) => core.skipped.push(`${what}: ${String(error).split('\n')[0]}`);
+
+  /**
+   * The screen a press led to, or undefined when it is none to shoot. That takes a new pop-up, or a
+   * mode. A toggle or a stepper changes a screen without making another.
+   */
+  const reached = (at: At, step: Step, before: Screen, now: Screen, mode: boolean): At | undefined => {
+    const fresh = now.open.filter((o) => !before.open.some((b) => b.role === o.role && b.name === o.name));
+    // A pop-up that only closed shows the screen under it.
+    if (fresh.length === 0 && (!mode || now.open.length < before.open.length)) return undefined;
+    const added = fresh.length > 0 ? fresh : [{ role: 'mode', name: step.name }];
+    // A pop-up named for its button (a game in a picker) is one screen for them all.
+    const pressed = step.name.toLowerCase();
+    const plain = (name: string) => {
+      const lower = name.toLowerCase();
+      // Only at the end: a picker's sheet ends in its button's name, a verb button's starts with it.
+      // A button with no name (a cover picture) is taken out of nothing.
+      const cut = pressed && lower.length > pressed.length && lower.endsWith(pressed);
+      return cut ? lower.slice(0, -pressed.length) : lower;
+    };
+    // By route too: two pages can each have their own "Edit details", or a menu with no name. A
+    // listed page shows its own state, so it goes by its path.
+    const identity = JSON.stringify([
+      owner.paths?.includes(at.path) ? at.path : at.route,
+      now.open.map((o) => [o.role, plain(o.name)]).at(-1),
+      now.headings.map(plain),
+      fresh.length > 0 ? '' : step.name,
+    ]);
+    if (done.has(identity)) return undefined;
+    done.add(identity);
+    return { ...at, open: [...at.open, ...added], steps: [...at.steps, step] };
+  };
+
+  /** Presses the controls `wants` picks on a state, and walks on from each new one. */
+  const explore = async (at: At, wants: (c: Control) => boolean, capped: boolean): Promise<void> => {
+    if (clicksIn(at.steps) >= DEPTH) return;
+    let here: Screen;
+    try {
+      await core.replayTo(at.path, at.steps);
+      here = await screenNow(page);
+    } catch (error) {
+      failed(`${at.route} as the owner`, error);
+      return;
+    }
+    /** whether the page has left the state, so it must be loaded again */
+    let moved = false;
+    const looks = new Map<string, number>();
+    for (const [nth, c] of here.controls.entries()) {
+      if (c.href && !capped) links.add(c.href);
+      if (!c.presses || NEVER.test(c.name) || LEAVES.test(c.name) || !wants(c)) continue;
+      // Rows' buttons look alike and start alike: a pencil is not a log button.
+      const look = `${c.sig}|${c.name.split(' ')[0]}`;
+      const same = looks.get(look) ?? 0;
+      looks.set(look, same + 1);
+      if (capped && same >= PER_LOOK) continue;
+      const step: Step = { scope: 'body', nth, name: c.name, kind: 'owner' };
+      let next: At | undefined;
+      try {
+        if (moved) await core.replayTo(at.path, at.steps);
+        // A load tags the controls afresh.
+        const before = await screenNow(page);
+        moved = true;
+        if (!(await press(page, step, owner))) {
+          moved = false;
+          continue;
+        }
+        next = reached(at, step, before, await screenNow(page), c.mode);
+      } catch (error) {
+        failed(`${at.route}: "${c.name}" as the owner`, error);
+        continue;
+      }
+      if (!next) continue;
+      core.add(offeredOf(next));
+      // What a press of hers opened is hers: every control.
+      await explore(next, () => true, false);
+      moved = true;
+    }
+  };
+
+  const hers = (extra: readonly Control[]) => {
+    const ids = new Set(extra.map(idOf));
+    return (c: Control) => ids.has(idOf(c));
+  };
+
+  // The screens both see, as she sees them.
+  const variants = new Set<string>();
+  /** per route, the new controls already offered */
+  const shown = new Map<string, Set<string>>();
+  for (const lead of leads) {
+    const seen = shown.get(lead.at.route) ?? new Set<string>();
+    shown.set(lead.at.route, seen);
+    // A panel, tab or step is part of its page: it counts only for controls the page did not show.
+    const part = lead.at.open.some((o) => PARTS.has(o.role));
+    if (part && lead.extra.every((c) => seen.has(idOf(c)))) continue;
+    for (const c of lead.extra) seen.add(idOf(c));
+    const same = variantOf(lead);
+    if (variants.has(same)) continue;
+    variants.add(same);
+    const state: At = { ...lead.at, steps: [...lead.at.steps, SWITCH] };
+    core.add(offeredOf(state));
+    await explore(state, hers(lead.extra), true);
+  }
+  // Her own pages: the app's list, and links only her screens show (the set grows as they open).
+  for (const path of links) {
+    const { route, visited } = core.routeOf(path);
+    // A page the visitor has too is walked above, unless the app lists it.
+    if (visited && !owner.paths?.includes(path)) continue;
+    // The visitor's own page of this route has the plain key, so this one is named for its parameters.
+    const name = visited ? pageName(route, path) : '';
+    const state: At = { route, path, open: name ? [{ role: 'page', name }] : [], steps: [SWITCH] };
+    try {
+      let wants: (c: Control) => boolean = () => true;
+      if (visited) {
+        // A listed page: what is hers on it is found as on any other, by switching it.
+        await core.replayTo(path, []);
+        const lead = await look(page, { key: '', route, path, open: [], steps: [] }, owner);
+        if (!lead) continue;
+        wants = hers(lead.extra);
+      } else await core.replayTo(path, state.steps);
+      core.add(offeredOf(state));
+      await explore(state, wants, visited);
+    } catch (error) {
+      failed(`${path} as the owner`, error);
+    }
+  }
+}

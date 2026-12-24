@@ -3,7 +3,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ownPngs, pngsSince, recordCoverage, suffixOf } from './record.ts';
+import { ownPngs, partsNow, pngsSince, recordCoverage, suffixOf } from './record.ts';
 import type { Page } from './crawl.ts';
 
 const root = () => mkdtempSync(path.join(tmpdir(), 'cov-'));
@@ -50,6 +50,22 @@ describe('recordCoverage, the edges', () => {
 });
 
 describe('recordCoverage', () => {
+  it('marks what a test annotated `owner` shows, as the crawl marks her screens', async () => {
+    const base = root();
+    shot(base, 'a-snapshots/s.png', 5000);
+    await recordCoverage(
+      page('http://x/', [{ role: 'dialog', name: 'Edit' }]),
+      info({ annotations: [{ type: 'owner' }] }),
+      2000,
+      base,
+    );
+    const line = JSON.parse(readFileSync(path.join(base, 'visual-shots/coverage/shots-2.jsonl'), 'utf8'));
+    expect(line.open).toEqual([
+      { role: 'dialog', name: 'Edit' },
+      { role: 'as', name: 'owner' },
+    ]);
+  });
+
   it('writes nothing for a test that took no shot', async () => {
     const base = root();
     mkdirSync(path.join(base, 'visual-shots'), { recursive: true });
@@ -156,11 +172,39 @@ describe('the labelled parts', () => {
     await expect(line('home', file, () => undefined)).resolves.not.toHaveProperty('parts');
   });
 
+  it('are left out when only some pictures are named for the test', async () => {
+    const base = root();
+    shot(base, `a-snapshots/${file}`, 5000);
+    shot(base, `a-snapshots/other-p-${process.platform}.png`, 5000);
+    await recordCoverage(
+      answering(() => at),
+      info({ title: 'nothing' }),
+      0,
+      base,
+    );
+    const written = readFileSync(path.join(base, 'visual-shots/coverage/shots-2.jsonl'), 'utf8');
+    expect(JSON.parse(written)).not.toHaveProperty('parts');
+  });
+
   it('are left out for pictures of several screens, and when reading them fails', async () => {
     await expect(line('tour', file, () => at)).resolves.not.toHaveProperty('parts');
     const broken = () => {
       throw new Error('page closed');
     };
     await expect(line('home', file, broken)).resolves.not.toHaveProperty('parts');
+  });
+});
+
+describe('partsNow', () => {
+  const answering = (answer: () => unknown) => ({ evaluate: async () => answer() }) as unknown as Page;
+  it('gives the width and parts, each empty when the page answers nothing', async () => {
+    await expect(partsNow(answering(() => ({ width: 1, parts: [] })))).resolves.toStrictEqual({ width: 1, parts: [] });
+    await expect(partsNow(answering(() => undefined))).resolves.toStrictEqual({ width: undefined, parts: undefined });
+  });
+  it('gives nothing at all when the page cannot be read', async () => {
+    const broken = answering(() => {
+      throw new Error('closed');
+    });
+    await expect(partsNow(broken)).resolves.toStrictEqual({});
   });
 });
