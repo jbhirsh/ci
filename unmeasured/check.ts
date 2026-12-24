@@ -1,48 +1,12 @@
 // Fails when a source file escapes the app's coverage gate unnoticed.
 //
-//   node unmeasured/check.ts     from the app's checkout (or APP_ROOT), after
-//                                 a passing coverage run
+//   node unmeasured/check.ts     from the app's checkout (or APP_ROOT), after a passing coverage run
 //
-// The coverage gate holds every file it measures to the app's bar, but which
-// files it measures is the app's config, and nothing checked that: an
-// `exclude` line, or an `include` pattern too narrow for a new folder, takes
-// files out of the gate without anyone deciding to (jbhirsh/ci#35). So this
-// compares what the coverage report measured with the app's source files,
-// and every source file left out needs a reason written down.
+// The app's config picks the measured files, and nothing checked that (jbhirsh/ci#35). So every
+// source file the coverage report lacks needs a written reason. A measured file under the bar is the
+// gate's to fail.
 //
-// It reads the report, not the config, which each app writes its own way
-// (Vitest's include/exclude, Jest's collectCoverageFrom): the report is the
-// same in every app, and any route out of the gate shows there.
-//   - The report is `coverage/coverage-final.json` (Istanbul's, Vitest's
-//     `json` reporter and Jest's default), whose keys are the measured files,
-//     untested ones included: Vitest lists every `include` match, Jest every
-//     `collectCoverageFrom` match. Its keys are absolute; any outside the app
-//     are ignored.
-//   - The source files are those git tracks ending .ts, .tsx, .js, .jsx,
-//     .mjs, .cjs, .mts or .cts, less the files that are never app code:
-//       test files (`*.test.*`, `*.spec.*`), anything under a `__tests__` or
-//       `__mocks__` folder, declaration files (`*.d.ts`), and config files at
-//       the repo root (`*.config.*`, or a dotfile such as
-//       `.dependency-cruiser.cjs`).
-//     These go by file name and folder name, not by glob: a glob's wildcard
-//     doesn't cross a folder starting with a dot, so `**/*.test.*` would miss
-//     `.github/scripts/x.test.mjs`.
-//
-// The app's setting, its `unmeasured` key in `.github/ci.json`:
-//   "unmeasured": { "files": ["<glob>: <reason>", ...] }
-// Each entry names a glob of files the gate leaves out on purpose (generated
-// code, test support, a browser-only entry point) and why, a reason of a few
-// words (lib/reason.ts). Globs are lib/match.ts's: a wildcard doesn't enter
-// a folder starting with a dot, so name such a path outright. With no key,
-// nothing is listed.
-//
-// It fails on:
-//   - a source file the report doesn't hold and no entry lists;
-//   - an entry whose glob matches no unmeasured file (it outlived its files,
-//     or names a file the gate measures);
-//   - an entry with no `": "` before its reason, or too short a reason;
-//   - a missing or unreadable report.
-// A measured file under the bar isn't this check's: the gate fails that.
+// Its `unmeasured` entries are "<glob>: <reason>", files left out on purpose (lib/reason.ts).
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
@@ -52,7 +16,11 @@ import { matches } from '../lib/match.ts';
 import { isReason } from '../lib/reason.ts';
 import { isMain } from '../lib/entry.ts';
 
-/** Where the coverage run writes its report, from the app's root. */
+/**
+ * Where the coverage run writes its report, from the app's root. Istanbul's (Vitest's `json`
+ * reporter, Jest's default), keyed by measured files, untested too. Reading it, not app configs,
+ * catches any way out.
+ */
 export const REPORT = 'coverage/coverage-final.json';
 
 const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
@@ -62,8 +30,8 @@ const CONFIG = /\.config\.[^/]+$/;
 const TEST_FOLDERS = new Set(['__tests__', '__mocks__']);
 
 /**
- * Whether a tracked file is source the gate should measure: code, and not a
- * test, a declaration or a root config file.
+ * Whether a tracked file is source the gate should measure: code, not a test, declaration or root
+ * config. It goes by names: a glob's wildcard would miss `.github/scripts/x.test.mjs`.
  *
  * @param file a repository path, with forward slashes
  */
@@ -79,8 +47,8 @@ export function isSource(file: string) {
 }
 
 /**
- * A path with its symbolic links resolved, or the path itself when it
- * doesn't exist (a report key for a file since deleted).
+ * A path with its symbolic links resolved. A nonexistent path, such as a report key for a deleted
+ * file, is returned unchanged.
  */
 export function realPath(file: string) {
   try {
@@ -91,10 +59,8 @@ export function realPath(file: string) {
 }
 
 /**
- * The files a coverage report measured, as repository paths. A key outside
- * the app's root is dropped. `real` resolves links on both sides, as a test
- * runner may write real paths while the root it was given runs through a
- * link (APP_ROOT on a symlinked checkout).
+ * The files a coverage report measured, as repository paths; outside-root keys are dropped. `real`
+ * resolves links, as a runner may write real paths under a symlinked APP_ROOT.
  *
  * @param report the parsed coverage-final.json
  * @param root the app's root, absolute
@@ -122,8 +88,8 @@ export type Entry = {
 };
 
 /**
- * The app's `unmeasured.files` entries, split into globs and the entries
- * that are malformed (with what's wrong).
+ * The app's `unmeasured.files` entries, split into globs and the entries that are malformed (with
+ * what's wrong). lib/match.ts globs skip dot-folders, so name those outright.
  *
  * @param settings the app's `unmeasured` key
  */
@@ -187,7 +153,8 @@ export function classify(tracked: string[], measured: Set<string>, entries: Entr
 }
 
 /**
- * What fails, as messages that say how to fix it.
+ * What fails, as messages that say how to fix it. Also failing: an unmatched or outlived entry, bad
+ * reason, or missing or unreadable report.
  */
 export function failures(result: Result, malformed: string[]): string[] {
   return [
