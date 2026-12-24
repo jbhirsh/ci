@@ -1,20 +1,13 @@
 name: Visual review
 
-# Visual review (ci#64) after a screenshot run: when its CI or the GIF bot
-# finishes, each PR's screenshots are compared with main's, the `Visual
-# changes` status is set and the before/after table goes into the PR's
-# description. Runs from the default branch's copy of this file, on events
-# GitHub starts there, so a PR can't change it, and never checks out or runs
-# a PR's code. sift's screenshots come from its CI, and its GIF bot is the
-# by-hand PR GIFs workflow.
+# Visual review (ci#64) after a screenshot run: compares each PR's screenshots with main's. It sets
+# the `Visual changes` status and the before/after table. It runs main's copy of this file, so a PR
+# can't change it or run code here.
 #
-# A run here belongs to main, so it shows no row on a PR; the row a PR shows
-# is pr-screens.yml's "PR / Screens Check". Both run the same action, and
-# take turns on a PR's description.
-#
-# This is the canonical copy every app holds (sync/manifest.json); change it
-# in jbhirsh/ci, never in an app.
+# This is the canonical copy every app holds (sync/manifest.json). Change it in jbhirsh/ci, never in
+# an app.
 on:
+  # sift's screenshots come from its CI; its GIF bot is the by-hand PR GIFs workflow.
   workflow_run:
     workflows: [CI, PR GIFs]
     types: [completed]
@@ -22,6 +15,8 @@ on:
 permissions: {}
 
 jobs:
+  # A run here shows no PR row; pr-screens.yml's "PR / Screens Check" does. Both run the same action
+  # and take turns.
   screens:
     name: Screens Check
     runs-on: ubuntu-latest

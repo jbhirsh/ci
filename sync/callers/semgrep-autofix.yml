@@ -1,21 +1,12 @@
 name: Semgrep autofix
 
-# Semgrep on main, with Claude to fix what it finds (ci#290). Code
-# Security's Semgrep job fails a pull request with a finding, for its author
-# to fix; a new registry rule matching code already merged shows up only on
-# main. This scans main with jbhirsh/ci's semgrep action, as Code Security
-# does, and hands a failed scan's report to jbhirsh/ci's scheduled-autofix
-# workflow: a draft PR with a fix the scan passes on, or an issue. A false
-# positive is allowlisted in jbhirsh/ci's semgrep/scan.ts, never with
-# `nosemgrep` or `.semgrepignore`.
+# Semgrep on main with Claude fixes (ci#290): new rules show only on main. A failed scan goes to
+# scheduled-autofix: a draft PR or an issue. Allowlist false positives in jbhirsh/ci's
+# semgrep/scan.ts, never `nosemgrep`.
 #
-# Its own workflow, not a job of Code Security: that one runs on every pull
-# request, Dependabot's included, where a job asking for write permissions
-# fails the whole run. Monday 06:00 UTC, with the weekly audit and
-# Dependabot, and by hand.
-#
-# This is the canonical copy every app holds (sync/manifest.json); change it
-# in jbhirsh/ci, never in an app.
+# The canonical copy (sync/manifest.json): change it in jbhirsh/ci, never in an app.
+# Its own workflow, since write permissions in Code Security fail Dependabot's whole run. Mondays
+# 06:00 UTC with the audit, and by hand.
 on:
   schedule:
     - cron: "0 6 * * 1"

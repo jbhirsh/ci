@@ -1,52 +1,6 @@
-// The manifest of files every app holds in step with this repo (ci#109):
-// `sync/manifest.json`, read and held to its rules here. The sync (a later
-// change) opens one PR per app with the files that differ; this module only
-// says which files those are, and refuses a manifest that could make that
-// PR wrong. It reads nothing from an app.
-//
-//   {
-//     "files": [
-//       {
-//         "path": ".github/workflows/pr-changes.yml",   in the app
-//         "source": ".github/workflows/pr-changes.yml", in this repo
-//         "apps": ["BoardGames", "fog-and-frontier", "sift"],
-//         "variants": { "sift": { "source": "…", "why": "…" } },   optional
-//         "companions": [ { "key": ["autofix", "exempt", "PR changes"], "value": "…" } ]
-//       }
-//     ],
-//     "unsynced": [ { "source": "gif/callers/pr-gif.yml", "why": "…" } ]
-//   }
-//
-// - A file is held in step in each app of its `apps`, byte for byte, from its
-//   `source`. A **variant** is a legitimate difference for one app: a whole
-//   file in this repo, with the `why` the sync prints. It must be one of the
-//   file's apps, and must differ from the canonical `source`, or it is no
-//   difference. A difference exists only here: an app can't declare its own.
-// - A **companion** is a key the file needs in the app's `.github/ci.json`
-//   (an `autofix.exempt` entry for a workflow that runs on `pull_request`),
-//   as a path of keys and a string. The sync sets it only when it adds the
-//   file, and never overwrites a key the app already holds. Here it is only
-//   checked: segments that name no object member and a value that is a string.
-// - **unsynced** lists every canonical caller (`<tool>/callers/*.yml`) and
-//   reusable workflow (`workflow_call`) in this repo that no file above
-//   carries, each with the reason the apps hold no copy of it yet. The
-//   coverage test fails one that is neither synced nor listed, so adding a
-//   tool means its canonical caller plus one line here.
-// - Removing an entry never deletes an app's file: the sync only adds and
-//   updates.
-//
-// Every path is relative to its root (the app's, or this repo's), written
-// with `/`, with no empty, `.` or `..` segment and no control or invisible
-// formatting character (a bidirectional override could make a path read as
-// another), so no entry can point outside a checkout. Also refused: a path
-// under `.git` (any case: a write there is not a change anyone reviews), two
-// entries whose paths differ only by case (one file on a case-insensitive
-// disk), and a path that is a folder another entry's path is inside. The
-// app's `.github/ci.json` is never a synced path: it is the app's own
-// settings, and companions are the one way the sync touches it. A path may be
-// anywhere else, not only under `.github/`: a shared tool's file can live
-// beside the code, and the PR the sync opens meets the app's required checks
-// like any other.
+// `sync/manifest.json`: files every app keeps in step (ci#109), validated here. The sync opens a PR
+// per app with differing files. This says which, and refuses a manifest that could make a PR wrong.
+// It reads nothing from an app; the types and checks below give the rules.
 
 import { lstatSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -56,6 +10,8 @@ import { SETTINGS_FILE } from '../lib/app.ts';
 export type Companion = { key: string[]; value: string };
 export type Variant = { source: string; why: string };
 export type Entry = {
+  // Byte-equal to `source`. Variants are whole files here (`why` printed), never app-declared.
+  // Companions: needed ci.json keys, set only on add. Removing entries never deletes app files.
   /** where the app holds it */
   path: string;
   /** where this repo holds it */
@@ -66,6 +22,8 @@ export type Entry = {
   companions: Companion[];
 };
 export type Unsynced = { source: string; why: string };
+// `unsynced` lists each caller and reusable workflow no file carries, with why. The coverage test
+// fails one neither synced nor listed, so a new tool needs its caller plus one line.
 export type Manifest = { files: Entry[]; unsynced: Unsynced[] };
 export type Resolved = {
   path: string;
@@ -75,8 +33,7 @@ export type Resolved = {
 };
 
 /**
- * The apps that hold synced files: a copy of the apps in ci.yml's `Against`
- * matrix (a YAML list a script can't import), which a test holds equal.
+ * The apps holding synced files: ci.yml's `Against` matrix, copied; a test holds them equal.
  */
 export const APPS = ['BoardGames', 'fog-and-frontier', 'sift'];
 
@@ -93,11 +50,12 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 const isText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
 
 /**
- * What is wrong with a manifest path, or null: it must be relative, written
- * with `/`, and made of ordinary segments.
+ * What is wrong with a manifest path, or null: relative, `/`, ordinary segments.
  */
 export function pathProblem(value: unknown): string | null {
   if (typeof value !== 'string' || value === '') return 'must be a non-empty string';
+  // No entry may point outside a checkout. A bidirectional override could make a path read as
+  // another. Writes under `.git` are unreviewed.
   if (value.includes('\\')) return 'must be written with "/" only';
   if (/[\p{Cc}\p{Cf}]/u.test(value)) return 'must have no control or invisible formatting character';
   if (value.startsWith('/') || /^[A-Za-z]:/.test(value)) return 'must be relative';
@@ -110,8 +68,7 @@ export function pathProblem(value: unknown): string | null {
 }
 
 /**
- * Pushes a problem for each key of `value` that isn't in `known`, so a typo
- * (`variant`) is refused rather than ignored.
+ * Refuses keys not in `known`, so a typo (`variant`) isn't ignored.
  */
 function unknownKeys(value: Record<string, unknown>, known: string[], at: string, problems: string[]) {
   for (const key of Object.keys(value)) {
@@ -177,6 +134,8 @@ function checkCompanions(value: unknown, at: string, problems: string[]) {
 function checkEntry(entry: unknown, at: string, problems: string[]) {
   if (!isObject(entry)) return void problems.push(`${at} must be an object`);
   unknownKeys(entry, ['path', 'source', 'apps', 'variants', 'companions'], at, problems);
+  // Companions are the one way the sync touches the app's settings. Paths need not be under
+  // `.github/`: the sync PR meets the required checks.
   if (checkPath(entry.path, `${at}.path`, problems) && entry.path === SETTINGS_FILE) {
     problems.push(`${at}.path is ${SETTINGS_FILE}: the app's own settings are never synced`);
   }
@@ -216,6 +175,7 @@ export function manifestProblems(value: unknown): string[] {
       checkEntry(entry, at, problems);
       if (!isObject(entry)) return;
       if (typeof entry.path === 'string') {
+        // Paths differing only by case are one file on some disks, and a file can't also be a folder.
         const key = entry.path.toLowerCase();
         const first = paths.get(key);
         if (first) problems.push(`${at}.path "${entry.path}" is already ${first} (case aside)`);
@@ -295,8 +255,7 @@ export function lstatOrNull(file: string) {
 const isFile = (file: string) => lstatOrNull(file)?.isFile() === true;
 
 /**
- * Reads this repo's manifest and checks it against the files it names: every
- * source exists, and a variant's bytes differ from the canonical's.
+ * Reads the manifest and checks its files: sources exist and variants differ from the canonical.
  *
  * @param root this repo's checkout
  */
@@ -323,9 +282,7 @@ export function loadManifest(root: string = CI_ROOT): Manifest {
 }
 
 /**
- * The files an app holds in step: for each, where the app keeps it, the
- * source of its content (the app's variant when it has one, with the reason),
- * and its companions.
+ * Each file an app holds: its path, content source (variant if any, with why) and companions.
  */
 export function resolve(manifest: Manifest, app: string): Resolved[] {
   if (!APPS.includes(app)) throw new Error(`unknown app "${app}" (the apps: ${APPS.join(', ')})`);
@@ -343,9 +300,8 @@ export function resolve(manifest: Manifest, app: string): Resolved[] {
 }
 
 /**
- * Why a companion can't be set in an app's `.github/ci.json`, or null: every
- * folder on the way to its key that the app already holds must be an object.
- * The last key may exist (it is never overwritten) or not.
+ * Why a companion can't be set in ci.json, or null: folders on its way must be objects. The last
+ * key may exist.
  *
  * @param settings the app's parsed ci.json
  * @param key

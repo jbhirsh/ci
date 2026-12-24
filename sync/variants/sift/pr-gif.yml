@@ -1,19 +1,13 @@
 name: PR GIFs
 
-# A PR's before/after GIFs, for motion a still can't show: jbhirsh/ci's
-# reusable pr-gif.yml (its header says how) takes the videos of the
-# scenarios in e2e/gifs that the PR's CI run recorded (its Screenshots and
-# GIFs job) and a gifs-only run of ci.yml it starts on main, turns them into
-# GIFs and attaches them to the PR's description.
+# A PR's before/after GIFs, by hand: the fallback to pr-gif-attach.yml. jbhirsh/ci's reusable
+# pr-gif.yml (its header says how) pairs the PR run's videos with a gifs-only main run.
 #
-# The fallback: a PR that changes a scenario gets its GIFs on its own, from
-# pr-gif-attach.yml once its CI run finishes. Run this by hand (Actions, PR
-# GIFs, Run workflow) or through the Actions API, with the PR's number, for
-# every scenario the PR's run recorded, side by side or after only, a failed
-# automatic run, or a fork's PR, and only for a PR whose code you'd run.
-# Dispatch-only, as CI's run is the recording, so it isn't a pull-request
-# workflow: no required check or autofix trigger depends on it.
+# Run it only for a PR whose code you'd run.
 on:
+  # Run from Actions or the API with the PR's number, for failed automatic runs or forks. It takes
+  # every recorded scenario, side by side or after only. Dispatch-only: nothing required depends on
+  # it.
   workflow_dispatch:
     inputs:
       pr:

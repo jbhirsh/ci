@@ -90,7 +90,7 @@ describe('addCompanions', () => {
   });
 
   it('takes the step from what the members add to their brace’s indent, from its start', () => {
-    // The brace is indented by a space and the members by a space and a tab: the step is the tab.
+    // Brace indented by a space, members by space and tab: the step is the tab.
     const mixed = '{\n "a": {\n \t"b": 1\n }\n}\n';
     expect(addCompanions(mixed, [companion(['a', 'c', 'd'])])).toBe(
       '{\n "a": {\n \t"b": 1,\n \t"c": {\n \t\t"d": "its reason"\n \t}\n }\n}\n',

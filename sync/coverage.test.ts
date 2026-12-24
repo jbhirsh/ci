@@ -14,8 +14,7 @@ const yml = (dir: string): string[] =>
   existsSync(path.join(CI_ROOT, dir)) ? readdirSync(path.join(CI_ROOT, dir)).filter((f) => f.endsWith('.yml')) : [];
 
 /**
- * Whether a workflow runs on `workflow_call`, in any form `on:` takes (a
- * name, a list or a mapping): the reusable ones an app calls at `@main`.
+ * Whether a workflow runs on `workflow_call`, in any `on:` form.
  *
  * @param text the workflow
  */
@@ -79,10 +78,8 @@ describe('the manifest covers every canonical caller and reusable workflow', () 
 });
 
 /**
- * What a synced workflow that runs on a pull request is missing: an
- * `autofix.exempt` companion naming it, or autofix/check-triggers.ts fails
- * the app's CI for it (it is neither in claude-autofix.yml's list nor exempt).
- * A variant is read too: it may be named differently.
+ * What a synced workflow on a pull request lacks: an `autofix.exempt` companion, or
+ * autofix/check-triggers.ts fails the app's CI. Variants are read too.
  *
  * @param files
  * @param text a source's content

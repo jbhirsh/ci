@@ -1,5 +1,4 @@
-// Properties of the byte compare and the line counts, over any text: an
-// app's file is outside input, and the PR's table must never throw on one.
+// Byte compare and line count properties: app files are untrusted; the PR table mustn't throw.
 
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';

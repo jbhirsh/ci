@@ -1,15 +1,8 @@
-// What the sync (ci#109) would change in one app, worked out from files alone:
-// which synced files differ from their source in this repo, by how many
-// lines, the commit each gets, the PR that carries them, and, once a sync PR
-// is open, what to do with it and what keeps it from merging. Pure functions
-// over bytes and API answers, so sync.ts, the dry run and the self-test share
-// them and the tests need no GitHub. manifest.ts says which files are synced;
-// sync.ts says how a run uses this.
+// The sync's (ci#109) planned app changes: files, line counts, commits, PR, action, blockers. Pure,
+// shared by sync.ts, the dry run and self-test.
 //
-// A file differs when its bytes do (Buffer.equals), never "once parsed":
-// the sync makes each app's copy byte-identical to its source. The line
-// counts are only for people (the PR's table): a line diff over `\n`-split
-// text, which a CRLF file counts as changed throughout.
+// A file differs by bytes (Buffer.equals), never parsed. Line counts are for the PR table; CRLF
+// files count as wholly changed.
 
 import { createHash } from 'node:crypto';
 import { newest } from '../lib/github.ts';
@@ -51,9 +44,7 @@ export type Change = {
 export const sameBytes = (a: Uint8Array, b: Uint8Array) => Buffer.from(a).equals(Buffer.from(b));
 
 /**
- * The lines one text loses and gains on the way to another: a longest common
- * subsequence over `\n`-split lines, so equal texts lose and gain nothing and
- * any difference shows. Never throws.
+ * Lines lost and gained between texts, by longest common subsequence over `\n` lines. Never throws.
  */
 export function lineDiff(before: string, after: string): { removed: string[]; added: string[] } {
   const a = before.split('\n');
@@ -124,14 +115,12 @@ export function holds(settings: Record<string, unknown>, key: string[]): boolean
 }
 
 /**
- * The files that differ in an app, in the manifest's order, each with what
- * it becomes. A companion comes with a file only when the sync adds that file
- * and the app's settings lack its key.
+ * Differing files, in manifest order. Companions only for added files whose key is missing.
  *
  * @param files the app's synced files (manifest.ts's resolve)
  * @param readSource a file of this repo
  * @param readApp a file of the app, or null when absent
- * @param settings the app's `.github/ci.json`
+ * @param settings app's `.github/ci.json`
  */
 export function changesFor(
   files: Resolved[],
@@ -165,8 +154,7 @@ export function changesFor(
 const blob = (sha: string, file: string) => `https://github.com/${CI_REPO}/blob/${sha}/${file}`;
 
 /**
- * The commit a change gets: one per file, its subject naming the file (by
- * its base name when the path would make it too long).
+ * A change's commit: one per file, its subject naming it (base name if too long).
  */
 export function commitMessage(change: Change, ciSha: string): { subject: string; body: string } {
   const full = `Sync ${change.path} with ${CI_REPO}`;
@@ -187,8 +175,7 @@ export function commitMessage(change: Change, ciSha: string): { subject: string;
 }
 
 /**
- * The mark every sync PR's description starts with: only a PR carrying it is
- * the sync's to rebuild (anyone can push a branch named bot/sync-files).
+ * Every sync PR's opening mark: only such a PR is rebuilt, as anyone can push bot/sync-files.
  */
 export const MARKER = '<!-- sync-files -->';
 
@@ -199,17 +186,14 @@ export const PR_TITLE = `Sync shared files with ${CI_REPO}`;
 const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '|': '&#124;', '\\': '&#92;' };
 
 /**
- * A path as code in a table cell, on one line. A Markdown code span can't
- * hold every character: GitHub splits a table row at any `|` not escaped as
- * `\|`, so a backslash before one changes where the cell ends. An HTML
- * <code> with each special character as an entity holds any text.
+ * A path as code in a table cell. A code span can't hold `|` safely, so it is an HTML <code> with
+ * special characters as entities.
  */
 export const codeCell = (text: string) =>
   `<code>${text.replace(/\s+/g, ' ').replace(/[&<>|\\]/g, (char) => ENTITIES[char as keyof typeof ENTITIES])}</code>`;
 
 /**
- * The sync PR's description: what it changes, where each file comes from and
- * why a variant differs, in the shared template's headings.
+ * The sync PR's description: changes, sources and variant reasons, in the template's headings.
  */
 export function prBody({ ciSha, runUrl, changes }: { ciSha: string; runUrl?: string; changes: Change[] }) {
   const variants = changes.filter((change) => change.why);
@@ -278,23 +262,11 @@ export function report(app: string, changes: Change[], ciSha: string): string[] 
 }
 
 /**
- * What to do with the app's sync PR this run.
+ * The sync PR's action: `none`, `close` (no diff), `build`, or `keep`. Keep: same bytes, mergeable
+ * (rebuilds rerun checks, an hour in sift). `behind`/`dirty` rebuild.
  *
- *   - `none`: nothing differs and no PR is open;
- *   - `close`: nothing differs any more, so the open PR has nothing to sync;
- *   - `build`: (re)build the branch from the app's head and open or update the PR;
- *   - `keep`: the open PR already holds exactly these bytes, and its branch
- *     can still merge (only the base moved), so it isn't rebuilt: a rebuild
- *     would rerun every check, and sift's take an hour.
- *
- * A branch GitHub calls `behind` (an app that requires an up-to-date branch)
- * or `dirty` (a conflict with the app's main) is rebuilt from the app's head,
- * which ends both: a conflict can't outlive a rebuild, so it is never
- * reported.
- *
- * @param state `matches`: the open PR's branch changes exactly the files that
- *   differ, to exactly these bytes; `mergeable`: GitHub's `mergeable_state` for
- *   it
+ * @param state `matches`: the branch changes exactly the differing files and
+ *   bytes; `mergeable`: GitHub's `mergeable_state`
  */
 export function decide({
   changes,
@@ -330,14 +302,10 @@ export type Thread = {
 };
 
 /**
- * CodeQL's "Unpinned tag" finding on a synced workflow: the callers use
- * `jbhirsh/ci@main` on purpose (CLAUDE.md: the apps run `main` with no pin),
- * so this finding is expected on every file the sync adds, and nobody is left
- * to answer it on a bot's PR. The sync guard holds the PR to files byte for
- * byte from jbhirsh/ci, so a finding on a workflow file there is a finding
- * on a synced file.
+ * The CodeQL "Unpinned tag" finding on a synced workflow is expected: `@main` is deliberate
+ * (CLAUDE.md). Nobody answers a bot's PR.
  *
- * @returns whether the thread is that expected finding, unresolved
+ * @returns whether the thread is that finding, unresolved
  */
 export function expectedPinFinding(thread: Thread): boolean {
   return (
@@ -353,19 +321,11 @@ export function expectedPinFinding(thread: Thread): boolean {
 const PASSED = new Set(['success', 'skipped', 'neutral']);
 
 /**
- * What keeps an open sync PR from merging, in plain words, for the run to
- * fail on: each unresolved review thread, and each required check that has
- * failed on its head. A check still running, or one not yet started, is no
- * cause: it may pass, and its result is read again at the next run.
+ * Sync PR blockers: unresolved threads, failed (not running) required checks. With neither, another
+ * rule (code scanning, an approval) may block: names main's rule types.
  *
- * GitHub can also hold a PR `blocked` for a rule that is neither: code
- * scanning or code quality results, an approval it asks for. When it says
- * blocked, every required check passed and no thread is open, that is the
- * cause, named with the types of the rules on main, so a PR is never stuck
- * in silence.
- *
- * @param state the head's check runs and the combined status's statuses;
- *   `mergeable`, GitHub's mergeable_state; `ruleTypes`, main's rules' types
+ * @param state the head's check runs and statuses; `mergeable`, GitHub's
+ *   mergeable_state; `ruleTypes`, main's rules' types
  */
 export function blockers({
   threads,

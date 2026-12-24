@@ -1,38 +1,21 @@
-# The AI code review: jbhirsh/ci's review action (review/action.yml there
-# says what it does, how it checks the review read every changed file, and
-# what it leaves to this repo's other checks). This repo's part is in
-# .github/ci.json ("review") and the guide it names,
-# .github/claude-review.md, both read from main.
+# The AI code review: jbhirsh/ci's review action (review/action.yml). This repo's part is
+# `review` in .github/ci.json and .github/claude-review.md, read from main.
 #
-# Its own workflow rather than a job in ci.yml, so it doesn't wait for CI: a
-# red PR is reviewed too. The job's `name:` is a required status check on
-# main, and claude-autofix.yml reacts to this workflow by its `name:`; keep
-# both. Fork PRs get no OIDC token and a read-only token, so the review only
-# posts on same-repo PRs.
+# Its own workflow, not a ci.yml job, so red PRs are reviewed too. The job's `name:` is required on
+# main and claude-autofix.yml matches this `name:`: keep both.
 #
-# pull_request only: the review needs PR context for inline comments, which
-# dispatched runs don't have, and robot-dispatched CI shouldn't spawn further
-# robot activity.
-#
-# A draft isn't reviewed until the `claude-review` label is added to it, and
-# a ready PR is reviewed when marked ready and on every push after (the
-# action decides, review/draft.ts in jbhirsh/ci; jbhirsh/ci#228). Every
-# event this trigger lists still starts the workflow, with the review
-# skipped: the job's name is a required check, and a skipped run reports it
-# as passed where a workflow that never started leaves it pending. So no
-# `paths:` or `branches:` filter here.
-#
-# This is the canonical copy every app holds (sync/manifest.json); change it in
-# jbhirsh/ci, never in an app.
+# The canonical copy (sync/manifest.json): change it in jbhirsh/ci, never in an app.
 name: Claude Review
 
+# pull_request only: inline comments need PR context; robot CI shouldn't spawn activity. Forks'
+# read-only tokens can't post. Drafts await the `claude-review` label (draft.ts, jbhirsh/ci#228).
+# No `paths:`/`branches:` filter: it would leave the required check pending.
 on:
   pull_request:
     types: [opened, reopened, ready_for_review, synchronize, labeled]
 
-# A new push supersedes the review of the previous head. A run that will skip
-# (a push to a draft, another label) has a group of its own, so it can't
-# cancel a review the label just started. This repeats review/draft.ts's test.
+# A new push supersedes the previous head's review. A run that will skip has its own group, so it
+# can't cancel one the label started. Repeats review/draft.ts's test.
 concurrency:
   group: claude-review-${{ github.event.pull_request.number }}-${{ ((github.event.action == 'labeled' && github.event.label.name == 'claude-review') || (github.event.action != 'labeled' && !github.event.pull_request.draft)) && 'review' || github.run_id }}
   cancel-in-progress: true
@@ -57,18 +40,14 @@ jobs:
     steps:
       - uses: jbhirsh/ci/review@main
         with:
-          # The API backup signs in by workload identity federation (the
-          # Anthropic Console's Workload identity): the job's OIDC token for a
-          # short-lived Claude API token, so it needs no stored secret. Its
-          # spend lands in the "reviews" workspace, whose limit caps it. These
-          # IDs aren't secret.
+          # The API backup uses workload identity federation: the OIDC token for a short-lived
+          # Claude API token, no stored secret. Spend is capped by the "reviews" workspace.
+          # These IDs aren't secret.
           anthropic_federation_rule_id: fdrl_011yy4LgkpgNokhLaLnYCdhF
           anthropic_organization_id: 22970ab4-b9f2-4f4b-a7d7-d2e0bab4fcac
           anthropic_service_account_id: svac_012datm3gmcLfqiZFCNtjUX3
           anthropic_workspace_id: wrkspc_01BGBfmbM5MmdUCtdd3FDzWY
-          # The owner's Claude subscription, which every pass signs in with
-          # first; one it stops at its usage limit, or a refused token, is
-          # retried once on the API (jbhirsh/ci#267, #269). Without it, the
-          # API alone. An Actions and a Dependabot secret, since Dependabot's
-          # PRs see only the latter.
+          # The owner's Claude subscription, used first; a usage limit or refused token retries
+          # once on the API (jbhirsh/ci#267, #269). An Actions and a Dependabot secret, as
+          # Dependabot's PRs see only the latter.
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

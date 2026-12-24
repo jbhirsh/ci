@@ -1,7 +1,4 @@
-// Properties of writing companion keys into an app's ci.json, over any JSON
-// object an app could hold: it never throws on one, reads back as the app's
-// settings plus exactly the keys it lacked, and the guard passes what it
-// writes into expanded objects (the apps' shape).
+// Companion-adding properties on any ci.json: never throws, adds only missing keys, passes guard.
 
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
@@ -55,8 +52,7 @@ function expected(
 }
 
 /**
- * Whether a companion is written into an object the settings hold empty,
- * which the guard reads as a rewritten line (`{}` becomes `{` and `}`).
+ * Whether a companion goes into an empty object, which the guard reads as a rewritten line.
  */
 function intoEmpty(value: Record<string, unknown>, list: { key: string[] }[]) {
   return list.some(({ key }) => {

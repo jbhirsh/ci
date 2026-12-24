@@ -1,20 +1,10 @@
 name: Job reports
 
-# Publishes the job reports of CI, E2E, the deployment smoke test,
-# fog-and-frontier's Visual regression, BoardGames' Visual shots and Cold-start
-# bench to
-# the repository's GitHub Pages and keeps the one comment on the run's pull
-# request with every job's summary: jbhirsh/ci's reusable job-reports.yml
-# (its header says how). It runs when one of those workflows finishes
-# (workflow_run), so GitHub files the run under main and no pull request's
-# checks list shows a row for it (ci#230). A change to the report code takes
-# effect once it is merged: this file is always main's copy.
+# Publishes job reports of CI, E2E and others to GitHub Pages and keeps one PR comment
+# (jbhirsh/ci's job-reports.yml). Run by `workflow_run` on main, so PRs show no row (ci#230) and
+# report-code changes apply once merged. Unlisted workflows aren't reported.
 #
-# The reports come a few seconds after the checks finish, not inside them. A
-# workflow that isn't in the list below isn't reported.
-#
-# This is the canonical copy every app holds (sync/manifest.json); change it
-# in jbhirsh/ci, never in an app.
+# The canonical copy (sync/manifest.json): change it in jbhirsh/ci, never in an app.
 on:
   workflow_run:
     workflows: [CI, E2E, Deployment Smoke Test, Visual regression, Visual shots, Cold-start bench]

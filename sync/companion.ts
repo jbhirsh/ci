@@ -1,25 +1,6 @@
-// A companion (manifest.ts) is a key a synced file needs in the app's
-// `.github/ci.json`: `autofix.exempt["PR changes"]` for a workflow on
-// `pull_request` or `pull_request_target`, which the app's autofix check otherwise fails. The
-// sync sets it only when it adds the file, in the same commit, and never
-// overwrites a key the app holds. Here:
-//
-//   - addCompanions writes the keys into the file's text, leaving every other
-//     byte where it was: inside the deepest object of the key's path the app
-//     already holds, after its last member, indented as its members are (a
-//     missing object on the way is written whole). Re-serialising the parsed
-//     file instead would expand every one-line array and object the app wrote.
-//   - formatSettings then runs the app's own Prettier over it, as its format
-//     check would, so the sync PR's file is Prettier-clean.
-//   - settingsProblems is the guard on what reaches the PR: the file's parsed
-//     value must be the app's plus exactly these keys, and no line of the app's
-//     may go, apart from the comma JSON adds after the member that is no longer
-//     the last. A reflow that rewrites a line fails it, naming the line.
-//
-// The app's ci.json is outside input: every function here takes any text and
-// never throws on it except addCompanions, which refuses text that isn't a
-// JSON object, or whose key on the way to a companion holds something other
-// than an object (sync.ts reports it; the self-test catches it first).
+// A companion (manifest.ts): a `.github/ci.json` key a synced file needs. Set only when adding it,
+// never overwriting. The ci.json is outside input: nothing here throws but addCompanions, on
+// non-objects.
 
 import { isDeepStrictEqual } from 'node:util';
 import { importFromApp, SETTINGS_FILE } from '../lib/app.ts';
@@ -27,8 +8,8 @@ import { holds, lineDiff } from './plan.ts';
 import type { Companion } from './manifest.ts';
 
 /**
- * An object in the text: where its closing brace is, where its last member's value ends (null when
- * it has none), and its members by key.
+ * An object in the text: its closing brace, where its last member ends (null if none), members by
+ * key.
  */
 export type ObjectAt = {
   close: number;
@@ -37,9 +18,8 @@ export type ObjectAt = {
 };
 
 /**
- * Reads a JSON value from `text` at `at` (after whitespace), recording where
- * each object's parts are: the object it is, or null for any other value.
- * Text that JSON.parse accepts is all it is given.
+ * Reads a JSON value at `at`, recording object parts; null for non-objects. Only given text
+ * JSON.parse accepts.
  */
 function readValue(text: string, at: { i: number }): ObjectAt | null {
   skip(text, at);
@@ -130,6 +110,9 @@ const serialize = (value: unknown, indent: string, step: string) =>
  * @param companions
  */
 export function addCompanions(text: string, companions: Companion[]): string {
+  // addCompanions edits the text in place, not re-serialising, which would expand one-line arrays.
+  // formatSettings runs the app's Prettier. settingsProblems guards the PR: the app's value plus
+  // these keys, no line lost but for a comma.
   let out = text.trim() === '' ? '{}\n' : text;
   for (const { key, value } of companions) {
     const parsed: unknown = JSON.parse(out);
@@ -178,8 +161,7 @@ export function addCompanions(text: string, companions: Companion[]): string {
 }
 
 /**
- * The settings text as the app's Prettier writes it (its own version and
- * config, as its format check reads them), from the app's node_modules.
+ * The settings text as the app's own Prettier and config write it.
  *
  * @param text
  * @param root the app's checkout, with its packages installed
@@ -205,8 +187,7 @@ function objectOf(text: string): Record<string, unknown> | null {
 }
 
 /**
- * The guard's reading of a settings change: why `after` is not `before` with
- * exactly these companions' keys added, or [] when it is. Never throws.
+ * Why `after` isn't `before` plus exactly these keys, or []. Never throws.
  *
  * @param before the app's `.github/ci.json` ('' when it has none)
  * @param after what the sync PR holds

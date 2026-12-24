@@ -70,10 +70,8 @@ describe('manifestProblems, for any JSON', () => {
   });
 });
 
-// Entries built to be valid: whatever the paths and reasons, they pass, and
-// listing one twice never does. Their paths differ, and none is a folder
-// another is inside (`p` and `p/a`: a file can't also be a folder, which the
-// manifest refuses), so the generator keeps only such lists.
+// Entries built valid always pass, and listing one twice never does. Paths differ and none is a
+// folder around another (`p` and `p/a`), which the manifest refuses.
 const name = fc.stringMatching(/^[a-z][a-z0-9-]{0,8}$/);
 
 /**

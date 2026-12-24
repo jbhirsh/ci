@@ -1,25 +1,8 @@
-// Self-test of the sync manifest against an app's checkout:
-// `node sync/selftest.ts <app dir>`. It fails on a manifest error, and on
-// the app's own state only where the sync could not put a file there; never
-// on a difference. An app whose files differ from this repo's is the sync's
-// whole job, and a change here must not turn its CI red. What it checks:
+// Self-test of the sync manifest: `node sync/selftest.ts <app dir>`. It fails on manifest errors.
+// App state fails it only where the sync couldn't write, rather than later in the app's PR.
 //
-//   - this repo's manifest loads (manifest.ts says what that holds);
-//   - the app's `.github/ci.json`, when it has one, is a JSON object, and every
-//     companion the manifest would set in it can be (no key on its way is held
-//     by something that isn't an object);
-//   - each synced path is a regular file or absent, and no folder on its way
-//     is a link or a file, where the sync could not write it.
-//
-// For a named app it then prints what the next sync would change there (the
-// dry run's report, plan.ts), as information: a difference never fails it.
-//
-// The last two are the app's state, not the manifest's, and failing on them is
-// deliberate: the sync would otherwise fail in the app's PR, later and harder
-// to read. Only the entries that name the app are checked when it is known:
-// APP_NAME, else the repository's own name in GITHUB_REPOSITORY (an app's own
-// CI). CI's "Against <app>" jobs run in this repo, where that is no app's name,
-// so they pass APP_NAME; run by hand without either, every entry is checked.
+// A difference never fails it: that is the sync's job. For a named app (APP_NAME, or its
+// GITHUB_REPOSITORY), only its entries are checked and the dry run printed.
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -30,7 +13,8 @@ import type { Manifest } from './manifest.ts';
 import { isMain } from '../lib/entry.ts';
 
 /**
- * The app the self-test is for, or undefined when none is named.
+ * The app the self-test is for, or undefined when none is named. CI's "Against <app>" jobs run
+ * here, whose name is no app's, so they pass APP_NAME.
  */
 export function appName(env: Record<string, string | undefined> = process.env): string | undefined {
   if (env.APP_NAME) {
@@ -44,12 +28,11 @@ export function appName(env: Record<string, string | undefined> = process.env): 
 }
 
 /**
- * Why a synced path can't be written in the app, or null: a link or a file on
- * the way where a folder belongs, or something that isn't a regular file at
- * the path itself. What is absent is fine: the sync makes it.
+ * Why a synced path can't be written in the app, or null. Either a link or file sits where a folder
+ * belongs, or the path isn't a file. Absent is fine.
  *
  * @param root the app's checkout
- * @param file a synced path, relative to it
+ * @param file a synced path, relative
  */
 function pathProblem(root: string, file: string): string | null {
   const segments = file.split('/');
