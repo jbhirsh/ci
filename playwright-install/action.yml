@@ -84,9 +84,9 @@ runs:
         if [ -d /etc/apt/apt.conf.d ]; then
           echo "DPkg::Lock::Timeout \"$LIMIT\";" | sudo tee /etc/apt/apt.conf.d/90-playwright-install-lock > /dev/null
         fi
-        # Microsoft's apt repository, when the runner image lists it, answers 403 for an
-        # Ubuntu release it does not serve yet (26.04, seen 2026-12-16), which fails `apt-get
-        # update` and so the whole install. Playwright's libraries come from Ubuntu's own repositories.
+        # Microsoft's apt repository, if listed, answers 403 for an unserved Ubuntu release
+        # (26.04, seen 2026-12-16), failing `apt-get update`. Playwright's libraries come from
+        # Ubuntu's own repositories.
         if [ -d /etc/apt/sources.list.d ]; then
           sudo find /etc/apt/sources.list.d -type f \( -name '*.list' -o -name '*.sources' \) \
             -exec grep -l 'packages.microsoft.com' {} + 2>/dev/null | sudo xargs -r rm -f || true
@@ -94,10 +94,9 @@ runs:
         # shellcheck disable=SC2086
         timeout "$LIMIT" npx playwright install --with-deps $BROWSERS || {
           echo "::warning::playwright install didn't finish in ${LIMIT}s (a slow Ubuntu mirror?): trying once more"
-          # The cut ends npx, not the apt-get it started as root, which would keep downloading
-          # over the same slow connection while the second attempt waited for its lock. Stop it,
-          # unless dpkg is installing: cutting that could leave packages half installed, so the
-          # second attempt waits for it instead. A runner with no apt has none to stop.
+          # The cut ends npx, not the root apt-get it started, which would hold the lock.
+          # Stop it unless dpkg is installing, which would leave half-installed packages:
+          # then the second attempt waits. No apt means nothing to stop.
           if ! pgrep -x dpkg > /dev/null 2>&1; then
             sudo pkill -INT -x apt-get || true
           fi
