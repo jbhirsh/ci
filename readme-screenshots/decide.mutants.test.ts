@@ -1,5 +1,5 @@
-// The edges of decide.ts that decide.test.ts leaves open: what a verdict lists,
-// the exact `gh` command, and the command line run against a real git and gh.
+// Edges decide.test.ts leaves open: a verdict's list, the exact `gh`
+// command, and the CLI against real git and gh.
 
 import { spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';

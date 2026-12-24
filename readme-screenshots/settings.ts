@@ -1,15 +1,6 @@
-// The README screenshot bot's settings, `readme-screenshots` in the app's
-// .github/ci.json. Taking the screenshots stays in each app (a Playwright
-// build, or the E2E job's artifact); these say what the shared parts need:
-//
-//   dir      where the README's screenshots live (default docs/screenshots)
-//   shows    globs of what the screenshots show, for decide.ts: a change to
-//            one of these files since the last finished run retakes them
-//            (default DEFAULT_SHOWS); list the capture's own scripts and
-//            config too, since a change to how they're taken changes them
-//   ignore   globs among those that show nothing (default DEFAULT_IGNORE)
-//   source   how they were taken, for the bot PR's description and commit
-//            ("a local production build reading production's catalog")
+// The README screenshot bot's settings, `readme-screenshots` in .github/ci.json. `dir` is the
+// screenshots folder. A change to `shows` files (less `ignore`) retakes them, so list the capture
+// scripts too. `source` describes how, for the PR.
 
 import { globList } from '../lib/match.ts';
 
@@ -20,10 +11,8 @@ export const DEFAULT_IGNORE = ['**/*.test.*', '**/__tests__/**', 'src/test/**'];
 export const DEFAULT_SOURCE = 'a fresh capture of the app';
 
 /**
- * Share of pixels that must differ (pixelmatch's colour threshold aside)
- * before a screenshot is replaced: font hinting, map tiles and a playing
- * song's progress move a few pixels from run to run; a real UI change moves
- * far more.
+ * Differing-pixel share that replaces a screenshot: hinting, map tiles and song progress move a
+ * few; real changes far more.
  */
 export const CHANGED_RATIO = 0.005;
 

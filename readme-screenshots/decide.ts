@@ -1,15 +1,10 @@
-// Whether to retake the README's screenshots on this push to main: when a
-// file they show (settings.ts: `shows`, less `ignore`) changed since the
-// last successful run of this workflow, or the run was started by hand,
-// or there's no successful run to count from (or its commit is gone from
-// history). Counting from the last successful run, not the push's parent,
-// means a UI push whose run a later push cancelled is still caught.
+// Whether main pushes retake screenshots: shown files (settings.ts: `shows` less `ignore`) changed
+// since last success. Parent-push comparison would miss cancelled runs. Also on a manual run or
+// none to count from.
 //
 //   node decide.ts        sets the `capture` output to true or false
 //
-// Runs in the app's checkout, which needs its whole history (fetch-depth
-// 0). Reads the last successful run with `gh` (GH_TOKEN with actions read),
-// for the workflow GITHUB_WORKFLOW_REF names, on main.
+// Needs full history (fetch-depth 0), and `gh` with actions read.
 
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
