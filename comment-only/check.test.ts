@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -56,6 +56,14 @@ describe('the changes between two commits', () => {
       'comment-only: 4 file(s) change code.',
       'd.ts: changes more than comments',
     ]);
+  });
+
+  it('counts a changed mode, whatever else changed', () => {
+    const { root, commit } = repo();
+    const from = commit(start);
+    chmodSync(path.join(root, 'b.yml'), 0o755);
+    const to = commit({ 'a.ts': '// short\nconst a = 1;\n' });
+    expect(codeChanges(root, from, to)).toEqual(['b.yml']);
   });
 
   it('counts a script as changed with no TypeScript', () => {
