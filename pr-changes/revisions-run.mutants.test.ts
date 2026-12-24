@@ -6,9 +6,8 @@ import { parseTable } from './revisions.ts';
 import type { Io, Pull } from './revisions-run.ts';
 import type { Api } from '../lib/comment.ts';
 
-// body.ts is loaded here, outside any test, and every later fresh import gets this copy: run again
-// inside a test, its module-level patterns count as covered by that test alone, so Stryker tries
-// their mutants against it and not against body.ts's own tests.
+// body.ts is loaded here, outside any test, so every later fresh import gets this copy. Run inside a
+// test, its module-level patterns would count as that test's alone to Stryker, not body.ts's tests.
 const body = await vi.importActual<typeof import('../pr-template/body.ts')>('../pr-template/body.ts');
 vi.doMock('../pr-template/body.ts', () => body);
 

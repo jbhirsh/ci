@@ -1,32 +1,14 @@
-// A pair of line counts (`+81 −37`) as a small picture, so the colour shows
-// in the GitHub app as well as on the web (ci#100). GitHub strips HTML
-// colour, shows a diff block's colour only in a block, and the app shows
-// math (`$\color…$`) as raw source, so what survives everywhere is an image
-// of the coloured numbers: transparent background, +N in green and −N in
-// red, the digits drawn as shapes (glyphs.ts), since an image can't load a
-// font. Two sizes of each pair: 14px for screens 768px wide and up, and 12px
-// lifted 1px everywhere else (the app included), shown with one `<picture>`;
-// the lift is in the image, as GitHub strips `style`. The alt text is the
-// plain `+81 −37`. Pure: numbers in, text out; run.ts attaches the files.
+// A pair of line counts (`+81 −37`) as a small picture (ci#100). GitHub strips HTML colour and the
+// app shows math raw, so only an image keeps the colour. Digits are drawn shapes (glyphs.ts), since
+// images load no font. Alt text is the plain count. Pure.
 //
-// Contrast is about 4.3:1 on GitHub's light and dark themes (3.4:1 dark
-// dimmed); the + and − carry the meaning without the colour.
-//
-// A description also keeps an index of what it uploaded, so a later run can
-// reuse an image instead of attaching it again: a hidden comment between
-// `<!-- pr-changes:index -->` markers mapping each image's content hash to
-// its link. The description is the PR author's to edit, so an index entry is
-// only a claim: run.ts fetches the link and compares the bytes' hash before
-// trusting it, and every link must have GitHub's attachment form (isLink).
-// The index may also hold a `<!-- left=N -->` mark: N pairs a run that made
-// progress still left without a picture, which lets the run its own edit
-// wakes go on uploading them (run.ts says how that can't loop).
+// Two sizes share one `<picture>`; the lift is in the image, as GitHub strips `style`.
 
 import { createHash } from 'node:crypto';
 import { ownBlock } from './changes.ts';
 import { GLYPHS, RISE, SPACE, UNITS } from './glyphs.ts';
 
-/** The colours, as the owner picked them. */
+/** The colours, as the owner picked them. About 4.3:1 on GitHub's themes (3.4:1 dark dimmed); + and − carry the meaning. */
 export const GREEN = '#3d874d';
 export const RED = '#b6605d';
 
@@ -112,9 +94,8 @@ const PREFIX = 'https://github.com/user-attachments/assets/';
 const STAGED = /!\[([0-9a-f]{64})\]\((https:\/\/github\.com\/[^)\s]*)\)/g;
 
 /**
- * What a description's index and staging block claim: image hash → link.
- * Only these two blocks are read, and a link only in its attachment form;
- * the claim is checked by fetching before it is used.
+ * What a description's index and staging blocks claim: image hash → link, in attachment form only.
+ * Checked by fetching before use.
  */
 export function readIndex(body: string): Map<string, string> {
   const found: Map<string, string> = new Map();
@@ -154,8 +135,8 @@ export const ENTRY_CHARS = 64 + 1 + 36 + 1;
 const LEFT = /<!-- left=([1-9]\d{0,5}) -->/;
 
 /**
- * How many pairs the index says the last run that made progress left without
- * a picture: 0 for no mark (or none in the index block's own markers).
+ * Pairs the index says the last progressing run left without a picture: 0 with no mark in the
+ * index block.
  */
 export function readLeft(body: string): number {
   const index = ownBlock(body, 'index');

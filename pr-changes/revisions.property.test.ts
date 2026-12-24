@@ -17,8 +17,8 @@ import {
 } from './revisions.ts';
 
 const REPO = 'o/r';
-// 1,000 runs a property; REVISIONS_FUZZ_RUNS and REVISIONS_FUZZ_SEED run the same properties
-// as a fuzz (100,000 runs, several seeds), which a failure reports with its seed and counterexample.
+// 1,000 runs a property. REVISIONS_FUZZ_RUNS and REVISIONS_FUZZ_SEED fuzz them (100,000 runs,
+// several seeds), reporting seed and counterexample.
 const RUNS = Number(process.env.REVISIONS_FUZZ_RUNS ?? 1000);
 const SEED = process.env.REVISIONS_FUZZ_SEED === undefined ? undefined : Number(process.env.REVISIONS_FUZZ_SEED);
 const RUN: { numRuns: number; seed?: number } = {
@@ -34,7 +34,7 @@ const LS = String.fromCharCode(0x2028);
 const PS = String.fromCharCode(0x2029);
 const ZW = String.fromCharCode(0x200b);
 
-/** Text the way an author, a stranger or a tool might mangle a cell: markers, tags, pipes, emoji, breaks, long runs. */
+/** A cell as anyone might mangle it: markers, tags, pipes, emoji, breaks, long runs. */
 const messy = fc
   .array(
     fc.oneof(
@@ -135,8 +135,7 @@ const authorRow = messy
   });
 
 /**
- * A table of any shape: revisions newest first with distinct places from the oldest, any number
- * current, a compare link or none, a note or none, any rows and lines typed, the two notes.
+ * Any table: newest-first distinct places, any current count, optional links and notes, any rows.
  */
 const tables = fc
   .record({
@@ -169,10 +168,8 @@ const tables = fc
   }));
 
 /**
- * The text of a line for comparing what an author typed with what is read: the escapes the tool
- * makes (`&lt;`, `&gt;`) undone, the characters those escapes are for (`< > ! ? -`) and the
- * zero-width space dropped on both sides, and whitespace squeezed. Nothing is sanitised here: it
- * only drops what the tool may change.
+ * Normalizes typed and read text: unescapes `&lt;`, `&gt;`; drops `< > ! ? -`, zero-width space;
+ * squeezes whitespace. It drops only what the tool may change.
  */
 const flat = (text: string) =>
   text
@@ -182,10 +179,10 @@ const flat = (text: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-/** A row as `flat` reads it, with the pipes and the backslashes of its escapes dropped too: a row of other than two cells is written as GitHub reads it. */
+/** As `flat`, also dropping pipes and escape backslashes: rows not of two cells are rewritten. */
 const flatRow = (row: string) => flat(row.replace(/[|\\]/g, ' '));
 
-/** Tables of at most 4 revisions: the round-trip properties don't need 8, and each thousand runs stays near a second under load. */
+/** At most 4 revisions: round trips don't need 8, and 1,000 runs stay near a second. */
 const smallTables = tables.map((t) => ({ ...t, rows: t.rows.slice(0, 4) }));
 
 const wrap = (block: string) =>
@@ -200,7 +197,7 @@ describe('parseTable', () => {
         const t = parseTable(text, REPO);
         for (const r of t.rows) {
           expect(r.rev).toBeGreaterThanOrEqual(1);
-          // A place from the oldest: a Rev cell's own (6 digits at most) or the rows, counted with the notes' counts.
+          // A place from the oldest: a Rev cell's own (6 digits), or rows plus noted counts.
           expect(r.rev).toBeLessThanOrEqual(Math.max(999_999, t.rows.length + t.omitted + (t.capped ?? 0)));
           expect(r.sha).toMatch(/^[0-9a-f]{40}$/);
           if (r.prev !== null) expect(r.prev).toMatch(/^[0-9a-f]{40}$/);
@@ -394,8 +391,7 @@ describe('blank lines in a block', () => {
   it('blank lines between and around its lines, anywhere but inside the summary, read as the same revisions, and the current one is still found by the parser and the check', () => {
     fc.assert(
       fc.property(
-        // Blank lines don't depend on how many revisions or rows a block holds, only on where they
-        // fall: a small block keeps a thousand runs cheap (a block of up to 8 revisions took ~5 s on CI).
+        // Blank lines depend only on position. Small blocks keep 1,000 runs cheap (8 took ~5 s).
         tables.map((t) => ({
           ...t,
           rows: t.rows.slice(0, 2).map((r) => ({ ...r, rows: r.rows.slice(0, 2) })),
@@ -411,8 +407,8 @@ describe('blank lines in a block', () => {
           expect(back.rows).toEqual(base.rows);
           expect(renderTable(back, REPO, { heading: false })).toBe(normal);
           const named = base.rows.find((r) => r.current)?.sha;
-          // A line of its own that opens a code fence hides what follows from the check (and from GitHub, which
-          // renders it as code): the tool never writes one, so only an author's own reformatting can.
+          // A line opening a code fence hides what follows from the check and GitHub.
+          // The tool writes none: only an author's reformatting can.
           const fenced = /^ {0,3}(`{3,}|~{3,})/m.test(spread);
           if (named !== undefined && !fenced) {
             expect(back.rows.find((r) => r.current)?.sha).toBe(named);
@@ -625,8 +621,8 @@ describe('headHistory (property)', () => {
 });
 
 describe('summaryReader (property)', () => {
-  // The one pattern the reader replaced (ci#157), kept as the reference: cubic on spaces after
-  // `· ` with text after `</summary>`, so the lines here stay short enough for it to finish.
+  // The replaced pattern (ci#157), for reference. Cubic on spaces after `· ` before trailing text:
+  // keep short.
   const where = REPO.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const compare = `<a href="https://github\\.com/${where}/compare/([0-9a-f]{40})\\.\\.\\.([0-9a-f]{40})">compare <code>[0-9a-f]{7}…[0-9a-f]{7}</code></a>`;
   const [oldBold, oldPlain] = [htmlLeadBold, htmlLeadPlain].map(

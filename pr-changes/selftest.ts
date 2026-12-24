@@ -1,13 +1,7 @@
-// Self-test of the changes tool against an app's checkout:
-// `node pr-changes/selftest.ts <app dir>`. An app whose PR template places
-// no change slot doesn't use the tool, and that's said, not failed. One that
-// does must see a slot filled in its own template without the rest of the
-// description moving (changes.ts's header says the rules), so a template
-// edit that tore a slot, or put another tool's marker inside it, fails here
-// and not on a PR. A template with a `pr-changes:revisions` pair must also
-// get its Revisions table written (revisions.ts), read back by the description
-// check as naming the PR's head and no other, asking only for the new
-// revision's row until it is filled (ci#140), and left alone by a second run.
+// Self-test of the changes tool against an app: `node pr-changes/selftest.ts <app dir>`. A template
+// with no change slot isn't failed. One with slots must have one filled without the rest moving. One
+// with a revisions pair gets its table written, checked and left alone by a second run (ci#140). So
+// template edits fail here, not on a PR.
 
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -54,8 +48,8 @@ function revisionsSelftest(template: string): string {
     throw new Error(`${TEMPLATE}: the Revisions table was not written for a pushed head`);
   }
   const problems = (sha: string, text = body) => bodyProblems(text, sha).filter((p) => /Revisions/.test(p));
-  // The new revision's row is the author's (ci#140): the check asks for it, and only for it, until
-  // it is filled.
+  // The new row is the author's (ci#140): the check asks for
+  // it, and only it, until filled.
   const fresh = problems(head);
   const filled = problems(head, body.replace('|  |  |', '| A change | Its reason |'));
   const asks = fresh.length === 1 && fresh[0].startsWith(`fill Revisions' current revision, \`${head.slice(0, 7)}\``);

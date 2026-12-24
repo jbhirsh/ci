@@ -17,8 +17,8 @@ describe('escape', () => {
 });
 
 describe('renderChange and fill', () => {
-  // What a commit's first line can be: any text, and the awkward ones (trailing
-  // space, a CR from a CRLF message, nothing, replacement patterns).
+  // A commit's first line can be any text, including trailing space,
+  // a CRLF's CR, nothing, or replacement patterns.
   const subjectArb = fc.oneof(
     fc.string(),
     fc.string().map((s) => `${s} `),
@@ -84,9 +84,8 @@ describe('renderChange and fill', () => {
     );
   });
 
-  // The title is `**N. <subject>** [sha](link)`: the number is the marker's, the
-  // subject can't break out of the bold (no space or nothing inside the stars),
-  // and the commit link is the last thing on the line.
+  // Title: `**N. <subject>** [sha](link)`. N is the marker's, the subject stays bold, the link ends
+  // it.
   it('writes each title as its own number, a bold subject and the commit link last', () => {
     fc.assert(
       fc.property(fc.array(commitArb, { minLength: 1, maxLength: 4 }), (commits) => {

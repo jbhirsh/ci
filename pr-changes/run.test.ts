@@ -122,8 +122,8 @@ describe('gitHubIo', () => {
   });
 
   it("writes the description with the person's token only when there is one", () => {
-    // An edit by the Actions token starts no workflow, so the description check
-    // would stay on the description from before the fill.
+    // An Actions-token edit starts no workflow, so the description
+    // check would keep the pre-fill description.
     const { api, calls } = fakeApi(routes);
     gitHubIo({ api, repo: REPO, number: 5, log: () => {}, writeToken: 'person' }).write('x');
     expect(calls.at(-1)).toMatchObject({ method: 'PATCH', token: 'person' });
@@ -176,8 +176,8 @@ const linkFor = (sha: string) =>
   `https://github.com/user-attachments/assets/${sha.slice(0, 8)}-0000-0000-0000-${sha.slice(8, 20)}`;
 
 /**
- * An io over a description held in memory, and an upload that does what gh's
- * `--attach` does: it rewrites each `](./file)` to a link.
+ * An io over an in-memory description, with an upload that, like gh's `--attach`, rewrites each
+ * `](./file)` to a link.
  */
 function fakeIo({
   body,
@@ -323,8 +323,7 @@ describe('changes', () => {
     await changes(first.io, WHERE);
     expect(first.state.uploads).toHaveLength(1);
     expect(first.state.body).toContain('<picture>');
-    // The upload's own edit wakes a run that finds the index: nothing to upload or write,
-    // whatever its fetch of a link says.
+    // The upload's edit wakes a run that finds the index: nothing to do, whatever fetches.
     const second = fakeIo({ body: first.state.body, verify: () => false, ownEdit: true });
     await changes(second.io, WHERE);
     expect(second.state.uploads).toHaveLength(0);
@@ -374,8 +373,7 @@ describe('changes', () => {
   });
 
   it('ends in two runs when the token is a person and the final write wakes an own-edit run', async () => {
-    // A push's run (no index yet) uploads and writes the final description; the edit
-    // wakes a run under the token's own account, which finds the index and writes nothing.
+    // A push's run uploads and writes. Its edit wakes a token-account run that writes nothing.
     const first = fakeIo({ body: DESC });
     await changes(first.io, WHERE);
     expect(first.state.writes).toHaveLength(1);
@@ -563,8 +561,8 @@ describe('changes', () => {
     expect(woken.state.uploads).toEqual([images(title, 0).map((i) => i.file)]);
     expect(woken.state.body.match(/<picture>/g)).toHaveLength(MAX_RUN_PAIRS + 1);
     expect(readLeft(woken.state.body)).toBe(0);
-    // A woken run whose signed-out fetches fail (a link just attached can answer 404 for a
-    // moment) keeps the pictures the description shows, and uploads only the one left.
+    // Woken runs with failing signed-out fetches (new links 404) keep pictures, uploading only
+    // leftovers.
     const blind = fakeIo({
       body: first.state.body,
       files: [many],
@@ -602,8 +600,8 @@ describe('changes', () => {
     expect(state.body).not.toContain('](./');
     // The pairs after the first edit's are plain text: the largest is the title's.
     expect(state.body).toContain('+38 −0');
-    // It made progress, so it marks what is left, and the run its write wakes under the
-    // token's own account uploads only that, in one edit.
+    // Having progressed, it marks what's left; the run its write wakes
+    // uploads only that, in one edit.
     expect(readLeft(state.body)).toBe(14);
     const next = fakeIo({ body: state.body, files: [many], ownEdit: true });
     await changes(next.io, WHERE);
@@ -624,8 +622,8 @@ describe('changes', () => {
     };
     await changes(first.io, WHERE);
     expect(readLeft(first.state.body)).toBe(14);
-    // Every later upload fails. The woken run tries once, and its upload's own edit
-    // already carries no mark, so the runs that edit wakes upload nothing.
+    // Every later upload fails. The woken run tries once; its edit
+    // carries no mark, so runs it wakes upload nothing.
     let body = first.state.body;
     const attempts: number[] = [];
     for (let run = 0; run < 3; run++) {
@@ -969,8 +967,8 @@ describe('main', () => {
   });
 
   it("writes the description with the person's token alone, after taking it out of the environment", async () => {
-    // An own-edit run on a description with an index block uploads nothing, so no `gh`
-    // runs: it fills plain counts and writes.
+    // An own-edit run with an index block uploads nothing, so
+    // no `gh` runs: it fills plain counts and writes.
     const indexed = `## Changes\n\n${SLOT}\n\n<!-- pr-changes:index -->\n\n<!-- /pr-changes:index -->\n`;
     const env = {
       GITHUB_REPOSITORY: REPO,

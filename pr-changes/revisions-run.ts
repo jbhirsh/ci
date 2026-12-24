@@ -1,48 +1,9 @@
-// revisions.ts against GitHub: when a PR's head has moved since its
-// Revisions last named it, add a revision (and, the first time, the blocks
-// with revision 1 for the head the PR opened at). Reads with the Actions token
-// (GH_TOKEN); the one write, the description with the revision in it, is made with
-// a person's token (UPLOAD_TOKEN), because an edit by the Actions token starts
-// no workflow, and the description check must run again on the description it
-// now reads (its current revision names the new head). The check's run for the
-// push read the old description, was red, and is superseded by the run this
-// edit starts, which stays red until the author fills the new revision's row
-// (ci#140; the apps' PR description workflows cancel an older run per PR).
+// revisions.ts against GitHub: when a PR's head has moved, add a revision. Reads use the Actions
+// token; the one write uses a person's, so the description check runs again (ci#140). The job is
+// never a required check.
 //
 //   node revisions-run.ts   (env: GH_TOKEN, GITHUB_REPOSITORY, NUMBER;
 //                             optional: UPLOAD_TOKEN, BEFORE)
-//
-// BEFORE is the head before a push (`github.event.before`), the only record
-// of the head a PR opened at: a PR with no blocks has had one head until a push
-// says otherwise. Without it (an `edited` run) a PR with no blocks is left
-// alone.
-//
-// What it writes, and when:
-//   - nothing for a PR with one head, a closed PR, Dependabot's, or one from a
-//     `bot/` or `autofix/` branch (the audit's: nobody fills its rows in, ci#307); and nothing for a PR whose description has a torn or
-//     repeated pair of revisions markers (a warning says so);
-//   - the empty pair itself, when a push has moved the head and the
-//     description has no revisions marker at all (an author or a tool
-//     rewrote it without the template's pair): `withPair` puts it where the
-//     template does, and the revision goes in as below, so a rewritten
-//     description doesn't leave a PR with no Revisions, silently;
-//   - nothing when the current revision already names the PR's head, so a
-//     rerun, the run the tool's own edit wakes and an author's edit of a Why
-//     all leave the description alone;
-//   - otherwise the revision, worked out again if the description changed under it
-//     (3 attempts), and skipped if the PR's head moved on meanwhile: the run
-//     for the newer head writes its revision.
-//
-// HARD RULES (the job runs on `pull_request` with a person's token):
-//   - it checks out nothing and runs none of the PR's code: the PR is data;
-//   - UPLOAD_TOKEN is taken out of the environment on start and reaches only
-//     the one PATCH whose body this tool built; every other call uses GH_TOKEN;
-//   - the repo and a sha come only from validated values, a commit subject
-//     only through `escape`, the author's cells only as revisions.ts says.
-//
-// Without a token that may write, a PR that needs a row fails this job with
-// the reason (a fork's PR, which the caller deliberately gives none, only
-// says so); the job is never a required check.
 
 import { MAX_CHARS, ghApi } from '../lib/comment.ts';
 import { PAGES, pages, prTarget } from '../lib/github.ts';
@@ -138,6 +99,8 @@ export function gitHubIo({
   token: string;
   log: (line: string) => void;
 }): Io {
+  // HARD RULES (`pull_request` with a person's token): no checkout, no PR code. The repo and shas
+  // come only from validated values. Commit subjects go through `escape`.
   const issue = `repos/${repo}/issues/${number}`;
   return {
     pull: () => {
@@ -236,8 +199,8 @@ export function gitHubIo({
  */
 export function headingBefore(body: string, at: number) {
   const lines = body.slice(0, at).split('\n');
-  // Back from the pair, past blank lines and whole comments (the template puts
-  // one between the heading and the pair): the first line left is the heading or not.
+  // Back from the pair, past blank lines and whole comments, to the first
+  // line: it is the heading or not. The template puts a comment between them.
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i].trim();
     if (line === '') continue;
@@ -253,16 +216,12 @@ export function headingBefore(body: string, at: number) {
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /**
- * The table for a PR's first write, from GitHub's timeline of its heads
- * (revisions.ts's header says what that gives): one revision per head, the
- * first and the latest HISTORY_HEADS - 1 at most, each with what changed from
- * the head before it where GitHub still has the commits, else REPLACED, or
- * null when the timeline names no earlier head (or can't be read), and the
- * caller starts from `before`.
+ * A first write's table from GitHub's head timeline: first and latest HISTORY_HEADS - 1. Lost
+ * commits say REPLACED. Null without readable earlier heads: caller starts from `before`.
  *
  * @param io
  * @param body
- * @param table the block as it is: empty of rows, with what the author typed in it
+ * @param table the current rowless block, with author text
  * @param where
  */
 function history(io: Io, body: string, table: Table, { head, before }: { head: string; before: string }): Table | null {
@@ -344,8 +303,7 @@ function plan(
   { repo, head, before }: { repo: string; head: string; before: string | null },
 ): { text: string; at: { from: number; to: number } } | null {
   const { start, end } = blocks.markers('revisions');
-  // The pair as the description check counts it (revisionsPair): a marker in a
-  // fence or a sentence is none, so the tool and the check never disagree.
+  // Counted as the check does (revisionsPair), ignoring fenced or inline ones: they never disagree.
   const found = revisionsPair(body);
   const at = found.at;
   if (!at) {
@@ -363,10 +321,8 @@ function plan(
   }
   const prev = previousHead(table.rows) ?? before;
   if (prev === null || prev === head) return null;
-  // A current revision whose head was never pushed is the frame the push preflight wrote for the
-  // push about to be made (pr-template/preflight.ts), with the author's row already in it. An
-  // edit's run at the live head must leave it be: a revision for the old head would put a blank
-  // row in front of the author's, which the next push then has to fill again.
+  // An unpushed head's current revision is preflight's frame, holding the author's row. Edit runs
+  // keep it, or a blank old-head row lands ahead.
   if (prev !== before && io.pushed?.(prev) === false) {
     io.log('::notice::pr-changes: the current revision names a head not pushed yet; left alone');
     return null;
@@ -409,6 +365,9 @@ function putPair(body: string, at: { from: number; to: number }, text: string) {
  * @returns whether the description was written
  */
 export function revisions(io: Io, { repo, before }: { repo: string; before: string | null }): boolean {
+  // Nothing is written for one head, closed, Dependabot, `bot/` or `autofix/` PRs (nobody fills
+  // those, ci#307), or torn markers. A moved head with no markers gets the pair back, not silently
+  // no Revisions.
   const pull = io.pull();
   if (
     pull.state !== 'open' ||
@@ -420,8 +379,7 @@ export function revisions(io: Io, { repo, before }: { repo: string; before: stri
   }
   let current = io.body();
   for (let attempt = 1; ; attempt++) {
-    // The pair is put in always: a PR at one head, or an `edited` run that has no BEFORE, has
-    // no earlier head to write a row from, and `plan` then writes nothing.
+    // Always inserted: with one head, or `edited` without BEFORE, `plan` writes nothing.
     const base = withPair(current);
     const planned = plan(io, base, { repo, head: pull.headSha, before });
     if (planned === null) return false;
@@ -443,16 +401,16 @@ export function revisions(io: Io, { repo, before }: { repo: string; before: stri
       );
       return false;
     }
-    // Read again just before the write, which overwrites: a push since means a
-    // newer run writes for it; an edit since means working the row out again.
+    // Reread, as writing overwrites. A newer push's run writes instead. A newer edit redoes the
+    // row.
     if (io.pull().headSha !== pull.headSha) {
       io.log('::notice::pr-changes: the head moved on; the run for it writes its row');
       return false;
     }
     const now = io.body();
     if (now === current) {
-      // `io.write` is the description's write: named apart so that Semgrep's express rule, which
-      // takes `.body` read and `.write` called for a request and a response, doesn't flag it.
+      // Named apart so Semgrep's express rule, which takes `.body` read and `.write`
+      // called for request and response, doesn't flag it.
       const { write } = io;
       write(out);
       return true;
@@ -464,6 +422,9 @@ export function revisions(io: Io, { repo, before }: { repo: string; before: stri
   }
 }
 
+// Only BEFORE (`github.event.before`) records the opening head. Without it (an `edited` run), a PR
+// with no blocks is left alone.
+// UPLOAD_TOKEN reaches only the one PATCH.
 export function main(env: Record<string, string | undefined>) {
   const { repo, number } = prTarget(env);
   // The token is for the one write: no other call, and no child process, inherits it.

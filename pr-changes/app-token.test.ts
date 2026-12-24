@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// The app's token (WRITE_TOKEN) and the accounts whose edits are the run's own
-// (TOKEN_LOGIN, comma-separated): what run.ts's and revisions-run.ts's mains do
-// with them. The GitHub calls are faked.
+// What run.ts and revisions-run.ts mains do with WRITE_TOKEN (app's) and TOKEN_LOGIN (own-edit
+// accounts). GitHub is faked.
 const { ghApi } = vi.hoisted(() => ({ ghApi: vi.fn() }));
 vi.mock('../lib/comment.ts', async (original) => ({
   ...(await original<typeof import('../lib/comment.ts')>()),
