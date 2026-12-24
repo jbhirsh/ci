@@ -1,20 +1,11 @@
-// Main's screenshots without taking them again. A push to main can often
-// reuse a finished run's shots, as its screens can't differ:
+// Reuses a finished run's screenshots on a push to main whose screens can't differ. It takes the
+// merged PR's run of the same git tree. Else it takes main's previous tip, if nothing screen-building
+// or under scripts/ changed. It writes them as tests would (output `reused`), or else tests run.
 //
-//   - a run of the merged PR that shot these very files: its manifest names
-//     the same git tree, so main hadn't moved since;
-//   - else the run on the previous tip of main, when the push changes no file
-//     a screen is built from (ui-scope's rule) and nothing under scripts/.
+// A PR's shots are trusted as main's run of the merged code would be.
 //
-// It puts the shots where the tests would have written them and says so
-// (output `reused`), so the job uploads them as this commit's. It waits for
-// nothing: with no finished run to take from, the shots are taken as before.
-// A PR's run holds what its own code wrote. That code is what merged, so it
-// is trusted as far as main's run of it would be. A change to jbhirsh/ci
-// that redraws screens shows up at the next push that takes them.
-//
-//   node reuse.ts   (from the app's checkout, with its history; env:
-//                    GITHUB_REPOSITORY, BEFORE, GH_TOKEN)
+//   node reuse.ts   (from the app's checkout, with history; env: GITHUB_REPOSITORY, BEFORE,
+//                    GH_TOKEN)
 
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';

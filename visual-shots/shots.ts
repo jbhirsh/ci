@@ -1,41 +1,13 @@
-// The screenshot job's side of visual review (ci#64): what it uploads for
-// visual-review to compare, and, for a mockup, the patch it builds first.
+// The screenshot job's side of visual review (ci#64): what it uploads to compare, and the mockup
+// patch it builds.
 //
-//   node shots.ts collect <out dir>   copies every PNG under the app's
-//       `visual-review.folders` into <out dir>, paths kept, with the coverage check's
-//       sidecars (`visual-shots/coverage/*.json` and `*.jsonl`), and writes
-//       visual-shots.json beside them: the commit the shots are of (a
-//       PR's head, its merge commit's second parent), the commit it's built
-//       on (main's head, the first parent; for any other run, HEAD), the event,
-//       and a mockup's issue
-//   node shots.ts mockup              checks MOCKUP_PATCH (base64) and
-//       applies it to the checkout: only paths `mockupPaths` allows, never
-//       a lockfile, no rename, copy, link or mode change. It needs
-//       MOCKUP_ISSUE, and a run on the default branch (GITHUB_REF against
-//       DEFAULT_BRANCH), the only mockups visual-review reads. It leaves
-//       VISUAL_SHOTS_MOCKUP (the issue) to the job's later steps, through
-//       GITHUB_ENV, and collect refuses a job that applied a patch but
-//       names no such issue: a run by hand on main whose manifest names no
-//       issue is main's reference (visual-review/review.ts), so a mockup's
-//       shots must never go up without theirs
+//     node shots.ts collect <out dir>   PNGs, coverage sidecars and visual-shots.json
+//     node shots.ts mockup              checks and applies MOCKUP_PATCH (base64)
+//     node shots.ts part <out dir> <n>   one shard's shots
+//     node shots.ts join <parts dir> <count>   merges the shards
 //
-//   node shots.ts part <out dir> <n>   for a screenshot job split across
-//       machines (Playwright's `--shard`): collects one part's shots and
-//       sidecars into <out dir>, each sidecar's name marked with the part
-//       (every machine numbers its workers from 0, so two parts' names would
-//       collide), with its mockup's issue under `visual-shots-parts/`
-//   node shots.ts join <parts dir> <count>   in the job that follows: copies
-//       the parts' shots and sidecars into the checkout, where `collect` and
-//       the coverage check read them as one run's. It
-//       fails unless all <count> parts are there, and copies only those
-//       files: a part is written by the run's own code
-//
-// Run from the app's checkout. They read the environment Actions sets
-// (GITHUB_EVENT_NAME, GITHUB_REF), and mockup reads MOCKUP_PATCH, MOCKUP_ISSUE
-// and DEFAULT_BRANCH, which the workflow passes through env, never spliced
-// into a script.
-// visual-review checks the manifest again where it reads it, since a PR's
-// code writes it.
+// `join` needs every part and copies only shots and sidecars. The run's own code writes parts and
+// the manifest, so visual-review rechecks.
 
 import { execFileSync } from 'node:child_process';
 import {
@@ -66,6 +38,10 @@ export const MAX_PATCH_CHARS = 65_535;
 const SHA = /^[0-9a-f]{40}$/;
 const EVENTS = ['pull_request', 'push', 'workflow_dispatch'];
 
+/**
+ * collect takes `visual-review.folders` and coverage JSON. The manifest has the commit (PR head:
+ * merge's second parent), base, event and mockup issue.
+ */
 export type Manifest = {
   version: 1;
   /** the commit the shots are of */
@@ -137,7 +113,8 @@ export function decodePatch(text: string) {
 }
 
 /**
- * Why a patch mustn't be applied, or null when it may.
+ * Why a patch mustn't be applied, or null when it may. A mockup touches only `mockupPaths`: no
+ * lockfile, rename, copy, link or mode change.
  *
  * @param options `files`: the paths `git apply --numstat -z` lists; `summary`:
  *   `git apply --summary`'s output
@@ -220,7 +197,10 @@ function partNumber(text: string | undefined) {
   return Number(text);
 }
 
-/** One part of a split screenshot job, ready to upload. */
+/**
+ * One part of a split screenshot job, ready to upload. It marks sidecar names, as every machine
+ * numbers workers from 0, and keeps the mockup issue.
+ */
 function part(root: string, s: Settings, out: string, n: number, env: Record<string, string | undefined>) {
   const files = shotsUnder(root, s.folders);
   for (const file of files) copy(path.join(root, file), path.join(out, file));
@@ -256,6 +236,10 @@ function join(root: string, s: Settings, from: string, count: number, env: Recor
   return `${taken} shot(s) from ${count} part(s)`;
 }
 
+/**
+ * Run from the app's checkout. mockup reads MOCKUP_PATCH, MOCKUP_ISSUE and DEFAULT_BRANCH from env,
+ * never spliced into scripts, plus GITHUB_EVENT_NAME and GITHUB_REF.
+ */
 export function main(argv: string[], env: Record<string, string | undefined>, root: string = appRoot()) {
   const s = settings(appConfig('visual-review', root));
   if (!s) throw new Error('.github/ci.json has no visual-review key: visual-shots has nothing to do');
@@ -275,8 +259,8 @@ export function main(argv: string[], env: Record<string, string | undefined>, ro
     // The coverage check's sidecars (visual-coverage/record.ts), beside the shots, paths kept:
     // data a PR's code wrote, read only as data.
     for (const file of globSync(SIDECARS, { cwd: root })) copy(path.join(root, file), path.join(out, file));
-    // A run a PR's job started by hand (visual-shots/start) checks out the PR's merge commit, as the
-    // PR's own run would, so its shots are a pull request's.
+    // A run a PR's job started by hand (visual-shots/start) checks out the merge commit, like the
+    // PR's own run. So its shots are a pull request's.
     const event = env.VISUAL_SHOTS_PR ? 'pull_request' : (env.GITHUB_EVENT_NAME ?? '');
     const issue = mockupIssue(env.MOCKUP_ISSUE);
     const patched = env.VISUAL_SHOTS_MOCKUP;
@@ -296,9 +280,8 @@ export function main(argv: string[], env: Record<string, string | undefined>, ro
     return `${files.length} shot(s) collected`;
   }
   if (command === 'mockup') {
-    // A mockup's table goes to its issue, and visual-review takes only
-    // dispatches on the default branch: anything else would run and post
-    // nowhere, so it's refused before the build.
+    // A mockup's table goes to its issue, and visual-review takes only default-branch dispatches.
+    // Anything else would post nowhere, so it is refused before the build.
     const issue = mockupIssue(env.MOCKUP_ISSUE);
     if (issue === null) {
       throw new Error("mockup_issue is required: the plan's issue, which the table goes on");
@@ -322,8 +305,9 @@ export function main(argv: string[], env: Record<string, string | undefined>, ro
     });
     if (problem) throw new Error(problem);
     git(['apply', file]);
-    // For collect, in a later step of the job; run outside Actions (a
-    // test), nothing follows.
+    // For collect, in a later step of the job; run outside Actions (a test), nothing follows.
+    // collect refuses patched jobs lacking VISUAL_SHOTS_MOCKUP: an issueless main hand run is
+    // main's reference.
     if (env.GITHUB_ENV) appendFileSync(env.GITHUB_ENV, `VISUAL_SHOTS_MOCKUP=${issue}\n`);
     return 'mockup patch applied';
   }
