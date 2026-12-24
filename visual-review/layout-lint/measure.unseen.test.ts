@@ -3,8 +3,8 @@
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { webkit } from 'playwright';
-import { describe, expect, it } from 'vitest';
+import { webkit, type Browser } from 'playwright';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { capture } from './capture.ts';
 import { INVENTORY, type Entry } from './inventory.ts';
 import { MEASURE } from './measure.ts';
@@ -47,19 +47,24 @@ describe.skipIf(!hasBrowser)('words no one can see, in a real browser', () => {
 });
 
 describe.skipIf(!hasBrowser)('the same words, around them and to the coverage gate', () => {
+  // The browser starts and closes in hooks, so a hang there fails as a hook's and a hang in a
+  // page call fails as the test's (ci#423's run timed out in one of the three).
+  let browser: Browser;
+  beforeAll(async () => {
+    browser = await webkit.launch();
+  });
+  afterAll(async () => {
+    await browser?.close();
+  });
+
   it('measures a child of a gradient-filled heading, and names no unseen line', async () => {
-    const browser = await webkit.launch();
-    try {
-      const page = await browser.newPage();
-      await page.setContent(
-        '<h1 style="background:linear-gradient(red,blue);-webkit-background-clip:text;color:transparent"><span>Gradient heading</span></h1><p style="color:transparent">Text layer line</p>',
-      );
-      const names = ((await page.evaluate(INVENTORY)) as Entry[]).filter((e) => e.role === 'text').map((e) => e.name);
-      expect(names).toEqual(['Gradient heading']);
-      const screen = (await page.evaluate(MEASURE)) as { items: { label: string; font?: unknown }[] };
-      expect(screen.items.filter((i) => i.font).map((i) => i.label)).toEqual(['"Gradient heading"']);
-    } finally {
-      await browser.close();
-    }
+    const page = await browser.newPage();
+    await page.setContent(
+      '<h1 style="background:linear-gradient(red,blue);-webkit-background-clip:text;color:transparent"><span>Gradient heading</span></h1><p style="color:transparent">Text layer line</p>',
+    );
+    const names = ((await page.evaluate(INVENTORY)) as Entry[]).filter((e) => e.role === 'text').map((e) => e.name);
+    expect(names).toEqual(['Gradient heading']);
+    const screen = (await page.evaluate(MEASURE)) as { items: { label: string; font?: unknown }[] };
+    expect(screen.items.filter((i) => i.font).map((i) => i.label)).toEqual(['"Gradient heading"']);
   });
 });
