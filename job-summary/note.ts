@@ -1,17 +1,9 @@
-// Adds a job's notes for its summary (job-summary/note's action.yml): the
-// `Label: value` lines in NOTES, merged into RUNNER_TEMP/job-summary/notes.json
-// (telemetry.ts), which job-summary shows in its report's Environment when
-// its own `notes` input is empty. The job's first note also says what the
-// machine is: the runner image, its cores, memory and Node. A label noted
-// again takes its new value.
+// Adds a job's notes (note/action.yml): `Label: value` lines in NOTES merged
+// into notes.json (telemetry.ts), shown as the report's Environment. The first
+// also describes the machine. Never fails the job. Imports only built-ins and
+// telemetry.ts.
 //
-// It never fails the job: a note it can't write is a warning.
-//
-// The action runs on the runner's own Node, which may be older than 22.18
-// and strip no types: its step checks first and warns instead (action.yml).
-// It imports only Node's built-ins and telemetry.ts, as nothing is installed.
-//
-//   node note.ts   (env: NOTES, RUNNER_TEMP)
+//     node note.ts   (env: NOTES, RUNNER_TEMP)
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import os from 'node:os';

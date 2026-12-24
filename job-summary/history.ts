@@ -1,17 +1,6 @@
-// This job's recent history, read for job-summary (summary.ts) from the
-// Actions API: the run it's in, and the job's last completed runs on this
-// branch and the repository's default branch, each with its steps' times
-// and, from the small artifact each run of the tool leaves
-// (job-summary-<job>, its tests' names, times and results), its tests. A
-// call that fails leaves that part out: history is never worth failing a
-// summary over.
-//
-// A probe's measurements (measures.ts) have a history of their own: main's
-// runs of one event only (the `only` option: this run's, or the one
-// `measurements-history-event` names), read only for a job given the
-// measurements input. BoardGames' probe runs on
-// deployment_status, while its scheduled runs on main, which have no probe
-// job, would otherwise crowd them out.
+// This job's recent history for summary.ts, from the Actions API: last
+// completed runs on this and the default branch. A failed call drops that part,
+// not the summary.
 
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -23,7 +12,7 @@ import type { Recorded } from './measures.ts';
 /** `gh` with these arguments: its answer, or a promise of it (the real one is asynchronous so calls can overlap). */
 export type Gh = (args: string[]) => string | Promise<string>;
 
-/** How many of the calls for earlier runs are in flight at once: the Actions API's secondary rate limit is the ceiling, and a limited call fails its lookup at once (no pause, no retry). */
+/** Concurrent calls for earlier runs: the secondary rate limit is the ceiling, and a limited call fails at once. */
 export const CONCURRENCY = 9;
 
 /** A job's step, as the Actions API gives it. */
@@ -84,10 +73,7 @@ export type RunRecord = {
   measurements?: Recorded;
 };
 
-/**
- * Which earlier runs to read, in place of this run's branch and the
- * default branch, of any event: measurements' history (summary.ts).
- */
+/** Which earlier runs to read, instead of this and the default branch, of any event: for measurements. */
 export type Only = {
   /** the runs' event ("deployment_status") */
   event?: string;
@@ -148,11 +134,8 @@ export async function current(
 }
 
 /**
- * The workflow's last completed runs on this run's branch and the default
- * branch from before this one, newest first, at most `count`: a re-run of
- * an old run compares with what came before it, not after. Runs of a
- * fork's commits are left out, as a fork's branch can share a name with
- * this repository's (a fork's `main`).
+ * The last completed runs on this and the default branch from before this one, newest first. Forks' runs are left
+ * out, as a fork's `main` shares the name.
  */
 export async function pastRuns(
   repo: string,
@@ -194,8 +177,7 @@ export async function pastJob(repo: string, run: Run, name: string, gh: Gh): Pro
 }
 
 /**
- * The tests a run's record holds, the job's time it wrote and its
- * measurements, if it kept any, or null when it can't be read.
+ * A run record's tests, job time and measurements, or null if unreadable.
  *
  * @param text the record's JSON
  */
@@ -241,11 +223,12 @@ export async function downloadRecord(gh: Gh, repo: string, runId: number, name: 
   }
 }
 
+// Probe measurements have their own history: main's runs of one event (`only`, or
+// `measurements-history-event`). Otherwise BoardGames' scheduled runs would crowd out its deployment_status
+// probe.
+
 /**
- * The job's last `count` completed runs, newest first, each with its job
- * and, where its record could be read, its tests. It stops looking once
- * `until` has passed, keeping what it has read: each call has its own time
- * limit, but a slow API could otherwise hold the job past its own.
+ * The last `count` completed runs with tests where readable. Stops after `until`, so a slow API can't overrun.
  *
  * @param repo
  * @param run
@@ -256,7 +239,7 @@ export async function downloadRecord(gh: Gh, repo: string, runId: number, name: 
  * @param record
  * @param until milliseconds
  * @param clock
- * @param only which runs, in place of this branch's and the default branch's
+ * @param only which runs, instead of the default
  */
 export async function history(
   repo: string,
@@ -272,9 +255,8 @@ export async function history(
 ): Promise<PastRun[]> {
   const read = record ?? ((id, artifact) => downloadRecord(gh, repo, id, artifact));
   const runs = await pastRuns(repo, run, defaultBranch, count, gh, only);
-  // each earlier run's lookups (its jobs, then its record) go together with the others', at most
-  // CONCURRENCY at once, started in order: once the time is up no later run starts, and what was
-  // read is kept, in the runs' order
+  // Each run's lookups go alongside others', CONCURRENCY at once, in order. Once time is up no later run
+  // starts; what was read is kept.
   let next = 0;
   const found: (PastRun | null)[] = runs.map(() => null);
   const worker = async () => {

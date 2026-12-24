@@ -1,16 +1,6 @@
-// Everything job-summary shows about a run, worked out once: the report
-// page (report.html) reads it as JSON, and the run's summary (render.ts)
-// is written from it. summary.ts gathers the inputs; this is pure.
-//
-// Times are seconds. Earlier runs are listed oldest first, and every list
-// of per-run values (a step's times, a test's results) lines up with them,
-// this run's value apart. A test's file, line and snippet come from
-// source.ts, its usual time and flakiness from trends.ts.
-//
-// A probe's measurements (measures.ts) are in ms, and only with
-// job-summary's measurements input: `measurements` is null without it, and
-// the report hides its card. Their earlier runs are main's of this run's
-// event (history.ts), so they line up with measurements.runs, not runs.
+// Everything job-summary shows about a run, computed once, for report.html and
+// render.ts. Pure. Times are seconds; per-run lists are oldest first and line
+// up.
 
 import { measureTrend, rawEntry, requests } from './measures.ts';
 import { KEEP_DAYS } from './report.ts';
@@ -142,11 +132,7 @@ export type MeasureValue = {
   calls: number;
   /** a field's slowest call (its ms for anything else) */
   slowest: number;
-  /**
-   * a repeated field's calls, from the first's start to the last's end, in
-   * ms: how long its bar is drawn, where ms adds the calls up. null when the
-   * app sent no span: the bar is ms long
-   */
+  /** a repeated field's calls' span in ms, which its bar draws; null means draw ms */
   span: number | null;
   /** its value in each of measurements.runs, null where a run didn't have it */
   past: (number | null)[];
@@ -182,6 +168,9 @@ export type MeasureRow = {
   usual: number | null;
   slower: boolean;
 };
+
+// `measurements` is null without the input, hiding its card. Its runs are main's of this event (history.ts),
+// matching measurements.runs, not runs.
 
 /** A probe's measurements, as the report's card draws them. */
 export type Measurements = {
@@ -271,10 +260,7 @@ function measurements(given: { results: Results; past: PastRun[] }, url: (p: Pas
   };
 }
 
-/**
- * A test's place: the folder and file its suite names, the describe blocks
- * around it and its own title, from its full name.
- */
+/** A test's folder, file, describe blocks and title, from its full name. */
 export function parts(t: TestCase) {
   const rest = t.suite && t.name.startsWith(`${t.suite} › `) ? t.name.slice(t.suite.length + 3) : t.name;
   const names = rest.split(/ › | > /);
@@ -318,8 +304,7 @@ export function buildModel(input: Input): Model {
     },
     seconds: input.current ? jobSeconds(input.current, now) : 0,
     usual: usual(past.filter((p) => p.job.conclusion === 'success').map(pastSeconds)),
-    // The job's last step still running is the summary itself: left out,
-    // as its time is only how far it has got.
+    // The job's running last step is the summary itself; its time is meaningless.
     steps: (steps.at(-1)?.conclusion === 'running' ? steps.slice(0, -1) : steps).map((s, k) => {
       // stepTrends holds a trend for each of the steps it is given.
       const trend = sTrends.get(s.name) as Trend;

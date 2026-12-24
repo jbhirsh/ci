@@ -1,19 +1,7 @@
-// JUnit XML, read for job-summary (summary.ts): each test's name, time,
-// result, where it is (its suite and file attributes, which source.ts turns
-// into a path) and, for a failure, its message. A test retried within one
-// report is read from Surefire's elements, which Playwright's reporter writes
-// with its `includeRetries` option (off by default; or
-// PLAYWRIGHT_JUNIT_INCLUDE_RETRIES=1): a passing test with a `<flakyFailure>`
-// or `<flakyError>` for each try that failed passed on re-run; one that failed
-// every try keeps its first try's `<failure>` or `<error>`, with a
-// `<rerunFailure>` or `<rerunError>` for each later one, and reads failed.
-// Without that option Playwright writes a retried pass as a plain pass, its
-// time every try's, and nothing here can tell. Read with patterns rather than an
-// XML library, as this repo installs nothing in the app. Comments are taken
-// out first, and CDATA sections (captured output, messages) are turned into
-// escaped text, so what they hold can't pass for elements while a failure's
-// message survives. Anything that isn't JUnit yields no tests, never an
-// error.
+// JUnit XML for job-summary (summary.ts): each test's name, time, result, place
+// and failure message. Read with patterns, as nothing is installed in the app.
+// Comments go and CDATA is escaped, so neither passes for elements. Non-JUnit
+// yields no tests.
 
 /** One test (a flow, a spec) from a JUnit report. */
 export type TestCase = {
@@ -89,12 +77,7 @@ function firstLine(text: string) {
   return line.length > MESSAGE_LENGTH ? `${line.slice(0, MESSAGE_LENGTH - 1)}…` : line;
 }
 
-/**
- * A test's name: its suite's (Vitest's and Playwright's file) and its own,
- * so tests named alike in two files stay apart (most tools' selftest.test.ts
- * here have a "selftest" block); just one of them when the other is missing or
- * the same (Maestro's flows).
- */
+/** A test's suite (file) and name, so files' same names stay apart; one alone if the other is missing (Maestro). */
 function testName(attrs: Record<string, string>) {
   const suite = (attrs.classname ?? '').trim();
   const title = (attrs.name ?? '').trim();
@@ -116,8 +99,7 @@ const ATTRS = /((?:[^>"']|"[^"]*"|'[^']*')*?)/.source;
  */
 function describeFailure(attr: string, body: string): { message: string; detail: string } {
   const message = firstLine(attr || body);
-  // The text usually repeats the attribute ("Error: " and all), so it
-  // stands alone then; stack frames inside node_modules are left out.
+  // The text usually repeats the attribute, so it stands alone; node_modules frames are dropped.
   const joined = !attr || body.includes(attr) ? body || attr : `${attr}\n${body}`;
   const whole = joined
     .split('\n')
@@ -128,13 +110,13 @@ function describeFailure(attr: string, body: string): { message: string; detail:
   return { message, detail };
 }
 
+// Retries show only with Playwright's `includeRetries` (PLAYWRIGHT_JUNIT_INCLUDE_RETRIES=1): Surefire's
+// `<flakyFailure>` means passed on re-run; `<rerunFailure>` means it kept failing. Otherwise a retried pass
+// looks plain.
+
 /**
- * The tests in a JUnit report. A `<failure>` or `<error>` inside a test, or
- * a status attribute other than a success (Maestro's), is a failure, its
- * message the element's `message` attribute or else its text; `<skipped>`
- * is a skip. A pass with a `<flakyFailure>` or `<flakyError>` inside passed
- * on re-run, its message the first one's `message` attribute or else its
- * `<stackTrace>`.
+ * A report's tests. `<failure>`, `<error>` or a non-success status (Maestro) fails; `<skipped>` skips;
+ * `<flakyFailure>` passed on re-run.
  */
 export function parseJunit(xml: string, file = ''): TestCase[] {
   const text = xml
@@ -165,9 +147,7 @@ export function parseJunit(xml: string, file = ''): TestCase[] {
     const retried = result === 'passed' ? inner.match(flaky) : null;
     if (retried) {
       result = 'passed on re-run';
-      // Playwright writes each try's text as a <stackTrace> beside its
-      // captured output (<system-out>, <system-err>), which isn't the
-      // failure: only the stack trace is read.
+      // Read only Playwright's <stackTrace>, not captured output, which isn't the failure.
       const trace = (retried[4] ?? '').match(/<stackTrace\b[^>]*>([\s\S]*?)<\/stackTrace\s*>/);
       ({ message, detail } = describeFailure(
         (attributes(retried[2]).message ?? '').trim(),
@@ -190,12 +170,8 @@ export function parseJunit(xml: string, file = ''): TestCase[] {
 }
 
 /**
- * The cases with re-runs settled: a failure whose test passed in another
- * report reads "passed on re-run" (the re-run's row stays as it is). Which
- * report came first isn't known: the patterns' files sort by name, and
- * sift's 19_swipe_decisions.retry.xml sorts before its suite.xml. So the
- * reports should be one suite and its re-runs: two suites sharing a test's
- * name would hide a failure.
+ * Settles re-runs: a failure passing elsewhere reads "passed on re-run". Order is unknown (sift's retry sorts
+ * first). So reports must be one suite and re-runs, or a shared name hides a failure.
  */
 export function settleReruns(cases: TestCase[]): TestCase[] {
   return cases.map((c) =>

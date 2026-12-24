@@ -1,13 +1,5 @@
-// Playing a scenario of the report page in real WebKit, for the scenarios'
-// tests: the page page.ts builds, served as the GIF tool serves it
-// (gif/route.ts), with the scenario's pauses and moves made instant. A
-// scenario that can't run on the page fails its test, in Check, rather than
-// on a PR's recording. Nothing waits on a clock: each test's checks are
-// condition waits on the page's end state.
-//
-// This repo's Check job installs WebKit (ci.yml), so the tests always run
-// there. Elsewhere they run when WebKit is installed (`npx playwright
-// install --with-deps webkit`; a Claude cloud session has only Chromium).
+// Plays a report-page scenario in real WebKit, served as the GIF tool does,
+// instantly. A broken one fails in Check. CI installs WebKit (ci.yml).
 
 import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';

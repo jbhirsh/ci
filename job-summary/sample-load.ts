@@ -1,24 +1,9 @@
-// Samples the machine's CPU for the rest of the job (job-summary/sample-load's
-// action.yml, a job's first step): a row of `time,load,busy` every SAMPLE_MS
-// into RUNNER_TEMP/job-summary/machine-cpu.csv (telemetry.ts), which
-// job-summary charts across the job when its own `load` input is empty.
+// Samples CPU for the rest of the job into machine-cpu.csv (telemetry.ts).
+// `start` detaches the sampler; the runner kills it at job end. Never fails the
+// job. Runner Node may not strip types (action.yml), so only built-ins.
 //
-// `start` writes the header and starts the sampler, detached, with nothing
-// of the step's output held open, so the step returns at once; the runner
-// kills it with the job's other leftover processes as the job ends (it finds
-// them by the RUNNER_TRACKING_ID they inherit). On Linux each row reads
-// /proc/loadavg and /proc/stat, elsewhere (macOS) os.loadavg() and
-// os.cpus(); a row's busy is the share of the CPU's time since the last row
-// that wasn't idle. A row that can't be read or written is skipped.
-//
-// It never fails the job: a sampler that won't start is a warning.
-//
-// The action runs on the runner's own Node, which may be older than 22.18
-// and strip no types: its step checks first and warns instead (action.yml).
-// It imports only Node's built-ins and telemetry.ts, as nothing is installed.
-//
-//   node sample-load.ts          start the sampler (env: RUNNER_TEMP)
-//   node sample-load.ts --loop <file>   the sampler itself
+//     node sample-load.ts                 start (env: RUNNER_TEMP)
+//     node sample-load.ts --loop <file>   the sampler
 
 import { spawn } from 'node:child_process';
 import type { SpawnOptions } from 'node:child_process';
@@ -62,8 +47,7 @@ export function reading(
 }
 
 /**
- * The next row, from the reading before it and the one now; null when
- * either is missing or no time passed.
+ * The next row from two readings, or null if missing or no time passed.
  *
  * @param before the last row's reading
  * @param now the reading now

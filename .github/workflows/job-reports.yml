@@ -36,10 +36,8 @@ jobs:
       (github.event_name != 'workflow_run' && github.event_name != 'pull_request'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # One publish a commit at a time. GitHub keeps one waiting job a group and
-    # cancels an older one, so while runners are busy one publish stands for
-    # several runs: it and the comment report every finished run of the commit
-    # (job-summary/siblings.ts). A cancelled one shows as cancelled in Actions.
+    # One publish a commit at a time. A newer one cancels an older waiting job,
+    # and reports every finished run of the commit (job-summary/siblings.ts).
     concurrency:
       group: >-
         job-reports-publish-${{ github.event.workflow_run.head_branch }}-${{ github.event.workflow_run.head_sha || github.run_id }}

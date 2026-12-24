@@ -295,11 +295,7 @@ describe('report', () => {
   });
 });
 
-/**
- * A probe's measurements, as the model gives them: `name`'s request, cold
- * and warm, its browser time slower than its last 3 runs on main (each
- * `usualMs`).
- */
+/** Measurements where `name`'s browser time is slower than its last 3 main runs. */
 function measured(name = 'games', given?: Measurement[], usualMs = 230) {
   const rows: Measurement[] = given ?? [
     { name, phase: 'loaded', start: 'cold', ms: 800 },
@@ -441,8 +437,7 @@ describe('the measurements card', () => {
       { name: 'Games', phase: 'db-open', start: 'cold', ms: 40, atMs: 1 },
       { name: 'Games', phase: 'total', start: 'cold', ms: 20 },
     ];
-    // Main's runs kept both parts, so the lane's usual is the median of their sums, 1,220ms;
-    // loading the code is slower than its usual, so the lane is too.
+    // Main's usual is the median of both parts' sums, 1,220ms; slower loading makes the lane slow.
     const m = measured('Games', rows);
     const main: Record<string, number[]> = { loaded: [1200, 1250, 1200], total: [20, 20, 20] };
     for (const n of m?.ops[0].nodes ?? []) {

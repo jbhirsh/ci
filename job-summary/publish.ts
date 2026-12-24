@@ -1,25 +1,10 @@
-// Publishes a workflow run's job reports (job-summary's report.html, one
-// per job, in the job-summary-<job> artifacts) to the repository's GitHub
-// Pages branch, `job-reports`, at runs/<run>/<job>/, where each run's
-// summary links. publish/action.yml runs it at the end of the run
-// (job-reports.yml: its last job, or after it finishes), so a test job
-// never needs write access.
+// Publishes a run's job reports to the Pages branch `job-reports`, at
+// runs/<run>/<job>/, so test jobs need no write access. It also adds the
+// commit's other finished runs (siblings.ts), whose own publish may have been
+// cancelled while waiting.
 //
-// The branch keeps only what Pages serves: reports from the last KEEP_DAYS
-// days, an index of them, a vercel.json that keeps Vercel from deploying the
-// branch (VERCEL_JSON), and no history, as a branch gaining a few hundred
-// kilobytes a run would otherwise keep every report forever. So each
-// publish is one commit with no parent, pushed with a lease on the commit it
-// replaced: a report published meanwhile is read in and kept on the next
-// try. (A concurrency group would serialize publishes instead, but GitHub
-// keeps only one waiting run per group and cancels the rest, which would
-// drop a run's reports.) The workflow does take turns per commit. So a
-// publish also adds the commit's other finished runs (siblings.ts): their
-// own publish may have been cancelled while it waited.
-//
-//   node publish.ts   (env: RUN_ID, GITHUB_REPOSITORY, GH_TOKEN, KEEP_DAYS;
-//                       GITHUB_EVENT_NAME, workflow_run adding the siblings;
-//                       REMOTE, a git remote in place of GitHub's, for tests)
+//   node publish.ts   (env: RUN_ID, GITHUB_REPOSITORY, GH_TOKEN, KEEP_DAYS,
+//                       GITHUB_EVENT_NAME, REMOTE for tests)
 
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -32,14 +17,14 @@ import type { SiblingRun } from './siblings.ts';
 
 export type Run = (args: string[], cwd?: string, env?: Record<string, string>) => string;
 
+// The branch keeps only what Pages serves: KEEP_DAYS of reports, an index, vercel.json and no history. Each
+// publish is one parentless commit with a lease, retried. A concurrency group alone would drop runs.
+
 /** The branch Pages serves. */
 export const BRANCH = 'job-reports';
 /**
- * Written at the branch's root so Vercel, which reads vercel.json from the
- * pushed commit, builds no deploy of it. An app whose repository is linked
- * to Vercel otherwise deploys every publish as a preview: about 40% of the
- * free plan's 100 deploys a day, which ran out on 2026-11-13 and held every
- * PR's required Vercel check.
+ * Stops Vercel deploying the branch. Each publish's preview used about 40% of the free 100 a day. That ran out on
+ * 2026-11-13, holding every PR's Vercel check.
  */
 export const VERCEL_JSON = `${JSON.stringify({ git: { deploymentEnabled: false } }, null, 2)}\n`;
 /** What each job's report artifact's name starts with; the rest is the job's slug. */
@@ -202,9 +187,7 @@ function metaOf(id: number, info: SiblingRun): Omit<RunMeta, 'jobs'> {
 }
 
 /**
- * Publishes a run's reports: downloads its artifacts, then up to TRIES
- * times reads the branch, adds the run, prunes, writes the index and pushes
- * one parentless commit with a lease on the one it replaces.
+ * Publishes a run's reports: up to TRIES times reads, adds, prunes, indexes and pushes.
  *
  * @param env
  * @param run
@@ -255,8 +238,7 @@ export function publish(env: Record<string, string | undefined>, run: Run = real
     if (!batch.length) return [`Run ${runId} has no job reports.`, ...warnings].join('\n');
     const site = path.join(work, 'site');
     mkdirSync(site);
-    // The token goes to git through its environment, never its command
-    // line, which an error message or the process list would show.
+    // The token goes by environment: a command line shows in errors and process lists.
     const auth = {
       GIT_CONFIG_COUNT: '1',
       GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader',

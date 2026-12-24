@@ -1,6 +1,5 @@
-// measures.ts at 1000 px: the same steps, where the card's lanes lay their
-// numbers out in one row and the waterfall widens. measures.test.ts plays
-// it with its pauses made instant.
+// measures.ts at 1000 px, where lanes lay numbers in one row and the waterfall
+// widens.
 
 import measures from './measures.ts';
 import type { Scenario } from '../../../gif/cli.ts';

@@ -463,10 +463,7 @@ describe('main', () => {
   });
 });
 
-/**
- * A built report's page as it's drawn, in jsdom: the page's own elements,
- * with dates written alike in any time zone.
- */
+/** A built report's page drawn in jsdom, dates alike in any time zone. */
 function drawn(page: string | null) {
   const { JSDOM }: { JSDOM: new (html: string, options: object) => { window: Window } } = createRequire(
     import.meta.url,
@@ -489,10 +486,7 @@ function drawn(page: string | null) {
 }
 
 describe('without measurements', () => {
-  // Today's jobs, built as they were before the measurements input: their
-  // summary, comment section, record and drawn report, byte for byte. The
-  // snapshots were written by the code before it, so a change that reaches
-  // a job without the input fails here.
+  // Jobs without measurements must be byte for byte as before. The snapshots were written by the old code.
   const scenarios: [string, Record<string, string>, Gh, Io][] = [
     ['notes-load', { ...env, NOUN: 'check', NOTES: 'notes.json', LOAD: 'load.csv', SETTLE: '80' }, fakeGh(), io],
     ['no-reports', { ...env, JUNIT: '' }, fakeGh(), io],

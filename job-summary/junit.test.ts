@@ -112,8 +112,7 @@ describe('parseJunit', () => {
     expect(attrOnly.detail).toBe('only this');
   });
 
-  // Trimmed from Playwright 1.64's junit reporter with includeRetries on and
-  // retries: 2: two tests that failed and then passed, one that failed every try.
+  // From Playwright 1.64's junit reporter, includeRetries and retries: 2: two passed on retry, one never did.
   const retried = `<testsuites tests="4" failures="1">
 <testsuite name="a.spec.mjs" tests="4" failures="1">
 <testcase name="flaky" classname="a.spec.mjs" time="0.01">

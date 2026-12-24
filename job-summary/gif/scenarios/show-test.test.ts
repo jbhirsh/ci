@@ -1,6 +1,5 @@
-// show-test.ts played in real WebKit against the page page.ts builds, its
-// pauses and moves made instant (test-play.ts), and where it starts on a page
-// that only says what it was asked.
+// show-test.ts in real WebKit against page.ts's page, instant pauses
+// (test-play.ts), and on a stub page.
 
 import { webkit } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';

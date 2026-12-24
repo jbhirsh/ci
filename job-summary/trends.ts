@@ -1,22 +1,12 @@
 import type { TestCase } from './junit.ts';
 import type { PastRun, Step } from './history.ts';
 
-// How this run of a job compares with its recent runs, for job-summary
-// (summary.ts): each step's and test's usual time, which are slower than
-// usual, and which tests are flaky. Pure: the runs come from history.ts.
+// How a job's run compares with recent ones: usual times, slower steps and
+// tests, flaky tests. Pure.
 //
-// "Usual" is the median of the earlier runs, the job's or step's over the
-// runs that passed (a failed run stops early, or spends minutes collecting
-// logs) and a test's over the runs it passed in, given at least
-// MIN_SAMPLES of them: fewer say nothing. Slower than usual is SLOWER_RATIO
-// of that and at least SLOWER_SECONDS more (TEST_SLOWER_SECONDS for a test),
-// so a 2 s step taking 3 s isn't news. A test is flaky when, within the runs
-// that kept a record of their tests, it passed on a re-run, failed and
-// passed on the same commit, or changed result FLIPS times while its file
-// stayed the same: a change of result on a commit that edited the test is
-// the edit's doing (source.ts says which commits did), and one broken by a
-// commit and fixed by the next is not flaky, nor one that fails from this
-// run on.
+// "Usual" is the median of at least MIN_SAMPLES passing runs; slower needs
+// SLOWER_RATIO and SLOWER_SECONDS (TEST_SLOWER_SECONDS). A test is flaky if it
+// passed on re-run, or flipped on unchanged code.
 
 /** The fewest earlier times that make a usual time. */
 export const MIN_SAMPLES = 3;
@@ -26,6 +16,9 @@ export const SLOWER_RATIO = 1.15;
 export const SLOWER_SECONDS = 10;
 /** A test's floor: unit tests take milliseconds, so a second is news. */
 export const TEST_SLOWER_SECONDS = 1;
+// Flips counts changes while its file stayed the same (source.ts). One broken by a commit and fixed by the
+// next isn't flaky.
+
 /** Changes of result (pass to fail or back) that make a test flaky. */
 export const FLIPS = 3;
 
@@ -51,10 +44,8 @@ function elapsed(start: number, end: number) {
 }
 
 /**
- * The steps that ran, with when each started and how long it took: not
- * skipped ones, nor those not started yet (the post-job steps). One the API
- * still shows running (this one, or the one before it, which the API can be
- * slow to close) is timed up to `now`.
+ * Steps that ran, with start and duration; skipped or unstarted ones are left out. A still-running one is timed to
+ * `now`.
  *
  * @param steps
  * @param now milliseconds
@@ -102,9 +93,7 @@ export function slower(seconds: number, typical: number | null, floor: number = 
 }
 
 /**
- * One row per test: a report and its re-runs (sift's <flow>.retry.xml)
- * name the same test, which the run reads as its first try's result and
- * time, or "passed on re-run". Order is kept.
+ * One row per test; re-runs (sift's <flow>.retry.xml) read as the first try, or "passed on re-run". Keeps order.
  *
  * @param cases with re-runs settled (junit.ts settleReruns)
  */
@@ -160,22 +149,16 @@ export function stepTrends(rows: StepRow[], past: PastRun[], now: number = Date.
   );
 }
 
-/**
- * A test's trend: its results in every earlier run ('' where the run kept no record, or the test
- * wasn't in it), this one last; whether it's flaky; and the runs (the same indices) whose commit
- * changed its file.
- */
+/** A test's results over runs ('' if unrecorded), flakiness, and runs that changed its file. */
 export type TestTrend = Trend & { outcomes: Outcome[]; flaky: boolean; edited: number[] };
 
 /**
- * The tests' trends, in their order.
+ * The tests' trends, in order.
  *
  * @param tests this run's, one per test (byTest)
  * @param past newest first
  * @param sha this run's commit
- * @param changed the files each run's commit
- *   changed since the run before it, oldest run first and this one last
- *   (source.ts changedFiles); null where that isn't known
+ * @param changed per run, oldest first; null where unknown (changedFiles)
  * @param pathOf a test's file
  */
 export function testTrends(

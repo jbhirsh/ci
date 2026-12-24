@@ -1,14 +1,10 @@
-// Builds job-summary's report page for the GIF tool to record (ci#176): this
-// repo's `gif.page` setting (.github/ci.json) names it, and the tool runs it
-// once on each side, main's worktree and the PR's checkout (gif/build.ts):
+// Builds job-summary's report page for the GIF tool (ci#176), named by
+// `gif.page`, on each side:
 //
-//   node job-summary/gif/page.ts <out folder>
+//     node job-summary/gif/page.ts <out folder>
 //
-// It writes <out folder>/index.html, the report for fixture.ts's made-up
-// run, built as a real run's is: buildModel, then report into report.html.
-// So the page recorded is the side's own report.html and model.ts, and a PR
-// that changes either is recorded with its change. The tool serves the
-// folder at http://gif.test (gif/route.ts), where a scenario opens it at `/`.
+// It builds fixture.ts's run as a real one, so changes to report.html or
+// model.ts are recorded.
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';

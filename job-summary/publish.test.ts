@@ -125,14 +125,8 @@ describe('indexPage', () => {
 
 describe('publish', () => {
   /**
-   * A bare repository standing in for GitHub, and a run of commands that
-   * answers gh from the given artifacts and passes git through. A refused
-   * push is injected: `failPushes` makes the run throw before git is called,
-   * so git itself never rejects a push here. With `fakeGit` there is no
-   * repository and every other git call answers '', so a test of how many
-   * pushes are tried starts no git process (each start costs ~250 ms on a
-   * loaded runner, and six attempts make about 40 of them); the path where a
-   * fetch of the branch fails is then covered only by the tests with real git.
+   * A bare repo for GitHub, with gh faked and git passed through. `failPushes` throws before git. `fakeGit` skips
+   * git (~250 ms a process), so only real-git tests cover failed fetches.
    */
   function setup(
     artifacts: Record<string, string | null>,

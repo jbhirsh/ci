@@ -1,5 +1,4 @@
-// The edges of history.ts that history.test.ts leaves open: which earlier runs
-// count, what a record must hold to be trusted, and what a download leaves.
+// history.ts edges: which runs count, trusted records, what downloads leave.
 
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

@@ -280,7 +280,7 @@ describe('history', () => {
       if (args[1] === list) return JSON.stringify({ workflow_runs: runs });
       inFlight++;
       most = Math.max(most, inFlight);
-      // the first wave answers only once all of it has been asked: a run asked about alone would wait for ever
+      // wave one answers only once all asked: a lone request would wait forever
       if (++asked <= CONCURRENCY) {
         await new Promise<void>((go) => {
           waiting.push(go);

@@ -1,45 +1,15 @@
-// A probe's measurements (probe/results.ts, the `measurements` input), as
-// job-summary tracks them: one value per request, phase and start (cold or
-// warm) kept in the run's record, compared with main's earlier runs, and
-// drawn as the report's "Where the time went" card (model.ts, report.html).
-// Pure: summary.ts reads the file and history.ts the earlier records.
-//
-// A record's value is the cold row, or the median of the warm repeats, as
-// the probe's own table shows them. "Usual" is trends.ts' usual(): the
-// median of at least MIN_SAMPLES earlier values, cold compared only with
-// cold and warm with warm. Slower than usual is MEASURE_RATIO of usual and
-// at least a floor more: MEASURE_FLOOR_MS, or BROWSER_FLOOR_MS for the
-// browser's own time, which carries the network's wobble. trends.ts' rule
-// is for steps and tests that take seconds; a field taking 0.8 ms more
-// isn't news, nor a 2 s step taking 3 s. Both numbers are provisional
-// (ci#151), to be settled once there's data.
-//
-// Each request's parts are placed in time, in ms from the browser sending
-// the request, for the card's waterfall (no clocks are compared):
-//   - the browser's row starts at 0, its `requestStartMs` (the probe
-//     counts both from Playwright's own start of the request);
-//   - the server's `total` ends when the browser saw its headers, its
-//     `responseStartMs` less its `requestStartMs`;
-//   - `loaded` (loading the code, a cold start's) ends where the server
-//     starts. With no browser row at all (probe/node's fresh processes),
-//     loading the code starts at 0 and the server after it, so the request
-//     reads as the two together; a browser row without `responseStartMs`
-//     (probe/web leaves it out when the browser gave none) leaves the
-//     server at 0, as before;
-//   - the other phases and the GraphQL fields sit at the server's start
-//     plus their `atMs`, or one after another in header order when the app
-//     sends no `start=`. With no `total`, the server's span is theirs, still
-//     ending when the headers arrived.
-// A part is drawn as long as its `spanMs` when it has one (a repeated
-// field's calls, from the first's start to the last's end, which may run
-// side by side), else its `ms`: a field's ms adds its calls up, and drawn
-// as one stretch it could run far past the server's own end. What's shown,
-// kept and compared stays `ms`.
+// A probe's measurements (probe/results.ts) for job-summary: a value per
+// request, phase and start, compared with main's runs, drawn as "Where the time
+// went". Pure.
 
 import { median } from '../probe/results.ts';
 import { formatServerTiming } from '../probe/server-timing.ts';
 import { usual } from './trends.ts';
 import type { Measurement, Results, Start } from '../probe/results.ts';
+
+// Slower means MEASURE_RATIO of usual plus a floor, unlike trends.ts's rule for
+// seconds. The browser floor is higher, for network wobble. Both are
+// provisional (ci#151).
 
 /** How many times usual is slower than usual. */
 export const MEASURE_RATIO = 1.25;
@@ -97,11 +67,7 @@ export function measureSlower(ms: number, typical: number | null, phase: string)
 /** The optional numbers a summary carries, each the cold row's or the warm medians'. */
 const NUMBERS = ['calls', 'slowestMs', 'atMs', 'spanMs', 'requestStartMs', 'responseStartMs'] as const;
 
-/**
- * Each request's phases, cold and warm, in the order each was first seen
- * (`Server-Timing` order): the first cold row, or the median of the warm
- * rows, number by number.
- */
+/** Each request's phases, cold and warm, in first-seen order: the first cold row, or warm medians. */
 export function summarize(measurements: Measurement[]): Summary[] {
   const groups = new Map<string, Measurement[]>();
   for (const m of measurements) {
@@ -221,11 +187,12 @@ const TITLES: Record<string, string> = {
 /** How long a part is drawn: its calls' span when it has one, else its ms. */
 const drawnMs = (part: Summary) => part.spanMs ?? part.ms;
 
+// A phase without `atMs` follows the previous one; with no `total`, the server spans its phases. A part draws
+// `spanMs` (side-by-side calls), but shows and compares `ms`.
+
 /**
- * One start's parts of a request placed in time: the browser's from 0,
- * the server ending when the browser saw its headers (with no browser
- * row at all, starting after loading the code), loading the code ending where it
- * starts, and the rest from the server's start.
+ * One start's parts timed from the browser sending: server ends at headers, `loaded` ends where it starts, phases
+ * follow. No clocks compared.
  */
 function placed(rows: Summary[]): Map<string, Part> {
   const browser = rows.find((r) => r.phase === BROWSER);
@@ -246,8 +213,7 @@ function placed(rows: Summary[]): Map<string, Part> {
     total?.ms ??
     Math.max(0, ...rows.flatMap((r) => (inside.has(r.phase) ? [(inside.get(r.phase) ?? 0) + drawnMs(r)] : [])));
   const loaded = rows.find((r) => r.phase === LOADED);
-  // With no browser row at all, the server comes after loading the code,
-  // from 0; a browser row without its response's start keeps it at 0.
+  // No browser row: the server follows loading the code, from 0. No response start: it stays at 0.
   const server = end !== undefined ? Math.max(0, end - span) : browser === undefined ? (loaded?.ms ?? 0) : 0;
   const out = new Map<string, Part>();
   for (const r of rows) {
@@ -281,21 +247,14 @@ function treeOrder(paths: string[]): string[] {
   });
 }
 
-/**
- * How many of a field's ancestors are among the fields: its depth below
- * the first, so one whose parent wasn't timed sits under its nearest
- * ancestor that was.
- */
+/** A field's depth: its ancestors among the timed fields, so it sits under the nearest one. */
 function ancestors(path: string, paths: string[]): number {
   const parts = path.split('.');
   return parts.slice(1).filter((_, i) => paths.includes(parts.slice(0, i + 1).join('.'))).length;
 }
 
 /**
- * Each request's parts, in the order things happen: the browser's whole
- * request; loading the code and the server; inside the server, its other
- * phases in header order, then the GraphQL fields by their path. Requests
- * in the order first seen.
+ * Each request's parts in order, requests as first seen: browser, loading, server, phases, then GraphQL fields by path.
  */
 export function requests(measurements: Measurement[]): { name: string; parts: Place[] }[] {
   const summaries = summarize(measurements);
