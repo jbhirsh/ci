@@ -398,6 +398,13 @@ app does.
   - Then rebase open PRs. A re-run uses the branch's old workflow files, and Actions' earlier
     statuses no longer count.
 
+- **A live count in that row** (ci#435). An app's screenshot job writes it through
+  `visual-coverage/progress.ts`, a reporter its Playwright config names.
+  - The job's test step sets `ROW_CONTEXT` (the row), `ROW_PART` and `ROW_TOKEN`.
+  - `ROW_TOKEN` is the Actions token, with `statuses: write`, on a PR's run only.
+  - The row goes on the run's own commit. So only a run `visual-shots/start` started shows it.
+  - Give it only after the branch rule takes the row from the CI app, as above.
+
 - **No comment** (ci#144): its attach job uploads a result's pictures in one edit, with
   `BOT_PR_TOKEN`. The edit is of the PR's description, or a mockup issue's. The job then writes
   the table with the Actions token. `visual-review/attach.ts`'s header says in what order. That
