@@ -1,45 +1,31 @@
 #!/usr/bin/env bash
-# Runs an app's branch on the owner's Mac and keeps it current: one command for a Remote
-# Control helper session to start, so a cloud thread only pushes. Read
-# claude-rules/LOCAL-REVIEW.md first; it says when to use this and what the owner sees.
+# Serves an app's branch on the owner's Mac, kept current: a cloud thread only pushes. A Remote
+# Control helper starts it. Read claude-rules/LOCAL-REVIEW.md first.
 #
-#   local-review.sh start <branch>   fetch <branch>, serve it, then follow it every 5 s
-#   local-review.sh stop             stop the server and the follower this script started
-#   local-review.sh status           the commit served, the address, and whether both run
+#     local-review.sh start <branch>   fetch <branch>, serve it, then follow it every 5 s
+#     local-review.sh stop             stop the server and the follower this script started
+#     local-review.sh status           the commit served, the address, and whether both run
 #
-# Run it from the app's own folder on the Mac (no clone). The branch is served from a
-# separate git worktree, ../<repo>-local-review, so the owner's working folder, branch and
-# staged changes are never touched. Nothing is pushed and no branch is deleted. The worktree
-# is reset hard to the branch each time it moves; untracked files, vite.local.config.ts
-# included, are kept.
-#
-# The server is the app's Vite dev server with vite.local.config.ts, which this script
-# writes into the worktree: the app's own config plus a proxy of /api to the branch's Vercel
-# preview (below), so the page shows the preview database's data. A signed-in session can't
-# exist on localhost (its cookie belongs to the live host), so every owner-only call, a vote
-# or a save included, is refused: the copy reads, never writes.
-# The 5-second follow is a poll on purpose, by the owner's decision (2026-12-10): nothing can
-# reach the Mac when the cloud session pushes (it can't message this helper, and the Mac has
-# no address GitHub could call), and she won't send "pull" after each push. It runs on her
-# machine only, never in CI, a test or a workflow.
-# Settings (environment): PORT (5173), LOCAL_API_ORIGIN, LOCAL_REVIEW_INTERVAL (5 seconds),
-# LOCAL_REVIEW_DEV (the command that starts the server, in place of Vite's).
+# Run from the app's folder (no clone). Env: PORT (5173), LOCAL_API_ORIGIN, LOCAL_REVIEW_INTERVAL (5
+# s), LOCAL_REVIEW_DEV (server command, replacing Vite's).
 set -euo pipefail
 
 cmd="${1:-}"
 branch="${2:-}"
 here="$(git rev-parse --show-toplevel)"
 repo="$(basename "$here")"
+# The branch is served from a separate worktree, so the owner's folder, branch and staged changes
+# stay untouched. Nothing is pushed or deleted. Each move resets the worktree hard but keeps
+# untracked files.
 tree="$(dirname "$here")/$repo-local-review"
 state="$tree.state"
 port="${PORT:-5173}"
 interval="${LOCAL_REVIEW_INTERVAL:-5}"
 
-# The branch's own Vercel preview serves /api over the preview database, so edits made on
-# preview show here. Previews sit behind Vercel login: a Protection Bypass secret for the
-# project (Vercel, Settings, Deployment Protection) goes in ~/.local-review-bypass/<repo>
-# (one line, chmod 600) or LOCAL_REVIEW_BYPASS, and is sent as x-vercel-protection-bypass.
-# LOCAL_API_ORIGIN replaces the target (the live site, say), with no secret needed.
+# The branch's own Vercel preview serves /api over the preview database. Previews need a Protection
+# Bypass secret (Vercel, Settings, Deployment Protection). Put it in LOCAL_REVIEW_BYPASS or
+# ~/.local-review-bypass/<repo> (one line, chmod 600). LOCAL_API_ORIGIN replaces the target,
+# with no secret needed.
 project_for() {
   case "$repo" in
     BoardGames) echo board-games ;;
@@ -53,6 +39,9 @@ preview_origin() {
   echo "https://$(project_for)-git-$slug-jbhirshs-projects.vercel.app"
 }
 
+# The server is Vite's dev server with a generated vite.local.config.ts that proxies /api. Localhost
+# can't hold a signed-in session (its cookie is the live host's). So every owner-only call is
+# refused: the copy reads, never writes.
 write_config() {
   local api bypass="$HOME/.local-review-bypass/$repo"
   if [ -n "${LOCAL_API_ORIGIN:-}" ]; then
@@ -118,6 +107,9 @@ case "$cmd" in
     (cd "$tree" && exec ${LOCAL_REVIEW_DEV:-npx vite --config vite.local.config.ts --port "$port" --strictPort} \
       > "$state/server.log" 2>&1) &
     echo $! > "$state/server.pid"
+    # A poll on purpose, by the owner's decision (2026-12-10). No push can reach the Mac: no message
+    # here, no GitHub address. She won't send "pull" each time. Runs only on her machine, never CI
+    # or tests.
     (while sleep "$interval"; do sync_tree || true; done) > "$state/follow.out" 2>&1 &
     echo $! > "$state/follow.pid"
     echo "serving $(git -C "$tree" rev-parse --short HEAD) of $branch at http://localhost:$port"
