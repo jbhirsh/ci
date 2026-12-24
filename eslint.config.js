@@ -3,10 +3,7 @@ import jsdoc from 'eslint-plugin-jsdoc';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
-/**
- * The JavaScript: only this config, which stays .js as ESLint loads a .ts
- * one only through jiti or an unstable flag.
- */
+/** The JavaScript: only this config, as ESLint loads .ts only through jiti or an unstable flag. */
 const JS = ['**/*.js'];
 /** The TypeScript files Node runs by stripping their types. */
 const TS = ['**/*.ts'];
@@ -18,16 +15,15 @@ export default [
   js.configs.recommended,
   // Plain JavaScript: types live in JSDoc and TypeScript checks them (checkJs).
   { ...jsdoc.configs['flat/recommended'], files: JS },
-  // TypeScript: typescript-eslint parses it (its `typescript` is the TS 6 API
-  // alias, as TS 7 has none), and its recommended rules replace the core ones
-  // that misread types. Types live in the code, so JSDoc tags carry none.
+  // TypeScript: typescript-eslint's `typescript` is the TS 6 alias, as TS 7 has
+  // none. Its rules replace core ones that misread types. Types live in code,
+  // so JSDoc tags carry none.
   ...tseslint.configs.recommended.map((config) => ({ ...config, files: TS })),
   { ...jsdoc.configs['flat/recommended-typescript'], files: TS },
   {
     files: TS,
     rules: {
-      // A destructured parameter's fields are named in its type, so its tag
-      // isn't asked to name each one again (as `@param options.base`).
+      // Destructured fields are named in the type, so tags needn't repeat them.
       'jsdoc/check-param-names': ['warn', { checkDestructured: false }],
     },
   },
@@ -44,10 +40,8 @@ export default [
       'jsdoc/tag-lines': ['warn', 'any', { startLines: 1 }],
     },
   },
-  // The probe waits on events and conditions only, never on a timer (ci#58,
-  // ci#151): a fixed wait is a guess, too short a flaky number, too long a
-  // held runner. Playwright's waits with a `timeout` are only a hang limit.
-  // Its files, tests included.
+  // The probe never waits on a timer (ci#58, ci#151): fixed waits are flaky or
+  // wasteful. `timeout` is only a hang limit. Includes tests.
   {
     files: ['probe/**/*.ts'],
     rules: {

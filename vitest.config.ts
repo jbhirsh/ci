@@ -3,30 +3,21 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     include: ['**/*.test.ts'],
-    // Stryker reruns the suite for every mutant, and on CI Vitest's GitHub
-    // reporter would write a "Vitest Test Report" into the run's summary
-    // each time (the `env` below only blanks the variable for the test
-    // files, not for this process). A Stryker worker, which sets
-    // STRYKER_MUTATOR_WORKER, reports to the console only.
+    // Stryker reruns the suite per mutant. On CI, Vitest's GitHub reporter would add a report each time.
+    // `env` below only reaches test files, so a Stryker worker reports to the console only.
     ...(process.env.STRYKER_MUTATOR_WORKER === undefined ? {} : { reporters: ['default'] }),
     // .stryker-tmp holds Stryker's sandbox copies of the repo, left behind by
     // an interrupted run: they are not this checkout's tests.
     exclude: ['node_modules/**', '.stryker-tmp/**'],
-    // A test never writes to the runner's own summary or outputs: on CI a
-    // tool's test (a compare action's, say) would otherwise put its
-    // made-up result on the run's page. A test that checks them points
-    // them at a file of its own.
+    // Tests never write to the runner's summary or outputs, or made-up results would show on the
+    // run's page. Tests checking them use their own files.
     env: { GITHUB_STEP_SUMMARY: '', GITHUB_OUTPUT: '' },
-    // Each test file's temporary directories in one of its own, removed when
-    // the file ends: Stryker reruns the tests for every mutant, and what they
-    // left in /tmp filled the disk (lib/test-tmpdir.ts).
+    // Each test file gets its own temp directory, removed at its end: Stryker's per-mutant reruns
+    // filled the disk (lib/test-tmpdir.ts).
     setupFiles: ['lib/test-tmpdir.ts'],
-    // A hang limit, never the success path. Vitest's 5 s default is far above
-    // what these tests need on a quiet machine (the slowest git-driven ones take
-    // well under a second) but not on a starved runner: in ci#127's run, tests
-    // that start real processes ran 15-140x slower than usual, ~250 ms a
-    // process start against ~7 ms, and two of them hit 5 s while the suite as a
-    // whole was fine. A test that really hangs still ends here.
+    // A hang limit, never the success path. Vitest's 5s default suits quiet machines, not starved
+    // runners. In ci#127, process tests ran 15-140x slower, ~250ms a start against ~7ms. Two hit
+    // 5s.
     testTimeout: 30_000,
     hookTimeout: 30_000,
     coverage: {
