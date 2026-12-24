@@ -1,70 +1,27 @@
-# Attaches the GIFs a PR's own run recorded (ci#49), from a run GitHub
-# starts on workflow_run: always from the default branch's copy of the
-# caller, which a PR can't change, and in a run of its own, so the token
-# that may attach (BOT_PR_TOKEN) is never in a run holding the PR's code.
-# An app calls it from a pr-gif-attach.yml of its own, copied from
-# gif/callers/pr-gif-attach.yml (lint/actions.ts holds every copy to the
-# rules in lint/gif-callers.ts: ci#92), woken by the
-# workflow whose pull_request run records: "PR" (the app's pr-gif.yml, one
-# job; the description, revision and screens checks are named PR too, so the
-# caller's job keeps to pr-gif.yml's runs) for a web app, its CI ("CI") for
-# an app whose CI records videos (sift). This repo's own gifs-attach.yml is the
-# same caller, keeping to gifs.yml's runs:
+# Attaches the GIFs a PR's run recorded (ci#49). workflow_run runs the default
+# branch's copy, so BOT_PR_TOKEN never meets PR code. Apps copy
+# gif/callers/pr-gif-attach.yml (lint/gif-callers.ts, ci#92):
 #
-#   on:
-#     workflow_run:
-#       workflows: [PR]         # sift: [CI]
-#       types: [completed]
-#   permissions: {}
-#   jobs:
-#     gif:
-#       # Web apps only: several workflows are named PR.
-#       if: contains(github.event.workflow_run.path, '/pr-gif.yml')
-#       permissions:
-#         contents: read
-#         actions: write        # sift: starts the "before" run on main; else read
-#         pull-requests: read
-#         statuses: write
-#       uses: jbhirsh/ci/.github/workflows/pr-gif-attach.yml@main
-#       secrets:
-#         bot-token: ${{ secrets.BOT_PR_TOKEN }}
+#     on:
+#       workflow_run:
+#         workflows: [PR]         # sift: [CI]
+#         types: [completed]
+#     permissions: {}
+#     jobs:
+#       gif:
+#         # Web apps only: several workflows are named PR.
+#         if: contains(github.event.workflow_run.path, '/pr-gif.yml')
+#         permissions:
+#           contents: read
+#           actions: write        # sift: starts the "before" run on main; else read
+#           pull-requests: read
+#           statuses: write
+#         uses: jbhirsh/ci/.github/workflows/pr-gif-attach.yml@main
+#         secrets:
+#           bot-token: ${{ secrets.BOT_PR_TOKEN }}
 #
-# Four jobs:
-#   - check (gif/check) checks out the default branch only (the app's
-#     settings) and reads the finished run and its PR through the API, with
-#     the Actions token: a pull_request run that ended success or failure
-#     (cancelled ones were overtaken by a newer push), not a fork's, whose
-#     PR is open with that run's commit still its head; and which scenarios
-#     the PR's whole diff changes. It sets the PR GIFs commit status
-#     pending (a workflow_run run doesn't show on the PR otherwise), or for
-#     a fork's PR says it wasn't attached. Nothing later runs for a fork:
-#     not the token, and not sift's run on main with the fork's flows.
-#   - make (gif/record), sift only: the GIFs from the videos the CI run
-#     recorded ("after") and from a gifs-only run it starts on main
-#     ("before", at the same commit's flows), for the changed scenarios
-#     only, uploaded as this run's pr-gif artifact. It runs ci's videos.ts
-#     and ffmpeg, none of the PR's code, and holds the Actions token
-#     (actions write), never BOT_PR_TOKEN. A newer push's cancels it; the
-#     run it started on main finishes unused. That run plays the PR's flows
-#     in main's cache scope, as a run by hand does, so it's started only for
-#     a branch of this repository: whoever can push one can already run
-#     code here. Never for a fork's.
-#   - attach (gif/attach), with BOT_PR_TOKEN and no checkout: reads the
-#     pr-gif artifact as data (gif/workflow.ts), checks it is this PR's at
-#     the commit checked, attaches what recorded, marks the failed
-#     scenarios' earlier blocks "Not updated", drops the automatic blocks of
-#     scenarios the PR no longer changes (also on a PR that changes none,
-#     with no recording), and edits nothing once the PR's head has moved.
-#     It takes turns with the other attach jobs for the PR, a run by hand's
-#     included.
-#   - report sets the PR GIFs status check started: success, or failure
-#     with this run's link.
-#
-# Not a pull-request workflow, so no required check or autofix trigger
-# depends on it, and its status is in no branch rule. Permissions: each job
-# asks only for what it uses, within what the caller grants (asking for
-# more fails the run at startup, even for a job that would be skipped);
-# make takes the caller's, as it asks more of sift's than of a web app's.
+# It is in no branch rule. Asking more than the caller grants fails the run at
+# startup, even for skipped jobs.
 name: PR GIFs attach
 
 on:
@@ -77,6 +34,9 @@ on:
         required: true
 
 jobs:
+  # check (gif/check) accepts only a successful or failed run of a
+  # same-repository, open PR at its head. It sets "PR GIFs" pending, or tells
+  # forks nothing was attached.
   check:
     name: Check the run
     runs-on: ubuntu-latest
@@ -104,6 +64,8 @@ jobs:
       - id: check
         uses: jbhirsh/ci/gif/check@main
 
+  # sift only: "before" GIFs come from a gifs-only run on main, in main's cache
+  # scope, playing the PR's flows. So never for forks. No BOT_PR_TOKEN here.
   make:
     name: Make the GIFs
     needs: check
@@ -112,9 +74,8 @@ jobs:
     # Waits on the gifs-only run it starts on main, which videos.ts allows
     # up to 3 hours.
     timeout-minutes: 200
-    # The caller's grant, which is sift's (actions write, to start the run on
-    # main): asking here for more than a web app's caller grants would fail
-    # its runs at startup, though this job never runs for it.
+    # The caller's grant: sift's actions write would fail web apps at startup,
+    # though this job never runs for them.
     concurrency:
       group: pr-gif-make-${{ github.repository }}-${{ needs.check.outputs.pr }}
       cancel-in-progress: true
@@ -133,11 +94,14 @@ jobs:
           head: ${{ needs.check.outputs.head }}
           after-run: ${{ github.event.workflow_run.id }}
 
+  # attach (gif/attach) holds BOT_PR_TOKEN and checks nothing out, reading the artifact as
+  # data (gif/workflow.ts). It drops blocks for scenarios no longer changed, even with no
+  # recording. It skips a moved head.
   attach:
     name: Attach them to the PR
     needs: [check, make]
-    # After make, or without it (a web app's, or a PR that changes no
-    # scenario): a make that failed still leaves its scenarios to mark.
+    # After make, or without it: a failed make still leaves its scenarios to
+    # mark.
     if: always() && needs.check.outputs.go == 'true' && needs.make.result != 'cancelled'
     runs-on: ubuntu-latest
     timeout-minutes: 10

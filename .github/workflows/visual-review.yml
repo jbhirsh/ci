@@ -1,52 +1,28 @@
-# Visual review (ci#64): each PR's screenshots against main's of the commit
-# it's built on, as a before/after table in the PR's description and the
-# `Visual changes` status. It runs from the default branch's copy of the
-# caller, on events GitHub starts there, so a PR can't change it, and it
-# never checks out or runs a PR's code: it reads the shots as bytes from
-# the runs' artifacts (visual-shots uploads them). An app calls it from a
-# visual-review.yml of its own:
+# Visual review (ci#64): each PR's screenshots against main's base commit, as a
+# table and the `Visual changes` status. It runs the default branch's caller and
+# never runs PR code, reading shots from artifacts. The app's caller:
 #
-#   on:
-#     workflow_run:
-#       workflows: [E2E, PR GIFs]   # its screenshot workflow, and its GIF bot's
-#       types: [completed]
-#     pull_request_target:
-#       types: [edited, auto_merge_enabled, auto_merge_disabled]
-#   permissions: {}
-#   jobs:
-#     review:
-#       permissions:
-#         actions: read
-#         contents: read      # write before BOT_PR_TOKEN turned auto-merge on
-#         statuses: write
-#         pull-requests: write
-#         issues: write
-#       uses: jbhirsh/ci/.github/workflows/visual-review.yml@main
-#       secrets:
-#         bot-pr-token: ${{ secrets.BOT_PR_TOKEN }}
+#     on:
+#       workflow_run:
+#         workflows: [E2E, PR GIFs]   # its screenshot workflow, and its GIF bot's
+#         types: [completed]
+#       pull_request_target:
+#         types: [edited, auto_merge_enabled, auto_merge_disabled]
+#     permissions: {}
+#     jobs:
+#       review:
+#         permissions:
+#           actions: read
+#           contents: read      # write before BOT_PR_TOKEN turned auto-merge on
+#           statuses: write
+#           pull-requests: write
+#           issues: write
+#         uses: jbhirsh/ci/.github/workflows/visual-review.yml@main
+#         secrets:
+#           bot-pr-token: ${{ secrets.BOT_PR_TOKEN }}
 #
-# Its settings are the app's `visual-review` key in .github/ci.json
-# (visual-review/settings.ts). Three jobs:
-#   - find (visual-review/find): which reviews the event calls for, from the
-#     event and the API alone (find.ts's header), each with its PR's or
-#     mockup issue's number;
-#   - review (visual-review), one per PR or mockup, in a concurrency group of
-#     its own so a PR's status writes take turns: compares, sets the status,
-#     and hands the table to attach as an artifact;
-#   - attach (visual-review/attach), one per target, in the group PR GIFs'
-#     attach job shares (pr-gif-attach-<repo>-<number>), so the two take
-#     turns on a description: uploads the pictures in one edit of the
-#     description with BOT_PR_TOKEN, then writes the finished table into its
-#     block and slots with the Actions token, which starts no workflow. No
-#     comment is posted (ci#144).
-# On Dependabot's npm bump, review also turns auto-merge on once nothing
-# changed (dependabot-merge/enable.ts), with BOT_PR_TOKEN, so the merge
-# starts main's E2E: one by the Actions token starts none, and every PR
-# built on that commit then fails for want of main's shots. GitHub names the
-# owner as having turned it on; on a bot's PR that accepts no changed screen
-# (status.ts).
-# Nothing waits on a clock: each event that could change a result runs it
-# again, and every run works the result out afresh.
+# Settings: the app's `visual-review` key (visual-review/settings.ts). Nothing
+# waits on a clock: each relevant event recomputes afresh.
 
 name: Visual review
 
@@ -70,8 +46,8 @@ jobs:
       github.event_name != 'workflow_run' ||
       contains(fromJSON('["pull_request", "push", "workflow_dispatch"]'), github.event.workflow_run.event)
     runs-on: ubuntu-latest
-    # A run by hand's shots are downloaded for their manifest: a mockup's
-    # names its issue, and one that names none is main's.
+    # A by-hand run's shots are downloaded for their manifest: a mockup's names
+    # its issue; otherwise main's.
     timeout-minutes: 10
     permissions:
       actions: read
@@ -91,6 +67,9 @@ jobs:
       - id: find
         uses: jbhirsh/ci/visual-review/find@main
 
+  # One per PR or mockup, in its own group so status writes take turns. On Dependabot npm
+  # bumps it enables auto-merge with BOT_PR_TOKEN, as an Actions-token merge starts no
+  # main E2E. That accepts no changed screen (status.ts).
   review:
     needs: find
     if: needs.find.outputs.any == 'true'
@@ -122,14 +101,13 @@ jobs:
           target: ${{ toJSON(matrix.target) }}
           upload-token: ${{ secrets.bot-pr-token }}
 
+  # Attaches pictures with BOT_PR_TOKEN, then writes the table with the Actions token,
+  # which starts no workflow. No comment is posted (ci#144).
   attach:
     needs: [find, review]
-    # After every review leg, a failed one too: its target simply handed
-    # nothing off. GitHub keeps one waiting job a group: a third queued
-    # while one runs and one waits cancels the waiting one. A visual-review
-    # attach lost that way is written at the PR's next review; a GIF attach
-    # fails the PR GIFs status, and its re-run writes it. A group of its own
-    # would instead let either edit overwrite the other's block.
+    # Runs even after failed review legs. It shares PR GIFs' attach group, so
+    # neither overwrites the other. A third queued job cancels the waiting one.
+    # The next review or a GIF re-run rewrites it.
     if: always() && needs.find.result == 'success' && needs.find.outputs.any == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10

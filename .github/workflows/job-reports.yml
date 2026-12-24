@@ -1,50 +1,29 @@
-# Publishes a CI run's job reports (job-summary) to the repository's GitHub
-# Pages, where every job summary links, and keeps one comment on the run's
-# pull request with every job's summary. An app calls it from a workflow of
-# its own that runs when the workflows with job summaries finish
-# (sync/callers/job-reports.yml, ci#230):
+# Publishes a CI run's job reports (job-summary) to GitHub Pages and keeps one summary comment on its PR. Call
+# it when summary workflows finish (sync/callers/job-reports.yml, ci#230):
 #
-#   on:
-#     workflow_run:
-#       workflows: [CI, E2E, Deployment Smoke Test, Visual regression, Cold-start bench]
-#       types: [completed]
-#   jobs:
-#     reports:
-#       permissions:
-#         contents: write
-#         actions: read
-#         pull-requests: write
-#       uses: jbhirsh/ci/.github/workflows/job-reports.yml@main
+#     on:
+#       workflow_run:
+#         workflows: [CI, E2E, Deployment Smoke Test, Visual regression, Cold-start bench]
+#         types: [completed]
+#     jobs:
+#       reports:
+#         permissions:
+#           contents: write
+#           actions: read
+#           pull-requests: write
+#         uses: jbhirsh/ci/.github/workflows/job-reports.yml@main
 #
-# and serves its job-reports branch on Pages (Settings, Pages: Deploy from a
-# branch, job-reports, / (root)). A workflow_run run belongs to the default
-# branch, so no pull request's checks list shows a row for it, and it runs
-# from the default branch's copy: a change to this workflow takes effect once
-# merged. (Calling it as the last job of each workflow, as the apps once
-# did, still works, and its jobs then show on the PR.) Either way gh fetches the run's job-summary-* artifacts,
-# which it can while the run is still going (actions/download-artifact
-# can't stand in: a single artifact it unpacks without its folder, so its
-# job's name is lost).
-#
-# A fork's run isn't published: its code wrote the pages, which would then
-# be served from the repository's own site. Nor is Dependabot's, whose token
-# can't push or comment. Publishes that overlap don't lose each other's
-# reports: each pushes with a lease and tries again on the branch as it
-# found it (publish.ts). This repository's own CI calls it the same way.
-#
-# Permissions: GitHub won't start a reusable workflow whose jobs ask for
-# more than the caller grants (the run fails at startup, with no jobs), and
-# a called workflow only keeps or lowers what its caller passes. So nothing
-# here is declared at the top: publish asks for exactly what every caller
-# has granted from the start, and comment asks for nothing, taking what the
-# caller passes. A caller that grants pull-requests: write gets the comment;
-# one that doesn't still publishes, and its comment job logs a notice.
+# Serve the job-reports branch on Pages (Settings, Pages, job-reports, / (root)). Changes here take effect only
+# once merged, as workflow_run uses the default branch's copy.
+# Publishes that overlap keep each other's reports (publish.ts).
 name: Job reports
 
 on:
   workflow_call:
 
 jobs:
+  # Never a fork's run: its code wrote the pages, which the repository's site would serve. Dependabot's
+  # token can't push or comment.
   publish:
     name: Publish job reports
     if: >-
@@ -76,20 +55,9 @@ jobs:
         with:
           run-id: ${{ github.event.workflow_run.id || github.run_id }}
 
-  # The pull request's comment (comment.ts), after the reports it links to
-  # are up. Its own job, so it takes turns of its own: runs for one branch write
-  # the comment one at a time, each reading it again just before writing.
-  # GitHub keeps one waiting job per group and cancels an older waiting one
-  # when another comes; the newer run writes the comment then. On workflow_run
-  # it reports the cancelled run too when both are for one commit. Otherwise
-  # it keeps that workflow's last sections, labelled as from an earlier commit
-  # until the workflow's next run. Publishing never waits on this.
-  # A push has no pull request to comment on. A deployment_status run (a
-  # probe's, job-summary's measurements) comments on the open pull request
-  # whose head is the deployed commit, and a production deployment of main
-  # on none (comment.ts). Its github.head_ref is empty and its deployment's
-  # ref is a commit, so its group is keyed on the run's branch, which
-  # publish reads from the API, or on the commit when it has none.
+  # The PR comment, after the reports are up, so only it takes turns. A newer run
+  # reports a cancelled one's sections, or keeps the last ones. No permissions
+  # here: asking more than a caller grants fails its startup.
   comment:
     name: Comment on the pull request
     needs: publish
@@ -105,6 +73,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     concurrency:
+      # deployment_status has no head_ref and may deploy a bare commit, hence the fallbacks.
       group: job-reports-comment-${{ github.event.workflow_run.head_branch || github.head_ref || needs.publish.outputs.branch || github.sha }}
       cancel-in-progress: false
     steps:

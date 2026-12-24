@@ -1,75 +1,33 @@
-# A PR's before/after GIFs, recorded in Actions and attached to the PR as
-# GitHub attachments (github.com/user-attachments/assets/…), so nothing goes
-# in git and no pictures branch is needed (ci#33). An app calls it from a
-# pr-gif.yml of its own, copied from gif/callers/pr-gif.yml (lint/actions.ts
-# holds every copy to the rules in lint/gif-callers.ts: ci#92): on each push
-# to a PR, to record the GIF scenarios the PR adds or changes (ci#49), and by hand (or through the Actions API,
-# as a Claude session can) for any scenario, side by side or after only:
+# A PR's before/after GIFs, attached as GitHub attachments, so nothing goes in git (ci#33, ci#49). Apps copy
+# gif/callers/pr-gif.yml (lint/gif-callers.ts, ci#92):
 #
-#   on:
-#     pull_request:
-#       types: [opened, synchronize, reopened]
-#     workflow_dispatch:
-#       inputs:
-#         pr: { description: The PR's number, required: true, type: number }
-#         scenarios: { description: 'Scenario files, space-separated', type: string, default: '' }
-#         side-by-side: { type: boolean, default: false }
-#         after-only: { type: boolean, default: false }
-#   permissions: {}
-#   jobs:
-#     gif:
-#       permissions:
-#         contents: read
-#         actions: write    # only an app whose CI records videos (sift)
-#       uses: jbhirsh/ci/.github/workflows/pr-gif.yml@main
-#       with:
-#         pr: ${{ inputs.pr || 0 }}
-#         scenarios: ${{ inputs.scenarios }}
-#         side-by-side: ${{ inputs.side-by-side == true }}
-#         after-only: ${{ inputs.after-only == true }}
-#       secrets:
-#         # Never on pull_request: that run is the PR's code.
-#         bot-token: ${{ github.event_name == 'workflow_dispatch' && secrets.BOT_PR_TOKEN || '' }}
+#     on:
+#       pull_request:
+#         types: [opened, synchronize, reopened]
+#       workflow_dispatch:
+#         inputs:
+#           pr: { description: The PR's number, required: true, type: number }
+#           scenarios: { description: 'Scenario files, space-separated', type: string, default: '' }
+#           side-by-side: { type: boolean, default: false }
+#           after-only: { type: boolean, default: false }
+#     permissions: {}
+#     jobs:
+#       gif:
+#         permissions:
+#           contents: read
+#           actions: write    # only an app whose CI records videos (sift)
+#         uses: jbhirsh/ci/.github/workflows/pr-gif.yml@main
+#         with:
+#           pr: ${{ inputs.pr || 0 }}
+#           scenarios: ${{ inputs.scenarios }}
+#           side-by-side: ${{ inputs.side-by-side == true }}
+#           after-only: ${{ inputs.after-only == true }}
+#         secrets:
+#           # Never on pull_request: that run is the PR's code.
+#           bot-token: ${{ github.event_name == 'workflow_dispatch' && secrets.BOT_PR_TOKEN || '' }}
 #
-# with a pr-gif-attach.yml beside it, which attaches what the pull_request
-# runs record (that workflow's header). An app whose CI records its
-# scenarios (sift) keeps this dispatch-only: its CI's run is the recording.
-# An app with only the workflow_dispatch trigger runs exactly what it ran
-# before ci#49, the "Recorded at" line aside.
-#
-# Three jobs, so the PR's code never runs beside the token:
-#   - changed (gif/changed): on pull_request, the scenario files the PR's
-#     whole diff adds or changes (gif.scenarios, from its merge base: every
-#     push records them all again); by hand, the inputs passed through. It
-#     runs on both, so the manual path never waits on a pull_request-only
-#     output.
-#   - record (gif/record) checks out the PR's head and records each
-#     scenario, "before" from main and "after" from the head, as a run of
-#     the gif tool on the owner's machine does (cli.ts; videos.ts for
-#     sift, from its CI's videos), and uploads the GIFs and pr-gif.json as
-#     the pr-gif artifact. It holds only the caller's Actions token. On
-#     pull_request, a newer push's recording cancels an older one's, whose
-#     cancelled run pr-gif-attach.yml ignores; runs by hand are never
-#     cancelled.
-#   - attach (gif/attach), by hand only, writes each scenario's table into
-#     the PR's description and uploads the GIFs with BOT_PR_TOKEN, a
-#     person's fine-grained token: GitHub refuses the Actions token for
-#     attachments. On pull_request, pr-gif-attach.yml attaches instead, from
-#     main's workflow file. Attach jobs for the same PR (either workflow's)
-#     take turns, so none loses another's edit; GitHub keeps one waiting, so
-#     a third while one waits cancels the waiting one's attach (its GIFs
-#     stay in its artifact).
-#
-# Dispatch it only for a PR whose code you'd run: a dispatched run's caches
-# are main's, and the record job runs the PR's code there (it saves no
-# cache itself). A pull_request run's are the PR's own.
-#
-# No required check depends on these job names, and there is no
-# trigger-level paths filter: on a PR that changes no scenario, changed
-# passes in seconds and record is skipped. Permissions: a called workflow
-# keeps or lowers what its caller grants, and a job here asking for more
-# fails the run at startup, so changed and record declare nothing and take
-# the caller's; attach needs none.
+# pr-gif-attach.yml attaches the pull_request recordings. sift's CI already records, so its copy stays
+# dispatch-only. Dispatch only PRs whose code you'd run: the record job runs it with main's caches.
 name: PR GIFs
 
 on:
@@ -105,6 +63,9 @@ on:
           code.
         required: false
 
+# Three jobs, so PR code never runs beside the token. There is no paths filter or required
+# check. changed and record declare no permissions, taking the caller's, as asking more
+# fails the run at startup.
 jobs:
   changed:
     name: Which scenarios changed
@@ -117,8 +78,8 @@ jobs:
       automatic: ${{ steps.changed.outputs.automatic }}
       record: ${{ steps.changed.outputs.record }}
     steps:
-      # The PR's head with its history, for the merge base; no file
-      # contents but .github's (the app's ci.json), and none of it run.
+      # The PR's head with history, for the merge base. Only .github's file
+      # contents, and none run.
       - uses: actions/checkout@v7
         if: github.event_name == 'pull_request'
         with:
@@ -140,8 +101,8 @@ jobs:
     needs: changed
     if: needs.changed.outputs.record == 'true'
     runs-on: ubuntu-latest
-    # A web app's two builds and recordings take minutes; sift's waits for
-    # its PR's CI run and a run on main, as videos.ts allows up to 3 hours.
+    # Web builds and recordings take minutes. sift waits for its PR's CI run and
+    # a main run; videos.ts allows 3 hours.
     timeout-minutes: 200
     concurrency:
       group: ${{ github.event_name == 'pull_request' && format('pr-gif-record-{0}-{1}', github.repository, needs.changed.outputs.pr) || format('pr-gif-record-{0}', github.run_id) }}
@@ -160,6 +121,9 @@ jobs:
           automatic: ${{ needs.changed.outputs.automatic }}
           head: ${{ needs.changed.outputs.head }}
 
+  # By hand only; GitHub refuses the Actions token for attachments. Attach jobs for one PR
+  # take turns. A third waiting one cancels the waiting one; its GIFs stay in its
+  # artifact.
   attach:
     name: Attach them to the PR
     needs: [changed, record]

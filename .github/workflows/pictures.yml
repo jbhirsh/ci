@@ -1,50 +1,15 @@
-# The pictures route (ci#133): a Claude session's own pictures (a screenshot
-# of GitHub's page, say) attached to an issue or a PR in this repository, as
-# a table between <!-- pictures:<block> --> markers in its description. A
-# session can push a branch and dispatch a workflow, but can't upload a
-# file, and GitHub refuses the Actions token for attachments. This replaces
-# a one-off workflow written per picture (ci#118's) with one checked entry
-# point. CONTRIBUTING.md ("Pictures from a session") gives the commands.
+# The pictures route (ci#133): attaches a session's own pictures to an issue or
+# PR here, between `<!-- pictures:<block> -->` markers. It replaces one-off
+# workflows (ci#118's). CONTRIBUTING.md ("Pictures from a session") gives the
+# commands.
 #
-# The session pushes its PNGs to an orphan pictures/<name> branch, places the
-# empty marker pair where the table belongs, and dispatches this on main.
-# Two jobs:
-#   - Files (pictures/from-branch, the Actions token only, no checkout):
-#     checks every input, reads only the named paths of refs/heads/<branch>
-#     through the API (plain files of at most 10 MB), checks them as
-#     pictures, uploads them as the run's artifact, and deletes the branch,
-#     on failure and cancel too, once its name was accepted.
-#   - Attach (pictures/attach, unchanged, BOT_PR_TOKEN, no checkout): uploads
-#     them through the host PR and writes the table into the target.
-# For an app's issue or PR, the session targets the host PR with a block
-# named for it, then copies the finished block into the app by REST: no
-# app gets a workflow, secret or file.
+# The session pushes PNGs to a pictures/<name> branch and dispatches this on
+# main. For an app, it targets the host PR, then copies the block over by REST.
 #
-# Trust, in plain words: the token is only in Attach, which runs none of a
-# PR's code or the session's files and checks nothing out, and every input
-# is checked where it enters (pictures/branch.ts, pictures/inputs.ts). That
-# keeps a PR's code and a session's files away from the token. It does not
-# guard the token against anyone who can push to this repository:
-# BOT_PR_TOKEN is a plain repository secret, so any workflow on any pushed
-# branch can already use it. The owner chose to say so rather than limit the
-# token to main with an environment (ci#133, decision B1).
-#
-# Traps:
-#   - The concurrency group is the whole run's and is pr-gif's attach group
-#     for the host PR, as gh can't edit a description conditionally. GitHub
-#     keeps one run running and one pending in a group, and a third queued
-#     cancels the pending one, which never reached Files and so keeps its
-#     branch: dispatch it again.
-#   - A pending run waits on the group, never on a timer, and nothing here
-#     waits on one: pictures/attach writes the table once the description
-#     links each picture, fetching none of them (lib/attach.ts says why).
-#   - run-name is "Pictures from <branch>": use a new branch name for each
-#     dispatch, so a session that lacks the dispatch's run id can find its
-#     run by name.
-#   - A failed Attach reruns on the same artifact (rerun-failed-jobs); a
-#     failed Files deleted the branch, so push again under a new name.
+# The token is only in Attach, which runs no PR or session code.
 name: Pictures
 
+# Use a new branch name per dispatch: without a run id, a session finds its run by name.
 run-name: Pictures from ${{ inputs.branch }}
 
 on:
@@ -81,11 +46,17 @@ on:
 
 permissions: {}
 
+# The whole run uses pr-gif's attach group, as gh can't edit a description conditionally.
+# A third queued run cancels the pending one, which keeps its branch: dispatch again.
+# Nothing waits on a timer.
 concurrency:
   group: pr-gif-attach-${{ github.repository }}-${{ inputs.host-pr || vars.PICTURES_HOST_PR }}
   cancel-in-progress: false
 
 jobs:
+  # Files reads only named plain files (at most 10 MB), checking inputs
+  # (pictures/branch.ts, pictures/inputs.ts). It deletes the accepted branch
+  # even on failure or cancel, so push again under a new name.
   files:
     name: Files
     runs-on: ubuntu-latest
@@ -103,6 +74,9 @@ jobs:
           columns: ${{ inputs.columns }}
           width: ${{ inputs.width }}
 
+  # A failed Attach reruns on the same artifact. Anyone who can push here can already use
+  # BOT_PR_TOKEN, a plain repository secret. The owner chose this over a main-only
+  # environment (ci#133, B1).
   attach:
     name: Attach
     needs: files
