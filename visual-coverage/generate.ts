@@ -67,7 +67,7 @@ export interface Adapter<P extends Page> {
    * pass 3), so pop-ups only saved data opens are shot. Absent: first visits only.
    */
   saved?: Readonly<Record<string, string>>;
-  /** look at every page of every route for what it opens (crawl.ts `everyPage`), not at a sample */
+  /** shoot every page of every route and what it opens (crawl.ts `everyPage`), not a sample */
   everyPage?: boolean;
 }
 
