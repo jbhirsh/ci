@@ -6,8 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = createRequire(import.meta.url)('typescript') as typeof ts;
 
-// Loaded afresh by each test: other tests load it inside a test, so Stryker tries a change to its
-// constants only in a test that loads it again.
+// Loaded afresh per test, or Stryker would miss changes to its constants.
 let codeOf: typeof import('./code.ts').codeOf;
 let commentOnly: typeof import('./code.ts').commentOnly;
 let directives: typeof import('./code.ts').directives;

@@ -1,10 +1,9 @@
 /**
  * Proves a branch changes comments only (ci#417):
  *
- *   node comment-only/check.ts <base> [head]
+ *     node comment-only/check.ts <base> [head]
  *
- * Run it in the repo to check. It compares the merge base of `base` with `head` (HEAD unless
- * given), lists each file that changes more than comments, and exits 1 when there is one.
+ * Run in the repo to check. It compares the merge base with `head` (default HEAD) and exits 1 on any code change.
  */
 import { isMain } from '../lib/entry.ts';
 import { appRoot } from '../lib/app.ts';

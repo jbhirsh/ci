@@ -1,15 +1,8 @@
 /**
- * What a file does, with its comments and layout taken out, so that two versions can be compared.
- * A check that costs time or money skips a change that only rewrites comments (ci#417).
+ * A file's code without comments or layout, so paid checks skip comment-only changes (ci#417). `codeOf` returns
+ * null when unsure (other language, syntax error): that counts as a change. Tool-steering comments are kept.
  *
- * `codeOf` returns null for a file it can't read for sure: another language, or a syntax error.
- * A null always counts as a change of code. Comments that steer a tool (`eslint-disable`,
- * `@ts-expect-error`, `v8 ignore`, …) are kept, in their place.
- *
- *   - TypeScript and JavaScript: the syntax tree's tokens, read by the TypeScript passed in.
- *   - YAML: its lines, less whole-line comments. Inside a block, only a `run: |` script loses them,
- *     and keeps them all when a heredoc or a quote that spans lines could make a `#` line data.
- *   - CSS: its text, less comments and extra spaces.
+ * TypeScript uses tokens; YAML keeps lines; CSS text.
  */
 import type ts from 'typescript';
 
@@ -109,6 +102,9 @@ function holdsData(lines: string[], at: number, column: number): boolean {
   return false;
 }
 
+// YAML drops whole-line comments. Inside a block, only a `run: |` script loses them, unless a heredoc or
+// multiline quote could make `#` data.
+
 /** A YAML file's lines, less the ones that are only a comment, or null when that can't be told. */
 function codeOfYaml(text: string): string | null {
   const lines = text.split('\n');
@@ -141,9 +137,8 @@ function codeOfYaml(text: string): string | null {
 }
 
 /**
- * A CSS file's text with its comments out and each run of space as one space. A comment with no
- * space beside it can join two words or part them, so it stays as a mark unless punctuation is
- * next to it. Strings are untouched.
+ * CSS without comments, spaces collapsed. A comment with no space beside it can join or split words. So it stays
+ * as a mark unless punctuation is next. Strings are untouched.
  */
 function codeOfCss(text: string): string {
   const notes: string[] = [];
