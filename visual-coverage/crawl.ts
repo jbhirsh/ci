@@ -32,6 +32,12 @@
 // `skipped`, for the report to name. A control that opens nothing is not an
 // error; only a pop-up is recorded.
 //
+// A route's other pages (a game each, say) are looked at after its first (panels.ts). There the controls
+// that opened a panel on the first page are found again by name, not by place, and a control the first
+// page lacks is clicked too (`otherPageClicks`). With `everyPage`, every page of every route is looked at
+// (of the pages the crawl loads: pass 1's, up to MAX_PAGES, and those found inside panels), and the pop-ups
+// of the controls only it has are offered too.
+//
 // No timer: a click waits for a pop-up to appear (a condition wait whose own
 // limit, OPEN_LIMIT_MS, only decides "this opens nothing") and a page is
 // ready on the load state.
@@ -87,6 +93,41 @@ export interface Seams {
   saved?: Readonly<Record<string, string>>;
   /** pass 4, the panels, tabs and flows (panels.ts): on unless false, which only a test of another pass sets */
   panels?: boolean;
+  /**
+   * every page of every route, not MAX_PAGES_PER_ROUTE of the routes with a panel: for an app whose pages
+   * differ (a page a game), at the price of a longer run and more shots
+   */
+  everyPage?: boolean;
+}
+
+/**
+ * What to click on one of a route's other pages, by place in its triggers (`here`): `again`, the controls
+ * that opened a panel on the first page, matched by name and, among namesakes, by order; and `added`, the
+ * controls the first page lacks, but the unsafe and an alert's, and no more than PER_LOOK look-alikes, as
+ * many as a first page's pop-up pass activates.
+ */
+export function otherPageClicks(
+  first: { triggers: readonly { name: string; sig: string }[]; openers: ReadonlySet<number> },
+  here: readonly { name: string; inAlert: boolean; sig: string }[],
+): { again: number[]; added: number[] } {
+  const ids = (all: readonly { name: string }[]) =>
+    all.map((t, i) => JSON.stringify([t.name, all.slice(0, i).filter((o) => o.name === t.name).length]));
+  const firstIds = ids(first.triggers);
+  const known = new Set(firstIds);
+  const opened = new Set([...first.openers].map((i) => firstIds[i]));
+  const taken = new Map<string, number>();
+  const again: number[] = [];
+  const added: number[] = [];
+  for (const [i, id] of ids(here).entries()) {
+    const t = here[i];
+    if (opened.has(id)) again.push(i);
+    else if (!known.has(id) && !t.inAlert && !UNSAFE.test(t.name)) {
+      const same = taken.get(t.sig) ?? 0;
+      taken.set(t.sig, same + 1);
+      if (same < PER_LOOK) added.push(i);
+    }
+  }
+  return { again, added };
 }
 
 // What runs in the page is text, not a function: Stryker instruments a
@@ -316,8 +357,8 @@ export async function crawl(page: Page, origin: string, seams: Seams = {}): Prom
   if (seams.panels !== false) {
     const withPanels = new Set<string>();
     const found = new Set<string>();
-    /** the body triggers that opened a panel on a route's first page: the only ones its other pages need clicking */
-    const openers = new Map<string, Set<number>>();
+    /** each route's first page's controls, and which of them opened a panel */
+    const firsts = new Map<string, Parameters<typeof otherPageClicks>[0]>();
     const pass4 = async (route: string, path: string, base: Open[], only: Set<number>) => {
       const res = await panelPass(page, coreOf(page, origin, path, seams, add), {
         route,
@@ -326,11 +367,11 @@ export async function crawl(page: Page, origin: string, seams: Seams = {}): Prom
         only,
       });
       if (res.found) withPanels.add(route);
-      if (base.length === 0) openers.set(route, res.openers);
+      if (base.length === 0) firsts.set(route, { triggers: res.triggers, openers: res.openers });
       for (const l of res.links) found.add(l);
     };
     for (const { route, path } of routes) await pass4(route, path, [], inertAt(path));
-    /** the pages of a route with a panel that pass 4 has looked at after its first */
+    /** the pages pass 4 has looked at after their route's first */
     const looked = new Set<string>();
     // Pages linked only from inside a panel or a tab (a game's calculator, say) join the crawl, on whichever page
     // of a route they were found; the pages of their routes are looked at in their turn.
@@ -354,18 +395,27 @@ export async function crawl(page: Page, origin: string, seams: Seams = {}): Prom
         const { path } = routes[routes.length - 1];
         await pass4(route, path, [], inertAt(path));
       }
-      // A route with a panel is visited on its other pages too, each keyed by what fills the route's parameters.
-      for (const route of withPanels) {
+      // A route with a panel is visited on its other pages too (with `everyPage`, every route is), each keyed
+      // by what fills the route's parameters.
+      for (const route of seams.everyPage ? routes.map((r) => r.route) : withPanels) {
         const first = routes.find((r) => r.route === route)!.path;
         const now = patternOf(first, patterns);
         const others = [...seen].filter((p) => patternOf(p, patterns) === now && p !== first);
-        for (const path of others.slice(0, MAX_PAGES_PER_ROUTE - 1).filter((p) => !looked.has(p))) {
+        const limit = seams.everyPage ? others.length : MAX_PAGES_PER_ROUTE - 1;
+        for (const path of others.slice(0, limit).filter((p) => !looked.has(p))) {
           looked.add(path);
-          await pass4(route, path, [{ role: 'page', name: pageName(now, path) }], openers.get(route)!);
+          const base = [{ role: 'page', name: pageName(now, path) }];
+          await replay(page, origin, path, [], seams);
+          const { again, added } = otherPageClicks(firsts.get(route)!, await triggersOf(page, 'body'));
+          // The added controls are probed as a first page's are, so pass 4 clicks only those that open no pop-up.
+          // Their pop-ups are offered only with `everyPage`.
+          const at = { ...startOf(route, path), open: base, saved: false };
+          await probe(page, origin, at, seams, sink, { controls: new Set(added), offer: seams.everyPage === true });
+          await pass4(route, path, base, new Set([...again, ...added.filter((i) => inertAt(path).has(i))]));
         }
       }
     }
-    for (const route of withPanels) {
+    for (const route of seams.everyPage ? [] : withPanels) {
       const first = routes.find((r) => r.route === route)!.path;
       const now = patternOf(first, patterns);
       const pages = [...seen].filter((p) => patternOf(p, patterns) === now).length;
@@ -431,6 +481,11 @@ async function probe(
   at: Frame,
   seams: Seams,
   sink: { skipped: string[]; capped: string[]; add: (o: Offered) => boolean; inertAt: (path: string) => Set<number> },
+  /**
+   * the only controls to activate on the page as loaded, and whether what they open is offered; without,
+   * every control is, and a pop-up's own always are
+   */
+  only?: { controls: ReadonlySet<number>; offer: boolean },
 ): Promise<void> {
   if (at.depth >= DEPTH) return;
   await replay(page, origin, at.path, at.steps, seams, at.saved);
@@ -439,6 +494,7 @@ async function probe(
   const probed = new Map<string, number>();
   let looked = 0;
   for (const [nth, t] of all.entries()) {
+    if (only && !only.controls.has(nth)) continue;
     if (t.inAlert || UNSAFE.test(t.name)) {
       sink.skipped.push(`${at.route}: "${t.name}" (${t.inAlert ? 'inside an alert dialog' : 'a destructive name'})`);
       continue;
@@ -489,7 +545,7 @@ async function probe(
     };
     if (at.saved) found.saved = true;
     // With saved data, a pop-up a first visit found is looked inside again: a box in it may offer a list now.
-    if (sink.add(found) || at.saved) {
+    if (((only?.offer ?? true) && sink.add(found)) || at.saved) {
       await probe(page, origin, { ...at, open, steps, scope: 'popup', depth: at.depth + 1 }, seams, sink);
     }
     // What is open now is not the page we were probing: back to it.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { crawl, replay } from './crawl.ts';
+import { crawl, otherPageClicks, replay } from './crawl.ts';
 
 // crawl.ts's limits, written again here so that changing one is noticed.
 const MAX_PAGES = 120;
@@ -486,5 +486,30 @@ describe('crawl, saved data', () => {
     // Each page crawled once and probed once; nothing marked saved.
     expect(c.offered.some((o) => o.saved)).toBe(false);
     expect(c.log.gotos.filter((p) => p === '/b')).toHaveLength(2);
+  });
+});
+
+describe('otherPageClicks', () => {
+  const t = (name: string, sig = name, inAlert = false) => ({ name, sig, inAlert });
+
+  it('finds what opened something again by name and order among namesakes, wherever it now is', () => {
+    const first = { triggers: [t('Menu'), t('More'), t('More')], openers: new Set([2]) };
+    expect(otherPageClicks(first, [t('More'), t('Menu'), t('More')])).toEqual({ again: [2], added: [] });
+    // A second Menu is one the first page lacks.
+    expect(otherPageClicks(first, [t('Menu'), t('Menu')])).toEqual({ again: [], added: [1] });
+  });
+
+  it('clicks what the first page lacks, but not the unsafe, an alert’s, or a third look-alike', () => {
+    const first = { triggers: [t('Menu')], openers: new Set<number>() };
+    const here = [
+      t('Menu'),
+      t('Delete game'),
+      t('Sure', 'sure', true),
+      t('Row 1', 'row'),
+      t('Row 2', 'row'),
+      t('Row 3', 'row'),
+      t('Checker'),
+    ];
+    expect(otherPageClicks(first, here)).toEqual({ again: [], added: [3, 4, 6] });
   });
 });

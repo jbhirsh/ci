@@ -91,6 +91,8 @@ export interface Adapter<P extends Page> {
    * Absent, every page is crawled and shot as a first visit.
    */
   saved?: Readonly<Record<string, string>>;
+  /** look at every page of every route for what it opens (crawl.ts `everyPage`), not at a sample */
+  everyPage?: boolean;
 }
 
 /** One check of a generated shot's page. */
@@ -219,6 +221,7 @@ export async function generate<P extends Page & { url(): string }>(
     prepare: (p) => adapter.prepare(p as P, adapter.themes[0]),
     ready: (p) => adapter.ready(p as P),
     saved: adapter.saved,
+    everyPage: adapter.everyPage,
   });
   const failed: Record<string, string> = {};
   const broken: Record<string, string> = {};
