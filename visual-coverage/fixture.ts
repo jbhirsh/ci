@@ -1,19 +1,9 @@
-// The fixture check (ci#362): the crawl fails when the app can show data its
-// fixture lacks. The visual run's own stubbed answers to the app's GraphQL
-// operations (generate.ts saves them) are read against the app's schema:
+// The fixture check (ci#362): fails when the app can show data its fixture lacks. The visual run's
+// stubbed GraphQL answers (saved by generate.ts) are read against the app's schema. The fix is a
+// fixture row.
 //
-//   - a field the app selects that is empty (null, "", [] or left out) in every answer:
-//     nothing the fixture holds fills it, so no shot ever shows it;
-//   - a value of an enum whose field the app selects that no answer holds.
-//
-// A new field or enum value in the schema fails the check only once the app
-// selects it (an operation that asks for it), which is when the page could
-// show it. The failure names the field or value; the fix is a fixture row.
-// An app whose schema is not a `.graphql` file named in its `codegen.ts`, or
-// that has no answers (no GraphQL, no stubs), is skipped, and the report
-// says so. A fragment is applied to every object under it, whatever its
-// type. JSON inside one field (a stored card's body) is opaque here: the
-// app tests it itself.
+// A new field or enum value counts only once the app selects it. A fragment applies to every object
+// under it, whatever its type. JSON inside one field is opaque: the app tests that itself.
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';

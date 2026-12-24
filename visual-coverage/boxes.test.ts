@@ -1,7 +1,6 @@
-// The owner's boxes in a PR description are read by four patterns (status.ts's
-// Screens approved and owner-box patterns, gate.ts's New exceptions approved,
-// gif-check.ts's No GIF needed). One battery of box shapes is held against each
-// of them, so a pattern that reads a shape another refuses is found here.
+// Four patterns read the owner's PR description boxes: status.ts's two, gate.ts's and
+// gif-check.ts's. One battery of box shapes tests each, so a pattern reading a shape another
+// refuses is found.
 
 import { describe, expect, it } from 'vitest';
 import { approvalOf, tickedBoxes, unticked } from '../visual-review/status.ts';

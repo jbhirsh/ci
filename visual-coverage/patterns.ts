@@ -1,23 +1,14 @@
-// Route patterns from the paths a crawl found, and a path's pattern back.
-//
-// An app's router knows `/rules/:slug`; a browser only ever sees
-// `/rules/catan`. The crawl reads the paths of every same-origin link it
-// finds and folds them: a segment that looks like an id (a number, a UUID,
-// a hex string of eight or more) is `:id`, and a segment that is one of at
-// least three different values under the same parent is `:param` (never the
-// first segment: `/rules`, `/score` and `/timer` are three pages, not one). So
-// `/rules/catan`, `/rules/pandemic` and `/rules/risk` are one `/rules/:param`,
-// while a lone `/rules/new` stays `/rules/new`. A path with fewer than three
-// siblings is therefore its own pattern: a route with only two items in the
-// crawl keeps their two paths, never a wrongly folded one.
-//
-// The visual run records the concrete path of each shot, and `patternOf`
-// gives it the pattern the crawl found, so an address never has to be
-// guessed at from the shot alone.
+// Route patterns from the paths a crawl found, and a path's pattern back. A browser only sees
+// `/rules/catan`; the router knows `/rules/:slug`. So shot paths get the crawl's pattern, never a
+// guess from one shot.
 
 /** How many different values under one parent make a parameter. */
 const PARAM_AT = 3;
 
+/**
+ * An id-like segment (number, UUID, eight-plus hex) is `:id`. Three values under one parent make
+ * `:param`; fewer stay their own pattern, never wrongly folded.
+ */
 const idLike = (seg: string): boolean =>
   /^\d+$/.test(seg) || /^[0-9a-f]{8,}$/i.test(seg) || /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(seg);
 
@@ -59,8 +50,8 @@ const fits = (pattern: string, path: string): boolean => {
 };
 
 /**
- * The pattern a concrete path belongs to: the most specific one that
- * matches (a static segment beats a parameter), else the path itself.
+ * The pattern a concrete path belongs to: the most specific match (static beats parameter), else
+ * the path itself.
  *
  * @param path a concrete path
  * @param patterns the crawl's patterns

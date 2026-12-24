@@ -1,12 +1,8 @@
-// The coverage check's side of the `Visual changes` review (ci#317, step 2):
-// what a PR adds to the app's coverage, read for the status (visual-review/
-// review.ts, which runs with the Actions token and runs none of the PR's code).
+// The coverage side of the `Visual changes` review (ci#317, step 2): what a PR adds to coverage,
+// for visual-review/review.ts. That runs with the Actions token and none of the PR's code.
 //
-// It reads, as data only: the PR's shots (their sidecars, the crawl's list of
-// what the app offers) against main's, the app's `visual-coverage.json` at the
-// PR's head and at its base, the PR's files, its description and its GIF
-// scenarios' source. delta.ts says what the head added; gif-check.ts what a
-// PR that adds a feature or motion is missing; gate.ts what the status says.
+// All read as data: the PR's shots against main's, `visual-coverage.json` at head and base, files,
+// description and GIF scenarios.
 
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

@@ -1,9 +1,6 @@
-// The visual run's side of the coverage check (ci#317, step 2): after each
-// test, one line says which page and pop-ups the shots it took are of, and
-// where its labelled parts are (the before-and-after page, ci#379, names a
-// change by the part it is in).
-// Synced into each app beside the crawl. An app wires it in one fixture, in
-// the file where its `test` is made (the same place axe's hook goes):
+// The visual run's side of the coverage check (ci#317, step 2). After each test, one line records
+// its shots' page, pop-ups and labelled parts (ci#379). Synced beside the crawl. Wire it in one
+// fixture, where `test` is made (as axe's hook is):
 //
 //   _coverage: [
 //     async ({ page }, use, info) => {
@@ -14,20 +11,7 @@
 //     { auto: true },
 //   ],
 //
-// What it writes, to `visual-shots/coverage/shots-<worker>.jsonl`, one line a
-// test that took a shot: the test's title, the page's path (concrete: the
-// crawl's patterns fold it later), the pop-ups open when the test ended, and
-// the pictures the test wrote (every PNG under `visual-shots/` newer than the
-// test's start), and the screen's labelled parts (dialogs, toolbars, menus,
-// regions, anything with an accessible name or `data-lint-name`) as boxes in
-// CSS pixels, with the viewport's width. A test with `annotation: { type: 'generated' }` is a
-// generated shot (coverage.spec.ts); any other is handwritten, and says why
-// with `annotation: { type: 'why', description: 'error' | 'empty' | 'loading'
-// | 'filled' }`.
-//
-// The file is written by the PR's own code, so nothing reads it as proof:
-// compare.ts checks its shape, that each picture exists, and takes the
-// pictures' hashes from the pictures themselves.
+// The PR's code writes it, so compare.ts checks it.
 
 import { appendFileSync, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -80,7 +64,10 @@ export interface TestInfoLike {
   annotations: { type: string; description?: string }[];
 }
 
-/** Every PNG under `dir` modified at or after `since`, as a path from `base` (the checkout, as a collected folder keeps it). */
+/**
+ * Every PNG under `dir` modified at or after `since`, relative to `base`. `base` is the checkout, as collected
+ * folders keep paths.
+ */
 export function pngsSince(base: string, dir: string, since: number): string[] {
   const out: string[] = [];
   if (!existsSync(path.join(base, dir))) return out;
@@ -99,11 +86,8 @@ export function pngsSince(base: string, dir: string, since: number): string[] {
 export const suffixOf = (project: { name: string }) => `-${project.name}-${process.platform}.png`;
 
 /**
- * The pictures a test took among those written meanwhile. With other tests
- * running in parallel, "written since" holds their pictures too, so it keeps
- * only the ones named for this test: `<name>[-light|-dark]<suffix>`. A test
- * whose pictures aren't named for it (several shots, another name) keeps
- * all of them, the less exact answer.
+ * The pictures this test took. Parallel tests' pictures are also newer, so keep those named
+ * `<name>[-light|-dark]<suffix>`. With none so named, keep all, less exactly.
  */
 export function ownPngs(pngs: string[], name: string, suffix: string): string[] {
   const own = pngs.filter((rel) => isOwn(rel, name, suffix));
@@ -121,11 +105,11 @@ function isOwn(rel: string, name: string, suffix: string): boolean {
 /**
  * Writes the test's line, if it took a shot.
  *
- * @param page the test's page, as the test left it
+ * @param page as the test left it
  * @param info the test's info
  * @param since when the test started, in ms
- * @param base the app's root (the working directory)
- * @param shots the folder the app's screenshots are written to
+ * @param base the app's root
+ * @param shots the app's screenshot folder
  */
 export async function recordCoverage(
   page: Page & { url(): string },
@@ -142,8 +126,8 @@ export async function recordCoverage(
   const where = new URL(page.url(), 'http://app.test').pathname;
   const suffix = suffixOf(info.project);
   const own = ownPngs(pngs, info.title, suffix);
-  // Parts are read as the test ends: they describe its pictures only when those are of one
-  // screen, named for the test.
+  // Parts are read as the test ends. They describe its pictures only when those show one screen,
+  // named for the test.
   const oneScreen = own.every((rel) => isOwn(rel, info.title, suffix));
   const line = {
     name: info.title,
@@ -157,6 +141,10 @@ export async function recordCoverage(
   writeLine(base, info.parallelIndex, line);
 }
 
+/**
+ * A line of `visual-shots/coverage/shots-<worker>.jsonl`. Parts are named regions or
+ * `data-lint-name`s. Handwritten tests annotate `why`: error, empty, loading or filled.
+ */
 export interface Line {
   name: string;
   path: string;

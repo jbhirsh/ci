@@ -1,8 +1,6 @@
-// The generator in real WebKit, against a small site: every key gets a shot
-// named for it, in each theme, with its line in the sidecar; a shot that
-// cannot be taken is reported in `failed`, never thrown; and a key only the
-// app's saved data reaches is shot with that data in storage, every other
-// with it out.
+// The generator in real WebKit, against a small site. Every key gets a named shot in each theme and
+// a sidecar line. A failed shot lands in `failed`, never thrown. Only keys needing saved data are
+// shot with it.
 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';

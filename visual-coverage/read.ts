@@ -1,10 +1,6 @@
-// Reads the coverage facts out of a collected visual-shots folder (the
-// artifact of the screenshot job, or the app's own `visual-shots/`): the
-// shots' sidecar lines, what the crawl offered, the pictures on disk with
-// their hashes. Everything in it was written by the PR's own code, so this
-// only parses (a line that is not JSON, or a file of the wrong shape, is a
-// problem for compare.ts to report, never a throw) and takes each picture's
-// hash from the picture itself.
+// Reads the coverage facts from a collected visual-shots folder or the app's `visual-shots/`. The
+// PR's own code wrote it all, so this only parses. A bad line or shape is compare.ts's to report,
+// never a throw.
 
 import { createHash } from 'node:crypto';
 import { existsSync, globSync, readFileSync } from 'node:fs';
@@ -40,6 +36,7 @@ export function readFacts(
 ): Facts & { skipped: string[]; capped: string[] } {
   const side = sideOf(dir);
   const pngs = new Set(globSync('**/*.png', { cwd: dir }).filter((p) => !p.startsWith(`${side}/`)));
+  // Each picture's hash is taken from the picture itself.
   const hash = (rel: string) =>
     createHash('sha256')
       .update(readFileSync(path.join(dir, rel)))

@@ -1,11 +1,6 @@
-// What a PR adds to the coverage check's facts (ci#317, step 2), compared with
-// the base's: the screens and sheets the crawl finds that the base's crawl did
-// not (a new feature), the handwritten scenarios it adds (each is a state the
-// crawl can't reach, so a growing list is the thing to watch), and the
-// exceptions it adds. A base with no coverage data (a main from before the
-// check) has nothing to compare with, so it adds nothing: the first PR after
-// the check lands is never held for the whole app's worth. Pure: both sides'
-// facts come in, the differences go out.
+// What a PR adds to the coverage facts (ci#317, step 2): new screens and sheets, handwritten
+// scenarios and exceptions. A base with no coverage data adds nothing. So the first PR after
+// landing isn't held for everything. Pure.
 
 import { readExceptions, readSidecar } from './compare.ts';
 import type { Facts } from './compare.ts';
@@ -34,7 +29,8 @@ function hasData(facts: Facts): boolean {
 }
 
 /**
- * The delta of a head over its base.
+ * The delta of a head over its base. Handwritten scenarios are states the crawl can't reach, so
+ * watch that list grow.
  *
  * @param head the PR's facts
  * @param base the base's facts, or null when its shots hold none

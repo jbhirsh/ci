@@ -1,21 +1,13 @@
-// The PR-side half of the GIF requirement (ci#317, step 2): reads a PR's
-// files and description through the API, with the Actions token only, and
-// runs gif-need.ts's verdict on them. It runs none of the PR's code.
+// The PR-side half of the GIF requirement (ci#317, step 2). Reads a PR through the API with only
+// the Actions token, and runs gif-need.ts's verdict. It runs none of the PR's code.
 //
 //   node <ci clone>/visual-coverage/cli.ts gif <owner/repo> <pr> [--enforce]
 //
-// What it reads: the lines each changed file adds (the files' `patch`), the
-// GIF scenarios the PR adds or changes (`gif.scenarios`, as PR GIFs finds
-// them), the description's `pr-gif:<scenario>` markers, and its "No GIF
-// needed" box (`- [ ] **You:** No GIF needed: <reason>`), which only the
-// owner ticks.
+// Only the owner ticks `- [ ] **You:** No GIF needed: <reason>`.
 //
-// The new keys (`newKeys`) come from the caller: the privileged visual review
-// compares the PR's crawl with main's (delta.ts), which this check can't read.
-// Which keys a scenario opens (`opened`) is read from the scenario's source at
-// the PR's head (openedBy): a recording would be exact, but the review runs
-// before the GIFs exist, so a scenario counts when its source names the dialog
-// or the route.
+// It reads added `patch` lines, changed `gif.scenarios` and `pr-gif:<scenario>` markers. `newKeys`
+// come from the privileged review (delta.ts). `opened` comes from scenario source, as no recordings
+// exist yet.
 
 import { blanked } from '../visual-review/status.ts';
 import { appConfig, appRoot } from '../lib/app.ts';
@@ -52,7 +44,10 @@ function waiverPattern(): RegExp {
   return /^[ \t>]*(?:[-*+]|\d+[.)])[ \t]+\[([ xX])\][ \t]+(?:[*_]*you:[*_]*[ \t]*)?[*_]*no gif needed\b[*_]*:?[ \t]*(.*)$/im;
 }
 
-/** The description's "No GIF needed" box: ticked or open, with its reason; a box in a comment or a code fence doesn't count. */
+/**
+ * The description's "No GIF needed" box: ticked or open, with its reason. A box in a comment or code fence doesn't
+ * count.
+ */
 export function waiverOf(body: string): GifFacts['waiver'] {
   const m = waiverPattern().exec(blanked(body));
   if (!m) return { state: 'absent' };
@@ -66,14 +61,11 @@ function routeStart(route: string): string {
 }
 
 /**
- * The new keys each scenario's source opens. A key with a pop-up is opened when the
- * source names the innermost pop-up's accessible name in quotes and the route's own
- * start; a bare route when the source names the route's start in quotes. It is a
- * reading of the source, not a recording: it can say yes to a scenario that only
- * mentions the name, and the owner's eye on the GIF is the rest of the check.
+ * The new keys each scenario's source opens. A pop-up key needs its innermost name quoted plus the
+ * route's start; a bare route, the start. A mention counts: the owner's GIF look covers that.
  *
- * @param sources each scenario's name and its source
- * @param newKeys the keys the head adds
+ * @param sources names and sources
+ * @param newKeys head-added keys
  */
 export function openedBy(sources: Record<string, string>, newKeys: string[]): Record<string, string[]> {
   const quoted = (source: string, text: string) =>
@@ -152,7 +144,7 @@ export function verdictOf(facts: PrFacts, root: string = appRoot()): Verdict {
  * @param pr the PR's number
  * @param api `gh api` with its arguments, returning its output
  * @param root the app's checkout, for its `gif` setting
- * @param newKeys the keys the head's crawl finds and the base's does not
+ * @param newKeys keys the head's crawl finds and the base's doesn't
  */
 export function checkPr(
   repo: string,

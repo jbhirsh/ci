@@ -1,22 +1,9 @@
-// Does a PR need GIFs, and does it have them (ci#317, step 2)? Pure: the
-// PR's facts come in, a verdict goes out. The shared rule says a change that
-// moves something, or a new screen, needs a GIF scenario; this is the check.
+// Does a PR need GIFs, and does it have them (ci#317, step 2)? Pure: the PR's facts in, a verdict
+// out. The owner clears a false alarm by ticking `**You:** No GIF needed: <reason>`; the push hook
+// refuses an agent's tick.
 //
-// A PR needs a GIF when it adds a "feature", detected from its diff, never a
-// label:
-//   - a key the crawl finds on the PR's head and not on main (a new route,
-//     sheet, menu or dialog), or
-//   - motion added to `src/**`: `@keyframes`, an `animate-*` class, a
-//     transition on transform, opacity, height, width or everything, or a
-//     drag or touch-move handler, that the file has more of than before (motion
-//     that only moved, and a comment about it, add none). A colour-only
-//     transition (`transition-colors`) is not motion.
-//
-// What satisfies it: the PR adds or changes a GIF scenario, with its
-// `pr-gif:<scenario>` marker in the description, and for a new key a scenario
-// whose recording opened that key (or something inside it). The owner clears
-// a false alarm with the open Checklist box `**You:** No GIF needed: <reason>`
-// ticked, which only the owner ticks (the push hook refuses an agent's).
+// A "feature" needs a GIF, per the diff, never a label: a new key or added `src/**` motion. A
+// changed scenario and marker satisfy it; new keys also need a recording opening them.
 
 export interface GifFacts {
   /** keys the crawl finds on the head and not on main */
@@ -42,6 +29,10 @@ export interface Verdict {
   missing: string[];
 }
 
+/**
+ * Motion is `@keyframes`, `animate-*` classes, drag or touch-move handlers, or transitions of
+ * transform, opacity, height, width or all. `transition-colors` doesn't count.
+ */
 const MOTION_TOKEN = [
   /^transition$/,
   /^transition-(all|transform|opacity|height|width)$/,
@@ -56,9 +47,8 @@ export function isComment(line: string): boolean {
 }
 
 /**
- * The motion a line adds, one entry for each: a transition or animation class,
- * or a keyframes rule or drag handler. A comment adds none, and a class named
- * in a trailing `/* ... *\/` is not read.
+ * The motion a line adds, one entry each: transition or animation class, keyframes rule or drag
+ * handler. Comments add none. A class in a trailing `/* ... *\/` is not read.
  */
 export function motionTokens(line: string): string[] {
   if (isComment(line)) return [];
@@ -79,10 +69,8 @@ function counted(lines: string[]): Map<string, number> {
 }
 
 /**
- * The files of `src/**` that add motion: a transition, animation, keyframes rule
- * or drag handler the file has more of than before. One that only moves (a
- * line reflowed, a class re-sorted, a handler passed on) is the same motion and
- * adds none, and neither does a comment that talks about it.
+ * The files of `src/**` with more motion than before. Motion merely moved (reflowed, re-sorted,
+ * passed on) adds none, nor does a comment about it.
  */
 export function motionAdded(added: Record<string, string[]>, removed: Record<string, string[]> = {}): string[] {
   return Object.entries(added)

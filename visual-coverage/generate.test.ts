@@ -69,7 +69,7 @@ describe('recordAnswers', () => {
 });
 
 describe('registerOnce', () => {
-  /** A page that notes what it was really given. */
+  /** A page that notes what it was given. */
   function scripted() {
     const given: unknown[][] = [];
     const page = {

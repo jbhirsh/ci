@@ -1,21 +1,14 @@
-// What a visual shot or an offered screen is called, so the crawl's list of
-// what an app offers and the fixture's list of what the visual run shows can
-// be compared (visual-coverage/compare.ts).
+// What a shot or offered screen is called, so the crawl's list and the fixture's can be compared
+// (visual-coverage/compare.ts).
 //
-// A key is a route pattern, and for a sheet, menu or dialog opened on it,
-// the role and accessible name of each open one, outermost first:
+// A key is a route pattern, then each open pop-up's role and name, outermost first:
 //
 //   /rules/:slug
 //   /rules/:slug › dialog:Kingdom cards
 //   /rules/:slug › dialog:Kingdom cards › menu:View
 //
-// The route pattern is the router's own (`/poll/:id`, never `/poll/ab12…`),
-// so a capability id in an address never reaches a report or a file name.
-// Names are kept as the DOM gives them, with runs of whitespace folded: a key
-// that differs only in spacing is the same screen.
-//
-// It also holds the types the crawl and panels.ts share (Page, Step, Offered),
-// so neither imports the other's types: a dependency cycle fails an app's lint.
+// Page, Step and Offered live here: crawl.ts and panels.ts importing each other's types would be a
+// cycle, failing lint.
 
 export interface Open {
   role: string;
@@ -23,9 +16,8 @@ export interface Open {
 }
 
 /**
- * The part of Playwright's `Page` the crawl uses, so this file type-checks in
- * ci (which has `playwright`) and in an app (which has `@playwright/test`)
- * alike, and a test can hand it a real page from either.
+ * The part of Playwright's `Page` the crawl uses. It type-checks in ci (`playwright`) and apps
+ * (`@playwright/test`), and tests can pass either's page.
  */
 export interface Page {
   goto(url: string, options?: { waitUntil?: 'load' }): Promise<{ headers(): Record<string, string> } | null>;
@@ -43,7 +35,7 @@ export interface Locator {
 /** Where a trigger is looked for: the whole page, or the innermost open pop-up. */
 export type Scope = 'body' | 'popup';
 
-/** One step of a click path: the nth trigger of the page, or of the pop-up opened by the step before. */
+/** One click-path step: the nth trigger of the page, or of the pop-up the previous step opened. */
 export interface Step {
   /** where the trigger lives: the page, or the pop-up opened by the step before */
   scope: Scope;
@@ -58,6 +50,10 @@ export interface Step {
   panelAt?: number;
 }
 
+/**
+ * `route` is the router's own pattern (`/poll/:id`, never `/poll/ab12…`), so capability ids reach
+ * no report or file name.
+ */
 export interface Offered {
   key: string;
   route: string;
@@ -70,6 +66,7 @@ export interface Offered {
   saved?: true;
 }
 
+/** Spacing differences are the same screen. */
 const fold = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
 /** One open sheet, menu or dialog as it appears in a key. */
