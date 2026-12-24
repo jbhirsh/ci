@@ -11,9 +11,9 @@ const action: { runs: { steps: { name?: string; run?: string }[] } } = parse(
 const install = action.runs.steps.find((step) => step.name === 'Install the browsers and their system libraries')!.run!;
 
 /**
- * Runs the install step with stand-ins on PATH, and answers what they were asked, in order. `timeout`
- * cuts the first `cut` attempts, and `pgrep` finds a running dpkg when `installing`. `sudo` only notes
- * the command, so nothing here touches the machine's apt.
+ * Runs the install step with stand-ins on PATH and answers their calls in order. `timeout` cuts the
+ * first `cut` attempts; `pgrep` finds dpkg when `installing`. `sudo` only notes, so apt is
+ * untouched.
  */
 function run({ cut, installing = false }: { cut: number; installing?: boolean }) {
   const bin = mkdtempSync(path.join(tmpdir(), 'playwright-install-'));
