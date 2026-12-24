@@ -308,9 +308,9 @@ BoardGames and fog-and-frontier through the sync, with no setting.
 - **A crawl that takes too long** can be shared between machines. A workflow job sets
   `VISUAL_CRAWL_SLICE` to `1/2` (and another to `2/2`) for one visual project. Each crawls the
   whole app and shoots its share of the keys. `visual-shots/join` puts them together.
-- **A route's other pages** (a page a game) are sampled: up to twelve pages of a route with a
-  panel, tab or flow. An app's adapter sets `everyPage: true` for every page of every route (of
-  the pages the crawl loads). Its crawl runs much longer, so share it between machines (above).
+- **A route's other pages** (a page a game) are sampled. A route with a panel, tab or flow gets
+  up to twelve. An app's adapter sets `everyPage: true` to look at every page the crawl loads.
+  That crawl runs much longer, so share it between machines (above).
 - **Generated shots.** `coverage.spec.ts` takes a shot of every key the crawl finds, in each
   theme and visual project. It goes through the app's own `adapter.ts` (`generate.ts` says what
   it holds). So a new page or sheet is shot with nothing written.
