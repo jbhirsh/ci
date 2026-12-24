@@ -1,7 +1,5 @@
-// The hook's settings file, which the sync carries into each app as
-// `.claude/settings.json` (sync/manifest.json): it must parse, name the hook
-// for Bash, run it from the ci clone the user rules point into, and never
-// block when it can't find it.
+// Synced hook settings (`.claude/settings.json`) must parse, hook Bash from ci clone, never block
+// if missing.
 
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';

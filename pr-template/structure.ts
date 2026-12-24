@@ -1,21 +1,9 @@
-// What a PR template of the shared shape holds (ci#79), checked by the unit
-// test on this repo's master (`.github/pull_request_template.md`) and by the
-// self-test on an app's copy:
-//   - the headings Goal (Problem, for a bug fix), Plan (Solution, for a bug
-//     fix), Changes, Checklist and, optionally, Revisions, in that order;
-//   - no `No visible UI change` box: visual review decides whether a screen
-//     changed, so the template has nothing to tick;
-//   - the empty marker pair visual review's summary goes in
-//     (`describe:visual-review`), and the pairs the changes tool writes
-//     (`pr-changes:change:1`, `pr-changes:revisions`);
-//   - no picture outside a comment: a stray example would pass for evidence.
-// A PR's own description is held to the same headings by body.ts, with its
-// tools' blocks filled in and the placeholders gone.
+// Shared PR template contents (ci#79), checked on master and app copies: ordered headings and
+// marker pairs. No `No visible UI change` box or uncommented picture.
 
 /**
- * The headings, in order, each with the names it may have: a bug fix says
- * what was wrong (Problem) and what the fix does (Solution) where a feature
- * says its goal and, for a step of a plan, the plan.
+ * The headings, in order, with their names: a bug fix says Problem and Solution for a feature's
+ * Goal and Plan.
  */
 export const HEADINGS = [['Goal', 'Problem'], ['Plan', 'Solution'], ['Changes'], ['Checklist'], ['Revisions']];
 
@@ -54,9 +42,8 @@ export function problems(template: string): string[] {
 }
 
 /**
- * Drops HTML comments the way GitHub's renderer hides them: from each `<!--`
- * to the next `-->`, and an unclosed one hides the rest. A scan, not a regex
- * replace, so no `<!--` can survive the removal.
+ * Drops HTML comments as GitHub does, an unclosed one hiding the rest. A scan, not a regex, so no
+ * `<!--` survives.
  */
 function withoutComments(text: string) {
   let out = '';
@@ -72,10 +59,8 @@ function withoutComments(text: string) {
 }
 
 /**
- * What renders: the template's example table sits in an HTML comment, and a
- * tag quoted in code isn't a picture, so neither may count. Code goes first,
- * as in GitHub's renderer, so a `<!--` quoted in it can't hide the rest of
- * the description; an unclosed fence runs to the end.
+ * What renders: comments and quoted tags don't count. Code goes first, as GitHub does, so a quoted
+ * `<!--` can't hide the rest. An unclosed fence runs to the end.
  */
 export function visibleText(body: string | undefined) {
   return withoutComments(

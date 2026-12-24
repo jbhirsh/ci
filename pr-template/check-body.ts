@@ -1,13 +1,7 @@
-// The description check, as the PR description action runs it (ci#79, ci#112):
-// `node pr-template/check-body.ts`, with the PR in the environment (PR_BODY,
-// PR_AUTHOR, PR_STATE, PR_HEAD_REF, PR_HEAD_SHA, PR_ACTION). It holds a PR's description to
-// the shared shape (body.ts says what that is), in every app: there is no
-// setting to turn it off, and a draft is checked like any other PR (PRs are
-// opened as drafts, and a red draft blocks nothing, so the author hears at
-// once). It passes, saying why:
-//   - a closed PR, since rewriting old descriptions edits closed PRs;
-//   - Dependabot's PRs, and a PR from a `bot/` branch (the README screenshots
-//     and baseline refreshes): their text is a tool's, not an author's.
+// The PR description action's check (ci#79, ci#112), reading env PR_BODY, PR_AUTHOR, PR_STATE,
+// PR_HEAD_REF, PR_HEAD_SHA, PR_ACTION. No setting turns it off, and drafts are checked too. It
+// passes, saying why: closed PRs (rewrites edit them), and Dependabot's and `bot/` PRs (a tool's
+// text).
 
 import { bodyProblems } from './body.ts';
 import { isMain } from '../lib/entry.ts';

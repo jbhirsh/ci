@@ -1,6 +1,4 @@
-// More of hook.ts's behaviour, pinned case by case: the shell words and chains it reads, the `gh
-// api` calls it recognises and which it ignores, the pushes it takes for the plain one, and what
-// `run` and `afterCommit` answer for each event.
+// More hook.ts cases: shell words and chains, `gh api` recognition, pushes, `run`, `afterCommit`.
 
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -24,9 +22,8 @@ import {
 import type { Deps } from './hook.ts';
 import type { Deps as PreDeps } from './preflight.ts';
 
-// body.ts is loaded here, outside any test, and every later fresh import gets this copy: run again
-// inside a test, its module-level patterns count as covered by that test alone, so Stryker tries
-// their mutants against it and not against body.ts's own tests.
+// body.ts is loaded here, outside any test, so every later fresh import gets this copy. Run inside a
+// test, its module-level patterns would count as that test's alone to Stryker, not body.ts's tests.
 const body = await vi.importActual<typeof import('./body.ts')>('./body.ts');
 vi.doMock('./body.ts', () => body);
 // So is prose/check.ts, with the rules it loads.
@@ -472,11 +469,9 @@ describe('pushing', () => {
 });
 
 describe('git options that take a value', () => {
-  // `git -c k=v commit` and `git -C dir commit` write commits, but MOVES_HEAD and WRITES_COMMITS
-  // skip only options that take no value (`-\S+\s+`), so the value reads as the subcommand and
-  // the command is not seen as one that moves HEAD: the preflight then runs for a HEAD that is
-  // about to change, which the hold exists to prevent. Remove `.fails` once the regexes skip a
-  // value (`-c`, `-C`, `--git-dir`, `--work-tree`).
+  // `git -c k=v commit` and `git -C dir commit` commit, but MOVES_HEAD and WRITES_COMMITS skip only
+  // value-less options, so the hold is missed. Remove `.fails` once they skip values (`-c`, `-C`,
+  // `--git-dir`, `--work-tree`).
   it('holds a push chained after a commit made with git -c', () => {
     expect(pushing('git -c user.name=x commit -qm x && git push', checkout())).toEqual({
       moves: true,

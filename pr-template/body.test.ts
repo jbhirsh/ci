@@ -187,12 +187,8 @@ describe('bodyProblems', () => {
   });
 
   it('does no quadratic work on the new checks: blank lines in a Plan, a long run of "closes"', () => {
-    // Sized past a body's 65,536-character limit, to where a quadratic regex
-    // that backtracked from every line start runs for a minute or more and hits
-    // the test timeout, which only ends a hang (there is no clock to compare
-    // with). Measured: 400,000 blank lines take ~0.2 s here as written and ~80 s
-    // with such a regex; at the body limit (60,000) it takes only ~2 s, which the
-    // hang limit could not tell from linear work.
+    // Beyond 65,536 characters, per-line backtracking regexes exceed the hang timeout (no clock).
+    // 400,000 blank lines take ~0.2 s here and ~80 s with one; 60,000 couldn't show it.
     bodyProblems(`## Plan${'\n'.repeat(400000)}`);
     bodyProblems(`## Goal\n\n${'closes '.repeat(60000)}`);
     bodyProblems(`## Plan\n\n${'<tbody>'.repeat(60000)}`);
@@ -333,9 +329,7 @@ describe('renderedLines', () => {
   });
 
   it('is linear on a long heading or a long run of markers', () => {
-    // Large enough that a parser quadratic in a line's length would run for
-    // minutes and hit the test timeout, which only ends a hang; there is no
-    // clock to compare against.
+    // Big enough that a quadratic parser hits the hang timeout; no clock compares.
     bodyProblems(`## a${' '.repeat(400000)}b`);
     bodyProblems(`## Changes\n### 1.${' '.repeat(400000)}b`);
     bodyProblems('<!-- x:y -->\n'.repeat(5000));
@@ -344,9 +338,8 @@ describe('renderedLines', () => {
   });
 
   it('reads a body of unclosed tool markers, or of unclosed inline comments, as text a reader sees', () => {
-    // At the 64 KB limit. Not a speed test: each searched the rest of the body for its end before
-    // ci#157, about 0.25 s and 0.8 s here, which the hang limit can't tell from linear work. The
-    // differential property test in body.property.test.ts holds the result to those scans.
+    // At the 64 KB limit. Not a speed test: before ci#157 these took under 1 s, too little for the
+    // hang limit. body.property.test.ts holds the result to the old scans.
     const markers = Array.from({ length: 5000 }, (_, n) => `<!-- x:${n} -->`).join('\n');
     // Each is an HTML comment as well, which a reader doesn't see.
     expect(renderedLines(markers)).toEqual(Array(5000).fill(''));
@@ -587,8 +580,8 @@ describe("bodyProblems: Revisions' marker pair, once a push has moved the head",
 
   it('does not ask for it of a PR that has not been pushed to, whatever its commits', () => {
     for (const event of [{}, { pushed: false }]) expect(revisions(base, event)).toEqual([]);
-    // A multi-commit PR opened, reopened, edited or marked ready is not asked: the event is no push,
-    // and the check is not given a commit count.
+    // A multi-commit PR opened, reopened, edited or marked ready isn't
+    // asked: no push, and no commit count given.
   });
 
   it('wants one clean pair, in order, each marker alone on its line and outside code', () => {
@@ -638,8 +631,8 @@ describe('revisionsPair and maskFences, with backslashes in the description', ()
 
   it('closes a fence by its own character and length, backslashes in the info string or not', () => {
     const body = ['```js \\`\\\\', START, '````', START, '```', END, ''].join('\n');
-    // The four-backtick line closes the three-backtick fence, so the second start is outside;
-    // the last ``` then opens a fence that never closes, which hides the end marker.
+    // The four backticks close the three-backtick fence, so the second start is outside. The last
+    // ``` opens an unclosed fence, hiding the end marker.
     expect(maskFences(body)).toHaveLength(body.length);
     const { starts, ends } = revisionsPair(body);
     expect(starts).toHaveLength(1);

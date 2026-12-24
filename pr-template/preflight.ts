@@ -1,26 +1,6 @@
-// The local preflight before a push: everything CI checks on a PR
-// that a session can check on its own machine, run in one pass before
-// `git push`, so a push that passes here doesn't fail there. The Claude
-// push hook (hook.ts) runs it on every push of the checked-out branch; it
-// reaches every app through the sync of `.claude/settings.json`, with no
-// setting of the app's. It checks the commits the push adds, which are the
-// ones CI checks:
-//   - commit messages, with commits/check.ts's own `problems()`;
-//   - formatting: the app's own Prettier, `--check` on the changed files;
-//   - Semgrep, the arguments semgrep/scan.ts gives CI, on the changed files
-//     inside the app's `semgrep.paths`. It is installed with pip when
-//     missing; when it can't be installed or its rules can't be fetched, the
-//     result says it wasn't run and the push goes on (CI stays the check);
-//   - the PR's live description: its generated parts (each change's commit,
-//     the Revisions frame for HEAD) are written into the live description
-//     here, so the order "describe, then push" can't be got wrong, and only
-//     the words are left for the author, as describe.ts lists them. The write
-//     re-reads the live description right before it PATCHes and starts over
-//     when it changed meanwhile, never writing over a newer edit.
-//     A branch with no PR yet has no description to hold: its create is
-//     checked by hook.ts.
-// Every problem is reported at once. What it can't tell (no network, no
-// node_modules, no PR) is a note, never a block.
+// Pre-push preflight: all session-checkable CI PR checks at once, so passing pushes pass CI.
+// hook.ts runs it, and it covers the commits the push adds. All problems are reported at once. What
+// it can't tell (no network, `node_modules` or PR) is a note, never a block.
 
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -54,9 +34,9 @@ export type Deps = {
 export type Result = { problems: string[]; notes: string[] };
 
 /**
- * Per tool, each also cut to what is left of `BUDGET_MS`, which the hook's own limit
- * (sync/claude/settings.json, 60 s) leaves room for: the sequential steps of one tool (Semgrep's
- * version check, install and scan) share it, so the hook is never killed before it can say why.
+ * Per tool, each also cut to what is left of `BUDGET_MS`, under the hook's 60 s
+ * (sync/claude/settings.json). One tool's steps share it, so the hook isn't killed before saying
+ * why.
  */
 const BUDGET_MS = 50_000;
 const PRETTIER_MS = 60_000;
@@ -108,9 +88,8 @@ const tail = (output: string) =>
     .slice(-TAIL);
 
 /**
- * Semgrep's findings out of its output: the lines between the "Code Finding" box and the "Scan
- * Summary" box, which is what a session needs (the file, the rule, the line). The last lines
- * alone are the summary and left the finding itself out. Output in another shape is its tail.
+ * Semgrep's findings from its output, between the "Code Finding" and "Scan Summary" boxes. The
+ * tail alone missed the finding. Other shapes give the tail.
  */
 export function findingLines(output: string): string[] {
   const lines = output.split('\n');
@@ -192,9 +171,8 @@ export async function semgrep(deps: Deps, files: string[]): Promise<Result> {
 }
 
 /**
- * The unit tests that import any of the changed files (Vitest's `related`, Jest's
- * `--findRelatedTests`), not the whole suite: the full run stays CI's. Null when the app has
- * neither runner.
+ * The unit tests that import changed files (Vitest `related`, Jest `--findRelatedTests`), not the
+ * full suite. Null with neither runner.
  *
  * @param deps
  * @param files the changed files
@@ -212,9 +190,8 @@ function relatedTests(deps: Deps, files: string[]): Pick<Job, 'command' | 'args'
 }
 
 /**
- * The app's own cheap CI checks, run as CI runs them (its ci.yml's lint, typecheck, dependency
- * rules and unit tests): each `package.json` script of those names that exists, in order. The
- * rest of CI (browsers, mutation tests, evals, the build, the audit) is left to CI.
+ * ci.yml's cheap checks: existing lint, typecheck, dependency and unit test scripts. The rest is
+ * left to CI.
  *
  * @param deps
  */
@@ -270,8 +247,8 @@ export async function appChecks(deps: Deps, files: string[]): Promise<Result> {
 }
 
 /**
- * Writes the generated parts into the PR's live description and returns what
- * is still left for the author.
+ * Writes generated parts into the live description, so "describe, then push" keeps its order.
+ * Returns what is left for the author.
  *
  * @param deps
  * @param repo
@@ -282,8 +259,8 @@ export async function appChecks(deps: Deps, files: string[]): Promise<Result> {
 export async function description(deps: Deps, repo: string, branch: string, pull: { number: number }): Promise<Result> {
   const route = `repos/${repo}/pulls/${pull.number}`;
   const live = () => (deps.api('GET', route) as { body: string | null }).body ?? '';
-  // Two tries: an edit that lands between the read and the write (a `PR changes`
-  // run) is taken in on the second.
+  // Two tries: an edit between read and write (`PR changes`)
+  // is taken in on the second.
   for (let attempt = 0; attempt < 2; attempt++) {
     const before = live();
     const { body, todo } = await describe(before, { sh: deps.sh, api: deps.api, log: () => {} });
@@ -306,8 +283,7 @@ export async function description(deps: Deps, repo: string, branch: string, pull
  * @param unbounded
  */
 export async function preflight(unbounded: Deps): Promise<Result> {
-  // One deadline for the whole push: what the git and GitHub steps spend comes off each tool's
-  // own limit, so the slowest tool still ends inside the hook's.
+  // One deadline per push: git/GitHub time reduces tool limits, keeping within hook's.
   const end = Date.now() + BUDGET_MS;
   const left = (ms: number) => Math.min(ms, Math.max(1000, end - Date.now()));
   const { runAll } = unbounded;
@@ -355,10 +331,11 @@ export async function preflight(unbounded: Deps): Promise<Result> {
     },
     { problems: [], notes },
   ];
+  // A branch with no PR has its description checked by hook.ts at create.
   if (pull !== null) {
     const head = deps.sh('git', ['rev-parse', 'HEAD']).trim();
-    // Only a checkout strictly behind GitHub is held back; a rebased branch (HEAD no longer
-    // contains the PR's head) is the case whose Revisions row matters most.
+    // Hold only a checkout strictly behind GitHub; a rebased branch is
+    // the case whose Revisions row matters most.
     let behind = false;
     try {
       deps.sh('git', ['merge-base', '--is-ancestor', head, pull.head]);
@@ -404,8 +381,7 @@ export const realRunAll = (jobs: Job[]): Promise<Ran[]> =>
             { cwd: job.cwd, encoding: 'utf8', timeout: job.timeoutMs, maxBuffer: 64 << 20 },
             (error, stdout, stderr) => {
               const code = (error as { code?: unknown } | null)?.code;
-              // A program stopped at its time limit never finished, whatever code it exits with on the
-              // signal (Vitest answers SIGTERM with 143): a note, never a failure.
+              // Timed out, it never finished, whatever the code (Vitest: 143): note, not failure.
               const stopped = (error as { killed?: unknown } | null)?.killed === true;
               resolve({
                 status: error === null ? 0 : typeof code === 'number' && !stopped ? code : null,

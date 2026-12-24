@@ -1,38 +1,10 @@
-// Writes a PR description's generated parts in the author's own session
-// (ci#227), so that the agent writes only words and the description check
-// finds nothing missing. `PR changes` writes these in CI after a push; here
-// the same functions write them before it, from the checkout:
+// Writes a description's generated parts in-session (ci#227), like CI's `PR changes`, leaving
+// words:
 //
 //   node pr-template/describe.ts body.md
 //
-// It reads the description from the file and writes it back with:
-//   - each `pr-changes:change:N` pair filled (the commit's title, link and
-//     files), by `changes()` of pr-changes/run.ts, with plain counts since a
-//     session has no token to attach the pictures CI draws (CI upgrades them);
-//   - the Revisions frame for the checkout's HEAD (its head link, compare link
-//     and an empty row for the author), by `revisions()` of
-//     pr-changes/revisions-run.ts.
-// It then prints what the description check would say about the result,
-// which is what is left for the author: the why under each change and the
-// Revisions row. It exits 1 while anything is left.
-//
-// The order is: commit, run this, write the words, push. The new head is the
-// local HEAD as soon as it is committed, so its row needs no push. Run it
-// again after an amend or a rebase: a revision it wrote for a head that never
-// reached GitHub is taken out first (its rows carried over), so one push is one
-// revision. With no PR yet (the first create), the
-// number in the file links is the next free one; CI's own run rewrites the
-// links on `opened` if another PR took it first.
-//
-// The same data as CI where it can be: the PR's base and its head on GitHub
-// come from the API, the commits and their files from `git` (the new commits
-// are not on GitHub yet), skipping merges and bots as run.ts does (an author
-// or committer whose name or email carries `[bot]`). The line counts are
-// `git diff-tree --numstat -M`'s, which agree with GitHub's except on
-// binary files and very large diffs. Revisions' history is the PR's timeline
-// as `revisions-run.ts` reads it, with the commits in a range found locally.
-//
-// `git` and `gh` are run through `Sh`, which tests replace.
+// Fills change pairs (plain counts) and HEAD's Revisions frame, then prints check gaps (exits 1).
+// Order: commit, run, write, push.
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -77,8 +49,7 @@ export const sh: Sh = shIn();
 export type Local = Commit & { parents: number; bot: boolean };
 
 /**
- * The repository (`owner/name`) a remote URL points at, whatever the host in
- * front of it (a cloud session's remote is a local proxy).
+ * The `owner/name` a remote URL points at, whatever the host (a cloud session's is a local proxy).
  *
  * @param url
  */
@@ -205,14 +176,12 @@ function revisionsBlock(body: string): { from: number; to: number; inner: string
 }
 
 /**
- * A description with the Revisions rows of a head that never reached GitHub taken out: an earlier
- * run of this command for a commit since amended or rebased. Left in, the next frame would be a
- * second revision for one push, linking a commit GitHub never had.
+ * Drops never-pushed heads' (amended, rebased) rows, which would double a push.
  *
  * @param body
  * @param repo
- * @param keep the heads that stay: the PR's on GitHub, and HEAD
- * @returns the description and the author's rows of the revision taken out
+ * @param keep kept heads: GitHub's and HEAD
+ * @returns the description and the author's rows taken out
  */
 export function dropUnpushed(body: string, repo: string, keep: readonly string[]): { body: string; rows: string[] } {
   const found = revisionsBlock(body);
@@ -281,8 +250,11 @@ export async function describe(
   const pull = findPull(api, repo, branch);
   const base = pull?.base ?? (api('GET', `repos/${repo}`) as { default_branch: string }).default_branch;
   run('git', ['fetch', '--quiet', 'origin', base]);
+  // As CI: API base and head, no merges or bots. Commits come from git, as new ones aren't on GitHub
+  // yet. Its line counts differ from GitHub's only on binaries and huge diffs.
   const all = localCommits(run, `origin/${base}`);
-  // The number the file links point at: the PR's, or the next free one.
+  // File links use the PR's number, or the next free one. CI rewrites them on `opened` if another
+  // PR took it first.
   const number =
     pull?.number ??
     1 +

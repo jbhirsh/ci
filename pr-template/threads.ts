@@ -1,18 +1,12 @@
-// A PR's review threads: the ones nobody has resolved yet. The branch rule
-// ("require conversation resolution") holds a merge while any is open, and
-// an agent that never looks leaves the PR stuck however green its checks.
-// The shared rules ("Answer and resolve every review thread", claude-rules/CLAUDE.md) say what an
-// agent does with each; this module is what they point at.
+// Unresolved review threads, which block merging (claude-rules/CLAUDE.md). hook.ts's
+// ready-for-review gate uses `openThreads`. Uses session `gh api` routes, which work without
+// GraphQL.
 //
-// CLI (run from the ci clone; `repo` is `owner/name`, ids are a thread's
-// comment ids as `list` prints them):
-//   node threads.ts list <repo> <pr>                 every open thread, with its first comment
-//   node threads.ts reply <repo> <pr> <id> <text>    answer a thread: what you changed, or why not
-//   node threads.ts resolve <repo> <pr> <id>...      resolve those threads
-// It uses the session's `gh api` routes (`pulls/N/ccr/review_threads`,
-// `.../ccr/comments/{id}/resolve`), which work where GraphQL is refused.
+// CLI from the ci clone (`repo`: `owner/name`):
 //
-// The ready-for-review gate in hook.ts calls `openThreads` and `blockMessage`.
+//     node threads.ts list <repo> <pr>                 every open thread, with its first comment
+//     node threads.ts reply <repo> <pr> <id> <text>    answer a thread: what you changed, or why not
+//     node threads.ts resolve <repo> <pr> <id>...      resolve those threads
 
 import { ghApi } from '../lib/comment.ts';
 import type { Api } from '../lib/comment.ts';

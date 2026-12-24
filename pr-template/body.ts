@@ -1,80 +1,9 @@
-// Whether a PR's description is in the shared shape (ci#79), in every app. The master is `.github/pull_request_template.md`;
-// structure.ts checks a template against it, and this reads a description the
-// author, or a tool, has written from it. Shape only, never the words: a
-// description passes with any text in its sections, and a Revisions cell needs
-// only to hold some.
+// Whether a PR's description is in the shared shape (ci#79), in every app. The master is
+// `.github/pull_request_template.md`; structure.ts checks a template against it, and this reads a
+// description written from it. Shape only, never words. It reads only what a reader sees.
 //
-// What it requires, in what a reader sees (code, HTML comments and the
-// blocks other tools keep between their markers are not read, so a heading
-// quoted in a fence or a table a tool wrote counts for nothing):
-//   - the headings Goal (or Problem) and Changes, each once, in the template's
-//     order, with Plan (or Solution) after Goal, and Checklist and Revisions
-//     after Changes where a PR has them: all three are optional (Plan for a PR
-//     that is not a step of a plan, Revisions until the PR has a revision, a
-//     push after it opened; ci#111 has the changes tool write it then);
-//   - words under Goal or Problem that say `Closes #N` or `Part of #N` (or a
-//     link to the issue), or that there is no issue;
-//   - an `**Example**` paragraph, under Goal or Problem or under one of the
-//     changes; a PR with no behavior to show says why in that paragraph
-//     (ci#101). Asked of every PR, so no one has to judge which need one;
-//   - under a Plan, the template's HTML table, each step its own `<tbody>` and
-//     only this PR's starting with an empty `<tr></tr>`, so that GitHub shades
-//     only this PR's row (a Markdown table shades every other row);
-//   - under Changes, at least one change, each with its commit: a commit link,
-//     or the `pr-changes:change:N` pair the changes tool has filled (an empty
-//     pair is not a commit, only the place the tool writes it). A change is
-//     its pair, whose title line the tool writes (`**N. subject** [sha](link)`),
-//     with the author's why in bullets under it; a description from before
-//     has a numbered heading `### 1. The change` above each pair, and keeps
-//     passing as long as it has one (a heading marks a change, and the pair
-//     under it is its commit);
-//   - Revisions' current revision naming the PR's head, when the head is given: a
-//     push makes it stale, and the check fails until it is updated (a
-//     description with no current revision passes). The current revision is the
-//     `<details>` whose `<summary>` opens with the head link, bold with a
-//     pointer, then `(current)` (`<summary><b>👉 <a href="…/commit/<sha>"><code>abc1234</code></a></b>
-//     (current) · …</summary>`): only the summary decides which revision is
-//     current, never the table under it, which the author writes (a row that
-//     says `(current)` is of no concern). Then, in that revision only, when it
-//     is a `<details>` block naming the head, its rows (up to a line that is
-//     `</details>` alone, the next `<details>` or the pair's end marker) must
-//     include one with letters or digits in both cells (comments, tags and
-//     entities aside) and none with only one: the tool's empty placeholder fails
-//     until the author fills it (ci#140). Its rows must also sit under the table's header
-//     and rule, or GitHub shows them as plain text. Older revisions, and the older shapes
-//     below, are never judged. The shapes earlier PRs hold are read too: the
-//     HTML table whose first cell of a row opens the same way
-//     (`<tr><td …><b>👉 <a href="…"><code>abc1234</code></a></b> (current)</td>…`),
-//     the two-column Markdown table (`| **👉 [`abc1234`](…)** (current)<br>…`), and
-//     the old four-column one, whose Rev cell says `(current)` and whose next cell
-//     is the head link. A head that is plain or lacks the pointer is read the same.
-//     It reads the raw description, fenced code aside, since the block sits in a
-//     tool's markers; the tool must write it with a person's token, or its edit
-//     starts no new run of this check.
-//   - Revisions' marker pair, once a push has moved the PR's head: a
-//     description without `<!-- pr-changes:revisions -->` and its closing
-//     marker never gets a table, silently, since the changes tool writes only
-//     inside them. The event is the proof of a second head: a push
-//     (`synchronize`), not a PR's commit count (a PR opened with several
-//     commits, or edited, reopened or marked ready, has had one head). A
-//     marker is the whole of its line and outside fenced code (`revisionsPair`:
-//     the tool counts them the same way, so the two agree). On a push the
-//     tool puts a missing pair back and writes the row, and the edit it makes
-//     starts a run that supersedes this one; a push whose description has the
-//     pair but no current row yet is red the same way a stale row is, until the
-//     tool's edit; then red until the author fills the new revision's row (a
-//     fork's author adds the revision and its row by hand);
-//   - none of the template's own placeholders left in: the sample change
-//     heading, its "Why this change." line, the plan table's empty row;
-//   - no `No visible UI change` box, which this template doesn't have.
-// Text after Revisions is fine: visual review's fingerprint goes at the very
-// end. A GIF or a screen is not: pictureProblems holds the blocks the tools
-// write (`pr-gif:<scenario>`, `describe:visual-review:<screen>`) to a place
-// under a change, and to what a failed upload leaves: a GIF that is still a
-// local path, a recording the tool marked stale, a marker pair twice.
-//
-// Pure: a description in, what is wrong with it out. check-body.ts decides
-// which PRs this holds (not a closed PR, Dependabot's, a bot's).
+// Pure: a description in, what is wrong out. check-body.ts decides which PRs this holds (not closed
+// ones, Dependabot's or bots').
 
 import { HEADINGS } from './structure.ts';
 
@@ -88,22 +17,15 @@ const ISSUE =
 /** The description's example: a bold paragraph, as the template says. */
 const EXAMPLE = /^ {0,3}\*\*Example:?\*\*/m;
 /**
- * How a Revisions row's first cell opens, with the head link `link` (a pattern
- * source that captures nothing but the link's own groups): the current row is
- * bold with a pointer, an older row plain, and a row an author took the pointer
- * or the bold off is read the same. The tool's parser (pr-changes/revisions.ts)
- * and the check below build their patterns from these two (and `htmlLink` with
- * `htmlLeadBold` and `htmlLeadPlain` for the HTML table), so they accept the
- * same forms.
+ * A Revisions first cell's opening with head `link` (pattern): bold pointer when current. The
+ * tool's parser (pr-changes/revisions.ts) and the check build from these, so they accept the same
+ * forms.
  */
 export const leadBold = (link: string) => `\\*\\*(?:👉 )?${link}\\*\\*`;
 export const leadPlain = (link: string) => link;
 /**
- * The head link of the HTML table, a pattern source for `where`, the pattern of
- * `owner/name` (the parser's is its repo, escaped; the check's any repo): the
- * commit link around the sha's first seven characters in code. Group 1 is the
- * whole sha, group 2 its first seven, which the link text must repeat, so a
- * pattern holds it once: the bold and the plain lead below are two patterns.
+ * HTML table head link pattern for `where` (`owner/name`): commit link around short code sha. Group
+ * 1 is the sha, group 2 its first seven, which the text repeats.
  */
 export const htmlLink = (where: string) =>
   `<a href="https://github\\.com/${where}/commit/(([0-9a-f]{7})[0-9a-f]{33})"><code>\\2</code></a>`;
@@ -111,22 +33,22 @@ export const htmlLeadBold = (link: string) => `<b>(?:👉 )?${link}</b>`;
 export const htmlLeadPlain = (link: string) => link;
 /** A head link to a GitHub commit whose sha opens with the seven characters shown, capturing them. */
 const ANY_LINK = '\\[`([0-9a-f]{7})`\\]\\(https://github\\.com/[\\w.-]+/[\\w.-]+/commit/\\1[0-9a-f]{33}\\)';
-/** Revisions' current row, as the tool wrote it in the two-column Markdown table (bold, with the pointer) or plain: the head link opens its first cell, then `(current)`. */
+/** The current row in the two-column Markdown table: head link opens the first cell, then `(current)`. */
 const CURRENT_BOLD = new RegExp(`^\\|[ \\t]*${leadBold(ANY_LINK)} \\(current\\)`, 'm');
 const CURRENT_PLAIN = new RegExp(`^\\|[ \\t]*${leadPlain(ANY_LINK)} \\(current\\)`, 'm');
-/** The same in a revision's summary: `<summary>` opens it (alone on its line, or after the `<details>` tag), the head link is its first thing, then `(current)`. */
+/** The same in a summary: after `<summary>`, the head link, then `(current)`. */
 const SUMMARY_ROW = String.raw`^[ \t]*(?:<details\b[^>]*>\s*)?<summary>\s*`;
-/** The same in the HTML table of an earlier PR: the row opens `<tr><td …>`, the head link is the cell's first thing, then `(current)`. */
+/** The same in an earlier PR's HTML table: the row opens `<tr><td …>`. */
 const HTML_ROW = String.raw`^[ \t]*<tr><td\b[^>]*>[ \t]*`;
 const HTML_ANY = htmlLink('[\\w.-]+/[\\w.-]+');
 const CURRENT_HTML_BOLD = new RegExp(`${HTML_ROW}${htmlLeadBold(HTML_ANY)}\\s*\\(current\\)`, 'm');
 const CURRENT_HTML_PLAIN = new RegExp(`${HTML_ROW}${htmlLeadPlain(HTML_ANY)}\\s*\\(current\\)`, 'm');
 const CURRENT_SUMMARY_BOLD = new RegExp(`${SUMMARY_ROW}${htmlLeadBold(HTML_ANY)}\\s*\\(current\\)`, 'm');
 const CURRENT_SUMMARY_PLAIN = new RegExp(`${SUMMARY_ROW}${htmlLeadPlain(HTML_ANY)}\\s*\\(current\\)`, 'm');
-/** The same row in the table's old shape: its Rev cell (no link in it) says `(current)`; the next cell is its head. As it always was: whatever the Head cell holds, `currentHead` compares it with the head. */
+/** The old table: its Rev cell says `(current)`, the next cell is the head, whatever it holds. */
 const CURRENT_ROW_OLD = /^\|[^|\n[]*\(current\)[^|\n[]*\|([^|\n]*)\|/m;
 
-/** A revision's table under a tool's summary, one pattern for each lead: the link's back-reference counts groups from its own start. */
+/** A table under a tool's summary, one pattern per lead: back-references count from their own start. */
 const DETAILS_BOLD = new RegExp(
   String.raw`<details\b[^>]*>\s*<summary>\s*${htmlLeadBold(HTML_ANY)}[^\n]*?</summary>[\s\S]*?</details>`,
   'gi',
@@ -137,14 +59,10 @@ const DETAILS_PLAIN = new RegExp(
 );
 
 /**
- * The description with what the TOOL writes under a revision's summary taken out: a closed
- * `<details>` whose `<summary>` opens with a head link of the tool's form, up to its `</details>`.
- * The table an author fills there is never read as a current row, whatever its rows say. Nothing an
- * author typed is taken out: a `<details>` that is never closed, or whose summary isn't the tool's,
- * stays, so a row of an old table after it is read as it always was.
+ * The description less the TOOL's closed `<details>` under a revision summary, so rows there are
+ * never read as current. An unclosed or foreign `<details>` stays.
  *
- * `back` turns a position in what is left into the same position in `text`, so that the current
- * revision found here can have its rows read where they are.
+ * `back` maps a position in the result to one in `text`.
  */
 function withoutTables(text: string): { text: string; back: (at: number) => number } {
   const passes: { at: number; length: number }[][] = [];
@@ -175,16 +93,16 @@ function withoutTables(text: string): { text: string; back: (at: number) => numb
 }
 
 /**
- * Revisions' current revision: the text of its row or summary that names its
- * head (the first of any shape), and, when it is a `<details>` block (the
- * shape since ci#132) whose summary closes on its line, the rows of its table
- * (`revisionRows`); null when the table has no current row.
+ * The current revision: first row or summary naming its head, plus `<details>` rows
+ * (`revisionRows`). Null with no current row.
  *
  * @param description the description, fenced code aside
  */
 function currentRevision(
   description: string,
 ): { head: string; rows: string[] | null; framed: boolean | undefined } | null {
+  // Only the summary decides which revision is current, never the author's table under it. Older
+  // shapes are read too, a head plain or without the pointer included.
   const { text, back } = withoutTables(description);
   const found: { index: number; head: string; summary?: number }[] = [];
   for (const re of [CURRENT_BOLD, CURRENT_PLAIN]) {
@@ -215,25 +133,20 @@ function currentRevision(
  */
 const currentHead = (description: string) => currentRevision(description)?.head ?? null;
 
-/** The header, the rule and the empty row of a revision's table, the frame the changes tool writes (a trimmed line): not rows the author wrote. pr-changes/revisions.ts reads the frame with these too. */
+/** A revision table's frame the changes tool writes, not author rows; revisions.ts reads it too. */
 export const TABLE_HEAD_LINE = /^\|\s*What changed\s*\|\s*Why\s*\|$/i;
 export const TABLE_RULE_LINE = /^\|(?:\s*:?-{3,}:?\s*\|)+$/;
 export const TABLE_EMPTY_LINE = /^\|(?:\s*\|)+$/;
 /** The revisions end marker, alone on a trimmed line. */
 const REVISIONS_END_ALONE = /^<!-- \/pr-changes:revisions -->$/;
 
-/** A line that ends a revision's block for the changes tool (a trimmed line): `</details>` alone, the next `<details>`, or the end marker. */
+/** A line ending a revision's block: `</details>` alone, the next `<details>` or the end marker. */
 const blockEnds = (row: string) =>
   row.toLowerCase() === '</details>' || /^<details\b/i.test(row) || REVISIONS_END_ALONE.test(row);
 
 /**
- * The rows of the revision whose `<summary>` is at `at`, as the changes tool reads them: the
- * trimmed lines after the line that closes the summary that start with `|`, but for the frame, up
- * to a line that ends the block (`blockEnds`, so a `</details>` in a row's code span ends nothing).
- * A line in an HTML comment block (from a line that opens with `<!--` to the line holding `-->`)
- * is not read, as a reader doesn't see it. A summary on its `<details>` line that ends with
- * `</details>` is a block of one line, with no rows, as the tool reads it. Null when the summary
- * never closes before the block ends: not a block.
+ * Rows of the revision summarized at `at`, read like the changes tool: `|` lines to `blockEnds`,
+ * sans frame. Comment blocks are skipped. Null if the summary never closes.
  *
  * @param text the description, fenced code aside
  * @param at
@@ -243,7 +156,7 @@ function revisionRows(text: string, at: number): { rows: string[]; framed: boole
   const lines = text.slice(from).split('\n');
   // The summary may wrap: its rows start after the line that closes it.
   let close = 0;
-  // Before the summary's own tag its line holds only the `<details>` tag, which has no `>` in it to close one.
+  // Before the summary tag there is only `<details>`, with no `>` to close one.
   while (!/<\/summary>/i.test(lines[close])) {
     close++;
     if (close === lines.length || blockEnds(lines[close].trim())) return null;
@@ -280,13 +193,8 @@ function revisionRows(text: string, at: number): { rows: string[]; framed: boole
 const LETTER = /[\p{L}\p{N}]/u;
 
 /**
- * Whether a cell of a revision's table holds text, as a reader sees it: a letter or a digit, of
- * any script, once its HTML comments, tags and entities are taken out, or in a code span, whose
- * text is shown as it is (`` `<br>` `` is text). A dash, `<br>`, `&nbsp;`, `<!-- why -->` or an
- * emoji alone is empty; `` `x` ``, `n/a` and `修正` are text. So is an entity for a letter
- * (`&#65;`), an autolink or an `<img>` alone empty: rows are for words. Whichever opens first
- * wins, as in Markdown. A pass along the cell, with no pattern that backtracks: once no `>` (or
- * `-->`) is left, a `<` is only text.
+ * Whether a cell shows text: a letter or digit outside comments, tags, entities, or in code.
+ * Dashes, emoji, autolinks, images are empty. No backtracking patterns.
  */
 export function holdsText(cell: string) {
   let out = '';
@@ -329,8 +237,7 @@ export function holdsText(cell: string) {
 }
 
 /**
- * A row's two cells, What changed and Why, split at each `|` not written `\|`, as GitHub reads
- * them: a cell after the second is not shown, and a missing one is empty.
+ * A row's What changed and Why cells, split at each `|` not written `\|`, as GitHub reads them.
  *
  * @param row a trimmed line starting `|`
  */
@@ -340,9 +247,8 @@ const rowCells = (row: string): [string, string] => {
 };
 
 /**
- * What is wrong with the rows of the current revision, which names `head`: none has both cells
- * filled, or one has only one (ci#140). A row with neither filled, beside a filled one, is no
- * concern.
+ * What is wrong with the current revision's rows, for `head`: none filled, or one half-filled
+ * (ci#140). An empty row beside a filled one is fine.
  *
  * @param rows the revision's rows, its table's frame aside
  * @param head the PR's head sha
@@ -371,8 +277,7 @@ const CHANGE_SLOT = /^pr-changes:change:\d+$/;
 const SAMPLE_HEADING = /^ {0,3}### +\d+\.[ \t]+The first change, as a goal\b/i;
 const SAMPLE_WHY = /^\s*(?:[-*]|\d+\.)?\s*Why this change\.\s*$/im;
 /**
- * The plan table's template row: this PR's row with the "What" cell empty,
- * as the HTML table the template has now, or the Markdown one it had.
+ * The plan table's template row: this PR's row with an empty "What", HTML or the older Markdown.
  */
 const SAMPLE_ROW = /<td>\s*<b>\s*<\/b>\s*<\/td>|^\|[^|\n]*\|\s*\*\*this PR\*\*\s*\|\s*\|/im;
 const BOX = /\[[ xX]\]\s*No visible UI change/i;
@@ -389,9 +294,8 @@ const REVISIONS_START_LINE = /^([ \t]*)<!-- pr-changes:revisions -->[ \t]*\r?$/g
 const REVISIONS_END_LINE = /^([ \t]*)<!-- \/pr-changes:revisions -->[ \t]*\r?$/gm;
 
 /**
- * The description with every line of fenced code blanked and the rest kept as
- * it was, line endings and offsets included, so a position found in it is a
- * position in the description (CRLF too: a `\r` stays).
+ * The description with fenced code blanked and everything else kept, endings and offsets included
+ * (CRLF's `\r` stays), so positions match.
  */
 export function maskFences(body: string) {
   const lines = body.split('\n');
@@ -419,12 +323,8 @@ export function maskFences(body: string) {
 }
 
 /**
- * Where the revisions marker pair is in a description, as the changes tool
- * and the description check both read it, so that they agree: a marker is the
- * whole of its line (spaces aside) and outside fenced code; a marker quoted
- * in a sentence or shown in a fence is no marker. `at` is the pair, from its
- * start marker to the end of its end marker, when there is exactly one of
- * each in that order, else null (none, or torn or repeated).
+ * The revisions marker pair, as tool and check read it: whole lines outside fences. `at` spans one
+ * pair in order, else null (none, torn or repeated).
  */
 export function revisionsPair(body: string): {
   starts: number[];
@@ -444,9 +344,7 @@ export function revisionsPair(body: string): {
 }
 
 /**
- * A description without its fenced code, and nothing else taken out: the
- * Revisions table is inside a tool's block, which renderedLines drops, and
- * its cells hold code spans, which it strips.
+ * A description minus fenced code only: renderedLines would drop the table's block and code spans.
  */
 function withoutFences(body: string | null | undefined) {
   const lines = (body ?? '').replace(/\r\n?/g, '\n').split('\n');
@@ -464,21 +362,11 @@ function withoutFences(body: string | null | undefined) {
 }
 
 /**
- * What a reader sees of a description, as lines: line endings made `\n`;
- * fenced code, HTML comment blocks and the blocks other tools keep between
- * their markers gone, as GitHub's renderer reads blocks (a fence closes with
- * its own character, at least as long; an unclosed fence or a comment that
- * starts a line and never ends runs to the end); and, in what is left, code
- * spans (equal runs of backticks, within one paragraph; a lone backtick is
- * text) and inline comments (an unclosed `<!--` mid-line is text). A line
- * at a time, so nothing backtracks.
- *
- * With `keepTools`, a tool's block stays as one `@@tool:<key>@@` line, so a
- * check can tell a slot is there without reading what a tool wrote in it.
+ * What a reader sees, as lines: fences, comment blocks, tools' marker blocks, code spans and inline
+ * comments gone. Nothing backtracks. With `keepTools`, a tool's block stays as `@@tool:<key>@@`.
  *
  * @param body
- * `onBlock` hears each complete tool block as it is skipped: its key, the
- * lines between its markers, as written, and the line it stands at.
+ * `onBlock` hears each complete tool block skipped: key, lines, position.
  *
  * @param options
  */
@@ -528,11 +416,9 @@ export function renderedLines(
 }
 
 /**
- * Where each line that may end a tool's block is, read once: the first line after `after` that is
- * the end marker of `key`, `<!-- /key -->` (spaces aside), or `lines.length` when none is, and in a
- * fence too, as a scan from the start marker would find it. Each start marker scanning the lines after it was quadratic on a body of
- * unclosed ones (`'<!-- x:y -->\n'.repeat(5000)`, ci#157); `after` only grows between calls, so
- * each end's list is read once in all.
+ * For each line that may end a tool's block, the first after `after` that is `<!-- /key -->`, else
+ * `lines.length`, fences included. A scan per start marker was quadratic (ci#157); `after` only
+ * grows.
  */
 function endMarkers(lines: string[]): (key: string, after: number) => number {
   // Every end marker opens so, and only its key and its close follow: `end` below.
@@ -579,8 +465,8 @@ function inline(lines: string[]): string[] {
 function withoutSpans(paragraph: string[]): string[] {
   const text = paragraph.join('\n');
   let out = '';
-  // Once no `-->` is left after an unclosed `<!--`, none is after a later one: searching again from
-  // each was quadratic on a paragraph of them (ci#157).
+  // With no `-->` after one unclosed `<!--`, none follows a later one:
+  // searching from each was quadratic (ci#157).
   let unclosed = false;
   for (let at = 0; at < text.length;) {
     if (text[at] === '`') {
@@ -625,8 +511,8 @@ function findRun(text: string, from: number, n: number) {
 }
 
 /**
- * A heading's text from its line, or null: two hashes and a space, up to
- * three spaces of indent, closing hashes and trailing space dropped.
+ * A heading's text or null, allowing three indent spaces, dropping closing hashes and trailing
+ * space.
  *
  * @param line
  * @param level 2 or 3
@@ -651,10 +537,8 @@ function headingText(line: string, level: number) {
 const place = (name: string): number => HEADINGS.findIndex((names) => names.includes(name));
 
 /**
- * What is wrong with a Plan's table: it must be the template's HTML one, so
- * GitHub shades only this PR's row. It shades the even rows of each `<tbody>`,
- * so each step is a `<tbody>` of its own and only this PR's starts with an
- * empty `<tr></tr>`; a Markdown table is one body, and shades every other row.
+ * What is wrong with a Plan's table. Must be template HTML: GitHub shades even rows, so one
+ * `<tbody>` per step. Only this PR's starts `<tr></tr>`.
  *
  * @param plan the Plan section
  */
@@ -687,12 +571,8 @@ const STALE_BLOCK = /^\*\*Not updated for `[0-9a-f]{7,40}`: /;
 const NUMBERED = /^ {0,3}### +(\d+)\.[ \t]+\S/;
 
 /**
- * What is wrong with the GIF and screen blocks the tools wrote: a GIF that
- * didn't attach, a recording marked stale, a block outside the changes, a
- * marker pair twice. Visual review's own block (`describe:visual-review`)
- * isn't judged: its upload edit (BOT_PR_TOKEN, ci#144) runs this check
- * with the block half written, its table edit runs none, and what it holds
- * can't be told from its summary line.
+ * Problems in GIF and screen blocks. `describe:visual-review` is skipped: its upload edit
+ * (BOT_PR_TOKEN, ci#144) is half-written.
  *
  * @param blocks every complete tool block
  * @param found the known headings
@@ -759,8 +639,7 @@ export type PrEvent = {
  * had more than one head.
  */
 function revisionsProblems(body: string | null | undefined, { pushed = false }: PrEvent): string[] {
-  // A push is the proof of a second head the event gives: a PR opened, edited,
-  // reopened or marked ready has one, whatever its commits.
+  // Only push events prove a second head. Opened, edited, reopened or ready PRs have one.
   if (!pushed) return [];
   const found = revisionsPair(body ?? '');
   if (found.starts.length === 0 && found.ends.length === 0) {
@@ -801,8 +680,8 @@ export function bodyProblems(body: string | null | undefined, head?: string, eve
     if (name !== null && place(name) !== -1) found.push({ at: place(name), line, name });
   });
   const problems: string[] = [];
-  // The owner keeps threads and sessions out of public descriptions (only the hidden
-  // attribution comment stays), so these lines fail until they are removed.
+  // Threads and sessions stay out of public descriptions (only the hidden
+  // attribution comment stays), so these lines fail.
   (body ?? '').split('\n').forEach((text) => {
     if (/^\s*_?Requested by\b/.test(text)) {
       problems.push(
@@ -819,6 +698,7 @@ export function bodyProblems(body: string | null | undefined, head?: string, eve
     if (n === 0 && !OPTIONAL.includes(names[0])) problems.push(`add the heading ${wanted}`);
     if (n > 1) problems.push(`keep one ${wanted} heading, not ${n}`);
   });
+  // Text after Revisions is fine: visual review's fingerprint goes at the end.
   if (found.some((f, i) => i > 0 && f.at < found[i - 1].at)) {
     problems.push("put the headings in the template's order: Goal, Plan, Changes, Checklist, Revisions");
   }
@@ -840,6 +720,7 @@ export function bodyProblems(body: string | null | undefined, head?: string, eve
       "say the goal's issue: `Closes #N`, or `Part of #N` when the issue is bigger than this PR (`owner/repo#N` or a link will do); or say there is no issue",
     );
   }
+  // Asked of every PR, so no one has to judge which need one (ci#101).
   if (found.some((f) => f.at === 0) && !EXAMPLE.test(`${goal}\n${section(2).join('\n')}`)) {
     problems.push(
       'add an `**Example**` paragraph, under the goal or problem or under the change it belongs to: the simplest case that shows the change, or, when there is no behavior to show, `**Example:** none,` and why',
@@ -858,11 +739,9 @@ export function bodyProblems(body: string | null | undefined, head?: string, eve
       const slot = /^@@tool:pr-changes:change:([1-9]\d*)@@$/.exec(l);
       if (slot) pairs.push({ at: i, n: Number(slot[1]) });
     });
-    // A change starts at its pair. A numbered heading above it (a description
-    // from before) starts it instead, when it is the heading numbered like the
-    // pair and comes after the pair before: a numbered sub-heading inside
-    // someone's why (`### 1. Steps`) is no change. Without any pair, the
-    // headings are the changes, as they were.
+    // A change starts at its pair, or at an older numbered heading above it matching the pair's
+    // number. A numbered sub-heading in a why (`### 1. Steps`) is no change. Without pairs, headings
+    // are the changes.
     const starts = pairs.length
       ? pairs.map(({ at, n }, i) => {
           const lead = headings.findLast((h) => h.at < at && h.at > (pairs[i - 1]?.at ?? -1) && h.n === n);
@@ -892,8 +771,8 @@ export function bodyProblems(body: string | null | undefined, head?: string, eve
         );
       }
     });
-    // With no heading to carry a number, the pair's own number is the change's
-    // only identity: the Nth commit goes in the pair numbered N.
+    // With no heading numbers, the pair's number is the change's identity:
+    // the Nth commit goes in pair N.
     if (starts.every((st) => !st.led) && pairs.some((pr, i) => pr.n !== i + 1)) {
       problems.push(
         `number the change pairs 1, 2, 3… in the order they appear (they are ${pairs.map((pr) => pr.n).join(', ')}): the changes tool puts the Nth commit in the pair numbered N`,
