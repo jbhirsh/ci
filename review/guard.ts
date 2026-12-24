@@ -1,18 +1,6 @@
-// The review's guard (sdk.ts runs it as a PreToolUse and PostToolUse
-// hook): every tool call the reviewer makes passes through it before it
-// runs, whatever the permission mode or any settings file says, since
-// hooks run ahead of every other permission check. It allows:
-//   - the in-process tools (tools.ts), which check their own inputs;
-//   - Read, Grep and Glob only inside the allowed roots: the PR's checkout,
-//     this repo's tree (SHARED_CI) and the folder the SDK saves long tool
-//     output to. Paths are resolved, symlinks included, so a link in the PR
-//     pointing at /proc/self/environ or ~/.ssh reads nothing;
-//   - WebSearch up to a cap per pass, and WebFetch only for a URL the
-//     reviewer has already been shown: in a search result, the PR's text
-//     or threads (the pr tool), or the diff. A page can't send it to an
-//     address of its own making, carrying data in the URL;
-//   - ToolSearch, which only loads tools' descriptions.
-// Everything else is refused, Bash and Edit included.
+// The review's guard, a PreToolUse and PostToolUse hook (sdk.ts): it runs ahead of every other
+// permission check. It allows the in-process tools, ToolSearch, rooted reads, capped WebSearch and
+// WebFetch of shown URLs only. All else is refused.
 
 import { realpathSync } from 'node:fs';
 import path from 'node:path';
@@ -26,8 +14,7 @@ const URL = /https?:\/\/[^\s"'<>()[\]{}`\\]+/g;
 export type Decision = { allow: true } | { allow: false; reason: string };
 
 /**
- * A path made absolute and resolved through any symlinks, as far as it
- * exists (a file that isn't there yet resolves by its folder).
+ * A path made absolute, symlinks resolved as far as it exists.
  */
 export function resolved(file: string, cwd: string): string {
   const absolute = path.resolve(cwd, file);
@@ -63,6 +50,8 @@ export function normalUrl(url: string): string {
     .replace(/\/+$/, '');
 }
 
+// Reads stay in checkout, SHARED_CI and SDK output, symlinks resolved, blocking /proc/self/environ
+// or ~/.ssh. A shown URL keeps a page from sending data in a URL of its own.
 export function createGuard({ roots, cwd, maxSearches = 5 }: { roots: string[]; cwd: string; maxSearches?: number }) {
   const allowedRoots = roots.map((r) => resolved(r, cwd));
   const seen: Set<string> = new Set();

@@ -1,33 +1,14 @@
-// What action.yml runs when a review pass stopped short for reasons not the
-// PR's (sdk.ts's `stopped`: out of API credit, or a spend or usage limit):
-// on the owner's Claude subscription and then on the API retry, or on the
-// API alone where no subscription token is set (#57).
+// Runs when a pass stopped, not the PR's fault (sdk.ts's `stopped`, #57). Failing blocks unreviewed
+// self-merges. One PR comment (MARKER, AUTHOR) says why; `clear` deletes it.
 //
-// The PR isn't reviewed, so the check fails, whoever opened the PR: a
-// green check would let a PR that merges itself (a Dependabot bump, the
-// README screenshot bot's `bot/` branch, anything with auto-merge on)
-// merge unreviewed. One PR comment, marked MARKER and kept by AUTHOR
-// (lib/comment.ts), says what wasn't reviewed, whether the API
-// retry ran, which limit stopped it and when that resets, and to re-run the
-// Claude Review job after then. A later stop updates it in place, and
-// `clear` (run once no pass stopped) deletes it. Posting is best-effort: a
-// token that can't comment (a fork's) is a warning, never the result.
+// CLI:
 //
-// Which limit and when it resets come from the subscription attempt's
-// messages when it stopped and the API retry ran (sdk.ts's `limit_file`),
-// since a re-run starts on the subscription again; else from the execution
-// file. The API's error carries them (`rate_limit_info` on the limited
-// message, else the rejected window of a `rate_limit_event` that resets
-// last). An API credit or spend stop has no reset time, and the comment says so. Everything read from the file
-// is untrusted: only a known limit's name, or a plain identifier, and a
-// reset time in range reach the comment; the API's own text never does.
-//
-// CLI: `node stopped.ts report`, with REPO, PR, GH_TOKEN (for gh) and each
-// pass's outputs: REVIEW_STOPPED, REVIEW_FALLBACK, REVIEW_TURNS,
-// REVIEW_FILE, REVIEW_LIMIT_FILE and the same for FOLLOWUP_ (empty when
-// the follow-up didn't run). Exits 1.
-// `node stopped.ts clear`, with REPO, PR and GH_TOKEN: deletes the
-// comment; exits 0 whatever happens.
+//     node stopped.ts report   exits 1
+//       REPO, PR, GH_TOKEN (for gh) and each pass's outputs: REVIEW_STOPPED,
+//       REVIEW_FALLBACK, REVIEW_TURNS, REVIEW_FILE, REVIEW_LIMIT_FILE and the
+//       same for FOLLOWUP_ (empty when the follow-up didn't run).
+//     node stopped.ts clear    exits 0 whatever happens
+//       REPO, PR and GH_TOKEN: deletes the comment.
 
 import { readFileSync } from 'node:fs';
 import { summary } from '../lib/actions.ts';
@@ -74,8 +55,7 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
- * A reset time read from the API, in seconds, as UTC, or null when it isn't
- * a number between 2020 and a year after `now`.
+ * An API reset time in seconds as UTC, or null unless from 2020 to a year past `now`.
  *
  * @param resetsAt
  * @param now milliseconds
@@ -92,8 +72,8 @@ function limitName(type: unknown): string | null {
 }
 
 /**
- * Of two rejected limits, the one that resets later; one without a usable
- * reset loses to one with, and between two such the newer wins.
+ * Of two rejected limits, the later reset; one without a reset loses, and of two such the newer
+ * wins.
  */
 function later(current: Record<string, unknown> | undefined, next: Record<string, unknown>): Record<string, unknown> {
   const time = (t: unknown) => (typeof t === 'number' && Number.isFinite(t) ? t : -Infinity);
@@ -101,15 +81,16 @@ function later(current: Record<string, unknown> | undefined, next: Record<string
 }
 
 /**
- * Which limit an attempt stopped on and when it resets, from its messages:
- * the limited assistant message's `rate_limit_info`, else the rejected
- * `rate_limit_event` or window that resets last. With two limits reached,
- * re-running after the later reset is what works.
+ * The limit an attempt stopped on and its reset: the message's `rate_limit_info`, else the
+ * latest-resetting rejection. Re-running after the later reset works.
  *
  * @param messages
  * @param now milliseconds
  */
 export function limitOf(messages: unknown, now: number): Limit {
+  // Posting is best-effort (a fork's token warns). The limit comes from the stopped subscription
+  // attempt, since a re-run starts there, else the execution file. File data is untrusted: only
+  // known limit names and in-range resets are shown.
   const list = Array.isArray(messages) ? messages : [];
   let source: Record<string, unknown> | undefined;
   for (const m of list) {
@@ -206,9 +187,7 @@ const firstLine = (error: unknown) =>
   (error instanceof Error ? error.message : String(error)).split('\n')[0].slice(0, 300);
 
 /**
- * The pass that stopped (the follow-up's, when it ran and stopped), as action.yml's
- * outputs give it, with the limit from the subscription's stop when the API
- * retry ran, else from its last attempt's messages.
+ * The stopped pass (follow-up first). Limit: subscription stop if retried, else last attempt.
  *
  * @returns null when neither pass stopped
  */

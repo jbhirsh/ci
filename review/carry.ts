@@ -1,55 +1,15 @@
-// Claude Review's carry-over: on a later push to a PR, which changed files
-// the review needn't read again, because an earlier review of the PR read
-// them and their part of the PR's diff is the same now.
-//
-// A file's part of the diff is identified by git's patch-id of
-// `git diff -M origin/<base>...HEAD -- <file>` (`git patch-id --verbatim`):
-// it ignores line numbers and blob hashes, so it survives a rebase, a
-// squash, a force-push and the base moving, none of which a diff from the
-// last reviewed commit survives (the old head is often not an ancestor).
-// Verbatim, not --stable, which strips whitespace: an indentation-only
-// edit to YAML or Python must be read again. Context lines count too, so
-// a base edit next to the PR's hunk means a re-read. A
-// file whose patch-id differs, or that no completed review read, is read in
-// full; that is the guarantee coverage.ts keeps. A file the PR deletes is
-// left out of the plan: a listing of the PR's diff covers it in every pass
-// (coverage.ts), so there is nothing to carry, and the prompt's "read in
-// full" would be untrue of it. The plan step hands them to coverage.ts
-// (output `removed`); if it fails, none are named, and every deleted file
-// must be read like any other.
-//
-// The record of what was read is a small JSON file kept in an Actions cache,
-// one entry per review, keyed by PR number (action.yml): restore takes the
-// newest. Not in the summary comment: Claude rewrites that comment's body
-// each pass, and it is posted under the Claude app's token, which the job's
-// own token may not be able to edit. A cache costs no API call and nothing
-// in the PR's thread, and only a run of the PR's own workflow can write to
-// its scope (someone who can push to the PR, who could as well edit the
-// stub to skip review). Still, the record is untrusted input: anything that
-// isn't exactly the shape below is thrown away whole, and it is only ever
-// compared with what git says, never run.
-//
-// The record is void (everything is read) only when the base branch's name
-// changed. Its `context` is a hash of that and RECORD_VERSION. A change to
-// the review's prompts, the shared Claude rules, the app's review settings
-// or guide, or the app's CLAUDE.md doesn't void it: a file already read is
-// not read again under the new wording, which applies to what changes next.
-// The owner's choice: those files change most days, and each change made
-// every open PR's next review a full one (BoardGames#461 paid about $5 of
-// its $7.58 on Dec 6 that way), for little that a reviewer then found.
+// Claude Review carry-over: later pushes skip files already read with unchanged diffs. coverage.ts
+// still requires the rest in full.
 //
 // CLI, run from the app's checkout:
-//   `node carry.ts plan`  reads RECORD (the restored record, if any) and
-//     writes PLAN: the files to read with their patch-ids, and the ones
-//     carried over with the commit each was read at. Step outputs
-//     `carried`, those files, and `removed`, the files the PR deletes, one
-//     per line (coverage.ts's CARRIED and REMOVED); the job summary names
-//     the carried ones and counts the deleted.
-//   `node carry.ts save`  writes RECORD from PLAN, once the review has read
-//     every file the plan left to it (action.yml runs it only then).
-// Both take RECORD and PLAN (the two files' paths); plan also BASE_REF
-// (default `main`) and CONFIG_REF (where settings are read, as render.ts);
-// save HEAD_SHA (the PR's head commit).
+//
+//     node carry.ts plan   reads restored RECORD, writes PLAN: files to read with patch-ids,
+//                          carried ones with commits. Outputs `carried` and `removed`
+//                          (coverage.ts's CARRIED, REMOVED), one per line.
+//     node carry.ts save   writes RECORD from PLAN, only after all planned reads (action.yml).
+//
+// Both take RECORD, PLAN paths. plan: BASE_REF (default `main`), CONFIG_REF (as render.ts). save:
+// HEAD_SHA (PR head).
 
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -61,6 +21,8 @@ import { filesToRead } from './coverage.ts';
 import { reviewSettings } from './settings.ts';
 import { isMain } from '../lib/entry.ts';
 
+// Kept in a per-PR Actions cache, as Claude rewrites summaries and the job token may not edit
+// them. Still untrusted: parsed whole or dropped, never run.
 export const RECORD_VERSION = 1;
 /** More than any PR will have; a record past it is not one we wrote. */
 const MAX_FILES = 20000;
@@ -96,8 +58,8 @@ function git(root: string, args: string[], input?: string): string {
 }
 
 /**
- * The PR's changed files, as action.yml lists them for coverage.ts, or with
- * `deleted` only those it deletes (renames found, so a moved file isn't one).
+ * The PR's changed files, as action.yml lists them for coverage.ts, or only the `deleted` ones
+ * (renames found).
  */
 export function changedFiles({
   root,
@@ -115,10 +77,12 @@ export function changedFiles({
 }
 
 /**
- * The patch-id of one file's part of the PR's diff, or null when git gives
- * none (no diff at all): such a file is never carried over.
+ * One file's patch-id in the PR's diff, or null with no diff: it is then never carried over.
  */
 export function patchId(file: string, { root, base }: { root: string; base: string }): string | null {
+  // patch-id ignores line numbers and blob hashes, so it survives rebase, squash, force-push and a
+  // moving base. `--verbatim`, not `--stable`, which strips whitespace: YAML or Python indentation
+  // edits must be re-read. Context lines count.
   const diff = git(root, ['diff', '-M', `origin/${base}...HEAD`, '--', file]);
   if (!diff) return null;
   const id = git(root, ['patch-id', '--verbatim'], diff).split(' ')[0];
@@ -129,6 +93,8 @@ export function patchId(file: string, { root, base }: { root: string; base: stri
  * The hash a record is kept under: a record made under another is void.
  */
 export function contextHash({ base }: { base: string }): string {
+  // Only these two void a record. The owner's choice, as prompts and rules change most days
+  // (BoardGames#461 paid about $5 of $7.58 on such re-reads).
   return createHash('sha256')
     .update(JSON.stringify([RECORD_VERSION, base]))
     .digest('hex');
@@ -139,8 +105,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * A record read back, or null when it is missing, unreadable or not exactly
- * the shape this module writes: then everything is read.
+ * A record read back, or null when missing or not exactly this module's shape: then all is read.
  */
 export function parseRecord(text: string | null): ReviewRecord | null {
   let value: unknown = null;
@@ -171,6 +136,8 @@ export function parseRecord(text: string | null): ReviewRecord | null {
  * completed review read, under the same context.
  */
 export function plan(patchIds: Record<string, string | null>, record: ReviewRecord | null, context: string): Plan {
+  // Deleted files are left out, as a diff listing covers them (coverage.ts). The plan step names
+  // them in `removed`; if it fails, they are read like any other.
   const carried: Record<string, Entry> = {};
   if (record && record.context === context) {
     for (const [file, id] of Object.entries(patchIds)) {
@@ -182,8 +149,7 @@ export function plan(patchIds: Record<string, string | null>, record: ReviewReco
 }
 
 /**
- * The record a review that read every file its plan left it makes: each
- * file it read, at this head, and each it carried, as it was.
+ * The record after a full review: each file read at this head, and each carried one as it was.
  */
 export function nextRecord(done: Plan, head: string): ReviewRecord {
   const files: Record<string, Entry> = {};
@@ -195,8 +161,7 @@ export function nextRecord(done: Plan, head: string): ReviewRecord {
 }
 
 /**
- * A plan file read back (it is written by this job, but checked as a record
- * is): null when it is missing or malformed, and then nothing is carried.
+ * A plan file read back, checked like a record; null when bad, carrying nothing.
  */
 export function readPlan(file: string | undefined): Plan | null {
   let value: unknown = null;

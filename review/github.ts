@@ -1,8 +1,5 @@
-// The GitHub REST calls the review's own code makes (skip.ts, tools.ts):
-// reading a PR's commits, threads and comments, and posting the review's
-// comments. Plain fetch with the token it's given, never `gh`: the job's
-// token, which only this code holds, never the reviewer's process (sdk.ts
-// says why).
+// The review's own GitHub REST calls (skip.ts, tools.ts). Plain fetch with the job's token, never
+// `gh`: only this code holds it, never the reviewer's process (sdk.ts).
 
 export type Fetch = (
   url: string,

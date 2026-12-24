@@ -1,18 +1,6 @@
-// Claude Review's self-test against an app checkout, run by this repo's CI
-// for each app (`node review/selftest.ts <app checkout>`). It checks what
-// can be checked without GitHub or Claude:
-//   - the app's `review` settings parse (settings.ts), from its working
-//     tree; an app with no `review` key is checked against the defaults;
-//   - each `review.skip` glob still matches a tracked file (a stale glob
-//     would let the review skip a file it should read);
-//   - both prompts render with nothing left unfilled, the app's guide in
-//     them;
-//   - the coverage rules (coverage.ts) judge the fixture transcripts in
-//     fixtures/ as they should, the app's skip globs applied;
-//   - the fixture passes' result (result.ts) is a finished review;
-//   - BoardGames #320's usage-limit stop (usage-limit.json) reads as a
-//     limit (sdk.ts), with its name and reset for the comment (stopped.ts).
-// Prints what it checked; exits 1 on the first problem.
+// App self-test (`node review/selftest.ts <app checkout>`), no GitHub or Claude. Checks settings,
+// `review.skip` globs, prompts, fixture coverage and results, BoardGames #320 stop. Exits 1 on the
+// first problem.
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';

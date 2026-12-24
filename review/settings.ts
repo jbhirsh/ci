@@ -1,5 +1,5 @@
-// Claude Review's settings: the `review` key of the app's `.github/ci.json`,
-// read from the PR's base branch (config.ts says why).
+// Claude Review's settings: the `review` key of the app's `.github/ci.json`, read from the base
+// branch (config.ts says why).
 //
 //   "review": {
 //     "instructions": ".github/claude-review.md",
@@ -8,30 +8,6 @@
 //     "advisor": "opus",
 //     "skipBots": ["dependabot[bot]"]
 //   }
-//
-// - instructions: a Markdown file in the app holding what only that app's
-//   review needs: what the app is, its focus areas, its server-side gates,
-//   where its data lives, its architecture rules. It goes into the prompt
-//   as-is (prompt.md, `{{appGuide}}`), so write it as Markdown sections
-//   (`## ...`) addressed to the reviewer. Like the shared prompt, it must
-//   not ask for anything an automated check of the app already decides.
-//   Default: none; the shared prompt and the app's CLAUDE.md stand alone.
-// - skip: globs (repo-relative; `*` within a folder, `**` across folders)
-//   of generated files the review may skim rather than read whole, as it
-//   may lockfiles, images and fonts; the coverage check (coverage.ts)
-//   doesn't count them. Default: none.
-// - engine: ignored. The review runs on the Claude Agent SDK (sdk.ts), the
-//   only engine since claude-code-action went (jbhirsh/ci#68). The apps
-//   still set "sdk", so "sdk" is accepted and anything else fails; a later
-//   change drops the key once no repo sets it.
-// - advisor: the model Sonnet may consult on a hard call (the
-//   advisor tool), e.g. "opus". Default: none. Each review's step summary
-//   shows whether it ran and what it cost.
-// - skipBots: bots whose PRs aren't reviewed while every commit on them is
-//   theirs (skip.ts): a Dependabot bump that passes CI needs no review,
-//   but once autofix pushes a fix (a github-actions[bot] commit, pushed
-//   with the app's BOT_PR_TOKEN) the PR is reviewed. Such a PR auto-merges
-//   on CI alone. Default: none.
 //
 // CLI: `node settings.ts`, run from the app's checkout, with CONFIG_REF
 // (where to read them, `origin/<base>`). Step outputs `advisor` and
@@ -42,6 +18,9 @@ import { appRoot } from '../lib/app.ts';
 import { advisorSetting, checkEngine, loadConfig, onlyKnownKeys, readAppFile, stringList } from './config.ts';
 import { isMain } from '../lib/entry.ts';
 
+// instructions: app Markdown guide, verbatim in prompt; ask nothing checks decide. skip: uncounted
+// generated globs. engine: "sdk" only, ignored (jbhirsh/ci#68). advisor: hard-call model. skipBots:
+// skip bot-only PRs (autofix pushes reviewed).
 export type ReviewSettings = {
   /** the guide's path, if the app names one */
   instructions: string | null;
