@@ -161,7 +161,8 @@ describe.skipIf(!runs)('crawl pass 4 edges, in WebKit', () => {
     const found = await crawl(page, origin, { panels, everyPage });
     await page.close();
     const saved = found.offered.filter((o) => o.saved).map((o) => o.key);
-    return { keys: found.offered.map((o) => o.key).sort(), capped: found.capped, hits: { ...hits }, saved };
+    const steps = new Map(found.offered.map((o) => [o.key, o.steps]));
+    return { keys: found.offered.map((o) => o.key).sort(), capped: found.capped, hits: { ...hits }, saved, steps };
   };
 
   it('counts a tab only when it flips; one that does not, hides the panel, cannot be clicked or is a delete is not', async () => {
@@ -320,13 +321,14 @@ describe.skipIf(!runs)('crawl pass 4 edges, in WebKit', () => {
   it('with everyPage, looks at every page: past twelve, on a route whose first page has nothing, pop-ups too', async () => {
     const ids = Array.from({ length: 14 }, (_, i) => i + 1);
     const pages: Record<string, string> = {
-      '/': links(...ids.map((i) => `/g/${i}`), '/q/1', '/q/2'),
-      // A route whose first page opens nothing: only everyPage looks at its second.
+      '/': links(...ids.map((i) => `/g/${i}`), '/q/1', '/q/2', '/q/3'),
+      // A route whose first page opens nothing: only everyPage looks at its other pages.
       '/q/1': '<p>quiet</p>',
       '/q/2': `<button aria-haspopup="dialog" id="p">Help</button><div id="d"></div>
 <script>document.getElementById('p').onclick = () => {
   document.getElementById('d').innerHTML = '<div role="dialog" aria-label="Help">help</div>';
 };</script>`,
+      '/q/3': '<p>quiet</p>',
     };
     for (const i of ids) pages[`/g/${i}`] = withPanel('Panel');
     const some = await run(pages);
@@ -334,9 +336,20 @@ describe.skipIf(!runs)('crawl pass 4 edges, in WebKit', () => {
     expect(some.capped).toEqual(['/g/:id: only 12 of 14 pages visited']);
     expect(some.keys.filter((k) => k.startsWith('/q/'))).toEqual(['/q/:id']);
     const every = await run(pages, true, true);
-    expect(every.keys.filter((k) => k.startsWith('/g/:id › page:'))).toHaveLength(13);
+    // Each of the thirteen other pages itself, and its panel.
+    expect(every.keys.filter((k) => /^\/g\/:id › page:\d+$/.test(k))).toHaveLength(13);
+    expect(some.keys.filter((k) => /^\/g\/:id › page:\d+$/.test(k))).toEqual([]);
+    expect(every.keys.filter((k) => /^\/g\/:id › page:\d+ › region:Panel$/.test(k))).toHaveLength(13);
     expect(every.capped).toEqual([]);
-    expect(every.keys.filter((k) => k.startsWith('/q/'))).toEqual(['/q/:id', '/q/:id › page:2 › dialog:Help']);
+    expect(every.keys.filter((k) => k.startsWith('/q/'))).toEqual([
+      '/q/:id',
+      '/q/:id › page:2',
+      '/q/:id › page:2 › dialog:Help',
+      // A later page that opens nothing is still shot.
+      '/q/:id › page:3',
+    ]);
+    // A page is shot as it loads, with nothing clicked.
+    expect(every.steps.get('/q/:id › page:2')).toEqual([]);
   }, 120_000);
 
   it('compares every other page with the first, and clicks a new pop-up control once, offering it only with everyPage', async () => {

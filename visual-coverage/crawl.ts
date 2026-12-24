@@ -64,8 +64,8 @@ export interface Seams {
   /** pass 4, the panels, tabs and flows (panels.ts): on unless false, which only a test of another pass sets */
   panels?: boolean;
   /**
-   * every page of every route, not MAX_PAGES_PER_ROUTE of routes with a panel. For an app whose pages
-   * differ; the run is longer, with more shots.
+   * every page of every route, each shot itself, not MAX_PAGES_PER_ROUTE of routes with a panel. For an
+   * app whose pages differ; the run is longer, with more shots.
    */
   everyPage?: boolean;
 }
@@ -374,6 +374,7 @@ export async function crawl(page: Page, origin: string, seams: Seams = {}): Prom
         for (const path of others.slice(0, limit).filter((p) => !looked.has(p))) {
           looked.add(path);
           const base = [{ role: 'page', name: pageName(now, path) }];
+          if (seams.everyPage) add({ key: keyOf(route, base), route, path, open: base, steps: [] });
           await replay(page, origin, path, [], seams);
           const { again, added } = otherPageClicks(firsts.get(route)!, await triggersOf(page, 'body'));
           // The added controls are probed as a first page's are, so pass 4 clicks only those that open no pop-up.
