@@ -1,25 +1,8 @@
-// Whether a pull request can change what a screen shows, for the jobs that
-// only matter then (the screenshots visual review compares, the end-to-end
-// browser tests): `node ui-scope/scope.ts` writes the step output `ui`,
-// "true" or "false". A job that reads "false" is skipped, and a skipped job
-// passes its required check, so a PR that touches only the API, a script,
-// a unit test or a document no longer waits for twenty minutes of browsers.
+// Whether a pull request can change what a screen shows, for jobs that only matter then.
+// `node ui-scope/scope.ts` writes the step output `ui`, "true" or "false". A skipped job passes its
+// required check, so UI-free PRs skip twenty minutes of browsers.
 //
-// A file whose change is comments alone leaves every screen as it was, too
-// (../comment-only/code.ts). Telling that takes both versions of the file, so
-// the action first lists the files, and only when comments could decide it
-// (the output `compare`) checks out the PR as data and runs this again with
-// COMMENTS set.
-//
-// No setting of an app's: the rule is the same in every app and fails open.
-// A PR is UI-free only when EVERY file it changes (a rename counts both its
-// old and new path) is one of NOT_UI below and none is one of KEEP; any other
-// file, a list GitHub can't give whole, a push or a run by hand, an error:
-// "true", so the jobs run. A file nobody listed is a UI file until it is
-// listed here, in jbhirsh/ci, for every app at once.
-//
-// It reads the event, the PR's file list through the API with the Actions
-// token and, to compare, the files with git: none of the PR's code runs.
+// No app setting: one rule for every app, and it fails open. None of the PR's code runs.
 
 import { setOutput } from '../lib/actions.ts';
 import { ghApi } from '../lib/comment.ts';
@@ -31,11 +14,8 @@ import { gitIn, onlyComments, typescriptFor } from '../comment-only/git.ts';
 import type { Api } from '../lib/comment.ts';
 
 /**
- * Files no browser ever loads or a screen is built from: the API's own code
- * (the browser reaches it only through stubbed calls in the tests), the
- * database's migrations, the repo's scripts and evals, unit tests, the
- * documents, and the repo's own settings for Claude. Dot-folders are named
- * outright, as a wildcard skips them (lib/match.ts).
+ * Files no browser loads and no screen is built from. The browser reaches the API only through
+ * stubbed calls in tests. Dot-folders are named outright, as a wildcard skips them (lib/match.ts).
  */
 const NOT_UI = [
   'api/**',
@@ -52,9 +32,8 @@ const NOT_UI = [
 ];
 
 /**
- * What NOT_UI would let past that still changes how the jobs run: the
- * workflows and actions that take the screenshots and run the browsers (and
- * the CI settings they read), so a PR that edits them runs them.
+ * NOT_UI would let these past, yet they change how jobs run: workflows, actions and CI settings. A
+ * PR editing them runs the screenshot and browser jobs.
  */
 const KEEP = ['.github/workflows/**', '.github/actions/**', '.github/ci.json'];
 
@@ -64,8 +43,8 @@ export function leavesScreens(file: string): boolean {
 }
 
 /**
- * Whether the changed paths may change a screen: any that is not
- * `leavesScreens`, or none at all (a diff nobody can read is not proof).
+ * Whether the changed paths may change a screen: any that is not `leavesScreens`, or none at all. A
+ * diff nobody can read is not proof.
  *
  * @param files the PR's changed paths, a rename's old path too
  */
