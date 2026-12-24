@@ -3,9 +3,8 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { MAX_BRANCH, PREFIX, parseBranch, parseNamedFiles } from './branch.ts';
 
-// BRANCH and FILES are whatever the dispatcher typed: any text, and text
-// built from the pieces another ref, an option, a glob or a way out of the
-// folder is made of.
+// BRANCH and FILES are dispatcher-typed: any text, including refs, options, globs or folder
+// escapes.
 const piece = fc.oneof(
   fc.string({ maxLength: 8 }),
   fc.constantFrom(
@@ -46,8 +45,8 @@ const text = fc.oneof(
 );
 
 /**
- * Runs `parse`, returning what it gives or null for its own refusal; any
- * other error (a TypeError, say) fails the property.
+ * Runs `parse`, returning its result, or null for its own refusal. Any other error (a TypeError,
+ * say) fails the property.
  */
 function ownRefusal<T>(parse: () => T): T | null {
   try {
@@ -84,8 +83,7 @@ describe('parseBranch, for any BRANCH', () => {
       }),
       { numRuns: 2000 },
     );
-    // A few of those taken, checked with git too: one process each, so a
-    // handful, never one per run (the fixed table below covers the rest).
+    // Git also checks a few taken names, one process each. The table covers the rest.
     for (const branch of [...new Set(taken)].slice(0, 5)) {
       expect(gitTakes(branch), branch).toBe(true);
     }

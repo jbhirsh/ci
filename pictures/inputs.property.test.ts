@@ -3,8 +3,8 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { parseBlock, parseFiles } from './inputs.ts';
 
-// FILES and BLOCK are whatever the dispatcher typed: any text, and text
-// built from the pieces a way out of the folder is made of.
+// FILES and BLOCK are whatever the dispatcher typed: any text, including pieces of
+// ways out of the folder.
 const piece = fc.oneof(
   fc.string({ maxLength: 12 }),
   fc.constantFrom('/', '..', '.', '|', '\n', '\r', '\r\n', '\0', '\\', ' ', 'a.png', '--', '<', '>', 'C:'),
@@ -15,8 +15,8 @@ const text = fc.oneof(
 );
 
 /**
- * Runs `parse`, returning what it gives or null for its own refusal; any
- * other error (a TypeError, say) fails the property.
+ * Runs `parse`, returning its result, or null for its own refusal. Any other error (a TypeError,
+ * say) fails the property.
  */
 function ownRefusal<T>(parse: () => T): T | null {
   try {

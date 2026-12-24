@@ -1,40 +1,11 @@
-// Attaches pictures a CI run made (an artifact, such as sift's
-// ios-screenshots) to an issue or a PR, as a table between
-// `<!-- pictures:<block> -->` markers in its description (ci#60), so a
-// Claude session, which can dispatch a workflow but can't upload, gets its
-// mockups into a plan's issue. pictures/attach/action.yml runs it, in the
-// artifact's folder, with its inputs in the environment (inputs.ts):
+// Attaches pictures a CI run made, as a `<!-- pictures:<block> -->` table in an issue or PR
+// description (ci#60). So a Claude session, which can't upload, gets its mockups into a plan's
+// issue. pictures/attach/action.yml runs it in the artifact's folder.
 //
 //   node pictures/cli.ts
 //
-// The files always upload through a host PR, one whose description may be
-// overwritten (sift's is a throwaway draft), as the route was built when gh
-// took `--attach` on a PR's commands only; gh 2.104 takes it on `gh issue
-// edit` too (ci#144's V10), which visual review's mockups use, but this
-// route is unchanged:
-//
-// 1. The inputs and files are checked (inputs.ts, files.ts).
-// 2. The host's `pictures:<block>` block, in place of an earlier one, gets
-//    one `![caption](./file)` line a picture, and `gh pr edit --attach`
-//    uploads them (lib/attach.ts, at most 50 an edit), each line's path
-//    rewritten to its upload's URL.
-// 3. The host's description is read back, and its block must link exactly
-//    one attachment a file, in order: anything else stops the run. Nothing
-//    fetches the links: one can answer 404 for a moment after the edit and
-//    goes live by itself (lib/attach.ts).
-// 4. The target's `pictures:<block>` block gets the `<img>` table
-//    (table.ts), with a plain `gh issue edit` or `gh pr edit --body-file`
-//    and no `--attach`, whichever the target is (the issues API sets
-//    `pull_request` on a PR). A target that is the host itself has its
-//    block become the table in a second edit.
-// 5. The target's URL is logged.
-//
-// It runs none of the app's code and checks nothing out: it reads only the
-// artifact's files, as bytes, and holds the token (GH_TOKEN, a person's:
-// GitHub refuses the Actions token for attachments) for gh alone. gh has
-// no conditional write, so two runs editing one description must take
-// turns: the caller's job shares pr-gif's attach concurrency group for the
-// host's number (action.yml says how).
+// Files upload through a host PR whose description may be overwritten, as `--attach` was once
+// PR-only. gh 2.104 takes it on `gh issue edit` too (ci#144's V10), but this route is unchanged.
 
 import { rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -72,6 +43,8 @@ export async function main(context: Context = {}) {
       "pictures: no token to attach with: pass a person's token, such as the app's BOT_PR_TOKEN (the Actions token can't attach)",
     );
   }
+  // It runs none of the app's code and checks nothing out: the artifact's files are only bytes.
+  // GH_TOKEN is a person's (the Actions token can't attach), for gh alone.
   checkFiles(cwd, files);
 
   const issue = (n: string) =>
@@ -91,6 +64,9 @@ export async function main(context: Context = {}) {
       }
     ).body ?? '';
 
+  // The host's block gets one `![caption](./file)` line a picture, which `--attach` rewrites to URLs
+  // (lib/attach.ts, at most 50 an edit). gh has no conditional write, so runs editing one
+  // description take turns (action.yml).
   const was = view('pr', hostPr);
   const after = attachToDescription({
     repo,
@@ -111,6 +87,8 @@ export async function main(context: Context = {}) {
     },
   });
 
+  // Exactly one attachment link a file, in order, or stop. Nothing fetches them: a link can 404 for
+  // a moment before going live (lib/attach.ts).
   const found = blocks.find(after, block);
   const links = found ? attachmentLinksIn(after.slice(found.from, found.to)) : [];
   if (links.length !== files.length) {
@@ -123,6 +101,8 @@ export async function main(context: Context = {}) {
     links.map((url, i) => ({ url, caption: files[i].caption })),
     inputs,
   );
+  // A plain edit, no `--attach`, for an issue or PR (the issues API sets `pull_request` on a PR). A
+  // target that is the host gets its block rewritten in a second edit.
   const body = blocks.write(view(kind, target), block, table);
   const bodyFile = path.join(cwd, `.pictures-target-${target}.md`);
   try {
