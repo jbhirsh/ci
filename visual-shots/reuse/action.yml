@@ -1,0 +1,35 @@
+name: Reuse screenshots
+description: >-
+  On a push to main, takes a finished run's screenshots when this commit's
+  can't differ from them (../reuse.ts says when), leaving them where the tests
+  would write them: follow it with visual-shots to upload them. Needs a
+  checkout with history, and contents, actions and pull-requests read.
+
+inputs:
+  before:
+    description: The previous tip of main (github.event.before).
+    default: ${{ github.event.before }}
+  github-token:
+    description: A token that can read the runs, their artifacts and the commit's pull requests.
+    default: ${{ github.token }}
+
+outputs:
+  reused:
+    description: "true when the shots are in place; else take them."
+    value: ${{ steps.reuse.outputs.reused }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        package-manager-cache: false
+
+    - name: Find shots to reuse
+      id: reuse
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        BEFORE: ${{ inputs.before }}
+      run: node "$GITHUB_ACTION_PATH/../reuse.ts"

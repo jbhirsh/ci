@@ -76,6 +76,8 @@ export type Manifest = {
   event: string;
   /** a mockup's issue, else null */
   mockupIssue: number | null;
+  /** the checked-out files' git tree, which reuse.ts matches main's against */
+  tree?: string;
 };
 
 /**
@@ -106,6 +108,7 @@ export function parseManifest(value: unknown): Manifest {
     base: m.base,
     event: m.event,
     mockupIssue: issue as number | null,
+    ...(typeof m.tree === 'string' && SHA.test(m.tree) ? { tree: m.tree } : {}),
   };
 }
 
@@ -202,6 +205,15 @@ function copy(from: string, to: string) {
   copyFileSync(from, to);
 }
 
+/** Copies a download's shots and sidecars, and nothing else, into the checkout; returns how many shots. */
+export function take(from: string, root: string, s: Settings) {
+  const files = shotsUnder(from, s.folders);
+  for (const file of [...files, ...globSync(SIDECARS, { cwd: from })]) {
+    copy(path.join(from, file), path.join(root, file));
+  }
+  return files.length;
+}
+
 /** The number of a part, or of all the parts: digits, from 1. */
 function partNumber(text: string | undefined) {
   if (!/^[1-9]\d?$/.test(text ?? '')) throw new Error(`a part is numbered from 1 to 99, not '${text ?? ''}'`);
@@ -237,14 +249,11 @@ function join(root: string, s: Settings, from: string, count: number, env: Recor
     if (issue !== null) issues.add(issue);
   }
   if (issues.size > 1) throw new Error(`the parts name different mockup issues: ${[...issues].join(', ')}`);
-  const files = shotsUnder(from, s.folders);
-  for (const file of [...files, ...globSync(SIDECARS, { cwd: from })]) {
-    copy(path.join(from, file), path.join(root, file));
-  }
+  const taken = take(from, root, s);
   // For collect, later in this job, as `mockup` leaves it in the job that applied the patch.
   const [issue] = issues;
   if (issue !== undefined && env.GITHUB_ENV) appendFileSync(env.GITHUB_ENV, `VISUAL_SHOTS_MOCKUP=${issue}\n`);
-  return `${files.length} shot(s) from ${count} part(s)`;
+  return `${taken} shot(s) from ${count} part(s)`;
 }
 
 export function main(argv: string[], env: Record<string, string | undefined>, root: string = appRoot()) {
@@ -279,6 +288,7 @@ export function main(argv: string[], env: Record<string, string | undefined>, ro
     const manifest: Manifest = parseManifest({
       version: 1,
       ...commitsOf(root, event),
+      tree: execFileSync('git', ['rev-parse', 'HEAD^{tree}'], { cwd: root, encoding: 'utf8' }).trim(),
       event,
       mockupIssue: issue,
     });
