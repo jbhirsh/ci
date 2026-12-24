@@ -1,22 +1,9 @@
-# Fills each change's title, commit and files in a PR's description, with the
-# line counts as small coloured pictures (jbhirsh/ci#79, jbhirsh/ci#100): the
-# caller this repo and every app hold (jbhirsh/ci's CONTRIBUTING.md, "PR
-# changes", says why each part is the way it is). It runs on pull_request,
-# not pull_request_target (GitHub blocks that event in public repositories by
-# default, ci#230), so a same-repo PR runs its own copy of this file with
-# BOT_PR_TOKEN (attaching a picture needs a person's token) and a fork's PR
-# gets no secrets: its counts are plain text. The job checks out and runs
-# nothing from the PR: keep it so. A Dependabot run has a read-only token and
-# no BOT_PR_TOKEN, and its descriptions place no slots, so it is skipped. Its
-# own concurrency group, not another workflow's: GitHub keeps one pending run
-# per group. A PR with a merge conflict starts no pull_request run, so it
-# gets no revision check until the conflict is fixed.
+# Fills each change's title, commit, files and line counts in a PR description
+# (jbhirsh/ci#79, jbhirsh/ci#100). It uses pull_request, not pull_request_target
+# (ci#230), so same-repo PRs run their own copy with BOT_PR_TOKEN. Never run PR
+# code here. Dependabot is skipped.
 #
-# Its row on a PR is "PR / Revision Check" (the workflow is named PR, as are the
-# description check, the GIFs and the screens check: ci#230).
-#
-# This is the canonical copy every app holds (sync/manifest.json); change it
-# in jbhirsh/ci, never in an app.
+# Canonical copy for every app (sync/manifest.json); change it in jbhirsh/ci.
 name: PR
 
 on:
@@ -27,6 +14,8 @@ permissions:
   contents: read
   pull-requests: write
 
+# Its own group: GitHub keeps only one pending run per group. A PR with a merge conflict
+# starts no run, so no revision check until fixed.
 concurrency:
   group: pr-changes-${{ github.repository }}-${{ github.event.pull_request.number }}
   cancel-in-progress: false
@@ -34,6 +23,8 @@ concurrency:
 jobs:
   pr-changes:
     name: Revision Check
+    # Dependabot runs have read-only tokens, no BOT_PR_TOKEN and no slots. A fork's PR
+    # gets plain text counts. Attaching pictures needs a person's token.
     if: github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -41,9 +32,9 @@ jobs:
       # An app that hasn't the CI app's secrets yet falls back to BOT_PR_TOKEN alone.
       HAS_APP: ${{ (vars.CI_APP_CLIENT_ID != '' || secrets.CI_APP_ID != '') && secrets.CI_APP_PRIVATE_KEY != '' && github.event.pull_request.head.repo.full_name == github.repository }}
     steps:
-      # The CI app writes the description (an edit by it starts the description
-      # check, as the person's does) so that BOT_PR_TOKEN's 5,000 calls an hour,
-      # shared by every run in every app, go only on attaching a picture.
+      # The CI app writes the description, so BOT_PR_TOKEN's 5,000 calls an
+      # hour, shared by all apps, only attach pictures. Its edits still start
+      # the description check.
       - id: app
         if: env.HAS_APP == 'true'
         uses: actions/create-github-app-token@v3

@@ -1,19 +1,11 @@
-# This repo's own attach caller, a copy of gif/callers/pr-gif-attach.yml, woken
-# by the "PR" workflows and keeping to gifs.yml's runs (ci#239): lint/actions.ts
-# checks `workflows:` names a workflow of this repo.
+# This repo's copy of gif/callers/pr-gif-attach.yml, woken by "PR" workflows but
+# keeping to gifs.yml's runs (ci#239). lint/actions.ts checks that `workflows:`
+# names a workflow here.
 name: PR GIFs attach
 
-# Attaches the GIFs a PR's GIF run (gifs.yml, on pull_request)
-# recorded: jbhirsh/ci's reusable pr-gif-attach.yml (its header says how).
-# workflow_run always runs main's copy of this file, in a run of its own, so
-# BOT_PR_TOKEN is never in a run holding the PR's code. It checks the run is
-# a same-repository PR's, at the PR's current head, attaches what recorded,
-# marks a failed scenario's earlier GIFs "Not updated", and drops the
-# automatic GIFs of a scenario the PR no longer changes. A fork's PR is never
-# attached: a "PR GIFs" commit status says so, and anyone who trusts it runs
-# PR GIFs by hand. That status, pending then success or failure, is how its
-# result shows on the PR. Not a pull-request workflow, so no required check
-# or autofix trigger depends on it.
+# Attaches a PR's gifs.yml GIFs. workflow_run runs main's copy, so BOT_PR_TOKEN
+# never shares a run with PR code. Forks only get a "PR GIFs" status; run those
+# by hand if trusted.
 on:
   workflow_run:
     workflows: [PR]

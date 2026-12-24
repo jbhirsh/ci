@@ -1,5 +1,5 @@
-# This repo's own by-hand caller, a copy of gif/callers/pr-gif-manual.yml: PR GIFs
-# by hand, which runs the reusable pr-gif.yml as the apps' copies do (ci#239).
+# This repo's copy of gif/callers/pr-gif-manual.yml: PR GIFs by hand, running the
+# reusable pr-gif.yml as the apps do (ci#239).
 name: PR GIFs by hand
 
 on:

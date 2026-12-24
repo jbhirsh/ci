@@ -1,41 +1,29 @@
-# Claude autofix for a scheduled check that failed on the default branch,
-# for an app's workflow to call as a job after the check's own (ci#289):
+# Claude autofix for a scheduled check that failed on the default branch
+# (ci#289), called after the check's job:
 #
-#   fix      autofix/scheduled: Claude's read-only pass, which leaves a patch
-#            and pr.md, or findings.md, or both, in an artifact;
-#   recheck  autofix/scheduled/recheck: with no Claude, no secret and no
-#            id-token, applies the patch to a fresh checkout and runs
-#            `recheck`, so a fix is proved by a job Claude never ran in;
-#   publish  autofix/scheduled/publish: with no Claude, a draft PR when the
-#            recheck passed for this very patch, else an issue (or a
-#            comment on the check's own tracking issue).
-# Each action's header says what it does and why; this file only orders
-# them and grants each job its own permissions.
+# - fix (autofix/scheduled): Claude's read-only pass leaves a patch or findings.
+# - recheck: no Claude or secrets; proves the patch on a fresh checkout.
+# - publish: a draft PR if proved, else an issue or comment.
 #
-# A separate workflow, not jobs inside the check's (the mutation sweep's,
-# the weekly audit's): a called workflow can only narrow its caller's
-# permissions, and a job asking for more fails the whole run at start, so
-# jobs here would stop every caller that hasn't opted in. An app opts in by
-# calling this, granting the four below and passing BOT_PR_TOKEN:
+# It is separate from the check's workflow, as extra permissions would fail
+# unopted callers. Opt in:
 #
-#   autofix:
-#     needs: <the check's job>
-#     if: failure() && needs.<job>.outputs.<it failed for good> == 'true'
-#     uses: jbhirsh/ci/.github/workflows/scheduled-autofix.yml@main
-#     permissions:
-#       contents: read
-#       issues: write
-#       pull-requests: write
-#       id-token: write
-#     secrets:
-#       bot_pr_token: ${{ secrets.BOT_PR_TOKEN }}
-#     with:
-#       name: <check>
-#       ...
+#     autofix:
+#       needs: <the check's job>
+#       if: failure() && needs.<job>.outputs.<it failed for good> == 'true'
+#       uses: jbhirsh/ci/.github/workflows/scheduled-autofix.yml@main
+#       permissions:
+#         contents: read
+#         issues: write
+#         pull-requests: write
+#         id-token: write
+#       secrets:
+#         bot_pr_token: ${{ secrets.BOT_PR_TOKEN }}
+#       with:
+#         name: <check>
+#         ...
 #
-# The check's report must be an artifact of the same run. The Claude sign-in
-# is workload identity federation with the apps' shared rule (the IDs below
-# aren't secret, and are the same in every app).
+# The report must be this run's artifact. The sign-in IDs below aren't secret.
 name: Scheduled autofix
 
 on:

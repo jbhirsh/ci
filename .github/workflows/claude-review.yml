@@ -1,23 +1,17 @@
 name: Claude Review
 
-# AI code review on every PR (any base, so a stacked PR gets one), by the review action the apps use
-# (review/action.yml says what it does and what it leaves to CI). It runs
-# that action from main, not from the PR: a PR is reviewed by the reviewer
-# already merged, never by the copy it changes. This repo's
-# .github/ci.json turns on the Opus advisor and leaves Dependabot's own
-# bumps unreviewed. The job's `name:` is a required status check.
+# AI code review on every PR, any base, so stacked PRs get one. It runs review/action.yml from main,
+# so a PR never reviews itself. .github/ci.json enables the Opus advisor and skips Dependabot's
+# bumps. The job's `name:` is a required check.
 #
-# A draft isn't reviewed until the `claude-review` label is added to it, and a
-# ready PR is reviewed when marked ready and on every push after (the action
-# decides, review/draft.ts; jbhirsh/ci#228). Every event listed still starts
-# the workflow, with the review skipped, so the required check always reports.
+# A draft waits for the `claude-review` label; a ready PR is reviewed on each push (review/draft.ts,
+# jbhirsh/ci#228). Skipped runs still report the check.
 on:
   pull_request:
     types: [opened, reopened, ready_for_review, synchronize, labeled]
 
-# A new push supersedes the review of the previous head. A run that will skip
-# (a push to a draft, another label) has a group of its own, so it can't
-# cancel a review the label just started. This repeats review/draft.ts's test.
+# A new push supersedes the old review. A run that will skip gets its own group,
+# so it can't cancel a labeled review. This repeats review/draft.ts's test.
 concurrency:
   group: claude-review-${{ github.event.pull_request.number }}-${{ ((github.event.action == 'labeled' && github.event.label.name == 'claude-review') || (github.event.action != 'labeled' && !github.event.pull_request.draft)) && 'review' || github.run_id }}
   cancel-in-progress: true
@@ -44,17 +38,14 @@ jobs:
     steps:
       - uses: jbhirsh/ci/review@main
         with:
-          # The API backup signs in by workload identity federation (the
-          # Anthropic Console's Workload identity): the job's OIDC token for a
-          # short-lived Claude API token, so it needs no stored secret. Its
-          # spend lands in the "reviews" workspace, whose limit caps it. These
-          # IDs aren't secret.
+          # The API backup uses workload identity federation: the job's OIDC
+          # token buys a short-lived Claude API token. No stored secret; the
+          # "reviews" workspace limit caps spend. These IDs aren't secret.
           anthropic_federation_rule_id: fdrl_011yy4LgkpgNokhLaLnYCdhF
           anthropic_organization_id: 22970ab4-b9f2-4f4b-a7d7-d2e0bab4fcac
           anthropic_service_account_id: svac_012datm3gmcLfqiZFCNtjUX3
           anthropic_workspace_id: wrkspc_01BGBfmbM5MmdUCtdd3FDzWY
-          # The owner's Claude subscription, which every pass signs in with
-          # first; one it stops at its usage limit, or a refused token, is
-          # retried once on the API (review/sdk.ts). An Actions and a
-          # Dependabot secret, since Dependabot's PRs see only the latter.
+          # The owner's Claude subscription signs in first. At a usage limit or
+          # refused token, the API retries once (review/sdk.ts). Dependabot's
+          # PRs see only Dependabot secrets, so it is both.
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

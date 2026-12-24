@@ -1,17 +1,10 @@
-# This repo's own monthly mutation sweep (ci#157), as each app has one: the
-# reusable mutation-sweep.yml (its header says what the sweep does), called
-# on this repo's scripts with the settings in `.github/ci.json`'s `mutation`
-# key. The sweep tests static mutants (`sweep.ignoreStatic: false`), which PR
-# runs skip, so it runs in 16 shards. On the 2nd at 06:00 UTC, a day after
-# the apps' sweeps, so it never queues behind theirs; by hand as well.
-# No required check depends on its jobs' names.
+# This repo's monthly mutation sweep (ci#157), via mutation-sweep.yml with
+# `.github/ci.json`'s `mutation` settings. It includes static mutants, so uses
+# 16 shards. It runs a day after the apps' sweeps to avoid queueing.
 #
-# A failed sweep goes to Claude (ci#289): `autofix: true` makes the sweep
-# write a report instead of its issue, and the `autofix` job hands it to
-# scheduled-autofix.yml, whose draft PR is proved by mutation/recheck.ts in a
-# job Claude never ran in (mutation/autofix.md is the task). `retry: true`
-# first runs again, once, shards that lost their runners
-# (mutation-sweep-retry.yml).
+# A failed sweep goes to Claude (ci#289), whose draft PR mutation/recheck.ts
+# proves separately (mutation/autofix.md). `retry: true` first reruns shards
+# that lost runners.
 name: Mutation sweep
 
 on:
