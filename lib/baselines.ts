@@ -1,46 +1,18 @@
-// Pairing shots into the rows of visual review's before/after table, by
-// state, across columns (phone and desktop, light and dark): the columns
-// setting's parser (`parseColumns`, read by visual-review/settings.ts as
-// `visual-review.columns`) and the pairing of changed shots into rows
-// (`pairBaselines`, used by visual-review/table.ts). Once the committed
-// baselines these were first written for (ci#32, ci#33) went, this file kept
-// only that logic; the name stayed.
-//
-// A caller hands pairBaselines its shots as `Changed` entries: a path before
-// the PR (null for a new shot) and after it (null for a removed one).
-//
-// Pairing goes by basename. A column's `file` is a basename pattern holding
-// `{state}` once (one or more characters, never a `/`), anchored at both
-// ends, or an ordered list of them where the first that matches wins: fog's
-// phone shots are `curated-mobile-mobile-linux.png` beside
-// `trip-planning-mobile-linux.png`, so its phone column tries
-// `{state}-mobile-mobile-linux.png` before `{state}-mobile-linux.png`. A
-// shot goes to the first column that matches it. Rows are keyed by state
-// across every folder, so a phone shot in one folder pairs with the desktop
-// shot in another; only when one (column, state) matches files in two
-// folders does the state make a row per folder, labelled by it. A shot no
-// column matches (another engine) is `unpaired`.
-//
-// Pure: no git, no network. Names come from a PR, so nothing here trusts
-// them beyond matching; a caller that puts a state into text it hands on
-// checks its characters itself.
+// Pairs shots into rows of visual review's table, by state across columns
+// (`visual-review.columns`). The name is a leftover from committed baselines
+// (ci#32, ci#33). Pure. Names come from a PR, so callers check any state they
+// print.
 
 import path from 'node:path';
 
-/**
- * One column of the table: its label, the basename patterns that pick its shots (first match wins),
- * and the width its pictures show at, if set.
- */
+/** A table column: label, basename patterns (first match wins) and picture width, if set. */
 export type Column = {
   label: string;
   file: string[];
   width?: number;
 };
 
-/**
- * A changed shot: its path before the PR (null for a new one) and after it (null for a removed
- * one), its status, and its folder.
- */
+/** A changed shot: before and after paths (null if new or removed), status and folder. */
 export type Changed = {
   before: string | null;
   after: string | null;
@@ -48,10 +20,7 @@ export type Changed = {
   folder: string;
 };
 
-/**
- * One state's row: its cells by column label, in the columns' order, and the folder when the state
- * makes a row per folder.
- */
+/** One state's row: cells by column label, and the folder when rows are per folder. */
 export type Row = {
   state: string;
   folder?: string;
@@ -82,8 +51,7 @@ export function stateOf(pattern: string, name: string) {
 }
 
 /**
- * The column a shot goes to, and its state there: the first column with
- * a pattern that matches, that column's first such pattern.
+ * A shot's column and state: the first column, and its first pattern, that matches.
  *
  * @param name a basename
  * @param columns
@@ -97,6 +65,10 @@ export function columnOf(name: string, columns: readonly Column[]): { label: str
   }
   return null;
 }
+
+// Pairing goes by basename. A `file` pattern holds `{state}` once, anchored; lists try in order (fog's
+// `-mobile-mobile-linux` before `-mobile-linux`). The first matching column wins. Rows span folders, unless
+// one (column, state) matches two: then a row per folder.
 
 /**
  * The changed shots as rows by state, in the order their first shot comes,
@@ -115,8 +87,7 @@ export function pairBaselines(
       continue;
     }
     const cells = byState.get(found.state) ?? [];
-    // Two of one folder's names on one (column, state), as two of a column's
-    // patterns can give: the first keeps the cell, the next is listed apart.
+    // Two names on one (column, state): the first keeps the cell, the next is listed apart.
     if (cells.some((c) => c.label === found.label && c.change.folder === change.folder)) {
       unpaired.push(change);
       continue;

@@ -1,6 +1,5 @@
-// Small reads of GitHub's REST API that several tools share (visual-review,
-// describe): every page of a list, the newest of a workflow's runs, and a
-// commit status's description from the account that should have posted it.
+// Shared REST reads (visual-review, describe): all pages, a workflow's newest
+// runs, a commit status from the right account.
 
 import type { Api } from './comment.ts';
 
@@ -31,11 +30,9 @@ export const ACTIONS_BOT = 'github-actions[bot]';
  * Every page of a list.
  *
  * @param api
- * @param route with or without a query; the page is added to it
- * @param key the list's key when each page is an object
- *   (`workflow_runs`), else the page is the list
- * @param onLimit called when the last of PAGES pages is still
- *   full, so that the list is cut short (a caller that needs all of it says so)
+ * @param route its query optional
+ * @param key the list's key (`workflow_runs`), else the page is it
+ * @param onLimit called when PAGES cuts the list short
  */
 export function pages(api: Api, route: string, key?: string, onLimit?: () => void): unknown[] {
   const out: unknown[] = [];
@@ -67,9 +64,7 @@ export type Status = {
 };
 
 /**
- * A commit status on a commit, from `creator` only: anyone with statuses
- * write can post one under any name, and a PR's own workflow can, so a
- * status counts only from the account that should have posted it.
+ * A commit status from `creator` only: anyone with statuses write, a PR's workflow too, can post any name.
  *
  * @returns the newest
  */

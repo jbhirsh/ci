@@ -1,18 +1,10 @@
-// The tools' self-tests, which CI's "Against <app>" jobs run against each
-// app's `main` (.github/workflows/ci.yml): each `<tool>/selftest.ts`, for
-// every tool in TOOLS.
+// Self-tests CI's "Against <app>" jobs run on each app's `main`:
+// `<tool>/selftest.ts` for every tool in TOOLS. Listed, so a renamed or deleted
+// one fails instead of passing unseen (ci#155).
 //
-// The list is written down so that a self-test can't stop running unseen: a
-// glob over `*/selftest.mjs` runs nothing for a tool whose self-test was
-// renamed (as each moved to `.ts`, ci#155) or deleted, and the job still
-// passes. Here a listed tool with no self-test, and a self-test the list
-// doesn't name (or of another extension, which CI wouldn't run) each fail
-// the job, naming the fix.
+//     node lib/selftests.ts
 //
-//   node lib/selftests.ts   prints the self-tests to run, one a line,
-//                            relative to this repo; exits 1 on a problem
-//
-// Node's built-ins only: the Against jobs install no devDependency.
+// Only built-ins: no devDependencies there.
 
 import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';

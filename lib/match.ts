@@ -1,11 +1,6 @@
-// Which of a list of repository paths a setting picks out: those matching
-// any `include` glob and no `exclude` glob. Globs are Node's own
-// (path.matchesGlob, stable in Node 24): `*` within a segment, `**` across
-// any number of them (none included), `{a,b}` alternatives. As in a shell, a
-// wildcard doesn't match a segment starting with a dot (`**` skips
-// `.github/`); name such a path outright.
-//
-// Shared by every tool reading app globs.
+// Which paths a setting picks: any `include` and no `exclude` glob, by
+// path.matchesGlob. A wildcard skips dot segments, so name `.github/` paths
+// outright.
 
 import path from 'node:path';
 

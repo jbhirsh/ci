@@ -1,14 +1,7 @@
-// The PR a finished workflow run was for, as a bot that wakes on
-// `workflow_run` needs it (ci#64's visual-review; the GIF hand-off, ci#58,
-// can share it): the open PR in this repository whose head is the run's
-// commit. A fork's PR is never returned: a bot holding a token checks out
-// and runs nothing of a fork's. A run whose PR has moved on to a newer head
-// returns nothing either: that head's own run follows.
-//
-// GitHub lists a pull_request run's PRs in `workflow_run.pull_requests`,
-// but leaves it empty for some runs (a deployment_status run's, a fork's),
-// so this asks `commits/{sha}/pulls`, which works for every same-repository
-// commit.
+// The open PR a finished run was for (ci#64, ci#58): this repository's, at the
+// run's commit. Never a fork's, as bots hold tokens. A moved head returns
+// nothing. `workflow_run.pull_requests` can be empty, so asks
+// `commits/{sha}/pulls`.
 
 import type { Api } from './comment.ts';
 

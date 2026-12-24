@@ -5,10 +5,8 @@ import { columnOf, pairBaselines, parseColumns, stateOf } from './baselines.ts';
 import type { Changed, Row } from './baselines.ts';
 
 /**
- * An app's committed baselines, as they were when visual review replaced
- * them, beside this test (`git ls-files` of their folders: BoardGames at
- * 7fb4c0e, fog-and-frontier at 2d41396, sift at 2f0a653): realistic names
- * for the columns to pair.
+ * Apps' committed baselines from before visual review (BoardGames 7fb4c0e, fog 2d41396, sift 2f0a653), as
+ * realistic names.
  */
 function tracked(app: string) {
   return readFileSync(new URL(`./fixtures/baselines-${app}.txt`, import.meta.url), 'utf8')

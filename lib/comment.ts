@@ -1,9 +1,5 @@
-// The parts of keeping one bot comment on a pull request that every tool
-// doing it shares (job-summary's job reports, visual review's before/after table):
-// the REST call through `gh api`, the status of a failed one, the most a
-// comment may hold, and finding the comment again by the hidden marker it
-// starts with. Each tool decides
-// what goes in its comment and when.
+// Shared parts of keeping one bot comment on a PR, for job reports and visual
+// review. The `gh api` call, failed status, size limit and hidden marker.
 
 import { execFileSync } from 'node:child_process';
 

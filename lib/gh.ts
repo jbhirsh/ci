@@ -1,20 +1,10 @@
-// The GitHub CLI a tool needs to upload attachments: `gh pr edit --attach`
-// came in gh 2.99.0 (1 September 2026), and an older gh doesn't know the
-// flag. `gh issue edit --attach` came later: ci#144's V10 found it on the
-// runner's gh 2.104.0, so that is the floor for an issue, and the check also
-// asks `gh issue edit --help` for the flag rather than trust a version alone.
-// A floor, not a pin: any newer gh is fine, so the pins rule doesn't apply,
-// and nothing is downloaded here. Its callers are the attach jobs
-// (gif/attach/action.yml, pictures/attach/action.yml,
-// visual-review/attach/action.yml), on the runner, whose image's gh may lag:
-// each action upgrades it from the runner's own apt source when this says
-// it's too old:
+// `--attach` came in gh 2.99.0 for PRs, and by 2.104.0 for issues (ci#144), so
+// the check also asks `gh issue edit --help`. A floor, not a pin. Attach
+// actions upgrade a lagging runner's gh:
 //
-//   node lib/gh.ts check           exits 1, saying what to install, unless gh can attach to a PR
-//   node lib/gh.ts check --issue   the same for an issue (visual review's mockups only)
+//     node lib/gh.ts check [--issue]
 //
-// Also commandIn and ghIn, which run gh (or git) in a folder for the tools
-// that edit a description with it (lib/attach.ts).
+// Also commandIn and ghIn, for lib/attach.ts.
 
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
@@ -46,13 +36,10 @@ function atLeast(have: readonly number[], want: readonly number[]) {
 }
 
 /**
- * Throws, saying what to install, unless gh is MIN_GH or newer; with
- * `issue`, unless it is MIN_GH_ISSUE or newer and `gh issue edit --help`
- * lists `--attach`.
+ * Throws, saying what to install, unless gh is new enough (with `issue`, also lists `--attach`).
  *
  * @param version what `gh --version` prints
- * @param options help: what
- *   `gh issue edit --help` prints
+ * @param options help: what `gh issue edit --help` prints
  */
 export function checkGh(
   version: () => string = ghVersionText,

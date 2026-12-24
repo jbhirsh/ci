@@ -1,10 +1,6 @@
-// Which pull requests are the weekly audit's autofix PRs (jbhirsh/ci#307).
-//
-// autofix/scheduled/publish.ts pushes `autofix/<check>-<run>` and opens the PR with the
-// app's BOT_PR_TOKEN, so GitHub shows the owner as its author while the commit is the
-// Actions bot's, and labels it `autofix-<check>`. Both marks together tell it from a
-// person's PR: anyone can name a branch `autofix/…`, but the label is put on by the
-// publisher, and the head must be in this repository (never a fork's).
+// The weekly audit's autofix PRs (jbhirsh/ci#307). publish.ts opens them with
+// BOT_PR_TOKEN, so the author is the owner, and labels them `autofix-<check>`. The
+// branch `autofix/…` plus label, in this repository, tells them from a person's.
 
 /** The branch prefix `publish.ts` pushes to. */
 export const AUTOFIX_BRANCH = 'autofix/';

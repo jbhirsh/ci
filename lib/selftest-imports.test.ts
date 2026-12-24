@@ -1,23 +1,8 @@
-// The "Against <app>" jobs run every tool's self-test (lib/selftests.ts
-// lists them, `selftest.mjs` or `selftest.ts`) after installing only this
-// repo's runtime dependencies (`npm ci --omit=dev`), so a module a self-test
-// loads, however indirectly, may import only node's built-ins, this repo's
-// own modules and its `dependencies`. A devDependency passes this repo's own
-// tests and fails every Against job (ci#141's first push reached yaml). The
-// sync's own entry point is held to less still: its jobs install nothing, so
-// it may reach no package at all.
-//
-// It follows `import … from`, `export … from` and `import('…')` with a
-// literal specifier, in `.mjs` and `.ts` alike, comments aside (a JSDoc
-// `import('x')` type is no import). What Node erases before it runs a `.ts`
-// file loads nothing, so it is skipped: `import type` and `export type`, and
-// in a `.ts` file `typeof import('x')` and `import('x').T`, which are types
-// there (a call such as `import('x').then(…)` is still an import). An
-// import whose names are all marked `type` (`import { type X } from 'x'`)
-// still loads x: Node leaves `import {} from 'x'`, as TypeScript's
-// `verbatimModuleSyntax` does. It can't see a
-// specifier built at run time, `createRequire`, or lib/app.ts's
-// importFromApp, which loads from the app on purpose.
+// "Against <app>" jobs run self-tests after `npm ci --omit=dev`. So anything
+// they load may import only built-ins, this repo and `dependencies` (ci#141).
+// The sync's entry may load no package. Type imports are skipped;
+// `import { type X }` still loads. Run-time specifiers, createRequire and
+// importFromApp go unseen.
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';

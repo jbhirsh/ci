@@ -7,11 +7,7 @@ import { importOnly, runAsScript, stepOutputs } from './test-script.ts';
 
 type Seen = { argv: string[]; env: Record<string, string | undefined>; exitCode: unknown };
 
-/**
- * A script that records what it saw on globalThis.seen at each import, then
- * sets the exit code its EXIT variable names (the string itself, as an env
- * value is; none when unset) and throws when THROW is set.
- */
+/** A script recording globalThis.seen per import; exits with EXIT (string) and throws on THROW. */
 function script(): string {
   const file = path.join(mkdtempSync(path.join(tmpdir(), 'test-script-')), 'script.mjs');
   writeFileSync(

@@ -74,9 +74,7 @@ describe('findSelftests', () => {
 
 describe('findSelftests, ordering and naming', () => {
   it('lists the problems sorted by path, not in the order folders are read', () => {
-    // Node reads each folder's names sorted (libuv's scandir), so a walk
-    // folder by folder reaches a/ before a-b/; sorted whole, a-b/ (as '-'
-    // sorts before '/') comes first.
+    // scandir sorts per folder, so a/ precedes a-b/; sorted whole, a-b/ comes first.
     const dir = checkout(['a/selftest.mjs', 'a-b/selftest.mjs']);
     expect(findSelftests(dir, []).problems).toEqual([
       'a-b/selftest.mjs: CI runs only selftest.ts: rename it',

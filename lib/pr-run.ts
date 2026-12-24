@@ -1,11 +1,6 @@
-// Which workflow runs are a pull request's (ci#64's visual review, autofix).
-//
-// A run is a PR's when GitHub started it for one (`pull_request`), or when the
-// PR's own job started it by hand (`workflow_dispatch`) to keep its parts out
-// of the PR's checks list (visual-shots/start). The second kind says whose it
-// is in its title: the workflow's `run-name` ends ` · PR #<number>`. Only
-// someone who can push here can start such a run; whoever reads one finds its
-// PR by the run's commit, as for any other run (lib/run-pr.ts).
+// Which workflow runs are a PR's (ci#64): `pull_request` ones, or by-hand ones
+// titled ` · PR #<number>` (visual-shots/start), which only pushers can start.
+// lib/run-pr.ts finds the PR by commit.
 
 /** A run, as far as this reads it. */
 export type TitledRun = { event?: string; display_title?: string | null };

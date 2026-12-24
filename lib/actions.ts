@@ -1,6 +1,5 @@
-// The few things a script does to talk to GitHub Actions: step outputs, the
-// job summary, and reading input piped in. Outside Actions (a local run, a
-// test) the outputs and summary print to stdout instead.
+// GitHub Actions outputs, the job summary and piped input. Outside Actions,
+// output goes to stdout.
 
 import { appendFileSync } from 'node:fs';
 import type { Readable } from 'node:stream';
@@ -26,9 +25,7 @@ export function summary(markdown: string) {
 }
 
 /**
- * Reads all of a stream, stdin by default. Streamed, never readFileSync(0):
- * on a runner, stdin piped from `gh` or `git` can be a non-blocking pipe, and
- * a synchronous read that finds it empty throws EAGAIN instead of waiting.
+ * Reads a whole stream (stdin). Never readFileSync(0): on a runner, a non-blocking pipe throws EAGAIN.
  */
 export async function readAll(stream: Readable = process.stdin): Promise<string> {
   let input = '';
