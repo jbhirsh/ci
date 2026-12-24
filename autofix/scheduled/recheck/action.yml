@@ -1,20 +1,7 @@
-# Proves a scheduled fix in a job Claude never ran in (../action.yml's pass
-# ran npm there, so a result written in that job could be planted). Its
-# own job, after the fixer's and before publish's, with only contents read:
-# no secret, no id-token and no write permission, since it runs the
-# patched tree's code (npm ci, the check).
-#
-# Steps: check out the default branch; take only fix.patch from the
-# fixer's artifact; apply it after ../patch.ts's checks (the same publish
-# makes, so a patch publish would refuse never runs here); install the app
-# and the tool the check needs; run `recheck`, last. The `result` output,
-# the only result publish reads (../recheck.ts says why an output and not
-# an artifact), is built here by expression from the run step's outcome
-# and the SHA apply took before any patched code ran: once that code runs,
-# it can rewrite this action's files or write a later step's outputs, but
-# not the runner's own record of how the step ended. The end of the log in
-# it is for reading only. No patch, or a refused one: the result says so,
-# and the check doesn't run.
+# Proves a scheduled fix in a job Claude never ran in, so results can't be
+# planted (../action.yml). It runs patched code, so has only contents read: no
+# secret, id-token or writes. The `result` is built from the step's outcome,
+# which that code can't rewrite (../recheck.ts).
 name: Claude autofix (scheduled, recheck)
 description: >-
   Applies the scheduled fixer's patch to a fresh checkout, with no Claude
@@ -71,6 +58,8 @@ outputs:
           steps.run.outputs.remaining || 'null')
         || steps.apply.outputs.result }}
 
+# Only fix.patch is taken from the fixer's artifact, applied after ../patch.ts's checks,
+# the same publish makes. A refused or missing patch never runs the check.
 runs:
   using: composite
   steps:
@@ -146,9 +135,8 @@ runs:
         save: "false"
         browsers: ${{ steps.mutation.outputs.browsers }}
 
-    # The check's own exit decides the step's outcome, which is the result;
-    # continue-on-error keeps a failed recheck from failing the job, so
-    # publish still files the issue. Its output's last lines go in `log`.
+    # The check's exit is the step's outcome and result. continue-on-error keeps
+    # the job green, so publish still files the issue.
     - name: Run the check
       id: run
       if: steps.apply.outputs.applied == 'true'
@@ -164,9 +152,9 @@ runs:
         bash -c "$RECHECK" > "$RUNNER_TEMP/recheck.log" 2>&1
         status=$?
         tail -n 200 "$RUNNER_TEMP/recheck.log"
-        # The audit's recheck prints `Findings: N in the audit, M now (K gone).`
-        # first, before the app's tests run: the first such line is the check's
-        # own, and M (digits only) is what a PR that clears the issue needs.
+        # The audit prints `Findings: N in the audit, M now (K gone).` first.
+        # That first line is the check's own; M (digits only) is what clears the
+        # issue.
         remaining=$(sed -n 's/^Findings: [0-9][0-9]* in the audit, \([0-9][0-9]*\) now.*/\1/p' "$RUNNER_TEMP/recheck.log" | head -n 1)
         echo "remaining=${remaining:-null}" >> "$GITHUB_OUTPUT"
         delimiter="recheck_$(openssl rand -hex 16)"

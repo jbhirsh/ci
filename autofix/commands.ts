@@ -1,22 +1,10 @@
-// Checks that every validation command an app's `autofix` settings list is
-// one that app can run, so the lists can't rot silently when a script is
-// renamed or a step removed (selftest.ts runs it against each app).
+// Checks each validation command in an app's `autofix` settings can run there,
+// so lists don't rot (selftest.ts). They mirror the CI steps, so autofix never
+// pushes what CI rejects.
 //
-// Those lists aren't a second CI: they're autofix proving its own fix
-// before it pushes, so it never pushes what CI will reject. Each app's list
-// mirrors the steps of its CI that can run in the autofix job.
-//
-// An entry (one Markdown list item) starts with either
-//   - a command in backticks, each `&&`-joined part of which must be
-//     `npm run <script>` / `npm test` (a script in the app's package.json),
-//     `npm ci` or `npm audit …`, `npx <bin>` (a bin some package in the
-//     app's lockfile installs) or `npx <package>@<version>` (fetched),
-//     `make <target>` (a target in the app's Makefile), or `git …` /
-//     `test …`; or
-//   - `the "<step>" step of` a workflow file in backticks, for a step with
-//     no single command (its `run:` script is copied), which must name a
-//     step of that workflow;
-// and may go on with a note for the fixer.
+// Each entry starts with a backticked command (npm scripts, npx, make, git or
+// test), or `the "<step>" step of` a workflow file. A note for the fixer may
+// follow.
 
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';

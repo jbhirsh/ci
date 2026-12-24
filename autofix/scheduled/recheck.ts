@@ -1,23 +1,11 @@
-// The recheck job's bookkeeping (recheck/action.yml): it proves a scheduled
-// fix in a job Claude never ran in. Run from a fresh checkout of the
-// default branch:
+// The recheck job's bookkeeping (recheck/action.yml), proving a fix from a
+// fresh default-branch checkout.
 //
-//   node recheck.ts apply    DIR (the fixer's artifact), ALLOWED, REFUSED,
-//                            REFUSED_LINES: applies DIR/fix.patch after
-//                            patch.ts's checks. Step outputs `applied`, and
-//                            `result` when it wasn't (the check never runs).
-//                            And `sha`, the patch's SHA-256, taken before
-//                            the patched tree's code runs. The result of a
-//                            patch applied is built by recheck/action.yml
-//                            from the check step's outcome and that SHA.
+//     node recheck.ts apply    DIR, ALLOWED, REFUSED, REFUSED_LINES: outputs `applied`, `result`, `sha`
 //
-// The result leaves this job as a job output, never an artifact: the
-// fixer's job ran Claude's npm, and code planted there can upload an
-// artifact under any name, this job's included, but can't set another
-// job's outputs. It carries the SHA-256 of the patch it checked, so
-// publish.ts trusts it only for the patch it is about to push. Its shape:
-// { status: "passed" | "failed" | "refused" | "no-patch", exit?, sha?,
-// output }, validated again by publish.ts (parseRecheck).
+// The result is a job output, never an artifact, which Claude's npm could
+// plant. publish.ts validates it (parseRecheck) and trusts it only for that
+// SHA-256.
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -32,6 +20,8 @@ import { applyChecked, lines } from './patch.ts';
 export const MAX_LINES = 200;
 export const MAX_CHARS = 20_000;
 
+// The `sha` is taken before patched code runs. recheck/action.yml builds the
+// result from the step's outcome and it.
 export type Recheck = {
   status: 'passed' | 'failed' | 'refused' | 'no-patch';
   exit?: number;

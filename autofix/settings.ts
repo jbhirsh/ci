@@ -1,44 +1,7 @@
-// Claude autofix's settings: the `autofix` key of the app's
-// `.github/ci.json`, read from the default branch (../review/config.ts says
-// why). Each is the app's own; nothing here adds a check to an app.
+// Autofix's settings: the `autofix` key of `.github/ci.json`, read from the
+// default branch (../review/config.ts). Nothing here adds a check.
 //
-//   "autofix": {
-//     "ciFixChecks": ["`npm run lint`", "`npm run typecheck`", ...],
-//     "reviewFixChecks": ["`npm run lint`", ...],
-//     "cannotRun": ["visual regression", "deployment smoke tests"],
-//     "exempt": { "PR pictures": "wants pictures in the description" },
-//     "engine": "sdk",
-//     "advisor": "opus"
-//   }
-//
-// - ciFixChecks: what the CI fixer (ci-fix.md) must get green before it
-//   pushes a fix for a red Dependabot bump, one Markdown list item each
-//   (a command in backticks, with a note if it needs one; commands.ts says
-//   which forms, and the self-test fails one the app can't run). Not a
-//   second CI: autofix proving its own fix, so it never pushes what CI will
-//   reject. So the list mirrors the steps of the app's CI that can run in
-//   the autofix job. Default: the `run:` steps of the app's
-//   `.github/workflows/ci.yml`.
-// - reviewFixChecks: what the review fixer (review-fix.md) runs after
-//   folding its fixes in, before it force-pushes. Default: the same as
-//   ciFixChecks.
-// - cannotRun: the kinds of failing check the fixer can't reproduce in its
-//   job (it fixes only what their logs make certain). Default: E2E, visual
-//   regression, deployment smoke tests, mutation testing.
-// - exempt: pull-request workflows that must not wake autofix, by `name:`,
-//   each with the reason (a comment JSON can't hold otherwise). Every other
-//   one must be in the stub's `on.workflow_run.workflows`
-//   (check-triggers.ts), and the CI fixer doesn't wait for an exempt one's
-//   runs (gate.ts), since its completion wakes nothing. Default: none.
-// - engine: ignored, as `review.engine` is (../review/settings.ts): the
-//   fixer runs on the Claude Agent SDK (sdk.ts), the only engine. "sdk" is
-//   accepted and anything else fails; a later change drops the key once no
-//   repo sets it.
-// - advisor: the model Sonnet may consult on a hard call, e.g. "opus".
-//   Default: none.
-//
-// CLI: `node settings.ts`, run from the app's checkout, with CONFIG_REF
-// (where to read them). Step output `advisor`.
+//     node settings.ts    CONFIG_REF; output `advisor`
 
 import { setOutput } from '../lib/actions.ts';
 import { appRoot } from '../lib/app.ts';
@@ -50,6 +13,9 @@ export const DEFAULT_CHECKS = [
 ];
 export const DEFAULT_CANNOT_RUN = ['E2E', 'visual regression', 'deployment smoke tests', 'mutation testing'];
 
+// ciFixChecks: what the CI fixer must get green, mirroring CI steps (default: ci.yml's `run:` steps).
+// reviewFixChecks default to them. cannotRun defaults to DEFAULT_CANNOT_RUN. exempt: `name:` to reason; those
+// never wake autofix. engine: ignored, only "sdk". advisor: e.g. "opus".
 export type AutofixSettings = {
   ciFixChecks: string[];
   reviewFixChecks: string[];

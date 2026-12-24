@@ -1,18 +1,13 @@
-// The checks a scheduled fix's patch must pass before anything uses it,
-// shared by the recheck job (recheck/action.yml, which applies it to a fresh
-// checkout and runs the check again) and the publish job (publish.ts, which
-// pushes it). The patch is hostile: Claude wrote it after reading the
-// check's report, and a third party's pages where the check reads them. So
-// its headers are checked first, then, once applied, the files git really
-// staged (a header can name one file and its hunks another), and a symlink
-// or submodule is refused outright.
+// The checks a scheduled fix's patch must pass, for the recheck and publish
+// jobs. The patch is hostile: headers are checked, then the files git
+// staged.
 //
-// What a patch may touch is the caller's `allowed` globs (`*` within a
-// folder, `**` across folders), less its `refused` ones and ALWAYS_REFUSED,
-// which no caller can allow: the workflows, and the files that decide what
-// `npm ci` installs and runs, since the recheck installs the patched tree.
-// A line the patch adds may not hold any of the caller's `refused_lines`
-// (`nosemgrep`, say): a check a fix could silence that way proves nothing.
+// It may touch only the caller's `allowed` globs, less `refused` and
+// ALWAYS_REFUSED. Added lines can't hold `refused_lines`, or a check could be
+// silenced.
+
+// No caller may allow workflows or files deciding what `npm ci` installs and runs, as the recheck installs
+// the patched tree. In globs, `*` stays within a folder; `**` crosses.
 
 /** Paths no scheduled fix may touch, whatever a caller allows. */
 export const ALWAYS_REFUSED = [
@@ -104,9 +99,8 @@ export function refusedLinesIn(patch: string, patterns: string[]): string[] {
 }
 
 /**
- * The files a staged change really touches, from `git diff --cached --raw
- * -z --no-renames`: each path, and those git writes as a symlink (mode
- * 120000) or a submodule (160000), refused whatever the globs say.
+ * The files a staged change touches, from `git diff --cached --raw -z --no-renames`. Symlinks (120000) and
+ * submodules (160000) are refused.
  */
 export function stagedFiles(raw: string): { paths: string[]; special: string[] } {
   const parts = raw.split('\0');
@@ -134,11 +128,7 @@ export function patchProblems(patch: string, rules: Rules): string[] {
   ];
 }
 
-/**
- * Applies a patch to the index and working tree with `git`, and checks the
- * files it really staged. On a refusal the tree is reset and the reasons
- * returned; on success, the paths it changed.
- */
+/** Applies a patch and checks the staged files. Refusal resets the tree; success returns the paths. */
 export function applyChecked(
   git: (...args: string[]) => string,
   patchFile: string,

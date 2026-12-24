@@ -1,14 +1,6 @@
-// Claude autofix's self-test against an app checkout, run by this repo's CI
-// for each app (`node autofix/selftest.ts <app checkout>`). Offline, it
-// checks that the app's `autofix` settings parse (settings.ts; an app with
-// no key is checked against the defaults), that every validation command
-// they list is one the app can run (commands.ts), that both prompts render
-// with nothing left unfilled and the app's checks in them, and that the
-// stub's trigger list holds every pull-request workflow the app doesn't
-// exempt (check-triggers.ts, reading YAML with the app's `yaml` package, so
-// the app's dependencies must be installed), and that each workflow calling
-// the scheduled mode (scheduled/action.yml) names a task file that renders. Prints what it checked; exits
-// 1 on the first problem.
+// Autofix's offline self-test (`node autofix/selftest.ts <app checkout>`).
+// Checks settings, commands, prompts, triggers and scheduled tasks. Needs the
+// app's dependencies for `yaml`. Exits 1 on failure.
 
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
@@ -35,11 +27,8 @@ const SCHEDULED = /jbhirsh\/ci\/(?:autofix\/scheduled|\.github\/workflows\/sched
 const CI_ROOT = path.resolve(import.meta.dirname, '..');
 
 /**
- * Each workflow calling the scheduled mode (the action, or the workflow
- * .github/workflows/scheduled-autofix.yml) names a task file the app holds,
- * or this repo with `task_from: ci`, and its prompt renders with it. Read by
- * pattern: the call's `task:` and `task_from:` are the first after its
- * `uses:`.
+ * Each scheduled-mode caller names a task file in the app (or here, `task_from: ci`) whose prompt renders. Read by
+ * pattern: the first `task:` after `uses:`.
  */
 export function scheduledTasks(root: string, settings: AutofixSettings): string[] {
   const dir = path.join(root, '.github', 'workflows');
@@ -109,8 +98,7 @@ export async function selftest(root: string, options: { parse?: (text: string) =
     log.push(`${fixer} prompt: renders, ${prompt.length} characters`);
   }
   log.push(...scheduledTasks(root, settings));
-  // Only an app whose autofix is this action's has the list it checks: one
-  // still on its own workflow (an app's main before it moves) is skipped.
+  // Only apps on this action have the list; others are skipped.
   if (!(readOrNull(path.join(root, '.github', 'workflows', STUB)) ?? '').includes(USES)) {
     log.push(`triggers: not checked (${STUB} doesn't use ${USES} yet)`);
     return log;

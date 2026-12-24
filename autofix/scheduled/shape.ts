@@ -1,22 +1,13 @@
-// Puts the things Claude leaves wrong in the scheduled fixer's PR
-// description into the shape Description Check wants (ci#310):
+// Reshapes the scheduled fixer's PR description for Description Check (ci#310),
+// since nobody is there to fix it:
 //
-//   - The Plan heading with nothing but its comment under it. The template says a single
-//     change deletes the heading and the table but keeps the comment; the
-//     heading alone fails the check, so it goes. A Plan with anything else
-//     under it stays, for the check to judge.
-//   - A goal that has text but doesn't say its issue. The audit's PR has none, which the
-//     check takes as a sentence ("no issue"), so one is added.
-//   - No Example (ci#101), which the check asks of every PR: a line saying
-//     the run gave none is added.
+// - an empty Plan heading (only its comment) goes;
+// - a goal naming no issue gets one;
+// - a missing Example gets a line (ci#101).
 //
-// Both are done here, not by the prompt, as a model's reading of the
-// template can't be relied on and the PR is opened with nobody to fix it.
+// A prompt can't be relied on for this.
 
-/**
- * What the check takes as the goal naming its issue (pr-template/body.ts's own
- * pattern, which its own file doesn't export; shape.test.ts runs the check on a shaped description).
- */
+/** The check's pattern for a goal naming its issue (copied from pr-template/body.ts; shape.test.ts checks it). */
 const ISSUE =
   /\b(?:closes|part of)\s+\[?(?:(?:[\w.-]{1,100}\/[\w.-]{1,100})?#\d|https?:\/\/\S{1,200}\/issues\/\d)|\bno issues?\b/i;
 
@@ -44,10 +35,7 @@ const NO_ISSUE = "- No issue: this is the weekly audit's own fix.";
 const NO_ISSUE_BULLET = /^\s*[-*]\s*no issues?\b/i;
 
 /**
- * The description with the Plan heading removed when nothing but a comment is
- * under it, and the goal given its "no issue" bullet when it has text that
- * names no issue. With `tracking` (the audit's issue, ci#360), the goal names
- * that issue instead: `Closes` when the fix clears it, else `Part of`.
+ * Drops an empty Plan heading; adds a "no issue" goal bullet. With `tracking` (ci#360), says `Closes` or `Part of`.
  *
  * @param body a PR description, its title line already taken off
  * @param tracking the issue this PR follows, and whether merging clears it
@@ -89,8 +77,7 @@ export function shaped(body: string, tracking?: { number: number; closes: boolea
 const NO_EXAMPLE = '**Example:** none given by the automated run; the change below shows the fix.';
 
 /**
- * The description with a line saying there is no Example, above Changes, when
- * it shows none (the template's own sample is in a comment, so doesn't count).
+ * Adds a no-Example line above Changes when none shows (the template's commented sample doesn't count).
  *
  * @param body a PR description
  */

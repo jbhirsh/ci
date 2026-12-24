@@ -1,22 +1,12 @@
-// Renders the scheduled fixer's prompt (prompt.md): the shared rules, the
-// failed check's report, and the app's task for that check (a Markdown file
-// in the app saying what the check reads, which files a fix may touch and
-// how to prove one), with the app's own validation commands
-// (../settings.ts, `ciFixChecks`).
+// Renders the scheduled fixer's prompt (prompt.md): shared rules, the check's
+// report, the app's task and its validation commands (../settings.ts,
+// `ciFixChecks`).
 //
-// CLI: `node prompt.ts`, run from the app's checkout, with
-//   REPO         owner/name
-//   NAME         the check's short name (`instagram`)
-//   TASK         the task file, relative to the app's root, or to this
-//                repo's with TASK_FROM=ci (a check whose task is the same in
-//                every app, such as the mutation sweep's)
-//   REPORT_FILE  the check's report (Markdown)
-//   OUT_DIR      where the pass leaves pr.md or findings.md
-//   BASE_REF     the default branch (`main`)
-//   WEB          `true` when the pass keeps the web (MAX_SEARCHES searches)
-//   RECHECK      the command the recheck job runs on the fix, if any
-// The settings are read from the working tree, which is the default branch.
-// Step output: `prompt`.
+//     node prompt.ts    from the app's checkout
+//
+// Env: REPO, NAME, TASK (with TASK_FROM=ci, this repo's), REPORT_FILE, OUT_DIR,
+// BASE_REF, WEB, MAX_SEARCHES, RECHECK. Settings come from the working tree.
+// Output: `prompt`.
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';

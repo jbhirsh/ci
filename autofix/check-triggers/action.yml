@@ -1,12 +1,6 @@
-# Fails a PR that leaves Claude autofix's trigger list out of step with the
-# app's workflows: a pull-request workflow neither in the list
-# (`on.workflow_run.workflows` in `.github/workflows/claude-autofix.yml`)
-# nor exempt (`autofix.exempt` in `.github/ci.json`, with its reason), or a
-# listed or exempt name no workflow has. ../check-triggers.ts says why each
-# matters. A step of the app's CI job on pull requests, after `npm ci`: it
-# reads YAML with the app's own `yaml` package. check-triggers.ts runs on
-# the job's Node, which must strip types (Node 24, which each app's job
-# sets up first, ci#155): on an older one the step fails saying so.
+# Fails a PR that leaves autofix's trigger list out of step with the app's
+# workflows (../check-triggers.ts says why). Run in the app's CI job after
+# `npm ci`, for its `yaml`. Needs Node 24 to strip types (ci#155).
 name: Autofix triggers
 description: >-
   Checks that every pull-request workflow wakes Claude autofix or is

@@ -1,34 +1,14 @@
-// When Claude autofix may act on a PR's head, decided from the head's
-// workflow runs, with no list of workflows to keep in step. Nothing here
-// waits: autofix runs on every `completed` of the workflows its stub lists,
-// so each run asks whether the moment has come and, if not, exits having
-// done nothing. The completion that makes it true starts the run that acts.
+// When autofix may act on a PR's head, from its workflow runs. Nothing waits:
+// each completion asks again.
 //
-// - CI fixer (`pending`): acts only once no pull-request run on the head is
-//   still going, so its one attempt per head sees every failure, a slow
-//   workflow's included (on fog-and-frontier #235 the Smoke gate failed
-//   after a fix had already started without it). Left out: autofix's own
-//   runs, and the workflows the app exempts (`autofix.exempt` in
-//   `.github/ci.json`, read from the default branch), which don't wake
-//   autofix, so waiting for one could wait for a completion that starts
-//   nothing. check-triggers.ts, a step of each app's CI, makes sure every
-//   other pull-request workflow is in the stub's list, so the last of them
-//   to finish always wakes a run. Only `pull_request` runs count: they're
-//   the ones whose completion starts the autofix job (its `if:`), so a run
-//   from another event (a push to the bot's branch, a deployment) can't
-//   hold it up. A workflow with no run on the head doesn't either.
-// - Review fixer (`green`): acts once ci.yml and claude-review.yml are both
-//   green on the head; whichever listed workflow finishes last does it.
+// - CI fixer (`pending`): once no `pull_request` run is going, so its attempt
+//   sees every failure.
+// - Review fixer (`green`): once ci.yml and claude-review.yml are green.
 //
-// A re-run keeps its run's id and updates its status; a new run of the same
-// workflow on the head has a higher id and replaces the older one.
+// CLI (GH_TOKEN, GITHUB_REPOSITORY, HEAD_SHA; empty output means go):
 //
-// CLI, run from the app's checkout with GH_TOKEN, GITHUB_REPOSITORY and
-// HEAD_SHA set; prints its answer on stdout (empty: go ahead):
-//   node gate.ts pending   (WORKFLOW_REF: autofix's own, BASE_REF) the
-//                           workflows still running on the head
-//   node gate.ts green <file>...   the named workflow files not yet green
-//                           on the head, as `file (status/conclusion)`
+//     node gate.ts pending            running workflows (WORKFLOW_REF, BASE_REF)
+//     node gate.ts green <file>...    files not yet green
 
 import { execFileSync } from 'node:child_process';
 import { appRoot } from '../lib/app.ts';
@@ -98,6 +78,8 @@ export function runsFromApi(json: unknown): Run[] {
   });
 }
 
+// A re-run keeps its id; a new run of the same workflow has a higher one and replaces it.
+
 /**
  * The latest run for a PR (lib/pr-run.ts) of each workflow, keyed by `key` (its name
  * or its file).
@@ -114,9 +96,8 @@ export function latestRuns(runs: Run[], key: (run: Run) => string): Map<string, 
 }
 
 /**
- * The workflows whose latest `pull_request` run on the head hasn't
- * finished, by name, leaving out autofix's own (by its file) and the
- * exempt ones. Empty means the CI fixer may go.
+ * Unfinished `pull_request` workflows by name (fog-and-frontier #235). Only their completions start autofix. So
+ * other events, its own and exempt runs mustn't hold it up.
  *
  * @param runs the head's runs
  * @param skip `self`: autofix's workflow file; `exempt`: workflow names
@@ -130,9 +111,7 @@ export function pendingWorkflows(runs: Run[], { self, exempt }: { self: string; 
 }
 
 /**
- * The named workflow files whose latest run on the head isn't
- * completed/success (no run counts as not green), each with its state.
- * Empty means the review fixer may go.
+ * Named workflow files whose latest run isn't green, with state. A missing run isn't green.
  *
  * @param runs the head's runs
  * @param files e.g. `ci.yml`

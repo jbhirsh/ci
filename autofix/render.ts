@@ -1,16 +1,11 @@
-// Renders Claude autofix's prompts: ci-fix.md for the CI fixer (a red
-// Dependabot bump) and review-fix.md for the review fixer (unresolved
-// review threads), each with the app's own validation commands
-// (settings.ts).
+// Renders autofix's prompts, ci-fix.md and review-fix.md, with the app's
+// validation commands (settings.ts).
 //
-// CLI: `node render.ts ci-fix|review-fix`, run from the app's checkout, with
-//   REPO           owner/name
-//   PR             the PR's number
-//   BASE_REF       the default branch (`main`); the settings are read from
-//                  origin/<it> unless CONFIG_REF says otherwise (empty: the
-//                  working tree)
-//   BRANCH, HEAD_SHA, FAILED_CHECKS   ci-fix only
-// Step output: `prompt`.
+//     node render.ts ci-fix|review-fix   from the app's checkout
+//
+// Env: REPO, PR, BASE_REF (settings from origin/<it> unless CONFIG_REF; empty:
+// working tree), and, for ci-fix, BRANCH, HEAD_SHA, FAILED_CHECKS. Output:
+// `prompt`.
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';

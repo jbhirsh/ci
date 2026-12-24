@@ -2,8 +2,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { notGreen, pendingWorkflows } from './gate.ts';
 
-// The runs come from the API and the exemptions from the app: anything at
-// all, as far as these functions know.
+// API runs and app exemptions can be anything at all.
 const name = fc.stringMatching(/^[A-Za-z0-9 ()._-]{1,20}$/).filter((n) => n.trim() !== '');
 const status = fc.constantFrom('queued', 'in_progress', 'waiting', 'completed');
 const run = fc.record({
