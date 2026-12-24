@@ -1,8 +1,10 @@
+import path from 'node:path';
 import { beforeEach, describe as suite, expect, it, vi } from 'vitest';
 import { describe } from './describe.ts';
 import {
   appChecks,
   changedFiles,
+  comments,
   formatting,
   message,
   preflight,
@@ -403,5 +405,42 @@ suite('realRun and realRunAll', () => {
       status: 0,
       output: 'one',
     });
+  });
+});
+
+suite('the comments of the changed files', () => {
+  const none = { problems: [], notes: [] };
+
+  it('runs the check of this repo on them, in the app', async () => {
+    const run = vi.fn(async (): Promise<Ran> => ({ status: 0, output: '' }));
+    const deps = { ...setup().deps, run };
+    expect(await comments(deps, ['a.ts', 'b.sh'])).toEqual(none);
+    const script = path.resolve(import.meta.dirname, '../prose/comments.ts');
+    expect(run).toHaveBeenCalledWith(process.execPath, [script, 'a.ts', 'b.sh'], '/app', expect.any(Number));
+  });
+
+  it('runs nothing with no files, as that would read them all', async () => {
+    const run = vi.fn(async (): Promise<Ran> => ({ status: 0, output: '' }));
+    expect(await comments({ ...setup().deps, run }, [])).toEqual(none);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  const given = (output: string, status: number | null = 1) =>
+    comments({ ...setup().deps, run: async () => ({ status, output }) }, ['a.ts']);
+
+  it('blocks on findings, cut to 40 lines', async () => {
+    const lines = Array.from({ length: 45 }, (_, i) => `a.ts:${i}: long`);
+    const found = await given(`${lines.join('\n')}\ncomments: 45 to fix.\n`);
+    expect(found).toEqual({ problems: [`comments:\n${lines.slice(0, 40).join('\n')}`], notes: [] });
+    expect((await given('\na.ts:1: long\ncomments: 1 to fix.\n\n')).problems).toEqual([
+      'comments:\na.ts:1: long\ncomments: 1 to fix.',
+    ]);
+  });
+
+  it('only notes a check that crashed or never finished', async () => {
+    for (const output of ['boom', 'x comments: 1 to fix.', 'comments: 1 to fix. x', 'comments: x to fix.']) {
+      expect(await given(output)).toEqual({ problems: [], notes: [`The comments weren't checked: ${output}`] });
+    }
+    expect((await given('a\nb', null)).notes).toEqual(["The comments weren't checked: a | b"]);
   });
 });

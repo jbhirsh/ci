@@ -3,11 +3,9 @@
  *
  *   node prose/comments.ts [file or folder …]
  *
- * A file's header may have 80 words, any other comment 40. Each also keeps the docs' limits
- * (`rules.ts`). Code in a comment, in backticks or indented, is not counted.
- *
- * It reads TypeScript and JavaScript by their syntax tree, and YAML, shell and CSS by line. In an
- * app it leaves out the files jbhirsh/ci syncs there, which are checked in jbhirsh/ci.
+ * A header may have 80 words, any other comment 40, plus the docs' limits (`rules.ts`). Code isn't
+ * counted. TypeScript and JavaScript are read by syntax tree, others by line. Trailing YAML and shell
+ * comments aren't read. Apps skip synced files, checked in jbhirsh/ci.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -16,7 +14,7 @@ import { directives } from '../comment-only/code.ts';
 import { typescriptFor } from '../comment-only/git.ts';
 import { appRoot } from '../lib/app.ts';
 import { isMain } from '../lib/entry.ts';
-import { trackedFiles } from './check.ts';
+import { trackedFiles } from './files.ts';
 import { paragraphsOf } from './markdown.ts';
 import { findings, lineOf, quoted, wordsIn, type Finding } from './rules.ts';
 
@@ -36,23 +34,28 @@ export interface Comment {
 
 const SCRIPT = /\.(?:[cm]?[jt]s|[jt]sx)(?:\.tmpl)?$/;
 const HASH = /\.(?:ya?ml|sh)(?:\.tmpl)?$/;
-const NOT_OURS = ['fixtures', '__snapshots__', 'gql', 'generated', 'drizzle', 'patches'];
-const GENERATED = /@generated|\bdo not (?:hand-)?edit\b|\b(?:is|auto-?|file) generated\b|^\W*generated\b/im;
+const NOT_OURS = ['__snapshots__', 'gql', 'generated', 'drizzle', 'patches'];
+const GENERATED = /@generated|\bdo not (?:hand-)?edit\b|^\W*(?:auto-?)?generated (?:by|from)\b/im;
+/** A sentence that starts with a tool's name is prose, though `directives` takes it. */
+const NAMES_A_TOOL =
+  /^\W*(?:eslint|knip|stryker|jscpd|codeql|type-coverage|dependency-cruiser|depcruise|actionlint|zizmor|webpack|prettier)(?:['’]s|[.,]| (?!disable|enable|restore|ignore)[a-z])/i;
 
 /** Whether a file's comments are read, by its name and its first line. */
 export function reads(file: string, text: string): boolean {
-  if (file.split('/').some((part) => NOT_OURS.includes(part)) || /\.d\.[cm]?ts$/.test(file)) return false;
+  const parts = file.split('/');
+  if (parts.some((part) => NOT_OURS.includes(part)) || /\.d\.[cm]?ts$/.test(file)) return false;
+  // A fixture that is data may hold anything; a helper in a fixtures folder is code.
+  if (parts.includes('fixtures') && !SCRIPT.test(file)) return false;
   if (GENERATED.test(text.split('\n', 5).join('\n'))) return false;
   return SCRIPT.test(file) || HASH.test(file) || file.endsWith('.css') || isShell(file, text);
 }
 
-const isShell = (file: string, text: string) =>
-  /^#!.*\b(?:ba|z)?sh\b/.test(text) || file.startsWith('.husky/');
+const isShell = (file: string, text: string) => /^#!.*\b(?:ba|z)?sh\b/.test(text) || file.startsWith('.husky/');
 
 /** A comment's lines without its marks, and without the lines a tool reads. */
 function wordsOf(lines: string[]): string {
   return lines
-    .filter((line) => directives(line).length === 0)
+    .filter((line) => NAMES_A_TOOL.test(line) || directives(line).length === 0)
     .join('\n')
     .replace(/^@[\w-]+(?:[ \t]+\{[^}\n]*\})?/gm, '\n')
     .trim();
@@ -61,8 +64,8 @@ function wordsOf(lines: string[]): string {
 /** A block comment's lines, without `/*`, `*` and `*∕`. */
 function blockLines(comment: string): string[] {
   return comment
-    .replace(/^\/\*+!?[ \t]?/, '')
-    .replace(/[ \t]*\*+\/$/, '')
+    .replace(/\/\*+!?[ \t]?/, '')
+    .replace(/[ \t]*\*+\//, '')
     .split('\n')
     .map((line) => line.replace(/^[ \t]*\*(?!\*)[ \t]?/, ''));
 }
@@ -74,7 +77,7 @@ interface Run {
   end: number;
   lines: string[];
   /** whether more lines may join it */
-  open: boolean;
+  open?: boolean;
   /** whether it sits above the file's first code */
   top: boolean;
 }
@@ -106,9 +109,12 @@ function scriptComments(api: TS, file: string, text: string): Comment[] {
   const jsx = /x(?:\.tmpl)?$/.test(file);
   const source = api.createSourceFile(file, text, api.ScriptTarget.Latest, true, jsx ? api.ScriptKind.TSX : undefined);
   const found = new Map<number, ts.CommentRange>();
+  // What the page shows as text can look like a comment from a node beside it.
+  const shown: ts.Node[] = [];
   const visit = (node: ts.Node) => {
-    if (node.kind >= api.SyntaxKind.FirstJSDocNode && node.kind <= api.SyntaxKind.LastJSDocNode) return;
-    if (node.kind !== api.SyntaxKind.JsxText) {
+    if (api.isJSDoc(node)) return;
+    if (node.kind === api.SyntaxKind.JsxText) shown.push(node);
+    else {
       for (const range of [
         ...(api.getLeadingCommentRanges(text, node.pos) ?? []),
         ...(api.getTrailingCommentRanges(text, node.pos) ?? []),
@@ -124,13 +130,14 @@ function scriptComments(api: TS, file: string, text: string): Comment[] {
   const firstCode = code ? code.getStart(source) : text.length;
   const lineAt = (pos: number) => source.getLineAndCharacterOfPosition(pos).line + 1;
   const runs: Run[] = [];
-  for (const { pos, end, kind } of [...found.values()].sort((a, b) => a.pos - b.pos)) {
+  const written = [...found.values()].filter(({ pos }) => !shown.some((node) => pos >= node.pos && pos < node.end));
+  for (const { pos, end, kind } of written.sort((a, b) => a.pos - b.pos)) {
     const raw = text.slice(pos, end);
     const single = kind === api.SyntaxKind.SingleLineCommentTrivia;
     add(runs, {
       line: lineAt(pos),
       end: lineAt(end),
-      lines: single ? [raw.replace(/^\/{2,}[ \t]?/, '')] : blockLines(raw),
+      lines: single ? [raw.replace(/\/{2,}[ \t]?/, '')] : blockLines(raw),
       open: single && /(?:^|\n)[ \t]*$/.test(text.slice(0, pos)),
       top: pos < firstCode,
     });
@@ -159,7 +166,7 @@ function cssComments(text: string): Comment[] {
     top &&= /^(?:\s|@(?:import|charset)[^;]*;)*$/.test(text.slice(after, match.index));
     after = match.index + match[0].length;
     const line = lineAt(match.index);
-    runs.push({ line, end: line, lines: blockLines(match[0]), open: false, top });
+    runs.push({ line, end: line, lines: blockLines(match[0]), top });
   }
   return comments(runs);
 }
