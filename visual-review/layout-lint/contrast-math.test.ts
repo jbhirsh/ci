@@ -75,6 +75,12 @@ describe('options for a faded text', () => {
     const o = options('#1d1d1f', '#ffffff', 4.5, 0.5);
     expect(o[0].ratio).toBeGreaterThanOrEqual(4.5);
   });
+  it('leaves out a stronger step that drops below the ratio, as a mix between two hues can', () => {
+    // opacity raises red and blue while it lowers green, so the ratio dips on the way up
+    const o = options('#930696', '#36e01a', 4.5, 0.5);
+    expect(o.length).toBeGreaterThan(0);
+    for (const x of o) expect(x.ratio).toBeGreaterThanOrEqual(4.5);
+  });
   it('offers nothing when even full strength cannot reach it', () => {
     expect(options('#cccccc', '#ffffff', 4.5, 0.5)).toEqual([]);
   });
