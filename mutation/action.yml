@@ -55,8 +55,8 @@ runs:
       shell: bash
       run: echo "::notice::Mutation testing runs on pull requests and pushes; the sweep is the mutation-sweep workflow."
 
-    # Context values enter as env vars, not ${{ }} splices inside `run:`, so
-    # the shell treats them as data, never as script text.
+    # Context values enter as env vars, not ${{ }} splices in `run:`. So the shell treats them as
+    # data, never script.
     - name: Determine mutation scope (before installing)
       id: pre
       if: github.event_name == 'pull_request'
@@ -133,10 +133,8 @@ runs:
         NODE_OPTIONS: ${{ steps.settings.outputs.node-options }}
       run: npx stryker run "$CONFIG" --incremental --mutate "$MUTATE_SCOPE"
 
-    # A push's run only refreshes the baseline, so it never fails the job: a
-    # run under the threshold still saves its results, and one past its
-    # limit (push.timeoutMinutes, under the job's) ends as a warning rather
-    # than a cancelled job.
+    # A push's run only refreshes the baseline and never fails the job: below-threshold results are
+    # saved. Passing push.timeoutMinutes (under the job's) warns instead of cancelling.
     - name: Run Stryker (main, incremental)
       id: main-run
       if: github.event_name == 'push' && steps.restore.outputs.cache-matched-key != ''
@@ -152,13 +150,12 @@ runs:
           echo "::warning::Stryker exited $status on main; the sweep judges main's score."
         fi
 
-    # Saved even when the run fails its gate: its results are still right,
-    # and the next push re-tests only what it changes. Not after a cancel,
-    # which can leave only the restored file behind. A push saves only on
-    # main, the one branch whose caches PRs can read. (A plain file check
-    # rather than hashFiles(), which a composite action's `if:` can't rely on.)
+    # Saved even on a failed gate: results stay right, and the next push re-tests only changes. Not
+    # after a cancel, which can leave only the restored file behind.
     - name: Look for incremental results
       id: results
+      # A push saves only on main, whose caches PRs read. (Not hashFiles(): composite `if:`
+      # can't rely on it.)
       if: >-
         !cancelled()
         && (steps.stryker.outcome == 'success' || steps.stryker.outcome == 'failure'

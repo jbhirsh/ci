@@ -85,8 +85,7 @@ describe('main', () => {
   });
 });
 
-// The command line runs only when the module is the script node started on,
-// with the arguments after the script's own path.
+// The command line runs only when node started on this module, with arguments after its path.
 describe('as a script', () => {
   it('runs main on the arguments after its own path', async () => {
     const argv = process.argv;
@@ -94,8 +93,7 @@ describe('as a script', () => {
     const out = stepOutputs();
     process.env.GITHUB_OUTPUT = out.file;
     vi.stubEnv('APP_ROOT', dir({ '.github/ci.json': '{}' }));
-    // `main` only after the script's path: a run that took argv whole would
-    // read argv[0] as the kind and refuse it.
+    // `main` after the script's path only: reading whole argv would refuse argv[0] as kind.
     process.argv = ['node', fileURLToPath(new URL('./cache.ts', import.meta.url)), 'main'];
     try {
       vi.resetModules();

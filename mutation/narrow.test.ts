@@ -33,8 +33,7 @@ const thirteen = Array.from({ length: 13 }, (_, i) => `line ${i + 1}`).join('\n'
  */
 const reads = (text: string | null) => () => text;
 
-// Earlier static results: one only static (no covering test), and ones also
-// covered by a test, a survivor and a caught one.
+// Earlier static results: one uncovered, plus covered ones, a survivor and a caught one.
 const statics = [
   { ...at('5', 2), status: 'Survived', static: true, coveredBy: [] },
   { ...at('6', 3), status: 'Survived', static: true, coveredBy: ['0'] },
@@ -114,8 +113,8 @@ describe('narrow', () => {
     ).toEqual([]);
   });
 
-  // BoardGames#343: a doc comment added above a function moved its unchanged
-  // line 83 to 90, and main's survivor there fell inside the comment's range.
+  // BoardGames#343: a new doc comment moved unchanged line 83 to 90. Main's survivor there entered
+  // its range.
   it('drops a mutant whose lines the change moved, though its old lines are in range', () => {
     const before = ['a', 'b', '<svg style={{ overflow }}>', 'c'].join('\n');
     const now = ['a', 'b', '/**', ' * why', ' */', '<svg style={{ overflow }}>', 'c'].join('\n');
@@ -124,9 +123,8 @@ describe('narrow', () => {
     expect(out.files?.['src/Icons.tsx'].mutants).toEqual([]);
   });
 
-  // A new component like the one below it: its <svg> line reads the same as
-  // the old one at the same line number, while the old one moves down, out
-  // of the range.
+  // A new component mimics the one below: same <svg> line at the old number. The old one moves out
+  // of range.
   it('drops a mutant whose line reads the same but comes after a change', () => {
     const before = ['a', '<Icon>', '<svg style={{ overflow }}>', '</Icon>'].join('\n');
     const now = [
@@ -295,16 +293,15 @@ describe('main', () => {
   });
 });
 
-// The command line runs only when the module is the script node started on,
-// with the arguments after the script's own path.
+// The command line runs only when node started on this module, with arguments after its path.
 describe('as a script', () => {
   it('runs main on the arguments after its own path', async () => {
     const argv = process.argv;
     const exitCode = process.exitCode;
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    // argv[0] names no file: read as the incremental file, as a run that
-    // took argv whole would, it would be narrowed instead of refused.
+    // argv[0] names no file. Reading whole argv would narrow it as the incremental file, not
+    // refuse.
     process.argv = [path.join(scratch(), 'missing.json'), fileURLToPath(new URL('./narrow.ts', import.meta.url))];
     try {
       vi.resetModules();

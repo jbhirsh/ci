@@ -1,21 +1,12 @@
 // The cache keys Stryker's incremental results are saved and restored under.
 //
-// Each run saves under a key of its own (a cache key can't be overwritten),
-// so a prefix match restores the newest: `<prefix>-pr-<n>-` for a PR's own
-// last results, `<prefix>-main-` for main's baseline (the last sweep, or a
-// merge's incremental run). A PR's caches are visible to that PR alone and
-// main's to every PR, so another PR's results never leak in. PRs are named
-// by number, not branch, since a cache key may not hold a comma and a branch
-// name may.
-//
-// With `cache.restartOn` set, a hash of those files joins a PR's key: a
-// change to one (the dependencies, a shared test helper) restores none of
-// the PR's earlier results, as Stryker's change detection sees only each
-// mutant's own code and the tests covering it. With `cache.restoreMain`, a
-// PR with no results of its own starts from main's baseline.
+// Keys can't be overwritten, so each run saves its own and prefixes restore the newest.
+// `<prefix>-pr-<n>-` holds a PR's last results. `<prefix>-main-` holds main's baseline (last sweep
+// or merge run). PRs see only their own caches and main's, so results never leak between PRs. Keys
+// use PR numbers: branch names may hold commas, keys can't.
 //
 // Usage: node cache.ts pr <number> | main
-// Writes the outputs `key` (this run's) and `restore-keys` (newline-separated).
+// Writes outputs `key` and `restore-keys` (newline-separated).
 
 import { createHash } from 'node:crypto';
 import { globSync, readFileSync } from 'node:fs';
@@ -26,8 +17,7 @@ import { readSettings } from './settings.ts';
 import { isMain } from '../lib/entry.ts';
 
 /**
- * A hash of the files the globs match under `root` (names and contents, in
- * path order), or '' when there are no globs.
+ * A path-ordered hash of names and contents matching the globs under `root`. '' without globs.
  */
 export function filesHash(globs: string[], root: string) {
   if (globs.length === 0) return '';
@@ -84,7 +74,10 @@ export function main(args: string[], root: string = appRoot(), env: Record<strin
   const { key, restoreKeys } = cacheKeys({
     prefix: cache.prefix,
     pr: kind === 'pr' ? pr : null,
+    // Changing a `restartOn` file (dependencies, a shared test helper) drops the PR's earlier
+    // results. Stryker only detects changes in mutated code and covering tests.
     hash: filesHash(cache.restartOn, root),
+    // A PR without results of its own starts from main's.
     restoreMain: cache.restoreMain,
     runId: env.GITHUB_RUN_ID ?? 'local',
     attempt: env.GITHUB_RUN_ATTEMPT ?? '1',

@@ -1,32 +1,10 @@
-// Proves a fix for a failed monthly sweep (ci#289), as the scheduled
-// autofix's recheck job runs it: in a fresh checkout with the fix applied and
-// staged, no Claude and no secret (../autofix/scheduled/recheck/action.yml).
-// RECHECK_DATA is the sweep report's `recheck-data` output (sweep-report.ts),
-// a job output the fixer's job can't change. Each kind of failure has its
-// own proof:
-//   first-run  Stryker's initial test run (`--dryRunOnly`) on the failed
-//              shards' files, with the shard's config (sweep.ts config):
-//              it passes when no test fails there any more.
-//   score      Stryker on at most MAX_FILES of the report's files: those the
-//              fix touched, directly or through a test file's subject
-//              (scope.ts), most left alive first, else the report's top
-//              ones. It passes when no file has more mutants left alive
-//              (survived and no coverage) than the sweep found, and all of
-//              them together have fewer. A file the fix gave new mutants
-//              can pass that way only by killing them as well; one with
-//              fewer valid mutants than the sweep had (code taken out, or a
-//              file Stryker no longer reached) fails, so a fix can't pass
-//              by removing what its tests should kill.
-//   other      Nothing to prove: fails, so the fix goes to an issue.
-// Either kind fails first when the fix leaves the test files fewer
-// assertions or tests than it found (lostChecks): a test that no longer
-// checks anything passes its run and kills nothing, so neither proof would
-// catch it.
-// Static mutants are left out as the sweep's score leaves them out
-// (`sweep.ignoreStatic` false); the run skips them, as a PR run does.
+// Proves a failed monthly sweep's fix (ci#289), for scheduled autofix's recheck job. Fresh
+// checkout, fix staged, no Claude or secret (../autofix/scheduled/recheck/action.yml). RECHECK_DATA
+// is sweep-report.ts's `recheck-data` output, which the fixer can't change. Each kind of failure
+// has its own proof, and `other` has none.
 //
 // Usage (in the app's checkout, or APP_ROOT): node recheck.ts
-// Exits 0 when the fix is proved, 1 when not, 2 on bad data.
+// Exits 0 if proved, 1 if not, 2 on bad data.
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -83,9 +61,8 @@ export function parseData(text: string | undefined): RecheckData {
 const left = (f: { survived: number; noCoverage: number }) => f.survived + f.noCoverage;
 
 /**
- * The files to run Stryker on: the report's files the fix touched (a test
- * file standing for its subject), most left alive first, at most MAX_FILES;
- * the report's top ones when it touched none.
+ * Up to MAX_FILES touched report files (tests stand for subjects), most alive first. Else the
+ * report's top.
  */
 export function pickFiles(report: FileLeft[], changed: string[], exists: (file: string) => boolean): FileLeft[] {
   const touched = new Set(changed.flatMap((file) => subjects(file, exists)));
@@ -95,9 +72,8 @@ export function pickFiles(report: FileLeft[], changed: string[], exists: (file: 
 }
 
 /**
- * Whether the run left fewer alive than the sweep, file by file and in all,
- * with no file's valid mutants fewer than the sweep's. `after` holds every
- * file the run mutated (fileCounts), those with none left alive too.
+ * Whether fewer survive overall, none more per file, with no valid mutants lost. `after` holds
+ * every mutated file (fileCounts). New mutants must die too, and removing tested code can't pass.
  */
 export function compare(before: FileLeft[], after: FileLeft[]) {
   const now = new Map(after.map((f) => [f.file, f]));
@@ -187,10 +163,12 @@ export function main(
     log(error instanceof Error ? error.message : String(error));
     return 2;
   }
+  // Nothing to prove, so the fix goes to an issue.
   if (data.kind === 'other') {
     log('This sweep failed in a way no recheck can prove fixed (the report says how).');
     return 1;
   }
+  // A test that checks nothing kills nothing, and neither proof catches it.
   const lost = lostChecks(gitIn(root)('diff', '--cached', '-U0', 'HEAD'));
   if (lost.length > 0) {
     log(`Not proved: the fix leaves the tests fewer checks (${lost.join(', ')}).`);
@@ -201,6 +179,7 @@ export function main(
   const apart = settings.sweep.ignoreStatic === false;
   const at = (file: string) => path.join(root, file);
   mkdirSync(at('reports'), { recursive: true });
+  // first-run: a dry run of the failed shards' files passes if no test fails.
   if (data.kind === 'first-run') {
     const shard = shardConfig(config.raw, settings.sweep.ignoreStatic);
     writeFileSync(at(CONFIG_FILE), `${JSON.stringify(shard, null, 2)}\n`);
@@ -209,6 +188,8 @@ export function main(
     log(status === 0 ? 'Proved: no test fails there.' : 'Not proved: the initial test run failed.');
     return status === 0 ? 0 : 1;
   }
+  // score: passes if no file leaves more alive and the total falls (compare). Static mutants are
+  // skipped, as in PR runs and the score (`sweep.ignoreStatic` false).
   const changed = gitIn(root)('diff', '--cached', '--name-only', 'HEAD').split('\n').filter(Boolean);
   const files = pickFiles(data.files, changed, (file) => existsSync(at(file)));
   const shard = {

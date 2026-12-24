@@ -1,11 +1,6 @@
-// Tells the owner a monthly mutation sweep failed (.github/workflows/mutation-sweep.yml's `notify` job).
-//
-// A failed sweep only turns its run red, in a tab nobody opens: a month's drift, or a baseline that
-// was not refreshed, goes unseen (BoardGames' sweep of 2 December stopped on one failing test and
-// reported to no one). So the sweep's last job opens one issue, "Mutation sweep failed", saying which
-// parts failed with the run's link, and comments on it when one is already open, so a run of failed
-// months is one issue rather than a pile. The score and the surviving mutants are in the run's
-// summary (the merge job's), which the issue links.
+// Tells the owner a monthly mutation sweep failed (mutation-sweep.yml's `notify` job). Without it a
+// failure only turns a run red that nobody opens. BoardGames' 2 December sweep stopped on one
+// failing test, unreported. It opens one "Mutation sweep failed" issue, or comments on the open one.
 //
 //   node mutation/sweep-notify.ts      reads RESULTS (the jobs' results as JSON), RUN_URL, SHA and
 //                                       GITHUB_REPOSITORY, and calls `gh api` with GH_TOKEN

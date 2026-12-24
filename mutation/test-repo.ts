@@ -1,12 +1,9 @@
-// Throwaway app checkouts for the mutation tests: a git repository in a
-// temporary directory, with this repo's node_modules linked in so the
-// scripts find Prettier there as they would in an app.
+// Throwaway app checkouts for mutation tests: temporary git repositories, node_modules linked so
+// scripts find Prettier.
 //
-// Git runs with no GIT_* variable from outside (a git hook's GIT_DIR would
-// point every command, the scripts' own included, at the repository being
-// committed to) and without the user's config (signing, hooks, aliases):
-// `isolateGit` clears them from this process, for the scripts' calls, and
-// `repo` passes the same environment to its own.
+// Git runs without outside GIT_* variables, since a hook's GIT_DIR would point every command at the
+// repository being committed to. Nor does it see the user's config (signing, hooks, aliases).
+// `isolateGit` clears them; `repo` passes them on.
 
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -56,8 +53,8 @@ export function writeFiles(root: string, files: Record<string, string>) {
 }
 
 /**
- * A repository on `main` whose first commit holds `files`, with a function
- * to commit more and one to run git in it.
+ * A repository on `main` whose first commit holds `files`, with functions to commit more and run
+ * git in it.
  */
 export function repo(files: Record<string, string>) {
   const root = mkdtempSync(path.join(tmpdir(), 'mutation-app-'));

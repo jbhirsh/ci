@@ -1,39 +1,11 @@
-// The report a failed monthly sweep hands to Claude, for an app that opted in
-// to its autofix (.github/workflows/mutation-sweep.yml's `report` job, with
-// `autofix: true`; ci#289). Without it, sweep-notify.ts opens the owner's
-// issue as before; with it, scheduled-autofix.yml reads this report and
-// opens a draft PR or that same issue, under the same title.
-//
-// A sweep fails in one of two ways Claude can fix, and the report says
-// which (`kind`), since each has its own fix and its own proof (recheck.ts):
-//   first-run  a test failed in Stryker's initial test run, so a shard
-//              tested nothing (BoardGames, 2 December). Each failed shard's
-//              files, and Stryker's lines naming the failing tests, from
-//              the log sweep-shard/action.yml saves.
-//   score      every shard reported and the merged score is under the
-//              break threshold, or a file under `perFileThreshold`. The
-//              score, and the 20 source files with the most mutants left
-//              alive (survived and no coverage), from the merged results.
-// Anything else (the plan failed; a shard timed out) is `other`: the logs'
-// last lines, for Claude's findings, and no recheck can pass it.
-//
-// The step's outputs are what the caller's autofix job passes on. They are
-// job outputs, not artifacts, so nothing the fixer's job runs can change
-// them (../autofix/scheduled/recheck.ts says why):
-//   failed         `true`;
-//   allowed        the globs a fix may change: test files, the Stryker
-//                  config, and the source files this report names;
-//   refused-lines  REFUSED_LINES, which keep a fix from passing by hiding a
-//                  mutant or a test;
-//   recheck-data   the JSON recheck.ts proves the fix against.
+// A failed monthly sweep's report to Claude, for autofix apps (mutation-sweep.yml's `report` job;
+// ci#289). Without it, sweep-notify.ts opens the owner's issue.
 //
 // Usage (in the app's checkout, or APP_ROOT):
 //   node sweep-report.ts <logs dir> <results file> <out dir>
-//     <logs dir> holds one directory per shard log artifact
-//     (stryker-sweep-log-<n>, each with stryker.log and files.txt);
-//     <results file> is the merged results (mutation-results), when the
-//     merge wrote them. Reads RESULTS (the jobs' results as JSON), RUN_URL
-//     and SHA, writes <out dir>/sweep-report.md and the outputs.
+//     <logs dir>: stryker-sweep-log-<n> directories, each with stryker.log and files.txt. <results
+//     file>: merged mutation-results, if written. Reads RESULTS (the jobs' results as JSON),
+//     RUN_URL and SHA, writes <out dir>/sweep-report.md and the outputs.
 
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -53,10 +25,8 @@ export const TOP_FILES = 20;
 export const MAX_LOG_LINES = 80;
 
 /**
- * Patterns no line a fix adds may hold: each one hides a mutant (a disable
- * comment; the config's ignore keys, its `mutate` list, its thresholds) or a
- * test (`.skip(`, `.todo(`, `.only(`), and a fix that passes that way
- * proves nothing.
+ * Patterns no line a fix adds may hold. Each hides a mutant (disable comments, config keys) or a
+ * test (`.skip(`, `.todo(`, `.only(`). A fix passing that way proves nothing.
  */
 export const REFUSED_LINES = [
   'Stryker disable',
@@ -101,9 +71,8 @@ export function plain(text: string) {
 }
 
 /**
- * Stryker's lines naming the tests that failed its initial run (from its
- * "One or more tests failed" line to its own error after them), or null
- * when the log has none.
+ * Stryker's lines naming the tests that failed its initial run, or null. They run from "One or more
+ * tests failed" to its own error.
  */
 export function failedTests(log: string): string[] | null {
   const lines = plain(log).split('\n');
@@ -179,6 +148,9 @@ export function build({
     `- Failed: ${parts.length ? parts.map((p) => `\`${p}\``).join(', ') : 'none named'}`,
     '',
   ];
+  // `kind` is how the sweep failed, as each has its own fix and proof (recheck.ts). `first-run`: a
+  // test failed in Stryker's initial run. `score`: a score under its threshold. `other`: anything
+  // else, which no recheck can pass.
   const firstRun = logs.map((l) => ({ ...l, tests: failedTests(l.log) })).filter((l) => l.tests !== null);
   if (firstRun.length > 0) {
     lines.push(
@@ -280,6 +252,9 @@ export function main(args: string[], env: Record<string, string | undefined> = p
   mkdirSync(at(outDir), { recursive: true });
   writeFileSync(path.join(at(outDir), 'sweep-report.md'), report.markdown);
   console.log(report.markdown);
+  // Outputs are job outputs, not artifacts, so the fixer's job can't change them
+  // (../autofix/scheduled/recheck.ts says why). `allowed` globs what a fix may change, and
+  // `recheck-data` is what recheck.ts proves against.
   setOutput('failed', 'true');
   setOutput('allowed', report.allowed.join('\n'));
   setOutput('refused-lines', REFUSED_LINES.join('\n'));

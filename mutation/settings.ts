@@ -1,61 +1,6 @@
-// The app's settings for mutation testing: the `mutation` key of its
-// `.github/ci.json`, each one optional, and the Stryker config they point at.
-// Every key is checked here (an unknown one is refused, so a typo can't
-// silently fall back to a default):
-//
-//   strykerConfig      The Stryker config file (default `stryker.config.json`).
-//                      Its `mutate` globs are the one list of what is
-//                      mutated: a PR's scope and the sweep's shards both read
-//                      them, so neither can drift from it.
-//   wiring             Globs of the files Stryker's own setup rests on,
-//                      besides the Stryker config and `.github/ci.json`,
-//                      which always count (default: `package.json`,
-//                      `package-lock.json`, `patches/**` and
-//                      `.github/workflows/mutation.yml`). A PR with nothing to
-//                      mutate that changes one of them runs the smoke scope,
-//                      so a broken setup still shows at PR time; list the
-//                      test runner's config and the setup files it loads.
-//   smoke              The smoke scope: a few small files the `mutate` globs
-//                      take (default none, so such a PR skips Stryker too).
-//   testSubjects       Whether a changed test file stands for the source it
-//                      covers (`x.test.ts` or `__tests__/x.test.ts` beside
-//                      `x.ts`, `x.tsx` or `x.mjs`; scope.ts), mutated
-//                      whole, so a PR that only weakens a test is still
-//                      tested against that code (default true).
-//   formatCheck        Whether a file whose change is formatting alone, by
-//                      the app's Prettier, is left out (default true).
-//   perFileThreshold   A score every mutated file must reach on its own, on
-//                      the lines the run mutated (null, the default, for no
-//                      per-file gate: Stryker's `thresholds.break` alone).
-//                      Needs the `json` reporter in the Stryker config.
-//   nodeOptions        NODE_OPTIONS for Stryker's runs (default none).
-//   install            The command that installs the app (default `npm ci`).
-//   browsers           Playwright browsers the run needs beyond `install`,
-//                      space-separated (default none): installed, and cached
-//                      with the system libraries they need, by
-//                      playwright-install after `install`.
-//   cache.prefix       The incremental results' cache key prefix (default
-//                      `stryker-incremental`): `<prefix>-pr-<n>-…` per PR,
-//                      `<prefix>-main-…` for main's baseline.
-//   cache.restoreMain  Whether a PR's first run starts from main's baseline
-//                      (the last sweep or merge) when the PR has no results
-//                      of its own yet (default true).
-//   cache.restartOn    Globs of files every result depends on that Stryker's
-//                      change detection can't see (default none): their hash
-//                      joins a PR's cache key, so a change to one starts the
-//                      PR over.
-//   push.timeoutMinutes  How long a push to main's incremental run may take
-//                      before it stops as a pass (default 170).
-//   sweep.shards       How many shards the monthly sweep splits into
-//                      (default 8).
-//   sweep.timeoutMinutes  Each shard job's limit (default 180).
-//   sweep.ignoreStatic  Stryker's `ignoreStatic` for the sweep's shards alone,
-//                      so PR runs can skip static mutants (code run as a
-//                      module loads, each one a rerun of the whole suite) and
-//                      the sweep still tests them (null, the default, keeps
-//                      the Stryker config's own value). With it false, the
-//                      sweep weighs static mutants as the whole suite and
-//                      scores them apart (sweep.ts).
+// The app's optional mutation settings (`.github/ci.json`'s `mutation` key) and their Stryker
+// config. Every key is checked here. An unknown one is refused, so a typo can't silently fall back
+// to a default. The `Settings` type says what each does.
 //
 // `node settings.ts` writes them as step outputs for the composite actions.
 
@@ -66,17 +11,46 @@ import { isRecord, readText } from './report.ts';
 import { isMain } from '../lib/entry.ts';
 
 export type Settings = {
+  /** Its `mutate` globs are the one list of what is mutated, for PRs and sweeps. */
   strykerConfig: string;
+  /**
+   * Globs Stryker's setup rests on, besides its config and `.github/ci.json`. A PR with nothing to
+   * mutate that changes one runs the smoke scope. List the test runner's config and setup files.
+   */
   wiring: string[];
+  /** A few small files the `mutate` globs take. None means Stryker is skipped instead. */
   smoke: string[];
+  /**
+   * Whether a changed test file stands for the source it covers, mutated whole (scope.ts). So a PR
+   * that only weakens a test is still tested against that code.
+   */
   testSubjects: boolean;
+  /** Whether a file whose change is formatting alone, by the app's Prettier, is left out. */
   formatCheck: boolean;
+  /**
+   * A score each mutated file must reach, on the lines mutated. Null leaves `thresholds.break`
+   * alone. Needs Stryker's `json` reporter.
+   */
   perFileThreshold: number | null;
+  /** NODE_OPTIONS for Stryker's runs. */
   nodeOptions: string;
+  /** The command that installs the app. */
   install: string;
+  /** Space-separated Playwright browsers, installed and cached by playwright-install after `install`. */
   browsers: string;
+  /**
+   * The incremental results' cache. Keys are `<prefix>-pr-<n>-…` and `<prefix>-main-…`. With
+   * `restoreMain`, a PR's first run starts from main's baseline. A change to a `restartOn` file
+   * (one Stryker can't see) starts the PR over.
+   */
   cache: { prefix: string; restoreMain: boolean; restartOn: string[] };
+  /** How long a push to main's incremental run may take before it stops as a pass. */
   push: { timeoutMinutes: number };
+  /**
+   * Monthly sweep shards and each job's limit. `ignoreStatic` overrides Stryker's for shards alone
+   * (null keeps it): PRs can skip static mutants (each reruns the suite). False makes the sweep
+   * score them apart (sweep.ts).
+   */
   sweep: { shards: number; timeoutMinutes: number; ignoreStatic: boolean | null };
 };
 
@@ -164,8 +138,8 @@ export type StrykerConfig = {
 };
 
 /**
- * A Stryker config's text, checked for what the scripts read: a `mutate`
- * list of globs, and the thresholds and reporters when present.
+ * A Stryker config's text, checked for what the scripts read: a `mutate` list of globs, plus any
+ * thresholds and reporters.
  */
 export function parseStrykerConfig(text: string | null, name = 'stryker.config.json'): StrykerConfig {
   if (text === null) throw new Error(`${name} not found`);

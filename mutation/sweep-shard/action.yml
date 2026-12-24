@@ -55,8 +55,8 @@ runs:
       env:
         MUTATE_SCOPE: ${{ inputs.mutate }}
         NODE_OPTIONS: ${{ steps.settings.outputs.node-options }}
-      # Its output is kept as well (bash's pipefail keeps Stryker's exit),
-      # for the sweep's report (sweep-report.ts) to quote a failing test.
+      # Its output is kept too (pipefail keeps Stryker's exit), so
+      # sweep-report.ts can quote a failing test.
       run: |
         mkdir -p reports/sweep-log
         printf '%s' "$MUTATE_SCOPE" > reports/sweep-log/files.txt

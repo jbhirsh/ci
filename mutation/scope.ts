@@ -1,50 +1,9 @@
-// Picks what a PR's Stryker run mutates: its `--mutate` entries.
+// Picks a PR's Stryker `--mutate` entries: changed files (since merge base) the `mutate` globs
+// select. Reading those globs keeps the PR scope from drifting from the sweep's.
 //
-// The files are those the PR changed (against the merge base with the base
-// branch) that the Stryker config's `mutate` globs select, applied the way
-// Stryker applies them: in order, a `!` pattern taking back what an earlier
-// one selected, dotfiles never matched. Reading the config's globs keeps one
-// list of what is mutated, so the PR scope can't drift from the sweep's.
+//     node scope.ts <base ref>
 //
-// Of a file that was there at the merge base, only the lines the PR adds or
-// changes are mutated: one `file:first-last` entry per block, from
-// `git diff -U0`, which --mutate accepts. The rest of the file is code the PR
-// didn't write, and a PR touching many files would otherwise mutate every
-// line of each (in BoardGames, 77 components came to 5,176 mutants and
-// outran a three-hour job at 52%, saving nothing). A file new to the branch
-// is mutated whole, and one whose change only deletes lines has nothing left
-// to mutate.
-//
-// A changed test file stands for the source it covers (`x.test.ts`,
-// `x.cache.test.ts` or `__tests__/x.test.ts` beside `x.ts`/`x.tsx`/`x.mjs`,
-// whatever the test's own extension, so a module and its test may be
-// renamed from `.mjs` to `.ts` apart), mutated whole, since a weakened test
-// can let any of its mutants survive (setting `testSubjects`). An infix is
-// stripped only when no source has the full name, so `x.helpers.test.ts`
-// covers `x.helpers.ts` alone. A subject still counts only where the
-// `mutate` globs take it.
-//
-// A file whose change is formatting alone is left out (setting
-// `formatCheck`): when the app's Prettier, with the app's config, turns its
-// merge-base version into exactly the PR's, nothing a mutant could change
-// has changed, and a reformat would otherwise re-test every mutant. A test
-// that was only reformatted stands for nothing. A new file, one Prettier
-// ignores or can't parse, and every file when Prettier isn't installed yet,
-// stay in: so a run before the install can only over-count, and an empty
-// scope then is empty after it too, which lets the action skip the install.
-//
-// A file whose change is comments alone is left out too, with no setting
-// (../comment-only/code.ts), so rewriting comments re-tests nothing.
-//
-// With nothing to mutate, a PR that touches what Stryker's own setup rests on
-// (the `wiring` setting; deletions count) runs the `smoke` scope, so a broken
-// setup still shows; any other skips Stryker altogether, and the required
-// check still reports, as only Stryker's steps are skipped. A smoke run on
-// every PR cost an install and a dry run on PRs that change only pictures or
-// docs, and held up bots' PRs.
-//
-// Usage: node scope.ts <base ref>   (run in the app's checkout, or APP_ROOT)
-// Prints the entries, and writes the step outputs `run` (true/false),
+// Run in the app's checkout, or APP_ROOT. Prints the entries, and writes the step outputs `run` (true/false),
 // `mutate` (the entries comma-joined) and `reason` (changed, smoke or none).
 
 import { execFileSync } from 'node:child_process';
@@ -64,6 +23,7 @@ import { isMain } from '../lib/entry.ts';
  * Whether the ordered `mutate` globs select `file` (a repo-relative path).
  */
 export function inMutateScope(file: string, patterns: string[]) {
+  // Applied as Stryker does: in order, `!` removing earlier selections, dotfiles never matched.
   let selected = false;
   for (const pattern of patterns) {
     const negated = pattern.startsWith('!');
@@ -88,6 +48,9 @@ const SUBJECT_EXTENSIONS = ['.ts', '.tsx', '.mjs'];
  * The source files a changed file stands for: itself, or a test's subject.
  */
 export function subjects(file: string, exists: (file: string) => boolean) {
+  // `x.test.ts`, `x.cache.test.ts` and `__tests__/x.test.ts` cover `x.ts`/`x.tsx`/`x.mjs`. The
+  // test's own extension doesn't matter, so module and test may be renamed from `.mjs` apart. An
+  // infix is stripped only when no source has the full name.
   if (!TEST_FILE.test(file)) return [file];
   const base = file.replace(TEST_FILE, '').replace(/(^|\/)__tests__\//, '$1');
   const sources = (b: string) =>
@@ -97,8 +60,8 @@ export function subjects(file: string, exists: (file: string) => boolean) {
 }
 
 /**
- * The line ranges a diff with no context lines (`git diff -U0`) adds to its
- * new side, as `[first, last]` pairs; a hunk that only deletes adds none.
+ * The line ranges a diff with no context lines (`git diff -U0`) adds to its new side, as
+ * `[first, last]` pairs. A hunk that only deletes adds none.
  */
 export function addedRanges(diff: string): LineRange[] {
   const ranges: LineRange[] = [];
@@ -110,18 +73,16 @@ export function addedRanges(diff: string): LineRange[] {
 }
 
 /**
- * `file` as --mutate entries: whole when `ranges` is null, else one
- * `file:first-last` per range, so none when it only lost lines.
+ * `file` as --mutate entries: whole when `ranges` is null, else one `file:first-last` per range.
+ * A file that only lost lines has none.
  */
 export function mutateEntries(file: string, ranges: LineRange[] | null) {
   return ranges === null ? [file] : ranges.map(([first, last]) => `${file}:${first}-${last}`);
 }
 
 /**
- * How the scope reads the repository: a file at the merge base (null when it isn't there) and as
- * the PR has it, the base version as Prettier writes it (null when Prettier ignores or can't read
- * it), whether a file exists, and the lines a file adds or changes (null for a file new to the
- * branch).
+ * How the scope reads the repository. `before` is a file at the merge base, or null. `format` is
+ * Prettier's output, null when it ignores or can't read it. `ranges` is null for a new file.
  */
 export type ScopeIo = {
   before: (file: string) => string | null;
@@ -157,12 +118,16 @@ export async function scopeEntries(
   { mutate, testSubjects, formatCheck }: { mutate: string[]; testSubjects: boolean; formatCheck: boolean },
   io: ScopeIo,
 ) {
+  // A changed test mutates its subject whole: weakened tests can spare any mutant (`testSubjects`).
+  // Else only changed lines. BoardGames' 77 whole components (5,176 mutants) hit a three-hour limit
+  // at 52%, saving nothing.
   const lines: Map<string, LineRange[] | null> = new Map();
   for (const file of changed) {
     const isTest = testSubjects && TEST_FILE.test(file);
     const inScope = (isTest ? subjects(file, io.exists) : [file]).filter((f) => inMutateScope(f, mutate));
-    // Only a file that would count is read and formatted: a PR's pictures
-    // and docs cost nothing.
+    // Format-only (`formatCheck`) and comment-only changes are left out. New, ignored or unparsable
+    // files stay, as does all before Prettier installs. So early runs over-count, and empty scopes
+    // skip installing. Only candidates are formatted.
     if (inScope.length === 0 || io.sameCode?.(file) || (formatCheck && (await formatOnly(file, io)))) continue;
     for (const subject of inScope) {
       if (lines.get(subject) === null) continue;
@@ -175,9 +140,8 @@ export async function scopeEntries(
 export type PrScope = { entries: string[]; reason: 'changed' | 'smoke' | 'none' };
 
 /**
- * The PR run's entries: its changed lines, else the smoke scope when
- * `touched` (every file the PR changes, deletions included) changes the
- * setup, else none.
+ * The PR run's entries: its changed lines, else the smoke scope when `touched` changes the setup,
+ * else none. `touched` is every file the PR changes, deletions included.
  */
 export async function prScope({
   changed,
@@ -192,6 +156,8 @@ export async function prScope({
   settings: Settings;
   io: ScopeIo;
 }): Promise<PrScope> {
+  // The smoke run shows a broken Stryker setup. Otherwise Stryker's steps are skipped and the
+  // required check still reports. A smoke run on every PR held up bots' PRs.
   const entries = await scopeEntries(changed, { ...settings, mutate }, io);
   if (entries.length > 0) return { entries, reason: 'changed' };
   if (settings.smoke.length > 0 && wiringChanged(touched, wiringGlobs(settings))) {
@@ -213,8 +179,8 @@ export type Prettier = {
  * The app's Prettier, or null when it isn't installed (or isn't Prettier).
  */
 export async function loadPrettier(root: string): Promise<Prettier | null> {
-  // Only the app's own: Node would also find one through NODE_PATH or a
-  // global folder, which isn't the version the app formats with.
+  // Only the app's own: NODE_PATH or a global folder could give
+  // Node a version the app doesn't format with.
   if (!existsSync(path.join(root, 'node_modules', 'prettier', 'package.json'))) return null;
   let mod: unknown;
   try {
@@ -232,10 +198,9 @@ export async function loadPrettier(root: string): Promise<Prettier | null> {
 }
 
 /**
- * Prettier's output for `text` as the file at `file` under `root`, with the
- * app's config and ignore file, or null when it ignores the file or has no
- * parser for it. Throws when the text won't parse (formatOnly counts that as
- * a real change).
+ * Prettier's output for `text` as the file at `file` under `root`, with the app's config. Null when
+ * it ignores the file or has no parser. Throws when the text won't parse (formatOnly counts that as
+ * changed).
  */
 export function prettierFormat(prettier: Prettier | null, root: string): ScopeIo['format'] {
   return async (text, file) => {
@@ -265,8 +230,8 @@ export function gitIn(root: string) {
 }
 
 /**
- * The PR's files and readers over git: what changed between the merge base
- * of `baseRef` and HEAD, and both sides' versions.
+ * The PR's files and readers over git: what changed between the merge base of `baseRef` and HEAD,
+ * with both versions.
  */
 export function gitScope(root: string, baseRef: string, prettier: Prettier | null) {
   const git = gitIn(root);
@@ -303,8 +268,8 @@ export function gitScope(root: string, baseRef: string, prettier: Prettier | nul
       return addedRanges(git('diff', '-U0', '--no-ext-diff', '--no-color', base, 'HEAD', '--', file));
     },
   };
-  // --diff-filter=d: a removed file must not be passed to --mutate; but
-  // removing a setup file (a patch) is still a change to the setup.
+  // --diff-filter=d: --mutate must not get a removed file. But removing
+  // a setup file (a patch) still changes the setup.
   return { changed: names('--diff-filter=d'), touched: names(), io };
 }
 
