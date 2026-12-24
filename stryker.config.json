@@ -21,6 +21,7 @@
     "!lib/test-pixels.ts",
     "!lib/test-script.ts",
     "!lib/test-tmpdir.ts",
+    "!lib/test-webkit.ts",
     "!mutation/test-repo.ts",
     "!probe/web/test-browser.ts",
     "!review/fakeFetch.ts",

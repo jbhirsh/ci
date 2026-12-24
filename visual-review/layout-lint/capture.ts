@@ -12,6 +12,8 @@ import { readPng } from './png.ts';
 import { INVENTORY, inventoryKey, taken } from './inventory.ts';
 import type { Entry } from './inventory.ts';
 import type { AxeHit, Box, Item, MotionHit, Screen } from './types.ts';
+import { launchKillable } from '../../lib/webkit.ts';
+import type { BrowserKind } from '../../lib/webkit.ts';
 
 /** Device pixels for each CSS pixel: ink is read at 4x so a half pixel is two whole ones. */
 export const SCALE = 4;
@@ -197,14 +199,14 @@ export const CALM =
  * its screenshots. Outside an app (the CLI), this repo's.
  */
 export async function launch(): Promise<Browser> {
-  type Kind = { launch: () => Promise<Browser> };
+  type Kind = BrowserKind<Browser>;
   const mod = (await importFromApp('playwright').catch(() => import('playwright'))) as {
     webkit?: Kind;
     default?: { webkit: Kind };
   };
   const kind = mod.webkit ?? mod.default?.webkit;
   if (!kind) throw new Error("playwright has no webkit: install the app's dependencies");
-  return kind.launch();
+  return launchKillable(kind);
 }
 
 /** Runs the steps that reach a state. */
