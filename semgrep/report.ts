@@ -1,12 +1,6 @@
-// The weekly Semgrep scan's findings as a report for Claude autofix's
-// scheduled mode (ci#290): scan.ts has Semgrep write its JSON beside its
-// usual output, and this turns that into `semgrep-report.md` (each finding's
-// rule, file, line and message) and the count the caller's autofix job
-// waits on. Semgrep's own errors (a file it couldn't parse) are listed too:
-// they're why a scan can fail with no finding, and no fix for code.
-//
-// The JSON is Semgrep's: only the parts typed here are read, each checked,
-// since it's a tool's output read from disk.
+// The weekly Semgrep findings as `semgrep-report.md` and a count, for scheduled autofix (ci#290).
+// Semgrep's own errors are listed: they can fail a scan with no finding. Its JSON is tool output, so
+// only typed, checked parts are read.
 
 /** The most findings the report lists; the count says how many there were. */
 export const MAX_FINDINGS = 50;

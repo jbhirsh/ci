@@ -1,27 +1,6 @@
-// Static analysis (Semgrep SAST), the required check `Semgrep` of each app's Code Security
-// workflow (ci#230), as a blocking PR gate and a weekly drift
-// sensor: semgrep/action.yml installs the free CLI and runs this from the
-// app's checkout. `--config auto` pulls the public registry's rulesets
-// anonymously (no SEMGREP_APP_TOKEN, no platform account), and `--error`
-// exits non-zero on any finding, so a new SAST issue can't merge without
-// being fixed or precisely allowlisted. The registry's rules evolve, so the
-// weekly run surfaces new rules matching merged code.
-//
-// Settings, `semgrep` in the app's .github/ci.json:
-//   paths  what to scan, relative to the checkout (default: the whole
-//          tree). An app scanning only its own source lists it here, e.g.
-//          ["src", "__tests__", "modules", "index.ts"].
-//
-// EXCLUDED_RULES below are the apps' shared allowlist: each is a finding
-// that conflicts with a convention all three apps chose, never a code
-// vulnerability. Removing one is how to re-enable it; there is no inline
-// `// nosemgrep` (`--disable-nosem` ignores one) and no `.semgrepignore`.
-//
-// Semgrep also writes its findings as JSON (`--json-output`), which
-// report.ts turns into `semgrep-report.md` in REPORT_DIR (default
-// `reports`) and the step output `findings`, their count; the output
-// `allowed` is what a fix may change, the paths scanned. The weekly scan's
-// autofix job reads all three (ci#290).
+// Semgrep SAST, each app's required `Semgrep` check (ci#230) and weekly scan. `--config auto` pulls
+// rulesets anonymously; `--error` fails on any finding. Setting `semgrep.paths` limits what is
+// scanned. It writes JSON that report.ts turns into the report and outputs (ci#290).
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -31,13 +10,14 @@ import { appConfig, appRoot } from '../lib/app.ts';
 import { isMain } from '../lib/entry.ts';
 import { parseOutput, renderReport } from './report.ts';
 
+// The apps' shared allowlist: conflicts with shared conventions, never vulnerabilities. Remove one
+// to re-enable it. There is no `// nosemgrep` (`--disable-nosem`) and no `.semgrepignore`.
 export const EXCLUDED_RULES = [
   // The apps track floating major action tags (@v7) for patch and minor
   // updates, a trade-off they accepted over SHA pinning.
   'yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag',
-  // Supply-chain policy suggestions (delay newly published versions), not
-  // defects: adopting them changes how dependencies update, a deliberate
-  // dependency-policy decision rather than this gate's.
+  // Supply-chain policy (delaying new versions), not defects: a
+  // deliberate dependency decision, not this gate's.
   'package_managers.dependabot.dependabot-missing-cooldown.dependabot-missing-cooldown',
   'package_managers.npm.npm-missing-minimum-release-age.npm-missing-minimum-release-age',
 ];
