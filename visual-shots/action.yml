@@ -35,10 +35,8 @@ runs:
     - uses: actions/setup-node@v7
       with:
         node-version: 24
-        # Nothing here installs packages, so there's no cache to restore; and
-        # an app's `packageManager` field would otherwise turn setup-node's
-        # automatic caching on, writing one from a run that holds code no one
-        # reviewed (a PR's, or a mockup's patch).
+        # Nothing installs packages, so there's no cache to restore. An app's `packageManager` would
+        # otherwise enable setup-node caching, saving one from a run with unreviewed code.
         package-manager-cache: false
 
     - name: Collect the shots
@@ -54,8 +52,8 @@ runs:
         name: visual-shots
         path: ${{ runner.temp }}/visual-shots
         if-no-files-found: error
-        # Main's reference: a push run's, or a run by hand's on the default
-        # branch that is no mockup (visual-review takes either as main's).
+        # Main's reference: a push run's, or a non-mockup hand run on the default branch (both count
+        # as main's).
         retention-days: >-
           ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch'
           && inputs.mockup-issue == ''
