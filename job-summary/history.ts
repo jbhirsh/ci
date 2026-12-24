@@ -186,11 +186,11 @@ export async function pastRuns(
 }
 
 /**
- * The job, by name, in an earlier run's latest attempt.
+ * The job, by name, in an earlier run's latest attempt, unless it was skipped.
  */
 export async function pastJob(repo: string, run: Run, name: string, gh: Gh): Promise<Job | null> {
   const data = await api<{ jobs?: Job[] }>(gh, [`repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`]);
-  return data?.jobs?.find((j) => j.name === name && j.completed_at) ?? null;
+  return data?.jobs?.find((j) => j.name === name && j.completed_at && j.conclusion !== 'skipped') ?? null;
 }
 
 /**

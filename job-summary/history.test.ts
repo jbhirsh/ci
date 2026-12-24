@@ -147,6 +147,7 @@ describe('pastJob', () => {
       'repos/o/r/actions/runs/9/jobs?per_page=100': {
         jobs: [
           { name: 'E2E', completed_at: null },
+          { name: 'E2E', completed_at: '2026-10-29T09:00:00Z', conclusion: 'skipped' },
           { name: 'E2E', completed_at: '2026-10-29T10:00:00Z' },
         ],
       },

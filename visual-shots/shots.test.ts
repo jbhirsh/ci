@@ -59,6 +59,14 @@ describe('parseManifest', () => {
     expect(parseManifest({ ...m, event: 'workflow_dispatch', mockupIssue: 7 }).mockupIssue).toBe(7);
   });
 
+  it('keeps a whole tree id, and drops anything else in its place', () => {
+    const m = { version: 1, sha: SHA, base: SHA, event: 'push', mockupIssue: null };
+    expect(parseManifest({ ...m, tree: SHA }).tree).toBe(SHA);
+    for (const tree of ['x', `x${SHA}`, `${SHA}0`, 7, [SHA]]) {
+      expect(parseManifest({ ...m, tree })).toEqual(m);
+    }
+  });
+
   it('refuses anything else', () => {
     const m = { version: 1, sha: SHA, base: SHA, event: 'push', mockupIssue: null };
     for (const bad of [
@@ -72,6 +80,7 @@ describe('parseManifest', () => {
       { ...m, event: 'schedule' },
       { ...m, mockupIssue: 0 },
       { ...m, mockupIssue: '7' },
+      { version: 1, sha: SHA, base: SHA, event: 7, mockupIssue: null },
     ]) {
       expect(() => parseManifest(bad)).toThrow(/isn't one visual-shots wrote/);
     }
@@ -154,6 +163,8 @@ describe('main', () => {
     expect(readFileSync(path.join(out, 'shots/a-snapshots/x.png'), 'utf8')).toBe('x');
     const m = parseManifest(JSON.parse(readFileSync(path.join(out, MANIFEST), 'utf8')));
     expect(m).toMatchObject({ sha: head, base: moved, event: 'pull_request' });
+    // The id itself, with no line end, or it would be dropped as malformed.
+    expect(m.tree).toMatch(/^[0-9a-f]{40}$/);
     // A run the PR's job started by hand on the same merge commit records the same.
     const started = mkdtempSync(path.join(tmpdir(), 'out-'));
     main(['collect', started], { GITHUB_EVENT_NAME: 'workflow_dispatch', VISUAL_SHOTS_PR: '7' }, root);
