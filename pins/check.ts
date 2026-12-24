@@ -2,49 +2,9 @@
 //
 //   node pins/check.ts        from the app's checkout (or APP_ROOT)
 //
-// A pin holds something below its major: it keeps fixes out quietly, and
-// often for a reason nobody remembers or that stopped being true. The
-// lockfile already fixes what gets installed, and CI fails a bump that
-// breaks the build; so a pin is only worth keeping when a bump would break
-// something and CI can't see it, or when it blocks every other bump (each
-// app groups all of Dependabot's into one PR). Either way, the reason is
-// written beside the pin, where whoever bumps it reads it.
-//
-// What counts as a pin, and where its reason goes:
-//   - package.json: a dependency whose range stops short of the next major
-//     (an exact version, a tilde, a partial version naming the minor, an
-//     upper bound). Its reason goes in a top-level `"//pins"` note: a string
-//     or a list of strings, each naming the package, then why. A caret is
-//     never a pin, including on a 0.x package. Packages Expo's SDK chooses
-//     (node_modules/expo/bundledNativeModules.json, so run this after the
-//     install, less the app's `expo.install.exclude`) and `expo` itself need
-//     none: the SDK is the reason, and they move together in an SDK upgrade.
-//   - package.json `overrides`: every entry, its reason in `"//overrides"`
-//     (or `"//pins"`), naming the overridden package.
-//   - .github/dependabot.yml: every `ignore` entry, its reason in a comment
-//     above it, inside the `ignore` list or just above `ignore:`. One
-//     comment explains the entries below it, up to the next comment, so a
-//     group that moves together (an SDK's packages) shares one; a comment
-//     that gives no reason starts a group that has none.
-//   - workflows and action.yml files: an action used at a commit or a
-//     version below its major (`@<sha>`, `@v1.2`), a Docker image at a
-//     version tag or digest, and a `...version:` or input `default:` holding
-//     a version below the major (a `default:` only under an input named for a
-//     version). Its reason goes in a comment on its line,
-//     just above it, or just above its step.
-//   - .nvmrc and .node-version: a version below the major, which has no
-//     place for a reason.
-// A reason is a few words saying why: a comment that only labels the
-// version (`# v2.9.0`, as Dependabot writes beside a commit) isn't one.
-//
-// A path type-coverage is told to ignore is held the same way: its types
-// stop counting toward the 100%, quietly, for as long as the glob stays.
-// The globs come from package.json: `typeCoverage.ignoreFiles`, and each
-// `--ignore-files <glob>` given to type-coverage in a script. Each needs a
-// reason in a top-level `"//typeCoverage"` list, one string per glob,
-// `"<glob>: <reason>"`, naming the glob exactly as the config writes it. An
-// entry for a glob nothing ignores any more fails too, so a reason doesn't
-// outlive what it explained.
+// A pin quietly keeps fixes out. The lockfile fixes what installs, and CI fails a breaking bump. So
+// keep one only when CI can't see the break, or it blocks Dependabot's grouped bumps. A reason says
+// why: a version label (`# v2.9.0`) isn't one.
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -58,8 +18,8 @@ export type Finding = { file: string; line: number; message: string };
 const SKIP = new Set(['node_modules', '.git', 'dist', 'build', 'coverage', 'ios', 'android']);
 
 /**
- * The version range in a dependency's spec, after any `npm:name@` alias;
- * null for a spec that names no registry version (a file, link, git or URL).
+ * A dependency spec's version range, after any `npm:name@` alias. Null when it names no registry
+ * version (file, link, git or URL).
  */
 export function rangeOf(spec: string): string | null {
   const alias = /^npm:(?:@[^/@]+\/)?[^/@]+@(.*)$/.exec(spec);
@@ -79,7 +39,7 @@ function namesMinor(version: string) {
 }
 
 /**
- * Whether a range holds a package below its next major. A caret, a bare
+ * Whether a range holds a package below its next major. A caret (even on 0.x), a bare
  * major (`1`, `1.x`), `*`, a dist-tag or a lower bound alone doesn't.
  */
 export function isPinnedRange(range: string) {
@@ -156,6 +116,9 @@ function record(value: unknown): Record<string, unknown> {
  */
 export function packageFindings(text: string, exempt: Set<string> = new Set()): Finding[] {
   const pkg = record(JSON.parse(text));
+  // package.json reasons go in `"//pins"` notes (string or list), naming the package, then why;
+  // overrides use `"//overrides"` or `"//pins"`. Expo's SDK-chosen packages (less
+  // `expo.install.exclude`) and `expo` need none, so run after install.
   const pins = notes(pkg['//pins']);
   const findings: Finding[] = [];
   for (const field of ['dependencies', 'devDependencies', 'optionalDependencies']) {
@@ -192,10 +155,8 @@ export function packageFindings(text: string, exempt: Set<string> = new Set()): 
 export type Word = { text: string; op: boolean };
 
 /**
- * The words of a script as the shell splits them, quotes taken off:
- * `'…'` literal, `"…"` with `\` escaping `"`, `\`, `$` and a backquote, and a
- * bare `\` escaping the next character. `&&`, `||`, `|`, `;`, `&` and a
- * newline come back as operators. Nothing is expanded.
+ * A script's words as the shell splits them, quotes off (`'…'` literal, `\` escapes). `&&`, `||`,
+ * `|`, `;`, `&` and newlines come back as operators. Nothing is expanded.
  */
 function shellWords(script: string): Word[] {
   const words: Word[] = [];
@@ -286,6 +247,9 @@ export function ignoreFilesArgs(script: string): string[] {
  */
 export function typeCoverageFindings(text: string): Finding[] {
   const pkg = record(JSON.parse(text));
+  // An ignored path's types leave the 100%. Globs come from `typeCoverage.ignoreFiles` and
+  // `--ignore-files` in scripts. Each needs `"//typeCoverage"` `"<glob>: <reason>"`, named exactly.
+  // A stale entry fails.
   const ignored: Map<string, { line: number; where: string }> = new Map();
   const config = text.indexOf('"typeCoverage"');
   for (const glob of notes(record(pkg.typeCoverage).ignoreFiles)) {
@@ -347,6 +311,9 @@ function commentAbove(lines: string[], index: number) {
 export function dependabotFindings(text: string, file: string): Finding[] {
   const lines = text.split('\n');
   const findings: Finding[] = [];
+  // An `ignore` reason sits in the list or just above `ignore:`. One comment covers the entries
+  // below it up to the next, so a group moving together shares one. A comment with no reason starts
+  // one.
   lines.forEach((line, start) => {
     if (!/^\s*(?:-\s+)?ignore:\s*(#.*)?$/.test(line)) return;
     const indent = indentOf(line);
@@ -453,6 +420,8 @@ function parentKey(lines: string[], index: number) {
 export function yamlFindings(text: string, file: string): Finding[] {
   const lines = text.split('\n');
   const findings: Finding[] = [];
+  // Counted below major: actions (`@<sha>`, `@v1.2`), tag or digest Docker images, `...version:`
+  // and version `default:`. The reason goes on the line, above it, or above its step.
   lines.forEach((line, index) => {
     if (isComment(line)) return;
     const cut = /\s#\s?(.*)$/.exec(line);
@@ -503,6 +472,7 @@ export function findings(root: string): Finding[] {
     if (existsSync(path.join(root, rel))) found.push(...dependabotFindings(read(rel), rel));
   }
   for (const rel of yamlFiles(root)) found.push(...yamlFindings(read(rel), rel));
+  // .nvmrc and .node-version below the major count too: they have no place for a reason.
   for (const rel of ['.nvmrc', '.node-version']) {
     if (!existsSync(path.join(root, rel))) continue;
     const version = read(rel).trim();

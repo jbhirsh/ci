@@ -30,9 +30,8 @@ describe('the parsers, for any text', () => {
 });
 
 /**
- * A glob as a script would write it, single-quoted, double-quoted (its
- * `"`, `\\`, `$` and backquote escaped) or bare (every character that isn't
- * a glob's or a path's escaped).
+ * A glob as scripts write it. Single-quoted, double-quoted (`"`, `\\`, `$`, backquote escaped) or
+ * bare (others escaped).
  */
 function quote(glob: string, quoting: 'single' | 'double' | 'bare') {
   if (quoting === 'single') return `'${glob}'`;
@@ -44,10 +43,8 @@ function quote(glob: string, quoting: 'single' | 'double' | 'bare') {
 describe('ignoreFilesArgs, for any glob however it is quoted', () => {
   const glob = fc.string({ minLength: 1 });
   const arg = fc.tuple(glob, fc.constantFrom('single' as const, 'double', 'bare'), fc.boolean());
-  // A single-quoted glob can't hold a `'`. And after a separate
-  // `--ignore-files`, a word starting with `--` is an option, not its glob:
-  // the shell strips the quotes, and type-coverage's minimist then reads
-  // it as a flag, so ignoreFilesArgs rightly takes no glob there.
+  // A single-quoted glob can't hold a `'`. After a separate `--ignore-files`, a `--` word is an
+  // option: type-coverage's minimist reads it as a flag. So ignoreFilesArgs rightly takes none.
   const safe = ([text, quoting, equals]: [string, string, boolean]) =>
     !(quoting === 'single' && text.includes("'")) && (equals || !text.startsWith('--'));
 
