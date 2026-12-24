@@ -1,43 +1,12 @@
-// Lints this repo's composite actions and reusable workflows, and an app's
-// calls into them, for mistakes no other check here sees before a merge
-// reaches all three apps: actionlint reads workflow files but never an
-// action.yml, the unit tests run the scripts but not the YAML that wires
-// them, and nothing runs an action until it's on main.
+// Lints this repo's composite actions and reusable workflows, and an app's calls into them. A merge
+// here reaches all three apps, unchecked otherwise. actionlint skips action.yml, tests skip YAML,
+// and actions first run on main.
 //
-//   node lint/actions.ts              this repo's action.yml files and workflows
-//   node lint/actions.ts --app <dir>  also every call an app's workflows make
-//                                      into this repo (CI's "Against <app>")
+//     node lint/actions.ts              this repo's action.yml files and workflows
+//     node lint/actions.ts --app <dir>  also every call an app's workflows make
+//                                        into this repo (CI's "Against <app>")
 //
-// An action must be composite, every `run` step must say its `shell`, and no
-// step may take `timeout-minutes` (composite steps can't). Its descriptions
-// (its own and its inputs') may hold no `${{ }}`: the runner evaluates them
-// as it loads the action, and one it can't (`cancelled()`) fails every job
-// that uses it. Every
-// `${{ inputs.x }}` must name a declared input, every `steps.<id>` an earlier
-// step's id (an output's value, any step's), and `secrets` is out of reach
-// inside an action, so it must come in as an input. A `jbhirsh/ci/<path>`
-// reference must name an action or workflow here. A caller may pass only
-// inputs (and, to a workflow, secrets) the target declares, and must pass
-// every required one that has no default. Calls of the PR GIF workflows, an
-// app's and this repo's own alike, also meet lint/gif-callers.ts's rules.
-//
-// Every path into this repo a step names must be here, so a renamed or
-// moved script fails the PR that moves it rather than every app's job after
-// the merge (ci#155):
-//   - in an action.yml, each path built on the action's own folder
-//     (`$GITHUB_ACTION_PATH/…`, `${{ github.action_path }}/…`, or an env
-//     variable a step sets to one, as review's `CI_DIR`), `..` resolved;
-//   - in this repo's workflows, the script each `run:` hands to `node`, and
-//     each glob naming scripts (`ci/*/selftest.ts`, to at least one file),
-//     from the step's working directory, and each `uses: ./…`, wherever a
-//     checkout of this repo puts it (`path:`). A plain checkout is this
-//     repo's except in a reusable workflow, where it is the caller's; a path
-//     into another repo's checkout, built from a variable, after a `cd` or
-//     from an absolute working directory isn't checked, nor a word in a
-//     comment, a heredoc or a quoted message.
-// An app's own workflows aren't held to it: what they run is theirs.
-//
-// Exits 1 listing each problem.
+// PR GIF callers also meet lint/gif-callers.ts's rules. Exits 1 on problems.
 
 import { existsSync, globSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -49,8 +18,8 @@ import { isMain } from '../lib/entry.ts';
 export type Doc = Record<string, unknown>;
 export type Target = { inputs: Map<string, boolean>; secrets: Map<string, boolean> | null };
 /**
- * This repo's files, as the path checks see them: whether a path (relative to the repo's root,
- * `/`-separated) is there, and what a glob matches.
+ * This repo's files, as the path checks see them. `exists` takes a `/`-separated path from the
+ * repo's root. `glob` lists what a pattern matches.
  */
 export type Tree = { exists: (file: string) => boolean; glob: (pattern: string) => string[] };
 
@@ -94,8 +63,8 @@ const GLOB = /[*?[{]/;
 const SCRIPT = /\.(?:[cm]?[jt]s|\{[\w,]+\})$/;
 
 /**
- * A glob of this repo's scripts: `.mjs`, `.cjs` or TypeScript, not `.js`,
- * which a glob names as a build's output (an app's `dist/assets/*.js`).
+ * A glob of this repo's scripts: `.mjs`, `.cjs` or TypeScript. Not `.js`: such a glob names a
+ * build's output (an app's `dist/assets/*.js`).
  */
 const SCRIPT_GLOB = /\.(?:[cm]js|[cm]?ts|\{[\w,]+\})$/;
 
@@ -108,11 +77,8 @@ const PATH_TAIL = String.raw`((?:/(?:[^\s"'\`;|&()<>$\{\}]|\{[\w.,/*-]*\})*)?)`;
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
- * The paths a value builds on an action's own folder, each with the text
- * that names it and its path from the folder (`''` for the folder itself):
- * `$GITHUB_ACTION_PATH/x`, `${GITHUB_ACTION_PATH}/x`,
- * `${{ github.action_path }}/x`, and `$VAR/x` for each variable `vars` sets
- * to a path from the folder.
+ * The paths a value builds on an action's folder: text and folder-relative path (`''` for itself).
+ * `vars` adds `$VAR/x` to the `GITHUB_ACTION_PATH` forms.
  *
  * @param text
  * @param vars a variable's name, and its path from the folder
@@ -152,8 +118,8 @@ const VALUE_FLAGS = new Set([
 const MODULE_FLAGS = new Set(['-r', '--require', '--import', '--loader', '--experimental-loader']);
 
 /**
- * A run line as the shell reads its words: comments, heredoc bodies and
- * quoted text holding a space (an echo's message) left out.
+ * A run line as the shell reads its words. Comments, heredoc bodies and quoted text holding a space
+ * (an echo's message) are left out.
  */
 function shellText(run: string) {
   let text = '';
@@ -175,19 +141,15 @@ function shellText(run: string) {
 const NO_SCRIPT = new Set(['-e', '--eval', '-p', '--print', '-v', '--version', '-h', '--help']);
 
 /**
- * The scripts a shell `run:` line names, as written: each word `node` runs
- * (after its options) that looks like a path (it has a `/` or a script's
- * extension), each module it loads with `-r`, `--import` or `--loader`,
- * and each glob of scripts (`ci/*\/selftest.ts`, not `*.js`). Comments,
- * heredoc bodies and quoted text holding a space are left out; a word keeps
- * any `$` it holds, for the caller to skip, and `${{ github.workspace }}`
- * is read as `$GITHUB_WORKSPACE`.
+ * The scripts a shell `run:` line names, as written: what `node` runs or loads, and globs of
+ * scripts. A word keeps any `$` it holds, for the caller to skip. `${{ github.workspace }}` reads
+ * as `$GITHUB_WORKSPACE`.
  */
 export function scriptsIn(run: string): string[] {
   const words = shellText(
     run
-      // An expression is one word: the workspace's as the shell names it,
-      // any other a variable, which leaves its path unchecked.
+      // An expression is one word: the workspace's as the shell names it.
+      // Any other becomes a variable, which leaves its path unchecked.
       .replace(/\$\{\{\s*github\.workspace\s*\}\}/g, '$GITHUB_WORKSPACE')
       .replace(/\$\{\{[\s\S]*?\}\}/g, '$EXPRESSION'),
   )
@@ -213,8 +175,7 @@ export function scriptsIn(run: string): string[] {
 }
 
 /**
- * What's wrong with a path into this repo, or null: one that leaves the
- * repo, a glob matching nothing, a file or folder that isn't there.
+ * What's wrong with a path into this repo, or null. It may leave the repo, or name nothing there.
  *
  * @param where
  * @param token the text that names it
@@ -240,6 +201,9 @@ function missing(where: string, token: string, file: string, tree: Tree) {
  */
 export function lintAction(file: string, doc: unknown, exists: (target: string) => boolean, tree: Tree): string[] {
   if (!isObject(doc)) return [`${file}: not a YAML mapping`];
+  // An action must be composite, and each `run` step must say its `shell`. Composite steps can't
+  // take `timeout-minutes`. No `${{ }}` in descriptions: the runner evaluates them at load. One it
+  // can't evaluate (`cancelled()`) fails every job using the action.
   const action = doc as Doc;
   const errors = [];
   for (const key of ['name', 'description']) {
@@ -297,9 +261,8 @@ export function lintAction(file: string, doc: unknown, exists: (target: string) 
 }
 
 /**
- * Problems in the paths one action step builds on its action's folder: in
- * its `run`, its `with` and its `env` (a variable set to one, as review's
- * `CI_DIR`, then counting where `run` uses it).
+ * Problems in one step's paths on its action's folder. Reads `run`, `with` and `env`. A variable
+ * `env` sets to such a path (as review's `CI_DIR`) counts in `run`.
  *
  * @param where
  * @param dir the action's folder, from this repo's root
@@ -326,8 +289,8 @@ function lintActionPaths(where: string, dir: string, step: Doc, tree: Tree) {
 }
 
 /**
- * What a caller may pass an action or reusable workflow: each input, or
- * secret, and whether it's required with no default.
+ * What a caller may pass an action or reusable workflow. Each input or secret says whether it's
+ * required with no default.
  */
 export function targetOf(doc: unknown): Target | null {
   if (!isObject(doc)) return null;
@@ -370,15 +333,13 @@ export function lintCall(where: string, target: Target, given: unknown, secrets?
 }
 
 /**
- * Problems in one workflow: references into this repo that name nothing, and
- * calls that don't fit their target.
+ * Problems in one workflow: dangling references into this repo, and calls that don't fit.
  *
  * @param file
  * @param doc
  * @param resolve
- * @param appNames the names of the workflows beside it (an app's, or this
- *   repo's own), to check what a PR GIF attach caller waits for; null
- *   leaves its PR GIF callers unchecked
+ * @param appNames the names of the workflows beside it, for the PR GIF attach
+ *   caller's check. Null leaves PR GIF callers unchecked.
  */
 export function lintWorkflow(
   file: string,
@@ -417,10 +378,8 @@ const WORKSPACE = /^(?:\$GITHUB_WORKSPACE|\$\{GITHUB_WORKSPACE\})\//;
 const inWorkspace = (...parts: string[]) => path.posix.normalize(path.posix.join(...parts));
 
 /**
- * Problems in the paths one of this repo's workflows names in it: each
- * script a `run:` hands to node and each glob of scripts, from the step's
- * working directory, and each `uses: ./…`, a job's (a workflow of this repo)
- * or a step's (an action, wherever this repo's checkout put it).
+ * Problems in the paths one of this repo's workflows names in it. A moved script then fails the PR
+ * that moves it, not every app's job after the merge (ci#155).
  *
  * @param file the workflow's path from this repo's root
  * @param doc
@@ -572,11 +531,9 @@ export function main(root: string, app: string | null) {
     const dir = path.join(base, '.github', 'workflows');
     return existsSync(dir) ? files(dir, (name) => /\.ya?ml$/.test(name)) : [];
   };
-  // The names a workflow_run can wait for: GitHub names a workflow with no
-  // `name:` by its path. A reusable workflow (only `workflow_call`) never
-  // runs on its own, so its name wakes nothing: this repo's pr-gif.yml is
-  // named "PR GIFs", and counting it would pass an attach caller waiting for
-  // that name, whose recording workflow is gone (ci#176).
+  // The names a workflow_run can wait for (no `name:` means its path). A `workflow_call`-only
+  // workflow never wakes one. Counting pr-gif.yml ("PR GIFs") would pass a caller whose
+  // recording workflow is gone (ci#176).
   const named = (base: string) => {
     const docs = workflows(base).map((file) => [file, read(file)] as const);
     const runs = docs.filter(([, doc]) => {
@@ -586,8 +543,8 @@ export function main(root: string, app: string | null) {
     const names = new Set(runs.map(([file, doc]) => String(doc?.name ?? rel(base, file))));
     return { docs, names };
   };
-  // This repo's own callers of the PR GIF workflows are held to the apps'
-  // rules too (ci#176), with this repo's workflow names.
+  // This repo's own PR GIF callers meet the apps' rules too (ci#176),
+  // with this repo's workflow names. App workflows skip the script path checks.
   const own = named(root);
   for (const [file, doc] of own.docs) {
     errors.push(...lintWorkflow(rel(root, file), doc, resolve, own.names), ...lintScripts(rel(root, file), doc, tree));

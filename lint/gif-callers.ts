@@ -1,40 +1,10 @@
-// Rules for an app's callers of jbhirsh/ci's PR GIF workflows (ci#92), run by
-// lint/actions.ts on every workflow of an app ("Against <app>"), and of this
-// repo itself (ci#176), whose job uses `pr-gif.yml` or `pr-gif-attach.yml`,
-// found by what it `uses`, never by its file name. A local call
-// (`./.github/workflows/pr-gif.yml`, a form this repo uses for its other
-// reusable workflows) is refused outright: every caller names
-// `jbhirsh/ci/...@main`, so none can slip past these rules. gif/callers/ holds
-// the shape every app's copy takes (the sync keeps the copies in step,
-// sync/manifest.json, with sift's and fog's differences as variants); these
-// are the lines in it that matter, checked here as defence in depth, because a
-// wrong copy puts BOT_PR_TOKEN, the one token that may attach files, in a run
-// that holds a PR's code, or wakes nothing:
+// Rules for callers of jbhirsh/ci's PR GIF workflows (ci#92), app and own (ci#176). lint/actions.ts
+// runs them. A wrong copy puts BOT_PR_TOKEN, which alone attaches files, in a run
+// holding PR code, or wakes nothing. So they are checked as defence in depth. gif/callers/ holds the
+// shape, synced per sync/manifest.json.
 //
-//   any caller   no `secrets: inherit`; no `pull_request_target` trigger
-//   pr-gif.yml   its job asks for nothing past `contents: read`, but
-//                `actions: write` and `pull-requests: read` where the workflow
-//                runs only by hand
-//                (`workflow_dispatch` and nothing else: sift, whose CI is the
-//                recording); its `bot-token` is empty on every event but
-//                workflow_dispatch, that is `github.event_name ==
-//                'workflow_dispatch' && secrets.BOT_PR_TOKEN || ''`, unless
-//                the workflow runs only by hand
-//   recorder     a job that runs `jbhirsh/ci/gif/record` (a PR's recording, its steps in the
-//                app's own workflow) names no secret anywhere, asks for nothing past
-//                `contents: read`, and its workflow has no `pull_request_target` trigger: it
-//                runs the PR's code (ci#230)
-//   attach       woken by `workflow_run` and nothing else (a branch's copy
-//                of the file would run with the token) of a workflow of the
-//                app (every name in `workflows:` is one: a workflow with no
-//                `name:` is named by its path); its job grants `contents`
-//                and `pull-requests` read, `actions` read or write and
-//                `statuses: write`, and nothing more, else every run fails at
-//                startup or holds more than it uses; `bot-token` is
-//                `${{ secrets.BOT_PR_TOKEN }}`, the only token that may attach
-//
-// Pure functions over the parsed workflow, so a test can mutate the canonical
-// copies and see each rule fail.
+// Pure functions over the parsed workflow, so a test can mutate the canonical copies and see each
+// rule fail.
 
 export type Doc = Record<string, unknown>;
 
@@ -142,8 +112,8 @@ const runsRecorder = (job: Doc) =>
   Array.isArray(job.steps) && job.steps.some((step) => /^jbhirsh\/ci\/gif\/record@/i.test(String((step as Doc)?.uses)));
 
 /**
- * Problems in a job that records a PR's GIFs in its own steps: it runs the PR's code, so it
- * may hold no secret and nothing past `contents: read`.
+ * Problems in a job that records a PR's GIFs in its own steps. It runs the PR's code (ci#230), so
+ * it may hold no secret and nothing past `contents: read`.
  *
  * @param where
  * @param job
@@ -186,6 +156,8 @@ export function lintGifCallers(file: string, doc: Doc, appNames: Set<string> | n
     // The reusable workflows run it too, with what their caller grants.
     if (runsRecorder(job) && !triggers(doc).has('workflow_call'))
       errors.push(...lintRecorder(`${file}: job ${id}`, job, doc));
+    // Callers are found by what they `uses`, never by file name. A local call is refused, as every
+    // caller names `jbhirsh/ci/...@main` and none may slip past these rules.
     const local = /^\.\/\.github\/workflows\/(pr-gif|pr-gif-attach)\.yml$/i.exec(String(job.uses));
     if (local) {
       errors.push(
