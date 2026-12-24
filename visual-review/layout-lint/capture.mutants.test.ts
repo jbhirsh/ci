@@ -5,7 +5,7 @@ const app = vi.hoisted(() => ({ mod: undefined as unknown }));
 vi.mock('../../lib/app.ts', () => ({ importFromApp: async () => app.mod }));
 
 import { capture, cropScreen, launch, runSteps, SCALE, withInk } from './capture.ts';
-import type { Browser, Page } from './capture.ts';
+import type { Page } from './capture.ts';
 import type { Box, Item, Screen } from './types.ts';
 
 const box = (x: number, y: number, w: number, h: number): Box => ({ x, y, w, h });
@@ -18,21 +18,26 @@ const text = (id: string, b: Box, extra: Partial<Item> = {}): Item => ({
 });
 
 describe('launch', () => {
-  const kind = (name: string) => ({ launch: async () => name as unknown as Browser });
+  // a kind whose browser, once launched and connected to, is its name
+  const kind = (name: string) => ({
+    launchServer: async () => ({ wsEndpoint: () => name, kill: async () => {} }),
+    connect: async (endpoint: string) => ({ name: endpoint, close: async () => {} }),
+  });
+  const launched = async () => ((await launch()) as unknown as { name: string }).name;
   beforeEach(() => {
     app.mod = undefined;
   });
   it('launches the named webkit of the module', async () => {
     app.mod = { webkit: kind('named') };
-    expect(await launch()).toBe('named');
+    expect(await launched()).toBe('named');
   });
   it('launches the default export’s webkit when the module has none of its own', async () => {
     app.mod = { default: { webkit: kind('default') } };
-    expect(await launch()).toBe('default');
+    expect(await launched()).toBe('default');
   });
   it('prefers the module’s own webkit to the default’s', async () => {
     app.mod = { webkit: kind('named'), default: { webkit: kind('default') } };
-    expect(await launch()).toBe('named');
+    expect(await launched()).toBe('named');
   });
   it('says so when playwright has no webkit', async () => {
     app.mod = { default: {} };
@@ -196,12 +201,22 @@ describe('cropScreen in detail', () => {
       textBox: box(56, 1121, 5, 5),
       caps: { top: 1122, base: 1128 },
       tap: box(50, 1110, 44, 44),
+      beside: box(60, 1125, 5, 5),
     });
     const [o] = cropScreen({ width: 402, height: 2000, items: [it] }, c, 874).items;
     expect(o.box).toEqual(box(30, 20, 10, 10));
     expect(o.textBox).toEqual(box(31, 21, 5, 5));
     expect(o.caps).toEqual({ top: 22, base: 28 });
     expect(o.tap).toEqual(box(25, 10, 44, 44));
+    expect(o.beside).toEqual(box(35, 25, 5, 5));
+  });
+
+  it('moves what axe and the motion check found by the corner and the page scroll', () => {
+    const hit = { rule: 'r', box: box(55, 1120, 10, 10) } as never;
+    const c = { x: 20, y: 100, w: 300, h: 200, sx: 5, sy: 1000 };
+    const out = cropScreen({ width: 402, height: 2000, items: [], axe: [hit], motion: [hit] }, c, 874);
+    expect(out.axe).toEqual([{ rule: 'r', box: box(30, 20, 10, 10) }]);
+    expect(out.motion).toEqual([{ rule: 'r', box: box(30, 20, 10, 10) }]);
   });
 
   it('keeps an item that starts a pixel outside the left or top edge, and drops one further out', () => {
@@ -279,6 +294,17 @@ describe('withInk in detail', () => {
   it('reads ink that fills the whole box, with its background taken outside it', () => {
     const screen: Screen = { width: 60, height: 60, items: [drawn(box(10, 10, 20, 20))] };
     const out = withInk(screen, picture(60, 60, [[10, 10, 20, 20, 0]]));
+    expect(out.items[0]).toEqual({
+      id: 'i',
+      label: 'i',
+      kind: 'icon',
+      box: box(10, 10, 20, 20),
+      ink: box(10, 10, 20, 20),
+    });
+  });
+  it('gives faint words their own box as ink, without reading the picture', () => {
+    const faint = drawn(box(10, 10, 20, 20), { faint: true });
+    const out = withInk({ width: 60, height: 60, items: [faint] }, picture(60, 60, []));
     expect(out.items[0]).toEqual({
       id: 'i',
       label: 'i',
