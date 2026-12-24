@@ -1,5 +1,5 @@
-// gate.ts: what a page of each kind refuses for the same component that looks different from
-// screen to screen, the order states are read in, and the little questions a caller asks of a gate.
+// gate.ts: what each page kind refuses when one component differs across screens, state read order,
+// and small gate queries.
 
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';

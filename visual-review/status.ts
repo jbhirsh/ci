@@ -1,34 +1,5 @@
-// What the `Visual changes` commit status says (ci#64): the rule that lets a
-// PR whose screens changed merge when a person will see them, and stops one
-// that merges itself. Pure: the facts come in, a state and a description go
-// out. review.ts gathers the facts and posts the status.
-//
-// A changed screen on a PR a person merges needs the owner's approval, a box
-// in the description's Checklist (`- [ ] **You:** Screens approved ...`) the
-// owner ticks once they've looked at the diff page of the finished screens
-// (approvalOf). Ticking edits the description, which runs this check again:
-//   - box ticked: success, whether or not auto-merge is on, so a PR that
-//     merges itself goes in once the owner ticks;
-//   - box open, or missing: failure, saying which.
-// The tick belongs to one head: review.ts unticks it on the first result of
-// any new head (a push, a rebase, "Update branch"), so what merges is what
-// was approved. Agents never tick it (the shared rules and pr-template/hook.ts
-// say so). A bot's PR (Dependabot's, a `bot/*` branch) has no such box: it
-// passes with auto-merge off, and fails with it on, since the owner's name on
-// its auto-merge (enable.ts and the sync turn it on with the owner's
-// BOT_PR_TOKEN) accepts nothing. Visual review alone decides whether a screen
-// changed; whether the description has the shared shape is the description
-// check's job (pr-template/check-body.ts), never read here. The box is read
-// here, not in the description check, because only this status knows which
-// screens changed and runs again when the description is edited.
-//
-// Each result has a fingerprint, a short hash of what changed (the screens'
-// names and their "after" pictures), and the time it was first shown. Both
-// ride at the end of the description, `[vr:<hash>@<epoch>]`, because the
-// status is the one record a PR can't edit: a later run reads them back
-// (readMark) to keep a result's first-shown time across new heads that show the same
-// result, such as "Update branch". GitHub cuts a status description at 140
-// characters, so every description here stays within that.
+// What the `Visual changes` status says (ci#64): changed screens merge only once a person will see
+// them. Pure: review.ts gathers facts and posts.
 
 import { createHash } from 'node:crypto';
 
@@ -46,8 +17,8 @@ export type Result =
   | { kind: 'no-reference'; base: string; workflow: string };
 
 /**
- * What the coverage check asks of a PR (visual-coverage/gate.ts): a feature
- * without a GIF, or new exceptions to the crawl, the owner has not approved.
+ * What coverage asks of a PR (visual-coverage/gate.ts): a feature GIF or new crawl exceptions the
+ * owner hasn't approved.
  */
 export type Coverage = {
   /** the failure to show, or null when everything the PR needs is approved */
@@ -58,7 +29,10 @@ export type Coverage = {
   hash: string;
 };
 
-/** The PR, as the rule reads it. */
+/**
+ * The PR, as the rule reads it. Bot PRs have no box: they pass with auto-merge off, fail with it
+ * on, where the owner's name accepts nothing.
+ */
 export type Pull = {
   /** a bot's PR: its author is a bot, or its branch is `bot/*` */
   bot: boolean;
@@ -77,13 +51,10 @@ export type Status = {
 };
 
 /**
- * The fingerprint of a result: the first 8 hex digits of a SHA-256 over
- * each changed screen's name and its "after" picture's hash (empty for a
- * screen that's gone), in name order. The same changes give the same
- * fingerprint, whatever order they come in.
+ * A result's fingerprint: 8 hex of SHA-256 over changed screens' names and "after" hashes,
+ * name-ordered. Input order doesn't matter.
  *
- * @param changes `after`: the picture's SHA-256 in hex, or '' for a removed
- *   screen
+ * @param changes `after`: picture SHA-256 hex, '' for removed
  */
 export function fingerprint(changes: { name: string; after: string }[]) {
   const lines = changes
@@ -94,7 +65,8 @@ export function fingerprint(changes: { name: string; after: string }[]) {
 }
 
 /**
- * The mark a description ends with, for a result with a fingerprint.
+ * The mark a description ends with, for a result with a fingerprint. `[vr:<hash>@<epoch>]` lives in
+ * the status, which PRs can't edit; same-result heads keep the time.
  *
  * @param hash
  * @param shown epoch seconds
@@ -112,7 +84,10 @@ export function readMark(description: string | null | undefined): { hash: string
   return m ? { hash: m[1], shown: Number(m[2]) } : null;
 }
 
-/** The Screens approved box: ticked, open, or not in the description. */
+/**
+ * The Screens approved box: ticked, open, or not in the description. A person's PR needs it ticked:
+ * ticked passes even with auto-merge; open or missing fails.
+ */
 export type Approval = 'ticked' | 'open' | 'missing';
 
 /**
@@ -124,10 +99,9 @@ function approvalBox(): RegExp {
 }
 
 /**
- * The text with every HTML comment and code fence blanked out, each character
- * but a newline a space, so a match's position is the same in the text itself.
- * A comment is cut at its first `-->`; one never closed hides the rest, as GitHub shows it
- * (found with indexOf, not a regexp, which CodeQL flags as incomplete sanitization).
+ * Blanks HTML comments and code fences, keeping newlines and positions. Comments end at the first
+ * `-->`; unclosed hides the rest, as GitHub does. Uses indexOf, as CodeQL flags a regexp as
+ * incomplete sanitization.
  */
 export function blanked(text: string) {
   const blank = (s: string) => s.replace(/[^\n]/g, ' ');
@@ -169,9 +143,8 @@ function boxes(body: string) {
 }
 
 /**
- * Whether the description's Checklist has its Screens approved box ticked. A box in an
- * HTML comment or a code fence, such as the template's own advice, doesn't count. Several boxes
- * count as ticked only when all are.
+ * Whether the Screens approved box is ticked, all of them if several; commented or fenced ones don't
+ * count. Read here, as only this status knows which screens changed.
  */
 export function approvalOf(body: string | null | undefined): Approval {
   const found = boxes(body ?? '');
@@ -208,10 +181,8 @@ function noReference(base: string): string {
 }
 
 /**
- * Whether a `Visual changes` status waits on main's shots of the commit
- * `short` names: waiting for them, or failed for want of them. Main's run
- * of that commit finishing (a push, or a run by hand) settles both
- * (find.ts).
+ * Whether a `Visual changes` status awaits or lacked main's shots of commit `short`. That commit's
+ * main run (push or hand) settles both (find.ts).
  *
  * @param st the Actions token's status, or null
  * @param short the commit's first 7 characters
@@ -229,7 +200,9 @@ function screens(n: number): string {
 }
 
 /**
- * The status for a head.
+ * The status for a head. review.ts unticks the box on each new head, so what merges was approved.
+ * Agents never tick it (pr-template/hook.ts). check-body.ts checks description shape, never read
+ * here.
  */
 export function status({
   result,
@@ -253,11 +226,8 @@ export function status({
     case 'no-reference':
       return {
         state: 'failure',
-        // A run by hand of the screenshot workflow on main makes them as a
-        // push run does (review.ts's reference), so it's the fix even where
-        // no push run exists to re-run; but it runs main's head, so only
-        // while main is still at the base. Once it has moved on, updating
-        // the branch builds the PR on a commit that has shots.
+        // A hand run on main makes shots as a push run does, fixing even commits with no push run.
+        // It runs main's head, so only while main is at the base. Later, update the branch.
         description: clip(
           `${noReference(result.base)} run ${result.workflow} by hand (Actions → Run workflow) while main is at ${result.base.slice(0, 7)}, or update this PR's branch`,
         ),
@@ -341,9 +311,8 @@ function clip(text: string, max: number = MAX_DESCRIPTION) {
 }
 
 /**
- * Whether this result's first-shown time carries over from the previous
- * status: the same fingerprint keeps its time (the mark's time);
- * anything else is shown now.
+ * Whether the first-shown time carries over: the same fingerprint keeps its time (the mark's); else
+ * it is now.
  *
  * @param hash this result's fingerprint
  * @param previous the previous status's description

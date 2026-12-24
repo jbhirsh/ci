@@ -1,5 +1,5 @@
-// Rules that fired on things that are right, and must not: each case is a layout a person would
-// call fine (ci#250, found when the tool was run on the apps' own screens).
+// Rules that fired on right things and must not. Each layout here a person would call fine (ci#250,
+// from the apps' screens).
 
 import { describe, expect, it } from 'vitest';
 import { bigControl, labelField, sameEdges, tapArea } from './rules.ts';

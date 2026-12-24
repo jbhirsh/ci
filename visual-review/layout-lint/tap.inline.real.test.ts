@@ -1,6 +1,5 @@
-// The real page's half of tapArea's exception (tap.inline.test.ts has the rule's): in a real
-// browser a link inside a sentence is measured inline within its paragraph and passes, and the
-// same link set apart as a block does not. Skipped where WebKit isn't installed.
+// tapArea's exception on a real page (rules in tap.inline.test.ts). An in-sentence link passes as
+// inline; set apart as a block, it fails. Skipped without WebKit.
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';

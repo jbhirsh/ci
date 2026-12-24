@@ -1,6 +1,5 @@
-// Lints one state: captures its build (and its mock), writes the pictures and `<state>-lint.json`
-// (ci#250). The one place a result file is made, for `lint` (one state from flags) and `run`
-// (every state of a manifest).
+// Lints one state: captures build and mock, writes pictures and `<state>-lint.json` (ci#250). The
+// only maker of result files, for `lint` and `run`.
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -21,15 +20,17 @@ export type StateInput = {
   steps?: Step[];
   width?: number;
   height?: number;
-  /** light, to lint the state in the light theme too (a state of its own, named for it); dark by default */
+  /** light, to lint the light theme too, as its own state named for it; dark by default */
   scheme?: Scheme;
   mock?: string;
   mockSteps?: Step[];
-  /** the app as main has it (the same steps as the build): the mock is held to it outside the feature */
+  /** the app as main has it, with the build's steps: the mock is held to it outside the feature */
   main?: string;
-  /** the steps to reach the same state in main, when the feature's own controls are not there to click (default: the build's) */
+  /** the steps to the same state in main, when the feature's controls aren't there to click (default: build's) */
   mainSteps?: Step[];
-  /** css selectors of the same regions in main's own page (the bar the feature redraws, say): what main shows there is the feature's, not an edit */
+  /**
+   * css selectors of the same regions on main's page, such as the redrawn bar. What main shows there isn't an edit
+   */
   mainFeature?: string[];
   mockWidth?: number;
   mockHeight?: number;
@@ -38,7 +39,10 @@ export type StateInput = {
   scope?: string;
   /** the mock's own component, when its selector differs from the build's */
   mockScope?: string;
-  /** css selectors of the regions the feature occupies (one box for each match), shown on the page's "Where the feature is"; a page can also mark them with `data-lint-feature="name"` */
+  /**
+   * css selectors of the feature's regions (a box per match), shown as "Where the feature is";
+   * `data-lint-feature="name"` also marks them
+   */
   feature?: string[];
   /** count items missing from or extra in the build as drift (what `run` does) */
   drift?: boolean;
@@ -76,8 +80,8 @@ function nothingMeasured(screen: Screen, what: string) {
 }
 
 /**
- * The state measured again under each harder condition (WCAG 1.4.4, 1.4.10, 1.4.12): the build, and
- * the mock when there is one, so a slip is found before it is built.
+ * The state under each harder condition (WCAG 1.4.4, 1.4.10, 1.4.12), build and mock, so slips are
+ * found before building.
  */
 async function stressOf(i: StateInput, grab: typeof capture): Promise<Stress[]> {
   const conditions = Object.keys(STRESS) as Condition[];

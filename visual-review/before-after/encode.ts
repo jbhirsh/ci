@@ -1,5 +1,5 @@
-// A screenshot as the page holds it: WebP, a data URI. @jsquash/webp is WebAssembly, so it needs
-// no binary for the runner's platform and no app's copy of anything.
+// A screenshot as the page holds it: a WebP data URI. @jsquash/webp is WebAssembly. No platform
+// binary or app copy is needed.
 
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -15,7 +15,7 @@ export async function webp(quality = 75): Promise<Encode> {
   const wasm = createRequire(import.meta.url).resolve('@jsquash/webp/codec/enc/webp_enc.wasm');
   await init(await WebAssembly.compile(readFileSync(wasm)));
   return async (image) => {
-    // one very tall capture must not lose the whole page
+    // one tall capture must not lose the whole page
     if (Math.max(image.width, image.height) > MAX_SIDE) {
       return `data:image/png;base64,${PIXELS.write(image).toString('base64')}`;
     }

@@ -1,5 +1,5 @@
-// What axe-core finds on a page becomes lint findings (ci#317): one for each element, failing on a
-// build, and on a mock failing only inside the feature's regions (the rest is main's own page).
+// axe-core findings become lint findings (ci#317), one per element. They fail builds; on mocks only
+// in feature regions, as the rest is main's.
 import { describe, expect, it } from 'vitest';
 import { checksOf, axeFindings, lint } from './rules.ts';
 import type { AxeHit, Screen } from './types.ts';

@@ -1,6 +1,5 @@
-// tapArea's one exception, WCAG 2.5.8's: a link or button drawn inline in a sentence takes its
-// size from the line, so it is not held to 44px; anything else small still is. The real page's
-// half (MEASURE marking a sentence's link inline, inside its paragraph) is in tap.inline.real.test.ts.
+// tapArea's one exception (WCAG 2.5.8): inline sentence links or buttons take line size. Other small
+// ones don't. tap.inline.real.test.ts covers MEASURE's side.
 import { describe, expect, it } from 'vitest';
 import { tapArea } from './rules.ts';
 import type { Item, Screen } from './types.ts';

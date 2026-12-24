@@ -91,8 +91,8 @@ describe('lines', () => {
 });
 
 describe('the module, loaded inside a test', () => {
-  // What it defines as it loads (its headers, orders and one-line helpers) is read by a test only
-  // when the test loads it, which Stryker needs to see them.
+  // What it defines on load (headers, orders, helpers) is read only when a test loads it, as
+  // mutation testing needs.
   it('sorts, names and heads a table', async () => {
     vi.resetModules();
     const t = await import('./table.ts');

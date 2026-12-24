@@ -1,7 +1,6 @@
-// A picture the lint wrote that shows nothing (ci#250): a screenshot cut from a place the page
-// never drew (a scope off the page, images that never loaded) is one flat colour, and a review
-// page showing it is a grey box beside a real screen. Found by the share of pixels that are the
-// most common colour, so a page with a few words on it still counts as drawn.
+// A lint picture that shows nothing (ci#250): a crop of a place never drawn is one flat color. A
+// review page shows it as a grey box. Detected by the most common color's share, so sparse pages
+// still count as drawn.
 
 import type { Image } from '../../lib/pixels.ts';
 import { readPng } from './png.ts';

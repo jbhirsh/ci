@@ -50,8 +50,8 @@ function handoff(over: Partial<Handoff> = {}) {
 }
 
 /**
- * A fake GitHub: one description, a PR's head or an issue's state, and a
- * gh that uploads as gh does, rewriting each Markdown image's local path.
+ * A fake GitHub: one description, a PR head or issue state, and a gh that rewrites local image
+ * paths.
  *
  * @param o gh: what gh leaves of the body it's given, with the files attached
  */

@@ -1,7 +1,5 @@
-// Rules that only a plain unit test (no browser) checks: what `padded` counts as a card's contents,
-// what the component-name rule does with a screen that does not say how many it has, and the
-// module's top-level definitions (its small helpers and tables), which Stryker runs only while the
-// module loads: each test loads a fresh copy of the module, so the mutant is live while it asserts.
+// Rules only a browserless unit test checks: `padded`'s contents, unnamed-count screens and
+// module-level helpers. Stryker runs those only at load, so each test loads a fresh copy.
 
 import { describe, expect, it, vi } from 'vitest';
 import { lint, padded, touchesFeature } from './rules.ts';

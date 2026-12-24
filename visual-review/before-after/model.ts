@@ -1,5 +1,5 @@
-// The before-and-after page's content: every changed, new and removed screen, grouped by page,
-// each with its views (phone or desktop, dark or light), its pictures and where they differ.
+// The before-and-after page's content: changed, new and removed screens by page. Views are phone or
+// desktop, dark or light, with pictures and differences.
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -47,9 +47,9 @@ function isCrawled(screen: string) {
 }
 
 /**
- * A screen's page and name from its state: `poll-add` is Poll's Add. A crawled `route-…` state is
- * on its path's page, named for what was opened to reach it (`Card deck golf, Start`), never for
- * its file, which spells out the route's pattern.
+ * A screen's page and name from its state: `poll-add` is Poll's Add. A crawled `route-…` state goes
+ * on its path's page. It is named for what opened it (`Card deck golf, Start`), never for its
+ * pattern file.
  */
 export function nameOf(screen: string, facts?: ShotFacts): { page: string; name: string } {
   const plain = screen
@@ -71,8 +71,8 @@ export function nameOf(screen: string, facts?: ShotFacts): { page: string; name:
 }
 
 /**
- * Tells apart the screens of one page that came out with one name (a list and its detail, a
- * dialog and a tab both called Rules): each takes its path, ids left out, then a number.
+ * Tells apart same-named screens of one page, such as a list and detail. Each gets its path without
+ * ids, then a number.
  */
 function tellApart(screens: readonly (Screen & { path?: string })[]) {
   const shared = () => screens.filter((s) => screens.some((o) => o !== s && o.name === s.name));
@@ -89,12 +89,11 @@ function tellApart(screens: readonly (Screen & { path?: string })[]) {
 }
 
 /**
- * Each screen's name as a reader takes it, by screenOf, for the PR's description: a crawled
- * screen is named as on the page, and any other by its state's words. The description has no
- * page headings, so a crawled name of one step (`New`) takes its page's (`Poll, New`).
+ * Each screen's PR-description name, by screenOf. Crawled screens are named as on the page, others
+ * by state words. A one-step crawled name takes its page's (`Poll, New`).
  *
- * @param rows the table's rows
- * @param roots the two shot trees, whose coverage sidecars say what a crawled screen opened
+ * @param rows table rows
+ * @param roots both shot trees, with coverage sidecars
  */
 export function screenTitles(rows: readonly Line[], roots: readonly string[]): Map<string, string> {
   const facts = new Map(roots.flatMap((root) => [...shotFacts(root)]));

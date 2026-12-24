@@ -44,9 +44,8 @@ runs:
       shell: bash
       run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund --prefix "$GITHUB_ACTION_PATH/.."
 
-    # The before-and-after page is uploaded by the review's own script (before-after/publish.ts),
-    # which needs the run's upload token: a `run` step is given it only as a JavaScript action's
-    # output, set on the one step that uploads.
+    # before-after/publish.ts uploads that page with the run's upload token. A `run` step gets it
+    # only as a JavaScript action's output, set on the one upload step.
     - uses: actions/github-script@v9
       id: runtime
       with:
@@ -70,10 +69,8 @@ runs:
         HANDOFF_DIR: ${{ runner.temp }}/visual-review-attach
       run: node "$GITHUB_ACTION_PATH/run.ts"
 
-    # One artifact a target, named for its kind, number and screenshot run
-    # (two PRs with the same head share a run), which the attach leg for the
-    # same target downloads. Kept a day: it is read once, in this
-    # same workflow run.
+    # One artifact a target, named for kind, number and screenshot run (PRs can share a head's run).
+    # The same target's attach leg downloads it. Kept a day: read once, in this run.
     - name: Hand the table to the attach job
       if: ${{ !cancelled() && steps.review.outputs.handoff == 'true' }}
       uses: actions/upload-artifact@v7

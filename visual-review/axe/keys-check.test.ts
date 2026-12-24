@@ -1,5 +1,5 @@
-// The keyboard walk (keys-check.ts) in a real browser: a page that passes, one failing page for each
-// thing it checks, and a modal. Skipped where WebKit isn't installed (this repo's CI installs it).
+// The keyboard walk (keys-check.ts) in a real browser: a pass, a failure per check, and a modal.
+// Skipped without WebKit (this repo's CI installs it).
 import { existsSync } from 'node:fs';
 import { webkit } from 'playwright';
 import type { Browser, Page } from 'playwright';

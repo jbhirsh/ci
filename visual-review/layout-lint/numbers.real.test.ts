@@ -1,6 +1,5 @@
-// A small real page for each design number, with a piece it must flag and one it must leave alone,
-// measured in WebKit (ci#317 step 8). A finding that a person calls fine is proved wrong by a page
-// here, and so is a miss. Skipped where WebKit is not installed.
+// A real page per design number, with a piece to flag and one to leave, in WebKit (ci#317 step 8).
+// Pages here settle disputed findings and misses. Skipped without WebKit.
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';

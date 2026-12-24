@@ -1,41 +1,24 @@
-// Visual review's settings, `visual-review` in the app's .github/ci.json
-// (ci#64):
-//
-//   workflow     the screenshot workflow's file (e2e.yml, visual.yml, ci.yml):
-//                its runs on main are the reference, a PR's are compared
-//   job          the job in it that takes the shots, to tell "no shots"
-//                from "the job failed"
-//   folders      globs of the folders the shots land in, relative to the
-//                checkout (fog: tests/visual/*-snapshots, in a folder git
-//                ignores); visual-shots uploads them, paths kept
-//   ratio        the share of a shot's pixels that may differ before it
-//                counts as changed (default 0); for screens with motion
-//   minor        the share of a shot's pixels under which a change is a minor
-//                edge difference (default 0.001, 0.1%): the table zooms in on
-//                where it is, in a fold, rather than showing the screen
-//   columns      how the shots pair into the table's rows, as
-//                lib/baselines.ts's parseColumns reads them (BoardGames:
-//                Phone and Desktop; sift: Light and Dark). None: a row per
-//                shot, named by its path
-//   mockupPaths  globs of the paths a mockup patch may change (src/**,
-//                public/**): everything else, lockfiles always, is refused.
-//                What a patched file can then reach, and what to leave out:
-//                visual-shots/mockup/action.yml
-//
-// An app without the key doesn't use visual review, and every tool that
-// reads it (enable.ts's gate, the self-test) behaves as before it.
+// Visual review's settings, `visual-review` in the app's .github/ci.json (ci#64). An app without
+// the key doesn't use it; enable.ts's gate and the self-test behave as before.
 
 import { matchesAny } from '../lib/match.ts';
 import { parseColumns } from '../lib/baselines.ts';
 import type { Column } from '../lib/baselines.ts';
 
 export type Settings = {
+  // the screenshot workflow file; its main runs are the reference
   workflow: string;
+  // its shot job, telling "no shots" from failure
   job: string;
+  // shot folder globs relative to the checkout, paths kept
   folders: string[];
+  // differing-pixel share before "changed" (default 0), for motion
   ratio: number;
+  // share below which a change is minor, zoomed in a fold (default 0.001)
   minor: number;
+  // row pairing (lib/baselines.ts's parseColumns); none: a row per shot
   columns: Column[];
+  // what mockup patches may change, never lockfiles (visual-shots/mockup/action.yml)
   mockupPaths: string[];
 };
 

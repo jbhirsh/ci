@@ -1,8 +1,5 @@
-// Decodes the lint's own screenshots, fast. A 4x picture of a tall page is 5880 by 32000 pixels, and
-// pngjs took 5 seconds over each one (the page step decodes 80 of them); this reads the same bytes in
-// about 2, with zlib's own inflate and one pass over the rows straight into the picture. It reads
-// what WebKit writes (8 bits a channel, RGB or RGBA, not interlaced) and hands anything else to
-// pngjs, so every picture decodes to the same pixels either way (png.test.ts holds the two equal).
+// Decodes the lint's screenshots fast. A tall 4x picture is 5880 by 32000 pixels; pngjs took 5s each
+// (80 per page step), this about 2s.
 
 import { inflateSync } from 'node:zlib';
 import { PIXELS } from '../../lib/pixels.ts';
@@ -15,7 +12,11 @@ export function readPng(png: Buffer): Image {
   return fastRead(png) ?? PIXELS.read(png);
 }
 
-/** The pixels of an 8-bit RGB or RGBA picture that is not interlaced, or undefined for any other. */
+/**
+ * The pixels of an 8-bit RGB or RGBA picture that is not interlaced, or undefined for any other. One
+ * zlib inflate and one pass over the rows: WebKit's output. Others go to pngjs, so pixels match
+ * (png.test.ts).
+ */
 function fastRead(png: Buffer): Image | undefined {
   if (png.length < 33 || SIGNATURE.some((b, i) => png[i] !== b)) return undefined;
   if (png.toString('latin1', 12, 16) !== 'IHDR') return undefined;

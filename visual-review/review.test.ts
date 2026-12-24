@@ -58,8 +58,7 @@ const dispatched = (mockupIssue: number | null, sha = BASE) => ({
 });
 
 /**
- * A fake GitHub: routes answer by "METHOD route", the shots each run's
- * artifact holds, and a record of what was posted.
+ * A fake GitHub: routes answer "METHOD route", each run's artifact holds shots, posts are recorded.
  */
 const NOT_FOUND = new Error('gh: Not Found (HTTP 404)');
 
@@ -564,8 +563,8 @@ describe('review', () => {
     });
 
     it('counts a screen left out for pictures once, when the table is also trimmed to fit', () => {
-      // 60 new screens with long names, one shot each: 50 get a picture, and
-      // those 50 rows are too long for the description.
+      // 60 new long-named screens, one shot each: 50 get pictures, and their rows overflow the
+      // description.
       const pr: Record<string, Buffer> = {};
       const main: Record<string, Buffer> = {};
       // Shots no column takes are named by their path, which can be long.
@@ -838,8 +837,8 @@ describe('review', () => {
   });
 
   it("never reads auto-merge BOT_PR_TOKEN turned on, in the owner's name, as accepting a bot's change", () => {
-    // enable.ts turns Dependabot's on with the owner's token, so GitHub names the owner,
-    // here after the result was first shown (1000): the owner's own PR would be accepted.
+    // enable.ts turns Dependabot's on with the owner's token, so GitHub names the owner. Here
+    // that's after first showing (1000), so the owner's PR would accept.
     const f = fake({
       typename: 'Bot',
       author: 'dependabot',
@@ -1673,7 +1672,7 @@ describe('review: what it says and what it leaves alone', () => {
       "⚠️ **No table for `aaaaaaa`:** waiting for main's screenshots of `bbbbbbb`. The table appears when they exist.",
     );
     expect(f.handoffs[0].handoff.record.run).toBe(1);
-    // Nothing to replace where the description names no earlier table, or this very head.
+    // Nothing to replace where the description names no earlier table, or this head.
     const fresh = fake({ routes: waiting });
     review(PR, { s, io: fresh.io });
     expect(fresh.handoffs).toEqual([]);

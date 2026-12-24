@@ -2,21 +2,13 @@
 //
 //   node <ci clone>/visual-review/mock-check/cli.ts pairs.json [out dir]
 //
-// `lint` is the layout lint's result for the state (layout-lint/cli.ts, ci#250).
-// `pairs.json` lists every state the approved mockups showed (normal, empty, loading,
-// error), each with its mock and build PNG and its checklist (check.ts), paths relative to
-// the file:
+// `pairs.json` lists every approved state, with mock, build and checklist paths relative to it:
 //
 //   { "states": ["normal", "empty"],
 //     "pairs": [{ "state": "normal", "mock": "normal-mock.png", "build": "normal-build.png",
 //                 "checklist": "normal.json", "lint": "normal-lint.json", "reviewer": "normal-reviewer.json" }] }
 //
-// `states` is copied from the pictures in the Plan comment, and a state with no pair fails.
-// `reviewer` is the independent review agent's own list, which it adds when it runs this: a
-// pair with none fails, so only the reviewer's run prints a hash. On success it prints
-// `compare <hash>`, a hash of every image, to cite beside the review page's link in the PR's
-// Checklist (nothing checks it: `Visual changes` waits for the owner's tick); the diff sheets and `result.json` are written to
-// the out directory (beside pairs.json by default), and the page embeds this output as it is.
+// The page embeds this output as is.
 
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -36,7 +28,10 @@ export type Result = {
 
 const text = (file: string) => JSON.parse(readFileSync(file, 'utf8')) as unknown;
 
-/** What a pairs file holds, as an agent wrote it. */
+/**
+ * What a pairs file holds, as an agent wrote it. Copy `states` from the Plan comment's pictures; an
+ * unpaired state fails. `reviewer` is the independent agent's list, so only its run prints a hash.
+ */
 type Spec = { states?: unknown; pairs?: unknown };
 type Pair = {
   state: string;
@@ -79,7 +74,8 @@ function pairsOf(spec: Spec, file: string): { states: string[]; pairs: Pair[] } 
 }
 
 /**
- * Runs the check over a pairs file.
+ * Runs the check over a pairs file. `out` also gets `result.json`; it defaults to beside
+ * pairs.json.
  *
  * @param file the pairs file
  * @param out where the diff sheets go
@@ -103,8 +99,8 @@ export function run(file: string, out: string, pixels: Pixels): Result {
     add(mock);
     add(build);
     add(authorText);
-    // the layout lint: its findings are derived again from the measured screens (a result file's
-    // own severity is never trusted), and a finding nobody marked data-lint-ok fails the pair
+    // the layout lint: findings are re-derived from the screens (file severity is never trusted),
+    // and unmarked ones fail the pair
     const lintText = readFileSync(at(p.lint), 'utf8');
     const lintResult = readResult(at(p.lint));
     add(lintText);
@@ -141,7 +137,8 @@ export function run(file: string, out: string, pixels: Pixels): Result {
   const have = new Set(pairs.map((p) => p.state));
   const missing = states.filter((s) => !have.has(s));
   const ok = missing.length === 0 && pairs.every((p) => p.failures.length === 0);
-  // Only a passing run has a hash to show.
+  // Only a passing run has a hash to show. Its `compare <hash>` is cited beside the review link;
+  // nothing checks it, as `Visual changes` waits for the owner's tick.
   const result = { ok, hash: ok ? hash.digest('hex').slice(0, 12) : '', pairs, missing };
   writeFileSync(path.join(out, 'result.json'), JSON.stringify(result, null, 2));
   return result;

@@ -39,9 +39,8 @@ runs:
         node-version: 24
         package-manager-cache: false
 
-    # A review that found nothing to write handed nothing off: attach.ts
-    # then says so and edits nothing, after checking the run holds no such
-    # artifact, so a download that failed still fails the job.
+    # A review that found nothing handed nothing off. attach.ts checks the run holds no artifact, so
+    # a failed download still fails.
     - uses: actions/download-artifact@v8
       continue-on-error: true
       with:
@@ -55,10 +54,8 @@ runs:
         HANDOFF_DIR: ${{ runner.temp }}/visual-review-attach
       run: echo "count=$(node "$GITHUB_ACTION_PATH/../attach.ts" pictures)" >> "$GITHUB_OUTPUT"
 
-    # `--attach` came in gh 2.99 for a PR and by 2.104 for an issue
-    # (lib/gh.ts). The runner's image installs gh from GitHub's own apt
-    # source, so an image whose gh lags upgrades from there, signed, rather
-    # than from a download. Only a hand-off with pictures uploads.
+    # `--attach` came in gh 2.99 (PR) and by 2.104 (issue), see lib/gh.ts. A lagging runner gh
+    # upgrades from GitHub's signed apt source, not a download. Only picture hand-offs upload.
     - name: A gh that can attach
       if: steps.pictures.outputs.count != '0'
       shell: bash

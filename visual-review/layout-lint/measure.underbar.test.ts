@@ -1,5 +1,5 @@
-// A page's words under a tab bar where it happens to be scrolled are not words drawn over the bar:
-// scrolling gets them out. Words no scroll gets out still are.
+// Words under a tab bar at the current scroll aren't drawn over it: scrolling frees them. Words no
+// scroll frees still are.
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';

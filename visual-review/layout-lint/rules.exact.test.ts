@@ -1,5 +1,5 @@
-// The rules' exact words and edges: every title and measure as the owner reads it, and each limit
-// on both sides (mutation testing, ci#250). The broader cases are in rules.test.ts.
+// The rules' exact words and limits: titles, measures, both sides of each limit (mutation testing,
+// ci#250). Broader cases are in rules.test.ts.
 
 import { describe, expect, it } from 'vitest';
 import {
@@ -28,7 +28,7 @@ const screen = (items: Item[], width = 402): Screen => ({ width, height: 800, it
 const titles = (fs: { title: string }[]) => fs.map((f) => f.title);
 
 describe('centred: an icon drawn inside its label', () => {
-  // a 32px pill, and in it a label 24px wide whose first 12px is a heart and last 8px its count
+  // a 32px pill, and in it a 24px label: first 12px a heart, last 8px its count
   const pill = item('pill', { kind: 'control', box: { x: 100, y: 50, w: 32, h: 24 } });
   const heart = (container: string) =>
     item('heart', {
@@ -111,8 +111,8 @@ describe('centred: a tile that runs under the bar at its list’s foot', () => {
 });
 
 describe('centred: words and icons side by side in one row', () => {
-  // a button 100..200 by 50..90 (middle 150, 70); a label whose ink is 120..160, left of the
-  // middle, and a chevron after it whose ink reaches 180: the two together are in the middle
+  // a button 100..200 by 50..90 (middle 150, 70). A label's ink 120..160 is left of middle; a
+  // chevron's reaching 180 centers the two together.
   const button = item('button', { kind: 'control', box: { x: 100, y: 50, w: 100, h: 40 } });
   const labelItem = (over: Partial<Item> = {}) =>
     item('label', {
@@ -376,7 +376,7 @@ describe('aligned, exactly', () => {
   });
 
   it('judges each line of one container on its own, and does not hold a lone line to the others', () => {
-    // a and b are a row 2px apart; c is another line, alone: it has no row to be held to
+    // a and b are a row 2px apart; c is another line, alone, with no row to hold to
     expect(aligned(screen([at('a', 20), at('b', 22), at('c', 200)])).map((f) => f.item)).toEqual(['a']);
     expect(aligned(screen([at('a', 20), at('b', 20), at('c', 200), at('d', 203)])).map((f) => f.item)).toEqual(['c']);
   });

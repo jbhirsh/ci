@@ -1,10 +1,6 @@
-// The harder conditions (200% text, wider spacing, text twice as long, a long typed name, a 320px
-// screen) measured on a visual test's own page, with its scripts running (ci#356). The frozen copy
-// the rest of the lint reads has no scripts, so a row an app fits by script (a "+3" that counts the
-// keywords that don't fit) kept its first fit there under every condition and read as clipped: the
-// owner chose the live page. Each condition is applied, the page's scripts are let answer it, the
-// screen is measured, and the condition is taken back off before the next, so the test's page ends
-// as it was. A mock still has no scripts to run, and keeps its frozen copy (state.ts).
+// The harder conditions measured on a visual test's live page, scripts running (ci#356). The frozen
+// copy has no scripts, so a fit-by-script "+3" row read as clipped. The owner chose the live page.
+// Mocks keep the frozen copy (state.ts).
 
 import { CALM, fromViewportTop, MARK_GONE, NARROW, STRESS, withInk } from './capture.ts';
 import type { Condition } from './capture.ts';
@@ -20,9 +16,8 @@ export type LivePage = {
 };
 
 /**
- * Runs a condition's script with every change it makes recorded, so `UNDO` can take exactly those
- * back off: each record with the value the script left, which is undone only while it is still
- * that value (the page's own scripts may have answered with one of their own since).
+ * Runs a condition's script, recording its changes for `UNDO`. A change is undone only while the
+ * value is still the script's; the page may have set its own.
  */
 export const applying = (script: string) => `(() => {
   const watch = new MutationObserver(() => {});
@@ -57,11 +52,9 @@ export const UNDO = `(() => {
 })()`;
 
 /**
- * Waits until the page's own scripts have answered: two frames in a row with no change to the
- * page, or sixty frames at most (a page that never rests is measured as it is then). A frame is a
- * one-millisecond animation on the document's timeline, which ends in the browser's own frame, where
- * a resize is told to the page: a test that installed a clock (Playwright's page.clock, which the
- * accessibility scan resumes) has requestAnimationFrame on its timers instead.
+ * Waits for two unchanged frames, sixty at most (restless pages are measured as is). A frame is a
+ * 1ms timeline animation, where resizes arrive. An axe-scan-resumed Playwright clock puts
+ * requestAnimationFrame on timers.
  */
 export const SETTLED = `(async () => {
   let frames = 0;
@@ -94,10 +87,8 @@ export const RESCROLL = `(() => {
 })()`;
 
 /**
- * Puts CALM on the page under a name of its own, so it can be taken off again, and keeps from the
- * page's scripts the scrolls the conditions cause (larger words move what is in view, and the undoing
- * puts it back): a person with those settings had them from the start, so a pop-up that closes when
- * the page is scrolled stays open, as the test left it.
+ * Adds CALM under its own name, for removal. Hides condition-caused scrolls from page scripts. Users
+ * with those settings had them from the start, so a scroll-closing pop-up stays open.
  */
 export const CALMED = `(() => {
   const s = document.createElement('style');
@@ -108,7 +99,7 @@ export const CALMED = `(() => {
   addEventListener('scroll', window.__lintQuiet, true);
   return true;
 })()`;
-// the scroll events the undoing caused are delivered at the next frame, before its animation callbacks: the page must still not see them
+// undo-caused scroll events arrive next frame, before its animation callbacks: still hide them
 export const UNCALMED = `new Promise((done) => requestAnimationFrame(() => {
   document.getElementById('__lint-calm')?.remove();
   for (const e of document.querySelectorAll('[data-lint-gone]')) e.removeAttribute('data-lint-gone');
@@ -132,9 +123,8 @@ export async function measureLive(page: LivePage): Promise<Screen> {
 }
 
 /**
- * Tells the page its size changed, and puts it back: a script that fits by size (a row of keywords
- * that hides what doesn't fit, watching only its own box) measures the words again, as it would if
- * it had drawn the larger or longer words itself, when the row's own box kept its size.
+ * Signals a resize, then restores. A self-sizing script (a keyword row watching its box) then
+ * re-measures larger words, though its box kept size.
  */
 export async function nudge(page: LivePage, size: { width: number; height: number }): Promise<void> {
   await page.setViewportSize({ width: size.width - 1, height: size.height });
@@ -143,8 +133,8 @@ export async function nudge(page: LivePage, size: { width: number; height: numbe
 }
 
 /**
- * Each harder condition, measured on the live page and taken back off: the screen at 320px is the
- * page's own viewport made that narrow, then put back.
+ * Each harder condition, measured live and undone. 320px narrows the page's own viewport, then
+ * restores it.
  */
 export async function liveStress(page: LivePage): Promise<Stress[]> {
   const size = page.viewportSize() ?? { width: 402, height: 874 };
@@ -152,8 +142,8 @@ export async function liveStress(page: LivePage): Promise<Stress[]> {
   await page.evaluate(MARK_GONE);
   await page.evaluate(CALMED);
   try {
-    // the page as it stands, so a condition is held only to what it broke; told of a resize as the
-    // conditions are, so what the browser works out again then (what the pointer rests over) is the same
+    // the page as it stands, so conditions are held only to what they broke. It gets the same resize, so
+    // recomputed state (hover) matches.
     await nudge(page, size);
     const before = await measureLive(page);
     for (const condition of Object.keys(STRESS) as Condition[]) {

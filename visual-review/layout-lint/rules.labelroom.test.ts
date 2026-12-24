@@ -1,13 +1,12 @@
-// R2: a painted button or pill whose only content is its own label needs room between the label and its
-// painted edge, left and right. `padded` skipped it, since the label is the button and no "words" were left
-// to measure, so "not enough padding" on a footer button passed the lint twice.
+// R2: a painted button or pill holding only its label needs side room. `padded` skipped it, as no "words"
+// were left, so footer padding passed twice.
 
 import { describe, expect, it } from 'vitest';
 import { labelRoom, lint } from './rules.ts';
 import type { Item, Screen } from './types.ts';
 
 const painted = { color: 'rgb(255, 255, 255)', bg: 'rgb(40, 40, 46)', border: '', radius: 10 };
-// a 32px high button 100px wide at x 20, its words `l` from its left edge and `r` from its right
+// a 32px high, 100px wide button at x 20, words `l` from left edge and `r` from right
 const button = (l: number, r: number, over: Partial<Item> = {}, x = 20): Item => ({
   id: `b${x}`,
   label: '"Approve"',

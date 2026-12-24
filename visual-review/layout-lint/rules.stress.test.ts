@@ -1,5 +1,5 @@
-// What a harder condition breaks (ci#317): the readability rules run on the screen measured under
-// it, and each finding says which condition it was.
+// What a harder condition breaks (ci#317): readability rules run on that measured screen, naming
+// the condition.
 import { describe, expect, it } from 'vitest';
 import { findingsOf, stressFindings } from './rules.ts';
 import type { Item, Screen } from './types.ts';

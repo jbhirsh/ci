@@ -1,7 +1,6 @@
-// The design numbers (ci#317, step 8): what DESIGN.md says in numbers, measured on a screen's items.
-// Edge contrast (WCAG 1.4.11), line length, the body text floor, the spacing scale and the phone's
-// 16px gutter. Each is a plain comparison of what the capture measured with a number below, so a
-// finding names the number it missed.
+// The design numbers (ci#317, step 8): DESIGN.md's figures checked on a screen's items. Edge
+// contrast (WCAG 1.4.11), line length, body text floor, spacing scale and 16px phone gutter.
+// Findings name the missed number.
 
 import type { Finding, Item, Ok, Rule, Screen } from './types.ts';
 
@@ -19,14 +18,14 @@ const BIG_GAP_STEP = 8;
 const GAP_MAX = 60;
 /** A gap under this is two pieces touching, as a hairline divider or a rounding leaves them. */
 const GAP_MIN = 2;
-/** What a sibling may overlap the one before it by, and still follow it: layout rounds boxes to fractions of a pixel. */
+/** How far a sibling may overlap the one before and still follow it: layout rounds boxes to pixel fractions. */
 const TOUCH = 0.5;
 /** What a measured gap may differ from a number by and still be that number. */
 const SLACK = 0.75;
 /** The space between a phone's edge and what sits on it, and the widest screen the rule judges. */
 export const GUTTER = 16;
 const PHONE_MAX = 520;
-/** An item this near the edge is edge to edge (a band, a divider), not a thing set too close to it. */
+/** An item this near the edge is edge to edge (a band or divider), not too close. */
 const AT_EDGE = 1.5;
 
 function make(item: Item, rule: Rule, title: string, measured: string, warn = false, other?: Item): Finding {
@@ -44,7 +43,7 @@ function make(item: Item, rule: Rule, title: string, measured: string, warn = fa
 
 const px = (n: number) => `${Math.round(n * 10) / 10}px`;
 
-/** A field's border or fill, and a switch's track, must stand out from what is behind it at 3 to 1. */
+/** A field's border or fill, and a switch's track, must contrast 3 to 1 with what's behind. */
 export function edgeContrast(screen: Screen): Finding[] {
   return screen.items
     .filter((i) => i.edge && i.edge.ratio < EDGE_MIN)
@@ -77,9 +76,9 @@ export function lineLength(screen: Screen): Finding[] {
 const EARLY_SLACK = 40;
 
 /**
- * Words that wrap while the row they share with a small piece (a page citation) leaves room unused
- * (measure.ts's `slack`). The fix is wider words; where the piece is a link, it stays at the row's
- * right edge (room after it counts too) and the words are not held to the line length.
+ * Words wrapping while their row, shared with a small piece (a page citation), leaves unused room
+ * (measure.ts's `slack`). Fix: wider words. A link piece stays at the right edge, exempt from line
+ * length.
  */
 export function earlyWrap(screen: Screen): Finding[] {
   return screen.items
@@ -116,7 +115,7 @@ export function bodySize(screen: Screen): Finding[] {
     );
 }
 
-/** Whether a gap is one DESIGN.md allows: 4, 8, 12, 16 or 24, or a larger break between groups, a multiple of 8. */
+/** Whether a gap is DESIGN.md-allowed: 4, 8, 12, 16, 24, or a larger multiple-of-8 group break. */
 export function onScale(gap: number): boolean {
   const near = (to: number) => Math.abs(gap - to) <= SLACK;
   return GAPS.some(near) || near(Math.round(gap / BIG_GAP_STEP) * BIG_GAP_STEP);
@@ -130,7 +129,7 @@ const WAYS = {
   right: { at: 'x', size: 'w', across: 'y', wide: 'h' },
 } as const;
 
-/** The sibling that comes next after `a` in a direction, with something of it beside `a`: the nearest start past a's end. */
+/** The next sibling after `a` in a direction that sits partly beside it: the nearest start past a's end. */
 function after(a: Item, group: readonly Item[], way: keyof typeof WAYS): Item | undefined {
   const k = WAYS[way];
   const end = a.box[k.at] + a.box[k.size];
@@ -147,7 +146,10 @@ function after(a: Item, group: readonly Item[], way: keyof typeof WAYS): Item | 
   return next;
 }
 
-/** Whether a sibling clear of the pair's column sits in the room between two (a field beside a label in a grid row, which holds the labels apart): the gap is the row's, not a spacing choice. */
+/**
+ * Whether a sibling off the pair's column sits between them (a field by a grid-row label). Then the gap is the row's,
+ * not a choice.
+ */
 function inGap(o: Item, a: Item, b: Item, k: (typeof WAYS)[keyof typeof WAYS]): boolean {
   const clear =
     overlap(o.box[k.across], o.box[k.across] + o.box[k.wide], b.box[k.across], b.box[k.across] + b.box[k.wide]) <= 0;
@@ -155,7 +157,9 @@ function inGap(o: Item, a: Item, b: Item, k: (typeof WAYS)[keyof typeof WAYS]): 
   return o.parent === a.parent && clear && room > TOUCH;
 }
 
-/** The gap from each sibling to the one after it, down and to the right, unless a layout spreads the room between them or another item (of another parent) sits in it. */
+/**
+ * Each sibling's gap to the next, down and right, unless a layout spreads room or another parent's item sits between.
+ */
 function gapsOf(group: readonly Item[], all: readonly Item[]): { a: Item; b: Item; gap: number; down: boolean }[] {
   return group
     .flatMap((a) => (['down', 'right'] as const).map((way) => ({ a, way, b: after(a, group, way) })))
@@ -207,16 +211,19 @@ const paints = (colour: string): boolean => {
   return m !== null && (m[1]!.split(',')[3] ?? '1').trim() !== '0';
 };
 
-/** Whether a button or a box is drawn as a shape (a fill or a border): one with neither is only what is in it, and that is judged on its own. */
+/**
+ * Whether a button or box is drawn as a shape (fill or border). Without either, it is only its contents, judged
+ * separately.
+ */
 const drawn = (i: Item): boolean => {
   const look = i.paint ?? i.style;
   return !(i.kind === 'control' || i.kind === 'box') || !look || !!look.border || paints(look.bg);
 };
 
-/** What a gutter finding does not judge: a bar pinned to an edge, a layer, a carousel, a part or a piece covered over. */
+/** What a gutter finding skips: an edge-pinned bar, a layer, a carousel, a part or covered piece. */
 const GUTTER_KINDS: readonly Item['kind'][] = ['text', 'control', 'image', 'box'];
 
-/** On a phone, what sits near an edge sits 16px from it: only a band that runs edge to edge ignores it. */
+/** On a phone, things near an edge sit 16px from it; only edge-to-edge bands ignore it. */
 export function gutter(screen: Screen): Finding[] {
   if ((screen.viewport ?? screen.width) > PHONE_MAX) return [];
   return screen.items
@@ -244,14 +251,14 @@ export function gutter(screen: Screen): Finding[] {
     });
 }
 
-/** How far apart the middles of two controls in a row may sit (px): ink and borders move a middle a little. */
+/** How far apart two row controls' middles may sit (px): ink and borders shift middles slightly. */
 const ROW_SLACK = 1;
-/** Which way a control's middle sits from its neighbour's, by the sign of the gap (never 0 where it is said). */
+/** Which way a control's middle sits from its neighbor's, by the gap's sign (never 0 where stated). */
 const HIGHER_LOWER: Record<number, string> = { [-1]: 'higher', 1: 'lower' };
 /** A control taller than this is a block (a text area, a card), not one line of a row. */
 const ROW_MAX_H = 64;
 
-/** Controls side by side in one row sit on one middle line: a button beside a field is as tall as it, or centred on it. */
+/** Side-by-side controls sit on one middle line: a button beside a field matches its height or is centered. */
 export function rowAlign(screen: Screen): Finding[] {
   const row = screen.items.filter(
     (i) =>
@@ -266,7 +273,7 @@ export function rowAlign(screen: Screen): Finding[] {
       const b = after(a, group, 'right');
       if (!b) return [];
       const off = b.box.y + b.box.h / 2 - (a.box.y + a.box.h / 2);
-      // two buttons with words, side by side, are one height: a big Pause beside a small Reset reads as two sizes of one control
+      // two worded buttons side by side are one height: a big Pause beside a small Reset reads as two sizes
       const tall = Math.abs(b.box.h - a.box.h);
       if (a.shown && b.shown && tall > ROW_SLACK * 2)
         return [
@@ -330,7 +337,7 @@ export function textColumn(screen: Screen): Finding[] {
     );
 }
 
-/** A button that wraps onto a line of its own fills the line: left alone and narrower than the row, it reads as stranded. */
+/** A button wrapped onto its own line fills it: narrower than the row, it looks stranded. */
 export function wrappedButton(screen: Screen): Finding[] {
   return screen.items
     .filter(
@@ -382,7 +389,7 @@ export function wrappedText(screen: Screen): Finding[] {
 
 const ICON_TEXT_MAX = 16;
 
-/** An icon belongs to the words beside it: with the words centred in a wide box and the icon left behind at its edge, they read as two pieces. */
+/** An icon belongs to its words: centering words in a wide box with the icon at the edge splits them. */
 export function iconText(screen: Screen): Finding[] {
   const out: Finding[] = [];
   for (const i of screen.items) {

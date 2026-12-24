@@ -1,4 +1,4 @@
-// matchesMock, by its numbers: each way a built piece differs from the mock's, what it says and where the limits are.
+// matchesMock, by its numbers: each way built pieces differ from the mock's, what it says and the limits.
 import { describe, expect, it } from 'vitest';
 import { matchesMock } from './rules.ts';
 import type { Item, Screen } from './types.ts';
@@ -162,7 +162,7 @@ describe('matchesMock: place below what is above', () => {
     const at = (mockBottom: number, buildBottom: number) =>
       matchesMock(scr(up(0, mockBottom), me(40)), scr(up(0, buildBottom), me(75))).find((x) => x.item === 'a')!
         .measured;
-    // a heading ending 1px below the top of the title (41 against 40) is still above it, in the mock and in the build
+    // a heading ending 1px below the title's top (41 against 40) is still above it, in mock and build
     expect(at(41, 20)).toContain('below the heading');
     expect(at(41.5, 20)).not.toContain('below');
     expect(at(20, 76)).toContain('below the heading');
@@ -248,7 +248,7 @@ describe('matchesMock: how it is painted', () => {
     const tx = one({ style: red });
     expect(tx.title).toBe("The text colour of the title is not the mock's");
     expect(tx.parts).toEqual([{ dir: 'color', label: 'Text colour', amount: '#ffffff → #ff0000' }]);
-    // text colour is judged for a piece with a font or that is text, not a bare box, and not twice for an icon
+    // text color is judged for fonted or text pieces, not bare boxes, and not twice for icons
     none({ style: red }, { kind: 'box', font: undefined });
     const bg = one({ style: style({ bg: 'rgb(0, 0, 255)' }) });
     expect(bg.title).toBe("The background of the title is not the mock's");

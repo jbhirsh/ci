@@ -1,7 +1,5 @@
-// What a state's page holds, by role and name (the coverage gate's reading, coverage.ts), and the
-// readings `run` took as it captured each state: the capture has the page in that very state, right
-// after its steps, so the gate reads it there rather than opening the build and main again (a load
-// and its steps each, for every state).
+// A state's page by role and name (the coverage gate's reading, coverage.ts), read by `run` as it
+// captures. The page is in that state then, so the gate needn't reopen build and main per state.
 
 import type { Step } from './capture.ts';
 import { UNSEEN } from './unseen.ts';

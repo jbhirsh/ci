@@ -1,5 +1,5 @@
-// A piece the screenshot holds only in part (scrolled out of its list, or across the top of the screen)
-// is marked cutByScroll, in a real WebKit page; one wholly in view is not.
+// A piece screenshotted only in part is marked cutByScroll, in real WebKit. That covers scrolled out of
+// its list, or past the top.
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';

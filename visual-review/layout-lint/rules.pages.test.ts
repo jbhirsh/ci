@@ -1,7 +1,5 @@
-// One small real page for each rule, with pieces it must flag and pieces it must leave alone
-// (ci#250). A rule that fires on something a person calls fine is proved wrong by a page here, and
-// a rule that misses what it is for is proved wrong the same way: no judgment calls. Skipped where
-// WebKit is not installed.
+// One real page per rule, with pieces to flag and pieces to leave (ci#250). Pages settle disputed
+// or missed findings, no judgment calls. Skipped without WebKit.
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';

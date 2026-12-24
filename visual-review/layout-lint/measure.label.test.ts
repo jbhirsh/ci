@@ -1,5 +1,5 @@
-// R2 in a real browser: a painted button's fill hides its label's ink, so the room round the label is read
-// from the box its words take. A 'Show 30 games' style button with room passes, one hard against its edge fails.
+// R2 in a real browser: a button's fill hides label ink, so label room comes from its words' box. A roomy 'Show
+// 30 games' button passes; one against its edge fails.
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';

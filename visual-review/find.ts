@@ -1,31 +1,9 @@
-// Which reviews an event calls for (ci#64), as the matrix the review job
-// runs: each a PR's or a mockup's screenshot run (review.ts's Target).
-// Every trigger lands here, and none waits on a clock:
+// Which reviews an event calls for (ci#64), as the review job's matrix of PR or mockup screenshot runs
+// (review.ts's Target). Every trigger lands here; none waits on a clock. It runs main's code and reads only
+// the event, API and mockup manifest.
 //
-//   - the screenshot workflow finished:
-//       on a PR: that PR's review;
-//       a push to main, or a run by hand on main that is no mockup (its
-//         shots' manifest names no issue: how a commit that started no
-//         push run gets main's shots, review.ts's reference): every open
-//         PR whose `Visual changes` waits for, or failed for want of,
-//         main's shots of that commit, and every mockup run built on it;
-//       a mockup (a run by hand on main whose manifest names its issue):
-//         its review;
-//   - the GIF bot (pr-gif.yml) finished on a PR, a person edited
-//     the description, or auto-merge was turned on or off
-//     (pull_request, or pull_request_target in an app not yet moved): the PR's review again, from its newest
-//     finished screenshot run, since its pictures or auto-merge changed.
-//     An edit that changed only the contents of visual review's own block
-//     and slots is the attach job's upload (ci#144) and calls for nothing
-//     (ownEdit): otherwise each upload would start a review of its own.
-//
-// A PR stacked on another PR's branch is reviewed as any other: review.ts
-// compares it with the finished shots of the branch below it.
-//
-// A mockup's target carries its issue's number, read from its shots'
-// manifest, so the attach job's concurrency group (keyed on the number) is
-// known when the job starts. It runs main's code and reads the event, the
-// API and that manifest only.
+// A finished PR screenshot run reviews it. A main push, or main run naming no issue, reviews PRs and mockup
+// runs waiting on that commit's shots.
 
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -64,9 +42,8 @@ export type Pull = {
 };
 
 /**
- * Downloads a run's visual-shots artifact into `dir`: 'none' when the run
- * has none, 'expired' when it's gone; any other failure throws, never
- * passing for "no shots".
+ * Downloads a run's visual-shots artifact into `dir`: 'none' when the run has none, 'expired' when
+ * gone. Other failures throw, never passing for "no shots".
  *
  * @param options gh: with the Actions token
  */
@@ -93,10 +70,8 @@ export function downloadShots({
 }
 
 /**
- * Whether a pull_request (or pull_request_target) event is an edit of the description that
- * changed only the contents of visual review's block and slots (record.ts):
- * the attach job's own upload. A retarget, a title edit, a slot added or
- * removed, or any change to the rest still calls for a review.
+ * Whether a pull_request(_target) edit changed only visual review's block and slots (record.ts):
+ * the attach job's upload. Retargets, title edits, slot changes or other edits still review.
  */
 export function ownEdit(payload: Record<string, unknown>) {
   const changes = payload.changes as { body?: { from?: unknown }; base?: unknown } | undefined;
@@ -125,9 +100,8 @@ export function latestRun(api: Api, repo: string, workflow: string, sha: string)
 /**
  * The reviews an event calls for.
  *
- * @param event mockupIssue: the issue a run by hand's shots are a mockup for,
- *   from their manifest; null when they're no mockup's (on main, main's),
- *   'none' when it took none
+ * @param event mockupIssue: the issue a hand run's shots mock up, from their manifest. null: not a
+ *   mockup (on main, main's). 'none': no shots.
  */
 export function targets({
   name,
@@ -170,6 +144,8 @@ export function targets({
     }
     return [{ kind: 'issue' as const, number, run }];
   };
+  // Stacked PRs compare with the branch below (review.ts). A mockup target carries its issue
+  // number, for the attach concurrency group.
   const forPr = (number: number, sha: string) => {
     const run = latestRun(api, repo, workflow, sha);
     if (run === null) {
@@ -179,6 +155,8 @@ export function targets({
     return [{ kind: 'pr' as const, number, run }];
   };
 
+  // A finished GIF run, description edit or auto-merge toggle re-reviews from the newest screenshot
+  // run. Unmoved apps trigger on pull_request_target.
   if (name === 'pull_request_target' || name === 'pull_request') {
     const pr = payload.pull_request as Pull;
     if (pr.state !== 'open' || pr.head.repo?.full_name !== repo) return [];
@@ -197,9 +175,8 @@ export function targets({
       log(found.why);
       return [];
     }
-    // Other than the screenshot workflow, only the GIF bot's finished run
-    // changes a PR's pictures: the PR's other workflows (the description and
-    // revision checks, named PR as the GIF bot is) call for nothing.
+    // Besides the screenshot workflow, only a finished GIF bot run changes a PR's pictures. Other
+    // PR-named workflows (description and revision checks) call for nothing.
     if (!ours && !(run.path ?? '').includes('/pr-gif.yml')) return [];
     return ours ? [{ kind: 'pr', number: found.pull.number, run: run.id }] : forPr(found.pull.number, run.head_sha);
   }
@@ -237,8 +214,8 @@ export function targets({
 }
 
 /**
- * The issue a run's shots are a mockup for, from their manifest; null when
- * they're no mockup's, and 'none' when the run took none.
+ * The issue a run's shots mock up, from their manifest. null when not a mockup, 'none' when the run
+ * took none.
  */
 export function mockupIssue({
   api,

@@ -1,5 +1,5 @@
-// report.ts: the cases the other report tests leave open, each a way an item may be missing from a
-// screen, a finding may be read on the wrong picture, or a measure may only look like one the rules write.
+// report.ts cases other tests leave open: missing items, findings read on the wrong picture, lookalike
+// rule measures.
 
 import { describe, expect, it } from 'vitest';
 import { rows } from './report.ts';

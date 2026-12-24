@@ -42,8 +42,8 @@ describe('a mock of one component', () => {
       screen: url.endsWith('/mock')
         ? { width: 300, height: 150, items: [item()] }
         : { width: 402, height: 900, items: [item()] },
-      // the rule reads the screens' sizes, not the pictures': a picture a tenth the size
-      // keeps the test off the CPU (a full-size one took 15 times as long on a busy runner)
+      // the rule reads screen sizes, not picture sizes. Tiny pictures spare the CPU: full-size took
+      // 15 times longer on a busy runner
       png: realPng(url.endsWith('/mock') ? 30 : 40, url.endsWith('/mock') ? 15 : 90),
     })) as unknown as typeof capture;
     const base = { name: 's', out: dir(), url: 'build', mock: 'mock', main: 'main', drift: true };

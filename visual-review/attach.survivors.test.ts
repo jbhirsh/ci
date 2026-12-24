@@ -1,5 +1,5 @@
-// attach.ts: the whole of each pattern it reads a hand-off and an uploaded image by, and the gh
-// call that hides an old comment.
+// attach.ts: the whole of each pattern reading hand-offs and uploaded images, and the gh call
+// hiding old comments.
 
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

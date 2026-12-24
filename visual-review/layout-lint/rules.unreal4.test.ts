@@ -1,5 +1,5 @@
-// mockEdits: which of main's pieces the mock may be missing, and which it may have added, pinned at
-// each edge (mutation testing, ci#250). Part of the plain-test set: no browser.
+// mockEdits: which of main's pieces the mock may miss or add, pinned at each edge (mutation
+// testing, ci#250). No browser.
 
 import { describe, expect, it } from 'vitest';
 import { mockEdits } from './rules.ts';

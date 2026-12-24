@@ -1,5 +1,5 @@
-// A pill, button or words drawn partly over a picture or icon beside them (the timer's count pill over the edge of
-// its dial). The page's hit test cannot see it when the picture's layer takes no clicks, so the boxes are compared.
+// A pill, button or words partly over a neighboring picture or icon (the timer's pill over its dial). Hit testing
+// misses clickless picture layers, so boxes are compared.
 import { describe, expect, it } from 'vitest';
 import { overlapping } from './rules.ts';
 import type { Item, Screen } from './types.ts';

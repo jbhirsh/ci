@@ -1,9 +1,6 @@
-// The motion length rule (ci#317, step 7): how long the page's transitions and finite animations
-// run, read before the lint calms the page. DESIGN.md's range is 150 to 250ms: shorter reads as a
-// flicker, longer as a wait. It only warns, never fails, as the plan decided: the length of a
-// transition is a taste the owner judges on the review page. One warning for each distinct length
-// of each kind of motion (every button sharing `transition-colors` is one line, not forty).
-// Reduced motion, which fails, is the visual run's own check (visual-review/motion/).
+// The motion length rule (ci#317, step 7): transition and finite animation lengths, read before
+// calming. DESIGN.md's range is 150 to 250ms. It only warns, as planned: the owner judges taste on
+// the review page.
 
 import type { Finding, Screen } from './types.ts';
 
@@ -11,7 +8,10 @@ import type { Finding, Screen } from './types.ts';
 export const MOTION_MIN_MS = 150;
 export const MOTION_MAX_MS = 250;
 
-/** Warnings for the motion on the screen that runs outside the range, one for each kind and length. */
+/**
+ * Warnings for the motion on the screen that runs outside the range, one for each kind and length.
+ * Shorter reads as flicker, longer as waiting. Reduced motion fails elsewhere (visual-review/motion/).
+ */
 export function motionLengths(screen: Screen): Finding[] {
   const seen = new Map<string, { count: number; first: NonNullable<Screen['motion']>[number] }>();
   for (const m of screen.motion ?? []) {

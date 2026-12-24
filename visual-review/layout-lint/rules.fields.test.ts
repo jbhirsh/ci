@@ -1,4 +1,5 @@
-// padded (room inside a card), alike (the same thing on other screens) and labelField (a label and its field), by their numbers.
+// padded (room inside a card), alike (the same thing elsewhere) and labelField (a label and its field), by their
+// numbers.
 import { describe, expect, it } from 'vitest';
 import { alike, labelField, padded, ratio, roomText } from './rules.ts';
 import type { Item, Screen } from './types.ts';
@@ -77,8 +78,8 @@ describe('padded', () => {
   });
 
   it('measures words from their capitals to their baseline, not to the box or to a descender', () => {
-    // the words' box is 100..160 tall with 4px of empty room above the capitals and 8px under the baseline;
-    // the ink (with a descender) reaches 5px lower than the baseline
+    // the words' box is 100..160 tall, 4px above capitals and 8px under baseline; ink with a descender
+    // reaches 5px lower
     const words = (over: Partial<Item>) => kid(70, 110, 100, 40, { ink: { x: 70, y: 114, w: 100, h: 40 }, ...over });
     // capitals from y=114 and baseline at y=146: 14 above, 14 below (card 100..160): even
     expect(run(card(), words({ caps: { top: 114, base: 146 } }))).toEqual([]);

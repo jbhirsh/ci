@@ -99,7 +99,7 @@ describe('inFeature', () => {
 });
 
 describe('a screen that marks its feature is linted only there', () => {
-  // a 10px-high word in a 30px box: the ink sits far from the middle, so centring fails wherever it is judged
+  // a 10px word in a 30px box: ink far from middle, so centering fails wherever judged
   const off = (id: string, y: number): Item => ({
     id,
     label: `"${id}"`,

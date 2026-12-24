@@ -1,7 +1,6 @@
-// Finds a glyph's own pixels on a screenshot: the rows and columns that hold anything other than
-// the background. Centring is judged on these, not on an element's box, which includes the
-// ascender and descender space a glyph never fills (the keywords thread's labels were within 0.5px
-// by box and still 1.5px off to the eye).
+// Finds a glyph's own pixels: rows and columns with anything but background. Boxes include unfilled
+// ascender and descender space. The keywords thread's labels were within 0.5px by box, yet looked
+// 1.5px off.
 
 import type { Image } from '../../lib/pixels.ts';
 import type { Box } from './types.ts';
@@ -10,13 +9,12 @@ import type { Box } from './types.ts';
 const THRESHOLD = 120;
 
 /**
- * The bounding box of the ink inside `region`, in the image's own pixels, or null when the region
- * is all background. The background is the region's top left pixel (the middle of its left
- * edge with an inset), which is never ink: a region is cut with a margin round the glyph.
+ * The ink's bounding box in `region`, image pixels, or null if all background. Regions keep a margin
+ * round the glyph.
  *
- * @param image the screenshot
- * @param region where to look, in the image's pixels
- * @param inset skipped on every side, to keep a button's own border out of the glyph
+ * @param image screenshot
+ * @param region where to look
+ * @param inset skipped on every side, excluding button borders
  */
 export function inkBox(image: Image, region: Box, inset = 0): Box | null {
   const x0 = Math.max(0, Math.floor(region.x + inset));
@@ -30,9 +28,8 @@ export function inkBox(image: Image, region: Box, inset = 0): Box | null {
     const y = Math.floor(k / w);
     return x === 0 || y === 0 || x === w - 1 || y === h - 1;
   };
-  // the background is the colour round the region's edge most often (a round fill's corners show what
-  // is behind the fill, a photo, and are a few pixels of the edge), or with an inset (a control's own
-  // fill, whose rounded corner is outside the fill) the pixel at the middle of the left edge
+  // background is the edge's commonest color, since round fill corners show a photo behind. With an
+  // inset, it is the left-middle pixel, inside the control's rounded fill.
   const o =
     inset > 0
       ? at(x0, Math.floor(y0 + h / 2))
@@ -42,17 +39,15 @@ export function inkBox(image: Image, region: Box, inset = 0): Box | null {
         );
   const [br, bg, bb] = [image.data[o], image.data[o + 1], image.data[o + 2]];
   const ink = inkMask(image, x0, y0, w, h, br, bg, bb);
-  // what reaches in from the region's edge (a photo in a round fill's corners, or the page in a
-  // control's rounded corners inside the inset) is not the glyph, which the margin keeps off the edge:
-  // it is left out, unless it is all there is. Inside an inset the glyph may touch the edge (a link
-  // with no padding): there only what lies wholly in the corners, where a rounded corner shows, goes
+  // ink reaching in from the edge (photo or page in rounded corners) isn't glyph, so drop it unless
+  // all. Inside an inset, a link's glyph may touch the edge: drop only what lies wholly in corners.
   const corner = inset > 0 ? Math.ceil(Math.min(w, h) / 3) : Infinity;
   const inner = withoutEdge(ink, w, h, edge, corner);
   return boundsOf(inner.includes(1) ? inner : ink, w, x0, y0);
 }
 
-// These visit every pixel of every item on a 4x picture, millions on a long page, so they fill and
-// walk typed arrays: an array of offsets or a tuple a pixel made them most of a page lint's time.
+// These visit millions of pixels on long 4x pages, so they use typed arrays. Offset arrays or
+// tuples per pixel took most of a page lint's time.
 
 /** 1 for each pixel of the region that differs enough from the background, row by row. */
 function inkMask(image: Image, x0: number, y0: number, w: number, h: number, br: number, bg: number, bb: number) {
@@ -75,9 +70,8 @@ function edgeKeys(w: number, h: number, edge: (k: number) => boolean): number[] 
 }
 
 /**
- * The ink mask without each run of ink pixels side by side that touches the region's edge and lies
- * wholly within `corner` pixels of a corner, both ways. The runs are found on a copy of the mask with
- * a clear pixel all round it, so a step off a row's end lands on clear ground: no step needs a guard.
+ * The ink mask minus edge-touching connected runs lying within `corner` pixels of a corner. Runs are
+ * found on a copy with a clear border, so steps off a row need no guard.
  */
 function withoutEdge(ink: Uint8Array, w: number, h: number, edge: (k: number) => boolean, corner: number): Uint8Array {
   const W = w + 2;

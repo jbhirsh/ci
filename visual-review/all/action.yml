@@ -32,8 +32,8 @@ inputs:
 runs:
   using: composite
   steps:
-    # The default branch, for the settings, never the PR: named outright,
-    # since a pull request event's default ref is the PR's merge commit.
+    # The default branch for the settings, never the PR. Named outright, since a pull request
+    # event's default ref is the merge commit.
     - uses: actions/checkout@v7
       with:
         ref: ${{ github.event.repository.default_branch }}
@@ -44,10 +44,8 @@ runs:
         node-version: 24
         package-manager-cache: false
 
-    # A push to a PR's branch: its description's table is of an older commit
-    # until the new head's screenshots are compared, so say so now, before
-    # find, which then reviews the head if its run has already finished
-    # (waiting.ts's header, ci#239).
+    # After a push, the description's table is stale until the new shots compare. Say so before
+    # find, which reviews the head if its run finished (ci#239).
     - name: Replace a stale table with a waiting note
       if: github.event_name == 'pull_request' && github.event.action == 'synchronize'
       shell: bash
@@ -76,9 +74,8 @@ runs:
       shell: bash
       run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund --prefix "$GITHUB_ACTION_PATH/../.."
 
-    # The before-and-after page is uploaded by the review's own script (before-after/publish.ts),
-    # which needs the run's upload token: a `run` step is given it only as a JavaScript action's
-    # output, set on the one step that uploads.
+    # before-after/publish.ts uploads that page with the run's upload token. A `run` step gets it
+    # only as a JavaScript action's output, set on the one upload step.
     - uses: actions/github-script@v9
       id: runtime
       with:
@@ -89,11 +86,9 @@ runs:
             core.setOutput(name, value);
           }
 
-    # Each target in turn: review, then attach what it handed off. A review
-    # that wrote nothing hands nothing off, and there is then nothing to
-    # attach. `--attach` came in gh 2.99 for a PR and by 2.104 for an issue
-    # (lib/gh.ts); the runner's image installs gh from GitHub's own apt
-    # source, so one that lags upgrades from there, signed.
+    # Each target in turn: review, then attach what it handed off. `--attach` came in gh 2.99 (PR)
+    # and by 2.104 (issue), see lib/gh.ts. An older runner gh upgrades from GitHub's signed apt
+    # source.
     - name: Review each target and attach its table
       if: steps.find.outputs.any == 'true'
       shell: bash

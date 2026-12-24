@@ -1,6 +1,5 @@
-// A mock piece is paired with one build piece at most (pairOf's doc says a taken one is excluded).
-// The pairs were all made before any piece was recorded as taken, so two build pieces with the
-// same key both paired with the same mock piece.
+// A mock piece pairs with at most one build piece (pairOf's doc). Pairs were once all made before
+// any was marked taken, so same-key build pieces shared one.
 
 import { describe, expect, it } from 'vitest';
 import { matchesMock } from './rules.ts';

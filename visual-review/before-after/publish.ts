@@ -1,8 +1,5 @@
-// Puts the before-and-after page (ci#379) on the run and its link in the table's hand-off: run.ts
-// calls it after a review that handed something off. The page is uploaded as one file, unzipped
-// (`skipArchive`), so GitHub shows it in the browser rather than as a download; it needs the run's
-// runtime token, which action.yml passes on. When it can't be made or uploaded, the table goes
-// up with what it linked before, and the job fails saying why.
+// Puts the before-and-after page (ci#379) on the run and links it in the hand-off. run.ts calls it
+// after a hand-off. On failure the table keeps its old links and the job says why.
 
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -40,6 +37,10 @@ export const buildPage: Build = async (request, { title, until, repo }) => {
   return { html: pageHtml({ title, pages: group ? [...pages, group] : pages, until }), missing };
 };
 
+/**
+ * One unzipped file (`skipArchive`), so GitHub shows it rather than downloading it. That needs the
+ * run's runtime token, which action.yml passes.
+ */
 export const uploadFile: Upload = async (name, file) => {
   const { DefaultArtifactClient } = await import('@actions/artifact');
   const { id } = await new DefaultArtifactClient().uploadArtifact(name, [file], path.dirname(file), {
@@ -53,8 +54,8 @@ export const uploadFile: Upload = async (name, file) => {
 /**
  * Builds and uploads the page, and writes its link into `<handoffDir>/attach.json`.
  *
- * @param options `repo`: owner/name; `runId`: the run the file is uploaded to; `attempt`: that
- *   run's attempt, as GitHub refuses a second file of one name in a run
+ * @param options `repo`: owner/name. `runId`: the upload run. `attempt`: its attempt, as GitHub
+ *   refuses a duplicate file name in a run.
  */
 export async function addPage({
   request,

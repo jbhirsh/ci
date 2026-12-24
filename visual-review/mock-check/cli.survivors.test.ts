@@ -1,5 +1,5 @@
-// cli.ts's hash: it follows the order of the plan's states and the author's checklist as written,
-// and a reviewer that is not a file name is refused.
+// cli.ts's hash follows the plan's state order and the author's checklist as written; a
+// non-filename reviewer is refused.
 
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

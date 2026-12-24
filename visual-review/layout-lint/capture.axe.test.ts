@@ -1,5 +1,5 @@
-// The axe scan inside the lint's capture (ci#317), in a real WebKit page: a page with a broken
-// control is found, the same page mended is clean, and each finding's box sits on its element.
+// The axe scan inside the lint's capture (ci#317), in real WebKit. Broken is found, mended is
+// clean, and boxes sit on elements.
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';

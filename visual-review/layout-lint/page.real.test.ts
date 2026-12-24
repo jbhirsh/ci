@@ -1,6 +1,5 @@
-// The review page's own behaviour that only shows in a browser: a tooltip stays on the screen, and
-// a zoomed picture sits in the middle of its layer. Skipped where there is no browser (see
-// measure.real.test.ts).
+// The review page's browser-only behavior: tooltips stay on screen, and zoomed pictures center in
+// their layer. Skipped without a browser (see measure.real.test.ts).
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -145,7 +144,7 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
     }
   });
 
-  /** A page of three states (two iOS, one desktop) whose first state has a nested pair of groups and an item that is only in the build. */
+  /** A page of three states (two iOS, one desktop). The first has nested groups and a build-only item. */
   const multi = (): string => {
     const dir = mkdtempSync(path.join(tmpdir(), 'pg-'));
     for (const n of ['phone-default', 'phone-picked', 'desk-tags']) {
@@ -458,7 +457,7 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
           }
         ).__reviewRegion(0, 0, 0),
       );
-      // whole (to 314) or cut by no more than 5px (a crop narrower than the usual floor is as good as a wide one)
+      // whole (to 314) or cut by at most 5px (a crop narrower than the usual floor is fine)
       expect(r.x + r.w <= 149 || r.x + r.w >= 314).toBe(true);
     });
   });
@@ -635,7 +634,7 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
           parts: [{ dir: 'bolder', label: 'Bolder', amount: '' }],
         } as never,
       ],
-      // a sheet title that ends just left of the piece's usual crop, and buttons under the piece, each taller than the margin
+      // a sheet title ending just left of the usual crop, and buttons under the piece, each taller than the margin
       pieces: {
         build: [
           { x: 16, y: 73.2, w: 57.2, h: 22.4 },
@@ -683,7 +682,7 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
           parts: [{ dir: 'bolder', label: 'Bolder', amount: '' }],
         } as never,
       ],
-      // a button that starts a pixel inside the crop's bottom edge: it is cut, not taken in whole, so it does not excuse a crop off the middle
+      // a button starting a pixel inside the crop's bottom edge is cut, so doesn't excuse an off-middle crop
       pieces: {
         build: [
           { x: 279.4, y: 136.4, w: 44, h: 47.6 },

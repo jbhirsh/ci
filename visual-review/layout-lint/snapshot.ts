@@ -1,12 +1,12 @@
-// A real page, frozen as one html file (ci#250): the mocks' starting point. A mock is made by
-// opening the running app, taking its html as it is in the state under review (the steps), and
-// editing that html, never by drawing a page that only looks like the app. The file keeps the
-// page's own styles (every stylesheet's rules inlined, no scripts), so it paints as the page did
-// and can be opened from disk; pictures and fonts still load from the app's address (`<base>`).
+// A real page frozen as one html file (ci#250): the mocks' starting point. Edit the running app's
+// html in the reviewed state. Never draw a lookalike page.
 
 import { launch, type Step } from './capture.ts';
 
-/** The page's html, as an expression the browser runs. */
+/**
+ * The frozen page, as an expression the browser runs: styles inline, no scripts. Fonts go in as
+ * data, as a disk page can't fetch them (CORS). Pictures still load from the app (`<base>`).
+ */
 export const FREEZE = `(async () => {
   const root = document.documentElement.cloneNode(true);
   let css = '';
@@ -34,12 +34,12 @@ export const FREEZE = `(async () => {
 })()`;
 
 /**
- * Opens `url`, runs the steps to reach the state, and returns the page's html frozen as it is.
+ * Opens `url`, runs the steps to the state, returns frozen html.
  *
  * @param url the running app
- * @param steps how to reach the state under review
- * @param width the viewport's width, so media queries answer as they do on the screen
- * @param height the viewport's height
+ * @param steps how to reach the state
+ * @param width viewport width, so media queries answer as on screen
+ * @param height viewport height
  */
 export async function snapshot(url: string, steps: readonly Step[] = [], width = 402, height = 874): Promise<string> {
   const browser = await launch();

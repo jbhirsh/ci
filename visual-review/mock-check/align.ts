@@ -1,10 +1,6 @@
-// Lines a mockup's picture up with the finished screen's and says where they differ
-// (ci#243): both are cut to the same width, the shorter is padded at the bottom with
-// a colour that always counts as different, and pixelmatch's verdict is counted for
-// each pixel row, so a caller can ask about any box or 48px band of the screen.
-//
-// It never rescales: a pair of different widths is a different capture, and every band
-// of it would differ for no reason an agent could fix by editing the checklist.
+// Lines a mockup's picture up with the finished screen's and says where they differ (ci#243). Same
+// width; the shorter pads with an always-different color. pixelmatch is counted per pixel row, for
+// boxes or bands.
 
 import type { Image, Pixels } from '../../lib/pixels.ts';
 
@@ -35,7 +31,8 @@ function padded(image: Image, height: number) {
 }
 
 /**
- * Compares a mock with a build.
+ * Compares a mock with a build. It never rescales: different widths mean different captures,
+ * differing everywhere for no checklist-fixable reason.
  *
  * @throws {Error} when the widths differ, naming both
  */

@@ -1,11 +1,5 @@
-// The colour maths behind the review page's contrast picker (ci#250): the WCAG ratio of two
-// colours, and the options a person is offered to fix a text that is hard to read. Pure, so the
-// page script's copy of it (page-client.ts) can be held to it by test.
-//
-// A faded text (an opacity below 1 on it or above it, or a colour with alpha) is offered first at
-// the dimmest opacity that still reaches the ratio, then two stronger steps; a text at full
-// strength is offered colours from the lightest that reaches it, moving toward black or white (the
-// side that contrasts more with the background), then two stronger steps.
+// The color math behind the review page's contrast picker (ci#250): WCAG ratios and fix options for
+// hard-to-read text. Pure, so a test holds the page script's copy (page-client.ts) to it.
 
 export type Rgb = [number, number, number];
 
@@ -68,13 +62,14 @@ export function stepBefore(at: (t: number) => string, bg: string, need: number):
 const spread = (k: number): number[] => [k, k + (STEPS - k) / 3, k + (2 * (STEPS - k)) / 3];
 
 /**
- * What to offer for a text of colour `fg` on `bg` that needs `need` to 1.
+ * Options for text `fg` on `bg` needing `need` to 1.
+ * `fade` is the text's opacity as drawn (1 at full strength).
  *
- * @param fade the text's opacity as drawn (1 when it is at full strength)
- * @returns three options, the weakest that passes first; empty when no colour can reach it
+ * @returns three options, the weakest passing first; empty when no color reaches it
  */
 export function options(fg: string, bg: string, need: number, fade: number): Option[] {
   const out: Option[] = [];
+  // Faded text gets the dimmest passing opacity, then two stronger.
   if (fade < 1) {
     const at = (t: number) => mix(bg, fg, t);
     const k = firstStep(at, bg, need);
@@ -85,6 +80,8 @@ export function options(fg: string, bg: string, need: number, fade: number): Opt
       }
     return out;
   }
+  // Full-strength text moves toward black or white, whichever contrasts more: the lightest passing
+  // color, then two stronger.
   const end = luminance(bg) > 0.18 ? '#000000' : '#ffffff';
   const at = (t: number) => mix(fg, end, t);
   const k = firstStep(at, bg, need);

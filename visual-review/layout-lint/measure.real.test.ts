@@ -1,6 +1,5 @@
-// MEASURE (measure.ts) runs inside a page, so its guesses are only tested in a real browser. These
-// tests open small pages in a real browser and are skipped where there is none; they need the
-// browser, not an app.
+// MEASURE (measure.ts) runs inside a page, so only a real browser tests it. Small pages, no app;
+// skipped without a browser.
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -107,7 +106,7 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
     expect(decoration).not.toContain('same-size');
     // hidden from assistive tech but taking taps, it is not a decoration
     expect(rules(await measure(pieces('aria-hidden="true"')))).toContain('buried');
-    // a decoration is no piece of the layout at all: no box to hold to the size of others like it
+    // a decoration is no layout piece: no box to size-match
     const boxes = async (html: string) => (await measure(html)).items.filter((i) => i.kind === 'box').length;
     expect(await boxes(pieces('aria-hidden="true"'))).toBeGreaterThan(0);
     expect(
@@ -656,7 +655,8 @@ describe.skipIf(!hasBrowser)('measure: pieces that wrap, nest and scroll', () =>
     const card = (pad: string) =>
       `<div style="height:1500px"></div><div style="margin:20px;width:300px;padding:${pad};background:#333;border-radius:14px"><div style="font:14px/20px system-ui">Title of the card</div><div style="font:13px/19px system-ui;margin-top:8px">Second line of the card</div></div><div style="height:1500px"></div>`;
     const slice = async (pad: string) => await capture(`file://${page(card(pad))}`, [{ slice: 1400 }], 402, 700);
-    // 13.5px above the title is 18px to the eye (its capitals start 4.5px under the line box); 13.5px under is 18px under the last baseline
+    // 13.5px above the title looks 18px (capitals start 4.5px under the line box); 13.5px under is 18px below the
+    // baseline
     const even = await slice('13.5px 18px 13.5px');
     expect(even.scrollY).toBe(1400);
     const title = even.screen.items.find((i) => i.label === '"Title of the card"');
@@ -668,7 +668,7 @@ describe.skipIf(!hasBrowser)('measure: pieces that wrap, nest and scroll', () =>
     expect(lint(tight.screen).map((f) => f.rule)).toContain('padded');
   });
   it('measures a page scrolled as far as it goes at the scroll the picture is taken at, though a box is shorter for a moment', async () => {
-    // the last box has a height of its own: asking whether it fits its words shortens the page for a moment, which pulls a page at its end up
+    // the last box has its own height: the fit check briefly shortens the page, pulling an end-scrolled page up
     const f = page(
       `<div style="height:1800px"></div><button id="m" style="display:block;margin:0 20px;width:200px;height:44px">Mark</button><div style="margin:20px;height:400px;background:#333;border-radius:14px"><div style="padding:10px">Few words</div></div>`,
     );

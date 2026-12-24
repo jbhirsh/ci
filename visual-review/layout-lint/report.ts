@@ -1,7 +1,6 @@
-// The measured list a person reads (ci#250): one numbered row for each finding, worst first, in
-// plain words. A red `!` is a fix, a yellow `!` a deliberate difference (with its reason), and one
-// green check says how many things matched. The numbers are what the page's pictures show as
-// markers, so row N and marker N are the same thing. The pixel measures stay in `measured`.
+// The measured list (ci#250): one plain row per finding, worst first. Red `!` is a fix; yellow `!`
+// a deliberate difference; one green check counts matches. Row N is picture marker N. Pixel
+// measures stay in `measured`.
 
 import { pairBoxes, pairOf, roomShort } from './rules.ts';
 import type { Box, Finding, Item, Part, Screen } from './types.ts';
@@ -45,9 +44,8 @@ const PLACE_MAX = 0.25;
 const LINE_MAX = 80;
 
 /**
- * Numbers the rows of each kind by the small container they share: two items whose nearest shared
- * ancestor on the screen is no bigger than a quarter of it, or that stand on one line of the screen
- * ("Any length" and "Any" in one toolbar), sit together, so a person sees one place, not two. Slips are never grouped.
+ * Numbers each kind's rows by a small shared container. Items whose ancestor is at most a quarter screen, or on one
+ * line ("Any length", "Any"), count as one place. Slips are never grouped.
  */
 function grouped(out: Row[], screens: (r: Row) => Screen | undefined) {
   const chain = (s: Screen, id: string | undefined) => {
@@ -63,7 +61,7 @@ function grouped(out: Row[], screens: (r: Row) => Screen | undefined) {
   const drift = out.filter((r) => r.kind === 'missing' || r.kind === 'extra' || r.kind === 'differs');
   const parent = new Map(drift.map((r) => [r, r]));
   const find = (r: Row): Row => (parent.get(r) === r ? r : find(parent.get(r) as Row));
-  // a row about something as big as a quarter of the screen (the component itself) is a place of its own
+  // a row about something a quarter screen big (the component itself) is its own place
   const big = (r: Row, s: Screen) => {
     const b = s.items.find((i) => i.id === r.item)?.box;
     return !!b && b.w * b.h > PLACE_MAX * s.width * s.height;
@@ -98,8 +96,8 @@ function grouped(out: Row[], screens: (r: Row) => Screen | undefined) {
 }
 
 /**
- * The item just above one on the screen: the nearest whose bottom is at or above its top and that
- * shares part of its width. A box that holds it never counts.
+ * The item just above one: nearest bottom at or above its top, sharing width. A holding box never
+ * counts.
  */
 function itemAbove(s: Screen | undefined, it: Item | undefined): Box | undefined {
   if (!s || !it) return undefined;
@@ -110,8 +108,8 @@ function itemAbove(s: Screen | undefined, it: Item | undefined): Box | undefined
     const a = o.box;
     const overlap = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
     if (a.y + a.h > b.y + 1 || overlap < 0.3 * Math.min(a.w, b.w)) continue;
-    // a row that spans the page is the page's plumbing, not what sits above a control: it would
-    // draw the mock's crop over a different area than the build's
+    // a page-spanning row is plumbing, not what's above a control: it would crop mock and build
+    // differently
     if (a.w > 4 * b.w + 40) continue;
     if (!best || a.y + a.h > best.y + best.h) best = a;
   }
@@ -121,7 +119,7 @@ function itemAbove(s: Screen | undefined, it: Item | undefined): Box | undefined
 const ORDER = { fix: 0, warning: 1, deliberate: 2 } as const;
 
 /** A finding's reason for a person: the author's reason, and nothing for a fix (its title says it all). */
-/** What a slip measured, short enough for a line under its name: no repeat of the name, no limit (its check says it). */
+/** What a slip measured, as a short line under its name: no repeated name or limit (its check says it). */
 function shortMeasure(f: Finding): string {
   const centre = /^ink centre is (-?[\d.]+)px across and (-?[\d.]+)px down/.exec(f.measured);
   if (centre) {
@@ -152,12 +150,12 @@ function detailOf(f: Finding): string {
 }
 
 /**
- * Rows for one pair (or one build, with no mock), worst first, with the matched count last.
+ * Rows for one pair (or build alone), worst first, matched count last.
  *
- * @param findings what the rules found
- * @param build the build's screen
- * @param mock the mock's screen, when it has one
- * @param checked how many individual checks ran, so the green row can say how many passed
+ * @param findings the rules' findings
+ * @param build build screen
+ * @param mock mock screen, if any
+ * @param checked checks run, for the green row's passed count
  */
 export function rows(findings: readonly Finding[], build: Screen, mock: Screen | undefined, checked: number): Row[] {
   const byId = (s: Screen | undefined, id: string | undefined): Item | undefined => s?.items.find((i) => i.id === id);

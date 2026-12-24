@@ -1,6 +1,5 @@
-// Real pages for the rules that judge more than one screen or condition (ci#317,
-// step 10). `rules.pages.test.ts` holds the one-screen rules; every other rule has its bad and good
-// page here or in the test file named for it, and `rules.audit.test.ts` fails a rule with none.
+// Real pages for multi-screen or multi-condition rules (ci#317, step 10). rules.pages.test.ts holds
+// one-screen rules. rules.audit.test.ts fails rules without pages.
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';

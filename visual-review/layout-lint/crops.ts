@@ -1,7 +1,6 @@
-// A review page's crops are measured too (ci#250): each picture is cut round its own piece, and a
-// crop that runs past its picture, or cuts a neighbouring control by more than the margin the
-// crop leaves round a piece, is a fault of the page's generator, found here before anyone is
-// shown it. The page exposes its own boxes (`__reviewRegion`) and its measured pieces.
+// A review page's crops are measured too (ci#250). A crop past its picture, or cutting a neighbor
+// beyond margin, is the generator's fault. It is caught before anyone sees it. The page exposes
+// `__reviewRegion` and its measured pieces.
 
 import { pathToFileURL } from 'node:url';
 import { launch } from './capture.ts';
@@ -12,7 +11,10 @@ export const CUT_LIMIT = 5;
 export const CENTRE_LIMIT = 12;
 /** The widest a crop of one piece may be: wider pulls in a neighbour's text. */
 export const WIDE_LIMIT = 330;
-/** The narrowest and shortest crop the generator aims for (page-client.ts's MIN_W and MIN_H): a piece nearer the picture's edge than half of it can't be centred in one. */
+/**
+ * The smallest crop the generator aims for (page-client.ts's MIN_W, MIN_H). A piece within half of it from an
+ * edge can't be centered.
+ */
 const MIN_W = 150;
 const MIN_H = 64;
 

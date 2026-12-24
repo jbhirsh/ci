@@ -36,7 +36,7 @@ describe('inkBox', () => {
   });
 
   it("takes the colour round most of the region's edge as the background, not a corner showing a photo", () => {
-    // a dark disc filling the region but for its corners, where a photo of other colours shows, and a white glyph in it
+    // a dark disc filling all but the region's corners, which show other-colored photo, with a white glyph inside
     const img = image(20, 20, [[0, 0, 20, 20]]);
     for (const [x, y] of [
       [0, 0],
@@ -128,8 +128,8 @@ describe('inkBox, at its edges', () => {
   });
 
   it('takes the background from the middle of the left edge with an inset, not its top', () => {
-    // the top half of the region is dark, the bottom half white; a dark mark sits low down: on the
-    // white, the dark band (no corner's) and the mark are the ink; on the dark, the white half would be
+    // top half dark, bottom half white; a low dark mark. On white, the dark band (no corner's) and mark
+    // are ink, not the white half.
     const img = image(20, 20, [
       [0, 0, 20, 9],
       [12, 14, 2, 2],
@@ -138,9 +138,8 @@ describe('inkBox, at its edges', () => {
   });
 
   it("keeps a glyph that touches an inset's edge, as a link with no padding does, and leaves out each corner's page", () => {
-    // a dark control 60 by 24 with the page's white in all four corners, inset 2, and words touching
-    // the inset's top, bottom, left and right edges away from the corners (the left edge's middle row
-    // is the background's sample, so the words there sit above it)
+    // a dark 60 by 24 control, white page in its corners, inset 2. Words touch the inset's edges away
+    // from corners. The left-middle row is the background sample, so those words sit above.
     const img = image(60, 24, [[0, 0, 60, 24]]);
     for (const [x, y] of [
       [2, 2],
@@ -242,8 +241,8 @@ describe('inkBox, at its edges', () => {
   });
 
   it('tells colours apart in every channel when counting the edge', () => {
-    // a black region with a white mark, its top row white and its bottom row white but for one
-    // channel: two colours of 12 each against black's 20 down the sides, so black is the background
+    // a black region, white mark; top row white, bottom white but one channel. Two colors of 12
+    // each lose to black's 20 sides, so black is background.
     for (const c of [0, 1, 2]) {
       const img = image(12, 12, [[0, 0, 12, 12]]);
       const bottom: [number, number, number] = [255, 255, 255];

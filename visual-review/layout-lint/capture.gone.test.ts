@@ -35,8 +35,8 @@ describe.skipIf(!hasBrowser)('the calmed page, in a real browser', () => {
       const shown = await page.evaluate<string[]>(
         `[...document.querySelectorAll('p')].map((p) => getComputedStyle(p).visibility)`,
       );
-      // f to h stay: a pseudo-element's fade, a fade still a minute off, one played backwards; i ends
-      // faded, j fades and comes back, k fades after a short stagger, l is held hidden inside a faded box
+      // f to h stay: a pseudo-element's fade, a fade a minute off, one played backwards. i ends faded, j
+      // fades and returns, k fades after a short stagger, l is hidden in a faded box.
       expect(shown).toEqual(
         'hidden hidden visible visible visible visible visible visible hidden visible hidden hidden'.split(' '),
       );

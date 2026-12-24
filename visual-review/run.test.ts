@@ -157,10 +157,8 @@ const MB = 'c'.repeat(40);
 const REPO = 'jbhirsh/app';
 
 /**
- * GitHub for a review of PR 5 whose run 1 changed a screen against main's
- * run 2, on a repository whose main branch is `trunk`: the routes the review
- * reads, and gh's GraphQL and artifact downloads (shots and their manifest
- * written where it is asked to put them). Records every call.
+ * GitHub for a review of PR 5: run 1 changed a screen against main's run 2, main branch `trunk`.
+ * Fakes routes, GraphQL and downloads with shots and manifest. Records calls.
  */
 function changedScreen() {
   const routes: Record<string, unknown> = {
@@ -257,8 +255,8 @@ describe('main, against a fake gh', () => {
         { gh, api },
       ),
     ).toBe(5);
-    // UPLOAD_LOGIN names the account, so BOT_PR_TOKEN is never called: it is
-    // the Actions token's GraphQL (the PR's facts and its earlier pushes), and no download.
+    // UPLOAD_LOGIN names the account, so BOT_PR_TOKEN is never called. PR facts and earlier pushes
+    // use the Actions token's GraphQL, with no download.
     const later = calls.map(([token, args]) => [token, args[1]]);
     expect(later.length).toBeGreaterThan(0);
     expect(later).toEqual(later.map(() => ['actions', 'graphql']));
@@ -304,8 +302,8 @@ describe('main, against a fake gh', () => {
 
 describe('main, running gh itself', () => {
   /**
-   * A gh first on PATH that names the account for BOT_PR_TOKEN and answers
-   * GraphQL for the Actions token, failing for any other token or command.
+   * A gh first on PATH naming BOT_PR_TOKEN's account and answering Actions-token GraphQL, failing
+   * other tokens or commands.
    */
   function fakeGh() {
     const dir = mkdtempSync(path.join(tmpdir(), 'fake-gh-'));
@@ -363,8 +361,8 @@ describe('main, running gh itself', () => {
 });
 
 describe('node visual-review/run.ts, in this process', () => {
-  // Its command line, run in process so coverage and Stryker see it
-  // (lib/test-script.ts): it runs main on the environment it is given.
+  // Its command line, run in process for coverage and Stryker (lib/test-script.ts): main on the
+  // given environment.
   it('runs the review on its environment', async () => {
     await expect(
       runAsScript(path.join(import.meta.dirname, 'run.ts'), [], {

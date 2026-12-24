@@ -1,13 +1,12 @@
-// The script the lint runs inside the page (ci#250), as text: Stryker runs the tests over
-// instrumented code, which can't be sent into a browser (CLAUDE.md), so the page gets an
-// expression, not a function. It reads every visible item: its box, its whole container (the
-// nearest ancestor that is a control or paints a background, border or shadow), the same-kind
-// group and stack it belongs to, its text style, how far a control answers a tap (probed with
-// elementFromPoint), and `data-lint-ok="rule: reason; rule: reason"` marks on it or its ancestors.
-// Ink is not read here: it is found on the screenshot (capture.ts).
+// The script the lint runs inside the page (ci#250), as text: instrumented code can't be sent into
+// a browser (CLAUDE.md). Ink is read from the screenshot instead (capture.ts).
 
 import { UNSEEN } from './unseen.ts';
 
+/**
+ * It reads every visible item: box, container, same-kind group and stack, text style. Also tap
+ * reach (elementFromPoint) and `data-lint-ok` marks, its own or ancestors'.
+ */
 export const MEASURE = String.raw`(() => {
   const unseen = ${UNSEEN};
   const SKIP = new Set(['SCRIPT', 'STYLE', 'HEAD', 'META', 'LINK', 'NOSCRIPT', 'TITLE', 'BR', 'PATH', 'CIRCLE', 'RECT', 'G', 'LINE', 'POLYLINE', 'POLYGON', 'USE', 'DEFS']);

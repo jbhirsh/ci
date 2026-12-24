@@ -1,7 +1,6 @@
-// How many captures run at once. Each is a browser of its own (its screenshot is the slow part,
-// and a browser per capture scales across cores, where tiles of one page do not) plus a decode of
-// the picture in a worker, so the limit is the cores, held down by the memory a 4x picture of a
-// tall page takes (a few hundred MB decoded). `LINT_JOBS` sets it.
+// Concurrent captures. Each is a browser (screenshots are slow, and browsers scale across cores)
+// plus a worker decode. Cores and memory limit it: a tall 4x picture decodes to hundreds of MB.
+// `LINT_JOBS` sets it.
 
 import { availableParallelism } from 'node:os';
 

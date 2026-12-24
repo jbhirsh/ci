@@ -1,5 +1,5 @@
-// Words painted in no colour (a PDF page's text layer over its drawing) are not text on the screen,
-// in a real WebKit page; words a gradient fills or an outline draws are.
+// Unpainted words (a PDF text layer over its drawing) aren't screen text, in real WebKit;
+// gradient-filled or outlined words are.
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -47,8 +47,8 @@ describe.skipIf(!hasBrowser)('words no one can see, in a real browser', () => {
 });
 
 describe.skipIf(!hasBrowser)('the same words, around them and to the coverage gate', () => {
-  // The browser starts and closes in hooks, so a hang there fails as a hook's and a hang in a
-  // page call fails as the test's (ci#423's run timed out in one of the three).
+  // The browser starts and closes in hooks, so a failure says where it hung
+  // (ci#423's run timed out).
   let browser: Browser;
   beforeAll(async () => {
     browser = await webkit.launch();

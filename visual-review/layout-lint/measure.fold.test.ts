@@ -1,5 +1,5 @@
-// Speed, in a real browser: a piece that starts below the first screen is left out of the answer, so the page is not
-// scrolled to it and probed (the largest cost of a long page). One on the screen is still measured, tap area and all.
+// Speed, in a real browser: a piece below the first screen is left out, unscrolled and unprobed. That is the
+// biggest long-page cost. On-screen ones are fully measured.
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
