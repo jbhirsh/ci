@@ -13,7 +13,9 @@ description: >-
 
 inputs:
   token:
-    description: "The CI app's installation token, with Actions read and write."
+    description: >-
+      The CI app's installation token, with Actions read and write. When the branch rule takes
+      `context` only from the app, it posts the row too, and also needs "Commit statuses: write".
     required: true
   workflow:
     description: The screenshot workflow's file name.
@@ -25,6 +27,11 @@ inputs:
 runs:
   using: composite
   steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        package-manager-cache: false
+
     - name: Start the screenshot run
       shell: bash
       env:
@@ -39,11 +46,14 @@ runs:
         BRANCH: ${{ github.event.pull_request.head.ref }}
         PR: ${{ github.event.pull_request.number }}
         MERGE: ${{ github.sha }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         PAGE: ${{ github.server_url }}/${{ github.repository }}/actions/workflows/${{ inputs.workflow }}
       run: |
+        # From the source the branch rule asks for, or an earlier pass of this head would stand
+        # (lib/post-status.ts). The app's token needs "Commit statuses: write" for that.
         status() {
-          GH_TOKEN="$STATUS_TOKEN" gh api -X POST "repos/$REPO/statuses/$HEAD" \
-            -f state="$1" -f context="$CONTEXT" -f description="$2" -f target_url="$PAGE" --silent
+          GH_TOKEN="$STATUS_TOKEN" APP_TOKEN="$DISPATCH_TOKEN" SHA="$HEAD" BRANCH="$DEFAULT_BRANCH" \
+            STATE="$1" DESCRIPTION="$2" TARGET_URL="$PAGE" node "$GITHUB_ACTION_PATH/../../lib/post-status.ts"
         }
         # A job of an older push that gets here late would start a run that cancels the newer one.
         current=$(GH_TOKEN="$STATUS_TOKEN" gh api "repos/$REPO/pulls/$PR" --jq .head.sha)

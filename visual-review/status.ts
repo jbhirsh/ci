@@ -184,7 +184,7 @@ function noReference(base: string): string {
  * Whether a `Visual changes` status awaits or lacked main's shots of commit `short`. That commit's
  * main run (push or hand) settles both (find.ts).
  *
- * @param st the Actions token's status, or null
+ * @param st the status from the rule's source, or null
  * @param short the commit's first 7 characters
  */
 export function waitsOnMain(st: { state: string; description: string } | null, short: string) {

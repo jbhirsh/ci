@@ -231,6 +231,34 @@ describe('review', () => {
     expect(f.calls.some((c) => c.method === 'PATCH')).toBe(false);
   });
 
+  it("posts with the other app's token when the rule takes the status from it, and warns without one", () => {
+    for (const appToken of ['t', undefined]) {
+      const f = fake();
+      const sent: unknown[] = [];
+      const lines: string[] = [];
+      const api: Io['api'] = (method, route, body, options) => {
+        if (method === 'POST') sent.push(options);
+        return f.io.api(method, route, body);
+      };
+      review(PR, { s, io: { ...f.io, api, statusApp: () => 424242, appToken, log: (l) => lines.push(l) } });
+      expect(sent).toEqual([appToken ? { token: appToken } : undefined]);
+      expect(lines.some((l) => l.includes('::warning::'))).toBe(!appToken);
+    }
+  });
+
+  it('posts with the Actions token when the rule names no other app, even with an app token', () => {
+    for (const statusApp of [undefined, () => undefined]) {
+      const f = fake();
+      const sent: unknown[] = [];
+      const api: Io['api'] = (method, route, body, options) => {
+        if (method === 'POST') sent.push(options);
+        return f.io.api(method, route, body);
+      };
+      review(PR, { s, io: { ...f.io, api, appToken: 't', ...(statusApp ? { statusApp } : {}) } });
+      expect(sent).toEqual([undefined]);
+    }
+  });
+
   it('hands off where a small change is and a zoom of it, not the screens', () => {
     const f = fake({
       shots: {

@@ -20,10 +20,36 @@ inputs:
   results:
     description: "`toJSON(needs.*.result)`: skipped and success pass."
     required: true
+  app-client-id:
+    description: >-
+      The CI app's client id. With app-private-key, `context` is posted with the app's token when the
+      branch rule takes it only from that app (lib/status-source.ts). The app needs "Commit
+      statuses: write". Without them, or while the rule names GitHub Actions, the Actions token
+      posts it.
+    default: ""
+  app-private-key:
+    description: The CI app's private key, with app-client-id.
+    default: ""
 
 runs:
   using: composite
   steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        package-manager-cache: false
+
+    # A step that fails leaves the Actions token, which the rule may refuse: post-status says so.
+    - name: Sign in to the CI app
+      id: app
+      if: inputs.app-client-id != '' && inputs.app-private-key != ''
+      continue-on-error: true
+      uses: actions/create-github-app-token@v3
+      with:
+        client-id: ${{ inputs.app-client-id }}
+        private-key: ${{ inputs.app-private-key }}
+        permission-statuses: write
+
     - name: Set the status
       shell: bash
       env:
@@ -33,6 +59,8 @@ runs:
         RESULTS: ${{ inputs.results }}
         REPO: ${{ github.repository }}
         SHA: ${{ github.sha }}
+        BRANCH: ${{ github.event.repository.default_branch }}
+        APP_TOKEN: ${{ steps.app.outputs.token }}
         RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       run: |
         tested=$(gh api "repos/$REPO/commits/$MERGE" --jq '.parents[1].sha')
@@ -43,5 +71,4 @@ runs:
         else
           state=failure text="The screenshot run failed: open it to see the part, and re-run failed jobs"
         fi
-        gh api -X POST "repos/$REPO/statuses/$SHA" \
-          -f state="$state" -f context="$CONTEXT" -f description="$text" -f target_url="$RUN" --silent
+        STATE="$state" DESCRIPTION="$text" TARGET_URL="$RUN" node "$GITHUB_ACTION_PATH/../../lib/post-status.ts"

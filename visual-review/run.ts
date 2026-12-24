@@ -1,9 +1,10 @@
 // review.ts against GitHub, for the review job. GH_TOKEN (Actions) does API, GraphQL and downloads.
-// BOT_PR_TOKEN (UPLOAD_TOKEN) names an account and enables Dependabot auto-merge.
+// BOT_PR_TOKEN (UPLOAD_TOKEN) names an account and enables Dependabot auto-merge. APP_TOKEN, the
+// CI app's, posts `Visual changes` when the branch rule names that app.
 //
 //     node run.ts
 //
-// It reads GH_TOKEN, UPLOAD_TOKEN, TARGET (one matrix entry, JSON), GITHUB_REPOSITORY,
+// It reads GH_TOKEN, UPLOAD_TOKEN, APP_TOKEN, TARGET (one matrix entry, JSON), GITHUB_REPOSITORY,
 // DEFAULT_BRANCH and HANDOFF_DIR. It runs from the app's main checkout, for its settings.
 
 import { spawnSync } from 'node:child_process';
@@ -11,6 +12,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { setOutput } from '../lib/actions.ts';
 import { appConfig, appRoot } from '../lib/app.ts';
+import { postOptions, requiredApp } from '../lib/status-source.ts';
 import { ghApi } from '../lib/comment.ts';
 import { PIXELS } from '../lib/pixels.ts';
 import { enable } from '../dependabot-merge/enable.ts';
@@ -62,8 +64,8 @@ function realGh(token: string, args: string[]): string {
 }
 
 /**
- * The review's io against GitHub, on the Actions token. Turning auto-merge on uses BOT_PR_TOKEN,
- * so the merge starts main's workflows. action.yml uploads HANDOFF_DIR.
+ * The review's io against GitHub, on the Actions token but for `appToken`. Turning auto-merge on
+ * uses BOT_PR_TOKEN, so the merge starts main's workflows. action.yml uploads HANDOFF_DIR.
  *
  * @param options handedOff: told when a hand-off is written
  */
@@ -86,11 +88,18 @@ export function gitHubIo({
   handedOff: () => void;
   page?: Io['page'];
 }): Io {
+  let asked: { app: number | undefined } | undefined;
   return {
     ...(page ? { page } : {}),
     repo,
     main: env.DEFAULT_BRANCH || 'main',
     api,
+    // Read once, and only when a status is read or posted.
+    statusApp: () => {
+      asked ??= { app: requiredApp(api, repo, env.DEFAULT_BRANCH || 'main', CONTEXT) };
+      return asked.app;
+    },
+    ...(env.APP_TOKEN ? { appToken: env.APP_TOKEN } : {}),
     graphql: (query, variables) => {
       const args = ['api', 'graphql', '-f', `query=${query}`];
       for (const [k, v] of Object.entries(variables)) {
@@ -167,12 +176,16 @@ export function main(
         const run = api('GET', `repos/${repo}/actions/runs/${target.run}`) as { head_sha: string };
         const why = (error as Error).message.replace(/\s+/g, ' ');
         const description = `Visual review failed: ${why}`;
-        api('POST', `repos/${repo}/statuses/${run.head_sha}`, {
+        const body = {
           state: 'failure',
           context: CONTEXT,
           description:
             description.length <= MAX_DESCRIPTION ? description : `${description.slice(0, MAX_DESCRIPTION - 1)}…`,
-        });
+        };
+        const route = `repos/${repo}/statuses/${run.head_sha}`;
+        const options = postOptions(api, repo, env.DEFAULT_BRANCH || 'main', CONTEXT, env.APP_TOKEN);
+        if (options.token) api('POST', route, body, options);
+        else api('POST', route, body);
       } catch (reporting) {
         console.error(`::warning::Couldn't post the failure status: ${String(reporting)}`);
       }

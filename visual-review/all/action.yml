@@ -28,6 +28,16 @@ inputs:
   github-token:
     description: The Actions token, for everything else.
     default: ${{ github.token }}
+  app-client-id:
+    description: >-
+      The CI app's client id. With app-private-key, `Visual changes` is posted with the app's token when the
+      branch rule takes it only from that app (lib/status-source.ts). The app needs "Commit
+      statuses: write". Without them, or while the rule names GitHub Actions, the Actions token
+      posts it.
+    default: ""
+  app-private-key:
+    description: The CI app's private key, with app-client-id.
+    default: ""
 
 runs:
   using: composite
@@ -86,6 +96,17 @@ runs:
             core.setOutput(name, value);
           }
 
+    # A step that fails leaves the Actions token, which the rule may refuse: the review says so.
+    - name: Sign in to the CI app
+      id: app
+      if: steps.find.outputs.any == 'true' && inputs.app-client-id != '' && inputs.app-private-key != ''
+      continue-on-error: true
+      uses: actions/create-github-app-token@v3
+      with:
+        client-id: ${{ inputs.app-client-id }}
+        private-key: ${{ inputs.app-private-key }}
+        permission-statuses: write
+
     # Each target in turn: review, then attach what it handed off. `--attach` came in gh 2.99 (PR)
     # and by 2.104 (issue), see lib/gh.ts. An older runner gh upgrades from GitHub's signed apt
     # source.
@@ -97,6 +118,7 @@ runs:
         ACTIONS_RESULTS_URL: ${{ steps.runtime.outputs.ACTIONS_RESULTS_URL }}
         GH_TOKEN: ${{ inputs.github-token }}
         UPLOAD_TOKEN: ${{ inputs.upload-token }}
+        APP_TOKEN: ${{ steps.app.outputs.token }}
         UPLOAD_LOGIN: ${{ github.repository_owner }}
         DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         OWNER: ${{ github.repository_owner }}

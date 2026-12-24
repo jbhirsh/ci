@@ -387,6 +387,17 @@ app does.
   the screenshot workflow after the status. Let its autofix stub's `if:` also take a
   `workflow_dispatch` run whose title holds ` · PR #`.
 
+- **A status only the CI app can set.** A job that runs a PR's code and writes statuses could
+  post any status's name. So a branch rule can name the CI app as their source. That covers
+  `Visual Shots (Playwright)` and `Visual changes` (ci#435).
+  - The posters and readers follow the rule on their own (`lib/status-source.ts`).
+  - `visual-shots/status` and `visual-review/all` take `app-client-id` and `app-private-key`.
+  - `visual-shots/start` posts with its `token`, which then needs statuses write too.
+  - The app needs "Commit statuses: write", accepted on each installation.
+  - Change the rule last, once the app's workflows pass those inputs.
+  - Then rebase open PRs. A re-run uses the branch's old workflow files, and Actions' earlier
+    statuses no longer count.
+
 - **No comment** (ci#144): its attach job uploads a result's pictures in one edit, with
   `BOT_PR_TOKEN`. The edit is of the PR's description, or a mockup issue's. The job then writes
   the table with the Actions token. `visual-review/attach.ts`'s header says in what order. That

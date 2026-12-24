@@ -228,13 +228,17 @@ describe('enable', () => {
   });
 });
 
+/** The statuses GitHub lists for a commit: `Visual changes` saying `description`, or none. */
+const statuses = (description: string, login = 'github-actions[bot]') =>
+  JSON.stringify(description ? [{ id: 1, context: 'Visual changes', description, creator: { login } }] : []);
+
 describe('the visual review gate', () => {
   const env = { GITHUB_REPOSITORY: 'jbhirsh/sift', PR_NUMBER: '208' };
   const HEAD = 'c'.repeat(40);
   const config = Buffer.from(JSON.stringify({ 'visual-review': {} })).toString('base64');
 
   /** @param description what `Visual changes` says on the head */
-  const gh = (description: string) => {
+  const gh = (description: string, login?: string) => {
     const calls: string[][] = [];
     const run = (args: string[]) => {
       calls.push(args);
@@ -242,7 +246,10 @@ describe('the visual review gate', () => {
         return JSON.stringify({ ...PR, headRefOid: HEAD });
       }
       if (args[1] === 'repos/jbhirsh/sift/contents/.github/ci.json') return config;
-      if (args[1] === `repos/${env.GITHUB_REPOSITORY}/commits/${HEAD}/statuses`) return description;
+      if (args[1]?.includes('/rules/branches/')) return '[]';
+      if (args[1]?.startsWith(`repos/${env.GITHUB_REPOSITORY}/commits/${HEAD}/statuses`)) {
+        return statuses(description, login);
+      }
       return '';
     };
     return { run, calls };
@@ -319,12 +326,9 @@ describe('the visual review gate', () => {
     }
   });
 
-  it("asks only for the Actions token's Visual changes status", () => {
-    const { run, calls } = gh('No visual changes');
-    enable(env, run);
-    const query = calls.find((a) => a[1]?.endsWith('/statuses'))?.at(-1) ?? '';
-    expect(query).toContain('"Visual changes"');
-    expect(query).toContain('github-actions[bot]');
+  it("trusts only the Actions token's Visual changes status", () => {
+    const { run } = gh('No visual changes', 'someone');
+    expect(enable(env, run)).toMatch(/waiting for Visual changes/);
   });
 
   it('is off in an app without visual review', () => {

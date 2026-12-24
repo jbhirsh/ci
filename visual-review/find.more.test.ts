@@ -9,6 +9,7 @@ const MAIN = 'm'.repeat(40);
 const own = { full_name: REPO };
 const api = (routes: Record<string, unknown>) => (method: string, route: string) => {
   const key = `${method} ${route}`;
+  if (route.includes('/rules/branches/')) return [];
   if (!(key in routes)) throw new Error(`unexpected ${key}`);
   return routes[key];
 };

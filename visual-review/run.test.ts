@@ -185,6 +185,7 @@ function changedScreen() {
   const api: Api = (method, route, body) => {
     const key = `${method} ${route}`;
     if (route.includes('/contents/visual-coverage.json')) throw new Error('gh: Not Found (HTTP 404)');
+    if (route.includes('/rules/branches/')) return [];
     if (route.includes('/pulls/5/files')) return [];
     if (!(key in routes)) throw new Error(`unexpected ${key}`);
     if (method === 'POST') posted.push(body);
@@ -234,7 +235,7 @@ describe('main, against a fake gh', () => {
       if (route.includes('/artifacts')) return { artifacts: [] };
       if (route.endsWith('/pulls/5')) return { head: { sha: 'a'.repeat(40) }, body: '' };
       if (route.includes('/pulls/5/commits')) return [];
-      if (route.includes('/statuses?')) return [];
+      if (route.includes('/statuses?') || route.includes('/rules/branches/')) return [];
       if (route.includes('/jobs')) return { jobs: [] };
       if (route.includes('/comments')) return [];
       if (route.includes('/files')) return [];
@@ -339,7 +340,7 @@ describe('main, running gh itself', () => {
       if (route.includes('/artifacts')) return { artifacts: [] };
       if (route.endsWith('/pulls/5')) return { head: { sha: HEAD }, body: '' };
       if (route.includes('/pulls/5/commits')) return [];
-      if (route.includes('/statuses?')) return [];
+      if (route.includes('/statuses?') || route.includes('/rules/branches/')) return [];
       if (route.includes('/comments')) return [];
       if (method === 'POST') return {};
       throw new Error(route);
@@ -540,5 +541,61 @@ describe('run, with the runtime token', () => {
   it('adds none unless both halves of the token are there', async () => {
     expect(await ran({ ...env, ACTIONS_RUNTIME_TOKEN: undefined })).toEqual([]);
     expect(await ran({ ...env, ACTIONS_RESULTS_URL: '' })).toEqual([]);
+  });
+});
+
+describe("the rule's source", () => {
+  const rules = [{ parameters: { required_status_checks: [{ context: 'Visual changes', integration_id: 424242 }] } }];
+
+  it.each([
+    [{}, 'main'],
+    [{ DEFAULT_BRANCH: 'trunk' }, 'trunk'],
+  ])('reads the default branch’s rule once, given %j', (env, branch) => {
+    const routes: string[] = [];
+    const api: Api = (_method, route) => {
+      routes.push(route);
+      return rules;
+    };
+    const io = gitHubIo({ env, repo: 'o/r', token: '', gh: () => '', api, handoffDir: '', handedOff: () => {} });
+    expect([io.statusApp?.(), io.statusApp?.()]).toEqual([424242, 424242]);
+    expect(routes).toEqual([`repos/o/r/rules/branches/${branch}?per_page=100&page=1`]);
+    expect(io).not.toHaveProperty('appToken');
+    expect(io).not.toHaveProperty('page');
+  });
+
+  it('holds the app token when the job has one', () => {
+    const page = () => {};
+    const io = gitHubIo({
+      env: { APP_TOKEN: 't' },
+      repo: 'o/r',
+      token: '',
+      gh: () => '',
+      api: () => [],
+      handoffDir: '',
+      handedOff: () => {},
+      page,
+    });
+    expect(io.appToken).toBe('t');
+    expect(io.page).toBe(page);
+  });
+
+  it.each([
+    [{}, 'main', {}],
+    [{ DEFAULT_BRANCH: 'trunk', APP_TOKEN: 't' }, 'trunk', { token: 't' }],
+  ])('posts the failure status from it too, given %j', (env, branch, options) => {
+    app();
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const routes: string[] = [];
+    const sent: unknown[][] = [];
+    const api: Api = (...args) => {
+      const [method, route] = args;
+      if (method === 'POST') sent.push(args);
+      else routes.push(route);
+      return route.includes('/rules/') ? rules : { head_sha: 'a'.repeat(40) };
+    };
+    expect(() => main({ ...env, GITHUB_REPOSITORY: 'a/b', TARGET: PR5 }, { api })).toThrow(/BOT_PR_TOKEN/);
+    expect(routes.at(-1)).toBe(`repos/a/b/rules/branches/${branch}?per_page=100&page=1`);
+    expect(sent.map((args) => args.length)).toEqual(['token' in options ? 4 : 3]);
+    expect(sent[0]?.[3]).toEqual('token' in options ? options : undefined);
   });
 });
