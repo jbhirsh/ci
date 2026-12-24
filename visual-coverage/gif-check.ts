@@ -20,6 +20,8 @@
 import { blanked } from '../visual-review/status.ts';
 import { appConfig, appRoot } from '../lib/app.ts';
 import { changedScenarios, fileScenarioName } from '../gif/workflow.ts';
+import { commentOnly } from '../comment-only/code.ts';
+import { typescriptFor } from '../comment-only/git.ts';
 import { gifVerdict } from './gif-need.ts';
 import type { GifFacts, Verdict } from './gif-need.ts';
 
@@ -99,6 +101,8 @@ export interface PrFacts {
   newKeys: string[];
   /** a file of the PR at its head */
   source: (file: string) => string;
+  /** whether a changed file's change is comments alone, which PR GIFs doesn't record */
+  sameCode?: (file: string) => boolean;
 }
 
 /**
@@ -117,8 +121,12 @@ export function verdictOf(facts: PrFacts, root: string = appRoot()): Verdict {
     }
   }
   const gif = appConfig('gif', root) as { scenarios?: string; source?: 'web' | 'ci-videos' };
+  const counts = (file: string) =>
+    changedScenarios([{ file, removed: false }], gif.scenarios, gif.source ?? 'web').length > 0;
   const changed = changedScenarios(
-    facts.files.map((f) => ({ file: f.filename, removed: f.status === 'removed' })),
+    facts.files
+      .filter((f) => !(f.status === 'modified' && counts(f.filename) && facts.sameCode?.(f.filename)))
+      .map((f) => ({ file: f.filename, removed: f.status === 'removed' })),
     gif.scenarios,
     gif.source ?? 'web',
   );
@@ -174,14 +182,18 @@ export function checkPr(
   const pull = JSON.parse(api([`repos/${repo}/pulls/${pr}`])) as {
     body?: string | null;
     head: { sha: string };
+    base: { sha: string };
   };
+  const at = (file: string, sha: string) =>
+    api(['-H', 'Accept: application/vnd.github.raw', `repos/${repo}/contents/${file}?ref=${sha}`]);
+  const ts = typescriptFor(root);
   return verdictOf(
     {
       files,
       body: pull.body ?? '',
       newKeys,
-      source: (file) =>
-        api(['-H', 'Accept: application/vnd.github.raw', `repos/${repo}/contents/${file}?ref=${pull.head.sha}`]),
+      source: (file) => at(file, pull.head.sha),
+      sameCode: (file) => commentOnly(ts, file, at(file, pull.base.sha), at(file, pull.head.sha)),
     },
     root,
   );

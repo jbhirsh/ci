@@ -263,3 +263,24 @@ describe('checkPr, lines that are not files', () => {
     expect(v.missing[0]).toBe('the PR adds or changes no GIF scenario');
   });
 });
+
+describe('a scenario whose change is comments alone', () => {
+  it('is no changed scenario, as PR GIFs records none', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'gifchk-comments-'));
+    mkdirSync(path.join(root, '.github'));
+    writeFileSync(path.join(root, '.github/ci.json'), JSON.stringify({ gif: { scenarios: 'gifs' } }));
+    const listed = [
+      { filename: 'src/A.tsx', status: 'modified', patch: '+animate-spin' },
+      { filename: 'gifs/s.ts', status: 'modified', patch: '-// long\n+// short' },
+    ];
+    const api = (after: string) => (args: string[]) => {
+      if (args.some((a) => a.includes('/files'))) return listed.map((f) => JSON.stringify(f)).join('\n');
+      const file = args.find((a) => a.includes('/contents/'));
+      if (file) return file.endsWith('base') ? '// long\nexport const a = 1;\n' : after;
+      return JSON.stringify({ body: '<!-- pr-gif:s -->', head: { sha: 'head' }, base: { sha: 'base' } });
+    };
+    const run = (after: string) => checkPr('o/r', 1, api(after), root).missing;
+    expect(run('// short\nexport const a = 1;\n')[0]).toBe('the PR adds or changes no GIF scenario');
+    expect(run('// short\nexport const a = 2;\n')).toEqual([]);
+  });
+});

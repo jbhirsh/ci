@@ -9,9 +9,12 @@ description: >-
   whose every changed file is one the browser never loads and no screen is
   built from (ui-scope/scope.ts lists them: the API, migrations, scripts,
   unit tests, documents); a push, a run by hand, an unreadable file list or
-  any other file makes it "true". No setting: the rule is the same in every
-  app. It reads the PR's file list through the API with the Actions token: no
-  checkout, and none of the PR's code runs. The job needs `pull-requests: read`.
+  any other file makes it "true". A file whose change is comments alone
+  counts as one of those, so a PR that only rewrites comments is "false"
+  (comment-only/code.ts). No setting: the rule is the same in every app. It
+  reads the PR's file list through the API with the Actions token, and only
+  when comments could decide it checks the PR out, as data: none of the PR's
+  code runs. The job needs `pull-requests: read` and `contents: read`.
 
 inputs:
   pr:
@@ -23,7 +26,7 @@ inputs:
 outputs:
   ui:
     description: '"false" when no changed file can change a screen, else "true".'
-    value: ${{ steps.scope.outputs.ui }}
+    value: ${{ steps.compare.outputs.ui || steps.scope.outputs.ui }}
 
 runs:
   using: composite
@@ -41,4 +44,38 @@ runs:
         EVENT_NAME: ${{ github.event_name }}
         REPO: ${{ github.repository }}
         PR: ${{ inputs.pr || github.event.pull_request.number }}
+      run: node "$GITHUB_ACTION_PATH/scope.ts"
+
+    # The next three steps only ever turn "true" into "false", so a failure in
+    # one leaves "true" standing and fails nothing.
+    - name: Check out the PR, to read its files
+      if: steps.scope.outputs.compare == 'true'
+      continue-on-error: true
+      id: head
+      uses: actions/checkout@v7
+      with:
+        ref: refs/pull/${{ inputs.pr || github.event.pull_request.number }}/head
+        fetch-depth: 0
+        path: .ui-scope-head
+        persist-credentials: false
+
+    - name: Install the TypeScript that reads them
+      if: steps.head.outcome == 'success'
+      continue-on-error: true
+      id: install
+      shell: bash
+      run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund --prefix "$GITHUB_ACTION_PATH/.."
+
+    - name: Whether only comments changed
+      if: steps.install.outcome == 'success'
+      continue-on-error: true
+      id: compare
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        EVENT_NAME: ${{ github.event_name }}
+        REPO: ${{ github.repository }}
+        PR: ${{ inputs.pr || github.event.pull_request.number }}
+        COMMENTS: "1"
+        HEAD_DIR: ${{ github.workspace }}/.ui-scope-head
       run: node "$GITHUB_ACTION_PATH/scope.ts"

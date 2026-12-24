@@ -71,6 +71,7 @@ import {
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { appRoot } from '../lib/app.ts';
+import { onlyComments, typescriptFor } from '../comment-only/git.ts';
 import { ATTACH_MAX_BYTES, attachmentLinksIn } from '../lib/attach.ts';
 import {
   HeadMovedError,
@@ -684,11 +685,18 @@ function changedStep(
   let files = [] as string[];
   if (settings.source === 'web' && settings.scenarios) {
     const from = git(['merge-base', base, head]).trim();
-    files = changedScenarios(
-      parseNameStatus(git(['diff', '--name-status', '--no-renames', '-z', from, head])),
-      settings.scenarios,
-      settings.source,
-    );
+    const status = git(['diff', '--name-status', '--no-renames', '-z', from, head]);
+    let changes = parseNameStatus(status);
+    if (env.COMMENTS) {
+      // A scenario whose change is comments alone records as it did (../comment-only/code.ts).
+      const modified = new Set(
+        git(['diff', '--name-only', '--diff-filter=M', '--no-renames', '-z', from, head]).split('\0'),
+      );
+      // This repo's TypeScript only: the checkout is the PR's.
+      const api = typescriptFor();
+      changes = changes.filter(({ file }) => !modified.has(file) || !onlyComments(git, api, from, head, file));
+    }
+    files = changedScenarios(changes, settings.scenarios, settings.source);
   }
   setOutputs(env, {
     pr,
@@ -696,6 +704,7 @@ function changedStep(
     head,
     automatic: true,
     record: files.length > 0,
+    ...(!env.COMMENTS && files.length > 0 && { compare: true }),
   });
   log(
     files.length > 0

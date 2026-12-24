@@ -33,6 +33,9 @@
 // stay in: so a run before the install can only over-count, and an empty
 // scope then is empty after it too, which lets the action skip the install.
 //
+// A file whose change is comments alone is left out too, with no setting
+// (../comment-only/code.ts), so rewriting comments re-tests nothing.
+//
 // With nothing to mutate, a PR that touches what Stryker's own setup rests on
 // (the `wiring` setting; deletions count) runs the `smoke` scope, so a broken
 // setup still shows; any other skips Stryker altogether, and the required
@@ -49,6 +52,8 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { setOutput } from '../lib/actions.ts';
 import { appRoot, importFromApp } from '../lib/app.ts';
+import { commentOnly } from '../comment-only/code.ts';
+import { typescriptFor } from '../comment-only/git.ts';
 import { matches } from '../lib/match.ts';
 import { readSettings, readStrykerConfig, wiringGlobs } from './settings.ts';
 import type { Settings } from './settings.ts';
@@ -124,6 +129,8 @@ export type ScopeIo = {
   format: (text: string, file: string) => Promise<string | null>;
   exists: (file: string) => boolean;
   ranges: (file: string) => LineRange[] | null;
+  /** whether the file's change is comments alone (../comment-only/code.ts) */
+  sameCode?: (file: string) => boolean;
 };
 
 /**
@@ -156,7 +163,7 @@ export async function scopeEntries(
     const inScope = (isTest ? subjects(file, io.exists) : [file]).filter((f) => inMutateScope(f, mutate));
     // Only a file that would count is read and formatted: a PR's pictures
     // and docs cost nothing.
-    if (inScope.length === 0 || (formatCheck && (await formatOnly(file, io)))) continue;
+    if (inScope.length === 0 || io.sameCode?.(file) || (formatCheck && (await formatOnly(file, io)))) continue;
     for (const subject of inScope) {
       if (lines.get(subject) === null) continue;
       lines.set(subject, isTest ? null : io.ranges(subject));
@@ -275,7 +282,14 @@ export function gitScope(root: string, baseRef: string, prettier: Prettier | nul
       return null;
     }
   };
+  // Without TypeScript, as before the install, a script counts as changed: that only over-counts.
+  const api = typescriptFor(root);
   const io: ScopeIo = {
+    sameCode: (file) => {
+      const [was, is] = [show(base, file), show('HEAD', file)];
+      if (was === null || is === null) return false;
+      return commentOnly(api, file, was, is);
+    },
     before: (file) => show(base, file),
     now: (file) => show('HEAD', file),
     format: prettierFormat(prettier, root),

@@ -476,7 +476,7 @@ describe('main', () => {
         log: () => {},
       });
       expect(readFileSync(out, 'utf8')).toBe(
-        `pr=12\nscenarios=scripts/gif-scenarios/new.ts\nhead=${second}\nautomatic=true\nrecord=true\n`,
+        `pr=12\nscenarios=scripts/gif-scenarios/new.ts\nhead=${second}\nautomatic=true\nrecord=true\ncompare=true\n`,
       );
     });
 

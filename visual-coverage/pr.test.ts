@@ -146,3 +146,33 @@ describe('prCoverage', () => {
     expect(c?.blocked).toContain('motion added in src/Sheet.tsx has no GIF');
   });
 });
+
+describe('prCoverage, on a scenario whose change may be comments alone', () => {
+  const file = 'scripts/gif-scenarios/a.ts';
+  /** A PR that adds a screen and changes one scenario, `before` to `after`. */
+  const ask = (before: string | undefined, after: string | undefined) => {
+    const given = input({
+      mine: shots(['/', '/a', '/new']),
+      before: shots(['/', '/a']),
+      files: [{ filename: file, status: 'modified' }],
+    });
+    const api = (method: string, route: string) => {
+      if (!route.includes(`/contents/${file}`)) return given.api(method, route);
+      const text = route.endsWith('?ref=b') ? before : after;
+      if (text === undefined) throw NOT_FOUND;
+      return b64(text);
+    };
+    return JSON.stringify(prCoverage({ ...given, api }));
+  };
+  const changed = ask('export default 1;\n', 'export default 2;\n');
+
+  it('does not count one', () => {
+    expect(ask('// long\nexport default 1;\n', '// short\nexport default 1;\n')).not.toBe(changed);
+  });
+
+  it('counts one it cannot read on either side', () => {
+    expect(ask(undefined, 'export default 1;\n')).toBe(changed);
+    expect(ask('export default 1;\n', undefined)).toBe(changed);
+    expect(ask(undefined, undefined)).toBe(changed);
+  });
+});

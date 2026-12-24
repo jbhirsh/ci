@@ -1,0 +1,5 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`a script’s tokens > are the tree, its comments left out 1`] = `"["#!x",["# @public","(308","(353","(244","(262","87:const","(353","(261","80:a","64:=","(285","(287","30:<","80:p","(293","(353","(292","80:b","64:=","11:\\"1\\"",")",")",")","32:>",")","(353","c ","(295","19:{","80:d","20:}",")",")","(288","30:<","44:/","80:p","32:>",")",")",")",")",")","27:;",")",")","1:",")"]]"`;
+
+exports[`a script’s tokens > are the tree, its comments left out 2`] = `"["",["(308","(353","(263","100:function","80:f","21:(","22:)","(242","19:{","# eslint-disable-next-line h","20:}",")",")",")","# @preserve","1:",")"]]"`;
