@@ -43,8 +43,11 @@ export interface Step {
   nth: number;
   /** the trigger's name, for the report */
   name: string;
-  /** absent for a click on a trigger; a tab of a panel or a button of a flow (panels.ts) */
-  kind?: 'tab' | 'flow';
+  /**
+   * Absent for a click on a trigger. A panel's tab or a flow's button is panels.ts's. The switch to
+   * the owner, or her press, is owner.ts's.
+   */
+  kind?: 'tab' | 'flow' | 'switch' | 'owner';
   /** for a tab, the panel it is in: its name (for the report) and its place among the visible panels */
   panel?: string;
   panelAt?: number;
@@ -66,6 +69,9 @@ export interface Offered {
   saved?: true;
 }
 
+/** Ends each key of the owner's screens, so neither she nor a visitor overwrites the other's shot. */
+export const AS_OWNER: Open = { role: 'as', name: 'owner' };
+
 /** Spacing differences are the same screen. */
 const fold = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
@@ -82,6 +88,13 @@ function openKey({ role, name }: Open): string {
  */
 export function keyOf(route: string, open: readonly Open[] = []): string {
   return [fold(route), ...open.map(openKey)].join(' › ');
+}
+
+/** What fills a route's parameters in a path (`card-deck/spades` for `/rules/:param/:param`), which names the page. */
+export function pageName(route: string, path: string): string {
+  const want = route.split('/').filter(Boolean);
+  const got = path.split('/').filter(Boolean);
+  return got.filter((_, i) => want[i].startsWith(':')).join('/');
 }
 
 /** The shot's name for a key and a theme: lower case words joined by dashes, no address in it. */

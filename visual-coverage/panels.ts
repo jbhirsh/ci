@@ -155,8 +155,11 @@ export interface Core {
   clickTrigger(nth: number): Promise<void>;
   /** the same-origin paths linked from the page as it is */
   links(): Promise<string[]>;
-  /** records an offered state (one whose key is known is dropped) */
-  add(o: Offered): void;
+  /**
+   * records an offered state (one whose key is known is dropped). True when adding left the page
+   * changed, so it must be loaded again (owner.ts).
+   */
+  add(o: Offered): void | Promise<boolean>;
 }
 
 export interface Where {
@@ -190,16 +193,18 @@ export async function panelPass(
   const links: string[] = [];
   const openers = new Set<number>();
   let found = false;
-  const mark = (o: Omit<Offered, 'key' | 'route' | 'path'>): void => {
+  const mark = async (o: Omit<Offered, 'key' | 'route' | 'path'>): Promise<void> => {
     const open = [...at.base, ...o.open];
     found = true;
-    core.add({
+    const changed = await core.add({
       key: keyOf(at.route, open),
       route: at.route,
       path: at.path,
       ...o,
       open,
     });
+    // The page is put back where it was, so what is read next is the visitor's.
+    if (changed) await core.replayTo(o.steps);
   };
   await core.replayTo([]);
   const all = await core.triggers();
@@ -226,13 +231,13 @@ export async function panelPass(
       openers.add(nth);
       const step: Step = { scope: 'body', nth, name: t.name };
       const open = [{ role: 'region', name }];
-      mark({ open, steps: [step] });
       links.push(...(await core.links()));
       const panelAt = (await panelsNow(page)).indexOf(name);
       const tabs = (await page.evaluate(tabsExpression(panelAt))) as {
         name: string;
         on: boolean;
       }[];
+      await mark({ open, steps: [step] });
       for (const [i, tab] of tabs.entries()) {
         if (tab.on || UNSAFE.test(tab.name)) continue;
         await core.replayTo([step]);
@@ -254,8 +259,8 @@ export async function panelPass(
           on: boolean;
         }[];
         if (!now[i]?.on) continue;
-        mark({ open: [...open, { role: 'tab', name: tab.name }], steps: [step, next] });
         links.push(...(await core.links()));
+        await mark({ open: [...open, { role: 'tab', name: tab.name }], steps: [step, next] });
       }
     }
     await core.replayTo([]);
@@ -271,7 +276,7 @@ async function flows(
   open: Open[],
   steps: Step[],
   depth: number,
-  mark: (o: Omit<Offered, 'key' | 'route' | 'path'>) => void,
+  mark: (o: Omit<Offered, 'key' | 'route' | 'path'>) => Promise<void>,
 ): Promise<void> {
   if (depth >= FLOW_DEPTH) return;
   await core.replayTo(steps);
@@ -289,7 +294,7 @@ async function flows(
     }
     if (!(await changedFrom(page))) continue;
     const now = [...open, { role: 'step', name }];
-    mark({ open: now, steps: [...steps, step] });
+    await mark({ open: now, steps: [...steps, step] });
     await flows(page, core, now, [...steps, step], depth + 1, mark);
   }
 }

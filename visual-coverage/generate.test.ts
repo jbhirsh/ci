@@ -1,9 +1,10 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { describeBroken, generate, keepingMotion, recordAnswers, registerOnce, inSlice, sliceOf } from './generate.ts';
 import type { Response } from './generate.ts';
+import { SIDE } from './record.ts';
 
 /** A page that hands its responses to whoever listens. */
 function pageWith() {
@@ -199,6 +200,66 @@ describe('generate', () => {
     expect(halves.map((h) => h.offered)).toEqual([whole.offered, whole.offered]);
     expect(halves.map((h) => h.moved)).toEqual(halves.map((h) => h.shot.length));
     expect(halves.flatMap((h) => h.shot).sort()).toEqual([...whole.shot].sort());
+  });
+});
+
+describe('generate, for an app that describes its owner', () => {
+  const run = async (owner: boolean) => {
+    const base = mkdtempSync(path.join(tmpdir(), 'generate-'));
+    const calls: string[] = [];
+    const page = {
+      addInitScript: async () => undefined,
+      on: () => undefined,
+      url: () => 'http://localhost/',
+      goto: async () => ({ headers: () => ({ 'content-type': 'text/html' }) }),
+      // What her switch shows: a button the visitor lacks.
+      evaluate: async (expr: string) =>
+        expr.includes('data-crawl')
+          ? {
+              open: [],
+              controls: calls.includes('switch')
+                ? [{ name: 'Mine', kind: 'A', sig: 'a', presses: false, mode: false, href: '' }]
+                : [],
+              headings: [],
+              shape: '',
+            }
+          : [],
+      waitForFunction: async () => undefined,
+      locator: (): never => {
+        throw new Error('nothing on the page to click');
+      },
+    };
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const { offered } = await generate(
+      page,
+      'http://localhost',
+      {
+        themes: ['dark'],
+        prepare: async () => void calls.splice(0),
+        ready: async () => undefined,
+        shoot: async () => undefined,
+        owner: owner
+          ? {
+              switch: async (p) => void (p === page && calls.push('switch')),
+              settled: async (p) => void (p === page && calls.push('settled')),
+            }
+          : undefined,
+      },
+      0,
+      '',
+      base,
+    );
+    log.mockRestore();
+    const written = JSON.parse(readFileSync(path.join(base, SIDE, 'offered-0.json'), 'utf8')) as { owner: boolean };
+    return { keys: offered.map((o) => o.key), owner: written.owner, settled: calls.includes('settled') };
+  };
+
+  it('offers her screens and records that it did', async () => {
+    expect(await run(true)).toEqual({ keys: ['/', '/ › as:owner'], owner: true, settled: true });
+  });
+
+  it('offers none for an app without one', async () => {
+    expect(await run(false)).toEqual({ keys: ['/'], owner: false, settled: false });
   });
 });
 

@@ -37,6 +37,7 @@ describe("this repo's manifest", () => {
           'keys.ts',
           'patterns.ts',
           'crawl.ts',
+          'owner.ts',
           'panels.ts',
           'record.ts',
           'progress.ts',
@@ -75,8 +76,8 @@ describe('appName', () => {
 
 describe('selftest', () => {
   it('passes an app that holds none of the files, or has no settings', () => {
-    expect(selftest(app({}))[0]).toBe('sync: 41 synced files (no app named, so every entry) fit this checkout.');
-    expect(selftest(app({}), 'BoardGames')[0]).toBe('sync: BoardGames holds 29 synced files; they fit this checkout.');
+    expect(selftest(app({}))[0]).toBe('sync: 43 synced files (no app named, so every entry) fit this checkout.');
+    expect(selftest(app({}), 'BoardGames')[0]).toBe('sync: BoardGames holds 30 synced files; they fit this checkout.');
   });
 
   it('passes an app whose files and settings differ from this repo’s: that is the sync’s job', () => {

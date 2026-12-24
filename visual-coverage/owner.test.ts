@@ -1,0 +1,589 @@
+import { describe, expect, it } from 'vitest';
+import type { Offered, Page, Step } from './keys.ts';
+import { look, ownerPass, ownerSwitch, press } from './owner.ts';
+import type { Lead, Owner } from './owner.ts';
+
+interface Control {
+  name: string;
+  kind: string;
+  sig: string;
+  presses: boolean;
+  mode: boolean;
+  href: string;
+}
+const button = (name: string, more: Partial<Control> = {}): Control => ({
+  name,
+  kind: 'BUTTON||',
+  sig: 'pill',
+  presses: true,
+  mode: false,
+  href: '',
+  ...more,
+});
+const link = (name: string, href: string): Control => button(name, { kind: 'A||', presses: false, href });
+
+interface State {
+  /** the pop-ups open, by name */
+  open: string[];
+  controls: Control[];
+  heading?: string;
+}
+/** What a press leads to, by the state's id and the control's name. */
+type Moves = Record<string, Record<string, string>>;
+
+/** A page of an invented app: its states, and which press leads where. */
+function fake(states: Record<string, State>, moves: Moves = {}) {
+  let now = 'home';
+  let before = '';
+  const log = {
+    pressed: [] as string[],
+    clicks: [] as unknown[],
+    waits: [] as unknown[],
+    settled: 0,
+    pushed: [] as string[],
+  };
+  let path = '/';
+  const screen = () => {
+    const s = states[now];
+    return {
+      open: s.open.map((name) => ({ role: 'dialog', name })),
+      controls: s.controls,
+      headings: s.heading ? [s.heading] : [],
+      shape: JSON.stringify([s.heading ?? '', s.controls.map((c) => c.name)]),
+    };
+  };
+  const identity = () => JSON.stringify([screen().open, screen().shape]);
+  const page = {
+    evaluate: async (expr: string) => {
+      if (expr.startsWith('(window.__before = ')) return (before = identity());
+      if (expr.startsWith('location.pathname === ')) {
+        const want = JSON.parse(/=== (".*?") \|\|/.exec(expr)![1]) as string;
+        if (want !== path) {
+          log.pushed.push(want);
+          path = want;
+        }
+        return undefined;
+      }
+      return screen();
+    },
+    locator: (sel: string) => ({
+      nth: (n: number) => ({
+        click: async (options: unknown) => {
+          log.clicks.push([sel, n, options]);
+          const nth = Number(/\d+/.exec(sel)![0]);
+          // A nameless button is told from another by its place.
+          const name = states[now].controls[nth].name || (nth ? `#${nth}` : '');
+          log.pressed.push(`${now}:${name}`);
+          if (name === 'Stuck') throw new Error('not clickable\nmore');
+          now = moves[now]?.[name] ?? now;
+        },
+      }),
+    }),
+    waitForFunction: async (expr: string, _: undefined, options: unknown) => {
+      log.waits.push([expr.endsWith('!== window.__before'), options]);
+      if (identity() === before) throw new Error('timeout');
+    },
+  } as unknown as Page;
+  const owner = (more: Partial<Owner> = {}): Owner => ({
+    switch: async () => {
+      if (states[`${now}+`]) now = `${now}+`;
+    },
+    settled: async () => void log.settled++,
+    ...more,
+  });
+  return {
+    page,
+    log,
+    owner,
+    go: (id: string, at = path) => {
+      now = id;
+      path = at;
+    },
+    state: () => now,
+  };
+}
+
+const at = (route: string, open: string[] = [], steps: Step[] = [], role = 'dialog'): Offered => ({
+  key: route,
+  route,
+  path: route,
+  open: open.map((name) => ({ role, name })),
+  steps,
+});
+
+/** Runs the pass over a fake app: the state each path loads, and the pages the visitor has. */
+async function pass(
+  f: ReturnType<typeof fake>,
+  leads: Lead[],
+  {
+    loads = { '/': 'home' } as Record<string, string>,
+    visited = ['/'],
+    paths,
+    route = (path: string) => path,
+  }: {
+    loads?: Record<string, string>;
+    visited?: string[];
+    paths?: string[];
+    route?: (path: string) => string;
+  } = {},
+) {
+  const offered: Offered[] = [];
+  const skipped: string[] = [];
+  /** every load asked for: its path and steps */
+  const loaded: [string, Step[]][] = [];
+  const owner = f.owner(paths ? { paths } : {});
+  await ownerPass(
+    f.page,
+    {
+      replayTo: async (path, steps) => {
+        loaded.push([path, steps]);
+        if (!loads[path]) throw new Error(`no page at ${path}\nstack`);
+        f.go(loads[path], path);
+        for (const step of steps) {
+          if (step.kind === 'switch') await owner.switch(f.page);
+          else if (step.kind === 'owner') await press(f.page, step, owner);
+        }
+      },
+      add: (o) => void offered.push(o),
+      skipped,
+      routeOf: (path) => ({ route: route(path), visited: visited.includes(path) }),
+    },
+    owner,
+    leads,
+  );
+  return { offered, keys: offered.map((o) => o.key), skipped, loaded };
+}
+
+describe('ownerSwitch', () => {
+  it('switches, stays on a page both have, and waits for the app', async () => {
+    const f = fake({ home: { open: [], controls: [] } });
+    f.go('home', '/a');
+    await ownerSwitch(f.page, '/a', f.owner());
+    expect(f.log.pushed).toEqual([]);
+    expect(f.log.settled).toBe(1);
+  });
+
+  it('opens an owner-only page again, its address folded as the browser folds it', async () => {
+    const f = fake({ home: { open: [], controls: [] } });
+    f.go('home', '/');
+    await ownerSwitch(f.page, '/my plays?x=1', f.owner());
+    expect(f.log.pushed).toEqual(['/my%20plays']);
+  });
+});
+
+describe('press', () => {
+  const app = () =>
+    fake(
+      { home: { open: [], controls: [button('Open'), button('Same')] }, sheet: { open: ['S'], controls: [] } },
+      { home: { Open: 'sheet' } },
+    );
+
+  it('clicks the control by its place, waits for the change, then for the app', async () => {
+    const f = app();
+    expect(await press(f.page, { scope: 'body', nth: 0, name: 'Open' }, f.owner())).toBe(true);
+    expect(f.log.clicks).toEqual([['[data-crawl="0"]', 0, { timeout: 3000 }]]);
+    expect(f.log.waits).toEqual([[true, { timeout: 1500 }]]);
+    expect(f.log.settled).toBe(1);
+  });
+
+  it('says so when nothing changed, and waits for nothing more', async () => {
+    const f = app();
+    expect(await press(f.page, { scope: 'body', nth: 1, name: 'Same' }, f.owner())).toBe(false);
+    expect(f.log.settled).toBe(0);
+  });
+});
+
+describe('look', () => {
+  const unnamed = button('');
+  it('finds what the switch added, counting controls that share a name and kind', async () => {
+    const hers = [unnamed, unnamed, unnamed, button('Share', { kind: 'A||' }), button('Share'), button('Pencil')];
+    const f = fake({
+      home: { open: [], controls: [unnamed, unnamed, button('Share')] },
+      'home+': { open: [], controls: hers },
+    });
+    const lead = await look(f.page, at('/'), f.owner());
+    expect(lead!.at).toEqual(at('/'));
+    expect(lead!.extra).toEqual([unnamed, button('Share', { kind: 'A||' }), button('Pencil')]);
+    // Once for the visitor's screen to finish, once for hers.
+    expect(f.log.settled).toBe(2);
+  });
+
+  it('is nothing when the switch adds nothing', async () => {
+    const f = fake({ home: { open: [], controls: [button('A')] } });
+    expect(await look(f.page, at('/'), f.owner())).toBeUndefined();
+  });
+});
+
+const SWITCH = { scope: 'body', nth: 0, name: 'owner', kind: 'switch' };
+const click = (nth: number, name: string) => ({ scope: 'body', nth, name, kind: 'owner' });
+const lead = (offered: Offered, ...extra: Control[]): Lead => ({ at: offered, extra });
+
+describe('ownerPass, from a screen both see', () => {
+  const edit = button('Edit');
+  const app = () =>
+    fake(
+      {
+        home: { open: [], controls: [button('About')] },
+        'home+': { open: [], controls: [button('About'), edit] },
+        sheet: { open: ['Edit'], controls: [button('More'), button('Close')] },
+        more: { open: ['Edit', 'More'], controls: [] },
+        closed: { open: [], controls: [button('About'), edit, button('Other')] },
+      },
+      { 'home+': { Edit: 'sheet', About: 'more' }, sheet: { More: 'more', Close: 'closed' } },
+    );
+
+  it('offers the screen as hers, and opens only what appeared, then all of what that opens', async () => {
+    const f = app();
+    const found = await pass(f, [lead(at('/'), edit)]);
+    expect(found.offered).toEqual([
+      { key: '/ › as:owner', route: '/', path: '/', open: [{ role: 'as', name: 'owner' }], steps: [SWITCH] },
+      {
+        key: '/ › dialog:Edit › as:owner',
+        route: '/',
+        path: '/',
+        open: [
+          { role: 'dialog', name: 'Edit' },
+          { role: 'as', name: 'owner' },
+        ],
+        steps: [SWITCH, click(1, 'Edit')],
+      },
+      {
+        key: '/ › dialog:Edit › dialog:More › as:owner',
+        route: '/',
+        path: '/',
+        open: [
+          { role: 'dialog', name: 'Edit' },
+          { role: 'dialog', name: 'More' },
+          { role: 'as', name: 'owner' },
+        ],
+        steps: [SWITCH, click(1, 'Edit'), click(0, 'More')],
+      },
+    ]);
+    expect(f.log.pressed).not.toContain('sheet:Close');
+    expect(f.log.pressed).not.toContain('home+:About');
+    expect(found.skipped).toEqual([]);
+  });
+
+  it('presses nothing that saves, deletes or leaves, and nothing that is not a button', async () => {
+    const names = ['Delete game', 'Sign out', 'Save', 'Approve', 'Generate', 'Find rulebook', 'Cancel', 'Back', 'Done'];
+    const extra = [...names.map((n) => button(n)), link('Out', '')];
+    const f = fake({ home: { open: [], controls: extra } });
+    await pass(f, [lead(at('/'), ...extra)]);
+    expect(f.log.pressed).toEqual([]);
+  });
+
+  it('records a mode for a press that opens no pop-up, and nothing for a pop-up that only closed', async () => {
+    const f = fake(
+      {
+        home: { open: ['A'], controls: [button('Modes', { mode: true }), button('Shut', { mode: true })] },
+        mode: { open: ['A'], controls: [], heading: 'editing' },
+        shut: { open: [], controls: [] },
+      },
+      { home: { Modes: 'mode', Shut: 'shut' } },
+    );
+    const found = await pass(f, [lead(at('/', ['A']), button('Modes'), button('Shut'))]);
+    expect(found.keys).toEqual(['/ › dialog:A › as:owner', '/ › dialog:A › mode:Modes › as:owner']);
+  });
+
+  it('shoots no screen for a press that only changes one, and does not load again after one that changes nothing', async () => {
+    const f = fake(
+      {
+        home: { open: [], controls: [button('Noop'), button('Toggle'), button('Again')] },
+        on: { open: [], controls: [] },
+      },
+      { home: { Toggle: 'on' } },
+    );
+    const found = await pass(f, [lead(at('/'), button('Noop'), button('Toggle'), button('Again'))]);
+    expect(found.keys).toEqual(['/ › as:owner']);
+    expect(f.log.pressed).toEqual(['home:Noop', 'home:Toggle', 'home:Again']);
+  });
+
+  it('takes a pop-up put in the place of another for new', async () => {
+    const f = fake(
+      { home: { open: ['A'], controls: [button('Swap')] }, swapped: { open: ['B'], controls: [] } },
+      { home: { Swap: 'swapped' } },
+    );
+    const found = await pass(f, [lead(at('/', ['A']), button('Swap'))]);
+    expect(found.keys).toEqual(['/ › dialog:A › as:owner', '/ › dialog:A › dialog:B › as:owner']);
+  });
+
+  it('walks a state once, however many buttons open it', async () => {
+    const f = fake(
+      { home: { open: [], controls: [button('One'), button('Two')] }, sheet: { open: ['S'], controls: [] } },
+      { home: { One: 'sheet', Two: 'sheet' } },
+    );
+    const found = await pass(f, [lead(at('/'), button('One'), button('Two'))]);
+    expect(found.keys).toEqual(['/ › as:owner', '/ › dialog:S › as:owner']);
+  });
+
+  it('walks one of the screens a picker names for its buttons', async () => {
+    const f = fake(
+      {
+        home: { open: [], controls: [button('Azul'), button('Root'), button('Help')] },
+        azul: { open: ['Log a play of AZUL'], controls: [], heading: 'Scores for Azul' },
+        root: { open: ['Log a play of Root'], controls: [], heading: 'Scores for Root' },
+        help: { open: ['Help'], controls: [] },
+      },
+      { home: { Azul: 'azul', Root: 'root', Help: 'help' } },
+    );
+    const found = await pass(f, [lead(at('/'), button('Azul'), button('Root'), button('Help'))]);
+    expect(found.keys).toEqual([
+      '/ › as:owner',
+      '/ › dialog:Log a play of AZUL › as:owner',
+      '/ › dialog:Help › as:owner',
+    ]);
+  });
+
+  it('stops at four clicks from a load, the visitor’s included and the switch not', async () => {
+    const chain: Record<string, State> = { home: { open: [], controls: [button('Next')] } };
+    const moves: Moves = { home: { Next: 's1' } };
+    for (let i = 1; i <= 6; i++) {
+      chain[`s${i}`] = { open: Array.from({ length: i }, (_, n) => `S${n + 1}`), controls: [button('Next')] };
+      moves[`s${i}`] = { Next: `s${i + 1}` };
+    }
+    const visitor: Step = { scope: 'body', nth: 9, name: 'Earlier' };
+    const found = await pass(fake(chain, moves), [lead(at('/', [], [visitor]), button('Next'))]);
+    expect(found.offered.map((o) => o.steps.length)).toEqual([2, 3, 4, 5]);
+  });
+
+  it('opens two of the buttons that look alike and start alike there, and all of them on her own', async () => {
+    const rows = ['Edit A', 'Edit B', 'Edit C', 'Log A'].map((n) => button(n));
+    const own = ['Row A', 'Row B', 'Row C'].map((n) => button(n));
+    const f = fake(
+      { home: { open: [], controls: [...rows] }, sheet: { open: ['S'], controls: own } },
+      { home: { 'Edit A': 'sheet' } },
+    );
+    await pass(f, [lead(at('/'), ...rows)]);
+    expect([...new Set(f.log.pressed)]).toEqual([
+      'home:Edit A',
+      'sheet:Row A',
+      'sheet:Row B',
+      'sheet:Row C',
+      'home:Edit B',
+      'home:Log A',
+    ]);
+  });
+
+  it('takes one lead for pop-ups that differ only in whose they are', async () => {
+    const f = fake({ home: { open: [], controls: [] } });
+    const found = await pass(f, [
+      lead(at('/', ['Azul']), button('Edit AZUL'), button('Log'), button('Log')),
+      lead(at('/', ['Root']), button('Log'), button('Edit root')),
+      // Another button, another kind of pop-up, other controls, and another route's: each its own.
+      lead(at('/', ['Help']), button('Edit HELP', { sig: 'square' })),
+      lead(at('/', ['Menu'], [], 'menu'), button('Edit menu'), button('Log')),
+      lead(at('/', ['New']), button('Pin'), button('Log')),
+      lead(at('/x', ['Azul']), button('Edit azul'), button('Log')),
+    ]);
+    expect(found.keys).toEqual([
+      '/ › dialog:Azul › as:owner',
+      '/ › dialog:Help › as:owner',
+      '/ › menu:Menu › as:owner',
+      '/ › dialog:New › as:owner',
+      '/x › dialog:Azul › as:owner',
+    ]);
+  });
+
+  it('takes a panel, tab or step only for controls its page did not show', async () => {
+    const f = fake({ home: { open: [], controls: [] } });
+    const found = await pass(f, [
+      lead(at('/'), button('Edit')),
+      lead(at('/', ['One'], [], 'region'), button('Edit')),
+      lead(at('/', ['Two'], [], 'tab'), button('Edit'), button('Pin')),
+      lead(at('/', ['Three'], [], 'step'), button('Pin')),
+      // A pop-up is its own screen, whatever its page showed.
+      lead(at('/', ['Four']), button('Edit')),
+    ]);
+    expect(found.keys).toEqual(['/ › as:owner', '/ › tab:Two › as:owner', '/ › dialog:Four › as:owner']);
+  });
+
+  it('notes a control it could not press, and a screen it could not load, and goes on', async () => {
+    const f = fake(
+      { home: { open: [], controls: [button('Stuck'), button('Go')] }, sheet: { open: ['S'], controls: [] } },
+      { home: { Go: 'sheet' } },
+    );
+    const found = await pass(f, [lead(at('/'), button('Stuck'), button('Go')), lead(at('/gone'), button('Go'))]);
+    expect(found.skipped).toEqual([
+      '/: "Stuck" as the owner: Error: not clickable',
+      '/gone as the owner: Error: no page at /gone',
+    ]);
+    expect(found.keys).toContain('/ › dialog:S › as:owner');
+  });
+});
+
+describe('ownerPass, loading no more than it must', () => {
+  it('stays on a state while presses change nothing', async () => {
+    const f = fake({ home: { open: [], controls: [button('One'), button('Two')] } });
+    const found = await pass(f, [lead(at('/'), button('One'), button('Two'))]);
+    expect(f.log.pressed).toEqual(['home:One', 'home:Two']);
+    expect(found.loaded).toHaveLength(1);
+  });
+
+  it('counts no screen for a change inside the pop-up already open', async () => {
+    const f = fake(
+      {
+        home: { open: ['S'], controls: [button('Count')] },
+        more: { open: ['S'], controls: [button('Count'), button('Less')] },
+      },
+      { home: { Count: 'more' } },
+    );
+    const found = await pass(f, [lead(at('/', ['S']), button('Count'))]);
+    expect(found.keys).toEqual(['/ › dialog:S › as:owner']);
+  });
+
+  it('keeps apart sheets with the same title on different routes', async () => {
+    const f = fake(
+      {
+        home: { open: [], controls: [button('Edit')] },
+        other: { open: [], controls: [button('Edit')] },
+        sheet: { open: ['Edit details'], controls: [] },
+      },
+      { home: { Edit: 'sheet' }, other: { Edit: 'sheet' } },
+    );
+    const found = await pass(f, [lead(at('/'), button('Edit')), lead(at('/x'), button('Edit'))], {
+      loads: { '/': 'home', '/x': 'other' },
+      visited: ['/', '/x'],
+    });
+    expect(found.keys).toContain('/ › dialog:Edit details › as:owner');
+    expect(found.keys).toContain('/x › dialog:Edit details › as:owner');
+  });
+
+  it('takes nothing out of a title for a button with no name', async () => {
+    const f = fake(
+      {
+        home: { open: [], controls: [button(''), button('', { sig: 'art' })] },
+        azul: { open: ['Azul'], controls: [], heading: 'Azul' },
+        root: { open: ['Root'], controls: [], heading: 'Root' },
+      },
+      { home: { '': 'azul', '#1': 'root' } },
+    );
+    const found = await pass(f, [lead(at('/'), button(''), button('', { sig: 'art' }))]);
+    expect(found.keys).toEqual(['/ › as:owner', '/ › dialog:Azul › as:owner', '/ › dialog:Root › as:owner']);
+  });
+
+  it('keeps apart the screens of buttons whose pop-ups start with their names', async () => {
+    const f = fake(
+      {
+        home: { open: [], controls: [button('Add'), button('Edit')] },
+        add: { open: ['Add player'], controls: [], heading: 'Add player' },
+        edit: { open: ['Edit player'], controls: [], heading: 'Edit player' },
+      },
+      { home: { Add: 'add', Edit: 'edit' } },
+    );
+    const found = await pass(f, [lead(at('/'), button('Add'), button('Edit'))]);
+    expect(found.keys).toHaveLength(3);
+  });
+
+  it('names a listed page of a route the visitor has, and the screens in it', async () => {
+    const f = fake(
+      {
+        quiet: { open: [], controls: [] },
+        'quiet+': { open: [], controls: [button('Edit')] },
+        sheet: { open: ['S'], controls: [] },
+      },
+      { 'quiet+': { Edit: 'sheet' } },
+    );
+    const found = await pass(f, [], {
+      loads: { '/games/draft': 'quiet' },
+      visited: ['/games/draft'],
+      paths: ['/games/draft'],
+      route: () => '/games/:param',
+    });
+    expect(found.keys).toEqual([
+      '/games/:param › page:draft › as:owner',
+      '/games/:param › page:draft › dialog:S › as:owner',
+    ]);
+  });
+
+  it('keeps a listed page’s sheet apart from the same one on its route’s other page', async () => {
+    const f = fake(
+      {
+        home: { open: [], controls: [button('Edit')] },
+        quiet: { open: [], controls: [] },
+        'quiet+': { open: [], controls: [button('Edit')] },
+        sheet: { open: ['Edit game'], controls: [] },
+      },
+      { home: { Edit: 'sheet' }, 'quiet+': { Edit: 'sheet' } },
+    );
+    const found = await pass(f, [lead({ ...at('/games/:param'), path: '/games/one' }, button('Edit'))], {
+      loads: { '/games/one': 'home', '/games/draft': 'quiet' },
+      visited: ['/games/one', '/games/draft'],
+      paths: ['/games/draft'],
+      route: () => '/games/:param',
+    });
+    expect(found.keys.filter((k) => k.includes('dialog:Edit game'))).toHaveLength(2);
+  });
+
+  it('counts a pop-up that takes another’s place as a new screen', async () => {
+    const f = fake(
+      { home: { open: ['A'], controls: [button('Next')] }, other: { open: ['B'], controls: [] } },
+      { home: { Next: 'other' } },
+    );
+    const found = await pass(f, [lead(at('/', ['A']), button('Next'))]);
+    expect(found.keys).toEqual(['/ › dialog:A › as:owner', '/ › dialog:A › dialog:B › as:owner']);
+  });
+
+  it('opens nothing on a listed page where nothing is hers', async () => {
+    const f = fake({ home: { open: [], controls: [] }, quiet: { open: [], controls: [button('About')] } });
+    const found = await pass(f, [], { loads: { '/quiet': 'quiet' }, visited: ['/quiet'], paths: ['/quiet'] });
+    expect(found.keys).toEqual([]);
+    expect(found.skipped).toEqual([]);
+    expect(found.loaded).toEqual([['/quiet', []]]);
+    expect(f.log.pushed).toEqual([]);
+  });
+});
+
+describe('ownerPass, her own pages', () => {
+  const states = {
+    home: { open: [], controls: [] },
+    plays: { open: [], controls: [button('Log'), link('Stats', '/stats')] },
+    log: { open: ['Log'], controls: [link('Friends', '/friends')] },
+    stats: { open: [], controls: [] },
+    friends: { open: [], controls: [] },
+    visited: { open: [], controls: [button('About')] },
+    'visited+': { open: [], controls: [button('About'), button('Draft')] },
+    draft: { open: ['Draft'], controls: [] },
+    quiet: { open: [], controls: [button('About')] },
+  };
+  const moves = { plays: { Log: 'log' }, 'visited+': { Draft: 'draft' } };
+  const loads = {
+    '/': 'home',
+    '/plays': 'plays',
+    '/stats': 'stats',
+    '/friends': 'friends',
+    '/game': 'visited',
+    '/quiet': 'quiet',
+    '/linked': 'visited',
+  };
+
+  it('opens a link only her screens have, and the links those pages show', async () => {
+    const found = await pass(fake(states, moves), [lead(at('/'), link('Plays', '/plays'))], { loads });
+    expect(found.keys).toEqual([
+      '/ › as:owner',
+      '/plays › as:owner',
+      '/plays › dialog:Log › as:owner',
+      '/friends › as:owner',
+      '/stats › as:owner',
+    ]);
+    expect(found.offered[1].steps).toEqual([SWITCH]);
+  });
+
+  it('switches a listed page the visitor has too, and opens what appeared on it', async () => {
+    const f = fake(states, moves);
+    const found = await pass(f, [lead(at('/'), link('Linked', '/linked'))], {
+      loads,
+      visited: ['/', '/game', '/quiet', '/linked'],
+      paths: ['/game', '/quiet'],
+    });
+    // Nothing is hers on /quiet, and /linked is the visitor's page, which is not listed.
+    expect(found.keys).toEqual(['/ › as:owner', '/game › as:owner', '/game › dialog:Draft › as:owner']);
+    expect([...new Set(f.log.pressed)]).toEqual(['visited+:Draft']);
+    expect(found.offered[1]).toMatchObject({ path: '/game', steps: [SWITCH] });
+  });
+
+  it('notes a page that will not load', async () => {
+    const found = await pass(fake(states), [], { loads, paths: ['/nowhere'] });
+    expect(found.skipped).toEqual(['/nowhere as the owner: Error: no page at /nowhere']);
+    expect(found.offered).toEqual([]);
+  });
+});

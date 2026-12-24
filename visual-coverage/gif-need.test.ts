@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { gifVerdict, isComment, motionAdded, motionTokens } from './gif-need.ts';
 import type { GifFacts } from './gif-need.ts';
 
@@ -46,6 +46,58 @@ describe('motionTokens, what moves', () => {
 });
 
 describe('motionTokens', () => {
+  // The patterns are built when the module loads. Another suite may load it inside a test, and
+  // Stryker then runs only the tests that did. So this one loads it afresh and checks them.
+  it('reads the same when the module loads inside the test', async () => {
+    vi.resetModules();
+    const fresh = await import('./gif-need.ts');
+    const moving = [
+      'transition',
+      'transition-all',
+      'transition-[transform]',
+      'transition-[color,transform]',
+      'transition-[transform,color]',
+      'animate-spin',
+      'animate-nonesuch',
+    ];
+    expect(fresh.motionTokens(`<i className="${moving.join(' ')}">`)).toEqual(moving);
+    const still = [
+      'mytransition',
+      'transitions',
+      'my-transition-all',
+      'transition-allow',
+      'my-transition-[opacity]',
+      'transition-[opacity]-x',
+      'transition-colors',
+      'animate-none',
+      'my-animate-spin',
+    ];
+    expect(fresh.motionTokens(`<i className="${still.join(' ')}">`)).toEqual([]);
+    const handlers = 'onPointerMove onTouchMove onDragEnd useDrag useSwipeDown';
+    expect(fresh.motionTokens(handlers)).toEqual(handlers.split(' '));
+    expect(fresh.motionTokens('@keyframes fade {')).toEqual(['@keyframes']);
+    expect(fresh.motionTokens('@keyframesX xonDragEnd useDragging')).toEqual([]);
+  });
+
+  it('reads a class by its whole name', () => {
+    const moving = 'transition-[transform] transition-[color,transform] transition-[transform,color] animate-nonesuch';
+    expect(motionTokens(`<i className="${moving}">`)).toEqual(moving.split(' '));
+    const still = [
+      'mytransition',
+      'transitions',
+      'my-transition-all',
+      'transition-allow',
+      'my-transition-[opacity]',
+      'transition-[opacity]-x',
+      'my-animate-spin',
+    ];
+    expect(motionTokens(`<i className="${still.join(' ')}">`)).toEqual([]);
+  });
+
+  it('names a handler in full', () => {
+    expect(motionTokens('onDragEnd={a} useSwipeDown(b)')).toEqual(['onDragEnd', 'useSwipeDown']);
+  });
+
   it('lists each motion of a line, once per use', () => {
     expect(motionTokens('<i className="transition-transform animate-spin hover:transition-opacity">')).toEqual([
       'transition-transform',
@@ -96,6 +148,13 @@ describe('motionAdded', () => {
     expect(motionAdded({ 'src/A.tsx': ['transition-opacity'] }, { 'src/A.tsx': ['transition-transform'] })).toEqual([
       'src/A.tsx',
     ]);
+  });
+
+  it('counts a file with no lines removed as having had none', () => {
+    expect(motionAdded({ 'src/A.tsx': ['animate-spin'] }, {})).toEqual(['src/A.tsx']);
+    expect(gifVerdict({ ...base, newKeys: ['/x'], scenarios: ['add'], markers: ['add'] }).missing).toContain(
+      'no GIF scenario opens /x',
+    );
   });
 
   it('reads no comment as motion', () => {
@@ -191,6 +250,16 @@ describe('gifVerdict, what a recording opened', () => {
     markers: ['add'],
     opened,
     waiver: { state: 'ticked' as const, reason: '' },
+  });
+  it('looks past the owner’s mark, and keeps her screens apart from a visitor’s', () => {
+    const wanted = { ...facts({}), newKeys: ['/x › dialog:Add › as:owner'] };
+    const verdict = (key: string) =>
+      gifVerdict({ ...wanted, opened: { add: [key] }, waiver: { state: 'absent' } }).missing;
+    expect(verdict('/x › dialog:Add › dialog:More › as:owner')).toEqual([]);
+    expect(verdict('/x › dialog:Add › as:owner')).toEqual([]);
+    expect(verdict('/x › dialog:Add')).not.toEqual([]);
+    expect(verdict('/x › dialog:Other › as:owner')).not.toEqual([]);
+    expect(missing({ add: ['/x › dialog:Add › as:owner'] })).not.toEqual([]);
   });
   const missing = (opened: Record<string, string[]>) =>
     gifVerdict({ ...facts(opened), waiver: { state: 'absent' } }).missing;

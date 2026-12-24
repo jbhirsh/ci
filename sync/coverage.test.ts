@@ -160,6 +160,7 @@ describe('a synced workflow that runs on a pull request carries its autofix exem
           'keys.ts',
           'patterns.ts',
           'crawl.ts',
+          'owner.ts',
           'panels.ts',
           'record.ts',
           'progress.ts',

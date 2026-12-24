@@ -308,6 +308,18 @@ BoardGames and fog-and-frontier through the sync, with no setting.
 - **A crawl that takes too long** can be shared between machines. A workflow job sets
   `VISUAL_CRAWL_SLICE` to `1/2` (and another to `2/2`) for one visual project. Each crawls the
   whole app and shoots its share of the keys. `visual-shots/join` puts them together.
+- **The owner's screens** (ci#434, `visual-coverage/owner.ts`). An app's `adapter.ts` sets
+  `owner` to have them found and shot.
+  - `switch(page)` makes the loaded visitor page the owner's without a reload: her session and
+    sample data. The visitor's `prepare` undoes it on the next load.
+  - `settled(page)` resolves once the page and any open sheet have loaded.
+  - `paths` lists sample pages no visitor link leads to.
+  - The crawl switches each screen it opens and opens the new controls. It goes up to four
+    clicks deep from a load.
+  - A screen is shot when a press opens a new pop-up, or is an Edit button or one that unfolds. A
+    toggle or a stepper makes no new screen.
+  - It never presses Delete, Remove, Reset, Discard, Sign out, Save, Approve, Generate or Find.
+  - Her keys end `› as:owner`. A handwritten test of her screen annotates `{ type: 'owner' }`.
 - **A route's other pages** (a page a game) are sampled. A route with a panel, tab or flow gets
   up to twelve. An app's adapter sets `everyPage: true` to shoot every page the crawl loads and
   look for what each opens. That crawl runs much longer, so share it between machines (above).

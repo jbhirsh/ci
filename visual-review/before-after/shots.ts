@@ -43,7 +43,7 @@ function partsOf(v: unknown): Part[] {
 
 /** The keys' own roles (visual-coverage/keys.ts) that open no pop-up. */
 function isStep(role: unknown) {
-  return role === 'page' || role === 'step' || role === 'tab' || role === 'region';
+  return role === 'page' || role === 'step' || role === 'tab' || role === 'region' || role === 'as';
 }
 
 function openOf(v: unknown): Pick<ShotFacts, 'popups' | 'opened'> {

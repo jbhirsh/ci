@@ -12,6 +12,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { crawl, replay } from './crawl.ts';
 import { shotName } from './keys.ts';
+import type { Owner } from './owner.ts';
 import type { Offered, Page } from './crawl.ts';
 import { SIDE, SHOTS, ownPngs, partsNow, pngsSince, writeLine } from './record.ts';
 
@@ -70,6 +71,12 @@ export interface Adapter<P extends Page> {
   saved?: Readonly<Record<string, string>>;
   /** shoot every page of every route and what it opens (crawl.ts `everyPage`), not a sample */
   everyPage?: boolean;
+  /** how the loaded page becomes the owner's (owner.ts): her screens are shot too. Absent: a visitor's only */
+  owner?: {
+    switch(page: P): Promise<void>;
+    settled(page: P): Promise<void>;
+    paths?: readonly string[];
+  };
 }
 
 /** One check of a generated shot's page. */
@@ -183,7 +190,13 @@ export async function generate<P extends Page & { url(): string }>(
 ): Promise<{ offered: Offered[]; failed: Record<string, string>; broken: Record<string, string> }> {
   registerOnce(page as unknown as Scripted);
   const answered = recordAnswers(page as unknown as Parameters<typeof recordAnswers>[0]);
+  const owner: Owner | undefined = adapter.owner && {
+    switch: (p) => adapter.owner!.switch(p as P),
+    settled: (p) => adapter.owner!.settled(p as P),
+    paths: adapter.owner.paths,
+  };
   const found = await crawl(page, origin, {
+    owner,
     prepare: (p) => adapter.prepare(p as P, adapter.themes[0]),
     ready: (p) => adapter.ready(p as P),
     saved: adapter.saved,
@@ -215,6 +228,7 @@ export async function generate<P extends Page & { url(): string }>(
             // Each click waits for the page to be ready, as the crawl's did: a control can be inert before.
             ready: (p) => adapter.ready(p as P),
             saved: adapter.saved,
+            owner,
           },
           o.saved === true,
         );
@@ -244,6 +258,8 @@ export async function generate<P extends Page & { url(): string }>(
     JSON.stringify({
       // Which project offered these: compare.ts asks each to shoot its own.
       project: suffix,
+      // Whether the app described its owner: the crawl then offered her screens.
+      owner: owner !== undefined,
       offered: found.offered,
       skipped: found.skipped,
       capped: found.capped,

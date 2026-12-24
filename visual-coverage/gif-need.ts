@@ -84,6 +84,21 @@ export function motionAdded(added: Record<string, string[]>, removed: Record<str
     .map(([file]) => file);
 }
 
+/** The mark ends an owner's key (keys.ts), so it is taken off before one key is found inside another. */
+const OWNERS = ' › as:owner';
+const unmarked = (key: string) => {
+  const hers = key.endsWith(OWNERS);
+  return { plain: hers ? key.slice(0, -OWNERS.length) : key, hers };
+};
+
+/** Whether opening `o` showed `k`: the same screen, or one inside it, for the same viewer. */
+function covers(o: string, k: string): boolean {
+  const [opened, wanted] = [unmarked(o), unmarked(k)];
+  return (
+    opened.hers === wanted.hers && (opened.plain === wanted.plain || opened.plain.startsWith(`${wanted.plain} › `))
+  );
+}
+
 /**
  * The verdict for a PR.
  *
@@ -107,7 +122,7 @@ export function gifVerdict(facts: GifFacts): Verdict {
   }
   const opened = new Set(facts.scenarios.flatMap((s) => facts.opened[s] ?? []));
   for (const k of facts.newKeys) {
-    const covered = [...opened].some((o) => o === k || o.startsWith(`${k} › `));
+    const covered = [...opened].some((o) => covers(o, k));
     if (!covered) missing.push(`no GIF scenario opens ${k}`);
   }
   if (missing.length > 0 && facts.waiver.state === 'absent') {

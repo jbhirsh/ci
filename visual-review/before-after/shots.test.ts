@@ -25,6 +25,8 @@ describe('shotFacts', () => {
           { role: 'tab', name: 'Rules' },
           { role: 'region', name: 'Calculator' },
           { role: 'dialog', name: 'Add a  game' },
+          // The owner's mark opens nothing (visual-coverage/keys.ts).
+          { role: 'as', name: 'owner' },
           { name: '' },
           null,
         ],
@@ -36,7 +38,7 @@ describe('shotFacts', () => {
     expect(facts.get('b.png')).toEqual({
       path: '/poll',
       popups: ['Add a game'],
-      opened: ['card-deck/golf', 'Start', 'Rules', 'Calculator', 'Add a game'],
+      opened: ['card-deck/golf', 'Start', 'Rules', 'Calculator', 'Add a game', 'owner'],
       width: 402,
       parts: [{ name: 'toolbar', x: 0, y: 1, w: 2, h: 3 }],
     });
