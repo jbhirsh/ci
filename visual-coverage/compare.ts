@@ -1,8 +1,8 @@
 // The coverage comparison (ci#317, step 2): what an app offers against what its visual run shows.
 // Pure: facts come in and findings go out. visual-coverage/cli.ts gathers and prints them.
 //
-// Known limits while it only reports: all facts come from the PR's run, so hand-written ones can
-// look covered.
+// Known limits while it only reports: all facts come from the PR's run. A PR writing them by
+// hand can look covered.
 //
 // A handwritten test's pictures are those written while it ran, possibly another worker's.
 // Enforcement compares with main's crawl, taking pictures from their own tests.

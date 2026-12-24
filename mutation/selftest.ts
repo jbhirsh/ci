@@ -1,7 +1,7 @@
 // Checks the mutation tooling against an app's checkout, read-only. This repo's CI runs it for each
 // app's main before a change here can merge. Covers settings, Stryker config, smoke and last-commit
-// scopes, sweep plan, and fixes past ../autofix/scheduled/patch.ts. A wiring glob matching no
-// tracked file only warns, as not every app has the default files.
+// scopes, and the sweep plan. It checks ../autofix/scheduled/patch.ts lets a sweep's fix reach its
+// files. A wiring glob matching no tracked file only warns, as not every app has the default files.
 //
 // Usage: node selftest.ts <app checkout>   Exits 1 on any failure.
 

@@ -6,7 +6,7 @@
 // `report` exits 1 on any finding, in every app: no setting turns it off.
 //
 // `gif` reports motion a PR adds, failing only with `--enforce`. It reads no new screen, needing
-// main's crawl. The `Visual changes` status holds that requirement (visual-review/review.ts).
+// main's crawl. The `Visual changes` status holds the whole requirement (visual-review/review.ts).
 
 import { execFileSync } from 'node:child_process';
 import { globSync, readFileSync, writeFileSync } from 'node:fs';

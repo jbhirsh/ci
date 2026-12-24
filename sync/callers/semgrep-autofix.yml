@@ -1,6 +1,6 @@
 name: Semgrep autofix
 
-# Semgrep on main with Claude fixes (ci#290): new rules show only on main. A failed scan goes to
+# Semgrep on main with Claude fixes (ci#290): new rules can hit merged code. A failed scan goes to
 # scheduled-autofix: a draft PR or an issue. Allowlist false positives in jbhirsh/ci's
 # semgrep/scan.ts, never `nosemgrep`.
 #

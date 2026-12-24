@@ -23,7 +23,7 @@ on:
   workflow_call:
     # For the weekly autofix (ci#291). An app passes these to
     # scheduled-autofix.yml from its own job, so this needs no new permission.
-    # The recheck runs before the fixed tree's code, then tests:
+    # The recheck runs the check first, then the app's tests, e.g.:
     #   `node "$CI_DIR/audit/run.ts" recheck <check> && npm test`
     outputs:
       knip-findings:

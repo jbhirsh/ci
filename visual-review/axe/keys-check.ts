@@ -1,5 +1,5 @@
-// The keyboard and focus walk in real WebKit (ci#317, step 5). The sync puts this file beside axe-check.ts,
-// which runs it after axe: edit it here, never there.
+// The keyboard and focus walk in real WebKit (ci#317, step 5). jbhirsh/ci's sync copies it into apps beside
+// axe-check.ts, which runs it after axe. Edit it in jbhirsh/ci, never in an app.
 //
 // It presses Tab as a person without a pointer does, and checks WCAG. Only the top frame is walked.
 //
@@ -39,8 +39,8 @@ const GONE = `(() => {
 })()`;
 
 /**
- * The controls a Tab can land on, inside `root` (the whole page when there is no modal). In
- * arrow-key groups (radios, tabs, menu items, options) Tab need only reach the group.
+ * The controls a Tab can land on, inside `root` (the whole page when there is no modal). Radios,
+ * tabs, menu items and options are left out, as arrow keys move through them.
  */
 const TABBABLE = `((root) => {
   const sel = 'a[href], button, input:not([type=hidden]), select, textarea, summary, [tabindex], [contenteditable=true], [role=button], [role=link], [role=switch], [role=checkbox]';
@@ -159,9 +159,9 @@ export function contrast(a: Rgba, b: Rgba): number {
 const differs = (a: Rgba, b: Rgba) => a.some((v, i) => Math.abs(v - b[i]) > 1);
 
 /**
- * How a control shows focus, from focused and unfocused looks. It gives the sign color and
- * strongest background. 'text' is an added underline or the browser's unmeasured ring. null:
- * nothing. Signs: outline, new shadow, changed border or fill.
+ * The strongest focus sign and the color it is measured against. It is 'text' for the browser's
+ * own ring, or when the only sign is an underline. null: none. Signs: outline, new shadow,
+ * changed border or fill.
  */
 export function indicator(on: Look, off: Look): { sign: Rgba; against: Rgba } | 'text' | null {
   const found: { sign: Rgba; against: Rgba }[] = [];

@@ -240,7 +240,7 @@ export async function drive({ browser, settings, target, environment, secret }: 
 
     // Every request passes here. A write goes out only if in `reads`, or `previewSafe` on preview.
     // App headers go only to the deployment's origin, and follow redirects, so never the secret.
-    // Other origins pass untouched.
+    // Other origins' reads pass untouched.
     async function handle(route: Route, request: Request): Promise<void> {
       try {
         const seen = seenOf(request);

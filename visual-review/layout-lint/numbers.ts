@@ -77,8 +77,8 @@ const EARLY_SLACK = 40;
 
 /**
  * Words wrapping while their row, shared with a small piece (a page citation), leaves unused room
- * (measure.ts's `slack`). Fix: wider words. A link piece stays at the right edge, exempt from line
- * length.
+ * (measure.ts's `slack`). Fix: wider words. A link piece stays at the right edge, and the words skip
+ * the line length limit.
  */
 export function earlyWrap(screen: Screen): Finding[] {
   return screen.items

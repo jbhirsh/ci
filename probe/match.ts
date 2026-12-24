@@ -1,6 +1,6 @@
 // Which listed request a browser request is, and what may go with it. Pure. Inputs are untrusted;
-// nothing throws. Matches need origin, exact path (no query), method and GraphQL operation name,
-// server-read. App headers go only to that origin.
+// nothing throws. A match needs origin and exact path (no query). A listed method or GraphQL
+// operation name, server-read, must match too. App headers go only to that origin.
 
 /** A request as the settings list it. */
 export interface Listed {

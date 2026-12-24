@@ -1,4 +1,4 @@
-// Picks replacement README screenshots: new, resized or over CHANGED_RATIO pixels differing
+// Picks replacement README screenshots: new, resized or over CHANGED_RATIO of pixels differing
 // (lib/pixels.ts). Anti-aliasing opens no PR. They go to <out dir>; publish.ts writes them.
 //
 //   node compare.ts <fresh dir> <out dir>

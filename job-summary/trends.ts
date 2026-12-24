@@ -6,7 +6,7 @@ import type { PastRun, Step } from './history.ts';
 //
 // "Usual" is the median of at least MIN_SAMPLES passing runs; slower needs
 // SLOWER_RATIO and SLOWER_SECONDS (TEST_SLOWER_SECONDS). A test is flaky if it
-// passed on re-run, or flipped on unchanged code.
+// passed on re-run, both passed and failed on one commit, or flipped often.
 
 /** The fewest earlier times that make a usual time. */
 export const MIN_SAMPLES = 3;
@@ -16,8 +16,8 @@ export const SLOWER_RATIO = 1.15;
 export const SLOWER_SECONDS = 10;
 /** A test's floor: unit tests take milliseconds, so a second is news. */
 export const TEST_SLOWER_SECONDS = 1;
-// Flips counts changes while its file stayed the same (source.ts). One broken by a commit and fixed by the
-// next isn't flaky.
+// A result change counts as a flip only if no commit edited the test (source.ts). One commit breaking a test
+// and the next fixing it isn't flakiness.
 
 /** Changes of result (pass to fail or back) that make a test flaky. */
 export const FLIPS = 3;

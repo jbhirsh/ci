@@ -1,4 +1,4 @@
-// What the `Visual changes` status says (ci#64): changed screens merge only once a person will see
+// What the `Visual changes` status says (ci#64): changed screens may merge when a person will see
 // them. Pure: review.ts gathers facts and posts.
 
 import { createHash } from 'node:crypto';
@@ -17,8 +17,8 @@ export type Result =
   | { kind: 'no-reference'; base: string; workflow: string };
 
 /**
- * What coverage asks of a PR (visual-coverage/gate.ts): a feature GIF or new crawl exceptions the
- * owner hasn't approved.
+ * What coverage asks of a PR (visual-coverage/gate.ts): a missing feature GIF, or unapproved
+ * new crawl exceptions.
  */
 export type Coverage = {
   /** the failure to show, or null when everything the PR needs is approved */
@@ -30,8 +30,8 @@ export type Coverage = {
 };
 
 /**
- * The PR, as the rule reads it. Bot PRs have no box: they pass with auto-merge off, fail with it
- * on, where the owner's name accepts nothing.
+ * The PR, as the rule reads it. Bot PRs have no box. Their changed screens pass with auto-merge
+ * off and fail with it on, as the owner's name there accepts nothing.
  */
 export type Pull = {
   /** a bot's PR: its author is a bot, or its branch is `bot/*` */
@@ -85,8 +85,8 @@ export function readMark(description: string | null | undefined): { hash: string
 }
 
 /**
- * The Screens approved box: ticked, open, or not in the description. A person's PR needs it ticked:
- * ticked passes even with auto-merge; open or missing fails.
+ * The Screens approved box: ticked, open, or not in the description. A person's changed screens
+ * need it ticked, even with auto-merge; open or missing fails.
  */
 export type Approval = 'ticked' | 'open' | 'missing';
 

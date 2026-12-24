@@ -1,5 +1,5 @@
 // Self-test of the sync manifest: `node sync/selftest.ts <app dir>`. It fails on manifest errors.
-// App state fails it only where the sync couldn't write, rather than later in the app's PR.
+// App state fails it only where the sync couldn't write: better here than in the app's PR.
 //
 // A difference never fails it: that is the sync's job. For a named app (APP_NAME, or its
 // GITHUB_REPOSITORY), only its entries are checked and the dry run printed.

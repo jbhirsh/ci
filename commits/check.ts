@@ -21,7 +21,7 @@ export type Commit = {
 };
 
 const SQUASH_ME = /^((fixup|squash|amend)!|(wip|oops)([^a-z]|$))/i;
-/** A subject that is only a reply to review: it belongs in the commit reviewed. Anchored, so longer subjects pass. */
+/** A subject that is only a reply to review: it belongs in the reviewed commit. Anchored, so a subject naming more passes. */
 const REVIEW_REPLY =
   /^((address(es|ed|ing)?|appl(y|ies|ied|ying)|respond(s|ed|ing)? to) (the |all )?((code|pr|claude|copilot) )?(review|feedback|suggestions?|comments?|nits?)( (feedback|comments?|suggestions?|nits?))?( from (code )?review)?|appl(y|ied) suggestions? from @\S+|fix(es)? from (code )?review|((code|pr|claude|copilot) )?review (feedback|comments|fixes|changes|nits)|pr (feedback|comments))\.?$/i;
 /** A patch-up that is the whole subject: "Fix typo", "Fix lint", "Fixed tests." */

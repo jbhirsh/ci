@@ -44,8 +44,8 @@ runs:
       shell: bash
       run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund --prefix "$GITHUB_ACTION_PATH/.."
 
-    # before-after/publish.ts uploads that page with the run's upload token. A `run` step gets it
-    # only as a JavaScript action's output, set on the one upload step.
+    # before-after/publish.ts uploads the before-and-after page with the run's runtime token. A `run`
+    # step gets that token only as a JavaScript action's output, set on the one upload step.
     - uses: actions/github-script@v9
       id: runtime
       with:

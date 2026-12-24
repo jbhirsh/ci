@@ -9,7 +9,7 @@
 //
 // Settings: `audit.graph` in .github/ci.json (default ["src"]). Findings never fail the run. knip
 // suppressions do, as do broken tools. Those are knip exiting above 1, or lychee beyond 0 or 2.
-// So is jscpd writing no report, or no `jscpd` script. `--dry-run` leaves the issue.
+// So is jscpd writing no report, or no `jscpd` script. `--dry-run` leaves the issue alone.
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

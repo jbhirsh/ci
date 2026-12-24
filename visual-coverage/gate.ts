@@ -1,9 +1,9 @@
 // What the coverage check adds to the `Visual changes` status (ci#317, step 2). Pure: verdict, new
 // coverage facts and owner boxes in; the status's needs out.
 //
-// Only the owner's Checklist tick clears a hold; the push hook refuses an agent's.
+// Only the owner ticks the Checklist boxes that waive a hold; the push hook refuses an agent's.
 //
-// A feature without a GIF needs "No GIF needed: <reason>". Added exceptions or handwritten
+// A feature without a GIF needs one, or a ticked "No GIF needed: <reason>". Added exceptions or handwritten
 // scenarios need "New exceptions approved", so that list never grows unseen.
 
 import { createHash } from 'node:crypto';

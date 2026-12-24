@@ -121,9 +121,9 @@ jobs:
           automatic: ${{ needs.changed.outputs.automatic }}
           head: ${{ needs.changed.outputs.head }}
 
-  # By hand only; GitHub refuses the Actions token for attachments. Attach jobs for one PR
-  # take turns. A third waiting one cancels the waiting one; its GIFs stay in its
-  # artifact.
+  # By hand only. It uses BOT_PR_TOKEN, as GitHub refuses the Actions token for attachments.
+  # Attach jobs for one PR take turns. A third queued cancels the waiting one, whose GIFs
+  # stay in its artifact.
   attach:
     name: Attach them to the PR
     needs: [changed, record]

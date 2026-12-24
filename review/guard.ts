@@ -51,7 +51,7 @@ export function normalUrl(url: string): string {
 }
 
 // Reads stay in checkout, SHARED_CI and SDK output, symlinks resolved, blocking /proc/self/environ
-// or ~/.ssh. A shown URL keeps a page from sending data in a URL of its own.
+// or ~/.ssh. Fetching only shown URLs stops a page sending data in a URL of its own.
 export function createGuard({ roots, cwd, maxSearches = 5 }: { roots: string[]; cwd: string; maxSearches?: number }) {
   const allowedRoots = roots.map((r) => resolved(r, cwd));
   const seen: Set<string> = new Set();

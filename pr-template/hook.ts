@@ -1,6 +1,6 @@
 // A `PreToolUse` hook (ci#227): checks PR description shape on create, edit, push, so CI passes
-// first. The sync's `sync/claude/settings.json` runs it from the ci clone. With `--after` it is a
-// `PostToolUse` hook. A failure exits 2 and says how to fix it on stderr.
+// first time. The sync's `sync/claude/settings.json` runs it from the ci clone. With `--after` it
+// is a `PostToolUse` hook. A failed check exits 2 and says how to fix it on stderr.
 //
 // Whatever it can't tell, it allows and leaves to CI, the check for everything else.
 
@@ -88,7 +88,7 @@ export type Line = {
   heredoc: string | null;
   /** the text of each file it writes from heredocs (`cat > body.md <<'EOF'`, then any `>>`), by its path */
   files: Map<string, string>;
-  /** other file-writing commands, with heredocs, and where `READS` commands redirect */
+  /** other commands that may write files, with heredocs; for `READS` ones, only redirect targets */
   others: string;
 };
 
@@ -392,7 +392,7 @@ export function pushOf(command: string): { branch: string | null; remote: string
   const ref = positional[1];
   if (ref === undefined) return { branch: '', remote };
   // `src:dst` sends `src`: check that head, wherever it lands
-  // (the commit-subject check skipped these).
+  // (the commit-subject check once skipped these).
   const [src, dst = src] = ref.split(':');
   const plain = /^[\w./-]+$/;
   if (ref.split(':').length > 2 || !plain.test(src) || !plain.test(dst)) return { branch: null, remote };
@@ -612,7 +612,7 @@ export function toLocalRun(command: string): boolean {
 }
 
 /**
- * Whether the command pushes the checked-out branch, and first changes HEAD.
+ * Whether the command pushes the checked-out branch, and whether it also changes HEAD.
  *
  * @param command
  * @param deps

@@ -55,8 +55,8 @@ export const MANIFEST = 'pr-gif.json';
 export const MANIFEST_MAX_BYTES = 64 * 1024;
 
 /**
- * The record job's run name: "gif / Record the GIFs" or "Record and Attach GIFs" (ci#230). Its "Record the GIFs"
- * step runs only when needed.
+ * The record job as a run names it: "gif / Record the GIFs", or a caller's "Record and Attach GIFs" (ci#230).
+ * The caller's "Record the GIFs" step runs only when needed.
  */
 const RECORD_JOB = /(^|\/ )Record the GIFs$/;
 const OWN_JOB = /^Record and Attach GIFs$/;
@@ -726,8 +726,8 @@ function checkStep(
   return 0;
 }
 
-// Runs cli.ts per scenario (videos.ts once for sift, so SCENARIOS must be empty). Every scenario records,
-// even after failures, and what did is uploaded. A by-hand run attaches nothing after any failure.
+// Runs cli.ts per scenario, or videos.ts once for sift (by hand, SCENARIOS must be empty). Every scenario
+// records, even after failures, and what did is uploaded. A by-hand run attaches nothing after any failure.
 
 /**
  * The record step: records each scenario (recordRuns), then writes the
@@ -795,8 +795,8 @@ function recordStep(env: Record<string, string | undefined>, context: Context, l
 }
 
 /**
- * A by-hand attach posts all GIFs. An automatic one checks the manifest, attaches, marks failures, drops unchanged
- * blocks and stops if the head moved. It fails if a scenario did.
+ * A by-hand attach posts all GIFs. An automatic one checks the manifest, attaches and marks failures. It drops
+ * automatic blocks of scenarios no longer changed, stops if the head moved, and fails if a scenario did.
  */
 async function attachStep(
   env: Record<string, string | undefined>,

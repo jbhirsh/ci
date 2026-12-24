@@ -6,7 +6,7 @@
 // source file the coverage report lacks needs a written reason. A measured file under the bar is the
 // gate's to fail.
 //
-// Its `unmeasured` entries are "<glob>: <reason>", files left out on purpose (lib/reason.ts).
+// The app's `unmeasured.files` entries, "<glob>: <reason>", leave files out on purpose.
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
@@ -153,8 +153,8 @@ export function classify(tracked: string[], measured: Set<string>, entries: Entr
 }
 
 /**
- * What fails, as messages that say how to fix it. Also failing: an unmatched or outlived entry, bad
- * reason, or missing or unreadable report.
+ * What fails, as messages that say how to fix it: unmeasured files, stale entries and malformed
+ * ones. A missing or unreadable report fails in readReport.
  */
 export function failures(result: Result, malformed: string[]): string[] {
   return [

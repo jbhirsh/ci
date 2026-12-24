@@ -74,8 +74,8 @@ jobs:
     # Waits on the gifs-only run it starts on main, which videos.ts allows
     # up to 3 hours.
     timeout-minutes: 200
-    # The caller's grant: sift's actions write would fail web apps at startup,
-    # though this job never runs for them.
+    # Takes the caller's grant. Asking for sift's actions write would fail web
+    # apps at startup, though this job never runs for them.
     concurrency:
       group: pr-gif-make-${{ github.repository }}-${{ needs.check.outputs.pr }}
       cancel-in-progress: true

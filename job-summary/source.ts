@@ -1,5 +1,6 @@
 // Finds each test's file, line, snippet and the commits that changed it, for
-// job-summary's report. An edited test isn't called flaky (trends.ts). Anything
+// job-summary's report. A result changed by editing a test isn't flakiness
+// (trends.ts). Anything
 // not found is left out, never an error.
 
 import { execFileSync } from 'node:child_process';

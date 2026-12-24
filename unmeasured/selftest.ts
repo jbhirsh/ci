@@ -1,6 +1,6 @@
 // Self-test of the unmeasured check against an app's checkout:
 // `node unmeasured/selftest.ts <app dir>`. ci's CI runs no app tests, so has no coverage report. It
-// checks the setting parses and prints what each glob matches. The app's own CI step fails.
+// checks the setting parses and prints what each glob matches. Judging is the app's own CI step.
 
 import path from 'node:path';
 import { appConfig } from '../lib/app.ts';

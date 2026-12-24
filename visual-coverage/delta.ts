@@ -1,6 +1,6 @@
 // What a PR adds to the coverage facts (ci#317, step 2): new screens and sheets, handwritten
-// scenarios and exceptions. A base with no coverage data adds nothing. So the first PR after
-// landing isn't held for everything. Pure.
+// scenarios and exceptions. Against a base with no coverage data, a PR adds nothing. So the first
+// PR after the check lands isn't held for everything. Pure.
 
 import { readExceptions, readSidecar } from './compare.ts';
 import type { Facts } from './compare.ts';

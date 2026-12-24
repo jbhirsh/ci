@@ -34,8 +34,8 @@ export function framesToGif(dir: string, out: string, { width = 600 }: { width?:
 const LABEL_BAND = 34;
 
 /**
- * Filter placing two labelled recordings side by side, starting together. The shorter one is padded (hstack needs
- * it) and holds its last frame until the longer ends.
+ * Filter placing two labelled recordings side by side, starting together. The shorter in height is padded (hstack
+ * needs it). The shorter in time holds its last frame.
  */
 export function sideBySideFilter(
   crops: readonly [string, string],

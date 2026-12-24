@@ -1,7 +1,7 @@
 // Reruns a sweep's failed shards once, if all lost runners, before calling Claude (Jess,
 // 2026-12-10; ci run 48617127330, shard 22). A run can't re-run its own jobs: `lost` runs in
-// mutation-sweep.yml's `report` job, `rerun` in mutation-sweep-retry.yml. A shard failing before the
-// run (a bad install) counts as lost. A second failure reports as usual.
+// mutation-sweep.yml's `report` job, `rerun` in mutation-sweep-retry.yml. A shard that fails
+// before Stryker starts (a bad install) counts as lost. A second failure reports as usual.
 //
 // Usage:
 //

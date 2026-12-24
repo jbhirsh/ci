@@ -1,5 +1,5 @@
 // An app's PR GIF settings: the `gif` key of `.github/ci.json`. Every setting
-// has a default (see VideoSettings and GifSettings).
+// has a default (see parseSettings and VIDEO_DEFAULTS).
 
 import path from 'node:path';
 import { appConfig } from '../lib/app.ts';

@@ -1,6 +1,5 @@
 // What the crawl finds beyond pop-ups (ci#362): panels, their tabs, and short flows. It is synced
-// beside crawl.ts, which calls it as pass 4 and passes `Core`. So neither imports the other at run
-// time.
+// beside crawl.ts, which calls it as pass 4 and passes `Core`. So it imports nothing from crawl.ts.
 //
 // No timers: a click waits for the page's own change.
 
@@ -18,14 +17,14 @@ const PANELS = 'section[aria-label], [role="region"][aria-label]';
  */
 const TABS = `[role="tab"], [role="radiogroup"][aria-label] [role="radio"], [role="group"][aria-label] button[aria-pressed]`;
 /**
- * Buttons that move a flow on: a name, never an app's setting. Flows only change the page, after
- * filling empty number fields: `step:<name>`, to FLOW_DEPTH.
+ * Buttons that move a flow on: a name, never an app's setting. One declaring no pop-up that changes
+ * the page, after filling empty number fields, is `step:<name>`, to FLOW_DEPTH.
  */
 const FLOW = /^(start|begin|see results|finish)$/i;
 const FLOW_DEPTH = 3;
 /**
  * Pages of one route visited when the route has a panel, a tab or a flow. `everyPage` visits all;
- * keys get `page:<segment>` after the first.
+ * keys get `page:<parameter values>` after the first.
  */
 export const MAX_PAGES_PER_ROUTE = 12;
 /** How long a click waits for the page to change: a limit, never the success path. */

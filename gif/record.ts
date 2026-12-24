@@ -59,7 +59,7 @@ export type Recording = {
 /** How long recordFrames waits for the screencast's first frame. */
 export const FIRST_FRAME_MS = 5000;
 
-/** Playwright's default JPEG quality, named so it can't change under us. The GIF's 256 colors lose far more. */
+/** Playwright's default JPEG quality, named so it can't change under us. GIF's 256 colors lose far more than q90 does. */
 export const QUALITY = 90;
 
 /**
@@ -75,8 +75,8 @@ export async function showPointer(context: {
 }
 
 /**
- * Waits up to `timeout` ms for pictures in view to load or fail, so recordings don't open on blank cards. Lazy
- * ones in view count; others don't. Warns rather than fails.
+ * Waits up to `timeout` ms for pictures in view to load or fail, so recordings don't open on blank cards. Ones
+ * with no src don't count; lazy ones in view do. Warns rather than fails.
  *
  * @returns whether they had
  */

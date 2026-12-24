@@ -19,7 +19,7 @@ const boxAt = (id: string, x: number, y: number, w: number, h: number): Item => 
   kind: 'box',
   box: { x, y, w, h },
 });
-/** Two 40px buttons 10px apart from left edge `at` (90px), in their own stack. */
+/** Two 40px buttons, 10px apart (90px in all), from left edge `at`, in their own stack. */
 const row = (n: number, at: number, y = 100, suffix = '') => [
   ctl(`r${n}a`, `back${suffix}#1`, `s${n}`, at, y),
   ctl(`r${n}b`, `next${suffix}#1`, `s${n}`, at + 50, y),

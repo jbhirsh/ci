@@ -53,9 +53,9 @@ jobs:
         with:
           run-id: ${{ github.event.workflow_run.id || github.run_id }}
 
-  # The PR comment, after the reports are up, so only it takes turns. A newer run
-  # reports a cancelled one's sections, or keeps the last ones. No permissions
-  # here: asking more than a caller grants fails its startup.
+  # The PR comment, after the reports are up. Its own job, taking its own
+  # turns. A newer run reports a cancelled one's sections, or keeps the last
+  # ones. No permissions: exceeding a caller's fails startup.
   comment:
     name: Comment on the pull request
     needs: publish

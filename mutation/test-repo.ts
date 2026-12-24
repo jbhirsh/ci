@@ -3,7 +3,7 @@
 //
 // Git runs without outside GIT_* variables, since a hook's GIT_DIR would point every command at the
 // repository being committed to. Nor does it see the user's config (signing, hooks, aliases).
-// `isolateGit` clears them; `repo` passes them on.
+// `isolateGit` clears them from this process; `repo` does the same for its own git.
 
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';

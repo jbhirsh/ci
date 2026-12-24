@@ -237,8 +237,9 @@ function join(root: string, s: Settings, from: string, count: number, env: Recor
 }
 
 /**
- * Run from the app's checkout. mockup reads MOCKUP_PATCH, MOCKUP_ISSUE and DEFAULT_BRANCH from env,
- * never spliced into scripts, plus GITHUB_EVENT_NAME and GITHUB_REF.
+ * Run from the app's checkout. mockup reads MOCKUP_PATCH, MOCKUP_ISSUE, DEFAULT_BRANCH and
+ * GITHUB_REF from env, never spliced into scripts. collect reads GITHUB_EVENT_NAME, MOCKUP_ISSUE,
+ * VISUAL_SHOTS_PR and VISUAL_SHOTS_MOCKUP.
  */
 export function main(argv: string[], env: Record<string, string | undefined>, root: string = appRoot()) {
   const s = settings(appConfig('visual-review', root));
@@ -306,8 +307,8 @@ export function main(argv: string[], env: Record<string, string | undefined>, ro
     if (problem) throw new Error(problem);
     git(['apply', file]);
     // For collect, in a later step of the job; run outside Actions (a test), nothing follows.
-    // collect refuses patched jobs lacking VISUAL_SHOTS_MOCKUP: an issueless main hand run is
-    // main's reference.
+    // collect refuses a patched job whose MOCKUP_ISSUE doesn't match: an issueless main hand run
+    // is main's reference.
     if (env.GITHUB_ENV) appendFileSync(env.GITHUB_ENV, `VISUAL_SHOTS_MOCKUP=${issue}\n`);
     return 'mockup patch applied';
   }

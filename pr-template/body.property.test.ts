@@ -454,7 +454,7 @@ describe('renderedLines against its old scans (property)', () => {
     }
     return inline(kept);
   };
-  // Tool markers closed, unclosed, fenced, repeated and spaced.
+  // Tool markers closed, unclosed, closed only in a fence, repeated and spaced.
   // Fences, comments and spans open and close around them.
   const line = fc.oneof(
     {

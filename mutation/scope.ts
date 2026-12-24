@@ -49,7 +49,7 @@ const SUBJECT_EXTENSIONS = ['.ts', '.tsx', '.mjs'];
  */
 export function subjects(file: string, exists: (file: string) => boolean) {
   // `x.test.ts`, `x.cache.test.ts` and `__tests__/x.test.ts` cover `x.ts`/`x.tsx`/`x.mjs`. The
-  // test's own extension doesn't matter, so module and test may be renamed from `.mjs` apart. An
+  // test's own extension doesn't matter, so module and test may be renamed from `.mjs` to `.ts` apart. An
   // infix is stripped only when no source has the full name.
   if (!TEST_FILE.test(file)) return [file];
   const base = file.replace(TEST_FILE, '').replace(/(^|\/)__tests__\//, '$1');

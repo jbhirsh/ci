@@ -5,7 +5,7 @@
 //
 // Only the owner ticks `- [ ] **You:** No GIF needed: <reason>`.
 //
-// It reads added `patch` lines, changed `gif.scenarios` and `pr-gif:<scenario>` markers. `newKeys`
+// It reads `patch` lines, changed `gif.scenarios` and `pr-gif:<scenario>` markers. `newKeys`
 // come from the privileged review (delta.ts). `opened` comes from scenario source, as no recordings
 // exist yet.
 

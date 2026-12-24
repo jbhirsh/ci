@@ -7,9 +7,9 @@ import { formatServerTiming } from '../probe/server-timing.ts';
 import { usual } from './trends.ts';
 import type { Measurement, Results, Start } from '../probe/results.ts';
 
-// Slower means MEASURE_RATIO of usual plus a floor, unlike trends.ts's rule for
-// seconds. The browser floor is higher, for network wobble. Both are
-// provisional (ci#151).
+// Slower means MEASURE_RATIO of usual and at least a floor more. trends.ts's
+// numbers suit seconds, not ms. The browser floor is higher, for network
+// wobble. Ratio and floors are provisional (ci#151).
 
 /** How many times usual is slower than usual. */
 export const MEASURE_RATIO = 1.25;

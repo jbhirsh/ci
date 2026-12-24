@@ -1,7 +1,7 @@
 // Publishes a run's job reports to the Pages branch `job-reports`, at
-// runs/<run>/<job>/, so test jobs need no write access. It also adds the
-// commit's other finished runs (siblings.ts), whose own publish may have been
-// cancelled while waiting.
+// runs/<run>/<job>/, so test jobs need no write access. On workflow_run it also
+// adds the commit's other finished runs (siblings.ts), whose own publish may
+// have been cancelled while waiting.
 //
 //   node publish.ts   (env: RUN_ID, GITHUB_REPOSITORY, GH_TOKEN, KEEP_DAYS,
 //                       GITHUB_EVENT_NAME, REMOTE for tests)
@@ -23,8 +23,8 @@ export type Run = (args: string[], cwd?: string, env?: Record<string, string>) =
 /** The branch Pages serves. */
 export const BRANCH = 'job-reports';
 /**
- * Stops Vercel deploying the branch. Each publish's preview used about 40% of the free 100 a day. That ran out on
- * 2026-11-13, holding every PR's Vercel check.
+ * Stops Vercel deploying the branch. Publish previews took about 40% of the free 100 deploys a day. That daily
+ * limit ran out on 2026-11-13, holding every PR's Vercel check.
  */
 export const VERCEL_JSON = `${JSON.stringify({ git: { deploymentEnabled: false } }, null, 2)}\n`;
 /** What each job's report artifact's name starts with; the rest is the job's slug. */

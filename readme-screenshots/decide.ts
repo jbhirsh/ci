@@ -1,6 +1,6 @@
 // Whether main pushes retake screenshots: shown files (settings.ts: `shows` less `ignore`) changed
-// since last success. Parent-push comparison would miss cancelled runs. Also on a manual run or
-// none to count from.
+// since last success. Parent-push comparison would miss cancelled runs. Also retakes on a manual run, or
+// with no last success.
 //
 //   node decide.ts        sets the `capture` output to true or false
 //

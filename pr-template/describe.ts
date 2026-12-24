@@ -3,7 +3,7 @@
 //
 //   node pr-template/describe.ts body.md
 //
-// Fills change pairs (plain counts) and HEAD's Revisions frame, then prints check gaps (exits 1).
+// Fills change pairs (plain counts) and HEAD's Revisions frame, then prints check gaps, exiting 1 if any.
 // Order: commit, run, write, push.
 
 import { execFileSync } from 'node:child_process';

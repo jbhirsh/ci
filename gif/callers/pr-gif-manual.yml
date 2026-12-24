@@ -1,6 +1,6 @@
 # A web app copies this to .github/workflows/pr-gif-manual.yml (ci#230). It is
-# PR GIFs by hand, the fallback to automatic recording. It runs the PR's code, like that recording,
-# but is also given BOT_PR_TOKEN, so only run trusted PRs. lint/actions.ts checks copies.
+# PR GIFs by hand, the fallback to automatic recording. Its record job runs the PR's code with
+# main's caches, so only run PRs whose code you'd run. lint/actions.ts checks copies.
 name: PR GIFs by hand
 
 on:

@@ -1,5 +1,5 @@
-// Writes a job's summary and report beside recent runs, so slower or flaky
-// steps show. Sift's accessibility audit grew from 2 to 10 minutes unnoticed.
+// Writes a job's summary and report beside recent runs, so slower steps and
+// slower or flaky tests show. Sift's accessibility audit grew from 2 to 10 minutes unnoticed.
 // Apps run it last, with `if: !cancelled()`. It never fails the job.
 //
 //     node summary.ts   (env: JOB, optional settings, GH_TOKEN)

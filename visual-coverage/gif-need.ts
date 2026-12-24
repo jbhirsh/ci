@@ -3,7 +3,7 @@
 // refuses an agent's tick.
 //
 // A "feature" needs a GIF, per the diff, never a label: a new key or added `src/**` motion. A
-// changed scenario and marker satisfy it; new keys also need a recording opening them.
+// changed scenario and marker satisfy it; new keys also need a scenario opening them.
 
 export interface GifFacts {
   /** keys the crawl finds on the head and not on main */

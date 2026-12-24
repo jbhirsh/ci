@@ -1,7 +1,7 @@
 // Attaches files to a PR or issue with gh, for gif, pictures and visual review.
 // attachToDescription rewrites local references to URLs (ci#33 T1).
 //
-// Reference each file once, as Markdown: gh ignores `<img>`, and appends
+// Reference each file once, as a Markdown image: gh ignores `<img>`, and appends
 // unreferenced ones (ci#144). Needs a person's token.
 
 import { rmSync, writeFileSync } from 'node:fs';

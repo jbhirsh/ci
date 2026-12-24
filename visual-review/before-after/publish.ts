@@ -1,5 +1,5 @@
 // Puts the before-and-after page (ci#379) on the run and links it in the hand-off. run.ts calls it
-// after a hand-off. On failure the table keeps its old links and the job says why.
+// after a hand-off. On failure the table keeps its old links, and the job fails saying why.
 
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -38,8 +38,8 @@ export const buildPage: Build = async (request, { title, until, repo }) => {
 };
 
 /**
- * One unzipped file (`skipArchive`), so GitHub shows it rather than downloading it. That needs the
- * run's runtime token, which action.yml passes.
+ * One unzipped file (`skipArchive`), so GitHub shows it rather than downloading it. Uploading needs
+ * the run's runtime token, which action.yml passes.
  */
 export const uploadFile: Upload = async (name, file) => {
   const { DefaultArtifactClient } = await import('@actions/artifact');

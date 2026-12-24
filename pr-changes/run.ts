@@ -1,6 +1,6 @@
 // changes.ts against GitHub. Reads via REST with GH_TOKEN. Attaches pictures with a person's
-// UPLOAD_TOKEN, as required. The final write uses the person's too, so the description check runs
-// again.
+// UPLOAD_TOKEN, as required. The final write uses the app's WRITE_TOKEN, else the person's, so the
+// description check runs again.
 //
 //   node run.ts   (env: GH_TOKEN, GITHUB_REPOSITORY, NUMBER; optional:
 //                   UPLOAD_TOKEN, TOKEN_LOGIN, EVENT_ACTION, SENDER)
@@ -26,7 +26,7 @@ const ATTEMPTS = 3;
 export const MAX_PAIRS = 25;
 
 /**
- * Most pairs one run uploads, in MAX_PAIRS edits. Covers large PRs, yet runs end.
+ * Most pairs one run uploads, in edits of MAX_PAIRS. Covers large PRs, yet runs end.
  */
 export const MAX_RUN_PAIRS = 100;
 
@@ -45,7 +45,8 @@ export type Io = {
   /** whether the link, fetched signed out, answers with bytes that hash to `sha` */
   verify: (link: string, sha: string) => Promise<boolean>;
   /**
-   * attaches files to `body` (`was` plus staging); returns the description, null without token
+   * attaches files to `body` (`was` plus staging) and returns the description. The member is null
+   * when the run may not upload (no token).
    */
   upload: ((files: { file: string; svg: string }[], body: string, was: string) => string) | null;
   /**
@@ -72,8 +73,8 @@ function isAutofixOf(api: Api, repo: string, number: number): boolean {
 /**
  * The io for one PR.
  *
- * @param options `writeToken`: the person's token for the final write; if that
- *   fails, the Actions token writes once
+ * @param options `writeToken`: the app's or person's token for the final write;
+ *   if that fails, the Actions token writes once
  */
 export function gitHubIo({
   api,
@@ -267,7 +268,7 @@ async function resolve(
       const link = claimed.get(image.sha);
       if (link !== undefined && (await io.verify(link, image.sha))) known.set(image.sha, link);
       // Without upload rights (or only via mark), keep shown pictures despite one failed fetch. New
-      // links can briefly 404 (lib/attach.ts); the author may show them.
+      // links can briefly 404 (lib/attach.ts). The description is the author's.
       else if (link !== undefined && (!mayUpload || byMark) && body.includes(`"${link}"`)) {
         io.log('::notice::pr-changes: kept a picture the description shows, which could not be checked again');
         known.set(image.sha, link);
@@ -391,7 +392,7 @@ export async function changes(io: Io, where: { repo: string; number: number }): 
 
 /**
  * Whether this run may upload (needs attach rights). Limits: queued runs can replace push runs.
- * With owner's token, hand-edited pairs stay plain until push.
+ * With the owner's token, pairs hand-added beside an index stay plain until a push.
  */
 export function uploadAllowed(
   env: Record<string, string | undefined>,
@@ -413,7 +414,7 @@ export async function main(env: Record<string, string | undefined>) {
   // - Never check out or run PR code.
   // - UPLOAD_TOKEN reaches only `gh … --attach`, the final write and revisions-run.ts's edit.
   // - Blocks are read inside markers, links only as attachments.
-  // - No timers, no loops.
+  // - No timers, and a run's own edits never loop.
   const { repo, number } = prTarget(env);
   const log = console.log;
   const verdict = uploadAllowed(env);

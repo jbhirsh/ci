@@ -1,11 +1,12 @@
 name: Mutation sweep retry
 
 # Reruns a mutation sweep's failed jobs once when its first attempt failed only
-# from lost runners (mutation/sweep-retry.ts). It waits via workflow_run, as a
-# running run can't rerun itself. The second attempt reports any failure.
+# from lost runners (jbhirsh/ci's mutation/sweep-retry.ts). It waits via
+# workflow_run, as a running run can't rerun itself. The second attempt reports
+# any failure.
 #
-# This is the canonical copy every app holds (sync/manifest.json). Change it
-# here, never in an app.
+# This is the canonical copy every app holds (sync/manifest.json). Change it in
+# jbhirsh/ci, never in an app.
 on:
   workflow_run:
     workflows: [Mutation sweep]

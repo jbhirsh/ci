@@ -387,8 +387,8 @@ describe('drive, with coldFirst', () => {
   const without = parseSettings({ ...coldFirst, coldFirst: undefined });
 
   /**
-   * First API request is cold; session, unlisted and image requests join games. `answered` orders
-   * API requests.
+   * First API request is cold. Session, unlisted and image requests are sent before games.
+   * `answered` orders API requests.
    */
   function sessionFirst({
     sent = [SESSION, { url: HEALTH }, { url: `${TARGET}logo.png`, type: 'image' }, { url: GAMES }],

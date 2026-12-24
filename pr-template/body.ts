@@ -1,6 +1,7 @@
 // Whether a PR's description is in the shared shape (ci#79), in every app. The master is
 // `.github/pull_request_template.md`; structure.ts checks a template against it, and this reads a
-// description written from it. Shape only, never words. It reads only what a reader sees.
+// description written from it. Shape only, never words. It mostly reads what a reader sees;
+// Revisions and session links are read raw.
 //
 // Pure: a description in, what is wrong out. check-body.ts decides which PRs this holds (not closed
 // ones, Dependabot's or bots').
@@ -59,8 +60,8 @@ const DETAILS_PLAIN = new RegExp(
 );
 
 /**
- * The description less the TOOL's closed `<details>` under a revision summary, so rows there are
- * never read as current. An unclosed or foreign `<details>` stays.
+ * The description less what the TOOL's closed `<details>` holds under its summary. So rows there
+ * are never read as current. An unclosed or foreign `<details>` stays.
  *
  * `back` maps a position in the result to one in `text`.
  */
@@ -194,7 +195,7 @@ const LETTER = /[\p{L}\p{N}]/u;
 
 /**
  * Whether a cell shows text: a letter or digit outside comments, tags, entities, or in code.
- * Dashes, emoji, autolinks, images are empty. No backtracking patterns.
+ * Dashes, emoji, autolinks and `<img>` tags are empty. No backtracking patterns.
  */
 export function holdsText(cell: string) {
   let out = '';
@@ -416,7 +417,7 @@ export function renderedLines(
 }
 
 /**
- * For each line that may end a tool's block, the first after `after` that is `<!-- /key -->`, else
+ * Reads end-marker lines once. Returns the first `<!-- /key -->` line after `after`, else
  * `lines.length`, fences included. A scan per start marker was quadratic (ci#157); `after` only
  * grows.
  */
@@ -572,7 +573,7 @@ const NUMBERED = /^ {0,3}### +(\d+)\.[ \t]+\S/;
 
 /**
  * Problems in GIF and screen blocks. `describe:visual-review` is skipped: its upload edit
- * (BOT_PR_TOKEN, ci#144) is half-written.
+ * (BOT_PR_TOKEN, ci#144) runs this check with it half-written.
  *
  * @param blocks every complete tool block
  * @param found the known headings
@@ -639,7 +640,7 @@ export type PrEvent = {
  * had more than one head.
  */
 function revisionsProblems(body: string | null | undefined, { pushed = false }: PrEvent): string[] {
-  // Only push events prove a second head. Opened, edited, reopened or ready PRs have one.
+  // Only a push event proves a second head, whatever the PR's commit count.
   if (!pushed) return [];
   const found = revisionsPair(body ?? '');
   if (found.starts.length === 0 && found.ends.length === 0) {

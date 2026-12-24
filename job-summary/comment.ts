@@ -1,7 +1,7 @@
 // Keeps one PR comment with every job's summary, via job-reports.yml's comment
 // job. Later runs edit it in place, so nobody is notified. A workflow_run also
-// reports the commit's other finished runs (siblings.ts), as their jobs may
-// have been cancelled. It never fails the job.
+// reports the commit's other finished runs (siblings.ts), as their comment
+// jobs may have been cancelled. It never fails the job.
 //
 //   node comment.ts   (env: RUN_ID, GITHUB_REPOSITORY, GH_TOKEN, GITHUB_EVENT_NAME)
 
@@ -50,8 +50,8 @@ const ARTIFACT_PREFIX = 'job-summary-';
 
 /** The marker the comment starts with, to find it again. */
 export const MARKER = '<!-- job-reports -->';
-// Who posts it, its size limit, pages read and failed status (lib/comment.ts),
-// shared with visual review.
+// Who posts it, its size limit, pages read and a failed call's status
+// (lib/comment.ts), shared with visual review.
 export { AUTHOR, MAX_CHARS, PAGES, statusOf } from '../lib/comment.ts';
 /** Where a section ends. */
 export const END = '<!-- job-reports:end -->';
@@ -107,9 +107,9 @@ export function parseSections(body: string): Section[] {
   return sections;
 }
 
-// Apps may feed two workflows (BoardGames' CI and E2E): each replaces only its
-// own sections, labelling older ones. Runs take turns; a stale head writes
-// nothing.
+// Apps may feed two workflows (BoardGames' CI and E2E). A run replaces only the
+// sections of workflows it reports, labelling older ones it keeps. Runs take
+// turns; a stale head writes nothing.
 
 /**
  * Replaces the given workflows' sections with `own`, and keeps the others. They
@@ -327,7 +327,8 @@ export function keepComments(env: Record<string, string | undefined>, api: Api, 
         download(id, dir);
         return true;
       } catch (error) {
-        // Any other failure (auth, network, a timeout) must not read as "no reports".
+        // Only a run that uploaded none returns false. Other failures (auth, network, a
+        // timeout) must not read as "no reports".
         if (noReports(reason(error))) return false;
         throw error;
       }

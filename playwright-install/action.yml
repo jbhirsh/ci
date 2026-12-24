@@ -95,8 +95,8 @@ runs:
         timeout "$LIMIT" npx playwright install --with-deps $BROWSERS || {
           echo "::warning::playwright install didn't finish in ${LIMIT}s (a slow Ubuntu mirror?): trying once more"
           # The cut ends npx, not the root apt-get it started, which would hold the lock.
-          # Stop it unless dpkg is installing, which would leave half-installed packages:
-          # then the second attempt waits. No apt means nothing to stop.
+          # Stop it unless dpkg is installing, as cutting that could leave packages half
+          # installed: then the second attempt waits. No apt means nothing to stop.
           if ! pgrep -x dpkg > /dev/null 2>&1; then
             sudo pkill -INT -x apt-get || true
           fi

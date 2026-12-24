@@ -104,7 +104,8 @@ export function headHistory(
 }
 
 /**
- * Which heads are written, numbered by chain position: all up to `max`, else first and latest.
+ * Which heads are written, numbered by chain position: all up to `max`, else the first and the
+ * latest `max - 1`.
  */
 export function capChain(
   chain: readonly string[],
@@ -271,8 +272,8 @@ const FRAME =
   /^(?:(?:<\/?(?:table|thead|tbody|tfoot|colgroup|col)\b[^>]*>\s*)+|<thead\b[\s\S]*<\/thead>|<tr>\s*<th\b[\s\S]*<\/tr>)$/i;
 /** A row of one cell across the old HTML table, which holds a revision's next line. */
 const MORE = /^[ \t]*<tr>\s*<td\b[^>]*>([\s\S]*?)<\/td>\s*<\/tr>$/;
-// Header, rule and empty row (TABLE_*_LINE) come from pr-template/body.ts, matching the check. A line
-// of an old Markdown table's frame (its header and its rule), which the tool no longer writes. */
+// Header, rule and empty row (TABLE_*_LINE) come from pr-template/body.ts, matching the check.
+/** A Markdown table's header line, old or current, never kept as a typed line. */
 const OLD_FRAME_LINE = /^\|\s*(?:Rev|What changed)\s*\|/;
 
 /** What a revision's summary line holds. */
@@ -292,8 +293,8 @@ export type Summary = {
 };
 
 /**
- * Reads summary lines with `where` (escaped repo) head links. Scans, as the old pattern was cubic
- * (ci#157). The property test keeps it: leftover-text compare links are notes.
+ * Reads summary lines with `where` (escaped repo) head links. It scans, as one pattern was cubic
+ * (ci#157). A compare link followed by text without ` · ` reads as a note.
  */
 export function summaryReader(where: string): (label: string) => Summary | null {
   const html = htmlLink(where);
@@ -655,8 +656,8 @@ export function rangeNote({
 }
 
 /**
- * Row 1's Why: first `## Goal`/`## Problem` line, cut at first stop and WHY_CHARS, escaped. Empty
- * when none.
+ * Row 1's Why: the first line under `## Goal` or `## Problem`, cut at first stop and WHY_CHARS,
+ * escaped. Empty when none.
  *
  * @param lines the description as `renderedLines` gives it
  */

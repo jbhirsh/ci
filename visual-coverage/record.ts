@@ -142,8 +142,9 @@ export async function recordCoverage(
 }
 
 /**
- * A line of `visual-shots/coverage/shots-<worker>.jsonl`. Parts are named regions or
- * `data-lint-name`s. Handwritten tests annotate `why`: error, empty, loading or filled.
+ * A line of `visual-shots/coverage/shots-<worker>.jsonl`. Parts are dialogs, menus, headers and
+ * the like, plus named regions, groups and `data-lint-name`s. Handwritten tests annotate `why`:
+ * error, empty, loading or filled.
  */
 export interface Line {
   name: string;

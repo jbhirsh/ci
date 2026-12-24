@@ -323,7 +323,7 @@ describe('changes', () => {
     await changes(first.io, WHERE);
     expect(first.state.uploads).toHaveLength(1);
     expect(first.state.body).toContain('<picture>');
-    // The upload's edit wakes a run that finds the index: nothing to do, whatever fetches.
+    // The upload's edit wakes a run that finds the index: nothing to do, whatever its link fetches say.
     const second = fakeIo({ body: first.state.body, verify: () => false, ownEdit: true });
     await changes(second.io, WHERE);
     expect(second.state.uploads).toHaveLength(0);

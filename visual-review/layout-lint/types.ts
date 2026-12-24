@@ -105,9 +105,9 @@ export type Item = {
   shown?: string;
   /** how many characters its longest line holds, for prose of 60 or more (the line length rule) */
   chars?: number;
-  /** for wrapped words, unused room beside the small piece: between past row gap, after a link or capped row */
+  /** for wrapped words, unused room by the small piece: between them past the row gap, plus after a link */
   slack?: number;
-  /** Words with a small piece beside them and a link right in the same row (citation): no line-length limit. */
+  /** Words with a small piece beside them and a link to their right in the row (citation): no line-length limit. */
   upToPiece?: boolean;
   /** a field's or switch's border or fill, whichever stands out more, against the plain color behind (WCAG 1.4.11) */
   edge?: { fg: string; bg: string; ratio: number; what: 'border' | 'fill' };

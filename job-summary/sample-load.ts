@@ -1,6 +1,7 @@
 // Samples CPU for the rest of the job into machine-cpu.csv (telemetry.ts).
 // `start` detaches the sampler; the runner kills it at job end. Never fails the
-// job. Runner Node may not strip types (action.yml), so only built-ins.
+// job. Runner Node may not strip types (action.yml). Imports only built-ins and
+// this repo's own files, as nothing is installed.
 //
 //     node sample-load.ts                 start (env: RUNNER_TEMP)
 //     node sample-load.ts --loop <file>   the sampler

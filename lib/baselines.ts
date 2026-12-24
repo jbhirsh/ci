@@ -66,9 +66,9 @@ export function columnOf(name: string, columns: readonly Column[]): { label: str
   return null;
 }
 
-// Pairing goes by basename. A `file` pattern holds `{state}` once, anchored; lists try in order (fog's
-// `-mobile-mobile-linux` before `-mobile-linux`). The first matching column wins. Rows span folders, unless
-// one (column, state) matches two: then a row per folder.
+// Pairs by basename. `{state}` patterns are anchored; lists try in order (fog's
+// `-mobile-mobile-linux` before `-mobile-linux`). First matching column wins. Rows span folders, unless
+// a (column, state) is in two folders.
 
 /**
  * The changed shots as rows by state, in the order their first shot comes,
@@ -87,7 +87,7 @@ export function pairBaselines(
       continue;
     }
     const cells = byState.get(found.state) ?? [];
-    // Two names on one (column, state): the first keeps the cell, the next is listed apart.
+    // Two of one folder's names on one (column, state): the first keeps the cell.
     if (cells.some((c) => c.label === found.label && c.change.folder === change.folder)) {
       unpaired.push(change);
       continue;
