@@ -1,57 +1,7 @@
-// The bots' sections in a PR's or an issue's description (ci#64, ci#144):
-// visual-review's table today. A bot hands its finished section to place(),
-// which writes it between `<!-- describe:<bot> -->` markers, and each part of
-// it under the slot an author placed for it, with the Actions token: GitHub
-// starts no workflow for that token's edits. visual-review's attach job runs it
-// right after the one edit that uploads the pictures (visual-review/attach.ts),
-// in the concurrency group PR GIFs' attach job shares, so edits take turns.
-//
-// Until ci#144, each bot posted its pictures in an upload comment with
-// BOT_PR_TOKEN and this copied the newest one's section in. parseUpload still
-// reads such a comment, for what remains of them: visual review's fallback for
-// a PR with no record in its description yet, and the cleanup's dry run. An
-// upload comment counts only if:
-//   - BOT_PR_TOKEN's own account wrote it (no one else can post as it);
-//   - it starts with `<!-- describe-upload:<bot>:<sha> -->`, a bot name
-//     and the commit it's for;
-//   - its section, after `<!-- describe-section -->`, links only GitHub
-//     attachments (`https://github.com/user-attachments/assets/…`) and
-//     commits (`https://github.com/<owner>/<repo>/commit/<sha>`).
-//
-// The description is read again just before it's written, and the edit is
-// worked out afresh if it changed meanwhile, so a person's edit is lost
-// only if it lands in the same moment. GitHub has no conditional edit.
-//
-// A section may come in parts (ci#80, ci#87), so a bot's pictures sit under
-// the change that made them rather than in one block. The section is then
-// lines `<!-- describe-part:<key> -->` each followed by that part's text, the
-// key `head` (the summary), `rest` (text no slot can take), `screen:<state>`
-// (a screen's whole text), or, for tables, `header:big` and `header:minor`
-// (a table's two header lines), `big:<state>` and `minor:<state>` (its rows;
-// no state for rows a slot can't name) and `fold:open` or `fold:closed` (the
-// label of the fold the minor rows no slot took go in, and whether it starts
-// open). A slot gets a screen's tables, each with its header; the bot's block
-// gets the rows no slot took in one table each, the minor ones in the fold
-// with their count, and a note that they wait for a place when the
-// description has any slot.
-// Since ci#225 a part is a whole screen (its name, tables and fold), so a section
-// may have no header parts, and the parts are then set apart by a blank line; a
-// slot named `<state>-dark` (or `-light`) takes `<state>`'s part too.
-// A section with no part line is one part, as before. The author puts
-// `<!-- describe:<bot>:<state> -->` … `<!-- /describe:<bot>:<state> -->`
-// (a slot) under a change, and the part of that state goes in it; every
-// other part goes in the bot's own block, in order, so nothing is lost. A
-// slot whose state has no part this run is emptied, its markers kept. A slot
-// counts only when it is a clean pair (placedSlots says what that is): a
-// doubled, nested, torn or overlapping one, or one around another tool's
-// block, is the author's text, and its
-// part goes to the bot's block. The block is emptied before the slots are
-// read, so a marker inside it is gone and can't count. A state is a file
-// name's, so one outside letters, digits, `.`, `_` and `-`, or holding `--`,
-// never gets a slot or a part (its rows stay in the bot's block). Part lines never reach the description. Slots added
-// by editing the description are filled on the next run: visual review
-// re-renders its section from the links its record keeps (record.ts), so no
-// new upload is needed.
+// The bots' sections in a PR or issue description (ci#64, ci#144), today
+// visual-review's table. place() writes them between `<!-- describe:<bot> -->`
+// markers and into authors' slots, with the Actions token, so no workflow
+// starts. It re-reads before writing, as GitHub has no conditional edit.
 
 import { blocksFor } from '../lib/blocks.ts';
 
@@ -64,16 +14,13 @@ export const blocks = blocksFor('describe', { named: 'a bot named', where: 'a de
 /** How many times a write is worked out again when the description moved. */
 const ATTEMPTS = 3;
 
-/** What a part's key may name: letters, digits, `.`, `_` and `-`, no `--`; a state is a file name, and blocks.ts must take the key. */
+/** What a part key may name: letters, digits, `.`, `_`, `-`, no `--`; blocks.ts must take it. */
 export const isScreenState = (state: string) => /^[A-Za-z0-9._-]+$/.test(state) && !state.includes('--');
 /** The line that starts a part in an upload's section. */
 export const partMarker = (key: string) => `<!-- describe-part:${key} -->`;
 const PART = /^<!-- describe-part:([^\s<>]+) -->$/;
 
-/**
- * What a part key says: its kind and, for a screen's, its state; null when
- * it isn't one describe knows (a state it can't name included).
- */
+/** A part key's kind and screen state, or null when unknown. */
 function parseKey(key: string): { kind: string; state?: string } | null {
   if (['head', 'rest', 'big', 'minor', 'header:big', 'header:minor'].includes(key)) {
     return { kind: key };
@@ -120,6 +67,10 @@ function urlsIn(text: string) {
     ...[...text.matchAll(/https?:\/\/[^\s"'<>)]+/g)].map((m) => m[0]),
   ];
 }
+
+// Reads pre-ci#144 upload comments, for the visual review fallback and cleanup's dry run. One counts only if
+// BOT_PR_TOKEN's account wrote it, it starts with `<!-- describe-upload:<bot>:<sha> -->`, and links only
+// GitHub attachments and commits.
 
 /**
  * The upload a comment is, or null when it doesn't count.
@@ -172,13 +123,8 @@ function partsOf(section: string): { key: string; kind: string; state?: string; 
 }
 
 /**
- * The states with a slot in the description that counts for this bot: one
- * start and one end of its own, with nothing of any tool's markers between
- * them, the bot's other markers (a slot's, or its block's) and another
- * tool's blocks (`pr-gif:`, `pictures:`) alike. Writing such a slot destroys
- * no marker and no one's block, so the next run reads the same slots; a
- * doubled, nested, torn or overlapping one, or one around a block, is left
- * as the author wrote it.
+ * States with a counting slot: a clean pair with no markers between. Doubled, nested, torn, overlapping or
+ * block-wrapping slots stay as authored.
  */
 function placedSlots(body: string, bot: string): Set<string> {
   const marks = [...body.matchAll(new RegExp(`<!-- (/?)describe:${bot}(?::([^\\s<>]+))? -->`, 'g'))].map((m) => ({
@@ -199,11 +145,7 @@ function placedSlots(body: string, bot: string): Set<string> {
   return placed;
 }
 
-/**
- * A table from its header and the rows of the parts that make it. A section
- * with no header part (ci#225's) has each part whole, its own name line and
- * tables, so the parts are only set apart by a blank line.
- */
+/** A table from its header and rows. With no header part (ci#225), parts are just separated by a blank line. */
 const table = (header: string, rows: string[]) =>
   rows.length === 0 ? '' : header ? `${header}\n${rows.join('\n')}` : rows.join('\n\n');
 
@@ -213,9 +155,8 @@ const table = (header: string, rows: string[]) =>
 function writeSection(body: string, bot: string, section: string) {
   const parts = partsOf(section);
   const has = (kind: string) => parts.find((p) => p.kind === kind)?.text ?? '';
-  // The block is emptied first, and the slots that count are read from what
-  // is left: writing it later can't destroy a marker that made a slot not
-  // count, which would make the next run decide differently.
+  // Empty the block first, then read slots, or writing could destroy a marker
+  // and change the next run.
   let out = blocks.write(body, bot, '');
   const slots = placedSlots(out, bot);
   /**
@@ -298,6 +239,10 @@ export type Io = {
   write: (body: string) => void;
   log: (line: string) => void;
 };
+
+// A section may have parts (ci#80, ci#87, ci#225) behind `<!-- describe-part:<key> -->` lines, which never
+// reach the description. An author's `<!-- describe:<bot>:<state> -->` slot takes that state's part; the rest
+// go in the bot's block, so nothing is lost.
 
 /**
  * Writes a bot's section into the description, each part in its slot.
