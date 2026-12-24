@@ -223,8 +223,8 @@ export async function downloadRecord(gh: Gh, repo: string, runId: number, name: 
   }
 }
 
-// Probe measurements have their own history: main's runs of one event (`only`, or
-// `measurements-history-event`). Otherwise BoardGames' scheduled runs would crowd out its deployment_status
+// Probe measurements have their own history (the `only` option): main's runs of one event, this run's or
+// `measurements-history-event`'s. Otherwise BoardGames' scheduled runs would crowd out its deployment_status
 // probe.
 
 /**

@@ -262,8 +262,8 @@ const dispatchRuns = (repo: string, workflow: string): Run[] =>
 
 /**
  * Runs the workflow by hand on main for the PR's scenarios. If GitHub won't
- * name the run, takes the oldest hand run since holding the videos artifact,
- * polling up to 30. So sift's mockup runs (ci#60) are never "before".
+ * name the run, takes the oldest later hand run that finished with the
+ * artifact. So sift's mockup runs (ci#60) are never "before". Reads up to 30.
  */
 export async function beforeRun(repo: string, videos: VideoSettings, sha: string): Promise<Run> {
   // Earlier hand runs, so a later one is ours, not another dispatch's. No trust

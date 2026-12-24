@@ -26,8 +26,8 @@ export function telemetryFiles(
 }
 
 /**
- * Notes from `Label: value` lines, split at the first colon, trimmed. Lines without one are returned; blanks
- * dropped.
+ * Notes from `Label: value` lines, split at the first colon, trimmed. Lines without a colon or label are
+ * returned; blanks dropped.
  */
 export function parseNoteLines(text: string): { notes: Note[]; skipped: string[] } {
   const notes: Note[] = [];

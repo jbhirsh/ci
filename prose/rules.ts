@@ -1,8 +1,8 @@
 /**
  * The writing rules a script can judge (ci#406): text in, findings out, pure. The guide in
  * `claude-rules/CLAUDE.md` holds the rest. All text gets sentence and aside limits. Docs (`doc`)
- * also get paragraph, filler ("actually", "completely" carry meaning) and stock phrase limits. Code
- * and quotes are hidden.
+ * also get paragraph, filler and stock phrase limits. "actually" and "completely" carry meaning, so
+ * aren't filler. Code and quotes are hidden.
  */
 
 export const MAX_WORDS = 20;

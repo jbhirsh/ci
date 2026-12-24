@@ -1,4 +1,4 @@
-// The attach job of visual review (ci#144). It puts review.ts's table (artifact `visual-review-attach-<run>`) into
+// The attach job of visual review (ci#144). It puts review.ts's table (artifact `visual-review-attach-<kind>-<number>-<run>`) into
 // the PR or mockup issue description, with no comment. It runs no PR code: the hand-off is data, checked here.
 //
 //     node attach.ts

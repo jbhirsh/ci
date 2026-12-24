@@ -838,7 +838,7 @@ describe('review', () => {
 
   it("never reads auto-merge BOT_PR_TOKEN turned on, in the owner's name, as accepting a bot's change", () => {
     // enable.ts turns Dependabot's on with the owner's token, so GitHub names the owner. Here
-    // that's after first showing (1000), so the owner's PR would accept.
+    // that's after first showing (1000), so an owner's own PR would be accepted.
     const f = fake({
       typename: 'Bot',
       author: 'dependabot',

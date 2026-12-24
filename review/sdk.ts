@@ -1,4 +1,4 @@
-// Claude Review's pass on the Agent SDK, paid by Max-plan API credit, not Claude Code
+// Claude Review's pass on the Agent SDK, which Max-plan API credit pays for, unlike Claude Code
 // (jbhirsh/ci#68). Writes the execution file.
 //
 // CLI, run from the app's checkout:
@@ -486,8 +486,8 @@ export async function main(
     },
     run,
   });
-  // A stop or refused token runs once more on the API (#57). Until renewed (`claude setup-token`),
-  // passes run there. Still stopped: warning, `stopped`, and stopped.ts fails.
+  // A stop or refused token runs once more on the API (#57). A refused token sends passes there
+  // until renewed (`claude setup-token`). Still stopped: warning, `stopped`, stopped.ts fails.
   const fallback = subscription && (first.stopped !== null || first.refused);
   let last = first;
   let retryFailure = '';

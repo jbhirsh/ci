@@ -1,6 +1,6 @@
 # Autofix for a failed scheduled check, run by a job that `needs` it, only when
 # it lasted. Claude is read-only, since the check may read strangers' text: no
-# GitHub token or web. It leaves a patch or findings for publish/action.yml. An
+# GitHub token, and web only with `web`. It leaves a patch or findings for publish/action.yml. An
 # open issue or PR labelled `label` skips Claude. Everything uploaded is hostile
 # (collect.ts).
 name: Claude autofix (scheduled)
@@ -97,8 +97,8 @@ outputs:
     description: The open issue or PR already following this failure, or empty.
     value: ${{ steps.find.outputs.open }}
 
-# The job gives only read permissions and id-token write. sdk.ts keeps the sign-in from
-# Claude. A pass that crashed before its first turn retries once (../crash.ts).
+# The app gives the job only read permissions and id-token write. sdk.ts withholds the OIDC
+# request variables from Claude. A pass that crashed before its first turn retries once (../crash.ts).
 runs:
   using: composite
   steps:

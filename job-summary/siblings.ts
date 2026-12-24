@@ -31,7 +31,7 @@ export type SiblingRun = {
 };
 
 /**
- * Whether `gh run download` failed only because the run uploaded nothing. It
+ * Whether `gh run download` failed only because the run uploaded nothing. `gh`
  * words no artifact at all and none matching differently.
  */
 export function noReports(message: string): boolean {

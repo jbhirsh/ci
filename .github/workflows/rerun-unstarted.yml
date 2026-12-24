@@ -1,7 +1,7 @@
 name: Re-run unstarted jobs
 
 # Reruns, up to three times, jobs GitHub never started for lack of a runner
-# (rerun-unstarted/rerun.ts). It waits via workflow_run, as a run can't rerun
+# (jbhirsh/ci's rerun-unstarted/rerun.ts). It waits via workflow_run, as a run can't rerun
 # itself. Unlisted workflows are left alone. So are runs where a job fails because
 # another didn't run (BoardGames' "Join the screenshots"): that job did run.
 #

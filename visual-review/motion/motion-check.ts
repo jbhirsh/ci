@@ -1,5 +1,5 @@
-// The reduced-motion check in real WebKit (ci#317, step 7). The sync puts this file in each web app's test folder:
-// edit it here, never there.
+// The reduced-motion check in real WebKit (ci#317, step 7). jbhirsh/ci's sync copies this file into each web app's
+// tests: edit it in jbhirsh/ci, never in an app.
 //
 //   import { test } from './fixtures';
 //   import { motionAfterEach } from './motion-check';
@@ -10,8 +10,9 @@
 import type { Page } from '@playwright/test';
 
 /**
- * One thing still moving, in words a person can act on. Apps end animations at once (0.01ms). A
- * needed one (the only spinner) gets `data-motion-ok="why"`, after owner approval.
+ * One thing still moving, in words a person can act on. An app honoring the setting ends
+ * animations at once (0.01ms). A needed one (the only spinner) gets `data-motion-ok="why"`, after
+ * owner approval.
  */
 export type MotionProblem = { what: string; where: string };
 
@@ -52,9 +53,9 @@ const MOVING = `(() => {
 })()`;
 
 /**
- * Turns reduced motion on and reports what still moves. Moving means a visible animation playing at
- * test end, looping or longer than a frame. Script-only setting readers are judged as started,
- * unless the run sets reduced motion (BoardGames does).
+ * Turns reduced motion on, reporting visible animations still looping or longer than a frame. A
+ * script reading the setting only at startup is judged as started, unless the run sets reduced
+ * motion (BoardGames does).
  */
 export async function motionProblems(page: Page): Promise<MotionProblem[]> {
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -74,8 +75,8 @@ export type MotionTest = {
 
 /**
  * Checks every page this file's tests end on, failing if it still moves under reduced motion. Call
- * once, at the spec's top. Hand-driven frames aren't seen. Runs after the screenshot, so uploads
- * never stop.
+ * once, at the spec's top. Hand-driven frames aren't seen. Runs after the screenshot, so a failure
+ * never stops shot uploads.
  */
 export function motionAfterEach(test: MotionTest): void {
   test.afterEach(async ({ page }, info) => {

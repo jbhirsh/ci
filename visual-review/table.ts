@@ -71,8 +71,8 @@ const WIDE_SHOWN_WIDTH = 420;
 const WIDE_FROM = 768;
 
 /**
- * A row's picture width: its column's, shrunk for screens over MAX_SHOWN_HEIGHT or unreadable desktops, never below
- * MIN_ widths. Tall pages show taller. Unknown (removed) sizes keep column width.
+ * A row's picture width: its column's, widened for desktops to stay readable, narrowed for MAX_SHOWN_HEIGHT, never
+ * below MIN_ widths. Extra-tall pages exceed that. Unknown (removed) sizes keep column width.
  */
 export function shownWidth(row: Line) {
   const size = row.change.size;
@@ -503,9 +503,9 @@ export function renderTable({
   const shown = rows.filter((r) => !unlisted.includes(screenOf(r)));
   const front = frontOf(shown);
   // Each screen is new, gone or modified by its views; omitted screens' kinds aren't known.
-  // Parts (describe/describe.ts): `head`, `big:<state>` or `minor:<state>`, `fold:open` or
-  // `fold:closed`. Unnameable shots have none. Any big row makes a big part; describe still reads
-  // `header:big`/`header:minor`.
+  // Parts (describe/describe.ts): `head`, `big:<state>`, `minor:<state>`, `fold:open`,
+  // `fold:closed`. Uncolumned or unnameable ones are plain `big`/`minor`. Any big row makes a big
+  // part.
   const kinds = { added: 0, modified: 0, removed: 0 };
   for (const group of byScreen(rows).values()) {
     if (group.every((r) => r.change.kind === 'added')) kinds.added++;

@@ -51,8 +51,8 @@ export function narrow(
 ): Report {
   const wanted = parseScope(scope, cwd);
   const files: NonNullable<Report['files']> = {};
-  // With static mutants ignored, only covered, caught ones stay. A sweep with `sweep.ignoreStatic`
-  // false leaves uncovered results that would count here. A survivor covered only by a test's
+  // With static mutants ignored, a static one stays only if covered and caught. A sweep testing
+  // them leaves uncovered results that would count here. A survivor covered only by a test's
   // fresh import stays covered after that stops.
   const kept = (m: Mutant) =>
     !ignoresStatic || m.static !== true || (Boolean(m.coveredBy?.length) && m.status !== 'Survived');

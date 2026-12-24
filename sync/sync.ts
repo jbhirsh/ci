@@ -151,8 +151,8 @@ export async function settingsAfter(
 // ---------------------------------------------------------------- check
 
 /**
- * Both jobs' first step, before anything reaches an app. It refuses an empty token or a ci commit
- * whose CI failed. It skips a commit main passed.
+ * Both jobs' first step, before any app is touched. It refuses an empty token or a ci commit
+ * whose CI didn't pass. It skips non-head commits.
  *
  * @param env TOKEN_SET, CI_SHA, GH_TOKEN (Actions, with actions read)
  * @param api

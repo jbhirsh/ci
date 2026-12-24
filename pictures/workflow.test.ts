@@ -1,5 +1,5 @@
-// The pictures route's split (ci#133), read from its YAML. The person's token is only in Attach,
-// with no checkout and inputs only through env:. The branch is always deleted once accepted. The
+// The pictures route's split (ci#133), read from its YAML. The person's token is only in Attach.
+// No checkout anywhere, and inputs only through env:. The branch is always deleted once accepted. The
 // run uses pr-gif's attach concurrency group.
 
 import { readFileSync } from 'node:fs';

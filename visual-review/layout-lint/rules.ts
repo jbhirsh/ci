@@ -188,7 +188,7 @@ const LABEL_ROOM = 6;
 /** A control shorter than this is a badge or a count, set tight by design. */
 const BADGE_HEIGHT = 24;
 /**
- * A painted button or pill with only its label needs equal room on both sides (`padded` can't see it). Badges,
+ * A painted button or pill with only its label needs room on both sides, centered (`padded` can't see it). Badges,
  * icon buttons, wrapped or cut-off labels, icons beside words and touching segments are skipped.
  */
 export function labelRoom(screen: Screen): Finding[] {
@@ -244,7 +244,7 @@ const ALIGNED_BY_DESIGN = 12;
 const BODY_REACH = 320;
 /**
  * A heading (h1 to h6 or role) must not be smaller than its component's body text unless heavier. Small capital
- * section labels may be. Headings without text below, or other headings, aren't judged.
+ * section labels may be. Headings without text below aren't judged. Other headings don't count as that text.
  */
 export function headingSize(screen: Screen): Finding[] {
   const out: Finding[] = [];
@@ -347,7 +347,7 @@ export function centred(screen: Screen): Finding[] {
       continue;
     // something drawn over part of its box (an open menu) hides ink: the visible rest isn't its middle
     if (coveredBy(screen, c, !!(c.scrollsUnder || it.scrollsUnder))) continue;
-    // a list scrolled partly out of view: the picture holds only the remaining ink
+    // a piece or box scrolled partly out of its list: the picture holds only the remaining ink
     if (it.cutByScroll || c.cutByScroll) continue;
     const dx = it.centres?.x ? centreX(ink) - centreX(c.box) : 0;
     const dy = it.centres?.y ? centreY(ink) - centreY(c.box) : 0;
@@ -419,7 +419,7 @@ export function buttonsBeside(screen: Screen): Finding[] {
     if (it.kind !== 'control' || !it.stack) continue;
     stacks.set(it.stack, [...(stacks.get(it.stack) ?? []), it]);
   }
-  // a control holding more than its label isn't a button: a card with picture, box, another control or lines
+  // a control holding more than its label isn't a button: a card with picture, box, another control or several lines
   const words = new Map<string | undefined, number>();
   for (const i of screen.items) if (i.kind === 'text') words.set(i.container, (words.get(i.container) ?? 0) + 1);
   const holders = new Set([
@@ -646,7 +646,7 @@ export function sameSize(screen: Screen): Finding[] {
   const drawn = screen.items.filter((i) => !(i.kind === 'box' && Math.min(i.box.w, i.box.h) < THIN));
   for (const all of groupsApart(groups(drawn, (i) => i.group, 2))) {
     for (const dim of ['w', 'h'] as const) {
-      // a pill is as wide as its words; a picture or cover as its shape. Only heights are held
+      // a pill is as wide as its words; a picture or cover as its shape. Only their heights are held
       const pictures = new Set(screen.items.filter((i) => i.kind === 'image' && i.container).map((i) => i.container));
       const wide = dim === 'w' ? all.filter((i) => !i.hugs && i.kind !== 'image' && !pictures.has(i.id)) : all;
       // words wrapping to more lines make their control taller: only equal line counts share a height
@@ -1580,7 +1580,7 @@ export function onlyFeature(s: Screen): Screen {
 
 /**
  * Build against mock: the same item, by name not tag, has the same place, size and text size. Place is judged
- * by the gap to the nearest item wholly above, so only unexplained shifts count. Siblings and containers are
+ * by the gap to the nearest item wholly above, so only unexplained shifts count. Neighbors and containers are
  * ignored.
  */
 export function matchesMock(mock1: Screen, build1: Screen, missing = false): Finding[] {
@@ -2262,7 +2262,7 @@ export function mockEdits(mock: Screen, main: Screen, build?: Screen): Finding[]
       (shown.length === 0 || i.box.y <= lastShown + 10 || i.box.y < featureTop),
   );
   // the feature reflows surroundings (taller toolbar), so ignore place and size. Outside it, looks, words and
-  // presence must not change. A shared piece pushed beyond main's compared area is main's own
+  // presence must not change. A shared piece moved into frame from beyond main's compared area is main's own
   const outsideMain = outside(main);
   const settled = outside(mock)
     .filter((i) => !(pairOf(outsideMain, i) && !pairOf(there, i)))

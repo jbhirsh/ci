@@ -3,8 +3,8 @@
 //   node pins/check.ts        from the app's checkout (or APP_ROOT)
 //
 // A pin quietly keeps fixes out. The lockfile fixes what installs, and CI fails a breaking bump. So
-// keep one only when CI can't see the break, or it blocks Dependabot's grouped bumps. A reason says
-// why: a version label (`# v2.9.0`) isn't one.
+// keep one only when CI can't see the break, or that bump would block Dependabot's grouped others.
+// Each needs a written reason; a version label (`# v2.9.0`) isn't one.
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -313,7 +313,7 @@ export function dependabotFindings(text: string, file: string): Finding[] {
   const findings: Finding[] = [];
   // An `ignore` reason sits in the list or just above `ignore:`. One comment covers the entries
   // below it up to the next, so a group moving together shares one. A comment with no reason starts
-  // one.
+  // a group with none.
   lines.forEach((line, start) => {
     if (!/^\s*(?:-\s+)?ignore:\s*(#.*)?$/.test(line)) return;
     const indent = indentOf(line);
@@ -420,7 +420,7 @@ function parentKey(lines: string[], index: number) {
 export function yamlFindings(text: string, file: string): Finding[] {
   const lines = text.split('\n');
   const findings: Finding[] = [];
-  // Counted below major: actions (`@<sha>`, `@v1.2`), tag or digest Docker images, `...version:`
+  // Counted below major: actions (`@<sha>`, `@v1.2`), Docker images at a version tag or digest, `...version:`
   // and version `default:`. The reason goes on the line, above it, or above its step.
   lines.forEach((line, index) => {
     if (isComment(line)) return;

@@ -2,7 +2,7 @@
 // coverage spec and runs in the app's Playwright run. It imports only types from Playwright and its own
 // folder's files.
 //
-// No timer: a pop-up wait has a limit only, and pages are ready on load.
+// No timer: a click waits for its pop-up, and the limit only means it opened none. Pages are ready on load.
 
 import { keyOf } from './keys.ts';
 import type { Locator, Offered, Open, Page, Scope, Step } from './keys.ts';
@@ -64,7 +64,7 @@ export interface Seams {
   /** pass 4, the panels, tabs and flows (panels.ts): on unless false, which only a test of another pass sets */
   panels?: boolean;
   /**
-   * every page of every route, each shot itself, not MAX_PAGES_PER_ROUTE of routes with a panel. For an
+   * every loaded page of every route, each shot itself, not MAX_PAGES_PER_ROUTE of routes with a panel. For an
    * app whose pages differ; the run is longer, with more shots.
    */
   everyPage?: boolean;
@@ -447,7 +447,7 @@ const startOf = (route: string, path: string): Omit<Frame, 'saved'> => ({
 
 /**
  * Pass 2 activates `aria-haspopup`, `aria-expanded` or `aria-controls` controls, each from a fresh
- * load. It records what opens, DEPTH levels down; `via` keeps clicks for generate.ts.
+ * load. It records what opens, DEPTH levels down. `Offered.steps` keeps clicks for generate.ts.
  */
 async function probe(
   page: Page,

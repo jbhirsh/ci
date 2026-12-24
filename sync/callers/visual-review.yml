@@ -12,8 +12,8 @@ on:
 
 permissions: {}
 
-# Several workflows are named PR; count only pr-gif.yml runs, never own (self-waking). Takes turns
-# with pr-screens.yml on a description.
+# Several workflows are named PR, so of those only pr-gif.yml runs count. This one is Visual review,
+# so can't wake itself. Takes turns with pr-screens.yml on a description.
 jobs:
   screens:
     name: Screens Check

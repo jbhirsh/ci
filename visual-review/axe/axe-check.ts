@@ -1,5 +1,5 @@
-// The app's accessibility scan in real WebKit (ci#317), then the keyboard walk (keys-check.ts). The sync puts this
-// file in each web app's test folder: edit it here, never there.
+// The app's accessibility scan in real WebKit (ci#317), then the keyboard walk (keys-check.ts). jbhirsh/ci's sync
+// copies this file into each web app's tests: edit it in jbhirsh/ci, never in an app.
 //
 //   import { test } from './fixtures';
 //   import { axeAfterEach } from './axe-check';   // also runs keys-check.ts beside it: the keyboard walk

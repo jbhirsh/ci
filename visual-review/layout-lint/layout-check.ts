@@ -1,5 +1,5 @@
 // The layout lint on an app's visual run screens (ci#317). The sync puts this file in each web app's test
-// folder beside axe-check.ts: edit it here, never there.
+// folder beside axe-check.ts. Edit it in jbhirsh/ci, never in an app.
 //
 //   import { test } from './fixtures';
 //   import { layoutAfterEach } from './layout-check';
@@ -45,8 +45,8 @@ function addTime(info: TestInfo, ms: number): void {
 }
 
 /**
- * Lints each test's final page, failing with the findings; call once, atop the spec. Needs
- * LAYOUT_LINT, a ci checkout (layout-lint/setup). Runs after the screenshot, so uploads never stop.
+ * Lints each test's final page, failing with the findings; call once, atop the spec. Does nothing
+ * without LAYOUT_LINT, a ci checkout (layout-lint/setup). Runs after the screenshot, so a failure never stops shot uploads.
  */
 export function layoutAfterEach(test: LayoutTest, ci: string | undefined = process.env.LAYOUT_LINT): void {
   // Every picture the page receives, by address. The lint redraws in its own browser, where the

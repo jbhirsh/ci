@@ -273,7 +273,7 @@ describe('parseTable, the details blocks', () => {
   });
 
   it('reads a 64 KB hostile summary line in linear time', () => {
-    // The old pattern was cubic here (spaces after `· `, trailing text): 17 s at 4 KB, hours now. The
+    // The old pattern was cubic here (spaces after `· `, trailing text): 17 s at 4 KB, hours here. The
     // scan takes milliseconds.
     const spaces = ' '.repeat(65_000);
     const hostile = `<details><summary>${ahref(A)} · ${spaces}</summary>x\n</details>`;

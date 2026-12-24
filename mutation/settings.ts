@@ -18,7 +18,7 @@ export type Settings = {
    * mutate that changes one runs the smoke scope. List the test runner's config and setup files.
    */
   wiring: string[];
-  /** A few small files the `mutate` globs take. None means Stryker is skipped instead. */
+  /** The smoke scope: a few small files the `mutate` globs take. Without any, no smoke run. */
   smoke: string[];
   /**
    * Whether a changed test file stands for the source it covers, mutated whole (scope.ts). So a PR

@@ -34,7 +34,7 @@ export interface ProbeSettings {
    * or `dur` fails. An unexpected one only names the cold note, and fails if aborted as a write.
    */
   requests: RequestSpec[];
-  /** Read-only non-GETs sent in both environments; all other writes are aborted and noted. */
+  /** Read-only non-GETs, sent in both environments. Unlisted writes are aborted and noted. */
   reads: SendSpec[];
   /** Writes safe to repeat, sent only on a preview, never production. */
   previewSafe: SendSpec[];

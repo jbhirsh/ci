@@ -1,6 +1,6 @@
 // revisions.ts against GitHub: when a PR's head has moved, add a revision. Reads use the Actions
-// token; the one write uses a person's, so the description check runs again (ci#140). The job is
-// never a required check.
+// token. The one write uses the app's or a person's, so the description check runs again (ci#140).
+// The job is never a required check.
 //
 //   node revisions-run.ts   (env: GH_TOKEN, GITHUB_REPOSITORY, NUMBER;
 //                             optional: UPLOAD_TOKEN, BEFORE)

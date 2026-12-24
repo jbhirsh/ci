@@ -15,7 +15,7 @@ branch="${2:-}"
 here="$(git rev-parse --show-toplevel)"
 repo="$(basename "$here")"
 # The branch is served from a separate worktree, so the owner's folder, branch and staged changes
-# stay untouched. Nothing is pushed or deleted. Each move resets the worktree hard but keeps
+# stay untouched. Nothing is pushed, and no branch is deleted. Each move resets the worktree hard but keeps
 # untracked files.
 tree="$(dirname "$here")/$repo-local-review"
 state="$tree.state"
@@ -107,9 +107,9 @@ case "$cmd" in
     (cd "$tree" && exec ${LOCAL_REVIEW_DEV:-npx vite --config vite.local.config.ts --port "$port" --strictPort} \
       > "$state/server.log" 2>&1) &
     echo $! > "$state/server.pid"
-    # A poll on purpose, by the owner's decision (2026-12-10). No push can reach the Mac: no message
-    # here, no GitHub address. She won't send "pull" each time. Runs only on her machine, never CI
-    # or tests.
+    # A poll on purpose, by the owner's decision (2026-12-10). Nothing can tell the Mac of a push:
+    # the cloud session can't message it, and GitHub can't call it. She won't send "pull" each time.
+    # Never runs in CI or tests.
     (while sleep "$interval"; do sync_tree || true; done) > "$state/follow.out" 2>&1 &
     echo $! > "$state/follow.pid"
     echo "serving $(git -C "$tree" rev-parse --short HEAD) of $branch at http://localhost:$port"

@@ -1,6 +1,6 @@
 // Everything job-summary shows about a run, computed once, for report.html and
-// render.ts. Pure. Times are seconds; per-run lists are oldest first and line
-// up.
+// render.ts. Pure. Times are seconds; per-run lists are oldest first, lined up
+// with the earlier runs.
 
 import { measureTrend, rawEntry, requests } from './measures.ts';
 import { KEEP_DAYS } from './report.ts';
@@ -169,7 +169,7 @@ export type MeasureRow = {
   slower: boolean;
 };
 
-// `measurements` is null without the input, hiding its card. Its runs are main's of this event (history.ts),
+// `measurements` is null without the input, hiding its card. Its runs are main's of one event (history.ts),
 // matching measurements.runs, not runs.
 
 /** A probe's measurements, as the report's card draws them. */

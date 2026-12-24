@@ -153,8 +153,8 @@ runs:
         status=$?
         tail -n 200 "$RUNNER_TEMP/recheck.log"
         # The audit prints `Findings: N in the audit, M now (K gone).` first.
-        # That first line is the check's own; M (digits only) is what clears the
-        # issue.
+        # That first line is the check's own; M (digits only) must be 0 to close
+        # the issue.
         remaining=$(sed -n 's/^Findings: [0-9][0-9]* in the audit, \([0-9][0-9]*\) now.*/\1/p' "$RUNNER_TEMP/recheck.log" | head -n 1)
         echo "remaining=${remaining:-null}" >> "$GITHUB_OUTPUT"
         delimiter="recheck_$(openssl rand -hex 16)"

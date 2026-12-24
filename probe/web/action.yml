@@ -62,8 +62,8 @@ runs:
       shell: bash
       run: node "$GITHUB_ACTION_PATH/run.ts" version
 
-    # Only Playwright, into the runner's temp: the app's other packages add
-    # about a minute, and their install scripts don't run.
+    # Only Playwright, into the runner's temp. The app's other packages would
+    # add about a minute. No install scripts of theirs run.
     - name: Install Playwright
       shell: bash
       env:

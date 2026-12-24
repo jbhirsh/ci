@@ -1,5 +1,5 @@
-// A companion (manifest.ts): a `.github/ci.json` key a synced file needs. Set only when adding it,
-// never overwriting. The ci.json is outside input: nothing here throws but addCompanions, on
+// A companion (manifest.ts): a `.github/ci.json` key a synced file needs. Set only when adding the
+// file, never overwriting. The ci.json is outside input: nothing here throws but addCompanions, on
 // non-objects.
 
 import { isDeepStrictEqual } from 'node:util';

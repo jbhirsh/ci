@@ -50,7 +50,7 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * A report parsed from JSON, else null. `files` and any `testFiles` must be objects.
+ * A report parsed from JSON, else null. Any `files` and `testFiles` must be objects.
  */
 export function parseReport(text: string | null): Report | null {
   let value: unknown;

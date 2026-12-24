@@ -31,7 +31,7 @@ describe('the parsers, for any text', () => {
 
 /**
  * A glob as scripts write it. Single-quoted, double-quoted (`"`, `\\`, `$`, backquote escaped) or
- * bare (others escaped).
+ * bare (all but glob and path characters escaped).
  */
 function quote(glob: string, quoting: 'single' | 'double' | 'bare') {
   if (quoting === 'single') return `'${glob}'`;

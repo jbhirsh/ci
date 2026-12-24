@@ -151,7 +151,7 @@ describe('run, when measuring breaks', () => {
   });
 
   it('ends a run at its exit, even with a grandchild holding its stdout open', async () => {
-    // The grandchild keeps stdout/stderr past the server; waiting on pipe close would too.
+    // The grandchild holds stdout/stderr past the server; waiting on pipe close would hang with it.
     const hang = `import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'inherit' });

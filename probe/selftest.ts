@@ -2,7 +2,7 @@
 //
 //   node probe/selftest.ts <app checkout>
 //
-// An app with no `probe` or `probe-node` key in `.github/ci.json` passes, saying so. node/'s entry
+// A driver whose key (`probe`, `probe-node`) is absent from `.github/ci.json` is skipped. node/'s entry
 // isn't looked for: the app builds it in the job. Workflows are read as text: this runs with no YAML
 // parser, browser or server.
 

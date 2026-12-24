@@ -2,8 +2,8 @@
 // (review.ts's Target). Every trigger lands here; none waits on a clock. It runs main's code and reads only
 // the event, API and mockup manifest.
 //
-// A finished PR screenshot run reviews it. A main push, or main run naming no issue, reviews PRs and mockup
-// runs waiting on that commit's shots.
+// A finished PR screenshot run reviews it. A main push, or main run naming no issue, reviews the PRs waiting
+// on that commit's shots. It also reviews mockup runs built on it.
 
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';

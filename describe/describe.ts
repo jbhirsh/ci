@@ -68,7 +68,7 @@ function urlsIn(text: string) {
   ];
 }
 
-// Reads pre-ci#144 upload comments, for the visual review fallback and cleanup's dry run. One counts only if
+// Reads pre-ci#144 upload comments, for the visual review fallback. One counts only if
 // BOT_PR_TOKEN's account wrote it, it starts with `<!-- describe-upload:<bot>:<sha> -->`, and links only
 // GitHub attachments and commits.
 

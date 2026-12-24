@@ -128,10 +128,10 @@ runs:
           echo "skip=false" >> "$GITHUB_OUTPUT"
         fi
 
-    # Turns auto-merge on for Dependabot bumps and audit fix PRs at first check
-    # completion, avoiding a skipped check elsewhere. Once per PR, before
-    # `no-auto-fix`, which stops fixes only. Its failure doesn't stop the fixers
-    # (../dependabot-merge/enable.ts).
+    # Turns auto-merge on, once per PR, for Dependabot bumps and audit fix PRs
+    # (drafts are reviewed and readied first). Running here avoids a skipped
+    # check elsewhere. `no-auto-fix` stops fixes only. Failure doesn't stop
+    # fixers (../dependabot-merge/enable.ts).
     - uses: actions/setup-node@v7
       if: startsWith(steps.pr.outputs.branch, 'dependabot/npm_and_yarn/') || startsWith(steps.pr.outputs.branch, 'autofix/')
       continue-on-error: true

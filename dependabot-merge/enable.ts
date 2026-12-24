@@ -1,6 +1,6 @@
 // Turns on rebase auto-merge, once, for Dependabot npm PRs and audit autofix
-// PRs (ci#307, lib/autofix-pr.ts). A person who turns it off stays off. It runs
-// when checks finish, so PRs list no extra row.
+// PRs (ci#307, lib/autofix-pr.ts). If a person turns it off, it stays off. It
+// runs when checks finish, so PRs list no extra row.
 //
 //     node enable.ts   GITHUB_REPOSITORY; PR_NUMBER or HEAD_BRANCH; GH_TOKEN; MERGE_TOKEN
 
@@ -41,7 +41,7 @@ export function isAutofix(pr: Pr, repo: string): boolean {
   });
 }
 
-/** BOT_PR_TOKEN was refused: the owner must fix its settings, so report an error, not a blip. */
+/** BOT_PR_TOKEN is missing or refused: the owner must fix it, so report an error, not a blip. */
 export class MergeTokenError extends Error {
   override name = 'MergeTokenError';
 }
@@ -56,7 +56,7 @@ const ALREADY_CLEAN = /is in clean status/i;
 const NO_VISUAL_CHANGE = ['No visual changes', 'No screens taken'];
 
 // A draft autofix PR waits for checks, then review (`claude-review`, toggled,
-// as pushes skip review), then is marked ready. A clean PR merges at once.
+// as draft pushes skip it), then is marked ready. A clean PR merges at once.
 
 /**
  * Whether to turn auto-merge on, and why (not).
@@ -95,8 +95,8 @@ export function decide(
   return { enable: true, reason: 'turning auto-merge on' };
 }
 
-// With visual review (ci#64), it waits for `Visual changes` to find no change, as visual-review calls it
-// again then. main's settings are read by API.
+// With visual review (ci#64), it waits for `Visual changes` to find no change. visual-review calls this
+// again once it posts that status. main's settings are read by API.
 
 /**
  * The `Visual changes` description on a commit, when main's settings use
@@ -284,8 +284,8 @@ function turnOn(
 }
 
 // BOT_PR_TOKEN, the owner's by their decision, makes the merge start main's workflows. An
-// Actions-token merge gave no E2E for BoardGames' 9cce5d3 (#380). On a bot PR it accepts no
-// changed screen (status.ts). Without it, warn and fall back.
+// Actions-token merge gave no E2E for BoardGames' 9cce5d3 (#380). On a bot's PR, this never
+// accepts a screen change (status.ts). Without it, fall back.
 
 /**
  * @param env

@@ -74,8 +74,8 @@ runs:
       with:
         node-version: 24
 
-    # Inputs are checked before any download or install. A bad one (unset PICTURES_HOST_PR) stops at
-    # once.
+    # Inputs are checked before any download or install. A bad one (unset PICTURES_HOST_PR) stops the
+    # job at once.
     - name: The inputs
       shell: bash
       env:

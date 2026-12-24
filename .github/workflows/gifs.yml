@@ -4,7 +4,7 @@
 # holds its rules; a test keeps it canonical.
 name: PR
 
-# Before/after GIFs of changed `gif.scenarios` for motion baselines miss,
+# Before/after GIFs of changed `gif.scenarios`, for motion that baselines miss,
 # recorded without secrets; pr-gif-attach.yml attaches them. Not required,
 # exempt from autofix. Fallback: pr-gif-manual.yml.
 on:

@@ -163,8 +163,8 @@ describe('recordFrames', () => {
   });
 
   /**
-   * A fake screencasting page: JPEGs every 5 ms, stamped as `stamps`, repeating
-   * every `same`, sized per `size`. Its overlay reports `ticks` and `moves`.
+   * A fake screencasting page: JPEGs every 5 ms, stamped as `stamps`, alike in
+   * runs of `same`, sized per `size`. Its overlay reports `ticks` and `moves`.
    */
   function fakePage({
     stamps = () => Date.now() - 2,

@@ -26,9 +26,8 @@ jobs:
       actions: write
       pull-requests: read
       statuses: write
-    # A fork's PR gets a "PR GIFs" status; who trusts it runs pr-gif.yml by hand. That status,
-    # pending then success or failure, shows the result. Not a pull-request workflow: nothing
-    # required depends on it.
+    # The "PR GIFs" status shows the result on the PR. For a fork's PR it says nothing was attached:
+    # anyone who trusts it runs pr-gif.yml by hand. Nothing required depends on this workflow.
     uses: jbhirsh/ci/.github/workflows/pr-gif-attach.yml@main
     secrets:
       # A person's fine-grained token (Contents and Pull requests write):

@@ -21,8 +21,8 @@ import { filesToRead } from './coverage.ts';
 import { reviewSettings } from './settings.ts';
 import { isMain } from '../lib/entry.ts';
 
-// Kept in a per-PR Actions cache, as Claude rewrites summaries and the job token may not edit
-// them. Still untrusted: parsed whole or dropped, never run.
+// The record is kept in a per-PR Actions cache, not the summary comment, which each pass
+// rewrites. Still untrusted: parsed whole or dropped, never run.
 export const RECORD_VERSION = 1;
 /** More than any PR will have; a record past it is not one we wrote. */
 const MAX_FILES = 20000;

@@ -67,9 +67,9 @@ jobs:
       - id: find
         uses: jbhirsh/ci/visual-review/find@main
 
-  # One per PR or mockup, in its own group so status writes take turns. On Dependabot npm
-  # bumps it enables auto-merge with BOT_PR_TOKEN, as an Actions-token merge starts no
-  # main E2E. That accepts no changed screen (status.ts).
+  # One per PR or mockup, in its own group so status writes take turns. An unchanged
+  # Dependabot npm bump gets auto-merge via BOT_PR_TOKEN, as an Actions-token merge starts
+  # no main E2E. This accepts no changed screen (status.ts).
   review:
     needs: find
     if: needs.find.outputs.any == 'true'

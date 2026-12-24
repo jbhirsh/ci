@@ -1,6 +1,6 @@
 // The monthly mutation sweep, sharded into parallel jobs (mutation-sweep.yml): one job outgrew its
-// limit, saving nothing. `plan` splits the files, each shard uploads its results, and `merge` judges
-// the whole as main's baseline.
+// limit, saving nothing. `plan` splits the files and each shard uploads its results. `merge` judges
+// the whole and writes main's baseline.
 //
 // Usage (in the app's checkout, or APP_ROOT):
 //
@@ -43,7 +43,7 @@ export function runsSuite(mutant: Mutant) {
  */
 export function mutantWeight(mutant: Mutant, suite: number | null = null) {
   // A mutant costs about its covering tests (sift's SiftContext.tsx: ~100 each, quarter-sweep).
-  // Ignored static ones count: main's PR-style baseline skips them.
+  // With `suite`, mutants ignored only as static count: main's PR-style baseline skips them.
   if (suite !== null && runsSuite(mutant)) return 1 + suite;
   return mutant.status === 'Ignored' ? 0 : 1 + (mutant.coveredBy?.length ?? 0);
 }
@@ -283,9 +283,9 @@ export function verdict({
   perFile?: { pass: boolean; lines: string[] } | null;
   statics?: Counts | null;
 }) {
-  // Like gate.ts, files whole. NaN fails, unlike Stryker: empty sweeps are broken. Incomplete ones
-  // show scores but fail. Static mutants score apart, unthresholded until measured: PR runs skip
-  // them.
+  // `perFile` is gate.ts's, on whole files. NaN fails, unlike Stryker: empty sweeps are broken.
+  // Incomplete ones show scores but fail. With `statics`, static mutants score apart, without
+  // thresholds: PR runs skip them.
   const complete = found === expected;
   const row = (k: Counts, limit: string) =>
     `| ${k.score === null ? 'none' : `${k.score.toFixed(2)}%`} | ${limit} | ${k.killed} | ${k.timeout} | ${k.survived} | ${k.noCoverage} | ${k.errors} | ${k.ignored} |`;

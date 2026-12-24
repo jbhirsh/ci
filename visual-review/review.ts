@@ -671,7 +671,7 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
     const left = leftOut(rows, pictures);
     // the page is asked for only where one can be uploaded and there is a screen to show
     const ask = rows.length > 0 ? io.page : undefined;
-    // A changed result hands attach (ci#144) pictures to upload with BOT_PR_TOKEN.
+    // Hands attach (ci#144) its work: pictures for a changed result, else the re-rendered table.
     const hand = (
       rest: Omit<Handoff, 'version' | 'kind' | 'number' | 'head' | 'run'>,
       files: { name: string; bytes: Buffer }[] = [],

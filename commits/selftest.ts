@@ -1,6 +1,6 @@
-// Self-test of the commit check: `node commits/selftest.ts <app dir>`. Runs the
-// checkout's last commits, read from git, so an unparseable shape fails here
-// first. Findings on main's history are printed, not judged.
+// Self-test of the commit check: `node commits/selftest.ts <app dir>`. Checks
+// the checkout's last commits, read from git, so an unparseable shape fails
+// here first. Findings on main's history are printed, not judged.
 
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';

@@ -62,9 +62,8 @@ function realGh(token: string, args: string[]): string {
 }
 
 /**
- * The review's io against GitHub, all with the Actions token. Upload comments count only from
- * BOT_PR_TOKEN's account. Auto-merge is its only write here, so merges start main's workflows.
- * action.yml uploads HANDOFF_DIR.
+ * The review's io against GitHub, on the Actions token. Turning auto-merge on uses BOT_PR_TOKEN,
+ * so the merge starts main's workflows. action.yml uploads HANDOFF_DIR.
  *
  * @param options handedOff: told when a hand-off is written
  */

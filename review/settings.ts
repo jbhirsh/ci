@@ -18,7 +18,7 @@ import { appRoot } from '../lib/app.ts';
 import { advisorSetting, checkEngine, loadConfig, onlyKnownKeys, readAppFile, stringList } from './config.ts';
 import { isMain } from '../lib/entry.ts';
 
-// instructions: app Markdown guide, verbatim in prompt; ask nothing checks decide. skip: uncounted
+// instructions: app Markdown guide, verbatim in prompt; ask nothing app checks already decide. skip: uncounted
 // generated globs. engine: "sdk" only, ignored (jbhirsh/ci#68). advisor: hard-call model. skipBots:
 // skip bot-only PRs (autofix pushes reviewed).
 export type ReviewSettings = {

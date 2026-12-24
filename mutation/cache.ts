@@ -77,7 +77,7 @@ export function main(args: string[], root: string = appRoot(), env: Record<strin
     // Changing a `restartOn` file (dependencies, a shared test helper) drops the PR's earlier
     // results. Stryker only detects changes in mutated code and covering tests.
     hash: filesHash(cache.restartOn, root),
-    // A PR without results of its own starts from main's.
+    // With `restoreMain`, a PR without results of its own starts from main's.
     restoreMain: cache.restoreMain,
     runId: env.GITHUB_RUN_ID ?? 'local',
     attempt: env.GITHUB_RUN_ATTEMPT ?? '1',

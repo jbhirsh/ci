@@ -1,8 +1,8 @@
 import type { Model, ModelTest } from './model.ts';
 
 // The job summary's Markdown (summary.ts): verdict, attention items and a link
-// to the full report, since GitHub shows Markdown poorly. Also the PR comment
-// section (comment.ts). Outside text is escaped.
+// to the full report. GitHub's run page can't show more than Markdown well.
+// Also the PR comment section (comment.ts). Outside text is escaped.
 
 /** Each list in Needs attention names at most this many. */
 export const ATTENTION = 5;

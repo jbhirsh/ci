@@ -1,6 +1,6 @@
 // Semgrep SAST, each app's required `Semgrep` check (ci#230) and weekly scan. `--config auto` pulls
 // rulesets anonymously; `--error` fails on any finding. Setting `semgrep.paths` limits what is
-// scanned. It writes JSON that report.ts turns into the report and outputs (ci#290).
+// scanned. Its JSON becomes report.ts's report; autofix reads that and the outputs (ci#290).
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';

@@ -9,8 +9,9 @@ description: >-
   summary comment. On a later push, a file whose part of the diff is
   unchanged since a review read it is carried over rather than read again.
 
-# Subscription first (auto-reload charged her card every day or two), then one API pass
-# (jbhirsh/ci#68, #57). Still stopped fails, blocking unreviewed self-merges. Timeout accepted.
+# Subscription first (auto-reload charged her card often), then one API try
+# (jbhirsh/ci#68, #57). A stop fails, blocking merges. Retries can near
+# 45-minute timeouts: accepted.
 #
 # Passes use `model: "sonnet"` (a default model could change tier), adaptive thinking.
 # `review.advisor` adds a stronger consultant.
@@ -71,7 +72,7 @@ inputs:
 
 # PRs can't steer reviews: action from jbhirsh/ci@main; settings, guide, CLAUDE.md, .claude/ from
 # base. A writer's PR could edit the stub to print secrets, as before; forks get none. Reviewer never
-# gets tokens.
+# gets the GitHub token.
 runs:
   using: composite
   steps:
@@ -208,8 +209,8 @@ runs:
         PLAN: ${{ runner.temp }}/claude-review/plan.json
       run: node "$GITHUB_ACTION_PATH/render.ts" review
 
-    # The reviewer loads the base's files (restore.ts). Git credentials go, since guard.ts
-    # hides the token files under $RUNNER_TEMP and .git must hold none.
+    # The reviewer loads the base's files (restore.ts). Git credentials go too: guard.ts
+    # hides token files under $RUNNER_TEMP, and .git keeps none.
     - name: Restore Claude's files from the base
       if: steps.skip.outputs.skip != 'true'
       shell: bash

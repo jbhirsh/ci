@@ -469,9 +469,8 @@ describe('pushing', () => {
 });
 
 describe('git options that take a value', () => {
-  // `git -c k=v commit` and `git -C dir commit` commit, but MOVES_HEAD and WRITES_COMMITS skip only
-  // value-less options, so the hold is missed. Remove `.fails` once they skip values (`-c`, `-C`,
-  // `--git-dir`, `--work-tree`).
+  // `git -c k=v commit` and `git -C dir commit` write commits, so `movesHead` and `writesCommits`
+  // skip the values of `-c` and `-C`.
   it('holds a push chained after a commit made with git -c', () => {
     expect(pushing('git -c user.name=x commit -qm x && git push', checkout())).toEqual({
       moves: true,

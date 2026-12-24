@@ -134,7 +134,7 @@ runs:
       run: npx stryker run "$CONFIG" --incremental --mutate "$MUTATE_SCOPE"
 
     # A push's run only refreshes the baseline and never fails the job: below-threshold results are
-    # saved. Passing push.timeoutMinutes (under the job's) warns instead of cancelling.
+    # saved. Running past push.timeoutMinutes (under the job's) warns instead of cancelling.
     - name: Run Stryker (main, incremental)
       id: main-run
       if: github.event_name == 'push' && steps.restore.outputs.cache-matched-key != ''

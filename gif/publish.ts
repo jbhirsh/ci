@@ -1,6 +1,6 @@
-// Publishes a PR's GIFs, from a browser (cli.ts) or CI videos (videos.ts).
-// Either commits them to the pictures branch, linked by SHA so later pushes
-// can't change old PRs. Or uploads them as PR attachments, between
+// Publishes a PR's GIFs, from a browser (cli.ts) or CI videos (videos.ts). It
+// commits them to the pictures branch, linked by SHA so later pushes can't
+// change old PRs. Or it uploads them as PR attachments, between
 // `<!-- pr-gif:<scenario> -->` markers.
 //
 // Attaching needs gh ≥ 2.99 and a person's token.
@@ -144,8 +144,8 @@ export function commitOnTip(
 }
 
 /**
- * Commits `files` to the pictures branch, pushing (retrying up to three times if it moved). Returns the SHA;
- * unpushed, says how to push.
+ * Commits `files` to the pictures branch and, if `push`, pushes it, in at most three tries if the branch moved.
+ * Returns the SHA; unpushed, says how to push.
  */
 export function publishFiles(
   git: Git,
@@ -225,8 +225,8 @@ function pairsOf(body: string, key: string): { from: number; to: number; inner: 
 const EMPTY = /^[ \t\r\n]*$/;
 
 /**
- * Replaces or appends the scenario's block. An author's empty pair wins over automatic blocks elsewhere, which are
- * removed, so `findBlock` finds it. Never drops hand-attached ones.
+ * Fills the author's last empty pair and removes automatic blocks. If a hand-attached block follows that pair,
+ * or none is empty, it replaces the last block or appends.
  *
  * @param body
  * @param key

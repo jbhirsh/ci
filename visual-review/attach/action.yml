@@ -39,8 +39,8 @@ runs:
         node-version: 24
         package-manager-cache: false
 
-    # A review that found nothing handed nothing off. attach.ts checks the run holds no artifact, so
-    # a failed download still fails.
+    # A review with nothing to write hands nothing off. attach.ts checks the run holds no such
+    # artifact, so a failed download still fails.
     - uses: actions/download-artifact@v8
       continue-on-error: true
       with:

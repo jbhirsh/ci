@@ -188,8 +188,8 @@ export function main(
     log(status === 0 ? 'Proved: no test fails there.' : 'Not proved: the initial test run failed.');
     return status === 0 ? 0 : 1;
   }
-  // score: passes if no file leaves more alive and the total falls (compare). Static mutants are
-  // skipped, as in PR runs and the score (`sweep.ignoreStatic` false).
+  // score: passes if no file leaves more alive and the total falls (compare). With
+  // `sweep.ignoreStatic` false, static mutants are skipped, as the score leaves them out.
   const changed = gitIn(root)('diff', '--cached', '--name-only', 'HEAD').split('\n').filter(Boolean);
   const files = pickFiles(data.files, changed, (file) => existsSync(at(file)));
   const shard = {

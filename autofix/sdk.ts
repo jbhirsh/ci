@@ -17,7 +17,7 @@ import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import type { Fetch } from '../review/github.ts';
 import { isMain } from '../lib/entry.ts';
 
-// Same tools, allow rules and 80-turn cap; a PreToolUse hook is a second line. Claude pushes with
+// claude-code-action's tools, allow rules and 80-turn cap; a PreToolUse hook is a second line. Claude pushes with
 // BOT_PR_TOKEN, which outlasts the Claude app's while npm scripts run here: an accepted risk. Web tools are
 // under ../review/guard.ts.
 
@@ -170,9 +170,10 @@ export function queryOptions({
   };
 }
 
-// Model "sonnet", with `autofix.advisor` optional. Sign-in is the review's. A pass refused for credit or a
-// usage limit warns and passes (../review/sdk.ts's stoppedBy). Env: PROMPT, ADVISOR, GH_TOKEN, OUT_FILE,
-// RUNNER_TEMP, the sign-in variables, and, if READ_ONLY, WEB, MAX_SEARCHES, SEED_URLS_FILE.
+// Model "sonnet", with `autofix.advisor` optional. Sign-in is federation or an API key. A pass refused
+// for credit or a usage limit warns and passes (../review/sdk.ts's stoppedBy). Env: PROMPT, ADVISOR,
+// GH_TOKEN (none if READ_ONLY=true), OUT_FILE, RUNNER_TEMP, sign-in variables, WEB, MAX_SEARCHES,
+// SEED_URLS_FILE.
 
 /**
  * Runs one pass. Returns its outputs and whether it finished.

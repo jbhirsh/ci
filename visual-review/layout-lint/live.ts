@@ -53,8 +53,8 @@ export const UNDO = `(() => {
 
 /**
  * Waits for two unchanged frames, sixty at most (restless pages are measured as is). A frame is a
- * 1ms timeline animation, where resizes arrive. An axe-scan-resumed Playwright clock puts
- * requestAnimationFrame on timers.
+ * 1ms timeline animation, where resizes arrive. An installed Playwright clock (resumed by the
+ * axe scan) puts requestAnimationFrame on timers.
  */
 export const SETTLED = `(async () => {
   let frames = 0;

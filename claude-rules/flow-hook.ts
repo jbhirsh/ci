@@ -4,7 +4,7 @@
  * `PreToolUse` on Bash refuses, naming the step and fix:
  *   - auto-merge;
  *   - new issues lacking Goal or Problem and checkboxes;
- *   - bad Plan comments, or writing over `prose/rules.ts` limits;
+ *   - bad Plan comments, and issue or Plan writing over `prose/rules.ts` limits;
  *   - PRs closing a Goal issue with no Plan comment, unless titled "Fix" or "Chore".
  *
  * `Stop` (`--stop`) blocks ending while an approved feature has no PR.

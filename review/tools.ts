@@ -85,7 +85,7 @@ function isPath(value: unknown): value is string {
 const refuse = (text: string): Result => ({ text, isError: true });
 
 // coverage.ts reads diff*, show calls. Checked here: paths and commits are the PR's, refs one of
-// two. Each follows `--` or sits in `<ref>:<path>`, never an option. Inline comments end with
+// two. Paths and refs follow `--` or sit in `<ref>:<path>`, never as options. Inline comments end with
 // autofix's REVIEW_MARKER.
 export function diff(ctx: Context, { paths, part }: { paths?: unknown; part?: unknown }): Result {
   const list = paths === undefined ? [] : paths;

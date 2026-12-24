@@ -76,8 +76,8 @@ export function localFile(address: string | undefined): string | undefined {
 const PHONE_VIEW_MAX = 768;
 
 /**
- * State names in one view: `phone` is up to 768px wide, `desktop` wider. Phone runs first, to fix while desktop is
- * built, and can publish early (`page <dir> --views phone`).
+ * State names in one view: `phone` is up to 768px wide, `desktop` wider. Run phone first, to fix while desktop is
+ * built; it can publish early (`page <dir> --views phone`).
  */
 export function statesInView(m: Manifest, view: string): string[] {
   if (view !== 'phone' && view !== 'desktop') throw new Error('--views is phone or desktop');
@@ -129,8 +129,8 @@ export async function runStates(m: Manifest, only: string[] = [], grab?: typeof 
 
 /* v8 ignore start: waits on file events */
 /**
- * Runs a state again each time a local file it names changes, until the process ends. `--only`
- * reruns one; `--watch` reruns on file events, never a timer.
+ * Runs a state again each time a local file it names changes, until the process ends. `--watch`
+ * reruns on file events, never a timer.
  */
 export function watchStates(m: Manifest, grab?: typeof capture): void {
   for (const s of m.states) {
