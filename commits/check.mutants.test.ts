@@ -59,7 +59,7 @@ describe('the command line', () => {
     const bin = path.join(dir, 'bin');
     mkdirSync(bin);
     const commit = JSON.stringify({ sha: 'abc1234', login: 'u', parents: 1, message: 's\n\nwhy' });
-    // More than the default buffer holds: a very long PR.
+    // A long PR: more than the default buffer holds.
     writeFileSync(path.join(dir, 'commits.txt'), `${`${commit}\n`.repeat(30_000)}`);
     writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\ncat "${dir}/commits.txt"\n`);
     chmodSync(path.join(bin, 'gh'), 0o755);

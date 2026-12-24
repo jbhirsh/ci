@@ -1,10 +1,6 @@
-// Self-test of the commit-message check against an app's checkout:
-// `node commits/selftest.ts <app dir>`. It reads the last commits on the
-// checkout's HEAD the way the check reads a PR's (from git rather than the
-// API, which needs a PR) and runs every message through the rules, so a
-// message shape the parser can't take fails here before it fails a PR.
-// main's own history is squash- and rebase-merged by people and bots over
-// years, so what the rules say about it is printed, not judged.
+// Self-test of the commit check: `node commits/selftest.ts <app dir>`. Runs the
+// checkout's last commits, read from git, so an unparseable shape fails here
+// first. Findings on main's history are printed, not judged.
 
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
