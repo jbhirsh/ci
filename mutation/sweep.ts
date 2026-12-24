@@ -1,72 +1,20 @@
-// The monthly mutation sweep, split into shards that run as parallel jobs
-// (.github/workflows/mutation-sweep.yml).
-//
-// A sweep mutates every in-scope file from scratch. As one job it outgrew
-// the job's limit (sift's went from 20 minutes to 117 in a month; BoardGames'
-// 12,500 mutants would need most of a day), and a run cut off by the limit
-// saves nothing, not even the baseline PR runs start from. So `plan` splits
-// the files into shards of near-equal weight, each shard runs as its own job
-// and uploads its results, and `merge` puts them back together, judges the
-// whole and writes it as main's baseline.
-//
-// Splitting: the files are those the Stryker config's `mutate` globs select
-// among the tracked ones (scope.ts's matching, so the sweep and PR runs
-// can't drift). Each goes whole to one shard (a line range can't split a
-// file safely: a mutant spanning two ranges belongs to neither), biggest
-// first, each to the lightest shard so far, ties to the lower shard and equal
-// weights in path order, so the same files and weights always give the same
-// split. A file weighs what testing it took in the last results (main's
-// baseline, when the cache has one): each mutant Stryker ran counts one,
-// plus one for each test covering it, since a mutant's run takes about as
-// long as its covering tests (sift's SiftContext.tsx runs about a hundred a
-// mutant, and was a quarter of a sweep alone). Ignored mutants never run. A
-// file the results don't have weighs its line count at the known files'
-// weight per line (its line count when none is known). With
-// `sweep.ignoreStatic` false, a static mutant (Stryker's `static`: code run
-// as a module loads) weighs one run plus each test that loads its file
-// (the tests covering the file's other mutants), as Stryker runs those for
-// it (`vitest.related`; with it off, the whole suite), even where the last results ignored
-// it for being static: main's baseline comes from PR-style runs that skip
-// static mutants. One ignored for another reason (an excluded mutator, a
-// disable comment) still never runs, and weighs nothing.
-//
-// Merging: each shard mutated its own files, so the reports' files are
-// disjoint; a file in two means the split went wrong, and the merge stops.
-// Every shard ran the whole suite, but Stryker numbers a report's tests in
-// the order its run met them, so test "7" in one shard is another test in
-// the next. Tests are matched across shards as Stryker's incremental mode
-// matches them (test file, start position and name), numbered once, and
-// every mutant's coveredBy and killedBy renumbered to match; a test a shard
-// names but doesn't list is dropped from them.
-//
-// Judging: the merged score fails under Stryker's `thresholds.break`, and
-// with `perFileThreshold` set, so does any file under it (gate.ts, every
-// file whole). Where Stryker would pass a run that tested nothing (its score
-// is NaN), this fails it: a sweep with nothing to score is broken. The
-// merged results are written only when every shard reported, since they
-// become main's baseline, which PR runs start from: one missing a shard
-// would send PRs to re-test its files, or score them on nothing. A partial
-// sweep's score is still shown, for information, and fails the run. With
-// `sweep.ignoreStatic` false, static mutants are left out of the score, the
-// break and the per-file gate, and shown in a row of their own: PR runs skip
-// them, so they get no threshold until a sweep has measured them. The merged
-// results still hold every mutant.
+// The monthly mutation sweep, sharded into parallel jobs (mutation-sweep.yml): one job outgrew its
+// limit, saving nothing. `plan` splits the files, each shard uploads its results, and `merge` judges
+// the whole as main's baseline.
 //
 // Usage (in the app's checkout, or APP_ROOT):
-//   node sweep.ts plan [results]
-//     Splits into `sweep.shards` shards, weighed by [results] (main's last
-//     reports/stryker-incremental.json) when it can be read. Prints the
-//     split; writes the outputs `matrix` (one entry per shard, its files
-//     comma-joined as `mutate`) and `count`, and the table to the summary.
-//   node sweep.ts config <out>
-//     Writes the Stryker config to <out> with no break threshold: a shard's
-//     score is one part's, and only the merge judges. `sweep.ignoreStatic`,
-//     when set, becomes its `ignoreStatic`.
-//   node sweep.ts merge <dir> <count> <out>
-//     Merges the shards' results (one directory per shard in <dir>, each
-//     with its stryker-incremental.json) into <out>, written only when all
-//     <count> reported. Writes the output `complete` (true/false) and the
-//     verdict to the summary; exits 1 when incomplete, empty or failing.
+//
+//     node sweep.ts plan [results]
+//       Splits into `sweep.shards` shards, weighed by readable [results] (main's last
+//       incremental file). Prints the split. Writes outputs `matrix` (files comma-joined as
+//       `mutate`) and `count`, plus a summary table.
+//     node sweep.ts config <out>
+//       Writes the config to <out> without break threshold: only merge judges. Applies any
+//       `sweep.ignoreStatic`.
+//     node sweep.ts merge <dir> <count> <out>
+//       Merges each <dir> shard's stryker-incremental.json into <out>, only if all <count>
+//       reported. Writes output `complete` and a summary verdict. Exits 1 if incomplete, empty
+//       or failing.
 
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -82,8 +30,7 @@ import { isMain } from '../lib/entry.ts';
 export type Shard = { files: string[]; weight: number };
 
 /**
- * Whether a run testing static mutants reruns the whole suite for this one:
- * it is static, and not ignored for anything but that (Stryker's reason).
+ * Whether a static-testing run reruns the whole suite: static, and not otherwise ignored.
  */
 export function runsSuite(mutant: Mutant) {
   if (mutant.static !== true) return false;
@@ -95,13 +42,15 @@ export function runsSuite(mutant: Mutant) {
  * `suite`, the count of tests that load its file, a static mutant runs that many.
  */
 export function mutantWeight(mutant: Mutant, suite: number | null = null) {
+  // A mutant costs about its covering tests (sift's SiftContext.tsx: ~100 each, quarter-sweep).
+  // Ignored static ones count: main's PR-style baseline skips them.
   if (suite !== null && runsSuite(mutant)) return 1 + suite;
   return mutant.status === 'Ignored' ? 0 : 1 + (mutant.coveredBy?.length ?? 0);
 }
 
 /**
- * Each file's weight in a set of results, by cwd-relative name; with
- * `testsStatic`, its static mutants weigh the tests that load the file.
+ * Each file's weight in a set of results, by cwd-relative name. With `testsStatic`, its static
+ * mutants weigh the tests that load the file.
  */
 export function reportWeights(report: Report, cwd: string, testsStatic = false): Map<string, number> {
   const weights: Map<string, number> = new Map();
@@ -114,17 +63,15 @@ export function reportWeights(report: Report, cwd: string, testsStatic = false):
 }
 
 /**
- * How many tests run for one of a file's static mutants: those that cover
- * any of its other mutants, which are the tests that load the file (Stryker's
- * `vitest.related`).
+ * How many tests run for one static mutant of a file. These are the tests covering any of its other
+ * mutants, which load the file (Stryker's `vitest.related`).
  */
 export function relatedTests(mutants: Mutant[]) {
   return new Set(mutants.flatMap((m) => (m.static === true ? [] : (m.coveredBy ?? [])))).size;
 }
 
 /**
- * Each file's weight: its weight in `known` when there is one, else its line
- * count at the weight per line of the files `known` has (1 with none).
+ * Each file's weight: `known`'s, else lines times known weight per line (default 1).
  */
 export function fileWeights(
   files: string[],
@@ -148,6 +95,9 @@ export function fileWeights(
  * one), each shard's files in path order.
  */
 export function splitShards(weights: Map<string, number>, count: number): Shard[] {
+  // Each file goes whole to one shard: a mutant spanning two line ranges would belong to neither.
+  // Biggest first to the lightest shard, ties to the lower shard and path order, so the split is
+  // repeatable.
   const weightOf = (file: string) => weights.get(file) ?? 0;
   const order = [...weights.keys()].sort((a, b) => weightOf(b) - weightOf(a) || (a < b ? -1 : 1));
   const shards: Shard[] = Array.from({ length: Math.min(count, order.length) }, () => ({
@@ -186,9 +136,10 @@ export function plan({
   cwd: string;
   testsStatic?: boolean;
 }) {
+  // scope.ts's matching, so the sweep and PR runs can't drift.
   const files = tracked.filter((file) => inMutateScope(file, mutate));
-  // No file means no shard, and GitHub fails an empty matrix with a message
-  // that names neither the globs nor this repo: say what's wrong here.
+  // No file means no shard, and GitHub's empty-matrix error names
+  // neither the globs nor this repo: say what's wrong here.
   if (files.length === 0) {
     throw new Error(`no tracked file matches the mutate globs (${mutate.join(', ')})`);
   }
@@ -220,12 +171,9 @@ export function shardTable(shards: Shard[], fromResults: boolean, testsStatic = 
 export const DRY_RUN_MINUTES = 30;
 
 /**
- * The Stryker config for one shard: no break threshold, `ignoreStatic` when
- * the sweep sets one (null keeps the config's), and at least DRY_RUN_MINUTES
- * for the first test run. Every shard runs the whole suite there, on a shared
- * runner, and BoardGames' takes about 4.5 minutes: with Stryker's own 5, one
- * slow runner fails the shard ("Initial test run timed out"), and the merge
- * then refuses a sweep missing it. A hung run still ends at the job's limit.
+ * One shard's Stryker config: no break threshold, any sweep `ignoreStatic`, dry run at least
+ * DRY_RUN_MINUTES. BoardGames' suite takes about 4.5 minutes, so Stryker's own 5 fails a slow
+ * shard.
  */
 export function shardConfig(config: Record<string, unknown>, ignoreStatic: boolean | null = null) {
   const thresholds = typeof config.thresholds === 'object' ? config.thresholds : {};
@@ -272,6 +220,9 @@ export function mergeReports(
   const files: NonNullable<Report['files']> = {};
   const testFiles: NonNullable<Report['testFiles']> = {};
   const seen = new Set();
+  // Each run numbers tests in the order Stryker met them, so ids differ between shards. Tests are
+  // matched as incremental mode does (file, position, name), renumbered once. Ones a shard names but
+  // doesn't list are dropped.
   const ids: Map<string, string> = new Map();
   for (const report of reports) {
     const local: Map<string, string> = new Map();
@@ -332,6 +283,9 @@ export function verdict({
   perFile?: { pass: boolean; lines: string[] } | null;
   statics?: Counts | null;
 }) {
+  // Like gate.ts, files whole. NaN fails, unlike Stryker: empty sweeps are broken. Incomplete ones
+  // show scores but fail. Static mutants score apart, unthresholded until measured: PR runs skip
+  // them.
   const complete = found === expected;
   const row = (k: Counts, limit: string) =>
     `| ${k.score === null ? 'none' : `${k.score.toFixed(2)}%`} | ${limit} | ${k.killed} | ${k.timeout} | ${k.survived} | ${k.noCoverage} | ${k.errors} | ${k.ignored} |`;
@@ -460,6 +414,8 @@ export function main(args: string[], root: string = appRoot()) {
       perFile: threshold === null ? null : judge(scored, null, threshold, root),
       statics: apart ? counts(allMutants(staticPart(merged, true))) : null,
     });
+    // Written only when complete: as main's baseline, a missing shard would make PRs re-test or
+    // misscore.
     if (result.complete) write(at(rest[2]), JSON.stringify(merged));
     console.log(result.summary);
     setOutput('complete', String(result.complete));

@@ -1,18 +1,7 @@
-// Checks the mutation tooling against an app's checkout, read-only, as this
-// repo's CI does for each app's main before a change here can merge:
-//   - its `mutation` settings parse (the defaults when it has none), and its
-//     Stryker config has a `mutate` list;
-//   - the smoke scope's files exist and the `mutate` globs take them, and a
-//     per-file threshold comes with the `json` reporter it reads;
-//   - the PR scope runs on the app's last commit (HEAD against its parent),
-//     with the app's Prettier when it's installed;
-//   - the sweep plans: every in-scope tracked file in exactly one shard, and
-//     the shard config written without a break threshold;
-//   - a fix for a failed sweep (sweep-report.ts) can reach the app's tests,
-//     its Stryker config and every in-scope file, past the paths no
-//     scheduled fix may touch (../autofix/scheduled/patch.ts).
-// A wiring glob that matches no tracked file is only a warning: the defaults
-// name files not every app has.
+// Checks the mutation tooling against an app's checkout, read-only. This repo's CI runs it for each
+// app's main before a change here can merge. Covers settings, Stryker config, smoke and last-commit
+// scopes, sweep plan, and fixes past ../autofix/scheduled/patch.ts. A wiring glob matching no
+// tracked file only warns, as not every app has the default files.
 //
 // Usage: node selftest.ts <app checkout>   Exits 1 on any failure.
 

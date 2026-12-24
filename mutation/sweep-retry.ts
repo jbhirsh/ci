@@ -1,33 +1,16 @@
-// Runs a mutation sweep's failed shards again, once, when every one of them
-// failed because its runner was lost, before Claude is called (Jess,
-// 2026-12-10). A runner GitHub shuts down mid-job ("The runner has received
-// a shutdown signal", ci run 48617127330, shard 22) leaves no result and no
-// log, and the run fails though nothing in the app did. Handing that to
-// Claude spends a fix on nothing; running the shard again usually passes.
-//
-// A run can't re-run its own jobs while it is still running, so this is two
-// steps in two workflows:
-//   lost   in the sweep's `report` job (mutation-sweep.yml), on the run's
-//          first attempt, when the caller set `retry` and both downloads
-//          worked: when every shard that failed left neither results nor a
-//          log, prints `retry=true`. A shard leaves no log when it failed
-//          before Stryker started, so a failed install is run again too,
-//          once; a shard whose Stryker ran, timed out or not, always does. The job then uploads the
-//          `mutation-sweep-retry` marker and writes no report, so neither
-//          Claude nor the issue is called.
-//   rerun  in mutation-sweep-retry.yml (this repo's own, synced to each app), when the
-//          sweep's run has finished: re-runs its failed jobs (and the jobs
-//          after them) when that first attempt failed and left the marker.
-// The second attempt reports as before, whatever failed: a shard that fails
-// twice, a test failure or a low score is never run again here.
+// Reruns a sweep's failed shards once, if all lost runners, before calling Claude (Jess,
+// 2026-12-10; ci run 48617127330, shard 22). A run can't re-run its own jobs: `lost` runs in
+// mutation-sweep.yml's `report` job, `rerun` in mutation-sweep-retry.yml. A shard failing before the
+// run (a bad install) counts as lost. A second failure reports as usual.
 //
 // Usage:
-//   node sweep-retry.ts lost <logs dir> <results dir> <shard count>
-//     <logs dir> holds stryker-sweep-log-<n> directories, <results dir>
-//     stryker-sweep-results-<n> ones; reads RUN_ATTEMPT.
-//   node sweep-retry.ts rerun
-//     reads GITHUB_REPOSITORY, RUN_ID, RUN_ATTEMPT and CONCLUSION, the
-//     finished sweep run's, and GH_TOKEN.
+//
+//     node sweep-retry.ts lost <logs dir> <results dir> <shard count>
+//       <logs dir> holds stryker-sweep-log-<n> directories, <results dir>
+//       stryker-sweep-results-<n> ones; reads RUN_ATTEMPT.
+//     node sweep-retry.ts rerun
+//       reads GITHUB_REPOSITORY, RUN_ID, RUN_ATTEMPT and CONCLUSION, the
+//       finished sweep run's, and GH_TOKEN.
 
 import { existsSync, readdirSync } from 'node:fs';
 import { setOutput } from '../lib/actions.ts';
@@ -48,9 +31,8 @@ export function shardsIn(dir: string, prefix: string): Set<number> {
 }
 
 /**
- * Whether the failed shards are all lost runners: some shard left no
- * results, and none of those left a log (a shard whose Stryker ran, failing
- * or not, always uploads its log).
+ * Whether the failed shards are all lost runners: some shard left no results, and none of those
+ * left a log. A shard whose Stryker ran always uploads its log.
  */
 export function allLost(count: number, logs: Set<number>, results: Set<number>): boolean {
   const failed = Array.from({ length: count }, (_, i) => i + 1).filter((n) => !results.has(n));

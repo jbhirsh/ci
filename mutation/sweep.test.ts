@@ -667,8 +667,8 @@ describe('main', () => {
   });
 
   it('plans static mutants as the tests loading their file only when the sweep tests them', () => {
-    // a.ts's static mutant, ignored last time, runs the one test that loads it:
-    // 2 more, 4 against b.ts's 3; ignored, it weighs nothing, and b.ts is heavier.
+    // a.ts's static mutant, ignored last time, runs the one test loading it: 2 more,
+    // 4 against b.ts's 3. Ignored it weighs nothing, leaving b.ts heavier.
     const last = {
       files: {
         'src/a.ts': {

@@ -1,21 +1,13 @@
-// Stryker's results as the mutation scripts read them: the incremental file
-// (reports/stryker-incremental.json, which `--incremental` reads and writes)
-// and the JSON report (reports/mutation/mutation.json, the `json` reporter's)
-// share one shape, mutation-testing-report-schema's, of which only the parts
-// typed here are read; everything else is carried through untouched.
+// Results (incremental file, JSON report) share mutation-testing-report-schema's shape. Only typed
+// parts are read; the rest passes through.
 //
 // Paths are compared as a --mutate scope names them: relative to the app's
 // checkout, with forward slashes. Stryker names files relative in one place
 // and absolute in another, so every comparison goes through relativeName.
 //
-// A scope is the run's --mutate entries: a file whole (`src/a.ts`), or a
-// block of its lines (`src/a.ts:10-20`, what scope.ts prints for a file a PR
-// edited). A mutant belongs to a block when it starts and ends inside it,
-// Stryker's own rule for a line range; a file named whole anywhere is whole.
+// A scope is the --mutate entries: whole (`src/a.ts`) or lines (`src/a.ts:10-20`, from scope.ts). A
+// block holds mutants starting and ending inside (Stryker's rule). Any whole entry wins.
 //
-// The score is Stryker's (mutation-testing-metrics): detected (killed and
-// timed out) over valid (detected, survived and with no coverage), leaving
-// out compile and runtime errors and ignored mutants.
 
 import { readFileSync } from 'node:fs';
 
@@ -58,8 +50,7 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * A report read from JSON text: null when it isn't JSON, or isn't an object
- * whose `files` and `testFiles` (when present) are objects.
+ * A report parsed from JSON, else null. `files` and any `testFiles` must be objects.
  */
 export function parseReport(text: string | null): Report | null {
   let value: unknown;
@@ -135,7 +126,8 @@ export type Counts = {
 };
 
 /**
- * Mutants by status, and Stryker's score over them (null with nothing valid).
+ * Mutants by status, and Stryker's score (mutation-testing-metrics) over them: detected over
+ * valid (detected, survived or uncovered). Null with nothing valid.
  */
 export function counts(mutants: Iterable<Mutant>): Counts {
   const count: Map<string, number> = new Map();

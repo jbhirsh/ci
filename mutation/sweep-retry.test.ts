@@ -145,8 +145,8 @@ describe('as a script', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.stubEnv('RUN_ATTEMPT', '2');
     vi.stubEnv('CONCLUSION', 'failure');
-    // `rerun` only after the script's path: a run that took argv whole
-    // would read argv[0] as the mode and refuse it.
+    // `rerun` only after the script's path: taking argv whole would
+    // read argv[0] as the mode and refuse it.
     process.argv = ['node', fileURLToPath(new URL('./sweep-retry.ts', import.meta.url)), 'rerun'];
     try {
       vi.resetModules();

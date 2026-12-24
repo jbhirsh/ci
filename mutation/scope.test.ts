@@ -50,9 +50,8 @@ const SIFT_MUTATE = [
 ];
 
 /**
- * A fake repository: base and head contents, a "formatter" that collapses
- * runs of spaces, standing in for Prettier, and the lines each file changed
- * (`lines`, else line 1 of a file the base has; a new file has none).
+ * A fake repository: base and head, a space-collapsing Prettier stand-in, changed lines. Default:
+ * line 1 if in base; new files none.
  */
 function fakeRepo({
   base = {},

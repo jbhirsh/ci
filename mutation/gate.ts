@@ -1,23 +1,13 @@
 // The per-file mutation-score gate (setting `perFileThreshold`).
 //
-// Stryker's own `thresholds.break` is one floor for the aggregate score of
-// everything mutated. An app that wants every file to clear the bar on its
-// own sets `perFileThreshold`, and this fails the run when any mutated file
-// scores below it, even when the aggregate passes.
+// `thresholds.break` floors only the aggregate. With `perFileThreshold`, any file below it fails.
 //
-// On a PR, MUTATE_SCOPE holds the run's --mutate entries, and only the files
-// and lines they name are scored: a file's score is then its changed lines'
-// alone (report.ts's rule for a range), and results the incremental file
-// carries for anything else don't count. A file with nothing scorable there
-// (only types or comments changed, or only compile-error mutants) has no
-// score, which isn't a failure. Without a scope (the sweep) every file is
-// scored whole.
+// On a PR, only MUTATE_SCOPE's files and lines score (report.ts's range rule). Other incremental
+// results don't count. Nothing scorable means no score, not failure. The sweep scores whole files.
 //
-// Usage: node gate.ts [report]
-// The report defaults to reports/mutation/mutation.json, the `json`
-// reporter's output; the sweep's merge passes its merged results instead.
-// Prints each file's score, adds them to the job summary, and exits 1 when
-// a file is under the threshold or the report is missing.
+// Usage: node gate.ts [report] Default: reports/mutation/mutation.json (the `json` reporter's); the
+// sweep passes merged results. Prints and summarizes scores. Exits 1 below threshold or without a
+// report.
 
 import path from 'node:path';
 import { summary } from '../lib/actions.ts';
