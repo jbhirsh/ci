@@ -1,44 +1,19 @@
-// What the web recorder (record.ts) draws over the page while recording, so
-// a GIF shows what the pointer and keyboard do. A headless browser draws no
-// cursor of its own.
+// What record.ts draws over the page so a GIF shows the pointer and keys, as
+// headless browsers draw no cursor. An init script in a string
+// (overlay.test.ts). Its pointer-events-off layer can't change the page, and
+// capture listeners can't be blocked.
 //
-// It runs in the page, as an init script on every page the context opens,
-// so it is plain JS in a string (overlay.test.ts runs it in jsdom). A fixed
-// layer on the root element with pointer-events off can't change what the
-// page does, and every listener is on window's capture phase, so the page
-// can't hide an event from it. It adds its layer once, however often it runs.
-//   - A black arrow follows the pointer (and stays where it was across a
-//     page load, from the tab's session storage), a red ring shows the moment
-//     a button goes down, where it went down, and fades slowly once it's let
-//     go (or the press is cancelled), and fading dots trail a drag.
-//   - A wheel turn shows an arrow by the pointer, pointing the way the page
-//     scrolls.
-//   - A key press shows its name by what has focus, a frame after its name
-//     comes back and the key has done its work (a Tab's focus, the scroll or
-//     animation it set off): under it, or over it if that would
-//     leave the recorded area (window.__prGifClip, set by recordFrames; the
-//     viewport otherwise), and inside that area either way. With nothing
-//     focused in shot, it sits at the bottom of the area, in the middle.
-//     Characters typed one after another build up into the text typed. The
-//     label fades 600 ms after the last key. Node names the key
-//     (timeline.ts's keyLabel, through the KEY_LABEL binding record.ts
-//     exposes), so no function's source goes into the page: under Stryker a
-//     module's functions call its helpers, which the page lacks. Labels are
-//     shown in the order their keys went down, whatever order Node answers.
-//   - Pointer moves are kept on window.__prGifMoves, for recordFrames to
-//     tell when the pointer rested out of shot, and while recording, each
-//     animation frame notes whether anything in shot moved
-//     (window.__prGifTicks), for it to tell a stall from a still page.
-// A <dialog> opened with showModal(), or a popover, sits in the browser's
-// top layer, above any z-index: over one, the pointer can't be drawn.
+// A modal `<dialog>` or popover sits in the top layer, so the pointer can't be drawn
+// over it.
 
 /** The id of the layer the overlay draws on. */
 export const LAYER_ID = 'pr-gif-pointer';
 
-/**
- * The page's binding that names a key press (record.ts's showPointer exposes
- * it): called with the press's fields, it answers timeline.ts's keyLabel.
- */
+// It draws an arrow, a click ring, drag dots, wheel arrows and key labels (timeline.ts's keyLabel). No
+// function source goes into the page: under Stryker, helpers would be missing. It notes pointer moves and
+// ticks for recordFrames.
+
+/** The page's binding naming a key press: answers timeline.ts's keyLabel. */
 export const KEY_LABEL = '__prGifKeyLabel';
 
 /**

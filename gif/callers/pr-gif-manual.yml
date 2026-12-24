@@ -1,11 +1,6 @@
-# The caller a web app copies to .github/workflows/pr-gif-manual.yml (ci#230):
-# PR GIFs by hand, the fallback to pr-gif.yml's automatic recording. Run it
-# from Actions (PR GIFs by hand, Run workflow) or through the Actions API
-# with the PR's number and any scenario files committed on its branch, side
-# by side or after only; that run attaches its own GIFs, with BOT_PR_TOKEN,
-# which only a run by hand holds. Only for a PR whose code you'd run. A
-# separate workflow, so a PR's checks list shows nothing of it: a run by hand
-# is no check. lint/actions.ts holds every copy to gif-callers.ts's rules.
+# A web app copies this to .github/workflows/pr-gif-manual.yml (ci#230). It is
+# PR GIFs by hand, the fallback to automatic recording. Only this holds
+# BOT_PR_TOKEN, so only run trusted PRs. lint/actions.ts checks copies.
 name: PR GIFs by hand
 
 on:

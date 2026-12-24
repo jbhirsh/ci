@@ -1,6 +1,5 @@
-// The edges of workflow.ts that workflow.test.ts's happy paths leave open: exact
-// messages, outputs and arguments, a real git and gh on the PATH, and the
-// command line.
+// The workflow.ts edges happy paths leave: exact messages, outputs and
+// arguments, real git and gh, the command line.
 
 import { spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';

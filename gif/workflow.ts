@@ -1,59 +1,11 @@
-// The steps of the PR GIFs workflows, which record a PR's before/after GIFs
-// in Actions and attach them to the PR, so nothing goes in git:
-// pr-gif.yml (recording, and the manual run's attach) and pr-gif-attach.yml
-// (the automatic runs' attach, on workflow_run). Their actions run these:
+// The PR GIFs workflow steps: record a PR's GIFs and attach them, so nothing
+// goes in git. pr-gif.yml and pr-gif-attach.yml's actions run:
 //
-//   node gif/workflow.ts source   the app's `gif.source` ("web" or
-//                                  "ci-videos"), as the step output `source`
-//   node gif/workflow.ts changed  which scenarios a pull_request run
-//                                  records (gif/changed), or a dispatch's
-//                                  inputs passed through
-//   node gif/workflow.ts record   records the GIFs into pr-gif/<scenario>/
-//   node gif/workflow.ts check    whether a finished run's GIFs may be
-//                                  attached (gif/check), on workflow_run
-//   node gif/workflow.ts attach   attaches pr-gif/'s GIFs to the PR
+//     node gif/workflow.ts source|changed|record|check|attach
 //
-// from the app's checkout (changed, record, check) or the artifact's folder
-// (attach), with the workflow's inputs in the environment: PR (its number),
-// SCENARIOS (the scenario files, separated by spaces, commas or lines),
-// SIDE_BY_SIDE and AFTER_ONLY ("true" or "false"), and for an automatic run
-// AUTOMATIC ("true") with the rest each step's header names.
+// Inputs come in env: PR, SCENARIOS, SIDE_BY_SIDE, AFTER_ONLY, AUTOMATIC.
 //
-// record runs cli.ts once a scenario, without --dir, so each one's GIFs are
-// left in pr-gif/<scenario name>/ as a run on the owner's machine leaves
-// them; for an app whose CI records videos (sift), it runs videos.ts once
-// with --out pr-gif, which takes every scenario the PR's run recorded, so
-// SCENARIOS must be empty. Every scenario is recorded even after one fails;
-// the step fails if any did, but what did record is still uploaded. It also
-// writes pr-gif/pr-gif.json (MANIFEST): the PR, the commit recorded, and
-// which scenarios recorded and which failed. A manual run attaches nothing
-// once anything failed; an automatic one attaches what recorded.
-//
-// The automatic runs (ci#49): pr-gif.yml's record job runs on the
-// pull_request event for a web app, recording each scenario the PR's whole
-// diff adds or changes (changedScenarios), "before" allowed to fail for a
-// screen main doesn't have (--before-may-fail); sift's CI already records
-// its scenarios' "after" on the PR's run. pr-gif-attach.yml then runs on
-// workflow_run, from main's copy of the workflow, which a PR can't change:
-// check reads the finished run (event, conclusion, fork, PR, head) and the
-// PR's changed files through the API, never the PR's code, and says whether
-// to go on; for sift, record then runs videos.ts with that run as "after";
-// and attach, alone holding BOT_PR_TOKEN, checks the artifact as below and
-// against the PR's current head, attaches what recorded, marks the failed
-// scenarios' earlier blocks "Not updated", and drops each automatic block
-// whose scenario the PR no longer changes (publish.ts). A fork's PR is
-// never attached, nor recorded on main for sift.
-//
-// attach is its own job, the only one holding the token that may attach
-// (BOT_PR_TOKEN: GitHub refuses the Actions token), and it runs none of the
-// PR's code: it reads only the artifact's folder names, GIFs and manifest,
-// refusing a name that isn't a plain scenario name, a file that isn't a GIF,
-// one over the 10 MB GitHub attaches, and a manifest of any other shape or
-// for another PR or commit.
-// publish.ts's attachToPr writes the tables into the description and
-// uploads, then reads it back: every reference rewritten, one link a GIF.
-// Nothing fetches the links: one can answer 404 for a moment after the edit
-// and goes live by itself (lib/attach.ts).
+// Only attach holds BOT_PR_TOKEN, and runs no PR code.
 
 import { spawnSync } from 'node:child_process';
 import {
@@ -103,9 +55,8 @@ export const MANIFEST = 'pr-gif.json';
 export const MANIFEST_MAX_BYTES = 64 * 1024;
 
 /**
- * The record job, as a run names it: "gif / Record the GIFs" (a caller of the reusable pr-gif.yml), or
- * "Record and Attach GIFs" (a caller's own job, ci#230), whose step "Record the GIFs" runs only
- * when there is something to record.
+ * The record job's run name: "gif / Record the GIFs" or "Record and Attach GIFs" (ci#230). Its "Record the GIFs"
+ * step runs only when needed.
  */
 const RECORD_JOB = /(^|\/ )Record the GIFs$/;
 const OWN_JOB = /^Record and Attach GIFs$/;
@@ -191,10 +142,8 @@ export function parseInputs(env: Record<string, string | undefined>): Inputs {
 }
 
 /**
- * The command lines cli.ts is run with, one a run. An automatic run of a
- * web app lets "before" fail (a screen main doesn't have); sift's takes its
- * CI run for "after", at the commit that run recorded, and only the named
- * scenarios (SCENARIOS holds names there, not files).
+ * cli.ts's command lines, one a run. Automatic web runs let "before" fail; sift's uses its CI run for "after", and
+ * SCENARIOS holds names.
  *
  * @param source the app's `gif.source`
  * @param inputs
@@ -247,10 +196,9 @@ export function writeManifest(manifest: Manifest) {
   return `${JSON.stringify(manifest, null, 2)}\n`;
 }
 
-/**
- * The manifest from the artifact, which the PR's run wrote: so data, of
- * exactly the shape writeManifest writes, or an error saying what's wrong.
- */
+// The artifact is untrusted: odd names, non-GIFs, files over 10 MB, and other PRs or commits are refused.
+
+/** The artifact's manifest: the PR wrote it, so it must be exactly writeManifest's shape. */
 export function readManifest(text: string | Buffer): Manifest {
   const fail = (why: string) => new Error(`pr-gif: ${OUT}/${MANIFEST} ${why}`);
   if (Buffer.byteLength(text) > MANIFEST_MAX_BYTES) throw fail('is over 64 KB');
@@ -298,11 +246,7 @@ export function parseNameStatus(text: string): Change[] {
   return changes;
 }
 
-/**
- * The files the API's pulls/<n>/files lists, one JSON object a line, as
- * `gh api --paginate --jq '.[] | {filename, status}'` prints them; anything
- * else in a line is passed over.
- */
+/** Files from `gh api --paginate --jq` pulls/<n>/files lines; other content is ignored. */
 export function parseApiFiles(text: string): Change[] {
   const changes: Change[] = [];
   for (const line of text.split('\n')) {
@@ -321,10 +265,8 @@ export function parseApiFiles(text: string): Change[] {
 }
 
 /**
- * The scenario files a PR's whole diff adds or changes: directly in
- * `folder` (the `gif.scenarios` setting), scenarios by isScenarioFile, and
- * named plainly enough to pass on as an argument and a marker (any other is
- * passed over); each once, sorted. A removed one isn't recorded.
+ * The PR's added or changed scenarios directly in `gif.scenarios`, plainly named for arguments and markers,
+ * sorted. Removed ones aren't recorded.
  */
 export function changedScenarios(changes: readonly Change[], folder: string | undefined, source: 'web' | 'ci-videos') {
   if (!folder) return [];
@@ -339,11 +281,7 @@ export function changedScenarios(changes: readonly Change[], folder: string | un
   return [...new Set(files)].sort();
 }
 
-/**
- * The name a changed scenario file's GIFs go by, as far as can be told
- * without loading it: its file's name (a web scenario may name itself
- * otherwise, which only its recording tells).
- */
+/** A changed scenario's GIF name from its file; a web scenario may rename itself. */
 export const fileScenarioName = (file: string) => scenarioName(file, undefined);
 
 /** What check reads of the workflow_run event's run. */
@@ -367,9 +305,7 @@ export type Pull = {
 };
 
 /**
- * Whether a finished run is one to look further at: a pull_request run that
- * ended, success or failure (a failure may still have recorded some). A
- * cancelled run was overtaken by a newer push, whose own run follows.
+ * Whether to look further: a finished pull_request run, success or failure. A cancelled one was overtaken.
  *
  * @param run
  * @param repo this repository, owner/name
@@ -397,19 +333,10 @@ export type Verdict = {
 };
 
 /**
- * What to do about a pull_request run that screenRun let through, once its
- * PR is read: never anything with the token for a fork's, nothing for a
- * run whose PR has moved on or closed, and a prune-only attach for a PR
- * that has nothing recorded but still shows an automatic block.
+ * What to do with a run screenRun passed: never the token for forks, nothing for moved or closed PRs. Web trusts
+ * `recorded`; sift checks the diff.
  *
- * Whether there is a recording is the run's own word for a web app (its
- * record job ran: `recorded`), so the two workflows can't disagree on it,
- * whatever main's or the PR's settings say; for sift, whether the PR
- * changes a scenario, as nothing recorded them for this yet.
- *
- * @param facts
- *   changed: the scenario files the PR changes (changedScenarios), which
- *   name them; recorded: for a web app, whether the run's record job ran
+ * @param facts changed: the PR's scenarios; recorded: whether the record job ran
  */
 export function checkRun({
   run,
@@ -478,10 +405,8 @@ export function checkRun({
 }
 
 /**
- * The description's change an automatic attach makes, given what recorded:
- * each recorded scenario's block put in, saying the commit and a "before"
- * main couldn't play; each failed one's automatic block marked "Not updated";
- * and, when `keep` is known, each automatic block not in it dropped.
+ * An automatic attach's description edit: recorded blocks put in, failed ones marked "Not updated", blocks not in
+ * `keep` dropped.
  */
 export function automaticChange({
   scenarios,
@@ -528,11 +453,7 @@ function isGif(file: string) {
   return /GIF8[79]a/.test(head.toString('latin1'));
 }
 
-/**
- * The GIFs in `cwd`/`dir`, one entry a scenario's folder, each GIF as a
- * path relative to `cwd`; folders sorted, any with no GIF of the scenario's
- * names passed over.
- */
+/** GIFs in `cwd`/`dir` by scenario folder, sorted, as relative paths; folders with none are skipped. */
 export function collectGifs(cwd: string, dir: string = OUT): Published[] {
   const from = path.join(cwd, dir);
   const found: Published[] = [];
@@ -572,8 +493,8 @@ export function collectGifs(cwd: string, dir: string = OUT): Published[] {
 }
 
 /**
- * The attachment links in the scenarios' blocks of the description, the
- * blocks withBlock wrote; throws unless there is one for each GIF attached.
+ * The attachment links in the scenario blocks; throws unless one per GIF. Never
+ * fetches them, as they can 404 briefly (lib/attach.ts).
  */
 export function attachmentLinks(body: string, scenarios: readonly Published[]) {
   const links = scenarios.flatMap(({ name }) => {
@@ -646,15 +567,10 @@ export type Context = {
 };
 
 /**
- * The changed step: on pull_request, the scenario files the PR's whole diff
- * (from its merge base with the base, to the head) adds or changes, as the
- * outputs `pr`, `scenarios`, `head`, `automatic` ("true") and `record`
- * ("true" when there are any); on a dispatch, its inputs passed through, to
- * record. An app whose CI records videos is never recorded here on
- * pull_request: pr-gif-attach.yml takes its CI run.
+ * Outputs `pr`, `scenarios`, `head`, `automatic` and `record`: the PR diff's scenarios from the merge base, or
+ * dispatch inputs. CI-video apps never record here on pull_request.
  *
- * @param env EVENT_NAME, PR, SCENARIOS,
- *   SIDE_BY_SIDE, AFTER_ONLY; on pull_request BASE_SHA and HEAD_SHA
+ * @param env EVENT_NAME, PR, SCENARIOS, SIDE_BY_SIDE, AFTER_ONLY; on pull_request BASE_SHA, HEAD_SHA
  * @param git
  * @param log
  */
@@ -716,15 +632,12 @@ function changedStep(
   return 0;
 }
 
+// Automatic runs (ci#49) attach from main's workflow_run copy, which a PR can't change. A fork's PR is never
+// attached, nor recorded on main for sift.
+
 /**
- * The check step, on workflow_run: reads the finished run from the event
- * (GITHUB_EVENT_PATH) and its PR through the API with the Actions token,
- * decides (screenRun, checkRun), writes the outputs `go`, `record`, `pr`,
- * `head`, `scenarios` (names, comma-separated), `artifact-run` (the run
- * holding a web app's GIFs; empty for sift's, made in this run),
- * `run-url` (the run a failed recording is linked to) and `report`, and
- * sets the PR GIFs status a fork's PR or a recording gets now. It never
- * reads the PR's code: only main's checkout, for the settings.
+ * On workflow_run: decides from the run and PR by API (screenRun, checkRun). Writes `go`, `record`, `pr`, `head`,
+ * `scenarios`, `artifact-run`, `run-url`, `report` and the status. Reads only main's checkout.
  */
 function checkStep(
   env: Record<string, string | undefined>,
@@ -813,6 +726,9 @@ function checkStep(
   return 0;
 }
 
+// Runs cli.ts per scenario (videos.ts once for sift, so SCENARIOS must be empty). Every scenario records,
+// even after failures, and what did is uploaded. A by-hand run attaches nothing after any failure.
+
 /**
  * The record step: records each scenario (recordRuns), then writes the
  * manifest. A web scenario's name is its folder's, the one cli.ts made
@@ -879,15 +795,8 @@ function recordStep(env: Record<string, string | undefined>, context: Context, l
 }
 
 /**
- * The attach step. A run by hand (pr-gif.yml) attaches every scenario's
- * GIFs, each block saying the commit the manifest names. An automatic one
- * (pr-gif-attach.yml; AUTOMATIC "true", with HEAD_SHA the commit check
- * read, RECORD whether the PR changes a scenario, SCENARIOS those names and
- * RUN_URL the recording's run) checks the manifest is this PR's at that
- * commit, attaches what recorded, marks what failed, drops the automatic
- * blocks the PR no longer changes, and stops before any edit once the PR's
- * head has moved on. It fails when a scenario failed, so the PR GIFs status
- * says so.
+ * A by-hand attach posts all GIFs. An automatic one checks the manifest, attaches, marks failures, drops unchanged
+ * blocks and stops if the head moved. It fails if a scenario did.
  */
 async function attachStep(
   env: Record<string, string | undefined>,
@@ -944,8 +853,8 @@ async function attachStep(
       : record
         ? named.filter(isName)
         : [];
-    // Which blocks to keep is known from a manifest, or when nothing is
-    // recorded; a recording that left none can't say, so nothing is dropped.
+    // Which blocks to keep comes from a manifest, or nothing recorded;
+    // otherwise drop none.
     const keep = manifest ? [...manifest.recorded, ...manifest.failed] : record ? null : [];
     change = automaticChange({ scenarios, failed, keep, head, runUrl: env.RUN_URL ?? '' });
     if (record && !manifest) log(`pr-gif: the recording left no ${MANIFEST}: nothing to attach`);
@@ -1014,11 +923,7 @@ export async function main(argv: readonly string[], context: Context = {}) {
   throw new Error('usage: node gif/workflow.ts source | changed | record | check | attach');
 }
 
-/**
- * The command line's own part: runs `run` (main) on the arguments, leaving its
- * code as the exit code, and turns a failure into its message, its cause's,
- * and exit code 1.
- */
+/** Runs main, keeping its exit code; a failure becomes its message, cause's, and exit 1. */
 export async function runEntry(argv: readonly string[], run: (argv: readonly string[]) => Promise<number> = main) {
   try {
     process.exitCode = await run(argv);

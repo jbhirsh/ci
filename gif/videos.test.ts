@@ -7,8 +7,8 @@ import { existsSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
 
-// gh, git, unzip, ffprobe, ffmpeg and curl are stand-ins answering from
-// `world`; what's checked is what videos.ts asks of them, and makes.
+// gh, git, unzip, ffprobe, ffmpeg and curl are stand-ins; we check what
+// videos.ts asks and makes.
 const world = vi.hoisted(() => ({
   asked: [] as string[][],
   api: {} as Record<string, unknown>,

@@ -1,22 +1,7 @@
-// Serving a page a repo builds itself (the `gif.page` setting, settings.ts)
-// to a recording, with no server: the recording's browser context routes a
-// fixed origin, http://gif.test, to the files under the side's build folder
-// (build.ts writes it), so a scenario's `path` and the page's own links work
-// as they would on a site, nothing listens on a port, and nothing waits for
-// a server to say it's up. `.test` is reserved (RFC 2606) and never
-// registrable, so no browser knows it for HTTPS only (as it does `.page`,
-// whose every name is preloaded for HSTS) and upgrades it before the route
-// sees it.
-//
-// The page loads nothing from anywhere else, and the route makes sure of it:
-// a request to any other origin is aborted. (A scenario's or setup module's
-// own page.route still answers first: page routes win over the context's.)
-//
-// A request whose path resolves outside the folder, `..`, an encoded slash
-// or a symlink included, gets a 404, as does one for a file that isn't
-// there. A folder is its index.html, and one asked for without its trailing
-// slash is a 301 to it, as `vite preview` answers, so the page's relative
-// links resolve inside it.
+// Serves a `gif.page` build to a recording with no server: the context routes
+// http://gif.test to the folder. `.test` is reserved, so no browser forces
+// HTTPS, as `.page` would (HSTS). Other origins are aborted, though a
+// scenario's page.route wins.
 
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -51,12 +36,7 @@ function real(file: string) {
   }
 }
 
-/**
- * The file under `dir` that a request's URL path names, resolved through
- * any symlinks, and whether the path named a folder (the file is then its
- * index.html); or null for one that isn't there, isn't a file, or resolves
- * anywhere outside `dir`.
- */
+/** The real file a URL path names under `dir`, and if it was a folder. Null if missing or outside. */
 export function pageFile(dir: string, pathname: string): { file: string; folder: boolean } | null {
   let decoded: string;
   try {
@@ -74,6 +54,9 @@ export function pageFile(dir: string, pathname: string): { file: string; folder:
   if (path.isAbsolute(relative) || relative.split(path.sep)[0] === '..') return null;
   return { file, folder };
 }
+
+// Paths resolving outside the folder (`..`, encoded slashes, symlinks) or missing get 404. Folders serve
+// index.html, with a 301 adding the slash, like `vite preview`.
 
 /**
  * Routes PAGE_ORIGIN in `context` to the files under `dir`, and aborts every

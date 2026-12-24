@@ -1,24 +1,9 @@
-// The pure half of turning a recorded video into a GIF (videos.ts): for an
-// app whose CI records its scenarios as videos (sift's iOS Simulator runs,
-// with each touch drawn as a ring), not frames from a browser.
+// The pure half of videos.ts: recorded videos (sift's iOS Simulator) to GIFs.
 //
-// - Real speed: the video is real time. Repeated still frames are dropped
-//   (mpdecimate) but each kept frame keeps its own timestamp, and the GIF is
-//   written with variable frame timing, so a pause lasts as long as it did.
-// - Waits cut: a recording spends most of its time on the test driver
-//   finding the next element (a playing clock keeps the screen from ever
-//   settling, so it waits out its timeouts). The touches are found by the
-//   drawn ring's colour, and only the time around each (TOUCH_LEAD_S before,
-//   TOUCH_AFTER_S after, to see what it did) is kept; the waits between are
-//   cut. A recording with no ring keeps its whole length, idle ends trimmed.
-// - Idle ends trimmed: the GIF keeps from LEAD_S before the first change on
-//   screen to TAIL_S after the last. No frame is held longer than it was on
-//   screen: a forced hold freezes whatever moves (a playback clock) and
-//   reads as a stutter at the loop. A scenario that wants a still ending
-//   ends on a pause.
-// - Sharp: a Simulator records at its native 3x; scaling down with lanczos
-//   keeps text crisp.
-// - Small: one palette for the whole clip (ffmpeg.ts's PALETTE).
+// - Real speed, variable frame timing.
+// - Waits are cut, keeping time around each drawn touch ring.
+// - Idle ends trimmed; no forced hold, which freezes playback clocks.
+// - Lanczos for crisp text, one palette.
 
 import { PALETTE } from './ffmpeg.ts';
 
@@ -51,10 +36,7 @@ export type GifOptions = {
 
 const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
-/**
- * The timestamps (s) of the frames mpdecimate kept, from ffmpeg's stderr
- * with `showinfo` after it: the first frame, then each one that changed.
- */
+/** Times (s) of frames mpdecimate kept, from `showinfo` stderr. */
 export function keptTimes(stderr: string) {
   return [...stderr.matchAll(/Parsed_showinfo\S*\s.*?pts_time:\s*([\d.]+)/g)].map((m) => Number(m[1]));
 }
@@ -77,13 +59,7 @@ export function activeWindow(
   return end > start ? { start: round3(start), end: round3(end) } : null;
 }
 
-/**
- * How long (centiseconds) the GIF's last frame should stay up: as long as
- * it was on screen. A GIF gets a frame's length from the next frame's
- * start, so the closing still (from the last change to the end) would
- * otherwise flash by: ffmpeg's -final_delay holds it. Times are relative to
- * the GIF's start.
- */
+/** How long (cs) to hold the last frame: GIF timing comes from the next frame, so ffmpeg's -final_delay is needed. */
 export function finalDelayCs(lastChange: number, end: number) {
   return Math.max(0, Math.round((end - lastChange) * 100));
 }
@@ -106,10 +82,8 @@ export function parseColor(hex: string): [number, number, number] {
 }
 
 /**
- * How many pixels of an RGB frame are the drawn ring's colour `ring`, within
- * `tolerance` (sift's ring, #E11D48, and its Remove red, #FF3B30, are about
- * 48 apart, so 28 keeps the red out while the video's compression keeps the
- * ring in).
+ * Pixels within `tolerance` of the ring color. sift's ring (#E11D48) and Remove red (#FF3B30) are about 48 apart;
+ * 28 excludes red despite compression.
  */
 export function ringPixels(
   rgb: Uint8Array,
@@ -146,11 +120,7 @@ export function touchSpans(
   return spans;
 }
 
-/**
- * The stretches to keep: each touch with TOUCH_LEAD_S before and
- * TOUCH_AFTER_S after (END_HOLD_S after the last), joined where the wait
- * between them is shorter than MIN_CUT_S. Null when there's no touch.
- */
+/** Stretches to keep around touches, joining waits under MIN_CUT_S. Null if no touch. */
 export function keptStretches(spans: readonly Window[], duration: number): Window[] | null {
   if (spans.length === 0) return null;
   const kept: Window[] = [];
@@ -168,10 +138,8 @@ export function keptStretches(spans: readonly Window[], duration: number): Windo
 }
 
 /**
- * An ffmpeg filter graph joining the kept stretches of input 0 into [cut].
- * A Simulator records a frame only when the screen changes, so each stretch
- * is first made a steady frame rate: cut as it is, one would end at its last
- * change and lose the still time after it.
+ * A filter joining input 0's kept stretches into [cut]. Simulators record only changes, so make each a steady rate
+ * first, or still time is lost.
  */
 export function cutFilter(stretches: readonly Window[]) {
   const parts = stretches.map((w, i) => `[0:v]fps=30,trim=start=${w.start}:end=${w.end},setpts=PTS-STARTPTS[s${i}]`);
@@ -195,11 +163,8 @@ function label(text: string, fontfile: string | null) {
 }
 
 /**
- * Before and after next to each other, labelled, playing in step: each
- * side is cut to its own active window and the shorter one holds its last
- * frame until the longer one ends. `aspect` is the taller recording's
- * height over its width: both sides are fitted into that box, as hstack
- * needs equal heights (recordings from different simulators differ).
+ * Labelled side by side, in step: each cut to its window, shorter one holding its last frame. Both fit the taller
+ * `aspect`, as hstack needs equal heights.
  */
 export function videoSideBySideFilter(
   { width, fps }: GifOptions,

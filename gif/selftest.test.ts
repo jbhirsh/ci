@@ -4,10 +4,7 @@ import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { selftest } from './selftest.ts';
 
-/**
- * An app with these files (its .github/ci.json among them, if given), and a
- * stand-in Playwright of release `version` unless `playwright` is false.
- */
+/** An app with these files and a stand-in Playwright `version`, unless `playwright` is false. */
 function app(
   files: Record<string, string>,
   playwright: string | false = 'module.exports = { webkit: { launch() {} } };',

@@ -153,8 +153,8 @@ function jpeg(width: number, height: number, tag = '') {
 }
 
 describe('recordFrames', () => {
-  // The fake page's screencast and the recording's clock both run on a fake
-  // one, so a loaded machine can't change how many frames come, or when.
+  // Screencast and clock are faked, so load can't change frame counts or
+  // timing.
   beforeEach(() => {
     vi.useFakeTimers();
   });
@@ -163,10 +163,8 @@ describe('recordFrames', () => {
   });
 
   /**
-   * A page whose screencast sends a JPEG every 5 ms once started, each
-   * stamped (in ms) as `stamps` says, alike every `same` frames, and of the
-   * size `size` gives in its header (none by default), until it's stopped;
-   * its overlay reports `ticks` and `moves`.
+   * A fake screencasting page: JPEGs every 5 ms, stamped as `stamps`, repeating
+   * every `same`, sized per `size`. Its overlay reports `ticks` and `moves`.
    */
   function fakePage({
     stamps = () => Date.now() - 2,
@@ -263,8 +261,7 @@ describe('recordFrames', () => {
     expect(
       list.startsWith(`ffconcat version 1.0\nfile '${frameName(0)}'\noption framerate 100\nduration 0.100\n`),
     ).toBe(true);
-    // The whole viewport at its density, at a set quality: without a size,
-    // Playwright would fit frames to 800 px and drop the density.
+    // Full viewport at its density: unsized, Playwright fits 800 px and drops density.
     expect(screencast.start).toHaveBeenCalledWith(
       expect.objectContaining({ size: { width: 1100, height: 640 }, quality: QUALITY }),
     );
@@ -383,8 +380,7 @@ describe('recordFrames', () => {
       (m) => Number(m[1]),
     );
     for (const d of durations) expect(d).toBeLessThan(2);
-    // Placed by arrival, the last frame has been up for moments, not for the
-    // closing hold a stamp thousands of seconds back would give it.
+    // Placed by arrival, so no closing hold from a stale stamp.
     expect(durations.at(-1)).toBeLessThan(0.5);
   });
 

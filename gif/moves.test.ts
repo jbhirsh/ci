@@ -6,8 +6,8 @@ import type { TouchStep } from './moves.ts';
 // jsdom's, which touchStep's tests run in (the repo's lint knows Node's globals).
 const { document } = globalThis;
 
-// The moves go by the clock, so the tests run them on a fake one: a loaded
-// machine would otherwise stretch their steps, and what they send with them.
+// The moves go by the clock, so tests fake it: a loaded machine would stretch
+// their steps.
 beforeEach(() => {
   vi.useFakeTimers();
 });
@@ -184,8 +184,7 @@ describe('swipe', () => {
     expect(during.length).toBeGreaterThan(5);
     expect(during.at(-1)).toMatchObject({ x: 70 });
     expect(during.at(-1)?.at ?? 0).toBeGreaterThanOrEqual(during[0].at + 160);
-    // An even pace, still moving at the last step (a flick), where an eased
-    // move would be crawling: every step but the last covers about as much.
+    // An even pace, still moving at the end (a flick), unlike an eased move.
     const steps = during.slice(1).map((s, i) => (during[i].x ?? 0) - (s.x ?? 0));
     const full = steps.slice(0, -1);
     expect(Math.max(...full) - Math.min(...full)).toBeLessThan(2);

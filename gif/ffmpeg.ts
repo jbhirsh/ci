@@ -1,9 +1,6 @@
-// Turning a web recording (record.ts's frames, timeline and crop) into a
-// GIF with the system's ffmpeg, at the speed the page moved: each frame
-// shown for as long as it was on screen, from the concat list recordFrames
-// wrote. One palette for the whole clip, and only the changed rectangle
-// rewritten per frame, keeps a few seconds of UI to a few hundred KB.
-// video.ts builds the same palette into its filters for recorded videos.
+// Turns a web recording (record.ts) into a GIF with system ffmpeg at the page's
+// real speed. One palette, rewriting only changed rectangles, keeps clips to a
+// few hundred KB. video.ts uses the same palette.
 
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -15,10 +12,7 @@ export const PALETTE =
 
 const crop = (dir: string) => readFileSync(path.join(dir, 'crop.txt'), 'utf8');
 
-/**
- * The ffmpeg arguments that play each concat list in `inputs` through
- * `filter` into a looping GIF, each frame keeping its own duration (vfr).
- */
+/** ffmpeg arguments playing each concat list through `filter` into a looping GIF, keeping frame durations (vfr). */
 export function ffmpegArgs(inputs: readonly string[], filter: string, out: string) {
   const args = ['-y', '-loglevel', 'error'];
   for (const list of inputs) args.push('-f', 'concat', '-safe', '0', '-i', list);
@@ -31,11 +25,7 @@ function ffmpeg(inputs: readonly string[], filter: string, out: string) {
   execFileSync('ffmpeg', ffmpegArgs(inputs, filter, out), { stdio: 'inherit' });
 }
 
-/**
- * Joins the frames recordFrames left in `dir` into a looping GIF at `out`,
- * scaled to `width`: frames recorded at a higher density than the GIF are
- * what keeps it sharp.
- */
+/** Joins recordFrames' frames into a looping GIF; recording denser than `width` keeps it sharp. */
 export function framesToGif(dir: string, out: string, { width = 600 }: { width?: number } = {}) {
   ffmpeg([path.join(dir, 'frames.ffconcat')], `[0:v]${crop(dir)},scale=${width}:-1:flags=lanczos,${PALETTE}`, out);
 }
@@ -44,11 +34,8 @@ export function framesToGif(dir: string, out: string, { width = 600 }: { width?:
 const LABEL_BAND = 34;
 
 /**
- * The filter that puts two recordings side by side, `width` wide, each under
- * its label, starting together; `crops` are their crop.txt. A change can make
- * the clip taller or shorter: the shorter is padded to the taller, as hstack
- * needs, and the shorter in time holds its last frame until the longer ends
- * (hstack's own way: it ends with the longest input).
+ * Filter placing two labelled recordings side by side, starting together. The shorter one is padded (hstack needs
+ * it) and holds its last frame until the longer ends.
  */
 export function sideBySideFilter(
   crops: readonly [string, string],
@@ -67,11 +54,8 @@ export function sideBySideFilter(
 }
 
 /**
- * Joins two recordings of the same clip, before and after, into one GIF
- * `width` wide (sideBySideFilter). Two runs of a scenario never keep perfect
- * time, so the halves can drift by a beat. Suits a change to behaviour, seen
- * in one glance; a change to layout reads better as two GIFs, each at full
- * size.
+ * Joins before and after into one GIF. Runs never keep perfect time, so halves may drift. Suits behaviour changes;
+ * layout reads better as two GIFs.
  */
 export function sideBySide(
   beforeDir: string,
@@ -86,11 +70,7 @@ export function sideBySide(
   );
 }
 
-/**
- * Fails early, before anything is built or recorded, if ffmpeg is missing,
- * or the drawtext filter that side-by-side labels need (ffmpeg built without
- * libfreetype).
- */
+/** Fails before building if ffmpeg or drawtext (needs libfreetype) is missing. */
 export function checkFfmpeg(needsDrawtext: boolean) {
   let filters;
   try {

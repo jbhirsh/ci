@@ -1,7 +1,5 @@
-// The security split of the PR GIFs workflows (ci#49), read from their YAML:
-// the jobs that hold the PR's code never get BOT_PR_TOKEN, the jobs that
-// hold it check out nothing, the workflow_run side checks out only the
-// default branch, and the run by hand still works on its own inputs.
+// PR GIFs' security split (ci#49), from YAML: PR code never gets BOT_PR_TOKEN
+// and token jobs check out nothing. workflow_run checks out only main.
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -50,8 +48,7 @@ describe('pr-gif.yml', () => {
   });
 
   it('keeps the run by hand off pull_request-only outputs', () => {
-    // changed runs on both events, its checkout only on pull_request; record
-    // waits on its record output, which a dispatch sets too.
+    // changed runs on both events (checkout on pull_request); record waits on its output.
     expect(record.jobs.changed.if).toBeUndefined();
     expect(checkouts(record.jobs.changed)[0].if).toBe("github.event_name == 'pull_request'");
     expect(record.jobs.record.if).toBe("needs.changed.outputs.record == 'true'");
@@ -92,8 +89,7 @@ describe('pr-gif-attach.yml', () => {
       'pull-requests': 'read',
       statuses: 'write',
     });
-    // The caller's: sift grants actions write; a web app, whose make never
-    // runs, only read, and a job asking for more fails every run.
+    // The caller's: sift grants actions write; asking more fails web apps' runs.
     expect(attach.jobs.make.permissions).toBeUndefined();
     expect(attach.jobs.attach.permissions).toEqual({ actions: 'read' });
     expect(attach.jobs.report.permissions).toEqual({ statuses: 'write' });

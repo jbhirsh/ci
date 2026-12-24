@@ -1,14 +1,10 @@
-// Local production builds of a web app for a recording: "before" from a ref
-// (origin/main) in a temporary git worktree that borrows the checkout's
-// node_modules, "after" from the checkout itself, uncommitted changes
-// included. Each is built with the app's own Vite and served by
-// `vite preview` on a free port: a production build, never the dev server,
-// which renders everything twice and runs unbundled code.
+// Local production builds for a recording: "before" from a ref in a temporary
+// worktree, "after" from the checkout. The checkout's uncommitted changes
+// count. Served by `vite preview`, never the dev server, which renders twice
+// and runs unbundled code.
 //
-// A repo that builds its page itself (the `gif.page` setting) has its builder
-// run instead, `node <page> <outDir>` with no shell, in each side's root, and
-// isn't served here at all: cli.ts routes the page's origin to outDir
-// (route.ts).
+// A `gif.page` repo runs its own builder instead, `node <page> <outDir>` with
+// no shell; cli.ts routes to outDir (route.ts).
 
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, statSync, symlinkSync } from 'node:fs';
@@ -30,19 +26,14 @@ export function git(cwd: string, ...args: string[]) {
   }).trim();
 }
 
-/**
- * The branch to fetch for a remote-tracking ref (origin/main → origin, main),
- * or null for a ref that isn't one (a SHA, a local branch).
- */
+/** The remote and branch to fetch for a remote-tracking ref, or null for a SHA or local branch. */
 export function remoteBranch(ref: string): { remote: string; branch: string } | null {
   const match = /^(origin|upstream)\/(.+)$/.exec(ref);
   return match ? { remote: match[1], branch: match[2] } : null;
 }
 
 /**
- * Checks `ref` out in a new worktree at `tree`, fetching it first if it's a
- * remote's (a fetch that fails falls back to the copy here, with a warning),
- * and links the checkout's node_modules into it.
+ * Checks `ref` out in a new worktree, fetching a remote's first (falling back with a warning), and links node_modules.
  */
 export function addBaseTree(root: string, ref: string, tree: string) {
   const remote = remoteBranch(ref);
@@ -78,12 +69,8 @@ export function buildArgs(vite: string, outDir: string, mode: string | undefined
 const viteBin = (root: string) => path.join(root, 'node_modules', 'vite', 'bin', 'vite.js');
 
 /**
- * Builds the app at `cwd` into `outDir`: with `root`'s Vite, or, given
- * `page` (the `gif.page` setting, from the repo's root), by running that
- * module of `cwd`'s with Node, handing it `outDir`. A base without the
- * module (a builder main doesn't have yet) is a build that fails, saying so,
- * as is a builder still running after `timeoutMs`: a limit on a hang, never
- * the way it succeeds.
+ * Builds `cwd` into `outDir` with `root`'s Vite, or `page`'s module (`gif.page`). A missing or overrunning builder
+ * fails the build; `timeoutMs` is only a hang limit.
  */
 export function build({
   root,
@@ -143,24 +130,17 @@ export function freePort(host = '127.0.0.1'): Promise<number> {
 }
 
 /**
- * Whether what `vite preview` has printed so far names an address on `port`:
- * its Local or Network line, once its colour codes are stripped (in CI they
- * split the port from the host). Matched on the port, not the host, since
- * Vite may name the host otherwise than it was given (0.0.0.0 as localhost,
- * localhost as 127.0.0.1 under another DNS order).
+ * Whether `vite preview` output names an address on `port`, colour codes stripped (in CI they split port from
+ * host). Matches the port, as Vite may rename the host.
  */
 export function namesPort(printed: string, port: number) {
   return new RegExp(`\\bhttps?://[^\\s/]+:${port}/`).test(stripVTControlCharacters(printed));
 }
 
 /**
- * Serves `outDir` with `vite preview` on a free port of `host` (the process
- * goes in `servers`, for stopServers), and resolves with its origin once Vite
- * prints the line naming its address, which it does only once it is
- * listening, and the page there answers. Rejects at once if the process
- * exits or fails first, and after `timeoutMs` if Vite never says so: a limit
- * on a hang, never the way it succeeds. Its output goes on being read after
- * that line, so a full pipe never stalls the server.
+ * Serves `outDir` with `vite preview` on a free port (added to `servers`). Resolves once Vite prints its address
+ * and the page answers. Rejects on exit or `timeoutMs`, a hang limit. Keeps reading output, so the pipe never
+ * fills.
  */
 export async function serve({
   root,

@@ -401,10 +401,7 @@ describe('publishing to attachments', () => {
     );
   });
 
-  /**
-   * A fake gh over one PR's description, which `--attach` rewrites as gh's
-   * manual says: each local reference to an attached file becomes its URL.
-   */
+  /** A fake gh for one PR: `--attach` rewrites local references to URLs, as gh does. */
   function fakeGh(body: string, opts: { keepLocal?: boolean; head?: string } = {}) {
     const calls: string[][] = [];
     const gh: Gh = (args) => {

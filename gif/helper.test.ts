@@ -6,10 +6,8 @@ import { main as record } from './cli.ts';
 import { HELPER_EXIT } from './scenario.ts';
 import { main as step, readManifest } from './workflow.ts';
 
-// A module in the scenarios folder with no default export is a helper the
-// scenarios share (selftest.ts passes it over too): the recorder says so and
-// exits with HELPER_EXIT, and the record step counts it as neither recorded
-// nor failed, so a PR that only changes a helper doesn't fail PR GIFs.
+// A scenarios-folder module with no default export is a shared helper:
+// HELPER_EXIT, so a helper-only PR doesn't fail PR GIFs.
 
 /** An app with the given files, as APP_ROOT. */
 function app(files: Record<string, string>) {

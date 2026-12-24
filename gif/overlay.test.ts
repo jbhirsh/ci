@@ -7,10 +7,8 @@ import type { KeyPress } from './timeline.ts';
 // jsdom's globals, which this file runs in (the repo's lint knows Node's).
 const { window, document, sessionStorage, HTMLElement, MouseEvent, KeyboardEvent, WheelEvent, Event } = globalThis;
 
-// overlay.ts's script as it runs in the page: once, in this file's jsdom
-// window. jsdom has no layout, so boxes are stubbed where the label is placed.
-// The window gets the key-naming binding record.ts's showPointer exposes,
-// answering as Playwright's does (a promise) with the real keyLabel.
+// overlay.ts's script, run once in jsdom. Boxes are stubbed, as there's no
+// layout; the key binding answers with a promise, like Playwright.
 
 type Win = typeof globalThis & {
   __prGifMoves: { x: number; y: number; t: number }[];

@@ -1,22 +1,10 @@
-// The pointer moves a scenario records, at a person's pace. A scenario gets
-// them in its `gif` argument (cli.ts), so it needs nothing from this repo
-// to type-check: glide, click, drag, scroll and swipe, each taking the page
-// first. swipe is a finger's: for what listens to touch rather than the
-// mouse (a carousel, a sheet pulled down), which drag's mouse never reaches.
-// It dispatches touches in the page (touchStep), so it needs no touch
-// emulation from the browser, but they're the page's own events, not the
-// browser's: what listens for them moves, while what the browser itself
-// does with a finger (scrolling, the click after a tap) doesn't happen.
+// Pointer moves at a person's pace, passed to scenarios as `gif` (cli.ts).
+// swipe dispatches page touches for carousels and sheets drag can't reach;
+// browser behaviour (scroll, click after tap) doesn't happen.
 //
-// They go by the clock: page.mouse.move(x, y, { steps }) sends every step in
-// a few milliseconds, and while frames are being taken each one slows, so a
-// count of steps would catch the arrow in one or two places either way; a
-// bare down()/up() presses for no time, too short for the drawn ring to be
-// in a frame; locator.click() sends no pointer moves at all; one
-// page.mouse.wheel leaps the whole way between two frames, and
-// window.scrollTo shows no wheel. Pause between actions (page.waitForTimeout)
-// for a viewer to follow, keep the pointer inside the recorded area while it
-// rests, and end on a pause, which the GIF holds before it loops.
+// They go by the clock: Playwright's built-in moves and clicks are too fast for
+// frames. Pause between actions, keep the pointer inside the recorded area, end
+// on a pause.
 
 export type Point = {
   x: number;
@@ -77,10 +65,8 @@ async function pointOf(target: Target): Promise<Point> {
 }
 
 /**
- * Moves the pointer to the middle of `target` (or to a point) over `ms`,
- * easing in and out from where it last was, so the drawn arrow glides there
- * rather than jumping. The first move of a page, or one of 0 ms, puts it
- * straight there. Resolves with where it went.
+ * Eases the pointer to `target` over `ms` from where it was. A page's first move, or 0 ms, jumps. Resolves with
+ * where it went.
  */
 export async function glide(page: { mouse: Pick<Mouse, 'move'> }, target: Target, ms = 500): Promise<Point> {
   const to = await pointOf(target);
@@ -90,11 +76,7 @@ export async function glide(page: { mouse: Pick<Mouse, 'move'> }, target: Target
   return to;
 }
 
-/**
- * A click as a person makes it: glides to `target` over `ms`, pauses, and
- * holds the button for `holdMs`, long enough for the drawn ring to be in a
- * frame.
- */
+/** Glides to `target`, pauses, and holds `holdMs`, long enough for the ring to be in a frame. */
 export async function click(
   page: { mouse: Pick<Mouse, 'move' | 'down' | 'up'> },
   target: Target,
@@ -120,11 +102,7 @@ export async function drag(page: { mouse: Pick<Mouse, 'move' | 'down' | 'up'> },
   await page.mouse.up();
 }
 
-/**
- * Turns the wheel `dy` pixels (down when positive) over `ms`, a little at a
- * time, so the page glides rather than leaping in one event, and the drawn
- * ↓/↑ stays up all the while. Glide the pointer over what scrolls first.
- */
+/** Scrolls `dy` pixels over `ms` bit by bit, keeping the arrow drawn. Glide over what scrolls first. */
 export async function scroll(page: { mouse: Pick<Mouse, 'wheel'> }, dy: number, ms = 700) {
   let done = 0;
   await overTime(ms, async (e) => {
@@ -149,14 +127,8 @@ export type TouchPage = {
 };
 
 /**
- * One step of a finger's touch, dispatched in the page (it runs there, so it
- * uses nothing from this module): a touch pointer event, then a touch event,
- * as a phone's browser sends them, both to the element the touch started on,
- * as touches stay with it. The touch event is a plain event carrying its
- * touches, since a desktop browser (WebKit on Linux among them) has no Touch
- * constructor; what a page reads of one (`touches`, `changedTouches`, each
- * point's `clientX`/`clientY` and `target`, `preventDefault` on a cancelable
- * move) it has. The pointer event draws the ring and trail (overlay.ts).
+ * One touch step, run in the page, so uses nothing here. Sends a touch pointer event, then a plain touch event
+ * (desktop browsers lack the Touch constructor).
  */
 export function touchStep({ type, at }: TouchStep) {
   // The page's own, named off globalThis, as this module is also Node's.
@@ -210,12 +182,8 @@ export function touchStep({ type, at }: TouchStep) {
 }
 
 /**
- * A finger's swipe from `from` to `to` over `ms`: the pointer glides to
- * `from`, a touch goes down there, moves at an even pace by the clock (a
- * finger still moving when it lifts, as a flick does, where an eased one
- * would stop first), and lifts at `to`. Each step is a touch pointer event
- * and a touch event in the page (touchStep), so what listens to either
- * moves, and the drawn ring and trail show the swipe as they show a drag.
+ * A finger's swipe over `ms`: glide, touch down, move at an even pace, lift at `to`. Even pace, as a flick still
+ * moves when it lifts.
  */
 export async function swipe(page: TouchPage, from: Target, to: Target, ms = 300) {
   const start = await glide(page, from);

@@ -1,6 +1,5 @@
-// cli.ts's command line, run in this process (lib/test-script.ts) as `node cli.ts …args`
-// would: it hands main the arguments after the script and exits 1 with the
-// reason when main fails. cli.entry.test.ts keeps the child-process check.
+// cli.ts's command line run in process (lib/test-script.ts): passes args to
+// main and exits 1 on failure. cli.entry.test.ts checks the child process.
 
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';

@@ -53,17 +53,14 @@ inputs:
 runs:
   using: composite
   steps:
-    # No npm cache: the PR's code runs here, in a run whose cache scope is
-    # main's, and setup-node would save what it left in ~/.npm for main's
-    # runs to restore.
+    # No npm cache: PR code runs here with main's cache scope, and setup-node
+    # would save it for main.
     - uses: actions/setup-node@v7
       with:
         node-version: 24
 
-    # Joins the frames (web) or cuts the videos (ci-videos); the runner's
-    # image has no ffmpeg. Ubuntu's is built with freetype, for the
-    # side-by-side labels. Before any of the PR's code runs, so its cache
-    # entry (main's scope) is saved from a job that hasn't run it yet.
+    # Joins frames or cuts videos; Ubuntu's ffmpeg has freetype for labels.
+    # Installed before PR code runs, so its main-scope cache is saved clean.
     - name: Install ffmpeg
       uses: jbhirsh/ci/apt-install@main
       with:
@@ -105,9 +102,8 @@ runs:
         APP_ROOT: ${{ github.workspace }}
       run: node "$GITHUB_ACTION_PATH/../workflow.ts" record
 
-    # What did record, and pr-gif.json saying so, even when a scenario
-    # failed: a run by hand's attach job then doesn't run; an automatic
-    # one's attaches what recorded.
+    # What recorded, plus pr-gif.json, even after failures: by-hand attach then
+    # skips, automatic attaches what recorded.
     - uses: actions/upload-artifact@v7
       if: ${{ !cancelled() }}
       with:

@@ -1,5 +1,5 @@
-// The edges of timeline.ts that timeline.test.ts leaves open: its default frame,
-// the exact limits of its comparisons, and JPEG segments of every kind.
+// timeline.ts edges timeline.test.ts leaves: default frame, comparison limits,
+// JPEG segments.
 
 import { describe, expect, it } from 'vitest';
 import { concatList, cropFilter, jpegSize, restsOutside, thinner, timeline } from './timeline.ts';

@@ -1,6 +1,5 @@
-// cli.ts's command line, the path the apps' `npm run gif` runs: run as Node
-// runs it, it calls main (Node stripping its types) and hands a failure back
-// as a message and exit code 1; imported, it runs nothing.
+// cli.ts's command line, as `npm run gif` runs it: calls main, turns failure
+// into message and exit 1; imported, runs nothing.
 
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
