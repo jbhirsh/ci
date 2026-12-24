@@ -514,7 +514,7 @@ describe('padded', () => {
     });
     // the button ends 18px above the bottom: even with the words' 18px at the top
     expect(padded(screen([card(100), title, button(42, 'rgb(10, 132, 255)')]))).toEqual([]);
-    // the same button drawn with no fill is judged by its words: they sit 28px up, the button's own shape no longer counts
+    // the same button with no fill is judged by its words: 28px up, the button's shape no longer counts
     expect(padded(screen([card(100), title, button(42, 'rgba(0, 0, 0, 0)')])).map((f) => f.title)).toEqual([
       'the card has more room on its bottom side than on its top',
     ]);

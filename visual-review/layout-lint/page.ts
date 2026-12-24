@@ -1,10 +1,5 @@
-// Writes the mock-vs-build review page (ci#250) for the owner to go through and finish with Done.
-// For each state the page shows the whole screen of the mock and the build (what page-client.ts
-// draws), then the differences in groups that open: a group is the items that share a small place
-// on the screen, and holds a picker, one line for each way an item differs, and "Match mock" and
-// "Accept build" for a line, a group, a state and the whole page. The look is The Game Room's:
-// Apple-like, the same colour tokens, light and dark. Pure: it returns the HTML, and the CLI
-// writes it beside the pictures. The owner's rules for it are in the tests.
+// Writes the mock-vs-build review page (ci#250), which the owner reviews and ends with Done. Pure:
+// it returns HTML, and the CLI writes it beside the pictures. The owner's rules are in the tests.
 
 import type { RoundNote } from './gate.ts';
 import type { Row } from './report.ts';
@@ -18,7 +13,10 @@ import type { Namer, Side } from './names.ts';
 
 export type PageState = {
   name: string;
-  /** the picture's file name beside the page, and its size in CSS pixels; `picture` is its real size when it is shorter than the screen (its top was cropped off) */
+  /**
+   * the picture's file name beside the page and CSS-pixel size. `picture` is its real size when shorter than the
+   * screen (top cropped)
+   */
   mock?: {
     file: string;
     width: number;
@@ -66,7 +64,7 @@ export type PageInput = {
   at?: string;
 };
 
-/** One line of a group: a way an item differs (or a whole finding), and the key the owner's choice is kept under. */
+/** One group line: a way an item differs (or a whole finding), and the key storing the owner's choice. */
 export type UnitPart = {
   dir: Dir | 'box';
   label: string;
@@ -107,7 +105,7 @@ export type Unit = {
   depth?: number;
   /** the title of the group this one sits inside, when it sits inside one */
   parent?: string;
-  /** a slip in the layout (a rule broken by one piece), not a difference from the mock: listed apart from the parts */
+  /** a layout slip (one piece breaking a rule), not a mock difference: listed apart from the parts */
   slip?: boolean;
 };
 
@@ -140,8 +138,8 @@ function plain(s: string) {
 }
 
 /**
- * The first names of a group, as words: at most two, then how many others there are ("Quick, 30 min
- * and 4 others"), so a title fits two lines of a phone. Two long names are cut to one.
+ * A group's first names, at most two, plus the count of others ("Quick, 30 min and 4 others"), so
+ * titles fit two phone lines. Two long names cut to one.
  */
 export function listNames(all: readonly string[]): string {
   const uniq = [...new Set(all)];
@@ -154,7 +152,7 @@ function names(g: Row[]) {
   return listNames(g.map((r) => plain(r.name ?? r.title)));
 }
 
-/** A row that has no lines of its own is one line: what it is, and how far off it is. */
+/** A row with no lines of its own is one line: what it is, and how far off. */
 function wholePart(r: Row, title = r.title): UnitPart {
   return {
     dir: 'box',
@@ -167,14 +165,14 @@ function wholePart(r: Row, title = r.title): UnitPart {
   };
 }
 
-/** Which picture a row's boxes and item are from: a missing piece and a slip "In the mock" are the mock's. */
+/** Which picture a row's boxes and item are from: missing pieces and "In the mock" slips are the mock's. */
 function sideOf(r: Row): Side {
   return r.kind === 'missing' || r.title.startsWith('In the mock: ') ? 'mock' : 'build';
 }
 
 /**
- * A slip names its piece the way a person does: the lint's quoted label ("Filters✕", "▲") is the
- * piece's name ("Filters", "sort arrow in Name"), and "an icon" is "the icon in Sort A→Z".
+ * A slip names its piece as people do: quoted label "Filters✕" is "Filters", "▲" is "sort arrow in
+ * Name", "an icon" is "the icon in Sort A→Z".
  */
 function sentence(title: string, piece: string | undefined): string {
   // drawn marks (a close mark, a chevron) are no part of a name in a sentence
@@ -197,7 +195,7 @@ function groupTitle(g: Row[], root?: Box): string {
   return where ? `${where}: ${names(g)}` : names(g);
 }
 
-/** A card of one piece is named as the namer titles it (a chip with its row's heading); a card of several by its place. */
+/** A one-piece card takes the namer's title (a chip with its row's heading); a several-piece card, its place. */
 function cardTitle(g: Row[], place: string | undefined, namer: Namer | undefined): string | undefined {
   const r = g[0];
   // components the page marks are named by their path, a piece or one of several alike
@@ -206,9 +204,8 @@ function cardTitle(g: Row[], place: string | undefined, namer: Namer | undefined
 }
 
 /**
- * Rows of one kind that sit in one place (the control that holds them, else the heading above them,
- * else the part of the screen) are one group: the place names the card, the pieces are its picker.
- * A row with no piece of the screen behind it stays in the group it was in.
+ * Same-kind rows in one place (holding control, else heading above, else screen part) form one
+ * group. The place names the card; pieces fill its picker. Rows with no screen piece stay put.
  */
 function byPlace(groups: Row[][], namer: Namer): { rows: Row[]; place?: string }[] {
   const out: { rows: Row[]; place?: string }[] = [];
@@ -235,8 +232,7 @@ function byPlace(groups: Row[][], namer: Namer): { rows: Row[]; place?: string }
 }
 
 /**
- * The rows to fix, as groups that open: rows of one kind that share a place sit in one group, in
- * the order the first of them appears.
+ * The rows to fix, as opening groups: same-kind rows sharing a place, in first-appearance order.
  */
 export function unitsOf(
   stateName: string,
@@ -321,10 +317,9 @@ function firstNames(items: readonly UnitItem[]) {
 }
 
 /**
- * Pieces of one group that share a name are told apart by where they stand: the piece before them
- * in reading order says it ("Strategy (below Classic)", "Any length (right of Players)"); the first
- * of them is the one at the "top" or "left" of the group. When that still leaves two alike, the
- * rank words ("1 of 3") are used.
+ * Same-named pieces in a group are told apart by position: the preceding piece ("Strategy (below
+ * Classic)", "Any length (right of Players)"). The first is "top" or "left". If two still match,
+ * use ranks ("1 of 3").
  */
 const KIND_WORD: Record<string, string> = {
   control: 'button',
@@ -352,7 +347,7 @@ function distinctItems(items: UnitItem[]): UnitItem[] {
     const before = all
       .filter((o) => o.name !== it.name && at(o) && at(it) && pos(o) < pos(it))
       .sort((a, b) => pos(b) - pos(a))[0];
-    // pieces that say the same words but are not the same kind of thing (a button and its text) are told apart by that
+    // pieces with the same words but different kinds (button and text) are told apart by kind
     const kinds = new Set(same.map((o) => o.kind));
     if (kinds.size === same.length && same.every((o) => o.kind))
       return { it, word: KIND_WORD[it.kind as string] ?? it.kind };
@@ -376,8 +371,8 @@ function distinctItems(items: UnitItem[]): UnitItem[] {
 }
 
 /**
- * Titles a person can tell apart: a bare place ("Top of the screen") says what is in it, and two
- * groups that still share a title say their kind and their first pieces.
+ * Distinct titles: a bare place ("Top of the screen") adds its contents; still-shared titles add
+ * kind and first pieces.
  */
 function distinctTitles(units: Unit[]): Unit[] {
   const placeOnly = /^(Top|Middle|Bottom) of the screen$|^The screen$/;
@@ -411,9 +406,9 @@ const ownChecks = (own: readonly Check[], fails: readonly Fail[]) => {
 };
 
 /**
- * Orders groups so each follows the group it sits inside, and says how deep each is: a group sits
- * inside another when one of its items is held, in the page, by an item of the other (a button's
- * icon inside the button). The nearest such group is its parent; a loop is cut where it closes.
+ * Orders groups after their container, with depths. A group nests when an item of it is held by
+ * another group's item (an icon in a button). The nearest is parent; loops are cut where they
+ * close.
  */
 export function nested(units: Unit[], containerOf: (item: string) => string | undefined): Unit[] {
   const ownerOf = new Map<string, number>();
@@ -457,21 +452,16 @@ export function nested(units: Unit[], containerOf: (item: string) => string | un
   }));
 }
 
-/** One failure under a check: the line it is, the piece it is about, and the group the piece sits in. */
+/** One failure under a check: its line, piece and the piece's group. */
 type Fail = { part: UnitPart; piece: string; where?: string };
 function failsOf(items: readonly UnitItem[], where?: string): Fail[] {
   return items.flatMap((i) => i.parts.map((part) => ({ part, piece: i.name, where })));
 }
 
 /**
- * What failed, in words, as short lines the page lays out as a list (never one long run of
- * sentences). A kind with one piece is one line: "Missing from the build: Save (Toolbar)". A kind
- * with more is a header ("Missing from the build (6)") and under it each place once, as "@ Toolbar",
- * then a line for each piece, "- Save". Differences ("3 differences") are grouped the same way, and
- * each piece with several of them is "> Players" over a line for each ("- sits 340px lower than in
- * the mock"). A line that is the same in the mock and the build is said once, "(in the mock and the
- * build)". Every name is listed, never "and N more": the page folds a list of more than eight (see
- * `LIST_FOLD`).
+ * What failed, as short lines the page lays out as a list. One-piece kinds are one line: "Missing
+ * from the build: Save (Toolbar)". Bigger kinds get a counted header, then "@ Toolbar" places and "-
+ * Save" pieces. Every name is listed, never "and N more".
  */
 export const LIST_FOLD = 8;
 const MOVES: Record<string, string> = {
@@ -569,10 +559,9 @@ const MOCK_STEP: Record<string, number> = {
 };
 
 /**
- * Each check with its failures: how many of its checks passed (the count the headline sums), and
- * each of its rules, in order, with the pieces that failed it. A check's last rule is the one that
- * passes or fails (the earlier ones say how it finds the pieces); "Matches the mock" files a
- * difference under the rule for what differs (place, size, text, look).
+ * Each check: its passed count (summed by the headline) and rules in order with failing pieces. A
+ * check's last rule passes or fails; earlier ones find pieces. "Matches the mock" files differences
+ * by kind (place, size, text, look).
  */
 type Passed = Check & {
   pass: number;
@@ -600,7 +589,7 @@ function passing(checks: readonly Check[], fails: readonly Fail[]): Passed[] {
     };
   });
 }
-// declared functions, not constant arrows: a mutant of an arrow is made once at load, where no test can reach it
+// declared functions, not arrows: an arrow's mutant is made once at load, unreachable by tests
 function failingSum(checks: readonly Passed[]): number {
   return checks.reduce((n, c) => n + c.failed.length, 0);
 }
@@ -625,9 +614,8 @@ function centreIn(inner: Box, outer: Box) {
 }
 
 /**
- * Pieces of one component are one card with a picker, however the rows were split by place or by
- * what was wrong: groups of one kind whose pieces are the same size (a row of chips) join, and a
- * slip about a piece joins that piece's own row instead of standing alone.
+ * One component's pieces share one picker card, however rows split. Same-size pieces of one kind
+ * (chip rows) join, and a piece's slip joins its row.
  */
 function alike(groups: Row[][]): Row[][] {
   const out: Row[][] = [];
@@ -646,8 +634,8 @@ function alike(groups: Row[][]): Row[][] {
   const slips = out.filter((g) => g[0].kind === 'slip');
   const kept = out.filter((g) => g[0].kind !== 'slip');
   const lone: Row[][] = [];
-  // a slip is measured on the build, or on the mock when it is the mock that slips: its piece is
-  // the row whose box on the same picture holds it
+  // a slip is measured on the build, or mock for a mock slip. Its piece is the same-picture row box
+  // holding it
   const joins = (extra: Row, host: Row) => {
     host.parts = [
       ...(host.parts ?? [wholePart(host)]),
@@ -685,9 +673,8 @@ function area(b?: Box) {
 }
 
 /**
- * An icon that is missing from the build or not in the mock, inside a piece that has a card of its
- * own, is one line of that piece's card (its box on the same picture holds it), never a card of its
- * own: the piece shows once for each state.
+ * A missing or extra icon inside a carded piece is a line on that card, never its own. So the piece
+ * shows once a state.
  */
 function foldIcons(groups: Row[][]): Row[][] {
   const rows = groups.flat();
@@ -837,8 +824,8 @@ function extras(s: PageState): string {
   const warns = warn.length
     ? `<div class="exc"><b>Warnings (${warn.length})</b><ul>${warn.map((r) => `<li>${esc(r.title)}: ${esc(r.measured ?? r.detail)}</li>`).join('')}</ul></div>`
     : '';
-  // pictures of different size: each was captured over its own area, so a piece one of them has
-  // and the other lacks may only be outside the other's area, and is not called missing or extra
+  // differently sized pictures cover different areas. A piece only one has may lie outside the
+  // other's, not missing or extra
   const m = s.mock;
   const scope =
     m && areaDiffers(s)
@@ -848,9 +835,8 @@ function extras(s: PageState): string {
 }
 
 /**
- * A failure text (`failedText`) as HTML: a line for each line of the text, a heading for each place
- * ("@"), a piece ("> ") and a bullet for each difference ("- "), and a list of more than `LIST_FOLD`
- * entries folded under its header, never cut. The page's script has the same rule for the groups' own checks.
+ * A `failedText` as HTML: a line per line, headings for "@", "> " pieces and "- " bullets. Lists over
+ * `LIST_FOLD` fold under their header, never cut. The page script matches this for group checks.
  */
 export function failHtml(text: string): string {
   const row = (line: string) => {
@@ -933,9 +919,8 @@ export function labelOf(s: Pick<PageState, 'name' | 'platform'>): string {
 }
 
 /**
- * States named "base--part" (and the "base" they extend) are one screen in different states: the
- * picker shows one button for the screen and a second row for its states ("Toolbar": Closed, Sort
- * open, Keywords open).
+ * States named "base--part" and their "base" are one screen. The picker shows one screen button and
+ * a row of states ("Toolbar": Closed, Sort open, Keywords open).
  */
 export function groupOf(
   s: Pick<PageState, 'name' | 'platform'>,
@@ -951,7 +936,9 @@ export function groupOf(
   };
 }
 
-/** The page's HTML. */
+/**
+ * The page's HTML. The look is The Game Room's: Apple-like, its color tokens, light and dark.
+ */
 export function pageHtml(input: PageInput): string {
   const at = input.at ?? new Date().toISOString();
   const unitsFor = input.states.map((s) => unitsOf(s.name, s.rows, s.checksIn, s.containerOf, s.namer));

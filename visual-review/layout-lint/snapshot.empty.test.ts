@@ -1,4 +1,5 @@
-// snapshot refuses a page that has drawn nothing yet (an app that paints after a fetch), rather than writing its empty shell.
+// snapshot refuses a page that has drawn nothing yet (an app painting after a fetch). It doesn't write an
+// empty shell.
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';

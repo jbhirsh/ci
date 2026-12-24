@@ -442,8 +442,8 @@ describe('main', () => {
           }),
         ),
       ).toEqual([]);
-      // The matrix goes to the step's outputs, and a repo and default branch of the
-      // job's own are used, not main's or none.
+      // The matrix goes to step outputs, and the job's own repo and default branch are used, not
+      // main's or none.
       const outputs = path.join(root, 'outputs');
       process.env.GITHUB_OUTPUT = outputs;
       writeFileSync(file, JSON.stringify(wr({ event: 'workflow_dispatch', head_branch: 'trunk' })));

@@ -1,6 +1,5 @@
-// Every rule has a real page that it flags and a real page it leaves alone (ci#317, step 10). A rule
-// added to `CHECK_OF` with no proof listed here fails this test, naming the rule: write its bad and
-// good page in the file it names (or `rules.proofs.real.test.ts`) and list it below.
+// Every rule has a real page it flags and one it leaves alone (ci#317, step 10). A `CHECK_OF` rule
+// with no proof listed here fails, naming it. Write its pages and list it below.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CHECK_OF } from './rules.ts';

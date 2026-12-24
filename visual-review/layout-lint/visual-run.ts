@@ -1,13 +1,5 @@
-// The layout lint on the screens an app's visual run already reaches (ci#317). layout-check.ts,
-// which jbhirsh/ci's sync puts into each web app's test folder beside axe-check.ts, calls this
-// after each visual test's screenshot, from a ci checkout the app's job names in LAYOUT_LINT.
-//
-// The test's page is frozen as one html file (snapshot.ts's FREEZE: every stylesheet inlined, no
-// scripts), with its same-origin pictures put in as data, because the test's stand-ins for them
-// (page.route) belong to its own page and the lint captures in a fresh browser of its own. That
-// file is then linted as `run` lints a state: at the test's own size and theme, then again under
-// every harder condition (STRESS: 200% text, wider spacing, text twice as long, a long typed name,
-// a 320px screen). A finding that is not a marked exception (`data-lint-ok`) fails the test.
+// The layout lint on screens an app's visual run reaches (ci#317). layout-check.ts calls this after
+// each screenshot, from the ci checkout in LAYOUT_LINT.
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -24,10 +16,9 @@ export type VisualPage = LivePage;
 export type Foreign = { n: number; src: string };
 
 /**
- * The page frozen, with every same-origin picture (an img's src, a url() in a style attribute)
- * fetched in the test's own page, where its stand-ins answer, and written in as a data address;
- * and the address of each picture from another origin, which can't be fetched across origins:
- * its bytes are the response the test's page already had (layout-check.ts keeps them).
+ * The frozen page, with same-origin pictures (img src, style url()) fetched in the test page and
+ * inlined as data. Also lists cross-origin picture addresses, unfetchable, whose responses
+ * layout-check.ts keeps.
  */
 export const FROZEN = `(async () => {
   // where the page and each box in it are scrolled to goes into the copy, which opens at the top (RESCROLLED)
@@ -75,7 +66,10 @@ export const RESCROLLED = `document.querySelectorAll('[data-lint-scroll]').forEa
   e.scrollTo({ left, top, behavior: 'instant' });
 })`;
 
-/** Puts the pictures into the frozen page, each in place of its img's source. */
+/**
+ * Puts the pictures into the frozen page, each in place of its img's source. The lint's fresh
+ * browser lacks the test's page.route stand-ins.
+ */
 const withPictures = (html: string, pictures: Record<number, string>) =>
   `((html, pictures) => {
   const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -87,8 +81,8 @@ const withPictures = (html: string, pictures: Record<number, string>) =>
 export type Received = (url: string) => Promise<{ body: Buffer; type: string } | undefined>;
 
 /**
- * The page as one file that draws without the network: its own pictures fetched again in the page,
- * the others from the responses the page already received.
+ * The page as one file that draws offline: own pictures fetched again in-page, others from
+ * already-received responses.
  */
 export async function frozenPage(page: VisualPage, received: Received): Promise<string> {
   const { html, foreign } = await page.evaluate<{ html: string; foreign: Foreign[] }>(FROZEN);
@@ -113,10 +107,9 @@ const PHONE_MAX = 500;
 const DESKTOP_RULES: ReadonlySet<string> = new Set(['early-wrap']);
 
 /**
- * Lints the screen a visual test ended on, writing the frozen page, the pictures and the result to
- * `out`. The screen as it stands is read from the frozen copy; the harder conditions are measured
- * on the test's own page, where its scripts answer them (live.ts). Gives the findings as the lint
- * prints them when any is not a marked exception, else null.
+ * Lints a visual test's final screen, writing page, pictures and result to `out`. The frozen copy
+ * gives the standing screen; live.ts measures harder conditions on the live page. Returns printed
+ * findings if unmarked, else null.
  */
 export async function lintVisualState(
   page: VisualPage,
@@ -146,8 +139,8 @@ export async function lintVisualState(
     stress,
     ...(dark ? {} : { scheme: 'light' as const }),
   });
-  // naming the screen's components is for the review page's sake (a mock's parts, named on it), so a
-  // built screen with no review page is not held to it
+  // naming components only matters for a review page's mock parts, so unreviewed built screens
+  // aren't held to it
   const findings = result.findings.filter((f) => (wide ? DESKTOP_RULES.has(f.rule) : f.rule !== 'components'));
   return failed(findings) ? printed(findings, result.checked) : null;
 }

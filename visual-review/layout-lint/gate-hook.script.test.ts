@@ -1,5 +1,4 @@
-// The hook as a command: stdin in, the verdict's message on stderr, its code as the exit status, and
-// its line in the log.
+// The hook as a command: stdin in; the verdict goes to stderr, the exit status and the log.
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';

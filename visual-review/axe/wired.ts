@@ -1,8 +1,5 @@
-// The axe scan's wiring in an app's checkout (ci#317), checked by visual review's self-test. The scan is one shared file, `axe-check.ts`, copied into the app's test folder, and a visual spec
-// opts every test in it in with `axeAfterEach(test)`. That one call per file would be an opt-in a new
-// spec could forget, so this fails when the app holds the file and a visual spec (a spec that takes
-// screenshots, directly or through a helper it imports) doesn't call it. An app that doesn't hold
-// the file yet is told so and passes: the app's own PR adds it and wires it.
+// The axe scan's wiring in an app's checkout (ci#317), checked by visual review's self-test. A spec opts in with
+// `axeAfterEach(test)`, which a new spec could forget, so that fails here.
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
@@ -41,9 +38,8 @@ export function shooters(text: string): string[] {
 }
 
 /**
- * Whether a spec takes screenshots: itself, or by calling a helper a relative import defines that does
- * (one hop, which is how the apps' visual specs are written). A spec that only calls a helper that
- * waits, or a helper that calls the shooter, is no visual spec.
+ * Whether a spec takes screenshots: itself, or via a helper from a relative import (one hop, as apps
+ * write them). Waiting helpers or deeper calls don't count.
  */
 function shoots(file: string): boolean {
   const text = code(readFileSync(file, 'utf8'));
@@ -66,6 +62,8 @@ export function visualSpecs(root: string): string[] {
 type Helper = { label: string; file: string; call: string; does: string };
 
 /**
+ * An app without the file passes, told so: its own PR wires it.
+ *
  * @returns what to print; throws when a visual spec doesn't call the helper
  */
 function checkWired(root: string, h: Helper): string[] {
@@ -75,8 +73,8 @@ function checkWired(root: string, h: Helper): string[] {
   if (!held.length) {
     return [`${h.label}: ${specs.length} visual spec(s) and no ${h.file} yet; the app's own PR adds and wires it.`];
   }
-  // a copy that imports the keyboard walk from beside it fails every spec without it; one from before the
-  // walk (an app the sync has not reached yet) does not import it, and the sync adds both
+  // a copy importing the keyboard walk fails specs without it. Older, unsynced copies don't import it,
+  // and the sync adds both
   const lone = held.filter(
     (f) =>
       code(readFileSync(f, 'utf8')).includes('./keys-check') &&

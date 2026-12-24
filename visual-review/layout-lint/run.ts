@@ -1,21 +1,10 @@
-// `run`: the three passes over every state of a manifest (ci#250). Each state names its build page
-// and, when it has one, its approved mock; `run` lints the mock, lints the build and diffs the pair
-// (missing and extra items count as drift), writes each state's result and pictures and stamps
-// them in `gate.json`, so the page generator can tell a result that is still current.
+// `run`: three passes over every manifest state (ci#250): lint mock, lint build, diff the pair. Missing and extra
+// items count as drift.
 //
 //   node <ci clone>/visual-review/layout-lint/cli.ts run states.json [--only <state>] [--views phone|desktop] [--watch]
 //
-// states.json:
-//   { "out": "results", "states": [ { "name": "normal", "url": "http://localhost:4173/x",
-//       "mock": "mocks/x.html", "steps": [...], "width": 402, "height": 874 } ] }
-// A mock of one component (the keywords panel, a sheet) names it: `"scope": "<css selector>"`
-// is the component in the build and `"mockScope"` its selector in the mock when that differs; the
-// pictures and the measures of both are cut to that component, so the pair is compared part for
-// part. A mock much smaller than its build, with no scope, fails with "set a scope".
-// A state with no mock says why in `"notChecked": "<reason>"` (after the threads' files and
-// branches were searched); the page shows that it was not checked.
-// `--only` runs one state again; `--watch` runs a state again as soon as a local file it names (its
-// mock or build page) changes, by file events, never a timer.
+// states.json: { "out": "results", "states": [ { "name": "normal", "url": "http://localhost:4173/x", "mock":
+// "mocks/x.html", "steps": [...], "width": 402, "height": 874 } ] }
 
 import { readFileSync, watch } from 'node:fs';
 import path from 'node:path';
@@ -26,6 +15,10 @@ import { failed, printed } from './report.ts';
 import { lintState } from './state.ts';
 import type { StateInput } from './state.ts';
 
+/**
+ * A one-component mock names `"scope"` (and `"mockScope"` if different), cutting pictures and
+ * measures to it. A much smaller unscoped mock fails with "set a scope".
+ */
 export type ManifestState = Omit<StateInput, 'out' | 'drift'> & { notChecked?: string };
 export type Manifest = {
   out: string;
@@ -61,6 +54,8 @@ export function readManifest(file: string): Manifest {
       throw new Error(
         `${file}: "${s.name}" has a mock and no "main": the mock is held to main outside the feature, so set "main" to the running main app's address`,
       );
+    // A mockless state says why in `"notChecked"`, after searching threads' files and branches; the
+    // page shows it.
     if (!s.mock && !text(s.notChecked))
       throw new Error(`${file}: "${s.name}" has no "mock" and no "notChecked" reason`);
   }
@@ -81,9 +76,8 @@ export function localFile(address: string | undefined): string | undefined {
 const PHONE_VIEW_MAX = 768;
 
 /**
- * The names of the states in one view: `phone` is the screens up to 768px wide, `desktop` the wider ones. A run of
- * one view first reports the phone screens, which are fixed and run again while the desktop ones are still being
- * built, and the phone page can be published early (`page <dir> --views phone`).
+ * State names in one view: `phone` is up to 768px wide, `desktop` wider. Phone runs first, to fix while desktop is
+ * built, and can publish early (`page <dir> --views phone`).
  */
 export function statesInView(m: Manifest, view: string): string[] {
   if (view !== 'phone' && view !== 'desktop') throw new Error('--views is phone or desktop');
@@ -91,20 +85,20 @@ export function statesInView(m: Manifest, view: string): string[] {
 }
 
 /**
- * Runs the states (all, or the ones in `only`), stamps them and prints each one's findings.
+ * Runs the states (all, or those in `only`), stamps and prints findings.
  *
  * @param m the manifest
- * @param only state names to run; every state when empty
- * @param grab the capture, replaced in tests
- * @returns 1 when any state has a finding that is not a marked exception
+ * @param only state names; all when empty
+ * @param grab capture, replaced in tests
+ * @returns 1 if any state has an unmarked finding
  */
 export async function runStates(m: Manifest, only: string[] = [], grab?: typeof capture): Promise<number> {
   const picked = m.states.filter((s) => only.length === 0 || only.includes(s.name));
   const unknown = only.filter((n) => !m.states.some((s) => s.name === n));
   if (unknown.length) throw new Error(`no such state: ${unknown.join(', ')}`);
   let code = 0;
-  // every state is captured at once (limit.ts holds the browsers to the cores); what each one
-  // says is printed and stamped in the manifest's order, as when they ran one after another
+  // states are captured in parallel (limit.ts caps browsers), then printed and stamped in manifest
+  // order
   const running = picked.map((s) => {
     const p = lintState({ ...s, out: m.out, drift: !!s.mock }, grab);
     p.catch(() => undefined);
@@ -119,6 +113,7 @@ export async function runStates(m: Manifest, only: string[] = [], grab?: typeof 
     else delete g.notChecked[s.name];
     writeGate(m.out, g);
   }
+  // Stamped in `gate.json`, so the generator knows what is current.
   stamp(
     m.out,
     picked.map((s) => s.name),
@@ -133,7 +128,10 @@ export async function runStates(m: Manifest, only: string[] = [], grab?: typeof 
 }
 
 /* v8 ignore start: waits on file events */
-/** Runs a state again each time a local file it names changes, until the process ends. */
+/**
+ * Runs a state again each time a local file it names changes, until the process ends. `--only`
+ * reruns one; `--watch` reruns on file events, never a timer.
+ */
 export function watchStates(m: Manifest, grab?: typeof capture): void {
   for (const s of m.states) {
     for (const f of [localFile(s.url), localFile(s.mock)]) {

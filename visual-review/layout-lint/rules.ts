@@ -1,8 +1,5 @@
-// The layout lint's rules (ci#250): pure functions from a measured screen to findings. Each
-// finding is about one item, says what is off in a plain sentence (ratios and "a little", never a
-// pixel width: the owner asked), and keeps the numbers apart in `measured`. An item the author
-// marked `data-lint-ok="rule: reason"` still gets its finding, as `deliberate` with that reason,
-// so the owner sees every exception. Limits: centring 0.5px, every other measure 1px.
+// The layout lint's rules (ci#250): pure functions from a measured screen to findings. Limits:
+// centering 0.5px, every other measure 1px.
 
 import type { Box, Dir, Finding, Item, Ok, Rule, Screen, Stress } from './types.ts';
 import { copyFindings } from './copy.ts';
@@ -15,7 +12,10 @@ export const MIXED_LIMIT = 1;
 /** A painted box's contents may sit this much nearer one edge than the other, or this close to an edge. */
 const PAD_SLACK = 4;
 const PAD_MIN = 6;
-/** Above and below its words a box is as roomy on both sides, to this many px measured from the capital letters of the first line to the baseline of the last, so a descender does not count (a lopsided box looks off even when both gaps are roomy). */
+/**
+ * A box is as roomy above its words as below, to this many px. Measured from first-line capitals to last baseline, so
+ * descenders don't count. Lopsided boxes look off.
+ */
 const PAD_EVEN = 0.5;
 export const SIZE_LIMIT = 1;
 /** The widest screen held to the phone's thumb limit. */
@@ -53,6 +53,10 @@ export function ratio(a: number, b: number, more: string, less: string): string 
 const say = (dist: number, up: string, down: string) =>
   `${Math.abs(dist) < 2 ? 'a little' : Math.abs(dist) < 6 ? 'some way' : 'far'} ${dist < 0 ? up : down}`;
 
+/**
+ * Findings are plain sentences about one item: ratios and "a little", never pixel widths, as the
+ * owner asked. Numbers go in `measured`. Marked items still show, as `deliberate`.
+ */
 function make(item: Item, rule: Rule, title: string, measured: string, other?: Item): Finding {
   const ok: Ok | undefined = item.ok?.find((o) => o.rule === rule);
   return {
@@ -74,8 +78,8 @@ const OVERHANG: Record<string, string> = {
 };
 
 /**
- * The room round a box's contents on one side against the other, in words: a negative room is
- * content that sticks out of the box ("the content sticks out 9px above the box"), never "-9px".
+ * One side's room against the other, in words. Negative room is content sticking out ("sticks out
+ * 9px above the box"), never "-9px".
  */
 export function roomText(lo: number, tight: string, hi: number, rule: string): string {
   if (lo >= 0) return `${num(lo)}px on the ${tight} side against ${num(hi)}px on the other (${rule})`;
@@ -97,8 +101,8 @@ export function roomShort(lo: number, tight: string, hi: number): string {
 }
 
 /**
- * A painted box (a card, a row, a pill) whose contents sit far closer to one edge than the
- * opposite one, or hard against an edge: the box has no breathing room on that side.
+ * A painted box (card, row, pill) with contents far closer to one edge than the opposite, or hard
+ * against it.
  */
 export function padded(screen: Screen): Finding[] {
   const out: Finding[] = [];
@@ -115,9 +119,9 @@ export function padded(screen: Screen): Finding[] {
     if (!isPainted(c) || c.box.w > screen.width * 0.9) continue;
     // cut off by the screen's edge or its list: the inset measured is not the real one
     if (c.cutByScroll) continue;
-    // a switch's track or a slider's rail holds a knob that sits at one end by design: its insets follow the control's state
+    // a switch's track or a slider's rail holds a knob at one end by design: insets follow the control's state
     if (c.travel) continue;
-    // what the eye sees inside a card is its own words and controls, and the painted rows and pictures within it: a nested painted box is one piece of it, whatever it holds
+    // a card shows its own words, controls, painted rows and pictures; a nested painted box counts as one piece
     const nested = screen.items.filter(
       (i) => i.kind === 'box' && isPainted(i) && within(i.box, c.box) && i.box.h < c.box.h,
     );
@@ -127,12 +131,13 @@ export function padded(screen: Screen): Finding[] {
     const pictures = screen.items.filter(
       (i) => i.kind === 'image' && !direct.includes(i) && within(i.box, c.box) && !inNested(i),
     );
-    // a button that is its own container (its words are its own) is contents too, beside words or pictures: a painted one by its whole shape, a plain one by its words
+    // a self-contained button counts as contents too, beside words or pictures: painted by shape, plain by words
     const controls = screen.items
       .filter((i) => i.kind === 'control' && i.container === i.id && within(i.box, c.box) && !inNested(i))
       .map((i) => (i.style && (rgba(i.style.bg) || i.style.border) ? { ...i, ink: i.box } : i));
     const words = [...direct, ...pictures, ...nested.filter((n) => !inNested(n))];
-    // a box that holds only buttons (a segmented track, a toolbar) has them for its whole contents, set close by design: they count only beside words or pictures
+    // a box of only buttons (segmented track, toolbar) sets them close by design: they count only beside words or
+    // pictures
     if (words.length === 0) continue;
     const inside = [...words, ...controls];
     const drawn = inside.map((i) => i.ink ?? i.box);
@@ -153,7 +158,8 @@ export function padded(screen: Screen): Finding[] {
       const lo = Math.min(gaps[a], gaps[b]);
       const hi = Math.max(gaps[a], gaps[b]);
       const vertical = a === 'top';
-      // a box the layout made taller than its words (a stretched panel, a set height) has room below them by layout, not by padding
+      // a box the layout made taller than its words (stretched panel, set height) has room below by layout, not
+      // padding
       const evenly = vertical && c.fits !== false;
       if (evenly ? hi - lo <= PAD_EVEN : hi - lo <= PAD_SLACK || lo >= PAD_MIN) continue;
       const tight = gaps[a] < gaps[b] ? a : b;
@@ -182,10 +188,8 @@ const LABEL_ROOM = 6;
 /** A control shorter than this is a badge or a count, set tight by design. */
 const BADGE_HEIGHT = 24;
 /**
- * A painted button or pill whose only content is its own label: the label needs room to the painted edge on both
- * sides, and the same on both (it is centred). `padded` cannot see it: the label is the button, so no words are
- * left to measure. A badge, an icon button, words that wrap, an icon beside the words and a label the box cuts
- * off are not judged, nor are the segments of a track that touch each other.
+ * A painted button or pill with only its label needs equal room on both sides (`padded` can't see it). Badges,
+ * icon buttons, wrapped or cut-off labels, icons beside words and touching segments are skipped.
  */
 export function labelRoom(screen: Screen): Finding[] {
   const out: Finding[] = [];
@@ -232,14 +236,15 @@ export function labelRoom(screen: Screen): Finding[] {
   return out;
 }
 
-/** A label further than this off the middle of its button is aligned that way by design (a left-aligned row), not slipped. */
+/**
+ * A label further than this off its button's middle is aligned that way by design (a left-aligned row), not slipped.
+ */
 const ALIGNED_BY_DESIGN = 12;
 /** How far under a heading its body text can be and still be its body. */
 const BODY_REACH = 320;
 /**
- * A heading must not be smaller than the body text under it, in its own component (an h1 to h6 or a role of heading),
- * unless it is heavier than that text. A small heading set in capitals is a section label and may be smaller; a heading
- * with no text under it, other headings and text smaller than the heading are not judged.
+ * A heading (h1 to h6 or role) must not be smaller than its component's body text unless heavier. Small capital
+ * section labels may be. Headings without text below, or other headings, aren't judged.
  */
 export function headingSize(screen: Screen): Finding[] {
   const out: Finding[] = [];
@@ -253,7 +258,7 @@ export function headingSize(screen: Screen): Finding[] {
         b.box.y >= h.box.y + h.box.h - 1 &&
         b.box.y <= h.box.y + h.box.h + BODY_REACH,
     );
-    // the body is the text that follows the heading, not the biggest thing under it (a stat's number may be larger)
+    // the body is the text following the heading, not the biggest thing under it (a stat's number may be larger)
     const first = lines.reduce<Item | undefined>((m, b) => (!m || b.box.y < m.box.y ? b : m), undefined);
     if (!first) continue;
     const biggest = first.font!.size;
@@ -301,9 +306,9 @@ export function centred(screen: Screen): Finding[] {
     const label = (o: Item) =>
       o.kind === 'text' && (o.container === it.container || o.id === it.container) && within(it.box, o.box);
     if (it.kind === 'icon' && screen.items.some(label)) continue;
-    // nor is an icon beside words its control draws itself (a vote count from ::before): those words have no box to measure
+    // nor is an icon beside words the control draws itself (a ::before vote count): no box to measure
     if (it.kind === 'icon' && c.pseudoWords) continue;
-    // words and icons side by side in one centred row (a label and its chevron) are centred as one: the first word judges the row
+    // words and icons in one centered row (label and chevron) center as one: the first word judges it
     const row = screen.items.filter(
       (o) =>
         o.ink &&
@@ -324,7 +329,7 @@ export function centred(screen: Screen): Finding[] {
         o.kind === 'icon' && o.ink && (o.container === it.container || o.container === it.id) && within(o.box, it.box),
     );
     let ink = [...icons, ...row].reduce((u, o) => union(u, o.ink as Box), it.ink);
-    // a painted disc behind an icon within the words is seen with them, however faint its fill (too faint for the ink to find): their width runs to its edges
+    // a painted disc behind an icon among words counts, however faint (too faint for ink): width runs to its edges
     for (const disc of screen.items) {
       if (disc.kind !== 'box' || disc.id === it.id || disc.container !== it.container || !within(disc.box, it.box))
         continue;
@@ -340,9 +345,9 @@ export function centred(screen: Screen): Finding[] {
       it.box.x + it.box.w > screen.width + 0.5
     )
       continue;
-    // something drawn over part of its box (an open menu) hides part of its ink: the visible rest is not its middle
+    // something drawn over part of its box (an open menu) hides ink: the visible rest isn't its middle
     if (coveredBy(screen, c, !!(c.scrollsUnder || it.scrollsUnder))) continue;
-    // a list scrolled so part of the piece or its box is out of view: the picture holds only the rest of its ink
+    // a list scrolled partly out of view: the picture holds only the remaining ink
     if (it.cutByScroll || c.cutByScroll) continue;
     const dx = it.centres?.x ? centreX(ink) - centreX(c.box) : 0;
     const dy = it.centres?.y ? centreY(ink) - centreY(c.box) : 0;
@@ -353,8 +358,8 @@ export function centred(screen: Screen): Finding[] {
       Math.abs(dy) > limit ? say(dy, 'too high', 'too low') : '',
       Math.abs(dx) > limit ? say(dx, 'too far left', 'too far right') : '',
     ].filter(Boolean);
-    // the box it is centred in can carry the mark too: an icon off the middle of a
-    // button is the button's to explain, and an icon component may pass no attributes
+    // the centering box may carry the mark too. An off-center icon is the button's to explain, and
+    // icon components may drop attributes
     const marked = { ...it, ok: [...(it.ok ?? []), ...(c.ok ?? [])] };
     out.push(
       make(
@@ -371,10 +376,9 @@ export function centred(screen: Screen): Finding[] {
 }
 
 /**
- * An icon beside its control's own words (a sparkle before "Regenerate"), or beside the words of a
- * centred row (a winner's crown after a name), sits on the words' middle:
- * halfway up their capitals. The row may not centre it for the other checks to judge (padding that is
- * not even, a descender in the words), so the capitals judge it here; an icon over its words is not beside them.
+ * An icon beside control words (sparkle before "Regenerate") or a centered row's words (winner's crown) sits at
+ * capital mid-height. Uneven padding or descenders may hide this from centering checks. Icons above words aren't
+ * beside them.
  */
 export function besideWords(screen: Screen): Finding[] {
   const byId = new Map(screen.items.map((i) => [i.id, i]));
@@ -405,9 +409,8 @@ const BESIDE_GAP = 24;
 const COLUMN_SLACK = 12;
 
 /**
- * Buttons side by side in one row (a Reset beside a Done) are one family whatever their classes:
- * they share a height, a text size and a weight. Pieces of different kinds (an icon button beside
- * a text button) are not compared.
+ * Side-by-side buttons in a row (Reset, Done) are one family whatever their classes: same height,
+ * text size and weight. Different kinds (icon and text buttons) aren't compared.
  */
 export function buttonsBeside(screen: Screen): Finding[] {
   const out: Finding[] = [];
@@ -416,8 +419,7 @@ export function buttonsBeside(screen: Screen): Finding[] {
     if (it.kind !== 'control' || !it.stack) continue;
     stacks.set(it.stack, [...(stacks.get(it.stack) ?? []), it]);
   }
-  // a control that holds other pieces (a card, a list row with a picture and words) is not a button: a button beside it is not held to it
-  // a control that holds more than its own label (a card: a picture, a box, another control, or more than one line of words) is not a button
+  // a control holding more than its label isn't a button: a card with picture, box, another control or lines
   const words = new Map<string | undefined, number>();
   for (const i of screen.items) if (i.kind === 'text') words.set(i.container, (words.get(i.container) ?? 0) + 1);
   const holders = new Set([
@@ -461,7 +463,7 @@ export function buttonsBeside(screen: Screen): Finding[] {
             a,
           ),
         );
-      // the chosen one of a set is bolder than the rest by design: only two alike in being chosen or not are held to one weight
+      // the chosen one of a set is bolder by design: only pieces alike in chosenness share a weight
       else if (Math.abs(a.font.weight - b.font.weight) >= 100 && !a.current === !b.current)
         out.push(
           make(
@@ -481,10 +483,9 @@ export function buttonsBeside(screen: Screen): Finding[] {
 const CENTRED_ROW = 2;
 
 /**
- * The same row of named buttons (the pair a section repeats, the actions of each card) must sit the
- * same way in its box everywhere it is shown: all centred, all at the left, or all at the right.
- * A row is two or more controls on one line, each named with `data-lint-key`; two rows are the
- * same when they hold the same names. The box is the nearest painted ancestor wider than the row.
+ * The same row of named buttons must align alike everywhere: all centered, left or right. A row is
+ * two or more `data-lint-key` controls on a line; same names make same rows. The box is the nearest
+ * wider painted ancestor.
  */
 export function placedAlike(screen: Screen): Finding[] {
   const rows = new Map<string, Item[][]>();
@@ -543,10 +544,8 @@ export function placedAlike(screen: Screen): Finding[] {
 }
 
 /**
- * Items that share a container and a row: their ink should share one middle line. A row is the
- * items whose ink spans overlap in height (so two rows in one container are two rows), and a
- * mark smaller than half the row's tallest ink (a full stop, a dash, a dot between words) has its
- * own place on the line and is not held to the middle.
+ * Items sharing a container and row share an ink middle line. A row is items whose ink overlaps in
+ * height. Marks under half the tallest ink (dots, dashes) are exempt.
  */
 export function aligned(screen: Screen): Finding[] {
   const out: Finding[] = [];
@@ -607,8 +606,7 @@ function usual(values: number[], tol: number): number {
 }
 
 /**
- * Icons are held to each other only when they sit together: a leading icon and a disclosure
- * chevron at the far end of a row have different jobs, so they are not one family.
+ * Icons are compared only when together: a leading icon and a far-end chevron do different jobs.
  */
 const ICON_NEAR = 24;
 /** A box thinner than this (px) is a line or bar, not a piece held to its neighbours' size. */
@@ -644,15 +642,14 @@ function groupsApart(all: Item[][]): Item[][] {
 /** Same-kind items should be one width and one height, with exceptions marked. */
 export function sameSize(screen: Screen): Finding[] {
   const out: Finding[] = [];
-  // a thin bar or rule (a drawn line, a progress track, a skeleton line) is as long as its drawing says, not as its neighbours
+  // a thin bar or rule (line, progress track, skeleton) is as long as drawn, not as neighbors
   const drawn = screen.items.filter((i) => !(i.kind === 'box' && Math.min(i.box.w, i.box.h) < THIN));
   for (const all of groupsApart(groups(drawn, (i) => i.group, 2))) {
     for (const dim of ['w', 'h'] as const) {
-      // a pill is as wide as its words, and a picture (or a control that is one, a cover to pick) as wide as its shape:
-      // only the height of those is held to its neighbours
+      // a pill is as wide as its words; a picture or cover as its shape. Only heights are held
       const pictures = new Set(screen.items.filter((i) => i.kind === 'image' && i.container).map((i) => i.container));
       const wide = dim === 'w' ? all.filter((i) => !i.hugs && i.kind !== 'image' && !pictures.has(i.id)) : all;
-      // words that wrap onto more lines make their control taller: only those with as many lines are held to one height
+      // words wrapping to more lines make their control taller: only equal line counts share a height
       const byLines = new Map<number, Item[]>();
       for (const i of wide) {
         // and a box for several lines of typing is held only to the others like it
@@ -706,8 +703,7 @@ function sameSizeOf(g: Item[], dim: 'w' | 'h', out: Finding[]): void {
 /** Siblings in a stack share a left edge, and the gaps between them match. */
 export function sameEdges(screen: Screen): Finding[] {
   const out: Finding[] = [];
-  // a grid (a chip grid of two columns) is judged column by column: items whose left edges are
-  // within COLUMN_SLACK of each other are one column
+  // a grid (two-column chips) is judged by column: left edges within COLUMN_SLACK are one column
   const columns = (g: Item[]): Item[][] => {
     const sorted = [...g].sort((a, b) => a.box.x - b.box.x);
     const cols: Item[][] = [];
@@ -737,8 +733,8 @@ export function sameEdges(screen: Screen): Finding[] {
       g.map((i) => i.box.x),
       SIZE_LIMIT,
     );
-    // a stack may be set against its own middle or its right edge (a centred column of buttons):
-    // that is one way of lining up, and only a stack that lines up no way has an odd one out
+    // a stack may align middle or right (centered buttons): only a stack aligned no way has an odd
+    // one out
     const lined = (edge: (i: Item) => number) => {
       const at = usual(g.map(edge), SIZE_LIMIT);
       return g.every((i) => Math.abs(edge(i) - at) <= SIZE_LIMIT);
@@ -839,9 +835,8 @@ export function textSizes(screen: Screen, scale?: readonly number[]): Finding[] 
 }
 
 /**
- * A control a thumb has to hit answers a tap over at least 44px each way. A link or button drawn
- * inline in a sentence is the exception WCAG 2.5.8 makes: its size is the line's, and growing it
- * would push the words round it apart.
+ * A thumb control needs a tap area at least 44px each way. Inline sentence links or buttons are
+ * WCAG 2.5.8's exception: growing them would push words apart.
  */
 export function tapArea(screen: Screen): Finding[] {
   const out: Finding[] = [];
@@ -880,23 +875,23 @@ function beside(screen: Screen, it: Item, reach: number): { left?: Item; right?:
 }
 
 /**
- * Spacing between neighbours in a row:
- * - a lone icon with a label or icon on each side sits as far from one as from the other;
- * - a row of three or more alike items (chips, tiles) has one gap between them, so a gap that
- *   differs from the usual one is named.
- * A control with a different control beside it (a label, a field and a button) is not "between"
- * anything and is left alone.
+ * Spacing between row neighbors:
+ * - a lone icon between labels or icons is equidistant;
+ * - three or more alike items share one gap, so an unusual one is named.
+ *
+ * A control beside a different one (label, field, button) isn't "between".
  */
 export function betweenNeighbours(screen: Screen): Finding[] {
   const out: Finding[] = [];
   for (const it of screen.items) {
     if (it.kind !== 'icon') continue;
     if (it.group && screen.items.filter((o) => o.group === it.group).length >= 3) continue;
-    // an icon inside a label's own box (a clock before "1 hr") is a part of that label, not between it and the next
+    // an icon inside a label's box (a clock before "1 hr") is part of that label. It is not between it and
+    // the next
     if (screen.items.some((o) => o.kind === 'text' && within(it.box, o.box))) continue;
     const { left, right } = beside(screen, it, 48);
     if (!left || !right || left.kind === 'control' || right.kind === 'control') continue;
-    // the icon belongs to the words on one side (they share a wrapper the other neighbour is outside of): its gap to them is the label's own, not the row's
+    // the icon belongs to one side's words (a shared wrapper): that gap is the label's, not the row's
     const lb = it.labelBox;
     if (lb && within(right.box, lb) !== within(left.box, lb)) continue;
     // only what shares the icon's own row: an icon beside its label is not "between" the next tile's
@@ -914,8 +909,7 @@ export function betweenNeighbours(screen: Screen): Finding[] {
       ),
     );
   }
-  // alike items in one section (the same parent, so two columns of chips are one section and the
-  // next section's chips are not its neighbours): the gap between neighbours in a row is one gap
+  // alike items in one section share one row gap: same parent, not the next section
   const sections = new Map<string, Item[]>();
   for (const it of screen.items) {
     if (it.kind === 'box') continue;
@@ -967,7 +961,7 @@ export function iconSize(screen: Screen): Finding[] {
     const { left, right } = beside(screen, it, 16);
     const text = [left, right].find((o) => o?.font && o.kind !== 'icon');
     if (!text?.font) continue;
-    // only an icon with its own label: an icon in a button beside a number outside it (a stepper) is not
+    // only an icon with its own label. An in-button icon beside an outside number (stepper) is not
     if (it.container !== text.container) continue;
     const k = it.box.h / text.font.size;
     if (k >= 0.8 && k <= 1.8) continue;
@@ -1007,9 +1001,8 @@ export function bigControl(screen: Screen): Finding[] {
 }
 
 /**
- * The same component (the same `key`) on different screens looks the same: width, height and text
- * size. Run across a set of screens; the odd one out is told how it differs. Screens are compared
- * only with others of their own width: a desktop's sizes are not a phone's.
+ * The same component (`key`) looks alike across screens: width, height, text size. Only equal-width
+ * screens compare, as desktop sizes aren't phone ones. The odd one is told how it differs.
  *
  * @param screens each state's screen, by name
  * @returns findings by state name
@@ -1021,7 +1014,7 @@ export function alike(screens: ReadonlyMap<string, Screen>): Map<string, Finding
     const seen = new Set<string>();
     const wide = String(s.width);
     for (const it of [...s.items].sort((a, b) => a.box.y - b.box.y)) {
-      // an icon or picture is keyed by its place in the tag, not by what it is, so it can't be matched across screens
+      // an icon or picture is keyed by tag position, not identity, so it can't match across screens
       if (!it.key || it.kind === 'box' || it.kind === 'icon' || it.kind === 'image' || seen.has(it.key)) continue;
       seen.add(it.key);
       const k = `${wide}|${it.key}`;
@@ -1030,9 +1023,9 @@ export function alike(screens: ReadonlyMap<string, Screen>): Map<string, Finding
   }
   for (const list of byKey.values()) {
     for (const dim of ['w', 'h', 'size'] as const) {
-      // text is as wide as its own words: the block round them is as wide as the widest thing in it
+      // text is as wide as its words; the block round them as its widest thing
       const val = (it: Item) => (dim === 'size' ? it.font?.size : dim === 'w' && it.wordsW ? it.wordsW : it.box[dim]);
-      // a piece that fills its row is as wide as its siblings leave it: a badge beside it changes its width by design
+      // a piece filling its row is as wide as siblings leave it: a badge beside it changes width by design
       const have = list.filter((e) => val(e.it) !== undefined && !(dim === 'w' && e.it.fills));
       if (have.length < 3) continue;
       const u = usual(
@@ -1066,8 +1059,8 @@ export const FIELD_ROOM = 2;
 const FIELD_MAX = 200;
 
 /**
- * A label and its field on one row: the value in the field is not bigger than the label, and the
- * field is not much wider than the value it holds.
+ * A label and field on one row: value no bigger than the label. The field isn't much wider than its
+ * value.
  */
 export function labelField(screen: Screen): Finding[] {
   const out: Finding[] = [];
@@ -1075,7 +1068,7 @@ export function labelField(screen: Screen): Finding[] {
   for (const f of screen.items) {
     // a small form field, not a table cell or a card
     if ((f.kind !== 'box' && f.kind !== 'control') || f.box.h > 48 || f.box.w > FIELD_MAX) continue;
-    // a field is an input, or a box that draws its edge round a value: a filled badge, or a button, is not one
+    // a field is an input, or a box edged round a value. A filled badge or button is not one
     if (!f.field && !(f.kind === 'box' && f.paint?.border)) continue;
     // and it holds its value and nothing else (no icon beside the words)
     const inner = screen.items.filter((o) => inside(o, f) && o.kind !== 'box');
@@ -1139,9 +1132,9 @@ export function onScreen(screen: Screen): Finding[] {
 }
 
 /**
- * The page's own HTML says what its components are: a dialog, menu, toolbar, group, region, search,
- * form, table or navigation, each named by its aria-label (or a heading, caption or legend). A screen
- * with none named cannot be told apart on the review page, and one with no name at all is unlabelled.
+ * The page's HTML names its components by aria-label, heading, caption or legend. These are
+ * dialogs, menus, regions, forms, tables and the like. The review page can't tell unnamed screens
+ * apart; nameless ones are unlabelled.
  */
 function componentNames(screen: Screen): Finding[] {
   const first = screen.items[0];
@@ -1176,7 +1169,7 @@ function componentNames(screen: Screen): Finding[] {
 /** The longest a `data-lint-name` or `data-lint-key` may be before the page says to shorten it. */
 export const NAME_MAX = 30;
 
-/** A name a person reads on the review page reads better short: a long one is a warning, never a failure. */
+/** A review-page name reads better short. A long one is a warning, never a failure. */
 function longNames(screen: Screen): Finding[] {
   const first = screen.items[0];
   if (!first) return [];
@@ -1195,11 +1188,9 @@ function longNames(screen: Screen): Finding[] {
 const HOME_INDICATOR = 34;
 
 /**
- * A bar pinned to the bottom edge of a phone screen reserves the home indicator's space (ci#317, DESIGN.md:
- * 34px from the frame's edge). WebKit reports the safe-area inset as 0, so the bar is read for whether its own
- * style asks for it (`env(safe-area-inset-bottom)`): one that does not puts its controls under the indicator
- * on a real phone. Only a phone screen has an indicator; a mock is main's snapshot, so a bar outside the
- * feature's regions is main's own and a warning.
+ * A bottom-pinned phone bar must reserve the home indicator's 34px (ci#317, DESIGN.md). WebKit reports
+ * safe-area insets as 0, so check its style asks for `env(safe-area-inset-bottom)`. Outside a mock's feature,
+ * only warn.
  */
 export function barFindings(screen: Screen, side: 'mock' | 'build'): Finding[] {
   if ((screen.viewport ?? screen.width) > PHONE_MAX) return [];
@@ -1222,9 +1213,8 @@ export function barFindings(screen: Screen, side: 'mock' | 'build'): Finding[] {
 }
 
 /**
- * What axe-core found on the page (ci#317), one finding for each element. A mock is a frozen
- * snapshot of main, so a finding outside the feature's regions is main's own: a warning that
- * says so, never a failure; every finding on a build fails.
+ * Axe findings (ci#317), one per element. On a mock, outside the feature regions is main's own: a
+ * warning. Every build finding fails.
  */
 export function axeFindings(screen: Screen, side: 'mock' | 'build'): Finding[] {
   const first = screen.items[0];
@@ -1257,11 +1247,8 @@ function readable(all: Screen, condition: string): Finding[] {
 }
 
 /**
- * What a harder condition (text at 200%, a 320px screen, WCAG 1.4.12 spacing) breaks: the rules that
- * judge whether a person can still read the screen, run on the screen measured under it. The
- * condition's name leads each title, so the page says which one it was. Where the same page was
- * measured as it stands too (`before`, a live page's, live.ts), what is already so there is not
- * the condition's doing, and is left out.
+ * Readability rules on a screen measured under a harder condition (200% text, 320px, WCAG 1.4.12
+ * spacing), titled with it. Problems already in `before` (live.ts) aren't its doing and drop.
  */
 export function stressFindings(stress: readonly Stress[]): Finding[] {
   return stress.flatMap((s) => {
@@ -1288,12 +1275,12 @@ export function stressFindings(stress: readonly Stress[]): Finding[] {
 }
 
 /**
- * Every rule that needs only one screen, run on the build or on the mock (the owner wants a
- * mock's own centring, sizes and edges held too, so a slip is fixed before it is built).
+ * Every one-screen rule, on build or mock. The owner wants mock slips (centering, sizes, edges)
+ * fixed before building.
  */
 export function lint(all: Screen, scale?: readonly number[], side: 'mock' | 'build' = 'build'): Finding[] {
-  // what is mostly hidden behind something else is only reported: measuring it where it is drawn would judge the thing on top
-  // a screen that marks its feature is judged only where the feature is: the rest is main's own page
+  // what's mostly hidden is only reported: measuring it would judge what's on top. A screen marking its feature
+  // is judged only there; the rest is main's
   const reviewed = underReview(all);
   const screen = {
     ...all,
@@ -1428,10 +1415,10 @@ export function contrast(screen: Screen): Finding[] {
   return out;
 }
 
-/** The share of the screen's width a drawing spans before it is a backdrop that controls are laid over by design. */
+/** The share of screen width a drawing spans before it is a backdrop for controls, by design. */
 const BACKDROP = 0.9;
 
-/** One piece is drawn over the other by design: a menu over the page, or a list over the menu it opened from. */
+/** One piece is drawn over another by design: a menu over the page, or a list over its menu. */
 function laidOver(a: Item, b: Item): boolean {
   if (!!a.floating !== !!b.floating) return true;
   const inside = (p: Item, q: Item) =>
@@ -1444,11 +1431,11 @@ function passingUnder(a: Item, b: Item): boolean {
   return (!!a.pinned && !!b.underBar) || (!!b.pinned && !!a.underBar);
 }
 
-/** Two controls, or two pieces of text, drawn over each other, neither inside the other; and words that run into a control. */
+/** Two controls or texts drawn over each other, neither inside the other; and words running into a control. */
 export function overlapping(screen: Screen): Finding[] {
   const out: Finding[] = [];
   const byId = new Map(screen.items.map((i) => [i.id, i]));
-  /** `a` is inside `b`, however deep: a tag in a span round a heading's last word is part of the heading. */
+  /** `a` is inside `b`, however deep. A tag in a span round a heading's last word is part of it. */
   const partOf = (a: Item, b: Item) => {
     for (let p: Item | undefined = a; p?.nested; p = byId.get(p.nested)) if (p.nested === b.id) return true;
     return false;
@@ -1478,9 +1465,8 @@ export function overlapping(screen: Screen): Finding[] {
       );
     }
   }
-  // words that run into a control beside them (a note longer than its row, over the button at its end): judged by the
-  // words' ink, as the eye reads them. Words inside the control, a layer laid over the page by design and a piece nested
-  // in another are left alone
+  // words running into a neighboring control (an overlong note over its button), judged by ink. Words inside the
+  // control, page layers and nested pieces are skipped.
   for (const t of screen.items.filter((i) => i.kind === 'text')) {
     for (const c of screen.items.filter((i) => i.kind === 'control')) {
       if (t.container === c.id || partOf(t, c) || partOf(c, t)) continue;
@@ -1495,9 +1481,11 @@ export function overlapping(screen: Screen): Finding[] {
       );
     }
   }
-  // (a drawing across the screen is a backdrop, and one pinned to an edge is a layer; controls are laid over both by design. A photo or a map tile is a layer too, so only an svg counts)
-  // a control or words drawn partly over a picture or an icon beside them (a pill over the edge of a dial). A layer
-  // that takes no clicks leaves the picture "unburied" to the page's hit test, so the boxes are compared instead
+  // controls or words partly over a neighboring picture or icon (pill over dial). Clickless layers dodge hit tests,
+  // so compare boxes.
+  //
+  // Screen-wide drawings are backdrops, edge-pinned ones overlaid layers. Photos and map tiles are layers, so only
+  // svg counts.
   for (const t of screen.items.filter((i) => i.kind === 'control' || i.kind === 'text')) {
     for (const g of screen.items.filter(
       (i) => (i.kind === 'icon' || (i.kind === 'image' && i.svg)) && !i.pinned && i.box.w < BACKDROP * screen.width,
@@ -1528,10 +1516,9 @@ function colourDiffers(a: string, b: string): boolean {
 /** The most a colour channel may differ (out of 255) before it reads as another colour. */
 const COLOUR_LIMIT = 6;
 
-/** An item's key without its tag: a mock tags a thing as it likes, so a named item pairs by name and number. */
 /**
- * The two boxes to compare for a pair: a control with a switch in it is judged by its own words
- * when the mock draws the words alone, so a switch is never counted as the label growing.
+ * The pair's boxes to compare. A switch control is judged by words when the mock draws only words.
+ * So the switch isn't label growth.
  */
 export function pairBoxes(it: Item, m: Item): { it: Box; m: Box } {
   if (it.textBox && !m.textBox) return { it: it.textBox, m: m.box };
@@ -1539,35 +1526,29 @@ export function pairBoxes(it: Item, m: Item): { it: Box; m: Box } {
   return { it: it.box, m: m.box };
 }
 
+/** An item's key without its tag. A mock tags freely, so named items pair by name and number. */
 export const pairKey = (k: string) => k.replace(/^[^:"]*:(?=")/, '');
 
 /**
- * The mock's item that is this one: the one with the same name and number, of the same kind when
- * there are several (a button and the text inside it share a name, and must not swap), and one the
- * build's other items have not already taken.
+ * The mock's matching item: same name and number, same kind when several, not yet taken. A button
+ * and its text mustn't swap.
  */
 export function pairOf(mock: readonly Item[], it: Item, taken?: Set<Item>): Item | undefined {
   if (!it.key) return undefined;
   const key = pairKey(it.key);
   const same = mock.filter((m) => m.key && pairKey(m.key) === key && !taken?.has(m));
   const best = (from: readonly Item[]) =>
-    // else the one that is text too (a mock's chip may be a plain box where the build's is a button)
+    // else the text one too: a mock's chip may be a plain box where the build's is a button
     from.find((m) => m.kind === it.kind) ?? from.find((m) => !!m.font === !!it.font) ?? from[0];
-  // the piece with the very same key (tag included) is its own copy: two pieces of different tags may share a name
-  // and number once the tag is dropped (a filter's "Players" label and the table's "Players" header)
+  // the identical key (tag included) is its own copy. Different tags can share name and number (a filter's
+  // "Players" label, the table's header)
   const own = same.filter((m) => m.key === it.key);
   return best(own.length ? own : same);
 }
 
 /**
- * The build against the mock: the same item (same name, whatever its tag) has to be in the same place, size and
- * text size. A taller thing above moves what is below it, so an item's place is judged by the
- * gap to the nearest item wholly above it (as the mock has that gap), never by the items beside it
- * or the ones that contain it: only a change beyond what the one above explains counts.
- */
-/**
- * A screen whose page marks the components under review (or names them in its HTML) is judged
- * only inside them: the hero or a theme switch round a filter bar is not part of what is reviewed.
+ * A screen marking or naming reviewed components is judged only inside them. Surrounding hero or
+ * theme switches aren't under review.
  */
 export function underReview(s: Screen): Screen {
   if (s.marked) return { ...s, items: s.items.filter((i) => i.inTop) };
@@ -1575,8 +1556,8 @@ export function underReview(s: Screen): Screen {
 }
 
 /**
- * Where both screens mark the feature's regions, only what touches one is compared: the mock is the
- * running app with only the feature changed, so a difference elsewhere is not the feature's to show.
+ * Where both screens mark feature regions, only items touching one are compared: elsewhere the mock
+ * is just the running app.
  */
 export function inFeature(mock: Screen, build: Screen): [Screen, Screen] {
   if (!mock.features?.length || !build.features?.length) return [mock, build];
@@ -1586,8 +1567,8 @@ export function inFeature(mock: Screen, build: Screen): [Screen, Screen] {
 /** An item touching one of the screen's feature regions (every item when it marks none). */
 export function touchesFeature(s: Screen, i: Item): boolean {
   if (!s.features?.length) return true;
-  // mostly inside a region: a table header lying half under an open menu is the page's own, not the menu's
-  // only the part on the screen counts: a tile cut off by the frame's bottom edge is in the region the frame cuts too
+  // mostly inside a region: a header half under an open menu is the page's. Only on-screen parts count: a
+  // frame-cut tile is in the equally cut region
   const bottom = Math.min(i.box.y + i.box.h, s.height > i.box.y ? s.height : Infinity);
   const shown = { ...i.box, h: bottom - i.box.y };
   return s.features.some((f) => overlapShare(shown, f.box) >= 0.5);
@@ -1597,6 +1578,11 @@ export function onlyFeature(s: Screen): Screen {
   return s.features?.length ? { ...s, items: s.items.filter((i) => touchesFeature(s, i)) } : s;
 }
 
+/**
+ * Build against mock: the same item, by name not tag, has the same place, size and text size. Place is judged
+ * by the gap to the nearest item wholly above, so only unexplained shifts count. Siblings and containers are
+ * ignored.
+ */
 export function matchesMock(mock1: Screen, build1: Screen, missing = false): Finding[] {
   const [mockF, buildF] = inFeature(mock1, build1);
   const mock0 = underReview(mockF);
@@ -1611,8 +1597,8 @@ export function matchesMock(mock1: Screen, build1: Screen, missing = false): Fin
   const mock = live({ ...mock0, items: mock0.items.filter((i) => !noMock.has(i)) });
   const build = live({ ...build0, items: build0.items.filter((i) => !noBuild.has(i)) });
   const out: Finding[] = [];
-  // the mock is a stand-in page and tags a thing as it likes (a span for the build's button), so a
-  // named item pairs by its name and number, never its tag
+  // the mock tags things freely (a span for a button), so named items pair by name and number,
+  // never tag
   const taken = new Set<Item>();
   const pairs: { it: Item; m: Item }[] = [];
   for (const it of build.items) {
@@ -1623,9 +1609,8 @@ export function matchesMock(mock1: Screen, build1: Screen, missing = false): Fin
     pairs.push({ it, m });
   }
   pairs.sort((a, b) => a.it.box.y - b.it.box.y);
-  // a button the build names by one word ("Players") that the mock draws as one control holding two
-  // texts ("PlayersAny"): the button pairs with that control, and its text with the mock's text, not
-  // the button with the mock's text and its own text with nothing
+  // a one-word build button ("Players") drawn in the mock as two texts ("PlayersAny"): pair button
+  // with control, text with text
   const words = (i: Item) => i.label.replace(/"/g, '').toLowerCase();
   const heldBy = (c: Item, t: Item) => within(t.box, c.box);
   for (const p of [...pairs]) {
@@ -1649,7 +1634,7 @@ export function matchesMock(mock1: Screen, build1: Screen, missing = false): Fin
   }
   pairs.sort((a, b) => a.it.box.y - b.it.box.y);
   for (const { it, m } of pairs) {
-    // a pinned bar does not move with the content, and content does not move with it: neither is the other's "above"
+    // a pinned bar and content don't move with each other: neither is the other's "above"
     const above = pairs
       .filter(
         (p) =>
@@ -1872,9 +1857,8 @@ export function matchesMock(mock1: Screen, build1: Screen, missing = false): Fin
       });
   }
   if (missing) {
-    // drift in what is there at all, counted by what each thing says: the mock and the build may
-    // tag the same thing differently, so a key is no use here. A label with fewer of it in the
-    // build is missing, with more is extra (icons are counted apart, by the control they sit in).
+    // existence drift, counted by what things say, as tags may differ. Fewer of a label in the
+    // build is missing, more is extra. Icons count by their control.
     const key = (i: Item) => (i.explicit ? `key:${i.key}` : i.label.toLowerCase());
     const shown = (i: Item) => (i.explicit ? (i.key ?? i.label).replace(/#\d+$/, '') : i.label);
     const paired = new Set<Item>(pairs.flatMap((p) => [p.it, p.m]));
@@ -1897,7 +1881,7 @@ export function matchesMock(mock1: Screen, build1: Screen, missing = false): Fin
           continue;
         // a wrapper named only by its tag or class ("the inline-flex") is the page's plumbing, not a thing to compare
         if (!i.explicit && (i.kind === 'box' || (/^(the |a box)/.test(i.label) && i.kind !== 'image'))) continue;
-        // a control that holds two or more other things is named by what is in it ("Sort A→Z"): its parts are compared
+        // a control holding two or more things is named by its contents ("Sort A→Z"): its parts are compared
         const inside = s.items.filter((o) => o !== i && o.kind !== 'box' && within(o.box, i.box));
         if (!i.explicit && i.kind === 'control' && inside.length >= 2) continue;
         // a heading the page draws in capitals is the same words as the mock's lower case
@@ -1908,7 +1892,7 @@ export function matchesMock(mock1: Screen, build1: Screen, missing = false): Fin
     };
     const ours = count(build);
     const mine = count(mock);
-    // an icon is counted inside the control it sits in (the Time pill's infinity mark is the Time pill's), by that control's pair
+    // an icon counts within its control (the Time pill's infinity mark), by that control's pair
     const holder = (i: Item, side: 'it' | 'm') => {
       let best: number | undefined;
       let area = Infinity;
@@ -1932,8 +1916,8 @@ export function matchesMock(mock1: Screen, build1: Screen, missing = false): Fin
     };
     const iconsOurs = iconsBy(build, 'it');
     const iconsMine = iconsBy(mock, 'm');
-    // an icon the mock draws beside bare words and the build puts inside the button has no holder
-    // in common: the two on one line are the same icon, not one missing and one extra
+    // mock icon beside bare words, build icon inside the button: no common holder, but same line
+    // means the same icon
     const gone: { it: Item; have: number; of: number }[] = [];
     for (const [k, list] of iconsMine) {
       const have = (iconsOurs.get(k) ?? []).length;
@@ -2221,10 +2205,10 @@ export function checksOf(screen: Screen, region?: Box, only?: string): Check[] {
 export const checkCount = (screen: Screen): number => checksOf(screen).reduce((n, c) => n + c.n, 0);
 
 /**
- * Every finding for a measured build (and its mock), derived from the screens: severity comes only
- * from the `data-lint-ok` marks the items carry, so a result file can't talk a finding away.
+ * Every finding for a measured build and mock, derived from screens. Severity comes only from
+ * `data-lint-ok` marks, so result files can't talk findings away.
  */
-/** A matches-mock sentence read the other way round: what it calls the build is the mock, and the mock is main. */
+/** A matches-mock sentence read backwards: what it calls the build is the mock, and the mock is main. */
 const aboutMock = (text: string): string =>
   text
     .replace(/\bthe mock\b/g, '\uE000')
@@ -2232,21 +2216,19 @@ const aboutMock = (text: string): string =>
     .replace(/\uE000/g, 'main');
 
 /**
- * The mock is the running app with only the feature changed (ci#250): compared with a snapshot of
- * main, whatever lies outside the feature's regions must be the same. A difference there is an edit
- * the mock should not have made, and it is the mock's to undo, not the build's to follow.
+ * The mock is the app with only the feature changed (ci#250). Outside its regions it must match
+ * main; differences are the mock's to undo.
  *
- * @param mock the mock's screen, whose feature regions say what may differ
- * @param main the same state of the app as main has it
+ * @param mock feature regions say what may differ
+ * @param main the app's main, same state
  */
 export function mockEdits(mock: Screen, main: Screen, build?: Screen): Finding[] {
   if (!mock.features?.length) return [];
-  // where the feature is: the mock's regions and the build's (a piece of main they cover and the mock does not show at
-  // all is hidden by the feature, not removed), and in main the regions the state names there (`mainFeature`)
+  // the feature: mock and build regions (main pieces they hide aren't removed), and main's `mainFeature` regions
   const drawn = [...mock.features, ...(build?.features ?? []), ...(main.features ?? [])];
   const mockOutside = mock.items.filter((i) => !touchesFeature({ ...mock, features: drawn }, i));
-  // the mock's piece outside the feature that is this one's: not by name alone when the mock has the very same piece
-  // elsewhere (inside the feature), as a filter's "Players" label must not take the table's "Players" header for its copy
+  // this outside piece's twin: not by name alone when the mock has the identical piece inside. So a filter label
+  // can't claim the table header
   const outsidePair = (i: Item): Item | undefined => {
     const p = pairOf(mockOutside, i);
     return p && (p.key === i.key || !mock.items.some((m) => m.key === i.key)) ? p : undefined;
@@ -2254,23 +2236,23 @@ export function mockEdits(mock: Screen, main: Screen, build?: Screen): Finding[]
   const outside = (s: Screen): Item[] =>
     s.items.filter((i) => {
       if (s === main) {
-        // a piece the mock shows outside its feature is compared with main's, even when main's region (a whole row) covers it
+        // a piece the mock shows outside its feature compares with main's, even when main's row covers it
         if (outsidePair(i)) return true;
-        // or it lies in the feature, or its pair in the mock does (the feature pushed the row there): the feature's to explain
+        // or it, or its mock pair, lies in the feature (which pushed the row there): the feature's to explain
         return !(touchesFeature({ ...s, features: drawn }, i) || pairOf(mock.items, i));
       }
       return !touchesFeature({ ...s, features: drawn }, i);
     });
-  // a mock is a frame of main's page: what main shows below the mock's last piece is cut off, not removed
+  // a mock is a frame of main's page: what main shows below its last piece is cut off, not removed
   const frameEnd = Math.max(0, ...mock.items.map((i) => i.box.y + i.box.h));
-  // the feature reflows rows too (taller tag cells push a row below the picture): main's rows past the last piece
-  // the mock shows are cut off by its frame, not removed
+  // the feature reflows rows: taller tags push one out of frame. Main's rows past the mock's last piece are cut,
+  // not removed
   const shown = outside(main).filter((i) => outsidePair(i));
   const lastShown = Math.max(-1, ...shown.map((i) => i.box.y));
   // only below the feature: a piece above it that the mock lacks was removed, whatever follows it
   const featureTop = Math.min(...drawn.map((r) => r.box.y));
-  // a piece the feature's own new pieces cover a tenth of or more (a header cell partly under an open menu: its words are
-  // taken with the page's own, which the menu hides) is hidden, not removed
+  // a piece new feature pieces cover a tenth or more is hidden, not removed: a header under an open
+  // menu
   const newPieces = mock.items.filter((o) => !pairOf(main.items, o) && touchesFeature({ ...mock, features: drawn }, o));
   const coveredByNew = (i: Item) => newPieces.some((o) => overlapShare(i.box, o.box) >= 0.1);
   const there = outside(main).filter(
@@ -2279,9 +2261,8 @@ export function mockEdits(mock: Screen, main: Screen, build?: Screen): Finding[]
       i.box.y < frameEnd &&
       (shown.length === 0 || i.box.y <= lastShown + 10 || i.box.y < featureTop),
   );
-  // the feature reflows what lies round it (a taller toolbar pushes the table down), so a piece's place and size are
-  // not compared: what the mock may not change outside the feature is a piece's look, its words, and its being there
-  // a piece the mock shows that main has too, but beyond where main is compared (the feature moved it into the frame), is main's own
+  // the feature reflows surroundings (taller toolbar), so ignore place and size. Outside it, looks, words and
+  // presence must not change. A shared piece pushed beyond main's compared area is main's own
   const outsideMain = outside(main);
   const settled = outside(mock)
     .filter((i) => !(pairOf(outsideMain, i) && !pairOf(there, i)))

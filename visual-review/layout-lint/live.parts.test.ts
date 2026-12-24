@@ -1,8 +1,6 @@
 // @vitest-environment node
-// What the live page's harder conditions (live.ts) need of the rest of the lint: a condition held
-// only to what it broke against the page as it stood (rules.ts), that screen read back from a
-// result (result.ts), and the capitals of a control's own words moved with the item, up by the
-// page's scroll and to a component's corner when the screen is cut to it (capture.ts).
+// What live.ts's harder conditions need of the lint: comparing only what broke and reading results.
+// Also capitals moving with scroll and component crops.
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';

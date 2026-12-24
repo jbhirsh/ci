@@ -1,21 +1,10 @@
-// A Claude Code `PreToolUse` hook for the Artifact tool and the artifacts server's publish calls (ci#250), beside the push hook in
-// `sync/claude/settings.json`. It holds a review page back until it is worth a publish:
+// A Claude Code `PreToolUse` hook for the Artifact tool and artifacts-server publishes (ci#250), beside the
+// push hook in `sync/claude/settings.json`. It holds back review pages not worth a publish.
 //
-//   - the account is capped at 200 artifact publishes a day (hit 2026-12-03, resets at midnight
-//     UTC), so a review page is published once for each round of the owner's feedback: while she
-//     comments nothing changes, and when she presses Done the agent runs `round`, fixes
-//     everything and publishes once;
-//   - a page the generator wrote carries `<meta name="layout-lint-review" content="<page id>">`;
-//     the hook needs the `gate.json` beside it to name that page, its passes to be clean and
-//     current (gate.ts), and its round to be above the round it was last published in;
-//   - an edit of a live page by replaced text (`edit_version`) is held: its result is a page nobody linted;
-//   - a page with no marker but a gate or lint results beside it is a hand-made review page, and is
-//     sent back to the generator. A page with neither is not a review page, but it still has to have been
-//     linted: `check-page` records a clean page's fingerprint (stamps.ts) and the hook holds back any other.
+// It allows whatever it can't read or work out: a speed bump, not a lock.
 //
-// Every publish and every block is appended to `/mnt/project-files/logs/artifact-publishes.log`
-// (override: LAYOUT_LINT_PUBLISH_LOG), and a log that can't be written never blocks. Like the push
-// hook it allows whatever it can't read or work out: it is a speed bump, not a lock.
+// The account is capped at 200 publishes a day (hit 2026-12-03; resets midnight UTC). So each feedback round
+// publishes once.
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
@@ -24,16 +13,23 @@ import { pageStampOf } from './page-lint.ts';
 import { hashOf, stampOf } from './stamps.ts';
 import { isMain } from '../../lib/entry.ts';
 
+/**
+ * A generated page's `layout-lint-review` meta names its page id. `gate.json` must name it, with
+ * clean current passes and a new round.
+ */
 const MARKER = /<meta\s+name="layout-lint-review"\s+content="([\w-]+)"/;
+/**
+ * Publishes and blocks are logged here (LAYOUT_LINT_PUBLISH_LOG overrides). An unwritable log never
+ * blocks.
+ */
 export const LOG = '/mnt/project-files/logs/artifact-publishes.log';
 
 export type Verdict = { code: number; message: string; log?: string };
 
 /**
- * What a publish sends: the page's file path, the html itself (`publish_version`), or null when
- * the call is no publish of a page (a read, a list, an asset upload, a removal, an edit by
- * replaced text). The Artifact tool of the Claude apps takes `file_path`; the artifacts
- * server's `publish_files` names its pages in `files`.
+ * What a publish sends: the page's path, its html (`publish_version`), or null for non-publishes.
+ * Those include reads, assets, removals and `edit_version`. Apps' Artifact tool uses `file_path`;
+ * `publish_files` uses `files`.
  */
 function publishedPage(tool = '', t: Record<string, unknown> = {}): string | { content: string } | null {
   if (tool === 'Artifact') {
@@ -54,7 +50,10 @@ function publishedPage(tool = '', t: Record<string, unknown> = {}): string | { c
   return null;
 }
 
-/** An edit of a live page by replaced text: the artifacts server's `edit_version`, or the Artifact tool's `edit`. */
+/**
+ * An edit of a live page by replaced text: the artifacts server's `edit_version`, or the Artifact tool's
+ * `edit`. `edit_version` is held, as nobody linted its result.
+ */
 function editsByText(tool = '', t: Record<string, unknown> = {}): boolean {
   if (tool === 'Artifact') return t.action === 'edit';
   return /^mcp__.*artifacts__edit_version$/.test(tool);
@@ -96,6 +95,7 @@ export function verdict(input: string): Verdict {
     return { code: 0, message: '' };
   }
   const gate = readGate(dir);
+  // An unmarked page beside a gate or lint results is hand-made: back to the generator.
   if (!page) {
     // a page that was linted clean, unchanged, is let through even beside a review page's results
     if (stampOf(pageStampOf(file))?.clean) return unmarked(pageStampOf(file));
@@ -129,8 +129,8 @@ export function verdict(input: string): Verdict {
 }
 
 /**
- * A page that is no review page: it must have been linted by `check-page` (stamps.ts) and be unchanged since. A page
- * sent as text is held to the same, and told to be published from its file so the hash is the one that was linted.
+ * A non-review page must be `check-page`d (stamps.ts) and unchanged since. One sent as text is told to publish from
+ * its file, so the linted hash matches.
  */
 function unmarked(hash: string): Verdict {
   const seen = stampOf(hash);
@@ -165,8 +165,8 @@ export function logLine(
 }
 
 /**
- * The hook as a process runs it: the verdict for what `read` gives (the event on stdin), its log line and
- * message passed on, and the exit code. A hook that can't read its input allows the call, saying so.
+ * The hook as a process: the verdict for `read`'s event (stdin), its log line, message and exit code.
+ * Unreadable input allows the call, saying so.
  */
 export function run(
   read: () => string,

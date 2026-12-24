@@ -1,5 +1,5 @@
-// report.ts's rows, as a person reads them: how each way of measuring reads in a line, how rows
-// that share a place are numbered together, and what sits "above" an item.
+// report.ts's rows as read: each measure's wording, shared-place numbering, and what sits "above"
+// an item.
 
 import { describe, expect, it } from 'vitest';
 import { printed, rows } from './report.ts';

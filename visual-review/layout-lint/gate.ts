@@ -1,14 +1,10 @@
-// The gate a review page passes through (ci#250): `<dir>/gate.json` says which state results are
-// current, which page this is, which feedback round it is in and which round it was last
-// published in. The page generator refuses to write a page whose passes are stale or unresolved,
-// and the Artifact hook (gate-hook.ts) refuses to publish a page that skipped it or a second time
-// in a round. It is a speed bump, not a lock: a result is a file an agent can edit, so freshness
-// is the hash of each state's pictures and result, and findings are always derived again from the
-// measured screens (result.ts), never read from here.
+// The gate a review page passes through (ci#250). `<dir>/gate.json` records current results, page
+// id, feedback round and last publish round. It is a speed bump, not a lock: agents can edit
+// results. So freshness is each state's hash, and findings are re-derived (result.ts).
 //
-// Rounds: while the owner comments, nothing changes and nothing is published. When she presses
-// Done, `round` records what each comment says about the rules (rule-bug, new-rule, no-rule) and
-// opens the next round; the agent fixes everything, re-runs, and publishes once.
+// The generator refuses stale passes; the hook refuses skipped or repeat publishes. Nothing
+// publishes while the owner comments. On Done, `round` records rule-bug, new-rule or no-rule per
+// comment.
 
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -96,9 +92,8 @@ const names = (dir: string) =>
     .sort();
 
 /**
- * What the same component looks like across the built screens of a directory (the `alike` rule),
- * findings by state. Mocks are left out: a page of mocks holds alternatives (options A to D), which
- * are meant to look different from each other.
+ * What one component looks like across a directory's built screens (the `alike` rule), by state.
+ * Mocks are left out: their options (A to D) are meant to differ.
  */
 export function alikeOf(dir: string): Map<string, Finding[]> {
   const rs = names(dir).map((n) => readResult(path.join(dir, `${n}-lint.json`)));
@@ -106,8 +101,8 @@ export function alikeOf(dir: string): Map<string, Finding[]> {
 }
 
 /**
- * Records every state's current fingerprint, so a later change to a picture or a result shows as
- * stale. Run after a run writes results.
+ * Records every state's fingerprint, so later picture or result changes show stale. Run after
+ * writing results.
  *
  * @param dir the results directory
  * @param only the states just run; the others keep their stamp, so one left behind stays stale
@@ -120,14 +115,13 @@ export function stamp(dir: string, only?: string[]): Gate {
 }
 
 /**
- * Why a page of this kind can't be written or published yet: stale states, unresolved findings,
- * a pass that was never run. Empty when it can.
+ * Why this page can't be written or published yet: stale states, unresolved findings, unrun passes.
+ * Empty when it can.
  *
- * @param dir the results directory
+ * @param dir results directory
  * @param g its gate
- * @param kind what the page is for
- * @param withOpen count open findings too; false leaves only what makes results untrustworthy
- *   (stale, never run, no mock)
+ * @param kind the page's purpose
+ * @param withOpen count open findings; false: only stale, never run, no mock
  */
 export function problems(dir: string, g: Gate, kind: Kind, withOpen = true): string[] {
   const out: string[] = [];
@@ -180,12 +174,12 @@ export const stateRound = (g: Gate, state: string) =>
   1 + g.rounds.filter((r) => r.comments.some((c) => c.state === state)).length;
 
 /**
- * Closes the open round when the owner presses Done: every comment is classified, and the next
- * round opens, which is what allows the page to be published once more.
+ * Closes the round on the owner's Done: each comment is classified, and a new round allows one
+ * publish.
  *
- * @param dir the results directory
- * @param comments one entry for each of the owner's comments in the round
- * @param threads how many comment threads the page has, so none can be left out
+ * @param dir results directory
+ * @param comments one per owner comment in the round
+ * @param threads the page's comment thread count, so none are omitted
  */
 export function startRound(dir: string, comments: RoundComment[], threads: number): Gate {
   const g = readGate(dir);

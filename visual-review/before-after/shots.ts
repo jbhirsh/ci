@@ -1,7 +1,6 @@
-// What the screenshot run says about each shot, from the coverage sidecar
-// (visual-coverage/record.ts, `visual-shots/coverage/shots-<worker>.jsonl`): the pop-ups open when
-// it was taken, the page's path, and the page's labelled parts. The PR's own code wrote it, so
-// everything is checked here and anything else is left out: the page is only less detailed.
+// The screenshot run's sidecar per shot (visual-coverage/record.ts): open pop-ups, path and
+// labelled parts. The PR's code wrote it, so all is checked and anything else dropped: less detail
+// only.
 
 import { globSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';

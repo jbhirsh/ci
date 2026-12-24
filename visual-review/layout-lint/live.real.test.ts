@@ -1,6 +1,5 @@
-// live.ts on a real page, with its scripts running: each harder condition answered by the page's
-// own script, and taken back off so the page ends as it began. Skipped where WebKit isn't installed
-// (this repo's CI installs it).
+// live.ts on a real page with scripts: each condition is answered by the page's script, then
+// undone. Skipped without WebKit (this repo's CI installs it).
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -17,8 +16,8 @@ const hasBrowser = (() => {
   }
 })();
 
-// a row of keywords that fits by script, as an app's does: the words that don't fit are hidden
-// and a "+N" counts them, again whenever the row's size changes
+// a row of keywords fitted by script, as apps do: overflow words hide behind a "+N", recounted on
+// each resize
 const FITTED = `<div id="row" style="margin:20px;height:20px;display:flex;gap:6px;overflow:hidden;white-space:nowrap">
   <span>Worker placement</span><span>Engine building</span><span>Deck building</span><span>Bluffing</span><b id="more"></b>
 </div>`;
@@ -84,8 +83,7 @@ describe.skipIf(!hasBrowser)('liveStress, in a real browser', () => {
       'a 320px screen',
     ]);
     expect(clipped(live)).toEqual([]);
-    // the same row with no script (as the frozen copy has it) keeps its first fit, and is cut off
-    // at 200% text
+    // with no script (as the frozen copy) the row keeps its first fit and is cut off at 200% text
     expect(clipped(await liveStress(await open(FITTED)))).not.toEqual([]);
     await page.close();
   });
@@ -107,7 +105,7 @@ describe.skipIf(!hasBrowser)('liveStress, in a real browser', () => {
     expect(stress.find((s) => s.condition === 'a 320px screen')!.build.width).toBe(320);
     expect(await p.evaluate(() => document.documentElement.outerHTML)).toBe(before);
     expect(p.viewportSize()).toEqual({ width: 402, height: 600 });
-    // the very nodes are back, not copies of them
+    // the same nodes are back, not copies
     expect(await p.evaluate(() => document.getElementById('b') === (window as unknown as { b: unknown }).b)).toBe(true);
     expect(await p.evaluate(() => document.getElementById('__lint-calm'))).toBeNull();
     await p.close();
@@ -149,8 +147,8 @@ describe.skipIf(!hasBrowser)('liveStress, in a real browser', () => {
     const p = await open(
       `<div style="height:3000px"><p style="width:300px">${'Words that grow larger and move what is below them. '.repeat(30)}</p><p id="tip">Open</p></div><script>addEventListener('scroll', () => { document.getElementById('tip').textContent = 'Closed'; });</script>`,
     );
-    // a scroll is told at the next frame: wait for it, so the page's own listener (added first) has
-    // seen the test's scroll before the fresh start below
+    // a scroll is told next frame: wait, so the page's earlier listener sees the test's scroll
+    // before the fresh start
     await p.evaluate(
       () =>
         new Promise((seen) => {

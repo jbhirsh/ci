@@ -1,39 +1,23 @@
-// The reduced-motion check in real WebKit (ci#317, step 7). jbhirsh/ci's sync puts this one file
-// into each web app's test folder beside axe-check.ts (sync/manifest.json): edit it here, never
-// there. On the page a visual test ends on it turns on the `prefers-reduced-motion: reduce`
-// setting, as a person who asks their phone for less motion has, and fails the test when anything
-// on the page is still moving (WCAG 2.3.3, and the platform's own setting).
+// The reduced-motion check in real WebKit (ci#317, step 7). The sync puts this file in each web app's test folder:
+// edit it here, never there.
 //
 //   import { test } from './fixtures';
 //   import { motionAfterEach } from './motion-check';
 //   motionAfterEach(test);
 //
-// Moving is an animation the browser is playing, at the moment the test ends, on an element a
-// person can see: a CSS animation or transition, or one a script started (Element.animate), that
-// loops for ever or runs longer than a frame. So it finds what is still playing in the state the
-// test shot (a spinner that never stops, a slide that runs for seconds), not a short fade that
-// ended before the test did, and an app that reads the setting in script only when it starts is
-// judged on how it started. A state the visual run reaches under reduced motion (BoardGames'
-// projects set it) is checked fully. An app that honors the setting ends its animations at once (the usual rule gives
-// them a 0.01ms duration and one turn), so none is left to find. One that must move for a reason
-// (a spinner that is the only sign of work) is one element with a reason, marked in the app's code
-// with `data-motion-ok="why"` (a reason, not blank; it covers what is inside) after the owner approved that element; it is never a rule switched
-// off. Only what the browser reports is seen: a script that moves things by hand, frame by
-// frame, is not.
-//
-// The scan runs in afterEach, after the test's screenshot, so a failing check never stops the
-// shots the visual run uploads. The page logic is text, as axe-check.ts's is: a function sent into
-// a page would be run through coverage and mutation instrumentation the page does not have.
+// It turns on `prefers-reduced-motion: reduce` on each test's final page, failing on movement (WCAG 2.3.3).
 
 import type { Page } from '@playwright/test';
 
-/** One thing still moving, in words a person can act on. */
+/**
+ * One thing still moving, in words a person can act on. Apps end animations at once (0.01ms). A
+ * needed one (the only spinner) gets `data-motion-ok="why"`, after owner approval.
+ */
 export type MotionProblem = { what: string; where: string };
 
 /**
- * Every animation the browser is playing that a person can see, as a name and a place. Run in the
- * page, after the setting is on (reading the animations makes the browser restyle first, so a rule
- * that ends them has taken effect by then).
+ * Every visible playing animation, by name and place. Run in-page with the setting on; reading
+ * animations restyles first, so ending rules have applied.
  */
 const MOVING = `(() => {
   const describe = (e) => {
@@ -67,7 +51,11 @@ const MOVING = `(() => {
   return found;
 })()`;
 
-/** Turns reduced motion on and reports what still moves. */
+/**
+ * Turns reduced motion on and reports what still moves. Moving means a visible animation playing at
+ * test end, looping or longer than a frame. Script-only setting readers are judged as started,
+ * unless the run sets reduced motion (BoardGames does).
+ */
 export async function motionProblems(page: Page): Promise<MotionProblem[]> {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   return page.evaluate<MotionProblem[]>(MOVING);
@@ -85,8 +73,9 @@ export type MotionTest = {
 };
 
 /**
- * Checks the page every test in this file ends on, and fails the test when it still moves with
- * reduced motion on. Call it once, at the top of the spec file.
+ * Checks every page this file's tests end on, failing if it still moves under reduced motion. Call
+ * once, at the spec's top. Hand-driven frames aren't seen. Runs after the screenshot, so uploads
+ * never stop.
  */
 export function motionAfterEach(test: MotionTest): void {
   test.afterEach(async ({ page }, info) => {

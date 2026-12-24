@@ -1,7 +1,7 @@
 // @vitest-environment node
-// live.ts's order of things, with a fake page: each condition put on, the page told of a resize,
-// measured and taken back off, whatever fails; the screen measured from the viewport's top at the
-// page's own pixel ratio (live.real.test.ts has a real page's).
+// live.ts's ordering, with a fake page: apply each condition, resize, measure and undo, whatever
+// fails. Measures from the viewport top at the page's pixel ratio (live.real.test.ts has a real
+// page).
 import { describe, expect, it } from 'vitest';
 import { PIXELS } from '../../lib/pixels.ts';
 import { STRESS } from './capture.ts';

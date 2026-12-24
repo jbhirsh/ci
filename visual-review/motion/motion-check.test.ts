@@ -1,5 +1,5 @@
-// The reduced-motion check (motion-check.ts) in a real browser: a page that passes and one failing
-// page for each kind of motion it finds. Skipped where WebKit isn't installed (this repo's CI installs it).
+// The reduced-motion check (motion-check.ts) in a real browser: a pass, and a failure per motion kind.
+// Skipped without WebKit (this repo's CI installs it).
 import { existsSync } from 'node:fs';
 import { webkit } from 'playwright';
 import type { Browser, Page } from 'playwright';

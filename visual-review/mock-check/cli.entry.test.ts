@@ -1,6 +1,5 @@
-// cli.ts as the command `node visual-review/mock-check/cli.ts pairs.json [out dir]`: what it
-// prints, and the exit code each way it ends with, run in this process (lib/test-script.ts) with
-// `process.exit` stood in for by a throw.
+// cli.ts run as `node visual-review/mock-check/cli.ts pairs.json [out dir]`: output and each exit
+// code, in-process (lib/test-script.ts), `process.exit` thrown.
 
 import { mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';

@@ -1,22 +1,12 @@
-// Where a small difference is, and pictures that show it (ci#87): for a shot
-// that differs in under `minor` of its pixels, the table shows the screen
-// with the changed places outlined (`where`) and the largest one zoomed in
-// before, after and as a diff, rather than a whole screen that looks the
-// same. Pure: pixel lists in, boxes and pixel lists out. compare.ts plans a
-// shot's look from its mask, review.ts draws it.
-//
-// The rules, so a reader can predict a picture:
-//   - changed pixels within GAP of each other (about: a grid of GAP-pixel
-//     cells, neighbours joined) are one place; the MAX_PLACES largest are
-//     outlined, the largest is zoomed;
-//   - the zoom is that place with PAD pixels around it, at least MIN_SIDE
-//     wide and high, scaled by a whole number so it fits MAX_ZOOM pixels;
-//   - a place wider or taller than LARGE isn't zoomed, as a zoom would be
-//     no clearer than the diff: the table shows the diff picture itself.
+// Where a small difference is (ci#87): under `minor`, the table outlines changed places (`where`)
+// and zooms the largest. Without that, screens look unchanged. Pure. compare.ts plans, review.ts
+// draws.
 
 import type { Image } from '../lib/pixels.ts';
 
-/** Changed pixels this close (about) are one place. */
+/**
+ * Changed pixels this close (about) are one place. A place is neighboring cells this size.
+ */
 const GAP = 8;
 /** The most places outlined. */
 const MAX_PLACES = 5;
@@ -26,7 +16,10 @@ const PAD = 8;
 const MIN_SIDE = 30;
 /** The widest or tallest a zoom picture gets, in pixels. */
 const MAX_ZOOM = 220;
-/** A place over this wide or high shows the diff instead of a zoom. */
+/**
+ * A place over this wide or high shows the diff instead of a zoom. Past it a zoom is no clearer
+ * than the diff.
+ */
 const LARGE = 64;
 /** The width of the outlined thumbnail, in pixels. */
 export const WHERE_WIDTH = 160;
@@ -174,8 +167,8 @@ export function enlarge(image: Image, k: number): Image {
 }
 
 /**
- * The screen at `maxWidth` pixels wide (never larger), with each place
- * outlined in red: the picture that says where in the screen it changed.
+ * The screen at most `maxWidth` pixels wide, never larger, with places outlined red: where it
+ * changed.
  */
 export function outlined(image: Image, boxes: Box[], maxWidth: number = WHERE_WIDTH): Image {
   const k = Math.min(1, maxWidth / image.width);
@@ -209,10 +202,7 @@ export function outlined(image: Image, boxes: Box[], maxWidth: number = WHERE_WI
 /** The space between the patches of a zoom picture, in pixels. */
 const PATCH_GAP = 6;
 
-/**
- * Pictures in a row, top-aligned, with a white gap between: the zoom
- * picture's before, after and diff, one upload instead of three.
- */
+/** Pictures in a row, top-aligned, white gaps: the zoom's before, after and diff in one upload. */
 export function sideBySide(images: Image[]): Image {
   const width = images.reduce((n, i) => n + i.width, 0) + PATCH_GAP * (images.length - 1);
   const height = Math.max(...images.map((i) => i.height));

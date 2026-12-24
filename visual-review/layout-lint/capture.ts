@@ -1,7 +1,6 @@
-// Opens a page at a phone's width, takes a 4x screenshot and measures it (ci#250): the items from
-// the page itself (measure.ts) and each icon's or label's ink from the screenshot's pixels. The
-// pictures this makes are the lint's evidence, so the page is made calm first: animations and
-// transitions off, no caret, no focus ring, the pointer parked off the page.
+// Opens a page at phone width, takes a 4x screenshot and measures it (ci#250). Items come from the
+// page (measure.ts), icon and label ink from pixels. The pictures are evidence, so the page is
+// calmed first.
 
 import { readFileSync } from 'node:fs';
 import { Worker } from 'node:worker_threads';
@@ -33,7 +32,7 @@ const AXE_RUN = `/* lint-axe */ window.axe.run(document, { elementRef: true, rul
 })))`;
 
 let axeSource: string | undefined;
-/** The app's own axe-core, as the text a page runs; an app without it fails loudly rather than skipping the scan. */
+/** The app's own axe-core, as page text. An app without it fails loudly rather than skipping the scan. */
 async function axeScript(): Promise<string> {
   if (axeSource) return axeSource;
   const mod = (await importFromApp('axe-core').catch(() => {
@@ -48,9 +47,8 @@ function shiftHits<T extends { box: Box }>(hits: readonly T[], dx: number, dy: n
 }
 
 /**
- * Harder conditions a state is measured under again (WCAG 1.4.4, 1.4.10 and 1.4.12): the page is
- * changed after its steps, so only what the person's settings would change differs. Each is a
- * script run in the page (text, not a function: coverage would instrument a function sent in).
+ * Harder conditions to re-measure a state under (WCAG 1.4.4, 1.4.10, 1.4.12). Applied after its
+ * steps, so only user settings differ. Each is page text, as coverage would instrument a function.
  */
 export const STRESS = {
   'text at 200%': `(() => {
@@ -76,7 +74,8 @@ export const STRESS = {
   }
   nodes.forEach((n) => { n.textContent = n.textContent.trimEnd() + ' ' + n.textContent.trim(); });
 })()`,
-  // Typed text only: a page opts in by marking the element that shows what a person entered (a name, a note) data-lint-input; without the mark this run changes nothing.
+  // Typed text only: a page opts in by marking entered text (a name, a note) data-lint-input; unmarked, nothing
+  // changes.
   'a long name': `(() => {
   document.querySelectorAll('[data-lint-input]').forEach((e) => { e.textContent = 'Wolfeschlegelsteinhausenberger'; });
 })()`,
@@ -129,19 +128,18 @@ export type Browser = {
   close: () => Promise<void>;
 };
 
-// a sticky bar rides over what scrolls under it, by design: a slice of a tall page is measured with it in its own place
+// a sticky bar rides over scrolled content by design, so slices of tall pages are measured with it in place
 const UNSTICK =
   "document.querySelectorAll('*').forEach((e) => { if (getComputedStyle(e).position === 'sticky') { e.style.position = 'relative'; e.style.inset = 'auto'; } })";
 
-// the browser keeps what is on screen where it is when the layout above it changes, by moving the
-// scroll position a pixel or two as the page settles: how far depends on the load the machine is
-// under, so a slice is scrolled with that off, to be where it was asked to be every time
+// the browser anchors scroll when layout above changes, nudging it a pixel or two,
+// load-dependently. So anchoring is off for slices, to land exactly where asked.
 const NO_ANCHOR =
   "document.head.appendChild(Object.assign(document.createElement('style'), { textContent: '*{overflow-anchor:none!important}' }))";
 
 /**
- * Reads how long every visible element's transitions and finite animations run, before the page is
- * calmed (the calm turns them all to none), and keeps the elements for the measure to place.
+ * Reads every visible element's transition and finite animation durations before calming turns them
+ * to none. Keeps the elements for the measure to place.
  */
 const SAMPLE_MOTION = `window.__lintMotion = [];
 document.querySelectorAll('*').forEach((el) => {
@@ -167,7 +165,10 @@ true`;
 const MARK_MOVING =
   "document.getAnimations().forEach((a) => { const t = a.effect && a.effect.target; if (!t || !t.setAttribute || a.playState !== 'running') return; const ti = a.effect.getComputedTiming(); if (ti.iterations === Infinity || ti.activeDuration >= 1000) t.setAttribute('data-lint-moving', ''); })";
 
-/** Marks what an animation ends by fading out (confetti, a burst's ring) as `data-lint-gone`: stopping the animation for the picture would draw it again, over a page that no longer shows it. */
+/**
+ * Marks what an animation fades out at its end (confetti, a ring) `data-lint-gone`. Stopping the animation would draw
+ * it again, on a page no longer showing it.
+ */
 export const MARK_GONE = `document.getAnimations().forEach((a) => {
   const e = a.effect, t = e && e.target;
   // a fading ripple on a pseudo-element says nothing about the element it sits on
@@ -182,9 +183,8 @@ export const MARK_GONE = `document.getAnimations().forEach((a) => {
   if (end && end.opacity === '0') t.setAttribute('data-lint-gone', '');
 })`;
 
-// the page's pictures are in, and two frames drawn, before anything is judged moving: a hero reel
-// that has not started yet (its images still arriving) was measured in one run and left out in the next;
-// the ten seconds only end a hang (a picture that never answers)
+// wait for images and two frames before judging motion. An unstarted hero reel was measured in one run,
+// not the next. The ten seconds only end a hang.
 const LOADED =
   "Promise.race([new Promise((r) => setTimeout(r, 10000)), Promise.all([...document.images].filter((i) => i.loading !== 'lazy' && i.currentSrc).map((i) => i.complete ? 0 : new Promise((r) => { i.addEventListener('load', r, { once: true }); i.addEventListener('error', r, { once: true }); }))).then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))]).then(() => true)";
 
@@ -193,9 +193,8 @@ export const CALM =
   '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}*:focus{outline:none!important}[data-lint-gone]:not(#a#b#c),[data-lint-gone] :not(#a#b#c){visibility:hidden!important}';
 
 /**
- * WebKit, only: it is what an iPhone draws, so it is the one browser the lint measures in. The
- * app's own Playwright wherever the lint runs from an app, so its visual run lints with the
- * release and browser that took the screenshots; this repo's only outside an app (the CLI here).
+ * WebKit only, as an iPhone draws with it. From an app, it is the app's own Playwright, matching
+ * its screenshots. Outside an app (the CLI), this repo's.
  */
 export async function launch(): Promise<Browser> {
   type Kind = { launch: () => Promise<Browser> };
@@ -257,9 +256,8 @@ export async function capture(
 const STREAMS = new Set(['eventsource', 'websocket', 'ping']);
 
 /**
- * Follows the requests a page makes. The returned function resolves once every one of them has been answered (or
- * has failed): a screen measured while its data was still on its way differed from the same screen measured after
- * it, and which came first depended on how loaded the machine was. The ten seconds only end a hang.
+ * Follows a page's requests. The returned function resolves once all are answered or failed, as measuring
+ * mid-load varied with machine load. Ten seconds only end a hang.
  */
 function answered(page: Page): () => Promise<void> {
   const out = new Set<Request>();
@@ -285,9 +283,8 @@ function answered(page: Page): () => Promise<void> {
 }
 
 /**
- * A page scrolled down `scrolled` px measured from the viewport's top, as its picture is taken:
- * each item's box, words, rows of words, the capitals of its own words and of the words beside it and tap area, and each
- * feature's box, moved up in place.
+ * A page scrolled `scrolled` px, measured from the viewport top as pictured. Each item's box, words, word rows,
+ * capitals (own and neighbors'), tap area and feature boxes move up in place.
  */
 export function fromViewportTop(measured: Screen, scrolled: number): void {
   for (const it of measured.items) {
@@ -334,8 +331,8 @@ async function captureOne(
     if (keep)
       taken.set(inventoryKey(url, steps, width, height, false, scheme), await page.evaluate<Entry[]>(INVENTORY));
     if (condition && STRESS[condition]) await page.evaluate(STRESS[condition]);
-    // what moves on its own (a reel that scrolls for ever, confetti thrown across the screen) has no
-    // place to measure: it is marked before the page is calmed, and the measuring leaves it out
+    // self-moving things (an endless reel, confetti) have no place to measure: mark them before
+    // calming, so measuring skips them
     await page.evaluate(LOADED);
     await page.evaluate(MARK_MOVING);
     await page.evaluate(MARK_GONE);
@@ -343,14 +340,15 @@ async function captureOne(
     await page.addStyleTag({ content: CALM });
     // glyphs are measured, so the page's fonts are in first (the page says when, no timer)
     await page.evaluate('document.fonts.ready.then(() => true)');
+    // The pointer is parked off the page, so nothing hovers.
     await page.mouse.move(0, 0);
     const pageHeight = await page.evaluate<number>('document.documentElement.scrollHeight');
     const measured = await page.evaluate<Screen>(
       `(window.__lintScope = ${JSON.stringify(scope ?? '')}, window.__lintFeature = ${JSON.stringify(feature ?? [])}, ${MEASURE})`,
     );
     const hits = await page.evaluate<AxeHit[]>(`${await axeScript()};\n${AXE_RUN}`);
-    // a scope is a component: the picture and the items' coordinates start at its corner, so a
-    // mock of one component is set beside the same component of the build, not beside the page
+    // a scope is a component: picture and item coordinates start at its corner. So a component mock
+    // sits beside the build's component, not the page.
     const rawCrop = scope
       ? await page.evaluate<CropBox | null>(`(() => { /* lint-crop */
           const e = document.querySelector(${JSON.stringify(scope)});
@@ -369,12 +367,12 @@ async function captureOne(
     const screen = crop
       ? cropScreen({ ...measured, axe: found, motion }, crop, height)
       : { ...measured, axe: found, motion };
-    // the page as tall as its content: a screen under review is one screen (visual review fails a
-    // shot over 2.4 times its width, ci#247), so the lint is pointed at one screen's state
-    // not fullPage: that re-lays the page out taller, so a sheet sized in viewport units (85svh)
-    // would be drawn differently from where it was measured
-    // `band`: only the rows the ink is read in are taken (a layer opened over a tall page has a few
-    // items, and the rest of the page's rows would be drawn, sent and decoded for nothing)
+    // one screen is reviewed: visual review fails shots over 2.4 times their width (ci#247)
+    //
+    // not fullPage: it re-lays out taller, moving viewport-sized sheets (85svh) off the measured
+    // drawing
+    //
+    // `band`: only rows where ink is read
     const rows = band && !crop ? inkRows(screen) : null;
     const png = await page.screenshot({
       fullPage: false,
@@ -385,16 +383,16 @@ async function captureOne(
         height: rows ? rows.h : screen.height,
       },
     });
-    // the picture and the measuring are one screen: a picture of another height means the items
-    // sit at rows the picture lacks, and every number read from it would be off
+    // picture and measuring are one screen: a different height puts items on rows the picture
+    // lacks, skewing every number
     const want = (rows ? rows.h : screen.height) * SCALE;
     const got = pngHeight(png);
     if (Math.abs(got - want) > 1)
       throw new Error(
         `the picture is ${(want - got) / SCALE}px shorter than the screen it was measured on (${scope ?? 'page'})`,
       );
-    // what a person is shown: the component alone, its own corners on a clear background, with
-    // nothing of the page round it. The measuring above used the opaque picture; this is only for looking at.
+    // what a person sees: the component alone, corners on clear, no surrounding page. Only for looking;
+    // measuring used the opaque picture.
     let shown: Buffer | undefined;
     if (scope) {
       await page.addStyleTag({
@@ -468,10 +466,9 @@ function inkOnWorker(screen: Screen, png: Buffer): Promise<Screen> {
 export type CropBox = { x: number; y: number; w: number; h: number; sx: number; sy: number };
 
 /**
- * The part of a component the browser can draw: a screenshot cannot reach above or left of the
- * viewport, so a component that starts there (a phone frame cut by the top edge) is cropped to
- * the part inside it. Otherwise its items count rows the picture does not have, and the picture
- * comes out shorter than the screen it was measured on.
+ * The drawable part of a component: screenshots can't reach above or left of the viewport. A
+ * component starting there (a clipped phone frame) is cropped. Otherwise its item rows outrun the
+ * picture.
  */
 export function seenPart(c: CropBox): CropBox {
   const x = Math.max(0, c.x);
@@ -479,7 +476,7 @@ export function seenPart(c: CropBox): CropBox {
   return { ...c, x, y, w: c.w - (x - c.x), h: c.h - (y - c.y) };
 }
 
-/** The hits whose centre is inside a picture `w` wide and `h` tall (the bottom edge is outside, as for items). */
+/** The hits centered inside a `w` by `h` picture (the bottom edge is outside, as for items). */
 export function hitsInside<T extends { box: { x: number; y: number; w: number; h: number } }>(
   hits: T[],
   w: number,
@@ -495,8 +492,8 @@ export function hitsInside<T extends { box: { x: number; y: number; w: number; h
 }
 
 /**
- * The screen of one component: its items move so the component's corner is 0,0, and the screen is
- * as big as the component (as tall as the viewport shows of it, one screen being what is reviewed).
+ * One component's screen: items move so its corner is 0,0. It is the component's size, at most the
+ * viewport's height, as one screen is reviewed.
  */
 export function cropScreen(screen: Screen, c0: CropBox, viewportHeight: number): Screen {
   const c = seenPart(c0);
@@ -532,7 +529,7 @@ export function cropScreen(screen: Screen, c0: CropBox, viewportHeight: number):
     ...(screen.names ? { names: screen.names } : {}),
     ...(screen.tops ? { tops: screen.tops } : {}),
     ...(screen.marked ? { marked: true } : {}),
-    // a bar is judged where it is on the page: a component's own picture holds only the bars that lie inside it
+    // a bar is judged where it sits: a component's picture holds only bars inside it
     ...(screen.bars
       ? {
           bars: screen.bars.flatMap((b) => {
@@ -546,13 +543,14 @@ export function cropScreen(screen: Screen, c0: CropBox, viewportHeight: number):
       : {}),
     ...(screen.features
       ? {
-          // each region is cut to the picture: one that runs past its edge (a column of 30 cells in a picture of 4) is drawn only where the picture is, and one wholly outside it is dropped
+          // regions are cut to the picture. A column of 30 cells in a picture of 4 draws only inside; outside ones
+          // drop
           features: screen.features.flatMap((f) => {
             const x0 = Math.max(0, f.box.x - c.x - c.sx);
             const y0 = Math.max(0, f.box.y - c.y - c.sy);
             const x1 = Math.min(c.w, f.box.x - c.x - c.sx + f.box.w);
             const y1 = Math.min(h, f.box.y - c.y - c.sy + f.box.h);
-            // a sliver of a region that mostly lies below the picture (the next row's cell showing 14px) is another part, not this one: under a third of it is not drawn
+            // a region mostly below the picture (next row's 14px) is another part: under a third isn't drawn
             const share = ((x1 - x0) * (y1 - y0)) / (f.box.w * f.box.h);
             return x1 - x0 > 0 && y1 - y0 > 0 && share >= 0.3
               ? [{ ...f, box: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } }]

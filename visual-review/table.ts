@@ -1,45 +1,7 @@
-// The table `Visual changes` writes into a PR's or a mockup issue's
-// description (ci#64, ci#87): one block per screen, largest change first. Pure: the comparison's changes and the attachment links come in,
-// Markdown goes out. describe/ puts it between the `describe:visual-review`
-// markers, or, a screen at a time, in the slots an author put under the
-// changes that made them (ci#80).
+// The table `Visual changes` writes into a PR's or mockup issue's description (ci#64, ci#87): one block per screen,
+// largest change first. Pure: changes and links in, Markdown out.
 //
-// A change is big when at least `minor` of the screen's pixels differ (0.1%),
-// or the shot is new, gone or resized; otherwise it's minor, and shows where
-// it is and a zoom of it (zoom.ts) instead of a screen that looks the same.
-// A screen is its name once, on a line above its table (ci#225): the table is
-// `Before | After | Diff` for a big row, `Where | Zoom` for a minor one, one row
-// a view, with no column for the screen or the size; a new screen's views are
-// just its pictures side by side, with nothing to compare them with. Up front are the screen's
-// dark phone and dark desktop rows (frontOf says which); every other view folds
-// into one `<details>` under it. A screen whose rows, folded ones too, are all
-// minor goes in the section's fold of minor edge differences.
-//
-// The section is parts (describe/describe.ts says how they're written): the
-// summary line (`head`), one part a screen, whole (`big:<state>` or
-// `minor:<state>`, the state without its `-dark` or `-light`; no state, for a shot no
-// column takes, named by its path or a state a slot can't name), and the
-// fold's label with whether it starts open (`fold:open` when every change is
-// minor, `fold:closed` otherwise). Older sections had the tables' header rows
-// as parts (`header:big`, `header:minor`) and joined the rows of many screens
-// into one table; describe still reads them.
-//
-// A row is a screen in one of the app's `columns` (phone and desktop, light
-// and dark), paired by lib/baselines.ts's rules. A shot no column takes gets
-// a row of its own, named by its path.
-//
-// The pictures are GitHub attachments, uploaded into the description by
-// the attach job (attach.ts, ci#144), which swaps each picture's local path
-// in the table for its link; at most UPLOAD_LIMIT go up per result: gh attaches at most 50 files a
-// command. pick() decides which, when they don't all fit (ci#209, ci#225):
-// whole rows (after or zoom, before, diff), a new phone shot up front first,
-// then the other new shots up front, the changed ones up front, then the
-// folded views, new before changed (rank), the largest screen first and its phone before its
-// desktop within a rank (order), until one doesn't fit. A picture
-// left out says so in its cell; a screen left with none leaves the section,
-// and a sentence under the summary says how many pictures are not shown and
-// links the run holding the full set; each such screen says so on its own line. When they all
-// fit, every picture goes up.
+// describe/ places it in `describe:visual-review` markers, or per screen in authors' slots (ci#80).
 
 import path from 'node:path';
 import { isScreenState, partMarker } from '../describe/describe.ts';
@@ -51,9 +13,8 @@ import type { Column } from '../lib/baselines.ts';
 import type { Look } from './zoom.ts';
 
 /**
- * Text as HTML, safe in a table cell: a `|` would end the cell, and GitHub
- * still reads Markdown inside HTML, so its marks (code, emphasis, links,
- * escapes) are entities too, and an `@` can't mention anyone.
+ * Text as HTML, safe in a table cell. A `|` would end the cell. GitHub reads Markdown inside HTML,
+ * so code, emphasis, links and escapes become entities, as does `@` (no mentions).
  */
 function html(text: string) {
   return text
@@ -88,7 +49,10 @@ export function noPageLine({ over, runUrl }: { over: boolean; runUrl: string }) 
   return over ? `[Full set of screenshots](${runUrl}).` : '';
 }
 
-/** The most pictures one result uploads. */
+/**
+ * The most pictures one result uploads. attach.ts (ci#144) uploads them, as gh attaches 50 files a
+ * command; pick() chooses (ci#209, ci#225).
+ */
 export const UPLOAD_LIMIT = 50;
 /** The most screens the left-out sentence names before it counts the rest. */
 const NAMED = 20;
@@ -107,10 +71,8 @@ const WIDE_SHOWN_WIDTH = 420;
 const WIDE_FROM = 768;
 
 /**
- * The width a row's pictures are shown at: its column's, unless that would show a tall screen
- * over MAX_SHOWN_HEIGHT or a desktop too small to read, never narrower than the MIN_ widths: a
- * very tall page shows taller than the cap rather than as an unreadable strip. A row whose shot size is unknown (a removed
- * one) keeps its column's width.
+ * A row's picture width: its column's, shrunk for screens over MAX_SHOWN_HEIGHT or unreadable desktops, never below
+ * MIN_ widths. Tall pages show taller. Unknown (removed) sizes keep column width.
  */
 export function shownWidth(row: Line) {
   const size = row.change.size;
@@ -142,7 +104,8 @@ const weight = (c: Change) => (c.kind !== 'changed' || c.resized ? 2 : (c.ratio 
 export const isMinor = (row: Line) => row.change.look !== undefined;
 
 /**
- * The changes as rows, in the table's order.
+ * The changes as rows, in the table's order. Screens in the app's `columns` pair by
+ * lib/baselines.ts's rules; unmatched shots are their own rows.
  */
 export function lines(changes: readonly Change[], columns: readonly Column[]): Line[] {
   const byFile = new Map(changes.map((c) => [c.file, c]));
@@ -190,10 +153,8 @@ export type View = { dark: boolean; size: 'phone' | 'desktop' | 'other' };
 const wordsOf = (text = ''): string[] => text.toLowerCase().match(/[a-z0-9]+/g) ?? [];
 
 /**
- * A row's view, read from the app's own names (ci#209, ci#225): BoardGames'
- * dark shots are states ending `-dark`, sift's a `Dark` column; a phone's
- * column has the word phone or mobile, a desktop's desktop, wide or laptop;
- * any other size (a tablet) is `other`.
+ * A row's view from app names (ci#209, ci#225): a `-dark` state (BoardGames) or `Dark` column
+ * (sift). Columns saying phone/mobile or desktop/wide/laptop give size; else `other` (tablets).
  */
 export function view(row: Line): View {
   const state = wordsOf(row.state);
@@ -210,8 +171,8 @@ export function view(row: Line): View {
 const ORDER: View['size'][] = ['phone', 'desktop', 'other'];
 
 /**
- * A row's screen: its state without a trailing `-dark` or `-light` (ci#239: the light shot
- * folds under its dark screen), or its path for a shot no column takes.
+ * A row's screen: state without trailing `-dark` or `-light` (ci#239, light folds under dark), or
+ * uncolumned shots' path.
  */
 export const screenOf = (row: Line) => (row.state ?? row.label).replace(/-(dark|light)$/i, '');
 
@@ -223,11 +184,8 @@ const byScreen = (rows: readonly Line[]) => {
 };
 
 /**
- * The rows shown up front (ci#225), the rest folding into "Other views": a
- * screen's dark phone and dark desktop rows, or its dark rows of any size; a
- * screen with none, its phone and desktop rows; a screen with neither, every row, so no screen is
- * hidden entirely. A shot no column takes is a screen of its own and is
- * never folded.
+ * Up-front rows (ci#225), others folding into "Other views": dark phone and desktop, or any dark
+ * size. Without those, phone and desktop; without either, all rows. Uncolumned shots never fold.
  */
 export function frontOf(rows: readonly Line[]): Set<Line> {
   const screens = byScreen(rows);
@@ -245,19 +203,16 @@ export function frontOf(rows: readonly Line[]): Set<Line> {
 }
 
 /**
- * Whether a shot is the crawl's own (`coverage.spec.ts`, visual-coverage): it takes each state in each
- * project the state exists in, and the visual coverage check already fails a state it offers and does not
- * shoot, so a state only the desktop has (a chat panel the phone opens as a dialog) has no phone shot to miss.
+ * Whether a shot is the crawl's (`coverage.spec.ts`). It shoots each state where it exists, and the coverage
+ * check fails unshot states. So desktop-only states have no missing phone shot.
  */
 function crawled(row: Line): boolean {
   return /(^|\/)coverage\.spec\.ts-snapshots\//.test(row.change.file);
 }
 
 /**
- * The new screens shot on a desktop and not on a phone, by name, when the app's columns have both
- * (ci#257): its phone is the first thing the owner looks at, so a screen without one is a hole the
- * check refuses rather than a table the owner reads without it. An app whose columns name no phone
- * (sift's are themes) has none to miss. The crawl's shots are left out (crawled).
+ * New screens with a desktop shot and no phone one, when columns have both (ci#257). The owner
+ * checks phones first, so refuse. Theme columns (sift) miss none. Crawled shots are excluded.
  */
 export function phoneless(rows: readonly Line[], columns: readonly Column[]): string[] {
   const sizes = columns.map((c) => wordsOf(c.label));
@@ -274,9 +229,8 @@ export function phoneless(rows: readonly Line[], columns: readonly Column[]): st
 }
 
 /**
- * A row's place when the pictures don't all fit: 0, a new shot up front
- * that is a phone's; 1, any other new shot up front; 2, a changed shot up
- * front; 3, a new shot in the fold; 4, the rest.
+ * A row's place when not all pictures fit. 0: new up-front phone. 1: other new up front. 2: changed
+ * up front. 3: new folded. 4: rest.
  */
 export function rank(row: Line, front: ReadonlySet<Line>) {
   const added = row.change.kind === 'added';
@@ -289,9 +243,8 @@ export function rank(row: Line, front: ReadonlySet<Line>) {
 }
 
 /**
- * Every picture the rows have, in the order that matters: one a row (a big
- * row's after, a minor row's zoom, or its diff when the change is too large
- * to zoom), then the rest of each row, then the diffs.
+ * Every picture by importance: one per row (big: after; minor: zoom, or diff if large), then rest,
+ * then diffs.
  */
 export function allPictures(rows: readonly Line[]): Picture[] {
   const tiers: Picture[][] = [[], [], []];
@@ -317,11 +270,9 @@ export function allPictures(rows: readonly Line[]): Picture[] {
 }
 
 /**
- * How rows sort when the pictures don't all fit: by rank, then the largest screen first (a
- * screen weighs as much as its heaviest row), then a screen's phone before its desktop. A
- * screen's rows stay together, so a limit that falls inside one cuts its last view, never
- * leaves a screen with a desktop picture and no phone one. Rows the order can't tell apart
- * keep the order `lines` gave them.
+ * Sort when pictures don't all fit: rank, then largest screen (by heaviest row), then phone before
+ * desktop. A screen's rows stay together, so cuts never leave desktop without phone. Ties keep
+ * `lines` order.
  */
 function order(rows: readonly Line[], front: ReadonlySet<Line>) {
   const heaviest = new Map<string, number>();
@@ -334,9 +285,8 @@ function order(rows: readonly Line[], front: ReadonlySet<Line>) {
 }
 
 /**
- * The pictures to upload, at most `limit`: allPictures' order when they all
- * fit; otherwise whole rows (after or zoom, before, diff) in order()'s order,
- * until one doesn't fit, which keeps as many of its pictures as do.
+ * The pictures to upload, at most `limit`: allPictures' order if all fit. Else whole rows (after or
+ * zoom, before, diff) by order(), until one doesn't fit, keeping what fits of it.
  */
 export function pick(rows: readonly Line[], limit: number = UPLOAD_LIMIT): Picture[] {
   const all = allPictures(rows);
@@ -413,18 +363,19 @@ export function summary({
   return `Visual changes: ${what} · compared with ${onto} at [\`${base.slice(0, 7)}\`](https://github.com/${repo}/commit/${base})`;
 }
 
-/** The two tables' header rows. The screen's name is a line above its table, so no column holds it. */
+/**
+ * The two tables' header rows. The screen's name is a line above its table, so no column holds it.
+ * Screens show their name once above tables (ci#225); new views sit side by side; all-minor screens
+ * fold.
+ */
 const HEADERS = {
   big: ['| Before | After | Diff |', '|---|---|---|'],
   minor: ['| Where | Zoom: before, after, diff |', '|---|---|'],
 };
 
 /**
- * The summary line for pictures that don't all fit (ci#209, ci#225): how many
- * are not shown, the order they were kept in and a link to the run with the
- * full set. Each screen says for itself what of it is not shown; the first
- * NAMED with no picture at all keep a line of their own, and `unlisted` more
- * are only counted.
+ * The summary line for omitted pictures (ci#209, ci#225): the count, the keeping order and the full
+ * run's link. The first NAMED fully omitted screens get lines; `unlisted` more are counted.
  */
 function leftSentence(left: number, unlisted: number, needed: number, runUrl: string | undefined, page: boolean) {
   const hidden = Math.max(needed - UPLOAD_LIMIT, 0);
@@ -439,21 +390,11 @@ function leftSentence(left: number, unlisted: number, needed: number, runUrl: st
 }
 
 /**
- * The section's Markdown: the summary, then each screen as a part of its own.
+ * The section's Markdown: summary, then screens: name, up-front table (frontOf), minor table,
+ * others in `<details>`.
  *
- * A screen is its name on a line, a table of the rows shown up front (its
- * dark phone and dark desktop, frontOf), a second table for its minor rows,
- * and the other views folded under it in a `<details>`; the part is a big one
- * when any of its rows is (a folded one too), else a minor one. describe puts a screen's part in
- * the slot named for its state, with or without `-dark` or `-light`.
- *
- * @param input `links`: each uploaded picture's attachment URL, by keyOf;
- *   `minor`: the share that makes a change minor, for the fold's label;
- *   `omitted`: how many more screens changed that `rows` leaves out to fit
- *   (review.ts); `left`: the screens of `rows` with no picture (leftOut),
- *   which keep a line saying so (the first NAMED), and `needed`: how many pictures all the rows
- *   have, for the sentence that says how many are not shown; `runUrl`: the
- *   run holding every screenshot, which that sentence links
+ * @param input `links` by keyOf. `minor`: minor share for fold label. `omitted`: cut to fit.
+ *   `left`: picture-less screens (leftOut). `needed`: all rows' pictures. `runUrl`: all shots.
  */
 export function renderTable({
   rows,
@@ -512,18 +453,20 @@ export function renderTable({
       links.has(keyOf({ file: r.change.file, side })),
     );
   /**
-   * Some rows, as a reader takes them in: new views side by side in one line
-   * (there is nothing to compare them with), then a table of the big changes
-   * and one of the minor ones.
+   * Some rows, as read: new views side by side (nothing to compare), then tables of big and minor
+   * changes.
    */
-  /** A view as a reader names it: `dark phone`, `light desktop`. (A shot no column takes is a screen of one view, so it is never named in a list of several.) */
+  /**
+   * A view as a reader names it: `dark phone`, `light desktop`. An uncolumned shot is one-view, so never listed
+   * among several.
+   */
   const viewName = (row: Line) => {
     const v = view(row);
     return `${v.dark ? 'dark' : 'light'}${v.size === 'other' ? '' : ` ${v.size}`}`;
   };
   /**
-   * New views in one row, each in a cell of its own aligned to the top: inline pictures sit on
-   * one baseline, which leaves a short desktop shot hanging at the bottom of a tall phone's.
+   * New views in one row, top-aligned cells: inline pictures share a baseline, leaving short
+   * desktop shots hanging below tall phones'.
    */
   const sideBySide = (pictures: readonly string[]) =>
     pictures.length < 2
@@ -559,7 +502,10 @@ export function renderTable({
   const unlisted = left.slice(NAMED);
   const shown = rows.filter((r) => !unlisted.includes(screenOf(r)));
   const front = frontOf(shown);
-  // Each screen is new, gone or modified by what its views did; omitted screens' kinds aren't known.
+  // Each screen is new, gone or modified by its views; omitted screens' kinds aren't known.
+  // Parts (describe/describe.ts): `head`, `big:<state>` or `minor:<state>`, `fold:open` or
+  // `fold:closed`. Unnameable shots have none. Any big row makes a big part; describe still reads
+  // `header:big`/`header:minor`.
   const kinds = { added: 0, modified: 0, removed: 0 };
   for (const group of byScreen(rows).values()) {
     if (group.every((r) => r.change.kind === 'added')) kinds.added++;
@@ -590,8 +536,8 @@ export function renderTable({
   const bySize = (group: readonly Line[]) =>
     [...group].sort((a, b) => ORDER.indexOf(view(a).size) - ORDER.indexOf(view(b).size));
   const block = (screen: string, group: Line[]) => {
-    // a name comes from the app's own page: a word joiner keeps `#12` or an address in it
-    // from becoming a link, which could close an issue
+    // a name comes from the app's page: a word joiner stops `#12` or an address linking and closing
+    // an issue
     const name = names?.get(screen)?.replace(/#|www(?=\.)/gi, '$&\u2060') ?? screen;
     const up = bySize(group.filter((r) => front.has(r)));
     const folded = bySize(group.filter((r) => !front.has(r)));

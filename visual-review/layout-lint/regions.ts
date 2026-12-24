@@ -1,8 +1,6 @@
-// Each crop's box, worked out once when the page is written (ci#250). The search for a crop that
-// cuts no neighbour (`REGION`, page-client.ts) takes about 20ms a crop; run in the page it held
-// every load up for 10 seconds on a page of 12 states, and the page's own lint loads it 80 times.
-// The same text runs here, so the boxes are the ones the page would have found, and the page
-// reads them off each item (`reg`), keyed by the side it is cut for (`both`, `mock`, `build`).
+// Each crop's box, computed once at page write (ci#250). Running `REGION` (page-client.ts) in-page
+// took 20ms a crop: 10s loads for 12 states, loaded 80 times by the lint. The same text runs here,
+// so boxes match, read via `reg` per side.
 
 import { runInNewContext } from 'node:vm';
 import { CROP, REGION } from './page-client.ts';
@@ -27,8 +25,8 @@ function search(): RegionOf {
 }
 
 /**
- * The sides a page cuts an item's crop for as it opens (page-client.ts's `layout`): a piece on
- * one picture is cut for that one; a piece on both, for each; anything else, for both at once.
+ * Sides an item's crop is cut for at open (page-client.ts's `layout`): one picture's own, both for
+ * two-picture pieces, else one.
  */
 export function sidesOf(it: Item): ('both' | 'mock' | 'build')[] {
   if (it.mock && it.build) return ['mock', 'build'];

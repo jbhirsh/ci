@@ -1,6 +1,5 @@
-// visual-run.ts's frozen copy in a real browser: a test's page scrolled down (and a box in it) is
-// frozen with where it was scrolled to, and the copy is scrolled back there before it is measured.
-// Skipped where WebKit isn't installed (this repo's CI installs it).
+// visual-run.ts's frozen copy in a real browser: a scrolled page and box are restored to their
+// scroll before measuring. Skipped without WebKit (this repo's CI installs it).
 import { existsSync } from 'node:fs';
 import { webkit } from 'playwright';
 import type { Browser } from 'playwright';

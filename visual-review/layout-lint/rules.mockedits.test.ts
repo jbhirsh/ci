@@ -1,4 +1,4 @@
-// mockEdits: the mock is main with only the feature changed, so outside the feature's regions it must be main as it is.
+// mockEdits: the mock is main with only the feature changed. Outside the feature's regions it must be main as is.
 import { describe, expect, it } from 'vitest';
 import { findingsOf, mockEdits } from './rules.ts';
 import type { Item, Screen } from './types.ts';
@@ -123,7 +123,7 @@ describe('mockEdits', () => {
       items: [item('Chip', 10, 590, { box: { x: 10, y: 590, w: 80, h: 50 }, style: square })],
     };
     expect(mockEdits(cut, main)).toEqual([]);
-    // the same tile 40px above the frame's edge, half out of the region: it is the page's, and its corners differ
+    // the same tile 40px above the frame, half out of the region, is the page's, and its corners differ
     const onScreen: Screen = {
       ...screen(),
       features: [{ name: 'cell', box: { x: 0, y: 500, w: 402, h: 50 } }],

@@ -1,5 +1,5 @@
-// The desktop flake: a state measured while the page's own data was still on its way showed a different screen from
-// one measured after it. The capture waits until every request the page made has been answered (events, no timer).
+// The desktop flake: a state measured before the page's data arrived differed from one after. The capture waits for
+// every request's answer (events, no timer).
 import { describe, expect, it, vi } from 'vitest';
 import { capture } from './capture.ts';
 import type { Browser, Page } from './capture.ts';

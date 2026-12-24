@@ -19,7 +19,7 @@ const boxAt = (id: string, x: number, y: number, w: number, h: number): Item => 
   kind: 'box',
   box: { x, y, w, h },
 });
-/** A row of two buttons (left edge `at`, 40px wide each, 10px apart, so 90px) in its own stack. */
+/** Two 40px buttons 10px apart from left edge `at` (90px), in their own stack. */
 const row = (n: number, at: number, y = 100, suffix = '') => [
   ctl(`r${n}a`, `back${suffix}#1`, `s${n}`, at, y),
   ctl(`r${n}b`, `next${suffix}#1`, `s${n}`, at + 50, y),
@@ -28,7 +28,7 @@ const scr = (...items: Item[]): Screen => ({ width: 402, height: 600, items });
 const titles = (s: Screen) => placedAlike(s).map((f) => f.title);
 
 describe('placedAlike', () => {
-  // each row's box is 300px wide from x=20, so a row at 20 sits left, at 125 in the middle, at 230 right
+  // each row's box is 300px wide from x=20: at 20 left, 125 middle, 230 right
   const panel = (n: number, y = 90) => boxAt(`p${n}`, 20, y, 300, 50);
 
   it('names the one row that sits differently, and how many sit the usual way', () => {
@@ -84,7 +84,7 @@ describe('placedAlike', () => {
     // the row is 90px wide: a 98px box is not wider by more than 8, a 98.5px box is
     expect(titles(pair(98, 20))).toEqual([]);
     expect(titles(pair(98.5, 20))).toHaveLength(1);
-    // the box must start no more than 1px right of the row's left edge, and end no more than 1px short of its right edge
+    // the box must start within 1px right of the row's left edge, and end within 1px of its right edge
     expect(titles(pair(300, 19))).toHaveLength(1);
     expect(titles(pair(300, 20)).length).toBe(1);
     const edge = (boxX: number, rowX: number) =>
@@ -123,8 +123,8 @@ describe('placedAlike', () => {
   it('takes the smallest box round the row', () => {
     const big = boxAt('big', 0, 80, 402, 90);
     const s = scr(big, panel(1), panel(2, 200), panel(3, 300), ...row(1, 20), ...row(2, 20, 210), ...row(3, 125, 310));
-    // in the small panel the row (20) is flush left; in the 402px box it would be 20 before and 292 after: both are left, so this
-    // row's finding is for the middle one
+    // in the small panel the row (20) is flush left; in the 402px box, 20 before and 292 after. Both are left, so
+    // this finding is the middle one's.
     expect(titles(s)).toEqual([
       'back and next sit at the middle here, but at the left of their box in the other 2 places',
     ]);

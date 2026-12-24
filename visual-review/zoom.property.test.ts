@@ -44,10 +44,8 @@ describe('places, for any mask', () => {
 });
 
 /**
- * The places as the rule says them, worked out the slow way: two set pixels
- * are in one place when a chain of set pixels joins them, each pixel's
- * 8-pixel cell touching the next one's at a side or a corner; the places
- * by most pixels, then top, then left, five at most.
+ * The rule's places, computed slowly: set pixels are one place when chained by 8-pixel cells
+ * touching at sides or corners. Sorted by pixel count, then top, left; five at most.
  */
 function slowPlaces(m: Uint8Array, w: number, h: number) {
   const set: [number, number][] = [];

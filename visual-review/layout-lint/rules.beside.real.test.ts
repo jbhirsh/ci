@@ -1,5 +1,5 @@
-// An icon beside words in a centred row, on real pages: a winner's crown after a player's name
-// (BoardGames#684), which no rule compared with the name.
+// An icon beside words in a centered row, on real pages: a winner's crown after a name
+// (BoardGames#684). No rule compared it.
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';

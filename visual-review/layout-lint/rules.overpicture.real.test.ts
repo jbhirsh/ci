@@ -1,5 +1,5 @@
-// The timer's pill over the edge of its dial, on a real page in WebKit: the dial's layer takes no clicks, so the
-// page's hit test never saw the pill as covered. Skipped where WebKit is not installed.
+// The timer's pill over its dial's edge, in real WebKit. The clickless dial layer meant hit testing never saw it
+// covered. Skipped without WebKit.
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';

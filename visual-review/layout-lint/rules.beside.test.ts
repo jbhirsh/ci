@@ -125,7 +125,7 @@ describe('buttonsBeside', () => {
     expect(buttons(ctl('a', 0, { font: font(14, 600) }), ctl('b', 70, { font: font(14, 400) }))[0].measured).toBe(
       'weight 400 against 600',
     );
-    // the chosen one of a set (the page's tab) may be bolder than the rest, or lighter; two chosen ones may not differ
+    // the chosen one of a set (the page's tab) may be bolder or lighter; two chosen may not differ
     expect(buttons(ctl('a', 0, { font: font(14, 600), current: true }), ctl('b', 70))).toEqual([]);
     expect(buttons(ctl('a', 0), ctl('b', 70, { font: font(14, 600), current: true }))).toEqual([]);
     expect(

@@ -1,14 +1,5 @@
-// The comparison behind `Visual changes` (ci#64): a PR's screenshots
-// against main's of the commit the PR is built on, each a folder tree of
-// PNGs as visual-shots uploaded it. Shots pair by their path in the tree. A
-// pair that differs in more than `ratio` of its pixels, or in size, has
-// changed; a shot only the PR has is new; one only main has is gone.
-//
-// Both trees come from artifacts, and the PR's from the PR's own code, so
-// every path is checked here, where it enters: a shot's path is folders and
-// a file name of letters, digits, `.`, `_` and `-`, ending `.png`, and no
-// part is `.` or `..`. Anything else stops the comparison rather than being
-// skipped, since a PR that hides a screen behind an odd name must not pass.
+// The comparison behind `Visual changes` (ci#64): a PR's screenshots against main's of its base
+// commit. Shots pair by path. A pair differing past `ratio` of pixels, or in size, changed.
 
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -25,7 +16,8 @@ export const MAX_SHOTS = 5000;
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 /**
- * Whether a path in a shots tree is one this takes.
+ * Whether a path in a shots tree is one this takes. PR artifacts come from PR code, so paths are
+ * checked. Bad ones stop, never skip: an odd name mustn't hide a screen.
  *
  * @param file posix, relative
  */
@@ -78,9 +70,8 @@ export type Change = {
 const sizeOf = (png: Buffer) => ({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) });
 
 /**
- * How much taller than wide a shot may be: one screen. A real iPhone Pro
- * screen is 2.17 times its width, a laptop's under 1; a capture of a whole
- * scrolling page (ci#247) is more, and fails.
+ * How much taller than wide a shot may be: one screen. An iPhone Pro is 2.17 times its width, a
+ * laptop under 1; a full-page capture (ci#247) fails.
  */
 export const MAX_SHOT_ASPECT = 2.4;
 
@@ -92,8 +83,8 @@ export function tallShots(changes: Change[]) {
 /**
  * The PR's shots against main's.
  *
- * @param options `before`: main's tree; `after`: the PR's; `minor`: the share
- *   under which a change is small (0.001), and gets a look (zoom.ts)
+ * @param options `before`: main's tree. `after`: the PR's. `minor`: the share below which a change
+ *   is small (0.001) and gets a look (zoom.ts).
  * @returns in path order
  */
 export function compareShots({

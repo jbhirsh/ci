@@ -1,6 +1,5 @@
-// The layout rules' edges and orders that a plain unit test pins (mutation testing, ci#250): the
-// exact boundary of each comparison, the nearest of several candidates, and the guards that keep a
-// stray piece out of a rule. Part of the plain-test set: no browser.
+// Layout rule edges and orders pinned by plain tests (mutation testing, ci#250): exact boundaries,
+// nearest candidates and stray-piece guards. No browser.
 
 import { describe, expect, it } from 'vitest';
 import {

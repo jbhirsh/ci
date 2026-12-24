@@ -1,8 +1,6 @@
-// The before-and-after page (ci#379), one self-contained HTML file: a page menu (a sidebar on a
-// wide screen), that page's screens and pop-ups each as Before beside After, switches for the
-// differences (outlines) and light mode, an iOS / Desktop toggle, and tap to enlarge. The layout
-// lint review page's colours and zoom. Pure: it returns the HTML. Every name in it comes from a
-// PR's own files, so they reach the page only as JSON the script writes as text.
+// The before-and-after page (ci#379), one self-contained HTML file, with the layout lint review
+// page's colors and zoom. Pure: returns the HTML. Names come from PR files, so they reach the page
+// only as JSON written as text.
 
 import { ZOOM_CLIENT, ZOOM_CSS } from '../layout-lint/zoom-client.ts';
 import type { PageGroup } from './model.ts';
@@ -161,7 +159,10 @@ ${ZOOM_CLIENT}
 
 const escapeText = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-/** The page's HTML. */
+/**
+ * The page's HTML. Page menu (sidebar when wide), Before beside After, outline and light switches,
+ * iOS / Desktop toggle, tap to enlarge.
+ */
 export function pageHtml({ title, pages, until }: PageInput): string {
   const data = JSON.stringify({ title, pages, until }).replace(/</g, '\\u003c');
   return `<!DOCTYPE html>

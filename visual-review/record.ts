@@ -1,40 +1,21 @@
-// What visual review keeps in the description it writes (ci#144), in place
-// of the upload comment it used to post: a hidden record line at the start
-// of its block, and the rule for which edits of the description are its own.
-// Pure, and light enough for the find job, which installs nothing.
+// What visual review keeps in the description (ci#144): a hidden record line in its block. It also says which edits
+// are its own. Pure and light, as the find job installs nothing.
 //
-// The record line says which result the block shows and where its pictures
-// are:
-//
-//   <!-- visual-review:upload sha=<head> fingerprint=<8 hex> format=<n> layout=<8 hex> run=<id> assets=<id>,<id> page=<run>.<artifact>.<until> -->
-//
-//   - sha, the head the result was found on; run, the screenshot run;
-//   - fingerprint, format and layout decide whether a new result needs a new
-//     upload (review.ts): all three the same, the review re-renders the
-//     table from `assets` instead, so a slot added later fills with no
-//     upload;
-//   - assets, the attachment ids, in the order the review picks its
-//     pictures (table.ts's pick);
-//   - page, when there is one, the before-and-after page (before-after/publish.ts): the run
-//     it was uploaded to, its artifact, the day GitHub deletes it and, when it holds GIFs,
-//     which (before-after/gifs.ts): other GIFs need another page.
-// It is read from the description, which the PR's author can edit, so it
-// only ever decides whether to upload again and which links to re-render
-// with: editing it can make the PR's own table stale, never change what
-// `Visual changes` says, which reads only the Actions token's statuses.
-//
-// An edit of the description that changes only visual review's block (its
-// first upload adds it, at the end) and the contents of its slots (their
-// markers kept) is the upload's own, and starts no review (find.ts): judged
-// by the text, never by who edited, as BOT_PR_TOKEN is the owner's account.
-// A slot added or removed is an author's edit, and is reviewed.
+//     <!-- visual-review:upload sha=<head> fingerprint=<8 hex> format=<n> layout=<8 hex> run=<id> assets=<id>,<id> page=<run>.<artifact>.<until> -->
 
 import { blocks } from '../describe/describe.ts';
 
-/** The bot's name in its description block and slots. */
+/**
+ * The bot's name in its description block and slots. Block and slot edits start no review
+ * (find.ts), judged by text, as BOT_PR_TOKEN is the owner's account. Added or removed slots are
+ * reviewed.
+ */
 export const BOT = 'visual-review';
 
-/** What the record line says. */
+/**
+ * What the record line says. `sha` is the head; `run` the screenshot run. Matching fingerprint,
+ * format and layout re-render from `assets` (table.ts's pick order), uploading nothing.
+ */
 export type Record = {
   sha: string;
   fingerprint: string;
@@ -58,7 +39,8 @@ export function parsePage(id: string): Page {
 }
 
 /**
- * The record line for a result.
+ * The record line for a result. The PR's author can edit it: it only decides re-uploads and links,
+ * never `Visual changes`, which reads Actions-token statuses alone.
  */
 export function recordLine({ sha, fingerprint, format, layout, run, assets, page }: Record) {
   return `<!-- visual-review:upload sha=${sha} fingerprint=${fingerprint} format=${format} layout=${layout} run=${run} assets=${assets.join(',')}${page ? ` page=${page}` : ''} -->`;
@@ -96,9 +78,8 @@ export function assetLink(id: string) {
 }
 
 /**
- * A description without visual review's block, its slots emptied (their
- * marker lines kept) and its end trimmed: what an edit must change for it
- * to be more than the upload's own.
+ * The description without visual review's block, slots emptied (markers kept), end trimmed: a real
+ * edit must change this.
  */
 export function outsideOwnBlocks(body: string) {
   return body

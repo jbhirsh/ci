@@ -242,7 +242,8 @@ describe('cropScreen', () => {
       features: [f(150, 30), f(160, 100), f(180, 400), f(50, 40), f(500, 40)],
     };
     const out = cropScreen(s, { x: 20, y: 100, w: 300, h: 100, sx: 0, sy: 0 }, 874);
-    // inside: 50..80; 60..160 is cut at 100 and kept (40% shows); 80..480 would show 5% of it, a sliver of another part, so it is dropped; above the picture and below it are dropped
+    // inside: 50..80. 60..160 is cut at 100 and kept (40% shows). 80..480 would show 5%, a sliver of another part, so
+    // dropped. Above and below the picture are dropped.
     expect(out.features?.map((x) => [x.box.y, x.box.h])).toEqual([
       [50, 30],
       [60, 40],

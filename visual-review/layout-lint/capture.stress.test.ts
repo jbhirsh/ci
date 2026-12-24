@@ -1,5 +1,5 @@
-// The harder conditions (WCAG 1.4.4, 1.4.10, 1.4.12), in a real WebKit page: a piece that breaks
-// under one is found, the same piece mended is clean (ci#317).
+// The harder conditions (WCAG 1.4.4, 1.4.10, 1.4.12), in real WebKit: a breaking piece is found,
+// mended is clean (ci#317).
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';

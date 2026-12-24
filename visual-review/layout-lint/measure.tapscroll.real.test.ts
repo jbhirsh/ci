@@ -1,6 +1,5 @@
-// A control inside a sideways scroller is probed after the scroller moves it into view, but its tap
-// area is reported around the place it was measured: the box it has in the answer. (Before, the
-// reach was added to the moved box, so two buttons in a scroller got one shared, shifted tap area.)
+// A sideways scroller's control is probed after scrolling into view; its tap area is reported round
+// the measured box. Once, reach added to the moved box gave two buttons one shifted area.
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';

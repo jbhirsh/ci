@@ -1,8 +1,6 @@
-// Names for the review page (ci#250), in words a person says. The lint's own labels are what the
-// page's code gives an element ("the icon in "Sort A→Z"", "a box"); a person needs the place a piece
-// sits in and what the piece is: "Sort A→Z" holds "Sort", "A→Z" and an icon; a column of chips sits
-// under its heading. This reads only the measured screens (their items, boxes and nesting), never
-// the page's code, so it works on a mock and a build alike. Pure.
+// Names for the review page (ci#250), in words a person says. Lint labels describe code elements;
+// people need the piece and its place. Reads only measured screens, never code, so mock and build
+// both work. Pure.
 
 import type { Box, Item, Screen } from './types.ts';
 import { touchesFeature } from './rules.ts';
@@ -10,7 +8,7 @@ import { touchesFeature } from './rules.ts';
 export type Side = 'mock' | 'build';
 
 export type Namer = {
-  /** the place an item sits in: the control that holds it, else the heading above it, else where on the screen it is */
+  /** the place an item sits: its control, else the heading above, else where on screen */
   place(id: string, side: Side): string;
   /** the item as a person names it: its words, or what it is and where ("icon in Sort A→Z") */
   piece(id: string, side: Side): string;
@@ -29,8 +27,8 @@ const tidy = (s: string) => s.replace(GLYPHS, ' ').replace(/\s+/g, ' ').trim();
 /** a value that a label above or beside it gives its meaning ("Any", "4", "2–7") */
 const valueLike = (s: string) => /^(any|[\d][\d–\-.,]*)$/i.test(s);
 /**
- * A sentence of more than 40 characters, as its first clause or its first words (cut at a word,
- * never with "…"): "30 games, 10 min to 8 hrs. What fits tonight?" is "30 games, 10 min to 8 hrs".
+ * A sentence over 40 characters, as its first clause or words (cut at a word, never "…"). "30
+ * games, 10 min to 8 hrs. What fits tonight?" gives "30 games, 10 min to 8 hrs".
  */
 export function shorten(s: string): string {
   if (s.length <= 40 || !/\s/.test(s)) return s;
@@ -89,7 +87,10 @@ export function namerOf(build: Screen, mock?: Screen): Namer {
     });
   };
 
-  /** A control's words as its own pieces say them: "Time: Any", never "TimeAny"; a bare value takes its label ("Players: 4"). */
+  /**
+   * A control's words as its pieces say them: "Time: Any", never "TimeAny"; a bare value takes its label ("Players:
+   * 4").
+   */
   const words = (it: Item, s: Screen): string => {
     const side: Side = s === screens.mock ? 'mock' : 'build';
     const said = wordsOf(it, s, side);
@@ -168,7 +169,7 @@ export function namerOf(build: Screen, mock?: Screen): Namer {
       const gap = it.box.y - (o.box.y + o.box.h);
       const over = across(o.box, it.box);
       if (gap < -2 || gap > HEADING_GAP || over < 0.3 * Math.min(o.box.w, it.box.w)) continue;
-      // a heading is set apart from what it heads: bold, or in capitals, or larger; words inside a control are its own
+      // a heading is set apart from what it heads: bold, capitals or larger; words inside a control are its own
       const text = unquote(o.label);
       const up = text === text.toUpperCase() && /\p{L}/u.test(text);
       const apart = (o.font?.weight ?? 400) >= 600 || up || (o.font?.size ?? 0) >= (it.font?.size ?? 99) * 1.15;
@@ -179,7 +180,8 @@ export function namerOf(build: Screen, mock?: Screen): Namer {
         o.font.size === it.font.size &&
         o.font.weight === it.font.weight &&
         o.font.family === it.font.family;
-      // words inside a control are its own, but a full-width row that opens a section ("Good for ›") heads what is under it
+      // words inside a control are its own, but a full-width section-opening row ("Good for ›") heads what is under
+      // it
       if (!apart || alike || (held?.kind === 'control' && held.box.w < 0.8 * s.width)) continue;
       if (!best || gap < best.gap - 1 || (Math.abs(gap - best.gap) <= 1 && over > best.over))
         best = { gap, over, text: unquote(o.label) };

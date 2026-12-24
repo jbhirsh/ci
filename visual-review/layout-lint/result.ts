@@ -1,11 +1,6 @@
-// What a lint run writes to `<state>-lint.json` (ci#250), and how it is read back: by the review
-// page's generator and by mock-check, which fails a pair on a finding that is not a marked
-// exception. The file comes from a run, but an agent may have edited it, so its shape is checked
-// here, and what it says about severity is never trusted: findings are derived again from the
-// measured screens, where only a `data-lint-ok` mark makes one deliberate. That is not
-// tamper-proof: the screens are in the same file, so whoever can edit it can edit a mark in (a
-// reason is required, and an item's shape is checked). Only a run against the real pages, which
-// the review page's own pictures show, ties a result to the build.
+// What a lint run writes to `<state>-lint.json` (ci#250), read by the page generator and mock-check
+// (which fails unmarked findings). Agents may edit it, so shape is checked and severity re-derived
+// from screens.
 
 import { readFileSync } from 'node:fs';
 import { findingsOf } from './rules.ts';
@@ -35,8 +30,8 @@ const boxOk = (b: unknown) => {
   return !!v && ['x', 'y', 'w', 'h'].every((k) => finite(v[k]));
 };
 const KINDS = ['text', 'icon', 'control', 'image', 'box'];
-// an item whose shape is off could hide a finding (a kind that is no control, a tap that is a string,
-// an `ok` with no reason): each is refused by name
+// a badly shaped item could hide a finding: a non-control kind, string tap or reasonless `ok`. Each
+// is refused by name
 const itemOk = (i: unknown) => {
   const v = i as Partial<Item> | null;
   if (!v || typeof v.id !== 'string' || typeof v.label !== 'string') return false;
@@ -94,6 +89,10 @@ export function readResult(file: string): LintResult {
   } as LintResult;
 }
 
-/** The result's findings, derived from its screens. */
+/**
+ * The result's findings, derived from its screens. Only a `data-lint-ok` mark (with a reason) makes
+ * one deliberate. Not tamper-proof, as marks can be edited in. Only a real-page run ties results to
+ * builds.
+ */
 export const findingsFor = (r: LintResult): Finding[] =>
   findingsOf(r.build, r.mock, r.scale, r.drift === true, r.main, r.stress);

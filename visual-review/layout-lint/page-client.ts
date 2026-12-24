@@ -1,15 +1,5 @@
-// The review page's script, as text (ci#250). Written from what the owner asked for over the
-// review pages: for each state the whole panel of the mock and the build (sticky, with a box that
-// blinks once where the chosen difference is), then the differences in groups that open. A group
-// shows its mock and build zoomed on the thing itself, a picker when it holds several items, and
-// one line for each way an item differs. Pressing a line draws what it means on both pictures
-// (arrows between the measured edges for a height, dimension lines for a width, a highlight on the
-// text or the box for the rest) and the marks blink once and go. Each line, group, state and the
-// whole page has "Match mock" (an undo arrow) and "Accept build" (a check). Choices are kept in
-// the artifact's db (`review/choices`) so a reload keeps them; the page works without it. Done
-// tells the agent. Each feature opens with its whole screen (one Match mock / Accept build for everything on it,
-// labelled with how many differences it covers), under an iOS / Desktop toggle when the states say their platform.
-// No template literals here: the script is a String.raw template.
+// The review page's script, as text (ci#250), written from the owner's requests. No template literals here: the
+// script is a String.raw template.
 
 import { ZOOM_CLIENT } from './zoom-client.ts';
 
@@ -17,10 +7,9 @@ import { ZOOM_CLIENT } from './zoom-client.ts';
 export const CROP = { PAD: 9, MIN_W: 150, MIN_H: 64 };
 
 /**
- * The crop of one piece (`regionOf`), as text: run in the page, and by page.ts when it writes the
- * page, so each box is worked out once, in Node, rather than at every load (a search over the
- * pieces round it, about 20ms a crop: 10 seconds a load on a page of 12 states, and the page's own
- * lint loads it 80 times). It reads only its arguments and `CROP`'s names.
+ * One piece's crop (`regionOf`), as text: run in-page and by page.ts, so computed once in Node.
+ * In-page took 20ms a crop: 10s a load for 12 states, loaded 80 times. Reads only arguments and
+ * `CROP`'s names.
  */
 export const REGION = String.raw`function regionOf(st, it, only, minHigh) {
   var boxes = ['mock', 'build'].filter(function (s) { return it[s] && (!only || s === only); }).map(function (s) { return it[s]; });
@@ -243,6 +232,10 @@ export const REGION = String.raw`function regionOf(st, it, only, minHigh) {
   return reg;
 }`;
 
+/**
+ * Sticky mock and build panels, blinking boxes and lines at differences. "Match mock" and "Accept
+ * build" choices persist in the artifact db (`review/choices`), though the page works without it.
+ */
 export const CLIENT = String.raw`
 (async function () {
   var data = JSON.parse(document.getElementById('data').textContent);

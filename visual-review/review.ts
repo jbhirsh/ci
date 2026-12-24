@@ -1,44 +1,6 @@
-// One review (ci#64): a screenshot run's shots against main's, the table
-// handed to the attach job and the `Visual changes` status set, for one PR
-// or one mockup.
-// It runs from main's code with the Actions token, checks nothing out, and
-// reads the shots only as bytes from the runs' artifacts. Everything a PR's
-// code wrote is checked where it's read: the manifest (visual-shots), the
-// shots' paths and sizes (compare.ts), and the base commit, which must be
-// on main and no older than the PR's merge base.
-//
-// For a PR, in order:
-//   1. the run's `visual-shots` artifact, or why there is none: the
-//      screenshot job failed, or took nothing (a docs-only PR);
-//   2. main's shots of the base: its newest push run of the screenshot
-//      workflow there, else its newest run by hand on main that is no
-//      mockup (reference). A push run still running: the status waits
-//      (main's run finishing starts a review of every PR waiting on it,
-//      find.ts). None with shots: the status fails, saying to run the
-//      workflow on main by hand, whose finish settles it too;
-//   3. the comparison, its rows and its fingerprint (status.ts);
-//   4. the status, on the run's head commit; on a head's first result with
-//      screens, the description's Screens approved box is opened first, since
-//      a tick there is the last head's (status.ts);
-//   5. the hand-off to the attach job (attach.ts, ci#144), an artifact: when
-//      the result differs from the one the description's record names
-//      (record.ts), the pictures and the table with each picture's local
-//      path, for attach to upload in one BOT_PR_TOKEN edit of the
-//      description; when it's the same, the table re-rendered from the
-//      record's links, for attach to place with the Actions token alone, so
-//      a slot added later fills with no new upload. A PR whose table came
-//      from an upload comment (before ci#144) has no record: its newest
-//      genuine comment stands in for it, and attach hides it;
-//   6. for Dependabot's npm bump, enable.ts, which turns auto-merge on only
-//      after "No visual changes", with BOT_PR_TOKEN: GitHub then names the
-//      owner as having turned it on, which status.ts never reads as an
-//      acceptance on a bot's PR.
-// A mockup does 1 to 3 and 5 on its issue, and sets no status.
-//
-// The result shown before, which keeps a result's first-shown time across heads, comes
-// from the Actions token's own `Visual changes` statuses on the PR's heads
-// (earlierResult), never from the description or a comment, which the PR
-// can edit.
+// One review (ci#64) of a PR or mockup: shots against main's, the attach job's table and
+// `Visual changes` status. It runs main's code with the Actions token, checking nothing out. Shots
+// are only artifact bytes. PR-written data is checked where read.
 
 import { gifKey, gifRefs } from './before-after/gifs.ts';
 import type { GifRef } from './before-after/gifs.ts';
@@ -97,15 +59,18 @@ export type Io = {
   api: Api;
   graphql: (query: string, variables: Record<string, unknown>) => unknown;
   /**
-   * downloads a run's visual-shots artifact into `dir`: 'none' when the run has none, 'expired'
-   * when it's gone; any other failure throws, never passing for "no shots"
+   * downloads a run's visual-shots artifact into `dir`: 'none' if none, 'expired' if gone. Other
+   * failures throw, never passing for "no shots"
    */
   artifact: (runId: number, dir: string) => 'ok' | 'none' | 'expired';
   /** writes what the attach job reads: the hand-off and the pictures */
   handoff: (handoff: Handoff, files: { name: string; bytes: Buffer }[]) => void;
   /** BOT_PR_TOKEN's account, whose upload comments (before ci#144) count */
   uploader: string;
-  /** enable.ts, for one PR */
+  /**
+   * enable.ts, for one PR. Dependabot's npm bumps get auto-merge (BOT_PR_TOKEN) only after "No
+   * visual changes". status.ts never reads that as acceptance.
+   */
   enable: (number: number) => string;
   /** asks for the before-and-after page, built once the review is done; none where it can't be uploaded */
   page?: (request: PageRequest) => void;
@@ -155,14 +120,8 @@ export type Handoff = {
 };
 
 /**
- * The shape of an upload's section. It goes up whenever the section's form
- * changes (table.ts, describe/describe.ts), so a PR whose last upload is
- * the old form gets one new upload in the new form, though its pictures
- * didn't change: the fingerprint alone would leave it as it was. 4: the
- * pictures in the description, no upload comment (ci#144). 5: a screen's
- * dark phone and desktop up front, its other views folded (ci#225). 6: pictures
- * shown at a width that fits the screen's real size, not one width for all. 7: a
- * screen's new views in one row of top-aligned cells.
+ * Upload form version: bump on form changes (table.ts, describe.ts). 4: pictures in description
+ * (ci#144). 5: views folded (ci#225). 6: widths fit screens. 7: new views in one row.
  */
 export const UPLOAD_FORMAT = 7;
 
@@ -175,17 +134,13 @@ function reaches(io: Io, from: string, to: string) {
 }
 
 /**
- * The finished screenshots of a branch's tip that is not on main, downloaded
- * into a folder under `dir`: the reference for a PR stacked on that branch
- * (its base is another PR's branch), so its table shows only what the PR
- * itself changed, against the work below it. They come from the newest
- * run of the screenshot workflow for a PR on the tip (lib/pr-run.ts). 'waiting' while
- * that run is still going, 'missing' when it has none to read (the PR below
- * has no run on this tip, or its shots expired).
+ * The reference for a stacked PR: the branch tip's screenshots from its newest PR run
+ * (lib/pr-run.ts). So only the PR's changes show. 'waiting' while running; 'missing' without run or
+ * expired.
  *
  * @param io
  * @param s
- * @param base the branch tip the PR's shots were built on
+ * @param base branch tip built on
  * @param dir
  */
 export function stackedReference(
@@ -207,12 +162,11 @@ export function stackedReference(
 }
 
 /**
- * Checks the base a PR's run says it was built on: on main, and no older
- * than the PR's merge base. Throws otherwise.
+ * Checks the base a PR's run claims: on main, no older than the PR's merge base, else throws.
  *
  * @param io
  * @param base
- * @param head the PR's head, null for a mockup
+ * @param head the PR's head, null for mockups
  */
 export function checkBase(io: Io, base: string, head: string | null) {
   if (!reaches(io, base, io.main)) {
@@ -229,26 +183,8 @@ export function checkBase(io: Io, base: string, head: string | null) {
 }
 
 /**
- * Main's shots of the base, downloaded into a folder under `dir`, or why
- * not. They come from main's newest push run of the screenshot workflow on
- * the base, else from its newest successful run by hand on main whose shots
- * are no mockup's: a commit that started no push run (one merged with the
- * Actions token, as Dependabot's can be) gets its shots from a run started
- * by hand. A mockup's shots carry its issue in their manifest
- * (visual-shots/shots.ts), the one thing that tells a mockup's run from
- * main's, since the REST run gives no dispatch inputs: they're never main's.
- * Only a push run still running is waited for: a run by hand is known to be
- * main's only once its shots are in, and its finish settles the PRs that
- * failed for want of them (find.ts).
- *
- * A push run's conclusion isn't read, as before: its shots go up only once
- * its tests pass (the job's last step), and a later job, such as the
- * reports, can fail the run without touching them, so requiring success
- * would drop good references from every app. A run by hand is a new source,
- * held to the stricter rule: only a successful one, which also leaves out
- * one cancelled after its upload. Its manifest must name the dispatch event
- * and say outright that it's no mockup's (a `mockupIssue` of null), and
- * be of the base itself, since a run by hand takes main's head.
+ * Main's shots of the base, downloaded under `dir`, or why not. From main's newest screenshot push
+ * run on the base, else its newest successful non-mockup hand run.
  */
 export function reference(io: Io, s: Settings, base: string, dir: string): { ready: string } | 'waiting' | 'missing' {
   const runs = (event: string, rest: string) =>
@@ -260,11 +196,17 @@ export function reference(io: Io, s: Settings, base: string, dir: string): { rea
     ).workflow_runs ?? [];
   const fresh = () => mkdtempSync(path.join(dir, 'run-'));
   const push = newest(runs('push', 'per_page=10'));
+  // A push run's conclusion is ignored: shots upload after tests pass, and later report jobs may
+  // fail it.
   if (push?.status === 'completed') {
     const into = fresh();
     if (io.artifact(push.id, into) === 'ok') return { ready: into };
   }
+  // Commits without push runs (Actions-token merges, as Dependabot's can be) get hand-run shots.
+  // REST gives no dispatch inputs, so only the manifest tells mockups apart.
   const byHand = runs('workflow_dispatch', 'status=success&per_page=20').toSorted((a, b) => b.id - a.id);
+  // Hand runs must succeed, which also excludes ones cancelled after upload. Only running push runs
+  // are waited for; a hand run's finish settles its waiters (find.ts).
   for (const run of byHand) {
     const into = fresh();
     if (io.artifact(run.id, into) !== 'ok') continue;
@@ -289,9 +231,8 @@ export function reference(io: Io, s: Settings, base: string, dir: string): { rea
       return { ready: into };
     }
   }
-  // No push run at all ([skip ci], a merge with the Actions token, or a
-  // workflow that didn't run) and none by hand: nothing will finish to
-  // settle it, so it's missing, not waiting.
+  // No push run ([skip ci], Actions-token merge, no workflow run) and no hand run: nothing will
+  // finish. So missing, not waiting.
   return push && push.status !== 'completed' ? 'waiting' : 'missing';
 }
 
@@ -342,14 +283,14 @@ function uploads(io: Io, number: number) {
 }
 
 /**
- * The `Visual changes` status on a commit, or null: only the Actions
- * token's, since a PR's own workflow could post one under that name.
+ * The `Visual changes` status on a commit, or null. Only the Actions token's: a PR's workflow could
+ * post that name.
  */
 function statusOn(io: Io, sha: string) {
   return statusFrom(io.api, io.repo, sha, CONTEXT);
 }
 
-/** How many of a PR's commits, and of the heads its force-pushes made and replaced, earlierResult looks at, at most, each. */
+/** How many of a PR's commits, and force-pushed heads, earlierResult looks at most, each. */
 export const HEADS_LOOKED_AT = 30;
 
 /** A force-push, as GraphQL gives it here. */
@@ -359,9 +300,8 @@ export type ForcePush = {
 };
 
 /**
- * The heads a PR's force-pushes replaced and made, newest first, from
- * GraphQL: the REST timeline names only the head a force-push made, and the
- * one it replaced is where a result's mark sits after a rebase.
+ * The heads a PR's force-pushes replaced and made, newest first, via GraphQL. REST names only the
+ * new head; after a rebase the mark sits on the replaced one.
  */
 function forcePushedHeads(io: Io, number: number): string[] {
   const [owner, name] = io.repo.split('/');
@@ -384,25 +324,20 @@ function forcePushedHeads(io: Io, number: number): string[] {
 }
 
 /**
- * The description of the result the PR shows, or showed last: the Actions
- * token's `Visual changes` on `head`, then on the PR's earlier heads, newest
- * first (its commits, then the heads its force-pushes made and replaced, so
- * a rebase keeps its mark), from the first that holds a result: a mark,
- * or a success with none ("No visual changes"), so a result that went away
- * and came back is shown afresh. A pending or a failed status is no result,
- * and the walk passes it. At most HEADS_LOOKED_AT commits (of the 250
- * oldest, all the REST API lists) and as many force-pushes. A commit that
- * is also another PR's head counts too (a PR stacked on another): its mark
- * carries over only to the same fingerprint, the same pictures that PR
- * already showed.
+ * The description of the PR's shown result: the Actions token's `Visual changes` on `head`, else on
+ * earlier heads, newest first. First-shown times come only from Actions statuses, as PRs edit other
+ * text.
  */
 export function earlierResult(io: Io, number: number, head: string) {
+  // A stacked PR's shared head counts: marks carry only for the same fingerprint.
   const commits = (pages(io.api, `repos/${io.repo}/pulls/${number}/commits`) as { sha: string }[])
     .map((c) => c.sha)
     .reverse()
     .filter((sha) => sha !== head)
     .slice(0, HEADS_LOOKED_AT);
   const heads = [...new Set([head, ...commits, ...forcePushedHeads(io, number)])];
+  // Force-pushed heads keep marks across rebases. It stops at a mark or markless success, so
+  // returning results show afresh.
   for (const sha of heads) {
     const found = statusOn(io, sha);
     if (found && (readMark(found.description) || found.state === 'success')) {
@@ -421,12 +356,8 @@ const dropped = (all: readonly Line[], shown: readonly Line[]) => {
 };
 
 /**
- * What decides how a result is laid out, besides its pictures: the share
- * that makes a change minor and which changes are. A `minor` setting changed
- * in an app's config re-uploads the open PRs once. Over the upload limit,
- * also which pictures were picked, as rank's order (ci#209) or a renamed
- * column changes them under the same fingerprint: the record's links would
- * otherwise land on other pictures. Under the limit it's what it was before.
+ * What decides layout besides pictures: the minor share and minor changes. Over the upload limit,
+ * also picked pictures, lest the record's links land on others.
  */
 const layoutOf = (rows: readonly Line[], minor: number, pictures: readonly Picture[], needed: number) => {
   const over = needed > UPLOAD_LIMIT;
@@ -452,9 +383,8 @@ export function pictureFile(i: number) {
 const SAMPLE_ID = '00000000-0000-0000-0000-000000000000';
 
 /**
- * How much longer a section with `count` pictures grows once attach has
- * uploaded them: each local path (`./01.png`) becomes a link, and the record
- * line gains each picture's id and a comma.
+ * How much a `count`-picture section grows after upload: each `./01.png` becomes a link, the record
+ * gains ids and commas.
  */
 export function growth(section: string, count: number) {
   let n = count * (SAMPLE_ID.length + 1);
@@ -488,8 +418,8 @@ function pictureBytes(
     }
     const l = look as Look;
     if (p.side === 'where') return png(outlined(image(after, p.file), l.places));
-    // One picture of the three patches, side by side: the changed place in
-    // main's shot, the PR's, and pixelmatch's diff, each enlarged alike.
+    // One picture of three patches side by side: the changed place in main's shot, the PR's,
+    // pixelmatch's diff, equally enlarged.
     const patch = (img: Image) => enlarge(crop(img, l.zoom), l.scale);
     return png(
       sideBySide([
@@ -506,15 +436,12 @@ function pictureBytes(
 }
 
 /**
- * The finished section for `links`, each picture's link by keyOf. GitHub
- * refuses a description over 65,536 characters, and the section goes in
- * beside the rest of it: a table over MAX_CHARS less 20,000 characters (room for the description around it), less `slack`, drops
- * its last (smallest) screens and says how many. A screen already left out
- * for pictures (`left`) is never dropped too, so it's counted once.
+ * The finished section for `links`, by keyOf. GitHub caps descriptions at 65,536 characters. So tables over
+ * MAX_CHARS less 20,000 and `slack` drop smallest screens, saying how many. `left` screens aren't dropped
+ * twice.
  *
  * @param io
- * @param input slack: how much longer the section will grow once written (its
- *   local paths swapped for links)
+ * @param input slack: growth from links
  */
 function render(
   io: Io,
@@ -577,9 +504,8 @@ function render(
 }
 
 /**
- * Opens the description's Screens approved box again, for a head the owner
- * hasn't looked at. Read again right before the write, and only while the PR
- * is still at `head`: a tick made since is the owner's, on this head.
+ * Reopens the description's Screens approved box for an unseen head. Re-read just before writing,
+ * only while at `head`: a tick made since is for this head.
  */
 function untick(io: Io, number: number, head: string) {
   const pr = io.api('GET', `repos/${io.repo}/pulls/${number}`) as {
@@ -646,8 +572,8 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
   }
 
   const base = manifest?.base ?? '';
-  // A PR stacked on another PR's branch was built on that branch's tip, which
-  // main has no shots of: its reference is that branch's own finished shots.
+  // A stacked PR built on another branch's tip, which main has no shots of. Its reference is that
+  // branch's finished shots.
   const stacked = manifest !== null && target.kind === 'pr' && !reaches(io, base, io.main);
   const onto = stacked ? 'the branch below it' : 'main';
   const theirs = mkdtempSync(path.join(tmpdir(), 'main-'));
@@ -656,8 +582,8 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
     compared: { rows: Line[]; changes: Change[]; before: string } | null;
   } => {
     if (!manifest) {
-      // No shots is a pass only from a run that succeeded; an expired
-      // artifact, or a run that failed or was cancelled, isn't one.
+      // No shots passes only from a successful run; expired artifacts and failed or cancelled runs
+      // don't.
       if (got === 'none' && run.conclusion === 'success') {
         return { result: { kind: 'no-shots' }, compared: null };
       }
@@ -699,12 +625,9 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
   // came from an upload comment, that comment.
   const record = parseRecord(body);
   const legacy = record ? [] : uploads(io, number);
-  // A table is wanted but can't be made: main has no shots of the base, or this
-  // run failed. The description would otherwise keep the "Waiting for
-  // screenshots" note (waiting.ts) for ever, saying the run is still going: the
-  // note says what happened instead, keeping the record so the next review that
-  // can compare still reuses its pictures. Only a PR whose description already
-  // has a visual-review block has a stale note to replace.
+  // A table is wanted but impossible: no main shots, or a failed run. Replace the stale "Waiting
+  // for screenshots" note (waiting.ts), keeping the record for picture reuse. Only PRs with a
+  // visual-review block have one.
   const unsettled = (r: Result, base: string) => {
     if (!record || record.sha === run.head_sha) return;
     const sha = run.head_sha.slice(0, 7);
@@ -748,6 +671,7 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
     const left = leftOut(rows, pictures);
     // the page is asked for only where one can be uploaded and there is a screen to show
     const ask = rows.length > 0 ? io.page : undefined;
+    // A changed result hands attach (ci#144) pictures to upload with BOT_PR_TOKEN.
     const hand = (
       rest: Omit<Handoff, 'version' | 'kind' | 'number' | 'head' | 'run'>,
       files: { name: string; bytes: Buffer }[] = [],
@@ -848,13 +772,11 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
 
   const facts = pullFacts(io, number);
   const before = earlierResult(io, number, run.head_sha);
-  // Whether this head already has a result with screens in it: the first one
-  // is the first look at the head, so a tick the description holds is the
-  // last head's, never this one's.
+  // Whether this head already has a result with screens. The first is the head's first look, so any
+  // existing tick was the last head's.
   const looked = readMark(statusOn(io, run.head_sha)?.description) !== null;
-  // What the coverage check asks of the PR (a feature without a GIF, new
-  // exceptions to the crawl): read once a screen comparison exists, since its
-  // new screens come from the shots; a bot's PR has no owner boxes to tick.
+  // The coverage check's asks (GIF-less feature, new crawl exceptions), read after comparison as
+  // new screens come from shots. Bot PRs have no owner boxes.
   const coverage = (text: string) =>
     facts.pull.bot || result.kind !== 'compared'
       ? undefined
@@ -875,8 +797,8 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
     ((result.kind === 'compared' && result.screens > 0) || coverage(facts.body) !== undefined);
   const postStatus = () => {
     const shown = result.kind === 'compared' ? shownAt(result.fingerprint, before, io.now()) : io.now();
-    // Opened before the status that marks the head as looked at is posted, so a
-    // failed edit leaves the head unmarked and its next run opens the box again.
+    // Opened before the head's looked-at status is posted. A failed edit leaves the head unmarked,
+    // so the next run reopens the box.
     const old = stale();
     if (old) untick(io, number, run.head_sha);
     const text = old ? unticked(facts.body) : facts.body;
@@ -898,8 +820,9 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
     io.log(`visual-review: #${number} ${st.state}: ${st.description}`);
   };
   postStatus();
-  // Main's run may have finished between reading it and posting "waiting",
-  // and its own review would then have found nothing waiting: look once more.
+  // Main's run may have finished between reading it and posting "waiting". Its review found nothing
+  // waiting, so look again. A running base run leaves the status waiting; its finish re-reviews
+  // (find.ts). Without any, it fails.
   if (result.kind === 'waiting') {
     ({ result, compared } = assess());
     if (result.kind !== 'waiting') postStatus();
@@ -909,10 +832,8 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
     try {
       io.log(io.enable(number));
     } catch (error) {
-      // Auto-merge is a convenience: its status is posted, and autofix
-      // tries enable.ts again when the PR's next check completes. A refused
-      // BOT_PR_TOKEN is an error the owner fixes, so it says so as one; the
-      // job still succeeds, as its hand-off to attach rides on that.
+      // Auto-merge is a convenience: autofix retries enable.ts when the next check completes. A
+      // refused BOT_PR_TOKEN is reported for the owner, but the job succeeds, as attach needs it.
       const level = error instanceof MergeTokenError ? 'error' : 'warning';
       io.log(`::${level}::couldn't turn auto-merge on: ${(error as Error).message}`);
     }

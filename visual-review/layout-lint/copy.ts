@@ -1,7 +1,6 @@
-// The copy lint (ci#317, step 9): what the words on a screen say, read from the items the capture
-// already measured. It is a short list of exact words that grows by a line when a case is found,
-// never a fuzzy match. A single clear verb (Save, Delete, Done) passes. `lint` in rules.ts runs it
-// on every screen, mock and build alike.
+// The copy lint (ci#317, step 9): checks the words in the capture's measured items. A short list of
+// exact words grows as cases are found, never fuzzy. A single clear verb (Save, Delete, Done)
+// passes. rules.ts's `lint` runs it on every mock and build.
 
 import type { Finding, Item, Ok, Screen } from './types.ts';
 
@@ -135,7 +134,7 @@ function sentences(items: Item[]): Finding[] {
         i,
         `"${i.shown}" is a sentence on a button`,
         `${words(i.shown ?? '').length} words (over ${LABEL_WORDS_MAX}): a button names its action in a few words`,
-        // a game's or a place's own name on a card is not a label to shorten, so this one says it and never fails
+        // a game's or place's name on a card isn't a label to shorten, so this says it and never fails
         'warning',
       ),
     );

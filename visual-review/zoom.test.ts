@@ -45,8 +45,8 @@ describe('places', () => {
       h,
     );
 
-  // The cells are 8 pixels a side: pixels in cells that touch at a side or
-  // a corner are one place, wherever the cells' pixels are in them.
+  // Cells are 8 pixels a side: pixels in cells touching at a side or corner are one place, wherever
+  // within.
   it('joins cells that touch beside, below and at a corner', () => {
     // Cells (0, 0) and (1, 0): side by side.
     expect(placesOf(40, 40, '7,0', '8,0')).toEqual([{ x: 7, y: 0, w: 2, h: 1 }]);
@@ -59,9 +59,8 @@ describe('places', () => {
   });
 
   it("never joins cells across the shot's left or right edge", () => {
-    // 20 pixels wide is three cells a row, numbered on across the rows: the
-    // cell right of (2, 0) would be (0, 1), and the one down and to the left
-    // of (0, 0) would be (2, 0), were the edges not checked.
+    // 20 pixels wide is three cells a row, numbered across rows. Without edge checks, right of (2,
+    // 0) would be (0, 1), and down-left of (0, 0) would be (2, 0).
     expect(placesOf(20, 16, '19,0', '0,8')).toEqual([
       { x: 19, y: 0, w: 1, h: 1 },
       { x: 0, y: 8, w: 1, h: 1 },
@@ -92,8 +91,8 @@ describe('places', () => {
       { x: 20, y: 30, w: 1, h: 1 },
       { x: 5, y: 50, w: 1, h: 1 },
     ]);
-    // Five pixels each, both from the top row: the one reaching further
-    // left comes first, though the other's top pixel is the first found.
+    // Five pixels each, both from the top row: the one reaching further left comes first, despite
+    // first-found order.
     const narrow = ['16,0', '17,0', '18,0', '19,0', '20,0'];
     const slanted = ['40,0', '32,8', '24,16', '16,24', '8,32'];
     expect(placesOf(48, 40, ...narrow, ...slanted)).toEqual([
@@ -219,9 +218,8 @@ function rows(image: { width: number; height: number; data: Uint8Array }) {
 }
 
 /**
- * An outlined picture as text: `R` for the outline's red, `.` for the
- * screen's pixel at (x, y) times `step` (the thumbnail's own scale), `?` for
- * anything else.
+ * An outlined picture as text: `R` outline red, `.` screen pixel at (x, y) times `step` (thumbnail
+ * scale), `?` else.
  */
 function drawing(out: { width: number; height: number; data: Uint8Array }, step: number) {
   return rows(out).map((row, y) =>

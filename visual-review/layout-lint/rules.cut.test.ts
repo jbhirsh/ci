@@ -1,5 +1,5 @@
-// A piece the picture holds only in part (scrolled out of its list, cut by the screen's edge) is not judged
-// on the ink it shows, and an icon that shares a wrapper with the words on one side only is part of that label.
+// A partly pictured piece (scrolled out or edge-cut) isn't judged on visible ink. An icon sharing a wrapper
+// with words on one side only is part of that label.
 
 import { describe, expect, it } from 'vitest';
 import { cropScreen, fromViewportTop } from './capture.ts';

@@ -1,7 +1,6 @@
-// The PR's GIFs on its before-and-after page: the ones its description shows, each in a table
-// whose pictures' alt text starts `GIF:` (gif/publish.ts). The page holds the files themselves,
-// so it needs nothing from anywhere once built. A GIF attached after the page was made changes
-// the description, which reviews the PR again, and `gifKey` then says the page is out of date.
+// The PR's GIFs on its before-and-after page: those the description shows, with `GIF:` alt text
+// (gif/publish.ts). The page holds the files. A later GIF re-reviews the PR, and `gifKey` marks it
+// out of date.
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';

@@ -1,6 +1,5 @@
-// An unedited copy of a page must pair every piece with itself. Two pieces of different tags that
-// share a name (a filter's "Players" label and the table's "Players" header) both read `"Players"#1`
-// once the tag is dropped, so the header was paired with the label and reported as changed.
+// An unedited page copy must pair every piece with itself. A label and header both reading
+// `"Players"#1` without tags got paired, reporting the header changed.
 
 import { describe, expect, it } from 'vitest';
 import { matchesMock, mockEdits, pairOf } from './rules.ts';
@@ -40,8 +39,8 @@ describe('pairOf with the same name under two tags', () => {
   });
 
   it('does not pair a piece inside the feature with a same-named piece outside it', () => {
-    // the feature is the filter's label: its copy in the mock is inside the feature, so the table header
-    // that shares its name (without the tag) is not its pair, and the header is not reported
+    // the feature is the filter's label, so its mock copy is inside. The same-named table header isn't
+    // its pair and isn't reported
     const build = page(label(), header());
     const mock = page(label(), header());
     const feature = { box: { x: 0, y: 0, w: 80, h: 20 }, name: 'label' };

@@ -1,6 +1,6 @@
 // @vitest-environment node
 // layout-check.ts, the file the apps keep: its hooks with a fake Playwright test and page, and a
-// stand-in for the ci checkout's visual-run.ts (the real one is visual-run.test.ts's).
+// stand-in visual-run.ts.
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';

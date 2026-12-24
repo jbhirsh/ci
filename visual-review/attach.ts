@@ -1,46 +1,11 @@
-// The attach job of visual review (ci#144): it puts the table a review
-// handed it (review.ts's Handoff, the artifact `visual-review-attach-<run>`)
-// into the PR's or the mockup issue's description, with no comment.
+// The attach job of visual review (ci#144). It puts review.ts's table (artifact `visual-review-attach-<run>`) into
+// the PR or mockup issue description, with no comment. It runs no PR code: the hand-off is data, checked here.
 //
-// For one target, in order:
-//   1. the head check: a PR's head must still be the review's, or nothing is
-//      edited (that head's own review follows); a mockup's issue must still
-//      be open, and its record must name no newer mockup run than this one,
-//      so an older run never overwrites a newer table;
-//   2. with pictures, edit 1 (BOT_PR_TOKEN, the only kind of token GitHub
-//      lets attach): visual review's block becomes the record line and one
-//      Markdown image a picture, `![01](./01.png)`, and `gh pr edit
-//      --attach` (`gh issue edit`) uploads each and swaps its path for its
-//      link (lib/attach.ts). gh rewrites only a Markdown image, never an
-//      `<img src>`, and appends a file it found no reference to at the end
-//      of the body (ci#144's V1), so each file is referenced once;
-//   3. the read-back: every picture must now have its link, or the job fails;
-//   4. edit 2 (the Actions token, which starts no workflow): the finished
-//      table, its local paths swapped for those links, with the record line
-//      and its asset ids, placed by describe.ts, each screen in its slot.
-//      Anything gh appended at the end of the body after edit 1 is dropped
-//      here. With no pictures (the same result re-rendered, or a summary),
-//      this is the only edit;
-//   (before 2) the upload comments of before ci#144 the review found are
-//      hidden as outdated, with the Actions token, before the record that
-//      ends their listing is written.
-// Edit 1 is the one edit a new result costs the PR that starts workflows:
-// PR changes and PR description run once on it, and find.ts skips it, as
-// it changes only the contents of visual review's block.
+//     node attach.ts
+//     node attach.ts pictures
 //
-// The job runs in PR GIFs' attach group (`pr-gif-attach-<repo>-<number>`),
-// so a GIF block written meanwhile is never overwritten: each re-reads the
-// description just before it writes. It checks nothing out and runs nothing
-// of the PR's: the hand-off is data, checked here where it's read.
-//
-//   node attach.ts   (env: GH_TOKEN, the Actions token; UPLOAD_TOKEN,
-//                      BOT_PR_TOKEN; GITHUB_REPOSITORY; HANDOFF_DIR, the
-//                      downloaded artifact, which may be absent: a review
-//                      that handed nothing off; ARTIFACT and GITHUB_RUN_ID,
-//                      to tell that from a download that failed; KIND and
-//                      NUMBER, the target it must be for)
-//   node attach.ts pictures   prints how many pictures the hand-off has (0
-//                      for none), for the action's gh check
+// `pictures` prints the hand-off's picture count, for the action's gh check. The job needs GH_TOKEN, UPLOAD_TOKEN,
+// GITHUB_REPOSITORY, HANDOFF_DIR, ARTIFACT, GITHUB_RUN_ID, KIND and NUMBER.
 
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -116,12 +81,11 @@ const ownBlock = (body: string) => {
 const UPLOADED = /^!\[(\d{2})\]\(https:\/\/github\.com\/user-attachments\/assets\/([0-9a-f-]{8,64})\)$/gm;
 
 /**
- * The description as edit 1 meant it, without what gh appended after it:
- * `body` cut where `meant` ends, when all that follows is attachment images;
- * otherwise `body` as it is (someone else's edit landed too).
+ * The description as edit 1 meant it, without gh's appendix. `body` is cut where `meant` ends if
+ * only attachment images follow. Otherwise someone else edited, so keep `body`.
  *
  * @param body as gh left it
- * @param meant what was written, its paths swapped for their links
+ * @param meant what was written, links swapped in
  */
 export function withoutAppended(body: string, meant: string) {
   const head = meant.trimEnd();
@@ -148,8 +112,9 @@ export type Io = {
 };
 
 /**
- * Puts a hand-off into its description. Returns 'stale' when the head check
- * stopped it, 'written' when the description changed, 'unchanged' when not.
+ * Puts a hand-off into its description. Returns 'stale' when the head check stopped it, 'written'
+ * when the description changed, 'unchanged' when not. Shares PR GIFs' attach group; re-reading
+ * before writing keeps GIF blocks.
  */
 export function attach(h: Handoff, io: Io): 'stale' | 'written' | 'unchanged' {
   const route = `repos/${io.repo}/issues/${h.number}`;
@@ -177,17 +142,22 @@ export function attach(h: Handoff, io: Io): 'stale' | 'written' | 'unchanged' {
     }
   }
 
-  // First, while no record says the table is in the new form: once it is,
-  // no review lists these comments again, so one that failed to hide here
-  // would never be hidden.
+  // Hide old comments (with the Actions token) before writing the record. Once it records the new
+  // form, no review lists them again.
   for (const id of h.legacy) io.hide(id);
   if (h.legacy.length > 0) {
     io.log(`visual-review: hid ${h.legacy.length} upload comment(s) from before ci#144`);
   }
+  // Edit 2 uses the Actions token, which starts no workflow, placing the finished table
+  // (describe.ts). Edit 1 starts PR changes and PR description once; find.ts skips it.
   let { section, assets } = h;
   let tidy: (body: string) => string = (body) => body;
+  // Edit 1 uses BOT_PR_TOKEN, the only kind GitHub lets attach: the record line plus
+  // `![01](./01.png)` per picture, which `gh pr edit --attach` uploads.
   if (h.pictures.length > 0) {
     const was = read();
+    // gh rewrites only Markdown images, never `<img src>`, appending unreferenced files at the end
+    // (ci#144's V1). So each file is referenced once and must read back linked.
     const stem = (file: string) => file.slice(0, -'.png'.length);
     const staged = blocks.write(
       was,
@@ -260,6 +230,9 @@ function minimize(nodeId: string) {
 }
 
 /**
+ * GH_TOKEN is the Actions token; UPLOAD_TOKEN is BOT_PR_TOKEN. HANDOFF_DIR may be absent; ARTIFACT
+ * and GITHUB_RUN_ID tell that from a failed download. KIND and NUMBER are the expected target.
+ *
  * @param env
  * @param seams for the tests
  */
@@ -275,8 +248,8 @@ export function main(
   const target = { kind: env.KIND ?? '', number: Number(env.NUMBER) };
   const h = existsSync(dir) ? readHandoff(dir, target) : null;
   if (!h) {
-    // The download step can't fail (a review with nothing to write uploads
-    // no artifact), so a failed download is told apart here.
+    // The download step can't fail, as a review with nothing uploads no artifact. So a failed
+    // download is detected here.
     const found = api(
       'GET',
       `repos/${repo}/actions/runs/${env.GITHUB_RUN_ID}/artifacts?name=${encodeURIComponent(env.ARTIFACT ?? '')}`,

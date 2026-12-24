@@ -1,15 +1,10 @@
-// review.ts against GitHub, for the review job: the Actions token (GH_TOKEN)
-// for the API, GraphQL and artifact downloads. BOT_PR_TOKEN (UPLOAD_TOKEN)
-// reads which account it is, whose upload comments from before ci#144
-// count, and turns a Dependabot npm bump's auto-merge on (enable.ts), so
-// the merge starts main's workflows: the only thing this job writes with
-// it. The hand-off for the attach job (attach.ts) goes into HANDOFF_DIR,
-// which action.yml uploads.
+// review.ts against GitHub, for the review job. GH_TOKEN (Actions) does API, GraphQL and downloads.
+// BOT_PR_TOKEN (UPLOAD_TOKEN) names an account and enables Dependabot auto-merge.
 //
-//   node run.ts   (env: GH_TOKEN, UPLOAD_TOKEN, TARGET (one
-//                   matrix entry, JSON), GITHUB_REPOSITORY, DEFAULT_BRANCH,
-//                   HANDOFF_DIR; from the app's checkout of main, for
-//                   its settings)
+//     node run.ts
+//
+// It reads GH_TOKEN, UPLOAD_TOKEN, TARGET (one matrix entry, JSON), GITHUB_REPOSITORY,
+// DEFAULT_BRANCH and HANDOFF_DIR. It runs from the app's main checkout, for its settings.
 
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -45,8 +40,8 @@ export function parseTarget(text: string): Target {
 export type Gh = (token: string, args: string[]) => string;
 
 /**
- * gh, its stderr passed on to the log and, when it fails, kept on the
- * error, where enable.ts reads whether GitHub refused the token.
+ * gh, stderr passed to the log and, on failure, kept on the error, where enable.ts reads token
+ * refusals.
  */
 function realGh(token: string, args: string[]): string {
   const result = spawnSync('gh', args, {
@@ -67,7 +62,9 @@ function realGh(token: string, args: string[]): string {
 }
 
 /**
- * The review's io against GitHub: the Actions token for all of it.
+ * The review's io against GitHub, all with the Actions token. Upload comments count only from
+ * BOT_PR_TOKEN's account. Auto-merge is its only write here, so merges start main's workflows.
+ * action.yml uploads HANDOFF_DIR.
  *
  * @param options handedOff: told when a hand-off is written
  */
@@ -143,9 +140,8 @@ export function main(
     if (!env.HANDOFF_DIR) {
       throw new Error('HANDOFF_DIR is missing: where the hand-off for the attach job goes');
     }
-    // Which account it is: an upload counts only from it (describe.ts). The
-    // action names it (the repository's owner), sparing a call on the token
-    // every workflow of every app shares; run by hand, it is asked.
+    // The account; uploads count only from it (describe.ts). The action passes the repository
+    // owner, sparing calls on the workflow-shared token; hand runs ask.
     const login = (env.UPLOAD_LOGIN || gh(upload, ['api', 'user', '--jq', '.login'])).trim();
     if (!login) throw new Error("BOT_PR_TOKEN's account couldn't be read");
     let handoff = false;
@@ -165,9 +161,8 @@ export function main(
     setOutput('handoff', String(handoff));
     return number;
   } catch (error) {
-    // A required check must never go unreported: a review that can't
-    // finish says why on the PR, then fails the job. If saying so fails
-    // too, that's logged, and the job still fails with the first error.
+    // A required check must never go unreported. An unfinishable review says why on the PR, then
+    // fails. A failure to say so is logged, keeping the first error.
     if (target.kind === 'pr') {
       try {
         const run = api('GET', `repos/${repo}/actions/runs/${target.run}`) as { head_sha: string };
@@ -188,8 +183,8 @@ export function main(
 }
 
 /**
- * The review, then the page it asked for. Without the run's runtime token (a run by hand) no page
- * can be uploaded, and the table goes up without one.
+ * The review, then its requested page. Without the run's runtime token (by hand) no page uploads;
+ * the table goes without.
  */
 export async function run(
   env: Record<string, string | undefined>,

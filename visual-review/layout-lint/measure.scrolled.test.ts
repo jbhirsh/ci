@@ -1,5 +1,5 @@
-// A page scrolled further than its body is tall is still measured, and a card that is one label
-// round a checkbox needs no edge of its own.
+// A page scrolled past its body's height is still measured. A card that is one label round a
+// checkbox needs no edge.
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';

@@ -1,33 +1,16 @@
 // The layout lint (ci#250), run from the ci clone against a running page:
 //
-//   node <ci clone>/visual-review/layout-lint/cli.ts lint --url <url> --name <state> --out <dir>
-//        [--steps steps.json] [--mock <url> --mock-steps mock-steps.json] [--scale 12,14,16] [--scope <css selector of an open dialog>]
-//        [--width 1470 --height 956] (a desktop screen; --mock-width and --mock-height when the mock differs)
-//   node <ci clone>/visual-review/layout-lint/cli.ts run states.json [--only <state>[,<state>]] [--views phone|desktop] [--watch]
-//        (the three passes over every state: mock, build, and each against the other; run.ts)
-//   node <ci clone>/visual-review/layout-lint/cli.ts coverage states.json
-//        (the new html, against main's, must be shown by some state: coverage.ts; `run` does it after every state)
-//   node <ci clone>/visual-review/layout-lint/cli.ts page <dir> [--title <title>] [--kind mock|build|screens] [--findings] [--views phone|desktop]
-//   node <ci clone>/visual-review/layout-lint/cli.ts snapshot --url <main's running app> --out mock.html [--steps steps.json] [--width 402 --height 874]
-//        (the mock's starting point: main's own html in that state, frozen; edit only the feature in it, then name main's address as the state's "main")
-//   node <ci clone>/visual-review/layout-lint/cli.ts check-page <page.html>
-//        (any other page, a plan or a report: lints it at 402px and 1470px and, when clean, lets exactly these bytes be published; gate-hook.ts)
-//   node <ci clone>/visual-review/layout-lint/cli.ts round <dir> --comments comments.json --threads <n>
-//        (when the owner presses Done: record what each comment says about the rules, open the next round)
+//     node <ci clone>/visual-review/layout-lint/cli.ts lint --url <url> --name <state> --out <dir>
+//          [--steps steps.json] [--mock <url> --mock-steps mock-steps.json] [--scale 12,14,16] [--scope <css selector of an open dialog>]
+//          [--width 1470 --height 956] (a desktop screen; --mock-width and --mock-height when the mock differs)
+//     node <ci clone>/visual-review/layout-lint/cli.ts run states.json [--only <state>[,<state>]] [--views phone|desktop] [--watch]
+//     node <ci clone>/visual-review/layout-lint/cli.ts coverage states.json
+//     node <ci clone>/visual-review/layout-lint/cli.ts page <dir> [--title <title>] [--kind mock|build|screens] [--findings] [--views phone|desktop]
+//     node <ci clone>/visual-review/layout-lint/cli.ts snapshot --url <main's running app> --out mock.html [--steps steps.json] [--width 402 --height 874]
+//     node <ci clone>/visual-review/layout-lint/cli.ts check-page <page.html>
+//     node <ci clone>/visual-review/layout-lint/cli.ts round <dir> --comments comments.json --threads <n>
 //
-// `lint` opens the page at 402px (steps first, to reach the state: click, fill, press, wait,
-// goto), takes a 4x picture, measures it, runs every rule (and the build-against-mock rule when
-// `--mock` names the approved mock's page or file), prints the findings, and writes
-// `<state>-lint.json`, `<state>-build.png` and `<state>-mock.png` to `<dir>`. It exits 1 when
-// anything is not a marked exception. `page` turns every `*-lint.json` in `<dir>` into
-// `index.html`, the review page to publish with the Artifact tool (publish `<dir>/index.html`
-// with the pictures as `files`). A deliberate difference is marked in the page's code,
-// `data-lint-ok="rule: reason"`, which the page's list shows as "deliberate".
-//
-// Good to know: a mark covers its own element and its enclosing control, so mark each icon or its
-// control, never a plain wrapper. `--scope` leaves the page's header out of the measuring, so the
-// author checklist for mock-check lists only what is inside the scope. A finding tagged "(mock)"
-// is in the mock and fails the pair too. A page that measures no items fails loudly.
+// A mark covers its own element and its enclosing control. So mark each icon or its control, never a plain wrapper.
 
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -79,6 +62,10 @@ export function sizeOf(flags: Map<string, string>, name: string): number | undef
   return n;
 }
 
+/**
+ * `--scope` drops the header, so mock-check's checklist lists only the scope. "(mock)" findings
+ * fail the pair too. Nothing measured fails loudly.
+ */
 export async function runLint(flags: Map<string, string>, grab: typeof capture = capture): Promise<number> {
   const scale = flags.get('scale')?.split(',').map(Number);
   if (scale?.some((n) => !Number.isFinite(n))) throw new Error('--scale is sizes in px, like 12,14,16');
@@ -147,18 +134,17 @@ function piecesOf(s: Screen): Box[] {
       .filter((i) => i.kind !== 'image' && i.box.w > 0 && i.box.h > 0)
       // a box counts when it is a chip or a pill, not a panel or a row that holds them
       .filter((i) => i.kind !== 'box' || (i.box.w <= 420 && i.box.h <= 64))
-      // words are cut through however large their cell is; a panel or row that is a tenth of the screen is a place, not a piece
+      // words are cut through however large their cell; a tenth-screen panel or row is a place, not a piece
       .filter((i) => i.box.w * i.box.h < (i.kind === 'text' ? 0.35 : 0.1) * s.width * s.height)
-      // what lies partly under the feature (a table header behind an open menu) is hidden by it, so no crop is cut round it
+      // what lies partly under the feature (a header behind a menu) is hidden, so no crop is cut round it
       .filter((i) => touchesFeature(s, i) || !underFeature(s, i))
       .map((i) => ({ x: round(i.box.x), y: round(i.box.y), w: round(i.box.w), h: round(i.box.h) }))
   );
 }
 
 /**
- * The size a picture really has, in the CSS pixels of its screen: read from the PNG's header (its
- * width over the screen's width is the pixel ratio). A mock whose frame was cropped off the picture is
- * shorter than the screen its items were measured on, and the page seats it at the bottom.
+ * A picture's size in its screen's CSS pixels, from the PNG header (width ratio is the pixel ratio). A
+ * frame-cropped mock is shorter than its measured screen; the page seats it at the bottom.
  */
 function pictureSize(dir: string, file: string, screenWidth: number): { width: number; height: number } | undefined {
   try {
@@ -224,12 +210,12 @@ export function statesOf(dir: string): { states: PageState[]; lintOutput: string
 const KINDS = ['mock', 'build', 'screens'] as const;
 
 /**
- * Writes the page from current results (gate.ts): the review page when every finding is resolved,
- * otherwise a findings page for the owner to mark fix or not fixing.
+ * Writes the page from current results (gate.ts): review page if all findings are resolved, else
+ * findings page.
  *
- * @param dir the results directory
- * @param flags `--kind mock|build|screens` (screens by default), `--title`
- * @returns 1, printing what is stale, when the page may not be written yet
+ * @param dir results directory
+ * @param flags `--kind mock|build|screens` (default screens), `--title`
+ * @returns 1, naming what is stale, if not writable yet
  */
 export async function runPage(
   dir: string,
@@ -247,11 +233,9 @@ export async function runPage(
     );
     return 1;
   }
-  // a findings page is for the owner to read what the lint found before any agent is told: it
-  // carries no marker, so the publish hook never takes it for a review page
-  // the owner marks fix or not fixing on the open findings, so a page is always written for
-  // them; only results that can't be trusted (stale, never run) stop it. With findings still open
-  // it is a findings page, never one the publish hook takes for the final review page.
+  // the owner marks open findings fix or not fixing, before any agent is told. Only untrustworthy
+  // results (stale, never run) stop the page. With open findings it has no marker, so the publish
+  // hook never takes it for a review.
   const stuck = flags.has('findings') ? [] : problems(dir, gate, kind, false);
   if (stuck.length) {
     console.error(
@@ -278,7 +262,8 @@ export async function runPage(
   // the last step: the page itself is linted at 402px and 1470px
   const views = viewsOf(flags.get('views'));
   const lintedPage = await lintPage(file, grab, views);
-  // the page's own crops are measured too: a crop that runs past its picture or cuts a neighbouring control is the generator's fault
+  // the page's own crops are measured too: one past its picture or cutting a neighboring control is the generator's
+  // fault
   const cropFaults = await checkCrops(file);
   const own = {
     clean: lintedPage.clean && cropFaults.length === 0,
@@ -297,8 +282,8 @@ export async function runPage(
 }
 
 /**
- * Closes the round when the owner presses Done: `--comments` is a JSON list of her comments, each
- * with its state, text and what it says about the rules (see gate.ts).
+ * Closes the round on the owner's Done. `--comments` is a JSON list of her comments, each with
+ * state, text and rule meaning (gate.ts).
  *
  * @param dir the results directory
  * @param flags `--comments file.json`, `--threads <n>` (the page's open comment threads)
@@ -321,8 +306,8 @@ export type Seams = {
 };
 
 /**
- * `check-page <file>`: lints any page (a plan, a report, a tooling page) at 402px and 1470px, and when it is clean
- * records its fingerprint so the Artifact hook lets exactly these bytes through. An edit makes it unlinted again.
+ * `check-page <file>`: lints any page at 402px and 1470px. When clean, records its fingerprint so the Artifact
+ * hook passes exactly these bytes. An edit unlints it.
  */
 async function runCheckPage(file: string, grab: typeof capture): Promise<number> {
   const linted = await lintPage(file, grab);
@@ -349,6 +334,7 @@ export async function command(
 ): Promise<number | undefined> {
   const { flags, rest } = args(argv);
   try {
+    // `run` does mock, build and cross passes (run.ts).
     if (rest[0] === 'run' && rest[1]) {
       const m = readManifest(rest[1]);
       const view = flags.get('views');
@@ -370,6 +356,7 @@ export async function command(
       const m = readManifest(rest[1]);
       return await coverage(m, m.coverageNotShown);
     }
+    // Freezes main's html as the mock's start: edit only the feature, and name main as "main".
     if (rest[0] === 'snapshot') {
       const url = flags.get('url');
       const out = flags.get('out');
@@ -385,8 +372,15 @@ export async function command(
       console.log(`wrote ${out} (${html.length} bytes): edit only the feature in it`);
       return 0;
     }
+    // `lint` takes a 4x picture at 402px and runs every rule, plus build-against-mock with
+    // `--mock`. It writes `<state>-lint.json`, `-build.png` and `-mock.png`, exiting 1 on unmarked
+    // findings.
     if (rest[0] === 'lint') return await runLint(flags, grab);
+    // `page` turns `<dir>`'s `*-lint.json` into `index.html`; publish it with the Artifact tool,
+    // pictures as `files`. Deliberate differences (`data-lint-ok="rule: reason"`) list as
+    // "deliberate".
     if (rest[0] === 'page' && rest[1]) return await runPage(rest[1], flags, grab);
+    // `check-page` and `round` feed gate-hook.ts and gate.ts.
     if (rest[0] === 'check-page' && rest[1]) return await runCheckPage(rest[1], grab);
     if (rest[0] === 'round' && rest[1]) return runRound(rest[1], flags);
     console.error(`usage: see the header of ${import.meta.filename}`);

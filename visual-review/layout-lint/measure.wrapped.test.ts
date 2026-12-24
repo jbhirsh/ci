@@ -1,5 +1,5 @@
-// A piece of text that wraps onto two lines has one box that spans both, with room in it that belongs to the words
-// beside it. What is drawn at a point in that room is not drawn over the piece, so it is judged line by line.
+// Wrapped text has one box over two lines, with room belonging to neighboring words. Drawing there isn't over the
+// piece, so judge line by line.
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -25,8 +25,8 @@ const measure = async (body: string) => {
 
 describe.skipIf(!hasBrowser)('wrapped inline text, in a real browser', () => {
   it('is not called covered by the words beside its own lines', async () => {
-    // the code wraps at its hyphen, and the next code sits where the second line ends: the first's one box
-    // reaches over the corner where the second is
+    // the code wraps at its hyphen, the next code sits after its second line: the first's box covers that
+    // corner
     const screen = await measure(
       '<p style="width:140px;margin:20px">Listed here: <code style="font:inherit">same-size</code>, <code style="font:inherit">components</code></p>',
     );

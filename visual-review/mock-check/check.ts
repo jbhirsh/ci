@@ -1,13 +1,8 @@
-// The rules a mock-vs-build pair has to pass before its page goes to the owner
-// (ci#243), given what align.ts measured and the checklists written for it. Each
-// failure says what to fix, since an agent reads it and acts on it.
+// The rules a mock-vs-build pair passes before its page reaches the owner (ci#243). Each failure
+// says what to fix, as an agent acts on it.
 //
-// A checklist is one entry for each element of the mock, with its box on the screen
-// (`y`, `h` in pixels), whether it matches, and for a deviation (the build differs on
-// purpose) or an extra (the build has it, the mock doesn't) the reason. The author
-// writes one; the independent reviewer writes another from the two images, and
-// `crossCheck` holds the two to each other, so an element the author never noticed
-// still shows.
+// A checklist has one entry per mock element. The author and an independent reviewer each write
+// one.
 
 import { BAND, share } from './align.ts';
 import type { Aligned } from './align.ts';
@@ -19,6 +14,10 @@ const DIFFERS = 0.002;
 /** The most of the screen that deviations and extras may cover. */
 const MAX_DEVIATING = 0.15;
 
+/**
+ * Holds the box (`y`, `h` pixels) and whether it matches, with a reason for deviations (on purpose)
+ * and extras (build-only). Reviewers work from the two images; `crossCheck` catches misses.
+ */
 export type Entry = {
   name: string;
   y: number;
@@ -129,8 +128,7 @@ const overlaps = (a: Entry, b: Entry) => {
 };
 
 /**
- * Holds the author's checklist and the reviewer's to each other: every element one lists has an
- * element of the other's at the same place.
+ * Holds the two checklists to each other: every element in one has one in the other, same place.
  */
 export function crossCheck(author: readonly Entry[], reviewer: readonly Entry[]) {
   const out: string[] = [];

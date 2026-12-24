@@ -1,23 +1,8 @@
-// What a PR's description says between a push and the new head's screenshots
-// (ci#239): visual review writes its table only after the screenshot run on
-// the head finishes, about 17 minutes on BoardGames, so until then the
-// description kept showing the table of an older commit as if it were
-// current. On a push, this replaces visual review's block with a note
-// naming the new commit and linking the job that takes its shots, and empties
-// the slots under the changes. The real table replaces the note when the
-// review runs.
+// What a PR's description says between a push and the new head's screenshots (ci#239). The table
+// waits for that run (about 17 minutes on BoardGames), so the old one looked current. A note
+// replaces it. It writes with the Actions token, which starts no workflow.
 //
-// It writes only when the description already has a visual-review block (a PR
-// that never had a table has nothing stale), the block is for another commit,
-// and the head's screenshot run hasn't finished: a finished run is the review's
-// to write, in the same job, right after this step (find.ts). The record line
-// stays inside the note, so that review can re-render the table from the
-// pictures already uploaded instead of uploading them again.
-// It uses the Actions token, which starts no workflow. A fork's PR is skipped,
-// as find.ts skips it: its token is read-only.
-//
-//   node waiting.ts   (env: GH_TOKEN, GITHUB_REPOSITORY, GITHUB_EVENT_PATH,
-//                      DEFAULT_BRANCH)
+//   node waiting.ts   (env: GH_TOKEN, GITHUB_REPOSITORY, GITHUB_EVENT_PATH, DEFAULT_BRANCH)
 
 import { isPrRun } from '../lib/pr-run.ts';
 import { readFileSync } from 'node:fs';
@@ -39,7 +24,10 @@ type Run = {
   status?: string;
 };
 
-/** The note, naming the commit and linking the job that takes its shots. */
+/**
+ * The note, naming the commit and linking the job that takes its shots. The record line stays, so
+ * the review reuses uploaded pictures.
+ */
 export function note(sha: string, job: { name: string; url: string }) {
   return `⏳ **Waiting for screenshots of \`${sha.slice(0, 7)}\`** from [${job.name}](${job.url}). The table here is replaced when they finish.`;
 }
@@ -70,6 +58,8 @@ export function waiting({
     head: { sha: string; repo: { full_name: string } | null };
     base?: { ref: string };
   };
+  // It writes only over an older commit's block while the head's shot run is unfinished. Forks are
+  // skipped, as their token is read-only.
   if (event.state !== 'open' || event.head.repo?.full_name !== repo || event.base?.ref !== main) {
     return 'skipped';
   }
@@ -107,8 +97,8 @@ export function waiting({
     {
       body,
       write: (text) => {
-        // A newer push meanwhile has its own step, and a table already written for this
-        // head (the review's group is another) is never overwritten with the note.
+        // A newer push has its own step. This head's table (review is another group) is never
+        // overwritten with the note.
         if (head() !== sha || parseRecord(body())?.sha === sha) return;
         api('PATCH', route, { body: text });
       },

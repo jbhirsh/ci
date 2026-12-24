@@ -1,8 +1,6 @@
-// The generator's last step (ci#250): the review page it wrote is itself measured with the layout
-// lint at the phone's 402px and a desktop's 1470px, because a review page that is crooked is no way
-// to show someone a crooked screen. Whatever fails is printed with the page, and the gate records
-// the page's fingerprint and whether it was clean, so the Artifact hook can hold a page that was
-// edited afterwards, or never linted, back from a publish.
+// The generator's last step (ci#250): the review page is linted at 402px and 1470px. A crooked
+// review page can't show crooked screens. The gate records its fingerprint and cleanness, so the
+// hook holds edited or unlinted pages.
 
 import { hashOf } from './stamps.ts';
 import { readFileSync } from 'node:fs';
@@ -19,7 +17,10 @@ export function viewsOf(flag: string | undefined): readonly number[] {
   if (flag === 'desktop') return [PAGE_WIDTHS[1]];
   return PAGE_WIDTHS;
 }
-/** The tallest slice of the page, in CSS px: WebKit refuses a screenshot over 32767 device pixels, which is 8191 CSS px at the 4x the ink is measured at (8000 leaves a margin). */
+/**
+ * The tallest page slice, in CSS px. WebKit refuses screenshots over 32767 device pixels: 8191 CSS px at the ink's 4x
+ * (8000 leaves margin).
+ */
 const PAGE_HEIGHT = 8000;
 /** How far one slice of a tall page reaches into the next, more than any item is tall. */
 const SLICE_OVERLAP = 400;
@@ -32,8 +33,8 @@ const openAll = (): Step => ({
 });
 
 /**
- * The states of the page that are lint-measured: as it loads, and with a picture opened larger
- * (a layer over the page, with its own buttons), which nobody sees until they tap one.
+ * The page states linted: as loaded, and with a picture enlarged. That layer has its own buttons,
+ * unseen until tapped.
  */
 function everyPageStates(): (readonly [string, readonly Step[]])[] {
   return [
@@ -43,7 +44,7 @@ function everyPageStates(): (readonly [string, readonly Step[]])[] {
       ' with a picture opened',
       [
         openAll(),
-        // the first row and picture a person can see: a state's tab that is not showing holds some that are hidden
+        // the first visible row and picture: a hidden state tab holds hidden ones
         {
           run: "(() => { const v = (s) => [...document.querySelectorAll(s)].find((e) => e.getClientRects().length > 0); const r = v('.card .lr'); if (r) r.click(); const f = v('.card .pair figure'); if (f) f.click(); })()",
         },
@@ -53,13 +54,12 @@ function everyPageStates(): (readonly [string, readonly Step[]])[] {
 }
 
 /**
- * The states a given page offers: the two every page has, the question "update everywhere?" (a
- * background difference is the one that repeats, so a page without one never shows it), and each
- * other tab of a page that holds more than one state.
+ * A page's states: the two every page has, "update everywhere?", and each other state tab. Only a
+ * repeating background difference shows that question.
  */
 export function pageStates(html: string): (readonly [string, readonly Step[]])[] {
-  // a picture opens from a card, and a card is there only while a finding is open: a page with
-  // none has nothing to open (the click would wait its 30 seconds and fail the page's own lint)
+  // pictures open from cards, which exist only with open findings. Without any, the click waits 30
+  // seconds and fails the lint
   const every = everyPageStates();
   const out = html.includes('"parts":[') ? every : every.slice(0, 1);
   if (out.length > 1 && html.includes('Background'))
@@ -84,7 +84,7 @@ export const pageStampOf = (file: string): string => hashOf(readFileSync(file));
 export type PageLint = { clean: boolean; text: string };
 
 /**
- * Measures a page file at each width and reports every finding that is not a marked exception.
+ * Measures a page file at each width and reports unmarked findings.
  *
  * @param file the page's html
  * @param grab the capture, replaced in tests
@@ -96,8 +96,8 @@ export async function lintPage(
   widths: readonly number[] = PAGE_WIDTHS,
 ): Promise<PageLint> {
   const states = pageStates(readFileSync(file, 'utf8'));
-  // each width and state is measured at once, each in a browser of its own (limit.ts holds them
-  // to the cores). What they say is joined in the order the page lists them.
+  // widths and states are measured in parallel, each in its own browser (limit.ts caps them), and
+  // joined in page order
   const jobs = widths.flatMap((width) => states.map(([label, steps]) => measureState(file, width, label, steps, grab)));
   for (const j of jobs) j.catch(() => undefined);
   const out: string[] = [];
@@ -120,8 +120,8 @@ async function measureState(
 ): Promise<{ lines: string[]; clean: boolean }> {
   const lines: string[] = [];
   let clean = true;
-  // a page taller than one picture is measured in overlapping slices (an item the edge of one
-  // cuts is measured whole in the next), so none of it goes unlooked-at
+  // pages taller than one picture are measured in overlapping slices, so an edge-cut item is whole
+  // in the next
   let judgedTo = 0;
   // the picture is dropped as each slice comes back: slices captured ahead would hold them all at once
   const slice = async (from: number) => {
@@ -137,8 +137,8 @@ async function measureState(
     return { screen, pageHeight, scrollY };
   };
   const STEP = PAGE_HEIGHT - SLICE_OVERLAP;
-  // the slices the first one's height says are there are captured at once (limit.ts holds them to
-  // the cores) and judged in order; a page that turns out taller has the rest captured as found
+  // slices implied by the first's height are captured at once (limit.ts caps), judged in order. A
+  // taller page's rest is captured as found
   const ahead = new Map<number, ReturnType<typeof slice>>();
   for (let from = 0, height = 1; from === 0 || from + SLICE_OVERLAP < height; from += STEP) {
     const { screen, pageHeight, scrollY } = await (ahead.get(from) ?? slice(from));
@@ -151,12 +151,12 @@ async function measureState(
         shot.catch(() => undefined);
         ahead.set(next, shot);
       }
-    // the page is scrolled as far as it goes (the last slice is clamped): the slice says where it really starts
+    // the page scrolls as far as it can (last slice clamped): the slice reports where it starts
     const top = scrollY ?? from;
-    // what lay wholly inside the slice before was judged there; only what the edge cut, and what is new, is judged here
+    // what lay wholly inside the slice before was judged there; only what the edge cut, and new items, here
     const found = lint(screen).filter((f) => {
       const it = screen.items.find((i) => i.id === f.item);
-      // a box the slice's edge cuts has only part of its contents in the slice: its padding can't be judged here
+      // a box cut by the slice edge holds only part of its contents, so its padding can't be judged
       if (f.rule === 'padded' && it && (it.box.y < -0.5 || it.box.y + it.box.h > screen.height + 0.5)) return false;
       return !it || top + it.box.y + it.box.h > judgedTo || judgedTo === 0;
     });

@@ -1,21 +1,9 @@
-// The coverage gate: everything the feature adds to the app's html, relative to main, must appear in
-// at least one state of the review (Jess's rule: "all new html text/features should be included in
-// the review page"). A state list that omits the Time menu or the Players control fails here, found
-// by the tool, not by the owner.
+// The coverage gate: all html the feature adds over main must appear in some reviewed state. Jess's
+// rule: "all new html text/features should be included in the review page". So a list omitting the
+// Time menu or Players control fails.
 //
 //   node <ci clone>/visual-review/layout-lint/cli.ts coverage states.json
 //   (`cli.ts run states.json` runs it too, after every state, when no --only narrows the run)
-//
-// How: each state that names a `main` is opened in the build (its `url` and `steps`) and in main
-// (`main` and `mainSteps`, else `steps`); nothing else is clicked, so a menu that is in the html
-// but hidden until opened is found. From the DOM, not the picture, it takes every accessible
-// control and piece of text: `[role]`, buttons, links, inputs (aria-label, placeholder, their
-// label), headings, options, `[data-dd]` menus, and the page's own text. What the build has and
-// main hasn't is the new html. Each new name must be in the union of the measured items' labels
-// of every state's build screen (`<state>-lint.json`), or be acknowledged in the manifest's
-// `"coverageNotShown": { "<name>": "<reason>" }` (a reason in words, for what no screen can show).
-// What is left is written to `<out>/coverage.json`, which `cli.ts page` refuses to write a page
-// past. A name already in main (any role) is not new, whatever its role in the build.
 
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -49,12 +37,11 @@ export const norm = (s: string): string =>
  * @param main main's entries
  */
 /**
- * The string literals a build's code has that main's code lacks: the words the feature added, found
- * from the code and not from which states a run happens to open (a sentence built from pieces,
- * "No " + a noun + " match your filters.", is main's own whichever state shows it).
+ * String literals in the build's code but not main's: the feature's words, from code, not from
+ * states opened. A sentence built from pieces is main's in any state.
  *
- * @param build the text of the build's scripts
- * @param main the text of main's scripts
+ * @param build build scripts' text
+ * @param main main scripts' text
  */
 export function newLiterals(build: string, main: string): string[] {
   const old = stringsOf(main);
@@ -62,10 +49,9 @@ export function newLiterals(build: string, main: string): string[] {
 }
 
 /**
- * The text of a script's string literals and template pieces (between its `${}` holes), read with
- * a small scanner that knows comments, escapes, nested templates and regular expressions: a
- * minified bundle puts quotes inside strings and strings inside templates, so a pattern over the
- * raw text pairs them wrongly.
+ * A script's string literals and template pieces, via a small scanner knowing comments, escapes,
+ * nested templates and regexes. Minified bundles nest quotes, so a raw-text pattern pairs them
+ * wrongly.
  *
  * @param code the script's text
  */
@@ -156,7 +142,10 @@ export function stringsOf(code: string): Set<string> {
   return out;
 }
 
-/** A name is new html when it holds a literal of 10 or more characters only the build's code has (a count or a game's name inside it does not matter). */
+/**
+ * A name is new html when it holds a 10-plus-character literal only the build has. Counts or game names inside don't
+ * matter.
+ */
 export function holdsNewLiteral(name: string, fresh: readonly string[]): boolean {
   const n = norm(name);
   return fresh.some((t) => {
@@ -199,14 +188,13 @@ export function newEntries(build: readonly Entry[], main: readonly Entry[]): Ent
 }
 
 /**
- * The new entries no state shows: a name is shown when a measured label is that name, or holds
- * it as whole words (a row's label "Time: Any" shows "Time"). Names the manifest acknowledges
- * with a reason are left out.
+ * The new entries no state shows. A label shows a name if equal or containing it as whole words.
+ * Acknowledged names are left out.
  *
- * @param fresh the new entries
- * @param labels every label measured on a build screen of any state
+ * @param fresh new entries
+ * @param labels measured on any build screen
  * @param acknowledged name to reason
- * @returns one failure line for each entry not shown
+ * @returns failure lines
  */
 export function uncovered(
   fresh: readonly Entry[],
@@ -289,6 +277,8 @@ export async function checkCoverage(
   acknowledged: Record<string, string> = {},
   open: () => Promise<Browser> = launch,
 ): Promise<Coverage> {
+  // Each state naming a `main` opens in build and main; nothing else is clicked, so hidden menus
+  // still count. The DOM gives every accessible control and text.
   const withMain = m.states.filter((s) => s.main);
   if (withMain.length === 0)
     return {
@@ -297,8 +287,8 @@ export async function checkCoverage(
       ],
       checked: 0,
     };
-  // main's html is every page main shows in any state (and its first page): a name main has
-  // anywhere is not new, whatever filter or sort the build's state had on
+  // main's html is every page main shows in any state, and its first page. A name anywhere in main
+  // isn't new, whatever filter or sort
   const build: Entry[] = [];
   const main: Entry[] = [];
   const seen = new Set<string>();
@@ -317,7 +307,8 @@ export async function checkCoverage(
         read(build, s.url, s.steps ?? [], size),
         read(main, s.main as string, s.mainSteps ?? s.steps ?? [], size),
         read(main, s.main as string, [], size),
-        // the build's own steps on main too, each skipped where main has no such control: main in the same state as far as it can reach it
+        // the build's steps run on main too, skipping missing controls: main in as near the same state as
+        // possible
         read(main, s.main as string, s.steps ?? [], size, true),
       ];
     }),
@@ -327,14 +318,17 @@ export async function checkCoverage(
     (await Promise.all([...new Set(withMain.map(pick))].map((u) => mainSource(u).catch(() => '')))).join('\n');
   const [mainText, buildText] = await Promise.all([sourceOf((s) => s.main as string), sourceOf((s) => s.url)]);
   const lits = newLiterals(buildText, mainText);
-  // where the code could be read, a name is new html only when it holds a literal the build's code added; where it could not, the page's own comparison stands
+  // with readable code, a name is new only with a build-added literal; else the page comparison stands
   const fresh = newEntries(build, main).filter((e) => !buildText || holdsNewLiteral(e.name, lits));
   return { failures: uncovered(fresh, measuredLabels(m.out), acknowledged), checked };
 }
 
 const file = (dir: string) => path.join(dir, 'coverage.json');
 
-/** Writes what the last coverage check found, for `page` to read. */
+/**
+ * Writes what the last coverage check found, for `page` to read. Each new name must be in a build
+ * screen's labels or `coverageNotShown`; `cli.ts page` refuses to write past a failure.
+ */
 export const writeCoverage = (dir: string, c: Coverage) => writeFileSync(file(dir), JSON.stringify(c, null, 1));
 
 /** The failures the last check wrote, or none when it never ran. */
@@ -347,7 +341,7 @@ export function coverageFailures(dir: string): string[] {
   }
 }
 
-/** Runs the check, writes its result, prints it. @returns 1 when anything is not shown */
+/** Runs the check, writes its result, prints it. Returns 1 when anything is not shown. */
 export async function runCoverage(
   m: Manifest,
   acknowledged: Record<string, string> = {},

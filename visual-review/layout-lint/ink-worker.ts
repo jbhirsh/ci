@@ -1,5 +1,5 @@
-// Reads a capture's ink off the main thread: decoding a 4x picture of a tall page takes seconds of
-// pure CPU, which would hold every other capture's work up behind it.
+// Reads a capture's ink off the main thread. Decoding a tall 4x picture takes seconds of CPU, which
+// would stall other captures.
 
 import { parentPort, workerData } from 'node:worker_threads';
 import { withInk } from './capture.ts';

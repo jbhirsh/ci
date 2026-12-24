@@ -1,24 +1,16 @@
-// The keyboard and focus walk in real WebKit (ci#317, step 5). jbhirsh/ci's sync puts this file into each
-// web app's test folder beside axe-check.ts (sync/manifest.json), which runs it after the axe scan on every
-// page a visual test ends on: edit it here, never there. It presses Tab through the page, as a person
-// without a pointer does, and checks what WCAG asks of that:
+// The keyboard and focus walk in real WebKit (ci#317, step 5). The sync puts this file beside axe-check.ts,
+// which runs it after axe: edit it here, never there.
 //
-//   - every control a person can tab to is reached, and focus leaves no part of the page out (2.1.1,
-//     2.1.2); while a modal is open, only what is inside it has to be reached;
-//   - each focused control shows where focus is: an outline or a ring (2.4.7), at 3 to 1 against what
-//     is behind it (1.4.11);
-//   - Escape closes an open modal, sheet or menu, and focus lands on a control, not on the page (2.1.2).
+// It presses Tab as a person without a pointer does, and checks WCAG. Only the top frame is walked.
 //
-// A control that is one stop of a group the arrow keys move through (a radio, a tab, a menu item, an
-// option) is not asked to be reached by Tab itself: the group is. Only the top frame is walked.
-// The page logic is text, as axe-check.ts's is: a function sent into a page would be run through
-// coverage and mutation instrumentation the page does not have.
+// Each tabbable control is reached, and focus shows a 3 to 1 sign (2.4.7, 1.4.11).
 
 import type { Page } from '@playwright/test';
 
 /** One thing the walk found wrong, in words a person can act on. */
 export type KeyProblem = { criterion: string; what: string; where: string };
 
+/** Page logic is text, as the page lacks instrumentation (axe-check.ts). */
 const DESCRIBE = `const describe = (e) => {
   if (!e || e === document.body || e === document.documentElement) return 'the page';
   const t = e.tagName.toLowerCase();
@@ -35,7 +27,7 @@ const MODAL = `(() => {
   return open.at(-1) ?? null;
 })()`;
 
-/** Resolves after the next frame and the timers already waiting: a yield to the page's own turn, never a chosen delay. */
+/** Resolves after the next frame and waiting timers: a yield to the page's turn, never a chosen delay. */
 const SETTLED = `new Promise((done) => requestAnimationFrame(() => setTimeout(done, 0)))`;
 
 /** True once the modal the walk pressed Escape on is gone from the page, or has no size left. */
@@ -46,7 +38,10 @@ const GONE = `(() => {
   return r.width === 0 || r.height === 0;
 })()`;
 
-/** The controls a Tab can land on, inside `root` (the whole page when there is no modal). */
+/**
+ * The controls a Tab can land on, inside `root` (the whole page when there is no modal). In
+ * arrow-key groups (radios, tabs, menu items, options) Tab need only reach the group.
+ */
 const TABBABLE = `((root) => {
   const sel = 'a[href], button, input:not([type=hidden]), select, textarea, summary, [tabindex], [contenteditable=true], [role=button], [role=link], [role=switch], [role=checkbox]';
   const roving = '[role=radio], [role=tab], [role=menuitem], [role=menuitemradio], [role=menuitemcheckbox], [role=option], input[type=radio]';
@@ -63,9 +58,8 @@ const TABBABLE = `((root) => {
 })`;
 
 /**
- * What a control looks like, and what the few elements around it look like (a field's label or box
- * draws the focus sign for it often enough), for the walk to compare with how they look once focus
- * has moved on. Colours are read through a canvas, so any CSS colour (oklch, color-mix) comes back as sRGB.
+ * How a control and nearby elements look (labels often draw the focus sign), compared once focus moves. A
+ * canvas reads colors, so oklch or color-mix come back sRGB.
  */
 const LOOK = `((e) => {
   ${DESCRIBE}
@@ -165,10 +159,9 @@ export function contrast(a: Rgba, b: Rgba): number {
 const differs = (a: Rgba, b: Rgba) => a.some((v, i) => Math.abs(v - b[i]) > 1);
 
 /**
- * How a control shows focus, from how it and the elements around it look focused and unfocused: the
- * colour of the sign and what it is measured against (the strongest, when there are several), or
- * 'text' for an underline that appeared or the browser's own ring (which counts, unmeasured), or null when nothing shows. A sign is an outline, a shadow
- * that was not there, a border or fill that changed.
+ * How a control shows focus, from focused and unfocused looks. It gives the sign color and
+ * strongest background. 'text' is an added underline or the browser's unmeasured ring. null:
+ * nothing. Signs: outline, new shadow, changed border or fill.
  */
 export function indicator(on: Look, off: Look): { sign: Rgba; against: Rgba } | 'text' | null {
   const found: { sign: Rgba; against: Rgba }[] = [];
@@ -210,8 +203,8 @@ export async function keyboardProblems(page: Page): Promise<KeyProblem[]> {
     s.textContent = '*, *::before, *::after { transition: none !important; animation: none !important; }';
     document.head.append(s);
   })()`);
-  // start from the top of the page, with focus on nothing: the browser tabs on from where focus last was,
-  // so park its starting point in front of everything
+  // Start at the top with nothing focused. The browser tabs on from the last focus, so park that start
+  // before everything.
   await page.evaluate(`(() => {
     document.activeElement?.blur();
     window.scrollTo(0, 0);
@@ -221,7 +214,7 @@ export async function keyboardProblems(page: Page): Promise<KeyProblem[]> {
     mark.focus({ preventScroll: true });
     mark.remove();
   })()`);
-  // the elements a person can tab to, kept in the page so each stop is told apart by identity, not by name
+  // the tabbable elements, kept in the page so stops are told apart by identity, not name
   const expectedCount = await page.evaluate<number>(
     `(() => { window.__keysSeen = new Set(); window.__keysFirst = null; window.__keysPrev = null; window.__keysExpected = ${TABBABLE}(${rootExpr}); return window.__keysExpected.length; })()`,
   );
@@ -257,14 +250,14 @@ export async function keyboardProblems(page: Page): Promise<KeyProblem[]> {
   const stops = expectedCount * 2 + 20;
   for (let i = 0; i < stops; i++) {
     await page.keyboard.press('Tab');
-    // a page that takes focus back after a frame or a timer (a trap, a widget that restores focus) has done so before the stop is read
+    // a trap or restoring widget retaking focus after a frame or timer has done so before the read
     await page.evaluate(SETTLED);
     const step = await page.evaluate<Step>(STEP);
     if (pending && step.off) {
       judge(pending, step.off);
       pending = null;
     }
-    // a date or time field has a stop for each of its parts: only a few in a row are a field, more are a trap
+    // a date or time field has a stop per part. A few in a row are a field; more are a trap
     if (step.stop === 'stuck' && ++stuck <= 5) continue;
     if (step.stop !== 'new') break;
     stuck = 0;

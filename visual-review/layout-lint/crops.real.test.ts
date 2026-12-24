@@ -1,7 +1,5 @@
-// The crop gate's own measuring code (CROPS in crops.ts) run in a browser on a small page whose
-// `__reviewRegion` answers a fixed box for each item: each case has a good crop the gate passes and
-// a bad one it names, so a broken exemption (picture edge, held neighbour, whole control, context
-// above, corner) or a broken measure fails here. Skipped where there is no browser.
+// Runs the crop gate's measuring code (CROPS in crops.ts) in a browser with a fake
+// `__reviewRegion`. Each case has a passing crop and a failing one. Skipped without a browser.
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';

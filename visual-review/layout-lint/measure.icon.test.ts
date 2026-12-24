@@ -40,7 +40,7 @@ describe.skipIf(!hasBrowser)('icon contrast', () => {
     const light = await measure(circle('#2a2a2e', pencil('#f2f2f5')));
     expect(icon(light)?.contrast).toBeGreaterThan(10);
     expect(contrast(light)).toEqual([]);
-    // #767676 on white is 4.54 to 1; a mid grey around 3 to 1 on white passes as an icon but not as text
+    // #767676 on white is 4.54 to 1; a mid grey around 3 to 1 passes as icon, not text
     const mid = await measure(circle('#fff', pencil('#949494')));
     expect(icon(mid)?.contrast).toBeGreaterThan(3);
     expect(contrast(mid)).toEqual([]);

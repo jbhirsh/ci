@@ -1,6 +1,5 @@
-// A bar pinned to the bottom of a phone screen is read for whether it reserves the home indicator's
-// space, in a real browser: through a class, an inline style and a rule inside @media, and a bar that
-// does not, a sticky bar that is not at the edge, and a narrow fixed piece are told apart.
+// A bottom-pinned phone bar's home indicator check, in a real browser: class, inline and @media
+// styles. Non-reserving, mid-screen sticky and narrow fixed pieces are told apart.
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';

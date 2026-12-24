@@ -1,7 +1,6 @@
-// A picture, larger, on its own layer: the layout lint's review page and visual review's
-// before-and-after page (before-after/html.ts) both open it. `openZoom(node)` copies `node` (as
-// wide as its style.width says) onto a layer that pans and pinches, and a tap puts it away; a
-// mouse pans it as it moves. Text, not a module: it is written into a page.
+// A picture enlarged on its own layer, opened by the review and before-and-after pages.
+// `openZoom(node)` copies `node`, sized by style.width, onto a pan-and-pinch layer; tap closes,
+// mouse pans. Text, as it is written into pages.
 
 /** The layer's styles. */
 export const ZOOM_CSS = `.zoomer{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.55);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);overflow:auto;display:flex;overscroll-behavior:contain;touch-action:pan-x pan-y pinch-zoom;-webkit-overflow-scrolling:touch;padding:64px 16px}.zin{width:max-content;margin:auto}`;

@@ -1,17 +1,8 @@
-// Self-test of visual review against an app's checkout:
-// `node visual-review/selftest.ts <app dir>`. With no `visual-review` key
-// the app doesn't use it yet, and that's said, not failed. With one, it
-// checks that
-//   - the settings parse (settings.ts);
-//   - the screenshot workflow they name exists, and calls visual-shots;
-//   - a visual-review.yml calls the reusable workflow or the one-job action, on workflow_run of
-//     the screenshot workflow's name, and isn't listed among its own
-//     triggers;
-//   - the screenshot workflow never cancels a push run on main (its
-//     concurrency doesn't cancel in progress, or keys pushes apart), since
-//     a cancelled push run leaves its commit without shots.
-// The workflows are read as text: the self-test runs with this repo's
-// runtime packages only, which hold no YAML parser.
+// Self-test of visual review against an app's checkout: `node visual-review/selftest.ts <app dir>`.
+// No `visual-review` key is reported, not failed. With one, it checks that
+// - the settings parse (settings.ts);
+// - the named screenshot workflow exists and calls visual-shots;
+// - a visual-review.yml calls visual review on that workflow's runs.
 
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -21,7 +12,7 @@ import { settings } from './settings.ts';
 import { isMain } from '../lib/entry.ts';
 
 /**
- * A workflow's `name:`, or null.
+ * A workflow's `name:`, or null. Workflows are read as text, as no YAML parser ships here.
  */
 const nameOf = (text: string) => /^name:\s*["']?(.+?)["']?\s*$/m.exec(text)?.[1] ?? null;
 
@@ -48,8 +39,8 @@ export function selftest(root: string): string[] {
   const stub = path.join(workflows, 'visual-review.yml');
   if (!existsSync(stub)) throw new Error('no .github/workflows/visual-review.yml calls visual review');
   const caller = readFileSync(stub, 'utf8');
-  // The reusable workflow is the old caller (an app that hasn't moved yet); the
-  // composite action is the one-job Screens Check caller (ci#230).
+  // The reusable workflow is the old caller (unmoved apps); the composite action is the one-job
+  // Screens Check caller (ci#230).
   if (
     !caller.includes('jbhirsh/ci/.github/workflows/visual-review.yml@') &&
     !caller.includes('jbhirsh/ci/visual-review/all@')

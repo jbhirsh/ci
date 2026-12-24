@@ -96,8 +96,8 @@ describe('pick, for any changes and limit', () => {
         const rankOf = new Map(rows.map((r) => [r.change.file, rank(r, front)]));
         const picked = pick(rows, n);
         expect(picked).toHaveLength(n);
-        // Rows the rank can't tell apart go in the order the sort gives them (a
-        // larger screen first, a phone before its desktop), so only the rank is held.
+        // Rank-tied rows follow the sort (larger screen first, phone before desktop), so only rank
+        // is checked.
         const ranks = [...new Set(picked.map((p) => p.file))].map((f) => rankOf.get(f) as number);
         expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
         // No row of a worse rank is shown while a better one is left out.

@@ -1,5 +1,5 @@
-// find.ts run as its command line, with a stand-in `gh` first on the PATH: the real `gh api` and
-// `gh run download` calls (their arguments, their stdio) and the step outputs the job reads.
+// find.ts run from the command line, with a stand-in `gh` first on PATH. It covers the real
+// `gh api` and `gh run download` calls and step outputs.
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';

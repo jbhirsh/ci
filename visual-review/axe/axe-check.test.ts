@@ -1,6 +1,5 @@
-// The axe scan (axe-check.ts) in a real browser: a passing page, one failing page for each family
-// of rule, the steady-page steps, and the afterEach hook. Skipped where WebKit isn't installed (this
-// repo's CI installs it).
+// The axe scan (axe-check.ts) in a real browser: a pass, a failure per rule family, steady-page
+// steps and the hook. Skipped without WebKit (this repo's CI installs it).
 import { existsSync } from 'node:fs';
 import { webkit } from 'playwright';
 import type { Page } from '@playwright/test';

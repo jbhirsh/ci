@@ -63,7 +63,7 @@ describe('lintPage', () => {
 
   it('labels a clamped last slice by where it really starts, and judges nothing twice', async () => {
     const top: Item = { id: 'a', label: 'a', kind: 'box', box: { x: 380, y: 100, w: 50, h: 20 } };
-    // where each slice, asked for by its number, really lands: the last is clamped
+    // where each slice, by number, lands: the last is clamped
     const lands: Record<number, number> = { 0: 0, 7600: 7600, 15200: 9000 };
     const grab = (async (_u: string, steps: readonly object[], width: number) => {
       const asked = (steps.find((s) => 'slice' in s) as { slice: number } | undefined)?.slice ?? 0;
@@ -81,7 +81,8 @@ describe('lintPage', () => {
     const r = await lintPage(file('<p>x</p>'), grab);
     expect(r.text).toContain('page at 402px (from 9000px down)');
     expect(r.text).not.toContain('(from 15200px down)');
-    // the item (abs 9100 to 9120, off the 402px edge) is judged in the second slice; the third, which reaches it again, leaves it
+    // the item (abs 9100 to 9120, off the 402px edge) is judged in the second slice. The third, reaching it again,
+    // leaves it
     const line = (re: RegExp) => r.text.split(/\npage at/).find((l) => re.test(l)) ?? '';
     expect(line(/402px \(from 7600px down\)/)).toContain('runs off');
     expect(line(/402px \(from 9000px down\)/)).toContain('all pass');

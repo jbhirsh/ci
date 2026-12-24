@@ -1,4 +1,4 @@
-// The copy lint runs inside `lint`, on a build and on a mock, and is one of the checks a page lists.
+// The copy lint runs inside `lint`, on build and mock, and is one of the checks a page lists.
 import { describe, expect, it } from 'vitest';
 import { CHECK_OF, checksOf, lint } from './rules.ts';
 import type { Item, Screen } from './types.ts';
