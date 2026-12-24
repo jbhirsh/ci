@@ -1,26 +1,9 @@
-// The README screenshot bot's one PR, from bot/readme-screenshots, kept in
-// step with what the capture job found (readme-screenshots/action.yml runs
-// this in the job holding the token, which runs no npm):
+// The README screenshot bot's one PR, from bot/readme-screenshots, run by action.yml in the job
+// holding the token (no npm). Changed: fresh branch from main (never behind), auto-merge on.
+// Unchanged: close it, as its pictures are outdated. No capture: update it, so an up-to-date branch
+// rule never stalls it.
 //
-//   - screenshots changed: a fresh branch from the checked-out main commit
-//     (so the PR is never behind main when it's (re)opened), the changed
-//     files committed and force-pushed, the PR opened or its description
-//     rewritten, and auto-merge (squash) turned on;
-//   - a capture ran but nothing changed: an open bot PR's pictures are of an
-//     older UI (an earlier change since reverted, say), so it's closed and
-//     its branch deleted;
-//   - no capture (nothing they show changed, or no shots to compare): an
-//     open bot PR is brought up to date with main, so a branch rule that
-//     requires that never leaves it waiting.
-//
-// Its description shows each replaced screenshot before (at main) and after
-// (at the bot's commit), linked by SHA so a later push can't change what it
-// shows, in the sections of the apps' PR template.
-//
-// Reads, from the environment: CAPTURE ('true' when a capture ran),
-// CHANGED (the replaced files, space-separated), SHOTS (the folder holding
-// them), SOURCE_PR and RUN_URL (optional, for the description),
-// GITHUB_REPOSITORY; and the app's `readme-screenshots` settings.
+// Reads CAPTURE, CHANGED, SHOTS, SOURCE_PR, RUN_URL, GITHUB_REPOSITORY and settings.
 
 import { execFileSync } from 'node:child_process';
 import { copyFileSync } from 'node:fs';
@@ -93,6 +76,7 @@ export function prBody({
   sourcePr?: string;
   runUrl?: string;
 }) {
+  // Before and after are linked by SHA, so a later push can't change them.
   const raw = (sha: string, file: string) => `https://raw.githubusercontent.com/${repo}/${sha}/${dir}/${file}`;
   return [
     '## Goal',

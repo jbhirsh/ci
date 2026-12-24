@@ -1,5 +1,5 @@
-// compare names what it replaced sorted even when the folder is read in another order:
-// readdirSync is made to answer in reverse.
+// compare names replacements sorted even when readdirSync answers
+// in reverse.
 
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

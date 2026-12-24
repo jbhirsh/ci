@@ -1,5 +1,5 @@
-// The edge of compare.ts that compare.test.ts leaves open: the order of what it
-// replaces, whatever order the folder is read in.
+// An edge compare.test.ts leaves open: replacements are ordered
+// whatever the folder's read order.
 
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

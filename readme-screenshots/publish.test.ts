@@ -94,8 +94,8 @@ describe('prBody', () => {
 });
 
 /**
- * A fake git and gh: answers `pr list` with `open` (then, after a create,
- * with 12), `rev-parse` with BASE then HEAD; records every call.
+ * A fake git and gh: `pr list` answers `open` (12 after a create), `rev-parse` BASE then HEAD.
+ * Records calls.
  */
 function fake({ open = '', fail }: { open?: string; fail?: { when: RegExp; message: string } } = {}) {
   const calls = [] as { command: string; args: string[]; input?: string }[];

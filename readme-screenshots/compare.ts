@@ -1,15 +1,9 @@
-// Which freshly taken README screenshots replace the README's: each PNG in
-// <fresh dir> is compared with its namesake in the app's screenshots folder
-// (settings.ts: `dir`) and copied to <out dir> when it's new, a different
-// size, or more than CHANGED_RATIO of its pixels differ, so anti-aliasing
-// noise between runs never opens a PR.
+// Picks replacement README screenshots: new, resized or over CHANGED_RATIO pixels differing
+// (lib/pixels.ts). Anti-aliasing opens no PR. They go to <out dir>; publish.ts writes them.
 //
 //   node compare.ts <fresh dir> <out dir>
 //
-// Lists the replacements on stderr and sets the `changed` output to
-// them (space-separated). The README's folder itself is left alone: the job
-// holding the token writes them there (publish.ts). Pixels are compared
-// as lib/pixels.ts says, with this repo's pixelmatch and pngjs.
+// Sets the `changed` output (space-separated).
 
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
