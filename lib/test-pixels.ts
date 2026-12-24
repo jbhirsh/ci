@@ -1,6 +1,5 @@
-// PNGs for the tests that compare screenshots (lib/pixels.ts's users):
-// real ones for pixelmatch and pngjs, and stand-ins that keep a test's
-// numbers readable. Not part of any tool.
+// PNGs for screenshot tests (lib/pixels.ts's users): real ones and readable
+// stand-ins.
 
 import { PIXELS } from './pixels.ts';
 import type { Pixels } from './pixels.ts';
@@ -14,10 +13,7 @@ export function testPng(width = 10, height = 10, marked = 0): Buffer {
   return PIXELS.write({ width, height, data });
 }
 
-/**
- * Stand-in pixels: a "PNG" is JSON `{w, h, px}` (fakePng), and `match`
- * counts the positions where the lists differ, marking them in `out`.
- */
+/** Stand-in pixels: JSON `{w, h, px}` (fakePng); `match` counts and marks differing positions. */
 export const fakePixels: Pixels = {
   read: (png) => {
     const { w, h, px } = JSON.parse(png.toString());

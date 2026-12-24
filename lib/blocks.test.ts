@@ -45,7 +45,7 @@ describe('blocksFor', () => {
     expect(pictures.write(body, 'a', 't')).toBe(
       'x <!-- pictures:a --> broken\n\n<!-- pictures:a -->\nt\n<!-- /pictures:a -->\n',
     );
-    // A start with no end after it, at the very beginning.
+    // A start with no end, at the beginning.
     expect(pictures.find('<!-- pictures:a --> x', 'a')).toBe(null);
     // The last start an end follows.
     const twice = '<!-- pictures:a -->1<!-- /pictures:a --> <!-- pictures:a -->';

@@ -1,30 +1,16 @@
-// Blocks a tool keeps in an issue's or a PR's description, each between a
-// pair of HTML-comment markers named for the tool and the block
-// (`<!-- pr-gif:<scenario> -->` … `<!-- /pr-gif:<scenario> -->`), so a later
-// run finds its own block and replaces it in place, and leaves the rest of
-// the description, someone else's words and other tools' blocks, as it was.
-// gif/publish.ts (prefix `pr-gif`) and pictures/ (prefix `pictures`) use
-// it. A marker left without its pair (an edit gone wrong) is never taken for
-// a block: it stays as it is, with what follows it.
+// Tools' blocks in a description, between HTML-comment markers named for tool
+// and block, replaced in place without touching the rest. An unpaired marker is
+// never a block. Used by gif/publish.ts and pictures/.
 
 /** One tool's blocks, by key. */
 export type Blocks = {
-  /**
-   * the markers around a key's block; throws for a key that could end the HTML comment a marker is
-   * (a space, `<`, `>` or `--`)
-   */
+  /** a key's markers; throws for a key that could end the comment (space, `<`, `>` or `--`) */
   markers: (key: string) => { start: string; end: string };
   /** where the key's block is, markers included, or null: the last start that an end follows */
   find: (body: string, key: string) => { from: number; to: number } | null;
-  /**
-   * the description with the key's block in it (`block` without its markers): in place of an
-   * earlier one, or after the rest
-   */
+  /** the description with the block (`block` without markers) in place of an earlier one, or appended */
   write: (body: string, key: string, block: string) => string;
-  /**
-   * the description without the key's block, nor the blank line that kept it apart from what came
-   * before; unchanged when it has none
-   */
+  /** the description without the key's block and its blank line; unchanged if none */
   remove: (body: string, key: string) => string;
   /** the keys of every block of this prefix in the description, in order */
   keys: (body: string) => string[];

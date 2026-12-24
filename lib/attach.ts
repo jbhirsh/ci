@@ -1,29 +1,8 @@
-// Uploading files to a PR or an issue as GitHub attachments, with gh: the
-// steps gif's attach job (gif/publish.ts, gif/workflow.ts), pictures/attach
-// and visual review's attach job (visual-review/attach.ts) share.
+// Attaches files to a PR or issue with gh, for gif, pictures and visual review.
+// attachToDescription rewrites local references to URLs (ci#33 T1).
 //
-// The caller writes a block into the description that references each
-// file by its local path (`![…](./<file>)`), and attachToDescription runs
-// `gh pr edit --body-file … --attach ./<file>` (`gh issue edit` for an
-// issue): gh uploads each file and rewrites the reference to it in place
-// with the uploaded URL
-// (`https://github.com/user-attachments/assets/<id>`; ci#33's trial T1), at
-// most ATTACH_LIMIT files an edit. The description is read again before each
-// later edit, so the earlier edits' links are kept, and once they're all in
-// it's read back to check that no reference was left local. Then
-// attachmentLinksIn takes the links from the caller's block, which the caller
-// checks are one for each file. Nothing fetches them: an edited-in attachment
-// can answer 404 signed out for a moment after the edit, then goes live by
-// itself (ci#144's trials), so the caller writes its table at once, as visual
-// review does, rather than asking again on a timer (ci#58, ci#164).
-//
-// gh rewrites only a Markdown image's path, never an `<img src="./…">`, and
-// adds a file it attached but found no reference to as an image at the end
-// of the description (ci#144's V1), so a caller references each file once,
-// as a Markdown image. Needs gh ≥ 2.99 for a PR and 2.104 for an issue
-// (lib/gh.ts), and a token that may attach: a person's, such as the apps'
-// BOT_PR_TOKEN; GitHub refuses the Actions token ("attaching files requires
-// write access to the repository").
+// Reference each file once, as Markdown: gh ignores `<img>`, and appends
+// unreferenced ones (ci#144). Needs a person's token.
 
 import { rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -42,21 +21,18 @@ export function attachmentLinksIn(text: string) {
   return [...text.matchAll(/https:\/\/github\.com\/user-attachments\/assets\/[\w-]+/g)].map((m) => m[0]);
 }
 
+// At most ATTACH_LIMIT an edit, rereading between to keep links, then checks none stayed local.
+// Links aren't fetched: they can 404 briefly (ci#144), and no timer retries (ci#58, ci#164). Needs
+// gh 2.99, or 2.104 for issues.
+
 /**
- * Writes `body` into PR `pr`'s description (issue `pr`'s, with `kind`
- * 'issue') and uploads `files` with it, at
- * most ATTACH_LIMIT a `gh pr edit`, reading the description again (`view`)
- * before each later edit; returns the description as gh left it. With
- * nothing to attach, it edits once if `body` differs from `was`, and not at
- * all if not.
+ * Writes `body` into the description, uploading `files`. With nothing to
+ * attach, edits only on change.
  *
  * @param options
- *   files: paths relative to `cwd`, where gh runs, each referenced in
- *   `body` as `](./<file>)`; was: the description `body` was made from;
- *   prefix: the tool's, starting each line it logs or throws; noun: what a
- *   file is ("GIF"), plural with an "s"; span: the part of the description
- *   gh left that this run wrote, where no reference may be left local (the
- *   whole of it by default): another run's leftover elsewhere isn't this one's
+ *   files: referenced `](./<file>)`, under `cwd`.
+ *   was: `body`'s source.
+ *   span: the part checked for leftovers.
  */
 export function attachToDescription({
   repo,

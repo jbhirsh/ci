@@ -25,10 +25,7 @@ describe('attachmentLinksIn', () => {
 });
 
 describe('attachToDescription', () => {
-  /**
-   * A fake gh over one PR's description, which `--attach` rewrites as gh's
-   * manual says: each local reference to an attached file becomes its URL.
-   */
+  /** A fake gh for one PR: `--attach` rewrites local references to URLs. */
   function fakeGh(body: string, opts: { keepLocal?: boolean; fail?: boolean } = {}) {
     const calls: string[][] = [];
     const gh: Command = (args) => {

@@ -123,10 +123,7 @@ describe('checkGh, running gh', () => {
     expect(() => withFakeGh(null)).toThrow('none found');
   });
 
-  /**
-   * Runs checkGh for an issue, its version given, with this gh script (or no
-   * gh at all) first on PATH for `gh issue edit --help`.
-   */
+  /** Runs checkGh for an issue with this gh script (or none) on PATH. */
   function issueHelpFrom(script: string | null) {
     const dir = mkdtempSync(path.join(tmpdir(), 'fake-gh-'));
     if (script) {

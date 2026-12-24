@@ -1,18 +1,6 @@
-// The app a shared script runs for. Every script runs from the app's
-// checkout (its working directory, or APP_ROOT when that's set, as the
-// self-tests and local runs against a sibling checkout do), never from this
-// repo. A package the app runs itself (Prettier, Playwright, knip) comes
-// from the app's own node_modules, through importFromApp (requireFromApp
-// for a synchronous caller), so it's the version the app already tests
-// with; a library only this repo's code imports (pixelmatch, pngjs) is this
-// repo's `dependencies`, installed by the action that needs it
-// (lib/pixels.ts). A tool that installs one of the app's packages on its
-// own, without the rest, reads the version the app's lockfile pins
-// (appPackageVersion), so it runs the release the app tests with.
-//
-// Each app keeps its settings for the shared tooling in `.github/ci.json`,
-// one top-level key per tool (`mutation`, `review`, `gif`, …); each
-// tool's module header says what its key holds.
+// The app a shared script runs for, from its checkout (or APP_ROOT). The app's
+// packages come from its node_modules (importFromApp), so versions match. Each
+// tool's settings are a `.github/ci.json` key, described in its header.
 
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -23,6 +11,8 @@ import { pathToFileURL } from 'node:url';
 export function appRoot() {
   return path.resolve(process.env.APP_ROOT || process.cwd());
 }
+
+// A library only this repo's code imports (pixelmatch, pngjs) is this repo's dependency (lib/pixels.ts).
 
 /**
  * Imports `name` from the app's node_modules, not this repo's.
@@ -73,11 +63,7 @@ export function appConfig(tool: string, root: string = appRoot()): Record<string
   return section as Record<string, unknown>;
 }
 
-/**
- * The app's Playwright: `@playwright/test`, or else `playwright`, from the
- * node_modules at `root` (the app's, or a folder that holds only Playwright,
- * as the probe installs it).
- */
+/** The app's `@playwright/test`, or `playwright`, from `root`'s node_modules (or the probe's). */
 export async function appPlaywright(root: string): Promise<typeof import('playwright')> {
   let module: unknown;
   try {
@@ -100,9 +86,8 @@ export const LOCKFILE = 'package-lock.json';
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 
 /**
- * The version of `name` a parsed npm lockfile (lockfileVersion 2 or 3, its
- * `packages` map) pins at the top of node_modules. Throws, naming the file,
- * when it pins none, or something that isn't a plain release.
+ * The version of `name` pinned at the top of an npm lockfile (v2 or v3). Throws, naming the file, if none or not a
+ * plain release.
  */
 export function lockedVersion(lock: unknown, name: string): string {
   const packages = typeof lock === 'object' && lock !== null && 'packages' in lock ? lock.packages : undefined;
@@ -118,11 +103,7 @@ export function lockedVersion(lock: unknown, name: string): string {
   return version;
 }
 
-/**
- * The version of `name` the app's lockfile pins, so a tool can install that
- * one release without the app's other packages (the probe's Playwright).
- * Throws, naming the file, when it has none, or pins none.
- */
+/** The app lockfile's pinned `name`, to install just it (the probe's Playwright). Throws if none. */
 export function appPackageVersion(root: string, name: string): string {
   let text;
   try {

@@ -5,9 +5,8 @@ import { blocksFor } from './blocks.ts';
 const ours = blocksFor('pictures');
 const theirs = blocksFor('pr-gif');
 
-// A description is whatever its author and earlier runs wrote: built from
-// the pieces blocks treat specially (ours and another tool's markers), and
-// any text.
+// A description is whatever was written: built from marker pieces and any
+// text.
 const key = fc.stringMatching(/^[\w.]{1,12}$/);
 const piece = fc.oneof(
   fc.string({ maxLength: 20 }),

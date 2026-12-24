@@ -82,9 +82,8 @@ describe('ghApi', () => {
   });
 
   /**
-   * Runs `call` with a stand-in `gh` first on PATH: a Node script that
-   * answers with its arguments and what it read, or with `answer` when given
-   * (from a file, as an environment variable can't hold a large one).
+   * Runs `call` with a fake `gh` that answers with its args and input. Or with
+   * `answer`, from a file, as env vars can't hold large ones.
    */
   function withStandIn<T>(call: () => T, answer?: string): T {
     const dir = mkdtempSync(path.join(tmpdir(), 'gh-'));

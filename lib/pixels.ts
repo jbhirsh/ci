@@ -1,8 +1,6 @@
-// Comparing two screenshots, for the tools that do: readme-screenshots (which
-// shots replace the README's) and visual-review (which shots changed). PNGs are decoded with pngjs and compared with
-// pixelmatch, this repo's own `dependencies`: no app code uses either, so
-// the compare actions install them from this repo's lockfile into the
-// action's checkout (their action.yml), and an app lists neither.
+// Compares screenshots for readme-screenshots and visual-review, with pngjs and
+// pixelmatch. These are this repo's `dependencies`, installed by the compare
+// actions, so apps list neither.
 
 import { readFileSync } from 'node:fs';
 import pixelmatch from 'pixelmatch';
@@ -15,10 +13,7 @@ export type Pixels = {
   read: (png: Buffer) => Image;
   /** encodes one */
   write: (image: Image) => Buffer;
-  /**
-   * counts the pixels that differ, painting them into `out` when it's given (with `diffMask`, only
-   * the differing ones, so a pixel with alpha 0 matches)
-   */
+  /** counts differing pixels, painting them into `out` if given (`diffMask`: only differing ones) */
   match: (
     a: Uint8Array,
     b: Uint8Array,
@@ -52,12 +47,8 @@ export function readPng(file: string): Image {
 }
 
 /**
- * How far two PNGs differ: the share of pixels pixelmatch counts (its colour
- * threshold 0.1, anti-aliasing aside), or 1 when their sizes differ, as a
- * different framing is a change however it looks (`resized`). With `withImage`, also
- * the diff image pixelmatch paints (none when the sizes differ), and with
- * `maskBelow` (when fewer than that share differs) which pixels differ (`mask`, one byte a pixel, 1 where they do)
- * and the size.
+ * Share of differing pixels (threshold 0.1, ignoring anti-aliasing), or 1 if sizes differ (`resized`). `withImage`
+ * adds the diff image. A share under `maskBelow` adds a `mask` and size.
  */
 export function diff(
   a: Buffer,
