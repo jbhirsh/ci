@@ -1,50 +1,8 @@
-// Writes a job's summary and its report: how this run went beside the job's
-// recent runs, so a step or test getting slower or flaky shows without
-// comparing runs by hand (sift's accessibility audit went from about 2
-// minutes to 10 before anyone did). The apps run it as the last step of a
-// job (action.yml), with `if: !cancelled()`.
+// Writes a job's summary and report beside recent runs, so slower or flaky
+// steps show. Sift's accessibility audit grew from 2 to 10 minutes unnoticed.
+// Apps run it last, with `if: !cancelled()`. It never fails the job.
 //
-// This file gathers; the others do the rest. The job's steps and its earlier
-// runs come from the Actions API (history.ts), which needs `actions: read`.
-// Its tests come from JUnit XML (junit.ts: Maestro's, Playwright's,
-// Vitest's), as many reports as the patterns match: a suite and its re-runs
-// (sift's <flow>.retry.xml), never two suites, which could share a test's
-// name. source.ts finds each test in the checkout, and which commits
-// between the runs changed it; model.ts puts it all together (trends.ts
-// compares the runs); render.ts writes the summary's Markdown and
-// report.ts the report page. Both the page and a small record of this run
-// (its tests and the job's time so far, which later runs read back: the
-// Actions API keeps a run's step times but not its tests) go in one folder
-// (`dir` output) that action.yml uploads as the job's artifact, for
-// job-reports.yml to put on the repository's GitHub Pages; so does the
-// job's section of the pull request's comment (section.md, render.ts
-// section), which job-reports.yml's comment job (comment.ts) puts in the
-// one comment it keeps on the PR, as only it may write that comment.
-//
-// It never fails the job: action.yml's steps continue on error, a lookup
-// that doesn't work says why in the summary, and reading earlier runs stops
-// after HISTORY_MS, so a slow API can't hold the job past its time limit.
-//
-// A job's notes and CPU samples come from the files its steps name (NOTES,
-// LOAD: sift's own scripts write them) or else from what job-summary/note
-// and job-summary/sample-load left in RUNNER_TEMP (telemetry.ts).
-//
-// A probe's results file (MEASUREMENTS, probe/results.ts) is tracked only
-// when given: its values go in the record (version 3), compared with
-// main's earlier runs of one event (measures.ts, history.ts):
-// MEASUREMENTS_HISTORY_EVENT's, or else this run's own. A bench that runs
-// on pull_request and on push to main names `push`, so a PR's numbers meet
-// main's (ci#191). With no MEASUREMENTS, nothing reads or writes them, and
-// the record keeps version 2 with no measurements key, as every job had
-// before.
-//
-//   node summary.ts   (env: JOB; JUNIT (patterns, one per line), NOUN,
-//                       NOTES (a JSON file), LOAD (a CSV file), SETTLE,
-//                       REPORT_BASE, MEASUREMENTS (a JSON file),
-//                       MEASUREMENTS_HISTORY_EVENT, all
-//                       optional; GITHUB_REPOSITORY, GITHUB_WORKFLOW,
-//                       GITHUB_EVENT_NAME, GITHUB_RUN_ID,
-//                       GITHUB_RUN_ATTEMPT, RUNNER_TEMP; GH_TOKEN for gh)
+//     node summary.ts   (env: JOB, optional settings, GH_TOKEN)
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -112,12 +70,12 @@ export function readTests(
   return byTest(settleReruns(cases));
 }
 
+// The `dir` artifact holds the page and a record of tests, which the Actions
+// API doesn't keep. section.md is for job-reports.yml's one PR comment.
+
 /**
- * The record of a run that later runs read back (history.ts parseRecord):
- * its tests (null without reports), and the job's time so far, which later
- * runs compare theirs with, as both stop at the summary (a job's end
- * includes its summary's downloads and the post-job steps). Measurements
- * only with the input, which makes it version 3.
+ * The record later runs read (parseRecord): tests and time so far, comparable as both stop at the summary.
+ * Measurements make it version 3.
  */
 export function record(job: string, tests: TestCase[] | null, seconds: number | null, measurements?: Recorded) {
   const kept = {
@@ -129,11 +87,10 @@ export function record(job: string, tests: TestCase[] | null, seconds: number | 
   return JSON.stringify(measurements ? { ...kept, version: 3, measurements } : kept);
 }
 
-/**
- * A probe's results file (MEASUREMENTS): what it holds, or, when it can't
- * be read (the probe failed before writing it), none and a note saying
- * why.
- */
+// With MEASUREMENTS, the record is version 3, compared with main's runs of MEASUREMENTS_HISTORY_EVENT or this
+// event; else version 2. A bench on PRs and pushes names `push` (ci#191).
+
+/** A probe's results file, or none and a note why it can't be read. */
 function readMeasurements(file: string, read: (file: string) => string): Results {
   try {
     return parseResults(JSON.parse(read(file)));
@@ -146,10 +103,10 @@ function readMeasurements(file: string, read: (file: string) => string): Results
   }
 }
 
-/**
- * The notes a job's steps wrote (NOTES): a JSON object, or a list of
- * [label, value] pairs, shown in the report's Environment section.
- */
+// Notes and CPU samples come from NOTES and LOAD files, else what note and sample-load left in RUNNER_TEMP
+// (telemetry.ts).
+
+/** The NOTES file: a JSON object or [label, value] pairs, for the report's Environment. */
 export function parseNotes(text: string): [string, string][] {
   let data: unknown;
   try {
@@ -166,11 +123,8 @@ export function parseNotes(text: string): [string, string][] {
 }
 
 /**
- * The machine's CPU samples a job's steps wrote (LOAD): CSV rows of
- * `time,load,busy`, time in Unix seconds, busy in %, made relative to the
- * job's start. A header, bad rows and samples from outside the job (before
- * it, or more than LOAD_MARGIN seconds after it so far: a time in
- * milliseconds, say) are left out.
+ * CPU samples (LOAD) as `time,load,busy` rows, relative to the job's start. Drops headers, bad rows and ones
+ * outside the job (LOAD_MARGIN; say milliseconds).
  *
  * @param text
  * @param start the job's start, milliseconds
@@ -262,10 +216,8 @@ export async function build(env: Record<string, string | undefined>, gh: Gh, io:
     } else {
       run = found.run;
       past = await history(repo, run, found.defaultBranch, job, HISTORY, gh, io.download, until, clock);
-      // Measurements against main's runs of one event only (history.ts):
-      // the one named, else this run's. With a time limit of their own: the steps' may be spent by now, and
-      // a probe's job is short, so up to another HISTORY_MS can't hold it
-      // near its own limit.
+      // Measurements against main's runs of the named event, else this one. Own time limit, as the steps' may be
+      // spent and a probe's job is short.
       if (results)
         measured = await history(
           repo,
@@ -354,10 +306,7 @@ async function realGh(args: string[]): Promise<string> {
 }
 
 /**
- * Writes the summary, and puts this run's record, report and comment
- * section in one folder, named in the step's outputs for action.yml to
- * upload as the job's artifact. Never throws: a summary that can't be
- * written is a warning.
+ * Writes the summary and puts record, report and section in the output folder. Never throws; failure warns.
  */
 export async function main(env: Record<string, string | undefined> = process.env, gh: Gh = realGh, io: Io = {}) {
   try {

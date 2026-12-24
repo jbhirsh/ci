@@ -1,10 +1,6 @@
-// Where each test is, read for job-summary's report (summary.ts): its file
-// and line, so its name can link to it on GitHub, a snippet of its code for
-// the tests worth reading (failed, slower, flaky), and which commits between
-// the job's recent runs changed its file, so a test whose result changed
-// because it was edited isn't called flaky (trends.ts). The job has the
-// repository checked out; anything that can't be found leaves that part
-// out, never an error.
+// Finds each test's file, line, snippet and the commits that changed it, for
+// job-summary's report. An edited test isn't called flaky (trends.ts). Anything
+// not found is left out, never an error.
 
 import { execFileSync } from 'node:child_process';
 import type { TestCase } from './junit.ts';
@@ -38,9 +34,7 @@ export function trackedFiles(git: Git): string[] {
 }
 
 /**
- * A test's file in the repository: Maestro names it (its file attribute),
- * Vitest gives it as the suite, Playwright gives it relative to its test
- * folder, so it's the tracked file that the suite's path ends.
+ * A test's tracked file: Maestro's file attribute, Vitest's suite, or a path ending in Playwright's.
  *
  * @param test
  * @param files tracked files
@@ -58,9 +52,7 @@ export function testPath(test: Pick<TestCase, 'suite' | 'source'>, files: string
 }
 
 /**
- * The line a test starts on: where its title appears as a string (Vitest's
- * and Playwright's `it('title', …)`), or 1 for a file that is the test
- * (a Maestro flow).
+ * The line a test starts on: its title's string, or 1 for a Maestro flow.
  *
  * @param lines the file's
  * @param title
@@ -72,10 +64,7 @@ export function testLine(lines: string[], title: string) {
   return Math.max(1, at + 1);
 }
 
-/**
- * The line a failure points at in the test's file, from its message's
- * stack (`render.test.ts:142:18`), or 0 when it names none.
- */
+/** The line a failure's stack names in the test file, or 0. */
 export function failureLine(detail: string, path: string) {
   const base = path.split('/').pop() ?? '';
   if (!base) return 0;
@@ -85,14 +74,13 @@ export function failureLine(detail: string, path: string) {
 }
 
 /**
- * A snippet of a test: from its first line, or around the line its failure
- * points at, at most SNIPPET_LINES, stopping after the line that closes the
- * test (back to its first line's indent) when that comes first.
+ * A snippet from the test's start, or around the failure, at most SNIPPET_LINES.
+ * It ends at the closing line.
  *
  * @param lines the file's
  * @param start the test's first line
  * @param hit the failure's line, or 0
- * @returns line number, text, and whether it's the failure's
+ * @returns number, text, whether failing
  */
 export function snippet(lines: string[], start: number, hit: number): [number, string, boolean][] {
   let from = start;
@@ -163,14 +151,8 @@ export function locate(
 }
 
 /**
- * The files each run's commit changed since the previous run on the same
- * branch, oldest run first: null where that can't be told (a branch's first
- * run here, a commit git can't reach, or time up). Runs alternate between a
- * pull request's branch and the default branch, and a diff across the two
- * would show the branch's own edits as a change at every step. Commits the
- * checkout lacks are fetched together, each only as deep as itself, which
- * is all a diff of two commits needs; nothing is fetched or diffed once
- * `until` has passed.
+ * Files each run's commit changed since the previous on its branch, oldest first; null if unknown. Branches aren't
+ * diffed together. Missing commits are fetched shallowly; nothing after `until`.
  *
  * @param runs oldest first, this run last
  * @param git

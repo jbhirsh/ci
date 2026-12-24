@@ -280,8 +280,7 @@ describe('testTrends', () => {
     expect(trend([P, F, P], 'failed', 10, [], [null, other, other, other])?.flaky).toBe(true);
     // An edit before a gap (a run without a record) still explains the change after it.
     expect(trend([P, F, null, P], 'failed', 10, [], [null, null, edit, null, null])?.flaky).toBe(false);
-    // An edit explains only the changes up to it, not the ones before the
-    // result it followed: P F P F, then P on a commit that edited the test.
+    // An edit explains only changes up to it: P F P F, then P on a commit editing the test.
     expect(trend([P, F, P, F], 'passed', 10, [], [null, null, null, null, edit])).toMatchObject({
       flaky: true,
       edited: [4],

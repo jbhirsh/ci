@@ -1,6 +1,5 @@
-// measures.ts and measures-wide.ts played in real WebKit against the page
-// page.ts builds, their pauses and moves made instant (test-play.ts), and
-// measures.ts's moves on a page that answers as told, to say which it makes.
+// measures.ts and measures-wide.ts in real WebKit, instant pauses
+// (test-play.ts), and moves on a stub page.
 
 import { webkit } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -43,11 +42,7 @@ describe('wheelTurn', () => {
 /** A part of the page, as the fake page places it. */
 type Box = { x: number; y: number; width: number; height: number };
 
-/**
- * A page that answers measures.ts as told: each locator's box (by its
- * selector, and the text it has), the window's size and the page's scroll;
- * and the moves the scenario makes on it, in order.
- */
+/** A stub page: boxes by selector and text, window and scroll, recording moves in order. */
 function fakePage(boxes: Record<string, Box | null>, viewport: { height: number } | null) {
   const moves: string[] = [];
   const at = (where: { x: number; y: number } | { key: string }) =>
@@ -140,8 +135,7 @@ describe.skipIf(!runs)('measures, in WebKit', () => {
     ['measures-wide.ts', wide],
   ])('%s opens games, picks Games.bgg, then the cold start and its database row', async (_, scenario) => {
     const { page, play, close } = await openScenario(browser, scenario);
-    // Nothing is wider than the window, closed or open: the page never
-    // scrolls sideways (the notes hold long URLs, as a real run's do).
+    // Never scrolls sideways, open or closed: notes hold long URLs.
     const sideways = () =>
       page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(await sideways()).toBe(0);

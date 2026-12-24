@@ -1,30 +1,7 @@
-// Keeps one comment on a workflow run's pull request with every job's
-// summary in it: each job's verdict, its report and what needs attention
-// (render.ts section, which summary.ts leaves in the job's artifact as
-// section.md). job-reports.yml's comment job runs it, through
-// comment/action.yml, at the end of each run that feeds job-reports, green
-// or red: as the run's last job, or after it finishes. Only that job writes the comment, never the jobs themselves, so
-// jobs that finish together can't overwrite each other.
-//
-// The first run makes the comment and later ones edit it in place, so it
-// never goes stale and an edit notifies nobody. An app can feed job-reports
-// from two workflows (BoardGames' CI and E2E): each run replaces only its
-// own workflow's sections, found by the hidden marker each starts with, and
-// keeps the other's, labelled when they're from an earlier commit. Sections
-// go by workflow name, then by the jobs' order in the run.
-//
-// Started by workflow_run it reports the commit's other finished runs too
-// (siblings.ts), as their own jobs may have been cancelled while waiting. It
-// then replaces each of those workflows' sections, not only its own.
-//
-// Runs for one pull request take turns (the comment job's concurrency group
-// in job-reports.yml), and each reads the comment again just before writing
-// it. A run for a commit that's no longer the pull request's head writes
-// nothing, so an older run never overwrites a newer one.
-//
-// It never fails the job: no pull request (a push to main), a token that
-// can't comment (a caller that doesn't grant pull-requests: write, a
-// Dependabot or fork token) and any other API error are logged and skipped.
+// Keeps one PR comment with every job's summary, via job-reports.yml's comment
+// job. Later runs edit it in place, so nobody is notified. A workflow_run also
+// reports the commit's other finished runs (siblings.ts), as their jobs may
+// have been cancelled. It never fails the job.
 //
 //   node comment.ts   (env: RUN_ID, GITHUB_REPOSITORY, GH_TOKEN, GITHUB_EVENT_NAME)
 
@@ -73,9 +50,8 @@ const ARTIFACT_PREFIX = 'job-summary-';
 
 /** The marker the comment starts with, to find it again. */
 export const MARKER = '<!-- job-reports -->';
-// Who posts it (lib/comment.ts), the most it may hold, how many pages are
-// read looking for it, and the status of a failed call: shared with visual review's
-// table.
+// Who posts it, its size limit, pages read and failed status (lib/comment.ts),
+// shared with visual review.
 export { AUTHOR, MAX_CHARS, PAGES, statusOf } from '../lib/comment.ts';
 /** Where a section ends. */
 export const END = '<!-- job-reports:end -->';
@@ -97,11 +73,8 @@ function wellFormed(text: string) {
 const encode = (value: string) => encodeURIComponent(wellFormed(value));
 
 /**
- * A section's text as the comment holds it: trimmed, with nothing that
- * could open a marker of its own, and no `@mention`: a test named for a
- * scoped package ("@types/node") would otherwise notify whoever holds that
- * name, so a zero-width space goes after each @ that starts one. Cleaning
- * twice changes nothing.
+ * A section as held: trimmed, no markers, and a zero-width space after `@` so "@types/node" notifies nobody.
+ * Idempotent.
  */
 export function clean(text: string) {
   return text
@@ -111,11 +84,7 @@ export function clean(text: string) {
     .trim();
 }
 
-/**
- * The sections a comment holds, in its order, each workflow and job once
- * (the first). Anything else in it (the heading, notes, the footer, text
- * someone added) is left out, as are markers that don't decode.
- */
+/** A comment's sections, each workflow and job once; other text and bad markers are dropped. */
 export function parseSections(body: string): Section[] {
   const sections: Section[] = [];
   const seen = new Set();
@@ -138,11 +107,13 @@ export function parseSections(body: string): Section[] {
   return sections;
 }
 
+// Apps may feed two workflows (BoardGames' CI and E2E): each replaces only its
+// own sections, labelling older ones. Runs take turns; a stale head writes
+// nothing.
+
 /**
- * The comment's sections once a run's are in: the run's workflow's (or
- * workflows') old sections replaced by its new ones (a job this run didn't
- * summarize goes too), every other workflow's kept, ordered by workflow name,
- * each workflow's in the order it came (the run's job order for this run's).
+ * Replaces the given workflows' sections with `own`, and keeps the others. They
+ * are ordered by workflow name, then by job order.
  *
  * @param existing
  * @param own the new ones, each workflow's in its run's job order
@@ -161,8 +132,7 @@ export function mergeSections(existing: Section[], own: Section[], ...workflows:
 const short = (sha: string) => (/^[0-9a-f]{7,40}$/i.test(sha) ? sha.slice(0, 7) : '');
 
 /**
- * One section as the comment holds it: its marker, its text, its end, and
- * a note when it's from an earlier commit than the comment's.
+ * One section: marker, text, end, and a note if from an earlier commit.
  *
  * @param s
  * @param head the commit the comment is for
@@ -178,9 +148,7 @@ function block(s: Section, head: string) {
 }
 
 /**
- * The comment: a heading naming the commit, each section, and a footer
- * naming the run that last updated it, cut to MAX_CHARS with a note
- * pointing to the reports.
+ * The comment: heading, sections and footer, cut to MAX_CHARS with a note.
  *
  * @param repo owner/name
  * @param head the commit
@@ -202,8 +170,8 @@ export function composeComment(repo: string, head: string, sections: Section[], 
       used += whole.length + 2;
       continue;
     }
-    // Cut this one at a line, keeping its marker so a later run still
-    // finds it, and leave out the rest.
+    // Cut at a line, keeping the marker so later runs find it, and drop the
+    // rest.
     const lines = clean(s.text).split('\n');
     while (lines.length) {
       const cut = block({ ...s, text: lines.join('\n') }, head);
@@ -231,9 +199,7 @@ function reason(error: unknown) {
 }
 
 /**
- * The run's own sections, from the folder its artifacts were downloaded
- * into: each job-summary-<job>/section.md, in the run's job order (jobs
- * the order doesn't name last, by name).
+ * The run's sections from each job-summary-<job>/section.md, in job order, unknown ones last.
  *
  * @param dir
  * @param order by artifact slug
@@ -275,10 +241,7 @@ export function jobOrder(api: Api, repo: string, runId: string): Map<string, num
   }
 }
 
-/**
- * The run's pull requests: those the run names (in this repository), or
- * else the open ones from this repository whose head is the run's commit.
- */
+/** The run's PRs as named, else open ones from this repo at its commit. */
 export function pullRequestsOf(api: Api, repo: string, run: RunInfo): number[] {
   const listed = (run.pull_requests ?? [])
     .filter((p) => !p.url || p.url.toLowerCase().includes(`/repos/${repo.toLowerCase()}/pulls/`))
@@ -292,17 +255,13 @@ export function pullRequestsOf(api: Api, repo: string, run: RunInfo): number[] {
     .map((p) => p.number);
 }
 
-/**
- * The comment this keeps on a pull request, or null before the first: the
- * marker alone could be anyone's, so it's also AUTHOR's.
- */
+/** Our comment, or null: the marker alone could be anyone's, so also check AUTHOR. */
 export function findComment(api: Api, repo: string, pr: number): { id: number; body: string } | null {
   return findMarked(api, repo, pr, MARKER);
 }
 
 /**
- * Puts the run's sections in one pull request's comment, making it or
- * editing it, unless the pull request has moved on to a newer commit.
+ * Puts the run's sections in a PR's comment, unless the PR moved on.
  *
  * @returns what happened
  */
@@ -368,8 +327,7 @@ export function keepComments(env: Record<string, string | undefined>, api: Api, 
         download(id, dir);
         return true;
       } catch (error) {
-        // gh says this when the run uploaded no job-summary artifact; any other failure (auth,
-        // network, the timeout) is not "no reports" and must not read as one.
+        // Any other failure (auth, network, a timeout) must not read as "no reports".
         if (noReports(reason(error))) return false;
         throw error;
       }

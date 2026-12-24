@@ -1,12 +1,6 @@
-// The report page's "Where the time went" card, a probe's measurements
-// (ci#151): the games request's lane opened, its slower `Games.bgg` field
-// picked, then Cold start, and its "Opening the database" phase picked, its
-// details open. On a phone, in light. Recorded by PR GIFs (pr-gif.yml) on a
-// PR that adds or changes it, from the page page.ts builds (fixture.ts
-// holds the measurements); measures.test.ts plays it with its pauses made
-// instant. measures-wide.ts plays it at 1000 px.
-//
-// Each step is held a moment, so whoever watches can read what it opened.
+// The report's "Where the time went" card (ci#151), on a phone in light. It
+// opens the games lane, then picks `Games.bgg`, Cold start and "Opening the
+// database". Each step is held for viewers.
 
 import type { Locator, Page } from 'playwright';
 import type { Helpers, Scenario } from '../../../gif/cli.ts';
@@ -21,20 +15,14 @@ const row = (page: Page, name: string) => page.locator('#measures .wrow', { hasT
 /** How far from the window's edges a target is brought, in CSS pixels. */
 export const MARGIN = 16;
 
-/**
- * Where the wheel stops, to the pixel: `dy` on from `scrollY`, held between
- * the page's top and the furthest it scrolls (`scrollHeight - innerHeight`,
- * or the top on a page shorter than its window).
- */
+/** Where the wheel stops: `dy` from `scrollY`, clamped to the page's scroll range. */
 export function wheelStop(scrollY: number, dy: number, scrollHeight: number, innerHeight: number) {
   return Math.round(Math.max(Math.min(scrollY + dy, scrollHeight - innerHeight), 0));
 }
 
 /**
- * The wheel's turn that brings a box into a window `height` high, in whole
- * pixels: its top MARGIN below the window's top when it's above or `top` is
- * set, or its bottom MARGIN above the window's bottom when it's below; 0
- * when that's less than a pixel away, or it's in the window already.
+ * The whole-pixel wheel turn bringing a box into a `height` window, MARGIN from the edge (`top` forces the top). 0
+ * if within a pixel or visible.
  */
 export function wheelTurn(box: { y: number; height: number }, height: number, top: boolean) {
   let dy = 0;
@@ -54,8 +42,7 @@ async function bring(page: Page, gif: Helpers, target: Locator, { top = false } 
   const { height } = page.viewportSize() ?? { height: 0 };
   const turn = wheelTurn(box, height, top);
   if (!turn) return;
-  // Where the wheel stops, worked out here from the page's numbers: the
-  // page gets only expressions as text, never a function's source, which
+  // Computed here. The page gets text, never a function's source, which
   // Stryker instruments with helpers the page lacks (CLAUDE.md).
   const [scrollY, scrollHeight, innerHeight] = (await page.evaluate(
     '[window.scrollY, document.documentElement.scrollHeight, window.innerHeight]',

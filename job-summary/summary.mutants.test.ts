@@ -1,6 +1,5 @@
-// The edges of summary.ts that summary.test.ts leaves open: what the real file
-// system and the real gh give it, what a thrown null or a bare error code
-// reads as, and which runs git and the API are asked about.
+// summary.ts edges: real file system and gh, thrown nulls, and which runs git
+// and the API are asked about.
 
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

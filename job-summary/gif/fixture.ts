@@ -1,22 +1,6 @@
-// The run the GIF tool records job-summary's report page from (page.ts
-// builds it, ci#176): a model's input, as summary.ts gathers one from the
-// Actions API and the job's JUnit reports, made up and fixed, so every
-// recording of the page shows the same run's model. One job, `Check`, with its
-// steps and tests, and five earlier runs, enough for each step's and test's
-// usual time (trends.ts's MIN_SAMPLES), a sparkline and a "Job time" chart.
-// One step and one test run slower than usual, so the page has something
-// to point at; every test passes, so the test tree opens collapsed (the
-// page opens only the groups holding a failure), for a scenario to open.
-//
-// The numbers are a Check job's of this repo, rounded. A scenario that
-// needs more of the page (a card a later change adds) adds it here.
-//
-// It also carries a probe's measurements (measures.ts), for the "Where the
-// time went" card: three requests as BoardGames' probe takes them (ci#151's
-// mockup numbers), against main's eight earlier probe runs. games carried
-// the cold start (loading the code, then its phases: deps, db-open), and
-// its `Games.bgg` field ran slower than usual warm, so the card has a lane
-// to open, a slow field to pick and a cold start to switch to.
+// The made-up, fixed run PR GIFs record the report page from (page.ts, ci#176):
+// a `Check` job and five earlier runs. Some run slow; all pass. Has probe
+// measurements. Scenarios add what they need.
 
 import type { Measurement, Results, Start } from '../../probe/results.ts';
 import type { TestCase } from '../junit.ts';
@@ -24,12 +8,7 @@ import type { Job, PastRun } from '../history.ts';
 import type { Input } from '../model.ts';
 import type { StepRow } from '../trends.ts';
 
-/**
- * When the run's job started: a fixed time, so the model is the same on
- * every run. The page still reads the clock and locale it opens with (how
- * long ago a run was, how a time is written), but both sides record on the
- * same runner, so "before" and "after" agree.
- */
+/** A fixed job start, so both recordings show one model; clock and locale come from the shared runner. */
 const T0 = Date.parse('2026-11-20T10:00:00Z');
 
 /** @param s seconds after T0 */
@@ -158,13 +137,7 @@ function pastRun(ago: number): PastRun {
   };
 }
 
-/**
- * One part's numbers, cold or warm: its ms this run, when it started (ms
- * from the browser sending the request), its ms in each of main's eight
- * earlier probe runs, oldest first (null where a run had no cold start),
- * then a field's calls and its slowest call's ms where it ran more than
- * once.
- */
+/** One part: ms and start, main's eight earlier ms (null without cold start), field calls, slowest ms. */
 type PartNumbers = [ms: number, at: number, past: (number | null)[], calls?: number, slowest?: number];
 
 /** A request's part: its Server-Timing phase, a field's label, and its numbers. */
@@ -246,11 +219,7 @@ const STARTS: Start[] = ['cold', 'warm'];
 /** ms to a tenth, as the probe writes a Server-Timing offset. */
 const tenth = (ms: number) => Math.round(ms * 10) / 10;
 
-/**
- * This run's results file, as probe/web writes one: each part's row, its
- * phases' and fields' `atMs` from the server's start, the browser's from
- * its request's start to the server's headers.
- */
+/** This run's results file, as probe/web writes it: `atMs` from server start, the browser's from request start. */
 function results(): Results {
   const measurements: Measurement[] = [];
   for (const start of STARTS) {
@@ -331,10 +300,7 @@ function probeRun(ago: number): PastRun {
   };
 }
 
-/**
- * The model's input: this run of `Check`, still writing its summary, its
- * five earlier runs, and the probe's measurements with main's eight.
- */
+/** The model's input: this `Check` run, five earlier ones, and the probe's measurements with main's eight. */
 export function fixture(): Input {
   const seconds = STEPS.map(([, s]) => s);
   const steps: StepRow[] = stepsOf(0, seconds).map((s, k) => ({

@@ -99,9 +99,8 @@ runs:
         MEASUREMENTS: ${{ inputs.measurements }}
         MEASUREMENTS_HISTORY_EVENT: ${{ inputs.measurements-history-event }}
         REPORT_BASE: ${{ inputs.report-base }}
-      # summary.ts runs as Node 24 strips its types. Should setup-node have
-      # failed above, the runner's own Node may strip none: that says so in
-      # a warning rather than a stack trace.
+      # If setup-node failed, the runner's Node may not strip types: warn, not a
+      # stack trace.
       run: |
         if node -e 'process.exit(process.features.typescript ? 0 : 1)'; then
           node "$GITHUB_ACTION_PATH/summary.ts"

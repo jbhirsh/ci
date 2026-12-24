@@ -1,5 +1,5 @@
-// The order of a comment's sections: mergeSections' workflow ordering and tie-break, and
-// readSections' order by the job list with names for what it doesn't list.
+// A comment's section order: mergeSections' workflow order and tie-break,
+// readSections' job list order.
 
 import { describe, expect, it } from 'vitest';
 import { mergeSections, type Section } from './comment.ts';

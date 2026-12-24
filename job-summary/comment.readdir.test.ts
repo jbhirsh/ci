@@ -1,5 +1,4 @@
-// readSections orders the jobs by the job list, then by name, whatever order the
-// directory is read in: readdirSync is made to answer in reverse.
+// readSections orders by job list, then name, whatever the directory order.
 
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

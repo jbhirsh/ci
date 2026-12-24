@@ -752,7 +752,7 @@ describe('keepComments, on workflow_run', () => {
   });
 
   it('keeps an older run out when the run that started it is the newer unread one', () => {
-    // Run 8 is an older run of CI, run 9's workflow: unread 9 outranks it, and unread 7 doesn't lower that.
+    // Run 8 is an older run of CI, run 9's workflow. Unread 9 outranks it, and unread 7 doesn't lower that.
     const { gh, api, download } = unreadable([sibling(7, 'CI'), sibling(8, 'CI')], ['9', '7']);
     expect(keepComments(alongside, api, download)).toEqual([
       'Run 9 has no job sections, so no comment.',

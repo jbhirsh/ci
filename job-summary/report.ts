@@ -1,7 +1,5 @@
-// The report page for one job's run: report.html with the run's model
-// (model.ts) written into its script as a value, so the page is one file
-// that loads nothing else. job-reports.yml (publish.ts) puts it on the
-// repository's GitHub Pages, where the run's summary links to it.
+// One job run's report page: report.html with model.ts's model written into its
+// script, so it loads nothing else. publish.ts puts it on Pages.
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -11,8 +9,8 @@ import type { Model } from './model.ts';
 /** How many days of reports the Pages site keeps (publish.ts prunes older). */
 export const KEEP_DAYS = 30;
 
-// The marker in the page's script the model replaces: a value in the script
-// itself, not a JSON element the page reads back from the DOM.
+// The marker the model replaces: a script value, not a JSON element read
+// from the DOM.
 const SLOT = /\/\* __REPORT_DATA__ \*\/ null/;
 
 /**
@@ -23,9 +21,7 @@ export function template(): string {
 }
 
 /**
- * JSON that can sit inside a script element: every "<" written as its
- * Unicode escape, so no test name or message holding "</script>" can end
- * it, and the two characters JavaScript reads as line ends escaped too.
+ * JSON safe inside a script: "<" and JavaScript's line-end characters are escaped, so "</script>" can't end it.
  */
 export function scriptJson(value: unknown) {
   return JSON.stringify(value)

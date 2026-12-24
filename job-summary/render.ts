@@ -1,27 +1,15 @@
 import type { Model, ModelTest } from './model.ts';
 
-// The job summary's Markdown, for job-summary (summary.ts): the verdict,
-// what needs attention and a link to the run's full report (report.html,
-// on the repository's GitHub Pages), where the steps, tests and history
-// are. GitHub's run page can't show more than Markdown well (no hover, no
-// scripts, nested dropdowns that don't indent), so the summary stays short
-// and the report does the rest. Written from the model (model.ts). The
-// same pieces make the job's section of the pull request's comment
-// (section, which comment.ts puts with the other jobs').
-//
-// Text from outside (step and test names, failure messages) is escaped as
-// it's written: shown as written, with nothing that would end a line or
-// open Markdown or HTML of its own.
+// The job summary's Markdown (summary.ts): verdict, attention items and a link
+// to the full report, since GitHub shows Markdown poorly. Also the PR comment
+// section (comment.ts). Outside text is escaped.
 
 /** Each list in Needs attention names at most this many. */
 export const ATTENTION = 5;
 /** The most a summary may hold: GitHub drops one over 1 MiB. */
 export const MAX_BYTES = 900_000;
 
-/**
- * Inline text: one line, shown as written (no Markdown or HTML of its own,
- * so a test named "renders <Card />" keeps its tag).
- */
+/** Inline text, one line, escaped, so "renders <Card />" keeps its tag. */
 export function cell(text: string) {
   return text
     .replace(/\s+/g, ' ')
@@ -45,10 +33,7 @@ export function duration(seconds: number) {
   return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m`;
 }
 
-/**
- * A time in ms as the report's card writes it, to a tenth under 10 ms so a
- * field's 0.2 ms isn't "1ms": 0ms, 0.2ms, 8.9ms, 34ms, 3.4s.
- */
+/** A ms time as the card writes it, to a tenth under 10 ms, so 0.2ms isn't "1ms". */
 export function milliseconds(ms: number) {
   if (ms === 0) return '0ms';
   if (ms < 1) return `${ms.toFixed(1)}ms`;
@@ -57,10 +42,7 @@ export function milliseconds(ms: number) {
   return duration(ms / 1000);
 }
 
-/**
- * How much over its usual time, as "+18%", or "+40s" over a usual time of
- * nothing (the API times steps to the second), written by `format`.
- */
+/** How much over usual: "+18%", or "+40s" over zero (API times are whole seconds). */
 export function over(seconds: number, typical: number, format = duration) {
   if (typical <= 0) return `+${format(seconds - typical)}`;
   return `+${Math.round((seconds / typical - 1) * 100)}%`;
@@ -123,11 +105,8 @@ export function verdict(model: Model) {
 }
 
 /**
- * What needs attention, one Markdown list item per kind: the failed tests
- * (or else the failed steps), those passed on a re-run, the flaky ones and
- * what got slower, a probe's measurements included ("games › browser,
- * warm: 410ms, usually 230ms (+78%)", by measures.ts' ms rule). Shared by the summary and the pull request's comment
- * (comment.ts), so both say the same.
+ * Attention items by kind: failed tests (else steps), passed on re-run, flaky, slower (probes too). Shared with
+ * comment.ts so both agree.
  */
 export function attention(model: Model): string[] {
   const tests = model.tests ?? [];
@@ -211,9 +190,7 @@ export function render(model: Model, reportLink: string): string {
 }
 
 /**
- * The job's part of the pull request's comment (comment.ts puts each
- * job's together): the verdict and the report on one line, then what needs
- * attention, as in the summary but without its headings.
+ * The job's PR comment section: verdict and report, then attention items, without headings.
  *
  * @param model
  * @param reportLink the run's report ('' when there's none)
