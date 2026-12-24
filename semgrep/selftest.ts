@@ -1,10 +1,6 @@
-// Self-test of the Semgrep gate against an app's checkout:
-// `node semgrep/selftest.ts <app dir>`. Checks the app's `semgrep`
-// settings parse and name paths that exist, and prints the command the gate
-// would run. Semgrep itself isn't run: it's a Python tool the action
-// installs, and its registry rules change from week to week. It warns of a
-// `nosemgrep` comment in a tracked file, which the scan ignores
-// (`--disable-nosem`): a finding it hid would fail the next PR.
+// Self-test of the Semgrep gate: `node semgrep/selftest.ts <app dir>`. Checks `semgrep` settings and
+// paths and prints the command. Semgrep isn't run (registry rules change). Warns of `nosemgrep`
+// comments, which the scan ignores.
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
