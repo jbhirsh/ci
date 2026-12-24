@@ -1,6 +1,6 @@
 # A web app copies this to .github/workflows/pr-gif-manual.yml (ci#230). It is
-# PR GIFs by hand, the fallback to automatic recording. Only this holds
-# BOT_PR_TOKEN, so only run trusted PRs. lint/actions.ts checks copies.
+# PR GIFs by hand, the fallback to automatic recording. It runs the PR's code, like that recording,
+# but is also given BOT_PR_TOKEN, so only run trusted PRs. lint/actions.ts checks copies.
 name: PR GIFs by hand
 
 on:
@@ -37,6 +37,6 @@ jobs:
       after-only: ${{ inputs.after-only == true }}
     secrets:
       # A person's fine-grained token (Contents and Pull requests write):
-      # GitHub refuses the Actions token for attachments. Only this run by
-      # hand holds it, never a pull_request run, whose code is the PR's.
+      # GitHub refuses the Actions token for attachments. The automatic recording
+      # never gets this one, as it runs the PR's code.
       bot-token: ${{ secrets.BOT_PR_TOKEN }}

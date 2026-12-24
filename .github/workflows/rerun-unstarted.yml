@@ -8,7 +8,7 @@ name: Re-run unstarted jobs
 # Needs the CI app (CI_APP_CLIENT_ID or CI_APP_ID, and CI_APP_PRIVATE_KEY) with Actions
 # read and write.
 #
-# Canonical copy for every app (sync/manifest.json); change it here.
+# Canonical copy for every app (sync/manifest.json); change it in jbhirsh/ci, never in an app.
 on:
   workflow_run:
     workflows:
