@@ -1,11 +1,6 @@
 /**
- * The feature path's 13 steps, as the shared rules name them: "Step N · Name".
- *
- * The rules file (`CLAUDE.md`) is the one copy of the names. `parseSteps` reads them from it, so
- * a checklist, a hook's refusal and a test all quote the same words, and nothing else lists them.
- * Steps come back in number order: step 9, Code review, sits below step 10 in the file, because the
- * rules put it in "Before opening a PR".
- * `badReferences` finds each prose "step N" that no longer names a step that exists.
+ * The feature path's 13 steps, "Step N · Name". The rules file (`CLAUDE.md`) is the one copy of the names, so
+ * checklists, refusals and tests quote the same words.
  */
 
 export interface Step {
@@ -32,6 +27,7 @@ export const STEP_NAMES = [
 
 const STEP = /\*\*Step (\d+) · ([^.,:*]+)/g;
 
+// Returns number order: step 9 sits below step 10 in the file, under "Before opening a PR".
 export function parseSteps(rules: string): Step[] {
   return [...rules.matchAll(STEP)].map((m) => ({ n: Number(m[1]), name: m[2].trim() })).sort((a, b) => a.n - b.n);
 }

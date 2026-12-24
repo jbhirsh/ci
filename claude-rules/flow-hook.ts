@@ -1,22 +1,13 @@
 /**
- * Claude Code hooks that hold a thread to the feature path (the rules' 13 steps, `steps.ts`).
+ * Claude Code hooks holding a thread to the 13-step path (`steps.ts`).
  *
- * `PreToolUse` on Bash (no flag): refuses, with the step and the fix in the message,
- *   - an auto-merge call (step 13 · Ready: the owner merges);
- *   - a new issue whose body doesn't open with a Goal or Problem, or has no checkbox criteria (step 1 · Ticket;
- *     a free-form issue says `<!-- no-template: why -->` in its body);
- *   - a new Plan comment that breaks the template or has no review row (steps 4 and 7);
- *   - an issue or a Plan comment, new or edited, whose writing breaks a limit in `prose/rules.ts`
- *     (an edit is judged only on what it adds or changes);
- *   - a PR that closes a Goal issue with no Plan comment (step 7), unless its title starts "Fix"
- *     or "Chore".
- * `Stop` (`--stop`, skipped when the Stop hook already continued the turn, `stop_hook_active`): while a thread's feature is approved and no PR mentions it, blocks the end of a
- *   turn up to 6 times, asking for the next step (the first time) or a spaced retry (after). A
- *   thread whose last message ends in a question is waiting on the owner and is let go.
+ * `PreToolUse` on Bash refuses, naming the step and fix:
+ *   - auto-merge;
+ *   - new issues lacking Goal or Problem and checkboxes;
+ *   - bad Plan comments, or writing over `prose/rules.ts` limits;
+ *   - PRs closing a Goal issue with no Plan comment, unless titled "Fix" or "Chore".
  *
- * Best effort, like `pr-template/hook.ts`: it reads only Bash `gh api` calls whose body is a
- * literal, a file or `$(cat file)`, and allows whatever it cannot read and any error of its own.
- * The approval itself is on trust (`flow.ts approve`).
+ * `Stop` (`--stop`) blocks ending while an approved feature has no PR.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -33,7 +24,7 @@ export type Deps = {
   issue: (repo: string, n: number) => string | null;
   /** an issue's comment bodies, or null when they can't be read */
   comments: (repo: string, n: number) => string[] | null;
-  /** the text an edit would replace: an issue's or a comment's; null for a PR's, or when it can't be read */
+  /** the text an edit would replace (issue or comment); null for a PR's or unreadable */
   live: (route: string) => string | null;
 };
 
@@ -60,6 +51,8 @@ function editVerdict(route: string, body: string, deps: Deps): string | null {
   return found.length ? refuse('This edit adds text that is hard to read', found) : null;
 }
 
+// Best effort, like `pr-template/hook.ts`: reads only `gh api` bodies from literals or files,
+// allowing what it can't read and its errors. A free-form issue says `<!-- no-template: why -->`.
 export function bashVerdict(command: string, deps: Deps): string | null {
   const line = split(command);
   const { commands, heredoc } = line;
@@ -121,6 +114,8 @@ export const MAX_TRIES = 6;
 /** The wake-up asked for on tries 2 to 6. */
 const WAITS = ['5 minutes', '10 minutes', '30 minutes', '60 minutes', '2 hours'];
 
+// Asks for the next step, then spaced retries, up to 6 times. A thread ending in a question waits on the
+// owner. Approval is on trust (`flow.ts approve`).
 export function stopVerdict(input: string, deps: StopDeps): string | null {
   const e = JSON.parse(input) as {
     session_id?: string;

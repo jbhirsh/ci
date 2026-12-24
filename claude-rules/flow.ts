@@ -1,16 +1,12 @@
 /**
  * The feature path's checklist and approval record.
  *
- *   node claude-rules/flow.ts checklist <owner/repo> <issue> [--screens] [--bugfix]
- *   node claude-rules/flow.ts approve <owner/repo> <issue> --message <id>
+ *     node claude-rules/flow.ts checklist <owner/repo> <issue> [--screens] [--bugfix]
+ *     node claude-rules/flow.ts approve <owner/repo> <issue> --message <id>
  *
- * `checklist` prints the 13 step names from the rules file (`steps.ts`), each ✓, ✱ or ○, for the
- * thread to post as its checklist. Only facts GitHub shows are read: the issue (step 1) and the
- * Plan comment (step 7); approval (step 6) is what `approve` recorded. The first step not done is
- * ✱. Mockups and Screens review show only with --screens; --bugfix lists steps 9 to 13 only.
- * `approve` records the owner's explicit yes on trust: a hook cannot see it, so the message id
- * is kept for whoever audits it. `checklist` also saves which issue the thread works on (`active.json`), which the Stop hook reads.
- * Files go under `$FLOW_DIR` (default `~/.claude/flow`).
+ * `approve` records the owner's yes on trust, keeping the message id for auditors. `checklist`
+ * saves the thread's issue (`active.json`) for the Stop hook. Files go under `$FLOW_DIR`
+ * (default `~/.claude/flow`).
  */
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -27,6 +23,8 @@ export interface Facts {
 
 const SCREENS_ONLY = new Set(['Mockups', 'Screens review']);
 
+// Only GitHub facts are read: issue (step 1) and Plan comment (step 7); approval (step 6) is recorded. The
+// first undone step is ✱. Screen steps need --screens; --bugfix lists 9 to 13.
 export function checklist(steps: Step[], facts: Facts, opts: { screens: boolean; bugfix: boolean }) {
   const shown = steps.filter((s) => (opts.screens || !SCREENS_ONLY.has(s.name)) && (!opts.bugfix || s.n >= 9));
   const done = (s: Step) =>
