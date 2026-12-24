@@ -1,29 +1,10 @@
-// The scheduled fixer's bookkeeping around its Claude pass, run from the
-// app's checkout:
+// The scheduled fixer's bookkeeping, run from the app's checkout:
 //
-//   node collect.ts crashed   EXECUTION_FILE: step output `retry`, true when
-//                             Claude never took a turn (../crash.ts's
-//                             crashed()), so action.yml tries once more at
-//                             once; a pass that ran and failed was the try.
-//   node collect.ts collect   OUT_DIR, REPORT_FILE: leaves in OUT_DIR what
-//                             the publish job needs: report.md, and the
-//                             working tree's changes as fix.patch (new
-//                             files included) when there are any. pr.md or
-//                             findings.md are already there, from Claude.
+//     node collect.ts crashed   EXECUTION_FILE: output `retry` if Claude never took a turn
+//     node collect.ts collect   OUT_DIR, REPORT_FILE: report.md, fix.patch, log.md
 //
-// The patch is taken here, not by Claude, so Claude needs no git write of
-// its own. It is still hostile: Claude ran `npm` and `npx` in this job, so
-// it can write any file here, this script and .git/config included, and
-// the job's OIDC request variables reach this step. So git runs with no
-// fsmonitor, hooks or external diff, a stale patch is removed first, and
-// publish.ts checks the files the patch really changes after applying it,
-// not what it says. What planted code could still reach is the job's
-// OIDC token, which this job has for the Claude sign-in: a residual risk
-// the owner accepted with the plan (jbhirsh/fog-and-frontier#419).
-//
-//   node collect.ts collect also writes OUT_DIR/log.md, the end of the
-//   pass's last result (EXECUTION_FILES, newline-separated), for an issue
-//   when the pass left nothing else.
+// Claude can write any file here, so the patch is hostile. publish.ts checks
+// what it changes.
 
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -46,6 +27,10 @@ function readOrNull(file: string | undefined): string | null {
   }
 }
 
+// Claude needs no git write of its own. Git runs without fsmonitor, hooks or external diff, and a stale patch
+// is removed first. Planted code could still reach the job's OIDC token, an accepted risk
+// (jbhirsh/fog-and-frontier#419).
+
 /** The working tree's changes against HEAD, new files included, as a binary-safe patch. */
 export function treePatch(root: string): string {
   const git = (...args: string[]) =>
@@ -58,6 +43,8 @@ export function treePatch(root: string): string {
   if (untracked.length > 0) git('add', '--intent-to-add', '--', ...untracked);
   return git('diff', '--no-ext-diff', '--no-textconv', '--binary', 'HEAD');
 }
+
+// log.md is the end of the pass's last result (EXECUTION_FILES), for an issue when nothing else was left.
 
 /** The end of the last pass's result text, from its execution files. */
 export function passLog(files: string[]): string {

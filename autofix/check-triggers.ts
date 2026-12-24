@@ -1,33 +1,16 @@
-// Keeps Claude autofix's trigger list honest, as a step of each app's CI on
-// pull requests (check-triggers/action.yml) and in autofix's self-test.
+// Keeps autofix's trigger list honest, in each app's CI and autofix's
+// self-test. A missing pull-request workflow would leave fixes waiting forever.
+// It fails on:
 //
-// Autofix runs on each `completed` of the workflows its stub lists
-// (`on.workflow_run.workflows` in `.github/workflows/claude-autofix.yml`),
-// and the CI fixer acts once no pull-request run on the head is still going
-// (gate.ts). A pull-request workflow left off the list would never wake
-// autofix: finishing last, it would leave the fix waiting for a run that
-// never comes, and its failures would never start one. So this fails when:
-//   - a workflow triggered by `pull_request` isn't in the list and isn't
-//     exempt (`autofix.exempt` in `.github/ci.json`, each with its reason);
-//     the gate skips an exempt workflow's runs, as their completion wakes
-//     nothing;
-//   - the list or the exemptions name a workflow that doesn't exist, or a
-//     workflow is both listed and exempt;
-//   - a workflow triggered by `pull_request_target` (and not
-//     `pull_request`) isn't exempt: autofix acts only on `pull_request`
-//     runs, so its completion couldn't start the fix either;
-//   - ci.yml's or claude-review.yml's workflow isn't listed (the review
-//     fixer waits for both to be green).
-// Autofix's own workflow is exempt by nature.
+// - `pull_request` workflows neither listed nor exempt (`autofix.exempt`);
+// - unknown names, or both listed and exempt;
+// - non-exempt `pull_request_target`-only workflows;
+// - unlisted ci.yml or claude-review.yml.
 //
-// A workflow's name is its `name:`, or its path when it has none, as
-// GitHub matches it. YAML is read with the `yaml` package from the app's
-// node_modules (importFromApp; all three apps have it through knip), so
-// any form a workflow writes its triggers in is read as GitHub reads it.
+// Autofix is exempt.
 //
-// CLI: `node check-triggers.ts`, from the app's checkout (APP_ROOT to point
-// elsewhere), after `npm ci`. Exits 1 with each problem as an error
-// annotation.
+// Run `node check-triggers.ts` from the app after `npm ci` (APP_ROOT
+// overrides).
 
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -61,6 +44,8 @@ function strings(value: unknown): string[] {
   if (Array.isArray(value)) return value.filter((v) => typeof v === 'string');
   return [];
 }
+
+// A workflow's name is `name:`, or its path, as GitHub matches it.
 
 /**
  * Reads one parsed workflow. A YAML 1.1 parser turns the `on` key into
@@ -122,6 +107,9 @@ export function triggerProblems(workflows: Workflow[], exempt: Record<string, st
   }
   return [...new Set(problems)];
 }
+
+// YAML is read with the app's `yaml` package (all three have it through knip), as GitHub reads it. Problems
+// become error annotations.
 
 /**
  * Reads an app's workflows and exemptions and checks them.

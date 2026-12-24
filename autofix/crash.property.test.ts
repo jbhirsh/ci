@@ -2,8 +2,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { crashed, markerFor, releasedBody } from './crash.ts';
 
-// The execution file is whatever the fixer's pass left, and the comment
-// body whatever the API returns: anything at all, as far as these know.
+// The execution file and comment body can be anything at all.
 const sha = fc.stringMatching(/^[0-9a-f]{40}$/);
 const fixer = fc.constantFrom('ci' as const, 'review' as const);
 

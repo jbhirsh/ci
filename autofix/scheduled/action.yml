@@ -1,32 +1,8 @@
-# Claude autofix's scheduled mode: a scheduled check on the default branch
-# (the Instagram canary, say) failed for good, and nobody else will look
-# until someone reads the failed-run email. Run it from a job that `needs`
-# the check's job, with `if: failure() && <the check's own "it lasted"
-# output>`, so a blip the check already re-read never gets here.
-#
-# Everything this job uploads is treated as hostile (collect.ts and
-# ../publish.ts say how): Claude ran npm here.
-#
-# Read-only, on purpose. The check may read a third party's pages (a post's
-# caption is a stranger's words), so Claude runs with no GitHub token, no gh
-# and no web (../sdk.ts, READ_ONLY), in a job the app gives only read
-# permissions and id-token write (for the federated Claude sign-in, which
-# sdk.ts keeps from Claude's own process). It leaves its fix in the working
-# tree and pr.md, or findings.md, in an artifact; publish/action.yml, in a
-# later job with no Claude, checks the patch's paths and opens the draft PR
-# or the issue.
-#
-# One pass per failure: an open issue or PR labelled `label` is the item
-# already following it, so this skips Claude and the publish job comments
-# the new report there. Merging that PR or closing that issue lets the next
-# failure start a new pass.
-#
-# Steps: find an open item; check out the default branch; install the
-# app's dependencies (Claude runs the check and the app's commands) and
-# this repo's runtime ones (the Agent SDK); render prompt.md with the app's
-# task file and the report; run the pass, once more at once if it crashed
-# before its first turn (collect.ts crashed, as ../crash.ts says); then
-# collect the tree's changes into the artifact `autofix-<name>`.
+# Autofix for a failed scheduled check, run by a job that `needs` it, only when
+# it lasted. Claude is read-only, since the check may read strangers' text: no
+# GitHub token or web. It leaves a patch or findings for publish/action.yml. An
+# open issue or PR labelled `label` skips Claude. Everything uploaded is hostile
+# (collect.ts).
 name: Claude autofix (scheduled)
 description: >-
   Has Claude find why a scheduled check on the default branch keeps failing
@@ -121,6 +97,8 @@ outputs:
     description: The open issue or PR already following this failure, or empty.
     value: ${{ steps.find.outputs.open }}
 
+# The job gives only read permissions and id-token write. sdk.ts keeps the sign-in from
+# Claude. A pass that crashed before its first turn retries once (../crash.ts).
 runs:
   using: composite
   steps:
@@ -156,9 +134,8 @@ runs:
       shell: bash
       run: npm ci --no-audit --no-fund
 
-    # Also when an open item skips the pass: Collect the result below imports the
-    # SDK module, which needs zod, so without it that step crashed and the job failed
-    # (ci#310).
+    # Also when an open item skips the pass: Collect needs zod through the SDK
+    # module (ci#310).
     - name: Install this repo's packages
       shell: bash
       run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund --prefix "$GITHUB_ACTION_PATH/../.."

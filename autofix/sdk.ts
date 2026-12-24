@@ -1,29 +1,10 @@
-// Claude autofix's fixer pass: runs one pass (ci-fix.md or review-fix.md) on
-// the Claude Agent SDK on the runner, in place of claude-code-action, which
-// the Max plan's API credit doesn't pay for (jbhirsh/ci#68).
+// Runs one autofix pass on the Claude Agent SDK, a port of the
+// claude-code-action pass (jbhirsh/ci#68). The Max plan's API credit doesn't
+// pay for that action.
 //
-// A port of the claude-code-action pass, as the owner chose (#68): the same
-// tools (Read, Edit, Write, Glob, Grep, Agent for review-fix's sub-agents,
-// and Bash for git, npm, npx, gh and make, by the same allow rules, with a
-// PreToolUse hook as a second line), the same 80-turn cap, and Claude pushes
-// and posts itself. It does so with the app's BOT_PR_TOKEN (the stub's
-// `bot_token`), which action.yml sets as git's credential and gh's token;
-// that token lasts longer than the Claude app's, and the bump's npm scripts
-// run in this job, a risk the owner accepted. WebSearch and WebFetch are
-// added under the review's guard (../review/guard.ts): a few searches, a
-// page only from a link it was shown (a package's changelog, say).
+//     node sdk.ts    from the app's checkout
 //
-// Model "sonnet"; with `autofix.advisor`, Sonnet may consult that model.
-// Sign-in is the review's: federation with a fresh OIDC token, or an API
-// key. A pass refused for credit or a spend or usage limit (a
-// subscription's `usage_limit_reached` among them, ../review/sdk.ts's
-// stoppedBy) warns and passes, posting no failure. The execution file is the SDK's messages, the shape crash.ts
-// already reads.
-//
-// CLI: `node sdk.ts`, run from the app's checkout, with PROMPT, ADVISOR,
-// GH_TOKEN (the bot token, for gh; none with READ_ONLY=true, the scheduled
-// mode's pass, which WEB, MAX_SEARCHES and SEED_URLS_FILE may give the web), OUT_FILE, RUNNER_TEMP, and the review's sign-in variables. Step output `execution_file`. Exits 1 when the pass
-// didn't finish, for crash.ts to judge.
+// Output `execution_file`. Exits 1 when unfinished, for crash.ts.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -36,14 +17,15 @@ import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import type { Fetch } from '../review/github.ts';
 import { isMain } from '../lib/entry.ts';
 
+// Same tools, allow rules and 80-turn cap; a PreToolUse hook is a second line. Claude pushes with
+// BOT_PR_TOKEN, which outlasts the Claude app's while npm scripts run here: an accepted risk. Web tools are
+// under ../review/guard.ts.
+
 /** The tools the fixer has: claude-code-action's, plus the web. */
 export const TOOLS = ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'Agent', 'Bash', 'WebSearch', 'WebFetch'];
 /**
- * What's approved without asking: the tools, and Bash only for those
- * programs, as claude-code-action's `--allowedTools` had it. Claude Code
- * checks each part of a compound command against these rules, and with no
- * one to ask (permissionMode "default", no canUseTool) anything else is
- * refused.
+ * Tools and Bash programs approved without asking, as claude-code-action's `--allowedTools`. Compound commands are
+ * checked part by part; with no one to ask, the rest is refused.
  */
 export const ALLOWED = [
   'Read',
@@ -63,22 +45,14 @@ export const ALLOWED = [
 /** The programs Bash may start: the hook's second line, by first word. */
 const PROGRAMS = new Set(['git', 'npm', 'npx', 'gh', 'make']);
 /**
- * A read-only pass (`READ_ONLY=true`, scheduled/action.yml): Claude leaves
- * its fix in the working tree and its words in a file, and a job without
- * Claude publishes them. It has no GitHub token and no gh, and no web, since
- * what it diagnoses may be a stranger's page (a shared post's caption),
- * unless the check's task needs the web (`WEB=true`: a dead link's
- * replacement is found by searching). Then the guard holds it to
- * MAX_SEARCHES searches, and WebFetch to URLs from a search result or the
- * check's report (SEED_URLS_FILE); with no token, all it can do with a page
- * is the patch the publish job checks.
+ * A read-only pass (`READ_ONLY=true`): no token or gh. No web unless the task needs it (`WEB=true`), as pages may
+ * be strangers'. Then searches are capped and WebFetch limited to search or report URLs.
  */
 const READ_ONLY_DROPPED = new Set(['WebSearch', 'WebFetch', 'Bash(gh:*)', 'gh']);
 const READ_ONLY_WITHHELD = /^(GH_TOKEN|GITHUB_TOKEN|BOT_TOKEN|GH_ENTERPRISE_TOKEN)$/;
 /**
- * Environment the fixer's process never gets. CLAUDE_CODE_OAUTH_TOKEN, the
- * owner's subscription, is the review's retry credential (#57): here it
- * would reach the bump's npm scripts, and outrank the federated sign-in.
+ * Env the fixer never gets. CLAUDE_CODE_OAUTH_TOKEN (the review's retry credential, #57) would reach npm scripts
+ * and outrank federated sign-in.
  */
 const WITHHELD = /^(ACTIONS_ID_TOKEN_REQUEST_|ACTIONS_RUNTIME_TOKEN$|GITHUB_TOKEN$|INPUT_|CLAUDE_CODE_OAUTH_TOKEN$)/;
 
@@ -181,10 +155,8 @@ export function queryOptions({
                 tool_name: string;
                 tool_response: unknown;
               };
-              // The pages it may open: from search results, and from what gh
-              // shows of the PR (its description, a changelog link). Not from
-              // other commands' output, which the fixer can make print any
-              // URL.
+              // Pages it may open come from search results and gh's view of the
+              // PR. Not other commands, which could print any URL.
               const { tool_input } = input as { tool_input?: { command?: unknown } };
               // gh alone: `gh x && echo <url>` would print a URL of its choosing.
               const fromGh = tool_name === 'Bash' && /^\s*gh\s[^;&|`$<>\n]*$/.test(String(tool_input?.command ?? ''));
@@ -197,6 +169,10 @@ export function queryOptions({
     },
   };
 }
+
+// Model "sonnet", with `autofix.advisor` optional. Sign-in is the review's. A pass refused for credit or a
+// usage limit warns and passes (../review/sdk.ts's stoppedBy). Env: PROMPT, ADVISOR, GH_TOKEN, OUT_FILE,
+// RUNNER_TEMP, the sign-in variables, and, if READ_ONLY, WEB, MAX_SEARCHES, SEED_URLS_FILE.
 
 /**
  * Runs one pass. Returns its outputs and whether it finished.

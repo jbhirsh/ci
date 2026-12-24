@@ -209,8 +209,8 @@ describe('main usage', () => {
 });
 
 describe('the command line', () => {
-  // Run in process, so Stryker sees its lines run (lib/test-script.ts), with
-  // gh and git on PATH as fakes that log what they were asked.
+  // Run in process, so Stryker sees these lines (lib/test-script.ts), with
+  // fake, logging gh and git.
   const script = path.join(import.meta.dirname, 'crash.ts');
   afterEach(() => {
     vi.restoreAllMocks();

@@ -1,19 +1,9 @@
-// Which unresolved review threads autofix's review fixer may act on: those
-// Claude Review or the owner opened. Anyone can comment on a public PR, and
-// this job turns a thread into a pushed commit that can then auto-merge, so
-// a thread counts only when its first comment is
-//   - the Claude GitHub App's (claude[bot]: Claude Review's threads from
-//     before it left claude-code-action), or
-//   - github-actions[bot]'s carrying REVIEW_MARKER (Claude Review on the
-//     Agent SDK, which posts with the job's token, review/tools.ts). Only a
-//     workflow run with write access posts as github-actions[bot], and the
-//     app's other workflows (job reports, visual review) never write the marker;
-//     or
-//   - the owner's.
+// Which unresolved threads the review fixer may act on, since anyone can
+// comment and a fix can auto-merge. The first comment must be claude[bot]'s,
+// the owner's, or github-actions[bot]'s with REVIEW_MARKER, which only our
+// review writes.
 //
-// CLI: `node threads.ts <owner>`, one page of the reviewThreads GraphQL
-// answer on stdin (nodes with isResolved and the first comment's author
-// and body); prints how many unresolved threads count.
+//     node threads.ts <owner>    reviewThreads GraphQL page on stdin
 
 import { readAll } from '../lib/actions.ts';
 import { isMain } from '../lib/entry.ts';

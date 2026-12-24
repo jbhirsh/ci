@@ -1,63 +1,7 @@
-# Claude autofix: fixes bots' PRs (Dependabot's) that nobody else will fix.
-# The app's workflow (.github/workflows/claude-autofix.yml) is a stub: its
-# `workflow_run` trigger, which lists the app's gating workflows by `name:`
-# (that list stays in the app, since only YAML can say it, and
-# check-triggers/action.yml, a step of the app's CI, keeps it complete), its
-# concurrency group, the job's permissions and timeout, and one step calling
-# this action at @main with its Claude credentials (the federation IDs, or
-# an API key).
-#
-# On each listed workflow's completion it decides from the PR's state, not
-# from which run woke it (the concurrency group keeps one pending run, so a
-# later completion can replace the one that saw the event), and does at
-# most one of:
-#   - CI fixer, on an npm bump's current head once no pull-request
-#     workflow run there is still going (gate.ts: a run that finds one
-#     exits, and the last to finish wakes the run that acts, since
-#     check-triggers.ts holds every pull-request workflow the app doesn't
-#     exempt to the stub's list), so its one attempt sees every failure, a
-#     slow one's included: has Claude fix
-#     mechanical breakage from the bump (ci-fix.md), or comment when the fix
-#     is a behaviour decision or not the bump's fault. One attempt per head,
-#     two per PR, counted from its marker comments.
-#   - Review fixer, once CI (ci.yml) and Claude Review (claude-review.yml)
-#     are both green on the head (gate.ts again): has Claude fix each
-#     unresolved review thread Claude Review or the owner opened, as fixup
-#     commits folded into the commits they fix (review-fix.md), and resolve
-#     those threads. One round per head, two per PR.
-# A fixer whose Claude step crashed before taking a turn (a timeout setting
-# it up) is tried once more in the same job, straight away; one that ran
-# and failed isn't, but says so on the PR (crash.ts).
-# Before either, on a Dependabot npm bump, it turns auto-merge on, once
-# per PR (../dependabot-merge/enable.ts), whatever its labels say: a run
-# here puts no check on the PR, where a workflow of its own would.
-# Nothing polls or waits: the completions are the clock.
-# Each fixer proves its fix before pushing with the app's own commands, the
-# steps of its CI that can run here (`autofix` in `.github/ci.json`,
-# settings.ts and commands.ts), read from the default branch. A person's
-# PR, a fork's PR and a PR labelled `no-auto-fix` are left alone, and so are
-# the red checks (not the review threads) of a PR from an app's Dependabot
-# group named `blocked-<package>`: a major that waits on another package,
-# red until it catches up.
-#
-# The job runs with a write token and unrestricted git/npm/gh, and acts on
-# review text: it checks out same-repo branches only, acts only on threads
-# from Claude Review or the owner, and counts only markers that
-# github-actions[bot] posted, since anyone can comment on a public PR. The
-# workflow_run event runs the stub from the default branch, so a PR can't
-# change it.
-#
-# Claude runs on the Claude Agent SDK (sdk.ts), which the Max plan's API
-# credit pays for (jbhirsh/ci#68). Claude pushes and posts itself, with the
-# app's BOT_PR_TOKEN (`bot_token`). That token lasts longer than the Claude
-# app's token it replaced, and the bump's npm scripts run in this job: a
-# risk the owner accepted (#68). Its execution file goes to the crash and
-# retry steps.
-#
-# Every Claude pass runs on the newest Sonnet (`model: "sonnet"`), rather
-# than a default model, which can change to another tier. Its thinking is
-# adaptive (the model decides how much), at that model's default effort; no
-# effort is set. `autofix.advisor` lets it consult a stronger model.
+# Claude autofix for bot PRs (Dependabot's and the weekly audit's) that nobody
+# else will fix. The app's claude-autofix.yml stub lists its gating workflows
+# (check-triggers/action.yml keeps the list complete). Fixes prove themselves
+# with the app's own commands before pushing. Nothing polls or waits.
 name: Claude autofix
 description: >-
   Fixes a bot's PR: mechanical breakage when a dependency bump fails a
@@ -65,6 +9,9 @@ description: >-
   build is green. It also turns auto-merge on for a Dependabot npm bump,
   once (../dependabot-merge/enable.ts).
 
+# Runs the Agent SDK (sdk.ts) on the newest Sonnet (`model: "sonnet"`), not a
+# default that could change tier. It pushes with BOT_PR_TOKEN beside npm
+# scripts: an accepted risk (#68).
 inputs:
   anthropic_api_key:
     description: >-
@@ -122,6 +69,9 @@ inputs:
     required: false
     default: ${{ github.token }}
 
+# Acts from PR state, as events get replaced. Skips forks, people's PRs,
+# `no-auto-fix` and red `blocked-<package>` checks. Trusts only Claude Review's
+# or the owner's threads. The default-branch stub runs, so PRs can't change it.
 runs:
   using: composite
   steps:
@@ -144,9 +94,8 @@ runs:
           echo "The run was for a $EVENT event, not a pull request — skipping"
           exit 0
         fi
-        # A commit can belong to several PRs, in no set order; take the open
-        # one on this run's branch. None (e.g. CI finished after the merge
-        # deleted the branch) means nothing is left to fix.
+        # A commit can belong to several PRs, in no set order, so take the open
+        # one on this branch. None means nothing is left to fix.
         PR_JSON=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" \
           | jq -c --arg branch "$HEAD_BRANCH" 'map(select(.state == "open" and .head.ref == $branch))[0]')
         if [ -z "$PR_JSON" ] || [ "$PR_JSON" = "null" ]; then
@@ -160,12 +109,9 @@ runs:
           exit 0
         fi
         NUMBER=$(echo "$PR_JSON" | jq -r '.number')
-        # Bots' PRs only (Dependabot today). A bot can't answer a review
-        # or fix its own build, so autofix does it; a person's PR is
-        # theirs to change. The weekly audit's autofix PRs (ci#307) are the
-        # other: the publisher opens them with the owner's token, so they
-        # show a person as author, but they are the bot's work, marked by
-        # their branch and its `autofix-<check>` label (lib/autofix-pr.ts).
+        # Bots' PRs only: a bot can't fix its own build. Audit autofix PRs
+        # (ci#307) count too: opened with the owner's token, so marked by branch
+        # and `autofix-<check>` label (lib/autofix-pr.ts).
         AUTOFIX=$(echo "$PR_JSON" | jq -r '(.head.ref | startswith("autofix/")) and ([.labels[].name | startswith("autofix-")] | any)')
         if [ "$(echo "$PR_JSON" | jq -r '.user.type')" != "Bot" ] && [ "$AUTOFIX" != "true" ]; then
           echo "PR #$NUMBER was opened by a person — leaving it to its author"
@@ -182,16 +128,10 @@ runs:
           echo "skip=false" >> "$GITHUB_OUTPUT"
         fi
 
-    # Dependabot's npm bumps, and the weekly audit's fix PRs (opened as drafts,
-    # which enable.ts marks ready once their checks and a review pass), merge
-    # themselves once the branch rule is
-    # satisfied: auto-merge goes on here, the first time a check on the PR
-    # completes, rather than in a workflow on the PR, whose job would show
-    # as a skipped check on every other PR. Once per PR, and before the
-    # no-auto-fix label is read: that label stops fixes, not merging
-    # (../dependabot-merge/enable.ts says when it acts). A convenience, so
-    # neither step failing (auto-merge off in the repo's settings, an API
-    # error) stops the fixers below.
+    # Turns auto-merge on for Dependabot bumps and audit fix PRs at first check
+    # completion, avoiding a skipped check elsewhere. Once per PR, before
+    # `no-auto-fix`, which stops fixes only. Its failure doesn't stop the fixers
+    # (../dependabot-merge/enable.ts).
     - uses: actions/setup-node@v7
       if: startsWith(steps.pr.outputs.branch, 'dependabot/npm_and_yarn/') || startsWith(steps.pr.outputs.branch, 'autofix/')
       continue-on-error: true
@@ -209,9 +149,8 @@ runs:
         # (../dependabot-merge/enable.ts).
         MERGE_TOKEN: ${{ inputs.bot_token }}
         PR_NUMBER: ${{ steps.pr.outputs.number }}
-      # enable.ts runs as Node 24 strips its types. Should setup-node have
-      # failed above, the runner's own Node may strip none: that says so in
-      # a warning rather than a stack trace.
+      # If setup-node failed, the runner's Node may not strip types: warn rather
+      # than print a stack trace.
       run: |
         if node -e 'process.exit(process.features.typescript ? 0 : 1)'; then
           node "$GITHUB_ACTION_PATH/../dependabot-merge/enable.ts"
@@ -224,10 +163,9 @@ runs:
       with:
         ref: ${{ steps.pr.outputs.branch }}
         fetch-depth: 0
-        # Don't leave the Actions token in git config: git would push with
-        # it instead of the bot token "Set up the Agent SDK" sets, and
-        # GitHub holds every workflow on a push by that token
-        # ("action_required"), so the fix would never be checked.
+        # Don't keep the Actions token in git config. Git would push with it,
+        # and GitHub holds those pushes' workflows ("action_required"), so fixes
+        # would never be checked.
         persist-credentials: false
 
     - uses: actions/setup-node@v7
@@ -236,9 +174,8 @@ runs:
         node-version: 24
         cache: npm
 
-    # The advisor (settings.ts), from the default branch. It reads the
-    # app's autofix settings on every run, so a bad autofix key in
-    # .github/ci.json fails even a run with nothing to fix.
+    # The advisor, from the default branch. Settings are read every run, so a
+    # bad autofix key fails even no-op runs.
     - name: Read autofix's settings
       id: settings
       if: steps.pr.outputs.skip == 'false'
@@ -247,15 +184,13 @@ runs:
         CONFIG_REF: origin/${{ github.event.repository.default_branch }}
       run: node "$GITHUB_ACTION_PATH/settings.ts"
 
-    # Red checks on a Dependabot PR have no one else to fix them: Dependabot
-    # can't fix its own PRs, Claude Review only comments, and the review
-    # fixer works only green builds. Its push re-runs CI and Claude Review,
-    # and the next run works the threads. (If it pushes nothing it has asked
-    # the owner to step in, and the red build blocks the merge anyway.)
+    # Only this can fix red Dependabot checks. Its push reruns CI and Claude
+    # Review, and the next run works the threads. If it pushes nothing, the red
+    # build still blocks merging.
     - name: Check for failed checks to fix
       id: ci
-      # Every completion, not only a failed one: the last workflow to finish
-      # may pass after an earlier one failed, and it's the run that acts.
+      # Every completion: the last workflow to finish may pass, and its run is
+      # the one that acts.
       if: steps.pr.outputs.skip == 'false'
       shell: bash
       env:
@@ -272,11 +207,9 @@ runs:
         # npm bumps only: a github-actions bump edits workflow files, which
         # the bot token can't push.
         case "$BRANCH" in
-          # An app's Dependabot groups named blocked-<package> hold majors
-          # that wait on another package (its dependabot.yml says which,
-          # and why): red until that package catches up, then green, and
-          # auto-merge takes it. Its red checks are nothing to fix; its
-          # review threads, once green, still are.
+          # `blocked-<package>` groups hold majors waiting on another package
+          # (dependabot.yml): red until it catches up. Nothing to fix, though
+          # green review threads still are.
           dependabot/*/blocked-*)
             echo "A Dependabot blocked-* group — red until another package catches up, leaving its checks"
             exit 0 ;;
@@ -291,10 +224,9 @@ runs:
           echo "Run is for $RUN_SHA but the PR head is $CURRENT — skipping"
           exit 0
         fi
-        # One attempt per head, counted from the marker comment each attempt
-        # posts below, so two completions close together can't both fix
-        # (the concurrency group runs them one after the other). Only
-        # markers this workflow posted count: anyone can comment.
+        # One attempt per head, counted from marker comments, so close
+        # completions can't both fix. Only this workflow's markers count, as
+        # anyone can comment.
         OWN=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
           --jq '.[] | select(.user.login == "github-actions[bot]") | .body')
         MARKERS=$(echo "$OWN" | { grep -o '<!-- autofix-ci:[0-9a-f]* -->' || true; })
@@ -302,18 +234,15 @@ runs:
           echo "Already attempted on $RUN_SHA — skipping"
           exit 0
         fi
-        # Act only once no pull-request run on the head is still going
-        # (autofix's own and the app's exempt workflows aside); the last of
-        # them to finish wakes the run that gets past here (gate.ts).
+        # Act only once no pull-request run on the head is going, bar autofix's
+        # and exempt ones (gate.ts).
         PENDING=$(node "$GITHUB_ACTION_PATH/gate.ts" pending)
         if [ -n "$PENDING" ]; then
           echo "Still running on $RUN_SHA: $PENDING — the last of them to finish starts the fix"
           exit 0
         fi
-        # Every failed check on this head, not just this run's, so a
-        # workflow whose run got dropped from the queue still counts. Claude
-        # Review failing is never a code problem to fix, and neither is the
-        # description check: it wants a different description, not a code change.
+        # All failed checks on the head, so dropped runs still count. Claude
+        # Review and the description check aren't code problems.
         FAILED=$(gh api "repos/$GITHUB_REPOSITORY/commits/$RUN_SHA/check-runs" --paginate \
           --jq '.check_runs[] | select((.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "startup_failure") and .name != "Claude Review" and .name != "Description Check" and .name != "PR description") | .name' | sort -u | paste -sd, -)
         if [ -z "$FAILED" ]; then
@@ -337,13 +266,9 @@ runs:
         } >> "$GITHUB_OUTPUT"
 
     - name: Count unresolved threads
-      # Runs on any listed workflow's completion and decides from the PR's
-      # state. Green CI only: on a red build the review fixer would be
-      # changing code nobody has checked, and could patch the breakage
-      # outside the CI fixer's rules. Claude Review no longer waits for CI,
-      # so both must be green on the head; it doesn't fail for its findings.
-      # Not when the CI fixer has work in this run: it may leave edits in
-      # the checkout, and its push starts new runs that pick the round up.
+      # Green CI only, or the review fixer could patch breakage outside the CI
+      # fixer's rules. Both CI and Claude Review must be green. Skipped when the
+      # CI fixer has work, as its push restarts.
       id: threads
       if: steps.pr.outputs.skip == 'false' && steps.ci.outputs.fix != 'true'
       shell: bash
@@ -363,19 +288,16 @@ runs:
           echo "Run is for $RUN_SHA but the PR head is $CURRENT — skipping"
           exit 0
         fi
-        # The latest run of each on this head (gate.ts); whichever listed
-        # workflow finishes last, once both are green, gets past here.
+        # The latest run of each (gate.ts); the last listed workflow to finish
+        # passes.
         NOT_GREEN=$(node "$GITHUB_ACTION_PATH/gate.ts" green ci.yml claude-review.yml)
         if [ -n "$NOT_GREEN" ]; then
           echo "Not green on $RUN_SHA: $NOT_GREEN — the review fixer waits for CI and Claude Review to both be green"
           exit 0
         fi
-        # One round per head: every listed workflow's completion gets here
-        # once both are green, so without this two runs could each start a
-        # round on one head (and rework threads the first skipped). Only
-        # markers this workflow posted count: anyone can comment. The
-        # `autofix-review-round:<sha>` form is what sift's own workflow
-        # posted before it moved here.
+        # One round per head, or two completions could each start one and rework
+        # skipped threads. Only this workflow's markers count.
+        # `autofix-review-round:<sha>` is sift's old marker form.
         OWN=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
           --jq '.[] | select(.user.login == "github-actions[bot]") | .body')
         if echo "$OWN" | grep -qE "<!-- autofix-review-(head|round):$RUN_SHA -->"; then
@@ -412,10 +334,9 @@ runs:
         gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "$BODY"
         echo "count=$UNRESOLVED" >> "$GITHUB_OUTPUT"
 
-    # Either fixer pushes with the bot token (sdk.ts), as git's credential
-    # for github.com in this checkout, and commits as github-actions[bot],
-    # whose commits the review exempts from its one-design rule. Only when
-    # there's a fix to make, so a run with nothing to do installs nothing.
+    # Fixers push with the bot token (sdk.ts) and commit as github-actions[bot],
+    # whose commits the review exempts from one-design. Installs only when
+    # there's a fix.
     - name: Set up the Agent SDK
       if: steps.ci.outputs.fix == 'true' || (steps.threads.outputs.count != '' && steps.threads.outputs.count != '0')
       shell: bash
@@ -462,12 +383,9 @@ runs:
         ANTHROPIC_WORKSPACE_ID: ${{ inputs.anthropic_workspace_id }}
       run: node "$GITHUB_ACTION_PATH/sdk.ts"
 
-    # The marker went up before Claude started, so a fixer that dies before
-    # doing anything (a timeout setting the step up) would spend the head's
-    # one attempt with nothing to show and nothing left to wake another run.
-    # crash.ts tells that apart from a fixer that ran and failed: only a
-    # crash is tried again, once and at once; a run that failed was the
-    # attempt. A push before the failure starts new runs on the new head.
+    # The marker precedes Claude, so an early death would waste the head's only
+    # attempt. crash.ts retries only crashes, once. A pushed failure starts new
+    # runs.
     - name: Decide whether to retry the CI fixer
       id: ci-retry
       if: steps.ci-fix.outcome == 'failure'
@@ -496,8 +414,8 @@ runs:
         ANTHROPIC_WORKSPACE_ID: ${{ inputs.anthropic_workspace_id }}
       run: node "$GITHUB_ACTION_PATH/sdk.ts"
 
-    # The last try failed without pushing: say so on the PR, and fail the
-    # job, which continue-on-error above would otherwise hide (crash.ts).
+    # The last try failed without pushing: tell the PR and fail the job, which
+    # continue-on-error would hide (crash.ts).
     - name: Report the CI fixer's failure
       if: steps.ci-retry.outputs.report == 'true' || steps.ci-fix-again.outcome == 'failure'
       shell: bash
@@ -536,8 +454,8 @@ runs:
         ANTHROPIC_WORKSPACE_ID: ${{ inputs.anthropic_workspace_id }}
       run: node "$GITHUB_ACTION_PATH/sdk.ts"
 
-    # As for the CI fixer above: a crash is tried once more, at once, a run
-    # that failed was the round, and the last failure is said on the PR.
+    # As above: retry a crash once; a failed run was the round; report the last
+    # failure on the PR.
     - name: Decide whether to retry the review fixer
       id: review-retry
       if: steps.review-fix.outcome == 'failure'
