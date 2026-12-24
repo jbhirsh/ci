@@ -467,6 +467,7 @@ export function renderTable({
   needed = 0,
   runUrl,
   page = false,
+  names,
 }: {
   rows: Line[];
   links: Map<string, string>;
@@ -480,6 +481,8 @@ export function renderTable({
   runUrl?: string;
   /** whether a before-and-after page is to be linked: PAGE_MARK goes where its line does */
   page?: boolean;
+  /** each screen's name for a reader, by screenOf; one not in it shows as its state */
+  names?: ReadonlyMap<string, string>;
 }) {
   const picture = (row: Line, side: Picture['side'], width: number) => {
     const url = links.get(keyOf({ file: row.change.file, side }));
@@ -586,7 +589,10 @@ export function renderTable({
   /** A screen's rows phone first, then desktop, then any other size, each as lines has them. */
   const bySize = (group: readonly Line[]) =>
     [...group].sort((a, b) => ORDER.indexOf(view(a).size) - ORDER.indexOf(view(b).size));
-  const block = (name: string, group: Line[]) => {
+  const block = (screen: string, group: Line[]) => {
+    // a name comes from the app's own page: a word joiner keeps `#12` or an address in it
+    // from becoming a link, which could close an issue
+    const name = names?.get(screen)?.replace(/#|www(?=\.)/gi, '$&\u2060') ?? screen;
     const up = bySize(group.filter((r) => front.has(r)));
     const folded = bySize(group.filter((r) => !front.has(r)));
     // One number when the views agree; otherwise each is named, so a reader knows which is which.

@@ -41,6 +41,11 @@ function title(text: string) {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** Whether a screen's state is the crawl's, which spells out its route's pattern. */
+function isCrawled(screen: string) {
+  return /(^|\/)route[-_]/.test(screen);
+}
+
 /**
  * A screen's page and name from its state: `poll-add` is Poll's Add. A crawled `route-…` state is
  * on its path's page, named for what was opened to reach it (`Card deck golf, Start`), never for
@@ -81,6 +86,39 @@ function tellApart(screens: readonly (Screen & { path?: string })[]) {
     if (n > 1) s.name = `${s.name} ${n}`;
   }
   for (const s of screens) delete s.path;
+}
+
+/**
+ * Each screen's name as a reader takes it, by screenOf, for the PR's description: a crawled
+ * screen is named as on the page, and any other by its state's words. The description has no
+ * page headings, so a crawled name of one step (`New`) takes its page's (`Poll, New`).
+ *
+ * @param rows the table's rows
+ * @param roots the two shot trees, whose coverage sidecars say what a crawled screen opened
+ */
+export function screenTitles(rows: readonly Line[], roots: readonly string[]): Map<string, string> {
+  const facts = new Map(roots.flatMap((root) => [...shotFacts(root)]));
+  const screens = new Map<string, Screen & { path?: string }>();
+  for (const row of rows) {
+    // a shot no column takes is named by its file, which says where it is
+    if (row.state === undefined) continue;
+    const screen = screenOf(row);
+    const known = facts.get(row.change.file);
+    const crawled = known?.path !== undefined && isCrawled(screen);
+    // the first view with a crawled name keeps it, as on the page
+    if (screens.get(screen)?.path !== undefined) continue;
+    let name = title((screen.split('/').at(-1) as string).replace(/[-_]+/g, ' ').trim());
+    if (crawled) {
+      const made = nameOf(screen, known);
+      const alone = !made.name.includes(', ') && made.page !== 'Home' && made.name !== made.page;
+      name = alone ? `${made.page}, ${made.name}` : made.name;
+    }
+    screens.set(screen, { name: name || screen, views: [], ...(crawled ? { path: known.path } : {}) });
+  }
+  // numbered in the screens' own order, as the page numbers them, not the table's largest first
+  const sorted = [...screens].sort(([a], [b]) => a.localeCompare(b));
+  tellApart(sorted.map(([, s]) => s));
+  return new Map(sorted.map(([screen, { name }]) => [screen, name]));
 }
 
 /** The parts a change touches, the smallest holding each place first, each named once. */
@@ -138,7 +176,7 @@ export async function model({
     const entry = screens.get(key) ?? { name: taken ? `${name} (${folder})` : name, views: [] };
     screens.set(key, entry);
     // a crawled screen's name already says what was opened
-    const crawled = known?.path !== undefined && /(^|\/)route[-_]/.test(screen);
+    const crawled = known?.path !== undefined && isCrawled(screen);
     if (crawled) Object.assign(entry, { path: known.path });
     if (known?.popups.length && !crawled) entry.popup = known.popups.join(', ');
     entry.views.push({

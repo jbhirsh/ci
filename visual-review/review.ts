@@ -71,6 +71,7 @@ import {
   screenOf,
   summary,
 } from './table.ts';
+import { screenTitles } from './before-after/model.ts';
 import { crop, enlarge, outlined, sideBySide } from './zoom.ts';
 import { MAX_CHARS } from '../lib/comment.ts';
 import { prCoverage } from '../visual-coverage/pr.ts';
@@ -528,6 +529,7 @@ function render(
     needed,
     run,
     page,
+    names,
   }: {
     rows: Line[];
     links: Map<string, string>;
@@ -541,6 +543,8 @@ function render(
     run: number;
     /** whether to leave room for the before-and-after page's link */
     page: boolean;
+    /** each screen's name for a reader, by screenOf */
+    names: ReadonlyMap<string, string>;
   },
 ) {
   const screen = screenOf;
@@ -562,6 +566,7 @@ function render(
             needed,
             runUrl: `https://github.com/${io.repo}/actions/runs/${run}`,
             page,
+            names,
           });
     const droppable = shown.filter((r) => !left.includes(screen(r)));
     if (section.length + slack(section) <= MAX_CHARS - 20_000 || droppable.length <= 1) break;
@@ -739,6 +744,7 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
     const pictures = pick(rows);
     const needed = allPictures(rows).length;
     const layout = layoutOf(rows, s.minor, pictures, needed);
+    const names = screenTitles(rows, [mainShots, mine]);
     const left = leftOut(rows, pictures);
     // the page is asked for only where one can be uploaded and there is a screen to show
     const ask = rows.length > 0 ? io.page : undefined;
@@ -787,6 +793,7 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
         needed,
         run: target.run,
         page: ask !== undefined || kept !== null,
+        names,
       });
       hand({
         // A newer mockup run keeps the table: an older one never overwrites it.
@@ -822,6 +829,7 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
           needed,
           run: target.run,
           page: ask !== undefined,
+          names,
         }),
         pictures: files.map((f) => f.name),
         assets: [],

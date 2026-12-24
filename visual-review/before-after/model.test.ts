@@ -4,7 +4,7 @@ import path from 'node:path';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
 import { PIXELS } from '../../lib/pixels.ts';
-import { model, nameOf, partsChanged } from './model.ts';
+import { model, nameOf, partsChanged, screenTitles } from './model.ts';
 import type { Line } from '../table.ts';
 
 const png = (changed = false) => {
@@ -254,5 +254,113 @@ describe('model, the edges', () => {
     ]);
     expect(page.screens[0].views[0].boxes).toEqual([]);
     expect(page.screens[1].views[0].boxes).toEqual([]);
+  });
+});
+
+describe('screenTitles', () => {
+  const row = (file: string, state: string | undefined): Line => ({
+    label: file,
+    width: 300,
+    state,
+    change: { file, kind: 'added', after: 'x', size: { width: 2, height: 2 } },
+  });
+  const sidecar = (...lines: object[]) => {
+    const dir = mkdtempSync(path.join(tmpdir(), 't-'));
+    mkdirSync(path.join(dir, 'coverage'));
+    writeFileSync(path.join(dir, 'coverage/shots-0.jsonl'), lines.map((l) => JSON.stringify(l)).join('\n'));
+    return dir;
+  };
+  const RULES = 'route-rules-param-page-analyze-me-region-rule-helper-tab-game-end';
+
+  it('names a crawled screen by what was opened and any other by its words', () => {
+    const dir = sidecar({
+      pngs: ['r.png'],
+      path: '/rules/analyze-me',
+      open: [
+        { name: 'analyze-me', role: 'page' },
+        { name: 'Rule Helper', role: 'region' },
+        { name: 'Game end', role: 'tab' },
+      ],
+    });
+    const rows = [
+      row('r.png', RULES),
+      row('r-dark.png', `${RULES}-dark`),
+      row('h.png', 'home-add__game-light'),
+      row('p.png', 'phone/poll'),
+      row('n.png', 'route-about-us'),
+      row('__.png', '__'),
+      row('loose/file.png', undefined),
+    ];
+    expect(Object.fromEntries(screenTitles(rows, [dir]))).toEqual({
+      [RULES]: 'Analyze me, Rule Helper, Game end',
+      'home-add__game': 'Home add game',
+      'phone/poll': 'Poll',
+      'route-about-us': 'Route about us',
+      __: '__',
+    });
+  });
+
+  it('tells apart two screens of one name, and reads facts from either tree', () => {
+    const open = [{ name: 'Rules', role: 'dialog' }];
+    const before = sidecar({ pngs: ['a.png'], path: '/poll', open });
+    const after = sidecar({ pngs: ['b-dark.png'], path: '/games', open });
+    const rows = [
+      row('b.png', 'route-games-rules'),
+      row('b-dark.png', 'route-games-rules-dark'),
+      row('a.png', 'route-poll-rules'),
+    ];
+    expect([...screenTitles(rows, [before, after]).values()]).toEqual(['Games, Rules', 'Poll, Rules']);
+  });
+});
+
+describe('screenTitles, numbering', () => {
+  it('numbers screens of one name and path by their states, ids left out of the path', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'n-'));
+    mkdirSync(path.join(dir, 'coverage'));
+    const line = { pngs: ['b.png', 'a.png'], path: '/games/42', open: [{ name: 'Rules', role: 'dialog' }] };
+    writeFileSync(path.join(dir, 'coverage/shots-0.jsonl'), JSON.stringify(line));
+    const rows: Line[] = ['b', 'a'].map((x) => ({
+      label: x,
+      width: 300,
+      state: `route-games-${x}`,
+      change: { file: `${x}.png`, kind: 'added', after: 'x', size: { width: 2, height: 2 } },
+    }));
+    expect(Object.fromEntries(screenTitles(rows, [dir]))).toEqual({
+      'route-games-a': 'Games, Rules (/games/id)',
+      'route-games-b': 'Games, Rules (/games/id) 2',
+    });
+  });
+});
+
+describe("screenTitles, a name's page", () => {
+  it('adds the page to a one-step name, unless it is Home or the name itself, and keeps the first view', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'p-'));
+    mkdirSync(path.join(dir, 'coverage'));
+    const lines = [
+      { pngs: ['new.png'], path: '/poll/new' },
+      { pngs: ['home.png'], path: '/', open: [{ name: 'Add game', role: 'dialog' }] },
+      { pngs: ['plays.png'], path: '/plays' },
+      { pngs: ['first.png'], path: '/games', open: [{ name: 'Filters', role: 'menu' }] },
+      { pngs: ['second.png'], path: '/games', open: [{ name: 'Sort', role: 'menu' }] },
+    ];
+    writeFileSync(path.join(dir, 'coverage/shots-0.jsonl'), lines.map((l) => JSON.stringify(l)).join('\n'));
+    const rows: Line[] = [
+      ['new', 'route-poll-new'],
+      ['home', 'route-home-add'],
+      ['plays', 'route-plays'],
+      ['first', 'route-games-x'],
+      ['second', 'route-games-x-dark'],
+    ].map(([x, state]) => ({
+      label: x,
+      width: 300,
+      state,
+      change: { file: `${x}.png`, kind: 'added', after: 'x', size: { width: 2, height: 2 } },
+    }));
+    expect([...screenTitles(rows, [dir]).values()].sort()).toEqual([
+      'Add game',
+      'Games, Filters',
+      'Plays',
+      'Poll, New',
+    ]);
   });
 });
