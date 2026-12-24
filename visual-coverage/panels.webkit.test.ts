@@ -1,9 +1,5 @@
-// Pass 4 in real WebKit (ci#362), against a small site: a button that opens a
-// named section (a panel), its tabs, a page reached only from inside a tab,
-// and a game page with a Start then See results flow on three games. The
-// negatives are on the same pages: a section that was there before the click,
-// a toggle group on the body, a destructive button and a Start that changes
-// nothing.
+// Pass 4 in real WebKit (ci#362), against a small site: panel, tabs, a tab-only page, and flows on
+// three games. The same pages hold the negatives.
 
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';

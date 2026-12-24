@@ -1,7 +1,6 @@
-// Pass 4's edges in real WebKit (ci#362): what it must not click, what it must put back, the pages it
-// takes from inside a panel, and its limits. Each site is small, so a crawl of it stays quick. A button
-// that wants counting calls `/__hit/<id>`, which the server tallies: the clicks pass 4 makes show as
-// the difference between a crawl with it and one without (`panels: false`).
+// Pass 4's edges in real WebKit (ci#362): what it must not click, what it puts back, panel-linked pages
+// and limits. Small sites keep crawls quick. `/__hit/<id>` tallies clicks, compared with a
+// `panels: false` crawl.
 
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -50,7 +49,7 @@ const watch = () => {
 document.getElementById('o').addEventListener('click', () => setTimeout(watch, 0));
 </script>`;
 
-/** Three games of a route: the first and third open a panel with tabs and links in it, the second has no control. */
+/** Three games of a route. The first and third open a panel with tabs and links; the second has no control. */
 const GAME_PAGES: Record<string, string> = {
   '/h/1': `${withPanel('Panel', GROUP + links('/item/9'))}${GROUP_SCRIPT}`,
   '/h/2': '<p>nothing to open</p>',
@@ -221,9 +220,8 @@ describe.skipIf(!runs)('crawl pass 4 edges, in WebKit', () => {
   it('names a route by its pattern when its pages are found in different rounds', async () => {
     const pages: Record<string, string> = {
       '/': links('/g/1', '/g/2', '/g/3'),
-      // The first game's calculator is found on the first round and the others' on the next: the route is
-      // named for a single page at first (three are needed for a pattern), and every key of it takes the
-      // pattern's name in the end.
+      // The first game's calculator is found in round one, others' in round two. So the route is named
+      // per page at first (a pattern needs three). Every key ends up with the pattern's name.
       '/g/1': withPanel('Game', links('/calc/alpha')),
       '/g/2': withPanel('Game', links('/calc/beta')),
       '/g/3': withPanel('Game', links('/calc/gamma')),
@@ -274,9 +272,8 @@ describe.skipIf(!runs)('crawl pass 4 edges, in WebKit', () => {
       '/calc/2': FLOWS['/flow/twin'],
       '/calc/3': FLOWS['/flow/twin'],
     };
-    // A chain: each page's panel links the next, so page 5 is found only on page 4's turn, one round too late.
-    // Each page's panel also has a tab that counts its clicks, so a page looked at twice shows as a second one; the
-    // first links a download, which is no page and is tried once, not in every round.
+    // A chain: page 5 is found only on page 4's turn, one round too late. Each panel's tab counts clicks, so a
+    // twice-visited page shows. The first links a download, tried once, not every round.
     for (let n = 1; n <= 5; n++)
       pages[`/a/${n}`] = withPanel('Next', links(`/a/${n + 1}`, ...(n === 1 ? ['/download'] : [])) + CHAIN_TAB);
     const found = await run(pages);

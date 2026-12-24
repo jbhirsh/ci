@@ -1,29 +1,11 @@
-// The coverage comparison (ci#317, step 2): what an app offers against what
-// its visual run shows. Pure: the crawl's list, the fixture's sidecar, the
-// app's exceptions and the pictures found on disk come in; findings go out.
-// visual-coverage/cli.ts gathers the facts and prints them.
+// The coverage comparison (ci#317, step 2): what an app offers against what its visual run shows.
+// Pure: facts come in and findings go out. visual-coverage/cli.ts gathers and prints them.
 //
-//   - A key the app offers and no shot shows is `unshot`: the app has it, and
-//     no photo does. A generated shot is taken for it first (generate.ts), so
-//     this fails only when that shot could not be taken.
-//   - An exception (the app's `visual-coverage.json`, `exceptions` below) is
-//     accepted only when CI's own attempt to shoot the key failed
-//     (`attempts`): a shootable key on the list is `stale-exception`, so
-//     nothing that can be photographed hides there. An entry with no reason is
-//     `no-reason`.
-//   - A shot the sidecar claims but whose picture is not on disk, or a sidecar
-//     of the wrong shape, is `bad-sidecar`: the sidecar is written by the PR's
-//     own code, so it is data to be checked, never proof by itself.
-//   - A handwritten scenario must say why it is not generated, from `WHY`
-//     (`missing-why`), and one whose picture is byte-identical to the
-//     generated shot of the same key is `redundant`.
-//   - Known limits while it only reports: the crawl, the sidecar and the
-//     exceptions all come from the PR's own run, so a PR that writes them by
-//     hand can look covered, and a handwritten test's pictures are the ones
-//     written while it ran, which another worker's can join. Enforcement
-//     compares with main's crawl and takes each picture from its own test.
-//   - A shot of a key the crawl never found is fine (a hand-written error
-//     state, a page opened by its address): it is only counted, never failed.
+// Known limits while it only reports: all facts come from the PR's run, so hand-written ones can
+// look covered.
+//
+// A handwritten test's pictures are those written while it ran, possibly another worker's.
+// Enforcement compares with main's crawl, taking pictures from their own tests.
 
 import { keyOf } from './keys.ts';
 import type { Open } from './keys.ts';
@@ -51,8 +33,8 @@ export interface Shot {
 
 export interface Facts {
   /**
-   * the keys the crawl found, each with how it was reached and the projects that found it (`on`, as the
-   * suffix after a shot's name, `-<project>-<platform>.png`; none from a generate.ts that wrote none)
+   * the keys the crawl found, with how each was reached. `on` lists the projects that found it, as
+   * shot-name suffixes `-<project>-<platform>.png`. A generate.ts that wrote none leaves it out.
    */
   offered: { key: string; via: string; on?: string[] }[];
   /** the sidecar, as read from the artifact (untrusted) */
@@ -65,9 +47,17 @@ export interface Facts {
   attempts: ReadonlyMap<string, string>;
 }
 
+/**
+ * `unshot`: an offered key no shot shows, after a generated try (generate.ts). `stale-exception`:
+ * exceptions are accepted only when CI's own shot failed, so nothing shootable hides.
+ */
 export type Kind =
   'unshot' | 'stale-exception' | 'no-reason' | 'bad-sidecar' | 'bad-exceptions' | 'missing-why' | 'redundant';
 
+/**
+ * `bad-sidecar`: a claimed picture is missing or the shape wrong. The PR's code writes the sidecar,
+ * so it's never proof. `missing-why` and `redundant` concern handwritten scenarios.
+ */
 export interface Finding {
   kind: Kind;
   key: string;
@@ -149,7 +139,7 @@ export function compare(facts: Facts): Report {
   const exc = readExceptions(facts.exceptions);
   for (const p of exc.problems) findings.push({ kind: 'bad-exceptions', key: '', message: p });
 
-  // A shot counts only when its picture is really there.
+  // A shot counts only when its picture is there.
   const patterns = [...new Set(facts.offered.map((o) => routeOf(o.key)))];
   const keyOfShot = (s: Shot): string => keyOf(patternOf(s.path, patterns), s.open);
   const real: (Shot & { key: string })[] = [];

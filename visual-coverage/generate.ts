@@ -1,29 +1,10 @@
-// Generated shots (ci#317, step 2): a shot of everything the crawl finds, so
-// nobody writes a scenario for a new page or sheet. Synced into each app; run
-// by the one spec `coverage.spec.ts`, in every visual project (phone and
-// desktop), so a generated shot has the name and the folder visual review
-// already pairs the app's other shots by.
+// Generated shots (ci#317): a shot of everything the crawl finds, in each project and theme.
+// Synced into each app and run by `coverage.spec.ts`. Each key loads fresh, is clicked open, then shot
+// and checked (ci#400).
 //
-// For each offered key and each theme the app has: the app's own `prepare`
-// (its stubs, the theme), a fresh load of the key's path (with the app's
-// `saved` data in storage for a key only that reaches, crawl.ts's pass 3),
-// the clicks that opened it, the app's own `ready` (settled), and the app's
-// own `shoot`. A shot that cannot be taken is not a test failure: it is written to
-// `visual-shots/coverage/offered-<worker>.json` (`failed`) with the error, which is what lets a
-// not-shot exception stand (compare.ts), and the check then fails an offered
-// key with neither a shot nor an accepted exception.
-//
-// Each shot is then checked, as a handwritten one is after its test (ci#400): the spec template gives
-// the checks (axe, the keyboard walk, motion), which the app holds beside its own visual spec. What
-// they find is returned, not thrown, so every shot is taken and written first; the spec fails on it.
-//
-// A large app's run can be shared between machines (`VISUAL_CRAWL_SLICE`, "1/2" and "2/2"): every
-// run crawls the whole app and lists all it offers, and each shoots and checks only its own keys.
-// A key's run comes from the key alone, so two crawls that find things in another order still agree.
-//
-// What the crawl found is written to `visual-shots/coverage/offered.json` for
-// the check to read, with the keys' routes, how each was reached, and what
-// the crawl skipped or cut short.
+// - A shot that can't be taken goes to `offered-<worker>.json` (`failed`), so a not-shot exception
+//   can stand (compare.ts). Check findings are returned, so every shot is written first.
+// - Runs may share a crawl (`VISUAL_CRAWL_SLICE`, "1/2"). A key's run comes from the key alone.
 
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -45,10 +26,7 @@ export interface Response {
   json(): Promise<unknown>;
 }
 
-/**
- * Records every GraphQL answer the page gets (the app's stubs, in the visual
- * run): the operation as sent and its `data`, for fixture.ts's check.
- */
+/** Records each GraphQL operation sent and the stubbed `data` answered, for fixture.ts's check. */
 export function recordAnswers(page: { on(event: 'response', cb: (r: Response) => void): void }) {
   const pending: Promise<Answer | undefined>[] = [];
   page.on('response', (response) => {
@@ -85,10 +63,8 @@ export interface Adapter<P extends Page> {
   /** takes the shot: the app's own helper, writing the file named for `name` */
   shoot(page: P, name: string): Promise<void>;
   /**
-   * What a device that has used the app keeps in localStorage (key to value,
-   * as the app writes them), for the crawl to probe each page with as well
-   * (crawl.ts, pass 3): a pop-up that only saved data opens is then shot too.
-   * Absent, every page is crawled and shot as a first visit.
+   * The localStorage of a used device (key to value). The crawl probes each page with it too (crawl.ts,
+   * pass 3), so pop-ups only saved data opens are shot. Absent: first visits only.
    */
   saved?: Readonly<Record<string, string>>;
   /** look at every page of every route for what it opens (crawl.ts `everyPage`), not at a sample */
@@ -130,9 +106,8 @@ export interface Moving {
 }
 
 /**
- * Runs a check that turns reduced motion on (motion-check.ts), then puts the page's setting back: it
- * stays on the page, so the next shot would be taken with it. Put back as read, never as `null`,
- * which would drop what the project's own `use.reducedMotion` asks for.
+ * Runs a reduced-motion check, then restores the page's setting for the next shot. Restored as read,
+ * never `null`, which drops the project's `use.reducedMotion`.
  */
 export async function keepingMotion<T>(page: Moving, run: () => Promise<T>): Promise<T> {
   const reduced = await page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches");
@@ -149,11 +124,8 @@ export interface Scripted {
 }
 
 /**
- * Registers each distinct init script on the page once. The app's `prepare` runs before every load, on the
- * one page the whole run uses, and a page keeps every script it was given: each load then ran all of them
- * again, and each call sent them all to the browser again, so a long crawl got slower with every load it
- * made. A script is the same one when its source and argument are, so it runs where it was first added:
- * a `prepare` that goes back to an earlier argument does not move that script to the end again.
+ * Registers each distinct init script once. `prepare` runs before every load on one page, which kept
+ * every copy, slowing long crawls. A repeated script stays where first added.
  */
 export function registerOnce(page: Scripted): void {
   const add = page.addInitScript.bind(page);
@@ -194,16 +166,9 @@ export function inSlice(key: string, slice: Slice | undefined): boolean {
 }
 
 /**
- * Crawls, then shoots every offered key (of the slice's, when given one) in every theme, and checks each shot's page.
+ * Crawls, then shoots and checks every offered key of `slice`, in every theme.
  *
- * @param page the test's page
- * @param origin the app's origin
- * @param adapter the app's helpers
- * @param worker the test's parallel index, for the sidecar file
- * @param suffix what the project and platform add after a shot's name in its file (`suffixOf`)
- * @param base the app's root
- * @param checks what each shot's page is held to
- * @param slice which of the keys this run shoots, when other runs shoot the rest
+ * `suffix` follows a shot's name (`suffixOf`), `base` is the app's root and `slice` this run's share.
  */
 export async function generate<P extends Page & { url(): string }>(
   page: P,
@@ -230,8 +195,7 @@ export async function generate<P extends Page & { url(): string }>(
       const name = shotName(o.key, theme);
       const since = Date.now();
       try {
-        // A reload leaves the pointer where the shot before clicked, and which shot that was depends on
-        // the slice: from the corner, a shot's hover is from its own clicks alone.
+        // A reload keeps the last click's pointer, which differs by slice: hover from the corner.
         if (slice) await (page as unknown as Pointed).mouse.move(0, 0);
         await replay(
           page,

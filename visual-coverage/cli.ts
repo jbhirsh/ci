@@ -1,22 +1,12 @@
-// The coverage report (ci#317, step 2), from the app's checkout or a
-// collected screenshot artifact:
+// The coverage report (ci#317, step 2), from the app's checkout or a collected screenshot artifact:
 //
 //   node <ci clone>/visual-coverage/cli.ts report <dir> [--exceptions visual-coverage.json]
-//
-// Reads the sidecars the visual run wrote under <dir>/coverage/ (record.ts,
-// generate.ts), compares what the crawl offered with what was shot
-// (compare.ts), and prints the findings, the keys shot that the crawl never
-// found, what the crawl skipped or cut, and the running count of exceptions
-// and handwritten scenarios, so a rising number shows on every PR. It exits 1
-// on any finding, for every app at once (there is no setting an app can turn off).
-//
 //   node <ci clone>/visual-coverage/cli.ts gif <owner/repo> <pr> [--enforce]
 //
-// What the job summary says of the motion a PR adds (gif-check.ts): it never
-// fails the job, unless `--enforce` is given for a try, and reads no new screen
-// (that needs main's crawl). The requirement itself is held by the `Visual changes` status
-// (visual-review/review.ts, visual-coverage/pr.ts), which also knows the screens the
-// PR adds, and clears with the owner's ticked boxes.
+// `report` exits 1 on any finding, in every app: no setting turns it off.
+//
+// `gif` reports motion a PR adds, failing only with `--enforce`. It reads no new screen, needing
+// main's crawl. The `Visual changes` status holds that requirement (visual-review/review.ts).
 
 import { execFileSync } from 'node:child_process';
 import { globSync, readFileSync, writeFileSync } from 'node:fs';
@@ -99,8 +89,8 @@ export function main(
 }
 
 /**
- * The fixture check (fixture.ts), after the report: it loads the app's own
- * `graphql` package, which is ESM, so it is asynchronous. Returns the exit code.
+ * The fixture check (fixture.ts), after the report. It loads the app's ESM `graphql` package, so it
+ * is async. Returns the exit code.
  *
  * @param dir the collected folder the report read
  * @param out where lines go

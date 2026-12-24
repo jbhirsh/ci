@@ -1,13 +1,8 @@
-// The crawl in real WebKit, against a small site served from this test:
-// paths folded to patterns, a dialog and a menu inside it found by role and
-// name, a destructive control and one that cannot be clicked skipped, a download
-// left out, a control that opens nothing ignored; and, on a second site, a
-// name box whose list of remembered names (a group, not a listbox) opens only
-// with saved data, found with the data and named as the box's own list.
+// The crawl in real WebKit, against a small site served from this test. A second site covers a name
+// box's saved-data list.
 //
-// This repo's Check job installs WebKit (ci.yml), so the test always runs
-// there. Elsewhere it runs when WebKit is installed (`npx playwright
-// install --with-deps webkit`; a Claude cloud session has only Chromium).
+// This repo's Check job installs WebKit (ci.yml), so it always runs there. Elsewhere it needs
+// `npx playwright install --with-deps webkit`; Claude's cloud has only Chromium.
 
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -43,10 +38,9 @@ const SITE: Record<string, string> = {
   '/g/c': '<p>c</p>',
 };
 
-// Name boxes: comboboxes only with names saved, each list a group of buttons, one opening a
-// dialog. One box is on the page and puts its list before a closed menu kept in the page, which
-// must not stand for the innermost pop-up; the other is in a sheet open from the start, with its
-// list inside the sheet.
+// Name boxes are comboboxes only with names saved; each list is button groups, one opening a
+// dialog. One sits before a closed menu, which must not count as innermost. The other is in an open
+// sheet.
 const NAMES: Record<string, string> = {
   '/': `<input id="box" aria-label="Player name">
 <div role="dialog" aria-label="Welcome"><input id="box2" aria-label="Partner name"></div>

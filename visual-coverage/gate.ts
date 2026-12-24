@@ -1,14 +1,10 @@
-// What the coverage check adds to the `Visual changes` status (ci#317, step 2).
-// Pure: the PR's GIF verdict, what it adds to the coverage facts, and the
-// state of its owner boxes come in, and what the status needs to say goes out.
+// What the coverage check adds to the `Visual changes` status (ci#317, step 2). Pure: verdict, new
+// coverage facts and owner boxes in; the status's needs out.
 //
-// A PR is held for two things, each cleared only by the owner's tick in the
-// description's Checklist (the push hook refuses an agent's):
-//   - a feature without a GIF (gif-need.ts): ticked "No GIF needed: <reason>"
-//     (it clears the GIF check itself, read in the verdict), and
-//   - exceptions or handwritten scenarios the PR adds (delta.ts): ticked
-//     "New exceptions approved", so the list of what the crawl can't reach
-//     never grows without the owner's eye on it.
+// Only the owner's Checklist tick clears a hold; the push hook refuses an agent's.
+//
+// A feature without a GIF needs "No GIF needed: <reason>". Added exceptions or handwritten
+// scenarios need "New exceptions approved", so that list never grows unseen.
 
 import { createHash } from 'node:crypto';
 import { blanked } from '../visual-review/status.ts';
@@ -24,7 +20,10 @@ function boxPattern(): RegExp {
   return /^[ \t>]*(?:[-*+]|\d+[.)])[ \t]+\[([ xX])\][ \t]+(?:[*_]*you:[*_]*[ \t]*)?[*_]*new exceptions approved\b/gim;
 }
 
-/** The description's "New exceptions approved" box; one in a comment or a code fence doesn't count, and several count as ticked only when all are. */
+/**
+ * The description's "New exceptions approved" box. One in a comment or code fence doesn't count; several count only
+ * if all are ticked.
+ */
 export function exceptionsBoxOf(body: string | null | undefined): ExceptionsBox {
   const found = [...blanked(body ?? '').matchAll(boxPattern())];
   if (found.length === 0) return 'missing';
