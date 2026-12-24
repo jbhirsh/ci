@@ -30,16 +30,10 @@ import type { ChildProcess } from 'node:child_process';
 
 const temp = () => mkdtempSync(path.join(tmpdir(), 'gif-build-'));
 
-// An app whose Vite is a stand-in: `build` writes what it was asked into
-// outDir, `preview` listens on its port and then prints the line naming its
-// address, as Vite does. GIF_FAKE_PREVIEW picks another preview: `colour`
-// prints the line as Vite does in CI, its port in its own colour, and in two
-// writes; `chatty`, after the line, writes 1 MB to stdout, more than a pipe
-// holds, and answers only once all of it has been read; `missing` answers
-// 404; `empty` answers 204, with no body; `exit` exits with 3; `silent`
-// listens but never says so; `early` prints a line naming no address and
-// never listens; `stdin` says it is listening only once its stdin ends;
-// `where` answers with the folder it runs in.
+// A stand-in Vite: `build` records its arguments, `preview` prints its address
+// line like Vite. GIF_FAKE_PREVIEW picks odd cases: `colour`, `chatty` (1 MB
+// after the line), `missing`, `empty`, `exit`, `silent`, `early`, `stdin`,
+// `where`.
 function fakeApp() {
   const root = temp();
   mkdirSync(path.join(root, 'node_modules', 'vite', 'bin'), { recursive: true });
@@ -356,8 +350,7 @@ describe('serve and stopServers', () => {
     const root = fakeApp();
     process.env.GIF_FAKE_PREVIEW = 'early';
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    // The first thing the server prints, seen as serve sees it: a listener
-    // added as the server goes into the list, before serve adds its own.
+    // The server's first print, as serve sees it: listen before serve does.
     const servers: ChildProcess[] = [];
     const printed = new Promise<void>((done) => {
       servers.push = (...added) => {
@@ -378,11 +371,8 @@ describe('serve and stopServers', () => {
   });
 });
 
-// A repository with one commit on main, pushed to an origin beside it. Built
-// once (about a dozen git processes, each ~250 ms on a loaded runner) and
-// copied for each test: the tests below would otherwise start ~15 git
-// processes each before their own, and ran into the test timeout on a slow
-// runner.
+// A repo with one commit, pushed to an origin. Built once and copied per test:
+// rebuilding (about a dozen ~250 ms git processes each) timed out slow runners.
 function buildRepo() {
   const dir = temp();
   const env = {

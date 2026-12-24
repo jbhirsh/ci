@@ -1,24 +1,7 @@
-// Recording a page for a GIF, with the pointer and keys drawn in
-// (overlay.ts), in WebKit (cli.ts). Frames come from Playwright's
-// screencast, which sends one for each repaint without holding the page up,
-// stamped with when it was painted: motion comes out at 15-25 frames a
-// second where screenshots managed 2-5, and a still page costs nothing.
-// Playwright's own video recorder needs an ffmpeg build of its own; the
-// system ffmpeg joins these frames (ffmpeg.ts). What the screencast does
-// that this file makes up for:
-//   - it sends JPEGs, saved as .jpg, at QUALITY;
-//   - unless given a size it fits frames to 800 px and ignores the device
-//     scale factor, so it's asked for the page's viewport times its
-//     devicePixelRatio (whole even pixels, as Playwright rounds them); the
-//     frames' density is still read from the first one's size, so the crop
-//     fits what came;
-//   - it stamps frames in wall-clock ms. Playwright moves WebKit's paint
-//     times onto Date.now() as of the first frame's arrival, so they run
-//     that frame's encoding and delivery (tens of ms) behind the overlay's
-//     ticks: a stall can be cut a little early or late, which no clock here
-//     can correct;
-//   - WebKit drops the fps asked for and sends a frame per repaint, so the
-//     thinner below caps it.
+// Records a page for a GIF, with the overlay drawn in, in WebKit. Playwright's
+// screencast sends a stamped JPEG per repaint, giving 15-25 fps where
+// screenshots managed 2-5. Its video recorder needs its own ffmpeg, so system
+// ffmpeg joins frames (ffmpeg.ts).
 
 import { createHash } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -65,10 +48,7 @@ export type Recordable = {
   off: (event: 'domcontentloaded', listener: () => unknown) => unknown;
 };
 
-/**
- * What a recording took: the frames the browser sent, the GIF frames they made, how long it ran,
- * and where the pointer rested out of shot.
- */
+/** A recording: frames sent, GIF frames, duration, and where the pointer rested out of shot. */
 export type Recording = {
   sent: number;
   stills: number;
@@ -79,18 +59,12 @@ export type Recording = {
 /** How long recordFrames waits for the screencast's first frame. */
 export const FIRST_FRAME_MS = 5000;
 
-/**
- * The JPEG quality frames are taken at: Playwright's own default, named
- * here so a change to it can't change the GIFs. The GIF's 256 colours lose
- * far more than q90's artefacts do.
- */
+/** Playwright's default JPEG quality, named so it can't change under us. The GIF's 256 colors lose far more. */
 export const QUALITY = 90;
 
 /**
- * Draws the pointer and key presses on every page `context` opens after
- * this call: call it once, before the first page loads (Playwright refuses
- * a binding's name twice). The overlay asks Node to name each key (the
- * KEY_LABEL binding), so no function's source goes into the page.
+ * Draws pointer and keys on every page `context` opens afterwards. Call once, before the first load, as Playwright
+ * refuses a binding name twice.
  */
 export async function showPointer(context: {
   exposeBinding(name: string, binding: (source: unknown, sent: unknown) => unknown): Promise<unknown>;
@@ -101,11 +75,8 @@ export async function showPointer(context: {
 }
 
 /**
- * Waits, up to `timeout` ms, for the pictures in view to finish loading (or
- * failing), so a recording doesn't open on blank cards: a lazy one in view
- * counts from its src, before it has started; one with no src, out of view
- * or not laid out doesn't count. Ones further down load as they're scrolled
- * to. Warns, rather than failing, when they hadn't by then.
+ * Waits up to `timeout` ms for pictures in view to load or fail, so recordings don't open on blank cards. Lazy
+ * ones in view count; others don't. Warns rather than fails.
  *
  * @returns whether they had
  */
@@ -135,10 +106,7 @@ export const PICTURES_LOADED = `[...document.images].every((img) => {
 })`;
 
 /**
- * The page's clock to ours, from the first frame: the screencast stamps
- * frames on the epoch's clock, which the overlay's ticks share; if a
- * browser ever stamps them otherwise (over 10 s off), frames are placed by
- * the offset to when the first one arrived instead.
+ * Offset from frame stamps to our clock. Stamps over 10 s off are replaced by arrival time.
  *
  * @param stampMs the first frame's stamp, in ms
  * @param now when it arrived, ms since the epoch
@@ -147,19 +115,13 @@ export function clockOffset(stampMs: number, now: number) {
   return Math.abs(now - stampMs) > 10_000 ? now - stampMs : 0;
 }
 
+// The screencast needs a size (viewport times devicePixelRatio) or fits 800 px. Its stamps run tens of ms
+// late, so stalls may cut slightly off. WebKit ignores fps, so the thinner caps it.
+
 /**
- * Records `clip` (CSS pixels from the viewport's top left) into `dir` until
- * the returned function is called; that resolves once the last frame is
- * written, and throws if the page never painted one within FIRST_FRAME_MS.
- * Frames are thinned to about `fps` a second (timeline.ts's thinner): each
- * frame of motion adds to the GIF's size, and 15 keeps a few seconds of a
- * moving row to a few MB. It writes the kept frames, `frames.ffconcat`, the
- * timeline framesToGif plays (each frame for as long as it was on screen,
- * repeats merged, a long still start and end cut short, stalls cut), and
- * `crop.txt`, which cuts the clip from the whole viewport in the frames' own
- * pixels (a device scale factor of 2 paints twice as many). It warns when the
- * pointer rested outside the clip, where the GIF can't show it. `dir` is
- * emptied first, so an earlier run's frames can't mix in.
+ * Records `clip` (CSS pixels) into `dir`, emptied first, until the returned function is called; throws if no frame
+ * by FIRST_FRAME_MS. Writes frames thinned to `fps`, `frames.ffconcat` and `crop.txt`. Warns if the pointer rested
+ * outside the clip.
  */
 export async function recordFrames(
   page: Recordable,
@@ -204,8 +166,7 @@ export async function recordFrames(
     keep(thin.push({ at: timestamp + offset, image: data }));
     first();
   };
-  // For the key labels, which keep inside what is recorded, and the ticks,
-  // which watch it: set again on each page a scenario loads.
+  // For key labels and ticks, set on each page a scenario loads.
   const setClip = () => page.evaluate(`window.__prGifClip = ${JSON.stringify(clip)}`).catch(() => {});
   page.on('domcontentloaded', setClip);
   await setClip();

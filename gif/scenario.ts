@@ -1,43 +1,5 @@
-// Loading an app's scenarios and setup module, and checking their shape,
-// for cli.ts and selftest.ts. Both are the app's own TypeScript (or
-// JavaScript), importing the app's own helpers by the app's rules (paths
-// without extensions, say), so they're loaded through the app's own Vite
-// (runnerImport), as its config and tests are; an app without Vite loads
-// them with Node's import.
-//
-// A scenario's default export (its type is the app's, written there: see
-// the bootstrap's header in each app) is:
-//   name?        names the GIFs, <name>-before.gif and so on: the file's
-//                name by default
-//   path?        where the page opens, from the site's root ('/')
-//   viewport?    the browser window ({ width, height }; the `gif.viewport`
-//                setting by default)
-//   colorScheme? 'light' (default) or 'dark'
-//   clip?        what's recorded, in CSS pixels ({ x, y, width, height }),
-//                or a function of the loaded page that works it out (from an
-//                element's box, say): the whole window by default
-//   width?       each GIF's width in pixels (the window's, up to 700)
-//   setup?(page, gif)  before the page opens: stubs, sign-in flags
-//   ready?(page, gif)  once it's open, before recording: wait for it to
-//                settle, put the pointer where the first move starts
-//   play(page, gif)    what's recorded: gif.glide / click / drag / scroll /
-//                swipe (moves.ts) with pauses, and page.keyboard
-// `gif` also says which build it is (gif.side, 'before' or 'after'), for a
-// scenario that plays a little differently on main.
-//
-// A setup module's default export (all optional) is:
-//   options      more command-line options, as node:util parseArgs takes
-//                them ({ fixtures: { type: 'boolean' } }), handed back in
-//                ctx.options
-//   beforeSetup(page, ctx)  before the scenario's setup: routes the
-//                scenario's own then win over (Playwright tries the newest
-//                route first)
-//   afterSetup(page, ctx)   after it: routes that win over the scenario's
-//   check(page, ctx)        once the page is ready and the pictures in view
-//                loaded, and again after recording: throw to refuse the
-//                recording (a photo that didn't load, say), before
-//                anything is published
-// ctx is { side, origin, options, root }.
+// Loads an app's scenarios and setup module for cli.ts and selftest.ts. Uses
+// the app's Vite (runnerImport), so its import rules work, else Node's import.
 
 import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
@@ -148,25 +110,16 @@ export function setupProblems(setup: unknown): string[] {
 }
 
 /**
- * Whether a file's name (no folder) is one of an app's scenarios: for a web
- * app, a .ts, .mjs or .js module that isn't a test or a type declaration;
- * for an app whose CI records videos (sift), a Maestro flow ending .yaml,
- * the only flows its recorder plays (sift's scripts/take-gifs.sh takes
- * e2e/gifs/*.yaml), so a .yml file there is never one.
- * scenarioFiles and workflow.ts's changedScenarios (which scenarios a PR
- * changes) both ask this, so the two never disagree.
+ * Whether a file name is a scenario. Web: a .ts, .mjs or .js, not a test or
+ * declaration. "ci-videos": only .yaml, as sift's scripts/take-gifs.sh takes
+ * those. scenarioFiles and changedScenarios both ask this.
  */
 export function isScenarioFile(name: string, source: 'web' | 'ci-videos' = 'web') {
   if (source === 'ci-videos') return /^[^/]+\.yaml$/.test(name);
   return /^[^/]+\.(ts|mjs|js)$/.test(name) && !/\.(test|d)\.(ts|mjs|js)$/.test(name);
 }
 
-/**
- * The scenario files in `dir` (from the app's root): its .ts and .mjs files
- * whose default export is meant to be a scenario (isScenarioFile). A helper
- * module beside them (no default export) is left out by selftest.ts once
- * loaded.
- */
+/** The scenario files in `dir` (isScenarioFile). selftest.ts leaves out helpers once loaded. */
 export function scenarioFiles(dir: string, root: string, source: 'web' | 'ci-videos' = 'web') {
   return readdirSync(path.join(root, dir))
     .filter((file) => isScenarioFile(file, source))

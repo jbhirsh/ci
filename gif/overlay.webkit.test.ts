@@ -1,15 +1,8 @@
-// The overlay in real WebKit, installed by record.ts's showPointer. Its key
-// labels, which Node names through showPointer's binding. Its arrow, through
-// the screencast record.ts takes
-// its frames from: the screencast sends only what a repaint changed, so an
-// arrow whose old place isn't repainted stays in every frame after, and a
-// glide leaves a trail of arrows. A screenshot repaints the whole page and
-// can't show it. The frames are JPEGs, decoded by a second page's canvas.
-// No wait but on the frames themselves: each check polls the latest one.
+// The overlay in real WebKit, including the arrow in screencast frames. The
+// screencast sends only repainted areas, so a badly repainted arrow leaves a
+// trail a screenshot can't show. Checks poll frames, with no other waits.
 //
-// This repo's Check job installs WebKit (ci.yml), so the test always runs
-// there. Elsewhere it runs when WebKit is installed (`npx playwright
-// install --with-deps webkit`; a Claude cloud session has only Chromium).
+// CI installs WebKit (ci.yml); elsewhere it runs if installed.
 
 import { existsSync } from 'node:fs';
 import { webkit } from 'playwright';
@@ -21,11 +14,7 @@ const runs = Boolean(process.env.CI) || existsSync(webkit.executablePath());
 
 const VIEWPORT = { width: 400, height: 600 };
 
-/**
- * Whether the JPEG `frame` is of the page (light where nothing is drawn, as
- * the screencast's first frame can be black) with something dark, the
- * arrow, just below and right of `at`, where its tip points from.
- */
+/** Whether a frame shows the page with the dark arrow below and right of `at`. The first can be black. */
 async function arrowAt(decoder: Page, frame: Buffer, at: { x: number; y: number }) {
   return decoder.evaluate(
     async ({ src, at }) => {

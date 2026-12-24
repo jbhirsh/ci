@@ -13,8 +13,8 @@ import {
   withoutBlock,
 } from './publish.ts';
 
-// A PR description is whatever its author and earlier runs wrote: build it
-// from the pieces withBlock treats specially, and any text.
+// A description is whatever was written: build it from withBlock's special
+// pieces and any text.
 const key = fc.stringMatching(/^[\w.]{1,12}$/);
 const piece = fc.oneof(
   fc.string({ maxLength: 20 }),

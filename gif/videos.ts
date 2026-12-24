@@ -1,44 +1,12 @@
-// A PR's before/after GIFs for an app whose CI records its scenarios as
-// videos (the `gif.source` setting "ci-videos": sift, on the iOS Simulator,
-// each touch drawn as a ring). cli.ts hands over to this. Needs gh (signed
-// in), git, unzip and ffmpeg.
+// PR before/after GIFs for `ci-videos` apps (sift), via cli.ts. Needs gh, git,
+// unzip, ffmpeg.
 //
-//   node ../ci/gif/cli.ts <pr> [--side-by-side] [--no-before] [--width <px>] [--fps <n>] [--repo owner/name] [--out <dir>]
-//                          [--after-run <id>] [--head <sha>] [--only <names>]
+//     node ../ci/gif/cli.ts <pr> [--side-by-side] [--no-before] [--width <px>] [--fps <n>] [--repo owner/name]
+//     [--out <dir>]
+//                            [--after-run <id>] [--head <sha>] [--only <names>]
 //
-// The last three are pr-gif-attach.yml's, which runs this once the PR's CI
-// run has finished: --after-run takes that run for "after" rather than
-// searching for the head's and waiting on it; --head is the commit whose
-// scenarios both runs play (the one that run recorded), rather than the PR's
-// head as it is now, which a push may have moved; --only keeps just the
-// named scenarios (comma-separated), the ones the PR changes.
-//
-// What it reads from the `gif.videos` setting (settings.ts): the workflow
-// that records (`workflow`), the artifact it uploads, one <scenario>.mp4 per
-// scenario with any that stopped early set aside in failed/ (`artifact`),
-// the inputs that make a run by hand on main record only the scenarios
-// (`inputs`) and the one naming the commit whose scenarios it records
-// (`scenariosInput`), the drawn ring's colour (`ringColor`), and each GIF's
-// width and frame rate.
-//
-// 1. "After": waits for the PR head's pull_request run of the workflow and
-//    takes its artifact. A scenario that stopped early is left out.
-// 2. "Before": runs the workflow by hand on main with those inputs and the
-//    PR's head as the scenarios' commit, so the same steps play against
-//    main's app, and takes that run's artifact (unless --no-before, for a
-//    screen main doesn't have). A run GitHub won't name is the oldest run by
-//    hand on main since, that finishes with the artifact (beforeRun), so
-//    another run by hand, such as sift's mockup run, is never "before".
-// 3. Turns each video into a GIF (video.ts): the waits between touches cut,
-//    idle ends trimmed, still frames dropped at real timing, scaled sharp.
-//    --side-by-side also joins each pair into one labelled GIF playing in
-//    step.
-// 4. Commits them to the pictures branch under <pr>/ as
-//    <scenario>-before.gif and so on (publish.ts), and prints the table for
-//    the PR description, linked by that commit's SHA. With --out <dir>, it
-//    publishes nothing and leaves them in <dir>/<scenario>/ instead, as
-//    cli.ts leaves a web app's in pr-gif/<scenario>/: what the pr-gif.yml
-//    workflow records for its attach job to upload (workflow.ts).
+// "After" is the PR head's run; "before" is a hand run on main with the PR's
+// scenarios. Results go to the pictures branch, or `--out`.
 
 import { spawn, spawnSync } from 'node:child_process';
 import {
@@ -186,16 +154,8 @@ export type Run = {
 };
 
 /**
- * Waits for a run to finish. A cancelled one is an error; a red one (a
- * failing test, say) still recorded its videos, which are used.
- *
- * With `justStarted`, for a run the dispatch API has only just named: GitHub
- * can answer 404 for it for a moment before serving it (sift#235's "before"
- * run did, 0.7 s after it was made). Until it has been read once, a 404 then
- * means "not readable yet", and it is asked again at the next poll, within
- * the start limit counted from this call. Once it has been read, past the
- * start limit, without `justStarted`, or on any other error, it fails as
- * before.
+ * Waits for a run; cancelled errors, red is used. With `justStarted`, a 404 before the first read means retry
+ * within the start limit: GitHub can lag (sift#235).
  */
 export async function waitForRun(
   repo: string,
@@ -301,28 +261,20 @@ const dispatchRuns = (repo: string, workflow: string): Run[] =>
   ).workflow_runs;
 
 /**
- * Runs the workflow by hand on main, recording the PR's scenarios only.
- *
- * GitHub names the run it started, when asked. If it won't, the run is
- * found among the runs by hand on main started since, but another kind of
- * run by hand may be among them: sift's mockup runs (ci#60) build a patch
- * and record no GIF videos, and the runs API doesn't return a run's
- * inputs. So each poll reads every run by hand on main since (up to 30,
- * newest first), and the run taken is the oldest that has finished holding
- * the videos artifact; one that finished without it is passed over, and
- * while none has, it waits on them all, up to one limit for the whole
- * search. A mockup run can never be "before".
+ * Runs the workflow by hand on main for the PR's scenarios. If GitHub won't
+ * name the run, takes the oldest hand run since holding the videos artifact,
+ * polling up to 30. So sift's mockup runs (ci#60) are never "before".
  */
 export async function beforeRun(repo: string, videos: VideoSettings, sha: string): Promise<Run> {
-  // Runs by hand before this one, so a run found later is ours (not
-  // another dispatch's, and with no trust in the local clock).
+  // Earlier hand runs, so a later one is ours, not another dispatch's. No trust
+  // in the local clock.
   const newestBefore = Math.max(0, ...dispatchRuns(repo, videos.workflow).map((r) => r.id));
   // Inputs go as strings (-f): the dispatch API turns away a JSON boolean.
   const dispatch = ['-X', 'POST', `repos/${repo}/actions/workflows/${videos.workflow}/dispatches`, '-f', 'ref=main'];
   for (const [name, value] of Object.entries(videos.inputs)) dispatch.push('-f', `inputs[${name}]=${value}`);
   dispatch.push('-f', `inputs[${videos.scenariosInput}]=${sha}`);
-  // GitHub names the run it started when asked; if it turns the question
-  // away (422: nothing was dispatched), ask without it.
+  // GitHub names the run when asked. On 422 (nothing dispatched), ask without
+  // that.
   let reply = run('gh', ['api', ...dispatch, '-F', 'return_run_details=true'], { allowFail: true });
   if (reply.status !== 0 && /422|return_run_details/.test(reply.stderr)) reply = run('gh', ['api', ...dispatch]);
   else if (reply.status !== 0) throw new Error(`Starting the run on main failed: ${reply.stderr.slice(0, 500)}`);
@@ -569,6 +521,8 @@ export function makeSideBySide(
   ]);
 }
 
+// `--after-run`, `--head` and `--only` are pr-gif-attach.yml's: `--head` pins the recorded commit despite
+// newer pushes. `gif.videos` gives workflow, artifact, inputs and ring color.
 export async function main(argv: readonly string[], { root, settings }: { root: string; settings: GifSettings }) {
   const { videos } = settings;
   const options = parseVideoArgs(argv, videos);

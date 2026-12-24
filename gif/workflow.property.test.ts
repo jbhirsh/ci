@@ -10,8 +10,8 @@ import {
   writeManifest,
 } from './workflow.ts';
 
-// What a person types into the dispatch form, or a Claude session sends
-// through the API: any text, with the pieces paths and options are made of.
+// What a person or session types into the dispatch: any text, with path and
+// option pieces.
 const word = fc.oneof(
   fc.string({ maxLength: 12 }),
   fc.constantFrom('a.ts', 'scripts/gif-scenarios/x.ts', '..', '-', '--dir', '/', ';', '$(x)', ' '),

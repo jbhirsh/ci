@@ -67,8 +67,8 @@ runs:
         name: pr-gif
         path: pr-gif
 
-    # An automatic run's recording may have left no artifact (a build that
-    # failed first): workflow.ts then marks its scenarios not updated.
+    # An automatic run may have left no artifact (early build failure):
+    # workflow.ts marks scenarios not updated.
     - uses: actions/download-artifact@v8
       if: inputs.automatic == 'true' && inputs.record == 'true' && inputs.run-id == ''
       continue-on-error: true
@@ -86,9 +86,8 @@ runs:
         repository: ${{ github.repository }}
         github-token: ${{ inputs.github-token }}
 
-    # `--attach` came in gh 2.99 (lib/gh.ts). The runner's image installs
-    # gh from GitHub's own apt source, so an image whose gh lags upgrades
-    # from there, signed, rather than from a download.
+    # `--attach` came in gh 2.99 (lib/gh.ts). A lagging runner image upgrades
+    # from GitHub's signed apt source.
     - name: A gh that can attach
       shell: bash
       run: |
@@ -102,8 +101,8 @@ runs:
       env:
         PR: ${{ inputs.pr }}
         GH_TOKEN: ${{ inputs.token }}
-        # The reads (the head and the body) take the Actions token: only
-        # the attaching needs the person's, whose rate limit is shared.
+        # Reads use the Actions token; only attaching needs the person's, whose
+        # rate limit is shared.
         READ_TOKEN: ${{ inputs.github-token }}
         AUTOMATIC: ${{ inputs.automatic }}
         RECORD: ${{ inputs.record }}

@@ -1,7 +1,5 @@
-// The pure half of the web recorder (record.ts): turning a recording's
-// frames into a GIF's timeline, spotting a pointer left outside the recorded
-// area, and naming a key press for the overlay. No browser, no ffmpeg, no
-// files, so all of it is unit tested.
+// The pure half of the web recorder (record.ts): GIF timeline, pointer-outside
+// detection and key names. Unit tested.
 
 /** The part of the viewport recorded, in CSS pixels. */
 export type Clip = {
@@ -30,11 +28,7 @@ export type Holds = {
   tail: number;
 };
 
-/**
- * One of the page's animation frames, as the overlay saw it: when (ms), and whether anything in the
- * recorded area moved since the frame before (an animation or transition running there, the
- * pointer, a key, the wheel).
- */
+/** An animation frame the overlay saw: when (ms), and whether anything in shot moved. */
 export type Tick = {
   t: number;
   moving: boolean;
@@ -58,17 +52,12 @@ export type Rest = {
 
 export const HOLDS: Holds = { lead: 500, tail: 1500 };
 
-// Browsers show a GIF frame of under 20 ms for 100 ms, so a brief frame
-// would stall the clip rather than flash by. GIF delays are whole
-// hundredths of a second.
+// Browsers show a GIF frame under 20 ms for 100 ms, stalling the clip. GIF
+// delays are whole hundredths.
 const MIN_MS = 20;
 const TICK = 10;
 
-/**
- * How long, of `from` to `to`, the page was still by its ticks (in time
- * order): the stretches between ticks in which nothing moved. Undefined
- * when no tick falls inside, as nothing then says either way.
- */
+/** How long the page was still from `from` to `to`, by its ticks. Undefined when no tick falls inside. */
 export function stillTime(ticks: readonly Tick[], from: number, to: number): number | undefined {
   let still = 0;
   let previous = from;
@@ -84,24 +73,9 @@ export function stillTime(ticks: readonly Tick[], from: number, to: number): num
 }
 
 /**
- * The GIF's frames from the recording, each shown until the next was
- * painted, so the clip plays at the speed the page moved however unevenly
- * the frames came.
- *   - Stalls are cut. A browser sometimes paints nothing for a quarter-second
- *     on a busy machine while things are still moving, and the GIF would
- *     freeze there and then jump. A frame lasting over twice `frame` (the
- *     usual gap between frames kept) shows only for the time the page's
- *     `ticks` say it was still, plus one `frame`; without ticks, as long as
- *     it lasted.
- *   - A run of identical frames becomes one frame, shown for the run's
- *     whole time.
- *   - Nothing is held longer than it was on screen, so a page in motion
- *     never freezes. The first frame shows for at most `lead` (a still
- *     page before anything happens is dead air), and the last for at most
- *     `tail` (a beat before the loop starts again: a scenario that ends
- *     with a pause holds there).
- * `end` is when recording stopped. Durations round to a GIF's hundredths;
- * none is under 20 ms.
+ * GIF frames, each shown until the next was painted. A stall (over twice
+ * `frame`) shows only its ticks' still time plus one `frame`. First and last
+ * cap at `lead` and `tail`; none under 20 ms. `end` is when recording stopped.
  */
 export function timeline(
   shots: readonly Shot[],
@@ -128,17 +102,9 @@ export function timeline(
 }
 
 /**
- * Thins a stream of frames to about one per `gap` ms, deciding on each as
- * the next arrives. The screencast (WebKit's, through Playwright, which
- * drops the fps it's given) sends one per repaint, up to 60 a second: more
- * than a GIF needs, and each kept frame costs its size. A frame is kept if
- * it came at least `gap` after the last one kept, or if it stayed on screen
- * at least `gap` (the next came that much later, or none did): so the frame
- * a movement settles on is never dropped, however soon after the one before
- * it came. push() takes each frame as it arrives and returns the one before
- * it if that one is kept; flush() returns the last.
- * Now and then the screencast sends a frame painted no later than the one
- * before it; shown after it, the GIF would flick back, so it is dropped.
+ * Thins to about one frame per `gap` ms. A frame staying `gap` is kept, so a
+ * settling one isn't lost. One painted no later than the last is dropped, or
+ * it flicks back. push() returns kept frames; flush() the last.
  */
 export function thinner<F extends { at: number }>(gap = 40): { push(frame: F): F | null; flush(): F | null } {
   let pending: F | null = null;
@@ -173,11 +139,8 @@ export function frameName(n: number) {
 }
 
 /**
- * The timeline as an ffmpeg concat list, which gives each frame its own
- * duration. Each image is read at 100 frames a second, a GIF's hundredths:
- * at the image reader's default 25, every duration would snap to 40 ms
- * steps. The demuxer ignores the last entry's duration unless the file is
- * listed once more after it, so it is.
+ * An ffmpeg concat list with per-frame durations. Images read at 100 fps, or durations snap to 40 ms. The last is
+ * listed twice, as its duration is ignored.
  */
 export function concatList(stills: readonly Still[]) {
   const lines = ['ffconcat version 1.0'];
@@ -226,12 +189,7 @@ export function jpegSize(jpeg: Uint8Array): { width: number; height: number } | 
   return null;
 }
 
-/**
- * The ffmpeg crop that cuts `clip` (CSS pixels) from a `frame` of the whole
- * `viewport` (pixels: the device scale factor times the viewport, rounded),
- * in whole pixels, each axis by its own scale and never past the frame's
- * edge, which ffmpeg refuses.
- */
+/** The ffmpeg crop for `clip` from a `frame` of `viewport`, per-axis scale, never past the edge (ffmpeg refuses). */
 export function cropFilter(
   clip: Clip,
   frame: { width: number; height: number },
@@ -246,21 +204,13 @@ export function cropFilter(
   return `crop=${width}:${height}:${x}:${y}`;
 }
 
-/**
- * The height, in whole even pixels as ffmpeg's video wants, of a frame cut
- * by `crop` (a cropFilter) once scaled to `width`.
- */
+/** The even-pixel height of a `crop` frame scaled to `width`. */
 export function scaledHeight(crop: string, width: number) {
   const [w, h] = crop.replace('crop=', '').split(':').map(Number);
   return Math.max(2, Math.round((h * width) / w / 2) * 2);
 }
 
-/**
- * Where the pointer sat still outside the recorded area for at least `min`
- * ms between `start` and `end`, so the GIF lost sight of it. Before its
- * first move the pointer is nowhere the overlay can draw, so that doesn't
- * count.
- */
+/** Rests outside the clip of at least `min` ms. Before its first move, the pointer doesn't count. */
 export function restsOutside(moves: readonly Move[], clip: Clip, start: number, end: number, min = 500): Rest[] {
   const inside = ({ x, y }: Move) =>
     x >= clip.x && x <= clip.x + clip.width && y >= clip.y && y <= clip.y + clip.height;
@@ -285,12 +235,8 @@ export type KeyPress = {
 };
 
 /**
- * How the overlay labels a key press: "Tab", "Shift+Tab", "→", "Space", a
- * character as typed ("c", "C", "?"), "Ctrl+K", "Ctrl+Shift+K". On its
- * own, a character already shows Shift (a capital, "?"), so it isn't named;
- * in a shortcut it is, and a letter is a capital, as shortcuts are written.
- * A modifier on its own names nothing: it shows with the key it modifies.
- * The overlay asks for it through a binding (record.ts's showPointer).
+ * The overlay's key label: "Tab", "Shift+Tab", "→", "c", "C", "Ctrl+Shift+K". Alone, a character shows Shift
+ * itself; in shortcuts it's named. Lone modifiers name nothing.
  */
 export function keyLabel(e: KeyPress): string | null {
   const names: Record<string, string> = {
@@ -314,12 +260,7 @@ export function keyLabel(e: KeyPress): string | null {
   return [...mods, name].join('+');
 }
 
-/**
- * The overlay binding's answer (record.ts's showPointer): keyLabel's name
- * for what the page sent, or null for anything that isn't a key press's
- * fields. The page's own code, or any frame's, can call the binding with
- * any value, as a plain Event('keydown') has no key.
- */
+/** keyLabel for what the page sent, or null. Any page code can call the binding with anything. */
 export function pageKeyLabel(sent: unknown): string | null {
   const { key, shiftKey, ctrlKey, altKey, metaKey } = Object(sent) as Partial<Record<keyof KeyPress, unknown>>;
   return typeof key === 'string' &&

@@ -1,57 +1,10 @@
-// An app's settings for its PR GIFs: the `gif` key of its `.github/ci.json`
-// (lib/app.ts's appConfig). Every setting has a default, so an app without
-// the key gets a web recorder with these defaults.
-//
-//   source     "web" (default): the app is a web app, recorded in WebKit,
-//              Safari's engine, against local production builds of main and
-//              the working tree (cli.ts). WebKit is installed once with
-//              `npx playwright install --with-deps webkit`, in a Claude
-//              cloud session too, where only Chromium comes installed.
-//              "ci-videos": the app's CI records its scenarios as videos,
-//              turned into GIFs here (videos.ts, which reads `videos`
-//              below).
-//   page       for a web source, a module that builds the page itself, from
-//              the repo's root (none by default, and the app is built with
-//              its Vite): `node <page> <outDir>` runs it, with no shell, in
-//              each side's root (main's worktree, then the checkout), and it
-//              writes a static page into outDir, the tool's own work folder
-//              (the path never starts with `-`, which Node would read as an
-//              option). It's served by routing, not a server (route.ts), at
-//              http://gif.test. For a repo with no app to build, such as
-//              jbhirsh/ci recording its job-summary report (ci#176).
-//   setup      the app's setup module, from its root (none by default): what
-//              every recording of the app needs around a scenario, such as
-//              stubbing its API or reading production's data (see cli.ts's
-//              header for what it exports). Loaded like a scenario.
-//   scenarios  the folder of the app's scenarios, from its root (none by
-//              default): for a web app, its modules (scenario.ts), which
-//              selftest.ts loads and checks; for "ci-videos", its Maestro
-//              flows (sift's e2e/gifs), which its CI records. Either way, a
-//              PR that adds or changes a file directly in it gets that
-//              scenario's GIFs recorded and attached on its own
-//              (pr-gif.yml, pr-gif-attach.yml); unset, nothing is automatic.
-//   viewport   the browser window a scenario gets unless it names one, in
-//              CSS pixels: a phone's, 402 x 874 (the newest iPhone Pro's), by
-//              default.
-//   scale      device pixels per CSS pixel (1): 2 draws the page as a
-//              high-density screen does, and the GIF scaled down from it is
-//              the sharper.
-//   host       the host each build is served on (127.0.0.1); "localhost" for
-//              an app whose stubs let only that through.
-//   build      how each build is made: { mode, env, unsetEnv }, the Vite
-//              mode (Vite's own default unless set; --mode overrides it),
-//              variables to set (e.g. VERCEL_ENV, to build as production
-//              does) and ones to drop from the shell's (e.g. a token that
-//              would upload source maps).
-//   fps        the most frames a second a recording keeps (15; --fps).
-//   branch     the pictures branch GIFs are published to (screenshots).
-//   cellWidth  each GIF's width in the PR's table (400); side-by-side twice.
-//   videos     for source "ci-videos": { workflow, artifact, inputs,
-//              scenariosInput, ringColor, width, fps }, read by videos.ts.
+// An app's PR GIF settings: the `gif` key of `.github/ci.json`. Every setting
+// has a default (see VideoSettings and GifSettings).
 
 import path from 'node:path';
 import { appConfig } from '../lib/app.ts';
 
+// build: Vite mode, env to set (VERCEL_ENV) and drop (tokens that upload source maps).
 export type BuildSettings = {
   mode: string | undefined;
   env: Record<string, string>;
@@ -74,13 +27,17 @@ export type VideoSettings = {
   fps: number;
 };
 
+// source: "web" (default, cli.ts) or "ci-videos" (videos.ts). page: builds a static page into outDir, served
+// by routing (ci#176). scenarios: a PR changing a scenario file gets GIFs automatically.
 export type GifSettings = {
   source: 'web' | 'ci-videos';
   page: string | undefined;
   setup: string | undefined;
   scenarios: string | undefined;
   viewport: { width: number; height: number };
+  /** device pixels per CSS pixel; 2 gives a sharper GIF */
   scale: number;
+  /** where builds are served; "localhost" for an app whose stubs allow only that */
   host: string;
   build: BuildSettings;
   fps: number;
@@ -154,11 +111,7 @@ function inside(name: string, value: unknown) {
   return given;
 }
 
-/**
- * The settings from a `gif` key's value, with every default filled in.
- * Throws, naming the setting, on one it can't use, and on a key it doesn't
- * know (a typo would otherwise be a default silently).
- */
+/** A `gif` key's settings with defaults filled in. Throws on bad or unknown keys, so typos aren't silent. */
 export function parseSettings(raw: Record<string, unknown>): GifSettings {
   const unknown = Object.keys(raw).filter((key) => !KEYS.includes(key));
   if (unknown.length > 0) throw new Error(`gif: unknown setting ${unknown.join(', ')}`);

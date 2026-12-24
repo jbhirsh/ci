@@ -1,6 +1,6 @@
 // @vitest-environment node
-// The names, SHAs and job names PR GIFs takes. Each test loads the module afresh: other tests load
-// it inside a test, so Stryker tries a change to its constants only in a test that loads it again.
+// PR GIFs' names, SHAs and job names. Each test loads the module
+// afresh, or Stryker would miss changes to its constants.
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';

@@ -1,30 +1,20 @@
-// The web recorder's command line (cli.ts), read without side effects.
+// The web recorder's command line (cli.ts), read without side effects. The
+// setup module adds options (scenario.ts).
 //
-//   <scenario>            the scenario module, from the app's root
-//   --dir <folder>        publish: commit the GIFs to the pictures branch under
-//                         <folder>/ (the PR's number), push, and print the
-//                         table for the PR description. Without it, the GIFs
-//                         are only written to pr-gif/<scenario name>/.
-//   --no-push             with --dir: commit, but leave pushing to you
-//   --base <ref>          what "before" is built from (origin/main); a
-//                         remote's ref is fetched first
-//   --after-only          only "after", for UI that's new: nothing before
-//   --before-may-fail     if "before" can't be built or played (a scenario for
-//                         a screen main doesn't have), keep "after" alone
-//                         rather than fail: what an automatic recording does
-//                         (pr-gif.yml), which can't know beforehand
-//   --side-by-side        one GIF of the two side by side, labelled, rather
-//                         than two
-//   --width <px>          each GIF's width, over the scenario's (or the
-//                         window's up to 700; side by side, two of those, each
-//                         up to 496)
-//   --fps <n>             the most frames a second kept (the gif.fps setting)
-//   --scale <n>           device pixels per CSS pixel (the gif.scale setting)
-//   --mode <mode>         the Vite build mode (the gif.build.mode setting)
-//   --branch <name>       the pictures branch (the gif.branch setting)
-//   --repo <owner/name>   for the links (from the origin remote)
-//   --keep                keep the work directory (builds, frames) to look at
-// and whatever options the app's setup module adds (scenario.ts).
+//     <scenario>          the scenario module, from the app's root
+//     --dir <folder>      publish GIFs to the pictures branch under <folder>/
+//     --no-push           with --dir: commit only
+//     --base <ref>        what "before" builds from (origin/main), fetched if remote
+//     --after-only        only "after", for new UI
+//     --before-may-fail   keep "after" if "before" fails (automatic runs, pr-gif.yml)
+//     --side-by-side      one labelled GIF
+//     --width <px>        each GIF's width
+//     --fps <n>           most frames a second (gif.fps)
+//     --scale <n>         device pixels per CSS pixel (gif.scale)
+//     --mode <mode>       Vite build mode (gif.build.mode)
+//     --branch <name>     pictures branch (gif.branch)
+//     --repo <owner/name> for links (from origin)
+//     --keep              keep the work directory
 
 import { parseArgs } from 'node:util';
 import type { GifSettings } from './settings.ts';
@@ -148,11 +138,7 @@ export function parseOptions(
   };
 }
 
-/**
- * A GIF's width when neither --width nor the scenario sets one: the window's
- * own, so a phone's frames aren't blown up, but no more than 700; side by
- * side, two of those (each at most 496) and the 8px between them.
- */
+/** Default GIF width: the window's, up to 700; side by side, two (each up to 496) plus 8px. */
 export function defaultWidth(viewportWidth: number, sideBySide: boolean) {
   if (!sideBySide) return Math.min(700, viewportWidth);
   // ffmpeg.ts's sideBySideFilter splits its width into two even halves.

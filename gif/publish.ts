@@ -1,42 +1,9 @@
-// Publishing a PR's GIFs: one commit on the app's pictures branch
-// (`screenshots`, or the `gif.branch` setting), under a folder named for the
-// PR, and the Before/After table for the PR description, each picture linked
-// by that commit's SHA so a later push to the branch can't change what an
-// old PR shows. The same for every app, whether its GIFs came from a browser
-// (cli.ts) or from videos its CI recorded (videos.ts).
+// Publishes a PR's GIFs, from a browser (cli.ts) or CI videos (videos.ts).
+// Either commits them to the pictures branch, linked by SHA so later pushes
+// can't change old PRs. Or uploads them as PR attachments, between
+// `<!-- pr-gif:<scenario> -->` markers.
 //
-// Or the GIFs go up as the PR's attachments, and nothing is committed: the
-// pr-gif.yml workflow's attach job (workflow.ts) calls attachToPr, which
-// writes each scenario's table into the PR's description between
-// `<!-- pr-gif:<scenario> -->` markers (replacing an earlier one; an author's
-// empty pair under a change wins over a block of the tool's own elsewhere,
-// which is removed, unless a block attached by hand follows it: withBlock says),
-// each GIF
-// referenced by its local path (`![GIF: <scenario> after](./pr-gif/…)`), and
-// runs `gh pr edit --body-file … --attach ./pr-gif/…`. gh uploads each file
-// and rewrites the reference to it in place with the uploaded URL
-// (`https://github.com/user-attachments/assets/<id>`; tried in ci#33's
-// trial T1), so there is nothing to read back but a check that none is
-// left local (the markers are lib/blocks.ts's, the upload
-// lib/attach.ts's, both shared with pictures/). The description is read
-// just before each edit, so an edit made meanwhile by someone else is kept
-// unless it lands in those seconds.
-// The alt text's `GIF:` is what the review looks for as a picture of motion,
-// since the URL can't say what it holds. Markdown images can't take a width, so `cellWidth` doesn't apply
-// there. Needs gh ≥ 2.99 (lib/gh.ts), and a token that may attach: a
-// person's, such as the apps' BOT_PR_TOKEN; GitHub refuses the Actions
-// token ("attaching files requires write access to the repository").
-//
-// Each block starts with the commit its GIFs were recorded at ("Recorded at
-// `abc1234`.", "Recorded automatically at …" for pr-gif-attach.yml's), so an
-// old one shows it. Only an automatic block is ever dropped (withoutBlock),
-// once the PR no longer changes its scenario, or marked "Not updated for
-// `<sha>`: …" (staleNote) when a later recording of it failed; a block
-// attached by hand is never dropped or marked, though a later recording of
-// its scenario replaces it, as any recording does. With `headSha`,
-// attachToPr stops before its first edit once the PR's head has moved past
-// it (HeadMovedError), so a run for an older push never overwrites a newer
-// one's GIFs; once it has edited, it attaches the rest whatever the head.
+// Attaching needs gh ≥ 2.99 and a person's token.
 
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -49,12 +16,7 @@ import type { Command } from '../lib/gh.ts';
 /** Over this, a PR description may not show a GIF. */
 export const GIF_WARN_BYTES = 5 * 1024 * 1024;
 
-/**
- * The owner/name of a GitHub remote, for the raw links: https (with or
- * without a token or `.git`), `git@github.com:`, `ssh://`, an SSH host alias
- * such as `github.com-work`, or a local git proxy's URL that ends in them
- * (http://127.0.0.1:41799/git/owner/name, as a sandbox's remote is).
- */
+/** A GitHub remote's owner/name, for raw links: https, SSH, SSH aliases, or a sandbox's git proxy URL. */
 export function repoFromRemote(url: string) {
   const trimmed = url.trim();
   const github = /github\.com[^/:]*[/:](?:\d+\/)?([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(trimmed);
@@ -91,9 +53,7 @@ export type Published = {
 };
 
 /**
- * The PR description's table: a Before | After row per scenario (an
- * after-only one shows "(none)" before), and the side-by-side GIFs in a
- * table of their own, twice as wide, each linked by the commit's SHA.
+ * The description table: a Before | After row per scenario, plus side-by-side GIFs, linked by SHA.
  *
  * @param repo
  * @param sha
@@ -148,10 +108,8 @@ export function gitIn(root: string): Git {
 }
 
 /**
- * The commit adding `files` (each [path on the branch, local file]) on top
- * of the branch's tip as origin has it, built in a scratch index so the
- * checkout and its own index are never touched. A branch origin doesn't
- * have yet starts here, with a vercel.json that turns its deploys off.
+ * Commits `files` onto origin's branch tip in a scratch index, leaving the checkout alone. A new branch gets a
+ * vercel.json disabling deploys.
  *
  * @param git
  * @param files
@@ -186,11 +144,8 @@ export function commitOnTip(
 }
 
 /**
- * Adds `files` to the pictures branch in one commit and, if `push`, pushes
- * it, trying again on the new tip (up to three times) when someone else's
- * push moved the branch on meanwhile; returns the commit's SHA. Unpushed, the
- * commit is still in the repository, and the error (or log) says how to push
- * it.
+ * Commits `files` to the pictures branch, pushing (retrying up to three times if it moved). Returns the SHA;
+ * unpushed, says how to push.
  */
 export function publishFiles(
   git: Git,
@@ -239,19 +194,17 @@ export function publishFiles(
 const blocks = blocksFor('pr-gif', { named: 'a scenario named', where: 'a PR description' });
 
 /**
- * The markers around a scenario's block in the PR's description.
+ * A scenario's block markers.
  *
- * @param key the scenario's name: no space, `<`, `>` or `--`, any
- *   of which could end the HTML comment the marker is
+ * @param key the scenario's name: no space, `<`, `>` or `--`, which could end the comment
  */
 export function blockMarkers(key: string) {
   return blocks.markers(key);
 }
 
 /**
- * Every complete pair of a scenario's markers, in order: a start and the
- * first end after it, as `findBlock` takes them, so a start left without its
- * end is no pair, and a pair never reaches into a later one.
+ * Every complete marker pair, in order, as `findBlock` takes them: unclosed starts don't count, and pairs never
+ * overlap.
  */
 function pairsOf(body: string, key: string): { from: number; to: number; inner: string }[] {
   const { start, end } = blockMarkers(key);
@@ -272,18 +225,8 @@ function pairsOf(body: string, key: string): { from: number; to: number; inner: 
 const EMPTY = /^[ \t\r\n]*$/;
 
 /**
- * The description with the scenario's block in it: in place of an earlier
- * one, or after the rest.
- *
- * An author's empty pair under a change wins over a block of the tool's own
- * elsewhere (the last one is where `findBlock`, and so every other caller,
- * looks, so a pair added after the block was written would stay empty): the
- * block goes into the last empty pair, and every automatic block of the
- * scenario is removed, whether it stands before or after that pair. Only when
- * every pair after the empty one is automatic; a block attached by hand is
- * never dropped, and then the block replaces the last pair, as always. The
- * pair is last once the others are gone, so `findBlock` returns what was
- * written.
+ * Replaces or appends the scenario's block. An author's empty pair wins over automatic blocks elsewhere, which are
+ * removed, so `findBlock` finds it. Never drops hand-attached ones.
  *
  * @param body
  * @param key
@@ -313,19 +256,12 @@ export function withBlock(body: string, key: string, block: string) {
   return blocks.write(body, key, block);
 }
 
-/**
- * Where the scenario's block is in the description, markers included, or
- * null: the last start that an end follows, so a marker left without its
- * pair (an edit gone wrong) stays as it is, with what follows it.
- */
+/** The block's span, or null: the last start an end follows, leaving unpaired markers alone. */
 export function findBlock(body: string, key: string): { from: number; to: number } | null {
   return blocks.find(body, key);
 }
 
-/**
- * The description without the scenario's block, nor the blank line that
- * kept it apart from what came before; unchanged when it has none.
- */
+/** The description without the scenario's block and its separating blank line. */
 export function withoutBlock(body: string, key: string) {
   return blocks.remove(body, key);
 }
@@ -340,11 +276,7 @@ export function blockKeys(body: string) {
 /** A "Not updated" note at the start of a block's first line. */
 const STALE = /^\*\*Not updated for [^\n]*?\.\*\* /;
 
-/**
- * Whether the scenario's block was attached automatically
- * (pr-gif-attach.yml), so it may be dropped or marked: one attached by
- * hand never is.
- */
+/** Whether the block was attached automatically (pr-gif-attach.yml): only those may be dropped or marked. */
 export function isAutomatic(body: string, key: string) {
   const found = findBlock(body, key);
   if (!found) return false;
@@ -364,10 +296,12 @@ function automaticInner(text: string) {
   return /^Recorded automatically at `[0-9a-f]{7,40}`\./.test(line);
 }
 
+// Each block says which commit it was recorded at. Only automatic blocks are dropped or marked "Not updated",
+// never ones attached by hand, though a recording replaces them. The `GIF:` alt text is what review looks
+// for.
+
 /**
- * The description with the scenario's block marked "Not updated" by `note`,
- * in place of any earlier note, or with its note taken off when `note` is
- * null; unchanged when it has no such block.
+ * Marks the scenario's block "Not updated" with `note`, or removes the note when null.
  *
  * @param body
  * @param key
@@ -420,8 +354,7 @@ export function shownFiles(scenarios: readonly Published[]): string[] {
 }
 
 /**
- * One scenario's table for the description, each GIF referenced by its
- * local path (from the directory gh runs in) for gh to upload and replace.
+ * One scenario's description table, with local GIF paths for gh to upload and replace.
  *
  * @param scenario its GIFs' local paths
  * @param options base: what "before" was built from
@@ -449,22 +382,15 @@ export type Gh = Git;
 /** The PR's head moved past the commit the GIFs were recorded for. */
 export class HeadMovedError extends Error {}
 
+// The attach (tried in ci#33's trial T1) has gh upload and rewrite local references (lib/blocks.ts,
+// lib/attach.ts). The description is read just before each edit. Markdown images take no width, so
+// `cellWidth` doesn't apply.
+
 /**
- * Uploads the scenarios' GIFs to the PR as attachments and puts each
- * scenario's table in its description, at most ATTACH_LIMIT files a
- * command. Returns the description as gh left it.
+ * Attaches GIFs and writes tables, at most ATTACH_LIMIT files a command; returns gh's description. With `headSha`,
+ * stops before editing if the head moved (HeadMovedError).
  *
- * `change` makes the new description from the one read just before the
- * first edit: by default each scenario's table put in (withBlock). When
- * there is nothing to attach, the description is edited once if it
- * changed, and not at all if not. With `headSha`, the read before the
- * first edit also reads the PR's head, and a head other than it stops the
- * run (HeadMovedError) before anything is edited.
- *
- * @param options
- *   pr: its number; scenarios: each GIF as a path relative to `cwd`. gh must
- *   be one that can attach (lib/gh.ts's checkGh, which the attach action
- *   runs first).
+ * @param options pr; scenarios' GIFs relative to `cwd`; gh must attach (checkGh)
  */
 export function attachToPr({
   repo,
@@ -507,8 +433,8 @@ export function attachToPr({
     return body;
   };
   const was = read();
-  // Once the first edit is in, the rest must follow, or its local
-  // references would stay: no head check after it.
+  // After the first edit the rest must follow, or local references stay: no
+  // more head checks.
   return attachToDescription({
     repo,
     pr,

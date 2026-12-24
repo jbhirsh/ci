@@ -299,9 +299,7 @@ describe('main', () => {
   });
 
   /**
-   * A gh first on PATH, written in Node: `--version` prints `version`, `pr
-   * view` the description kept in a file beside it, and `pr edit` takes the
-   * body file, each `--attach`ed file's reference becoming a link, as gh does.
+   * A Node gh on PATH: `--version`, `pr view` from a file, and `pr edit` turning `--attach` references into links.
    */
   function fakeGh(version: string) {
     const bin = folder({});

@@ -1,5 +1,5 @@
-// The edges of publish.ts that publish.test.ts leaves open: the options each git
-// call is given, the retry limit, and how torn or odd markers read.
+// publish.ts edges publish.test.ts leaves: git options, retry limit, odd
+// markers.
 
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';

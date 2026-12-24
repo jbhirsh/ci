@@ -1,6 +1,5 @@
-// collectGifs lists the folders sorted even when the file system hands them over
-// in another order, which this one may not: readdirSync is made to answer in
-// reverse, and nothing else of the module's use of it changes.
+// collectGifs sorts folders even if the file system doesn't: readdirSync
+// answers in reverse.
 
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

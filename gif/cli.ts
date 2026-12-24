@@ -1,64 +1,13 @@
-// A PR's before/after GIFs in one command, run from an app's checkout (or
-// with APP_ROOT set) by the app's `npm run gif` (scripts/gif.mjs in
-// BoardGames and fog-and-frontier, scripts/pr-gifs.ts in sift), which clones
-// this repo beside the app as ../ci and runs
+// A PR's before/after GIFs in one command, via the app's `npm run gif`, which
+// clones this repo to ../ci:
 //
-//   node ../ci/gif/cli.ts <scenario> [options]      (options.ts lists them)
+//     node ../ci/gif/cli.ts <scenario> [options]      (options.ts lists them)
 //
-// The apps name this path, so moving it breaks their command until each
-// changes. Until ci#180 they ran gif/cli.mjs, so each app's bootstrap runs
-// cli.mjs when its ../ci clone still has it, else this file (sift#255,
-// BoardGames#365, fog-and-frontier#381); that fallback can be dropped from
-// the apps once no clone they use predates cli.ts.
+// Apps name this path, so moving it breaks them. Old bootstraps prefer cli.mjs
+// when it exists (ci#180). Needs Node 22.18+.
 //
-// Run as a script, it calls main and turns a failure into its message (and
-// its cause's) and exit code 1 (runEntry); imported, it only exports main.
-// Node strips its types as it loads it, so a Node below 22.18 fails here.
-//
-// For a web app (the `gif.source` setting, settings.ts), it builds the app
-// twice, from --base (origin/main, in a temporary worktree sharing the
-// checkout's node_modules) and from the working tree, uncommitted changes
-// included (build.ts). Each build is served with `vite preview`, and the
-// scenario (scenario.ts) is played against it in WebKit, Safari's engine,
-// from the app's own Playwright (installed with `npx playwright install
-// --with-deps webkit`, which on Linux adds the system libraries it needs,
-// in a Claude cloud session too, where only Chromium comes installed),
-// with the pointer and key presses drawn in (overlay.ts),
-// each frame shown for as long as it was on screen (record.ts, ffmpeg.ts).
-// A repo that builds its page itself (the `gif.page` setting, as jbhirsh/ci
-// does its job-summary report) has that module build each side in place of
-// Vite, into this run's own work folder, and the recording's context routes
-// http://gif.test to the folder (route.ts) in place of `vite preview`: no
-// server, so nothing listens and nothing waits for one. The rest is the
-// same.
-// The GIFs land in pr-gif/<name>/ in the checkout: <name>-before.gif and
-// <name>-after.gif, or <name>-side-by-side.gif. With --dir <PR>, they're
-// committed to the pictures branch under <PR>/ and pushed (publish.ts), and
-// the Before/After table for the PR description is printed, linked by that
-// commit's SHA.
-//
-// What every recording of the app needs around its scenario (stubbing its
-// API, reading production's data, refusing a recording with photos missing)
-// is the app's setup module (the `gif.setup` setting; scenario.ts says what
-// it exports): pictures show the app as production shows it, and how that's
-// done is each app's. The order, for each side:
-//   a context with the window, scale and colour scheme, service workers
-//   blocked (one answers requests before page.route sees them), and the
-//   overlay; setup.beforeSetup; scenario.setup; setup.afterSetup; the page
-//   opens; scenario.ready; the pictures in view load; setup.check; recording
-//   starts; scenario.play; recording stops; setup.check again.
-//
-// With --before-may-fail, a "before" that can't be built or played (a new
-// scenario for a screen main doesn't have) leaves "after" alone rather than
-// failing the run: the automatic recording's way (pr-gif.yml), which can't
-// tell such a scenario beforehand.
-//
-// Look through the GIFs before publishing: a few frames, the start,
-// mid-action and the end. Ctrl-C stops the servers, removes the worktrees and
-// the work directory before exiting.
-//
-// For an app whose CI records its scenarios as videos (source "ci-videos"),
-// it hands over to videos.ts, which reads its own command line.
+// Ctrl-C cleans up servers, worktrees and work files. `ci-videos` apps hand
+// over to videos.ts.
 
 import { mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -90,20 +39,30 @@ export type Helpers = {
   drag: typeof drag;
   scroll: typeof scroll;
   swipe: typeof swipe;
+  /** which build, for a scenario that differs on main */
   side: Side;
   origin: string;
 };
 
 /** A scenario module's default export (scenario.ts). */
 export type Scenario = {
+  /** names the GIFs, `<name>-before.gif` and so on; the file's name by default */
   name?: string;
+  /** where the page opens, from the site's root (`/`) */
   path?: string;
+  /** the browser window; the `gif.viewport` setting by default */
   viewport?: { width: number; height: number };
+  /** `light` by default */
   colorScheme?: 'light' | 'dark';
+  /** what's recorded, in CSS pixels, or worked out from the loaded page; the window by default */
   clip?: Clip | ((page: Page) => Promise<Clip>);
+  /** each GIF's width in pixels; the window's, up to 700 */
   width?: number;
+  /** before the page opens: stubs, sign-in flags */
   setup?: (page: Page, gif: Helpers) => Promise<void>;
+  /** once open, before recording: wait to settle, place the pointer */
   ready?: (page: Page, gif: Helpers) => Promise<void>;
+  /** what's recorded: moves.ts's gestures with pauses, and page.keyboard */
   play: (page: Page, gif: Helpers) => Promise<void>;
 };
 
@@ -117,9 +76,13 @@ export type SetupContext = {
 
 /** A setup module's default export (scenario.ts). */
 export type Setup = {
+  /** more command-line options, as `util.parseArgs` takes them, handed back in `ctx.options` */
   options?: OptionSpecs;
+  /** the scenario's own routes win over these, as Playwright tries the newest first */
   beforeSetup?: (page: Page, ctx: SetupContext) => Promise<void>;
+  /** routes that win over the scenario's */
   afterSetup?: (page: Page, ctx: SetupContext) => Promise<void>;
+  /** once ready and again after recording: throw to refuse, say for a missing photo */
   check?: (page: Page, ctx: SetupContext) => Promise<void>;
 };
 
@@ -133,6 +96,10 @@ async function loadChecked(file: string, root: string, problemsOf: (value: unkno
   if (problems.length > 0) throw new Error(`pr-gif: ${file}: ${problems.join('; ')}`);
   return module.default;
 }
+
+// Each side: context, setup hooks around scenario.setup, open, ready, pictures,
+// setup.check, record, play, stop, setup.check. Service workers are blocked,
+// as they beat page.route.
 
 /**
  * Plays the scenario against the build at `origin`, leaving its frames in
@@ -198,14 +165,17 @@ export async function recordSide({
   }
 }
 
+// Builds "before" (--base) and "after", plays in the app's Playwright WebKit, and writes
+// pr-gif/<name>/. `gif.page` repos route http://gif.test, so nothing listens. Look through the GIFs
+// before publishing.
 export async function main(argv: readonly string[]) {
   const root = appRoot();
   const settings = loadSettings(root);
   if (settings.source === 'ci-videos') return videosMain(argv, { root, settings });
   const setup = (settings.setup ? await loadChecked(settings.setup, root, setupProblems) : {}) as Setup;
   const options = parseOptions(argv, { settings, appOptions: setup.options });
-  // A helper module beside the scenarios (no default export) that a PR changed
-  // has nothing to record: pass it over, as selftest.ts does.
+  // A scenarios-folder helper (no default export) has nothing to record: skip
+  // it, as selftest.ts does.
   if (!('default' in (await loadModule(options.scenario, root)))) {
     console.log(`pr-gif: ${options.scenario} is a helper (no default export): nothing to record`);
     process.exitCode = HELPER_EXIT;
@@ -225,9 +195,8 @@ export async function main(argv: readonly string[]) {
   const trees: string[] = [];
   let browser: Browser | undefined;
   let stopping = false;
-  // Each step on its own, so one that fails can't keep the rest from running
-  // or hide the error that stopped the run. Started once: a second call (the
-  // finally below, after an interruption) waits for the first to finish.
+  // Each step alone, so one failure can't stop the rest or hide the original
+  // error. A second call awaits the first.
   let cleaning: Promise<void> | undefined;
   const cleanUp = () =>
     (cleaning ??= (async () => {
@@ -375,10 +344,7 @@ export async function main(argv: readonly string[]) {
   }
 }
 
-/**
- * The command line's own part: runs `run` (main) on the arguments and turns
- * a failure into its message, its cause's, and exit code 1.
- */
+/** Runs `run` (main) and turns a failure into its message, its cause's, and exit code 1. */
 export async function runEntry(argv: readonly string[], run: (argv: readonly string[]) => Promise<unknown> = main) {
   try {
     await run(argv);
@@ -389,9 +355,8 @@ export async function runEntry(argv: readonly string[], run: (argv: readonly str
   }
 }
 
-// Run as a script: import.meta.main, or the path Node was given (a Node that
-// strips types but has no import.meta.main yet, 23.6 to 24.1, and a test
-// that runs the file in its own process, where import.meta.main is false).
+// Run as a script: import.meta.main, or Node's argv path (Node 23.6 to 24.1, or
+// in-process tests).
 if (import.meta.main || isMain(import.meta.url)) {
   await runEntry(process.argv.slice(2));
 }

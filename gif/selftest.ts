@@ -1,28 +1,10 @@
-// Checks, without recording anything, that the GIF tool can run for an app:
+// Checks, without recording, browser or ffmpeg, that the GIF tool can run for
+// an app (read-only):
 //
-//   node gif/selftest.ts <app checkout>
+//     node gif/selftest.ts <app checkout>
 //
-// Read-only, and with no browser or ffmpeg (this repo's CI runs it against
-// each app's main with only `npm ci --ignore-scripts` done there):
-//   - its `gif` settings parse (an app without the key is checked against
-//     the defaults, and nothing more is asked of it);
-//   - for an app whose CI records videos (sift), only that its scenarios
-//     folder, if it names one, is there and holds a Maestro flow;
-//   - a page builder (`gif.page`), if it names one, is there: not run, since
-//     running it is a build;
-//   - a web app's setup module, if it names one, loads through the app's
-//     own Vite and exports the shape cli.ts calls (scenario.ts);
-//   - each module in its scenarios folder, if it names one, loads and
-//     exports a scenario of the shape cli.ts plays (a module there with no
-//     default export is a helper the scenarios share, and is passed over);
-//   - and the app's Playwright, which cli.ts records with, resolves, with
-//     a WebKit to launch (not started: no browser is installed here), and
-//     is a release with page.screencast, which record.ts takes frames from
-//     (SCREENCAST_SINCE).
-// A web app's recordings also need WebKit itself, which this can't check:
-// `npx playwright install --with-deps webkit` installs it (in a Claude
-// cloud session too, where only Chromium comes installed).
-// Prints what it checked; exits non-zero, naming each problem, on any.
+// Exits non-zero naming each problem. WebKit itself can't be checked:
+// `npx playwright install --with-deps webkit` installs it.
 
 import { existsSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -49,6 +31,9 @@ function playwrightVersion(root: string): number[] {
   return version.split('.').map(Number);
 }
 
+// It checks settings, the page builder (not run), setup and scenario shapes, and Playwright with
+// page.screencast. For `ci-videos`, only a Maestro flow in the folder.
+
 /**
  * The problems found in the app at `root`, saying what it checked to `log`.
  */
@@ -68,8 +53,8 @@ export async function selftest(root: string, log: (line: string) => void = conso
   }
   log(`gif: settings parse (source ${settings.source})`);
   if (settings.source === 'ci-videos') {
-    // Its flows run on the app's CI, not here: only that the folder the
-    // automatic GIFs watch (pr-gif-attach.yml) is there and holds one.
+    // Its flows run on the app's CI: only check the watched folder
+    // (pr-gif-attach.yml) holds one.
     if (settings.scenarios) {
       if (!existsSync(path.join(root, settings.scenarios))) {
         problems.push(`gif.scenarios: no folder ${settings.scenarios}`);

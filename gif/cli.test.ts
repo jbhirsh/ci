@@ -441,9 +441,8 @@ describe('main, for a web app', () => {
 });
 
 describe('main, interrupted', () => {
-  // Ctrl-C or a runner's SIGTERM while a side plays: the handler main gave
-  // process.once, called as Node would, then the page closed under the
-  // scenario, as it is once the browser goes.
+  // Ctrl-C or SIGTERM mid-play: call main's process.once handler, then close
+  // the page under the scenario, as when the browser goes.
   const STOPPED = `
 export default {
   async play(_page, gif) { globalThis.gifInterrupt(gif.side); throw new Error('page closed'); },
