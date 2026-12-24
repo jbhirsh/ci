@@ -7,6 +7,7 @@ import type ts from 'typescript';
 import { commentOnly } from './code.ts';
 import { requireFromApp } from '../lib/app.ts';
 import { createRequire } from 'node:module';
+import path from 'node:path';
 
 /**
  * The TypeScript of the app at `root`, else this repo's, else null (scripts then count as changed). Jobs that must
@@ -14,7 +15,7 @@ import { createRequire } from 'node:module';
  */
 export function typescriptFor(root?: string): typeof ts | null {
   for (const load of [
-    ...(root === undefined ? [] : [() => requireFromApp('typescript', root)]),
+    () => root && requireFromApp('typescript', path.resolve(root)),
     () => createRequire(import.meta.url)('typescript') as unknown,
   ]) {
     try {
@@ -51,10 +52,19 @@ export function onlyComments(
   }
 }
 
+/** The files whose mode changed, as a script losing its executable bit. */
+function modeChanges(git: (args: string[]) => string, from: string, to: string): Set<string> {
+  // `:100755 100644 <blob> <blob> M`, then the path.
+  const raw = git(['diff', '--raw', '--no-renames', '-z', from, to]);
+  const entries = [...raw.matchAll(/:(\d+) (\d+) [^\0]*\0([^\0]*)/g)];
+  return new Set(entries.filter(([, before, after]) => before !== after).map(([, , , file]) => file));
+}
+
 /** The changed files that change more than comments. */
 export function codeChanges(root: string, from: string, to: string, api = typescriptFor(root)): string[] {
   const git = gitIn(root);
   // git can't show an added or removed file on both sides, so it counts as changed.
   const files = git(['diff', '--name-only', '--no-renames', '-z', from, to]).split('\0').filter(Boolean);
-  return files.filter((file) => !onlyComments(git, api, from, to, file));
+  const modes = modeChanges(git, from, to);
+  return files.filter((file) => modes.has(file) || !onlyComments(git, api, from, to, file));
 }
