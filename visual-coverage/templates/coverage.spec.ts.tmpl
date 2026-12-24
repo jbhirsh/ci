@@ -19,8 +19,15 @@ import { adapter } from './adapter.ts';
 import { describeBroken, generate, keepingMotion, sliceOf } from './generate.ts';
 import { suffixOf } from './record.ts';
 
+// Unset, this one run shoots everything; a workflow that shares a project's shots between
+// machines gives each its part ("1/2").
+const slice = sliceOf(process.env.VISUAL_CRAWL_SLICE);
+// Each part's test has a name of its own: a job summary takes one name failing in one report and
+// passing in another for a flake that passed on a re-run.
+const part = slice ? `, part ${slice.index} of ${slice.of}` : '';
+
 adapter.test(
-  'generated shots of everything the app offers',
+  `generated shots of everything the app offers${part}`,
   { annotation: { type: 'generated' } },
   async ({ page, baseURL }, info) => {
     // A limit that only ends a hang, never the success path: a large app's crawl and shots take 17 to 25
@@ -39,9 +46,7 @@ adapter.test(
         { everyTheme: true, find: async (p) => describeViolations(await axeViolations(p)) },
         { find: async (p) => describeKeys(await keyboardProblems(p)) },
       ],
-      // Unset, this one run shoots everything; a workflow that shares a project's shots between
-      // machines gives each its part ("1/2").
-      sliceOf(process.env.VISUAL_CRAWL_SLICE),
+      slice,
     );
     if (Object.keys(broken).length > 0) throw new Error(describeBroken(broken));
   },
