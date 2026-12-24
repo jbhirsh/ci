@@ -319,6 +319,8 @@ export async function crawl(page: Page, origin: string, seams: Seams = {}): Prom
   const visit = async (route: string) => {
     const path = [...seen].find((p) => patternOf(p, patterns) === route) ?? route;
     routes.push({ route, path });
+    // No total yet: probing the routes can add more (ci#435).
+    console.log(`finding routes: ${routes.length} so far`);
     add({ key: keyOf(route), route, path, open: [], steps: [] });
     await probe(page, origin, { ...startOf(route, path), saved: false }, seams, sink);
   };
