@@ -1,21 +1,6 @@
-// Which listed request a browser request is, and what may go with it. Pure:
-// the driver (web/drive.ts) hands over each request's URL, method and body
-// as the browser has them, which is outside input, so nothing here throws.
-//
-// A request matches a listed one when it goes to the deployment's own
-// origin, its path is the listed path exactly (no query string), its
-// method is the listed one (any method when none is listed), and, when one
-// is listed, its GraphQL operation name is the listed one. The operation
-// name is read as a GraphQL server reads it: the `operationName` parameter
-// (in the query string for a GET, the JSON body for a POST), or else the
-// name of the one operation in the document (`query`).
-//
-// The app's headers go only to the deployment's origin: the same scheme,
-// host and port, compared as the URL standard writes them, so
-// `https://app.example:443` is the deployment's and
-// `https://app.example.evil` or `http://app.example` is not. No browser
-// request carries the bypass secret at all (web/drive.ts sets Vercel's
-// bypass cookie instead).
+// Which listed request a browser request is, and what may go with it. Pure. Inputs are untrusted;
+// nothing throws. Matches need origin, exact path (no query), method and GraphQL operation name,
+// server-read. App headers go only to that origin.
 
 /** A request as the settings list it. */
 export interface Listed {
@@ -45,6 +30,9 @@ function parse(url: string): URL | null {
  * `target` is the deployment's URL.
  */
 export function sameOrigin(url: string, target: string): boolean {
+  // Origins compare as the URL standard writes them: `https://app.example:443` matches,
+  // `https://app.example.evil` and `http://` don't. No browser request carries the bypass secret
+  // (web/drive.ts sets a cookie).
   const a = parse(url);
   const b = parse(target);
   return a !== null && b !== null && a.origin !== 'null' && a.origin === b.origin;
@@ -103,10 +91,8 @@ export function addedHeaders(url: string, target: string, headers: Record<string
 }
 
 /**
- * Whether a host matches a glob of `hosts`: `*` stands for one or more
- * characters within one label (`*.vercel.app` matches `a.vercel.app`, not
- * `a.b.vercel.app` or `vercel.app`). Case is ignored, as DNS ignores it.
- * `host` is a hostname, with no port.
+ * Whether a host matches a `hosts` glob: `*` is one or more characters within a label. Case is
+ * ignored. `host` has no port.
  */
 export function hostMatches(host: string, glob: string): boolean {
   const pattern = glob

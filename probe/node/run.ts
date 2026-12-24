@@ -1,45 +1,10 @@
-// The node driver (ci#191): times an app's built server code as a cold
-// start, in fresh Node processes, and names the imports that cost it. Run
-// by probe/node/action.yml from the app's checkout, after the app built
-// its entry, or locally:
+// Node driver (ci#191): times built server cold starts in fresh processes, naming slow imports.
+// probe/node/action.yml runs it from the app's checkout, after the app built its entry:
 //
 //   APP_ROOT=../BoardGames node probe/node/run.ts
 //
-// It reads the app's `probe-node` settings (../settings.ts) and:
-//   1. starts the entry in a fresh process (server.ts) RUNS + 1 times, one
-//      after another; each serves the one request and exits by itself.
-//      The first run is discarded (it meets a cold disk cache). Each run
-//      waits only on events: the server's listening line before sending,
-//      then the answer and the process's exit; the `timeout` setting is
-//      only a run's hang limit, after which the process is killed;
-//   2. turns each answer's `Server-Timing` into rows (../results.ts
-//      timingRows, as probe/web does), and writes each entry's median
-//      over the RUNS as its cold row: a fresh process is a cold start every
-//      time, so there are no warm rows;
-//   3. profiles PROFILED more fresh processes that only load the entry
-//      (load.ts, `node --cpu-prof`), and writes the slowest TOP imports
-//      (imports.ts) to the results' notes, which the report's card lists.
-//      Tracked numbers come from the timed runs only: the profiler adds
-//      to loading (about 17% on BoardGames).
-// It always writes the results file (PROBE_RESULTS, else the temp
-// folder's probe/results.json; driver "node", target the entry, environment
-// "local") and the cold table (../table.ts) to the job summary, with
-// whatever it has.
-//
-// The child's environment is PATH and HOME, plus only the names the
-// app's `env` lists, from this process's environment: nothing else from
-// the job, so no secret or real database reaches it by accident. The
-// settings refuse NODE_COMPILE_CACHE (a compile cache shared between runs
-// would make them warm) and NODE_OPTIONS (it can preload code or change
-// the profiler's and the heap's flags). It runs with the app's checkout as its working
-// directory.
-//
-// It exits 1 only when measuring broke: the entry isn't there, a process
-// exited before listening or with an error, an answer isn't 2xx (an error
-// can still carry a full header), carries no `Server-Timing` entry with a
-// `dur` or no cold flag, a run hung past its limit, or a profiled run
-// left no profile. It stops at the first: the runs after it would break
-// the same way. A slow number never fails it.
+// It reads `probe-node` settings (../settings.ts). It exits 1 only when measuring broke, never for a
+// slow number.
 
 import { spawn } from 'node:child_process';
 import { closeSync, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync } from 'node:fs';
@@ -76,10 +41,11 @@ const SERVER = path.join(HERE, 'server.ts');
 const LOAD = path.join(HERE, 'load.ts');
 
 /**
- * The child's environment: PATH and HOME, and the names `names` lists
- * that `env` sets; `missing` are the listed names it doesn't.
+ * The child's environment: PATH, HOME and the `names` `env` sets; `missing` are those it doesn't.
  */
 export function childEnv(env: Env, names: string[]): { env: Env; missing: string[] } {
+  // Nothing else from the job, so no secret or real database reaches it. Settings refuse
+  // NODE_COMPILE_CACHE and NODE_OPTIONS.
   const out: Env = {};
   const missing: string[] = [];
   for (const name of ['PATH', 'HOME', ...names]) {
@@ -94,8 +60,7 @@ export function childEnv(env: Env, names: string[]): { env: Env; missing: string
 const NUMBERS = ['calls', 'slowestMs', 'atMs', 'spanMs'] as const;
 
 /**
- * One row per request and phase, in the order first seen: the median of
- * every run's ms, and of each optional number over the runs that carry it.
+ * A row per request and phase, in first-seen order: medians of ms and of each optional number.
  */
 export function medianRows(runs: Measurement[][]): Measurement[] {
   const groups = new Map<string, Measurement[]>();
@@ -156,10 +121,8 @@ interface Child {
 }
 
 /**
- * Starts a child of this driver. Its end is its process's exit, never its
- * pipes' close, which a grandchild holding them can put off past the hang
- * limit: stdout, read only for the listening line, is destroyed on exit,
- * and stderr goes to a file, read then.
+ * Starts a child ending at exit, not pipe close (grandchildren delay it). Listening-line stdout is
+ * destroyed; stderr is filed.
  */
 function start(args: string[], cwd: string, env: Env, limitMs: number): Child {
   const dir = mkdtempSync(path.join(tmpdir(), 'probe-node-run-'));
@@ -337,6 +300,9 @@ async function profiledRun(
  * summary's table, and returns the exit code.
  */
 export async function run({ env = process.env, root = appRoot() }: { env?: Env; root?: string } = {}): Promise<number> {
+  // Always writes the results file (PROBE_RESULTS, else temp probe/results.json; driver "node",
+  // environment "local") and the job summary. Stops at the first failure, as later runs would break
+  // alike. A non-2xx can still carry a full header, so it fails too.
   const file = env.PROBE_RESULTS || path.join(tmpdir(), 'probe', 'results.json');
   const results: Results = {
     version: 1,
@@ -361,6 +327,9 @@ export async function run({ env = process.env, root = appRoot() }: { env?: Env; 
     }
     const context = { root, env: child.env };
     const runs: Measurement[][] = [];
+    // RUNS + 1 timed runs, the first discarded (cold disk cache). Profiled runs only give import
+    // notes: the profiler adds about 17% to loading (on BoardGames). The `timeout` setting is only
+    // a hang limit.
     for (let i = 0; i <= RUNS && problems.length === 0; i++) {
       const outcome = await timedRun(entry, settings, context);
       if ('problem' in outcome) problems.push(outcome.problem);

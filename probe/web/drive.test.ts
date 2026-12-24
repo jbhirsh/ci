@@ -269,8 +269,8 @@ describe('drive', () => {
     });
     const outcome = await run(fake);
     expect(outcome.notes[0]).toBe('cold carried by: GET /api/health');
-    // The games query on load 1 carries no flag: it's left out, being
-    // neither a cold start's nor a warm repeat's.
+    // Load 1's games query has no flag: left out, being neither
+    // cold nor a warm repeat.
     expect(outcome.measurements.filter((m) => m.start === 'cold')).toEqual([]);
     expect(outcome.measurements.filter((m) => m.phase === 'total')).toHaveLength(2);
     expect(outcome.notes).toContain('1 response on the first load left out: not cold, not a repeat');
@@ -387,9 +387,8 @@ describe('drive, with coldFirst', () => {
   const without = parseSettings({ ...coldFirst, coldFirst: undefined });
 
   /**
-   * A deployment whose first API request is cold, and whose page sends the
-   * session query, an unlisted API call and an image before the games query,
-   * all at once; `answered` lists each API request as it reaches the app.
+   * First API request is cold; session, unlisted and image requests join games. `answered` orders
+   * API requests.
    */
   function sessionFirst({
     sent = [SESSION, { url: HEALTH }, { url: `${TARGET}logo.png`, type: 'image' }, { url: GAMES }],

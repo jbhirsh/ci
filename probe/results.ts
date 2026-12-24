@@ -1,40 +1,6 @@
-// The probe's results file, the one format every driver writes (web/ and
-// node/) and the job's later steps read (job-summary's `measurements`
-// input). One JSON object:
-//
-//   version       1
-//   driver        the driver's name ("web", "node"); a label, read by
-//                 nothing
-//   target        what was probed (the deployment's URL, the built entry's
-//                 path); a label
-//   environment   "production" or "preview" (web/), or "local" (node/: a
-//                 fresh process on the runner)
-//   measurements  named measurements, in the order they were taken:
-//                   name             the request ("games")
-//                   phase            the `Server-Timing` entry's name
-//                                    ("total", "db-open", "field.games"), or
-//                                    "browser", the browser's own time
-//                   start            "cold" or "warm"
-//                   ms               its time
-//                   label            the entry's `desc` ("Query.games")
-//                   calls            how many times a field ran
-//                   slowestMs        a field's slowest call
-//                   atMs             when the entry started, in ms from the
-//                                    handler's start (its `start`)
-//                   spanMs           a repeated field's wall-clock span, its
-//                                    first call's start to its last call's
-//                                    end (its `span`), where ms adds the
-//                                    calls up
-//                   requestStartMs,  a browser row's request and response
-//                   responseStartMs  starts, in ms from the request's start
-//                 Every number is finite and at least 0.
-//   notes         lines about the run for whoever reads it ("cold carried
-//                 by: games", requests not sent)
-//
-// parseResults reads any JSON, never throws, and keeps only valid rows, so
-// a reader trusts what it returns. timingRows turns one response's
-// `Server-Timing` into rows, the one way every driver does it, so the
-// drivers can't drift.
+// The probe's results file, the one format every driver writes (web/, node/) and job-summary reads:
+// `Results` and `Measurement` below. parseResults reads any JSON, never throws and keeps only valid
+// rows. timingRows turns a response's `Server-Timing` into rows, so drivers can't drift.
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -42,6 +8,9 @@ import type { TimingEntry } from './server-timing.ts';
 
 export type Start = 'cold' | 'warm';
 
+// `label` is the entry's `desc`. `atMs` counts from the handler's start, `requestStartMs` and
+// `responseStartMs` from the request's. `spanMs` is a repeated field's wall clock, where `ms` sums
+// its calls. Numbers are finite, at least 0.
 export interface Measurement {
   name: string;
   phase: string;

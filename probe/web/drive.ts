@@ -1,83 +1,8 @@
-// The web driver: loads each of the app's listed pages on a deployment, in
-// a browser it's handed (WebKit, from run.ts; a fake in the tests), and
-// turns each listed request's response into measurements (../results.ts).
+// Web driver: loads listed pages in a given browser (WebKit or fake) and measures listed responses
+// (../results.ts). Load 1 is the first visit; later loads are warm repeats.
 //
-// Each page is loaded 1 + `repeats` times, each in a fresh browser context:
-// no cache carried over, and service workers blocked, since one answers
-// requests before the route below sees them. Load 1 is the first visit;
-// loads 2 on are the warm repeats.
-//
-// No browser request ever carries the bypass secret. With one given, each
-// load starts with a single request from the context's own API client
-// (context.request, which shares the context's cookie jar) to the
-// deployment's root, carrying `x-vercel-protection-bypass` and
-// `x-vercel-set-bypass-cookie: true`, following no redirect: Vercel answers
-// it with its bypass cookie, on a redirect back to the deployment, a
-// host-only cookie the browser then sends on its own requests to the
-// deployment and, being a browser, never to another origin, redirects
-// included. (A header added through route.continue would follow every
-// redirect the request starts, to any origin.) A redirect elsewhere (its
-// sign-in) or without `Set-Cookie`, a 401 or a 403 means the secret was
-// refused, and the load isn't made. That request isn't the page's, so the response listener
-// below never sees it: an app whose root its function serves, rather than
-// a static file, would have a cold flag there go unseen (BoardGames' root
-// is static).
-//
-// One `context.route('**/*')` handler sees every request:
-//   - a non-GET, non-HEAD request, to any origin, goes out only when it's a
-//     request to the deployment listed in `reads`, or in `previewSafe` on a
-//     preview. Any other one is aborted before it leaves the browser and
-//     noted; that fails the probe only when it's a request the app listed
-//     to time;
-//   - to the deployment's own origin (scheme, host and port), it adds the
-//     app's non-secret `headers` (../match.ts). Playwright carries headers
-//     added this way along every redirect the request starts, so a request
-//     the deployment redirects elsewhere takes them there: which is why
-//     the secret never goes this way;
-//   - to any other origin (Sentry's ingest, fonts) it passes a request on
-//     untouched;
-//   - with `coldFirst`, on the first page's first load only, it holds
-//     every other request to the deployment's origin that a page's script
-//     sends (`fetch`, `xhr` or `eventsource`, by request.resourceType(),
-//     whatever its path), after the write checks above, until the named
-//     request's own wait (below) ends, whichever way: its response, its
-//     abort as a write, its failure in the network (the page's
-//     `requestfailed`: no response comes, and the failure is the problem),
-//     or its hang limit. No timer of its own. So the
-//     named request is the first API call to reach the deployment, and a
-//     fresh instance serves it first. A held request is left out of that
-//     load, and counted: in WebKit its timing (responseEnd) includes the
-//     hold, and a cold flag it carried would have the named request's
-//     cold start inside it; a redirected one is known by the request it
-//     was redirected from. It gets no problem of its own when its wait
-//     ends unanswered (the named request's is the one that says why), nor
-//     when it's listed and its response would raise one (a 500, or no
-//     `Server-Timing`): the warm loads, which hold nothing, catch that.
-//     A request sent once the named one's wait has ended isn't held, and
-//     a named request that fails while another named one is on its way
-//     (the page cancelled one of two) doesn't end the wait.
-//
-// It waits only on events: page.waitForResponse for each request the page
-// must make, set up before page.goto, then response.finished() so the
-// request's timing is complete. The `timeout` setting is only those waits'
-// hang limit.
-//
-// Each listed response becomes rows: one per `Server-Timing` entry with a
-// `dur` (../results.ts timingRows, which probe/node shares), plus
-// `browser`, the browser's own time for the request (request.timing()'s
-// responseEnd - requestStart). A response is
-// cold only when its `Server-Timing` carries the app's cold flag; the flag
-// is read from every response on the deployment, timed or not, and the
-// notes name which request carried it. On load 1, a response without the
-// flag is left out, and counted: it shared an instance that was starting,
-// and its time is neither a cold start's nor a warm request's. A response served from a
-// cache (`Age` above 0, or `x-vercel-cache: HIT`) is left out, and counted.
-//
-// It returns problems, rather than throwing, for what breaks the measuring:
-// a listed response that isn't 2xx, has no `Server-Timing` entry with a
-// `dur`, never came within the hang limit, or was aborted; a page that
-// didn't load, or whose path leads off the deployment's origin; and a
-// refused bypass secret. A slow number is never a problem.
+// It waits only on events, and returns problems rather than throwing. A slow number is never a
+// problem.
 
 import { timingRows } from '../results.ts';
 import { hasEntry, parseServerTiming } from '../server-timing.ts';
@@ -97,10 +22,8 @@ export const BYPASS_HEADER = 'x-vercel-protection-bypass';
 export const SET_COOKIE_HEADER = 'x-vercel-set-bypass-cookie';
 
 /**
- * Whether a bypass request's answer set a cookie and, if it redirects, stays
- * on the deployment: Vercel answers `x-vercel-set-bypass-cookie` with a
- * redirect back to the page carrying `Set-Cookie`, while a refused secret
- * redirects to Vercel's sign-in on another origin, or answers 401 or 403.
+ * Whether a bypass answer set a cookie and any redirect stays on the deployment. A refused secret
+ * redirects to Vercel's sign-in elsewhere, or answers 401 or 403.
  */
 export function setsBypassCookie(
   response: {
@@ -145,8 +68,7 @@ const seenOf = (request: Request): Seen => ({
 });
 
 /**
- * How a request reads in a note: its method, its path (its origin too when
- * it isn't the deployment's) and its operation, if any.
+ * A request in a note: method, path (origin too if foreign) and operation.
  */
 function describe(seen: Seen, target: string): string {
   const url = new URL(seen.url);
@@ -225,6 +147,7 @@ export async function drive({ browser, settings, target, environment, secret }: 
       return;
     }
     const cold = hasEntry(entries, settings.cold);
+    // On load 1 a flagless response shared a starting instance: neither cold nor warm.
     if (first && !cold) {
       leftOut += 1;
       return;
@@ -253,6 +176,9 @@ export async function drive({ browser, settings, target, environment, secret }: 
    * carries the secret and follows no redirect. Whether the load can go on.
    */
   async function setBypassCookie(context: BrowserContext): Promise<boolean> {
+    // Browser requests carry no secret. context.request sets Vercel's host-only cookie, never sent
+    // elsewhere. route.continue headers would follow redirects. The listener misses its response,
+    // hiding a function root's cold flag (BoardGames' is static).
     if (!secret) return true;
     let status: number;
     let setsCookieHere: boolean;
@@ -287,16 +213,18 @@ export async function drive({ browser, settings, target, environment, secret }: 
       problems.add(`${page.path}: leads to ${url.origin}, not the deployment's origin`);
       return;
     }
+    // A fresh context carries no cache over. Service workers are blocked, as one answers before the
+    // route sees requests.
     const context = await browser.newContext({ serviceWorkers: 'block' });
     let closing = false;
     const abortable: { spec: RequestSpec; reject: (error: Error) => void }[] = [];
     const pending: Promise<void>[] = [];
-    // With coldFirst, on the first page's first load: the named request,
-    // the requests held until its wait ends, and that end.
+    // With coldFirst, on load 1 of page 1: the named request, those
+    // held for its wait, and that end.
     const named = first && page === settings.pages[0] ? (requests.get(settings.coldFirst as string) ?? null) : null;
     const holding = new Set<Request>();
-    // Whether the named request's wait has ended: from then on, nothing is
-    // held (a request sent after it answered is measured as usual).
+    // Whether the named wait has ended: nothing is held after (later
+    // requests are measured as usual).
     let releasing = false;
     let resolveReleased = () => {};
     const released = new Promise<void>((resolve) => (resolveReleased = resolve));
@@ -310,6 +238,9 @@ export async function drive({ browser, settings, target, environment, secret }: 
     const wasHeld = (request: Request | null): boolean =>
       request !== null && (holding.has(request) || wasHeld(request.redirectedFrom()));
 
+    // Every request passes here. A write goes out only if in `reads`, or `previewSafe` on preview.
+    // App headers go only to the deployment's origin, and follow redirects, so never the secret.
+    // Other origins pass untouched.
     async function handle(route: Route, request: Request): Promise<void> {
       try {
         const seen = seenOf(request);
@@ -330,6 +261,8 @@ export async function drive({ browser, settings, target, environment, secret }: 
           }
         }
         if (!sameOrigin(seen.url, target)) return await route.continue();
+        // coldFirst holds other scripted calls until the named wait ends (no timer). So the named
+        // request is served cold.
         if (named && !releasing && isListed(named, seen, target)) namedInFlight += 1;
         else if (named && !releasing && SCRIPT_TYPES.has(request.resourceType())) {
           holding.add(request);
@@ -354,10 +287,8 @@ export async function drive({ browser, settings, target, environment, secret }: 
       const waits = page.expect.map((name) => {
         const spec = requests.get(name) as RequestSpec;
         const aborted = new Promise<Response>((_, reject) => abortable.push({ spec, reject }));
-        // The named request failing in the network (no response comes)
-        // ends its wait at once, so the held requests go on: unless another
-        // named request is still on its way (the page cancelled one of two),
-        // whose answer ends it instead.
+        // A named request's network failure ends the wait, unless another is in flight (page
+        // cancelled one).
         const failed = new Promise<Response>((_, reject) => {
           if (spec !== named) return;
           tab.on('requestfailed', (request) => {
@@ -383,6 +314,8 @@ export async function drive({ browser, settings, target, environment, secret }: 
         problems.add(`${page.path}: didn't load: ${error instanceof Error ? error.message : error}`);
         return;
       }
+      // Held ones are left out. WebKit's timing includes the hold; a cold flag there would include
+      // the named cold start. Held failures raise nothing: warm loads catch them.
       for (const { spec, response, error } of await Promise.all(waits)) {
         if (response && wasHeld(response.request())) continue;
         if (response && spec === named) {

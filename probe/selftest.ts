@@ -1,22 +1,10 @@
-// Checks, without probing anything, that the probe can run for an app:
+// Checks, without probing, that the probe can run for an app:
 //
 //   node probe/selftest.ts <app checkout>
 //
-// Each driver is checked on its own key in the app's `.github/ci.json`.
-// With no key, the app doesn't use that driver yet, and that's said, not
-// failed. With `probe` (web/), it checks that
-//   - the settings parse (settings.ts);
-//   - the app's lockfile pins Playwright, the release web/action.yml
-//     installs alone (lib/app.ts's appPackageVersion);
-//   - a workflow calls jbhirsh/ci/probe/web@.
-// With `probe-node` (node/), that
-//   - the settings parse;
-//   - a workflow calls jbhirsh/ci/probe/node@.
-// node/'s entry isn't looked for: the app builds it in the job, before the
-// probe. The workflows are read as text: the self-test runs with this
-// repo's runtime packages only, which hold no YAML parser, and launches no
-// browser or server. Prints what it checked; exits non-zero, naming each
-// problem.
+// An app with no `probe` or `probe-node` key in `.github/ci.json` passes, saying so. node/'s entry
+// isn't looked for: the app builds it in the job. Workflows are read as text: this runs with no YAML
+// parser, browser or server.
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';

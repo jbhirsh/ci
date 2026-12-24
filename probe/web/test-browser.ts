@@ -1,24 +1,6 @@
-// A stand-in browser for drive.ts's and run.ts's tests: just enough of
-// Playwright's Browser, BrowserContext, Page, Route, Request and Response
-// for the driver, with a made-up app answering each request. Not part of
-// any tool. A page's goto makes the navigation request and then, as a
-// browser does, sends every request the test says the page makes at once
-// (all started, then awaited), each through the context's route handler;
-// the made-up app answers a request only once the handler lets it leave
-// the browser, so the order `answer` sees is the order requests left. A
-// waitForResponse nothing has answered fails, as the real one does at its
-// hang limit, once every request that can go on has: after a yield to the
-// next turn of the event loop, by which the handler has let go every
-// request it isn't holding (all of this fake is promises), and before the
-// page's requests are awaited, so a request held until such a wait ends
-// goes on. A request given `fail` fails in the network once it leaves the
-// browser: the page's `requestfailed` listeners hear of it, and nothing
-// answers it. One given `redirectTo` is answered for that URL, by a request
-// the route never sees, whose redirectedFrom() is the first; one given
-// `next` has the page send those once it has read the answer, a turn later
-// (the hang limit waits for that turn). The context's API client
-// (context.request) answers with `bypass`'s status (and headers, when it
-// has them), or throws its message.
+// A stand-in Playwright browser for drive.ts's and run.ts's tests, with a made-up app. Not part of
+// any tool. `goto` sends the navigation, then all the page's requests at once through the route
+// handler. `fail`, `redirectTo`, `next` and `bypass` shape them.
 
 import type { Browser } from 'playwright';
 
@@ -91,13 +73,13 @@ interface Waiter {
 }
 
 /**
- * A yield to the next turn of the event loop, waiting for no duration (the
- * shared rules allow it in a unit test): every promise this fake and the
- * route handler can settle has settled by then. Not a loophole in probe/'s
- * no-timers lint, which bans setTimeout and setInterval.
+ * Yields to the next turn, no duration (unit tests may): every promise here has settled by then.
+ * Not a loophole in probe/'s no-timers lint.
  */
 const nextTurn = () => new Promise((resolve) => setImmediate(resolve));
 
+// Requests answer only when released, so `answer` sees leaving order. Unanswered waitForResponse
+// fails after a turn, releasing held requests. Routes don't see redirect targets.
 export function testBrowser({
   page,
   answer,

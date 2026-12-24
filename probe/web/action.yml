@@ -46,9 +46,8 @@ runs:
     - uses: actions/setup-node@v7
       with:
         node-version: 24
-        # Nothing here is cached: the deployment's code is checked out
-        # beside a secret, and an app's `packageManager` field would
-        # otherwise turn setup-node's automatic caching on.
+        # Nothing is cached: deployment code sits beside a secret, and
+        # `packageManager` would turn on setup-node's caching.
         package-manager-cache: false
 
     - name: Name the results file
@@ -63,9 +62,8 @@ runs:
       shell: bash
       run: node "$GITHUB_ACTION_PATH/run.ts" version
 
-    # Only Playwright, at the app's release, into the runner's temp folder:
-    # the app's other packages would take about a minute more, and none of
-    # their install scripts run.
+    # Only Playwright, into the runner's temp: the app's other packages add
+    # about a minute, and their install scripts don't run.
     - name: Install Playwright
       shell: bash
       env:
@@ -82,8 +80,8 @@ runs:
       with:
         directory: ${{ runner.temp }}/probe-playwright
 
-    # Before Node starts, so the log hides the secret wherever it might
-    # appear: GitHub's documented way to mask a value, in the shell.
+    # Before Node starts, so the log masks the secret everywhere:
+    # GitHub's documented shell method.
     - name: Hide the bypass secret in the log
       if: ${{ inputs.bypass-secret != '' }}
       shell: bash

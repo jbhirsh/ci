@@ -1,24 +1,6 @@
-// Reads a response's `Server-Timing` header (W3C Server Timing, RFC 9110's
-// list syntax): a comma-separated list of entries, each a token name and
-// `;param=value` parameters, a value a token or a quoted string. Every
-// driver reads the same header, so this is shared and pure.
-//
-// The parameters read are the ones the apps send (BoardGames'
-// api/_lib/timing.ts):
-//   dur      the entry's time, in ms;
-//   desc     a label (`Query.games` for a field);
-//   calls    how many times a field ran;
-//   slowest  a field's slowest call, in ms;
-//   start    when the entry started, in ms from the handler's start;
-//   span     a repeated field's wall-clock span, in ms: its last call's end
-//            less its first call's start, where `dur` adds its calls up.
-// A number that isn't finite and at least 0 is left out, as if it weren't
-// sent, so a row is never negative or NaN. An entry with no `dur` (the
-// `cold` flag) still counts as an entry: it's how hasEntry finds the flag.
-//
-// It never throws: what isn't a valid entry is skipped to the next comma
-// outside a quoted string, as a browser does. A parameter named twice keeps
-// its first value, as the spec says.
+// Reads a `Server-Timing` header (W3C; RFC 9110 lists). Shared, pure, never throws. Bad entries skip to
+// the next unquoted comma. Repeated parameters keep first. The apps send `dur`, `desc`, `calls`,
+// `slowest`, `start` and `span` (BoardGames' api/_lib/timing.ts).
 
 /** One `Server-Timing` entry. */
 export interface TimingEntry {
@@ -35,6 +17,8 @@ export interface TimingEntry {
 const TOKEN_CHAR = /[!#$%&'*+.^_`|~0-9A-Za-z-]/;
 /** A plain decimal number, with an exponent if any: no sign, hex or Infinity. */
 const NUMBER = /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+// A number not finite and at least 0 is dropped, so no row is negative or NaN. An entry with no
+// `dur` (the `cold` flag) still counts: hasEntry finds it.
 const NUMERIC = ['dur', 'calls', 'slowest', 'start', 'span'] as const;
 type Numeric = (typeof NUMERIC)[number];
 

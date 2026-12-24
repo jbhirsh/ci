@@ -1,22 +1,10 @@
-// A load-only run, for the import table (imports.ts): imports the app's
-// entry under the CPU profiler and logs what the module hooks saw, then
-// exits. run.ts starts it in a fresh process:
+// A load-only run for imports.ts: imports the entry under the CPU profiler, logs hooks, exits. It
+// never calls the handler. run.ts starts it:
 //
 //   node --cpu-prof --cpu-prof-dir=<dir> load.ts <entry file URL> <log file>
 //
-// It marks `before` and `after` the entry's `import()` with
-// process.hrtime in µs, the profiler's own clock, and its hooks
-// (module.registerHooks, in this thread, so they see every resolve and
-// load, ESM's and require()'s alike) log when each resolve and each load
-// began, with the URL it is for. Each file's size is read only after
-// `after`, so reading it costs the load nothing. It never calls the
-// entry's handler: only loading is profiled.
-//
-// It exits by itself with process.exit, as a profile is written on exit
-// and an app's lingering handles (a database, a timer) could otherwise
-// hold the process; a signal would leave no profile. Its imports are
-// Node's own only: a file of the driver's is skipped as a frame, and the
-// fewer there are the less of the profile is the driver's.
+// It exits by process.exit, as a profile is written on exit and lingering handles could hold it. It
+// imports only Node's own, to keep the driver out of the profile.
 
 import { statSync, writeFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
@@ -68,8 +56,7 @@ export function byteSizes(events: HookEvent[]): Record<string, number> {
 }
 
 /**
- * Registers the hooks, imports the entry between the two marks, writes the
- * log to `logFile` and exits: 0, or 1 when the import threw.
+ * Registers hooks, imports the entry between marks, writes `logFile` and exits: 0, or 1 on a throw.
  */
 export async function loadOnce(
   entry: string,
@@ -79,6 +66,8 @@ export async function loadOnce(
     exit = (code: number) => process.exit(code),
   }: { register?: (hooks: RegisterHooksOptions) => unknown; exit?: (code: number) => void } = {},
 ): Promise<void> {
+  // The marks use process.hrtime in µs, the profiler's clock. The hooks run in this thread, so they
+  // see ESM and require() alike. Sizes are read after `after`, so reading costs the load nothing.
   const events: HookEvent[] = [];
   register(loadHooks(events));
   const before = microseconds();

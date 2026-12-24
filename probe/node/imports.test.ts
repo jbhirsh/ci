@@ -8,8 +8,8 @@ const fixture = (name: string): unknown =>
 const own = (file: string) => file.startsWith('/ci/');
 
 /**
- * A profile of one stack per sample, each a list of [functionName, url]
- * from the root down, one sample a ms from t=1000 µs.
+ * A profile with one stack per sample (`[functionName, url]` from the root), 1 ms apart from
+ * t=1000 µs.
  */
 function profile(stacks: [string, string][][]): Profile {
   const nodes: Profile['nodes'] = [{ id: 1, functionName: '(root)', url: '', parent: null }];
@@ -121,8 +121,8 @@ describe('ownSamples', () => {
   it('reads the hook events in time order, however the log lists them', () => {
     const loader: [string, string][] = [['link', 'node:internal/modules/esm/module_job']];
     const p = profile([loader, loader, loader]);
-    // Samples at 1000, 2000, 3000 µs; the log lists the later event first,
-    // as a load pushed once its nested work returned would.
+    // Samples at 1000, 2000, 3000 µs; the log lists the later event
+    // first, as nested loads are pushed.
     const owners = ownSamples(
       p,
       log([
@@ -308,8 +308,8 @@ describe('groupOf and fileOf', () => {
 
 describe('ownSamples, on a deep profile', () => {
   it('walks a chain 20,000 frames deep without running out of stack', () => {
-    // Deep recursion in the profiled code makes a deep tree; a walk up it
-    // that recursed once a level overflowed at about 7,500.
+    // Deep recursion in profiled code makes a deep tree; a recursive
+    // walk up overflowed at about 7,500.
     const depth = 20_000;
     const nodes = Array.from({ length: depth }, (_, i) => ({
       id: i + 1,

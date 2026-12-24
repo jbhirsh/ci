@@ -185,8 +185,8 @@ describe('parseProfile and parseLog, for any JSON', () => {
       }),
       {
         numRuns: 300,
-        // One profile that parses, so the checks inside the property always run:
-        // random nodes rarely line up with the samples, and a run could reach none.
+        // One parsing profile, so inner checks run: random
+        // nodes rarely line up with samples.
         examples: [
           [
             {

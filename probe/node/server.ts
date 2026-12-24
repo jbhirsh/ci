@@ -1,21 +1,10 @@
-// A timed run's server: imports the app's entry, serves it one request,
-// and exits. run.ts starts it in a fresh process, so every run is a cold
-// start:
+// A timed run's server: imports the entry, serves one request and exits, so every run is cold:
 //
 //   node server.ts <entry file URL>
 //
-// It listens on 127.0.0.1, on a port the system picks, and prints
-// LISTENING and that port on stdout once it does: run.ts sends the
-// request only on that line, never after a pause. It takes one request,
-// closing the server to any other, hands it to the entry's default
-// export, `(req, res)`, and calls process.exit once the handler has
-// settled and the response has finished, so an app's lingering handles
-// (a database, a timer) can't hold it. A handler that throws or rejects
-// answers 500 if it hadn't answered yet, and exits 1.
-//
-// The entry may be ESM or CommonJS: a CommonJS module compiled from ESM
-// keeps its handler at `module.exports.default`, which import() gives as
-// `default.default`.
+// It prints LISTENING and its port once listening on 127.0.0.1; run.ts sends only on that line,
+// never after a pause. process.exit follows the response, so lingering handles can't hold it. A
+// throwing handler answers 500 and exits 1. CommonJS compiled from ESM gives `default.default`.
 
 import { createServer } from 'node:http';
 import path from 'node:path';
@@ -42,9 +31,8 @@ export function handlerOf(module: unknown): Handler {
 }
 
 /**
- * Serves one request with `handler`, then calls `exit`: 0 once it settled
- * and its response finished, 1 when it threw or rejected. Says the port
- * through `log`.
+ * Serves one request with `handler`, then `exit`: 0 once settled and finished, 1 on a throw. Logs
+ * the port.
  */
 export function serveOnce(
   handler: Handler,
