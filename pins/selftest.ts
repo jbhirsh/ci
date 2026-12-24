@@ -1,10 +1,6 @@
-// Self-test of the pins check against an app's checkout:
-// `node pins/selftest.ts <app dir>`. It reads everything the check reads
-// (package.json and its type-coverage ignores, Expo's list when the app
-// uses Expo, Dependabot, every workflow and action.yml), so a file it can't
-// take fails here before it fails the app's CI. The pins and ignores main
-// holds are printed, not judged: the app's own CI step is what fails on
-// them.
+// Self-test of the pins check against an app: `node pins/selftest.ts <app dir>`. A file it can't
+// read fails here before the app's CI. Main's pins and ignores are printed, not judged: the app's
+// own CI step fails on them.
 
 import path from 'node:path';
 import { findings } from './check.ts';
