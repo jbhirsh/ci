@@ -155,13 +155,14 @@ describe.skipIf(!runs)('crawl pass 4 edges, in WebKit', () => {
   });
 
   /** Crawls the site once, with pass 4 or without, and returns the keys, the notes and what was clicked. */
-  const run = async (pages: Record<string, string>, panels = true) => {
+  const run = async (pages: Record<string, string>, panels = true, everyPage?: boolean) => {
     site = pages;
     hits = {};
     const page = await browser.newPage();
-    const found = await crawl(page, origin, { panels });
+    const found = await crawl(page, origin, { panels, everyPage });
     await page.close();
-    return { keys: found.offered.map((o) => o.key).sort(), capped: found.capped, hits: { ...hits } };
+    const saved = found.offered.filter((o) => o.saved).map((o) => o.key);
+    return { keys: found.offered.map((o) => o.key).sort(), capped: found.capped, hits: { ...hits }, saved };
   };
 
   it('counts a tab only when it flips; one that does not, hides the panel, cannot be clicked or is a delete is not', async () => {
@@ -299,4 +300,71 @@ describe.skipIf(!runs)('crawl pass 4 edges, in WebKit', () => {
     expect(found.hits.chain - (quiet.hits.chain ?? 0)).toBe(4);
     expect(found.hits.download).toBe(1);
   }, 120_000);
+
+  it('finds the first page’s control again by name on a page that puts another before it, and clicks the new one', async () => {
+    const tool = (name: string, id: string) =>
+      `<button aria-expanded="false" id="${id}">${name}</button><div id="${id}s"></div>
+<script>document.getElementById('${id}').onclick = () => {
+  document.getElementById('${id}s').innerHTML = '<section aria-label="${name}">text</section>';
+};</script>`;
+    const found = await run({
+      '/': links('/g/1', '/g/2'),
+      '/g/1': tool('Rules', 'r'),
+      '/g/2': tool('Checker', 'c') + tool('Rules', 'r'),
+    });
+    expect(found.keys.filter((k) => k.startsWith('/g/:id'))).toEqual([
+      '/g/:id',
+      '/g/:id › page:2 › region:Checker',
+      '/g/:id › page:2 › region:Rules',
+      '/g/:id › region:Rules',
+    ]);
+  });
+
+  it('with everyPage, looks at every page: past twelve, on a route whose first page has nothing, pop-ups too', async () => {
+    const ids = Array.from({ length: 14 }, (_, i) => i + 1);
+    const pages: Record<string, string> = {
+      '/': links(...ids.map((i) => `/g/${i}`), '/q/1', '/q/2'),
+      // A route whose first page opens nothing: only everyPage looks at its second.
+      '/q/1': '<p>quiet</p>',
+      '/q/2': `<button aria-haspopup="dialog" id="p">Help</button><div id="d"></div>
+<script>document.getElementById('p').onclick = () => {
+  document.getElementById('d').innerHTML = '<div role="dialog" aria-label="Help">help</div>';
+};</script>`,
+    };
+    for (const i of ids) pages[`/g/${i}`] = withPanel('Panel');
+    const some = await run(pages);
+    expect(some.keys.filter((k) => k.startsWith('/g/:id › page:'))).toHaveLength(11);
+    expect(some.capped).toEqual(['/g/:id: only 12 of 14 pages visited']);
+    expect(some.keys.filter((k) => k.startsWith('/q/'))).toEqual(['/q/:id']);
+    const every = await run(pages, true, true);
+    expect(every.keys.filter((k) => k.startsWith('/g/:id › page:'))).toHaveLength(13);
+    expect(every.capped).toEqual([]);
+    expect(every.keys.filter((k) => k.startsWith('/q/'))).toEqual(['/q/:id', '/q/:id › page:2 › dialog:Help']);
+  }, 120_000);
+
+  it('compares every other page with the first, and clicks a new pop-up control once, offering it only with everyPage', async () => {
+    const pages = {
+      '/': links('/m/1', '/m/2', '/m/3'),
+      '/m/1': withPanel('Rules'),
+      // A control of the same name that opens nothing, and a pop-up the first page has no control for.
+      '/m/2': `<button aria-expanded="false">Open</button><button aria-haspopup="dialog" id="h">Help</button><div id="d"></div>
+<script>document.getElementById('h').onclick = () => {
+  ${hit('help')};
+  document.getElementById('d').innerHTML = '<div role="dialog" aria-label="Help">help</div>';
+};</script>`,
+      '/m/3': withPanel('Rules'),
+    };
+    const some = await run(pages);
+    expect(some.keys.filter((k) => k.startsWith('/m/'))).toEqual([
+      '/m/:id',
+      '/m/:id › page:3 › region:Rules',
+      '/m/:id › region:Rules',
+    ]);
+    expect(some.hits.help).toBe(1);
+    const every = await run(pages, true, true);
+    expect(every.keys).toContain('/m/:id › page:2 › dialog:Help');
+    // Once to see what it opens, and once again to look inside the pop-up.
+    expect(every.hits.help).toBe(2);
+    expect(every.saved).toEqual([]);
+  });
 });

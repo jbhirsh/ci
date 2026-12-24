@@ -15,7 +15,9 @@
 //   field got one sample value: `step:<name>`, up to FLOW_DEPTH deep.
 //   More pages. A route with a panel, tab or flow is visited on up to
 //   MAX_PAGES_PER_ROUTE pages, each key starting `page:<last path segment>`
-//   after the first, so each game's own page gets its own shots.
+//   after the first, so each game's own page gets its own shots. crawl.ts
+//   picks what each of those pages clicks. An app that asks for every page
+//   (`everyPage`) has no such limit.
 //
 // A control named like UNSAFE (crawl.ts) is never clicked. Nothing here waits
 // for a time: a click waits for the page's own change (a condition wait whose
@@ -154,7 +156,7 @@ export interface Core {
   /** puts the page where `steps` lead from a fresh load of the path */
   replayTo(steps: Step[]): Promise<void>;
   /** the page's visible controls that open something: name and look-alike signature, in locator order */
-  triggers(): Promise<{ name: string }[]>;
+  triggers(): Promise<{ name: string; sig: string }[]>;
   /** clicks the nth of them */
   clickTrigger(nth: number): Promise<void>;
   /** the same-origin paths linked from the page as it is */
@@ -168,7 +170,10 @@ export interface Where {
   path: string;
   /** opens before anything the pass finds, outermost first (an extra page's `page:` entry) */
   base: Open[];
-  /** the body triggers to click: the ones the pop-up pass, which has already skipped the unsafe, saw open nothing */
+  /**
+   * the body triggers to click, by place in `Core.triggers`: on a route's first page the ones the pop-up
+   * pass, which has already skipped the unsafe, saw open nothing
+   */
   only: Set<number>;
 }
 
@@ -188,7 +193,7 @@ export async function panelPass(
   page: Page,
   core: Core,
   at: Where,
-): Promise<{ found: boolean; links: string[]; openers: Set<number> }> {
+): Promise<{ found: boolean; links: string[]; openers: Set<number>; triggers: { name: string; sig: string }[] }> {
   const links: string[] = [];
   const openers = new Set<number>();
   let found = false;
@@ -263,7 +268,7 @@ export async function panelPass(
     await core.replayTo([]);
   }
   await flows(page, core, [], [], 0, mark);
-  return { found, links, openers };
+  return { found, links, openers, triggers: all };
 }
 
 /** Walks the buttons that move a flow on, from the state `steps` lead to. */
