@@ -39,8 +39,8 @@ const now = (sha: string, what = 'w', why = 'y') =>
   `| **👉 ${head(sha)}** (current)${what === '' ? '' : `<br>**${what}**`} | ${why} |`;
 const older = (sha: string, what = 'w', why = 'y') => `| ${head(sha)}${what === '' ? '' : `<br>${what}`} | ${why} |`;
 const fresh = (...lines: string[]) => ['| What changed | Why |', '| --- | --- |', ...lines].join('\n');
-// The HTML table of ci#132's first push: a `<tbody>` for each revision, its first row the head and
-// the Why, then a row across the table for each line of what changed.
+// ci#132's first-push HTML table: per-revision `<tbody>`, head and Why, then full-width change
+// rows.
 const htmlFirst = (sha: string, what: string[] = [], why = '', current = false) => [
   `<tr><td>${current ? `<b>👉 ${ahref(sha)}</b> (current)` : ahref(sha)}</td><td>${why}</td></tr>`,
   ...what.map((w) => `<tr><td colspan="2">${w}</td></tr>`),
@@ -273,9 +273,8 @@ describe('parseTable, the details blocks', () => {
   });
 
   it('reads a 64 KB hostile summary line in linear time', () => {
-    // Spaces after `· ` and text after `</summary>`: the one pattern this replaced was cubic on it,
-    // about 2 s at 2 KB and 17 s at 4 KB, so hours here, past the test timeout, which only ends a
-    // hang (there is no clock to compare with). The scan takes milliseconds.
+    // The old pattern was cubic here (spaces after `· `, trailing text): 17 s at 4 KB, hours now. The
+    // scan takes milliseconds.
     const spaces = ' '.repeat(65_000);
     const hostile = `<details><summary>${ahref(A)} · ${spaces}</summary>x\n</details>`;
     expect(parseTable(hostile, REPO).rows).toEqual([]);
@@ -879,8 +878,7 @@ describe('a details block that is no revision', () => {
 });
 
 describe('replacement patterns', () => {
-  // A `$&`, `$1`, `` $` ``, `$'` or `$$` typed by an author, or in a commit subject, is text:
-  // nothing here may take it for a replacement pattern.
+  // Typed or commit-subject `$&`, `$1`, `` $` ``, `$'`, `$$` are text, not replacement patterns.
   it('keeps a row, a typed line and a note made of replacement patterns byte for byte', () => {
     const patterns = "Fix $& and $1 and $` and $' and $$";
     const start = parseTable(

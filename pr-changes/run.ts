@@ -1,68 +1,9 @@
-// changes.ts against GitHub: the PR's description and commits through the
-// REST API with the Actions token (GH_TOKEN), whose edits start no workflow,
-// and the pictures of the counts (counts.ts) attached with a person's token
-// (UPLOAD_TOKEN), which GitHub requires for an attachment. The final write of
-// the description uses the person's token too, when there is one: an edit by
-// the Actions token starts no workflow, so the app's description check would
-// stay on the description from before the fill, red on a correct one; the
-// person's edit makes it run again on the final text (and, as it queues a run
-// of its own, it can replace a push's run that was waiting: that push's new
-// counts then stay plain until the next event). A commit by a bot
-// (a baseline refresh, say) or a merge (Update branch) isn't one of the
-// author's changes and is left out. Each commit's files come from its own
-// commit endpoint, a page of 100 at a time.
+// changes.ts against GitHub. Reads via REST with GH_TOKEN. Attaches pictures with a person's
+// UPLOAD_TOKEN, as required. The final write uses the person's too, so the description check runs
+// again.
 //
 //   node run.ts   (env: GH_TOKEN, GITHUB_REPOSITORY, NUMBER; optional:
 //                   UPLOAD_TOKEN, TOKEN_LOGIN, EVENT_ACTION, SENDER)
-//
-// One run: pick the level the description fits at (changes.ts chooseLevel);
-// for each pair of counts it needs, reuse a picture the description's index
-// names, after fetching its link signed out and comparing the bytes' hash
-// with the image it would draw (an index is the PR author's to edit, so it is
-// only a claim); upload what is missing, through a staging block of
-// `![<hash>](./<file>)` lines that `gh pr edit --attach` rewrites to links,
-// MAX_PAIRS pairs an edit and MAX_RUN_PAIRS a run: each edit's description
-// has the index holding every link so far (and no `left` mark), and each later
-// edit is made from the description the one before left, with its staging
-// block swapped for the next, so a batch that fails keeps the ones before it;
-// then write the description once, with the staging block gone and the index
-// holding every link it uses. Without a token that may attach, or when a
-// pair's pictures can't be had, its counts are plain text, and the run says so.
-//
-// Pairs a run leaves plain (over MAX_RUN_PAIRS, or after a failed edit) are
-// not left for a later push: when the run made progress (fewer pairs are
-// missing than when it started), its write marks the index `left=N`, and the
-// run that write wakes, though woken by the token's own account (`ownEdit`),
-// may upload them. It can't loop: such a run uploads only on that mark, its
-// own edits carry no mark, and it marks again only for fewer pairs than both
-// the mark it was woken by and those it started with, so the marks strictly
-// shrink, and a run that makes no progress clears it (the run after does
-// nothing). A run the mark lets upload keeps a picture the description shows
-// though one fetch of it fails, as one that may not upload does: a link just
-// attached can answer 404 signed out for a moment (lib/attach.ts), and must
-// not be uploaded again ahead of the pairs the mark is for.
-//
-// HARD RULES for this job (action.yml says why, as it runs on
-// `pull_request`, with a token, for a PR it doesn't trust):
-//   - it checks out nothing and runs none of the PR's code: the PR is read as
-//     data through the API;
-//   - UPLOAD_TOKEN reaches only the `gh … --attach` call and the one final
-//     description write, whose body this tool built; GH_TOKEN, the Actions
-//     token, makes every other call;
-//   - an uploaded file's name is its content hash and size, never anything
-//     from the PR;
-//   - the index and the staging block are read only inside their own markers,
-//     and a link is used only in GitHub's attachment form;
-//   - at most MAX_PAIRS pairs are uploaded an edit, and MAX_RUN_PAIRS a run;
-//   - nothing waits on a timer: a link is checked once, when reused;
-//   - a run woken by the token's own edit uploads only for a description with
-//     no index, or one whose index has a `left` mark (below the HARD RULES).
-// (revisions-run.ts, the Revisions table's step of the same action, may also
-// use the person's token, for the one description edit it builds. Neither edit
-// loops: the run it wakes is woken by the token's own account, finds the index
-// or nothing to upload, and writes nothing, as its description is already final;
-// unless the index is marked `left`, when that run uploads, and the mark
-// strictly shrinks or goes.)
 
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -85,9 +26,7 @@ const ATTEMPTS = 3;
 export const MAX_PAIRS = 25;
 
 /**
- * The most pairs of counts one run uploads, in edits of MAX_PAIRS: every pair a
- * large PR shows, so none waits for a later push (an own-edit run, which a
- * run's own edits wake, may not upload), while a run still ends after a few edits.
+ * Most pairs one run uploads, in MAX_PAIRS edits. Covers large PRs, yet runs end.
  */
 export const MAX_RUN_PAIRS = 100;
 
@@ -106,16 +45,11 @@ export type Io = {
   /** whether the link, fetched signed out, answers with bytes that hash to `sha` */
   verify: (link: string, sha: string) => Promise<boolean>;
   /**
-   * attaches the files to the description, which is `body`, a staging block added to `was`, and
-   * returns the description as it is then; null when the run may not upload (no token)
+   * attaches files to `body` (`was` plus staging); returns the description, null without token
    */
   upload: ((files: { file: string; svg: string }[], body: string, was: string) => string) | null;
   /**
-   * the run was woken by an edit from the token's own account: the upload's own, or a hand edit
-   * where the token is a person's. Such a run uploads only while the description has no index block
-   * yet (no upload was ever tried for it; a failed attempt leaves the block empty), or when its index
-   * has a `left` mark (a run that made progress left pairs to upload), so the upload's own edit
-   * otherwise finds nothing to do
+   * woken by the token's account (upload or hand edit). Uploads only without index or with `left`.
    */
   ownEdit: boolean;
   log: (line: string) => void;
@@ -138,9 +72,8 @@ function isAutofixOf(api: Api, repo: string, number: number): boolean {
 /**
  * The io for one PR.
  *
- * @param options `writeToken`: the person's token for the final description
- *   write, which then starts the workflows an edit by the Actions token doesn't;
- *   if that write fails, the Actions token writes it once
+ * @param options `writeToken`: the person's token for the final write; if that
+ *   fails, the Actions token writes once
  */
 export function gitHubIo({
   api,
@@ -172,10 +105,8 @@ export function gitHubIo({
       try {
         api('PATCH', issue, { body }, { token: writeToken });
       } catch (error) {
-        // A token that may attach but not edit (scoped away from the repository, or
-        // without Pull requests and Issues write) must not lose the fill: once, at
-        // once, with the Actions token. The check may then stay red until the
-        // description is edited.
+        // Attach-only tokens mustn't lose the fill: retry once, immediately, with the Actions
+        // token. The check may stay red until the description is edited.
         log(
           `::warning::pr-changes: the final write with the token failed (${error instanceof Error ? error.message : error}): writing with the Actions token, so the check may stay red until the description is edited`,
         );
@@ -237,8 +168,7 @@ export async function fetchVerify(link: string, sha: string, log: (line: string)
 }
 
 /**
- * The upload, with gh: the files written under `dir` (named by their hash and
- * size alone), attached to PR `number` by a person's token.
+ * Uploads with gh: hash-and-size-named files under `dir`, attached to PR `number` by a person.
  *
  * @param options `run` is gh in `dir`, for a test to stand in for
  */
@@ -307,12 +237,10 @@ export function pairsAt(commits: readonly Commit[], level: Level): [number, numb
 }
 
 /**
- * The links for the pairs a description shows: reused from its index after
- * checking each, and uploaded when missing and the run may.
+ * Links for shown pairs: checked index reuse, else upload when allowed.
  *
- * @returns image hash → link, whether an upload was attempted (it may have
- *   edited the description, whatever it returned), and how many pairs lacked a
- *   picture before it
+ * @returns image hash → link. Also whether an upload was attempted (it may
+ *   have edited the description), and how many pairs lacked a picture
  */
 async function resolve(
   io: Io,
@@ -320,11 +248,11 @@ async function resolve(
   pairs: readonly [number, number][],
 ): Promise<{ known: Map<string, string>; tried: boolean; missing: number }> {
   const known: Map<string, string> = new Map();
+  // Authors can edit the index, so verify each link signed out by hash. `--attach` rewrites a
+  // staging block. Each edit keeps prior links despite failed batches.
   const claimed = readIndex(body);
-  // An own-edit run with an index has nothing of its own to upload: the pictures
-  // it finds are the ones the last upload put there, unless the index is marked
-  // `left` by a run that made progress (the header says why that ends).
-  // The empty index an attempt that failed leaves counts too: see `changes`.
+  // Own-edit runs with an index upload only if progress marked it `left` (see `changes`). A failed
+  // attempt's empty index counts too.
   const indexed = io.ownEdit && ownBlock(body, 'index') !== null;
   const mayUpload = io.upload !== null && !(indexed && readLeft(body) === 0);
   // Only the mark lets this run upload: what the description shows was attached already.
@@ -338,10 +266,8 @@ async function resolve(
     for (const image of images(...pair)) {
       const link = claimed.get(image.sha);
       if (link !== undefined && (await io.verify(link, image.sha))) known.set(image.sha, link);
-      // A run that may not upload must not take away a picture the description already
-      // shows because one fetch of it failed: it would have nothing to put back. The
-      // description is the author's, so what it shows is theirs to show. Nor must a run
-      // only the mark lets upload: the header says why.
+      // Without upload rights (or only via mark), keep shown pictures despite one failed fetch. New
+      // links can briefly 404 (lib/attach.ts); the author may show them.
       else if (link !== undefined && (!mayUpload || byMark) && body.includes(`"${link}"`)) {
         io.log('::notice::pr-changes: kept a picture the description shows, which could not be checked again');
         known.set(image.sha, link);
@@ -363,16 +289,14 @@ async function resolve(
       `::notice::pr-changes: ${wanted.length} new pairs of counts, over the ${MAX_RUN_PAIRS} a run uploads: the rest stay plain text, for the run this one's write wakes if it makes progress`,
     );
   }
-  // The description is read again just before each edit, which overwrites it: a
-  // person may have saved a change while the links were being checked, or between
-  // edits. The links earlier edits returned are in `known`, for the index.
+  // Read again just before each edit, which overwrites it: a person may have saved
+  // a change meanwhile. Earlier links are kept in `known`, for the index.
   for (let from = 0; from < uploading.length; from += MAX_PAIRS) {
     const was = io.body();
     const files = uploading.slice(from, from + MAX_PAIRS).flatMap((w) => w.missing);
     const staging = files.map((f) => `![${f.sha}](./${f.file})`).join('\n');
-    // The links so far go into the index, as the staging block that holds them is
-    // replaced, and with no `left` mark: a run this edit wakes doesn't upload. (A
-    // first upload, to a description with no index, leaves it to the final write.)
+    // Replacing staging writes links to the index, without `left`, so the woken run won't upload. A
+    // first upload, with no index, leaves it to the final write.
     const base = from === 0 && ownBlock(was, 'index') === null ? was : putBlock(was, 'index', indexText(known));
     let after: string;
     try {
@@ -401,10 +325,8 @@ async function resolve(
 }
 
 /**
- * Fills the PR's change slots, writing only when the description changes.
- * It does nothing, and reads no commit, for a description with no slot. The
- * description is read again just before the write, and the edit worked out
- * again if a person changed it meanwhile, as describe does.
+ * Fills the PR's change slots, writing only on change; with no slot it reads no commit. It re-reads
+ * the description before writing and reworks if a person edited it, as describe does.
  *
  * @returns whether the description was written
  */
@@ -423,12 +345,8 @@ export async function changes(io: Io, where: { repo: string; number: number }): 
   });
   const pairs = level === null ? [] : pairsAt(commits, level);
   const { known, tried, missing } = await resolve(io, first, pairs);
-  // The pairs still without a picture: marked for the run this write wakes only when
-  // this run's upload made progress, so the marks strictly shrink and end. A run that
-  // tried nothing keeps a mark it found for pairs still missing (it may not upload,
-  // having no token), and so writes nothing for it.
-  // A run woken by its own account's edit is bounded by the mark that woke it too:
-  // what it counts as missing is worked out afresh and can be more.
+  // Missing pairs are marked `left` only after progress, so marks shrink. Idle runs keep found
+  // marks. Own-edit runs are bounded by theirs.
   const still = pairs.filter(([a, r]) => images(a, r).some((i) => !known.has(i.sha))).length;
   const bound = io.ownEdit && readLeft(first) > 0 ? Math.min(missing, readLeft(first)) : missing;
   const left = tried ? (still < bound ? still : 0) : missing > 0 ? readLeft(first) : 0;
@@ -449,9 +367,7 @@ export async function changes(io: Io, where: { repo: string; number: number }): 
       reserve: ask === '' ? 0 : ask.length + BLOCK_CHARS,
     });
     const index = idx(filled.body);
-    // An upload was tried: an index block stays, even empty, as the mark that makes the
-    // edit the attempt made (it may have failed after editing) find nothing to upload
-    // in a run woken by the token's own account.
+    // After an upload attempt, keep the index, even empty, stopping woken reuploads.
     const marked = ownBlock(clean, 'index') !== null && readIndex(clean).size === 0;
     const out =
       index === '' && !tried && !marked ? dropBlock(filled.body, 'index') : putBlock(filled.body, 'index', index);
@@ -474,17 +390,8 @@ export async function changes(io: Io, where: { repo: string; number: number }): 
 }
 
 /**
- * Whether this run may upload, and why not: it needs a token that may attach.
- * A run woken by an edit from the token's own account (`ownEdit`) may too, but
- * `resolve` lets it upload only while the description has no index block, or its
- * index has a `left` mark: the upload's own edit, which finds what was just
- * uploaded, then does nothing, an author's edit before any upload still gets
- * its pictures, and pairs a run that made progress left plain are uploaded by
- * the run its write wakes. Known limits: when a
- * push's run is waiting and an upload's edit queues a run behind it, GitHub
- * keeps only the newer, so the push's pairs stay plain until the next event;
- * and where the token is the owner's own account, a hand edit that adds pairs
- * to a description that already has an index stays plain until the next push.
+ * Whether this run may upload (needs attach rights). Limits: queued runs can replace push runs.
+ * With owner's token, hand-edited pairs stay plain until push.
  */
 export function uploadAllowed(
   env: Record<string, string | undefined>,
@@ -502,6 +409,11 @@ export function uploadAllowed(
 }
 
 export async function main(env: Record<string, string | undefined>) {
+  // HARD RULES (why: action.yml):
+  // - Never check out or run PR code.
+  // - UPLOAD_TOKEN reaches only `gh … --attach`, the final write and revisions-run.ts's edit.
+  // - Blocks are read inside markers, links only as attachments.
+  // - No timers, no loops.
   const { repo, number } = prTarget(env);
   const log = console.log;
   const verdict = uploadAllowed(env);
@@ -510,8 +422,8 @@ export async function main(env: Record<string, string | undefined>) {
   // every other gh call inherits.
   const token = env.UPLOAD_TOKEN ?? '';
   delete env.UPLOAD_TOKEN;
-  // The final write is the app's when there is one: it starts the workflows an edit by the
-  // Actions token doesn't, and spends none of the person's calls.
+  // The app's token writes the final edit when there is one: it starts
+  // the workflows and spares the person's calls.
   const app = env.WRITE_TOKEN ?? '';
   delete env.WRITE_TOKEN;
   const view = () => String((ghApi('GET', `repos/${repo}/issues/${number}`) as { body?: string | null }).body ?? '');

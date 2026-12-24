@@ -149,11 +149,9 @@ runs:
           node "$GITHUB_ACTION_PATH/../lib/gh.ts" check
         }
 
-    # The account the token posts as, so a run woken by an edit from that account
-    # (an upload's own, or a hand edit under a person's token) can be told. Only an
-    # `edited` run reads it (run.ts), so no other run spends a call of the person's
-    # token on it: that token's 5,000 calls an hour are shared by every run in every
-    # app, and a run that finds it spent failed here on a lookup it didn't need.
+    # The token's account, so a run woken by its own edit can be told. Only `edited` runs
+    # read it (run.ts). The token's 5,000 hourly calls are shared by all apps, and a spent
+    # one failed runs on this needless lookup.
     - name: The token's account
       id: login
       if: inputs.token != '' && inputs.logins == '' && github.event.action == 'edited'

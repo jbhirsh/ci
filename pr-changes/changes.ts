@@ -1,42 +1,8 @@
-// What a PR's description says about each change (ci#79): under Changes the
-// author places an empty pair `<!-- pr-changes:change:N -->` …
-// `<!-- /pr-changes:change:N -->` for each change, and this fills it from git
-// alone with the nth commit: its title, a line `**N. <subject>** [`sha`](link)`
-// (the number is the pair's own, the subject is bold and the commit link comes
-// last), then a closed dropdown "N files changed +a −d" that opens on each file,
-// linked to its diff (`#diff-<sha256 of the path>`), with its counts. The
-// author writes only why, in bullets under the pair: there is no heading to
-// write, since the title is this tool's. A description from before (a numbered
-// `### N.` heading above its pair, and a line `[`sha`](link) subject` in it) is
-// rewritten the same way on the next run, as the whole block is, and the
-// heading stays the author's.
+// Fills each change in a PR's description (ci#79). Authors place `<!-- pr-changes:change:N -->`
+// pairs; each gets commit N's title and files dropdown. The author writes only why.
 //
-// The counts (`+81 −37`) are green and red through a small picture of the
-// numbers, not text: GitHub strips HTML colour, and the GitHub app shows
-// math (`$\color…$`) as raw source (counts.ts says what the pictures are
-// and why). This module doesn't know about images: it takes `pair(added,
-// removed)`, the markup of a pair, so it stays pure.
-//
-// The rules, so a reader can predict the output:
-//   - commits map to changes by position: the nth commit by someone other
-//     than a bot, or a merge, fills slot n. When the counts differ no commit
-//     is guessed at: every slot says so instead (a warning line, so a reader
-//     of the PR sees it, and no stale commit stays), and the author fixes
-//     the slots or the commits;
-//   - only a placed slot is written: a clean pair, once, outside a code
-//     fence and another tool's block, with no other tool's marker inside it,
-//     and never appended when it is missing;
-//   - a commit's subject is a stranger's text: it is escaped (Markdown,
-//     HTML, an @mention, math, a reference, a link), and a body over BUDGET
-//     characters steps down, each step only when the one before is too long
-//     (chooseLevel): pictures in the title and on every file line; pictures
-//     in the title only, plain counts on the file lines; a plain line of the
-//     totals, no file lists; and then nothing is written (`tooLong`), rather
-//     than hit GitHub's limit and fail the write;
-//   - the same inputs give the same description, so a rerun changes nothing.
-//
-// Pure: commits and a description in, a description out. run.ts reads and
-// writes GitHub.
+// Line counts are pictures (counts.ts). `pair` keeps this module pure: commits and a description
+// in, a description out. run.ts does GitHub.
 
 import { createHash } from 'node:crypto';
 import { blocksFor } from '../lib/blocks.ts';
@@ -65,15 +31,13 @@ export type Commit = {
 export const anchor = (path: string) => `#diff-${createHash('sha256').update(path).digest('hex')}`;
 
 /**
- * Bidirectional controls and zero-width characters: they would reorder or hide
- * what a reader sees of a stranger's text, or leave a space the eye can't see
- * inside the bold's closing stars.
+ * Bidi controls and zero-width characters: they'd reorder or hide text, or break closing bold.
  */
 const INVISIBLE = /[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g;
 
 /**
- * Text that is safe as one line of Markdown: nothing in it makes a tag, a
- * link, emphasis, a table cell or a mention.
+ * Text safe as one line of Markdown: nothing in it makes a tag, link, emphasis, table cell or
+ * mention.
  */
 export function escape(text: string) {
   return (
@@ -104,9 +68,8 @@ function code(path: string) {
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
 /**
- * The steps a long description steps down through, best first: `full` (pictures in the title and on
- * every file line), `titles` (pictures in the title, plain counts on the file lines) and `totals`
- * (a plain line, no file lists).
+ * The steps a long description drops through, best first. `full` has pictures everywhere. `titles`
+ * has plain counts on file lines. `totals` is a plain line with no file lists.
  */
 export type Level = 'full' | 'titles' | 'totals';
 export const LEVELS = ['full', 'titles', 'totals'] as const;
@@ -121,9 +84,8 @@ export const plain = (added: number, removed: number) => `+${added} −${removed
  * What goes between a slot's markers for one commit.
  *
  * @param commit
- * @param options `n` is the change's number, from its marker; `pair` is the
- *   markup of a pair (default: plain text); `level` says how much to show
- *   (default `full`)
+ * @param options `n` is the change number. `pair` builds markup (default plain); `level` detail
+ *   (default `full`).
  */
 export function renderChange(
   commit: Commit,
@@ -137,8 +99,8 @@ export function renderChange(
 ): string {
   const added = commit.files.reduce((sum, f) => sum + f.added, 0);
   const removed = commit.files.reduce((sum, f) => sum + f.removed, 0);
-  // Trimmed before it is escaped, and never empty: a space inside the bold's
-  // closing `**` (or nothing between the stars) makes GitHub show the stars.
+  // A stranger's text: trimmed, escaped, never empty. A space inside the bold's closing `**`, or
+  // nothing between the stars, makes GitHub show them.
   const subject = escape(commit.subject.replace(INVISIBLE, '').trim()) || '(no subject)';
   const line = `**${n}. ${subject}** [\`${commit.sha.slice(0, 7)}\`](https://github.com/${repo}/commit/${commit.sha})`;
   if (commit.files.length === 0) return line;
@@ -160,9 +122,8 @@ export function renderChange(
 }
 
 /**
- * Where text is that a marker doesn't count in: inside a code fence, or
- * inside another tool's block (describe rewrites it, so a slot there would
- * be wiped).
+ * Spans where a marker doesn't count: a code fence, or another tool's block (describe rewrites it,
+ * wiping a slot).
  */
 export function shielded(body: string): { from: number; to: number }[] {
   const out: { from: number; to: number }[] = [];
@@ -191,8 +152,7 @@ export function shielded(body: string): { from: number; to: number }[] {
 }
 
 /**
- * Where a block of this tool is in a description, outside any code fence: a
- * description may show the markers as an example, and that isn't a block.
+ * Where this tool's block is, outside any code fence: an example showing the markers isn't a block.
  */
 export function ownBlock(body: string, key: string): { from: number; to: number } | null {
   const at = blocks.find(body, key);
@@ -201,9 +161,8 @@ export function ownBlock(body: string, key: string): { from: number; to: number 
 }
 
 /**
- * The description with a block of this tool set to `text`: in place of its
- * own, or after the rest when it has none (an example in a fence is left as
- * it is).
+ * The description with this tool's block set to `text`, in place or appended. A fenced example is
+ * left alone.
  */
 export function putBlock(body: string, key: string, text: string) {
   const { start, end } = blocks.markers(key);
@@ -226,9 +185,8 @@ export function dropBlock(body: string, key: string) {
 }
 
 /**
- * The numbers of the change slots a description has placed, in order: a
- * clean pair, once, outside a code fence and another tool's block, with no
- * other tool's marker inside it.
+ * Placed change slot numbers, in order: clean single pairs, outside fences and tool blocks, no
+ * inner markers.
  */
 export function placed(body: string): number[] {
   const keys = blocks.keys(body).filter((key) => /^change:[1-9]\d*$/.test(key));
@@ -259,15 +217,14 @@ const writeAll = (body: string, slots: readonly number[], text: (n: number) => s
   slots.reduce((acc, n) => blocks.write(acc, `change:${n}`, text(n)), body);
 
 /**
- * The best level at which the slots, filled with `pair`'s markup, fit in
- * BUDGET with `reserve` characters to spare (what the run adds besides: the
- * index of uploaded pictures), or null when none does.
+ * The best level at which filled slots fit BUDGET with `reserve` to spare (the uploaded pictures'
+ * index), or null.
  *
  * @param body
  * @param commits
  * @param where
- * @param options `pair` should make the longest markup a pair can have, so the
- *   choice holds whatever links come
+ * @param options `pair` should make the longest markup, so the choice holds
+ *   whatever links come
  */
 export function chooseLevel(
   body: string,
@@ -285,16 +242,13 @@ export function chooseLevel(
 }
 
 /**
- * The description with each placed slot filled from its commit.
+ * The description with placed slots filled.
  *
  * @param body
- * @param commits the PR's commits by someone other than a bot, oldest first
+ * @param commits the PR's non-bot commits, oldest first
  * @param where
- * @param options `pair` makes a pair's markup (default plain text); `level` is
- *   the step to write at; without one the best that fits is chosen
- * @returns `problem` says what went wrong (the slots don't match the commits,
- *   or the description would be too long), or is null; the body then has the
- *   problem in each slot, or is unchanged when it is too long
+ * @param options `pair` builds markup (default plain); `level` defaults to best fit
+ * @returns `problem`: null or the failure, shown in slots (body unchanged if too long)
  */
 export function fill(
   body: string,
@@ -304,6 +258,9 @@ export function fill(
 ): { body: string; problem: string | null } {
   const slots = placed(body);
   if (slots.length === 0) return { body, problem: null };
+  // By position: the nth non-bot, non-merge commit fills slot n. On a count mismatch every slot
+  // warns. Slots are never appended. Same inputs, same output. Older `### N.` headings stay the
+  // author's.
   if (!matches(slots, commits.length)) {
     const problem = `the description places change slots ${slots.join(', ')} for ${count(commits.length, 'commit')}: put one slot per commit, numbered from 1, so the nth commit goes under the nth change`;
     return { body: writeAll(body, slots, () => `> ⚠️ **pr-changes:** ${problem}.`), problem };

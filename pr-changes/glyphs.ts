@@ -1,27 +1,11 @@
-// The twelve characters of a count (`0`-`9`, `+` and `−`) as paths, from Mona
-// Sans, GitHub's typeface: an SVG shown as an image can't load a font, and
-// text left in it would take whatever the viewer's system has, so the shapes
-// are drawn here and the font isn't needed. Constants, made once (ci#100):
-// `counts.ts` scales them, and the test holds a checksum of the table, so an
-// edit is deliberate.
+// Count characters (`0`-`9`, `+`, `−`) as Mona Sans paths, as SVG images load no font (ci#100). `d`
+// is in font units (1000 to the em). The test holds a checksum, so edits are deliberate.
 //
-// Each `d` is a path in the font's own units (1000 to the em), y down, the
-// baseline at y = 0, so a digit rises to about -730; `advance` is its width
-// in the same units. `SPACE` is the width of the gap between the two halves
-// of a pair ("+81 −37").
-//
-// Source: Mona Sans Regular, version 2.0 of github.com/github/mona-sans
-// (`fonts/ttf/MonaSans-Regular.ttf`, 126,132 bytes, SHA-256
-// 2d178cdcf1a6ba68223c49c738562a3019a31deb04e9c7e3101148594b49c870), read
-// with opentype.js: each character's `getPath(0, 0, 1000).toPathData(0)`
-// (integer coordinates). The script that did it was run once from a throwaway
-// checkout and isn't kept: the table is the result.
-//
-// Copyright 2022 The Mona Sans Project Authors
-// (https://github.com/github/mona-sans), with Reserved Font Name "Mona".
-// This Font Software is licensed under the SIL Open Font License, Version 1.1
-// (https://openfontlicense.org). The paths are a derivative of it, used under
-// that licence, and not sold by themselves.
+// Source: github.com/github/mona-sans 2.0, `fonts/ttf/MonaSans-Regular.ttf`
+// (126,132 bytes, SHA-256
+// 2d178cdcf1a6ba68223c49c738562a3019a31deb04e9c7e3101148594b49c870).
+// Copyright 2022 The Mona Sans Project Authors, Reserved Font Name "Mona". SIL
+// Open Font License 1.1 (https://openfontlicense.org); the paths are a derivative.
 
 /** One character: its advance width and its outline, in font units. */
 export type Glyph = {
@@ -29,6 +13,9 @@ export type Glyph = {
   d: string;
 };
 
+// y is down with the baseline at 0, so a digit rises to about -730. Read with opentype.js
+// `getPath(0, 0, 1000).toPathData(0)`, once; the script isn't kept. SPACE is the gap between a
+// pair's halves.
 export const GLYPHS: { readonly [char: string]: Glyph } = {
   0: {
     advance: 614,

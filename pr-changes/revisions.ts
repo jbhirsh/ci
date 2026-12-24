@@ -1,139 +1,10 @@
-// The Revisions of a PR's description (ci#111): once the PR has a revision
-// (its head moved, by a push or a force-push), the tool writes `## Revisions`
-// and, for each revision, newest first, a `<details>` block between
-// `<!-- pr-changes:revisions -->` markers; until then it writes nothing. The
-// description check (pr-template/body.ts) reads the revision whose summary
-// says `(current)` and requires the head link in it to name the PR's head.
+// The Revisions of a PR's description (ci#111). Once a PR's head moves, the tool writes a
+// `<details>` block per revision, newest open, between `<!-- pr-changes:revisions -->` markers. The
+// author writes the rows: the tool never derives one from a commit, since this repo squashes. The
+// description check (pr-template/body.ts) reads the `(current)` one.
 //
-//   <details open>
-//   <summary><b>👉 <a href="https://github.com/o/r/commit/<40 hex>"><code>abc1234</code></a></b> (current) · <a href="…/compare/old...new">compare <code>old7…new7</code></a> · rewritten from <code>old7</code> (2 commits dropped)</summary>
-//
-//   | What changed | Why |
-//   | --- | --- |
-//   | what the author changed, in plain words | why |
-//
-//   </details>
-//
-//   <details>
-//   <summary><a href="https://github.com/o/r/commit/<40 hex>"><code>def5678</code></a> · Opened</summary>
-//   …
-//
-// The newest revision is `<details open>` and every older one is collapsed (a
-// reader's own toggling in the browser isn't saved to the description, so the
-// writer simply sets it so). The summary is the tool's: the head link (the
-// current one bold with a pointer), a compare link on every revision that has a
-// head before it (its text keeps the form `compare <code>old…new</code>:
-// GitHub drops a link whose whole text is the range, and its row with it), and
-// the tool's note (`rewritten from <code>old7</code> (N commits dropped)`,
-// `Opened` for the first revision, which has no compare link). Under it is a
-// two-column Markdown pipe table, one row for each change, which the AUTHOR
-// writes, in plain words: the tool never derives a row from a commit (this repo
-// reworks and squashes commits, so a row from git would be wrong or orphaned).
-// A revision with no row yet gets one empty placeholder row, `|  |  |`. On every
-// write the rows the author wrote are kept as they were, in order (and any
-// other line the author typed inside the block, below the table).
-//
-// Why details, and a table in it: GitHub sizes a Markdown table's columns by
-// their content, and an HTML table with set widths was tried and left (a
-// three-column table scrolled sideways on a phone, and the owner found the
-// others hard to read): one table of two columns under a label keeps each
-// cell at half the width, and the collapsed older revisions keep the page short.
-// GitHub keeps `open`, `<summary>` and a Markdown table inside `<details>` when
-// blank lines surround it (tried on github.com at 402px).
-//
-// The check reads the summary's head link to find the current revision (a table row the
-// author wrote can say anything, `(current)` included, and never makes a revision current),
-// then the current revision's rows: it fails until one has both cells filled
-// (pr-template/body.ts says when a cell is). The placeholder written here is what it fails
-// on, until the author replaces it (ci#140).
-//
-// Older shapes are still read, and written back in this one by the next write
-// (remove those readers once no open PR holds one):
-//   - the HTML table of ci#132's first push (`<tr>` rows, a Why in the last
-//     cell, a row of one cell for each line of what changed);
-//   - the two-column Markdown table of ci#126, `| What changed | Why |`, whose
-//     first cell opens with the head link, bold with a pointer on the current
-//     row, then the What after `<br>`;
-//   - the old four-column one, `| Rev | Head | What changed | Why |`.
-// A revision read from one of them keeps its head, its `(current)`, its Why and
-// every line of What: the tool's own notes (`Opened`, `rewritten …`, a compare
-// link) go to the summary (the compare link's old head is kept), and the other
-// lines, which were the tool's list of commits, become the first row's What, one
-// line after another with `<br>` (or `—` when there are none), the old Why in
-// its Why cell. A revision's number is not written: it is its place from the
-// oldest, counted with the revisions a note says were left out.
-//
-// The old head goes in the summary's compare link and note, never in the head
-// link: the check tests that the current revision's head link holds the head's
-// first 7 characters, so an old sha there would pass falsely after a force-push
-// back to it.
-//
-// The block is the author's to edit, so it is parsed, never trusted. A revision
-// is a `<details>` whose `<summary>` has a head link of this repo whose first
-// seven hex are the text shown (the patterns the check uses). Only such a block
-// is ever read as state (the previous head is the `(current)` one, else the
-// highest Rev). Whatever its size, nothing is refused for its length. Anything
-// else is kept below, with its `(current)` defused, and a warning.
-//
-// What the author typed is never destroyed: a row, and a line typed in the
-// block, are kept (a comment, and a tag that would end the block, `<details>`,
-// `<summary>`, a table's tags and a bogus comment `<!x`, `<?x`, `</ x`, are made
-// harmless: `&lt;`; a row is one line, and U+2028 and U+2029, which break a line
-// for the check's `^` and not for GitHub, are spaces). What this module writes is
-// from validated values only: the repo and the shas, and the tool's notes.
-//
-// Size: the block is held to REVISIONS_BUDGET characters in one step: while it is
-// too long, the OLDEST revision after revision 1 is left out whole (its block, with
-// the rows and lines in it), said in a line under the blocks ("N earlier revisions
-// left out"). Revision 1 and the newest are never left out, and no row of a revision
-// that is kept is ever cut, shortened or replaced: what an author typed in a kept
-// block is written back as it was. The only loss is a whole old revision, and only
-// past 12,000 characters.
-//
-// What the tool changes in what an author typed, and what it does not do:
-//  - a row that has other than two cells is written as GitHub reads it (the cells
-//    after the second joined into it with `\|`, or an empty second cell): write a
-//    pipe in a cell as `\|`;
-//  - a `(current)` after a head link typed in a row or a line is defused with a
-//    zero-width space, so it is not read as a current revision;
-//  - a typed `</details>` in a row becomes `&lt;/details>`; the block ends at a line
-//    that is `</details>` alone;
-//  - text typed between the blocks, before the first or after the last, is kept
-//    below all the blocks, in order;
-//  - a block the author makes by typing a summary with a head link of this repo is
-//    read as a revision, since it is one: delete it to remove it;
-//  - an unclosed code fence typed inside the block hides the end marker from the
-//    check (and the tool), as it always did: close it;
-//  - what is left out at the size limit is whole old revisions; the text typed
-//    outside the blocks is never left out, so a description that is too long
-//    because of it stays too long: shorten it.
-//
-// The first write of a block rebuilds the heads before it from GitHub's
-// timeline of the PR (revisions-run.ts reads it; `headChain` and `capChain`
-// decide which heads and which revisions). The timeline's `head_ref_force_pushed`
-// events each carry the head after a force-push, in order: those are the heads
-// a force-push made, and the only heads the record names. What it does not
-// give: the head a PR opened at, once a force-push has replaced it (the first
-// head listed is then the first one a force-push made), the heads of plain
-// pushes (a plain push adds commits, and `committed` events carry no push
-// boundary, so the commits of several plain pushes between two force-pushes
-// are one revision, which its compare link covers), and any head
-// that was force-pushed away and never fetched (its note says its commits
-// were replaced; a revision whose commits are all gone from the PR says that
-// too, and one whose range GitHub failed to read says so). At most HISTORY_HEADS
-// heads are written: the first and the latest ones, with the true revision
-// numbers, and a line saying how many are not listed (parseTable reads it back,
-// so a later push keeps it). Revision 1 says `Opened` when no force-push came
-// before the head it names, else that it is the first head the record names.
-// What the author typed outside the blocks stays below them.
-//
-// A description with no revisions markers at all (an author, or a tool that
-// rewrote it, left the template's pair out) would never get a block, and
-// nothing would say so: `withPair` puts the empty pair back, so that the
-// first push that moves the head can write it (revisions-run.ts says when it
-// asks for one).
-//
-// Pure: texts in, texts out. revisions-run.ts reads and writes GitHub.
+// The block is the author's to edit, so it is parsed, never trusted. Pure: texts in, texts out.
+// revisions-run.ts reads and writes GitHub.
 
 import {
   htmlLeadBold,
@@ -156,7 +27,7 @@ const WHY_CHARS = 200;
 const HEADING = '## Revisions';
 const TABLE_HEAD = '| What changed | Why |';
 const TABLE_RULE = '| --- | --- |';
-/** The row of a revision that has none yet: the author fills it (read as no row, so the tool writes it again while there is none). */
+/** A row-less revision's row, for the author to fill (read as no row, so rewritten till filled). */
 const PLACEHOLDER = '|  |  |';
 const REV = /^([1-9]\d{0,5})( \(current\))?$/;
 const OMITTED = /^_(\d{1,6}) earlier revisions? left out to stay under GitHub's limit\._$/;
@@ -171,8 +42,7 @@ export type Row = {
   /** the revision's head, 40 hex */
   sha: string;
   /**
-   * the head before it, 40 hex, which its compare link spans (null for the first, and when the old
-   * head is gone)
+   * the head before it, 40 hex, which the compare link spans (null for the first, or when gone)
    */
   prev: string | null;
   /** the tool's note, HTML on one line (`Opened`, `rewritten from …`), or '' */
@@ -198,25 +68,21 @@ export const FIRST_KNOWN = "the first head GitHub's record of the PR names (earl
 export type TimelineEvent = Record<string, unknown>;
 
 /**
- * The heads a PR has had, oldest first, as far as its timeline says (the
- * header says what it can't): the head each force-push made, then the head
- * before the push that is being recorded (`before`, when a plain push) and the
- * current head. Empty when the timeline names no force-push (the caller then
- * starts from `before`), and when fewer than two distinct heads come out.
- * Consecutive repeats are one head.
+ * A PR's heads, oldest first: force-push heads, `before` (plain pushes), current. Empty with no
+ * force-push named, or under two distinct heads. Consecutive repeats are one.
  */
 export function headChain(
   events: readonly TimelineEvent[],
   { head, before }: { head: string; before: string | null },
 ): string[] {
+  // The timeline names only force-pushed heads (`head_ref_force_pushed`). Plain pushes between them
+  // are one revision. A replaced opening head is lost. Row 1 says `Opened` when no force-push
+  // preceded its head.
   return headHistory(events, { head, before }).chain;
 }
 
 /**
- * `headChain`, and whether its first head is one a force-push made (so that
- * earlier heads were replaced before it) rather than `before`, the head the PR
- * had before this push, which is its opening head when no force-push came
- * earlier.
+ * `headChain`, plus whether a force-push made its first head, rather than opening `before`.
  */
 export function headHistory(
   events: readonly TimelineEvent[],
@@ -238,9 +104,7 @@ export function headHistory(
 }
 
 /**
- * Which heads of a chain are written, each with its true revision number (its
- * place in the whole chain, from 1): all of them up to `max`, else the first
- * and the latest `max - 1`.
+ * Which heads are written, numbered by chain position: all up to `max`, else first and latest.
  */
 export function capChain(
   chain: readonly string[],
@@ -255,16 +119,13 @@ export function capChain(
 const FOOTER = /\r?\n---[ \t]*(?:\r?\n)+_[^\r\n]*_[ \t]*(?:\r?\n)*$/;
 
 /**
- * The description with the empty revisions marker pair in it when it has no
- * revisions marker at all, counted as the description check counts them
- * (`revisionsPair`): a marker is the whole of its line, outside fenced code,
- * so a fenced example or a marker quoted in a sentence doesn't stop the pair
- * being put in, and one torn or repeated pair is the author's to mend, which
- * the tool warns about. The pair goes where the template puts it: above the
- * index block of the changes tool when there is one, else at the end, ahead of
- * a footer rule, in the description's own line endings.
+ * The description with the empty revisions pair put in when it has no revisions marker, as
+ * `revisionsPair` counts. It goes above the changes tool's index block, else at the end before a
+ * footer rule.
  */
 export function withPair(body: string): string {
+  // Without a pair no block is ever written, silently. A marker is a whole line outside fenced
+  // code. A torn or repeated pair is the author's to mend; the tool warns.
   const found = revisionsPair(body);
   if (found.starts.length > 0 || found.ends.length > 0) return body;
   const { start, end } = blocks.markers('revisions');
@@ -283,8 +144,7 @@ export function withPair(body: string): string {
   } else {
     out = body.trimEnd() ? `${body.trimEnd()}${nl}${nl}${pair}${nl}` : `${pair}${nl}`;
   }
-  // A description that ends inside a fence that never closes would hide a pair
-  // put at the end: then it goes first, where no fence has opened yet.
+  // An unclosed trailing fence would hide an appended pair, so put it first.
   return revisionsPair(out).at ? out : `${pair}${nl}${nl}${body}`;
 }
 
@@ -301,13 +161,12 @@ export type Table = {
 };
 
 /**
- * The text of a cell or line with what could open or close an HTML comment, or start a bogus one
- * (`<!x`, `<?x`, `</ x`), made inert.
+ * Makes comment openers, closers and bogus ones (`<!x`, `<?x`, `</ x`) inert.
  */
 export const inert = (text: string) =>
   text
-    // `<!`, `<?` and `</` with no letter after it start a bogus comment, which ends at the first `>`
-    // and so can swallow the `</details>` after it, as `<!--` does.
+    // Letterless `<!`, `<?`, `</` start bogus comments to the first `>`. Like `<!--`, they swallow
+    // `</details>`.
     .replace(/<(?=[!?]|\/(?![A-Za-z]))/g, '&lt;')
     .replace(/--!?>/g, (m) => m.slice(0, -1) + '&gt;');
 
@@ -315,19 +174,15 @@ export const inert = (text: string) =>
 const STRUCTURAL = /<(?=\/?(?:table|thead|tbody|tfoot|tr|td|th|colgroup|col|caption|details|summary)\b)/gi;
 
 /**
- * One line of text as it is kept: on one line (U+2028 and U+2029 break a line for the check's
- * `^`, and not for GitHub, so they are spaces here), with a comment and a tag of the block's own
- * made harmless, so that it can't end the block. What is escaped reads back as the same text, and
- * is not escaped again.
+ * One line as kept: U+2028 and U+2029 become spaces (they break the check's `^`, not GitHub).
+ * Comments and block tags are made harmless. Escapes read back unchanged and aren't re-escaped.
  */
 const lineText = (text: string) =>
   inert(text.replace(/\s*[\r\n\u2028\u2029]\s*/g, ' ').trim()).replace(STRUCTURAL, '&lt;');
 
 /**
- * A line the author typed, or a row, with a `(current)` that the check would read as a Markdown
- * table's current row (straight after a head link that opens it, or in a first cell before a cell
- * that holds one) defused with a zero-width space. Only that one: a line already defused is left
- * as it is.
+ * Defuses typed `(current)` the check would misread, with a zero-width space. A line already
+ * defused is left alone.
  */
 const defusedRow = (line: string) =>
   line
@@ -338,10 +193,8 @@ const defusedRow = (line: string) =>
     );
 
 /**
- * A table row with the two cells of the table's header: GitHub drops the cells after the second and
- * pads a row with fewer, so a row of another count is written as it will read: the cells after the
- * first joined into the last, with their pipes escaped, or an empty last cell. A row of two cells is
- * left exactly as it is.
+ * A two-cell row as GitHub reads it: extras join the last (pipes escaped), else empty. Two cells
+ * stay as they are.
  *
  * @param row a line starting `|`
  */
@@ -370,9 +223,7 @@ function cells(line: string): string[] {
 }
 
 /**
- * A What cell of a Markdown table as the tool wrote it for the current row (each `<br>`-separated
- * line bold) back to the plain lines it holds, one bold layer taken off each line. What the tool
- * wrote is escaped, so a line it wrote never starts and ends with an unescaped `**` of its own.
+ * Unbolds a current row's What cell (`<br>` lines), one layer each. Escaped output has no own `**`.
  */
 function markdownLines(what: string, bold: boolean): string[] {
   return what
@@ -388,9 +239,8 @@ const COMPARE_LINE =
   /^(?:\[[^\]]*\]\(|<a href=")https:\/\/github\.com\/[^")]*\/compare\/([0-9a-f]{40})\.\.\.([0-9a-f]{40})(?:\)|"[^>]*>[\s\S]*<\/a>)$/;
 
 /**
- * What an old shape's revision holds, as the new shape keeps it: its notes go to the summary (the
- * compare link's old head is kept), the other lines of What become the first row's What, one after
- * another with `<br>` (`—` when there is none), and the old Why its Why cell.
+ * Converts an old revision. Notes and compare-link head go to the summary. Other What lines join
+ * row 1 with `<br>` (`—` if none).
  *
  * @param what the lines of What, each already one line
  * @param why
@@ -421,10 +271,8 @@ const FRAME =
   /^(?:(?:<\/?(?:table|thead|tbody|tfoot|colgroup|col)\b[^>]*>\s*)+|<thead\b[\s\S]*<\/thead>|<tr>\s*<th\b[\s\S]*<\/tr>)$/i;
 /** A row of one cell across the old HTML table, which holds a revision's next line. */
 const MORE = /^[ \t]*<tr>\s*<td\b[^>]*>([\s\S]*?)<\/td>\s*<\/tr>$/;
-// The header and the rule of a Markdown table of two columns, which the tool writes again, and the
-// row of a revision that has none yet (no cell holds anything): TABLE_HEAD_LINE, TABLE_RULE_LINE and
-// TABLE_EMPTY_LINE, from pr-template/body.ts, so that the check reads the same frame.
-/** A line of an old Markdown table's frame (its header and its rule), which the tool no longer writes. */
+// Header, rule and empty row (TABLE_*_LINE) come from pr-template/body.ts, matching the check. A line
+// of an old Markdown table's frame (its header and its rule), which the tool no longer writes. */
 const OLD_FRAME_LINE = /^\|\s*(?:Rev|What changed)\s*\|/;
 
 /** What a revision's summary line holds. */
@@ -438,22 +286,14 @@ export type Summary = {
   /** the compare link's new head */
   to?: string;
   /**
-   * what follows the ` · ` after the head link, `(current)` and the compare link, trimmed (`''`
-   * when nothing does); none without a ` · ` there
+   * what follows ` · ` after the head link, `(current)` and compare link, trimmed, `''` if none
    */
   note?: string;
 };
 
 /**
- * A reader of a revision's summary line, a head link of `where` (the repo, escaped for a pattern):
- * `<summary>`, the head link (bold first, then plain), `(current)`, a compare link, a note after
- * ` · `, then `</summary>` ending the line, with any spaces between them.
- *
- * A scan, a part at a time, and not one pattern: `(?:\s*·\s*([\s\S]*?))?\s*</summary>$` was cubic
- * on a summary of spaces after `· ` with text after `</summary>`, about 2 s at 2 KB (ci#157), and a
- * 64 KB description would have held `PR changes` to its time limit on every push. It reads what
- * that pattern read, its backtracking included (the property test keeps the pattern to check):
- * a compare link with no ` · ` after it and text left over is read as a note that holds the link.
+ * Reads summary lines with `where` (escaped repo) head links. Scans, as the old pattern was cubic
+ * (ci#157). The property test keeps it: leftover-text compare links are notes.
  */
 export function summaryReader(where: string): (label: string) => Summary | null {
   const html = htmlLink(where);
@@ -471,8 +311,8 @@ export function summaryReader(where: string): (label: string) => Summary | null 
     return pattern.exec(text);
   };
   /**
-   * What is left from `from`: a note after ` · ` (`''` when only spaces follow it), no note
-   * (`undefined`) when only spaces are left, or else null.
+   * What is left from `from`: a note after ` · ` (`''` if blank), `undefined` if only spaces, else
+   * null.
    */
   const tail = (middle: string, from: number): { note?: string } | null => {
     const sep = read(dot, middle, from);
@@ -503,18 +343,21 @@ export function summaryReader(where: string): (label: string) => Summary | null 
 }
 
 /**
- * Reads the block's content (what is between its markers): the `<details>` blocks the tool writes,
- * and the shapes earlier PRs hold.
+ * Reads the content between the block's markers: the tool's `<details>` blocks and earlier PRs'
+ * shapes.
+ * What the author typed is never destroyed.
  *
  * @param inner
  * @param repo `owner/name`: a head link must point here
  */
 export function parseTable(inner: string, repo: string): Table {
-  // The repo goes into a pattern: every character a pattern reads is escaped, the backslash with them.
+  // The next write converts older shapes: ci#132's HTML, ci#126's two-column, the four-column. Remove
+  // those readers once no open PR holds one. Numbers count from the oldest.
+  // The repo goes into a pattern, so escape every special character, backslash included.
   const where = repo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const link = `\\[\`([0-9a-f]{7})\`\\]\\(https://github\\.com/${where}/commit/([0-9a-f]{40})\\)`;
-  // The old four-column shape's Head cell is the link alone; the two-column shape's first cell
-  // opens with it: bold, with a pointer, on the current row, plain on an older one, either way read.
+  // The old four-column Head cell is just the link. The two-column first
+  // cell opens with it, bold with a pointer on the current row.
   const head = new RegExp(`^${link}$`);
   const tail = '( \\(current\\))?(?:<br>([\\s\\S]*))?$';
   const bold = new RegExp(`^${leadBold(link)}${tail}`);
@@ -539,8 +382,8 @@ export function parseTable(inner: string, repo: string): Table {
   /** A line starting `|` read as one revision's row of the two-column or the old four-column shape, or null. */
   const markdownRow = (line: string): Row | null => {
     const c = cells(line);
-    // The two-column shape: the head link opens the first cell; every cell after it is the Why
-    // (a pipe in the Why is the author's text, not another column).
+    // Two-column shape: the head link opens the first cell; all later
+    // cells are the Why (its pipes are author text).
     const asBold = c.length >= 2 ? bold.exec(c[0]) : null;
     const lead = asBold ?? (c.length >= 2 ? plain.exec(c[0]) : null);
     if (lead && lead[2].startsWith(lead[1])) {
@@ -571,8 +414,8 @@ export function parseTable(inner: string, repo: string): Table {
     return null;
   };
   const lines = inner.split(/\r?\n/);
-  // What the tool writes again, and so never keeps: the heading, an old Markdown table's header and
-  // rule, and a table's empty row.
+  // What the tool rewrites, so never keeps: the heading, an old table's
+  // header and rule, and an empty row.
   const isFrame = (line: string) =>
     line === HEADING || OLD_FRAME_LINE.test(line) || TABLE_RULE_LINE.test(line) || TABLE_EMPTY_LINE.test(line);
   const keepLine = (line: string) =>
@@ -641,8 +484,7 @@ export function parseTable(inner: string, repo: string): Table {
         }
         rows.push(row);
       } else {
-        // Not a revision: its opener is kept, and the lines after it are read as any are, so what
-        // the opener swallowed is the same once it is defanged and no longer opens a block.
+        // Not a revision: keep the opener and read on, leaving swallowed lines unchanged.
         keepLine(line);
         continue;
       }
@@ -650,8 +492,7 @@ export function parseTable(inner: string, repo: string): Table {
       continue;
     }
     if (line.startsWith('<tr')) {
-      // A row of the old HTML table runs to its `</tr>`, over lines if an author broke it, and over
-      // blank lines: up to the next row or the end of its tbody or table.
+      // Old HTML rows run to `</tr>`, across blank lines, up to next row or tbody/table end.
       let end = i;
       let text = raw.trimEnd();
       while (
@@ -699,8 +540,8 @@ export function parseTable(inner: string, repo: string): Table {
     else keepLine(line);
   }
   for (const [row, { what, why }] of old) Object.assign(row, fromOld(what, why, row.sha));
-  // A row of the new shapes has no number: it is its place from the oldest, which stays row 1
-  // when a note says rows between it and the rest were left out.
+  // New shapes number no rows: place from the oldest, keeping row 1 when
+  // a note says some were left out.
   const gap = omitted + capped;
   rows.forEach((r, i) => {
     if (r.rev === 0) r.rev = i === rows.length - 1 ? 1 : rows.length + gap - i;
@@ -718,7 +559,8 @@ export function previousHead(rows: readonly Row[]): string | null {
 }
 
 /**
- * A revision's summary: the head link, a compare link when a head comes before it, the note.
+ * A revision's summary: head link, compare link, note. The compare text keeps `compare` before the
+ * range. GitHub drops a link whose whole text is a range, and its row.
  */
 function summaryLine(row: Row, repo: string) {
   const link = `<a href="https://github.com/${repo}/commit/${row.sha}"><code>${row.sha.slice(0, 7)}</code></a>`;
@@ -731,13 +573,15 @@ function summaryLine(row: Row, repo: string) {
 }
 
 /**
- * A revision's block: open for the newest (`current`), the summary, a blank line, the table (its
- * header and rule are the tool's; the rows are the author's, as written, one empty one when there is
- * none), a blank line, what else the author typed, `</details>`.
+ * A revision block: open if `current`; summary, table (author's rows or empty), typed lines,
+ * `</details>`.
  */
 function revisionBlock(row: Row, repo: string): string[] {
   const rows = row.rows.map((r) => twoCells(defusedRow(lineText(r)))).filter((r) => r !== '');
   const typed = row.typed.map((l) => defusedRow(lineText(l))).filter((l) => l !== '');
+  // Set-width HTML tables scrolled sideways or read badly on phones. Blank lines keep Markdown
+  // rendering in details (tried, 402px). An old head never goes in the head link, or force-pushing
+  // back would pass the check.
   return [
     row.current ? '<details open>' : '<details>',
     summaryLine(row, repo),
@@ -752,8 +596,8 @@ function revisionBlock(row: Row, repo: string): string[] {
 }
 
 /**
- * The block's content: the heading (unless one stands before the block), a `<details>` for each
- * revision newest first, a note of left-out revisions, and the lines kept.
+ * The block's content: heading (unless one precedes), a `<details>` per revision newest first, a
+ * left-out note, and the kept lines.
  */
 export function renderTable(
   { rows, rest, omitted, capped = 0 }: Table,
@@ -782,9 +626,8 @@ export function renderTable(
 }
 
 /**
- * What a revision's summary says of the range between two heads: its compare link's old head, and
- * the note. A plain push (`ahead`) has no note, a rewrite says from which head and how many commits
- * it dropped, and a head that can't be read (`gone`) says so, with no compare link.
+ * What a summary says of the range between heads: compare link and note. `ahead` (plain push) has
+ * no note, a rewrite says what it dropped, `gone` has no link.
  */
 export function rangeNote({
   prev,
@@ -812,9 +655,8 @@ export function rangeNote({
 }
 
 /**
- * The goal's first sentence, for row 1's Why: the first line under the
- * `## Goal` (or `## Problem`) heading of the lines a reader sees, cut at its
- * first full stop and at WHY_CHARS, escaped. Empty when there is none.
+ * Row 1's Why: first `## Goal`/`## Problem` line, cut at first stop and WHY_CHARS, escaped. Empty
+ * when none.
  *
  * @param lines the description as `renderedLines` gives it
  */
@@ -829,9 +671,8 @@ export function goalSentence(lines: readonly string[]): string {
 }
 
 /**
- * The table with a revision for `head` added, and every other revision no longer current. A table
- * with no revision yet gets revision 1 for the head the PR opened at (`opened`), with the goal's
- * first sentence as the Why of its one row.
+ * The table with a revision for `head` added as the only current one. An empty table gets revision
+ * 1 for the opening head (`opened`), its row's Why the goal's first sentence.
  */
 export function addRevision(
   table: Table,
@@ -869,8 +710,8 @@ export function addRevision(
 }
 
 /**
- * The block's content held to REVISIONS_BUDGET by leaving out the oldest revisions whole, as the
- * header says; the rows of a revision that is kept are never touched.
+ * The content held to REVISIONS_BUDGET by leaving out the oldest revisions whole. Revision 1 and
+ * the newest always stay; a kept revision's rows are never touched.
  */
 export function budgeted(table: Table, repo: string, options: { heading: boolean }): string {
   const text = (t: Table) => renderTable(t, repo, options);

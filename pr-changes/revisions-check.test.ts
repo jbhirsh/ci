@@ -1,10 +1,5 @@
-// The changes tool and the description check read the revisions marker pair
-// the same way (`revisionsPair`), so a description one calls fixable is one
-// the other fixes: the check says "no pair" only where the tool puts it back,
-// and a pair the tool leaves alone (torn or repeated) is one the check says
-// to mend by hand. Run on the same bodies, through both. And the row a push
-// leaves to its author (ci#140): the check asks for it right after the tool's
-// write, passes once it is filled, and asks again after the next push.
+// The changes tool and check share `revisionsPair`, so what one calls fixable, the other fixes.
+// Also the row a push leaves its author (ci#140).
 
 import { describe, expect, it } from 'vitest';
 import { bodyProblems } from '../pr-template/body.ts';
