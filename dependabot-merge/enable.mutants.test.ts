@@ -17,25 +17,29 @@ const PR = {
 const env = { GITHUB_REPOSITORY: 'jbhirsh/sift', PR_NUMBER: '208' };
 const config = Buffer.from(JSON.stringify({ 'visual-review': {} })).toString('base64');
 
+/** The statuses GitHub lists for a commit: `Visual changes` saying `description`, or none. */
+const statuses = (description: string, login = 'github-actions[bot]') =>
+  JSON.stringify(description ? [{ id: 1, context: 'Visual changes', description, creator: { login } }] : []);
+
 /** A gh that answers by command, with the output as gh prints it: a newline last. */
 const gh = (status: string, content = `${config}\n`, calls: string[][] = []) => {
   return (args: string[]) => {
     calls.push(args);
     if (args[0] === 'pr' && args[1] === 'view') return JSON.stringify(PR);
     if (args[1]?.endsWith('/contents/.github/ci.json')) return content;
-    if (args[1]?.endsWith('/statuses')) return status;
+    if (args[1]?.includes('/rules/branches/')) return '[]\n';
+    if (args[1]?.includes('/statuses')) return status;
     return '';
   };
 };
 
 describe('the visual review gate, on its edges', () => {
   it('reads what gh prints with its trailing newline', () => {
-    expect(enable(env, gh('No visual changes\n'))).toBe('#208: turning auto-merge on');
-    expect(enable(env, gh('No visual changes\n\n'))).toBe('#208: turning auto-merge on');
+    expect(enable(env, gh(`${statuses('No visual changes')}\n`))).toBe('#208: turning auto-merge on');
   });
   it('takes a settings file that prints as only a newline for no settings, and a blank status for none yet', () => {
-    expect(enable(env, gh('', '\n'))).toBe('#208: turning auto-merge on');
-    expect(enable(env, gh('\n'))).toBe('#208: waiting for Visual changes on its head');
+    expect(enable(env, gh('[]\n', '\n'))).toBe('#208: turning auto-merge on');
+    expect(enable(env, gh(`${statuses('')}\n`))).toBe('#208: waiting for Visual changes on its head');
   });
 });
 
@@ -59,7 +63,7 @@ describe('enable, on its edges', () => {
   });
   it('warns on the Actions log, as a workflow command, when it merges without the bot token', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    enable(env, gh('No visual changes'));
+    enable(env, gh(statuses('No visual changes')));
     expect(log).toHaveBeenCalledTimes(1);
     expect(log.mock.calls[0][0]).toMatch(/^::warning::jbhirsh\/sift#208: no BOT_PR_TOKEN, /);
   });
@@ -71,7 +75,7 @@ describe('enable, on its edges', () => {
     };
     let thrown: unknown;
     try {
-      enable(env, gh('No visual changes'), { merge, warn: () => {} });
+      enable(env, gh(statuses('No visual changes')), { merge, warn: () => {} });
     } catch (error) {
       thrown = error;
     }

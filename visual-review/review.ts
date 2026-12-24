@@ -9,6 +9,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { newest, pages, statusFrom } from '../lib/github.ts';
+import { fromSource } from '../lib/status-source.ts';
 import { isPrRun } from '../lib/pr-run.ts';
 import type { TitledRun } from '../lib/pr-run.ts';
 import { parseUpload } from '../describe/describe.ts';
@@ -57,6 +58,10 @@ export type Io = {
   main: string;
   /** the Actions token's REST API */
   api: Api;
+  /** the app the rule takes `Visual changes` from, when not Actions (lib/status-source.ts) */
+  statusApp?: () => number | undefined;
+  /** that app's token, to post with */
+  appToken?: string;
   graphql: (query: string, variables: Record<string, unknown>) => unknown;
   /**
    * downloads a run's visual-shots artifact into `dir`: 'none' if none, 'expired' if gone. Other
@@ -283,11 +288,11 @@ function uploads(io: Io, number: number) {
 }
 
 /**
- * The `Visual changes` status on a commit, or null. Only the Actions token's: a PR's workflow could
+ * The `Visual changes` status on a commit, or null. Only the rule's source's: a PR's workflow could
  * post that name.
  */
 function statusOn(io: Io, sha: string) {
-  return statusFrom(io.api, io.repo, sha, CONTEXT);
+  return statusFrom(io.api, io.repo, sha, CONTEXT, fromSource(io.statusApp?.()));
 }
 
 /** How many of a PR's commits, and force-pushed heads, earlierResult looks at most, each. */
@@ -324,9 +329,9 @@ function forcePushedHeads(io: Io, number: number): string[] {
 }
 
 /**
- * The description of the PR's shown result: the Actions token's `Visual changes` on `head`, else on
- * earlier heads, newest first. First-shown times come only from Actions statuses, as PRs edit other
- * text.
+ * The description of the PR's shown result: `Visual changes` on `head`, else on earlier heads,
+ * newest first. Only the rule's source counts (lib/status-source.ts). First-shown times come only
+ * from its statuses, as PRs edit other text.
  */
 export function earlierResult(io: Io, number: number, head: string) {
   // A stacked PR's shared head counts: marks carry only for the same fingerprint.
@@ -812,12 +817,14 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
       },
       shown,
     });
-    io.api('POST', `repos/${io.repo}/statuses/${run.head_sha}`, {
-      state: st.state,
-      context: CONTEXT,
-      description: st.description,
-    });
+    const body = { state: st.state, context: CONTEXT, description: st.description };
+    const route = `repos/${io.repo}/statuses/${run.head_sha}`;
+    if (io.appToken && io.statusApp?.() !== undefined) io.api('POST', route, body, { token: io.appToken });
+    else io.api('POST', route, body);
     io.log(`visual-review: #${number} ${st.state}: ${st.description}`);
+    if (io.statusApp?.() !== undefined && !io.appToken) {
+      io.log('::warning::The branch rule takes Visual changes only from another app, and there is no token for it');
+    }
   };
   postStatus();
   // Main's run may have finished between reading it and posting "waiting". Its review found nothing

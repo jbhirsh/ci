@@ -60,11 +60,13 @@ export type Status = {
   context: string;
   state: string;
   description: string | null;
-  creator?: { login?: string } | null;
+  avatar_url?: string | null;
+  creator?: { login?: string; avatar_url?: string } | null;
 };
 
 /**
- * A commit status from `creator` only: anyone with statuses write, a PR's workflow too, can post any name.
+ * A commit status `from` the trusted source only: anyone with statuses write, a PR's workflow too,
+ * can post any name. status-source.ts's fromSource gives the branch rule's source.
  *
  * @returns the newest
  */
@@ -73,9 +75,9 @@ export function statusFrom(
   repo: string,
   sha: string,
   context: string,
-  creator: string = ACTIONS_BOT,
+  from: (status: Status) => boolean = (s) => s.creator?.login === ACTIONS_BOT,
 ): { state: string; description: string } | null {
   const list = pages(api, `repos/${repo}/commits/${sha}/statuses`) as Status[];
-  const found = newest(list.filter((s) => s.context === context && s.creator?.login === creator));
+  const found = newest(list.filter((s) => s.context === context && from(s)));
   return found ? { state: found.state, description: found.description ?? '' } : null;
 }

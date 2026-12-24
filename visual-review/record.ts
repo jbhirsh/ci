@@ -40,7 +40,7 @@ export function parsePage(id: string): Page {
 
 /**
  * The record line for a result. The PR's author can edit it: it only decides re-uploads and links,
- * never `Visual changes`, which reads Actions-token statuses alone.
+ * never `Visual changes`. That reads the rule's source alone (lib/status-source.ts).
  */
 export function recordLine({ sha, fingerprint, format, layout, run, assets, page }: Record) {
   return `<!-- visual-review:upload sha=${sha} fingerprint=${fingerprint} format=${format} layout=${layout} run=${run} assets=${assets.join(',')}${page ? ` page=${page}` : ''} -->`;

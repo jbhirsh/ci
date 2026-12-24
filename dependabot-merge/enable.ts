@@ -8,6 +8,9 @@ import { execFileSync } from 'node:child_process';
 import { summary } from '../lib/actions.ts';
 import { isAutofixPr } from '../lib/autofix-pr.ts';
 import { isMain } from '../lib/entry.ts';
+import { statusFrom } from '../lib/github.ts';
+import { fromSource, requiredApp } from '../lib/status-source.ts';
+import type { Api } from '../lib/comment.ts';
 
 export type Gh = (args: string[]) => string;
 
@@ -120,14 +123,15 @@ function visualStatus(repo: string, sha: string, gh: Gh) {
   if (typeof config !== 'object' || config === null || !('visual-review' in config)) {
     return undefined;
   }
-  const found = gh([
-    'api',
-    `repos/${repo}/commits/${sha}/statuses`,
-    '--jq',
-    // Only the Actions token's: anyone with statuses write can post one.
-    '[.[] | select(.context == "Visual changes" and .creator.login == "github-actions[bot]")][0].description // ""',
-  ]).trim();
-  return found || null;
+  const api: Api = (_method, route) => JSON.parse(gh(['api', route]));
+  const found = statusFrom(
+    api,
+    repo,
+    sha,
+    'Visual changes',
+    fromSource(requiredApp(api, repo, 'main', 'Visual changes')),
+  );
+  return found?.description || null;
 }
 
 /** The label that makes Claude Review review a draft (it skips drafts until then). */

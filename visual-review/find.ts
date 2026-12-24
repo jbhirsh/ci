@@ -13,6 +13,7 @@ import { setOutput } from '../lib/actions.ts';
 import { appConfig, appRoot } from '../lib/app.ts';
 import { ghApi } from '../lib/comment.ts';
 import { newest, pages, statusFrom } from '../lib/github.ts';
+import { fromSource, requiredApp } from '../lib/status-source.ts';
 import { isPrRun } from '../lib/pr-run.ts';
 import { pullOfRun } from '../lib/run-pr.ts';
 import { MANIFEST, parseManifest } from '../visual-shots/shots.ts';
@@ -195,10 +196,11 @@ export function targets({
   // Main's shots of this commit are in: settle whatever waited on them.
   const short = run.head_sha.slice(0, 7);
   const out: Target[] = [];
+  const from = fromSource(requiredApp(api, repo, main, CONTEXT));
   const pulls = pages(api, `repos/${repo}/pulls?state=open&base=${encodeURIComponent(main)}`) as Pull[];
   for (const pr of pulls) {
     if (pr.head.repo?.full_name !== repo) continue;
-    if (waitsOnMain(statusFrom(api, repo, pr.head.sha, CONTEXT), short)) {
+    if (waitsOnMain(statusFrom(api, repo, pr.head.sha, CONTEXT, from), short)) {
       out.push(...forPr(pr.number, pr.head.sha));
     }
   }

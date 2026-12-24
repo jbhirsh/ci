@@ -36,3 +36,5 @@ jobs:
       - uses: jbhirsh/ci/visual-review/all@main
         with:
           upload-token: ${{ secrets.BOT_PR_TOKEN }}
+          app-client-id: ${{ vars.CI_APP_CLIENT_ID }}
+          app-private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
