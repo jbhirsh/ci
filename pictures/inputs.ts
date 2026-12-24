@@ -1,15 +1,9 @@
-// pictures/attach's inputs, read from the environment the action sets
-// (action.yml), where they enter: whoever dispatched the app's caller wrote
-// them, so each is checked here and trusted after. A value that could do
-// more than name what it names (an option, a path out of the artifact, a
-// marker-ending `--`) is refused with a `pictures: …` message saying what it
-// should be. The token comes in as GH_TOKEN, for gh alone: it is never read
-// here, logged or parsed.
+// pictures/attach's inputs from action.yml's environment. Dispatcher-written, so checked here,
+// trusted after. One that could do more than name something is refused with a `pictures: …`
+// message. GH_TOKEN is for gh alone: never read, logged or parsed here.
 //
-//   node pictures/inputs.ts   exits 1 with the first refusal: the action's
-//                              first step, so a bad input (an unset
-//                              PICTURES_HOST_PR) stops the job before it
-//                              downloads anything
+//   node pictures/inputs.ts   exits 1 on the first refusal. As the
+//                              first step, bad inputs stop before downloads.
 
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -70,9 +64,8 @@ function within(name: string, value: string | undefined, fallback: number, min: 
 }
 
 /**
- * The block's name, as pr-gif's scenario names are: a word character, then
- * word characters, `.` or `-`, never `--`, which would end the marker's
- * HTML comment.
+ * The block's name, as pr-gif's scenario names are: a word character, then word characters, `.` or
+ * `-`. Never `--`, which would end the marker's HTML comment.
  */
 export function parseBlock(value: string | undefined) {
   const name = (value ?? '').trim();
@@ -85,11 +78,9 @@ export function parseBlock(value: string | undefined) {
 }
 
 /**
- * FILES: one picture a line, `path | caption`, the caption optional (the
- * file's name by default); blank lines are passed over. A path is relative
- * to the artifact's folder and stays in it: no leading `/`, no `..` anywhere,
- * no `.` segment, no NUL, only plain name characters (it goes into a Markdown
- * link, where a space or `)` would end it).
+ * FILES: one `path | caption` a line; the caption defaults to the file's name. A path stays in the
+ * artifact's folder (no leading `/`, `..`, `.` segment or NUL). Only plain name characters: a space
+ * or `)` would end its Markdown link.
  */
 export function parseFiles(value: string | undefined): Picture[] {
   const files: Picture[] = [];

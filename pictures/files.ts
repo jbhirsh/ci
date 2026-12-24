@@ -1,9 +1,6 @@
-// The pictures FILES names, checked in the artifact's folder before any is
-// uploaded. The artifact is what a CI run made, maybe from a patch nobody
-// reviewed (sift's mockup runs), so its files are read as bytes and nothing
-// more: each must be a regular file inside the folder (a link out of it is
-// refused), at most the 10 MB GitHub attaches, and a PNG, JPEG or GIF by its
-// first bytes, matching its extension, so nothing else goes up as a picture.
+// The pictures FILES names, checked in the artifact's folder before upload. Artifacts may come from
+// unreviewed patches (sift's mockups), so files are only bytes. Regular, inside the folder, at
+// most 10 MB, PNG/JPEG/GIF magic matching extension.
 
 import { closeSync, openSync, readSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';

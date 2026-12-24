@@ -30,9 +30,8 @@ function artifact(names: readonly string[]) {
 }
 
 /**
- * A fake gh over a repository's issues and PRs (their descriptions), which
- * `--attach` rewrites as gh's manual says: each local reference to an
- * attached file becomes its URL. Records every call.
+ * A fake gh over a repository's issues and PR descriptions. `--attach` rewrites them as gh's manual
+ * says: each local reference becomes its URL. Records every call.
  */
 function fakeGh(
   posts: Record<string, { pr: boolean; body: string }>,
@@ -323,8 +322,8 @@ describe('node pictures/cli.ts, in this process', () => {
   afterEach(() => {
     script.gh = undefined;
     vi.restoreAllMocks();
-    // Should main come to await something, its failure would land here,
-    // on the test process, after runAsScript has read the exit code.
+    // If main ever awaits something, its failure lands here, on the
+    // test process, after runAsScript has read the exit code.
     expect(process.exitCode).toBeUndefined();
   });
 

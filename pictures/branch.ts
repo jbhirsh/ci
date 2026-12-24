@@ -1,48 +1,14 @@
-// The Files job of the pictures route (.github/workflows/pictures.yml,
-// ci#133): takes the pictures a Claude session pushed to a `pictures/<name>`
-// branch and writes the ones FILES names into a fresh folder, for
-// pictures/from-branch/action.yml to upload as the run's artifact, which
-// pictures/attach then attaches. A session can push a branch and dispatch a
-// workflow but can't upload a file, so this is how its own pictures (a
-// screenshot of GitHub's page, say) reach a description.
+// The pictures route's Files job (pictures.yml, ci#133): Claude sessions can push `pictures/<name>`
+// branches, not upload. Copies FILES into a fresh folder for pictures/attach. Inputs are checked on
+// entry.
 //
-//   node pictures/branch.ts name          checks BRANCH, sets the step output `branch`
-//   node pictures/branch.ts fetch <dir>   checks every other input, then writes the
-//                                          named files into <dir>, which must not exist
-//   node pictures/branch.ts delete        deletes BRANCH (already gone is fine)
+//     node pictures/branch.ts name          checks BRANCH, sets the step output `branch`
+//     node pictures/branch.ts fetch <dir>   checks every other input, then writes the
+//                                            named files into <dir>, which must not exist
+//     node pictures/branch.ts delete        deletes BRANCH (already gone is fine)
 //
-// Every input comes from whoever dispatched the run, so each is checked here,
-// where it enters, and trusted after:
-//   - BRANCH is `pictures/` then one name by the block's rule (a word
-//     character, then word characters, `.` and `-`, no `--`, no `..`, not
-//     ending in `.` or `.lock`), at most 100 characters: nothing else, so the
-//     delete can't reach `main` or any other branch, and no value is an
-//     option or another ref.
-//   - FILES is parseFiles' (pictures/inputs.ts), with no segment starting
-//     with `-` or `.` (upload-artifact leaves hidden files out).
-//   - HOST_PR and TARGET are numbers with nothing around them, as the run's
-//     concurrency group is named for HOST_PR as given (an empty HOST_PR says
-//     to set PICTURES_HOST_PR).
-//   - The rest is pictures/attach's own check (parseInputs), run here first
-//     so a bad TARGET stops the run before anything is uploaded.
-//
-// The branch is never checked out. Its tree and blobs are read through the
-// REST API at `refs/heads/<branch>`, and only the named paths are taken,
-// each a regular file (mode 100644: no link, no submodule, nothing
-// executable) of at most the 10 MB GitHub attaches. ci is public and
-// upload-artifact follows links, so a link on the branch, checked out, could
-// put a runner's file in the artifact; read as a blob, it never becomes one.
-// checkFiles (pictures/files.ts) then holds each to its picture type.
-//
-// The delete goes by the branch's name, not the commit read: a push to the
-// same branch after its tree was read is deleted with it, unread. GitHub has
-// no conditional ref delete, so a check of its commit first would only
-// narrow that; a session pushes once and uses a new name per dispatch
-// (CONTRIBUTING.md, "Pictures from a session").
-//
-// This job holds only the Actions token (contents write, to read the branch
-// and delete it), never the person's: pictures.yml's header says what the
-// route trusts, and what it doesn't guard against.
+// Holds only the Actions token (contents write), never the person's. pictures.yml's header says
+// what the route trusts.
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -68,6 +34,7 @@ export const ARTIFACT = 'pictures';
  * BRANCH, exactly as given: `pictures/<name>`, or a `pictures: …` refusal.
  */
 export function parseBranch(value: string | undefined) {
+  // Only this shape: delete can't reach other branches, and nothing reads as option or ref.
   const branch = value ?? '';
   const name = branch.startsWith(PREFIX) ? branch.slice(PREFIX.length) : '';
   if (
@@ -86,9 +53,8 @@ export function parseBranch(value: string | undefined) {
 }
 
 /**
- * FILES, as parseFiles reads it, with no segment that starts with `-` (an
- * option, wherever a path is passed on) or `.` (a hidden file, which
- * upload-artifact leaves out).
+ * FILES per parseFiles, refusing `-` segments (options) and `.` ones (upload-artifact skips
+ * hidden).
  */
 export function parseNamedFiles(value: string | undefined): Picture[] {
   const files = parseFiles(value);
@@ -113,9 +79,7 @@ export function parseRouteInputs(env: Record<string, string | undefined>) {
       'pictures: no host PR: pass host-pr, or set the repository variable PICTURES_HOST_PR to a PR whose description may be overwritten',
     );
   }
-  // The concurrency group is named for HOST_PR as given: " 7" would be PR 7
-  // in another group, editing its description beside a run of pr-gif's.
-  // TARGET is held to the same, so the two numbers read alike.
+  // The concurrency group uses raw HOST_PR: " 7" would edit PR 7 beside pr-gif. TARGET matches.
   for (const [name, value] of [
     ['HOST_PR', host],
     ['TARGET', env.TARGET ?? ''],
@@ -170,8 +134,8 @@ function treeOf(api: Api, repo: string, branch: string): Map<string, TreeEntry> 
 }
 
 /**
- * Writes the named files from the branch into `dir`, a folder that must not
- * exist yet, then checks them as pictures.
+ * Writes the named files from the branch into `dir`, which must not exist yet, then checks them as
+ * pictures.
  */
 export function readBranch({
   api,
@@ -186,6 +150,8 @@ export function readBranch({
   files: readonly Picture[];
   dir: string;
 }) {
+  // Read as blobs, never checked out: ci is public and upload-artifact follows links to runner
+  // files. Only plain files (mode 100644), so no link, submodule or executable.
   const entries = treeOf(api, repo, branch);
   const named: Array<{ file: string; entry: TreeEntry }> = [];
   for (const { path: file } of files) {
@@ -234,6 +200,8 @@ export function deleteBranch({
   log: (line: string) => void;
 }) {
   try {
+    // By name, not the commit read, so a later push is deleted unread. GitHub has no conditional ref
+    // delete, so a session pushes once, under a new name (CONTRIBUTING.md, "Pictures from a session").
     api('DELETE', `repos/${repo}/git/refs/heads/${branch}`);
     log(`pictures: deleted ${branch}`);
   } catch (error) {

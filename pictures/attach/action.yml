@@ -74,8 +74,8 @@ runs:
       with:
         node-version: 24
 
-    # Every input checked before anything is downloaded or installed, so a
-    # bad one (an unset PICTURES_HOST_PR) stops the job at once.
+    # Inputs are checked before any download or install. A bad one (unset PICTURES_HOST_PR) stops at
+    # once.
     - name: The inputs
       shell: bash
       env:
@@ -98,9 +98,8 @@ runs:
         github-token: ${{ inputs.github-token }}
         path: pictures-in
 
-    # `--attach` came in gh 2.99 (lib/gh.ts). The runner's image installs
-    # gh from GitHub's own apt source, so an image whose gh lags upgrades
-    # from there, signed, rather than from a download.
+    # `--attach` came in gh 2.99 (lib/gh.ts). The runner image's gh may
+    # lag, so upgrade from GitHub's signed apt source, not a download.
     - name: A gh that can attach
       shell: bash
       run: |
