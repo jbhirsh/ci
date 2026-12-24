@@ -1,24 +1,9 @@
-// Fails a PR when one of its commits breaks a commit-message rule every repo
-// here shares (claude-rules/CLAUDE.md, "Commits") that a script can judge:
-//   - the subject is at most 72 characters;
-//   - a blank line and a body follow the subject (trailers alone don't
-//     count as a body);
-//   - no fixup!/squash!/amend! commits or "wip"/"oops" subjects, which
-//     belong squashed into the commit they patch; nor a subject answering
-//     review ("Address review", "Apply suggestions from code review",
-//     "Review feedback"), nor a bare patch-up that names nothing it
-//     changes ("Fix typo", "Fix lint", "Fix tests", "Fix CI"). A subject
-//     that names its change ("Fix typo in the README") passes: it can be a
-//     PR's whole point;
-//   - no merge commits: history is linear (rebase, not merge).
-// Whether the subject is imperative and the body explains why is left to
-// the author (claude-rules/CLAUDE.md, "Commits"): no script can judge it.
-// Dependabot's commits are exempt (their format is Dependabot's);
-// claude-autofix's commits are checked like any other.
+// Fails a PR whose commits break shared commit-message rules a script can judge
+// (claude-rules/CLAUDE.md, "Commits"). Imperative mood and saying why are left
+// to the author. Dependabot's commits are exempt; autofix's aren't. Run as
+// commits/action.yml does:
 //
-// Reads the PR's commits from the API, so the app's checkout can stay
-// shallow: `node check.ts` with GH_TOKEN (pull-requests: read), PR_NUMBER
-// and GITHUB_REPOSITORY set, as commits/action.yml runs it.
+//     node check.ts    GH_TOKEN, PR_NUMBER, GITHUB_REPOSITORY
 
 import { execFileSync } from 'node:child_process';
 import { isMain } from '../lib/entry.ts';
@@ -36,12 +21,7 @@ export type Commit = {
 };
 
 const SQUASH_ME = /^((fixup|squash|amend)!|(wip|oops)([^a-z]|$))/i;
-/**
- * A subject that is only a reply to review, as a whole subject ("Address
- * review", "Apply suggestions from code review", "Review feedback"): the
- * change belongs in the commit reviewed. Anchored at both ends, so a subject
- * that goes on to name something ("Respond to feedback form errors") passes.
- */
+/** A subject that is only a reply to review: it belongs in the commit reviewed. Anchored, so longer subjects pass. */
 const REVIEW_REPLY =
   /^((address(es|ed|ing)?|appl(y|ies|ied|ying)|respond(s|ed|ing)? to) (the |all )?((code|pr|claude|copilot) )?(review|feedback|suggestions?|comments?|nits?)( (feedback|comments?|suggestions?|nits?))?( from (code )?review)?|appl(y|ied) suggestions? from @\S+|fix(es)? from (code )?review|((code|pr|claude|copilot) )?review (feedback|comments|fixes|changes|nits)|pr (feedback|comments))\.?$/i;
 /** A patch-up that is the whole subject: "Fix typo", "Fix lint", "Fixed tests." */
@@ -51,11 +31,8 @@ const TRAILER = /^[A-Za-z][A-Za-z-]*: /;
 const KNOWN_TRAILER = /^(co-authored-by|signed-off-by|claude-session): /;
 
 /**
- * The body: everything after the subject's blank line, minus a closing
- * trailer block (Co-Authored-By: and the like). A last paragraph counts as
- * trailers when every line is "Key: value" and either it follows a body
- * paragraph or it names a known trailer, so a body line that happens to read
- * "Why: ..." still counts as body.
+ * The body, minus a closing trailer block. A last paragraph of "Key: value" lines counts as trailers after a body,
+ * or when naming a known one. So "Why: ..." still counts.
  */
 export function body(message: string): string {
   const rest = message.split('\n').slice(2).join('\n');
@@ -69,6 +46,8 @@ export function body(message: string): string {
   }
   return paragraphs.join('\n\n');
 }
+
+// A subject naming its change ("Fix typo in the README") passes: it can be a PR's whole point.
 
 /**
  * What's wrong with one commit's message: nothing for Dependabot's, and for
