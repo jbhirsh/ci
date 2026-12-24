@@ -1,91 +1,12 @@
-// The sync (ci#109): keeps each app's copies of the files in
-// sync/manifest.json byte-identical to their source here, through one PR per
-// app from `bot/sync-files` that merges itself once the app's required checks
-// pass. .github/workflows/sync-files.yml runs it for each app after this
-// repo's CI passes on main, or by hand, in two jobs:
+// The sync (ci#109) keeps each app's copies of sync/manifest.json's files byte-identical to source.
+// Each app gets one PR from `bot/sync-files`, which merges once required checks pass.
+// The workflow .github/workflows/sync-files.yml runs it after main's CI, or by hand.
 //
-//   node sync/sync.ts check     (both jobs) refuses before anything reaches an
-//                                app: an empty BOT_PR_TOKEN, or a ci commit whose
-//                                CI didn't pass; skips one that isn't main's head,
-//                                or isn't the checkout (main) the job runs
-//   node sync/sync.ts prepare   (sync/prepare: no token, the only place an
-//                                app's code runs) writes the app's ci.json for
-//                                each file that adds a companion, formatted by
-//                                the app's own Prettier (installed only then),
-//                                into prepared.json, the next job's artifact
-//   node sync/sync.ts publish   (sync, BOT_PR_TOKEN, no app code) opens,
-//                                rebuilds, leaves or closes the PR, then fails
-//                                naming whatever keeps it from merging
-//   node sync/sync.ts dry-run <app> <app dir>
-//                                prints the PR the sync would open for that
-//                                checkout, from this checkout's manifest; reads
-//                                nothing else and writes nothing
+//     node sync/sync.ts check | prepare | publish
+//     node sync/sync.ts dry-run <app> <app dir>
 //
-// What publish does, every run, for one app:
-//   1. Reads the app's main as it is now, by git (a shallow, blobless fetch:
-//      the apps are hundreds of MB), and works out which files differ
-//      (plan.ts). The template is checked first (its shape), and a bad one
-//      is refused before anything is pushed. The workflows it writes are
-//      linted by this repo's CI (sync/content.test.ts), which must have
-//      passed on the commit: that lint reads YAML, and the sync imports no
-//      package, so its jobs install none. prepared.json is data: only its
-//      ci.json texts are used, each held to the guard, and only when its
-//      commit is still main's head.
-//   2. Finds the open sync PR (into main, from the app's own bot/sync-files,
-//      its description carrying plan.ts's MARKER; one from that branch
-//      without it is a person's, and the run refuses it) and decides
-//      (plan.ts's decide): nothing differs and none is open, nothing to do
-//      but delete a stale branch; nothing differs any more, close it with a
-//      comment and delete the branch; its branch already holds these bytes
-//      and can merge, leave it (rebuilding would rerun every check: sift's
-//      take an hour); otherwise rebuild it. A branch behind main where the
-//      app requires an up-to-date one, or in conflict with main, is rebuilt
-//      from main's head, which ends both: a conflict therefore never
-//      outlives a run to be reported.
-//   3. A rebuild turns auto-merge off first, then makes one commit per file
-//      on the app's head (with the file's companions in the same commit), with
-//      git's plumbing and no work tree, and force-pushes the branch, leased to
-//      the head it read. Never a merge commit: the apps' commit check refuses
-//      them. A synced path that is a link or a submodule in the app is
-//      refused. A push GitHub refuses for want of the Workflows permission
-//      fails naming it, and, being atomic, changes nothing.
-//   4. The guard reads what GitHub holds, after a push and on a kept branch
-//      alike (the compare and tree APIs): only the manifest's paths (and
-//      ci.json, for a companion), each added or modified, never renamed,
-//      deleted or a mode change, every one a plain file, each blob
-//      byte-identical to its source, and ci.json the app's plus exactly the
-//      companion keys (companion.ts's settingsProblems). Only then is the PR
-//      opened or its description rewritten, and auto-merge (squash) turned on
-//      bound to that head (expectedHeadOid, gh's --match-head-commit), unless
-//      the run's auto-merge setting is off, which leaves it for a person. A
-//      draft PR is left without auto-merge: making one a draft is how to hold
-//      it. If GitHub refuses to open the PR, the pushed branch is deleted
-//      again, so the app is as it was.
-//   5. Reads the PR's review threads and, when its head is not new, its
-//      required checks (the app's branch rules), and fails the run naming
-//      each unresolved thread and failed check, or, for a PR GitHub calls
-//      blocked with neither, that state and main's rule types. A check still
-//      running is no cause. Nothing waits: a PR that is stuck later is
-//      reported at the next run (a ci change, or a dispatch). A failure
-//      after the push still prints what the run did first. CodeQL's
-//      "Unpinned tag" thread on a synced workflow is expected (the callers
-//      use ci@main on purpose, by the owner's decision): the run replies why
-//      and resolves it first, as nobody else reads a bot's PR; any other
-//      thread is still a cause.
-//
-// What it does not do, by decision: a sync PR someone closes is opened
-// afresh at the next drift (closing it is no way to stop the sync: make it a
-// draft, or dispatch with auto-merge off); a synced file of the app that
-// isn't UTF-8 text is refused, not synced.
-//
-// The token (BOT_PR_TOKEN, ci's Actions secret): a person's fine-grained
-// token, since a PR or push the Actions token makes starts no workflow, so
-// the app's required checks would never report. It needs, on each app,
-// Contents, Pull requests and Workflows read and write, and Checks and
-// Commit statuses read. There is no fallback: an empty one fails at once.
-// GitHub can't be asked what a fine-grained token may do, so a token that
-// may push but not open a PR is found by the refusal, and the branch it
-// pushed is deleted again.
+// By decision, closing a sync PR doesn't stop the sync: the next drift opens another. To hold it,
+// draft it or dispatch with auto-merge off.
 
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -118,7 +39,11 @@ import { isMain } from '../lib/entry.ts';
 export type Graphql = (query: string, variables: Record<string, unknown>) => unknown;
 export type Git = (args: string[], options?: { input?: string | Buffer; env?: Record<string, string> }) => string;
 
-/** The secret the token comes from, as every refusal names it. */
+/**
+ * The secret the token comes from, as every refusal names it. A person's fine-grained token, an
+ * Actions secret, with no fallback. Actions-token PRs and pushes start no workflow, so checks
+ * never report.
+ */
 export const SECRET = 'BOT_PR_TOKEN';
 /** The PR template, whose shape is checked before it is synced. */
 const TEMPLATE = '.github/pull_request_template.md';
@@ -152,11 +77,9 @@ function shaOf(value: string | undefined, name: string) {
 }
 
 /**
- * What is wrong with the files the sync would write, before any is written:
- * the template's shape (structure.ts). The workflows it writes are linted
- * by this repo's CI instead (sync/content.test.ts, with lint/actions.ts),
- * which must have passed on the commit before the sync runs: that lint reads
- * YAML, and the sync imports no package, so its jobs install none.
+ * What is wrong with the files the sync would write, checked first: the template's shape. This
+ * repo's CI must have linted the workflows (sync/content.test.ts). The sync imports no package, so
+ * its jobs install none.
  */
 export function contentProblems(files: Resolved[], ciRoot: string): string[] {
   return files
@@ -228,15 +151,12 @@ export async function settingsAfter(
 // ---------------------------------------------------------------- check
 
 /**
- * The run's first step: refuses an empty token before any other command, and
- * a ci commit whose CI didn't pass; says to skip a commit that main has moved
- * past (that newer commit's own run syncs it).
+ * Both jobs' first step, before anything reaches an app. It refuses an empty token or a ci commit
+ * whose CI failed. It skips a commit main passed.
  *
- * @param env TOKEN_SET, CI_SHA, and GH_TOKEN (the Actions token, with actions
- *   read here)
+ * @param env TOKEN_SET, CI_SHA, GH_TOKEN (Actions, with actions read)
  * @param api
- * @param checkedOut the commit this repo's checkout holds:
- *   the workflow checks out main, so it must be CI_SHA, or main has moved on
+ * @param checkedOut must equal CI_SHA
  */
 export function check(
   env: Record<string, string | undefined>,
@@ -278,8 +198,8 @@ export function check(
 // -------------------------------------------------------------- prepare
 
 /**
- * A reader of an app's checkout on disk, refusing a file that isn't UTF-8
- * text (publish, reading git's text, would see it lossily).
+ * A reader of an app's checkout on disk. It refuses a file that isn't UTF-8 text, which publish
+ * would read lossily.
  */
 function diskReader(root: string, app: string): (file: string) => Buffer | null {
   return (file) => {
@@ -295,13 +215,12 @@ function diskReader(root: string, app: string): (file: string) => Buffer | null 
 }
 
 /**
- * The tokenless step: works out the changes from the app's checkout, and for
- * each one that adds companions writes the app's ci.json as it will be,
- * formatted by the app's own Prettier, which it installs (with no install
- * scripts) only then. publish re-reads everything else itself, from git.
+ * The tokenless step, the only one running app code. For companions, it installs the app's Prettier
+ * without install scripts. It writes prepared.json, publish's artifact; publish re-reads the rest
+ * from git.
  *
  * @param env APP, APP_ROOT, SYNC_OUT
- * @param deps `ciRoot`: this repo's checkout, unless a test brings its own
+ * @param deps tests' `ciRoot`
  * @returns what to print
  */
 export async function prepare(
@@ -338,7 +257,8 @@ export async function prepare(
 // -------------------------------------------------------------- publish
 
 /**
- * What prepare left, checked where it enters the step with the token.
+ * What prepare left, checked where it enters the step with the token. It is data: only its ci.json
+ * texts are used, each guarded, while its commit is main's head.
  */
 export function readPrepared(file: string): { appSha: string; settings: Record<string, string> } {
   let text: string;
@@ -378,10 +298,8 @@ export type Pull = {
 };
 
 /**
- * The app's open sync PR, or null: one into main from the app's own
- * bot/sync-files whose description carries the sync's marker. Anyone can
- * push a branch of that name, so an open PR from it without the marker is a
- * person's, and the run refuses rather than force-push it.
+ * The app's open sync PR into main, or null, known by the sync's marker. Anyone can push that
+ * branch name. So an open PR without the marker is a person's: refuse it.
  */
 function openPull(api: Api, repo: string): Pull | null {
   const [owner] = repo.split('/');
@@ -522,8 +440,8 @@ export function guard({
 }
 
 /**
- * git in a folder, its output as text; the environment's GIT_* left out, so
- * nothing a hook or a caller set reaches it.
+ * git in a folder, its output as text. The environment's `GIT_*` is left out, so no hook or caller
+ * setting reaches it.
  */
 export function gitIn(cwd: string): Git {
   const base = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
@@ -540,9 +458,8 @@ export function gitIn(cwd: string): Git {
 }
 
 /**
- * The environment that hands the token to git for github.com, as
- * actions/checkout does, but in this process's children only (nothing on
- * disk).
+ * The environment that hands git the token for github.com, as actions/checkout does. Only this
+ * process's children get it, and nothing goes on disk.
  */
 function tokenEnv(token: string): Record<string, string> {
   return {
@@ -561,17 +478,14 @@ const stderrOf = (error: unknown) => String((error as { stderr?: unknown })?.std
 const said = (error: unknown) => `${error instanceof Error ? error.message : String(error)}\n${stderrOf(error)}`;
 
 /**
- * The refusals GitHub gives when a PR could merge now, so auto-merge has
- * nothing to wait for: its merge state is clean, unstable (a check that
- * isn't required failed) or has_hooks. gh's `pr merge --auto` merges such a
- * PR at once for the same three states (its isImmediatelyMergeable).
+ * GitHub refuses auto-merge when a PR could merge now: clean, has_hooks, or unstable (an optional
+ * check failed). gh's `pr merge --auto` merges those at once (its isImmediatelyMergeable).
  */
 const MERGEABLE_NOW = /\bis in (clean|unstable|has_hooks) status\b/i;
 
 /**
- * Turns auto-merge on for the PR's verified head, squashing; merges it at
- * once, bound to that head, when GitHub says there is nothing to wait for.
- * Any other refusal fails, naming the PR and what to do.
+ * Turns auto-merge on, squashing, bound to the verified head. When there is nothing to wait for,
+ * merges at once. Any other refusal fails, naming the PR and the fix.
  */
 function autoMerge({
   api,
@@ -613,8 +527,8 @@ function autoMerge({
 }
 
 /**
- * Turns the PR's auto-merge off: before its branch is pushed, when the guard
- * refuses it, or when this run may not turn it on.
+ * Turns the PR's auto-merge off: before a push, on a guard refusal, or when this run may not enable
+ * it.
  */
 function autoMergeOff(graphql: Graphql, pull: Pull) {
   graphql(
@@ -684,9 +598,11 @@ function threadsOf(graphql: Graphql, repo: string, number: number): Thread[] {
 }
 
 /**
- * Answers and resolves CodeQL's expected "Unpinned tag" threads (plan.ts's
- * `expectedPinFinding`): the branch rule holds a merge while any thread is
- * open, and no person reads a bot's PR. Returns the threads still to count.
+ * Answers and resolves CodeQL's expected "Unpinned tag" threads (plan.ts's `expectedPinFinding`).
+ * Callers use `@main` by the owner's decision. Open threads block a merge, and nobody reads a bot's
+ * PR.
+ *
+ * Returns the threads still to count.
  */
 function answerExpected(graphql: Graphql, threads: Thread[]): { threads: Thread[]; said: string[] } {
   const said: string[] = [];
@@ -721,8 +637,8 @@ function answerExpected(graphql: Graphql, threads: Thread[]): { threads: Thread[
 }
 
 /**
- * The app's rules on main: the status checks they require, and the type of
- * every rule, for a PR GitHub calls blocked with nothing else to name.
+ * The app's rules on main: required status checks and every rule's type. The types name the cause
+ * when a blocked PR shows nothing else.
  */
 function rulesOf(api: Api, repo: string): { required: string[]; types: string[] } {
   const rules = pages(api, `repos/${repo}/rules/branches/main`) as {
@@ -742,9 +658,9 @@ function rulesOf(api: Api, repo: string): { required: string[]; types: string[] 
 const PLAIN = new Set(['100644', '100755']);
 
 /**
- * Builds the branch: one commit per change on `base`, with git's plumbing
- * (no work tree, no blob of the app fetched), and pushes it, leased to the
- * head it read. Returns the new head.
+ * Builds the branch and pushes it, leased to the head read: one commit per change on `base`. git's
+ * plumbing needs no work tree or app blob. Never a merge commit, which the apps' commit check
+ * refuses. Returns the new head.
  */
 function build({
   git,
@@ -787,8 +703,8 @@ function build({
       }
       git(['update-index', '--add', '--cacheinfo', `${mode},${blob},${file}`]);
     }
-    // --missing-ok: without it git first fetches every blob the index
-    // names, the whole app (hundreds of MB), to check they exist.
+    // --missing-ok: without it git first fetches every blob the index names. That is the whole app
+    // (hundreds of MB), just to check they exist.
     const tree = git(['write-tree', '--missing-ok']).trim();
     const { subject, body } = commitMessage(change, ciSha);
     parent = git(['commit-tree', tree, '-p', parent, '-m', subject, '-m', body], {
@@ -796,9 +712,8 @@ function build({
     }).trim();
   }
   try {
-    // push.negotiate: once main has moved past `base`, GitHub no longer
-    // advertises it, and without negotiating git fetches every blob of
-    // base's tree to work out what to send: the whole app again.
+    // push.negotiate: once main moves past `base`, GitHub stops advertising it. Without
+    // negotiating, git then fetches all of base's blobs: the whole app again.
     git(
       [
         '-c',
@@ -812,11 +727,8 @@ function build({
       { env: tokenEnv(token) },
     );
   } catch (error) {
-    // What git printed, never the error's message: that starts with the
-    // whole command line, whose two SHAs hold "403" about one push in 55.
-    // Git's stderr names the pushed SHA too (" ! [rejected] <sha> -> …"), so
-    // a refusal is matched in git's own words for it: "Permission to … denied",
-    // "The requested URL returned error: 403", "Authentication failed".
+    // Match git's stderr, not the error's message, whose SHAs can hold "403". stderr names the
+    // pushed SHA too. So match git's own refusal wording. A refused atomic push changes nothing.
     const text = stderrOf(error);
     if (/refusing to allow .*workflow/i.test(text)) {
       throw new Error(
@@ -836,10 +748,7 @@ function build({
   return parent;
 }
 
-/**
- * An error that also carries what the run had done when it was thrown, so
- * the log says it (main prints `done` first).
- */
+/** An error that also carries what the run had done, so main's log says it first. */
 function withDone(error: unknown, done: string[]) {
   const out = error instanceof Error ? error : new Error(String(error));
   (out as Error & { done?: string[] }).done = done;
@@ -847,14 +756,12 @@ function withDone(error: unknown, done: string[]) {
 }
 
 /**
- * The step with the token: brings the app's sync PR in line with this
- * repo's files, then fails naming whatever keeps it from merging.
+ * The step with the token, running no app code. It opens, rebuilds, leaves or closes the sync PR,
+ * then fails naming any merge blocker.
  *
- * @param env APP, CI_SHA, GH_TOKEN, SYNC_OUT,
- *   RUN_URL, and AUTO_MERGE ('false' leaves the PR for a person to merge)
- * @param deps `remote` and `ciRoot`: the app's GitHub repository and this
- *   checkout, unless a test brings its own
- * @returns what it did
+ * @param env APP, CI_SHA, GH_TOKEN, SYNC_OUT, RUN_URL, AUTO_MERGE ('false': person merges)
+ * @param deps `remote`, `ciRoot`
+ * @returns what happened
  */
 export function publish(
   env: Record<string, string | undefined>,
@@ -875,8 +782,8 @@ export function publish(
   const url = remote ?? `https://github.com/${repo}.git`;
   const prepared = readPrepared(path.join(env.SYNC_OUT ?? '', 'prepared.json'));
 
-  // The app's main as it is now, from GitHub (never the commit prepare
-  // names, which is a step without the token's word): trees now, blobs as read.
+  // The app's main as GitHub has it now, not the commit tokenless prepare names. Shallow and
+  // blobless: the apps are hundreds of MB.
   git(['init', '-q']);
   git(['config', 'remote.origin.url', url]);
   git(['config', 'remote.origin.promisor', 'true']);
@@ -884,9 +791,8 @@ export function publish(
   const remoteHead = (ref: string) => git(['ls-remote', url, ref], { env: tokenEnv(token) }).split(/\s/)[0];
   const base = shaOf(remoteHead('refs/heads/main'), `jbhirsh/${app}'s main`);
   git(['fetch', '-q', '--filter=blob:none', '--depth=1', 'origin', base]);
-  // Every synced file is text (Markdown, YAML, JSON), read as UTF-8: one
-  // that isn't (a replacement character after decoding) is refused, as
-  // prepare refuses it, rather than compared lossily.
+  // Every synced file is text, read as UTF-8. One with a replacement character is refused, as
+  // prepare does, not compared lossily.
   const readApp: (file: string) => Buffer | null = (file) => {
     let text: string;
     try {
@@ -929,8 +835,8 @@ export function publish(
   });
 
   if (action === 'none') {
-    // A branch left by a PR someone closed, or by a run that failed after
-    // its push: with nothing to sync it holds nothing anyone needs.
+    // A closed PR or a run failing after its push left this branch. With nothing to sync, nobody
+    // needs it.
     if (remoteHead(`refs/heads/${BRANCH}`)) {
       deleteBranch(api, repo);
       return [`${app}: every synced file matches ${CI_REPO}; deleted a stale ${BRANCH}.`];
@@ -968,8 +874,8 @@ export function publish(
   }
 
   try {
-    // Every run guards the head it leaves, kept or new: a push to the
-    // branch after the sync's (a mode change, say) holds the same bytes.
+    // Every run guards the head it leaves, kept or new. A later push (a mode change, say) can hold
+    // the same bytes.
     const guardBase = fresh ? base : compare(api, repo, base, head).merge_base_commit.sha;
     const problems = guard({
       api,
@@ -1016,7 +922,8 @@ export function publish(
       lines.push(`${app}: #${current.number} already holds these files; left as it is.`);
     }
 
-    // A head pushed this run has no results yet: only its threads count.
+    // A head pushed this run has no results yet: only its threads count. Nothing waits: a PR stuck
+    // later is reported next run. A still-running check is no cause.
     const rules = fresh ? { required: [], types: [] } : rulesOf(api, repo);
     const open = answerExpected(graphql, threadsOf(graphql, repo, current.number));
     if (open.said.length > 0) {
@@ -1075,14 +982,13 @@ function deleteBranch(api: Api, repo: string) {
 }
 
 /**
- * Opens the sync PR for the branch just pushed. If GitHub refuses (the
- * token may push but not open a PR), the branch is deleted again, so a
- * refusal leaves the app as it was, and the run fails naming the permission.
+ * Opens the sync PR for the pushed branch. A token may push but not open PRs, and GitHub can't be
+ * asked. On refusal, the branch is deleted and the permission named.
  *
  * @param api
  * @param repo
  * @param body
- * @param unpush deletes the pushed branch, leased to its head
+ * @param unpush leased to the head
  */
 function openNew(api: Api, repo: string, body: string, unpush: () => void): number {
   try {

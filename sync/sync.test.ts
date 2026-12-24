@@ -1,7 +1,5 @@
-// The sync against a real git remote (a bare repository standing in for the
-// app on GitHub) and a fake GitHub API that answers from it: PRs, compares
-// and trees are read from the bare repository, so the guard checks what a
-// push really put there.
+// The sync against a real git remote and a fake GitHub API. A bare repository stands in for the app
+// on GitHub. PRs, compares and trees are read from it, so the guard checks what was pushed.
 
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -50,8 +48,8 @@ afterEach(() => {
 });
 
 /**
- * A checkout of this repo holding a small manifest: the real template, and a
- * workflow with a companion and a variant for sift.
+ * A checkout of this repo holding a small manifest. It has the real template, and a workflow with a
+ * companion and a sift variant.
  *
  * @param files more or other files
  */
@@ -94,8 +92,8 @@ const ENV = {
 };
 
 /**
- * The app on "GitHub": a bare repository whose main holds these files, and
- * a function that commits more to its main.
+ * The app on "GitHub": a bare repository whose main holds these files. It also returns a function
+ * that commits more to main.
  */
 function appRemote(files: Record<string, string>) {
   const bare = temp();
@@ -104,9 +102,8 @@ function appRemote(files: Record<string, string>) {
   git(bare)(['config', 'uploadpack.allowAnySHA1InWant', 'true']);
   const work = temp();
   git(work)(['init', '-q', '-b', 'main']);
-  // Both helpers below add with `-f`: these fixture files are meant to be committed,
-  // whatever the developer's own global ignore rules say (a `*.bin` rule refused
-  // docs/big.bin).
+  // Both helpers below add with `-f`. These fixture files are meant to be committed despite the
+  // developer's global ignore rules. A `*.bin` rule once refused docs/big.bin.
   const commit = (more: Record<string, string>) => {
     writeFiles(work, more);
     git(work)(['add', '-f', '--', ...Object.keys(more)]);
@@ -288,8 +285,8 @@ function fakeGitHub(repo: string, bare: string) {
 }
 
 /**
- * Runs prepare on a fresh checkout of the app's main, then publish with the
- * fake GitHub, as the action's steps run them.
+ * Runs prepare on a fresh checkout of the app's main. Then publishes with the fake GitHub, as the
+ * action's steps do.
  */
 async function run({
   app,
@@ -946,8 +943,8 @@ describe('check', () => {
       message:
         "jbhirsh/ci@abcdef0 is not main's head (fffffff; this checkout of main: abcdef0), so nothing is synced: a run from main's head syncs, after its CI passes or when dispatched on main.",
     });
-    // The workflow checks main out: a checkout that moved past the event's
-    // commit (or a dispatch from another branch) syncs nothing.
+    // The workflow checks main out. A checkout past the event's commit, or another branch's
+    // dispatch, syncs nothing.
     expect(check({ TOKEN_SET: 'true', CI_SHA }, api(), () => 'e'.repeat(40)).go).toBe(false);
     expect(check({ TOKEN_SET: 'true', CI_SHA }, api(), here)).toEqual({
       go: true,

@@ -1,9 +1,5 @@
-// The workflows the sync writes into each app, linted here, in this repo's
-// CI, rather than by the sync as it runs: lint/actions.ts reads YAML, and the
-// sync imports no package, so its jobs install none. The sync runs only from
-// a commit whose CI passed (sync.ts's check), so a synced workflow that
-// fails here never reaches an app. The Against jobs' `lint/actions.ts --app`
-// still lints each app's copies as they stand.
+// The synced workflows, linted here since the sync imports no package. It runs only from a
+// CI-passed commit, so failures never reach apps. Against jobs lint apps' copies too.
 
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,8 +12,7 @@ import { writeFiles } from '../review/testApp.ts';
 import { APPS, CI_ROOT, loadManifest, resolve } from './manifest.ts';
 
 /**
- * The workflows of each app that a synced PR GIF attach caller may wait for
- * and that the sync doesn't write (sift's recording is its own CI).
+ * Workflows a synced PR GIF attach caller may wait for that the sync doesn't write (sift's own CI).
  */
 const OWN_WORKFLOWS = { sift: ['CI'] } as Record<string, string[]>;
 

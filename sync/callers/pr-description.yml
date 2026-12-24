@@ -1,21 +1,10 @@
 name: PR
 
-# jbhirsh/ci's PR description check (the row "PR / Description Check"): holds the PR's description to the shared
-# shape (headings, the goal's issue, the plan table's shading, each change's
-# commit, Revisions naming the head, its row filled). It reads only this event's
-# description, so it checks nothing out and needs no token.
+# jbhirsh/ci's PR description check ("PR / Description Check"): holds the description to the shared
+# shape, from the event alone. Edits trigger it too, since tools edit descriptions. Ready isn't a
+# trigger, as it changes nothing read. A required check, so no `paths:` filter.
 #
-# Every edit triggers it as well as every push: the tools that write the
-# description (PR changes, PR GIFs) edit it, and the check must see the
-# finished text. A newer run supersedes the older. It doesn't run again at ready:
-# marking a PR ready changes nothing it reads, and it ran when the PR opened,
-# a draft too.
-#
-# A required check, so it has no `paths:` filter: a filtered-out workflow never
-# reports, and the PR would wait on it forever.
-#
-# This is the canonical copy every app holds (sync/manifest.json); change it in
-# jbhirsh/ci, never in an app.
+# The canonical copy (sync/manifest.json): change it in jbhirsh/ci, never in an app.
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened]

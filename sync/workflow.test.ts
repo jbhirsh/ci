@@ -1,6 +1,5 @@
-// The sync's workflow and actions, read as YAML: when it runs, that each app
-// waits in a group of its own, and that the token is never in a job that
-// runs an app's code.
+// The sync's workflow and actions, read as YAML. It checks when it runs and that each app waits in
+// its own group. The token is never in a job running app code.
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
