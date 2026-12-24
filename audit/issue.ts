@@ -1,16 +1,8 @@
-// Keeps one GitHub issue per weekly-audit category ("Dead code (weekly
-// audit)", …), labelled `weekly-audit`. A sweep with findings opens the
-// category's issue, or rewrites the body of the open one, so the issue
-// always shows the latest report and never collects a comment a week; a
-// closed one is reopened, so the category's history stays in one place. A
-// clean sweep closes it as completed, with a comment saying so. Issues are
-// found by exact title among those labelled `weekly-audit`, so renaming a
-// category opens a new issue. The issue is the alert: the run stays green
-// whatever it finds, except that audit/run.ts fails the knip check, once
-// the issue is synced, on a suppression (audit/suppressions.ts).
+// One GitHub issue per weekly-audit category, labelled `weekly-audit`, found by
+// exact title, so renaming opens a new one. Findings rewrite or reopen it; a
+// clean sweep closes it. The issue is the alert.
 //
-// `gh` does the work (audit/run.ts hands it in), so GH_TOKEN needs issues
-// write.
+// audit/run.ts fails knip suppressions after syncing. `gh` needs issues write.
 
 export const LABEL = 'weekly-audit';
 
@@ -24,10 +16,7 @@ export type Action = 'create' | 'update' | 'reopen' | 'close' | 'none';
 /** runs gh with `input` on stdin and returns its stdout */
 export type Gh = (args: string[], input?: string) => string;
 
-/**
- * What to do with a category's issue: open one for new findings, keep the
- * open one current (or reopen a closed one), close it once a sweep is clean.
- */
+/** What to do with a category's issue: open, update or reopen it, or close it once clean. */
 export function issueAction(existing: Pick<Issue, 'state'> | undefined, found: boolean): Action {
   if (found) {
     if (!existing) return 'create';
@@ -36,10 +25,7 @@ export function issueAction(existing: Pick<Issue, 'state'> | undefined, found: b
   return existing?.state === 'OPEN' ? 'close' : 'none';
 }
 
-/**
- * The issue body: the findings, then where they came from. A report too long
- * for an issue is cut at a line, with a note sending the reader to the run.
- */
+/** The issue body: the findings and their source. A too-long report is cut at a line, pointing to the run. */
 export function issueBody(findings: string, runUrl: string, maxLength: number = MAX_BODY) {
   const footer = `\n\n---\n_Updated by the [weekly audit](${runUrl}). It closes this issue once a sweep finds nothing._\n`;
   const cut = `\n\n_Cut short: the full report is in [the run](${runUrl})._`;

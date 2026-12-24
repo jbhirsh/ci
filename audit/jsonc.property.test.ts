@@ -3,8 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { parseJsonc } from './jsonc.ts';
 
 /**
- * JSON text with a comment or whitespace after each structural token, and a
- * trailing comma before each closing bracket of a non-empty array or object.
+ * JSON with comments or whitespace after each structural token, and trailing commas in non-empty containers.
  *
  * @param json
  * @param fillers what to put after each token, in turn

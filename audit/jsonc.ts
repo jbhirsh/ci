@@ -1,8 +1,6 @@
-// Reads JSONC as knip reads its config (strip-json-comments with trailing
-// commas): `//` and `/* */` comments outside strings and a comma before a
-// closing `]` or `}` are dropped, then JSON.parse reads the rest. No
-// dependency, as this repo has none for its audit (CLAUDE.md, "Runtime
-// dependencies"). Invalid input throws JSON.parse's SyntaxError.
+// Reads JSONC as knip reads its config: comments and trailing commas are
+// dropped, then JSON.parse runs. No dependency, as CLAUDE.md "Runtime
+// dependencies" says. Invalid input throws JSON.parse's SyntaxError.
 
 export function parseJsonc(text: string): unknown {
   let out = '';

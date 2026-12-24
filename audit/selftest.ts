@@ -1,12 +1,7 @@
-// Self-test of the weekly audit against an app's checkout, its dependencies
-// installed: `node audit/selftest.ts <app dir>`. Checks the app's `audit`
-// settings parse and its graph folders exist, then runs knip and jscpd as
-// the audit does, with the app's configs, and reads their reports (a dry
-// run: no issue is touched, and what they find is printed, not judged).
-// Two things fail it, as they fail the weekly run: a knip suppression in
-// the app (audit/suppressions.ts), and a package.json without the `jscpd`
-// script the audit runs jscpd through.
-// Lychee and Graphviz aren't run: the action installs them, not the app.
+// Self-test of the weekly audit against an app:
+// `node audit/selftest.ts <app dir>`. Checks settings and graph folders, then
+// dry-runs knip and jscpd. Knip suppressions or a missing `jscpd` script fail
+// it. Lychee and Graphviz aren't run, as the action installs them.
 
 import { existsSync } from 'node:fs';
 import path from 'node:path';
