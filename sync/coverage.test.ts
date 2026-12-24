@@ -156,9 +156,16 @@ describe('a synced workflow that runs on a pull request carries its autofix exem
       '.github/ISSUE_TEMPLATE/config.yml',
       '.claude/settings.json',
       ...['e2e/coverage', 'tests/visual/coverage'].flatMap((dir) =>
-        ['keys.ts', 'patterns.ts', 'crawl.ts', 'panels.ts', 'record.ts', 'generate.ts', 'coverage.spec.ts'].map(
-          (f) => `${dir}/${f}`,
-        ),
+        [
+          'keys.ts',
+          'patterns.ts',
+          'crawl.ts',
+          'panels.ts',
+          'record.ts',
+          'progress.ts',
+          'generate.ts',
+          'coverage.spec.ts',
+        ].map((f) => `${dir}/${f}`),
       ),
       'e2e/axe-check.ts',
       'tests/visual/axe-check.ts',

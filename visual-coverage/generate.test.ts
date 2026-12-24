@@ -1,7 +1,7 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { describeBroken, generate, keepingMotion, recordAnswers, registerOnce, inSlice, sliceOf } from './generate.ts';
 import type { Response } from './generate.ts';
 
@@ -151,6 +151,7 @@ describe('generate', () => {
   });
 
   it('shoots only its slice of the keys, and lists all the crawl offered', async () => {
+    let suffix = '';
     const shoot = async (slice?: { index: number; of: number }) => {
       const base = mkdtempSync(path.join(tmpdir(), 'generate-'));
       const shot: string[] = [];
@@ -173,11 +174,25 @@ describe('generate', () => {
         ready: async () => undefined,
         shoot: async (_: unknown, name: string) => void shot.push(name),
       };
-      const { offered } = await generate(page, 'http://localhost', adapter, 0, '', base, [], slice);
+      const { offered } = await generate(page, 'http://localhost', adapter, 0, suffix, base, [], slice);
       return { offered: offered.length, shot, moved };
     };
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     const whole = await shoot();
     expect(whole.shot.length).toBe(whole.offered);
+    // The log says the routes found, then each shot out of the slice's exact total.
+    expect(log.mock.calls.flat()).toEqual([
+      'finding routes: 1 so far',
+      ...whole.shot.map((_, i) => `shot ${i + 1} of ${whole.offered}`),
+    ]);
+    log.mockRestore();
+    // A project's name tells two projects' counts apart in one job's log.
+    suffix = '-visual-webkit-linux.png';
+    const named = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    await shoot();
+    expect(named.mock.calls.flat()).toContain(`shot 1 of ${whole.offered} (visual-webkit)`);
+    named.mockRestore();
+    suffix = '';
     // The pointer goes to the corner before each shot of a slice, and is left alone in a whole run.
     expect(whole.moved).toBe(0);
     const halves = [await shoot({ index: 1, of: 2 }), await shoot({ index: 2, of: 2 })];

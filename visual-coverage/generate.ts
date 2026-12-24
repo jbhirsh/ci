@@ -191,8 +191,15 @@ export async function generate<P extends Page & { url(): string }>(
   });
   const failed: Record<string, string> = {};
   const broken: Record<string, string> = {};
+  const share = found.offered.filter((o) => inSlice(o.key, slice));
+  // The total is exact only now, with every page found (ci#435).
+  const total = share.length * adapter.themes.length;
+  let count = 0;
+  // Two projects in one job each count from 1, so the line names its own.
+  const project = suffix.replace(/^-|-[a-z0-9]+\.png$/g, '');
   for (const theme of adapter.themes) {
-    for (const o of found.offered.filter((o) => inSlice(o.key, slice))) {
+    for (const o of share) {
+      console.log(`shot ${++count} of ${total}${project && ` (${project})`}`);
       const name = shotName(o.key, theme);
       const since = Date.now();
       try {
