@@ -46,8 +46,8 @@ runs:
         PR: ${{ inputs.pr || github.event.pull_request.number }}
       run: node "$GITHUB_ACTION_PATH/scope.ts"
 
-    # The next three steps only ever turn "true" into "false", so a failure in
-    # one leaves "true" standing and fails nothing.
+    # The next three steps only turn "true" into "false". So a failure leaves "true" standing and
+    # fails nothing.
     - name: Check out the PR, to read its files
       if: steps.scope.outputs.compare == 'true'
       continue-on-error: true
