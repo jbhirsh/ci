@@ -184,14 +184,23 @@ const variantOf = ({ at, extra }: Lead): string => {
 
 /** What the pass takes from crawl.ts. */
 export interface OwnerCore {
-  /** puts a fresh load of the path where `steps` lead */
-  replayTo(path: string, steps: Step[]): Promise<void>;
+  /** runs `task` on every item, one at a time on each of the crawl's pages */
+  each<T>(items: readonly T[], task: (page: Page, item: T) => Promise<void>): Promise<unknown>;
+  /** puts a fresh load of the path on `page` where `steps` lead */
+  replayTo(path: string, steps: Step[], page: Page): Promise<void>;
   /** records an offered state; one whose key is known is dropped */
   add(o: Offered): void;
   skipped: string[];
   /** the route pattern of a path, and whether the visitor's crawl has it */
   routeOf(path: string): { route: string; visited: boolean };
 }
+
+/** What one share of the pass found, in the order it found it, kept until every earlier share is in. */
+type Find =
+  | { link: string }
+  | { skip: string }
+  /** a screen of hers and what it opens; `identity` is what tells it from the other screens walked */
+  | { offered: Offered; identity?: string; finds: Find[] };
 
 /** A state of the owner's, before her mark. */
 interface At {
@@ -208,19 +217,81 @@ const offeredOf = ({ route, path, open, steps }: At): Offered => {
 
 const clicksIn = (steps: readonly Step[]): number => steps.filter((s) => s.kind !== 'switch').length;
 
-/** Opens what the leads found, then the owner's own pages. */
-export async function ownerPass(page: Page, core: OwnerCore, owner: Owner, leads: readonly Lead[]): Promise<void> {
+/**
+ * Opens what the leads found, then the owner's own pages, on every page at once. Finds are taken in
+ * as one page would, so more pages offer the same screens by the same steps.
+ */
+export async function ownerPass(core: OwnerCore, owner: Owner, leads: readonly Lead[]): Promise<void> {
   /** screens already walked, by route, pop-up, headings and mode */
   const done = new Set<string>();
   const links = new Set<string>(owner.paths);
   for (const { extra } of leads) for (const c of extra) if (c.href) links.add(c.href);
-  const failed = (what: string, error: unknown) => core.skipped.push(`${what}: ${String(error).split('\n')[0]}`);
+  const failed = (what: string, error: unknown): Find => ({ skip: `${what}: ${String(error).split('\n')[0]}` });
+
+  const commit = (finds: readonly Find[]): void => {
+    for (const find of finds) {
+      if ('link' in find) links.add(find.link);
+      else if ('skip' in find) core.skipped.push(find.skip);
+      else {
+        // An earlier share walked this screen: its own way there, and what it opened, stand.
+        if (find.identity !== undefined) {
+          if (done.has(find.identity)) continue;
+          done.add(find.identity);
+        }
+        core.add(find.offered);
+        commit(find.finds);
+      }
+    }
+  };
+
+  /**
+   * Whether taking a share's finds in would lose a screen. A share skips a screen it has walked, even
+   * under one an earlier share got to first, which drops it. One page would not have walked it there.
+   */
+  const hides = (finds: readonly Find[]): boolean => {
+    const got = new Set(done);
+    const anyNew = (below: readonly Find[]): boolean =>
+      below.some((f) => 'offered' in f && (!got.has(f.identity!) || anyNew(f.finds)));
+    const under = (below: readonly Find[]): boolean =>
+      below.some((f) => {
+        if (!('offered' in f)) return false;
+        if (f.identity !== undefined) {
+          if (got.has(f.identity)) return anyNew(f.finds);
+          got.add(f.identity);
+        }
+        return under(f.finds);
+      });
+    return under(finds);
+  };
+
+  /** Runs `task` on every item, and takes each one's finds in as soon as all before it are in. */
+  const share = async <T>(items: readonly T[], task: (page: Page, item: T) => Promise<Find[]>): Promise<void> => {
+    const ended = new Map<number, Find[]>();
+    let next = 0;
+    await core.each([...items.entries()], async (page, [i, item]) => {
+      ended.set(i, await task(page, item));
+      // Deleted before the wait, so no other page takes this share in, or any after it.
+      for (let due = ended.get(next); due; due = ended.get(next)) {
+        ended.delete(next);
+        // Walked again, with every earlier share in, where it would lose a screen.
+        commit(hides(due) ? await task(page, items[next]) : due);
+        next++;
+      }
+    });
+  };
 
   /**
    * The screen a press led to, or undefined when it is none to shoot. That takes a new pop-up, or a
    * mode. A toggle or a stepper changes a screen without making another.
    */
-  const reached = (at: At, step: Step, before: Screen, now: Screen, mode: boolean): At | undefined => {
+  const reached = (
+    at: At,
+    step: Step,
+    before: Screen,
+    now: Screen,
+    mode: boolean,
+    walked: Set<string>,
+  ): { next: At; identity: string } | undefined => {
     const fresh = now.open.filter((o) => !before.open.some((b) => b.role === o.role && b.name === o.name));
     // A pop-up that only closed shows the screen under it.
     if (fresh.length === 0 && (!mode || now.open.length < before.open.length)) return undefined;
@@ -242,27 +313,36 @@ export async function ownerPass(page: Page, core: OwnerCore, owner: Owner, leads
       now.headings.map(plain),
       fresh.length > 0 ? '' : step.name,
     ]);
-    if (done.has(identity)) return undefined;
-    done.add(identity);
-    return { ...at, open: [...at.open, ...added], steps: [...at.steps, step] };
+    if (done.has(identity) || walked.has(identity)) return undefined;
+    walked.add(identity);
+    return { next: { ...at, open: [...at.open, ...added], steps: [...at.steps, step] }, identity };
   };
 
-  /** Presses the controls `wants` picks on a state, and walks on from each new one. */
-  const explore = async (at: At, wants: (c: Control) => boolean, capped: boolean): Promise<void> => {
-    if (clicksIn(at.steps) >= DEPTH) return;
+  /**
+   * Presses the controls `wants` picks on a state, and walks on from each new one. `walked` is the
+   * screens this share has walked itself, beside those earlier shares have.
+   */
+  const explore = async (
+    page: Page,
+    walked: Set<string>,
+    at: At,
+    wants: (c: Control) => boolean,
+    capped: boolean,
+  ): Promise<Find[]> => {
+    if (clicksIn(at.steps) >= DEPTH) return [];
     let here: Screen;
     try {
-      await core.replayTo(at.path, at.steps);
+      await core.replayTo(at.path, at.steps, page);
       here = await screenNow(page);
     } catch (error) {
-      failed(`${at.route} as the owner`, error);
-      return;
+      return [failed(`${at.route} as the owner`, error)];
     }
+    const finds: Find[] = [];
     /** whether the page has left the state, so it must be loaded again */
     let moved = false;
     const looks = new Map<string, number>();
     for (const [nth, c] of here.controls.entries()) {
-      if (c.href && !capped) links.add(c.href);
+      if (c.href && !capped) finds.push({ link: c.href });
       if (!c.presses || NEVER.test(c.name) || LEAVES.test(c.name) || !wants(c)) continue;
       // Rows' buttons look alike and start alike: a pencil is not a log button.
       const look = `${c.sig}|${c.name.split(' ')[0]}`;
@@ -270,9 +350,9 @@ export async function ownerPass(page: Page, core: OwnerCore, owner: Owner, leads
       looks.set(look, same + 1);
       if (capped && same >= PER_LOOK) continue;
       const step: Step = { scope: 'body', nth, name: c.name, kind: 'owner' };
-      let next: At | undefined;
+      let found: ReturnType<typeof reached>;
       try {
-        if (moved) await core.replayTo(at.path, at.steps);
+        if (moved) await core.replayTo(at.path, at.steps, page);
         // A load tags the controls afresh.
         const before = await screenNow(page);
         moved = true;
@@ -280,17 +360,18 @@ export async function ownerPass(page: Page, core: OwnerCore, owner: Owner, leads
           moved = false;
           continue;
         }
-        next = reached(at, step, before, await screenNow(page), c.mode);
+        found = reached(at, step, before, await screenNow(page), c.mode, walked);
       } catch (error) {
-        failed(`${at.route}: "${c.name}" as the owner`, error);
+        finds.push(failed(`${at.route}: "${c.name}" as the owner`, error));
         continue;
       }
-      if (!next) continue;
-      core.add(offeredOf(next));
+      if (!found) continue;
+      const { next, identity } = found;
       // What a press of hers opened is hers: every control.
-      await explore(next, () => true, false);
+      finds.push({ offered: offeredOf(next), identity, finds: await explore(page, walked, next, () => true, false) });
       moved = true;
     }
+    return finds;
   };
 
   const hers = (extra: readonly Control[]) => {
@@ -302,25 +383,28 @@ export async function ownerPass(page: Page, core: OwnerCore, owner: Owner, leads
   const variants = new Set<string>();
   /** per route, the new controls already offered */
   const shown = new Map<string, Set<string>>();
-  for (const lead of leads) {
+  const distinct = leads.filter((lead) => {
     const seen = shown.get(lead.at.route) ?? new Set<string>();
     shown.set(lead.at.route, seen);
     // A panel, tab or step is part of its page: it counts only for controls the page did not show.
     const part = lead.at.open.some((o) => PARTS.has(o.role));
-    if (part && lead.extra.every((c) => seen.has(idOf(c)))) continue;
+    if (part && lead.extra.every((c) => seen.has(idOf(c)))) return false;
     for (const c of lead.extra) seen.add(idOf(c));
     const same = variantOf(lead);
-    if (variants.has(same)) continue;
+    if (variants.has(same)) return false;
     variants.add(same);
+    return true;
+  });
+  await share(distinct, async (page, lead) => {
     const state: At = { ...lead.at, steps: [...lead.at.steps, SWITCH] };
-    core.add(offeredOf(state));
-    await explore(state, hers(lead.extra), true);
-  }
-  // Her own pages: the app's list, and links only her screens show (the set grows as they open).
-  for (const path of links) {
+    return [{ offered: offeredOf(state), finds: await explore(page, new Set(), state, hers(lead.extra), true) }];
+  });
+
+  /** One of her own pages, and what it opens. */
+  const ownPage = async (page: Page, path: string): Promise<Find[]> => {
     const { route, visited } = core.routeOf(path);
     // A page the visitor has too is walked above, unless the app lists it.
-    if (visited && !owner.paths?.includes(path)) continue;
+    if (visited && !owner.paths?.includes(path)) return [];
     // The visitor's own page of this route has the plain key, so this one is named for its parameters.
     const name = visited ? pageName(route, path) : '';
     const state: At = { route, path, open: name ? [{ role: 'page', name }] : [], steps: [SWITCH] };
@@ -328,15 +412,20 @@ export async function ownerPass(page: Page, core: OwnerCore, owner: Owner, leads
       let wants: (c: Control) => boolean = () => true;
       if (visited) {
         // A listed page: what is hers on it is found as on any other, by switching it.
-        await core.replayTo(path, []);
+        await core.replayTo(path, [], page);
         const lead = await look(page, { key: '', route, path, open: [], steps: [] }, owner);
-        if (!lead) continue;
+        if (!lead) return [];
         wants = hers(lead.extra);
-      } else await core.replayTo(path, state.steps);
-      core.add(offeredOf(state));
-      await explore(state, wants, visited);
+      } else await core.replayTo(path, state.steps, page);
+      return [{ offered: offeredOf(state), finds: await explore(page, new Set(), state, wants, visited) }];
     } catch (error) {
-      failed(`${path} as the owner`, error);
+      return [failed(`${path} as the owner`, error)];
     }
+  };
+  // Her own pages: the app's list, and links only her screens show. In rounds, as one finds more.
+  for (let from = 0; from < links.size;) {
+    const round = [...links].slice(from);
+    from = links.size;
+    await share(round, ownPage);
   }
 }

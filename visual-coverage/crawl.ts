@@ -517,9 +517,9 @@ export async function crawl(page: Page, origin: string, seams: Seams = {}): Prom
     );
   if (seams.owner)
     await ownerPass(
-      page,
       {
-        replayTo: (path, steps) => replay(page, origin, path, steps, seams),
+        each: (items, task) => onPages(pages, items, task),
+        replayTo: (path, steps, on) => replay(on, origin, path, steps, seams),
         add,
         skipped,
         routeOf: (path) => {
