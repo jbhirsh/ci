@@ -517,8 +517,9 @@ Using it:
       The session tells the owner when the page is ready.
     - The tick belongs to one head. The first result of any new head (a push, a rebase, "Update
       branch") opens the box again. So what merges is what was approved.
-    - Ticking edits the description, which re-runs the check. With auto-merge on, the PR then
-      merges by itself.
+    - Ticking edits the description, which sets the status again from the head's last result.
+      Nothing is downloaded or compared (`find.ts`'s `tickEdit`). A PR that also has a coverage
+      hold is reviewed in full. With auto-merge on, the PR then merges by itself.
     - A PR whose description has no such box fails with "add the "Screens approved" box to the
       Checklist". Bot PRs are exempt. Nothing is entered for the mock-check hash any more
       ([ci#243](https://github.com/jbhirsh/ci/issues/243)).

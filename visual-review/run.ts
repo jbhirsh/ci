@@ -8,7 +8,7 @@
 // DEFAULT_BRANCH and HANDOFF_DIR. It runs from the app's main checkout, for its settings.
 
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { setOutput } from '../lib/actions.ts';
 import { appConfig, appRoot } from '../lib/app.ts';
@@ -16,7 +16,7 @@ import { postOptions, requiredApp } from '../lib/status-source.ts';
 import { ghApi } from '../lib/comment.ts';
 import { PIXELS } from '../lib/pixels.ts';
 import { enable } from '../dependabot-merge/enable.ts';
-import { downloadShots } from './find.ts';
+import { downloadShots, tickEdit } from './find.ts';
 import { addPage } from './before-after/publish.ts';
 import { review } from './review.ts';
 import { settings } from './settings.ts';
@@ -36,6 +36,12 @@ export function parseTarget(text: string): Target {
     return { kind: t.kind, number: Number(t.number), run: Number(t.run) };
   }
   throw new Error(`not a review target: ${text}`);
+}
+
+/** Whether the job's event only ticked or unticked Screens approved. */
+function ticked(env: Record<string, string | undefined>) {
+  if (!env.GITHUB_EVENT_NAME?.startsWith('pull_request') || !env.GITHUB_EVENT_PATH) return false;
+  return tickEdit(JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8')));
 }
 
 /** gh with a token. */
@@ -114,6 +120,7 @@ export function gitHubIo({
       writeFileSync(path.join(handoffDir, 'attach.json'), JSON.stringify(handoff));
       handedOff();
     },
+    ...(ticked(env) ? { ticked: true } : {}),
     uploader: env.UPLOAD_LOGIN ?? '',
     enable: (number) =>
       enable({ GITHUB_REPOSITORY: repo, PR_NUMBER: String(number) }, (args) => gh(token, args), {

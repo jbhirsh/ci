@@ -65,23 +65,26 @@ export function fingerprint(changes: { name: string; after: string }[]) {
 }
 
 /**
- * The mark a description ends with, for a result with a fingerprint. `[vr:<hash>@<epoch>]` lives in
- * the status, which PRs can't edit; same-result heads keep the time.
+ * A result's mark: `[vr:<hash>@<epoch>]`, in the status, which PRs can't edit. A closing `+t` says
+ * the Screens approved box alone decides it (tickStatus).
  *
  * @param hash
  * @param shown epoch seconds
+ * @param tickOnly
  */
-export function mark(hash: string, shown: number) {
-  return `[vr:${hash}@${Math.floor(shown)}]`;
+export function mark(hash: string, shown: number, tickOnly = false) {
+  return `[vr:${hash}@${Math.floor(shown)}${tickOnly ? '+t' : ''}]`;
 }
 
 /**
  * The fingerprint and first-shown time a description ends with, or null.
  * The description is read back from GitHub, so anything else is null.
  */
-export function readMark(description: string | null | undefined): { hash: string; shown: number } | null {
-  const m = /\[vr:([0-9a-f]{8})@(\d{1,12})\]$/.exec(description ?? '');
-  return m ? { hash: m[1], shown: Number(m[2]) } : null;
+export function readMark(
+  description: string | null | undefined,
+): { hash: string; shown: number; tickOnly?: true } | null {
+  const m = /\[vr:([0-9a-f]{8})@(\d{1,12})(\+t)?\]$/.exec(description ?? '');
+  return m ? { hash: m[1], shown: Number(m[2]), ...(m[3] ? { tickOnly: true as const } : {}) } : null;
 }
 
 /**
@@ -266,8 +269,10 @@ export function status({
       description: result.kind === 'no-shots' ? 'No screens taken' : 'No visual changes',
     };
   }
+  // `+t`: a person's changed screens, with nothing for coverage to judge
+  const tickOnly = Boolean(changed) && !pull.bot && !cov;
   // with no changed screen the check's own hash marks the head, and it asks something
-  const tag = ` ${mark(changed ? changed.fingerprint : (cov as Coverage).hash, shown)}`;
+  const tag = ` ${mark(changed ? changed.fingerprint : (cov as Coverage).hash, shown, tickOnly)}`;
   if (changed) {
     const n = screens(changed.screens);
     if (pull.bot) {
@@ -300,6 +305,34 @@ export function status({
       ? `${screens(changed.screens)} changed, approved${what ? `; ${what}` : ''}${tag}`
       : `${what}${tag}`,
   };
+}
+
+/**
+ * What a tick or untick asks for, from the head's last status. null when that status has no `+t`
+ * mark.
+ *
+ * @param previous the head's `Visual changes` description, from the rule's source
+ * @param body the description as it is now
+ */
+export function tickStatus(previous: string | null | undefined, body: string | null | undefined): Status | null {
+  const last = readMark(previous);
+  const count = /^([1-9]\d*) screens? changed\b/.exec(previous ?? '');
+  if (!last?.tickOnly || !count) return null;
+  return status({
+    result: { kind: 'compared', screens: Number(count[1]), fingerprint: last.hash },
+    pull: { bot: false, autoMerge: false, approval: approvalOf(body) },
+    shown: last.shown,
+  });
+}
+
+/**
+ * The description with every Screens approved box open, to tell an edit of those boxes from any
+ * other.
+ */
+export function approvalsOpened(body: string) {
+  let out = body;
+  for (const { at } of boxes(body)) out = `${out.slice(0, at)} ${out.slice(at + 1)}`;
+  return out;
 }
 
 /**

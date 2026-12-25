@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  approvalsOpened,
+  tickStatus,
   fingerprint,
   mark,
   MAX_DESCRIPTION,
@@ -33,7 +35,7 @@ describe('status', () => {
     const s = status({ result: changed, pull: pull(), shown: 10 });
     expect(s).toEqual({
       state: 'success',
-      description: '3 screens changed, approved [vr:abcdef12@10]',
+      description: '3 screens changed, approved [vr:abcdef12@10+t]',
     });
   });
 
@@ -47,7 +49,7 @@ describe('status', () => {
     expect(s).toEqual({
       state: 'failure',
       description:
-        '3 screens changed: tick "Screens approved" in the Checklist once you\'ve looked at them [vr:abcdef12@10]',
+        '3 screens changed: tick "Screens approved" in the Checklist once you\'ve looked at them [vr:abcdef12@10+t]',
     });
   });
 
@@ -55,7 +57,7 @@ describe('status', () => {
     const s = status({ result: changed, pull: pull({ approval: 'missing' }), shown: 10 });
     expect(s).toEqual({
       state: 'failure',
-      description: '3 screens changed: add the "Screens approved" box to the Checklist [vr:abcdef12@10]',
+      description: '3 screens changed: add the "Screens approved" box to the Checklist [vr:abcdef12@10+t]',
     });
   });
 
@@ -377,5 +379,44 @@ describe('unticked, every owner box', () => {
         '- [x] Screens review: link',
       ].join('\n'),
     );
+  });
+});
+
+describe('tickStatus', () => {
+  const box = (mark: string) => `- [${mark}] **You:** Screens approved`;
+  const open = '3 screens changed: tick "Screens approved" [vr:abcdef12@10+t]';
+
+  it('passes a tick and fails an untick, keeping the screens, fingerprint and time', () => {
+    expect(tickStatus(open, box('x'))).toEqual({
+      state: 'success',
+      description: '3 screens changed, approved [vr:abcdef12@10+t]',
+    });
+    const back = tickStatus('1 screen changed, approved [vr:abcdef12@10+t]', box(' '));
+    expect(back?.state).toBe('failure');
+    expect(back?.description).toMatch(/^1 screen changed: tick .* \[vr:abcdef12@10\+t\]$/);
+  });
+
+  it('answers nothing from a status without the box-only mark', () => {
+    for (const previous of [
+      null,
+      'No visual changes',
+      '3 screens changed: tick "Screens approved" [vr:abcdef12@10]',
+      '3 screens changed: see the table [vr:abcdef12@10]',
+      'GIF in place [vr:c0ffee00@10+t]',
+    ]) {
+      expect(tickStatus(previous, box('x'))).toBeNull();
+    }
+  });
+
+  it('marks no status a tick alone can answer where coverage or a bot is involved', () => {
+    const coverage = { blocked: null, what: 'GIF in place', hash: 'c0ffee00' };
+    for (const p of [pull({ coverage }), pull({ bot: true })]) {
+      expect(status({ result: changed, pull: p, shown: 10 }).description).not.toContain('+t');
+    }
+  });
+
+  it('opens only the Screens approved boxes', () => {
+    const body = `${box('x')}\n- [x] **You:** No GIF needed: still`;
+    expect(approvalsOpened(body)).toBe(`${box(' ')}\n- [x] **You:** No GIF needed: still`);
   });
 });
