@@ -87,21 +87,21 @@ export async function onPages<P, T, R>(
 ): Promise<R[]> {
   const out: R[] = [];
   let next = 0;
-  let threw = false;
-  const ran = await Promise.allSettled(
+  // Boxed, as `undefined` can be thrown too.
+  let failure: { error: unknown } | undefined;
+  await Promise.all(
     pages.map(async (page) => {
-      while (!threw && next < items.length) {
+      while (!failure && next < items.length) {
         const i = next++;
         try {
           out[i] = await task(page, items[i]);
         } catch (error) {
-          threw = true;
-          throw error;
+          failure ??= { error };
         }
       }
     }),
   );
-  for (const r of ran) if (r.status === 'rejected') throw r.reason;
+  if (failure) throw failure.error;
   return out;
 }
 
