@@ -277,7 +277,6 @@ export function headingSize(screen: Screen): Finding[] {
   return out;
 }
 
-/** An icon, number or label whose ink is not in the middle of its whole container. */
 /** Whether another piece, neither holding nor held by the box, lies over at least a tenth of it. */
 function coveredBy(screen: Screen, c: Item, under: boolean): boolean {
   return screen.items.some(
@@ -289,6 +288,22 @@ function coveredBy(screen: Screen, c: Item, under: boolean): boolean {
   );
 }
 
+/**
+ * Whether a floating layer or a stuck bar that isn't the box's own is over any of it. Its paint is in the picture, so
+ * the ink read there isn't the piece's alone.
+ */
+function paintedOver(items: readonly Item[], c: Item): boolean {
+  return items.some((o) => {
+    const stuck = !!o.pinned && !c.pinned;
+    if (!stuck && !(o.floating && o.layers?.[0] !== c.layers?.[0])) return false;
+    // a box round this one is what it sits on. A layer inside it is its own part, unless stuck over the page.
+    if (within(c.box, o.box) || (!stuck && within(o.box, c.box))) return false;
+    const w = Math.min(c.box.x + c.box.w, o.box.x + o.box.w) - Math.max(c.box.x, o.box.x);
+    const h = Math.min(c.box.y + c.box.h, o.box.y + o.box.h) - Math.max(c.box.y, o.box.y);
+    return w > 2 && h > 2;
+  });
+}
+
 /** The smallest box holding both. */
 const union = (a: Box, b: Box): Box => {
   const x = Math.min(a.x, b.x);
@@ -296,7 +311,11 @@ const union = (a: Box, b: Box): Box => {
   return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
 };
 
-export function centred(screen: Screen): Finding[] {
+/**
+ * An icon, number or label whose ink is not in the middle of its whole container. `drawn` is every piece in the
+ * picture: one that isn't under review still paints over one that is.
+ */
+export function centred(screen: Screen, drawn: readonly Item[] = screen.items): Finding[] {
   const byId = new Map(screen.items.map((i) => [i.id, i]));
   const out: Finding[] = [];
   for (const it of screen.items) {
@@ -346,7 +365,7 @@ export function centred(screen: Screen): Finding[] {
     )
       continue;
     // something drawn over part of its box (an open menu) hides ink: the visible rest isn't its middle
-    if (coveredBy(screen, c, !!(c.scrollsUnder || it.scrollsUnder))) continue;
+    if (coveredBy(screen, c, !!(c.scrollsUnder || it.scrollsUnder)) || paintedOver(drawn, c)) continue;
     // a piece or box scrolled partly out of its list: the picture holds only the remaining ink
     if (it.cutByScroll || c.cutByScroll) continue;
     const dx = it.centres?.x ? centreX(ink) - centreX(c.box) : 0;
@@ -1288,7 +1307,7 @@ export function lint(all: Screen, scale?: readonly number[], side: 'mock' | 'bui
   };
   const found = [
     ...buried(all),
-    ...centred(screen),
+    ...centred(screen, all.items),
     ...aligned(screen),
     ...besideWords(screen),
     ...sameSize(screen),
@@ -1426,7 +1445,7 @@ function laidOver(a: Item, b: Item): boolean {
   return inside(a, b) || inside(b, a);
 }
 
-/** One is a bar stuck to the screen and the other is only under it until the page is scrolled. */
+/** One is a pinned bar and the other is only under it until the page is scrolled. */
 function passingUnder(a: Item, b: Item): boolean {
   return (!!a.pinned && !!b.underBar) || (!!b.pinned && !!a.underBar);
 }
