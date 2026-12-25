@@ -201,6 +201,37 @@ describe('report', () => {
     expect($('#foot')?.textContent).toContain('run #12');
   });
 
+  it('draws steps that ran at once as one band with one badge, and names them all', () => {
+    const m = model();
+    const step = m.steps[1]!;
+    m.steps = [
+      m.steps[0]!,
+      { ...step, i: 2, name: 'Lint', start: 5, seconds: 40 },
+      { ...step, i: 3, name: 'Types', start: 5, seconds: 65 },
+      { ...step, i: 4, name: 'Deps', start: 5, seconds: 1 },
+    ];
+    const w = open(m);
+    expect(w.document.querySelectorAll('#load rect.band')).toHaveLength(2);
+    const badges = [...w.document.querySelectorAll('#load .badge')];
+    expect(badges.map((b) => b.textContent)).toEqual(['1', '2–4']);
+    expect(badges[1]?.getAttribute('aria-label')).toBe('Step 2: Lint, Step 3: Types, Step 4: Deps');
+    expect(w.document.querySelectorAll('#stepkey button')).toHaveLength(4);
+  });
+
+  it('starts a badge after a wide one before it, never under it', () => {
+    const m = model();
+    const step = m.steps[1]!;
+    m.seconds = 100;
+    m.steps = [
+      ...[10, 11, 15].map((i) => ({ ...step, i, start: 0, seconds: 4.5 })),
+      { ...step, i: 16, start: 4.5, seconds: 20 },
+    ];
+    const w = open(m);
+    const [pill, circle] = ['rect', 'circle'].map((tag) => w.document.querySelector(`#load .badge ${tag}`)!);
+    const end = Number(pill.getAttribute('x')) + Number(pill.getAttribute('width'));
+    expect(Number(circle.getAttribute('cx')) - Number(circle.getAttribute('r'))).toBeGreaterThan(end);
+  });
+
   it('shows a test name as text, never as HTML', () => {
     const w = open(model());
     expect(w.document.querySelector('#tree img')).toBeNull();
