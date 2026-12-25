@@ -112,6 +112,13 @@ describe.skipIf(!runs)('crawl, in WebKit', () => {
     server?.close();
   });
 
+  it('finds the same, in the same order, on three pages as on one', async () => {
+    const [one, ...three] = await Promise.all([0, 1, 2, 3].map(() => browser.newPage()));
+    const alone = await crawl(one, origin);
+    const together = await crawl(three[0], origin, { more: three.slice(1) });
+    expect(together).toEqual(alone);
+  });
+
   it('finds the routes, the dialog, the menu inside it, and skips what is destructive', async () => {
     const page = await browser.newPage();
     const found = await crawl(page, origin);

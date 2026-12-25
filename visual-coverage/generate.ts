@@ -10,11 +10,11 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { crawl, replay } from './crawl.ts';
+import { crawl, onPages, replay } from './crawl.ts';
 import { shotName } from './keys.ts';
 import type { Owner } from './owner.ts';
 import type { Offered, Page } from './crawl.ts';
-import { SIDE, SHOTS, ownPngs, partsNow, pngsSince, writeLine } from './record.ts';
+import { SIDE, SHOTS, isOwn, ownPngs, partsNow, pngsSince, writeLine } from './record.ts';
 
 /** One GraphQL answer the visual run's stubs gave: the operation as sent and the `data` it returned (fixture.ts reads them). */
 export interface Answer {
@@ -53,6 +53,27 @@ export function recordAnswers(page: { on(event: 'response', cb: (r: Response) =>
   };
 }
 
+/** Every page's answers, each distinct one once. */
+function merged(all: readonly Answer[][]): Answer[] {
+  return [...new Map(all.flat().map((a) => [JSON.stringify(a), a])).values()];
+}
+
+/** Runs what is handed in for 0, 1, 2 and on, in that order. Each runs once all before it have. */
+function inOrder(): (i: number, run: () => void) => void {
+  const waiting = new Map<number, () => void>();
+  let next = 0;
+  return (i, run) => {
+    waiting.set(i, run);
+    for (let due = waiting.get(next); due; due = waiting.get(next)) {
+      waiting.delete(next++);
+      due();
+    }
+  };
+}
+
+/** How many pages an app with `another` crawls and shoots on: a runner's 4 cores hold them. */
+export const PAGES = 3;
+
 /** What an app gives the generator: its own helpers, which know its stubs, themes and screenshot settings. */
 export interface Adapter<P extends Page> {
   /** the folder the app's screenshots are written to (default `visual-shots`) */
@@ -62,6 +83,11 @@ export interface Adapter<P extends Page> {
   prepare(page: P, theme: string): Promise<void>;
   /** the page is settled for a shot */
   ready(page: P): Promise<void>;
+  /**
+   * one more page, in a context of its own, stubbed as `page` is. Its stray calls and errors fail the
+   * test too. With it, the crawl and the shots run on several pages at once.
+   */
+  another?(page: P): Promise<P>;
   /** takes the shot: the app's own helper, writing the file named for `name` */
   shoot(page: P, name: string): Promise<void>;
   /**
@@ -188,8 +214,12 @@ export async function generate<P extends Page & { url(): string }>(
   checks: readonly Check<P>[] = [],
   slice?: Slice,
 ): Promise<{ offered: Offered[]; failed: Record<string, string>; broken: Record<string, string> }> {
-  registerOnce(page as unknown as Scripted);
-  const answered = recordAnswers(page as unknown as Parameters<typeof recordAnswers>[0]);
+  const pages = [page];
+  while (adapter.another && pages.length < PAGES) pages.push(await adapter.another(page));
+  const answered = pages.map((p) => {
+    registerOnce(p as unknown as Scripted);
+    return recordAnswers(p as unknown as Parameters<typeof recordAnswers>[0]);
+  });
   const owner: Owner | undefined = adapter.owner && {
     switch: (p) => adapter.owner!.switch(p as P),
     settled: (p) => adapter.owner!.settled(p as P),
@@ -201,6 +231,7 @@ export async function generate<P extends Page & { url(): string }>(
     ready: (p) => adapter.ready(p as P),
     saved: adapter.saved,
     everyPage: adapter.everyPage,
+    more: pages.slice(1),
   });
   const failed: Record<string, string> = {};
   const broken: Record<string, string> = {};
@@ -210,49 +241,59 @@ export async function generate<P extends Page & { url(): string }>(
   let count = 0;
   // Two projects in one job each count from 1, so the line names its own.
   const project = suffix.replace(/^-|-[a-z0-9]+\.png$/g, '');
-  for (const theme of adapter.themes) {
-    for (const o of share) {
-      console.log(`shot ${++count} of ${total}${project && ` (${project})`}`);
-      const name = shotName(o.key, theme);
-      const since = Date.now();
-      try {
-        // A reload keeps the last click's pointer, which differs by slice: hover from the corner.
-        if (slice) await (page as unknown as Pointed).mouse.move(0, 0);
-        await replay(
-          page,
-          origin,
-          o.path,
-          o.steps,
-          {
-            prepare: (p) => adapter.prepare(p as P, theme),
-            // Each click waits for the page to be ready, as the crawl's did: a control can be inert before.
-            ready: (p) => adapter.ready(p as P),
-            saved: adapter.saved,
-            owner,
-          },
-          o.saved === true,
-        );
-        await adapter.ready(page);
-        await adapter.shoot(page, name);
-      } catch (error) {
-        failed[o.key] = String(error instanceof Error ? error.message : error).slice(0, 300);
-        continue;
-      }
-      writeLine(base, worker, {
-        name,
-        path: o.path,
-        open: o.open,
-        pngs: ownPngs(pngsSince(base, adapter.shots ?? SHOTS, since), name, suffix),
-        generated: true,
-        ...(await partsNow(page)),
-      });
-      // Last, as a check may move the page: the next shot loads its own.
-      const wrong = await check(page, checks, theme === adapter.themes[0]);
-      if (wrong) broken[name] = wrong;
+  const shots = adapter.themes.flatMap((theme) => share.map((o) => ({ theme, o })));
+  // Written in the shots' order, whichever page ends first: a later reader keeps the last of a key.
+  const write = inOrder();
+  await onPages(pages, [...shots.entries()], async (on, [i, { theme, o }]) => {
+    console.log(`shot ${++count} of ${total}${project && ` (${project})`}`);
+    const name = shotName(o.key, theme);
+    const since = Date.now();
+    try {
+      // A reload keeps the last click's pointer, which differs by slice and page: hover from the corner.
+      if (slice || pages.length > 1) await (on as unknown as Pointed).mouse.move(0, 0);
+      await replay(
+        on,
+        origin,
+        o.path,
+        o.steps,
+        {
+          prepare: (p) => adapter.prepare(p as P, theme),
+          // Each click waits for the page to be ready, as the crawl's did: a control can be inert before.
+          ready: (p) => adapter.ready(p as P),
+          saved: adapter.saved,
+          owner,
+        },
+        o.saved === true,
+      );
+      await adapter.ready(on);
+      await adapter.shoot(on, name);
+    } catch (error) {
+      const why = String(error instanceof Error ? error.message : error).slice(0, 300);
+      write(i, () => void (failed[o.key] = why));
+      return;
     }
-  }
+    const taken = pngsSince(base, adapter.shots ?? SHOTS, since);
+    const line = {
+      name,
+      path: o.path,
+      open: o.open,
+      // With other pages shooting, a newer picture not named for this shot is theirs.
+      pngs: pages.length > 1 ? taken.filter((png) => isOwn(png, name, suffix)) : ownPngs(taken, name, suffix),
+      generated: true,
+      ...(await partsNow(on)),
+    };
+    // Last, as a check may move the page: the next shot loads its own.
+    const wrong = await check(on, checks, theme === adapter.themes[0]);
+    write(i, () => {
+      writeLine(base, worker, line);
+      if (wrong) broken[name] = wrong;
+    });
+  });
   mkdirSync(path.join(base, SIDE), { recursive: true });
-  writeFileSync(path.join(base, SIDE, `answers-${worker}.json`), JSON.stringify({ answers: await answered() }));
+  writeFileSync(
+    path.join(base, SIDE, `answers-${worker}.json`),
+    JSON.stringify({ answers: merged(await Promise.all(answered.map((a) => a()))) }),
+  );
   writeFileSync(
     path.join(base, SIDE, `offered-${worker}.json`),
     JSON.stringify({

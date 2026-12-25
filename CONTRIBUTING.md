@@ -326,6 +326,10 @@ BoardGames and fog-and-frontier through the sync, with no setting.
 - **Generated shots.** `coverage.spec.ts` takes a shot of every key the crawl finds, in each
   theme and visual project. It goes through the app's own `adapter.ts` (`generate.ts` says what
   it holds). So a new page or sheet is shot with nothing written.
+  - An adapter with `another` hands over one more page, in a context of its own, stubbed as the
+    test's own. The crawl and the shots then run on several pages at once.
+    - Name each picture `<name><suffix>`, with `-light` or `-dark` before the suffix if the app
+      adds one. With several pages, a picture named otherwise is not recorded.
   - Only states the crawl cannot reach stay handwritten: error, empty, loading, filled in a
     particular way. Each has `annotation: { type: 'why', description: 'error' }`.
   - A pop-up may need data the device has saved, such as a name box's list of names the phone

@@ -96,7 +96,7 @@ export function ownPngs(pngs: string[], name: string, suffix: string): string[] 
 }
 
 /** Whether a picture is named for the test: `<name>[-light|-dark]<suffix>`. */
-function isOwn(rel: string, name: string, suffix: string): boolean {
+export function isOwn(rel: string, name: string, suffix: string): boolean {
   const file = path.basename(rel);
   if (!file.startsWith(name) || !file.endsWith(suffix)) return false;
   const middle = file.slice(name.length, file.length - suffix.length);
