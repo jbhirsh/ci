@@ -130,7 +130,7 @@ export type Item = {
   alert?: boolean;
   /** words set in capitals (a small section label), which a heading may be smaller than lines under */
   upper?: boolean;
-  /** fixed or sticky to screen top or bottom: its position doesn't move with content above */
+  /** fixed, or stuck at the top or bottom of its screen or scrolling box (not scrolled when fixed) */
   pinned?: 'top' | 'bottom';
   /** of five points on it, how many are covered (3 or more: not judged, only reported) */
   buried?: number;
@@ -182,7 +182,7 @@ export type Item = {
   labelBox?: Box;
   /** in a vertical scroll list, partly scrolled out (under a bar or past edge): only visible ink shows */
   cutByScroll?: boolean;
-  /** Under a bar stuck to the screen only where the page is scrolled now: scrolling gets it out. */
+  /** Under a pinned bar only where the page is scrolled now: scrolling gets it out. */
   underBar?: boolean;
   /** A box for several lines of typing, or one holding such a box. */
   multiline?: boolean;

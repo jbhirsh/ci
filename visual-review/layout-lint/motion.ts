@@ -8,6 +8,9 @@ import type { Finding, Screen } from './types.ts';
 export const MOTION_MIN_MS = 150;
 export const MOTION_MAX_MS = 250;
 
+/** Under this no motion is seen: a reduced-motion style sets `0.01ms` so that its end events still fire. */
+const STILL_MS = 1;
+
 /**
  * Warnings for the motion on the screen that runs outside the range, one for each kind and length.
  * Shorter reads as flicker, longer as waiting. Reduced motion fails elsewhere (visual-review/motion/).
@@ -15,7 +18,7 @@ export const MOTION_MAX_MS = 250;
 export function motionLengths(screen: Screen): Finding[] {
   const seen = new Map<string, { count: number; first: NonNullable<Screen['motion']>[number] }>();
   for (const m of screen.motion ?? []) {
-    if (m.ms >= MOTION_MIN_MS && m.ms <= MOTION_MAX_MS) continue;
+    if (m.ms < STILL_MS || (m.ms >= MOTION_MIN_MS && m.ms <= MOTION_MAX_MS)) continue;
     const key = `${m.what}|${m.ms}`;
     const got = seen.get(key);
     if (got) got.count++;

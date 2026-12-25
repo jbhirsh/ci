@@ -183,6 +183,31 @@ export const MEASURE = String.raw`(() => {
     const px = win.scrollX, py = win.scrollY;
     return () => { for (const [p, l, t] of saved) { p.scrollLeft = l; p.scrollTop = t; } win.scrollTo(px, py); };
   };
+  // whether a sticky box sits at the edge it sticks to: the window's, or that of the box it scrolls in, inside its
+  // border and with or without its padding
+  const stuckIn = (p, ps, pr) => {
+    let top = [0], bottom = [win.innerHeight];
+    for (let a = p.parentElement; a && a !== document.body && a !== document.documentElement; a = a.parentElement) {
+      const c = getComputedStyle(a);
+      // clip cuts but scrolls nothing, so sticky looks past it
+      if (c.overflowY === 'visible' || c.overflowY === 'clip') continue;
+      // in a box with nothing to scroll, sticky does nothing: the piece is only where the page put it
+      if (a.scrollHeight <= a.clientHeight + 1) return false;
+      const r = a.getBoundingClientRect(), t = r.top + parseFloat(c.borderTopWidth), b = r.bottom - parseFloat(c.borderBottomWidth);
+      top = [t, t + parseFloat(c.paddingTop)];
+      bottom = [b, b - parseFloat(c.paddingBottom)];
+      break;
+    }
+    return top.some((t) => Math.abs(pr.top - t - parseFloat(ps.top)) < 1) || bottom.some((b) => Math.abs(b - pr.bottom - parseFloat(ps.bottom)) < 1);
+  };
+  // whether a piece is pinned to a screen edge or floats over the page, noted on its item
+  const place = (el, it) => {
+    // fixed to a screen edge, or stuck to it or to the edge of the box it scrolls in (a pop-up's footer): its place is
+    // the edge's, whatever moves above it. A piece in a box that scrolls moves with it, so a fixed pop-up round that box
+    // doesn't pin it
+    for (let p = el; p; p = p.parentElement) { const ps = getComputedStyle(p); const pr = p.getBoundingClientRect(); const stuck = ps.position === 'sticky' && stuckIn(p, ps, pr); const scrolls = p !== el && (ps.overflowY === 'auto' || ps.overflowY === 'scroll') && p.scrollHeight > p.clientHeight + 1; if (stuck || (ps.position === 'fixed' && !scrolls)) { it.pinned = pr.top + pr.height / 2 > win.innerHeight / 2 ? 'bottom' : 'top'; break; } if (scrolls) break; }
+    if (floatingLayer(el)) { it.floating = true; const layers = raised(el).map(idOf); if (layers.length) it.layers = layers; }
+  };
   // what is drawn over a piece: something that paints (not a transparent click-catcher), that is neither it nor its parts
   // a floating layer (a menu, a popover, a dropdown): positioned out of the flow, with a shadow or a menu-like role; it is drawn over what is below it by design
   const floatingLayer = (e) => e.closest('[role=menu],[role=listbox],[role=radiogroup][aria-expanded],[role=tooltip],[popover]') || (() => { for (let n = e; n && n !== document.body; n = n.parentElement) { const q = getComputedStyle(n); if ((q.position === 'absolute' || q.position === 'fixed') && q.boxShadow !== 'none' && Number(q.zIndex) > 0) return n; } return null; })();
@@ -728,9 +753,7 @@ export const MEASURE = String.raw`(() => {
       // a drawing with a faint part (a spinner's track under its arc): the pixels read only the strong part, so its box stands for its ink
       if (kind === 'icon' && [...el.querySelectorAll('[opacity],[stroke-opacity],[fill-opacity]')].some((p) => ['opacity', 'stroke-opacity', 'fill-opacity'].some((a) => p.hasAttribute(a) && parseFloat(p.getAttribute(a)) < 0.5))) it.faint = true;
       if (buriedBy > 0 && buriedBy < 3) it.buried = buriedBy;
-      // fixed to a screen edge (or stuck to it): its place is the edge's, whatever moves above it
-      for (let p = el; p; p = p.parentElement) { const ps = getComputedStyle(p); const pr = p.getBoundingClientRect(); const stuck = ps.position === 'sticky' && (Math.abs(pr.top - parseFloat(ps.top)) < 1 || Math.abs(win.innerHeight - pr.bottom - parseFloat(ps.bottom)) < 1); if (ps.position === 'fixed' || stuck) { it.pinned = pr.top + pr.height / 2 > win.innerHeight / 2 ? 'bottom' : 'top'; break; } }
-      if (floatingLayer(el)) { it.floating = true; const layers = raised(el).map(idOf); if (layers.length) it.layers = layers; }
+      place(el, it);
       items.push(it);
       // an empty field draws its placeholder: not a text node, so it is measured here as the text it looks like (a mock draws the same words in a span)
       if ((tag === 'input' || tag === 'textarea') && el.getAttribute('placeholder') && !el.value) {
@@ -786,7 +809,7 @@ export const MEASURE = String.raw`(() => {
     if (!it) continue;
     for (let p = el.parentElement; p; p = p.parentElement) if (ids.has(p) && byId.has(ids.get(p))) { it.nested = ids.get(p); break; }
   }
-  // a piece of the page lying under a bar stuck to the screen (the tab bar, a header) only because of where the page is
+  // a piece of the page lying under a pinned bar (the tab bar, a header, a pop-up's footer) only because of where the page is
   // scrolled: a scroll the reader can make gets it out, so the bar is not drawn over it. One no scroll gets out is hidden for good
   const pinnedEls = [...ids].filter(([, id]) => byId.get(id)?.pinned).map(([el]) => el);
   const meets = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0;
@@ -822,7 +845,10 @@ export const MEASURE = String.raw`(() => {
     const isRoot = !!win.__lintScope && el === document.querySelector(win.__lintScope);
     const cs = getComputedStyle(el), bw = parseFloat(cs.borderTopWidth) || 0;
     // the component itself is compared with the mock's: its fill, border and corners
-    items.push({ id, label: isRoot ? 'The whole component' : labelOf(el), kind: 'box', box: box(r), ok: okOf(el), fits: r.top >= win.innerHeight ? undefined : fitsContent(el), paint: { bg: col(cs.backgroundColor), border: bw > 0 && cs.borderTopStyle !== 'none' ? bw + 'px ' + col(cs.borderTopColor) : '', radius: parseFloat(cs.borderTopLeftRadius) || 0 }, ...(isRoot ? { key: 'the component#1', style: { color: col(cs.color), bg: col(cs.backgroundColor), border: bw > 0 && cs.borderTopStyle !== 'none' ? bw + 'px ' + col(cs.borderTopColor) : '', radius: parseFloat(cs.borderTopLeftRadius) || 0 } } : {}) });
+    const it = { id, label: isRoot ? 'The whole component' : labelOf(el), kind: 'box', box: box(r), ok: okOf(el), fits: r.top >= win.innerHeight ? undefined : fitsContent(el), paint: { bg: col(cs.backgroundColor), border: bw > 0 && cs.borderTopStyle !== 'none' ? bw + 'px ' + col(cs.borderTopColor) : '', radius: parseFloat(cs.borderTopLeftRadius) || 0 }, ...(isRoot ? { key: 'the component#1', style: { color: col(cs.color), bg: col(cs.backgroundColor), border: bw > 0 && cs.borderTopStyle !== 'none' ? bw + 'px ' + col(cs.borderTopColor) : '', radius: parseFloat(cs.borderTopLeftRadius) || 0 } } : {}) };
+    // a container is placed as its pieces are: else a fixed bar's words would count as painted over it
+    place(el, it);
+    items.push(it);
   }
   // the regions the feature under review occupies: each element marked data-lint-feature, and each match of the manifest's selectors
   const featureBoxes = () => {
