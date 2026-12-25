@@ -348,7 +348,8 @@
       .chart .badge {
         cursor: pointer;
       }
-      .chart .badge circle {
+      .chart .badge circle,
+      .chart .badge rect {
         fill: var(--surface);
         stroke: var(--muted);
       }
@@ -358,7 +359,9 @@
         font-weight: 600;
       }
       .chart .badge:hover circle,
-      .chart .badge:focus circle {
+      .chart .badge:hover rect,
+      .chart .badge:focus circle,
+      .chart .badge:focus rect {
         stroke: var(--accent);
         stroke-width: 2;
       }
@@ -1991,47 +1994,71 @@
           role: 'img',
           'aria-label': 'CPU over the job',
         });
-        const keyed = [];
-        steps
-          .filter((st) => st.seconds / total > 0.04)
-          .forEach((st, k) => {
-            const w = x(st.start + st.seconds) - x(st.start);
-            svgEl(
-              'rect',
-              {
-                class: 'band',
-                x: x(st.start),
-                y: top,
-                width: w,
-                height: H - top - bottom,
-                opacity: k % 2 ? 0.45 : 0.9,
-              },
-              svg,
-            );
-            // A numbered badge over the band; the names are in the key under the chart.
-            const badge = svgEl(
-              'g',
-              {
-                class: 'badge',
-                tabindex: 0,
-                role: 'link',
-                'aria-label': `Step ${st.i}: ${st.name}`,
-              },
-              svg,
-            );
-            svgEl('circle', { cx: x(st.start) + 12, cy: top - 12, r: 9 }, badge);
-            svgEl('text', { x: x(st.start) + 12, y: top - 8, 'text-anchor': 'middle' }, badge).textContent = st.i;
-            bindTip(
-              badge,
-              () =>
-                `<b>${st.i}. ${esc(st.name)}</b><br><span class="k">Ran</span> ${fmt(st.start)} → ${fmt(st.start + st.seconds)} into the job<br><span class="k">Took</span> ${fmt(st.seconds)}${st.usual ? ` (usual ${fmt(st.usual)})` : ''}<br><span class="k">Click to see it in Steps</span>`,
-            );
-            badge.addEventListener('click', () => showStep(st.i));
-            badge.addEventListener('keydown', (e) => {
-              if (e.key === 'Enter') showStep(st.i);
-            });
-            keyed.push(st);
+        // Steps that ran at the same time (a `parallel:` block) share one band
+        // and one badge: theirs would otherwise sit on top of each other. A band
+        // too narrow to read is left out, with its steps.
+        const spans = [];
+        [...steps]
+          .sort((a, c) => a.start - c.start)
+          .forEach((st) => {
+            const last = spans.at(-1);
+            if (last && st.start < last.end) {
+              last.steps.push(st);
+              last.end = Math.max(last.end, st.start + st.seconds);
+            } else spans.push({ start: st.start, end: st.start + st.seconds, steps: [st] });
           });
+        const bands = spans.filter((band) => (band.end - band.start) / total > 0.04);
+        const keyed = bands.flatMap((band) => band.steps).sort((a, c) => a.i - c.i);
+        // A badge starts after the one before it, so a wide one is never covered.
+        let taken = 0;
+        bands.forEach((band, k) => {
+          svgEl(
+            'rect',
+            {
+              class: 'band',
+              x: x(band.start),
+              y: top,
+              width: x(band.end) - x(band.start),
+              height: H - top - bottom,
+              opacity: k % 2 ? 0.45 : 0.9,
+            },
+            svg,
+          );
+          // A numbered badge over the band; the names are in the key under the chart.
+          const numbers = band.steps.map((st) => st.i).sort((a, c) => a - c);
+          const first = band.steps.find((st) => st.i === numbers[0]);
+          const badge = svgEl(
+            'g',
+            {
+              class: 'badge',
+              tabindex: 0,
+              role: 'link',
+              'aria-label': band.steps.map((st) => `Step ${st.i}: ${st.name}`).join(', '),
+            },
+            svg,
+          );
+          const label = numbers.length === 1 ? `${numbers[0]}` : `${numbers[0]}–${numbers.at(-1)}`;
+          const width = numbers.length === 1 ? 18 : label.length * 7 + 10;
+          const cx = Math.max(x(band.start) + 12, taken + 11);
+          taken = cx - 9 + width;
+          if (numbers.length === 1) svgEl('circle', { cx, cy: top - 12, r: 9 }, badge);
+          else svgEl('rect', { x: cx - 9, y: top - 21, width, height: 18, rx: 9 }, badge);
+          svgEl('text', { x: cx - 9 + width / 2, y: top - 8, 'text-anchor': 'middle' }, badge).textContent = label;
+          bindTip(
+            badge,
+            () =>
+              band.steps
+                .map(
+                  (st) =>
+                    `<b>${st.i}. ${esc(st.name)}</b><br><span class="k">Ran</span> ${fmt(st.start)} → ${fmt(st.start + st.seconds)} into the job<br><span class="k">Took</span> ${fmt(st.seconds)}${st.usual ? ` (usual ${fmt(st.usual)})` : ''}<br>`,
+                )
+                .join('') + '<span class="k">Click to see it in Steps</span>',
+          );
+          badge.addEventListener('click', () => showStep(first.i));
+          badge.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') showStep(first.i);
+          });
+        });
         $('stepkey').innerHTML = keyed
           .map((st) => `<button type="button" data-step="${st.i}"><b>${st.i}</b> ${esc(st.name)}</button>`)
           .join('');
@@ -2108,13 +2135,13 @@
           const b = svg.getBoundingClientRect();
           const t = (((e.clientX - b.left) * (W / b.width) - left) / (W - left - right)) * total;
           const p = samples.reduce((a, c) => (Math.abs(c.t - t) < Math.abs(a.t - t) ? c : a));
-          const st = steps.find((q) => p.t >= q.start && p.t < q.start + q.seconds);
+          const running = steps.filter((q) => p.t >= q.start && p.t < q.start + q.seconds);
           cursor.setAttribute('x1', x(p.t));
           cursor.setAttribute('x2', x(p.t));
           cursor.setAttribute('visibility', 'visible');
           showTip(
             e,
-            `<b>${fmt(p.t)} into the job</b><br><span class="k">CPU busy</span> ${Math.round(p.busy)}%<br><span class="k">Load average</span> ${p.load} (1 minute)${st ? `<br><span class="k">Step</span> ${st.i}. ${esc(st.name)}` : ''}`,
+            `<b>${fmt(p.t)} into the job</b><br><span class="k">CPU busy</span> ${Math.round(p.busy)}%<br><span class="k">Load average</span> ${p.load} (1 minute)${running.map((st) => `<br><span class="k">Step</span> ${st.i}. ${esc(st.name)}`).join('')}`,
           );
         });
         hit.addEventListener('mouseleave', () => {
