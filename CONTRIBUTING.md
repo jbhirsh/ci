@@ -410,6 +410,8 @@ app does.
   - `visual-shots/status` and `visual-review/all` take `app-client-id` and `app-private-key`.
   - `visual-shots/start` posts with its `token`, which then needs statuses write too.
   - The app needs "Commit statuses: write", accepted on each installation.
+  - The app needs a logo of its own. Without one, its statuses don't name the app, so a
+    "Screens approved" tick is cleared.
   - Change the rule last, once the app's workflows pass those inputs.
   - Then rebase open PRs. A re-run uses the branch's old workflow files, and Actions' earlier
     statuses no longer count.
