@@ -41,6 +41,14 @@ describe('readResult', () => {
   });
   const withItems = (items: unknown[]) => ({ ...good, build: { ...screen, items } });
 
+  it('holds the items kept from before a cut to the same shape', () => {
+    const view = (items: unknown[]) => ({ ...good, build: { ...screen, view: { whole: { items } } } });
+    expect(() => read(view([item()]))).not.toThrow();
+    expect(() => read(view([item({ ok: [{ rule: 'dead-band', reason: '' }] })]))).toThrow(
+      'is not a layout lint result',
+    );
+  });
+
   it('reads items of a good shape, an exception with a reason included', () => {
     const ok = [{ rule: 'tap-area', reason: 'a link in a sentence' }];
     expect(read(withItems([item({ ok, tap: { x: 0, y: 0, w: 5, h: 5 } })])).build.items).toHaveLength(1);

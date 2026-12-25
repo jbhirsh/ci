@@ -132,7 +132,7 @@ export type Browser = {
 
 // a sticky bar rides over scrolled content by design, so slices of tall pages are measured with it in place
 const UNSTICK =
-  "document.querySelectorAll('*').forEach((e) => { if (getComputedStyle(e).position === 'sticky') { e.style.position = 'relative'; e.style.inset = 'auto'; } })";
+  "document.querySelectorAll('*').forEach((e) => { if (getComputedStyle(e).position === 'sticky') { e.style.position = 'relative'; e.style.inset = 'auto'; e.setAttribute('data-lint-unstuck', ''); } })";
 
 // the browser anchors scroll when layout above changes, nudging it a pixel or two,
 // load-dependently. So anchoring is off for slices, to land exactly where asked.
@@ -287,6 +287,7 @@ function answered(page: Page): () => Promise<void> {
 /**
  * A page scrolled `scrolled` px, measured from the viewport top as pictured. Each item's box, words, word rows,
  * capitals (own and neighbors'), tap area and feature boxes move up in place.
+ * The phone view moves with them.
  */
 export function fromViewportTop(measured: Screen, scrolled: number): void {
   for (const it of measured.items) {
@@ -299,6 +300,11 @@ export function fromViewportTop(measured: Screen, scrolled: number): void {
     if (it.tap) it.tap = { ...it.tap, y: it.tap.y - scrolled };
   }
   for (const f of measured.features ?? []) f.box = { ...f.box, y: f.box.y - scrolled };
+  const view = measured.view;
+  if (!view) return;
+  view.top -= scrolled;
+  if (view.bar !== undefined) view.bar -= scrolled;
+  view.content = view.content.map((b) => ({ ...b, y: b.y - scrolled }));
 }
 
 async function captureOne(

@@ -75,6 +75,17 @@ describe('how the page is captured', () => {
 });
 
 describe('slices of a tall page', () => {
+  it('judges no thumb zone: a slice’s height is not a phone’s', async () => {
+    const button: Item = {
+      ...item('go', 16, 100, 370, 44),
+      kind: 'control',
+      style: { bg: 'rgb(10, 122, 255)' } as Item['style'],
+    };
+    const view = { top: 0, height: 8000, scrolls: false, popup: false, loading: false, content: [button.box] };
+    const screen = { width: 402, height: 160, items: [button], view };
+    const r = await lintPage(file('<p>x</p>'), slices([{ screen, pageHeight: 160 }]), [402]);
+    expect(r.text).not.toContain('floats over empty space');
+  });
   const off = (id: string, y: number, h = 20) => item(id, 380, y, 50, h);
   it('takes one slice of a page exactly as tall as one, and says nothing of where it starts', async () => {
     const calls: unknown[][] = [];

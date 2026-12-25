@@ -51,6 +51,8 @@ const PROOF_OF: Record<string, string> = {
   'text-column': NUMBERS,
   'icon-text': NUMBERS,
   safearea: 'safearea.real.test.ts',
+  'dead-band': 'spacing.real.test.ts',
+  'thumb-zone': 'spacing.real.test.ts',
 };
 
 describe('every rule has a real page that proves it', () => {

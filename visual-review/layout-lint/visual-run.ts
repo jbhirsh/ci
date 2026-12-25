@@ -105,6 +105,12 @@ export const stateName = (title: string) =>
 const PHONE_MAX = 500;
 
 /**
+ * Marks the sticky bars the axe scan (axe-check.ts) unstuck and left so. The spacing rules must still
+ * read them as bars. Otherwise the room above a tab bar reads as a gap. The layout is left alone.
+ */
+export const MARK_UNSTUCK = `document.querySelectorAll('[style]').forEach((e) => { if (e.style.position === 'static') e.setAttribute('data-lint-unstuck', ''); })`;
+
+/**
  * Lints a visual test's final screen, writing page, pictures and result to `out`. The frozen copy
  * gives the standing screen; live.ts measures harder conditions on the live page. Returns printed
  * findings if unmarked, else null.
@@ -120,6 +126,7 @@ export async function lintVisualState(
   const name = stateName(title);
   mkdirSync(out, { recursive: true });
   const file = path.join(out, `${name}.html`);
+  await page.evaluate(MARK_UNSTUCK);
   writeFileSync(file, await frozenPage(page, received));
   const size = page.viewportSize() ?? { width: 402, height: 874 };
   const dark = await page.evaluate<boolean>("matchMedia('(prefers-color-scheme: dark)').matches");

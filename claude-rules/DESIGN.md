@@ -185,13 +185,13 @@ what has gone wrong before.
      gutter, the gutter plus one indent, and an inner row's own padding.
   2. **One spacing scale.** Gaps are 4, 8, 12, 16 or 24px. Siblings in the same group have the
      same gap between them. A gap between groups is larger than inside a group.
-  3. **No dead bands.** From the top of the frame to the bottom action area, no empty stretch
-     is taller than 48px. The exception is one on purpose around a single hero (a big numeral,
-     the picture the screen is about). A placeholder (a grey page, a dashed box) holds real
-     content or is cut. Content, the hero included, fills at least 85% of the frame's height.
-  4. **The thumb zone is used.** The main action and its controls end within 24px of the bottom
-     safe area (34px from the frame's edge). They never float in the middle with empty space
-     below.
+  3. **No dead bands.** No more than 48px of nothing between two things, on the screen or
+     inside a box. Words, controls, pictures and tinted boxes are things. Room under the last
+     thing or above a tab bar doesn't count, nor does a box's own padding. A placeholder (a grey
+     page, a dashed box) holds real content or is cut.
+  4. **The main button doesn't float.** This is for a screen that fits without scrolling. When the
+     main button is its last thing, at most 58px is empty under it. That is 24px above the bottom
+     safe area (34px from the frame's edge). Pop-ups and loading screens are exempt.
   5. **Siblings match.** Controls of one role share height and width. Two to four buttons in a
      row take equal widths and span gutter to gutter. One button on its own is full width or a
      small centred one, as the screen's single main action decides. Heights come from three

@@ -50,6 +50,9 @@ const itemOk = (i: unknown) => {
 };
 const screenOk = (s: unknown) => {
   const v = s as Partial<Screen> | null;
+  // the items as they were before a cut are read by the spacing rules, marks and all
+  const whole = v?.view?.whole;
+  if (whole && !(Array.isArray(whole.items) && whole.items.every(itemOk))) return false;
   return !!v && finite(v.width) && finite(v.height) && Array.isArray(v.items) && v.items.every(itemOk);
 };
 const fileOk = (f: unknown) => typeof f === 'string' && /^[\w.-]+$/.test(f) && !f.startsWith('.');
