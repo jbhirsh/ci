@@ -1431,15 +1431,60 @@ function passingUnder(a: Item, b: Item): boolean {
   return (!!a.pinned && !!b.underBar) || (!!b.pinned && !!a.underBar);
 }
 
-/** Two controls or texts drawn over each other, neither inside the other; and words running into a control. */
-export function overlapping(screen: Screen): Finding[] {
-  const out: Finding[] = [];
+/** Whether `a` is inside `b`, however deep. A tag in a span round a heading's last word is part of it. */
+function insideOf(screen: Screen): (a: Item, b: Item) => boolean {
   const byId = new Map(screen.items.map((i) => [i.id, i]));
-  /** `a` is inside `b`, however deep. A tag in a span round a heading's last word is part of it. */
-  const partOf = (a: Item, b: Item) => {
+  return (a, b) => {
     for (let p: Item | undefined = a; p?.nested; p = byId.get(p.nested)) if (p.nested === b.id) return true;
     return false;
   };
+}
+
+/**
+ * The words and controls that "runs into" judges together. Words inside the control are left out, as
+ * are page layers and nested pieces.
+ */
+function runInPairs(screen: Screen): [text: Item, control: Item][] {
+  const partOf = insideOf(screen);
+  const controls = screen.items.filter((i) => i.kind === 'control');
+  return screen.items
+    .filter((i) => i.kind === 'text')
+    .flatMap((t) =>
+      controls
+        .filter(
+          (c) =>
+            !(t.container === c.id || partOf(t, c) || partOf(c, t)) &&
+            !(laidOver(t, c) || passingUnder(t, c)) &&
+            !!t.scrollsUnder === !!c.scrollsUnder,
+        )
+        .map((c): [Item, Item] => [t, c]),
+    );
+}
+
+/** How far two boxes reach into each other, across and down. */
+function shared(a: Box, b: Box): { w: number; h: number } {
+  return {
+    w: Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x),
+    h: Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y),
+  };
+}
+
+/**
+ * Whether any words' ink could run into a control, ink reaching at most `reach` past its box. It is
+ * the only thing a stressed screen's picture is read for, so without this no picture is needed.
+ */
+export function wordsNearControls(screen: Screen, reach: number): boolean {
+  return runInPairs(screen).some(([t, c]) => {
+    const { x, y, w, h } = t.box;
+    const near = shared({ x: x - reach, y: y - reach, w: w + 2 * reach, h: h + 2 * reach }, c.box);
+    return near.w > 2 && near.h > 2;
+  });
+}
+
+/** Two controls or texts drawn over each other, neither inside the other; and words running into a control. */
+export function overlapping(screen: Screen): Finding[] {
+  const out: Finding[] = [];
+  const partOf = insideOf(screen);
   const cs = screen.items.filter((i) => i.kind === 'control' || i.kind === 'text');
   for (const [i, first] of cs.entries()) {
     for (const second of cs.slice(i + 1)) {
@@ -1465,21 +1510,14 @@ export function overlapping(screen: Screen): Finding[] {
       );
     }
   }
-  // words running into a neighboring control (an overlong note over its button), judged by ink. Words inside the
-  // control, page layers and nested pieces are skipped.
-  for (const t of screen.items.filter((i) => i.kind === 'text')) {
-    for (const c of screen.items.filter((i) => i.kind === 'control')) {
-      if (t.container === c.id || partOf(t, c) || partOf(c, t)) continue;
-      if (laidOver(t, c) || passingUnder(t, c)) continue;
-      if (!!t.scrollsUnder !== !!c.scrollsUnder) continue;
-      const a = t.ink ?? t.box;
-      const w = Math.min(a.x + a.w, c.box.x + c.box.w) - Math.max(a.x, c.box.x);
-      const h = Math.min(a.y + a.h, c.box.y + c.box.h) - Math.max(a.y, c.box.y);
-      if (w <= 2 || h <= 2 || within(a, c.box) || within(c.box, a)) continue;
-      out.push(
-        make(t, 'overlapping', `${t.label} runs into ${c.label}`, `they share ${Math.round(w)} by ${Math.round(h)}px`),
-      );
-    }
+  // words running into a neighboring control (an overlong note over its button), judged by ink
+  for (const [t, c] of runInPairs(screen)) {
+    const a = t.ink ?? t.box;
+    const { w, h } = shared(a, c.box);
+    if (w <= 2 || h <= 2 || within(a, c.box) || within(c.box, a)) continue;
+    out.push(
+      make(t, 'overlapping', `${t.label} runs into ${c.label}`, `they share ${Math.round(w)} by ${Math.round(h)}px`),
+    );
   }
   // controls or words partly over a neighboring picture or icon (pill over dial). Clickless layers dodge hit tests,
   // so compare boxes.

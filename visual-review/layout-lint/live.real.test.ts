@@ -7,6 +7,7 @@ import { webkit } from 'playwright';
 import type { Browser, Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { applying, liveStress, SETTLED, UNDO } from './live.ts';
+import { stressFindings } from './rules.ts';
 
 const hasBrowser = (() => {
   try {
@@ -174,5 +175,49 @@ describe.skipIf(!hasBrowser)('liveStress, in a real browser', () => {
     );
     expect(await busy.evaluate(SETTLED)).toBe(60);
     await busy.close();
+  });
+});
+
+// Four ways a stressed screen fails, each on a page that breaks it. Stressed screens are measured
+// unpainted and mostly unpictured, and these findings must survive that.
+const BROKEN: [string, string, RegExp][] = [
+  [
+    'runs off the screen',
+    '<div style="margin-left:200px;width:180px;height:44px">Wide note</div>',
+    /a 320px screen: .*runs off the edge/,
+  ],
+  [
+    'is cut short',
+    '<div style="width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Short label</div>',
+    /text at 200%: .*is cut short/,
+  ],
+  [
+    'is hidden by its box',
+    '<div style="height:20px;overflow:hidden"><p style="margin:0">One line</p></div>',
+    /text at 200%: .*partly hidden/,
+  ],
+  [
+    'has words running into a button',
+    '<div style="position:relative;height:44px"><span style="position:absolute;left:0;top:10px;white-space:nowrap">A note about it</span><button style="position:absolute;left:120px;top:0;width:60px;height:44px">Go</button></div>',
+    /text at 200%: .*runs into/,
+  ],
+];
+
+describe.skipIf(!hasBrowser)('liveStress on broken pages', () => {
+  let browser: Browser;
+  beforeAll(async () => {
+    browser = await webkit.launch();
+  });
+  afterAll(async () => {
+    await browser?.close();
+  });
+
+  it.each(BROKEN)('finds that a page %s, and leaves it painted', async (_, body, finding) => {
+    const page = await browser.newPage({ viewport: { width: 402, height: 600 } });
+    await page.goto(file(body));
+    const titles = stressFindings(await liveStress(page as never)).map((f) => f.title);
+    expect(titles.join('\n')).toMatch(finding);
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).opacity)).toBe('1');
+    await page.close();
   });
 });
