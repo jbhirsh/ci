@@ -28,11 +28,17 @@ export interface Response {
   json(): Promise<unknown>;
 }
 
-/** Records each GraphQL operation sent and the stubbed `data` answered, for fixture.ts's check. */
-export function recordAnswers(page: { on(event: 'response', cb: (r: Response) => void): void }) {
+/**
+ * Records each GraphQL operation sent and the stubbed `data` answered, for fixture.ts's check.
+ * An answer given while `keep` says no is left out.
+ */
+export function recordAnswers(
+  page: { on(event: 'response', cb: (r: Response) => void): void },
+  keep: () => boolean = () => true,
+) {
   const pending: Promise<Answer | undefined>[] = [];
   page.on('response', (response) => {
-    if (response.request().method() !== 'POST') return;
+    if (response.request().method() !== 'POST' || !keep()) return;
     let query: unknown;
     try {
       query = (JSON.parse(response.request().postData() ?? '') as { query?: unknown }).query;
@@ -216,18 +222,27 @@ export async function generate<P extends Page & { url(): string }>(
 ): Promise<{ offered: Offered[]; failed: Record<string, string>; broken: Record<string, string> }> {
   const pages = [page];
   while (adapter.another && pages.length < PAGES) pages.push(await adapter.another(page));
+  // Her answers are not the app's fixture, so the check reads a visitor's alone, until the next load.
+  const hers = new WeakSet<object>();
   const answered = pages.map((p) => {
     registerOnce(p as unknown as Scripted);
-    return recordAnswers(p as unknown as Parameters<typeof recordAnswers>[0]);
+    return recordAnswers(p as unknown as Parameters<typeof recordAnswers>[0], () => !hers.has(p));
   });
+  const prepare = (p: Page, theme: (typeof adapter.themes)[number]) => {
+    hers.delete(p);
+    return adapter.prepare(p as P, theme);
+  };
   const owner: Owner | undefined = adapter.owner && {
-    switch: (p) => adapter.owner!.switch(p as P),
+    switch: (p) => {
+      hers.add(p);
+      return adapter.owner!.switch(p as P);
+    },
     settled: (p) => adapter.owner!.settled(p as P),
     paths: adapter.owner.paths,
   };
   const found = await crawl(page, origin, {
     owner,
-    prepare: (p) => adapter.prepare(p as P, adapter.themes[0]),
+    prepare: (p) => prepare(p, adapter.themes[0]),
     ready: (p) => adapter.ready(p as P),
     saved: adapter.saved,
     everyPage: adapter.everyPage,
@@ -257,7 +272,7 @@ export async function generate<P extends Page & { url(): string }>(
         o.path,
         o.steps,
         {
-          prepare: (p) => adapter.prepare(p as P, theme),
+          prepare: (p) => prepare(p, theme),
           // Each click waits for the page to be ready, as the crawl's did: a control can be inert before.
           ready: (p) => adapter.ready(p as P),
           saved: adapter.saved,
