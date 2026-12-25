@@ -1449,7 +1449,7 @@ function laidOver(a: Item, b: Item): boolean {
   return inside(a, b) || inside(b, a);
 }
 
-/** One is a pinned bar and the other is only under it until the page is scrolled. */
+/** One is pinned (stuck to the screen or a scrolling box); the other is under it only until scrolled. */
 function passingUnder(a: Item, b: Item): boolean {
   return (!!a.pinned && !!b.underBar) || (!!b.pinned && !!a.underBar);
 }

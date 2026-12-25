@@ -180,7 +180,7 @@ export type Item = {
   scrollsUnder?: boolean;
   /** An icon's wrapper that also holds words: the icon and those words are one label. */
   labelBox?: Box;
-  /** in a vertical scroll list, partly scrolled out (under a bar or past edge): only visible ink shows */
+  /** partly out of a list or the screen, or a box with rows left out: only visible ink shows */
   cutByScroll?: boolean;
   /** Under a pinned bar only where the page is scrolled now: scrolling gets it out. */
   underBar?: boolean;

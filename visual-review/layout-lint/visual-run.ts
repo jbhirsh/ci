@@ -103,8 +103,6 @@ export const stateName = (title: string) =>
 
 /** The widest screen that is a phone's: the newest iPhones are 402 to 440px. */
 const PHONE_MAX = 500;
-/** What a desktop's screens are held to; the rest still have findings that are design choices for the owner. */
-const DESKTOP_RULES: ReadonlySet<string> = new Set(['early-wrap']);
 
 /**
  * Lints a visual test's final screen, writing page, pictures and result to `out`. The frozen copy
@@ -125,7 +123,7 @@ export async function lintVisualState(
   writeFileSync(file, await frozenPage(page, received));
   const size = page.viewportSize() ?? { width: 402, height: 874 };
   const dark = await page.evaluate<boolean>("matchMedia('(prefers-color-scheme: dark)').matches");
-  // a desktop's screen is held only to DESKTOP_RULES so far, and to none of the harder conditions
+  // a desktop's screen is held to every rule, but to none of the harder conditions
   const wide = size.width > PHONE_MAX;
   // after the copy is frozen, so the conditions (and their undoing) never reach it
   const stress = wide ? [] : await stressing(page);
@@ -141,6 +139,6 @@ export async function lintVisualState(
   });
   // naming components only matters for a review page's mock parts, so unreviewed built screens
   // aren't held to it
-  const findings = result.findings.filter((f) => (wide ? DESKTOP_RULES.has(f.rule) : f.rule !== 'components'));
+  const findings = result.findings.filter((f) => f.rule !== 'components');
   return failed(findings) ? printed(findings, result.checked) : null;
 }

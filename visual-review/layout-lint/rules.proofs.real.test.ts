@@ -130,3 +130,21 @@ describe('padded, and what an unpainted row holds', () => {
     expect(flagged(...low(at('other', 'text', 175, 25, { container: 'else' })))).toBe(true);
   });
 });
+
+describe.skipIf(!hasBrowser)('padded, on a card longer than the screen', () => {
+  const list = (rows: number) =>
+    `<div style="margin:40px;border-radius:12px;background:#222;overflow:hidden">${Array.from(
+      { length: rows },
+      (_, i) =>
+        `<button style="display:block;width:100%;border:0;border-bottom:1px solid #333;background:none;color:#fff;padding:0;text-align:left"><div style="padding:20px">Row ${i}</div></button>`,
+    ).join('')}</div>`;
+
+  it('leaves alone a list whose last rows are below the first screen', async () => {
+    expect(padded(await shot(list(20)))).toEqual([]);
+  });
+
+  it('still judges a card that ends on the screen', async () => {
+    const lopsided = `<div style="margin:40px;border-radius:12px;background:#222;padding:30px 20px 8px"><p style="margin:0">Words</p></div>`;
+    expect(padded(await shot(lopsided)).map((f) => f.rule)).toContain('padded');
+  });
+});
