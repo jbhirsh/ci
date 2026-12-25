@@ -342,7 +342,9 @@ export const MEASURE = String.raw`(() => {
     el.scrollIntoView({ block: 'center', inline: 'center' });
     const r = el.getBoundingClientRect();
     const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-    const hit = (x, y) => { const e = document.elementFromPoint(x, y); return !!e && (e === el || el.contains(e) || (e.contains(el) && e.matches('label,a,button'))); };
+    // a tap on a label's words ticks its checkbox or radio, unless it lands on a control of its own inside the label
+    const byLabel = (e) => el.matches('input[type=checkbox],input[type=radio]') && Array.from(el.labels).some((l) => l.contains(e) && e.closest(CONTROL) === l);
+    const hit = (x, y) => { const e = document.elementFromPoint(x, y); return !!e && (e === el || el.contains(e) || (e.contains(el) && e.matches('label,a,button')) || byLabel(e)); };
     // probes sit half a pixel inside each next pixel, so an edge at an exact pixel counts whole
     const reach = (dx, dy) => { let n = 0; while (n < 40 && hit(cx + dx * (r.width / 2 + n + 0.5), cy + dy * (r.height / 2 + n + 0.5))) n++; return n; };
     const l = reach(-1, 0), rt = reach(1, 0), u = reach(0, -1), d = reach(0, 1);
