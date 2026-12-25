@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { downloadShots, latestRun, mockupIssue, ownEdit, targets } from './find.ts';
+import { downloadShots, latestRun, mockupIssue, ownEdit, targets, tickEdit } from './find.ts';
 
 const REPO = 'jbhirsh/app';
 const HEAD = 'a'.repeat(40);
@@ -486,5 +486,31 @@ describe('main', () => {
     } finally {
       delete process.env.APP_ROOT;
     }
+  });
+});
+
+describe('tickEdit', () => {
+  const body = (mark: string, goal = 'Goal.', gif = ' ') =>
+    `${goal}\n\n- [${mark}] **You:** Screens approved\n- [${gif}] **You:** No GIF needed: still`;
+  const edit = (from: unknown, to: unknown, changes: Record<string, unknown> = {}) => ({
+    action: 'edited',
+    changes: { body: { from }, ...changes },
+    pull_request: { body: to },
+  });
+
+  it('is a tick or an untick of Screens approved, whatever the line endings', () => {
+    expect(tickEdit(edit(body(' '), body('x')))).toBe(true);
+    expect(tickEdit(edit(body('x'), body(' ')))).toBe(true);
+    expect(tickEdit(edit(body(' ').replaceAll('\n', '\r\n'), body('x')))).toBe(true);
+  });
+
+  it('is no other edit', () => {
+    expect(tickEdit(edit(body(' '), body('x', 'Goal, edited.')))).toBe(false);
+    expect(tickEdit(edit(body(' '), body(' ', 'Goal.', 'x')))).toBe(false);
+    expect(tickEdit(edit(body(' '), body('x', 'Goal.', 'x')))).toBe(false);
+    expect(tickEdit(edit(body(' '), body(' ')))).toBe(false);
+    expect(tickEdit(edit(body(' '), body('x'), { base: {} }))).toBe(false);
+    expect(tickEdit(edit(null, body('x')))).toBe(false);
+    expect(tickEdit({ action: 'synchronize', pull_request: { body: body('x') } })).toBe(false);
   });
 });

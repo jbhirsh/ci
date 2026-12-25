@@ -19,7 +19,7 @@ import { pullOfRun } from '../lib/run-pr.ts';
 import { MANIFEST, parseManifest } from '../visual-shots/shots.ts';
 import { outsideOwnBlocks } from './record.ts';
 import { settings } from './settings.ts';
-import { CONTEXT, waitsOnMain } from './status.ts';
+import { CONTEXT, approvalsOpened, waitsOnMain } from './status.ts';
 import type { Api } from '../lib/comment.ts';
 import type { Target } from './review.ts';
 import { isMain } from '../lib/entry.ts';
@@ -84,6 +84,21 @@ export function ownEdit(payload: Record<string, unknown>) {
   const [from, to] = [text(was), text(now)];
   if (typeof from !== 'string' || typeof to !== 'string') return false;
   return outsideOwnBlocks(from) === outsideOwnBlocks(to);
+}
+
+/**
+ * Whether an edit only ticked or unticked Screens approved (beside visual review's own block). The
+ * review then answers from the head's last status (review.ts), comparing nothing.
+ */
+export function tickEdit(payload: Record<string, unknown>) {
+  const changes = payload.changes as { body?: { from?: unknown }; base?: unknown } | undefined;
+  if (payload.action !== 'edited' || !changes?.body || changes.base) return false;
+  const from = changes.body.from;
+  const to = (payload.pull_request as { body?: unknown }).body;
+  if (typeof from !== 'string' || typeof to !== 'string') return false;
+  // The web editor can send CRLF for one side and not the other.
+  const [was, is] = [from, to].map((t) => outsideOwnBlocks(t.replace(/\r\n/g, '\n')));
+  return was !== is && approvalsOpened(was) === approvalsOpened(is);
 }
 
 /**

@@ -1,3 +1,6 @@
+import { UPLOAD_FORMAT } from './review.ts';
+import { BOT, recordLine } from './record.ts';
+import { blocks } from '../describe/describe.ts';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -265,6 +268,64 @@ describe('main, against a fake gh', () => {
     expect(output.read().handoff).toBe('false');
   });
 
+  it("reads a tick from the job's event, and answers it without a download", () => {
+    app({ workflow: 'visual.yml', job: 'visual', folders: ['shots'] });
+    const github = changedScreen();
+    const box = (mark: string) => `- [${mark}] **You:** Screens approved`;
+    const event = path.join(mkdtempSync(path.join(tmpdir(), 'event-')), 'event.json');
+    writeFileSync(
+      event,
+      JSON.stringify({ action: 'edited', changes: { body: { from: box(' ') } }, pull_request: { body: box('x') } }),
+    );
+    const body = blocks.write(
+      box('x'),
+      BOT,
+      `${recordLine({ sha: HEAD, fingerprint: 'abcdef12', format: UPLOAD_FORMAT, layout: '00000000', run: 1, assets: [] })}\ntable`,
+    );
+    const posted: unknown[] = [];
+    const api: Api = (method, route, sent) => {
+      if (route === `repos/${REPO}/pulls/5`) return { head: { sha: HEAD }, body };
+      if (route === `repos/${REPO}/actions/runs/1`) {
+        return { id: 1, head_sha: HEAD, updated_at: '2026-01-01T00:00:00Z' };
+      }
+      if (route.startsWith(`repos/${REPO}/commits/${HEAD}/statuses`)) {
+        return [
+          {
+            id: 1,
+            context: 'Visual changes',
+            state: 'failure',
+            description: '1 screen changed: tick "Screens approved" [vr:abcdef12@7+t]',
+            creator: { login: 'github-actions[bot]' },
+            created_at: '2026-01-02T00:00:00Z',
+          },
+        ];
+      }
+      if (method === 'POST') {
+        posted.push(sent);
+        return {};
+      }
+      return github.api(method, route, sent);
+    };
+    main(
+      {
+        GITHUB_REPOSITORY: REPO,
+        GH_TOKEN: 'actions',
+        UPLOAD_TOKEN: 'bot',
+        UPLOAD_LOGIN: 'jbhirsh',
+        DEFAULT_BRANCH: 'trunk',
+        TARGET: PR5,
+        HANDOFF_DIR: path.join(mkdtempSync(path.join(tmpdir(), 'handoff-')), 'out'),
+        GITHUB_EVENT_NAME: 'pull_request',
+        GITHUB_EVENT_PATH: event,
+      },
+      { gh: github.gh, api },
+    );
+    expect(posted).toEqual([
+      { state: 'success', context: 'Visual changes', description: '1 screen changed, approved [vr:abcdef12@7+t]' },
+    ]);
+    expect(github.calls).toEqual([]);
+  });
+
   it('hands off what changed into HANDOFF_DIR, and says so', () => {
     app({ workflow: 'visual.yml', job: 'visual', folders: ['shots'] });
     const output = stepOutputs();
@@ -294,7 +355,7 @@ describe('main, against a fake gh', () => {
       {
         state: 'failure',
         context: 'Visual changes',
-        description: expect.stringMatching(/^1 screen changed: tick "Screens approved".* \[vr:\w+@\d+\]$/),
+        description: expect.stringMatching(/^1 screen changed: tick "Screens approved".* \[vr:\w+@\d+\+t\]$/),
       },
     ]);
     expect(github.calls.filter(([token]) => token !== 'actions')).toEqual([['bot', ['api', 'user', '--jq', '.login']]]);

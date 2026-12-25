@@ -18,7 +18,17 @@ import { parseManifest, MANIFEST } from '../visual-shots/shots.ts';
 import type { Manifest } from '../visual-shots/shots.ts';
 import { compareShots, tallShots } from './compare.ts';
 import { BOT, assetLink, parsePage, parseRecord } from './record.ts';
-import { CONTEXT, approvalOf, fingerprint, readMark, shownAt, status, tickedBoxes, unticked } from './status.ts';
+import {
+  CONTEXT,
+  approvalOf,
+  fingerprint,
+  readMark,
+  shownAt,
+  status,
+  tickStatus,
+  tickedBoxes,
+  unticked,
+} from './status.ts';
 import {
   PAGE_MARK,
   UPLOAD_LIMIT,
@@ -39,7 +49,7 @@ import { crop, enlarge, outlined, sideBySide } from './zoom.ts';
 import { MAX_CHARS } from '../lib/comment.ts';
 import { prCoverage } from '../visual-coverage/pr.ts';
 import type { Settings } from './settings.ts';
-import type { Pull, Result } from './status.ts';
+import type { Pull, Result, Status } from './status.ts';
 import type { Comment } from '../describe/describe.ts';
 import type { Line, Picture } from './table.ts';
 import type { Change } from './compare.ts';
@@ -62,6 +72,8 @@ export type Io = {
   statusApp?: () => number | undefined;
   /** that app's token, to post with */
   appToken?: string;
+  /** the event only ticked or unticked Screens approved (find.ts's tickEdit) */
+  ticked?: boolean;
   graphql: (query: string, variables: Record<string, unknown>) => unknown;
   /**
    * downloads a run's visual-shots artifact into `dir`: 'none' if none, 'expired' if gone. Other
@@ -526,6 +538,42 @@ function untick(io: Io, number: number, head: string) {
 }
 
 /**
+ * Posts `Visual changes` on a commit, with the other app's token where the rule asks for it.
+ */
+function post(io: Io, number: number, sha: string, st: Status) {
+  const body = { state: st.state, context: CONTEXT, description: st.description };
+  const route = `repos/${io.repo}/statuses/${sha}`;
+  if (io.appToken && io.statusApp?.() !== undefined) io.api('POST', route, body, { token: io.appToken });
+  else io.api('POST', route, body);
+  io.log(`visual-review: #${number} ${st.state}: ${st.description}`);
+  if (io.statusApp?.() !== undefined && !io.appToken) {
+    io.log('::warning::The branch rule takes Visual changes only from another app, and there is no token for it');
+  }
+}
+
+/**
+ * Answers a tick from the head's last status, comparing nothing. False asks for a full review. A
+ * re-run keeps its id, so the status must be newer than the run's end.
+ */
+function answerTick(io: Io, target: Target, run: { head_sha: string; updated_at?: string }) {
+  const head = run.head_sha;
+  const pr = io.api('GET', `repos/${io.repo}/pulls/${target.number}`) as {
+    head: { sha: string };
+    body?: string | null;
+  };
+  const shown = parseRecord(pr.body ?? '');
+  if (pr.head.sha !== head || shown?.sha !== head || shown.run !== target.run) return false;
+  const ours = fromSource(io.statusApp?.());
+  const last = statusFrom(io.api, io.repo, head, CONTEXT, (s: Parameters<typeof ours>[0] & { created_at?: string }) => {
+    return ours(s) && Date.parse(s.created_at ?? '') >= Date.parse(run.updated_at ?? '');
+  });
+  const st = tickStatus(last?.description, pr.body);
+  if (!st) return false;
+  post(io, target.number, head, st);
+  return true;
+}
+
+/**
  * Does one review. Returns the PR's or issue's number, or null when there
  * was nothing to do.
  */
@@ -534,7 +582,9 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
     id: number;
     head_sha: string;
     conclusion: string | null;
+    updated_at?: string;
   };
+  if (io.ticked && target.kind === 'pr' && answerTick(io, target, run)) return target.number;
   const mine = mkdtempSync(path.join(tmpdir(), 'shots-'));
   const got = io.artifact(run.id, mine);
   const manifest = got === 'ok' ? parseManifest(JSON.parse(readFileSync(path.join(mine, MANIFEST), 'utf8'))) : null;
@@ -817,14 +867,7 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
       },
       shown,
     });
-    const body = { state: st.state, context: CONTEXT, description: st.description };
-    const route = `repos/${io.repo}/statuses/${run.head_sha}`;
-    if (io.appToken && io.statusApp?.() !== undefined) io.api('POST', route, body, { token: io.appToken });
-    else io.api('POST', route, body);
-    io.log(`visual-review: #${number} ${st.state}: ${st.description}`);
-    if (io.statusApp?.() !== undefined && !io.appToken) {
-      io.log('::warning::The branch rule takes Visual changes only from another app, and there is no token for it');
-    }
+    post(io, number, run.head_sha, st);
   };
   postStatus();
   // Main's run may have finished between reading it and posting "waiting". Its review found nothing

@@ -225,7 +225,7 @@ describe('review', () => {
     expect(f.posted()).toEqual({
       state: 'success',
       context: 'Visual changes',
-      description: expect.stringMatching(/^1 screen changed, approved \[vr:[0-9a-f]{8}@1000\]$/),
+      description: expect.stringMatching(/^1 screen changed, approved \[vr:[0-9a-f]{8}@1000\+t\]$/),
     });
     expect(f.enabled).toEqual([]);
     expect(f.calls.some((c) => c.method === 'PATCH')).toBe(false);
@@ -644,7 +644,7 @@ describe('review', () => {
     review(PR, { s, io: f.io });
     expect(f.posted()?.state).toBe('failure');
     expect(f.posted()?.description).toMatch(/^1 screen changed: add the "Screens approved" box/);
-    expect(f.posted()?.description).toMatch(/\[vr:[0-9a-f]{8}@\d+\]$/);
+    expect(f.posted()?.description).toMatch(/\[vr:[0-9a-f]{8}@\d+\+t\]$/);
   });
 
   it('fails a changed screen while its box is open, and leaves the description alone', () => {
@@ -1653,14 +1653,14 @@ describe('review: what it says and what it leaves alone', () => {
       body: OPEN,
     });
     review(PR, { s, io: f.io });
-    expect(f.posted()?.description).toMatch(/@7\]$/);
+    expect(f.posted()?.description).toMatch(/@7\+t\]$/);
     const other = fake({
       statuses: [actions('failure', 'x [vr:00000000@7]')],
       prBody: OPEN,
       body: OPEN,
     });
     review(PR, { s, io: other.io });
-    expect(other.posted()?.description).toMatch(/@1000\]$/);
+    expect(other.posted()?.description).toMatch(/@1000\+t\]$/);
   });
 
   it('passes over a force-push with no head on one side', () => {
@@ -1817,5 +1817,69 @@ describe('review: what it says and what it leaves alone', () => {
 describe('pictureFile', () => {
   it('numbers the pictures from 01', () => {
     expect([pictureFile(0), pictureFile(11)]).toEqual(['01.png', '12.png']);
+  });
+});
+
+describe('review of a tick', () => {
+  const answerable = (run = 1, sha = HEAD) => ({
+    body: blocks.write(
+      TICKED,
+      BOT,
+      `${recordLine({ sha, fingerprint: 'abcdef12', format: UPLOAD_FORMAT, layout: '00000000', run, assets: [] })}\ntable`,
+    ),
+    statuses: [
+      {
+        ...actions('failure', '2 screens changed: tick "Screens approved" [vr:abcdef12@7+t]'),
+        created_at: '2026-01-02T00:00:00Z',
+      },
+    ],
+    shots: {},
+    routes: {
+      [`GET repos/${REPO}/actions/runs/1`]: { id: 1, head_sha: HEAD, updated_at: '2026-01-01T00:00:00Z' },
+    },
+  });
+  /** A fake whose event was a tick. */
+  const ticked = (o: Parameters<typeof fake>[0]) => {
+    const f = fake(o);
+    f.io.ticked = true;
+    return f;
+  };
+
+  it("posts from the head's status, downloading and comparing nothing", () => {
+    const f = ticked(answerable());
+    f.io.artifact = () => {
+      throw new Error('downloaded');
+    };
+    expect(review(PR, { s, io: f.io })).toBe(5);
+    expect(f.posted()).toMatchObject({
+      state: 'success',
+      description: '2 screens changed, approved [vr:abcdef12@7+t]',
+    });
+    expect(f.handoffs).toEqual([]);
+  });
+
+  it('reviews in full when the status or the table is not of this head and run', () => {
+    for (const o of [
+      answerable(9),
+      answerable(1, MB),
+      { ...answerable(), statuses: LOOKED },
+      { ...answerable(), body: TICKED },
+      // the run was re-run after the status was posted
+      {
+        ...answerable(),
+        routes: {
+          [`GET repos/${REPO}/actions/runs/1`]: {
+            id: 1,
+            head_sha: HEAD,
+            conclusion: 'success',
+            updated_at: '2026-01-03T00:00:00Z',
+          },
+        },
+      },
+    ]) {
+      const f = ticked({ ...o, shots: undefined });
+      review(PR, { s, io: f.io });
+      expect(f.handoffs).toHaveLength(1);
+    }
   });
 });
