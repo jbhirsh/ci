@@ -155,6 +155,8 @@ async function measureState(
     const top = scrollY ?? from;
     // what lay wholly inside the slice before was judged there; only what the edge cut, and new items, here
     const found = lint(screen).filter((f) => {
+      // a slice is taller than a phone, so no button can be judged in or out of reach
+      if (f.rule === 'thumb-zone') return false;
       const it = screen.items.find((i) => i.id === f.item);
       // a box cut by the slice edge holds only part of its contents, so its padding can't be judged
       if (f.rule === 'padded' && it && (it.box.y < -0.5 || it.box.y + it.box.h > screen.height + 0.5)) return false;

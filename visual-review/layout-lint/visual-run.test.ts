@@ -6,7 +6,15 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Finding } from './types.ts';
-import { FROZEN, frozenPage, lintVisualState, RESCROLLED, stateName, type VisualPage } from './visual-run.ts';
+import {
+  FROZEN,
+  frozenPage,
+  lintVisualState,
+  RESCROLLED,
+  MARK_UNSTUCK,
+  stateName,
+  type VisualPage,
+} from './visual-run.ts';
 
 const finding = (over: Partial<Finding> = {}): Finding => ({
   rule: 'tap-area',
@@ -29,6 +37,7 @@ const fakePage = (
   const page: VisualPage = {
     evaluate: async <T>(script: string) => {
       scripts.push(script);
+      if (script === MARK_UNSTUCK) return undefined as T;
       if (script === FROZEN) return { html: '<!doctype html><p>frozen</p>', foreign: o.foreign ?? [] } as T;
       if (script.startsWith('((html, pictures)')) return '<!doctype html><p>with pictures</p>' as T;
       if (script.includes('prefers-color-scheme: dark')) return (o.dark ?? true) as T;
@@ -198,6 +207,19 @@ describe('lintVisualState', () => {
       async () => ({ findings: [], checked: 0 }) as never,
     );
     expect(existsSync(path.join(dir, 't.html'))).toBe(true);
+  });
+
+  it('marks the sticky bars the axe scan unstuck, before the page is frozen', async () => {
+    const { page, scripts } = fakePage();
+    await lint(
+      page,
+      't',
+      out(),
+      async () => undefined,
+      async () => ({ findings: [], checked: 0 }) as never,
+    );
+    expect(scripts.indexOf(MARK_UNSTUCK)).toBe(0);
+    expect(scripts.indexOf(FROZEN)).toBe(1);
   });
 
   it("measures the harder conditions on the test's own page, once its copy is frozen", async () => {

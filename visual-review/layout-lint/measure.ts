@@ -893,6 +893,58 @@ export const MEASURE = String.raw`(() => {
     const label = (m.el.getAttribute('aria-label') || m.el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 30);
     return m.list.map((x) => ({ target: tag + (label ? ' "' + label + '"' : ''), what: x.what, ms: Math.round(x.ms), box: { x: b.left + win.scrollX, y: b.top + win.scrollY, w: b.width, h: b.height } }));
   });
-  return { motion, width: document.documentElement.clientWidth, height: Math.min(Math.ceil(Math.max(0, ...shown.map((i) => i.box.y + i.box.h)) + 16), win.innerHeight), items: shown, features: featureBoxes(), bars: barsOf(), marked: hasTops || undefined, tops: [...document.querySelectorAll('[data-lint-top],[role],dialog,form,table,nav,search,fieldset,section,aside')].filter((e) => e.hasAttribute('data-lint-top') || (semantic(e) && semantic(e).name)).length, names: [...document.querySelectorAll('[data-lint-name],[data-lint-key]')].flatMap((e) => [e.getAttribute('data-lint-name'), e.getAttribute('data-lint-key')]).filter(Boolean) };
+  // the whole screen, for the spacing rules: every drawn thing, with no element's kind or size left out (a drawing the items miss is not a gap)
+  const viewOf = () => {
+    const vh = win.innerHeight, vw = document.documentElement.clientWidth;
+    const bars = [...document.querySelectorAll('body *')].filter((e) => {
+      const cs = getComputedStyle(e);
+      if (cs.position !== 'fixed' && cs.position !== 'sticky' && !e.hasAttribute('data-lint-unstuck')) return false;
+      const r = e.getBoundingClientRect();
+      return r.width >= vw * 0.8 && r.height > 0 && r.height <= vh * 0.25 && r.bottom >= vh - 40 && r.top > vh / 2 && cs.visibility !== 'hidden';
+    });
+    const faded = (e) => { for (let p = e; p; p = p.parentElement) if (Number(getComputedStyle(p).opacity) === 0) return true; return false; };
+    const clear = (c) => !c || c === 'transparent' || /,\s*0\)$/.test(col(c));
+    const content = [];
+    const add = (r, draw) => {
+      if (r.width <= 1 || r.height <= 0 || r.bottom <= 0 || r.top >= vh || r.right <= 0 || r.left >= vw) return;
+      content.push({ x: r.left + sx, y: r.top + sy, w: r.width, h: r.height, ...(draw ? { draw: true } : {}) });
+    };
+    const root = openDialog || document.body;
+    for (const el of root.querySelectorAll('*')) {
+      const tag = el.tagName.toLowerCase();
+      if (SKIP.has(el.tagName.toUpperCase()) || (tag !== 'svg' && el.closest('svg'))) continue;
+      if (bars.some((b) => b.contains(el))) continue;
+      const cs = getComputedStyle(el), r = el.getBoundingClientRect();
+      if (!visible(el, cs, r) || faded(el)) continue;
+      // confetti and the like: laid over the page, hidden from assistive tech, taking no taps
+      if (cs.pointerEvents === 'none' && /^(absolute|fixed)$/.test(cs.position) && el.closest('[aria-hidden="true"]')) continue;
+      for (const n of el.childNodes) {
+        if (n.nodeType !== 3 || !n.textContent.trim()) continue;
+        const rg = document.createRange();
+        rg.selectNodeContents(n);
+        for (const q of rg.getClientRects()) add(q);
+      }
+      if (/^(img|video|canvas|svg|input|select|textarea|button|hr|iframe|progress|meter)$/.test(tag) || el.getAttribute('role') === 'img') { add(r, /^(img|video|canvas|iframe)$/.test(tag)); continue; }
+      // the page's own background is not a thing on it
+      if (r.width >= vw && r.height >= vh * 0.9) continue;
+      const sides = ['Top', 'Right', 'Bottom', 'Left'].filter((s) => parseFloat(cs['border' + s + 'Width']) > 0 && cs['border' + s + 'Style'] !== 'none' && !clear(cs['border' + s + 'Color']));
+      if (!clear(cs.backgroundColor) || cs.backgroundImage !== 'none' || cs.boxShadow !== 'none' || sides.length === 4) add(r);
+      else {
+        if (sides.includes('Top')) add(new DOMRect(r.left, r.top, r.width, parseFloat(cs.borderTopWidth)));
+        if (sides.includes('Bottom')) add(new DOMRect(r.left, r.bottom - parseFloat(cs.borderBottomWidth), r.width, parseFloat(cs.borderBottomWidth)));
+      }
+    }
+    const scroller = document.scrollingElement || document.documentElement;
+    return {
+      top: sy,
+      height: vh,
+      scrolls: scroller.scrollHeight > vh + 1,
+      ...(bars.length ? { bar: Math.min(...bars.map((b) => b.getBoundingClientRect().top)) + sy } : {}),
+      popup: !!openDialog,
+      loading: [...document.querySelectorAll('[aria-busy="true"]')].some((e) => e.getBoundingClientRect().height > 0),
+      content,
+    };
+  };
+  return { view: win.__lintScope ? undefined : viewOf(), motion, width: document.documentElement.clientWidth, height: Math.min(Math.ceil(Math.max(0, ...shown.map((i) => i.box.y + i.box.h)) + 16), win.innerHeight), items: shown, features: featureBoxes(), bars: barsOf(), marked: hasTops || undefined, tops: [...document.querySelectorAll('[data-lint-top],[role],dialog,form,table,nav,search,fieldset,section,aside')].filter((e) => e.hasAttribute('data-lint-top') || (semantic(e) && semantic(e).name)).length, names: [...document.querySelectorAll('[data-lint-name],[data-lint-key]')].flatMap((e) => [e.getAttribute('data-lint-name'), e.getAttribute('data-lint-key')]).filter(Boolean) };
 })()
 `;

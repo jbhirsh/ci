@@ -1297,6 +1297,68 @@ export function stressFindings(stress: readonly Stress[]): Finding[] {
   });
 }
 
+/** The tallest stretch of nothing a phone screen may have between two things, and the most under its main button. */
+const DEAD_MAX = 48;
+/** 24px above the home indicator's 34px (DESIGN.md). */
+const THUMB_MAX = 58;
+
+const phoneView = (screen: Screen) => ((screen.viewport ?? screen.width) > PHONE_MAX ? undefined : screen.view);
+
+/** The stretches of nothing over `DEAD_MAX` between things, as [from, to]. */
+function bands(things: readonly Box[]): [number, number][] {
+  const out: [number, number][] = [];
+  let end = Infinity;
+  for (const b of [...things].sort((a, c) => a.y - c.y)) {
+    if (b.y - end > DEAD_MAX) out.push([end, b.y]);
+    end = end === Infinity ? b.y + b.h : Math.max(end, b.y + b.h);
+  }
+  return out;
+}
+
+/**
+ * Nothing over 48px between two things (ci#399). Room under the last thing doesn't count.
+ *
+ * `items` names each gap: the one nearest its lower edge, judged only when under review.
+ */
+export function deadBand(screen: Screen, items: readonly Item[] = screen.items): Finding[] {
+  const view = phoneView(screen);
+  if (!view) return [];
+  // A box that a picture fills has no room of its own to judge.
+  // Examples: a page of a PDF, a photo under its crop buttons.
+  const boxes = view.content.filter((box) => !view.content.some((d) => d.draw && within(box, d)));
+  const inside = boxes.map((box) => view.content.filter((b) => b !== box && within(b, box) && !within(box, b)));
+  const found = new Map([view.content, ...inside].flatMap(bands).map((b) => [b.join(), b]));
+  return [...found.values()].flatMap(([from, to]) => {
+    const below = [...items].sort((a, b) => Math.abs(a.box.y - to) - Math.abs(b.box.y - to))[0];
+    if (!below || !screen.items.includes(below)) return [];
+    return [make(below, 'dead-band', `A big empty gap above ${below.label}`, `${num(to - from)}px of nothing`)];
+  });
+}
+
+/** A solid fill of a strong colour, which marks a screen's main button. */
+function strong(bg: string): boolean {
+  const [r = 0, g = 0, b = 0, a = 1] = (bg.match(/[\d.]+/g) ?? []).map(Number);
+  return a > 0.6 && Math.max(r, g, b) - Math.min(r, g, b) > 80;
+}
+
+/**
+ * The main button floating (ci#399). The phone screen fits without scrolling, the button is its last
+ * thing, and more than 58px is empty under it. Pop-ups and loading screens are skipped.
+ */
+export function thumbZone(screen: Screen): Finding[] {
+  const view = phoneView(screen);
+  if (!view || view.scrolls || view.popup || view.loading) return [];
+  const bottom = (i: Item) => i.box.y + i.box.h;
+  const main = screen.items
+    .filter((i) => i.kind === 'control' && !i.field && i.box.w >= 88 && i.box.h >= 28 && strong(i.style?.bg ?? ''))
+    .sort((a, b) => bottom(b) - bottom(a))[0];
+  if (!main || view.content.some((b) => b.y >= bottom(main) - 0.5)) return [];
+  const below = (view.bar ?? view.top + view.height) - bottom(main);
+  if (below <= THUMB_MAX) return [];
+  const title = `The main button, ${main.label}, floats over empty space`;
+  return [make(main, 'thumb-zone', title, `${num(below)}px empty below it`)];
+}
+
 /**
  * Every one-screen rule, on build or mock. The owner wants mock slips (centering, sizes, edges)
  * fixed before building.
@@ -1309,6 +1371,9 @@ export function lint(all: Screen, scale?: readonly number[], side: 'mock' | 'bui
     ...all,
     items: onlyFeature(reviewed).items.filter((i) => (i.buried ?? 0) < 3),
   };
+  // the two spacing rules judge the whole first screen, also where the screen was cut to its mock
+  const uncut = { ...all, ...all.view?.whole };
+  const spaced = { ...uncut, items: onlyFeature(underReview(uncut)).items.filter((i) => (i.buried ?? 0) < 3) };
   const found = [
     ...buried(all),
     ...centred(screen, all.items),
@@ -1339,6 +1404,8 @@ export function lint(all: Screen, scale?: readonly number[], side: 'mock' | 'bui
     ...copyFindings(screen),
     ...motionLengths(all),
     ...barFindings(all, side),
+    ...deadBand(spaced, uncut.items),
+    ...thumbZone(spaced),
   ];
   return side === 'mock' ? found.map((f) => ({ ...f, side })) : found;
 }
@@ -2104,6 +2171,8 @@ export const CHECK_OF: Record<string, string> = {
   'mock-edit': 'Matches the mock',
   axe: 'Accessibility',
   safearea: 'Accessibility',
+  'dead-band': 'Spacing',
+  'thumb-zone': 'Spacing',
   stress: 'Text size and zoom',
   copy: 'Copy',
   'edge-contrast': 'Readable',

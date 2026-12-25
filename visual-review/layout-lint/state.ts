@@ -56,9 +56,13 @@ const MOCK_SMALLER = 0.6;
 /** A page's address: a local file's path becomes a file address, anything with a scheme stays. */
 export const addressOf = (u: string) => (/^[a-z][a-z0-9+.-]*:/i.test(u) ? u : pathToFileURL(path.resolve(u)).href);
 
-/** A screen cut to its top-left `w` by `h`. */
+/**
+ * A screen cut to its top-left `w` by `h`. The phone view stays whole, with what was on it before the cut: the
+ * spacing rules judge the first screen.
+ */
 export const fitTo = (sc: Screen, w: number, h: number): Screen => ({
   ...cropScreen(sc, { x: 0, y: 0, w, h, sx: 0, sy: 0 }, h),
+  ...(sc.view ? { view: { ...sc.view, whole: sc.view.whole ?? { items: sc.items, features: sc.features } } } : {}),
   width: w,
   height: h,
 });

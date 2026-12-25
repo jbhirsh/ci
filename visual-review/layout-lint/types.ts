@@ -43,7 +43,9 @@ export type Rule =
   | 'wrapped-button'
   | 'wrapped-text'
   | 'icon-text'
-  | 'text-column';
+  | 'text-column'
+  | 'dead-band'
+  | 'thumb-zone';
 
 /** A deliberate difference an author marked in the code, `data-lint-ok="rule: reason"`. */
 export type Ok = { rule: Rule; reason: string };
@@ -217,8 +219,32 @@ export type Stress = {
   before?: Screen;
 };
 
+/** The phone screen as a whole, for the spacing rules (ci#399). Boxes are page coordinates, like an item's. */
+export type View = {
+  /** on a screen cut to its mock or build: the items and features before the cut */
+  whole?: Pick<Screen, 'items' | 'features'>;
+  /** the first screen: where it starts on the page, and its height */
+  top: number;
+  height: number;
+  /** the page scrolls up and down */
+  scrolls: boolean;
+  /** the top edge of a bar pinned to the bottom, where one is */
+  bar?: number;
+  /** a dialog or sheet is open */
+  popup: boolean;
+  /** something on it is still loading (aria-busy) */
+  loading: boolean;
+  /** everything drawn outside pinned bottom bars: words, controls, pictures, tinted and bordered boxes */
+  content: (Box & {
+    /** a picture (img, video, canvas or iframe) */
+    draw?: boolean;
+  })[];
+};
+
 export type Screen = {
   width: number;
+  /** absent for one component, which has no screen to fill */
+  view?: View;
   height: number;
   items: Item[];
   /** the source screen's width, for a component part: phone and pointer rules go by it */
