@@ -2,9 +2,10 @@
 // copy has no scripts, so a fit-by-script "+3" row read as clipped. The owner chose the live page.
 // Mocks keep the frozen copy (state.ts).
 
-import { CALM, fromViewportTop, MARK_GONE, NARROW, STRESS, withInk } from './capture.ts';
+import { CALM, fromViewportTop, MARGIN, MARK_GONE, NARROW, STRESS, withInk } from './capture.ts';
 import type { Condition } from './capture.ts';
 import { MEASURE } from './measure.ts';
+import { wordsNearControls } from './rules.ts';
 import type { Screen, Stress } from './types.ts';
 
 /** What this needs of Playwright's page: scripts run in it, its size, and a picture of it. */
@@ -108,16 +109,42 @@ export const UNCALMED = `new Promise((done) => requestAnimationFrame(() => {
   done(true);
 }))`;
 
-/** The screen as the page draws it now, measured as a capture measures one, with its ink. */
+/**
+ * Stops the page painting, so a long page's resizes cost far less. It still lays out and answers hit
+ * tests, so it is measured the same. A measured contrast would read this opacity, and no stress rule
+ * reads contrast.
+ */
+export const UNPAINTED = `(() => {
+  const s = document.createElement('style');
+  s.id = '__lint-unpainted';
+  s.textContent = 'html { opacity: 0 !important; }';
+  document.head.append(s);
+  return true;
+})()`;
+export const PAINTED = `(() => {
+  document.getElementById('__lint-unpainted')?.remove();
+  return true;
+})()`;
+
+/** How far past a box its ink can be read: the margin round a glyph, and a pixel's rounding. */
+const INK_REACH = MARGIN + 1;
+
+/**
+ * The screen as the unpainted page lays it out now, measured as a capture measures one. It is
+ * painted and pictured, for its ink, only when words come near enough a control to run into it.
+ */
 export async function measureLive(page: LivePage): Promise<Screen> {
   await page.evaluate(SETTLED);
   await page.evaluate('document.fonts.ready.then(() => true)');
   const screen = await page.evaluate<Screen>(`(window.__lintScope = '', window.__lintFeature = [], ${MEASURE})`);
   const scrolled = await page.evaluate<number>('window.scrollY');
   fromViewportTop(screen, scrolled);
+  if (!wordsNearControls(screen, INK_REACH)) return screen;
+  await page.evaluate(PAINTED);
   const png = await page.screenshot({
     clip: { x: 0, y: 0, width: screen.width, height: screen.height },
   });
+  await page.evaluate(UNPAINTED);
   const scale = await page.evaluate<number>('devicePixelRatio');
   return withInk(screen, png, scale);
 }
@@ -142,6 +169,7 @@ export async function liveStress(page: LivePage): Promise<Stress[]> {
   await page.evaluate(MARK_GONE);
   await page.evaluate(CALMED);
   try {
+    await page.evaluate(UNPAINTED);
     // the page as it stands, so conditions are held only to what they broke. It gets the same resize, so
     // recomputed state (hover) matches.
     await nudge(page, size);
@@ -169,6 +197,7 @@ export async function liveStress(page: LivePage): Promise<Stress[]> {
       await page.evaluate(RESCROLL);
     }
   } finally {
+    await page.evaluate(PAINTED);
     await page.evaluate(UNCALMED);
   }
   return out;

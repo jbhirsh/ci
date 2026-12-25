@@ -18,7 +18,7 @@ import type { BrowserKind } from '../../lib/webkit.ts';
 /** Device pixels for each CSS pixel: ink is read at 4x so a half pixel is two whole ones. */
 export const SCALE = 4;
 /** CSS pixels cut round an icon's box when reading its ink. */
-const MARGIN = 2;
+export const MARGIN = 2;
 
 // Runs inside the page, so it is text (a function sent in would be instrumented by coverage). The
 // scan is axe-core's whole rule set with `target-size`, as the visual run's axe-check.ts runs it.
