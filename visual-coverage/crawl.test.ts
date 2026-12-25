@@ -448,6 +448,22 @@ describe('crawl, saved data', () => {
     expect(c.offered.every((o) => o.saved === undefined)).toBe(true);
   });
 
+  it('waits for the page to be ready before it stores the entries and loads it again', async () => {
+    const f = fake(SITE);
+    const seen: [number, boolean][] = [];
+    // At each `ready`: how many loads there had been, and whether the entry was stored.
+    const ready = async () => void seen.push([f.log.gotos.length, f.storage.has('app:names')]);
+    await replay(f.page, 'http://app.test', '/', [], { saved: SAVED, ready }, true);
+    expect(seen).toEqual([
+      [1, false],
+      [2, true],
+    ]);
+    // Nothing to change: one load, one wait.
+    seen.length = 0;
+    await replay(f.page, 'http://app.test', '/', [], { saved: SAVED, ready }, true);
+    expect(seen).toEqual([[3, true]]);
+  });
+
   it('replays a saved key with the data in, and a blank one with it out', async () => {
     const f = fake(SITE);
     await replay(f.page, 'http://app.test', '/', [], { saved: SAVED }, true);
