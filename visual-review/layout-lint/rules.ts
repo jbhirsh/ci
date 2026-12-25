@@ -135,7 +135,11 @@ export function padded(screen: Screen): Finding[] {
     const controls = screen.items
       .filter((i) => i.kind === 'control' && i.container === i.id && within(i.box, c.box) && !inNested(i))
       .map((i) => (i.style && (rgba(i.style.bg) || i.style.border) ? { ...i, ink: i.box } : i));
-    const words = [...direct, ...pictures, ...nested.filter((n) => !inNested(n))];
+    // an unpainted or square box, such as a row under a divider line, holds the card's contents
+    const rows = screen.items
+      .filter((i) => i.kind === 'box' && !isPainted(i) && within(i.box, c.box))
+      .flatMap((i) => kids.get(i.id) ?? []);
+    const words = [...direct, ...pictures, ...rows, ...nested.filter((n) => !inNested(n))];
     // a box of only buttons (segmented track, toolbar) sets them close by design: they count only beside words or
     // pictures
     if (words.length === 0) continue;

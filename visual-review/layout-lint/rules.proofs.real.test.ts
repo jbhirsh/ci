@@ -1,13 +1,14 @@
 // Real pages for multi-screen or multi-condition rules (ci#317, step 10). rules.pages.test.ts holds
-// one-screen rules. rules.audit.test.ts fails rules without pages.
+// one-screen rules. rules.audit.test.ts fails rules without pages. The last block builds its screen
+// by hand. It sits here so mutation does not run all of rules.ts, past its time.
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
 import { capture } from './capture.ts';
-import { alike, mockEdits, placedAlike, stressFindings } from './rules.ts';
-import type { Screen } from './types.ts';
+import { alike, mockEdits, padded, placedAlike, stressFindings } from './rules.ts';
+import type { Item, Screen } from './types.ts';
 
 const hasBrowser = (() => {
   try {
@@ -99,5 +100,33 @@ describe.skipIf(!hasBrowser)('mock-edit, on real pages', () => {
 
   it('leaves a mock alone that is main outside its feature', async () => {
     expect(await edits('Games')).toEqual([]);
+  });
+});
+
+describe('padded, and what an unpainted row holds', () => {
+  const at = (id: string, kind: Item['kind'], y: number, h: number, more: Partial<Item> = {}): Item => ({
+    id,
+    label: id,
+    kind,
+    box: { x: 20, y, w: 200, h },
+    ok: [],
+    ...more,
+  });
+  const card = at('card', 'box', 100, 100, { paint: { bg: 'rgb(34, 34, 34)', border: '', radius: 10 } });
+  const top = at('top', 'text', 110, 20, { container: 'card' });
+  const low = (holder: Item) => [holder, at('low', 'text', holder.box.y + 5, 10, { container: holder.id })];
+  const flagged = (...rest: Item[]) =>
+    padded({ width: 402, height: 700, items: [card, top, ...rest] } as unknown as Screen).length > 0;
+
+  it('counts the words of an unpainted box inside the card', () => {
+    expect(flagged()).toBe(true);
+    expect(flagged(...low(at('row', 'box', 175, 25)))).toBe(false);
+  });
+
+  it('leaves out the words of a box outside the card, and of what is no box', () => {
+    const even = at('end', 'text', 170, 20, { container: 'card' });
+    expect(flagged(even)).toBe(false);
+    expect(flagged(even, ...low(at('far', 'box', 400, 25)))).toBe(false);
+    expect(flagged(...low(at('other', 'text', 175, 25, { container: 'else' })))).toBe(true);
   });
 });

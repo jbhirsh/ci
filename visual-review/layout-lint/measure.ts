@@ -217,11 +217,18 @@ export const MEASURE = String.raw`(() => {
   let lastCover = null;
   // how many probe points a floating layer (an open menu) is over: what it hides is judged on the screen without it
   let floatHits = 0;
-  const paints = (e) => {
+  const paints = (e, x, y, el) => {
     // what is invisible (opacity 0, or inside something that is) draws nothing, whatever it catches taps for
     for (let n = e; n && n !== document.documentElement; n = n.parentElement) { const q = getComputedStyle(n); if (Number(q.opacity) === 0 || q.visibility === 'hidden') return false; }
     const c = getComputedStyle(e), a = /^rgba\(.*,\s*0\)$/.test(col(c.backgroundColor)) || col(c.backgroundColor) === 'transparent';
     const edge = parseFloat(c.borderTopWidth) > 0 && c.borderTopStyle !== 'none' && !/^rgba\(.*,\s*0\)$/.test(col(c.borderTopColor));
+    // a field with no fill, over a copy of its own words that draws them, shows only its border there
+    if (a && c.backgroundImage === 'none' && /^(INPUT|TEXTAREA)$/.test(e.tagName) && /^rgba\(.*,\s*0\)$/.test(col(c.webkitTextFillColor))) {
+      const r = e.getBoundingClientRect(), w = (s) => parseFloat(c['border' + s + 'Width']) || 0;
+      const inside = x > r.left + w('Left') && x < r.right - w('Right') && y > r.top + w('Top') && y < r.bottom - w('Bottom');
+      const words = el.textContent.trim();
+      if (inside && words && !el.matches(CONTROL) && e.value.includes(words)) return false;
+    }
     // a transparent button or input with no edge (a tap area laid over a picture) draws nothing of its own, whatever small badge it holds in a corner: the badge is hit, and judged, as itself
     return !a || c.backgroundImage !== 'none' || edge || /^(IMG|SVG|CANVAS|VIDEO)$/i.test(e.tagName) || [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
   };
@@ -252,7 +259,7 @@ export const MEASURE = String.raw`(() => {
     // an open menu, list or tooltip is drawn over what is below it by design
     // (and over the menu it opened from: a list in an open menu hides what that menu holds)
     if (floatingLayer(e)) { if (!floatingLayer(el) || openedOver(e, el)) floatHits++; return false; }
-    for (let n = e; n && !n.contains(el); n = n.parentElement) if (paints(n)) return true;
+    for (let n = e; n && !n.contains(el); n = n.parentElement) if (paints(n, x, y, el)) return true;
     return false;
   };
   // where a piece is drawn: a control or picture by its box, a line of words by the words (its box may reach under its neighbours)
