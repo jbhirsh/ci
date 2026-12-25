@@ -36,13 +36,39 @@ const UNSTICK = `document.querySelectorAll('*').forEach((e) => { if (getComputed
  * axe's WCAG A, AA and best-practice rules, plus `target-size` (WCAG 2.5.8's 24px floor). Never
  * switch a rule off here: mark wrong findings in the app, with an owner-approved reason.
  */
-const RUN = `window.axe.run(document, { rules: { 'target-size': { enabled: true } } }).then((r) => r.violations.map((v) => ({
-  rule: v.id,
-  impact: v.impact ?? 'unknown',
-  tags: v.tags,
-  help: v.help,
-  offenders: v.nodes.map((n) => ({ target: n.target.join(' '), summary: (n.failureSummary ?? '').split('\\n').slice(1, 2).join('').trim() })),
-})))`;
+const RUN = `window.axe.run(document, { elementRef: true, rules: { 'target-size': { enabled: true } } }).then((r) => {
+  // Behind an open modal nothing can be tapped, yet axe still sizes it against what overlaps it
+  // there. Such a finding is dropped only when the modal's layer is what a tap on the target hits.
+  const within = (outer, node) => {
+    for (; node; node = node.parentNode ?? node.host) if (node === outer) return true;
+    return false;
+  };
+  const hitAt = (x, y) => {
+    let hit = document.elementFromPoint(x, y);
+    for (let deep; hit?.shadowRoot && (deep = hit.shadowRoot.elementFromPoint(x, y)) && deep !== hit; ) hit = deep;
+    return hit;
+  };
+  // A modal's backdrop is beside it, so its parent is its layer, unless the parent is the body.
+  const layers = [...document.querySelectorAll('[aria-modal="true"]')].map((m) =>
+    m.parentElement === document.body ? m : m.parentElement,
+  );
+  const behind = (el) => {
+    if (!el) return false;
+    const box = el.getBoundingClientRect();
+    const hit = hitAt(box.x + box.width / 2, box.y + box.height / 2);
+    // Off screen nothing is hit: the finding stays.
+    return !!hit && !within(el, hit) && layers.some((layer) => within(layer, hit) && !within(layer, el));
+  };
+  return r.violations.map((v) => ({
+    rule: v.id,
+    impact: v.impact ?? 'unknown',
+    tags: v.tags,
+    help: v.help,
+    offenders: v.nodes
+      .filter((n) => v.id !== 'target-size' || !behind(n.element))
+      .map((n) => ({ target: n.target.join(' '), summary: (n.failureSummary ?? '').split('\\n').slice(1, 2).join('').trim() })),
+  })).filter((v) => v.offenders.length);
+})`;
 
 /** Makes the page hold still, so axe measures what a person sees at rest. */
 async function steady(page: Page): Promise<void> {

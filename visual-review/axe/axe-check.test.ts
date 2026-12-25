@@ -70,6 +70,57 @@ describe.skipIf(!hasBrowser)('axeViolations, in a real browser', () => {
     });
   }
 
+  // Two 12px buttons side by side break target-size. Here they are the page behind a modal.
+  const small = (name: string) => `<button aria-label="${name}" style="width:12px;height:12px;padding:0"></button>`;
+  const underSheet = (inSheet: string, sheet = 'aria-modal="true"') =>
+    inMain(
+      `${small('x')}${small('y')}<div style="position:fixed;inset:0;background:rgba(0,0,0,.6)">
+<div role="dialog" ${sheet} aria-label="s" style="position:absolute;left:0;right:0;bottom:0;height:100px">${inSheet}</div></div>`,
+    );
+  const sized = async (html: string) =>
+    (await axeViolations(await open(html)))
+      .filter((v) => v.rule === 'target-size')
+      .flatMap((v) => v.offenders.map((o) => o.target));
+
+  it('leaves out a small target behind an open modal, which nobody can tap', async () => {
+    expect(await sized(underSheet(''))).toEqual([]);
+  });
+
+  it('keeps a small target inside the modal', async () => {
+    const found = await sized(underSheet(small('a') + small('b')));
+    expect(found).toHaveLength(2);
+    expect(found.join()).not.toMatch(/"[xy]"/);
+  });
+
+  it('keeps a small target behind a pop-up that is not modal and does not cover it', async () => {
+    const html = inMain(`${small('x')}${small('y')}<div role="dialog" aria-label="s">Note</div>`);
+    expect(await sized(html)).toHaveLength(2);
+  });
+
+  it('keeps a small target that can still be hit while a modal is open', async () => {
+    const html = inMain(`${small('x')}${small('y')}<div role="dialog" aria-modal="true" aria-label="s">Note</div>`);
+    expect(await sized(html)).toHaveLength(2);
+  });
+
+  it('keeps a small target that is off screen while a modal is open', async () => {
+    const html = underSheet('').replace('<h1>Games</h1>', '<h1>Games</h1><div style="height:2000px"></div>');
+    expect(await sized(html)).toHaveLength(2);
+  });
+
+  it('keeps a small target behind a modal that is mounted but hidden', async () => {
+    const hidden = underSheet('').replace('position:fixed;', 'visibility:hidden;position:fixed;');
+    expect(await sized(hidden)).toHaveLength(2);
+  });
+
+  it('keeps a small target in a shadow root inside the modal', async () => {
+    const page = await open(underSheet('<span id="host"></span>'));
+    await page.evaluate(
+      `document.getElementById('host').attachShadow({ mode: 'open' }).innerHTML = '${small('a')}${small('b')}'`,
+    );
+    const found = (await axeViolations(page)).find((v) => v.rule === 'target-size');
+    expect(found?.offenders).toHaveLength(2);
+  });
+
   it('names the criterion and the element of a WCAG rule', async () => {
     const found = await axeViolations(await open(FAILING['a control with no name'][1]));
     const v = found.find((f) => f.rule === 'button-name');
