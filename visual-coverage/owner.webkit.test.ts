@@ -125,6 +125,13 @@ describe.skipIf(!runs)('the owner crawl, in WebKit', () => {
     server?.close();
   });
 
+  it('finds the same, in the same order, on three pages as on one', { timeout: 120_000 }, async () => {
+    const [one, ...three] = await Promise.all([0, 1, 2, 3].map(() => browser.newPage()));
+    const alone = await crawl(one, origin, { owner: OWNER });
+    expect(await crawl(three[0], origin, { owner: OWNER, more: three.slice(1) })).toEqual(alone);
+    await Promise.all([one, ...three].map((page) => page.close()));
+  });
+
   it('offers her screens beside the visitor ones, and replays each', { timeout: 120_000 }, async () => {
     const page = await browser.newPage();
     const visitor = await crawl(page, origin);

@@ -120,11 +120,14 @@ async function pass(
     visited = ['/'],
     paths,
     route = (path: string) => path,
+    backwards = false,
   }: {
     loads?: Record<string, string>;
     visited?: string[];
     paths?: string[];
     route?: (path: string) => string;
+    /** the last share walks first, as when its page is the quickest */
+    backwards?: boolean;
   } = {},
 ) {
   const offered: Offered[] = [];
@@ -133,8 +136,10 @@ async function pass(
   const loaded: [string, Step[]][] = [];
   const owner = f.owner(paths ? { paths } : {});
   await ownerPass(
-    f.page,
     {
+      each: async (items, task) => {
+        for (const item of backwards ? items.toReversed() : items) await task(f.page, item);
+      },
       replayTo: async (path, steps) => {
         loaded.push([path, steps]);
         if (!loads[path]) throw new Error(`no page at ${path}\nstack`);
@@ -217,6 +222,56 @@ describe('look', () => {
 const SWITCH = { scope: 'body', nth: 0, name: 'owner', kind: 'switch' };
 const click = (nth: number, name: string) => ({ scope: 'body', nth, name, kind: 'owner' });
 const lead = (offered: Offered, ...extra: Control[]): Lead => ({ at: offered, extra });
+
+describe('ownerPass, on more than one page', () => {
+  const edit = button('Edit');
+  const other = button('Other');
+  const app = () =>
+    fake(
+      {
+        home: { open: [], controls: [edit, other] },
+        sheet: { open: ['Sheet'], controls: [link('Log', '/log')] },
+        log: { open: [], controls: [] },
+      },
+      { home: { Edit: 'sheet', Other: 'sheet' } },
+    );
+  const leads = () => [lead(at('/'), edit), lead(at('/'), other)];
+
+  it('keeps the screen and steps the first share found, whichever share walks first', async () => {
+    const loads = { '/': 'home', '/log': 'log' };
+    const inOrder = await pass(app(), leads(), { loads });
+    const backwards = await pass(app(), leads(), { loads, backwards: true });
+    expect(backwards.offered).toEqual(inOrder.offered);
+    // The second share reached the same sheet: one of it is offered, by the first share's press.
+    const sheets = backwards.offered.filter((o) => o.open.some((p) => p.name === 'Sheet'));
+    expect(sheets.map((o) => o.steps.at(-1))).toEqual([click(0, 'Edit')]);
+  });
+
+  it('walks a share again when an earlier one took the only way it went to a screen', async () => {
+    const x = button('X');
+    const y = button('Y');
+    const nested = () =>
+      fake(
+        {
+          home: { open: [], controls: [x, y] },
+          first: { open: ['First'], controls: [button('More')] },
+          second: { open: ['Second'], controls: [] },
+        },
+        { home: { X: 'first', Y: 'second' }, first: { More: 'second' } },
+      );
+    // The first share's three clicks leave one, so it opens First and goes no further.
+    const deep = at(
+      '/',
+      [],
+      [0, 1, 2].map(() => ({ scope: 'body', nth: 0, name: 'a' })),
+    );
+    const both = () => [lead(deep, x), lead(at('/'), x, y)];
+    const inOrder = await pass(nested(), both());
+    const backwards = await pass(nested(), both(), { backwards: true });
+    expect(inOrder.offered.map((o) => o.open.at(-2)?.name)).toContain('Second');
+    expect(backwards.offered).toEqual(inOrder.offered);
+  });
+});
 
 describe('ownerPass, from a screen both see', () => {
   const edit = button('Edit');
