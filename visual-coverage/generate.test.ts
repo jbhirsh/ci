@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -204,6 +204,79 @@ describe('generate', () => {
   });
 });
 
+describe('generate, over one page or several', () => {
+  const run = async (more: boolean, files: (name: string) => string[], suffix = '-visual-linux.png') => {
+    const base = mkdtempSync(path.join(tmpdir(), 'generate-'));
+    mkdirSync(path.join(base, 'visual-shots'));
+    let moved = 0;
+    const blank = () => ({
+      mouse: { move: async () => void moved++ },
+      addInitScript: async () => undefined,
+      on: () => undefined,
+      url: () => 'http://localhost/',
+      goto: async () => ({ headers: () => ({ 'content-type': 'text/html' }) }),
+      evaluate: async () => [],
+      waitForFunction: async () => undefined,
+      locator: (): never => {
+        throw new Error('nothing on the page to click');
+      },
+    });
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    await generate(
+      blank(),
+      'http://localhost',
+      {
+        themes: ['dark', 'light'],
+        prepare: async () => undefined,
+        ready: async () => undefined,
+        shoot: async (_, name) => {
+          for (const file of files(name)) {
+            const at = path.join(base, 'visual-shots', file);
+            writeFileSync(at, '');
+            // Surely newer than the shot's start, whatever the file system's clock rounds to.
+            const later = new Date(Date.now() + 60_000);
+            utimesSync(at, later, later);
+          }
+        },
+        another: more ? async () => blank() : undefined,
+      },
+      0,
+      suffix,
+      base,
+    );
+    const logged = log.mock.calls.flat();
+    log.mockRestore();
+    const lines = readFileSync(path.join(base, SIDE, 'shots-0.jsonl'), 'utf8')
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l) as { pngs: string[] });
+    return { logged, moved, lines };
+  };
+
+  it('counts every theme of every key', async () => {
+    const { logged } = await run(false, () => []);
+    expect(logged).toContain('shot 1 of 2 (visual)');
+  });
+
+  it('names the project by what is between the suffix’s ends alone', async () => {
+    const { logged } = await run(false, () => [], '-a.png-b-linux.png');
+    expect(logged).toContain('shot 1 of 2 (a.png-b)');
+  });
+
+  it('keeps a lone page’s new picture, whatever its name', async () => {
+    const { lines, moved } = await run(false, () => ['other.png']);
+    expect(lines[0].pngs).toEqual([path.join('visual-shots', 'other.png')]);
+    expect(moved).toBe(0);
+  });
+
+  it('keeps only a shot’s own picture beside other pages, each hovering from the corner', async () => {
+    const { lines, moved } = await run(true, (name) => [`${name}-visual-linux.png`, `stray-${name}.png`]);
+    expect(lines.map((l) => l.pngs.length)).toEqual([1, 1]);
+    expect(lines.every((l) => !l.pngs[0].includes('stray'))).toBe(true);
+    expect(moved).toBe(2);
+  });
+});
+
 describe('generate, for an app that describes its owner', () => {
   const run = async (owner: boolean) => {
     const base = mkdtempSync(path.join(tmpdir(), 'generate-'));
@@ -261,6 +334,55 @@ describe('generate, for an app that describes its owner', () => {
 
   it('offers none for an app without one', async () => {
     expect(await run(false)).toEqual({ keys: ['/'], owner: false, settled: false });
+  });
+
+  it('leaves her answers out of the ones the fixture check reads', async () => {
+    const base = mkdtempSync(path.join(tmpdir(), 'generate-'));
+    let emit: (r: Response) => void = () => undefined;
+    const answer = (query: string) => emit(post(query, async () => ({ data: {} })));
+    let switched = false;
+    const page = {
+      addInitScript: async () => undefined,
+      on: (_: string, cb: (r: Response) => void) => void (emit = cb),
+      url: () => 'http://localhost/',
+      goto: async () => {
+        // A load after her switch is a visitor's again.
+        answer(switched ? 'query Later { c }' : 'query Visitor { a }');
+        return { headers: () => ({ 'content-type': 'text/html' }) };
+      },
+      evaluate: async (expr: string) =>
+        expr.includes('data-crawl') ? { open: [], controls: [], headings: [], shape: '' } : [],
+      waitForFunction: async () => undefined,
+      locator: (): never => {
+        throw new Error('nothing on the page to click');
+      },
+    };
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    await generate(
+      page,
+      'http://localhost',
+      {
+        themes: ['dark'],
+        prepare: async () => undefined,
+        ready: async () => undefined,
+        shoot: async () => undefined,
+        owner: {
+          switch: async () => {
+            switched = true;
+            answer('query Hers { b }');
+          },
+          settled: async () => undefined,
+        },
+      },
+      0,
+      '',
+      base,
+    );
+    log.mockRestore();
+    const written = JSON.parse(readFileSync(path.join(base, SIDE, 'answers-0.json'), 'utf8')) as {
+      answers: { query: string }[];
+    };
+    expect(written.answers.map((a) => a.query)).toEqual(['query Visitor { a }', 'query Later { c }']);
   });
 });
 

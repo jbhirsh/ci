@@ -1,8 +1,8 @@
 // The fixture check (ci#362): fails when the app can show data its fixture lacks. The visual run's
 // stubbed GraphQL answers (saved by generate.ts) are read against the app's schema. The fix is a
-// fixture row.
+// fixture row. Owner answers (owner.ts) are not saved.
 //
-// A new field or enum value counts only once the app selects it. A fragment applies to every object
+// A field or enum value counts once the app selects it. A fragment applies to every object
 // under it, whatever its type. JSON inside one field is opaque: the app tests that itself.
 
 import { readFileSync } from 'node:fs';
