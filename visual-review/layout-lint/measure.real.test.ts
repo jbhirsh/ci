@@ -144,6 +144,30 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
     expect(rules(await measure(chip('pointer-events:none;', '')))).toContain('tap-area');
   });
 
+  it('counts every row of a list card as its contents, whether or not a line divides it off', async () => {
+    const row = (line: string) =>
+      `<li style="${line}"><button style="display:block;width:100%;height:80px;padding:0 16px;border:0;background:none;color:#fff;font:16px system-ui;text-align:left"><span style="display:block">Euchre</span><span style="display:block;color:#aaa">4 players</span></button></li>`;
+    const card = (below: number) =>
+      `<ul style="margin:40px 40px;padding:0 0 ${below}px;list-style:none;border:1px solid #444;border-radius:10px;background:#222">${row('')}${row('border-top:1px solid #444').repeat(3)}</ul>`;
+    expect(rules(await measure(card(0)))).not.toContain('padded');
+    expect(rules(await measure(card(60)))).toContain('padded');
+  });
+
+  it('does not take a see-through field over the words it draws as hiding them, and still finds an opaque one', async () => {
+    const editor = (field: string) =>
+      `<div style="position:relative;margin:40px 20px"><div style="position:absolute;inset:0;padding:8px 12px;border:1px solid transparent;border-radius:8px;color:#fff;font:16px/24px system-ui">The youngest player goes first</div><textarea rows="1" style="position:relative;display:block;width:100%;height:42px;box-sizing:border-box;padding:8px 12px;border:1px solid #888;border-radius:8px;resize:none;overflow:hidden;font:16px/24px system-ui;${field}">The youngest player goes first</textarea></div>`;
+    expect(rules(await measure(editor('background:transparent;color:transparent')))).not.toContain('buried');
+    expect(rules(await measure(editor('background:#111;color:#fff')))).toContain('buried');
+    // Words painted by the fill colour, and words that aren't the field's own, are still hidden.
+    const painted = 'background:transparent;color:transparent;-webkit-text-fill-color:#fff';
+    expect(rules(await measure(editor(painted)))).toContain('buried');
+    const other = editor('background:transparent;color:transparent').replace(
+      '>The youngest player goes first</div>',
+      '>Start and timer</div>',
+    );
+    expect(rules(await measure(other))).toContain('buried');
+  });
+
   it("lets a button's invisible tap area reach over the line under it, and still finds a painted one", async () => {
     const row = (after: string) =>
       `<style>.tap{position:relative;display:block;border:0;background:none;color:#fff;font:14px system-ui;padding:0}.tap::after{content:'';position:absolute;inset:-6px;${after}}</style><div style="margin:40px 20px"><button class="tap">Seven Wonders</button><span style="display:block;color:#aaa;font-size:12px">2–7 players</span></div>`;
