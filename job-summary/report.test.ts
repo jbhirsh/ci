@@ -584,6 +584,10 @@ describe('reportUrl and pagesBase', () => {
     expect(reportUrl('https://jbhirsh.github.io/sift/', 41, 'job-summary-e2e-tests-maestro')).toBe(
       'https://jbhirsh.github.io/sift/runs/41/e2e-tests-maestro/',
     );
+    // Every trailing slash goes, and only a leading "job-summary-".
+    expect(reportUrl('https://x.io/sift//', 41, 'e2e-job-summary-x')).toBe(
+      'https://x.io/sift/runs/41/e2e-job-summary-x/',
+    );
     expect(pagesBase('jbhirsh/BoardGames')).toBe('https://jbhirsh.github.io/BoardGames');
     expect(pagesBase('JBHirsh/jbhirsh.github.io')).toBe('https://jbhirsh.github.io');
     expect(pagesBase('nope')).toBe('');
