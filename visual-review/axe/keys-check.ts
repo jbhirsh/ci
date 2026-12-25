@@ -196,11 +196,12 @@ export async function keyboardProblems(page: Page): Promise<KeyProblem[]> {
   const problems: KeyProblem[] = [];
   const modalOpen = await page.evaluate<boolean>(`${MODAL} !== null`);
   const rootExpr = modalOpen ? MODAL : 'document.body';
-  // a focus ring that fades in is read mid-fade otherwise
+  // A fading focus ring would be read mid-fade. Nothing is painted either, which shortens a long
+  // walk. Focus is read from computed styles, not pixels.
   await page.evaluate(`(() => {
     const s = document.createElement('style');
     s.id = '__keys-calm';
-    s.textContent = '*, *::before, *::after { transition: none !important; animation: none !important; }';
+    s.textContent = 'html { opacity: 0 !important; } *, *::before, *::after { transition: none !important; animation: none !important; }';
     document.head.append(s);
   })()`);
   // Start at the top with nothing focused. The browser tabs on from the last focus, so park that start
