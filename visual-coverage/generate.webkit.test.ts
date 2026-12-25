@@ -127,6 +127,56 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
     expect(written.project).toBe(SUF);
   });
 
+  it('shoots every key once on the further pages an app gives, merging what each answered', async () => {
+    // Each load asks, and each page is answered with its own number.
+    const ask = `<script>fetch('/gql', { method: 'POST', body: JSON.stringify({ query: 'query A { a }' }) })
+.then((r) => r.json()).then(() => (document.body.dataset.answered = '1'));</script>`;
+    PAGES = Object.fromEntries(Object.entries(SITE).map(([url, html]) => [url, html + ask]));
+    const base = mkdtempSync(path.join(tmpdir(), 'gen-'));
+    mkdirSync(path.join(base, 'visual-shots/s-snapshots'), { recursive: true });
+    const page = await browser.newPage();
+    const used = new Set<unknown>();
+    const further: unknown[] = [];
+    await generate(
+      page,
+      origin,
+      {
+        themes: ['dark', 'light'],
+        prepare: async (p) => {
+          const own = further.indexOf(p) + 1;
+          await p.route('**/gql', (r) => r.fulfill({ json: { data: { page: own } } }));
+        },
+        ready: async (p) => void (await p.waitForFunction('document.body.dataset.answered')),
+        another: async () => {
+          const more = await browser.newPage();
+          further.push(more);
+          return more;
+        },
+        shoot: async (p, name) => {
+          used.add(p);
+          writeFileSync(path.join(base, 'visual-shots/s-snapshots', `${name}${SUF}`), name);
+        },
+      },
+      5,
+      SUF,
+      base,
+    );
+    expect(further.length).toBe(2);
+    expect(used.size).toBe(3);
+    const lines = readFileSync(path.join(base, 'visual-shots/coverage/shots-5.jsonl'), 'utf8').trim().split('\n');
+    // In the shots' order, each theme's keys in turn, whichever page ended first.
+    expect(lines.map((l) => JSON.parse(l).name)).toEqual([
+      'route-home-dark',
+      'route-dialog-add-dark',
+      'route-about-dark',
+      'route-home-light',
+      'route-dialog-add-light',
+      'route-about-light',
+    ]);
+    const written = JSON.parse(readFileSync(path.join(base, 'visual-shots/coverage/answers-5.json'), 'utf8'));
+    expect(written.answers).toEqual([0, 1, 2].map((n) => ({ query: 'query A { a }', data: { page: n } })));
+  });
+
   it('checks every shot, each theme or once a state, and returns what broke by shot', async () => {
     const base = mkdtempSync(path.join(tmpdir(), 'gen-'));
     mkdirSync(path.join(base, 'visual-shots/s-snapshots'), { recursive: true });

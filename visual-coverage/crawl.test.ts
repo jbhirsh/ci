@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { crawl, otherPageClicks, replay } from './crawl.ts';
+import { crawl, onPages, otherPageClicks, replay } from './crawl.ts';
 
 // crawl.ts's limits, written again here so that changing one is noticed.
 const MAX_PAGES = 120;
@@ -511,5 +511,34 @@ describe('otherPageClicks', () => {
       t('Checker'),
     ];
     expect(otherPageClicks(first, here)).toEqual({ again: [], added: [3, 4, 6] });
+  });
+});
+
+describe('onPages', () => {
+  it('runs one item at a time on each page, and returns results in the items’ order', async () => {
+    const done = new Map<number, () => void>();
+    const busy: string[] = [];
+    const out = onPages(['a', 'b'], [1, 2, 3], (page, item) => {
+      busy.push(`${page}${item}`);
+      return new Promise<string>((resolve) => done.set(item, () => resolve(`r${item}`)));
+    });
+    expect(busy).toEqual(['a1', 'b2']);
+    done.get(2)!();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(busy).toEqual(['a1', 'b2', 'b3']);
+    done.get(3)!();
+    done.get(1)!();
+    await expect(out).resolves.toEqual(['r1', 'r2', 'r3']);
+  });
+
+  it('stops taking items once one throws, after those in hand have ended', async () => {
+    const ran: number[] = [];
+    const out = onPages(['a', 'b'], [1, 2, 3, 4], async (page, item) => {
+      ran.push(item);
+      if (page === 'a') throw new Error('boom');
+    });
+    await expect(out).rejects.toThrow('boom');
+    expect(ran).toEqual([1, 2]);
   });
 });
