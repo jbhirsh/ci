@@ -883,6 +883,10 @@ export const MEASURE = String.raw`(() => {
   });
   // one screen: what starts below the fold (a sheet's long list) is on another screen, and the picture is only this tall
   const shown = items.filter((i) => i.box.y - sy < win.innerHeight && (i.kind === 'box' || i.box.y - sy + i.box.h <= win.innerHeight));
+  // a box whose lower contents were left out, such as a long list's last rows, is cut off like a scrolled one
+  const left = items.filter((i) => !shown.includes(i));
+  const holds = (b, i) => i.box.x >= b.x - 0.5 && i.box.y >= b.y - 0.5 && i.box.x + i.box.w <= b.x + b.w + 0.5 && i.box.y + i.box.h <= b.y + b.h + 0.5;
+  for (const b of shown) if (b.kind === 'box' && left.some((i) => holds(b.box, i))) b.cutByScroll = true;
   const motion = (win.__lintMotion || []).filter((m) => m.el.isConnected).flatMap((m) => {
     const b = m.el.getBoundingClientRect();
     const tag = m.el.tagName.toLowerCase();

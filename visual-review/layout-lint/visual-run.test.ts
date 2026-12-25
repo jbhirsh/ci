@@ -142,7 +142,7 @@ describe('lintVisualState', () => {
     expect(inputs[0]).not.toHaveProperty('scheme');
   });
 
-  it('holds a desktop to the early-wrap rule alone, with no harder conditions', async () => {
+  it('holds a desktop to every rule a phone has, with no harder conditions', async () => {
     const inputs: Record<string, unknown>[] = [];
     const run = (rules: string[]) =>
       lint(
@@ -156,8 +156,8 @@ describe('lintVisualState', () => {
           return { findings, checked: 1 } as never;
         },
       );
-    expect(await run(['line-length', 'centred'])).toBeNull();
-    expect(await run(['line-length', 'early-wrap'])).toContain('early-wrap');
+    expect(await run(['components'])).toBeNull();
+    expect(await run(['line-length'])).toContain('line-length');
     expect(inputs[0].stress).toEqual([]);
   });
 

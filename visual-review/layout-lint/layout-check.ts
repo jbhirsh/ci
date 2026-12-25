@@ -67,7 +67,7 @@ export function layoutAfterEach(test: LayoutTest, ci: string | undefined = proce
     if (!ci || info.status !== info.expectedStatus) return;
     addTime(info, EXTRA_MS);
     // visual-run.ts also lints under 200% text, wider spacing, doubled text, long names
-    // (`data-lint-input`) and 320px. Desktop screens get fewer rules.
+    // (`data-lint-input`) and 320px. Those conditions run on phone screens only.
     const run = (await import(pathToFileURL(path.join(ci, 'visual-review/layout-lint/visual-run.ts')).href)) as Run;
     const title = [info.project.name, ...info.titlePath.slice(1)].join(' ');
     const seen = pictures.get(page);
