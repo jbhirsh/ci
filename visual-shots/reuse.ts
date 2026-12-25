@@ -117,7 +117,10 @@ export function main(
     // Taking the shots is always right, so no failure here may stop it.
     console.log(`::warning::visual-shots/reuse: ${(error as Error).message}`);
   }
-  console.log(found ? `Reusing the shots of ${found}.` : 'No run to reuse: the shots are taken.');
+  // The job stays green either way, so a run that reuses nothing says so on its page.
+  console.log(
+    found ? `Reusing the shots of ${found}.` : '::notice title=Nothing to reuse::The screenshots are taken again.',
+  );
   setOutput('reused', String(found !== null));
 }
 
