@@ -534,11 +534,13 @@ describe('onPages', () => {
 
   it('stops taking items once one throws, after those in hand have ended', async () => {
     const ran: number[] = [];
+    const boom = new Error('boom');
     const out = onPages(['a', 'b'], [1, 2, 3, 4], async (page, item) => {
       ran.push(item);
-      if (page === 'a') throw new Error('boom');
+      if (page === 'a') throw boom;
     });
-    await expect(out).rejects.toThrow('boom');
+    // The page's own error, not one that onPages makes.
+    await expect(out).rejects.toBe(boom);
     expect(ran).toEqual([1, 2]);
   });
 });
