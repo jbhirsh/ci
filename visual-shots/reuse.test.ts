@@ -218,7 +218,10 @@ describe('main', () => {
       throw new Error('HTTP 502');
     });
     expect(got.output).toEqual({ reused: 'false' });
-    expect(got.log).toEqual(['::warning::visual-shots/reuse: HTTP 502', 'No run to reuse: the shots are taken.']);
+    expect(got.log).toEqual([
+      '::warning::visual-shots/reuse: HTTP 502',
+      '::notice title=Nothing to reuse::The screenshots are taken again.',
+    ]);
   });
 
   it('does nothing when only imported', async () => {
@@ -235,7 +238,9 @@ describe('main', () => {
     vi.spyOn(process, 'cwd').mockReturnValue(root);
     await runAsScript(file, [], { GITHUB_OUTPUT: out.file, GITHUB_REPOSITORY: REPO });
     expect(out.read()).toEqual({ reused: 'false' });
-    expect(log.mock.calls.map((c) => c[0])).toEqual(['No run to reuse: the shots are taken.']);
+    expect(log.mock.calls.map((c) => c[0])).toEqual([
+      '::notice title=Nothing to reuse::The screenshots are taken again.',
+    ]);
   });
 });
 
