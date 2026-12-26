@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PIXELS as pixels } from '../lib/pixels.ts';
 import { testPng } from '../lib/test-pixels.ts';
 import { compareShots, isShotPath, MAX_SHOT_BYTES, shotsIn, tallShots } from './compare.ts';
@@ -46,6 +46,15 @@ describe('compareShots', () => {
   it('finds nothing when both trees match', () => {
     const shots = { 'f/a.png': testPng(), 'b.png': testPng(4, 4) };
     expect(compareShots({ before: tree(shots), after: tree(shots), ratio: 0, pixels })).toEqual([]);
+  });
+
+  it('never decodes a pair with the same bytes', () => {
+    const read = vi.fn(pixels.read);
+    const before = tree({ 'same.png': testPng(), 'changed.png': testPng() });
+    const after = tree({ 'same.png': testPng(), 'changed.png': testPng(10, 10, 5) });
+    const changes = compareShots({ before, after, ratio: 0, pixels: { ...pixels, read } });
+    expect(changes.map((c) => c.file)).toEqual(['changed.png']);
+    expect(read).toHaveBeenCalledTimes(2);
   });
 
   it('finds changed, new and gone shots, with the diff and the after hash', () => {
