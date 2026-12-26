@@ -424,6 +424,78 @@ describe('ownerPass, from a screen both see', () => {
     expect(found.offered.map((o) => o.steps.length)).toEqual([2, 3, 4, 5]);
   });
 
+  describe('past four clicks', () => {
+    // Two pop-ups under the visitor's click, so the last one is four clicks down.
+    const chain = (deepest: Control[]) => {
+      const states: Record<string, State> = { home: { open: [], controls: [button('Next')] } };
+      const moves: Moves = { home: { Next: 's1' } };
+      for (let i = 1; i <= 2; i++) {
+        states[`s${i}`] = { open: Array.from({ length: i }, (_, n) => `S${n + 1}`), controls: [button('Next')] };
+        moves[`s${i}`] = { Next: i < 2 ? `s${i + 1}` : 's3' };
+      }
+      states.s3 = { open: ['S1', 'S2', 'S3'], controls: deepest };
+      return { states, moves };
+    };
+    const visitor: Step = { scope: 'body', nth: 9, name: 'Earlier' };
+    const from = [lead(at('/', [], [visitor]), button('Next'))];
+
+    it('presses an Edit button once more, and nothing else there or after it', async () => {
+      const { states, moves } = chain([button('Help'), link('Away', '/away'), button('Edit', { mode: true })]);
+      states.s4 = { open: states.s3.open, controls: [button('Edit more', { mode: true })] };
+      moves.s3 = { Edit: 's4', Help: 's4' };
+      moves.s4 = { 'Edit more': 's1' };
+      const f = fake(states, moves);
+      const found = await pass(f, from, { loads: { '/': 'home', '/away': 'home' }, visited: ['/'] });
+      expect(found.keys.at(-1)).toBe('/ › dialog:S1 › dialog:S2 › dialog:S3 › mode:Edit › as:owner');
+      expect(found.offered.map((o) => o.steps.length)).toEqual([2, 3, 4, 5, 6]);
+      expect(f.log.pressed.filter((p) => p.startsWith('s3:') || p.startsWith('s4:'))).toEqual(['s3:Edit']);
+      expect(found.loaded.some(([path]) => path === '/away')).toBe(false);
+    });
+
+    it('leaves a pop-up at the last tap for a shorter way, which walks it', async () => {
+      const edit = button('Edit game', { mode: true });
+      const { states, moves } = chain([edit]);
+      states.home = { open: [], controls: [button('Next'), edit] };
+      moves.home = { Next: 's1', 'Edit game': 'x' };
+      states.far = { open: ['S1', 'S2', 'S3', 'X'], controls: [button('More')] };
+      states.x = { open: ['X'], controls: [button('More')] };
+      states.y = { open: ['X', 'Y'], controls: [] };
+      moves.s3 = { 'Edit game': 'far' };
+      moves.x = { More: 'y' };
+      const found = await pass(fake(states, moves), [lead(at('/', [], [visitor]), button('Next'), edit)]);
+      expect(found.keys.filter((k) => k.includes('dialog:X'))).toEqual([
+        '/ › dialog:X › as:owner',
+        '/ › dialog:X › dialog:Y › as:owner',
+      ]);
+    });
+
+    it('presses the last tap after every shorter way, which walks all the mode opens', async () => {
+      const edit = button('Edit', { mode: true });
+      const { states, moves } = chain([edit]);
+      states.sheet = { open: ['S3'], controls: [edit] };
+      states.editing = { open: ['S3'], controls: [button('Pick')] };
+      states.farEditing = { open: states.s3.open, controls: [button('Pick')] };
+      states.picker = { open: ['S3', 'Picker'], controls: [] };
+      moves.s3 = { Edit: 'farEditing' };
+      moves.sheet = { Edit: 'editing' };
+      moves.editing = { Pick: 'picker' };
+      // The same sheet, one click from a load, led to after the long way there.
+      const short = lead(at('/short', ['S3'], [visitor]), edit);
+      const f = fake(states, moves);
+      const found = await pass(f, [...from, { ...short, at: { ...short.at, route: '/' } }], {
+        loads: { '/': 'home', '/short': 'sheet' },
+      });
+      expect(found.keys).toContain('/ › dialog:S3 › mode:Edit › dialog:Picker › as:owner');
+    });
+
+    it('does not load a screen again when it has no Edit button', async () => {
+      const without = chain([button('Help')]);
+      const found = await pass(fake(without.states, without.moves), from);
+      // The lead's own screen and three pop-ups; the last is only reached, never loaded.
+      expect(found.loaded).toHaveLength(3);
+    });
+  });
+
   it('opens two of the buttons that look alike and start alike there, and all of them on her own', async () => {
     const rows = ['Edit A', 'Edit B', 'Edit C', 'Log A'].map((n) => button(n));
     const own = ['Row A', 'Row B', 'Row C'].map((n) => button(n));
