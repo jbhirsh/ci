@@ -1,0 +1,34 @@
+name: Try one row
+
+# Throwaway: does deleting an older run of the same commit leave one row on the
+# PR's Checks tab? Never merged.
+on:
+  pull_request:
+    types: [opened, edited]
+
+permissions: {}
+
+concurrency:
+  group: try-one-row-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  trial:
+    name: Trial check
+    if: github.head_ref == 'claude/try-one-row-uc5gnt'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Delete older runs of this workflow for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/try-one-row.yml/runs?head_sha=$SHA&status=completed" \
+            --jq ".workflow_runs[] | select(.id < $GITHUB_RUN_ID) | .id" |
+          while read -r id; do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/runs/$id"
+            echo "deleted $id"
+          done
