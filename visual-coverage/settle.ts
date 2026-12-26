@@ -31,7 +31,7 @@ const NEVER_ENDS = new Set(['eventsource', 'websocket', 'media']);
  * Put in every document before the app's code, which may keep its own `setTimeout`. It is text, as
  * Stryker instruments function source.
  */
-const TIMERS = `(() => {
+export const TIMERS = `(() => {
   if (window.__crawlBusy) return;
   const set = window.setTimeout;
   const clearOne = window.clearTimeout;
