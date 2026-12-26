@@ -8,7 +8,9 @@ import { describe, expect, it } from 'vitest';
 import { capture, cropScreen } from './capture.ts';
 import { lintState } from './state.ts';
 import type { Screen } from './types.ts';
+import { sharedOpen } from './test-capture.ts';
 
+const open = sharedOpen();
 const hasBrowser = (() => {
   try {
     return existsSync(webkit.executablePath());
@@ -26,6 +28,10 @@ const page = (body: string, head = '<title>t</title>') => {
   return `file://${f}`;
 };
 
+// lintState over the shared page
+const lintShared = (input: Parameters<typeof lintState>[0]) =>
+  lintState(input, (url, steps, width, height, _, ...rest) => capture(url, steps, width, height, open, ...rest));
+
 const out = () => mkdtempSync(path.join(tmpdir(), 'ax-out-'));
 
 describe.skipIf(!hasBrowser)('the scan in the capture, in a real browser', () => {
@@ -35,6 +41,7 @@ describe.skipIf(!hasBrowser)('the scan in the capture, in a real browser', () =>
       [],
       402,
       700,
+      open,
     );
     const hit = screen.axe?.find((a) => a.rule === 'button-name');
     expect(hit).toMatchObject({ target: '#b', wcag: expect.arrayContaining(['4.1.2']) });
@@ -43,8 +50,8 @@ describe.skipIf(!hasBrowser)('the scan in the capture, in a real browser', () =>
 
   it('scans nothing when told not to, and counts no scan', async () => {
     const url = page('<h1>Hi</h1><button style="margin:30px 20px;width:60px;height:44px"></button>');
-    const scanned = await lintState({ name: 'scanned', out: out(), url, stress: [] });
-    const skipped = await lintState({ name: 'skipped', out: out(), url, stress: [], axe: false });
+    const scanned = await lintShared({ name: 'scanned', out: out(), url, stress: [] });
+    const skipped = await lintShared({ name: 'skipped', out: out(), url, stress: [], axe: false });
     expect(scanned.findings.map((f) => f.rule)).toContain('axe');
     expect(skipped.findings.map((f) => f.rule)).not.toContain('axe');
     expect(skipped.build).not.toHaveProperty('axe');
@@ -57,6 +64,7 @@ describe.skipIf(!hasBrowser)('the scan in the capture, in a real browser', () =>
       [],
       402,
       700,
+      open,
     );
     expect(screen.axe).toEqual([]);
   });
@@ -67,6 +75,7 @@ describe.skipIf(!hasBrowser)('the scan in the capture, in a real browser', () =>
       [{ scroll: 800 }],
       402,
       700,
+      open,
     );
     const hit = screen.axe?.find((a) => a.rule === 'button-name');
     expect(hit?.box.y).toBeGreaterThan(0);
@@ -81,7 +90,7 @@ describe.skipIf(!hasBrowser)('the scan in the capture, in a real browser', () =>
       [],
       402,
       700,
-      undefined,
+      open,
       '#c',
     );
     expect(screen.axe?.map((a) => a.target)).toEqual(['#b']);
@@ -117,7 +126,7 @@ describe.skipIf(!hasBrowser)('a small target that something covers, in a real br
   const modal = (style: string) =>
     `<div><div role="dialog" aria-modal="true" aria-label="s" style="position:fixed;left:0;right:0;background:#fff;${style}"></div></div>`;
   const sized = async (body: string) =>
-    (await capture(page(`<h1>Hi</h1>${body}`), [], 402, 700)).screen.axe
+    (await capture(page(`<h1>Hi</h1>${body}`), [], 402, 700, open)).screen.axe
       ?.filter((a) => a.rule === 'target-size')
       .map((a) => a.target);
 
@@ -168,6 +177,7 @@ describe.skipIf(!hasBrowser)('a small target that something covers, in a real br
       [{ scroll: 300 }],
       402,
       700,
+      open,
     );
     expect(scrollY).toBe(300);
     // the buttons, scrolled out of their box, are still where they were: far below the screen

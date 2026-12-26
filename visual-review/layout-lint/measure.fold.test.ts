@@ -5,8 +5,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
-import { capture } from './capture.ts';
+import { sharedCapture } from './test-capture.ts';
 
+const read = sharedCapture();
 const hasBrowser = (() => {
   try {
     return existsSync(webkit.executablePath());
@@ -29,7 +30,7 @@ describe.skipIf(!hasBrowser)('a long page, in a real browser', () => {
     const watch = {
       run: "const o = Element.prototype.scrollIntoView; Element.prototype.scrollIntoView = function (...a) { if (this.id === 'far') document.getElementById('near').textContent = 'Scrolled to the far one'; return o.apply(this, a); }",
     };
-    const { screen } = await capture(`file://${f}`, [watch], 402, 300);
+    const { screen } = await read(`file://${f}`, { steps: [watch], height: 300 });
     const labels = screen.items.map((i) => i.label);
     expect(labels).toContain('"On screen"');
     expect(labels).not.toContain('"Far below"');

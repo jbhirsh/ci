@@ -6,10 +6,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
-import { capture } from './capture.ts';
 import { alike, mockEdits, padded, placedAlike, stressFindings } from './rules.ts';
 import type { Item, Screen } from './types.ts';
+import { sharedCapture } from './test-capture.ts';
 
+const read = sharedCapture();
 const hasBrowser = (() => {
   try {
     return existsSync(webkit.executablePath());
@@ -26,7 +27,8 @@ const page = (body: string) => {
   );
   return `file://${f}`;
 };
-const shot = async (body: string, width = 402): Promise<Screen> => (await capture(page(body), [], width, 700)).screen;
+const shot = async (body: string, width = 402): Promise<Screen> =>
+  (await read(page(body), { width, height: 700 })).screen;
 
 describe.skipIf(!hasBrowser)('alike, on real pages', () => {
   const key = (w: number) =>

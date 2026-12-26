@@ -5,9 +5,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
-import { capture } from './capture.ts';
 import { lint } from './rules.ts';
+import { sharedCapture } from './test-capture.ts';
 
+const read = sharedCapture();
 const hasBrowser = (() => {
   try {
     return existsSync(webkit.executablePath());
@@ -22,7 +23,7 @@ const measure = async (body: string, width = 402) => {
     f,
     `<!doctype html><meta charset="utf-8"><body style="margin:0;font:14px system-ui;background:#000;color:#fff">${body}`,
   );
-  return (await capture(`file://${f}`, [], width, 700)).screen;
+  return (await read(`file://${f}`, { width, height: 700 })).screen;
 };
 const found = async (body: string, rule: string, width?: number) =>
   lint(await measure(body, width))

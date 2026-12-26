@@ -5,9 +5,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
-import { capture } from './capture.ts';
 import { lint, matchesMock } from './rules.ts';
+import { sharedCapture } from './test-capture.ts';
 
+const read = sharedCapture();
 // WebKit, as an iPhone draws, and only WebKit: these run where it is installed (this repo's CI installs it)
 const webkitThere = (() => {
   try {
@@ -25,7 +26,8 @@ const page = (body: string) => {
   );
   return f;
 };
-const measure = async (body: string, width = 402) => (await capture(`file://${page(body)}`, [], width, 600)).screen;
+const measure = async (body: string, width = 402) =>
+  (await read(`file://${page(body)}`, { width, height: 600 })).screen;
 const rules = (s: Awaited<ReturnType<typeof measure>>) => lint(s).map((f) => f.rule);
 
 describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
@@ -667,9 +669,9 @@ describe.skipIf(!hasBrowser)('measure: pieces that wrap, nest and scroll', () =>
     const card = (pad: string) =>
       `<div style="margin:20px;width:400px;box-sizing:border-box;padding:${pad};background:#333;border-radius:14px"><div style="font:14px/20px system-ui">Title of the card</div><div style="margin-top:12px;background:#555;border-radius:8px"><img alt="a picture" width="364" height="60" style="display:block" src="${picture}"></div><div style="margin-top:12px;padding:10px 12px;background:#444;border-radius:10px;display:flex;justify-content:space-between;align-items:center"><span style="font:13px/19px system-ui">A row inside the card</span><button style="font:13px/19px system-ui">Go</button></div></div>`;
     const wide = 1000;
-    const even = (await capture(`file://${page(card('13.5px 18px 18px'))}`, [], wide, 600)).screen;
+    const even = (await read(`file://${page(card('13.5px 18px 18px'))}`, { width: wide, height: 600 })).screen;
     expect(rules(even)).not.toContain('padded');
-    const flush = (await capture(`file://${page(card('13.5px 18px 0'))}`, [], wide, 600)).screen;
+    const flush = (await read(`file://${page(card('13.5px 18px 0'))}`, { width: wide, height: 600 })).screen;
     expect(lint(flush).map((f) => f.title)).toContain(
       '"Title of the cardA row inside the cardGo" has no room on its bottom side',
     );
@@ -678,7 +680,8 @@ describe.skipIf(!hasBrowser)('measure: pieces that wrap, nest and scroll', () =>
   it('judges padding the same in a slice of a page scrolled far down as at the top', async () => {
     const card = (pad: string) =>
       `<div style="height:1500px"></div><div style="margin:20px;width:300px;padding:${pad};background:#333;border-radius:14px"><div style="font:14px/20px system-ui">Title of the card</div><div style="font:13px/19px system-ui;margin-top:8px">Second line of the card</div></div><div style="height:1500px"></div>`;
-    const slice = async (pad: string) => await capture(`file://${page(card(pad))}`, [{ slice: 1400 }], 402, 700);
+    const slice = async (pad: string) =>
+      await read(`file://${page(card(pad))}`, { steps: [{ slice: 1400 }], height: 700 });
     // 13.5px above the title looks 18px (capitals start 4.5px under the line box); 13.5px under is 18px below the
     // baseline
     const even = await slice('13.5px 18px 13.5px');
@@ -696,7 +699,7 @@ describe.skipIf(!hasBrowser)('measure: pieces that wrap, nest and scroll', () =>
     const f = page(
       `<div style="height:1800px"></div><button id="m" style="display:block;margin:0 20px;width:200px;height:44px">Mark</button><div style="margin:20px;height:400px;background:#333;border-radius:14px"><div style="padding:10px">Few words</div></div>`,
     );
-    const { screen, scrollY } = await capture(`file://${f}`, [{ slice: 99999 }], 402, 700);
+    const { screen, scrollY } = await read(`file://${f}`, { steps: [{ slice: 99999 }], height: 700 });
     const mark = screen.items.find((i) => i.label === '"Mark"');
     expect(scrollY).toBeGreaterThan(1000);
     // the button is 1800px down the page: on the picture it is that far, less the scroll

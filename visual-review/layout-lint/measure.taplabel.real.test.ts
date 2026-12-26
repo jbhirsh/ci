@@ -5,8 +5,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
-import { capture } from './capture.ts';
+import { sharedCapture } from './test-capture.ts';
 
+const read = sharedCapture();
 const hasBrowser = (() => {
   try {
     return existsSync(webkit.executablePath());
@@ -34,7 +35,7 @@ ${row('Role', '<div role="button" style="width:120px;height:44px">About</div>')}
 <label style="display:block;margin:24px 40px">A caption over a list
 <select aria-label="List" style="display:block;height:24px"><option>One</option></select></label>`,
     );
-    const { screen } = await capture(`file://${f}`, [], 402, 500);
+    const { screen } = await read(`file://${f}`, { height: 500 });
     const tap = (label: string) => screen.items.find((i) => i.label.includes(label) && i.tap)!.tap!;
     expect(tap('Words').w).toBeGreaterThanOrEqual(44);
     expect(tap('Apart').w).toBeGreaterThanOrEqual(44);

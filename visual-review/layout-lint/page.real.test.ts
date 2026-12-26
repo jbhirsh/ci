@@ -34,7 +34,9 @@ type Br = {
 import { options } from './contrast-math.ts';
 import { pageHtml } from './page.ts';
 import type { PageState } from './page.ts';
+import { sharedOpen } from './test-capture.ts';
 
+const open = sharedOpen();
 // WebKit, as an iPhone draws, and only WebKit: these run where it is installed (this repo's CI installs it)
 const webkitThere = (() => {
   try {
@@ -899,7 +901,7 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
         f,
         `<!doctype html><meta charset="utf-8"><body style="margin:0;font:14px system-ui;background:#000;color:#fff">${body}`,
       );
-      const { screen, png } = await capture(`file://${f}`, [], 402, 300);
+      const { screen, png } = await capture(`file://${f}`, [], 402, 300, open);
       writeFileSync(path.join(dir, `${name}.png`), png);
       return screen;
     };

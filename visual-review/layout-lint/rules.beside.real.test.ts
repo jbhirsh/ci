@@ -5,9 +5,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
-import { capture } from './capture.ts';
 import { besideWords } from './rules.ts';
+import { sharedCapture } from './test-capture.ts';
 
+const read = sharedCapture();
 const hasBrowser = (() => {
   try {
     return existsSync(webkit.executablePath());
@@ -23,7 +24,7 @@ const found = async (body: string) => {
     f,
     `<!doctype html><body style="margin:20px;font:16px/20px system-ui;background:#000;color:#fff">${body}`,
   );
-  return besideWords((await capture(`file://${f}`, [], 402, 700)).screen);
+  return besideWords((await read(`file://${f}`, { height: 700 })).screen);
 };
 const row = (nudge: number, name = 'Ana') =>
   `<ul style="margin:0;padding:0"><li style="display:flex;align-items:center;gap:8px;height:44px"><span style="flex:1;position:relative;top:${nudge}px">${name}</span><span style="display:inline-flex;align-items:center">${crown}</span></li></ul>`;

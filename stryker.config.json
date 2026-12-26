@@ -25,7 +25,8 @@
     "!mutation/test-repo.ts",
     "!probe/web/test-browser.ts",
     "!review/fakeFetch.ts",
-    "!review/testApp.ts"
+    "!review/testApp.ts",
+    "!visual-review/layout-lint/test-capture.ts"
   ],
   "mutator": {
     "excludedMutations": ["StringLiteral"]

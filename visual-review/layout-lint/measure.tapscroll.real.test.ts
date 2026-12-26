@@ -5,8 +5,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
-import { capture } from './capture.ts';
+import { sharedCapture } from './test-capture.ts';
 
+const read = sharedCapture();
 const hasBrowser = (() => {
   try {
     return existsSync(webkit.executablePath());
@@ -26,7 +27,7 @@ describe.skipIf(!hasBrowser)('a control in a sideways scroller, in a real browse
 <button style="flex:none;width:200px;height:44px">Second</button>
 <button style="flex:none;width:200px;height:44px">Third</button></div>`,
     );
-    const { screen } = await capture(`file://${f}`, [], 402, 300);
+    const { screen } = await read(`file://${f}`, { height: 300 });
     for (const label of ['"First"', '"Second"', '"Third"']) {
       const it = screen.items.find((i) => i.label === label)!;
       if (!it.tap) continue;

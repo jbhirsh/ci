@@ -8,7 +8,9 @@ import { describe, expect, it } from 'vitest';
 import { capture, NARROW } from './capture.ts';
 import type { Condition } from './capture.ts';
 import { stressFindings } from './rules.ts';
+import { sharedOpen } from './test-capture.ts';
 
+const open = sharedOpen();
 const hasBrowser = (() => {
   try {
     return existsSync(webkit.executablePath());
@@ -27,18 +29,7 @@ const page = (body: string) => {
 };
 const under = async (body: string, condition: Condition) => {
   const width = condition === 'a 320px screen' ? NARROW : 402;
-  const { screen } = await capture(
-    page(body),
-    [],
-    width,
-    700,
-    undefined,
-    undefined,
-    false,
-    undefined,
-    false,
-    condition,
-  );
+  const { screen } = await capture(page(body), [], width, 700, open, undefined, false, undefined, false, condition);
   return stressFindings([{ condition, build: screen }]).map((f) => f.title);
 };
 
@@ -60,7 +51,7 @@ describe.skipIf(!hasBrowser)('the harder conditions, in a real browser', () => {
 
   it('passes the same fixed box at the normal size, so only the condition breaks it', async () => {
     const fixed = label('width:200px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis');
-    const { screen } = await capture(page(fixed), [], 402, 700);
+    const { screen } = await capture(page(fixed), [], 402, 700, open);
     expect(stressFindings([{ condition: 'text at 200%', build: screen }])).toEqual([]);
   });
 
@@ -90,7 +81,7 @@ describe.skipIf(!hasBrowser)('the harder conditions, in a real browser', () => {
       [],
       402,
       700,
-      undefined,
+      open,
       undefined,
       false,
       undefined,
@@ -114,7 +105,7 @@ describe.skipIf(!hasBrowser)('the harder conditions, in a real browser', () => {
       [],
       402,
       700,
-      undefined,
+      open,
       undefined,
       false,
       undefined,

@@ -4,9 +4,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
-import { capture } from './capture.ts';
 import { copyFindings } from './copy.ts';
+import { sharedCapture } from './test-capture.ts';
 
+const read = sharedCapture();
 const hasBrowser = (() => {
   try {
     return existsSync(webkit.executablePath());
@@ -20,7 +21,7 @@ const measure = async (body: string) => {
     f,
     `<!doctype html><meta charset="utf-8"><body style="margin:0;font:14px system-ui;background:#fff;color:#000">${body}`,
   );
-  return (await capture(`file://${f}`, [], 402, 300)).screen;
+  return (await read(`file://${f}`, { height: 300 })).screen;
 };
 
 describe.skipIf(!hasBrowser)('the copy lint on a real page', () => {

@@ -6,11 +6,12 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
-import { capture } from './capture.ts';
 import { motionLengths } from './motion.ts';
 import { centred, lint, overlapping } from './rules.ts';
 import type { Box, Item } from './types.ts';
+import { sharedCapture } from './test-capture.ts';
 
+const read = sharedCapture();
 const hasBrowser = (() => {
   try {
     return existsSync(webkit.executablePath());
@@ -25,7 +26,7 @@ async function screenOf(body: string) {
     f,
     `<!doctype html><html lang="en"><meta charset="utf-8"><title>t</title><body style="margin:0;font:16px/24px system-ui">${body}`,
   );
-  return (await capture(`file://${f}`, [], 402, 400)).screen;
+  return (await read(`file://${f}`, { height: 400 })).screen;
 }
 
 describe.skipIf(!hasBrowser)('centring under a floating button, in a real browser', () => {
