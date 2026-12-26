@@ -3,7 +3,7 @@
 import { existsSync } from 'node:fs';
 import { webkit } from 'playwright';
 import type { Browser, Page } from 'playwright';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { contrast, describeProblems, indicator, keyboardProblems, RING_MIN, tooFaint } from './keys-check.ts';
 import type { Layer, Look } from './keys-check.ts';
 
@@ -29,9 +29,9 @@ describe.skipIf(!hasBrowser)('keyboardProblems, in a real browser', () => {
   afterAll(async () => {
     await browser.close();
   });
-  const walk = async (html: string) => {
+  const walk = async (html: string, opts?: { hang: number }) => {
     await page.setContent(html);
-    return keyboardProblems(page as never);
+    return keyboardProblems(page as never, opts);
   };
 
   it('passes a page whose controls are all reached and show where focus is', async () => {
@@ -211,8 +211,50 @@ describe.skipIf(!hasBrowser)('keyboardProblems, in a real browser', () => {
 
   it('finds a modal that Escape does not close (2.1.2)', async () => {
     const stuck = '<div role="dialog" aria-modal="true" aria-label="Edit"><button>Done</button></div>';
-    const found = await walk(shell(stuck));
+    const found = await walk(shell(stuck), { hang: 50 });
     expect(found).toEqual([{ criterion: '2.1.2', what: 'does not close when Escape is pressed', where: 'div "Edit"' }]);
+  });
+
+  it('walks every control of a long page', async () => {
+    expect(await walk(shell('<button>Save</button>'.repeat(50)))).toEqual([]);
+  });
+
+  it('finds a dark ring too faint on black', async () => {
+    const dark = 'body{background:#000;color:#fff}button{background:#000;color:#fff;border:0}';
+    const found = await walk(shell('<button>Save</button>', `${dark}button:focus-visible{outline:3px solid #0a0a0a}`));
+    expect(found[0]).toMatchObject({ criterion: '1.4.11' });
+  });
+
+  it('does not count a fill one step off as a sign of focus', async () => {
+    const css = 'button{background:#808080;border:0;outline:none}button:focus-visible{background:#818080}';
+    const found = await walk(shell('<button>Save</button>', css));
+    expect(found[0]).toMatchObject({ criterion: '2.4.7' });
+  });
+
+  it('gives a modal 10s to go before calling it stuck, and an alert dialog 1s', async () => {
+    const waits = async (role: string) => {
+      const spy = vi.spyOn(page, 'waitForFunction');
+      await walk(
+        shell(
+          `<button id="o">Open</button><div id="m" role="${role}" aria-modal="true" aria-label="Edit"><button>Done</button></div>
+<script>document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && ${role === 'dialog'}) { document.getElementById('m').remove(); document.getElementById('o').focus(); } });</script>`,
+        ),
+      );
+      const options = spy.mock.calls.map((call) => call[2]);
+      spy.mockRestore();
+      return options;
+    };
+    expect(await waits('dialog')).toEqual([{ timeout: 10_000 }]);
+    expect(await waits('alertdialog')).toEqual([{ timeout: 1000 }]);
+  });
+
+  it('waits for a modal that goes some frames after Escape, as a sheet sliding away does', async () => {
+    // frames, not a timer: nothing is left pending once the walk has seen the modal gone
+    const slow = shell(
+      `<button id="o">Open</button><div id="m" role="dialog" aria-modal="true" aria-label="Edit"><button>Done</button></div>
+<script>document.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; let left = 10; const step = () => { if (--left) return requestAnimationFrame(step); document.getElementById('m').remove(); document.getElementById('o').focus(); }; requestAnimationFrame(step); });</script>`,
+    );
+    expect(await walk(slow)).toEqual([]);
   });
 
   it('passes a modal Escape closes with focus handed to a control, and finds one that drops it', async () => {

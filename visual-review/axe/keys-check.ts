@@ -191,8 +191,17 @@ export const RING_MIN = 3;
 /** Whether a sign of focus is too faint against what is behind it. */
 export const tooFaint = (ratio: number): boolean => ratio < RING_MIN;
 
-/** Tab through the page and the modal over it, and report what a person using only a keyboard would hit. */
-export async function keyboardProblems(page: Page): Promise<KeyProblem[]> {
+/**
+ * The hang limit for a modal to go after Escape, after which it counts as stuck. 1s was too close:
+ * a sheet that closes in 0.2s took 0.83s under load.
+ */
+const CLOSE_HANG = 10_000;
+
+/**
+ * Tab through the page and the modal over it, and report what a person using only a keyboard would
+ * hit. `hang` is for tests of a modal that never closes.
+ */
+export async function keyboardProblems(page: Page, { hang = CLOSE_HANG } = {}): Promise<KeyProblem[]> {
   const problems: KeyProblem[] = [];
   const modalOpen = await page.evaluate<boolean>(`${MODAL} !== null`);
   const rootExpr = modalOpen ? MODAL : 'document.body';
@@ -284,14 +293,16 @@ export async function keyboardProblems(page: Page): Promise<KeyProblem[]> {
     // Escape closes the topmost modal: it is that one, not whatever lies under it, that must go
     await page.evaluate(`window.__keysModal = ${MODAL}`);
     await page.keyboard.press('Escape');
-    // a sheet may slide away first: wait for it to be gone, up to a second
+    // an alert dialog may stay open, so it keeps the short wait
+    const alertQuery = `document.querySelector('[role=alertdialog]') !== null`;
+    const mayStay = await page.evaluate<boolean>(alertQuery);
+    // a sheet may slide away first: wait for it to be gone
     let closed = true;
     try {
-      await page.waitForFunction(GONE, undefined, { timeout: 1000 });
+      await page.waitForFunction(GONE, undefined, { timeout: mayStay ? Math.min(hang, 1000) : hang });
     } catch {
       closed = false;
     }
-    const alertQuery = `document.querySelector('[role=alertdialog]') !== null`;
     const isAlert = await page.evaluate<boolean>(alertQuery);
     if (closed) {
       const onPage = await page.evaluate<boolean>(
