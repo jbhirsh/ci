@@ -1,14 +1,15 @@
 name: PR
 
 # This repo's copy of the description check (jbhirsh/ci#112). The template and
-# tools live here, so it applies. It reads only the event's description, so
-# needs no checkout or token. Calling @main stops a PR weakening its own check.
+# tools live here, so it applies. The check reads only the event's
+# description, so needs no checkout. Calling @main stops a PR weakening its own check. The job's
+# token is for cancel-older, which shares it (cancel-older/cancel.ts).
 #
 # Triggers on edits too, so it sees the tools' finished text; not again at
 # ready. No `paths:` or `branches:` filter, so it can be required.
 on:
   pull_request:
-    types: [opened, edited, synchronize, reopened]
+    types: [opened, edited, synchronize, reopened, closed]
 
 concurrency:
   group: pr-description-${{ github.event.pull_request.number }}
@@ -21,5 +22,13 @@ jobs:
     name: Description Check
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # For cancel-older only, which runs none of the PR's code.
+    permissions:
+      actions: write
+      pull-requests: read
     steps:
+      # First, on every event: the next event may cancel this run. It frees runners after a push,
+      # a merge or a close.
+      - uses: jbhirsh/ci/cancel-older@main
+
       - uses: jbhirsh/ci/pr-template@main
