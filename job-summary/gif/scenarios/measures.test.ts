@@ -64,9 +64,9 @@ function fakePage(boxes: Record<string, Box | null>, viewport: { height: number 
     waitForFunction: async (expression: string) => {
       moves.push(`until ${expression}`);
     },
-    waitForTimeout: async () => {},
   } as unknown as Page;
   const gif = {
+    hold: async () => {},
     glide: async (_page: Page, where: { x: number; y: number }) => {
       moves.push(`glide ${at(where)}`);
       return where;
