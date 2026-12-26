@@ -20,9 +20,44 @@ export const SCALE = 4;
 /** CSS pixels cut round an icon's box when reading its ink. */
 export const MARGIN = 2;
 
+/**
+ * Whether a modal's layer covers every point of an element, as a sheet does a button behind it. Its
+ * size is then no finding. It is scrolled into view first, then every scroll is put back.
+ */
+const COVERED = `(el) => {
+  const scrolls = [];
+  for (let p = el.parentNode; p; p = p.parentNode ?? p.host) if (p.nodeType === 1) scrolls.push([p, p.scrollLeft, p.scrollTop]);
+  el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  const within = (outer, node) => {
+    for (; node; node = node.parentNode ?? node.host) if (node === outer) return true;
+    return false;
+  };
+  // A modal's backdrop is beside it, so its parent is its layer, unless the parent is the body (as axe-check.ts).
+  const layers = [...document.querySelectorAll('[aria-modal="true"]')].map((m) =>
+    m.parentElement === document.body ? m : m.parentElement,
+  );
+  const reaches = (x, y) => {
+    let hit = document.elementFromPoint(x, y);
+    for (let deep; hit?.shadowRoot && (deep = hit.shadowRoot.elementFromPoint(x, y)) && deep !== hit; ) hit = deep;
+    return !hit || !layers.some((layer) => within(layer, hit) && !within(layer, el));
+  };
+  // Only points on the screen: one still past its edge can't be tapped. With none there, nothing is known.
+  let looked = false;
+  let reached = false;
+  for (const r of el.getClientRects())
+    for (let y = r.top + 0.5; y < r.bottom && !reached; y++)
+      for (let x = r.left + 0.5; x < r.right && !reached; x++)
+        if (x >= 0 && y >= 0 && x < innerWidth && y < innerHeight) {
+          looked = true;
+          reached = reaches(x, y);
+        }
+  scrolls.forEach(([p, left, top]) => p.scrollTo({ left, top, behavior: 'instant' }));
+  return looked && !reached;
+}`;
+
 // Runs inside the page, so it is text (a function sent in would be instrumented by coverage). The
 // scan is axe-core's whole rule set with `target-size`, as the visual run's axe-check.ts runs it.
-const AXE_RUN = `/* lint-axe */ window.axe.run(document, { elementRef: true, rules: { 'target-size': { enabled: true } } }).then((r) => r.violations.flatMap((v) => v.nodes.map((n) => {
+const AXE_RUN = `/* lint-axe */ window.axe.run(document, { elementRef: true, rules: { 'target-size': { enabled: true } } }).then((r) => r.violations.flatMap((v) => v.nodes.filter((n) => v.id !== 'target-size' || !(${COVERED})(n.element)).map((n) => {
   const b = n.element.getBoundingClientRect();
   return {
     rule: v.id,

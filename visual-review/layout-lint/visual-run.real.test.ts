@@ -1,10 +1,13 @@
 // visual-run.ts's frozen copy in a real browser: a scrolled page and box are restored to their
 // scroll before measuring. Skipped without WebKit (this repo's CI installs it).
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { webkit } from 'playwright';
 import type { Browser } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { FROZEN, RESCROLLED } from './visual-run.ts';
+import { axeViolations } from '../axe/axe-check.ts';
+import { FROZEN, lintVisualState, RESCROLLED } from './visual-run.ts';
 
 const hasBrowser = (() => {
   try {
@@ -54,5 +57,40 @@ describe.skipIf(!hasBrowser)('the frozen copy, in a real browser', () => {
     const { html } = await page.evaluate<{ html: string }>(FROZEN);
     expect(html).not.toContain('data-lint-scroll');
     await page.close();
+  });
+});
+
+/** A card with far more room above its words than below, and a sticky bar over it or under it. */
+const lopsided = (
+  bar: number,
+) => `<!doctype html><html lang="en"><title>t</title><body style="margin:0;font:16px system-ui;background:#fff;color:#000">
+<main style="height:600px;overflow:auto"><h1>Hi</h1><div style="height:380px"></div>
+<div style="margin:0 20px;width:200px;background:#eee;border-radius:8px;padding:30px 12px 2px"><p style="margin:0">Words</p><p style="margin:0">More words</p></div>
+<div style="height:40px"></div><div style="position:sticky;bottom:0;height:${bar}px;background:#ddd">Bar</div></main>`;
+
+describe.skipIf(!hasBrowser)('a screen the axe scan has been over, in a real browser', () => {
+  let browser: Browser;
+  beforeAll(async () => {
+    browser = await webkit.launch();
+  });
+  afterAll(async () => {
+    await browser?.close();
+  });
+  const lint = async (bar: number) => {
+    const page = await browser.newPage({ viewport: { width: 1470, height: 600 } });
+    await page.setContent(lopsided(bar));
+    await axeViolations(page as never);
+    const out = mkdtempSync(path.join(tmpdir(), 'vr-'));
+    const found = await lintVisualState(page as never, 'card', out, async () => undefined);
+    await page.close();
+    return found ?? '';
+  };
+
+  it('is judged as shot: what a sticky bar covers stays covered', async () => {
+    expect(await lint(200)).not.toContain('padded');
+  });
+
+  it('still judges what no bar covers', async () => {
+    expect(await lint(20)).toContain('padded');
   });
 });

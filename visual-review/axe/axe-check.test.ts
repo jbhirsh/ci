@@ -128,15 +128,29 @@ describe.skipIf(!hasBrowser)('axeViolations, in a real browser', () => {
     expect(v?.offenders[0].target).toContain('button');
   });
 
-  it('puts a sticky bar back in its place in the page, so it covers nothing a state scrolled beneath it', async () => {
-    const page = await open(
-      inMain(
-        '<header style="position:sticky;top:0;height:60px;background:#fff">Bar</header><p style="position:relative">Text</p>',
-      ),
+  const sticky = () =>
+    inMain(
+      '<header style="position:sticky;top:0;height:60px;background:#fff">Bar</header><p style="position:relative">Text</p><footer style="position:sticky !important;bottom:0">Foot</footer><style>nav{position:sticky}</style><nav aria-label="n">Tabs</nav>',
     );
+  const positions = `[...document.querySelectorAll('header, p, footer, nav')].map((e) => [getComputedStyle(e).position, e.style.position, e.style.getPropertyPriority('position'), e.hasAttribute('style')])`;
+
+  it('scans with sticky bars in their place in the page, so they cover nothing, then puts them back', async () => {
+    const page = await open(sticky());
+    const before = await page.evaluate(positions);
+    // every position the header takes while the scan runs
+    await page.evaluate(`window.seen = []; new MutationObserver(() => window.seen.push(document.querySelector('header').style.position))
+      .observe(document.querySelector('header'), { attributes: true })`);
     await axeViolations(page);
-    expect(await page.evaluate("getComputedStyle(document.querySelector('header')).position")).toBe('static');
-    expect(await page.evaluate("getComputedStyle(document.querySelector('p')).position")).toBe('relative');
+    expect(await page.evaluate('window.seen')).toEqual(['static', 'sticky']);
+    expect(await page.evaluate(positions)).toEqual(before);
+  });
+
+  it('puts sticky bars back when the scan cannot run', async () => {
+    const page = await open(sticky());
+    const before = await page.evaluate(positions);
+    await page.evaluate(`Object.defineProperty(window, 'axe', { value: {}, writable: false })`);
+    await expect(axeViolations(page)).rejects.toThrow();
+    expect(await page.evaluate(positions)).toEqual(before);
   });
 
   it('scans after a test paused the page clock, and after smooth scrolling and a running animation', async () => {
