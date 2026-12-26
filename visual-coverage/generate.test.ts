@@ -343,7 +343,10 @@ describe('generate, for an app that describes its owner', () => {
     let switched = false;
     const page = {
       addInitScript: async () => undefined,
-      on: (_: string, cb: (r: Response) => void) => void (emit = cb),
+      // The answers' listener alone: the crawl listens for requests on the same page.
+      on: (event: string, cb: (r: never) => void) => {
+        if (event === 'response') emit = cb as (r: Response) => void;
+      },
       url: () => 'http://localhost/',
       goto: async () => {
         // A load after her switch is a visitor's again.
