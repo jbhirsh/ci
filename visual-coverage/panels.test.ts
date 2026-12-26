@@ -54,6 +54,60 @@ describe('panelPass, when recording a screen moves the page', () => {
   });
 });
 
+describe('panelPass, what it records of each screen', () => {
+  /** a button showing a panel, listed twice, with a tab, and a flow button */
+  const run = async () => {
+    let at = { shown: false, tab: false, flowed: false };
+    const found: { open: unknown; steps: Step[] }[] = [];
+    const chain = {
+      locator: () => chain,
+      nth: () => chain,
+      click: async () => void (at = { ...at, tab: true, flowed: true }),
+    };
+    const page = {
+      evaluate: async (expr: string) => {
+        if (expr.includes(".map((el) => el.getAttribute('aria-label')")) return at.shown ? ['Details', 'Details'] : [];
+        if (expr.includes("on: ['aria-selected'")) return [{ name: 'More', on: at.tab }];
+        if (expr.includes('const flow = new RegExp')) return at.flowed ? [] : [{ name: 'Start', nth: 1 }];
+        if (expr.includes('!== window.__shape')) return at.flowed;
+        return undefined;
+      },
+      locator: () => chain,
+    } as unknown as Page;
+    await panelPass(
+      page,
+      {
+        replayTo: async (steps) =>
+          void (at = {
+            shown: steps.some((step) => !step.kind),
+            tab: false,
+            flowed: steps.some((step) => step.kind === 'flow'),
+          }),
+        triggers: async () => [{ name: 'Show', sig: 'b' }],
+        clickTrigger: async () => void (at.shown = true),
+        links: async () => [],
+        add: async ({ open, steps }) => (found.push({ open, steps }), false),
+        skip: () => undefined,
+      },
+      { route: '/', path: '/', base: [], only: new Set([0]) },
+    );
+    return found;
+  };
+
+  it('records a panel once, then its tab and the flow, each with the clicks that reach it', async () => {
+    const show = { scope: 'body', nth: 0, name: 'Show' };
+    const region = { role: 'region', name: 'Details' };
+    expect(await run()).toEqual([
+      { open: [region], steps: [show] },
+      {
+        open: [region, { role: 'tab', name: 'More' }],
+        steps: [show, { scope: 'body', nth: 0, name: 'More', kind: 'tab', panel: 'Details', panelAt: 0 }],
+      },
+      { open: [{ role: 'step', name: 'Start' }], steps: [{ scope: 'body', nth: 1, name: 'Start', kind: 'flow' }] },
+    ]);
+  });
+});
+
 describe('panelPass, a control that fails', () => {
   /** a button opening the panel Details, whose tab More cannot be clicked, and a flow button that cannot */
   const run = async (failure: Error, { at = 'tab', only = [0] } = {}) => {
