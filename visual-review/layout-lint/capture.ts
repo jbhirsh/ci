@@ -470,10 +470,11 @@ export function inkRows(screen: Screen): { x: number; y: number; w: number; h: n
     left = Math.min(left, it.box.x - MARGIN);
     right = Math.max(right, it.box.x + it.box.w + MARGIN);
   }
-  // whole CSS pixels (so whole device pixels), a pixel wider each way, inside the picture
-  const y = Math.max(0, Math.floor(top) - 1);
+  // whole CSS pixels (so whole device pixels), a pixel wider each way. Inside the picture, even when
+  // every item that draws ink is scrolled off it
+  const y = Math.max(0, Math.min(screen.height - 1, Math.floor(top) - 1));
   const end = Math.min(screen.height, Math.ceil(bottom) + 1);
-  const x = Math.max(0, Math.floor(left) - 1);
+  const x = Math.max(0, Math.min(screen.width - 1, Math.floor(left) - 1));
   const xEnd = Math.min(screen.width, Math.ceil(right) + 1);
   return top > bottom ? { x: 0, y: 0, w: 1, h: 1 } : { x, y, w: Math.max(1, xEnd - x), h: Math.max(1, end - y) };
 }
