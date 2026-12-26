@@ -9,7 +9,8 @@ description: >-
   token starts wakes no workflow_run listener (visual review, job reports,
   autofix). The screenshot workflow takes `pr` and `merge_sha` as dispatch
   inputs, and its `run-name` ends ` · PR #<number>` (lib/pr-run.ts). The
-  branch must hold that workflow: an older branch is told to rebase.
+  branch must hold that workflow: an older branch is told to rebase. The PR's older runs are
+  force-cancelled first (../replaced.ts).
 
 inputs:
   token:
@@ -62,6 +63,8 @@ runs:
           exit 0
         fi
         status pending "Taking the screenshots"
+        REPO="$REPO" WORKFLOW="$WORKFLOW" BRANCH="$BRANCH" PR="$PR" GH_TOKEN="$DISPATCH_TOKEN" \
+          node "$GITHUB_ACTION_PATH/../replaced.ts"
         if ! GH_TOKEN="$DISPATCH_TOKEN" gh api -X POST "repos/$REPO/actions/workflows/$WORKFLOW/dispatches" \
           -f ref="$BRANCH" -f "inputs[pr]=$PR" -f "inputs[merge_sha]=$MERGE"; then
           status failure "The screenshot run didn't start: rebase on the default branch"
