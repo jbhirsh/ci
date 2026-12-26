@@ -125,6 +125,7 @@ export function planFor({
     (source) => readFileSync(path.join(ciRoot, source)),
     readApp,
     settingsOf(settingsText),
+    (loadManifest(ciRoot).retired ?? []).filter((entry) => entry.apps.includes(app)),
   );
   return { changes, settingsText };
 }
@@ -346,21 +347,20 @@ function compare(api: Api, repo: string, base: string, head: string): Comparison
   return api('GET', `repos/${repo}/compare/${base}...${head}`) as Comparison;
 }
 
+/** What the branch must leave at each path it changes: these bytes, or nothing (`null`). */
+export type Expected = Map<string, Buffer | null>;
+
 /**
  * Whether a branch changes exactly these files, to exactly these bytes.
  */
-function holdsExactly(
-  files: { filename: string; status: string; sha: string | null }[],
-  expected: Map<string, Buffer>,
-) {
+function holdsExactly(files: { filename: string; status: string; sha: string | null }[], expected: Expected) {
   return (
     files.length === expected.size &&
-    files.every(
-      (file) =>
-        ['added', 'modified'].includes(file.status) &&
-        expected.has(file.filename) &&
-        file.sha === blobSha(expected.get(file.filename) as Buffer),
-    )
+    files.every((file) => {
+      const want = expected.get(file.filename);
+      if (want === null) return file.status === 'removed';
+      return want !== undefined && ['added', 'modified'].includes(file.status) && file.sha === blobSha(want);
+    })
   );
 }
 
@@ -402,7 +402,7 @@ export function guard({
   base: string;
   head: string;
   commits: number;
-  expected: Map<string, Buffer>;
+  expected: Expected;
   settingsBefore: string;
   companions: Companion[];
 }): string[] {
@@ -414,8 +414,12 @@ export function guard({
   const seen = new Set(files.map((file) => file.filename));
   for (const file of files) {
     const want = expected.get(file.filename);
-    if (!want) {
+    if (want === undefined) {
       problems.push(`${file.filename} is not a file the sync writes`);
+      continue;
+    }
+    if (want === null) {
+      if (file.status !== 'removed') problems.push(`${file.filename} is ${file.status}, not removed`);
       continue;
     }
     if (!['added', 'modified'].includes(file.status) || file.previous_filename) {
@@ -687,7 +691,8 @@ function build({
   git(['read-tree', base]);
   let parent = base;
   for (const change of changes) {
-    const files: [string, Buffer][] = [[change.path, change.bytes]];
+    if (change.status === 'removed') git(['update-index', '--force-remove', change.path]);
+    const files: [string, Buffer][] = change.status === 'removed' ? [] : [[change.path, change.bytes]];
     if (settings[change.path] !== undefined) {
       files.push([SETTINGS_FILE, Buffer.from(settings[change.path])]);
     }
@@ -807,7 +812,9 @@ export function publish(
   const { changes, settingsText } = planFor({ app, ciRoot, readApp });
 
   // What the branch must change, and to what.
-  const expected: Map<string, Buffer> = new Map(changes.map((change) => [change.path, change.bytes]));
+  const expected: Expected = new Map(
+    changes.map((change) => [change.path, change.status === 'removed' ? null : change.bytes]),
+  );
   const companions = changes.flatMap((change) => change.companions);
   const withSettings = changes.filter((change) => change.companions.length > 0);
   if (withSettings.length > 0 && prepared.appSha !== base) {

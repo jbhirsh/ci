@@ -467,6 +467,29 @@ describe('publish', () => {
     expect(github.pulls.get(1)?.body).toContain('`.github/ci.json` gains `autofix.exempt.Hello`');
   });
 
+  it('deletes a retired file in a commit of its own', async () => {
+    const ci = ciRoot();
+    const manifest = path.join(ci, 'sync/manifest.json');
+    const held = JSON.parse(readFileSync(manifest, 'utf8'));
+    held.retired = [{ path: '.github/workflows/old.yml', apps: ['BoardGames'], why: 'merged into another' }];
+    writeFileSync(manifest, JSON.stringify(held));
+    const remote = appRemote({
+      '.github/pull_request_template.md': TEMPLATE,
+      '.github/workflows/hello.yml': HELLO,
+      '.github/workflows/old.yml': 'name: Old\n',
+    });
+    const base = git(remote.bare)(['rev-parse', 'main']).trim();
+    const github = fakeGitHub('jbhirsh/BoardGames', remote.bare);
+    await run({ app: 'BoardGames', ci, remote, github });
+    expect(branchCommits(remote.bare, base)).toHaveLength(1);
+    expect(git(remote.bare)(['diff', '--name-status', base, `refs/heads/${BRANCH}`]).trim()).toBe(
+      'D\t.github/workflows/old.yml',
+    );
+    // The same head again: the branch holds exactly what it should.
+    const { lines } = await run({ app: 'BoardGames', ci, remote, github });
+    expect(lines).toEqual(['BoardGames: #1 already holds these files; left as it is.']);
+  });
+
   it('refuses a template of the wrong shape before anything is pushed', async () => {
     const ci = ciRoot({ '.github/pull_request_template.md': '## Goal\n' });
     const remote = appRemote({});

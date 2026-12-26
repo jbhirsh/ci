@@ -280,3 +280,48 @@ describe('blockers', () => {
     ).toEqual([]);
   });
 });
+
+describe('a retired file', () => {
+  const retired = [{ path: '.github/workflows/old.yml', why: 'merged into another' }];
+  const changesIn = (held: string | null) =>
+    changesFor(
+      [],
+      () => Buffer.from(''),
+      () => (held === null ? null : Buffer.from(held)),
+      {},
+      retired,
+    );
+
+  it('is deleted from an app that holds it, and only from one', () => {
+    expect(changesIn(null)).toEqual([]);
+    const [change] = changesIn('a\nb\n');
+    expect(change).toMatchObject({ path: retired[0].path, status: 'removed', companions: [] });
+    expect(change.stat.added).toBe(0);
+    expect(commitMessage(change, SHA).body).toContain('so this deletes it');
+    const body = prBody({ ciSha: SHA, changes: [change] });
+    expect(body).toContain('- `.github/workflows/old.yml` is deleted: merged into another');
+    expect(body).not.toContain('variant');
+  });
+});
+
+describe('a renamed workflow', () => {
+  const file = {
+    path: 'w.yml',
+    source: 's.yml',
+    why: undefined,
+    companions: [{ key: ['autofix', 'exempt', 'New'], value: 'why' }],
+  };
+  const companions = (held: string, source: string) =>
+    changesFor(
+      [file],
+      () => Buffer.from(source),
+      () => Buffer.from(held),
+      {},
+    )[0].companions;
+
+  it('brings its companions, and another update none', () => {
+    expect(companions('name: Old\n', 'name: New\n')).toEqual(file.companions);
+    expect(companions('name: New\n# old\n', 'name: New\n')).toEqual([]);
+    expect(companions('old\n', 'name: New\n')).toEqual([]);
+  });
+});

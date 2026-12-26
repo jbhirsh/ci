@@ -11,7 +11,7 @@ export type Companion = { key: string[]; value: string };
 export type Variant = { source: string; why: string };
 export type Entry = {
   // Byte-equal to `source`. Variants are whole files here (`why` printed), never app-declared.
-  // Companions: needed ci.json keys, set only on add. Removing entries never deletes app files.
+  // Companions: needed ci.json keys, set on add or on a rename of the workflow. Removing entries never deletes app files.
   /** where the app holds it */
   path: string;
   /** where this repo holds it */
@@ -22,9 +22,11 @@ export type Entry = {
   companions: Companion[];
 };
 export type Unsynced = { source: string; why: string };
+/** A file the sync once held and now deletes from its apps. */
+export type Retired = { path: string; apps: string[]; why: string };
 // `unsynced` lists each caller and reusable workflow no file carries, with why. The coverage test
 // fails one neither synced nor listed, so a new tool needs its caller plus one line.
-export type Manifest = { files: Entry[]; unsynced: Unsynced[] };
+export type Manifest = { files: Entry[]; unsynced: Unsynced[]; retired?: Retired[] };
 export type Resolved = {
   path: string;
   source: string;
@@ -157,13 +159,38 @@ function checkEntry(entry: unknown, at: string, problems: string[]) {
 }
 
 /**
+ * @param value the `retired` list
+ * @param synced the lower-cased paths `files` holds, which none may be
+ */
+function checkRetired(value: unknown, synced: Map<string, string>, problems: string[]) {
+  if (!Array.isArray(value)) return void problems.push('retired must be an array');
+  const seen = new Set();
+  value.forEach((entry, i) => {
+    const at = `retired[${i}]`;
+    if (!isObject(entry)) return void problems.push(`${at} must be an object`);
+    unknownKeys(entry, ['path', 'apps', 'why'], at, problems);
+    if (checkPath(entry.path, `${at}.path`, problems)) {
+      const key = String(entry.path).toLowerCase();
+      if (entry.path === SETTINGS_FILE) problems.push(`${at}.path is ${SETTINGS_FILE}: it is never deleted`);
+      if (synced.has(key)) problems.push(`${at}.path is still synced by a file above`);
+      if (seen.has(key)) problems.push(`${at}.path is listed twice`);
+      seen.add(key);
+    }
+    if (!Array.isArray(entry.apps) || entry.apps.length === 0 || !entry.apps.every((app) => APPS.includes(app))) {
+      problems.push(`${at}.apps must list apps`);
+    }
+    if (!isText(entry.why)) problems.push(`${at}.why must say why it is deleted`);
+  });
+}
+
+/**
  * Everything wrong with a parsed manifest, for any value at all: an empty
  * list means it is one. Never throws.
  */
 export function manifestProblems(value: unknown): string[] {
   if (!isObject(value)) return ['the manifest must be an object'];
   const problems: string[] = [];
-  unknownKeys(value, ['files', 'unsynced'], 'manifest', problems);
+  unknownKeys(value, ['files', 'unsynced', 'retired'], 'manifest', problems);
   const { files, unsynced } = value;
   if (!Array.isArray(files)) problems.push('files must be an array');
   if (!Array.isArray(unsynced)) problems.push('unsynced must be an array');
@@ -209,6 +236,7 @@ export function manifestProblems(value: unknown): string[] {
       if (!isText(entry.why)) problems.push(`${at}.why must say why no app holds a copy`);
     });
   }
+  if ('retired' in value) checkRetired(value.retired, paths, problems);
   return problems;
 }
 
@@ -227,13 +255,15 @@ export function parseManifest(text: string): Manifest {
   }
   const problems = manifestProblems(value);
   if (problems.length > 0) throw manifestError(problems);
-  const { files, unsynced } = value as {
+  const { files, unsynced, retired } = value as {
     files: (Omit<Entry, 'variants' | 'companions'> & Partial<Entry>)[];
     unsynced: Unsynced[];
+    retired?: Retired[];
   };
   return {
     files: files.map((entry) => ({ variants: {}, companions: [], ...entry })),
     unsynced,
+    ...(retired && { retired }),
   };
 }
 

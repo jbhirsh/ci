@@ -53,6 +53,7 @@ function script({ remote, local, url, seed }: World): string[] {
   say(local, ['update-index', '--add', '--cacheinfo', `100755,${blob},w/a.yml`]);
   say(local, ['update-index', '--add', '--cacheinfo', `100644,${blob},w.yml`]);
   say(local, ['update-index', '--add', '--cacheinfo', `100644,${blob},link`]);
+  say(local, ['update-index', '--force-remove', 'w-b']);
   const tree = say(local, ['write-tree', '--missing-ok']);
   const head = say(local, ['commit-tree', tree, '-p', base, '-m', 'subject', '-m', 'body']);
   say(local, ['push', '--atomic', '--force-with-lease=refs/heads/side:', url, `${head}:refs/heads/side`]);
@@ -66,6 +67,7 @@ function script({ remote, local, url, seed }: World): string[] {
   say(remote, ['rev-list', '--count', `${head}..${base}`]);
   say(remote, ['diff', '--raw', '--no-renames', '--abbrev=40', base, head]);
   say(remote, ['diff', '--raw', '--no-renames', '--abbrev=40', head, base]);
+  say(remote, ['diff', '--name-status', base, head]);
   say(remote, ['ls-tree', tree]);
   say(remote, ['ls-tree', base]);
   say(remote, ['show', `${head}:w/a.yml`]);
@@ -133,7 +135,7 @@ describe('the fake git', () => {
       'push refused: non-fast-forward',
       'rev-parse refused',
     ]);
-    expect(real).toHaveLength(40);
+    expect(real).toHaveLength(42);
   });
 
   it('refuses a command it has no answer for', () => {

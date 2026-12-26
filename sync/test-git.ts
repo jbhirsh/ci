@@ -233,6 +233,10 @@ export function fakeGitWorld() {
         case 'hash-object':
           return `${here.put('blob', Buffer.from(input ?? ''))}\n`;
         case 'update-index': {
+          if (flags.includes('--force-remove')) {
+            here.index.delete(words[0]);
+            return '';
+          }
           const [mode, sha, path] = words[0].split(',');
           if (!/^[0-9a-f]{40}$/.test(sha)) throw fail(`error: option 'cacheinfo' expects <mode>,<sha1>,<path>\n`);
           here.index.set(path, { mode, sha });
@@ -277,6 +281,7 @@ export function fakeGitWorld() {
             here.changes(from, to).map(([path, a, b]) => {
               const linked = (file?: File) => file?.mode === '120000';
               const letter = !a ? 'A' : !b ? 'D' : linked(a) !== linked(b) ? 'T' : 'M';
+              if (flags.includes('--name-status')) return `${letter}\t${path}`;
               return `:${a?.mode ?? '000000'} ${b?.mode ?? '000000'} ${a?.sha ?? NONE} ${b?.sha ?? NONE} ${letter}\t${path}`;
             }),
           );
