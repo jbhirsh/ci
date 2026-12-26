@@ -345,7 +345,8 @@ export function companionProblem(settings: Record<string, unknown>, key: string[
   let at: unknown = settings;
   for (const [i, segment] of key.slice(0, -1).entries()) {
     if (!isObject(at) || !Object.hasOwn(at, segment)) return null;
-    at = at[segment];
+    // Own entries only, so no key reaches a prototype.
+    at = new Map(Object.entries(at)).get(segment);
     if (!isObject(at)) {
       return `${SETTINGS_FILE}: "${key.slice(0, i + 1).join('.')}" is not an object, so "${key.join('.')}" can't be set`;
     }
