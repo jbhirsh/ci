@@ -2,7 +2,8 @@ import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { gh, rerun, RERUNS, UNSTARTED, type Call } from './rerun.ts';
+import { gh, rerun, RERUNS, sweep, UNSTARTED, WATCHED, type Call } from './rerun.ts';
+import { parse } from 'yaml';
 
 const ENV = {
   GITHUB_REPOSITORY: 'o/r',
@@ -90,6 +91,140 @@ describe('rerun', () => {
   });
 });
 
+describe('sweep', () => {
+  const SWEEP = { ...ENV, GITHUB_WORKFLOW_REF: 'o/r/.github/workflows/rerun-unstarted.yml@refs/heads/main' };
+  const SINCE = '2026-12-26T12:00:00Z';
+  const NOW = Date.parse('2026-12-26T12:30:00Z');
+  const finished = (id: number, more: object = {}) => ({
+    id,
+    run_attempt: 1,
+    workflow_id: 5,
+    head_branch: 'main',
+    event: 'push',
+    updated_at: SINCE,
+    repo: 'o/r',
+    ...more,
+  });
+
+  function world({
+    since = SINCE,
+    cancelled = [] as object[],
+    failure = [] as object[],
+    broken = 0,
+    error = 'gone',
+  } = {}) {
+    const inner = fake({ jobs: [lost], notes: { 1: NEVER } });
+    const reads: string[] = [];
+    const call: Call = (args, token) => {
+      const path = args.find((a) => a.startsWith('repos/')) ?? '';
+      reads.push(path);
+      if (path.includes('/rerun-unstarted.yml/')) return `${since}\n`;
+      if (path.endsWith('/actions/workflows?per_page=100'))
+        return [
+          { id: 5, name: 'E2E' },
+          { id: 6, name: 'Preview deploy' },
+        ]
+          .map((w) => JSON.stringify(w))
+          .join('\n');
+      const status = /actions\/runs\?status=(\w+)/.exec(path)?.[1];
+      if (status) return (status === 'cancelled' ? cancelled : failure).map((r) => JSON.stringify(r)).join('\n');
+      if (broken && path.includes(`/runs/${broken}/jobs`)) throw new Error(error);
+      return inner.call(args, token);
+    };
+    const rerunIds = () => inner.posts.map((p) => Number(p.path.split('/')[5]));
+    return { call, reads, rerunIds };
+  }
+
+  it('also runs again what failed or was cancelled since the last finished follow-up', () => {
+    const { call, rerunIds, reads } = world({
+      cancelled: [finished(20)],
+      failure: [finished(21, { head_branch: null })],
+    });
+    expect(sweep(SWEEP, call, NOW)).toHaveLength(3);
+    expect(rerunIds()).toEqual([7, 20, 21]);
+    expect(reads).toContain('repos/o/r/actions/workflows/rerun-unstarted.yml/runs?status=success&per_page=1');
+    expect(reads).toContain('repos/o/r/actions/runs?status=cancelled&per_page=100');
+    for (const branch of ['main', ''])
+      expect(reads).toContain(`repos/o/r/actions/workflows/5/runs?branch=${branch}&event=push&per_page=20`);
+  });
+
+  it.each([
+    ['finished before it', { updated_at: '2026-12-26T11:59:59Z' }],
+    ["is a fork's", { repo: 'someone/r' }],
+    ['has had its re-runs', { run_attempt: RERUNS + 1 }],
+    ["isn't a watched workflow's", { workflow_id: 6 }],
+    ['started this one', { id: 7 }],
+  ])('leaves a run that %s', (_, more) => {
+    const { call, rerunIds } = world({ cancelled: [finished(20, more)] });
+    sweep(SWEEP, call, NOW);
+    expect(rerunIds()).toEqual([7]);
+  });
+
+  it.each([
+    ['no follow-up has finished yet', SWEEP, ''],
+    ['Actions names no workflow', ENV, SINCE],
+  ])('looks at its own run alone when %s', (_, env, since) => {
+    const { call, rerunIds, reads } = world({ since, cancelled: [finished(20)] });
+    expect(sweep(env, call, NOW)).toHaveLength(1);
+    expect(rerunIds()).toEqual([7]);
+    expect(reads.filter((read) => read.includes('actions/runs?status='))).toEqual([]);
+  });
+
+  it('goes on past a run it cannot read, then fails so the next one looks again', () => {
+    const { call, rerunIds } = world({ cancelled: [finished(20), finished(21)], broken: 20 });
+    expect(() => sweep(SWEEP, call, NOW)).toThrow('run 20: gone');
+    expect(rerunIds()).toEqual([7, 21]);
+  });
+});
+
+describe('sweep, when it cannot go on', () => {
+  const NOW = Date.parse('2026-12-26T12:30:00Z');
+  const env = { ...ENV, GITHUB_WORKFLOW_REF: 'o/r/.github/workflows/rerun-unstarted.yml@refs/heads/main' };
+  const finished = (id: number, updated_at: string) =>
+    JSON.stringify({ id, run_attempt: 1, workflow_id: 5, head_branch: 'main', event: 'push', updated_at, repo: 'o/r' });
+
+  function world(failWith: string, updated = '2026-12-26T12:00:00Z') {
+    const inner = fake({ jobs: [lost], notes: { 1: NEVER } });
+    const posted: string[] = [];
+    const call: Call = (args, token) => {
+      const path = args.find((a) => a.startsWith('repos/')) ?? '';
+      if (path.includes('/rerun-unstarted.yml/')) return '2026-12-01T00:00:00Z\n';
+      if (path.endsWith('/actions/workflows?per_page=100')) return JSON.stringify({ id: 5, name: 'CI' });
+      if (path.includes('?status=cancelled')) return [finished(20, updated), finished(21, updated)].join('\n');
+      if (path.includes('?status=failure')) return '';
+      if (args.includes('POST')) {
+        posted.push(path);
+        if (path.includes('/runs/20/')) throw new Error(failWith);
+      }
+      return inner.call(args, token);
+    };
+    return { call, posted };
+  }
+
+  it('looks no further back than the limit', () => {
+    const { call, posted } = world('gone', '2026-12-26T10:29:59Z');
+    expect(sweep(env, call, NOW)).toHaveLength(1);
+    expect(posted).toHaveLength(1);
+  });
+
+  it('looks as far back as the limit', () => {
+    const { call, posted } = world('gone', '2026-12-26T10:30:00Z');
+    expect(() => sweep(env, call, NOW)).toThrow('run 20: gone');
+    expect(posted).toHaveLength(3);
+  });
+
+  it('takes a run another follow-up started as done', () => {
+    const { call } = world('This workflow is already running (HTTP 403)');
+    expect(sweep(env, call, NOW)).toContain('Run 20 is already running again.');
+  });
+
+  it('stops at the rate limit', () => {
+    const { call, posted } = world('API rate limit exceeded');
+    expect(() => sweep(env, call, NOW)).toThrow('run 20: API rate limit exceeded');
+    expect(posted).toHaveLength(2);
+  });
+});
+
 describe('gh', () => {
   it('runs as the job, or with the token it is given and the rest of the environment', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'rerun-'));
@@ -109,9 +244,17 @@ describe('gh', () => {
 });
 
 describe('the workflow', () => {
+  it('waits for the workflows the script looks at again', () => {
+    const yml = readFileSync(new URL('../.github/workflows/rerun-unstarted.yml', import.meta.url), 'utf8');
+    expect((parse(yml) as { on: { workflow_run: { workflows: string[] } } }).on.workflow_run.workflows).toEqual(
+      WATCHED,
+    );
+  });
+
   it('runs for attempts it may run again that failed or were cancelled', () => {
     const yml = readFileSync(new URL('../.github/workflows/rerun-unstarted.yml', import.meta.url), 'utf8');
     expect(yml).toContain(`github.event.workflow_run.run_attempt <= ${String(RERUNS)}`);
     expect(yml).toContain('contains(fromJSON(\'["failure", "cancelled"]\'), github.event.workflow_run.conclusion)');
+    expect(yml).toContain('group: rerun-unstarted\n      cancel-in-progress: false');
   });
 });

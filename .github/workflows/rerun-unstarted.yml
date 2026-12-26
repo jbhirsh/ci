@@ -38,6 +38,11 @@ jobs:
       github.event.workflow_run.run_attempt <= 3 &&
       contains(fromJSON('["failure", "cancelled"]'), github.event.workflow_run.conclusion) &&
       github.event.workflow_run.head_repository.full_name == github.repository
+    # One runs and one waits: a later one replaces the one waiting, and looks at its run too
+    # (rerun.ts). This saves runners.
+    concurrency:
+      group: rerun-unstarted
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

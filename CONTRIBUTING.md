@@ -685,8 +685,10 @@ workflow's header says how it works and what it trusts.
 
 GitHub sometimes finds no runner for a job (macOS capacity, mostly) and cancels it before it
 starts. That holds a merge though nothing failed. Each app's synced `rerun-unstarted.yml` waits
-for its workflows to finish and runs such jobs again, up to three times.
-`rerun-unstarted/rerun.ts` says when, and when not. It needs the CI app (PR changes, above)
+for its workflows to finish and runs such jobs again, up to three times. One follow-up waits at a
+time, and it covers the ones GitHub dropped. `rerun-unstarted/rerun.ts` says when, and when not.
+
+It needs the CI app (PR changes, above)
 with **Actions read and write**. The app asks for the re-run, so the workflows that wait on the
 run see it finish.
 

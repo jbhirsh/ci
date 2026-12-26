@@ -3,6 +3,7 @@ description: >-
   Runs a finished run's jobs again, up to three times, when GitHub never
   started them (it
   found no runner and cancelled them): rerun-unstarted/rerun.ts says when.
+  It also looks at runs that ended since the last one finished.
   For the app's synced rerun-unstarted.yml, on `workflow_run`.
 inputs:
   token:
