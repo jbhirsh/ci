@@ -26,9 +26,9 @@ adapter.test(
   `generated shots of everything the app offers${part}`,
   { annotation: { type: 'generated' } },
   async ({ page, baseURL }, info) => {
-    // A limit only ending a hang. A large app's crawl and shots take 17 to 25 CI minutes, checks about 8. It fits
-    // in BoardGames' 45-minute job.
-    adapter.test.setTimeout(40 * 60_000);
+    // A limit only ending a hang. A large app's crawl, shots and checks take about 40 CI minutes with
+    // the layout lint. It fits in BoardGames' 60-minute job.
+    adapter.test.setTimeout(55 * 60_000);
     const { broken } = await generate(
       page,
       new URL(baseURL ?? 'http://localhost').origin,
