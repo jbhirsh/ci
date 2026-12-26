@@ -416,7 +416,11 @@ app does.
   - drops its `pull_request` trigger, and takes `pr` and `merge_sha` as dispatch inputs;
   - checks out `merge_sha`;
   - ends its `run-name` with ` · PR #<number>` (`lib/pr-run.ts`);
-  - passes `pr` to `ui-scope`, `visual-coverage` and `visual-shots`.
+  - passes `pr` to `ui-scope`, `visual-coverage` and `visual-shots`;
+  - may take a `ui` dispatch input, and then skips `ui-scope` when it's set.
+
+  The starting job can ask `ui-scope` for `screens` and pass it to `visual-shots/start`. That saves
+  the run asking the same question again.
 
   Dependabot's runs read Dependabot secrets, so the private key goes there too. Name no job of
   the screenshot workflow after the status. Let its autofix stub's `if:` also take a

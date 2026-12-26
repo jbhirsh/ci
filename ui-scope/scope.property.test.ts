@@ -30,7 +30,7 @@ describe('touchesUi, for any paths', () => {
   it('leaves the screens alone only for every path of a list that does', () => {
     fc.assert(
       fc.property(fc.array(path, { minLength: 1 }), (files) => {
-        expect(touchesUi(files)).toBe(!files.every(leavesScreens));
+        expect(touchesUi(files)).toBe(!files.every((f) => leavesScreens(f)));
       }),
     );
   });

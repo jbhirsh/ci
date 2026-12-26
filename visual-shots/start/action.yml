@@ -24,6 +24,13 @@ inputs:
   context:
     description: The status's name, the required check's.
     required: true
+  screens:
+    description: >-
+      ui-scope's `screens` output, "true" or "false", when the job already asked. It is passed to the
+      run as its `ui` input, so the run doesn't ask again. A branch whose workflow has no `ui` input
+      is started without it, and asks for itself. The run starts either way, so visual review hears
+      of it.
+    default: ""
 
 runs:
   using: composite
@@ -38,6 +45,7 @@ runs:
       env:
         STATUS_TOKEN: ${{ github.token }}
         DISPATCH_TOKEN: ${{ inputs.token }}
+        SCREENS: ${{ inputs.screens }}
         WORKFLOW: ${{ inputs.workflow }}
         CONTEXT: ${{ inputs.context }}
         REPO: ${{ github.repository }}
@@ -65,8 +73,12 @@ runs:
         status pending "Taking the screenshots"
         REPO="$REPO" WORKFLOW="$WORKFLOW" BRANCH="$BRANCH" PR="$PR" GH_TOKEN="$DISPATCH_TOKEN" \
           node "$GITHUB_ACTION_PATH/../replaced.ts"
-        if ! GH_TOKEN="$DISPATCH_TOKEN" gh api -X POST "repos/$REPO/actions/workflows/$WORKFLOW/dispatches" \
-          -f ref="$BRANCH" -f "inputs[pr]=$PR" -f "inputs[merge_sha]=$MERGE"; then
+        dispatch() {
+          GH_TOKEN="$DISPATCH_TOKEN" gh api -X POST "repos/$REPO/actions/workflows/$WORKFLOW/dispatches" \
+            -f ref="$BRANCH" -f "inputs[pr]=$PR" -f "inputs[merge_sha]=$MERGE" "$@"
+        }
+        # GitHub refuses an input the branch's workflow doesn't declare, so then start without it.
+        if ! { [ -n "$SCREENS" ] && dispatch -f "inputs[ui]=$SCREENS"; } && ! dispatch; then
           status failure "The screenshot run didn't start: rebase on the default branch"
           echo "::error::The screenshot run didn't start. A branch older than this workflow needs a rebase."
           exit 1

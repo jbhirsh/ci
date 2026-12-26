@@ -1,6 +1,7 @@
 // Reuses a finished run's screenshots on a push to main whose screens can't differ. It takes the
 // merged PR's run of the same git tree. Else it takes main's previous tip, if nothing screen-building
-// or under scripts/ changed. It writes them as tests would (output `reused`), or else tests run.
+// or under scripts/ changed (ui-scope). It writes them as tests would (output `reused`), or else
+// tests run.
 //
 // A PR's shots are trusted as main's run of the merged code would be.
 //
@@ -77,7 +78,8 @@ export function reuse(env: Record<string, string | undefined>, deps: Deps, root:
       return null;
     }
     // An app's browser tests may import from scripts/, and no PR run vouches here.
-    if (touchesUi(changed) || changed.some((file) => file.startsWith('scripts/'))) return null;
+    const shot = { workflow: `.github/workflows/${s.workflow}`, shots: true };
+    if (touchesUi(changed, shot) || changed.some((file) => file.startsWith('scripts/'))) return null;
     for (const run of passed(`head_sha=${before}&event=push`)) {
       if (from(run, (m) => m.sha === before)) return `run ${run.id}: this push changes no screen`;
     }
