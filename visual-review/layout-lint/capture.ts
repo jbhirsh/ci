@@ -497,14 +497,39 @@ async function inkInRows(screen: Screen, png: Buffer, at: { x: number; y: number
   };
 }
 
+// kept between captures: a thread takes about 100 ms to start and load
+const inkWorkers: Worker[] = [];
+
+/** A new ink thread, which leaves the idle ones if it ever exits. */
+function startInkWorker(): Worker {
+  const w = new Worker(new URL('./ink-worker.ts', import.meta.url));
+  w.on('exit', () => {
+    const idle = inkWorkers.indexOf(w);
+    if (idle >= 0) inkWorkers.splice(idle, 1);
+  });
+  return w;
+}
+
 /** `withInk` on a thread of its own: the same function, so the same answer, off the main thread. */
 function inkOnWorker(screen: Screen, png: Buffer): Promise<Screen> {
   return new Promise((resolve, reject) => {
-    const w = new Worker(new URL('./ink-worker.ts', import.meta.url), {
-      workerData: { screen, png: new Uint8Array(png) },
-    });
-    w.once('message', resolve);
-    w.once('error', reject);
+    const w = inkWorkers.pop() ?? startInkWorker();
+    const read = (inked: Screen) => {
+      w.off('error', failed);
+      // idle, it must not keep the process alive
+      w.unref();
+      inkWorkers.push(w);
+      resolve(inked);
+    };
+    // a thread that threw is gone: it is not kept
+    const failed = (error: Error) => {
+      w.off('message', read);
+      reject(error);
+    };
+    w.ref();
+    w.once('message', read);
+    w.once('error', failed);
+    w.postMessage({ screen, png: new Uint8Array(png) });
   });
 }
 
