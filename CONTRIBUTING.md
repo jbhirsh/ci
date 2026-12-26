@@ -186,18 +186,20 @@ An app's settings are in
 ci#100). It shows the line counts as small coloured pictures. You write only why, in bullets
 under its empty pair: there is no heading per change.
 
-Each app holds this repo's own `.github/workflows/pr-changes.yml`, which the sync keeps in step
-(The sync, below).
+It is the `Revision Check` job of `.github/workflows/pr-description.yml`. Each app holds that
+file, which the sync keeps in step (The sync, below).
 
 - **Until the sync from #109 brings an app the new template**, its PRs keep a `### N.` heading
   above each pair. The tool writes the title under it, so each change shows twice for a while
   (intended). A link to an old change-heading anchor has no target in a description written the
   new way.
-- **Names.** Its workflow is named `PR` and its job `Revision Check`, so a PR's checks list
-  reads `PR / Revision Check`. Others share the workflow name: `PR / Description Check`,
-  `PR / Screens Check` and `PR / Record and Attach GIFs` (the GIF recording).
-- **Several workflows named `PR`** means a `workflow_run` listener for `PR` filters on
-  `github.event.workflow_run.path`. The callers of pr-gif-attach.yml and visual-review.yml do.
+- **Names.** The workflow is named `PR description`. Its jobs are `Revision Check` and
+  `Description Check`.
+- **One row on the Checks tab.** GitHub lists every run. So each run deletes the finished runs
+  before it for the same commit (`pr-template/older-runs.ts`). Its own edit of the description
+  starts a second run, which removes the first one's row.
+- **Visual review.** The finished run starts it, so the workflow also runs on auto-merge toggles.
+  Its `workflow_run` listeners name `PR description`.
 
 - **It runs on `pull_request`**, not `pull_request_target`, which GitHub blocks in public
   repositories by default (ci#230). So a same-repo PR runs its own copy of the workflow with
@@ -211,8 +213,8 @@ Each app holds this repo's own `.github/workflows/pr-changes.yml`, which the syn
   - A Dependabot run is skipped: its token is read-only and has no secret.
   - A PR with a merge conflict starts no `pull_request` run. So it gets no revision check until
     the conflict is fixed.
-- **Its own concurrency group**, not PR GIFs' attach group, which the old reusable visual review shares. The attach group has no `queue: max`, so GitHub keeps one pending run in it. Sharing it
-  could cancel a waiting attach.
+- **Runs take turns** in one concurrency group per PR, with `queue: max`. None is canceled, and
+  an older run is finished when a newer one deletes it.
 - **`autofix.exempt`:** the app's `.github/ci.json` needs its entry. Without one,
   `autofix/check-triggers.ts` fails the app's CI for a `pull_request` or `pull_request_target`
   workflow it doesn't list. The sync adds it with the file (a companion in
@@ -266,7 +268,7 @@ Each app holds this repo's own `.github/workflows/pr-changes.yml`, which the syn
   - **The token:** it needs the person's token, as an edit by the Actions token starts no
     workflow. The person's edit makes the description check run again on a description whose
     current revision names the new head.
-    - A same-repo PR that needs a row and has no token fails the `PR changes` job (never a
+    - A same-repo PR that needs a row and has no token fails the `Revision Check` job (never a
       required check).
     - A fork's PR only gets a notice, and the check stays red until its author adds the row by
       hand.
@@ -293,7 +295,7 @@ Each app holds this repo's own `.github/workflows/pr-changes.yml`, which the syn
   needs. The app is a GitHub App on the owner's account, installed on each repository, with
   Pull requests and Issues write.
   - It needs the `CI_APP_CLIENT_ID` variable (or the older `CI_APP_ID` secret) and the
-    `CI_APP_PRIVATE_KEY` secret. `.github/workflows/pr-changes.yml` mints its installation
+    `CI_APP_PRIVATE_KEY` secret. `.github/workflows/pr-description.yml` mints its installation
     token with `actions/create-github-app-token` and passes it as `write-token`.
   - An edit by an app starts the workflows an edit by the Actions token doesn't, as the
     person's does. But it spends none of the person's 5,000 calls an hour. Every run in every
@@ -423,8 +425,8 @@ Two synced callers start it:
 - `sync/callers/visual-review.yml` runs when its screenshot workflow, the GIF bot or the
   description tool finishes. The last follows a description edit, a push or an auto-merge change.
   It shows no row on a PR, only the `PR / Visual changes` status.
-- `sync/callers/pr-screens.yml` is retired (ci#465). fog-and-frontier keeps its own copy until
-  its visual-review.yml listens for the description tool.
+- `sync/callers/pr-screens.yml` is fog-and-frontier's alone, until its visual-review.yml listens
+  for the description tool. The sync deletes it from the other apps (ci#465).
 
 `visual-review.yml` (synced to BoardGames and sift) and fog-and-frontier's `pr-screens.yml` run
 one action, `visual-review/all`, in one job. It finds the reviews the event calls for,
@@ -476,7 +478,7 @@ app does.
 - **No comment** (ci#144): its attach job uploads a result's pictures in one edit, with
   `BOT_PR_TOKEN`. The edit is of the PR's description, or a mockup issue's. The job then writes
   the table with the Actions token. `visual-review/attach.ts`'s header says in what order. That
-  one edit runs `PR changes` and `PR description` once; visual review skips it.
+  one edit runs `PR description` once; visual review skips it.
 - **`BOT_PR_TOKEN`** needs, on each app:
   - Pull requests write, for a PR's description;
   - Issues write, for a mockup issue's;

@@ -86,7 +86,8 @@ export function triggerProblems(workflows: Workflow[], exempt: Record<string, st
     if (!names.has(name)) problems.push(`${STUB} lists "${name}", which no workflow is named`);
   }
   for (const name of Object.keys(exempt)) {
-    if (!names.has(name)) problems.push(`autofix.exempt names "${name}", which no workflow is named`);
+    // "PR" was the name several synced workflows shared. An app keeps its entry after the last goes.
+    if (!names.has(name) && name !== 'PR') problems.push(`autofix.exempt names "${name}", which no workflow is named`);
     if (listed.has(name)) problems.push(`"${name}" is both in ${STUB}'s list and exempt`);
   }
   for (const w of workflows) {

@@ -13,12 +13,11 @@ description: >-
   a warning line into every slot (and a workflow warning), so no stale commit
   stays.
 
-  Run it from a workflow of its own on `pull_request`, types opened,
-  reopened, synchronize and edited (edited, so a slot the author adds by hand
-  is filled), in its own concurrency group `pr-changes-<repo>-<number>` with
-  cancel-in-progress false and `queue: max`. Without `queue: max`, GitHub
-  keeps one pending run per group, and a newer run cancels it. It must not
-  share describe's group, as each would wait on the other's runs. The run
+  Run it from the `PR description` workflow, on `pull_request`, types
+  opened, reopened, synchronize and edited (edited, so a slot the author adds
+  by hand is filled), in its concurrency group `pr-description-<repo>-<number>`
+  with cancel-in-progress false and `queue: max`. Without `queue: max`, GitHub
+  keeps one pending run per group, and a newer run cancels it. The run
   re-reads the description just before writing and works its edit out again if
   a person changed it meanwhile. The job needs pull-requests write and
   contents read.

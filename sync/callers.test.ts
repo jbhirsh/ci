@@ -13,7 +13,7 @@ describe('the canonical PR description caller', () => {
   });
 
   it('is a gating check that reports on every PR and runs only our own code', () => {
-    expect(canonical.name).toBe('PR');
+    expect(canonical.name).toBe('PR description');
     expect(canonical.jobs.description.name).toBe('Description Check');
     expect(canonical.permissions).toEqual({});
     // A required check has no trigger-level `paths:` filter: a filtered-out
@@ -26,18 +26,18 @@ describe('the canonical PR description caller', () => {
     expect(canonical.jobs.description.permissions).toEqual({ actions: 'write', 'pull-requests': 'read' });
     expect(canonical.jobs.description.steps).toEqual([
       { uses: 'jbhirsh/ci/cancel-older@main' },
-      { uses: 'jbhirsh/ci/pr-template@main' },
+      { uses: 'jbhirsh/ci/pr-template@main', with: { 'delete-older-runs': true } },
     ]);
   });
 });
 
 describe('the checks that take turns on a description', () => {
   it.each([
-    ['./variants/fog-and-frontier/pr-screens.yml', 'screens'],
+    ['./callers/pr-screens.yml', 'screens'],
     ['./callers/visual-review.yml', 'screens'],
     ['./variants/BoardGames/visual-review.yml', 'screens'],
     ['./variants/sift/visual-review.yml', 'screens'],
-    ['../.github/workflows/pr-changes.yml', ''],
+    ['./callers/pr-description.yml', ''],
   ])('%s queues every run, so none shows as cancelled', (file, job) => {
     const read = doc(file);
     expect((job ? read.jobs[job] : read).concurrency).toMatchObject({ 'cancel-in-progress': false, queue: 'max' });

@@ -16,24 +16,13 @@
       "apps": ["BoardGames", "fog-and-frontier", "sift"]
     },
     {
-      "path": ".github/workflows/pr-changes.yml",
-      "source": ".github/workflows/pr-changes.yml",
-      "apps": ["BoardGames", "fog-and-frontier", "sift"],
-      "companions": [
-        {
-          "key": ["autofix", "exempt", "PR"],
-          "value": "The PR workflows (description, revision and screens checks, the GIFs) share the name PR: a description is text, a picture is the owner's to look at, a recording is a scenario or the app to look at, and PR changes reads the PR as data. None is a change autofix can make."
-        }
-      ]
-    },
-    {
       "path": ".github/workflows/pr-description.yml",
       "source": "sync/callers/pr-description.yml",
       "apps": ["BoardGames", "fog-and-frontier", "sift"],
       "companions": [
         {
-          "key": ["autofix", "exempt", "PR"],
-          "value": "The PR workflows (description, revision and screens checks, the GIFs) share the name PR: a description is text, a picture is the owner's to look at, a recording is a scenario or the app to look at, and PR changes reads the PR as data. None is a change autofix can make."
+          "key": ["autofix", "exempt", "PR description"],
+          "value": "A description is text, and filling its change list reads the PR as data: neither is a change autofix can make."
         }
       ]
     },
@@ -58,8 +47,8 @@
       },
       "companions": [
         {
-          "key": ["autofix", "exempt", "PR"],
-          "value": "The PR workflows (description, revision and screens checks, the GIFs) share the name PR: a description is text, a picture is the owner's to look at, a recording is a scenario or the app to look at, and PR changes reads the PR as data. None is a change autofix can make."
+          "key": ["autofix", "exempt", "PR GIFs"],
+          "value": "A recording is a scenario or the app to look at, not a change autofix can make."
         }
       ]
     },
@@ -71,17 +60,11 @@
     {
       "path": ".github/workflows/pr-screens.yml",
       "source": "sync/callers/pr-screens.yml",
-      "apps": ["BoardGames", "fog-and-frontier", "sift"],
-      "variants": {
-        "fog-and-frontier": {
-          "source": "sync/variants/fog-and-frontier/pr-screens.yml",
-          "why": "fog-and-frontier's visual-review.yml is its own and doesn't run after the description tool, so its PR events still come from here (ci#465)."
-        }
-      },
+      "apps": ["fog-and-frontier"],
       "companions": [
         {
           "key": ["autofix", "exempt", "PR"],
-          "value": "The PR workflows (description, revision and screens checks, the GIFs) share the name PR: a description is text, a picture is the owner's to look at, a recording is a scenario or the app to look at, and PR changes reads the PR as data. None is a change autofix can make."
+          "value": "The screens check: a picture changing is the owner's to look at, not a change autofix can make."
         }
       ]
     },
@@ -296,6 +279,18 @@
       "path": "tests/visual/layout-check.ts",
       "source": "visual-review/layout-lint/layout-check.ts",
       "apps": ["fog-and-frontier"]
+    }
+  ],
+  "retired": [
+    {
+      "path": ".github/workflows/pr-changes.yml",
+      "apps": ["BoardGames", "fog-and-frontier", "sift"],
+      "why": "Its Revision Check job moved into pr-description.yml, so a PR's checks list has one row for both."
+    },
+    {
+      "path": ".github/workflows/pr-screens.yml",
+      "apps": ["BoardGames", "sift"],
+      "why": "Their visual-review.yml runs the screenshot review after the description tool (ci#465), so no PR event needs it."
     }
   ],
   "unsynced": [

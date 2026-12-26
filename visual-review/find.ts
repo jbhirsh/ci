@@ -103,11 +103,11 @@ export function tickEdit(payload: Record<string, unknown>) {
 }
 
 /**
- * Whether a finished run is the description tool's (pr-changes.yml). A description edit, a push or
- * an auto-merge toggle starts it (ci#465).
+ * Whether a finished run is the description tool's (pr-description.yml). A description edit, a push
+ * or an auto-merge toggle starts it (ci#465). pr-changes.yml is its name in an app not synced yet.
  */
 export function isDescriptionRun(run: { path?: string }) {
-  return (run.path ?? '').endsWith('/pr-changes.yml');
+  return /\/pr-(description|changes)\.yml$/.test(run.path ?? '');
 }
 
 /**
