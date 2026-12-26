@@ -115,8 +115,10 @@ export interface Adapter<P extends Page> {
 export interface Check<P extends Page> {
   /** once per theme (its colours differ); without, once a state, on the first theme's page */
   everyTheme?: boolean;
-  /** once a state, after every other check, on the last theme's page. It is for a check that changes
-   * the page. A resize, say, closes a pop-up. */
+  /**
+   * once a state, after every other check, on the last theme's page. It is for a check that changes
+   * the page. A resize, say, closes a pop-up.
+   */
   atEnd?: boolean;
   /** called once with each page, before its first load, for what a check records as the page loads */
   watch?(page: P): void;
