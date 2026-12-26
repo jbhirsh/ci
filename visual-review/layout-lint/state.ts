@@ -22,6 +22,8 @@ export type StateInput = {
   height?: number;
   /** light, to lint the light theme too, as its own state named for it; dark by default */
   scheme?: Scheme;
+  /** false leaves out the axe scan, for a screen the caller has already scanned; on by default */
+  axe?: boolean;
   mock?: string;
   mockSteps?: Step[];
   /** the app as main has it, with the build's steps: the mock is held to it outside the feature */
@@ -110,6 +112,13 @@ const inScheme = (grab: typeof capture, scheme: Scheme): typeof capture =>
     return grab(...args);
   }) as typeof capture;
 
+/** A capture with no axe scan: that switch is the capture's twelfth argument. */
+const unscanned = (grab: typeof capture): typeof capture =>
+  ((...args: Parameters<typeof capture>) => {
+    args[11] = false;
+    return grab(...args);
+  }) as typeof capture;
+
 /**
  * Captures and measures a state, and writes its result and pictures to `out`.
  *
@@ -117,7 +126,8 @@ const inScheme = (grab: typeof capture, scheme: Scheme): typeof capture =>
  * @param capturing the capture, replaced in tests
  */
 export async function lintState(i: StateInput, capturing: typeof capture = capture): Promise<LintResult> {
-  const grab = i.scheme ? inScheme(capturing, i.scheme) : capturing;
+  const scanning = i.axe === false ? unscanned(capturing) : capturing;
+  const grab = i.scheme ? inScheme(scanning, i.scheme) : scanning;
   if (!/^[\w-]+$/.test(i.name)) throw new Error(`a state name is letters, digits, - and _`);
   mkdirSync(i.out, { recursive: true });
   // the mock is captured beside the build, not after it (a browser each; see limit.ts)

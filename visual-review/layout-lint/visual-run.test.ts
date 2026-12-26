@@ -151,7 +151,25 @@ describe('lintVisualState', () => {
     expect(inputs[0]).not.toHaveProperty('scheme');
   });
 
-  it('holds a desktop to every rule a phone has, with no harder conditions', async () => {
+  it("leaves a desktop's axe scan to the app's axe-check.ts, and scans a phone's", async () => {
+    const inputs: Record<string, unknown>[] = [];
+    for (const width of [1470, 402]) {
+      await lint(
+        fakePage({ size: { width, height: 956 } }).page,
+        't',
+        out(),
+        async () => undefined,
+        async (i) => {
+          inputs.push(i as never);
+          return { findings: [], checked: 1 } as never;
+        },
+      );
+    }
+    expect(inputs[0].axe).toBe(false);
+    expect(inputs[1]).not.toHaveProperty('axe');
+  });
+
+  it('holds a desktop to every rule a phone has but axe, with no harder conditions', async () => {
     const inputs: Record<string, unknown>[] = [];
     const run = (rules: string[]) =>
       lint(
