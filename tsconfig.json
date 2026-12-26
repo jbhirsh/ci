@@ -1,6 +1,6 @@
 {
   "compilerOptions": {
-    // For the one JavaScript file, eslint.config.js, typed in JSDoc.
+    // For the JavaScript files ESLint loads (eslint.config.js, lint/playwright-typed.js), typed in JSDoc.
     "allowJs": true,
     "checkJs": true,
     "noEmit": true,
