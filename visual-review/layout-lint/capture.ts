@@ -135,7 +135,7 @@ export type Step =
   /** A script run in the page: for a step that only applies when something is there (nothing to click otherwise). */
   | { run: string };
 
-type Request = { resourceType: () => string };
+type Request = { resourceType: () => string; url: () => string };
 export type Page = {
   goto: (url: string) => Promise<unknown>;
   setDefaultTimeout?: (ms: number) => void;
@@ -221,9 +221,22 @@ export const MARK_GONE = `document.getAnimations().forEach((a) => {
 })`;
 
 // wait for images and two frames before judging motion. An unstarted hero reel was measured in one run,
-// not the next. The ten seconds only end a hang.
-const LOADED =
-  "Promise.race([new Promise((r) => setTimeout(r, 10000)), Promise.all([...document.images].filter((i) => i.loading !== 'lazy' && i.currentSrc).map((i) => i.complete ? 0 : new Promise((r) => { i.addEventListener('load', r, { once: true }); i.addEventListener('error', r, { once: true }); }))).then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))]).then(() => true)";
+// not the next. The ten seconds only end a hang, and fail the capture.
+export const LOADED = `new Promise((done, fail) => {
+  const images = [...document.images].filter((i) => i.loading !== 'lazy' && i.currentSrc);
+  const hang = setTimeout(() => {
+    const out = images.filter((i) => !i.complete).map((i) => i.currentSrc);
+    fail(new Error('the page was still loading after 10 s: ' + (out.join(', ') || 'no frame was drawn')));
+  }, 10000);
+  const loaded = (i) => i.complete ? 0 : new Promise((r) => {
+    i.addEventListener('load', r, { once: true });
+    i.addEventListener('error', r, { once: true });
+  });
+  Promise.all(images.map(loaded)).then(() => requestAnimationFrame(() => requestAnimationFrame(() => {
+    clearTimeout(hang);
+    done(true);
+  })));
+})`;
 
 /** Stops what moves (animations, transitions, a caret's blink) and hides focus rings, so a picture is the page at rest. */
 export const CALM =
@@ -295,7 +308,7 @@ const STREAMS = new Set(['eventsource', 'websocket', 'ping']);
 
 /**
  * Follows a page's requests. The returned function resolves once all are answered or failed, as measuring
- * mid-load varied with machine load. Ten seconds only end a hang.
+ * mid-load varied with machine load. Ten seconds only end a hang, and throw.
  */
 function answered(page: Page): () => Promise<void> {
   const out = new Set<Request>();
@@ -311,11 +324,14 @@ function answered(page: Page): () => Promise<void> {
   return async () => {
     while (out.size) {
       let hang: ReturnType<typeof setTimeout> | undefined;
-      const timedOut = new Promise<true>((r) => (hang = setTimeout(() => r(true), 10_000)));
-      const quiet = new Promise<false>((r) => (wake = () => r(false)));
-      const gaveUp = await Promise.race([timedOut, quiet]);
-      clearTimeout(hang);
-      if (gaveUp) return;
+      const timedOut = new Promise<never>((_, reject) => {
+        hang = setTimeout(() => {
+          const urls = [...out].map((r) => r.url()).join(', ');
+          reject(new Error(`no answer after 10 s, so the screen can't be measured: ${urls}`));
+        }, 10_000);
+      });
+      const quiet = new Promise<void>((r) => (wake = r));
+      await Promise.race([timedOut, quiet]).finally(() => clearTimeout(hang));
     }
   };
 }

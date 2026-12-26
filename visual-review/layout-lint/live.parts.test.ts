@@ -90,6 +90,17 @@ describe('fromViewportTop', () => {
     expect(s.features?.[0].box).toEqual({ x: 0, y: 50, w: 100, h: 100 });
   });
 
+  it('moves the phone view and its bottom bar with them, and gives no bar to a view without one', () => {
+    const rest = { height: 874, scrolls: true, popup: false, loading: false };
+    const view = { ...rest, top: 200, bar: 900, content: [{ x: 0, y: 260, w: 402, h: 40 }] };
+    const s: Screen = { ...screen([]), view };
+    fromViewportTop(s, 200);
+    expect(s.view).toEqual({ ...rest, top: 0, bar: 700, content: [{ x: 0, y: 60, w: 402, h: 40 }] });
+    const bare: Screen = { ...screen([]), view: { ...rest, top: 200, content: [] } };
+    fromViewportTop(bare, 200);
+    expect(bare.view).toStrictEqual({ ...rest, top: 0, content: [] });
+  });
+
   it('leaves a screen with no features without any', () => {
     const s = screen([item()]);
     fromViewportTop(s, 10);
