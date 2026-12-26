@@ -425,6 +425,7 @@ app does.
   Dependabot's runs read Dependabot secrets, so the private key goes there too. Name no job of
   the screenshot workflow after the status. Let its autofix stub's `if:` also take a
   `workflow_dispatch` run whose title holds ` · PR #`.
+  The CI app is a bot, so the `if:` must not count its starts on `claude/` or `bot/` branches.
 
 - **A status only the CI app can set.** A job that runs a PR's code and writes statuses could
   post any status's name. So a branch rule can name the CI app as their source. That covers
