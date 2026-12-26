@@ -511,7 +511,7 @@ function startInkWorker(): Worker {
 }
 
 /** `withInk` on a thread of its own: the same function, so the same answer, off the main thread. */
-function inkOnWorker(screen: Screen, png: Buffer): Promise<Screen> {
+export function inkOnWorker(screen: Screen, png: Buffer): Promise<Screen> {
   return new Promise((resolve, reject) => {
     const w = inkWorkers.pop() ?? startInkWorker();
     const read = (inked: Screen) => {
