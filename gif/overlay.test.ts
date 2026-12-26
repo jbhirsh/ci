@@ -105,10 +105,31 @@ describe('the pointer', () => {
       [80, 10, '→'],
     ] as const) {
       window.dispatchEvent(new WheelEvent('wheel', { deltaX, deltaY }));
+      window.dispatchEvent(new Event('scroll'));
       expect(part('wheel').textContent).toBe(arrow);
       expect(part('wheel').style.opacity).toBe('1');
     }
     vi.advanceTimersByTime(400);
+    expect(part('wheel').style.opacity).toBe('0');
+  });
+
+  it('draws no wheel arrow until something moves', () => {
+    window.dispatchEvent(new WheelEvent('wheel', { deltaY: 100 }));
+    frames();
+    expect(part('wheel').style.opacity).toBe('0');
+  });
+
+  it('draws the arrow for a wheel the page takes itself, as a map zooming does', () => {
+    const taken = new WheelEvent('wheel', { deltaY: -100, cancelable: true });
+    window.dispatchEvent(taken);
+    taken.preventDefault();
+    frames();
+    expect(part('wheel').textContent).toBe('↑');
+    expect(part('wheel').style.opacity).toBe('1');
+  });
+
+  it('draws no arrow for a scroll with no wheel behind it', () => {
+    window.dispatchEvent(new Event('scroll'));
     expect(part('wheel').style.opacity).toBe('0');
   });
 });

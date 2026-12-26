@@ -106,4 +106,33 @@ describe.skipIf(!runs)('the overlay, in WebKit', () => {
     await expect.poll(label, limit).toBe('Ctrl+K');
     await context.close();
   });
+
+  it('draws the wheel arrow only when the wheel scrolls something', async () => {
+    const context = await browser.newContext({ viewport: VIEWPORT });
+    await showPointer(context);
+    const page = await context.newPage();
+    await context.route('http://scroll.test/', (route) =>
+      route.fulfill({
+        contentType: 'text/html',
+        body: '<body style="margin:0"><div id="box" style="height:200px;overflow:auto"><div style="height:900px"></div></div></body>',
+      }),
+    );
+    await page.goto('http://scroll.test/');
+    // The arrow's text, which stays after it fades: its opacity is back at 0 after 400 ms.
+    const arrow = () => page.locator('[data-pr-gif="wheel"]').textContent();
+    // Two frames on, past the scroll event a moving wheel sends.
+    const settled = () =>
+      page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+
+    // Below the box, where the page has nowhere to scroll.
+    await page.mouse.move(200, 400);
+    await page.mouse.wheel(0, 100);
+    await settled();
+    expect(await arrow()).toBe('');
+    // Over the box, which scrolls.
+    await page.mouse.move(200, 100);
+    await page.mouse.wheel(0, 100);
+    await expect.poll(arrow, { timeout: FIRST_FRAME_MS }).toBe('↓');
+    await context.close();
+  });
 });
