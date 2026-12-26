@@ -23,6 +23,9 @@ const instant: Helpers = {
     await page.mouse.up();
     return at;
   },
+  clickInShot: async (page, target) => {
+    await target.click();
+  },
   drag: async () => {
     throw new Error('the report page has nothing to drag');
   },
