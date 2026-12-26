@@ -6,6 +6,8 @@
 // frames. Pause between actions, keep the pointer inside the recorded area, end
 // on a pause.
 
+import { hold } from './hold.ts';
+
 export type Point = {
   x: number;
   y: number;
@@ -33,8 +35,6 @@ export function smoothstep(t: number) {
   return c * c * (3 - 2 * c);
 }
 
-const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
-
 /**
  * Calls `step` with the eased progress, 0 to 1, every STEP_MS for `ms`, and
  * once more at 1.
@@ -49,7 +49,7 @@ async function overTime(
     const t = ms > 0 ? (performance.now() - start) / ms : 1;
     await step(ease(t));
     if (t >= 1) return;
-    await wait(STEP_MS);
+    await hold(STEP_MS);
   }
 }
 
@@ -83,9 +83,9 @@ export async function click(
   { ms = 500, holdMs = 200 }: { ms?: number; holdMs?: number } = {},
 ): Promise<Point> {
   const at = await glide(page, target, ms);
-  await wait(150);
+  await hold(150);
   await page.mouse.down();
-  await wait(holdMs);
+  await hold(holdMs);
   await page.mouse.up();
   return at;
 }
@@ -96,9 +96,9 @@ export async function click(
 export async function drag(page: { mouse: Pick<Mouse, 'move' | 'down' | 'up'> }, from: Target, to: Target, ms = 800) {
   await glide(page, from);
   await page.mouse.down();
-  await wait(250);
+  await hold(250);
   await glide(page, to, ms);
-  await wait(250);
+  await hold(250);
   await page.mouse.up();
 }
 
@@ -188,7 +188,7 @@ export function touchStep({ type, at }: TouchStep) {
 export async function swipe(page: TouchPage, from: Target, to: Target, ms = 300) {
   const start = await glide(page, from);
   const end = await pointOf(to);
-  await wait(150);
+  await hold(150);
   const touch = (type: TouchStep['type'], at: Point) => page.evaluate(touchStep, { type, at });
   await touch('start', start);
   await overTime(
