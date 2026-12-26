@@ -102,15 +102,26 @@ const start = () => {
     move(e);
     if (down) dot(e.clientX, e.clientY);
   }, capture);
+  // A wheel arrow shows only once something moves: the page or a box in it
+  // scrolls, or the page takes the wheel itself (a map's zoom). A wheel at the
+  // end of a page moves nothing and draws nothing.
   let fade;
-  addEventListener('wheel', (e) => {
-    const across = Math.abs(e.deltaX) > Math.abs(e.deltaY);
-    wheel.textContent = across ? (e.deltaX < 0 ? '\\u2190' : '\\u2192') : e.deltaY < 0 ? '\\u2191' : '\\u2193';
+  let heading = '';
+  let wheeled = 0;
+  const point = () => {
+    wheel.textContent = heading;
     wheel.style.opacity = '1';
-    stirred = true;
     clearTimeout(fade);
     fade = setTimeout(() => { wheel.style.opacity = '0'; }, 400);
+  };
+  addEventListener('wheel', (e) => {
+    const across = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+    heading = across ? (e.deltaX < 0 ? '\\u2190' : '\\u2192') : e.deltaY < 0 ? '\\u2191' : '\\u2193';
+    wheeled = Date.now();
+    stirred = true;
+    requestAnimationFrame(() => { if (e.defaultPrevented) point(); });
   }, capture);
+  addEventListener('scroll', () => { if (Date.now() - wheeled < 300) point(); }, capture);
   // At once on a press, where it was pressed (even with no move before it),
   // so even a short one shows in a frame; slowly away.
   addEventListener('pointerdown', (e) => {
