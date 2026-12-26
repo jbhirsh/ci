@@ -205,6 +205,12 @@ describe('labelField: boundaries', () => {
     expect(labelField(screen([label, field(), value({ x: 110, y: 20.5, w: 30, h: 20 })]))).toHaveLength(1);
     expect(labelField(screen([label, field(), value({ x: 110, y: 20.6, w: 30, h: 20 })]))).toEqual([]);
   });
+  it('lets a field be as wide as a tap area, however short its value', () => {
+    const digit = value({ x: 120, y: 10, w: 9, h: 20 });
+    const wide = (w: number) => field({ box: { x: 100, y: 0, w, h: 44 } });
+    expect(labelField(screen([label, wide(44), digit]))).toEqual([]);
+    expect(labelField(screen([label, wide(44.6), digit]))).toHaveLength(1);
+  });
   it('is not a field when it is a control without the field mark, even with a border', () => {
     const bordered = field({ field: false, paint: { bg: '', border: 'rgb(1,1,1)', radius: 4 } });
     expect(labelField(screen([label, bordered, value({ x: 110, y: 10, w: 30, h: 20 })]))).toEqual([]);

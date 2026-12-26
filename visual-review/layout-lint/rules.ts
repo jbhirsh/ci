@@ -1083,7 +1083,7 @@ const FIELD_MAX = 200;
 
 /**
  * A label and field on one row: value no bigger than the label. The field isn't much wider than its
- * value.
+ * value. A tap area's width is always allowed, as a thumb has to hit it.
  */
 export function labelField(screen: Screen): Finding[] {
   const out: Finding[] = [];
@@ -1121,13 +1121,13 @@ export function labelField(screen: Screen): Finding[] {
           label,
         ),
       );
-    if (f.box.w > FIELD_ROOM * value.box.w)
+    if (f.box.w > Math.max(FIELD_ROOM * value.box.w, TAP_MIN + 0.5))
       out.push(
         make(
           f,
           'label-field',
           `The field for ${label.label} is ${ratio(f.box.w, value.box.w, 'wider', 'narrower')} than ${value.label} needs`,
-          `field ${num(f.box.w)}px for a value ${num(value.box.w)}px wide (at most ${FIELD_ROOM} times)`,
+          `field ${num(f.box.w)}px for a value ${num(value.box.w)}px wide (at most ${FIELD_ROOM} times, or ${TAP_MIN}px)`,
           value,
         ),
       );

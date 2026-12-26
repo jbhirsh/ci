@@ -297,7 +297,7 @@ describe('labelField', () => {
     expect(f).toHaveLength(1);
     expect(f[0]).toMatchObject({ item: 'f', other: 'v' });
     expect(f[0].title).toBe('The field for the label is about 2 times wider than the value needs');
-    expect(f[0].measured).toBe('field 100px for a value 49px wide (at most 2 times)');
+    expect(f[0].measured).toBe('field 100px for a value 49px wide (at most 2 times, or 44px)');
   });
 
   it('judges only a small field: a box or control of at most 48px tall and 200px wide', () => {
