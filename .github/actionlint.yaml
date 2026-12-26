@@ -4,6 +4,8 @@ paths:
   .github/workflows/pr-changes.yml:
     ignore:
       - 'input "client-id" is not defined in action "actions/create-github-app-token@v3"'
+      # nor GitHub's `queue` key (May 2026), which pr-changes.yml needs
+      - 'unexpected key "queue" for "concurrency" section'
   .github/workflows/rerun-unstarted.yml:
     ignore:
       - 'input "client-id" is not defined in action "actions/create-github-app-token@v3"'

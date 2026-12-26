@@ -25,3 +25,16 @@ describe('the canonical PR description caller', () => {
     expect(canonical.jobs.description.steps).toEqual([{ uses: 'jbhirsh/ci/pr-template@main' }]);
   });
 });
+
+describe('the checks that take turns on a description', () => {
+  it.each([
+    ['./callers/pr-screens.yml', 'screens'],
+    ['./callers/visual-review.yml', 'screens'],
+    ['./variants/BoardGames/visual-review.yml', 'screens'],
+    ['./variants/sift/visual-review.yml', 'screens'],
+    ['../.github/workflows/pr-changes.yml', ''],
+  ])('%s queues every run, so none shows as cancelled', (file, job) => {
+    const read = doc(file);
+    expect((job ? read.jobs[job] : read).concurrency).toMatchObject({ 'cancel-in-progress': false, queue: 'max' });
+  });
+});

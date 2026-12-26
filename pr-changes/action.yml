@@ -16,9 +16,9 @@ description: >-
   Run it from a workflow of its own on `pull_request`, types opened,
   reopened, synchronize and edited (edited, so a slot the author adds by hand
   is filled), in its own concurrency group `pr-changes-<repo>-<number>` with
-  cancel-in-progress false. It must not share describe's group: GitHub keeps
-  one pending run per group, so the two would cancel each other's pending
-  runs, and describe relies on its next run rewriting every section. The run
+  cancel-in-progress false and `queue: max`. Without `queue: max`, GitHub
+  keeps one pending run per group, and a newer run cancels it. It must not
+  share describe's group, as each would wait on the other's runs. The run
   re-reads the description just before writing and works its edit out again if
   a person changed it meanwhile. The job needs pull-requests write and
   contents read.
@@ -53,13 +53,9 @@ description: >-
   run uploads, or after a failed edit) marks them, so the run its write wakes
   uploads them rather than leaving them for the next push. Each marked run has
   strictly fewer pairs to upload, and one that makes no progress clears the
-  mark, so it ends (run.ts's header). What it can't do: GitHub
-  keeps one waiting run per group, so if a push's run was waiting when an
-  upload's edit, or the final write's, queued its own, the push's run is
-  replaced: its new counts stay plain text until the next event (and its
-  Revisions row is not written when the table doesn't exist yet); and where the token is the owner's own account, a hand edit that adds
-  pairs to a description that already has an index doesn't upload (the next
-  push does).
+  mark, so it ends (run.ts's header). What it can't do: where the
+  token is the owner's own account, a hand edit that adds pairs to a
+  description that already has an index doesn't upload (the next push does).
 
   The final write of the change slots uses the person's token too, when there
   is one: an edit by the Actions token starts no workflow, so the app's

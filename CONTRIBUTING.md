@@ -186,8 +186,8 @@ Each app holds this repo's own `.github/workflows/pr-changes.yml`, which the syn
   - A PR with a merge conflict starts no `pull_request` run. So it gets no revision check until
     the conflict is fixed.
 - **Its own concurrency group**, not PR GIFs' attach group, which visual review's attach job
-  shares. GitHub keeps one pending run per group, so sharing would let each cancel the other's
-  pending run.
+  shares. The attach group has no `queue: max`, so GitHub keeps one pending run in it. Sharing it
+  could cancel a waiting attach.
 - **`autofix.exempt`:** the app's `.github/ci.json` needs its entry. Without one,
   `autofix/check-triggers.ts` fails the app's CI for a `pull_request` or `pull_request_target`
   workflow it doesn't list. The sync adds it with the file (a companion in

@@ -26,10 +26,12 @@ jobs:
       statuses: write
       pull-requests: write
       issues: write
-    # Its own group, not the GIF attach's: a review's own edit run could cancel a waiting attach.
+    # Its own group, not the GIF attach's: a review's edit run could cancel a waiting attach.
+    # `queue: max`: else a newer run cancels the waiting one, shown red.
     concurrency:
       group: visual-review-${{ github.repository }}-${{ github.event.pull_request.number }}
       cancel-in-progress: false
+      queue: max
     steps:
       - uses: jbhirsh/ci/visual-review/all@main
         with:

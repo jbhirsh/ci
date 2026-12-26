@@ -14,11 +14,12 @@ permissions:
   contents: read
   pull-requests: write
 
-# Its own group: GitHub keeps only one pending run per group. A PR with a merge conflict
-# starts no run, so no revision check until fixed.
+# `queue: max`: without it a newer run cancels the waiting one, a red "Cancelled" on the PR.
+# A PR with a merge conflict starts no run, so no revision check until fixed.
 concurrency:
   group: pr-changes-${{ github.repository }}-${{ github.event.pull_request.number }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   pr-changes:
