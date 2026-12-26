@@ -47,6 +47,10 @@ describe('axeFindings', () => {
     expect(outside.title).toBe("Images must have alternative text (WCAG 1.1.1), main's own, outside the feature");
   });
 
+  it('names the element axe found on a page with nothing measured', () => {
+    expect(axeFindings(screen({ items: [], axe: [hit(0)] }), 'build')[0].item).toBe('img.a0');
+  });
+
   it('holds a whole mock when it marks no feature, and a whole build whatever it marks', () => {
     expect(axeFindings(screen({ axe: [hit(100)] }), 'mock')[0].severity).toBe('fix');
     const features = [{ name: 'sheet', box: { x: 0, y: 0, w: 50, h: 50 } }];
