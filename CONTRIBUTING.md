@@ -372,6 +372,10 @@ BoardGames and fog-and-frontier through the sync, with no setting.
 
   The hook refuses an agent's tick of any of them. A bot's PR has none of these boxes.
 
+- **Boxes only when needed.** The review itself adds each owner box to the Checklist, open, while
+  ticking it would override something. It takes the box out once it wouldn't. It does that with
+  `lib/owner-box.ts`'s `syncBoxes`, which any check with a box of its own can call.
+
 - **The job summary** still prints both reports. The coverage report fails the visual job on a
   finding, for every app at once. The GIF step in the summary never fails it.
 
@@ -526,8 +530,8 @@ Using it:
     - Ticking edits the description, which sets the status again from the head's last result.
       Nothing is downloaded or compared (`find.ts`'s `tickEdit`). A PR that also has a coverage
       hold is reviewed in full. With auto-merge on, the PR then merges by itself.
-    - A PR whose description has no such box fails with "add the "Screens approved" box to the
-      Checklist". Bot PRs are exempt. Nothing is entered for the mock-check hash any more
+    - The review adds the box when a screen changed, so nobody writes it by hand. It takes the box
+      out when none did. Bot PRs are exempt. Nothing is entered for the mock-check hash any more
       ([ci#243](https://github.com/jbhirsh/ci/issues/243)).
   - **A failed required check:** fix its cause. A synced file's source is fixed here, and the
     next run rebuilds the PR. For a cause in the app, fix it on the app's `main`. Then close

@@ -94,55 +94,69 @@ export function readMark(
 export type Approval = 'ticked' | 'open' | 'missing';
 
 /**
- * A box line: a list item, `[ ]` or `[x]`, then "Screens approved", after the template's
- * `**You:**` if it has one. The box's own `[x]` is group 1.
- */
-function approvalBox(): RegExp {
-  return /^([ \t>]*(?:[-*+]|\d+[.)])[ \t]+\[)([ xX])(\][ \t]+(?:[*_]*you:[*_]*[ \t]*)?[*_]*screens approved\b)/gim;
-}
-
-/**
- * Blanks HTML comments and code fences, keeping newlines and positions. Comments end at the first
- * `-->`; unclosed hides the rest, as GitHub does. Uses indexOf, as CodeQL flags a regexp as
- * incomplete sanitization.
+ * Blanks HTML comments and code fences, keeping positions. An unclosed comment hides the rest; a
+ * `<!--` in code is text. By hand: CodeQL flags a comment regexp.
  */
 export function blanked(text: string) {
   const blank = (s: string) => s.replace(/[^\n]/g, ' ');
+  const token = /<!--|`+/g;
   let out = '';
   let from = 0;
-  for (;;) {
-    const open = text.indexOf('<!--', from);
-    if (open === -1) {
-      out += text.slice(from);
-      break;
+  for (let m = token.exec(text); m; m = token.exec(text)) {
+    const open = m.index;
+    let end = open + m[0].length;
+    let hidden = false;
+    if (m[0] === '<!--') {
+      const close = text.indexOf('-->', open + 4);
+      end = close === -1 ? text.length : close + 3;
+      hidden = true;
+    } else if (m[0].length >= 3 && text.includes('```', end)) {
+      end = text.indexOf('```', end) + 3;
+      hidden = true;
+    } else {
+      // an inline span: its closing run is as long, on the same line
+      const line = text.indexOf('\n', end);
+      const rest = text.slice(end, line === -1 ? text.length : line);
+      const close = [...rest.matchAll(/`+/g)].find((c) => c[0].length === m[0].length);
+      if (close) end += close.index + close[0].length;
     }
-    out += text.slice(from, open);
-    const close = text.indexOf('-->', open + 4);
-    if (close === -1) {
-      out += blank(text.slice(open));
-      break;
+    if (hidden) {
+      out += text.slice(from, open) + blank(text.slice(open, end));
+      from = end;
     }
-    out += blank(text.slice(open, close + 3));
-    from = close + 3;
+    token.lastIndex = end;
   }
-  return out.replace(/```[\s\S]*?```/g, blank);
+  return out + text.slice(from);
 }
+
+/** Every box only the owner ticks (visual-coverage/gate.ts, gif-check.ts read the last two). */
+export const OWNER_LABELS = ['Screens approved', 'New exceptions approved', 'No GIF needed'] as const;
+
+export type OwnerLabel = (typeof OWNER_LABELS)[number];
 
 /**
- * Every box only the owner ticks: Screens approved, New exceptions approved
- * and No GIF needed (visual-coverage/gate.ts, gif-check.ts). The box's own
- * `[x]` is group 2.
+ * Each owner box in `text`: its mark's place, tick and lower-case label. The template's
+ * `**You:**` may sit before the label. A literal, as Semgrep refuses a built regex, and
+ * inside the function so mutation testing sees it.
  */
-function ownerBox(): RegExp {
-  return /^([ \t>]*(?:[-*+]|\d+[.)])[ \t]+\[)([ xX])(\][ \t]+(?:[*_]*you:[*_]*[ \t]*)?[*_]*(?:screens approved|new exceptions approved|no gif needed)\b)/gim;
-}
-
-/** Where each Screens approved box's mark is, and whether it's ticked. */
-function boxes(body: string) {
-  return [...blanked(body).matchAll(approvalBox())].map((m) => ({
+function marks(text: string) {
+  const box =
+    /^([ \t>]*(?:[-*+]|\d+[.)])[ \t]+\[)([ xX])\][ \t]+(?:[*_]*you:[*_]*[ \t]*)?[*_]*(screens approved|new exceptions approved|no gif needed)\b/gim;
+  return [...text.matchAll(box)].map((m) => ({
     at: m.index + m[1].length,
     ticked: m[2] !== ' ',
+    label: m[3].toLowerCase(),
   }));
+}
+
+/** Whether a line holds this box. */
+export function isBoxLine(line: string, label: OwnerLabel) {
+  return marks(line).some((box) => box.label === label.toLowerCase());
+}
+
+/** The Screens approved boxes a reader sees. */
+function boxes(body: string) {
+  return marks(blanked(body)).filter((box) => box.label === 'screens approved');
 }
 
 /**
@@ -155,17 +169,9 @@ export function approvalOf(body: string | null | undefined): Approval {
   return found.every((b) => b.ticked) ? 'ticked' : 'open';
 }
 
-/** Where each owner box's mark is, and whether it's ticked. */
-function ownerBoxes(body: string) {
-  return [...blanked(body).matchAll(ownerBox())].map((m) => ({
-    at: m.index + m[1].length,
-    ticked: m[2] !== ' ',
-  }));
-}
-
 /** How many owner boxes (Screens approved, New exceptions approved, No GIF needed) are ticked. */
 export function tickedBoxes(body: string | null | undefined) {
-  return ownerBoxes(body ?? '').filter((b) => b.ticked).length;
+  return marks(blanked(body ?? '')).filter((b) => b.ticked).length;
 }
 
 /**
@@ -174,7 +180,7 @@ export function tickedBoxes(body: string | null | undefined) {
 export function unticked(body: string) {
   let out = body;
   // an open box's mark is a space already, so writing a space there changes nothing
-  for (const { at } of ownerBoxes(body)) out = `${out.slice(0, at)} ${out.slice(at + 1)}`;
+  for (const { at } of marks(blanked(body))) out = `${out.slice(0, at)} ${out.slice(at + 1)}`;
   return out;
 }
 

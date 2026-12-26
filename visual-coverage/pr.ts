@@ -11,7 +11,8 @@ import { pages } from '../lib/github.ts';
 import { appRoot } from '../lib/app.ts';
 import { delta } from './delta.ts';
 import { coverageGate, exceptionsBoxOf } from './gate.ts';
-import { verdictOf } from './gif-check.ts';
+import { verdictOf, waiverOf } from './gif-check.ts';
+import { syncBoxes } from '../lib/owner-box.ts';
 import { commentOnly } from '../comment-only/code.ts';
 import { typescriptFor } from '../comment-only/git.ts';
 import { readFacts } from './read.ts';
@@ -63,23 +64,42 @@ export interface PrCoverageInput {
  * What the coverage check asks of a PR, or undefined when it asks nothing.
  */
 export function prCoverage(i: PrCoverageInput): Coverage | undefined {
+  const { verdict, diff } = prAsks(i);
+  return coverageGate(verdict, diff, exceptionsBoxOf(i.body));
+}
+
+/** What the gate is read from, and which of the owner's two coverage boxes have a use. */
+export function prAsks(i: PrCoverageInput) {
   const headFacts = readFacts(i.mine, exceptionsAt(i.api, i.repo, i.head));
   const baseFacts = i.before ? readFacts(i.before, exceptionsAt(i.api, i.repo, i.base)) : null;
   const diff = delta(headFacts, baseFacts);
   const files = pages(i.api, `repos/${i.repo}/pulls/${i.number}/files`) as PrFacts['files'];
-  const verdict = verdictOf(
-    {
-      files,
-      body: i.body,
-      newKeys: diff.newKeys,
-      source: (file) => fileAt(i.api, i.repo, file, i.head) ?? '',
-      sameCode: (file) => {
-        const [was, is] = [fileAt(i.api, i.repo, file, i.base), fileAt(i.api, i.repo, file, i.head)];
-        // This repo's TypeScript only: this review runs none of the PR's code.
-        return was !== null && is !== null && commentOnly(typescriptFor(), file, was, is);
+  const read = (body: string) =>
+    verdictOf(
+      {
+        files,
+        body,
+        newKeys: diff.newKeys,
+        source: (file) => fileAt(i.api, i.repo, file, i.head) ?? '',
+        sameCode: (file) => {
+          const [was, is] = [fileAt(i.api, i.repo, file, i.base), fileAt(i.api, i.repo, file, i.head)];
+          // This repo's TypeScript only: this review runs none of the PR's code.
+          return was !== null && is !== null && commentOnly(typescriptFor(), file, was, is);
+        },
       },
-    },
-    i.root ?? appRoot(),
-  );
-  return coverageGate(verdict, diff, exceptionsBoxOf(i.body));
+      i.root ?? appRoot(),
+    );
+  const verdict = read(i.body);
+  // A ticked waiver hides what it waives: read again without it.
+  const unwaived =
+    waiverOf(i.body).state === 'ticked'
+      ? read(syncBoxes(i.body, [{ label: 'No GIF needed', wanted: false }]))
+      : verdict;
+  return {
+    verdict,
+    diff,
+    // a name from the PR's own screens: kept to one line of plain text
+    gif: unwaived.missing.length > 0 ? `tick only if ${verdict.needs[0].replace(/[\s<>`]+/g, ' ')} needs none` : null,
+    exceptions: diff.exceptions.length + diff.handwritten.length > 0,
+  };
 }

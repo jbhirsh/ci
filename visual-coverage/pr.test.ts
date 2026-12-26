@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { prCoverage } from './pr.ts';
+import { prAsks, prCoverage } from './pr.ts';
 
 const NOT_FOUND = new Error('gh: Not Found (HTTP 404)');
 
@@ -174,5 +174,32 @@ describe('prCoverage, on a scenario whose change may be comments alone', () => {
     expect(ask(undefined, 'export default 1;\n')).toBe(changed);
     expect(ask('export default 1;\n', undefined)).toBe(changed);
     expect(ask(undefined, undefined)).toBe(changed);
+  });
+});
+
+describe('prAsks, what each owner box would be for', () => {
+  const screens = { mine: shots(['/', '/new']), before: shots(['/']) };
+  const exception = { exceptions: { '/x': 'r' } };
+
+  it('offers the exceptions box for a new exception or a new handwritten shot, and for both', () => {
+    const same = { mine: shots(['/']), before: shots(['/']) };
+    const byHand = { mine: shots(['/'], ['hand']), before: shots(['/']) };
+    expect(prAsks(input(same)).exceptions).toBe(false);
+    expect(prAsks(input(byHand)).exceptions).toBe(true);
+    const added = { head: exception, base: { exceptions: {} } };
+    expect(prAsks(input({ ...same, exceptions: added })).exceptions).toBe(true);
+    expect(prAsks(input({ ...byHand, exceptions: added })).exceptions).toBe(true);
+  });
+
+  it('keeps offering the GIF waiver once it is ticked, and not where no GIF is missing', () => {
+    const note = 'tick only if new: /new needs none';
+    expect(prAsks(input(screens)).gif).toBe(note);
+    expect(prAsks(input({ ...screens, body: '- [x] **You:** No GIF needed: why' })).gif).toBe(note);
+    expect(prAsks(input({ mine: shots(['/']), before: shots(['/']) })).gif).toBeNull();
+  });
+
+  it('keeps a screen name from the PR to one line of plain text', () => {
+    const odd = { mine: shots(['/', '/a  <`b`>']), before: shots(['/']) };
+    expect(prAsks(input(odd)).gif).toBe('tick only if new: /a b  needs none');
   });
 });

@@ -247,8 +247,9 @@ The steps:
   - The feature is not ready until the owner has reviewed that page. Log what they ask to change as
     Revisions rows on the page, fix it, and show the page again.
   - Open the PR and own it through green CI as "After opening a PR" says. The PR links the review
-    page in its Checklist, as `- [x] Screens review: <link>`. Under it goes an open
-    `- [ ] **You:** Screens approved` box.
+    page in its Checklist, as `- [x] Screens review: <link>`.
+  - Visual review adds an open `- [ ] **You:** Screens approved` box when a screen changed, and
+    takes it out when none did. Don't add it yourself.
   - The `Visual changes` status fails a PR that changes a screen until the owner ticks that box
     (jbhirsh/ci#223). **Never tick it yourself**, and never send a description with it ticked, which
     the push hook refuses. The tick says the owner looked at the screens.
@@ -311,8 +312,8 @@ Bug fixes and chores skip the ticket and the plan. Every PR still gets the revie
   - `Visual changes` holds a PR that adds a screen, a sheet or motion without a GIF. A new screen or
     sheet is a key the crawl finds only on the PR's head. It also holds a PR that adds a
     visual-coverage exception or handwritten scenario.
-  - The owner's ticked `No GIF needed: <reason>` or `New exceptions approved` box clears it, and you
-    never tick either.
+  - The owner's ticked `No GIF needed: <reason>` or `New exceptions approved` box clears it. Visual
+    review adds each only when it would clear something. You never add or tick either.
 - **Step 9 · Code review: review the full diff first.** Once the local checks pass, spawn a code
   review agent on the diff, and fix what it finds. Brief it with the issue (if any) and these rules
   rather than your conclusions.
@@ -372,8 +373,8 @@ Bug fixes and chores skip the ticket and the plan. Every PR still gets the revie
     owner ticks the Checklist's "Screens approved" box.
     - Mark the PR ready without it. Once everything else has passed, say it is ready and that the
       screens are the owner's last step. Give the link to the review page.
-    - The box and the `Screens review:` line are yours to add first, the box open. Never leave
-      `Visual changes` red for want of the box, and never tick it.
+    - The `Screens review:` line is yours to add first. Visual review adds the box, and you never
+      tick it.
     - A push opens it again: tell the owner when it needs a new tick.
 
 ## Issues

@@ -47,7 +47,10 @@ import {
 import { screenTitles } from './before-after/model.ts';
 import { crop, enlarge, outlined, sideBySide } from './zoom.ts';
 import { MAX_CHARS } from '../lib/comment.ts';
-import { prCoverage } from '../visual-coverage/pr.ts';
+import { prAsks } from '../visual-coverage/pr.ts';
+import { coverageGate, exceptionsBoxOf } from '../visual-coverage/gate.ts';
+import { syncBoxes } from '../lib/owner-box.ts';
+import type { WantedBox } from '../lib/owner-box.ts';
 import type { Settings } from './settings.ts';
 import type { Pull, Result, Status } from './status.ts';
 import type { Comment } from '../describe/describe.ts';
@@ -521,20 +524,24 @@ function render(
 }
 
 /**
- * Reopens the description's Screens approved box for an unseen head. Re-read just before writing,
- * only while at `head`: a tick made since is for this head.
+ * Rewrites the description's owner boxes. Re-read just before writing, only while at `head`: a
+ * tick made since is for this head.
  */
-function untick(io: Io, number: number, head: string) {
+function rewrite(io: Io, number: number, head: string, edit: (body: string) => string, unticks: boolean) {
   const pr = io.api('GET', `repos/${io.repo}/pulls/${number}`) as {
     head: { sha: string };
     body?: string | null;
   };
   if (pr.head.sha !== head) return;
   const body = pr.body ?? '';
-  const open = unticked(body);
-  if (open === body) return;
-  io.api('PATCH', `repos/${io.repo}/pulls/${number}`, { body: open });
-  io.log(`visual-review: #${number} has a new head: its Screens approved box is open again`);
+  const next = edit(body);
+  if (next === body) return;
+  io.api('PATCH', `repos/${io.repo}/pulls/${number}`, { body: next });
+  io.log(
+    unticks && unticked(body) !== body
+      ? `visual-review: #${number} has a new head: its Screens approved box is open again`
+      : `visual-review: #${number}: its Checklist holds the boxes it needs now`,
+  );
 }
 
 /**
@@ -832,37 +839,53 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
   const looked = readMark(statusOn(io, run.head_sha)?.description) !== null;
   // The coverage check's asks (GIF-less feature, new crawl exceptions), read after comparison as
   // new screens come from shots. Bot PRs have no owner boxes.
-  const coverage = (text: string) =>
+  const asks = () =>
     facts.pull.bot || result.kind !== 'compared'
       ? undefined
-      : prCoverage({
+      : prAsks({
           api: io.api,
           repo: io.repo,
           number,
           head: run.head_sha,
           base,
-          body: text,
+          // a tick on a head's first result waives nothing
+          body: looked ? facts.body : unticked(facts.body),
           mine,
           before: compared?.before ?? null,
         });
-  const stale = () =>
-    !facts.pull.bot &&
-    !looked &&
-    tickedBoxes(facts.body) > 0 &&
-    ((result.kind === 'compared' && result.screens > 0) || coverage(facts.body) !== undefined);
+  // Each box is there only while ticking it would change something. A result that says nothing
+  // about the screens yet leaves them as they are.
+  const wanted = (asked: ReturnType<typeof asks>): WantedBox[] => {
+    if (facts.pull.bot || (result.kind !== 'compared' && result.kind !== 'no-shots')) return [];
+    const screens = result.kind === 'compared' && result.screens > 0 && !result.tall?.length && !result.noPhone?.length;
+    return [
+      { label: 'Screens approved', wanted: screens },
+      { label: 'New exceptions approved', wanted: asked?.exceptions === true },
+      { label: 'No GIF needed', wanted: Boolean(asked?.gif), ...(asked?.gif ? { note: asked.gif } : {}) },
+    ];
+  };
   const postStatus = () => {
     const shown = result.kind === 'compared' ? shownAt(result.fingerprint, before, io.now()) : io.now();
-    // Opened before the head's looked-at status is posted. A failed edit leaves the head unmarked,
-    // so the next run reopens the box.
-    const old = stale();
-    if (old) untick(io, number, run.head_sha);
-    const text = old ? unticked(facts.body) : facts.body;
-    const cov = coverage(text);
+    const asked = asks();
+    // A tick on a head's first result was the last head's.
+    const old =
+      !facts.pull.bot &&
+      !looked &&
+      tickedBoxes(facts.body) > 0 &&
+      ((result.kind === 'compared' && result.screens > 0) ||
+        (asked !== undefined && coverageGate(asked.verdict, asked.diff, 'open') !== undefined));
+    const boxes = wanted(asked);
+    const edit = (body: string) => syncBoxes(old ? unticked(body) : body, boxes);
+    // Edited before the head's looked-at status is posted. A failed edit leaves the head unmarked,
+    // so the next run tries again.
+    const text = edit(facts.body);
+    if (text !== facts.body) rewrite(io, number, run.head_sha, edit, old);
+    const cov = asked && coverageGate(asked.verdict, asked.diff, exceptionsBoxOf(text));
     const st = status({
       result,
       pull: {
         ...facts.pull,
-        ...(old ? { approval: 'open' as const } : {}),
+        approval: approvalOf(text),
         ...(cov ? { coverage: cov } : {}),
       },
       shown,

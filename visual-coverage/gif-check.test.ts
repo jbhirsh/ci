@@ -236,7 +236,7 @@ describe('checkPr with new keys', () => {
   it('says which key no scenario opens', () => {
     expect(checkPr('o/r', 1, make("goto('/rules/x')"), root, [key]).missing).toEqual([
       `no GIF scenario opens ${key}`,
-      'or add the box "- [ ] **You:** No GIF needed: <reason>" for the owner to tick',
+      'or the owner ticks "No GIF needed", which visual review adds to the Checklist',
     ]);
   });
 });
