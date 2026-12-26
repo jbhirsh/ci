@@ -568,7 +568,7 @@ then reviews on its own. A single PR, or PRs that don't depend on each other, do
     (`rerun-unstarted/`). Each starts once the last has finished. The job ran nothing, so a re-run
     can hide nothing;
   - `setTimeout(…, 0)` in a unit test, a yield to the next turn rather than a wait;
-  - a pause in a GIF scenario that holds a frame for whoever watches.
+  - a pause in a GIF scenario that holds a frame for whoever watches, through `gif.hold(ms)`.
 
   A unit test never sleeps for real: it uses fake timers, or waits for the outcome.
 

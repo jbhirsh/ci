@@ -180,7 +180,7 @@ Treat violations of these as review issues and flag them inline:
   - one immediate retry with no pause for a third party's transient error,
     never our own code's;
   - `setTimeout(…, 0)` as a yield in a unit test;
-  - a GIF scenario's hold for the viewer.
+  - a GIF scenario's hold for the viewer, through `gif.hold(ms)`.
 
 - **Scripts that commit** (workflows, bots) stage files by name, never
   `git add -A` or `git add .`.

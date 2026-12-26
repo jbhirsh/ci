@@ -15,6 +15,7 @@ import path from 'node:path';
 import { appPlaywright, appRoot } from '../lib/app.ts';
 import { addBaseTree, build, git, serve, stopServers } from './build.ts';
 import { checkFfmpeg, framesToGif, sideBySide } from './ffmpeg.ts';
+import { hold } from './hold.ts';
 import { clickInShot } from './in-shot.ts';
 import { click, drag, glide, scroll, swipe } from './moves.ts';
 import { defaultWidth, parseOptions, scenarioName } from './options.ts';
@@ -39,6 +40,8 @@ export type Helpers = {
   click: typeof click;
   /** scrolls to a control if it needs to, waits for it to stop, and clicks it */
   clickInShot: typeof clickInShot;
+  /** holds the picture for viewers, the one pause a scenario may take */
+  hold: typeof hold;
   drag: typeof drag;
   scroll: typeof scroll;
   swipe: typeof swipe;
@@ -144,7 +147,7 @@ export async function recordSide({
     await showPointer(context);
     const page = await context.newPage();
     const ctx: SetupContext = { side, origin, options: options.app, root };
-    const gif: Helpers = { glide, click, clickInShot, drag, scroll, swipe, side, origin };
+    const gif: Helpers = { glide, click, clickInShot, drag, hold, scroll, swipe, side, origin };
     await setup.beforeSetup?.(page, ctx);
     await scenario.setup?.(page, gif);
     await setup.afterSetup?.(page, ctx);
