@@ -3,9 +3,11 @@ description: >-
   Holds a pull request's description to the shared shape (check-body.ts
   and body.ts say what passes): goal, changes and each change's title,
   commit and files (its filled tool block, or a commit link), the plan table, Revisions' current revision naming the head, with a filled row, and, once a
-  push has moved the head, the marker pair the changes tool writes it in. It
-  reads only the pull request's event, so the job needs no checkout and no
-  token: give the workflow `permissions: {}`. Run it from a workflow triggered
+  push has moved the head, the marker pair the changes tool writes it in. A PR
+  that excuses a slow test (test-limits/) also needs the owner's ticked "Slow
+  tests approved" box. It reads the pull request's event, and its test files
+  through the API, so the job needs no checkout. The repositories are public, so
+  `permissions: {}` is enough. Run it from a workflow triggered
   on pull_request, with the types opened, edited, synchronize, reopened and
   ready_for_review, a per-PR concurrency group with `cancel-in-progress:
   true` (an edit's run, which carries the fresh description, must supersede the
@@ -32,4 +34,6 @@ runs:
         PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
         PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         PR_ACTION: ${{ github.event.action }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        GH_TOKEN: ${{ github.token }}
       run: node "$GITHUB_ACTION_PATH/check-body.ts"

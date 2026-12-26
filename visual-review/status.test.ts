@@ -504,3 +504,26 @@ describe('the owner boxes', () => {
     expect(isBoxLine(line, 'Screens approved')).toBe(false);
   });
 });
+
+describe('the Slow tests approved box', () => {
+  const body = '- [x] **You:** Screens approved\n- [x] **You:** Slow tests approved';
+
+  it('is counted and read under its own label', () => {
+    expect(tickedBoxes(body)).toBe(2);
+    expect(approvalOf(body, 'Slow tests approved')).toBe('ticked');
+    expect(approvalOf('- [ ] **You:** Slow tests approved', 'Slow tests approved')).toBe('open');
+    expect(approvalOf('- [x] **You:** Screens approved', 'Slow tests approved')).toBe('missing');
+  });
+
+  it('keeps its tick when a new head opens the others', () => {
+    expect(unticked(body)).toBe('- [ ] **You:** Screens approved\n- [x] **You:** Slow tests approved');
+  });
+});
+
+describe('tickedBoxes of one label', () => {
+  it('counts only its own', () => {
+    const body = '- [x] **You:** Screens approved\n- [ ] **You:** Slow tests approved';
+    expect(tickedBoxes(body, 'Screens approved')).toBe(1);
+    expect(tickedBoxes(body, 'Slow tests approved')).toBe(0);
+  });
+});
