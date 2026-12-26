@@ -20,7 +20,7 @@ const FRAMES = 6;
 const DRAWN = `new Promise((done) => { let left = ${FRAMES}; const draw = () => (--left ? requestAnimationFrame(draw) : done()); requestAnimationFrame(draw); })`;
 
 const SHOW = `const show = (name) => { document.querySelector('h1').textContent = name; };`;
-/** Asks for something the test holds back for LATER. */
+/** Asks for something the test holds back for FRAMES frames. */
 const SLOW = `fetch('/slow')`;
 
 const PAGES: Record<string, { body?: string; script: string }> = {
@@ -37,7 +37,7 @@ const PAGES: Record<string, { body?: string; script: string }> = {
     body: `<style>#d { visibility: hidden; transition: visibility 0s ${LATER}ms; } #d.on { visibility: visible; }</style><p id="d">Late</p>`,
     script: `b.onclick = () => d.classList.add('on');`,
   },
-  // Controls that open nothing, beside work that is not the click's: a poll, a stream, a long timer.
+  // A click done at once, beside a page's poll and stream, and its own timer past the cap.
   inert: {
     script: `const poll = () => setTimeout(poll, 20); poll(); new EventSource('/never');
       b.onclick = () => { setTimeout(() => {}, 60000); show('Late'); };`,
