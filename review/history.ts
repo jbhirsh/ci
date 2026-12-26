@@ -7,7 +7,7 @@ import { pages } from '../lib/github.ts';
 
 /** The check run `review`'s job reports, which every app's branch rule requires. */
 export const REVIEW_CHECK = 'Claude Review';
-/** The notice's title. action.yml writes it, with ranMessage as its text. */
+/** The notice's title. draft.ts writes it, with ranMessage as its text. */
 export const RAN_TITLE = 'Claude Review ran';
 
 /** The notice's text. A PR moved to another base is another diff, so the base is in it. */
