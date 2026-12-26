@@ -65,8 +65,8 @@ inputs:
     description: >-
       Token for reading the PR and posting the review's comments (the
       reviewer's own tools, which post as github-actions[bot]). The job
-      needs pull-requests and issues write, and id-token write for a
-      federated Claude API token.
+      needs pull-requests and issues write, checks read (to find earlier
+      reviews), and id-token write for a federated Claude API token.
     required: false
     default: ${{ github.token }}
 
@@ -94,24 +94,30 @@ runs:
         CONFIG_REF: origin/${{ github.event.pull_request.base.ref }}
       run: node "$GITHUB_ACTION_PATH/settings.ts"
 
-    # Drafts are reviewed only when labelled `claude-review` (draft.ts): draft pushes cost most. A
-    # skip passes, so the check reports.
-    - name: Skip a draft, or a label that isn't a request for a review
+    # One review per version (draft.ts, ci#228, ci#464). A skip passes, so the check reports.
+    - name: Skip a draft, a repeat or a label that isn't a request for a review
       id: draft
       shell: bash
       env:
         EVENT_ACTION: ${{ github.event.action }}
         DRAFT: ${{ github.event.pull_request.draft }}
         LABEL: ${{ github.event.label.name }}
+        ATTEMPT: ${{ github.run_attempt }}
+        REPO: ${{ github.repository }}
+        PR: ${{ github.event.pull_request.number }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        BASE_REF: ${{ github.event.pull_request.base.ref }}
+        GH_TOKEN: ${{ inputs.github_token }}
       run: node "$GITHUB_ACTION_PATH/draft.ts"
 
     - name: Note a review not started
       if: steps.draft.outputs.skip == 'true'
       shell: bash
+      env:
+        WHY: ${{ steps.draft.outputs.why }}
       run: |
-        msg="Not reviewed: this PR is a draft (add the claude-review label to review it now), or the label added isn't claude-review. It's reviewed when marked ready and on each push after."
-        echo "$msg"
-        echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+        echo "$WHY"
+        echo "$WHY" >> "$GITHUB_STEP_SUMMARY"
 
     # A PR every commit of which is a listed bot's (`review.skipBots`): a
     # Dependabot bump nobody has fixed. It auto-merges on CI alone; once
@@ -170,6 +176,15 @@ runs:
         else
           echo "skip=false" >> "$GITHUB_OUTPUT"
         fi
+
+    # How a later run knows this commit was reviewed (history.ts, which holds the title).
+    - name: Note that this commit is being reviewed
+      if: steps.skip.outputs.skip != 'true'
+      shell: bash
+      env:
+        PR: ${{ github.event.pull_request.number }}
+        BASE_REF: ${{ github.event.pull_request.base.ref }}
+      run: echo "::notice title=Claude Review ran::PR #$PR against $BASE_REF"
 
     # The newest record of what this PR's reviews read (carry.ts). Not
     # restored for a PR labelled claude-review:full (from the next push): everything is read.

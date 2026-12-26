@@ -8,17 +8,17 @@
 name: Claude Review
 
 # pull_request only: inline comments need PR context; robot CI shouldn't spawn activity. Forks'
-# read-only tokens can't post. Drafts await the `claude-review` label (draft.ts, jbhirsh/ci#228).
+# read-only tokens can't post. A draft is reviewed once its checks pass (draft.ts, ci#464).
 # No `paths:`/`branches:` filter: it would leave the required check pending.
 on:
   pull_request:
     types: [opened, reopened, ready_for_review, synchronize, labeled]
 
-# A new push supersedes the previous head's review. A run that will skip has its own group, so it
-# can't cancel one the label started. Repeats review/draft.ts's test.
+# A new review cancels the one before. A re-run (of a green draft) and marking ready wait for it
+# instead, then skip what it passed. A draft's push cancels it too; other runs that skip don't.
 concurrency:
-  group: claude-review-${{ github.event.pull_request.number }}-${{ ((github.event.action == 'labeled' && github.event.label.name == 'claude-review') || (github.event.action != 'labeled' && !github.event.pull_request.draft)) && 'review' || github.run_id }}
-  cancel-in-progress: true
+  group: claude-review-${{ github.event.pull_request.number }}-${{ ((github.event.action == 'labeled' && github.event.label.name == 'claude-review') || (github.event.action != 'labeled' && (!github.event.pull_request.draft || github.event.action == 'synchronize' || github.run_attempt > 1)) || (github.run_attempt > 1 && github.event.pull_request.draft)) && 'review' || github.run_id }}
+  cancel-in-progress: ${{ github.run_attempt == 1 && github.event.action != 'ready_for_review' }}
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -34,6 +34,8 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
+      # Whether this commit was already reviewed (review/history.ts).
+      checks: read
       pull-requests: write
       issues: write
       id-token: write

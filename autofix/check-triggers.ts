@@ -5,7 +5,8 @@
 // - `pull_request` workflows neither listed nor exempt (`autofix.exempt`);
 // - unknown names, or both listed and exempt;
 // - non-exempt `pull_request_target`-only workflows;
-// - unlisted ci.yml or claude-review.yml.
+// - unlisted ci.yml or claude-review.yml;
+// - a pull-request workflow missing from review-when-green.yml's list (ci#464), where the app has it.
 //
 // Autofix is exempt.
 //
@@ -19,6 +20,8 @@ import { autofixSettings } from './settings.ts';
 import { isMain } from '../lib/entry.ts';
 
 export const STUB = 'claude-autofix.yml';
+/** It reviews a draft once every workflow has finished, so it must hear each one. */
+export const GREEN = 'review-when-green.yml';
 
 /** A workflow as this check reads it. */
 export type Workflow = {
@@ -103,6 +106,15 @@ export function triggerProblems(workflows: Workflow[], exempt: Record<string, st
     const w = workflows.find((x) => x.file === file);
     if (w && !listed.has(w.name)) {
       problems.push(`${STUB} must list "${w.name}" (${file}): the review fixer waits for it`);
+    }
+  }
+  const green = workflows.find((w) => w.file === GREEN);
+  const heard = new Set(green?.workflowRun);
+  for (const w of green ? workflows : []) {
+    if (w.events.includes('pull_request') && !heard.has(w.name)) {
+      problems.push(
+        `${w.file} ("${w.name}") runs on pull requests but isn't in ${GREEN}'s workflow_run list, so a draft it finishes last is never reviewed: add it in jbhirsh/ci`,
+      );
     }
   }
   return [...new Set(problems)];

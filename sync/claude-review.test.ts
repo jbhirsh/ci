@@ -5,6 +5,7 @@ import { parse } from 'yaml';
 const doc = (file: string) => parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
 
 const canonical = doc('./callers/claude-review.yml');
+const own = doc('../.github/workflows/claude-review.yml');
 
 describe('the canonical Claude Review caller', () => {
   it('keeps the required check name and reports on every PR', () => {
@@ -26,5 +27,17 @@ describe('the canonical Claude Review caller', () => {
 
   it('calls the shared review action', () => {
     expect(canonical.jobs.review.steps[0].uses).toBe('jbhirsh/ci/review@main');
+  });
+});
+
+describe('one review per version (ci#464)', () => {
+  it('lets the review read earlier check runs', () => {
+    expect(canonical.jobs.review.permissions.checks).toBe('read');
+  });
+  it('never cancels a running review for a re-run or for marking ready', () => {
+    expect(canonical.concurrency['cancel-in-progress']).toBe(
+      "${{ github.run_attempt == 1 && github.event.action != 'ready_for_review' }}",
+    );
+    expect(own.concurrency).toEqual(canonical.concurrency);
   });
 });
