@@ -126,7 +126,7 @@ export function gifVerdict(facts: GifFacts): Verdict {
     if (!covered) missing.push(`no GIF scenario opens ${k}`);
   }
   if (missing.length > 0 && facts.waiver.state === 'absent') {
-    missing.push('or add the box "- [ ] **You:** No GIF needed: <reason>" for the owner to tick');
+    missing.push('or the owner ticks "No GIF needed", which visual review adds to the Checklist');
   }
   return { needs, missing };
 }

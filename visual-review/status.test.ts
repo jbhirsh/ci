@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  blanked,
+  isBoxLine,
+  tickedBoxes,
+  OWNER_LABELS,
   approvalsOpened,
   tickStatus,
   fingerprint,
@@ -418,5 +422,85 @@ describe('tickStatus', () => {
   it('opens only the Screens approved boxes', () => {
     const body = `${box('x')}\n- [x] **You:** No GIF needed: still`;
     expect(approvalsOpened(body)).toBe(`${box(' ')}\n- [x] **You:** No GIF needed: still`);
+  });
+});
+
+describe('blanked, on code and comments', () => {
+  const kept = (text: string) => expect(blanked(text)).toBe(text);
+
+  it('blanks a comment or a fence and keeps what follows it', () => {
+    expect(blanked('a <!-- b\nc --> d')).toBe('a       \n      d');
+    expect(blanked('<!-- -->x')).toBe('        x');
+    expect(blanked('a <!-- b')).toBe('a       ');
+    expect(blanked('```\nab\n```\nx')).toBe('   \n  \n   \nx');
+    expect(blanked('````\nab\n```x').endsWith('x')).toBe(true);
+  });
+
+  it('reads backticks that open no fence or span as text', () => {
+    for (const text of ['``` never closed', 'a ` b', '``\nx\n``', '` a\n`']) kept(text);
+    expect(blanked('``` <!-- x -->')).toBe('``` ' + ' '.repeat(10));
+  });
+
+  it('skips an inline span only to a run as long, on its own line', () => {
+    kept('`<!--` a');
+    kept('``a ` <!-- ``');
+    kept('x `<!--` y\nz');
+    // the run on the next line closes nothing, so the comment is one
+    expect(blanked('` <!-- a\n`')).toBe('`       \n ');
+    // a longer run is no close
+    expect(blanked('` ``<!--')).toBe('` ``    ');
+    // the last line has no newline to end the span at
+    kept('`ab<!--`');
+  });
+});
+
+describe('blanked, where a span ends', () => {
+  it('reads two backticks before a later fence as a span, not a fence', () => {
+    expect(blanked('` <!-- a --> ```')).toBe('`            ```');
+  });
+
+  it('closes a span with a run of the same length, and goes on after it', () => {
+    expect(blanked('``<!--``')).toBe('``<!--``');
+    expect(blanked('`a` <!-- `')).toBe('`a` ' + ' '.repeat(6));
+  });
+});
+
+describe('the owner boxes', () => {
+  it('has a line of its own for each label, and counts every one of them', () => {
+    const lines = OWNER_LABELS.map((label) => `- [x] **You:** ${label}`);
+    for (const [i, label] of OWNER_LABELS.entries()) {
+      expect(lines.map((line) => isBoxLine(line, label))).toEqual(lines.map((_, j) => i === j));
+    }
+    expect(tickedBoxes(lines.join('\n'))).toBe(OWNER_LABELS.length);
+  });
+
+  it.each([
+    '- [ ] Screens approved',
+    '* [x] Screens approved',
+    '+ [X] screens approved: seen',
+    '1. [ ] Screens approved',
+    '12) [ ] Screens approved',
+    '>  - [ ] Screens approved',
+    '\t-  [ ]  **You:**  Screens approved',
+    '- [ ] You:Screens approved',
+    '- [ ] *you:*\t**Screens approved**',
+    '- [ ] **Screens approved**',
+  ])('reads %j as a box', (line) => {
+    expect(isBoxLine(line, 'Screens approved')).toBe(true);
+  });
+
+  it.each([
+    'see - [ ] Screens approved',
+    '-[ ] Screens approved',
+    '- [] Screens approved',
+    '- [y] Screens approved',
+    '- [ ]Screens approved',
+    '- [ ] We: Screens approved',
+    '- [ ] not Screens approved',
+    '- [ ] Screens approvedly',
+    'a. [ ] Screens approved',
+    '. [ ] Screens approved',
+  ])('reads %j as no box', (line) => {
+    expect(isBoxLine(line, 'Screens approved')).toBe(false);
   });
 });

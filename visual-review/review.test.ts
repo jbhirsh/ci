@@ -639,11 +639,11 @@ describe('review', () => {
     expect(f.handoffs[0].files).toHaveLength(3);
   });
 
-  it('fails a changed screen whose description has no Screens approved box, and keeps the mark', () => {
+  it('fails a changed screen whose description had no Screens approved box, and keeps the mark', () => {
     const f = fake({ prBody: 'Mine.' });
     review(PR, { s, io: f.io });
     expect(f.posted()?.state).toBe('failure');
-    expect(f.posted()?.description).toMatch(/^1 screen changed: add the "Screens approved" box/);
+    expect(f.posted()?.description).toMatch(/^1 screen changed: tick "Screens approved"/);
     expect(f.posted()?.description).toMatch(/\[vr:[0-9a-f]{8}@\d+\+t\]$/);
   });
 
@@ -653,6 +653,37 @@ describe('review', () => {
     expect(f.posted()?.state).toBe('failure');
     expect(f.posted()?.description).toMatch(/^1 screen changed: tick "Screens approved"/);
     expect(f.calls.some((c) => c.method === 'PATCH')).toBe(false);
+  });
+
+  describe('the Screens approved box, there only when a screen changed', () => {
+    const patched = (f: ReturnType<typeof fake>) =>
+      (f.calls.find((c) => c.method === 'PATCH')?.body as { body: string } | undefined)?.body;
+
+    it('is added, open, to a description without it', () => {
+      const f = fake({ prBody: 'Mine.' });
+      review(PR, { s, io: f.io });
+      expect(patched(f)).toBe('Mine.\n\n## Checklist\n\n- [ ] **You:** Screens approved');
+    });
+
+    it('is taken out, ticked or not, when no screen changed', () => {
+      const same = { 'shots/a.png': testPng() };
+      const f = fake({ shots: { 1: same, 2: same }, prBody: TICKED, body: TICKED });
+      review(PR, { s, io: f.io });
+      expect(patched(f)).toBe('## Checklist\n\nNothing to do.');
+      expect(f.posted()?.description).toBe('No visual changes');
+    });
+
+    it('is left as it is while there is no result', () => {
+      const f = fake({ shots: { 1: null }, conclusion: 'failure', prBody: OPEN, body: OPEN });
+      review(PR, { s, io: f.io });
+      expect(f.calls.some((c) => c.method === 'PATCH')).toBe(false);
+    });
+
+    it("is left alone on a bot's PR", () => {
+      const f = fake({ author: 'dependabot[bot]', typename: 'Bot' });
+      review(PR, { s, io: f.io });
+      expect(f.calls.some((c) => c.method === 'PATCH')).toBe(false);
+    });
   });
 
   describe('what the coverage check asks (ci#317)', () => {
@@ -688,6 +719,17 @@ describe('review', () => {
       expect(readMark(f.posted()?.description)).not.toBeNull();
     });
 
+    it('adds the No GIF needed box with what it would waive, and takes it out once a GIF has no use', () => {
+      const f = fake({ shots: crawl(true), prBody: 'Mine.' });
+      review(PR, { s, io: f.io });
+      const patch = f.calls.find((c) => c.method === 'PATCH')?.body as { body: string };
+      expect(patch.body).toContain('- [ ] **You:** No GIF needed: tick only if new: /new needs none');
+      const stale = `${OPEN}\n- [ ] **You:** No GIF needed: old`;
+      const g = fake({ prBody: stale, body: stale });
+      review(PR, { s, io: g.io });
+      expect((g.calls.find((c) => c.method === 'PATCH')?.body as { body: string }).body).toBe(OPEN);
+    });
+
     it('passes once the owner ticked No GIF needed with a reason', () => {
       const body = `${TICKED}\n- [x] **You:** No GIF needed: only the crawl found it`;
       const f = fake({ shots: crawl(false), prBody: body, body });
@@ -703,6 +745,14 @@ describe('review', () => {
       expect(f.posted()?.state).toBe('failure');
       const patch = f.calls.find((c) => c.method === 'PATCH');
       expect(patch?.body).toEqual({ body: ticked.replaceAll('[x]', '[ ]') });
+    });
+
+    it("doesn't let the last head's waiver pass a new head with no changed screen", () => {
+      const ticked = `${TICKED}\n- [x] **You:** No GIF needed: old head`;
+      const f = fake({ shots: crawl(true), statuses: [], prBody: ticked, body: ticked });
+      review(PR, { s, io: f.io });
+      expect(f.posted()?.state).toBe('failure');
+      expect(f.posted()?.description).toContain('has no GIF');
     });
 
     it("asks nothing of a bot's PR", () => {
@@ -1603,13 +1653,13 @@ describe('review: what it says and what it leaves alone', () => {
     review(PR, { s, io: ticked.io });
     expect(ticked.logged).toContain(`visual-review: #5 has a new head: ${AGAIN}`);
     // The live description is already open: nothing to write, nothing to say.
-    const open = logging({ statuses: [], prBody: TICKED, body: 'Mine.' });
+    const open = logging({ statuses: [], prBody: TICKED, body: OPEN });
     review(PR, { s, io: open.io });
     expect(open.calls.some((c) => c.method === 'PATCH')).toBe(false);
     expect(open.logged.some((l) => l.includes(AGAIN))).toBe(false);
   });
 
-  it("opens the box for a first look at a change a person's PR has, and for nothing else", () => {
+  it("opens the box for a first look at a change a person's PR has, and takes it out where nothing changed", () => {
     const first = { statuses: [], prBody: TICKED, body: TICKED };
     const patched = (f: ReturnType<typeof logging>) => f.calls.some((c) => c.method === 'PATCH');
     const bot = logging({ ...first, typename: 'Bot' });
@@ -1618,10 +1668,11 @@ describe('review: what it says and what it leaves alone', () => {
     const same = { 'shots/a.png': testPng() };
     const nothing = logging({ ...first, shots: { 1: same, 2: same } });
     review(PR, { s, io: nothing.io });
-    expect(patched(nothing)).toBe(false);
+    expect(patched(nothing)).toBe(true);
+    expect(nothing.logged.some((l) => l.includes(AGAIN))).toBe(false);
     const noShots = logging({ ...first, shots: { 1: null } });
     review(PR, { s, io: noShots.io });
-    expect(patched(noShots)).toBe(false);
+    expect(patched(noShots)).toBe(true);
     const looked = logging({ prBody: TICKED, body: TICKED });
     review(PR, { s, io: looked.io });
     expect(patched(looked)).toBe(false);

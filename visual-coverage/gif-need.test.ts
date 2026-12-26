@@ -173,7 +173,7 @@ describe('gifVerdict', () => {
     expect(v.missing).toEqual([
       'the PR adds or changes no GIF scenario',
       'no GIF scenario opens /x › dialog:Add',
-      'or add the box "- [ ] **You:** No GIF needed: <reason>" for the owner to tick',
+      'or the owner ticks "No GIF needed", which visual review adds to the Checklist',
     ]);
   });
 

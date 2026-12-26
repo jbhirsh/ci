@@ -145,15 +145,13 @@ its own bold "**Example**" paragraph under its pair, as the one under Goal does.
 
 <!--
 Only what CI doesn't show: "- [x] done" for what you did, and, for anything the owner has
-to do, an open box that starts "**You:**". When the PR changes a screen, add these two lines
-(the Visual changes check fails without the box):
+to do, an open box that starts "**You:**". When the PR changes a screen, add this line:
 "- [x] Screens review: <link to the Claude review page of the finished screens, beside the
-approved mockups>" and "- [ ] **You:** Screens approved: tick once you've looked at the page".
-Leave the second box open: the owner ticks it, never you, and a new push opens it again.
-The same holds for "- [ ] **You:** New exceptions approved" (when the PR adds an exception or a
-handwritten scenario to the visual coverage) and "- [ ] **You:** No GIF needed: <reason>" (a
-PR that adds a feature or motion needs a GIF scenario or this box): add each only when
-`Visual changes` asks for it, and never tick it.
+approved mockups>".
+Don't add the owner's approval boxes ("Screens approved", "New exceptions approved", "No GIF
+needed"): visual review adds each only while there is something to override, and takes it out
+again. Never tick one. A new push opens them again. You may reword a "No GIF needed" reason
+while its box is open.
 Keep the heading: the description check needs it. Write "Nothing to do." when there is nothing
 to list.
 -->
