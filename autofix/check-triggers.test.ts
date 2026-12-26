@@ -143,3 +143,9 @@ describe('the review-when-green list (ci#464)', () => {
     expect(triggerProblems([...APP, green(['CI', 'Claude Review', 'E2E', 'PR pictures'])], EXEMPT)).toEqual([]);
   });
 });
+
+describe('an exempt name that no workflow carries any more', () => {
+  it('lets "PR" stay until the app drops it', () => {
+    expect(triggerProblems(APP, { ...EXEMPT, PR: 'the old name' })).toEqual([]);
+  });
+});

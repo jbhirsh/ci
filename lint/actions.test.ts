@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   actionPaths,
   expressions,
@@ -77,6 +77,7 @@ describe('ownPath', () => {
     expect(ownPath('jbhirsh/ci/.github/workflows/audit.yml@main')).toBe('.github/workflows/audit.yml');
     expect(ownPath('actions/checkout@v7')).toBeNull();
     expect(ownPath(undefined)).toBeNull();
+    expect(ownPath('mirror/jbhirsh/ci/pins@main')).toBeNull();
   });
 });
 
@@ -295,6 +296,18 @@ describe('scriptsIn, read as the shell reads it', () => {
     ].join('\n');
     expect(scriptsIn(run)).toEqual(['build.mjs', './after.mjs']);
   });
+  it("takes a script by its whole extension, and a glob of this repo's scripts only", () => {
+    expect(scriptsIn('node a.js')).toEqual(['a.js']);
+    expect(scriptsIn('node data.json')).toEqual([]);
+    expect(scriptsIn('ls x/*.mts y/*.cts z/*.mjs w/*.cjs v/*.ts')).toEqual([
+      'x/*.mts',
+      'y/*.cts',
+      'z/*.mjs',
+      'w/*.cjs',
+      'v/*.ts',
+    ]);
+    expect(scriptsIn('ls src/*.tsx lib/*.cjson')).toEqual([]);
+  });
   it('checks the modules node loads by option, and reads past an option and its value', () => {
     expect(scriptsIn('node -r ./setup.cjs --import=x main.mjs')).toEqual(['./setup.cjs', 'main.mjs']);
     expect(scriptsIn('node --test-reporter spec lib/a.test.mjs')).toEqual(['lib/a.test.mjs']);
@@ -331,6 +344,16 @@ describe("lintAction's paths", () => {
       'tool/sub/action.yml: step 4: ${{ github.action_path }}/gone.json: no tool/sub/gone.json in this repo',
     ]);
   });
+  it('follows a variable only when its whole value is the folder, however it is spaced', () => {
+    const run = 'node "$DIR/gone.mjs"';
+    const missing = ['tool/action.yml: step 1: $DIR/gone.mjs: no tool/gone.mjs in this repo'];
+    for (const DIR of ['${{github.action_path}}', '${{  github.action_path  }}']) {
+      expect(at('tool/action.yml', [{ shell: 'bash', env: { DIR }, run }]), DIR).toEqual(missing);
+    }
+    for (const DIR of ['x ${{ github.action_path }}', '${{ github.action_path }} x']) {
+      expect(at('tool/action.yml', [{ shell: 'bash', env: { DIR }, run }]), DIR).toEqual([]);
+    }
+  });
   it("follows a variable a step sets to a path from the folder, as review's CI_DIR", () => {
     const env = { CI_DIR: '${{ github.action_path }}/..', OTHER: '${{ github.workspace }}/x' };
     expect(
@@ -340,6 +363,17 @@ describe("lintAction's paths", () => {
         { shell: 'bash', run: 'node "$CI_DIR/lib/gone.mjs"' },
       ]),
     ).toEqual(['tool/action.yml: step 2: ${CI_DIR}/lib/gone.mjs: no lib/gone.mjs in this repo']);
+  });
+});
+
+describe('lintScripts, what counts as a checkout', () => {
+  const gone = { run: 'node gone.mjs' };
+  const lint = (steps: unknown[]) => lintScripts('w.yml', { jobs: { a: { steps } } }, treeOf([]));
+
+  it('is only a step that uses actions/checkout, named as text', () => {
+    const other = { uses: 'actions/checkout@v7', with: { repository: 'jbhirsh/sift' } };
+    expect(lint([gone, other])).toEqual([]);
+    expect(lint([{ uses: ['actions/checkout@v7'] }, gone])).toEqual([]);
   });
 });
 
@@ -574,5 +608,81 @@ describe('main', () => {
       ),
     );
     expect(main(root, app)).toEqual([]);
+  });
+});
+
+// Loaded afresh for each test, as the patterns are built at load. A mutation run switches a mutant
+// on only in code a test runs.
+describe("the module's patterns", () => {
+  let actions: typeof import('./actions.ts');
+  beforeEach(async () => {
+    vi.resetModules();
+    actions = await import('./actions.ts');
+  });
+
+  it.each([
+    ['node a.js', ['a.js']],
+    ['node a.mjs', ['a.mjs']],
+    ['ls a/*.ts', ['a/*.ts']],
+    ['node a.jsx', []],
+    ['node x.{mjs,ts}', ['x.{mjs,ts}']],
+    ['ls a/*.mjs b/*.mts', ['a/*.mjs', 'b/*.mts']],
+    ['ls a/*.mjs.bak', []],
+    ['node -e ./x.mjs', []],
+  ])('reads the scripts of %j', (run, found) => {
+    expect(actions.scriptsIn(run)).toEqual(found);
+  });
+
+  it('takes all of an expression, its new lines too', () => {
+    expect(actions.expressions('${{ a b\n}}')).toEqual([' a b\n']);
+  });
+
+  it('takes a `uses:` of this repo only when it is the whole value', () => {
+    expect(actions.ownPath('jbhirsh/ci/pins@main')).toBe('pins');
+    expect(actions.ownPath('mirror/jbhirsh/ci/pins@main')).toBeNull();
+    expect(actions.ownPath('jbhirsh/ci/pins@main\nx')).toBeNull();
+  });
+
+  it.each([
+    ['${{github.action_path}}', 'gone.mjs'],
+    ['${{  github.action_path  }}', 'gone.mjs'],
+    ['${{ github.action_path }}', 'gone.mjs'],
+    ['${{ github.action_path }}/sub', 'sub/gone.mjs'],
+    ['x ${{ github.action_path }}', null],
+    ['${{ github.action_path }} x', null],
+  ])('follows a variable set to %j only when that is the folder', (DIR, gone) => {
+    const runs = { using: 'composite', steps: [{ shell: 'bash', env: { DIR }, run: 'node "$DIR/gone.mjs"' }] };
+    expect(actions.lintAction('tool/action.yml', action({ runs }), always, treeOf(['tool/sub/a.mjs']))).toEqual(
+      gone === null ? [] : [`tool/action.yml: step 1: $DIR/gone.mjs: no tool/${gone} in this repo`],
+    );
+  });
+
+  it('reads the workspace only at the start of a path', () => {
+    const steps = [{ uses: 'actions/checkout@v7' }, { run: 'node x/$GITHUB_WORKSPACE/a.mjs' }];
+    expect(actions.lintScripts('w.yml', { jobs: { a: { steps } } }, treeOf([]))).toEqual([]);
+  });
+
+  it('leaves out a checkout into a folder named by an expression', () => {
+    const steps = [{ uses: 'actions/checkout@v7', with: { path: '${{ matrix.app }}' } }, { run: 'node gone.mjs' }];
+    expect(actions.lintScripts('w.yml', { jobs: { a: { steps } } }, treeOf([]))).toEqual([]);
+  });
+});
+
+describe('actions.ts as a command', () => {
+  it.each([
+    [[], 'actions: no problems'],
+    [['--app', 'lint/fixtures'], 'actions: no problems'],
+  ])('lints this repo, with %j', async (args, said) => {
+    vi.resetModules();
+    vi.doMock('../lib/entry.ts', () => ({ isMain: () => true }));
+    const argv = process.argv;
+    process.argv = ['node', 'actions.ts', ...args];
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await import('./actions.ts');
+    expect(log).toHaveBeenCalledWith(said);
+    process.argv = argv;
+    process.exitCode = 0;
+    log.mockRestore();
+    vi.doUnmock('../lib/entry.ts');
   });
 });

@@ -342,6 +342,12 @@ describe('the retired list', () => {
     expect(problems([{ path: base.files[0].path, apps, why: 'gone' }])).toBe('');
   });
 
+  it('refuses a path retired in one of the apps that still syncs it', () => {
+    const files = [{ path: 'a.yml', source: 'a.yml', apps: ['BoardGames', 'sift'] }];
+    const retired = [{ path: 'a.yml', apps: ['sift'], why: 'gone' }];
+    expect(manifestProblems({ files, unsynced: [], retired }).join('; ')).toContain('still synced');
+  });
+
   it.each([
     [{}, 'retired must be an array'],
     [[1], 'must be an object'],
@@ -361,5 +367,14 @@ describe('the retired list', () => {
     ],
   ])('refuses %j', (retired, message) => {
     expect(problems(retired)).toContain(message);
+  });
+});
+
+describe('the retired list, its apps', () => {
+  const base = { files: [], unsynced: [] };
+
+  it.each([[[]], [['sift', 'nope']], ['sift']])('refuses the apps %j', (apps) => {
+    const retired = [{ path: 'b', apps, why: 'x' }];
+    expect(manifestProblems({ ...base, retired }).join('; ')).toContain('apps must list apps');
   });
 });

@@ -707,6 +707,22 @@ describe('publish', () => {
     expect(github.pulls.size).toBe(1);
   });
 
+  it('names a thread whose author is gone', async () => {
+    const ci = ciRoot();
+    const remote = appRemote({ '.github/workflows/hello.yml': 'old\n' });
+    const github = fakeGitHub('jbhirsh/sift', remote.bare);
+    github.state.threads = [
+      {
+        id: 'T',
+        isResolved: false,
+        path: 'a.yml',
+        line: 4,
+        comments: { nodes: [{ url: 'u', author: null, body: 'x' }] },
+      },
+    ];
+    await expect(run({ app: 'sift', ci, remote, github })).rejects.toThrow('unresolved review thread on a.yml:4 (u)');
+  });
+
   it("answers and resolves CodeQL's expected unpinned-tag thread, and still names any other", async () => {
     const ci = ciRoot();
     const remote = appRemote({ '.github/workflows/hello.yml': 'old\n' });
@@ -2257,5 +2273,61 @@ describe('publish, on real git', () => {
       expect(moved.github.branchHead()).not.toBe('');
       expect(moved.fetchedBig).toBe(false);
     });
+  });
+});
+
+describe('a retired file, at each step', () => {
+  const retiredRoot = (apps: string[]) => {
+    const ci = ciRoot();
+    const manifest = path.join(ci, 'sync/manifest.json');
+    const held = JSON.parse(readFileSync(manifest, 'utf8'));
+    held.retired = [{ path: 'old.yml', apps, why: 'gone' }];
+    writeFileSync(manifest, JSON.stringify(held));
+    return ci;
+  };
+
+  it('is deleted only in the apps it lists', () => {
+    const paths = (apps: string[]) =>
+      planFor({
+        app: 'sift',
+        ciRoot: retiredRoot(apps),
+        readApp: (file) => (file === 'old.yml' ? Buffer.from('name: Old\n') : null),
+      })
+        .changes.filter((change) => change.status === 'removed')
+        .map((change) => change.path);
+    expect(paths(['sift'])).toEqual(['old.yml']);
+    expect(paths(['BoardGames'])).toEqual([]);
+  });
+
+  it('passes the guard only when the branch removes it', () => {
+    const problems = (status: string) =>
+      guard({
+        api: (() => ({ ahead_by: 1, behind_by: 0, files: [{ filename: 'old.yml', status, sha: null }] })) as Api,
+        repo: 'jbhirsh/sift',
+        base: 'base',
+        head: 'head',
+        commits: 1,
+        expected: new Map([['old.yml', null]]),
+        settingsBefore: '',
+        companions: [],
+      });
+    expect(problems('removed')).toEqual([]);
+    expect(problems('modified')).toEqual(['old.yml is modified, not removed']);
+  });
+});
+
+describe('prepare, on a checkout', () => {
+  it('reports with no CI_SHA given', async () => {
+    const root = appRemote({ '.github/pull_request_template.md': 'old\n' }).checkout();
+    const env = { APP: 'sift', APP_ROOT: root, SYNC_OUT: temp() };
+    const deps = { install: () => {}, format: async (text: string) => text, ciRoot: ciRoot(), git };
+    const lines = await prepare(env, deps);
+    expect(lines.join('\n')).toContain('Sync .github/pull_request_template.md with jbhirsh/ci');
+  });
+
+  it('refuses a synced file that is not text, naming it', async () => {
+    const root = appRemote({ '.github/pull_request_template.md': Buffer.from([0xff, 0xfe]) }).checkout();
+    const env = { APP: 'sift', APP_ROOT: root, SYNC_OUT: temp() };
+    await expect(prepare(env, { install: () => {}, ciRoot: ciRoot(), git })).rejects.toThrow('is not UTF-8 text');
   });
 });
