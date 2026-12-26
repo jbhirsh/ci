@@ -84,6 +84,16 @@ function ciRoot(files: Record<string, string> = {}) {
 }
 
 const git = (cwd: string) => gitIn(cwd);
+
+/**
+ * `publish`'s git, for a temporary `file://` remote. Claude's cloud sessions set
+ * `GIT_PROTOCOL_FROM_USER=0` on reads, so a blobless clone's fetch there needs `file` allowed.
+ */
+function publishGit(cwd: string): Git {
+  const run = gitIn(cwd);
+  return (args, options) => run(['-c', 'protocol.file.allow=always', ...args], options);
+}
+
 const ENV = {
   GIT_AUTHOR_NAME: 't',
   GIT_AUTHOR_EMAIL: 't@t',
@@ -330,7 +340,7 @@ async function run({
     {
       api: github.api,
       graphql: github.graphql,
-      git: wrapGit(gitIn(work)),
+      git: wrapGit(publishGit(work)),
       remote: remote.url,
       ciRoot: ci,
     },
@@ -993,7 +1003,7 @@ describe('prepare and readPrepared', () => {
         {
           api: github.api,
           graphql: github.graphql,
-          git: gitIn(temp()),
+          git: publishGit(temp()),
           remote: remote.url,
           ciRoot: ci,
         },
@@ -1039,6 +1049,7 @@ describe('dryRun and main', () => {
     const deps = {
       api: github.api,
       graphql: github.graphql,
+      gitFor: publishGit,
       remote: remote.url,
       ciRoot: ci,
       install: () => {},
@@ -1100,6 +1111,7 @@ describe('dryRun and main', () => {
     const deps = {
       api: github.api,
       graphql: github.graphql,
+      gitFor: publishGit,
       remote: remote.url,
       ciRoot: ci,
       install: () => {},
@@ -1344,7 +1356,7 @@ describe('publish, in the cases review found', () => {
         {
           api: github.api,
           graphql: github.graphql,
-          git: gitIn(temp()),
+          git: publishGit(temp()),
           remote: remote.url,
           ciRoot: ci,
         },
@@ -1373,7 +1385,7 @@ describe('publish, in the cases review found', () => {
         {
           api: github.api,
           graphql: github.graphql,
-          git: gitIn(temp()),
+          git: publishGit(temp()),
           remote: remote.url,
           ciRoot: ci,
         },
@@ -2085,7 +2097,7 @@ describe('main, each command', () => {
         ...deps,
         gitFor: (cwd) => {
           where.push(cwd);
-          return gitIn(cwd);
+          return publishGit(cwd);
         },
       });
       expect(code, lines.join('\n')).toBe(0);
