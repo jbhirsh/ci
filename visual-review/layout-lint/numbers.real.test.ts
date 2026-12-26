@@ -5,9 +5,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
-import { capture } from './capture.ts';
 import { numberFindings } from './numbers.ts';
+import { sharedCapture } from './test-capture.ts';
 
+const read = sharedCapture();
 const hasBrowser = (() => {
   try {
     return existsSync(webkit.executablePath());
@@ -22,20 +23,24 @@ const found = async (body: string, rule: string, width = 402) => {
     f,
     `<!doctype html><meta charset="utf-8"><body style="margin:0;font:14px/20px system-ui;background:#000;color:#fff">${body}`,
   );
-  const { screen } = await capture(`file://${f}`, [], width, 700);
+  const { screen } = await read(`file://${f}`, { width, height: 700 });
   return numberFindings(screen)
     .filter((x) => x.rule === rule)
     .map((x) => ({ item: screen.items.find((i) => i.id === x.item)?.label, severity: x.severity }));
 };
 
 describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
-  it('edge contrast: a faint field border fails, a clear one passes, and so does a filled switch', async () => {
+  const sw = (bg: string) =>
+    `<button role="switch" aria-checked="false" aria-label="Sound" style="display:block;margin:16px;width:52px;height:32px;border:0;border-radius:16px;background:${bg}"></button>`;
+
+  it('edge contrast: a faint field border fails, a clear one passes', async () => {
     const field = (border: string) =>
       `<input aria-label="Name" style="display:block;margin:16px;width:300px;height:44px;box-sizing:border-box;background:#000;color:#fff;border:1px solid ${border}">`;
     expect(await found(field('#222'), 'edge-contrast')).toHaveLength(1);
     expect(await found(field('#888'), 'edge-contrast')).toEqual([]);
-    const sw = (bg: string) =>
-      `<button role="switch" aria-checked="false" aria-label="Sound" style="display:block;margin:16px;width:52px;height:32px;border:0;border-radius:16px;background:${bg}"></button>`;
+  });
+
+  it('edge contrast: a faint switch fails, a filled one passes', async () => {
     expect(await found(sw('#1c1c1c'), 'edge-contrast')).toHaveLength(1);
     expect(await found(sw('#8a8a8a'), 'edge-contrast')).toEqual([]);
   });
@@ -56,13 +61,17 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
     expect(await found(off, 'edge-contrast')).toEqual([]);
   });
 
-  it('line length: 84 characters on a line fail, 69 warn, and 59 pass', async () => {
-    // a monospace font and a width in ch: the line holds exactly as many characters as the width says
-    const col = (ch: number) =>
-      `<p style="margin:0 16px;width:${ch}ch;font-family:monospace">${'word '.repeat(60).trim()}</p>`;
-    const sev = async (ch: number) => (await found(col(ch), 'line-length', 900)).map((x) => x.severity);
+  // a monospace font and a width in ch: the line holds exactly as many characters as the width says
+  const col = (ch: number) =>
+    `<p style="margin:0 16px;width:${ch}ch;font-family:monospace">${'word '.repeat(60).trim()}</p>`;
+  const sev = async (ch: number) => (await found(col(ch), 'line-length', 900)).map((x) => x.severity);
+
+  it('line length: 84 characters on a line fail, 69 warn', async () => {
     expect(await sev(85)).toEqual(['fix']);
     expect(await sev(70)).toEqual(['warning']);
+  });
+
+  it('line length: 59 characters on a line pass', async () => {
     expect(await sev(60)).toEqual([]);
   });
 
@@ -81,15 +90,21 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
       // a button that is no citation may stay beside capped words, as the line length holds them
       expect(await found(line('max-width:300px', '0'), 'early-wrap', 900)).toEqual([]);
       expect(await found(line('flex:1'), 'early-wrap', 900)).toEqual([]);
+    });
+
+    it('a cap on a box round the words fails too', async () => {
       // the cap on a box round the words, with the chip after that box
       const nested = `<div style="display:flex;margin:16px;width:700px"><span style="display:flex;max-width:300px"><i style="width:20px;flex:none"></i><div style="flex:1">${'word '.repeat(30).trim()}</div></span><a href="#p4" style="flex:none;width:60px;height:44px">p. 4</a></div>`;
       expect(await found(nested, 'early-wrap', 900)).toHaveLength(1);
+    });
+
+    it('a bold phrase that wraps is part of the words that fill the row', async () => {
       // a bold phrase that wraps, or ends the longest line, is part of the words that fill the row
       const bold = `<div style="display:flex;gap:8px;margin:16px;width:300px"><p style="margin:0;flex:1;font:16px monospace">aaaaaaaa <b>bbbb cccccccccccc</b> dd eeeeeeeeeeeeeeeeeeeeeee</p><button style="flex:none;width:60px;height:44px">p. 4</button></div>`;
       expect(await found(bold, 'early-wrap', 900)).toEqual([]);
     });
 
-    it('a capped span, row or box fails, and a row with no room to grow does not', async () => {
+    it('a capped span, row or box fails', async () => {
       // words in a span are judged too, as is a cap on the whole row or through a display:contents box
       expect(
         await found(spaced(`<div style="max-width:300px"><span>${words}</span></div>`), 'early-wrap', 900),
@@ -104,12 +119,18 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
           900,
         ),
       ).toHaveLength(1);
+    });
+
+    it('a capped row with no room to grow passes', async () => {
       // a capped row with a column beside it has no room to grow into
       const columns = `<div style="display:flex;gap:8px;width:668px"><div style="display:flex;gap:8px;max-width:360px"><p style="margin:0;flex:1">${words}</p><a href="#p4" style="flex:none;width:60px;height:44px">p. 4</a></div><aside style="width:300px;height:80px">Side</aside></div>`;
       expect(await found(columns, 'early-wrap', 900)).toEqual([]);
       // nor is the margin round a centred row
       const centred = `<div style="width:900px"><div style="display:flex;gap:8px;max-width:400px;margin:0 auto"><p style="margin:0;flex:1">${words}</p><a href="#p4" style="flex:none;width:60px;height:44px">p. 4</a></div></div>`;
       expect(await found(centred, 'early-wrap', 900)).toEqual([]);
+    });
+
+    it('two tiles, and words that fill a ragged row, pass', async () => {
       // two tiles side by side are not words and their citation
       const tile = (t: string) => `<div style="width:150px"><p>${t}</p></div>`;
       expect(
@@ -124,14 +145,16 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
       ).toEqual([]);
     });
 
+    // words that run up to a chip on the right are not held to the line length
+    const long = line('flex:1').replace('word '.repeat(30).trim(), 'word '.repeat(60).trim()).replace('700px', '860px');
+    const cited = long.replace('<button', '<a href="#p4"').replace('</button>', '</a>');
+
     it('words up to a chip on the right pass, the line length too', async () => {
-      // words that run up to a chip on the right are not held to the line length
-      const long = line('flex:1')
-        .replace('word '.repeat(30).trim(), 'word '.repeat(60).trim())
-        .replace('700px', '860px');
-      const cited = long.replace('<button', '<a href="#p4"').replace('</button>', '</a>');
       expect(await found(cited, 'line-length', 900)).toEqual([]);
       expect(await found(long, 'line-length', 900)).toHaveLength(1);
+    });
+
+    it('words that fit on one line beside their citation pass, and a side column is no part of them', async () => {
       // so are words that fit on one line beside their citation
       const oneLine = cited.replace('word '.repeat(60).trim(), 'word '.repeat(17).trim());
       expect(await found(oneLine, 'line-length', 900)).toEqual([]);
@@ -141,10 +164,13 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
     });
   });
 
-  it('line length: short text and a heading are not judged, however wide', async () => {
+  it('line length: short text is not judged, however wide', async () => {
     expect(await found('<p style="margin:16px">A short sentence of ordinary length.</p>', 'line-length', 900)).toEqual(
       [],
     );
+  });
+
+  it('line length: a heading is not judged, however wide', async () => {
     const h = `<h2 style="margin:16px;font-size:14px">${'word '.repeat(30).trim()}</h2>`;
     expect(await found(h, 'line-length', 1400)).toEqual([]);
   });
@@ -156,12 +182,15 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
     expect(await found('<p style="margin:16px;font-size:12px">Caption</p>', 'body-size')).toEqual([]);
   });
 
-  it('gap scale: a 10px gap fails, a 12px gap passes, and so does a 6px gap in a line of words', async () => {
+  it('gap scale: a 10px gap fails, a 12px gap passes', async () => {
     const stack = (gap: number) =>
       `<div style="margin:16px"><div style="height:20px">One</div><div style="height:20px;margin-top:${gap}px">Two</div></div>`;
     expect(await found(stack(10), 'gap-scale')).toEqual([{ item: '"Two"', severity: 'fix' }]);
     expect(await found(stack(12), 'gap-scale')).toEqual([]);
     expect(await found(stack(0), 'gap-scale')).toEqual([]);
+  });
+
+  it('gap scale: a 6px gap in a line of words passes', async () => {
     const words = '<p style="margin:16px">Pick a <b>game</b> and <i>a number</i> to play</p>';
     expect(await found(words, 'gap-scale')).toEqual([]);
   });
@@ -181,11 +210,15 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
     expect(await found(flow, 'gap-scale')).toHaveLength(1);
   });
 
+  const row = (style: string, second = '') =>
+    `<div style="display:flex;margin:16px;${style}"><span>Left</span><span ${second}>Right</span></div>`;
+
   it('gap scale: free space a layout spreads is not a spacing choice', async () => {
-    const row = (style: string, second = '') =>
-      `<div style="display:flex;margin:16px;${style}"><span>Left</span><span ${second}>Right</span></div>`;
     expect(await found(row('justify-content:space-between'), 'gap-scale')).toEqual([]);
     expect(await found(row('', 'style="margin-left:auto"'), 'gap-scale')).toEqual([]);
+  });
+
+  it('gap scale: a 10px gap or margin in the same row still fails', async () => {
     expect(await found(row('gap:10px'), 'gap-scale')).toHaveLength(1);
     expect(await found(row('', 'style="margin-left:10px"'), 'gap-scale')).toHaveLength(1);
     const col = (style: string) =>
