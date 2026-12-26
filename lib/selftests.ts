@@ -28,6 +28,7 @@ export const TOOLS = [
   'review',
   'semgrep',
   'sync',
+  'ui-scope',
   'unmeasured',
   'visual-review',
 ];

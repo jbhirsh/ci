@@ -155,6 +155,12 @@ describe("reuse, the previous tip's run", () => {
     });
   });
 
+  it('takes them when only a browser test or another workflow changed', () => {
+    const changed = 'e2e/home.spec.ts\n.github/workflows/e2e.yml\n';
+    expect(run({ ...push, changed }).taken).toBe(true);
+    expect(run({ ...push, changed: '.github/workflows/visual-shots.yml\n' }).found).toBeNull();
+  });
+
   it('takes the shots itself when the push may change one', () => {
     for (const changed of ['src/App.tsx\n', 'scripts/page-waits.ts\nREADME.md\n', '', null]) {
       const got = run({ ...push, changed });

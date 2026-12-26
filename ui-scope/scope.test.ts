@@ -5,7 +5,16 @@ import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { PAGES } from '../lib/github.ts';
 import { importOnly, runAsScript, stepOutputs } from '../lib/test-script.ts';
-import { changedPaths, commented, decide, leavesScreens, main, touchesUi, worthComparing } from './scope.ts';
+import {
+  changedPaths,
+  commented,
+  decide,
+  leavesScreens,
+  main,
+  touchesUi,
+  workflowOf,
+  worthComparing,
+} from './scope.ts';
 import type { Api } from '../lib/comment.ts';
 
 const files =
@@ -68,6 +77,108 @@ describe('touchesUi', () => {
 
   it('is true for no files at all: a diff nobody can read is no proof', () => {
     expect(touchesUi([])).toBe(true);
+  });
+});
+
+describe('a narrower question', () => {
+  const shots = { workflow: '.github/workflows/visual-shots.yml', shots: true };
+
+  it.each([
+    'e2e/home.spec.ts',
+    'e2e/phone.spec.ts',
+    'e2e/deep/visually.spec.ts',
+    'e2e/visual.spec.ts-old/a.spec.ts',
+    '.github/workflows/e2e.yml',
+  ])('%s changes no screenshot', (changed) => {
+    expect(leavesScreens(changed, shots)).toBe(true);
+  });
+
+  it.each([
+    'e2e/visual.spec.ts',
+    'e2e/coverage/coverage.spec.ts',
+    'e2e/visual.ts',
+    'e2e/fixtures.ts',
+    'e2e/fixtures/files.ts',
+    'tests/visual/pages.spec.ts',
+    'src/e2e/a.spec.ts',
+    'e2e/a.spec.ts-snapshots/home.png',
+    '.github/workflows/visual-shots.yml',
+    '.github/actions/setup/action.yml',
+    '.github/ci.json',
+  ])('%s may change a screenshot', (changed) => {
+    expect(leavesScreens(changed, shots)).toBe(false);
+  });
+
+  it('counts only the running workflow, and every spec, for its own jobs', () => {
+    const own = { workflow: '.github/workflows/e2e.yml' };
+    expect(leavesScreens('.github/workflows/e2e.yml', own)).toBe(false);
+    expect(leavesScreens('.github/workflows/ci.yml', own)).toBe(true);
+    expect(leavesScreens('e2e/home.spec.ts', own)).toBe(false);
+    expect(touchesUi(['e2e/home.spec.ts'], shots)).toBe(false);
+    expect(worthComparing(['e2e/visual.spec.ts', 'e2e/home.spec.ts'], shots)).toBe(true);
+    expect(worthComparing(['e2e/home.spec.ts'], shots)).toBe(false);
+  });
+
+  it('reads the running workflow from its ref', () => {
+    expect(workflowOf('o/r/.github/workflows/e2e.yml@refs/pull/7/merge')).toBe('.github/workflows/e2e.yml');
+    expect(workflowOf('')).toBeUndefined();
+    expect(workflowOf(undefined)).toBeUndefined();
+  });
+
+  const env = {
+    EVENT_NAME: 'pull_request',
+    REPO: 'o/r',
+    PR: '7',
+    GITHUB_WORKFLOW_REF: 'o/r/.github/workflows/e2e.yml@refs/pull/7/merge',
+    SCREENSHOTS: 'visual-shots.yml',
+  };
+
+  it('looks for comments only in what would run something', () => {
+    const asked: string[][] = [];
+    decide(env, files({ filename: 'e2e/home.spec.ts' }, { filename: 'api/a.ts' }), (list) => {
+      asked.push(list);
+      return [];
+    });
+    expect(asked).toEqual([['e2e/home.spec.ts']]);
+  });
+
+  it('gives no `screens` answer unasked', () => {
+    const unasked = { ...env, SCREENSHOTS: '' };
+    expect('screens' in decide(unasked, files({ filename: 'api/a.ts' }))).toBe(false);
+  });
+
+  it('runs the browser tests but takes no screenshot for a change to a test alone', () => {
+    expect(decide(env, files({ filename: 'e2e/home.spec.ts' }))).toEqual({
+      ui: true,
+      screens: false,
+      compare: true,
+      why: 'e2e/home.spec.ts can change a screen: everything runs; no screenshot can differ',
+    });
+  });
+
+  it('answers each for its own workflow', () => {
+    expect(decide(env, files({ filename: '.github/workflows/visual-shots.yml' }))).toMatchObject({
+      ui: false,
+      screens: true,
+      why: '1 file(s), none that can change a screen: the browser jobs skip, the screenshots run',
+    });
+    expect(decide(env, files({ filename: '.github/workflows/ci.yml' }))).toMatchObject({
+      ui: false,
+      screens: false,
+    });
+  });
+
+  it('takes the screenshots when it cannot tell', () => {
+    expect(decide({ ...env, EVENT_NAME: 'push' }, files())).toMatchObject({ ui: true, screens: true });
+    expect(decide(env, files())).toMatchObject({ ui: true, screens: true });
+  });
+
+  it('writes `screens` only when asked', () => {
+    const out = stepOutputs();
+    vi.stubEnv('GITHUB_OUTPUT', out.file);
+    main(env, files({ filename: 'api/a.ts' }), () => {});
+    vi.unstubAllEnvs();
+    expect(out.read()).toEqual({ ui: 'false', screens: 'false', compare: 'false' });
   });
 });
 

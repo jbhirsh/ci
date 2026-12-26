@@ -14,7 +14,11 @@ description: >-
   (comment-only/code.ts). No setting: the rule is the same in every app. It
   reads the PR's file list through the API with the Actions token, and only
   when comments could decide it checks the PR out, as data: none of the PR's
-  code runs. The job needs `pull-requests: read` and `contents: read`.
+  code runs. The job needs `pull-requests: read` and `contents: read`. A
+  workflow other than the one running can't change what its jobs do, so its
+  change leaves them "false". `screens` answers for a screenshot run started
+  by hand (visual-shots/start), where browser tests that take no screenshot
+  don't count either.
 
 inputs:
   pr:
@@ -22,11 +26,19 @@ inputs:
       The PR's number, in a run its job started by hand (visual-shots/start).
       A pull_request run needs none.
     default: ""
+  screenshots:
+    description: >-
+      The screenshot workflow's file name, when another run takes the screenshots. It adds the
+      output `screens`.
+    default: ""
 
 outputs:
   ui:
     description: '"false" when no changed file can change a screen, else "true".'
     value: ${{ steps.compare.outputs.ui || steps.scope.outputs.ui }}
+  screens:
+    description: With `screenshots`, "false" when no changed file can change a screenshot, else "true".
+    value: ${{ steps.compare.outputs.screens || steps.scope.outputs.screens }}
 
 runs:
   using: composite
@@ -44,6 +56,7 @@ runs:
         EVENT_NAME: ${{ github.event_name }}
         REPO: ${{ github.repository }}
         PR: ${{ inputs.pr || github.event.pull_request.number }}
+        SCREENSHOTS: ${{ inputs.screenshots }}
       run: node "$GITHUB_ACTION_PATH/scope.ts"
 
     # The next three steps only turn "true" into "false". So a failure leaves "true" standing and
@@ -76,6 +89,7 @@ runs:
         EVENT_NAME: ${{ github.event_name }}
         REPO: ${{ github.repository }}
         PR: ${{ inputs.pr || github.event.pull_request.number }}
+        SCREENSHOTS: ${{ inputs.screenshots }}
         COMMENTS: "1"
         HEAD_DIR: ${{ github.workspace }}/.ui-scope-head
       run: node "$GITHUB_ACTION_PATH/scope.ts"
