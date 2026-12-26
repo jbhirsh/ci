@@ -121,7 +121,8 @@ describe('generate', () => {
     let registered = 0;
     let prepared = 0;
     const page = {
-      addInitScript: async () => void registered++,
+      // The adapter's own calls carry no script here; the crawl's carry its timer tracking.
+      addInitScript: async (script?: unknown) => void (script === undefined && registered++),
       on: () => undefined,
       url: () => 'http://localhost/',
       goto: async () => ({ headers: () => ({ 'content-type': 'text/html' }) }),

@@ -167,6 +167,11 @@
       "apps": ["BoardGames"]
     },
     {
+      "path": "e2e/coverage/settle.ts",
+      "source": "visual-coverage/settle.ts",
+      "apps": ["BoardGames"]
+    },
+    {
       "path": "e2e/coverage/record.ts",
       "source": "visual-coverage/record.ts",
       "apps": ["BoardGames"]
@@ -209,6 +214,11 @@
     {
       "path": "tests/visual/coverage/panels.ts",
       "source": "visual-coverage/panels.ts",
+      "apps": ["fog-and-frontier"]
+    },
+    {
+      "path": "tests/visual/coverage/settle.ts",
+      "source": "visual-coverage/settle.ts",
       "apps": ["fog-and-frontier"]
     },
     {

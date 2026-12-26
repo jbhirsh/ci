@@ -1,13 +1,13 @@
 // The owner's screens (ci#434). Synced beside crawl.ts, which calls it and replays its steps.
 //
-// The visitor crawl opens a screen, then `look` switches that same page to the owner and notes what
-// appeared. `ownerPass` then opens only those controls, and what they lead to. So the screens both
-// see are walked once. Each shot later replays the same steps from a fresh load.
+// The visitor crawl opens a screen, then `look` switches that page to the owner and notes what
+// appeared. `ownerPass` opens only those controls and what they lead to. Each shot replays the steps.
 //
-// No timers: a click waits for the screen to change, then for the app's own `settled`.
+// No timers decide: a click is read once the page is done (settle.ts) and the app says `settled`.
 
 import { AS_OWNER, keyOf, pageName } from './keys.ts';
 import type { Offered, Open, Page, Step } from './keys.ts';
+import { beforeClick, rethrowHang, settle } from './settle.ts';
 
 /** How an app makes a page the owner's. */
 export interface Owner {
@@ -27,8 +27,6 @@ const DEPTH = 4;
 /** How many controls that look alike are opened on a screen both see. Her own screens open every one. */
 const PER_LOOK = 2;
 const CLICK_LIMIT_MS = 3000;
-/** How long a click waits for a change: a limit, never the success path. */
-const CHANGE_LIMIT_MS = 1500;
 /** Never pressed. The app's faked server is the real guard. */
 const NEVER = /\b(delete|remove|sign out|log out|discard|reset|clear|erase|save|approve|generate|regenerate|find)\b/i;
 /** A button that changes a sheet without opening another. */
@@ -119,25 +117,25 @@ const screenNow = async (page: Page): Promise<Screen> => (await page.evaluate(SC
 
 /** Switches the loaded page. A page only the owner has sent the visitor away, so it is opened again. */
 export async function ownerSwitch(page: Page, path: string, owner: Owner): Promise<void> {
+  await beforeClick(page);
   await owner.switch(page);
   const want = JSON.stringify(new URL(path, 'http://app.test').pathname);
   // In the app, without a reload, which would undo the switch.
   await page.evaluate(
     `location.pathname === ${want} || (history.pushState(null, '', ${want}), dispatchEvent(new PopStateEvent('popstate')))`,
   );
+  await settle(page);
   await owner.settled(page);
 }
 
 /** Clicks the nth control of the screen on top. False when nothing changed. */
 export async function press(page: Page, step: Step, owner: Owner): Promise<boolean> {
-  // Kept in the page, so the wait compares with it and no value is built into code.
+  await beforeClick(page);
+  // Kept in the page, so it is compared there and no value is built into code.
   await page.evaluate(`(window.__before = ${IDENTITY})`);
   await page.locator(`[data-crawl="${step.nth}"]`).nth(0).click({ timeout: CLICK_LIMIT_MS });
-  try {
-    await page.waitForFunction(`${IDENTITY} !== window.__before`, undefined, { timeout: CHANGE_LIMIT_MS });
-  } catch {
-    return false;
-  }
+  await settle(page);
+  if (!(await page.evaluate(`${IDENTITY} !== window.__before`))) return false;
   await owner.settled(page);
   return true;
 }
@@ -335,6 +333,7 @@ export async function ownerPass(core: OwnerCore, owner: Owner, leads: readonly L
       await core.replayTo(at.path, at.steps, page);
       here = await screenNow(page);
     } catch (error) {
+      rethrowHang(error);
       return [failed(`${at.route} as the owner`, error)];
     }
     const finds: Find[] = [];
@@ -362,6 +361,7 @@ export async function ownerPass(core: OwnerCore, owner: Owner, leads: readonly L
         }
         found = reached(at, step, before, await screenNow(page), c.mode, walked);
       } catch (error) {
+        rethrowHang(error);
         finds.push(failed(`${at.route}: "${c.name}" as the owner`, error));
         continue;
       }
@@ -419,6 +419,7 @@ export async function ownerPass(core: OwnerCore, owner: Owner, leads: readonly L
       } else await core.replayTo(path, state.steps, page);
       return [{ offered: offeredOf(state), finds: await explore(page, new Set(), state, wants, visited) }];
     } catch (error) {
+      rethrowHang(error);
       return [failed(`${path} as the owner`, error)];
     }
   };

@@ -6,7 +6,6 @@ const MAX_PAGES = 120;
 const MAX_TRIGGERS = 60;
 const PER_LOOK = 2;
 const DEPTH = 2;
-const OPEN_LIMIT_MS = 1500;
 const CLICK_LIMIT_MS = 3000;
 import type { Page } from './crawl.ts';
 
@@ -234,7 +233,6 @@ describe('crawl, pop-ups', () => {
       { role: 'dialog', name: 'More' },
     ]);
     expect(c.log.timeouts).toContain(CLICK_LIMIT_MS);
-    expect(c.log.timeouts).toContain(OPEN_LIMIT_MS);
   });
 
   it('goes no deeper than the depth limit', async () => {
