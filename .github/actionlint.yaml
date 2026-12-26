@@ -1,10 +1,12 @@
 # actionlint's own copy of action inputs lacks create-github-app-token v3's `client-id`, though
 # `app-id` is deprecated. Delete this once rhysd/actionlint:latest knows it.
 paths:
-  .github/workflows/pr-changes.yml:
+  .github/workflows/pr-description.yml:
     ignore:
       - 'input "client-id" is not defined in action "actions/create-github-app-token@v3"'
-      # nor GitHub's `queue` key (May 2026), which pr-changes.yml needs
+      # its copy also requires `app-id`, which the client-id step leaves out
+      - 'missing input "app-id" which is required by action "actions/create-github-app-token@v3"'
+      # nor GitHub's `queue` key (May 2026), which pr-description.yml needs
       - 'unexpected key "queue" for "concurrency" section'
   .github/workflows/rerun-unstarted.yml:
     ignore:
