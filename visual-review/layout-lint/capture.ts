@@ -285,8 +285,9 @@ export async function capture(
   keep = false,
   condition?: Condition,
   scheme: Scheme = 'dark',
+  axe = true,
 ): Promise<{ screen: Screen; png: Buffer; shown?: Buffer; pageHeight?: number; scrollY?: number }> {
-  return limited(() => captureOne(url, steps, width, height, open, scope, band, feature, keep, condition, scheme));
+  return limited(() => captureOne(url, steps, width, height, open, scope, band, feature, keep, condition, scheme, axe));
 }
 
 // a stream is answered only when it ends, which may be never: it is no data the screen waits for
@@ -354,6 +355,7 @@ async function captureOne(
   keep: boolean,
   condition: Condition | undefined,
   scheme: Scheme,
+  axe: boolean,
 ): Promise<{ screen: Screen; png: Buffer; shown?: Buffer; pageHeight?: number; scrollY?: number }> {
   const browser = await open();
   // closed as soon as the picture is taken, so its memory is free while the ink is read
@@ -389,7 +391,8 @@ async function captureOne(
     const measured = await page.evaluate<Screen>(
       `(window.__lintScope = ${JSON.stringify(scope ?? '')}, window.__lintFeature = ${JSON.stringify(feature ?? [])}, ${MEASURE})`,
     );
-    const hits = await page.evaluate<AxeHit[]>(`${await axeScript()};\n${AXE_RUN}`);
+    // not scanned: the screen carries no `axe`, so no check of it is counted
+    const hits = axe ? await page.evaluate<AxeHit[]>(`${await axeScript()};\n${AXE_RUN}`) : undefined;
     // a scope is a component: picture and item coordinates start at its corner. So a component mock
     // sits beside the build's component, not the page.
     const rawCrop = scope
@@ -405,11 +408,10 @@ async function captureOne(
     // the picture is the viewport: a page scrolled down has its items' coordinates start at the viewport's top
     const scrolled = crop ? 0 : await page.evaluate<number>('window.scrollY');
     if (scrolled) fromViewportTop(measured, scrolled);
-    const found = crop ? hits : shiftHits(hits, 0, scrolled);
+    const found = !hits || crop ? hits : shiftHits(hits, 0, scrolled);
     const motion = crop ? (measured.motion ?? []) : shiftHits<MotionHit>(measured.motion ?? [], 0, scrolled);
-    const screen = crop
-      ? cropScreen({ ...measured, axe: found, motion }, crop, height)
-      : { ...measured, axe: found, motion };
+    const all = { ...measured, ...(found ? { axe: found } : {}), motion };
+    const screen = crop ? cropScreen(all, crop, height) : all;
     // one screen is reviewed: visual review fails shots over 2.4 times their width (ci#247)
     //
     // not fullPage: it re-lays out taller, moving viewport-sized sheets (85svh) off the measured

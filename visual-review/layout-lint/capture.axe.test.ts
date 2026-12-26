@@ -6,6 +6,7 @@ import path from 'node:path';
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
 import { capture, cropScreen } from './capture.ts';
+import { lintState } from './state.ts';
 import type { Screen } from './types.ts';
 
 const hasBrowser = (() => {
@@ -25,6 +26,8 @@ const page = (body: string, head = '<title>t</title>') => {
   return `file://${f}`;
 };
 
+const out = () => mkdtempSync(path.join(tmpdir(), 'ax-out-'));
+
 describe.skipIf(!hasBrowser)('the scan in the capture, in a real browser', () => {
   it('finds a button with no name, where it sits', async () => {
     const { screen } = await capture(
@@ -36,6 +39,16 @@ describe.skipIf(!hasBrowser)('the scan in the capture, in a real browser', () =>
     const hit = screen.axe?.find((a) => a.rule === 'button-name');
     expect(hit).toMatchObject({ target: '#b', wcag: expect.arrayContaining(['4.1.2']) });
     expect(hit?.box).toEqual({ x: 20, y: expect.any(Number), w: 60, h: 44 });
+  });
+
+  it('scans nothing when told not to, and counts no scan', async () => {
+    const url = page('<h1>Hi</h1><button style="margin:30px 20px;width:60px;height:44px"></button>');
+    const scanned = await lintState({ name: 'scanned', out: out(), url, stress: [] });
+    const skipped = await lintState({ name: 'skipped', out: out(), url, stress: [], axe: false });
+    expect(scanned.findings.map((f) => f.rule)).toContain('axe');
+    expect(skipped.findings.map((f) => f.rule)).not.toContain('axe');
+    expect(skipped.build).not.toHaveProperty('axe');
+    expect(skipped.checked).toBe(scanned.checked - 1);
   });
 
   it('is clean on a page that follows the rules', async () => {

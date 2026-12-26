@@ -130,7 +130,7 @@ export async function lintVisualState(
   writeFileSync(file, await frozenPage(page, received));
   const size = page.viewportSize() ?? { width: 402, height: 874 };
   const dark = await page.evaluate<boolean>("matchMedia('(prefers-color-scheme: dark)').matches");
-  // a desktop's screen is held to every rule, but to none of the harder conditions
+  // a desktop's screen is held to every rule but axe's (below), and to none of the harder conditions
   const wide = size.width > PHONE_MAX;
   // after the copy is frozen, so the conditions (and their undoing) never reach it
   const stress = wide ? [] : await stressing(page);
@@ -142,6 +142,9 @@ export async function lintVisualState(
     width: size.width,
     height: size.height,
     stress,
+    // Both apps' axe-check.ts scans every desktop screen this lints, by the same rules, with sticky bars
+    // unstuck. A phone's is still scanned here.
+    ...(wide ? { axe: false } : {}),
     ...(dark ? {} : { scheme: 'light' as const }),
   });
   // naming components only matters for a review page's mock parts, so unreviewed built screens
