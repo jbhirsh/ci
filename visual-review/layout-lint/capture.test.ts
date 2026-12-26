@@ -306,6 +306,12 @@ describe('band', () => {
     });
   });
 
+  it('stays inside the picture when every item that draws ink is off it', () => {
+    const off = (box: Item['box']) => inkRows({ ...screen, items: [{ ...items[0], box }] });
+    expect(off({ x: 500, y: 100, w: 20, h: 20 })).toMatchObject({ x: 39, w: 1 });
+    expect(off({ x: 4, y: 900, w: 20, h: 20 })).toMatchObject({ y: 299, h: 1 });
+  });
+
   it('takes only that part and reads the same ink as the whole picture', async () => {
     // the black blocks sit 3px in and 5px down in each icon
     const whole = (() => {
