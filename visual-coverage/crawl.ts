@@ -2,7 +2,7 @@
 // coverage spec and runs in the app's Playwright run. It imports only types from Playwright and its own
 // folder's files.
 //
-// No timer: a click waits for its pop-up, and the limit only means it opened none. Pages are ready on load.
+// No timer decides anything: what a click opened is read once the page has nothing left to do (settle.ts).
 
 import { keyOf, pageName } from './keys.ts';
 import type { Locator, Offered, Open, Page, Scope, Step } from './keys.ts';
@@ -12,6 +12,7 @@ import type { Core } from './panels.ts';
 import { look, ownerPass, ownerSwitch, press } from './owner.ts';
 import type { Lead, Owner } from './owner.ts';
 import { inferPatterns, patternOf } from './patterns.ts';
+import { beforeClick, rethrowHang, settle, watch } from './settle.ts';
 
 const MAX_PAGES = 120;
 const MAX_TRIGGERS = 60;
@@ -20,8 +21,6 @@ const PER_LOOK = 2;
 /** Rounds of pages found inside panels, each looked at in turn, before the crawl stops following them. */
 const PANEL_ROUNDS = 3;
 const DEPTH = 2;
-/** How long a click waits for a pop-up before the control counts as opening none: a limit, never success. */
-const OPEN_LIMIT_MS = 1500;
 /** How long a click waits for its control to be ready: a limit, never the success path. */
 const CLICK_LIMIT_MS = 3000;
 /** A link to a file, not a page. */
@@ -258,6 +257,13 @@ async function triggerLocator(page: Page, scope: Scope, nth: number): Promise<Lo
   return root.locator(TRIGGERS).locator('visible=true').nth(nth);
 }
 
+/** Clicks the nth trigger, and waits out what that sets going. */
+async function clickTrigger(page: Page, scope: Scope, nth: number): Promise<void> {
+  await beforeClick(page);
+  await (await triggerLocator(page, scope, nth)).click({ timeout: CLICK_LIMIT_MS });
+  await settle(page);
+}
+
 /**
  * Puts the saved entries in storage (`on`), or takes their keys out. True when storage changed, so
  * the page must reload.
@@ -290,6 +296,7 @@ async function goto(page: Page, url: string): Promise<void> {
 
 async function load(page: Page, origin: string, path: string, seams: Seams, saved = false): Promise<void> {
   await seams.prepare?.(page);
+  await watch(page);
   const url = new URL(path, origin).href;
   await goto(page, url);
   // Storage is the origin's, so it is set from the page itself, and the page loaded again to read it.
@@ -301,6 +308,7 @@ async function load(page: Page, origin: string, path: string, seams: Seams, save
     await goto(page, url);
   }
   await seams.ready?.(page);
+  await settle(page);
 }
 
 /**
@@ -327,7 +335,7 @@ export async function replay(
     else if (step.kind === 'owner') {
       if (!(await press(page, step, seams.owner!))) throw new Error(`"${step.name}" opened nothing`);
     } else if (step.kind) await panelStep(page, step);
-    else await (await triggerLocator(page, step.scope, step.nth)).click({ timeout: CLICK_LIMIT_MS });
+    else await clickTrigger(page, step.scope, step.nth);
   }
 }
 
@@ -354,6 +362,7 @@ export async function crawl(page: Page, origin: string, seams: Seams = {}): Prom
     try {
       await load(page, origin, path, seams);
     } catch (error) {
+      rethrowHang(error);
       // A link to a download, or a page that will not load: noted, and the crawl goes on.
       const why = String(error instanceof Error ? error.message : error).split('\n')[0];
       skipped.push(`${path}: ${/Download is starting/.test(why) ? 'a download' : why}`);
@@ -385,6 +394,7 @@ export async function crawl(page: Page, origin: string, seams: Seams = {}): Prom
       const lead = await look(on, at, seams.owner);
       if (lead) into.leads.push(lead);
     } catch (error) {
+      rethrowHang(error);
       // Her switch failing on one screen costs that screen, not the visitor's crawl.
       into.skipped.push(`${at.key} as the owner: ${String(error).split('\n')[0]}`);
     }
@@ -438,7 +448,7 @@ export async function crawl(page: Page, origin: string, seams: Seams = {}): Prom
     /** each route's first page's controls, and which of them opened a panel */
     const firsts = new Map<string, Parameters<typeof otherPageClicks>[0]>();
     const pass4 = async (on: Page, sink: Sink, route: string, path: string, base: Open[], only: Set<number>) => {
-      const res = await panelPass(on, coreOf(on, origin, path, seams, sink), {
+      const res = await panelPass(on, coreOf(on, origin, { route, path }, seams, sink), {
         route,
         path,
         base,
@@ -462,7 +472,8 @@ export async function crawl(page: Page, origin: string, seams: Seams = {}): Prom
         try {
           await load(page, origin, path, seams);
           seen.add(path);
-        } catch {
+        } catch (error) {
+          rethrowHang(error);
           // A link that is not a page: left out, as in pass 1.
         }
       }
@@ -542,11 +553,18 @@ export async function crawl(page: Page, origin: string, seams: Seams = {}): Prom
 }
 
 /** What panels.ts takes from the crawl, for one page. */
-function coreOf(page: Page, origin: string, path: string, seams: Seams, { add, note }: Sink): Core {
+function coreOf(
+  page: Page,
+  origin: string,
+  { route, path }: { route: string; path: string },
+  seams: Seams,
+  { add, note, skipped }: Sink,
+): Core {
   return {
     replayTo: (steps) => replay(page, origin, path, steps, seams),
     triggers: () => triggersOf(page, 'body'),
-    clickTrigger: async (nth) => (await triggerLocator(page, 'body', nth)).click({ timeout: CLICK_LIMIT_MS }),
+    clickTrigger: (nth) => clickTrigger(page, 'body', nth),
+    skip: (why) => void skipped.push(`${route}: ${why}`),
     links: () => linksOf(page, origin),
     add: async (o) => add(o) && note(o),
   };
@@ -611,29 +629,23 @@ async function probe(
     looked += 1;
     const before = await openNow(page);
     try {
-      await (await triggerLocator(page, at.scope, nth)).click({ timeout: CLICK_LIMIT_MS });
-    } catch {
+      await clickTrigger(page, at.scope, nth);
+    } catch (error) {
+      rethrowHang(error);
       // Covered, off screen or not clickable: noted, and the page is put back as it was.
       sink.skipped.push(`${at.route}: "${t.name}" (could not be clicked)`);
       await replay(page, origin, at.path, at.steps, seams, at.saved);
       continue;
     }
-    let opened = true;
-    try {
-      await page.waitForFunction(`(${OPEN_NOW}).length > ${before.length}`, undefined, {
-        timeout: OPEN_LIMIT_MS,
-      });
-    } catch {
-      opened = false;
-    }
+    const now = await openNow(page);
+    const opened = now.length > before.length;
     if (!opened) {
       if (at.depth === 0) sink.inertAt(at.path).add(nth);
       // A control that opens nothing may still have changed the page (a toggle, a link): start again if it did.
-      const now = await triggersOf(page, at.scope);
-      if (now.map((n) => n.name).join('|') !== names) await replay(page, origin, at.path, at.steps, seams, at.saved);
+      const left = await triggersOf(page, at.scope);
+      if (left.map((n) => n.name).join('|') !== names) await replay(page, origin, at.path, at.steps, seams, at.saved);
       continue;
     }
-    const now = await openNow(page);
     const fresh = now.filter((o) => !before.some((b) => b.role === o.role && b.name === o.name));
     const open = [...at.open, ...fresh];
     const steps = [...at.steps, { scope: at.scope, nth, name: t.name }];

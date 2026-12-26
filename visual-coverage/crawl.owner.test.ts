@@ -49,6 +49,7 @@ function fake(site: Site) {
     },
     evaluate: async (expr: string) => {
       if (expr.startsWith('(window.__before = ')) return (before = open.length);
+      if (expr.endsWith('!== window.__before')) return open.length !== before;
       if (expr.startsWith('location.pathname === ')) return undefined;
       if (expr.includes('data-crawl')) return screen();
       if (expr.includes('localStorage.setItem')) return false;
@@ -59,11 +60,8 @@ function fake(site: Site) {
     // Her controls open nothing here.
     locator: (sel: string) =>
       sel.startsWith('[data-crawl') ? { nth: () => ({ click: async () => undefined }) } : body,
-    waitForFunction: async (expr: string) => {
-      const count = /> (\d+)$/.exec(expr);
-      if (count ? open.length > Number(count[1]) : open.length !== before) return true;
-      throw new Error('timeout');
-    },
+    // Only a pop-up's own controls wait, for it to be there.
+    waitForFunction: async () => true,
   } as unknown as Page;
   const hers: Owner = {
     switch: async () => {

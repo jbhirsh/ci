@@ -22,10 +22,9 @@ describe('panelPass, when recording a screen moves the page', () => {
     const replays: Step[][] = [];
     const page = {
       evaluate: async (expr: string) => {
-        if (expr.startsWith('(window.__panels = ')) return shown ? ['Details'] : [];
+        if (expr.includes(".map((el) => el.getAttribute('aria-label')")) return shown ? ['Details'] : [];
         return [];
       },
-      waitForFunction: async () => undefined,
     } as unknown as Page;
     await panelPass(
       page,
@@ -38,6 +37,7 @@ describe('panelPass, when recording a screen moves the page', () => {
         clickTrigger: async () => void (shown = true),
         links: async () => [],
         add: async () => moved,
+        skip: () => undefined,
       },
       { route: '/', path: '/', base: [], only: new Set([0]) },
     );

@@ -1,10 +1,11 @@
 // What the crawl finds beyond pop-ups (ci#362): panels, their tabs, and short flows. It is synced
 // beside crawl.ts, which calls it as pass 4 and passes `Core`. So it imports nothing from crawl.ts.
 //
-// No timers: a click waits for the page's own change.
+// No timers decide anything: each change is read once the page has nothing left to do (settle.ts).
 
 import { keyOf } from './keys.ts';
 import type { Offered, Open, Page, Step } from './keys.ts';
+import { beforeClick, rethrowHang, settle } from './settle.ts';
 
 /**
  * A panel is a new visible `section` or `region` with an `aria-label` (`region:<name>`); only the
@@ -27,8 +28,6 @@ const FLOW_DEPTH = 3;
  * keys get `page:<parameter values>` after the first.
  */
 export const MAX_PAGES_PER_ROUTE = 12;
-/** How long a click waits for the page to change: a limit, never the success path. */
-const CHANGE_LIMIT_MS = 1500;
 const CLICK_LIMIT_MS = 3000;
 const UNSAFE = /\b(delete|remove|sign out|log out|discard|reset|clear|erase)\b/i;
 
@@ -105,7 +104,7 @@ const FILL = `(() => {
 
 /** The visible panels, by name, in the order `locator(PANELS).locator('visible=true')` lists them. */
 async function panelsNow(page: Page): Promise<string[]> {
-  return (await page.evaluate(`(window.__panels = ${PANEL_NAMES})`)) as string[];
+  return (await page.evaluate(PANEL_NAMES)) as string[];
 }
 
 async function shapeOf(page: Page): Promise<void> {
@@ -113,14 +112,9 @@ async function shapeOf(page: Page): Promise<void> {
   await page.evaluate(`(window.__shape = ${SHAPE})`);
 }
 
-/** Waits until the page's shape is not the one `shapeOf` took; false when it did not change within the limit. */
+/** Whether the page's shape is not the one `shapeOf` took. */
 async function changedFrom(page: Page): Promise<boolean> {
-  try {
-    await page.waitForFunction(`(${SHAPE}) !== window.__shape`, undefined, { timeout: CHANGE_LIMIT_MS });
-    return true;
-  } catch {
-    return false;
-  }
+  return (await page.evaluate(`(${SHAPE}) !== window.__shape`)) as boolean;
 }
 
 /**
@@ -131,6 +125,7 @@ async function changedFrom(page: Page): Promise<boolean> {
  */
 export async function panelStep(page: Page, step: Step): Promise<void> {
   if (step.kind === 'tab') {
+    await beforeClick(page);
     await page
       .locator(PANELS)
       .locator('visible=true')
@@ -139,10 +134,12 @@ export async function panelStep(page: Page, step: Step): Promise<void> {
       .locator('visible=true')
       .nth(step.nth)
       .click({ timeout: CLICK_LIMIT_MS });
-    return;
+  } else {
+    await page.evaluate(FILL);
+    await beforeClick(page);
+    await page.locator('button').locator('visible=true').nth(step.nth).click({ timeout: CLICK_LIMIT_MS });
   }
-  await page.evaluate(FILL);
-  await page.locator('button').locator('visible=true').nth(step.nth).click({ timeout: CLICK_LIMIT_MS });
+  await settle(page);
 }
 
 /** What the pass takes from crawl.ts. */
@@ -160,6 +157,8 @@ export interface Core {
    * changed, so it must be loaded again (owner.ts).
    */
   add(o: Offered): void | Promise<boolean>;
+  /** notes a control the pass could not click */
+  skip(why: string): void;
 }
 
 export interface Where {
@@ -213,17 +212,14 @@ export async function panelPass(
     const before = await panelsNow(page);
     try {
       await core.clickTrigger(nth);
-    } catch {
+    } catch (error) {
+      rethrowHang(error);
       // Another route page may lack or cover the control: the page is restored.
+      core.skip(`"${t?.name ?? nth}" (could not be clicked)`);
       await core.replayTo([]);
       continue;
     }
-    // A condition wait on the page's own change: a panel appears.
-    try {
-      await page.waitForFunction(`(${PANEL_NAMES}).some((n) => !window.__panels.includes(n))`, undefined, {
-        timeout: CHANGE_LIMIT_MS,
-      });
-    } catch {
+    if (fresh(before, await panelsNow(page)).length === 0) {
       await core.replayTo([]);
       continue;
     }
@@ -251,7 +247,9 @@ export async function panelPass(
         };
         try {
           await panelStep(page, next);
-        } catch {
+        } catch (error) {
+          rethrowHang(error);
+          core.skip(`"${tab.name}" (could not be clicked)`);
           continue;
         }
         const now = (await page.evaluate(tabsExpression(panelAt))) as {
@@ -282,6 +280,7 @@ async function flows(
   await core.replayTo(steps);
   // A button that waits for a number is enabled once its fields hold the sample value.
   await page.evaluate(FILL);
+  await settle(page);
   const buttons = (await page.evaluate(flowButtons())) as { name: string; nth: number }[];
   for (const { name, nth } of buttons) {
     await core.replayTo(steps);
@@ -289,7 +288,9 @@ async function flows(
     const step: Step = { scope: 'body', nth, name, kind: 'flow' };
     try {
       await panelStep(page, step);
-    } catch {
+    } catch (error) {
+      rethrowHang(error);
+      core.skip(`"${name}" (could not be clicked)`);
       continue;
     }
     if (!(await changedFrom(page))) continue;

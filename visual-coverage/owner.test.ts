@@ -38,7 +38,6 @@ function fake(states: Record<string, State>, moves: Moves = {}) {
   const log = {
     pressed: [] as string[],
     clicks: [] as unknown[],
-    waits: [] as unknown[],
     settled: 0,
     pushed: [] as string[],
   };
@@ -56,6 +55,7 @@ function fake(states: Record<string, State>, moves: Moves = {}) {
   const page = {
     evaluate: async (expr: string) => {
       if (expr.startsWith('(window.__before = ')) return (before = identity());
+      if (expr.endsWith('!== window.__before')) return identity() !== before;
       if (expr.startsWith('location.pathname === ')) {
         const want = JSON.parse(/=== (".*?") \|\|/.exec(expr)![1]) as string;
         if (want !== path) {
@@ -79,10 +79,6 @@ function fake(states: Record<string, State>, moves: Moves = {}) {
         },
       }),
     }),
-    waitForFunction: async (expr: string, _: undefined, options: unknown) => {
-      log.waits.push([expr.endsWith('!== window.__before'), options]);
-      if (identity() === before) throw new Error('timeout');
-    },
   } as unknown as Page;
   const owner = (more: Partial<Owner> = {}): Owner => ({
     switch: async () => {
@@ -183,11 +179,10 @@ describe('press', () => {
       { home: { Open: 'sheet' } },
     );
 
-  it('clicks the control by its place, waits for the change, then for the app', async () => {
+  it('clicks the control by its place, then waits for the app when the screen changed', async () => {
     const f = app();
     expect(await press(f.page, { scope: 'body', nth: 0, name: 'Open' }, f.owner())).toBe(true);
     expect(f.log.clicks).toEqual([['[data-crawl="0"]', 0, { timeout: 3000 }]]);
-    expect(f.log.waits).toEqual([[true, { timeout: 1500 }]]);
     expect(f.log.settled).toBe(1);
   });
 
