@@ -15,8 +15,8 @@ const png = (w: number, h: number) =>
     data: new Uint8Array(w * SCALE * h * SCALE * 4).fill(255),
   });
 
-type Req = { resourceType: () => string };
-const req = (type = 'fetch'): Req => ({ resourceType: () => type });
+type Req = { resourceType: () => string; url: () => string };
+const req = (type = 'fetch'): Req => ({ resourceType: () => type, url: () => `http://x/${type}` });
 
 function fake() {
   const calls: string[] = [];
@@ -105,7 +105,7 @@ describe('capture waits for the page to have its data', () => {
     expect(none.calls).toContain('measure');
   });
 
-  it('gives up on a request nobody answers after ten seconds, so a hang ends', async () => {
+  it('fails on a request nobody answers after ten seconds, naming it', async () => {
     vi.useFakeTimers();
     try {
       const f = fake();
@@ -125,11 +125,16 @@ describe('capture waits for the page to have its data', () => {
         };
       };
       const shot = capture('http://x/', [], 40, 40, open);
+      let gaveUp = false;
+      shot.catch(() => (gaveUp = true));
+      const failed = expect(shot).rejects.toThrow(
+        "no answer after 10 s, so the screen can't be measured: http://x/fetch",
+      );
       await vi.advanceTimersByTimeAsync(9_999);
-      expect(f.calls).not.toContain('measure');
+      expect(gaveUp).toBe(false);
       await vi.advanceTimersByTimeAsync(1);
-      await shot;
-      expect(f.calls).toContain('measure');
+      await failed;
+      expect(f.calls).not.toContain('measure');
     } finally {
       vi.useRealTimers();
     }
