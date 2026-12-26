@@ -1,8 +1,18 @@
 import { mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
-import { describeBroken, generate, keepingMotion, recordAnswers, registerOnce, inSlice, sliceOf } from './generate.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  describeBroken,
+  generate,
+  keepingMotion,
+  recordAnswers,
+  registerOnce,
+  inSlice,
+  sliceOf,
+  toReplay,
+  MAX_TRACES,
+} from './generate.ts';
 import type { Response } from './generate.ts';
 import { SIDE } from './record.ts';
 
@@ -510,6 +520,161 @@ describe('keepingMotion', () => {
     const { page, set } = moving(false);
     await expect(keepingMotion(page, () => Promise.reject(new Error('gone')))).rejects.toThrow('gone');
     expect(set).toEqual(['no-preference']);
+  });
+});
+
+describe('toReplay', () => {
+  const failed = ['a', 'a', 'b', 'c', 'c'].map((key, i) => ({ key, i }));
+
+  it('takes one of each key before any key twice, up to the limit, and leaves the rest', () => {
+    const { chosen, rest } = toReplay(failed, 4);
+    expect(chosen.map((f) => f.i)).toEqual([0, 2, 3, 1]);
+    expect(rest.map((f) => f.i)).toEqual([4]);
+  });
+
+  it(`replays ${MAX_TRACES} at most`, () => {
+    const many = Array.from({ length: MAX_TRACES + 2 }, (_, i) => ({ key: `${i}` }));
+    expect(toReplay(many).chosen).toHaveLength(MAX_TRACES);
+    expect(toReplay(many).rest).toHaveLength(2);
+  });
+});
+
+describe('generate, the trace of a failed screen', () => {
+  const themes = ['one', 'two', 'three'];
+  const long = 'x'.repeat(400);
+
+  /** A run over a page with one key, where every theme's check fails, and its replays by a fake tracer. */
+  async function failing(
+    o: {
+      /** what the check finds, on a shot or on its replay */
+      find?: (name: string) => string;
+      start?: () => Promise<void>;
+      replayReady?: (nth: number) => Promise<void>;
+      shootFails?: string;
+      strays?: readonly string[];
+    } = {},
+  ) {
+    const started: unknown[] = [];
+    const stopped: string[] = [];
+    const pictured: unknown[] = [];
+    const strays: string[] = [];
+    let replaying = false;
+    let replays = 0;
+    const page = {
+      addInitScript: async () => undefined,
+      on: () => undefined,
+      url: () => 'http://localhost/',
+      goto: async () => ({ headers: () => ({ 'content-type': 'text/html' }) }),
+      evaluate: async () => [],
+      waitForFunction: async () => undefined,
+      locator: (): never => {
+        throw new Error('nothing on the page to click');
+      },
+      screenshot: async (options: unknown) => void pictured.push(options),
+      context: () => ({
+        tracing: {
+          start: async (options: unknown) => {
+            started.push(options);
+            await o.start?.();
+          },
+          stop: async ({ path: file }: { path: string }) => void stopped.push(file),
+        },
+      }),
+    };
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const atEnd: string[] = [];
+    const run = await generate(
+      page,
+      'http://localhost',
+      {
+        themes,
+        prepare: async () => undefined,
+        ready: async () => {
+          if (replaying) await o.replayReady?.(++replays);
+        },
+        shoot: async (_, name) => {
+          if (!o.shootFails || !name.endsWith('one')) return;
+          strays.push(...(o.strays ?? []));
+          throw new Error(o.shootFails);
+        },
+        ...(o.strays ? { strays: () => strays } : {}),
+      },
+      0,
+      '',
+      mkdtempSync(path.join(tmpdir(), 'generate-')),
+      [
+        { everyTheme: true, find: async (_, name) => (o.find ? o.find(name) : 'broken') },
+        { atEnd: true, find: async (_, name) => (atEnd.push(name), '') },
+      ],
+    );
+    log.mockClear();
+    replaying = true;
+    const attachments: { name: string; contentType: string; path?: string }[] = [];
+    const retrace = (limit?: number) => run.retrace({ outputPath: (...parts) => parts.join('/'), attachments }, limit);
+    const said = () => log.mock.calls.flat() as string[];
+    return { retrace, said, log, started, stopped, pictured, attachments, atEnd };
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('runs a check marked atEnd on the last of several themes', async () => {
+    const run = await failing();
+    expect(run.atEnd).toEqual(['route-home-three']);
+  });
+
+  it('records pictures and snapshots, pictures the screen as the shot did, and leaves no timer behind', async () => {
+    const run = await failing();
+    vi.useFakeTimers();
+    await run.retrace();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(run.started).toEqual(themes.map(() => ({ screenshots: true, snapshots: true })));
+    expect(run.pictured).toEqual(themes.map(() => ({ animations: 'disabled', caret: 'hide' })));
+    expect(run.stopped).toEqual(themes.map((t) => `replay/trace-route-home-${t}.zip`));
+  });
+
+  it('tells a replay that failed another way from one that failed the same way', async () => {
+    const run = await failing({ find: (name) => (name === 'route-home-two-replay' ? 'other' : 'broken') });
+    await run.retrace();
+    expect(run.said()).toEqual([
+      'trace 1 of 3, route-home-one: the replay failed the same way',
+      'trace 2 of 3, route-home-two: the replay failed differently:\nother',
+      'trace 3 of 3, route-home-three: the replay failed the same way',
+    ]);
+  });
+
+  it('keeps a replay’s long error to 300 characters', async () => {
+    const run = await failing({ replayReady: () => Promise.reject(new Error(long)) });
+    await run.retrace();
+    expect(run.said()[0]).toBe(`trace 1 of 3, route-home-one: the replay did not finish: ${'x'.repeat(300)}`);
+    expect(run.attachments).toHaveLength(3);
+  });
+
+  it('says why there is no trace when tracing cannot start', async () => {
+    const run = await failing({ start: () => Promise.reject(new Error(long)) });
+    await run.retrace();
+    expect(run.said()[0]).toBe(`trace 1 of 3, route-home-one: no trace: ${'x'.repeat(300)}`);
+    expect(run.attachments).toEqual([]);
+  });
+
+  it('names every screen after a hung replay as left without a trace', async () => {
+    const run = await failing({ replayReady: () => new Promise(() => undefined) });
+    vi.useFakeTimers();
+    const done = run.retrace(5000);
+    await vi.advanceTimersByTimeAsync(5000);
+    await done;
+    expect(run.said()).toEqual([
+      'trace 1 of 3, route-home-one: the replay did not finish: it was still running after 5 s',
+      'no trace for 2 more failed screen(s): route-home-two, route-home-three',
+    ]);
+  });
+
+  it('replays a screen that could not be shot but strayed', async () => {
+    const run = await failing({ find: () => '', shootFails: 'boom', strays: ['query Unstubbed'] });
+    await run.retrace();
+    expect(run.stopped).toEqual(['replay/trace-route-home-one.zip']);
   });
 });
 

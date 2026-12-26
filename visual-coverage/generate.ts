@@ -1,11 +1,10 @@
 // Generated shots (ci#317): a shot of everything the crawl finds, in each project and theme.
-// Synced into each app and run by `coverage.spec.ts`. Each key loads fresh, is clicked open, then shot
-// and checked (ci#400).
+// Synced into each app and run by `coverage.spec.ts` (ci#400).
 //
-// - A shot that can't be taken goes to `offered-<worker>.json` (`failed`), so a not-shot exception
-//   can stand (compare.ts). Check findings are returned, so every shot is written first.
-// - Each run crawls the whole app. `VISUAL_CRAWL_SLICE` ("1/2") divides only the shots and checks,
-//   by key alone.
+// - A shot that can't be taken goes to `offered-<worker>.json`, for compare.ts. Check findings are
+//   returned, so every shot is written first.
+// - Each run crawls the whole app. `VISUAL_CRAWL_SLICE` ("1/2") divides only the shots and checks.
+// - `retrace` replays failed screens with recording on.
 
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -13,7 +12,7 @@ import path from 'node:path';
 import { crawl, onPages, replay } from './crawl.ts';
 import { shotName } from './keys.ts';
 import type { Owner } from './owner.ts';
-import type { Offered, Page } from './crawl.ts';
+import type { Offered, Page, Seams } from './crawl.ts';
 import { SIDE, SHOTS, isOwn, ownPngs, partsNow, pngsSince, writeLine } from './record.ts';
 
 /** One GraphQL answer the visual run's stubs gave: the operation as sent and the `data` it returned (fixture.ts reads them). */
@@ -101,6 +100,11 @@ export interface Adapter<P extends Page> {
    * pass 3), so pop-ups only saved data opens are shot. Absent: first visits only.
    */
   saved?: Readonly<Record<string, string>>;
+  /**
+   * what the page and its `another`s have done that fails the test once it ends, such as an
+   * unstubbed call. A screen during which the list grew is replayed for a trace.
+   */
+  strays?(page: P): readonly string[];
   /** shoot every page of every route and what it opens (crawl.ts `everyPage`), not a sample */
   everyPage?: boolean;
   /** how the loaded page becomes the owner's (owner.ts): her screens are shot too. Absent: a visitor's only */
@@ -115,13 +119,122 @@ export interface Adapter<P extends Page> {
 export interface Check<P extends Page> {
   /** once per theme (its colours differ); without, once a state, on the first theme's page */
   everyTheme?: boolean;
-  /** once a state, after every other check, on the last theme's page. It is for a check that changes
-   * the page. A resize, say, closes a pop-up. */
+  /**
+   * once a state, after every other check, on the last theme's page. It is for a check that changes
+   * the page. A resize, say, closes a pop-up.
+   */
   atEnd?: boolean;
   /** called once with each page, before its first load, for what a check records as the page loads */
   watch?(page: P): void;
   /** what is wrong with the page as it was shot (`name`), as the text to show; empty when nothing is */
   find(page: P, name: string): Promise<string>;
+}
+
+/** The most failed screens replayed: each costs about what its shot and checks did. */
+export const MAX_TRACES = 5;
+
+/** A limit only ending a replay that hangs. */
+const REPLAY_LIMIT_MS = 120_000;
+
+/** The parts of Playwright's test info a trace goes to. */
+export interface Traced {
+  outputPath(...parts: string[]): string;
+  attachments: { name: string; contentType: string; path?: string }[];
+}
+
+/** The parts of a Playwright page a replay makes, beyond the crawl's. */
+interface Recorded {
+  context(): {
+    tracing: {
+      start(options: { screenshots: boolean; snapshots: boolean }): Promise<void>;
+      stop(options: { path: string }): Promise<void>;
+    };
+  };
+  screenshot(options: { animations: 'disabled'; caret: 'hide' }): Promise<unknown>;
+}
+
+/** A screen that failed the test, and how. */
+interface Failure<T> {
+  name: string;
+  key: string;
+  found: string;
+  shot: T;
+}
+
+/** The screens to replay: one of each key first, as a key's themes mostly fail alike. */
+export function toReplay<T extends { key: string }>(all: readonly T[], max = MAX_TRACES): { chosen: T[]; rest: T[] } {
+  const seen = new Set<string>();
+  const first: T[] = [];
+  const again: T[] = [];
+  for (const one of all) {
+    (seen.has(one.key) ? again : first).push(one);
+    seen.add(one.key);
+  }
+  const ordered = [...first, ...again];
+  return { chosen: ordered.slice(0, max), rest: ordered.slice(max) };
+}
+
+/** Rejects when `run` takes longer than `ms`. */
+async function within<T>(ms: number, run: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const hung = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Hung(`it was still running after ${ms / 1000} s`)), ms);
+  });
+  try {
+    return await Promise.race([run, hung]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** A replay that never ended. It still drives the page, so no other can follow it. */
+class Hung extends Error {}
+
+/**
+ * Replays each failed screen with tracing on, and attaches the trace as `trace`, which the HTML
+ * report opens. It says what each replay found. It never throws: the failure is already the test's.
+ */
+async function retraceAll<T>(
+  page: Recorded,
+  failures: readonly Failure<T>[],
+  run: (failure: Failure<T>) => Promise<string>,
+  info: Traced,
+  limit: number,
+): Promise<void> {
+  const { chosen, rest } = toReplay(failures);
+  for (const [i, failure] of chosen.entries()) {
+    const { name, found } = failure;
+    const file = info.outputPath('replay', `trace-${name}.zip`);
+    let outcome: string;
+    let hung = false;
+    try {
+      const { tracing } = page.context();
+      await tracing.start({ screenshots: true, snapshots: true });
+      try {
+        const again = await within(limit, run(failure));
+        outcome = !again
+          ? 'the replay did not reproduce the failure, so its trace shows a screen that passed'
+          : again === found
+            ? 'the replay failed the same way'
+            : `the replay failed differently:\n${again}`;
+      } catch (error) {
+        hung = error instanceof Hung;
+        outcome = `the replay did not finish: ${String(error instanceof Error ? error.message : error).slice(0, 300)}`;
+      } finally {
+        await tracing.stop({ path: file });
+        info.attachments.push({ name: 'trace', contentType: 'application/zip', path: file });
+      }
+    } catch (error) {
+      outcome = `no trace: ${String(error instanceof Error ? error.message : error).slice(0, 300)}`;
+    }
+    console.log(`trace ${i + 1} of ${chosen.length}, ${name}: ${outcome}`);
+    if (hung) {
+      rest.unshift(...chosen.slice(i + 1));
+      break;
+    }
+  }
+  if (rest.length)
+    console.log(`no trace for ${rest.length} more failed screen(s): ${rest.map((f) => f.name).join(', ')}`);
 }
 
 /** The failure for what the checks found: each shot by name, then what is wrong on it. */
@@ -230,7 +343,13 @@ export async function generate<P extends Page & { url(): string }>(
   base = '.',
   checks: readonly Check<P>[] = [],
   slice?: Slice,
-): Promise<{ offered: Offered[]; failed: Record<string, string>; broken: Record<string, string> }> {
+): Promise<{
+  offered: Offered[];
+  failed: Record<string, string>;
+  broken: Record<string, string>;
+  /** replays the screens that failed the test, with a trace of each; does nothing when none did */
+  retrace: (info: Traced, limit?: number) => Promise<void>;
+}> {
   const pages = [page];
   while (adapter.another && pages.length < PAGES) pages.push(await adapter.another(page));
   // Her answers are not the app's fixture, so the check reads a visitor's alone, until the next load.
@@ -271,32 +390,50 @@ export async function generate<P extends Page & { url(): string }>(
   const shots = adapter.themes.flatMap((theme) => share.map((o) => ({ theme, o })));
   // Written in the shots' order, whichever page ends first: a later reader keeps the last of a key.
   const write = inOrder();
-  await onPages(pages, [...shots.entries()], async (on, [i, { theme, o }]) => {
+  const failures: Failure<(typeof shots)[number]>[] = [];
+  const strayed = () => adapter.strays?.(page) ?? [];
+  /** What the app's fixture has caught since it had `before` entries, as a finding. */
+  const straysSince = (before: number) =>
+    strayed()
+      .slice(before)
+      .map((s) => `strayed: ${s}`)
+      .join('\n');
+  /** Loads the screen afresh and clicks through to it. */
+  const open = async (on: P, theme: (typeof adapter.themes)[number], o: Offered) => {
+    // A reload keeps the last click's pointer, which differs by slice and page: hover from the corner.
+    if (slice || pages.length > 1) await (on as unknown as Pointed).mouse.move(0, 0);
+    const seams: Seams = {
+      prepare: (p) => prepare(p, theme),
+      // Each click waits for the page to be ready, as the crawl's did: a control can be inert before.
+      ready: (p) => adapter.ready(p as P),
+      saved: adapter.saved,
+      owner,
+    };
+    await replay(on, origin, o.path, o.steps, seams, o.saved === true);
+    await adapter.ready(on);
+  };
+  const checkShot = (on: P, name: string, theme: string) =>
+    check(on, name, checks, theme === adapter.themes[0], theme === adapter.themes.at(-1));
+  await onPages(pages, [...shots.entries()], async (on, [i, shot]) => {
+    const { theme, o } = shot;
     console.log(`shot ${++count} of ${total}${project && ` (${project})`}`);
     const name = shotName(o.key, theme);
     const since = Date.now();
+    // Other pages add to the same list, so a neighbour may be replayed too. The replays tell.
+    const before = strayed().length;
+    const fail = (found: string) => {
+      if (found) failures.push({ name, key: o.key, found, shot });
+    };
     try {
-      // A reload keeps the last click's pointer, which differs by slice and page: hover from the corner.
-      if (slice || pages.length > 1) await (on as unknown as Pointed).mouse.move(0, 0);
-      await replay(
-        on,
-        origin,
-        o.path,
-        o.steps,
-        {
-          prepare: (p) => prepare(p, theme),
-          // Each click waits for the page to be ready, as the crawl's did: a control can be inert before.
-          ready: (p) => adapter.ready(p as P),
-          saved: adapter.saved,
-          owner,
-        },
-        o.saved === true,
-      );
-      await adapter.ready(on);
+      await open(on, theme, o);
       await adapter.shoot(on, name);
     } catch (error) {
       const why = String(error instanceof Error ? error.message : error).slice(0, 300);
-      write(i, () => void (failed[o.key] = why));
+      const astray = straysSince(before);
+      write(i, () => {
+        failed[o.key] = why;
+        fail(astray);
+      });
       return;
     }
     const taken = pngsSince(base, adapter.shots ?? SHOTS, since);
@@ -310,10 +447,12 @@ export async function generate<P extends Page & { url(): string }>(
       ...(await partsNow(on)),
     };
     // Last, as a check may move the page: the next shot loads its own.
-    const wrong = await check(on, name, checks, theme === adapter.themes[0], theme === adapter.themes.at(-1));
+    const wrong = await checkShot(on, name, theme);
+    const astray = straysSince(before);
     write(i, () => {
       writeLine(base, worker, line);
       if (wrong) broken[name] = wrong;
+      fail([wrong, astray].filter(Boolean).join('\n'));
     });
   });
   mkdirSync(path.join(base, SIDE), { recursive: true });
@@ -334,5 +473,16 @@ export async function generate<P extends Page & { url(): string }>(
       failed,
     }),
   );
-  return { offered: found.offered, failed, broken };
+  const again = async ({ name, shot: { theme, o } }: Failure<(typeof shots)[number]>) => {
+    const before = strayed().length;
+    await open(page, theme, o);
+    // The shot settles animations. This takes the picture without writing over the shot's file.
+    await (page as unknown as Recorded).screenshot({ animations: 'disabled', caret: 'hide' });
+    // Under its own name: a check that passes removes its files (the lint's), and the failure's stay.
+    const wrong = (await checkShot(page, `${name}-replay`, theme)).replaceAll(`${name}-replay`, name);
+    return [wrong, straysSince(before)].filter(Boolean).join('\n');
+  };
+  const retrace = async (info: Traced, limit = REPLAY_LIMIT_MS) =>
+    retraceAll(page as unknown as Recorded, failures, again, info, limit);
+  return { offered: found.offered, failed, broken, retrace };
 }
