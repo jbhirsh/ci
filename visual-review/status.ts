@@ -134,7 +134,12 @@ export function blanked(text: string) {
 }
 
 /** Every box only the owner ticks (visual-coverage/gate.ts, gif-check.ts read the last two). */
-export const OWNER_LABELS = ['Screens approved', 'New exceptions approved', 'No GIF needed'] as const;
+export const OWNER_LABELS = [
+  'Screens approved',
+  'New exceptions approved',
+  'No GIF needed',
+  'Slow tests approved',
+] as const;
 
 export type OwnerLabel = (typeof OWNER_LABELS)[number];
 
@@ -145,7 +150,7 @@ export type OwnerLabel = (typeof OWNER_LABELS)[number];
  */
 function marks(text: string) {
   const box =
-    /^([ \t>]*(?:[-*+]|\d+[.)])[ \t]+\[)([ xX])\][ \t]+(?:[*_]*you:[*_]*[ \t]*)?[*_]*(screens approved|new exceptions approved|no gif needed)\b/gim;
+    /^([ \t>]*(?:[-*+]|\d+[.)])[ \t]+\[)([ xX])\][ \t]+(?:[*_]*you:[*_]*[ \t]*)?[*_]*(screens approved|new exceptions approved|no gif needed|slow tests approved)\b/gim;
   return [...text.matchAll(box)].map((m) => ({
     at: m.index + m[1].length,
     ticked: m[2] !== ' ',
@@ -158,33 +163,37 @@ export function isBoxLine(line: string, label: OwnerLabel) {
   return marks(line).some((box) => box.label === label.toLowerCase());
 }
 
-/** The Screens approved boxes a reader sees. */
-function boxes(body: string) {
-  return marks(blanked(body)).filter((box) => box.label === 'screens approved');
+/** The boxes a reader sees of one label, Screens approved unless named. */
+function boxes(body: string, label: OwnerLabel = 'Screens approved') {
+  return marks(blanked(body)).filter((box) => box.label === label.toLowerCase());
 }
 
 /**
- * Whether the Screens approved box is ticked, all of them if several; commented or fenced ones don't
- * count. Read here, as only this status knows which screens changed.
+ * Whether the Screens approved box, or `label`'s, is ticked, all of them if several; commented or
+ * fenced ones don't count. Read here, as only this status knows which screens changed.
  */
-export function approvalOf(body: string | null | undefined): Approval {
-  const found = boxes(body ?? '');
+export function approvalOf(body: string | null | undefined, label?: OwnerLabel): Approval {
+  const found = boxes(body ?? '', label);
   if (found.length === 0) return 'missing';
   return found.every((b) => b.ticked) ? 'ticked' : 'open';
 }
 
-/** How many owner boxes (Screens approved, New exceptions approved, No GIF needed) are ticked. */
-export function tickedBoxes(body: string | null | undefined) {
-  return marks(blanked(body ?? '')).filter((b) => b.ticked).length;
+/** How many owner boxes (OWNER_LABELS) are ticked, or how many of `label`'s. */
+export function tickedBoxes(body: string | null | undefined, label?: OwnerLabel) {
+  const wanted = label?.toLowerCase();
+  return marks(blanked(body ?? '')).filter((b) => b.ticked && (!wanted || b.label === wanted)).length;
 }
 
 /**
- * The description with every owner box open again.
+ * The description with every owner box open again, but "Slow tests approved". Its tick is for the
+ * tests listed under it, not for a head. test-limits/box.ts opens it when the list changes.
  */
 export function unticked(body: string) {
   let out = body;
   // an open box's mark is a space already, so writing a space there changes nothing
-  for (const { at } of marks(blanked(body))) out = `${out.slice(0, at)} ${out.slice(at + 1)}`;
+  for (const { at, label } of marks(blanked(body))) {
+    if (label !== 'slow tests approved') out = `${out.slice(0, at)} ${out.slice(at + 1)}`;
+  }
   return out;
 }
 

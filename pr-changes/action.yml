@@ -69,6 +69,9 @@ description: >-
   token once, so the fill is not lost (the check may then stay red until the
   description is edited).
 
+  It keeps the owner's "Slow tests approved" box too (test-limits/box.ts): in
+  the Checklist only while the PR excuses a slow test.
+
   It also keeps the Revisions table (`revisions`, below; revisions.ts says
   the rules): once a push or a force-push has moved the PR's head, it adds a
   row for the new head inside the description's `<!-- pr-changes:revisions -->`
@@ -183,3 +186,15 @@ runs:
         BEFORE: ${{ github.event.before }}
         NUMBER: ${{ inputs.number }}
       run: node "$GITHUB_ACTION_PATH/revisions-run.ts"
+
+    # The owner's "Slow tests approved" box (test-limits/box.ts). Last, so it reads the finished
+    # description.
+    - name: Keep the slow tests box
+      if: ${{ !cancelled() }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        UPLOAD_TOKEN: ${{ inputs.token }}
+        WRITE_TOKEN: ${{ inputs.write-token }}
+        NUMBER: ${{ inputs.number }}
+      run: node "$GITHUB_ACTION_PATH/../test-limits/box-run.ts"

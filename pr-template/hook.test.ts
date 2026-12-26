@@ -520,3 +520,30 @@ describe('afterDescription', () => {
     expect(afterDescription(event('git push'), broken).code).toBe(0);
   });
 });
+
+describe('the Slow tests approved box', () => {
+  const box = (mark: string, ...tests: string[]) =>
+    [
+      `- [${mark}] **You:** Slow tests approved`,
+      '',
+      '  <details>',
+      ...tests.map((t) => `  - ${t}`),
+      '  </details>',
+    ].join('\n');
+  const body = (...boxes: string[]) => [GOOD, ...boxes].join('\n');
+  const edited = (sent: string, live: string) =>
+    verdict(`gh api -X PATCH repos/o/r/pulls/7 -f body='${sent}'`, deps({ body: live, head: HEAD }));
+  const screens = (mark: string) => `- [${mark}] **You:** Screens approved`;
+
+  it('keeps the owner’s tick over the same list', () => {
+    expect(edited(body(box('x', 'a')), body(box('x', 'a'))) ?? '').not.toContain("owner's box ticked");
+  });
+
+  it('refuses a tick carried to another list', () => {
+    expect(edited(body(box('x', 'a', 'b')), body(box('x', 'a')))).toContain('Slow tests approved');
+  });
+
+  it('refuses one box’s tick moved to another', () => {
+    expect(edited(body(screens(' '), box('x', 'a')), body(screens('x'), box(' ', 'a')))).toContain("owner's box");
+  });
+});

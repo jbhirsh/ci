@@ -13,6 +13,8 @@ export type WantedBox = {
   wanted: boolean;
   /** text after the label, on a box added here */
   note?: string;
+  /** a `<details>` fold listed under the box. When it changes, the box opens again. */
+  fold?: readonly string[];
 };
 
 const NOTHING = 'Nothing to do.';
@@ -79,13 +81,46 @@ function sayNothing(lines: string[]) {
   lines.splice(last, at.to - last, '', NOTHING, ...(at.to < lines.length ? [''] : []));
 }
 
-/** Takes out each box line of `label`, with the lines indented under it. */
+const indent = (l: string) => l.length - l.trimStart().length;
+
+/** Where the fold under the box at line `i` starts and ends, or null when it has none. */
+function foldAt(lines: string[], i: number): { from: number; to: number } | null {
+  let from = i + 1;
+  while (from < lines.length && lines[from].trim() === '') from++;
+  if (from === lines.length || indent(lines[from]) <= indent(lines[i])) return null;
+  if (!lines[from].trim().startsWith('<details>')) return null;
+  const close = lines.findIndex((l, n) => n >= from && l.trim() === '</details>');
+  return close === -1 ? null : { from, to: close + 1 };
+}
+
+/** The lines of the fold under `label`'s box, without their indent. */
+export function foldUnder(body: string, label: OwnerLabel): string[] {
+  const lines = body.split(/\r?\n/);
+  const i = seen(lines).findIndex((l) => isBoxLine(l, label));
+  const at = i === -1 ? null : foldAt(lines, i);
+  if (!at) return [];
+  const by = indent(lines[at.from]);
+  return lines.slice(at.from, at.to).map((l) => l.slice(by));
+}
+
+const indented = (fold: readonly string[], by: number) => fold.map((l) => (l ? `${' '.repeat(by)}${l}` : l));
+
+/** Puts `fold` under `label`'s box and opens it, when what it lists has changed. */
+function refold(lines: string[], label: OwnerLabel, fold: readonly string[]) {
+  if (foldUnder(lines.join('\n'), label).join('\n') === fold.join('\n')) return;
+  const i = seen(lines).findIndex((l) => isBoxLine(l, label));
+  const at = foldAt(lines, i);
+  lines[i] = lines[i].replace(/\[[xX]\]/, '[ ]');
+  const under = ['', ...indented(fold, indent(lines[i]) + 2)];
+  lines.splice(i + 1, at ? at.to - i - 1 : 0, ...under);
+}
+
+/** Takes out each box line of `label`, with its fold or the lines indented under it. */
 function remove(lines: string[], label: OwnerLabel) {
-  const indent = (l: string) => l.length - l.trimStart().length;
   const shown = seen(lines);
   for (const i of [...lines.keys()].reverse()) {
     if (!isBoxLine(shown[i], label)) continue;
-    let end = i + 1;
+    let end = foldAt(lines, i)?.to ?? i + 1;
     while (end < lines.length && lines[end].trim() !== '' && indent(lines[end]) > indent(lines[i])) end++;
     lines.splice(i, end - i);
   }
@@ -103,15 +138,18 @@ export function syncBoxes(body: string, boxes: WantedBox[]): string {
   const eol = body.includes('\r\n') ? '\r\n' : '\n';
   const written = body.split(/\r?\n/);
   let lines = [...written];
-  for (const { label, wanted, note } of boxes) {
+  for (const { label, wanted, note, fold } of boxes) {
     const has = (l: string) => isBoxLine(l, label);
     const there = seen(lines).some(has);
+    if (wanted && there && fold) refold(lines, label, fold);
     if (wanted === there) continue;
     if (wanted) {
       const next = [...lines];
       add(next, `- [ ] **You:** ${label}${note ? `: ${note}` : ''}`);
       // one that nobody could see would be added again on every review
-      if (seen(next).some(has)) lines = next;
+      if (!seen(next).some(has)) continue;
+      if (fold) refold(next, label, fold);
+      lines = next;
     } else {
       remove(lines, label);
     }

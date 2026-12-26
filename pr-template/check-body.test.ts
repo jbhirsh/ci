@@ -1,3 +1,4 @@
+import { withBox } from '../test-limits/box.ts';
 import { describe, expect, it } from 'vitest';
 import { main, report, run } from './check-body.ts';
 
@@ -90,5 +91,49 @@ describe('main', () => {
     expect(out[0]).toMatch(/^::error::/);
     expect(main({ PR_BODY: GOOD, PR_STATE: 'open' }, (l) => out.push(l))).toBe(0);
     expect(out[1]).toBe('PR description: ok (in the shared shape).');
+  });
+});
+
+describe('the slow tests a PR excuses', () => {
+  const slow = [{ name: 't', reason: 'git' }];
+  const api = (_method: string, route: string) => {
+    if (route.includes('/files')) return [{ filename: 'a.test.ts', status: 'added', sha: 'h' }];
+    if (route.includes('git/blobs'))
+      return { content: Buffer.from(['// slow-test: git', "it('t', f)"].join('\n')).toString('base64') };
+    if (route.includes('compare')) return { merge_base_commit: { sha: 'M' } };
+    return { base: { sha: 'B' }, head: { sha: 'H' } };
+  };
+  const env = { PR_NUMBER: '1', GITHUB_REPOSITORY: 'o/r', PR_STATE: 'open' };
+  const approved = withBox(GOOD, slow).replace('[ ] **You:** Slow', '[x] **You:** Slow');
+
+  it('needs the ticked box', () => {
+    expect(report({ body: GOOD, slow }).code).toBe(1);
+    expect(report({ body: approved, slow }).message).toBe('PR description: ok (in the shared shape).');
+  });
+
+  it("asks it of a bot's PR too, but not of a closed one", () => {
+    expect(report({ body: '', headRef: 'bot/x', slow }).code).toBe(1);
+    expect(report({ body: '', headRef: 'bot/x', slow: [] }).message).toContain("a bot's PR");
+    expect(report({ body: '', author: 'dependabot[bot]', slow }).code).toBe(1);
+    expect(report({ body: '', author: 'dependabot[bot]' }).message).toContain("Dependabot's PR");
+    expect(report({ body: '', state: 'closed', slow }).code).toBe(0);
+  });
+
+  it('reads them through the API, only for an open PR', () => {
+    expect(run({ ...env, PR_BODY: GOOD }, api).code).toBe(1);
+    expect(run({ ...env, PR_BODY: approved }, api).code).toBe(0);
+    expect(main({ ...env, PR_BODY: GOOD }, () => {}, api)).toBe(1);
+    const never = () => {
+      throw new Error('asked');
+    };
+    expect(run({ ...env, PR_STATE: 'closed' }, never).code).toBe(0);
+    expect(run({ PR_BODY: GOOD }, never).code).toBe(0);
+  });
+
+  it('fails saying why when the files cannot be read', () => {
+    const limited = () => {
+      throw new Error('HTTP 403: rate limit');
+    };
+    expect(run({ ...env, PR_BODY: GOOD }, limited).message).toContain("Could not read this PR's test files: HTTP 403");
   });
 });

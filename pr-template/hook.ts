@@ -11,7 +11,8 @@ import { fileURLToPath } from 'node:url';
 import { appRoot } from '../lib/app.ts';
 import { passes } from '../lib/passes.ts';
 import { ghApi } from '../lib/comment.ts';
-import { tickedBoxes } from '../visual-review/status.ts';
+import { foldUnder } from '../lib/owner-box.ts';
+import { OWNER_LABELS, tickedBoxes } from '../visual-review/status.ts';
 import { bodyProblems } from './body.ts';
 import { proseProblems } from '../prose/check.ts';
 import { findPull, repoOf, sh } from './describe.ts';
@@ -520,22 +521,30 @@ const repoHere = (deps: Deps) => repoOf(deps.sh('git', ['config', '--get', 'remo
  * @param deps
  */
 function tickProblem(call: Call & { body: string }, deps: Deps): string | null {
-  const sent = tickedBoxes(call.body);
-  if (sent === 0) return null;
+  if (tickedBoxes(call.body) === 0) return null;
   if (call.kind === 'edit') {
     try {
       const live = deps.api('GET', `repos/${call.repo}/pulls/${call.number}`) as {
         body?: string | null;
       };
-      if (sent <= tickedBoxes(live.body)) return null;
+      if (!ticksMore(call.body, live.body ?? '')) return null;
     } catch {
       return null;
     }
   }
   return [
-    `PR description: the description you are sending has an owner's box ticked ("Screens approved", "New exceptions approved" or "No GIF needed"). That tick is the owner's, never yours: it says they looked, and \`PR / Visual changes\` passes on it.`,
-    'Send the box open (`- [ ]`) and tell the owner the diff page is ready for them to tick it.',
+    `PR description: the description you are sending has an owner's box ticked (${OWNER_LABELS.map((l) => `"${l}"`).join(', ')}). That tick is the owner's, never yours: it says they looked, and a required check passes on it.`,
+    'Send the box open (`- [ ]`) and tell the owner it is ready for them to tick.',
   ].join('\n');
+}
+
+/** Whether `sent` claims an approval `live` doesn't: a box newly ticked, or another list under a tick. */
+function ticksMore(sent: string, live: string) {
+  const list = (body: string) => foldUnder(body, 'Slow tests approved').join('\n');
+  return (
+    OWNER_LABELS.some((label) => tickedBoxes(sent, label) > tickedBoxes(live, label)) ||
+    (tickedBoxes(sent, 'Slow tests approved') > 0 && list(sent) !== list(live))
+  );
 }
 
 /**

@@ -1,0 +1,42 @@
+import fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+import { added, exceptionsIn } from './exceptions.ts';
+
+const piece = fc.constantFrom(
+  '// slow-test:',
+  'it',
+  '.each',
+  '(',
+  ')',
+  "'",
+  '"',
+  '`',
+  '//',
+  '/*',
+  '\n',
+  ' ',
+  'why',
+  '\\',
+);
+const exception = fc.record({ name: fc.constantFrom('a', 'b'), reason: fc.constantFrom('r', 's') });
+
+describe('exceptionsIn', () => {
+  it('never throws, and each one it finds has a reason', () => {
+    fc.assert(
+      fc.property(fc.array(piece, { maxLength: 40 }), (pieces) => {
+        for (const e of exceptionsIn(pieces.join(''))) expect(e.reason).not.toBe('');
+      }),
+    );
+  });
+});
+
+describe('added', () => {
+  it('counts what is new, whatever the order', () => {
+    fc.assert(
+      fc.property(fc.array(exception), fc.array(exception), (base, head) => {
+        expect(added(base, [...base, ...head])).toHaveLength(head.length);
+        expect(added([...head, ...base], head)).toEqual([]);
+      }),
+    );
+  });
+});

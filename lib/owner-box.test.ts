@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { syncBoxes } from './owner-box.ts';
+import { foldUnder, syncBoxes } from './owner-box.ts';
 import { approvalOf } from '../visual-review/status.ts';
 
 const screens = (wanted: boolean) => [{ label: 'Screens approved' as const, wanted }];
@@ -152,5 +152,52 @@ describe('syncBoxes', () => {
 
   it('takes out a box that is there twice', () => {
     expect(drop(`${BOX}\n${BOX}\nkept`)).toBe('kept');
+  });
+});
+
+describe('syncBoxes with a fold', () => {
+  const fold = (...tests: string[]) => ['<details><summary>new</summary>', '', ...tests, '', '</details>'];
+  const slow = (wanted: boolean, ...tests: string[]) => [
+    { label: 'Slow tests approved' as const, wanted, fold: fold(...tests) },
+  ];
+  const SLOW = '- [ ] **You:** Slow tests approved';
+  const under = (...tests: string[]) =>
+    fold(...tests)
+      .map((l) => (l ? `  ${l}` : l))
+      .join('\n');
+  const listed = (box: string, ...tests: string[]) => `${box}\n\n${under(...tests)}`;
+
+  it('adds the box with the fold indented under it', () => {
+    expect(syncBoxes(body('- [x] done'), slow(true, '- a'))).toBe(body(`- [x] done\n${listed(SLOW, '- a')}`));
+  });
+
+  it('keeps the tick while the list is the same', () => {
+    const had = body(listed(SLOW.replace('[ ]', '[x]'), '- a'));
+    expect(syncBoxes(had, slow(true, '- a'))).toBe(had);
+  });
+
+  it('rewrites a changed list and opens the box', () => {
+    const had = body(`${listed(SLOW.replace('[ ]', '[X]'), '- a')}\n- [x] after`);
+    expect(syncBoxes(had, slow(true, '- a', '- b'))).toBe(body(`${listed(SLOW, '- a', '- b')}\n- [x] after`));
+  });
+
+  it('puts the list back under a box that has lost it', () => {
+    const had = body(`${SLOW}\n- [x] after`);
+    expect(syncBoxes(had, slow(true, '- a'))).toBe(body(`${listed(SLOW, '- a')}\n- [x] after`));
+  });
+
+  it('takes the box out with its whole fold', () => {
+    const had = body(`- [x] done\n${listed(SLOW, '- a', '- b')}\n- [x] after`);
+    expect(syncBoxes(had, slow(false))).toBe(body('- [x] done\n- [x] after'));
+  });
+
+  it('reads the list under the box, and nothing without one', () => {
+    expect(foldUnder(body(listed(SLOW, '- a')), 'Slow tests approved')).toEqual(fold('- a'));
+    expect(foldUnder(body(SLOW), 'Slow tests approved')).toEqual([]);
+    expect(foldUnder(body('- [x] done'), 'Slow tests approved')).toEqual([]);
+    expect(foldUnder(SLOW, 'Slow tests approved')).toEqual([]);
+    expect(foldUnder(`${SLOW}\n\n  <details>\n  open`, 'Slow tests approved')).toEqual([]);
+    expect(foldUnder(`${SLOW}\n  plain\n  </details>`, 'Slow tests approved')).toEqual([]);
+    expect(foldUnder(`${SLOW}\n<details>\n</details>`, 'Slow tests approved')).toEqual([]);
   });
 });
