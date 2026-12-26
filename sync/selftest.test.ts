@@ -33,6 +33,7 @@ describe("this repo's manifest", () => {
       '.github/workflows/pr-gif-attach.yml',
       '.github/workflows/review-when-green.yml',
       '.github/workflows/claude-review.yml',
+      'eslint.playwright.js',
       ...['e2e/coverage', 'tests/visual/coverage'].flatMap((dir) =>
         [
           'keys.ts',

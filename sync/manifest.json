@@ -147,6 +147,11 @@
       "apps": ["BoardGames", "fog-and-frontier", "sift"]
     },
     {
+      "path": "eslint.playwright.js",
+      "source": "lint/playwright-typed.js",
+      "apps": ["BoardGames"]
+    },
+    {
       "path": "e2e/coverage/keys.ts",
       "source": "visual-coverage/keys.ts",
       "apps": ["BoardGames"]

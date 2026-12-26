@@ -2,8 +2,9 @@ import js from '@eslint/js';
 import jsdoc from 'eslint-plugin-jsdoc';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
+import playwrightTyped from './lint/playwright-typed.js';
 
-/** The JavaScript: only this config, as ESLint loads .ts only through jiti or an unstable flag. */
+/** The JavaScript ESLint loads: this config and what it imports. A .ts one needs jiti or a flag. */
 const JS = ['**/*.js'];
 /** The TypeScript files Node runs by stripping their types. */
 const TS = ['**/*.ts'];
@@ -27,6 +28,9 @@ export default [
       'jsdoc/check-param-names': ['warn', { checkDestructured: false }],
     },
   },
+  // A forgotten `await` fails here too: this repo drives Playwright as a library. The block is
+  // the one BoardGames holds for its Playwright files, over every TypeScript file here.
+  { ...playwrightTyped, files: TS },
   {
     languageOptions: { globals: { ...globals.node } },
     rules: {
