@@ -325,3 +325,34 @@ describe('companionProblem', () => {
     expect(companionProblem({ autofix: null }, key)).toMatch(/"autofix" is not an object/);
   });
 });
+
+describe('the retired list', () => {
+  const base = { files: [{ path: 'a.yml', source: 'a.yml', apps: ['sift'] }], unsynced: [] };
+  const problems = (retired: unknown) => manifestProblems({ ...base, retired }).join('; ');
+
+  it('takes a path, its apps and why, and parsing keeps them', () => {
+    const retired = [{ path: 'old.yml', apps: ['sift'], why: 'gone' }];
+    expect(problems(retired)).toBe('');
+    expect(parseManifest(JSON.stringify({ ...base, retired })).retired).toEqual(retired);
+  });
+
+  it.each([
+    [{}, 'retired must be an array'],
+    [[1], 'must be an object'],
+    [[{ path: 'A.yml', apps: ['sift'], why: 'x' }], 'still synced'],
+    [[{ path: '.github/ci.json', apps: ['sift'], why: 'x' }], 'never deleted'],
+    [[{ path: '../x', apps: ['sift'], why: 'x' }], 'retired[0].path'],
+    [[{ path: 'b', apps: ['nope'], why: 'x' }], 'apps must list apps'],
+    [[{ path: 'b', apps: ['sift'], why: '' }], 'why must say why'],
+    [[{ path: 'b', apps: ['sift'], why: 'x', extra: 1 }], 'unknown key "extra"'],
+    [
+      [
+        { path: 'b', apps: ['sift'], why: 'x' },
+        { path: 'b', apps: ['sift'], why: 'x' },
+      ],
+      'listed twice',
+    ],
+  ])('refuses %j', (retired, message) => {
+    expect(problems(retired)).toContain(message);
+  });
+});

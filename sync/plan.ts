@@ -29,8 +29,8 @@ export type Change = {
   source: string;
   /** the app's variant's reason, when it has one */
   why: string | undefined;
-  status: 'added' | 'updated';
-  /** what the app's file becomes */
+  status: 'added' | 'updated' | 'removed';
+  /** what the app's file becomes; empty for a removed one */
   bytes: Buffer;
   /** lines */
   stat: { added: number; removed: number };
@@ -42,6 +42,12 @@ export type Change = {
  * Whether two files hold the same bytes.
  */
 export const sameBytes = (a: Uint8Array, b: Uint8Array) => Buffer.from(a).equals(Buffer.from(b));
+
+/** Whether both texts name their workflow (`name:`), differently. */
+function renamed(before: string, after: string): boolean {
+  const [was, now] = [before, after].map((text) => /^name: (.+)$/m.exec(text)?.[1]);
+  return was !== undefined && now !== undefined && was !== now;
+}
 
 /**
  * Lines lost and gained between texts, by longest common subsequence over `\n` lines. Never throws.
@@ -127,8 +133,24 @@ export function changesFor(
   readSource: (source: string) => Buffer,
   readApp: (file: string) => Buffer | null,
   settings: Record<string, unknown>,
+  retired: readonly { path: string; why: string }[] = [],
 ): Change[] {
-  return files.flatMap((file) => {
+  const removed: Change[] = retired.flatMap(({ path, why }) => {
+    const current = readApp(path);
+    if (current === null) return [];
+    return [
+      {
+        path,
+        source: 'sync/manifest.json',
+        why,
+        status: 'removed',
+        bytes: Buffer.alloc(0),
+        stat: diffStat(current.toString('utf8'), ''),
+        companions: [],
+      },
+    ];
+  });
+  const written: Change[] = files.flatMap((file) => {
     const bytes = readSource(file.source);
     const current = readApp(file.path);
     if (current !== null && sameBytes(current, bytes)) return [];
@@ -142,10 +164,13 @@ export function changesFor(
         status: current === null ? 'added' : 'updated',
         bytes,
         stat: diffStat(before, after),
-        companions: current === null ? file.companions.filter(({ key }) => !holds(settings, key)) : [],
+        // Also on a renaming update: ci.json then needs the workflow's new name.
+        companions:
+          current === null || renamed(before, after) ? file.companions.filter(({ key }) => !holds(settings, key)) : [],
       },
     ];
   });
+  return [...written, ...removed];
 }
 
 /**
@@ -160,11 +185,15 @@ export function commitMessage(change: Change, ciSha: string): { subject: string;
   const full = `Sync ${change.path} with ${CI_REPO}`;
   const subject = full.length <= MAX_SUBJECT ? full : `Sync ${change.path.split('/').at(-1)} with ${CI_REPO}`;
   const lines = [
-    `${CI_REPO} holds the copy every app keeps in step (sync/manifest.json); this ` +
-      `${change.status === 'added' ? 'adds it' : "brings this repo's copy to it"}, from ` +
-      `${change.source} at ${ciSha.slice(0, 7)}.`,
+    change.status === 'removed'
+      ? `${CI_REPO} retired this file (sync/manifest.json at ${ciSha.slice(0, 7)}), so this deletes it.`
+      : `${CI_REPO} holds the copy every app keeps in step (sync/manifest.json); this ` +
+        `${change.status === 'added' ? 'adds it' : "brings this repo's copy to it"}, from ` +
+        `${change.source} at ${ciSha.slice(0, 7)}.`,
   ];
-  if (change.why) lines.push('', `This repo's copy is a variant: ${change.why}`);
+  if (change.why) {
+    lines.push('', change.status === 'removed' ? `Why: ${change.why}` : `This repo's copy is a variant: ${change.why}`);
+  }
   if (change.companions.length > 0) {
     lines.push(
       '',
@@ -196,7 +225,8 @@ export const codeCell = (text: string) =>
  * The sync PR's description: changes, sources and variant reasons, in the template's headings.
  */
 export function prBody({ ciSha, runUrl, changes }: { ciSha: string; runUrl?: string; changes: Change[] }) {
-  const variants = changes.filter((change) => change.why);
+  const variants = changes.filter((change) => change.why && change.status !== 'removed');
+  const removed = changes.filter((change) => change.status === 'removed');
   const companions = changes.flatMap((change) =>
     change.companions.map((companion) => ({ file: change.path, key: companion.key })),
   );
@@ -224,6 +254,7 @@ export function prBody({ ciSha, runUrl, changes }: { ciSha: string; runUrl?: str
     ...(variants.length > 0
       ? ['', ...variants.map((change) => `- \`${change.path}\` is this app's variant: ${change.why}`)]
       : []),
+    ...(removed.length > 0 ? ['', ...removed.map((change) => `- \`${change.path}\` is deleted: ${change.why}`)] : []),
     ...(companions.length > 0
       ? [
           '',
@@ -253,7 +284,7 @@ export function report(app: string, changes: Change[], ciSha: string): string[] 
       const notes = [
         change.status,
         `+${change.stat.added} −${change.stat.removed}`,
-        ...(change.why ? ['variant'] : []),
+        ...(change.why && change.status !== 'removed' ? ['variant'] : []),
         ...change.companions.map(({ key }) => `ci.json gains ${key.join('.')}`),
       ];
       return `  - ${subject} (${notes.join(', ')})`;
