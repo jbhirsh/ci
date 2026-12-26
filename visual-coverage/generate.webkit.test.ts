@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { webkit } from 'playwright';
 import type { Browser } from 'playwright';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { axeViolations } from '../visual-review/axe/axe-check.ts';
 import { motionProblems } from '../visual-review/motion/motion-check.ts';
 import { generate, keepingMotion } from './generate.ts';
@@ -262,6 +262,122 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
       for (const s of seen) expect(s).toEqual([true, reducedMotion === 'reduce']);
     },
   );
+
+  describe('the trace of a failed screen', () => {
+    /** Shoots the site in both themes, then replays what failed, with what the run said and attached. */
+    const traced = async (o: {
+      check?: (path: string, name: string) => string;
+      strays?: (name: string, list: string[]) => void;
+      limit?: number;
+      hang?: boolean;
+    }) => {
+      const base = mkdtempSync(path.join(tmpdir(), 'gen-'));
+      mkdirSync(path.join(base, 'visual-shots/s-snapshots'), { recursive: true });
+      const page = await browser.newPage();
+      const list: string[] = [];
+      const shot: string[] = [];
+      const checked: string[] = [];
+      let replaying = false;
+      const run = await generate(
+        page,
+        origin,
+        {
+          themes: ['dark', 'light'],
+          prepare: async () => undefined,
+          ready: async () => {
+            if (replaying && o.hang) await new Promise(() => undefined);
+          },
+          strays: () => list,
+          shoot: async (p, name) => {
+            shot.push(name);
+            writeFileSync(path.join(base, 'visual-shots/s-snapshots', `${name}${SUF}`), name);
+            o.strays?.(name, list);
+            await p.evaluate('1');
+          },
+        },
+        0,
+        SUF,
+        base,
+        [
+          {
+            everyTheme: true,
+            find: async (p, name) => {
+              checked.push(name);
+              if (replaying) o.strays?.(name.replace('-replay', ''), list);
+              return o.check?.((await p.evaluate('location.pathname')) as string, name) ?? '';
+            },
+          },
+        ],
+      );
+      const attachments: { name: string; contentType: string; path?: string }[] = [];
+      const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      const shots = shot.length;
+      replaying = true;
+      await run.retrace(
+        { outputPath: (...parts) => path.join(base, 'out', ...parts), attachments },
+        ...(o.limit ? ([o.limit] as const) : []),
+      );
+      const said = log.mock.calls.flat().join('\n');
+      log.mockRestore();
+      await page.close();
+      // A replay takes no shot, so none is written over.
+      expect(shot).toHaveLength(shots);
+      return { attachments, said, checked, broken: run.broken };
+    };
+
+    it('records and says nothing when nothing failed', async () => {
+      const { attachments, said, checked } = await traced({});
+      expect(attachments).toEqual([]);
+      expect(said).toBe('');
+      expect(checked).toHaveLength(6);
+    });
+
+    it('replays each failed screen with tracing on, under a name of its own', async () => {
+      const { attachments, said, checked } = await traced({
+        check: (at, name) => (at === '/about' ? `no name on ${name}` : ''),
+      });
+      expect(attachments.map((a) => [a.name, a.contentType, path.basename(a.path!)])).toEqual([
+        ['trace', 'application/zip', 'trace-route-about-dark.zip'],
+        ['trace', 'application/zip', 'trace-route-about-light.zip'],
+      ]);
+      // A zip with the replay's steps in it.
+      const zip = readFileSync(attachments[0].path!);
+      expect(zip.subarray(0, 2).toString()).toBe('PK');
+      expect(zip.includes('trace.trace')).toBe(true);
+      expect(checked.slice(6)).toEqual(['route-about-dark-replay', 'route-about-light-replay']);
+      expect(said).toContain('trace 1 of 2, route-about-dark: the replay failed the same way');
+    });
+
+    it('says when a replay does not reproduce the failure', async () => {
+      const { said, broken } = await traced({
+        check: (at, name) => (at === '/about' && !name.endsWith('-replay') ? 'flickers' : ''),
+      });
+      expect(said).toContain('route-about-dark: the replay did not reproduce the failure');
+      expect(Object.keys(broken)).toEqual(['route-about-dark', 'route-about-light']);
+    });
+
+    it('replays a screen the app caught straying, though no check failed it', async () => {
+      const { attachments, said, broken } = await traced({
+        strays: (name, list) => {
+          if (name === 'route-about-dark') list.push('query Unstubbed');
+        },
+      });
+      expect(broken).toEqual({});
+      expect(attachments.map((a) => path.basename(a.path!))).toEqual(['trace-route-about-dark.zip']);
+      expect(said).toContain('route-about-dark: the replay failed the same way');
+    });
+
+    it('gives up on a replay that hangs, keeps its trace, and names the screens left out', async () => {
+      const { attachments, said } = await traced({
+        check: (at) => (at === '/about' ? 'broken' : ''),
+        hang: true,
+        limit: 2000,
+      });
+      expect(attachments).toHaveLength(1);
+      expect(said).toContain('the replay did not finish: it was still running after 2 s');
+      expect(said).toContain('no trace for 1 more failed screen(s): route-about-light');
+    });
+  });
 
   it('waits for the page to be ready before it replays a click', async () => {
     // The control is disabled until the app's own ready enables it, as an app's is while it loads.
