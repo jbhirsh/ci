@@ -151,18 +151,23 @@ export interface Lead {
 /** One control among a screen's: an owner's may share a visitor's name, so its kind counts too. */
 const idOf = (c: Control): string => JSON.stringify([c.name, c.kind]);
 
-/** Switches the visitor's open screen to the owner's. Returns what appeared, if anything did. */
-export async function look(page: Page, at: Offered, owner: Owner): Promise<Lead | undefined> {
+/** Switches the open screen to the owner's, and gives the controls only she has there. */
+async function switchFor(page: Page, path: string, owner: Owner): Promise<Control[]> {
   // What is still loading is the visitor's, not hers.
   await owner.settled(page);
   const theirs = new Map<string, number>();
   for (const c of (await screenNow(page)).controls) theirs.set(idOf(c), (theirs.get(idOf(c)) ?? 0) + 1);
-  await ownerSwitch(page, at.path, owner);
-  const extra = (await screenNow(page)).controls.filter((c) => {
+  await ownerSwitch(page, path, owner);
+  return (await screenNow(page)).controls.filter((c) => {
     const left = theirs.get(idOf(c)) ?? 0;
     theirs.set(idOf(c), left - 1);
     return left <= 0;
   });
+}
+
+/** Switches the visitor's open screen to the owner's. Returns what appeared, if anything did. */
+export async function look(page: Page, at: Offered, owner: Owner): Promise<Lead | undefined> {
+  const extra = await switchFor(page, at.path, owner);
   return extra.length > 0 ? { at, extra } : undefined;
 }
 
@@ -247,18 +252,11 @@ export async function ownerPass(core: OwnerCore, owner: Owner, leads: readonly L
    * under one an earlier share got to first, which drops it. One page would not have walked it there.
    */
   const hides = (finds: readonly Find[]): boolean => {
-    const got = new Set(done);
+    // A share walks each screen once, so only earlier shares' screens can be above a new one.
     const anyNew = (below: readonly Find[]): boolean =>
-      below.some((f) => 'offered' in f && (!got.has(f.identity!) || anyNew(f.finds)));
+      below.some((f) => 'offered' in f && (!done.has(f.identity!) || anyNew(f.finds)));
     const under = (below: readonly Find[]): boolean =>
-      below.some((f) => {
-        if (!('offered' in f)) return false;
-        if (f.identity !== undefined) {
-          if (got.has(f.identity)) return anyNew(f.finds);
-          got.add(f.identity);
-        }
-        return under(f.finds);
-      });
+      below.some((f) => 'offered' in f && (done.has(f.identity!) ? anyNew(f.finds) : under(f.finds)));
     return under(finds);
   };
 
@@ -413,9 +411,9 @@ export async function ownerPass(core: OwnerCore, owner: Owner, leads: readonly L
       if (visited) {
         // A listed page: what is hers on it is found as on any other, by switching it.
         await core.replayTo(path, [], page);
-        const lead = await look(page, { key: '', route, path, open: [], steps: [] }, owner);
-        if (!lead) return [];
-        wants = hers(lead.extra);
+        const extra = await switchFor(page, path, owner);
+        if (extra.length === 0) return [];
+        wants = hers(extra);
       } else await core.replayTo(path, state.steps, page);
       return [{ offered: offeredOf(state), finds: await explore(page, new Set(), state, wants, visited) }];
     } catch (error) {

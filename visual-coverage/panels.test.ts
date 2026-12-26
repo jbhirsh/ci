@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { literal, panelPass } from './panels.ts';
 import type { Page } from './crawl.ts';
 import type { Step } from './keys.ts';
+import { Unsettled } from './settle.ts';
 
 describe('literal', () => {
   it('quotes a string so that page code reads it back', () => {
@@ -50,5 +51,78 @@ describe('panelPass, when recording a screen moves the page', () => {
 
   it('leaves the page alone otherwise', async () => {
     expect(await run(false)).toEqual([]);
+  });
+});
+
+describe('panelPass, a control that fails', () => {
+  /** a button opening the panel Details, whose tab More cannot be clicked, and a flow button that cannot */
+  const run = async (failure: Error, { at = 'tab', only = [0] } = {}) => {
+    let shown = false;
+    const skipped: string[] = [];
+    const replays: Step[][] = [];
+    const found: string[] = [];
+    const click = async () => {
+      throw failure;
+    };
+    const chain = { locator: () => chain, nth: () => chain, click };
+    const page = {
+      evaluate: async (expr: string) => {
+        if (expr.includes(".map((el) => el.getAttribute('aria-label')")) return shown ? ['Details'] : [];
+        if (expr.includes("on: ['aria-selected'")) return at === 'tab' ? [{ name: 'More', on: false }] : [];
+        if (expr.includes('const flow = new RegExp')) return at === 'flow' ? [{ name: 'Start', nth: 0 }] : [];
+        return undefined;
+      },
+      locator: () => chain,
+    } as unknown as Page;
+    await panelPass(
+      page,
+      {
+        replayTo: async (steps) => {
+          replays.push(steps);
+          shown = false;
+        },
+        triggers: async () => [{ name: 'Show', sig: 'b' }],
+        clickTrigger: async () => {
+          if (at === 'trigger') throw failure;
+          shown = true;
+        },
+        links: async () => [],
+        add: (o) => void found.push(o.key),
+        skip: (why) => void skipped.push(why),
+      },
+      { route: '/', path: '/', base: [], only: new Set(only) },
+    );
+    return { skipped, found, replays };
+  };
+  const stuck = new Error('not clickable');
+
+  it('notes a trigger, puts the page back and reads on', async () => {
+    const { skipped, found, replays } = await run(stuck, { at: 'trigger' });
+    expect(skipped).toEqual(['"Show" (could not be clicked)']);
+    expect(found).toEqual([]);
+    // At the start, after the failure, and before the flows: each a fresh load.
+    expect(replays).toEqual([[], [], []]);
+  });
+
+  it('names a trigger the page no longer has by its place', async () => {
+    const { skipped } = await run(stuck, { at: 'trigger', only: [5] });
+    expect(skipped).toEqual(['"5" (could not be clicked)']);
+  });
+
+  it('notes a tab', async () => {
+    const { skipped, found } = await run(stuck);
+    expect(skipped).toEqual(['"More" (could not be clicked)']);
+    expect(found).toEqual(['/ › region:Details']);
+  });
+
+  it('notes a flow’s button', async () => {
+    const { skipped, found } = await run(stuck, { at: 'flow', only: [] });
+    expect(skipped).toEqual(['"Start" (could not be clicked)']);
+    expect(found).toEqual([]);
+  });
+
+  it.each(['trigger', 'tab', 'flow'])('fails on a %s whose click never settles', async (at) => {
+    const hung = run(new Unsettled('hung'), { at, only: at === 'flow' ? [] : [0] });
+    await expect(hung).rejects.toThrow('hung');
   });
 });

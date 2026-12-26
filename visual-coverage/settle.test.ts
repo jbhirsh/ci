@@ -1,19 +1,27 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Page, PageRequest } from './keys.ts';
 import { beforeClick, rethrowHang, settle, Unsettled, watch } from './settle.ts';
 
 const request = (type = 'fetch', frame: () => { parentFrame(): unknown } = () => ({ parentFrame: () => null })) =>
   ({ url: () => 'http://app.test/x', resourceType: () => type, frame }) as PageRequest;
 
+const turn = () => new Promise((next) => setImmediate(next));
+/** Answers as a quiet page does. */
+const still = (expr: string): unknown => (expr.startsWith('window.__crawlBusy') ? [] : true);
+
 /** A page whose requests the test starts and ends. */
-function fake(evaluate: (expr: string) => unknown = (expr) => (expr.startsWith('window.__crawlBusy') ? [] : true)) {
+function fake(evaluate: (expr: string) => unknown = still) {
   const on = new Map<string, (r: PageRequest) => void>();
   const scripts: unknown[] = [];
   const page = {
     on: (event: string, listener: (r: PageRequest) => void) => void on.set(event, listener),
     addInitScript: async (script: unknown) => void scripts.push(script),
-    // A turn of the loop, as a real round trip to a browser takes, so a limit can be reached.
-    evaluate: async (expr: string) => (await new Promise((next) => setImmediate(next)), evaluate(expr)),
+    // Answered as asked, a turn of the loop later, as a browser's round trip is.
+    evaluate: async (expr: string) => {
+      const answer = evaluate(expr);
+      await turn();
+      return answer;
+    },
     waitForFunction: async () => true,
   } as unknown as Page;
   const emit = (event: string, r: PageRequest) => on.get(event)!(r);
@@ -122,17 +130,113 @@ describe('settle', () => {
     await expect(settle(f.page)).rejects.toThrow('boom');
   });
 
-  it('fails a page that keeps a timer or an animation going, naming it', async () => {
-    const f = fake((expr) => (expr.startsWith('window.__crawlBusy') ? ['1 timers'] : false));
-    await watch(f.page);
-    await expect(settle(f.page, 10)).rejects.toThrow('1 timers');
-  });
-
   it('does nothing for a page with no events', async () => {
     const page = {} as Page;
     await watch(page);
     await settle(page);
     await beforeClick(page);
+  });
+
+  it('asks the page nothing while a request is in flight, and gives its waits the limit', async () => {
+    const f = fake();
+    const waits: unknown[] = [];
+    f.page.waitForFunction = async (_expr, _arg, options) => void waits.push(options);
+    await watch(f.page);
+    const [a, b] = [request(), request()];
+    f.emit('request', a);
+    f.emit('request', b);
+    const settled = settle(f.page, 5000);
+    f.emit('requestfinished', a);
+    await turn();
+    await turn();
+    expect(waits).toEqual([]);
+    f.emit('requestfinished', b);
+    await settled;
+    expect(waits).toEqual([{ timeout: 5000 }]);
+  });
+
+  it('follows a page that takes no script', async () => {
+    const f = fake();
+    delete (f.page as { addInitScript?: unknown }).addInitScript;
+    await watch(f.page);
+    await settle(f.page);
+  });
+
+  it('counts the click’s timers afresh before a click', async () => {
+    const asked: string[] = [];
+    const f = fake((expr) => (asked.push(expr), still(expr)));
+    await watch(f.page);
+    await beforeClick(f.page);
+    expect(asked).toEqual([expect.stringContaining('__crawlMark')]);
+  });
+
+  it.each(['most likely because of a navigation', 'because of navigation'])('waits on: %s', async (why) => {
+    let tries = 0;
+    const f = fake((expr) => {
+      if (expr.startsWith('new Promise') && ++tries === 1) throw new Error(why);
+      return still(expr);
+    });
+    await watch(f.page);
+    await settle(f.page);
+    expect(tries).toBe(2);
+  });
+
+  it('keeps the page’s own error as it is', async () => {
+    const boom = new Error('boom');
+    const f = fake(() => {
+      throw boom;
+    });
+    await watch(f.page);
+    await expect(settle(f.page)).rejects.toBe(boom);
+  });
+
+  it('takes a wait that reached the limit first for a hang', async () => {
+    const f = fake();
+    f.page.waitForFunction = async () => {
+      throw new Error('page.waitForFunction: Timeout 30000ms exceeded.\nCall log');
+    };
+    await watch(f.page);
+    const settled = settle(f.page);
+    await expect(settled).rejects.toBeInstanceOf(Unsettled);
+    await expect(settled).rejects.toThrow(
+      /^the page did not settle within 30000 ms: Error: page\.waitForFunction: Timeout 30000ms exceeded\.$/,
+    );
+  });
+
+  it('stops asking a page that never goes quiet once past the limit', async () => {
+    let looks = 0;
+    const f = fake((expr) => {
+      if (expr.startsWith('window.__crawlBusy')) return ['1 timers'];
+      looks += 1;
+      return false;
+    });
+    await watch(f.page);
+    await expect(settle(f.page, 10)).rejects.toThrow(/waiting for 1 timers$/);
+    const asked = looks;
+    for (let i = 0; i < 5; i++) await turn();
+    expect(looks).toBe(asked);
+  });
+
+  it('names the requests of a page that no longer answers', async () => {
+    const f = fake((expr) => {
+      if (expr.startsWith('window.__crawlBusy')) throw new Error('closed');
+      return true;
+    });
+    await watch(f.page);
+    f.emit('request', request());
+    await expect(settle(f.page, 10)).rejects.toThrow(/waiting for http:\/\/app\.test\/x$/);
+  });
+
+  it('leaves no timer behind', async () => {
+    const f = fake();
+    await watch(f.page);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await settle(f.page);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('lets no catch take a hang for a control that does nothing', () => {

@@ -219,10 +219,6 @@ export async function panelPass(
       await core.replayTo([]);
       continue;
     }
-    if (fresh(before, await panelsNow(page)).length === 0) {
-      await core.replayTo([]);
-      continue;
-    }
     for (const name of fresh(before, await panelsNow(page))) {
       openers.add(nth);
       const step: Step = { scope: 'body', nth, name: t.name };
