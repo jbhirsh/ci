@@ -1,14 +1,15 @@
 // (A template, not a module of ci: sync/manifest.json puts it in each app as coverage.spec.ts.) The
-// one spec taking the generated shots (ci#317, step 2). It runs in every visual project. It needs
-// the app's `adapter.ts` beside it, exporting `adapter`.
+// one spec taking the generated shots (ci#317, step 2), in every visual project. It needs the app's
+// `adapter.ts` beside it, exporting `adapter`.
 //
 // A failed shot never fails it, but page rule breaks do (ci#400).
 //
 // The adapter has the API-stubbing `test`, `themes`, `prepare`, `ready` and `shoot`. Axe runs every
-// theme; keyboard and motion once a state.
+// theme. Keyboard, motion and then the layout lint run once a state.
 
 import { axeViolations, describeViolations } from '../axe-check.ts';
 import { describeProblems as describeKeys, keyboardProblems } from '../keys-check.ts';
+import { layoutChecks } from '../layout-check.ts';
 import { describeProblems as describeMotion, motionProblems } from '../motion-check.ts';
 import { adapter } from './adapter.ts';
 import { describeBroken, generate, keepingMotion, sliceOf } from './generate.ts';
@@ -40,6 +41,7 @@ adapter.test(
         { find: (p) => keepingMotion(p, async () => describeMotion(await motionProblems(p))) },
         { everyTheme: true, find: async (p) => describeViolations(await axeViolations(p)) },
         { find: async (p) => describeKeys(await keyboardProblems(p)) },
+        ...layoutChecks(info.outputPath('layout-lint')),
       ],
       slice,
     );

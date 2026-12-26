@@ -1,11 +1,11 @@
 // @vitest-environment node
 // layout-check.ts, the file the apps keep: its hooks with a fake Playwright test and page, and a
 // stand-in visual-run.ts.
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { layoutAfterEach, type LayoutTest } from './layout-check.ts';
+import { layoutAfterEach, layoutChecks, type LayoutTest } from './layout-check.ts';
 
 type Hook = (fixtures: { page: never }, info?: never) => Promise<void>;
 
@@ -190,5 +190,41 @@ describe('layoutAfterEach', () => {
     await h.after[0]({ page: h.page as never }, i.value as never);
     expect(i.set).toEqual([]);
     expect(await callsOf(ci)).toEqual([]);
+  });
+});
+
+describe('layoutChecks, on the generated shots', () => {
+  it('is none without a ci checkout, or where the app’s generated shots are not linted', () => {
+    expect(layoutChecks('/out', undefined)).toEqual([]);
+    expect(layoutChecks('/out', '/ci', 'false')).toEqual([]);
+    expect(layoutChecks('/out', '/ci', 'true')).toHaveLength(1);
+    expect(layoutChecks('/out', '/ci', undefined)).toHaveLength(1);
+  });
+
+  it('lints the shot’s page under its name, with the pictures that loaded', async () => {
+    const ci = checkout('✗ tap-area');
+    const h = harness();
+    const [check] = layoutChecks('/out', ci);
+    expect(check.atEnd).toBe(true);
+    check.watch(h.page as never);
+    h.respond('https://tiles.example/1.png', 'image');
+    h.respond('https://tiles.example/2.png', 'image', true, {}, true);
+    h.respond('https://tiles.example/3.png', 'script');
+    expect(await check.find(h.page as never, 'route-home-dark')).toBe('✗ tap-area');
+    const [call] = await callsOf(ci);
+    expect(call).toMatchObject({ title: 'route-home-dark', out: path.join('/out', 'route-home-dark') });
+    expect(call.pictures).toEqual([
+      { body: Buffer.from('https://tiles.example/1.png'), type: 'image/png' },
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it('keeps nothing of a clean screen', async () => {
+    const out = mkdtempSync(path.join(tmpdir(), 'lc-out-'));
+    mkdirSync(path.join(out, 'route-home-dark'));
+    const [check] = layoutChecks(out, checkout(null));
+    expect(await check.find(harness().page as never, 'route-home-dark')).toBe('');
+    expect(existsSync(path.join(out, 'route-home-dark'))).toBe(false);
   });
 });
