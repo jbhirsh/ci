@@ -2,7 +2,7 @@
 # is the reusable workflow. One job, so checks show one row, as on apps (ci#230,
 # ci#239). Its scenarios are job-summary/gif/scenarios. lint/gif-callers.ts
 # holds its rules; a test keeps it canonical.
-name: PR
+name: PR GIFs
 
 # Before/after GIFs of changed `gif.scenarios`, for motion that baselines miss,
 # recorded without secrets; pr-gif-attach.yml attaches them. Not required,

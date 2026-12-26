@@ -4,12 +4,12 @@
 #
 #     on:
 #       workflow_run:
-#         workflows: [PR]         # sift: [CI]
+#         workflows: [PR GIFs]    # sift: [CI]
 #         types: [completed]
 #     permissions: {}
 #     jobs:
 #       gif:
-#         # Web apps only: several workflows are named PR.
+#         # Web apps only: by path, pr-gif.yml's runs alone.
 #         if: contains(github.event.workflow_run.path, '/pr-gif.yml')
 #         permissions:
 #           contents: read

@@ -8,7 +8,7 @@ name: Visual review
 # an app.
 on:
   workflow_run:
-    workflows: [Visual shots, PR]
+    workflows: [Visual shots, PR GIFs, PR description]
     types: [completed]
 
 permissions: {}
@@ -17,11 +17,6 @@ jobs:
   # A run here shows no PR row: the verdict is the `PR / Visual changes` status.
   screens:
     name: Screens Check
-    # Several workflows are named PR, so only the GIF bot's and the description tool's runs count.
-    # This one is Visual review, so can't wake itself.
-    if: >-
-      github.event.workflow_run.name != 'PR' || contains(github.event.workflow_run.path, '/pr-gif.yml') ||
-      contains(github.event.workflow_run.path, '/pr-changes.yml')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:

@@ -7,19 +7,14 @@ name: Visual review
 # The canonical copy (sync/manifest.json): change it in jbhirsh/ci, never in an app.
 on:
   workflow_run:
-    workflows: [E2E, PR]
+    workflows: [E2E, PR GIFs, PR description]
     types: [completed]
 
 permissions: {}
 
-# Several workflows are named PR, so of those only pr-gif.yml and pr-changes.yml runs count. This
-# one is Visual review, so can't wake itself.
 jobs:
   screens:
     name: Screens Check
-    if: >-
-      github.event.workflow_run.name != 'PR' || contains(github.event.workflow_run.path, '/pr-gif.yml') ||
-      contains(github.event.workflow_run.path, '/pr-changes.yml')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:

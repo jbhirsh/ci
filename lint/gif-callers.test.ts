@@ -16,8 +16,8 @@ const canonical = (name: string) =>
     : name === 'pr-gif-attach-ci'
       ? read('./fixtures/pr-gif-attach-caller.yml')
       : read(`../gif/callers/${name}.yml`);
-/** The names of the app's workflows: the reusable's callers' "PR GIFs", and the current PR. */
-const NAMES = new Set(['PR GIFs', 'PR']);
+/** The names of the app's workflows the attach caller can wait for. */
+const NAMES = new Set(['PR GIFs']);
 /**
  * A copy of a parsed workflow.
  */
@@ -133,7 +133,7 @@ describe('the attach caller', () => {
   };
 
   it('must be woken by a workflow the app has', () => {
-    expect(bad(() => {}, new Set(['CI']))).toMatch(/waits for "PR", which no workflow/);
+    expect(bad(() => {}, new Set(['CI']))).toMatch(/waits for "PR GIFs", which no workflow/);
     expect(bad((d) => set(d, 'on.workflow_run.workflows', ['CI']), new Set(['CI']))).toBe('');
     expect(bad((d) => del(d, 'on.workflow_run'))).toMatch(/woken by `workflow_run`/);
     expect(bad((d) => set(d, 'on.pull_request', {}))).toMatch(/runs only on `workflow_run`/);
@@ -279,8 +279,7 @@ describe("this repo's own callers", () => {
     permissions,
   });
 
-  // This repo's callers copy gif/callers/'s (ci#239), so it shows the same one "PR / Record and
-  // Attach GIFs" row. Parsing drops their differing header comments. The attach caller waits for
+  // This repo's callers copy gif/callers/'s (ci#239), so it shows the same one "PR GIFs" row. Parsing drops their differing header comments. The attach caller waits for
   // gifs.yml: pr-gif.yml here is the reusable workflow.
   it.each([
     ['gifs.yml', 'pr-gif'],
