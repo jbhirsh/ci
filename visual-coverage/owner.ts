@@ -22,7 +22,7 @@ export interface Owner {
   paths?: readonly string[];
 }
 
-/** Clicks from a fresh load, the visitor's included. */
+/** Clicks from a fresh load, the visitor's included. An Edit button's mode takes one more, at the end. */
 const DEPTH = 4;
 /** How many controls that look alike are opened on a screen both see. Her own screens open every one. */
 const PER_LOOK = 2;
@@ -203,7 +203,8 @@ type Find =
   | { link: string }
   | { skip: string }
   /** a screen of hers and what it opens; `identity` is what tells it from the other screens walked */
-  | { offered: Offered; identity?: string; finds: Find[] };
+  /** `tail` is its state when it has a last tap left */
+  | { offered: Offered; identity?: string; finds: Find[]; tail?: At };
 
 /** A state of the owner's, before her mark. */
 interface At {
@@ -220,6 +221,10 @@ const offeredOf = ({ route, path, open, steps }: At): Offered => {
 
 const clicksIn = (steps: readonly Step[]): number => steps.filter((s) => s.kind !== 'switch').length;
 
+/** A screen `DEPTH` clicks down with an Edit button to press, which is the one press it gets. */
+const hasLastTap = (at: At, { controls }: Screen): boolean =>
+  clicksIn(at.steps) === DEPTH && controls.some((c) => c.presses && EDIT.test(c.name) && !NEVER.test(c.name));
+
 /**
  * Opens what the leads found, then the owner's own pages, on every page at once. Finds are taken in
  * as one page would, so more pages offer the same screens by the same steps.
@@ -230,6 +235,8 @@ export async function ownerPass(core: OwnerCore, owner: Owner, leads: readonly L
   const links = new Set<string>(owner.paths);
   for (const { extra } of leads) for (const c of extra) if (c.href) links.add(c.href);
   const failed = (what: string, error: unknown): Find => ({ skip: `${what}: ${String(error).split('\n')[0]}` });
+  /** the screens with a last tap left, pressed once every other screen is in */
+  const tails: At[] = [];
 
   const commit = (finds: readonly Find[]): void => {
     for (const find of finds) {
@@ -242,6 +249,7 @@ export async function ownerPass(core: OwnerCore, owner: Owner, leads: readonly L
           done.add(find.identity);
         }
         core.add(find.offered);
+        if (find.tail) tails.push(find.tail);
         commit(find.finds);
       }
     }
@@ -278,7 +286,7 @@ export async function ownerPass(core: OwnerCore, owner: Owner, leads: readonly L
 
   /**
    * The screen a press led to, or undefined when it is none to shoot. That takes a new pop-up, or a
-   * mode. A toggle or a stepper changes a screen without making another.
+   * mode. The last tap takes a mode only, as a pop-up there would not be walked.
    */
   const reached = (
     at: At,
@@ -291,6 +299,7 @@ export async function ownerPass(core: OwnerCore, owner: Owner, leads: readonly L
     const fresh = now.open.filter((o) => !before.open.some((b) => b.role === o.role && b.name === o.name));
     // A pop-up that only closed shows the screen under it.
     if (fresh.length === 0 && (!mode || now.open.length < before.open.length)) return undefined;
+    if (fresh.length > 0 && clicksIn(at.steps) === DEPTH) return undefined;
     const added = fresh.length > 0 ? fresh : [{ role: 'mode', name: step.name }];
     // A pop-up named for its button (a game in a picker) is one screen for them all.
     const pressed = step.name.toLowerCase();
@@ -325,7 +334,7 @@ export async function ownerPass(core: OwnerCore, owner: Owner, leads: readonly L
     wants: (c: Control) => boolean,
     capped: boolean,
   ): Promise<Find[]> => {
-    if (clicksIn(at.steps) >= DEPTH) return [];
+    const last = clicksIn(at.steps) === DEPTH;
     let here: Screen;
     try {
       await core.replayTo(at.path, at.steps, page);
@@ -339,7 +348,8 @@ export async function ownerPass(core: OwnerCore, owner: Owner, leads: readonly L
     let moved = false;
     const looks = new Map<string, number>();
     for (const [nth, c] of here.controls.entries()) {
-      if (c.href && !capped) finds.push({ link: c.href });
+      if (c.href && !capped && !last) finds.push({ link: c.href });
+      if (last && !EDIT.test(c.name)) continue;
       if (!c.presses || NEVER.test(c.name) || LEAVES.test(c.name) || !wants(c)) continue;
       // Rows' buttons look alike and start alike: a pencil is not a log button.
       const look = `${c.sig}|${c.name.split(' ')[0]}`;
@@ -348,6 +358,7 @@ export async function ownerPass(core: OwnerCore, owner: Owner, leads: readonly L
       if (capped && same >= PER_LOOK) continue;
       const step: Step = { scope: 'body', nth, name: c.name, kind: 'owner' };
       let found: ReturnType<typeof reached>;
+      let now: Screen;
       try {
         if (moved) await core.replayTo(at.path, at.steps, page);
         // A load tags the controls afresh.
@@ -357,7 +368,8 @@ export async function ownerPass(core: OwnerCore, owner: Owner, leads: readonly L
           moved = false;
           continue;
         }
-        found = reached(at, step, before, await screenNow(page), c.mode, walked);
+        now = await screenNow(page);
+        found = reached(at, step, before, now, c.mode, walked);
       } catch (error) {
         rethrowHang(error);
         finds.push(failed(`${at.route}: "${c.name}" as the owner`, error));
@@ -366,7 +378,10 @@ export async function ownerPass(core: OwnerCore, owner: Owner, leads: readonly L
       if (!found) continue;
       const { next, identity } = found;
       // What a press of hers opened is hers: every control.
-      finds.push({ offered: offeredOf(next), identity, finds: await explore(page, walked, next, () => true, false) });
+      // Its last tap waits (`tails`): made now, it would stop a shorter way from walking that mode.
+      const below = clicksIn(next.steps) < DEPTH ? await explore(page, walked, next, () => true, false) : [];
+      const tail = hasLastTap(next, now) ? next : undefined;
+      finds.push({ offered: offeredOf(next), identity, finds: below, tail });
       moved = true;
     }
     return finds;
@@ -427,4 +442,6 @@ export async function ownerPass(core: OwnerCore, owner: Owner, leads: readonly L
     from = links.size;
     await share(round, ownPage);
   }
+  // Last, so a mode only a fifth tap reaches is added and no screen found above is lost.
+  await share(tails, (page, at) => explore(page, new Set(), at, () => true, false));
 }

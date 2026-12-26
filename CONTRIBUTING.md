@@ -326,7 +326,7 @@ BoardGames and fog-and-frontier through the sync, with no setting.
   - `settled(page)` resolves once the page and any open sheet have loaded.
   - `paths` lists sample pages no visitor link leads to.
   - The crawl switches each screen it opens and opens the new controls. It goes up to four
-    clicks deep from a load.
+    clicks deep from a load. An Edit button's mode may take a fifth.
   - A screen is shot when a press opens a new pop-up, or is an Edit button or one that unfolds. A
     toggle or a stepper makes no new screen.
   - It never presses Delete, Remove, Reset, Discard, Sign out, Save, Approve, Generate or Find.

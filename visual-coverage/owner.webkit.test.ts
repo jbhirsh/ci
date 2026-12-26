@@ -38,7 +38,7 @@ const edit = () => sheet('Edit game', async (d) => {
   document.body.dataset.busy = '1';
   await fetch('/sheet');
   d.append(
-    button('Players', () => sheet('Players', (p) => p.append('how many')), true),
+    button('Players', () => sheet('Players', (p) => p.append('how many', teams())), true),
     button('Edit cards', (e) => { e.target.replaceWith('cards', button('Done', () => {})); }),
     button('Delete game', () => window.pressed.push('delete')),
     button('Close', () => d.remove()),
@@ -46,6 +46,12 @@ const edit = () => sheet('Edit game', async (d) => {
   );
   delete document.body.dataset.busy;
 });
+// Three sheets down, so its edit mode is a fifth tap, the only kind taken that far.
+const teams = () => button('Teams', () => sheet('Teams', (t) => t.append(colours())), true);
+const colours = () => button('Colours', () => sheet('Colours', (c) => c.append(
+  button('Edit colours', (e) => { e.target.replaceWith('colours', button('Edit more', () => {})); }),
+  button('Shades', () => sheet('Shades', (s) => s.append('dark')), true),
+)), true);
 // A visitor's button that arrives after its sheet.
 const late = async (d) => {
   document.body.dataset.busy = '1';
@@ -144,6 +150,10 @@ describe.skipIf(!runs)('the owner crawl, in WebKit', () => {
         '/ › as:owner',
         '/ › dialog:Edit game › as:owner',
         '/ › dialog:Edit game › dialog:Players › as:owner',
+        '/ › dialog:Edit game › dialog:Players › dialog:Teams › as:owner',
+        '/ › dialog:Edit game › dialog:Players › dialog:Teams › dialog:Colours › as:owner',
+        // A fifth tap: an Edit button, but not the pop-up beside it, nor anything after.
+        '/ › dialog:Edit game › dialog:Players › dialog:Teams › dialog:Colours › mode:Edit colours › as:owner',
         '/ › dialog:Edit game › mode:Edit cards › as:owner',
         '/plays › as:owner',
         '/plays › dialog:Log › as:owner',
