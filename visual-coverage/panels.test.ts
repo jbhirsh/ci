@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { literal, panelPass } from './panels.ts';
+import { literal, panelPass, panelStep } from './panels.ts';
 import type { Page } from './crawl.ts';
 import type { Step } from './keys.ts';
 import { Unsettled } from './settle.ts';
@@ -124,5 +124,23 @@ describe('panelPass, a control that fails', () => {
   it.each(['trigger', 'tab', 'flow'])('fails on a %s whose click never settles', async (at) => {
     const hung = run(new Unsettled('hung'), { at, only: at === 'flow' ? [] : [0] });
     await expect(hung).rejects.toThrow('hung');
+  });
+});
+
+describe('panelStep', () => {
+  // without a limit, a covered control would hold the crawl for Playwright's default
+  it.each([
+    { kind: 'tab', panelAt: 0 },
+    { kind: 'flow', panelAt: undefined },
+  ] as const)('clicks a $kind step with a limit', async ({ kind, panelAt }) => {
+    const limits: unknown[] = [];
+    const chain = {
+      locator: () => chain,
+      nth: () => chain,
+      click: async (options: unknown) => void limits.push(options),
+    };
+    const page = { evaluate: async () => undefined, locator: () => chain } as unknown as Page;
+    await panelStep(page, { scope: 'body', nth: 0, name: 'More', kind, panelAt });
+    expect(limits).toEqual([{ timeout: 3000 }]);
   });
 });

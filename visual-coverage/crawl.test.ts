@@ -21,6 +21,14 @@ interface Trigger {
   stuck?: boolean;
   /** clicking it changes the page's triggers to these */
   becomes?: Trigger[];
+  /** the panel it shows, by name */
+  panel?: string;
+}
+/** A panel: its tabs, the first selected, and the links in it, by tab once one is selected. */
+interface Panel {
+  tabs?: string[];
+  links?: string[];
+  tabLinks?: Record<string, string[]>;
 }
 interface Site {
   [path: string]: {
@@ -28,6 +36,7 @@ interface Site {
     headers?: Record<string, string>;
     download?: boolean;
     triggers?: Trigger[];
+    panels?: Record<string, Panel>;
     /** triggers inside the pop-up of this name */
     popups?: Record<string, Trigger[]>;
     /** triggers there only while storage holds something, after the page's load */
@@ -66,7 +75,19 @@ function fake(
   let path = '/';
   let open: { role: string; name: string }[] = [];
   let live: Trigger[] = [];
+  let shown: string[] = [];
+  let tab = '';
   const state = () => site[path] ?? {};
+  const panel = (at: number): Panel => state().panels?.[shown[at]] ?? {};
+  /** the nth tab of the nth panel, however the locator got there */
+  const tabLocator = (at = 0, nth = 0): object => ({
+    locator: () => tabLocator(at, nth),
+    nth: (n: number) => (shown.length > 1 ? tabLocator(n, nth) : tabLocator(at, n)),
+    click: async () => {
+      tab = panel(at).tabs![nth];
+      log.clicks.push(tab);
+    },
+  });
   const triggersIn = (scope: 'body' | 'popup') => {
     if (scope === 'body') return live;
     const name = open[open.length - 1]?.name;
@@ -88,6 +109,7 @@ function fake(
       if (t.stuck) throw new Error('not clickable');
       if (t.opens) open.push({ role: t.role ?? 'dialog', name: t.opens });
       if (t.becomes) live = t.becomes;
+      if (t.panel) shown = [t.panel];
     },
   });
   const page: Page = {
@@ -97,6 +119,8 @@ function fake(
       log.gotos.push(path);
       if (site[path]?.download) return null;
       open = [];
+      shown = [];
+      tab = '';
       live = [...(state().triggers ?? []), ...(storage.size > 0 ? (state().savedTriggers ?? []) : [])];
       return { headers: () => state().headers ?? { 'content-type': 'text/html' } };
     },
@@ -121,7 +145,15 @@ function fake(
         const inner = open[open.length - 1];
         return inner.role === 'group' ? { id: inner.name } : { nth: open.length - 1 };
       }
-      if (expr.includes('a[href]')) return (state().links ?? []).map((l) => new URL(l, 'http://app.test').href);
+      if (expr.includes('a[href]')) {
+        const inPanels = shown.flatMap((_, at) => [...(panel(at).links ?? []), ...(panel(at).tabLinks?.[tab] ?? [])]);
+        return [...(state().links ?? []), ...inPanels].map((l) => new URL(l, 'http://app.test').href);
+      }
+      if (expr.includes("el.getAttribute('aria-label').replace")) return [...shown];
+      if (expr.includes("on: ['aria-selected'")) {
+        const tabs = panel(Number(/filter\(visible\)\[(\d+)\]/.exec(expr)![1])).tabs ?? [];
+        return tabs.map((name) => ({ name, on: name === (tab || tabs[0]) }));
+      }
       if (expr.includes('inAlert')) {
         const scope = expr.includes('document.body') ? 'body' : 'popup';
         return triggersIn(scope).map((t) => ({
@@ -135,9 +167,11 @@ function fake(
     locator: (sel: string) =>
       sel === 'body'
         ? locator('body')
-        : sel.startsWith('[id=')
-          ? (log.roots.push(`id:${JSON.parse(sel.slice(4, -1))}`), locator('popup'))
-          : { nth: (n: number) => (log.roots.push(`role:${n}`), locator('popup')) },
+        : sel.startsWith('section[aria-label]')
+          ? tabLocator()
+          : sel.startsWith('[id=')
+            ? (log.roots.push(`id:${JSON.parse(sel.slice(4, -1))}`), locator('popup'))
+            : { nth: (n: number) => (log.roots.push(`role:${n}`), locator('popup')) },
     waitForFunction: async (expr, _arg, o) => {
       log.timeouts.push(o.timeout);
       const count = Number(/> (\d+)$/.exec(expr)![1]);
@@ -556,5 +590,236 @@ describe('onPages', () => {
     // The page's own error, not one that onPages makes.
     await expect(out).rejects.toBe(boom);
     expect(ran).toEqual([1, 2]);
+  });
+});
+
+/** What pass 4 finds on a whole site: which pages it visits, and what it clicks on them. */
+describe('crawl, panels', () => {
+  const crawlWith = async (site: Site, seams: { panels?: boolean; everyPage?: boolean } = {}) => {
+    const f = fake(site);
+    const found = await crawl(f.page, 'http://app.test', seams);
+    const clicked = (name: string) => f.log.clicks.filter((c) => c === name).length;
+    return { ...found, ...f, keys: keys(found).sort(), clicked };
+  };
+  const under = (found: { keys: string[] }, start: string) => found.keys.filter((k) => k.startsWith(start));
+  /** a page with a button that shows one named panel, as the pages of a game do */
+  const withPanel = (name: string, inner: Panel = {}) => ({
+    triggers: [{ name: 'Open', panel: name }],
+    panels: { [name]: inner },
+  });
+  const games = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
+
+  it('visits a route’s other pages with the first page’s openers, whichever page lacks a control', async () => {
+    const found = await crawlWith({
+      '/': { links: ['/h/1', '/h/2', '/h/3'] },
+      '/h/1': withPanel('Panel', { tabs: ['One', 'Two'] }),
+      '/h/2': {},
+      '/h/3': withPanel('Panel'),
+    });
+    expect(under(found, '/h/:id')).toEqual([
+      '/h/:id',
+      '/h/:id › page:3 › region:Panel',
+      '/h/:id › region:Panel',
+      '/h/:id › region:Panel › tab:Two',
+    ]);
+  });
+
+  it('replays a tab by its panel, after the click that shows it', async () => {
+    const f = fake({ '/h': withPanel('Panel', { tabs: ['One', 'Two'] }) });
+    await replay(
+      f.page,
+      'http://app.test',
+      '/h',
+      [
+        { scope: 'body', nth: 0, name: 'Open' },
+        { scope: 'body', nth: 1, name: 'Two', kind: 'tab', panelAt: 0 },
+      ],
+      {},
+    );
+    expect(f.log.clicks).toEqual(['Open', 'Two']);
+  });
+
+  it('takes the pages linked inside a panel, and leaves out a link that is a download', async () => {
+    const found = await crawlWith({
+      '/': { links: ['/h/1'] },
+      '/h/1': withPanel('Panel', { links: ['/item/9', '/download'] }),
+      '/item/9': {},
+      '/download': { download: true },
+    });
+    expect(found.keys).toContain('/item/:id');
+    expect(found.keys.join('\n')).not.toContain('download');
+  });
+
+  it('clicks only what the pop-up pass saw open nothing, once a page', async () => {
+    const site: Site = {
+      '/': { links: ['/noop', '/popup', '/shift', '/item/1'] },
+      '/noop': { triggers: [{ name: 'Noop' }] },
+      // A control that opens a pop-up with an inert control in it: neither is pass 4's to click.
+      '/popup': { triggers: [{ name: 'Popup', opens: 'Pop' }], popups: { Pop: [{ name: 'Inner' }] } },
+      // Clicking A puts a new button before B: B is where it was only on a page put back.
+      '/shift': { triggers: [{ name: 'A', becomes: [{ name: 'A' }, { name: 'C' }, { name: 'B' }] }, { name: 'B' }] },
+      // A route whose other pages are found only inside its panel and its tab.
+      '/item/1': {
+        triggers: [{ name: 'Open', panel: 'Item' }, { name: 'Idle' }],
+        panels: { Item: { tabs: ['Now', 'More'], links: ['/item/2'], tabLinks: { More: ['/item/3'] } } },
+      },
+      '/item/2': withPanel('Item'),
+      '/item/3': withPanel('Item'),
+    };
+    const on = await crawlWith(site);
+    const off = await crawlWith(site, { panels: false });
+    const extra = ['Noop', 'Popup', 'Inner', 'A', 'B', 'C', 'Idle'].map((n) => on.clicked(n) - off.clicked(n));
+    expect(extra).toEqual([1, 0, 0, 1, 1, 0, 1]);
+    expect(under(on, '/item')).toEqual([
+      '/item/:id',
+      '/item/:id › page:2 › region:Item',
+      '/item/:id › page:3 › region:Item',
+      '/item/:id › region:Item',
+      '/item/:id › region:Item › tab:More',
+    ]);
+  });
+
+  it('names a route by its pattern when its pages are found in different rounds', async () => {
+    const tool = withPanel('Tool');
+    const found = await crawlWith({
+      '/': { links: ['/g/1', '/g/2', '/g/3'] },
+      // One calculator is found a round before the others, and a pattern needs three.
+      '/g/1': withPanel('Game', { links: ['/calc/alpha'] }),
+      '/g/2': withPanel('Game', { links: ['/calc/beta'] }),
+      '/g/3': withPanel('Game', { links: ['/calc/gamma'] }),
+      '/calc/alpha': tool,
+      '/calc/beta': tool,
+      '/calc/gamma': tool,
+    });
+    expect(under(found, '/calc')).toEqual([
+      '/calc/:param',
+      '/calc/:param › page:beta › region:Tool',
+      '/calc/:param › page:gamma › region:Tool',
+      '/calc/:param › region:Tool',
+    ]);
+  });
+
+  it('visits twelve pages of a route with a panel and says so, and says nothing of a route with none', async () => {
+    const site: Site = {
+      '/': {
+        links: [
+          ...games(13).map((n) => `/g/${n}`),
+          ...games(13).map((n) => `/plain/${n}`),
+          ...games(12).map((n) => `/full/${n}`),
+          '/few/1',
+        ],
+      },
+      '/few/1': withPanel('Few'),
+    };
+    // Exactly twelve pages are all visited, and so are fewer: neither is capped.
+    for (const n of games(12)) site[`/full/${n}`] = withPanel('Full');
+    for (const n of games(13)) {
+      site[`/g/${n}`] = withPanel('Game');
+      site[`/plain/${n}`] = {};
+    }
+    const found = await crawlWith(site);
+    expect(found.capped).toEqual(['/g/:id: only 12 of 13 pages visited']);
+    expect(under(found, '/g/')).toHaveLength(1 + 1 + 11);
+    expect(found.keys).toContain('/g/:id › page:12 › region:Game');
+    expect(found.keys).not.toContain('/g/:id › page:13 › region:Game');
+  });
+
+  it('takes the pages linked from a route’s other pages too, and follows them three rounds deep', async () => {
+    const site: Site = {
+      '/': { links: ['/g/1', '/g/2', '/g/3', '/a/1'] },
+      // Only the second and third games link to a calculator, so the first page cannot have found them.
+      '/g/1': withPanel('Game'),
+      '/g/2': withPanel('Game', { links: ['/calc/2'] }),
+      '/g/3': withPanel('Game', { links: ['/calc/3'] }),
+      '/calc/2': withPanel('Calc'),
+      '/calc/3': withPanel('Calc'),
+      '/download': { download: true },
+    };
+    // A chain: page 5 is found only on page 4's turn, one round too late. Each panel's tab counts clicks, so a
+    // twice-visited page shows. The first links a download, tried once, not every round.
+    for (const n of games(5))
+      site[`/a/${n}`] = withPanel('Next', {
+        tabs: ['Now', 'Later'],
+        links: [`/a/${n + 1}`, ...(n === 1 ? ['/download'] : [])],
+      });
+    const found = await crawlWith(site);
+    expect(under(found, '/calc')).toEqual(['/calc/:id', '/calc/:id › page:3 › region:Calc', '/calc/:id › region:Calc']);
+    expect(under(found, '/a/')).toEqual([
+      '/a/:id',
+      '/a/:id › page:2 › region:Next',
+      '/a/:id › page:2 › region:Next › tab:Later',
+      '/a/:id › page:3 › region:Next',
+      '/a/:id › page:3 › region:Next › tab:Later',
+      '/a/:id › page:4 › region:Next',
+      '/a/:id › page:4 › region:Next › tab:Later',
+      '/a/:id › region:Next',
+      '/a/:id › region:Next › tab:Later',
+    ]);
+    expect(found.clicked('Later')).toBe(4);
+    expect(found.log.gotos.filter((p) => p === '/download')).toHaveLength(1);
+  });
+
+  it('finds the first page’s control again by name on a page that puts another before it, and clicks the new one', async () => {
+    const tool = (name: string) => ({ name, panel: name });
+    const panels = { Rules: {}, Checker: {} };
+    const found = await crawlWith({
+      '/': { links: ['/g/1', '/g/2'] },
+      '/g/1': { triggers: [tool('Rules')], panels },
+      '/g/2': { triggers: [tool('Checker'), tool('Rules')], panels },
+    });
+    expect(under(found, '/g/:id')).toEqual([
+      '/g/:id',
+      '/g/:id › page:2 › region:Checker',
+      '/g/:id › page:2 › region:Rules',
+      '/g/:id › region:Rules',
+    ]);
+  });
+
+  it('with everyPage, looks at every page: past twelve, on a route whose first page has nothing, pop-ups too', async () => {
+    const site: Site = {
+      '/': { links: [...games(14).map((i) => `/g/${i}`), '/q/1', '/q/2', '/q/3'] },
+      // A route whose first page opens nothing: only everyPage looks at its other pages.
+      '/q/1': {},
+      '/q/2': { triggers: [{ name: 'Help', opens: 'Help' }] },
+      '/q/3': {},
+    };
+    for (const i of games(14)) site[`/g/${i}`] = withPanel('Panel');
+    const some = await crawlWith(site);
+    expect(under(some, '/g/:id › page:')).toHaveLength(11);
+    expect(some.capped).toEqual(['/g/:id: only 12 of 14 pages visited']);
+    expect(under(some, '/q/')).toEqual(['/q/:id']);
+    expect(some.keys.filter((k) => /^\/g\/:id › page:\d+$/.test(k))).toEqual([]);
+    const every = await crawlWith(site, { everyPage: true });
+    // Each of the thirteen other pages itself, and its panel.
+    expect(every.keys.filter((k) => /^\/g\/:id › page:\d+$/.test(k))).toHaveLength(13);
+    expect(every.keys.filter((k) => /^\/g\/:id › page:\d+ › region:Panel$/.test(k))).toHaveLength(13);
+    expect(every.capped).toEqual([]);
+    // A later page that opens nothing is still shot.
+    expect(under(every, '/q/')).toEqual([
+      '/q/:id',
+      '/q/:id › page:2',
+      '/q/:id › page:2 › dialog:Help',
+      '/q/:id › page:3',
+    ]);
+    // A page is shot as it loads, with nothing clicked.
+    expect(every.offered.find((o) => o.key === '/q/:id › page:2')!.steps).toEqual([]);
+  });
+
+  it('compares every other page with the first, and clicks a new pop-up control once, offering it only with everyPage', async () => {
+    const site: Site = {
+      '/': { links: ['/m/1', '/m/2', '/m/3'] },
+      '/m/1': withPanel('Rules'),
+      // A control of the same name that opens nothing, and a pop-up the first page has no control for.
+      '/m/2': { triggers: [{ name: 'Open' }, { name: 'Help', opens: 'Help' }] },
+      '/m/3': withPanel('Rules'),
+    };
+    const some = await crawlWith(site);
+    expect(under(some, '/m/')).toEqual(['/m/:id', '/m/:id › page:3 › region:Rules', '/m/:id › region:Rules']);
+    expect(some.clicked('Help')).toBe(1);
+    const every = await crawlWith(site, { everyPage: true });
+    expect(every.keys).toContain('/m/:id › page:2 › dialog:Help');
+    // Once to see what it opens, and once again to look inside the pop-up.
+    expect(every.clicked('Help')).toBe(2);
+    expect(every.offered.filter((o) => o.saved)).toEqual([]);
   });
 });
