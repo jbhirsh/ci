@@ -7,7 +7,8 @@ import type { Server } from 'node:http';
 import { webkit } from 'playwright';
 import type { Browser } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { crawl } from './crawl.ts';
+import { crawl, replay } from './crawl.ts';
+import type { Crawl } from './crawl.ts';
 
 const runs = Boolean(process.env.CI) || existsSync(webkit.executablePath());
 
@@ -55,6 +56,9 @@ describe.skipIf(!runs)('crawl pass 4, in WebKit', () => {
   let server: Server;
   let browser: Browser;
   let origin = '';
+  /** one crawl of the site, which the tests read */
+  let found: Crawl;
+  let deleted: unknown;
   beforeAll(async () => {
     server = createServer((req, res) => {
       const body = SITE[req.url ?? ''];
@@ -63,15 +67,17 @@ describe.skipIf(!runs)('crawl pass 4, in WebKit', () => {
     await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
     origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
     browser = await webkit.launch();
+    const page = await browser.newPage();
+    found = await crawl(page, origin);
+    deleted = await page.evaluate(() => document.body.dataset.deleted);
+    await page.close();
   });
   afterAll(async () => {
     await browser?.close();
     server?.close();
   });
 
-  it('finds the panel, each tab, the flow on every game, and a page linked from inside a tab', async () => {
-    const page = await browser.newPage();
-    const found = await crawl(page, origin);
+  it('finds the panel, each tab, the flow on every game, and a page linked from inside a tab', () => {
     expect(found.offered.map((o) => o.key).sort()).toEqual(
       [
         '/',
@@ -88,12 +94,10 @@ describe.skipIf(!runs)('crawl pass 4, in WebKit', () => {
         '/score/:param › page:c › step:Start › step:See results',
       ].sort(),
     );
-    expect(await page.evaluate(() => document.body.dataset.deleted)).toBeUndefined();
+    expect(deleted).toBeUndefined();
   });
 
-  it('keys a game’s page by what fills the route’s parameter, in its shot’s own open list', async () => {
-    const page = await browser.newPage();
-    const found = await crawl(page, origin);
+  it('keys a game’s page by what fills the route’s parameter, in its shot’s own open list', () => {
     const b = found.offered.find((o) => o.key === '/score/:param › page:b › step:Start')!;
     expect(b.open).toEqual([
       { role: 'page', name: 'b' },
@@ -102,21 +106,27 @@ describe.skipIf(!runs)('crawl pass 4, in WebKit', () => {
     expect(b.path).toBe('/score/b');
   });
 
-  it('replays a tab and a flow to the state it was found in', async () => {
+  /** the state a key was found in, replayed on a fresh page */
+  const replayed = async (key: string) => {
     const page = await browser.newPage();
-    const found = await crawl(page, origin);
-    const { replay } = await import('./crawl.ts');
-    const tab = found.offered.find((o) => o.key === '/ › region:Helper › tab:End')!;
-    await replay(page, origin, tab.path, tab.steps, {});
+    const { path, steps } = found.offered.find((o) => o.key === key)!;
+    await replay(page, origin, path, steps, {});
+    return page;
+  };
+
+  it('replays a tab to the state it was found in', async () => {
+    const page = await replayed('/ › region:Helper › tab:End');
     expect(await page.locator('#body').textContent()).toBe('End');
-    const results = found.offered.find((o) => o.key === '/score/:param › step:Start › step:See results')!;
-    await replay(page, origin, results.path, results.steps, {});
-    expect(await page.locator('#stage h1').textContent()).toBe('Results');
+    await page.close();
   });
 
-  it('takes no region that was there before the click, and no toggle group outside a panel', async () => {
-    const page = await browser.newPage();
-    const found = await crawl(page, origin);
+  it('replays a flow to the state it was found in', async () => {
+    const page = await replayed('/score/:param › step:Start › step:See results');
+    expect(await page.locator('#stage h1').textContent()).toBe('Results');
+    await page.close();
+  });
+
+  it('takes no region that was there before the click, and no toggle group outside a panel', () => {
     const keys = found.offered.map((o) => o.key).join('\n');
     expect(keys).not.toContain('Always here');
     expect(keys).not.toContain('Old');
