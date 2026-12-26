@@ -184,7 +184,8 @@ runs:
       env:
         PR: ${{ github.event.pull_request.number }}
         BASE_REF: ${{ github.event.pull_request.base.ref }}
-      run: echo "::notice title=Claude Review ran::PR #$PR against $BASE_REF"
+      run: |
+        echo "::notice title=Claude Review ran::PR #$PR against $BASE_REF"
 
     # The newest record of what this PR's reviews read (carry.ts). Not
     # restored for a PR labelled claude-review:full (from the next push): everything is read.
