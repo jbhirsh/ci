@@ -2,7 +2,7 @@
 # a comment for each app-specific line says what to change. sift records in
 # its CI instead: its copy is the by-hand half only (below, and sync/variants/
 # sift/pr-gif.yml's header).
-name: PR
+name: PR GIFs
 
 # Before/after GIFs of changed `gif.scenarios` for motion baselines miss,
 # recorded without secrets; pr-gif-attach.yml attaches them. One job, so one

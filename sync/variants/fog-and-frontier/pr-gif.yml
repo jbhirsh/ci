@@ -1,4 +1,4 @@
-name: PR
+name: PR GIFs
 
 # A PR's before/after GIFs, for motion a still can't show. It records each scenario the PR adds or
 # changes, against main and its head, with no secret. pr-gif-attach.yml attaches them from a run of

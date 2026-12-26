@@ -1,5 +1,5 @@
 # The caller every app copies to .github/workflows/pr-gif-attach.yml (ci#92).
-# `workflows:` names the recording workflow: "PR", with an `if` for pr-gif.yml's
+# `workflows:` names the recording workflow: "PR GIFs", with an `if` for pr-gif.yml's
 # runs, or sift's "CI", with `actions: write`. lint/actions.ts checks copies.
 name: PR GIFs attach
 
@@ -8,14 +8,14 @@ name: PR GIFs attach
 # status; run those by hand if trusted.
 on:
   workflow_run:
-    workflows: [PR]
+    workflows: [PR GIFs]
     types: [completed]
 
 permissions: {}
 
 jobs:
   gif:
-    # Several workflows are named PR: only pr-gif.yml's runs record anything.
+    # By path too: only pr-gif.yml's runs record anything.
     if: contains(github.event.workflow_run.path, '/pr-gif.yml')
     permissions:
       contents: read

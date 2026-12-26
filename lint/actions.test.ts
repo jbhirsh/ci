@@ -555,18 +555,21 @@ describe('main', () => {
     expect(main(root, app)).toEqual([]);
     writeFileSync(
       path.join(app, '.github', 'workflows', 'pr-gif.yml'),
-      readFileSync(path.join(root, 'gif', 'callers', 'pr-gif.yml'), 'utf8').replace(/^name: PR$/m, 'name: Renamed'),
+      readFileSync(path.join(root, 'gif', 'callers', 'pr-gif.yml'), 'utf8').replace(
+        /^name: PR GIFs$/m,
+        'name: Renamed',
+      ),
     );
-    expect(main(root, app).join('\n')).toMatch(/waits for "PR"/);
+    expect(main(root, app).join('\n')).toMatch(/waits for "PR GIFs"/);
     // A workflow with no `name:` is named by its path.
     writeFileSync(
       path.join(app, '.github', 'workflows', 'pr-gif.yml'),
-      readFileSync(path.join(root, 'gif', 'callers', 'pr-gif.yml'), 'utf8').replace(/^name: PR$/m, ''),
+      readFileSync(path.join(root, 'gif', 'callers', 'pr-gif.yml'), 'utf8').replace(/^name: PR GIFs$/m, ''),
     );
     writeFileSync(
       path.join(app, '.github', 'workflows', 'pr-gif-attach.yml'),
       readFileSync(path.join(root, 'gif', 'callers', 'pr-gif-attach.yml'), 'utf8').replace(
-        'workflows: [PR]',
+        'workflows: [PR GIFs]',
         'workflows: [.github/workflows/pr-gif.yml]',
       ),
     );
