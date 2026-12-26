@@ -4,9 +4,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
-import { capture, type Step } from './capture.ts';
+import type { Step } from './capture.ts';
 import { lint } from './rules.ts';
+import { sharedCapture } from './test-capture.ts';
 
+const read = sharedCapture();
 const hasBrowser = (() => {
   try {
     return existsSync(webkit.executablePath());
@@ -23,7 +25,7 @@ const CSS =
 async function found(body: string, rule: 'dead-band' | 'thumb-zone', width = 402, steps: Step[] = []) {
   const f = path.join(mkdtempSync(path.join(tmpdir(), 'spacing-')), 'index.html');
   writeFileSync(f, `<!doctype html><meta charset="utf-8"><style>${CSS}</style><body>${body}`);
-  const { screen } = await capture(`file://${f}`, steps, width, 681);
+  const { screen } = await read(`file://${f}`, { steps, width, height: 681 });
   return lint(screen)
     .filter((x) => x.rule === rule)
     .map((x) => x.severity);

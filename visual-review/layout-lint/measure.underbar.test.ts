@@ -5,9 +5,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
-import { capture } from './capture.ts';
 import { overlapping } from './rules.ts';
+import { sharedCapture } from './test-capture.ts';
 
+const read = sharedCapture();
 const hasBrowser = (() => {
   try {
     return existsSync(webkit.executablePath());
@@ -23,7 +24,7 @@ async function screenOf(body: string) {
     `<!doctype html><meta charset="utf-8"><body style="margin:0;font:16px/24px system-ui">${body}
 <nav style="position:fixed;bottom:0;left:0;right:0;height:56px;background:#fff"><a href="#" style="display:block;height:56px">Places</a></nav>`,
   );
-  return (await capture(`file://${f}`, [], 402, 400)).screen;
+  return (await read(`file://${f}`, { height: 400 })).screen;
 }
 
 describe.skipIf(!hasBrowser)('words under a bar stuck to the screen, in a real browser', () => {

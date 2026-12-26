@@ -5,9 +5,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
-import { capture } from './capture.ts';
 import { tapArea } from './rules.ts';
+import { sharedCapture } from './test-capture.ts';
 
+const read = sharedCapture();
 const hasBrowser = (() => {
   try {
     return existsSync(webkit.executablePath());
@@ -24,7 +25,7 @@ const page = (body: string) => {
   return f;
 };
 const tapped = async (body: string) =>
-  tapArea((await capture(`file://${page(body)}`, [], 402, 600)).screen).map((f) => f.item);
+  tapArea((await read(`file://${page(body)}`, { height: 600 })).screen).map((f) => f.item);
 
 describe.skipIf(!hasBrowser)('tapArea, in a real browser', () => {
   it('passes a link in a sentence, and holds the same link set apart', async () => {

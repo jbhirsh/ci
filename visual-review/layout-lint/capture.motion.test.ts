@@ -5,7 +5,9 @@ import path from 'node:path';
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
 import { capture, cropScreen, hitsInside } from './capture.ts';
+import { sharedOpen } from './test-capture.ts';
 
+const open = sharedOpen();
 const hasBrowser = (() => {
   try {
     return existsSync(webkit.executablePath());
@@ -33,6 +35,7 @@ describe.skipIf(!hasBrowser)('motion lengths in the capture, in a real browser',
       [],
       402,
       700,
+      open,
     );
     const got = (screen.motion ?? []).map((m) => [m.target, m.what, m.ms]);
     expect(got).toContainEqual(['button "Save"', 'transition of opacity', 300]);
@@ -51,6 +54,7 @@ describe.skipIf(!hasBrowser)('motion lengths in the capture, in a real browser',
       [],
       402,
       700,
+      open,
     );
     expect(screen.motion).toEqual([]);
   });
@@ -63,6 +67,7 @@ describe.skipIf(!hasBrowser)('motion lengths in the capture, in a real browser',
       [{ scroll: 800 }],
       402,
       700,
+      open,
     );
     const hit = screen.motion?.find((m) => m.ms === 400);
     expect(hit?.box.y).toBeGreaterThan(0);
@@ -77,7 +82,7 @@ describe.skipIf(!hasBrowser)('motion lengths in the capture, in a real browser',
       [],
       402,
       700,
-      undefined,
+      open,
       '#c',
     );
     expect(screen.motion?.map((m) => m.ms)).toEqual([400]);
@@ -93,6 +98,7 @@ describe.skipIf(!hasBrowser)('motion lengths in the capture, in a real browser',
       [],
       402,
       700,
+      open,
     );
     expect((screen.motion ?? []).map((m) => [m.what, m.ms])).toEqual([
       ['transition of opacity', 100],
@@ -109,6 +115,7 @@ describe.skipIf(!hasBrowser)('motion lengths in the capture, in a real browser',
       [],
       402,
       700,
+      open,
     );
     expect(screen.motion).toEqual([]);
   });

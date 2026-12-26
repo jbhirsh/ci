@@ -5,8 +5,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
-import { capture } from './capture.ts';
+import { sharedCapture } from './test-capture.ts';
 
+const read = sharedCapture();
 const hasBrowser = (() => {
   try {
     return existsSync(webkit.executablePath());
@@ -18,7 +19,7 @@ const hasBrowser = (() => {
 async function screenOf(body: string, run = '') {
   const f = path.join(mkdtempSync(path.join(tmpdir(), 'scrolled-')), 'index.html');
   writeFileSync(f, `<!doctype html><meta charset="utf-8"><body style="margin:0;font:16px/24px system-ui">${body}`);
-  return (await capture(`file://${f}`, run ? [{ run }] : [], 402, 400)).screen;
+  return (await read(`file://${f}`, { steps: run ? [{ run }] : [], height: 400 })).screen;
 }
 
 describe.skipIf(!hasBrowser)('a page scrolled past the height of its body, in a real browser', () => {

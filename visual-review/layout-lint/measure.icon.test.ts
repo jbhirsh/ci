@@ -5,9 +5,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
-import { capture } from './capture.ts';
 import { contrast } from './rules.ts';
+import { sharedCapture } from './test-capture.ts';
 
+const read = sharedCapture();
 const hasBrowser = (() => {
   try {
     return existsSync(webkit.executablePath());
@@ -21,7 +22,7 @@ const measure = async (body: string) => {
     f,
     `<!doctype html><meta charset="utf-8"><body style="margin:0;font:14px system-ui;background:#000;color:#fff">${body}`,
   );
-  return (await capture(`file://${f}`, [], 402, 400)).screen;
+  return (await read(`file://${f}`, { height: 400 })).screen;
 };
 const pencil = (stroke: string) =>
   `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 13l1-4 7-7 3 3-7 7z" stroke="${stroke}" stroke-width="1.5"/></svg>`;
