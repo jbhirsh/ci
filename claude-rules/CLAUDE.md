@@ -250,7 +250,7 @@ The steps:
     page in its Checklist, as `- [x] Screens review: <link>`.
   - Visual review adds an open `- [ ] **You:** Screens approved` box when a screen changed, and
     takes it out when none did. Don't add it yourself.
-  - The `Visual changes` status fails a PR that changes a screen until the owner ticks that box
+  - The `PR / Visual changes` status fails a PR that changes a screen until the owner ticks that box
     (jbhirsh/ci#223). **Never tick it yourself**, and never send a description with it ticked, which
     the push hook refuses. The tick says the owner looked at the screens.
   - When the page is ready, tell the owner to tick it. A new push opens the box again, so the owner
@@ -309,7 +309,7 @@ Bug fixes and chores skip the ticket and the plan. Every PR still gets the revie
   closing, a drag, swipe or scroll, or a multi-step flow. Stills alone don't show motion.
   - Commit a GIF scenario for it where the repo's CONTRIBUTING says, so PR GIFs records it. Put an
     empty `pr-gif:<scenario>` marker pair under the change in the description for the GIFs to fill.
-  - `Visual changes` holds a PR that adds a screen, a sheet or motion without a GIF. A new screen or
+  - `PR / Visual changes` holds a PR that adds a screen, a sheet or motion without a GIF. A new screen or
     sheet is a key the crawl finds only on the PR's head. It also holds a PR that adds a
     visual-coverage exception or handwritten scenario.
   - The owner's ticked `No GIF needed: <reason>` or `New exceptions approved` box clears it. Visual
@@ -372,7 +372,7 @@ Bug fixes and chores skip the ticket and the plan. Every PR still gets the revie
   4. Stay on the PR and fix what they find; a push to a ready PR is reviewed again. Say nothing to
      the owner about it being ready until all of them have passed. Look at the checks again right
      before you say so.
-  - The one exception is `Visual changes` on a PR that changes a screen. It passes only once the
+  - The one exception is `PR / Visual changes` on a PR that changes a screen. It passes only once the
     owner ticks the Checklist's "Screens approved" box.
     - Mark the PR ready without it. Once everything else has passed, say it is ready and that the
       screens are the owner's last step. Give the link to the review page.
@@ -474,25 +474,25 @@ then reviews on its own. A single PR, or PRs that don't depend on each other, do
 - `git add -A` or `git add .`: stage files by name.
 - Change a test to make it pass: fix the implementation.
 - Tick a PR's "Screens approved" box, or send a description with it ticked. The tick says the owner
-  looked at the screens (`Visual changes`), and the push hook refuses it.
+  looked at the screens (`PR / Visual changes`), and the push hook refuses it.
 - Turn on a PR's auto-merge: GitHub records it as the owner's. The owner merges, and turns it on
-  when they want the PR to merge once its checks pass. `Visual changes` reads the "Screens approved"
+  when they want the PR to merge once its checks pass. `PR / Visual changes` reads the "Screens approved"
   tick, never auto-merge, as the owner accepting a changed screen.
   - The exceptions, by the owner's decision, are tools that turn it on with the owner's
     `BOT_PR_TOKEN`. That way the merge starts main's workflows. Even there, you never turn it on.
     - jbhirsh/ci's sync (jbhirsh/ci#109) turns it on for its own `bot/sync-files` PR in each app,
       bound to the head it checked. That PR holds only files jbhirsh/ci has merged, byte for byte.
-      The app's required checks still gate it, `Visual changes` included, which holds it if a screen
+      The app's required checks still gate it, `PR / Visual changes` included, which holds it if a screen
       changed. The sync's `auto-merge` input turns it off.
     - The README screenshot bot (`readme-screenshots/publish.ts`) turns it on for its own
       `bot/readme-screenshots` PR. That PR holds only the screenshots it captured from main. The
-      app's required checks still gate it, `Visual changes` included.
+      app's required checks still gate it, `PR / Visual changes` included.
     - `dependabot-merge/enable.ts` turns it on, once, for Dependabot's npm bump:
       - In the apps, it does so from autofix and visual review. In one with a `visual-review` key,
-        it waits until `Visual changes` finds no change.
+        it waits until `PR / Visual changes` finds no change.
       - In jbhirsh/ci, it does so from its own `dependabot-merge.yml`, once CI has run.
-      - The required checks still gate it, `Visual changes` included where the app has it.
-        `Visual changes` fails on a changed screen in a bot's PR with auto-merge on. So it holds the
+      - The required checks still gate it, `PR / Visual changes` included where the app has it.
+        `PR / Visual changes` fails on a changed screen in a bot's PR with auto-merge on. So it holds the
         PR until a person turns auto-merge off and merges it.
       - GitHub refuses auto-merge when the PR is already clean (CI has finished). `enable.ts` then
         merges the PR at once instead, by rebase, with the same token and the same gates.

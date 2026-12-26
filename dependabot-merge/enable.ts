@@ -9,7 +9,9 @@ import { summary } from '../lib/actions.ts';
 import { isAutofixPr } from '../lib/autofix-pr.ts';
 import { isMain } from '../lib/entry.ts';
 import { statusFrom } from '../lib/github.ts';
-import { fromSource, requiredApp } from '../lib/status-source.ts';
+import { fromSource } from '../lib/status-source.ts';
+import { CONTEXTS } from '../visual-review/status.ts';
+import { posting } from '../visual-review/verdict.ts';
 import type { Api } from '../lib/comment.ts';
 
 export type Gh = (args: string[]) => string;
@@ -55,7 +57,7 @@ const REFUSED = /Resource not accessible|Bad credentials|HTTP 40[13]\b|not allow
 /** gh refusing auto-merge because the PR can already merge; usual in dependabot-merge.yml, after CI. */
 const ALREADY_CLEAN = /is in clean status/i;
 
-/** The descriptions of `Visual changes` that let a PR merge itself. */
+/** The descriptions of `PR / Visual changes` that let a PR merge itself. */
 const NO_VISUAL_CHANGE = ['No visual changes', 'No screens taken'];
 
 // A draft autofix PR waits for checks, then review (`claude-review`, toggled,
@@ -66,7 +68,7 @@ const NO_VISUAL_CHANGE = ['No visual changes', 'No screens taken'];
  *
  * @param pr
  * @param events the PR's timeline event names
- * @param visual the `Visual changes` description (null: none yet; undefined: no visual review)
+ * @param visual the `PR / Visual changes` description (null: none yet; undefined: no visual review)
  * @param autofix isAutofix: skips the Dependabot author and branch tests
  */
 export function decide(
@@ -98,11 +100,11 @@ export function decide(
   return { enable: true, reason: 'turning auto-merge on' };
 }
 
-// With visual review (ci#64), it waits for `Visual changes` to find no change. visual-review calls this
+// With visual review (ci#64), it waits for `PR / Visual changes` to find no change. visual-review calls this
 // again once it posts that status. main's settings are read by API.
 
 /**
- * The `Visual changes` description on a commit, when main's settings use
+ * The `PR / Visual changes` description on a commit, when main's settings use
  * visual review: undefined when they don't, null before the status.
  */
 function visualStatus(repo: string, sha: string, gh: Gh) {
@@ -124,13 +126,7 @@ function visualStatus(repo: string, sha: string, gh: Gh) {
     return undefined;
   }
   const api: Api = (_method, route) => JSON.parse(gh(['api', route]));
-  const found = statusFrom(
-    api,
-    repo,
-    sha,
-    'Visual changes',
-    fromSource(requiredApp(api, repo, 'main', 'Visual changes')),
-  );
+  const found = statusFrom(api, repo, sha, CONTEXTS, fromSource(posting(api, repo, 'main').app));
   return found?.description || null;
 }
 

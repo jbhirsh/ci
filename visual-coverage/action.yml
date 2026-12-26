@@ -13,7 +13,7 @@ description: >-
   and reads only data (the sidecars, the PR's files and description through
   the API with the Actions token); it runs none of the PR's code. It
   fails the job on a screen or pop-up with no shot, for every app at once (the GIF
-  step only reports: `Visual changes` holds the requirement).
+  step only reports: `PR / Visual changes` holds the requirement).
 
 inputs:
   github-token:

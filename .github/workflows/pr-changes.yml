@@ -3,12 +3,14 @@
 # (ci#230), so same-repo PRs run their own copy with BOT_PR_TOKEN. Never run PR
 # code here. Dependabot is skipped.
 #
+# Its finish also starts visual review (visual-review.yml, ci#465), so it runs on auto-merge toggles.
+#
 # Canonical copy for every app (sync/manifest.json); change it in jbhirsh/ci.
 name: PR
 
 on:
   pull_request:
-    types: [opened, reopened, synchronize, edited]
+    types: [opened, reopened, synchronize, edited, auto_merge_enabled, auto_merge_disabled]
 
 permissions:
   contents: read

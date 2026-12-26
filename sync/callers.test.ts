@@ -33,7 +33,7 @@ describe('the canonical PR description caller', () => {
 
 describe('the checks that take turns on a description', () => {
   it.each([
-    ['./callers/pr-screens.yml', 'screens'],
+    ['./variants/fog-and-frontier/pr-screens.yml', 'screens'],
     ['./callers/visual-review.yml', 'screens'],
     ['./variants/BoardGames/visual-review.yml', 'screens'],
     ['./variants/sift/visual-review.yml', 'screens'],

@@ -2,13 +2,13 @@ import { createHash } from 'node:crypto';
 import { gifKey, gifRefs } from './before-after/gifs.ts';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { enable } from '../dependabot-merge/enable.ts';
 import { PIXELS } from '../lib/pixels.ts';
 import { readMark } from './status.ts';
 import { testPng } from '../lib/test-pixels.ts';
 import { blocks, SECTION, uploadMarker } from '../describe/describe.ts';
-import { recordLine } from './record.ts';
+import { recordLine, slotKey } from './record.ts';
 import { PAGE_MARK } from './table.ts';
 import {
   BOT,
@@ -162,6 +162,8 @@ function fake(
     pixels: PIXELS,
     now: () => 1000,
     log: () => {},
+    // the rule asks for the new name alone, unless a test says otherwise
+    oldName: () => false,
   };
   const posted = () =>
     calls.find((c) => c.method === 'POST')?.body as { state: string; description: string } | undefined;
@@ -224,7 +226,7 @@ describe('review', () => {
     for (const p of handoff.pictures) expect(handoff.section).toContain(`src="./${p}"`);
     expect(f.posted()).toEqual({
       state: 'success',
-      context: 'Visual changes',
+      context: 'PR / Visual changes',
       description: expect.stringMatching(/^1 screen changed, approved \[vr:[0-9a-f]{8}@1000\+t\]$/),
     });
     expect(f.enabled).toEqual([]);
@@ -1086,7 +1088,7 @@ describe('review', () => {
     review(PR, { s, io: only.io });
     expect(only.posted()).toEqual({
       state: 'failure',
-      context: 'Visual changes',
+      context: 'PR / Visual changes',
       description: `Main has no screenshots of bbbbbbb: run visual.yml by hand (Actions → Run workflow) while main is at bbbbbbb, or update this PR's branch`,
     });
   });
@@ -1872,6 +1874,7 @@ describe('pictureFile', () => {
 });
 
 describe('review of a tick', () => {
+  const EVENTS = `GET repos/${REPO}/issues/5/events?per_page=100&page=1`;
   const answerable = (run = 1, sha = HEAD) => ({
     body: blocks.write(
       TICKED,
@@ -1887,6 +1890,7 @@ describe('review of a tick', () => {
     shots: {},
     routes: {
       [`GET repos/${REPO}/actions/runs/1`]: { id: 1, head_sha: HEAD, updated_at: '2026-01-01T00:00:00Z' },
+      [EVENTS]: [],
     },
   });
   /** A fake whose event was a tick. */
@@ -1909,12 +1913,35 @@ describe('review of a tick', () => {
     expect(f.handoffs).toEqual([]);
   });
 
+  it('answers from a status posted the moment the run ended', () => {
+    const o = answerable();
+    const run = { id: 1, head_sha: HEAD, conclusion: 'success', updated_at: '2026-01-02T00:00:00Z' };
+    const routes = { ...o.routes, [`GET repos/${REPO}/actions/runs/1`]: run };
+    const f = ticked({ ...o, routes, shots: undefined });
+    review(PR, { s, io: f.io });
+    expect(f.handoffs).toEqual([]);
+  });
+
   it('reviews in full when the status or the table is not of this head and run', () => {
     for (const o of [
       answerable(9),
       answerable(1, MB),
       { ...answerable(), statuses: LOOKED },
       { ...answerable(), body: TICKED },
+      // the box was taken out, so it has to be added back
+      {
+        ...answerable(),
+        prBody: 'Mine.',
+        body: `Mine.\n${answerable().body.slice(answerable().body.indexOf('<!-- describe:visual-review -->'))}`.replace(
+          /- \[[ x]\].*Screens approved.*/g,
+          '',
+        ),
+      },
+      // the base changed since the shots, so the screens are compared again
+      ...['base_ref_changed', 'automatic_base_change_succeeded'].map((event) => ({
+        ...answerable(),
+        routes: { ...answerable().routes, [EVENTS]: [{ event, created_at: '2026-01-01T00:00:00Z' }] },
+      })),
       // the run was re-run after the status was posted
       {
         ...answerable(),
@@ -1925,6 +1952,7 @@ describe('review of a tick', () => {
             conclusion: 'success',
             updated_at: '2026-01-03T00:00:00Z',
           },
+          [EVENTS]: [],
         },
       },
     ]) {
@@ -1932,5 +1960,94 @@ describe('review of a tick', () => {
       review(PR, { s, io: f.io });
       expect(f.handoffs).toHaveLength(1);
     }
+  });
+
+  it('answers past other events, and a base changed before the shots were taken', () => {
+    const o = answerable();
+    const events = [
+      { event: 'labeled', created_at: '2026-01-02T00:00:00Z' },
+      { event: 'base_ref_changed', created_at: '2025-12-31T00:00:00Z' },
+    ];
+    const f = ticked({ ...o, routes: { ...o.routes, [EVENTS]: events }, shots: undefined });
+    review(PR, { s, io: f.io });
+    expect(f.handoffs).toEqual([]);
+  });
+
+  it('reviews in full when the page lacks a GIF the description now shows', () => {
+    const o = answerable();
+    const gif = `![GIF: swipe after](https://github.com/user-attachments/assets/${'a'.repeat(32)})`;
+    const paged = o.body.replace('assets= -->', 'assets= page=7.8.2027-01-01 -->');
+    expect(paged).not.toBe(o.body);
+    const stale = ticked({ ...o, body: `${paged}\n${gif}`, shots: undefined });
+    review(PR, { s, io: stale.io });
+    expect(stale.handoffs).toHaveLength(1);
+    const current = ticked({ ...o, body: paged, shots: undefined });
+    review(PR, { s, io: current.io });
+    expect(current.handoffs).toEqual([]);
+  });
+
+  it('reviews in full when a slot was added since the table was placed', () => {
+    const o = answerable();
+    const slot = '<!-- describe:visual-review:home -->\n<!-- /describe:visual-review:home -->';
+    const added = ticked({ ...o, body: `${o.body}\n${slot}`, shots: undefined });
+    review(PR, { s, io: added.io });
+    expect(added.handoffs).toHaveLength(1);
+    // once the record names the slot, a tick is answered from the status again
+    const { record } = added.handoffs[0].handoff;
+    expect(record.slots).toMatch(/^[0-9a-f]{8}$/);
+    const placed = ticked({
+      ...o,
+      body: o.body.replace('assets= -->', `assets= slots=${record.slots} -->`) + `\n${slot}`,
+      shots: undefined,
+    });
+    review(PR, { s, io: placed.io });
+    expect(placed.handoffs).toEqual([]);
+  });
+
+  it('does not send the same pictures again while their attach is unfinished', () => {
+    const shots = { 1: { 'shots/a.png': testPng() }, 2: {} };
+    const first = fake({ shots });
+    review(PR, { s, io: first.io });
+    const { record } = first.handoffs[0].handoff;
+    expect(first.handoffs[0].handoff.pictures).not.toEqual([]);
+    const sent = (change: Partial<RecordLine>) => {
+      const f = ticked({ shots, body: recorded({ ...record, ...change }) });
+      const log = vi.spyOn(f.io, 'log');
+      review(PR, { s, io: f.io });
+      if (f.handoffs.length === 0) {
+        expect(log).toHaveBeenCalledWith(expect.stringContaining('already sent to be attached'));
+      }
+      return f.handoffs.length;
+    };
+    expect(sent({})).toBe(0);
+    expect(sent({ assets: ['aaaaaaaa'] })).toBe(1);
+    for (const change of [{ sha: MB }, { run: 9 }, { fingerprint: '00000000' }]) expect(sent(change)).toBe(1);
+    // a push or a shots run tries again
+    const again = fake({ shots, body: recorded(record) });
+    review(PR, { s, io: again.io });
+    expect(again.handoffs).toHaveLength(1);
+  });
+
+  it('posts the old name too while the rule requires it, or when nothing says', () => {
+    for (const oldName of [() => true, undefined]) {
+      const f = ticked(answerable());
+      f.io.oldName = oldName;
+      review(PR, { s, io: f.io });
+      const posts = f.calls.filter((c) => c.method === 'POST').map((c) => (c.body as { context: string }).context);
+      expect(posts).toEqual(['PR / Visual changes', 'Visual changes']);
+    }
+  });
+});
+
+describe('slotKey', () => {
+  const slot = (bot: string, state: string) => `<!-- describe:${bot}:${state} -->\n<!-- /describe:${bot}:${state} -->`;
+
+  it("counts only visual review's own slots", () => {
+    const own = slot('visual-review', 'home');
+    const bare = '<!-- describe:visual-review -->';
+    expect(slotKey(slot('gif', 'sheet'))).toBe('');
+    expect(slotKey([own, slot('gif', 'sheet'), bare].join('\n'))).toBe(slotKey(own));
+    const other = slot('visual-review', 'away');
+    expect(slotKey(`${own}\n${other}`)).toBe(slotKey(`${other}\n${own}`));
   });
 });

@@ -1,14 +1,14 @@
 // What visual review keeps in the description (ci#144): a hidden record line in its block. It also says which edits
 // are its own. Pure and light, as the find job installs nothing.
 //
-//     <!-- visual-review:upload sha=<head> fingerprint=<8 hex> format=<n> layout=<8 hex> run=<id> assets=<id>,<id> page=<run>.<artifact>.<until> -->
+//     <!-- visual-review:upload sha=<head> fingerprint=<8 hex> format=<n> layout=<8 hex> run=<id> assets=<id>,<id> page=<run>.<artifact>.<until> slots=<8 hex> -->
 
-import { blocks } from '../describe/describe.ts';
+import { createHash } from 'node:crypto';
+import { blocks, placedSlots } from '../describe/describe.ts';
 
 /**
- * The bot's name in its description block and slots. Block and slot edits start no review
- * (find.ts), judged by text, as BOT_PR_TOKEN is the owner's account. Added or removed slots are
- * reviewed.
+ * The bot's name in its block and slots. Their edits start no `pull_request` review (find.ts).
+ * A description run's review sends no pictures twice, and re-places added or removed slots.
  */
 export const BOT = 'visual-review';
 
@@ -24,6 +24,8 @@ export type Record = {
   run: number;
   assets: string[];
   page?: string;
+  /** The slots the table was placed with (`slotKey`). */
+  slots?: string;
 };
 
 /** Where a before-and-after page is, and until when. */
@@ -38,12 +40,18 @@ export function parsePage(id: string): Page {
   return { run: Number(run), artifact: Number(artifact), until, ...(gifs ? { gifs } : {}) };
 }
 
+/** Which of visual review's slots a description has, or '' for none. */
+export function slotKey(body: string) {
+  const slots = [...placedSlots(blocks.write(body, BOT, ''), BOT)].sort();
+  return slots.length === 0 ? '' : createHash('sha256').update(slots.join('\n')).digest('hex').slice(0, 8);
+}
+
 /**
  * The record line for a result. The PR's author can edit it: it only decides re-uploads and links,
- * never `Visual changes`. That reads the rule's source alone (lib/status-source.ts).
+ * never `PR / Visual changes`. That reads the rule's source alone (lib/status-source.ts).
  */
-export function recordLine({ sha, fingerprint, format, layout, run, assets, page }: Record) {
-  return `<!-- visual-review:upload sha=${sha} fingerprint=${fingerprint} format=${format} layout=${layout} run=${run} assets=${assets.join(',')}${page ? ` page=${page}` : ''} -->`;
+export function recordLine({ sha, fingerprint, format, layout, run, assets, page, slots }: Record) {
+  return `<!-- visual-review:upload sha=${sha} fingerprint=${fingerprint} format=${format} layout=${layout} run=${run} assets=${assets.join(',')}${page ? ` page=${page}` : ''}${slots ? ` slots=${slots}` : ''} -->`;
 }
 
 /**
@@ -55,7 +63,7 @@ export function parseRecord(body: string): Record | null {
   if (!at) return null;
   // Made here, not once for the module, so a mutation test reaches them.
   const line =
-    /^<!-- visual-review:upload sha=([0-9a-f]{40}) fingerprint=([0-9a-f]{8}) format=(\d{1,4}) layout=([0-9a-f]{8}) run=(\d{1,20}) assets=([0-9a-f,-]*)(?: page=(\d{1,20}\.\d{1,20}\.\d{4}-\d{2}-\d{2}(?:\.[0-9a-f]{8})?))? -->$/m;
+    /^<!-- visual-review:upload sha=([0-9a-f]{40}) fingerprint=([0-9a-f]{8}) format=(\d{1,4}) layout=([0-9a-f]{8}) run=(\d{1,20}) assets=([0-9a-f,-]*)(?: page=(\d{1,20}\.\d{1,20}\.\d{4}-\d{2}-\d{2}(?:\.[0-9a-f]{8})?))?(?: slots=([0-9a-f]{8}))? -->$/m;
   const m = line.exec(body.slice(at.from, at.to));
   if (!m) return null;
   const assets = m[6] === '' ? [] : m[6].split(',');
@@ -69,6 +77,7 @@ export function parseRecord(body: string): Record | null {
     run: Number(m[5]),
     assets,
     ...(m[7] ? { page: m[7] } : {}),
+    ...(m[8] ? { slots: m[8] } : {}),
   };
 }
 

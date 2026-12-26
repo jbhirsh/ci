@@ -1,7 +1,7 @@
 name: Visual review
 description: >-
   One review of the visual-review workflow (ci#64): a PR's or a mockup's
-  screenshot run against main's shots of its base, the `Visual changes`
+  screenshot run against main's shots of its base, the `PR / Visual changes`
   status set, and the table handed to the attach job as the artifact
   `visual-review-attach-<kind>-<number>-<run>` (review.ts's header says in what order;
   visual-review/attach puts it in the description, ci#144). Run from a

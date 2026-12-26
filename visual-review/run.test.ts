@@ -7,7 +7,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { testPng } from '../lib/test-pixels.ts';
 import { runAsScript, stepOutputs } from '../lib/test-script.ts';
-import { gitHubIo, main, parseTarget, run } from './run.ts';
+import { gitHubIo, main, parseTarget, run, ticked as tickedBy } from './run.ts';
 import type { Api } from '../lib/comment.ts';
 import type { Handoff } from './review.ts';
 
@@ -85,17 +85,18 @@ describe('main', () => {
     app();
     const { api, posted } = failureApi();
     expect(() => main({ GITHUB_REPOSITORY: 'a/b', TARGET: PR5 }, { api })).toThrow(/BOT_PR_TOKEN is missing/);
-    // The required check says why, rather than never reporting.
-    expect(posted).toEqual([
-      {
+    // The required check says why, rather than never reporting. This api can't answer for the rule,
+    // so both names are posted.
+    expect(posted).toEqual(
+      ['PR / Visual changes', 'Visual changes'].map((context) => ({
         route: `repos/a/b/statuses/${'a'.repeat(40)}`,
         body: {
           state: 'failure',
-          context: 'Visual changes',
+          context,
           description: expect.stringMatching(/^Visual review failed: BOT_PR_TOKEN is missing/),
         },
-      },
-    ]);
+      })),
+    );
     expect(() =>
       main({ GITHUB_REPOSITORY: 'a/b', UPLOAD_TOKEN: 'bot', TARGET: PR5 }, { api, gh: () => 'jbhirsh\n' }),
     ).toThrow(/HANDOFF_DIR is missing/);
@@ -120,6 +121,33 @@ describe('main', () => {
     };
     expect(() => main({ GITHUB_REPOSITORY: 'a/b', TARGET: PR5 }, { api })).toThrow(/BOT_PR_TOKEN is missing/);
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/Couldn't post the failure status.*502/));
+  });
+
+  it('posts with the Actions token, and says so, when the rule cannot be read', () => {
+    app();
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const sent: unknown[] = [];
+    const api: Api = (method, route, _body, options) => {
+      if (route.includes('/rules/branches/')) throw new Error('HTTP 403');
+      if (method === 'POST') sent.push(options);
+      return { head_sha: 'a'.repeat(40) };
+    };
+    expect(() => main({ GITHUB_REPOSITORY: 'a/b', TARGET: PR5, APP_TOKEN: 't' }, { api })).toThrow(/BOT_PR_TOKEN/);
+    expect(sent).toEqual([undefined, undefined]);
+    expect(log).toHaveBeenCalledWith(expect.stringMatching(/Couldn't read the branch rule.*403/));
+  });
+
+  it('posts with the Actions token when the rule names no other app, though there is an app token', () => {
+    app();
+    const sent: unknown[] = [];
+    const api: Api = (method, route, _body, options) => {
+      if (route.includes('/rules/branches/')) return [];
+      if (method === 'POST') sent.push(options);
+      return { head_sha: 'a'.repeat(40) };
+    };
+    expect(() => main({ GITHUB_REPOSITORY: 'a/b', TARGET: PR5, APP_TOKEN: 't' }, { api })).toThrow(/BOT_PR_TOKEN/);
+    expect(sent.length).toBeGreaterThan(0);
+    expect(sent.every((options) => options === undefined)).toBe(true);
   });
 
   it('posts no status for a mockup on an issue, which has no check to report', () => {
@@ -285,6 +313,7 @@ describe('main, against a fake gh', () => {
     const posted: unknown[] = [];
     const api: Api = (method, route, sent) => {
       if (route === `repos/${REPO}/pulls/5`) return { head: { sha: HEAD }, body };
+      if (route.startsWith(`repos/${REPO}/issues/5/events`)) return [];
       if (route === `repos/${REPO}/actions/runs/1`) {
         return { id: 1, head_sha: HEAD, updated_at: '2026-01-01T00:00:00Z' };
       }
@@ -321,9 +350,30 @@ describe('main, against a fake gh', () => {
       { gh: github.gh, api },
     );
     expect(posted).toEqual([
-      { state: 'success', context: 'Visual changes', description: '1 screen changed, approved [vr:abcdef12@7+t]' },
+      { state: 'success', context: 'PR / Visual changes', description: '1 screen changed, approved [vr:abcdef12@7+t]' },
     ]);
     expect(github.calls).toEqual([]);
+  });
+
+  const BOX = (mark: string) => `- [${mark}] **You:** Screens approved`;
+  const EDIT = { action: 'edited', changes: { body: { from: BOX(' ') } }, pull_request: { body: BOX('x') } };
+  const DESCRIBED = { workflow_run: { path: '.github/workflows/pr-changes.yml' } };
+
+  it.each([
+    ['pull_request', EDIT, true, true],
+    ['pull_request_target', EDIT, true, true],
+    ['workflow_run', DESCRIBED, true, true],
+    ['workflow_run', { workflow_run: { path: '.github/workflows/visual.yml' } }, true, false],
+    ['push', EDIT, true, false],
+    ['', EDIT, true, false],
+    ['pull_request', EDIT, false, false],
+  ])('takes a %s event for a tick only when it may be one (%#)', (name, payload, hasPath, expected) => {
+    app({ workflow: 'visual.yml', job: 'visual', folders: ['shots'] });
+    const file = path.join(mkdtempSync(path.join(tmpdir(), 'event-')), 'event.json');
+    writeFileSync(file, JSON.stringify(payload));
+    expect(tickedBy({ GITHUB_EVENT_NAME: name || undefined, GITHUB_EVENT_PATH: hasPath ? file : undefined })).toBe(
+      expected,
+    );
   });
 
   it('hands off what changed into HANDOFF_DIR, and says so', () => {
@@ -354,7 +404,7 @@ describe('main, against a fake gh', () => {
     expect(github.posted).toEqual([
       {
         state: 'failure',
-        context: 'Visual changes',
+        context: 'PR / Visual changes',
         description: expect.stringMatching(/^1 screen changed: tick "Screens approved".* \[vr:\w+@\d+\+t\]$/),
       },
     ]);
@@ -656,7 +706,11 @@ describe("the rule's source", () => {
     };
     expect(() => main({ ...env, GITHUB_REPOSITORY: 'a/b', TARGET: PR5 }, { api })).toThrow(/BOT_PR_TOKEN/);
     expect(routes.at(-1)).toBe(`repos/a/b/rules/branches/${branch}?per_page=100&page=1`);
-    expect(sent.map((args) => args.length)).toEqual(['token' in options ? 4 : 3]);
-    expect(sent[0]?.[3]).toEqual('token' in options ? options : undefined);
+    // the rule names the old name, so both are posted, each the same way
+    expect(sent.map((args) => (args[2] as { context: string }).context)).toEqual([
+      'PR / Visual changes',
+      'Visual changes',
+    ]);
+    expect(sent.map((args) => args[3])).toEqual(Array(2).fill('token' in options ? options : undefined));
   });
 });

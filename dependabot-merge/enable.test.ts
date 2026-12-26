@@ -228,9 +228,9 @@ describe('enable', () => {
   });
 });
 
-/** The statuses GitHub lists for a commit: `Visual changes` saying `description`, or none. */
-const statuses = (description: string, login = 'github-actions[bot]') =>
-  JSON.stringify(description ? [{ id: 1, context: 'Visual changes', description, creator: { login } }] : []);
+/** The statuses GitHub lists for a commit: the verdict saying `description`, or none. */
+const statuses = (description: string, login = 'github-actions[bot]', context = 'Visual changes') =>
+  JSON.stringify(description ? [{ id: 1, context, description, creator: { login } }] : []);
 
 describe('the visual review gate', () => {
   const env = { GITHUB_REPOSITORY: 'jbhirsh/sift', PR_NUMBER: '208' };
@@ -238,7 +238,7 @@ describe('the visual review gate', () => {
   const config = Buffer.from(JSON.stringify({ 'visual-review': {} })).toString('base64');
 
   /** @param description what `Visual changes` says on the head */
-  const gh = (description: string, login?: string) => {
+  const gh = (description: string, login?: string, context?: string) => {
     const calls: string[][] = [];
     const run = (args: string[]) => {
       calls.push(args);
@@ -248,12 +248,18 @@ describe('the visual review gate', () => {
       if (args[1] === 'repos/jbhirsh/sift/contents/.github/ci.json') return config;
       if (args[1]?.includes('/rules/branches/')) return '[]';
       if (args[1]?.startsWith(`repos/${env.GITHUB_REPOSITORY}/commits/${HEAD}/statuses`)) {
-        return statuses(description, login);
+        return statuses(description, login, context);
       }
       return '';
     };
     return { run, calls };
   };
+
+  it('reads the verdict under its new name too (ci#465)', () => {
+    const { run, calls } = gh('No visual changes', undefined, 'PR / Visual changes');
+    expect(enable(env, run)).toBe('#208: turning auto-merge on');
+    expect(calls.some((a) => a[1] === 'merge')).toBe(true);
+  });
 
   it('turns auto-merge on once Visual changes finds no change', () => {
     for (const ok of ['No visual changes', 'No screens taken']) {

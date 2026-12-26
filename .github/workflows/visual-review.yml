@@ -1,5 +1,5 @@
 # Visual review (ci#64): each PR's screenshots against main's base commit, as a
-# table and the `Visual changes` status. It runs the default branch's caller and
+# table and the `PR / Visual changes` status. It runs the default branch's caller and
 # never runs PR code, reading shots from artifacts. The app's caller:
 #
 #     on:

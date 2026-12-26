@@ -67,6 +67,7 @@ export type Status = {
 /**
  * A commit status `from` the trusted source only: anyone with statuses write, a PR's workflow too,
  * can post any name. status-source.ts's fromSource gives the branch rule's source.
+ * Given several names, the first with a status wins.
  *
  * @returns the newest
  */
@@ -74,10 +75,13 @@ export function statusFrom(
   api: Api,
   repo: string,
   sha: string,
-  context: string,
+  context: string | readonly string[],
   from: (status: Status) => boolean = (s) => s.creator?.login === ACTIONS_BOT,
 ): { state: string; description: string } | null {
   const list = pages(api, `repos/${repo}/commits/${sha}/statuses`) as Status[];
-  const found = newest(list.filter((s) => s.context === context && from(s)));
-  return found ? { state: found.state, description: found.description ?? '' } : null;
+  for (const name of typeof context === 'string' ? [context] : context) {
+    const found = newest(list.filter((s) => s.context === name && from(s)));
+    if (found) return { state: found.state, description: found.description ?? '' };
+  }
+  return null;
 }

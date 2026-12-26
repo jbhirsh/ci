@@ -1,8 +1,8 @@
 name: Visual review
 
-# Visual review (ci#64) after E2E or the GIF bot: compares screenshots with main's, sets `Visual
-# changes`, writes the table. Runs main's copy, never PR code. Shows no PR row (pr-screens.yml
-# does).
+# Visual review (ci#64) after E2E, the GIF bot or the description tool. It compares screenshots
+# with main's, sets `PR / Visual changes` and writes the table. It runs main's copy, never PR code,
+# and shows no PR row.
 #
 # The canonical copy (sync/manifest.json): change it in jbhirsh/ci, never in an app.
 on:
@@ -12,12 +12,14 @@ on:
 
 permissions: {}
 
-# Several workflows are named PR, so of those only pr-gif.yml runs count. This one is Visual review,
-# so can't wake itself. Takes turns with pr-screens.yml on a description.
+# Several workflows are named PR, so of those only pr-gif.yml and pr-changes.yml runs count. This
+# one is Visual review, so can't wake itself.
 jobs:
   screens:
     name: Screens Check
-    if: github.event.workflow_run.name != 'PR' || contains(github.event.workflow_run.path, '/pr-gif.yml')
+    if: >-
+      github.event.workflow_run.name != 'PR' || contains(github.event.workflow_run.path, '/pr-gif.yml') ||
+      contains(github.event.workflow_run.path, '/pr-changes.yml')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:

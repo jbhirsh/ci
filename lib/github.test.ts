@@ -139,3 +139,21 @@ describe('prTarget', () => {
     expect(prTarget({ GITHUB_REPOSITORY: 'a/b', NUMBER: '1' }).number).toBe(1);
   });
 });
+
+describe('statusFrom, given several names', () => {
+  const by = (id: number, context: string) => ({
+    id,
+    context,
+    state: 'success',
+    description: context,
+    creator: { login: 'github-actions[bot]' },
+  });
+
+  it('takes the first name that has a status, however old', () => {
+    const list = () => [by(1, 'new'), by(2, 'old')];
+    expect(statusFrom(list, 'a/b', 'sha', ['new', 'old'])?.description).toBe('new');
+    expect(statusFrom(list, 'a/b', 'sha', ['absent', 'old'])?.description).toBe('old');
+    expect(statusFrom(list, 'a/b', 'sha', ['absent'])).toBeNull();
+    expect(statusFrom(list, 'a/b', 'sha', 'old')?.description).toBe('old');
+  });
+});

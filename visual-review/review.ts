@@ -1,5 +1,5 @@
 // One review (ci#64) of a PR or mockup: shots against main's, the attach job's table and
-// `Visual changes` status. It runs main's code with the Actions token, checking nothing out. Shots
+// `PR / Visual changes` status. It runs main's code with the Actions token, checking nothing out. Shots
 // are only artifact bytes. PR-written data is checked where read.
 
 import { gifKey, gifRefs } from './before-after/gifs.ts';
@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { newest, pages, statusFrom } from '../lib/github.ts';
 import { fromSource } from '../lib/status-source.ts';
+import { names } from './verdict.ts';
 import { isPrRun } from '../lib/pr-run.ts';
 import type { TitledRun } from '../lib/pr-run.ts';
 import { parseUpload } from '../describe/describe.ts';
@@ -17,9 +18,10 @@ import { MergeTokenError } from '../dependabot-merge/enable.ts';
 import { parseManifest, MANIFEST } from '../visual-shots/shots.ts';
 import type { Manifest } from '../visual-shots/shots.ts';
 import { compareShots, tallShots } from './compare.ts';
-import { BOT, assetLink, parsePage, parseRecord } from './record.ts';
+import { BOT, assetLink, parsePage, parseRecord, slotKey } from './record.ts';
 import {
   CONTEXT,
+  CONTEXTS,
   approvalOf,
   fingerprint,
   readMark,
@@ -71,11 +73,13 @@ export type Io = {
   main: string;
   /** the Actions token's REST API */
   api: Api;
-  /** the app the rule takes `Visual changes` from, when not Actions (lib/status-source.ts) */
+  /** the app the rule takes `PR / Visual changes` from, when not Actions (lib/status-source.ts) */
   statusApp?: () => number | undefined;
+  /** whether the rule still requires the old name (verdict.ts); unknown posts it */
+  oldName?: () => boolean;
   /** that app's token, to post with */
   appToken?: string;
-  /** the event only ticked or unticked Screens approved (find.ts's tickEdit) */
+  /** the event ticked a box, or a description run finished (run.ts) */
   ticked?: boolean;
   graphql: (query: string, variables: Record<string, unknown>) => unknown;
   /**
@@ -303,11 +307,11 @@ function uploads(io: Io, number: number) {
 }
 
 /**
- * The `Visual changes` status on a commit, or null. Only the rule's source's: a PR's workflow could
+ * The `PR / Visual changes` status on a commit, or null. Only the rule's source's: a PR's workflow could
  * post that name.
  */
 function statusOn(io: Io, sha: string) {
-  return statusFrom(io.api, io.repo, sha, CONTEXT, fromSource(io.statusApp?.()));
+  return statusFrom(io.api, io.repo, sha, CONTEXTS, fromSource(io.statusApp?.()));
 }
 
 /** How many of a PR's commits, and force-pushed heads, earlierResult looks at most, each. */
@@ -344,7 +348,7 @@ function forcePushedHeads(io: Io, number: number): string[] {
 }
 
 /**
- * The description of the PR's shown result: `Visual changes` on `head`, else on earlier heads,
+ * The description of the PR's shown result: `PR / Visual changes` on `head`, else on earlier heads,
  * newest first. Only the rule's source counts (lib/status-source.ts). First-shown times come only
  * from its statuses, as PRs edit other text.
  */
@@ -545,17 +549,33 @@ function rewrite(io: Io, number: number, head: string, edit: (body: string) => s
 }
 
 /**
- * Posts `Visual changes` on a commit, with the other app's token where the rule asks for it.
+ * Posts the verdict on a commit, under each name the rule needs (verdict.ts). It uses the other
+ * app's token where the rule asks for it.
  */
 function post(io: Io, number: number, sha: string, st: Status) {
-  const body = { state: st.state, context: CONTEXT, description: st.description };
   const route = `repos/${io.repo}/statuses/${sha}`;
-  if (io.appToken && io.statusApp?.() !== undefined) io.api('POST', route, body, { token: io.appToken });
-  else io.api('POST', route, body);
+  for (const context of names({ old: io.oldName?.() ?? true })) {
+    const body = { state: st.state, context, description: st.description };
+    if (io.appToken && io.statusApp?.() !== undefined) io.api('POST', route, body, { token: io.appToken });
+    else io.api('POST', route, body);
+  }
   io.log(`visual-review: #${number} ${st.state}: ${st.description}`);
   if (io.statusApp?.() !== undefined && !io.appToken) {
-    io.log('::warning::The branch rule takes Visual changes only from another app, and there is no token for it');
+    io.log(`::warning::The branch rule takes ${CONTEXT} only from another app, and there is no token for it`);
   }
+}
+
+/** Whether the PR's base changed after `since`, so its screens are compared with another branch. */
+function retargeted(io: Io, number: number, since: string) {
+  const events = pages(io.api, `repos/${io.repo}/issues/${number}/events`) as {
+    event?: string;
+    created_at?: string;
+  }[];
+  return events.some(
+    (e) =>
+      (e.event === 'base_ref_changed' || e.event === 'automatic_base_change_succeeded') &&
+      Date.parse(e.created_at ?? '') >= Date.parse(since),
+  );
 }
 
 /**
@@ -570,10 +590,22 @@ function answerTick(io: Io, target: Target, run: { head_sha: string; updated_at?
   };
   const shown = parseRecord(pr.body ?? '');
   if (pr.head.sha !== head || shown?.sha !== head || shown.run !== target.run) return false;
+  // a missing box is added back, and a new base compared, only by a full review
+  if (approvalOf(pr.body) === 'missing' || retargeted(io, target.number, run.updated_at ?? '')) return false;
+  // a GIF attached since the page was made needs a full review to put it there
+  if (shown.page && (parsePage(shown.page).gifs ?? '') !== gifKey(gifRefs(pr.body ?? ''))) return false;
+  // and a slot added or removed needs one to place the screens
+  if ((shown.slots ?? '') !== slotKey(pr.body ?? '')) return false;
   const ours = fromSource(io.statusApp?.());
-  const last = statusFrom(io.api, io.repo, head, CONTEXT, (s: Parameters<typeof ours>[0] & { created_at?: string }) => {
-    return ours(s) && Date.parse(s.created_at ?? '') >= Date.parse(run.updated_at ?? '');
-  });
+  const last = statusFrom(
+    io.api,
+    io.repo,
+    head,
+    CONTEXTS,
+    (s: Parameters<typeof ours>[0] & { created_at?: string }) => {
+      return ours(s) && Date.parse(s.created_at ?? '') >= Date.parse(run.updated_at ?? '');
+    },
+  );
   const st = tickStatus(last?.description, pr.body);
   if (!st) return false;
   post(io, target.number, head, st);
@@ -749,6 +781,8 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
       over: needed > UPLOAD_LIMIT,
       runUrl: `https://github.com/${io.repo}/actions/runs/${target.run}`,
     };
+    const slots = slotKey(body);
+    const slotted = slots ? { slots } : {};
     // The record's page stands until GitHub deletes it: the same result needs no new one.
     const today = new Date(io.now() * 1000).toISOString().slice(0, 10);
     // and only while it holds the GIFs the description shows now
@@ -767,6 +801,7 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
       const links = new Map(pictures.map((p, i) => [keyOf(p), assetLink(record.assets[i])]));
       const { assets, ...rest } = record;
       delete rest.page;
+      delete rest.slots;
       const section = render(io, {
         rows,
         links,
@@ -783,7 +818,12 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
       });
       hand({
         // A newer mockup run keeps the table: an older one never overwrites it.
-        record: { ...rest, run: Math.max(rest.run, target.run), ...(kept ? { page: record.page } : {}) },
+        record: {
+          ...rest,
+          run: Math.max(rest.run, target.run),
+          ...(kept ? { page: record.page } : {}),
+          ...slotted,
+        },
         section: kept ? section.replaceAll(PAGE_MARK, () => pageLine(io.repo, kept)) : section,
         pictures: [],
         assets,
@@ -793,6 +833,13 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
       return;
     }
     if (result.screens === 0 && !record && legacy.length === 0) return;
+    // The upload's first edit starts a description run. So one that finds this upload unfinished
+    // never starts it again: an upload that always fails would loop. The next push or shots retry.
+    const unfinished = record?.sha === run.head_sha && record.run === target.run && record.assets.length === 0;
+    if (io.ticked && unfinished && record.fingerprint === result.fingerprint && pictures.length > 0) {
+      io.log(`visual-review: #${number}'s pictures were already sent to be attached: not sending them again`);
+      return;
+    }
     const files = pictureBytes(io, { pictures, changes, before: mainShots, after: mine });
     const links = new Map(pictures.map((p, i) => [keyOf(p), `./${files[i].name}`]));
     hand(
@@ -803,6 +850,7 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
           format: UPLOAD_FORMAT,
           layout,
           run: target.run,
+          ...slotted,
         },
         section: render(io, {
           rows,

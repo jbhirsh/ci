@@ -1,6 +1,6 @@
 // review.ts against GitHub, for the review job. GH_TOKEN (Actions) does API, GraphQL and downloads.
 // BOT_PR_TOKEN (UPLOAD_TOKEN) names an account and enables Dependabot auto-merge. APP_TOKEN, the
-// CI app's, posts `Visual changes` when the branch rule names that app.
+// CI app's, posts `PR / Visual changes` when the branch rule names that app.
 //
 //     node run.ts
 //
@@ -12,15 +12,16 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { setOutput } from '../lib/actions.ts';
 import { appConfig, appRoot } from '../lib/app.ts';
-import { postOptions, requiredApp } from '../lib/status-source.ts';
 import { ghApi } from '../lib/comment.ts';
 import { PIXELS } from '../lib/pixels.ts';
 import { enable } from '../dependabot-merge/enable.ts';
-import { downloadShots, tickEdit } from './find.ts';
+import { downloadShots, isDescriptionRun, tickEdit } from './find.ts';
 import { addPage } from './before-after/publish.ts';
 import { review } from './review.ts';
 import { settings } from './settings.ts';
-import { CONTEXT, MAX_DESCRIPTION } from './status.ts';
+import { MAX_DESCRIPTION } from './status.ts';
+import { names, posting } from './verdict.ts';
+import type { Posting } from './verdict.ts';
 import type { Io, PageRequest, Target } from './review.ts';
 import type { Api } from '../lib/comment.ts';
 import { isMain } from '../lib/entry.ts';
@@ -38,10 +39,15 @@ export function parseTarget(text: string): Target {
   throw new Error(`not a review target: ${text}`);
 }
 
-/** Whether the job's event only ticked or unticked Screens approved. */
-function ticked(env: Record<string, string | undefined>) {
-  if (!env.GITHUB_EVENT_NAME?.startsWith('pull_request') || !env.GITHUB_EVENT_PATH) return false;
-  return tickEdit(JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8')));
+/**
+ * Whether the job's event may be only a tick or untick of Screens approved. A finished description
+ * run doesn't say what was edited, so review.ts answers from the last status where that is safe.
+ */
+export function ticked(env: Record<string, string | undefined>) {
+  const name = env.GITHUB_EVENT_NAME;
+  if (!env.GITHUB_EVENT_PATH || !(name === 'workflow_run' || name?.startsWith('pull_request'))) return false;
+  const payload = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
+  return name === 'workflow_run' ? isDescriptionRun(payload.workflow_run) : tickEdit(payload);
 }
 
 /** gh with a token. */
@@ -94,17 +100,16 @@ export function gitHubIo({
   handedOff: () => void;
   page?: Io['page'];
 }): Io {
-  let asked: { app: number | undefined } | undefined;
+  let asked: Posting | undefined;
+  const rule = () => (asked ??= posting(api, repo, env.DEFAULT_BRANCH || 'main'));
   return {
     ...(page ? { page } : {}),
     repo,
     main: env.DEFAULT_BRANCH || 'main',
     api,
     // Read once, and only when a status is read or posted.
-    statusApp: () => {
-      asked ??= { app: requiredApp(api, repo, env.DEFAULT_BRANCH || 'main', CONTEXT) };
-      return asked.app;
-    },
+    statusApp: () => rule().app,
+    oldName: () => rule().old,
     ...(env.APP_TOKEN ? { appToken: env.APP_TOKEN } : {}),
     graphql: (query, variables) => {
       const args = ['api', 'graphql', '-f', `query=${query}`];
@@ -183,16 +188,24 @@ export function main(
         const run = api('GET', `repos/${repo}/actions/runs/${target.run}`) as { head_sha: string };
         const why = (error as Error).message.replace(/\s+/g, ' ');
         const description = `Visual review failed: ${why}`;
-        const body = {
-          state: 'failure',
-          context: CONTEXT,
-          description:
-            description.length <= MAX_DESCRIPTION ? description : `${description.slice(0, MAX_DESCRIPTION - 1)}…`,
-        };
         const route = `repos/${repo}/statuses/${run.head_sha}`;
-        const options = postOptions(api, repo, env.DEFAULT_BRANCH || 'main', CONTEXT, env.APP_TOKEN);
-        if (options.token) api('POST', route, body, options);
-        else api('POST', route, body);
+        // a rule that can't be read still gets both names, from the Actions token
+        let rule: Posting = { app: undefined, old: true };
+        try {
+          rule = posting(api, repo, env.DEFAULT_BRANCH || 'main');
+        } catch (unread) {
+          console.log(`::warning::Couldn't read the branch rule, so the Actions token posts: ${String(unread)}`);
+        }
+        for (const context of names(rule)) {
+          const body = {
+            state: 'failure',
+            context,
+            description:
+              description.length <= MAX_DESCRIPTION ? description : `${description.slice(0, MAX_DESCRIPTION - 1)}…`,
+          };
+          if (rule.app !== undefined && env.APP_TOKEN) api('POST', route, body, { token: env.APP_TOKEN });
+          else api('POST', route, body);
+        }
       } catch (reporting) {
         console.error(`::warning::Couldn't post the failure status: ${String(reporting)}`);
       }

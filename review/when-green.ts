@@ -13,7 +13,7 @@ import { isMain } from '../lib/entry.ts';
 import { newest, pages } from '../lib/github.ts';
 import { REVIEW_CHECK, reviewed } from './history.ts';
 
-/** The screen check's status: its name today, and the one it is being renamed to. */
+/** The screen check's status: its new name, and the old one a branch rule may still require. */
 export const SCREEN_CONTEXTS = ['Visual changes', 'PR / Visual changes'];
 const OK = ['success', 'skipped', 'neutral'];
 /** Workflows that don't count: the review itself, and this. */

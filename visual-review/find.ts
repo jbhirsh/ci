@@ -13,13 +13,14 @@ import { setOutput } from '../lib/actions.ts';
 import { appConfig, appRoot } from '../lib/app.ts';
 import { ghApi } from '../lib/comment.ts';
 import { newest, pages, statusFrom } from '../lib/github.ts';
-import { fromSource, requiredApp } from '../lib/status-source.ts';
+import { fromSource } from '../lib/status-source.ts';
 import { isPrRun } from '../lib/pr-run.ts';
 import { pullOfRun } from '../lib/run-pr.ts';
 import { MANIFEST, parseManifest } from '../visual-shots/shots.ts';
 import { outsideOwnBlocks } from './record.ts';
 import { settings } from './settings.ts';
-import { CONTEXT, approvalsOpened, waitsOnMain } from './status.ts';
+import { CONTEXTS, approvalsOpened, waitsOnMain } from './status.ts';
+import { posting } from './verdict.ts';
 import type { Api } from '../lib/comment.ts';
 import type { Target } from './review.ts';
 import { isMain } from '../lib/entry.ts';
@@ -99,6 +100,14 @@ export function tickEdit(payload: Record<string, unknown>) {
   // The web editor can send CRLF for one side and not the other.
   const [was, is] = [from, to].map((t) => outsideOwnBlocks(t.replace(/\r\n/g, '\n')));
   return was !== is && approvalsOpened(was) === approvalsOpened(is);
+}
+
+/**
+ * Whether a finished run is the description tool's (pr-changes.yml). A description edit, a push or
+ * an auto-merge toggle starts it (ci#465).
+ */
+export function isDescriptionRun(run: { path?: string }) {
+  return (run.path ?? '').endsWith('/pr-changes.yml');
 }
 
 /**
@@ -191,9 +200,9 @@ export function targets({
       log(found.why);
       return [];
     }
-    // Besides the screenshot workflow, only a finished GIF bot run changes a PR's pictures. Other
-    // PR-named workflows (description and revision checks) call for nothing.
-    if (!ours && !(run.path ?? '').includes('/pr-gif.yml')) return [];
+    // Besides the screenshot workflow, two runs matter. A finished GIF bot run changes a PR's
+    // pictures. A finished description run changes its boxes or base. Other PR-named ones don't.
+    if (!ours && !(run.path ?? '').includes('/pr-gif.yml') && !isDescriptionRun(run)) return [];
     return ours ? [{ kind: 'pr', number: found.pull.number, run: run.id }] : forPr(found.pull.number, run.head_sha);
   }
   if (!ours || run.head_branch !== main) return [];
@@ -211,11 +220,11 @@ export function targets({
   // Main's shots of this commit are in: settle whatever waited on them.
   const short = run.head_sha.slice(0, 7);
   const out: Target[] = [];
-  const from = fromSource(requiredApp(api, repo, main, CONTEXT));
+  const from = fromSource(posting(api, repo, main).app);
   const pulls = pages(api, `repos/${repo}/pulls?state=open&base=${encodeURIComponent(main)}`) as Pull[];
   for (const pr of pulls) {
     if (pr.head.repo?.full_name !== repo) continue;
-    if (waitsOnMain(statusFrom(api, repo, pr.head.sha, CONTEXT, from), short)) {
+    if (waitsOnMain(statusFrom(api, repo, pr.head.sha, CONTEXTS, from), short)) {
       out.push(...forPr(pr.number, pr.head.sha));
     }
   }

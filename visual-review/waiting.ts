@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { appConfig, appRoot } from '../lib/app.ts';
 import { ghApi } from '../lib/comment.ts';
 import { newest } from '../lib/github.ts';
+import { pullOfRun } from '../lib/run-pr.ts';
 import { place } from '../describe/describe.ts';
 import { BOT, parseRecord, recordLine } from './record.ts';
 import { settings } from './settings.ts';
@@ -113,10 +114,20 @@ export function waiting({
 export function main(env: Record<string, string | undefined>, api: Api = ghApi) {
   const s = settings(appConfig('visual-review', appRoot()));
   if (!s) throw new Error('.github/ci.json has no visual-review key');
-  const payload = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH ?? '', 'utf8'));
+  let payload = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH ?? '', 'utf8'));
+  const repo = env.GITHUB_REPOSITORY ?? '';
+  // a finished description run (ci#465) names a commit, not a PR
+  if (payload.workflow_run) {
+    const found = pullOfRun(payload.workflow_run, repo, api);
+    if ('why' in found) {
+      console.log(found.why);
+      return 'skipped';
+    }
+    payload = { pull_request: found.pull };
+  }
   return waiting({
     payload,
-    repo: env.GITHUB_REPOSITORY ?? '',
+    repo,
     main: env.DEFAULT_BRANCH ?? 'main',
     workflow: s.workflow,
     api,
