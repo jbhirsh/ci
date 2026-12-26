@@ -277,6 +277,94 @@ describe('generate, over one page or several', () => {
   });
 });
 
+describe('generate, its checks', () => {
+  it('lets each watch every page before its loads, then finds on the first theme under the shot’s name', async () => {
+    const watched: unknown[] = [];
+    const found: string[] = [];
+    const blank = () => ({
+      mouse: { move: async () => undefined },
+      addInitScript: async () => undefined,
+      on: () => undefined,
+      url: () => 'http://localhost/',
+      goto: async () => ({ headers: () => ({ 'content-type': 'text/html' }) }),
+      evaluate: async () => [],
+      waitForFunction: async () => undefined,
+      locator: (): never => {
+        throw new Error('nothing on the page to click');
+      },
+    });
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const { broken } = await generate(
+      blank(),
+      'http://localhost',
+      {
+        themes: ['dark', 'light'],
+        prepare: async () => undefined,
+        ready: async () => undefined,
+        shoot: async () => undefined,
+        another: async () => blank(),
+      },
+      0,
+      '',
+      mkdtempSync(path.join(tmpdir(), 'generate-')),
+      [
+        {
+          watch: (p) => void watched.push(p),
+          find: async (_, name) => {
+            found.push(name);
+            return 'too small';
+          },
+        },
+      ],
+    );
+    log.mockRestore();
+    expect(new Set(watched).size).toBe(3);
+    expect(found).toHaveLength(1);
+    expect(broken).toEqual({ [found[0]]: 'too small' });
+  });
+
+  it('runs a check marked atEnd once, after every other check, on the last theme', async () => {
+    const ran: string[] = [];
+    const themes = new Map<unknown, string>();
+    const blank = () => ({
+      mouse: { move: async () => undefined },
+      addInitScript: async () => undefined,
+      on: () => undefined,
+      url: () => 'http://localhost/',
+      goto: async () => ({ headers: () => ({ 'content-type': 'text/html' }) }),
+      evaluate: async () => [],
+      waitForFunction: async () => undefined,
+      locator: (): never => {
+        throw new Error('nothing on the page to click');
+      },
+    });
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const check = (label: string, extra: { everyTheme?: boolean; atEnd?: boolean }) => ({
+      ...extra,
+      find: async (p: unknown) => {
+        ran.push(`${label} ${themes.get(p)}`);
+        return '';
+      },
+    });
+    await generate(
+      blank(),
+      'http://localhost',
+      {
+        themes: ['dark', 'light'],
+        prepare: async (p, theme) => void themes.set(p, theme),
+        ready: async () => undefined,
+        shoot: async () => undefined,
+      },
+      0,
+      '',
+      mkdtempSync(path.join(tmpdir(), 'generate-')),
+      [check('lint', { atEnd: true }), check('keys', {}), check('axe', { everyTheme: true })],
+    );
+    log.mockRestore();
+    expect(ran).toEqual(['keys dark', 'axe dark', 'axe light', 'lint light']);
+  });
+});
+
 describe('generate, for an app that describes its owner', () => {
   const run = async (owner: boolean) => {
     const base = mkdtempSync(path.join(tmpdir(), 'generate-'));

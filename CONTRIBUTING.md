@@ -341,8 +341,12 @@ BoardGames and fog-and-frontier through the sync, with no setting.
       are.
 - **The checks on generated shots** (ci#400). Each shot's page is held to what a handwritten
   one is. That is axe in every theme, and the keyboard walk and reduced motion once a state.
+  The layout lint runs once a state too, after those, where `layout-lint/setup` turns it on.
+  Its `crawled` input can keep it off generated shots.
+
   The spec fails after its last shot, naming each broken one. A failed spec uploads no shots,
   as a handwritten failure does.
+
 - **The comparison** (`compare.ts`) fails:
   - an offered key with no shot;
   - a handwritten shot with no `why` or identical to the generated one;

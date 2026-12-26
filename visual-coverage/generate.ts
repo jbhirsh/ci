@@ -115,8 +115,13 @@ export interface Adapter<P extends Page> {
 export interface Check<P extends Page> {
   /** once per theme (its colours differ); without, once a state, on the first theme's page */
   everyTheme?: boolean;
-  /** what is wrong with the page as it was shot, as the text to show; empty when nothing is */
-  find(page: P): Promise<string>;
+  /** once a state, after every other check, on the last theme's page. It is for a check that changes
+   * the page. A resize, say, closes a pop-up. */
+  atEnd?: boolean;
+  /** called once with each page, before its first load, for what a check records as the page loads */
+  watch?(page: P): void;
+  /** what is wrong with the page as it was shot (`name`), as the text to show; empty when nothing is */
+  find(page: P, name: string): Promise<string>;
 }
 
 /** The failure for what the checks found: each shot by name, then what is wrong on it. */
@@ -126,12 +131,18 @@ export function describeBroken(broken: Readonly<Record<string, string>>): string
 }
 
 /** Runs the checks a shot takes; a check that cannot run counts as broken, never as clean. */
-async function check<P extends Page>(page: P, checks: readonly Check<P>[], firstTheme: boolean): Promise<string> {
+async function check<P extends Page>(
+  page: P,
+  name: string,
+  checks: readonly Check<P>[],
+  firstTheme: boolean,
+  lastTheme: boolean,
+): Promise<string> {
   const found: string[] = [];
-  for (const c of checks) {
-    if (!firstTheme && !c.everyTheme) continue;
+  const due = checks.filter((c) => (c.atEnd ? lastTheme : firstTheme || c.everyTheme));
+  for (const c of [...due.filter((c) => !c.atEnd), ...due.filter((c) => c.atEnd)]) {
     try {
-      found.push(await c.find(page));
+      found.push(await c.find(page, name));
     } catch (error) {
       found.push(`a check did not run: ${String(error instanceof Error ? error.message : error).slice(0, 300)}`);
     }
@@ -232,6 +243,7 @@ export async function generate<P extends Page & { url(): string }>(
     hers.delete(p);
     return adapter.prepare(p as P, theme);
   };
+  for (const p of pages) for (const c of checks) c.watch?.(p);
   const owner: Owner | undefined = adapter.owner && {
     switch: (p) => {
       hers.add(p);
@@ -298,7 +310,7 @@ export async function generate<P extends Page & { url(): string }>(
       ...(await partsNow(on)),
     };
     // Last, as a check may move the page: the next shot loads its own.
-    const wrong = await check(on, checks, theme === adapter.themes[0]);
+    const wrong = await check(on, name, checks, theme === adapter.themes[0], theme === adapter.themes.at(-1));
     write(i, () => {
       writeLine(base, worker, line);
       if (wrong) broken[name] = wrong;

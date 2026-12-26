@@ -17,6 +17,13 @@ inputs:
   ref:
     description: The jbhirsh/ci ref whose lint runs.
     default: main
+  crawled:
+    description: >-
+      Whether the lint also checks the coverage check's generated shots (coverage.spec.ts), not only the
+      handwritten visual tests. Off for jbhirsh/fog-and-frontier, which is paused.
+      Its screens have never been linted, and it does not call this action today. The default keeps them
+      unlinted if it starts to. Remove that exception when it resumes.
+    default: ${{ github.repository != 'jbhirsh/fog-and-frontier' }}
 
 runs:
   using: composite
@@ -42,4 +49,8 @@ runs:
       working-directory: .layout-lint-ci
       run: npm ci --no-audit --no-fund --ignore-scripts
     - shell: bash
-      run: echo "LAYOUT_LINT=$GITHUB_WORKSPACE/.layout-lint-ci" >> "$GITHUB_ENV"
+      env:
+        CRAWLED: ${{ inputs.crawled }}
+      run: |
+        echo "LAYOUT_LINT=$GITHUB_WORKSPACE/.layout-lint-ci" >> "$GITHUB_ENV"
+        echo "LAYOUT_LINT_CRAWLED=$CRAWLED" >> "$GITHUB_ENV"
