@@ -119,7 +119,7 @@ describe('labelField', () => {
     expect(f[0].rule).toBe('label-field');
     const wide = labelField(screen([label(14), field(80), value(14)]));
     expect(titles(wide)).toEqual(['The field for label is about 2.7 times wider than value needs']);
-    expect(wide[0].measured).toBe('field 80px for a value 30px wide (at most 2 times)');
+    expect(wide[0].measured).toBe('field 80px for a value 30px wide (at most 2 times, or 44px)');
     expect(wide[0].item).toBe('field');
     expect(wide[0].other).toBe('value');
     expect(labelField(screen([label(14), field(60), value(14)]))).toEqual([]);
