@@ -18,6 +18,8 @@ on:
       - Visual regression
       - Code Security
       - Claude Review
+      - PR description
+      - PR GIFs
       - Mutation
       - Mutation Testing
       - Rules Assistant Eval
@@ -33,7 +35,7 @@ jobs:
   rerun:
     name: rerun
     # Only this repository's attempts 1 to 3 that didn't pass (RERUNS), never a fork's
-    # same-named PR run.
+    # same-named run.
     if: >-
       github.event.workflow_run.run_attempt <= 3 &&
       contains(fromJSON('["failure", "cancelled"]'), github.event.workflow_run.conclusion) &&

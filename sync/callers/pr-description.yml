@@ -1,20 +1,23 @@
-name: PR
-
-# jbhirsh/ci's PR description check ("PR / Description Check"): holds the description to the shared
-# shape, from the event alone. Edits trigger it too, since tools edit descriptions. Ready isn't a
-# trigger, as it changes nothing read. A required check, so no `paths:` filter.
+# A PR's description (ci#79, ci#112), with pull_request (ci#230). Never run PR code here.
 #
-# Its first step also cancels the PR's runs that nothing needs (cancel-older/cancel.ts), hence
-# `closed` and the job's permissions.
+# - Its finish starts visual review (ci#465), so it runs on auto-merge toggles.
+# - Each run deletes the finished runs before it: one row for each commit.
+# - Its first step cancels the PR's runs that nothing needs, hence `closed`.
 #
 # The canonical copy (sync/manifest.json): change it in jbhirsh/ci, never in an app.
-on:
-  pull_request:
-    types: [opened, edited, synchronize, reopened, closed]
+name: PR description
 
+on:
+  # Edits too, since tools and the owner edit descriptions. No `paths:` or `branches:` filter, as
+  # Description Check is required.
+  pull_request:
+    types: [opened, reopened, synchronize, edited, closed, auto_merge_enabled, auto_merge_disabled]
+
+# Every run waits its turn, so none shows as cancelled. A PR with a merge conflict starts no run.
 concurrency:
-  group: pr-description-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: pr-description-${{ github.repository }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+  queue: max
 
 permissions: {}
 
@@ -23,7 +26,7 @@ jobs:
     name: Description Check
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # For cancel-older only, which runs none of the PR's code.
+    # For cancel-older and the older runs' deletion; neither runs the PR's code.
     permissions:
       actions: write
       pull-requests: read
@@ -33,3 +36,50 @@ jobs:
       - uses: jbhirsh/ci/cancel-older@main
 
       - uses: jbhirsh/ci/pr-template@main
+        with:
+          delete-older-runs: true
+
+  pr-changes:
+    name: Revision Check
+    permissions:
+      contents: read
+      pull-requests: write
+    # Dependabot runs have read-only tokens, no BOT_PR_TOKEN and no slots. A fork's PR
+    # gets plain text counts. Attaching pictures needs a person's token. A close changes nothing.
+    if: github.actor != 'dependabot[bot]' && github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # An app that hasn't the CI app's secrets yet falls back to BOT_PR_TOKEN alone.
+      HAS_APP: ${{ (vars.CI_APP_CLIENT_ID != '' || secrets.CI_APP_ID != '') && secrets.CI_APP_PRIVATE_KEY != '' && github.event.pull_request.head.repo.full_name == github.repository }}
+    steps:
+      # The CI app writes the description, so BOT_PR_TOKEN's 5,000 calls an
+      # hour, shared by all apps, only attach pictures. Its edits still start
+      # the description check.
+      - id: app
+        if: env.HAS_APP == 'true' && vars.CI_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.CI_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          permission-pull-requests: write
+          permission-issues: write
+      # An app without that variable yet still passes the App ID. A step of its own, as naming
+      # the deprecated `app-id` input warns even when it is empty.
+      - id: app-by-id
+        if: env.HAS_APP == 'true' && vars.CI_APP_CLIENT_ID == ''
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          permission-pull-requests: write
+          permission-issues: write
+      - uses: jbhirsh/ci/pr-changes@main
+        with:
+          number: ${{ github.event.pull_request.number }}
+          # A fork's PR gets no person's token: its counts are plain text.
+          token: ${{ github.event.pull_request.head.repo.full_name == github.repository && secrets.BOT_PR_TOKEN || '' }}
+          write-token: ${{ steps.app.outputs.token || steps.app-by-id.outputs.token }}
+          # The accounts whose edits are the run's own: BOT_PR_TOKEN's, which is the
+          # repository's owner here, and the app's bot.
+          logins: ${{ github.repository_owner }}${{ (steps.app.outputs.app-slug || steps.app-by-id.outputs.app-slug) && format(',{0}[bot]', steps.app.outputs.app-slug || steps.app-by-id.outputs.app-slug) || '' }}

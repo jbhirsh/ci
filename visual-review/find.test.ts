@@ -94,7 +94,7 @@ describe('targets', () => {
   });
 
   it("ignores the PR's other workflows, which share the GIF bot's name (PR) and call for nothing", () => {
-    for (const path of ['.github/workflows/pr-description.yml', '.github/workflows/pr-screens.yml']) {
+    for (const path of ['.github/workflows/ci.yml', '.github/workflows/pr-screens.yml']) {
       expect(
         targets(
           event(wr({ path }), {
@@ -107,9 +107,10 @@ describe('targets', () => {
     }
   });
 
-  it('reviews the head again after the description tool, which follows an edit or a toggle', () => {
+  // pr-changes.yml is the tool's file in an app the sync hasn't reached yet.
+  it.each(['pr-description.yml', 'pr-changes.yml'])('reviews the head again after %s', (file) => {
     const got = targets(
-      event(wr({ path: '.github/workflows/pr-changes.yml' }), {
+      event(wr({ path: `.github/workflows/${file}` }), {
         [pulls]: [{ number: 5, state: 'open', head: { sha: HEAD, repo: own }, base: { ref: 'main' } }],
         [runs(HEAD)]: { workflow_runs: [{ id: 9, event: 'pull_request' }] },
       }),

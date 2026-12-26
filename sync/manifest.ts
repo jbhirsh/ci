@@ -160,9 +160,9 @@ function checkEntry(entry: unknown, at: string, problems: string[]) {
 
 /**
  * @param value the `retired` list
- * @param synced the lower-cased paths `files` holds, which none may be
+ * @param synced the apps each lower-cased path of `files` goes to: none of them may retire it
  */
-function checkRetired(value: unknown, synced: Map<string, string>, problems: string[]) {
+function checkRetired(value: unknown, synced: Map<string, unknown[]>, problems: string[]) {
   if (!Array.isArray(value)) return void problems.push('retired must be an array');
   const seen = new Set();
   value.forEach((entry, i) => {
@@ -172,7 +172,10 @@ function checkRetired(value: unknown, synced: Map<string, string>, problems: str
     if (checkPath(entry.path, `${at}.path`, problems)) {
       const key = String(entry.path).toLowerCase();
       if (entry.path === SETTINGS_FILE) problems.push(`${at}.path is ${SETTINGS_FILE}: it is never deleted`);
-      if (synced.has(key)) problems.push(`${at}.path is still synced by a file above`);
+      const apps = Array.isArray(entry.apps) ? entry.apps : [];
+      if (synced.get(key)?.some((app) => apps.includes(app))) {
+        problems.push(`${at}.path is still synced by a file above`);
+      }
       if (seen.has(key)) problems.push(`${at}.path is listed twice`);
       seen.add(key);
     }
@@ -195,6 +198,7 @@ export function manifestProblems(value: unknown): string[] {
   if (!Array.isArray(files)) problems.push('files must be an array');
   if (!Array.isArray(unsynced)) problems.push('unsynced must be an array');
   const paths: Map<string, string> = new Map();
+  const holders: Map<string, unknown[]> = new Map();
   const carried: Set<string> = new Set();
   if (Array.isArray(files)) {
     files.forEach((entry, i) => {
@@ -204,6 +208,7 @@ export function manifestProblems(value: unknown): string[] {
       if (typeof entry.path === 'string') {
         // Paths differing only by case are one file on some disks, and a file can't also be a folder.
         const key = entry.path.toLowerCase();
+        holders.set(key, Array.isArray(entry.apps) ? entry.apps : []);
         const first = paths.get(key);
         if (first) problems.push(`${at}.path "${entry.path}" is already ${first} (case aside)`);
         else paths.set(key, `${at}.path`);
@@ -236,7 +241,7 @@ export function manifestProblems(value: unknown): string[] {
       if (!isText(entry.why)) problems.push(`${at}.why must say why no app holds a copy`);
     });
   }
-  if ('retired' in value) checkRetired(value.retired, paths, problems);
+  if ('retired' in value) checkRetired(value.retired, holders, problems);
   return problems;
 }
 

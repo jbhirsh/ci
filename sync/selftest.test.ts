@@ -13,12 +13,11 @@ const app = (files: Record<string, string>) => {
 };
 
 describe("this repo's manifest", () => {
-  it('loads, and holds these forty-two files, in order', () => {
+  it('loads, and holds these forty-six files, in order', () => {
     expect(loadManifest().files.map((f) => f.path)).toEqual([
       '.github/pull_request_template.md',
       '.github/ISSUE_TEMPLATE/feature.md',
       '.github/ISSUE_TEMPLATE/config.yml',
-      '.github/workflows/pr-changes.yml',
       '.github/workflows/pr-description.yml',
       '.claude/settings.json',
       '.github/workflows/pr-gif.yml',
@@ -79,14 +78,14 @@ describe('appName', () => {
 
 describe('selftest', () => {
   it('passes an app that holds none of the files, or has no settings', () => {
-    expect(selftest(app({}))[0]).toBe('sync: 47 synced files (no app named, so every entry) fit this checkout.');
-    expect(selftest(app({}), 'BoardGames')[0]).toBe('sync: BoardGames holds 33 synced files; they fit this checkout.');
+    expect(selftest(app({}))[0]).toBe('sync: 46 synced files (no app named, so every entry) fit this checkout.');
+    expect(selftest(app({}), 'BoardGames')[0]).toBe('sync: BoardGames holds 31 synced files; they fit this checkout.');
   });
 
   it('passes an app whose files and settings differ from this repo’s: that is the sync’s job', () => {
     const root = app({
       '.github/pull_request_template.md': 'an old template',
-      '.github/workflows/pr-changes.yml': 'name: something else',
+      '.github/workflows/pr-description.yml': 'name: something else',
       '.github/ci.json': JSON.stringify({
         autofix: { exempt: { 'PR changes': 'its own reason' } },
       }),
@@ -109,8 +108,8 @@ describe('selftest', () => {
     expect(() => selftest(root)).toThrow(/pull_request_template\.md is not a regular file/);
     const link = app({});
     mkdirSync(path.join(link, '.github/workflows'), { recursive: true });
-    symlinkSync(path.join(link, 'nowhere'), path.join(link, '.github/workflows/pr-changes.yml'));
-    expect(() => selftest(link)).toThrow(/pr-changes\.yml is not a regular file/);
+    symlinkSync(path.join(link, 'nowhere'), path.join(link, '.github/workflows/pr-description.yml'));
+    expect(() => selftest(link)).toThrow(/pr-description\.yml is not a regular file/);
   });
 
   it('fails an app where a folder on the way to a synced path is a link or a file', () => {
@@ -169,8 +168,8 @@ describe('cli', () => {
   it('prints the self-test and returns its exit code', () => {
     const out: string[] = [];
     expect(cli([app({})], (l) => out.push(l), { APP_NAME: 'sift' })).toBe(0);
-    expect(out[0]).toBe('sync: sift holds 17 synced files; they fit this checkout.');
-    expect(out[1]).toMatch(/^sync: sift: would open or update one PR .* with 17 commit\(s\):$/);
+    expect(out[0]).toBe('sync: sift holds 15 synced files; they fit this checkout.');
+    expect(out[1]).toMatch(/^sync: sift: would open or update one PR .* with 15 commit\(s\):$/);
     expect(cli([app({ '.github/ci.json': '{' })], (l) => out.push(l), {})).toBe(1);
     expect(out.at(-1)).toMatch(/^sync self-test failed: .*ci\.json is not JSON/);
     expect(cli([app({})], (l) => out.push(l), { APP_NAME: 'nope' })).toBe(1);

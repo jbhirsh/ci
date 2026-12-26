@@ -7,15 +7,20 @@ description: >-
   that excuses a slow test (test-limits/) also needs the owner's ticked "Slow
   tests approved" box. It reads the pull request's event, and its test files
   through the API, so the job needs no checkout. The repositories are public, so
-  `permissions: {}` is enough. Run it from a workflow triggered
+  that needs no permission; only `delete-older-runs` does. Run it from a workflow triggered
   on pull_request, with the types opened, edited, synchronize, reopened and
-  ready_for_review, a per-PR concurrency group with `cancel-in-progress:
-  true` (an edit's run, which carries the fresh description, must supersede the
-  run of the push before it), and no path filter: the check passes closed PRs,
+  ready_for_review, a per-PR concurrency group whose newest run finishes last,
+  and no path filter: the check passes closed PRs,
   Dependabot's and `bot/` branches on its own, so it can be a required check.
-  Name the workflow `PR` and the job `Description Check`, so its row reads
-  "PR / Description Check" and is the required check `Description Check`
-  (ci#230).
+  Name the workflow `PR description` and the job `Description Check`, which is
+  the required check (ci#230).
+
+inputs:
+  delete-older-runs:
+    description: >-
+      "true" then deletes this workflow's finished runs for the same head (older-runs.ts), so the
+      Checks tab shows one row. The job needs `actions: write`.
+    default: "false"
 
 runs:
   using: composite
@@ -37,3 +42,13 @@ runs:
         PR_NUMBER: ${{ github.event.pull_request.number }}
         GH_TOKEN: ${{ github.token }}
       run: node "$GITHUB_ACTION_PATH/check-body.ts"
+
+    # A fork's and Dependabot's tokens can't delete a run, so their rows stay.
+    - name: Delete older runs
+      if: ${{ !cancelled() && inputs.delete-older-runs == 'true' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        HEAD_REF: ${{ github.event.pull_request.head.ref }}
+      run: node "$GITHUB_ACTION_PATH/older-runs.ts"

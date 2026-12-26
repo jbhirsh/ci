@@ -7,10 +7,10 @@ name: Visual review
 # This is the canonical copy every app holds (sync/manifest.json). Change it in jbhirsh/ci, never in
 # an app.
 on:
-  # sift's screenshots come from its CI; its GIF bot is the by-hand PR GIFs workflow. PR is the
-  # description tool, after an edit, a push or an auto-merge toggle.
+  # sift's screenshots come from its CI; its GIF bot is the by-hand PR GIFs workflow. PR description
+  # runs after an edit, a push or an auto-merge toggle.
   workflow_run:
-    workflows: [CI, PR GIFs, PR]
+    workflows: [CI, PR GIFs, PR description]
     types: [completed]
 
 permissions: {}
@@ -19,8 +19,6 @@ jobs:
   # A run here shows no PR row: the verdict is the `PR / Visual changes` status.
   screens:
     name: Screens Check
-    # Of the workflows named PR, only the description tool's runs count.
-    if: github.event.workflow_run.name != 'PR' || contains(github.event.workflow_run.path, '/pr-changes.yml')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:

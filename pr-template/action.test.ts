@@ -22,10 +22,12 @@ describe('the PR description action', () => {
     }
   });
 
-  // The job's own token, which `permissions: {}` leaves able to read only what is public.
-  it('runs only the check, with no checkout, so the job can hold no permissions', () => {
+  // The check's token reads only what is public; the opt-in clean-up's deletes runs.
+  it('runs with no checkout, and only the opt-in clean-up writes with its token', () => {
     expect(checkStep?.run).toBe('node "$GITHUB_ACTION_PATH/check-body.ts"');
-    expect(action.runs.steps.filter((step) => step.run)).toHaveLength(1);
-    expect(JSON.stringify(action.runs)).not.toMatch(/checkout|github-token|secrets\./);
+    const runs = action.runs.steps.filter((step) => step.run);
+    expect(runs.map((step) => step.run)).toEqual([checkStep?.run, 'node "$GITHUB_ACTION_PATH/older-runs.ts"']);
+    expect(runs[1]).toMatchObject({ if: expect.stringContaining("inputs.delete-older-runs == 'true'") });
+    expect(JSON.stringify(action.runs)).not.toMatch(/checkout|secrets\./);
   });
 });

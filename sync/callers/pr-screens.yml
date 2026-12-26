@@ -1,18 +1,40 @@
 name: PR
 
-# Retired (ci#465): the screenshot review has no PR row of its own. visual-review.yml runs it after
-# the description tool. The sync can't delete a file, so this keeps a manual trigger, and no PR event.
+# Visual review's "PR / Screens Check" (ci#64, ci#230) on edits, auto-merge toggles and pushes
+# (ci#239). It never runs PR code.
 #
-# The canonical copy (sync/manifest.json): change it in jbhirsh/ci, never in an app.
+# fog-and-frontier's alone (sync/manifest.json): change it in jbhirsh/ci. Its visual-review.yml
+# doesn't yet run after the description tool (ci#465). The other apps' copy is retired.
+#
+# pull_request, not pull_request_target (ci#230): same-repo PRs run their copy with BOT_PR_TOKEN.
+# Forks get no secrets. Dependabot is skipped. visual-review.yml takes workflow_run reviews.
 on:
-  workflow_dispatch:
+  pull_request:
+    types: [edited, auto_merge_enabled, auto_merge_disabled, synchronize]
 
 permissions: {}
 
 jobs:
   screens:
     name: Screens Check
+    if: github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
-    timeout-minutes: 1
+    timeout-minutes: 25
+    permissions:
+      actions: read
+      contents: read
+      statuses: write
+      pull-requests: write
+      issues: write
+    # Its own group, not the GIF attach's: a review's edit run could cancel a waiting attach.
+    # `queue: max`: else a newer run cancels the waiting one, shown red.
+    concurrency:
+      group: visual-review-${{ github.repository }}-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+      queue: max
     steps:
-      - run: echo 'Retired (jbhirsh/ci#465). visual-review.yml runs the screenshot review.'
+      - uses: jbhirsh/ci/visual-review/all@main
+        with:
+          upload-token: ${{ secrets.BOT_PR_TOKEN }}
+          app-client-id: ${{ vars.CI_APP_CLIENT_ID }}
+          app-private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}

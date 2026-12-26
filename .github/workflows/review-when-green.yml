@@ -17,6 +17,8 @@ on:
       - Mutation
       - Mutation Testing
       - PR
+      - PR description
+      - PR GIFs
       - README screenshots
       - Rules Assistant Eval
       - Smoke gate

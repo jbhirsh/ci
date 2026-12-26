@@ -22,6 +22,8 @@ export const WATCHED = [
   'Visual regression',
   'Code Security',
   'Claude Review',
+  'PR description',
+  'PR GIFs',
   'Mutation',
   'Mutation Testing',
   'Rules Assistant Eval',

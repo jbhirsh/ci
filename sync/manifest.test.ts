@@ -336,10 +336,17 @@ describe('the retired list', () => {
     expect(parseManifest(JSON.stringify({ ...base, retired })).retired).toEqual(retired);
   });
 
+  it('takes a path retired in one app while another still syncs it', () => {
+    const apps = APPS.filter((app) => !base.files[0].apps.includes(app));
+    expect(apps.length).toBeGreaterThan(0);
+    expect(problems([{ path: base.files[0].path, apps, why: 'gone' }])).toBe('');
+  });
+
   it.each([
     [{}, 'retired must be an array'],
     [[1], 'must be an object'],
     [[{ path: 'A.yml', apps: ['sift'], why: 'x' }], 'still synced'],
+    [[{ path: 'a.yml', apps: ['BoardGames', 'sift'], why: 'x' }], 'still synced'],
     [[{ path: '.github/ci.json', apps: ['sift'], why: 'x' }], 'never deleted'],
     [[{ path: '../x', apps: ['sift'], why: 'x' }], 'retired[0].path'],
     [[{ path: 'b', apps: ['nope'], why: 'x' }], 'apps must list apps'],
