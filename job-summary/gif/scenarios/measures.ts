@@ -68,20 +68,20 @@ export default {
     await gif.glide(page, { x: 200, y: 120 });
   },
   play: async (page, gif) => {
-    await page.waitForTimeout(800);
+    await gif.hold(800);
     // Over the card, then the card brought up to the window's top.
     await gif.glide(page, { x: 200, y: 500 });
     await bring(page, gif, page.locator('#measures-card'), { top: true });
-    await page.waitForTimeout(600);
+    await gif.hold(600);
     await pick(page, gif, page.locator(GAMES));
-    await page.waitForTimeout(1400);
+    await gif.hold(1400);
     await pick(page, gif, row(page, 'Games.bgg'));
     await bring(page, gif, page.locator('#measures .detail'));
-    await page.waitForTimeout(2200);
+    await gif.hold(2200);
     await pick(page, gif, page.locator(COLD));
-    await page.waitForTimeout(1400);
+    await gif.hold(1400);
     await pick(page, gif, row(page, 'Opening the database'));
     await bring(page, gif, page.locator('#measures .detail'));
-    await page.waitForTimeout(2600);
+    await gif.hold(2600);
   },
 } satisfies Scenario;

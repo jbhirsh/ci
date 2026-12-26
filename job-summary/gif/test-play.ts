@@ -8,7 +8,7 @@ import { webkit } from 'playwright';
 import { glide } from '../../gif/moves.ts';
 import { PAGE_ORIGIN, routePage } from '../../gif/route.ts';
 import { buildPage } from './page.ts';
-import type { Browser, Page } from 'playwright';
+import type { Browser } from 'playwright';
 import type { Helpers, Scenario } from '../../gif/cli.ts';
 
 /** Whether the scenarios' tests run: always in CI, elsewhere when WebKit is installed. */
@@ -40,16 +40,6 @@ const instant: Helpers = {
   origin: PAGE_ORIGIN,
 };
 
-/** The page, its pauses (which hold a GIF's frames) made instant. */
-const unpaused = (page: Page) =>
-  new Proxy(page, {
-    get: (target, key) => {
-      if (key === 'waitForTimeout') return async () => {};
-      const value: unknown = Reflect.get(target, key);
-      return typeof value === 'function' ? value.bind(target) : value;
-    },
-  });
-
 /**
  * Opens the built page in `browser` as `scenario` asks (its window, or a
  * phone's), its pauses made instant.
@@ -65,7 +55,7 @@ export async function openScenario(browser: Browser, scenario: Scenario) {
     reducedMotion: 'no-preference',
   });
   await routePage(context, dir);
-  const page = unpaused(await context.newPage());
+  const page = await context.newPage();
   await page.goto(PAGE_ORIGIN + (scenario.path ?? '/'));
   return {
     page,

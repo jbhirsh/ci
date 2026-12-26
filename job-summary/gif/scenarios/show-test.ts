@@ -15,11 +15,11 @@ export default {
     await gif.glide(page, { x: 200, y: 160 });
   },
   play: async (page, gif) => {
-    await page.waitForTimeout(1000);
+    await gif.hold(1000);
     await gif.click(page, page.locator(SLOWER_TEST).locator('.go'));
     // Held while the page glides to the row, then off it, into the margin.
-    await page.waitForTimeout(1000);
+    await gif.hold(1000);
     await gif.glide(page, { x: 390, y: 600 });
-    await page.waitForTimeout(2000);
+    await gif.hold(2000);
   },
 } satisfies Scenario;
