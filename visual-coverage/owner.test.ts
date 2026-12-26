@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Offered, Page, Step } from './keys.ts';
 import { look, ownerPass, ownerSwitch, press } from './owner.ts';
 import type { Lead, Owner } from './owner.ts';
+import { Unsettled } from './settle.ts';
 
 interface Control {
   name: string;
@@ -27,6 +28,8 @@ interface State {
   open: string[];
   controls: Control[];
   heading?: string;
+  /** the pop-ups' role, a dialog by default */
+  roles?: string[];
 }
 /** What a press leads to, by the state's id and the control's name. */
 type Moves = Record<string, Record<string, string>>;
@@ -45,7 +48,7 @@ function fake(states: Record<string, State>, moves: Moves = {}) {
   const screen = () => {
     const s = states[now];
     return {
-      open: s.open.map((name) => ({ role: 'dialog', name })),
+      open: s.open.map((name, i) => ({ role: s.roles?.[i] ?? 'dialog', name })),
       controls: s.controls,
       headings: s.heading ? [s.heading] : [],
       shape: JSON.stringify([s.heading ?? '', s.controls.map((c) => c.name)]),
@@ -75,6 +78,7 @@ function fake(states: Record<string, State>, moves: Moves = {}) {
           const name = states[now].controls[nth].name || (nth ? `#${nth}` : '');
           log.pressed.push(`${now}:${name}`);
           if (name === 'Stuck') throw new Error('not clickable\nmore');
+          if (name === 'Hangs') throw new Unsettled('hung');
           now = moves[now]?.[name] ?? now;
         },
       }),
@@ -117,6 +121,8 @@ async function pass(
     paths,
     route = (path: string) => path,
     backwards = false,
+    each,
+    onLoad,
   }: {
     loads?: Record<string, string>;
     visited?: string[];
@@ -124,6 +130,10 @@ async function pass(
     route?: (path: string) => string;
     /** the last share walks first, as when its page is the quickest */
     backwards?: boolean;
+    /** runs the shares its own way */
+    each?: <T>(items: readonly T[], task: (page: Page, item: T) => Promise<void>) => Promise<unknown>;
+    /** called before every load */
+    onLoad?: (path: string, steps: Step[]) => Promise<void>;
   } = {},
 ) {
   const offered: Offered[] = [];
@@ -134,10 +144,12 @@ async function pass(
   await ownerPass(
     {
       each: async (items, task) => {
+        if (each) return each(items, task);
         for (const item of backwards ? items.toReversed() : items) await task(f.page, item);
       },
       replayTo: async (path, steps) => {
         loaded.push([path, steps]);
+        await onLoad?.(path, steps);
         if (!loads[path]) throw new Error(`no page at ${path}\nstack`);
         f.go(loads[path], path);
         for (const step of steps) {
@@ -359,24 +371,40 @@ describe('ownerPass, from a screen both see', () => {
 
   it('walks a state once, however many buttons open it', async () => {
     const f = fake(
-      { home: { open: [], controls: [button('One'), button('Two')] }, sheet: { open: ['S'], controls: [] } },
+      {
+        home: { open: [], controls: [button('One'), button('Two')] },
+        sheet: { open: ['S'], controls: [button('In')] },
+      },
       { home: { One: 'sheet', Two: 'sheet' } },
     );
     const found = await pass(f, [lead(at('/'), button('One'), button('Two'))]);
     expect(found.keys).toEqual(['/ › as:owner', '/ › dialog:S › as:owner']);
+    expect(f.log.pressed.filter((p) => p === 'sheet:In')).toHaveLength(1);
+  });
+
+  it('takes a menu opened over a dialog of the same name for new', async () => {
+    const f = fake(
+      {
+        home: { open: ['A'], controls: [button('More')] },
+        menu: { open: ['A', 'A'], roles: ['dialog', 'menu'], controls: [] },
+      },
+      { home: { More: 'menu' } },
+    );
+    const found = await pass(f, [lead(at('/', ['A']), button('More'))]);
+    expect(found.keys).toEqual(['/ › dialog:A › as:owner', '/ › dialog:A › menu:A › as:owner']);
   });
 
   it('walks one of the screens a picker names for its buttons', async () => {
     const f = fake(
       {
-        home: { open: [], controls: [button('Azul'), button('Root'), button('Help')] },
+        home: { open: [], controls: [button('Azul'), button('Catan'), button('Help')] },
         azul: { open: ['Log a play of AZUL'], controls: [], heading: 'Scores for Azul' },
-        root: { open: ['Log a play of Root'], controls: [], heading: 'Scores for Root' },
+        root: { open: ['Log a play of Catan'], controls: [], heading: 'Scores for Catan' },
         help: { open: ['Help'], controls: [] },
       },
-      { home: { Azul: 'azul', Root: 'root', Help: 'help' } },
+      { home: { Azul: 'azul', Catan: 'root', Help: 'help' } },
     );
-    const found = await pass(f, [lead(at('/'), button('Azul'), button('Root'), button('Help'))]);
+    const found = await pass(f, [lead(at('/'), button('Azul'), button('Catan'), button('Help'))]);
     expect(found.keys).toEqual([
       '/ › as:owner',
       '/ › dialog:Log a play of AZUL › as:owner',
@@ -635,5 +663,95 @@ describe('ownerPass, her own pages', () => {
     const found = await pass(fake(states), [], { loads, paths: ['/nowhere'] });
     expect(found.skipped).toEqual(['/nowhere as the owner: Error: no page at /nowhere']);
     expect(found.offered).toEqual([]);
+  });
+});
+
+describe('ownerPass, a share that walked before an earlier one was in', () => {
+  const x = button('X');
+  const y = button('Y');
+  const loads = { '/': 'home', '/log': 'log' };
+
+  it('is not walked again when it loses no screen', async () => {
+    // Both reach the same sheet, the sheet under it and the same link.
+    const f = fake(
+      {
+        home: { open: [], controls: [x, y] },
+        sheet: { open: ['S'], controls: [link('Log', '/log'), button('More')] },
+        more: { open: ['S', 'More'], controls: [link('Log', '/log')] },
+        log: { open: [], controls: [] },
+      },
+      { home: { X: 'sheet', Y: 'sheet' }, sheet: { More: 'more' } },
+    );
+    const found = await pass(f, [lead(at('/'), x), lead(at('/'), y)], { loads, backwards: true });
+    const firstLoads = found.loaded.filter(([path, steps]) => path === '/' && steps.length === 1);
+    expect(firstLoads).toHaveLength(2);
+  });
+
+  const nested = () =>
+    fake(
+      {
+        home: { open: [], controls: [x, y] },
+        first: { open: ['First'], controls: [link('Log', '/log'), button('More')] },
+        second: { open: ['Second'], controls: [] },
+        log: { open: [], controls: [] },
+      },
+      { home: { X: 'first', Y: 'second' }, first: { More: 'second' } },
+    );
+  // Three clicks leave one, so it opens First and goes no further.
+  const deep = at(
+    '/',
+    [],
+    [0, 1, 2].map(() => ({ scope: 'body', nth: 0, name: 'a' })),
+  );
+
+  it('is walked again for a screen under one already in, beside a link there', async () => {
+    const both = () => [lead(deep, x), lead(at('/'), x, y)];
+    const inOrder = await pass(nested(), both(), { loads });
+    const backwards = await pass(nested(), both(), { loads, backwards: true });
+    expect(backwards.offered).toEqual(inOrder.offered);
+  });
+
+  it('is walked again once, though another share ends during that walk', async () => {
+    const tasks: (() => Promise<void>)[] = [];
+    let walks = 0;
+    const f = nested();
+    // Its own visitor step tells the second share's loads from the others'.
+    const marked = at('/', [], [{ scope: 'body', nth: 0, name: 'marked' }]);
+    await pass(f, [lead(deep, x), lead(marked, x, y), lead(at('/', ['Other']), button('Z'))], {
+      loads,
+      each: async (items, task) => {
+        if (items.length < 3) {
+          for (const item of items) await task(f.page, item);
+          return;
+        }
+        tasks.push(...items.map((item) => () => task(f.page, item)));
+        await tasks[1]();
+        await tasks[0]();
+      },
+      // Two loads a walk: its first walk, then the one again.
+      onLoad: async (_path, steps) => {
+        if (steps.length === 2 && steps[0].name === 'marked' && ++walks === 3) await tasks[2]();
+      },
+    });
+    expect(walks).toBe(4);
+  });
+});
+
+describe('ownerPass, a hang', () => {
+  const hung = () => Promise.reject(new Unsettled('hung'));
+
+  it('fails on a screen that never settles as it loads', async () => {
+    const f = fake({ home: { open: [], controls: [] } });
+    await expect(pass(f, [lead(at('/'), button('Go'))], { onLoad: hung })).rejects.toThrow('hung');
+  });
+
+  it('fails on a press that never settles', async () => {
+    const f = fake({ home: { open: [], controls: [button('Hangs')] } });
+    await expect(pass(f, [lead(at('/'), button('Hangs'))])).rejects.toThrow('hung');
+  });
+
+  it('fails on a page of hers that never settles', async () => {
+    const f = fake({ home: { open: [], controls: [] } });
+    await expect(pass(f, [], { paths: ['/mine'], onLoad: hung })).rejects.toThrow('hung');
   });
 });

@@ -375,10 +375,9 @@ export async function crawl(page: Page, origin: string, seams: Seams = {}): Prom
   const offered: Offered[] = [];
   const known = new Set<string>();
   const add = (o: Offered) => {
-    if (known.has(o.key)) return false;
+    if (known.has(o.key)) return;
     known.add(o.key);
     offered.push(o);
-    return true;
   };
   const inert = new Map<string, Set<number>>();
   /** the body triggers of a page that the pop-up pass saw open nothing */

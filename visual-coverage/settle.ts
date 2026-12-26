@@ -105,20 +105,21 @@ const TWO_FRAMES = `new Promise((done) => requestAnimationFrame(() => requestAni
 
 interface Net {
   pending: Set<PageRequest>;
-  /** how many requests have ever started */
-  started: number;
+  /** the last request to start */
+  latest?: PageRequest;
   idle: (() => void)[];
 }
 
 const nets = new WeakMap<Page, Net>();
 
 const inFrame = (request: PageRequest): boolean => {
+  let framed = false;
   try {
-    return request.frame().parentFrame() !== null;
+    framed = request.frame().parentFrame() !== null;
   } catch {
-    // A service worker's request has no frame.
-    return false;
+    // A service worker's request has no frame, so it is no iframe's.
   }
+  return framed;
 };
 
 /**
@@ -132,12 +133,12 @@ export async function watch(page: Page): Promise<void> {
     known.pending.clear();
     return;
   }
-  const net: Net = { pending: new Set(), started: 0, idle: [] };
+  const net: Net = { pending: new Set(), idle: [] };
   nets.set(page, net);
   page.on('request', (request) => {
     if (NEVER_ENDS.has(request.resourceType()) || inFrame(request)) return;
     net.pending.add(request);
-    net.started += 1;
+    net.latest = request;
   });
   const ended = (request: PageRequest): void => {
     net.pending.delete(request);
@@ -158,9 +159,9 @@ export async function settle(page: Page, limit: number = SETTLE_LIMIT_MS): Promi
       try {
         if (net.pending.size > 0) await new Promise<void>((done) => net.idle.push(done));
         await page.waitForFunction(QUIET, undefined, { timeout: limit });
-        const started = net.started;
+        const { latest } = net;
         await page.evaluate(TWO_FRAMES);
-        if ((await page.evaluate(QUIET)) && net.started === started && net.pending.size === 0) return;
+        if ((await page.evaluate(QUIET)) && net.latest === latest && net.pending.size === 0) return;
       } catch (error) {
         // The click led to another document: that one is waited for instead.
         if (!/context was destroyed|because of (a )?navigation/i.test(String(error))) throw error;
@@ -190,7 +191,6 @@ export async function settle(page: Page, limit: number = SETTLE_LIMIT_MS): Promi
     if (!/Timeout .*exceeded/i.test(String(error))) throw error;
     throw new Unsettled(`the page did not settle within ${limit} ms: ${String(error).split('\n')[0]}`);
   } finally {
-    over = true;
     clearTimeout(timer);
   }
 }
