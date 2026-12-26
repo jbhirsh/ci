@@ -1,0 +1,12 @@
+{
+  "id": 51513090684,
+  "number": 1102,
+  "workflow": "CI",
+  "branch": "claude/project-thread-gllkgr",
+  "sha": "cab5375d90baf3e4ab885b7d36148c315479bcb1",
+  "created": "2026-12-24T04:54:59Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51513090684",
+  "jobs": [
+    "check"
+  ]
+}

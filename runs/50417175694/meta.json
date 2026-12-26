@@ -1,0 +1,12 @@
+{
+  "id": 50417175694,
+  "number": 888,
+  "workflow": "CI",
+  "branch": "claude/project-thread-i6ytsa-copy-lint",
+  "sha": "ebea7d751c19d91c4cf5e37adf147bb9d3fb35e8",
+  "created": "2026-12-19T00:19:39Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/50417175694",
+  "jobs": [
+    "check"
+  ]
+}

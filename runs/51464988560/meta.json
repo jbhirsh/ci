@@ -1,0 +1,12 @@
+{
+  "id": 51464988560,
+  "number": 1054,
+  "workflow": "CI",
+  "branch": "claude/lint-inter-font-kzmrya",
+  "sha": "2bb0220ab33c12ac662f501ddc4af27f0892fc6b",
+  "created": "2026-12-23T23:36:28Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51464988560",
+  "jobs": [
+    "check"
+  ]
+}

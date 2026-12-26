@@ -1,0 +1,12 @@
+{
+  "id": 51475541598,
+  "number": 1065,
+  "workflow": "CI",
+  "branch": "claude/lint-wrap-to-edge-kzmrya",
+  "sha": "401a16268fb0e587897a2cec90a2cd219bbba5fd",
+  "created": "2026-12-24T00:42:46Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51475541598",
+  "jobs": [
+    "check"
+  ]
+}

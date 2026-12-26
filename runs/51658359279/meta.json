@@ -1,0 +1,12 @@
+{
+  "id": 51658359279,
+  "number": 1147,
+  "workflow": "CI",
+  "branch": "claude/ci-435-live",
+  "sha": "f799cedcdebbb8cea7155053677f49af8e2c83de",
+  "created": "2026-12-24T20:05:45Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51658359279",
+  "jobs": [
+    "check"
+  ]
+}

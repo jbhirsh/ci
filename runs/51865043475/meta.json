@@ -1,0 +1,12 @@
+{
+  "id": 51865043475,
+  "number": 1206,
+  "workflow": "CI",
+  "branch": "claude/project-thread-opvnb1",
+  "sha": "0f2ee3d55f7072b2b5f134d9f77199a3000cce19",
+  "created": "2026-12-25T23:35:03Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51865043475",
+  "jobs": [
+    "check"
+  ]
+}

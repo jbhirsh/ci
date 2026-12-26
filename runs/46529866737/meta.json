@@ -1,0 +1,12 @@
+{
+  "id": 46529866737,
+  "number": 487,
+  "workflow": "CI",
+  "branch": "fix-sync-issue-template",
+  "sha": "22c4d5fbf37b23863907410e4f143c16aeedb0e5",
+  "created": "2026-11-30T22:43:20Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/46529866737",
+  "jobs": [
+    "check"
+  ]
+}

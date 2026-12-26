@@ -1,0 +1,12 @@
+{
+  "id": 46533982401,
+  "number": 489,
+  "workflow": "CI",
+  "branch": "fix-sync-tests-global-gitignore",
+  "sha": "0e5d0482ddf853e73af33f74c9ca8b95b29f1d49",
+  "created": "2026-11-30T23:09:21Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/46533982401",
+  "jobs": [
+    "check"
+  ]
+}

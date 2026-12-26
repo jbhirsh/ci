@@ -1,0 +1,12 @@
+{
+  "id": 51179672439,
+  "number": 978,
+  "workflow": "CI",
+  "branch": "claude/table-small-changes-kzmrya",
+  "sha": "9b101428df9c7ce44ada2bad14094156dbf50f3c",
+  "created": "2026-12-22T21:54:07Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51179672439",
+  "jobs": [
+    "check"
+  ]
+}

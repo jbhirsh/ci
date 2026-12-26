@@ -1,0 +1,12 @@
+{
+  "id": 49633554858,
+  "number": 769,
+  "workflow": "CI",
+  "branch": "claude/pick-screens-whole-0ox3ib",
+  "sha": "331e5657a8dfcd9e843fce730855ebce2bdbf84f",
+  "created": "2026-12-15T19:57:30Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/49633554858",
+  "jobs": [
+    "check"
+  ]
+}

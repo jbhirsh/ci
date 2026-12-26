@@ -1,0 +1,12 @@
+{
+  "id": 51222736216,
+  "number": 996,
+  "workflow": "CI",
+  "branch": "claude/lint-page-own-kzmrya",
+  "sha": "75fa28b3f172b97517cefd8747c99fb7d2a8eb64",
+  "created": "2026-12-23T01:53:41Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51222736216",
+  "jobs": [
+    "check"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "id": 51245540710,
+  "number": 1007,
+  "workflow": "CI",
+  "branch": "claude/lint-layers-kzmrya",
+  "sha": "6e69993ad0fa402fb6203c754bfa53b76c6bb08d",
+  "created": "2026-12-23T04:17:30Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51245540710",
+  "jobs": [
+    "check"
+  ]
+}

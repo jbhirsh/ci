@@ -1,0 +1,12 @@
+{
+  "id": 51275139312,
+  "number": 1019,
+  "workflow": "CI",
+  "branch": "claude/fix-crawl-time",
+  "sha": "617608d4d2a838fdf4a6715ac11f5cc59dd05729",
+  "created": "2026-12-23T07:21:58Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51275139312",
+  "jobs": [
+    "check"
+  ]
+}

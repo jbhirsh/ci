@@ -1,0 +1,12 @@
+{
+  "id": 51641922503,
+  "number": 1136,
+  "workflow": "CI",
+  "branch": "claude/project-thread-uyuzmz",
+  "sha": "c3a183f2c91272f97db8b8f7d68d4e694e835a1d",
+  "created": "2026-12-24T18:15:33Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51641922503",
+  "jobs": [
+    "check"
+  ]
+}

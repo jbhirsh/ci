@@ -1,0 +1,12 @@
+{
+  "id": 47687420469,
+  "number": 622,
+  "workflow": "CI",
+  "branch": "claude/project-thread-fj3lgr",
+  "sha": "842f90e35cb630720942689c6585b9de50127aad",
+  "created": "2026-12-06T18:47:35Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/47687420469",
+  "jobs": [
+    "check"
+  ]
+}

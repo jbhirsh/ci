@@ -1,0 +1,12 @@
+{
+  "id": 46173467628,
+  "number": 459,
+  "workflow": "CI",
+  "branch": "autofix-mutants",
+  "sha": "c7c89a13f0710b349540cb993a4d4c5ba328ce7b",
+  "created": "2026-11-28T18:00:23Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/46173467628",
+  "jobs": [
+    "check"
+  ]
+}

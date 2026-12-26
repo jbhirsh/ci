@@ -1,0 +1,12 @@
+{
+  "id": 51152233732,
+  "number": 966,
+  "workflow": "CI",
+  "branch": "claude/project-thread-p95psj-dispatch-spike",
+  "sha": "25d876d5a712c5cf76b0abeb3a654dd6d4be50a0",
+  "created": "2026-12-22T19:42:35Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51152233732",
+  "jobs": [
+    "check"
+  ]
+}

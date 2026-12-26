@@ -1,0 +1,12 @@
+{
+  "id": 51879667645,
+  "number": 1207,
+  "workflow": "CI",
+  "branch": "claude/crawl-settled",
+  "sha": "475039029e7a47b5f215b78847a3e9e536feda8f",
+  "created": "2026-12-26T01:47:51Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51879667645",
+  "jobs": [
+    "check"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "id": 50221900122,
+  "number": 820,
+  "workflow": "CI",
+  "branch": "claude/gif-motion-tune2-1797566647",
+  "sha": "64dd76bfd02dbea38a1f9c6a7a87306d333b0e20",
+  "created": "2026-12-18T04:04:38Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/50221900122",
+  "jobs": [
+    "check"
+  ]
+}

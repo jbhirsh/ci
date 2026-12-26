@@ -1,0 +1,12 @@
+{
+  "id": 46175985937,
+  "number": 462,
+  "workflow": "CI",
+  "branch": "last-four-mutants",
+  "sha": "2fef88686b224de1727f78cfe88f7526c87edcef",
+  "created": "2026-11-28T18:27:47Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/46175985937",
+  "jobs": [
+    "check"
+  ]
+}

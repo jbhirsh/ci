@@ -1,0 +1,12 @@
+{
+  "id": 50912904561,
+  "number": 929,
+  "workflow": "CI",
+  "branch": "claude/project-thread-qdofjf",
+  "sha": "48533de612d4b777a8d29a66755ea956c85c484b",
+  "created": "2026-12-21T22:19:14Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/50912904561",
+  "jobs": [
+    "check"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "id": 51497173594,
+  "number": 1084,
+  "workflow": "CI",
+  "branch": "claude/split-early-wrap-test",
+  "sha": "3935c90e51834ab26ec6ff8b7705a6a199a9c5e4",
+  "created": "2026-12-24T03:05:11Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51497173594",
+  "jobs": [
+    "check"
+  ]
+}

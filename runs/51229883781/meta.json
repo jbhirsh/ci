@@ -1,0 +1,12 @@
+{
+  "id": 51229883781,
+  "number": 1000,
+  "workflow": "CI",
+  "branch": "claude/lint-faint-fill-kzmrya",
+  "sha": "ac4264b70740eea819c4cf20fa9869e765f6287e",
+  "created": "2026-12-23T02:37:43Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51229883781",
+  "jobs": [
+    "check"
+  ]
+}

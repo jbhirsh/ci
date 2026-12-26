@@ -1,0 +1,12 @@
+{
+  "id": 50381413797,
+  "number": 865,
+  "workflow": "CI",
+  "branch": "claude/reduced-motion",
+  "sha": "5747945796f512764150fd514e517a4e311822f5",
+  "created": "2026-12-18T20:25:18Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/50381413797",
+  "jobs": [
+    "check"
+  ]
+}

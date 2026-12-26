@@ -1,0 +1,12 @@
+{
+  "id": 48641987050,
+  "number": 746,
+  "workflow": "CI",
+  "branch": "claude/project-thread-vnrcm7",
+  "sha": "03e555661ef08b9302f3f62063183b25e125081e",
+  "created": "2026-12-10T20:36:56Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/48641987050",
+  "jobs": [
+    "check"
+  ]
+}

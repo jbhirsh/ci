@@ -1,0 +1,12 @@
+{
+  "id": 51580753013,
+  "number": 1127,
+  "workflow": "CI",
+  "branch": "claude/faded-contrast-kzmrya",
+  "sha": "9bc3d818f86d304c26aba2d327ddf27dde205c1e",
+  "created": "2026-12-24T12:01:50Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51580753013",
+  "jobs": [
+    "check"
+  ]
+}

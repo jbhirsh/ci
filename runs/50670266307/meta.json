@@ -1,0 +1,12 @@
+{
+  "id": 50670266307,
+  "number": 913,
+  "workflow": "CI",
+  "branch": "claude/crawl-saved-data",
+  "sha": "0fe9527b52386c8a2ed6b2fded3b01f84e01a713",
+  "created": "2026-12-20T19:33:48Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/50670266307",
+  "jobs": [
+    "check"
+  ]
+}

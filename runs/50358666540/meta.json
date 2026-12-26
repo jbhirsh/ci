@@ -1,0 +1,12 @@
+{
+  "id": 50358666540,
+  "number": 848,
+  "workflow": "CI",
+  "branch": "claude/coverage-enforce-1797617758",
+  "sha": "46c1ab4af912b8b944f18e3953142f52bb0a5fb3",
+  "created": "2026-12-18T18:16:52Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/50358666540",
+  "jobs": [
+    "check"
+  ]
+}

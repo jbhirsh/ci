@@ -1,0 +1,12 @@
+{
+  "id": 51471467482,
+  "number": 1058,
+  "workflow": "CI",
+  "branch": "claude/prose-docs",
+  "sha": "c71c69f4607c32274672ac2125e09886b11d13f7",
+  "created": "2026-12-24T00:16:57Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51471467482",
+  "jobs": [
+    "check"
+  ]
+}

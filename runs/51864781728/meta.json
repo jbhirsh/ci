@@ -1,0 +1,12 @@
+{
+  "id": 51864781728,
+  "number": 1205,
+  "workflow": "CI",
+  "branch": "claude/label-tap-area",
+  "sha": "4e8b077c4f0f852806d98c5818dcc81424300437",
+  "created": "2026-12-25T23:32:44Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51864781728",
+  "jobs": [
+    "check"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "id": 51944032347,
+  "number": 1217,
+  "workflow": "CI",
+  "branch": "claude/lint-crawled",
+  "sha": "ac16bc22d084e9601c07e762198ac387f8023c3c",
+  "created": "2026-12-26T11:54:54Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/51944032347",
+  "jobs": [
+    "check"
+  ]
+}

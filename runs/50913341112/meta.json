@@ -1,0 +1,12 @@
+{
+  "id": 50913341112,
+  "number": 930,
+  "workflow": "CI",
+  "branch": "claude/audit-graph-17978912867640",
+  "sha": "68166609926391f9bf794aac44df18524915a05d",
+  "created": "2026-12-21T22:21:34Z",
+  "url": "https://github.com/jbhirsh/ci/actions/runs/50913341112",
+  "jobs": [
+    "check"
+  ]
+}
