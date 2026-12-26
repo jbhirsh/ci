@@ -1,5 +1,6 @@
 // The comparison behind `Visual changes` (ci#64): a PR's screenshots against main's of its base
-// commit. Shots pair by path. A pair differing past `ratio` of pixels, or in size, changed.
+// commit. Shots pair by path. A pair differing past `ratio` of pixels, or in size, changed. A pair
+// with the same bytes is the same picture, so it is never decoded.
 
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -120,7 +121,10 @@ export function compareShots({
       changes.push({ file, kind: 'added', after: sha(b), size: sizeOf(b) });
       continue;
     }
-    const d = diff(read(before, file), b, pixels, { withImage: true, maskBelow: minor });
+    const a = read(before, file);
+    // Most shots are untouched, and decoding and re-encoding them is where the time goes.
+    if (a.equals(b)) continue;
+    const d = diff(a, b, pixels, { withImage: true, maskBelow: minor });
     if (d.ratio <= ratio) continue;
     // Where a small change is comes with the first pass, but only for one.
     const look = d.mask ? lookAt(d.mask, d.width ?? 0, d.height ?? 0) : null;
