@@ -59,6 +59,9 @@ jobs:
         run: node pins/check.ts
       - name: Prose (prose/check.ts, as the apps run it)
         run: node prose/check.ts
+      - name: Fixed waits (waits/, as the apps run it)
+        if: github.event_name == 'pull_request'
+        uses: ./waits
       - name: Lint workflows (actionlint)
         run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:latest -color
       # This repo's own `gif` settings, as Against <app> checks each app's:

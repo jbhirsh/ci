@@ -1,0 +1,28 @@
+name: Fixed waits
+description: >-
+  Fails a pull request whose changed lines wait on the clock: waitForTimeout, a promise sleep,
+  `sleep N`, Thread.sleep, Atomics.wait, or a test retry. An app's runtime code may use timers. What
+  is scanned is in check.ts's header. Runs as a step of the app's CI job: it reads the diff from the
+  API, so a shallow checkout is enough.
+
+inputs:
+  github-token:
+    description: A token that can read the pull request (pull-requests read).
+    default: ${{ github.token }}
+  pr-number:
+    description: The pull request to check; the one the event is about by default.
+    default: ${{ github.event.pull_request.number }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+
+    - name: Check for fixed waits
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        PR_NUMBER: ${{ inputs.pr-number }}
+      run: node "$GITHUB_ACTION_PATH/check.ts"

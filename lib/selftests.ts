@@ -31,6 +31,7 @@ export const TOOLS = [
   'ui-scope',
   'unmeasured',
   'visual-review',
+  'waits',
 ];
 
 const LIST = 'lib/selftests.ts';
