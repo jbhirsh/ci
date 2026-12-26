@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { downloadShots, latestRun, mockupIssue, ownEdit, targets, tickEdit } from './find.ts';
+import { downloadShots, isDescriptionRun, latestRun, mockupIssue, ownEdit, targets, tickEdit } from './find.ts';
 
 const REPO = 'jbhirsh/app';
 const HEAD = 'a'.repeat(40);
@@ -496,6 +496,15 @@ describe('main', () => {
   });
 });
 
+describe('isDescriptionRun', () => {
+  it('is the description tool by its file, under either name, and nothing else', () => {
+    expect(isDescriptionRun({ path: '.github/workflows/pr-description.yml' })).toBe(true);
+    expect(isDescriptionRun({ path: '.github/workflows/pr-changes.yml' })).toBe(true);
+    expect(isDescriptionRun({ path: '.github/workflows/pr-changes.yml.orig' })).toBe(false);
+    expect(isDescriptionRun({})).toBe(false);
+  });
+});
+
 describe('tickEdit', () => {
   const body = (mark: string, goal = 'Goal.', gif = ' ') =>
     `${goal}\n\n- [${mark}] **You:** Screens approved\n- [${gif}] **You:** No GIF needed: still`;
@@ -519,5 +528,8 @@ describe('tickEdit', () => {
     expect(tickEdit(edit(body(' '), body('x'), { base: {} }))).toBe(false);
     expect(tickEdit(edit(null, body('x')))).toBe(false);
     expect(tickEdit({ action: 'synchronize', pull_request: { body: body('x') } })).toBe(false);
+    expect(tickEdit({ ...edit(body(' '), body('x')), action: 'opened' })).toBe(false);
+    expect(tickEdit({ action: 'edited', pull_request: { body: body('x') } })).toBe(false);
+    expect(tickEdit(edit(body(' '), null))).toBe(false);
   });
 });

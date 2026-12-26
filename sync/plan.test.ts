@@ -7,6 +7,7 @@ import {
   commitMessage,
   decide,
   diffStat,
+  expectedPinFinding,
   holds,
   lineDiff,
   PR_TITLE,
@@ -323,5 +324,38 @@ describe('a renamed workflow', () => {
     expect(companions('name: Old\n', 'name: New\n')).toEqual(file.companions);
     expect(companions('name: New\n# old\n', 'name: New\n')).toEqual([]);
     expect(companions('old\n', 'name: New\n')).toEqual([]);
+    expect(companions('name: Old\n', 'new\n')).toEqual([]);
+    expect(companions('# name: Old\n', 'name: New\n')).toEqual([]);
+  });
+});
+
+describe('the edges of a removal and of the expected finding', () => {
+  const removed = change({ status: 'removed', why: 'merged into another' });
+  const finding = {
+    id: 'T',
+    isResolved: false,
+    path: '.github/workflows/a.yml',
+    line: 1,
+    author: 'github-advanced-security',
+    body: '## CodeQL / Unpinned tag for a non-immutable Action\n',
+  };
+
+  it('names the short commit and why it went, and never calls it a variant', () => {
+    const { body } = commitMessage(removed, SHA);
+    expect(body).toContain(`at ${SHA.slice(0, 7)}), so this deletes it.`);
+    expect(body).toContain('Why: merged into another');
+    expect(report('sift', [removed], SHA).join('\n')).not.toContain('variant');
+  });
+
+  it('holds an empty key in any settings', () => {
+    expect(holds({}, [])).toBe(true);
+  });
+
+  it('takes only an open finding it can answer, at the start of its text', () => {
+    expect(expectedPinFinding(finding)).toBe(true);
+    expect(expectedPinFinding({ ...finding, isResolved: true })).toBe(false);
+    expect(expectedPinFinding({ ...finding, id: undefined })).toBe(false);
+    expect(expectedPinFinding({ ...finding, author: 'someone' })).toBe(false);
+    expect(expectedPinFinding({ ...finding, body: `> ${finding.body}` })).toBe(false);
   });
 });

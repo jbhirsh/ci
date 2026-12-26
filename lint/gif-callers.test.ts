@@ -294,3 +294,50 @@ describe("this repo's own callers", () => {
     expect(JSON.parse(JSON.stringify(mine).replace('/gifs.yml', '/pr-gif.yml'))).toEqual(template);
   });
 });
+
+describe('the exact edges of the rules', () => {
+  const attach = (change: (d: Record<string, unknown>) => void) => {
+    const doc = copy(canonical('pr-gif-attach'));
+    change(doc);
+    return lintGifCallers('f.yml', doc, NAMES).join('\n');
+  };
+  const recorder = (permissions: Record<string, string>) =>
+    lintGifCallers('f.yml', { jobs: { x: { permissions, steps: [{ uses: 'jbhirsh/ci/gif/record@main' }] } } });
+
+  it('names the triggers an attach caller has, or says there is none', () => {
+    expect(attach((d) => del(d, 'on'))).toContain('(this copy has no trigger)');
+    expect(attach((d) => set(d, 'on', { pull_request: {}, push: {} }))).toContain('(this copy has pull_request, push)');
+  });
+
+  it('reads `workflows:` as a list or one name, and needs one', () => {
+    expect(attach((d) => set(d, 'on.workflow_run.workflows', 'PR GIFs'))).toBe('');
+    expect(attach((d) => set(d, 'on.workflow_run.workflows', 5))).toContain('woken by `workflow_run`');
+    expect(attach((d) => del(d, 'on.workflow_run.workflows'))).toContain('woken by `workflow_run`');
+  });
+
+  it('allows a recording caller with no token, and never write access to contents', () => {
+    const doc = copy(canonical('pr-gif'));
+    del(doc, 'jobs.gif.secrets');
+    expect(lintGifCallers('f.yml', doc, NAMES)).toEqual([]);
+    set(doc, 'jobs.gif.permissions.contents', 'write');
+    expect(lintGifCallers('f.yml', doc, NAMES).join('\n')).toContain("`contents: write` isn't allowed");
+  });
+
+  it('gives a recording job `contents: read` alone', () => {
+    expect(recorder({ contents: 'read' })).toEqual([]);
+    expect(recorder({ contents: 'write' }).join('\n')).toContain("`contents: write` isn't allowed");
+    expect(recorder({ contents: 'read', actions: 'read' }).join('\n')).toContain("`actions: read` isn't allowed");
+  });
+
+  it('takes only the exact paths, and skips a step that is not one', () => {
+    for (const uses of [
+      'x/./.github/workflows/pr-gif.yml',
+      './.github/workflows/pr-gif.yml.bak',
+      'evil/jbhirsh/ci/.github/workflows/pr-gif.yml@main',
+    ]) {
+      expect(lintGifCallers('f.yml', { jobs: { x: { uses, secrets: 'inherit' } } }), uses).toEqual([]);
+    }
+    const steps = [null, { uses: 'x/jbhirsh/ci/gif/record@main' }];
+    expect(lintGifCallers('f.yml', { jobs: { x: { steps } } })).toEqual([]);
+  });
+});

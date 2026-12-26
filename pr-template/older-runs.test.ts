@@ -51,3 +51,32 @@ describe('deleteOlder', () => {
     expect(() => deleteOlder(api([]), { ...env, HEAD_SHA: '' })).toThrow('HEAD_SHA');
   });
 });
+
+describe('deleteOlder, its inputs and its report', () => {
+  it.each(['GITHUB_REPOSITORY', 'GITHUB_RUN_ID', 'HEAD_SHA', 'HEAD_REF'])('refuses a missing %s', (name) => {
+    expect(() => deleteOlder(api([]), { ...env, [name]: undefined }, () => {})).toThrow('older-runs needs');
+  });
+
+  it('says how many runs it deleted', () => {
+    const log = vi.fn();
+    deleteOlder(api([run(10), run(20)]), env, log);
+    expect(log).toHaveBeenLastCalledWith('older-runs: deleted 2 older run(s)');
+  });
+});
+
+describe('older-runs as a command', () => {
+  it('runs on the environment it is started with', async () => {
+    const ghApi = vi.fn(() => ({ workflow_id: 7, workflow_runs: [] }));
+    vi.resetModules();
+    vi.doMock('../lib/entry.ts', () => ({ isMain: () => true }));
+    vi.doMock('../lib/comment.ts', () => ({ ghApi }));
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await import('./older-runs.ts');
+    expect(ghApi).toHaveBeenCalledWith('GET', 'repos/o/r/actions/runs/30');
+    log.mockRestore();
+    vi.unstubAllEnvs();
+    vi.doUnmock('../lib/entry.ts');
+    vi.doUnmock('../lib/comment.ts');
+  });
+});
