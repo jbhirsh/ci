@@ -94,3 +94,71 @@ describe('cropScreen with a scan', () => {
     expect(cropScreen({ ...base, axe: undefined }, crop, 800)).not.toHaveProperty('axe');
   });
 });
+
+describe.skipIf(!hasBrowser)('a small target that something covers, in a real browser', () => {
+  // Two 12px buttons side by side break target-size. Each case puts something over them, or not.
+  const small = (name: string, style = '') =>
+    `<button id="${name}" aria-label="${name}" style="width:12px;height:12px;padding:0;border:0;background:#000;${style}"></button>`;
+  const pair = `${small('x')}${small('y')}`;
+  const cover = (style: string) => `<div style="position:fixed;left:0;right:0;background:#ddd;${style}"></div>`;
+  const modal = (style: string) =>
+    `<div><div role="dialog" aria-modal="true" aria-label="s" style="position:fixed;left:0;right:0;background:#fff;${style}"></div></div>`;
+  const sized = async (body: string) =>
+    (await capture(page(`<h1>Hi</h1>${body}`), [], 402, 700)).screen.axe
+      ?.filter((a) => a.rule === 'target-size')
+      .map((a) => a.target);
+
+  it.each([
+    ['nothing over them', pair],
+    [
+      'only a bar they can be scrolled clear of',
+      `<div style="height:640px"></div>${pair}<div style="height:900px"></div>${cover('bottom:0;height:200px')}`,
+    ],
+    [
+      'only their place below a scrolled box',
+      `<div style="height:100px;overflow:auto"><div style="height:400px"></div>${pair}</div>`,
+    ],
+    [
+      'their own label over them',
+      `<label>${pair.replace(/<button/g, '<span style="position:relative;display:inline-block"><button').replace(/<\/button>/g, '</button></span>')}</label>`,
+    ],
+  ])('reports a target under 24px with %s', async (_, body) => {
+    expect(await sized(body)).toEqual(expect.arrayContaining(['#y']));
+  });
+
+  it('reports a target under 24px that a modal covers only in part', async () => {
+    // the sheet starts 4px down the buttons, over their centres
+    const body = `<div style="position:absolute;left:0;top:100px;display:flex">${pair}</div>${modal('top:104px;bottom:0')}`;
+    expect(await sized(body)).toEqual(['#x', '#y']);
+  });
+
+  it('leaves out a target every point of which something covers, as behind a sheet', async () => {
+    const sheet = `<div style="position:fixed;inset:0;background:rgba(0,0,0,.6)">
+<div role="dialog" aria-modal="true" aria-label="s" style="position:absolute;left:0;right:0;bottom:0;height:200px;background:#fff"></div></div>`;
+    expect(await sized(`${pair}${sheet}`)).toEqual([]);
+  });
+
+  it('reports a target wholly under something that is no modal', async () => {
+    expect(await sized(`${pair}${cover('top:0;bottom:0')}`)).toEqual(['#x', '#y']);
+  });
+
+  it('leaves out a covered target running past the bottom of the screen', async () => {
+    const body = `<div style="position:fixed;left:0;top:692px">${pair}</div>${modal('bottom:0;height:100px')}`;
+    expect(await sized(body)).toEqual([]);
+  });
+
+  it('puts every scroll back after looking', async () => {
+    const { screen, scrollY } = await capture(
+      page(
+        `<h1>Hi</h1><div style="height:900px"></div><div id="box" style="height:100px;overflow:auto"><div style="height:400px"></div>${pair}</div><div style="height:900px"></div>`,
+      ),
+      [{ scroll: 300 }],
+      402,
+      700,
+    );
+    expect(scrollY).toBe(300);
+    // the buttons, scrolled out of their box, are still where they were: far below the screen
+    const y = screen.axe?.find((a) => a.target === '#x')?.box.y;
+    expect(y).toBeGreaterThan(700);
+  });
+});
