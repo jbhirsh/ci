@@ -105,8 +105,8 @@ export const stateName = (title: string) =>
 const PHONE_MAX = 500;
 
 /**
- * Marks bars an older axe-check.ts left unstuck, in an app the sync has yet to reach. The spacing
- * rules then still read them as bars.
+ * Marks the bars axe-check.ts left unstuck on a test's final page. The spacing rules then still
+ * read them as bars.
  */
 export const MARK_UNSTUCK = `document.querySelectorAll('[style]').forEach((e) => { if (e.style.position === 'static') e.setAttribute('data-lint-unstuck', ''); })`;
 

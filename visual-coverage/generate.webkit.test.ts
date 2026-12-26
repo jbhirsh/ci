@@ -255,7 +255,7 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
         base,
         [
           { find: (p) => keepingMotion(p, async () => ((await motionProblems(p)).length ? 'moves' : '')) },
-          { everyTheme: true, find: async (p) => (await axeViolations(p), '') },
+          { everyTheme: true, find: async (p) => (await axeViolations(p, { restick: true }), '') },
         ],
       );
       expect(seen).toHaveLength(6);

@@ -36,7 +36,7 @@ const UNSTICK = `window.__axeStuck = [...document.querySelectorAll('*')].filter(
   e.style.position = 'static';
   return was;
 })`;
-// Puts back only what UNSTICK set. A bar left in the flow covers nothing, so later checks would judge another page.
+// Puts back only what UNSTICK set, for a generated shot. Its later checks would otherwise judge another page.
 const RESTICK = `window.__axeStuck?.forEach(([e, value, priority, styled]) => {
   e.style.setProperty('position', value, priority);
   if (!styled && !e.getAttribute('style')) e.removeAttribute('style');
@@ -93,17 +93,17 @@ async function steady(page: Page): Promise<void> {
 }
 
 /**
- * Runs axe's whole rule set on the page as it is, and returns what it found. Top frame only.
- * `axe-core` is the app's own devDependency. Scans follow screenshots, never stopping uploads.
+ * Runs axe's whole rule set on the page; top frame only. Sticky bars stay in the flow afterwards,
+ * as a test's layout lint judges it. `restick` puts them back for a generated shot's later checks.
  */
-export async function axeViolations(page: Page): Promise<Violation[]> {
+export async function axeViolations(page: Page, { restick = false } = {}): Promise<Violation[]> {
   let raw: (Omit<Violation, 'wcag'> & { tags: string[] })[];
   try {
     await steady(page);
     await page.addScriptTag({ content: axe.source });
     raw = (await page.evaluate(RUN)) as typeof raw;
   } finally {
-    await page.evaluate(RESTICK);
+    if (restick) await page.evaluate(RESTICK);
   }
   return raw.map(({ tags, ...v }) => ({ ...v, wcag: tags.flatMap((t) => criterion(t) ?? []) }));
 }

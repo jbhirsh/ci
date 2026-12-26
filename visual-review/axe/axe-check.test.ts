@@ -134,22 +134,28 @@ describe.skipIf(!hasBrowser)('axeViolations, in a real browser', () => {
     );
   const positions = `[...document.querySelectorAll('header, p, footer, nav')].map((e) => [getComputedStyle(e).position, e.style.position, e.style.getPropertyPriority('position'), e.hasAttribute('style')])`;
 
-  it('scans with sticky bars in their place in the page, so they cover nothing, then puts them back', async () => {
+  it('scans with sticky bars in their place in the page, so they cover nothing, then puts them back when asked', async () => {
     const page = await open(sticky());
     const before = await page.evaluate(positions);
     // every position the header takes while the scan runs
     await page.evaluate(`window.seen = []; new MutationObserver(() => window.seen.push(document.querySelector('header').style.position))
       .observe(document.querySelector('header'), { attributes: true })`);
-    await axeViolations(page);
+    await axeViolations(page, { restick: true });
     expect(await page.evaluate('window.seen')).toEqual(['static', 'sticky']);
     expect(await page.evaluate(positions)).toEqual(before);
+  });
+
+  it("leaves sticky bars in the flow unless asked, for a test's layout lint", async () => {
+    const page = await open(sticky());
+    await axeViolations(page);
+    expect(await page.evaluate(`getComputedStyle(document.querySelector('header')).position`)).toBe('static');
   });
 
   it('puts sticky bars back when the scan cannot run', async () => {
     const page = await open(sticky());
     const before = await page.evaluate(positions);
     await page.evaluate(`Object.defineProperty(window, 'axe', { value: {}, writable: false })`);
-    await expect(axeViolations(page)).rejects.toThrow();
+    await expect(axeViolations(page, { restick: true })).rejects.toThrow();
     expect(await page.evaluate(positions)).toEqual(before);
   });
 
