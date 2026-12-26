@@ -1,24 +1,24 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { REVIEW_LABEL, skipsReview } from './draft.ts';
+import { REVIEW_LABEL, skipReason } from './draft.ts';
+import type { Reviewed } from './history.ts';
 
-describe('skipsReview, for any event the payload can carry', () => {
-  it('follows the draft state for every action but labeled', () => {
-    fc.assert(
-      fc.property(
-        fc.string().filter((a) => a !== 'labeled'),
-        fc.boolean(),
-        fc.string(),
-        (action, draft, label) => {
-          expect(skipsReview(action, draft, label)).toBe(draft);
-        },
-      ),
-    );
-  });
+const event = fc.record({ action: fc.string(), draft: fc.boolean(), label: fc.string(), attempt: fc.integer() });
+const history = fc.constantFrom<Reviewed>('passed', 'failed', 'none');
+
+describe('skipReason, for any event the payload can carry', () => {
   it('depends only on the label for a labeled event', () => {
     fc.assert(
-      fc.property(fc.boolean(), fc.string(), (draft, label) => {
-        expect(skipsReview('labeled', draft, label)).toBe(label !== REVIEW_LABEL);
+      fc.property(event, history, (e, h) => {
+        const got = skipReason({ ...e, action: 'labeled', attempt: 1 }, () => h);
+        expect(got === null).toBe(e.label === REVIEW_LABEL);
+      }),
+    );
+  });
+  it('never calls a commit reviewed unless its review passed', () => {
+    fc.assert(
+      fc.property(event, fc.constantFrom<Reviewed>('failed', 'none'), (e, h) => {
+        expect(skipReason(e, () => h)).not.toBe('reviewed');
       }),
     );
   });

@@ -137,6 +137,11 @@
       }
     },
     {
+      "path": ".github/workflows/review-when-green.yml",
+      "source": ".github/workflows/review-when-green.yml",
+      "apps": ["BoardGames", "fog-and-frontier", "sift"]
+    },
+    {
       "path": ".github/workflows/claude-review.yml",
       "source": "sync/callers/claude-review.yml",
       "apps": ["BoardGames", "fog-and-frontier", "sift"]

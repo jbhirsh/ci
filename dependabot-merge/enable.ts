@@ -134,7 +134,7 @@ function visualStatus(repo: string, sha: string, gh: Gh) {
   return found?.description || null;
 }
 
-/** The label that makes Claude Review review a draft (it skips drafts until then). */
+/** The label that asks for a draft's review. An audit fix's draft needs it: review/when-green.ts leaves it out. */
 export const REVIEW_LABEL = 'claude-review';
 
 /** The review's check name, and the checks the CI fixer never acts on (autofix/action.yml). */

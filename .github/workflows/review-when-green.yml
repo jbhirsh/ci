@@ -1,0 +1,64 @@
+name: Review green drafts
+
+# Starts Claude Review on a draft once its other checks pass (ci#464, review/when-green.ts). GitHub
+# fires no `check_run` for a commit Actions ran on, so it follows workflows and statuses.
+#
+# It needs the CI app (CI_APP_CLIENT_ID or CI_APP_ID, and CI_APP_PRIVATE_KEY) with Actions write.
+# Canonical copy for every app (sync/manifest.json); change it in jbhirsh/ci, never in an app.
+on:
+  workflow_run:
+    workflows:
+      - CI
+      - Claude Review
+      - Code Security
+      - Cold-start bench
+      - Deployment Smoke Test
+      - E2E
+      - Mutation
+      - Mutation Testing
+      - PR
+      - README screenshots
+      - Rules Assistant Eval
+      - Smoke gate
+      - Smoke gate for skipped builds
+      - Visual regression
+      - Visual review
+      - Visual shots
+    types: [completed]
+  status:
+
+permissions: {}
+
+jobs:
+  review:
+    name: review-green-draft
+    # A red run or status leaves a draft not green, so it isn't looked at. A screen check that only
+    # waits for an owner's tick is a failed status, so it is.
+    if: >-
+      (github.event_name == 'status' &&
+      (github.event.state == 'success' || contains(github.event.description, 'tick "'))) ||
+      (github.event_name == 'workflow_run' &&
+      contains(fromJSON('["success", "skipped", "neutral"]'), github.event.workflow_run.conclusion))
+    # One at a time for each commit; a waiting one is replaced by the newest.
+    concurrency:
+      group: review-green-${{ github.event.sha || github.event.workflow_run.head_sha }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      checks: read
+      pull-requests: read
+      statuses: read
+    steps:
+      - uses: actions/create-github-app-token@v3
+        id: app
+        with:
+          client-id: ${{ vars.CI_APP_CLIENT_ID }}
+          app-id: ${{ vars.CI_APP_CLIENT_ID == '' && secrets.CI_APP_ID || '' }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          permission-actions: write
+
+      - uses: jbhirsh/ci/review/when-green@main
+        with:
+          token: ${{ github.token }}
+          app-token: ${{ steps.app.outputs.token }}

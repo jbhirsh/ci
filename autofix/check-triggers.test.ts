@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { testApp } from '../review/testApp.ts';
-import { checkTriggers, describeWorkflow, STUB, triggerProblems } from './check-triggers.ts';
+import { checkTriggers, describeWorkflow, GREEN, STUB, triggerProblems } from './check-triggers.ts';
 import type { Workflow } from './check-triggers.ts';
 
 const wf = (file: string, name: string, events: string[], workflowRun?: string[]): Workflow => ({
@@ -131,5 +131,15 @@ describe('checkTriggers', () => {
     });
     const { problems } = await checkTriggers(root);
     expect(problems).toEqual([expect.stringContaining('must list the workflows that wake it')]);
+  });
+});
+
+describe('the review-when-green list (ci#464)', () => {
+  const green = (listed: string[]) => wf(GREEN, 'Review green drafts', ['workflow_run', 'status'], listed);
+  it('must name every pull-request workflow, exempt from autofix or not', () => {
+    expect(triggerProblems([...APP, green(['CI', 'Claude Review', 'E2E'])], EXEMPT)).toEqual([
+      expect.stringContaining('pr-pictures.yml ("PR pictures") runs on pull requests but isn\'t in review-when-green'),
+    ]);
+    expect(triggerProblems([...APP, green(['CI', 'Claude Review', 'E2E', 'PR pictures'])], EXEMPT)).toEqual([]);
   });
 });

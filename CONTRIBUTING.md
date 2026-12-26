@@ -113,7 +113,18 @@ applies to every repo's next session:
 
 ## Claude Review
 
-Claude Review runs on the Claude Agent SDK (`review/sdk.ts`). An app's settings are in
+Claude Review runs on the Claude Agent SDK (`review/sdk.ts`). It reviews each version of a PR
+once (ci#464):
+
+- **A draft** is reviewed once its other checks pass. `review-when-green.yml` re-runs the run that
+  skipped it (`review/when-green.ts`). CodeQL doesn't count, nor does a screen check that only
+  waits for the owner's tick. The audit's autofix draft is left to the `claude-review` label.
+- **Marking it ready** doesn't review a commit again if it passed. Marking it ready before then
+  reviews it at once.
+- **A ready PR** is reviewed on each push.
+- **The `claude-review` label** reviews at any time.
+
+An app's settings are in
 `.github/ci.json` (`review/settings.ts` says what each does), for example:
 
 ```json

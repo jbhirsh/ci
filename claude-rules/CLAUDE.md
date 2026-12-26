@@ -361,13 +361,16 @@ Bug fixes and chores skip the ticket and the plan. Every PR still gets the revie
 - **Step 13 · Ready: mark a PR ready for review yourself, once it has passed everything a draft
   runs.** No one else does it.
   1. Wait until every check on the draft has finished and passed, and it has no conflicts.
-  2. Mark the PR ready with the session's ready-for-review call, without asking. Do not add a label.
-     Marking it ready starts the one Claude Review run for the PR, which skips a draft
-     ([ci#228](https://github.com/jbhirsh/ci/issues/228)). It also starts the checks that skip a
-     draft (the eval, the GIFs).
-  3. Stay on the PR and fix what they find; a fix push runs the review again. Read the result of a
-     run by its id: the check's name is green on a skipped push too. Say nothing to the owner about
-     it being ready until all of them have passed. Look at the checks again right before you say so.
+  2. Claude Review then starts on the draft by itself. Wait for it, and fix what it finds. A fix
+     push is reviewed once the draft is green again. Read the result of a run by its id: the check's
+     name is green on a skipped run too. If none starts, go on: marking ready reviews it.
+  3. Mark the PR ready with the session's ready-for-review call, without asking. Do not add a label.
+     Claude Review doesn't review a commit twice
+     ([ci#464](https://github.com/jbhirsh/ci/issues/464)). Marking it ready starts the checks that
+     skip a draft (the eval, the GIFs).
+  4. Stay on the PR and fix what they find; a push to a ready PR is reviewed again. Say nothing to
+     the owner about it being ready until all of them have passed. Look at the checks again right
+     before you say so.
   - The one exception is `Visual changes` on a PR that changes a screen. It passes only once the
     owner ticks the Checklist's "Screens approved" box.
     - Mark the PR ready without it. Once everything else has passed, say it is ready and that the

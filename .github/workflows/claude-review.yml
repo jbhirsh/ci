@@ -4,17 +4,17 @@ name: Claude Review
 # so a PR never reviews itself. .github/ci.json enables the Opus advisor and skips Dependabot's
 # bumps. The job's `name:` is a required check.
 #
-# A draft waits for the `claude-review` label; a ready PR is reviewed on each push (review/draft.ts,
-# jbhirsh/ci#228). Skipped runs still report the check.
+# A draft is reviewed once its other checks pass, a ready PR on each push (review/draft.ts,
+# ci#464). Skipped runs still report the check.
 on:
   pull_request:
     types: [opened, reopened, ready_for_review, synchronize, labeled]
 
-# A new push supersedes the old review. A run that will skip gets its own group,
-# so it can't cancel a labeled review. This repeats review/draft.ts's test.
+# A new review cancels the one before. A re-run (of a green draft) and marking ready wait for it
+# instead, then skip what it passed. A draft's push cancels it too; other runs that skip don't.
 concurrency:
-  group: claude-review-${{ github.event.pull_request.number }}-${{ ((github.event.action == 'labeled' && github.event.label.name == 'claude-review') || (github.event.action != 'labeled' && !github.event.pull_request.draft)) && 'review' || github.run_id }}
-  cancel-in-progress: true
+  group: claude-review-${{ github.event.pull_request.number }}-${{ ((github.event.action == 'labeled' && github.event.label.name == 'claude-review') || (github.event.action != 'labeled' && (!github.event.pull_request.draft || github.event.action == 'synchronize' || github.run_attempt > 1)) || (github.run_attempt > 1 && github.event.pull_request.draft)) && 'review' || github.run_id }}
+  cancel-in-progress: ${{ github.run_attempt == 1 && github.event.action != 'ready_for_review' }}
 
 env:
   # Run the JavaScript actions (checkout, setup-node, cache) on Node 24.
@@ -30,6 +30,8 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
+      # Whether this commit was already reviewed (review/history.ts).
+      checks: read
       pull-requests: write
       issues: write
       # The job's OIDC token, traded for a Claude API token (federation,
