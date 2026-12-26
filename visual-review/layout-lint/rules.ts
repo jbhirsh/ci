@@ -2313,7 +2313,7 @@ export function checksOf(screen: Screen, region?: Box, only?: string): Check[] {
     {
       label: 'Accessibility',
       steps: STEPS['Accessibility'],
-      what: "axe-core's WCAG A and AA rules and its best-practice rules run on the real page in WebKit; each element a rule fails on is a finding.",
+      what: "axe-core's WCAG A and AA rules and its best-practice rules run on the real page in WebKit; each element a rule fails on is a finding. A touch target a modal covers all over is left out.",
       n: (screen.axe ? 1 : 0) + (screen.bars?.length ?? 0),
     },
     {

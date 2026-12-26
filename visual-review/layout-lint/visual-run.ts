@@ -105,8 +105,8 @@ export const stateName = (title: string) =>
 const PHONE_MAX = 500;
 
 /**
- * Marks the sticky bars the axe scan (axe-check.ts) unstuck and left so. The spacing rules must still
- * read them as bars. Otherwise the room above a tab bar reads as a gap. The layout is left alone.
+ * Marks bars an older axe-check.ts left unstuck, in an app the sync has yet to reach. The spacing
+ * rules then still read them as bars.
  */
 export const MARK_UNSTUCK = `document.querySelectorAll('[style]').forEach((e) => { if (e.style.position === 'static') e.setAttribute('data-lint-unstuck', ''); })`;
 
