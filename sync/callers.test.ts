@@ -12,7 +12,7 @@ describe('the canonical PR description caller', () => {
     expect(canonical).toEqual(doc('../.github/workflows/pr-description.yml'));
   });
 
-  it('is a gating check that reports on every PR and holds no token', () => {
+  it('is a gating check that reports on every PR and runs only our own code', () => {
     expect(canonical.name).toBe('PR');
     expect(canonical.jobs.description.name).toBe('Description Check');
     expect(canonical.permissions).toEqual({});
@@ -22,7 +22,12 @@ describe('the canonical PR description caller', () => {
       expect(trigger).not.toHaveProperty('paths');
       expect(trigger).not.toHaveProperty('paths-ignore');
     }
-    expect(canonical.jobs.description.steps).toEqual([{ uses: 'jbhirsh/ci/pr-template@main' }]);
+    // It holds a token that can cancel runs, so no step may run the PR's code.
+    expect(canonical.jobs.description.permissions).toEqual({ actions: 'write', 'pull-requests': 'read' });
+    expect(canonical.jobs.description.steps).toEqual([
+      { uses: 'jbhirsh/ci/cancel-older@main' },
+      { uses: 'jbhirsh/ci/pr-template@main' },
+    ]);
   });
 });
 

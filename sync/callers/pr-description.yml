@@ -4,10 +4,13 @@ name: PR
 # shape, from the event alone. Edits trigger it too, since tools edit descriptions. Ready isn't a
 # trigger, as it changes nothing read. A required check, so no `paths:` filter.
 #
+# Its first step also cancels the PR's runs that nothing needs (cancel-older/cancel.ts), hence
+# `closed` and the job's permissions.
+#
 # The canonical copy (sync/manifest.json): change it in jbhirsh/ci, never in an app.
 on:
   pull_request:
-    types: [opened, edited, synchronize, reopened]
+    types: [opened, edited, synchronize, reopened, closed]
 
 concurrency:
   group: pr-description-${{ github.event.pull_request.number }}
@@ -20,5 +23,13 @@ jobs:
     name: Description Check
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # For cancel-older only, which runs none of the PR's code.
+    permissions:
+      actions: write
+      pull-requests: read
     steps:
+      # First, on every event: the next event may cancel this run. It frees runners after a push,
+      # a merge or a close.
+      - uses: jbhirsh/ci/cancel-older@main
+
       - uses: jbhirsh/ci/pr-template@main
