@@ -111,7 +111,7 @@ describe('main', () => {
         : JSON.stringify({ body: null });
     const quiet: string[] = [];
     expect(main(['gif', 'o/r', '5', '--enforce'], (s) => quiet.push(s), none)).toBe(0);
-    expect(quiet[0]).toBe('PR GIFs needed: no (no motion added; new screens are held by Visual changes).');
+    expect(quiet[0]).toBe('PR GIFs needed: no (no motion added; new screens are held by PR / Visual changes).');
   });
 
   it('prints usage for anything else', () => {

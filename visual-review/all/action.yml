@@ -4,8 +4,7 @@ description: >-
   reviews the event calls for (visual-review/find), then, for each, review it
   (visual-review) and put its table in the description (visual-review/attach).
   It replaces the find, review and attach jobs of the reusable
-  visual-review.yml, so a PR shows one row ("PR / Screens Check") instead of
-  a row for each job, and none skipped (ci#230). It checks out the app's
+  visual-review.yml, so a run has one job, and none skipped (ci#230). It checks out the app's
   default branch itself, for its settings, never the PR's, and reads the shots
   only as bytes from the runs' artifacts.
   A leg that fails does not stop the others: every target is reviewed, then
@@ -30,7 +29,7 @@ inputs:
     default: ${{ github.token }}
   app-client-id:
     description: >-
-      The CI app's client id. With app-private-key, `Visual changes` is posted with the app's token when the
+      The CI app's client id. With app-private-key, `PR / Visual changes` is posted with the app's token when the
       branch rule takes it only from that app (lib/status-source.ts). The app needs "Commit
       statuses: write". Without them, or while the rule names GitHub Actions, the Actions token
       posts it.
@@ -57,7 +56,10 @@ runs:
     # After a push, the description's table is stale until the new shots compare. Say so before
     # find, which reviews the head if its run finished (ci#239).
     - name: Replace a stale table with a waiting note
-      if: github.event_name == 'pull_request' && github.event.action == 'synchronize'
+      if: >-
+        (github.event_name == 'pull_request' && github.event.action == 'synchronize') ||
+        (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' &&
+        endsWith(github.event.workflow_run.path, '/pr-changes.yml'))
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.github-token }}

@@ -44,7 +44,7 @@ That PR merges itself once the app's checks pass.
     description (`visual-review/`). `visual-shots/` runs in the app's screenshot job. The
     attach job uploads the pictures straight into the description, with no comment. `describe/`
     places each screen under its change.
-  - A `Visual changes` status that holds a screen change until the owner ticks its Checklist's
+  - A `PR / Visual changes` status that holds a screen change until the owner ticks its Checklist's
     "Screens approved" box. It also holds a bot's self-merging PR when a screen changed.
   - README screenshots that refresh themselves (`readme-screenshots/`).
   - A CI run's pictures attached to an issue or a PR, so a plan's mockups reach its issue

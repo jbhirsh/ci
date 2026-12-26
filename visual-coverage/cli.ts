@@ -6,7 +6,7 @@
 // `report` exits 1 on any finding, in every app: no setting turns it off.
 //
 // `gif` reports motion a PR adds, failing only with `--enforce`. It reads no new screen, needing
-// main's crawl. The `Visual changes` status holds the whole requirement (visual-review/review.ts).
+// main's crawl. The `PR / Visual changes` status holds the whole requirement (visual-review/review.ts).
 
 import { execFileSync } from 'node:child_process';
 import { globSync, readFileSync, writeFileSync } from 'node:fs';
@@ -69,7 +69,7 @@ export function main(
     const verdict = checkPr(dir, Number(rest[0]), api);
     out(
       verdict.needs.length === 0
-        ? 'PR GIFs needed: no (no motion added; new screens are held by Visual changes).'
+        ? 'PR GIFs needed: no (no motion added; new screens are held by PR / Visual changes).'
         : `PR GIFs needed: ${verdict.needs.join('; ')}\n${verdict.missing.length === 0 ? 'Present.' : verdict.missing.map((m) => `  ✗ ${m}`).join('\n')}`,
     );
     return rest.includes('--enforce') && verdict.missing.length > 0 ? 1 : 0;

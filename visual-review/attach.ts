@@ -54,6 +54,7 @@ export function readHandoff(dir: string, target?: { kind: string; number: number
     HEX8.test(r.layout) &&
     whole(r.format) &&
     whole(r.run) &&
+    (r.slots === undefined || (typeof r.slots === 'string' && HEX8.test(r.slots))) &&
     typeof h.section === 'string' &&
     strings(h.pictures, PICTURE) &&
     strings(h.assets, ASSET) &&
@@ -149,7 +150,8 @@ export function attach(h: Handoff, io: Io): 'stale' | 'written' | 'unchanged' {
     io.log(`visual-review: hid ${h.legacy.length} upload comment(s) from before ci#144`);
   }
   // Edit 2 uses the Actions token, which starts no workflow, placing the finished table
-  // (describe.ts). Edit 1 starts PR changes and PR description once; find.ts skips it.
+  // (describe.ts). Edit 1 starts PR changes and PR description once. Visual review skips it, or
+  // sends no pictures again (review.ts).
   let { section, assets } = h;
   let tidy: (body: string) => string = (body) => body;
   // Edit 1 uses BOT_PR_TOKEN, the only kind GitHub lets attach: the record line plus

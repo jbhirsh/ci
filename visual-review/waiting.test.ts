@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
 import { blocks } from '../describe/describe.ts';
 import { BOT, recordLine } from './record.ts';
-import { note, waiting } from './waiting.ts';
+import { main, note, waiting } from './waiting.ts';
 
 const REPO = 'jbhirsh/app';
 const OLD = 'e'.repeat(40);
@@ -144,5 +147,43 @@ describe('waiting', () => {
     };
     expect(run({}, api)).toBe('written');
     expect(s.now()).toContain(record);
+  });
+});
+
+describe('main, after a finished description run (ci#465)', () => {
+  const run = (event: unknown, pulls: unknown[]) => {
+    const app = mkdtempSync(path.join(tmpdir(), 'app-'));
+    mkdirSync(path.join(app, '.github'));
+    writeFileSync(
+      path.join(app, '.github/ci.json'),
+      JSON.stringify({ 'visual-review': { workflow: 'e2e.yml', job: 'e2e', folders: ['shots'] } }),
+    );
+    vi.stubEnv('APP_ROOT', app);
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const file = path.join(app, 'event.json');
+    writeFileSync(file, JSON.stringify(event));
+    const routes: string[] = [];
+    const got = main({ GITHUB_EVENT_PATH: file, GITHUB_REPOSITORY: REPO }, (_method, route) => {
+      routes.push(route);
+      if (route.endsWith('/pulls?per_page=100')) return pulls;
+      if (route.endsWith('/pulls/7')) return { head: { sha: HEAD } };
+      return { body: 'no table' };
+    });
+    return { got, routes };
+  };
+  const finished = { workflow_run: { head_sha: HEAD, event: 'pull_request' } };
+
+  it('works on the PR of the run’s commit', () => {
+    const { got, routes } = run(finished, [payload().pull_request]);
+    expect(got).toBe('skipped');
+    expect(routes).toContain(`repos/${REPO}/issues/7`);
+  });
+
+  it('does nothing for a commit no open PR heads', () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const { got, routes } = run(finished, []);
+    expect(log).toHaveBeenCalledWith(expect.stringMatching(/\S/));
+    expect(got).toBe('skipped');
+    expect(routes).toHaveLength(1);
   });
 });

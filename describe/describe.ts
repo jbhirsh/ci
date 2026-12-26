@@ -126,13 +126,15 @@ function partsOf(section: string): { key: string; kind: string; state?: string; 
  * States with a counting slot: a clean pair with no markers between. Doubled, nested, torn, overlapping or
  * block-wrapping slots stay as authored.
  */
-function placedSlots(body: string, bot: string): Set<string> {
-  const marks = [...body.matchAll(new RegExp(`<!-- (/?)describe:${bot}(?::([^\\s<>]+))? -->`, 'g'))].map((m) => ({
-    end: m[1] === '/',
-    state: m[2],
-    from: m.index as number,
-    to: (m.index as number) + m[0].length,
-  }));
+export function placedSlots(body: string, bot: string): Set<string> {
+  const marks = [...body.matchAll(/<!-- (\/?)describe:([^\s<>:]+)(?::([^\s<>]+))? -->/g)]
+    .filter((m) => m[2] === bot)
+    .map((m) => ({
+      end: m[1] === '/',
+      state: m[3],
+      from: m.index as number,
+      to: (m.index as number) + m[0].length,
+    }));
   const placed: Set<string> = new Set();
   marks.forEach((mark, i) => {
     const { state } = mark;

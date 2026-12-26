@@ -14,18 +14,27 @@ type Rule = {
 };
 
 /**
+ * How `branch`'s rule requires each status. It gives undefined for one no rule names. Otherwise it
+ * gives the app it must come from, or `any` for Actions and for no source.
+ */
+export function branchRule(api: Api, repo: string, branch: string) {
+  const rules = pages(api, `repos/${repo}/rules/branches/${encodeURIComponent(branch)}`) as Rule[];
+  // Only a required-status-checks rule has the parameter.
+  const checks = rules.flatMap((r) => r.parameters?.required_status_checks ?? []);
+  return (context: string): number | 'any' | undefined => {
+    const named = checks.filter((c) => c.context === context);
+    if (named.length === 0) return undefined;
+    return named.map((c) => c.integration_id).find((id) => id && id !== ACTIONS_APP) ?? 'any';
+  };
+}
+
+/**
  * The app `branch`'s rule requires `context` from, when that isn't GitHub Actions. Undefined for
  * Actions, for no source, and for a status no rule names.
  */
 export function requiredApp(api: Api, repo: string, branch: string, context: string): number | undefined {
-  const rules = pages(api, `repos/${repo}/rules/branches/${encodeURIComponent(branch)}`) as Rule[];
-  // Only a required-status-checks rule has the parameter.
-  const found = rules
-    .flatMap((r) => r.parameters?.required_status_checks ?? [])
-    .filter((c) => c.context === context)
-    .map((c) => c.integration_id)
-    .find((id) => id && id !== ACTIONS_APP);
-  return found ?? undefined;
+  const found = branchRule(api, repo, branch)(context);
+  return typeof found === 'number' ? found : undefined;
 }
 
 /**

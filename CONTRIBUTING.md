@@ -179,8 +179,8 @@ Each app holds this repo's own `.github/workflows/pr-changes.yml`, which the syn
   (intended). A link to an old change-heading anchor has no target in a description written the
   new way.
 - **Names.** Its workflow is named `PR` and its job `Revision Check`, so a PR's checks list
-  reads `PR / Revision Check`. Three others share the workflow name: `PR / Description Check`,
-  `PR / Record and Attach GIFs` (the GIF recording) and `PR / Screens Check`.
+  reads `PR / Revision Check`. Two others share the workflow name: `PR / Description Check`
+  and `PR / Record and Attach GIFs` (the GIF recording).
 - **Several workflows named `PR`** means a `workflow_run` listener for `PR` filters on
   `github.event.workflow_run.path`. The callers of pr-gif-attach.yml and visual-review.yml do.
 
@@ -375,7 +375,7 @@ BoardGames and fog-and-frontier through the sync, with no setting.
 - **New exceptions.** A PR that adds an exception to `visual-coverage.json`, or a handwritten
   scenario, needs the owner's ticked `- [ ] **You:** New exceptions approved` box. So the list
   of what the crawl can't reach never grows quietly.
-- **Held by `Visual changes`.** Both are held by the required `Visual changes` status, never by
+- **Held by `PR / Visual changes`.** Both are held by the required `PR / Visual changes` status, never by
   a check of their own. `visual-review/review.ts` reads `visual-coverage/pr.ts` with the
   Actions token, as data only. The status fails with what is missing until the box is ticked. A
   new head opens every owner box again: Screens approved, New exceptions approved, No GIF
@@ -395,13 +395,16 @@ Run the report by hand from an app's checkout with
 
 ## Visual review
 
-Each app holds two synced callers:
+Two synced callers start it:
 
-- `sync/callers/visual-review.yml` runs when its screenshot workflow or the GIF bot finishes.
-- `sync/callers/pr-screens.yml` runs on a description edit or an auto-merge change. It is the
-  row a PR shows: `PR / Screens Check`.
+- `sync/callers/visual-review.yml` runs when its screenshot workflow, the GIF bot or the
+  description tool finishes. The last follows a description edit, a push or an auto-merge change.
+  It shows no row on a PR, only the `PR / Visual changes` status.
+- `sync/callers/pr-screens.yml` is retired (ci#465). fog-and-frontier keeps its own copy until
+  its visual-review.yml listens for the description tool.
 
-Both run one action, `visual-review/all`, in one job. It finds the reviews the event calls for,
+`visual-review.yml` (synced to BoardGames and sift) and fog-and-frontier's `pr-screens.yml` run
+one action, `visual-review/all`, in one job. It finds the reviews the event calls for,
 reviews each, and puts its table in the description. The reusable
 `.github/workflows/visual-review.yml` is what the apps called before ci#230 and stays until no
 app does.
@@ -424,7 +427,7 @@ app does.
 
 - **A status only the CI app can set.** A job that runs a PR's code and writes statuses could
   post any status's name. So a branch rule can name the CI app as their source. That covers
-  `Visual Shots (Playwright)` and `Visual changes` (ci#435).
+  `Visual Shots (Playwright)` and `PR / Visual changes` (ci#435).
   - The posters and readers follow the rule on their own (`lib/status-source.ts`).
   - `visual-shots/status` and `visual-review/all` take `app-client-id` and `app-private-key`.
   - `visual-shots/start` posts with its `token`, which then needs statuses write too.
@@ -458,8 +461,8 @@ app does.
 - **Its job shares PR GIFs' attach group** (`pr-gif-attach-<repo>-<number>`) in the old
   reusable workflow. The one-job callers use their own group (`visual-review-<repo>-<number>`),
   so a minutes-long review never cancels a waiting GIF attach. Each edit re-reads the
-  description before writing. Its own upload edit starts one more `PR / Screens Check` run on
-  the PR (find turns it away as an own edit).
+  description before writing. Its own upload edit starts one more description run, so
+  one more review, which uploads nothing.
 - **Upload comments from before ci#144** stay until the cleanup ci#144's plan describes. A PR
   with one and no record uploads once in the new form at its next review. The old comment is
   then hidden.
@@ -524,12 +527,12 @@ Using it:
   - **An unresolved review thread:** read it and resolve it in the app, as it is never
     auto-resolved. `pr-template/threads.ts` lists, answers and resolves them. CodeQL raises one
     ("unpinned action") once on each newly synced workflow.
-  - **`Visual changes` in the app** ("1 screen changed, and this PR merges itself"). The app's
+  - **`PR / Visual changes` in the app** ("1 screen changed, and this PR merges itself"). The app's
     visual review holds any PR that merges itself when a screen changed. That includes a sync
     PR. fog-and-frontier's first, [#373](https://github.com/jbhirsh/fog-and-frontier/pull/373),
     was one. Look at the PR's table, then merge it or turn its auto-merge off, as the status
     says. If the change is noise, fix the flaky screen in the app.
-  - **`Visual changes` waiting for the owner's tick.** Its message is
+  - **`PR / Visual changes` waiting for the owner's tick.** Its message is
     `3 screens changed: tick "Screens approved" in the Checklist once you've looked at them`. A
     PR that isn't a bot's and changes a screen fails until that box in its Checklist is ticked
     (`- [ ] **You:** Screens approved`).

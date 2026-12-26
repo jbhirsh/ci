@@ -72,6 +72,12 @@
       "path": ".github/workflows/pr-screens.yml",
       "source": "sync/callers/pr-screens.yml",
       "apps": ["BoardGames", "fog-and-frontier", "sift"],
+      "variants": {
+        "fog-and-frontier": {
+          "source": "sync/variants/fog-and-frontier/pr-screens.yml",
+          "why": "fog-and-frontier's visual-review.yml is its own and doesn't run after the description tool, so its PR events still come from here (ci#465)."
+        }
+      },
       "companions": [
         {
           "key": ["autofix", "exempt", "PR"],
@@ -90,7 +96,7 @@
         },
         "sift": {
           "source": "sync/variants/sift/visual-review.yml",
-          "why": "sift's screenshots come from its CI and its GIF bot is the by-hand PR GIFs workflow, so it listens for those, not E2E and PR."
+          "why": "sift's screenshots come from its CI and its GIF bot is the by-hand PR GIFs workflow, so it listens for those, not E2E. Like the others, it also listens for PR, the description tool."
         }
       }
     },

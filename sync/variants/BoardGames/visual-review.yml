@@ -1,7 +1,7 @@
 name: Visual review
 
 # Visual review (ci#64) after a screenshot run: compares each PR's screenshots with main's. It sets
-# the `Visual changes` status and the before/after table. It runs main's copy of this file, so a PR
+# the `PR / Visual changes` status and the before/after table. It runs main's copy of this file, so a PR
 # can't change it or run code here.
 #
 # This is the canonical copy every app holds (sync/manifest.json). Change it in jbhirsh/ci, never in
@@ -14,13 +14,14 @@ on:
 permissions: {}
 
 jobs:
-  # A run here shows no PR row; pr-screens.yml's "PR / Screens Check" does. Both run the same action
-  # and take turns.
+  # A run here shows no PR row: the verdict is the `PR / Visual changes` status.
   screens:
     name: Screens Check
-    # Several workflows are named PR, so only the GIF bot's runs count. This one is Visual review,
-    # so can't wake itself.
-    if: github.event.workflow_run.name != 'PR' || contains(github.event.workflow_run.path, '/pr-gif.yml')
+    # Several workflows are named PR, so only the GIF bot's and the description tool's runs count.
+    # This one is Visual review, so can't wake itself.
+    if: >-
+      github.event.workflow_run.name != 'PR' || contains(github.event.workflow_run.path, '/pr-gif.yml') ||
+      contains(github.event.workflow_run.path, '/pr-changes.yml')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:

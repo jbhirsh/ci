@@ -532,7 +532,7 @@ function tickProblem(call: Call & { body: string }, deps: Deps): string | null {
     }
   }
   return [
-    `PR description: the description you are sending has an owner's box ticked ("Screens approved", "New exceptions approved" or "No GIF needed"). That tick is the owner's, never yours: it says they looked, and \`Visual changes\` passes on it.`,
+    `PR description: the description you are sending has an owner's box ticked ("Screens approved", "New exceptions approved" or "No GIF needed"). That tick is the owner's, never yours: it says they looked, and \`PR / Visual changes\` passes on it.`,
     'Send the box open (`- [ ]`) and tell the owner the diff page is ready for them to tick it.',
   ].join('\n');
 }

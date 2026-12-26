@@ -1,4 +1,4 @@
-// What the `Visual changes` status says (ci#64): changed screens may merge when a person will see
+// What the `PR / Visual changes` status says (ci#64): changed screens may merge when a person will see
 // them. Pure: review.ts gathers facts and posts.
 
 import { createHash } from 'node:crypto';
@@ -6,7 +6,11 @@ import { createHash } from 'node:crypto';
 /** GitHub's limit on a commit status's description. */
 export const MAX_DESCRIPTION = 140;
 /** The status's name: the required check. */
-export const CONTEXT = 'Visual changes';
+export const CONTEXT = 'PR / Visual changes';
+/** Its name before ci#465, posted too while a branch rule still requires it. */
+export const OLD_CONTEXT = 'Visual changes';
+/** Every name the verdict goes by, the one to read first leading. */
+export const CONTEXTS = [CONTEXT, OLD_CONTEXT] as const;
 
 /** What the comparison found for the head. */
 export type Result =
@@ -190,7 +194,7 @@ function noReference(base: string): string {
 }
 
 /**
- * Whether a `Visual changes` status awaits or lacked main's shots of commit `short`. That commit's
+ * Whether a `PR / Visual changes` status awaits or lacked main's shots of commit `short`. That commit's
  * main run (push or hand) settles both (find.ts).
  *
  * @param st the status from the rule's source, or null
@@ -317,7 +321,7 @@ export function status({
  * What a tick or untick asks for, from the head's last status. null when that status has no `+t`
  * mark.
  *
- * @param previous the head's `Visual changes` description, from the rule's source
+ * @param previous the head's `PR / Visual changes` description, from the rule's source
  * @param body the description as it is now
  */
 export function tickStatus(previous: string | null | undefined, body: string | null | undefined): Status | null {
