@@ -76,10 +76,11 @@ describe.skipIf(!hasBrowser)('a screen the axe scan has been over, in a real bro
   afterAll(async () => {
     await browser?.close();
   });
-  const lint = async (bar: number) => {
+  // `restick` as a generated shot's scan asks; a hand-written test's scan leaves bars in the flow
+  const lint = async (bar: number, restick = true) => {
     const page = await browser.newPage({ viewport: { width: 1470, height: 600 } });
     await page.setContent(lopsided(bar));
-    await axeViolations(page as never);
+    await axeViolations(page as never, { restick });
     const out = mkdtempSync(path.join(tmpdir(), 'vr-'));
     const found = await lintVisualState(page as never, 'card', out, async () => undefined);
     await page.close();
@@ -88,6 +89,10 @@ describe.skipIf(!hasBrowser)('a screen the axe scan has been over, in a real bro
 
   it('is judged as shot: what a sticky bar covers stays covered', async () => {
     expect(await lint(200)).not.toContain('padded');
+  });
+
+  it("is judged with the bar out of the way after a hand-written test's scan", async () => {
+    expect(await lint(200, false)).toContain('padded');
   });
 
   it('still judges what no bar covers', async () => {

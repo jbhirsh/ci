@@ -39,7 +39,7 @@ adapter.test(
       [
         // Motion first, on the page as shot: the keyboard walk closes a dialog with Escape.
         { find: (p) => keepingMotion(p, async () => describeMotion(await motionProblems(p))) },
-        { everyTheme: true, find: async (p) => describeViolations(await axeViolations(p)) },
+        { everyTheme: true, find: async (p) => describeViolations(await axeViolations(p, { restick: true })) },
         { find: async (p) => describeKeys(await keyboardProblems(p)) },
         ...layoutChecks(info.outputPath('layout-lint')),
       ],
