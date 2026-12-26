@@ -1,16 +1,38 @@
 // Re-runs a finished run's jobs when GitHub found no runner and cancelled them ("The job was not
-// acquired…", mostly macOS; sift#292, 2026-12-23). Up to RERUNS times, each after the last, so
-// GitHub's wait spaces them.
+// acquired…", mostly macOS; sift#292). Up to RERUNS times, each after the last.
+//
+// Only one of these follow-ups waits at a time, and GitHub drops the others. So each also looks
+// at what failed or was cancelled since the last one finished.
 //
 // Usage: node rerun.ts
 //   reads GITHUB_REPOSITORY, RUN_ID, RUN_ATTEMPT, WORKFLOW_ID, BRANCH, EVENT,
-//   GH_TOKEN (reads) and APP_TOKEN (the re-run).
+//   GH_TOKEN (reads), APP_TOKEN (the re-run) and Actions' own GITHUB_WORKFLOW_REF.
 
 import { isMain } from '../lib/entry.ts';
 import { gh as shared } from '../mutation/sweep-notify.ts';
 
 /** How many times a run is run again: attempts 1 to RERUNS ask for another. */
 export const RERUNS = 3;
+
+/** The workflows rerun-unstarted.yml waits for: only theirs are looked at again. */
+export const WATCHED = [
+  'CI',
+  'E2E',
+  'Visual shots',
+  'Visual regression',
+  'Code Security',
+  'Claude Review',
+  'Mutation',
+  'Mutation Testing',
+  'Rules Assistant Eval',
+  'PR',
+  'Deployment Smoke Test',
+  'Smoke gate',
+  'Smoke gate for skipped builds',
+];
+
+/** How far back the look goes, so a run that keeps failing it can't grow it without end. */
+export const LOOK_BACK_HOURS = 2;
 
 /** What GitHub says on a job it found no runner for. */
 export const UNSTARTED = 'was not acquired by Runner';
@@ -86,8 +108,91 @@ export function rerun(env: Record<string, string | undefined>, call: Call = gh):
 
   // Uses the CI app token: Actions-token reruns wake no `workflow_run` for visual review, reports,
   // GIFs.
-  call(['api', '-X', 'POST', `repos/${repo}/actions/runs/${id}/rerun-failed-jobs`], env.APP_TOKEN);
+  try {
+    call(['api', '-X', 'POST', `repos/${repo}/actions/runs/${id}/rerun-failed-jobs`], env.APP_TOKEN);
+  } catch (error) {
+    // Two follow-ups can look at one run.
+    if ((error as Error).message.includes('already running')) return `Run ${id} is already running again.`;
+    throw error;
+  }
   return `GitHub never started ${unpassed.map((job) => job.name).join(', ')}: running again.`;
 }
 
-if (isMain(import.meta.url)) console.log(rerun(process.env));
+interface Finished {
+  id: number;
+  run_attempt: number;
+  workflow_id: number;
+  head_branch: string | null;
+  event: string;
+  updated_at: string;
+  repo: string | null;
+}
+
+/** The watched runs that failed or were cancelled since the last follow-up that finished. */
+function missed(env: Record<string, string | undefined>, call: Call, now: number): Finished[] {
+  const repo = env.GITHUB_REPOSITORY ?? '';
+  const own = /\/workflows\/([^@]+)@/.exec(env.GITHUB_WORKFLOW_REF ?? '')?.[1];
+  if (!own) return [];
+  const since = call([
+    'api',
+    `repos/${repo}/actions/workflows/${own}/runs?status=success&per_page=1`,
+    '--jq',
+    '.workflow_runs[].created_at',
+  ]).trim();
+  if (since === '') return [];
+  const floor = `${new Date(now - LOOK_BACK_HOURS * 3_600_000).toISOString().slice(0, 19)}Z`;
+  const from = since > floor ? since : floor;
+  const watched = new Set(
+    lines<{ id: number; name: string }>(
+      call(['api', `repos/${repo}/actions/workflows?per_page=100`, '--jq', '.workflows[] | {id, name}']),
+    )
+      .filter((workflow) => WATCHED.includes(workflow.name))
+      .map((workflow) => workflow.id),
+  );
+  return ['cancelled', 'failure']
+    .flatMap((status) =>
+      lines<Finished>(
+        call([
+          'api',
+          `repos/${repo}/actions/runs?status=${status}&per_page=100`,
+          '--jq',
+          '.workflow_runs[] | {id, run_attempt, workflow_id, head_branch, event, updated_at, repo: .head_repository.full_name}',
+        ]),
+      ),
+    )
+    .filter(
+      (run) =>
+        run.updated_at >= from && run.repo === repo && watched.has(run.workflow_id) && String(run.id) !== env.RUN_ID,
+    );
+}
+
+/** The run that started this follow-up, then the ones whose follow-ups GitHub dropped. */
+export function sweep(env: Record<string, string | undefined>, call: Call = gh, now: number = Date.now()): string[] {
+  const said: string[] = [];
+  const failed: string[] = [];
+  const attempt = (run: Record<string, string | undefined>) => {
+    try {
+      said.push(rerun(run, call));
+    } catch (error) {
+      failed.push(`run ${run.RUN_ID ?? '?'}: ${(error as Error).message}`);
+    }
+  };
+  attempt(env);
+  for (const run of missed(env, call, now)) {
+    // Every job in the repository shares the limit: the next follow-up looks instead.
+    if (failed.some((line) => line.includes('rate limit'))) break;
+    attempt({
+      ...env,
+      RUN_ID: String(run.id),
+      RUN_ATTEMPT: String(run.run_attempt),
+      WORKFLOW_ID: String(run.workflow_id),
+      BRANCH: run.head_branch ?? '',
+      EVENT: run.event,
+    });
+  }
+  // A failed job isn't "since the last that finished", so the next follow-up looks again.
+  if (failed.length > 0) throw new Error([...said, ...failed].join('\n'));
+  return said;
+}
+
+if (isMain(import.meta.url)) console.log(sweep(process.env).join('\n'));
