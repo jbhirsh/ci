@@ -15,11 +15,10 @@ export default defineConfig({
     // Each test file gets its own temp directory, removed at its end: Stryker's per-mutant reruns
     // filled the disk (lib/test-tmpdir.ts).
     setupFiles: ['lib/test-tmpdir.ts', 'lib/test-webkit.ts'],
-    // A hang limit, never the success path. Vitest's 5s default suits quiet machines, not starved
-    // runners. In ci#127, process tests ran 15-140x slower, ~250ms a start against ~7ms. Two hit
-    // 5s.
-    testTimeout: 30_000,
-    hookTimeout: 30_000,
+    // A hang limit, never the success path, as starved runners are slow (ci#127). Stryker's first
+    // run is slower still, and times each mutant itself.
+    testTimeout: process.env.STRYKER_MUTATOR_WORKER === undefined ? 30_000 : 120_000,
+    hookTimeout: process.env.STRYKER_MUTATOR_WORKER === undefined ? 30_000 : 120_000,
     coverage: {
       provider: 'v8',
       include: ['**/*.ts'],

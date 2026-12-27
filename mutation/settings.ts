@@ -44,7 +44,7 @@ export type Settings = {
    * (one Stryker can't see) starts the PR over.
    */
   cache: { prefix: string; restoreMain: boolean; restartOn: string[] };
-  /** How long a push to main's incremental run may take before it stops as a pass. */
+  /** When a push to main's incremental run is cut off. It then passes only if it saved results. */
   push: { timeoutMinutes: number };
   /**
    * Monthly sweep shards and each job's limit. `ignoreStatic` overrides Stryker's for shards alone

@@ -7,7 +7,7 @@
   },
   "coverageAnalysis": "perTest",
   "ignoreStatic": true,
-  "dryRunTimeoutMinutes": 20,
+  "dryRunTimeoutMinutes": 45,
   "ignorePatterns": ["/coverage"],
   "reporters": ["clear-text", "progress", "html", "json"],
   "mutate": [
