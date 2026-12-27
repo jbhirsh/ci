@@ -42,10 +42,9 @@ export function inferPatterns(paths: readonly string[]): string[] {
   return [...new Set(patterns)].sort();
 }
 
-/** Whether a concrete path's segments fit the pattern's, a parameter taking any one. */
-const fits = (pattern: string, path: string): boolean => {
+/** Whether a concrete path's segments, `got`, fit the pattern's, a parameter taking any one. */
+const fits = (pattern: string, got: readonly string[]): boolean => {
   const want = pattern.split('/').filter(Boolean);
-  const got = path.split('/').filter(Boolean);
   return want.length === got.length && want.every((w, i) => w.startsWith(':') || w === got[i]);
 };
 
@@ -57,11 +56,11 @@ const fits = (pattern: string, path: string): boolean => {
  * @param patterns the crawl's patterns
  */
 export function patternOf(path: string, patterns: readonly string[]): string {
-  const clean = `/${segments(path).join('/')}`;
-  const hits = patterns.filter((p) => fits(p, clean));
+  const got = segments(path);
+  const hits = patterns.filter((p) => fits(p, got));
   hits.sort(
     (a, b) =>
       a.split('/').filter((s) => s.startsWith(':')).length - b.split('/').filter((s) => s.startsWith(':')).length,
   );
-  return hits[0] ?? clean;
+  return hits[0] ?? `/${got.join('/')}`;
 }
