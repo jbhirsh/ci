@@ -6,6 +6,7 @@ import path from 'node:path';
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
 import { capture, cropScreen } from './capture.ts';
+import { checkCount } from './rules.ts';
 import { lintState } from './state.ts';
 import type { Screen } from './types.ts';
 import { sharedOpen } from './test-capture.ts';
@@ -48,14 +49,19 @@ describe.skipIf(!hasBrowser)('the scan in the capture, in a real browser', () =>
     expect(hit?.box).toEqual({ x: 20, y: expect.any(Number), w: 60, h: 44 });
   });
 
-  it('scans nothing when told not to, and counts no scan', async () => {
-    const url = page('<h1>Hi</h1><button style="margin:30px 20px;width:60px;height:44px"></button>');
-    const scanned = await lintShared({ name: 'scanned', out: out(), url, stress: [] });
-    const skipped = await lintShared({ name: 'skipped', out: out(), url, stress: [], axe: false });
+  const bare = () => page('<h1>Hi</h1><button style="margin:30px 20px;width:60px;height:44px"></button>');
+
+  it('counts the scan as a check', async () => {
+    const scanned = await lintShared({ name: 'scanned', out: out(), url: bare(), stress: [] });
     expect(scanned.findings.map((f) => f.rule)).toContain('axe');
+    expect(scanned.checked - checkCount({ ...scanned.build, axe: undefined })).toBe(1);
+  });
+
+  it('scans nothing when told not to, and counts no scan', async () => {
+    const skipped = await lintShared({ name: 'skipped', out: out(), url: bare(), stress: [], axe: false });
     expect(skipped.findings.map((f) => f.rule)).not.toContain('axe');
     expect(skipped.build).not.toHaveProperty('axe');
-    expect(skipped.checked).toBe(scanned.checked - 1);
+    expect(skipped.checked).toBe(checkCount(skipped.build));
   });
 
   it('is clean on a page that follows the rules', async () => {

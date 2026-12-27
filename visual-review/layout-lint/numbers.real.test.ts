@@ -66,9 +66,11 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
     `<p style="margin:0 16px;width:${ch}ch;font-family:monospace">${'word '.repeat(60).trim()}</p>`;
   const sev = async (ch: number) => (await found(col(ch), 'line-length', 900)).map((x) => x.severity);
 
-  it('line length: 84 characters on a line fail, 69 warn', async () => {
-    expect(await sev(85)).toEqual(['fix']);
-    expect(await sev(70)).toEqual(['warning']);
+  it.each([
+    [85, 'fail', 'fix'],
+    [70, 'warn', 'warning'],
+  ])('line length: %d characters less one on a line %s', async (ch, _, severity) => {
+    expect(await sev(ch)).toEqual([severity]);
   });
 
   it('line length: 59 characters on a line pass', async () => {
@@ -82,14 +84,17 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
       `<div style="width:700px"><div style="display:flex;gap:8px;${row}">${inside}<a href="#p4" style="flex:none;width:60px;height:44px">p. 4</a></div></div>`;
     const words = 'word '.repeat(30).trim();
 
-    it('words capped short of the row edge fail, wherever the chip sits', async () => {
-      expect(await found(line('max-width:300px'), 'early-wrap', 900)).toHaveLength(1);
+    const link = (html: string) => html.replace('<button', '<a href="#p4"').replace('</button>', '</a>');
+
+    it.each([
+      ['with the chip beside them', line('max-width:300px'), 1],
       // the same cap with a citation link pulled in beside the words: the row is left empty on its right
-      const link = (html: string) => html.replace('<button', '<a href="#p4"').replace('</button>', '</a>');
-      expect(await found(link(line('max-width:300px', '0')), 'early-wrap', 900)).toHaveLength(1);
+      ['with a citation pulled in beside them', link(line('max-width:300px', '0')), 1],
       // a button that is no citation may stay beside capped words, as the line length holds them
-      expect(await found(line('max-width:300px', '0'), 'early-wrap', 900)).toEqual([]);
-      expect(await found(line('flex:1'), 'early-wrap', 900)).toEqual([]);
+      ['not beside a button that is no citation', line('max-width:300px', '0'), 0],
+      ['not where they fill the row', line('flex:1'), 0],
+    ])('words capped short of the row edge fail %s', async (_, html, findings) => {
+      expect(await found(html, 'early-wrap', 900)).toHaveLength(findings);
     });
 
     it('a cap on a box round the words fails too', async () => {
@@ -104,21 +109,13 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
       expect(await found(bold, 'early-wrap', 900)).toEqual([]);
     });
 
-    it('a capped span, row or box fails', async () => {
-      // words in a span are judged too, as is a cap on the whole row or through a display:contents box
-      expect(
-        await found(spaced(`<div style="max-width:300px"><span>${words}</span></div>`), 'early-wrap', 900),
-      ).toHaveLength(1);
-      expect(await found(spaced(`<p style="flex:1">${words}</p>`, 'max-width:360px'), 'early-wrap', 900)).toHaveLength(
-        1,
-      );
-      expect(
-        await found(
-          spaced(`<div style="display:contents"><p style="max-width:300px">${words}</p></div>`),
-          'early-wrap',
-          900,
-        ),
-      ).toHaveLength(1);
+    // words in a span are judged too, as is a cap on the whole row or through a display:contents box
+    it.each([
+      ['span', spaced(`<div style="max-width:300px"><span>${words}</span></div>`)],
+      ['row', spaced(`<p style="flex:1">${words}</p>`, 'max-width:360px')],
+      ['box', spaced(`<div style="display:contents"><p style="max-width:300px">${words}</p></div>`)],
+    ])('a capped %s fails', async (_, html) => {
+      expect(await found(html, 'early-wrap', 900)).toHaveLength(1);
     });
 
     it('a capped row with no room to grow passes', async () => {
