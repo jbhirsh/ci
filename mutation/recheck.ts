@@ -12,7 +12,7 @@ import path from 'node:path';
 import { appRoot } from '../lib/app.ts';
 import { isMain } from '../lib/entry.ts';
 import { isRecord, parseReport, readText } from './report.ts';
-import { gitIn, subjects } from './scope.ts';
+import { gitIn, subjects, tested } from './scope.ts';
 import { readSettings, readStrykerConfig } from './settings.ts';
 import { fileCounts } from './sweep-report.ts';
 import { shardConfig, staticPart } from './sweep.ts';
@@ -61,11 +61,21 @@ export function parseData(text: string | undefined): RecheckData {
 const left = (f: { survived: number; noCoverage: number }) => f.survived + f.noCoverage;
 
 /**
- * Up to MAX_FILES touched report files (tests stand for subjects), most alive first. Else the
- * report's top.
+ * Up to MAX_FILES touched report files, most alive first. Else the report's top. A test stands for
+ * its subjects, and for the parts a split subject passes on.
  */
-export function pickFiles(report: FileLeft[], changed: string[], exists: (file: string) => boolean): FileLeft[] {
-  const touched = new Set(changed.flatMap((file) => subjects(file, exists)));
+export function pickFiles(
+  report: FileLeft[],
+  changed: string[],
+  exists: (file: string) => boolean,
+  read: (file: string) => string | null,
+): FileLeft[] {
+  const touched = new Set(
+    tested(
+      changed.flatMap((file) => subjects(file, exists)),
+      read,
+    ),
+  );
   const hit = report.filter((f) => touched.has(f.file));
   const order = (list: FileLeft[]) => [...list].sort((a, b) => left(b) - left(a) || (a.file < b.file ? -1 : 1));
   return order(hit.length > 0 ? hit : report).slice(0, MAX_FILES);
@@ -191,7 +201,12 @@ export function main(
   // score: passes if no file leaves more alive and the total falls (compare). With
   // `sweep.ignoreStatic` false, static mutants are skipped, as the score leaves them out.
   const changed = gitIn(root)('diff', '--cached', '--name-only', 'HEAD').split('\n').filter(Boolean);
-  const files = pickFiles(data.files, changed, (file) => existsSync(at(file)));
+  const files = pickFiles(
+    data.files,
+    changed,
+    (file) => existsSync(at(file)),
+    (file) => readText(at(file)),
+  );
   const shard = {
     ...shardConfig(config.raw, apart ? true : settings.sweep.ignoreStatic),
     incremental: true,

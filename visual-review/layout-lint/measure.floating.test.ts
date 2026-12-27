@@ -60,7 +60,7 @@ describe.skipIf(!hasBrowser)('two floating layers that did not open from each ot
   });
 });
 
-// kept here, not beside rules.ts's own tests: a changed rules*.test.ts has Stryker mutate the whole of rules.ts
+// kept here, not beside rules.ts's own tests: a changed rules*.test.ts has Stryker mutate rules.ts and its rules-*.ts parts whole
 describe('which floating pieces are compared', () => {
   const on = (id: string, x: number, ...layers: string[]): Item => ({
     id,
