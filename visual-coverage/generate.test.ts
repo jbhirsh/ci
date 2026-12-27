@@ -375,6 +375,81 @@ describe('generate, its checks', () => {
   });
 });
 
+describe('generate, a screen that breaks', () => {
+  /** One run, both themes, over a page with one key. */
+  async function broke(shoot: () => Promise<void>, checks?: Parameters<typeof generate>[6]) {
+    const page = {
+      addInitScript: async () => undefined,
+      on: () => undefined,
+      url: () => 'http://localhost/',
+      goto: async () => ({ headers: () => ({ 'content-type': 'text/html' }) }),
+      evaluate: async () => [],
+      waitForFunction: async () => undefined,
+      locator: (): never => {
+        throw new Error('nothing on the page to click');
+      },
+    };
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const out = await generate(
+      page,
+      'http://localhost',
+      {
+        themes: ['dark', 'light'],
+        prepare: async () => undefined,
+        ready: async () => undefined,
+        shoot,
+      },
+      0,
+      '',
+      mkdtempSync(path.join(tmpdir(), 'generate-')),
+      checks,
+    );
+    log.mockRestore();
+    return out;
+  }
+
+  it('reports a shot that failed, its error kept to 300 characters', async () => {
+    const out = await broke(async () => {
+      throw new Error('x'.repeat(400));
+    });
+    expect(out.failed).toEqual({ '/': 'x'.repeat(300) });
+    expect(out.broken).toEqual({});
+  });
+
+  it('keeps the text of a thing thrown that is not an error', async () => {
+    const out = await broke(async () => {
+      throw 'plain text';
+    });
+    expect(out.failed).toEqual({ '/': 'plain text' });
+  });
+
+  it('finds nothing broken with no checks given', async () => {
+    expect((await broke(async () => undefined)).broken).toEqual({});
+  });
+
+  it('lists what broke by shot, a check that threw included', async () => {
+    let shot = '';
+    const out = await broke(
+      async () => undefined,
+      [
+        { everyTheme: true, find: async (_, name) => `contrast in ${(shot = name)}` },
+        {
+          find: async () => {
+            throw new Error(`page gone${'.'.repeat(400)}`);
+          },
+        },
+      ],
+    );
+    expect(shot).toBe('route-home-light');
+    expect(out.broken).toEqual({
+      'route-home-dark': `contrast in route-home-dark\na check did not run: page gone${'.'.repeat(291)}`,
+      'route-home-light': 'contrast in route-home-light',
+    });
+    // A broken page is still shot, so it is not a key the run could not shoot.
+    expect(out.failed).toEqual({});
+  });
+});
+
 describe('generate, for an app that describes its owner', () => {
   const run = async (owner: boolean) => {
     const base = mkdtempSync(path.join(tmpdir(), 'generate-'));
@@ -593,9 +668,9 @@ describe('generate, the trace of a failed screen', () => {
           if (replaying) await o.replayReady?.(++replays);
         },
         shoot: async (_, name) => {
-          if (!o.shootFails || !name.endsWith('one')) return;
+          if (!name.endsWith('one')) return;
           strays.push(...(o.strays ?? []));
-          throw new Error(o.shootFails);
+          if (o.shootFails) throw new Error(o.shootFails);
         },
         ...(o.strays ? { strays: () => strays } : {}),
       },
@@ -625,6 +700,25 @@ describe('generate, the trace of a failed screen', () => {
     expect(run.atEnd).toEqual(['route-home-three']);
   });
 
+  it('records and says nothing when nothing failed', async () => {
+    const run = await failing({ find: () => '' });
+    await run.retrace();
+    expect(run.attachments).toEqual([]);
+    expect(run.said()).toEqual([]);
+  });
+
+  it('says when a replay does not reproduce the failure', async () => {
+    const run = await failing({ find: (name) => (name.endsWith('-replay') ? '' : 'flickers') });
+    await run.retrace();
+    expect(run.said()[0]).toContain('route-home-one: the replay did not reproduce the failure');
+  });
+
+  it('replays a screen the app caught straying, though no check failed it', async () => {
+    const run = await failing({ find: () => '', strays: ['query Unstubbed'] });
+    await run.retrace();
+    expect(run.stopped).toEqual(['replay/trace-route-home-one.zip']);
+  });
+
   it('records pictures and snapshots, pictures the screen as the shot did, and leaves no timer behind', async () => {
     const run = await failing();
     vi.useFakeTimers();
@@ -633,6 +727,7 @@ describe('generate, the trace of a failed screen', () => {
     expect(run.started).toEqual(themes.map(() => ({ screenshots: true, snapshots: true })));
     expect(run.pictured).toEqual(themes.map(() => ({ animations: 'disabled', caret: 'hide' })));
     expect(run.stopped).toEqual(themes.map((t) => `replay/trace-route-home-${t}.zip`));
+    expect(run.attachments[0]).toEqual({ name: 'trace', contentType: 'application/zip', path: run.stopped[0] });
   });
 
   it('tells a replay that failed another way from one that failed the same way', async () => {
