@@ -6,8 +6,9 @@ import path from 'node:path';
 import { webkit } from 'playwright';
 import type { Browser, Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { applying, liveStress, SETTLED, UNDO } from './live.ts';
+import { applying, CONDITIONS, liveStress, SETTLED, settledWithin, UNDO } from './live.ts';
 import { stressFindings } from './rules.ts';
+import type { Condition } from './capture.ts';
 
 const hasBrowser = (() => {
   try {
@@ -65,33 +66,34 @@ describe.skipIf(!hasBrowser)('liveStress, in a real browser', () => {
     return page;
   };
 
-  it("lets the page's own script answer each condition, where its frozen copy can't", async () => {
-    // a keyword that runs past the row's right edge (20px in from the screen's) is cut off
-    const WORDS = /Worker|Engine|Deck|Bluffing/;
-    const clipped = (s: Awaited<ReturnType<typeof liveStress>>) =>
-      s.flatMap((c) =>
-        c.build.items
-          .filter((i) => i.kind === 'text' && WORDS.test(i.label))
-          .filter((i) => i.box.x + i.box.w > c.build.width - 20 + 0.5)
-          .map((i) => `${c.condition}: ${i.label}`),
-      );
-    const live = await liveStress(await open(FITTED + FITTING));
-    expect(live.map((s) => s.condition)).toEqual([
-      'text at 200%',
-      'text spacing (WCAG 1.4.12)',
-      'text twice as long',
-      'a long name',
-      'a 320px screen',
-    ]);
+  // a keyword that runs past the row's right edge (20px in from the screen's) is cut off
+  const WORDS = /Worker|Engine|Deck|Bluffing/;
+  const clipped = (s: Awaited<ReturnType<typeof liveStress>>) =>
+    s.flatMap((c) =>
+      c.build.items
+        .filter((i) => i.kind === 'text' && WORDS.test(i.label))
+        .filter((i) => i.box.x + i.box.w > c.build.width - 20 + 0.5)
+        .map((i) => `${c.condition}: ${i.label}`),
+    );
+
+  it.each(CONDITIONS)("lets the page's own script answer %s", async (condition) => {
+    const live = await liveStress(await open(FITTED + FITTING), [condition]);
+    expect(live.map((s) => s.condition)).toEqual([condition]);
     expect(clipped(live)).toEqual([]);
-    // with no script (as the frozen copy) the row keeps its first fit and is cut off at 200% text
-    expect(clipped(await liveStress(await open(FITTED)))).not.toEqual([]);
     await page.close();
   });
 
-  it('ends with the page exactly as it began, its size too', async () => {
+  it('cuts the row off where no script runs, as in the frozen copy', async () => {
+    // the row keeps its first fit at 200% text
+    expect(clipped(await liveStress(await open(FITTED), ['text at 200%']))).not.toEqual([]);
+    await page.close();
+  });
+
+  it.each(CONDITIONS)('ends with the page exactly as it began after %s', async (condition) => {
+    // the fitting script only hears a resize of its row, which the narrow screen's undoing is
+    const script = condition === 'a 320px screen' ? FITTING : '';
     const p = await open(
-      `${FITTED}<p style="font-size:20px">Two words</p><h2 data-lint-input>Ada <b id="b">L</b></h2>${FITTING}`,
+      `${FITTED}<p style="font-size:20px">Two words</p><h2 data-lint-input>Ada <b id="b">L</b></h2>${script}`,
     );
     const before = await p.evaluate(() => document.documentElement.outerHTML);
     const bold = await p.evaluate(() => {
@@ -99,17 +101,40 @@ describe.skipIf(!hasBrowser)('liveStress, in a real browser', () => {
       return true;
     });
     expect(bold).toBe(true);
-    const stress = await liveStress(p);
-    // the long name was put in place of the typed one, and taken back off
-    const named = stress.find((s) => s.condition === 'a long name')!;
-    expect(named.build.items.some((i) => i.label.includes('Wolfeschlegelsteinhausenberger'))).toBe(true);
-    expect(stress.find((s) => s.condition === 'a 320px screen')!.build.width).toBe(320);
+    const [stressed] = await liveStress(p, [condition]);
+    if (condition === 'a long name') {
+      // put in place of the typed one, and taken back off
+      expect(stressed.build.items.some((i) => i.label.includes('Wolfeschlegelsteinhausenberger'))).toBe(true);
+    }
+    if (condition === 'a 320px screen') expect(stressed.build.width).toBe(320);
     expect(await p.evaluate(() => document.documentElement.outerHTML)).toBe(before);
     expect(p.viewportSize()).toEqual({ width: 402, height: 600 });
     // the same nodes are back, not copies
     expect(await p.evaluate(() => document.getElementById('b') === (window as unknown as { b: unknown }).b)).toBe(true);
     expect(await p.evaluate(() => document.getElementById('__lint-calm'))).toBeNull();
     await p.close();
+  });
+
+  // The default sequence, as production runs it, on one fitted page: a test a condition, in order.
+  // Only the last undo leaves the script's row refitted, as it resizes the screen.
+  describe('the default sequence on one fitted page', () => {
+    let fitted: Page;
+    let before = '';
+    const html = () => fitted.evaluate(() => document.documentElement.outerHTML);
+    beforeAll(async () => {
+      fitted = await open(FITTED + FITTING);
+      before = await html();
+    });
+    afterAll(async () => {
+      await fitted?.close();
+    });
+    it.each(CONDITIONS.slice(0, -1))('runs %s', async (condition) => {
+      expect((await liveStress(fitted, [condition])).map((s) => s.condition)).toEqual([condition]);
+    });
+    it('ends with the page as it began after the last one', async () => {
+      await liveStress(fitted, CONDITIONS.slice(-1));
+      expect(await html()).toBe(before);
+    });
   });
 
   it("keeps a value the page's own script wrote after the condition did", async () => {
@@ -137,7 +162,7 @@ describe.skipIf(!hasBrowser)('liveStress, in a real browser', () => {
     await p.clock.install();
     await p.goto(file(FITTED + FITTING));
     await p.clock.resume();
-    const stress = await liveStress(p);
+    const stress = await liveStress(p, ['text at 200%']);
     const twice = stress.find((s) => s.condition === 'text at 200%')!;
     const counted = twice.build.items.find((i) => /^"\+\d+"$/.test(i.label));
     expect(counted?.label).toMatch(/\+[1-9]/);
@@ -158,7 +183,7 @@ describe.skipIf(!hasBrowser)('liveStress, in a real browser', () => {
         }),
     );
     await p.evaluate(() => (document.getElementById('tip')!.textContent = 'Open'));
-    await liveStress(p);
+    await liveStress(p, ['text at 200%']);
     expect(await p.evaluate(() => [window.scrollY, document.getElementById('tip')!.textContent])).toEqual([
       400,
       'Open',
@@ -166,38 +191,44 @@ describe.skipIf(!hasBrowser)('liveStress, in a real browser', () => {
     await p.close();
   });
 
-  it('measures a page that never rests after sixty frames, and a quiet one after two', async () => {
+  it('measures a page that never rests at its cap of sixty frames, and a quiet one after two', async () => {
+    expect(SETTLED).toBe(settledWithin(60));
     const quiet = await open('<p>still</p>');
     expect(await quiet.evaluate(SETTLED)).toBe(2);
     await quiet.close();
     const busy = await open(
       "<p id='n'>0</p><script>const tick = () => { n.textContent = String(+n.textContent + 1); requestAnimationFrame(tick); }; tick();</script>",
     );
-    expect(await busy.evaluate(SETTLED)).toBe(60);
+    // a lower cap, as sixty frames take a second
+    expect(await busy.evaluate(settledWithin(10))).toBe(10);
     await busy.close();
   });
 });
 
 // Four ways a stressed screen fails, each on a page that breaks it. Stressed screens are measured
 // unpainted and mostly unpictured, and these findings must survive that.
-const BROKEN: [string, string, RegExp][] = [
+const BROKEN: [string, Condition, string, RegExp][] = [
   [
     'runs off the screen',
+    'a 320px screen',
     '<div style="margin-left:200px;width:180px;height:44px">Wide note</div>',
     /a 320px screen: .*runs off the edge/,
   ],
   [
     'is cut short',
+    'text at 200%',
     '<div style="width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Short label</div>',
     /text at 200%: .*is cut short/,
   ],
   [
     'is hidden by its box',
+    'text at 200%',
     '<div style="height:20px;overflow:hidden"><p style="margin:0">One line</p></div>',
     /text at 200%: .*partly hidden/,
   ],
   [
     'has words running into a button',
+    'text at 200%',
     '<div style="position:relative;height:44px"><span style="position:absolute;left:0;top:10px;white-space:nowrap">A note about it</span><button style="position:absolute;left:120px;top:0;width:60px;height:44px">Go</button></div>',
     /text at 200%: .*runs into/,
   ],
@@ -212,10 +243,10 @@ describe.skipIf(!hasBrowser)('liveStress on broken pages', () => {
     await browser?.close();
   });
 
-  it.each(BROKEN)('finds that a page %s, and leaves it painted', async (_, body, finding) => {
+  it.each(BROKEN)('finds that a page %s, and leaves it painted', async (_, condition, body, finding) => {
     const page = await browser.newPage({ viewport: { width: 402, height: 600 } });
     await page.goto(file(body));
-    const titles = stressFindings(await liveStress(page as never)).map((f) => f.title);
+    const titles = stressFindings(await liveStress(page as never, [condition])).map((f) => f.title);
     expect(titles.join('\n')).toMatch(finding);
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).opacity)).toBe('1');
     await page.close();
