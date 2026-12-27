@@ -1,0 +1,28 @@
+# One-off (ci#483): how much test times differ between GitHub runners, against a reference task.
+# Never merged.
+name: Time tests alone
+
+on:
+  push:
+    branches: [claude/time-tests-alone-483]
+
+permissions:
+  contents: read
+
+jobs:
+  time:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: ./playwright-install
+      - run: node zz-probe/measure.ts
