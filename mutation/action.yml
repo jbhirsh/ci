@@ -8,15 +8,19 @@ description: >-
 
   On a pull request it mutates only the lines the PR adds or changes in the
   files the Stryker config's `mutate` globs select (a new file, or one whose
-  test changed or was deleted, whole; a reformat left out: scope.ts), and skips Stryker
+  test changed or was deleted, whole; a reformat left out: scope.ts). A test
+  whose own code changed, or whose shared setup, helper or fixture did
+  (weakened.ts), also brings in the lines it caught on main, wherever they
+  are. A warning names each it catches no longer (caught.ts). It skips Stryker
   when there is nothing to mutate, unless the PR touches Stryker's setup,
   which runs the smoke scope. The job still reports, as only Stryker's steps
   are skipped. The scope is worked out once before the install, which can
   only over-count, so a PR with nothing to mutate costs no install; then
   again after it, with the app's Prettier. The run is incremental: it starts
   from the PR's last results, or main's baseline (cache.ts), narrowed to
-  this run's scope first (narrow.ts), so a later push re-tests only what
-  it changed and the score is the changed code's alone. Stryker's
+  this run's scope first (narrow.ts), so a later push re-tests only what it changed,
+  plus what changed tests had caught. The score covers the changed code and
+  the lines those tests caught on main. Stryker's
   `thresholds.break` gates the run, and with `perFileThreshold` set so does
   each file (gate.ts).
 
@@ -55,6 +59,24 @@ runs:
       if: github.event_name != 'pull_request' && github.event_name != 'push'
       shell: bash
       run: echo "::notice::Mutation testing runs on pull requests and pushes; the sweep is the mutation-sweep workflow."
+
+    # For scope.ts to read what a changed test caught on main (caught.ts). A cache is found by its
+    # paths too, so this restores to the saved one. The key never exists: the prefix finds the newest.
+    - name: Restore main's results for the changed tests
+      if: github.event_name == 'pull_request'
+      uses: actions/cache/restore@v6
+      with:
+        path: reports/stryker-incremental.json
+        key: ${{ steps.settings.outputs.cache-prefix }}-main-baseline
+        restore-keys: ${{ steps.settings.outputs.cache-prefix }}-main-
+
+    - name: Keep main's results apart
+      if: github.event_name == 'pull_request'
+      shell: bash
+      run: |
+        if [ -f reports/stryker-incremental.json ]; then
+          mv reports/stryker-incremental.json reports/stryker-baseline.json
+        fi
 
     # Context values enter as env vars, not ${{ }} splices in `run:`. So the shell treats them as
     # data, never script.
@@ -122,7 +144,8 @@ runs:
       shell: bash
       env:
         MUTATE_SCOPE: ${{ steps.scope.outputs.mutate }}
-      run: node "$GITHUB_ACTION_PATH/narrow.ts" reports/stryker-incremental.json "$MUTATE_SCOPE"
+        RETEST: ${{ steps.scope.outputs.retest }}
+      run: node "$GITHUB_ACTION_PATH/narrow.ts" reports/stryker-incremental.json "$MUTATE_SCOPE" "$RETEST"
 
     - name: Run Stryker (changed lines)
       id: stryker
@@ -183,6 +206,11 @@ runs:
       with:
         path: reports/stryker-incremental.json
         key: ${{ steps.keys.outputs.key }}
+
+    - name: Report what the changed tests stopped catching
+      if: "!cancelled() && (steps.stryker.outcome == 'success' || steps.stryker.outcome == 'failure')"
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/caught.ts"
 
     - name: Enforce the per-file threshold
       if: steps.stryker.outcome == 'success' && steps.settings.outputs.per-file-threshold != ''
