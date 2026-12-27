@@ -10,10 +10,9 @@ description: >-
   reads the artifact's files as bytes), so it alone holds the token. gh
   can't edit a description only if no one else has, so the job should
   share pr-gif's attach concurrency group for the host PR's number
-  (pr-gif-attach-<repo>-<host-pr>, cancel-in-progress false). GitHub
-  keeps one job running and one waiting in a group, and a third queued
-  cancels the waiting one, so a session dispatches one run at a time and
-  waits for it to finish before the next. A job takes one group, so a PR
+  (pr-gif-attach-<repo>-<host-pr>, cancel-in-progress false) with
+  `queue: max`, as pictures.yml does. Without it, GitHub keeps one job
+  waiting in a group, and a newer one cancels it. A job takes one group, so a PR
   target's own pr-gif attach can still race the one edit of the target,
   in the seconds between its read and write.
 

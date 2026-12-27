@@ -47,11 +47,12 @@ on:
 permissions: {}
 
 # The whole run uses pr-gif's attach group, as gh can't edit a description conditionally.
-# A third queued run cancels the pending one, which keeps its branch: dispatch again.
+# `queue: max`: without it, a newer picture run cancels the one already waiting.
 # Nothing waits on a timer.
 concurrency:
   group: pr-gif-attach-${{ github.repository }}-${{ inputs.host-pr || vars.PICTURES_HOST_PR }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   # Files reads only named plain files (at most 10 MB), checking inputs
