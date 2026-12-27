@@ -202,6 +202,8 @@ describe('one crawl shared by a project’s runs', () => {
     expect(search.offered).toEqual(offered);
     expect(existsSync(path.join(search.base, SIDE))).toBe(false);
     await search.retrace({ outputPath: () => '', attachments: [] });
+    // A second search writes into the folder the first made.
+    await run({ shared: { search: file } });
 
     vi.mocked(crawl).mockClear();
     const found = await run({ shared: { found: file } });
