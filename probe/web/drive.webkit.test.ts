@@ -120,7 +120,8 @@ describe.skipIf(!runs)('drive, in WebKit', () => {
     const settings = parseSettings({
       pages: [{ path: '/go', expect: ['games'] }],
       requests: [{ name: 'games', path: '/api/graphql', operation: 'Games' }],
-      repeats: 2,
+      // one warm load: drive.test.ts counts the repeats on a fake browser
+      repeats: 1,
       timeout: 20,
       headers: { 'x-synthetic': 'probe' },
     });
@@ -135,8 +136,8 @@ describe.skipIf(!runs)('drive, in WebKit', () => {
     expect(outcome.problems).toEqual([]);
     expect(outcome.notes).toEqual([
       'cold carried by: games',
-      `3 requests not sent: POST ${otherOrigin()}/api/1/envelope/, not a read`,
-      '3 requests not sent: POST /_vercel/insights/view, not a read',
+      `2 requests not sent: POST ${otherOrigin()}/api/1/envelope/, not a read`,
+      '2 requests not sent: POST /_vercel/insights/view, not a read',
     ]);
     const rows = outcome.measurements.map((m) => `${m.start} ${m.phase}`);
     expect(rows).toEqual([
@@ -144,8 +145,6 @@ describe.skipIf(!runs)('drive, in WebKit', () => {
       'cold field.games',
       'cold total',
       'cold browser',
-      'warm total',
-      'warm browser',
       'warm total',
       'warm browser',
     ]);
@@ -161,9 +160,9 @@ describe.skipIf(!runs)('drive, in WebKit', () => {
     // The secret went only in each load's cookie request; the browser
     // got in by the cookie, with the app's headers.
     const setups = deployment.filter((hit) => hit.headers[BYPASS] !== undefined);
-    expect(setups).toHaveLength(3);
+    expect(setups).toHaveLength(2);
     const own = deployment.filter((hit) => hit.headers[BYPASS] === undefined);
-    expect(own.filter((hit) => hit.url === '/api/graphql')).toHaveLength(3);
+    expect(own.filter((hit) => hit.url === '/api/graphql')).toHaveLength(2);
     for (const hit of own) {
       expect(hit.headers.cookie).toContain(COOKIE);
       expect(hit.headers['x-synthetic']).toBe('probe');
@@ -172,7 +171,7 @@ describe.skipIf(!runs)('drive, in WebKit', () => {
     // The second origin never saw secret, cookie or the tried write. App headers reach it only by
     // following a redirect, as Playwright carries them (drive.ts).
     expect(ingest.map((hit) => `${hit.method} ${hit.url}`).sort()).toEqual(
-      ['GET /hop', 'GET /leak', 'GET /pixel'].flatMap((hit) => [hit, hit, hit]),
+      ['GET /hop', 'GET /leak', 'GET /pixel'].flatMap((hit) => [hit, hit]),
     );
     for (const hit of ingest) {
       expect(hit.headers).not.toHaveProperty(BYPASS);

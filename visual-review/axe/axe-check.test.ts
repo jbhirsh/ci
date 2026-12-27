@@ -234,7 +234,7 @@ describe('axeAfterEach', () => {
     axeAfterEach(test);
     expect(n).toBe(1);
   });
-  it.skipIf(!hasBrowser)('passes a clean page and fails a broken one with the list', async () => {
+  it.skipIf(!hasBrowser)('passes a clean page', async () => {
     const browser = await webkit.launch();
     try {
       const { test, run } = hookOf();
@@ -242,6 +242,15 @@ describe('axeAfterEach', () => {
       const good = await browser.newPage();
       await good.setContent(GOOD);
       await expect(run(good as unknown as Page)).resolves.toBeUndefined();
+    } finally {
+      await browser.close();
+    }
+  });
+  it.skipIf(!hasBrowser)('fails a broken page with the list, unless its test already failed', async () => {
+    const browser = await webkit.launch();
+    try {
+      const { test, run } = hookOf();
+      axeAfterEach(test);
       const bad = await browser.newPage();
       await bad.setContent(FAILING['a control with no name'][1]);
       await expect(run(bad as unknown as Page, 'failed')).resolves.toBeUndefined();
@@ -252,28 +261,27 @@ describe('axeAfterEach', () => {
       await browser.close();
     }
   });
-  it.skipIf(!hasBrowser)(
-    'walks the keyboard after a clean scan, with time added for it, and fails what it finds',
-    async () => {
-      const browser = await webkit.launch();
-      try {
-        const { test, run } = hookOf();
-        axeAfterEach(test);
-        // axe passes this page: its one control shows no ring at all while it has focus
-        const page = await browser.newPage();
-        await page.setContent(
-          '<!doctype html><html lang="en"><head><title>t</title><style>button{outline:none}</style></head><body><main><h1>Page</h1><button>Go</button></main></body></html>',
-        );
-        timeouts.length = 0;
-        await expect(run(page as unknown as Page)).rejects.toThrow(/the keyboard walk found \d+ problem/);
-        expect(timeouts).toEqual([120_000]);
-        // the lint's hook ran first and added two minutes: the walk's time goes on top of them
-        timeouts.length = 0;
-        await expect(run(page as unknown as Page, 'passed', 120_000)).rejects.toThrow(/the keyboard walk/);
-        expect(timeouts).toEqual([240_000]);
-      } finally {
-        await browser.close();
-      }
-    },
-  );
+  // axe passes this page: its one control shows no ring at all while it has focus
+  it.skipIf(!hasBrowser).each([
+    ['walks the keyboard after a clean scan, with time added for it, and fails what it finds', undefined, 120_000],
+    // the lint's hook ran first and added two minutes
+    ['adds the walk’s time on top of what other hooks added', 120_000, 240_000],
+  ])('%s', async (_, hookTime, limit) => {
+    const browser = await webkit.launch();
+    try {
+      const { test, run } = hookOf();
+      axeAfterEach(test);
+      const page = await browser.newPage();
+      await page.setContent(
+        '<!doctype html><html lang="en"><head><title>t</title><style>button{outline:none}</style></head><body><main><h1>Page</h1><button>Go</button></main></body></html>',
+      );
+      timeouts.length = 0;
+      await expect(run(page as unknown as Page, 'passed', hookTime)).rejects.toThrow(
+        /the keyboard walk found \d+ problem/,
+      );
+      expect(timeouts).toEqual([limit]);
+    } finally {
+      await browser.close();
+    }
+  });
 });
