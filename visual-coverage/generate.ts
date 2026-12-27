@@ -9,6 +9,7 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 import { crawl, onPages, replay } from './crawl.ts';
 import { shotName } from './keys.ts';
 import type { Owner } from './owner.ts';
@@ -308,6 +309,18 @@ export interface Crashing {
   on(event: 'crash', cb: () => void): void;
 }
 
+/**
+ * An error in a few lines: up to five above Playwright's call log, then its last three.
+ * The log's end says what a click was stuck on. An `expect` names its cause above it.
+ */
+export function reasonOf(error: unknown): string {
+  const text = stripVTControlCharacters(String(error instanceof Error ? error.message : error));
+  const [head, ...log] = text.split(/^\s*Call log:\s*$/m);
+  const lines = (part: string) => part.split('\n').filter((line) => line.trim());
+  const tail = lines(log.join('\n')).slice(-3);
+  return [...lines(head!).slice(0, 5), ...tail].map((line) => line.trim().slice(0, 300)).join('\n');
+}
+
 /** The one call of a Playwright page's mouse a shared run makes. */
 export interface Pointed {
   mouse: { move(x: number, y: number): Promise<void> };
@@ -467,7 +480,9 @@ export async function generate<P extends Page & { url(): string }>(
       await open(on, theme, o);
       await adapter.shoot(on, name);
     } catch (error) {
-      const why = String(error instanceof Error ? error.message : error).slice(0, 300);
+      const why = reasonOf(error);
+      // A crashed page's attempt is shot again, so it says nothing of the screen.
+      if (!crashed.has(on)) console.log(`${name}: did not open: ${why}`);
       const astray = straysSince(before);
       return () => {
         failed[o.key] = why;
