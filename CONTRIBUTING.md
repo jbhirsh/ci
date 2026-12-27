@@ -55,7 +55,9 @@ The checks CI runs: `npm run lint`, `npm run typecheck`, `npm run format:check`,
   row filled. `.github/workflows/pr-description.yml` and `pr-template/body.ts`'s header say
   how.
 - `Mutation Tests (Stryker)`: this repo's own `mutation/` tool on a PR's scope, as
-  `mutation/scope.ts` sets it. It fails under `stryker.config.json`'s `thresholds.break`. Ruleset `main` requires it (ci#157).
+  `mutation/scope.ts` sets it. It fails under `stryker.config.json`'s `thresholds.break`. Ruleset
+  `main` requires it (ci#157). After a merge, `.github/workflows/mutation-baseline.yml`
+  refreshes main's baseline. The sync to the apps does not wait for it.
 - `Claude Review`: the AI review (below).
 
 `.github/workflows/ci.yml` says what the others run.
