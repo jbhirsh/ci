@@ -47,13 +47,15 @@ const FAILING: Record<string, [string, string]> = {
 
 describe.skipIf(!hasBrowser)('axeViolations, in a real browser', () => {
   let browser: Awaited<ReturnType<typeof webkit.launch>>;
+  // One page for the tests that only set HTML. A new one each cost about one scan.
+  let shared: Awaited<ReturnType<typeof browser.newPage>>;
   const open = async (html: string): Promise<Page> => {
-    const page = await browser.newPage();
-    await page.setContent(html);
-    return page as unknown as Page;
+    await shared.setContent(html);
+    return shared as unknown as Page;
   };
   beforeAll(async () => {
     browser = await webkit.launch();
+    shared = await browser.newPage();
   });
   afterAll(async () => {
     await browser.close();
@@ -152,7 +154,9 @@ describe.skipIf(!hasBrowser)('axeViolations, in a real browser', () => {
   });
 
   it('puts sticky bars back when the scan cannot run', async () => {
-    const page = await open(sticky());
+    // a page of its own: the unwritable `axe` would outlive the content on the shared one
+    const page = await browser.newPage();
+    await page.setContent(sticky());
     const before = await page.evaluate(positions);
     await page.evaluate(`Object.defineProperty(window, 'axe', { value: {}, writable: false })`);
     await expect(axeViolations(page, { restick: true })).rejects.toThrow();
