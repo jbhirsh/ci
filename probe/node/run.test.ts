@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { parseResults } from '../results.ts';
-import { childEnv, importNotes, medianRows, run } from './run.ts';
+import { childEnv, importNotes, medianRows, profiledRun, run, timedRun } from './run.ts';
+import { loadNodeSettings } from '../settings.ts';
 import type { Measurement } from '../results.ts';
 
 /** Busy work at load, by count rather than time, so a profile has something to own. */
@@ -28,8 +29,8 @@ function app(handler: string, settings: Record<string, unknown> = {}, top = '', 
       },
     }),
     'node_modules/slowpkg/package.json': '{"name": "slowpkg", "type": "module", "main": "index.js"}',
-    'node_modules/slowpkg/index.js': work(3e7),
-    'out/own.mjs': work(3e6),
+    'node_modules/slowpkg/index.js': work(1e7),
+    'out/own.mjs': work(1e6),
     'out/entry.mjs':
       entry ??
       `import 'slowpkg';
@@ -49,10 +50,17 @@ ${handler}
   return root;
 }
 
+/** Makes one real run and answers every later call with it, counting the calls. */
+function once<A extends unknown[], R>(real: (...args: A) => Promise<R>) {
+  let first: Promise<R> | undefined;
+  return vi.fn((...args: A) => (first ??= real(...args)));
+}
+
 /** Runs the driver on `root`: its exit code and results. */
-async function probe(root: string, more: Record<string, string> = {}) {
+async function probe(root: string, more: Record<string, string> = {}, runs: Parameters<typeof run>[0] = {}) {
   const file = path.join(root, 'results.json');
   const code = await run({
+    ...runs,
     root,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, PROBE_RESULTS: file, ...more },
   });
@@ -63,7 +71,20 @@ const ANSWER = `res.setHeader('Server-Timing', \`cold, loaded;dur=\${loaded.toFi
   res.end('ok');`;
 
 describe('run, end to end, on a fixture entry', () => {
-  it('times fresh processes, gives the median cold rows, and names the slowest imports', async () => {
+  it('loads the entry once a run, each timed run in a fresh process', async () => {
+    const root = app(ANSWER, { env: ['PIDS'] }, "appendFileSync(process.env.PIDS, process.pid + '\\n');");
+    const env = { PATH: process.env.PATH, PIDS: path.join(root, 'pids.txt') };
+    const entry = path.join(root, 'out/entry.mjs');
+    const settings = loadNodeSettings(root)!;
+    await timedRun(entry, settings, { root, env });
+    await timedRun(entry, settings, { root, env });
+    await profiledRun(entry, settings, { root, env });
+    const pids = readFileSync(env.PIDS, 'utf8').trim().split('\n');
+    expect(pids).toHaveLength(3);
+    expect(new Set(pids).size).toBe(3);
+  });
+
+  it('times ten runs, gives the median cold rows, and names the slowest imports', async () => {
     const root = app(
       `appendFileSync(process.env.PIDS, process.pid + ' ' + req.url + ' ' + req.headers['x-a'] + '\\n');
   ${ANSWER}
@@ -73,22 +94,28 @@ describe('run, end to end, on a fixture entry', () => {
     );
     const pids = path.join(root, 'pids.txt');
     writeFileSync(pids, '');
-    const { code, results } = await probe(root, {
-      PIDS: pids,
-      SECRET: 'hunter2',
-      NODE_OPTIONS: '--max-old-space-size=1',
-      NODE_COMPILE_CACHE: path.join(root, 'cache'),
-    });
+    const timeOne = once(timedRun);
+    const profileOne = once(profiledRun);
+    const { code, results } = await probe(
+      root,
+      {
+        PIDS: pids,
+        SECRET: 'hunter2',
+        NODE_OPTIONS: '--max-old-space-size=1',
+        NODE_COMPILE_CACHE: path.join(root, 'cache'),
+      },
+      { timeOne, profileOne },
+    );
     expect(code).toBe(0);
     expect(results).toMatchObject({
       driver: 'node',
       target: 'out/entry.mjs',
       environment: 'local',
     });
-    // Each run a fresh process, the first discarded: ten requests in ten processes.
+    expect(timeOne).toHaveBeenCalledTimes(10);
+    expect(profileOne).toHaveBeenCalledTimes(3);
     const lines = readFileSync(pids, 'utf8').trim().split('\n');
-    expect(lines).toHaveLength(10);
-    expect(new Set(lines.map((l) => l.split(' ')[0])).size).toBe(10);
+    expect(lines).toHaveLength(1);
     for (const line of lines) expect(line.split(' ').slice(1)).toEqual(['/api/graphql?operationName=Games', '1']);
     // The child saw only PATH, HOME and the names listed.
     expect(results.measurements.map((m) => [m.phase, m.start, m.label])).toEqual([
@@ -143,32 +170,31 @@ describe('run, when measuring breaks', () => {
     // An entry that never finishes loading (the interval keeps Node
     // alive): the limit ends it before it listens.
     const hang = 'setInterval(() => {}, 1000);\nawait new Promise(() => {});\n';
-    const { code, results } = await probe(app('', { timeout: 0.5 }, '', hang));
+    const { code, results } = await probe(app('', { timeout: 0.2 }, '', hang));
     expect(code).toBe(1);
     expect(results.notes).toEqual([
-      'measuring broke: Games: the server hung past its hang limit (0.5s), so it was killed, before it listened',
+      'measuring broke: Games: the server hung past its hang limit (0.2s), so it was killed, before it listened',
     ]);
   });
 
   it('ends a run at its exit, even with a grandchild holding its stdout open', async () => {
     // The grandchild holds stdout/stderr past the server; waiting on pipe close would hang with it.
-    const hang = `import { spawn } from 'node:child_process';
+    const hold = `import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'inherit' });
-writeFileSync('grandchild.pid', String(child.pid));
-await new Promise(() => {});
-`;
-    const root = app('', { timeout: 0.5 }, '', hang);
+writeFileSync('grandchild.pid', String(child.pid));`;
+    const root = app(ANSWER, {}, hold);
+    let pid: number | undefined;
     try {
-      const { code, results } = await probe(root);
-      expect(code).toBe(1);
-      expect(results.notes[0]).toMatch(/hung past its hang limit \(0\.5s\)/);
+      const settings = loadNodeSettings(root)!;
+      const env = { PATH: process.env.PATH };
+      const outcome = await timedRun(path.join(root, 'out/entry.mjs'), settings, { root, env });
+      pid = Number(readFileSync(path.join(root, 'grandchild.pid'), 'utf8'));
+      expect(outcome).toHaveProperty('rows');
       // Still alive once the run ended: the run didn't wait for it.
-      const pid = Number(readFileSync(path.join(root, 'grandchild.pid'), 'utf8'));
       expect(process.kill(pid, 0)).toBe(true);
     } finally {
-      const pid = Number(readFileSync(path.join(root, 'grandchild.pid'), 'utf8'));
-      process.kill(pid, 'SIGKILL');
+      if (pid !== undefined) process.kill(pid, 'SIGKILL');
     }
   });
 
@@ -241,27 +267,21 @@ describe('run, on the edges of what it reads and reports', () => {
   /** The sibling's own, in the load-only runs only: the profiler's flag. */
   const PROFILING = "process.execArgv.some((a) => a.startsWith('--cpu-prof'))";
 
-  it('takes a 299 as an answer, discards only the first run, reports to the summary and the log, and leaves out its own hooks', async () => {
+  it('takes a 299 as an answer, reports to the summary and the log, and leaves out its own hooks', async () => {
     const root = app(
-      `appendFileSync(process.env.COUNT, 'x');
-  const n = readFileSync(process.env.COUNT, 'utf8').length;
-  res.statusCode = 299;
-  res.setHeader('Server-Timing', 'cold, total;dur=' + n * 100);
+      `res.statusCode = 299;
+  res.setHeader('Server-Timing', 'cold, total;dur=1');
   res.end('ok');`,
-      { env: ['COUNT'] },
-      "import { readFileSync } from 'node:fs';\nconsole.log('hello before listening');",
+      {},
+      "console.log('hello before listening');",
     );
-    const count = path.join(root, 'count.txt');
-    writeFileSync(count, '');
     const summaryFile = path.join(root, 'summary.md');
     vi.stubEnv('GITHUB_STEP_SUMMARY', summaryFile);
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
-      const { code, results } = await probe(root, { COUNT: count });
+      const { code, results } = await probe(root, {}, { timeOne: once(timedRun), profileOne: once(profiledRun) });
       expect(code).toBe(0);
       expect(error).not.toHaveBeenCalled();
-      // Runs 2 to 10 are kept: the median of 200..1000 is 600, not 550 (all ten) or 100 (the first).
-      expect(results.measurements.find((m) => m.phase === 'total')?.ms).toBe(600);
       expect(readFileSync(summaryFile, 'utf8')).toContain('### Performance probe, node');
       const imports = results.notes.filter((n) => n.startsWith('import: '));
       expect(imports.length).toBeGreaterThan(0);
@@ -270,6 +290,17 @@ describe('run, on the edges of what it reads and reports', () => {
       error.mockRestore();
       vi.unstubAllEnvs();
     }
+  });
+
+  it('discards only the first run', async () => {
+    let n = 0;
+    const timeOne: typeof timedRun = async () => ({
+      rows: [{ name: 'Games', phase: 'total', start: 'cold', ms: ++n * 100 }],
+    });
+    const profileOne: typeof profiledRun = async () => ({ problem: 'no more' });
+    const { results } = await probe(app(ANSWER), {}, { timeOne, profileOne });
+    // Runs 2 to 10 are kept: the median of 200..1000 is 600, not 550 (all ten) or 100 (the first).
+    expect(results.measurements.map((m) => m.ms)).toEqual([600]);
   });
 
   it('says what an error annotation names, to the log', async () => {
@@ -300,7 +331,11 @@ describe('run, on the edges of what it reads and reports', () => {
   });
 
   it('stops at the first load-only run that fails, and says why', async () => {
-    const { code, results } = await probe(app(ANSWER, {}, `if (${PROFILING}) throw new Error('profiled only');`));
+    const { code, results } = await probe(
+      app(ANSWER, {}, `if (${PROFILING}) throw new Error('profiled only');`),
+      {},
+      { timeOne: once(timedRun) },
+    );
     expect(code).toBe(1);
     const broke = results.notes.filter((n) => n.startsWith('measuring broke: '));
     expect(broke).toHaveLength(1);
@@ -309,7 +344,11 @@ describe('run, on the edges of what it reads and reports', () => {
   });
 
   it('says so when a load-only run leaves no profile or log', async () => {
-    const { code, results } = await probe(app(ANSWER, {}, `if (${PROFILING}) process.reallyExit(0);`));
+    const { code, results } = await probe(
+      app(ANSWER, {}, `if (${PROFILING}) process.reallyExit(0);`),
+      {},
+      { timeOne: once(timedRun) },
+    );
     expect(code).toBe(1);
     expect(results.notes.filter((n) => n.startsWith('measuring broke: '))).toEqual([
       'measuring broke: a load-only run left no profile or log to read',

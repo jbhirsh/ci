@@ -214,7 +214,7 @@ function ended(child: Child, { code, hung }: { code: number | null; hung: boolea
 }
 
 /** One timed run: its rows, or the problem that broke it. */
-async function timedRun(
+export async function timedRun(
   entry: string,
   settings: NodeSettings,
   { root, env }: { root: string; env: Env },
@@ -262,7 +262,7 @@ async function timedRun(
 }
 
 /** One load-only run under the profiler: its profile and log, or the problem. */
-async function profiledRun(
+export async function profiledRun(
   entry: string,
   settings: NodeSettings,
   { root, env }: { root: string; env: Env },
@@ -295,11 +295,24 @@ async function profiledRun(
   }
 }
 
+/** What `run` reads. Tests also stand in for its two kinds of run, as each real one is a process. */
+interface Options {
+  env?: Env;
+  root?: string;
+  timeOne?: typeof timedRun;
+  profileOne?: typeof profiledRun;
+}
+
 /**
  * Times the entry, profiles its loading, writes the results file and the
  * summary's table, and returns the exit code.
  */
-export async function run({ env = process.env, root = appRoot() }: { env?: Env; root?: string } = {}): Promise<number> {
+export async function run({
+  env = process.env,
+  root = appRoot(),
+  timeOne = timedRun,
+  profileOne = profiledRun,
+}: Options = {}): Promise<number> {
   // Always writes the results file (PROBE_RESULTS, else temp probe/results.json; driver "node",
   // environment "local") and the job summary. Stops at the first failure, as later runs would break
   // alike. A non-2xx can still carry a full header, so it fails too.
@@ -331,7 +344,7 @@ export async function run({ env = process.env, root = appRoot() }: { env?: Env; 
     // notes: the profiler adds about 17% to loading (on BoardGames). The `timeout` setting is only
     // a hang limit.
     for (let i = 0; i <= RUNS && problems.length === 0; i++) {
-      const outcome = await timedRun(entry, settings, context);
+      const outcome = await timeOne(entry, settings, context);
       if ('problem' in outcome) problems.push(outcome.problem);
       else if (i > 0) runs.push(outcome.rows);
     }
@@ -342,7 +355,7 @@ export async function run({ env = process.env, root = appRoot() }: { env?: Env; 
       );
       const profiled: { profile: Profile; log: LoadLog }[] = [];
       for (let i = 0; i < PROFILED && problems.length === 0; i++) {
-        const outcome = await profiledRun(entry, settings, context);
+        const outcome = await profileOne(entry, settings, context);
         if ('problem' in outcome) problems.push(outcome.problem);
         else profiled.push(outcome);
       }
