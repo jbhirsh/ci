@@ -1,7 +1,7 @@
 // What record.ts draws over the page so a GIF shows the pointer and keys, as
 // headless browsers draw no cursor. An init script in a string
 // (overlay.test.ts). Its pointer-events-off layer can't change the page, and
-// capture listeners can't be blocked.
+// capture listeners can't be blocked. It also cancels a drag of the browser's own.
 //
 // A modal `<dialog>` or popover sits in the top layer, so the pointer can't be drawn
 // over it.
@@ -23,6 +23,12 @@ export const KEY_LABEL = '__prGifKeyLabel';
 export const OVERLAY_SCRIPT = `
 (() => {
 const ARROW = 'M4 2 L4 20 L9 15.5 L12.5 22.5 L15.5 21 L12 14 L19 14 Z';
+// A mouse drag that starts on a picture or a link starts WebKit's own drag, after which Playwright's next move
+// never returns. An element the app marks draggable keeps its drag.
+addEventListener('dragstart', (e) => {
+  const el = e.target.closest ? e.target : e.target.parentElement;
+  if (!el.closest('[draggable="true"]')) e.preventDefault();
+}, true);
 const start = () => {
   if (document.getElementById('${LAYER_ID}')) return;
   window.__prGifMoves = [];
