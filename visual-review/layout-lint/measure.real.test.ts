@@ -194,12 +194,15 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
     expect(rules(s)).not.toContain('hidden-part');
   });
 
-  it('lets a list that scrolls run under the bar at its foot, and still finds words run into a button beside them', async () => {
+  it('lets a list that scrolls run under the bar at its foot', async () => {
     const sheet = (bar: string) =>
       `<div style="position:fixed;inset:100px 0 0 0;display:flex;flex-direction:column;background:#111"><div style="flex:1;overflow-y:auto;padding:0 20px">${'<p style="margin:0;height:60px;font:16px system-ui">Good for</p>'.repeat(12)}</div>${bar}</div>`;
     const bar =
       '<div style="position:absolute;left:0;right:0;bottom:0;display:flex;gap:12px;padding:12px 20px;background:#111"><button style="flex:1;height:44px">Clear all</button><button style="flex:1;height:44px">Show 6 games</button></div>';
     expect(rules(await measure(sheet(bar)))).not.toContain('overlapping');
+  });
+
+  it('finds words run into a button beside them', async () => {
     const beside =
       '<div style="margin:40px 20px;width:200px;position:relative"><span style="white-space:nowrap;font:16px system-ui">A note far longer than its row</span><button style="position:absolute;right:0;top:-10px;height:44px">Save</button></div>';
     expect(rules(await measure(beside))).toContain('overlapping');
@@ -662,19 +665,21 @@ describe.skipIf(!hasBrowser)('measure: pieces that wrap, nest and scroll', () =>
     expect(rules(await measure(chips(btn('Tall', 'height:52px'))))).toContain('same-size');
   });
 
-  it('counts a painted row and a picture inside a card as its contents, not only its words', async () => {
+  it.each([
+    ['even round them', '13.5px 18px 18px', false],
+    ['with none below them', '13.5px 18px 0', true],
+  ])('counts a painted row and a picture inside a card as its contents, padded %s', async (_, padding, tight) => {
     const picture =
       "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='364' height='60'%3E%3Crect width='364' height='60' fill='%23888'/%3E%3C/svg%3E";
     // the title's capitals start 4.5px under its line box, so 13.5px above it is 18px to the eye
     const card = (pad: string) =>
       `<div style="margin:20px;width:400px;box-sizing:border-box;padding:${pad};background:#333;border-radius:14px"><div style="font:14px/20px system-ui">Title of the card</div><div style="margin-top:12px;background:#555;border-radius:8px"><img alt="a picture" width="364" height="60" style="display:block" src="${picture}"></div><div style="margin-top:12px;padding:10px 12px;background:#444;border-radius:10px;display:flex;justify-content:space-between;align-items:center"><span style="font:13px/19px system-ui">A row inside the card</span><button style="font:13px/19px system-ui">Go</button></div></div>`;
-    const wide = 1000;
-    const even = (await read(`file://${page(card('13.5px 18px 18px'))}`, { width: wide, height: 600 })).screen;
-    expect(rules(even)).not.toContain('padded');
-    const flush = (await read(`file://${page(card('13.5px 18px 0'))}`, { width: wide, height: 600 })).screen;
-    expect(lint(flush).map((f) => f.title)).toContain(
-      '"Title of the cardA row inside the cardGo" has no room on its bottom side',
-    );
+    const { screen } = await read(`file://${page(card(padding))}`, { width: 1000, height: 600 });
+    if (tight)
+      expect(lint(screen).map((f) => f.title)).toContain(
+        '"Title of the cardA row inside the cardGo" has no room on its bottom side',
+      );
+    else expect(rules(screen)).not.toContain('padded');
   });
 
   it('judges padding the same in a slice of a page scrolled far down as at the top', async () => {

@@ -36,11 +36,15 @@ const under = async (body: string, condition: Condition) => {
 describe.skipIf(!hasBrowser)('the harder conditions, in a real browser', () => {
   const label = (style: string) => `<div style="margin:8px;${style}"><span>Save your changes</span></div>`;
 
-  it('finds a label a fixed box cuts off once text is twice the size, and passes one that grows', async () => {
-    const fixed = label('width:120px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis');
-    const grows = label('width:120px');
-    expect((await under(fixed, 'text at 200%')).length).toBeGreaterThan(0);
-    expect(await under(grows, 'text at 200%')).toEqual([]);
+  it.each([
+    [
+      'finds a label a fixed box cuts off',
+      'width:120px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis',
+      true,
+    ],
+    ['passes a label that grows', 'width:120px', false],
+  ])('%s once text is twice the size', async (_, css, cut) => {
+    expect((await under(label(css), 'text at 200%')).length > 0).toBe(cut);
   });
 
   it('doubles nested text once: a child that inherits its size is not doubled twice', async () => {
@@ -62,12 +66,13 @@ describe.skipIf(!hasBrowser)('the harder conditions, in a real browser', () => {
     expect(await under(fits, 'a 320px screen')).toEqual([]);
   });
 
-  it('finds lines that fixed-height boxes cut once text spacing is raised (WCAG 1.4.12), and passes a box that grows', async () => {
+  it.each([
+    ['finds lines that a fixed-height box cuts', 'height:34px;overflow:hidden;', true],
+    ['passes a box that grows', '', false],
+  ])('%s once text spacing is raised (WCAG 1.4.12)', async (_, css, cut) => {
     const text = 'Draft cards across three ages to build a wonder and win';
-    const fixed = `<p style="margin:8px;width:200px;height:34px;overflow:hidden;line-height:1.2">${text}</p>`;
-    const grows = `<p style="margin:8px;width:200px;line-height:1.2">${text}</p>`;
-    expect((await under(fixed, 'text spacing (WCAG 1.4.12)')).length).toBeGreaterThan(0);
-    expect(await under(grows, 'text spacing (WCAG 1.4.12)')).toEqual([]);
+    const body = `<p style="margin:8px;width:200px;${css}line-height:1.2">${text}</p>`;
+    expect((await under(body, 'text spacing (WCAG 1.4.12)')).length > 0).toBe(cut);
   });
 
   it('doubles every run of words, and leaves a single word and a script alone', async () => {

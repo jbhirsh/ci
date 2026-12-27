@@ -40,21 +40,22 @@ describe.skipIf(!hasBrowser)('a big empty gap on a phone', () => {
     expect(await found(`<div class="card"><p>Top</p>${gap(60)}<p>Bottom</p></div>`, rule)).toEqual(['fix']);
   });
 
-  it('is not a small gap, room under the last thing, a box’s own padding, or a wide screen', async () => {
-    expect(await found(`<p>Top</p>${gap(30)}<p>Bottom</p>`, rule)).toEqual([]);
-    expect(await found('<p>Only</p>', rule)).toEqual([]);
-    expect(await found('<p>Top</p><div class="card" style="padding:80px 16px"><p>Middle</p></div>', rule)).toEqual([]);
-    expect(await found(`<p>Top</p>${gap(60)}<p>Bottom</p>`, rule, 1200)).toEqual([]);
+  it.each([
+    ['a small gap', `<p>Top</p>${gap(30)}<p>Bottom</p>`, 402],
+    ['room under the last thing', '<p>Only</p>', 402],
+    ['a box’s own padding', '<p>Top</p><div class="card" style="padding:80px 16px"><p>Middle</p></div>', 402],
+    ['a wide screen', `<p>Top</p>${gap(60)}<p>Bottom</p>`, 1200],
+  ])('is not %s', async (_, body, width) => {
+    expect(await found(body, rule, width)).toEqual([]);
   });
 
-  it('is filled by a drawing, a tinted block or a picture', async () => {
-    const filled = [
-      '<div style="height:120px;border-radius:50%;background:conic-gradient(red,blue)"></div>',
-      '<div style="height:120px;background:#333"></div>',
-      '<svg width="120" height="120"><circle cx="60" cy="60" r="50" fill="red"/></svg>',
-      '<canvas width="120" height="120"></canvas>',
-    ];
-    for (const thing of filled) expect(await found(`<p>Top</p>${thing}<p>Bottom</p>`, rule)).toEqual([]);
+  it.each([
+    ['a drawing', '<div style="height:120px;border-radius:50%;background:conic-gradient(red,blue)"></div>'],
+    ['a tinted block', '<div style="height:120px;background:#333"></div>'],
+    ['a picture', '<svg width="120" height="120"><circle cx="60" cy="60" r="50" fill="red"/></svg>'],
+    ['a canvas', '<canvas width="120" height="120"></canvas>'],
+  ])('is filled by %s', async (_, thing) => {
+    expect(await found(`<p>Top</p>${thing}<p>Bottom</p>`, rule)).toEqual([]);
   });
 
   it('is not judged inside a picture: a page of a PDF, or a photo under its crop buttons', async () => {
@@ -104,11 +105,15 @@ describe.skipIf(!hasBrowser)('a floating main button on a phone', () => {
     expect(await found('<button style="background:#333">Start</button>', rule)).toEqual([]);
   });
 
-  it('measures to a tab bar where there is one', async () => {
-    const bar = '<nav style="position:fixed;left:0;right:0;bottom:0;height:56px;background:#222">Home</nav>';
-    expect(await found(`<p>Pick</p>${gap(520)}<button>Start</button>${bar}`, rule)).toEqual([]);
-    expect(await found(`<button>Start</button>${bar}`, rule)).toEqual(['fix']);
-    // a sticky bar the axe scan unstuck is still the bar
+  const bar = '<nav style="position:fixed;left:0;right:0;bottom:0;height:56px;background:#222">Home</nav>';
+  it.each([
+    ['a button that sits down by it', `<p>Pick</p>${gap(520)}<button>Start</button>${bar}`, []],
+    ['a button left up the screen', `<button>Start</button>${bar}`, ['fix']],
+  ])('measures to a tab bar where there is one: %s', async (_, body, severities) => {
+    expect(await found(body, rule)).toEqual(severities);
+  });
+
+  it('takes a sticky bar the axe scan unstuck to be the bar still', async () => {
     const unstuck = '<nav data-lint-unstuck style="position:static;height:56px;background:#222">Home</nav>';
     const column = `<div style="display:flex;flex-direction:column;justify-content:space-between;height:681px;margin:-8px"><p>Top</p>${unstuck}</div>`;
     expect(await found(column, 'dead-band')).toEqual([]);
