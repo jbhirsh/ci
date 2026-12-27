@@ -379,8 +379,9 @@ BoardGames and fog-and-frontier through the sync, with no setting.
   The layout lint runs once a state too, after those, where `layout-lint/setup` turns it on.
   Its `crawled` input can keep it off generated shots.
 
-  The spec fails after its last shot, naming each broken one. A failed spec uploads no shots,
-  as a handwritten failure does.
+  The spec fails after its last shot, naming each broken one. It also names each screen the
+  search found that was not shot, unless `visual-coverage.json` gives a reason for it. A failed
+  spec uploads no shots, as a handwritten failure does.
 
   A PR run skips the lint on a screen main already passed with the same build
   (`layout-lint/passed.ts`). The app's screenshot jobs need `actions: read` for that.

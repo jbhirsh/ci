@@ -1,10 +1,10 @@
 // Generated shots (ci#317): everything the crawl finds, in each project and theme. Synced into each
 // app and run by `coverage.spec.ts`.
 //
-// - A shot that can't be taken goes to `offered-<worker>.json`, for compare.ts. Check findings are
-//   returned, so every shot is written first.
+// - A shot that can't be taken goes to `offered-<worker>.json`, for compare.ts.
+// - It and the checks' findings fail the test once every other shot is written (faults).
 // - `VISUAL_CRAWL_SLICE` ("1/2") divides the shots and checks, not the crawl.
-// - Runs can share one crawl (`sharedOf`): one searches, and the others fail without its file.
+// - Runs can share one crawl (`sharedOf`): only one searches.
 // - `retrace` replays failed screens with recording on.
 
 import { createHash } from 'node:crypto';
@@ -242,9 +242,43 @@ async function retraceAll<T, R extends Recorded>(
 }
 
 /** The failure for what the checks found: each shot by name, then what is wrong on it. */
-export function describeBroken(broken: Readonly<Record<string, string>>): string {
+function describeBroken(broken: Readonly<Record<string, string>>): string {
   const names = Object.keys(broken);
   return `${names.length} generated shot(s) broke a rule:\n\n${names.map((n) => `${n}\n${broken[n]}`).join('\n\n')}`;
+}
+
+/** The keys the app's `visual-coverage.json` excuses with a reason: none when it can't be read. */
+function excused(base: string): Set<string> {
+  try {
+    const file = JSON.parse(readFileSync(path.join(base, 'visual-coverage.json'), 'utf8')) as {
+      exceptions?: Record<string, unknown>;
+    };
+    const reasoned = Object.entries(file.exceptions ?? {}).filter(([, why]) => typeof why === 'string' && why.trim());
+    return new Set(reasoned.map(([key]) => key));
+  } catch {
+    // compare.ts reports a file that is wrong. Here it excuses nothing.
+    return new Set();
+  }
+}
+
+/**
+ * What fails the test, or '' when nothing does. An unshot screen would otherwise pass, and show as
+ * new on the next PR. A screen with a reasoned exception is left to compare.ts.
+ */
+export function faults(
+  { failed, broken }: { failed: Record<string, string>; broken: Record<string, string> },
+  base = '.',
+) {
+  const skip = excused(base);
+  const unshot = Object.entries(failed)
+    .filter(([key]) => !skip.has(key))
+    .map(([key, why]) => `${key}\n${why}`);
+  return [
+    unshot.length > 0 ? `${unshot.length} screen(s) the search found were not shot:\n\n${unshot.join('\n\n')}` : '',
+    Object.keys(broken).length > 0 ? describeBroken(broken) : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
 }
 
 /** Runs the checks a shot takes; a check that cannot run counts as broken, never as clean. */
@@ -463,6 +497,8 @@ export async function generate<P extends Page & { url(): string }>(
     console.log(`search: ${found.offered.length} screen(s) found`);
     return { offered: found.offered, failed: {}, broken: {}, retrace: async () => undefined };
   }
+  // An excused screen is left to compare.ts, so it is not replayed for not opening.
+  const skip = excused(base);
   const failed: Record<string, string> = {};
   const broken: Record<string, string> = {};
   const share = found.offered.filter((o) => inSlice(o.key, slice));
@@ -532,7 +568,7 @@ export async function generate<P extends Page & { url(): string }>(
       const astray = straysSince(before);
       return () => {
         failed[o.key] = why;
-        fail(astray);
+        fail([skip.has(o.key) ? '' : `not shot: ${why}`, astray].filter(Boolean).join('\n'));
       };
     }
     const taken = pngsSince(base, adapter.shots ?? SHOTS, since);
