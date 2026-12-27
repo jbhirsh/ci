@@ -5,6 +5,7 @@
 import { measureTrend, rawEntry, requests } from './measures.ts';
 import { KEEP_DAYS } from './report.ts';
 import { jobSeconds, stepTrends, testTrends, usual } from './trends.ts';
+import { PAINT } from '../probe/results.ts';
 import type { Results, Start } from '../probe/results.ts';
 import type { Kind, Part } from './measures.ts';
 import type { TestCase } from './junit.ts';
@@ -217,7 +218,7 @@ function measurements(given: { results: Results; past: PastRun[] }, url: (p: Pas
   };
   const found = requests(results.measurements);
   const carriers = found
-    .filter((r) => r.parts.some((p) => p.cold))
+    .filter((r) => r.parts.some((p) => p.cold && p.cold.phase !== PAINT))
     .map((r) => r.name)
     .join(', ');
   const ops = found.map(({ name, parts }) => ({

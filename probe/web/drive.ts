@@ -1,20 +1,24 @@
 // Web driver: loads listed pages in a given browser (WebKit or fake) and measures listed responses
-// (../results.ts). Load 1 is the first visit; later loads are warm repeats.
+// (../results.ts). Load 1 is the first visit; later loads are warm repeats. Each load also records
+// the page's first contentful paint, cold for the first visit.
 //
 // It waits only on events, and returns problems rather than throwing. A slow number is never a
 // problem.
 
-import { timingRows } from '../results.ts';
+import { PAINT, timingRows } from '../results.ts';
 import { hasEntry, parseServerTiming } from '../server-timing.ts';
 import { addedHeaders, findListed, isListed, operationOf, readsByMethod, sameOrigin } from '../match.ts';
 
 import type { Seen } from '../match.ts';
 import type { Measurement, Start } from '../results.ts';
 import type { PageSpec, ProbeSettings, RequestSpec } from '../settings.ts';
-import type { Browser, BrowserContext, Request, Response, Route } from 'playwright';
+import type { Browser, BrowserContext, Page, Request, Response, Route } from 'playwright';
 
 /** The requests a page's script sends: what `coldFirst` holds. */
 const SCRIPT_TYPES = new Set(['fetch', 'xhr', 'eventsource']);
+
+/** Read as it stands, never waited for: a page that has its data has painted. Text, so mutation testing can run it. */
+const FIRST_PAINT = `performance.getEntriesByName('first-contentful-paint')[0]?.startTime`;
 
 /** The header Vercel reads its Protection Bypass for Automation secret from. */
 export const BYPASS_HEADER = 'x-vercel-protection-bypass';
@@ -206,6 +210,13 @@ export async function drive({ browser, settings, target, environment, secret }: 
     return false;
   }
 
+  /** When the page first painted content: a row of the page's own, where the browser says. Read once its data is in. */
+  async function measurePaint(tab: Page, page: PageSpec, first: boolean): Promise<void> {
+    const ms = await tab.evaluate<number | undefined>(FIRST_PAINT).catch(() => undefined);
+    if (ms === undefined) return;
+    measurements.push({ name: page.path, phase: PAINT, start: first ? 'cold' : 'warm', ms });
+  }
+
   /** One load of one page, in a fresh context. */
   async function load(page: PageSpec, first: boolean): Promise<void> {
     const url = new URL(page.path, target);
@@ -331,6 +342,7 @@ export async function drive({ browser, settings, target, environment, secret }: 
         }
       }
       await Promise.all(pending);
+      await measurePaint(tab, page, first);
     } finally {
       closing = true;
       held += holding.size;

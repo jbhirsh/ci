@@ -2,7 +2,7 @@
 // request, phase and start, compared with main's runs, drawn as "Where the time
 // went". Pure.
 
-import { median } from '../probe/results.ts';
+import { median, PAINT } from '../probe/results.ts';
 import { formatServerTiming } from '../probe/server-timing.ts';
 import { usual } from './trends.ts';
 import type { Measurement, Results, Start } from '../probe/results.ts';
@@ -294,11 +294,11 @@ export function requests(measurements: Measurement[]): { name: string; parts: Pl
 const round = (n: number | undefined) => (n === undefined ? undefined : Math.round(n * 100) / 100);
 
 /**
- * A part's `Server-Timing` entry, as the app sends it ('' for the
- * browser's own time, which isn't one).
+ * A part's `Server-Timing` entry, as the app sends it. The browser's own
+ * time and its first paint aren't entries, so they give ''.
  */
 export function rawEntry(part: Summary): string {
-  if (part.phase === BROWSER) return '';
+  if (part.phase === BROWSER || part.phase === PAINT) return '';
   return formatServerTiming([
     {
       name: part.phase,

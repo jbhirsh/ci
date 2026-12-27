@@ -38,7 +38,7 @@ export interface ProbeSettings {
   reads: SendSpec[];
   /** Writes safe to repeat, sent only on a preview, never production. */
   previewSafe: SendSpec[];
-  /** The `Server-Timing` entry marking an instance's first request; only it gives cold rows. */
+  /** The `Server-Timing` entry marking an instance's first request; only it makes a response's rows cold. */
   cold: string;
   /** Warm loads after the first (5; 1 to 20); the warm column is their median. */
   repeats: number;

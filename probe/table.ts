@@ -1,9 +1,10 @@
 // The probe's cold/warm table for the job summary, from a results file (results.ts), in
 // job-summary's duration() format, then the notes. Pure. A missing side reads "none"; with no cold
-// flag seen at all, Cold says "not seen this run" rather than guess.
+// flag seen at all, Cold says "not seen this run" rather than guess. The first paint's row is apart:
+// its Cold is the page's first visit (results.ts).
 
 import { cell, duration } from '../job-summary/render.ts';
-import { aggregate } from './results.ts';
+import { aggregate, PAINT } from './results.ts';
 import type { Results } from './results.ts';
 
 /** A time in ms as the summary writes it. */
@@ -24,14 +25,15 @@ export function table(
   if (rows.length === 0) {
     lines.push('No measurements this run.');
   } else {
-    const anyCold = rows.some((row) => row.cold !== null);
+    const anyCold = rows.some((row) => row.phase !== PAINT && row.cold !== null);
     const warm = repeats === undefined ? 'Warm (median)' : `Warm (median of ${repeats})`;
     lines.push(
       `| Request | Phase | Cold | ${warm} |`,
       '|---|---|---:|---:|',
       ...rows.map((row) => {
         const phase = row.label ? `${cell(row.phase)} (${cell(row.label)})` : cell(row.phase);
-        const cold = !anyCold ? 'not seen this run' : row.cold === null ? 'none' : ms(row.cold);
+        const unseen = !anyCold && row.phase !== PAINT;
+        const cold = unseen ? 'not seen this run' : row.cold === null ? 'none' : ms(row.cold);
         const warm = row.warm === null ? 'none' : ms(row.warm);
         return `| ${cell(row.name)} | ${phase} | ${cold} | ${warm} |`;
       }),

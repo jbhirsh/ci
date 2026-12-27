@@ -80,6 +80,13 @@ describe('table', () => {
     expect(md).toContain('| session | total | not seen this run | 8ms |');
   });
 
+  it('takes no first paint for a cold start seen, and still shows its first visit', () => {
+    const paint = [{ name: '/', phase: 'first-contentful-paint', start: 'cold' as const, ms: 812 }];
+    const md = table(results([...paint, ...warm5('games', 'total', 12)]));
+    expect(md).toContain('| / | first-contentful-paint | 812ms | none |');
+    expect(md).toContain('| games | total | not seen this run | 12ms |');
+  });
+
   it('names the repeats setting in the Warm heading, whatever the rows hold', () => {
     // Two pages each expecting games (10 warm rows), or every warm one cached (none).
     const twice = table(results([...warm5('games', 'total', 12), ...warm5('games', 'total', 12)]), {
