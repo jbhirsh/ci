@@ -4,19 +4,25 @@
 //     node scope.ts <base ref>
 //
 // Run in the app's checkout, or APP_ROOT. Prints the entries, and writes the step outputs `run` (true/false),
-// `mutate` (the entries comma-joined) and `reason` (changed, smoke or none).
+// `mutate` (the entries comma-joined) and `reason` (changed, smoke or none). It lists what tests may
+// no longer catch in reports/stryker-caught.json (caught.ts), and their files in the `retest` output.
 
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import type ts from 'typescript';
 import { setOutput } from '../lib/actions.ts';
 import { appRoot, importFromApp } from '../lib/app.ts';
 import { commentOnly } from '../comment-only/code.ts';
 import { typescriptFor } from '../comment-only/git.ts';
 import { matches } from '../lib/match.ts';
+import { BASELINE, EXPECTED, MOST_CAUGHT, caughtBy, joined, sampled } from './caught.ts';
+import type { Caught } from './caught.ts';
+import { inRanges, parseReport, parseScope, readText } from './report.ts';
+import { SUPPORT, weakened } from './weakened.ts';
 import { readSettings, readStrykerConfig, wiringGlobs } from './settings.ts';
 import type { Settings } from './settings.ts';
-import type { LineRange } from './report.ts';
+import type { LineRange, Report } from './report.ts';
 import { isMain } from '../lib/entry.ts';
 
 /**
@@ -76,9 +82,11 @@ export function imported(test: string, text: string, exists: (file: string) => b
     const to = path.posix.join(path.posix.dirname(test), specifier);
     // A `.js` or `.mjs` specifier can name a TypeScript file. Without an extension it can be a
     // folder, which `exists` also finds, so it is never tried bare.
-    const candidates = SCRIPT_FILE.test(to)
-      ? [to, ...['.ts', '.tsx'].map((e) => to.replace(/\.m?js$/, e))]
-      : [...SUBJECT_EXTENSIONS, '.js', '/index.ts', '/index.tsx'].map((e) => to + e);
+    const candidates = to.endsWith('.json')
+      ? [to]
+      : SCRIPT_FILE.test(to)
+        ? [to, ...['.ts', '.tsx'].map((e) => to.replace(/\.m?js$/, e))]
+        : [...SUBJECT_EXTENSIONS, '.js', '/index.ts', '/index.tsx'].map((e) => to + e);
     const file = candidates.find(exists);
     if (file !== undefined && !TEST_FILE.test(file)) found.add(file);
   }
@@ -147,6 +155,10 @@ export type ScopeIo = {
   ranges: (file: string) => LineRange[] | null;
   /** whether the file's change is comments alone (../comment-only/code.ts) */
   sameCode?: (file: string) => boolean;
+  /** `git diff -U0` from `before` to the PR's `file`, or null when the PR has no such file */
+  diff?: (file: string, before: string) => string | null;
+  /** reads a test's parts, or null before the install (weakened.ts) */
+  api?: typeof ts | null;
 };
 
 /**
@@ -189,6 +201,7 @@ export async function scopeEntries(
   { mutate, testSubjects, formatCheck }: { mutate: string[]; testSubjects: boolean; formatCheck: boolean },
   io: ScopeIo,
   removed: string[] = [],
+  caught: Caught[] = [],
 ) {
   // A changed test mutates its subject whole, with the parts it passes on: weakened tests can spare
   // any mutant (`testSubjects`).
@@ -216,10 +229,58 @@ export async function scopeEntries(
       }
     }
   }
-  return [...lines].flatMap(([file, ranges]) => mutateEntries(file, ranges));
+  // What the changed tests caught on main (caught.ts), wherever its source is.
+  for (const { file, lines: range } of caught) {
+    const known = lines.get(file);
+    if (known !== null) lines.set(file, joined([...(known ?? []), range]));
+  }
+  return fitted(lines);
 }
 
-export type PrScope = { entries: string[]; reason: 'changed' | 'smoke' | 'none' };
+/**
+ * Those of `all` a run takes: at most `most`. A sample's line ranges hold other caught mutants, which
+ * run too, so what counts is every one the entries hold.
+ */
+export function budgeted(all: Caught[], cwd: string, most = MOST_CAUGHT) {
+  if (all.length <= most) return all;
+  const held = (size: number) => {
+    const lines: Map<string, LineRange[]> = new Map();
+    for (const { file, lines: range } of sampled(all, size)) lines.set(file, [...(lines.get(file) ?? []), range]);
+    const entries = fitted(new Map([...lines].map(([file, ranges]) => [file, joined(ranges)])));
+    const scope = parseScope(entries, cwd);
+    return all.filter(({ file, lines: [first, last] }) => {
+      const ranges = scope.get(file);
+      return ranges && inRanges({ id: '', location: { start: { line: first }, end: { line: last } } }, ranges);
+    });
+  };
+  // The largest sample that holds no more than `most`.
+  let [fits, over] = [0, most + 1];
+  while (over - fits > 1) {
+    const size = Math.floor((fits + over) / 2);
+    if (held(size).length <= most) fits = size;
+    else over = size;
+  }
+  return held(fits);
+}
+
+/** Linux refuses one argument over 128 KB, and the list is passed as one. */
+export const MOST_CHARACTERS = 100_000;
+
+/** The entries for `lines`. Too long a list takes each file from its first line to its last. */
+export function fitted(lines: Map<string, LineRange[] | null>) {
+  const entries = [...lines].flatMap(([file, ranges]) => mutateEntries(file, ranges));
+  if (entries.join(',').length <= MOST_CHARACTERS) return entries;
+  return [...lines].flatMap(([file, ranges]) =>
+    mutateEntries(file, ranges?.length ? [[ranges[0][0], Math.max(...ranges.map((r) => r[1]))]] : ranges),
+  );
+}
+
+export type PrScope = {
+  entries: string[];
+  reason: 'changed' | 'smoke' | 'none';
+  /** with main's results, when tests may be weaker: their files, and what they caught there */
+  recheck?: { tests: string[]; caught: Caught[] };
+};
 
 /**
  * The PR run's entries: its changed lines, else the smoke scope when `touched` changes the setup,
@@ -232,6 +293,8 @@ export async function prScope({
   mutate,
   settings,
   io,
+  baseline = null,
+  root = '',
 }: {
   changed: string[];
   removed: string[];
@@ -239,15 +302,34 @@ export async function prScope({
   mutate: string[];
   settings: Settings;
   io: ScopeIo;
+  /** main's incremental results, when there are any */
+  baseline?: Report | null;
+  root?: string;
 }): Promise<PrScope> {
   // The smoke run shows a broken Stryker setup. Otherwise Stryker's steps are skipped and the
   // required check still reports. A smoke run on every PR held up bots' PRs.
-  const entries = await scopeEntries(changed, { ...settings, mutate }, io, removed);
-  if (entries.length > 0) return { entries, reason: 'changed' };
-  if (settings.smoke.length > 0 && wiringChanged(touched, wiringGlobs(settings))) {
-    return { entries: [...settings.smoke], reason: 'smoke' };
+  const { ids, files: tests } =
+    baseline && settings.testSubjects
+      ? weakened(baseline, [...changed, ...removed], root, { api: null, ...io }, (file) =>
+          imported(file, io.now(file) ?? '', io.exists),
+        )
+      : { ids: new Set<string>(), files: [] };
+  const all = baseline
+    ? caughtBy(baseline, ids, root, io.diff ?? (() => null)).filter((c) => inMutateScope(c.file, mutate))
+    : [];
+  const caught = budgeted(all, root);
+  if (caught.length < all.length) {
+    console.log(
+      `::warning::The changed tests caught ${all.length} mutants on main: too many for one job, so ${caught.length} are checked.`,
+    );
   }
-  return { entries: [], reason: 'none' };
+  const recheck = tests.length > 0 ? { recheck: { tests, caught } } : {};
+  const entries = await scopeEntries(changed, { ...settings, mutate }, io, removed, caught);
+  if (entries.length > 0) return { entries, reason: 'changed', ...recheck };
+  if (settings.smoke.length > 0 && wiringChanged(touched, wiringGlobs(settings))) {
+    return { entries: [...settings.smoke], reason: 'smoke', ...recheck };
+  }
+  return { entries: [], reason: 'none', ...recheck };
 }
 
 export type Prettier = {
@@ -334,6 +416,7 @@ export function gitScope(root: string, baseRef: string, prettier: Prettier | nul
   // Without TypeScript, as before the install, a script counts as changed: that only over-counts.
   const api = typescriptFor(root);
   const io: ScopeIo = {
+    api,
     sameCode: (file) => {
       const [was, is] = [show(base, file), show('HEAD', file)];
       if (was === null || is === null) return false;
@@ -343,6 +426,18 @@ export function gitScope(root: string, baseRef: string, prettier: Prettier | nul
     now: (file) => show('HEAD', file),
     format: prettierFormat(prettier, root),
     exists: (file) => existsSync(path.join(root, file)),
+    diff: (file, before) => {
+      try {
+        const old = execFileSync('git', ['hash-object', '-w', '--stdin'], {
+          cwd: root,
+          encoding: 'utf8',
+          input: before,
+        });
+        return git('diff', '-U0', '--no-ext-diff', '--no-color', old.trim(), git('rev-parse', `HEAD:${file}`).trim());
+      } catch {
+        return null;
+      }
+    },
     ranges: (file) => {
       try {
         git('cat-file', '-e', `${base}:${file}`);
@@ -373,7 +468,10 @@ export async function scopeFor(root: string, baseRef: string): Promise<PrScope> 
   const { mutate } = readStrykerConfig(settings, root);
   const prettier = settings.formatCheck ? await loadPrettier(root) : null;
   const { changed, removed, touched, io } = gitScope(root, baseRef, prettier);
-  return prScope({ changed, removed, touched, mutate, settings, io });
+  // main's results run to hundreds of megabytes of JSON parsed: read only when tests may have changed.
+  const tested = [...changed, ...removed].some((file) => TEST_FILE.test(file) || SUPPORT.test(file));
+  const baseline = tested ? parseReport(readText(path.join(root, BASELINE))) : null;
+  return prScope({ changed, removed, touched, mutate, settings, io, baseline, root });
 }
 
 const MESSAGES = {
@@ -391,8 +489,18 @@ export async function main(args: string[], root: string = appRoot()) {
     console.error('Usage: scope.ts <base ref>');
     return 2;
   }
-  const { entries, reason } = await scopeFor(root, baseRef);
+  const { entries, reason, recheck } = await scopeFor(root, baseRef);
   console.log([MESSAGES[reason], ...entries].join('\n'));
+  if (!existsSync(path.join(root, BASELINE))) {
+    console.log("No mutation results from main: a changed test mutates only the source it's named for.");
+  }
+  // Written each time: the pass before the install counts more, and caught.ts must not read its list.
+  mkdirSync(path.join(root, path.dirname(EXPECTED)), { recursive: true });
+  writeFileSync(path.join(root, EXPECTED), JSON.stringify(recheck?.caught ?? []));
+  if (recheck) {
+    console.log(`The changed tests caught ${recheck.caught.length} mutants on main: those lines are mutated too.`);
+    setOutput('retest', recheck.tests.join(','));
+  }
   setOutput('run', String(entries.length > 0));
   setOutput('mutate', entries.join(','));
   setOutput('reason', reason);

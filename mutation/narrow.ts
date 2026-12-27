@@ -1,16 +1,16 @@
 // Narrows a restored Stryker incremental file to what a PR run mutates,
 // rewriting it in place.
 //
-// In incremental mode, Stryker scores every old result, in scope or not. Main's baseline would dilute
-// a three-file PR with the whole project. A PR's own old results could fail it on unchanged files,
-// or lift untested code. So unscoped files are dropped, and line scopes keep only contained mutants
-// (report.ts). Test files stay: Stryker detects changed tests with them.
+// In incremental mode, Stryker scores every old result, in scope or not. Main's baseline would
+// dilute a small PR with the whole project. A PR's own old results could fail it on unchanged
+// files. So unscoped files and lines are dropped (report.ts). Test files stay: Stryker reads them.
 //
-// Usage: node narrow.ts <incremental file> <comma-separated scope>
+// Usage: node narrow.ts <incremental file> <comma-separated scope> [comma-separated changed tests]
 
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { appRoot } from '../lib/app.ts';
+import { killedByAny, testIds } from './caught.ts';
 import { inRanges, parseReport, parseScope, readText, relativeName } from './report.ts';
 import { readSettings, readStrykerConfig } from './settings.ts';
 import type { Mutant, Report } from './report.ts';
@@ -48,18 +48,24 @@ export function narrow(
   cwd: string,
   read: (file: string) => string | null = (file) => readText(path.resolve(cwd, file)),
   ignoresStatic = false,
+  retest: ReadonlySet<string> = new Set(),
 ): Report {
+  // A verdict a changed test gave is run again. Stryker sees a test's own body change, not a shared
+  // fixture above it.
+  const distrusted = testIds(report, retest, cwd);
   const wanted = parseScope(scope, cwd);
   const files: NonNullable<Report['files']> = {};
   // With static mutants ignored, a static one stays only if covered and caught. A sweep testing
   // them leaves uncovered results that would count here. A survivor covered only by a test's
   // fresh import stays covered after that stops.
   const kept = (m: Mutant) =>
-    !ignoresStatic || m.static !== true || (Boolean(m.coveredBy?.length) && m.status !== 'Survived');
+    !killedByAny(m, distrusted) &&
+    (!ignoresStatic || m.static !== true || (Boolean(m.coveredBy?.length) && m.status !== 'Survived'));
   for (const [name, original] of Object.entries(report.files ?? {})) {
     const key = relativeName(name, cwd);
     if (!wanted.has(key)) continue;
-    const file = ignoresStatic ? { ...original, mutants: original.mutants?.filter(kept) ?? [] } : original;
+    const file =
+      ignoresStatic || distrusted.size > 0 ? { ...original, mutants: original.mutants?.filter(kept) ?? [] } : original;
     const ranges = wanted.get(key);
     if (!ranges) {
       files[name] = file;
@@ -96,6 +102,7 @@ export function narrowFile(
   cwd: string,
   log: (line: string) => void = console.log,
   ignoresStatic = false,
+  retest: ReadonlySet<string> = new Set(),
 ) {
   if (!existsSync(file)) {
     log(`No incremental file at ${file}: every mutant in scope will run.`);
@@ -107,7 +114,7 @@ export function narrowFile(
     log(`Unreadable incremental file at ${file}, removed: every mutant in scope will run.`);
     return;
   }
-  const narrowed = narrow(report, scope, cwd, undefined, ignoresStatic);
+  const narrowed = narrow(report, scope, cwd, undefined, ignoresStatic, retest);
   writeFileSync(file, JSON.stringify(narrowed));
   const kept = Object.keys(narrowed.files ?? {}).length;
   const total = Object.keys(report.files ?? {}).length;
@@ -118,13 +125,20 @@ export function narrowFile(
  * The command line: `<file> <scope>`. Returns the exit code.
  */
 export function main(args: string[], cwd: string = appRoot()) {
-  const [file, scope] = args;
+  const [file, scope, retest = ''] = args;
   if (!file || scope === undefined) {
-    console.error('Usage: narrow.ts <incremental file> <comma-separated files or file:lines>');
+    console.error('Usage: narrow.ts <incremental file> <comma-separated files or file:lines> [changed tests]');
     return 2;
   }
   const config = readStrykerConfig(readSettings(cwd), cwd);
-  narrowFile(file, scope.split(','), cwd, console.log, config.raw.ignoreStatic === true);
+  narrowFile(
+    file,
+    scope.split(','),
+    cwd,
+    console.log,
+    config.raw.ignoreStatic === true,
+    new Set(retest.split(',').filter(Boolean)),
+  );
   return 0;
 }
 
