@@ -539,6 +539,25 @@ describe('crawl, saved data', () => {
   });
 });
 
+describe('crawl, painting', () => {
+  it('stops each load painting before the app’s ready, and leaves a replay of its own painted', async () => {
+    const f = fake({ '/': {} });
+    const calls: string[] = [];
+    const evaluate = f.page.evaluate.bind(f.page);
+    f.page.evaluate = async (expr) => {
+      if (expr.includes('opacity: 0')) calls.push('unpaint');
+      return evaluate(expr);
+    };
+    const ready = async () => void calls.push('ready');
+    await crawl(f.page, 'http://app.test', { panels: false, ready });
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.join()).toBe(calls.map((_, i) => (i % 2 ? 'ready' : 'unpaint')).join());
+    calls.length = 0;
+    await replay(f.page, 'http://app.test', '/', [], { ready });
+    expect(calls).toEqual(['ready']);
+  });
+});
+
 describe('crawl, on several pages', () => {
   const crawlOn = async (count: number, site: Site, saved?: Record<string, string>) => {
     const fakes = Array.from({ length: count }, () => fake(site));
