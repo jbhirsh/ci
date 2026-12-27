@@ -11,7 +11,7 @@ description: >-
   the job fails if any failed. The review's table goes to the attach step
   through a folder on the runner, not an artifact. The job needs actions and
   contents read, statuses, pull-requests and issues write. Give it a
-  concurrency group of its own on the PR's number (visual-review-<repo>-<number>),
+  concurrency group of its own on the PR's commit (sync/callers/visual-review.yml),
   not the GIF attach's: a review takes minutes, and sharing would let the run
   its own description edit starts cancel a waiting GIF attach. Every edit
   re-reads the description just before writing it (attach.ts).
@@ -53,13 +53,14 @@ runs:
         node-version: 24
         package-manager-cache: false
 
-    # After a push, the description's table is stale until the new shots compare. Say so before
-    # find, which reviews the head if its run finished (ci#239).
+    # After a push, the old table is stale until the new shots compare. Say so before find, which
+    # reviews the head if its run finished (ci#239). A GIF run may have replaced the description run.
     - name: Replace a stale table with a waiting note
       if: >-
         (github.event_name == 'pull_request' && github.event.action == 'synchronize') ||
         (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' &&
         (endsWith(github.event.workflow_run.path, '/pr-description.yml') ||
+        endsWith(github.event.workflow_run.path, '/pr-gif.yml') ||
         endsWith(github.event.workflow_run.path, '/pr-changes.yml')))
       shell: bash
       env:
