@@ -22,12 +22,7 @@ export function inkBox(image: Image, region: Box, inset = 0): Box | null {
   const w = Math.max(0, Math.min(image.width, Math.ceil(region.x + region.w - inset)) - x0);
   const h = Math.max(0, Math.min(image.height, Math.ceil(region.y + region.h - inset)) - y0);
   const at = (x: number, y: number) => (y * image.width + x) * 4;
-  // the region's pixels, row by row: k is (k % w, k / w) from its top left
-  const edge = (k: number) => {
-    const x = k % w;
-    const y = Math.floor(k / w);
-    return x === 0 || y === 0 || x === w - 1 || y === h - 1;
-  };
+  const edge = edgeKeys(w, h);
   // background is the edge's commonest color, since round fill corners show a photo behind. With an
   // inset, it is the left-middle pixel, inside the control's rounded fill.
   const o =
@@ -35,7 +30,7 @@ export function inkBox(image: Image, region: Box, inset = 0): Box | null {
       ? at(x0, Math.floor(y0 + h / 2))
       : edgeColour(
           image,
-          edgeKeys(w, h, edge).map((k) => at(x0 + (k % w), y0 + Math.floor(k / w))),
+          edge.map((k) => at(x0 + (k % w), y0 + Math.floor(k / w))),
         );
   const [br, bg, bb] = [image.data[o], image.data[o + 1], image.data[o + 2]];
   const ink = inkMask(image, x0, y0, w, h, br, bg, bb);
@@ -43,29 +38,32 @@ export function inkBox(image: Image, region: Box, inset = 0): Box | null {
   // all. Inside an inset, a link's glyph may touch the edge: drop only what lies wholly in corners.
   const corner = inset > 0 ? Math.ceil(Math.min(w, h) / 3) : Infinity;
   const inner = withoutEdge(ink, w, h, edge, corner);
-  return boundsOf(inner.includes(1) ? inner : ink, w, x0, y0);
+  return boundsOf(inner, w, h, x0, y0) ?? boundsOf(ink, w, h, x0, y0);
 }
 
-// These visit millions of pixels on long 4x pages, so they use typed arrays. Offset arrays or
-// tuples per pixel took most of a page lint's time.
+// These visit millions of pixels on long 4x pages, so they are plain loops over typed arrays. A
+// callback a pixel, with a division in it to find its row, took most of a capture's time.
 
 /** 1 for each pixel of the region that differs enough from the background, row by row. */
 function inkMask(image: Image, x0: number, y0: number, w: number, h: number, br: number, bg: number, bb: number) {
   const { data } = image;
   const ink = new Uint8Array(w * h);
-  ink.forEach((_, k) => {
-    const i = ((y0 + Math.floor(k / w)) * image.width + x0 + (k % w)) * 4;
-    if (Math.abs(data[i] - br) + Math.abs(data[i + 1] - bg) + Math.abs(data[i + 2] - bb) > THRESHOLD) ink[k] = 1;
-  });
+  for (let y = 0, k = 0; y < h; y++) {
+    let i = ((y0 + y) * image.width + x0) * 4;
+    for (const end = k + w; k < end; k++, i += 4)
+      if (Math.abs(data[i] - br) + Math.abs(data[i + 1] - bg) + Math.abs(data[i + 2] - bb) > THRESHOLD) ink[k] = 1;
+  }
   return ink;
 }
 
 /** The keys (row by row from the top left) of a region's outermost pixels, in order. */
-function edgeKeys(w: number, h: number, edge: (k: number) => boolean): number[] {
+function edgeKeys(w: number, h: number): number[] {
   const keys: number[] = [];
-  new Uint8Array(w * h).forEach((_, k) => {
-    if (edge(k)) keys.push(k);
-  });
+  for (let y = 0; y < h; y++) {
+    // a middle row has only its two ends on the edge
+    const step = y === 0 || y === h - 1 ? 1 : Math.max(1, w - 1);
+    for (let x = 0; x < w; x += step) keys.push(y * w + x);
+  }
   return keys;
 }
 
@@ -73,31 +71,32 @@ function edgeKeys(w: number, h: number, edge: (k: number) => boolean): number[] 
  * The ink mask minus edge-touching connected runs lying within `corner` pixels of a corner. Runs are
  * found on a copy with a clear border, so steps off a row need no guard.
  */
-function withoutEdge(ink: Uint8Array, w: number, h: number, edge: (k: number) => boolean, corner: number): Uint8Array {
+function withoutEdge(ink: Uint8Array, w: number, h: number, edge: number[], corner: number): Uint8Array {
   const W = w + 2;
-  const padded = (k: number) => (Math.floor(k / w) + 1) * W + (k % w) + 1;
   const grid = new Uint8Array(W * (h + 2));
-  ink.forEach((v, k) => {
-    grid[padded(k)] = v;
-  });
+  for (let y = 0; y < h; y++) grid.set(ink.subarray(y * w, (y + 1) * w), (y + 1) * W + 1);
   const inCorner = (q: number) => {
     const x = (q % W) - 1;
     const y = Math.floor(q / W) - 1;
     return (x < corner || x >= w - corner) && (y < corner || y >= h - corner);
   };
   const out = Uint8Array.from(ink);
-  for (const start of edgeKeys(w, h, edge).map(padded)) {
+  for (const k of edge) {
+    const start = (Math.floor(k / w) + 1) * W + (k % w) + 1;
     if (grid[start] !== 1) continue;
-    const run: number[] = [];
-    const stack = [start];
+    // the run so far, which is also the list of pixels still to look round
+    const run = [start];
     grid[start] = 2;
-    for (let q = stack.pop(); q !== undefined; q = stack.pop()) {
-      run.push(q);
-      for (const n of [q - 1, q + 1, q - W, q + W]) {
-        if (grid[n] !== 1) continue;
-        grid[n] = 2;
-        stack.push(n);
-      }
+    const step = (n: number) => {
+      if (grid[n] !== 1) return;
+      grid[n] = 2;
+      run.push(n);
+    };
+    for (const q of run) {
+      step(q - 1);
+      step(q + 1);
+      step(q - W);
+      step(q + W);
     }
     if (run.every(inCorner)) for (const q of run) out[(Math.floor(q / W) - 1) * w + (q % W) - 1] = 0;
   }
@@ -105,19 +104,20 @@ function withoutEdge(ink: Uint8Array, w: number, h: number, edge: (k: number) =>
 }
 
 /** The bounding box of a mask's set pixels, in the image's pixels, or null when none is set. */
-function boundsOf(mask: Uint8Array, w: number, x0: number, y0: number): Box | null {
+function boundsOf(mask: Uint8Array, w: number, h: number, x0: number, y0: number): Box | null {
   let left = Infinity;
   let right = -Infinity;
   let top = Infinity;
   let bottom = -Infinity;
-  // a loop rather than Math.min(...xs): a region a whole screen wide holds millions of pixels
-  mask.forEach((v, k) => {
-    if (v !== 1) return;
-    left = Math.min(left, k % w);
-    right = Math.max(right, k % w);
-    top = Math.min(top, Math.floor(k / w));
-    bottom = Math.max(bottom, Math.floor(k / w));
-  });
+  for (let y = 0; y < h; y++) {
+    const row = mask.subarray(y * w, (y + 1) * w);
+    const first = row.indexOf(1);
+    if (first < 0) continue;
+    left = Math.min(left, first);
+    right = Math.max(right, row.lastIndexOf(1));
+    top = Math.min(top, y);
+    bottom = y;
+  }
   if (left === Infinity) return null;
   return { x: x0 + left, y: y0 + top, w: right - left + 1, h: bottom - top + 1 };
 }
