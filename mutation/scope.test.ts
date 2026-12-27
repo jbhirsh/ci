@@ -7,8 +7,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { stepOutputs } from '../lib/test-script.ts';
 import {
   addedRanges,
+  coveredBy,
   formatOnly,
   gitScope,
+  imported,
   inMutateScope,
   loadPrettier,
   main,
@@ -302,6 +304,58 @@ describe('subjects', () => {
   });
 });
 
+describe('imported', () => {
+  const load = (specifier: string, ...files: string[]) =>
+    imported('src/__tests__/x.test.ts', `import a from '${specifier}';`, (f) => files.includes(f));
+
+  it('reads a .js or .mjs specifier as the file it names, or its TypeScript source', () => {
+    expect(load('../a.js', 'src/a.js', 'src/a.ts')).toEqual(['src/a.js']);
+    expect(load('../a.js', 'src/a.ts')).toEqual(['src/a.ts']);
+    expect(load('../a.mjs', 'src/a.ts')).toEqual(['src/a.ts']);
+    expect(load('../a.js', 'src/a.tsx')).toEqual(['src/a.tsx']);
+    expect(load('../a.tsx', 'src/a.tsx')).toEqual(['src/a.tsx']);
+    expect(load('../a.jsx', 'src/a.jsx')).toEqual(['src/a.jsx']);
+    expect(load('../a.cjs', 'src/a.cjs')).toEqual(['src/a.cjs']);
+    // only the ending is swapped, not the same letters earlier in the path
+    expect(load('../x.js/a.js', 'src/x.js/a.ts')).toEqual(['src/x.js/a.ts']);
+  });
+
+  it('adds an extension or an index to a specifier that has none', () => {
+    for (const file of ['src/a.ts', 'src/a.tsx', 'src/a.mjs', 'src/a.js', 'src/a/index.ts', 'src/a/index.tsx']) {
+      expect(load('../a', file), file).toEqual([file]);
+    }
+    // a dot in the name is not an extension
+    expect(load('../a.json.data', 'src/a.json.data.ts')).toEqual(['src/a.json.data.ts']);
+    expect(load('../a.tsv', 'src/a.tsv.ts')).toEqual(['src/a.tsv.ts']);
+  });
+});
+
+describe('coveredBy', () => {
+  const io = {
+    before: () => "import '../b';\nimport '../legacy';",
+    exists: (f: string) => ['src/b.ts', 'src/legacy.ts'].includes(f),
+  };
+  const covered = (removed: string[], test = 'src/__tests__/a.test.ts') => coveredBy(test, mutate, io, removed);
+
+  it('keeps to the globs', () => {
+    expect(covered([])).toEqual(['src/b.ts']);
+  });
+
+  it('takes the source a test is named for as gone only when a mutable file of that name went', () => {
+    expect(covered(['src/a.ts'])).toEqual([]);
+    expect(covered(['src/deep/a.tsx'])).toEqual([]);
+    expect(covered(['src/a.ts'], 'src/__tests__/a.cache.test.ts')).toEqual([]);
+    expect(covered(['src/a.cache.ts'], 'src/__tests__/a.cache.test.ts')).toEqual([]);
+    for (const other of ['src/c.ts', 'docs/a.md', 'src/__tests__/a.test.ts', 'src/legacy.ts']) {
+      expect(covered([other]), other).toEqual(['src/b.ts']);
+    }
+    // only the last infix and extension come off a name
+    expect(covered(['src/a.ts'], 'src/__tests__/a.b.c.test.ts')).toEqual(['src/b.ts']);
+    expect(covered(['src/a.tsv.ts'])).toEqual(['src/b.ts']);
+    expect(covered(['src/a.c.ts'], 'src/__tests__/a.b.c.test.ts')).toEqual(['src/b.ts']);
+  });
+});
+
 describe('addedRanges', () => {
   it('reads the new side of each hunk, a missing count meaning one line', () => {
     const diff = [
@@ -480,6 +534,12 @@ describe('scopeEntries', () => {
     expect(await scopeEntries(['src/tested.test.ts'], off, r)).toEqual([]);
   });
 
+  it('maps no deleted test to what it covered without testSubjects', async () => {
+    const off = { ...rules, testSubjects: false };
+    expect(await scopeEntries([], off, r, ['src/tested.test.ts'])).toEqual([]);
+    expect(await scopeEntries([], rules, r, ['src/tested.test.ts'])).toEqual(['src/tested.ts']);
+  });
+
   it('keeps to the globs, and lists a file once', async () => {
     expect(await scopeEntries(['src/legacy.ts', 'README.md', 'src/tested.ts', 'src/tested.test.ts'], rules, r)).toEqual(
       ['src/tested.ts'],
@@ -504,7 +564,8 @@ describe('scopeEntries', () => {
 describe('prScope', () => {
   const settings = parseSettings({ smoke: ['src/utils/formatTime.ts', 'src/utils/sorting.ts'] });
   const io = fakeRepo({ base: { 'src/a.ts': 'a', 'src/gone.ts': 'g' }, head: { 'src/a.ts': 'b' } });
-  const run = (changed: string[], touched: string[] = changed) => prScope({ changed, touched, mutate, settings, io });
+  const run = (changed: string[], touched: string[] = changed) =>
+    prScope({ changed, removed: [], touched, mutate, settings, io });
 
   it('mutates the changed lines when there are any', async () => {
     expect(await run(['src/a.ts', 'package.json'])).toEqual({
@@ -528,6 +589,7 @@ describe('prScope', () => {
   it('runs nothing for a setup change with no smoke scope', async () => {
     const none = await prScope({
       changed: ['package.json'],
+      removed: [],
       touched: ['package.json'],
       mutate,
       settings: parseSettings({}),
@@ -616,6 +678,89 @@ describe('against a base in git', () => {
       entries: ['src/changed.ts:2-2', 'src/changed.ts:4-5', 'src/covered.ts', 'src/new.ts'],
       reason: 'changed',
     });
+  });
+
+  it('mutates whole what a deleted test covered, by its name', async () => {
+    const app = repo(base);
+    app.git('checkout', '-q', '-b', 'pr');
+    app.commit({}, ['src/covered.test.ts']);
+    expect(await scopeFor(app.root, 'main')).toEqual({ entries: ['src/covered.ts'], reason: 'changed' });
+  });
+
+  it('mutates whole what a deleted test imported, when no source has its name', async () => {
+    const app = repo({
+      ...base,
+      'src/util/parse.ts': 'export const p = 1;\n',
+      'src/util/index.ts': 'export const u = 1;\n',
+      'src/__tests__/behaviour.test.ts': [
+        "import { p } from '../util/parse';",
+        "import type { c } from '../changed';",
+        "const u = await import('../util');",
+        "import '../gone';",
+        "vi.mock('../shrunk');",
+      ].join('\n'),
+    });
+    app.git('checkout', '-q', '-b', 'pr');
+    app.commit({}, ['src/__tests__/behaviour.test.ts']);
+    expect(await scopeFor(app.root, 'main')).toEqual({
+      entries: ['src/util/parse.ts', 'src/util/index.ts'],
+      reason: 'changed',
+    });
+  });
+
+  it('counts a test renamed out of the runner as deleted, and a plain move as nothing', async () => {
+    const app = repo(base);
+    app.git('checkout', '-q', '-b', 'pr');
+    app.git('mv', 'src/covered.test.ts', 'src/moved.test.ts');
+    app.commit({});
+    expect(await scopeFor(app.root, 'main')).toEqual({ entries: [], reason: 'none' });
+    app.git('mv', 'src/moved.test.ts', 'src/covered.test.ts.off');
+    app.commit({});
+    expect(await scopeFor(app.root, 'main')).toEqual({ entries: ['src/covered.ts'], reason: 'changed' });
+  });
+
+  const behaviour = {
+    ...base,
+    'src/util/parse.ts': 'export const p = 1;\n',
+    'src/util/index.ts': 'export const u = 1;\n',
+  };
+  const lines = [
+    "import { p } from '../util/parse';",
+    'it("reads", () => {});',
+    'it("writes", () => {});',
+    'it("keeps", () => {});',
+  ];
+
+  it('mutates nothing for a test moved with only its import paths fixed', async () => {
+    const text = [...lines, "vi.mock('./near');"].join('\n');
+    const app = repo({ ...behaviour, 'src/__tests__/parse.test.ts': text });
+    app.git('checkout', '-q', '-b', 'pr');
+    const moved = text.replace("'../util/parse'", "'../../util/parse'").replace("'./near'", "'../near'");
+    app.commit({ 'src/__tests__/sub/parse.test.ts': moved }, ['src/__tests__/parse.test.ts']);
+    expect(await scopeFor(app.root, 'main')).toEqual({ entries: [], reason: 'none' });
+    app.commit({ 'src/__tests__/sub/parse.test.ts': moved.replace('it("keeps", () => {});', '') });
+    expect(await scopeFor(app.root, 'main')).toEqual({ entries: ['src/util/parse.ts'], reason: 'changed' });
+  });
+
+  it('counts a test re-added against another module as deleted', async () => {
+    const app = repo({ ...behaviour, 'src/__tests__/parse.test.ts': lines.join('\n') });
+    app.git('checkout', '-q', '-b', 'pr');
+    const other = lines.join('\n').replace("'../util/parse'", "'../util'");
+    app.commit({ 'src/__tests__/other.test.ts': other }, ['src/__tests__/parse.test.ts']);
+    expect(await scopeFor(app.root, 'main')).toEqual({ entries: ['src/util/parse.ts'], reason: 'changed' });
+  });
+
+  it('leaves the other imports of a test deleted along with the source it is named for', async () => {
+    const test = [...lines, "import '../util';"].join('\n');
+    const app = repo({ ...behaviour, 'src/__tests__/parse.test.ts': test });
+    app.git('checkout', '-q', '-b', 'pr');
+    app.commit({}, ['src/__tests__/parse.test.ts', 'src/util/parse.ts']);
+    expect(await scopeFor(app.root, 'main')).toEqual({ entries: [], reason: 'none' });
+  });
+
+  it('reads the import after an exported type', () => {
+    const text = "export type A = number;\nimport { a } from '../a';";
+    expect(imported('src/__tests__/x.test.ts', text, (f) => f === 'src/a.ts')).toEqual(['src/a.ts']);
   });
 
   it('runs the smoke scope for a deleted setup file, and nothing for docs', async () => {

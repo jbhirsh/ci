@@ -21,8 +21,8 @@ export type Settings = {
   /** The smoke scope: a few small files the `mutate` globs take. Without any, no smoke run. */
   smoke: string[];
   /**
-   * Whether a changed test file stands for the source it covers, mutated whole (scope.ts). So a PR
-   * that only weakens a test is still tested against that code.
+   * Whether a changed or deleted test file stands for the source it covers, mutated whole
+   * (scope.ts). So a PR that only weakens or drops a test is still tested against that code.
    */
   testSubjects: boolean;
   /** Whether a file whose change is formatting alone, by the app's Prettier, is left out. */

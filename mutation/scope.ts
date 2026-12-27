@@ -41,6 +41,8 @@ export function wiringChanged(files: string[], globs: string[]) {
 
 const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
 
+const SCRIPT_FILE = /\.[cm]?[jt]sx?$/;
+
 /** The extensions a test's subject may have, in the order they're listed. */
 const SUBJECT_EXTENSIONS = ['.ts', '.tsx', '.mjs'];
 
@@ -57,6 +59,59 @@ export function subjects(file: string, exists: (file: string) => boolean) {
     SUBJECT_EXTENSIONS.map((extension) => b + extension).filter((c) => !TEST_FILE.test(c) && exists(c));
   const exact = sources(base);
   return exact.length > 0 ? exact : sources(base.replace(/\.[\w-]+$/, ''));
+}
+
+// What a module's text loads: `from`, `import`, `require` and the runners' `importActual`, of a
+// relative path. A type-only import loads nothing, and nor does `vi.mock`.
+const TYPE_ONLY = /^\s*(?:import|export)\s+type\s[^'";=]*\bfrom\s*['"][^'"]*['"]/gm;
+const IMPORTED =
+  /(?:\bfrom|\bimport|\b(?:require|requireActual|importActual)(?:<[^()]*>)?\s*\()\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g;
+
+/**
+ * The files a test at `test` loads by a relative path, as far as `exists` finds them.
+ */
+export function imported(test: string, text: string, exists: (file: string) => boolean) {
+  const found = new Set<string>();
+  for (const [, specifier] of text.replace(TYPE_ONLY, '').matchAll(IMPORTED)) {
+    const to = path.posix.join(path.posix.dirname(test), specifier);
+    // A `.js` or `.mjs` specifier can name a TypeScript file. Without an extension it can be a
+    // folder, which `exists` also finds, so it is never tried bare.
+    const candidates = SCRIPT_FILE.test(to)
+      ? [to, ...['.ts', '.tsx'].map((e) => to.replace(/\.m?js$/, e))]
+      : [...SUBJECT_EXTENSIONS, '.js', '/index.ts', '/index.tsx'].map((e) => to + e);
+    const file = candidates.find(exists);
+    if (file !== undefined && !TEST_FILE.test(file)) found.add(file);
+  }
+  return [...found];
+}
+
+/** A file's name without its folder, extension or `.test`, and again without an infix. */
+function stems(file: string) {
+  const name = path.posix.basename(file).replace(TEST_FILE, '').replace(SCRIPT_FILE, '');
+  return [name, name.replace(/\.[\w-]+$/, '')];
+}
+
+/**
+ * What a deleted test covered in scope: the source it is named for. Else what it imported, for
+ * apps with tests in their own folder. None when its named source went too.
+ */
+export function coveredBy(
+  test: string,
+  mutate: string[],
+  { before, exists }: Pick<ScopeIo, 'before' | 'exists'>,
+  removed: string[],
+) {
+  const inScope = (files: string[]) => files.filter((f) => inMutateScope(f, mutate));
+  const named = inScope(subjects(test, exists));
+  if (named.length > 0) return named;
+  const names = stems(test);
+  if (removed.some((f) => !TEST_FILE.test(f) && inMutateScope(f, mutate) && names.includes(stems(f)[0]))) return [];
+  return inScope(imported(test, before(test) ?? '', exists));
+}
+
+/** A test's text with the folders cut from its relative paths, as a move rewrites them. */
+function withoutPaths(text: string) {
+  return text.replace(/(['"])\.{1,2}\/(?:[^'"\n]*\/)?([^'"\n/]*)\1/g, "'$2'");
 }
 
 /**
@@ -110,13 +165,14 @@ export async function formatOnly(file: string, { before, now, format }: Pick<Sco
 }
 
 /**
- * The --mutate entries for the changed files (deletions already left out),
- * each in-scope file once, in the order first met.
+ * The --mutate entries for the changed files and the `removed` ones, each in-scope file once, in
+ * the order first met. `changed` holds no deletion.
  */
 export async function scopeEntries(
   changed: string[],
   { mutate, testSubjects, formatCheck }: { mutate: string[]; testSubjects: boolean; formatCheck: boolean },
   io: ScopeIo,
+  removed: string[] = [],
 ) {
   // A changed test mutates its subject whole: weakened tests can spare any mutant (`testSubjects`).
   // Else only changed lines. BoardGames' 77 whole components (5,176 mutants) hit a three-hour limit
@@ -134,6 +190,12 @@ export async function scopeEntries(
       lines.set(subject, isTest ? null : io.ranges(subject));
     }
   }
+  // A deleted test mutates what it covered whole, as the tests left have to kill those mutants.
+  if (testSubjects) {
+    for (const test of removed.filter((f) => TEST_FILE.test(f))) {
+      for (const file of coveredBy(test, mutate, io, removed)) lines.set(file, null);
+    }
+  }
   return [...lines].flatMap(([file, ranges]) => mutateEntries(file, ranges));
 }
 
@@ -145,12 +207,14 @@ export type PrScope = { entries: string[]; reason: 'changed' | 'smoke' | 'none' 
  */
 export async function prScope({
   changed,
+  removed,
   touched,
   mutate,
   settings,
   io,
 }: {
   changed: string[];
+  removed: string[];
   touched: string[];
   mutate: string[];
   settings: Settings;
@@ -158,7 +222,7 @@ export async function prScope({
 }): Promise<PrScope> {
   // The smoke run shows a broken Stryker setup. Otherwise Stryker's steps are skipped and the
   // required check still reports. A smoke run on every PR held up bots' PRs.
-  const entries = await scopeEntries(changed, { ...settings, mutate }, io);
+  const entries = await scopeEntries(changed, { ...settings, mutate }, io, removed);
   if (entries.length > 0) return { entries, reason: 'changed' };
   if (settings.smoke.length > 0 && wiringChanged(touched, wiringGlobs(settings))) {
     return { entries: [...settings.smoke], reason: 'smoke' };
@@ -270,7 +334,15 @@ export function gitScope(root: string, baseRef: string, prettier: Prettier | nul
   };
   // --diff-filter=d: --mutate must not get a removed file. But removing
   // a setup file (a patch) still changes the setup.
-  return { changed: names('--diff-filter=d'), touched: names(), io };
+  const changed = names('--diff-filter=d');
+  // A moved test is not removed, unless edited beyond its relative paths. Git's own rename
+  // score misses a short one, hence --no-renames.
+  const added = names('--no-renames', '--diff-filter=A').filter((f) => TEST_FILE.test(f));
+  const moved = new Set(added.map((f) => withoutPaths(git('show', `HEAD:${f}`))));
+  const removed = names('--no-renames', '--diff-filter=D').filter(
+    (f) => !TEST_FILE.test(f) || !moved.has(withoutPaths(git('show', `${base}:${f}`))),
+  );
+  return { changed, removed, touched: names(), io };
 }
 
 /**
@@ -280,8 +352,8 @@ export async function scopeFor(root: string, baseRef: string): Promise<PrScope> 
   const settings = readSettings(root);
   const { mutate } = readStrykerConfig(settings, root);
   const prettier = settings.formatCheck ? await loadPrettier(root) : null;
-  const { changed, touched, io } = gitScope(root, baseRef, prettier);
-  return prScope({ changed, touched, mutate, settings, io });
+  const { changed, removed, touched, io } = gitScope(root, baseRef, prettier);
+  return prScope({ changed, removed, touched, mutate, settings, io });
 }
 
 const MESSAGES = {

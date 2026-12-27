@@ -8,7 +8,7 @@ description: >-
 
   On a pull request it mutates only the lines the PR adds or changes in the
   files the Stryker config's `mutate` globs select (a new file, or one whose
-  test changed, whole; a reformat left out: scope.ts), and skips Stryker
+  test changed or was deleted, whole; a reformat left out: scope.ts), and skips Stryker
   when there is nothing to mutate, unless the PR touches Stryker's setup,
   which runs the smoke scope. The job still reports, as only Stryker's steps
   are skipped. The scope is worked out once before the install, which can
