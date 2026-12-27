@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { PNG } from 'pngjs';
 import { webkit } from 'playwright';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { capture, launch } from './capture.ts';
 
 /** The few Playwright calls these tests use (the library itself comes from the app, with no types here). */
@@ -25,6 +25,7 @@ type Loc = {
 type Pg = Loc & {
   goto(u: string): Promise<unknown>;
   evaluate<T>(f: () => T): Promise<T>;
+  close(): Promise<void>;
   mouse: { move(x: number, y: number): Promise<void>; click(x: number, y: number): Promise<void> };
 };
 type Br = {
@@ -94,56 +95,81 @@ const build = (): string => {
 };
 
 describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
+  // one browser for the file's pages: starting one each took as long as the test on it
+  let browser: Br;
+  beforeAll(async () => {
+    browser = (await launch()) as unknown as Br;
+  });
+  afterAll(async () => {
+    await browser?.close();
+  });
+  const withPage = async (
+    url: string,
+    width: number,
+    run: (p: Pg) => Promise<void>,
+    { height = 900, opened = true } = {},
+  ) => {
+    const page = await browser.newPage({ viewport: { width, height } });
+    try {
+      await page.goto(url);
+      if (opened)
+        await page.evaluate(() =>
+          document.querySelectorAll('.card.shut .hd').forEach((h) => (h as HTMLElement).click()),
+        );
+      await run(page);
+    } finally {
+      await page.close();
+    }
+  };
+
   it('holds no control inside another, names each button by its words and says its language', async () => {
     const url = build();
-    const browser = (await launch()) as unknown as Br;
-    try {
-      const page = await browser.newPage({ viewport: { width: 402, height: 800 } });
-      await page.goto(url);
-      await page.evaluate(() => document.querySelectorAll('.card.shut .hd').forEach((h) => (h as HTMLElement).click()));
-      const m = await page.evaluate(() => ({
-        lang: document.documentElement.lang,
-        nested: document.querySelectorAll('button button, [role="button"] button').length,
-        rows: document.querySelectorAll('.card .lr [role="button"]').length,
-        renamed: [...document.querySelectorAll('button.fa')]
-          .map((b) => [b.textContent ?? '', b.getAttribute('aria-label') ?? ''])
-          .filter(([words, name]) => !name.startsWith(words)),
-      }));
-      expect(m).toMatchObject({ lang: 'en', nested: 0, renamed: [] });
-      expect((m as { rows: number }).rows).toBeGreaterThan(0);
-    } finally {
-      await browser.close();
-    }
+    await withPage(
+      url,
+      402,
+      async (page) => {
+        const m = await page.evaluate(() => ({
+          lang: document.documentElement.lang,
+          nested: document.querySelectorAll('button button, [role="button"] button').length,
+          rows: document.querySelectorAll('.card .lr [role="button"]').length,
+          renamed: [...document.querySelectorAll('button.fa')]
+            .map((b) => [b.textContent ?? '', b.getAttribute('aria-label') ?? ''])
+            .filter(([words, name]) => !name.startsWith(words)),
+        }));
+        expect(m).toMatchObject({ lang: 'en', nested: 0, renamed: [] });
+        expect((m as { rows: number }).rows).toBeGreaterThan(0);
+      },
+      { height: 800 },
+    );
   });
   it('centres a zoomed picture in its layer, across and down', async () => {
     const url = build();
-    const browser = (await launch()) as unknown as Br;
-    try {
-      const page = await browser.newPage({ viewport: { width: 402, height: 800 } });
-      await page.goto(url);
-      await page.evaluate(() => document.querySelectorAll('.card.shut .hd').forEach((h) => (h as HTMLElement).click()));
-      await page.locator('.card .lr').first().click();
-      await page.locator('.card .pair figure').first().click();
-      const m = await page.evaluate(() => {
-        const l = document.querySelector('.zoomer');
-        const c = document.querySelector('.zoomer .crop');
-        if (!l || !c) return null;
-        const a = l.getBoundingClientRect();
-        const b = c.getBoundingClientRect();
-        return {
-          dx: b.left + b.width / 2 - (a.left + a.width / 2),
-          dy: b.top + b.height / 2 - (a.top + a.height / 2),
-          w: b.width,
-          aw: a.width,
-        };
-      });
-      expect(m).not.toBeNull();
-      const got = m as { dx: number; dy: number };
-      expect(Math.abs(got.dx)).toBeLessThanOrEqual(1);
-      expect(Math.abs(got.dy)).toBeLessThanOrEqual(1);
-    } finally {
-      await browser.close();
-    }
+    await withPage(
+      url,
+      402,
+      async (page) => {
+        await page.locator('.card .lr').first().click();
+        await page.locator('.card .pair figure').first().click();
+        const m = await page.evaluate(() => {
+          const l = document.querySelector('.zoomer');
+          const c = document.querySelector('.zoomer .crop');
+          if (!l || !c) return null;
+          const a = l.getBoundingClientRect();
+          const b = c.getBoundingClientRect();
+          return {
+            dx: b.left + b.width / 2 - (a.left + a.width / 2),
+            dy: b.top + b.height / 2 - (a.top + a.height / 2),
+            w: b.width,
+            aw: a.width,
+          };
+        });
+        expect(m).not.toBeNull();
+        const got = m as { dx: number; dy: number };
+        expect(Math.abs(got.dx)).toBeLessThanOrEqual(1);
+        expect(Math.abs(got.dy)).toBeLessThanOrEqual(1);
+      },
+      { height: 800 },
+    );
   });
 
   /** A page of three states (two iOS, one desktop). The first has nested groups and a build-only item. */
@@ -235,17 +261,6 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
     writeFileSync(file, pageHtml({ title: 'Multi', states, lintOutput: '' }));
     return `file://${file}`;
   };
-  const withPage = async (url: string, width: number, run: (p: Pg) => Promise<void>) => {
-    const browser = (await launch()) as unknown as Br;
-    try {
-      const page = await browser.newPage({ viewport: { width, height: 900 } });
-      await page.goto(url);
-      await page.evaluate(() => document.querySelectorAll('.card.shut .hd').forEach((h) => (h as HTMLElement).click()));
-      await run(page);
-    } finally {
-      await browser.close();
-    }
-  };
 
   it('toggles iOS and Desktop above the whole screen, and drops the platform from the names', async () => {
     await withPage(multi(), 1470, async (page) => {
@@ -258,6 +273,12 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
       expect(await page.locator('#state-phone-default').isVisible()).toBe(false);
       // a platform with one state has no picker to choose from
       expect(await page.locator('#picker').isVisible()).toBe(false);
+    });
+  });
+
+  it("switches a platform's states with its own picker, once back on it", async () => {
+    await withPage(multi(), 1470, async (page) => {
+      await page.locator('#platform .seg button >> nth=1').click();
       await page.locator('#platform .seg button >> nth=0').click();
       await page.locator('#picker .seg button >> nth=1').click();
       expect(await page.locator('#state-phone-picked').isVisible()).toBe(true);
@@ -328,17 +349,17 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
   });
 
   it('starts every section closed, and a tap on its heading opens it', async () => {
-    const browser = (await launch()) as unknown as Br;
-    try {
-      const page = await browser.newPage({ viewport: { width: 402, height: 900 } });
-      await page.goto(multi());
-      const open = () => page.evaluate(() => document.querySelectorAll('.card:not(.shut)').length);
-      expect(await open()).toBe(0);
-      await page.locator('.card .hd >> nth=0').click();
-      expect(await open()).toBe(1);
-    } finally {
-      await browser.close();
-    }
+    await withPage(
+      multi(),
+      402,
+      async (page) => {
+        const open = () => page.evaluate(() => document.querySelectorAll('.card:not(.shut)').length);
+        expect(await open()).toBe(0);
+        await page.locator('.card .hd >> nth=0').click();
+        expect(await open()).toBe(1);
+      },
+      { height: 900, opened: false },
+    );
   });
 
   it('pans a zoomed picture with the mouse, and a tap anywhere on it puts it away', async () => {
@@ -380,23 +401,21 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
     });
   });
 
-  it('truncates no text on the page itself: no ellipsis, no clipped label', async () => {
-    for (const width of [402, 1470]) {
-      await withPage(multi(), width, async (page) => {
-        const cut = await page.evaluate(
-          () =>
-            [...document.querySelectorAll('body *')].filter((e) => {
-              const cs = getComputedStyle(e);
-              const el = e as HTMLElement;
-              return (
-                (cs.textOverflow === 'ellipsis' && cs.overflowX !== 'visible') ||
-                (el.matches('button,h3,b,.v') && el.scrollWidth > el.clientWidth + 1 && cs.overflowX !== 'visible')
-              );
-            }).length,
-        );
-        expect(cut).toBe(0);
-      });
-    }
+  it.each([402, 1470])('truncates no text on the page itself at %dpx: no ellipsis, no clipped label', async (width) => {
+    await withPage(multi(), width, async (page) => {
+      const cut = await page.evaluate(
+        () =>
+          [...document.querySelectorAll('body *')].filter((e) => {
+            const cs = getComputedStyle(e);
+            const el = e as HTMLElement;
+            return (
+              (cs.textOverflow === 'ellipsis' && cs.overflowX !== 'visible') ||
+              (el.matches('button,h3,b,.v') && el.scrollWidth > el.clientWidth + 1 && cs.overflowX !== 'visible')
+            );
+          }).length,
+      );
+      expect(cut).toBe(0);
+    });
   });
 
   it('outlines the regions of the feature when its tab is chosen, and again when the same tab is chosen again', async () => {
@@ -893,34 +912,39 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
     });
   });
 
-  it('outlines the regions a page marks with data-lint-feature, measured in real WebKit, on both pictures', async () => {
+  // the two regions the page below outlines, as a capture measures them
+  const toolbar = { name: 'Toolbar', box: { x: 20, y: 20, w: 362, h: 40 } };
+  const moved = { name: 'Toolbar', box: { x: 30, y: 30, w: 342, h: 40 } };
+  const sort = { name: 'Sort', box: { x: 30, y: 100, w: 80, h: 44 } };
+
+  it.each([
+    ['the mock', 'margin:20px', '', [toolbar]],
+    [
+      'the build',
+      'margin:30px',
+      '<button data-lint-feature="Sort" style="margin:0 30px;height:44px;width:80px">Sort</button>',
+      [moved, sort],
+    ],
+  ])('measures the regions marked with data-lint-feature in real WebKit, on %s', async (_, margin, more, features) => {
+    const f = path.join(mkdtempSync(path.join(tmpdir(), 'feat-')), 'index.html');
+    writeFileSync(
+      f,
+      `<!doctype html><meta charset="utf-8"><body style="margin:0;font:14px system-ui;background:#000;color:#fff"><div data-lint-feature="Toolbar" style="${margin};height:40px;background:#333">Toolbar</div>${more}`,
+    );
+    const { screen } = await capture(`file://${f}`, [], 402, 300, open);
+    expect(screen.features).toEqual(features);
+  });
+
+  it('outlines the regions a page marks with data-lint-feature, on both pictures', async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'feat-'));
-    const shot = async (name: string, body: string) => {
-      const f = path.join(dir, `${name}.html`);
-      writeFileSync(
-        f,
-        `<!doctype html><meta charset="utf-8"><body style="margin:0;font:14px system-ui;background:#000;color:#fff">${body}`,
-      );
-      const { screen, png } = await capture(`file://${f}`, [], 402, 300, open);
-      writeFileSync(path.join(dir, `${name}.png`), png);
-      return screen;
-    };
-    const mock = await shot(
-      'mock',
-      '<div data-lint-feature="Toolbar" style="margin:20px;height:40px;background:#333">Toolbar</div>',
-    );
-    const built = await shot(
-      'build',
-      '<div data-lint-feature="Toolbar" style="margin:30px;height:40px;background:#333">Toolbar</div><button data-lint-feature="Sort" style="margin:0 30px;height:44px;width:80px">Sort</button>',
-    );
-    expect(mock.features?.map((f) => f.name)).toEqual(['Toolbar']);
-    expect(built.features?.map((f) => f.name)).toEqual(['Toolbar', 'Sort']);
+    picture(dir, 'mock.png', 402, 300);
+    picture(dir, 'build.png', 402, 300);
     const state: PageState = {
       name: 'phone-feat',
-      mock: { file: 'mock.png', width: mock.width, height: mock.height },
-      build: { file: 'build.png', width: built.width, height: built.height },
+      mock: { file: 'mock.png', width: 402, height: 300 },
+      build: { file: 'build.png', width: 402, height: 300 },
       rows: [{ n: 1, mark: 'matched', kind: 'matched', title: '1 passing check', detail: '' }],
-      features: { mock: mock.features, build: built.features },
+      features: { mock: [toolbar], build: [moved, sort] },
     };
     const file = path.join(dir, 'index.html');
     writeFileSync(file, pageHtml({ title: 'Feature', states: [state], lintOutput: '' }));
@@ -955,6 +979,13 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
       expect(overlap).toBe(false);
       for (const o of options('#aaaaaa', '#ffffff', 4.5, 1)) expect(pop).toContain(o.hex);
       expect(pop).toContain('Pick a colour that reads (needs 4.5 to 1)');
+    });
+  });
+
+  it("offers in the page's script what contrast-math offers, and the row says where a pick stands", async () => {
+    await withPage(multi(), 402, async (page) => {
+      await page.locator('#platform .seg button >> nth=1').click();
+      await page.locator('#state-desk-tags .swb').click();
       const mine = await page.evaluate(
         () =>
           (window as unknown as { __reviewOffers: (...a: unknown[]) => unknown }).__reviewOffers(
