@@ -12,6 +12,35 @@ export const OLD_CONTEXT = 'Visual changes';
 /** Every name the verdict goes by, the one to read first leading. */
 export const CONTEXTS = [CONTEXT, OLD_CONTEXT] as const;
 
+/**
+ * How the screenshot run's own states begin on the verdict's row (visual-shots/row.ts,
+ * visual-coverage/progress.ts). No verdict begins so, and no reader takes one for a verdict.
+ */
+export const RUN_PREFIX = 'Screenshots:';
+
+/** Whether a description says how the screenshot run stands, not what the review found. */
+export function isRunState(description: string | null | undefined) {
+  return description?.startsWith(RUN_PREFIX) ?? false;
+}
+
+/**
+ * The status as GitHub gets it, its mark moved from the description to the link's fragment. The
+ * owner doesn't read it there, and a PR still can't edit it.
+ */
+export function unmarked(description: string, url: string) {
+  const m = / \[vr:([0-9a-f]{8}@\d{1,12}(?:\+t)?)\]$/.exec(description);
+  return m
+    ? { description: description.slice(0, m.index), target_url: `${url}#vr:${m[1]}` }
+    : { description, target_url: url };
+}
+
+/** A status read back, its mark on the description again. An older one holds it there already. */
+export function marked(found: { description: string; target_url?: string | null }) {
+  // the mark as it ends the link, a literal here so mutation testing sees it
+  const m = /#vr:([0-9a-f]{8})@(\d{1,12})(\+t)?$/.exec(found.target_url ?? '');
+  return m ? `${found.description} [vr:${m[1]}@${m[2]}${m[3] ?? ''}]` : found.description;
+}
+
 /** What the comparison found for the head. */
 export type Result =
   | { kind: 'compared'; screens: number; fingerprint: string; tall?: string[]; noPhone?: string[] }
@@ -69,8 +98,8 @@ export function fingerprint(changes: { name: string; after: string }[]) {
 }
 
 /**
- * A result's mark: `[vr:<hash>@<epoch>]`, in the status, which PRs can't edit. A closing `+t` says
- * the Screens approved box alone decides it (tickStatus).
+ * A result's mark: `[vr:<hash>@<epoch>]`, kept with the status, which PRs can't edit (unmarked). A
+ * closing `+t` says the Screens approved box alone decides it (tickStatus).
  *
  * @param hash
  * @param shown epoch seconds

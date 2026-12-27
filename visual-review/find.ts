@@ -12,15 +12,15 @@ import path from 'node:path';
 import { setOutput } from '../lib/actions.ts';
 import { appConfig, appRoot } from '../lib/app.ts';
 import { ghApi } from '../lib/comment.ts';
-import { newest, pages, statusFrom } from '../lib/github.ts';
+import { newest, pages } from '../lib/github.ts';
 import { fromSource } from '../lib/status-source.ts';
 import { isPrRun } from '../lib/pr-run.ts';
 import { pullOfRun } from '../lib/run-pr.ts';
 import { MANIFEST, parseManifest } from '../visual-shots/shots.ts';
 import { outsideOwnBlocks } from './record.ts';
 import { settings } from './settings.ts';
-import { CONTEXTS, approvalsOpened, waitsOnMain } from './status.ts';
-import { posting } from './verdict.ts';
+import { approvalsOpened, waitsOnMain } from './status.ts';
+import { posting, verdictOn } from './verdict.ts';
 import type { Api } from '../lib/comment.ts';
 import type { Target } from './review.ts';
 import { isMain } from '../lib/entry.ts';
@@ -224,7 +224,7 @@ export function targets({
   const pulls = pages(api, `repos/${repo}/pulls?state=open&base=${encodeURIComponent(main)}`) as Pull[];
   for (const pr of pulls) {
     if (pr.head.repo?.full_name !== repo) continue;
-    if (waitsOnMain(statusFrom(api, repo, pr.head.sha, CONTEXTS, from), short)) {
+    if (waitsOnMain(verdictOn(api, repo, pr.head.sha, from), short)) {
       out.push(...forPr(pr.number, pr.head.sha));
     }
   }

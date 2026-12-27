@@ -8,9 +8,9 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { newest, pages, statusFrom } from '../lib/github.ts';
+import { newest, pages } from '../lib/github.ts';
 import { fromSource } from '../lib/status-source.ts';
-import { names } from './verdict.ts';
+import { names, runHolds, verdictOn } from './verdict.ts';
 import { isPrRun } from '../lib/pr-run.ts';
 import type { TitledRun } from '../lib/pr-run.ts';
 import { parseUpload } from '../describe/describe.ts';
@@ -21,13 +21,13 @@ import { compareShots, tallShots } from './compare.ts';
 import { BOT, assetLink, parsePage, parseRecord, slotKey } from './record.ts';
 import {
   CONTEXT,
-  CONTEXTS,
   approvalOf,
   fingerprint,
   readMark,
   shownAt,
   status,
   tickStatus,
+  unmarked,
   tickedBoxes,
   unticked,
 } from './status.ts';
@@ -311,7 +311,7 @@ function uploads(io: Io, number: number) {
  * post that name.
  */
 function statusOn(io: Io, sha: string) {
-  return statusFrom(io.api, io.repo, sha, CONTEXTS, fromSource(io.statusApp?.()));
+  return verdictOn(io.api, io.repo, sha, fromSource(io.statusApp?.()));
 }
 
 /** How many of a PR's commits, and force-pushed heads, earlierResult looks at most, each. */
@@ -552,10 +552,16 @@ function rewrite(io: Io, number: number, head: string, edit: (body: string) => s
  * Posts the verdict on a commit, under each name the rule needs (verdict.ts). It uses the other
  * app's token where the rule asks for it.
  */
-function post(io: Io, number: number, sha: string, st: Status) {
+function post(io: Io, { number, run }: Target, sha: string, st: Status) {
+  const url = `https://github.com/${io.repo}/actions/runs/${run}`;
+  if (runHolds(io.api, io.repo, sha, fromSource(io.statusApp?.()), url)) {
+    io.log(`visual-review: #${number}: the row says how a screenshot run stands, so no verdict yet`);
+    return;
+  }
+  const shown = unmarked(st.description, url);
   const route = `repos/${io.repo}/statuses/${sha}`;
   for (const context of names({ old: io.oldName?.() ?? true })) {
-    const body = { state: st.state, context, description: st.description };
+    const body = { state: st.state, context, ...shown };
     if (io.appToken && io.statusApp?.() !== undefined) io.api('POST', route, body, { token: io.appToken });
     else io.api('POST', route, body);
   }
@@ -597,18 +603,12 @@ function answerTick(io: Io, target: Target, run: { head_sha: string; updated_at?
   // and a slot added or removed needs one to place the screens
   if ((shown.slots ?? '') !== slotKey(pr.body ?? '')) return false;
   const ours = fromSource(io.statusApp?.());
-  const last = statusFrom(
-    io.api,
-    io.repo,
-    head,
-    CONTEXTS,
-    (s: Parameters<typeof ours>[0] & { created_at?: string }) => {
-      return ours(s) && Date.parse(s.created_at ?? '') >= Date.parse(run.updated_at ?? '');
-    },
-  );
+  const last = verdictOn(io.api, io.repo, head, (s: Parameters<typeof ours>[0] & { created_at?: string }) => {
+    return ours(s) && Date.parse(s.created_at ?? '') >= Date.parse(run.updated_at ?? '');
+  });
   const st = tickStatus(last?.description, pr.body);
   if (!st) return false;
-  post(io, target.number, head, st);
+  post(io, target, head, st);
   return true;
 }
 
@@ -621,6 +621,7 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
     id: number;
     head_sha: string;
     conclusion: string | null;
+    status?: string;
     updated_at?: string;
   };
   if (io.ticked && target.kind === 'pr' && answerTick(io, target, run)) return target.number;
@@ -938,13 +939,15 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
       },
       shown,
     });
-    post(io, number, run.head_sha, st);
+    post(io, target, run.head_sha, st);
   };
-  postStatus();
+  // A run being re-run posts its own states. Its end reviews again.
+  const running = run.status !== undefined && run.status !== 'completed';
+  if (!running) postStatus();
   // Main's run may have finished between reading it and posting "waiting". Its review found nothing
   // waiting, so look again. A running base run leaves the status waiting; its finish re-reviews
   // (find.ts). Without any, it fails.
-  if (result.kind === 'waiting') {
+  if (!running && result.kind === 'waiting') {
     ({ result, compared } = assess());
     if (result.kind !== 'waiting') postStatus();
   }

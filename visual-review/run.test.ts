@@ -350,7 +350,12 @@ describe('main, against a fake gh', () => {
       { gh: github.gh, api },
     );
     expect(posted).toEqual([
-      { state: 'success', context: 'PR / Visual changes', description: '1 screen changed, approved [vr:abcdef12@7+t]' },
+      {
+        state: 'success',
+        context: 'PR / Visual changes',
+        description: '1 screen changed, approved',
+        target_url: `https://github.com/${REPO}/actions/runs/1#vr:abcdef12@7+t`,
+      },
     ]);
     expect(github.calls).toEqual([]);
   });
@@ -405,7 +410,8 @@ describe('main, against a fake gh', () => {
       {
         state: 'failure',
         context: 'PR / Visual changes',
-        description: expect.stringMatching(/^1 screen changed: tick "Screens approved".* \[vr:\w+@\d+\+t\]$/),
+        description: expect.stringMatching(/^1 screen changed: tick "Screens approved"/),
+        target_url: expect.stringMatching(/\/actions\/runs\/1#vr:\w+@\d+\+t$/),
       },
     ]);
     expect(github.calls.filter(([token]) => token !== 'actions')).toEqual([['bot', ['api', 'user', '--jq', '.login']]]);

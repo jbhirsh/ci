@@ -440,7 +440,12 @@ app does.
   app can have its PR start the screenshot workflow as a run of its own, with two actions:
   - `visual-shots/start` goes in a job of a `pull_request` workflow that runs none of the PR's
     code. It takes the CI app's token, which needs Actions read and write.
-  - `visual-shots/status` is the run's last job, which sets the one commit status.
+  - `visual-shots/status` is the run's last job, which says how it ended.
+
+  Both say how the run stands on `PR / Visual changes`, the verdict's own row. A taken run stays
+  pending there until the review passes it. The review writes no verdict over a failed run, or
+  while another run of the commit is under way. Their `context` input is a row for the run alone. It is
+  posted only while the branch rule requires it, so a rule without it leaves one row.
 
   The screenshot workflow then:
   - drops its `pull_request` trigger, and takes `pr` and `merge_sha` as dispatch inputs;
@@ -472,7 +477,8 @@ app does.
 
 - **A live count in that row** (ci#435). An app's screenshot job writes it through
   `visual-coverage/progress.ts`, a reporter its Playwright config names.
-  - The job's test step sets `ROW_CONTEXT` (the row), `ROW_PART` and `ROW_TOKEN`.
+  - The job's test step sets `ROW_CONTEXT` (the row), `ROW_PART` and `ROW_TOKEN`. Name
+    `PR / Visual changes` there, so the count shows on the one row.
   - `ROW_TOKEN` is the Actions token, with `statuses: write`, on a PR's run only.
   - The row goes on the run's own commit. So only a run `visual-shots/start` started shows it.
   - Give it only after the branch rule takes the row from the CI app, as above.

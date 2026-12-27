@@ -1,31 +1,33 @@
 name: Visual shots, their one row
 description: >-
   The last job of a screenshot run a PR's job started (visual-shots/start):
-  sets the PR's one row, the commit status `context` on the run's commit, from
-  how the other jobs ended. Give it a job of its own with `statuses: write`
-  that checks nothing out, `needs` every job it reports and runs `always()`,
-  so a failed or cancelled run never leaves a passing row.
+  says how the other jobs ended, on the PR's one row `PR / Visual changes`
+  (../row.ts), and on `context` too while the branch rule requires it. A taken
+  run stays pending on the one row until visual review passes it. Give it a job
+  of its own with `statuses: write` that checks nothing out, `needs` every job
+  it reports and runs `always()`, so a failed or cancelled run never leaves a
+  passing row.
 
 inputs:
   merge-sha:
     description: >-
-      The run's `merge_sha` input. The row passes only when that commit merges
-      the run's own: a push between the event and the dispatch would otherwise
-      pass the new head on the old code's screenshots. The job needs
-      `contents: read` for this.
+      The run's `merge_sha` input. The run fails unless that commit merges the
+      run's own: a push between the event and the dispatch would otherwise pass
+      the new head on the old code's screenshots. The job needs `contents: read`
+      for this.
     required: true
   context:
-    description: The status's name, the required check's.
+    description: The run's own status, posted only while the branch rule requires it.
     required: true
   results:
     description: "`toJSON(needs.*.result)`: skipped and success pass."
     required: true
   app-client-id:
     description: >-
-      The CI app's client id. With app-private-key, `context` is posted with the app's token when the
-      branch rule takes it only from that app (lib/status-source.ts). The app needs "Commit
-      statuses: write". Without them, or while the rule names GitHub Actions, the Actions token
-      posts it.
+      The CI app's client id, used with app-private-key. The app's token posts
+      `PR / Visual changes` when the branch rule takes it only from that app (../row.ts). It posts
+      `context` the same way, while the rule requires it. The app needs "Commit statuses: write".
+      Without them, or while the rule names GitHub Actions, the Actions token posts.
     default: ""
   app-private-key:
     description: The CI app's private key, with app-client-id.
@@ -39,7 +41,7 @@ runs:
         node-version: 24
         package-manager-cache: false
 
-    # A step that fails leaves the Actions token, which the rule may refuse: post-status says so.
+    # A step that fails leaves the Actions token, which the rule may refuse: row.ts says so.
     - name: Sign in to the CI app
       id: app
       if: inputs.app-client-id != '' && inputs.app-private-key != ''
@@ -64,11 +66,14 @@ runs:
         RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       run: |
         tested=$(gh api "repos/$REPO/commits/$MERGE" --jq '.parents[1].sha')
+        moved=
         if [ "$tested" != "$SHA" ]; then
-          state=failure text="The branch moved while the run started: re-run the job that starts it"
+          moved=1 state=failure text="the branch moved while the run started: re-run the job that starts it"
         elif jq -e 'length > 0 and all(.[]; . == "success" or . == "skipped")' <<<"$RESULTS" >/dev/null; then
-          state=success text="The screenshots were taken"
+          state=success text="taken, comparing them"
         else
-          state=failure text="The screenshot run failed: open it to see the part, and re-run failed jobs"
+          state=failure text="the run failed: open it to see the part, and re-run failed jobs"
         fi
-        STATE="$state" DESCRIPTION="$text" TARGET_URL="$RUN" node "$GITHUB_ACTION_PATH/../../lib/post-status.ts"
+        STATE="$state" DESCRIPTION="$text" TARGET_URL="$RUN" node "$GITHUB_ACTION_PATH/../row.ts"
+        # Fails the run too, so the review never passes another commit's screenshots.
+        [ -z "$moved" ]

@@ -1,6 +1,16 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { approvalOf, fingerprint, mark, MAX_DESCRIPTION, readMark, status } from './status.ts';
+import {
+  approvalOf,
+  fingerprint,
+  isRunState,
+  mark,
+  marked,
+  MAX_DESCRIPTION,
+  readMark,
+  status,
+  unmarked,
+} from './status.ts';
 
 const epoch = fc.integer({ min: 0, max: 99_999_999_999 });
 const sha = fc.stringMatching(/^[0-9a-f]{40}$/);
@@ -83,5 +93,49 @@ describe('readMark, for any text', () => {
         expect(readMark(`${text} ${mark(hash, shown)}`)).toEqual({ hash, shown });
       }),
     );
+  });
+});
+
+describe('unmarked and marked', () => {
+  const url = 'https://github.com/o/r/actions/runs/1';
+
+  it('hands back the description, whatever it says before its mark', () => {
+    fc.assert(
+      fc.property(
+        fc.string(),
+        fc.stringMatching(/^[0-9a-f]{8}$/),
+        fc.nat(999_999_999),
+        fc.boolean(),
+        (text, hash, shown, tickOnly) => {
+          const full = `${text} ${mark(hash, shown, tickOnly)}`;
+          const sent = unmarked(full, url);
+          expect(sent.description).toBe(text);
+          expect(marked(sent)).toBe(full);
+        },
+      ),
+    );
+  });
+
+  it('never throws, and leaves a markless description as it was', () => {
+    fc.assert(
+      fc.property(fc.string(), fc.option(fc.string()), (description, target_url) => {
+        const read = marked({ description, target_url });
+        expect(read.startsWith(description)).toBe(true);
+        if (readMark(description) === null) expect(unmarked(description, url).target_url.startsWith(url)).toBe(true);
+      }),
+    );
+  });
+
+  it('reads only a whole mark at the end of the link', () => {
+    const read = (hash: string) => marked({ description: 'x', target_url: `${url}#vr:${hash}` });
+    expect(read('0123abcd@12+t')).toBe('x [vr:0123abcd@12+t]');
+    for (const not of ['0@12', 'ghijklmn@12', '0123abcd@now', '0123abcd@12 and more']) expect(read(not)).toBe('x');
+  });
+
+  it('knows a run’s state from a verdict', () => {
+    expect(isRunState('Screenshots: taking them')).toBe(true);
+    for (const verdict of ['No screenshots: visual failed', 'No visual changes', '', null, undefined]) {
+      expect(isRunState(verdict)).toBe(false);
+    }
   });
 });
