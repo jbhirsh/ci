@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { axeViolations } from '../visual-review/axe/axe-check.ts';
 import { motionProblems } from '../visual-review/motion/motion-check.ts';
 import { generate, keepingMotion } from './generate.ts';
-import type { Adapter, Check } from './generate.ts';
+import type { Adapter, Check, Shared } from './generate.ts';
 
 const SUF = '-p-linux.png';
 const ORIGIN = 'http://app.test';
@@ -72,6 +72,8 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
       reducedMotion?: 'reduce' | 'no-preference';
       /** write another test's picture at each shot, as a parallel worker would */
       stray?: boolean;
+      /** write or read one crawl shared by two runs */
+      shared?: Shared;
     } = {},
   ) {
     const base = mkdtempSync(path.join(tmpdir(), 'gen-'));
@@ -95,6 +97,8 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
       SUF,
       base,
       o.checks,
+      undefined,
+      o.shared,
     );
     const side = (file: string) => readFileSync(path.join(base, 'visual-shots/coverage', file), 'utf8');
     const lines = () =>
@@ -104,6 +108,29 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
         .map((l) => JSON.parse(l));
     return { ...out, base, page, side, lines };
   }
+
+  it('shoots the owner’s and saved data’s screens from a shared search as a run alone does', async () => {
+    const site = {
+      '/': `${NAMES['/']}<button aria-haspopup="dialog" onclick="${add}">Add</button>`,
+    };
+    const hers = `const b=document.createElement('button');b.textContent='Edit names';b.setAttribute('aria-haspopup','dialog');b.onclick=()=>{const d=document.createElement('div');d.setAttribute('role','dialog');d.setAttribute('aria-label','Hers');d.textContent='y';document.body.append(d)};document.body.append(b)`;
+    const adapter: Partial<Adapter<Page>> = {
+      saved: { 'app:names': '["Ana"]' },
+      owner: { switch: async (p) => void (await p.evaluate(hers)), settled: async () => undefined },
+    };
+    const file = path.join(mkdtempSync(path.join(tmpdir(), 'search-')), 'found.json');
+    const alone = await run(site, adapter);
+    const search = await run(site, adapter, { shared: { search: file } });
+    expect(existsSync(path.join(search.base, 'visual-shots/coverage'))).toBe(false);
+    const found = await run(site, adapter, { shared: { found: file } });
+    const offered = (r: typeof alone) => JSON.parse(r.side('offered-0.json'));
+    expect(offered(found)).toEqual(offered(alone));
+    expect(offered(found).failed).toEqual({});
+    const keys = offered(found).offered.map((o: { key: string }) => o.key);
+    expect(keys).toEqual(expect.arrayContaining(['/ › group:Recent players', '/ › dialog:Hers › as:owner']));
+    const shot = (r: typeof alone) => r.lines().map((l) => [l.name, l.path, l.open]);
+    expect(shot(found)).toEqual(shot(alone));
+  });
 
   describe('a run of a site with a page and a dialog, in both themes', () => {
     const themes: string[] = [];

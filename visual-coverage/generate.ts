@@ -1,19 +1,20 @@
-// Generated shots (ci#317): a shot of everything the crawl finds, in each project and theme.
-// Synced into each app and run by `coverage.spec.ts` (ci#400).
+// Generated shots (ci#317): everything the crawl finds, in each project and theme. Synced into each
+// app and run by `coverage.spec.ts`.
 //
 // - A shot that can't be taken goes to `offered-<worker>.json`, for compare.ts. Check findings are
 //   returned, so every shot is written first.
-// - Each run crawls the whole app. `VISUAL_CRAWL_SLICE` ("1/2") divides only the shots and checks.
+// - `VISUAL_CRAWL_SLICE` ("1/2") divides the shots and checks, not the crawl.
+// - Runs can share one crawl (`sharedOf`): one searches, and the others fail without its file.
 // - `retrace` replays failed screens with recording on.
 
 import { createHash } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { crawl, onPages, replay } from './crawl.ts';
 import { shotName } from './keys.ts';
 import type { Owner } from './owner.ts';
-import type { Offered, Page, Seams } from './crawl.ts';
+import type { Crawl, Offered, Page, Seams } from './crawl.ts';
 import { SIDE, SHOTS, isOwn, ownPngs, partsNow, pngsSince, writeLine } from './record.ts';
 
 /** One GraphQL answer the visual run's stubs gave: the operation as sent and the `data` it returned (fixture.ts reads them). */
@@ -349,10 +350,41 @@ export function inSlice(key: string, slice: Slice | undefined): boolean {
   return createHash('sha256').update(key).digest().readUInt32BE() % slice.of === slice.index - 1;
 }
 
+/** One crawl shared by the runs of one project: the file this run writes (`search`) or reads (`found`). */
+export type Shared = { search: string } | { found: string };
+
+/** The `Shared` that `VISUAL_CRAWL_SEARCH` or `VISUAL_CRAWL_FOUND` names. Unset or empty, the run crawls for itself. */
+export function sharedOf(env: Readonly<Record<string, string | undefined>>): Shared | undefined {
+  const { VISUAL_CRAWL_SEARCH: search, VISUAL_CRAWL_FOUND: found } = env;
+  if (search && found) throw new Error('set VISUAL_CRAWL_SEARCH or VISUAL_CRAWL_FOUND, not both');
+  if (search) return { search };
+  return found ? { found } : undefined;
+}
+
+/** What a search leaves: the crawl's result and the answers its pages were given, for one project. */
+type Searched = Crawl & { project: string; answers: Answer[] };
+
+/** The search in `file`. It refuses a missing, empty or other project's one, so no screen goes unshot. */
+function searchedIn(file: string, project: string): Searched {
+  let read: Partial<Searched> | null;
+  try {
+    read = JSON.parse(readFileSync(file, 'utf8')) as Partial<Searched> | null;
+  } catch (error) {
+    throw new Error(`no search to shoot from at ${file}: ${reasonOf(error)}`, { cause: error });
+  }
+  if (read?.project !== project) {
+    throw new Error(`the search at ${file} is for '${read?.project}', and this run is '${project}'`);
+  }
+  const { offered, skipped, capped, answers } = read;
+  if (!offered?.length || !skipped || !capped || !answers) throw new Error(`the search at ${file} is not whole`);
+  return read as Searched;
+}
+
 /**
  * Crawls, then shoots and checks every offered key of `slice`, in every theme.
  *
- * `suffix` follows a shot's name (`suffixOf`), `base` is the app's root and `slice` this run's share.
+ * `suffix` follows a shot's name (`suffixOf`), `base` is the app's root. A search (`shared`) stops
+ * after its crawl.
  */
 export async function generate<P extends Page & { url(): string }>(
   page: P,
@@ -363,6 +395,7 @@ export async function generate<P extends Page & { url(): string }>(
   base = '.',
   checks: readonly Check<P>[] = [],
   slice?: Slice,
+  shared?: Shared,
 ): Promise<{
   offered: Offered[];
   failed: Record<string, string>;
@@ -370,6 +403,8 @@ export async function generate<P extends Page & { url(): string }>(
   /** replays the screens that failed the test, with a trace of each; does nothing when none did */
   retrace: (info: Traced, limit?: number) => Promise<void>;
 }> {
+  // Read before any page opens: a missing search fails at once.
+  const searched = shared && 'found' in shared ? searchedIn(shared.found, suffix) : undefined;
   const pages = [page];
   while (adapter.another && pages.length < PAGES) pages.push(await adapter.another(page));
   // Her answers are not the app's fixture, so the check reads a visitor's alone, until the next load.
@@ -409,14 +444,25 @@ export async function generate<P extends Page & { url(): string }>(
     settled: (p) => adapter.owner!.settled(p as P),
     paths: adapter.owner.paths,
   };
-  const found = await crawl(page, origin, {
-    owner,
-    prepare: (p) => prepare(p, adapter.themes[0]),
-    ready: (p) => adapter.ready(p as P),
-    saved: adapter.saved,
-    everyPage: adapter.everyPage,
-    more: pages.slice(1),
-  });
+  const found =
+    searched ??
+    (await crawl(page, origin, {
+      owner,
+      prepare: (p) => prepare(p, adapter.themes[0]),
+      ready: (p) => adapter.ready(p as P),
+      saved: adapter.saved,
+      everyPage: adapter.everyPage,
+      more: pages.slice(1),
+    }));
+  /** What the crawl's pages and the shots' were answered, the search's included. */
+  const answersNow = async () => merged([searched?.answers ?? [], ...(await Promise.all(answered.map((a) => a())))]);
+  if (shared && 'search' in shared) {
+    const left: Searched = { project: suffix, ...found, answers: await answersNow() };
+    mkdirSync(path.dirname(shared.search), { recursive: true });
+    writeFileSync(shared.search, JSON.stringify(left));
+    console.log(`search: ${found.offered.length} screen(s) found`);
+    return { offered: found.offered, failed: {}, broken: {}, retrace: async () => undefined };
+  }
   const failed: Record<string, string> = {};
   const broken: Record<string, string> = {};
   const share = found.offered.filter((o) => inSlice(o.key, slice));
@@ -439,7 +485,7 @@ export async function generate<P extends Page & { url(): string }>(
   /** Loads the screen afresh and clicks through to it. */
   const open = async (on: P, theme: (typeof adapter.themes)[number], o: Offered) => {
     // A reload keeps the last click's pointer, which differs by slice and page: hover from the corner.
-    if (slice || pages.length > 1) await (on as unknown as Pointed).mouse.move(0, 0);
+    if (slice || searched || pages.length > 1) await (on as unknown as Pointed).mouse.move(0, 0);
     const seams: Seams = {
       prepare: (p) => prepare(p, theme),
       // Each click waits for the page to be ready, as the crawl's did: a control can be inert before.
@@ -529,10 +575,7 @@ export async function generate<P extends Page & { url(): string }>(
     }
   });
   mkdirSync(path.join(base, SIDE), { recursive: true });
-  writeFileSync(
-    path.join(base, SIDE, `answers-${worker}.json`),
-    JSON.stringify({ answers: merged(await Promise.all(answered.map((a) => a()))) }),
-  );
+  writeFileSync(path.join(base, SIDE, `answers-${worker}.json`), JSON.stringify({ answers: await answersNow() }));
   writeFileSync(
     path.join(base, SIDE, `offered-${worker}.json`),
     JSON.stringify({
