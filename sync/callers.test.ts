@@ -40,3 +40,14 @@ describe('the checks that take turns on a description', () => {
     expect((job ? read.jobs[job] : read).concurrency).toMatchObject({ 'cancel-in-progress': false, queue: 'max' });
   });
 });
+
+describe('the run of a close', () => {
+  it.each(['./callers/pr-description.yml', '../.github/workflows/pr-description.yml'])(
+    '%s takes its own turn, so its cleanup waits behind no earlier run',
+    (file) => {
+      expect(doc(file).concurrency).toMatchObject({
+        group: expect.stringContaining("github.event.action == 'closed' && '-closed' || ''"),
+      });
+    },
+  );
+});
