@@ -216,11 +216,10 @@ function diskReader(root: string, app: string): (file: string) => Buffer | null 
 
 /**
  * The tokenless step, the only one running app code. For companions, it installs the app's Prettier
- * without install scripts. It writes prepared.json, publish's artifact; publish re-reads the rest
- * from git.
+ * without install scripts. It writes prepared.json, publish's artifact.
  *
  * @param env APP, APP_ROOT, SYNC_OUT
- * @param deps tests' `ciRoot`
+ * @param deps tests' `ciRoot` and `git`
  * @returns what to print
  */
 export async function prepare(
@@ -229,10 +228,12 @@ export async function prepare(
     install,
     format = formatSettings,
     ciRoot = CI_ROOT,
+    git = gitIn,
   }: {
     install: (root: string) => void;
     format?: (text: string, root: string) => Promise<string>;
     ciRoot?: string;
+    git?: (cwd: string) => Git;
   },
 ): Promise<string[]> {
   const app = appOf(env.APP);
@@ -245,7 +246,7 @@ export async function prepare(
     ciRoot,
     readApp,
   });
-  const appSha = gitIn(root)(['rev-parse', 'HEAD']).trim();
+  const appSha = git(root)(['rev-parse', 'HEAD']).trim();
   const needs = changes.some((change) => change.companions.length > 0);
   if (needs) install(root);
   const settings = await settingsAfter(changes, settingsText, (text) => format(text, root));
@@ -1103,7 +1104,7 @@ export async function main(
       return 0;
     }
     if (command === 'prepare') {
-      for (const line of await prepare(env, { install, ciRoot })) log(line);
+      for (const line of await prepare(env, { install, ciRoot, git: gitFor })) log(line);
       return 0;
     }
     if (command === 'publish') {

@@ -27,6 +27,7 @@
     "!probe/web/test-browser.ts",
     "!review/fakeFetch.ts",
     "!review/testApp.ts",
+    "!sync/test-git.ts",
     "!visual-review/layout-lint/test-capture.ts"
   ],
   "mutator": {
