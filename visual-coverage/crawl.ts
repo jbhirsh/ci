@@ -341,7 +341,7 @@ export async function replay(
   for (const step of steps) {
     if (step.kind === 'switch') await ownerSwitch(page, path, seams.owner!);
     else if (step.kind === 'owner') {
-      if (!(await press(page, step, seams.owner!))) throw new Error(`"${step.name}" opened nothing`);
+      if (!(await press(page, step, seams.owner!, true))) throw new Error(`"${step.name}" opened nothing`);
     } else if (step.kind) await panelStep(page, step);
     else await clickTrigger(page, step.scope, step.nth);
   }
