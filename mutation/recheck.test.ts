@@ -43,6 +43,13 @@ describe('parseData', () => {
     ['{"kind":"score","files":[{"file":"a","survived":1.5,"noCoverage":0}]}', 'no kind'],
     ['{"kind":"score","files":[{"file":"a","survived":1,"noCoverage":"0","valid":1}]}', 'no kind'],
     ['{"kind":"score","files":[{"file":"a","survived":1,"noCoverage":0}]}', 'no kind'],
+    ['{"kind":"first-run","files":["a",""]}', 'no kind'],
+    ['{"kind":"else","files":["a"]}', 'no kind'],
+    ['{"kind":"else","files":[{"file":"a","survived":1,"noCoverage":0,"valid":1}]}', 'no kind'],
+    ['{"kind":"score","files":[{"file":"a","survived":1,"noCoverage":0,"valid":1},1]}', 'no kind'],
+    ['{"kind":"score","files":[{"file":"","survived":1,"noCoverage":0,"valid":1}]}', 'no kind'],
+    ['{"kind":"score","files":[{"file":1,"survived":1,"noCoverage":0,"valid":1}]}', 'no kind'],
+    ['{"kind":"score","files":[{"file":"a","survived":-1,"noCoverage":0,"valid":1}]}', 'no kind'],
   ])('refuses %s', (text, message) => {
     expect(() => parseData(text)).toThrow(message);
   });
@@ -53,14 +60,14 @@ describe('pickFiles', () => {
   const exists = (file: string) => ['src/a.ts', 'src/b.ts', 'src/c.ts', 'src/d.ts'].includes(file);
 
   it("takes the report's files the fix touched, a test for its subject, most left first", () => {
-    expect(pickFiles(report, ['src/a.test.ts', 'src/d.ts', 'README.md'], exists)).toEqual([
+    expect(pickFiles(report, ['src/a.test.ts', 'src/d.ts', 'README.md'], exists, () => null)).toEqual([
       f('src/d.ts', 3),
       f('src/a.ts', 1),
     ]);
   });
 
   it("takes the report's top ones when the fix touched none, ties by name", () => {
-    expect(pickFiles(report, ['src/x.test.ts'], exists).map((x) => x.file)).toEqual([
+    expect(pickFiles(report, ['src/x.test.ts'], exists, () => null).map((x) => x.file)).toEqual([
       'src/b.ts',
       'src/c.ts',
       'src/d.ts',
@@ -68,9 +75,31 @@ describe('pickFiles', () => {
     ]);
   });
 
+  it("takes the parts a changed test's split subject passes on", () => {
+    const split = [f('src/a.ts', 1), f('src/a-part.ts', 2), f('src/b.ts', 5)];
+    const read = (file: string) => (file === 'src/a.ts' ? "export * from './a-part.ts';" : null);
+    expect(pickFiles(split, ['src/a.test.ts'], exists, read)).toEqual([f('src/a-part.ts', 2), f('src/a.ts', 1)]);
+  });
+
+  it('orders files with as many left by name, however the report lists them', () => {
+    const report = [f('b.ts', 1, 1), f('c.ts', 3), f('a.ts', 2)];
+    const picked = pickFiles(
+      report,
+      [],
+      () => false,
+      () => null,
+    );
+    expect(picked.map((x) => x.file)).toEqual(['c.ts', 'a.ts', 'b.ts']);
+  });
+
   it('keeps at most MAX_FILES', () => {
     const many = Array.from({ length: MAX_FILES + 2 }, (_, i) => f(`s${i}.ts`, i));
-    const picked = pickFiles(many, [], () => false);
+    const picked = pickFiles(
+      many,
+      [],
+      () => false,
+      () => null,
+    );
     expect(picked).toHaveLength(MAX_FILES);
     expect(picked[0].file).toBe(`s${MAX_FILES + 1}.ts`);
   });
@@ -127,6 +156,15 @@ describe('lostChecks', () => {
   it('keeps a line rewritten in place, and words that only end in a check', () => {
     expect(lostChecks(diff('src/a.test.ts', '-    expect(a).toBe(1);', '+    expect(a).toBe(2);'))).toEqual([]);
     expect(lostChecks(diff('src/a.test.ts', '-  process.exit(1); re.test(s); x.it(1)'))).toEqual([]);
+  });
+
+  it('reads only the changed lines of a test file, never its headers or context', () => {
+    // before any file header, a line belongs to no test
+    expect(lostChecks('-  expect(a);')).toEqual([]);
+    // a header names the file, and a context line is neither taken out nor put in
+    expect(lostChecks(diff('src/a.test.ts', '--- expect(a);', ' expect(a);'))).toEqual([]);
+    expect(lostChecks(diff('src/a.test.ts', '+++ expect(a);', '-expect(a) +++ '))).toEqual(['`expect(` 1 fewer']);
+    expect(lostChecks(diff('src/a.test.ts', '-expect(a); --- '))).toEqual(['`expect(` 1 fewer']);
   });
 
   it('ignores files that are not tests', () => {
@@ -228,6 +266,16 @@ describe('main', () => {
     });
     expect(lines).toContain('Stryker on src/b.ts.');
     expect(lines.at(-1)).toContain('| All | 2 | 1 |');
+  });
+
+  it("rechecks a part the changed test's split subject passes on", () => {
+    const { root, log, git } = app();
+    writeFiles(root, { 'src/a.ts': "export * from './a-part.ts';\n", 'src/a.test.ts': 'test' });
+    git('add', 'src/a.test.ts');
+    const data = JSON.stringify({ kind: 'score', files: [f('src/a-part.ts', 2), f('src/b.ts', 3)] });
+    const { calls, run } = scoreRun(root, { 'src/a-part.ts': 0 });
+    main({ RECHECK_DATA: data }, root, run, log);
+    expect(calls[0].at(-1)).toBe('src/a-part.ts');
   });
 
   it("falls back to the report's top files, counting static ones when the sweep does", () => {

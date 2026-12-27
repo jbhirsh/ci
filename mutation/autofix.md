@@ -65,9 +65,10 @@ Both kinds:
   two things:
   - the dry run on the failed shards' files;
   - Stryker on up to 5 of the report's files, the ones your change touches. A
-    test file counts for its subject. The run must leave fewer mutants alive
-    in all, and no more in any file. No file may have fewer mutants than the
-    sweep found (code taken out doesn't count as killed).
+    test file counts for its subject, and for the parts a split subject passes
+    on (`export * from './x-….ts'` in `x.ts`). The run must leave fewer mutants
+    alive in all, and no more in any file. No file may have fewer mutants than
+    the sweep found (code taken out doesn't count as killed).
 
   Either run fails if the tests end with fewer `expect(`, `it(` or `test(`
   calls than they had.

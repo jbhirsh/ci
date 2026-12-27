@@ -165,6 +165,22 @@ export async function formatOnly(file: string, { before, now, format }: Pick<Sco
 }
 
 /**
+ * The parts a split module passes on: `x.ts`'s `export * from './x-….ts'`. A test of `x` tests them too.
+ */
+export function parts(file: string, text: string) {
+  const [stem] = stems(file);
+  return [...text.matchAll(/^export \* from ['"]\.\/([^'"/]+)['"]/gm)]
+    .map(([, name]) => name)
+    .filter((name) => name.startsWith(`${stem}-`))
+    .map((name) => path.posix.join(path.posix.dirname(file), name));
+}
+
+/** The files a test covers: its subjects, and the parts each of them passes on. */
+export function tested(files: string[], read: ScopeIo['now']) {
+  return files.flatMap((file) => [file, ...parts(file, read(file) ?? '')]);
+}
+
+/**
  * The --mutate entries for the changed files and the `removed` ones, each in-scope file once, in
  * the order first met. `changed` holds no deletion.
  */
@@ -174,13 +190,15 @@ export async function scopeEntries(
   io: ScopeIo,
   removed: string[] = [],
 ) {
-  // A changed test mutates its subject whole: weakened tests can spare any mutant (`testSubjects`).
+  // A changed test mutates its subject whole, with the parts it passes on: weakened tests can spare
+  // any mutant (`testSubjects`).
   // Else only changed lines. BoardGames' 77 whole components (5,176 mutants) hit a three-hour limit
   // at 52%, saving nothing.
   const lines: Map<string, LineRange[] | null> = new Map();
   for (const file of changed) {
     const isTest = testSubjects && TEST_FILE.test(file);
-    const inScope = (isTest ? subjects(file, io.exists) : [file]).filter((f) => inMutateScope(f, mutate));
+    const covered = isTest ? tested(subjects(file, io.exists), io.now) : [file];
+    const inScope = covered.filter((f) => inMutateScope(f, mutate));
     // Format-only (`formatCheck`) and comment-only changes are left out. New, ignored or unparsable
     // files stay, as does all before Prettier installs. So early runs over-count, and empty scopes
     // skip installing. Only candidates are formatted.
@@ -193,7 +211,9 @@ export async function scopeEntries(
   // A deleted test mutates what it covered whole, as the tests left have to kill those mutants.
   if (testSubjects) {
     for (const test of removed.filter((f) => TEST_FILE.test(f))) {
-      for (const file of coveredBy(test, mutate, io, removed)) lines.set(file, null);
+      for (const file of tested(coveredBy(test, mutate, io, removed), io.now)) {
+        if (inMutateScope(file, mutate)) lines.set(file, null);
+      }
     }
   }
   return [...lines].flatMap(([file, ranges]) => mutateEntries(file, ranges));

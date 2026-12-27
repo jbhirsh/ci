@@ -512,6 +512,20 @@ describe('scopeEntries', () => {
     expect(await scopeEntries([...both].reverse(), rules, r)).toEqual(['src/tested.ts']);
   });
 
+  it('takes the parts a changed or deleted test’s split subject passes on', async () => {
+    const barrel = "export * from './rules-fit.ts';\nexport * from './other.ts';\nimport './rules-gone.ts';";
+    const io = fakeRepo({
+      base: { 'src/rules.ts': barrel, 'src/rules-fit.ts': 'f', 'src/other.ts': 'o', 'src/rules.test.ts': 'it(1)' },
+      head: { 'src/rules.ts': barrel, 'src/rules-fit.ts': 'f', 'src/other.ts': 'o', 'src/rules.test.ts': 'it(2)' },
+    });
+    expect(await scopeEntries(['src/rules.test.ts'], rules, io)).toEqual(['src/rules.ts', 'src/rules-fit.ts']);
+    const gone = fakeRepo({
+      base: { 'src/rules.ts': barrel, 'src/rules-fit.ts': 'f', 'src/rules.test.ts': 'it(1)' },
+      head: { 'src/rules.ts': barrel, 'src/rules-fit.ts': 'f' },
+    });
+    expect(await scopeEntries([], rules, gone, ['src/rules.test.ts'])).toEqual(['src/rules.ts', 'src/rules-fit.ts']);
+  });
+
   it('maps a really changed test to its source, and a reformatted one to nothing', async () => {
     expect(await scopeEntries(['src/tested.test.ts', 'src/covered.test.ts'], rules, r)).toEqual(['src/tested.ts']);
   });
