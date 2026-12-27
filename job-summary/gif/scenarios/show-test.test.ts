@@ -3,7 +3,7 @@
 
 import { webkit } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { openScenario, runs } from '../test-play.ts';
+import { openScenario, runs, warm } from '../test-play.ts';
 import scenario from './show-test.ts';
 import type { Browser, Page } from 'playwright';
 import type { Helpers } from '../../../gif/cli.ts';
@@ -33,6 +33,7 @@ describe.skipIf(!runs)('show-test, in WebKit', () => {
   let browser: Browser;
   beforeAll(async () => {
     browser = await webkit.launch();
+    await warm(browser);
   });
   afterAll(async () => {
     await browser?.close();
