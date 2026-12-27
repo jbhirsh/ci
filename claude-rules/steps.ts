@@ -1,5 +1,5 @@
 /**
- * The feature path's 13 steps, "Step N · Name". `parseSteps` reads the names from the rules file (`CLAUDE.md`),
+ * The feature path's 13 steps, "Step N · Name". `parseSteps` reads the names from the rules files (`FEATURES.md` and `CLAUDE.md`),
  * so checklists and refusals quote its words.
  */
 
@@ -27,7 +27,7 @@ export const STEP_NAMES = [
 
 const STEP = /\*\*Step (\d+) · ([^.,:*]+)/g;
 
-// Returns steps in number order: step 9 sits below step 10 in the file, under "Before opening a PR".
+// Returns steps in number order: step 9 is in CLAUDE.md, which is read after step 10's FEATURES.md.
 export function parseSteps(rules: string): Step[] {
   return [...rules.matchAll(STEP)].map((m) => ({ n: Number(m[1]), name: m[2].trim() })).sort((a, b) => a.n - b.n);
 }

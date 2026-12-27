@@ -1,7 +1,7 @@
 /**
  * Shape checks for the two texts the feature path produces: an issue body and the Plan comment.
  * Each returns what is wrong, as plain sentences that say how to fix it; an empty list is a pass.
- * The rules (`CLAUDE.md`, steps 1 and 7, and `.github/ISSUE_TEMPLATE/feature.md`) are the source.
+ * The rules (`FEATURES.md`, steps 1 and 7, and `.github/ISSUE_TEMPLATE/feature.md`) are the source.
  * Headings are matched as whole lines, trailing spaces allowed.
  */
 

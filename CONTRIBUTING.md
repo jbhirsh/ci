@@ -691,7 +691,7 @@ workflow's header says how it works and what it trusts.
     first.
   - Name the block for the repo, issue and step: `plan-<repo>-<issue>-<step>`. The host PR is
     shared, so a name without the repo can collide.
-  - Post the Plan comment first (the shared rules' step 7), with an empty pair of that block
+  - Post the Plan comment first (step 7, in `claude-rules/FEATURES.md`), with an empty pair of that block
     under the step. Dispatch with the host PR as `target`. Then copy the finished block from
     the host into the comment's pair by REST. Wrap the other views in a `<details>`:
 
