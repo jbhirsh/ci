@@ -107,9 +107,20 @@ function lintJob(where: string, kind: 'record' | 'attach', job: Doc, doc: Doc, a
   return errors;
 }
 
+/**
+ * A job's steps in order, with a `parallel:` block's steps in its place.
+ */
+export function stepsOf(job: Doc): Doc[] {
+  const flat = (steps: unknown): Doc[] =>
+    (Array.isArray(steps) ? steps : []).flatMap((step) => {
+      const own = isObject(step) ? (step as Doc) : {};
+      return Array.isArray(own.parallel) ? flat(own.parallel) : [own];
+    });
+  return flat(job.steps);
+}
+
 /** Whether a job's steps run jbhirsh/ci's recorder, the PR's code. */
-const runsRecorder = (job: Doc) =>
-  Array.isArray(job.steps) && job.steps.some((step) => /^jbhirsh\/ci\/gif\/record@/i.test(String((step as Doc)?.uses)));
+const runsRecorder = (job: Doc) => stepsOf(job).some((step) => /^jbhirsh\/ci\/gif\/record@/i.test(String(step.uses)));
 
 /**
  * Problems in a job that records a PR's GIFs in its own steps. It runs the PR's code (ci#230), so

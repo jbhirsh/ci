@@ -12,7 +12,7 @@ import { existsSync, globSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
-import { lintGifCallers, triggers } from './gif-callers.ts';
+import { lintGifCallers, stepsOf, triggers } from './gif-callers.ts';
 import { isMain } from '../lib/entry.ts';
 
 export type Doc = Record<string, unknown>;
@@ -353,11 +353,9 @@ export function lintWorkflow(
   for (const [id, raw] of Object.entries(jobs)) {
     const job = isObject(raw) ? (raw as Doc) : {};
     const calls: [string, Doc][] = [[`${file}: job ${id}`, job]];
-    if (Array.isArray(job.steps)) {
-      job.steps.forEach((step: unknown, i: number) => {
-        if (isObject(step)) calls.push([`${file}: job ${id} step ${i + 1}`, step as Doc]);
-      });
-    }
+    stepsOf(job).forEach((step, i) => {
+      calls.push([`${file}: job ${id} step ${i + 1}`, step]);
+    });
     for (const [where, call] of calls) {
       const own = ownPath(call.uses);
       if (own === null) continue;
@@ -377,9 +375,12 @@ const WORKSPACE = /^(?:\$GITHUB_WORKSPACE|\$\{GITHUB_WORKSPACE\})\//;
  */
 const inWorkspace = (...parts: string[]) => path.posix.normalize(path.posix.join(...parts));
 
+/** The keys that give a step something to do. */
+const ACTS = ['run', 'uses', 'wait', 'wait-all', 'cancel'];
+
 /**
- * Problems in the paths one of this repo's workflows names in it. A moved script then fails the PR
- * that moves it, not every app's job after the merge (ci#155).
+ * Bad paths in one of this repo's workflows, and steps with nothing to do. A
+ * moved script then fails its own PR, not an app's job after the merge (ci#155).
  *
  * @param file the workflow's path from this repo's root
  * @param doc
@@ -407,7 +408,7 @@ export function lintScripts(file: string, doc: unknown, tree: Tree): string[] {
       const problem = missing(`${file}: job ${id}`, `uses ${job.uses}`, job.uses, tree);
       if (problem) errors.push(problem);
     }
-    const steps = (Array.isArray(job.steps) ? job.steps : []).map((step) => (isObject(step) ? (step as Doc) : {}));
+    const steps = stepsOf(job);
     // Where each checkout puts its repo, and whether it's this one.
     const checkouts = steps
       .filter((step) => typeof step.uses === 'string' && /^actions\/checkout@/.test(step.uses))
@@ -434,6 +435,8 @@ export function lintScripts(file: string, doc: unknown, tree: Tree): string[] {
     const jobDir = workingDirectory(job.defaults) ?? workingDirectory(workflow.defaults) ?? '.';
     steps.forEach((step, i) => {
       const where = `${file}: job ${id} step ${i + 1}${typeof step.name === 'string' ? ` (${step.name})` : ''}`;
+      // actionlint's message for this is ignored in ci.yml, for `parallel:`.
+      if (!ACTS.some((key) => step[key] !== undefined)) errors.push(`${where}: has neither run nor uses`);
       const named: [string, string][] = [];
       if (typeof step.uses === 'string' && step.uses.startsWith('./')) {
         named.push([`uses ${step.uses}`, `${inWorkspace(step.uses)}/action.yml`]);
