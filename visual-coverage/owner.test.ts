@@ -191,6 +191,35 @@ describe('press', () => {
       { home: { Open: 'sheet' } },
     );
 
+  // A pager that draws late: without it, the recorded place of "Turn down" holds "Approve".
+  const sheet = () =>
+    fake(
+      {
+        home: { open: [], controls: [button('Next page'), button('Turn down'), button('Approve')] },
+        done: { open: ['Done'], controls: [] },
+      },
+      { home: { 'Turn down': 'done', Approve: 'done' } },
+    );
+
+  it('follows a control that moved, never pressing what took its place', async () => {
+    const f = sheet();
+    expect(await press(f.page, { scope: 'body', nth: 2, name: 'Turn down' }, f.owner())).toBe(true);
+    expect(f.log.pressed).toEqual(['home:Turn down']);
+  });
+
+  it('presses nothing when the control is gone', async () => {
+    const f = sheet();
+    const step: Step = { scope: 'body', nth: 2, name: 'Previous page' };
+    await expect(press(f.page, step, f.owner())).rejects.toThrow('"Previous page" is not on the screen');
+    expect(f.log.pressed).toEqual([]);
+  });
+
+  it('takes the nearest of two controls with one name', async () => {
+    const f = fake({ home: { open: [], controls: [button('Edit'), button('Other'), button('X'), button('Edit')] } });
+    await press(f.page, { scope: 'body', nth: 2, name: 'Edit' }, f.owner());
+    expect(f.log.clicks).toEqual([['[data-crawl="3"]', 0, { timeout: 3000 }]]);
+  });
+
   it('clicks the control by its place, then waits for the app when the screen changed', async () => {
     const f = app();
     expect(await press(f.page, { scope: 'body', nth: 0, name: 'Open' }, f.owner())).toBe(true);
