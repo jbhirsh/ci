@@ -287,6 +287,129 @@ describe('generate, over one page or several', () => {
   });
 });
 
+describe('generate, a crashed page', () => {
+  /** A run of one screen in two themes. `dies` numbers the shots' loads that crash their page. */
+  const run = async (
+    dies: readonly number[],
+    more = true,
+    themes = ['dark', 'light'],
+    broken = false,
+    /** Crashes inside the first shot's mouse move, which then never returns. */
+    midMove = false,
+  ) => {
+    const base = mkdtempSync(path.join(tmpdir(), 'generate-'));
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const logged = () => log.mock.calls.flat().join('\n');
+    let loads = 0;
+    let made = 0;
+    let recorded = 0;
+    const watched = new Set<unknown>();
+    const blank = () => {
+      let dead = false;
+      let crash: () => void = () => undefined;
+      made++;
+      return {
+        // As WebKit does: a call on a crashed page's mouse never returns.
+        mouse: {
+          move: () => {
+            if (midMove) {
+              midMove = false;
+              dead = true;
+              crash();
+            }
+            return dead ? new Promise<void>(() => undefined) : Promise.resolve();
+          },
+        },
+        addInitScript: async () => undefined,
+        on: (event: string, cb: (arg: never) => void) => {
+          if (event === 'crash') crash = cb as () => void;
+          if (event === 'response') recorded++;
+        },
+        url: () => 'http://localhost/',
+        goto: async () => {
+          if (dead || (logged().includes('shot 1 of') && dies.includes(++loads))) {
+            dead = true;
+            crash();
+            throw new Error('page.goto: Page crashed');
+          }
+          return { headers: () => ({ 'content-type': 'text/html' }) };
+        },
+        evaluate: async () => [],
+        waitForFunction: async () => undefined,
+        locator: (): never => {
+          throw new Error('nothing on the page to click');
+        },
+      };
+    };
+    const shot: string[] = [];
+    const { failed } = await generate(
+      blank(),
+      'http://localhost',
+      {
+        themes,
+        prepare: async () => undefined,
+        ready: async () => undefined,
+        shoot: async (_, name) => void shot.push(name),
+        another: more ? async () => blank() : undefined,
+        strays: () => {
+          if (broken) throw new Error('the fixture broke');
+          return [];
+        },
+      },
+      0,
+      '',
+      base,
+      [{ watch: (p) => void watched.add(p), find: async () => '' }, { find: async () => '' }],
+      // A slice hovers from the corner even on one page.
+      { index: 1, of: 1 },
+    );
+    const said = logged();
+    log.mockRestore();
+    return { failed: Object.values(failed), shot: shot.sort(), said, made, recorded, watched: watched.size };
+  };
+
+  it('shoots the screen again on a new page', async () => {
+    const { failed, shot, said, made } = await run([1]);
+    expect(failed).toEqual([]);
+    expect(shot).toHaveLength(2);
+    expect(said).toContain('shooting it again on a new one');
+    expect(made).toBeGreaterThan(1);
+  });
+
+  it('gives up a call the crash cuts off, which never returns', async () => {
+    const { failed, shot, said } = await run([], true, ['dark', 'light'], false, true);
+    expect(failed).toEqual([]);
+    expect(shot).toHaveLength(2);
+    expect(said).toContain('shooting it again on a new one');
+  });
+
+  it('keeps the new page for later shots, its answers recorded and its checks watching', async () => {
+    const { failed, shot, made, recorded, watched } = await run([1], true, ['a', 'b', 'c', 'd', 'e', 'f', 'g']);
+    expect(failed).toEqual([]);
+    expect(shot).toHaveLength(7);
+    expect({ made, recorded, watched }).toEqual({ made: 4, recorded: 4, watched: 4 });
+  });
+
+  it('throws what the run itself throws on a live page', async () => {
+    const log = vi.spyOn(console, 'log');
+    await expect(run([], true, ['dark'], true)).rejects.toThrow('the fixture broke');
+    log.mockRestore();
+  });
+
+  it('fails a screen whose second page crashes too', async () => {
+    const { failed, said } = await run([1, 2, 3, 4]);
+    expect(failed).toEqual(['the page crashed twice']);
+    expect(said).toContain('the page crashed again');
+  });
+
+  it('fails the screens, and calls nothing, when the app offers no other page', async () => {
+    const { failed, shot, made } = await run([1], false);
+    expect(failed).toEqual([expect.stringContaining('the app offers no other')]);
+    expect(shot).toEqual([]);
+    expect(made).toBe(1);
+  });
+});
+
 describe('generate, its checks', () => {
   it('lets each watch every page before its loads, then finds on the first theme under the shot’s name', async () => {
     const watched: unknown[] = [];
