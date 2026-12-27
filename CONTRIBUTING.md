@@ -85,8 +85,8 @@ applies to every repo's next session:
   - It blocks a PR create or a description edit while the description isn't in the shared
     shape. It also blocks one that breaks the writing limits (`prose/rules.ts`). An issue or a
     Plan comment is held to those limits too (`claude-rules/flow-hook.ts`).
-  - On a `git push` of the branch it runs `pr-template/preflight.ts`. That checks, within a
-    minute:
+  - On a `git push` of the branch it runs `pr-template/preflight.ts`. That checks, within
+    150 seconds (50 in a session started from older settings):
     - commit messages (`commits/check.ts`'s rules);
     - Prettier on the changed files, with the app's own;
     - Semgrep as CI runs it. It is pip-installed when missing, and is a note, not a block, when
@@ -96,6 +96,10 @@ applies to every repo's next session:
       has;
     - only the unit tests that import the changed files (Vitest `related`, Jest
       `--findRelatedTests`).
+
+    The app's scripts and tests aren't run again on content they already passed on
+    (`lib/passes.ts`). An app's git hooks can skip and record the same passes through that file's
+    command line.
 
     The full test suite stays with CI, as do the browser jobs, mutation tests, evals, build and
     audit. Every problem is listed at once. A refspec push (`HEAD:branch`, `branch:branch`) is

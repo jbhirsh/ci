@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appRoot } from '../lib/app.ts';
+import { passes } from '../lib/passes.ts';
 import { ghApi } from '../lib/comment.ts';
 import { tickedBoxes } from '../visual-review/status.ts';
 import { bodyProblems } from './body.ts';
@@ -642,6 +643,9 @@ const realPre: PreDeps = {
   get root() {
     return appRoot();
   },
+  get passes() {
+    return passes(appRoot());
+  },
 };
 
 const real: Deps = {
@@ -795,6 +799,8 @@ export function afterDescription(input: string, deps: Deps = real): { code: numb
 if (isMain(import.meta.url)) {
   const input = readFileSync(0, 'utf8');
   enter(input);
+  const budget = Number(process.argv[process.argv.indexOf('--budget') + 1]);
+  if (process.argv.includes('--budget') && budget > 0) realPre.budgetMs = budget * 1000;
   const after = process.argv.includes('--after');
   const commits = after ? afterCommit(input) : null;
   const { code, message: text } = after

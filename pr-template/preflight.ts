@@ -7,9 +7,11 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { problems as commitProblems } from '../commits/check.ts';
 import { appConfig } from '../lib/app.ts';
+import { RELATED } from '../lib/passes.ts';
 import { semgrepArgs, settings as semgrepSettings } from '../semgrep/scan.ts';
 import { describe, findPull, repoOf } from './describe.ts';
 import type { Api } from '../lib/comment.ts';
+import type { Check, Passes } from '../lib/passes.ts';
 import type { Commit } from '../commits/check.ts';
 import type { Sh } from './describe.ts';
 
@@ -29,21 +31,25 @@ export type Deps = {
   exists: (file: string) => boolean;
   /** the app's checkout */
   root: string;
+  /** how long the whole preflight may take */
+  budgetMs?: number;
+  /** app checks that already passed on this content are not run again (lib/passes.ts) */
+  passes?: Passes;
 };
 
 export type Result = { problems: string[]; notes: string[] };
 
 /**
- * Per tool, each also cut to what is left of `BUDGET_MS`, under the hook's 60 s
- * (sync/claude/settings.json). One tool's steps share it, so the hook isn't killed before saying
- * why.
+ * Each tool is also cut to what is left of the budget, so the hook isn't killed before saying why.
+ * The default suits a 60 s hook, from older settings. The synced ones pass `--budget`.
  */
 const BUDGET_MS = 50_000;
+/** Kept of the budget for what follows the app's checks. */
+const AFTER_APP_MS = 5_000;
 const PRETTIER_MS = 60_000;
 const INSTALL_MS = 40_000;
 const SEMGREP_MS = 40_000;
 const SCRIPT_MS = 45_000;
-const TESTS_MS = 45_000;
 /** Lines of a tool's output kept in a message. */
 const TAIL = 15;
 
@@ -193,14 +199,14 @@ export async function semgrep(deps: Deps, files: string[]): Promise<Result> {
  * @param deps
  * @param files the changed files
  */
-function relatedTests(deps: Deps, files: string[]): Pick<Job, 'command' | 'args'> | null {
+function relatedTests(deps: Deps, files: string[]): (Pick<Job, 'command' | 'args'> & { check: Check }) | null {
   if (files.length === 0) return null;
   const bin = (name: string) => path.join(deps.root, 'node_modules', '.bin', name);
-  if (deps.exists(bin('vitest'))) {
-    return { command: bin('vitest'), args: ['related', '--run', '--passWithNoTests', ...files] };
-  }
-  if (deps.exists(bin('jest'))) {
-    return { command: bin('jest'), args: ['--passWithNoTests', '--findRelatedTests', ...files] };
+  const runners = [RELATED, ['jest', '--passWithNoTests', '--findRelatedTests']];
+  for (const [name, ...flags] of runners) {
+    if (deps.exists(bin(name))) {
+      return { command: bin(name), args: [...flags, ...files], check: { command: [name, ...flags], files } };
+    }
   }
   return null;
 }
@@ -227,30 +233,40 @@ export async function appChecks(deps: Deps, files: string[]): Promise<Result> {
   if (!deps.exists(path.join(deps.root, 'node_modules'))) {
     return { problems: [], notes: ['The app checks were not run: no node_modules (npm ci).'] };
   }
-  const jobs: (Job & { name: string })[] = [];
+  const appMs = (deps.budgetMs ?? BUDGET_MS) - AFTER_APP_MS;
+  const jobs: (Job & { name: string; check: Check })[] = [];
   for (const name of ['lint', 'typecheck', 'depcruise']) {
     if (scripts[name] === undefined) continue;
     jobs.push({
       name,
       command: 'npm',
       args: ['run', '--silent', name],
+      check: { command: ['npm', 'run', '--silent', name] },
       cwd: deps.root,
-      timeoutMs: SCRIPT_MS,
+      timeoutMs: appMs,
     });
   }
   const related = relatedTests(deps, files);
   if (related !== null) {
-    jobs.push({ name: 'test', ...related, cwd: deps.root, timeoutMs: TESTS_MS });
+    jobs.push({ name: 'test', ...related, cwd: deps.root, timeoutMs: appMs });
   }
+  // A check that passed on exactly this content is not run again.
+  const before = jobs.length === 0 ? null : (deps.passes?.key() ?? null);
+  const due = before === null ? jobs : jobs.filter((j) => !deps.passes!.passed(before, j.check));
   // At the same time, so the push waits for the slowest check, not their sum.
   const ran = deps.runAll
-    ? await deps.runAll(jobs)
-    : await Promise.all(jobs.map((j) => deps.run(j.command, j.args, j.cwd, j.timeoutMs)));
+    ? await deps.runAll(due.map(({ command, args, cwd, timeoutMs }) => ({ command, args, cwd, timeoutMs })))
+    : await Promise.all(due.map((j) => deps.run(j.command, j.args, j.cwd, j.timeoutMs)));
   const problems: string[] = [];
   const notes: string[] = [];
-  jobs.forEach((job, i) => {
+  // Read again: a check says nothing about content that changed while it ran.
+  const unchanged = before !== null && ran.some((r) => r.status === 0) && deps.passes!.key() === before;
+  due.forEach((job, i) => {
     const result = ran[i];
-    if (result.status === 0) return;
+    if (result.status === 0) {
+      if (unchanged) deps.passes!.record(before, job.check);
+      return;
+    }
     const label = job.name === 'test' ? 'the related tests' : `\`npm run ${job.name}\``;
     // A check that couldn't finish in its time is a note, CI stays the check; a failure blocks.
     if (result.status === null) {
@@ -300,7 +316,7 @@ export async function description(deps: Deps, repo: string, branch: string, pull
  */
 export async function preflight(unbounded: Deps): Promise<Result> {
   // One deadline per push: git/GitHub time reduces tool limits, keeping within hook's.
-  const end = Date.now() + BUDGET_MS;
+  const end = Date.now() + (unbounded.budgetMs ?? BUDGET_MS);
   const left = (ms: number) => Math.min(ms, Math.max(1000, end - Date.now()));
   const { runAll } = unbounded;
   const deps: Deps = {
