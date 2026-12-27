@@ -30,23 +30,26 @@ const bars = async (css: string, body: string, width = 402) =>
   (await read(page(css, body), { width, height: 600 })).screen;
 
 describe.skipIf(!hasBrowser)('a bar pinned to the bottom edge, in a real browser', () => {
-  it('is clear when its class pads for the safe area, even inside a media query', async () => {
-    const own = await bars(
+  it.each([
+    [
+      'its class pads for the safe area',
       `${BAR}.bar{padding-bottom:max(8px,env(safe-area-inset-bottom))}`,
       '<div class="bar"><button>Go</button></div>',
-    );
-    expect(own.bars).toHaveLength(1);
-    expect(own.bars![0].clear).toBe(true);
-    const media = await bars(
+    ],
+    [
+      'its class pads inside a media query',
       `${BAR}@media (max-width:600px){.bar{padding-bottom:calc(8px + env(safe-area-inset-bottom))}}`,
       '<div class="bar"><button>Go</button></div>',
-    );
-    expect(media.bars![0].clear).toBe(true);
-    const inline = await bars(
+    ],
+    [
+      'its own style pads',
       BAR,
       '<div class="bar" style="padding-bottom:env(safe-area-inset-bottom)"><button>Go</button></div>',
-    );
-    expect(inline.bars![0].clear).toBe(true);
+    ],
+  ])('is clear when %s', async (_, css, body) => {
+    const screen = await bars(css, body);
+    expect(screen.bars).toHaveLength(1);
+    expect(screen.bars![0].clear).toBe(true);
   });
 
   it('is not clear without it, and the lint says so on a phone', async () => {
@@ -59,32 +62,30 @@ describe.skipIf(!hasBrowser)('a bar pinned to the bottom edge, in a real browser
     expect(found[0].severity).toBe('fix');
   });
 
-  it('leaves out a piece that is not a full-width bar at the bottom edge', async () => {
-    const narrow = await bars(
+  it.each([
+    [
+      'narrow',
       '.pill{position:fixed;left:16px;width:120px;bottom:0;background:#222}',
       '<div class="pill"><button>Go</button></div>',
-    );
-    expect(narrow.bars).toEqual([]);
-    const high = await bars(
+    ],
+    [
+      'at the top',
       '.bar{position:fixed;left:0;right:0;top:0;background:#222}',
       '<div class="bar"><button>Go</button></div>',
-    );
-    expect(high.bars).toEqual([]);
-    const hidden = await bars(
-      `${BAR}.bar{display:none}`,
-      '<div class="bar"><button>Go</button></div><button>Other</button>',
-    );
-    expect(hidden.bars).toEqual([]);
-    const sheet = await bars(
+    ],
+    ['hidden', `${BAR}.bar{display:none}`, '<div class="bar"><button>Go</button></div><button>Other</button>'],
+    [
+      'the whole screen',
       '.sheet{position:fixed;left:0;right:0;top:0;bottom:0;background:#222}',
       '<div class="sheet"><button>Go</button></div>',
-    );
-    expect(sheet.bars).toEqual([]);
-    const tall = await bars(
+    ],
+    [
+      'most of the screen',
       '.sheet{position:fixed;left:0;right:0;bottom:0;height:70%;background:#222}',
       '<div class="sheet"><button>Go</button></div>',
-    );
-    expect(tall.bars).toEqual([]);
+    ],
+  ])('leaves out a piece that is not a full-width bar at the bottom edge: %s', async (_, css, body) => {
+    expect((await bars(css, body)).bars).toEqual([]);
   });
 
   it('holds a sticky bar stuck to the bottom, and not the desktop screen', async () => {

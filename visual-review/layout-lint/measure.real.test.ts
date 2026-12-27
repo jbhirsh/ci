@@ -83,42 +83,38 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
     expect(rules(await measure(pin('top:7px;left:7px')))).toContain('buried');
   });
 
-  it('lets pieces of confetti lie over each other, and be no size like the rest, and still finds a painted box laid over another', async () => {
+  describe('pieces of confetti', () => {
     const pieces = (hidden: string) =>
       `<div ${hidden} style="position:relative;margin:60px;width:120px;height:80px"><span style="position:absolute;left:10px;top:10px;width:12px;height:10px;border-radius:2px;background:#dc2626"></span><span style="position:absolute;left:12px;top:12px;width:12px;height:10px;border-radius:2px;background:#2563eb"></span><span style="position:absolute;left:70px;top:20px;width:40px;height:40px;box-sizing:border-box;border-radius:50%;border:4px solid #fff"></span></div>`;
-    expect(
-      rules(
-        await measure(
-          pieces('aria-hidden="true" class="confetti"').replace(
-            'style="position:relative',
-            'style="pointer-events:none;position:relative',
-          ),
-        ),
-      ),
-    ).not.toEqual(expect.arrayContaining(['buried']));
-    const decoration = rules(
-      await measure(
-        pieces('aria-hidden="true"').replace(
-          'style="position:relative',
-          'style="pointer-events:none;position:relative',
-        ),
-      ),
-    );
-    expect(decoration).not.toContain('buried');
-    expect(decoration).not.toContain('same-size');
-    // hidden from assistive tech but taking taps, it is not a decoration
-    expect(rules(await measure(pieces('aria-hidden="true"')))).toContain('buried');
-    // a decoration is no layout piece: no box to size-match
+    const HIDDEN = 'aria-hidden="true"';
+    /** `pieces` that let taps through, as a decoration does */
+    const untouchable = (hidden: string) =>
+      pieces(hidden).replace('style="position:relative', 'style="pointer-events:none;position:relative');
     const boxes = async (html: string) => (await measure(html)).items.filter((i) => i.kind === 'box').length;
-    expect(await boxes(pieces('aria-hidden="true"'))).toBeGreaterThan(0);
-    expect(
-      await boxes(
-        pieces('aria-hidden="true"').replace(
-          'style="position:relative',
-          'style="pointer-events:none;position:relative',
-        ),
-      ),
-    ).toBe(0);
+
+    it('may lie over each other when marked as confetti', async () => {
+      const found = rules(await measure(untouchable(`${HIDDEN} class="confetti"`)));
+      expect(found).not.toEqual(expect.arrayContaining(['buried']));
+    });
+
+    it('may lie over each other, and be no size like the rest, as a decoration', async () => {
+      const decoration = rules(await measure(untouchable(HIDDEN)));
+      expect(decoration).not.toContain('buried');
+      expect(decoration).not.toContain('same-size');
+    });
+
+    it('is still found buried when hidden from assistive tech but taking taps', async () => {
+      // taking taps, it is not a decoration
+      expect(rules(await measure(pieces(HIDDEN)))).toContain('buried');
+    });
+
+    it('that takes taps is a layout piece, with boxes to size-match', async () => {
+      expect(await boxes(pieces(HIDDEN))).toBeGreaterThan(0);
+    });
+
+    it('that is a decoration has no box to size-match', async () => {
+      expect(await boxes(untouchable(HIDDEN))).toBe(0);
+    });
   });
 
   it("doesn't judge an icon beside a count its button draws from ::before, and still judges an icon alone", async () => {
@@ -155,19 +151,23 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
     expect(rules(await measure(card(60)))).toContain('padded');
   });
 
-  it('does not take a see-through field over the words it draws as hiding them, and still finds an opaque one', async () => {
+  describe('a field drawn over its own words', () => {
     const editor = (field: string) =>
       `<div style="position:relative;margin:40px 20px"><div style="position:absolute;inset:0;padding:8px 12px;border:1px solid transparent;border-radius:8px;color:#fff;font:16px/24px system-ui">The youngest player goes first</div><textarea rows="1" style="position:relative;display:block;width:100%;height:42px;box-sizing:border-box;padding:8px 12px;border:1px solid #888;border-radius:8px;resize:none;overflow:hidden;font:16px/24px system-ui;${field}">The youngest player goes first</textarea></div>`;
-    expect(rules(await measure(editor('background:transparent;color:transparent')))).not.toContain('buried');
-    expect(rules(await measure(editor('background:#111;color:#fff')))).toContain('buried');
-    // Words painted by the fill colour, and words that aren't the field's own, are still hidden.
-    const painted = 'background:transparent;color:transparent;-webkit-text-fill-color:#fff';
-    expect(rules(await measure(editor(painted)))).toContain('buried');
-    const other = editor('background:transparent;color:transparent').replace(
-      '>The youngest player goes first</div>',
-      '>Start and timer</div>',
-    );
-    expect(rules(await measure(other))).toContain('buried');
+    const clear = 'background:transparent;color:transparent';
+    it.each([
+      ['a see-through field does not hide them', editor(clear), false],
+      ['an opaque one does', editor('background:#111;color:#fff'), true],
+      // Words painted by the fill colour, and words that aren't the field's own, are still hidden.
+      ['one that paints them by the fill colour does', editor(`${clear};-webkit-text-fill-color:#fff`), true],
+      [
+        'one over words that are not its own does',
+        editor(clear).replace('>The youngest player goes first</div>', '>Start and timer</div>'),
+        true,
+      ],
+    ])('%s', async (_, html, hidden) => {
+      expect(rules(await measure(html)).includes('buried')).toBe(hidden);
+    });
   });
 
   it("lets a button's invisible tap area reach over the line under it, and still finds a painted one", async () => {

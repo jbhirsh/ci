@@ -93,16 +93,20 @@ describe.skipIf(!hasBrowser)('a floating main button on a phone', () => {
     expect(await found('<p>Pick a game</p><button>Start</button>', rule)).toEqual(['fix']);
   });
 
-  it('is not flagged in reach, followed by something, or on a page that scrolls', async () => {
-    expect(await found(`<p>Pick</p>${gap(560)}<button>Start</button>`, rule)).toEqual([]);
-    expect(await found('<button>Start</button><p>Or choose below</p>', rule)).toEqual([]);
-    expect(await found(`<button>Start</button>${gap(900)}`, rule)).toEqual([]);
+  it.each([
+    ['in reach', `<p>Pick</p>${gap(560)}<button>Start</button>`],
+    ['followed by something', '<button>Start</button><p>Or choose below</p>'],
+    ['on a page that scrolls', `<button>Start</button>${gap(900)}`],
+  ])('is not flagged %s', async (_, body) => {
+    expect(await found(body, rule)).toEqual([]);
   });
 
-  it('skips pop-ups, loading screens and buttons with no strong fill', async () => {
-    expect(await found('<div role="dialog" aria-label="Pick"><button>Start</button></div>', rule)).toEqual([]);
-    expect(await found('<div aria-busy="true"><p>Loading</p></div><button>Start</button>', rule)).toEqual([]);
-    expect(await found('<button style="background:#333">Start</button>', rule)).toEqual([]);
+  it.each([
+    ['pop-ups', '<div role="dialog" aria-label="Pick"><button>Start</button></div>'],
+    ['loading screens', '<div aria-busy="true"><p>Loading</p></div><button>Start</button>'],
+    ['buttons with no strong fill', '<button style="background:#333">Start</button>'],
+  ])('skips %s', async (_, body) => {
+    expect(await found(body, rule)).toEqual([]);
   });
 
   const bar = '<nav style="position:fixed;left:0;right:0;bottom:0;height:56px;background:#222">Home</nav>';

@@ -127,8 +127,7 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
       expect(await found(centred, 'early-wrap', 900)).toEqual([]);
     });
 
-    it('two tiles, and words that fill a ragged row, pass', async () => {
-      // two tiles side by side are not words and their citation
+    it('two tiles side by side pass, as they are not words and their citation', async () => {
       const tile = (t: string) => `<div style="width:150px"><p>${t}</p></div>`;
       expect(
         await found(
@@ -136,7 +135,10 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
           'early-wrap',
         ),
       ).toEqual([]);
-      // words that fill the row and wrap before a long word leave a ragged edge, not spare room
+    });
+
+    it('words that fill the row and wrap before a long word pass', async () => {
+      // they leave a ragged edge, not spare room
       expect(
         await found(spaced(`<p style="flex:1">short words then ${'W'.repeat(40)}</p>`), 'early-wrap', 900),
       ).toEqual([]);
@@ -172,11 +174,13 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
     expect(await found(h, 'line-length', 1400)).toEqual([]);
   });
 
-  it('body size: a 12px paragraph fails, a 14px one passes, and a 12px caption passes', async () => {
-    const para = (size: number) => `<p style="margin:16px;width:200px;font-size:${size}px">${'word '.repeat(20)}</p>`;
-    expect(await found(para(12), 'body-size')).toHaveLength(1);
-    expect(await found(para(14), 'body-size')).toEqual([]);
-    expect(await found('<p style="margin:16px;font-size:12px">Caption</p>', 'body-size')).toEqual([]);
+  it.each([
+    ['a 12px paragraph fails', 12, 'word '.repeat(20), 1],
+    ['a 14px paragraph passes', 14, 'word '.repeat(20), 0],
+    ['a 12px caption passes', 12, 'Caption', 0, ''],
+  ])('body size: %s', async (_, size, words, flagged, width = 'width:200px;') => {
+    const para = `<p style="margin:16px;${width}font-size:${size}px">${words}</p>`;
+    expect(await found(para, 'body-size')).toHaveLength(flagged);
   });
 
   it('gap scale: a 10px gap fails, a 12px gap passes', async () => {
