@@ -191,11 +191,14 @@ describe.skipIf(!hasBrowser)('liveStress, in a real browser', () => {
     await p.close();
   });
 
-  it('measures a page that never rests at its cap of sixty frames, and a quiet one after two', async () => {
+  it('measures a quiet page after two frames, with a cap of sixty', async () => {
     expect(SETTLED).toBe(settledWithin(60));
     const quiet = await open('<p>still</p>');
     expect(await quiet.evaluate(SETTLED)).toBe(2);
     await quiet.close();
+  });
+
+  it('measures a page that never rests at its cap of frames', async () => {
     const busy = await open(
       "<p id='n'>0</p><script>const tick = () => { n.textContent = String(+n.textContent + 1); requestAnimationFrame(tick); }; tick();</script>",
     );
