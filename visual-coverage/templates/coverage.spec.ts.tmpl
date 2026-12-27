@@ -11,15 +11,18 @@ import { describeProblems as describeKeys, keyboardProblems } from '../keys-chec
 import { layoutChecks } from '../layout-check.ts';
 import { describeProblems as describeMotion, motionProblems } from '../motion-check.ts';
 import { adapter } from './adapter.ts';
-import { describeBroken, generate, keepingMotion, sliceOf } from './generate.ts';
+import { describeBroken, generate, keepingMotion, sharedOf, sliceOf } from './generate.ts';
 import { suffixOf } from './record.ts';
 
 // Unset, this one run shoots everything; a workflow that shares a project's shots between
 // machines gives each its part ("1/2").
 const slice = sliceOf(process.env.VISUAL_CRAWL_SLICE);
+// Unset, this run finds the screens itself (`sharedOf` in generate.ts).
+const shared = sharedOf(process.env);
 // Each part's test has its own name. A job summary reads one name failing in one report, passing in
 // another, as a flake.
-const part = slice ? `, part ${slice.index} of ${slice.of}` : '';
+const searching = shared && 'search' in shared ? ', search' : '';
+const part = slice ? `, part ${slice.index} of ${slice.of}` : searching;
 
 // Only this file's test: the handwritten specs keep the config's trace.
 adapter.test.use({ trace: 'off' });
@@ -52,6 +55,7 @@ adapter.test(
         ...layoutChecks(info.outputPath('layout-lint')),
       ],
       slice,
+      shared,
     );
     ({ retrace } = run);
     const { broken } = run;

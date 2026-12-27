@@ -1,12 +1,13 @@
 // What `generate` hands the crawl and each replay. The crawl is stood in for, so this needs no page.
 
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { crawl, replay } from './crawl.ts';
 import type { Offered, Seams } from './crawl.ts';
-import { generate } from './generate.ts';
+import { generate, sharedOf } from './generate.ts';
+import type { Shared } from './generate.ts';
 import { SIDE } from './record.ts';
 
 vi.mock('./crawl.ts', async (original) => ({
@@ -121,5 +122,122 @@ describe('generate, what it hands the crawl and the replays', () => {
     const once: string[] = [];
     await run(undefined, [{ find: async (_, name) => (once.push(name), '') }]);
     expect(once.sort()).toEqual(['route-home-dark', 'route-list-dark']);
+  });
+});
+
+describe('one crawl shared by a project’s runs', () => {
+  const offered: Offered[] = [
+    { key: '/', route: '/', path: '/', open: [], steps: [] },
+    {
+      key: '/ › dialog:Add',
+      route: '/',
+      path: '/',
+      open: [{ role: 'dialog', name: 'Add' }],
+      steps: [{ scope: 'body', nth: 0, name: 'Add' }],
+      saved: true,
+    },
+    { key: '/list', route: '/list', path: '/list', open: [], steps: [] },
+  ];
+  const crawled = { offered, skipped: ['/: "Delete" (a destructive name)'], capped: ['/list: cut'] };
+  type Heard = (r: unknown) => void;
+  const answer = (query: string) => ({
+    request: () => ({ method: () => 'POST', postData: () => JSON.stringify({ query }) }),
+    json: async () => ({ data: { query } }),
+  });
+  const root = () => mkdtempSync(path.join(tmpdir(), 'shared-'));
+
+  beforeEach(() => {
+    vi.mocked(crawl).mockReset();
+    vi.mocked(replay).mockReset();
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  });
+
+  /** One run of `generate`. Its crawl and each of its replays are answered a query of their own. */
+  async function run(o: { shared?: Shared; suffix?: string; base?: string } = {}) {
+    let heard: Heard = () => undefined;
+    const shots: string[] = [];
+    const page = {
+      mouse: { move: async () => undefined },
+      addInitScript: async () => undefined,
+      on: (event: string, cb: unknown) => void (event === 'response' && (heard = cb as Heard)),
+      url: () => 'http://localhost/',
+      goto: async () => null,
+      evaluate: async () => [],
+      waitForFunction: async () => undefined,
+      locator: (): never => {
+        throw new Error('nothing on the page to click');
+      },
+    };
+    vi.mocked(crawl).mockImplementation(async () => {
+      heard(answer('query Crawl { a }'));
+      return crawled;
+    });
+    vi.mocked(replay).mockImplementation(async (_, __, at) => heard(answer(`query Shot { at(path: "${at}") }`)));
+    const base = o.base ?? root();
+    const out = await generate(
+      page,
+      'http://localhost',
+      {
+        themes: ['dark', 'light'],
+        prepare: async () => undefined,
+        ready: async () => undefined,
+        shoot: async (_, name) => void shots.push(name),
+      },
+      0,
+      o.suffix ?? '-desktop-linux.png',
+      base,
+      [],
+      undefined,
+      o.shared,
+    );
+    const side = (file: string) => JSON.parse(readFileSync(path.join(base, SIDE, file), 'utf8'));
+    return { ...out, base, shots, side };
+  }
+
+  it('shoots from a search what a run that crawls for itself shoots, and writes the same side files', async () => {
+    const alone = await run();
+    const file = path.join(root(), 'left', 'found.json');
+    const search = await run({ shared: { search: file } });
+    expect(search.shots).toEqual([]);
+    expect(search.offered).toEqual(offered);
+    expect(existsSync(path.join(search.base, SIDE))).toBe(false);
+    await search.retrace({ outputPath: () => '', attachments: [] });
+
+    vi.mocked(crawl).mockClear();
+    const found = await run({ shared: { found: file } });
+    expect(crawl).not.toHaveBeenCalled();
+    expect(found.shots).toEqual(alone.shots);
+    expect(found.side('offered-0.json')).toEqual(alone.side('offered-0.json'));
+    expect(found.side('answers-0.json')).toEqual(alone.side('answers-0.json'));
+    expect(found.side('answers-0.json').answers.map((a: { query: string }) => a.query)).toContain('query Crawl { a }');
+  });
+
+  it('fails, shooting nothing, on a search that is missing, another project’s or not whole', async () => {
+    const dir = root();
+    const file = path.join(dir, 'found.json');
+    await expect(run({ shared: { found: file } })).rejects.toThrow('no search to shoot from');
+    const whole = { project: '-desktop-linux.png', ...crawled, answers: [] };
+    const bad: [unknown, string][] = [
+      [null, 'is for'],
+      [{ ...whole, project: '-phone-linux.png' }, "is for '-phone-linux.png'"],
+      [{ ...whole, offered: [] }, 'not whole'],
+      [{ ...whole, offered: undefined }, 'not whole'],
+      [{ ...whole, skipped: undefined }, 'not whole'],
+      [{ ...whole, capped: undefined }, 'not whole'],
+      [{ ...whole, answers: undefined }, 'not whole'],
+    ];
+    for (const [left, why] of bad) {
+      writeFileSync(file, JSON.stringify(left));
+      await expect(run({ shared: { found: file }, base: dir })).rejects.toThrow(why);
+    }
+    expect(existsSync(path.join(dir, SIDE))).toBe(false);
+  });
+
+  it('reads which of the two a run is from the environment', () => {
+    expect(sharedOf({})).toBeUndefined();
+    expect(sharedOf({ VISUAL_CRAWL_SEARCH: '', VISUAL_CRAWL_FOUND: '' })).toBeUndefined();
+    expect(sharedOf({ VISUAL_CRAWL_SEARCH: 'a' })).toEqual({ search: 'a' });
+    expect(sharedOf({ VISUAL_CRAWL_FOUND: 'b' })).toEqual({ found: 'b' });
+    expect(() => sharedOf({ VISUAL_CRAWL_SEARCH: 'a', VISUAL_CRAWL_FOUND: 'b' })).toThrow('not both');
   });
 });

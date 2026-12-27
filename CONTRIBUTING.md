@@ -323,6 +323,12 @@ BoardGames and fog-and-frontier through the sync, with no setting.
 - **A crawl that takes too long** can be shared between machines. A workflow job sets
   `VISUAL_CRAWL_SLICE` to `1/2` (and another to `2/2`) for one visual project. Each crawls the
   whole app and shoots its share of the keys. `visual-shots/join` puts them together.
+- **Those machines can share one crawl per project.**
+  - A job sets `VISUAL_CRAWL_SEARCH` to a file. Its run crawls, writes what it found there and
+    shoots nothing.
+  - It uploads the file, and each shooting job of that project `needs` it. They set
+    `VISUAL_CRAWL_FOUND` to the downloaded file, and fail without it.
+  - The search job runs the same setup steps as they do, as fonts change what it finds.
 - **The owner's screens** (ci#434, `visual-coverage/owner.ts`). An app's `adapter.ts` sets
   `owner` to have them found and shot.
   - `switch(page)` makes the loaded visitor page the owner's without a reload: her session and
