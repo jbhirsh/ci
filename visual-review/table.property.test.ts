@@ -86,7 +86,7 @@ describe('pick, for any changes and limit', () => {
     );
   });
 
-  it.each(parts(5))(
+  it.each(parts(10))(
     "over the limit, is whole rows in rank's order, the last one cut: new dark phone shots are the last to go (part %i)",
     () => {
       fc.assert(
@@ -110,7 +110,7 @@ describe('pick, for any changes and limit', () => {
             if (!shown.has(row.change.file)) expect(rank(row, front)).toBeGreaterThanOrEqual(worst);
           }
         }),
-        { numRuns: 20 },
+        { numRuns: 10 },
       );
     },
   );

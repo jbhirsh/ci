@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { Server } from 'node:http';
 import { webkit } from 'playwright';
-import type { Browser } from 'playwright';
+import type { Browser, Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { crawl, replay } from './crawl.ts';
 import type { Crawl } from './crawl.ts';
@@ -55,6 +55,7 @@ const SITE: Record<string, string> = {
 describe.skipIf(!runs)('crawl pass 4, in WebKit', () => {
   let server: Server;
   let browser: Browser;
+  let page: Page;
   let origin = '';
   /** one crawl of the site, which the tests read */
   let found: Crawl;
@@ -67,10 +68,9 @@ describe.skipIf(!runs)('crawl pass 4, in WebKit', () => {
     await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
     origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
     browser = await webkit.launch();
-    const page = await browser.newPage();
+    page = await browser.newPage();
     found = await crawl(page, origin);
     deleted = await page.evaluate(() => document.body.dataset.deleted);
-    await page.close();
   });
   afterAll(async () => {
     await browser?.close();
@@ -106,24 +106,20 @@ describe.skipIf(!runs)('crawl pass 4, in WebKit', () => {
     expect(b.path).toBe('/score/b');
   });
 
-  /** the state a key was found in, replayed on a fresh page */
+  /** the state a key was found in, replayed from a fresh load */
   const replayed = async (key: string) => {
-    const page = await browser.newPage();
     const { path, steps } = found.offered.find((o) => o.key === key)!;
     await replay(page, origin, path, steps, {});
-    return page;
   };
 
   it('replays a tab to the state it was found in', async () => {
-    const page = await replayed('/ › region:Helper › tab:End');
+    await replayed('/ › region:Helper › tab:End');
     expect(await page.locator('#body').textContent()).toBe('End');
-    await page.close();
   });
 
   it('replays a flow to the state it was found in', async () => {
-    const page = await replayed('/score/:param › step:Start › step:See results');
+    await replayed('/score/:param › step:Start › step:See results');
     expect(await page.locator('#stage h1').textContent()).toBe('Results');
-    await page.close();
   });
 
   it('takes no region that was there before the click, and no toggle group outside a panel', () => {

@@ -29,8 +29,8 @@ function app(handler: string, settings: Record<string, unknown> = {}, top = '', 
       },
     }),
     'node_modules/slowpkg/package.json': '{"name": "slowpkg", "type": "module", "main": "index.js"}',
-    'node_modules/slowpkg/index.js': work(1e7),
-    'out/own.mjs': work(1e6),
+    'node_modules/slowpkg/index.js': work(5e6),
+    'out/own.mjs': work(7e5),
     'out/entry.mjs':
       entry ??
       `import 'slowpkg';
@@ -71,17 +71,19 @@ const ANSWER = `res.setHeader('Server-Timing', \`cold, loaded;dur=\${loaded.toFi
   res.end('ok');`;
 
 describe('run, end to end, on a fixture entry', () => {
-  it('loads the entry once a run, each timed run in a fresh process', async () => {
+  it.each([
+    ['timed', timedRun],
+    ['load-only', profiledRun],
+  ])('loads the entry once a %s run, in a process of its own', async (_, one) => {
     const root = app(ANSWER, { env: ['PIDS'] }, "appendFileSync(process.env.PIDS, process.pid + '\\n');");
     const env = { PATH: process.env.PATH, PIDS: path.join(root, 'pids.txt') };
     const entry = path.join(root, 'out/entry.mjs');
     const settings = loadNodeSettings(root)!;
-    await timedRun(entry, settings, { root, env });
-    await timedRun(entry, settings, { root, env });
-    await profiledRun(entry, settings, { root, env });
+    await one(entry, settings, { root, env });
+    await one(entry, settings, { root, env });
     const pids = readFileSync(env.PIDS, 'utf8').trim().split('\n');
-    expect(pids).toHaveLength(3);
-    expect(new Set(pids).size).toBe(3);
+    expect(pids).toHaveLength(2);
+    expect(new Set([...pids, String(process.pid)]).size).toBe(3);
   });
 
   it('times ten runs, gives the median cold rows, and names the slowest imports', async () => {
@@ -322,9 +324,12 @@ describe('run, on the edges of what it reads and reports', () => {
     expect(results.notes).toEqual(['measuring broke: Games: answered 500: boom']);
   });
 
-  it('says a request failed when the server drops it, and the server problem when it died', async () => {
+  it('says a request failed when the server drops it', async () => {
     const dropped = await probe(app('req.socket.destroy();'));
     expect(dropped.results.notes).toEqual(['measuring broke: Games: the request failed: socket hang up']);
+  });
+
+  it("gives the server's problem when it died after answering", async () => {
     const late = await probe(app(`${ANSWER}\n  throw new Error('late');`));
     expect(late.results.notes).toHaveLength(1);
     expect(late.results.notes[0]).toMatch(/^measuring broke: Games: the server exited with code 1: Error: late$/);

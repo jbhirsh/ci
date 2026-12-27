@@ -1,5 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import { parts } from '../lib/test-parts.ts';
 import { bodyProblems, holdsText, maskFences, renderedLines, revisionsPair } from './body.ts';
 
 const GOOD = [
@@ -316,18 +317,21 @@ describe("the current revision's rows", () => {
     );
   });
 
-  it('passes exactly when some row is filled in both cells and none in only one, for LF and CRLF alike', () => {
-    fc.assert(
-      fc.property(rows, (list) => {
-        const labels = list.map(([[what, why]]) => [what.filled, why.filled]);
-        const wanted = labels.some(([what, why]) => what && why) && !labels.some(([what, why]) => what !== why);
-        const lines = render(list);
-        expect(passes(body(lines))).toBe(wanted);
-        expect(bodyProblems(body(lines, true), HEAD)).toEqual(bodyProblems(body(lines), HEAD));
-      }),
-      RUN,
-    );
-  });
+  it.each(parts(2))(
+    'passes exactly when some row is filled in both cells and none in only one, for LF and CRLF alike (part %i)',
+    () => {
+      fc.assert(
+        fc.property(rows, (list) => {
+          const labels = list.map(([[what, why]]) => [what.filled, why.filled]);
+          const wanted = labels.some(([what, why]) => what && why) && !labels.some(([what, why]) => what !== why);
+          const lines = render(list);
+          expect(passes(body(lines))).toBe(wanted);
+          expect(bodyProblems(body(lines, true), HEAD)).toEqual(bodyProblems(body(lines), HEAD));
+        }),
+        { numRuns: Math.ceil(RUN.numRuns / 2) },
+      );
+    },
+  );
 
   it('keeps a passing table passing when a filled row is added, and fails the placeholder alone', () => {
     fc.assert(

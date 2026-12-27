@@ -676,22 +676,37 @@ describe('against a base in git', () => {
     'patches/x.patch': 'p',
   };
 
-  it('mutates changed lines, a covered file and a new file whole, and skips a reformat', async () => {
+  const edits = {
+    'src/changed.ts':
+      'export const a = 1;\nexport const b = 20;\nexport const c = 3;\nexport const d = 4;\nexport const e = 5;\n',
+  };
+  const some = ['src/changed.ts:2-2', 'src/changed.ts:4-5'];
+  it.each<[string, Record<string, string>, string[]]>([
+    [
+      'mutates changed lines, and a new file whole',
+      { ...edits, 'src/new.ts': 'export const n = 1;\n' },
+      [...some, 'src/new.ts'],
+    ],
+    [
+      'mutates whole what a changed test covers, beside changed lines',
+      { ...edits, 'src/covered.test.ts': 'it("a", () => {});\nit("b", () => {});\n' },
+      [...some, 'src/covered.ts'],
+    ],
+    [
+      'skips a reformat, a file that only lost lines, and what is no source',
+      {
+        'src/fmt.ts': "export const a = 'x';\n",
+        'src/shrunk.ts': 'export const a = 1;\n',
+        'src/new.ts': 'export const n = 1;\n',
+        'README.md': 'x',
+      },
+      ['src/new.ts'],
+    ],
+  ])('%s', async (_, files, entries) => {
     const app = repo(base);
     app.git('checkout', '-q', '-b', 'pr');
-    app.commit({
-      'src/changed.ts':
-        'export const a = 1;\nexport const b = 20;\nexport const c = 3;\nexport const d = 4;\nexport const e = 5;\n',
-      'src/shrunk.ts': 'export const a = 1;\n',
-      'src/fmt.ts': "export const a = 'x';\n",
-      'src/covered.test.ts': 'it("a", () => {});\nit("b", () => {});\n',
-      'src/new.ts': 'export const n = 1;\n',
-      'README.md': 'x',
-    });
-    expect(await scopeFor(app.root, 'main')).toEqual({
-      entries: ['src/changed.ts:2-2', 'src/changed.ts:4-5', 'src/covered.ts', 'src/new.ts'],
-      reason: 'changed',
-    });
+    app.commit(files);
+    expect(await scopeFor(app.root, 'main')).toEqual({ entries, reason: 'changed' });
   });
 
   it('mutates whole what a deleted test covered, by its name', async () => {

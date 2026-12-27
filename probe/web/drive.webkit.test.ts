@@ -44,6 +44,30 @@ const BYPASS = 'x-vercel-protection-bypass';
 const COOKIE = '_vercel_jwt=ok';
 const runs = Boolean(process.env.CI) || existsSync(webkit.executablePath());
 
+/**
+ * A WebKit that gives `drive` one context and one page, however many it opens: a page costs about 100 ms.
+ * Closing the context empties it. drive.test.ts holds `drive` to a new context for each load.
+ */
+async function launched(): Promise<Browser> {
+  const browser = await webkit.launch();
+  const options = { serviceWorkers: 'block' } as const;
+  const context = await browser.newContext(options);
+  const page = await context.newPage();
+  context.newPage = async () => page;
+  context.close = async () => {
+    context.removeAllListeners();
+    page.removeAllListeners();
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
+    await context.clearCookies();
+    await page.goto('about:blank');
+  };
+  browser.newContext = async (asked) => {
+    expect(asked).toEqual(options);
+    return context;
+  };
+  return browser;
+}
+
 describe.skipIf(!runs)('drive, in WebKit', () => {
   const deployment: Hit[] = [];
   const ingest: Hit[] = [];
@@ -107,7 +131,7 @@ describe.skipIf(!runs)('drive, in WebKit', () => {
         res.writeHead(404).end();
       }
     }, '127.0.0.1');
-    browser = await webkit.launch();
+    browser = await launched();
   });
 
   afterAll(async () => {
@@ -230,7 +254,7 @@ describe.skipIf(!runs)('drive, in WebKit, with coldFirst', () => {
         parked = [];
       }
     }, '127.0.0.1');
-    browser = await webkit.launch();
+    browser = await launched();
   });
 
   afterAll(async () => {

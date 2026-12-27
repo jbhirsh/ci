@@ -6,19 +6,19 @@ import { webkit } from 'playwright';
 import type { Browser, Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Step } from './keys.ts';
-import { panelPass, panelStep } from './panels.ts';
+import { panelPass } from './panels.ts';
 
 const runs = Boolean(process.env.CI) || existsSync(webkit.executablePath());
 
 // Each script is in a block, as `setContent` keeps the names of the last page's.
 
-/** A button that shows one panel of tabs. Each tab does something else. */
-const TABS = `<button id="o">Open</button><div id="slot"></div>
+/** A button that shows one panel of `tabs`, the first selected. Each tab does something else. */
+const panelOf = (tabs: string[]) => `<button id="o">Open</button><div id="slot"></div>
 <script>{
 const slot = document.getElementById('slot');
 document.getElementById('o').onclick = () => {
   slot.innerHTML = '<section aria-label="Panel"><div role="group" aria-label="Modes">' +
-    ['One', 'Two', 'Same', 'Hide', 'Delete'].map((n) => '<button aria-pressed="' + (n === 'One') + '">' + n + '</button>').join('') +
+    ${JSON.stringify(tabs)}.map((n) => '<button aria-pressed="' + (n === 'One') + '">' + n + '</button>').join('') +
     '</div></section>';
   const all = [...slot.querySelectorAll('button')];
   for (const b of all) b.onclick = () => {
@@ -65,10 +65,9 @@ describe.skipIf(!runs)('crawl pass 4 edges, in WebKit', () => {
       {
         replayTo: async (steps: Step[]) => {
           await page.setContent(html);
-          for (const step of steps) {
-            if (step.kind) await panelStep(page, step);
-            else await page.locator('#o').click();
-          }
+          // Clicked in the page, which costs no time. The pass's own clicks are panelStep's. No case here
+          // replays a tab, whose `nth` counts inside its panel.
+          for (const step of steps) await page.evaluate(`document.querySelectorAll('button')[${step.nth}].click()`);
         },
         triggers: async () => controls.map(() => ({ name: 'Open', sig: 'o' })),
         clickTrigger: () => page.locator('#o').click(),
@@ -81,8 +80,17 @@ describe.skipIf(!runs)('crawl pass 4 edges, in WebKit', () => {
     return keys;
   };
 
-  it('counts a tab only when it flips; one that does not, hides the panel or is a delete is not', async () => {
-    expect(await pass(TABS, [0])).toEqual(['/ › region:Panel', '/ › region:Panel › tab:Two']);
+  it.each([
+    ['counts a tab that flips', 'Two', ['/ › region:Panel › tab:Two']],
+    ['does not count a tab that does not flip', 'Same', []],
+    ['does not count a tab that hides the panel', 'Hide', []],
+  ])('%s', async (_, tab, counted) => {
+    expect(await pass(panelOf(['One', tab]), [0])).toEqual(['/ › region:Panel', ...counted]);
+  });
+
+  it('never clicks a tab that deletes', async () => {
+    await page.evaluate('delete window.deleted');
+    expect(await pass(panelOf(['One', 'Delete']), [0])).toEqual(['/ › region:Panel']);
     expect(await page.evaluate('window.deleted')).toBeUndefined();
   });
 

@@ -93,52 +93,53 @@ describe.skipIf(!runs)('the overlay, in WebKit', () => {
     });
   });
 
-  it("labels keys typed back to back with the names Node gives through showPointer's binding", async () => {
-    const context = await browser.newContext({ viewport: VIEWPORT });
-    await showPointer(context);
-    const page = await context.newPage();
-    await context.route('http://typing.test/', (route) =>
-      route.fulfill({ contentType: 'text/html', body: '<body><input></body>' }),
-    );
-    await page.goto('http://typing.test/');
-    await page.locator('input').focus();
-    const label = () => page.locator('[data-pr-gif="key"]').textContent();
-    const limit = { timeout: FIRST_FRAME_MS };
+  describe('on a page of its own', () => {
+    let context: Awaited<ReturnType<Browser['newContext']>>;
+    let page: Page;
+    beforeAll(async () => {
+      context = await browser.newContext({ viewport: VIEWPORT });
+      await showPointer(context);
+      page = await context.newPage();
+    });
+    afterAll(async () => {
+      await context?.close();
+    });
 
-    // Back to back, with no delay, as a scenario may type.
-    await page.keyboard.type('cat m');
-    await expect.poll(label, limit).toBe('cat m');
-    await page.keyboard.press('Control+k');
-    await expect.poll(label, limit).toBe('Ctrl+K');
-    await context.close();
-  });
+    it("labels keys typed back to back with the names Node gives through showPointer's binding", async () => {
+      await context.route('http://typing.test/', (route) =>
+        route.fulfill({ contentType: 'text/html', body: '<body><input></body>' }),
+      );
+      await page.goto('http://typing.test/');
+      await page.locator('input').focus();
+      const label = () => page.locator('[data-pr-gif="key"]').textContent();
+      const limit = { timeout: FIRST_FRAME_MS };
 
-  it('draws the wheel arrow only when the wheel scrolls something', async () => {
-    const context = await browser.newContext({ viewport: VIEWPORT });
-    await showPointer(context);
-    const page = await context.newPage();
-    await context.route('http://scroll.test/', (route) =>
-      route.fulfill({
-        contentType: 'text/html',
-        body: '<body style="margin:0"><div id="box" style="height:200px;overflow:auto"><div style="height:900px"></div></div></body>',
-      }),
-    );
-    await page.goto('http://scroll.test/');
-    // The arrow's text, which stays after it fades: its opacity is back at 0 after 400 ms.
-    const arrow = () => page.locator('[data-pr-gif="wheel"]').textContent();
-    // Two frames on, past the scroll event a moving wheel sends.
-    const settled = () =>
-      page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      // Back to back, with no delay, as a scenario may type.
+      await page.keyboard.type('cat m');
+      await expect.poll(label, limit).toBe('cat m');
+      await page.keyboard.press('Control+k');
+      await expect.poll(label, limit).toBe('Ctrl+K');
+    });
 
-    // Below the box, where the page has nowhere to scroll.
-    await page.mouse.move(200, 400);
-    await page.mouse.wheel(0, 100);
-    await settled();
-    expect(await arrow()).toBe('');
-    // Over the box, which scrolls.
-    await page.mouse.move(200, 100);
-    await page.mouse.wheel(0, 100);
-    await expect.poll(arrow, { timeout: FIRST_FRAME_MS }).toBe('↓');
-    await context.close();
+    it.each([
+      // Below the box, where the page has nowhere to scroll.
+      ['draws no wheel arrow when the wheel scrolls nothing', { x: 200, y: 400 }, ''],
+      ['draws the wheel arrow when the wheel scrolls a box', { x: 200, y: 100 }, '↓'],
+    ])('%s', async (_, at, drawn) => {
+      await context.route('http://scroll.test/', (route) =>
+        route.fulfill({
+          contentType: 'text/html',
+          body: '<body style="margin:0"><div id="box" style="height:200px;overflow:auto"><div style="height:900px"></div></div></body>',
+        }),
+      );
+      await page.goto('http://scroll.test/');
+      // The arrow's text, which stays after it fades: its opacity is back at 0 after 400 ms.
+      const arrow = () => page.locator('[data-pr-gif="wheel"]').textContent();
+      await page.mouse.move(at.x, at.y);
+      await page.mouse.wheel(0, 100);
+      // Two frames on, past the scroll event a moving wheel sends.
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      await expect.poll(arrow, { timeout: FIRST_FRAME_MS }).toBe(drawn);
+    });
   });
 });

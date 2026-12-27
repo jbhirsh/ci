@@ -186,12 +186,15 @@ describe('bodyProblems', () => {
     expect(bodyProblems(GOOD, head)).toEqual([]);
   });
 
-  it('does no quadratic work on the new checks: blank lines in a Plan, a long run of "closes"', () => {
-    // Beyond 65,536 characters, per-line backtracking regexes exceed the hang timeout (no clock).
-    // 400,000 blank lines take ~0.2 s here and ~80 s with one; 60,000 couldn't show it.
-    bodyProblems(`## Plan${'\n'.repeat(400000)}`);
-    bodyProblems(`## Goal\n\n${'closes '.repeat(60000)}`);
-    bodyProblems(`## Plan\n\n${'<tbody>'.repeat(60000)}`);
+  // Beyond 65,536 characters, per-line backtracking regexes exceed the hang timeout (no clock).
+  // 400,000 blank lines take ~0.2 s here and ~80 s with one; 60,000 couldn't show it.
+  it.each([
+    ['a long run of "closes"', `## Goal\n\n${'closes '.repeat(60000)}`],
+    ['a long run of table bodies', `## Plan\n\n${'<tbody>'.repeat(60000)}`],
+  ])('does no quadratic work on %s', (_, body) => {
+    expect(bodyProblems(body)).not.toEqual([]);
+  });
+  it('does no quadratic work on blank lines in a Plan', () => {
     expect(bodyProblems(`## Plan${'\n'.repeat(400000)}`)).toContain(
       "write the Plan as the template's HTML table, not a Markdown one: GitHub shades every other row of a Markdown table, and only this PR's row of the template's",
     );
