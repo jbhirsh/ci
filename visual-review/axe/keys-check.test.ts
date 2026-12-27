@@ -216,7 +216,8 @@ describe.skipIf(!hasBrowser)('keyboardProblems, in a real browser', () => {
   });
 
   it('walks every control of a long page', async () => {
-    expect(await walk(shell('<button>Save</button>'.repeat(50)))).toEqual([]);
+    // the walk's own cap on stops is held below, on a page that answers as told
+    expect(await walk(shell('<button>Save</button>'.repeat(25)))).toEqual([]);
   });
 
   it('finds a dark ring too faint on black', async () => {
@@ -231,9 +232,13 @@ describe.skipIf(!hasBrowser)('keyboardProblems, in a real browser', () => {
     expect(found[0]).toMatchObject({ criterion: '2.4.7' });
   });
 
-  it('gives a modal 10s to go before calling it stuck, and an alert dialog 1s', async () => {
-    const waits = async (role: string) => {
-      const spy = vi.spyOn(page, 'waitForFunction');
+  it.each([
+    ['a modal', 'dialog', 10_000],
+    ['an alert dialog', 'alertdialog', 1000],
+  ])('gives %s its time to go before calling it stuck', async (_, role, timeout) => {
+    const waits = async () => {
+      // the limit asked for is what is held: waiting it out would take the alert dialog's whole second
+      const spy = vi.spyOn(page, 'waitForFunction').mockResolvedValue(undefined as never);
       await walk(
         shell(
           `<button id="o">Open</button><div id="m" role="${role}" aria-modal="true" aria-label="Edit"><button>Done</button></div>
@@ -244,8 +249,7 @@ describe.skipIf(!hasBrowser)('keyboardProblems, in a real browser', () => {
       spy.mockRestore();
       return options;
     };
-    expect(await waits('dialog')).toEqual([{ timeout: 10_000 }]);
-    expect(await waits('alertdialog')).toEqual([{ timeout: 1000 }]);
+    expect(await waits()).toEqual([{ timeout }]);
   });
 
   it('waits for a modal that goes some frames after Escape, as a sheet sliding away does', async () => {
@@ -283,7 +287,30 @@ describe.skipIf(!hasBrowser)('keyboardProblems, in a real browser', () => {
 
   it('lets a confirmation that has to be answered (an alert dialog) stay open on Escape', async () => {
     const alert = '<div role="alertdialog" aria-modal="true" aria-label="Time\'s up"><button>Reset</button></div>';
-    expect(await walk(shell(alert))).toEqual([]);
+    // the short limit ends the wait for it to go, which is a second on a real page
+    expect(await walk(shell(alert), { hang: 100 })).toEqual([]);
+  });
+});
+
+describe('the cap on stops', () => {
+  it('is twice the controls and twenty more, where focus never comes round again', async () => {
+    let tabs = 0;
+    const page = {
+      // no modal, fifty controls, a new stop at every Tab, and none left unreached
+      evaluate: async (script: string) => {
+        if (script.endsWith('!== null')) return false;
+        if (script.includes('return window.__keysExpected.length')) return 50;
+        if (script.includes('window.__keysPrev = e')) return { stop: 'new', off: null, on: null };
+        return script.includes('filter((e) => !window.__keysSeen.has(e))') ? [] : undefined;
+      },
+      keyboard: {
+        press: async () => {
+          tabs++;
+        },
+      },
+    };
+    expect(await keyboardProblems(page as never)).toEqual([]);
+    expect(tabs).toBe(120);
   });
 });
 
