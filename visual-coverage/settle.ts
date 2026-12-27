@@ -10,12 +10,25 @@
 //
 // Streams, sockets, media and iframes are not waited for.
 
-import type { Page, PageRequest } from './keys.ts';
+import type { Locator, Page, PageRequest } from './keys.ts';
 
 /** The longest delay a click's timer or animation may ask for and still be waited for. */
 const TIMER_CAP_MS = 1500;
 /** Only ends a hang: reaching it fails, and never counts as "opened nothing". */
 const SETTLE_LIMIT_MS = 30_000;
+/** How long a control has to be clickable. Past it, it counts as covered or off screen. */
+export const CLICK_LIMIT_MS = 3000;
+/** Only ends a hang. A loaded machine can take seconds to handle a click it was given. */
+export const HANDLED_LIMIT_MS = 30_000;
+
+/**
+ * Clicks, with a limit of its own for each half. The trial clicks nothing: it only finds the control
+ * clickable. One limit for both lost screens whose click the page was slow to handle.
+ */
+export async function click(target: Locator): Promise<void> {
+  await target.click({ trial: true, timeout: CLICK_LIMIT_MS });
+  await target.click({ timeout: HANDLED_LIMIT_MS });
+}
 
 /** A page that never ran out of things to do. No caller may take it for a control that does nothing. */
 export class Unsettled extends Error {}

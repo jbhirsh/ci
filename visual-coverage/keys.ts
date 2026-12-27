@@ -39,7 +39,7 @@ export interface Locator {
   locator(selector: string): Locator;
   nth(n: number): Locator;
   last(): Locator;
-  click(options?: { timeout: number }): Promise<void>;
+  click(options?: { timeout: number; trial?: boolean }): Promise<void>;
 }
 
 /** Where a trigger is looked for: the whole page, or the innermost open pop-up. */

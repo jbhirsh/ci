@@ -7,7 +7,7 @@
 
 import { AS_OWNER, keyOf, pageName } from './keys.ts';
 import type { Offered, Open, Page, Step } from './keys.ts';
-import { beforeClick, rethrowHang, settle } from './settle.ts';
+import { beforeClick, click, rethrowHang, settle } from './settle.ts';
 
 /** How an app makes a page the owner's. */
 export interface Owner {
@@ -26,7 +26,6 @@ export interface Owner {
 const DEPTH = 4;
 /** How many controls that look alike are opened on a screen both see. Her own screens open every one. */
 const PER_LOOK = 2;
-const CLICK_LIMIT_MS = 3000;
 /** Never pressed. The app's faked server is the real guard. */
 const NEVER = /\b(delete|remove|sign out|log out|discard|reset|clear|erase|save|approve|generate|regenerate|find)\b/i;
 /** A button that changes a sheet without opening another. */
@@ -145,7 +144,7 @@ export async function press(page: Page, step: Step, owner: Owner): Promise<boole
   // Kept in the page, so it is compared there and no value is built into code.
   await page.evaluate(`(window.__before = ${IDENTITY})`);
   const nth = placeOf((await screenNow(page)).controls, step);
-  await page.locator(`[data-crawl="${nth}"]`).nth(0).click({ timeout: CLICK_LIMIT_MS });
+  await click(page.locator(`[data-crawl="${nth}"]`).nth(0));
   await settle(page);
   if (!(await page.evaluate(`${IDENTITY} !== window.__before`))) return false;
   await owner.settled(page);

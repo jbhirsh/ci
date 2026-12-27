@@ -7,6 +7,7 @@ const MAX_TRIGGERS = 60;
 const PER_LOOK = 2;
 const DEPTH = 2;
 const CLICK_LIMIT_MS = 3000;
+const HANDLED_LIMIT_MS = 30_000;
 import type { Page } from './crawl.ts';
 
 interface Trigger {
@@ -51,7 +52,7 @@ interface Site {
 interface FakeLocator {
   locator(sel: string): FakeLocator | { last(): FakeLocator };
   nth(n: number): FakeLocator;
-  click(o: { timeout: number }): Promise<void>;
+  click(o: { timeout: number; trial?: boolean }): Promise<void>;
 }
 
 /** A page of an invented site: just enough of Playwright's surface for the crawl. */
@@ -61,6 +62,7 @@ function fake(
     gotos: string[];
     clicks: unknown[];
     timeouts: unknown[];
+    waits: unknown[];
     options: unknown[];
     roots: string[];
     stores: unknown[];
@@ -68,6 +70,7 @@ function fake(
     gotos: [],
     clicks: [],
     timeouts: [],
+    waits: [],
     options: [],
     roots: [],
     stores: [],
@@ -85,7 +88,8 @@ function fake(
   const tabLocator = (at = 0, nth = 0): object => ({
     locator: () => tabLocator(at, nth),
     nth: (n: number) => (shown.length > 1 ? tabLocator(n, nth) : tabLocator(at, n)),
-    click: async () => {
+    click: async (o: { trial?: boolean } = {}) => {
+      if (o.trial) return;
       tab = panel(at).tabs![nth];
       log.clicks.push(tab);
     },
@@ -103,9 +107,10 @@ function fake(
           ? { last: () => (log.roots.push('last'), locator('popup')) }
           : locator(scope),
     nth: (n: number) => locator(scope, n),
-    click: async (o: { timeout: number }) => {
-      if (o.timeout !== CLICK_LIMIT_MS) throw new Error('a click with no limit');
+    click: async (o: { timeout: number; trial?: boolean }) => {
+      if (o.timeout !== (o.trial ? CLICK_LIMIT_MS : HANDLED_LIMIT_MS)) throw new Error('a click with no limit');
       log.timeouts.push(o.timeout);
+      if (o.trial) return;
       const t = triggersIn(scope)[nth];
       log.clicks.push(t.name);
       if (t.stuck) throw new Error('not clickable');
@@ -175,7 +180,7 @@ function fake(
             ? (log.roots.push(`id:${JSON.parse(sel.slice(4, -1))}`), locator('popup'))
             : { nth: (n: number) => (log.roots.push(`role:${n}`), locator('popup')) },
     waitForFunction: async (expr, _arg, o) => {
-      log.timeouts.push(o.timeout);
+      log.waits.push(o.timeout);
       const count = Number(/> (\d+)$/.exec(expr)![1]);
       if (open.length > count) return true;
       throw new Error('timeout');
@@ -269,6 +274,7 @@ describe('crawl, pop-ups', () => {
       { role: 'dialog', name: 'More' },
     ]);
     expect(c.log.timeouts).toContain(CLICK_LIMIT_MS);
+    expect(new Set(c.log.waits)).toEqual(new Set([CLICK_LIMIT_MS]));
   });
 
   it('goes no deeper than the depth limit', async () => {
