@@ -22,6 +22,12 @@ inputs:
   results:
     description: "`toJSON(needs.*.result)`: skipped and success pass."
     required: true
+  screens:
+    description: >-
+      The run's answer on whether a screen can change, "true" or "false". That is its `ui` input,
+      else what its `ui-scope` said. On "false" the PR's row passes here, as "No screens taken".
+      Without it, the row waits for visual review.
+    default: ""
   app-client-id:
     description: >-
       The CI app's client id, used with app-private-key. The app's token posts
@@ -57,6 +63,7 @@ runs:
       env:
         GH_TOKEN: ${{ github.token }}
         CONTEXT: ${{ inputs.context }}
+        SCREENS: ${{ inputs.screens }}
         MERGE: ${{ inputs.merge-sha }}
         RESULTS: ${{ inputs.results }}
         REPO: ${{ github.repository }}
