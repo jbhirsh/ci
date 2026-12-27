@@ -128,12 +128,24 @@ export async function ownerSwitch(page: Page, path: string, owner: Owner): Promi
   await owner.settled(page);
 }
 
-/** Clicks the nth control of the screen on top. False when nothing changed. */
+/**
+ * Where the step's control is now: its own place, or else the nearest of its name. A control that
+ * arrives late moves the rest, so a place alone can land on "Approve". Throws for a gone one.
+ */
+const placeOf = (controls: readonly Control[], { nth, name }: Step): number => {
+  if (controls[nth]?.name === name) return nth;
+  const named = controls.flatMap((c, i) => (c.name === name ? [i] : []));
+  if (named.length === 0) throw new Error(`"${name}" is not on the screen`);
+  return named.sort((a, b) => Math.abs(a - nth) - Math.abs(b - nth))[0];
+};
+
+/** Clicks the step's control on the screen on top. False when nothing changed. */
 export async function press(page: Page, step: Step, owner: Owner): Promise<boolean> {
   await beforeClick(page);
   // Kept in the page, so it is compared there and no value is built into code.
   await page.evaluate(`(window.__before = ${IDENTITY})`);
-  await page.locator(`[data-crawl="${step.nth}"]`).nth(0).click({ timeout: CLICK_LIMIT_MS });
+  const nth = placeOf((await screenNow(page)).controls, step);
+  await page.locator(`[data-crawl="${nth}"]`).nth(0).click({ timeout: CLICK_LIMIT_MS });
   await settle(page);
   if (!(await page.evaluate(`${IDENTITY} !== window.__before`))) return false;
   await owner.settled(page);
