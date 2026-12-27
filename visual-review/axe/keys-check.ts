@@ -39,6 +39,51 @@ const GONE = `(() => {
 })()`;
 
 /**
+ * True once focus is in the modal, trying its first control each time. A sheet still drawing may not
+ * hear Escape. Also true where none can become tabbable. It reads the modal afresh, in case a
+ * loading sheet got swapped.
+ */
+const FOCUSED = () => `(() => {
+  const m = ${MODAL};
+  if (!m) return true;
+  window.__keysModal = m;
+  if (m.contains(document.activeElement)) return true;
+  const first = ${TABBABLE}(m)[0];
+  if (!first) {
+    const coming = 'a[href], button, input:not([type=hidden]):not([type=radio]), select, textarea, summary, [tabindex], [contenteditable=true], [role=button], [role=link], [role=switch], [role=checkbox]';
+    return ![...m.querySelectorAll(coming)].some(
+      (e) => !e.disabled && !e.closest('[inert], [aria-hidden=true]') && !e.matches('[role=radio], [role=tab], [role=option], [role^=menuitem], [tabindex="-1"]'),
+    );
+  }
+  first.focus();
+  return m.contains(document.activeElement);
+})()`;
+
+/** Notes where Escape is about to go, and keeps the key's event, for `WHY` if the modal stays. */
+const WATCH = `(() => {
+  ${DESCRIBE}
+  const at = document.activeElement;
+  window.__keysAt = { who: describe(at), inside: window.__keysModal.contains(at) };
+  window.__keysEscape = null;
+  addEventListener('keydown', (e) => { window.__keysEscape = e; }, { capture: true, once: true });
+})()`;
+
+/** Why a modal may have stayed open, in words. */
+const WHY = `(() => {
+  ${DESCRIBE}
+  // Escape can load another page, which keeps none of this
+  if (!window.__keysAt) return 'the page changed under the walk';
+  const { who, inside } = window.__keysAt;
+  const key = window.__keysEscape;
+  const top = ${MODAL};
+  return [
+    inside ? 'Escape was pressed on ' + who + ' inside it' : 'focus never got inside it: Escape was pressed on ' + who,
+    !key ? 'and the page got no key' : key.defaultPrevented ? 'something called preventDefault' : 'and nothing called preventDefault',
+    ...(top && top !== window.__keysModal ? ['then ' + describe(top) + ' opened over it'] : []),
+  ].join(', ');
+})()`;
+
+/**
  * The controls a Tab can land on, inside `root` (the whole page when there is no modal). Radios,
  * tabs, menu items and options are left out, as arrow keys move through them.
  */
@@ -192,14 +237,14 @@ export const RING_MIN = 3;
 export const tooFaint = (ratio: number): boolean => ratio < RING_MIN;
 
 /**
- * The hang limit for a modal to go after Escape, after which it counts as stuck. 1s was too close:
- * a sheet that closes in 0.2s took 0.83s under load.
+ * The hang limit for focus to get into a modal, and for it to go after Escape. Past the second it is
+ * stuck. 1s was too close: a sheet that closes in 0.2s took 0.83s under load.
  */
 const CLOSE_HANG = 10_000;
 
 /**
  * Tab through the page and the modal over it, and report what a person using only a keyboard would
- * hit. `hang` is for tests of a modal that never closes.
+ * hit. `hang` is for tests of a modal that never takes focus or never closes.
  */
 export async function keyboardProblems(page: Page, { hang = CLOSE_HANG } = {}): Promise<KeyProblem[]> {
   const problems: KeyProblem[] = [];
@@ -233,16 +278,18 @@ export async function keyboardProblems(page: Page, { hang = CLOSE_HANG } = {}): 
     const look = ${LOOK};
     const e = document.activeElement;
     const prev = window.__keysPrev;
-    const off = prev && prev !== e ? look(prev) : null;
-    if (!e || e === document.body) return { stop: 'none', off };
-    if (e === prev) return { stop: 'stuck', off };
+    // a control gone from the page has no look left to compare
+    const gone = !!prev && !prev.isConnected;
+    const off = prev && prev !== e && !gone ? look(prev) : null;
+    if (!e || e === document.body) return { stop: 'none', off, gone };
+    if (e === prev) return { stop: 'stuck', off, gone };
     const again = e === window.__keysFirst;
     window.__keysFirst ??= e;
     window.__keysSeen.add(e);
     window.__keysPrev = e;
-    return { stop: again ? 'again' : 'new', off, on: again ? null : look(e) };
+    return { stop: again ? 'again' : 'new', off, gone, on: again ? null : look(e) };
   })()`;
-  type Step = { stop: 'none' | 'stuck' | 'again' | 'new'; off: Look | null; on?: Look | null };
+  type Step = { stop: 'none' | 'stuck' | 'again' | 'new'; off: Look | null; gone?: boolean; on?: Look | null };
   let pending: Look | null = null;
   let stuck = 0;
   // judge a control once focus has left it: its look then is the one without a sign of focus
@@ -263,6 +310,7 @@ export async function keyboardProblems(page: Page, { hang = CLOSE_HANG } = {}): 
     // a trap or restoring widget retaking focus after a frame or timer has done so before the read
     await page.evaluate(SETTLED);
     const step = await page.evaluate<Step>(STEP);
+    if (step.gone) pending = null;
     if (pending && step.off) {
       judge(pending, step.off);
       pending = null;
@@ -276,7 +324,9 @@ export async function keyboardProblems(page: Page, { hang = CLOSE_HANG } = {}): 
   if (pending) {
     // focus never moved on from the last control: blur it to see how it looks without focus
     await page.evaluate(`document.activeElement?.blur()`);
-    judge(pending, await page.evaluate<Look>(`(${LOOK})(window.__keysPrev)`));
+    // it can leave the page as it loses focus
+    if (await page.evaluate<boolean>(`window.__keysPrev.isConnected`))
+      judge(pending, await page.evaluate<Look>(`(${LOOK})(window.__keysPrev)`));
   }
   const unreached = await page.evaluate<string[]>(
     `(() => { ${DESCRIBE} return window.__keysExpected.filter((e) => !window.__keysSeen.has(e)).map(describe); })()`,
@@ -287,11 +337,15 @@ export async function keyboardProblems(page: Page, { hang = CLOSE_HANG } = {}): 
   await page.evaluate(`document.getElementById('__keys-calm')?.remove()`);
   if (modalOpen) {
     // a modal hears Escape while focus is in it, as a person who tabbed in has it
-    await page.evaluate(
-      `(() => { const m = ${MODAL}; if (m && !m.contains(document.activeElement)) ${TABBABLE}(m)[0]?.focus(); })()`,
-    );
-    // Escape closes the topmost modal: it is that one, not whatever lies under it, that must go
-    await page.evaluate(`window.__keysModal = ${MODAL}`);
+    if (!(await page.evaluate<boolean>(FOCUSED()))) {
+      // focus that never gets in is not itself a failure: the modal may hear the key anyway
+      await page.waitForFunction(FOCUSED(), undefined, { timeout: hang }).catch(() => {});
+    }
+  }
+  // read after the wait, as a modal can close or be swapped while the walk goes on. Escape closes the
+  // topmost one: it is that one, not whatever lies under it, that must go
+  if (modalOpen && (await page.evaluate<boolean>(`(window.__keysModal = ${MODAL}) !== null`))) {
+    await page.evaluate(WATCH);
     await page.keyboard.press('Escape');
     // an alert dialog may stay open, so it keeps the short wait
     const alertQuery = `document.querySelector('[role=alertdialog]') !== null`;
@@ -318,7 +372,7 @@ export async function keyboardProblems(page: Page, { hang = CLOSE_HANG } = {}): 
       const describeModal = `(() => { ${DESCRIBE} return describe(window.__keysModal); })()`;
       problems.push({
         criterion: '2.1.2',
-        what: 'does not close when Escape is pressed',
+        what: `does not close when Escape is pressed (${await page.evaluate<string>(WHY)})`,
         where: await page.evaluate<string>(describeModal),
       });
     }

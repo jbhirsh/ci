@@ -212,7 +212,80 @@ describe.skipIf(!hasBrowser)('keyboardProblems, in a real browser', () => {
   it('finds a modal that Escape does not close (2.1.2)', async () => {
     const stuck = '<div role="dialog" aria-modal="true" aria-label="Edit"><button>Done</button></div>';
     const found = await walk(shell(stuck), { hang: 50 });
-    expect(found).toEqual([{ criterion: '2.1.2', what: 'does not close when Escape is pressed', where: 'div "Edit"' }]);
+    const why = 'Escape was pressed on button "Done" inside it, and nothing called preventDefault';
+    expect(found).toEqual([
+      { criterion: '2.1.2', what: `does not close when Escape is pressed (${why})`, where: 'div "Edit"' },
+    ]);
+  });
+
+  /**
+   * A sheet that hears Escape only while focus is in it, whose button takes `focus()` late. The link
+   * after it takes the walk's focus out.
+   */
+  const lateFocus = (calls: number) =>
+    shell(
+      `<button id="o">Open</button><div id="m" role="dialog" aria-modal="true" aria-label="Edit"><button id="d">Done</button></div><a href="#x">Rules</a>
+<script>{ // a block: the shared page keeps the window
+const d = document.getElementById('d'); let left = ${calls}; d.focus = (o) => { if (--left < 0) HTMLElement.prototype.focus.call(d, o); };
+document.getElementById('m').addEventListener('keydown', (e) => { if (e.key === 'Escape') { document.getElementById('m').remove(); document.getElementById('o').focus(); } }); }</script>`,
+    );
+
+  it('waits for focus to get inside the modal before it presses Escape', async () => {
+    expect(await walk(lateFocus(5))).toEqual([]);
+  });
+
+  it('says so when focus never got inside a modal that stayed open', async () => {
+    const found = await walk(lateFocus(Number.MAX_SAFE_INTEGER), { hang: 50 });
+    expect(found[0].what).toBe(
+      'does not close when Escape is pressed (focus never got inside it: Escape was pressed on the page, and nothing called preventDefault)',
+    );
+  });
+
+  it('asks the sheet that replaced a loading one, not the node that is gone', async () => {
+    const swapped = `<div role="dialog" aria-modal="true" aria-label="Loading"><button id="d">Wait</button></div><a href="#x">Rules</a>
+<script>{ const d = document.getElementById('d'); d.focus = () => { d.parentElement.outerHTML = '<div role="dialog" aria-modal="true" aria-label="Edit"><button>Done</button></div>'; }; }</script>`;
+    const found = await walk(shell(swapped), { hang: 50 });
+    expect(found.at(-1)).toMatchObject({ where: 'div "Edit"' });
+    expect(found.at(-1)?.what).toMatch(/^does not close when Escape is pressed/);
+  });
+
+  it('does not wait for focus where no control is on its way', async () => {
+    const spy = vi.spyOn(page, 'waitForFunction');
+    try {
+      await walk(
+        shell(
+          `<div role="dialog" aria-modal="true" aria-label="Size"><input type="radio" aria-label="Small"><button disabled>Save</button></div>`,
+        ),
+        { hang: 50 },
+      );
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('presses no Escape on a modal that closed while it was being walked', async () => {
+    const closing = `<div id="m" role="dialog" aria-modal="true" aria-label="Edit"><button>Done</button></div>
+<script>document.getElementById('m').addEventListener('focusout', (e) => e.currentTarget.remove());</script>`;
+    const found = await walk(shell(closing), { hang: 50 });
+    expect(found.filter((p) => p.criterion === '2.1.2')).toEqual([]);
+  });
+
+  it('says so when the key was taken, or another dialog came up over the modal', async () => {
+    const taken = `<div id="m" role="dialog" aria-modal="true" aria-label="Edit"><button>Done</button></div>
+<script>document.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; e.preventDefault(); document.body.insertAdjacentHTML('beforeend', '<div role="dialog" aria-modal="true" aria-label="Discard?"><button>Keep</button></div>'); });</script>`;
+    const found = await walk(shell(taken), { hang: 50 });
+    expect(found[0].what).toBe(
+      'does not close when Escape is pressed (Escape was pressed on button "Done" inside it, something called preventDefault, then div "Discard?" opened over it)',
+    );
+  });
+
+  it('judges a control that left the page against no other', async () => {
+    // B wraps focus round to A and goes. A looks unfocused as B looks focused, so B set against A shows no sign
+    const page = `<style>#a { background: #000; color: #fff } #b { background: #fff; outline: none } #b:focus { background: #000 }</style>
+<button id="a">A</button><button id="b">B</button>
+<script>{ const b = document.getElementById('b'); b.addEventListener('keydown', (e) => { if (e.key !== 'Tab') return; e.preventDefault(); document.getElementById('a').focus(); b.remove(); }); }</script>`;
+    expect(await walk(shell(page))).toEqual([]);
   });
 
   it('walks every control of a long page', async () => {
