@@ -133,22 +133,31 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
     expect(rules(await measure(words('1')))).toContain('contrast');
   });
 
-  it("doesn't hold a locked control that lets taps through to a tap area, and still holds a switched-off one that takes them", async () => {
+  describe('a chip and its tap area', () => {
     const chip = (style: string, off: string) =>
       `<div style="margin:40px"><button ${off} style="${style}height:32px;width:112px;border:0;border-radius:8px;background:#333;color:#fff;font:14px system-ui">+ 5 XP</button></div>`;
-    expect(rules(await measure(chip('pointer-events:none;', 'aria-disabled="true"')))).not.toContain('tap-area');
-    expect(rules(await measure(chip('pointer-events:none;', 'disabled')))).not.toContain('tap-area');
-    expect(rules(await measure(chip('', 'aria-disabled="true"')))).toContain('tap-area');
-    expect(rules(await measure(chip('pointer-events:none;', '')))).toContain('tap-area');
+    it.each([
+      ['is not held to a tap area when locked', 'pointer-events:none;', 'aria-disabled="true"', false],
+      ['is not held to a tap area when disabled', 'pointer-events:none;', 'disabled', false],
+      ['is held to one when switched off but taking taps', '', 'aria-disabled="true"', true],
+      ['is held to one when not switched off', 'pointer-events:none;', '', true],
+    ])('%s', async (_, style, off, held) => {
+      expect(rules(await measure(chip(style, off))).includes('tap-area')).toBe(held);
+    });
   });
 
-  it('counts every row of a list card as its contents, whether or not a line divides it off', async () => {
+  describe('a list card', () => {
+    // every row is its contents, whether or not a line divides it off
     const row = (line: string) =>
       `<li style="${line}"><button style="display:block;width:100%;height:80px;padding:0 16px;border:0;background:none;color:#fff;font:16px system-ui;text-align:left"><span style="display:block">Euchre</span><span style="display:block;color:#aaa">4 players</span></button></li>`;
     const card = (below: number) =>
       `<ul style="margin:40px 40px;padding:0 0 ${below}px;list-style:none;border:1px solid #444;border-radius:10px;background:#222">${row('')}${row('border-top:1px solid #444').repeat(3)}</ul>`;
-    expect(rules(await measure(card(0)))).not.toContain('padded');
-    expect(rules(await measure(card(60)))).toContain('padded');
+    it.each([
+      ['with even rows passes', 0, false],
+      ['with room below its rows is padded unevenly', 60, true],
+    ])('%s', async (_, below, padded) => {
+      expect(rules(await measure(card(below))).includes('padded')).toBe(padded);
+    });
   });
 
   describe('a field drawn over its own words', () => {
