@@ -9,7 +9,8 @@ files' diffs:
 {{unreadPaths}}
 
 CLAUDE.md is already loaded. Read the shared rules
-({{ciDir}}/claude-rules/CLAUDE.md). Then read all of those diffs in full, in
+({{ciDir}}/claude-rules/CLAUDE.md). For a PR that adds a new feature, read
+{{ciDir}}/claude-rules/FEATURES.md too. Then read all of those diffs in full, in
 one call that names every one of them. That call is `mcp__review__diff` with
 `paths` set to that list.
 

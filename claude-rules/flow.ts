@@ -104,7 +104,9 @@ export function command(argv: string[], io: Io): { code: number; out: string } {
 
 export const realIo = (): Io => ({
   gh: (route) => ghApi('GET', route),
-  rules: () => readFileSync(new URL('./CLAUDE.md', import.meta.url), 'utf8'),
+  // the steps are in two files: the new feature flow, and the ones every PR gets
+  rules: () =>
+    ['FEATURES.md', 'CLAUDE.md'].map((f) => readFileSync(new URL(`./${f}`, import.meta.url), 'utf8')).join('\n'),
   dir: flowDir(),
 });
 

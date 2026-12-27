@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { badReferences, parseSteps, STEP_NAMES } from './steps.ts';
 
-const rules = readFileSync(new URL('./CLAUDE.md', import.meta.url), 'utf8');
+const rules = ['FEATURES.md', 'CLAUDE.md']
+  .map((f) => readFileSync(new URL(`./${f}`, import.meta.url), 'utf8'))
+  .join('\n');
 
 describe('the rules file names the 13 steps', () => {
   it('has each step once, in order, with the fixed name', () => {

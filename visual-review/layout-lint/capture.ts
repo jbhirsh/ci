@@ -378,7 +378,7 @@ async function captureOne(
   let closed: Promise<void> | undefined;
   const closing = () => (closed ??= browser.close());
   try {
-    // dark, as every screen is reviewed (claude-rules/CLAUDE.md), unless the state names light
+    // dark, as every screen is reviewed (claude-rules/FEATURES.md), unless the state names light
     const page = await browser.newPage({
       viewport: { width, height },
       deviceScaleFactor: SCALE,
