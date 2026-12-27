@@ -24,8 +24,9 @@ That PR merges itself once the app's checks pass.
 - **AI review and repair.** Claude Review reads every changed file of every PR and checks it
   against the app's conventions (`review/`). Claude autofix fixes CI failures and review
   threads on bots' PRs (`autofix/`). Both run on the [Claude Agent
-  SDK](https://code.claude.com/docs/en/agent-sdk/overview), which the Max plan's API credit
-  pays for. The review has no shell (`review/sdk.ts`).
+  SDK](https://code.claude.com/docs/en/agent-sdk/overview). The review uses the owner's Claude
+  subscription first, then API credit, and has no shell (`review/sdk.ts`). Autofix uses API credit
+  only.
 - **Tests that test the tests.** A test that passes whatever the code does fails here. Mutation
   testing with [StrykerJS](https://stryker-mutator.io) covers the lines a PR changed, with a
   monthly sweep of everything (`mutation/`).
@@ -62,18 +63,19 @@ That PR merges itself once the app's checks pass.
   times an app's built server code as a cold start in fresh Node processes. It names the
   imports that cost it.
 - **Upkeep on autopilot.**
-  - A weekly audit of dead code, duplication and broken links that keeps one issue per finding
+  - A weekly audit of dead code, duplication and broken links that keeps one issue per check
     (`audit/`).
   - Dependabot PRs that merge themselves once green (`dependabot-merge/`).
   - The shared Claude rules every repo here follows, kept here once (`claude-rules/`). Every
-    Claude session loads them, in every repo.
+    Claude session loads them, in every repo. The new feature flow is read when one starts.
 
 Everything is TypeScript that Node 24 runs as it is, by stripping its types, with no build. A
 tool runs from the app's checkout and uses the app's own packages. So it tests with the
 versions the app ships.
 
 The one exception is the libraries no app runs itself. Those are the Anthropic and MCP SDKs,
-zod, and the screenshot comparison's pixelmatch and pngjs. They are this repo's only runtime
-dependencies, installed by the actions that need them.
+zod, TypeScript, `@actions/artifact`, `@jsquash/webp`, and the screenshot comparison's
+pixelmatch and pngjs. They are this repo's only runtime dependencies, installed by the actions
+that need them.
 
 Working on it: `CONTRIBUTING.md`.

@@ -32,7 +32,8 @@ clone, read it with `gh api repos/jbhirsh/ci/contents/claude-rules/FEATURES.md`.
     them, and a description rewritten without them gets no table.
 - **Before every push, commit, then push on its own: the preflight checks it for you.** A hook runs
   it on every `git push` of the branch. It blocks the push with everything CI would fail, listed at
-  once. It checks commit messages, Prettier on the changed files, Semgrep, and the PR's description.
+  once. It checks commit messages, Prettier, Semgrep, the description, lint, types,
+  layering and related tests.
   Semgrep is installed when missing, with a note when it can't run. A command that commits and
   pushes together is held: commit first.
   - It writes the description's generated parts into the live description itself, so there is no
@@ -126,7 +127,7 @@ clone, read it with `gh api repos/jbhirsh/ci/contents/claude-rules/FEATURES.md`.
   3. Mark the PR ready with the session's ready-for-review call, without asking. Do not add a label.
      Claude Review doesn't review a commit twice
      ([ci#464](https://github.com/jbhirsh/ci/issues/464)). Marking it ready starts the checks that
-     skip a draft (the eval, the GIFs).
+     skip a draft (the eval).
   4. Stay on the PR and fix what they find; a push to a ready PR is reviewed again. Say nothing to
      the owner about it being ready until all of them have passed. Look at the checks again right
      before you say so.
