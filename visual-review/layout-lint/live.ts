@@ -53,17 +53,17 @@ export const UNDO = `(() => {
 })()`;
 
 /**
- * Waits for two unchanged frames, sixty at most (restless pages are measured as is). A frame is a
+ * Waits for two unchanged frames, `most` at most (restless pages are measured as is). A frame is a
  * 1ms timeline animation, where resizes arrive. An installed Playwright clock (resumed by the
  * axe scan) puts requestAnimationFrame on timers.
  */
-export const SETTLED = `(async () => {
+export const settledWithin = (most: number) => `(async () => {
   let frames = 0;
   let quiet = 0;
   let changed = false;
   const watch = new MutationObserver(() => { changed = true; });
   watch.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-  while (quiet < 2 && frames < 60) {
+  while (quiet < 2 && frames < ${most}) {
     await document.documentElement.animate([], 1).finished;
     frames += 1;
     quiet = changed ? 0 : quiet + 1;
@@ -72,6 +72,7 @@ export const SETTLED = `(async () => {
   watch.disconnect();
   return frames;
 })()`;
+export const SETTLED = settledWithin(60);
 
 /** Notes where the page and each box in it are scrolled to, so a condition's undoing can put them back. */
 export const SCROLLS = `(() => {
@@ -159,11 +160,14 @@ export async function nudge(page: LivePage, size: { width: number; height: numbe
   await page.setViewportSize(size);
 }
 
+/** Every harder condition, in the order they are measured. */
+export const CONDITIONS = Object.keys(STRESS) as Condition[];
+
 /**
  * Each harder condition, measured live and undone. 320px narrows the page's own viewport, then
- * restores it.
+ * restores it. A test names the `conditions` it needs, as each costs a measure.
  */
-export async function liveStress(page: LivePage): Promise<Stress[]> {
+export async function liveStress(page: LivePage, conditions: Condition[] = CONDITIONS): Promise<Stress[]> {
   const size = page.viewportSize() ?? { width: 402, height: 874 };
   const out: Stress[] = [];
   await page.evaluate(MARK_GONE);
@@ -174,7 +178,7 @@ export async function liveStress(page: LivePage): Promise<Stress[]> {
     // recomputed state (hover) matches.
     await nudge(page, size);
     const before = await measureLive(page);
-    for (const condition of Object.keys(STRESS) as Condition[]) {
+    for (const condition of conditions) {
       await page.evaluate(SCROLLS);
       if (condition === 'a 320px screen') {
         await page.setViewportSize({ width: NARROW, height: size.height });
