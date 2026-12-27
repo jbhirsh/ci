@@ -38,7 +38,8 @@ function readValue(text: string, at: { i: number }): ObjectAt | null {
     readString(text, at);
     return null;
   }
-  while (at.i < text.length && !/[\s,\]}]/.test(text[at.i])) at.i++;
+  // A number or literal ends inside its object, so this needs no end-of-text bound.
+  while (!/[\s,\]}]/.test(text[at.i])) at.i++;
   return null;
 }
 
@@ -88,7 +89,8 @@ function skip(text: string, at: { i: number }) {
  */
 function indentAt(text: string, offset: number) {
   const lineStart = text.lastIndexOf('\n', offset - 1) + 1;
-  return /^[ \t]*/.exec(text.slice(lineStart))?.[0] ?? '';
+  // Always matches, if only nothing, at the start.
+  return (/[ \t]*/.exec(text.slice(lineStart)) as RegExpExecArray)[0];
 }
 
 /**
