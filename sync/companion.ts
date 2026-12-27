@@ -167,7 +167,9 @@ export function addCompanions(text: string, companions: Companion[]): string {
  * @param root the app's checkout, with its packages installed
  */
 export async function formatSettings(text: string, root: string): Promise<string> {
-  const prettier = (await importFromApp('prettier', root)) as typeof import('prettier');
+  // Prettier resolves as CommonJS, so plain Node gives its functions only on `default`.
+  const module = (await importFromApp('prettier', root)) as { default?: unknown };
+  const prettier = (module.default ?? module) as typeof import('prettier');
   const filepath = `${root}/${SETTINGS_FILE}`;
   const options = (await prettier.resolveConfig(filepath)) ?? {};
   return prettier.format(text, { ...options, filepath });
