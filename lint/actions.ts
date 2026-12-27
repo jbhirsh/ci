@@ -38,13 +38,15 @@ export function expressions(value: unknown): string[] {
   return [];
 }
 
+/** A context and the name taken from it, where the context is no property of something else. */
+const CONTEXT_NAME = /(?<![\w.])(\w+)\.([\w-]+)/g;
+
 /**
  * The names an expression takes from a context (`inputs`, `steps`, …), not
  * counting a property of something else (`github.event.inputs.x`).
  */
 export function names(expression: string, context: string) {
-  const re = new RegExp(`(?<![\\w.])${context}\\.([\\w-]+)`, 'g');
-  return [...expression.matchAll(re)].map((m) => m[1]);
+  return [...expression.matchAll(CONTEXT_NAME)].filter((m) => m[1] === context).map((m) => m[2]);
 }
 
 /**
@@ -74,7 +76,11 @@ const ACTION_PATH_EXPRESSION = /^\$\{\{\s*github\.action_path\s*\}\}((?:\/[^\s"'
 /** The characters that end a path in a shell line. */
 const PATH_TAIL = String.raw`((?:/(?:[^\s"'\`;|&()<>$\{\}]|\{[\w.,/*-]*\})*)?)`;
 
-const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** A variable or `github.action_path` in a shell line, and the path after it. */
+const VARIABLE_PATH = new RegExp(
+  String.raw`\$(?:\{(\w+)\}|(\w+)|\{\{\s*github\.action_path\s*\}\})["']?${PATH_TAIL}`,
+  'g',
+);
 
 /**
  * The paths a value builds on an action's folder: text and folder-relative path (`''` for itself).
@@ -85,14 +91,11 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  */
 export function actionPaths(text: string, vars: Map<string, string> = new Map()): { token: string; path: string }[] {
   const bases = new Map([['GITHUB_ACTION_PATH', ''], ...vars]);
-  const names = [...bases.keys()].map(escape).join('|');
-  const re = new RegExp(
-    String.raw`\$(?:\{(${names})\}|(${names})(?![\w])|\{\{\s*github\.action_path\s*\}\})["']?${PATH_TAIL}`,
-    'g',
-  );
-  return [...text.matchAll(re)].map((m) => {
+  return [...text.matchAll(VARIABLE_PATH)].flatMap((m) => {
+    const name = m[1] ?? m[2];
     // The braced action_path form names no variable: the folder itself.
-    return { token: m[0], path: (bases.get(m[1] ?? m[2] ?? '') ?? '') + m[3] };
+    const base = name === undefined ? '' : bases.get(name);
+    return base === undefined ? [] : [{ token: m[0], path: base + m[3] }];
   });
 }
 
