@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appRoot } from '../lib/app.ts';
+import { passes } from '../lib/passes.ts';
 import { ghApi } from '../lib/comment.ts';
 import { tickedBoxes } from '../visual-review/status.ts';
 import { bodyProblems } from './body.ts';
@@ -641,6 +642,9 @@ const realPre: PreDeps = {
   exists: realExists,
   get root() {
     return appRoot();
+  },
+  get passes() {
+    return passes(appRoot());
   },
 };
 
