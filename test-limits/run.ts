@@ -1,5 +1,5 @@
-// Runs an app's unit tests and fails on a slow one (ci#483; judge.ts has the limit). A slow test's
-// file is timed again without coverage, one file at a time, up to TRIES times. Its best time
+// Runs an app's unit tests and fails on a slow one (ci#483; judge.ts has the limits). A slow
+// test's file is timed again without coverage, one file at a time, up to TRIES times. Its best time
 // counts, so a passing slow moment fails nothing. A failure in those tries fails no build by itself.
 //
 //     node test-limits/run.ts                     # npm run test:coverage --
@@ -15,8 +15,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { summary } from '../lib/actions.ts';
 import { isMain } from '../lib/entry.ts';
-import { confirmed, judge, LIMIT, type Verdict } from './judge.ts';
-import type { Timed, Times } from './reporter.ts';
+import { isTestFile, marksIn } from './exceptions.ts';
+import { confirmed, HARD_LIMIT, judge, type Judged, LIMIT, type Verdict } from './judge.ts';
+import type { Times } from './reporter.ts';
 
 const REPORTER = fileURLToPath(new URL('reporter.ts', import.meta.url));
 const SLOWEST = 10;
@@ -53,6 +54,8 @@ export const runTimed: Runner = ([program, ...args], cwd) => {
   }
 };
 
+// only a test file's comments reach the approval box
+const marksOf = (file: string) => (isTestFile(file) ? marksIn(readFileSync(file, 'utf8')) : []);
 const where = (file: string) => path.relative(process.cwd(), file);
 const cell = (text: string) => text.replaceAll('|', '\\|').replace(/\s+/g, ' ');
 
@@ -65,12 +68,12 @@ function table(rows: { file: string; name: string; ms: number }[]) {
 }
 
 /** The job summary's account of the times. */
-export function report(times: Times, verdict: Verdict, over: readonly Timed[]) {
+export function report(times: Times, verdict: Verdict, over: readonly Judged[]) {
   const slowest = [...times.tests].sort((a, b) => b.ms - a.ms).slice(0, SLOWEST);
   const sections: [string, { file: string; name: string; ms: number }[]][] = [
     ['Over the limit', [...over]],
     ['Within 20% of the limit', verdict.near],
-    [`Setup over ${LIMIT} ms (not failed)`, verdict.slowHooks],
+    [`Setup over ${HARD_LIMIT} ms (not failed)`, verdict.slowHooks],
     ['Slowest', slowest],
   ];
   return [
@@ -80,8 +83,12 @@ export function report(times: Times, verdict: Verdict, over: readonly Timed[]) {
 }
 
 /** What a failing test prints. */
-export function complaint(t: Timed) {
-  return `${where(t.file)}:${t.line} ${t.name}\ntook ${Math.round(t.ms)} ms; the limit is ${LIMIT} ms.\nMake it faster.`;
+export function complaint(t: Judged) {
+  const fix =
+    t.limit === LIMIT && t.ms <= HARD_LIMIT
+      ? 'Make it faster, or add "// slow-test: <why>" above it.'
+      : 'Make it faster. No comment excuses a test over 500 ms.';
+  return `${where(t.file)}:${t.line} ${t.name}\ntook ${Math.round(t.ms)} ms; the limit is ${t.limit} ms.\n${fix}`;
 }
 
 export function main(
@@ -96,7 +103,7 @@ export function main(
     log(`::error::test-limits: no test was timed. Does TEST_COMMAND pass its flags on to Vitest? (${command})`);
     return 1;
   }
-  const verdict = judge(first.times);
+  const verdict = judge(first.times, marksOf);
   let over = verdict.over;
   for (let attempt = 1; attempt <= TRIES && over.length > 0; attempt++) {
     // whole files: a test run without the ones before it can fail, as a snapshot of counted ids does
@@ -112,7 +119,10 @@ export function main(
   }
   summary(report(first.times, verdict, over));
   for (const t of over) log(`::error::${complaint(t).replaceAll('\n', '%0A')}`);
-  return over.length > 0 ? 1 : 0;
+  for (const { file, name, why } of verdict.refused) {
+    log(`::error::${where(file)}: a "// slow-test:" comment excuses nothing: ${why} (${name}).`);
+  }
+  return over.length + verdict.refused.length > 0 ? 1 : 0;
 }
 
 /* c8 ignore start: the CLI's lines */

@@ -1,10 +1,11 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { again, main, report, type Runner, TRIES } from './run.ts';
+import { again, complaint, main, report, type Runner, TRIES } from './run.ts';
 
 const file = path.join(tmpdir(), 'run.test.ts');
+writeFileSync(file, ['// slow-test: why', "it('a', () => {});", "it('b', () => {});"].join('\n'));
 const timed = (line: number, ms: number) => ({ file, line, name: `t | ${line}`, ms });
 const passed = (...tests: ReturnType<typeof timed>[]) => ({ status: 0, times: { tests, hooks: [] } });
 
@@ -41,7 +42,7 @@ describe('main', () => {
   });
 
   it('times a slow test again, and passes one that is fast then', () => {
-    const r = runs(passed(timed(3, 900)), passed(timed(3, 20)));
+    const r = runs(passed(timed(3, 200)), passed(timed(3, 20)));
     expect(main('cmd', r.run, r.log)).toBe(0);
     expect(r.commands[1]).toContain('--no-file-parallelism --coverage.enabled=false');
     expect(r.commands[1]).toContain('run.test.ts --no-file-parallelism');
@@ -53,17 +54,24 @@ describe('main', () => {
     const r = runs(...times);
     expect(main('cmd', r.run, r.log)).toBe(1);
     expect(r.commands).toHaveLength(1 + TRIES);
-    expect(r.said()).toContain('took 650 ms; the limit is 500 ms.%0AMake it faster.');
+    expect(r.said()).toContain('took 650 ms; the limit is 100 ms.%0AMake it faster.');
+  });
+
+  it('says how to fix a test that is over 100 ms on every try', () => {
+    const r = runs(passed(timed(3, 200)), passed(timed(3, 150)));
+    expect(main('cmd', r.run, r.log)).toBe(1);
+    expect(r.said()).toContain('took 150 ms; the limit is 100 ms.%0AMake it faster, or add');
   });
 
   it('passes a test that a busy runner slowed, at its first fast try, and runs no more', () => {
-    const r = runs(passed(timed(3, 900)), passed(timed(3, 700)), passed(timed(3, 160)));
+    const r = runs(passed(timed(3, 900)), passed(timed(3, 700)), passed(timed(3, 60)));
     expect(main('cmd', r.run, r.log)).toBe(0);
     expect(r.commands).toHaveLength(3);
   });
 
   it('times again only the files of the tests still over', () => {
     const other = { ...timed(3, 900), file: path.join(tmpdir(), 'other.test.ts') };
+    writeFileSync(other.file, '');
     const r = runs(passed(timed(3, 900), other), passed(timed(3, 900), { ...other, ms: 20 }));
     expect(main('cmd', r.run, r.log)).toBe(1);
     expect(r.commands[1]).toContain('other.test.ts');
@@ -92,6 +100,13 @@ describe('main', () => {
   });
 });
 
+describe('complaint', () => {
+  it('offers no comment over 500 ms', () => {
+    expect(complaint({ ...timed(2, 600), limit: 500 })).toContain('No comment excuses');
+    expect(complaint({ ...timed(3, 600), limit: 100 })).toContain('No comment excuses');
+  });
+});
+
 describe('again', () => {
   it('keeps the command’s settings, and none of its reports', () => {
     const command = ['npx', 'vitest', 'run', '--config', 'a--reporter', '--reporter=junit', '--outputFile.junit=r.xml'];
@@ -106,7 +121,7 @@ describe('again', () => {
 
 describe('report', () => {
   const t = (name: string, ms: number) => ({ file, line: 1, name, ms });
-  const empty = { over: [], near: [], slowHooks: [] };
+  const empty = { over: [], near: [], slowHooks: [], refused: [] };
   const row = (name: string, ms: number) => `| ${name} | \`${path.relative(process.cwd(), file)}\` | ${ms} |`;
   const head = '| Test | File | ms |\n| --- | --- | --- |';
 
@@ -119,13 +134,13 @@ describe('report', () => {
   });
 
   it('has a section for each kind, with names fit for a table', () => {
-    const verdict = { ...empty, near: [t('n', 450)], slowHooks: [t('', 600)] };
-    const text = report({ tests: [], hooks: [] }, verdict, [t('a |  b\n c', 550.4)]);
+    const verdict = { ...empty, near: [{ ...t('n', 90), limit: 100 }], slowHooks: [t('', 600)] };
+    const text = report({ tests: [], hooks: [] }, verdict, [{ ...t('a |  b\n c', 150.4), limit: 100 }]);
     expect(text).toBe(
       [
         '### Unit test times',
-        `**Over the limit**\n\n${head}\n${row('a \\| b c', 550)}`,
-        `**Within 20% of the limit**\n\n${head}\n${row('n', 450)}`,
+        `**Over the limit**\n\n${head}\n${row('a \\| b c', 150)}`,
+        `**Within 20% of the limit**\n\n${head}\n${row('n', 90)}`,
         `**Setup over 500 ms (not failed)**\n\n${head}\n${row('(whole file)', 600)}`,
       ].join('\n\n'),
     );
@@ -150,16 +165,28 @@ describe('main, what it says and reads', () => {
     expect(r.commands).toEqual(['npm run test:coverage --']);
   });
 
-  it('says what it times again, names each file once, and writes the summary', () => {
+  it('says what it times again, writes the summary, and fails a comment that covers nothing', () => {
+    const marked = path.join(tmpdir(), 'refused.test.ts');
+    writeFileSync(marked, "// slow-test: why\ndescribe('d', f);\nit('a', f);\nit('b', f);\n");
     const out = path.join(tmpdir(), 'summary.md');
     vi.stubEnv('GITHUB_STEP_SUMMARY', out);
-    const slow = passed(timed(3, 900), timed(3, 901));
+    // two slow tests in one file, which is timed again once
+    const a = { file: marked, line: 3, name: 'a', ms: 200 };
+    const slow = passed(a, { ...a, line: 4, name: 'b' });
     const r = runs(slow, slow);
     expect(main('cmd', r.run, r.log)).toBe(1);
     vi.unstubAllEnvs();
     expect(r.said()).toContain('timing 2 slow tests again, by file (try 1 of 3)');
     expect(r.said()).toContain(`(try ${TRIES} of ${TRIES})`);
-    expect(r.commands[1].match(/run\.test\.ts/g)).toHaveLength(1);
+    expect(r.commands[1].match(/refused\.test\.ts/g)).toHaveLength(1);
+    expect(r.said()).toContain('a "// slow-test:" comment excuses nothing: it covers one test');
     expect(readFileSync(out, 'utf8')).toContain('**Over the limit**');
+  });
+});
+
+describe('complaint, at its edges', () => {
+  it('offers a comment up to 500 ms, and only where there is none', () => {
+    expect(complaint({ ...timed(3, 500), limit: 100 })).toContain('add "// slow-test: <why>"');
+    expect(complaint({ ...timed(3, 400), limit: 500 })).toContain('No comment excuses');
   });
 });

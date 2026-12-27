@@ -7,15 +7,16 @@
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { isMain } from '../lib/entry.ts';
+import { marksIn } from './exceptions.ts';
+import { judge } from './judge.ts';
 import { type Runner, runTimed } from './run.ts';
 
 const PROBE = [
   "import { beforeAll, expect, it } from 'vitest';",
   'beforeAll(() => {});',
-  "it.each([1])('probe %s', (n) => expect(n).toBe(1));",
+  '// slow-test: a probe',
+  "it.each([1])('excused %s', (n) => expect(n).toBe(1));",
 ].join('\n');
-/** The probe's test call, counted from 1. */
-const LINE = 3;
 
 /** What is wrong with the times this app's Vitest gives, or null. */
 export function selftest(app: string, run: Runner = runTimed): string | null {
@@ -23,9 +24,12 @@ export function selftest(app: string, run: Runner = runTimed): string | null {
   try {
     writeFileSync(path.join(dir, 'probe.test.mjs'), PROBE);
     writeFileSync(path.join(dir, 'vitest.config.mjs'), "export default { test: { include: ['*.test.mjs'] } };\n");
+    const marks = marksIn(PROBE);
     const { status, times } = run(['npx', 'vitest', 'run', '--root', path.basename(dir)], app);
-    const good = status === 0 && times?.tests[0]?.line === LINE && times.hooks.length === 1;
-    return good ? null : `unexpected times from this Vitest (status ${status}): ${JSON.stringify(times)}`;
+    const good =
+      status === 0 && times?.tests.length === 1 && times.tests[0].line === marks[0].line && times.hooks.length === 1;
+    if (!good) return `unexpected times from this Vitest (status ${status}): ${JSON.stringify(times)}`;
+    return judge(times, () => marks).over.length === 0 ? null : 'an excused test was judged against the wrong limit';
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
