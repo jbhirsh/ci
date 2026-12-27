@@ -351,6 +351,18 @@ export async function crawl(page: Page, origin: string, seams: Seams = {}): Prom
   const capped: string[] = [];
   const seen = new Set<string>();
   const queue = ['/'];
+  const pages = [page, ...(seams.more ?? [])];
+  /** what loading each path ahead found: its links, or why it would not load */
+  const ahead = new Map<string, { links: string[] } | { error: unknown }>();
+  const tryLoad = async (on: Page, path: string): Promise<{ links: string[] } | { error: unknown }> => {
+    try {
+      await load(on, origin, path, seams);
+    } catch (error) {
+      rethrowHang(error);
+      return { error };
+    }
+    return { links: await linksOf(on, origin) };
+  };
   while (queue.length > 0) {
     const path = queue.shift()!;
     if (seen.has(path)) continue;
@@ -358,18 +370,23 @@ export async function crawl(page: Page, origin: string, seams: Seams = {}): Prom
       capped.push(`pages: stopped at ${MAX_PAGES}, ${path} and ${queue.length} more were not loaded`);
       break;
     }
-    seen.add(path);
-    try {
-      await load(page, origin, path, seams);
-    } catch (error) {
-      rethrowHang(error);
+    // The queue's next paths load on every page at once, and are still read in the queue's order.
+    if (!ahead.has(path)) {
+      const next = [...new Set([path, ...queue])].filter((p) => !seen.has(p) && !ahead.has(p));
+      const wave = next.slice(0, Math.min(pages.length, MAX_PAGES - seen.size));
+      const results = await onPages(pages, wave, tryLoad);
+      wave.forEach((p, i) => ahead.set(p, results[i]));
+    }
+    const result = ahead.get(path)!;
+    ahead.delete(path);
+    if ('error' in result) {
       // A link to a download, or a page that will not load: noted, and the crawl goes on.
-      const why = String(error instanceof Error ? error.message : error).split('\n')[0];
+      const why = String(result.error instanceof Error ? result.error.message : result.error).split('\n')[0];
       skipped.push(`${path}: ${/Download is starting/.test(why) ? 'a download' : why}`);
-      seen.delete(path);
       continue;
     }
-    queue.push(...(await linksOf(page, origin)));
+    seen.add(path);
+    queue.push(...result.links);
   }
   let patterns = inferPatterns([...seen]);
   const offered: Offered[] = [];
@@ -386,7 +403,6 @@ export async function crawl(page: Page, origin: string, seams: Seams = {}): Prom
     return inert.get(path)!;
   };
   const leads: Lead[] = [];
-  const pages = [page, ...(seams.more ?? [])];
   const noteOn = async (on: Page, at: Offered, into: Part): Promise<boolean> => {
     if (!seams.owner) return false;
     try {
@@ -399,10 +415,23 @@ export async function crawl(page: Page, origin: string, seams: Seams = {}): Prom
     }
     return true;
   };
-  /** Runs a pass over `items` on every page, committing each item's finds in the items' order. */
+  const commit = (parts: readonly Part[]): void => {
+    for (const part of parts) {
+      part.offered.forEach(add);
+      leads.push(...part.leads);
+      skipped.push(...part.skipped);
+      capped.push(...part.capped);
+      part.after();
+    }
+  };
+  /**
+   * Runs a pass over `items` on every page, committing each item's finds in the items' order. An item
+   * `hold` takes is not committed: its finds go to `hold`, for a later commit.
+   */
   const pass = async <T>(
     items: readonly T[],
     task: (on: Page, item: T, sink: Sink) => Promise<(() => void) | void>,
+    hold?: (item: T, part: Part) => boolean,
   ): Promise<void> => {
     const parts = await onPages(pages, items, async (on, item) => {
       const part: Part = { offered: [], leads: [], skipped: [], capped: [], after: () => undefined };
@@ -422,25 +451,40 @@ export async function crawl(page: Page, origin: string, seams: Seams = {}): Prom
       if (after) part.after = after;
       return part;
     });
-    for (const part of parts) {
-      part.offered.forEach(add);
-      leads.push(...part.leads);
-      skipped.push(...part.skipped);
-      capped.push(...part.capped);
-      part.after();
-    }
+    commit(parts.filter((part, i) => !hold?.(items[i], part)));
   };
   const routes: { route: string; path: string }[] = [];
   let started = 0;
+  const pathOf = (route: string): string => [...seen].find((p) => patternOf(p, patterns) === route) ?? route;
   const visit = async (on: Page, route: string, sink: Sink) => {
-    const path = [...seen].find((p) => patternOf(p, patterns) === route) ?? route;
+    const path = pathOf(route);
     // No total yet: probing the routes can add more (ci#435).
     console.log(`finding routes: ${++started} so far`);
     sink.add({ key: keyOf(route), route, path, open: [], steps: [] });
     await probe(on, origin, { ...startOf(route, path), saved: false }, seams, sink);
     return () => void routes.push({ route, path });
   };
-  await pass(patterns, visit);
+  // Every blank probe is handed out before any saved-data one, which an idle page takes beside
+  // pass 2. Those finds are committed last, so a pop-up both reach stays a first visit's.
+  const savedProbe = (on: Page, { route, path }: { route: string; path: string }, sink: Sink) =>
+    // Its own record of inert controls: pass 4 reads the blank probe's alone.
+    probe(on, origin, { ...startOf(route, path), saved: true }, seams, { ...sink, inertAt: () => new Set() });
+  /** the finds of pass 3 made early, in the routes' order */
+  const early: Part[] = [];
+  const probedEarly = new Set<string>();
+  await pass(
+    [
+      ...patterns.map((route) => ({ route, saved: false })),
+      ...(savesAny(seams) ? patterns.map((route) => ({ route, saved: true })) : []),
+    ],
+    async (on, { route, saved }, sink) => {
+      if (!saved) return visit(on, route, sink);
+      const path = pathOf(route);
+      probedEarly.add(path);
+      return savedProbe(on, { route, path }, sink);
+    },
+    ({ saved }, part) => saved && early.push(part) > 0,
+  );
   if (seams.panels !== false) {
     const withPanels = new Set<string>();
     const found = new Set<string>();
@@ -467,15 +511,9 @@ export async function crawl(page: Page, origin: string, seams: Seams = {}): Prom
     for (let round = 0; round < PANEL_ROUNDS; round++) {
       const linked = [...found];
       found.clear();
-      for (const path of linked) {
-        try {
-          await load(page, origin, path, seams);
-          seen.add(path);
-        } catch (error) {
-          rethrowHang(error);
-          // A link that is not a page: left out, as in pass 1.
-        }
-      }
+      const loads = await onPages(pages, linked, tryLoad);
+      // A link that is not a page is left out, as in pass 1.
+      linked.forEach((path, i) => void ('links' in loads[i] && seen.add(path)));
       patterns = inferPatterns([...seen]);
       // Folding the new pages changed a route's name: the page already visited is not visited again.
       const fresh = patterns.filter((route) => {
@@ -520,10 +558,13 @@ export async function crawl(page: Page, origin: string, seams: Seams = {}): Prom
       if (pages > MAX_PAGES_PER_ROUTE) capped.push(`${route}: only ${MAX_PAGES_PER_ROUTE} of ${pages} pages visited`);
     }
   }
-  // Pass 3, after the blank one, so a pop-up both reach is kept as a first visit's.
+  // Pass 3, after the blank one, so a pop-up both reach is kept as a first visit's. What ran early is
+  // committed here, and only the routes found since are probed now.
+  commit(early);
   if (savesAny(seams))
-    await pass(routes, (on, { route, path }, sink) =>
-      probe(on, origin, { ...startOf(route, path), saved: true }, seams, sink),
+    await pass(
+      routes.filter((r) => !probedEarly.has(r.path)),
+      (on, r, sink) => savedProbe(on, r, sink),
     );
   if (seams.owner)
     await ownerPass(
