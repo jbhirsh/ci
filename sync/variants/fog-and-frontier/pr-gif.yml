@@ -16,8 +16,7 @@ on:
 permissions: {}
 
 jobs:
-  # One job, so the checks list shows one row, "PR / Record and Attach GIFs". The workflow is named
-  # PR, like other PR checks (ci#230).
+  # One job, so the checks list shows one row, "PR GIFs / Record and Attach GIFs" (ci#230).
   gif:
     name: Record and Attach GIFs
     runs-on: ubuntu-latest
