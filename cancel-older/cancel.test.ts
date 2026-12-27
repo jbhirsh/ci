@@ -36,13 +36,27 @@ type Fake = {
   smoke?: ReturnType<typeof run>[];
   refused?: number[];
   pushed?: string;
+  /** Waiting follow-up runs, by workflow file. */
+  follow?: Record<string, { id: number; display_title: string; status: string }[]>;
+  /** The PRs at a commit. */
+  atSha?: unknown[];
+  /** How the commit compares with main. */
+  compare?: string;
 };
 
 function fake(options: Fake) {
   const { state = 'open', from = REPO, ref = 'claude/x', others = [], runs = [], smoke = [], refused = [] } = options;
   let reads = 0;
   const calls: string[] = [];
+  const followCalls: string[] = [];
   const api: Api = (method, route) => {
+    if (route.includes('/commits/')) return options.atSha ?? [];
+    if (route.includes('/compare/')) return { status: options.compare ?? 'diverged' };
+    if (route.includes('/actions/workflows/')) {
+      followCalls.push(route);
+      const [, workflow, status] = /workflows\/([^/]+)\/runs\?status=(\w+)/.exec(route)!;
+      return { workflow_runs: (options.follow?.[workflow] ?? []).filter((r) => r.status === status) };
+    }
     calls.push(`${method} ${route}`);
     if (route === `repos/${REPO}/pulls/7`) {
       const repo = from === null ? null : { full_name: from, default_branch: 'main' };
@@ -56,7 +70,7 @@ function fake(options: Fake) {
   };
   const said: string[] = [];
   const go = (env: Record<string, string | undefined> = ENV) => cancelOlder(env, api, (line) => said.push(line));
-  return { api, calls, said, go };
+  return { api, calls, followCalls, said, go };
 }
 
 const posts = (calls: string[]) => calls.filter((call) => call.startsWith('POST'));
@@ -129,6 +143,87 @@ describe('cancelOlder', () => {
     f.go();
     expect(posts(f.calls)).toEqual([post(1), post(2)]);
     expect(f.said).toEqual(["::notice::cancel-older: run 1 wasn't cancelled: refused", 'Cancelled run 2 (bbbbbbb).']);
+  });
+});
+
+describe('the follow-up runs GitHub files under main', () => {
+  const at = (id: number, sha: string, status = 'pending') => ({ id, status, display_title: `Visual review · ${sha}` });
+  const follow = {
+    'visual-review.yml': [at(11, OLD), at(12, NEW), at(13, OLD, 'queued'), at(14, OLD, 'in_progress')],
+    'review-when-green.yml': [at(21, OLD), at(22, NEW)],
+  };
+
+  it("cancels a replaced commit's waiting ones, never the head's or a running one", () => {
+    const f = fake({ follow });
+    f.go();
+    expect(posts(f.calls)).toEqual([post(13), post(11), post(21)]);
+  });
+
+  it("cancels the head's once the PR is closed", () => {
+    const f = fake({ state: 'closed', follow });
+    f.go();
+    expect(posts(f.calls)).toEqual([post(12), post(22)]);
+  });
+
+  it('counts no PR but another open one at that commit', () => {
+    const atSha = [
+      { number: 7, state: 'open', head: { sha: OLD } },
+      { number: 8, state: 'closed', head: { sha: OLD } },
+      { number: 9, state: 'open', head: { sha: NEW } },
+    ];
+    const f = fake({ follow, atSha });
+    f.go();
+    expect(posts(f.calls)).toEqual([post(13), post(11), post(21)]);
+  });
+
+  it('asks for none when the event replaced nothing', () => {
+    const f = fake({ follow });
+    f.go({ ...ENV, BEFORE: NEW });
+    expect(f.followCalls).toEqual([]);
+  });
+
+  it('passes by a run with no title, and says what it cancelled', () => {
+    const untitled = { id: 31, status: 'pending', display_title: null as unknown as string };
+    const f = fake({ follow: { 'visual-review.yml': [untitled, at(11, OLD)] } });
+    f.go();
+    expect(posts(f.calls)).toEqual([post(11)]);
+    expect(f.said).toEqual(['Cancelled visual-review.yml run 11 (bbbbbbb).']);
+  });
+
+  it('keeps them when another open PR is at that commit', () => {
+    const f = fake({ follow, atSha: [{ number: 8, state: 'open', head: { sha: OLD } }] });
+    f.go();
+    expect(f.followCalls).toEqual([]);
+  });
+
+  it.each(['behind', 'identical'])('keeps them when the commit is on main (%s)', (compare) => {
+    const f = fake({ follow, compare });
+    f.go();
+    expect(f.followCalls).toEqual([]);
+  });
+
+  it('asks for none when no commit was replaced', () => {
+    const f = fake({ follow });
+    f.go({ ...ENV, BEFORE: '' });
+    expect(f.followCalls).toEqual([]);
+  });
+
+  it('goes on past one it cannot cancel', () => {
+    const f = fake({ follow, refused: [13] });
+    f.go();
+    expect(posts(f.calls)).toEqual([post(13), post(11), post(21)]);
+    expect(f.said[0]).toBe("::notice::cancel-older: run 13 wasn't cancelled: refused");
+  });
+
+  it('goes on when a workflow is not in the repository', () => {
+    const f = fake({ follow });
+    const api: Api = (method, route) => {
+      if (route.includes('/visual-review.yml/')) throw new Error('Not Found');
+      return f.api(method, route);
+    };
+    cancelOlder(ENV, api, (line) => f.said.push(line));
+    expect(posts(f.calls)).toEqual([post(21)]);
+    expect(f.said[0]).toBe("::notice::cancel-older: visual-review.yml's queued runs weren't listed: Not Found");
   });
 });
 
