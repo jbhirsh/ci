@@ -178,7 +178,7 @@ describe('lintState', () => {
     const at = (mockW: number) =>
       lintState(
         { name: 's', out: dir(), url: 'http://b/', mock: 'http://m/' },
-        recorder((u) => (u === 'http://m/' ? shot(mockW, 100) : shot(100, 100))).grab,
+        recorder((u) => (u === 'http://m/' ? shot(mockW, 10) : shot(100, 10))).grab,
       );
     await expect(at(60)).resolves.toBeTruthy();
     await expect(at(59)).rejects.toThrow('smaller than the build');
@@ -215,63 +215,48 @@ describe('lintState', () => {
         mock: size('s-lint-mock.png'),
       };
     };
-    it('cuts both to the part they share, whichever is the larger', async () => {
-      const a = await run([100, 80], [60, 90]);
+    it('cuts both to the part they share', async () => {
+      const a = await run([25, 20], [15, 22]);
       expect([a.build, a.mock]).toEqual([
-        [60, 80],
-        [60, 80],
+        [15, 20],
+        [15, 20],
       ]);
-      expect([a.res.build.width, a.res.build.height, a.res.mock!.width, a.res.mock!.height]).toEqual([60, 80, 60, 80]);
-      expect([a.res.main!.width, a.res.main!.height]).toEqual([60, 80]);
-      const b = await run([60, 90], [100, 80]);
-      expect([b.build, b.mock]).toEqual([
-        [60, 80],
-        [60, 80],
-      ]);
+      expect([a.res.build.width, a.res.build.height, a.res.mock!.width, a.res.mock!.height]).toEqual([15, 20, 15, 20]);
+      expect([a.res.main!.width, a.res.main!.height]).toEqual([15, 20]);
     });
-    it('cuts when only the width differs, whichever is wider', async () => {
-      const w = await run([100, 80], [60, 80]);
-      expect([w.build, w.mock]).toEqual([
-        [60, 80],
-        [60, 80],
-      ]);
-      const w2 = await run([60, 80], [100, 80]);
-      expect([w2.build, w2.mock]).toEqual([
-        [60, 80],
-        [60, 80],
-      ]);
+    type Size = [number, number];
+    it.each<[string, Size, Size, Size]>([
+      ['the mock is wider and the build taller', [15, 22], [25, 20], [15, 20]],
+      ['only the build is wider', [25, 20], [15, 20], [15, 20]],
+      ['only the mock is wider', [15, 20], [25, 20], [15, 20]],
+      ['only the build is taller', [25, 20], [25, 13], [25, 13]],
+      ['only the mock is taller', [25, 13], [25, 20], [25, 13]],
+    ])('cuts them where %s', async (_, build, mock, shared) => {
+      const got = await run(build, mock);
+      expect([got.build, got.mock]).toEqual([shared, shared]);
     });
-    it('cuts when only the height differs, whichever is taller', async () => {
-      const h = await run([100, 80], [100, 50]);
-      expect([h.build, h.mock]).toEqual([
-        [100, 50],
-        [100, 50],
-      ]);
-      const h2 = await run([100, 50], [100, 80]);
-      expect([h2.build, h2.mock]).toEqual([
-        [100, 50],
-        [100, 50],
-      ]);
-    });
-    it('writes the picture the lint showed, not the screenshot, when it has one', async () => {
+    it('writes the build picture the lint showed, not the screenshot, when it has one', async () => {
       const out = dir();
-      const shown = picture(60, 80, false);
+      const shown = picture(15, 20, false);
       const r = recorder((u) => ({
-        ...sized(100, 80),
+        ...sized(25, 20),
         shown: u === 'http://m/' ? undefined : shown,
       }));
       await lintState({ name: 's', out, url: 'http://b/', mock: 'http://m/', scope: '#x' }, r.grab);
       const build = PIXELS.read(readFileSync(path.join(out, 's-lint-build.png')));
-      expect(build.width).toBe(240);
-      const shownMock = picture(100, 80, false);
+      expect(build.width).toBe(60);
+    });
+    it('writes the mock picture the lint showed, not the screenshot, when it has one', async () => {
+      const out = dir();
+      const shownMock = picture(25, 20, false);
       const r2 = recorder((u) => ({
-        ...sized(60, 80),
+        ...sized(15, 20),
         shown: u === 'http://m/' ? shownMock : undefined,
-        screen: { width: u === 'http://m/' ? 100 : 60, height: 80, items: [item()] },
+        screen: { width: u === 'http://m/' ? 25 : 15, height: 20, items: [item()] },
       }));
       await lintState({ name: 's', out, url: 'http://b/', mock: 'http://m/', scope: '#x' }, r2.grab);
       const mock = PIXELS.read(readFileSync(path.join(out, 's-lint-mock.png')));
-      expect(mock.width).toBe(240);
+      expect(mock.width).toBe(60);
     });
   });
 });

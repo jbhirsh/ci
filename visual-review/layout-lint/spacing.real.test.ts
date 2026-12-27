@@ -22,10 +22,10 @@ const CSS =
   'button{display:block;width:100%;height:44px;border:0;border-radius:8px;background:#0a7aff;color:#fff}' +
   '.card{background:#222;border-radius:12px;padding:16px}';
 
-async function found(body: string, rule: 'dead-band' | 'thumb-zone', width = 402, steps: Step[] = []) {
+async function found(body: string, rule: 'dead-band' | 'thumb-zone', width = 402, steps: Step[] = [], height = 681) {
   const f = path.join(mkdtempSync(path.join(tmpdir(), 'spacing-')), 'index.html');
   writeFileSync(f, `<!doctype html><meta charset="utf-8"><style>${CSS}</style><body>${body}`);
-  const { screen } = await read(`file://${f}`, { steps, width, height: 681 });
+  const { screen } = await read(`file://${f}`, { steps, width, height });
   return lint(screen)
     .filter((x) => x.rule === rule)
     .map((x) => x.severity);
@@ -35,18 +35,22 @@ const gap = (px: number) => `<div style="height:${px}px"></div>`;
 
 describe.skipIf(!hasBrowser)('a big empty gap on a phone', () => {
   const rule = 'dead-band';
-  it('is flagged between two things, and inside a box', async () => {
-    expect(await found(`<p>Top</p>${gap(60)}<p>Bottom</p>`, rule)).toEqual(['fix']);
-    expect(await found(`<div class="card"><p>Top</p>${gap(60)}<p>Bottom</p></div>`, rule)).toEqual(['fix']);
+  /** The rule on a screen just tall enough for these pages. */
+  const gaps = (body: string, width = 402) => found(body, rule, width, [], 300);
+  it.each([
+    ['between two things', `<p>Top</p>${gap(60)}<p>Bottom</p>`],
+    ['inside a box', `<div class="card"><p>Top</p>${gap(60)}<p>Bottom</p></div>`],
+  ])('is flagged %s', async (_, body) => {
+    expect(await gaps(body)).toEqual(['fix']);
   });
 
   it.each([
     ['a small gap', `<p>Top</p>${gap(30)}<p>Bottom</p>`, 402],
     ['room under the last thing', '<p>Only</p>', 402],
     ['a box’s own padding', '<p>Top</p><div class="card" style="padding:80px 16px"><p>Middle</p></div>', 402],
-    ['a wide screen', `<p>Top</p>${gap(60)}<p>Bottom</p>`, 1200],
+    ['a wide screen', `<p>Top</p>${gap(60)}<p>Bottom</p>`, 521],
   ])('is not %s', async (_, body, width) => {
-    expect(await found(body, rule, width)).toEqual([]);
+    expect(await gaps(body, width)).toEqual([]);
   });
 
   it.each([
@@ -55,16 +59,22 @@ describe.skipIf(!hasBrowser)('a big empty gap on a phone', () => {
     ['a picture', '<svg width="120" height="120"><circle cx="60" cy="60" r="50" fill="red"/></svg>'],
     ['a canvas', '<canvas width="120" height="120"></canvas>'],
   ])('is filled by %s', async (_, thing) => {
-    expect(await found(`<p>Top</p>${thing}<p>Bottom</p>`, rule)).toEqual([]);
+    expect(await gaps(`<p>Top</p>${thing}<p>Bottom</p>`)).toEqual([]);
   });
 
-  it('is not judged inside a picture: a page of a PDF, or a photo under its crop buttons', async () => {
-    const over =
-      '<span style="position:absolute;left:8px;top:8px">One</span><span style="position:absolute;left:8px;bottom:8px">Two</span>';
-    const page = `<div style="position:relative;background:#fff;height:200px"><canvas style="display:block;width:100%;height:200px"></canvas>${over}</div>`;
-    const crop = `<div style="position:relative;overflow:hidden;width:144px;height:144px;background:#333"><img alt="" style="position:absolute;left:-20px;top:-20px;width:200px;height:200px">${over}</div>`;
-    expect(await found(page, rule)).toEqual([]);
-    expect(await found(crop, rule)).toEqual([]);
+  const over =
+    '<span style="position:absolute;left:8px;top:8px">One</span><span style="position:absolute;left:8px;bottom:8px">Two</span>';
+  it.each([
+    [
+      'a page of a PDF',
+      `<div style="position:relative;background:#fff;height:200px"><canvas style="display:block;width:100%;height:200px"></canvas>${over}</div>`,
+    ],
+    [
+      'a photo under its crop buttons',
+      `<div style="position:relative;overflow:hidden;width:144px;height:144px;background:#333"><img alt="" style="position:absolute;left:-20px;top:-20px;width:200px;height:200px">${over}</div>`,
+    ],
+  ])('is not judged inside a picture: %s', async (_, body) => {
+    expect(await gaps(body)).toEqual([]);
   });
 
   it('names the item under the gap on a scrolled page', async () => {
@@ -73,17 +83,20 @@ describe.skipIf(!hasBrowser)('a big empty gap on a phone', () => {
     expect(await found(marked + far, rule, 402, [{ slice: 200 }])).toEqual(['deliberate', 'fix']);
   });
 
-  it('is judged only where a marked feature is', async () => {
+  it('is not judged outside a marked feature', async () => {
     const outside = `<p>Top</p>${gap(60)}<p>Bottom</p>`;
     const feature = '<div data-lint-feature="new" style="margin-top:8px"><p>Feature</p></div>';
-    expect(await found(outside + feature, rule)).toEqual([]);
+    expect(await gaps(outside + feature)).toEqual([]);
+  });
+
+  it('is judged inside a marked feature', async () => {
     const inside = `<div data-lint-feature="new"><p>Top</p>${gap(60)}<p>Bottom</p></div>`;
-    expect(await found(inside, rule)).toEqual(['fix']);
+    expect(await gaps(inside)).toEqual(['fix']);
   });
 
   it('is only listed when marked as approved', async () => {
     const marked = `<p>Top</p>${gap(60)}<p data-lint-ok="dead-band: approved">Bottom</p>`;
-    expect(await found(marked, rule)).toEqual(['deliberate']);
+    expect(await gaps(marked)).toEqual(['deliberate']);
   });
 });
 

@@ -5,6 +5,7 @@ import { webkit } from 'playwright';
 import type { Page } from '@playwright/test';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { axeAfterEach, axeViolations, criterion, describeViolations as describeFound } from './axe-check.ts';
+import { sharedPage } from '../../lib/test-page.ts';
 import type { AxeTest } from './axe-check.ts';
 
 const hasBrowser = (() => {
@@ -49,6 +50,8 @@ describe.skipIf(!hasBrowser)('axeViolations, in a real browser', () => {
   let browser: Awaited<ReturnType<typeof webkit.launch>>;
   // One page for the tests that only set HTML. A new one each cost about one scan.
   let shared: Awaited<ReturnType<typeof browser.newPage>>;
+  // The page for a test that changes more than the content. The last of them installs a clock, which stays.
+  const apart = sharedPage();
   const open = async (html: string): Promise<Page> => {
     await shared.setContent(html);
     return shared as unknown as Page;
@@ -154,8 +157,8 @@ describe.skipIf(!hasBrowser)('axeViolations, in a real browser', () => {
   });
 
   it('puts sticky bars back when the scan cannot run', async () => {
-    // a page of its own: the unwritable `axe` would outlive the content on the shared one
-    const page = await browser.newPage();
+    // the other page: the unwritable `axe` would outlive the content on the shared one
+    const page = await apart();
     await page.setContent(sticky());
     const before = await page.evaluate(positions);
     await page.evaluate(`Object.defineProperty(window, 'axe', { value: {}, writable: false })`);
@@ -164,7 +167,7 @@ describe.skipIf(!hasBrowser)('axeViolations, in a real browser', () => {
   });
 
   it('scans after a test paused the page clock, and after smooth scrolling and a running animation', async () => {
-    const page = await browser.newPage();
+    const page = await apart();
     await page.clock.install();
     await page.setContent(
       inMain(
@@ -210,13 +213,13 @@ describe('describe', () => {
 });
 
 describe('axeAfterEach', () => {
-  // one browser for the hook's pages: starting one each took longer than the scan
-  let browser: Awaited<ReturnType<typeof webkit.launch>>;
+  const fresh = sharedPage();
+  // a browser's first scan compiles axe, which later ones reuse
   beforeAll(async () => {
-    if (hasBrowser) browser = await webkit.launch();
-  });
-  afterAll(async () => {
-    await browser?.close();
+    if (!hasBrowser) return;
+    const page = await fresh();
+    await page.setContent(GOOD);
+    await axeViolations(page as unknown as Page);
   });
   const timeouts: number[] = [];
   const hookOf = (): {
@@ -249,14 +252,14 @@ describe('axeAfterEach', () => {
   it.skipIf(!hasBrowser)('passes a clean page', async () => {
     const { test, run } = hookOf();
     axeAfterEach(test);
-    const good = await browser.newPage();
+    const good = await fresh();
     await good.setContent(GOOD);
     await expect(run(good as unknown as Page)).resolves.toBeUndefined();
   });
   it.skipIf(!hasBrowser)('fails a broken page with the list, unless its test already failed', async () => {
     const { test, run } = hookOf();
     axeAfterEach(test);
-    const bad = await browser.newPage();
+    const bad = await fresh();
     await bad.setContent(FAILING['a control with no name'][1]);
     await expect(run(bad as unknown as Page, 'failed')).resolves.toBeUndefined();
     await expect(run(bad as unknown as Page)).rejects.toThrow(
@@ -271,7 +274,7 @@ describe('axeAfterEach', () => {
   ])('%s', async (_, hookTime, limit) => {
     const { test, run } = hookOf();
     axeAfterEach(test);
-    const page = await browser.newPage();
+    const page = await fresh();
     await page.setContent(
       '<!doctype html><html lang="en"><head><title>t</title><style>button{outline:none}</style></head><body><main><h1>Page</h1><button>Go</button></main></body></html>',
     );

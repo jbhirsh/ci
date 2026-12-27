@@ -163,46 +163,63 @@ export async function nudge(page: LivePage, size: { width: number; height: numbe
 /** Every harder condition, in the order they are measured. */
 export const CONDITIONS = Object.keys(STRESS) as Condition[];
 
-/**
- * Each harder condition, measured live and undone. 320px narrows the page's own viewport, then
- * restores it. A test names the `conditions` it needs, as each costs a measure.
- */
-export async function liveStress(page: LivePage, conditions: Condition[] = CONDITIONS): Promise<Stress[]> {
-  const size = page.viewportSize() ?? { width: 402, height: 874 };
-  const out: Stress[] = [];
+/** Runs `measure` on the page calmed and unpainted, and leaves the page as it was, even after a failure. */
+export async function calmed<T>(page: LivePage, measure: () => Promise<T>): Promise<T> {
   await page.evaluate(MARK_GONE);
   await page.evaluate(CALMED);
   try {
     await page.evaluate(UNPAINTED);
-    // the page as it stands, so conditions are held only to what they broke. It gets the same resize, so
-    // recomputed state (hover) matches.
-    await nudge(page, size);
-    const before = await measureLive(page);
-    for (const condition of conditions) {
-      await page.evaluate(SCROLLS);
-      if (condition === 'a 320px screen') {
-        await page.setViewportSize({ width: NARROW, height: size.height });
-        try {
-          out.push({ condition, build: await measureLive(page), before });
-        } finally {
-          await page.setViewportSize(size);
-        }
-      } else {
-        await page.evaluate(applying(STRESS[condition]));
-        try {
-          await nudge(page, size);
-          out.push({ condition, build: await measureLive(page), before });
-        } finally {
-          await page.evaluate(UNDO);
-        }
-      }
-      // the page's scripts answer the undo too, and the page is where it was, before the next condition
-      await page.evaluate(SETTLED);
-      await page.evaluate(RESCROLL);
-    }
+    return await measure();
   } finally {
     await page.evaluate(PAINTED);
     await page.evaluate(UNCALMED);
   }
-  return out;
+}
+
+/** The calmed page under one condition, measured, with the condition taken back off. */
+export async function measureUnder(
+  page: LivePage,
+  condition: Condition,
+  size: { width: number; height: number },
+): Promise<Screen> {
+  let build: Screen;
+  await page.evaluate(SCROLLS);
+  if (condition === 'a 320px screen') {
+    await page.setViewportSize({ width: NARROW, height: size.height });
+    try {
+      build = await measureLive(page);
+    } finally {
+      await page.setViewportSize(size);
+    }
+  } else {
+    await page.evaluate(applying(STRESS[condition]));
+    try {
+      await nudge(page, size);
+      build = await measureLive(page);
+    } finally {
+      await page.evaluate(UNDO);
+    }
+  }
+  // the page's scripts answer the undo too, and the page is where it was, before the next condition
+  await page.evaluate(SETTLED);
+  await page.evaluate(RESCROLL);
+  return build;
+}
+
+/**
+ * Each harder condition, measured live and undone. 320px narrows the page's own viewport, then
+ * restores it. A test names the `conditions` it needs, as each costs a measure.
+ */
+export function liveStress(page: LivePage, conditions: Condition[] = CONDITIONS): Promise<Stress[]> {
+  const size = page.viewportSize() ?? { width: 402, height: 874 };
+  return calmed(page, async () => {
+    // the page as it stands, so conditions are held only to what they broke. It gets the same resize, so
+    // recomputed state (hover) matches.
+    await nudge(page, size);
+    const before = await measureLive(page);
+    const out: Stress[] = [];
+    for (const condition of conditions)
+      out.push({ condition, build: await measureUnder(page, condition, size), before });
+    return out;
+  });
 }

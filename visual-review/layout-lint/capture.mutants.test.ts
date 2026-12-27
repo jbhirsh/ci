@@ -170,7 +170,7 @@ describe('capture of a scrolled and scoped page', () => {
     const s: Screen = { width: 402, height: 300, items: [] };
     const { shots, styles } = await run(s, {
       scope: '#panel',
-      crop: { x: 20, y: 100, w: 300, h: 150, sx: 0, sy: 0 },
+      crop: { x: 20, y: 100, w: 60, h: 40, sx: 0, sy: 0 },
     });
     expect(shots).toHaveLength(2);
     expect(shots[0]).toMatchObject({ fullPage: false, clip: { x: 20, y: 100 } });
@@ -178,7 +178,7 @@ describe('capture of a scrolled and scoped page', () => {
     expect(shots[1]).toEqual({
       fullPage: false,
       omitBackground: true,
-      clip: { x: 20, y: 100, width: 300, height: 150 },
+      clip: { x: 20, y: 100, width: 60, height: 40 },
     });
     expect(styles.at(-1)).toContain('#panel,#panel *{visibility:visible!important}');
   });

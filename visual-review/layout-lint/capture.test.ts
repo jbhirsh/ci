@@ -181,11 +181,11 @@ describe('capture', () => {
       [],
       402,
       874,
-      fake(screen, { x: 20, y: 100, w: 300, h: 150, sx: 0, sy: 0 }),
+      fake(screen, { x: 20, y: 100, w: 60, h: 50, sx: 0, sy: 0 }),
       '#panel',
     );
-    expect(calls).toContain('shot 300x150');
-    expect(out.screen).toMatchObject({ width: 300, height: 150 });
+    expect(calls).toContain('shot 60x50');
+    expect(out.screen).toMatchObject({ width: 60, height: 50 });
     expect(out.screen.items[0].box).toMatchObject({ x: 10, y: 20 });
   });
 

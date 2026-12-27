@@ -1,25 +1,19 @@
 // The layout lint's browser tests share one WebKit per file, as a new one for each cost about 500 ms.
-// `sharedOpen` and `sharedCapture` share one page too, and each capture loads its own document.
-// `sharedLaunch` shares only the browser, for code that launches its own.
+// They share one page too, as opening one costs about 100 ms. Each capture loads its own document.
 
 import { existsSync } from 'node:fs';
 import { webkit } from 'playwright';
 import type { Page as WebPage } from 'playwright';
 import { afterAll, beforeAll } from 'vitest';
 import { capture, launch, SCALE } from './capture.ts';
-import type { Browser, Step } from './capture.ts';
+import type { Browser, Condition, Step } from './capture.ts';
 
 /**
- * One browser for a file whose code launches its own, passed in place of `launch`. Each call gets the
- * same browser, and its `close` leaves it running.
+ * One browser and page for a file whose code launches its own, passed in place of `launch`. Its `close`
+ * leaves both open, and a "new" page is that one page at the size and scheme asked for.
  */
 export function sharedLaunch(): typeof launch {
-  let browser: Awaited<ReturnType<typeof launch>> | undefined;
-  beforeAll(async () => {
-    if (existsSync(webkit.executablePath())) browser = await launch();
-  });
-  afterAll(() => browser?.close());
-  return async () => ({ ...browser!, newPage: (options) => browser!.newPage(options), close: async () => {} });
+  return sharedBrowser(1) as unknown as typeof launch;
 }
 
 /**
@@ -28,6 +22,17 @@ export function sharedLaunch(): typeof launch {
  * page, so a test awaits each capture before the next.
  */
 export function sharedOpen(): () => Promise<Browser> {
+  const open = sharedBrowser(SCALE);
+  // the first capture starts the ink thread: not the first test's time
+  beforeAll(async () => {
+    if (existsSync(webkit.executablePath()))
+      await capture('data:text/html,<p>ready</p>', [], 402, 300, open, undefined, true);
+  });
+  return open;
+}
+
+/** The browser both share, on a page of `deviceScaleFactor`, which stays as the page was opened. */
+function sharedBrowser(deviceScaleFactor: number): () => Promise<Browser> {
   let browser: Browser;
   let page: WebPage;
   // the shared page stands in for a browser: capture's close leaves it open
@@ -48,26 +53,37 @@ export function sharedOpen(): () => Promise<Browser> {
     browser = await launch();
     page = (await browser.newPage({
       viewport: { width: 402, height: 874 },
-      deviceScaleFactor: SCALE,
+      deviceScaleFactor,
       colorScheme: 'dark',
     })) as unknown as WebPage;
-    // the first capture starts the ink thread: not the first test's time
-    await capture('data:text/html,<p>ready</p>', [], 402, 874, open);
   });
   afterAll(() => browser?.close());
   return open;
 }
 
-/**
- * `capture` through `sharedOpen`, reading only the inked rows. The axe scan is off unless a test asks:
- * it takes as long as the rest of a small capture.
- */
-export function sharedCapture(): (
-  url: string,
-  options?: { steps?: readonly Step[]; width?: number; height?: number; axe?: boolean },
-) => ReturnType<typeof capture> {
+/** What a test may ask of a shared capture, past the page's address. */
+export type Read = {
+  steps?: readonly Step[];
+  width?: number;
+  height?: number;
+  /** runs the axe scan, which takes as long as the rest of a small capture */
+  axe?: boolean;
+  scope?: string;
+  condition?: Condition;
+  /**
+   * The page has to fit the screen. A short screen draws faster, but nothing is found below it. This
+   * fails a test whose piece is there.
+   */
+  fits?: boolean;
+};
+
+/** `capture` through `sharedOpen`, reading only the inked rows. */
+export function sharedCapture(): (url: string, options?: Read) => ReturnType<typeof capture> {
   const open = sharedOpen();
-  const read = (url: string, { steps = [] as readonly Step[], width = 402, height = 874, axe = false } = {}) =>
-    capture(url, steps, width, height, open, undefined, true, undefined, false, undefined, 'dark', axe);
-  return read;
+  return async (url, { steps = [], width = 402, height = 874, axe = false, scope, condition, fits = false } = {}) => {
+    const got = await capture(url, steps, width, height, open, scope, true, undefined, false, condition, 'dark', axe);
+    if (fits && (got.pageHeight ?? 0) > height)
+      throw new Error(`the page is ${got.pageHeight}px tall, more than the ${height}px screen this test gives it`);
+    return got;
+  };
 }

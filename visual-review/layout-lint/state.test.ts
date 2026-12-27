@@ -36,13 +36,13 @@ describe('fitTo and fitPng', () => {
     expect(gaps.map((f) => [f.item, f.severity])).toEqual([['under', 'deliberate']]);
   });
   it('cuts a picture to the same area', () => {
-    const W = 100 * 4;
+    const W = 25 * 4;
     const png = PIXELS.write({
       width: W,
-      height: 300 * 4,
-      data: new Uint8Array(W * 300 * 4 * 4).fill(255),
+      height: 60 * 4,
+      data: new Uint8Array(W * 60 * 4 * 4).fill(255),
     });
-    const img = PIXELS.read(fitPng(png, 90, 200));
-    expect([img.width, img.height]).toEqual([360, 800]);
+    const img = PIXELS.read(fitPng(png, 20, 40));
+    expect([img.width, img.height]).toEqual([80, 160]);
   });
 });

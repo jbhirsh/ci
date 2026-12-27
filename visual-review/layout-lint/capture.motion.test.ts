@@ -4,10 +4,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
-import { capture, cropScreen, hitsInside } from './capture.ts';
-import { sharedOpen } from './test-capture.ts';
+import { cropScreen, hitsInside } from './capture.ts';
+import { sharedCapture } from './test-capture.ts';
 
-const open = sharedOpen();
+const read = sharedCapture();
 const hasBrowser = (() => {
   try {
     return existsSync(webkit.executablePath());
@@ -27,15 +27,11 @@ const page = (body: string, css = '') => {
 
 describe.skipIf(!hasBrowser)('motion lengths in the capture, in a real browser', () => {
   it('reads a transition and a finite animation, in ms, where the element sits', async () => {
-    const { screen } = await capture(
+    const { screen } = await read(
       page(
         '<button id="b">Save</button><p class="p">Hi</p>',
         '@keyframes pop{to{opacity:1}}#b{transition:opacity 0.3s,transform 120ms}.p{animation:pop 1s 1}',
       ),
-      [],
-      402,
-      700,
-      open,
     );
     const got = (screen.motion ?? []).map((m) => [m.target, m.what, m.ms]);
     expect(got).toContainEqual(['button "Save"', 'transition of opacity', 300]);
@@ -46,44 +42,33 @@ describe.skipIf(!hasBrowser)('motion lengths in the capture, in a real browser',
   });
 
   it('leaves out an infinite animation, a hidden element and a page with no motion', async () => {
-    const { screen } = await capture(
+    const { screen } = await read(
       page(
         '<div id="s" style="width:10px;height:10px;animation:spin 1s linear infinite"></div><button style="display:none;transition:opacity 5s">x</button>',
         '@keyframes spin{to{transform:rotate(1turn)}}',
       ),
-      [],
-      402,
-      700,
-      open,
     );
     expect(screen.motion).toEqual([]);
   });
 
   it("puts a scrolled page's motion at the viewport top, as it does the items", async () => {
-    const { screen } = await capture(
+    const { screen } = await read(
       page(
         '<div style="height:900px"></div><button id="b" style="width:60px;height:44px;transition:opacity 400ms">Go</button>',
       ),
-      [{ scroll: 800 }],
-      402,
-      700,
-      open,
+      { steps: [{ scroll: 800 }], height: 300 },
     );
     const hit = screen.motion?.find((m) => m.ms === 400);
     expect(hit?.box.y).toBeGreaterThan(0);
-    expect(hit?.box.y).toBeLessThan(700);
+    expect(hit?.box.y).toBeLessThan(300);
   });
 
   it("cuts a component's motion to the component, with its corner as 0,0", async () => {
-    const { screen } = await capture(
+    const { screen } = await read(
       page(
         '<div id="c" style="margin:100px 30px;width:200px;height:80px"><button style="display:block;margin:10px;width:60px;height:44px;transition:opacity 400ms">In</button></div><button style="width:60px;height:44px;transition:opacity 500ms">Out</button>',
       ),
-      [],
-      402,
-      700,
-      open,
-      '#c',
+      { scope: '#c' },
     );
     expect(screen.motion?.map((m) => m.ms)).toEqual([400]);
     expect(screen.motion?.[0].box.x).toBe(10);
@@ -91,14 +76,10 @@ describe.skipIf(!hasBrowser)('motion lengths in the capture, in a real browser',
   });
 
   it('cycles a short property list over the durations, as CSS does', async () => {
-    const { screen } = await capture(
+    const { screen } = await read(
       page(
         '<button style="width:60px;height:44px;transition-property:opacity,transform;transition-duration:100ms,300ms,500ms">Go</button>',
       ),
-      [],
-      402,
-      700,
-      open,
     );
     expect((screen.motion ?? []).map((m) => [m.what, m.ms])).toEqual([
       ['transition of opacity', 100],
@@ -108,14 +89,10 @@ describe.skipIf(!hasBrowser)('motion lengths in the capture, in a real browser',
   });
 
   it('leaves out what is below the fold and what a closed details holds', async () => {
-    const { screen } = await capture(
+    const { screen } = await read(
       page(
         '<div style="height:2000px"></div><button style="transition:opacity 400ms">Far</button><details><summary>More</summary><button style="transition:opacity 500ms">Hidden</button></details>',
       ),
-      [],
-      402,
-      700,
-      open,
     );
     expect(screen.motion).toEqual([]);
   });

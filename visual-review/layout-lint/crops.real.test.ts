@@ -9,6 +9,9 @@ import { describe, expect, it } from 'vitest';
 import { PNG } from 'pngjs';
 import { checkCrops, cropFaults, measureCrops } from './crops.ts';
 import { pageHtml } from './page.ts';
+import { sharedLaunch } from './test-capture.ts';
+
+const open = sharedLaunch();
 
 const hasBrowser = (() => {
   try {
@@ -59,7 +62,7 @@ const pageOf = (cases: Case[]) => {
 };
 
 const measure = async (cases: Case[]) => {
-  const report = await measureCrops(pageOf(cases));
+  const report = await measureCrops(pageOf(cases), undefined, open);
   const by = (n: string) => report.crops.find((c) => c.name === n)!;
   return { report, by };
 };
@@ -101,12 +104,12 @@ const generated = () => {
 describe.skipIf(!hasBrowser)('the crop gate, in a real browser', () => {
   it('finds no fault in the crops of a page pageHtml made', async () => {
     const file = generated();
-    expect(await checkCrops(file)).toEqual([]);
+    expect(await checkCrops(file, open)).toEqual([]);
   });
 
   it('gives a page file its faults, a line each', async () => {
     const file = pageOf([{ name: 'off', piece: P, crop: { x: 100, y: 80, w: 300, h: 70 } }]);
-    expect(await checkCrops(file)).toEqual([expect.stringContaining('px off the middle')]);
+    expect(await checkCrops(file, open)).toEqual([expect.stringContaining('px off the middle')]);
   });
 
   it('measures how far the piece is off the middle, how wide the crop is and how far it cuts a neighbour', async () => {

@@ -5,13 +5,13 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
-import { capture, cropScreen } from './capture.ts';
+import { cropScreen } from './capture.ts';
 import { checkCount } from './rules.ts';
 import { lintState } from './state.ts';
 import type { Screen } from './types.ts';
-import { sharedOpen } from './test-capture.ts';
+import { sharedCapture } from './test-capture.ts';
 
-const open = sharedOpen();
+const read = sharedCapture();
 const hasBrowser = (() => {
   try {
     return existsSync(webkit.executablePath());
@@ -29,20 +29,19 @@ const page = (body: string, head = '<title>t</title>') => {
   return `file://${f}`;
 };
 
-// lintState over the shared page
+// lintState over the shared page, with what lintState asks of a capture (a scan, unless told not to).
 const lintShared = (input: Parameters<typeof lintState>[0]) =>
-  lintState(input, (url, steps, width, height, _, ...rest) => capture(url, steps, width, height, open, ...rest));
+  lintState({ ...input, height: 300 }, (...[url, steps, width, height, , scope, , , , condition, , axe = true]) =>
+    read(url, { steps, width, height, scope, condition, axe }),
+  );
 
 const out = () => mkdtempSync(path.join(tmpdir(), 'ax-out-'));
 
 describe.skipIf(!hasBrowser)('the scan in the capture, in a real browser', () => {
   it('finds a button with no name, where it sits', async () => {
-    const { screen } = await capture(
+    const { screen } = await read(
       page('<h1>Hi</h1><button id="b" style="margin:30px 20px;width:60px;height:44px"></button>'),
-      [],
-      402,
-      700,
-      open,
+      { axe: true, height: 300 },
     );
     const hit = screen.axe?.find((a) => a.rule === 'button-name');
     expect(hit).toMatchObject({ target: '#b', wcag: expect.arrayContaining(['4.1.2']) });
@@ -65,39 +64,29 @@ describe.skipIf(!hasBrowser)('the scan in the capture, in a real browser', () =>
   });
 
   it('is clean on a page that follows the rules', async () => {
-    const { screen } = await capture(
+    const { screen } = await read(
       page('<h1>Hi</h1><button style="margin:30px 20px;width:60px;height:44px">Save</button>'),
-      [],
-      402,
-      700,
-      open,
+      { axe: true, height: 300 },
     );
     expect(screen.axe).toEqual([]);
   });
 
   it("puts a scrolled page's findings at the viewport top, as it does the items", async () => {
-    const { screen } = await capture(
+    const { screen } = await read(
       page('<h1>Hi</h1><div style="height:900px"></div><button id="b" style="width:60px;height:44px"></button>'),
-      [{ scroll: 800 }],
-      402,
-      700,
-      open,
+      { axe: true, steps: [{ scroll: 800 }], height: 300 },
     );
     const hit = screen.axe?.find((a) => a.rule === 'button-name');
     expect(hit?.box.y).toBeGreaterThan(0);
-    expect(hit?.box.y).toBeLessThan(700);
+    expect(hit?.box.y).toBeLessThan(300);
   });
 
   it("cuts a component's findings to the component, with its corner as 0,0", async () => {
-    const { screen } = await capture(
+    const { screen } = await read(
       page(
         '<h1>Hi</h1><div id="c" style="margin:100px 30px;width:200px;height:80px"><button id="b" style="margin:10px;width:60px;height:44px"></button></div><button id="out" style="width:60px;height:44px"></button>',
       ),
-      [],
-      402,
-      700,
-      open,
-      '#c',
+      { axe: true, scope: '#c', height: 300 },
     );
     expect(screen.axe?.map((a) => a.target)).toEqual(['#b']);
     const box = screen.axe?.[0].box;
@@ -132,7 +121,7 @@ describe.skipIf(!hasBrowser)('a small target that something covers, in a real br
   const modal = (style: string) =>
     `<div><div role="dialog" aria-modal="true" aria-label="s" style="position:fixed;left:0;right:0;background:#fff;${style}"></div></div>`;
   const sized = async (body: string) =>
-    (await capture(page(`<h1>Hi</h1>${body}`), [], 402, 700, open)).screen.axe
+    (await read(page(`<h1>Hi</h1>${body}`), { axe: true, height: 300 })).screen.axe
       ?.filter((a) => a.rule === 'target-size')
       .map((a) => a.target);
 
@@ -140,7 +129,7 @@ describe.skipIf(!hasBrowser)('a small target that something covers, in a real br
     ['nothing over them', pair],
     [
       'only a bar they can be scrolled clear of',
-      `<div style="height:640px"></div>${pair}<div style="height:900px"></div>${cover('bottom:0;height:200px')}`,
+      `<div style="height:190px"></div>${pair}<div style="height:900px"></div>${cover('bottom:0;height:100px')}`,
     ],
     [
       'only their place below a scrolled box',
@@ -171,23 +160,20 @@ describe.skipIf(!hasBrowser)('a small target that something covers, in a real br
   });
 
   it('leaves out a covered target running past the bottom of the screen', async () => {
-    const body = `<div style="position:fixed;left:0;top:692px">${pair}</div>${modal('bottom:0;height:100px')}`;
+    const body = `<div style="position:fixed;left:0;top:292px">${pair}</div>${modal('bottom:0;height:100px')}`;
     expect(await sized(body)).toEqual([]);
   });
 
   it('puts every scroll back after looking', async () => {
-    const { screen, scrollY } = await capture(
+    const { screen, scrollY } = await read(
       page(
         `<h1>Hi</h1><div style="height:900px"></div><div id="box" style="height:100px;overflow:auto"><div style="height:400px"></div>${pair}</div><div style="height:900px"></div>`,
       ),
-      [{ scroll: 300 }],
-      402,
-      700,
-      open,
+      { axe: true, steps: [{ scroll: 300 }], height: 300 },
     );
     expect(scrollY).toBe(300);
     // the buttons, scrolled out of their box, are still where they were: far below the screen
     const y = screen.axe?.find((a) => a.target === '#x')?.box.y;
-    expect(y).toBeGreaterThan(700);
+    expect(y).toBeGreaterThan(300);
   });
 });

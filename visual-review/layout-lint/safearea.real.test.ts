@@ -27,7 +27,7 @@ const page = (css: string, body: string) => {
 };
 const BAR = '.bar{position:fixed;left:0;right:0;bottom:0;background:#222;padding:8px 16px}';
 const bars = async (css: string, body: string, width = 402) =>
-  (await read(page(css, body), { width, height: 600 })).screen;
+  (await read(page(css, body), { width, height: 400 })).screen;
 
 describe.skipIf(!hasBrowser)('a bar pinned to the bottom edge, in a real browser', () => {
   it.each([
@@ -56,7 +56,7 @@ describe.skipIf(!hasBrowser)('a bar pinned to the bottom edge, in a real browser
     const screen = await bars(BAR, '<div class="bar"><button>Go</button></div>');
     expect(screen.bars).toHaveLength(1);
     expect(screen.bars![0].clear).toBe(false);
-    expect(screen.bars![0].box.y + screen.bars![0].box.h).toBeCloseTo(600, 0);
+    expect(screen.bars![0].box.y + screen.bars![0].box.h).toBeCloseTo(400, 0);
     const found = lint(screen).filter((f) => f.rule === 'safearea');
     expect(found).toHaveLength(1);
     expect(found[0].severity).toBe('fix');
@@ -98,7 +98,7 @@ describe.skipIf(!hasBrowser)('a bar pinned to the bottom edge, in a real browser
   });
 
   it('does not hold the desktop screen to it', async () => {
-    const wide = await bars(BAR, '<div class="bar"><button>Go</button></div>', 1470);
+    const wide = await bars(BAR, '<div class="bar"><button>Go</button></div>', 700);
     expect(wide.bars).toHaveLength(1);
     expect(lint(wide).filter((f) => f.rule === 'safearea')).toEqual([]);
   });

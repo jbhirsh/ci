@@ -97,15 +97,15 @@ describe('statesOf: the results folder', () => {
 
   it('shows a picture only when it is shorter than its screen by more than 2px', () => {
     const dir = dirOf();
-    write(dir, 's', screen([item('a', 'text', b(0, 0, 50, 20))]));
+    write(dir, 's', { ...screen([item('a', 'text', b(0, 0, 30, 20))]), width: 40, height: 80 });
     const png = (h: number) => {
-      const img = new PNG({ width: 800, height: h });
+      const img = new PNG({ width: 80, height: h });
       writeFileSync(path.join(dir, 's-lint-build.png'), PNG.sync.write(img));
       return statesOf(dir).states[0].build.picture;
     };
-    // 800 screen px is 1600 device pixels: a picture of 798 of them is exactly two short
-    expect(png(1596)).toBeUndefined();
-    expect(png(1595)).toEqual({ width: 400, height: 797.5 });
+    // 80 screen px is 160 device pixels: a picture of 156 is exactly two screen px short
+    expect(png(156)).toBeUndefined();
+    expect(png(155)).toEqual({ width: 40, height: 77.5 });
   });
 
   it('takes a mock only when its picture is named too', () => {

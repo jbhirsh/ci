@@ -23,7 +23,7 @@ const found = async (body: string, rule: string, width = 402) => {
     f,
     `<!doctype html><meta charset="utf-8"><body style="margin:0;font:14px/20px system-ui;background:#000;color:#fff">${body}`,
   );
-  const { screen } = await read(`file://${f}`, { width, height: 700 });
+  const { screen } = await read(`file://${f}`, { width, height: 260, fits: true });
   return numberFindings(screen)
     .filter((x) => x.rule === rule)
     .map((x) => ({ item: screen.items.find((i) => i.id === x.item)?.label, severity: x.severity }));
@@ -178,7 +178,7 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
 
   it('line length: a heading is not judged, however wide', async () => {
     const h = `<h2 style="margin:16px;font-size:14px">${'word '.repeat(30).trim()}</h2>`;
-    expect(await found(h, 'line-length', 1400)).toEqual([]);
+    expect(await found(h, 'line-length', 1100)).toEqual([]);
   });
 
   it.each([
@@ -275,7 +275,7 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
       await found(
         '<div style="margin:16px 0 0 8px;width:200px;height:60px;background:#222;border-radius:12px"></div>',
         'gutter',
-        1470,
+        900,
       ),
     ).toEqual([]);
   });
@@ -299,12 +299,14 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
     });
   });
 
-  it('row align: a short button top-aligned beside a field fails, one centred or as tall passes', async () => {
+  it.each([
+    ['a short button top-aligned beside a field fails', 'flex-start', 32, 1],
+    ['a short button centred beside a field passes', 'center', 32, 0],
+    ['a button as tall as the field passes', 'stretch', 44, 0],
+  ])('row align: %s', async (_, to, tall, n) => {
     const row = (align: string, h: number) =>
       `<div style="display:flex;gap:8px;margin:16px;align-items:${align}"><input aria-label="Search" style="height:44px;box-sizing:border-box;width:200px"><button style="height:${h}px">Go</button></div>`;
-    expect(await found(row('flex-start', 32), 'row-align')).toHaveLength(1);
-    expect(await found(row('center', 32), 'row-align')).toEqual([]);
-    expect(await found(row('stretch', 44), 'row-align')).toEqual([]);
+    expect(await found(row(to, tall), 'row-align')).toHaveLength(n);
   });
 
   it('row align: a tall text area beside a button is a block, not one line of a row', async () => {
@@ -329,9 +331,12 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
     });
   });
 
-  it('spacing: labels over one column of a grid with their fields in the other are not a gap, a stack of them is', async () => {
+  it('spacing: labels over one column of a grid with their fields in the other are not a gap', async () => {
     const grid = `<div style="display:grid;grid-template-columns:max-content 1fr;gap:12px 16px;margin:16px;width:400px"><label for="a" style="font-size:14px">Game</label><input id="a" style="height:34px"><label for="b" style="font-size:14px">Added by</label><input id="b" style="height:34px"></div>`;
     expect(await found(grid, 'gap-scale')).toEqual([]);
+  });
+
+  it('spacing: a stack of labels is a gap', async () => {
     const stack = `<div style="margin:16px;width:400px"><p style="margin:0;font-size:14px">Game</p><p style="margin:31px 0 0;font-size:14px">Added by</p></div>`;
     expect(await found(stack, 'gap-scale')).toHaveLength(1);
   });

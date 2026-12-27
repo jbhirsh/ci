@@ -145,8 +145,8 @@ export function cropFaults(report: CropReport, limit = CUT_LIMIT): string[] {
 }
 
 /** Opens the page at a desktop width and reads every crop's box. */
-export async function measureCrops(file: string, width = 1470): Promise<CropReport> {
-  const browser = await launch();
+export async function measureCrops(file: string, width = 1470, open = launch): Promise<CropReport> {
+  const browser = await open();
   try {
     const page = await browser.newPage({
       viewport: { width, height: 900 },
@@ -161,6 +161,6 @@ export async function measureCrops(file: string, width = 1470): Promise<CropRepo
 }
 
 /** The page file's crop faults. */
-export async function checkCrops(file: string): Promise<string[]> {
-  return cropFaults(await measureCrops(file));
+export async function checkCrops(file: string, open = launch): Promise<string[]> {
+  return cropFaults(await measureCrops(file, undefined, open));
 }
