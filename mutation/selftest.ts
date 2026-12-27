@@ -7,6 +7,7 @@
 
 import path from 'node:path';
 import { matches } from '../lib/match.ts';
+import { checkOrder } from './quickest-first.ts';
 import { readText } from './report.ts';
 import { gitIn, inMutateScope, scopeFor } from './scope.ts';
 import { readSettings, readStrykerConfig, wiringGlobs } from './settings.ts';
@@ -71,6 +72,7 @@ export async function selftest(root: string, log: (line: string) => void = conso
     const { entries, reason } = await scopeFor(root, parent);
     return `${reason}${entries.length > 0 ? ` (${entries.length} entr${entries.length === 1 ? 'y' : 'ies'})` : ''}`;
   });
+  await step('quickest tests first', () => checkOrder(root));
   await step('sweep plan', () => {
     const { shards } = plan({
       tracked,
