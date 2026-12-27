@@ -118,13 +118,17 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
       expect(await found(html, 'early-wrap', 900)).toHaveLength(1);
     });
 
-    it('a capped row with no room to grow passes', async () => {
-      // a capped row with a column beside it has no room to grow into
-      const columns = `<div style="display:flex;gap:8px;width:668px"><div style="display:flex;gap:8px;max-width:360px"><p style="margin:0;flex:1">${words}</p><a href="#p4" style="flex:none;width:60px;height:44px">p. 4</a></div><aside style="width:300px;height:80px">Side</aside></div>`;
-      expect(await found(columns, 'early-wrap', 900)).toEqual([]);
-      // nor is the margin round a centred row
-      const centred = `<div style="width:900px"><div style="display:flex;gap:8px;max-width:400px;margin:0 auto"><p style="margin:0;flex:1">${words}</p><a href="#p4" style="flex:none;width:60px;height:44px">p. 4</a></div></div>`;
-      expect(await found(centred, 'early-wrap', 900)).toEqual([]);
+    it.each([
+      [
+        'a capped row with a column beside it has no room to grow into',
+        `<div style="display:flex;gap:8px;width:668px"><div style="display:flex;gap:8px;max-width:360px"><p style="margin:0;flex:1">${words}</p><a href="#p4" style="flex:none;width:60px;height:44px">p. 4</a></div><aside style="width:300px;height:80px">Side</aside></div>`,
+      ],
+      [
+        'the margin round a centred row is no room to grow into',
+        `<div style="width:900px"><div style="display:flex;gap:8px;max-width:400px;margin:0 auto"><p style="margin:0;flex:1">${words}</p><a href="#p4" style="flex:none;width:60px;height:44px">p. 4</a></div></div>`,
+      ],
+    ])('%s', async (_, html) => {
+      expect(await found(html, 'early-wrap', 900)).toEqual([]);
     });
 
     it('two tiles side by side pass, as they are not words and their citation', async () => {
@@ -148,16 +152,19 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
     const long = line('flex:1').replace('word '.repeat(30).trim(), 'word '.repeat(60).trim()).replace('700px', '860px');
     const cited = long.replace('<button', '<a href="#p4"').replace('</button>', '</a>');
 
-    it('words up to a chip on the right pass, the line length too', async () => {
-      expect(await found(cited, 'line-length', 900)).toEqual([]);
-      expect(await found(long, 'line-length', 900)).toHaveLength(1);
+    it.each([
+      ['words up to a chip on the right pass the line length', cited, 0],
+      ['the same words up to a button are held to it', long, 1],
+    ])('%s', async (_, html, flagged) => {
+      expect(await found(html, 'line-length', 900)).toHaveLength(flagged);
     });
 
-    it('words that fit on one line beside their citation pass, and a side column is no part of them', async () => {
-      // so are words that fit on one line beside their citation
+    it('words that fit on one line beside their citation pass', async () => {
       const oneLine = cited.replace('word '.repeat(60).trim(), 'word '.repeat(17).trim());
       expect(await found(oneLine, 'line-length', 900)).toEqual([]);
-      // a page's own side column is not a piece that goes with the words
+    });
+
+    it('a side column of the page is not a piece that goes with the words', async () => {
       const page = `<div style="display:grid;grid-template-columns:1fr 300px;width:860px"><p style="max-width:300px">${'word '.repeat(30).trim()}</p><aside style="height:80px">Side</aside></div>`;
       expect(await found(page, 'early-wrap', 900)).toEqual([]);
     });
@@ -183,12 +190,13 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
     expect(await found(para, 'body-size')).toHaveLength(flagged);
   });
 
-  it('gap scale: a 10px gap fails, a 12px gap passes', async () => {
-    const stack = (gap: number) =>
-      `<div style="margin:16px"><div style="height:20px">One</div><div style="height:20px;margin-top:${gap}px">Two</div></div>`;
-    expect(await found(stack(10), 'gap-scale')).toEqual([{ item: '"Two"', severity: 'fix' }]);
-    expect(await found(stack(12), 'gap-scale')).toEqual([]);
-    expect(await found(stack(0), 'gap-scale')).toEqual([]);
+  it.each([
+    ['a 10px gap fails', 10, [{ item: '"Two"', severity: 'fix' }]],
+    ['a 12px gap passes', 12, []],
+    ['no gap passes', 0, []],
+  ])('gap scale: %s', async (_, gap, findings) => {
+    const stack = `<div style="margin:16px"><div style="height:20px">One</div><div style="height:20px;margin-top:${gap}px">Two</div></div>`;
+    expect(await found(stack, 'gap-scale')).toEqual(findings);
   });
 
   it('gap scale: a field laid over a copy of its words stands between its neighbours, a smaller layer does not', async () => {
@@ -226,12 +234,16 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
     expect(await found(row('', 'style="margin-left:auto"'), 'gap-scale')).toEqual([]);
   });
 
-  it('gap scale: a 10px gap or margin in the same row still fails', async () => {
-    expect(await found(row('gap:10px'), 'gap-scale')).toHaveLength(1);
-    expect(await found(row('', 'style="margin-left:10px"'), 'gap-scale')).toHaveLength(1);
-    const col = (style: string) =>
-      `<div style="display:flex;flex-direction:column;height:200px;margin:16px;${style}"><span>Top</span><span style="margin-top:auto">Bottom</span></div>`;
-    expect(await found(col(''), 'gap-scale')).toEqual([]);
+  it.each([
+    ['a 10px gap in a row still fails', row('gap:10px'), 1],
+    ['a 10px margin in a row still fails', row('', 'style="margin-left:10px"'), 1],
+    [
+      'ends pushed apart in a column pass',
+      `<div style="display:flex;flex-direction:column;height:200px;margin:16px;"><span>Top</span><span style="margin-top:auto">Bottom</span></div>`,
+      0,
+    ],
+  ])('gap scale: %s', async (_, html, flagged) => {
+    expect(await found(html, 'gap-scale')).toHaveLength(flagged);
   });
 
   it('edge contrast: a segmented option, an icon button and a button whose words sit in a span are known by them, a bare radio is not', async () => {
@@ -268,12 +280,23 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
     ).toEqual([]);
   });
 
-  it('icon text: an icon left at the edge of centred words fails, the two centred as one group pass', async () => {
+  describe('icon text', () => {
     const words = 'That tick did not save, so it was undone';
-    const bad = `<div style="display:flex;gap:12px;margin:16px;width:360px"><svg width="14" height="14"><circle cx="7" cy="7" r="6"/></svg><span style="flex:1;text-align:center">${words}</span></div>`;
-    const good = `<div style="display:flex;justify-content:center;gap:12px;margin:16px;width:360px"><svg width="14" height="14"><circle cx="7" cy="7" r="6"/></svg><span style="text-align:center">${words}</span></div>`;
-    expect(await found(bad, 'icon-text')).toHaveLength(1);
-    expect(await found(good, 'icon-text')).toEqual([]);
+    const icon = '<svg width="14" height="14"><circle cx="7" cy="7" r="6"/></svg>';
+    it.each([
+      [
+        'an icon left at the edge of centred words fails',
+        `<div style="display:flex;gap:12px;margin:16px;width:360px">${icon}<span style="flex:1;text-align:center">${words}</span></div>`,
+        1,
+      ],
+      [
+        'the two centred as one group pass',
+        `<div style="display:flex;justify-content:center;gap:12px;margin:16px;width:360px">${icon}<span style="text-align:center">${words}</span></div>`,
+        0,
+      ],
+    ])('%s', async (_, html, flagged) => {
+      expect(await found(html, 'icon-text')).toHaveLength(flagged);
+    });
   });
 
   it('row align: a short button top-aligned beside a field fails, one centred or as tall passes', async () => {
@@ -289,14 +312,21 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
     expect(await found(box, 'row-align')).toEqual([]);
   });
 
-  it('text column: three lines in a thin column beside a button fail, a wide column or a button below passes', async () => {
+  describe('text column', () => {
     const words = 'Your session ended while you were away so sign in again to keep going';
-    const thin = `<div style="display:flex;gap:8px;margin:16px"><span style="width:120px">${words}</span><button>Sign in</button></div>`;
-    expect(await found(thin, 'text-column')).toHaveLength(1);
-    const wide = `<div style="display:flex;gap:8px;margin:16px"><span style="width:220px">${words}</span><button>Sign in</button></div>`;
-    expect(await found(wide, 'text-column')).toEqual([]);
-    const below = `<div style="margin:16px"><span style="display:block;width:120px">${words}</span><button>Sign in</button></div>`;
-    expect(await found(below, 'text-column')).toEqual([]);
+    const beside = (width: number) =>
+      `<div style="display:flex;gap:8px;margin:16px"><span style="width:${width}px">${words}</span><button>Sign in</button></div>`;
+    it.each([
+      ['three lines in a thin column beside a button fail', beside(120), 1],
+      ['a wide column passes', beside(220), 0],
+      [
+        'a button below passes',
+        `<div style="margin:16px"><span style="display:block;width:120px">${words}</span><button>Sign in</button></div>`,
+        0,
+      ],
+    ])('%s', async (_, html, flagged) => {
+      expect(await found(html, 'text-column')).toHaveLength(flagged);
+    });
   });
 
   it('spacing: labels over one column of a grid with their fields in the other are not a gap, a stack of them is', async () => {
@@ -306,23 +336,35 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
     expect(await found(stack, 'gap-scale')).toHaveLength(1);
   });
 
-  it('wrapped button: one alone on its line narrower than the row fails, a full-width one or one beside its words passes', async () => {
+  describe('wrapped button', () => {
     const words = 'That tick did not save, so it was undone and you can try it once more now';
+    const wrap = 'display:flex;flex-wrap:wrap;gap:12px;margin:16px;width:300px';
     const row = (btn: string) =>
-      `<div style="display:flex;flex-wrap:wrap;gap:12px;margin:16px;width:300px"><span style="flex:1;min-width:280px">${words}</span><button style="${btn}">Try again</button></div>`;
-    expect(await found(row(''), 'wrapped-button')).toHaveLength(1);
-    expect(await found(row('flex:1 1 auto'), 'wrapped-button')).toEqual([]);
-    const beside = `<div style="display:flex;flex-wrap:wrap;gap:12px;margin:16px;width:300px"><span style="flex:1">Saved</span><button>Undo</button></div>`;
-    expect(await found(beside, 'wrapped-button')).toEqual([]);
+      `<div style="${wrap}"><span style="flex:1;min-width:280px">${words}</span><button style="${btn}">Try again</button></div>`;
+    it.each([
+      ['one alone on its line narrower than the row fails', row(''), 1],
+      ['a full-width one passes', row('flex:1 1 auto'), 0],
+      [
+        'one beside its words passes',
+        `<div style="${wrap}"><span style="flex:1">Saved</span><button>Undo</button></div>`,
+        0,
+      ],
+    ])('%s', async (_, html, flagged) => {
+      expect(await found(html, 'wrapped-button')).toHaveLength(flagged);
+    });
   });
 
-  it('wrapped text: words left-aligned above a button wrapped below fail, centred ones or ones beside it pass', async () => {
+  describe('wrapped text', () => {
     const row = (align: string) =>
       `<div style="display:flex;flex-wrap:wrap;gap:12px;margin:16px;width:300px"><span style="flex:1;min-width:280px;text-align:${align}">That tick did not save, so it was undone and you can try again</span><button style="flex:1 1 100%">Try again</button></div>`;
-    expect(await found(row('left'), 'wrapped-text')).toHaveLength(1);
-    expect(await found(row('center'), 'wrapped-text')).toEqual([]);
     const beside = `<div style="display:flex;flex-wrap:wrap;gap:12px;margin:16px;width:300px"><span style="flex:1">Saved</span><button>Undo</button></div>`;
-    expect(await found(beside, 'wrapped-text')).toEqual([]);
+    it.each([
+      ['words left-aligned above a button wrapped below fail', row('left'), 1],
+      ['centred ones pass', row('center'), 0],
+      ['ones beside it pass', beside, 0],
+    ])('%s', async (_, html, flagged) => {
+      expect(await found(html, 'wrapped-text')).toHaveLength(flagged);
+    });
   });
 
   it('row align: a tall Pause beside a short Reset fails, two buttons of one height pass', async () => {

@@ -28,8 +28,10 @@ const found = async (dialTop: number) => {
 };
 
 describe.skipIf(!hasBrowser)('a pill over a dial on a real page', () => {
-  it('flags the pill when the dial starts above its bottom edge, and passes it clear of the dial', async () => {
-    expect(await found(16)).toEqual(['"1:30" overlaps an icon']);
-    expect(await found(40)).toEqual([]);
+  it.each([
+    ['flags the pill when the dial starts above its bottom edge', 16, ['"1:30" overlaps an icon']],
+    ['passes it clear of the dial', 40, []],
+  ])('%s', async (_, top, titles) => {
+    expect(await found(top)).toEqual(titles);
   });
 });

@@ -88,13 +88,16 @@ describe.skipIf(!hasBrowser)('a bar pinned to the bottom edge, in a real browser
     expect((await bars(css, body)).bars).toEqual([]);
   });
 
-  it('holds a sticky bar stuck to the bottom, and not the desktop screen', async () => {
+  it('holds a sticky bar stuck to the bottom', async () => {
     const sticky = await bars(
       '.bar{position:sticky;bottom:0;background:#222;padding:8px 16px}body{min-height:900px}',
       '<div style="height:900px"></div><div class="bar"><button>Go</button></div>',
     );
     expect(sticky.bars).toHaveLength(1);
     expect(sticky.bars![0].clear).toBe(false);
+  });
+
+  it('does not hold the desktop screen to it', async () => {
     const wide = await bars(BAR, '<div class="bar"><button>Go</button></div>', 1470);
     expect(wide.bars).toHaveLength(1);
     expect(lint(wide).filter((f) => f.rule === 'safearea')).toEqual([]);
