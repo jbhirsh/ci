@@ -1,17 +1,11 @@
-import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 import { buildModel } from './model.ts';
-import { pagesBase, report, reportUrl, scriptJson, template } from './report.ts';
+import { pack, pagesBase, repack, report, reportUrl, split, template } from './report.ts';
+import { modelOf, runPage } from './test-page.ts';
 import type { Model } from './model.ts';
 import type { Measurement } from '../probe/results.ts';
 
 type Win = typeof globalThis;
-type DomOptions = { runScripts: string; beforeParse: (window: Win) => void };
-/** jsdom, which ships no types: the part of it these tests use. */
-const { JSDOM }: { JSDOM: new (html: string, options: DomOptions) => { window: Win } } = createRequire(import.meta.url)(
-  'jsdom',
-);
-
 /**
  * A model with one of everything the page draws.
  */
@@ -143,40 +137,86 @@ function el(w: Win, selector: string) {
  * The report page, run in jsdom.
  */
 function open(m: Model) {
-  const dom = new JSDOM(report(m), {
-    runScripts: 'dangerously',
-    beforeParse(window) {
-      window.matchMedia = (() => ({ matches: false })) as unknown as Win['matchMedia'];
-      window.HTMLElement.prototype.scrollIntoView = () => {};
-      window.alert = () => {
-        throw new Error('the page ran a test name as HTML');
-      };
-    },
+  return runPage(report(m), (window) => {
+    window.matchMedia = (() => ({ matches: false })) as unknown as Win['matchMedia'];
+    window.HTMLElement.prototype.scrollIntoView = () => {};
+    window.alert = () => {
+      throw new Error('the page ran a test name as HTML');
+    };
   });
-  return dom.window;
 }
 
-describe('scriptJson', () => {
-  it('writes JSON that no string can break out of a script element with', () => {
-    const ls = String.fromCharCode(0x2028);
-    const ps = String.fromCharCode(0x2029);
-    const value = { a: '</script><b>', b: `x${ls}y${ps}z` };
-    const text = scriptJson(value);
-    expect(text.includes('<') || text.includes(ls) || text.includes(ps)).toBe(false);
-    expect(JSON.parse(text)).toEqual(value);
+describe('pack', () => {
+  it('writes data that no string can break out of a script element with, its tests without their names', () => {
+    const m = { ...model(), job: '</script><b>' };
+    const page = `const data = ${pack(m)};`;
+    expect(page).not.toContain('</script');
+    const read = modelOf(page);
+    expect(read.job).toBe(m.job);
+    expect(read.tests?.map((t) => t.title)).toEqual(m.tests?.map((t) => t.title));
+    expect(read.tests?.[0]).not.toHaveProperty('name');
+  });
+
+  it('keeps times to 0.1 ms, none rounded to nothing', () => {
+    const [first] = model().tests ?? [];
+    const tests = [{ ...first, seconds: 0.000001, usual: null, times: [1.234567, 0, null] }];
+    expect(modelOf(pack({ ...model(), tests })).tests?.[0]).toMatchObject({
+      seconds: 0.0001,
+      usual: null,
+      times: [1.2346, 0, null],
+    });
+  });
+
+  it('keeps a run with no tests, or no reports, as it was', () => {
+    expect(modelOf(pack({ ...model(), tests: [] })).tests).toEqual([]);
+    expect(modelOf(pack({ ...model(), tests: null })).tests).toBeNull();
+  });
+});
+
+describe('repack', () => {
+  const old = `<p>x</p><script>\n  // notes\n  const data = ${JSON.stringify(model()).replace(/</g, '\\u003c')};\n  document.title = data.job;\n</script>`;
+
+  it('packs a page published with plain data, its script now a module', async () => {
+    const page = repack(old) ?? '';
+    expect(page).toContain('<p>x</p><script type="module">\n  // notes\n  const data = await ');
+    expect(page).toContain('\n  document.title = data.job;\n</script>');
+    expect(modelOf(page).tests?.[0].title).toBe(model().tests?.[0].title);
+    expect((await runPage(page, () => {})).document.title).toBe('Check');
+  });
+
+  it('rewrites only the script that holds the data', () => {
+    expect(repack(`<script>head();</script>${old}`)).toContain(
+      '<script>head();</script><p>x</p><script type="module">',
+    );
+  });
+
+  it('leaves alone a packed page and one it cannot read', () => {
+    expect(repack(report(model()))).toBeNull();
+    expect(repack('<p>check</p>')).toBeNull();
+    expect(repack('const data = {"a":1};')).toBeNull();
+    expect(repack('<script>const data = {oops};</script>')).toBeNull();
+  });
+});
+
+describe('split', () => {
+  it('leaves alone a page with no packed module script', () => {
+    expect(split('<p>check</p>')).toBeNull();
+    expect(split('<script type="module">draw();</script>')).toBeNull();
   });
 });
 
 describe('report', () => {
   it("fills the template's data slot, however it's laid out", () => {
     const page = '<p>x</p><script>\n  const data = /* __REPORT_DATA__ */ null;\n</script>';
-    expect(report(model(), page)).toContain('<script>\n  const data = {"repo":"jbhirsh/ci"');
+    const filled = report(model(), page);
+    expect(filled).toContain('<script>\n  const data = await (async (packed) => {');
+    expect(modelOf(filled).repo).toBe('jbhirsh/ci');
     expect(() => report(model(), '<p>no slot</p>')).toThrow('report.html has no data slot');
     expect(template()).toContain('__REPORT_DATA__');
   });
 
-  it('draws the run: the verdict, what needs attention, the steps, the tests and the history', () => {
-    const w = open(model());
+  it('draws the run: the verdict, what needs attention, the steps, the tests and the history', async () => {
+    const w = await open(model());
     const $ = (s: string) => w.document.querySelector(s);
     expect(w.document.title).toBe('Check · run #12');
     expect($('#title')?.textContent).toBe('Check 1 of 2 tests failed');
@@ -201,7 +241,7 @@ describe('report', () => {
     expect($('#foot')?.textContent).toContain('run #12');
   });
 
-  it('draws steps that ran at once as one band with one badge, and names them all', () => {
+  it('draws steps that ran at once as one band with one badge, and names them all', async () => {
     const m = model();
     const step = m.steps[1]!;
     m.steps = [
@@ -210,7 +250,7 @@ describe('report', () => {
       { ...step, i: 3, name: 'Types', start: 5, seconds: 65 },
       { ...step, i: 4, name: 'Deps', start: 5, seconds: 1 },
     ];
-    const w = open(m);
+    const w = await open(m);
     expect(w.document.querySelectorAll('#load rect.band')).toHaveLength(2);
     const badges = [...w.document.querySelectorAll('#load .badge')];
     expect(badges.map((b) => b.textContent)).toEqual(['1', '2–4']);
@@ -218,7 +258,7 @@ describe('report', () => {
     expect(w.document.querySelectorAll('#stepkey button')).toHaveLength(4);
   });
 
-  it('starts a badge after a wide one before it, never under it', () => {
+  it('starts a badge after a wide one before it, never under it', async () => {
     const m = model();
     const step = m.steps[1]!;
     m.seconds = 100;
@@ -226,20 +266,20 @@ describe('report', () => {
       ...[10, 11, 15].map((i) => ({ ...step, i, start: 0, seconds: 4.5 })),
       { ...step, i: 16, start: 4.5, seconds: 20 },
     ];
-    const w = open(m);
+    const w = await open(m);
     const [pill, circle] = ['rect', 'circle'].map((tag) => w.document.querySelector(`#load .badge ${tag}`)!);
     const end = Number(pill.getAttribute('x')) + Number(pill.getAttribute('width'));
     expect(Number(circle.getAttribute('cx')) - Number(circle.getAttribute('r'))).toBeGreaterThan(end);
   });
 
-  it('shows a test name as text, never as HTML', () => {
-    const w = open(model());
+  it('shows a test name as text, never as HTML', async () => {
+    const w = await open(model());
     expect(w.document.querySelector('#tree img')).toBeNull();
     expect(w.document.querySelector('#attention img')).toBeNull();
   });
 
-  it('opens a failed test with its code, and a long message to its first lines', () => {
-    const w = open(model());
+  it('opens a failed test with its code, and a long message to its first lines', async () => {
+    const w = await open(model());
     const row = w.document.querySelector('#tree [data-ti="0"]');
     expect(row?.querySelector('.code .hit')?.textContent).toContain("it('x', () => {");
     expect(row?.querySelector('a.t')?.getAttribute('href')).toBe(
@@ -252,8 +292,8 @@ describe('report', () => {
     expect(w.document.querySelector('#tree [data-ti="0"] .dots a.changed')?.getAttribute('data-h')).toBe('1');
   });
 
-  it('filters the tests, and goes to one from Needs attention', () => {
-    const w = open(model());
+  it('filters the tests, and goes to one from Needs attention', async () => {
+    const w = await open(model());
     const chip = el(w, '.chip[data-f="slower"]');
     chip.click();
     expect(w.document.querySelectorAll('#tree [data-ti]')).toHaveLength(1);
@@ -273,10 +313,10 @@ describe('report', () => {
     expect(onItem.defaultPrevented).toBe(true);
   });
 
-  it('keeps its state readable to a screen reader and a keyboard', () => {
+  it('keeps its state readable to a screen reader and a keyboard', async () => {
     const m = model();
     if (m.run) m.run.when = 'not a time';
-    const w = open(m);
+    const w = await open(m);
     expect(w.document.getElementById('crumbs')?.textContent).not.toContain('Invalid');
     const search = w.document.getElementById('q');
     if (!(search instanceof w.HTMLInputElement)) throw new Error('no search box');
@@ -290,8 +330,8 @@ describe('report', () => {
     expect(w.document.getElementById('tip')?.textContent).toContain('Run #9');
   });
 
-  it('keeps keyboard focus on the control that redrew the tree', () => {
-    const w = open(model());
+  it('keeps keyboard focus on the control that redrew the tree', async () => {
+    const w = await open(model());
     for (const selector of ['#tree .codebtn', '#tree .msgmore']) {
       const button = el(w, selector);
       button.focus();
@@ -307,8 +347,8 @@ describe('report', () => {
     expect(w.document.activeElement).not.toBe(row);
   });
 
-  it('hides what it has nothing for', () => {
-    const w = open({
+  it('hides what it has nothing for', async () => {
+    const w = await open({
       ...model(),
       tests: null,
       runs: [],
@@ -389,13 +429,13 @@ function measured(name = 'games', given?: Measurement[], usualMs = 230) {
 }
 
 describe('the measurements card', () => {
-  it('is hidden without measurements', () => {
-    expect(el(open(model()), '#measures-card').hidden).toBe(true);
-    expect(el(open({ ...model(), measurements: null }), '#measures-card').hidden).toBe(true);
+  it('is hidden without measurements', async () => {
+    expect(el(await open(model()), '#measures-card').hidden).toBe(true);
+    expect(el(await open({ ...model(), measurements: null }), '#measures-card').hidden).toBe(true);
   });
 
-  it('draws a lane per request, warm first, and its slower part in Needs attention', () => {
-    const w = open({ ...model(), measurements: measured() });
+  it('draws a lane per request, warm first, and its slower part in Needs attention', async () => {
+    const w = await open({ ...model(), measurements: measured() });
     const all = (s: string) => [...w.document.querySelectorAll(s)];
     expect(el(w, '#measures-card').hidden).toBe(false);
     expect(el(w, '#measures-sub').textContent).toBe(
@@ -416,8 +456,8 @@ describe('the measurements card', () => {
     expect(el(w, '#measures .detail').textContent).toContain('230ms');
   });
 
-  it('switches to the cold start, saying which request carried it', () => {
-    const w = open({ ...model(), measurements: measured() });
+  it('switches to the cold start, saying which request carried it', async () => {
+    const w = await open({ ...model(), measurements: measured() });
     el(w, '#measures-card .mswitch button[data-mode="cold"]').click();
     const lanes = [...w.document.querySelectorAll('#measures .lane')];
     expect(lanes[0].querySelector('.why')?.textContent).toBe('67% starting up · server 300ms');
@@ -437,21 +477,21 @@ describe('the measurements card', () => {
     expect(w.document.querySelector('#measures .detail')).toBeNull();
   });
 
-  it('writes every name and note as text, never as HTML', () => {
-    const w = open({ ...model(), measurements: measured('<img src=x onerror=alert(1)>') });
+  it('writes every name and note as text, never as HTML', async () => {
+    const w = await open({ ...model(), measurements: measured('<img src=x onerror=alert(1)>') });
     el(w, '#measures button.sum').click();
     el(w, '#measures .wrow[data-sel*="field.games"]').click();
     expect(w.document.querySelector('#measures img, #measures-notes i, #attention img')).toBeNull();
     expect(el(w, '#measures .detail code').textContent).toBe('<b>Query.games</b>');
   });
 
-  it('judges a lane with no browser row by loading the code plus its server, telling no network share', () => {
+  it('judges a lane with no browser row by loading the code plus its server, telling no network share', async () => {
     const rows: Measurement[] = [
       { name: 'games', phase: 'loaded', start: 'cold', ms: 800 },
       { name: 'games', phase: 'total', start: 'cold', ms: 200 },
       { name: 'games', phase: 'browser', start: 'warm', ms: 400, responseStartMs: 300 },
     ];
-    const w = open({ ...model(), measurements: measured('games', rows) });
+    const w = await open({ ...model(), measurements: measured('games', rows) });
     el(w, '#measures-card .mswitch button[data-mode="cold"]').click();
     expect(w.document.querySelector('#measures .lane.none')).toBeNull();
     expect(el(w, '#measures .lane .why').textContent).toBe('80% starting up · server 200ms');
@@ -462,7 +502,7 @@ describe('the measurements card', () => {
     expect(names).toEqual(['Loading the codeloaded', 'Servertotal']);
   });
 
-  it("draws a cold-only run with no browser row (probe/node's) as loading, then the server", () => {
+  it("draws a cold-only run with no browser row (probe/node's) as loading, then the server", async () => {
     const rows: Measurement[] = [
       { name: 'Games', phase: 'loaded', start: 'cold', ms: 1600 },
       { name: 'Games', phase: 'db-open', start: 'cold', ms: 40, atMs: 1 },
@@ -476,7 +516,7 @@ describe('the measurements card', () => {
       n.cold.past = main[n.key] ?? [null, null, null];
       if (n.key === 'loaded') n.cold.slower = true;
     }
-    const w = open({ ...model(), measurements: { ...m, environment: 'local' } as typeof m });
+    const w = await open({ ...model(), measurements: { ...m, environment: 'local' } as typeof m });
     expect(el(w, '#measures-sub').textContent).toMatch(/^This run on local, against/);
     expect(el(w, '#measures .lane .mbig').textContent).toBe('1.6s');
     expect(el(w, '#measures .lane .mchip').textContent).toBe('+33%');
@@ -491,13 +531,13 @@ describe('the measurements card', () => {
     expect(Number.parseFloat(bar('total').left)).toBeGreaterThan(90);
   });
 
-  it('draws a driver that writes no browser row at all', () => {
+  it('draws a driver that writes no browser row at all', async () => {
     const rows: Measurement[] = [
       { name: 'feed', phase: 'total', start: 'warm', ms: 50 },
       { name: 'feed', phase: 'field.feed', start: 'warm', ms: 30, atMs: 10 },
       { name: 'list', phase: 'render', start: 'warm', ms: 12 },
     ];
-    const w = open({ ...model(), measurements: measured('feed', rows) });
+    const w = await open({ ...model(), measurements: measured('feed', rows) });
     const lanes = [...w.document.querySelectorAll('#measures .lane')];
     expect(lanes.map((l) => l.classList.contains('none'))).toEqual([false, false]);
     expect(lanes[0].querySelector('.why')?.textContent).toBe('100% the server');
@@ -506,13 +546,13 @@ describe('the measurements card', () => {
     expect(lanes[1].querySelector('.mbig')?.textContent).toBe('12ms');
   });
 
-  it("draws the phases and fields of a request with no server row on the request's axis", () => {
+  it("draws the phases and fields of a request with no server row on the request's axis", async () => {
     const rows: Measurement[] = [
       { name: 'games', phase: 'browser', start: 'warm', ms: 400, responseStartMs: 300 },
       { name: 'games', phase: 'db-open', start: 'warm', ms: 40, atMs: 0 },
       { name: 'games', phase: 'field.games', start: 'warm', ms: 20, atMs: 40 },
     ];
-    const w = open({ ...model(), measurements: measured('games', rows) });
+    const w = await open({ ...model(), measurements: measured('games', rows) });
     el(w, '#measures button.sum').click();
     const names = [...w.document.querySelectorAll('#measures .wname')].map((n) => n.textContent);
     expect(names).toEqual(['Browser', 'Opening the databasedb-open', 'games']);
@@ -525,7 +565,7 @@ describe('the measurements card', () => {
       if (m.start === 'warm') expect(w.document.getElementById(`measure-${k}`)).not.toBeNull();
   });
 
-  it('draws a repeated field as long as its calls spanned, saying so beside its calls', () => {
+  it('draws a repeated field as long as its calls spanned, saying so beside its calls', async () => {
     const rows: Measurement[] = [
       { name: 'games', phase: 'browser', start: 'warm', ms: 200, responseStartMs: 150 },
       { name: 'games', phase: 'total', start: 'warm', ms: 100 },
@@ -541,7 +581,7 @@ describe('the measurements card', () => {
         spanMs: 3.1,
       },
     ];
-    const w = open({ ...model(), measurements: measured('games', rows) });
+    const w = await open({ ...model(), measurements: measured('games', rows) });
     el(w, '#measures button.sum').click();
     const row = () => el(w, '#measures .wrow[data-sel*="votes"]');
     // Inside the server, on its 100 ms: from 21 for 3.1, not for 60.
@@ -554,23 +594,23 @@ describe('the measurements card', () => {
     );
   });
 
-  it('says how much more a part took when its usual is 0ms, never Infinity times', () => {
-    const chip = (ms: number) => {
+  it('says how much more a part took when its usual is 0ms, never Infinity times', async () => {
+    const chip = async (ms: number) => {
       const rows: Measurement[] = [{ name: 'games', phase: 'browser', start: 'warm', ms }];
-      const w = open({ ...model(), measurements: measured('games', rows, 0) });
+      const w = await open({ ...model(), measurements: measured('games', rows, 0) });
       const text = el(w, '#measures .lane .mchip').textContent;
       el(w, '#measures button.sum').click();
       el(w, '#measures .wrow').click();
       return [text, el(w, '#measures .detail').textContent?.includes('Infinity')];
     };
-    expect(chip(30)).toEqual(['+30ms', false]);
-    expect(chip(0)).toEqual(['≈ usual', false]);
+    expect(await chip(30)).toEqual(['+30ms', false]);
+    expect(await chip(0)).toEqual(['≈ usual', false]);
   });
 
-  it('says when there was nothing to measure', () => {
+  it('says when there was nothing to measure', async () => {
     const none = measured();
     if (!none) throw new Error('no measurements');
-    const w = open({
+    const w = await open({
       ...model(),
       measurements: { ...none, ops: [], rows: [], runs: [], environment: '' },
     });

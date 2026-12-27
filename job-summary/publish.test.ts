@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { importOnly, runAsScript } from '../lib/test-script.ts';
-import { BRANCH, TRIES, addRun, indexPage, prune, publish, runsIn } from './publish.ts';
+import { BRANCH, TRIES, addRun, indexPage, prune, publish, runsIn, shrinkSite } from './publish.ts';
 import type { Run } from './publish.ts';
 
 const NOW = Date.parse('2026-10-29T12:00:00Z');
@@ -56,6 +56,48 @@ const meta = (id: number, created: string) => ({
   sha: 'abcdef1234',
   created,
   url: `https://gh/run/${id}`,
+});
+
+describe('shrinkSite', () => {
+  const html = (site: string, job: string) => readFileSync(path.join(site, `runs/7/${job}/index.html`), 'utf8');
+  const old = (tests: string) =>
+    `<style>\n  p {}\n</style>\n<script>\n  const data = {"tests":${tests}};\n  document.title = 'x';\n</script>`;
+
+  it('packs plain reports and moves their style and script to files they share', () => {
+    const site = temp();
+    const dl = downloads({
+      'job-summary-a': old('null'),
+      'job-summary-b': old('[]'),
+      'job-summary-other': '<p>x</p>',
+      'job-summary-gone': '<p>y</p>',
+    });
+    addRun(site, dl, meta(7, '2026-10-29T10:00:00Z'));
+    rmSync(path.join(site, 'runs/7/gone/index.html'));
+    expect(shrinkSite(site)).toBe(2);
+    const [css, js] = readdirSync(path.join(site, 'assets')).sort((a, b) =>
+      a.split('.')[1].localeCompare(b.split('.')[1]),
+    );
+    expect(html(site, 'a')).toContain(`<link rel="stylesheet" href="../../../assets/${css}">`);
+    expect(html(site, 'a')).toContain(`<script type="module" src="../../../assets/${js}"></script>`);
+    expect(html(site, 'b')).toContain(js);
+    for (const name of [css, js]) expect(name).toMatch(/^[0-9a-f]{16}\.(css|js)$/);
+    expect(html(site, 'a')).not.toContain('DecompressionStream');
+    const code = readFileSync(path.join(site, 'assets', js), 'utf8');
+    expect(code).toContain("(document.getElementById('data').textContent)");
+    expect(readFileSync(path.join(site, 'assets', css), 'utf8')).toBe('\n  p {}\n');
+    expect(html(site, 'other')).toBe('<p>x</p>');
+    expect(shrinkSite(site)).toBe(0);
+    expect(readdirSync(path.join(site, 'assets'))).toHaveLength(2);
+  });
+
+  it('deletes a shared file once no report names it', () => {
+    const site = temp();
+    addRun(site, downloads({ 'job-summary-a': old('null') }), meta(7, '2026-10-29T10:00:00Z'));
+    shrinkSite(site);
+    rmSync(path.join(site, 'runs/7'), { recursive: true });
+    shrinkSite(site);
+    expect(readdirSync(path.join(site, 'assets'))).toEqual([]);
+  });
 });
 
 describe('addRun and runsIn', () => {
@@ -188,6 +230,12 @@ describe('publish', () => {
       }).trim();
     return { env, run, calls, envs, tree, parents };
   }
+
+  it('makes the reports small before it pushes them', () => {
+    const s = setup({ 'job-summary-check': '<style>p {}</style><script>\n  const data = {"tests":null};\n</script>' });
+    publish(s.env, s.run, NOW);
+    expect(s.tree().filter((f) => f.startsWith('assets/'))).toHaveLength(2);
+  });
 
   it("on workflow_run, adds the commit's other finished runs, in one commit", () => {
     const s = setup({ 'job-summary-check': 'x' });

@@ -5,7 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Job report</title>
     <!-- jbhirsh/ci job-summary's report page. report.ts writes the run's model
-     (model.ts) into its script, as a value; the page loads nothing else. -->
+     (model.ts) into its script, as a value. A published page loads its style and
+     script from assets/ (report.ts split). -->
     <style>
       /* Layout: one working column like a CI log page; summary strip, then charts, then the test tree. */
       :root {
@@ -1580,7 +1581,7 @@
     </div>
     <div class="tip" id="tip" hidden></div>
 
-    <script>
+    <script type="module">
       // job-summary's report page (jbhirsh/ci, job-summary/report.html): one
       // job's run beside its recent runs. Its data is the value report.ts
       // writes in place of the marker below (model.ts); everything here

@@ -1,5 +1,4 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -9,7 +8,7 @@ import { template } from './report.ts';
 import type { Io } from './summary.ts';
 import type { Gh } from './history.ts';
 import type { Git } from './source.ts';
-import type { Model } from './model.ts';
+import { modelOf, runPage } from './test-page.ts';
 
 const T0 = Date.parse('2026-10-29T10:00:00Z');
 /** @param s seconds after T0 */
@@ -168,14 +167,6 @@ describe('record', () => {
     });
   });
 });
-
-/**
- * The model a built report carries.
- */
-const modelOf = (page: string | null): Model => {
-  const m = (page ?? '').match(/const data = (.*);<\/script>/s);
-  return JSON.parse((m?.[1] ?? 'null').replace(/\\u003c/g, '<'));
-};
 
 describe('parseNotes', () => {
   it('reads an object or a list of pairs, and says when it is not JSON', async () => {
@@ -419,7 +410,7 @@ describe('main', () => {
       expect(readFileSync(path.join(dir, 'summary.md'), 'utf8')).toContain('### Accessibility audit');
       const folder = path.join(dir, 'job-summary', 'job-summary-accessibility-audit');
       expect(JSON.parse(readFileSync(path.join(folder, 'record.json'), 'utf8')).tests).toHaveLength(2);
-      expect(readFileSync(path.join(folder, 'report.html'), 'utf8')).toContain('"job":"Accessibility audit"');
+      expect(modelOf(readFileSync(path.join(folder, 'report.html'), 'utf8')).job).toBe('Accessibility audit');
       expect(out.read()).toEqual({ dir: folder, artifact: 'job-summary-accessibility-audit' });
     } finally {
       vi.unstubAllEnvs();
@@ -464,18 +455,12 @@ describe('main', () => {
 });
 
 /** A built report's page drawn in jsdom, dates alike in any time zone. */
-function drawn(page: string | null) {
-  const { JSDOM }: { JSDOM: new (html: string, options: object) => { window: Window } } = createRequire(
-    import.meta.url,
-  )('jsdom');
-  const { window } = new JSDOM(page ?? '', {
-    runScripts: 'dangerously',
-    beforeParse(w: Window & typeof globalThis) {
-      w.matchMedia = (() => ({ matches: false })) as unknown as Window['matchMedia'];
-      w.Date.prototype.toLocaleString = function (this: Date) {
-        return this.toISOString();
-      };
-    },
+async function drawn(page: string | null) {
+  const window = await runPage(page ?? '', (w) => {
+    w.matchMedia = (() => ({ matches: false })) as unknown as Window['matchMedia'];
+    w.Date.prototype.toLocaleString = function (this: Date) {
+      return this.toISOString();
+    };
   });
   // The measurements' card, hidden without them, isn't part of today's
   // page: it goes, with the space before it.
@@ -526,10 +511,9 @@ describe('without measurements', () => {
       await expect(built.markdown).toMatchFileSnapshot(`${dir}/summary.md`);
       await expect(built.section).toMatchFileSnapshot(`${dir}/section.md`);
       await expect(built.record).toMatchFileSnapshot(`${dir}/record.json`);
-      await expect(drawn(built.report)).toMatchFileSnapshot(`${dir}/report.html`);
+      await expect(await drawn(built.report)).toMatchFileSnapshot(`${dir}/report.html`);
       // The page's data: as it was, with measurements null.
-      const json = (built.report ?? '').match(/const data = (.*);\n/)?.[1] ?? 'null';
-      const { measurements, ...data } = JSON.parse(json.replace(/\\u003c/g, '<'));
+      const { measurements, ...data } = modelOf(built.report);
       expect(measurements ?? null).toBeNull();
       await expect(`${JSON.stringify(data, null, 2)}\n`).toMatchFileSnapshot(`${dir}/model.json`);
     });
@@ -624,20 +608,14 @@ describe('with measurements', () => {
   it('draws the card, and leaves it out of a job without them', async () => {
     const page = async (e: Record<string, string>) =>
       (await build(e, gh, { ...options, page: template() })).report ?? '';
-    const shown = (html: string) => {
-      const { JSDOM }: { JSDOM: new (html: string, o: object) => { window: Window } } = createRequire(import.meta.url)(
-        'jsdom',
-      );
-      const { document } = new JSDOM(html, {
-        runScripts: 'dangerously',
-        beforeParse(w: Window) {
-          w.matchMedia = (() => ({ matches: false })) as unknown as Window['matchMedia'];
-        },
-      }).window;
+    const shown = async (html: string) => {
+      const { document } = await runPage(html, (w) => {
+        w.matchMedia = (() => ({ matches: false })) as unknown as Window['matchMedia'];
+      });
       return !document.getElementById('measures-card')?.hidden;
     };
-    expect(shown(await page(given))).toBe(true);
-    expect(shown(await page(env))).toBe(false);
+    expect(await shown(await page(given))).toBe(true);
+    expect(await shown(await page(env))).toBe(false);
   });
 
   it("says when the results file couldn't be read, and records no measurements", async () => {

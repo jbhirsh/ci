@@ -40,7 +40,6 @@
   ],
   "tests": [
     {
-      "name": "T",
       "folder": "",
       "file": "",
       "block": "",
@@ -63,7 +62,6 @@
       "code": null
     },
     {
-      "name": "U",
       "folder": "",
       "file": "",
       "block": "",

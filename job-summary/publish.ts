@@ -1,5 +1,6 @@
 // Publishes a run's job reports to the Pages branch `job-reports`, at
-// runs/<run>/<job>/, so test jobs need no write access. On workflow_run it also
+// runs/<run>/<job>/, so test jobs need no write access. Their style and script
+// go in assets/, shared, which keeps the site small (ci#495). On workflow_run it also
 // adds the commit's other finished runs (siblings.ts), whose own publish may
 // have been cancelled while waiting.
 //
@@ -10,16 +11,19 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { KEEP_DAYS } from './report.ts';
+import { ASSETS, KEEP_DAYS, repack, split } from './report.ts';
 import { isMain } from '../lib/entry.ts';
 import { noReports, runsPath, siblingsOf } from './siblings.ts';
 import type { SiblingRun } from './siblings.ts';
 
 export type Run = (args: string[], cwd?: string, env?: Record<string, string>) => string;
 
-// The branch keeps only what Pages serves: KEEP_DAYS of reports, an index, vercel.json and no history. Each
+// The branch keeps only what Pages serves: KEEP_DAYS of reports and their shared files, an index, vercel.json
+// and no history. Each
 // publish is one parentless commit with a lease, retried. A concurrency group alone would drop runs.
 
+/** A page's mention of a shared file (report.ts split). */
+const SHARED = new RegExp(`"\\.\\./\\.\\./\\.\\./${ASSETS}/([0-9a-f]+\\.(?:css|js))"`, 'g');
 /** The branch Pages serves. */
 export const BRANCH = 'job-reports';
 /**
@@ -120,6 +124,38 @@ export function prune(site: string, days: number, now: number): string[] {
   const gone = readdirSync(dir).filter((id) => !kept.has(id));
   for (const id of gone) rmSync(path.join(dir, id), { recursive: true, force: true });
   return gone;
+}
+
+/**
+ * Makes the site's reports small (ci#495). It packs plain data, shares each
+ * template's style and script, and deletes shared files no report names.
+ *
+ * @returns how many reports it rewrote
+ */
+export function shrinkSite(site: string): number {
+  const assets = path.join(site, ASSETS);
+  const used = new Set<string>();
+  let rewritten = 0;
+  for (const { id, jobs } of runsIn(site)) {
+    for (const job of jobs) {
+      const file = path.join(site, 'runs', String(id), job, 'index.html');
+      if (!existsSync(file)) continue;
+      const before = readFileSync(file, 'utf8');
+      const packed = repack(before) ?? before;
+      const parts = split(packed);
+      const after = parts?.page ?? packed;
+      for (const [name, text] of Object.entries(parts?.files ?? {})) {
+        mkdirSync(assets, { recursive: true });
+        writeFileSync(path.join(assets, name), text);
+      }
+      for (const [, name] of after.matchAll(SHARED)) used.add(name);
+      if (after === before) continue;
+      writeFileSync(file, after);
+      rewritten++;
+    }
+  }
+  if (existsSync(assets)) for (const name of readdirSync(assets)) if (!used.has(name)) rmSync(path.join(assets, name));
+  return rewritten;
 }
 
 /**
@@ -263,6 +299,7 @@ export function publish(env: Record<string, string | undefined>, run: Run = real
         .filter(({ jobs }) => jobs.length);
       if (!added.length) return [`Run ${runId} has no job reports.`, ...warnings].join('\n');
       prune(site, days, now);
+      shrinkSite(site);
       writeFileSync(path.join(site, 'index.html'), indexPage(repo, runsIn(site)));
       writeFileSync(path.join(site, '.nojekyll'), '');
       writeFileSync(path.join(site, 'vercel.json'), VERCEL_JSON);

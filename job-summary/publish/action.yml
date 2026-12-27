@@ -2,8 +2,9 @@ name: Publish job reports
 description: >-
   Puts a workflow run's job reports (job-summary's report.html, in each
   job's job-summary-<job> artifact) on the repository's GitHub Pages branch,
-  job-reports, at runs/<run>/<job>/, keeping the last 30 days and an index
-  (../publish.ts says how). Run by the shared job-reports.yml workflow,
+  job-reports, at runs/<run>/<job>/, keeping the last 30 days and an index.
+  Reports share their style and script in assets/, and any published whole
+  are made small (../publish.ts says how). Run by the shared job-reports.yml workflow,
   as the run's last job or after it finishes: the job needs contents write
   and actions read. Started by workflow_run it also publishes the
   commit's other finished runs.
