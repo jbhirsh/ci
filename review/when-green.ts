@@ -3,14 +3,15 @@
 // commit status.
 //
 // Usage: node when-green.ts
-//   reads GITHUB_REPOSITORY, SHA (the event's commit), DEFAULT_BRANCH, GH_TOKEN (reads) and
-//   APP_TOKEN (the re-run).
+//   reads GITHUB_REPOSITORY, SHA, WORKFLOW (empty for a status), DEFAULT_BRANCH, GH_TOKEN
+//   (reads) and APP_TOKEN (the re-run).
 
 import { isAutofixPr } from '../lib/autofix-pr.ts';
 import { ghApi } from '../lib/comment.ts';
 import type { Api } from '../lib/comment.ts';
 import { isMain } from '../lib/entry.ts';
 import { newest, pages } from '../lib/github.ts';
+import { posting } from '../visual-review/verdict.ts';
 import { REVIEW_CHECK, reviewed } from './history.ts';
 
 /** The screen check's status: its new name, and the old one a branch rule may still require. */
@@ -93,6 +94,10 @@ function requiredChecks(api: Api, repo: string, branch: string): string[] {
 /** What to do for one draft: the run to re-run, or why not. */
 export function decide(api: Api, repo: string, pull: Pull, required: string[]): { run: number } | { why: string } {
   const { sha } = pull.head;
+  // One request that rules out most drafts, so it comes first. The token has 1,000 an hour.
+  const statuses = pages(api, `repos/${repo}/commits/${sha}/status`, 'statuses') as Status[];
+  const red = statuses.find((s) => !statusPasses(s));
+  if (red) return { why: `waiting for the status "${red.context}"` };
   const runs = pages(api, `repos/${repo}/actions/runs?head_sha=${sha}`, 'workflow_runs') as Run[];
   const reviews = runs.filter((r) => r.path === OWN[0] && r.event === 'pull_request');
   if (reviews.length === 0) return { why: 'no review run on this commit yet' };
@@ -102,7 +107,6 @@ export function decide(api: Api, repo: string, pull: Pull, required: string[]): 
   const first = reviews.reduce((a, b) => (b.id < a.id ? b : a));
   if (first.run_attempt > 1) return { why: 'its review run was already re-run' };
   const checks = pages(api, `repos/${repo}/commits/${sha}/check-runs?filter=latest`, 'check_runs') as Check[];
-  const statuses = pages(api, `repos/${repo}/commits/${sha}/status`, 'statuses') as Status[];
   const waits = waitsOn(runs, checks, statuses, required);
   if (waits !== null) return { why: `waiting for ${waits}` };
   if (reviewed(api, { repo, sha, pr: pull.number, base: pull.base.ref }) !== 'none') {
@@ -115,6 +119,11 @@ export function decide(api: Api, repo: string, pull: Pull, required: string[]): 
 export function whenGreen(env: Record<string, string | undefined>, api: Api = ghApi): string[] {
   const { GITHUB_REPOSITORY: repo = '', SHA: sha = '', DEFAULT_BRANCH: branch = 'main', APP_TOKEN: token } = env;
   if (!repo || !sha || !token) throw new Error('GITHUB_REPOSITORY, SHA and APP_TOKEN must be set');
+  // Visual review runs on main, so its finishing looks at every draft. A status from the CI app
+  // wakes this for its own PR already. One from GitHub Actions starts no workflow.
+  if (env.WORKFLOW === 'Visual review' && posting(api, repo, branch).app !== undefined) {
+    return ["Visual review finished: its status wakes this for the PR it's on."];
+  }
   const open = pages(api, `repos/${repo}/pulls?state=open`) as Pull[];
   const heads = open.filter((p) => p.head.sha === sha);
   // A commit that heads no PR is main's. A smoke gate there may have posted a draft's last check.
