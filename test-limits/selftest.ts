@@ -1,0 +1,53 @@
+// Times a throwaway test with an app's own Vitest, on CI's "Against <app>" jobs. A Vitest that
+// stops giving the reporter lines or hooks, or running a test by its line, then fails here. An app with no Vitest
+// has nothing to time yet: sift runs Jest.
+//
+//     node test-limits/selftest.ts <app's checkout>
+
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { isMain } from '../lib/entry.ts';
+import { type Runner, runTimed } from './run.ts';
+
+const PROBE = [
+  "import { beforeAll, expect, it } from 'vitest';",
+  'beforeAll(() => {});',
+  "it.each([1])('probe %s', (n) => expect(n).toBe(1));",
+  "it('left out by the line', () => {});",
+].join('\n');
+/** The probe's test call, counted from 1. */
+const LINE = 3;
+
+/** What is wrong with the times this app's Vitest gives, or null. */
+export function selftest(app: string, run: Runner = runTimed): string | null {
+  const dir = mkdtempSync(path.join(app, 'test-limits-'));
+  try {
+    writeFileSync(path.join(dir, 'probe.test.mjs'), PROBE);
+    writeFileSync(path.join(dir, 'vitest.config.mjs'), "export default { test: { include: ['*.test.mjs'] } };\n");
+    // by its line, as the second timing picks a slow test
+    const place = `${path.join(dir, 'probe.test.mjs')}:${LINE}`;
+    const { status, times } = run(['npx', 'vitest', 'run', '--root', path.basename(dir), place], app);
+    const good = status === 0 && times?.tests.length === 1 && times.tests[0].line === LINE && times.hooks.length === 1;
+    return good ? null : `unexpected times from this Vitest (status ${status}): ${JSON.stringify(times)}`;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Runs the self-test on the app at `argv[0]` and returns the exit code. */
+export function cli(argv: string[], log: (line: string) => void = console.log, run: Runner = runTimed): number {
+  const app = path.resolve(argv[0] ?? '.');
+  if (!existsSync(path.join(app, 'node_modules/vitest'))) {
+    log('test-limits: no Vitest here, nothing to check');
+    return 0;
+  }
+  const problem = selftest(app, run);
+  log(problem ? `::error::test-limits: ${problem}` : 'test-limits: ok');
+  return problem ? 1 : 0;
+}
+
+/* c8 ignore start: the CLI's lines, run by CI */
+if (isMain(import.meta.url)) {
+  process.exitCode = cli(process.argv.slice(2));
+}
+/* c8 ignore stop */

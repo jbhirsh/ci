@@ -1,0 +1,31 @@
+# One-off (ci#483): runs the whole suite through ci#535's test limits, on GitHub's runners.
+# Never merged; the branch is deleted once it has run.
+name: Time slow tests
+
+on:
+  push:
+    branches: [claude/time-slow-tests-500]
+
+permissions:
+  contents: read
+
+jobs:
+  time:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: ./playwright-install
+      - name: Time the tests, the slow ones again alone
+        run: |
+          sed -i 's/if (second.times) over = /if (second.times) { for (const t of second.times.tests) if (t.ms > 250) log(`ALONE ${Math.round(t.ms)} ${where(t.file)}:${t.line} ${t.name}`); } if (second.times) over = /' test-limits/run.ts
+          TEST_COMMAND='npm run test:coverage -- --coverage.thresholds.lines=0 --exclude test-limits/** --exclude lint/actions.test.ts --exclude lib/selftests.test.ts' node test-limits/run.ts
