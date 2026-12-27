@@ -472,7 +472,7 @@ describe('addRevision and budgeted', () => {
     );
   });
 
-  it('keeps every row the author wrote, in order, through any number of pushes', () => {
+  it.each(parts(4))('keeps every row the author wrote, in order, through any number of pushes (part %i)', (part) => {
     fc.assert(
       fc.property(fc.array(fc.array(authorRow, { maxLength: 4 }), { minLength: 1, maxLength: 6 }), (perPush) => {
         let t = parseTable('', REPO);
@@ -495,7 +495,7 @@ describe('addRevision and budgeted', () => {
         const final = t.rows.filter((r) => r.rev > 1).sort((a, b) => a.rev - b.rev);
         expect(final.map((r) => r.rows)).toEqual(written);
       }),
-      RUN,
+      quarter(part),
     );
   });
 });
