@@ -33,7 +33,7 @@ clone, read it with `gh api repos/jbhirsh/ci/contents/claude-rules/FEATURES.md`.
 - **Before every push, commit, then push on its own: the preflight checks it for you.** A hook runs
   it on every `git push` of the branch. It blocks the push with everything CI would fail, listed at
   once. It checks commit messages, Prettier, Semgrep, the description, lint, types,
-  layering and related tests.
+  layering, related tests and the writing limits in code comments.
   Semgrep is installed when missing, with a note when it can't run. A command that commits and
   pushes together is held: commit first.
   - It writes the description's generated parts into the live description itself, so there is no
