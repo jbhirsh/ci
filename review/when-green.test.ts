@@ -98,6 +98,8 @@ type World = {
   pulls?: object[];
   runs?: object[];
   checks?: object[];
+  statuses?: object[];
+  workflow?: string;
   now?: object;
   reviewed?: boolean;
   rerun?: () => void;
@@ -113,7 +115,9 @@ const pull = (over: object = {}) => ({
 
 function world(w: World = {}) {
   const posted: string[] = [];
+  const read: string[] = [];
   const api: Api = (method, route, _body, options) => {
+    if (method === 'GET') read.push(route);
     if (method === 'POST') {
       posted.push(`${route} ${options?.token}`);
       w.rerun?.();
@@ -136,10 +140,11 @@ function world(w: World = {}) {
     }
     if (route.includes('/annotations')) return [{ title: RAN_TITLE, message: ranMessage(7, 'main') }];
     if (route.includes('/check-runs?')) return { check_runs: w.checks ?? [check('Lint')] };
-    return { statuses: [] };
+    return { statuses: w.statuses ?? [] };
   };
-  const go = () => whenGreen({ GITHUB_REPOSITORY: 'o/r', SHA: 'abc', APP_TOKEN: 'app' }, api);
-  return { go, posted };
+  const env = { GITHUB_REPOSITORY: 'o/r', SHA: 'abc', APP_TOKEN: 'app', WORKFLOW: w.workflow };
+  const go = () => whenGreen(env, api);
+  return { go, posted, read };
 }
 
 describe('whenGreen', () => {
@@ -192,6 +197,34 @@ describe('whenGreen', () => {
     const { go, posted } = world(w);
     expect(go()[0]).toContain(why);
     expect(posted).toEqual([]);
+  });
+  it('reads a draft’s statuses first, and no further past a red one', () => {
+    const { go, read } = world({ statuses: [status('Visual Shots (Playwright)', 'pending')] });
+    expect(go()).toEqual(['#7: waiting for the status "Visual Shots (Playwright)".']);
+    expect(read.filter((r) => /actions\/runs|check-runs/.test(r))).toEqual([]);
+  });
+  const rule = (integration_id?: number) => [
+    {
+      type: 'required_status_checks',
+      parameters: { required_status_checks: [{ context: 'Visual changes', integration_id }] },
+    },
+  ];
+  const passed = [status('Visual changes')];
+  it('leaves a finished visual review to its status, where the CI app posts it', () => {
+    const { go, posted, read } = world({ workflow: 'Visual review', rules: rule(99) });
+    expect(go()[0]).toContain('its status wakes this');
+    expect(posted).toEqual([]);
+    expect(read).toHaveLength(1);
+  });
+  it('still reviews that draft when the status arrives', () => {
+    const { go, posted } = world({ rules: rule(99), statuses: passed });
+    expect(go()[0]).toContain('starting');
+    expect(posted).toHaveLength(1);
+  });
+  it.each([15368, undefined])('reviews after a visual review whose status wakes nothing (app %s)', (app) => {
+    const { go, posted } = world({ workflow: 'Visual review', rules: rule(app), statuses: passed });
+    expect(go()[0]).toContain('starting');
+    expect(posted).toHaveLength(1);
   });
   it('lets another job’s re-run be, and fails on any other refusal', () => {
     const refuse = (stderr: string) => () => {
