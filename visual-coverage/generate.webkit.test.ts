@@ -119,10 +119,15 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
       owner: { switch: async (p) => void (await p.evaluate(hers)), settled: async () => undefined },
     };
     const file = path.join(mkdtempSync(path.join(tmpdir(), 'search-')), 'found.json');
-    const alone = await run(site, adapter);
-    const search = await run(site, adapter, { shared: { search: file } });
-    expect(existsSync(path.join(search.base, 'visual-shots/coverage'))).toBe(false);
-    const found = await run(site, adapter, { shared: { found: file } });
+    // The run alone goes beside the search and the run from it, to halve the time.
+    const [alone, found] = await Promise.all([
+      run(site, adapter),
+      (async () => {
+        const search = await run(site, adapter, { shared: { search: file } });
+        expect(existsSync(path.join(search.base, 'visual-shots/coverage'))).toBe(false);
+        return run(site, adapter, { shared: { found: file } });
+      })(),
+    ]);
     const offered = (r: typeof alone) => JSON.parse(r.side('offered-0.json'));
     expect(offered(found)).toEqual(offered(alone));
     expect(offered(found).failed).toEqual({});
