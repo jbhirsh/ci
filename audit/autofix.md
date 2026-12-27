@@ -4,9 +4,8 @@ when the weekly audit finds something (ci#291), the same in every app: each of
 the app's three autofix jobs in weekly-audit.yml passes `task_from: ci` and
 `task: audit/autofix.md`, and its `name` (`audit-knip`, `audit-jscpd` or
 `audit-lychee`) says which check this pass is for. Its recheck is
-`node "$CI_DIR/audit/run.ts" recheck <check> && npm test`: the check first,
-before the fixed tree's own code runs, then the app's tests, as deleting code
-can break them. -->
+`node "$CI_DIR/audit/run.ts" recheck <check>`, then the app's tests. The check runs first,
+before the fixed tree's own code does. Deleting code can break tests. -->
 
 The weekly audit (jbhirsh/ci `audit/run.ts`) runs three checks over the whole
 repository, each keeping one tracking issue labelled `weekly-audit`. This pass
@@ -15,12 +14,15 @@ is for the one the check's name above (`CHECK`) gives: `audit-knip`,
 week's audit wrote it. The shared rule: **fix the findings rather than
 suppress them**; the audit is expected to report nothing.
 
+- **Edit only what this check needs.** The app's job limits the files, and a fix outside them is
+  refused. `audit-knip` and `audit-jscpd` change source, tests and scripts. `audit-lychee` changes
+  Markdown and `.lycheeignore`. Anything else goes in `findings.md`.
 - **At most 15 findings a pass**, the plainest first. Say in `pr.md` which
   ones you fixed, and in `findings.md` which are left and why. `findings.md`
   becomes a comment on the tracking issue, never a second issue.
 - The recheck job runs the check again on your change, with no token. It
   passes when there are fewer findings than the audit's and none it didn't
-  have. Then it runs the app's tests (`npm test`). A fix that moves a finding
+  have. Then it runs the app's tests. A fix that moves a finding
   elsewhere, or breaks a test, fails it.
 - Run the app's own tests and checks on what you change.
 
@@ -41,10 +43,8 @@ suppress them**; the audit is expected to report nothing.
 - A real duplicate: pull it into one shared function or component beside its
   users, and have both call it. Behaviour must not change: the tests that
   cover each copy still pass, unchanged.
-- A repeat that reads better spelled out twice, such as two tests' setup. Add
-  an entry in `.jscpd.json`'s `ignore`, or a `jscpd:ignore-start` marker. Put
-  the reason beside it, as the shared rules require. Prefer findings when
-  you're not sure.
+- A repeat that reads better spelled out twice, such as two tests' setup:
+  leave it, and say why in `findings.md`. A person decides whether to ignore it.
 
 **Broken links (`audit-lychee`).** lychee's broken links in the Markdown, by
 doc.
