@@ -672,7 +672,8 @@ describe('publish', () => {
         isResolved: false,
         path: '.github/workflows/pr-description.yml',
         line: 7,
-        comments: { nodes: [] },
+        // a comment whose author has since deleted their account
+        comments: { nodes: [{ author: null }] },
       },
     ];
     const failed = await run({ app: 'sift', ci, remote, github }).catch((error) => error);
@@ -1829,7 +1830,14 @@ describe('main, from the command line', () => {
 
   it('prints the usage for any other command, and for a dry run without its two arguments', async () => {
     const usage = 'usage: node sync/sync.ts check | prepare | publish | dry-run <app> <app dir>';
-    for (const argv of [[], ['nope'], ['dry-run'], ['dry-run', 'sift'], ['dry-run', 'sift', 'a', 'b']]) {
+    for (const argv of [
+      [],
+      ['nope'],
+      ['nope', 'sift', 'a'],
+      ['dry-run'],
+      ['dry-run', 'sift'],
+      ['dry-run', 'sift', 'a', 'b'],
+    ]) {
       const lines: string[] = [];
       expect(await main(argv, {}, (line) => lines.push(line)), argv.join(' ')).toBe(2);
       expect(lines).toEqual([usage]);
