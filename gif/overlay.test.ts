@@ -56,6 +56,18 @@ describe('the layer', () => {
   });
 });
 
+describe('a drag of the browser’s own', () => {
+  it('is stopped for a picture, a link or its text, and left to what the app marks draggable', () => {
+    document.body.innerHTML = '<img id="img"><a id="a" href="#">text</a><div draggable="true"><img id="own"></div>';
+    const link = document.getElementById('a')!;
+    const stopped = [document.getElementById('img')!, link, link.firstChild!, document.getElementById('own')!].map(
+      (el) => !el.dispatchEvent(new Event('dragstart', { bubbles: true, cancelable: true })),
+    );
+    expect(stopped).toEqual([true, true, true, false]);
+    document.body.innerHTML = '';
+  });
+});
+
 describe('the pointer', () => {
   it('starts where the pointer was on the page before, and keeps where it goes for the next', () => {
     expect(part('arrow').style.left).toBe('7px');
