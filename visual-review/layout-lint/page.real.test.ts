@@ -97,30 +97,59 @@ const build = (): string => {
 describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
   // one browser for the file's pages: starting one each took as long as the test on it
   let browser: Br;
+  // a browser's first clicks and its first big page also load what every later one reuses
   beforeAll(async () => {
     browser = (await launch()) as unknown as Br;
+    await withPage(multi(), 1470, async (page) => {
+      await page.locator('#platform .seg button >> nth=1').click();
+      await page.locator('#platform .seg button >> nth=0').click();
+      await page.locator('.over:visible figure >> nth=1').click();
+    });
   });
   afterAll(async () => {
     await browser?.close();
   });
+  /** A new page at `url`, with its cards open unless asked not to. */
+  const openPage = async (url: string, width: number, { height = 900, opened = true } = {}) => {
+    const page = await browser.newPage({ viewport: { width, height } });
+    await page.goto(url);
+    if (opened)
+      await page.evaluate(() => document.querySelectorAll('.card.shut .hd').forEach((h) => (h as HTMLElement).click()));
+    return page;
+  };
+
   const withPage = async (
     url: string,
     width: number,
     run: (p: Pg) => Promise<void>,
-    { height = 900, opened = true } = {},
+    how: { height?: number; opened?: boolean } = {},
   ) => {
-    const page = await browser.newPage({ viewport: { width, height } });
+    const page = await openPage(url, width, how);
     try {
-      await page.goto(url);
-      if (opened)
-        await page.evaluate(() =>
-          document.querySelectorAll('.card.shut .hd').forEach((h) => (h as HTMLElement).click()),
-        );
       await run(page);
     } finally {
       await page.close();
     }
   };
+
+  /** A test on a page loaded before it. Loading is setup: the test is what is done on the page. */
+  const onPage = (
+    title: string,
+    url: () => string,
+    width: number,
+    run: (p: Pg) => Promise<void>,
+    how: { height?: number; opened?: boolean } = {},
+  ) =>
+    describe(`on a ${width}px page`, () => {
+      let page: Pg;
+      beforeAll(async () => {
+        page = await openPage(url(), width, how);
+      });
+      afterAll(async () => {
+        await page?.close();
+      });
+      it(title, () => run(page));
+    });
 
   it('holds no control inside another, names each button by its words and says its language', async () => {
     const url = build();
@@ -142,35 +171,33 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
       { height: 800 },
     );
   });
-  it('centres a zoomed picture in its layer, across and down', async () => {
-    const url = build();
-    await withPage(
-      url,
-      402,
-      async (page) => {
-        await page.locator('.card .lr').first().click();
-        await page.locator('.card .pair figure').first().click();
-        const m = await page.evaluate(() => {
-          const l = document.querySelector('.zoomer');
-          const c = document.querySelector('.zoomer .crop');
-          if (!l || !c) return null;
-          const a = l.getBoundingClientRect();
-          const b = c.getBoundingClientRect();
-          return {
-            dx: b.left + b.width / 2 - (a.left + a.width / 2),
-            dy: b.top + b.height / 2 - (a.top + a.height / 2),
-            w: b.width,
-            aw: a.width,
-          };
-        });
-        expect(m).not.toBeNull();
-        const got = m as { dx: number; dy: number };
-        expect(Math.abs(got.dx)).toBeLessThanOrEqual(1);
-        expect(Math.abs(got.dy)).toBeLessThanOrEqual(1);
-      },
-      { height: 800 },
-    );
-  });
+  onPage(
+    'centres a zoomed picture in its layer, across and down',
+    build,
+    402,
+    async (page) => {
+      await page.locator('.card .lr').first().click();
+      await page.locator('.card .pair figure').first().click();
+      const m = await page.evaluate(() => {
+        const l = document.querySelector('.zoomer');
+        const c = document.querySelector('.zoomer .crop');
+        if (!l || !c) return null;
+        const a = l.getBoundingClientRect();
+        const b = c.getBoundingClientRect();
+        return {
+          dx: b.left + b.width / 2 - (a.left + a.width / 2),
+          dy: b.top + b.height / 2 - (a.top + a.height / 2),
+          w: b.width,
+          aw: a.width,
+        };
+      });
+      expect(m).not.toBeNull();
+      const got = m as { dx: number; dy: number };
+      expect(Math.abs(got.dx)).toBeLessThanOrEqual(1);
+      expect(Math.abs(got.dy)).toBeLessThanOrEqual(1);
+    },
+    { height: 800 },
+  );
 
   /** A page of three states (two iOS, one desktop). The first has nested groups and a build-only item. */
   const multi = (): string => {
@@ -262,8 +289,11 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
     return `file://${file}`;
   };
 
-  it('toggles iOS and Desktop above the whole screen, and drops the platform from the names', async () => {
-    await withPage(multi(), 1470, async (page) => {
+  onPage(
+    'toggles iOS and Desktop above the whole screen, and drops the platform from the names',
+    multi,
+    1470,
+    async (page) => {
       expect(await page.locator('#platform .seg button').allTextContents()).toEqual(['iOS', 'Desktop']);
       expect(await page.locator('#picker .seg button').allTextContents()).toEqual(['Default', 'Picked']);
       expect(await page.locator('#state-phone-default').isVisible()).toBe(true);
@@ -273,19 +303,22 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
       expect(await page.locator('#state-phone-default').isVisible()).toBe(false);
       // a platform with one state has no picker to choose from
       expect(await page.locator('#picker').isVisible()).toBe(false);
-    });
-  });
+    },
+  );
 
-  it("switches a platform's states with its own picker, once back on it", async () => {
-    const run = async (page: Pg) => {
+  // closed cards, as their pickers are above them
+  onPage(
+    "switches a platform's states with its own picker, once back on it",
+    multi,
+    1470,
+    async (page) => {
       await page.locator('#platform .seg button >> nth=1').click();
       await page.locator('#platform .seg button >> nth=0').click();
       await page.locator('#picker .seg button >> nth=1').click();
       expect(await page.locator('#state-phone-picked').isVisible()).toBe(true);
-    };
-    // closed cards, as their pickers are above them
-    await withPage(multi(), 1470, run, { opened: false });
-  });
+    },
+    { opened: false },
+  );
 
   it('wraps a long picker of states into rows on a phone, so no button covers another', async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'pg-'));
@@ -364,43 +397,39 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
     );
   });
 
-  it('pans a zoomed picture with the mouse, and a tap anywhere on it puts it away', async () => {
-    await withPage(multi(), 402, async (page) => {
-      await page.locator('.over:visible figure >> nth=1').click({ timeout: 4000 });
-      await page.evaluate(() => {
-        (document.querySelector('.zin') as HTMLElement).style.zoom = '8';
-      });
-      // no buttons on it: a tap is the only way out
-      expect(await page.locator('.zbar, .zb').count()).toBe(0);
-      const at = async (x: number, y: number) => {
-        await page.mouse.move(x, y);
-        return page.evaluate(() => {
-          const l = document.querySelector('.zoomer') as HTMLElement;
-          return [l.scrollLeft, l.scrollWidth - l.clientWidth, l.scrollTop, l.scrollHeight - l.clientHeight];
-        });
-      };
-      const left = await at(1, 1);
-      expect(left[0]).toBeLessThanOrEqual(5);
-      const right = await at(401, 600);
-      expect(right[1]).toBeGreaterThan(50);
-      expect(right[0]).toBeGreaterThanOrEqual(right[1] * 0.99);
-      expect(right[2]).toBeGreaterThan(left[2]);
-      await page.mouse.click(200, 300);
-      expect(await page.locator('.zoomer').count()).toBe(0);
+  onPage('pans a zoomed picture with the mouse, and a tap anywhere on it puts it away', multi, 402, async (page) => {
+    await page.locator('.over:visible figure >> nth=1').click({ timeout: 4000 });
+    await page.evaluate(() => {
+      (document.querySelector('.zin') as HTMLElement).style.zoom = '8';
     });
+    // no buttons on it: a tap is the only way out
+    expect(await page.locator('.zbar, .zb').count()).toBe(0);
+    const at = async (x: number, y: number) => {
+      await page.mouse.move(x, y);
+      return page.evaluate(() => {
+        const l = document.querySelector('.zoomer') as HTMLElement;
+        return [l.scrollLeft, l.scrollWidth - l.clientWidth, l.scrollTop, l.scrollHeight - l.clientHeight];
+      });
+    };
+    const left = await at(1, 1);
+    expect(left[0]).toBeLessThanOrEqual(5);
+    const right = await at(401, 600);
+    expect(right[1]).toBeGreaterThan(50);
+    expect(right[0]).toBeGreaterThanOrEqual(right[1] * 0.99);
+    expect(right[2]).toBeGreaterThan(left[2]);
+    await page.mouse.click(200, 300);
+    expect(await page.locator('.zoomer').count()).toBe(0);
   });
 
-  it('keeps Done pressable, and asks in the page about findings with no decision', async () => {
-    await withPage(multi(), 402, async (page) => {
-      expect(await page.locator('#done').evaluate((e) => (e as HTMLButtonElement).disabled)).toBe(false);
-      expect(await page.locator('#doneproper').getAttribute('aria-label')).toContain('Done');
-      expect(await page.locator('.snap').textContent()).toContain('snapshot from');
-      await page.locator('#done').click();
-      const ask = await page.locator('#ask').textContent();
-      expect(ask).toContain('6 findings have no decision yet. Rebuild anyway? They stay open.');
-      await page.locator('#ask .sec').click();
-      expect(await page.locator('#ask').count()).toBe(0);
-    });
+  onPage('keeps Done pressable, and asks in the page about findings with no decision', multi, 402, async (page) => {
+    expect(await page.locator('#done').evaluate((e) => (e as HTMLButtonElement).disabled)).toBe(false);
+    expect(await page.locator('#doneproper').getAttribute('aria-label')).toContain('Done');
+    expect(await page.locator('.snap').textContent()).toContain('snapshot from');
+    await page.locator('#done').click();
+    const ask = await page.locator('#ask').textContent();
+    expect(ask).toContain('6 findings have no decision yet. Rebuild anyway? They stay open.');
+    await page.locator('#ask .sec').click();
+    expect(await page.locator('#ask').count()).toBe(0);
   });
 
   it.each([402, 1470])('truncates no text on the page itself at %dpx: no ellipsis, no clipped label', async (width) => {
@@ -420,8 +449,11 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
     });
   });
 
-  it('outlines the regions of the feature when its tab is chosen, and again when the same tab is chosen again', async () => {
-    await withPage(multi(), 402, async (page) => {
+  onPage(
+    'outlines the regions of the feature when its tab is chosen, and again when the same tab is chosen again',
+    multi,
+    402,
+    async (page) => {
       await page.locator('#picker .seg button >> nth=0').click();
       expect(await page.locator('.over:visible .feat rect').count()).toBe(3);
       await page.locator('#picker .seg button >> nth=0').click();
@@ -440,8 +472,8 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
       // a state with no region marked outlines nothing
       await page.locator('#picker .seg button >> nth=1').click();
       expect(await page.locator('.over:visible .feat').count()).toBe(0);
-    });
-  });
+    },
+  );
 
   it('takes in a word it would otherwise cut through, or stops short of it by no more than the margin', async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'crop-'));
@@ -485,7 +517,7 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
     });
   });
 
-  it('shows a screen with several states as one button and a row of its states', async () => {
+  const grouped = (): string => {
     const dir = mkdtempSync(path.join(tmpdir(), 'group-'));
     const make = (name: string): PageState => {
       picture(dir, `${name}-mock.png`, 402, 300);
@@ -521,22 +553,24 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
         lintOutput: '',
       }),
     );
-    await withPage(`file://${file}`, 1470, async (page) => {
-      expect(await page.locator('#picker .seg >> nth=0').locator('button').allTextContents()).toEqual([
-        'Tags',
-        'Toolbar',
-      ]);
-      // the second row is there only on a screen with states
-      expect(await page.locator('#picker .seg >> nth=1').isVisible()).toBe(false);
-      await page.locator('#picker .seg >> nth=0').locator('button >> nth=1').click();
-      expect(await page.locator('#picker .seg >> nth=1').locator('button').allTextContents()).toEqual([
-        'Closed',
-        'Sort open',
-      ]);
-      await page.locator('#picker .seg >> nth=1').locator('button >> nth=1').click();
-      expect(await page.locator('#state-desk-toolbar--sort-open').isVisible()).toBe(true);
-      expect(await page.locator('#state-desk-toolbar').isVisible()).toBe(false);
-    });
+    return `file://${file}`;
+  };
+
+  onPage('shows a screen with several states as one button and a row of its states', grouped, 1470, async (page) => {
+    expect(await page.locator('#picker .seg >> nth=0').locator('button').allTextContents()).toEqual([
+      'Tags',
+      'Toolbar',
+    ]);
+    // the second row is there only on a screen with states
+    expect(await page.locator('#picker .seg >> nth=1').isVisible()).toBe(false);
+    await page.locator('#picker .seg >> nth=0').locator('button >> nth=1').click();
+    expect(await page.locator('#picker .seg >> nth=1').locator('button').allTextContents()).toEqual([
+      'Closed',
+      'Sort open',
+    ]);
+    await page.locator('#picker .seg >> nth=1').locator('button >> nth=1').click();
+    expect(await page.locator('#state-desk-toolbar--sort-open').isVisible()).toBe(true);
+    expect(await page.locator('#state-desk-toolbar').isVisible()).toBe(false);
   });
 
   it('trims away a neighbour that is mostly outside the crop instead of pulling half of it in', async () => {
@@ -964,8 +998,11 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
     });
   });
 
-  it('offers colours that read from the hex of a contrast finding, from the same maths as contrast-math', async () => {
-    await withPage(multi(), 402, async (page) => {
+  onPage(
+    'offers colours that read from the hex of a contrast finding, from the same maths as contrast-math',
+    multi,
+    402,
+    async (page) => {
       await page.locator('#platform .seg button >> nth=1').click();
       await page.locator('#state-desk-tags .swb').click();
       const pop = await page.locator('#pick').textContent();
@@ -981,49 +1018,50 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
       expect(overlap).toBe(false);
       for (const o of options('#aaaaaa', '#ffffff', 4.5, 1)) expect(pop).toContain(o.hex);
       expect(pop).toContain('Pick a colour that reads (needs 4.5 to 1)');
-    });
+    },
+  );
+
+  onPage("offers in the page's script what contrast-math offers", multi, 402, async (page) => {
+    const mine = await page.evaluate(
+      () =>
+        (window as unknown as { __reviewOffers: (...a: unknown[]) => unknown }).__reviewOffers(
+          '#a0a0a0',
+          '#ffffff',
+          4.5,
+          1,
+        ) as { hex: string; ratio: number }[],
+    );
+    expect(mine).toEqual(options('#a0a0a0', '#ffffff', 4.5, 1));
+    const faded = await page.evaluate(
+      () =>
+        (window as unknown as { __reviewOffers: (...a: unknown[]) => unknown }).__reviewOffers(
+          '#1d1d1f',
+          '#ffffff',
+          4.5,
+          0.4,
+        ) as unknown[],
+    );
+    expect(faded).toEqual(options('#1d1d1f', '#ffffff', 4.5, 0.4));
+    // and a pair whose stronger step drops below the ratio is left out on both sides
+    const dips = await page.evaluate(() =>
+      (window as unknown as { __reviewOffers: (...a: unknown[]) => unknown }).__reviewOffers(
+        '#930696',
+        '#36e01a',
+        4.5,
+        0.5,
+      ),
+    );
+    expect(dips).toEqual(options('#930696', '#36e01a', 4.5, 0.5));
   });
 
-  it("offers in the page's script what contrast-math offers, and the row says where a pick stands", async () => {
-    await withPage(multi(), 402, async (page) => {
-      await page.locator('#platform .seg button >> nth=1').click();
-      await page.locator('#state-desk-tags .swb').click();
-      const mine = await page.evaluate(
-        () =>
-          (window as unknown as { __reviewOffers: (...a: unknown[]) => unknown }).__reviewOffers(
-            '#a0a0a0',
-            '#ffffff',
-            4.5,
-            1,
-          ) as { hex: string; ratio: number }[],
-      );
-      expect(mine).toEqual(options('#a0a0a0', '#ffffff', 4.5, 1));
-      const faded = await page.evaluate(
-        () =>
-          (window as unknown as { __reviewOffers: (...a: unknown[]) => unknown }).__reviewOffers(
-            '#1d1d1f',
-            '#ffffff',
-            4.5,
-            0.4,
-          ) as unknown[],
-      );
-      expect(faded).toEqual(options('#1d1d1f', '#ffffff', 4.5, 0.4));
-      // and a pair whose stronger step drops below the ratio is left out on both sides
-      const dips = await page.evaluate(() =>
-        (window as unknown as { __reviewOffers: (...a: unknown[]) => unknown }).__reviewOffers(
-          '#930696',
-          '#36e01a',
-          4.5,
-          0.5,
-        ),
-      );
-      expect(dips).toEqual(options('#930696', '#36e01a', 4.5, 0.5));
-      await page.locator('#pick .opt >> nth=1').click();
-      expect(await page.locator('#pick').count()).toBe(0);
-      // the row now says where the picked colour stands
-      expect(await page.locator('#state-desk-tags .ctail').first().textContent()).toContain(
-        `with your pick: ${options('#aaaaaa', '#ffffff', 4.5, 1)[1].ratio} to 1`,
-      );
-    });
+  onPage('says on the row where a picked colour stands', multi, 402, async (page) => {
+    await page.locator('#platform .seg button >> nth=1').click();
+    await page.locator('#state-desk-tags .swb').click();
+    await page.locator('#pick .opt >> nth=1').click();
+    expect(await page.locator('#pick').count()).toBe(0);
+    // the row now says where the picked colour stands
+    expect(await page.locator('#state-desk-tags .ctail').first().textContent()).toContain(
+      `with your pick: ${options('#aaaaaa', '#ffffff', 4.5, 1)[1].ratio} to 1`,
+    );
   });
 });
