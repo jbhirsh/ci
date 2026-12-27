@@ -1,7 +1,7 @@
 // The screenshot job's side of visual review (ci#64): what it uploads to compare, and the mockup
 // patch it builds.
 //
-//     node shots.ts collect <out dir>   PNGs, coverage sidecars and visual-shots.json
+//     node shots.ts collect <out dir>   PNGs, sidecars and visual-shots.json
 //     node shots.ts mockup              checks and applies MOCKUP_PATCH (base64)
 //     node shots.ts part <out dir> <n>   one shard's shots
 //     node shots.ts join <parts dir> <count>   merges the shards
@@ -22,25 +22,30 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { summary } from '../lib/actions.ts';
 import { appConfig, appRoot } from '../lib/app.ts';
 import { mockupMayChange, settings } from '../visual-review/settings.ts';
 import type { Settings } from '../visual-review/settings.ts';
 import { isMain } from '../lib/entry.ts';
+import { linesOf, LIST } from '../visual-review/layout-lint/passed.ts';
 
 /** The manifest's file name, beside the shots. */
 export const MANIFEST = 'visual-shots.json';
 /** Where a part keeps what isn't a shot: its mockup's issue. */
 export const PARTS = 'visual-shots-parts';
-/** The coverage check's sidecars (visual-coverage/record.ts): data a PR's code wrote. */
-const SIDECARS = 'visual-shots/coverage/*.{json,jsonl}';
+/**
+ * The coverage check's sidecars (visual-coverage/record.ts) and the layout lint's record
+ * (layout-lint/passed.ts). Both are data a PR's code wrote.
+ */
+const SIDECARS = 'visual-shots/{coverage/*.{json,jsonl},layout-passed/*.txt}';
 /** The most a dispatch's inputs hold together, so a patch can't be more. */
 export const MAX_PATCH_CHARS = 65_535;
 const SHA = /^[0-9a-f]{40}$/;
 const EVENTS = ['pull_request', 'push', 'workflow_dispatch'];
 
 /**
- * collect takes `visual-review.folders` and coverage JSON. The manifest has the commit (PR head:
- * merge's second parent), base, event and mockup issue.
+ * collect takes `visual-review.folders`, coverage JSON and the layout lint's record. The manifest has
+ * the commit (PR head: merge's second parent), base, event and mockup issue.
  */
 export type Manifest = {
   version: 1;
@@ -182,6 +187,19 @@ function copy(from: string, to: string) {
   copyFileSync(from, to);
 }
 
+/** Puts the layout lint's counts in the job summary. Writes its list to `out`, for main's runs. */
+function layoutList(root: string, out: string | undefined) {
+  const lines = globSync('visual-shots/layout-passed/*.txt', { cwd: root }).flatMap((file) =>
+    linesOf(readFileSync(path.join(root, file), 'utf8')),
+  );
+  // no `out` is visual-coverage's own collect, which would count the same screens twice
+  if (!out || lines.length === 0) return;
+  const skipped = lines.filter((line) => line.startsWith('skipped ')).length;
+  summary(`Layout lint: ${lines.length - skipped} screen(s) passed the lint, ${skipped} skipped as unchanged.`);
+  mkdirSync(out, { recursive: true });
+  writeFileSync(path.join(out, LIST), `${lines.join('\n')}\n`);
+}
+
 /** Copies a download's shots and sidecars, and nothing else, into the checkout; returns how many shots. */
 export function take(from: string, root: string, s: Settings) {
   const files = shotsUnder(from, s.folders);
@@ -239,7 +257,8 @@ function join(root: string, s: Settings, from: string, count: number, env: Recor
 /**
  * Run from the app's checkout. mockup reads MOCKUP_PATCH, MOCKUP_ISSUE, DEFAULT_BRANCH and
  * GITHUB_REF from env, never spliced into scripts. collect reads GITHUB_EVENT_NAME, MOCKUP_ISSUE,
- * VISUAL_SHOTS_PR and VISUAL_SHOTS_MOCKUP.
+ * VISUAL_SHOTS_PR, VISUAL_SHOTS_MOCKUP and LAYOUT_PASSED_OUT
+ * (where main's list is written).
  */
 export function main(argv: string[], env: Record<string, string | undefined>, root: string = appRoot()) {
   const s = settings(appConfig('visual-review', root));
@@ -257,8 +276,8 @@ export function main(argv: string[], env: Record<string, string | undefined>, ro
     if (!out) throw new Error('usage: shots.ts collect <out dir>');
     const files = shotsUnder(root, s.folders);
     for (const file of files) copy(path.join(root, file), path.join(out, file));
-    // The coverage check's sidecars (visual-coverage/record.ts), beside the shots, paths kept:
-    // data a PR's code wrote, read only as data.
+    // The coverage check's sidecars and the layout lint's record go beside the shots, paths kept.
+    // A PR's code wrote them, so they are read only as data.
     for (const file of globSync(SIDECARS, { cwd: root })) copy(path.join(root, file), path.join(out, file));
     // A run a PR's job started by hand (visual-shots/start) checks out the merge commit, like the
     // PR's own run. So its shots are a pull request's.
@@ -278,6 +297,7 @@ export function main(argv: string[], env: Record<string, string | undefined>, ro
       mockupIssue: issue,
     });
     writeFileSync(path.join(out, MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`);
+    if (issue === null) layoutList(root, env.LAYOUT_PASSED_OUT);
     return `${files.length} shot(s) collected`;
   }
   if (command === 'mockup') {

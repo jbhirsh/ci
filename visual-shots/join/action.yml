@@ -1,8 +1,8 @@
 name: Visual shots, joined
 description: >-
   The job after a split screenshot job's parts (visual-shots/part), and the
-  one that carries the required check's name: it copies every part's shots and
-  coverage sidecars into the app's checkout, where visual-coverage and
+  one that carries the required check's name: it copies every part's shots,
+  coverage sidecars and layout lint record into the app's checkout, where visual-coverage and
   visual-shots then run as they would after an unsplit run. It fails unless
   every part uploaded. Run it after a checkout, and fail the job first if any
   part's job failed: an uploaded part may hold a failed run's shots.
