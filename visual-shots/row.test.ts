@@ -79,6 +79,39 @@ describe('the run’s row', () => {
     }
   });
 
+  it('passes the verdict’s row at once, under each name, when no screen can change', () => {
+    const hub = github([{ context: 'Shots' }, { context: 'Visual changes', integration_id: 42 }]);
+    main({ ...env, STATE: 'pending', DESCRIPTION: 'taking them', SCREENS: 'false' }, hub.api, hub.log);
+    expect(hub.posts.map((p) => [p.context, p.state, p.description])).toEqual([
+      ['Shots', 'pending', 'Screenshots: taking them'],
+      ['PR / Visual changes', 'success', 'No screens taken'],
+      ['Visual changes', 'success', 'No screens taken'],
+    ]);
+  });
+
+  it('still waits on the screenshots when a screen can change, or nobody asked', () => {
+    for (const SCREENS of ['true', '']) {
+      const hub = github([{ context: 'PR / Visual changes' }]);
+      main({ ...env, STATE: 'pending', SCREENS }, hub.api, hub.log);
+      expect(hub.posts.map((p) => p.state)).toEqual(['pending']);
+    }
+  });
+
+  it('passes it too when a run with no screens ends', () => {
+    const hub = github([{ context: 'PR / Visual changes' }]);
+    main({ ...env, SCREENS: 'false' }, hub.api, hub.log);
+    expect(hub.posts.map((p) => [p.state, p.description])).toEqual([['success', 'No screens taken']]);
+  });
+
+  it('says a failure under each name, though no screen can change', () => {
+    const hub = github([{ context: 'Visual changes' }]);
+    main({ ...env, STATE: 'failure', DESCRIPTION: 'the run failed', SCREENS: 'false' }, hub.api, hub.log);
+    expect(hub.posts.map((p) => [p.context, p.state, p.description])).toEqual([
+      ['PR / Visual changes', 'failure', 'Screenshots: the run failed'],
+      ['Visual changes', 'failure', 'Screenshots: the run failed'],
+    ]);
+  });
+
   it('falls back to the Actions token when the app’s is refused', () => {
     const hub = github([{ context: 'PR / Visual changes', integration_id: 42 }], true);
     main(env, hub.api, hub.log);
@@ -114,6 +147,12 @@ describe('the run’s row', () => {
     expect(hub.posts.map((p) => p.context)).toEqual(['Shots', 'PR / Visual changes']);
     expect(hub.posts.at(-1)?.token).toBe('app');
     expect(hub.lines.join()).toContain('both rows are posted');
+  });
+
+  it('passes under both verdict names when the rule can’t be read and no screen can change', () => {
+    const hub = github(null);
+    main({ ...env, SCREENS: 'false' }, hub.api, hub.log);
+    expect(hub.posts.map((p) => p.context)).toEqual(['Shots', 'PR / Visual changes', 'Visual changes']);
   });
 
   it('fails at once when the Actions token can’t post, with no second try', () => {

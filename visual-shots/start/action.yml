@@ -30,7 +30,8 @@ inputs:
       ui-scope's `screens` output, "true" or "false", when the job already asked. It is passed to the
       run as its `ui` input, so the run doesn't ask again. A branch whose workflow has no `ui` input
       is started without it, and asks for itself. The run starts either way, so visual review hears
-      of it.
+      of it. On "false" the PR's row passes here, without waiting for that run or the review. So ask
+      `ui-scope` with `screenshots`, the workflow's name: its plain `ui` answers for the asking job.
     default: ""
 
 runs:
@@ -63,6 +64,7 @@ runs:
         # (../row.ts). The app's token needs "Commit statuses: write" for that.
         status() {
           GH_TOKEN="$STATUS_TOKEN" APP_TOKEN="$DISPATCH_TOKEN" SHA="$HEAD" BRANCH="$DEFAULT_BRANCH" \
+            SCREENS="$SCREENS" \
             STATE="$1" DESCRIPTION="$2" TARGET_URL="$PAGE" node "$GITHUB_ACTION_PATH/../row.ts"
         }
         # A job of an older push that gets here late would start a run that cancels the newer one.

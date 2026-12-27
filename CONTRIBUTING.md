@@ -455,7 +455,9 @@ app does.
   - may take a `ui` dispatch input, and then skips `ui-scope` when it's set.
 
   The starting job can ask `ui-scope` for `screens` and pass it to `visual-shots/start`. That saves
-  the run asking the same question again.
+  the run asking the same question again. On "false" the row passes at once, as "No screens taken".
+  Ask with `screenshots` naming the screenshot workflow. Pass the run's answer to
+  `visual-shots/status` as `screens` too: its `ui` input, else what its `ui-scope` said.
 
   Dependabot's runs read Dependabot secrets, so the private key goes there too. Name no job of
   the screenshot workflow after the status. Let its autofix stub's `if:` also take a
