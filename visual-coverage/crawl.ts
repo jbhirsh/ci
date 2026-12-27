@@ -280,6 +280,16 @@ const storeExpression = (saved: Readonly<Record<string, string>>, on: boolean): 
 })()`;
 
 /**
+ * Stops the page painting, which the crawl never reads: it still lays out, takes focus and answers
+ * clicks. The next load paints again, and `replay`'s other callers, which take shots, never run this.
+ */
+const UNPAINT = `(() => {
+  const style = document.createElement('style');
+  style.textContent = 'html { opacity: 0 !important; }';
+  document.head.append(style);
+})()`;
+
+/**
  * Whether the app gives any saved data: none, or an empty set, is a first visit only. Pass 3 probes
  * again with `saved` in storage: pop-ups needing it (remembered names) are otherwise unreachable.
  */
@@ -344,9 +354,17 @@ export async function replay(
  *
  * @param page a fresh page of the app's own test context
  * @param origin the app's origin
- * @param seams what the app needs before each load
+ * @param asked what the app needs before each load
  */
-export async function crawl(page: Page, origin: string, seams: Seams = {}): Promise<Crawl> {
+export async function crawl(page: Page, origin: string, asked: Seams = {}): Promise<Crawl> {
+  // Unpainted before the app's ready, whose wait is when most of the painting happens.
+  const seams: Seams = {
+    ...asked,
+    ready: async (p) => {
+      await p.evaluate(UNPAINT);
+      await asked.ready?.(p);
+    },
+  };
   const skipped: string[] = [];
   const capped: string[] = [];
   const seen = new Set<string>();
