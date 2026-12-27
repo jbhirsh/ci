@@ -57,6 +57,15 @@ const instant = (): Helpers => {
   };
 };
 
+/** A browser's first page, click and scroll load what every later one reuses: setup, not a test's time. */
+export async function warm(browser: Browser) {
+  const page = await browser.newPage();
+  await page.setContent('<button style="margin-bottom:2000px">ready</button>');
+  await page.locator('button').click();
+  await page.evaluate(`window.scrollBy({ top: 100, behavior: 'instant' })`);
+  await page.close();
+}
+
 /**
  * Opens the built page in `browser` as `scenario` asks (its window, or a
  * phone's), its pauses made instant.

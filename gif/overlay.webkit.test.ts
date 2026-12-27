@@ -6,7 +6,7 @@
 
 import { existsSync } from 'node:fs';
 import { webkit } from 'playwright';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { FIRST_FRAME_MS, showPointer } from './record.ts';
 import type { Browser, Page } from 'playwright';
 
@@ -51,42 +51,46 @@ describe.skipIf(!runs)('the overlay, in WebKit', () => {
     await browser.close();
   });
 
-  it('leaves no arrow behind where the pointer was, in the screencast of a still page', async () => {
-    const context = await browser.newContext({ viewport: VIEWPORT });
-    await showPointer(context);
-    const page = await context.newPage();
-    await context.route('http://still.test/', (route) =>
-      route.fulfill({
-        contentType: 'text/html',
-        body: '<body style="margin:0;background:#f6f4ef"><h1>A still page</h1></body>',
-      }),
-    );
-    await page.goto('http://still.test/');
+  describe('on a still page', () => {
+    let context: Awaited<ReturnType<Browser['newContext']>>;
+    let page: Page;
     let latest: Buffer | undefined;
-    const screencast = page.screencast;
-    if (!screencast) throw new Error("this Playwright's page has no screencast");
-    await screencast.start({
-      size: VIEWPORT,
-      quality: 90,
-      onFrame: ({ data }) => (latest = data),
-    });
     const showsArrow = (at: { x: number; y: number }) => () => (latest ? arrowAt(decoder, latest, at) : false);
     const from = { x: 100, y: 150 };
-    const mid = { x: 200, y: 300 };
-    const to = { x: 300, y: 450 };
     // As long as the recorder allows for a frame: a hang limit, never the success path.
     const limit = { timeout: FIRST_FRAME_MS };
+    // Loading the page and starting its screencast are setup: the test is the glide over it.
+    beforeAll(async () => {
+      context = await browser.newContext({ viewport: VIEWPORT });
+      await showPointer(context);
+      page = await context.newPage();
+      await context.route('http://still.test/', (route) =>
+        route.fulfill({
+          contentType: 'text/html',
+          body: '<body style="margin:0;background:#f6f4ef"><h1>A still page</h1></body>',
+        }),
+      );
+      await page.goto('http://still.test/');
+      const screencast = page.screencast;
+      if (!screencast) throw new Error("this Playwright's page has no screencast");
+      await screencast.start({ size: VIEWPORT, quality: 90, onFrame: ({ data }) => (latest = data) });
+      await page.mouse.move(from.x, from.y);
+      await vi.waitFor(async () => expect(await showsArrow(from)()).toBe(true), limit);
+    });
+    afterAll(async () => {
+      await page?.screencast?.stop();
+      await context?.close();
+    });
 
-    await page.mouse.move(from.x, from.y);
-    await expect.poll(showsArrow(from), limit).toBe(true);
-    // A glide, as a scenario's is: the arrow passes through mid on its way.
-    await page.mouse.move(to.x, to.y, { steps: 10 });
-    await expect.poll(showsArrow(to), limit).toBe(true);
-    expect(await showsArrow(from)()).toBe(false);
-    expect(await showsArrow(mid)()).toBe(false);
-
-    await screencast.stop();
-    await context.close();
+    it('leaves no arrow behind where the pointer was, in the screencast of a still page', async () => {
+      const mid = { x: 200, y: 300 };
+      const to = { x: 300, y: 450 };
+      // A glide, as a scenario's is: the arrow passes through mid on its way.
+      await page.mouse.move(to.x, to.y, { steps: 10 });
+      await expect.poll(showsArrow(to), limit).toBe(true);
+      expect(await showsArrow(from)()).toBe(false);
+      expect(await showsArrow(mid)()).toBe(false);
+    });
   });
 
   it("labels keys typed back to back with the names Node gives through showPointer's binding", async () => {

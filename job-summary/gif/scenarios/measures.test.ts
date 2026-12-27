@@ -3,7 +3,7 @@
 
 import { webkit } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { openScenario, runs } from '../test-play.ts';
+import { openScenario, runs, warm } from '../test-play.ts';
 import wide from './measures-wide.ts';
 import phone, { wheelStop, wheelTurn } from './measures.ts';
 import type { Browser, Page } from 'playwright';
@@ -125,6 +125,11 @@ describe.skipIf(!runs)('measures, in WebKit', () => {
   let browser: Browser;
   beforeAll(async () => {
     browser = await webkit.launch();
+    await warm(browser);
+    // the report's first load and first click cost more than later ones too
+    const first = await openScenario(browser, phone);
+    await first.page.locator('#measures-card button.sum[data-op="games"]').click();
+    await first.close();
   });
   afterAll(async () => {
     await browser?.close();
