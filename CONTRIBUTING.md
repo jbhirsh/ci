@@ -68,11 +68,22 @@ a copy. Every Claude session loads it from the user rules folder. There
 applies to every repo's next session:
 
 - **In cloud sessions:** the Default environment's setup script clones this repo beside the
-  session's repo and makes the link. It does so fresh for every session.
+  session's repo and runs `claude-rules/setup.ts`. It does so fresh for every session. The whole
+  script is:
+
+  ```bash
+  #!/bin/bash
+  [ -d ci ] || git clone -q --depth 1 https://github.com/jbhirsh/ci ci
+  node ci/claude-rules/setup.ts --cloud
+  ```
+
+  `--cloud` also puts the hooks in the session's user settings. It adds the auto mode rules only when
+  there are no user settings yet.
+
 - **On your computer:** make the link once, from the folder holding your clone of this repo:
 
   ```bash
-  mkdir -p ~/.claude/rules && ln -sfn "$PWD/ci/claude-rules/CLAUDE.md" ~/.claude/rules/jbhirsh-ci.md
+  node ci/claude-rules/setup.ts
   ```
 
   The link reads the clone as it stands, so pull it to pick up a change.
