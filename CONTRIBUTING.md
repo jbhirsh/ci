@@ -44,10 +44,17 @@ APP_ROOT=../BoardGames node probe/node/run.ts
 The checks CI runs: `npm run lint`, `npm run typecheck`, `npm run format:check`,
 `npm run test:coverage`.
 
+CI runs the tests through `test-limits/`, which holds each to 500 ms:
+
+- A test over 500 ms fails. No comment excuses it.
+- A slow test is timed again, alone, and that time counts. It counts as measured, on any runner.
+
+To time them here: `node test-limits/run.ts`.
+
 ## Required checks
 
-- `Check`: this repo's commit messages, lint, formatting, types, tests at 80% lines per file,
-  pins, writing (`prose/`) and actionlint.
+- `Check`: this repo's commit messages, lint, formatting, types, pins, writing (`prose/`) and
+  actionlint. Also the tests, at 80% lines per file and within their time limits.
 - `Against fog-and-frontier`, `Against sift` and `Against BoardGames`: each tool's self-test
   against that app's `main`, with its dependencies installed.
 - `Description Check`: a PR's description held to the shared shape, as in the apps. Once a push
