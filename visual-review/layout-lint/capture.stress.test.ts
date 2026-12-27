@@ -59,11 +59,12 @@ describe.skipIf(!hasBrowser)('the harder conditions, in a real browser', () => {
     expect(stressFindings([{ condition: 'text at 200%', build: screen }])).toEqual([]);
   });
 
-  it('finds a piece too wide for a 320px screen, and passes one that fits it', async () => {
-    const wide = '<button style="margin:8px;width:400px;height:44px">Go</button>';
-    const fits = '<button style="margin:8px;max-width:calc(100% - 16px);width:400px;height:44px">Go</button>';
-    expect((await under(wide, 'a 320px screen')).length).toBeGreaterThan(0);
-    expect(await under(fits, 'a 320px screen')).toEqual([]);
+  it.each([
+    ['finds a piece too wide for', '', true],
+    ['passes one that fits', 'max-width:calc(100% - 16px);', false],
+  ])('%s a 320px screen', async (_, css, cut) => {
+    const body = `<button style="margin:8px;${css}width:400px;height:44px">Go</button>`;
+    expect((await under(body, 'a 320px screen')).length > 0).toBe(cut);
   });
 
   it.each([
