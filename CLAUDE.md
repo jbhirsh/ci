@@ -18,7 +18,8 @@ Changing and testing a tool against an app is in `CONTRIBUTING.md`.
   - A package the app runs itself comes from the app, through `importFromApp` in `lib/app.ts`.
     Examples are Prettier, Playwright, knip, Vite and jscpd.
   - A library only this repo's code imports is in this repo's `dependencies`. Those libraries
-    are the Anthropic and MCP SDKs, zod, pixelmatch, pngjs and TypeScript. The action that needs
+    are the Anthropic and MCP SDKs, zod, pixelmatch, pngjs, TypeScript, `@actions/artifact` and
+    `@jsquash/webp`. The action that needs
     one installs it from this repo's lockfile. TypeScript is there for `comment-only/` in jobs
     that install nothing of the app's.
   - A bump of one of those reaches all three apps without passing any app's CI. Only this

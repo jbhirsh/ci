@@ -1,5 +1,5 @@
-// Claude Review's pass on the Agent SDK, which Max-plan API credit pays for, unlike Claude Code
-// (jbhirsh/ci#68). Writes the execution file.
+// Claude Review's pass on the Agent SDK (jbhirsh/ci#68). It runs on the Claude subscription first
+// when there is a token for it, then on API credit. Writes the execution file.
 //
 // CLI, run from the app's checkout:
 //

@@ -55,8 +55,8 @@ The checks CI runs: `npm run lint`, `npm run typecheck`, `npm run format:check`,
   row filled. `.github/workflows/pr-description.yml` and `pr-template/body.ts`'s header say
   how.
 - `Mutation Tests (Stryker)`: this repo's own `mutation/` tool on a PR's scope, as
-  `mutation/scope.ts` sets it. It fails under `stryker.config.json`'s `thresholds.break`. It is
-  required once ruleset `main` lists it (ci#157).
+  `mutation/scope.ts` sets it. It fails under `stryker.config.json`'s `thresholds.break`. Ruleset `main` requires it (ci#157).
+- `Claude Review`: the AI review (below).
 
 `.github/workflows/ci.yml` says what the others run.
 
@@ -152,9 +152,9 @@ An app's settings are in
 
   `review/size.ts` has the numbers. No setting or label changes it.
 
-- **Payment.** The Max plan's API credit, in the linked Console organization, pays for it. It
-  doesn't pay for Claude Code, which is why the review left claude-code-action (jbhirsh/ci#68).
-  The review shows each pass's cost in its job summary.
+- **Payment.** The owner's Claude subscription pays first ("Subscription first", below). Past its limit, the Max
+  plan's API credit pays, in the linked Console organization. The review shows each pass's cost in
+  its job summary.
 - **Sign-in.** Workload identity federation: the app's stub passes the four IDs and grants
   `id-token: write`. The Console rule matches by CEL, since its subject-prefix match refuses
   GitHub's `repo:<owner>@<id>/<repo>@<id>` subjects. The rule is
@@ -194,8 +194,8 @@ Each app holds this repo's own `.github/workflows/pr-changes.yml`, which the syn
   (intended). A link to an old change-heading anchor has no target in a description written the
   new way.
 - **Names.** Its workflow is named `PR` and its job `Revision Check`, so a PR's checks list
-  reads `PR / Revision Check`. Two others share the workflow name: `PR / Description Check`
-  and `PR / Record and Attach GIFs` (the GIF recording).
+  reads `PR / Revision Check`. Others share the workflow name: `PR / Description Check`,
+  `PR / Screens Check` and `PR / Record and Attach GIFs` (the GIF recording).
 - **Several workflows named `PR`** means a `workflow_run` listener for `PR` filters on
   `github.event.workflow_run.path`. The callers of pr-gif-attach.yml and visual-review.yml do.
 
@@ -211,8 +211,7 @@ Each app holds this repo's own `.github/workflows/pr-changes.yml`, which the syn
   - A Dependabot run is skipped: its token is read-only and has no secret.
   - A PR with a merge conflict starts no `pull_request` run. So it gets no revision check until
     the conflict is fixed.
-- **Its own concurrency group**, not PR GIFs' attach group, which visual review's attach job
-  shares. The attach group has no `queue: max`, so GitHub keeps one pending run in it. Sharing it
+- **Its own concurrency group**, not PR GIFs' attach group, which the old reusable visual review shares. The attach group has no `queue: max`, so GitHub keeps one pending run in it. Sharing it
   could cancel a waiting attach.
 - **`autofix.exempt`:** the app's `.github/ci.json` needs its entry. Without one,
   `autofix/check-triggers.ts` fails the app's CI for a `pull_request` or `pull_request_target`

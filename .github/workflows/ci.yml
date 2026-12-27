@@ -7,8 +7,7 @@
 # - Against <app>: the app's calls and every tool's self-test, run on the app's
 #   `main`. Unused tools are checked against defaults.
 #
-# A third job, Mutation Tests (Stryker), is required once ruleset main lists it
-# (ci#157).
+# A third job, Mutation Tests (Stryker), is required by ruleset main (ci#157).
 name: CI
 
 on:
