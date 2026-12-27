@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  reasonOf,
   describeBroken,
   generate,
   keepingMotion,
@@ -287,6 +288,42 @@ describe('generate, over one page or several', () => {
   });
 });
 
+describe('reasonOf', () => {
+  it('keeps the first line and the last three of the call log, without colour codes', () => {
+    const log = [
+      'click: Timeout',
+      '  Call log:  ',
+      '\x1b[2m  - waiting\x1b[22m',
+      '  - resolved',
+      '',
+      '  - not stable',
+      '  - retrying',
+      '   ',
+    ];
+    expect(reasonOf(new Error(log.join('\n')))).toBe('click: Timeout\n- resolved\n- not stable\n- retrying');
+  });
+
+  it('keeps what an expect says above its log', () => {
+    const message = [
+      'expect(page).toHaveScreenshot(expected) failed',
+      '',
+      'Timeout: 15000ms',
+      'Failed to take two consecutive stable screenshots.',
+      '',
+      'Call log:',
+      '  - taking page screenshot',
+    ];
+    expect(reasonOf(new Error(message.join('\n')))).toBe(
+      'expect(page).toHaveScreenshot(expected) failed\nTimeout: 15000ms\n' +
+        'Failed to take two consecutive stable screenshots.\n- taking page screenshot',
+    );
+  });
+
+  it('cuts long lines and a long head, and takes what was thrown when it is no error', () => {
+    expect(reasonOf(`${'a'.repeat(400)}\nb\nc\nd\ne\nf`)).toBe(`${'a'.repeat(300)}\nb\nc\nd\ne`);
+  });
+});
+
 describe('generate, a crashed page', () => {
   /** A run of one screen in two themes. `dies` numbers the shots' loads that crash their page. */
   const run = async (
@@ -296,6 +333,7 @@ describe('generate, a crashed page', () => {
     broken = false,
     /** Crashes inside the first shot's mouse move, which then never returns. */
     midMove = false,
+    stuck = false,
   ) => {
     const base = mkdtempSync(path.join(tmpdir(), 'generate-'));
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
@@ -349,7 +387,10 @@ describe('generate, a crashed page', () => {
         themes,
         prepare: async () => undefined,
         ready: async () => undefined,
-        shoot: async (_, name) => void shot.push(name),
+        shoot: async (_, name) => {
+          if (stuck) throw new Error('shoot: Timeout\nCall log:\n  - element is not stable');
+          shot.push(name);
+        },
         another: more ? async () => blank() : undefined,
         strays: () => {
           if (broken) throw new Error('the fixture broke');
@@ -373,7 +414,14 @@ describe('generate, a crashed page', () => {
     expect(failed).toEqual([]);
     expect(shot).toHaveLength(2);
     expect(said).toContain('shooting it again on a new one');
+    expect(said).not.toContain('did not open');
     expect(made).toBeGreaterThan(1);
+  });
+
+  it('says in the log why a screen did not open', async () => {
+    const { failed, said } = await run([], true, ['dark'], false, false, true);
+    expect(failed).toEqual(['shoot: Timeout\n- element is not stable']);
+    expect(said).toContain('route-home-dark: did not open: shoot: Timeout');
   });
 
   it('gives up a call the crash cuts off, which never returns', async () => {
