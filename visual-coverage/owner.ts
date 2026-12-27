@@ -7,7 +7,7 @@
 
 import { AS_OWNER, keyOf, pageName } from './keys.ts';
 import type { Offered, Open, Page, Step } from './keys.ts';
-import { beforeClick, click, rethrowHang, settle } from './settle.ts';
+import { HANDLED_LIMIT_MS, beforeClick, click, rethrowHang, settle } from './settle.ts';
 
 /** How an app makes a page the owner's. */
 export interface Owner {
@@ -138,15 +138,26 @@ const placeOf = (controls: readonly Control[], { nth, name }: Step): number => {
   return named.sort((a, b) => Math.abs(a - nth) - Math.abs(b - nth))[0];
 };
 
-/** Clicks the step's control on the screen on top. False when nothing changed. */
-export async function press(page: Page, step: Step, owner: Owner): Promise<boolean> {
+/**
+ * Clicks the step's control on the screen on top. False when nothing changed.
+ *
+ * A `known` change is waited for: a lazy sheet's code can run after the page looks settled.
+ */
+export async function press(page: Page, step: Step, owner: Owner, known = false): Promise<boolean> {
   await beforeClick(page);
   // Kept in the page, so it is compared there and no value is built into code.
   await page.evaluate(`(window.__before = ${IDENTITY})`);
   const nth = placeOf((await screenNow(page)).controls, step);
   await click(page.locator(`[data-crawl="${nth}"]`).nth(0));
   await settle(page);
-  if (!(await page.evaluate(`${IDENTITY} !== window.__before`))) return false;
+  const changed = `${IDENTITY} !== window.__before`;
+  if (!(await page.evaluate(changed))) {
+    if (!known) return false;
+    // Past the limit, the look below says nothing changed.
+    await page.waitForFunction(changed, undefined, { timeout: HANDLED_LIMIT_MS }).catch(() => undefined);
+    await settle(page);
+    if (!(await page.evaluate(changed))) return false;
+  }
   await owner.settled(page);
   return true;
 }

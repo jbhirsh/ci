@@ -70,7 +70,7 @@ function fake(site: Site) {
     },
     locator: (sel: string) =>
       sel.startsWith('[data-crawl') ? { nth: () => herClick(Number(/\d+/.exec(sel)![0])) } : body,
-    // Only a pop-up's own controls wait, for it to be there.
+    // A pop-up's own controls wait for it to be there, and a replayed owner click for its change.
     waitForFunction: async () => true,
   } as unknown as Page;
   const hers: Owner = {
@@ -164,6 +164,23 @@ describe('crawl, with an owner', () => {
       { owner: f.hers },
     );
     expect(await f.page.evaluate('open')).toEqual([{ role: 'dialog', name: 'Log' }]);
+  });
+
+  it('replays her click whose pop-up comes after the page settled', async () => {
+    const f = fake({ '/': { hers: [{ name: 'Log' }] } });
+    let late = false;
+    const evaluate = f.page.evaluate.bind(f.page);
+    f.page.evaluate = (async (expr: string) => {
+      if (late && expr.endsWith('!== window.__before')) return true;
+      return evaluate(expr);
+    }) as typeof f.page.evaluate;
+    f.page.waitForFunction = async () => void (late = true);
+    const steps = [
+      { scope: 'body' as const, nth: 0, name: 'owner', kind: 'switch' as const },
+      { scope: 'body' as const, nth: 0, name: 'Log', kind: 'owner' as const },
+    ];
+    await replay(f.page, 'http://app.test', '/', steps, { owner: f.hers });
+    expect(late).toBe(true);
   });
 
   it('replays a switch, and says which of her clicks opened nothing', async () => {

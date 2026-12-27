@@ -233,6 +233,27 @@ describe('press', () => {
     expect(await press(f.page, { scope: 'body', nth: 1, name: 'Same' }, f.owner())).toBe(false);
     expect(f.log.settled).toBe(0);
   });
+
+  it('waits for a change a click is known to make, when it comes after the page settled', async () => {
+    const f = app();
+    const waits: unknown[] = [];
+    f.page.waitForFunction = async (expr, _arg, options) => {
+      waits.push([expr.endsWith('!== window.__before'), options]);
+      f.go('sheet');
+    };
+    expect(await press(f.page, { scope: 'body', nth: 1, name: 'Same' }, f.owner(), true)).toBe(true);
+    expect(waits).toEqual([[true, { timeout: 30_000 }]]);
+    expect(f.log.settled).toBe(1);
+  });
+
+  it('says so when a known change never comes', async () => {
+    const f = app();
+    f.page.waitForFunction = async () => {
+      throw new Error('page.waitForFunction: Timeout 30000ms exceeded.');
+    };
+    expect(await press(f.page, { scope: 'body', nth: 1, name: 'Same' }, f.owner(), true)).toBe(false);
+    expect(f.log.settled).toBe(0);
+  });
 });
 
 describe('look', () => {
