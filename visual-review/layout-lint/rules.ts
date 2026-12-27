@@ -1602,6 +1602,8 @@ export function overlapping(screen: Screen): Finding[] {
   }
   // words running into a neighboring control (an overlong note over its button), judged by ink
   for (const [t, c] of runInPairs(screen)) {
+    // A field's words mirrored under it share its box. Cut by a scroll, their ink is read from what covers them.
+    if (t.cutByScroll && within(t.box, c.box) && within(c.box, t.box)) continue;
     const a = t.ink ?? t.box;
     const { w, h } = shared(a, c.box);
     if (w <= 2 || h <= 2 || within(a, c.box) || within(c.box, a)) continue;

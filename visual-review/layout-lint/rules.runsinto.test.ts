@@ -38,6 +38,14 @@ describe('text that runs into a control', () => {
     expect(found(text({ ink: { x: 20, y: 103, w: 150, h: 14 } }), button())).toEqual([]);
   });
 
+  it('passes a field’s words mirrored under it and cut by a scroll, their ink read from what covers them', () => {
+    const box = { x: 74, y: -60, w: 254, h: 92 };
+    const header = { x: 72, y: 21, w: 93, h: 12 };
+    expect(found(text({ box, ink: header, cutByScroll: true }), button({ box }))).toEqual([]);
+    // words cut by a scroll over another control are still judged
+    expect(found(text({ cutByScroll: true }), button())).toEqual(['t']);
+  });
+
   it('passes words clear of the control, or only touching it', () => {
     expect(found(text({ box: { x: 20, y: 100, w: 150, h: 20 }, ink: undefined }), button())).toEqual([]);
     expect(found(text({ ink: { x: 20, y: 103, w: 180, h: 14 } }), button())).toEqual([]);
