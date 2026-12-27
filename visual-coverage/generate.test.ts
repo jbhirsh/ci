@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   reasonOf,
-  describeBroken,
+  faults,
   generate,
   keepingMotion,
   recordAnswers,
@@ -594,6 +594,33 @@ describe('generate, a screen that breaks', () => {
     expect(out.failed).toEqual({ '/': 'plain text' });
   });
 
+  it('fails on a screen that was not shot, naming it, before what broke', () => {
+    const none = mkdtempSync(path.join(tmpdir(), 'faults-'));
+    const broke = '1 generated shot(s) broke a rule:\n\nroute-a\ncontrast';
+    expect(faults({ failed: {}, broken: {} }, none)).toBe('');
+    expect(faults({ failed: { '/': 'Timeout', '/a': 'gone' }, broken: {} }, none)).toBe(
+      '2 screen(s) the search found were not shot:\n\n/\nTimeout\n\n/a\ngone',
+    );
+    expect(faults({ failed: {}, broken: { 'route-a': 'contrast' } }, none)).toBe(broke);
+    expect(faults({ failed: { '/': 'Timeout' }, broken: { 'route-a': 'contrast' } }, none)).toBe(
+      `1 screen(s) the search found were not shot:\n\n/\nTimeout\n\n${broke}`,
+    );
+  });
+
+  it('leaves a screen with a reasoned exception to the comparison', () => {
+    const app = mkdtempSync(path.join(tmpdir(), 'faults-'));
+    const failed = { '/why': 'Timeout', '/blank': 'Timeout' };
+    writeFileSync(
+      path.join(app, 'visual-coverage.json'),
+      JSON.stringify({ exceptions: { '/why': 'needs a camera', '/blank': ' ' } }),
+    );
+    expect(faults({ failed, broken: {} }, app)).toBe('1 screen(s) the search found were not shot:\n\n/blank\nTimeout');
+    for (const text of ['not json', '{}']) {
+      writeFileSync(path.join(app, 'visual-coverage.json'), text);
+      expect(faults({ failed, broken: {} }, app)).toContain('2 screen(s)');
+    }
+  });
+
   it('finds nothing broken with no checks given', async () => {
     expect((await broke(async () => undefined)).broken).toEqual({});
   });
@@ -735,7 +762,9 @@ describe('generate, for an app that describes its owner', () => {
 
 describe('the checks of a generated shot', () => {
   it('words what broke, by shot', () => {
-    expect(describeBroken({ 'route-home-dark': 'label: no name', 'route-home-light': 'contrast' })).toBe(
+    const none = mkdtempSync(path.join(tmpdir(), 'faults-'));
+    const broken = { 'route-home-dark': 'label: no name', 'route-home-light': 'contrast' };
+    expect(faults({ failed: {}, broken }, none)).toBe(
       '2 generated shot(s) broke a rule:\n\nroute-home-dark\nlabel: no name\n\nroute-home-light\ncontrast',
     );
   });
@@ -798,6 +827,7 @@ describe('generate, the trace of a failed screen', () => {
       replayReady?: (nth: number) => Promise<void>;
       shootFails?: string;
       strays?: readonly string[];
+      exceptions?: Record<string, string>;
     } = {},
   ) {
     const started: unknown[] = [];
@@ -829,6 +859,8 @@ describe('generate, the trace of a failed screen', () => {
     };
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     const atEnd: string[] = [];
+    const base = mkdtempSync(path.join(tmpdir(), 'generate-'));
+    if (o.exceptions) writeFileSync(path.join(base, 'visual-coverage.json'), JSON.stringify(o));
     const run = await generate(
       page,
       'http://localhost',
@@ -847,7 +879,7 @@ describe('generate, the trace of a failed screen', () => {
       },
       0,
       '',
-      mkdtempSync(path.join(tmpdir(), 'generate-')),
+      base,
       [
         { everyTheme: true, find: async (_, name) => (o.find ? o.find(name) : 'broken') },
         { atEnd: true, find: async (_, name) => (atEnd.push(name), '') },
@@ -935,6 +967,19 @@ describe('generate, the trace of a failed screen', () => {
       'trace 1 of 3, route-home-one: the replay did not finish: it was still running after 5 s',
       'no trace for 2 more failed screen(s): route-home-two, route-home-three',
     ]);
+  });
+
+  it('replays a screen that could not be shot, for its trace', async () => {
+    const run = await failing({ find: () => '', shootFails: 'boom' });
+    await run.retrace();
+    expect(run.stopped).toEqual(['replay/trace-route-home-one.zip']);
+    expect(run.said()[0]).toContain('route-home-one: the replay did not reproduce the failure');
+  });
+
+  it('leaves an excused screen that could not be shot without a trace', async () => {
+    const run = await failing({ find: () => '', shootFails: 'boom', exceptions: { '/': 'needs a camera' } });
+    await run.retrace();
+    expect(run.stopped).toEqual([]);
   });
 
   it('replays a screen that could not be shot but strayed', async () => {

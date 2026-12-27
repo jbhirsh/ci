@@ -1,8 +1,8 @@
 // (A template: sync/manifest.json puts it in each app as coverage.spec.ts.) The one spec taking the
 // generated shots (ci#317), with the app's `adapter.ts` beside it.
 //
-// A failed shot never fails it, but page rule breaks do (ci#400). Axe runs every theme; the other
-// checks once a state.
+// A screen that does not open fails it, and so does a page rule break (ci#400). Axe runs every
+// theme; the other checks once a state.
 //
 // It records no trace as it runs, to save time. Failed screens are replayed with tracing on.
 
@@ -11,7 +11,7 @@ import { describeProblems as describeKeys, keyboardProblems } from '../keys-chec
 import { layoutChecks } from '../layout-check.ts';
 import { describeProblems as describeMotion, motionProblems } from '../motion-check.ts';
 import { adapter } from './adapter.ts';
-import { describeBroken, generate, keepingMotion, sharedOf, sliceOf } from './generate.ts';
+import { faults, generate, keepingMotion, sharedOf, sliceOf } from './generate.ts';
 import { suffixOf } from './record.ts';
 
 // Unset, this one run shoots everything; a workflow that shares a project's shots between
@@ -58,7 +58,7 @@ adapter.test(
       shared,
     );
     ({ retrace } = run);
-    const { broken } = run;
-    if (Object.keys(broken).length > 0) throw new Error(describeBroken(broken));
+    const wrong = faults(run);
+    if (wrong) throw new Error(wrong);
   },
 );
