@@ -19,6 +19,7 @@
       "package.json",
       "package-lock.json",
       ".github/workflows/ci.yml",
+      ".github/workflows/mutation-baseline.yml",
       ".github/workflows/self-mutation-sweep.yml",
       "mutation/**/action.yml"
     ],
