@@ -23,7 +23,7 @@ function starts(event_name: 'status' | 'workflow_run', event: Record<string, unk
 }
 
 const finished = (name: string, head_branch: string, conclusion = 'success') =>
-  starts('workflow_run', { workflow_run: { name, head_branch, conclusion } });
+  starts('workflow_run', { workflow: { name }, workflow_run: { head_branch, conclusion } });
 
 describe('a draft whose last check finishes is still looked at', () => {
   it('for every listed workflow that ran on the PR’s branch', () => {

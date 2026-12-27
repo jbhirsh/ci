@@ -28,6 +28,6 @@ runs:
         APP_TOKEN: ${{ inputs.app-token }}
         SHA: ${{ github.event.sha || github.event.workflow_run.head_sha }}
         # Which workflow finished; empty for a status.
-        WORKFLOW: ${{ github.event.workflow_run.name }}
+        WORKFLOW: ${{ github.event.workflow.name }}
         DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       run: node "$GITHUB_ACTION_PATH/../when-green.ts"

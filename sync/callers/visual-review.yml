@@ -1,5 +1,4 @@
 name: Visual review
-
 # Visual review (ci#64) after E2E, the GIF bot or the description tool. It compares screenshots
 # with main's, sets `PR / Visual changes` and writes the table. It runs main's copy, never PR code,
 # and shows no PR row.
@@ -11,6 +10,9 @@ on:
     types: [completed]
 
 permissions: {}
+
+# The commit, so a later push or merge can find and cancel this run (cancel-older/).
+run-name: Visual review · ${{ github.event.workflow_run.head_sha }}
 
 jobs:
   screens:

@@ -20,7 +20,11 @@ type Run = {
 
 /** A run's job, with GitHub's expressions read as JavaScript. */
 function caller(file: string) {
-  const { jobs } = parse(readFileSync(path.join(import.meta.dirname, file), 'utf8')) as { jobs: { screens: Job } };
+  const workflow = parse(readFileSync(path.join(import.meta.dirname, file), 'utf8')) as {
+    'run-name': string;
+    jobs: { screens: Job };
+  };
+  const { jobs } = workflow;
   const job = jobs.screens;
   const read = (expression: string, workflow_run: Run) =>
     runInNewContext(expression, {
@@ -28,6 +32,7 @@ function caller(file: string) {
       contains: (all: string, one: string) => all.includes(one),
     }) as unknown;
   return {
+    title: workflow['run-name'],
     job,
     starts: (run: Run) => read(job.if, run),
     group: (run: Run) =>
@@ -51,10 +56,13 @@ describe.each([
   ['./variants/BoardGames/visual-review.yml', 'visual-shots'],
   ['./variants/sift/visual-review.yml', 'ci'],
 ])('%s', (file, shots) => {
-  const { job, starts, group } = caller(file);
+  const { title, job, starts, group } = caller(file);
   const commit = 'visual-review-o/app-abc';
   const alone = 'visual-review-o/app-7';
 
+  it('names its commit in the title, for cancel-older', () => {
+    expect(title).toBe('Visual review · ${{ github.event.workflow_run.head_sha }}');
+  });
   it('keeps one waiting run for each commit of a PR', () => {
     expect(job.concurrency['cancel-in-progress']).toBe(false);
     expect(job.concurrency.queue).toBeUndefined();

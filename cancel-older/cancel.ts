@@ -1,7 +1,8 @@
-// Cancels a PR's unfinished runs that nothing needs: an older commit's while it is open. Once it
-// is merged or closed, all started before that. Later ones are the merge's own (sift's README
-// screenshots, on `closed`). Main's pushes, schedules and `workflow_run` runs are never touched.
-// Concurrency groups don't see a close, and some queue rather than cancel.
+// Cancels a PR's unfinished runs that nothing needs: an older commit's while it is open, all
+// earlier ones once closed. Later ones are the merge's own. Main's pushes and schedules are never
+// touched.
+//
+// GitHub files follow-up runs under main. Some name their commit in their title.
 //
 //   node cancel.ts   (env: REPO, PR, BEFORE, GITHUB_RUN_ID, GH_TOKEN with actions: write)
 
@@ -53,7 +54,8 @@ export function cancelOlder(env: Record<string, string | undefined>, api: Api, s
     (api('GET', `repos/${repo}/actions/runs?${query}&per_page=100`) as { workflow_runs: Run[] }).workflow_runs;
   // A preview's smoke test names no branch, only its commit.
   const old = open ? before : sha;
-  const runs = [...list(`branch=${encodeURIComponent(ref)}`), ...(old ? list(`head_sha=${old}`) : [])];
+  const runs = list(`branch=${encodeURIComponent(ref)}`);
+  if (old) runs.push(...list(`head_sha=${old}`));
   // Read again after listing, or a push in between would make the new commit's runs look old.
   const now = read();
   const seen = new Set([Number(current)]);
@@ -70,6 +72,47 @@ export function cancelOlder(env: Record<string, string | undefined>, api: Api, s
       say(`Cancelled run ${run.id} (${run.head_sha.slice(0, 7)}).`);
     } catch (error) {
       say(`::notice::cancel-older: run ${run.id} wasn't cancelled: ${(error as Error).message}`);
+    }
+  }
+  const stale = open ? before : sha;
+  if (stale && stale !== (open ? now.head.sha : '')) {
+    cancelFollowUps({ repo, pr: Number(number), sha: stale, main: from.default_branch }, api, say);
+  }
+}
+
+/** Cancels the waiting follow-up runs of a commit this PR no longer needs. */
+function cancelFollowUps(
+  { repo, pr, sha, main }: { repo: string; pr: number; sha: string; main: string },
+  api: Api,
+  say: (line: string) => void,
+): void {
+  // A commit already on main has main's own follow-ups, which settle other PRs.
+  const { status: where } = api('GET', `repos/${repo}/compare/${main}...${sha}`) as { status: string };
+  if (where === 'behind' || where === 'identical') return;
+  // Another open PR may be at that commit, such as one stacked on this branch.
+  const pulls = api('GET', `repos/${repo}/commits/${sha}/pulls?per_page=100`) as {
+    number: number;
+    state: string;
+    head: { sha: string };
+  }[];
+  if (pulls.some((p) => p.number !== pr && p.state === 'open' && p.head.sha === sha)) return;
+  // Their waiting runs are useless for this commit now. A running one may be posting, so it finishes.
+  for (const workflow of ['visual-review.yml', 'review-when-green.yml']) {
+    for (const status of ['queued', 'pending']) {
+      try {
+        const route = `repos/${repo}/actions/workflows/${workflow}/runs?status=${status}&per_page=100`;
+        for (const run of (api('GET', route) as { workflow_runs: Run[] }).workflow_runs) {
+          if (!run.display_title?.endsWith(` · ${sha}`)) continue;
+          try {
+            api('POST', `repos/${repo}/actions/runs/${run.id}/cancel`);
+            say(`Cancelled ${workflow} run ${run.id} (${sha.slice(0, 7)}).`);
+          } catch (error) {
+            say(`::notice::cancel-older: run ${run.id} wasn't cancelled: ${(error as Error).message}`);
+          }
+        }
+      } catch (error) {
+        say(`::notice::cancel-older: ${workflow}'s ${status} runs weren't listed: ${(error as Error).message}`);
+      }
     }
   }
 }
