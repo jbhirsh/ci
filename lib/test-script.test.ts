@@ -25,6 +25,16 @@ function script(): string {
 
 const seen = () => (globalThis as { seen?: Seen[] }).seen ?? [];
 
+// The guards are vitest.config.ts's: without them a script could push to GitHub from a test.
+const kept = (env: Record<string, string | undefined>) => ({
+  TMPDIR: env.TMPDIR,
+  GIT_ALLOW_PROTOCOL: 'file',
+  HTTPS_PROXY: 'http://127.0.0.1:9',
+  https_proxy: 'http://127.0.0.1:9',
+  NO_PROXY: 'localhost,127.0.0.1,::1',
+  no_proxy: 'localhost,127.0.0.1,::1',
+});
+
 describe('runAsScript', () => {
   it('runs the file as node would, with only the env given, and puts everything back', async () => {
     const file = script();
@@ -40,8 +50,8 @@ describe('runAsScript', () => {
       expect(await runAsScript(file, ['check', '--issue'], env)).toBe(3);
       expect(seen().at(-1)).toStrictEqual({
         argv: [process.execPath, file, 'check', '--issue'],
-        // This test file's TMPDIR kept (lib/test-tmpdir.ts), and nothing else.
-        env: { TMPDIR: before.values.TMPDIR, PATH: '/bin', EXIT: '3' },
+        // This test file's TMPDIR and network guards kept, and nothing else.
+        env: { ...kept(before.values), PATH: '/bin', EXIT: '3' },
         exitCode: undefined,
       });
       expect(process.argv).toBe(before.argv);
@@ -59,7 +69,7 @@ describe('runAsScript', () => {
 
   it("takes a TMPDIR given in place of the test file's", async () => {
     await runAsScript(script(), [], { TMPDIR: '/elsewhere' });
-    expect(seen().at(-1)?.env).toStrictEqual({ TMPDIR: '/elsewhere' });
+    expect(seen().at(-1)?.env).toStrictEqual({ ...kept(process.env), TMPDIR: '/elsewhere' });
   });
 
   it("keeps Node's env, which holds every value as a string", async () => {

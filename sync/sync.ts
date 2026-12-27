@@ -442,10 +442,13 @@ export function guard({
 
 /**
  * git in a folder, its output as text. The environment's `GIT_*` is left out, so no hook or caller
- * setting reaches it.
+ * setting reaches it. `GIT_ALLOW_PROTOCOL` stays: the tests set it to keep git off the network
+ * (vitest.config.ts).
  */
 export function gitIn(cwd: string): Git {
-  const base = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
+  const base = Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_') || key === 'GIT_ALLOW_PROTOCOL'),
+  );
   return (args, { input, env = {} } = {}) =>
     execFileSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], {
       cwd,

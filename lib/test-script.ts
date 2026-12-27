@@ -13,6 +13,10 @@ import { vi } from 'vitest';
 
 type Env = Record<string, string | undefined>;
 
+// What a script keeps of this test file's environment. TMPDIR is removed with the file. The rest
+// keeps git and gh off the network (vitest.config.ts).
+const KEPT = ['TMPDIR', 'GIT_ALLOW_PROTOCOL', 'HTTPS_PROXY', 'https_proxy', 'NO_PROXY', 'no_proxy'];
+
 /** Makes Node's own `process.env` hold exactly `values`, so it keeps its string-only rules. */
 function setEnv(values: Env) {
   for (const name of Object.keys(process.env)) delete process.env[name];
@@ -28,8 +32,7 @@ function setEnv(values: Env) {
 async function importFresh(file: string, argv: string[], env?: Env): Promise<number | string | null | undefined> {
   const saved = { argv: process.argv, env: { ...process.env }, exitCode: process.exitCode };
   process.argv = argv;
-  // TMPDIR stays: it is this test file's own, so the script's files are removed with it.
-  if (env) setEnv({ TMPDIR: saved.env.TMPDIR, ...env });
+  if (env) setEnv({ ...Object.fromEntries(KEPT.map((name) => [name, saved.env[name]])), ...env });
   process.exitCode = undefined;
   try {
     vi.resetModules();
@@ -43,8 +46,8 @@ async function importFresh(file: string, argv: string[], env?: Env): Promise<num
 }
 
 /**
- * Runs `file` as `node file …args` with `env` as its whole environment (plus TMPDIR); returns the exit status, 0
- * if unset.
+ * Runs `file` as `node file …args` with `env` as its environment, plus what `KEPT` names. Returns the
+ * exit status, 0 if unset.
  */
 export async function runAsScript(file: string, args: string[], env: Env): Promise<number> {
   return Number((await importFresh(file, [process.execPath, file, ...args], env)) ?? 0);

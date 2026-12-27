@@ -11,7 +11,16 @@ export default defineConfig({
     exclude: ['node_modules/**', '.stryker-tmp/**'],
     // Tests never write to the runner's summary or outputs, or made-up results would show on the
     // run's page. Tests checking them use their own files.
-    env: { GITHUB_STEP_SUMMARY: '', GITHUB_OUTPUT: '' },
+    // No network for git or gh: a mutant once force-pushed sift.
+    env: {
+      GITHUB_STEP_SUMMARY: '',
+      GITHUB_OUTPUT: '',
+      GIT_ALLOW_PROTOCOL: 'file',
+      HTTPS_PROXY: 'http://127.0.0.1:9',
+      https_proxy: 'http://127.0.0.1:9',
+      NO_PROXY: 'localhost,127.0.0.1,::1',
+      no_proxy: 'localhost,127.0.0.1,::1',
+    },
     // Each test file gets its own temp directory, removed at its end: Stryker's per-mutant reruns
     // filled the disk (lib/test-tmpdir.ts).
     setupFiles: ['lib/test-tmpdir.ts', 'lib/test-webkit.ts'],
