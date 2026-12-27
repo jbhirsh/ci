@@ -368,6 +368,9 @@ BoardGames and fog-and-frontier through the sync, with no setting.
   The spec fails after its last shot, naming each broken one. A failed spec uploads no shots,
   as a handwritten failure does.
 
+  A PR run skips the lint on a screen main already passed with the same build
+  (`layout-lint/passed.ts`). The app's screenshot jobs need `actions: read` for that.
+
 - **The comparison** (`compare.ts`) fails:
   - an offered key with no shot;
   - a handwritten shot with no `why` or identical to the generated one;

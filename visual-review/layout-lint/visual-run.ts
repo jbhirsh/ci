@@ -5,6 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { failed, printed } from './report.ts';
 import { FREEZE } from './snapshot.ts';
+import { gate } from './passed.ts';
 import { liveStress } from './live.ts';
 import type { LivePage } from './live.ts';
 import { lintState } from './state.ts';
@@ -111,9 +112,8 @@ const PHONE_MAX = 500;
 export const MARK_UNSTUCK = `document.querySelectorAll('[style]').forEach((e) => { if (e.style.position === 'static') e.setAttribute('data-lint-unstuck', ''); })`;
 
 /**
- * Lints a visual test's final screen, writing page, pictures and result to `out`. The frozen copy
- * gives the standing screen; live.ts measures harder conditions on the live page. Returns printed
- * findings if unmarked, else null.
+ * Lints a visual test's final screen, writing page, pictures and result to `out`. Returns the
+ * printed findings, else null. A screen main already passed is not linted again (passed.ts).
  */
 export async function lintVisualState(
   page: VisualPage,
@@ -122,14 +122,22 @@ export async function lintVisualState(
   received: Received,
   linting: typeof lintState = lintState,
   stressing: typeof liveStress = liveStress,
+  gating: typeof gate = gate,
 ): Promise<string | null> {
   const name = stateName(title);
   mkdirSync(out, { recursive: true });
   const file = path.join(out, `${name}.html`);
   await page.evaluate(MARK_UNSTUCK);
-  writeFileSync(file, await frozenPage(page, received));
+  const html = await frozenPage(page, received);
+  writeFileSync(file, html);
   const size = page.viewportSize() ?? { width: 402, height: 874 };
   const dark = await page.evaluate<boolean>("matchMedia('(prefers-color-scheme: dark)').matches");
+  const known = gating();
+  const key = known?.key({ html, ...size, dark });
+  if (key && known!.passed(key)) {
+    known!.record('skipped', key);
+    return null;
+  }
   // a desktop's screen is held to every rule but axe's (below), and to none of the harder conditions
   const wide = size.width > PHONE_MAX;
   // after the copy is frozen, so the conditions (and their undoing) never reach it
@@ -150,5 +158,7 @@ export async function lintVisualState(
   // naming components only matters for a review page's mock parts, so unreviewed built screens
   // aren't held to it
   const findings = result.findings.filter((f) => f.rule !== 'components');
-  return failed(findings) ? printed(findings, result.checked) : null;
+  if (failed(findings)) return printed(findings, result.checked);
+  if (key) known!.record('passed', key);
+  return null;
 }

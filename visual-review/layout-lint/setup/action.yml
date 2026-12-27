@@ -11,7 +11,10 @@ description: >-
   also installs Inter and draws the phone's system fonts in it: an app that asks
   for -apple-system would otherwise be drawn in DejaVu Sans, far wider than the
   iPhone's SF, and both its screenshots and the lint would judge a screen no one
-  sees. Needs Node 24, which the lint's TypeScript runs on.
+  sees. In a run off the default branch it also fetches the screens main's lint
+  passed, to skip those a build leaves unchanged (../passed.ts). That takes
+  `actions: read`; without it every screen is checked. Needs Node 24, which the
+  lint's TypeScript runs on.
 
 inputs:
   ref:
@@ -21,8 +24,7 @@ inputs:
     description: >-
       Whether the lint also checks the coverage check's generated shots (coverage.spec.ts), not only the
       handwritten visual tests. Off for jbhirsh/fog-and-frontier, which is paused.
-      Its screens have never been linted, and it does not call this action today. The default keeps them
-      unlinted if it starts to. Remove that exception when it resumes.
+      Its generated screens have never been linted. Remove that exception when it resumes.
     default: ${{ github.repository != 'jbhirsh/fog-and-frontier' }}
 
 runs:
@@ -54,3 +56,10 @@ runs:
       run: |
         echo "LAYOUT_LINT=$GITHUB_WORKSPACE/.layout-lint-ci" >> "$GITHUB_ENV"
         echo "LAYOUT_LINT_CRAWLED=$CRAWLED" >> "$GITHUB_ENV"
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      run: |
+        echo "LAYOUT_LINT_RECORD=visual-shots/layout-passed" >> "$GITHUB_ENV"
+        node "$GITHUB_ACTION_PATH/../passed.ts" fetch

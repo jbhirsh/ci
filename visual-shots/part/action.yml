@@ -3,8 +3,8 @@ description: >-
   For a screenshot job split across machines (a matrix running
   `playwright test --shard=<part>/<parts>`), so a pull request waits for the
   slowest part and not for all the shots in turn. The part's last step: it
-  uploads its shots and coverage sidecars as
-  `visual-shots-part-<part>`, for visual-shots/join to put together in the job
+  uploads its shots, coverage sidecars and
+  layout lint record as `visual-shots-part-<part>`, for visual-shots/join to put together in the job
   that follows. It needs no token.
 
 inputs:

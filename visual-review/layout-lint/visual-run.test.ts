@@ -262,3 +262,39 @@ describe('lintVisualState', () => {
     expect(inputs[0].stress).toBe(STRESSED);
   });
 });
+
+describe('lintVisualState with a gate (passed.ts)', () => {
+  const run = async (passed: boolean, findings: Finding[]) => {
+    const records: string[] = [];
+    const screens: object[] = [];
+    let linted = false;
+    const found = await lintVisualState(
+      fakePage({ dark: true }).page,
+      't',
+      mkdtempSync(path.join(tmpdir(), 'vr-')),
+      async () => undefined,
+      async () => {
+        linted = true;
+        return { findings, checked: 1 } as never;
+      },
+      async () => [],
+      () => ({
+        key: (screen) => String(screens.push(screen)),
+        passed: () => passed,
+        record: (verb) => records.push(verb),
+      }),
+    );
+    return { found, linted, records, screens };
+  };
+
+  it('skips a screen that already passed, and records the skip', async () => {
+    expect(await run(true, [finding()])).toMatchObject({ found: null, linted: false, records: ['skipped'] });
+  });
+
+  it('records a screen that passes now, and not one that fails', async () => {
+    const passed = await run(false, []);
+    expect(passed).toMatchObject({ found: null, linted: true, records: ['passed'] });
+    expect(passed.screens).toEqual([{ html: expect.stringContaining('<'), width: 402, height: 874, dark: true }]);
+    expect(await run(false, [finding()])).toMatchObject({ linted: true, records: [] });
+  });
+});
