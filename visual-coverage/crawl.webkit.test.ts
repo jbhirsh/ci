@@ -1,18 +1,18 @@
-// The crawl in real WebKit, against a small site served from this test. A second site covers a name
-// box's saved-data list.
+// The crawl in real WebKit, against a small site this test answers. A second site covers a name
+// box's saved-data list. Each crawl runs once, for all the tests that read it.
 //
 // This repo's Check job installs WebKit (ci.yml), so it always runs there. Elsewhere it needs
 // `npx playwright install --with-deps webkit`; Claude's cloud has only Chromium.
 
 import { existsSync } from 'node:fs';
-import { createServer } from 'node:http';
-import type { Server } from 'node:http';
 import { webkit } from 'playwright';
-import type { Browser } from 'playwright';
+import type { Browser, Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { crawl } from './crawl.ts';
+import type { Crawl } from './crawl.ts';
 
 const runs = Boolean(process.env.CI) || existsSync(webkit.executablePath());
+const ORIGIN = 'http://app.test';
 
 const HOME = `<a href="/g/a">A</a><a href="/g/b">B</a><a href="/g/c">C</a><a href="/about">About</a><a href="/hid">Hid</a><a href="https://elsewhere.test/x">out</a><a href="/rules/book.pdf">pdf</a><a href="/file">file</a>
 <button aria-haspopup="dialog" onclick="openAdd()">Add</button>
@@ -75,54 +75,48 @@ wire(document.getElementById('box2'), 'list2', 'Partners', 'Bo', (g) => document
 </script>`,
 };
 
-/** Serves `pages` on a port of its own. */
-async function serve(pages: Record<string, string>): Promise<{ server: Server; origin: string }> {
-  const server = createServer((req, res) => {
-    const body = pages[req.url ?? ''];
-    res.writeHead(body === undefined ? 404 : 200, { 'content-type': 'text/html' }).end(body ?? 'no');
+/** A page that `pages` answers, with no server. `/file` is a download. */
+async function sitePage(browser: Browser, pages: Record<string, string>): Promise<Page> {
+  const page = await browser.newPage();
+  await page.route('**/*', (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === '/file')
+      return route.fulfill({
+        contentType: 'application/octet-stream',
+        headers: { 'content-disposition': 'attachment; filename=x.bin' },
+        body: 'x',
+      });
+    const body = pages[pathname];
+    return route.fulfill({ status: body === undefined ? 404 : 200, contentType: 'text/html', body: body ?? 'no' });
   });
-  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-  return { server, origin: `http://127.0.0.1:${(server.address() as { port: number }).port}` };
+  return page;
 }
 
 describe.skipIf(!runs)('crawl, in WebKit', () => {
-  let server: Server;
   let browser: Browser;
-  let origin = '';
+  let alone: Crawl;
+  let together: Crawl;
+  let loads = 0;
+  let deleted: string | undefined;
   beforeAll(async () => {
-    server = createServer((req, res) => {
-      if (req.url === '/file') {
-        res
-          .writeHead(200, {
-            'content-type': 'application/octet-stream',
-            'content-disposition': 'attachment; filename=x.bin',
-          })
-          .end('x');
-        return;
-      }
-      const body = SITE[req.url ?? ''];
-      res.writeHead(body === undefined ? 404 : 200, { 'content-type': 'text/html' }).end(body ?? 'no');
-    });
-    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-    origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
     browser = await webkit.launch();
-  });
+    const [one, ...three] = await Promise.all([0, 1, 2, 3].map(() => sitePage(browser, SITE)));
+    [alone, together] = await Promise.all([
+      crawl(one, ORIGIN, { prepare: async () => void (loads += 1) }),
+      crawl(three[0], ORIGIN, { more: three.slice(1) }),
+    ]);
+    deleted = await one.evaluate(() => document.body.dataset.deleted);
+  }, 120_000);
   afterAll(async () => {
     await browser?.close();
-    server?.close();
   });
 
-  it('finds the same, in the same order, on three pages as on one', async () => {
-    const [one, ...three] = await Promise.all([0, 1, 2, 3].map(() => browser.newPage()));
-    const alone = await crawl(one, origin);
-    const together = await crawl(three[0], origin, { more: three.slice(1) });
+  it('finds the same, in the same order, on three pages as on one', () => {
     expect(together).toEqual(alone);
   });
 
-  it('finds the routes, the dialog, the menu inside it, and skips what is destructive', async () => {
-    const page = await browser.newPage();
-    const found = await crawl(page, origin);
-    expect(found.offered.map((o) => o.key).sort()).toEqual(
+  it('finds the routes, the dialog, the menu inside it, and skips what is destructive', () => {
+    expect(alone.offered.map((o) => o.key).sort()).toEqual(
       [
         '/',
         '/about',
@@ -133,42 +127,37 @@ describe.skipIf(!runs)('crawl, in WebKit', () => {
         '/ › dialog:Add game › menu:More options',
       ].sort(),
     );
-    expect(found.skipped.sort()).toEqual([
+    expect(alone.skipped.toSorted()).toEqual([
       '/: "Blocked" (could not be clicked)',
       '/: "Delete all" (a destructive name)',
       '/file: a download',
     ]);
-    const menu = found.offered.find((o) => o.key.endsWith('menu:More options'))!;
+    const menu = alone.offered.find((o) => o.key.endsWith('menu:More options'))!;
     expect(menu.steps.map((s) => s.name)).toEqual(['Add', 'More']);
     expect(menu.path).toBe('/');
-    expect(await page.evaluate(() => document.body.dataset.deleted)).toBeUndefined();
+    expect(deleted).toBeUndefined();
   });
 
-  it('calls prepare before every load', async () => {
-    const page = await browser.newPage();
-    let calls = 0;
-    await crawl(page, origin, { prepare: async () => void (calls += 1) });
-    expect(calls).toBeGreaterThan(5);
+  it('calls prepare before every load', () => {
+    expect(loads).toBeGreaterThan(5);
   });
 });
 
 describe.skipIf(!runs)('crawl, in WebKit, with saved data', () => {
-  let server: Server;
   let browser: Browser;
-  let origin = '';
+  let saved: Crawl;
+  let first: Crawl;
   beforeAll(async () => {
-    ({ server, origin } = await serve(NAMES));
     browser = await webkit.launch();
-  });
+    const [one, two] = await Promise.all([0, 1].map(() => sitePage(browser, NAMES)));
+    [saved, first] = await Promise.all([crawl(one, ORIGIN, { saved: { 'app:names': '["Ana"]' } }), crawl(two, ORIGIN)]);
+  }, 120_000);
   afterAll(async () => {
     await browser?.close();
-    server?.close();
   });
 
-  it('finds each box’s list and what opens inside it only with the data, marked saved', async () => {
-    const page = await browser.newPage();
-    const found = await crawl(page, origin, { saved: { 'app:names': '["Ana"]' } });
-    expect(found.offered.map((o) => [o.key, o.saved])).toEqual([
+  it('finds each box’s list and what opens inside it only with the data, marked saved', () => {
+    expect(saved.offered.map((o) => [o.key, o.saved])).toEqual([
       ['/', undefined],
       ['/ › group:Recent players', true],
       ['/ › group:Recent players › dialog:Ana', true],
@@ -177,9 +166,7 @@ describe.skipIf(!runs)('crawl, in WebKit, with saved data', () => {
     ]);
   });
 
-  it('finds no list on a first visit', async () => {
-    const page = await browser.newPage();
-    const found = await crawl(page, origin);
-    expect(found.offered.map((o) => o.key)).toEqual(['/']);
+  it('finds no list on a first visit', () => {
+    expect(first.offered.map((o) => o.key)).toEqual(['/']);
   });
 });

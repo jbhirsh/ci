@@ -23,6 +23,8 @@ interface Trigger {
   becomes?: Trigger[];
   /** the panel it shows, by name */
   panel?: string;
+  /** a second panel the same click shows */
+  alsoPanel?: string;
 }
 /** A panel: its tabs, the first selected, and the links in it, by tab once one is selected. */
 interface Panel {
@@ -109,7 +111,7 @@ function fake(
       if (t.stuck) throw new Error('not clickable');
       if (t.opens) open.push({ role: t.role ?? 'dialog', name: t.opens });
       if (t.becomes) live = t.becomes;
-      if (t.panel) shown = [t.panel];
+      if (t.panel) shown = t.alsoPanel ? [t.panel, t.alsoPanel] : [t.panel];
     },
   });
   const page: Page = {
@@ -637,6 +639,28 @@ describe('crawl, panels', () => {
       {},
     );
     expect(f.log.clicks).toEqual(['Open', 'Two']);
+  });
+
+  it('puts the page back after her switch, before it reads a second panel', async () => {
+    const f = fake({
+      '/': { links: ['/h'] },
+      '/h': { triggers: [{ name: 'Open', panel: 'One', alsoPanel: 'Two' }], panels: { One: {}, Two: {} } },
+    });
+    const goto = f.page.goto.bind(f.page);
+    const evaluate = f.page.evaluate.bind(f.page);
+    let switched = false;
+    let readAsOwner = 0;
+    f.page.goto = async (...args: Parameters<typeof goto>) => ((switched = false), goto(...args));
+    f.page.evaluate = (async (expr: string) => {
+      // Her screen as read: nothing of hers is on it.
+      if (expr.includes('data-crawl')) return { open: [], controls: [], headings: [], shape: '' };
+      if (switched && expr.includes('a[href]')) readAsOwner++;
+      return evaluate(expr);
+    }) as typeof f.page.evaluate;
+    const owner = { switch: async () => void (switched = true), settled: async () => undefined };
+    const found = await crawl(f.page, 'http://app.test', { owner });
+    expect(keys(found)).toContain('/h › region:Two');
+    expect(readAsOwner).toBe(0);
   });
 
   it('takes the pages linked inside a panel, and leaves out a link that is a download', async () => {

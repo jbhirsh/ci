@@ -9,7 +9,7 @@ interface Site {
     /** controls that open a pop-up of their name */
     opens?: string[];
     /** controls only the owner has there */
-    hers?: { name: string; href?: string }[];
+    hers?: { name: string; href?: string; opens?: string }[];
   };
 }
 
@@ -40,6 +40,16 @@ function fake(site: Site) {
     click: async () => void open.push(triggers()[nth].name),
   });
   const body = { locator: () => body, nth: trigger };
+  /** her control at `nth` of the screen's, which opens what it names, if anything */
+  const herClick = (nth: number) => ({
+    click: async () => {
+      const opens = [
+        ...(site[path]?.opens ?? []).map(() => undefined),
+        ...(site[path]?.hers ?? []).map((c) => c.opens),
+      ];
+      if (opens[nth]) open.push(opens[nth]);
+    },
+  });
   const page = {
     goto: async (url: string) => {
       path = new URL(url).pathname;
@@ -57,9 +67,8 @@ function fake(site: Site) {
       if (expr.includes('a[href]')) return (site[path]?.links ?? []).map((l) => new URL(l, 'http://app.test').href);
       return open.map((name) => ({ role: 'dialog', name }));
     },
-    // Her controls open nothing here.
     locator: (sel: string) =>
-      sel.startsWith('[data-crawl') ? { nth: () => ({ click: async () => undefined }) } : body,
+      sel.startsWith('[data-crawl') ? { nth: () => herClick(Number(/\d+/.exec(sel)![0])) } : body,
     // Only a pop-up's own controls wait, for it to be there.
     waitForFunction: async () => true,
   } as unknown as Page;
@@ -132,6 +141,28 @@ describe('crawl, with an owner', () => {
     const found = await crawl(f.page, 'http://app.test', { panels: false });
     expect(f.switched).toEqual([]);
     expect(found.offered.map((o) => o.key)).toEqual(['/', '/ › dialog:S', '/a', '/b']);
+  });
+
+  it('replays a visitor’s click as a click, with an owner known', async () => {
+    const f = fake(site);
+    await replay(f.page, 'http://app.test', '/', [{ scope: 'body', nth: 0, name: 'S' }], { owner: f.hers });
+    expect(await f.page.evaluate('open')).toEqual([{ role: 'dialog', name: 'S' }]);
+    expect(f.switched).toEqual([]);
+  });
+
+  it('replays her click that opens something', async () => {
+    const f = fake({ '/': { hers: [{ name: 'Log', opens: 'Log' }] } });
+    await replay(
+      f.page,
+      'http://app.test',
+      '/',
+      [
+        { scope: 'body', nth: 0, name: 'owner', kind: 'switch' },
+        { scope: 'body', nth: 0, name: 'Log', kind: 'owner' },
+      ],
+      { owner: f.hers },
+    );
+    expect(await f.page.evaluate('open')).toEqual([{ role: 'dialog', name: 'Log' }]);
   });
 
   it('replays a switch, and says which of her clicks opened nothing', async () => {

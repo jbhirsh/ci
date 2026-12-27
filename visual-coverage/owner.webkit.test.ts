@@ -1,17 +1,18 @@
 // The owner's screens in real WebKit, against a small app. It has a sheet that loads late and a
 // sheet over a sheet. It has an edit mode, pages only the owner has and a button never to press.
+// Each crawl runs once, and each of her screens is replayed once, for all the tests to read.
 
 import { existsSync } from 'node:fs';
-import { createServer } from 'node:http';
-import type { Server } from 'node:http';
 import { webkit } from 'playwright';
 import type { Browser, Page as Real } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { crawl, replay } from './crawl.ts';
+import { crawl, onPages, replay } from './crawl.ts';
+import type { Crawl } from './crawl.ts';
 import { openNow } from './crawl.ts';
 import type { Owner } from './owner.ts';
 
 const runs = Boolean(process.env.CI) || existsSync(webkit.executablePath());
+const ORIGIN = 'http://app.test';
 
 // One page app. `be()` makes it the owner's, as an app's session event would. The sheet's contents
 // arrive after a response, which is what `settled` waits for.
@@ -114,62 +115,80 @@ const OWNER: Owner = {
   paths: ['/drafts'],
 };
 
+/** Her screens, as the crawl keys them. */
+const HERS = [
+  '/ › as:owner',
+  '/ › dialog:Edit game › as:owner',
+  '/ › dialog:Edit game › dialog:Players › as:owner',
+  '/ › dialog:Edit game › dialog:Players › dialog:Teams › as:owner',
+  '/ › dialog:Edit game › dialog:Players › dialog:Teams › dialog:Colours › as:owner',
+  // A fifth tap: an Edit button, but not the pop-up beside it, nor anything after.
+  '/ › dialog:Edit game › dialog:Players › dialog:Teams › dialog:Colours › mode:Edit colours › as:owner',
+  '/ › dialog:Edit game › mode:Edit cards › as:owner',
+  '/plays › as:owner',
+  '/plays › dialog:Log › as:owner',
+  '/drafts › as:owner',
+  '/stats › as:owner',
+  '/ › dialog:Help › as:owner',
+  '/ › dialog:Help › dialog:Help text › as:owner',
+  '/drafts › dialog:Draft › as:owner',
+];
+
 describe.skipIf(!runs)('the owner crawl, in WebKit', () => {
-  let server: Server;
   let browser: Browser;
-  let origin = '';
+  let visitor: Crawl;
+  let found: Crawl;
+  let together: Crawl;
+  /** what each of her screens showed when replayed, or why it could not be */
+  const replayed = new Map<string, unknown>();
+
+  /** A page that the app answers, with no server. */
+  async function appPage(): Promise<Real> {
+    const page = await browser.newPage();
+    await page.route('**/*', (route) =>
+      route.fulfill({ contentType: 'text/html', body: route.request().url().endsWith('/sheet') ? 'ok' : APP }),
+    );
+    return page;
+  }
+
   beforeAll(async () => {
-    server = createServer((req, res) => {
-      res.writeHead(200, { 'content-type': 'text/html' }).end(req.url === '/sheet' ? 'ok' : APP);
-    });
-    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-    origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
     browser = await webkit.launch();
-  });
+    const [one, two, ...three] = await Promise.all([0, 1, 2, 3, 4].map(appPage));
+    [visitor, found, together] = await Promise.all([
+      crawl(one, ORIGIN),
+      crawl(two, ORIGIN, { owner: OWNER }),
+      crawl(three[0], ORIGIN, { owner: OWNER, more: three.slice(1) }),
+    ]);
+    await onPages(await Promise.all([0, 1, 2, 3].map(appPage)), HERS, async (page, key) => {
+      try {
+        const o = found.offered.find((one) => one.key === key)!;
+        await replay(page, ORIGIN, o.path, o.steps, { owner: OWNER });
+        const open = (await openNow(page)).map((p) => p.name);
+        replayed.set(key, { open, pressed: await page.evaluate('window.pressed') });
+      } catch (error) {
+        replayed.set(key, String(error));
+      }
+    });
+  }, 120_000);
   afterAll(async () => {
     await browser?.close();
-    server?.close();
   });
 
-  it('finds the same, in the same order, on three pages as on one', { timeout: 120_000 }, async () => {
-    const [one, ...three] = await Promise.all([0, 1, 2, 3].map(() => browser.newPage()));
-    const alone = await crawl(one, origin, { owner: OWNER });
-    expect(await crawl(three[0], origin, { owner: OWNER, more: three.slice(1) })).toEqual(alone);
-    await Promise.all([one, ...three].map((page) => page.close()));
+  it('finds the same, in the same order, on three pages as on one', () => {
+    expect(together).toEqual(found);
   });
 
-  it('offers her screens beside the visitor ones, and replays each', { timeout: 120_000 }, async () => {
-    const page = await browser.newPage();
-    const visitor = await crawl(page, origin);
-    const found = await crawl(page, origin, { owner: OWNER });
+  it('offers her screens beside the visitor ones, which are untouched', () => {
     const keys = found.offered.map((o) => o.key);
-    // The visitor's own keys are untouched.
     expect(keys.slice(0, visitor.offered.length)).toEqual(visitor.offered.map((o) => o.key));
-    expect(keys.slice(visitor.offered.length).sort()).toEqual(
-      [
-        '/ › as:owner',
-        '/ › dialog:Edit game › as:owner',
-        '/ › dialog:Edit game › dialog:Players › as:owner',
-        '/ › dialog:Edit game › dialog:Players › dialog:Teams › as:owner',
-        '/ › dialog:Edit game › dialog:Players › dialog:Teams › dialog:Colours › as:owner',
-        // A fifth tap: an Edit button, but not the pop-up beside it, nor anything after.
-        '/ › dialog:Edit game › dialog:Players › dialog:Teams › dialog:Colours › mode:Edit colours › as:owner',
-        '/ › dialog:Edit game › mode:Edit cards › as:owner',
-        '/plays › as:owner',
-        '/plays › dialog:Log › as:owner',
-        '/drafts › as:owner',
-        '/stats › as:owner',
-        '/ › dialog:Help › as:owner',
-        '/ › dialog:Help › dialog:Help text › as:owner',
-        '/drafts › dialog:Draft › as:owner',
-      ].sort(),
-    );
-    for (const o of found.offered.slice(visitor.offered.length)) {
-      await replay(page, origin, o.path, o.steps, { owner: OWNER });
-      const open = (await openNow(page)).map((p) => p.name);
-      expect(open).toEqual(o.open.filter((p) => p.role === 'dialog').map((p) => p.name));
-      expect(await page.evaluate('window.pressed')).toEqual([]);
-    }
-    await page.close();
+    expect(keys.slice(visitor.offered.length).sort()).toEqual([...HERS].sort());
+  });
+
+  it.each(HERS)('replays %s', (key) => {
+    const o = found.offered.find((one) => one.key === key)!;
+    expect(replayed.get(key)).toEqual({
+      open: o.open.filter((p) => p.role === 'dialog').map((p) => p.name),
+      pressed: [],
+    });
   });
 });
