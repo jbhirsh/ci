@@ -12,6 +12,7 @@ import { axeViolations } from '../visual-review/axe/axe-check.ts';
 import { motionProblems } from '../visual-review/motion/motion-check.ts';
 import { generate, keepingMotion } from './generate.ts';
 import type { Adapter, Check, Shared } from './generate.ts';
+import type { Offered, Step } from './keys.ts';
 
 const SUF = '-p-linux.png';
 const ORIGIN = 'http://app.test';
@@ -109,32 +110,61 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
     return { ...out, base, page, side, lines };
   }
 
-  it('shoots the owner’s and saved data’s screens from a shared search as a run alone does', async () => {
-    const site = {
-      '/': `${NAMES['/']}<button aria-haspopup="dialog" onclick="${add}">Add</button>`,
-    };
-    const hers = `const b=document.createElement('button');b.textContent='Edit names';b.setAttribute('aria-haspopup','dialog');b.onclick=()=>{const d=document.createElement('div');d.setAttribute('role','dialog');d.setAttribute('aria-label','Hers');d.textContent='y';document.body.append(d)};document.body.append(b)`;
-    const adapter: Partial<Adapter<Page>> = {
-      saved: { 'app:names': '["Ana"]' },
-      owner: { switch: async (p) => void (await p.evaluate(hers)), settled: async () => undefined },
-    };
-    const file = path.join(mkdtempSync(path.join(tmpdir(), 'search-')), 'found.json');
-    // The run alone goes beside the search and the run from it, to halve the time.
-    const [alone, found] = await Promise.all([
-      run(site, adapter),
-      (async () => {
-        const search = await run(site, adapter, { shared: { search: file } });
-        expect(existsSync(path.join(search.base, 'visual-shots/coverage'))).toBe(false);
-        return run(site, adapter, { shared: { found: file } });
-      })(),
-    ]);
-    const offered = (r: typeof alone) => JSON.parse(r.side('offered-0.json'));
-    expect(offered(found)).toEqual(offered(alone));
-    expect(offered(found).failed).toEqual({});
-    const keys = offered(found).offered.map((o: { key: string }) => o.key);
-    expect(keys).toEqual(expect.arrayContaining(['/ › group:Recent players', '/ › dialog:Hers › as:owner']));
-    const shot = (r: typeof alone) => r.lines().map((l) => [l.name, l.path, l.open]);
-    expect(shot(found)).toEqual(shot(alone));
+  // generate.seams.test.ts holds a run from a search to what a run alone shoots. Here a real page
+  // replays a search's keys, so no crawl runs: each file is as a search writes it.
+  describe('a screen from a shared search', () => {
+    const at = { route: '/', path: '/' };
+
+    /** Shoots `offered` from a search file, and returns what `look` reads on each shot's page. */
+    async function fromSearch(offered: Offered[], adapter: Partial<Adapter<Page>>, look: string) {
+      const file = path.join(mkdtempSync(path.join(tmpdir(), 'search-')), 'found.json');
+      writeFileSync(file, JSON.stringify({ project: SUF, offered, skipped: [], capped: [], answers: [] }));
+      const seen: unknown[] = [];
+      const done = await run(
+        { '/': NAMES['/'] },
+        { ...adapter, shoot: async (p) => void seen.push(await p.evaluate(look)) },
+        { shared: { found: file } },
+      );
+      expect(done.failed).toEqual({});
+      return seen;
+    }
+
+    it('of saved data is shot with the data in', async () => {
+      const list: Offered = {
+        ...at,
+        key: '/ › group:Recent players',
+        open: [{ role: 'group', name: 'Recent players' }],
+        steps: [{ scope: 'body', nth: 0, name: 'Player name' }],
+        saved: true,
+      };
+      const seen = await fromSearch(
+        [list],
+        { saved: { 'app:names': '["Ana"]' } },
+        "document.getElementById('list') !== null",
+      );
+      // The list opens only with the data in.
+      expect(seen).toEqual([true]);
+    });
+
+    it('of the owner’s is shot on her page', async () => {
+      const hers = `const b=document.createElement('button');b.textContent='Edit names';b.setAttribute('aria-haspopup','dialog');b.onclick=()=>{const d=document.createElement('div');d.setAttribute('role','dialog');d.setAttribute('aria-label','Hers');d.textContent='y';document.body.append(d)};document.body.append(b)`;
+      const as = { role: 'as', name: 'owner' };
+      const asHer: Step = { scope: 'body', nth: 0, name: 'owner', kind: 'switch' };
+      const seen = await fromSearch(
+        [
+          {
+            ...at,
+            key: '/ › dialog:Hers › as:owner',
+            open: [{ role: 'dialog', name: 'Hers' }, as],
+            steps: [asHer, { scope: 'body', nth: 1, name: 'Edit names', kind: 'owner' }],
+          },
+        ],
+        { owner: { switch: async (p) => void (await p.evaluate(hers)), settled: async () => undefined } },
+        "[document.body.innerText.includes('Edit names'), document.querySelector('[role=dialog]') !== null]",
+      );
+      // Her button, and the dialog only it opens: the replay switched to her, then clicked it.
+      expect(seen).toEqual([[true, true]]);
+    });
   });
 
   describe('a run of a site with a page and a dialog, in both themes', () => {
