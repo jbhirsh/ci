@@ -5,6 +5,7 @@ import {
   appChecks,
   changedFiles,
   comments,
+  findingLines,
   formatting,
   message,
   preflight,
@@ -442,5 +443,119 @@ suite('the comments of the changed files', () => {
       expect(await given(output)).toEqual({ problems: [], notes: [`The comments weren't checked: ${output}`] });
     }
     expect((await given('a\nb', null)).notes).toEqual(["The comments weren't checked: a | b"]);
+  });
+});
+
+suite('preflight with recorded passes', () => {
+  const scripts = { lint: 'x', typecheck: 'x' };
+  const ok = { status: 0, output: '' };
+
+  /** An app with two scripts, a key that reads `keys` in turn, and the passes in `done`. */
+  function app(done: string[], keys: (string | null)[] = ['k'], runs: Record<string, Ran> = {}) {
+    const ran: string[] = [];
+    const recorded: string[] = [];
+    let reads = 0;
+    const { deps } = setup();
+    deps.run = (_command, args) => {
+      if (args[0] === '-p') return { status: 0, output: JSON.stringify(scripts) };
+      ran.push(args[2]);
+      return runs[args[2]] ?? ok;
+    };
+    deps.exists = (file) => !file.includes('.bin');
+    deps.passes = {
+      key: () => keys[Math.min(reads++, keys.length - 1)],
+      passed: (_key, check) => done.includes(check.command.at(-1)!),
+      record: (key, check) => void recorded.push(`${key} ${check.command.join(' ')}`),
+    };
+    return { deps, ran, recorded };
+  }
+
+  it('runs only what has not passed on this content, and records what passes', async () => {
+    const { deps, ran, recorded } = app(['lint']);
+    expect(await appChecks(deps, [])).toEqual({ problems: [], notes: [] });
+    expect(ran).toEqual(['typecheck']);
+    expect(recorded).toEqual(['k npm run --silent typecheck']);
+  });
+
+  it('records neither a failure nor a check that did not finish, and still blocks the failure', async () => {
+    const { deps, recorded } = app([], ['k'], {
+      lint: { status: 1, output: 'bad' },
+      typecheck: { status: null, output: 'slow' },
+    });
+    const result = await appChecks(deps, []);
+    expect(result.problems).toEqual([expect.stringContaining('`npm run lint` fails')]);
+    expect(recorded).toEqual([]);
+  });
+
+  it('records nothing when the content changed while the checks ran', async () => {
+    const { deps, recorded } = app([], ['before', 'after']);
+    await appChecks(deps, []);
+    expect(recorded).toEqual([]);
+  });
+
+  it('runs everything when the content cannot be named', async () => {
+    const { deps, ran, recorded } = app(['lint', 'typecheck'], [null]);
+    await appChecks(deps, []);
+    expect(ran).toEqual(['lint', 'typecheck']);
+    expect(recorded).toEqual([]);
+  });
+
+  it('records a pass beside a failure', async () => {
+    const { deps, recorded } = app([], ['k'], { typecheck: { status: 1, output: 'bad' } });
+    await appChecks(deps, []);
+    expect(recorded).toEqual(['k npm run --silent lint']);
+  });
+
+  it('reads the content again only when something passed', async () => {
+    const failed = { status: 1, output: 'bad' };
+    const { deps } = app([], ['k'], { lint: failed, typecheck: failed });
+    const key = vi.spyOn(deps.passes!, 'key');
+    await appChecks(deps, []);
+    expect(key).toHaveBeenCalledTimes(1);
+  });
+
+  it('names no content when there is nothing to check', async () => {
+    const { deps } = app([]);
+    const key = vi.spyOn(deps.passes!, 'key');
+    deps.run = () => ({ status: 0, output: '{}' });
+    await appChecks(deps, []);
+    expect(key).not.toHaveBeenCalled();
+  });
+
+  it("records the related tests as the runner's own command line, with its files", async () => {
+    const { deps } = app([]);
+    deps.exists = () => true;
+    const checks: unknown[] = [];
+    deps.passes!.record = (_key, check) => void checks.push(check);
+    await appChecks(deps, ['src/a.ts']);
+    expect(checks.at(-1)).toEqual({
+      command: ['vitest', 'related', '--run', '--passWithNoTests'],
+      files: ['src/a.ts'],
+    });
+  });
+
+  it('gives each check the budget, less what follows it', async () => {
+    const limits: number[] = [];
+    const { deps } = setup();
+    deps.run = (_command, args, _cwd, ms) => {
+      if (args[0] === '-p') return { status: 0, output: JSON.stringify(scripts) };
+      limits.push(ms);
+      return ok;
+    };
+    deps.exists = (file) => !file.includes('.bin');
+    await appChecks(deps, []);
+    expect(limits).toEqual([45_000, 45_000]);
+  });
+});
+
+suite('findingLines', () => {
+  it('gives the tail when either box is missing, or both are on one line', () => {
+    for (const output of ['a\nb\nc\nScan Summary', 'a\nCode Finding Scan Summary\nb']) {
+      expect(findingLines(output)).toEqual(output.split('\n'));
+    }
+  });
+
+  it('gives the lines between the boxes, without the blank ones', () => {
+    expect(findingLines('x\n Code Finding \n top\n one  \n\n two\n bottom\n Scan Summary')).toEqual([' one', ' two']);
   });
 });

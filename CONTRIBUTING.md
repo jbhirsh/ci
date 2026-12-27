@@ -97,6 +97,10 @@ applies to every repo's next session:
     - only the unit tests that import the changed files (Vitest `related`, Jest
       `--findRelatedTests`).
 
+    The app's scripts and tests aren't run again on content they already passed on
+    (`lib/passes.ts`). An app's git hooks can skip and record the same passes through that file's
+    command line.
+
     The full test suite stays with CI, as do the browser jobs, mutation tests, evals, build and
     audit. Every problem is listed at once. A refspec push (`HEAD:branch`, `branch:branch`) is
     the same push.
