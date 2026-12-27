@@ -1,11 +1,14 @@
-// Runs the crop gate's measuring code (CROPS in crops.ts) in a browser with a fake
-// `__reviewRegion`. Each case has a passing crop and a failing one. Skipped without a browser.
+// Runs the crop gate's measuring code (CROPS in crops.ts) in a browser. Its measuring cases use a
+// fake `__reviewRegion`, each with a passing crop and a failing one. Two cases run `checkCrops` on
+// whole pages, one of them a page `pageHtml` made. Skipped without a browser.
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
-import { cropFaults, measureCrops } from './crops.ts';
+import { PNG } from 'pngjs';
+import { checkCrops, cropFaults, measureCrops } from './crops.ts';
+import { pageHtml } from './page.ts';
 
 const hasBrowser = (() => {
   try {
@@ -25,8 +28,8 @@ type Case = {
   above?: Box;
 };
 
-/** One state for each case (its own neighbours), each holding one item whose crop box is given. */
-const measure = async (cases: Case[]) => {
+/** A page of one state for each case (its own neighbours), each holding one item whose crop box is given. */
+const pageOf = (cases: Case[]) => {
   const states = cases.map((c) => ({
     name: c.name,
     size: { mock: [402, 300] },
@@ -52,14 +55,60 @@ const measure = async (cases: Case[]) => {
   </script>`;
   const file = path.join(mkdtempSync(path.join(tmpdir(), 'cropgate-')), 'index.html');
   writeFileSync(file, html);
-  const report = await measureCrops(file);
+  return file;
+};
+
+const measure = async (cases: Case[]) => {
+  const report = await measureCrops(pageOf(cases));
   const by = (n: string) => report.crops.find((c) => c.name === n)!;
   return { report, by };
 };
 
 const P = { x: 200, y: 100, w: 60, h: 30 };
 
+/** A page as `pageHtml` writes it, with one finding whose two crops are cut from plain pictures. */
+const generated = () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'cropgate-'));
+  const picture = new PNG({ width: 402, height: 300 });
+  picture.data.fill(120);
+  for (const name of ['mock.png', 'build.png']) writeFileSync(path.join(dir, name), PNG.sync.write(picture));
+  const row = {
+    n: 1,
+    mark: 'fix' as const,
+    kind: 'differs' as const,
+    title: 'Save is a bit lower',
+    detail: 'x',
+    item: 'i1',
+    rule: 'matches-mock' as const,
+    buildAt: { x: 150, y: 120, w: 100, h: 30 },
+    mockAt: { x: 150, y: 110, w: 100, h: 30 },
+    parts: [{ dir: 'lower' as const, label: 'Lower', amount: '110 → 120px' }],
+  };
+  const file = path.join(dir, 'index.html');
+  const states = [
+    {
+      name: 'a',
+      mock: { file: 'mock.png', width: 402, height: 300 },
+      build: { file: 'build.png', width: 402, height: 300 },
+      rows: [row],
+      checks: [],
+    },
+  ];
+  writeFileSync(file, pageHtml({ title: 'Test page', states, lintOutput: '' }));
+  return file;
+};
+
 describe.skipIf(!hasBrowser)('the crop gate, in a real browser', () => {
+  it('finds no fault in the crops of a page pageHtml made', async () => {
+    const file = generated();
+    expect(await checkCrops(file)).toEqual([]);
+  });
+
+  it('gives a page file its faults, a line each', async () => {
+    const file = pageOf([{ name: 'off', piece: P, crop: { x: 100, y: 80, w: 300, h: 70 } }]);
+    expect(await checkCrops(file)).toEqual([expect.stringContaining('px off the middle')]);
+  });
+
   it('measures how far the piece is off the middle, how wide the crop is and how far it cuts a neighbour', async () => {
     const { by } = await measure([
       { name: 'centred', piece: P, crop: { x: 130, y: 80, w: 200, h: 70 } },

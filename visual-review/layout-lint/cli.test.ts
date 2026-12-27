@@ -1,13 +1,20 @@
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PNG } from 'pngjs';
 import { args, runLint, runPage, runRound, sizeOf, statesOf } from './cli.ts';
 import { readGate } from './gate.ts';
 import type { capture } from './capture.ts';
 import { findingsFor, readResult } from './result.ts';
 import type { Item, Screen } from './types.ts';
+
+// The page's own crops are measured in a browser. crops.real.test.ts holds `checkCrops`, on a page
+// `pageHtml` made too. cli.more.test.ts holds that runPage reports its faults.
+vi.mock('./crops.ts', async (orig) => ({
+  ...(await orig<typeof import('./crops.ts')>()),
+  checkCrops: async () => [],
+}));
 
 const item = (id: string, over: Partial<Item> = {}): Item => ({
   id,
