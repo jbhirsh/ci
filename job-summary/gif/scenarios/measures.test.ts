@@ -130,29 +130,39 @@ describe.skipIf(!runs)('measures, in WebKit', () => {
     await browser?.close();
   });
 
-  it.each([
+  describe.each([
     ['measures.ts', phone],
     ['measures-wide.ts', wide],
-  ])('%s opens games, picks Games.bgg, then the cold start and its database row', async (_, scenario) => {
-    const { page, play, close } = await openScenario(browser, scenario);
-    // Never scrolls sideways, open or closed: notes hold long URLs.
-    const sideways = () =>
-      page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    expect(await sideways()).toBe(0);
-    await play();
-    expect(await sideways()).toBe(0);
-    const lane = page.locator('#measures-card button.sum[data-op="games"]');
-    expect(await lane.getAttribute('aria-expanded')).toBe('true');
-    const cold = page.locator('#measures-card .mswitch button[data-mode="cold"]');
-    expect(await cold.getAttribute('aria-selected')).toBe('true');
-    const db = page.locator('#measures .wrow', { hasText: 'Opening the database' });
-    expect(await db.getAttribute('aria-expanded')).toBe('true');
-    // Its details, just after its row, are what the scenario ends on.
-    const detail = page.locator('#measures .wrow.sel + .detail');
-    expect(await detail.textContent()).toContain('db-open;dur=249');
-    const box = await detail.boundingBox();
-    const window = page.viewportSize();
-    expect(box && window && box.y >= 0 && box.y + box.height <= window.height).toBe(true);
-    await close();
+  ])('%s', (_, scenario) => {
+    let opened: Awaited<ReturnType<typeof openScenario>>;
+    // Loading the report is setup: the test is the play on it.
+    beforeAll(async () => {
+      opened = await openScenario(browser, scenario);
+    });
+    afterAll(async () => {
+      await opened?.close();
+    });
+
+    it('opens games, picks Games.bgg, then the cold start and its database row', async () => {
+      const { page, play } = opened;
+      // Never scrolls sideways, open or closed: notes hold long URLs.
+      const sideways = () =>
+        page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(await sideways()).toBe(0);
+      await play();
+      expect(await sideways()).toBe(0);
+      const lane = page.locator('#measures-card button.sum[data-op="games"]');
+      expect(await lane.getAttribute('aria-expanded')).toBe('true');
+      const cold = page.locator('#measures-card .mswitch button[data-mode="cold"]');
+      expect(await cold.getAttribute('aria-selected')).toBe('true');
+      const db = page.locator('#measures .wrow', { hasText: 'Opening the database' });
+      expect(await db.getAttribute('aria-expanded')).toBe('true');
+      // Its details, just after its row, are what the scenario ends on.
+      const detail = page.locator('#measures .wrow.sel + .detail');
+      expect(await detail.textContent()).toContain('db-open;dur=249');
+      const box = await detail.boundingBox();
+      const window = page.viewportSize();
+      expect(box && window && box.y >= 0 && box.y + box.height <= window.height).toBe(true);
+    });
   });
 });
