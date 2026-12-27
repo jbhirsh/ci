@@ -39,7 +39,7 @@ const PAGES: Record<string, { body?: string; script: string }> = {
   },
   // A click done at once, beside a page's poll and stream, and its own timer past the cap.
   inert: {
-    script: `const poll = () => setTimeout(poll, 20); poll(); new EventSource('/never');
+    script: `const poll = () => setTimeout(poll, 5); poll(); new EventSource('/never');
       b.onclick = () => { setTimeout(() => {}, 60000); show('Late'); };`,
   },
   // Polls begun at load. One is set after an `await`, which no chain can tell: only the count ends it.

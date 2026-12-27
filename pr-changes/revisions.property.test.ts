@@ -262,58 +262,63 @@ describe('parseTable', () => {
     );
   });
 
-  it('reads every sha, current flag, Why and line of an old table, and loses no typed text', () => {
-    const word = fc.stringMatching(/^[A-Za-z0-9 .,_*`()-]{0,12}$/);
-    const whyText = fc.array(fc.oneof(word, fc.constantFrom('**')), { maxLength: 5 }).map((parts) => parts.join(''));
-    const cellText = fc
-      .array(fc.oneof(word, fc.constantFrom('**', '<br>')), { maxLength: 5 })
-      .map((parts) => parts.join(''));
-    const rows = fc.array(fc.record({ sha, what: cellText, why: whyText }), {
-      minLength: 1,
-      maxLength: 8,
-    });
-    /** The letters and digits of a text: what a reader would see of it, in order. */
-    const alnum = (t: string) => {
-      let inTag = false;
-      let out = '';
-      for (const c of t) {
-        if (c === '<') inTag = true;
-        else if (c === '>') inTag = false;
-        else if (!inTag && /[A-Za-z0-9]/.test(c)) out += c;
-      }
-      return out;
-    };
-    fc.assert(
-      fc.property(rows, fc.nat(), fc.constantFrom('four', 'two'), (list, at, shape) => {
-        const current = at % list.length;
-        const text = list
-          .map((r, i) =>
-            shape === 'four'
-              ? `| ${list.length - i}${i === current ? ' (current)' : ''} | ${mdlink(r.sha)} | ${r.what} | ${r.why} |`
-              : `| ${i === current ? `**👉 ${mdlink(r.sha)}** (current)` : mdlink(r.sha)}<br>${r.what} | ${r.why} |`,
-          )
-          .join('\n');
-        const t = parseTable(text, REPO);
-        expect(t.rest).toEqual([]);
-        expect(t.rows.map((r) => r.sha)).toEqual(list.map((r) => r.sha));
-        expect(t.rows.map((r) => r.current)).toEqual(list.map((_, i) => i === current));
-        const out = renderTable(t, REPO, { heading: false });
-        expect(out.startsWith('<details')).toBe(true);
-        expect(out).not.toContain('| Rev |');
-        const back = parseTable(out, REPO);
-        expect(back.rows.map((r) => r.sha)).toEqual(list.map((r) => r.sha));
-        // One revision is current: the newest of those that say so.
-        const newest = [...t.rows].sort((a, b) => b.rev - a.rev).find((r) => r.current);
-        expect(back.rows.map((r) => r.current)).toEqual(t.rows.map((r) => r === newest));
-        list.forEach((r, i) => {
-          // Nothing the author typed is lost: the What and the Why are in the row, in order.
-          expect(alnum(back.rows[i].rows.join(' '))).toBe(alnum(r.what) + alnum(r.why));
-        });
-        expect(renderTable(back, REPO, { heading: false })).toBe(out);
-      }),
-      RUN,
-    );
-  });
+  it.each(parts(4))(
+    'reads every sha, current flag, Why and line of an old table, and loses no typed text (part %i)',
+    (part) => {
+      const word = fc.stringMatching(/^[A-Za-z0-9 .,_*`()-]{0,12}$/);
+      const whyText = fc
+        .array(fc.oneof(word, fc.constantFrom('**')), { maxLength: 5 })
+        .map((pieces) => pieces.join(''));
+      const cellText = fc
+        .array(fc.oneof(word, fc.constantFrom('**', '<br>')), { maxLength: 5 })
+        .map((pieces) => pieces.join(''));
+      const rows = fc.array(fc.record({ sha, what: cellText, why: whyText }), {
+        minLength: 1,
+        maxLength: 8,
+      });
+      /** The letters and digits of a text: what a reader would see of it, in order. */
+      const alnum = (t: string) => {
+        let inTag = false;
+        let out = '';
+        for (const c of t) {
+          if (c === '<') inTag = true;
+          else if (c === '>') inTag = false;
+          else if (!inTag && /[A-Za-z0-9]/.test(c)) out += c;
+        }
+        return out;
+      };
+      fc.assert(
+        fc.property(rows, fc.nat(), fc.constantFrom('four', 'two'), (list, at, shape) => {
+          const current = at % list.length;
+          const text = list
+            .map((r, i) =>
+              shape === 'four'
+                ? `| ${list.length - i}${i === current ? ' (current)' : ''} | ${mdlink(r.sha)} | ${r.what} | ${r.why} |`
+                : `| ${i === current ? `**👉 ${mdlink(r.sha)}** (current)` : mdlink(r.sha)}<br>${r.what} | ${r.why} |`,
+            )
+            .join('\n');
+          const t = parseTable(text, REPO);
+          expect(t.rest).toEqual([]);
+          expect(t.rows.map((r) => r.sha)).toEqual(list.map((r) => r.sha));
+          expect(t.rows.map((r) => r.current)).toEqual(list.map((_, i) => i === current));
+          const out = renderTable(t, REPO, { heading: false });
+          expect(out.startsWith('<details')).toBe(true);
+          expect(out).not.toContain('| Rev |');
+          const back = parseTable(out, REPO);
+          expect(back.rows.map((r) => r.sha)).toEqual(list.map((r) => r.sha));
+          // One revision is current: the newest of those that say so.
+          const newest = [...t.rows].sort((a, b) => b.rev - a.rev).find((r) => r.current);
+          expect(back.rows.map((r) => r.current)).toEqual(t.rows.map((r) => r === newest));
+          list.forEach((r, i) => {
+            // Nothing the author typed is lost: the What and the Why are in the row, in order.
+            expect(alnum(back.rows[i].rows.join(' '))).toBe(alnum(r.what) + alnum(r.why));
+          });
+          expect(renderTable(back, REPO, { heading: false })).toBe(out);
+        }),
+        quarter(part),
+      );
+    },
+  );
 });
 
 describe('renderTable', () => {

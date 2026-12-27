@@ -112,10 +112,13 @@ describe('the hook settings', () => {
     expect(synced?.variants).toEqual({});
   });
 
-  it('runs the ci clone the user rules link to: a bad description is blocked, anything else passes', () => {
+  it('runs the ci clone the user rules link to: a bad description is blocked', () => {
     const blocked = hook("gh api repos/o/r/pulls -f head=feature -f body='Only this'");
     expect(blocked.status).toBe(2);
     expect(blocked.stderr).toContain('add the heading `## Changes`');
+  });
+
+  it('lets any other command pass', () => {
     expect(hook('ls').status).toBe(0);
   });
 

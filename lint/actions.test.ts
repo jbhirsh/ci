@@ -539,55 +539,69 @@ describe('main', () => {
       rmSync(copy, { recursive: true, force: true });
     }
   });
-  it("holds this repo's own GIF callers to their rules", () => {
+  /** Runs `check` on a copy of this repository. */
+  const onCopy = (check: (copy: string) => void) => {
     const copy = mkdtempSync(path.join(tmpdir(), 'ci-'));
     try {
       cpSync(root, copy, {
         recursive: true,
         filter: (from) => !/[/\\](node_modules|\.git|\.claude|coverage)$/.test(from),
       });
-      const caller = readFileSync(path.join(root, 'lint', 'fixtures', 'pr-gif-caller.yml'), 'utf8');
-      const file = path.join(copy, '.github', 'workflows', 'gifs.yml');
-      writeFileSync(file, caller);
-      expect(main(copy, null)).toEqual([]);
-      writeFileSync(file, caller.replace(/bot-token: .*/, 'bot-token: ${{ secrets.BOT_PR_TOKEN }}'));
-      expect(main(copy, null).join('\n')).toMatch(/^\.github\/workflows\/gifs\.yml: job gif: .*bot-token/);
-      writeFileSync(
-        file,
-        caller
-          .replace('jbhirsh/ci/.github/workflows/pr-gif.yml@main', './.github/workflows/pr-gif.yml')
-          .replace(/secrets:\n(?:.*\n)*.*bot-token: .*/, 'secrets: inherit'),
-      );
-      expect(main(copy, null)).toContain(
-        '.github/workflows/gifs.yml: job gif: call `jbhirsh/ci/.github/workflows/pr-gif.yml@main`, as the apps do, not `./.github/workflows/pr-gif.yml`, which no rule here checks',
-      );
+      check(copy);
     } finally {
       rmSync(copy, { recursive: true, force: true });
     }
+  };
+  it.each<[string, (caller: string) => string, unknown[]]>([
+    ['passes one that keeps them', (caller) => caller, []],
+    [
+      'finds one with the wrong token',
+      (caller) => caller.replace(/bot-token: .*/, 'bot-token: ${{ secrets.BOT_PR_TOKEN }}'),
+      [expect.stringMatching(/^\.github\/workflows\/gifs\.yml: job gif: .*bot-token/)],
+    ],
+    [
+      'finds one that calls the workflow by its path here',
+      (caller) =>
+        caller
+          .replace('jbhirsh/ci/.github/workflows/pr-gif.yml@main', './.github/workflows/pr-gif.yml')
+          .replace(/secrets:\n(?:.*\n)*.*bot-token: .*/, 'secrets: inherit'),
+      [
+        '.github/workflows/gifs.yml: job gif: call `jbhirsh/ci/.github/workflows/pr-gif.yml@main`, as the apps do, not `./.github/workflows/pr-gif.yml`, which no rule here checks',
+      ],
+    ],
+  ])("holds this repo's own GIF callers to their rules: %s", (_, change, problems) => {
+    onCopy((copy) => {
+      const caller = readFileSync(path.join(root, 'lint', 'fixtures', 'pr-gif-caller.yml'), 'utf8');
+      const file = path.join(copy, '.github', 'workflows', 'gifs.yml');
+      writeFileSync(file, change(caller));
+      const found = main(copy, null);
+      if (problems.length === 0) expect(found).toEqual([]);
+      else expect(found).toEqual(expect.arrayContaining(problems));
+    });
   });
-  it("doesn't take a reusable workflow's name for one an attach caller can wait for", () => {
-    const copy = mkdtempSync(path.join(tmpdir(), 'ci-'));
-    try {
-      cpSync(root, copy, {
-        recursive: true,
-        filter: (from) => !/[/\\](node_modules|\.git|\.claude|coverage)$/.test(from),
-      });
+  it.each<[string, boolean, string[]]>([
+    // Only the reusable pr-gif.yml is named "PR GIFs" now.
+    [
+      "doesn't take a reusable workflow's name for one an attach caller can wait for",
+      false,
+      [
+        '.github/workflows/gifs-attach.yml: job gif: workflow_run waits for "PR GIFs", which no workflow of the app is named',
+      ],
+    ],
+    ['takes the name of the workflow that calls it', true, []],
+  ])('%s', (_, called, problems) => {
+    onCopy((copy) => {
       const dir = path.join(copy, '.github', 'workflows');
       rmSync(path.join(dir, 'gifs.yml'), { force: true });
       const attach = readFileSync(path.join(root, 'lint', 'fixtures', 'pr-gif-attach-caller.yml'), 'utf8');
       writeFileSync(path.join(dir, 'gifs-attach.yml'), attach);
-      // Only the reusable pr-gif.yml is named "PR GIFs" now.
-      expect(main(copy, null)).toEqual([
-        '.github/workflows/gifs-attach.yml: job gif: workflow_run waits for "PR GIFs", which no workflow of the app is named',
-      ]);
-      writeFileSync(
-        path.join(dir, 'gifs.yml'),
-        readFileSync(path.join(root, 'lint', 'fixtures', 'pr-gif-caller.yml'), 'utf8'),
-      );
-      expect(main(copy, null)).toEqual([]);
-    } finally {
-      rmSync(copy, { recursive: true, force: true });
-    }
+      if (called)
+        writeFileSync(
+          path.join(dir, 'gifs.yml'),
+          readFileSync(path.join(root, 'lint', 'fixtures', 'pr-gif-caller.yml'), 'utf8'),
+        );
+      expect(main(copy, null)).toEqual(problems);
+    });
   });
   it("lints an app's calls into this repo", () => {
     const app = mkdtempSync(path.join(tmpdir(), 'app-'));
@@ -599,39 +613,36 @@ describe('main', () => {
     expect(main(root, app)).toEqual(['.github/workflows/ci.yml: job a step 1: passes undeclared input nope']);
   });
 
-  it("holds an app's GIF callers to their rules, with the app's workflow names", () => {
+  /** Lints an app that holds the callers this repo gives the apps, each changed by `change`. */
+  const appFound = (change: (name: string, text: string) => string) => {
     const app = mkdtempSync(path.join(tmpdir(), 'app-'));
     mkdirSync(path.join(app, '.github', 'workflows'), { recursive: true });
     const put = (name: string, file: string) =>
       writeFileSync(
         path.join(app, '.github', 'workflows', name),
-        readFileSync(path.join(root, 'gif', 'callers', file), 'utf8'),
+        change(file, readFileSync(path.join(root, 'gif', 'callers', file), 'utf8')),
       );
     put('pr-gif.yml', 'pr-gif.yml');
     put('pr-gif-manual.yml', 'pr-gif-manual.yml');
     put('pr-gif-attach.yml', 'pr-gif-attach.yml');
-    expect(main(root, app)).toEqual([]);
-    writeFileSync(
-      path.join(app, '.github', 'workflows', 'pr-gif.yml'),
-      readFileSync(path.join(root, 'gif', 'callers', 'pr-gif.yml'), 'utf8').replace(
-        /^name: PR GIFs$/m,
-        'name: Renamed',
-      ),
+    return main(root, app);
+  };
+  it("passes an app's GIF callers that keep their rules", () => {
+    expect(appFound((_, text) => text)).toEqual([]);
+  });
+  it('finds a GIF caller that waits for a name no workflow of the app has', () => {
+    const renamed = appFound((name, text) =>
+      name === 'pr-gif.yml' ? text.replace(/^name: PR GIFs$/m, 'name: Renamed') : text,
     );
-    expect(main(root, app).join('\n')).toMatch(/waits for "PR GIFs"/);
-    // A workflow with no `name:` is named by its path.
-    writeFileSync(
-      path.join(app, '.github', 'workflows', 'pr-gif.yml'),
-      readFileSync(path.join(root, 'gif', 'callers', 'pr-gif.yml'), 'utf8').replace(/^name: PR GIFs$/m, ''),
+    expect(renamed.join('\n')).toMatch(/waits for "PR GIFs"/);
+  });
+  it('names a workflow with no `name:` by its path', () => {
+    const unnamed = appFound((name, text) =>
+      name === 'pr-gif.yml'
+        ? text.replace(/^name: PR GIFs$/m, '')
+        : text.replace('workflows: [PR GIFs]', 'workflows: [.github/workflows/pr-gif.yml]'),
     );
-    writeFileSync(
-      path.join(app, '.github', 'workflows', 'pr-gif-attach.yml'),
-      readFileSync(path.join(root, 'gif', 'callers', 'pr-gif-attach.yml'), 'utf8').replace(
-        'workflows: [PR GIFs]',
-        'workflows: [.github/workflows/pr-gif.yml]',
-      ),
-    );
-    expect(main(root, app)).toEqual([]);
+    expect(unnamed).toEqual([]);
   });
 });
 

@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { PIXELS as pixels } from '../lib/pixels.ts';
 import { testPng } from '../lib/test-pixels.ts';
 import { compareShots, MAX_SHOT_ASPECT, MAX_SHOT_BYTES, MAX_SHOTS, shotsIn, tallShots } from './compare.ts';
@@ -17,10 +17,17 @@ function tree(files: Record<string, string | Buffer>) {
 }
 
 describe('shotsIn: how many, and in what order', () => {
-  it('takes exactly the most shots, and refuses one more', () => {
-    const files = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`s${i}.png`, 'x']));
-    expect(shotsIn(tree(files(MAX_SHOTS)))).toHaveLength(MAX_SHOTS);
-    expect(() => shotsIn(tree(files(MAX_SHOTS + 1)))).toThrow(`more than ${MAX_SHOTS} screenshots`);
+  describe('at the limit', () => {
+    let dir: string;
+    beforeAll(() => {
+      dir = tree(Object.fromEntries(Array.from({ length: MAX_SHOTS }, (_, i) => [`s${i}.png`, 'x'])));
+    });
+
+    it('takes exactly the most shots, and refuses one more', () => {
+      expect(shotsIn(dir)).toHaveLength(MAX_SHOTS);
+      writeFileSync(path.join(dir, 'more.png'), 'x');
+      expect(() => shotsIn(dir)).toThrow(`more than ${MAX_SHOTS} screenshots`);
+    });
   });
 
   it('sorts whole paths, whatever order the folders were walked in', () => {

@@ -31,16 +31,19 @@ describe('show-test, before it plays', () => {
 
 describe.skipIf(!runs)('show-test, in WebKit', () => {
   let browser: Browser;
+  let opened: Awaited<ReturnType<typeof openScenario>>;
   beforeAll(async () => {
     browser = await webkit.launch();
     await warm(browser);
+    // Loading the report is setup, as in measures.test.ts: the test is the play on it.
+    opened = await openScenario(browser, scenario, true);
   });
   afterAll(async () => {
     await browser?.close();
   });
 
   it('opens the tree down to the slower test and brings its row into view', async () => {
-    const { page, play, close } = await openScenario(browser, scenario);
+    const { page, play } = opened;
     const row = page.locator('#tree [data-ti]', {
       hasText: 'plays the scenario against the routed page',
     });
@@ -66,6 +69,5 @@ describe.skipIf(!runs)('show-test, in WebKit', () => {
           seen.observe(el);
         }),
     );
-    await close();
   });
 });

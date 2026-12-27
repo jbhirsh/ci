@@ -54,8 +54,12 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
   });
 
   /** A page that `pages` answers, with no server. */
-  async function sitePage(pages: Record<string, string>, reducedMotion?: 'reduce' | 'no-preference'): Promise<Page> {
-    const page = await browser.newPage({ reducedMotion });
+  async function sitePage(
+    pages: Record<string, string>,
+    reducedMotion?: 'reduce' | 'no-preference',
+    page?: Page,
+  ): Promise<Page> {
+    page ??= await browser.newPage({ reducedMotion });
     await page.route('**/*', (route) => {
       const body = pages[new URL(route.request().url()).pathname];
       return route.fulfill({ status: body === undefined ? 404 : 200, contentType: 'text/html', body: body ?? 'no' });
@@ -75,11 +79,13 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
       stray?: boolean;
       /** write or read one crawl shared by two runs */
       shared?: Shared;
+      /** the page to use, in place of a new one */
+      page?: Page;
     } = {},
   ) {
     const base = mkdtempSync(path.join(tmpdir(), 'gen-'));
     mkdirSync(path.join(base, 'visual-shots/s-snapshots'), { recursive: true });
-    const page = await sitePage(pages, o.reducedMotion);
+    const page = await sitePage(pages, o.reducedMotion, o.page);
     const out = await generate(
       page,
       ORIGIN,
@@ -114,6 +120,10 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
   // replays a search's keys, so no crawl runs: each file is as a search writes it.
   describe('a screen from a shared search', () => {
     const at = { route: '/', path: '/' };
+    let page: Page;
+    beforeAll(async () => {
+      page = await browser.newPage();
+    });
 
     /** Shoots `offered` from a search file, and returns what `look` reads on each shot's page. */
     async function fromSearch(offered: Offered[], adapter: Partial<Adapter<Page>>, look: string) {
@@ -123,9 +133,11 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
       const done = await run(
         { '/': NAMES['/'] },
         { ...adapter, shoot: async (p) => void seen.push(await p.evaluate(look)) },
-        { shared: { found: file } },
+        { shared: { found: file }, page },
       );
       expect(done.failed).toEqual({});
+      // the next test is a first visit too
+      await page.evaluate('localStorage.clear()');
       return seen;
     }
 
