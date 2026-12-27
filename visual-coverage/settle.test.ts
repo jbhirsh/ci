@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Page, PageRequest } from './keys.ts';
-import { beforeClick, rethrowHang, settle, Unsettled, watch } from './settle.ts';
+import { beforeClick, rethrowHang, settle, Unsettled, watch, click } from './settle.ts';
 
 const request = (type = 'fetch', frame: () => { parentFrame(): unknown } = () => ({ parentFrame: () => null })) =>
   ({ url: () => 'http://app.test/x', resourceType: () => type, frame }) as PageRequest;
@@ -242,5 +242,30 @@ describe('settle', () => {
   it('lets no catch take a hang for a control that does nothing', () => {
     expect(() => rethrowHang(new Unsettled('hung'))).toThrow('hung');
     expect(() => rethrowHang(new Error('not clickable'))).not.toThrow();
+  });
+});
+
+describe('click', () => {
+  const target = (refuses: boolean) => {
+    const calls: unknown[] = [];
+    const locator = {
+      click: async (options: { trial?: boolean }) => {
+        calls.push(options);
+        if (refuses) throw new Error('covered');
+      },
+    };
+    return { calls, locator: locator as unknown as Parameters<typeof click>[0] };
+  };
+
+  it('finds the control clickable in 3 s, then gives the page 30 s to handle the click', async () => {
+    const { calls, locator } = target(false);
+    await click(locator);
+    expect(calls).toEqual([{ trial: true, timeout: 3000 }, { timeout: 30_000 }]);
+  });
+
+  it('never clicks a control the trial refused', async () => {
+    const { calls, locator } = target(true);
+    await expect(click(locator)).rejects.toThrow('covered');
+    expect(calls).toEqual([{ trial: true, timeout: 3000 }]);
   });
 });

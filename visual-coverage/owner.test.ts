@@ -71,7 +71,8 @@ function fake(states: Record<string, State>, moves: Moves = {}) {
     },
     locator: (sel: string) => ({
       nth: (n: number) => ({
-        click: async (options: unknown) => {
+        click: async (options: { trial?: boolean }) => {
+          if (options.trial) return;
           log.clicks.push([sel, n, options]);
           const nth = Number(/\d+/.exec(sel)![0]);
           // A nameless button is told from another by its place.
@@ -217,13 +218,13 @@ describe('press', () => {
   it('takes the nearest of two controls with one name', async () => {
     const f = fake({ home: { open: [], controls: [button('Edit'), button('Other'), button('X'), button('Edit')] } });
     await press(f.page, { scope: 'body', nth: 2, name: 'Edit' }, f.owner());
-    expect(f.log.clicks).toEqual([['[data-crawl="3"]', 0, { timeout: 3000 }]]);
+    expect(f.log.clicks).toEqual([['[data-crawl="3"]', 0, { timeout: 30_000 }]]);
   });
 
   it('clicks the control by its place, then waits for the app when the screen changed', async () => {
     const f = app();
     expect(await press(f.page, { scope: 'body', nth: 0, name: 'Open' }, f.owner())).toBe(true);
-    expect(f.log.clicks).toEqual([['[data-crawl="0"]', 0, { timeout: 3000 }]]);
+    expect(f.log.clicks).toEqual([['[data-crawl="0"]', 0, { timeout: 30_000 }]]);
     expect(f.log.settled).toBe(1);
   });
 

@@ -31,7 +31,8 @@ function fake(site: Site, fails: Fails = {}) {
   let panel = false;
   const clicks: string[] = [];
   const here = () => site[path] ?? {};
-  const click = (name: string) => async () => {
+  const click = (name: string) => async (o: { trial?: boolean }) => {
+    if (o.trial) return;
     clicks.push(`${path} ${name}`);
     if (fails.click?.[name]) throw fails.click[name];
     if (name === here().opensPanel) panel = true;

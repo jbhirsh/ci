@@ -37,12 +37,13 @@ function fake(site: Site) {
   };
   const triggers = () => (open.length ? [] : (site[path]?.opens ?? []).map((name) => ({ name, sig: name })));
   const trigger = (nth: number) => ({
-    click: async () => void open.push(triggers()[nth].name),
+    click: async (o: { trial?: boolean }) => void (o.trial || open.push(triggers()[nth].name)),
   });
   const body = { locator: () => body, nth: trigger };
   /** her control at `nth` of the screen's, which opens what it names, if anything */
   const herClick = (nth: number) => ({
-    click: async () => {
+    click: async (o: { trial?: boolean }) => {
+      if (o.trial) return;
       const opens = [
         ...(site[path]?.opens ?? []).map(() => undefined),
         ...(site[path]?.hers ?? []).map((c) => c.opens),

@@ -12,7 +12,7 @@ import type { Core } from './panels.ts';
 import { look, ownerPass, ownerSwitch, press } from './owner.ts';
 import type { Lead, Owner } from './owner.ts';
 import { inferPatterns, patternOf } from './patterns.ts';
-import { beforeClick, rethrowHang, settle, watch } from './settle.ts';
+import { CLICK_LIMIT_MS, beforeClick, click, rethrowHang, settle, watch } from './settle.ts';
 
 const MAX_PAGES = 120;
 const MAX_TRIGGERS = 60;
@@ -21,8 +21,6 @@ const PER_LOOK = 2;
 /** Rounds of pages found inside panels, each looked at in turn, before the crawl stops following them. */
 const PANEL_ROUNDS = 3;
 const DEPTH = 2;
-/** How long a click waits for its control to be ready: a limit, never the success path. */
-const CLICK_LIMIT_MS = 3000;
 /** A link to a file, not a page. */
 const FILE = /\.(pdf|png|jpe?g|gif|webp|avif|svg|ico|zip|json|xml|txt|webmanifest|mp4|webm|mp3)$/i;
 /**
@@ -260,7 +258,7 @@ async function triggerLocator(page: Page, scope: Scope, nth: number): Promise<Lo
 /** Clicks the nth trigger, and waits out what that sets going. */
 async function clickTrigger(page: Page, scope: Scope, nth: number): Promise<void> {
   await beforeClick(page);
-  await (await triggerLocator(page, scope, nth)).click({ timeout: CLICK_LIMIT_MS });
+  await click(await triggerLocator(page, scope, nth));
   await settle(page);
 }
 

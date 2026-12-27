@@ -62,7 +62,7 @@ describe('panelPass, what it records of each screen', () => {
     const chain = {
       locator: () => chain,
       nth: () => chain,
-      click: async () => void (at = { ...at, tab: true, flowed: true }),
+      click: async (o: { trial?: boolean }) => void (o.trial || (at = { ...at, tab: true, flowed: true })),
     };
     const page = {
       evaluate: async (expr: string) => {
@@ -195,6 +195,6 @@ describe('panelStep', () => {
     };
     const page = { evaluate: async () => undefined, locator: () => chain } as unknown as Page;
     await panelStep(page, { scope: 'body', nth: 0, name: 'More', kind, panelAt });
-    expect(limits).toEqual([{ timeout: 3000 }]);
+    expect(limits).toEqual([{ trial: true, timeout: 3000 }, { timeout: 30_000 }]);
   });
 });
