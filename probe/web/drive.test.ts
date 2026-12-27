@@ -598,4 +598,18 @@ describe('drive, with coldFirst', () => {
     expect(outcome.notes).toContain("1 held until vote's wait ended, left out");
     expect(outcome.measurements.filter((m) => m.start === 'cold')).toEqual([]);
   });
+
+  it("records each load's first contentful paint, the first visit's as cold", async () => {
+    const painting = testBrowser({
+      page: () => [{ url: GAMES }],
+      answer: () => ({}),
+      paint: (load) => 100 + load,
+    });
+    const outcome = await run(painting);
+    expect(outcome.measurements.filter((m) => m.phase === 'first-contentful-paint')).toEqual([
+      { name: '/', phase: 'first-contentful-paint', start: 'cold', ms: 100 },
+      { name: '/', phase: 'first-contentful-paint', start: 'warm', ms: 101 },
+      { name: '/', phase: 'first-contentful-paint', start: 'warm', ms: 102 },
+    ]);
+  });
 });

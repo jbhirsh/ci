@@ -352,6 +352,18 @@ describe('buildModel, at its edges', () => {
     expect(node?.warm?.past).toEqual([300, 200, 100]);
   });
 
+  it('counts no first paint as a carried cold start', () => {
+    const measured: Results = {
+      ...results,
+      measurements: [
+        { name: '/', phase: 'first-contentful-paint', start: 'cold', ms: 812 },
+        { name: 'games', phase: 'total', start: 'warm', ms: 40 },
+      ],
+    };
+    const m = buildModel(input({ past: [], measurements: { results: measured, past: [] } })).measurements;
+    expect(m?.ops.map((op) => op.noCold)).toEqual(['No cold start this run', 'No cold start this run']);
+  });
+
   it('links the report of a run exactly the days kept old, and the job page of an older one', () => {
     const day = 86_400_000;
     const at = (age: number): PastRun => {

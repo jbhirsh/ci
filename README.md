@@ -58,7 +58,7 @@ That PR merges itself once the app's checks pass.
   comment (`job-summary/`). They compare the run with recent ones to show what got slower or
   flaky.
 - **How fast each deployment answers.** A probe loads an app's pages on every deployment in
-  WebKit (`probe/`). It reads each API response's `Server-Timing` phases, cold and warm. They
+  WebKit (`probe/`). It reads each API response's `Server-Timing` phases, cold and warm, and each page's first contentful paint. They
   go into one results file and a table in the job summary. Its node driver (`probe/node/`)
   times an app's built server code as a cold start in fresh Node processes. It names the
   imports that cost it.

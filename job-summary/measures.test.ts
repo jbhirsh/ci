@@ -370,6 +370,7 @@ describe('rawEntry', () => {
       }),
     ).toBe('field.v;dur=60;desc="Game.votes";calls=30;slowest=2.4;start=21;span=3.1');
     expect(raw('browser')).toBe('');
+    expect(rawEntry({ name: '/', phase: 'first-contentful-paint', start: 'cold', ms: 812 })).toBe('');
     expect(rawEntry({ name: 'a', phase: 'total', start: 'warm', ms: 1 / 3 })).toBe('total;dur=0.33');
   });
 });

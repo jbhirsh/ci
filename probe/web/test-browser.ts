@@ -87,6 +87,7 @@ export function testBrowser({
   gotoFailsAfterSending,
   routeFails,
   bypass = 200,
+  paint,
 }: {
   page: (url: string, load: number) => Sent[];
   answer: (request: Sent & { method: string }, load: number) => Answer;
@@ -96,6 +97,8 @@ export function testBrowser({
   /** A message for a request whose route.continue throws it, by its URL. */
   routeFails?: (url: string) => string | undefined;
   bypass?: Bypass;
+  /** When each page first painted content, in ms; none where the browser reports none. */
+  paint?: (load: number) => number | undefined;
 }) {
   const seen: Hit[] = [];
   const aborted: string[] = [];
@@ -219,6 +222,7 @@ export function testBrowser({
           contextClosed = true;
         },
         newPage: async () => ({
+          evaluate: async () => paint?.(load),
           on: (_event: 'requestfailed', listener: (request: FakeRequest) => void) => failedListeners.push(listener),
           waitForResponse: (predicate: (response: FakeResponse) => boolean, options: { timeout: number }) =>
             new Promise((resolve, reject) => {

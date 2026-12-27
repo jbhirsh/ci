@@ -8,6 +8,13 @@ import type { TimingEntry } from './server-timing.ts';
 
 export type Start = 'cold' | 'warm';
 
+/**
+ * The phase of the row for when a page first painted content. Its `cold`
+ * is the page's first visit, not a response's cold flag. So it never says
+ * a cold start was seen.
+ */
+export const PAINT = 'first-contentful-paint';
+
 // `label` is the entry's `desc`. `atMs` counts from the handler's start, `requestStartMs` and
 // `responseStartMs` from the request's. `spanMs` is a repeated field's wall clock, where `ms` sums
 // its calls. Numbers are finite, at least 0.
