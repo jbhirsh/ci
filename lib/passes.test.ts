@@ -1,6 +1,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import {
   chmodSync,
+  cpSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -13,25 +14,37 @@ import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { contentKey, main, passes, RELATED } from './passes.ts';
 import { runAsScript } from './test-script.ts';
 
-/** A checkout with one commit, installed packages and an ignored folder. */
-function checkout() {
-  const root = mkdtempSync(path.join(tmpdir(), 'checkout-'));
+/** The git and file-writing helpers for the checkout at `root`. */
+function make(root: string) {
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, stdio: 'pipe' });
   const write = (file: string, body: string) => {
     mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
     writeFileSync(path.join(root, file), body);
   };
+  return { root, git, write };
+}
+
+/** The checkout each test starts from, committed once: a copy takes no git. */
+let template = '';
+beforeAll(() => {
+  template = mkdtempSync(path.join(tmpdir(), 'template-'));
+  const { git, write } = make(template);
   git('init', '-q');
   write('.gitignore', 'node_modules\n');
   write('a.ts', 'one\n');
   write('node_modules/.package-lock.json', '{}');
   git('add', '.');
   git('-c', 'user.name=D', '-c', 'user.email=d@e.f', 'commit', '-q', '-m', 'x');
-  return { root, git, write };
+});
+
+function checkout() {
+  const root = mkdtempSync(path.join(tmpdir(), 'checkout-'));
+  cpSync(template, root, { recursive: true });
+  return make(root);
 }
 
 afterEach(() => {
@@ -199,11 +212,11 @@ describe('passes', () => {
 });
 
 describe('the command line', () => {
-  /** A command that counts its runs and exits as told. */
+  /** A command that counts its runs and exits as told: a shell, which starts faster than Node. */
   const counting = (root: string, code = 0) => [
-    process.execPath,
-    '-e',
-    `require('fs').appendFileSync(${JSON.stringify(path.join(root, 'node_modules', 'runs'))}, 'x'); process.exit(${code})`,
+    'sh',
+    '-c',
+    `printf x >> '${path.join(root, 'node_modules', 'runs')}'; exit ${code}`,
   ];
   const runs = (root: string) => readFileSync(path.join(root, 'node_modules', 'runs'), 'utf8').length;
 
@@ -256,8 +269,7 @@ describe('the command line', () => {
 
   it('records nothing when the content changed while the command ran', async () => {
     const { root } = checkout();
-    const script = `const fs = require('fs'); fs.appendFileSync('a.ts', 'x'); fs.appendFileSync('node_modules/runs', 'x')`;
-    const argv = ['run', process.execPath, '-e', script];
+    const argv = ['run', 'sh', '-c', 'printf x >> a.ts; printf x >> node_modules/runs'];
     await main(argv, root);
     execFileSync('git', ['checkout', '-q', 'a.ts'], { cwd: root });
     await main(argv, root);

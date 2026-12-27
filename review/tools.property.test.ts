@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import fc from 'fast-check';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { parts } from '../lib/test-parts.ts';
 import { github } from './github.ts';
 import { fakeFetch } from './fakeFetch.ts';
 import { commit, diff, inlineComment, show } from './tools.ts';
@@ -49,7 +50,7 @@ const text = fc.oneof(
 // Runs past a refusal start git, taking 15-27 s when starts cost 250 ms (ci#127's runner). All runs
 // stay, with a generous hang limit.
 describe('the tools, for any input', { timeout: 120_000 }, () => {
-  it('never throw, and diff only files the PR changes', () => {
+  it.each(parts(20))('never throw, and diff only files the PR changes (part %i)', () => {
     fc.assert(
       fc.property(fc.array(text, { maxLength: 4 }), (paths) => {
         const result = diff(ctx, { paths });
@@ -57,10 +58,10 @@ describe('the tools, for any input', { timeout: 120_000 }, () => {
           expect(paths.every((p) => p === 'a.ts')).toBe(true);
         }
       }),
-      { numRuns: 200 },
+      { numRuns: 10 },
     );
   });
-  it('never throw, and show only HEAD or the base', () => {
+  it.each(parts(20))('never throw, and show only HEAD or the base (part %i)', () => {
     fc.assert(
       fc.property(fc.oneof(text, fc.constantFrom('HEAD', 'origin/main')), text, (ref, file) => {
         const result = show(ctx, { ref, path: file });
@@ -69,19 +70,19 @@ describe('the tools, for any input', { timeout: 120_000 }, () => {
           expect(file.startsWith('-')).toBe(false);
         }
       }),
-      { numRuns: 200 },
+      { numRuns: 10 },
     );
   });
-  it("never throw, and show only the PR's commits", () => {
+  it.each(parts(20))("never throw, and show only the PR's commits (part %i)", () => {
     fc.assert(
       fc.property(fc.oneof(text, fc.stringMatching(/^[0-9a-f]{7,12}$/)), (sha) => {
         const result = commit(ctx, { sha });
         if (!result.isError) expect(ctx.headSha.startsWith(sha)).toBe(true);
       }),
-      { numRuns: 200 },
+      { numRuns: 10 },
     );
   });
-  it('never comment on a file the PR leaves alone', async () => {
+  it.each(parts(20))('never comment on a file the PR leaves alone (part %i)', async () => {
     await fc.assert(
       fc.asyncProperty(text, fc.integer(), text, async (file, line, body) => {
         const result = await inlineComment(ctx, { path: file, line, body });
@@ -90,7 +91,7 @@ describe('the tools, for any input', { timeout: 120_000 }, () => {
         if (!result.text.startsWith('GitHub refused')) expect(result.isError).toBe(true);
         else expect(file).toBe('a.ts');
       }),
-      { numRuns: 100 },
+      { numRuns: 10 },
     );
   });
 });

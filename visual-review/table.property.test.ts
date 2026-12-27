@@ -1,5 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import { parts } from '../lib/test-parts.ts';
 import { allPictures, frontOf, keyOf, leftOut, lines, pick, rank, renderTable, screenOf } from './table.ts';
 import type { Change } from './compare.ts';
 
@@ -85,30 +86,34 @@ describe('pick, for any changes and limit', () => {
     );
   });
 
-  it("over the limit, is whole rows in rank's order, the last one cut: new dark phone shots are the last to go", () => {
-    fc.assert(
-      fc.property(result, limit, ({ changes, columns }, n) => {
-        const rows = lines(changes, columns);
-        fc.pre(allPictures(rows).length > n);
-        // A picture names its row by file, so the files must be told apart.
-        fc.pre(new Set(rows.map((r) => r.change.file)).size === rows.length);
-        const front = frontOf(rows);
-        const rankOf = new Map(rows.map((r) => [r.change.file, rank(r, front)]));
-        const picked = pick(rows, n);
-        expect(picked).toHaveLength(n);
-        // Rank-tied rows follow the sort (larger screen first, phone before desktop), so only rank
-        // is checked.
-        const ranks = [...new Set(picked.map((p) => p.file))].map((f) => rankOf.get(f) as number);
-        expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
-        // No row of a worse rank is shown while a better one is left out.
-        const shown = new Set(picked.map((p) => p.file));
-        const worst = Math.max(...ranks);
-        for (const row of rows) {
-          if (!shown.has(row.change.file)) expect(rank(row, front)).toBeGreaterThanOrEqual(worst);
-        }
-      }),
-    );
-  });
+  it.each(parts(5))(
+    "over the limit, is whole rows in rank's order, the last one cut: new dark phone shots are the last to go (part %i)",
+    () => {
+      fc.assert(
+        fc.property(result, limit, ({ changes, columns }, n) => {
+          const rows = lines(changes, columns);
+          fc.pre(allPictures(rows).length > n);
+          // A picture names its row by file, so the files must be told apart.
+          fc.pre(new Set(rows.map((r) => r.change.file)).size === rows.length);
+          const front = frontOf(rows);
+          const rankOf = new Map(rows.map((r) => [r.change.file, rank(r, front)]));
+          const picked = pick(rows, n);
+          expect(picked).toHaveLength(n);
+          // Rank-tied rows follow the sort (larger screen first, phone before desktop), so only rank
+          // is checked.
+          const ranks = [...new Set(picked.map((p) => p.file))].map((f) => rankOf.get(f) as number);
+          expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
+          // No row of a worse rank is shown while a better one is left out.
+          const shown = new Set(picked.map((p) => p.file));
+          const worst = Math.max(...ranks);
+          for (const row of rows) {
+            if (!shown.has(row.change.file)) expect(rank(row, front)).toBeGreaterThanOrEqual(worst);
+          }
+        }),
+        { numRuns: 20 },
+      );
+    },
+  );
 
   it('shows every screen up front: a row of it is in the front, whatever its names', () => {
     fc.assert(
