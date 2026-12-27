@@ -1,0 +1,120 @@
+// Runs an app's unit tests and fails on a slow one (ci#483; judge.ts has the limit). A test over
+// it is timed a second time, alone and without coverage, and that time decides. A failed test is
+// never run again: the step fails with the tests.
+//
+//     node test-limits/run.ts                     # npm run test:coverage --
+//     TEST_COMMAND='npx vitest run' node test-limits/run.ts
+//
+// TEST_COMMAND is split at spaces and run with no shell, so it takes no quotes. It has to end
+// where Vitest's own flags can follow.
+
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { summary } from '../lib/actions.ts';
+import { isMain } from '../lib/entry.ts';
+import { confirmed, judge, LIMIT, type Verdict } from './judge.ts';
+import type { Timed, Times } from './reporter.ts';
+
+const REPORTER = fileURLToPath(new URL('reporter.ts', import.meta.url));
+const SLOWEST = 10;
+
+type Run = { status: number; times: Times | null };
+export type Runner = (command: readonly string[], cwd?: string) => Run;
+
+const defaults = () =>
+  ['default', ...(process.env.GITHUB_ACTIONS ? ['github-actions'] : [])].map((r) => `--reporter=${r}`);
+
+/**
+ * The command again for the tests at `places` (`file:line`) alone, without its reports, which the
+ * first run wrote.
+ */
+export function again(command: readonly string[], places: readonly string[]) {
+  const kept = command.filter((arg) => !/^--(?:reporter|outputFile)\b/.test(arg));
+  return [...kept, ...places, '--no-file-parallelism', '--coverage.enabled=false'];
+}
+
+/** Runs `command` with the reporter added, and reads back the times it wrote. */
+export const runTimed: Runner = ([program, ...args], cwd) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'test-limits-'));
+  const out = path.join(dir, 'times.json');
+  try {
+    // naming a reporter drops Vitest's own, and a failure would print nothing
+    const shown = args.some((arg) => arg.startsWith('--reporter')) ? [] : defaults();
+    const { status } = spawnSync(program, [...args, ...shown, '--includeTaskLocation', `--reporter=${REPORTER}`], {
+      cwd,
+      stdio: 'inherit',
+      env: { ...process.env, TEST_TIMES: out },
+    });
+    return { status: status ?? 1, times: existsSync(out) ? (JSON.parse(readFileSync(out, 'utf8')) as Times) : null };
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+};
+
+const where = (file: string) => path.relative(process.cwd(), file);
+const cell = (text: string) => text.replaceAll('|', '\\|').replace(/\s+/g, ' ');
+
+function table(rows: { file: string; name: string; ms: number }[]) {
+  return [
+    '| Test | File | ms |',
+    '| --- | --- | --- |',
+    ...rows.map((t) => `| ${cell(t.name) || '(whole file)'} | \`${where(t.file)}\` | ${Math.round(t.ms)} |`),
+  ].join('\n');
+}
+
+/** The job summary's account of the times. */
+export function report(times: Times, verdict: Verdict, over: readonly Timed[]) {
+  const slowest = [...times.tests].sort((a, b) => b.ms - a.ms).slice(0, SLOWEST);
+  const sections: [string, { file: string; name: string; ms: number }[]][] = [
+    ['Over the limit', [...over]],
+    ['Within 20% of the limit', verdict.near],
+    [`Setup over ${LIMIT} ms (not failed)`, verdict.slowHooks],
+    ['Slowest', slowest],
+  ];
+  return [
+    '### Unit test times',
+    ...sections.filter(([, rows]) => rows.length > 0).map(([title, rows]) => `**${title}**\n\n${table(rows)}`),
+  ].join('\n\n');
+}
+
+/** What a failing test prints. */
+export function complaint(t: Timed) {
+  return `${where(t.file)}:${t.line} ${t.name}\ntook ${Math.round(t.ms)} ms; the limit is ${LIMIT} ms.\nMake it faster.`;
+}
+
+export function main(
+  command = process.env.TEST_COMMAND || 'npm run test:coverage --',
+  run: Runner = runTimed,
+  log: (text: string) => void = console.log,
+): number {
+  const words = command.trim().split(/\s+/);
+  const first = run(words);
+  if (first.status !== 0) return first.status;
+  if (!first.times || first.times.tests.length === 0) {
+    log(`::error::test-limits: no test was timed. Does TEST_COMMAND pass its flags on to Vitest? (${command})`);
+    return 1;
+  }
+  const verdict = judge(first.times);
+  let over = verdict.over;
+  if (over.length > 0) {
+    // only the slow tests, with their files' setup: a line selects a test. With no line, its file.
+    const places = [...new Set(over.map((t) => (t.line ? `${t.file}:${t.line}` : t.file)))];
+    log(`test-limits: timing ${over.length} slow tests again, alone`);
+    const second = run(again(words, places));
+    if (second.status !== 0) return second.status;
+    // with no second times, the first stand
+    if (second.times) over = confirmed(over, second.times.tests);
+  }
+  summary(report(first.times, verdict, over));
+  for (const t of over) log(`::error::${complaint(t).replaceAll('\n', '%0A')}`);
+  return over.length > 0 ? 1 : 0;
+}
+
+/* c8 ignore start: the CLI's lines */
+if (isMain(import.meta.url)) {
+  process.exitCode = main();
+}
+/* c8 ignore stop */
