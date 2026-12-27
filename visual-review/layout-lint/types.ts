@@ -117,6 +117,8 @@ export type Item = {
   inline?: boolean;
   /** placed by coordinates (position absolute or fixed), so where it sits is not a spacing choice */
   positioned?: boolean;
+  /** positioned to cover its relative parent exactly, so it takes that parent's place in the flow */
+  overlaid?: boolean;
   /**
    * sibling room along 'x' (row) or 'y' (column) is layout-spread free space (space-between, auto margin), not a
    * choice

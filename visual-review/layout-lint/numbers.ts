@@ -186,7 +186,7 @@ export function gapScale(screen: Screen): Finding[] {
   return [...new Set(siblings.map((i) => i.parent))].flatMap((parent) =>
     gapsOf(
       siblings.filter((i) => i.parent === parent),
-      screen.items.filter((i) => !(i.positioned || i.floating || i.buried)),
+      screen.items.filter((i) => !((i.positioned && !i.overlaid) || i.floating || i.buried)),
     )
       .filter((p) => p.gap >= GAP_MIN && p.gap <= GAP_MAX && !onScale(p.gap))
       .map((p) =>

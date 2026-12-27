@@ -745,6 +745,12 @@ export const MEASURE = String.raw`(() => {
       if (/^inline$/.test(cs.display)) it.inline = true;
       if (kind === 'text' && cs.textAlign === 'center') it.wordsCentred = true;
       if (/^(absolute|fixed)$/.test(cs.position)) it.positioned = true;
+      // one laid over the whole of its relative parent (a textarea over a copy of its words) stands where that parent does
+      const host = cs.position === 'absolute' && el.offsetParent;
+      if (host && getComputedStyle(host).position === 'relative') {
+        const a = el.getBoundingClientRect(), b = host.getBoundingClientRect();
+        if (['top', 'right', 'bottom', 'left'].every((s) => Math.abs(a[s] - b[s]) <= 1)) it.overlaid = true;
+      }
       if (parent) {
         it.parent = idOf(parent);
         const sp = spreadOf(parent);
