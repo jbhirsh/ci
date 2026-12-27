@@ -1,5 +1,6 @@
-// The layout lint's browser tests share one WebKit and one page per file. A new one for each capture
-// cost about 500 ms. Each capture still loads its own document.
+// The layout lint's browser tests share one WebKit per file, as a new one for each cost about 500 ms.
+// `sharedOpen` and `sharedCapture` share one page too, and each capture loads its own document.
+// `sharedLaunch` shares only the browser, for code that launches its own.
 
 import { existsSync } from 'node:fs';
 import { webkit } from 'playwright';
@@ -7,6 +8,19 @@ import type { Page as WebPage } from 'playwright';
 import { afterAll, beforeAll } from 'vitest';
 import { capture, launch, SCALE } from './capture.ts';
 import type { Browser, Step } from './capture.ts';
+
+/**
+ * One browser for a file whose code launches its own, passed in place of `launch`. Each call gets the
+ * same browser, and its `close` leaves it running.
+ */
+export function sharedLaunch(): typeof launch {
+  let browser: Awaited<ReturnType<typeof launch>> | undefined;
+  beforeAll(async () => {
+    if (existsSync(webkit.executablePath())) browser = await launch();
+  });
+  afterAll(() => browser?.close());
+  return async () => ({ ...browser!, newPage: (options) => browser!.newPage(options), close: async () => {} });
+}
 
 /**
  * A `capture` `open` over one browser and page for the file. Call it at the top level of a test file or

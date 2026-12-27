@@ -5,9 +5,15 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { snapshot } from './snapshot.ts';
+import { sharedLaunch } from './test-capture.ts';
 
 // the page draws only when a step says so: nothing in the test depends on how long anything takes
 const draw = { run: 'document.getElementById("root").textContent = "drawn"' };
+
+// one browser for the file's pages: starting one each took as long as the test on it
+const start = sharedLaunch();
+const frozen = (url: string, steps: Parameters<typeof snapshot>[1] = [], width = 402, height = 874) =>
+  snapshot(url, steps, width, height, start);
 
 describe('snapshot of a page that has drawn nothing', () => {
   const empty = () => {
@@ -17,10 +23,10 @@ describe('snapshot of a page that has drawn nothing', () => {
   };
 
   it('refuses it', async () => {
-    await expect(snapshot(empty())).rejects.toThrow(/drawn nothing/);
+    await expect(frozen(empty())).rejects.toThrow(/drawn nothing/);
   });
 
   it('takes it once a step waited for what the app draws', async () => {
-    expect(await snapshot(empty(), [draw, { wait: 'text=drawn' }])).toContain('drawn');
+    expect(await frozen(empty(), [draw, { wait: 'text=drawn' }])).toContain('drawn');
   });
 });
