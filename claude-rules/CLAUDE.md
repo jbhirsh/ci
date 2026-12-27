@@ -190,6 +190,17 @@ A script holds the limits, in CI and in the hooks (`prose/rules.ts` in jbhirsh/c
 - Run it with `node <ci clone>/prose/check.ts`, on the repo you are in or on the Markdown files you
   name.
 
+## Working in parallel
+
+Threads and subagents can share a machine. Two of them in one checkout, or on one port, break each
+other.
+
+- Each agent that edits works in a git worktree of its own, on a branch of its own.
+- A subagent that only reads or reviews changes no file and runs no `git checkout` or `reset`.
+- Run one browser test, GIF or preview server at a time on a machine. Their ports are fixed, such
+  as BoardGames' 4174 and fog-and-frontier's 4173.
+- Only the thread's main agent runs `flow.ts`. It keeps one current issue for the machine.
+
 ## Stacked PRs
 
 Use a GitHub stack when a plan has three or more PRs that each build on the one before. Each step
