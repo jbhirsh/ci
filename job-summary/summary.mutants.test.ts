@@ -8,8 +8,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { build, HISTORY, main, parseLoad, parseNotes, reportFiles } from './summary.ts';
 import type { Gh } from './history.ts';
 import type { Io } from './summary.ts';
-import type { Model } from './model.ts';
 import type { Git } from './source.ts';
+import { modelOf } from './test-page.ts';
 
 const T0 = Date.parse('2026-10-29T10:00:00Z');
 const at = (s: number) => new Date(T0 + s * 1000).toISOString();
@@ -68,8 +68,6 @@ const options: Io = {
   glob: () => [],
   now: T0 + 300_000,
 };
-const modelOf = (page: string | null): Model =>
-  JSON.parse((/const data = (.*);<\/script>/s.exec(page ?? '')?.[1] ?? 'null').replace(/\\u003c/g, '<'));
 
 describe('reportFiles', () => {
   it('trims each pattern before it is globbed', () => {
@@ -122,7 +120,7 @@ describe('build', () => {
       { git: noGit, page: options.page, now: options.now },
     );
     const model = modelOf(built.report);
-    expect(model.tests?.map((t) => t.name)).toEqual(['T']);
+    expect(model.tests?.map((t) => t.title)).toEqual(['T']);
     expect(model.notes).toEqual([['Cores', '4']]);
     expect(model.load).toHaveLength(1);
   });
@@ -316,6 +314,6 @@ process.stdout.write(JSON.stringify(answer));
     process.env.PATH = `${bin}${path.delimiter}${saved.PATH}`;
     await main({ ...env, RUNNER_TEMP: dir }, undefined, options);
     expect(readFileSync(path.join(artifact(dir), 'record.json'), 'utf8')).toContain('"seconds":300');
-    expect(readFileSync(path.join(artifact(dir), 'report.html'), 'utf8')).toContain('Audit');
+    expect(modelOf(readFileSync(path.join(artifact(dir), 'report.html'), 'utf8')).job).toBe('Accessibility audit');
   });
 });
