@@ -8,6 +8,9 @@ paths:
       - 'missing input "app-id" which is required by action "actions/create-github-app-token@v3"'
       # nor GitHub's `queue` key (May 2026), which pr-description.yml needs
       - 'unexpected key "queue" for "concurrency" section'
+  .github/workflows/pictures.yml:
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
   .github/workflows/rerun-unstarted.yml:
     ignore:
       - 'input "client-id" is not defined in action "actions/create-github-app-token@v3"'

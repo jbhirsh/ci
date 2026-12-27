@@ -73,6 +73,7 @@ describe('pictures.yml', () => {
     expect(workflow.doc.concurrency).toEqual({
       group: `pr-gif-attach-\${{ github.repository }}-${HOST}`,
       'cancel-in-progress': false,
+      queue: 'max',
     });
     for (const job of Object.values(jobs)) expect(job).not.toHaveProperty('concurrency');
   });
