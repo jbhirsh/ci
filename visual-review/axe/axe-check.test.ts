@@ -206,6 +206,14 @@ describe('describe', () => {
 });
 
 describe('axeAfterEach', () => {
+  // one browser for the hook's pages: starting one each took longer than the scan
+  let browser: Awaited<ReturnType<typeof webkit.launch>>;
+  beforeAll(async () => {
+    if (hasBrowser) browser = await webkit.launch();
+  });
+  afterAll(async () => {
+    await browser?.close();
+  });
   const timeouts: number[] = [];
   const hookOf = (): {
     test: AxeTest;
@@ -235,31 +243,21 @@ describe('axeAfterEach', () => {
     expect(n).toBe(1);
   });
   it.skipIf(!hasBrowser)('passes a clean page', async () => {
-    const browser = await webkit.launch();
-    try {
-      const { test, run } = hookOf();
-      axeAfterEach(test);
-      const good = await browser.newPage();
-      await good.setContent(GOOD);
-      await expect(run(good as unknown as Page)).resolves.toBeUndefined();
-    } finally {
-      await browser.close();
-    }
+    const { test, run } = hookOf();
+    axeAfterEach(test);
+    const good = await browser.newPage();
+    await good.setContent(GOOD);
+    await expect(run(good as unknown as Page)).resolves.toBeUndefined();
   });
   it.skipIf(!hasBrowser)('fails a broken page with the list, unless its test already failed', async () => {
-    const browser = await webkit.launch();
-    try {
-      const { test, run } = hookOf();
-      axeAfterEach(test);
-      const bad = await browser.newPage();
-      await bad.setContent(FAILING['a control with no name'][1]);
-      await expect(run(bad as unknown as Page, 'failed')).resolves.toBeUndefined();
-      await expect(run(bad as unknown as Page)).rejects.toThrow(
-        /axe found \d+ broken rule.*button-name \(critical, WCAG 4\.1\.2\)/s,
-      );
-    } finally {
-      await browser.close();
-    }
+    const { test, run } = hookOf();
+    axeAfterEach(test);
+    const bad = await browser.newPage();
+    await bad.setContent(FAILING['a control with no name'][1]);
+    await expect(run(bad as unknown as Page, 'failed')).resolves.toBeUndefined();
+    await expect(run(bad as unknown as Page)).rejects.toThrow(
+      /axe found \d+ broken rule.*button-name \(critical, WCAG 4\.1\.2\)/s,
+    );
   });
   // axe passes this page: its one control shows no ring at all while it has focus
   it.skipIf(!hasBrowser).each([
@@ -267,21 +265,16 @@ describe('axeAfterEach', () => {
     // the lint's hook ran first and added two minutes
     ['adds the walk’s time on top of what other hooks added', 120_000, 240_000],
   ])('%s', async (_, hookTime, limit) => {
-    const browser = await webkit.launch();
-    try {
-      const { test, run } = hookOf();
-      axeAfterEach(test);
-      const page = await browser.newPage();
-      await page.setContent(
-        '<!doctype html><html lang="en"><head><title>t</title><style>button{outline:none}</style></head><body><main><h1>Page</h1><button>Go</button></main></body></html>',
-      );
-      timeouts.length = 0;
-      await expect(run(page as unknown as Page, 'passed', hookTime)).rejects.toThrow(
-        /the keyboard walk found \d+ problem/,
-      );
-      expect(timeouts).toEqual([limit]);
-    } finally {
-      await browser.close();
-    }
+    const { test, run } = hookOf();
+    axeAfterEach(test);
+    const page = await browser.newPage();
+    await page.setContent(
+      '<!doctype html><html lang="en"><head><title>t</title><style>button{outline:none}</style></head><body><main><h1>Page</h1><button>Go</button></main></body></html>',
+    );
+    timeouts.length = 0;
+    await expect(run(page as unknown as Page, 'passed', hookTime)).rejects.toThrow(
+      /the keyboard walk found \d+ problem/,
+    );
+    expect(timeouts).toEqual([limit]);
   });
 });
