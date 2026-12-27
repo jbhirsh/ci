@@ -539,6 +539,59 @@ describe('crawl, saved data', () => {
   });
 });
 
+describe('crawl, on several pages', () => {
+  const crawlOn = async (count: number, site: Site, saved?: Record<string, string>) => {
+    const fakes = Array.from({ length: count }, () => fake(site));
+    const found = await crawl(fakes[0].page, 'http://app.test', {
+      panels: false,
+      saved,
+      more: fakes.slice(1).map((f) => f.page),
+    });
+    return { found, fakes };
+  };
+
+  it('finds what one page finds, in the same order, with saved data probed beside the first visit', async () => {
+    const site: Site = {
+      '/': { links: ['/a', '/dl', '/b', '/c', '/d'], triggers: [{ name: 'Filters', opens: 'Filters' }] },
+      '/a': {
+        links: ['/e', '/dl'],
+        triggers: [{ name: 'Stuck', stuck: true }],
+        savedTriggers: [{ name: 'Names', opens: 'Recent players' }],
+      },
+      '/b': { triggers: [{ name: 'Delete' }, { name: 'About', opens: 'About' }] },
+      '/c': { savedTriggers: [{ name: 'Log', opens: 'Log' }] },
+      '/d': {},
+      '/e': {},
+      '/dl': { download: true },
+    };
+    const saved = { names: '["Priya"]' };
+    const one = await crawlOn(1, site, saved);
+    const three = await crawlOn(3, site, saved);
+    expect(three.found).toEqual(one.found);
+    // A pop-up both reach stays a first visit's.
+    expect(three.found.offered.filter((o) => o.saved).map((o) => o.key)).toEqual([
+      '/a › dialog:Recent players',
+      '/c › dialog:Log',
+    ]);
+  });
+
+  it('probes every route blank before any with saved data', async () => {
+    const { fakes } = await crawlOn(1, { '/': { links: ['/b', '/c'] }, '/b': {}, '/c': {} }, { names: '["Priya"]' });
+    const { stores } = fakes[0]!.log;
+    expect(stores).toContain(true);
+    expect(stores.slice(stores.indexOf(true))).not.toContain(false);
+  });
+
+  it('stops at the page limit where one page does, with the same message', async () => {
+    const links = Array.from({ length: MAX_PAGES + 5 }, (_, i) => `/p${i}x`);
+    const site = { '/': { links }, ...Object.fromEntries(links.map((l) => [l, {}])) };
+    const one = await crawlOn(1, site);
+    const three = await crawlOn(3, site);
+    expect(three.found).toEqual(one.found);
+    expect(new Set(three.fakes.flatMap((f) => f.log.gotos)).size).toBe(MAX_PAGES);
+  });
+});
+
 describe('otherPageClicks', () => {
   const t = (name: string, sig = name, inAlert = false) => ({ name, sig, inAlert });
 
