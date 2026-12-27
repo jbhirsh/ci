@@ -277,12 +277,14 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
   });
 
   it("switches a platform's states with its own picker, once back on it", async () => {
-    await withPage(multi(), 1470, async (page) => {
+    const run = async (page: Pg) => {
       await page.locator('#platform .seg button >> nth=1').click();
       await page.locator('#platform .seg button >> nth=0').click();
       await page.locator('#picker .seg button >> nth=1').click();
       expect(await page.locator('#state-phone-picked').isVisible()).toBe(true);
-    });
+    };
+    // closed cards, as their pickers are above them
+    await withPage(multi(), 1470, run, { opened: false });
   });
 
   it('wraps a long picker of states into rows on a phone, so no button covers another', async () => {
