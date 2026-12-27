@@ -75,6 +75,11 @@ describe('the canonical callers', () => {
     expect(found(none)).toMatch(/needs `contents: read`/);
   });
 
+  it('finds the recorder inside a parallel block', () => {
+    const doc = { jobs: { x: { steps: [{ parallel: [{ uses: 'jbhirsh/ci/gif/record@main' }] }] } } };
+    expect(lintGifCallers('f.yml', doc).join('\n')).toMatch(/needs `contents: read`/);
+  });
+
   it('are found by what they use, not what they are called', () => {
     expect(lintGifCallers('anything.yml', { jobs: { x: { uses: './other.yml' } } })).toEqual([]);
   });

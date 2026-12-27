@@ -366,6 +366,15 @@ describe("lintAction's paths", () => {
   });
 });
 
+describe('lintWorkflow and a parallel block', () => {
+  it('checks the calls inside it, nested blocks too', () => {
+    const steps = [{ parallel: [{ run: 'echo' }, { parallel: [{ uses: 'jbhirsh/ci/gone@main' }] }] }];
+    expect(lintWorkflow('w.yml', { jobs: { a: { steps } } }, () => null)).toEqual([
+      'w.yml: job a step 2: jbhirsh/ci/gone@main names nothing here',
+    ]);
+  });
+});
+
 describe('lintScripts, what counts as a checkout', () => {
   const gone = { run: 'node gone.mjs' };
   const lint = (steps: unknown[]) => lintScripts('w.yml', { jobs: { a: { steps } } }, treeOf([]));
@@ -390,6 +399,21 @@ describe('lintScripts', () => {
   const checkout = (given: Record<string, unknown> = {}) => ({
     uses: 'actions/checkout@v7',
     with: given,
+  });
+
+  it('refuses a step with nothing to do', () => {
+    expect(lint({ on: { push: null }, jobs: { a: { steps: [{ name: 'x' }] } } })).toEqual([
+      '.github/workflows/w.yml: job a step 1 (x): has neither run nor uses',
+    ]);
+  });
+
+  it('reads the steps inside a parallel block', () => {
+    expect(
+      lint({
+        on: { push: null },
+        jobs: { a: { steps: [checkout(), { parallel: [{ run: 'node pins/gone.mjs' }] }] } },
+      }),
+    ).toEqual(['.github/workflows/w.yml: job a step 2: runs pins/gone.mjs: no pins/gone.mjs in this repo']);
   });
 
   it("finds each path where this repo's checkout put it", () => {
