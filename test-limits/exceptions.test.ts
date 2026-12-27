@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { added, exceptionsIn, isTestFile } from './exceptions.ts';
+import { added, exceptionsIn, marksIn, isTestFile } from './exceptions.ts';
 
 // Built line by line: a comment at a line's start in this file would excuse a test of its own.
 const mark = '// slow-test:';
@@ -115,5 +115,56 @@ describe('added', () => {
   it('asks again for a second test with the same words', () => {
     expect(added([a], [a, a])).toEqual([a]);
     expect(added([a, a], [a, a])).toEqual([]);
+  });
+});
+
+describe('marksIn', () => {
+  it('gives the line Vitest gives the test: the one opening its titled call', () => {
+    const lineOf = (...call: string[]) => marksIn(['// slow-test: why', ...call].join('\n'))[0].line;
+    expect(lineOf("it('a', () => {});")).toBe(2);
+    expect(lineOf('it(', "  'a',", ');')).toBe(2);
+    expect(lineOf('it.each([1])(', "  'a %s',", ');')).toBe(2);
+    expect(lineOf('it', "  .each([3])('a %s', () => {});")).toBe(3);
+    expect(lineOf('it.each([[/\\)/.source]])(', "  'a %s',", ');')).toBe(2);
+  });
+
+  it('says which comments can cover no test', () => {
+    const why = (...call: string[]) => marksIn(['// slow-test: why', ...call].join('\n'))[0].refused;
+    expect(why("describe('d', () => {});")).toContain('not a describe');
+    expect(why('for (const n of ns) it(`a ${n}`, f);')).toContain('right above');
+    expect(why('it.each`', '  n', '  ${1}', "`('a $n', () => {});")).toContain('an array');
+    expect(why("it.each([1])('a', () => {});")).toBeNull();
+  });
+});
+
+describe('the reading of a marked call, at its edges', () => {
+  const of = (...code: string[]) => marksIn(['// slow-test: why   ', ...code].join('\n'))[0];
+
+  it('keeps the reason and an unread title trimmed', () => {
+    expect(of('  it(title, f);')).toMatchObject({ reason: 'why', name: 'it(title, f);', title: null, line: 2 });
+  });
+
+  it('gives an unread title the line that opens its call', () => {
+    expect(of('it', '  .each([1])(name, f);').line).toBe(3);
+    expect(of('it.each([1])', "('a', f);")).toMatchObject({ line: 3, title: 'a' });
+  });
+
+  it('reads a title with brackets, and one after types and a space', () => {
+    expect(of("it('a<b> c', f);").title).toBe('a<b> c');
+    expect(of("it.each<[number]> ([[1]])('a', f);").title).toBe('a');
+  });
+
+  it('takes no title from a call that is not there', () => {
+    expect(of("it = wrap('a');").title).toBeNull();
+    expect(of("it.each?.(rows)('a', f);").title).toBeNull();
+  });
+
+  it('tells a describe from a title that says it', () => {
+    expect(of("  describe('d', f);").refused).toContain('not a describe');
+    expect(of("it('describe the thing', f);").refused).toBeNull();
+  });
+
+  it('counts a test file under __tests__ of any script kind', () => {
+    expect(isTestFile('a/__tests__/x.cjs')).toBe(true);
   });
 });

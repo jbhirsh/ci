@@ -44,12 +44,14 @@ APP_ROOT=../BoardGames node probe/node/run.ts
 The checks CI runs: `npm run lint`, `npm run typecheck`, `npm run format:check`,
 `npm run test:coverage`.
 
-CI runs the tests through `test-limits/`, which holds each to 500 ms:
+CI runs the tests through `test-limits/`, which holds each to a time limit:
 
 - A test over 500 ms fails. No comment excuses it.
+- A test over 100 ms fails without a `// slow-test: <why>` comment above it.
 - A slow test's whole file is run again, without coverage, one file at a time, up to three times.
   Its best time counts, as measured on any runner.
 - A test that fails in such a run keeps its earlier time. That run never fails the step by itself.
+- The owner approves new comments with the PR's "Slow tests approved" box.
 
 To time them here: `node test-limits/run.ts`.
 
@@ -433,7 +435,8 @@ BoardGames and fog-and-frontier through the sync, with no setting.
   new head opens these boxes again: Screens approved, New exceptions approved, No GIF needed.
   "Slow tests approved" (`test-limits/box.ts`) opens only when its list of tests changes.
 
-  The hook refuses an agent's tick of any of them. A bot's PR has none of these boxes.
+  The hook refuses an agent's tick of any of them. A bot's PR has none of the first three boxes.
+  It still needs "Slow tests approved" when it excuses a slow test.
 
 - **After a rebase.** One that changes no picture keeps "Screens approved".
 

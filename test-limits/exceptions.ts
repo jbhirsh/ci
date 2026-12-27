@@ -1,7 +1,7 @@
 // The slow-test comments of a test file (ci#483): a test over 100 ms passes only with one.
 //
-//     // slow-test: starts a real git repository, as the log format is what's tested
-//     it('reads the commits', …)
+//     // slow-test: lays out every row of a full report, as the whole table is what's tested
+//     it('renders the full report', …)
 //
 // The comment sits above its `it` or `test` call, `.each` included, and may run on over more
 // comment lines. Read as text, so the description check needs no install. A test is named by its
@@ -12,12 +12,13 @@ export type Exception = { name: string; reason: string };
 
 const MARK = /^\s*\/\/\s*slow-test:\s*(.*)$/;
 const COMMENT = /^\s*\/\/\s?(.*)$/;
-const CALL = /^\s*(?:it|test)\b((?:\.\w+)*)\s*/;
+const CALL = /^\s*(?:it|test)\b((?:\s*\.\w+)*)\s*/;
 /** Modifiers whose own call comes before the one holding the title. */
 const CURRIED = /\.(?:each|for|skipIf|runIf|prop)\b/;
 const TITLE = /^\s*(['"`])((?:\\.|(?!\1)[^\\])*)\1/;
-/** A string, a template or a comment, so brackets inside them aren't counted. */
-const QUOTED = /'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`|\/\/[^\n]*|\/\*[\s\S]*?\*\//g;
+/** A string, a template, a comment or a regex literal, so brackets inside them aren't counted. */
+const QUOTED =
+  /'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`|\/\/[^\n]*|\/\*[\s\S]*?\*\/|(?<=[([,=:]\s*)\/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n*[])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])*\//g;
 
 /** Whether a file's tests are held to the time limits. */
 export function isTestFile(file: string) {
@@ -30,9 +31,9 @@ function afterFirstGroup(text: string): string | null {
   if (flat.startsWith('_')) return text.slice(text.indexOf('`', 1) + 1);
   if (!flat.startsWith('(')) return null;
   let depth = 0;
-  for (let i = 0; i < flat.length; i++) {
-    if (flat[i] === '(') depth++;
-    else if (flat[i] === ')' && --depth === 0) return text.slice(i + 1);
+  for (const [i, char] of flat.split('').entries()) {
+    if (char === '(') depth++;
+    else if (char === ')' && --depth === 0) return text.slice(i + 1);
   }
   return null;
 }
@@ -41,44 +42,68 @@ function afterFirstGroup(text: string): string | null {
 function afterTypes(text: string): string {
   if (!text.startsWith('<')) return text;
   let depth = 0;
-  for (let i = 0; i < text.length; i++) {
-    if (text[i] === '<') depth++;
+  for (const [i, char] of text.split('').entries()) {
+    if (char === '<') depth++;
     // an arrow's `>` closes nothing
-    else if (text[i] === '>' && text[i - 1] !== '=' && --depth === 0) return text.slice(i + 1).trimStart();
+    else if (char === '>' && text[i - 1] !== '=' && --depth === 0) return text.slice(i + 1).trimStart();
   }
   return text;
 }
 
-/** The title of the test call that `code` starts with, or null when it starts with none. */
-function titleOf(code: string): string | null {
+/** The title of the test call that `code` starts with, if readable, and how far down it opens. */
+function titleOf(code: string): { name: string | undefined; down: number } | null {
   const call = CALL.exec(code);
   if (!call) return null;
   let rest: string | null = afterTypes(code.slice(call[0].length));
   if (CURRIED.test(call[1])) rest = afterFirstGroup(rest);
-  const title = /^\s*\(/.exec(rest ?? '');
-  return title ? (TITLE.exec(title.input.slice(title[0].length))?.[2] ?? null) : null;
+  const opened = /^\s*\(/.exec(rest ?? '');
+  if (!opened) return null;
+  const after = (rest as string).slice(opened[0].length);
+  const before = code.slice(0, code.length - after.length);
+  return { name: TITLE.exec(after)?.[2], down: before.split('\n').length - 1 };
+}
+
+/**
+ * A comment, with its test's line and title. The line is the one opening the titled call, from 1.
+ * `refused` says why a comment can cover no test.
+ */
+export type Mark = Exception & { line: number; title: string | null; refused: string | null };
+
+/** Why the code under a comment can't be excused, or null. */
+function refusal(code: string): string | null {
+  if (/^\s*describe\b/.test(code)) return 'it covers one test, not a describe';
+  const call = CALL.exec(code);
+  if (!call) return 'it goes right above an it or test call';
+  // Vitest gives a tagged table's tests the wrong line.
+  const table = CURRIED.test(call[1]) && afterTypes(code.slice(call[0].length)).startsWith('`');
+  return table ? 'give .each an array, not a template, under it' : null;
+}
+
+/** Each slow-test comment in `source`, in order. */
+export function marksIn(source: string): Mark[] {
+  const lines = source.split(/\r?\n/);
+  const found: Mark[] = [];
+  for (const [i, text] of lines.entries()) {
+    const mark = MARK.exec(text);
+    if (!mark) continue;
+    const reason = [mark[1]];
+    let next = i + 1;
+    // past the last line there is no comment to read
+    for (; COMMENT.test(lines[next]); next++) reason.push(lines[next].replace(COMMENT, '$1'));
+    const code = lines.slice(next).join('\n');
+    const titled = titleOf(code);
+    const name = titled?.name ?? code.trim().split('\n')[0];
+    const why = reason.join(' ').replace(/\s+/g, ' ').trim();
+    if (name === '' || why === '') continue;
+    const line = next + 1 + (titled?.down ?? 0);
+    found.push({ name, reason: why, line, title: titled?.name ?? null, refused: refusal(code) });
+  }
+  return found;
 }
 
 /** Each excused test in `source`, in order. */
 export function exceptionsIn(source: string): Exception[] {
-  const lines = source.split(/\r?\n/);
-  const found: Exception[] = [];
-  for (const [i, line] of lines.entries()) {
-    const mark = MARK.exec(line);
-    if (!mark) continue;
-    const reason = [mark[1]];
-    let next = i + 1;
-    for (; next < lines.length; next++) {
-      const more = COMMENT.exec(lines[next]);
-      if (!more) break;
-      reason.push(more[1]);
-    }
-    const code = lines.slice(next).join('\n');
-    const name = titleOf(code) ?? code.trim().split('\n')[0];
-    const why = reason.join(' ').replace(/\s+/g, ' ').trim();
-    if (name !== '' && why !== '') found.push({ name, reason: why });
-  }
-  return found;
+  return marksIn(source).map(({ name, reason }) => ({ name, reason }));
 }
 
 /**
