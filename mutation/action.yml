@@ -130,7 +130,7 @@ runs:
       env:
         CONFIG: ${{ steps.settings.outputs.stryker-config }}
         MUTATE_SCOPE: ${{ steps.scope.outputs.mutate }}
-        NODE_OPTIONS: ${{ steps.settings.outputs.node-options }}
+        NODE_OPTIONS: --import=${{ github.action_path }}/quickest-first.ts ${{ steps.settings.outputs.node-options }}
       run: npx stryker run "$CONFIG" --incremental --mutate "$MUTATE_SCOPE"
 
     # A push's run only refreshes the baseline and never fails the job: below-threshold results are
@@ -142,7 +142,7 @@ runs:
       env:
         CONFIG: ${{ steps.settings.outputs.stryker-config }}
         MINUTES: ${{ steps.settings.outputs.push-timeout-minutes }}
-        NODE_OPTIONS: ${{ steps.settings.outputs.node-options }}
+        NODE_OPTIONS: --import=${{ github.action_path }}/quickest-first.ts ${{ steps.settings.outputs.node-options }}
       run: |
         status=0
         timeout "${MINUTES}m" npx stryker run "$CONFIG" --incremental || status=$?

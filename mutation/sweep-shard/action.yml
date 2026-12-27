@@ -54,7 +54,7 @@ runs:
       shell: bash
       env:
         MUTATE_SCOPE: ${{ inputs.mutate }}
-        NODE_OPTIONS: ${{ steps.settings.outputs.node-options }}
+        NODE_OPTIONS: --import=${{ github.action_path }}/../quickest-first.ts ${{ steps.settings.outputs.node-options }}
       # Its output is kept too (pipefail keeps Stryker's exit), so
       # sweep-report.ts can quote a failing test.
       run: |
