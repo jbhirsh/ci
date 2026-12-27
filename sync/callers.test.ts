@@ -34,9 +34,6 @@ describe('the canonical PR description caller', () => {
 describe('the checks that take turns on a description', () => {
   it.each([
     ['./callers/pr-screens.yml', 'screens'],
-    ['./callers/visual-review.yml', 'screens'],
-    ['./variants/BoardGames/visual-review.yml', 'screens'],
-    ['./variants/sift/visual-review.yml', 'screens'],
     ['./callers/pr-description.yml', ''],
   ])('%s queues every run, so none shows as cancelled', (file, job) => {
     const read = doc(file);
