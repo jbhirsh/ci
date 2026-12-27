@@ -84,10 +84,13 @@ describe('run lines', () => {
 });
 
 describe('run scripts', () => {
-  it('parse in every action and workflow here', () => {
+  it('include the actions of this repo, nested ones too', () => {
     expect(files).toContain('review/action.yml');
     expect(files).toContain('autofix/scheduled/recheck/action.yml');
-    expect(files.flatMap((file) => brokenRuns(read(file)).map((error) => `${file}:${error}`))).toEqual([]);
+  });
+
+  it.each(files)('parse in %s', (file) => {
+    expect(brokenRuns(read(file))).toEqual([]);
   });
 
   it('are refused when bash cannot parse them, and read as the runner would', () => {

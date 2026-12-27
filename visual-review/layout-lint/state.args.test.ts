@@ -229,21 +229,23 @@ describe('lintState', () => {
         [60, 80],
       ]);
     });
-    it('cuts when only the width differs, and when only the height differs', async () => {
+    it('cuts when only the width differs, whichever is wider', async () => {
       const w = await run([100, 80], [60, 80]);
       expect([w.build, w.mock]).toEqual([
         [60, 80],
         [60, 80],
       ]);
-      const h = await run([100, 80], [100, 50]);
-      expect([h.build, h.mock]).toEqual([
-        [100, 50],
-        [100, 50],
-      ]);
       const w2 = await run([60, 80], [100, 80]);
       expect([w2.build, w2.mock]).toEqual([
         [60, 80],
         [60, 80],
+      ]);
+    });
+    it('cuts when only the height differs, whichever is taller', async () => {
+      const h = await run([100, 80], [100, 50]);
+      expect([h.build, h.mock]).toEqual([
+        [100, 50],
+        [100, 50],
       ]);
       const h2 = await run([100, 50], [100, 80]);
       expect([h2.build, h2.mock]).toEqual([

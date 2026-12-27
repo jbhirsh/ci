@@ -41,8 +41,11 @@ async function arrowAt(decoder: Page, frame: Buffer, at: { x: number; y: number 
 
 describe.skipIf(!runs)('the overlay, in WebKit', () => {
   let browser: Browser;
+  // a blank page the screencast's frames are read on
+  let decoder: Page;
   beforeAll(async () => {
     browser = await webkit.launch();
+    decoder = await browser.newPage();
   });
   afterAll(async () => {
     await browser.close();
@@ -59,7 +62,6 @@ describe.skipIf(!runs)('the overlay, in WebKit', () => {
       }),
     );
     await page.goto('http://still.test/');
-    const decoder = await browser.newPage();
     let latest: Buffer | undefined;
     const screencast = page.screencast;
     if (!screencast) throw new Error("this Playwright's page has no screencast");
