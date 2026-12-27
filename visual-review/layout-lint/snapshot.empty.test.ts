@@ -10,11 +10,17 @@ import { snapshot } from './snapshot.ts';
 const draw = { run: 'document.getElementById("root").textContent = "drawn"' };
 
 describe('snapshot of a page that has drawn nothing', () => {
-  it('refuses it, and takes it once a step waited for what the app draws', async () => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'snap-'));
-    const page = path.join(dir, 'empty.html');
+  const empty = () => {
+    const page = path.join(mkdtempSync(path.join(tmpdir(), 'snap-')), 'empty.html');
     writeFileSync(page, '<!doctype html><body><div id="root"></div>');
-    await expect(snapshot(`file://${page}`)).rejects.toThrow(/drawn nothing/);
-    expect(await snapshot(`file://${page}`, [draw, { wait: 'text=drawn' }])).toContain('drawn');
+    return `file://${page}`;
+  };
+
+  it('refuses it', async () => {
+    await expect(snapshot(empty())).rejects.toThrow(/drawn nothing/);
+  });
+
+  it('takes it once a step waited for what the app draws', async () => {
+    expect(await snapshot(empty(), [draw, { wait: 'text=drawn' }])).toContain('drawn');
   });
 });

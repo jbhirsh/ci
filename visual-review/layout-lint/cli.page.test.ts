@@ -99,7 +99,12 @@ describe('runPage: what it says, and what it refuses', () => {
     const said = log.mock.calls.map((c) => String(c[0]));
     expect(said.some((t) => t.startsWith('findings are still open, so this is a findings page'))).toBe(true);
     expect(said.find((t) => t.startsWith('findings are still open'))).toMatch(/\n {2}\S/);
-    log.mockClear();
+  });
+
+  it('says nothing of open findings on a page asked for as a findings page', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const dir = dirOf();
+    await runLint(flags(dir), grab(screen(off)));
     await runPage(dir, new Map([['findings', '']]), grab(screen([item('a')])));
     expect(log.mock.calls.map((c) => String(c[0])).some((t) => t.startsWith('findings are still open'))).toBe(false);
   });
