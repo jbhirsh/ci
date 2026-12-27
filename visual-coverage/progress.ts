@@ -1,6 +1,6 @@
 // A Playwright reporter that says how far a screenshot job is (ci#435). Synced to the apps.
 // - It logs tests done out of all, and reads the crawl's own lines (generate.ts, crawl.ts).
-// - With ROW_TOKEN, it writes this job's count in the PR's row: "P1 63/140 · P2 done".
+// - With ROW_TOKEN, it writes this job's count in the PR's row: "Screenshots: P1 63/140 · P2 done".
 // - The code under test can read that token. So the branch rule takes the row's result only
 //   from the CI app (lib/status-source.ts) before a job gets it.
 
@@ -13,6 +13,8 @@ const EVERY_MS = 60_000;
  * fewer left than this, only a job's last count is written.
  */
 const SPARE_CALLS = 300;
+/** How the row begins: a screenshot run's state (visual-review/status.ts). */
+const PREFIX = 'Screenshots: ';
 /** One part's count in the row. */
 const SEGMENT = /^P(\d+) (\S+)$/;
 
@@ -118,7 +120,10 @@ export default class Progress implements Reporter {
     const row = list.find(
       (s) => s.context === this.env.ROW_CONTEXT && s.target_url === run && s.creator?.login === 'github-actions[bot]',
     );
-    const parts = (row?.description ?? '').split(' · ').map((segment) => SEGMENT.exec(segment));
+    const parts = (row?.description ?? '')
+      .replace(PREFIX, '')
+      .split(' · ')
+      .map((segment) => SEGMENT.exec(segment));
     return new Map(parts.flatMap((m) => (m ? [[Number(m[1]), m[2] as string]] : [])));
   }
 
@@ -134,10 +139,10 @@ export default class Progress implements Reporter {
     await this.call(`statuses/${GITHUB_SHA}`, {
       state: 'pending',
       context: ROW_CONTEXT,
-      description: [...parts]
+      description: `${PREFIX}${[...parts]
         .toSorted(([a], [b]) => a - b)
         .map(([n, c]) => `P${n} ${c}`)
-        .join(' · '),
+        .join(' · ')}`,
       target_url: this.runUrl(),
     });
   }

@@ -1,9 +1,9 @@
 name: Visual shots, started out of sight
 description: >-
   Starts a PR's screenshot workflow as a run of its own, so its parts don't
-  show in the PR's checks list: the PR shows one row, a commit status named
-  `context`, which this sets to pending and the run sets when it ends
-  (visual-shots/status). Run it in a job of a pull_request workflow that runs
+  show in the PR's checks list. The run's states show on one row, the commit
+  status `PR / Visual changes` (../row.ts), and on `context` too while the
+  branch rule requires it. Run it in a job of a pull_request workflow that runs
   none of the PR's code, with `statuses: write`. The run is started with the
   CI GitHub App's token (Actions read and write), since a run the Actions
   token starts wakes no workflow_run listener (visual review, job reports,
@@ -15,14 +15,15 @@ description: >-
 inputs:
   token:
     description: >-
-      The CI app's installation token, with Actions read and write. When the branch rule takes
-      `context` only from the app, it posts the row too, and also needs "Commit statuses: write".
+      The CI app's installation token, with Actions read and write. The branch rule may take
+      `PR / Visual changes` or `context` only from the app. It then posts that row too, and needs
+      "Commit statuses: write".
     required: true
   workflow:
     description: The screenshot workflow's file name.
     required: true
   context:
-    description: The status's name, the required check's.
+    description: The run's own status, posted only while the branch rule requires it.
     required: true
   screens:
     description: >-
@@ -59,10 +60,10 @@ runs:
         PAGE: ${{ github.server_url }}/${{ github.repository }}/actions/workflows/${{ inputs.workflow }}
       run: |
         # From the source the branch rule asks for, or an earlier pass of this head would stand
-        # (lib/post-status.ts). The app's token needs "Commit statuses: write" for that.
+        # (../row.ts). The app's token needs "Commit statuses: write" for that.
         status() {
           GH_TOKEN="$STATUS_TOKEN" APP_TOKEN="$DISPATCH_TOKEN" SHA="$HEAD" BRANCH="$DEFAULT_BRANCH" \
-            STATE="$1" DESCRIPTION="$2" TARGET_URL="$PAGE" node "$GITHUB_ACTION_PATH/../../lib/post-status.ts"
+            STATE="$1" DESCRIPTION="$2" TARGET_URL="$PAGE" node "$GITHUB_ACTION_PATH/../row.ts"
         }
         # A job of an older push that gets here late would start a run that cancels the newer one.
         current=$(GH_TOKEN="$STATUS_TOKEN" gh api "repos/$REPO/pulls/$PR" --jq .head.sha)
@@ -70,7 +71,7 @@ runs:
           echo "::notice::The PR has moved on to $current: its own run takes the screenshots."
           exit 0
         fi
-        status pending "Taking the screenshots"
+        status pending "taking them"
         REPO="$REPO" WORKFLOW="$WORKFLOW" BRANCH="$BRANCH" PR="$PR" GH_TOKEN="$DISPATCH_TOKEN" \
           node "$GITHUB_ACTION_PATH/../replaced.ts"
         dispatch() {
@@ -79,7 +80,7 @@ runs:
         }
         # GitHub refuses an input the branch's workflow doesn't declare, so then start without it.
         if ! { [ -n "$SCREENS" ] && dispatch -f "inputs[ui]=$SCREENS"; } && ! dispatch; then
-          status failure "The screenshot run didn't start: rebase on the default branch"
+          status failure "the run didn't start: rebase on the default branch"
           echo "::error::The screenshot run didn't start. A branch older than this workflow needs a rebase."
           exit 1
         fi

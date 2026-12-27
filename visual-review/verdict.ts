@@ -3,7 +3,8 @@
 // No app has a setting: each follows its own rule.
 
 import { branchRule } from '../lib/status-source.ts';
-import { CONTEXT, OLD_CONTEXT } from './status.ts';
+import { statusFrom, type Status } from '../lib/github.ts';
+import { CONTEXT, CONTEXTS, OLD_CONTEXT, isRunState, marked } from './status.ts';
 import type { Api } from '../lib/comment.ts';
 
 export type Posting = {
@@ -27,4 +28,22 @@ export function posting(api: Api, repo: string, branch: string): Posting {
 /** The names to post under. */
 export function names({ old }: Pick<Posting, 'old'>) {
   return old ? [CONTEXT, OLD_CONTEXT] : [CONTEXT];
+}
+
+/**
+ * The verdict on a commit, its mark on its description, or null. A screenshot run's states share the
+ * row and are passed over.
+ */
+export function verdictOn(api: Api, repo: string, sha: string, from: (status: Status) => boolean) {
+  const found = statusFrom(api, repo, sha, CONTEXTS, (s) => from(s) && !isRunState(s.description));
+  return found && { state: found.state, description: marked(found) };
+}
+
+/**
+ * Whether the row's newest status is a screenshot run's state that forbids a verdict from the run at
+ * `url`. That is a failed run, or another run of the commit under way, whose end reviews again.
+ */
+export function runHolds(api: Api, repo: string, sha: string, from: (status: Status) => boolean, url: string) {
+  const newest = statusFrom(api, repo, sha, CONTEXT, from);
+  return newest !== null && isRunState(newest.description) && (newest.state === 'failure' || newest.target_url !== url);
 }

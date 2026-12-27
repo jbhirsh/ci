@@ -5,7 +5,7 @@ import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { enable } from '../dependabot-merge/enable.ts';
 import { PIXELS } from '../lib/pixels.ts';
-import { readMark } from './status.ts';
+import { marked, readMark } from './status.ts';
 import { testPng } from '../lib/test-pixels.ts';
 import { blocks, SECTION, uploadMarker } from '../describe/describe.ts';
 import { recordLine, slotKey } from './record.ts';
@@ -165,8 +165,14 @@ function fake(
     // the rule asks for the new name alone, unless a test says otherwise
     oldName: () => false,
   };
-  const posted = () =>
-    calls.find((c) => c.method === 'POST')?.body as { state: string; description: string } | undefined;
+  // The verdict as a reader takes it: the mark, which rides on the link, back on its description.
+  const posted = () => {
+    const body = calls.find((c) => c.method === 'POST')?.body as
+      { state: string; context: string; description: string; target_url: string } | undefined;
+    if (!body) return undefined;
+    const { target_url, ...rest } = body;
+    return { ...rest, description: marked({ description: rest.description, target_url }) };
+  };
   return { io, calls, handoffs, enabled, posted };
 }
 
@@ -964,6 +970,68 @@ describe('review', () => {
     const f = fake({ shots: { 1: { 'shots/a.png': testPng() }, 2: null } });
     review(PR, { s, io: f.io });
     expect(f.posted()?.description).toMatch(/^Main has no screenshots/);
+  });
+
+  it.each([
+    ['its own run failed', 'failure', `https://github.com/${REPO}/actions/runs/1`],
+    ['another run is taking screenshots', 'pending', `https://github.com/${REPO}/actions/workflows/visual.yml`],
+    ['another run failed', 'failure', `https://github.com/${REPO}/actions/runs/9`],
+  ])('posts nothing over a row that says %s', (_why, state, url) => {
+    const f = fake({
+      statuses: [{ ...actions(state, 'Screenshots: the run'), context: 'PR / Visual changes', target_url: url }],
+    });
+    review(PR, { s, io: f.io });
+    expect(f.posted()).toBeUndefined();
+  });
+
+  it('passes once its own run’s state says the screenshots are taken', () => {
+    const url = `https://github.com/${REPO}/actions/runs/1`;
+    const f = fake({
+      statuses: [
+        {
+          ...actions('pending', 'Screenshots: taken, comparing them'),
+          context: 'PR / Visual changes',
+          target_url: url,
+        },
+      ],
+    });
+    review(PR, { s, io: f.io });
+    expect(f.posted()).toBeDefined();
+  });
+
+  it('posts nothing while its run is being re-run, which says how it stands itself', () => {
+    const f = fake({
+      routes: { [`GET repos/${REPO}/actions/runs/1`]: { id: 1, head_sha: HEAD, status: 'in_progress' } },
+    });
+    review(PR, { s, io: f.io });
+    expect(f.posted()).toBeUndefined();
+  });
+
+  it('posts from a run GitHub says is completed, and says why when the row holds it back', () => {
+    const done = {
+      [`GET repos/${REPO}/actions/runs/1`]: { id: 1, head_sha: HEAD, conclusion: 'success', status: 'completed' },
+    };
+    const f = fake({ routes: done });
+    review(PR, { s, io: f.io });
+    expect(f.posted()).toBeDefined();
+
+    const url = `https://github.com/${REPO}/actions/runs/9`;
+    const held = fake({
+      statuses: [
+        { ...actions('pending', 'Screenshots: taking them'), context: 'PR / Visual changes', target_url: url },
+      ],
+    });
+    const lines: string[] = [];
+    review(PR, { s, io: { ...held.io, log: (line) => lines.push(line) } });
+    expect(lines).toContain('visual-review: #5: the row says how a screenshot run stands, so no verdict yet');
+  });
+
+  it('keeps its mark on the link to its run, out of the row’s text', () => {
+    const f = fake();
+    review(PR, { s, io: f.io });
+    const body = f.calls.find((c) => c.method === 'POST')?.body as { description: string; target_url: string };
+    expect(body.description).not.toContain('[vr:');
+    expect(body.target_url).toMatch(new RegExp(`^https://github.com/${REPO}/actions/runs/1#vr:[0-9a-f]{8}@1000\\+t$`));
   });
 
   it('passes "no screens taken" only from a run that succeeded with no artifact', () => {

@@ -64,6 +64,7 @@ function github(rows: { description: string; login?: string }[] = [], left?: num
 }
 
 const run = 'https://github.com/o/r/actions/runs/7';
+const rows = (counts: string[]) => counts.map((c) => `Screenshots: ${c}`);
 
 const env = {
   GITHUB_SERVER_URL: 'https://github.com',
@@ -77,7 +78,7 @@ const env = {
 
 describe("Progress, the PR's row", () => {
   it('writes its own part beside the others, at most once a minute, then how it ended', async () => {
-    const hub = github([{ description: 'P3 finding · P1 4/9' }, { description: 'P1 1/9' }]);
+    const hub = github([{ description: 'Screenshots: P3 finding · P1 4/9' }, { description: 'P1 1/9' }]);
     let time = 0;
     const reporter = new Progress({ out: () => {}, env, fetch: hub.fetch, now: () => time });
     reporter.onBegin(undefined, suite(1));
@@ -88,21 +89,19 @@ describe("Progress, the PR's row", () => {
     time = 60_000;
     reporter.onStdOut(Buffer.from('shot 2 of 8\nshot 3 of 8\n'));
     await reporter.onEnd({ status: 'passed' });
-    expect(hub.posts).toEqual([
-      'P1 4/9 · P2 finding · P3 finding',
-      'P1 4/9 · P2 3/8 · P3 finding',
-      'P1 4/9 · P2 done · P3 finding',
-    ]);
+    expect(hub.posts).toEqual(
+      rows(['P1 4/9 · P2 finding · P3 finding', 'P1 4/9 · P2 3/8 · P3 finding', 'P1 4/9 · P2 done · P3 finding']),
+    );
     expect(hub.calls[0]).toBe('GET https://api.github.com/repos/o/r/commits/abc/statuses?per_page=100');
   });
 
   it("counts tests when there is no crawl, and starts afresh from other text or another account's", async () => {
-    const hub = github([{ description: 'P1 9/9', login: 'ci[bot]' }, { description: 'Taking the screenshots' }]);
+    const hub = github([{ description: 'P1 9/9', login: 'ci[bot]' }, { description: 'Screenshots: taking them' }]);
     const reporter = new Progress({ out: () => {}, env, fetch: hub.fetch, now: () => 0 });
     reporter.onBegin(undefined, suite(3));
     reporter.onTestEnd({ id: 'a' });
     await reporter.onEnd({ status: 'failed' });
-    expect(hub.posts).toEqual(['P2 1/3', 'P2 failed']);
+    expect(hub.posts).toEqual(rows(['P2 1/3', 'P2 failed']));
   });
 
   it('writes the last count back once if another part wrote over it', async () => {
@@ -121,7 +120,7 @@ describe("Progress, the PR's row", () => {
     }) as typeof globalThis.fetch;
     const reporter = new Progress({ env, fetch: overwriting });
     await reporter.onEnd({ status: 'passed' });
-    expect(hub.posts).toEqual(['P2 done', 'P1 2/9 · P2 done']);
+    expect(hub.posts).toEqual(rows(['P2 done', 'P1 2/9 · P2 done']));
   });
 
   it('says once that it could not write, and carries on', async () => {
@@ -142,7 +141,7 @@ describe("Progress, the PR's row", () => {
     time = 60_000;
     reporter.onStdOut('shot 2 of 9\n');
     await reporter.onEnd({ status: 'passed' });
-    expect(hub.posts).toEqual(['P2 1/9', 'P2 done']);
+    expect(hub.posts).toEqual(rows(['P2 1/9', 'P2 done']));
   });
 
   it("starts afresh under an earlier run's counts, as after a reset the CI app posted", async () => {
@@ -150,12 +149,12 @@ describe("Progress, the PR's row", () => {
     Object.assign(hub.statuses[0] as object, { target_url: 'https://github.com/o/r/actions/runs/6' });
     hub.statuses.unshift({
       context: 'Shots',
-      description: 'Taking the screenshots',
+      description: 'Screenshots: taking them',
       creator: { login: 'ci[bot]' },
       target_url: run,
     });
     await new Progress({ env, fetch: hub.fetch }).onEnd({ status: 'passed' });
-    expect(hub.posts).toEqual(['P2 done']);
+    expect(hub.posts).toEqual(rows(['P2 done']));
   });
 
   it('writes nothing without a token, as on main and in a mockup', async () => {
@@ -182,7 +181,7 @@ describe('Progress, what it reads and sends', () => {
     time = 120_000;
     reporter.onTestEnd({ id: 'a' });
     await reporter.onEnd({ status: 'passed' });
-    expect(hub.posts).toEqual(['P2 12/140', 'P2 13/140', 'P2 done']);
+    expect(hub.posts).toEqual(rows(['P2 12/140', 'P2 13/140', 'P2 done']));
   });
 
   it('says it could not write when only the last count fails', async () => {
@@ -210,7 +209,7 @@ describe('Progress, what it reads and sends', () => {
       return { ok: true, headers: new Headers(), json: async () => statuses };
     }) as unknown as typeof globalThis.fetch;
     await new Progress({ env, fetch }).onEnd({ status: 'passed' });
-    expect(posts).toEqual(['P2 done · P4 1/2']);
+    expect(posts).toEqual(rows(['P2 done · P4 1/2']));
     expect(headers[0]).toEqual({ authorization: 'Bearer t', accept: 'application/vnd.github+json' });
   });
 });

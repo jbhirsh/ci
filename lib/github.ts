@@ -60,6 +60,7 @@ export type Status = {
   context: string;
   state: string;
   description: string | null;
+  target_url?: string | null;
   avatar_url?: string | null;
   creator?: { login?: string; avatar_url?: string } | null;
 };
@@ -77,11 +78,14 @@ export function statusFrom(
   sha: string,
   context: string | readonly string[],
   from: (status: Status) => boolean = (s) => s.creator?.login === ACTIONS_BOT,
-): { state: string; description: string } | null {
+): { state: string; description: string; target_url?: string } | null {
   const list = pages(api, `repos/${repo}/commits/${sha}/statuses`) as Status[];
   for (const name of typeof context === 'string' ? [context] : context) {
     const found = newest(list.filter((s) => s.context === name && from(s)));
-    if (found) return { state: found.state, description: found.description ?? '' };
+    if (found) {
+      const { state, description, target_url } = found;
+      return { state, description: description ?? '', ...(target_url ? { target_url } : {}) };
+    }
   }
   return null;
 }

@@ -8,10 +8,8 @@ import { execFileSync } from 'node:child_process';
 import { summary } from '../lib/actions.ts';
 import { isAutofixPr } from '../lib/autofix-pr.ts';
 import { isMain } from '../lib/entry.ts';
-import { statusFrom } from '../lib/github.ts';
 import { fromSource } from '../lib/status-source.ts';
-import { CONTEXTS } from '../visual-review/status.ts';
-import { posting } from '../visual-review/verdict.ts';
+import { posting, verdictOn } from '../visual-review/verdict.ts';
 import type { Api } from '../lib/comment.ts';
 
 export type Gh = (args: string[]) => string;
@@ -126,7 +124,7 @@ function visualStatus(repo: string, sha: string, gh: Gh) {
     return undefined;
   }
   const api: Api = (_method, route) => JSON.parse(gh(['api', route]));
-  const found = statusFrom(api, repo, sha, CONTEXTS, fromSource(posting(api, repo, 'main').app));
+  const found = verdictOn(api, repo, sha, fromSource(posting(api, repo, 'main').app));
   return found?.description || null;
 }
 
