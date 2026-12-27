@@ -12,7 +12,7 @@ export type Exception = { name: string; reason: string };
 
 const MARK = /^\s*\/\/\s*slow-test:\s*(.*)$/;
 const COMMENT = /^\s*\/\/\s?(.*)$/;
-const CALL = /^\s*(?:it|test)\b((?:\.\w+)*)\s*/;
+const CALL = /^\s*(?:it|test)\b((?:\s*\.\w+)*)\s*/;
 /** Modifiers whose own call comes before the one holding the title. */
 const CURRIED = /\.(?:each|for|skipIf|runIf|prop)\b/;
 const TITLE = /^\s*(['"`])((?:\\.|(?!\1)[^\\])*)\1/;
@@ -49,20 +49,30 @@ function afterTypes(text: string): string {
   return text;
 }
 
-/** The title of the test call that `code` starts with, or null when it starts with none. */
-function titleOf(code: string): string | null {
+/** The title of the test call that `code` starts with, and how many lines down it opens. */
+function titleOf(code: string): { name: string; down: number } | null {
   const call = CALL.exec(code);
   if (!call) return null;
   let rest: string | null = afterTypes(code.slice(call[0].length));
   if (CURRIED.test(call[1])) rest = afterFirstGroup(rest);
   const opened = rest === null ? null : /^\s*\(/.exec(rest);
-  return opened ? (TITLE.exec((rest as string).slice(opened[0].length))?.[2] ?? null) : null;
+  if (!opened) return null;
+  const name = TITLE.exec((rest as string).slice(opened[0].length))?.[2];
+  if (name === undefined) return null;
+  const before = code.slice(0, code.length - (rest as string).length + opened[0].length);
+  return { name, down: before.split('\n').length - 1 };
 }
 
-/** Each excused test in `source`, in order. */
-export function exceptionsIn(source: string): Exception[] {
+/**
+ * A comment, with the line Vitest gives its test. That is the line opening the titled call,
+ * counted from 1. `describe` says the comment sits on a `describe`, which none may excuse.
+ */
+export type Mark = Exception & { line: number; describe: boolean };
+
+/** Each slow-test comment in `source`, in order. */
+export function marksIn(source: string): Mark[] {
   const lines = source.split(/\r?\n/);
-  const found: Exception[] = [];
+  const found: Mark[] = [];
   for (let i = 0; i < lines.length; i++) {
     const mark = MARK.exec(lines[i]);
     if (!mark) continue;
@@ -74,11 +84,19 @@ export function exceptionsIn(source: string): Exception[] {
       reason.push(more[1]);
     }
     const code = lines.slice(next).join('\n');
-    const name = titleOf(code) ?? code.trim().split('\n')[0];
+    const title = titleOf(code);
+    const name = title?.name ?? code.trim().split('\n')[0];
     const why = reason.join(' ').replace(/\s+/g, ' ').trim();
-    if (name !== '' && why !== '') found.push({ name, reason: why });
+    if (name === '' || why === '') continue;
+    const line = next + 1 + (title?.down ?? 0);
+    found.push({ name, reason: why, line, describe: /^\s*describe\b/.test(code) });
   }
   return found;
+}
+
+/** Each excused test in `source`, in order. */
+export function exceptionsIn(source: string): Exception[] {
+  return marksIn(source).map(({ name, reason }) => ({ name, reason }));
 }
 
 /**

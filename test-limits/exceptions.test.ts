@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { added, exceptionsIn, isTestFile } from './exceptions.ts';
+import { added, exceptionsIn, marksIn, isTestFile } from './exceptions.ts';
 
 // Built line by line: a comment at a line's start in this file would excuse a test of its own.
 const mark = '// slow-test:';
@@ -93,5 +93,21 @@ describe('added', () => {
   it('asks again for a second test with the same words', () => {
     expect(added([a], [a, a])).toEqual([a]);
     expect(added([a, a], [a, a])).toEqual([]);
+  });
+});
+
+describe('marksIn', () => {
+  it('gives the line Vitest gives the test: the one opening its titled call', () => {
+    const lineOf = (...call: string[]) => marksIn(['// slow-test: why', ...call].join('\n'))[0].line;
+    expect(lineOf("it('a', () => {});")).toBe(2);
+    expect(lineOf('it(', "  'a',", ');')).toBe(2);
+    expect(lineOf('it.each([1])(', "  'a %s',", ');')).toBe(2);
+    expect(lineOf('it', "  .each([3])('a %s', () => {});")).toBe(3);
+    expect(lineOf('it.each`', '  n', '  ${1}', "`('a $n', () => {});")).toBe(5);
+  });
+
+  it('says which comment sits on a describe', () => {
+    const [mark] = marksIn("// slow-test: why\ndescribe('d', () => {});");
+    expect(mark.describe).toBe(true);
   });
 });

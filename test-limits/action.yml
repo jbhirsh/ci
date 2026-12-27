@@ -1,0 +1,25 @@
+name: Test limits
+description: >-
+  Runs the app's Vitest unit tests and fails a test over 500 ms, or over 100 ms with no
+  "// slow-test: <why>" comment above it. A slow test is timed a second time, alone. Takes the
+  place of the app's test step, after its checkout and install. run.ts's header says more.
+
+inputs:
+  run:
+    description: >-
+      The test command. Vitest's flags are added at its end, so it has to pass them on
+      (`npm run test:coverage --`). Add the job's own reporters here.
+    default: npm run test:coverage --
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+
+    - name: Run the tests, timed
+      shell: bash
+      env:
+        TEST_COMMAND: ${{ inputs.run }}
+      run: node "$GITHUB_ACTION_PATH/run.ts"
