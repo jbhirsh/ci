@@ -726,6 +726,38 @@ function checkStep(
   return 0;
 }
 
+/**
+ * How long one web scenario may take, both builds included. It only ends a hang, which held a runner until the
+ * job's own 200 minutes. A recording takes up to about two minutes.
+ */
+export const SCENARIO_LIMIT_MS = 5 * 60_000;
+
+/**
+ * Runs a command, returning its exit code. One still going after `limitMs` fails, and its process group is
+ * killed. Vite refuses a project's second preview, whatever its port.
+ */
+export function runLimited(
+  command: string,
+  args: string[],
+  env: NodeJS.ProcessEnv,
+  limitMs: number | undefined,
+  stuck: () => void,
+  spawn: typeof spawnSync = spawnSync,
+) {
+  // its own process group, so the whole of it can be killed
+  const options = { stdio: 'inherit', env, timeout: limitMs, killSignal: 'SIGKILL', detached: true } as const;
+  const result = spawn(command, args, options);
+  if ((result.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT') {
+    try {
+      process.kill(-result.pid, 'SIGKILL');
+    } catch {
+      // nothing of it was left
+    }
+    stuck();
+  }
+  return result.status ?? 1;
+}
+
 // Runs cli.ts per scenario, or videos.ts once for sift (by hand, SCENARIOS must be empty). Every scenario
 // records, even after failures, and what did is uploaded. A by-hand run attaches nothing after any failure.
 
@@ -740,13 +772,14 @@ function recordStep(env: Record<string, string | undefined>, context: Context, l
   const inputs = parseInputs(env);
   const runs = recordRuns(source, inputs);
   const cli = fileURLToPath(new URL('./cli.ts', import.meta.url));
+  // videos.ts waits on the PR's own CI run, which has its job's limit
+  const limit = source === 'web' ? SCENARIO_LIMIT_MS : undefined;
   const run =
     context.run ??
     ((args: string[]) =>
-      spawnSync(process.execPath, [cli, ...args], {
-        stdio: 'inherit',
-        env: { ...env, APP_ROOT: root },
-      }).status ?? 1);
+      runLimited(process.execPath, [cli, ...args], { ...env, APP_ROOT: root }, limit, () =>
+        log(`pr-gif: stopped ${args[0]}, still recording after ${SCENARIO_LIMIT_MS / 60_000} minutes: it is stuck`),
+      ));
   const out = path.join(root, OUT);
   const recorded: string[] = [];
   const failed: string[] = [];
