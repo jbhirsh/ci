@@ -56,6 +56,7 @@ The checks CI runs: `npm run lint`, `npm run typecheck`, `npm run format:check`,
   how.
 - `Mutation Tests (Stryker)`: this repo's own `mutation/` tool on a PR's scope, as
   `mutation/scope.ts` sets it. It fails under `stryker.config.json`'s `thresholds.break`. Ruleset `main` requires it (ci#157).
+  On main it runs as `.github/workflows/mutation-baseline.yml`, so the sync doesn't wait for it.
 - `Claude Review`: the AI review (below).
 
 `.github/workflows/ci.yml` says what the others run.

@@ -1,0 +1,27 @@
+# Saves main's mutation baseline after each merge: the results PRs' incremental runs start from
+# (mutation/action.yml). It gates nothing, so it has its own workflow. The sync waits for CI
+# (sync-files.yml), which then ends without it.
+#
+# Named `Mutation`, which rerun-unstarted.yml watches.
+name: Mutation
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer push waits: cancelled, this run would save none of main's baseline.
+concurrency:
+  group: mutation-baseline
+  cancel-in-progress: false
+
+jobs:
+  baseline:
+    name: Mutation baseline
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./mutation

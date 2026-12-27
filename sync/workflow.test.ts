@@ -190,3 +190,16 @@ describe('the actions', () => {
     });
   });
 });
+
+describe('what the sync waits for', () => {
+  it("leaves main's mutation baseline out of the CI workflow it follows", () => {
+    expect(yaml('.github/workflows/ci.yml').jobs.mutation.if).toBe("github.event_name != 'push'");
+  });
+
+  it('saves that baseline in its own workflow on each push to main', () => {
+    const baseline = yaml('.github/workflows/mutation-baseline.yml');
+    expect(baseline.on).toEqual({ push: { branches: ['main'] } });
+    expect(baseline.concurrency['cancel-in-progress']).toBe(false);
+    expect(baseline.jobs.baseline.steps.map((step: Step) => step.uses)).toEqual(['actions/checkout@v7', './mutation']);
+  });
+});

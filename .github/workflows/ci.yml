@@ -19,8 +19,8 @@ on:
 permissions:
   contents: read
 
-# A PR's newer push cancels its older run. A push to main waits instead:
-# cancelled, its mutation job would save none of main's baseline.
+# A PR's newer push cancels its older run. A push to main waits instead, so
+# a running check isn't cut off.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -78,9 +78,11 @@ jobs:
 
   # Mutation testing (ci#157) with this checkout's action, so its changes show
   # on their PR. Below `thresholds.break` fails; raise it as survivors are
-  # fixed.
+  # fixed. main's baseline run is mutation-baseline.yml's, so CI on main ends
+  # without it.
   mutation:
     name: Mutation Tests (Stryker)
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     # Covers the worst case: a test-only PR mutates its subject whole.
     timeout-minutes: 90
