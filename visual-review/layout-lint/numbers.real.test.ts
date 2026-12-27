@@ -187,6 +187,13 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
     expect(await found(stack(0), 'gap-scale')).toEqual([]);
   });
 
+  it('gap scale: a field laid over a copy of its words stands between its neighbours, a smaller layer does not', async () => {
+    const stack = (field: string) =>
+      `<div style="display:flex;flex-direction:column;gap:8px;margin:16px;width:300px;padding:8px;border:1px solid #888;border-radius:12px"><div style="height:34px">Players</div><div style="position:relative;height:44px"><textarea aria-label="Line" style="position:absolute;box-sizing:border-box;margin:0;${field}"></textarea></div><div style="height:16px">Goal</div></div>`;
+    expect(await found(stack('inset:0;width:100%;height:100%'), 'gap-scale')).toEqual([]);
+    expect(await found(stack('top:12px;left:0;width:100px;height:20px'), 'gap-scale')).toHaveLength(1);
+  });
+
   it('gap scale: a 6px gap in a line of words passes', async () => {
     const words = '<p style="margin:16px">Pick a <b>game</b> and <i>a number</i> to play</p>';
     expect(await found(words, 'gap-scale')).toEqual([]);

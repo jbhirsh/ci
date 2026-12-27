@@ -144,6 +144,8 @@ describe('the spacing scale', () => {
       const layer = item('layer', at(16, 28, 200, 17), { parent: 'q', [flag]: true });
       expect(gapScale(screen([...pair, layer]))).toHaveLength(1);
     }
+    const laid = item('field', at(16, 28, 200, 17), { parent: 'q', positioned: true, overlaid: true });
+    expect(gapScale(screen([...pair, laid]))).toEqual([]);
   });
   it('leaves the free space a layout spreads: along its own axis only', () => {
     const row = [
