@@ -53,7 +53,14 @@ describe('the hook settings', () => {
   it('also runs the hook after Bash with --after, for the commit messages', () => {
     const [post] = settings.hooks.PostToolUse;
     expect(post.matcher).toBe('Bash');
-    expect(post.hooks[0].command).toBe(`${entry.hooks[0].command} --after`);
+    expect(post.hooks[0].command).toBe(entry.hooks[0].command.replace(/ --budget \d+$/, ' --after'));
+  });
+
+  it('gives the preflight longer than lint takes, inside the hook timeout', () => {
+    const { command, timeout } = entry.hooks[0] as { command: string; timeout?: number };
+    const budget = Number(/ --budget (\d+)$/.exec(command)?.[1]);
+    expect(budget).toBeGreaterThanOrEqual(120);
+    expect(timeout).toBeGreaterThan(budget + 20);
   });
 
   it('hooks Bash with one command, and the file is the same here and in the sync', () => {

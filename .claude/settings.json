@@ -6,8 +6,8 @@
         "hooks": [
           {
             "type": "command",
-            "timeout": 60,
-            "command": "l=\"$HOME/.claude/rules/jbhirsh-ci.md\"; [ -e \"$l\" ] || exit 0; f=\"$(dirname \"$(readlink -f \"$l\")\")/../pr-template/hook.ts\"; [ -f \"$f\" ] || exit 0; exec node \"$f\""
+            "timeout": 180,
+            "command": "l=\"$HOME/.claude/rules/jbhirsh-ci.md\"; [ -e \"$l\" ] || exit 0; f=\"$(dirname \"$(readlink -f \"$l\")\")/../pr-template/hook.ts\"; [ -f \"$f\" ] || exit 0; exec node \"$f\" --budget 150"
           },
           {
             "type": "command",
