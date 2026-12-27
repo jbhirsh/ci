@@ -1,5 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import { parts } from '../lib/test-parts.ts';
 import { bodyProblems, htmlLeadBold, htmlLeadPlain, htmlLink, revisionsPair } from '../pr-template/body.ts';
 import {
   REVISIONS_BUDGET,
@@ -25,6 +26,11 @@ const RUN: { numRuns: number; seed?: number } = {
   numRuns: RUNS,
   ...(SEED === undefined ? {} : { seed: SEED }),
 };
+/** A quarter of the runs, for a property split in four. A seed set by hand gives each part its own. */
+const quarter = (part: number) => ({
+  numRuns: RUNS / 4,
+  ...(SEED === undefined ? {} : { seed: SEED + part - 1 }),
+});
 
 const sha = fc.stringMatching(/^[0-9a-f]{40}$/);
 const ahref = (s: string) => `<a href="https://github.com/${REPO}/commit/${s}"><code>${s.slice(0, 7)}</code></a>`;
@@ -331,7 +337,7 @@ describe('renderTable', () => {
     );
   });
 
-  it('writes, reads and writes again the same table, for a table of any shape', () => {
+  it.each(parts(4))('writes, reads and writes again the same table, for a table of any shape (part %i)', (part) => {
     fc.assert(
       fc.property(smallTables, (t) => {
         const out = renderTable(t, REPO, { heading: true });
@@ -346,24 +352,29 @@ describe('renderTable', () => {
         expect(back.omitted).toBe(t.omitted);
         expect(back.capped).toBe(t.capped);
       }),
-      RUN,
+      quarter(part),
     );
   });
 
-  it('keeps what was written: each row and each typed line comes back as typed, up to the escapes it makes', () => {
-    fc.assert(
-      fc.property(smallTables, (t) => {
-        const back = parseTable(renderTable(t, REPO, { heading: false }), REPO);
-        back.rows.forEach((r, i) => {
-          expect(r.rows.map(flatRow).filter((l) => l !== '')).toEqual(
-            t.rows[i].rows.map(flatRow).filter((l) => l !== ''),
-          );
-          expect(r.typed.map(flat).filter((l) => l !== '')).toEqual(t.rows[i].typed.map(flat).filter((l) => l !== ''));
-        });
-      }),
-      RUN,
-    );
-  });
+  it.each(parts(4))(
+    'keeps what was written: each row and each typed line comes back as typed, up to the escapes it makes (part %i)',
+    (part) => {
+      fc.assert(
+        fc.property(smallTables, (t) => {
+          const back = parseTable(renderTable(t, REPO, { heading: false }), REPO);
+          back.rows.forEach((r, i) => {
+            expect(r.rows.map(flatRow).filter((l) => l !== '')).toEqual(
+              t.rows[i].rows.map(flatRow).filter((l) => l !== ''),
+            );
+            expect(r.typed.map(flat).filter((l) => l !== '')).toEqual(
+              t.rows[i].typed.map(flat).filter((l) => l !== ''),
+            );
+          });
+        }),
+        quarter(part),
+      );
+    },
+  );
 
   it('keeps a row of plain words, pipes, code, bold and links exactly as written', () => {
     const plainCell = fc.stringMatching(/^[A-Za-z0-9 .,;:'"()_*`[\]/=#&%@!?+—…-]{1,40}$/);
@@ -388,39 +399,42 @@ describe('renderTable', () => {
 });
 
 describe('blank lines in a block', () => {
-  it('blank lines between and around its lines, anywhere but inside the summary, read as the same revisions, and the current one is still found by the parser and the check', () => {
-    fc.assert(
-      fc.property(
-        // Blank lines depend only on position. Small blocks keep 1,000 runs cheap (8 took ~5 s).
-        tables.map((t) => ({
-          ...t,
-          rows: t.rows.slice(0, 2).map((r) => ({ ...r, rows: r.rows.slice(0, 2) })),
-        })),
-        fc.constantFrom('\n\n', '\n \n\t\n', '\r\n\r\n', '\n\n\n\n'),
-        (t, gap) => {
-          const written = renderTable(t, REPO, { heading: false });
-          const base = parseTable(written, REPO);
-          const normal = renderTable(base, REPO, { heading: false });
-          const spread = normal.split('\n').join(gap);
-          const back = parseTable(spread, REPO);
-          expect(back.rest).toEqual([]);
-          expect(back.rows).toEqual(base.rows);
-          expect(renderTable(back, REPO, { heading: false })).toBe(normal);
-          const named = base.rows.find((r) => r.current)?.sha;
-          // A line opening a code fence hides what follows from the check and GitHub.
-          // The tool writes none: only an author's reformatting can.
-          const fenced = /^ {0,3}(`{3,}|~{3,})/m.test(spread);
-          if (named !== undefined && !fenced) {
-            expect(back.rows.find((r) => r.current)?.sha).toBe(named);
-            expect(
-              bodyProblems(wrap(spread), named, { pushed: true }).filter((p) => /names another commit/.test(p)),
-            ).toEqual([]);
-          }
-        },
-      ),
-      RUN,
-    );
-  });
+  it.each(parts(4))(
+    'blank lines between and around its lines, anywhere but inside the summary, read as the same revisions, and the current one is still found by the parser and the check (part %i)',
+    (part) => {
+      fc.assert(
+        fc.property(
+          // Blank lines depend only on position. Small blocks keep 1,000 runs cheap (8 took ~5 s).
+          tables.map((t) => ({
+            ...t,
+            rows: t.rows.slice(0, 2).map((r) => ({ ...r, rows: r.rows.slice(0, 2) })),
+          })),
+          fc.constantFrom('\n\n', '\n \n\t\n', '\r\n\r\n', '\n\n\n\n'),
+          (t, gap) => {
+            const written = renderTable(t, REPO, { heading: false });
+            const base = parseTable(written, REPO);
+            const normal = renderTable(base, REPO, { heading: false });
+            const spread = normal.split('\n').join(gap);
+            const back = parseTable(spread, REPO);
+            expect(back.rest).toEqual([]);
+            expect(back.rows).toEqual(base.rows);
+            expect(renderTable(back, REPO, { heading: false })).toBe(normal);
+            const named = base.rows.find((r) => r.current)?.sha;
+            // A line opening a code fence hides what follows from the check and GitHub.
+            // The tool writes none: only an author's reformatting can.
+            const fenced = /^ {0,3}(`{3,}|~{3,})/m.test(spread);
+            if (named !== undefined && !fenced) {
+              expect(back.rows.find((r) => r.current)?.sha).toBe(named);
+              expect(
+                bodyProblems(wrap(spread), named, { pushed: true }).filter((p) => /names another commit/.test(p)),
+              ).toEqual([]);
+            }
+          },
+        ),
+        quarter(part),
+      );
+    },
+  );
 });
 
 describe('addRevision and budgeted', () => {
@@ -625,12 +639,9 @@ describe('summaryReader (property)', () => {
   // keep short.
   const where = REPO.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const compare = `<a href="https://github\\.com/${where}/compare/([0-9a-f]{40})\\.\\.\\.([0-9a-f]{40})">compare <code>[0-9a-f]{7}…[0-9a-f]{7}</code></a>`;
-  const [oldBold, oldPlain] = [htmlLeadBold, htmlLeadPlain].map(
-    (lead) =>
-      new RegExp(
-        String.raw`^<summary>\s*${lead(htmlLink(where))}(\s*\(current\))?(?:\s*·\s*${compare})?(?:\s*·\s*([\s\S]*?))?\s*</summary>$`,
-      ),
-  );
+  const tail = String.raw`(\s*\(current\))?(?:\s*·\s*${compare})?(?:\s*·\s*([\s\S]*?))?\s*</summary>$`;
+  const oldBold = new RegExp(String.raw`^<summary>\s*${htmlLeadBold(htmlLink(where))}${tail}`);
+  const oldPlain = new RegExp(String.raw`^<summary>\s*${htmlLeadPlain(htmlLink(where))}${tail}`);
   /** What the old pattern read of `label`, in the reader's shape. */
   const reference = (label: string) => {
     const s = oldBold.exec(label) ?? oldPlain.exec(label);

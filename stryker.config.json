@@ -19,6 +19,7 @@
     "!gif/test-page.ts",
     "!job-summary/gif/test-play.ts",
     "!job-summary/test-page.ts",
+    "!lib/test-parts.ts",
     "!lib/test-pixels.ts",
     "!lib/test-script.ts",
     "!lib/test-tmpdir.ts",
