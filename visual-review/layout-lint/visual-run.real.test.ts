@@ -4,12 +4,12 @@ import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { webkit } from 'playwright';
-import type { Browser } from 'playwright';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { axeViolations } from '../axe/axe-check.ts';
 import { capture } from './capture.ts';
-import type { Browser as LintBrowser } from './capture.ts';
 import { lintState } from './state.ts';
+import { sharedOpen } from './test-capture.ts';
+import { sharedPage } from '../../lib/test-page.ts';
 import { FROZEN, lintVisualState, RESCROLLED } from './visual-run.ts';
 
 const hasBrowser = (() => {
@@ -25,16 +25,10 @@ const PAGE = `<!doctype html><body style="margin:0"><div style="height:3000px">
 </div>`;
 
 describe.skipIf(!hasBrowser)('the frozen copy, in a real browser', () => {
-  let browser: Browser;
-  beforeAll(async () => {
-    browser = await webkit.launch();
-  });
-  afterAll(async () => {
-    await browser?.close();
-  });
+  const fresh = sharedPage({ width: 402, height: 600 });
 
   it('keeps where the page and a box in it were scrolled, and opens there again', async () => {
-    const page = await browser.newPage({ viewport: { width: 402, height: 600 } });
+    const page = await fresh();
     await page.setContent(PAGE);
     await page.evaluate(() => {
       document.getElementById('box')!.scrollTop = 250;
@@ -45,21 +39,18 @@ describe.skipIf(!hasBrowser)('the frozen copy, in a real browser', () => {
     expect(html).toContain('data-lint-scroll="0 250"');
     // the test's page is left without the marks
     expect(await page.evaluate(() => document.querySelectorAll('[data-lint-scroll]').length)).toBe(0);
-    const copy = await browser.newPage({ viewport: { width: 402, height: 600 } });
+    const copy = await fresh();
     await copy.setContent(html);
     expect(await copy.evaluate(() => window.scrollY)).toBe(0);
     await copy.evaluate(RESCROLLED);
     expect(await copy.evaluate(() => [window.scrollY, document.getElementById('box')!.scrollTop])).toEqual([800, 250]);
-    await page.close();
-    await copy.close();
   });
 
   it('marks nothing on a page at its top', async () => {
-    const page = await browser.newPage({ viewport: { width: 402, height: 600 } });
+    const page = await fresh();
     await page.setContent(PAGE);
     const { html } = await page.evaluate<{ html: string }>(FROZEN);
     expect(html).not.toContain('data-lint-scroll');
-    await page.close();
   });
 });
 
@@ -73,27 +64,8 @@ const lopsided = (
 <div style="height:40px"></div><div id="bar" style="position:${position};bottom:0;height:${bar}px;background:#ddd">Bar</div></main>`;
 
 describe.skipIf(!hasBrowser)('a screen the axe scan has been over, in a real browser', () => {
-  let browser: Browser;
-  beforeAll(async () => {
-    browser = await webkit.launch();
-  });
-  afterAll(async () => {
-    await browser?.close();
-  });
-  // the lint's pictures come from this file's browser: starting one each took as long as the lint
-  const shared = async () => {
-    const pages: Awaited<ReturnType<Browser['newPage']>>[] = [];
-    return {
-      newPage: async (options: Parameters<Browser['newPage']>[0]) => {
-        const page = await browser.newPage(options);
-        pages.push(page);
-        return page;
-      },
-      close: async () => {
-        for (const page of pages) await page.close();
-      },
-    } as unknown as LintBrowser;
-  };
+  // the lint's pictures come from this file's page: opening one each took as long as the lint
+  const shared = sharedOpen();
   const linting = (input: Parameters<typeof lintState>[0]) =>
     lintState(input, (...args: Parameters<typeof capture>) => {
       args[4] = shared;
@@ -101,8 +73,9 @@ describe.skipIf(!hasBrowser)('a screen the axe scan has been over, in a real bro
     });
   // the screen under test is just past a phone's width, so it gets no harder conditions. It is no
   // wider, as the lint pictures it at 4x. Cases share it: opening one takes a fifth of a test's time.
-  let screen: Awaited<ReturnType<Browser['newPage']>>;
+  const fresh = sharedPage({ width: 501, height: 240 });
   const lint = async (bar: number, position?: string) => {
+    const screen = await fresh();
     await screen.setContent(lopsided(bar, position));
     const out = mkdtempSync(path.join(tmpdir(), 'vr-'));
     const found = await lintVisualState(screen as never, 'card', out, async () => undefined, linting);
@@ -110,7 +83,6 @@ describe.skipIf(!hasBrowser)('a screen the axe scan has been over, in a real bro
   };
   // a browser's first lint also loads what every later one reuses
   beforeAll(async () => {
-    screen = await browser.newPage({ viewport: { width: 501, height: 240 } });
     await lint(20);
   });
 
@@ -120,11 +92,10 @@ describe.skipIf(!hasBrowser)('a screen the axe scan has been over, in a real bro
     ['puts a sticky bar back for a generated shot', true, 'sticky'],
     ["leaves it in the flow after a hand-written test's scan", false, 'static'],
   ])('%s', async (_, restick, position) => {
-    const page = await browser.newPage({ viewport: { width: 501, height: 240 } });
+    const page = await fresh();
     await page.setContent(lopsided(200));
     await axeViolations(page as never, { restick });
     expect(await page.evaluate(() => getComputedStyle(document.getElementById('bar')!).position)).toBe(position);
-    await page.close();
   });
 
   it('is judged as shot: what a sticky bar covers stays covered', async () => {

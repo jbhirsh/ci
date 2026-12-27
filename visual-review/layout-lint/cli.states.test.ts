@@ -152,16 +152,14 @@ describe('statesOf: the pictures', () => {
     expect(got.mock?.picture).toEqual({ width: 400, height: 500 });
   });
 
-  it('says nothing of a picture within 2px of the screen, or taller', () => {
-    const s = screen([item('a', 'text', b(0, 0, 50, 20))]);
-    const same = statesOf(dirWith(s, s, { w: 800, h: 1600 })).states[0];
-    expect(same.build.picture).toBeUndefined();
-    const near = statesOf(dirWith(s, s, { w: 800, h: 1597 })).states[0];
-    expect(near.build.picture).toBeUndefined();
-    const short = statesOf(dirWith(s, s, { w: 800, h: 1595 })).states[0];
-    expect(short.build.picture).toEqual({ width: 400, height: 797.5 });
-    const tall = statesOf(dirWith(s, s, { w: 800, h: 2000 })).states[0];
-    expect(tall.build.picture).toBeUndefined();
+  it.each([
+    ['says nothing of a picture as tall as the screen', 160, undefined],
+    ['says nothing of a picture within 2px of the screen', 157, undefined],
+    ['gives the size of a picture over 2px shorter', 155, { width: 40, height: 77.5 }],
+    ['says nothing of a picture taller than the screen', 200, undefined],
+  ])('%s', (_, h, picture) => {
+    const s = screen([item('a', 'text', b(0, 0, 30, 20))], { width: 40, height: 80 });
+    expect(statesOf(dirWith(s, s, { w: 80, h })).states[0].build.picture).toEqual(picture);
   });
 
   it('says nothing when the picture is missing or the screen has no width', () => {

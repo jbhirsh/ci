@@ -25,15 +25,18 @@ const page = (body: string) => {
   return f;
 };
 const tapped = async (body: string) =>
-  tapArea((await read(`file://${page(body)}`, { height: 600 })).screen).map((f) => f.item);
+  tapArea((await read(`file://${page(body)}`, { height: 200 })).screen).map((f) => f.item);
 
 describe.skipIf(!hasBrowser)('tapArea, in a real browser', () => {
-  it('passes a link in a sentence, and holds the same link set apart', async () => {
+  it('passes a link in a sentence', async () => {
     expect(
       await tapped(
         '<p style="margin:20px">Definitions from <a href="#w" style="color:#9cf">Wiktionary</a>, under a free licence.</p>',
       ),
     ).toEqual([]);
+  });
+
+  it('holds the same link set apart', async () => {
     expect(
       await tapped(
         '<p style="margin:20px">Definitions</p><a href="#w" style="display:block;width:max-content;margin:20px;color:#9cf">Wiktionary</a>',

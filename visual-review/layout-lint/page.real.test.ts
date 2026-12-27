@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { PNG } from 'pngjs';
 import { webkit } from 'playwright';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { capture, launch } from './capture.ts';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { capture } from './capture.ts';
 
 /** The few Playwright calls these tests use (the library itself comes from the app, with no types here). */
 type Loc = {
@@ -25,16 +25,12 @@ type Loc = {
 type Pg = Loc & {
   goto(u: string): Promise<unknown>;
   evaluate<T>(f: () => T): Promise<T>;
-  close(): Promise<void>;
   mouse: { move(x: number, y: number): Promise<void>; click(x: number, y: number): Promise<void> };
-};
-type Br = {
-  newPage(o: { viewport: { width: number; height: number } }): Promise<Pg>;
-  close(): Promise<void>;
 };
 import { options } from './contrast-math.ts';
 import { pageHtml } from './page.ts';
 import type { PageState } from './page.ts';
+import { sharedPage } from '../../lib/test-page.ts';
 import { sharedOpen } from './test-capture.ts';
 
 const open = sharedOpen();
@@ -95,23 +91,18 @@ const build = (): string => {
 };
 
 describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
-  // one browser for the file's pages: starting one each took as long as the test on it
-  let browser: Br;
+  const fresh = sharedPage();
   // a browser's first clicks and its first big page also load what every later one reuses
   beforeAll(async () => {
-    browser = (await launch()) as unknown as Br;
     await withPage(multi(), 1470, async (page) => {
       await page.locator('#platform .seg button >> nth=1').click();
       await page.locator('#platform .seg button >> nth=0').click();
       await page.locator('.over:visible figure >> nth=1').click();
     });
   });
-  afterAll(async () => {
-    await browser?.close();
-  });
-  /** A new page at `url`, with its cards open unless asked not to. */
+  /** The file's page at `url`, with its cards open unless asked not to. */
   const openPage = async (url: string, width: number, { height = 900, opened = true } = {}) => {
-    const page = await browser.newPage({ viewport: { width, height } });
+    const page = (await fresh({ width, height })) as unknown as Pg;
     await page.goto(url);
     if (opened)
       await page.evaluate(() => document.querySelectorAll('.card.shut .hd').forEach((h) => (h as HTMLElement).click()));
@@ -124,12 +115,7 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
     run: (p: Pg) => Promise<void>,
     how: { height?: number; opened?: boolean } = {},
   ) => {
-    const page = await openPage(url, width, how);
-    try {
-      await run(page);
-    } finally {
-      await page.close();
-    }
+    await run(await openPage(url, width, how));
   };
 
   /** A test on a page loaded before it. Loading is setup: the test is what is done on the page. */
@@ -144,9 +130,6 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
       let page: Pg;
       beforeAll(async () => {
         page = await openPage(url(), width, how);
-      });
-      afterAll(async () => {
-        await page?.close();
       });
       it(title, () => run(page));
     });
@@ -322,14 +305,14 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
 
   it('wraps a long picker of states into rows on a phone, so no button covers another', async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'pg-'));
+    picture(dir, 'mock.png', 402, 300);
+    picture(dir, 'build.png', 402, 300);
     const states = Array.from({ length: 12 }, (_, i) => {
       const name = `screen-${i}`;
-      picture(dir, `${name}-mock.png`, 402, 300);
-      picture(dir, `${name}-build.png`, 402, 300);
       return {
         name,
-        mock: { file: `${name}-mock.png`, width: 402, height: 300 },
-        build: { file: `${name}-build.png`, width: 402, height: 300 },
+        mock: { file: 'mock.png', width: 402, height: 300 },
+        build: { file: 'build.png', width: 402, height: 300 },
         rows: [],
         checks: [],
       } as unknown as PageState;

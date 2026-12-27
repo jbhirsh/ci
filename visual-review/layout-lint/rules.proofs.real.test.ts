@@ -27,23 +27,25 @@ const page = (body: string) => {
   );
   return `file://${f}`;
 };
-const shot = async (body: string, width = 402): Promise<Screen> =>
-  (await read(page(body), { width, height: 700 })).screen;
+const shot = async (body: string, width = 402, fits = true): Promise<Screen> =>
+  (await read(page(body), { width, height: 300, fits })).screen;
 
 describe.skipIf(!hasBrowser)('alike, on real pages', () => {
   const key = (w: number) =>
     `<button data-lint-key="go" style="display:block;margin:20px 16px;width:${w}px;height:44px">Go</button>`;
   // the usual size is the one most screens share, so there are three
-  const flagged = async (a: number, b: number) =>
-    [
+  const flagged = async (a: number, b: number) => {
+    const usual = await shot(key(a));
+    return [
       ...alike(
         new Map([
-          ['one', await shot(key(a))],
-          ['two', await shot(key(a))],
+          ['one', usual],
+          ['two', usual],
           ['three', await shot(key(b))],
         ]),
       ).values(),
     ].flat();
+  };
 
   it('flags the same named button drawn at another size on another screen', async () => {
     expect((await flagged(120, 160)).length).toBeGreaterThan(0);
@@ -142,7 +144,7 @@ describe.skipIf(!hasBrowser)('padded, on a card longer than the screen', () => {
     ).join('')}</div>`;
 
   it('leaves alone a list whose last rows are below the first screen', async () => {
-    expect(padded(await shot(list(20)))).toEqual([]);
+    expect(padded(await shot(list(20), 402, false))).toEqual([]);
   });
 
   it('still judges a card that ends on the screen', async () => {

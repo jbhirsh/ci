@@ -30,7 +30,7 @@ describe.skipIf(!hasBrowser)('pieces cut off, in a real browser', () => {
     const body =
       '<div style="margin:8px;height:250px;overflow-y:auto" id="list"><p style="margin:0;height:100px">one</p><p style="margin:0;height:100px" id="two">Second line</p><p style="margin:0;height:100px">three</p></div>' +
       '<script>document.getElementById("list").scrollTop = 30</script>';
-    const { screen } = await read(page(body), { height: 700 });
+    const { screen } = await read(page(body), { height: 300 });
     const word = (t: string) => screen.items.find((i) => i.label.includes(t));
     expect(word('one')?.cutByScroll).toBe(true);
     expect(word('Second')?.cutByScroll).toBeUndefined();
@@ -40,7 +40,7 @@ describe.skipIf(!hasBrowser)('pieces cut off, in a real browser', () => {
     const body =
       '<p style="margin:0;height:300px" id="a">First</p><p style="margin:0;height:300px">Second line</p><p style="margin:0;height:1000px">Third</p>' +
       '<script>window.scrollTo(0, 150)</script>';
-    const { screen } = await read(page(body), { height: 700 });
+    const { screen } = await read(page(body), { height: 300 });
     const word = (t: string) => screen.items.find((i) => i.label.includes(t));
     expect(word('First')?.cutByScroll).toBe(true);
     expect(word('Second')?.cutByScroll).toBeUndefined();

@@ -5,12 +5,12 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
-import { capture, NARROW } from './capture.ts';
+import { NARROW } from './capture.ts';
 import type { Condition } from './capture.ts';
 import { stressFindings } from './rules.ts';
-import { sharedOpen } from './test-capture.ts';
+import { sharedCapture } from './test-capture.ts';
 
-const open = sharedOpen();
+const read = sharedCapture();
 const hasBrowser = (() => {
   try {
     return existsSync(webkit.executablePath());
@@ -29,7 +29,7 @@ const page = (body: string) => {
 };
 const under = async (body: string, condition: Condition) => {
   const width = condition === 'a 320px screen' ? NARROW : 402;
-  const { screen } = await capture(page(body), [], width, 700, open, undefined, false, undefined, false, condition);
+  const { screen } = await read(page(body), { width, height: 300, condition });
   return stressFindings([{ condition, build: screen }]).map((f) => f.title);
 };
 
@@ -55,7 +55,7 @@ describe.skipIf(!hasBrowser)('the harder conditions, in a real browser', () => {
 
   it('passes the same fixed box at the normal size, so only the condition breaks it', async () => {
     const fixed = label('width:200px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis');
-    const { screen } = await capture(page(fixed), [], 402, 700, open);
+    const { screen } = await read(page(fixed), { height: 300 });
     expect(stressFindings([{ condition: 'text at 200%', build: screen }])).toEqual([]);
   });
 
@@ -82,18 +82,7 @@ describe.skipIf(!hasBrowser)('the harder conditions, in a real browser', () => {
       f,
       '<!doctype html><html lang="en"><meta charset="utf-8"><title>t</title><body><main><h1>Hi</h1><p id="a">two words</p><p id="b">Save</p><style id="c">p{margin:0}</style></main>',
     );
-    const { screen } = await capture(
-      `file://${f}`,
-      [],
-      402,
-      700,
-      open,
-      undefined,
-      false,
-      undefined,
-      false,
-      'text twice as long',
-    );
+    const { screen } = await read(`file://${f}`, { height: 300, condition: 'text twice as long' });
     const labels = screen.items.map((i) => i.label);
     expect(labels).toContain('"two words two words"');
     expect(labels).toContain('"Save"');
@@ -106,18 +95,7 @@ describe.skipIf(!hasBrowser)('the harder conditions, in a real browser', () => {
       f,
       '<!doctype html><html lang="en"><meta charset="utf-8"><title>t</title><body><main><h1>Hi</h1><span data-lint-input>Ann</span><p>Ann</p>',
     );
-    const { screen } = await capture(
-      `file://${f}`,
-      [],
-      402,
-      700,
-      open,
-      undefined,
-      false,
-      undefined,
-      false,
-      'a long name',
-    );
+    const { screen } = await read(`file://${f}`, { height: 300, condition: 'a long name' });
     const labels = screen.items.map((i) => i.label);
     expect(labels).toContain('"Wolfeschlegelsteinhausenberger"');
     expect(labels).toContain('"Ann"');

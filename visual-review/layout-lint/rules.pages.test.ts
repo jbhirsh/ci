@@ -23,7 +23,7 @@ const measure = async (body: string, width = 402) => {
     f,
     `<!doctype html><meta charset="utf-8"><body style="margin:0;font:14px system-ui;background:#000;color:#fff">${body}`,
   );
-  return (await read(`file://${f}`, { width, height: 700 })).screen;
+  return (await read(`file://${f}`, { width, height: 340, fits: true })).screen;
 };
 const found = async (body: string, rule: string, width?: number) =>
   lint(await measure(body, width))

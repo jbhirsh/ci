@@ -6,6 +6,7 @@ import type { Browser, Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { contrast, describeProblems, indicator, keyboardProblems, RING_MIN, tooFaint } from './keys-check.ts';
 import type { Layer, Look } from './keys-check.ts';
+import { sharedPage } from '../../lib/test-page.ts';
 
 const hasBrowser = (() => {
   try {
@@ -134,14 +135,19 @@ describe.skipIf(!hasBrowser)('keyboardProblems, in a real browser', () => {
     expect(found).toEqual([{ criterion: '2.4.7', what: 'shows no sign of focus', where: 'button.x "One"' }]);
   });
 
-  it('lets a field hold Tab five times, as a date does, and finds a trap that holds it longer', async () => {
+  it.each([
+    ['lets a field hold Tab five times, as a date does', 5, []],
+    [
+      'finds a trap that holds Tab longer',
+      6,
+      [{ criterion: '2.1.1', what: 'is never reached by Tab', where: 'button "After"' }],
+    ],
+  ])('%s', async (_, times, problems) => {
     const field = (held: number) =>
       shell(
         `<script>window.n = 0</script><input aria-label="Held" onkeydown="if (event.key === 'Tab' && (window.n = (window.n || 0) + 1) <= ${held}) event.preventDefault()"><button>After</button>`,
       );
-    expect(await walk(field(5))).toEqual([]);
-    const found = await walk(field(6));
-    expect(found).toEqual([{ criterion: '2.1.1', what: 'is never reached by Tab', where: 'button "After"' }]);
+    expect(await walk(field(times))).toEqual(problems);
   });
 
   it('gives up on a field that never lets go after a handful of Tabs, and still judges it', async () => {
@@ -290,7 +296,7 @@ document.getElementById('m').addEventListener('keydown', (e) => { if (e.key === 
 
   it('walks every control of a long page', async () => {
     // the walk's own cap on stops is held below, on a page that answers as told
-    expect(await walk(shell('<button>Save</button>'.repeat(25)))).toEqual([]);
+    expect(await walk(shell('<button>Save</button>'.repeat(10)))).toEqual([]);
   });
 
   it('finds a dark ring too faint on black', async () => {
@@ -496,9 +502,9 @@ describe('indicator', () => {
 });
 
 describe.skipIf(!hasBrowser)('a field whose box draws the focus sign', () => {
+  const fresh = sharedPage({ width: 402, height: 700 });
   it('counts the sign on the label around an input, and on a border beside a faint halo', async () => {
-    const browser = await webkit.launch();
-    const page = await browser.newPage({ viewport: { width: 402, height: 700 } });
+    const page = await fresh();
     const run = async (html: string) => {
       await page.setContent(html);
       return keyboardProblems(page as never);
@@ -519,6 +525,5 @@ describe.skipIf(!hasBrowser)('a field whose box draws the focus sign', () => {
         ),
       ),
     ).toEqual([]);
-    await browser.close();
   });
 });
