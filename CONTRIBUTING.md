@@ -455,7 +455,8 @@ app does.
 
 - **A merge that changes no screen takes no pictures on main** (`visual-shots/reuse.ts`).
   - Main reuses the pictures of the merge before it. A file under `scripts/` counts as a change
-    only when a file that can change a screen uses it (`visual-shots/scripts.ts`).
+    only when a file that can change a screen uses it (`visual-shots/scripts.ts`). An edit of
+    `.github/ci.json` counts unless it is only to tools that take none (`ui-scope/settings.ts`).
   - While that merge's run is still going, main's run only names its commit
     (`visual-shots/same-as.ts`). Visual review compares with that commit, and its run isn't
     cancelled.

@@ -50,6 +50,8 @@ type Fake = {
   artifacts?: Record<number, string[]>;
   /** the app's other files */
   files?: Record<string, string>;
+  /** `.github/ci.json` before the push and after */
+  settings?: [string, string];
   /** each run's manifest, or none to fail its download */
   manifests?: Record<number, Record<string, unknown>>;
   /** the runs whose download holds no shot */
@@ -94,6 +96,8 @@ function fakes(fake: Fake) {
     if (asked === 'rev-parse HEAD') return `${SHA}\n`;
     if (asked === 'rev-parse HEAD^{tree}') return `${TREE}\n`;
     if (asked === `diff --name-only --no-renames ${BEFORE} ${SHA}` && fake.changed !== null) return fake.changed ?? '';
+    const shown = [`show ${BEFORE}:.github/ci.json`, `show ${SHA}:.github/ci.json`].indexOf(asked);
+    if (shown >= 0 && fake.settings) return fake.settings[shown];
     if (asked === 'ls-files') return `${Object.keys(fake.files ?? {}).join('\n')}\n`;
     throw new Error(`no git ${asked}`);
   };
@@ -177,6 +181,12 @@ describe("reuse, the previous tip's run", () => {
     const changed = 'e2e/home.spec.ts\n.github/workflows/e2e.yml\n';
     expect(run({ ...push, changed }).taken).toBe(true);
     expect(run({ ...push, changed: '.github/workflows/visual-shots.yml\n' }).found).toBeNull();
+  });
+
+  it("takes them when only other tools' settings changed", () => {
+    const changed = '.github/ci.json\nREADME.md\n';
+    expect(run({ ...push, changed, settings: ['{"mutation":1}', '{}'] }).taken).toBe(true);
+    expect(run({ ...push, changed, settings: ['{"visual-review":1}', '{}'] }).found).toBeNull();
   });
 
   it('takes the shots itself when the push may change one', () => {

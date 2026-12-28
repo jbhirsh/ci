@@ -11,9 +11,10 @@ description: >-
   unit tests, documents); a push, a run by hand, an unreadable file list or
   any other file makes it "true". A file whose change is comments alone
   counts as one of those, so a PR that only rewrites comments is "false"
-  (comment-only/code.ts). No setting: the rule is the same in every app. It
+  (comment-only/code.ts). So does an edit of `.github/ci.json` that changes only tools with no
+  screenshot or browser test (ui-scope/settings.ts). No setting: the rule is the same in every app. It
   reads the PR's file list through the API with the Actions token, and only
-  when comments could decide it checks the PR out, as data: none of the PR's
+  when a look inside the files could decide it checks the PR out, as data: none of the PR's
   code runs. The job needs `pull-requests: read` and `contents: read`. A
   workflow other than the one running can't change what its jobs do, so its
   change leaves them "false". `screens` answers for a screenshot run started
@@ -79,7 +80,7 @@ runs:
       shell: bash
       run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund --prefix "$GITHUB_ACTION_PATH/.."
 
-    - name: Whether only comments changed
+    - name: Whether only comments, or other tools' settings, changed
       if: steps.install.outcome == 'success'
       continue-on-error: true
       id: compare
