@@ -41,6 +41,43 @@ describe.skipIf(!hasBrowser)('keyboardProblems, in a real browser', () => {
     expect(await walk(shell('<button>Save</button><a href="#x">Rules</a><input aria-label="Name">'))).toEqual([]);
   });
 
+  describe('a short walk of a long list', () => {
+    // the fifth card's button shows no focus, and only a walk that gets there can say so
+    const cards = (extra = '', count = 8) =>
+      shell(
+        `<ul>${Array.from({ length: count }, (_, i) => i + 1)
+          .map((n) => `<li id="c${n}"><button>Play ${n}</button>${n === 4 ? extra : ''}</li>`)
+          .join('')}</ul>`,
+        `${RING}#c5 button:focus-visible, #more:focus-visible{outline:none}`,
+      );
+    const short = async (html: string) => {
+      await page.setContent(html);
+      return (await keyboardProblems(page as never, { fewRepeats: true })).map((p) => p.where);
+    };
+
+    it('stops after three cards alike, and gives the page back', async () => {
+      expect(await short(cards())).toEqual([]);
+      expect(await page.evaluate('document.querySelectorAll("[inert]").length')).toBe(0);
+    });
+
+    it('walks a short group whole, as tabs are', async () => {
+      expect(await short(cards('', 7))).toEqual(['button "Play 5"']);
+    });
+
+    it('is walked whole without the option', async () => {
+      expect((await walk(cards())).map((p) => p.where)).toEqual(['button "Play 5"']);
+    });
+
+    it('still walks a later card whose control is of another type', async () => {
+      const box = '<input id="more" type="checkbox" class="more" aria-label="More">';
+      expect(await short(cards(box, 9))).toEqual(['input#more "More"']);
+    });
+
+    it('still walks a later card that holds another control', async () => {
+      expect(await short(cards('<button id="more" class="more">More</button>', 9))).toEqual(['button#more "More"']);
+    });
+  });
+
   it('passes a page with nothing to tab to', async () => {
     expect(await walk(shell('<p>Just words</p>'))).toEqual([]);
   });

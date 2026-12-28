@@ -127,6 +127,7 @@ type TestInfo = {
   setTimeout: (ms: number) => void;
   /** What the hooks have added to the test's limit (layout-check.ts adds to it too). */
   hookTime?: number;
+  annotations?: readonly { type: string }[];
 };
 export type AxeTest = {
   afterEach: (hook: (fixtures: { page: Page }, info: TestInfo) => Promise<void>) => void;
@@ -160,7 +161,10 @@ export function axeAfterEach(test: AxeTest): void {
     // the keyboard walk tabs through the page, longer than the test was timed for, so it gets extra
     // time
     addTime(info, KEYS_TIME);
-    const stuck = await keyboardProblems(page);
+    // An app's test annotates `keys-walked-in` when another test walks its long lists whole, and names
+    // that test in the description. It then walks three items of each.
+    const fewRepeats = info.annotations?.some((a) => a.type === 'keys-walked-in') ?? false;
+    const stuck = await keyboardProblems(page, { fewRepeats });
     if (stuck.length) {
       const list = describeProblems(stuck);
       throw new Error(`the keyboard walk found ${stuck.length} problem(s):\n${list}`);
