@@ -72,8 +72,81 @@ describe('a YAML file', () => {
     ['a blank line in a value', 'a: one\n\n  two\n', 'a: one\n  two\n'],
     ['a comment in an anchored block', 'k: &x |\n  # a\n', 'k: &x |\n  # b\n'],
     ['a value quoted over lines', 'a: "one\n  # b"\n', 'a: "one\n  # c"\n'],
+    ['a quoted value after a key with spaces', 'ab cd: "one\n  # b"\n', 'ab cd: "one\n  # c"\n'],
+    ['a quoted value with an anchor', 'k: &a "one\n  # b"\n', 'k: &a "one\n  # c"\n'],
+    ['a quoted value with a tag', 'k: !t "one\n  # b"\n', 'k: !t "one\n  # c"\n'],
+    ['a quoted value in a flow list', 'k: [a, "one\n  # b"]\n', 'k: [a, "one\n  # c"]\n'],
+    ['a quoted value on a later line of a flow map', 'k: {\n  "a":"one\n  # b"}\n', 'k: {\n  "a":"one\n  # c"}\n'],
+    ['a quoted value on a later line of a flow list', 'k: [a,\n  b, "one\n  # b"]\n', 'k: [a,\n  b, "one\n  # c"]\n'],
   ])('reads %s as a change', (_name, before, after) => {
     expect(same('a.yml', before, after)).toBe(false);
+  });
+});
+
+describe('a YAML plain value with brackets and quotes', () => {
+  it.each(['run: echo "["', "run: tr -d '[\"]'", 'run: echo "a, \'b"', 'description: Lint, "format and test'])(
+    'reads a comment beside %s as nothing',
+    (line) => {
+      expect(same('a.yml', `# a\n${line}\n`, `${line}\n`)).toBe(true);
+    },
+  );
+});
+
+describe('where a YAML value can start', () => {
+  const readable = (text: string) => same('a.yml', `# a\n${text}\n`, `${text}\n`);
+
+  it.each([
+    'k: [a]\nm: b, "x',
+    'k: {a: 1}\nm: b, "x',
+    'k: [[a]]\nm: b, "x',
+    "k: [don't]",
+    "k: [a] 'x",
+    'm: "a" "x',
+    'k: [a # , "x\n  ]',
+    'a: one\n  two # see: "x',
+    'm: one, two: "x',
+  ])('opens no string in %j', (text) => {
+    expect(readable(text)).toBe(true);
+  });
+
+  it.each([
+    'm: a]]\nk: [b, "x',
+    'm: a}}\nk: [b, "x',
+    'k: [[a], "x',
+    'k: [a#, "x',
+    'k: [a# , "x\n  ]',
+    '[a]: "x',
+    '{a: b}: "x',
+    '? "x',
+    '- ? "x',
+    'k: [a,\n  "x',
+  ])('finds the string left open in %j', (text) => {
+    expect(readable(text)).toBe(false);
+  });
+});
+
+describe('a # line that is data', () => {
+  it.each([
+    ['below a line of spaces in a block', 'a:\n  k: |\n    a\n \n    # @\n'],
+    ['in a heredoc below a line of spaces', 'a:\n  run: |\n    a\n \n    cat <<EOF\n    # @\n    EOF\n'],
+    ['in a block after a dash in the key', 'a - b: |\n  # @\n'],
+    ['in a block after a dash against the key', 'a- b: |\n  # @\n'],
+  ])('reads a change %s as a change', (_name, text) => {
+    expect(same('a.yml', text.replace('@', 'x'), text.replace('@', 'y'))).toBe(false);
+  });
+
+  it.each(['"', "'"])('reads a change between escaped %s in a CSS string as a change', (quote) => {
+    const css = (word: string) => `a{content:${quote}\\${quote} /* ${word} */ \\${quote}${quote}}`;
+    expect(same('a.css', css('x'), css('y'))).toBe(false);
+  });
+
+  it('takes no hashbang from the middle of a script', () => {
+    expect(same('a.ts', 'run(); // #!x\n', 'run(); // #!y\n')).toBe(true);
+  });
+
+  it('reads a lint directive changed after the last line of a script as a change', () => {
+    const script = (rule: string) => `run();\n// eslint-disable-next-line ${rule}\n`;
+    expect(same('a.ts', script('no-eval'), script('no-var'))).toBe(false);
   });
 });
 
