@@ -2,7 +2,18 @@
 
 import type { Box, Finding, Item, Screen, Stress } from './types.ts';
 import { textColumn } from './numbers.ts';
-import { PHONE_MAX, SIZE_LIMIT, TAP_MIN, make, num, overlapShare, ratio, say, within } from './rules-shared.ts';
+import {
+  PHONE_MAX,
+  SIZE_LIMIT,
+  TAP_MIN,
+  inSentence,
+  make,
+  num,
+  overlapShare,
+  ratio,
+  say,
+  within,
+} from './rules-shared.ts';
 import { usual } from './rules-align.ts';
 import { onlyFeature, underReview } from './rules-mock.ts';
 import { hiddenPart, overlapping, textClipped } from './rules-paint.ts';
@@ -56,10 +67,12 @@ export function betweenNeighbours(screen: Screen): Finding[] {
       ),
     );
   }
-  // alike items in one section share one row gap: same parent, not the next section
+  // alike items in one section share one row gap: same parent, not the next section. Between two links in a
+  // sentence is whatever words it has there
+  const wordsOf = inSentence(screen);
   const sections = new Map<string, Item[]>();
   for (const it of screen.items) {
-    if (it.kind === 'box') continue;
+    if (it.kind === 'box' || wordsOf(it)) continue;
     const look =
       it.group ?? (it.kind === 'control' ? `size ${Math.round(it.box.w)}x${Math.round(it.box.h)}` : undefined);
     if (!look) continue;

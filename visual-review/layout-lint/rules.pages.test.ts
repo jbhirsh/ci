@@ -447,11 +447,20 @@ const PAGES: Record<string, { bad: Piece[]; good: Piece[] }> = {
   'between-neighbours': {
     bad: [
       {
+        name: 'the last link of a row further off than the rest',
+        html: '<div style="display:flex;margin:20px"><a href="#a">road</a><a href="#b" style="margin-left:12px">road</a><a href="#c" style="margin-left:12px">road</a><a href="#d" style="margin-left:40px">road</a></div>',
+      },
+      {
         name: 'an icon 4px from the word on its left and 20px from the one on its right',
         html: '<div style="display:flex;align-items:center;margin:20px"><span>Left</span><svg style="margin:0 20px 0 4px" width="16" height="16"><circle cx="8" cy="8" r="7" fill="#fff"/></svg><span>Right</span></div>',
       },
     ],
     good: [
+      {
+        name: 'the links of a sentence, with other words between them',
+        html: '<p style="margin:20px;width:900px">Take <a href="#a">road</a>, <a href="#b">road</a>, <a href="#c">road</a> and then one <a href="#d">road</a>.</p>',
+        width: 1000,
+      },
       {
         name: 'an icon 8px from each word',
         html: '<div style="display:flex;align-items:center;margin:20px"><span>Left</span><svg style="margin:0 8px" width="16" height="16"><circle cx="8" cy="8" r="7" fill="#fff"/></svg><span>Right</span></div>',

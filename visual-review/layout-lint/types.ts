@@ -115,6 +115,8 @@ export type Item = {
   edge?: { fg: string; bg: string; ratio: number; what: 'border' | 'fill' };
   /** drawn inline in running text (display: inline), whose gap to its neighbours is a space, not a spacing choice */
   inline?: boolean;
+  /** in a sentence that is left out, as the screen's end cuts it */
+  ofCutText?: boolean;
   /** placed by coordinates (position absolute or fixed), so where it sits is not a spacing choice */
   positioned?: boolean;
   /** positioned to cover its relative parent exactly, so it takes that parent's place in the flow */

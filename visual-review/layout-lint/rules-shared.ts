@@ -1,6 +1,6 @@
 // What every layout rule builds on: the limits, the box arithmetic and how a finding is written.
 
-import type { Box, Finding, Item, Ok, Rule } from './types.ts';
+import type { Box, Finding, Item, Ok, Rule, Screen } from './types.ts';
 
 export const CENTRE_LIMIT = 0.5;
 
@@ -27,6 +27,12 @@ export const TAP_MIN = 44;
 
 /** The most distinct text sizes a screen may use (title, body, subtext and two more). */
 export const MAX_TEXT_SIZES = 5;
+
+/** Whether an item is words of a sentence: a link or button that wraps with the text round it. */
+export function inSentence(screen: Screen): (it: Item) => boolean {
+  const byId = new Map(screen.items.map((i) => [i.id, i]));
+  return (it) => it.ofCutText === true || (it.inline === true && byId.get(it.parent ?? '')?.kind === 'text');
+}
 
 export const num = (n: number) => +n.toFixed(2);
 

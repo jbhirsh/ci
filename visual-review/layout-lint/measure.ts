@@ -1019,6 +1019,8 @@ export const MEASURE = String.raw`(() => {
   const left = items.filter((i) => !shown.includes(i));
   const holds = (b, i) => i.box.x >= b.x - 0.5 && i.box.y >= b.y - 0.5 && i.box.x + i.box.w <= b.x + b.w + 0.5 && i.box.y + i.box.h <= b.y + b.h + 0.5;
   for (const b of shown) if (b.kind === 'box' && left.some((i) => holds(b.box, i))) b.cutByScroll = true;
+  // a sentence the fold cuts is left out whole: its links still in view say they were in one
+  for (const i of shown) if (i.inline && left.some((t) => t.id === i.parent && t.kind === 'text')) i.ofCutText = true;
   const motion = (win.__lintMotion || []).filter((m) => m.el.isConnected).flatMap((m) => {
     const b = m.el.getBoundingClientRect();
     const tag = m.el.tagName.toLowerCase();
