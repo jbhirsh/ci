@@ -334,7 +334,11 @@ describe('too many caught for one job', () => {
         baseline: {
           ...baseline,
           files: {
-            'src/App.tsx': { source: SOURCE, mutants: Array.from({ length: count }, (_, i) => mutant(`${i}`, i + 1)) },
+            // the most on one line, so a sample is one entry
+            'src/App.tsx': {
+              source: SOURCE,
+              mutants: Array.from({ length: count }, (_, i) => mutant(`${i}`, i < MOST_CAUGHT ? 1 : 2)),
+            },
           },
         },
       });

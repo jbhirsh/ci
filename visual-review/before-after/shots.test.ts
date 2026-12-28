@@ -92,17 +92,33 @@ describe('shotFacts', () => {
     expect(facts.get('c.png')?.parts).toEqual([]);
   });
 
-  it('reads files in name order, the last word on a picture winning, and skips a folder or an oversized one', () => {
+  /** A tree whose first file names a.png `/first`, and how to reach its other files. */
+  const named = () => {
     const dir = tree({ path: '/first', pngs: ['a.png'] });
-    const at = (name: string) => path.join(dir, 'visual-shots/coverage', name);
+    return { dir, at: (name: string) => path.join(dir, 'visual-shots/coverage', name) };
+  };
+
+  it('reads files in name order, the last word on a picture winning, and skips a folder', () => {
+    const { dir, at } = named();
     writeFileSync(at('shots-1.jsonl'), JSON.stringify({ path: '/second', pngs: ['a.png'] }));
     mkdirSync(at('shots-2.jsonl'));
-    const line = JSON.stringify({ path: '/big', pngs: ['b.png'] });
-    writeFileSync(at('shots-3.jsonl'), line.padEnd(20_000_000, ' '));
-    writeFileSync(at('shots-4.jsonl'), JSON.stringify({ path: '/bigger', pngs: ['c.png'] }).padEnd(20_000_001, ' '));
+    writeFileSync(at('shots-3.jsonl'), JSON.stringify({ path: '/third', pngs: ['b.png'] }));
     const facts = shotFacts(dir);
     expect(facts.get('a.png')?.path).toBe('/second');
-    expect(facts.get('b.png')?.path).toBe('/big');
-    expect(facts.has('c.png')).toBe(false);
+    expect(facts.get('b.png')?.path).toBe('/third');
+  });
+
+  it('reads a file of 20 MB', () => {
+    const { dir, at } = named();
+    const line = JSON.stringify({ path: '/big', pngs: ['b.png'] });
+    writeFileSync(at('shots-3.jsonl'), Buffer.alloc(20_000_000, ' ').fill(line, 0, line.length));
+    expect(shotFacts(dir).get('b.png')?.path).toBe('/big');
+  });
+
+  it('skips a file one byte over 20 MB', () => {
+    const { dir, at } = named();
+    const line = JSON.stringify({ path: '/bigger', pngs: ['c.png'] });
+    writeFileSync(at('shots-4.jsonl'), Buffer.alloc(20_000_001, ' ').fill(line, 0, line.length));
+    expect(shotFacts(dir).has('c.png')).toBe(false);
   });
 });

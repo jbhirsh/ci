@@ -205,9 +205,10 @@ describe('bodyProblems', () => {
   ])('does no quadratic work on %s', (_, body) => {
     expect(bodyProblems(body)).not.toEqual([]);
   });
-  // 150,000 blank lines take ~0.08 s here and ~11 s with one, past this test's own limit.
-  it('does no quadratic work on blank lines in a Plan', { timeout: 5000 }, () => {
-    expect(bodyProblems(`## Plan${'\n'.repeat(150000)}`)).toContain(
+  // 70,000 blank lines take ~0.06 s here and ~3.5 s with one, past this test's own limit. Stryker's
+  // copy of the code is slower, so the limit leaves it room.
+  it('does no quadratic work on blank lines in a Plan', { timeout: 2500 }, () => {
+    expect(bodyProblems(`## Plan${'\n'.repeat(70_000)}`)).toContain(
       "write the Plan as the template's HTML table, not a Markdown one: GitHub shades every other row of a Markdown table, and only this PR's row of the template's",
     );
   });

@@ -1387,9 +1387,7 @@ describe('changes: the level uploaded for is the level the write shows', () => {
   };
 
   it('stops uploading every pair within a few characters of where the write stops showing them', async () => {
-    const flip = async (past: (r: Awaited<ReturnType<typeof at>>) => boolean) => {
-      let lo = 0;
-      let hi = 60_000;
+    const flip = async (past: (r: Awaited<ReturnType<typeof at>>) => boolean, lo = 0, hi = 60_000) => {
       while (hi - lo > 1) {
         const mid = (lo + hi) >> 1;
         if (past(await at(mid))) lo = mid;
@@ -1398,14 +1396,14 @@ describe('changes: the level uploaded for is the level the write shows', () => {
       return lo;
     };
     const shownTo = await flip((r) => r.shown);
-    const uploadedTo = await flip((r) => r.uploaded > 2);
+    // The estimate of the index the write adds is over its real size, by under 300.
+    expect((await at(shownTo)).uploaded).toBeGreaterThan(2);
+    expect((await at(shownTo + 300)).uploaded).toBeLessThanOrEqual(2);
+    const uploadedTo = await flip((r) => r.uploaded > 2, shownTo, shownTo + 300);
     // Both sizes of the ten different pairs of the files, and of the commit's total.
     expect((await at(uploadedTo)).uploaded).toBe(22);
     // Only the commit's total, in both sizes.
     expect((await at(uploadedTo + 1)).uploaded).toBe(2);
-    // The estimate of the index the write adds is a little over its real size, never far.
-    expect(uploadedTo).toBeGreaterThanOrEqual(shownTo);
-    expect(uploadedTo - shownTo).toBeLessThan(300);
   });
 });
 

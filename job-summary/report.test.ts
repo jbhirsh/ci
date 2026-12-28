@@ -215,7 +215,7 @@ describe('report', () => {
     expect(template()).toContain('__REPORT_DATA__');
   });
 
-  it('draws the run: the verdict, what needs attention, the steps, the tests and the history', async () => {
+  it('draws the verdict and what needs attention', async () => {
     const w = await open(model());
     const $ = (s: string) => w.document.querySelector(s);
     expect(w.document.title).toBe('Check · run #12');
@@ -223,6 +223,11 @@ describe('report', () => {
     expect($('#facts')?.textContent).toContain('Usual 1m 00s 17% slower');
     const tags = [...w.document.querySelectorAll('#attention .tag')].map((t) => t.textContent);
     expect(tags).toEqual(['Failed', 'Flaky', 'Slower', 'Slower']);
+  });
+
+  it('draws the steps, sorted by a column pressed', async () => {
+    const w = await open(model());
+    const $ = (s: string) => w.document.querySelector(s);
     expect(w.document.querySelectorAll('#steps tbody tr')).toHaveLength(2);
     const sort = el(w, '#steps .sortbtn[data-k="seconds"]');
     sort.click();
@@ -233,6 +238,11 @@ describe('report', () => {
     expect($('#step-2 .seg.bad')).not.toBeNull();
     // A long step name is cut short on the page, whole in its tooltip.
     expect($('#step-2 .stepname')?.getAttribute('title')).toBe('Test');
+  });
+
+  it('draws the history, the notes and the load', async () => {
+    const w = await open(model());
+    const $ = (s: string) => w.document.querySelector(s);
     expect(w.document.querySelectorAll('#history rect.bar')).toHaveLength(4);
     expect($('#history text')).not.toBeNull();
     expect($('#notes')?.textContent).toBe('SimulatoriPhone 17 Pro');
@@ -596,17 +606,16 @@ describe('the measurements card', () => {
     );
   });
 
-  it('says how much more a part took when its usual is 0ms, never Infinity times', async () => {
-    const chip = async (ms: number) => {
-      const rows: Measurement[] = [{ name: 'games', phase: 'browser', start: 'warm', ms }];
-      const w = await open({ ...model(), measurements: measured('games', rows, 0) });
-      const text = el(w, '#measures .lane .mchip').textContent;
-      el(w, '#measures button.sum').click();
-      el(w, '#measures .wrow').click();
-      return [text, el(w, '#measures .detail').textContent?.includes('Infinity')];
-    };
-    expect(await chip(30)).toEqual(['+30ms', false]);
-    expect(await chip(0)).toEqual(['≈ usual', false]);
+  it.each([
+    [30, '+30ms'],
+    [0, '≈ usual'],
+  ])('says how much more a part took when its usual is 0ms, never Infinity times: %ims', async (ms, chip) => {
+    const rows: Measurement[] = [{ name: 'games', phase: 'browser', start: 'warm', ms }];
+    const w = await open({ ...model(), measurements: measured('games', rows, 0) });
+    expect(el(w, '#measures .lane .mchip').textContent).toBe(chip);
+    el(w, '#measures button.sum').click();
+    el(w, '#measures .wrow').click();
+    expect(el(w, '#measures .detail').textContent).not.toContain('Infinity');
   });
 
   it('says when there was nothing to measure', async () => {

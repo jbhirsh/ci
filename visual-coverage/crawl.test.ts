@@ -706,12 +706,14 @@ describe('crawl, on several pages', () => {
     expect(stores.slice(stores.indexOf(true))).not.toContain(false);
   });
 
-  it('stops at the page limit where one page does, with the same message', async () => {
+  it('stops at the page limit, with the message one page gives', async () => {
     const links = Array.from({ length: MAX_PAGES + 5 }, (_, i) => `/p${i}x`);
     const site = { '/': { links }, ...Object.fromEntries(links.map((l) => [l, {}])) };
-    const one = await crawlOn(1, site);
     const three = await crawlOn(3, site);
-    expect(three.found).toEqual(one.found);
+    expect(three.found.capped).toEqual([
+      `pages: stopped at ${MAX_PAGES}, /p${MAX_PAGES - 1}x and 5 more were not loaded`,
+    ]);
+    expect(keys(three.found)).toEqual(['/', ...links.slice(0, MAX_PAGES - 1)].sort());
     expect(new Set(three.fakes.flatMap((f) => f.log.gotos)).size).toBe(MAX_PAGES);
   });
 });
