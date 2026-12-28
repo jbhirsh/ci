@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -64,9 +64,9 @@ describe('relativeName', () => {
     expect(relativeName(`${CWD}-other/src/a.ts`, CWD)).toBe(`${CWD}-other/src/a.ts`);
   });
 
-  it('reads a relative name and its absolute form alike, for any path', () => {
+  it('reads a relative name and its absolute form alike, for any path', async () => {
     const segment = fc.stringMatching(/^[\w.-]{1,8}$/).filter((s) => s !== '.' && s !== '..');
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(segment, { minLength: 1, maxLength: 5 }), (parts) => {
         const name = parts.join('/');
         expect(relativeName(`${CWD}/${name}`, CWD)).toBe(relativeName(name, CWD));
@@ -104,8 +104,8 @@ describe('parseScope', () => {
     expect(parseScope([''], CWD).size).toBe(0);
   });
 
-  it('never throws, and names every non-blank entry, for any comma-separated input', () => {
-    fc.assert(
+  it('never throws, and names every non-blank entry, for any comma-separated input', async () => {
+    await fc.assert(
       fc.property(fc.string(), (text) => {
         const entries = text.split(',');
         const scope = parseScope(entries, CWD);
@@ -148,9 +148,9 @@ describe('inRanges', () => {
     expect(inRanges({ location: { end: { line: 4 } } }, ranges)).toBe(false);
   });
 
-  it('takes a mutant exactly when one range holds both its ends, for any lines', () => {
+  it('takes a mutant exactly when one range holds both its ends, for any lines', async () => {
     const line = fc.integer({ min: 1, max: 50 });
-    fc.assert(
+    await fc.assert(
       fc.property(line, line, line, line, (a, b, c, d) => {
         const [start, end] = a <= b ? [a, b] : [b, a];
         const [first, last] = c <= d ? [c, d] : [d, c];

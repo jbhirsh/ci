@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { blocks, isScreenState, parseUpload, partMarker, SECTION, uploadMarker, withSections } from './describe.ts';
 
@@ -6,8 +6,8 @@ const BOT = 'jbhirsh';
 const A = 'a'.repeat(40);
 
 describe('parseUpload, for any comment', () => {
-  it('never throws, and takes only links to attachments', () => {
-    fc.assert(
+  it('never throws, and takes only links to attachments', async () => {
+    await fc.assert(
       fc.property(fc.string(), fc.option(fc.string(), { nil: null }), (section, login) => {
         const comment = {
           id: 1,
@@ -28,8 +28,8 @@ describe('parseUpload, for any comment', () => {
 });
 
 describe('withSections, for any description', () => {
-  it('keeps everything outside its own blocks, and writing twice changes nothing', () => {
-    fc.assert(
+  it('keeps everything outside its own blocks, and writing twice changes nothing', async () => {
+    await fc.assert(
       fc.property(fc.string(), fc.string(), (body, section) => {
         const marked = /<!-- \/?describe:/.test(body);
         fc.pre(!marked);
@@ -47,11 +47,11 @@ describe('withSections, for a section in parts and any description of slots', ()
   const upload = (section: string) =>
     new Map([['visual-review', { id: 1, nodeId: 'N', bot: 'visual-review', sha: A, section }]]);
 
-  it('never throws, shows each screen once, and writing twice changes nothing', () => {
+  it('never throws, shows each screen once, and writing twice changes nothing', async () => {
     // Markers of every kind in any order: whole, torn, nested, overlapping, doubled.
     const marker = (state: string, start: boolean) =>
       start ? `<!-- describe:visual-review:${state} -->` : `<!-- /describe:visual-review:${state} -->`;
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(fc.string({ maxLength: 6 }), { maxLength: 6 }),
         fc.array(fc.tuple(fc.nat(8), fc.boolean(), fc.boolean()), { maxLength: 14 }),
@@ -84,9 +84,9 @@ describe('withSections, for a section in parts and any description of slots', ()
     );
   });
 
-  it('puts a screen in the slot an author placed, and any other under the heading', () => {
+  it('puts a screen in the slot an author placed, and any other under the heading', async () => {
     // Clean layouts only: each state has at most one pair, never nested or torn.
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.uniqueArray(fc.stringMatching(/^[a-z0-9._-]{1,5}$/).filter(isScreenState), {
           maxLength: 6,
@@ -119,8 +119,8 @@ describe('withSections, for a section in parts and any description of slots', ()
     );
   });
 
-  it('never throws for a slot named by any text, nor for a part it cannot hold', () => {
-    fc.assert(
+  it('never throws for a slot named by any text, nor for a part it cannot hold', async () => {
+    await fc.assert(
       fc.property(fc.string({ maxLength: 8 }), fc.string({ maxLength: 8 }), (slotName, state) => {
         const body = `<!-- describe:visual-review:${slotName} -->\nx\n<!-- /describe:visual-review:${slotName} -->`;
         const section = `${partMarker('head')}\nH\n${partMarker(`screen:${state}`)}\nS`;
@@ -138,8 +138,8 @@ describe('withSections, for tables in parts and any slots', () => {
   const HB = '| BIG | b |\n|---|---|';
   const HM = '| MINOR | m |\n|---|---|';
 
-  it('writes every row once under one header a table, counts the fold, and is stable', () => {
-    fc.assert(
+  it('writes every row once under one header a table, counts the fold, and is stable', async () => {
+    await fc.assert(
       fc.property(
         fc.uniqueArray(fc.stringMatching(/^[a-z0-9._-]{1,5}$/).filter(isScreenState), {
           maxLength: 6,

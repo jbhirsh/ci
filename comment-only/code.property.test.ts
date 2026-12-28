@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import type ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { codeOf, commentOnly } from './code.ts';
@@ -10,13 +10,13 @@ const note = fc.stringMatching(/^[a-z ]{0,30}$/).map((s) => `so ${s}`);
 const name = fc.stringMatching(/^v[a-z0-9]{1,6}$/);
 
 describe('for any input', () => {
-  it('never throws', () => {
+  it('never throws', async () => {
     const file = fc.constantFrom('a.ts', 'a.tsx', 'a.yml', 'a.css', 'a.txt');
-    fc.assert(fc.property(file, fc.string(), (f, text) => void codeOf(api, f, text)));
+    await fc.assert(fc.property(file, fc.string(), (f, text) => void codeOf(api, f, text)));
   });
 
-  it('reads a script the same whatever its comments say', () => {
-    fc.assert(
+  it('reads a script the same whatever its comments say', async () => {
+    await fc.assert(
       fc.property(name, fc.nat(), note, note, (id, n, one, two) => {
         const code = (text: string) => `// ${text}\nconst ${id} = ${n}; /* ${text} */\n`;
         expect(commentOnly(api, 'a.ts', code(one), code(two))).toBe(true);
@@ -24,8 +24,8 @@ describe('for any input', () => {
     );
   });
 
-  it('never reads a new number as the same', () => {
-    fc.assert(
+  it('never reads a new number as the same', async () => {
+    await fc.assert(
       fc.property(name, fc.nat(), note, (id, n, one) => {
         for (const [file, code] of [
           ['a.ts', (v: number) => `// ${one}\nconst ${id} = ${v};`],

@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { median } from '../results.ts';
 import { childEnv, medianRows } from './run.ts';
@@ -7,9 +7,9 @@ import type { Measurement } from '../results.ts';
 const NAME = fc.constantFrom('PATH', 'HOME', 'DEV_DB_PATH', 'SECRET', 'A', 'B');
 
 describe('childEnv, for any environment and names', () => {
-  it('passes exactly PATH, HOME and the listed names that are set, as they are', () => {
-    fc.assert(
-      fc.property(fc.dictionary(NAME, fc.string()), fc.array(NAME), (env, names) => {
+  it('passes exactly PATH, HOME and the listed names that are set, as they are', async () => {
+    await fc.assert(
+      fc.property(fc.dictionary(NAME, fc.string()), fc.array(NAME), (env: Record<string, string>, names) => {
         const { env: out, missing } = childEnv(env, names);
         const allowed = new Set(['PATH', 'HOME', ...names]);
         for (const [name, value] of Object.entries(out)) {
@@ -40,8 +40,8 @@ const row = fc.record(
 );
 
 describe('medianRows, for any runs', () => {
-  it('gives one row per request and phase, its ms the median of theirs, in range', () => {
-    fc.assert(
+  it('gives one row per request and phase, its ms the median of theirs, in range', async () => {
+    await fc.assert(
       fc.property(fc.array(fc.array(row, { maxLength: 6 }), { maxLength: 9 }), (runs) => {
         const rows = medianRows(runs);
         const all = runs.flat();

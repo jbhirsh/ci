@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -160,8 +160,8 @@ describe('inMutateScope', () => {
     expect(left.filter((f) => inMutateScope(f, SIFT_MUTATE))).toEqual([]);
   });
 
-  it('never throws, and a trailing negation of everything selects nothing, for any path', () => {
-    fc.assert(
+  it('never throws, and a trailing negation of everything selects nothing, for any path', async () => {
+    await fc.assert(
       fc.property(fc.string(), (file) => {
         expect(typeof inMutateScope(file, mutate)).toBe('boolean');
         expect(inMutateScope(file, [...mutate, '!**'])).toBe(false);
@@ -398,12 +398,12 @@ describe('addedRanges', () => {
     expect(addedRanges('@@ -1 +1 @@\n-x\n+@@ -1 +9,9 @@\n')).toEqual([[1, 1]]);
   });
 
-  it('gives ordered, positive ranges, never throwing, for any text', () => {
+  it('gives ordered, positive ranges, never throwing, for any text', async () => {
     const header = fc
       .tuple(fc.nat(500), fc.nat(500), fc.integer({ min: 1, max: 500 }), fc.nat(20))
       .map(([a, b, start, count]) => `@@ -${a},${b} +${start},${count} @@`);
     const text = fc.array(fc.oneof(header, fc.string()), { maxLength: 20 }).map((l) => l.join('\n'));
-    fc.assert(
+    await fc.assert(
       fc.property(text, (diff) => {
         for (const [first, last] of addedRanges(diff)) {
           expect(first).toBeGreaterThan(0);

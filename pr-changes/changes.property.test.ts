@@ -1,12 +1,12 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { BUDGET, escape, fill, renderChange } from './changes.ts';
 
 const WHERE = { repo: 'jbhirsh/app', number: 1, n: 1 };
 
 describe('escape', () => {
-  it('never leaves a tag, a mention or a line break for any text', () => {
-    fc.assert(
+  it('never leaves a tag, a mention or a line break for any text', async () => {
+    await fc.assert(
       fc.property(fc.string(), (text) => {
         const out = escape(text);
         expect(out).not.toMatch(/[<>\r\n]/);
@@ -38,8 +38,8 @@ describe('renderChange and fill', () => {
    */
   const pair = (added: number, removed: number) => `<pair ${added} ${removed}>`;
 
-  it('never throws, totals what the files add up to, and puts the pair in the title and on every file line', () => {
-    fc.assert(
+  it('never throws, totals what the files add up to, and puts the pair in the title and on every file line', async () => {
+    await fc.assert(
       fc.property(commitArb, (commit) => {
         const out = renderChange(commit, { ...WHERE, pair });
         if (commit.files.length === 0) return;
@@ -56,8 +56,8 @@ describe('renderChange and fill', () => {
     );
   });
 
-  it('steps down: plain counts on the file lines, then plain totals and no file lists', () => {
-    fc.assert(
+  it('steps down: plain counts on the file lines, then plain totals and no file lists', async () => {
+    await fc.assert(
       fc.property(commitArb, (commit) => {
         if (commit.files.length === 0) return;
         const added = commit.files.reduce((n, f) => n + f.added, 0);
@@ -75,8 +75,8 @@ describe('renderChange and fill', () => {
 
   // A subject's `$` is escaped, so it can't start math that swallows the
   // rest of the description.
-  it('leaves the commit line no unescaped `$`', () => {
-    fc.assert(
+  it('leaves the commit line no unescaped `$`', async () => {
+    await fc.assert(
       fc.property(commitArb, (commit) => {
         const [line] = renderChange(commit, WHERE).split('\n');
         expect(line).not.toMatch(/(?<!\\)\$/);
@@ -86,8 +86,8 @@ describe('renderChange and fill', () => {
 
   // Title: `**N. <subject>** [sha](link)`. N is the marker's, the subject stays bold, the link ends
   // it.
-  it('writes each title as its own number, a bold subject and the commit link last', () => {
-    fc.assert(
+  it('writes each title as its own number, a bold subject and the commit link last', async () => {
+    await fc.assert(
       fc.property(fc.array(commitArb, { minLength: 1, maxLength: 4 }), (commits) => {
         const slots = commits
           .map((_, i) => `<!-- pr-changes:change:${i + 1} -->\n<!-- /pr-changes:change:${i + 1} -->`)
@@ -104,8 +104,8 @@ describe('renderChange and fill', () => {
     );
   });
 
-  it('is idempotent for any commits', () => {
-    fc.assert(
+  it('is idempotent for any commits', async () => {
+    await fc.assert(
       fc.property(fc.array(commitArb, { minLength: 1, maxLength: 4 }), (commits) => {
         const slots = commits
           .map((_, i) => `<!-- pr-changes:change:${i + 1} -->\n<!-- /pr-changes:change:${i + 1} -->`)
@@ -118,7 +118,7 @@ describe('renderChange and fill', () => {
 });
 
 describe('fill and the budget', () => {
-  it('never writes a description over BUDGET, whatever the commits and what is already there', () => {
+  it('never writes a description over BUDGET, whatever the commits and what is already there', async () => {
     const file = fc.record({
       path: fc.string({ minLength: 1, maxLength: 80 }),
       added: fc.nat(1_000_000),
@@ -132,7 +132,7 @@ describe('fill and the budget', () => {
     const link = 'https://github.com/user-attachments/assets/0123abcd-0000-1111-2222-333344445555';
     const stand = (a: number, r: number) =>
       `<picture><source media="(min-width: 768px)" srcset="${link}"><img src="${link}" alt="+${a} −${r}"></picture>`;
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(commitOf, { minLength: 1, maxLength: 3 }), fc.nat(BUDGET), (commits, pad) => {
         const slots = commits
           .map((_, i) => `<!-- pr-changes:change:${i + 1} -->\n<!-- /pr-changes:change:${i + 1} -->`)

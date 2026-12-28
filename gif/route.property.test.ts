@@ -1,5 +1,5 @@
 import path from 'node:path';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { pageFile } from './route.ts';
 import { builtPage } from './test-page.ts';
@@ -40,8 +40,8 @@ const inside = (file: string) => {
 };
 
 describe('pageFile, for any path', () => {
-  it('never throws, and never names a file outside the folder', () => {
-    fc.assert(
+  it('never throws, and never names a file outside the folder', async () => {
+    await fc.assert(
       fc.property(
         fc.oneof(
           fc.array(fc.oneof(piece, fc.string()), { maxLength: 8 }).map((parts) => parts.join('/')),
@@ -58,8 +58,8 @@ describe('pageFile, for any path', () => {
     );
   });
 
-  it('finds every file it should, by any spelling of its path that stays inside', () => {
-    fc.assert(
+  it('finds every file it should, by any spelling of its path that stays inside', async () => {
+    await fc.assert(
       fc.property(
         fc.constantFrom(['index.html'], ['assets', 'app.js'], ['in.js'], ['up', 'dist', 'index.html']),
         fc.array(fc.constantFrom('.', 'assets/..'), { maxLength: 3 }),

@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { parseJsonc } from './jsonc.ts';
 
@@ -35,8 +35,8 @@ function commented(json: string, fillers: string[]) {
 const filler = fc.constantFrom(' ', '\n', '\t', ' // a comment, with "quotes"\n', '/* a, comment */', '/**/');
 
 describe('parseJsonc', () => {
-  it('reads back any JSON value, however commented and with trailing commas', () => {
-    fc.assert(
+  it('reads back any JSON value, however commented and with trailing commas', async () => {
+    await fc.assert(
       fc.property(fc.jsonValue(), fc.array(filler, { minLength: 1 }), (value, fillers) => {
         const text = commented(JSON.stringify(value), fillers);
         expect(parseJsonc(text)).toEqual(JSON.parse(JSON.stringify(value)));
@@ -44,8 +44,8 @@ describe('parseJsonc', () => {
     );
   });
 
-  it('returns or throws a SyntaxError on any text, never anything else', () => {
-    fc.assert(
+  it('returns or throws a SyntaxError on any text, never anything else', async () => {
+    await fc.assert(
       fc.property(fc.string(), (text) => {
         try {
           parseJsonc(text);

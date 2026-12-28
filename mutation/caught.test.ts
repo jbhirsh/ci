@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -81,9 +81,9 @@ describe('movedLine', () => {
     expect(movedLine('', 4)).toBe(4);
   });
 
-  it.each(parts(4))('keeps every line it keeps in the order they were (part %i)', () => {
+  it.each(parts(4))('keeps every line it keeps in the order they were (part %i)', async () => {
     const lines = fc.array(fc.constantFrom('a', 'b', 'c'), { maxLength: 12 });
-    fc.assert(
+    await fc.assert(
       fc.property(lines, lines, (before, after) => {
         const root = mkdtempSync(path.join(tmpdir(), 'diff-'));
         writeFileSync(path.join(root, 'a'), before.map((l) => `${l}\n`).join(''));
@@ -123,11 +123,11 @@ describe('caughtBy', () => {
 });
 
 describe('joined', () => {
-  it('covers the same lines with ranges that neither overlap nor touch', () => {
+  it('covers the same lines with ranges that neither overlap nor touch', async () => {
     const range = fc.tuple(fc.nat(30), fc.nat(5)).map(([from, more]): LineRange => [from, from + more]);
     const covered = (ranges: LineRange[]) =>
       new Set(ranges.flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i)));
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(range), (ranges) => {
         const out = joined(ranges.map(([a, b]) => [a, b]));
         expect(covered(out)).toEqual(covered(ranges));

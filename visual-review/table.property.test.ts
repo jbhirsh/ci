@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { parts } from '../lib/test-parts.ts';
 import { allPictures, frontOf, keyOf, leftOut, lines, pick, rank, renderTable, screenOf } from './table.ts';
@@ -65,8 +65,8 @@ const HALF = { numRuns: 50 };
 describe('pick, for any changes and limit', () => {
   it.each(parts(2))(
     'takes no more than the limit, none twice, each one of the pictures the rows have (part %i)',
-    () => {
-      fc.assert(
+    async () => {
+      await fc.assert(
         fc.property(result, limit, ({ changes, columns }, n) => {
           const rows = lines(changes, columns);
           const all = new Set(allPictures(rows).map(keyOf));
@@ -80,8 +80,8 @@ describe('pick, for any changes and limit', () => {
     },
   );
 
-  it.each(parts(2))("is today's list when they all fit (part %i)", () => {
-    fc.assert(
+  it.each(parts(2))("is today's list when they all fit (part %i)", async () => {
+    await fc.assert(
       fc.property(result, limit, ({ changes, columns }, n) => {
         const rows = lines(changes, columns);
         const all = allPictures(rows);
@@ -95,8 +95,8 @@ describe('pick, for any changes and limit', () => {
 
   it.each(parts(10))(
     "over the limit, is whole rows in rank's order, the last one cut: new dark phone shots are the last to go (part %i)",
-    () => {
-      fc.assert(
+    async () => {
+      await fc.assert(
         fc.property(result, limit, ({ changes, columns }, n) => {
           const rows = lines(changes, columns);
           fc.pre(allPictures(rows).length > n);
@@ -122,21 +122,24 @@ describe('pick, for any changes and limit', () => {
     },
   );
 
-  it.each(parts(2))('shows every screen up front: a row of it is in the front, whatever its names (part %i)', () => {
-    fc.assert(
-      fc.property(result, ({ changes, columns }) => {
-        const rows = lines(changes, columns);
-        const front = frontOf(rows);
-        for (const screen of new Set(rows.map(screenOf))) {
-          expect(rows.some((r) => screenOf(r) === screen && front.has(r))).toBe(true);
-        }
-      }),
-      HALF,
-    );
-  });
+  it.each(parts(2))(
+    'shows every screen up front: a row of it is in the front, whatever its names (part %i)',
+    async () => {
+      await fc.assert(
+        fc.property(result, ({ changes, columns }) => {
+          const rows = lines(changes, columns);
+          const front = frontOf(rows);
+          for (const screen of new Set(rows.map(screenOf))) {
+            expect(rows.some((r) => screenOf(r) === screen && front.has(r))).toBe(true);
+          }
+        }),
+        HALF,
+      );
+    },
+  );
 
-  it.each(parts(2))('gives the same pictures for the same changes in any order (part %i)', () => {
-    fc.assert(
+  it.each(parts(2))('gives the same pictures for the same changes in any order (part %i)', async () => {
+    await fc.assert(
       fc.property(
         result.chain(({ changes, columns }) =>
           fc.shuffledSubarray(changes, { minLength: changes.length }).map((shuffled) => ({
@@ -156,8 +159,8 @@ describe('pick, for any changes and limit', () => {
 });
 
 describe('leftOut, for any changes and limit', () => {
-  it.each(parts(2))('splits the screens: one left out has no picture, every other at least one (part %i)', () => {
-    fc.assert(
+  it.each(parts(2))('splits the screens: one left out has no picture, every other at least one (part %i)', async () => {
+    await fc.assert(
       fc.property(result, limit, ({ changes, columns }, n) => {
         const rows = lines(changes, columns);
         const shown = new Set(pick(rows, n).map((p) => p.file));
@@ -173,36 +176,39 @@ describe('leftOut, for any changes and limit', () => {
 });
 
 describe('renderTable, for any changes and limit', () => {
-  it.each(parts(2))('never throws, keeps no left-out screen in its rows, and counts every screen (part %i)', () => {
-    fc.assert(
-      fc.property(result, limit, ({ changes, columns }, n) => {
-        const rows = lines(changes, columns);
-        fc.pre(rows.length > 0);
-        const picked = pick(rows, n);
-        const links = new Map(picked.map((p) => [keyOf(p), `https://u/${keyOf(p)}`]));
-        const left = leftOut(rows, picked);
-        const md = renderTable({
-          rows,
-          links,
-          base: BASE,
-          repo: 'o/r',
-          minor: 0.001,
-          left,
-          needed: allPictures(rows).length,
-        });
-        const screens = new Set(rows.map(screenOf)).size;
-        expect(md).toContain(`${screens} screen${screens === 1 ? '' : 's'} changed`);
-        for (const row of rows) {
-          if (left.includes(screenOf(row))) expect(md).not.toContain(`alt="${row.label},`);
-        }
-      }),
-      HALF,
-    );
-  });
+  it.each(parts(2))(
+    'never throws, keeps no left-out screen in its rows, and counts every screen (part %i)',
+    async () => {
+      await fc.assert(
+        fc.property(result, limit, ({ changes, columns }, n) => {
+          const rows = lines(changes, columns);
+          fc.pre(rows.length > 0);
+          const picked = pick(rows, n);
+          const links = new Map(picked.map((p) => [keyOf(p), `https://u/${keyOf(p)}`]));
+          const left = leftOut(rows, picked);
+          const md = renderTable({
+            rows,
+            links,
+            base: BASE,
+            repo: 'o/r',
+            minor: 0.001,
+            left,
+            needed: allPictures(rows).length,
+          });
+          const screens = new Set(rows.map(screenOf)).size;
+          expect(md).toContain(`${screens} screen${screens === 1 ? '' : 's'} changed`);
+          for (const row of rows) {
+            if (left.includes(screenOf(row))) expect(md).not.toContain(`alt="${row.label},`);
+          }
+        }),
+        HALF,
+      );
+    },
+  );
 
-  it('puts a state and its -dark and -light twins on one screen, never throwing (ci#239)', () => {
+  it('puts a state and its -dark and -light twins on one screen, never throwing (ci#239)', async () => {
     const state = fc.stringMatching(/^[a-z0-9]+(-[a-z0-9]+){0,3}$/).filter((x) => !/-(dark|light)$/.test(x));
-    fc.assert(
+    await fc.assert(
       fc.property(state, (name) => {
         const row = (s: string) => ({ state: s, label: s }) as Parameters<typeof screenOf>[0];
         expect(screenOf(row(`${name}-dark`))).toBe(name);

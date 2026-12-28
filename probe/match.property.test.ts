@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { addedHeaders, findListed, isListed, operationOf } from './match.ts';
 
@@ -9,8 +9,8 @@ const method = fc.oneof(fc.constantFrom('GET', 'POST', 'HEAD', 'PUT'), fc.string
 const body = fc.option(fc.oneof(fc.string(), fc.json()), { nil: null });
 
 describe('the request matcher, for any URL, method and body', () => {
-  it('never throws', () => {
-    fc.assert(
+  it('never throws', async () => {
+    await fc.assert(
       fc.property(fc.oneof(fc.webUrl({ withQueryParameters: true }), fc.string()), method, body, (url, m, b) => {
         const seen = { url, method: m, body: b };
         operationOf(url, b);
@@ -21,7 +21,7 @@ describe('the request matcher, for any URL, method and body', () => {
     );
   });
 
-  it("never adds the app's headers to a URL whose host or port differs from the deployment's", () => {
+  it("never adds the app's headers to a URL whose host or port differs from the deployment's", async () => {
     const other = fc.oneof(
       fc.webUrl({ withQueryParameters: true, withFragments: true }),
       fc
@@ -32,7 +32,7 @@ describe('the request matcher, for any URL, method and body', () => {
       fc.domain().map((d) => `https://app-abc.vercel.app.${d}/`),
       fc.domain().map((d) => `https://${d}.app-abc.vercel.app/`),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(other, (url) => {
         fc.pre(new URL(url).origin !== TARGET);
         expect(addedHeaders(url, TARGET, extra)).toEqual({});
@@ -40,8 +40,8 @@ describe('the request matcher, for any URL, method and body', () => {
     );
   });
 
-  it('reads an operation name the same from the query string and the JSON body', () => {
-    fc.assert(
+  it('reads an operation name the same from the query string and the JSON body', async () => {
+    await fc.assert(
       fc.property(name, fc.option(name, { nil: undefined }), (op, inQuery) => {
         const query = inQuery === undefined ? '{ a }' : `query ${inQuery} { a }`;
         const fromUrl = operationOf(`${TARGET}/api/graphql?${new URLSearchParams({ query, operationName: op })}`, null);

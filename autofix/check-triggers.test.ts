@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { testApp } from '../review/testApp.ts';
 import { checkTriggers, describeWorkflow, GREEN, STUB, triggerProblems } from './check-triggers.ts';
@@ -78,13 +78,13 @@ describe('triggerProblems', () => {
       expect.stringContaining('must list the workflows that wake it'),
     ]);
   });
-  it('never throws, and fails every unlisted, unexempt pull-request workflow', () => {
+  it('never throws, and fails every unlisted, unexempt pull-request workflow', async () => {
     const name = fc.stringMatching(/^[A-Za-z][A-Za-z0-9 _-]{0,11}$/);
     const workflow = fc.record({
       name,
       events: fc.subarray(['pull_request', 'pull_request_target', 'push', 'schedule']),
     });
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(workflow, { maxLength: 6 }),
         fc.array(name, { minLength: 1, maxLength: 4 }),

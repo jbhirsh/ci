@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { formatServerTiming, hasEntry, parseServerTiming } from './server-timing.ts';
 
@@ -32,8 +32,8 @@ const headerish = fc.oneof(
 );
 
 describe('parseServerTiming, for any input', () => {
-  it('never throws; each name is a token and each number finite and at least 0', () => {
-    fc.assert(
+  it('never throws; each name is a token and each number finite and at least 0', async () => {
+    await fc.assert(
       fc.property(headerish, (text) => {
         for (const e of parseServerTiming(text)) {
           expect(e.name).toMatch(TOKEN);
@@ -48,8 +48,8 @@ describe('parseServerTiming, for any input', () => {
     );
   });
 
-  it('reads back any list of entries written as a header', () => {
-    fc.assert(
+  it('reads back any list of entries written as a header', async () => {
+    await fc.assert(
       fc.property(fc.array(entry), (entries) => {
         // -0 is written as "0", and reads back as 0.
         const plain = entries.map((e) =>
@@ -60,8 +60,8 @@ describe('parseServerTiming, for any input', () => {
     );
   });
 
-  it('finds the cold flag wherever it sits among other entries', () => {
-    fc.assert(
+  it('finds the cold flag wherever it sits among other entries', async () => {
+    await fc.assert(
       fc.property(fc.array(entry), fc.array(entry), (before, after) => {
         const header = formatServerTiming([...before, { name: 'cold' }, ...after]);
         expect(hasEntry(parseServerTiming(header), 'cold')).toBe(true);

@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   approvalOf,
@@ -34,8 +34,8 @@ const pull = fc.record({
 });
 
 describe('status, for any facts', () => {
-  it('never throws, and always fits a status description', () => {
-    fc.assert(
+  it('never throws, and always fits a status description', async () => {
+    await fc.assert(
       fc.property(result, pull, epoch, (r, p, shown) => {
         const s = status({ result: r, pull: p, shown });
         expect(['success', 'failure', 'pending']).toContain(s.state);
@@ -44,8 +44,8 @@ describe('status, for any facts', () => {
     );
   });
 
-  it("passes a changed screen only on a bot's PR with auto-merge off, or with the box ticked", () => {
-    fc.assert(
+  it("passes a changed screen only on a bot's PR with auto-merge off, or with the box ticked", async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 1, max: 10_000 }), pull, epoch, (screens, p, shown) => {
         const s = status({
           result: { kind: 'compared', screens, fingerprint: 'abcdef12' },
@@ -61,8 +61,8 @@ describe('status, for any facts', () => {
 });
 
 describe('approvalOf, for any text', () => {
-  it('never throws, and reads back a box it writes', () => {
-    fc.assert(
+  it('never throws, and reads back a box it writes', async () => {
+    await fc.assert(
       fc.property(fc.string(), (text) => {
         expect(['ticked', 'open', 'missing']).toContain(approvalOf(text));
         // An opened comment or fence would hide the box, as it should.
@@ -74,8 +74,8 @@ describe('approvalOf, for any text', () => {
 });
 
 describe('fingerprint, for any changes', () => {
-  it('is 8 hex digits, the same in any order', () => {
-    fc.assert(
+  it('is 8 hex digits, the same in any order', async () => {
+    await fc.assert(
       fc.property(fc.array(fc.record({ name: fc.string(), after: fc.string() })), (changes) => {
         const f = fingerprint(changes);
         expect(f).toMatch(/^[0-9a-f]{8}$/);
@@ -86,8 +86,8 @@ describe('fingerprint, for any changes', () => {
 });
 
 describe('readMark, for any text', () => {
-  it('never throws, and reads back any mark at the end', () => {
-    fc.assert(
+  it('never throws, and reads back any mark at the end', async () => {
+    await fc.assert(
       fc.property(fc.string(), fc.stringMatching(/^[0-9a-f]{8}$/), epoch, (text, hash, shown) => {
         readMark(text);
         expect(readMark(`${text} ${mark(hash, shown)}`)).toEqual({ hash, shown });
@@ -99,8 +99,8 @@ describe('readMark, for any text', () => {
 describe('unmarked and marked', () => {
   const url = 'https://github.com/o/r/actions/runs/1';
 
-  it('hands back the description, whatever it says before its mark', () => {
-    fc.assert(
+  it('hands back the description, whatever it says before its mark', async () => {
+    await fc.assert(
       fc.property(
         fc.string(),
         fc.stringMatching(/^[0-9a-f]{8}$/),
@@ -116,8 +116,8 @@ describe('unmarked and marked', () => {
     );
   });
 
-  it('never throws, and leaves a markless description as it was', () => {
-    fc.assert(
+  it('never throws, and leaves a markless description as it was', async () => {
+    await fc.assert(
       fc.property(fc.string(), fc.option(fc.string()), (description, target_url) => {
         const read = marked({ description, target_url });
         expect(read.startsWith(description)).toBe(true);

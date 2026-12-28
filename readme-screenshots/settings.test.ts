@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_IGNORE, DEFAULT_SHOWS, isShotName, settings } from './settings.ts';
 
@@ -47,8 +47,8 @@ describe('isShotName', () => {
     expect(isShotName('a.png\n')).toBe(false);
   });
 
-  it('never takes a name with a slash, for any input', () => {
-    fc.assert(
+  it('never takes a name with a slash, for any input', async () => {
+    await fc.assert(
       fc.property(fc.string(), (name) => {
         if (isShotName(name)) expect(/[/\\]/.test(name) || name.startsWith('.')).toBe(false);
       }),

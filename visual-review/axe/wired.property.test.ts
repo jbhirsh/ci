@@ -1,26 +1,26 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { code, shooters } from './wired.ts';
 
 describe('what wired reads out of app source', () => {
-  it('never throws on any text', () => {
-    fc.assert(
+  it('never throws on any text', async () => {
+    await fc.assert(
       fc.property(fc.string(), (text) => {
         expect(() => shooters(code(text))).not.toThrow();
       }),
     );
   });
 
-  it('only names functions the text defines', () => {
-    fc.assert(
+  it('only names functions the text defines', async () => {
+    await fc.assert(
       fc.property(fc.string(), (text) => {
         for (const name of shooters(text)) expect(text).toContain(name);
       }),
     );
   });
 
-  it('finds a helper that shoots, whatever surrounds it and even with no closing brace', () => {
-    fc.assert(
+  it('finds a helper that shoots, whatever surrounds it and even with no closing brace', async () => {
+    await fc.assert(
       fc.property(
         fc.stringMatching(/^[a-z]{1,8}$/),
         fc.constantFrom('', '\n}\n', '\n'),
@@ -33,8 +33,8 @@ describe('what wired reads out of app source', () => {
     );
   });
 
-  it('drops a comment, so a call named in one is no call', () => {
-    fc.assert(
+  it('drops a comment, so a call named in one is no call', async () => {
+    await fc.assert(
       fc.property(fc.stringMatching(/^[a-z ]{0,20}$/), (words) => {
         expect(code(`// axeAfterEach(test) ${words}\n`)).not.toContain('axeAfterEach');
         expect(code(`/* axeAfterEach(test)\n ${words} */`)).not.toContain('axeAfterEach');

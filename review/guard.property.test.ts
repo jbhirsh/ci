@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { createGuard, resolved } from './guard.ts';
 
@@ -22,8 +22,8 @@ const pathArb = fc.oneof(
 );
 
 describe('the guard, for any path or URL', () => {
-  it('lets Read open only paths inside the checkout', () => {
-    fc.assert(
+  it('lets Read open only paths inside the checkout', async () => {
+    await fc.assert(
       fc.property(pathArb, (file_path) => {
         const g = createGuard({ roots: [repo], cwd: repo });
         const decision = g.before('Read', { file_path });
@@ -35,8 +35,8 @@ describe('the guard, for any path or URL', () => {
       { numRuns: 300 },
     );
   });
-  it('fetches no URL it was never shown', () => {
-    fc.assert(
+  it('fetches no URL it was never shown', async () => {
+    await fc.assert(
       fc.property(fc.webUrl(), fc.array(fc.webUrl(), { maxLength: 3 }), (url, shown) => {
         const g = createGuard({ roots: [repo], cwd: repo });
         g.after('WebSearch', shown.join(' '));
@@ -49,8 +49,8 @@ describe('the guard, for any path or URL', () => {
       { numRuns: 300 },
     );
   });
-  it('never throws on any tool or input', () => {
-    fc.assert(
+  it('never throws on any tool or input', async () => {
+    await fc.assert(
       fc.property(fc.string(), fc.anything(), (tool, input) => {
         const g = createGuard({ roots: [repo], cwd: repo });
         g.after(tool, input);

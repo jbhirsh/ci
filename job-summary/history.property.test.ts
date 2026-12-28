@@ -1,18 +1,18 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { parseRecord } from './history.ts';
 
 describe('parseRecord', () => {
-  it('never throws for any text', () => {
-    fc.assert(
+  it('never throws for any text', async () => {
+    await fc.assert(
       fc.property(fc.string(), (text) => {
         parseRecord(text);
       }),
     );
   });
 
-  it('never throws for any JSON, and keeps only valid times', () => {
-    fc.assert(
+  it('never throws for any JSON, and keeps only valid times', async () => {
+    await fc.assert(
       fc.property(
         fc.oneof(
           fc.jsonValue(),

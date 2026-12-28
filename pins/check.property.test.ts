@@ -1,11 +1,11 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { caretFor, ignoreFilesArgs, isPinnedRange, pinOnLine, rangeOf } from './check.ts';
 
 // A package.json, a workflow or a comment is whatever someone wrote.
 describe('the parsers, for any text', () => {
-  it('never throw', () => {
-    fc.assert(
+  it('never throw', async () => {
+    await fc.assert(
       fc.property(fc.string(), (text) => {
         pinOnLine(text);
         ignoreFilesArgs(text);
@@ -16,9 +16,9 @@ describe('the parsers, for any text', () => {
     );
   });
 
-  it('never call a caret a pin, and always offer one in place of a pinned version', () => {
+  it('never call a caret a pin, and always offer one in place of a pinned version', async () => {
     const version = fc.tuple(fc.nat(99), fc.nat(99), fc.nat(99)).map(([a, b, c]) => `${a}.${b}.${c}`);
-    fc.assert(
+    await fc.assert(
       fc.property(version, fc.constantFrom('', '~', '='), (v, op) => {
         expect(isPinnedRange(`^${v}`)).toBe(false);
         expect(isPinnedRange(`${op}${v}`)).toBe(true);
@@ -48,8 +48,8 @@ describe('ignoreFilesArgs, for any glob however it is quoted', () => {
   const safe = ([text, quoting, equals]: [string, string, boolean]) =>
     !(quoting === 'single' && text.includes("'")) && (equals || !text.startsWith('--'));
 
-  it("reads back every glob given to type-coverage, in order, and no other command's", () => {
-    fc.assert(
+  it("reads back every glob given to type-coverage, in order, and no other command's", async () => {
+    await fc.assert(
       fc.property(
         fc.array(arg.filter(safe), { maxLength: 5 }),
         fc.constantFrom('type-coverage', 'node_modules/type-coverage/bin/type-coverage', 'npx type-coverage@2'),

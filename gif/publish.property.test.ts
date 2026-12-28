@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { blocksFor } from '../lib/blocks.ts';
 import {
@@ -34,8 +34,8 @@ const body = fc.array(piece, { maxLength: 20 }).map((parts) => parts.join(''));
 const block = fc.string({ maxLength: 40 }).filter((b) => !b.includes('pr-gif:'));
 
 describe('withBlock, for any description', () => {
-  it('never throws, holds the block once between its markers, and is idempotent', () => {
-    fc.assert(
+  it('never throws, holds the block once between its markers, and is idempotent', async () => {
+    await fc.assert(
       fc.property(body, key, block, (text, k, b) => {
         const once = withBlock(text, k, b);
         const { start, end } = blockMarkers(k);
@@ -45,8 +45,8 @@ describe('withBlock, for any description', () => {
     );
   });
 
-  it('finds the block it wrote, last, whatever the description held', () => {
-    fc.assert(
+  it('finds the block it wrote, last, whatever the description held', async () => {
+    await fc.assert(
       fc.property(body, key, block, (text, k, b) => {
         const once = withBlock(text, k, b);
         const found = findBlock(once, k);
@@ -57,12 +57,12 @@ describe('withBlock, for any description', () => {
     );
   });
 
-  it('keeps every other word of a description when it moves a block, and ends with one block of the new text', () => {
+  it('keeps every other word of a description when it moves a block, and ends with one block of the new text', async () => {
     const { start, end } = blockMarkers('a');
     const pairs = new RegExp(`${start}[\\s\\S]*?${end}`, 'g');
     const empty = `${start}\n${end}`;
     const auto = `${start}\nRecorded automatically at \`abcdef1\`.\nold\n${end}`;
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(fc.constantFrom(empty, auto, 'text', 'more words', '\n\n', '\r\n'), {
           maxLength: 10,
@@ -82,9 +82,9 @@ describe('withBlock, for any description', () => {
     );
   });
 
-  it('writes as it always did when the description has at most one pair of the scenario', () => {
+  it('writes as it always did when the description has at most one pair of the scenario', async () => {
     const plain = blocksFor('pr-gif');
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(fc.string({ maxLength: 12 }), { maxLength: 4 }),
         key,
@@ -101,8 +101,8 @@ describe('withBlock, for any description', () => {
     );
   });
 
-  it("leaves the text outside the scenario's block as it was", () => {
-    fc.assert(
+  it("leaves the text outside the scenario's block as it was", async () => {
+    await fc.assert(
       fc.property(body, key, block, block, (text, k, b1, b2) => {
         const { start, end } = blockMarkers(k);
         const once = withBlock(text, k, b1);
@@ -117,8 +117,8 @@ describe('withBlock, for any description', () => {
     );
   });
 
-  it('refuses any name that could end the marker comment', () => {
-    fc.assert(
+  it('refuses any name that could end the marker comment', async () => {
+    await fc.assert(
       fc.property(fc.string(), (k) => {
         let markers;
         try {
@@ -135,8 +135,8 @@ describe('withBlock, for any description', () => {
 });
 
 describe('withoutBlock and staleNote, for any description', () => {
-  it('takes back what withBlock put into a description that had no such block', () => {
-    fc.assert(
+  it('takes back what withBlock put into a description that had no such block', async () => {
+    await fc.assert(
       fc.property(body, key, block, (text, k, b) => {
         fc.pre(!text.includes(`pr-gif:${k} `));
         expect(withoutBlock(withBlock(text, k, b), k)).toBe(text.trimEnd());
@@ -144,9 +144,9 @@ describe('withoutBlock and staleNote, for any description', () => {
     );
   });
 
-  it('marks idempotently, only inside the block, and unmarks back', () => {
+  it('marks idempotently, only inside the block, and unmarks back', async () => {
     const sha = fc.stringMatching(/^[0-9a-f]{40}$/);
-    fc.assert(
+    await fc.assert(
       fc.property(body, key, block, sha, (text, k, b, s) => {
         const once = withBlock(text, k, b);
         const note = staleText(s, 'https://github.com/o/r/actions/runs/1');
@@ -165,8 +165,8 @@ describe('withoutBlock and staleNote, for any description', () => {
 describe('blockKeys and isAutomatic, for any description', () => {
   const sha = fc.stringMatching(/^[0-9a-f]{40}$/);
 
-  it('never throw, and name only whole blocks', () => {
-    fc.assert(
+  it('never throw, and name only whole blocks', async () => {
+    await fc.assert(
       fc.property(body, key, (text, k) => {
         for (const found of blockKeys(text)) expect(findBlock(text, found)).not.toBeNull();
         if (isAutomatic(text, k)) expect(blockKeys(text)).toContain(k);
@@ -174,8 +174,8 @@ describe('blockKeys and isAutomatic, for any description', () => {
     );
   });
 
-  it('tell a block an automatic run wrote from one written by hand, whatever surrounds it', () => {
-    fc.assert(
+  it('tell a block an automatic run wrote from one written by hand, whatever surrounds it', async () => {
+    await fc.assert(
       fc.property(body, key, block, sha, fc.boolean(), (text, k, b, s, automatic) => {
         const once = withBlock(text, k, `${recordedLine(s, { automatic })}\n\n${b}`);
         expect(blockKeys(once)).toContain(k);

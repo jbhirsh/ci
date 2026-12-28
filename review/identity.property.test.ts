@@ -1,21 +1,21 @@
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, it } from 'vitest';
 import { jwtTimes, signedIn } from './identity.ts';
 
 const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
 
 describe('jwtTimes', () => {
-  it('never throws, and reads back what a token holds', () => {
-    fc.assert(
+  it('never throws, and reads back what a token holds', async () => {
+    await fc.assert(
       fc.property(fc.string(), (text) => {
         const times = jwtTimes(text);
         return times === null || times.exp > times.iat;
       }),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(fc.integer({ min: 0, max: 2 ** 31 }), fc.integer({ min: 1, max: 3600 }), (iat, life) => {
         const token = `h.${encode({ iat, exp: iat + life })}.s`;
         const times = jwtTimes(token);

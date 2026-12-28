@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { apiCall, pushOf, split, words } from './hook.ts';
 
@@ -29,8 +29,8 @@ const piece = fc.constantFrom(
 const line = fc.array(piece, { maxLength: 24 }).map((parts) => parts.join(''));
 
 describe('the command parsers, for any input', () => {
-  it('never throw', () => {
-    fc.assert(
+  it('never throw', async () => {
+    await fc.assert(
       fc.property(line, (text) => {
         words(text);
         split(text);
@@ -40,8 +40,8 @@ describe('the command parsers, for any input', () => {
     );
   });
 
-  it('give simple commands that are trimmed and not empty', () => {
-    fc.assert(
+  it('give simple commands that are trimmed and not empty', async () => {
+    await fc.assert(
       fc.property(line, (text) => {
         for (const command of split(text).commands) {
           expect(command).toBe(command.trim());
@@ -51,8 +51,8 @@ describe('the command parsers, for any input', () => {
     );
   });
 
-  it('read back a single-quoted word as it was written', () => {
-    fc.assert(
+  it('read back a single-quoted word as it was written', async () => {
+    await fc.assert(
       fc.property(
         fc.string().filter((s) => !s.includes("'")),
         (text) => {
@@ -65,9 +65,9 @@ describe('the command parsers, for any input', () => {
     );
   });
 
-  it('reads the same push with any redirection added (ci#237)', () => {
+  it('reads the same push with any redirection added (ci#237)', async () => {
     const redirect = fc.constantFrom('2>&1', '>out.log', '2>/dev/null', '&>out.log', '>> log');
-    fc.assert(
+    await fc.assert(
       fc.property(fc.constantFrom('', 'origin', 'origin HEAD', 'origin feature'), redirect, (args, r) => {
         expect(pushOf(`git push ${args} ${r}`)).toEqual(pushOf(`git push ${args}`));
       }),

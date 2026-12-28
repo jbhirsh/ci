@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { APPS, companionProblem, manifestProblems, parseManifest, pathProblem } from './manifest.ts';
 
@@ -23,8 +23,8 @@ const piece = fc.constantFrom(
 const text = fc.array(piece, { maxLength: 8 }).map((parts) => parts.join('/'));
 
 describe('pathProblem, for any input', () => {
-  it('never throws, and answers with a message or null', () => {
-    fc.assert(
+  it('never throws, and answers with a message or null', async () => {
+    await fc.assert(
       fc.property(fc.anything(), (value) => {
         const problem = pathProblem(value);
         expect(problem === null || typeof problem === 'string').toBe(true);
@@ -32,8 +32,8 @@ describe('pathProblem, for any input', () => {
     );
   });
 
-  it('accepts only paths that stay inside the checkout', () => {
-    fc.assert(
+  it('accepts only paths that stay inside the checkout', async () => {
+    await fc.assert(
       fc.property(fc.oneof(text, fc.string()), (value) => {
         if (pathProblem(value) !== null) return;
         const segments = value.split('/');
@@ -47,8 +47,8 @@ describe('pathProblem, for any input', () => {
 });
 
 describe('manifestProblems, for any JSON', () => {
-  it('never throws, and lists problems as strings', () => {
-    fc.assert(
+  it('never throws, and lists problems as strings', async () => {
+    await fc.assert(
       fc.property(fc.jsonValue(), (value) => {
         const problems = manifestProblems(value);
         expect(problems.every((p) => typeof p === 'string' && p !== '')).toBe(true);
@@ -56,8 +56,8 @@ describe('manifestProblems, for any JSON', () => {
     );
   });
 
-  it('answers the same for a value and for its text', () => {
-    fc.assert(
+  it('answers the same for a value and for its text', async () => {
+    await fc.assert(
       fc.property(fc.jsonValue(), (value) => {
         const problems = manifestProblems(value);
         if (problems.length === 0) {
@@ -85,8 +85,8 @@ const file = fc.record({
 });
 
 describe('manifestProblems, for entries built to be valid', () => {
-  it('accepts them when their paths differ and none is inside another', () => {
-    fc.assert(
+  it('accepts them when their paths differ and none is inside another', async () => {
+    await fc.assert(
       fc.property(
         fc.uniqueArray(file, { selector: (f) => f.path, maxLength: 5 }).filter((files) => !nested(files)),
         (files) => {
@@ -96,8 +96,8 @@ describe('manifestProblems, for entries built to be valid', () => {
     );
   });
 
-  it('refuses a path that is inside another entry, either way round', () => {
-    fc.assert(
+  it('refuses a path that is inside another entry, either way round', async () => {
+    await fc.assert(
       fc.property(file, name, (f, extra) => {
         const inner = { ...f, path: `${f.path}/${extra}` };
         expect(manifestProblems({ files: [f, inner], unsynced: [] })).toEqual([
@@ -110,8 +110,8 @@ describe('manifestProblems, for entries built to be valid', () => {
     );
   });
 
-  it('refuses the same entry listed twice', () => {
-    fc.assert(
+  it('refuses the same entry listed twice', async () => {
+    await fc.assert(
       fc.property(file, (f) => {
         expect(manifestProblems({ files: [f, f], unsynced: [] })).toHaveLength(1);
       }),
@@ -124,8 +124,8 @@ const settings = fc.dictionary(fc.string(), fc.jsonValue());
 const key = fc.array(fc.string({ minLength: 1 }), { minLength: 1, maxLength: 4 });
 
 describe('companionProblem, for any settings and key', () => {
-  it('never throws, and answers with a message or null', () => {
-    fc.assert(
+  it('never throws, and answers with a message or null', async () => {
+    await fc.assert(
       fc.property(settings, key, (config, path) => {
         const problem = companionProblem(config, path);
         expect(problem === null || typeof problem === 'string').toBe(true);
@@ -133,8 +133,8 @@ describe('companionProblem, for any settings and key', () => {
     );
   });
 
-  it('says nothing is in the way when every folder on the way is an object or missing', () => {
-    fc.assert(
+  it('says nothing is in the way when every folder on the way is an object or missing', async () => {
+    await fc.assert(
       fc.property(key, fc.jsonValue(), (path, leaf) => {
         // Nest the path's folders as objects, and put anything where the key goes.
         const config: Record<string, unknown> = {};
@@ -150,8 +150,8 @@ describe('companionProblem, for any settings and key', () => {
     );
   });
 
-  it('names the first folder on the way that is not an object', () => {
-    fc.assert(
+  it('names the first folder on the way that is not an object', async () => {
+    await fc.assert(
       fc.property(
         key,
         fc.oneof(fc.constant(null), fc.string(), fc.integer(), fc.array(fc.string())),

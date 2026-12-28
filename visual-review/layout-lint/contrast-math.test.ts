@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { luminance, mix, options, ratio, stepBefore, toHex, toRgb } from './contrast-math.ts';
 
 describe('ratio', () => {
@@ -12,8 +12,8 @@ describe('ratio', () => {
     expect(ratio('#777777', '#ffffff')).toBe(4.48);
     expect(luminance('#ffffff')).toBeCloseTo(1, 5);
   });
-  it('is the same either way round, and never under 1', () => {
-    fc.assert(
+  it('is the same either way round, and never under 1', async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 0, max: 0xffffff }), fc.integer({ min: 0, max: 0xffffff }), (a, b) => {
         const [x, y] = [a, b].map((n) => toHex([(n >> 16) & 255, (n >> 8) & 255, n & 255]));
         expect(ratio(x, y)).toBe(ratio(y, x));
@@ -84,8 +84,8 @@ describe('options for a faded text', () => {
   it('offers nothing when even full strength cannot reach it', () => {
     expect(options('#cccccc', '#ffffff', 4.5, 0.5)).toEqual([]);
   });
-  it('for any colours: what is offered reaches the ratio, and the step dimmer does not', () => {
-    fc.assert(
+  it('for any colours: what is offered reaches the ratio, and the step dimmer does not', async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 0, max: 0xffffff }), fc.integer({ min: 0, max: 0xffffff }), (a, b) => {
         const hex = (n: number) => toHex([(n >> 16) & 255, (n >> 8) & 255, n & 255]);
         const [fg, bg] = [hex(a), hex(b)];

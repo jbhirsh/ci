@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { REVIEW_MARKER, countThreads, counts } from './threads.ts';
 
@@ -40,8 +40,8 @@ describe('countThreads', () => {
     expect(countThreads(page, 'jb')).toBe(2);
     expect(countThreads({}, 'jb')).toBe(0);
   });
-  it('never throws, and never counts a stranger, for any page', () => {
-    fc.assert(
+  it('never throws, and never counts a stranger, for any page', async () => {
+    await fc.assert(
       fc.property(fc.anything(), fc.string(), (page, body) => {
         expect(countThreads(page, 'jb')).toBeGreaterThanOrEqual(0);
         expect(counts(thread('User', 'mallory', body), 'jb')).toBe(false);

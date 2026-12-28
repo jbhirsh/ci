@@ -1,5 +1,5 @@
 import path from 'node:path';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { parseBlock, parseFiles } from './inputs.ts';
 
@@ -30,9 +30,9 @@ function ownRefusal<T>(parse: () => T): T | null {
 }
 
 describe('parseFiles, for any FILES', () => {
-  it('refuses only with its own error, and never returns a path out of the folder', () => {
+  it('refuses only with its own error, and never returns a path out of the folder', async () => {
     const root = path.resolve('/artifact');
-    fc.assert(
+    await fc.assert(
       fc.property(text, (value) => {
         const files = ownRefusal(() => parseFiles(value));
         if (!files) return;
@@ -52,8 +52,8 @@ describe('parseFiles, for any FILES', () => {
 });
 
 describe('parseBlock, for any BLOCK', () => {
-  it('refuses only with its own error, and never returns a name that could end a marker', () => {
-    fc.assert(
+  it('refuses only with its own error, and never returns a name that could end a marker', async () => {
+    await fc.assert(
       fc.property(text, (value) => {
         const block = ownRefusal(() => parseBlock(value));
         if (block === null) return;

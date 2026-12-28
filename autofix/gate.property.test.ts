@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { notGreen, pendingWorkflows } from './gate.ts';
 
@@ -15,8 +15,8 @@ const run = fc.record({
 });
 
 describe('pendingWorkflows', () => {
-  it('names only unfinished newest pull_request runs, never autofix or an exempt one', () => {
-    fc.assert(
+  it('names only unfinished newest pull_request runs, never autofix or an exempt one', async () => {
+    await fc.assert(
       fc.property(fc.array(run), fc.array(name), (runs, exempt) => {
         const self = runs[0]?.path ?? '';
         const pending = pendingWorkflows(runs, { self, exempt });
@@ -30,8 +30,8 @@ describe('pendingWorkflows', () => {
     );
   });
 
-  it('is empty once every run has completed', () => {
-    fc.assert(
+  it('is empty once every run has completed', async () => {
+    await fc.assert(
       fc.property(fc.array(run), fc.array(name), (runs, exempt) => {
         const done = runs.map((r) => ({ ...r, status: 'completed' }));
         expect(pendingWorkflows(done, { self: '', exempt })).toEqual([]);
@@ -41,8 +41,8 @@ describe('pendingWorkflows', () => {
 });
 
 describe('notGreen', () => {
-  it('gives one entry per file not green, never more than asked', () => {
-    fc.assert(
+  it('gives one entry per file not green, never more than asked', async () => {
+    await fc.assert(
       fc.property(fc.array(run), fc.array(name, { maxLength: 4 }), (runs, files) => {
         expect(notGreen(runs, files).length).toBeLessThanOrEqual(files.length);
       }),

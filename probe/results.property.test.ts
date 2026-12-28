@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { formatResults, parseResults, timingRows } from './results.ts';
 import { parseServerTiming } from './server-timing.ts';
@@ -30,15 +30,15 @@ const results = fc.record({
 });
 
 describe('the results format', () => {
-  it('reads back any results written', () => {
-    fc.assert(
+  it('reads back any results written', async () => {
+    await fc.assert(
       fc.property(results, (r) => {
         expect(parseResults(JSON.parse(formatResults(r)))).toEqual(r);
       }),
     );
   });
 
-  it('never throws for any JSON, and keeps only valid rows', () => {
+  it('never throws for any JSON, and keeps only valid rows', async () => {
     const rowish = fc.oneof(
       fc.jsonValue(),
       fc.record({
@@ -54,7 +54,7 @@ describe('the results format', () => {
       fc.jsonValue(),
       fc.record({ measurements: fc.array(rowish), notes: fc.array(fc.jsonValue()) }),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(doc, (value) => {
         const parsed = parseResults(value);
         for (const row of parsed.measurements) {
@@ -74,7 +74,7 @@ describe('the results format', () => {
 });
 
 describe('timingRows, for any Server-Timing header', () => {
-  it('gives only rows the results format keeps as they are, one per entry with a dur', () => {
+  it('gives only rows the results format keeps as they are, one per entry with a dur', async () => {
     const header = fc.oneof(
       fc.string(),
       fc
@@ -86,7 +86,7 @@ describe('timingRows, for any Server-Timing header', () => {
         )
         .map((parts) => parts.map(([n, p]) => n + p).join(', ')),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(header, fc.constantFrom('cold' as const, 'warm' as const), (text, start) => {
         const entries = parseServerTiming(text);
         const rows = timingRows('games', entries, start);

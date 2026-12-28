@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseNodeSettings, parseSettings } from './settings.ts';
@@ -55,8 +55,8 @@ const settingsish = fc.oneof(
 );
 
 describe('parseSettings, for any JSON value', () => {
-  it('returns valid settings or throws an Error naming .github/ci.json: probe', () => {
-    fc.assert(
+  it('returns valid settings or throws an Error naming .github/ci.json: probe', async () => {
+    await fc.assert(
       fc.property(settingsish, (raw) => {
         let settings: ProbeSettings;
         try {
@@ -116,9 +116,9 @@ const coldFirst = fc.option(
 );
 
 describe('parseSettings, for any coldFirst on settings that parse', () => {
-  it('takes it exactly when it names a request the first page expects, and reads it back', () => {
+  it('takes it exactly when it names a request the first page expects, and reads it back', async () => {
     let taken = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(coldFirst, (value) => {
         const raw = value === undefined ? BOARDGAMES : { ...BOARDGAMES, coldFirst: value };
         const valid =
@@ -199,9 +199,9 @@ const nodeish = fc.oneof(
 );
 
 describe('parseNodeSettings, for any JSON value', () => {
-  it('returns settings that read back what was given, or throws an Error naming probe-node', () => {
+  it('returns settings that read back what was given, or throws an Error naming probe-node', async () => {
     let parsed = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(nodeish, (raw) => {
         let settings: NodeSettings;
         try {
