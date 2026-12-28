@@ -512,6 +512,19 @@ describe.skipIf(!hasBrowser)('measure: colours and axes', () => {
   });
 });
 
+describe.skipIf(!hasBrowser)('measure: an underline', () => {
+  it.each([
+    ['is no reason to call words too low', 'text-decoration:underline dotted;text-underline-offset:4px', false],
+    ['still leaves words without one judged', '', false],
+    ['still leaves words without one found when low', 'position:relative;top:3px', true],
+  ])('%s', async (_, style, found) => {
+    const m = await measure(
+      `<button style="display:flex;align-items:center;width:160px;height:44px;margin:20px;padding:0;border:0;background:#222;color:#fff;font:14px/20px sans-serif"><span style="${style}">Unused food</span></button>`,
+    );
+    expect(lint(m).some((f) => f.title.includes('too low'))).toBe(found);
+  });
+});
+
 describe.skipIf(!hasBrowser)('measure: icon over words', () => {
   it('marks a control with an icon and its own words, and not one with only words', async () => {
     const s = await measure(

@@ -561,7 +561,9 @@ export const MEASURE = String.raw`(() => {
       const rowc = chain && !sole && flex && /^row/.test(ccs.flexDirection) && (self === 'center' || ((self === 'auto' || self === 'normal') && ccs.alignItems === 'center')) && pad < 0.5;
       // a glyph with a descender (g, y, comma) pulls the ink's middle down: only text with a capital, digit or ascender and no descender is judged (x-height letters alone sit low by design)
       const txt = (el.textContent || '').trim();
-      const level = !txt || (/[A-Z0-9bdfhklt]/.test(txt) && !/[gjpqyQ,;()\[\]{}|@$]/.test(txt));
+      // an underline hangs below the baseline as a descender does
+      const underlined = [el, ...el.querySelectorAll('*')].some((e) => getComputedStyle(e).textDecorationLine.includes('underline'));
+      const level = !txt || (/[A-Z0-9bdfhklt]/.test(txt) && !/[gjpqyQ,;()\[\]{}|@$]/.test(txt) && !underlined);
       const centres = ccs ? {
         x: (own || sole) && (flex ? (col2 ? ccs.alignItems === 'center' : /^(center|space-around|space-evenly)$/.test(ccs.justifyContent)) || (ccs.justifyContent === 'normal' && ccs.display === 'grid' && ccs.justifyItems === 'center') : ccs.textAlign === 'center' || (toControl && single && !/^(left|start|right|end)$/.test(ccs.textAlign))),
         y: (own || rowc || (sole && ((flex && (col2 ? ccs.justifyContent === 'center' : self === 'center' || ((self === 'auto' || self === 'normal') && ccs.alignItems === 'center'))) || (toControl && single)))) && level,
