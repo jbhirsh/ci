@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { pushing, rebaseReason, run } from './hook.ts';
 import { needlessRebase, placeless } from './rebase.ts';
@@ -115,10 +115,10 @@ describe('needlessRebase', () => {
 });
 
 describe('placeless', () => {
-  it('drops blob names and places, and nothing a line of code holds', () => {
+  it('drops blob names and places, and nothing a line of code holds', async () => {
     expect(placeless(DIFF(1, 'aa..bb'))).toBe('diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@\n+x\n');
     const line = fc.tuple(fc.constantFrom(' ', '+', '-'), fc.string()).map(([mark, text]) => mark + text);
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(line), (lines) => {
         const text = lines.join('\n');
         expect(placeless(text)).toBe(text);

@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { MAX_COMPARED, sameChange, sameFiles } from './rebase.ts';
 import type { ComparedFile } from './rebase.ts';
@@ -70,12 +70,12 @@ describe('sameFiles', () => {
     expect(sameFiles(many(MAX_COMPARED), many(MAX_COMPARED))).toBe(false);
   });
 
-  it('ignores where hunks sit and nothing else, for any lines', () => {
+  it('ignores where hunks sit and nothing else, for any lines', async () => {
     const line = fc.tuple(fc.constantFrom(' ', '+', '-'), fc.string()).map(([mark, text]) => mark + text);
     const lines = fc.array(line, { minLength: 1, maxLength: 5 });
     const at = (n: number, body: string[]) =>
       file({ sha: `s${n}`, patch: [`@@ -${n} +${n} @@ f`, ...body].join('\n') });
-    fc.assert(
+    await fc.assert(
       fc.property(lines, lines, (a, b) => {
         expect(sameFiles([at(1, a)], [at(2, a)])).toBe(true);
         expect(sameFiles([at(1, a)], [at(2, b)])).toBe(a.join('\n') === b.join('\n'));
