@@ -17,7 +17,8 @@ import { appConfig, appRoot } from '../lib/app.ts';
 import { ghApi } from '../lib/comment.ts';
 import { isMain } from '../lib/entry.ts';
 import { newest } from '../lib/github.ts';
-import { leavesScreens, touchesUi } from '../ui-scope/scope.ts';
+import { leavesScreens } from '../ui-scope/scope.ts';
+import { sameScreens } from '../ui-scope/settings.ts';
 import { settings } from '../visual-review/settings.ts';
 import { sameAs } from './same-as.ts';
 import { scriptsUsed } from './scripts.ts';
@@ -94,7 +95,10 @@ export function reuse(env: Record<string, string | undefined>, deps: Deps, root:
       return null;
     }
     const shot = { workflow: `.github/workflows/${s.workflow}`, shots: true };
-    if (touchesUi(changed, shot)) return null;
+    const at = (commit: string, file: string) => () => deps.git(['show', `${commit}:${file}`]);
+    const same = (file: string) => leavesScreens(file, shot) || sameScreens(file, at(before, file), at(sha, file));
+    // No file at all is no proof.
+    if (changed.length === 0 || !changed.every(same)) return null;
     // An app's browser tests may import from scripts/, and no PR run vouches here.
     if (changed.some((file) => file.startsWith('scripts/'))) {
       const files = deps.git(['ls-files']).split('\n');

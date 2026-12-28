@@ -1,21 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { PAGES } from '../lib/github.ts';
 import { copyInto, NO_TIDYING } from '../lib/test-copy.ts';
 import { importOnly, runAsScript, stepOutputs } from '../lib/test-script.ts';
-import {
-  changedPaths,
-  commented,
-  decide,
-  leavesScreens,
-  main,
-  touchesUi,
-  workflowOf,
-  worthComparing,
-} from './scope.ts';
+import { changedPaths, harmless, decide, leavesScreens, main, touchesUi, workflowOf, worthComparing } from './scope.ts';
 import type { Api } from '../lib/comment.ts';
 
 const files =
@@ -295,9 +286,10 @@ describe('a change of comments alone', () => {
     expect(worthComparing(['src/a.ts', 'api/b.ts'])).toBe(true);
     expect(worthComparing(['src/a.ts', 'public/x.png'])).toBe(false);
     expect(worthComparing(['api/b.ts'])).toBe(false);
+    expect(worthComparing(['.github/ci.json', 'src/a.ts'])).toBe(true);
   });
 
-  /** A checkout whose second commit changes a comment in a.ts and the code of b.ts. */
+  /** A checkout whose second commit changes a comment in a.ts, the code of b.ts and a mutation setting. */
   function checkout() {
     const root = mkdtempSync(path.join(tmpdir(), 'ui-scope-'));
     const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
@@ -310,6 +302,8 @@ describe('a change of comments alone', () => {
       const commit = (a: string, b: string) => {
         writeFileSync(path.join(dir, 'a.ts'), a);
         writeFileSync(path.join(dir, 'b.ts'), b);
+        mkdirSync(path.join(dir, '.github'), { recursive: true });
+        writeFileSync(path.join(dir, '.github/ci.json'), JSON.stringify({ mutation: b, probe: {} }));
         gitIn(dir, 'add', '-A');
         gitIn(dir, 'commit', '-qm', 'x');
       };
@@ -323,7 +317,10 @@ describe('a change of comments alone', () => {
 
   it('is read from a checkout', () => {
     const { root, base, head } = checkout();
-    expect(commented(root, base, head, ['a.ts', 'b.ts', 'c.ts'])).toEqual(['a.ts']);
+    expect(harmless(root, base, head, ['a.ts', 'b.ts', 'c.ts', '.github/ci.json'])).toEqual([
+      'a.ts',
+      '.github/ci.json',
+    ]);
   });
 
   it('lets main skip the screenshots of a PR of comments alone', () => {
