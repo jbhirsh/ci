@@ -21,6 +21,7 @@ import {
 import { main as narrowMain, narrow } from './narrow.ts';
 import { MOST_CHARACTERS, budgeted, fitted, gitScope, main as scope, prScope, scopeFor } from './scope.ts';
 import { cleanRepos, isolateGit, repo, writeFiles } from './test-repo.ts';
+import { parts } from '../lib/test-parts.ts';
 import { importOnly, runAsScript, stepOutputs } from '../lib/test-script.ts';
 import { parseSettings } from './settings.ts';
 import type { LineRange, Mutant, Report } from './report.ts';
@@ -80,7 +81,7 @@ describe('movedLine', () => {
     expect(movedLine('', 4)).toBe(4);
   });
 
-  it('keeps every line it keeps in the order they were', () => {
+  it.each(parts(4))('keeps every line it keeps in the order they were (part %i)', () => {
     const lines = fc.array(fc.constantFrom('a', 'b', 'c'), { maxLength: 12 });
     fc.assert(
       fc.property(lines, lines, (before, after) => {
@@ -98,7 +99,7 @@ describe('movedLine', () => {
         for (const [text, to] of kept) expect(after[to! - 1]).toBe(text);
         expect(kept.map(([, to]) => to)).toEqual(kept.map(([, to]) => to).toSorted((a, b) => a! - b!));
       }),
-      { numRuns: 100 },
+      { numRuns: 25 },
     );
   });
 });

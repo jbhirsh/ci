@@ -59,22 +59,28 @@ const result = fc
       .map((changes) => ({ changes, columns: COLUMNS[columns] })),
   );
 const limit = fc.nat({ max: 200 });
+/** Half of fast-check's own 100 runs, for a property split in two. */
+const HALF = { numRuns: 50 };
 
 describe('pick, for any changes and limit', () => {
-  it('takes no more than the limit, none twice, each one of the pictures the rows have', () => {
-    fc.assert(
-      fc.property(result, limit, ({ changes, columns }, n) => {
-        const rows = lines(changes, columns);
-        const all = new Set(allPictures(rows).map(keyOf));
-        const picked = pick(rows, n).map(keyOf);
-        expect(picked.length).toBeLessThanOrEqual(n);
-        expect(new Set(picked).size).toBe(picked.length);
-        for (const key of picked) expect(all.has(key)).toBe(true);
-      }),
-    );
-  });
+  it.each(parts(2))(
+    'takes no more than the limit, none twice, each one of the pictures the rows have (part %i)',
+    () => {
+      fc.assert(
+        fc.property(result, limit, ({ changes, columns }, n) => {
+          const rows = lines(changes, columns);
+          const all = new Set(allPictures(rows).map(keyOf));
+          const picked = pick(rows, n).map(keyOf);
+          expect(picked.length).toBeLessThanOrEqual(n);
+          expect(new Set(picked).size).toBe(picked.length);
+          for (const key of picked) expect(all.has(key)).toBe(true);
+        }),
+        HALF,
+      );
+    },
+  );
 
-  it("is today's list when they all fit", () => {
+  it.each(parts(2))("is today's list when they all fit (part %i)", () => {
     fc.assert(
       fc.property(result, limit, ({ changes, columns }, n) => {
         const rows = lines(changes, columns);
@@ -83,6 +89,7 @@ describe('pick, for any changes and limit', () => {
         expect(pick(rows, n)).toEqual(all);
         expect(leftOut(rows, pick(rows, n))).toEqual([]);
       }),
+      HALF,
     );
   });
 
@@ -115,7 +122,7 @@ describe('pick, for any changes and limit', () => {
     },
   );
 
-  it('shows every screen up front: a row of it is in the front, whatever its names', () => {
+  it.each(parts(2))('shows every screen up front: a row of it is in the front, whatever its names (part %i)', () => {
     fc.assert(
       fc.property(result, ({ changes, columns }) => {
         const rows = lines(changes, columns);
@@ -124,10 +131,11 @@ describe('pick, for any changes and limit', () => {
           expect(rows.some((r) => screenOf(r) === screen && front.has(r))).toBe(true);
         }
       }),
+      HALF,
     );
   });
 
-  it('gives the same pictures for the same changes in any order', () => {
+  it.each(parts(2))('gives the same pictures for the same changes in any order (part %i)', () => {
     fc.assert(
       fc.property(
         result.chain(({ changes, columns }) =>
@@ -142,12 +150,13 @@ describe('pick, for any changes and limit', () => {
           expect(pick(lines(shuffled, columns), n)).toEqual(pick(lines(changes, columns), n));
         },
       ),
+      HALF,
     );
   });
 });
 
 describe('leftOut, for any changes and limit', () => {
-  it('splits the screens: one left out has no picture, every other at least one', () => {
+  it.each(parts(2))('splits the screens: one left out has no picture, every other at least one (part %i)', () => {
     fc.assert(
       fc.property(result, limit, ({ changes, columns }, n) => {
         const rows = lines(changes, columns);
@@ -158,12 +167,13 @@ describe('leftOut, for any changes and limit', () => {
           expect(left.has(screen)).toBe(!any);
         }
       }),
+      HALF,
     );
   });
 });
 
 describe('renderTable, for any changes and limit', () => {
-  it('never throws, keeps no left-out screen in its rows, and counts every screen', () => {
+  it.each(parts(2))('never throws, keeps no left-out screen in its rows, and counts every screen (part %i)', () => {
     fc.assert(
       fc.property(result, limit, ({ changes, columns }, n) => {
         const rows = lines(changes, columns);
@@ -186,6 +196,7 @@ describe('renderTable, for any changes and limit', () => {
           if (left.includes(screenOf(row))) expect(md).not.toContain(`alt="${row.label},`);
         }
       }),
+      HALF,
     );
   });
 

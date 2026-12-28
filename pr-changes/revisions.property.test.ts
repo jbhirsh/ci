@@ -26,9 +26,9 @@ const RUN: { numRuns: number; seed?: number } = {
   numRuns: RUNS,
   ...(SEED === undefined ? {} : { seed: SEED }),
 };
-/** A quarter of the runs, for a property split in four. A seed set by hand gives each part its own. */
-const quarter = (part: number) => ({
-  numRuns: RUNS / 4,
+/** An eighth of the runs, for a property split in eight. A seed set by hand gives each part its own. */
+const eighth = (part: number) => ({
+  numRuns: RUNS / 8,
   ...(SEED === undefined ? {} : { seed: SEED + part - 1 }),
 });
 
@@ -262,7 +262,7 @@ describe('parseTable', () => {
     );
   });
 
-  it.each(parts(4))(
+  it.each(parts(8))(
     'reads every sha, current flag, Why and line of an old table, and loses no typed text (part %i)',
     (part) => {
       const word = fc.stringMatching(/^[A-Za-z0-9 .,_*`()-]{0,12}$/);
@@ -315,7 +315,7 @@ describe('parseTable', () => {
           });
           expect(renderTable(back, REPO, { heading: false })).toBe(out);
         }),
-        quarter(part),
+        eighth(part),
       );
     },
   );
@@ -342,7 +342,7 @@ describe('renderTable', () => {
     );
   });
 
-  it.each(parts(4))('writes, reads and writes again the same table, for a table of any shape (part %i)', (part) => {
+  it.each(parts(8))('writes, reads and writes again the same table, for a table of any shape (part %i)', (part) => {
     fc.assert(
       fc.property(smallTables, (t) => {
         const out = renderTable(t, REPO, { heading: true });
@@ -357,11 +357,11 @@ describe('renderTable', () => {
         expect(back.omitted).toBe(t.omitted);
         expect(back.capped).toBe(t.capped);
       }),
-      quarter(part),
+      eighth(part),
     );
   });
 
-  it.each(parts(4))(
+  it.each(parts(8))(
     'keeps what was written: each row and each typed line comes back as typed, up to the escapes it makes (part %i)',
     (part) => {
       fc.assert(
@@ -376,7 +376,7 @@ describe('renderTable', () => {
             );
           });
         }),
-        quarter(part),
+        eighth(part),
       );
     },
   );
@@ -404,7 +404,7 @@ describe('renderTable', () => {
 });
 
 describe('blank lines in a block', () => {
-  it.each(parts(4))(
+  it.each(parts(8))(
     'blank lines between and around its lines, anywhere but inside the summary, read as the same revisions, and the current one is still found by the parser and the check (part %i)',
     (part) => {
       fc.assert(
@@ -436,48 +436,51 @@ describe('blank lines in a block', () => {
             }
           },
         ),
-        quarter(part),
+        eighth(part),
       );
     },
   );
 });
 
 describe('addRevision and budgeted', () => {
-  it('stays within the budget (unless revision 1 and the newest alone are over), never cuts a row, and the check reads it as current', () => {
-    fc.assert(
-      fc.property(tables, sha, (t, head) => {
-        const first = parseTable(renderTable(t, REPO, { heading: false }), REPO);
-        const out = budgeted(addRevision(first, { head, prev: ONE, note: '', opened: { sha: ONE, why: '' } }), REPO, {
-          heading: true,
-        });
-        const kept = parseTable(out, REPO);
-        // Held to the budget unless nothing is left to drop: only revision 1 and the newest.
-        if (out.length > REVISIONS_BUDGET) expect(kept.rows.length).toBeLessThanOrEqual(2);
-        for (const l of out.split('\n')) {
-          expect(l).toMatch(
-            /^(?:## Revisions|<\/?details[^\n]*>|<summary>[^\n]*<\/summary>|\|[^\n]*|_\d+ earlier [^\n]*_|[^\n]*)$/,
-          );
-        }
-        // A revision that is kept has every row it had, as it was: only whole oldest ones go.
-        const before = new Map(first.rows.map((r) => [r.sha + r.rev, r.rows]));
-        for (const r of kept.rows) {
-          const had = before.get(r.sha + r.rev);
-          if (had && had.length > 0) expect(r.rows).toEqual(had);
-        }
-        expect(kept.rows.filter((r) => r.current && r.sha === head)).toHaveLength(1);
-        // The new revision's placeholder is the author's to fill (ci#140): the one problem, until
-        // its row is written. The newest revision is the first block, so its placeholder is the first.
-        const revisionsProblems = (text: string) => bodyProblems(wrap(text), head).filter((p) => /Revisions/.test(p));
-        expect(revisionsProblems(out)).toEqual([
-          `fill Revisions' current revision, \`${head.slice(0, 7)}\`: its table has no row with both cells filled. In the description, write one row for each change this push made, both cells in plain words, such as \`| The cap fails closed | It's the only paid API |\` (each row opens with \`|\`; write a pipe in a cell as \`\\|\`). Do it once this push's \`PR changes\` run has ended: a run still going can write an older copy over your edit`,
-        ]);
-        expect(revisionsProblems(out.replace('|  |  |', '| A change | Its reason |'))).toEqual([]);
-      }),
-      { ...RUN, numRuns: Math.max(100, Math.floor(RUN.numRuns / 10)) },
-    );
-  });
+  it.each(parts(2))(
+    'stays within the budget (unless revision 1 and the newest alone are over), never cuts a row, and the check reads it as current (part %i)',
+    (part) => {
+      fc.assert(
+        fc.property(tables, sha, (t, head) => {
+          const first = parseTable(renderTable(t, REPO, { heading: false }), REPO);
+          const out = budgeted(addRevision(first, { head, prev: ONE, note: '', opened: { sha: ONE, why: '' } }), REPO, {
+            heading: true,
+          });
+          const kept = parseTable(out, REPO);
+          // Held to the budget unless nothing is left to drop: only revision 1 and the newest.
+          if (out.length > REVISIONS_BUDGET) expect(kept.rows.length).toBeLessThanOrEqual(2);
+          for (const l of out.split('\n')) {
+            expect(l).toMatch(
+              /^(?:## Revisions|<\/?details[^\n]*>|<summary>[^\n]*<\/summary>|\|[^\n]*|_\d+ earlier [^\n]*_|[^\n]*)$/,
+            );
+          }
+          // A revision that is kept has every row it had, as it was: only whole oldest ones go.
+          const before = new Map(first.rows.map((r) => [r.sha + r.rev, r.rows]));
+          for (const r of kept.rows) {
+            const had = before.get(r.sha + r.rev);
+            if (had && had.length > 0) expect(r.rows).toEqual(had);
+          }
+          expect(kept.rows.filter((r) => r.current && r.sha === head)).toHaveLength(1);
+          // The new revision's placeholder is the author's to fill (ci#140): the one problem, until
+          // its row is written. The newest revision is the first block, so its placeholder is the first.
+          const revisionsProblems = (text: string) => bodyProblems(wrap(text), head).filter((p) => /Revisions/.test(p));
+          expect(revisionsProblems(out)).toEqual([
+            `fill Revisions' current revision, \`${head.slice(0, 7)}\`: its table has no row with both cells filled. In the description, write one row for each change this push made, both cells in plain words, such as \`| The cap fails closed | It's the only paid API |\` (each row opens with \`|\`; write a pipe in a cell as \`\\|\`). Do it once this push's \`PR changes\` run has ended: a run still going can write an older copy over your edit`,
+          ]);
+          expect(revisionsProblems(out.replace('|  |  |', '| A change | Its reason |'))).toEqual([]);
+        }),
+        { ...eighth(part), numRuns: Math.max(50, Math.floor(RUNS / 20)) },
+      );
+    },
+  );
 
-  it.each(parts(4))('keeps every row the author wrote, in order, through any number of pushes (part %i)', (part) => {
+  it.each(parts(8))('keeps every row the author wrote, in order, through any number of pushes (part %i)', (part) => {
     fc.assert(
       fc.property(fc.array(fc.array(authorRow, { maxLength: 4 }), { minLength: 1, maxLength: 6 }), (perPush) => {
         let t = parseTable('', REPO);
@@ -500,7 +503,7 @@ describe('addRevision and budgeted', () => {
         const final = t.rows.filter((r) => r.rev > 1).sort((a, b) => a.rev - b.rev);
         expect(final.map((r) => r.rows)).toEqual(written);
       }),
-      quarter(part),
+      eighth(part),
     );
   });
 });
