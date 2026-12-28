@@ -49,9 +49,9 @@ export type Scope = 'body' | 'popup';
 export interface Step {
   /** where the trigger lives: the page, or the pop-up opened by the step before */
   scope: Scope;
-  /** the trigger's index among `TRIGGERS` inside the scope */
+  /** the trigger's index among `TRIGGERS` inside the scope; a trigger click prefers `name` */
   nth: number;
-  /** the trigger's name, for the report */
+  /** the trigger's name, for the report; a replayed trigger click takes the nearest control with it */
   name: string;
   /**
    * Absent for a click on a trigger. A panel's tab or a flow's button is panels.ts's. The switch to

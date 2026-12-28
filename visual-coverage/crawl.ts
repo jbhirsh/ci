@@ -255,11 +255,33 @@ async function triggerLocator(page: Page, scope: Scope, nth: number, ready: numb
   return root.locator(TRIGGERS).locator('visible=true').nth(nth);
 }
 
-/** Clicks the nth trigger, and waits out what that sets going. */
-async function clickTrigger(page: Page, scope: Scope, nth: number, ready = CLICK_LIMIT_MS): Promise<void> {
+/**
+ * The place of the control named `name` that is nearest `nth`, if any has that name. Controls
+ * before it can differ between loads, such as a pill for folded keywords.
+ */
+async function placeOf(page: Page, scope: Scope, nth: number, name: string): Promise<number | undefined> {
+  const names = (await triggersOf(page, scope)).map((t) => t.name);
+  const same = names.flatMap((n, i) => (n === name ? [i] : []));
+  return same.sort((a, b) => Math.abs(a - nth) - Math.abs(b - nth))[0];
+}
+
+/**
+ * Clicks the nth trigger, and waits out what that sets going. With `name`, it clicks where that
+ * control is now (`placeOf`), and throws once it has gone. Returns the place it clicked.
+ */
+async function clickTrigger(
+  page: Page,
+  scope: Scope,
+  nth: number,
+  name: string | undefined,
+  ready = CLICK_LIMIT_MS,
+): Promise<number> {
+  const place = name === undefined ? nth : await placeOf(page, scope, nth, name);
+  if (place === undefined) throw new Error(`"${name}" has gone`);
   await beforeClick(page);
-  await click(await triggerLocator(page, scope, nth, ready), ready);
+  await click(await triggerLocator(page, scope, place, ready), ready);
   await settle(page);
+  return place;
 }
 
 /**
@@ -344,7 +366,11 @@ export async function replay(
       if (!(await press(page, step, seams.owner!, true))) throw new Error(`"${step.name}" opened nothing`);
     } else if (step.kind) await panelStep(page, step, HANDLED_LIMIT_MS);
     // A replayed control was clicked before, so a slow page isn't taken for a covered control.
-    else await clickTrigger(page, step.scope, step.nth, HANDLED_LIMIT_MS);
+    else {
+      // A name that changes, such as a count, leaves the position.
+      const place = (await placeOf(page, step.scope, step.nth, step.name)) ?? step.nth;
+      await clickTrigger(page, step.scope, place, undefined, HANDLED_LIMIT_MS);
+    }
   }
 }
 
@@ -620,7 +646,7 @@ function coreOf(
   return {
     replayTo: (steps) => replay(page, origin, path, steps, seams),
     triggers: () => triggersOf(page, 'body'),
-    clickTrigger: (nth) => clickTrigger(page, 'body', nth),
+    clickTrigger: (nth, name) => clickTrigger(page, 'body', nth, name),
     skip: (why) => void skipped.push(`${route}: ${why}`),
     links: () => linksOf(page, origin),
     add: async (o) => add(o) && note(o),
@@ -685,8 +711,9 @@ async function probe(
     }
     looked += 1;
     const before = await openNow(page);
+    let place: number;
     try {
-      await clickTrigger(page, at.scope, nth);
+      place = await clickTrigger(page, at.scope, nth, t.name);
     } catch (error) {
       rethrowHang(error);
       // Covered, off screen or not clickable: noted, and the page is put back as it was.
@@ -705,7 +732,7 @@ async function probe(
     }
     const fresh = now.filter((o) => !before.some((b) => b.role === o.role && b.name === o.name));
     const open = [...at.open, ...fresh];
-    const steps = [...at.steps, { scope: at.scope, nth, name: t.name }];
+    const steps = [...at.steps, { scope: at.scope, nth: place, name: t.name }];
     const found: Offered = {
       key: keyOf(at.route, open),
       route: at.route,

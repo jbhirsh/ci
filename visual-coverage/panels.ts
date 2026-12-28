@@ -150,8 +150,8 @@ export interface Core {
   replayTo(steps: Step[]): Promise<void>;
   /** the page's visible controls that open something: name and look-alike signature, in locator order */
   triggers(): Promise<{ name: string; sig: string }[]>;
-  /** clicks the nth of them */
-  clickTrigger(nth: number): Promise<void>;
+  /** clicks the nth of them, or where the one of that name is now, and returns the place */
+  clickTrigger(nth: number, name: string | undefined): Promise<number>;
   /** the same-origin paths linked from the page as it is */
   links(): Promise<string[]>;
   /**
@@ -212,8 +212,9 @@ export async function panelPass(
   for (const nth of at.only) {
     const t = all[nth];
     const before = await panelsNow(page);
+    let place: number;
     try {
-      await core.clickTrigger(nth);
+      place = await core.clickTrigger(nth, t?.name);
     } catch (error) {
       rethrowHang(error);
       // Another route page may lack or cover the control: the page is restored.
@@ -223,7 +224,7 @@ export async function panelPass(
     }
     for (const name of fresh(before, await panelsNow(page))) {
       openers.add(nth);
-      const step: Step = { scope: 'body', nth, name: t.name };
+      const step: Step = { scope: 'body', nth: place, name: t.name };
       const open = [{ role: 'region', name }];
       links.push(...(await core.links()));
       const panelAt = (await panelsNow(page)).indexOf(name);

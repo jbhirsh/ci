@@ -35,7 +35,7 @@ describe('panelPass, when recording a screen moves the page', () => {
           if (steps.length === 0) shown = false;
         },
         triggers: async () => [{ name: 'Show', sig: 'b' }],
-        clickTrigger: async () => void (shown = true),
+        clickTrigger: async () => ((shown = true), 0),
         links: async () => [],
         add: async () => moved,
         skip: () => undefined,
@@ -84,7 +84,7 @@ describe('panelPass, what it records of each screen', () => {
             flowed: steps.some((step) => step.kind === 'flow'),
           }),
         triggers: async () => [{ name: 'Show', sig: 'b' }],
-        clickTrigger: async () => void (at.shown = true),
+        clickTrigger: async () => ((at.shown = true), 0),
         links: async () => [],
         add: async ({ open, steps }) => (found.push({ open, steps }), false),
         skip: () => undefined,
@@ -139,6 +139,7 @@ describe('panelPass, a control that fails', () => {
         clickTrigger: async () => {
           if (at === 'trigger') throw failure;
           shown = true;
+          return 0;
         },
         links: async () => [],
         add: (o) => void found.push(o.key),

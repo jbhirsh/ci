@@ -8,7 +8,7 @@ import { existsSync } from 'node:fs';
 import { webkit } from 'playwright';
 import type { Browser, Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { crawl } from './crawl.ts';
+import { crawl, openNow, replay } from './crawl.ts';
 import type { Crawl } from './crawl.ts';
 
 const runs = Boolean(process.env.CI) || existsSync(webkit.executablePath());
@@ -168,5 +168,35 @@ describe.skipIf(!runs)('crawl, in WebKit, with saved data', () => {
 
   it('finds no list on a first visit', () => {
     expect(first.offered.map((o) => o.key)).toEqual(['/']);
+  });
+});
+
+// A "+1" for folded keywords can show on one load and not on a later one.
+const SHIFTED = `<button aria-haspopup="dialog" onclick="open1('Helper')">Helper</button>
+<button aria-haspopup="dialog" onclick="open1('Ask')">Ask</button>
+<script>
+function open1(name) {
+  const d = document.createElement('div');
+  d.setAttribute('role', 'dialog');
+  d.setAttribute('aria-label', name);
+  d.textContent = 'x';
+  document.body.append(d);
+}
+</script>`;
+
+describe.skipIf(!runs)('replay, in WebKit', () => {
+  let browser: Browser;
+  beforeAll(async () => {
+    browser = await webkit.launch();
+  }, 60_000);
+  afterAll(async () => {
+    await browser?.close();
+  });
+
+  it('clicks the control of the recorded name when one before it has gone', async () => {
+    const page = await sitePage(browser, { '/': SHIFTED });
+    // Recorded on a load with one more control before it, so it was second.
+    await replay(page, ORIGIN, '/', [{ scope: 'body', nth: 1, name: 'Helper' }], {});
+    expect(await openNow(page)).toEqual([{ role: 'dialog', name: 'Helper' }]);
   });
 });
