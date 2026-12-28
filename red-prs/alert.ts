@@ -1,10 +1,11 @@
 // Tells a PR's thread that its PR went red. A session watching its PR hears of failed Actions jobs
 // and of comments. It hears nothing of a conflict with main, or of a failed commit status such as
-// `PR / Visual changes`. So each red PR gets one comment a commit, deleted once nothing is wrong.
+// `PR / Visual changes`. So each red PR holds one comment, replaced when something new is wrong.
 //
 //   node alert.ts   (env: GH_TOKEN, APP_TOKEN, GITHUB_REPOSITORY, GITHUB_EVENT_NAME)
 
 import { ghApi } from '../lib/comment.ts';
+import { isAutofixBranch } from '../lib/autofix-pr.ts';
 import { isMain } from '../lib/entry.ts';
 import { ACTIONS_BOT, pages } from '../lib/github.ts';
 import { statusPasses, workflowOf } from '../review/when-green.ts';
@@ -15,7 +16,12 @@ import type { Run } from '../review/when-green.ts';
 const GRACE_MS = 30 * 60_000;
 
 /** One thing wrong with a PR: `key` tells it from the others, `line` says it. */
-export type Fault = { key: string; line: string };
+export type Fault = {
+  key: string;
+  line: string;
+  /** whether it failed under GRACE_MS ago */
+  fresh?: boolean;
+};
 
 type Pull = {
   number: number;
@@ -56,24 +62,30 @@ function failed(name: string, url: string | null, why = ''): string {
   return `${url ? `[${label}](${url})` : label} failed${why ? `: ${plain(why)}` : ''}`;
 }
 
-/** What failed at a commit over GRACE_MS ago. A cancelled job isn't a failure: someone stopped it. */
+/** What has failed at a commit. A cancelled job isn't a failure: someone stopped it. */
 export function failures(
   checks: readonly Check[],
   statuses: readonly Status[],
   runs: readonly Run[],
   now: number,
 ): Fault[] {
-  const old = (at: string) => now - Date.parse(at) >= GRACE_MS;
+  const fresh = (at: string) => now - Date.parse(at) < GRACE_MS;
   // The last of a workflow's name to go in stays.
-  const newest = new Map(checks.toSorted((a, b) => a.id - b.id).map((c) => [`${workflowOf(c, runs)}\0${c.name}`, c]));
+  const newest = new Map(
+    checks.toSorted((a, b) => a.id - b.id).map((c) => [`check ${workflowOf(c, runs)} ${c.name}`, c]),
+  );
   return [
-    ...[...newest.values()]
-      .filter((c) => ['failure', 'timed_out'].includes(c.conclusion ?? '') && old(String(c.completed_at)))
-      .map((c) => ({ key: `check ${c.name}`, line: failed(c.name, c.html_url) })),
+    ...[...newest]
+      .filter(([, c]) => ['failure', 'timed_out'].includes(c.conclusion ?? ''))
+      .map(([key, c]) => ({ key, line: failed(c.name, c.html_url), fresh: fresh(String(c.completed_at)) })),
     ...statuses
       // One that only asks for a tick waits on the owner, not on the thread.
-      .filter((s) => ['failure', 'error'].includes(s.state) && old(s.updated_at) && !statusPasses(s))
-      .map((s) => ({ key: `status ${s.context}`, line: failed(s.context, s.target_url, s.description ?? '') })),
+      .filter((s) => ['failure', 'error'].includes(s.state) && !statusPasses(s))
+      .map((s) => ({
+        key: `status ${s.context}`,
+        line: failed(s.context, s.target_url, s.description ?? ''),
+        fresh: fresh(s.updated_at),
+      })),
   ];
 }
 
@@ -89,32 +101,33 @@ export function comment(sha: string, faults: readonly Fault[]): string {
   ].join('\n');
 }
 
-/** Whether a comment told a commit's thread of each of these faults, and of any other too. */
-export function told(body: string, sha: string, faults: readonly Fault[]): 'no' | 'these' | 'more' {
+/** The faults a comment told of a commit: their keys, none when it is of another commit. */
+export function told(body: string, sha: string): string[] {
   const [at, ...keys] = body.slice(MARKER.length, body.indexOf(' -->')).split(' ');
-  if (at !== sha || !faults.every((f) => keys.includes(encodeURIComponent(f.key)))) return 'no';
-  return keys.length > faults.length ? 'more' : 'these';
+  return at === sha ? keys.map(decodeURIComponent) : [];
 }
 
 /** Comments on one PR, or clears the last comment. Says what it did, or null when nothing changed. */
 function settle(api: Api, repo: string, pull: Pull, now: number): string | null {
   const { number, head, base, mergeable } = pull;
   const at = `repos/${repo}/commits/${head.sha}`;
-  const faults = [
-    ...(mergeable === false ? [{ key: 'conflict', line: `It conflicts with \`${plain(base.ref)}\`` }] : []),
-    ...failures(
-      pages(api, `${at}/check-runs`, 'check_runs') as Check[],
-      pages(api, `${at}/status`, 'statuses') as Status[],
-      pages(api, `repos/${repo}/actions/runs?head_sha=${head.sha}`, 'workflow_runs') as Run[],
-      now,
-    ),
-  ];
-  const mine = (pages(api, `repos/${repo}/issues/${number}/comments`) as Comment[]).filter(
-    (c) => c.user?.login === ACTIONS_BOT && c.body?.startsWith(MARKER),
+  const mine = (pages(api, `repos/${repo}/issues/${number}/comments`) as Comment[])
+    .filter((c) => c.user?.login === ACTIONS_BOT && c.body?.startsWith(MARKER))
+    .map((c) => ({ id: c.id, keys: told(String(c.body), head.sha) }));
+  const failed = failures(
+    pages(api, `${at}/check-runs`, 'check_runs') as Check[],
+    pages(api, `${at}/status`, 'statuses') as Status[],
+    pages(api, `repos/${repo}/actions/runs?head_sha=${head.sha}`, 'workflow_runs') as Run[],
+    now,
   );
+  const faults: Fault[] = [
+    ...(mergeable === false ? [{ key: 'conflict', line: `It conflicts with \`${plain(base.ref)}\`` }] : []),
+    // One already told stays while it fails, however fresh its last failure.
+    ...failed.filter((f) => !f.fresh || mine.some((c) => c.keys.includes(f.key))),
+  ];
   const body = comment(head.sha, faults);
-  const kept = faults.length > 0 ? mine.find((c) => told(String(c.body), head.sha, faults) !== 'no') : undefined;
-  const fewer = kept && told(String(kept.body), head.sha, faults) === 'more';
+  const kept = faults.length > 0 ? mine.find((c) => faults.every((f) => c.keys.includes(f.key))) : undefined;
+  const fewer = kept && kept.keys.length > faults.length;
   // An edit wakes nobody, so something new gets a new comment.
   if (fewer) api('PATCH', `repos/${repo}/issues/comments/${kept.id}`, { body });
   else if (faults.length > 0 && !kept) api('POST', `repos/${repo}/issues/${number}/comments`, { body });
@@ -149,10 +162,14 @@ export function alert(
     }
   };
   const listed = attempt('the open PRs', () => pages(api, `repos/${repo}/pulls?state=open`) as Pull[]) ?? [];
-  // Bots' PRs have no thread. The sync's and the README's open under a person's name, on `bot/`
-  // branches. A fork's isn't ours to push to.
+  // Bots' PRs have no thread. The sync's, the README's and the audit's open under a person's
+  // name, on branches of their own. A fork's isn't ours to push to.
   const open = listed.filter(
-    (p) => p.user?.type !== 'Bot' && !p.head.ref.startsWith('bot/') && p.head.repo?.full_name === repo,
+    (p) =>
+      p.user?.type !== 'Bot' &&
+      !p.head.ref.startsWith('bot/') &&
+      !isAutofixBranch(p.head.ref) &&
+      p.head.repo?.full_name === repo,
   );
   const read = (p: Pull) => attempt(`#${p.number}`, () => api('GET', `repos/${repo}/pulls/${p.number}`) as Pull);
   // The first read of a PR has GitHub work out whether it conflicts, and a later one has the

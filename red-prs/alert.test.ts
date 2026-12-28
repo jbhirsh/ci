@@ -19,6 +19,7 @@ const check = (over = {}) => ({
   conclusion: 'failure' as string | null,
   completed_at: OLD as string | null,
   html_url: 'https://x/1',
+  app: { slug: 'e2e' },
   ...over,
 });
 const status = (over = {}) => ({
@@ -40,10 +41,14 @@ const pull = (over = {}) => ({
 const bot = (id: number, body: string, login = 'github-actions[bot]') => ({ id, body, user: { login } });
 
 describe('failures', () => {
-  it('says what failed over half an hour ago, linked', () => {
+  it('says what failed, linked', () => {
     expect(failures([check()], [status()], [], NOW)).toEqual([
-      { key: 'check E2E', line: '[`E2E`](https://x/1) failed' },
-      { key: 'status PR / Visual changes', line: '`PR / Visual changes` failed: Main has no screenshots of a7de553' },
+      { key: 'check e2e E2E', line: '[`E2E`](https://x/1) failed', fresh: false },
+      {
+        key: 'status PR / Visual changes',
+        line: '`PR / Visual changes` failed: Main has no screenshots of a7de553',
+        fresh: false,
+      },
     ]);
   });
 
@@ -51,9 +56,13 @@ describe('failures', () => {
     ['passed', { conclusion: 'success' }],
     ['was cancelled', { conclusion: 'cancelled' }],
     ['is running', { conclusion: null, completed_at: null }],
-    ['failed just now', { completed_at: FRESH }],
   ])('leaves out a check that %s', (_, over) => {
     expect(failures([check(over)], [], [], NOW)).toEqual([]);
+  });
+
+  it('calls a failure fresh for half an hour', () => {
+    const both = failures([check({ completed_at: FRESH })], [status({ updated_at: FRESH })], [], NOW);
+    expect(both.map((f) => f.fresh)).toEqual([true, true]);
   });
 
   it('counts a check that ran out of time', () => {
@@ -75,7 +84,6 @@ describe('failures', () => {
 
   it.each([
     ['is pending', { state: 'pending' }],
-    ['failed just now', { updated_at: FRESH }],
     ["waits for the owner's tick", { description: '2 screens changed: tick "Screens approved" in the Checklist' }],
   ])('leaves out a status that %s', (_, over) => {
     expect(failures([], [status(over)], [], NOW)).toEqual([]);
@@ -88,7 +96,7 @@ describe('failures', () => {
 
   it('counts a status in error, with no description', () => {
     expect(failures([], [status({ state: 'error', description: null, context: 'Vercel' })], [], NOW)).toEqual([
-      { key: 'status Vercel', line: '`Vercel` failed' },
+      { key: 'status Vercel', line: '`Vercel` failed', fresh: false },
     ]);
   });
 
@@ -108,10 +116,8 @@ describe('comment and told', () => {
     const body = comment(A, [one, two]);
     expect(body).toContain('**This PR is red** at `aaaaaaa`:');
     expect(body).toContain('- It conflicts with `main`\n- `a` failed');
-    expect(told(body, A, [one, two])).toBe('these');
-    expect(told(body, A, [two])).toBe('more');
-    expect(told(body, B, [one])).toBe('no');
-    expect(told(comment(A, [one]), A, [one, two])).toBe('no');
+    expect(told(body, A)).toEqual([one.key, two.key]);
+    expect(told(body, B)).toEqual([]);
   });
 });
 
@@ -169,10 +175,10 @@ describe('alert', () => {
     expect(g.writes).toEqual([
       {
         did: POST,
-        body: comment(A, [CONFLICT, { key: 'check E2E', line: '[`E2E`](https://x/1) failed' }]),
+        body: comment(A, [CONFLICT, { key: 'check e2e E2E', line: '[`E2E`](https://x/1) failed' }]),
       },
     ]);
-    expect(g.say).toHaveBeenCalledWith('#7: told of conflict, check E2E');
+    expect(g.say).toHaveBeenCalledWith('#7: told of conflict, check e2e E2E');
   });
 
   it('tells a commit of the same fault once', () => {
@@ -200,11 +206,28 @@ describe('alert', () => {
   });
 
   it('edits the comment when only some of it is fixed, as that needs no thread', () => {
-    const both = [CONFLICT, { key: 'check E2E', line: '' }];
+    const both = [CONFLICT, { key: 'check e2e E2E', line: '' }];
     const g = github({ pulls: [pull({ mergeable: false })], comments: [bot(4, comment(A, both))] });
     g.run();
     expect(g.writes).toEqual([{ did: `PATCH repos/${REPO}/issues/comments/4`, body: comment(A, [CONFLICT]) }]);
     expect(g.say).toHaveBeenCalledWith('#7: some of it is fixed, comment edited');
+  });
+
+  it('leaves out a failure of under half an hour, until it was told', () => {
+    const checks = [check({ completed_at: FRESH })];
+    const early = github({ checks });
+    early.run();
+    expect(early.writes).toEqual([]);
+    const again = github({ checks, comments: [bot(4, comment(A, [{ key: 'check e2e E2E', line: '' }]))] });
+    again.run();
+    expect(again.writes).toEqual([]);
+  });
+
+  it("tells of a second workflow's job of the same name", () => {
+    const checks = [check(), check({ id: 2, app: { slug: 'other' } })];
+    const g = github({ checks, comments: [bot(4, comment(A, [{ key: 'check e2e E2E', line: '' }]))] });
+    g.run();
+    expect(g.writes.map((w) => w.did)).toEqual([POST, `DELETE repos/${REPO}/issues/comments/4`]);
   });
 
   it('after a merge, tells of a conflict and reads no more of a PR without one', () => {
@@ -246,6 +269,7 @@ describe('alert', () => {
   it.each([
     ["a bot's PR", { user: { type: 'Bot' } }],
     ["the sync's PR, under a person's name", { head: { ...pull().head, ref: 'bot/sync-files' } }],
+    ["the audit's PR, under a person's name", { head: { ...pull().head, ref: 'autofix/deps' } }],
     ["a fork's PR", { head: { ...pull().head, repo: { full_name: 'x/r' } } }],
     ['a PR whose fork is gone', { head: { ...pull().head, repo: null } }],
   ])('passes over %s', (_, over) => {
