@@ -33,7 +33,7 @@ inputs:
     required: true
   auto-merge:
     description: >-
-      'true' turns auto-merge (squash) on for the sync PR, bound to the head
+      'true' turns auto-merge (rebase) on for the sync PR, bound to the head
       the guard read, as the approved plan has it; 'false' opens or updates
       the PR and leaves it, with auto-merge off, for a person to merge.
     default: "true"

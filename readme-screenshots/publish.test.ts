@@ -140,7 +140,7 @@ describe('main', () => {
     expect(create?.args).toEqual(expect.arrayContaining(['--base', 'main', '--head', 'bot/readme-screenshots']));
     expect(create?.input).toContain(`/o/r/${HEAD}/docs/screenshots/map.png`);
     expect(create?.input).toContain(`/o/r/${BASE}/docs/screenshots/map.png`);
-    expect(lines.at(-1)).toBe('gh pr merge 12 --repo o/r --auto --squash');
+    expect(lines.at(-1)).toBe('gh pr merge 12 --repo o/r --auto --rebase');
   });
 
   it('rewrites the open PR rather than opening another', () => {
@@ -296,7 +296,7 @@ esac`,
     }
     const calls = readFileSync(log, 'utf8').trim().split('\n');
     expect(calls.every((c) => c.endsWith(` in ${root}`))).toBe(true);
-    expect(calls.at(-1)).toMatch(/^gh pr merge 12 --repo o\/r --auto --squash in /);
+    expect(calls.at(-1)).toMatch(/^gh pr merge 12 --repo o\/r --auto --rebase in /);
     expect(readFileSync(body, 'utf8')).toContain('## Goal');
   });
 });
