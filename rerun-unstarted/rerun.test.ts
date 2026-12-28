@@ -24,6 +24,7 @@ interface Fake {
 function fake({ jobs, notes = {}, newer = [] }: Fake) {
   const posts: { path: string; token?: string }[] = [];
   const reads: string[] = [];
+  const tokens: { path: string; token?: string }[] = [];
   const call: Call = (args, token) => {
     if (args.includes('POST')) {
       posts.push({ path: args.at(-1) ?? '', token });
@@ -31,11 +32,12 @@ function fake({ jobs, notes = {}, newer = [] }: Fake) {
     }
     const path = args.find((a) => a.startsWith('repos/')) ?? '';
     reads.push(path);
+    tokens.push({ path, token });
     if (path.includes('/jobs?')) return jobs.map((j) => JSON.stringify(j)).join('\n') + '\n';
     if (path.includes('/check-runs/')) return `${notes[Number(path.split('/')[4])] ?? ''}\n`;
     return [...newer, { id: 7, status: 'completed' }].map((r) => JSON.stringify(r)).join('\n');
   };
-  return { call, posts, reads };
+  return { call, posts, reads, tokens };
 }
 
 const NEVER = `The job ${UNSTARTED} of type hosted even after multiple attempts`;
@@ -49,6 +51,16 @@ describe('rerun', () => {
     expect(rerun(ENV, call)).toBe('GitHub never started E2E: running again.');
     expect(posts).toEqual([{ path: 'repos/o/r/actions/runs/7/rerun-failed-jobs', token: 'app' }]);
     expect(reads).toContain('repos/o/r/actions/workflows/3/runs?branch=claude%2Fa%20b&event=pull_request&per_page=20');
+  });
+
+  it('reads Actions as the app, and annotations as the job, whose limit is shared', () => {
+    const { call, tokens } = fake({ jobs: [lost], notes: { 1: NEVER } });
+    rerun(ENV, call);
+    expect(tokens.map((t) => [t.path.split('?')[0], t.token])).toEqual([
+      ['repos/o/r/actions/runs/7/jobs', 'app'],
+      ['repos/o/r/check-runs/1/annotations', undefined],
+      ['repos/o/r/actions/workflows/3/runs', 'app'],
+    ]);
   });
 
   it.each([
@@ -115,9 +127,11 @@ describe('sweep', () => {
   } = {}) {
     const inner = fake({ jobs: [lost], notes: { 1: NEVER } });
     const reads: string[] = [];
+    const asJob: string[] = [];
     const call: Call = (args, token) => {
       const path = args.find((a) => a.startsWith('repos/')) ?? '';
       reads.push(path);
+      if (token !== 'app') asJob.push(path);
       if (path.includes('/rerun-unstarted.yml/')) return `${since}\n`;
       if (path.endsWith('/actions/workflows?per_page=100'))
         return [
@@ -132,15 +146,16 @@ describe('sweep', () => {
       return inner.call(args, token);
     };
     const rerunIds = () => inner.posts.map((p) => Number(p.path.split('/')[5]));
-    return { call, reads, rerunIds };
+    return { call, reads, rerunIds, asJob };
   }
 
   it('also runs again what failed or was cancelled since the last finished follow-up', () => {
-    const { call, rerunIds, reads } = world({
+    const { call, rerunIds, reads, asJob } = world({
       cancelled: [finished(20)],
       failure: [finished(21, { head_branch: null })],
     });
     expect(sweep(SWEEP, call, NOW)).toHaveLength(3);
+    expect(asJob.filter((read) => !read.includes('/check-runs/'))).toEqual([]);
     expect(rerunIds()).toEqual([7, 20, 21]);
     expect(reads).toContain('repos/o/r/actions/workflows/rerun-unstarted.yml/runs?status=success&per_page=1');
     expect(reads).toContain('repos/o/r/actions/runs?status=cancelled&per_page=100');

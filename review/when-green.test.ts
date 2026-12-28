@@ -116,8 +116,10 @@ const pull = (over: object = {}) => ({
 function world(w: World = {}) {
   const posted: string[] = [];
   const read: string[] = [];
+  const asApp: string[] = [];
   const api: Api = (method, route, _body, options) => {
     if (method === 'GET') read.push(route);
+    if (method === 'GET' && options?.token === 'app') asApp.push(route);
     if (method === 'POST') {
       posted.push(`${route} ${options?.token}`);
       w.rerun?.();
@@ -144,7 +146,7 @@ function world(w: World = {}) {
   };
   const env = { GITHUB_REPOSITORY: 'o/r', SHA: 'abc', APP_TOKEN: 'app', WORKFLOW: w.workflow };
   const go = () => whenGreen(env, api);
-  return { go, posted, read };
+  return { go, posted, read, asApp };
 }
 
 describe('whenGreen', () => {
@@ -164,6 +166,12 @@ describe('whenGreen', () => {
     const { go, posted } = world({ runs: [run({ id: 6, path: REVIEW }), run({ id: 5, path: REVIEW }), run()] });
     expect(go()).toEqual(['#7: every other check passed, so its review is starting.']);
     expect(posted).toEqual(['repos/o/r/actions/runs/5/rerun app']);
+  });
+  it('reads Actions as the app, and the rest as the job, whose limit is shared', () => {
+    const { go, read, asApp } = world();
+    go();
+    expect(asApp).toEqual(read.filter((r) => r.includes('/actions/')));
+    expect(asApp).toHaveLength(1);
   });
   it('looks at every draft for a commit that heads no PR', () => {
     const other = pull({ head: { ref: 'feat', sha: 'zzz', repo: { full_name: 'o/r' } } });

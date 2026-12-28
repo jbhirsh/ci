@@ -4,7 +4,9 @@
 //
 // Usage: node when-green.ts
 //   reads GITHUB_REPOSITORY, SHA, WORKFLOW (empty for a status), DEFAULT_BRANCH, GH_TOKEN
-//   (reads) and APP_TOKEN (the re-run).
+//   and APP_TOKEN.
+//
+// Runs are read as the CI app: job tokens share 1,000 requests an hour per repository.
 
 import { isAutofixPr } from '../lib/autofix-pr.ts';
 import { ghApi } from '../lib/comment.ts';
@@ -133,9 +135,11 @@ export function decide(api: Api, repo: string, pull: Pull, required: string[]): 
 }
 
 /** Re-runs the review of each green draft the event's commit may have finished; says what it did. */
-export function whenGreen(env: Record<string, string | undefined>, api: Api = ghApi): string[] {
+export function whenGreen(env: Record<string, string | undefined>, call: Api = ghApi): string[] {
   const { GITHUB_REPOSITORY: repo = '', SHA: sha = '', DEFAULT_BRANCH: branch = 'main', APP_TOKEN: token } = env;
   if (!repo || !sha || !token) throw new Error('GITHUB_REPOSITORY, SHA and APP_TOKEN must be set');
+  const api: Api = (method, route, body, options) =>
+    call(method, route, body, options ?? (route.includes('/actions/') ? { token } : undefined));
   // Visual review runs on main, so its finishing looks at every draft. A status from the CI app
   // wakes this for its own PR already. One from GitHub Actions starts no workflow.
   if (env.WORKFLOW === 'Visual review' && posting(api, repo, branch).app !== undefined) {
