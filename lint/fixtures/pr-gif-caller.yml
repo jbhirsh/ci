@@ -58,7 +58,7 @@ jobs:
     with:
       # On pull_request the inputs are empty: the reusable workflow reads the
       # PR and its changed scenarios from the event.
-      pr: ${{ inputs.pr || 0 }}
+      pr: ${{ fromJSON(inputs.pr || 0) }}
       scenarios: ${{ inputs.scenarios }}
       side-by-side: ${{ inputs.side-by-side == true }}
       after-only: ${{ inputs.after-only == true }}

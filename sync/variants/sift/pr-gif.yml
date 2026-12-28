@@ -35,7 +35,9 @@ jobs:
       actions: write
     uses: jbhirsh/ci/.github/workflows/pr-gif.yml@main
     with:
-      pr: ${{ inputs.pr }}
+      # A dispatch gives a number input as text. pr-gif.yml's number input
+      # refuses it, and the run fails before any job starts.
+      pr: ${{ fromJSON(inputs.pr) }}
       side-by-side: ${{ inputs.side-by-side }}
       after-only: ${{ inputs.after-only }}
     secrets:

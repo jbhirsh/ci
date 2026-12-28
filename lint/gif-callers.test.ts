@@ -274,6 +274,20 @@ describe('lintGifCallers, for any workflow', () => {
   });
 });
 
+describe('a dispatched PR number', () => {
+  // A dispatch's `inputs.pr` is text even when declared a number (actions/runner#2848). Passed on
+  // as it is, pr-gif.yml's number input refuses it, and the run fails with no jobs.
+  it.each([
+    '../gif/callers/pr-gif-manual.yml',
+    '../sync/variants/sift/pr-gif.yml',
+    '../.github/workflows/gifs-manual.yml',
+    './fixtures/pr-gif-caller.yml',
+  ])('%s turns it back into a number', (file) => {
+    const { jobs } = read(file) as { jobs: { gif: { with: { pr: string } } } };
+    expect(jobs.gif.with.pr).toMatch(/^\$\{\{ fromJSON\(inputs\.pr( \|\| 0)?\) \}\}$/);
+  });
+});
+
 describe("this repo's own callers", () => {
   const own = (file: string) =>
     parse(readFileSync(new URL(`../.github/workflows/${file}`, import.meta.url), 'utf8')) as Record<string, unknown>;
