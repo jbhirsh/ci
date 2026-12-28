@@ -212,6 +212,31 @@ describe('passes', () => {
   });
 });
 
+describe('passes, more', () => {
+  const lint = { command: ['npm', 'run', 'lint'] };
+
+  it('keeps each check it records', () => {
+    const { root } = checkout();
+    const store = passes(root);
+    const types = { command: ['npm', 'run', 'typecheck'] };
+    store.record('key', lint);
+    store.record('key', types);
+    expect([store.passed('key', lint), store.passed('key', types)]).toEqual([true, true]);
+  });
+
+  it('says a check has not passed where there is no repository to record it in', () => {
+    const store = passes(mkdtempSync(path.join(tmpdir(), 'bare-')));
+    store.record('key', lint);
+    expect(store.passed('key', lint)).toBe(false);
+  });
+
+  it('runs the related tests once, even when there are none', async () => {
+    vi.resetModules();
+    const fresh = await import('./passes.ts');
+    expect(fresh.RELATED).toEqual(['vitest', 'related', '--run', '--passWithNoTests']);
+  });
+});
+
 describe('the command line', () => {
   /** A command that counts its runs and exits as told: a shell, which starts faster than Node. */
   const counting = (root: string, code = 0) => [
@@ -259,12 +284,18 @@ describe('the command line', () => {
     await main(argv, root);
     await main(argv, root);
     expect(runs(root)).toBe(2);
+    expect(readdirSync(path.join(root, '.git'))).not.toContain('ci-passes');
   });
 
   it('runs as a script, asking for a command when given none', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const script = fileURLToPath(new URL('passes.ts', import.meta.url));
     expect(await runAsScript(script, [], {})).toBe(2);
+  });
+
+  it('runs the command after the script', async () => {
+    const script = fileURLToPath(new URL('passes.ts', import.meta.url));
+    expect(await runAsScript(script, ['run', 'sh', '-c', 'exit 3'], { PATH: process.env.PATH })).toBe(3);
   });
 
   it('records no failure: a failing command runs and fails every time', async () => {

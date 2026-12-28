@@ -336,7 +336,17 @@ describe('revisions, first write details', () => {
     expect(torn.logs.join()).toMatch(/torn or repeated/);
   });
 
-  it('says why a read failed, whether it threw an error or something else', () => {
+  it('puts a pair of its own above a fence that is still open, leaving the pair in it alone', () => {
+    const text = `${BODY.replace(PAIR, '')}\n\`\`\`\n${PAIR}`;
+    const f = fake({ body: text, pull: { headSha: h2 } });
+    expect(run(f, h1)).toBe(true);
+    expect(f.body().endsWith(text)).toBe(true);
+  });
+
+  it('says why a read failed, whether it threw an error or something else', async () => {
+    vi.resetModules();
+    const fresh = await import('./revisions-run.ts');
+    const run = (f: ReturnType<typeof fake>, before: string) => fresh.revisions(f.io, { repo: REPO, before });
     const boom = (value: unknown) => () => {
       throw value;
     };
