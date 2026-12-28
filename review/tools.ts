@@ -147,12 +147,16 @@ export function splitParts(text: string): string[] {
     }
     // A line over the limit, by code points, so none is split in two.
     let chunk = '';
+    let held = 0;
     for (const ch of line) {
-      if (Buffer.byteLength(chunk) + Buffer.byteLength(ch) > PART_LIMIT) {
+      const bytes = Buffer.byteLength(ch);
+      if (held + bytes > PART_LIMIT) {
         add(chunk);
         chunk = '';
+        held = 0;
       }
       chunk += ch;
+      held += bytes;
     }
     add(chunk);
   }

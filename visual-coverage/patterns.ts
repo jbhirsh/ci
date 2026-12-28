@@ -42,9 +42,13 @@ export function inferPatterns(paths: readonly string[]): string[] {
   return [...new Set(patterns)].sort();
 }
 
+/** Each pattern's segments, kept, as a crawl matches every path against every pattern many times over. */
+const wanted = new Map<string, string[]>();
+
 /** Whether a concrete path's segments, `got`, fit the pattern's, a parameter taking any one. */
 const fits = (pattern: string, got: readonly string[]): boolean => {
-  const want = pattern.split('/').filter(Boolean);
+  const want = wanted.get(pattern) ?? pattern.split('/').filter(Boolean);
+  wanted.set(pattern, want);
   return want.length === got.length && want.every((w, i) => w.startsWith(':') || w === got[i]);
 };
 
