@@ -25,9 +25,12 @@ const measure = async (body: string) => {
 };
 
 describe.skipIf(!hasBrowser)('the copy lint on a real page', () => {
-  it('flags an error in an alert that gives no next step, and passes one that does', async () => {
+  it('flags an error in an alert that gives no next step', async () => {
     const bad = await measure('<div role="alert"><span>Saving failed.</span></div>');
     expect(copyFindings(bad).map((f) => f.title)).toEqual(['"Saving failed." gives no next step']);
+  });
+
+  it('passes an error in an alert that gives a next step', async () => {
     const good = await measure('<div role="alert"><span>Saving failed. Try again.</span></div>');
     expect(copyFindings(good)).toEqual([]);
   });

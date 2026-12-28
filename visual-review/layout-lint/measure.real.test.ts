@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { webkit } from 'playwright';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { lint, matchesMock } from './rules.ts';
 import { sharedCapture } from './test-capture.ts';
 
@@ -42,7 +42,7 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
     expect(rules(await measure(card(inside))).includes('padded')).toBe(padded);
   });
 
-  it("measures an empty field's placeholder as text, and the same words in a span the same way", async () => {
+  it("measures an empty field's placeholder as text", async () => {
     const field = await measure(
       '<input placeholder="Search games..." style="margin:20px;width:300px;height:36px;padding:0 12px;border:1px solid #555;background:#111;color:#fff;font:14px system-ui">',
     );
@@ -50,7 +50,9 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
     expect(words).toHaveLength(1);
     expect(words[0].box.x).toBeGreaterThan(20 + 12);
     expect(words[0].box.w).toBeGreaterThan(60);
-    // a field with a value draws no placeholder
+  });
+
+  it('measures no placeholder in a field with a value, which draws none', async () => {
     const filled = await measure(
       '<input value="catan" placeholder="Search games..." style="margin:20px;width:300px;height:36px;font:14px system-ui">',
     );
@@ -70,13 +72,16 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
     expect(rules(s)).not.toContain('on-screen');
   });
 
-  it('says nothing of text on a picture that sits beside it, and still judges text on a plain card', async () => {
-    const card = (picture: string) =>
-      `<div style="position:relative;margin:20px;width:200px;height:120px;background:#e0e3e5">${picture}<span style="position:absolute;left:12px;bottom:12px;color:#fff">Half Day</span></div>`;
-    const scrim =
-      '<div style="position:absolute;inset:0;background:linear-gradient(to top,rgba(0,0,0,.7),transparent)"></div>';
-    expect(rules(await measure(card(scrim)))).not.toContain('contrast');
-    expect(rules(await measure(card('')))).toContain('contrast');
+  it.each([
+    [
+      'says nothing of text on a picture that sits beside it',
+      '<div style="position:absolute;inset:0;background:linear-gradient(to top,rgba(0,0,0,.7),transparent)"></div>',
+      false,
+    ],
+    ['still judges text on a plain card', '', true],
+  ])('%s', async (_, picture, judged) => {
+    const card = `<div style="position:relative;margin:20px;width:200px;height:120px;background:#e0e3e5">${picture}<span style="position:absolute;left:12px;bottom:12px;color:#fff">Half Day</span></div>`;
+    expect(rules(await measure(card)).includes('contrast')).toBe(judged);
   });
 
   it.each([
@@ -123,20 +128,25 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
     });
   });
 
-  it("doesn't judge an icon beside a count its button draws from ::before, and still judges an icon alone", async () => {
+  describe('an icon in a button that can draw a count from ::before', () => {
     const tick = (count: string) =>
       `<style>.t[data-count]::before{content:attr(data-count);order:1}</style><div style="margin:40px"><button class="t" ${count} aria-label="Vote" style="display:flex;align-items:center;justify-content:center;gap:8px;height:34px;min-width:50px;padding:0 10px;border:1px solid #2997ff;border-radius:8px;background:#1d2630;color:#2997ff;font:700 14px system-ui"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 4.8" stroke="currentColor" stroke-width="2" fill="none"/></svg></button></div>`;
-    expect(rules(await measure(tick('data-count="3"')))).not.toContain('centred');
-    const alone = (await measure(tick(''))).items.find((i) => i.kind === 'control');
-    expect(alone?.pseudoWords).toBeUndefined();
-    expect(alone?.iconOnly).toBe(true);
+    it('is not judged beside its count', async () => {
+      expect(rules(await measure(tick('data-count="3"')))).not.toContain('centred');
+    });
+    it('is still judged alone', async () => {
+      const alone = (await measure(tick(''))).items.find((i) => i.kind === 'control');
+      expect(alone?.pseudoWords).toBeUndefined();
+      expect(alone?.iconOnly).toBe(true);
+    });
   });
 
-  it('does not judge the contrast of words wholly see-through, as in the first frame of a fade-in', async () => {
-    const words = (opacity: string) =>
-      `<div style="margin:40px;padding:12px;background:#2c2c2e"><span style="opacity:${opacity};color:#000">Loading</span></div>`;
-    expect(rules(await measure(words('0')))).not.toContain('contrast');
-    expect(rules(await measure(words('1')))).toContain('contrast');
+  it.each([
+    ['does not judge the contrast of words wholly see-through, as in the first frame of a fade-in', 0, false],
+    ['judges the contrast of the same words once faded in', 1, true],
+  ])('%s', async (_, opacity, judged) => {
+    const words = `<div style="margin:40px;padding:12px;background:#2c2c2e"><span style="opacity:${opacity};color:#000">Loading</span></div>`;
+    expect(rules(await measure(words)).includes('contrast')).toBe(judged);
   });
 
   describe('a chip and its tap area', () => {
@@ -234,11 +244,12 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
     expect(rules(s)).not.toContain('centred');
   });
 
-  it('expects a label in a centring flex button to be centred', async () => {
-    const button = (dy: number) =>
-      `<button style="display:flex;justify-content:center;align-items:center;width:200px;height:44px;margin:20px;padding:0;border:0;background:#222;color:#fff"><span style="position:relative;top:${dy}px">Save</span></button>`;
-    expect(rules(await measure(button(0)))).not.toContain('centred');
-    expect(rules(await measure(button(4)))).toContain('centred');
+  it.each([
+    ['passes', 0, false],
+    ['fails', 4, true],
+  ])('%s a label in a centring flex button that sits %ipx off its middle', async (_, dy, off) => {
+    const button = `<button style="display:flex;justify-content:center;align-items:center;width:200px;height:44px;margin:20px;padding:0;border:0;background:#222;color:#fff"><span style="position:relative;top:${dy}px">Save</span></button>`;
+    expect(rules(await measure(button)).includes('centred')).toBe(off);
   });
 
   it('names a button that holds only a picture an icon button, not a box', async () => {
@@ -426,11 +437,14 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
 describe.skipIf(!hasBrowser)('measure: what a person cannot read', () => {
   const one = async (body: string, label: string) => (await measure(body)).items.find((i) => i.label === `"${label}"`);
 
-  it('marks text an ellipsis cuts short, and not text that fits', async () => {
-    const box = (w: number) =>
-      `<div style="margin:20px;width:${w}px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">A long label for this box</div>`;
-    expect((await one(box(60), 'A long label for this box'))?.clipped).toBe(true);
-    expect((await one(box(300), 'A long label for this box'))?.clipped).toBeUndefined();
+  it.each([
+    ['marks text an ellipsis cuts short', 60, true],
+    ['does not mark text that fits', 300, undefined],
+  ])('%s', async (_, w, clipped) => {
+    const box = `<div style="margin:20px;width:${w}px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">A long label for this box</div>`;
+    const label = await one(box, 'A long label for this box');
+    expect(label).toBeDefined();
+    expect(label?.clipped).toBe(clipped);
   });
 
   it.each([
@@ -477,21 +491,24 @@ describe.skipIf(!hasBrowser)('measure: colours and axes', () => {
     expect(s?.contrast).toBeGreaterThan(1);
   });
 
-  it('lowers the contrast of faded text', async () => {
-    const t = (o: number) => `<p style="margin:20px;color:#fff;opacity:${o}">Fade</p>`;
-    const solid = (await one(t(1), 'Fade'))?.contrast ?? 0;
-    const faded = (await one(t(0.3), 'Fade'))?.contrast ?? 0;
-    expect(solid).toBe(21);
-    expect(faded).toBeLessThan(5);
+  describe('the contrast of a line', () => {
+    const contrast = async (o: number) =>
+      (await one(`<p style="margin:20px;color:#fff;opacity:${o}">Fade</p>`, 'Fade'))?.contrast;
+    it('is whole when solid', async () => {
+      expect(await contrast(1)).toBe(21);
+    });
+    it('is lower when faded', async () => {
+      expect(await contrast(0.3)).toBeLessThan(5);
+    });
   });
 
-  it('judges a label in a column flex by align-items across, not justify-content', async () => {
-    const button = (align: string) =>
-      `<button style="display:flex;flex-direction:column;align-items:${align};justify-content:center;width:300px;height:60px;margin:20px;padding:0 12px;border:0;background:#222;color:#fff"><span>Left label</span></button>`;
-    const found = async (a: string) =>
-      (await measure(button(a))).items.find((i) => i.kind === 'text' && i.label === '"Left label"')?.centres;
-    expect((await found('flex-start'))?.x).toBe(false);
-    expect((await found('center'))?.x).toBe(true);
+  it.each([
+    ['flex-start', false],
+    ['center', true],
+  ])('judges a label in a column flex across by align-items: %s, not justify-content', async (align, centred) => {
+    const button = `<button style="display:flex;flex-direction:column;align-items:${align};justify-content:center;width:300px;height:60px;margin:20px;padding:0 12px;border:0;background:#222;color:#fff"><span>Left label</span></button>`;
+    const label = (await measure(button)).items.find((i) => i.kind === 'text' && i.label === '"Left label"');
+    expect(label?.centres?.x).toBe(centred);
   });
 });
 
@@ -536,8 +553,12 @@ describe.skipIf(!hasBrowser)('measure: icon over words', () => {
   describe('what a drawn copy gets wrong', () => {
     const row = (o: { spacing?: string; colour?: string; path?: string }) =>
       `<button aria-label="Go" style="display:flex;gap:8px;align-items:center;margin:20px;width:160px;height:44px;border:0;background:#222;color:#fff"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="${o.colour ?? '#fff'}" stroke-width="2"><path d="${o.path ?? 'M5 12h14'}"/></svg><span style="letter-spacing:${o.spacing ?? '0'}">Open</span></button>`;
+    let mock: Awaited<ReturnType<typeof measure>>;
+    beforeAll(async () => {
+      mock = await measure(row({}));
+    });
     const differences = async (build: Parameters<typeof row>[0]) =>
-      matchesMock(await measure(row({})), await measure(row(build)), true).map((f) => f.title);
+      matchesMock(mock, await measure(row(build)), true).map((f) => f.title);
     it('says nothing when the copy is the same', async () => {
       expect(await differences({})).toEqual([]);
     });
@@ -562,12 +583,15 @@ describe.skipIf(!hasBrowser)('measure: icon over words', () => {
     expect(names.join('')).not.toContain('…');
   });
 
-  it('records the colours behind a contrast finding: its own colour, the background, and how faded it is', async () => {
+  it('records the colours behind faded words, and how faded they are', async () => {
     const faded = await measure(
       '<div style="margin:20px;background:#fff"><span style="opacity:.5;color:#222">Quiet words</span></div>',
     );
     const it = faded.items.find((i) => i.contrastData);
     expect(it?.contrastData).toEqual({ fg: '#222222', bg: '#ffffff', fade: 0.5 });
+  });
+
+  it('puts the colours in the finding of words too pale to read', async () => {
     const full = await measure(
       '<div style="margin:20px;background:#fff"><span style="color:#aaa">Pale words</span></div>',
     );
@@ -659,13 +683,12 @@ describe.skipIf(!hasBrowser)('measure: a switch track is not judged for padding'
     const s = await measure(sw(on, 'role="switch" aria-checked="' + on + '"'));
     expect(lint(s).filter((f) => f.rule === 'padded')).toEqual([]);
   });
-  it('still fails a painted pill whose text hugs one side when it is no switch', async () => {
-    const pill = (role: string) =>
-      `<div ${role} style="margin:20px;width:140px;height:30px;border-radius:15px;background:#444"><div><span style="margin-left:2px">Go</span></div></div>`;
-    expect(lint(await measure(pill(''))).some((f) => f.rule === 'padded')).toBe(true);
-    expect(lint(await measure(pill('role="switch" aria-checked="false"'))).some((f) => f.rule === 'padded')).toBe(
-      false,
-    );
+  it.each([
+    ['still fails a painted pill whose text hugs one side when it is no switch', '', true],
+    ['passes the same pill as a switch', 'role="switch" aria-checked="false"', false],
+  ])('%s', async (_, role, fails) => {
+    const pill = `<div ${role} style="margin:20px;width:140px;height:30px;border-radius:15px;background:#444"><div><span style="margin-left:2px">Go</span></div></div>`;
+    expect(rules(await measure(pill)).includes('padded')).toBe(fails);
   });
 });
 

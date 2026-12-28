@@ -24,7 +24,7 @@ const measured = async (style: string) => {
     f,
     `<!doctype html><html lang="en"><meta charset="utf-8"><title>t</title><body style="margin:0;font:14px/1.2 system-ui;background:#fff;color:#000"><main><h1 style="font-size:20px;margin:8px">Rules</h1><p style="margin:8px;font-size:6px;${style}">The goal of the game</p></main>`,
   );
-  const { screen } = await read(`file://${f}`, { height: 700 });
+  const { screen } = await read(`file://${f}`, { height: 200, fits: true });
   return screen.items.find((i) => i.font && i.label.includes('goal'));
 };
 
