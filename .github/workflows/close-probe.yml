@@ -21,7 +21,7 @@ jobs:
   tail:
     name: Tail that always runs
     needs: stuck
-    if: always() && github.event.action != 'closed'
+    if: ${{ !cancelled() && github.event.action != 'closed' }}
     runs-on: [self-hosted, ci-close-probe-no-such-runner]
     steps:
       - run: 'true'
