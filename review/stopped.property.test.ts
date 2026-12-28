@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { MARKER, commentBody, limitOf } from './stopped.ts';
 
@@ -42,8 +42,8 @@ const messages = fc.oneof(
 );
 
 describe('the stopped-review comment, for any execution file', () => {
-  it('never throws, and holds no text the API wrote beyond a plain limit name', () => {
-    fc.assert(
+  it('never throws, and holds no text the API wrote beyond a plain limit name', async () => {
+    await fc.assert(
       fc.property(
         messages,
         fc.constantFrom('review', 'followup'),

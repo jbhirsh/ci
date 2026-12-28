@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { USAGE, defaultWidth, parseOptions, scenarioName } from './options.ts';
 import { parseSettings } from './settings.ts';
@@ -134,8 +134,8 @@ describe('parseOptions', () => {
     expect(parseOptions(['a.ts', '--dir', 'v1.2'], { settings }).dir).toBe('v1.2');
   });
 
-  it('never accepts a --dir that leaves its folder', () => {
-    fc.assert(
+  it('never accepts a --dir that leaves its folder', async () => {
+    await fc.assert(
       fc.property(fc.string({ minLength: 1, maxLength: 20 }), (dir) => {
         try {
           const parsed = parseOptions(['a.ts', '--dir', dir], { settings }).dir ?? '';

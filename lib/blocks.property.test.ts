@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { blocksFor } from './blocks.ts';
 
@@ -26,8 +26,8 @@ const body = fc.array(piece, { maxLength: 20 }).map((parts) => parts.join(''));
 const block = fc.string({ maxLength: 40 }).filter((b) => !b.includes('pictures:'));
 
 describe('blocks, for any description', () => {
-  it('reads back the block it wrote, once, and writing it again changes nothing', () => {
-    fc.assert(
+  it('reads back the block it wrote, once, and writing it again changes nothing', async () => {
+    await fc.assert(
       fc.property(body, key, block, (text, k, b) => {
         const once = ours.write(text, k, b);
         const found = ours.find(once, k);
@@ -39,8 +39,8 @@ describe('blocks, for any description', () => {
     );
   });
 
-  it('leaves the text outside the block as it was when it replaces it', () => {
-    fc.assert(
+  it('leaves the text outside the block as it was when it replaces it', async () => {
+    await fc.assert(
       fc.property(body, key, block, block, (text, k, b1, b2) => {
         const once = ours.write(text, k, b1);
         const twice = ours.write(once, k, b2);
@@ -52,8 +52,8 @@ describe('blocks, for any description', () => {
     );
   });
 
-  it("never touches another prefix's blocks when it adds its own", () => {
-    fc.assert(
+  it("never touches another prefix's blocks when it adds its own", async () => {
+    await fc.assert(
       fc.property(body, key, block, (text, k, b) => {
         // A block of ours around one of theirs would take it along when replaced.
         fc.pre(ours.find(text, k) === null);
@@ -67,8 +67,8 @@ describe('blocks, for any description', () => {
     );
   });
 
-  it('takes back what it put into a description that had no such block', () => {
-    fc.assert(
+  it('takes back what it put into a description that had no such block', async () => {
+    await fc.assert(
       fc.property(body, key, block, (text, k, b) => {
         fc.pre(!text.includes(`pictures:${k} `));
         expect(ours.remove(ours.write(text, k, b), k)).toBe(text.trimEnd());
@@ -76,8 +76,8 @@ describe('blocks, for any description', () => {
     );
   });
 
-  it('refuses any key that could end the marker comment, and nothing else throws', () => {
-    fc.assert(
+  it('refuses any key that could end the marker comment, and nothing else throws', async () => {
+    await fc.assert(
       fc.property(fc.string(), body, (k, text) => {
         let markers;
         try {

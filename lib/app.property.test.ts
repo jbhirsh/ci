@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { lockedVersion } from './app.ts';
 
@@ -15,8 +15,8 @@ const lockfiles = fc.oneof(
 );
 
 describe('lockedVersion, for any lockfile JSON', () => {
-  it('returns a release or throws an Error naming the file, never anything else', () => {
-    fc.assert(
+  it('returns a release or throws an Error naming the file, never anything else', async () => {
+    await fc.assert(
       fc.property(lockfiles, (lock) => {
         let version: unknown;
         try {

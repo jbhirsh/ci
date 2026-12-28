@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { inferPatterns, patternOf } from './patterns.ts';
 
@@ -28,8 +28,8 @@ describe('inferPatterns', () => {
     ]);
   });
 
-  it('never throws, and gives each path a pattern that matches it', () => {
-    fc.assert(
+  it('never throws, and gives each path a pattern that matches it', async () => {
+    await fc.assert(
       fc.property(fc.array(fc.webPath(), { maxLength: 8 }), (paths) => {
         const patterns = inferPatterns(paths);
         for (const p of paths) {

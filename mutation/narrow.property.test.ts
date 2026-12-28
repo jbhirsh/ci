@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { narrow, staysPut } from './narrow.ts';
 
@@ -7,8 +7,8 @@ import { narrow, staysPut } from './narrow.ts';
 const lines = fc.array(fc.constantFrom('a', 'b', '', '  c', '/**'), { maxLength: 8 });
 
 describe('staysPut, for any two texts', () => {
-  it('takes no end line past the first difference, or whose start repeats later', () => {
-    fc.assert(
+  it('takes no end line past the first difference, or whose start repeats later', async () => {
+    await fc.assert(
       fc.property(lines, lines, fc.integer({ min: -1, max: 10 }), (a, b, end) => {
         const now = b.join('\r\n');
         if (!staysPut(a.join('\n'), now)(end)) return;
@@ -22,7 +22,7 @@ describe('staysPut, for any two texts', () => {
 });
 
 describe('narrow, for any report value', () => {
-  it('never throws, and keeps only in-range mutants that stay put', () => {
+  it('never throws, and keeps only in-range mutants that stay put', async () => {
     const position = fc.record({ line: fc.integer({ min: -1, max: 10 }) }, { requiredKeys: [] });
     const mutant = fc.record(
       {
@@ -41,7 +41,7 @@ describe('narrow, for any report value', () => {
       },
       { requiredKeys: [] },
     );
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.dictionary(fc.constantFrom('src/a.ts', 'src/b.ts'), file),
         lines,

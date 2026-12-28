@@ -1,5 +1,5 @@
 import path from 'node:path';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { classify, isSource, measuredFiles, readEntries } from './check.ts';
 
@@ -21,8 +21,8 @@ const key = fc
   .map(([prefix, rest]) => prefix + rest);
 
 describe('measuredFiles', () => {
-  it('never throws, and never yields a path outside the root', () => {
-    fc.assert(
+  it('never throws, and never yields a path outside the root', async () => {
+    await fc.assert(
       fc.property(fc.dictionary(key, fc.constant({})), (report) => {
         for (const file of measuredFiles(report, '/r/app')) {
           expect(file === '' || path.isAbsolute(file)).toBe(false);
@@ -34,8 +34,8 @@ describe('measuredFiles', () => {
 });
 
 describe('readEntries', () => {
-  it('never throws on a list of strings, and keeps or rejects each entry', () => {
-    fc.assert(
+  it('never throws on a list of strings, and keeps or rejects each entry', async () => {
+    await fc.assert(
       fc.property(fc.array(fc.string()), (files) => {
         const { entries, malformed } = readEntries({ files });
         expect(entries.length + malformed.length).toBe(files.length);
@@ -45,8 +45,8 @@ describe('readEntries', () => {
 });
 
 describe('classify', () => {
-  it('puts every source file in exactly one group, and finds a glob stale exactly when it matches nothing unmeasured', () => {
-    fc.assert(
+  it('puts every source file in exactly one group, and finds a glob stale exactly when it matches nothing unmeasured', async () => {
+    await fc.assert(
       fc.property(
         fc.uniqueArray(repoPath, { maxLength: 15 }),
         fc.func(fc.boolean()),

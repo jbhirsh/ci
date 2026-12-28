@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { crashed, markerFor, releasedBody } from './crash.ts';
 
@@ -7,15 +7,15 @@ const sha = fc.stringMatching(/^[0-9a-f]{40}$/);
 const fixer = fc.constantFrom('ci' as const, 'review' as const);
 
 describe('crashed', () => {
-  it('never throws, on any text or any JSON', () => {
-    fc.assert(
+  it('never throws, on any text or any JSON', async () => {
+    await fc.assert(
       fc.property(fc.oneof(fc.string(), fc.json(), fc.constant(null)), (text) => {
         expect(typeof crashed(text)).toBe('boolean');
       }),
     );
   });
-  it('counts a run as having run once it holds an assistant message, wherever', () => {
-    fc.assert(
+  it('counts a run as having run once it holds an assistant message, wherever', async () => {
+    await fc.assert(
       fc.property(fc.array(fc.jsonValue()), fc.array(fc.jsonValue()), (before, after) => {
         const text = JSON.stringify([...before, { type: 'assistant' }, ...after]);
         expect(crashed(text)).toBe(false);
@@ -25,8 +25,8 @@ describe('crashed', () => {
 });
 
 describe('releasedBody', () => {
-  it('leaves no live marker for the head, whatever the body around it', () => {
-    fc.assert(
+  it('leaves no live marker for the head, whatever the body around it', async () => {
+    await fc.assert(
       fc.property(fc.string(), fc.string(), fixer, sha, (before, after, kind, head) => {
         const body = `${before}${markerFor(kind, head)}${after}`;
         const out = releasedBody(body, kind, head, 'https://example.com/run');

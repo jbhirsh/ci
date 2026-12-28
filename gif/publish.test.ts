@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it, vi } from 'vitest';
 import { ATTACH_LIMIT } from '../lib/attach.ts';
 import {
@@ -54,15 +54,15 @@ describe('repoFromRemote', () => {
     expect(() => repoFromRemote('not a url')).toThrow('pass --repo owner/name');
   });
 
-  it('reads back any owner and name from a GitHub remote, or refuses, never anything else', () => {
+  it('reads back any owner and name from a GitHub remote, or refuses, never anything else', async () => {
     const part = fc.stringMatching(/^[\w-][\w.-]{0,20}$/).filter((s) => !s.endsWith('.git') && !s.endsWith('.'));
-    fc.assert(
+    await fc.assert(
       fc.property(part, part, (owner, name) => {
         expect(repoFromRemote(`https://github.com/${owner}/${name}.git`)).toBe(`${owner}/${name}`);
         expect(repoFromRemote(`git@github.com:${owner}/${name}`)).toBe(`${owner}/${name}`);
       }),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(fc.string({ maxLength: 60 }), (url) => {
         try {
           expect(repoFromRemote(url)).toMatch(/^[\w.-]+\/[\w.-]+$/);

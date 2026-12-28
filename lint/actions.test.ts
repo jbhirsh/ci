@@ -2,7 +2,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, write
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   actionPaths,
@@ -61,8 +61,8 @@ describe('expressions and names', () => {
   it("takes a context's names, not a property of something else", () => {
     expect(names(' inputs.a && github.event.inputs.b || inputs.c-d ', 'inputs')).toEqual(['a', 'c-d']);
   });
-  it('never throws on any string', () => {
-    fc.assert(
+  it('never throws on any string', async () => {
+    await fc.assert(
       fc.property(fc.string(), (text) => {
         expressions(text);
         names(text, 'steps');

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { MAX_BRANCH, PREFIX, parseBranch, parseNamedFiles } from './branch.ts';
 
@@ -66,9 +66,9 @@ function gitTakes(branch: string) {
 }
 
 describe('parseBranch, for any BRANCH', () => {
-  it('refuses with its own error, or returns one pictures/<name> that names no other ref', () => {
+  it('refuses with its own error, or returns one pictures/<name> that names no other ref', async () => {
     const taken: string[] = [];
-    fc.assert(
+    await fc.assert(
       fc.property(text, (value) => {
         const branch = ownRefusal(() => parseBranch(value));
         if (branch === null) return;
@@ -103,11 +103,11 @@ describe('parseBranch, for any BRANCH', () => {
     expect(gitTakes(branch)).toBe(true);
   });
 
-  it('takes exactly the names of word characters, . and - that start with one and have no -- or ..', () => {
+  it('takes exactly the names of word characters, . and - that start with one and have no -- or ..', async () => {
     const name = fc
       .array(fc.constantFrom('a', 'Z', '0', '_', '.', '-'), { minLength: 1, maxLength: 20 })
       .map((c) => c.join(''));
-    fc.assert(
+    await fc.assert(
       fc.property(name, (n) => {
         const branch = `${PREFIX}${n}`;
         const plain = /^\w/.test(n) && !/\.\.|--|\.$|\.lock$/.test(n);
@@ -119,8 +119,8 @@ describe('parseBranch, for any BRANCH', () => {
 });
 
 describe('parseNamedFiles, for any FILES', () => {
-  it('refuses with its own error, or returns plain relative paths with no segment an option or hidden', () => {
-    fc.assert(
+  it('refuses with its own error, or returns plain relative paths with no segment an option or hidden', async () => {
+    await fc.assert(
       fc.property(text, (value) => {
         const files = ownRefusal(() => parseNamedFiles(value));
         if (files === null) return;

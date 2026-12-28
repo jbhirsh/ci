@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { parts } from '../../lib/test-parts.ts';
 import { groupOf, importTable, ownSamples, parseLog, parseProfile } from './imports.ts';
@@ -84,8 +84,8 @@ function windowed({ profile, log }: { profile: Profile; log: LoadLog }): number 
 }
 
 describe('ownSamples and importTable, for any profile and log', () => {
-  it('never throw, and the owners plus no one add up to the samples between the marks', () => {
-    fc.assert(
+  it('never throw, and the owners plus no one add up to the samples between the marks', async () => {
+    await fc.assert(
       fc.property(runArb, (run) => {
         const owners = ownSamples(run.profile, run.log, own);
         const sum = [...owners.values()].reduce((a, b) => a + b, 0);
@@ -101,8 +101,8 @@ describe('ownSamples and importTable, for any profile and log', () => {
     );
   });
 
-  it('gives nothing for a cut before the first sample', () => {
-    fc.assert(
+  it('gives nothing for a cut before the first sample', async () => {
+    await fc.assert(
       fc.property(
         profileArb.filter((p) => p.samples.length > 0),
         (profile) => {
@@ -116,13 +116,13 @@ describe('ownSamples and importTable, for any profile and log', () => {
 });
 
 describe('groupOf, for any nesting of node_modules', () => {
-  it('names the innermost package', () => {
+  it('names the innermost package', async () => {
     const name = fc.stringMatching(/^[a-z][a-z0-9-]{0,8}$/);
     const pkg = fc.oneof(
       name,
       fc.tuple(name, name).map(([s, n]) => `@${s}/${n}`),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(pkg, { minLength: 1, maxLength: 4 }), name, (chain, file) => {
         const p = `/app/${chain.map((c) => `node_modules/${c}`).join('/')}/${file}.js`;
         expect(groupOf(p, '/app')).toBe(chain[chain.length - 1]);
@@ -132,7 +132,7 @@ describe('groupOf, for any nesting of node_modules', () => {
 });
 
 describe('parseProfile and parseLog, for any JSON', () => {
-  it.each(parts(3))('never throw (part %i)', () => {
+  it.each(parts(3))('never throw (part %i)', async () => {
     const shaped = fc.record(
       {
         nodes: fc.array(fc.oneof(fc.jsonValue(), fc.record({ id: fc.nat(5), children: fc.array(fc.nat(5)) }))),
@@ -172,7 +172,7 @@ describe('parseProfile and parseLog, for any JSON', () => {
       }),
     );
     let reached = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(nodesOnly, (value) => {
         const profile = parseProfile(value);
         if (profile) {
@@ -204,7 +204,7 @@ describe('parseProfile and parseLog, for any JSON', () => {
       },
     );
     expect(reached).toBeGreaterThan(0);
-    fc.assert(
+    await fc.assert(
       fc.property(fc.oneof(fc.jsonValue(), shaped), (value) => {
         const profile = parseProfile(value);
         const log = parseLog(value);

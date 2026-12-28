@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { pairBaselines, parseColumns, stateOf } from './baselines.ts';
 
@@ -42,8 +42,8 @@ const columns = fc
 const fill = (p: string, state: string) => p.replace('{state}', () => state);
 
 describe('pairing, for any changed files', () => {
-  it('never throws, and puts every changed shot in one cell or in unpaired', () => {
-    fc.assert(
+  it('never throws, and puts every changed shot in one cell or in unpaired', async () => {
+    await fc.assert(
       fc.property(fc.array(entry, { maxLength: 30 }), columns, (changed, cols) => {
         const { rows, unpaired } = pairBaselines(changed, cols);
         const placed = [...rows.flatMap((r) => Object.values(r.cells)), ...unpaired];
@@ -58,8 +58,8 @@ describe('pairing, for any changed files', () => {
     );
   });
 
-  it('moves a removed column’s shots to another column or to unpaired, and no others', () => {
-    fc.assert(
+  it('moves a removed column’s shots to another column or to unpaired, and no others', async () => {
+    await fc.assert(
       fc.property(fc.array(entry, { maxLength: 30 }), columns, (changed, cols) => {
         fc.pre(cols.length > 0);
         const all = pairBaselines(changed, cols);
@@ -75,16 +75,16 @@ describe('pairing, for any changed files', () => {
 });
 
 describe('stateOf, for any pattern and name', () => {
-  it('reads back the state a pattern was filled with', () => {
-    fc.assert(
+  it('reads back the state a pattern was filled with', async () => {
+    await fc.assert(
       fc.property(pattern, fc.stringMatching(/^[^/]{1,20}$/), (p, state) => {
         expect(stateOf(p, fill(p, state))).toBe(state);
       }),
     );
   });
 
-  it('gives a state only for a name it fills back to', () => {
-    fc.assert(
+  it('gives a state only for a name it fills back to', async () => {
+    await fc.assert(
       fc.property(pattern, name, (p, base) => {
         const state = stateOf(p, base);
         if (state !== null) {
@@ -111,7 +111,7 @@ describe('parseColumns, for any setting', () => {
   );
   const setting = fc.oneof(fc.jsonValue(), fc.array(column, { maxLength: 4 }));
 
-  it('reads back any valid setting', () => {
+  it('reads back any valid setting', async () => {
     const valid = fc
       .uniqueArray(fc.stringMatching(/^[A-Za-z0-9][\w ()-]{0,10}[A-Za-z0-9]$/), {
         minLength: 1,
@@ -131,7 +131,7 @@ describe('parseColumns, for any setting', () => {
           ),
         ),
       );
-    fc.assert(
+    await fc.assert(
       fc.property(valid, (value) => {
         expect(parseColumns(value, 'visual-review.columns')).toStrictEqual(
           value.map((c) => ({ ...c, file: typeof c.file === 'string' ? [c.file] : c.file })),
@@ -140,8 +140,8 @@ describe('parseColumns, for any setting', () => {
     );
   });
 
-  it('reads it back, or fails naming the key, never otherwise', () => {
-    fc.assert(
+  it('reads it back, or fails naming the key, never otherwise', async () => {
+    await fc.assert(
       fc.property(setting, (value) => {
         let columns;
         try {

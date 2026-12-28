@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { mockupMayChange, settings } from '../visual-review/settings.ts';
 import { decodePatch, parseManifest, patchProblem } from './shots.ts';
@@ -14,8 +14,8 @@ const segment = fc.stringMatching(/^[A-Za-z0-9._-]{1,12}$/);
 const repoPath = fc.array(segment, { minLength: 1, maxLength: 5 }).map((p) => p.join('/'));
 
 describe('parseManifest, for any JSON', () => {
-  it('either refuses it plainly or returns a checked manifest', () => {
-    fc.assert(
+  it('either refuses it plainly or returns a checked manifest', async () => {
+    await fc.assert(
       fc.property(fc.jsonValue(), (value) => {
         let m;
         try {
@@ -32,8 +32,8 @@ describe('parseManifest, for any JSON', () => {
 });
 
 describe('patchProblem, for any paths', () => {
-  it('never lets through a path outside mockupPaths, or a lockfile', () => {
-    fc.assert(
+  it('never lets through a path outside mockupPaths, or a lockfile', async () => {
+    await fc.assert(
       fc.property(fc.array(repoPath, { minLength: 1, maxLength: 6 }), (files) => {
         const problem = patchProblem({ files, summary: '', s });
         if (problem === null) {
@@ -46,8 +46,8 @@ describe('patchProblem, for any paths', () => {
 });
 
 describe('decodePatch, for any text', () => {
-  it('decodes or refuses with a message, never anything else', () => {
-    fc.assert(
+  it('decodes or refuses with a message, never anything else', async () => {
+    await fc.assert(
       fc.property(fc.string({ maxLength: 200 }), (text) => {
         try {
           expect(decodePatch(text)).toBeInstanceOf(Buffer);

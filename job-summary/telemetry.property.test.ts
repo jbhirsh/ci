@@ -1,11 +1,11 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { parseLoad, parseNotes } from './summary.ts';
 import { busyPercent, loadRow, mergeNotes, parseLoadavg, parseNoteLines, parseProcStat } from './telemetry.ts';
 
 describe('parseNoteLines and mergeNotes, for any notes input', () => {
-  it('never throws, accounts for every line with text, and writes notes summary.ts reads back', () => {
-    fc.assert(
+  it('never throws, accounts for every line with text, and writes notes summary.ts reads back', async () => {
+    await fc.assert(
       fc.property(fc.string({ unit: 'binary', maxLength: 300 }), (text) => {
         const { notes, skipped } = parseNoteLines(text);
         const lines = text.split(/\r?\n/).filter((l) => l.trim());
@@ -22,12 +22,12 @@ describe('parseNoteLines and mergeNotes, for any notes input', () => {
     );
   });
 
-  it('reads back the labels and values it was given', () => {
+  it('reads back the labels and values it was given', async () => {
     const label = fc
       .string({ minLength: 1, maxLength: 20 })
       .filter((s) => !/[:\r\n]/.test(s) && s.trim() === s && s !== '');
     const value = fc.string({ maxLength: 30 }).filter((s) => !/[\r\n]/.test(s) && s.trim() === s);
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(fc.tuple(label, value), { maxLength: 6 }), (pairs) => {
         const text = pairs.map(([l, v]) => `${l}: ${v}`).join('\n');
         expect(parseNoteLines(text)).toEqual({ notes: pairs, skipped: [] });
@@ -37,8 +37,8 @@ describe('parseNoteLines and mergeNotes, for any notes input', () => {
 });
 
 describe('the CPU maths, for any input', () => {
-  it('never throws on what /proc might hold, and reads only sound times', () => {
-    fc.assert(
+  it('never throws on what /proc might hold, and reads only sound times', async () => {
+    await fc.assert(
       fc.property(fc.string({ unit: 'binary', maxLength: 200 }), (text) => {
         const cpu = parseProcStat(text);
         if (cpu) {
@@ -51,9 +51,9 @@ describe('the CPU maths, for any input', () => {
     );
   });
 
-  it('reads back the ticks of a cpu line, and busy stays within 0 and 100', () => {
+  it('reads back the ticks of a cpu line, and busy stays within 0 and 100', async () => {
     const ticks = fc.array(fc.nat({ max: 1e9 }), { minLength: 10, maxLength: 10 });
-    fc.assert(
+    await fc.assert(
       fc.property(ticks, ticks, (a, b) => {
         const before = parseProcStat(`cpu  ${a.join(' ')}\ncpu0 1 2 3 4`);
         const after = parseProcStat(`cpu  ${b.join(' ')}`);
@@ -73,8 +73,8 @@ describe('the CPU maths, for any input', () => {
     );
   });
 
-  it('writes rows parseLoad reads back', () => {
-    fc.assert(
+  it('writes rows parseLoad reads back', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 0, max: 600 }),
         fc.double({ min: 0, max: 1000, noNaN: true }),

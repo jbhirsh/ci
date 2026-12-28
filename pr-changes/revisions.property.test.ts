@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { parts } from '../lib/test-parts.ts';
 import { bodyProblems, htmlLeadBold, htmlLeadPlain, htmlLink, revisionsPair } from '../pr-template/body.ts';
@@ -198,8 +198,8 @@ const BAD_TAG = /<\/?(?:details|summary|table|thead|tbody|tfoot|tr|td|th|colgrou
 const BOGUS = /<!|<\?|<\/(?![A-Za-z])/;
 
 describe('parseTable', () => {
-  it('never throws, and every revision it keeps passes the grammar', () => {
-    fc.assert(
+  it('never throws, and every revision it keeps passes the grammar', async () => {
+    await fc.assert(
       fc.property(messy, (text) => {
         const t = parseTable(text, REPO);
         for (const r of t.rows) {
@@ -224,48 +224,51 @@ describe('parseTable', () => {
     );
   });
 
-  it.each(parts(4))('agrees with the check on every form of a current revision, in every shape (part %i)', (part) => {
-    const forms: [string, (s: string) => string][] = [
-      ['details', (s) => `<summary><b>👉 ${ahref(s)}</b> (current)</summary>`],
-      ['details', (s) => `<summary><b>${ahref(s)}</b> (current)</summary>`],
-      ['details', (s) => `<summary>${ahref(s)} (current)</summary>`],
-      ['details', (s) => `<summary>${ahref(s)} (current) · note</summary>`],
-      ['details', (s) => `<summary>${ahref(s)}</summary>`],
-      ['details', (s) => `<summary><b>👉 ${ahref(s)}</b>(current)</summary>`],
-      ['details', (s) => `<summary><b>👉 ${ahref(s)} (current)</b></summary>`],
-      ['details', (s) => `<summary>see ${ahref(s)} (current)</summary>`],
-      ['details', (s) => `<summary>${ahref(s).replace('<code>', '<code>0')} (current)</summary>`],
-      ['details', (s) => `<summary>${ahref(s).replace('github.com', 'example.com')} (current)</summary>`],
-      ['table', (s) => `<tr><td><b>👉 ${ahref(s)}</b> (current)</td><td>y</td></tr>`],
-      ['table', (s) => `<tr><td>${ahref(s)} (current)</td><td>y</td></tr>`],
-      ['table', (s) => `<tr><td>${ahref(s)}</td><td>y</td></tr>`],
-      ['md', (s) => `| **👉 ${mdlink(s)}** (current)<br>w | y |`],
-      ['md', (s) => `| ${mdlink(s)} (current)<br>w | y |`],
-      ['md', (s) => `| ${mdlink(s)}<br>fix (current) | y |`],
-      ['md', (s) => `| **👉 ${mdlink(s)}**(current) | y |`],
-      ['md4', (s) => `| 2 (current) | ${mdlink(s)} | w | y |`],
-    ];
-    fc.assert(
-      fc.property(fc.constantFrom(...forms), sha, fc.boolean(), (form, s, spaced) => {
-        const [kind, make] = form;
-        const cell = make(s);
-        const text =
-          kind === 'details'
-            ? `<details${spaced ? ' open' : ''}>\n${cell}\n\n| What changed | Why |\n| --- | --- |\n| a | b |\n\n</details>`
-            : kind === 'table'
-              ? `<table>\n${cell}\n</table>`
-              : cell;
-        const parsed = parseTable(text, REPO).rows.some((r) => r.current);
-        const checked = !bodyProblems(wrap(text), s, { pushed: true }).some((p) => /no current row/.test(p));
-        expect(checked, text).toBe(parsed);
-      }),
-      { ...share(part), numRuns: RUNS / 4 },
-    );
-  });
+  it.each(parts(4))(
+    'agrees with the check on every form of a current revision, in every shape (part %i)',
+    async (part) => {
+      const forms: [string, (s: string) => string][] = [
+        ['details', (s) => `<summary><b>👉 ${ahref(s)}</b> (current)</summary>`],
+        ['details', (s) => `<summary><b>${ahref(s)}</b> (current)</summary>`],
+        ['details', (s) => `<summary>${ahref(s)} (current)</summary>`],
+        ['details', (s) => `<summary>${ahref(s)} (current) · note</summary>`],
+        ['details', (s) => `<summary>${ahref(s)}</summary>`],
+        ['details', (s) => `<summary><b>👉 ${ahref(s)}</b>(current)</summary>`],
+        ['details', (s) => `<summary><b>👉 ${ahref(s)} (current)</b></summary>`],
+        ['details', (s) => `<summary>see ${ahref(s)} (current)</summary>`],
+        ['details', (s) => `<summary>${ahref(s).replace('<code>', '<code>0')} (current)</summary>`],
+        ['details', (s) => `<summary>${ahref(s).replace('github.com', 'example.com')} (current)</summary>`],
+        ['table', (s) => `<tr><td><b>👉 ${ahref(s)}</b> (current)</td><td>y</td></tr>`],
+        ['table', (s) => `<tr><td>${ahref(s)} (current)</td><td>y</td></tr>`],
+        ['table', (s) => `<tr><td>${ahref(s)}</td><td>y</td></tr>`],
+        ['md', (s) => `| **👉 ${mdlink(s)}** (current)<br>w | y |`],
+        ['md', (s) => `| ${mdlink(s)} (current)<br>w | y |`],
+        ['md', (s) => `| ${mdlink(s)}<br>fix (current) | y |`],
+        ['md', (s) => `| **👉 ${mdlink(s)}**(current) | y |`],
+        ['md4', (s) => `| 2 (current) | ${mdlink(s)} | w | y |`],
+      ];
+      await fc.assert(
+        fc.property(fc.constantFrom(...forms), sha, fc.boolean(), (form, s, spaced) => {
+          const [kind, make] = form;
+          const cell = make(s);
+          const text =
+            kind === 'details'
+              ? `<details${spaced ? ' open' : ''}>\n${cell}\n\n| What changed | Why |\n| --- | --- |\n| a | b |\n\n</details>`
+              : kind === 'table'
+                ? `<table>\n${cell}\n</table>`
+                : cell;
+          const parsed = parseTable(text, REPO).rows.some((r) => r.current);
+          const checked = !bodyProblems(wrap(text), s, { pushed: true }).some((p) => /no current row/.test(p));
+          expect(checked, text).toBe(parsed);
+        }),
+        { ...share(part), numRuns: RUNS / 4 },
+      );
+    },
+  );
 
   it.each(parts(SHARES))(
     'reads every sha, current flag, Why and line of an old table, and loses no typed text (part %i)',
-    (part) => {
+    async (part) => {
       const word = fc.stringMatching(/^[A-Za-z0-9 .,_*`()-]{0,12}$/);
       const whyText = fc
         .array(fc.oneof(word, fc.constantFrom('**')), { maxLength: 5 })
@@ -288,7 +291,7 @@ describe('parseTable', () => {
         }
         return out;
       };
-      fc.assert(
+      await fc.assert(
         fc.property(rows, fc.nat(), fc.constantFrom('four', 'two'), (list, at, shape) => {
           const current = at % list.length;
           const text = list
@@ -323,8 +326,8 @@ describe('parseTable', () => {
 });
 
 describe('renderTable', () => {
-  it('writes a block that holds no raw comment, and is stable: read and written again it is the same', () => {
-    fc.assert(
+  it('writes a block that holds no raw comment, and is stable: read and written again it is the same', async () => {
+    await fc.assert(
       fc.property(messy, (text) => {
         const t = parseTable(text, REPO);
         const out = renderTable(t, REPO, { heading: true });
@@ -345,8 +348,8 @@ describe('renderTable', () => {
 
   it.each(parts(SHARES))(
     'writes, reads and writes again the same table, for a table of any shape (part %i)',
-    (part) => {
-      fc.assert(
+    async (part) => {
+      await fc.assert(
         fc.property(smallTables, (t) => {
           const out = renderTable(t, REPO, { heading: true });
           const back = parseTable(out, REPO);
@@ -367,8 +370,8 @@ describe('renderTable', () => {
 
   it.each(parts(SHARES))(
     'keeps what was written: each row and each typed line comes back as typed, up to the escapes it makes (part %i)',
-    (part) => {
-      fc.assert(
+    async (part) => {
+      await fc.assert(
         fc.property(smallTables, (t) => {
           const back = parseTable(renderTable(t, REPO, { heading: false }), REPO);
           back.rows.forEach((r, i) => {
@@ -385,33 +388,36 @@ describe('renderTable', () => {
     },
   );
 
-  it.each(parts(4))('keeps a row of plain words, pipes, code, bold and links exactly as written (part %i)', (part) => {
-    const plainCell = fc.stringMatching(/^[A-Za-z0-9 .,;:'"()_*`[\]/=#&%@!?+—…-]{1,40}$/);
-    const verbatim = fc
-      .tuple(plainCell, plainCell)
-      .map(([a, b]) => `| ${a.trim() || 'a'} | ${b.trim() || 'b'} |`)
-      .filter((r) => !/^\|\s*:?-{3,}:?\s*\|/.test(r));
-    fc.assert(
-      fc.property(fc.array(verbatim, { minLength: 1, maxLength: 12 }), sha, (rows, s) => {
-        const t = {
-          rows: [{ rev: 1, current: true, sha: s, prev: null, note: '', rows, typed: [] }],
-          rest: [],
-          omitted: 0,
-        };
-        const out = renderTable(t, REPO, { heading: false });
-        for (const r of rows) expect(out).toContain(`\n${r}\n`);
-        expect(parseTable(out, REPO).rows[0].rows).toEqual(rows);
-      }),
-      { ...share(part), numRuns: RUNS / 4 },
-    );
-  });
+  it.each(parts(4))(
+    'keeps a row of plain words, pipes, code, bold and links exactly as written (part %i)',
+    async (part) => {
+      const plainCell = fc.stringMatching(/^[A-Za-z0-9 .,;:'"()_*`[\]/=#&%@!?+—…-]{1,40}$/);
+      const verbatim = fc
+        .tuple(plainCell, plainCell)
+        .map(([a, b]) => `| ${a.trim() || 'a'} | ${b.trim() || 'b'} |`)
+        .filter((r) => !/^\|\s*:?-{3,}:?\s*\|/.test(r));
+      await fc.assert(
+        fc.property(fc.array(verbatim, { minLength: 1, maxLength: 12 }), sha, (rows, s) => {
+          const t = {
+            rows: [{ rev: 1, current: true, sha: s, prev: null, note: '', rows, typed: [] }],
+            rest: [],
+            omitted: 0,
+          };
+          const out = renderTable(t, REPO, { heading: false });
+          for (const r of rows) expect(out).toContain(`\n${r}\n`);
+          expect(parseTable(out, REPO).rows[0].rows).toEqual(rows);
+        }),
+        { ...share(part), numRuns: RUNS / 4 },
+      );
+    },
+  );
 });
 
 describe('blank lines in a block', () => {
   it.each(parts(SHARES))(
     'blank lines between and around its lines, anywhere but inside the summary, read as the same revisions, and the current one is still found by the parser and the check (part %i)',
-    (part) => {
-      fc.assert(
+    async (part) => {
+      await fc.assert(
         fc.property(
           // Blank lines depend only on position. Small blocks keep 1,000 runs cheap (8 took ~5 s).
           tables.map((t) => ({
@@ -449,8 +455,8 @@ describe('blank lines in a block', () => {
 describe('addRevision and budgeted', () => {
   it.each(parts(4))(
     'stays within the budget (unless revision 1 and the newest alone are over), never cuts a row, and the check reads it as current (part %i)',
-    (part) => {
-      fc.assert(
+    async (part) => {
+      await fc.assert(
         fc.property(tables, sha, (t, head) => {
           const first = parseTable(renderTable(t, REPO, { heading: false }), REPO);
           const out = budgeted(addRevision(first, { head, prev: ONE, note: '', opened: { sha: ONE, why: '' } }), REPO, {
@@ -486,8 +492,8 @@ describe('addRevision and budgeted', () => {
 
   it.each(parts(SHARES))(
     'keeps every row the author wrote, in order, through any number of pushes (part %i)',
-    (part) => {
-      fc.assert(
+    async (part) => {
+      await fc.assert(
         fc.property(fc.array(fc.array(authorRow, { maxLength: 4 }), { minLength: 1, maxLength: 6 }), (perPush) => {
           let t = parseTable('', REPO);
           const written = [] as string[][];
@@ -516,8 +522,8 @@ describe('addRevision and budgeted', () => {
 });
 
 describe('rangeNote', () => {
-  it('never throws, and writes only a note of its own: code, a number, plain words', () => {
-    fc.assert(
+  it('never throws, and writes only a note of its own: code, a number, plain words', async () => {
+    await fc.assert(
       fc.property(
         sha,
         fc.constantFrom('ahead', 'rewritten', 'gone'),
@@ -535,8 +541,8 @@ describe('rangeNote', () => {
 });
 
 describe('goalSentence', () => {
-  it('never throws and stays one escaped line of at most 200 characters', () => {
-    fc.assert(
+  it('never throws and stays one escaped line of at most 200 characters', async () => {
+    await fc.assert(
       fc.property(fc.array(fc.string(), { maxLength: 6 }), (lines) => {
         const out = goalSentence(['## Goal', ...lines]);
         expect([...out].length).toBeLessThanOrEqual(400);
@@ -571,8 +577,8 @@ describe('withPair (property)', () => {
     .map((parts) => parts.join(''));
   const squash = (t: string) => t.replace(/\s+/g, '');
 
-  it('never throws, is idempotent, and only ever adds the one empty pair', () => {
-    fc.assert(
+  it('never throws, is idempotent, and only ever adds the one empty pair', async () => {
+    await fc.assert(
       fc.property(body, (b) => {
         const out = withPair(b);
         expect(withPair(out)).toBe(out);
@@ -598,8 +604,8 @@ describe('headChain and capChain (property)', () => {
     { maxLength: 10 },
   );
 
-  it('lists heads in order, without a repeat in a row, ending at the head', () => {
-    fc.assert(
+  it('lists heads in order, without a repeat in a row, ending at the head', async () => {
+    await fc.assert(
       fc.property(heads, noise, sha, fc.option(sha, { nil: null }), (ids, extra, head, before) => {
         const events = [...extra, ...ids.map((commit_id) => ({ event: 'head_ref_force_pushed', commit_id }))];
         const chain = headChain(events, { head, before });
@@ -614,8 +620,8 @@ describe('headChain and capChain (property)', () => {
     );
   });
 
-  it('keeps the first head and the latest, each with its true place, in order', () => {
-    fc.assert(
+  it('keeps the first head and the latest, each with its true place, in order', async () => {
+    await fc.assert(
       fc.property(fc.array(sha, { minLength: 2, maxLength: 60 }), fc.integer({ min: 2, max: 25 }), (chain, max) => {
         const { kept, omitted } = capChain(chain, max);
         expect(kept.length).toBeLessThanOrEqual(max);
@@ -632,8 +638,8 @@ describe('headChain and capChain (property)', () => {
 });
 
 describe('headHistory (property)', () => {
-  it('says the first head came from a force-push only when one did, apart from the head', () => {
-    fc.assert(
+  it('says the first head came from a force-push only when one did, apart from the head', async () => {
+    await fc.assert(
       fc.property(fc.array(sha, { maxLength: 20 }), sha, fc.option(sha, { nil: null }), (ids, head, before) => {
         const events = ids.map((commit_id) => ({ event: 'head_ref_force_pushed', commit_id }));
         const { chain, fromTimeline } = headHistory(events, { head, before });
@@ -707,9 +713,9 @@ describe('summaryReader (property)', () => {
     )
     .map(([open, head, parts, close]) => `${open}${head}${parts.join('')}${close}`);
 
-  it('reads every summary line as the old pattern did: the sha, (current), the range and the note, or no match', () => {
+  it('reads every summary line as the old pattern did: the sha, (current), the range and the note, or no match', async () => {
     const read = summaryReader(where);
-    fc.assert(
+    await fc.assert(
       fc.property(label, (line) => {
         expect(read(line)).toEqual(reference(line));
       }),

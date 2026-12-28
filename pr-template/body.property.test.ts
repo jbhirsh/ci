@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { parts } from '../lib/test-parts.ts';
 import { bodyProblems, holdsText, maskFences, renderedLines, revisionsPair } from './body.ts';
@@ -60,8 +60,8 @@ describe('bodyProblems and changes the tool titles', () => {
     fc.constantFrom('- $&', '- $1', '- $`', "- $'", '- $$'),
   );
 
-  it('names exactly the changes whose pair is still empty, whatever the author writes under them', () => {
-    fc.assert(
+  it('names exactly the changes whose pair is still empty, whatever the author writes under them', async () => {
+    await fc.assert(
       fc.property(fc.array(fc.boolean(), { minLength: 1, maxLength: 6 }), whyArb, (filled, why) => {
         const found = bodyProblems(changes(filled, why));
         const empty = filled.flatMap((on, i) => (on ? [] : [i + 1]));
@@ -73,8 +73,8 @@ describe('bodyProblems and changes the tool titles', () => {
 });
 
 describe('bodyProblems', () => {
-  it('never throws, and gives sentences, for any description', () => {
-    fc.assert(
+  it('never throws, and gives sentences, for any description', async () => {
+    await fc.assert(
       fc.property(
         fc.option(
           fc.array(anything).map((a) => a.join('\n')),
@@ -87,9 +87,9 @@ describe('bodyProblems', () => {
     );
   });
 
-  it('never throws for any description and PR event, and a clean pair is never asked for twice', () => {
+  it('never throws for any description and PR event, and a clean pair is never asked for twice', async () => {
     const event = fc.record({ pushed: fc.boolean() }, { requiredKeys: [] });
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(anything).map((a) => a.join('\n')),
         event,
@@ -106,8 +106,8 @@ describe('bodyProblems', () => {
     );
   });
 
-  it('keeps a good description good after more text at the end and inside the goal', () => {
-    fc.assert(
+  it('keeps a good description good after more text at the end and inside the goal', async () => {
+    await fc.assert(
       fc.property(harmless, harmless, (inGoal, after) => {
         const body = GOOD.replace('Make it work.', () => `Make it work. ${inGoal}`) + after;
         expect(bodyProblems(body)).toEqual([]);
@@ -115,8 +115,8 @@ describe('bodyProblems', () => {
     );
   });
 
-  it('gives the same verdict with LF or CRLF', () => {
-    fc.assert(
+  it('gives the same verdict with LF or CRLF', async () => {
+    await fc.assert(
       fc.property(
         fc.array(anything).map((a) => a.join('\n')),
         (body) => {
@@ -126,8 +126,8 @@ describe('bodyProblems', () => {
     );
   });
 
-  it('never lets a fenced or commented heading change the verdict', () => {
-    fc.assert(
+  it('never lets a fenced or commented heading change the verdict', async () => {
+    await fc.assert(
       fc.property(fc.constantFrom('## Checklist', '## Goal', '## Revisions', '### 1. x'), (heading) => {
         expect(bodyProblems(`${GOOD}\n\`\`\`\n${heading}\n\`\`\`\n`)).toEqual([]);
         expect(bodyProblems(`${GOOD}\n<!--\n${heading}\n-->\n`)).toEqual([]);
@@ -135,8 +135,8 @@ describe('bodyProblems', () => {
     );
   });
 
-  it('keeps a good description good when a valid GIF block is put under its change', () => {
-    fc.assert(
+  it('keeps a good description good when a valid GIF block is put under its change', async () => {
+    await fc.assert(
       fc.property(fc.stringMatching(/^[a-z][a-z0-9-]{0,20}$/), harmless, (name, text) => {
         const block = `<!-- pr-gif:${name} -->\n${text.replace(/\]\(\./g, ' ')}\n<!-- /pr-gif:${name} -->`;
         const body = GOOD.replace('Why.', `Why.\n\n${block}`);
@@ -147,8 +147,8 @@ describe('bodyProblems', () => {
     );
   });
 
-  it('always flags a GIF block put at the very end, whatever it says', () => {
-    fc.assert(
+  it('always flags a GIF block put at the very end, whatever it says', async () => {
+    await fc.assert(
       fc.property(fc.stringMatching(/^[a-z][a-z0-9-]{0,20}$/), harmless, (name, text) => {
         const body = `${GOOD}\n<!-- pr-gif:${name} -->\n${text}\n<!-- /pr-gif:${name} -->\n`;
         expect(bodyProblems(body).join('\n')).toContain(`put the GIF block \`pr-gif:${name}\``);
@@ -179,8 +179,8 @@ describe('revisionsPair and maskFences', () => {
     )
     .map((parts) => parts.join(''));
 
-  it('never throws, keeps every offset, and finds a pair exactly where its markers are', () => {
-    fc.assert(
+  it('never throws, keeps every offset, and finds a pair exactly where its markers are', async () => {
+    await fc.assert(
       fc.property(text, (body) => {
         expect(maskFences(body)).toHaveLength(body.length);
         const { starts, ends, at } = revisionsPair(body);
@@ -250,8 +250,8 @@ describe('the current revision of an old-shape description', () => {
   );
   const line = fc.oneof({ weight: 4, arbitrary: row }, { weight: 1, arbitrary: noise });
 
-  it('names the same head as main did for every old-shape table, whatever tags the author typed around it', () => {
-    fc.assert(
+  it('names the same head as main did for every old-shape table, whatever tags the author typed around it', async () => {
+    await fc.assert(
       fc.property(fc.array(line, { minLength: 1, maxLength: 8 }), hex7, (lines, h) => {
         const table = lines.join('\n');
         const body = `${GOOD.slice(0, GOOD.indexOf('## Revisions'))}<!-- pr-changes:revisions -->\n## Revisions\n\n${table}\n<!-- /pr-changes:revisions -->\n`;
@@ -308,8 +308,8 @@ describe("the current revision's rows", () => {
   const passes = (text: string) => !bodyProblems(text, HEAD).some((p) => /Revisions/.test(p));
   const RUN = { numRuns: Number(process.env.REVISIONS_FUZZ_RUNS ?? 1000) };
 
-  it('reads a cell as holding text exactly when it was built with some', () => {
-    fc.assert(
+  it('reads a cell as holding text exactly when it was built with some', async () => {
+    await fc.assert(
       fc.property(cell, ({ text, filled }) => {
         expect(holdsText(text)).toBe(filled);
       }),
@@ -319,8 +319,8 @@ describe("the current revision's rows", () => {
 
   it.each(parts(4))(
     'passes exactly when some row is filled in both cells and none in only one, for LF and CRLF alike (part %i)',
-    () => {
-      fc.assert(
+    async () => {
+      await fc.assert(
         fc.property(rows, (list) => {
           const labels = list.map(([[what, why]]) => [what.filled, why.filled]);
           const wanted = labels.some(([what, why]) => what && why) && !labels.some(([what, why]) => what !== why);
@@ -335,8 +335,8 @@ describe("the current revision's rows", () => {
 
   it.each(parts(4))(
     'keeps a passing table passing when a filled row is added, and fails the placeholder alone (part %i)',
-    () => {
-      fc.assert(
+    async () => {
+      await fc.assert(
         fc.property(rows, fc.tuple(words, words), fc.nat(6), (list, [what, why], at) => {
           const lines = render(list);
           expect(passes(body(['|  |  |']))).toBe(false);
@@ -350,8 +350,8 @@ describe("the current revision's rows", () => {
     },
   );
 
-  it.each(parts(4))('never throws, whatever is typed in the rows (part %i)', () => {
-    fc.assert(
+  it.each(parts(4))('never throws, whatever is typed in the rows (part %i)', async () => {
+    await fc.assert(
       fc.property(fc.array(anything, { maxLength: 8 }), (lines) => {
         const text = body(lines.map((l) => `|${l}|`));
         expect(() => bodyProblems(text, HEAD, { pushed: true })).not.toThrow();
@@ -505,8 +505,8 @@ describe('renderedLines against its old scans (property)', () => {
     .tuple(fc.array(line, { maxLength: 30 }), fc.constantFrom('\n', '\r\n', '\r'))
     .map(([lines, eol]) => lines.join(eol));
 
-  it('reads every body as the old scans did, its tool blocks heard the same, with keepTools or not', () => {
-    fc.assert(
+  it('reads every body as the old scans did, its tool blocks heard the same, with keepTools or not', async () => {
+    await fc.assert(
       fc.property(body, fc.boolean(), (text, keepTools) => {
         const heard: unknown[][] = [];
         const expected: unknown[][] = [];

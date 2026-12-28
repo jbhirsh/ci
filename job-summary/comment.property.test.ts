@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { MAX_CHARS, clean, composeComment, mergeSections, parseSections } from './comment.ts';
 import type { Section } from './comment.ts';
@@ -37,8 +37,8 @@ const distinct = (list: Section[]) => {
 };
 
 describe('parseSections, for any comment', () => {
-  it('never throws, and reads back no more sections than markers', () => {
-    fc.assert(
+  it('never throws, and reads back no more sections than markers', async () => {
+    await fc.assert(
       fc.property(fc.string({ unit: 'binary' }), (body) => {
         const sections = parseSections(body);
         expect(sections.length).toBeLessThanOrEqual(body.split('job-reports:section').length - 1);
@@ -46,8 +46,8 @@ describe('parseSections, for any comment', () => {
     );
   });
 
-  it("reads back what composeComment wrote: each section's names, commit and text", () => {
-    fc.assert(
+  it("reads back what composeComment wrote: each section's names, commit and text", async () => {
+    await fc.assert(
       fc.property(fc.array(section, { maxLength: 6 }), (list) => {
         const sections = distinct(list);
         const back = parseSections(composeComment('o/r', head, sections, by));
@@ -63,8 +63,8 @@ describe('parseSections, for any comment', () => {
     );
   });
 
-  it('stays under the limit and keeps its marker, however long the sections', () => {
-    fc.assert(
+  it('stays under the limit and keeps its marker, however long the sections', async () => {
+    await fc.assert(
       fc.property(fc.array(sectionOf(30_000), { maxLength: 5 }), (list) => {
         const body = composeComment('o/r', head, distinct(list), by);
         expect(body.length).toBeLessThanOrEqual(MAX_CHARS);
@@ -76,8 +76,8 @@ describe('parseSections, for any comment', () => {
 });
 
 describe('mergeSections, for any sections', () => {
-  it("keeps every other workflow's, holds all the run's, and groups by workflow", () => {
-    fc.assert(
+  it("keeps every other workflow's, holds all the run's, and groups by workflow", async () => {
+    await fc.assert(
       fc.property(fc.array(section), fc.array(section), fc.string(), (existing, own, wf) => {
         const mine = own.map((s) => ({ ...s, workflow: wf }));
         const merged = mergeSections(existing, mine, wf);

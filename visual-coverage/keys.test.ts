@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { AS_OWNER, keyOf, shotName } from './keys.ts';
 
@@ -21,11 +21,11 @@ describe('keyOf', () => {
     expect(keyOf('/x', [{ role: ' dialog ', name: 'A\n  B' }])).toBe('/x › dialog:A B');
   });
 
-  it('never throws, and names each pop-up in order', () => {
+  it('never throws, and names each pop-up in order', async () => {
     const word = fc
       .stringMatching(/^[A-Za-z0-9][A-Za-z0-9 :.-]{0,14}[A-Za-z0-9]$/)
       .filter((s) => !s.includes('  ') && !s.includes(' › '));
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(fc.record({ role: fc.constantFrom('dialog', 'menu'), name: word }), {
           maxLength: 3,

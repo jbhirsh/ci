@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { filesToRead, globMatches, unreadFiles } from './coverage.ts';
 
@@ -7,8 +7,8 @@ import { filesToRead, globMatches, unreadFiles } from './coverage.ts';
 const path = fc.stringMatching(/^[A-Za-z0-9_.-]{1,8}(\/[A-Za-z0-9_.-]{1,8}){0,3}$/);
 
 describe('globMatches', () => {
-  it('never throws, and a glob with no wildcard matches only itself', () => {
-    fc.assert(
+  it('never throws, and a glob with no wildcard matches only itself', async () => {
+    await fc.assert(
       fc.property(fc.string(), (glob) => {
         const matched = globMatches(glob, glob);
         if (!/[*?]/.test(glob)) {
@@ -19,8 +19,8 @@ describe('globMatches', () => {
     );
   });
 
-  it('`dir/**` matches every path under the folder', () => {
-    fc.assert(
+  it('`dir/**` matches every path under the folder', async () => {
+    await fc.assert(
       fc.property(path, path, (dir, rest) => {
         expect(globMatches(`${dir}/**`, `${dir}/${rest}`)).toBe(true);
       }),
@@ -29,8 +29,8 @@ describe('globMatches', () => {
 });
 
 describe('filesToRead and unreadFiles', () => {
-  it('keep a subset of the changed files, in order, and never a lockfile', () => {
-    fc.assert(
+  it('keep a subset of the changed files, in order, and never a lockfile', async () => {
+    await fc.assert(
       fc.property(fc.array(fc.oneof(path, fc.constant('package-lock.json'))), (files) => {
         const kept = filesToRead(files);
         expect(kept.every((f) => files.includes(f) && f !== 'package-lock.json')).toBe(true);
@@ -39,8 +39,8 @@ describe('filesToRead and unreadFiles', () => {
     );
   });
 
-  it('a whole PR diff reads every file; no calls read none', () => {
-    fc.assert(
+  it('a whole PR diff reads every file; no calls read none', async () => {
+    await fc.assert(
       fc.property(fc.uniqueArray(path), (files) => {
         const all = [{ name: 'mcp__review__diff', input: {}, result: '' }];
         expect(unreadFiles(files, all, { repoDir: '/r' })).toEqual([]);
@@ -49,8 +49,8 @@ describe('filesToRead and unreadFiles', () => {
     );
   });
 
-  it('a listing of the PR covers exactly the deleted files, never a kept one', () => {
-    fc.assert(
+  it('a listing of the PR covers exactly the deleted files, never a kept one', async () => {
+    await fc.assert(
       fc.property(
         fc.uniqueArray(path).chain((files) => fc.tuple(fc.constant(files), fc.subarray(files))),
         ([files, removed]) => {
@@ -68,8 +68,8 @@ describe('filesToRead and unreadFiles', () => {
     );
   });
 
-  it('a stat covers a deleted file only where its output shows the whole path', () => {
-    fc.assert(
+  it('a stat covers a deleted file only where its output shows the whole path', async () => {
+    await fc.assert(
       fc.property(fc.uniqueArray(path, { minLength: 1 }), path, (files, other) => {
         fc.pre(!files.includes(other) && !files.includes(`.../${other}`));
         // A stat line for a path that isn't any of them: `.../x` or another file.

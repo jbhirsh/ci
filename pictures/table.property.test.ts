@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { imageCell, pictureTable } from './table.ts';
 
@@ -24,8 +24,8 @@ const url = 'https://github.com/user-attachments/assets/x';
 const cells = (line: string) => line.split(/(?<!\\)\|/).slice(1, -1);
 
 describe('a table cell, for any caption', () => {
-  it('escapes it: the cell is one <img> tag, with no | to end the cell', () => {
-    fc.assert(
+  it('escapes it: the cell is one <img> tag, with no | to end the cell', async () => {
+    await fc.assert(
       fc.property(caption, fc.integer({ min: 1, max: 10_000 }), (text, width) => {
         const cell = imageCell(url, text, width);
         expect(cell).not.toMatch(/[|\r\n]/);
@@ -43,8 +43,8 @@ describe('a table cell, for any caption', () => {
 });
 
 describe('pictureTable, for any captions', () => {
-  it('has a header, then a caption row and a picture row a row, each `columns` cells wide', () => {
-    fc.assert(
+  it('has a header, then a caption row and a picture row a row, each `columns` cells wide', async () => {
+    await fc.assert(
       fc.property(
         fc.array(caption, { minLength: 1, maxLength: 12 }),
         fc.integer({ min: 1, max: 4 }),

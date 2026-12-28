@@ -3,7 +3,7 @@ import { runAsScript } from '../lib/test-script.ts';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { blockMessage, cli, openThreads } from './threads.ts';
 import { readyCall, verdict } from './hook.ts';
@@ -108,8 +108,8 @@ describe('the ready-for-review gate', () => {
 });
 
 describe('readyCall (property)', () => {
-  it('never throws, and finds a ready call only in a gh api command', () => {
-    fc.assert(
+  it('never throws, and finds a ready call only in a gh api command', async () => {
+    await fc.assert(
       fc.property(fc.string(), (text) => {
         const found = readyCall(text);
         if (found !== null) expect(text).toContain('ready_for_review');
