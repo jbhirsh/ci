@@ -70,7 +70,7 @@ describe.skipIf(!runs)('crawl pass 4 edges, in WebKit', () => {
           for (const step of steps) await page.evaluate(`document.querySelectorAll('button')[${step.nth}].click()`);
         },
         triggers: async () => controls.map(() => ({ name: 'Open', sig: 'o' })),
-        clickTrigger: () => page.locator('#o').click(),
+        clickTrigger: async (nth: number) => (await page.locator('#o').click(), nth),
         links: async () => [],
         add: (o) => void keys.push(o.key),
         skip: () => undefined,

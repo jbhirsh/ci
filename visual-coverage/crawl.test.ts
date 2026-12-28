@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { crawl, onPages, otherPageClicks, replay } from './crawl.ts';
+import { crawl, onPages, openNow, otherPageClicks, replay } from './crawl.ts';
 
 // crawl.ts's limits, written again here so that changing one is noticed.
 const MAX_PAGES = 120;
@@ -289,6 +289,91 @@ describe('crawl, pop-ups', () => {
     await replay(f.page, 'http://app.test', '/', steps, {});
     expect(f.log.timeouts).toEqual([HANDLED_LIMIT_MS, HANDLED_LIMIT_MS, HANDLED_LIMIT_MS, HANDLED_LIMIT_MS]);
     expect(f.log.waits).toEqual([HANDLED_LIMIT_MS]);
+  });
+
+  /** Replays one click on `Go`, recorded at `nth`, and says which of the page's controls it hit. */
+  const replayedGo = async (names: string[], nth: number): Promise<string | undefined> => {
+    const triggers = names.map((name, at) => ({ name, opens: `${name}@${at}` }));
+    const f = fake({ '/': { triggers } });
+    await replay(f.page, 'http://app.test', '/', [{ scope: 'body', nth, name: 'Go' }], {});
+    return (await openNow(f.page))[0]?.name;
+  };
+
+  it('replays a click on the control of the recorded name, wherever it has moved', async () => {
+    expect(await replayedGo(['Go', 'Ask'], 1)).toBe('Go@0');
+    expect(await replayedGo(['x', 'x', 'Go'], 0)).toBe('Go@2');
+  });
+
+  it('takes the nearest of several controls with that name', async () => {
+    const names = ['Go', 'x', 'x', 'Go', 'x', 'x', 'x', 'x', 'Go'];
+    for (const [nth, at] of [
+      [1, 0],
+      [2, 3],
+      [3, 3],
+      [4, 3],
+      [5, 3],
+      [6, 8],
+      [7, 8],
+    ] as const)
+      expect(await replayedGo(names, nth)).toBe(`Go@${at}`);
+  });
+
+  it('takes the recorded position when no control has that name', async () => {
+    expect(await replayedGo(['x', 'y'], 1)).toBe('y@1');
+  });
+
+  /**
+   * A page whose first control, a "+1", is there on some loads: the ones the list is read on.
+   * Clicking it changes the controls, so the page is loaded again before the next click.
+   */
+  const losesOne = (opens: Partial<Trigger>, shows: (load: number) => boolean): Site => {
+    let loads = 0;
+    const kept: Trigger[] = [
+      { name: 'Helper', ...opens },
+      { name: 'Ask', opens: 'Ask' },
+    ];
+    return {
+      '/': {
+        panels: { Helper: {} },
+        get triggers() {
+          loads += 1;
+          return shows(loads) ? [{ name: '+1', becomes: [] }, ...kept] : kept;
+        },
+      },
+    };
+  };
+
+  it('records a pop-up’s click where the control is, when one before it has gone', async () => {
+    const f = fake(losesOne({ opens: 'Helper' }, (load) => load === 2));
+    const c = await crawl(f.page, 'http://app.test', { panels: false });
+    expect(c.offered.find((o) => o.key.endsWith('Helper'))?.steps).toEqual([{ scope: 'body', nth: 0, name: 'Helper' }]);
+  });
+
+  it('records nothing under the name of a control that has gone', async () => {
+    let loads = 0;
+    const menu: Trigger = { name: 'Menu', opens: 'Menu' };
+    const helper: Trigger = { name: 'Helper', opens: 'Helper' };
+    const f = fake({
+      '/': {
+        // The "+1" is on the load the list is read on, after a control that opens something.
+        get triggers() {
+          loads += 1;
+          return loads === 2 ? [menu, { name: '+1' }, helper] : [menu, helper];
+        },
+      },
+    });
+    const c = await crawl(f.page, 'http://app.test', { panels: false });
+    const steps = c.offered.flatMap((o) => o.steps);
+    expect(steps).toContainEqual({ scope: 'body', nth: 1, name: 'Helper' });
+    expect(steps.map((s) => s.name)).not.toContain('+1');
+    expect(c.skipped).toContain('/: "+1" (could not be clicked)');
+  });
+
+  it('records a panel’s click where the control is, too', async () => {
+    // Loads 1 to 6 reach the panel pass's read of the list. Its click comes after a later load.
+    const f = fake(losesOne({ panel: 'Helper' }, (load) => load <= 6));
+    const c = await crawl(f.page, 'http://app.test', {});
+    expect(c.offered.find((o) => o.key.endsWith('Helper'))?.steps).toEqual([{ scope: 'body', nth: 0, name: 'Helper' }]);
   });
 
   it('goes no deeper than the depth limit', async () => {
