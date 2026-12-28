@@ -84,6 +84,10 @@ describe('a line a tool reads', () => {
     expect(directives('// nosemgrep: x -- why')).toEqual(['nosemgrep: x -- why']);
   });
 
+  it('takes a mark off the start of the line alone', () => {
+    expect(directives('eslint-disable a // b')).toEqual(['eslint-disable a // b']);
+  });
+
   it('takes the closing mark off', () => {
     expect(directives('/* @public*/')).toEqual(['@public']);
     expect(directives('/* @license a */ b')).toEqual(['@license a */ b']);
@@ -132,6 +136,7 @@ describe('a script, in detail', () => {
     ['a comment after a value', 'const a = 1 /* one */;', 'const a = 1;', 'a.ts'],
     ['a comment in empty JSX braces', 'const a = <b c="1">{\n// one\n}</b>;', 'const a = <b c="1">{}</b>;', 'a.tsx'],
     ['blank space between tags', 'const a = <p>\n  <b />\n</p>;', 'const a = <p><b /></p>;', 'a.tsx'],
+    ['a comment that quotes a hashbang', '// one #!a\nf();', '// two #!b\nf();', 'a.ts'],
     ['a hashbang kept', '#!/usr/bin/env node\n// one\nf();', '#!/usr/bin/env node\nf();', 'a.ts'],
   ])('reads %s as the same', (_name, before, after, file) => {
     expect(same(file, before, after)).toBe(true);
@@ -233,6 +238,16 @@ describe('YAML, line by line', () => {
   it('takes the key after list dashes as the block’s column', () => {
     expect(code('-   a: |', '      x', '    # out')).toBe(is('-   a: |', '      x'));
     expect(code('- - a: |', '      x', '    # out')).toBe(is('- - a: |', '      x'));
+  });
+
+  it('takes list dashes only from the start of a line', () => {
+    expect(code('a- b: |', ' x', ' # one')).toBe(is('a- b: |', ' x', ' # one'));
+  });
+
+  it('reads a line of only spaces as part of the block', () => {
+    expect(code(' key: |', '   x', ' ', '   # one')).toBe(is(' key: |', '   x', ' ', '   # one'));
+    // The quote after it still makes a # line data.
+    expect(code(' run: |', '   # one', ' ', '   echo "a')).toBe(is(' run: |', '   # one', ' ', '   echo "a'));
   });
 
   it('looks for data no further than the script’s own block', () => {
