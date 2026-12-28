@@ -11,6 +11,7 @@ import { ghApi } from '../lib/comment.ts';
 import type { Api } from '../lib/comment.ts';
 import { isMain } from '../lib/entry.ts';
 import { newest, pages } from '../lib/github.ts';
+import { isRunState } from '../visual-review/status.ts';
 import { posting } from '../visual-review/verdict.ts';
 import { REVIEW_CHECK, reviewed } from './history.ts';
 
@@ -49,8 +50,24 @@ export function statusPasses({ context, state, description }: Status): boolean {
 }
 
 /**
- * What a commit still waits on, or null when every check passed. The review, CodeQL and a screen
- * check that only waits for the owner don't count. `required` is what the branch rule requires.
+ * A screenshot run's old row that nothing will end: a run posts it only while the rule requires it
+ * (visual-shots/row.ts). The verdict's row and the run itself hold a review while a run is going.
+ */
+function left({ context, state, description }: Status, required: string[]): boolean {
+  // The live count of an older copy of progress.ts has no prefix, so a bare part number counts too.
+  const run = isRunState(description) || /^P\d+ /.test(description ?? '');
+  return run && state === 'pending' && !required.includes(context) && !SCREEN_CONTEXTS.includes(context);
+}
+
+/** The first status that holds the review back. */
+function holds(statuses: Status[], required: string[]): Status | undefined {
+  return statuses.find((s) => !statusPasses(s) && !left(s, required));
+}
+
+/**
+ * What a commit still waits on, or null when every check passed. The review, CodeQL, a screen
+ * check awaiting the tick and an old screenshot row (`left`) don't count. `required` is the branch
+ * rule's.
  */
 export function waitsOn(runs: Run[], checks: Check[], statuses: Status[], required: string[]): string | null {
   // CodeQL's default setup runs as `dynamic`, and no branch rule requires it.
@@ -71,7 +88,7 @@ export function waitsOn(runs: Run[], checks: Check[], statuses: Status[], requir
   const latest = [...byName.values()].map((all) => newest(all) as Check);
   const bad = latest.find((c) => c.status !== 'completed' || !OK.includes(c.conclusion ?? ''));
   if (bad) return `the check "${bad.name}"`;
-  const red = statuses.find((s) => !statusPasses(s));
+  const red = holds(statuses, required);
   if (red) return `the status "${red.context}"`;
   const reported = new Set([...latest.map((c) => c.name), ...statuses.map((s) => s.context)]);
   const missing = required.find(
@@ -96,7 +113,7 @@ export function decide(api: Api, repo: string, pull: Pull, required: string[]): 
   const { sha } = pull.head;
   // One request that rules out most drafts, so it comes first. The token has 1,000 an hour.
   const statuses = pages(api, `repos/${repo}/commits/${sha}/status`, 'statuses') as Status[];
-  const red = statuses.find((s) => !statusPasses(s));
+  const red = holds(statuses, required);
   if (red) return { why: `waiting for the status "${red.context}"` };
   const runs = pages(api, `repos/${repo}/actions/runs?head_sha=${sha}`, 'workflow_runs') as Run[];
   const reviews = runs.filter((r) => r.path === OWN[0] && r.event === 'pull_request');
