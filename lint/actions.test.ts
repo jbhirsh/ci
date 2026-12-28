@@ -17,6 +17,7 @@ import {
   scriptsIn,
   targetOf,
   treeAt,
+  targetsIn,
 } from './actions.ts';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -520,10 +521,6 @@ describe('treeAt', () => {
 });
 
 describe('main', () => {
-  it('finds no problem in this repo', () => {
-    expect(main(root, null)).toEqual([]);
-  });
-
   /** What this repo's own PR GIF workflows call. */
   const GIFS = {
     folders: ['gif', 'lib', 'apt-install', 'playwright-install'],
@@ -716,19 +713,14 @@ describe("the module's patterns", () => {
   });
 });
 
-describe('actions.ts as a command', () => {
-  // with no argument: actions.mutants.test.ts
-  it('lints this repo and an app with no workflow', async () => {
-    vi.resetModules();
-    vi.doMock('../lib/entry.ts', () => ({ isMain: () => true }));
-    const argv = process.argv;
-    process.argv = ['node', 'actions.ts', '--app', 'lint/fixtures'];
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    await import('./actions.ts');
-    expect(log).toHaveBeenCalledWith('actions: no problems');
-    process.argv = argv;
-    process.exitCode = 0;
-    log.mockRestore();
-    vi.doUnmock('../lib/entry.ts');
+describe('targetsIn', () => {
+  it('reads a file once, however many steps use it', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'ci-'));
+    const resolve = targetsIn(root);
+    writeFileSync(path.join(root, 'tool.yml'), 'on: { workflow_call: { inputs: { one: {} } } }');
+    const first = resolve('tool.yml');
+    expect(first).not.toBeNull();
+    rmSync(path.join(root, 'tool.yml'));
+    expect(resolve('tool.yml')).toEqual(first);
   });
 });

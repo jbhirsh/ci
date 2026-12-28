@@ -502,20 +502,26 @@ function files(dir: string, keep: (name: string) => boolean): string[] {
   });
 }
 
-const read = (file: string) => parse(readFileSync(file, 'utf8'));
+/** Reads YAML files, each once however many steps use it. Null for one that isn't there. */
+function reader() {
+  const known = new Map<string, unknown>();
+  return (file: string) => {
+    if (!known.has(file)) known.set(file, existsSync(file) ? parse(readFileSync(file, 'utf8')) : null);
+    return known.get(file);
+  };
+}
 
 /**
  * What a `jbhirsh/ci/<path>` reference names in a checkout of this repo: an
- * action's folder or a workflow file, or null. The sync lints the workflows
- * it is about to write with it (sync/sync.ts).
+ * action's folder or a workflow file, or null. The sync's tests lint
+ * the workflows it writes with it (sync/content.test.ts).
  *
  * @param root this repo's checkout
+ * @param read gives a file's YAML
  */
-export function targetsIn(root: string): (target: string) => Target | null {
-  return (target) => {
-    const file = target.endsWith('.yml') ? path.join(root, target) : path.join(root, target, 'action.yml');
-    return existsSync(file) ? targetOf(read(file)) : null;
-  };
+export function targetsIn(root: string, read = reader()): (target: string) => Target | null {
+  return (target) =>
+    targetOf(read(target.endsWith('.yml') ? path.join(root, target) : path.join(root, target, 'action.yml')));
 }
 
 /**
@@ -525,7 +531,8 @@ export function targetsIn(root: string): (target: string) => Target | null {
  * @param app an app's checkout
  */
 export function main(root: string, app: string | null) {
-  const resolve = targetsIn(root);
+  const read = reader();
+  const resolve = targetsIn(root, read);
   const tree = treeAt(root);
   const exists = (target: string) => resolve(target) !== null;
   const rel = (base: string, file: string) => path.relative(base, file);
@@ -541,7 +548,7 @@ export function main(root: string, app: string | null) {
   // workflow never wakes one. Counting pr-gif.yml ("PR GIFs") would pass a caller whose
   // recording workflow is gone (ci#176).
   const named = (base: string) => {
-    const docs = workflows(base).map((file) => [file, read(file)] as const);
+    const docs = workflows(base).map((file) => [file, read(file) as Doc | null] as const);
     const runs = docs.filter(([, doc]) => {
       const on = isObject(doc) ? triggers(doc as Doc) : new Set<string>();
       return !(on.size === 1 && on.has('workflow_call'));
