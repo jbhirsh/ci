@@ -70,7 +70,7 @@ export async function warm(browser: Browser) {
  * Opens the built page in `browser` as `scenario` asks (its window, or a
  * phone's), its pauses made instant. So is the page's smooth scroll, unless `motion` keeps it.
  *
- * @returns the page, and `play`, which plays the scenario on it
+ * @returns the page, the instant moves, and `play`, which plays it all
  */
 export async function openScenario(browser: Browser, scenario: Scenario, motion = false) {
   const dir = mkdtempSync(path.join(tmpdir(), 'scenario-'));
@@ -88,6 +88,7 @@ export async function openScenario(browser: Browser, scenario: Scenario, motion 
   const gif = instant();
   return {
     page,
+    gif,
     play: async () => {
       await scenario.ready?.(page, gif);
       await scenario.play(page, gif);

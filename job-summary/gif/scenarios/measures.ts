@@ -58,6 +58,45 @@ async function pick(page: Page, gif: Helpers, target: Locator) {
   await gif.click(page, target);
 }
 
+/** What the scenario does, a part at a time. measures.test.ts plays each part and looks at the page after it. */
+export const PARTS: { does: string; play: Scenario['play'] }[] = [
+  {
+    does: 'opens games',
+    play: async (page, gif) => {
+      await gif.hold(800);
+      // Over the card, then the card brought up to the window's top.
+      await gif.glide(page, { x: 200, y: 500 });
+      await bring(page, gif, page.locator('#measures-card'), { top: true });
+      await gif.hold(600);
+      await pick(page, gif, page.locator(GAMES));
+      await gif.hold(1400);
+    },
+  },
+  {
+    does: 'picks Games.bgg',
+    play: async (page, gif) => {
+      await pick(page, gif, row(page, 'Games.bgg'));
+      await bring(page, gif, page.locator('#measures .detail'));
+      await gif.hold(2200);
+    },
+  },
+  {
+    does: 'shows the cold start',
+    play: async (page, gif) => {
+      await pick(page, gif, page.locator(COLD));
+      await gif.hold(1400);
+    },
+  },
+  {
+    does: 'picks its database row',
+    play: async (page, gif) => {
+      await pick(page, gif, row(page, 'Opening the database'));
+      await bring(page, gif, page.locator('#measures .detail'));
+      await gif.hold(2600);
+    },
+  },
+];
+
 export default {
   path: '/',
   viewport: { width: 402, height: 874 },
@@ -68,20 +107,6 @@ export default {
     await gif.glide(page, { x: 200, y: 120 });
   },
   play: async (page, gif) => {
-    await gif.hold(800);
-    // Over the card, then the card brought up to the window's top.
-    await gif.glide(page, { x: 200, y: 500 });
-    await bring(page, gif, page.locator('#measures-card'), { top: true });
-    await gif.hold(600);
-    await pick(page, gif, page.locator(GAMES));
-    await gif.hold(1400);
-    await pick(page, gif, row(page, 'Games.bgg'));
-    await bring(page, gif, page.locator('#measures .detail'));
-    await gif.hold(2200);
-    await pick(page, gif, page.locator(COLD));
-    await gif.hold(1400);
-    await pick(page, gif, row(page, 'Opening the database'));
-    await bring(page, gif, page.locator('#measures .detail'));
-    await gif.hold(2600);
+    for (const { play } of PARTS) await play(page, gif);
   },
 } satisfies Scenario;
