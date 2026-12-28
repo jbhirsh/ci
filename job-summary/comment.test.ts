@@ -3,30 +3,53 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as fc from 'fast-check';
-import { describe, expect, it, vi } from 'vitest';
-import {
-  END,
-  AUTHOR,
-  MARKER,
-  MAX_CHARS,
-  PAGES,
-  clean,
-  composeComment,
-  explain,
-  findComment,
-  jobOrder,
-  keepComments,
-  main,
-  mergeSections,
-  parseSections,
-  pullRequestsOf,
-  readSections,
-  statusOf,
-  updateComment,
-} from './comment.ts';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { runAsScript } from '../lib/test-script.ts';
 import type { Api } from '../lib/comment.ts';
 import type { Download, Section } from './comment.ts';
+
+// Loaded afresh for each test, or Stryker would miss changes to its constants.
+let END: (typeof import('./comment.ts'))['END'];
+let AUTHOR: (typeof import('./comment.ts'))['AUTHOR'];
+let MARKER: (typeof import('./comment.ts'))['MARKER'];
+let MAX_CHARS: (typeof import('./comment.ts'))['MAX_CHARS'];
+let PAGES: (typeof import('./comment.ts'))['PAGES'];
+let clean: (typeof import('./comment.ts'))['clean'];
+let composeComment: (typeof import('./comment.ts'))['composeComment'];
+let explain: (typeof import('./comment.ts'))['explain'];
+let findComment: (typeof import('./comment.ts'))['findComment'];
+let jobOrder: (typeof import('./comment.ts'))['jobOrder'];
+let keepComments: (typeof import('./comment.ts'))['keepComments'];
+let main: (typeof import('./comment.ts'))['main'];
+let mergeSections: (typeof import('./comment.ts'))['mergeSections'];
+let parseSections: (typeof import('./comment.ts'))['parseSections'];
+let pullRequestsOf: (typeof import('./comment.ts'))['pullRequestsOf'];
+let readSections: (typeof import('./comment.ts'))['readSections'];
+let statusOf: (typeof import('./comment.ts'))['statusOf'];
+let updateComment: (typeof import('./comment.ts'))['updateComment'];
+beforeEach(async () => {
+  vi.resetModules();
+  ({
+    END,
+    AUTHOR,
+    MARKER,
+    MAX_CHARS,
+    PAGES,
+    clean,
+    composeComment,
+    explain,
+    findComment,
+    jobOrder,
+    keepComments,
+    main,
+    mergeSections,
+    parseSections,
+    pullRequestsOf,
+    readSections,
+    statusOf,
+    updateComment,
+  } = await import('./comment.ts'));
+});
 
 const REPO = 'jbhirsh/BoardGames';
 const HEAD = '69e83c5aa1b2c3d4e5f60718293a4b5c6d7e8f90';
@@ -330,8 +353,11 @@ describe('composeComment', () => {
 
 describe("composeComment at GitHub's limit", () => {
   /** The note a cut comment ends its sections with. */
-  const note = /…cut here[^\n]*/.exec(composeComment(REPO, HEAD, [sec('A', 'a', 'z'.repeat(MAX_CHARS))], by))?.[0];
-  if (!note) throw new Error('no note');
+  let note = '';
+  beforeEach(() => {
+    note = /…cut here[^\n]*/.exec(composeComment(REPO, HEAD, [sec('A', 'a', 'z'.repeat(MAX_CHARS))], by))?.[0] ?? '';
+    expect(note).not.toBe('');
+  });
   /** The comment with a small section, then one of `n` characters. */
   const compose = (n: number) => composeComment(REPO, HEAD, [sec('A', 'a', 'small'), sec('B', 'b', 'x'.repeat(n))], by);
 

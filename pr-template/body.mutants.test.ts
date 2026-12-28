@@ -1,5 +1,14 @@
-import { describe, expect, it } from 'vitest';
-import { bodyProblems, maskFences, renderedLines, revisionsPair } from './body.ts';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Loaded afresh for each test, or Stryker would miss changes to its constants.
+let bodyProblems: (typeof import('./body.ts'))['bodyProblems'];
+let maskFences: (typeof import('./body.ts'))['maskFences'];
+let renderedLines: (typeof import('./body.ts'))['renderedLines'];
+let revisionsPair: (typeof import('./body.ts'))['revisionsPair'];
+beforeEach(async () => {
+  vi.resetModules();
+  ({ bodyProblems, maskFences, renderedLines, revisionsPair } = await import('./body.ts'));
+});
 
 const GOOD = [
   '## Goal',

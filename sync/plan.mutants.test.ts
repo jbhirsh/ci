@@ -1,6 +1,19 @@
-import { describe, expect, it } from 'vitest';
-import { blockers, changesFor, commitMessage, holds, lineDiff, PR_TITLE, prBody, report } from './plan.ts';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Change } from './plan.ts';
+
+// Loaded afresh for each test, or Stryker would miss changes to its constants.
+let blockers: (typeof import('./plan.ts'))['blockers'];
+let changesFor: (typeof import('./plan.ts'))['changesFor'];
+let commitMessage: (typeof import('./plan.ts'))['commitMessage'];
+let holds: (typeof import('./plan.ts'))['holds'];
+let lineDiff: (typeof import('./plan.ts'))['lineDiff'];
+let PR_TITLE: (typeof import('./plan.ts'))['PR_TITLE'];
+let prBody: (typeof import('./plan.ts'))['prBody'];
+let report: (typeof import('./plan.ts'))['report'];
+beforeEach(async () => {
+  vi.resetModules();
+  ({ blockers, changesFor, commitMessage, holds, lineDiff, PR_TITLE, prBody, report } = await import('./plan.ts'));
+});
 
 const SHA = 'abcdef0123456789abcdef0123456789abcdef01';
 

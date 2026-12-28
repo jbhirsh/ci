@@ -1,16 +1,21 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ts from 'typescript';
 import { isolateGit } from '../mutation/test-repo.ts';
-import {
-  cli,
-  keyLines,
-  knipSuppressions,
-  readKnipConfig,
-  suppressions,
-  suppressionsMessage,
-  suppressionTags,
-} from './suppressions.ts';
 import { app, cleanApps } from './test-app.ts';
+
+// Loaded afresh for each test, or Stryker would miss changes to its constants.
+let cli: (typeof import('./suppressions.ts'))['cli'];
+let keyLines: (typeof import('./suppressions.ts'))['keyLines'];
+let knipSuppressions: (typeof import('./suppressions.ts'))['knipSuppressions'];
+let readKnipConfig: (typeof import('./suppressions.ts'))['readKnipConfig'];
+let suppressions: (typeof import('./suppressions.ts'))['suppressions'];
+let suppressionsMessage: (typeof import('./suppressions.ts'))['suppressionsMessage'];
+let suppressionTags: (typeof import('./suppressions.ts'))['suppressionTags'];
+beforeEach(async () => {
+  vi.resetModules();
+  ({ cli, keyLines, knipSuppressions, readKnipConfig, suppressions, suppressionsMessage, suppressionTags } =
+    await import('./suppressions.ts'));
+});
 
 let restoreGit: () => void;
 beforeEach(() => {

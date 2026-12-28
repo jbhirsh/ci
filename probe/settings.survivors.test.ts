@@ -1,5 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import { parseNodeSettings, parseSettings } from './settings.ts';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Loaded afresh for each test, or Stryker would miss changes to its constants.
+let parseNodeSettings: (typeof import('./settings.ts'))['parseNodeSettings'];
+let parseSettings: (typeof import('./settings.ts'))['parseSettings'];
+beforeEach(async () => {
+  vi.resetModules();
+  ({ parseNodeSettings, parseSettings } = await import('./settings.ts'));
+});
 
 const base = {
   requests: [{ name: 'a', path: '/x' }],

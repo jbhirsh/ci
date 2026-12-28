@@ -1,6 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createGuard } from '../review/guard.ts';
-import { ALLOWED, TOOLS, allowedCommand, fixerEnv, queryOptions } from './sdk.ts';
+
+// Loaded afresh for each test, or Stryker would miss changes to its constants.
+let ALLOWED: (typeof import('./sdk.ts'))['ALLOWED'];
+let TOOLS: (typeof import('./sdk.ts'))['TOOLS'];
+let allowedCommand: (typeof import('./sdk.ts'))['allowedCommand'];
+let fixerEnv: (typeof import('./sdk.ts'))['fixerEnv'];
+let queryOptions: (typeof import('./sdk.ts'))['queryOptions'];
+beforeEach(async () => {
+  vi.resetModules();
+  ({ ALLOWED, TOOLS, allowedCommand, fixerEnv, queryOptions } = await import('./sdk.ts'));
+});
 
 const guard = createGuard({ roots: ['/app'], cwd: '/app' });
 const options = (over: { readOnly?: boolean; web?: boolean } = {}) =>

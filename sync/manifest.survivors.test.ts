@@ -1,5 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import { manifestProblems, pathProblem } from './manifest.ts';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Loaded afresh for each test, or Stryker would miss changes to its constants.
+let manifestProblems: (typeof import('./manifest.ts'))['manifestProblems'];
+let pathProblem: (typeof import('./manifest.ts'))['pathProblem'];
+beforeEach(async () => {
+  vi.resetModules();
+  ({ manifestProblems, pathProblem } = await import('./manifest.ts'));
+});
 
 const all = ['BoardGames', 'fog-and-frontier', 'sift'];
 const entry = (more: Record<string, unknown> = {}) => ({
