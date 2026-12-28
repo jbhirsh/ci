@@ -523,35 +523,41 @@ describe('main', () => {
   it('finds no problem in this repo', () => {
     expect(main(root, null)).toEqual([]);
   });
-  it('fails on a script one action.yml and one workflow run, once it is renamed', () => {
+
+  /** What this repo's own PR GIF workflows call. */
+  const GIFS = {
+    folders: ['gif', 'lib', 'apt-install', 'playwright-install'],
+    workflows: ['pr-gif.yml', 'pr-gif-attach.yml'],
+  };
+  /**
+   * Runs `check` on a copy of these folders and workflows of this repository. They call nothing outside
+   * them, so the lint finds nothing in them. Copying and reading the whole repository takes longer than the rest.
+   */
+  const onCopy = (check: (copy: string) => void, { folders, workflows } = GIFS) => {
     const copy = mkdtempSync(path.join(tmpdir(), 'ci-'));
     try {
-      cpSync(root, copy, {
-        recursive: true,
-        filter: (from) => !/[/\\](node_modules|\.git|\.claude|coverage)$/.test(from),
-      });
-      renameSync(path.join(copy, 'pins', 'check.ts'), path.join(copy, 'pins', 'check.mjs'));
-      expect(main(copy, null)).toEqual([
-        'pins/action.yml: step 2 (Check for pins without a reason): $GITHUB_ACTION_PATH/check.ts: no pins/check.ts in this repo',
-        '.github/workflows/ci.yml: job check step 9 (Pins (pins/check.ts, as the apps run it)): runs pins/check.ts: no pins/check.ts in this repo',
-      ]);
-    } finally {
-      rmSync(copy, { recursive: true, force: true });
-    }
-  });
-  /** Runs `check` on a copy of this repository. */
-  const onCopy = (check: (copy: string) => void) => {
-    const copy = mkdtempSync(path.join(tmpdir(), 'ci-'));
-    try {
-      cpSync(root, copy, {
-        recursive: true,
-        filter: (from) => !/[/\\](node_modules|\.git|\.claude|coverage)$/.test(from),
-      });
+      for (const file of [...folders, ...workflows.map((name) => path.join('.github', 'workflows', name))])
+        cpSync(path.join(root, file), path.join(copy, file), { recursive: true });
       check(copy);
     } finally {
       rmSync(copy, { recursive: true, force: true });
     }
   };
+
+  it('fails on a script one action.yml and one workflow run, once it is renamed', () => {
+    const folders = ['commits', 'job-summary', 'lint', 'mutation', 'pins', 'prose', 'test-limits', 'waits'];
+    onCopy(
+      (copy) => {
+        expect(main(copy, null)).toEqual([]);
+        renameSync(path.join(copy, 'pins', 'check.ts'), path.join(copy, 'pins', 'check.mjs'));
+        expect(main(copy, null)).toEqual([
+          'pins/action.yml: step 2 (Check for pins without a reason): $GITHUB_ACTION_PATH/check.ts: no pins/check.ts in this repo',
+          '.github/workflows/ci.yml: job check step 9 (Pins (pins/check.ts, as the apps run it)): runs pins/check.ts: no pins/check.ts in this repo',
+        ]);
+      },
+      { folders: [...GIFS.folders, ...folders], workflows: ['ci.yml'] },
+    );
+  });
   it.each<[string, (caller: string) => string, unknown[]]>([
     ['passes one that keeps them', (caller) => caller, []],
     [
@@ -575,8 +581,7 @@ describe('main', () => {
       const file = path.join(copy, '.github', 'workflows', 'gifs.yml');
       writeFileSync(file, change(caller));
       const found = main(copy, null);
-      if (problems.length === 0) expect(found).toEqual([]);
-      else expect(found).toEqual(expect.arrayContaining(problems));
+      expect(found).toEqual(problems);
     });
   });
   it.each<[string, boolean, string[]]>([
@@ -592,7 +597,6 @@ describe('main', () => {
   ])('%s', (_, called, problems) => {
     onCopy((copy) => {
       const dir = path.join(copy, '.github', 'workflows');
-      rmSync(path.join(dir, 'gifs.yml'), { force: true });
       const attach = readFileSync(path.join(root, 'lint', 'fixtures', 'pr-gif-attach-caller.yml'), 'utf8');
       writeFileSync(path.join(dir, 'gifs-attach.yml'), attach);
       if (called)
@@ -610,7 +614,12 @@ describe('main', () => {
       path.join(app, '.github', 'workflows', 'ci.yml'),
       'jobs:\n  a:\n    steps:\n      - uses: jbhirsh/ci/commits@main\n        with:\n          nope: 1\n',
     );
-    expect(main(root, app)).toEqual(['.github/workflows/ci.yml: job a step 1: passes undeclared input nope']);
+    onCopy(
+      (copy) => {
+        expect(main(copy, app)).toEqual(['.github/workflows/ci.yml: job a step 1: passes undeclared input nope']);
+      },
+      { folders: ['commits'], workflows: [] },
+    );
   });
 
   /** Lints an app that holds the callers this repo gives the apps, each changed by `change`. */
@@ -625,7 +634,11 @@ describe('main', () => {
     put('pr-gif.yml', 'pr-gif.yml');
     put('pr-gif-manual.yml', 'pr-gif-manual.yml');
     put('pr-gif-attach.yml', 'pr-gif-attach.yml');
-    return main(root, app);
+    let errors: string[] = [];
+    onCopy((copy) => {
+      errors = main(copy, app);
+    });
+    return errors;
   };
   it("passes an app's GIF callers that keep their rules", () => {
     expect(appFound((_, text) => text)).toEqual([]);
@@ -704,17 +717,15 @@ describe("the module's patterns", () => {
 });
 
 describe('actions.ts as a command', () => {
-  it.each([
-    [[], 'actions: no problems'],
-    [['--app', 'lint/fixtures'], 'actions: no problems'],
-  ])('lints this repo, with %j', async (args, said) => {
+  // with no argument: actions.mutants.test.ts
+  it('lints this repo and an app with no workflow', async () => {
     vi.resetModules();
     vi.doMock('../lib/entry.ts', () => ({ isMain: () => true }));
     const argv = process.argv;
-    process.argv = ['node', 'actions.ts', ...args];
+    process.argv = ['node', 'actions.ts', '--app', 'lint/fixtures'];
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     await import('./actions.ts');
-    expect(log).toHaveBeenCalledWith(said);
+    expect(log).toHaveBeenCalledWith('actions: no problems');
     process.argv = argv;
     process.exitCode = 0;
     log.mockRestore();

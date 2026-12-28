@@ -187,15 +187,15 @@ describe('bodyProblems', () => {
   });
 
   // Beyond 65,536 characters, per-line backtracking regexes exceed the hang timeout (no clock).
-  // 400,000 blank lines take ~0.2 s here and ~80 s with one; 60,000 couldn't show it.
   it.each([
     ['a long run of "closes"', `## Goal\n\n${'closes '.repeat(60000)}`],
     ['a long run of table bodies', `## Plan\n\n${'<tbody>'.repeat(60000)}`],
   ])('does no quadratic work on %s', (_, body) => {
     expect(bodyProblems(body)).not.toEqual([]);
   });
-  it('does no quadratic work on blank lines in a Plan', () => {
-    expect(bodyProblems(`## Plan${'\n'.repeat(400000)}`)).toContain(
+  // 150,000 blank lines take ~0.08 s here and ~11 s with one, past this test's own limit.
+  it('does no quadratic work on blank lines in a Plan', { timeout: 5000 }, () => {
+    expect(bodyProblems(`## Plan${'\n'.repeat(150000)}`)).toContain(
       "write the Plan as the template's HTML table, not a Markdown one: GitHub shades every other row of a Markdown table, and only this PR's row of the template's",
     );
   });
@@ -331,13 +331,16 @@ describe('renderedLines', () => {
     expect(bodyProblems(GOOD.replace('Why.', '<!--\nnote\n-->\nWhy.'))).toEqual([]);
   });
 
-  it('is linear on a long heading or a long run of markers', () => {
-    // Big enough that a quadratic parser hits the hang timeout; no clock compares.
-    bodyProblems(`## a${' '.repeat(400000)}b`);
-    bodyProblems(`## Changes\n### 1.${' '.repeat(400000)}b`);
-    bodyProblems('<!-- x:y -->\n'.repeat(5000));
-    bodyProblems(`${GOOD}\n${'<!-- pr-gif:a -->\n'.repeat(5000)}`);
+  // Big enough that a quadratic parser hits the hang timeout; no clock compares.
+  it('is linear on a long heading', () => {
     expect(bodyProblems(`## a${' '.repeat(400000)}b`)).toHaveLength(2);
+  });
+  it.each([
+    ['a long heading of a change', `## Changes\n### 1.${' '.repeat(400000)}b`, true],
+    ['a long run of markers', '<!-- x:y -->\n'.repeat(5000), true],
+    ["a long run of a tool's markers", `${GOOD}\n${'<!-- pr-gif:a -->\n'.repeat(5000)}`, false],
+  ])('is linear on %s', (_, body, wrong) => {
+    expect(bodyProblems(body).length > 0).toBe(wrong);
   });
 
   it('reads a body of unclosed tool markers, or of unclosed inline comments, as text a reader sees', () => {

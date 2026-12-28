@@ -621,17 +621,18 @@ describe('main', () => {
       );
     });
 
-    it('falls back to what gh printed on stdout, or to nothing', async () => {
+    it.each([
+      ['what gh printed on stdout', ' said so \n', /failed: said so$/],
+      ['nothing', '', /failed: $/],
+    ])('falls back to %s', async (_, printed, says) => {
       app({ scenarios: 's' });
       fakeGh(
         `if (args.includes('--paginate')) { process.stdout.write(process.env.OUT ?? ''); process.exit(1); }
          process.stdout.write(${JSON.stringify(JSON.stringify(pull))});`,
       );
       const w = world(event);
-      process.env.OUT = ' said so \n';
-      await expect(main(['check'], { env: w.env, log: () => {} })).rejects.toThrow(/failed: said so$/);
-      process.env.OUT = '';
-      await expect(main(['check'], { env: w.env, log: () => {} })).rejects.toThrow(/failed: $/);
+      process.env.OUT = printed;
+      await expect(main(['check'], { env: w.env, log: () => {} })).rejects.toThrow(says);
       delete process.env.OUT;
     });
 

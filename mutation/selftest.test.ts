@@ -70,18 +70,27 @@ describe('selftest', () => {
     expect(lines).toEqual(['FAIL  settings parse: mutation: unknown setting "smok"']);
   });
 
-  it('fails a smoke file that is missing or out of scope, and a gate without its reporter', async () => {
+  it('fails a smoke file that is missing', async () => {
     const missing = await run(app({ smoke: ['src/gone.ts'] }).root);
     expect(missing.lines).toContain("FAIL  smoke scope: src/gone.ts isn't a tracked file");
+  });
+
+  it('fails a smoke file that is out of scope', async () => {
     const outside = await run(app({ smoke: ['package.json'] }).root);
     expect(outside.lines).toContain("FAIL  smoke scope: the mutate globs don't take package.json");
+  });
+
+  it('fails a gate without its reporter', async () => {
     const gate = await run(app({ perFileThreshold: 80 }, { mutate: ['src/**/*.ts'] }).root);
     expect(gate.lines).toContain('FAIL  per-file gate: perFileThreshold needs the json reporter in the Stryker config');
   });
 
-  it('fails a sweep with nothing in scope, and a scope that cannot run', async () => {
+  it('fails a sweep with nothing in scope', async () => {
     const empty = await run(app({}, { mutate: ['lib/**/*.ts'] }).root);
     expect(empty.lines).toContain('FAIL  sweep plan: no tracked file matches the mutate globs (lib/**/*.ts)');
+  });
+
+  it('fails a scope that cannot run', async () => {
     // The parent commit's object gone: git can name it but not read it.
     const broken = app({});
     const parent = broken.git('rev-parse', 'HEAD^').trim();
@@ -120,9 +129,13 @@ describe('main', () => {
     expect(error).toHaveBeenCalledWith('Usage: selftest.ts <app checkout>');
   });
 
-  it('exits 0 for a passing app and 1 for a failing one', async () => {
+  it('exits 0 for a passing app', async () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     expect(await main([app({}).root])).toBe(0);
+  });
+
+  it('exits 1 for a failing one', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
     expect(await main([app({ smok: [] }).root])).toBe(1);
   });
 });

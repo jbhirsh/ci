@@ -2,7 +2,7 @@
 // into message and exit 1; imported, runs nothing.
 
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -52,27 +52,24 @@ describe('cli.ts as a script', () => {
     expect(process.exitCode).toBeUndefined();
   });
 
-  it('runs main on the arguments after the script, and fails with its message and exit code 1', () => {
+  /** The script's run in an app of its own. */
+  const runIn = (...args: string[]) => {
     const app = mkdtempSync(path.join(tmpdir(), 'gif-entry-'));
-    try {
-      const result = spawnSync(process.execPath, [ENTRY], {
-        cwd: app,
-        env: { ...process.env, APP_ROOT: app },
-        encoding: 'utf8',
-      });
-      expect(result.status).toBe(1);
-      expect(result.stderr).toContain('one scenario, please');
-      expect(result.stderr).toContain('usage: gif <scenario>');
-      // The scenario is taken, so main got the arguments after the script.
-      const option = spawnSync(process.execPath, [ENTRY, 'flow.ts', '--nope'], {
-        cwd: app,
-        env: { ...process.env, APP_ROOT: app },
-        encoding: 'utf8',
-      });
-      expect(option.status).toBe(1);
-      expect(option.stderr).toContain("Unknown option '--nope'");
-    } finally {
-      rmSync(app, { recursive: true, force: true });
-    }
+    const env = { ...process.env, APP_ROOT: app };
+    return spawnSync(process.execPath, [ENTRY, ...args], { cwd: app, env, encoding: 'utf8' });
+  };
+
+  it('fails with its message and exit code 1', () => {
+    const result = runIn();
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('one scenario, please');
+    expect(result.stderr).toContain('usage: gif <scenario>');
+  });
+
+  it('runs main on the arguments after the script', () => {
+    // The scenario is taken, so main got the arguments after the script.
+    const option = runIn('flow.ts', '--nope');
+    expect(option.status).toBe(1);
+    expect(option.stderr).toContain("Unknown option '--nope'");
   });
 });

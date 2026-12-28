@@ -643,28 +643,35 @@ fs.writeFileSync(${JSON.stringify(state)}, body);
     expect(logs.at(-1)).toBe('pr-gif: not updated, as recording failed: broken');
   });
 
-  it('only drops, stops for a moved head, and refuses an artifact for another PR or commit', async () => {
-    const gh = fakeGh('2.103.3');
-    const auto = withBlock('Intro', 'gone', `${recordedLine(head, { automatic: true })}\n\n| t |`);
-    gh.setBody(auto);
-    const env = {
-      PR: '12',
-      GH_TOKEN: 'token',
-      GITHUB_REPOSITORY: 'o/r',
-      AUTOMATIC: 'true',
-      RECORD: 'false',
-      HEAD_SHA: head,
-    };
-    const logs: string[] = [];
-    expect(await main(['attach'], { env, cwd: folder({}), log: (l) => logs.push(l) })).toBe(0);
-    expect(gh.body()).toBe('Intro');
+  const auto = withBlock('Intro', 'gone', `${recordedLine(head, { automatic: true })}\n\n| t |`);
+  const dropping = {
+    PR: '12',
+    GH_TOKEN: 'token',
+    GITHUB_REPOSITORY: 'o/r',
+    AUTOMATIC: 'true',
+    RECORD: 'false',
+    HEAD_SHA: head,
+  };
 
+  it('only drops when nothing was recorded', async () => {
+    const gh = fakeGh('2.103.3');
+    gh.setBody(auto);
+    expect(await main(['attach'], { env: dropping, cwd: folder({}), log: () => {} })).toBe(0);
+    expect(gh.body()).toBe('Intro');
+  });
+
+  it('stops for a moved head', async () => {
+    const gh = fakeGh('2.103.3');
+    const logs: string[] = [];
     gh.setBody(auto);
     gh.setHead('b'.repeat(40));
-    expect(await main(['attach'], { env, cwd: folder({}), log: (l) => logs.push(l) })).toBe(0);
+    expect(await main(['attach'], { env: dropping, cwd: folder({}), log: (l) => logs.push(l) })).toBe(0);
     expect(gh.body()).toBe(auto);
     expect(logs.at(-1)).toMatch(/head moved on to bbbbbbb from aaaaaaa/);
+  });
 
+  it('refuses an artifact for another PR or commit', async () => {
+    fakeGh('2.103.3');
     const manifest = (m: Partial<Manifest>) =>
       folder({
         'pr-gif/s/s-after.gif': GIF,
@@ -677,7 +684,7 @@ fs.writeFileSync(${JSON.stringify(state)}, body);
           ...m,
         }),
       });
-    const record = { ...env, RECORD: 'true' };
+    const record = { ...dropping, RECORD: 'true' };
     await expect(main(['attach'], { env: record, cwd: manifest({ pr: 13 }) })).rejects.toThrow(
       "the artifact is #13's, not #12's",
     );

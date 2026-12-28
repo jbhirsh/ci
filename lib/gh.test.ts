@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { chmodSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -225,23 +225,30 @@ describe('main, the command line', () => {
     expect(errors[0]).toContain('which can attach files to an issue');
   });
 
-  it('runs as a script, with a fake gh first on PATH', () => {
+  /** The script's run with a fake gh of these lines first on PATH. */
+  function runWith(gh: string, ...args: string[]) {
     const dir = mkdtempSync(path.join(tmpdir(), 'fake-gh-'));
-    writeFileSync(path.join(dir, 'gh'), '#!/bin/sh\necho "gh version 2.89.0 (2026-03-26)"\n');
+    writeFileSync(path.join(dir, 'gh'), `#!/bin/sh\n${gh}\n`);
     chmodSync(path.join(dir, 'gh'), 0o755);
-    const script = path.join(import.meta.dirname, 'gh.ts');
     const env = { ...process.env, PATH: `${dir}${path.delimiter}${process.env.PATH}` };
-    const old = spawnSync(process.execPath, [script, 'check'], { env, encoding: 'utf8' });
+    return spawnSync(process.execPath, [path.join(import.meta.dirname, 'gh.ts'), ...args], { env, encoding: 'utf8' });
+  }
+
+  it('fails as a script on an old gh', () => {
+    const old = runWith('echo "gh version 2.89.0 (2026-03-26)"', 'check');
     expect(old.status).toBe(1);
     expect(old.stderr).toContain('yours is 2.89.0');
-    writeFileSync(path.join(dir, 'gh'), '#!/bin/sh\necho "gh version 2.99.0 (2026-09-01)"\n');
-    expect(execFileSync(process.execPath, [script, 'check'], { env, encoding: 'utf8' })).toBe('');
-    // gh 2.104 whose issue edit's help lists --attach, asked as gh is.
-    writeFileSync(
-      path.join(dir, 'gh'),
-      '#!/bin/sh\n[ "$1" = issue ] && { echo "  --attach file"; exit 0; }\necho "gh version 2.104.0 (2026-11-01)"\n',
-    );
-    expect(execFileSync(process.execPath, [script, 'check', '--issue'], { env, encoding: 'utf8' })).toBe('');
+  });
+
+  it.each([
+    ['a new gh', 'echo "gh version 2.99.0 (2026-09-01)"', ['check']],
+    [
+      "a gh 2.104 whose issue edit's help lists --attach, asked as gh is",
+      '[ "$1" = issue ] && { echo "  --attach file"; exit 0; }\necho "gh version 2.104.0 (2026-11-01)"',
+      ['check', '--issue'],
+    ],
+  ])('passes as a script with %s, printing nothing', (_, gh, args) => {
+    expect(runWith(gh, ...args)).toMatchObject({ status: 0, stdout: '' });
   });
 });
 

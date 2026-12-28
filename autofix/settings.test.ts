@@ -29,24 +29,24 @@ describe('autofixSettings', () => {
     const both = app({ ciFixChecks: ['`a`'], reviewFixChecks: ['`make check`'] });
     expect(autofixSettings({ root: both }).reviewFixChecks).toEqual(['`make check`']);
   });
-  it('takes exemptions with their reasons, and refuses one without', () => {
+  it('takes exemptions with their reasons', () => {
     expect(autofixSettings({ root: app({ exempt: { 'PR pictures': 'pictures' } }) }).exempt).toEqual({
       'PR pictures': 'pictures',
     });
-    for (const exempt of [
-      ['PR pictures'],
-      { 'PR pictures': ' ' },
-      null,
-      // A string's characters are strings too, and a number has no values:
-      // each is refused by its type.
-      'pictures',
-      3,
-      // Every reason, not only one, and each a string.
-      { 'PR pictures': 'pictures', Docs: '' },
-      { 'PR pictures': 3 },
-    ]) {
-      expect(() => autofixSettings({ root: app({ exempt }) })).toThrow('"autofix.exempt" must map');
-    }
+  });
+  it.each([
+    { exempt: ['PR pictures'] },
+    { exempt: { 'PR pictures': ' ' } },
+    { exempt: null },
+    // A string's characters are strings too, and a number has no values:
+    // each is refused by its type.
+    { exempt: 'pictures' },
+    { exempt: 3 },
+    // Every reason, not only one, and each a string.
+    { exempt: { 'PR pictures': 'pictures', Docs: '' } },
+    { exempt: { 'PR pictures': 3 } },
+  ])('refuses exemptions without their reasons: %j', ({ exempt }) => {
+    expect(() => autofixSettings({ root: app({ exempt }) })).toThrow('"autofix.exempt" must map');
   });
   it('refuses a bad list or an unknown key', () => {
     expect(() => autofixSettings({ root: app({ ciFixChecks: 'npm test' }) })).toThrow(

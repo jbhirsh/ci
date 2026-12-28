@@ -88,7 +88,13 @@ describe('the record step', () => {
 
   it('runs cli.ts for each scenario, and fails the step when it fails', async () => {
     const root = app();
-    const env = { PR: '7', SCENARIOS: 'missing.ts', HEAD_SHA: SHA, PATH: process.env.PATH };
+    const env = {
+      PR: '7',
+      SCENARIOS: 'missing.ts',
+      HEAD_SHA: SHA,
+      PATH: process.env.PATH,
+      NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE,
+    };
     vi.spyOn(console, 'log').mockImplementation(() => {});
     expect(await main(['record'], { env, log: () => {} })).toBe(1);
     expect(manifestOf(root)).toMatchObject({ recorded: [], failed: ['missing'] });

@@ -605,17 +605,15 @@ describe('with measurements', () => {
     expect(await runs({ ...given, MEASUREMENTS_HISTORY_EVENT: '' })).toEqual([39, 40, 41]);
   });
 
-  it('draws the card, and leaves it out of a job without them', async () => {
-    const page = async (e: Record<string, string>) =>
-      (await build(e, gh, { ...options, page: template() })).report ?? '';
-    const shown = async (html: string) => {
-      const { document } = await runPage(html, (w) => {
-        w.matchMedia = (() => ({ matches: false })) as unknown as Window['matchMedia'];
-      });
-      return !document.getElementById('measures-card')?.hidden;
-    };
-    expect(await shown(await page(given))).toBe(true);
-    expect(await shown(await page(env))).toBe(false);
+  it.each([
+    ['draws the card', given, true],
+    ['leaves the card out of a job without them', env, false],
+  ])('%s', async (_, e, shown) => {
+    const { report: html } = await build(e, gh, { ...options, page: template() });
+    const { document } = await runPage(html ?? '', (w) => {
+      w.matchMedia = (() => ({ matches: false })) as unknown as Window['matchMedia'];
+    });
+    expect(!document.getElementById('measures-card')?.hidden).toBe(shown);
   });
 
   it("says when the results file couldn't be read, and records no measurements", async () => {

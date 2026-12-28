@@ -106,7 +106,9 @@ describe('git tools', () => {
     const parts = splitParts(text);
     expect(parts.join('')).toBe(text);
     expect(parts.every((p) => Buffer.byteLength(p) <= PART_LIMIT && p.endsWith('\n'))).toBe(true);
-    // Dense text: four bytes a character, and one line longer than a part.
+  });
+  it('splits dense text by bytes, losing nothing', () => {
+    // Four bytes a character, and one line longer than a part.
     const emoji = '😀'.repeat(PART_LIMIT);
     const split = splitParts(emoji);
     expect(split.join('')).toBe(emoji);
@@ -275,10 +277,15 @@ describe('git tools, on their edges', () => {
       git(['reset', '-q', '--hard', 'HEAD~1']);
     }
   });
-  it('splits a diff to the byte: exactly the limit fits, one more does not', () => {
+  it('splits a diff to the byte: exactly the limit fits', () => {
     const line = `${'x'.repeat(PART_LIMIT / 2 - 1)}\n`;
     expect(splitParts(line + line)).toEqual([line + line]);
+  });
+  it('splits a diff to the byte: one more does not fit', () => {
+    const line = `${'x'.repeat(PART_LIMIT / 2 - 1)}\n`;
     expect(splitParts(`${line}${line}y`)).toEqual([line + line, 'y']);
+  });
+  it('cuts a line over the limit', () => {
     // A line of the limit alone is one part; a byte more is cut inside it.
     expect(splitParts('x'.repeat(PART_LIMIT)).map((p) => p.length)).toEqual([PART_LIMIT]);
     expect(splitParts('x'.repeat(PART_LIMIT + 5)).map((p) => p.length)).toEqual([PART_LIMIT, 5]);

@@ -396,7 +396,7 @@ suite('realRun and realRunAll', () => {
   it('says null for a program stopped at its time limit, even when it exits with a code on the signal (vitest does)', async () => {
     // A shell traps the signal within milliseconds, so the limit can be short.
     const trap = "trap 'exit 143' TERM; while :; do :; done";
-    const [ran] = await realRunAll([{ command: 'sh', args: ['-c', trap], cwd: process.cwd(), timeoutMs: 200 }]);
+    const [ran] = await realRunAll([{ command: 'sh', args: ['-c', trap], cwd: process.cwd(), timeoutMs: 80 }]);
     expect(ran.status).toBeNull();
   });
 

@@ -56,16 +56,19 @@ describe('reviewSettings', () => {
     const off = testApp({ '.github/ci.json': '{"review": {"engine": "sdk", "advisor": null}}' });
     expect(reviewSettings({ root: off }).advisor).toBeNull();
   });
-  it('fails on an engine other than "sdk", a bad advisor or bad bots', () => {
-    const with_ = (review: unknown) => testApp({ '.github/ci.json': JSON.stringify({ review }) });
-    for (const engine of ['action', 'managed', null]) {
-      expect(() => reviewSettings({ root: with_({ engine }) })).toThrow(
-        '"review.engine" must be "sdk", the only engine, or be left out',
-      );
-    }
-    for (const advisor of ['', 'Opus 5', 3, ['opus']]) {
-      expect(() => reviewSettings({ root: with_({ advisor }) })).toThrow('"review.advisor"');
-    }
+  const with_ = (review: unknown) => testApp({ '.github/ci.json': JSON.stringify({ review }) });
+  it.each(['action', 'managed', null])('fails on an engine other than "sdk": %s', (engine) => {
+    expect(() => reviewSettings({ root: with_({ engine }) })).toThrow(
+      '"review.engine" must be "sdk", the only engine, or be left out',
+    );
+  });
+  it.each([{ advisor: '' }, { advisor: 'Opus 5' }, { advisor: 3 }, { advisor: ['opus'] }])(
+    'fails on a bad advisor: %j',
+    (review) => {
+      expect(() => reviewSettings({ root: with_(review) })).toThrow('"review.advisor"');
+    },
+  );
+  it('fails on bad bots', () => {
     expect(() => reviewSettings({ root: with_({ skipBots: 'dependabot[bot]' }) })).toThrow(
       '"review.skipBots" must be a list',
     );
