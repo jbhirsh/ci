@@ -26,6 +26,7 @@ import {
   serve,
   stopServers,
 } from './build.ts';
+import { NO_TIDYING, stopTidying } from '../lib/test-copy.ts';
 import type { ChildProcess } from 'node:child_process';
 
 const temp = () => mkdtempSync(path.join(tmpdir(), 'gif-build-'));
@@ -397,12 +398,13 @@ function buildRepo() {
       stdio: ['ignore', 'pipe', 'pipe'],
     });
   execFileSync('git', ['init', '-q', '--bare', path.join(dir, 'origin.git')], { env });
+  stopTidying(path.join(dir, 'origin.git'));
   mkdirSync(path.join(dir, 'app', 'node_modules'), { recursive: true });
   raw('init', '-q', '-b', 'main');
   writeFileSync(path.join(dir, 'app', 'a.txt'), 'main');
   writeFileSync(path.join(dir, 'app', '.gitignore'), 'node_modules\n');
   raw('add', 'a.txt', '.gitignore');
-  raw('commit', '-q', '--no-gpg-sign', '-m', 'one');
+  raw(...NO_TIDYING, 'commit', '-q', '--no-gpg-sign', '-m', 'one');
   raw('remote', 'add', 'origin', path.join(dir, 'origin.git'));
   raw('push', '-q', 'origin', 'main');
   return dir;

@@ -3,6 +3,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writ
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { stopTidying } from '../lib/test-copy.ts';
 import { importOnly, runAsScript } from '../lib/test-script.ts';
 import { BRANCH, TRIES, addRun, indexPage, prune, publish, runsIn, shrinkSite } from './publish.ts';
 import type { Run } from './publish.ts';
@@ -175,7 +176,10 @@ describe('publish', () => {
     opts: { failPushes?: number; noArtifacts?: boolean; fakeGit?: boolean } = {},
   ) {
     const remote = temp();
-    if (!opts.fakeGit) execFileSync('git', ['init', '-q', '--bare', remote]);
+    if (!opts.fakeGit) {
+      execFileSync('git', ['init', '-q', '--bare', remote]);
+      stopTidying(remote);
+    }
     let failures = opts.failPushes ?? 0;
     const calls: string[][] = [];
     const envs: Record<string, string>[] = [];

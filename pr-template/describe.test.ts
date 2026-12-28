@@ -16,7 +16,7 @@ import {
   restoreRows,
   shIn,
 } from './describe.ts';
-import { copyInto } from '../lib/test-copy.ts';
+import { copyInto, NO_TIDYING } from '../lib/test-copy.ts';
 import { runAsScript } from '../lib/test-script.ts';
 import { changes, gitHubIo } from '../pr-changes/run.ts';
 import type { Api } from '../lib/comment.ts';
@@ -35,7 +35,7 @@ const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.st
 const git = (cwd: string, ...args: string[]) =>
   execFileSync(
     'git',
-    ['-c', 'user.name=Dev', '-c', 'user.email=dev@example.com', '-c', 'commit.gpgsign=false', ...args],
+    ['-c', 'user.name=Dev', '-c', 'user.email=dev@example.com', '-c', 'commit.gpgsign=false', ...NO_TIDYING, ...args],
     { cwd, env, encoding: 'utf8' },
   ).trim();
 

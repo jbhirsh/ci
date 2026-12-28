@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { PAGES } from '../lib/github.ts';
-import { copyInto } from '../lib/test-copy.ts';
+import { copyInto, NO_TIDYING } from '../lib/test-copy.ts';
 import { importOnly, runAsScript, stepOutputs } from '../lib/test-script.ts';
 import {
   changedPaths,
@@ -302,7 +302,7 @@ describe('a change of comments alone', () => {
     const root = mkdtempSync(path.join(tmpdir(), 'ui-scope-'));
     const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
     const gitIn = (dir: string, ...args: string[]) =>
-      execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
+      execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...NO_TIDYING, ...args], {
         env,
         encoding: 'utf8',
       });
