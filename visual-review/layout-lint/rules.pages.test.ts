@@ -30,6 +30,21 @@ const found = async (body: string, rule: string, width?: number) =>
     .filter((f) => f.rule === rule)
     .map((f) => f.item);
 
+/** A keypad: digits, a wide 0 and icon keys, as big as `del` and `zero` say. */
+const keypad = (del = '', zero = 'grid-column:span 3') => {
+  const key = (words: string, style = '') =>
+    `<button style="padding:0;border:0;border-radius:8px;background:#222;color:#fff;font:500 22px system-ui;min-height:48px;${style}">${words}</button>`;
+  const icon = '<svg width="24" height="24"><circle cx="12" cy="12" r="10" fill="#fff"/></svg>';
+  return `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:20px;width:320px">${[1, 2, 3].map((n) => key(`${n}`)).join('')}${key(icon, del)}${key('0', zero)}${key(icon)}</div>`;
+};
+/** A table that scrolls both ways under its heading and its names column, scrolled so both hide a square. */
+const pinned = (scrolls = 'auto') =>
+  `<div id="t" style="margin:20px;width:260px;height:200px;overflow:${scrolls}"><table style="border-spacing:0;width:700px;table-layout:fixed"><thead><tr>${['', 'Ann', 'Bob', 'Cat', 'Dan', 'Eve', 'Fay'].map((n, i) => `<th style="position:sticky;top:0;${i ? '' : 'left:0;z-index:3;'}${i ? 'z-index:2;' : ''}height:44px;padding:0;background:#000">${n}</th>`).join('')}</tr></thead><tbody>${['Wood', 'Clay', 'Iron', 'Wool', 'Corn', 'Rice', 'Salt'].map((n) => `<tr><th style="position:sticky;left:0;z-index:1;height:44px;padding:0;background:#000;text-align:left">${n}</th>${'<td style="padding:0"><button style="width:100px;height:44px;padding:0;border:0;background:none;color:#fff">12</button></td>'.repeat(6)}</tr>`).join('')}</tbody></table></div><script>const t=document.getElementById('t');t.scrollTop=66;t.scrollLeft=70</script>`;
+
+/** Three buttons in a row that scrolls sideways, beside a fourth the row's hidden end runs under. */
+const cutRow = (scrolls: string) =>
+  `<div style="display:flex;margin:20px"><div style="width:250px;height:44px;flex:none;overflow-x:${scrolls};white-space:nowrap">${['One', 'Two', 'Three'].map((n) => `<button style="width:90px;height:44px;padding:0;border:0;background:#222;color:#fff">${n}</button>`).join('')}</div><button style="width:120px;height:36px;padding:0;border:0;background:#444;color:#fff">Go</button></div>`;
+
 type Piece = { name: string; html: string; width?: number };
 /** Each rule: pieces that must be flagged, and pieces that must not. */
 const PAGES: Record<string, { bad: Piece[]; good: Piece[] }> = {
@@ -54,6 +69,14 @@ const PAGES: Record<string, { bad: Piece[]; good: Piece[] }> = {
   'same-size': {
     bad: [
       {
+        name: 'a keypad whose 0 falls short of the squares it spans',
+        html: keypad('', 'grid-column:span 3;width:200px'),
+      },
+      {
+        name: 'a keypad whose full-width 0 falls short of its row',
+        html: keypad('', 'grid-column:1 / -1;width:200px'),
+      },
+      {
         name: 'a 32px Start beside a 28px icon Reset',
         html: '<div style="display:flex;gap:8px;margin:20px;align-items:center"><button style="padding:0 12px;height:32px">Start</button><button style="width:28px;height:28px;padding:0"><svg width="14" height="14"><circle cx="7" cy="7" r="6" fill="#fff"/></svg></button></div>',
       },
@@ -71,6 +94,18 @@ const PAGES: Record<string, { bad: Piece[]; good: Piece[] }> = {
       },
     ],
     good: [
+      {
+        name: 'a keypad whose 0 is three keys wide',
+        html: keypad(),
+      },
+      {
+        name: 'a keypad whose 0 runs from the first line to the last',
+        html: keypad('', 'grid-column:1 / -1'),
+      },
+      {
+        name: 'a keypad whose 0 runs back from the last line but one',
+        html: keypad('', 'grid-column:-2 / 1'),
+      },
       {
         name: 'a tab bar whose current tab is bolder than the rest',
         html: '<nav style="display:flex;gap:8px;margin:20px"><a href="#Places" style="display:flex;align-items:center;justify-content:center;width:80px;height:44px;background:#222;color:#fff;text-decoration:none;font-weight:400">Places</a><a href="#Map" aria-current="page" style="display:flex;align-items:center;justify-content:center;width:80px;height:44px;background:#222;color:#fff;text-decoration:none;font-weight:600">Map</a><a href="#Trips" style="display:flex;align-items:center;justify-content:center;width:80px;height:44px;background:#222;color:#fff;text-decoration:none;font-weight:400">Trips</a></nav>',
@@ -224,11 +259,19 @@ const PAGES: Record<string, { bad: Piece[]; good: Piece[] }> = {
   'big-control': {
     bad: [
       {
+        name: 'a keypad icon key smaller than the digits, and still too big for an icon button',
+        html: keypad('width:44px'),
+      },
+      {
         name: 'an icon button drawn 44px',
         html: '<button style="margin:20px;width:44px;height:44px"><svg width="20" height="20"><circle cx="10" cy="10" r="8" fill="#fff"/></svg></button>',
       },
     ],
     good: [
+      {
+        name: 'a keypad icon key as big as the digits',
+        html: keypad(),
+      },
       {
         name: 'a transparent tap-area button 86px square over a small icon',
         html: '<button aria-label="Open" style="margin:20px;width:86px;height:86px;background:transparent;border:0;padding:0"><svg width="20" height="20"><circle cx="10" cy="10" r="8" fill="#fff"/></svg></button>',
@@ -268,6 +311,10 @@ const PAGES: Record<string, { bad: Piece[]; good: Piece[] }> = {
   buried: {
     bad: [
       {
+        name: 'a table scrolled under its pinned heading and names, in a box no reader can scroll',
+        html: pinned('hidden'),
+      },
+      {
         name: 'a picture under a transparent tap-area button whose small badge in the corner is drawn over it',
         html: '<div style="position:relative;margin:20px;width:86px;height:86px"><img alt="" width="86" height="86" style="display:block" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="><button aria-label="Open" style="position:absolute;inset:0;background:transparent;border:0;padding:0"><span style="position:absolute;right:4px;bottom:4px;width:24px;height:24px;background:#036;border-radius:12px"><svg width="14" height="14"><circle cx="7" cy="7" r="6" fill="#fff"/></svg></span></button></div>',
       },
@@ -277,6 +324,14 @@ const PAGES: Record<string, { bad: Piece[]; good: Piece[] }> = {
       },
     ],
     good: [
+      {
+        name: 'a table scrolled under its pinned heading and names',
+        html: pinned(),
+      },
+      {
+        name: 'the same table in a frame that hides its overflow, which scrolling to a square moves',
+        html: `<div id="frame" style="height:230px;overflow:hidden">${pinned()}<div style="height:400px"></div></div><script>document.getElementById('frame').scrollTop=15</script>`,
+      },
       {
         name: 'a button under an open dropdown that is a radiogroup with a shadow',
         html: '<button style="position:absolute;top:100px;left:20px;width:100px;height:44px">Below</button><div role="radiogroup" aria-label="Length" style="position:absolute;top:90px;left:10px;width:200px;height:80px;background:#444;box-shadow:0 4px 12px #000;z-index:5"><div role="radio" aria-checked="true">Short</div></div>',
@@ -320,11 +375,23 @@ const PAGES: Record<string, { bad: Piece[]; good: Piece[] }> = {
   overlapping: {
     bad: [
       {
+        name: 'a row too wide for its box, drawn over the button beside it',
+        html: cutRow('visible'),
+      },
+      {
         name: 'two buttons drawn over each other',
         html: '<button style="position:absolute;left:20px;top:20px;width:100px;height:44px">One</button><button style="position:absolute;left:80px;top:30px;width:100px;height:44px">Two</button>',
       },
     ],
     good: [
+      {
+        name: 'a row that scrolls sideways, whose hidden end reaches under a button beside it',
+        html: cutRow('auto'),
+      },
+      {
+        name: 'a table scrolled under its pinned heading and names',
+        html: pinned(),
+      },
       {
         name: 'an emphasised word inside a heading',
         html: '<h1 style="margin:20px;font-size:20px">Our <em>Game</em> Room</h1>',

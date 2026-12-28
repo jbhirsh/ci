@@ -183,6 +183,47 @@ export const MEASURE = String.raw`(() => {
     const px = win.scrollX, py = win.scrollY;
     return () => { for (const [p, l, t] of saved) { p.scrollLeft = l; p.scrollTop = t; } win.scrollTo(px, py); };
   };
+  // scrollIntoView moves boxes that hide their overflow too, which no reader can scroll
+  const fixedScroll = (el) => {
+    const held = [];
+    const hides = (o) => o === 'hidden' || o === 'clip';
+    for (let p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
+      const c = getComputedStyle(p), top = p.scrollTop, left = p.scrollLeft;
+      if (hides(c.overflowY)) held.push(() => p.scrollTop !== top);
+      if (hides(c.overflowX)) held.push(() => p.scrollLeft !== left);
+    }
+    if ([document.documentElement, document.body].some((e) => hides(getComputedStyle(e).overflowY))) { const y = win.scrollY; held.push(() => win.scrollY !== y); }
+    return () => held.some((moved) => moved());
+  };
+  // a key of a pad (a grid of rows and columns), as big as one of the pad's squares: a wide 0 spans three
+  const keyOf = (el, cs, r) => {
+    const g = el.parentElement ? getComputedStyle(el.parentElement) : null;
+    if (!g || g.display !== 'grid' || g.gridTemplateColumns.split(' ').length < 2 || g.gridTemplateRows.split(' ').length < 2) return null;
+    const one = (size, start, end, gap, tracks) => {
+      // a line below zero is counted back from the last one: 1 / -1 is the full width
+      const at = (line) => (Number(line) < 0 ? tracks.split(' ').length + 2 : 0) + Number(line);
+      const n = Number((/span (\d+)/.exec(start + ' ' + end) || [])[1]) || Math.abs(at(end) - at(start)) || 1;
+      return (size - (n - 1) * (parseFloat(gap) || 0)) / n;
+    };
+    return { w: one(r.width, cs.gridColumnStart, cs.gridColumnEnd, g.columnGap, g.gridTemplateColumns), h: one(r.height, cs.gridRowStart, cs.gridRowEnd, g.rowGap, g.gridTemplateRows) };
+  };
+  // the scrolls a reader can make that might get a piece out from under what covers it. A table that scrolls both ways
+  // under its headings also gets it to a quarter, half and three quarters of the way across and down
+  const scrollsFor = (el) => {
+    const ways = ['center', 'start', 'end'].map((block) => () => el.scrollIntoView({ block, inline: 'nearest' }));
+    const can = (o, size, view) => (o === 'auto' || o === 'scroll') && size > view + 1;
+    for (let p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
+      const c = getComputedStyle(p), box = p;
+      if (!can(c.overflowX, p.scrollWidth, p.clientWidth) && !can(c.overflowY, p.scrollHeight, p.clientHeight)) continue;
+      const parts = [0.25, 0.5, 0.75];
+      for (const x of parts) for (const y of parts) ways.push(() => {
+        const r = el.getBoundingClientRect(), b = box.getBoundingClientRect();
+        box.scrollTo({ left: box.scrollLeft + r.left + r.width / 2 - b.left - b.width * x, top: box.scrollTop + r.top + r.height / 2 - b.top - b.height * y, behavior: 'instant' });
+      });
+      break;
+    }
+    return ways;
+  };
   // whether a sticky box sits at the edge it sticks to: the window's, or that of the box it scrolls in, inside its
   // border and with or without its padding
   const stuckIn = (p, ps, pr) => {
@@ -200,12 +241,47 @@ export const MEASURE = String.raw`(() => {
     }
     return top.some((t) => Math.abs(pr.top - t - parseFloat(ps.top)) < 1) || bottom.some((b) => Math.abs(b - pr.bottom - parseFloat(ps.bottom)) < 1);
   };
+  // which side a sticky piece (a table's names column) sits at, of the box it scrolls sideways in
+  const sideIn = (p, ps, pr) => {
+    for (let a = p.parentElement; a && a !== document.body && a !== document.documentElement; a = a.parentElement) {
+      const c = getComputedStyle(a);
+      if (c.overflowX === 'visible' || c.overflowX === 'clip') continue;
+      if (a.scrollWidth <= a.clientWidth + 1) return null;
+      const r = a.getBoundingClientRect();
+      if (Math.abs(pr.left - r.left - parseFloat(c.borderLeftWidth) - parseFloat(ps.left)) < 1) return 'left';
+      return Math.abs(r.right - parseFloat(c.borderRightWidth) - pr.right - parseFloat(ps.right)) < 1 ? 'right' : null;
+    }
+    return null;
+  };
+  const scrolls = (p, e) => { const cp = getComputedStyle(p); return p !== e && (cp.overflowY === 'auto' || cp.overflowY === 'scroll') && p.scrollHeight > p.clientHeight + 1; };
+  // whether a scroll the reader can make gets a piece clear: tried, not guessed
+  const scrollClears = (el, covers, clear) => {
+    const back = scrollBack(el), moved = fixedScroll(el);
+    const stickyOf = (e) => { for (let p = e; p && !scrolls(p, e); p = p.parentElement) if (getComputedStyle(p).position === 'sticky') return p; return null; };
+    // two sticky bars are judged where both stick: one stuck under the other is hidden there, though scrolling back
+    // unsticks one of them. A table's heading stays at its edge while it moves along the other way
+    const own = stickyOf(el);
+    const bars = own ? [own, ...covers.map(stickyOf).filter(Boolean)] : [];
+    const edges = () => bars.flatMap((p) => { const c = getComputedStyle(p), b = p.getBoundingClientRect(); return [stuckIn(p, c, b), sideIn(p, c, b)]; });
+    const stuck = edges();
+    const stillStuck = () => edges().every((e, i) => !stuck[i] || e === stuck[i]);
+    for (const scroll of scrollsFor(el)) {
+      scroll();
+      const got = !moved() && stillStuck() && clear();
+      // each way starts from where the page was, or a frame one of them moved would rule out the rest
+      back();
+      if (got) return true;
+    }
+    return false;
+  };
+  // pieces that stick rather than stay fixed: they move along with the box they scroll in until they reach its edge
+  const sticks = new Set();
   // whether a piece is pinned to a screen edge or floats over the page, noted on its item
   const place = (el, it) => {
     // fixed to a screen edge, or stuck to it or to the edge of the box it scrolls in (a pop-up's footer): its place is
     // the edge's, whatever moves above it. A piece in a box that scrolls moves with it, so a fixed pop-up round that box
     // doesn't pin it
-    for (let p = el; p; p = p.parentElement) { const ps = getComputedStyle(p); const pr = p.getBoundingClientRect(); const stuck = ps.position === 'sticky' && stuckIn(p, ps, pr); const scrolls = p !== el && (ps.overflowY === 'auto' || ps.overflowY === 'scroll') && p.scrollHeight > p.clientHeight + 1; if (stuck || (ps.position === 'fixed' && !scrolls)) { it.pinned = pr.top + pr.height / 2 > win.innerHeight / 2 ? 'bottom' : 'top'; break; } if (scrolls) break; }
+    for (let p = el; p; p = p.parentElement) { const ps = getComputedStyle(p); const pr = p.getBoundingClientRect(); const stuck = ps.position === 'sticky' && stuckIn(p, ps, pr); const scrolls = p !== el && (ps.overflowY === 'auto' || ps.overflowY === 'scroll') && p.scrollHeight > p.clientHeight + 1; const side = ps.position === 'sticky' && !stuck && sideIn(p, ps, pr); if (stuck || side || (ps.position === 'fixed' && !scrolls)) { it.pinned = side || (pr.top + pr.height / 2 > win.innerHeight / 2 ? 'bottom' : 'top'); if (ps.position === 'sticky') sticks.add(el); break; } if (scrolls) break; }
     if (floatingLayer(el)) { it.floating = true; const layers = raised(el).map(idOf); if (layers.length) it.layers = layers; }
   };
   // what is drawn over a piece: something that paints (not a transparent click-catcher), that is neither it nor its parts
@@ -416,23 +492,20 @@ export const MEASURE = String.raw`(() => {
     if (kind && !belowFold) { floatHits = 0; buriedBy = covered(el); if (floatHits >= 3) kind = null; }
     // under a bar while content scrolls (a list's foot beneath a sticky footer, a page under its tab bar) is what scrolling is:
     // left out, not reported. A piece that is itself fixed does not scroll, and a cover that scrolls with it is a real overlap.
-    const pinnedEl = (e) => { for (let p = e; p; p = p.parentElement) { const cp = getComputedStyle(p); if (cp.position === 'fixed' || cp.position === 'sticky') return true; /* a piece inside a box that scrolls (a sheet's list under a fixed sheet) moves with that box, so the fixed sheet round it does not pin it */ if (p !== e && (cp.overflowY === 'auto' || cp.overflowY === 'scroll') && p.scrollHeight > p.clientHeight + 1) return false; } return false; };
+    // a piece inside a box that scrolls (a sheet's list under a fixed sheet) moves with that box, so the fixed sheet round it does not pin it
+    const pinnedEl = (e) => { for (let p = e; p; p = p.parentElement) { const cp = getComputedStyle(p); if (cp.position === 'fixed' || cp.position === 'sticky') return true; if (scrolls(p, e)) return false; } return false; };
+    const fixedEl = (e) => { for (let p = e; p && !scrolls(p, e); p = p.parentElement) if (getComputedStyle(p).position === 'fixed') return true; return false; };
     // the nearest box that scrolls this piece (the page itself is the window, not a box)
     const scrollerOf = (e) => { for (let p = e.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) { const c = getComputedStyle(p); if (c.position === 'fixed' || c.position === 'sticky') return null; if ((c.overflowY === 'auto' || c.overflowY === 'scroll') && p.scrollHeight > p.clientHeight) return p; } return null; };
     // scrolling could move the piece out from under its cover: tried, not guessed (a header over the top of a page, or a bar over its foot, stays over it at the end of the scroll)
     const uncoverable = () => {
-      const saved = lastCover, back = scrollBack(el);
-      let clear = false;
-      for (const block of ['center', 'start', 'end']) {
-        el.scrollIntoView({ block, inline: 'nearest' });
-        if (covered(el) === 0) { clear = true; break; }
-      }
-      back();
+      const saved = lastCover, clear = scrollClears(el, [lastCover], () => covered(el) === 0);
       lastCover = saved;
       return clear;
     };
     const scrolling = () => {
-      if (!lastCover || pinnedEl(el)) return false;
+      // a table's heading that sticks to one edge still moves along the other, so it is tried like the rest
+      if (!lastCover || fixedEl(el)) return false;
       // a cover that moves with the piece (in the same scrolling box, or just in the page's flow) is a real overlap;
       // one that stays put while the content scrolls (fixed, sticky, or outside the box) is what scrolling gets out from under
       const sc = scrollerOf(el);
@@ -503,6 +576,15 @@ export const MEASURE = String.raw`(() => {
       };
       // inside a list that scrolls up and down (a sheet's body), which runs under the bars laid at its ends
       for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const o = getComputedStyle(p).overflowY; if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight + 1) { it.scrollsUnder = true; const pr = p.getBoundingClientRect(); if (r.top < pr.top - 0.5 || r.bottom > pr.bottom + 0.5) it.cutByScroll = true; break; } }
+      // cut at the side of a box that scrolls sideways (a wide table's last column): only the part in view is drawn
+      for (let p = el.parentElement, left = r.left, right = r.right; p && p !== document.body; p = p.parentElement) {
+        const o = getComputedStyle(p).overflowX;
+        if (o !== 'auto' && o !== 'scroll') continue;
+        const pr = p.getBoundingClientRect();
+        left = Math.max(left, pr.left);
+        right = Math.min(right, pr.right);
+        if (left > r.left + 0.5 || right < r.right - 0.5) it.inView = { from: left - r.left, w: Math.max(0, right - left) };
+      }
       // crossing the top or bottom of the screen: the picture holds only the part in view
       if (!it.cutByScroll && (r.top < -0.5 || r.bottom > window.innerHeight + 0.5) && cs.position !== 'fixed') it.cutByScroll = true;
       // an icon and the words it belongs to: the nearest wrapper that holds words besides it (a few levels up at most), whose box the spacing rule reads as one label
@@ -712,6 +794,8 @@ export const MEASURE = String.raw`(() => {
         }
       }
       if (kind === 'control') {
+        const key = keyOf(el, cs, r);
+        if (key) it.square = key;
         if (!belowFold) it.tap = tapOf(el);
         // switched off and letting taps through to what is behind it, it takes no tap at all
         if (cs.pointerEvents === 'none' && el.closest(':disabled, [aria-disabled="true"]')) it.untappable = true;
@@ -828,26 +912,11 @@ export const MEASURE = String.raw`(() => {
   // scrolled: a scroll the reader can make gets it out, so the bar is not drawn over it. One no scroll gets out is hidden for good
   const pinnedEls = [...ids].filter(([, id]) => byId.get(id)?.pinned).map(([el]) => el);
   const meets = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0;
-  const underOne = (el) => pinnedEls.some((b) => !b.contains(el) && !el.contains(b) && meets(el.getBoundingClientRect(), b.getBoundingClientRect()));
-  // scrollIntoView moves boxes that hide their overflow too, which no reader can scroll
-  const fixedScroll = (el) => {
-    const held = [];
-    const hides = (e) => { const c = getComputedStyle(e); return c.overflowY === 'hidden' || c.overflowY === 'clip'; };
-    for (let p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) if (hides(p)) { const top = p.scrollTop; held.push(() => p.scrollTop !== top); }
-    if (hides(document.documentElement) || hides(document.body)) { const y = win.scrollY; held.push(() => win.scrollY !== y); }
-    return () => held.some((moved) => moved());
-  };
+  const barsOver = (el) => pinnedEls.filter((b) => !b.contains(el) && !el.contains(b) && meets(el.getBoundingClientRect(), b.getBoundingClientRect()));
   for (const [el, id] of ids) {
     const it = byId.get(id);
-    if (!it || it.pinned || !underOne(el)) continue;
-    const back = scrollBack(el);
-    const moved = fixedScroll(el);
-    for (const block of ['center', 'start', 'end']) {
-      el.scrollIntoView({ block, inline: 'nearest' });
-      const clear = !moved() && !underOne(el);
-      back();
-      if (clear) { it.underBar = true; break; }
-    }
+    if (!it || (it.pinned && !sticks.has(el)) || !barsOver(el).length) continue;
+    if (scrollClears(el, barsOver(el), () => !barsOver(el).length)) it.underBar = true;
   }
   // a field's placeholder moves with its field
   for (const it of items) if (it.nested && byId.get(it.nested)?.underBar) it.underBar = true;
@@ -918,12 +987,25 @@ export const MEASURE = String.raw`(() => {
       content.push({ x: r.left + sx, y: r.top + sy, w: r.width, h: r.height, ...(draw ? { draw: true } : {}) });
     };
     const root = openDialog || document.body;
+    // a table's rows below the part of it in view are not drawn, whatever is drawn where they would be
+    const clips = [...root.querySelectorAll('*')].filter((e) => /auto|scroll|hidden/.test(getComputedStyle(e).overflowY));
+    // a piece placed on the screen, or on something outside the box, is not cut by it
+    const cuts = (b, el) => {
+      for (let p = el; p !== b;) {
+        const at = getComputedStyle(p).position;
+        if (at === 'fixed') return false;
+        p = (at === 'absolute' && p.offsetParent) || p.parentElement;
+        if (!b.contains(p)) return false;
+      }
+      return true;
+    };
     for (const el of root.querySelectorAll('*')) {
       const tag = el.tagName.toLowerCase();
       if (SKIP.has(el.tagName.toUpperCase()) || (tag !== 'svg' && el.closest('svg'))) continue;
       if (bars.some((b) => b.contains(el))) continue;
       const cs = getComputedStyle(el), r = el.getBoundingClientRect();
       if (!visible(el, cs, r) || faded(el)) continue;
+      if (clips.some((b) => b !== el && b.contains(el) && !meets(r, b.getBoundingClientRect()) && cuts(b, el))) continue;
       // confetti and the like: laid over the page, hidden from assistive tech, taking no taps
       if (cs.pointerEvents === 'none' && /^(absolute|fixed)$/.test(cs.position) && el.closest('[aria-hidden="true"]')) continue;
       for (const n of el.childNodes) {
