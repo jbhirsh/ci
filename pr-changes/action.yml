@@ -26,8 +26,8 @@ description: >-
   uses the PR's own copy of the workflow and holds a person's token
   (`token`, below); a fork's PR gets no secrets. (It was `pull_request_target`
   until GitHub blocked that event in public repositories, ci#230.) This
-  action must never check out or run the PR's code: it reads the PR's commits
-  and description as data through the API, and a checkout of the PR here
+  action must never check out or run the PR's code: it reads the PR's commits,
+  description and test files as data through the API, and a checkout of the PR here
   would hand its code the token. So, in the job and in everything it runs:
     - check out nothing (if settings are ever needed, the default branch by
       name, with `persist-credentials: false`);
@@ -36,7 +36,8 @@ description: >-
       expression; only the PR's number, through `env:`;
     - the person's token is `UPLOAD_TOKEN`, passed only to the `gh … --attach`
       call, the final description write of the change slots, the one description
-      edit the Revisions step builds (and to the step that reads its account
+      edit the Revisions step builds, the slow tests box write when there is no
+      `write-token` (and to the step that reads its account
       name), and removed from the run's environment once read; `GH_TOKEN` stays
       the Actions token for every other call;
     - an uploaded file's name comes only from its content hash and size.
@@ -173,8 +174,7 @@ runs:
         NUMBER: ${{ inputs.number }}
       run: node "$GITHUB_ACTION_PATH/run.ts"
 
-    # After the slots, so the one edit event the description check sees carries
-    # the finished description. `!cancelled()`: a failed fill doesn't skip it.
+    # After the slots, so its edit event carries both. The slow tests box below may edit again. `!cancelled()`: a failed fill doesn't skip it.
     - name: Write the Revisions row
       if: ${{ !cancelled() && inputs.revisions == 'true' }}
       shell: bash

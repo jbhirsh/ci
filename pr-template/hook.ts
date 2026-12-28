@@ -515,7 +515,8 @@ const repoHere = (deps: Deps) => repoOf(deps.sh('git', ['config', '--get', 'remo
 
 /**
  * The block message when a create or edit would tick an owner box (visual-review/status.ts), or
- * null. Keeping a tick the live description has passes. An issue edit is left alone.
+ * null. Keeping a tick the live description has passes, unless the list under "Slow tests
+ * approved" differs. An issue edit is left alone.
  *
  * @param call
  * @param deps
