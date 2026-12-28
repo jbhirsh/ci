@@ -6,7 +6,7 @@ import path from 'node:path';
 import { webkit } from 'playwright';
 import type { Page } from 'playwright';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { applying, calmed, CONDITIONS, liveStress, measureUnder, SETTLED, settledWithin, UNDO } from './live.ts';
+import { applying, calmed, CONDITIONS, liveStress, measureUnder, SETTLED, UNDO } from './live.ts';
 import { stressFindings } from './rules.ts';
 import { sharedPage } from '../../lib/test-page.ts';
 import type { Condition } from './capture.ts';
@@ -179,18 +179,25 @@ describe.skipIf(!hasBrowser)('liveStress, in a real browser', () => {
     ]);
   });
 
-  it('measures a quiet page after two frames, with a cap of sixty', async () => {
-    expect(SETTLED).toBe(settledWithin(60));
-    const quiet = await open('<p>still</p>');
-    expect(await quiet.evaluate(SETTLED)).toBe(2);
-  });
-
-  it('measures a page that never rests at its cap of frames', async () => {
+  it('measures after two rendering updates, however restless the page is', async () => {
     const busy = await open(
       "<p id='n'>0</p><script>const tick = () => { n.textContent = String(+n.textContent + 1); requestAnimationFrame(tick); }; tick();</script>",
     );
-    // a lower cap, as sixty frames take a second
-    expect(await busy.evaluate(settledWithin(4))).toBe(4);
+    // read in one script, so no frame passes unless SETTLED waits for it
+    const frames = await busy.evaluate(
+      `(async () => { const before = Number(n.textContent); await ${SETTLED}; return Number(n.textContent) - before; })()`,
+    );
+    expect(frames).toBeGreaterThan(0);
+  });
+
+  it('measures after a page has answered a resize through a frame of its own', async () => {
+    const page = await open(
+      "<div id='box' style='width:50%'></div><p id='n'>before</p><script>new ResizeObserver(() => requestAnimationFrame(() => { n.textContent = box.clientWidth; })).observe(box)</script>",
+    );
+    await page.evaluate(SETTLED);
+    await page.evaluate(() => (document.getElementById('box')!.style.width = '100px'));
+    await page.evaluate(SETTLED);
+    expect(await page.evaluate(() => document.getElementById('n')!.textContent)).toBe('100');
   });
 });
 
