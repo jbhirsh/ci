@@ -383,6 +383,8 @@ BoardGames and fog-and-frontier through the sync, with no setting.
       what only then opens with them in storage.
     - Every other crawl and shot has those keys taken out, so first-visit shots stay as they
       are.
+- **Short keyboard walks.** A test annotated `keys-walked-in` tabs through three items of each
+  list of eight or more alike. Its description names the test that walks the list whole.
 - **The checks on generated shots** (ci#400). Each shot's page is held to what a handwritten
   one is. That is axe in every theme, and the keyboard walk and reduced motion once a state.
   The layout lint runs once a state too, after those, where `layout-lint/setup` turns it on.

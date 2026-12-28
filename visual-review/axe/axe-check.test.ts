@@ -224,12 +224,12 @@ describe('axeAfterEach', () => {
   const timeouts: number[] = [];
   const hookOf = (): {
     test: AxeTest;
-    run: (page: Page, status?: string, hookTime?: number) => Promise<void>;
+    run: (page: Page, status?: string, hookTime?: number, annotations?: { type: string }[]) => Promise<void>;
   } => {
     let hook: Parameters<AxeTest['afterEach']>[0] | undefined;
     return {
       test: { afterEach: (h) => (hook = h) },
-      run: (page, status = 'passed', hookTime) =>
+      run: (page, status = 'passed', hookTime, annotations) =>
         hook!(
           { page },
           {
@@ -238,6 +238,7 @@ describe('axeAfterEach', () => {
             timeout: 30_000,
             setTimeout: (ms) => void timeouts.push(ms),
             hookTime,
+            annotations,
           },
         ),
     };
@@ -265,6 +266,23 @@ describe('axeAfterEach', () => {
     await expect(run(bad as unknown as Page)).rejects.toThrow(
       /axe found \d+ broken rule.*button-name \(critical, WCAG 4\.1\.2\)/s,
     );
+  });
+  it.skipIf(!hasBrowser)('walks a few of a long list where the test says another walks it', async () => {
+    const { test, run } = hookOf();
+    axeAfterEach(test);
+    const list = await fresh();
+    // the fifth button shows no ring
+    const rows = Array.from({ length: 8 }, (_, i) => `<li><button>Play ${i + 1}</button></li>`).join('');
+    await list.setContent(
+      GOOD.replace(
+        '</main>',
+        `<ul>${rows}</ul></main><style>li:nth-child(5) button:focus-visible{outline:none}</style>`,
+      ),
+    );
+    await expect(run(list as unknown as Page)).rejects.toThrow(/keyboard walk found 1 problem/);
+    await expect(
+      run(list as unknown as Page, 'passed', undefined, [{ type: 'keys-walked-in' }]),
+    ).resolves.toBeUndefined();
   });
   // axe passes this page: its one control shows no ring at all while it has focus
   it.skipIf(!hasBrowser).each([

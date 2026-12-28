@@ -4,6 +4,7 @@
 // It presses Tab as a person without a pointer does, and checks WCAG. Only the top frame is walked.
 //
 // Each tabbable control is reached, and focus shows a 3 to 1 sign (2.4.7, 1.4.11).
+// With `fewRepeats`, a long list's later items are passed over.
 
 import type { Page } from '@playwright/test';
 
@@ -100,6 +101,32 @@ const TABBABLE = `((root) => {
     const s = getComputedStyle(e);
     return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none';
   });
+})`;
+
+/** How many items alike make a long list, and how many of them a short walk tabs through. */
+const LONG = 8;
+const REPEATS = 3;
+
+/**
+ * Makes a long list's later items inert, so a short walk passes over them. An item's kind is its tag,
+ * class and controls, so one opened or paged is its own kind. Shorter groups, as tabs are, stay whole.
+ */
+const SKIP_REPEATS = `((root) => {
+  const tabbable = ${TABBABLE};
+  const control = (e) => [e.tagName, e.type, e.getAttribute('role'), e.getAttribute('class')].join(' ');
+  const lists = new Map();
+  // an item is one of several siblings of its tag and class that hold controls, a card or a row
+  for (const item of root.querySelectorAll('*')) {
+    const controls = tabbable(item).map(control);
+    if (!controls.length) continue;
+    const kind = item.tagName + ' ' + item.getAttribute('class') + '|' + [...new Set(controls)].sort().join('|');
+    const kinds = lists.get(item.parentElement) ?? new Map();
+    lists.set(item.parentElement, kinds);
+    kinds.set(kind, [...(kinds.get(kind) ?? []), item]);
+  }
+  const later = [...lists.values()].flatMap((kinds) => [...kinds.values()].filter((alike) => alike.length >= ${LONG}).flatMap((alike) => alike.slice(${REPEATS})));
+  later.forEach((item) => item.setAttribute('inert', ''));
+  window.__keysSkipped = later;
 })`;
 
 /**
@@ -243,10 +270,13 @@ export const tooFaint = (ratio: number): boolean => ratio < RING_MIN;
 const CLOSE_HANG = 10_000;
 
 /**
- * Tab through the page and the modal over it, and report what a person using only a keyboard would
- * hit. `hang` is for tests of a modal that never takes focus or never closes.
+ * Tab through the page and its modal, and report what a keyboard user would hit. `hang` is for
+ * tests. `fewRepeats` walks three items of each long list, for a list another test walks whole.
  */
-export async function keyboardProblems(page: Page, { hang = CLOSE_HANG } = {}): Promise<KeyProblem[]> {
+export async function keyboardProblems(
+  page: Page,
+  { hang = CLOSE_HANG, fewRepeats = false } = {},
+): Promise<KeyProblem[]> {
   const problems: KeyProblem[] = [];
   const modalOpen = await page.evaluate<boolean>(`${MODAL} !== null`);
   const rootExpr = modalOpen ? MODAL : 'document.body';
@@ -258,6 +288,7 @@ export async function keyboardProblems(page: Page, { hang = CLOSE_HANG } = {}): 
     s.textContent = 'html { opacity: 0 !important; } *, *::before, *::after { transition: none !important; animation: none !important; }';
     document.head.append(s);
   })()`);
+  if (fewRepeats) await page.evaluate(`(${SKIP_REPEATS})(${rootExpr})`);
   // Start at the top with nothing focused. The browser tabs on from the last focus, so park that start
   // before everything.
   await page.evaluate(`(() => {
@@ -335,6 +366,7 @@ export async function keyboardProblems(page: Page, { hang = CLOSE_HANG } = {}): 
     problems.push({ criterion: '2.1.1', what: 'is never reached by Tab', where: who });
   }
   await page.evaluate(`document.getElementById('__keys-calm')?.remove()`);
+  if (fewRepeats) await page.evaluate(`window.__keysSkipped.forEach((item) => item.removeAttribute('inert'))`);
   if (modalOpen) {
     // a modal hears Escape while focus is in it, as a person who tabbed in has it
     if (!(await page.evaluate<boolean>(FOCUSED()))) {
