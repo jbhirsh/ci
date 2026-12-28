@@ -256,6 +256,16 @@ describe('betweenNeighbours: the gaps in a row of alike items', () => {
     expect(between(chip('a', 0), chip('b', 48), chip('c', 96), chip('d', 140))[0].title).toContain('smaller');
   });
 
+  it('leaves alone the links of a sentence, and no other links', () => {
+    const sentence = word('s', 0, 300, { box: { x: 0, y: 90, w: 300, h: 40 } });
+    const row = (over: Partial<Item>) =>
+      [0, 68, 136, 260].map((x, i) => ctl(`l${i}`, x, { inline: true, parent: 's', ...over }));
+    expect(between(sentence, ...row({}))).toEqual([]);
+    expect(between(sentence, ...row({ inline: false }))).toHaveLength(1);
+    expect(between(sentence, ...row({ parent: undefined }))).toHaveLength(1);
+    expect(between({ ...sentence, kind: 'box' }, ...row({}))).toHaveLength(1);
+  });
+
   it('needs three items, and two gaps, in one section, with chips in a row told by their top', () => {
     expect(between(chip('a', 0), chip('b', 48))).toEqual([]);
     // three chips in three rows: no gaps at all

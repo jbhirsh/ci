@@ -8,6 +8,7 @@ import {
   SIZE_LIMIT,
   TAP_MIN,
   centreY,
+  inSentence,
   make,
   num,
   ratio,
@@ -460,10 +461,9 @@ export function tapArea(screen: Screen): Finding[] {
   const out: Finding[] = [];
   // the 44px thumb limit is the phone's: a wider screen is used with a pointer (the app's `sm:` from 521px)
   if ((screen.viewport ?? screen.width) > PHONE_MAX) return out;
-  const byId = new Map(screen.items.map((i) => [i.id, i]));
+  const wordsOf = inSentence(screen);
   for (const it of screen.items) {
-    if (it.kind !== 'control' || it.untappable) continue;
-    if (it.inline && it.parent && byId.get(it.parent)?.kind === 'text') continue;
+    if (it.kind !== 'control' || it.untappable || wordsOf(it)) continue;
     const t = it.tap ?? it.box;
     if (t.w >= TAP_MIN - 0.5 && t.h >= TAP_MIN - 0.5) continue;
     out.push(

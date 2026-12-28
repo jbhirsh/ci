@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
+import { tapArea } from './rules-align.ts';
 import { sharedCapture } from './test-capture.ts';
 
 const read = sharedCapture();
@@ -35,5 +36,19 @@ describe.skipIf(!hasBrowser)('a long page, in a real browser', () => {
     expect(labels).toContain('"On screen"');
     expect(labels).not.toContain('"Far below"');
     expect(screen.items.find((i) => i.label === '"On screen"')?.tap).toBeDefined();
+  });
+
+  it('knows a link of a sentence the fold cuts, and still flags a small link that is in none', async () => {
+    const f = path.join(mkdtempSync(path.join(tmpdir(), 'fold-')), 'index.html');
+    writeFileSync(
+      f,
+      `<!doctype html><meta charset="utf-8"><body style="margin:0;font:14px/20px system-ui;background:#000;color:#fff">
+
+<p style="position:absolute;top:270px;left:20px;margin:0;width:200px">Take a <a href="#a">road</a> and then place it on the board, beside any other piece of yours</p>
+<div style="position:absolute;top:270px;left:240px;width:60px;height:60px"><a href="#b">Rules</a></div>`,
+    );
+    const { screen } = await read(`file://${f}`, { height: 300 });
+    expect(screen.items.map((i) => i.label).filter((l) => l.includes('Take a'))).toEqual([]);
+    expect(tapArea(screen).map((x) => x.title)).toEqual(['"Rules" is too small to tap easily']);
   });
 });
