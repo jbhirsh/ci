@@ -1,5 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import { parts } from '../lib/test-parts.ts';
 import { blocks, isScreenState, parseUpload, partMarker, SECTION, uploadMarker, withSections } from './describe.ts';
 
 const BOT = 'jbhirsh';
@@ -138,7 +139,7 @@ describe('withSections, for tables in parts and any slots', () => {
   const HB = '| BIG | b |\n|---|---|';
   const HM = '| MINOR | m |\n|---|---|';
 
-  it('writes every row once under one header a table, counts the fold, and is stable', () => {
+  it.each(parts(3))('writes every row once under one header a table, counts the fold, and is stable (part %i)', () => {
     fc.assert(
       fc.property(
         fc.uniqueArray(fc.stringMatching(/^[a-z0-9._-]{1,5}$/).filter(isScreenState), {
@@ -194,7 +195,7 @@ describe('withSections, for tables in parts and any slots', () => {
           expect(withSections(out, upload(lines.join('\n')))).toBe(out);
         },
       ),
-      { numRuns: 300 },
+      { numRuns: 100 },
     );
   });
 });
