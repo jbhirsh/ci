@@ -24,7 +24,7 @@ const found = async (body: string) => {
     f,
     `<!doctype html><body style="margin:20px;font:16px/20px system-ui;background:#000;color:#fff">${body}`,
   );
-  return besideWords((await read(`file://${f}`, { height: 700 })).screen);
+  return besideWords((await read(`file://${f}`, { height: 200, fits: true })).screen);
 };
 const row = (nudge: number, name = 'Ana') =>
   `<ul style="margin:0;padding:0"><li style="display:flex;align-items:center;gap:8px;height:44px"><span style="flex:1;position:relative;top:${nudge}px">${name}</span><span style="display:inline-flex;align-items:center">${crown}</span></li></ul>`;

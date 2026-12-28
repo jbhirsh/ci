@@ -28,14 +28,19 @@ const btn = (pad: string, text = 'Approve', extra = '') =>
   `<button style="margin:20px;height:32px;padding:${pad};border:0;border-radius:10px;background:#0071e3;color:#fff;font:600 14px system-ui;${extra}">${text}</button>`;
 
 describe.skipIf(!hasBrowser)('label room, in a real browser', () => {
-  it('passes a button with room round its words, and measures a full-width one by its words', async () => {
-    expect(labelRoom(await measure(btn('0 14px')))).toEqual([]);
-    expect(labelRoom(await measure(btn('0 14px', 'Show 30 games', 'width:360px')))).toEqual([]);
+  it.each([
+    ['passes a button with room round its words', btn('0 14px')],
+    ['measures a full-width one by its words', btn('0 14px', 'Show 30 games', 'width:360px')],
+  ])('%s', async (_, html) => {
+    expect(labelRoom(await measure(html))).toEqual([]);
   });
 
-  it('flags a button whose words sit against its edge, and one squeezed narrower than its words', async () => {
+  it('flags a button whose words sit against its edge', async () => {
     const [tight] = labelRoom(await measure(btn('0 2px')));
     expect(tight.title).toMatch(/no room/);
+  });
+
+  it('flags a button squeezed narrower than its words', async () => {
     const squeezed = labelRoom(await measure(btn('0', 'A long label here', 'width:60px;white-space:nowrap')));
     expect(squeezed.length).toBe(1);
   });

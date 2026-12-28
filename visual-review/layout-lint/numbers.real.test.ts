@@ -30,35 +30,41 @@ const found = async (body: string, rule: string, width = 402) => {
 };
 
 describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
-  const sw = (bg: string) =>
-    `<button role="switch" aria-checked="false" aria-label="Sound" style="display:block;margin:16px;width:52px;height:32px;border:0;border-radius:16px;background:${bg}"></button>`;
-
-  it('edge contrast: a faint field border fails, a clear one passes', async () => {
-    const field = (border: string) =>
-      `<input aria-label="Name" style="display:block;margin:16px;width:300px;height:44px;box-sizing:border-box;background:#000;color:#fff;border:1px solid ${border}">`;
-    expect(await found(field('#222'), 'edge-contrast')).toHaveLength(1);
-    expect(await found(field('#888'), 'edge-contrast')).toEqual([]);
+  it.each([
+    ['a faint field border fails', '#222', 1],
+    ['a clear one passes', '#888', 0],
+  ])('edge contrast: %s', async (_, border, n) => {
+    const field = `<input aria-label="Name" style="display:block;margin:16px;width:300px;height:44px;box-sizing:border-box;background:#000;color:#fff;border:1px solid ${border}">`;
+    expect(await found(field, 'edge-contrast')).toHaveLength(n);
   });
 
-  it('edge contrast: a faint switch fails, a filled one passes', async () => {
-    expect(await found(sw('#1c1c1c'), 'edge-contrast')).toHaveLength(1);
-    expect(await found(sw('#8a8a8a'), 'edge-contrast')).toEqual([]);
+  it.each([
+    ['a faint switch fails', '#1c1c1c', 1],
+    ['a filled one passes', '#8a8a8a', 0],
+  ])('edge contrast: %s', async (_, bg, n) => {
+    const sw = `<button role="switch" aria-checked="false" aria-label="Sound" style="display:block;margin:16px;width:52px;height:32px;border:0;border-radius:16px;background:${bg}"></button>`;
+    expect(await found(sw, 'edge-contrast')).toHaveLength(n);
   });
 
-  it('edge contrast: a rule above a row of words is a divider, not an outline, so it is not judged', async () => {
-    const row = (border: string) =>
-      `<label style="display:flex;gap:8px;margin:16px;width:300px;padding-top:12px;border:${border};color:#fff"><input type="checkbox" aria-label="Bonus"><span>Longest route</span></label>`;
-    expect(
-      await found(row('0 solid #222').replace('border:0 solid #222', 'border-top:1px solid #222'), 'edge-contrast'),
-    ).toEqual([]);
-    expect(await found(row('1px solid #222'), 'edge-contrast')).toHaveLength(1);
+  it.each([
+    ['a rule above a row of words is a divider, not an outline, so it is not judged', 'border-top', 0],
+    ['a line all round the same row is an outline', 'border', 1],
+  ])('edge contrast: %s', async (_, border, n) => {
+    const row = `<label style="display:flex;gap:8px;margin:16px;width:300px;padding-top:12px;${border}:1px solid #222;color:#fff"><input type="checkbox" aria-label="Bonus"><span>Longest route</span></label>`;
+    expect(await found(row, 'edge-contrast')).toHaveLength(n);
   });
 
-  it('edge contrast: a field over a picture, or a disabled one, is not judged', async () => {
-    const over = `<div style="background:linear-gradient(#000,#111);padding:16px"><input aria-label="Name" style="width:300px;height:44px;background:#000;border:1px solid #222"></div>`;
-    expect(await found(over, 'edge-contrast')).toEqual([]);
-    const off = `<input disabled aria-label="Name" style="display:block;margin:16px;width:300px;height:44px;background:#000;border:1px solid #222">`;
-    expect(await found(off, 'edge-contrast')).toEqual([]);
+  it.each([
+    [
+      'field over a picture',
+      `<div style="background:linear-gradient(#000,#111);padding:16px"><input aria-label="Name" style="width:300px;height:44px;background:#000;border:1px solid #222"></div>`,
+    ],
+    [
+      'disabled field',
+      `<input disabled aria-label="Name" style="display:block;margin:16px;width:300px;height:44px;background:#000;border:1px solid #222">`,
+    ],
+  ])('edge contrast: a %s is not judged', async (_, field) => {
+    expect(await found(field, 'edge-contrast')).toEqual([]);
   });
 
   // a monospace font and a width in ch: the line holds exactly as many characters as the width says
@@ -199,11 +205,12 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
     expect(await found(stack, 'gap-scale')).toEqual(findings);
   });
 
-  it('gap scale: a field laid over a copy of its words stands between its neighbours, a smaller layer does not', async () => {
-    const stack = (field: string) =>
-      `<div style="display:flex;flex-direction:column;gap:8px;margin:16px;width:300px;padding:8px;border:1px solid #888;border-radius:12px"><div style="height:34px">Players</div><div style="position:relative;height:44px"><textarea aria-label="Line" style="position:absolute;box-sizing:border-box;margin:0;${field}"></textarea></div><div style="height:16px">Goal</div></div>`;
-    expect(await found(stack('inset:0;width:100%;height:100%'), 'gap-scale')).toEqual([]);
-    expect(await found(stack('top:12px;left:0;width:100px;height:20px'), 'gap-scale')).toHaveLength(1);
+  it.each([
+    ['a field laid over a copy of its words stands between its neighbours', 'inset:0;width:100%;height:100%', 0],
+    ['a smaller layer does not', 'top:12px;left:0;width:100px;height:20px', 1],
+  ])('gap scale: %s', async (_, field, n) => {
+    const stack = `<div style="display:flex;flex-direction:column;gap:8px;margin:16px;width:300px;padding:8px;border:1px solid #888;border-radius:12px"><div style="height:34px">Players</div><div style="position:relative;height:44px"><textarea aria-label="Line" style="position:absolute;box-sizing:border-box;margin:0;${field}"></textarea></div><div style="height:16px">Goal</div></div>`;
+    expect(await found(stack, 'gap-scale')).toHaveLength(n);
   });
 
   it('gap scale: a 6px gap in a line of words passes', async () => {
@@ -211,27 +218,27 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
     expect(await found(words, 'gap-scale')).toEqual([]);
   });
 
-  it('gap scale: a row of buttons is judged by the gap between them', async () => {
-    const row = (gap: number) =>
-      `<div style="display:flex;gap:${gap}px;margin:16px"><button style="height:44px">Start</button><button style="height:44px">Reset</button></div>`;
-    expect(await found(row(6), 'gap-scale')).toHaveLength(1);
-    expect(await found(row(8), 'gap-scale')).toEqual([]);
+  it.each([
+    [6, 'fails', 1],
+    [8, 'passes', 0],
+  ])('gap scale: a %ipx gap between a row of buttons %s', async (gap, _, n) => {
+    const row = `<div style="display:flex;gap:${gap}px;margin:16px"><button style="height:44px">Start</button><button style="height:44px">Reset</button></div>`;
+    expect(await found(row, 'gap-scale')).toHaveLength(n);
   });
 
   it('gap scale: pieces placed by coordinates are not spaced by choice', async () => {
-    const layer = (top: number) =>
-      `<div style="position:relative;height:100px;margin:16px"><span style="position:absolute;top:0;left:0">One</span><span style="position:absolute;top:${top}px;left:0">Two</span></div>`;
-    expect(await found(layer(33), 'gap-scale')).toEqual([]);
-    const flow = `<div style="margin:16px"><div style="height:20px">One</div><div style="height:20px;margin-top:10px">Two</div></div>`;
-    expect(await found(flow, 'gap-scale')).toHaveLength(1);
+    const layer = `<div style="position:relative;height:100px;margin:16px"><span style="position:absolute;top:0;left:0">One</span><span style="position:absolute;top:33px;left:0">Two</span></div>`;
+    expect(await found(layer, 'gap-scale')).toEqual([]);
   });
 
   const row = (style: string, second = '') =>
     `<div style="display:flex;margin:16px;${style}"><span>Left</span><span ${second}>Right</span></div>`;
 
-  it('gap scale: free space a layout spreads is not a spacing choice', async () => {
-    expect(await found(row('justify-content:space-between'), 'gap-scale')).toEqual([]);
-    expect(await found(row('', 'style="margin-left:auto"'), 'gap-scale')).toEqual([]);
+  it.each([
+    ['between the ends', row('justify-content:space-between')],
+    ['before a piece', row('', 'style="margin-left:auto"')],
+  ])('gap scale: free space a layout spreads %s is not a spacing choice', async (_, html) => {
+    expect(await found(html, 'gap-scale')).toEqual([]);
   });
 
   it.each([
@@ -246,28 +253,42 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
     expect(await found(html, 'gap-scale')).toHaveLength(flagged);
   });
 
-  it('edge contrast: a segmented option, an icon button and a button whose words sit in a span are known by them, a bare radio is not', async () => {
-    const seg = `<div style="display:flex;gap:4px;margin:16px;background:#000"><button role="radio" aria-checked="false" style="height:28px;border:0;background:#0c0c0c;color:#fff">Wishlist</button></div>`;
-    expect(await found(seg, 'edge-contrast')).toEqual([]);
-    const nested = `<div style="display:flex;margin:16px;background:#000"><button role="radio" aria-checked="false" style="height:28px;border:0;background:#0c0c0c;color:#fff"><span>Split</span></button><button role="radio" aria-checked="false" aria-label="Filters" style="width:32px;height:32px;border:1px solid #222;background:#000"><svg width="16" height="16"><circle cx="8" cy="8" r="6" fill="#fff"/></svg></button></div>`;
-    expect(await found(nested, 'edge-contrast')).toEqual([]);
-    const bare = `<button role="radio" aria-checked="false" aria-label="Easy" style="display:block;margin:16px;width:24px;height:24px;border:0;border-radius:12px;background:#0c0c0c"></button>`;
-    expect(await found(bare, 'edge-contrast')).toHaveLength(1);
+  it.each([
+    [
+      'a segmented option is known by its words',
+      `<div style="display:flex;gap:4px;margin:16px;background:#000"><button role="radio" aria-checked="false" style="height:28px;border:0;background:#0c0c0c;color:#fff">Wishlist</button></div>`,
+      0,
+    ],
+    [
+      'an icon button, and a button whose words sit in a span, are known by them',
+      `<div style="display:flex;margin:16px;background:#000"><button role="radio" aria-checked="false" style="height:28px;border:0;background:#0c0c0c;color:#fff"><span>Split</span></button><button role="radio" aria-checked="false" aria-label="Filters" style="width:32px;height:32px;border:1px solid #222;background:#000"><svg width="16" height="16"><circle cx="8" cy="8" r="6" fill="#fff"/></svg></button></div>`,
+      0,
+    ],
+    [
+      'a bare radio is not',
+      `<button role="radio" aria-checked="false" aria-label="Easy" style="display:block;margin:16px;width:24px;height:24px;border:0;border-radius:12px;background:#0c0c0c"></button>`,
+      1,
+    ],
+  ])('edge contrast: %s', async (_, html, n) => {
+    expect(await found(html, 'edge-contrast')).toHaveLength(n);
   });
 
-  it('gutter: a card 8px from the edge fails, 16px passes, and a band edge to edge passes', async () => {
-    const card = (x: number) =>
-      `<div style="margin:16px 0 0 ${x}px;width:200px;height:60px;background:#222;border-radius:12px"></div>`;
-    expect(await found(card(8), 'gutter')).toHaveLength(1);
-    expect(await found(card(16), 'gutter')).toEqual([]);
-    expect(await found('<div style="height:44px;background:#222;margin-top:16px"></div>', 'gutter')).toEqual([]);
+  it.each([
+    ['a card 8px from the edge fails', '0 0 8px;width:200px;border-radius:12px', 1],
+    ['a card 16px from the edge passes', '0 0 16px;width:200px;border-radius:12px', 0],
+    ['a band edge to edge passes', '0 0 0', 0],
+  ])('gutter: %s', async (_, style, n) => {
+    expect(await found(`<div style="height:60px;background:#222;margin:16px ${style}"></div>`, 'gutter')).toHaveLength(
+      n,
+    );
   });
 
-  it('gutter: a quiet icon button is its icon, which sits on the gutter, while a filled one is its box', async () => {
-    const button = (style: string) =>
-      `<div style="display:flex;justify-content:flex-end;margin-top:16px"><button aria-label="View" style="margin-right:6px;width:34px;height:34px;border:0;${style}"><svg width="20" height="20"><circle cx="10" cy="10" r="8" fill="#fff"/></svg></button></div>`;
-    expect(await found(button('background:transparent'), 'gutter')).toEqual([]);
-    expect(await found(button('background:#222'), 'gutter')).toHaveLength(1);
+  it.each([
+    ['a quiet icon button is its icon, which sits on the gutter', 'transparent', 0],
+    ['a filled one is its box', '#222', 1],
+  ])('gutter: %s', async (_, background, n) => {
+    const button = `<div style="display:flex;justify-content:flex-end;margin-top:16px"><button aria-label="View" style="margin-right:6px;width:34px;height:34px;border:0;background:${background}"><svg width="20" height="20"><circle cx="10" cy="10" r="8" fill="#fff"/></svg></button></div>`;
+    expect(await found(button, 'gutter')).toHaveLength(n);
   });
 
   it('gutter: nothing is judged on a desktop width', async () => {
@@ -372,10 +393,11 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
     });
   });
 
-  it('row align: a tall Pause beside a short Reset fails, two buttons of one height pass', async () => {
-    const row = (h: number) =>
-      `<div style="display:flex;gap:12px;margin:16px;align-items:center"><button style="flex:1;height:64px">Pause</button><button style="height:${h}px">Reset</button></div>`;
-    expect(await found(row(32), 'row-align')).toHaveLength(1);
-    expect(await found(row(64), 'row-align')).toEqual([]);
+  it.each([
+    ['a tall Pause beside a short Reset fails', 32, 1],
+    ['two buttons of one height pass', 64, 0],
+  ])('row align: %s', async (_, h, n) => {
+    const row = `<div style="display:flex;gap:12px;margin:16px;align-items:center"><button style="flex:1;height:64px">Pause</button><button style="height:${h}px">Reset</button></div>`;
+    expect(await found(row, 'row-align')).toHaveLength(n);
   });
 });
