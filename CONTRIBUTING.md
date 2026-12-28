@@ -107,6 +107,8 @@ applies to every repo's next session:
   - It blocks a PR create or a description edit while the description isn't in the shared
     shape. It also blocks one that breaks the writing limits (`prose/rules.ts`). An issue or a
     Plan comment is held to those limits too (`claude-rules/flow-hook.ts`).
+  - It refuses a `git push` that only moves an open PR onto a newer `main`
+    (`pr-template/rebase.ts`). A push that names the fix it needs from there goes through.
   - On a `git push` of the branch it runs `pr-template/preflight.ts`. That checks, within a
     minute:
     - commit messages (`commits/check.ts`'s rules);
@@ -489,8 +491,8 @@ app does.
   - The app needs a logo of its own. Without one, its statuses don't name the app, so a
     "Screens approved" tick is cleared.
   - Change the rule last, once the app's workflows pass those inputs.
-  - Then rebase open PRs. A re-run uses the branch's old workflow files, and Actions' earlier
-    statuses no longer count.
+  - Then rebase open PRs, naming this in the push (`pr-template/rebase.ts`). A re-run uses the
+    branch's old workflow files, and Actions' earlier statuses no longer count.
 
 - **A live count in that row** (ci#435). An app's screenshot job writes it through
   `visual-coverage/progress.ts`, a reporter its Playwright config names.

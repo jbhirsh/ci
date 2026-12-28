@@ -150,7 +150,8 @@ to do, an open box that starts "**You:**". When the PR changes a screen, add thi
 approved mockups>".
 Don't add the owner's approval boxes ("Screens approved", "New exceptions approved", "No GIF
 needed"): visual review adds each only while there is something to override, and takes it out
-again. Never tick one. A new push opens them again. You may reword a "No GIF needed" reason
+again. Never tick one. A new push opens them again, but a rebase that changes no picture keeps
+"Screens approved". You may reword a "No GIF needed" reason
 while its box is open.
 Keep the heading: the description check needs it. Write "Nothing to do." when there is nothing
 to list.

@@ -88,6 +88,10 @@ clone, read it with `gh api repos/jbhirsh/ci/contents/claude-rules/FEATURES.md`.
     after writing that push's Revisions rows (above).
   - Fix a conflict by rebasing your own branch onto `main` (never a merge commit) and force-pushing
     it. Force-push any other rework of your own branch too.
+  - **Rebase an open PR only for a conflict or a fix it needs from `main`**, never because `main`
+    moved. Each rebase restarts every check. A hook refuses the push otherwise, and says how to
+    name the fix. A PR stacked on another still follows the one below it. Sift's rule
+    still wants a branch up to date before it merges.
   - A failure that isn't the PR's own, such as a newly published audit advisory, is never left red.
     Fix it in its own small PR first, or report it to the owner with the evidence.
 - **Step 12 · Green: while a PR waits on CI or auto-merge, keep working.** Wait in the foreground (a
@@ -137,7 +141,8 @@ clone, read it with `gh api repos/jbhirsh/ci/contents/claude-rules/FEATURES.md`.
       screens are the owner's last step. Give the link to the review page.
     - The `Screens review:` line is yours to add first. Visual review adds the box, and you never
       tick it.
-    - A push opens it again: tell the owner when it needs a new tick.
+    - A push opens it again, unless it only rebased and every picture is the same. Tell the owner
+      when it needs a new tick.
 
 ## Issues
 
