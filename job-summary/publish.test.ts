@@ -587,4 +587,10 @@ describe('importing job-summary/publish.ts', () => {
       log.mockRestore();
     }
   });
+
+  it('tells Vercel to deploy nothing from the branch', async () => {
+    vi.resetModules();
+    const { VERCEL_JSON } = await import('./publish.ts');
+    expect(JSON.parse(VERCEL_JSON)).toEqual({ git: { deploymentEnabled: false } });
+  });
 });

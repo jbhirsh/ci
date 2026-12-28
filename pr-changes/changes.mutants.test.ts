@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { dropBlock, fill, ownBlock, placed, putBlock, renderChange, shielded } from './changes.ts';
 
 const WHERE = { repo: 'jbhirsh/app', number: 7, n: 1 };
@@ -64,6 +64,16 @@ describe('shielded', () => {
   it('does not shield a block that only ends inside a fence', () => {
     expect(placed(`${START}\nx\n\`\`\`\n${END}\n\`\`\`\n`)).toEqual([1]);
     expect(ownBlock(`${START}\nx\n\`\`\`\n${END}\n\`\`\`\n`, 'change:1')).not.toBeNull();
+  });
+});
+
+describe('a pair that is not one', () => {
+  it('shields nothing for a start with no end', () => {
+    expect(shielded('<!-- describe:abc -->\nno end')).toEqual([]);
+  });
+
+  it('is no slot when its end comes before its start', () => {
+    expect(placed(`${END}\nx\n${START}`)).toEqual([]);
   });
 });
 
@@ -140,5 +150,34 @@ describe('placed needs its start before its end', () => {
   it('leaves out a slot whose end comes first', () => {
     expect(placed(`${END}\nx\n${START}`)).toEqual([]);
     expect(placed(`${START}\n${END}`)).toEqual([1]);
+  });
+});
+
+describe('what the module sets up as it loads', () => {
+  const load = () => {
+    vi.resetModules();
+    return import('./changes.ts');
+  };
+
+  it('writes a file’s line with GitHub’s anchor for its path, and counts files', async () => {
+    const { renderChange } = await load();
+    const text = renderChange({ ...commit('a.ts'), subject: 'a\u200bb\u202ec' }, WHERE);
+    expect(text).toContain('**1. abc**');
+    expect(text).toContain('<summary>1 file changed +1 −0</summary>');
+    const anchor = '#diff-0d18d4eb377a214157ad45e7ee0f189a2d7370788a483e729c7f269d94cafe41';
+    expect(text).toContain(anchor);
+  });
+
+  it('leaves out a slot that holds another tool’s marker, and names a change it can’t mark', async () => {
+    const { blocks, placed } = await load();
+    expect(placed(`${START}\n<!-- gif:ab -->\n${END}`)).toEqual([]);
+    expect(placed(`${START}\n<!-- Gif:ab -->\n${END}`)).toEqual([1]);
+    expect(() => blocks.markers('a b')).toThrow('a change numbered "a b" can\'t mark its block in a PR description');
+  });
+});
+
+describe('ownBlock', () => {
+  it('is none in a fence that is still open where the block ends', () => {
+    expect(ownBlock(`\`\`\`\n${slot}`, 'change:1')).toBeNull();
   });
 });

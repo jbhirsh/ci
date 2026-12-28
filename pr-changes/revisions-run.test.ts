@@ -619,7 +619,7 @@ describe('gitHubIo', () => {
             state: 'open',
             user: { login: 'me' },
             head: { ref: 'f', sha: A, repo: { full_name: REPO } },
-            labels: [],
+            labels: [{ name: 'bug' }],
           },
           [`repos/${REPO}/issues/5`]: { body: null },
         },
@@ -636,7 +636,7 @@ describe('gitHubIo', () => {
       headRef: 'f',
       headSha: A,
       headRepo: REPO,
-      labels: [],
+      labels: ['bug'],
     });
     expect(io.body()).toBe('');
     expect(io.commits()).toEqual([

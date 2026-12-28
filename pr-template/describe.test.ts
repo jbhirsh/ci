@@ -311,6 +311,17 @@ suite('dropUnpushed and restoreRows', () => {
     expect(dropUnpushed('nothing', 'o/r', [a])).toEqual({ body: 'nothing', rows: [] });
   });
 
+  it('marks only the newest of the revisions left as current', () => {
+    const out = dropUnpushed(block({ sha: c }, { sha: b }, { sha: a }), 'o/r', [b, a]);
+    expect(out.body.match(/👉/g)).toHaveLength(1);
+    expect(out.body.match(/\(current\)/g)).toHaveLength(1);
+  });
+
+  it('leaves the block as it was written when there are no rows to put', () => {
+    const loose = block({ sha: b, rows: ['|  |  |'] }).replace('\n<!-- /pr-changes', '\n\n\n<!-- /pr-changes');
+    expect(restoreRows(loose, 'o/r', b, [])).toBe(loose);
+  });
+
   it("puts rows into the head's revision only while it has none", () => {
     const empty = block({ sha: b, rows: ['|  |  |'] }, { sha: a });
     const out = restoreRows(`${empty}`, 'o/r', b, ['| kept | why |']);
