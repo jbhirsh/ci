@@ -18,6 +18,8 @@ import { typescriptFor } from '../comment-only/git.ts';
 import { matches } from '../lib/match.ts';
 import { BASELINE, EXPECTED, MOST_CAUGHT, caughtBy, joined, sampled } from './caught.ts';
 import type { Caught } from './caught.ts';
+import { moved } from './moved.ts';
+import { SCRIPT_FILE, SUBJECT_EXTENSIONS, named } from './named.ts';
 import { inRanges, parseReport, parseScope, readText } from './report.ts';
 import { SUPPORT, weakened } from './weakened.ts';
 import { readSettings, readStrykerConfig, wiringGlobs } from './settings.ts';
@@ -47,11 +49,6 @@ export function wiringChanged(files: string[], globs: string[]) {
 
 const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
 
-const SCRIPT_FILE = /\.[cm]?[jt]sx?$/;
-
-/** The extensions a test's subject may have, in the order they're listed. */
-const SUBJECT_EXTENSIONS = ['.ts', '.tsx', '.mjs'];
-
 /**
  * The source files a changed file stands for: itself, or a test's subject.
  */
@@ -80,14 +77,7 @@ export function imported(test: string, text: string, exists: (file: string) => b
   const found = new Set<string>();
   for (const [, specifier] of text.replace(TYPE_ONLY, '').matchAll(IMPORTED)) {
     const to = path.posix.join(path.posix.dirname(test), specifier);
-    // A `.js` or `.mjs` specifier can name a TypeScript file. Without an extension it can be a
-    // folder, which `exists` also finds, so it is never tried bare.
-    const candidates = to.endsWith('.json')
-      ? [to]
-      : SCRIPT_FILE.test(to)
-        ? [to, ...['.ts', '.tsx'].map((e) => to.replace(/\.m?js$/, e))]
-        : [...SUBJECT_EXTENSIONS, '.js', '/index.ts', '/index.tsx'].map((e) => to + e);
-    const file = candidates.find(exists);
+    const file = named(to).find(exists);
     if (file !== undefined && !TEST_FILE.test(file)) found.add(file);
   }
   return [...found];
@@ -115,11 +105,6 @@ export function coveredBy(
   const names = stems(test);
   if (removed.some((f) => !TEST_FILE.test(f) && inMutateScope(f, mutate) && names.includes(stems(f)[0]))) return [];
   return inScope(imported(test, before(test) ?? '', exists));
-}
-
-/** A test's text with the folders cut from its relative paths, as a move rewrites them. */
-function withoutPaths(text: string) {
-  return text.replace(/(['"])\.{1,2}\/(?:[^'"\n]*\/)?([^'"\n/]*)\1/g, "'$2'");
 }
 
 /**
@@ -310,11 +295,18 @@ export async function prScope({
   baseline?: Report | null;
   root?: string;
 }): Promise<PrScope> {
+  // A test moved as it was to another file spares no mutant.
+  const kept = moved(
+    [...changed, ...removed].filter((file) => TEST_FILE.test(file)),
+    { api: null, ...io },
+    (file) => inMutateScope(file, mutate),
+  );
+  const [edited, gone] = [changed, removed].map((files) => files.filter((file) => !kept.has(file)));
   // The smoke run shows a broken Stryker setup. Otherwise Stryker's steps are skipped and the
   // required check still reports. A smoke run on every PR held up bots' PRs.
   const { ids, files: tests } =
     baseline && settings.testSubjects
-      ? weakened(baseline, [...changed, ...removed], root, { api: null, ...io }, (file) =>
+      ? weakened(baseline, [...edited, ...gone], root, { api: null, ...io }, (file) =>
           imported(file, io.now(file) ?? '', io.exists),
         )
       : { ids: new Set<string>(), files: [] };
@@ -328,7 +320,7 @@ export async function prScope({
     );
   }
   const recheck = tests.length > 0 ? { recheck: { tests, caught } } : {};
-  const entries = await scopeEntries(changed, { ...settings, mutate }, io, removed, caught);
+  const entries = await scopeEntries(edited, { ...settings, mutate }, io, gone, caught);
   if (entries.length > 0) return { entries, reason: 'changed', ...recheck };
   if (settings.smoke.length > 0 && wiringChanged(touched, wiringGlobs(settings))) {
     return { entries: [...settings.smoke], reason: 'smoke', ...recheck };
@@ -454,14 +446,7 @@ export function gitScope(root: string, baseRef: string, prettier: Prettier | nul
   // --diff-filter=d: --mutate must not get a removed file. But removing
   // a setup file (a patch) still changes the setup.
   const changed = names('--diff-filter=d');
-  // A moved test is not removed, unless edited beyond its relative paths. Git's own rename
-  // score misses a short one, hence --no-renames.
-  const added = names('--no-renames', '--diff-filter=A').filter((f) => TEST_FILE.test(f));
-  const moved = new Set(added.map((f) => withoutPaths(git('show', `HEAD:${f}`))));
-  const removed = names('--no-renames', '--diff-filter=D').filter(
-    (f) => !TEST_FILE.test(f) || !moved.has(withoutPaths(git('show', `${base}:${f}`))),
-  );
-  return { changed, removed, touched: names(), io };
+  return { changed, removed: names('--no-renames', '--diff-filter=D'), touched: names(), io };
 }
 
 /**
