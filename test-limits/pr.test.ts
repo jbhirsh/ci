@@ -77,17 +77,28 @@ describe('newExceptions', () => {
     expect(calls).toEqual(['GET repos/o/r/pulls/1/files?per_page=100&page=1', 'GET repos/o/r/git/blobs/h']);
   });
 
-  it('reads only the files whose change can touch a comment', () => {
+  it('asks again for a test retitled too far below its comment for the patch to show the mark', () => {
+    const { call } = api(
+      [{ filename: 'a.test.ts', status: 'modified', sha: 'h', patch: "-it('t', f)\n+it('other', f)" }],
+      { h: test('other', 'r'), b1: test('t', 'r') },
+      { 'a.test.ts': { sha: 'b1' } },
+    );
+    expect(newExceptions(call, 'o/r', 1)).toEqual([{ name: 'other', reason: 'r' }]);
+  });
+
+  it('reads the base only of files that excuse something, or whose patch may have', () => {
     const { call, calls } = api(
       [
         { filename: 'a.test.ts', status: 'modified', sha: 'x', patch: '+const a = 1;' },
-        { filename: 'b.test.ts', status: 'modified', sha: 'h', patch: '+// slow-test: r' },
+        { filename: 'b.test.ts', status: 'modified', sha: 'h', patch: '+const b = 1;' },
+        { filename: 'c.test.ts', status: 'modified', sha: 'x', patch: '-// slow-test: r' },
       ],
-      { h: test('t', 'r'), b1: '' },
-      { 'b.test.ts': { sha: 'b1' } },
+      { h: test('t', 'r'), x: "it('u', f)", b1: test('t', 'r'), b2: test('gone', 'r') },
+      { 'b.test.ts': { sha: 'b1' }, 'c.test.ts': { sha: 'b2' } },
     );
-    expect(newExceptions(call, 'o/r', 1)).toHaveLength(1);
-    expect(calls.some((c) => c.includes('blobs/x') || c.includes('contents/a.'))).toBe(false);
+    expect(newExceptions(call, 'o/r', 1)).toEqual([]);
+    expect(calls.some((c) => c.includes('contents/a.'))).toBe(false);
+    expect(calls.some((c) => c.includes('contents/c.'))).toBe(true);
   });
 
   it('refuses a PR with more files than GitHub lists', () => {
