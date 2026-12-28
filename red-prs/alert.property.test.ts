@@ -11,10 +11,8 @@ const sha = fc.stringMatching(/^[0-9a-f]{40}$/);
 describe('told', () => {
   it('reads back exactly the faults a comment was written for', async () => {
     await fc.assert(
-      fc.property(sha, fc.array(fault, { maxLength: 5 }), fault, (at, faults, other) => {
-        const body = comment(at, faults);
-        expect(told(body, at, faults)).toBe('these');
-        expect(told(body, at, [other]) !== 'no').toBe(faults.some((f) => f.key === other.key));
+      fc.property(sha, fc.array(fault, { maxLength: 5 }), (at, faults) => {
+        expect(told(comment(at, faults), at)).toEqual(faults.map((f) => f.key));
       }),
     );
   });

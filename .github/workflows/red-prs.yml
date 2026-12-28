@@ -1,6 +1,6 @@
 name: Red PRs
 
-# Comments on each open PR that conflicts with main or has a failed check, once a commit
+# Comments on each open PR that conflicts with its base or has a failed check or status
 # (jbhirsh/ci's red-prs/alert.ts). A thread wakes on a comment, but not on a conflict or a failed
 # status. It looks at everything each hour, and after each merge for new conflicts.
 #
