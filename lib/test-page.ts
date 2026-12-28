@@ -46,3 +46,56 @@ export function sharedPage(
     return page;
   };
 }
+
+/** What a test reads of an element. `label` is its `aria-label`, if any, and `x` and `y` its middle. */
+export type Found = { text: string; shown: boolean; label: string | null; x: number; y: number };
+
+/** The one Playwright call `found` needs. */
+type Evaluates = { evaluate(script: string): Promise<unknown> };
+
+/** Reads `Found` in the page. It is text, as Stryker's marks in a function's source would fail there. */
+const READ = `(asked, middle) => {
+  const shown = (e) => {
+    const r = e.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility === 'visible';
+  };
+  const [container, inside] = asked.split(':visible');
+  const every = [...document.querySelectorAll(container)];
+  const within = (e) => (inside.trim() ? [...e.querySelectorAll(':scope ' + inside)] : [e]);
+  const all = inside === undefined ? every : every.filter(shown).flatMap(within);
+  all[middle]?.scrollIntoView({ block: 'center', behavior: 'instant' });
+  return all.map((e) => {
+    const r = e.getBoundingClientRect();
+    return {
+      text: e.textContent,
+      shown: shown(e),
+      label: e.getAttribute('aria-label'),
+      x: r.x + r.width / 2,
+      y: r.y + r.height / 2,
+    };
+  });
+}`;
+
+/** `found`, once the element at `middle`, if there is one, is scrolled to the middle of the screen. */
+const read = (page: Evaluates, selector: string, middle = -1) =>
+  page.evaluate(`(${READ})(${JSON.stringify(selector)}, ${middle})`) as Promise<Found[]>;
+
+/**
+ * The elements a CSS selector finds, in order. A locator costs 45 ms on each new document, as
+ * Playwright sends its script there. `:visible` may stand once, after a container.
+ */
+export const found = (page: Evaluates, selector: string): Promise<Found[]> => read(page, selector);
+
+/**
+ * A real click on the nth element `found` finds, scrolled into view first. Playwright's own click also
+ * waits two drawn frames in case the element moves, so this is for a still page.
+ */
+export async function tap(
+  page: Evaluates & { mouse: { click(x: number, y: number): Promise<void> } },
+  selector: string,
+  nth = 0,
+): Promise<void> {
+  const at = (await read(page, selector, nth))[nth] as Found | undefined;
+  if (!at?.shown) throw new Error(`nothing to tap: ${selector}, number ${nth + 1}`);
+  await page.mouse.click(at.x, at.y);
+}

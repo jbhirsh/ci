@@ -8,6 +8,7 @@ import { existsSync } from 'node:fs';
 import { webkit } from 'playwright';
 import type { Browser, Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { found, tap } from '../lib/test-page.ts';
 import { panelStep } from './panels.ts';
 import { beforeClick, settle, Unsettled, watch } from './settle.ts';
 
@@ -91,22 +92,22 @@ describe.skipIf(!runs)('a click is read once the page is done, in WebKit', () =>
     await page.goto(`http://app.test/${name}`);
     await settle(page);
   };
-  const click = async (name: string, limit?: number) => {
+  const click = async (name: string) => {
     await load(name);
     await beforeClick(page);
-    await page.locator('#b').click();
-    await settle(page, limit);
+    await tap(page, '#b');
+    await settle(page);
   };
 
   const clicked = Object.keys(PAGES).filter((name) => !['hang', 'fade', 'tab', 'flow'].includes(name));
   it.each(clicked)('finds what the %s page opens', async (name) => {
     await click(name);
-    expect(await page.locator('h1').textContent()).toBe('Late');
+    expect((await found(page, 'h1'))[0].text).toBe('Late');
   });
 
   it('waits for a CSS transition', async () => {
     await click('fade');
-    expect(await page.locator('#d').isVisible()).toBe(true);
+    expect((await found(page, '#d'))[0].shown).toBe(true);
   });
 
   it.each([
@@ -116,11 +117,17 @@ describe.skipIf(!runs)('a click is read once the page is done, in WebKit', () =>
   ] as const)('ends a $name step once the page is done', async ({ name, step }) => {
     await load(name);
     await panelStep(page, step);
-    expect(await page.locator('h1').textContent()).toBe('Late');
+    expect((await found(page, 'h1'))[0].text).toBe('Late');
   });
 
   it('fails a page that never finishes, naming what it waited for', async () => {
-    const done = click('hang', 200);
+    await load('hang');
+    await beforeClick(page);
+    const asked = page.waitForRequest('**/never');
+    await tap(page, '#b');
+    await asked;
+    // the request is never answered, so any limit is reached
+    const done = settle(page, 20);
     await expect(done).rejects.toThrow(Unsettled);
     await expect(done).rejects.toThrow('/never');
   });

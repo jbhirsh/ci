@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { webkit } from 'playwright';
 import type { Browser, Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { tap } from '../lib/test-page.ts';
 import type { Step } from './keys.ts';
 import { panelPass } from './panels.ts';
 
@@ -70,7 +71,7 @@ describe.skipIf(!runs)('crawl pass 4 edges, in WebKit', () => {
           for (const step of steps) await page.evaluate(`document.querySelectorAll('button')[${step.nth}].click()`);
         },
         triggers: async () => controls.map(() => ({ name: 'Open', sig: 'o' })),
-        clickTrigger: async (nth: number) => (await page.locator('#o').click(), nth),
+        clickTrigger: async (nth: number) => (await tap(page, '#o'), nth),
         links: async () => [],
         add: (o) => void keys.push(o.key),
         skip: () => undefined,
