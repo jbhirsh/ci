@@ -53,6 +53,7 @@ const PROOF_OF: Record<string, string> = {
   safearea: 'safearea.real.test.ts',
   'dead-band': 'spacing.real.test.ts',
   'thumb-zone': 'spacing.real.test.ts',
+  'native-tick': 'native-tick.real.test.ts',
 };
 
 describe('every rule has a real page that proves it', () => {

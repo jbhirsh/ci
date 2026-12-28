@@ -25,6 +25,7 @@ export type Check = {
 /** The check a rule belongs to, as the review page lists them. */
 export const CHECK_OF: Record<string, string> = {
   centred: 'Centring',
+  'native-tick': 'Centring',
   aligned: 'Alignment',
   'same-edges': 'Alignment',
   'between-neighbours': 'Alignment',
