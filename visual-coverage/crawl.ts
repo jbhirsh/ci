@@ -312,7 +312,8 @@ async function load(page: Page, origin: string, path: string, seams: Seams, save
     // Ready first. Leaving code half loaded cancels it, and an app can reload on that, mid-load.
     // And an app still loading can write over the entries.
     await seams.ready?.(page);
-    if (!((await page.evaluate(storeExpression(seams.saved!, saved))) as boolean)) return;
+    // Nothing to change: the page stands, and only has to settle.
+    if (!((await page.evaluate(storeExpression(seams.saved!, saved))) as boolean)) return settle(page);
     await goto(page, url);
   }
   await seams.ready?.(page);

@@ -107,7 +107,7 @@ async function panelsNow(page: Page): Promise<string[]> {
 }
 
 async function shapeOf(page: Page): Promise<void> {
-  // Kept in the page, so a wait can compare with it and no value is built into code.
+  // Kept in the page, so it is compared there and no value is built into code.
   await page.evaluate(`(window.__shape = ${SHAPE})`);
 }
 
