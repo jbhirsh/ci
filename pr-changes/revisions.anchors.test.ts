@@ -2,6 +2,11 @@
 // note, a frame line or a row matches only as a whole line.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+// body.ts is loaded here, outside any test, so every later fresh import gets this copy. Run inside a
+// test, its module-level patterns would count as that test's alone to Stryker, not body.ts's tests.
+const body = await vi.importActual<typeof import('../pr-template/body.ts')>('../pr-template/body.ts');
+vi.doMock('../pr-template/body.ts', () => body);
+
 // Loaded afresh for each test, as its patterns are built at load. A mutation run switches a mutant
 // on only in code a test runs.
 let revisions: typeof import('./revisions.ts');
