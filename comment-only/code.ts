@@ -18,12 +18,12 @@ export function directives(comment: string): string[] {
     .split('\n')
     .map((line) =>
       line
-        .replace(/^\s*(?:\/\/\/?|\/\*+|\*+(?!\/)|#)?\s*/, '')
+        .replace(/^\s*(?:\/\/\/?|\/\*+|\*+(?!\/)|#)\s*/, '')
         .replace(/\s*\*+\/\s*$/, '')
         .trim(),
     )
     .filter((line) => DIRECTIVE.test(line))
-    .map((line) => (line.startsWith('eslint') ? line.replace(/\s+--\s.*$/, '') : line));
+    .map((line) => (line.startsWith('eslint') ? line.replace(/\s+--\s.*/, '') : line));
 }
 
 const SCRIPT = /\.(?:[cm]?[jt]s|[jt]sx)(?:\.tmpl)?$/;
@@ -70,13 +70,13 @@ function codeOfScript(api: TS, file: string, text: string): string | null {
   const notes = [...comments.values()]
     .sort((a, b) => a.pos - b.pos)
     .flatMap((range) => directives(text.slice(range.pos, range.end)).map((code) => ({ at: range.pos, code })));
+  // The end of the file is a token, past every comment.
   const merged: string[] = [];
   let next = 0;
   for (const token of out) {
     while (next < notes.length && notes[next].at < token.at) merged.push(`# ${notes[next++].code}`);
     merged.push(token.code);
   }
-  merged.push(...notes.slice(next).map((note) => `# ${note.code}`));
   const hashbang = /^#!.*/.exec(text)?.[0] ?? '';
   return JSON.stringify([hashbang, merged]);
 }
@@ -115,12 +115,12 @@ function codeOfYaml(text: string): string | null {
     const comment = /^\s*#(?!!)/.test(line);
     if (block && (line.trim() === '' || indent > block.column)) {
       const removable = block.script && comment && !kept[kept.length - 1].endsWith('\\');
-      if (!removable || directives(line.trim()).length > 0) kept.push(line);
+      if (!removable || directives(line).length > 0) kept.push(line);
       continue;
     }
     block = null;
     if (comment) {
-      kept.push(...directives(line.trim()).map((code) => `# ${code}`));
+      kept.push(...directives(line).map((code) => `# ${code}`));
       continue;
     }
     if (OPEN_QUOTE.test(line)) return null;
