@@ -1,8 +1,7 @@
 // publish.ts edges publish.test.ts leaves: git options, retry limit, odd
 // markers.
 
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -18,30 +17,10 @@ import {
   withBlock,
 } from './publish.ts';
 import type { Gh, Git, Published } from './publish.ts';
+import { repos } from './test-repos.ts';
 
 const S = '<!-- pr-gif:a -->';
 const E = '<!-- /pr-gif:a -->';
-
-function repos() {
-  const dir = mkdtempSync(path.join(tmpdir(), 'gif-publish-mutants-'));
-  const origin = path.join(dir, 'origin.git');
-  const app = path.join(dir, 'app');
-  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
-  const raw = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8', env }).trim();
-  raw('init', '-q', '--bare', origin);
-  raw('init', '-q', app);
-  for (const [k, v] of [
-    ['user.name', 'Test'],
-    ['user.email', 'test@example.com'],
-    ['commit.gpgsign', 'false'],
-  ]) {
-    raw('-C', app, 'config', k, v);
-  }
-  raw('-C', app, 'remote', 'add', 'origin', origin);
-  const gif = path.join(dir, 'a.gif');
-  writeFileSync(gif, 'GIF89a');
-  return { dir, origin, app, gif, raw };
-}
 
 /** `git` that notes each call, and gives each push's answer from `push`. */
 function watched(real: Git, push?: (n: number) => ReturnType<Git>) {
@@ -104,11 +83,10 @@ describe('publishFiles', () => {
     expect(by('ls-remote')[0].options).toEqual({ allowFail: true });
   });
 
-  it('gives up at once on a branch that has not moved, new or not', () => {
+  const refusing = (n: number): ReturnType<Git> => ({ status: 1, stdout: '', stderr: `no ${n}` });
+  it('gives up at once on a new branch', () => {
     const { app, gif } = repos();
-    const real = gitIn(app);
-    const refusing = (n: number): ReturnType<Git> => ({ status: 1, stdout: '', stderr: `no ${n}` });
-    const fresh = watched(real, refusing);
+    const fresh = watched(gitIn(app), refusing);
     expect(() =>
       publishFiles(fresh.git, [['7/a.gif', gif]], {
         message: 'm',
@@ -118,6 +96,11 @@ describe('publishFiles', () => {
       }),
     ).toThrow(/failed \(no 1\)/);
     expect(fresh.pushes()).toBe(1);
+  });
+
+  it('gives up at once on a branch that has not moved', () => {
+    const { app, gif } = repos();
+    const real = gitIn(app);
     publishFiles(real, [['7/a.gif', gif]], {
       message: 'm',
       branch: 'pics',
@@ -137,17 +120,12 @@ describe('publishFiles', () => {
   });
 
   it('tries three times on a branch that keeps moving, then says how the last failed', () => {
-    const { app, gif } = repos();
+    const { app, gif, land } = repos();
     const real = gitIn(app);
     let moves = 0;
     const w = watched(real, (n) => {
       moves += 1;
-      publishFiles(real, [[`x/${n}.gif`, gif]], {
-        message: `m${n}`,
-        branch: 'pics',
-        push: true,
-        log: () => {},
-      });
+      land('pics', [`x/${n}.gif`], n > 1);
       return { status: 1, stdout: '', stderr: `${'E'.repeat(100)}${'X'.repeat(400)}\n` };
     });
     const logs: string[] = [];
@@ -177,18 +155,17 @@ describe('publishFiles', () => {
     ).toThrow(/failed \(nope\);/);
   });
 
-  it('leaves no scratch index behind, pushed or not', () => {
+  const scratch = () => readdirSync(tmpdir()).filter((n) => n.startsWith('pr-gif-index-')).length;
+  it.each([false, true])('leaves no scratch index behind (pushed: %s)', (push) => {
     const { app, gif } = repos();
-    const scratch = () => readdirSync(tmpdir()).filter((n) => n.startsWith('pr-gif-index-'));
-    const before = scratch().length;
-    for (const push of [false, true]) {
-      publishFiles(gitIn(app), [['7/a.gif', gif]], {
-        message: 'm',
-        branch: 'pics',
-        push,
-        log: () => {},
-      });
-    }
+    const before = scratch();
+    publishFiles(gitIn(app), [['7/a.gif', gif]], { message: 'm', branch: 'pics', push, log: () => {} });
+    expect(scratch()).toBe(before);
+  });
+
+  it('leaves no scratch index behind when the push fails', () => {
+    const { app, gif } = repos();
+    const before = scratch();
     expect(() =>
       publishFiles(watched(gitIn(app), () => ({ status: 1, stdout: '', stderr: 'x' })).git, [['7/a.gif', gif]], {
         message: 'm',
@@ -197,7 +174,7 @@ describe('publishFiles', () => {
         log: () => {},
       }),
     ).toThrow();
-    expect(scratch().length).toBe(before);
+    expect(scratch()).toBe(before);
   });
 });
 

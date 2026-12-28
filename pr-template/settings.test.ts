@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { copyInto } from '../lib/test-copy.ts';
 import { CI_ROOT, loadManifest } from '../sync/manifest.ts';
 
 const SOURCE = 'sync/claude/settings.json';
@@ -28,13 +29,21 @@ function home(linked: boolean) {
   return dir;
 }
 
+/** What a hook's shell gets besides its HOME. */
+const hookEnv = {
+  PATH: process.env.PATH ?? '',
+  NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE ?? '',
+};
+
 /** A checkout of o/r on branch `feature`. */
 function checkout() {
   const dir = mkdtempSync(path.join(tmpdir(), 'checkout-'));
-  const git = (...args: string[]) => spawnSync('git', args, { cwd: dir, env: { PATH: process.env.PATH ?? '' } });
-  git('init', '-q', '-b', 'feature');
-  git('remote', 'add', 'origin', 'https://github.com/o/r.git');
-  git('-c', 'user.name=D', '-c', 'user.email=d@e.f', 'commit', '-q', '--allow-empty', '-m', 'x');
+  copyInto(dir, 'checkout', (made) => {
+    const git = (...args: string[]) => spawnSync('git', args, { cwd: made, env: { PATH: process.env.PATH ?? '' } });
+    git('init', '-q', '--template=', '-b', 'feature');
+    git('remote', 'add', 'origin', 'https://github.com/o/r.git');
+    git('-c', 'user.name=D', '-c', 'user.email=d@e.f', 'commit', '-q', '--allow-empty', '-m', 'x');
+  });
   return dir;
 }
 
@@ -45,7 +54,7 @@ function hook(command: string, { linked = true } = {}) {
     input,
     cwd: checkout(),
     encoding: 'utf8',
-    env: { PATH: process.env.PATH ?? '', HOME: home(linked) },
+    env: { ...hookEnv, HOME: home(linked) },
   });
 }
 
@@ -75,32 +84,34 @@ describe('the hook settings', () => {
     expect(matches('Bash')).toBe(false);
     expect(artifactEntry.hooks).toHaveLength(1);
     expect(artifactEntry.hooks[0].command).toContain('visual-review/layout-lint/gate-hook.ts');
-    const input = JSON.stringify({
-      tool_name: 'Artifact',
-      tool_input: { file_path: '/none.html' },
+  });
+
+  /** The gate hook's run as a session with this home publishes a page. */
+  const gate = (HOME: string) =>
+    spawnSync('bash', ['-c', artifactEntry.hooks[0].command], {
+      input: JSON.stringify({ tool_name: 'Artifact', tool_input: { file_path: '/none.html' } }),
+      encoding: 'utf8',
+      env: { ...hookEnv, HOME },
     });
-    const run = (linked: boolean) =>
-      spawnSync('bash', ['-c', artifactEntry.hooks[0].command], {
-        input,
-        encoding: 'utf8',
-        env: { PATH: process.env.PATH ?? '', HOME: home(linked) },
-      });
-    expect(run(true).status).toBe(0);
-    // a gate that isn't installed says so and holds the publish, rather than letting every page through unlinted
-    const missing = run(false);
+
+  it('runs the gate from the ci clone the user rules link to', () => {
+    expect(gate(home(true)).status).toBe(0);
+  });
+
+  it('holds the publish when the gate is not installed, rather than let every page through unlinted', () => {
+    const missing = gate(home(false));
     expect(missing.status).toBe(2);
     expect(missing.stderr).toContain('layout lint gate is not installed');
+  });
+
+  it('holds the publish when the clone has no gate hook', () => {
     const empty = mkdtempSync(path.join(tmpdir(), 'clone-'));
     mkdirSync(path.join(empty, 'claude-rules'));
     writeFileSync(path.join(empty, 'claude-rules', 'CLAUDE.md'), '');
     const bare = mkdtempSync(path.join(tmpdir(), 'home-'));
     mkdirSync(path.join(bare, '.claude', 'rules'), { recursive: true });
     symlinkSync(path.join(empty, 'claude-rules', 'CLAUDE.md'), path.join(bare, '.claude', 'rules', 'jbhirsh-ci.md'));
-    const noHook = spawnSync('bash', ['-c', artifactEntry.hooks[0].command], {
-      input,
-      encoding: 'utf8',
-      env: { PATH: process.env.PATH ?? '', HOME: bare },
-    });
+    const noHook = gate(bare);
     expect(noHook.status).toBe(2);
     expect(noHook.stderr).toContain('gate hook is missing');
   });

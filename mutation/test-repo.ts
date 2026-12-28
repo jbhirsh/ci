@@ -10,6 +10,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { copyInto } from '../lib/test-copy.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const IDENTITY = {
@@ -63,21 +64,23 @@ export function repo(files: Record<string, string>) {
     ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_'))),
     ...IDENTITY,
   };
-  const git = (...args: string[]) =>
-    execFileSync('git', args, {
-      cwd: root,
-      env,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
+  const gitIn = (cwd: string) => (args: string[]) =>
+    execFileSync('git', args, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const git = (...args: string[]) => gitIn(root)(args);
+  const first = { ...files, '.gitignore': 'node_modules\n' };
+  copyInto(root, JSON.stringify(first), (dir) => {
+    writeFiles(dir, first);
+    const inDir = gitIn(dir);
+    inDir(['init', '-q', '--template=', '-b', 'main']);
+    inDir(['add', '--', ...Object.keys(first)]);
+    inDir(['commit', '-q', '-m', 'change']);
+  });
   symlinkSync(path.join(HERE, '..', 'node_modules'), path.join(root, 'node_modules'));
-  git('init', '-q', '-b', 'main');
   const commit = (more: Record<string, string>, remove: string[] = []) => {
     writeFiles(root, more);
     for (const file of remove) git('rm', '-q', file);
     if (Object.keys(more).length > 0) git('add', '--', ...Object.keys(more));
     git('commit', '-q', '--allow-empty', '-m', 'change');
   };
-  commit({ ...files, '.gitignore': 'node_modules\n' });
   return { root, git, commit };
 }

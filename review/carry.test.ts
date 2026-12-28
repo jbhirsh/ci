@@ -1,8 +1,9 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import fc from 'fast-check';
 import { describe, expect, it, vi } from 'vitest';
+import { copyInto } from '../lib/test-copy.ts';
 import { importOnly, runAsScript, stepOutputs } from '../lib/test-script.ts';
 import {
   RECORD_VERSION,
@@ -52,10 +53,13 @@ function commit(root: string, files: Record<string, string>) {
  * An app whose origin/main holds 30-line a.ts and b.ts, with a PR branch changing line 25 of both.
  */
 function prApp(): string {
-  const root = testApp({ 'a.ts': lines(30), 'b.ts': lines(30), 'c.ts': lines(3) });
-  git(root, 'checkout', '-q', '-b', 'pr');
-  commit(root, { 'a.ts': lines(30, { 25: 'a changed' }) });
-  commit(root, { 'b.ts': lines(30, { 25: 'b changed' }) });
+  const root = mkdtempSync(path.join(tmpdir(), 'pr-app-'));
+  copyInto(root, 'prApp', (dir) => {
+    cpSync(testApp({ 'a.ts': lines(30), 'b.ts': lines(30), 'c.ts': lines(3) }), dir, { recursive: true });
+    git(dir, 'checkout', '-q', '-b', 'pr');
+    commit(dir, { 'a.ts': lines(30, { 25: 'a changed' }) });
+    commit(dir, { 'b.ts': lines(30, { 25: 'b changed' }) });
+  });
   return root;
 }
 

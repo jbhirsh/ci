@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { PAGES } from '../lib/github.ts';
+import { copyInto } from '../lib/test-copy.ts';
 import { importOnly, runAsScript, stepOutputs } from '../lib/test-script.ts';
 import {
   changedPaths,
@@ -296,26 +297,37 @@ describe('a change of comments alone', () => {
     expect(worthComparing(['api/b.ts'])).toBe(false);
   });
 
-  it('is read from a checkout', () => {
+  /** A checkout whose second commit changes a comment in a.ts and the code of b.ts. */
+  function checkout() {
     const root = mkdtempSync(path.join(tmpdir(), 'ui-scope-'));
     const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
-    const git = (...args: string[]) =>
-      execFileSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
+    const gitIn = (dir: string, ...args: string[]) =>
+      execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
         env,
         encoding: 'utf8',
       });
-    const commit = (a: string, b: string) => {
-      writeFileSync(path.join(root, 'a.ts'), a);
-      writeFileSync(path.join(root, 'b.ts'), b);
-      git('add', '-A');
-      git('commit', '-qm', 'x');
-      return git('rev-parse', 'HEAD').trim();
-    };
-    git('init', '-q');
-    const base = commit('// long\nconst a = 1;\n', 'const b = 1;\n');
-    const head = commit('// short\nconst a = 1;\n', 'const b = 2;\n');
-    expect(commented(root, base, head, ['a.ts', 'b.ts', 'c.ts'])).toEqual(['a.ts']);
+    copyInto(root, 'checkout', (dir) => {
+      const commit = (a: string, b: string) => {
+        writeFileSync(path.join(dir, 'a.ts'), a);
+        writeFileSync(path.join(dir, 'b.ts'), b);
+        gitIn(dir, 'add', '-A');
+        gitIn(dir, 'commit', '-qm', 'x');
+      };
+      gitIn(dir, 'init', '-q', '--template=');
+      commit('// long\nconst a = 1;\n', 'const b = 1;\n');
+      commit('// short\nconst a = 1;\n', 'const b = 2;\n');
+    });
+    const [head, base] = gitIn(root, 'rev-list', 'HEAD').trim().split('\n');
+    return { root, base, head };
+  }
 
+  it('is read from a checkout', () => {
+    const { root, base, head } = checkout();
+    expect(commented(root, base, head, ['a.ts', 'b.ts', 'c.ts'])).toEqual(['a.ts']);
+  });
+
+  it('lets main skip the screenshots of a PR of comments alone', () => {
+    const { root, base, head } = checkout();
     vi.stubEnv('GITHUB_OUTPUT', path.join(root, 'out'));
     const api: Api = (_method, route) =>
       route.endsWith('/7') ? { base: { sha: base }, head: { sha: head } } : [{ filename: 'a.ts' }];
