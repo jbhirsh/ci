@@ -444,22 +444,22 @@ describe('a push to a local-run branch', () => {
   it('is not preflighted, while the same branch pushed to its own name is', () => {
     const deps = checkout();
     expect(pushing('git push origin HEAD:refs/heads/claude/local-run-temp', deps)).toBeNull();
-    expect(pushing('git push origin HEAD', deps)).toEqual({ moves: false });
+    expect(pushing('git push origin HEAD', deps)).toEqual({ moves: false, toPr: true });
   });
 });
 
 describe('pushing', () => {
   it('is a push of the checked-out branch, to origin or none, and says whether HEAD moves', () => {
     const deps = checkout();
-    expect(pushing('git push origin feature', deps)).toEqual({ moves: false });
-    expect(pushing('git push', deps)).toEqual({ moves: false });
-    expect(pushing('git push origin HEAD', deps)).toEqual({ moves: false });
+    expect(pushing('git push origin feature', deps)).toEqual({ moves: false, toPr: true });
+    expect(pushing('git push', deps)).toEqual({ moves: false, toPr: true });
+    expect(pushing('git push origin HEAD', deps)).toEqual({ moves: false, toPr: true });
     expect(pushing('git push origin other', deps)).toBeNull();
     expect(pushing('git push fork feature', deps)).toBeNull();
     expect(pushing('git push --tags', deps)).toBeNull();
     expect(pushing('git status', deps)).toBeNull();
-    expect(pushing('git commit -m x && git push', deps)).toEqual({ moves: true });
-    expect(pushing('git status && git push', deps)).toEqual({ moves: false });
+    expect(pushing('git commit -m x && git push', deps)).toEqual({ moves: true, toPr: true });
+    expect(pushing('git status && git push', deps)).toEqual({ moves: false, toPr: true });
   });
 
   it('is none on a detached HEAD', () => {
@@ -474,6 +474,7 @@ describe('git options that take a value', () => {
   it('holds a push chained after a commit made with git -c', () => {
     expect(pushing('git -c user.name=x commit -qm x && git push', checkout())).toEqual({
       moves: true,
+      toPr: true,
     });
   });
 

@@ -16,6 +16,7 @@ import { OWNER_LABELS, tickedBoxes } from '../visual-review/status.ts';
 import { bodyProblems } from './body.ts';
 import { proseProblems } from '../prose/check.ts';
 import { findPull, repoOf, sh } from './describe.ts';
+import { needlessRebase } from './rebase.ts';
 import { message, preflight, pushCommits, realExists, realRun, realRunAll } from './preflight.ts';
 import { problems as commitProblems } from '../commits/check.ts';
 import { blockMessage, openThreads } from './threads.ts';
@@ -377,6 +378,24 @@ function pushWords(command: string): string[] | null {
   return w.slice(at + 1);
 }
 
+/** Why the command's push rebases an open PR (rebase.ts), as `git -c rebase.reason='…' push` says it. */
+export function rebaseReason(command: string): string | null {
+  for (const one of split(command).commands) {
+    if (pushWords(one) === null) continue;
+    const w = words(one).map((x) => x.text);
+    const given = w.find((x, i) => w[i - 1] === '-c' && /^rebase\.reason=/i.test(x))?.slice('rebase.reason='.length);
+    if (given?.trim()) return given.trim();
+  }
+  return null;
+}
+
+/** Whether a plain push of `branch` lands on another one, so not on its PR. */
+export function landsElsewhere(command: string, branch: string): boolean {
+  const ref = (pushWords(command) ?? []).filter((x) => !x.startsWith('-'))[1];
+  const to = ref?.split(':')[1]?.replace(/^refs\/heads\//, '');
+  return to !== undefined && to !== branch;
+}
+
 /** The branch a `git push` sends, when it is the plain case, else null. */
 export function pushOf(command: string): { branch: string | null; remote: string | null } | null {
   const after = pushWords(command);
@@ -458,6 +477,11 @@ export function enter(input: string): void {
   if (top === null) return;
   process.chdir(top);
   process.env.APP_ROOT = top;
+}
+
+/** The command without a quoted `-c rebase.reason=…`, whose words aren't git's. */
+function unreasoned(command: string): string {
+  return command.replace(/\s-c\s+rebase\.reason=(?:'[^']*'|"[^"]*")/gi, '');
 }
 
 /** Whether a command is a git one that moves HEAD (a function, so each mutant of its pattern is tested). */
@@ -623,15 +647,16 @@ export function toLocalRun(command: string): boolean {
 }
 
 /**
- * Whether the command pushes the checked-out branch, and whether it also changes HEAD.
+ * Whether the command pushes the checked-out branch. `moves` says it also changes HEAD, and `toPr`
+ * that it lands on the branch's own PR.
  *
  * @param command
  * @param deps
  */
-export function pushing(command: string, deps: Deps): { moves: boolean } | null {
+export function pushing(command: string, deps: Deps): { moves: boolean; toPr: boolean } | null {
   const { commands } = split(command);
   const here = branchOf(deps);
-  const pushes = commands.some((one) => {
+  const pushes = commands.filter((one) => {
     const push = pushOf(one);
     return (
       push !== null &&
@@ -640,8 +665,12 @@ export function pushing(command: string, deps: Deps): { moves: boolean } | null 
       (push.branch === '' || push.branch === here)
     );
   });
-  if (!pushes || here === 'HEAD') return null;
-  return { moves: commands.some((one) => movesHead(one)) };
+  if (pushes.length === 0 || here === 'HEAD') return null;
+  return {
+    // a reason's words are no commands
+    moves: commands.some((one) => movesHead(unreasoned(one))),
+    toPr: pushes.some((one) => !landsElsewhere(one, here)),
+  };
 }
 
 const realPre: PreDeps = {
@@ -697,6 +726,11 @@ export async function run(
         message:
           'Preflight: this command changes HEAD and pushes in one go, so the head that goes out is not known to check. Commit (or rebase) first, then push in its own command.',
       };
+    }
+    const repo = repoHere(deps);
+    if (repo !== null && push.toPr && rebaseReason(command) === null) {
+      const needless = needlessRebase(deps, repo, branchOf(deps));
+      if (needless !== null) return { code: 2, message: needless };
     }
     const result = await preflight(pre);
     const why = message(result);

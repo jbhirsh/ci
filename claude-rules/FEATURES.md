@@ -253,6 +253,6 @@ The steps:
     (jbhirsh/ci#223). **Never tick it yourself**, and never send a description with it ticked, which
     the push hook refuses. The tick says the owner looked at the screens.
   - When the page is ready, tell the owner to tick it. A new push opens the box again, so the owner
-    approves the head that merges.
+    approves the head that merges. A rebase that changes no picture keeps the tick.
 
 Bug fixes and chores skip the ticket and the plan. Every PR still gets the review in `CLAUDE.md`.
