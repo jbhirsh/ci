@@ -203,6 +203,26 @@ describe('whenGreen', () => {
     expect(go()).toEqual(['#7: waiting for the status "Visual Shots (Playwright)".']);
     expect(read.filter((r) => /actions\/runs|check-runs/.test(r))).toEqual([]);
   });
+  // A screenshot run's old row stays pending once the branch rule drops it: nothing ends it.
+  it.each(['Screenshots: P1 done · P2 done', 'Screenshots: taking them', 'P1 done · P2 9/10', 'P12 3/10'])(
+    'passes over an unrequired old screenshot row left at "%s"',
+    (description) => {
+      const { go, posted } = world({ statuses: [status('Visual Shots (Playwright)', 'pending', description)] });
+      expect(go()[0]).toContain('starting');
+      expect(posted).toHaveLength(1);
+    },
+  );
+  it.each([
+    ['the rule requires it', 'Lint', 'pending', 'Screenshots: taking them'],
+    ['it is the verdict’s row', 'PR / Visual changes', 'pending', 'Screenshots: taking them'],
+    ['it is the verdict’s old name', 'Visual changes', 'pending', 'Screenshots: taking them'],
+    ['the run failed', 'Visual Shots (Playwright)', 'failure', 'Screenshots: the run failed'],
+    ['it says something else', 'Vercel', 'pending', 'Building P1 of 2'],
+  ])('still waits for a screenshot row when %s', (_why, context, state, description) => {
+    const { go, posted } = world({ statuses: [status(context, state, description)] });
+    expect(go()).toEqual([`#7: waiting for the status "${context}".`]);
+    expect(posted).toEqual([]);
+  });
   const rule = (integration_id?: number) => [
     {
       type: 'required_status_checks',
