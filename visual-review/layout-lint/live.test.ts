@@ -1,6 +1,6 @@
 // @vitest-environment node
 // live.ts's ordering, with a fake page: apply each condition, resize, measure and undo, whatever
-// fails. Measures from the viewport top at the page's pixel ratio (live.real.test.ts has a real
+// fails. Measures from the viewport top at the page's pixel ratio (live.integration.test.ts has a real
 // page).
 import { describe, expect, it } from 'vitest';
 import { PIXELS } from '../../lib/pixels.ts';

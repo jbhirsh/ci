@@ -1,9 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   SNIPPET_LINES,
   changedFiles,
   failureLine,
-  realGit,
   locate,
   snippet,
   testLine,
@@ -13,25 +12,6 @@ import {
 import type { TestCase } from './junit.ts';
 
 const FILES = ['job-summary/render.test.ts', 'e2e/home.spec.ts', 'e2e/phone/home.spec.ts', '.maestro/19_swipe.yaml'];
-
-describe('realGit', () => {
-  // In git's own words, whatever the machine's language.
-  beforeEach(() => {
-    vi.stubEnv('LC_ALL', 'C');
-  });
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
-  it("gives git's output as text, however long, and throws with git's error", () => {
-    // Usage runs to a few kilobytes: more than a small buffer holds.
-    const usage = realGit(['--help']);
-    expect(typeof usage).toBe('string');
-    expect(usage.length).toBeGreaterThan(1024);
-    expect(usage).toMatch(/^usage: git /);
-    expect(() => realGit(['no-such-command'])).toThrow(/not a git command/);
-  });
-});
 
 describe('trackedFiles', () => {
   it("lists git's files, or none outside a checkout", () => {

@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cancelReplaced, main } from './replaced.ts';
-import { importOnly, runAsScript } from '../lib/test-script.ts';
 import type { Api } from '../lib/comment.ts';
 
 const REPO = 'jbhirsh/BoardGames';
@@ -72,13 +71,5 @@ describe('main', () => {
       ['Cancelled run 1, which the new one replaces.'],
       ['::notice::visual-shots/replaced: no runs today'],
     ]);
-  });
-
-  it('runs as a script, and not on import', async () => {
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    await importOnly('visual-shots/replaced.ts');
-    expect(log).not.toHaveBeenCalled();
-    await runAsScript('visual-shots/replaced.ts', [], { ...ENV, PATH: '' });
-    expect(log).toHaveBeenCalledWith(expect.stringContaining('::notice::visual-shots/replaced:'));
   });
 });

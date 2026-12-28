@@ -1,7 +1,7 @@
 import { UPLOAD_FORMAT } from './review.ts';
 import { BOT, recordLine } from './record.ts';
 import { blocks } from '../describe/describe.ts';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +10,7 @@ import { runAsScript, stepOutputs } from '../lib/test-script.ts';
 import { gitHubIo, main, parseTarget, run, ticked as tickedBy } from './run.ts';
 import type { Api } from '../lib/comment.ts';
 import type { Handoff } from './review.ts';
+import { HEAD, PR5, PULL, REPO } from './test-run.ts';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -25,22 +26,6 @@ function app(key: Record<string, unknown> = { workflow: 'v.yml', job: 'v', folde
   vi.stubEnv('APP_ROOT', root);
   return root;
 }
-
-/** GraphQL's answer for PR 5, by its owner, as gh prints it. */
-const PULL = JSON.stringify({
-  data: {
-    repository: {
-      pullRequest: {
-        author: { login: 'jbhirsh', __typename: 'User' },
-        headRefName: 'claude/x',
-        body: '- [ ] **You:** Screens approved',
-        state: 'OPEN',
-        autoMergeRequest: null,
-        timelineItems: { nodes: [] },
-      },
-    },
-  },
-});
 
 describe('parseTarget', () => {
   it('reads what find.ts writes, and nothing else', () => {
@@ -64,8 +49,6 @@ describe('parseTarget', () => {
     }
   });
 });
-
-const PR5 = '{"kind":"pr","number":5,"run":1}';
 
 /** An api that answers every GET with the run's head and records each POST, route and body. */
 function failureApi() {
@@ -182,10 +165,8 @@ describe('main', () => {
   });
 });
 
-const HEAD = 'a'.repeat(40);
 const BASE = 'b'.repeat(40);
 const MB = 'c'.repeat(40);
-const REPO = 'jbhirsh/app';
 
 /**
  * GitHub for a review of PR 5: run 1 changed a screen against main's run 2, main branch `trunk`.
@@ -415,66 +396,6 @@ describe('main, against a fake gh', () => {
       },
     ]);
     expect(github.calls.filter(([token]) => token !== 'actions')).toEqual([['bot', ['api', 'user', '--jq', '.login']]]);
-  });
-});
-
-describe('main, running gh itself', () => {
-  /**
-   * A gh first on PATH naming BOT_PR_TOKEN's account and answering Actions-token GraphQL, failing
-   * other tokens or commands.
-   */
-  function fakeGh() {
-    const dir = mkdtempSync(path.join(tmpdir(), 'fake-gh-'));
-    const gh = path.join(dir, 'gh');
-    writeFileSync(
-      gh,
-      [
-        '#!/bin/sh',
-        'case "$GH_TOKEN $1 $2" in',
-        '  "bot api user") echo jbhirsh ;;',
-        `  "actions api graphql") cat <<'EOF'`,
-        PULL,
-        'EOF',
-        '    ;;',
-        '  *) echo "unexpected: $GH_TOKEN $*" >&2; exit 3 ;;',
-        'esac',
-        '',
-      ].join('\n'),
-    );
-    chmodSync(gh, 0o755);
-    vi.stubEnv('PATH', `${dir}${path.delimiter}${process.env.PATH}`);
-  }
-
-  it('runs gh with each token, reading what it prints', () => {
-    app();
-    fakeGh();
-    const output = stepOutputs();
-    vi.stubEnv('GITHUB_OUTPUT', output.file);
-    const api: Api = (method, route) => {
-      if (route.endsWith('/actions/runs/1')) {
-        return { id: 1, head_sha: HEAD, conclusion: 'success' };
-      }
-      if (route.includes('/artifacts')) return { artifacts: [] };
-      if (route.endsWith('/pulls/5')) return { head: { sha: HEAD }, body: '' };
-      if (route.includes('/pulls/5/commits')) return [];
-      if (route.includes('/statuses?') || route.includes('/rules/branches/')) return [];
-      if (route.includes('/comments')) return [];
-      if (method === 'POST') return {};
-      throw new Error(route);
-    };
-    expect(
-      main(
-        {
-          GITHUB_REPOSITORY: REPO,
-          GH_TOKEN: 'actions',
-          UPLOAD_TOKEN: 'bot',
-          TARGET: PR5,
-          HANDOFF_DIR: mkdtempSync(path.join(tmpdir(), 'handoff-')),
-        },
-        { api },
-      ),
-    ).toBe(5);
-    expect(output.read().handoff).toBe('false');
   });
 });
 

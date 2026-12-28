@@ -1,18 +1,8 @@
-import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { importOnly, runAsScript } from '../lib/test-script.ts';
 import { parseBlock, parseFiles, parseInputs } from './inputs.ts';
-
-const env = {
-  REPO: 'jbhirsh/sift',
-  TARGET: '222',
-  HOST_PR: '240',
-  RUN_ID: '43133552506',
-  ARTIFACT: 'ios-screenshots',
-  FILES: 'light/before.png | Light, before\nlight/after.png | Light, after\n',
-  BLOCK: '222',
-};
+import { env } from './test-inputs.ts';
 
 describe('parseInputs', () => {
   it('reads every input, with the defaults for columns and width', () => {
@@ -155,27 +145,8 @@ describe('parseBlock', () => {
   });
 });
 
-describe('node pictures/inputs.ts', () => {
-  const script = path.join(import.meta.dirname, 'inputs.ts');
-  const run = (values: Record<string, string>) =>
-    spawnSync(process.execPath, [script], {
-      env: { PATH: process.env.PATH, NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE, ...values },
-      encoding: 'utf8',
-    });
-
-  it('exits 0 for good inputs', () => {
-    expect(run(env).status).toBe(0);
-  });
-
-  it('exits 1 saying what is wrong', () => {
-    const bad = run({ ...env, HOST_PR: '' });
-    expect(bad.status).toBe(1);
-    expect(bad.stderr).toContain('pictures: HOST_PR is the number of a PR');
-  });
-});
-
 describe('node pictures/inputs.ts, in this process', () => {
-  // The child-process test above, in process, so coverage and Stryker see the
+  // inputs.integration.test.ts's child-process test, in process, so coverage and Stryker see the
   // script's own lines run (lib/test-script.ts).
   const script = path.join(import.meta.dirname, 'inputs.ts');
   const run = (values: Record<string, string>) => runAsScript(script, [], { PATH: process.env.PATH, ...values });

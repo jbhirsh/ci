@@ -46,7 +46,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      # The probe's browser test runs in real WebKit (probe/web/drive.webkit.test.ts),
+      # The probe's browser test runs in real WebKit (probe/web/drive.integration.test.ts),
       # this repo's Playwright's own.
       - uses: ./playwright-install
       # These only read the tree, so they run side by side (ci#493), each with its own log

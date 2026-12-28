@@ -1,4 +1,4 @@
-// Real pages for multi-screen or multi-condition rules (ci#317, step 10). rules.pages.test.ts holds
+// Real pages for multi-screen or multi-condition rules (ci#317, step 10). rules.pages.integration.test.ts holds
 // one-screen rules. rules.audit.test.ts fails rules without pages. The last block builds its screen
 // by hand. It sits here so mutation does not run every part of rules.ts, past its time.
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';

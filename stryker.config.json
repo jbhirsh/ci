@@ -15,24 +15,9 @@
     "!**/*.test.ts",
     "!**/selftest.ts",
     "!*.config.ts",
-    "!audit/test-app.ts",
-    "!gif/test-page.ts",
-    "!gif/test-repos.ts",
-    "!job-summary/gif/test-play.ts",
-    "!job-summary/test-page.ts",
-    "!lib/test-copy.ts",
-    "!lib/test-page.ts",
-    "!lib/test-parts.ts",
-    "!lib/test-pixels.ts",
-    "!lib/test-script.ts",
-    "!lib/test-tmpdir.ts",
-    "!lib/test-webkit.ts",
-    "!mutation/test-repo.ts",
-    "!probe/web/test-browser.ts",
+    "!**/test-*.ts",
     "!review/fakeFetch.ts",
-    "!review/testApp.ts",
-    "!sync/test-git.ts",
-    "!visual-review/layout-lint/test-capture.ts"
+    "!review/testApp.ts"
   ],
   "mutator": {
     "excludedMutations": ["StringLiteral"]

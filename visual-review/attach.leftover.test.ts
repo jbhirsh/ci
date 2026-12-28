@@ -1,41 +1,13 @@
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { blocks, partMarker } from '../describe/describe.ts';
-import { attach, main, readHandoff } from './attach.ts';
+import { blocks } from '../describe/describe.ts';
+import { attach, readHandoff } from './attach.ts';
 import { parseRecord, recordLine } from './record.ts';
-import type { Handoff } from './review.ts';
 import type { Io } from './attach.ts';
+import { HEAD, RECORD, REPO, handoff } from './test-attach-leftover.ts';
 
-const REPO = 'jbhirsh/app';
-const HEAD = 'a'.repeat(40);
 const LINK = (i: number) => `https://github.com/user-attachments/assets/0000000${i}-aaaa-bbbb-cccc-dddddddddddd`;
-const RECORD: Handoff['record'] = {
-  sha: HEAD,
-  fingerprint: '1234abcd',
-  format: 4,
-  layout: 'abcd1234',
-  run: 7,
-};
-
-function handoff() {
-  const h: Handoff = {
-    version: 1,
-    kind: 'pr',
-    number: 5,
-    head: HEAD,
-    run: 7,
-    record: RECORD,
-    section: [partMarker('head'), 'Visual changes: 1 screen changed'].join('\n'),
-    pictures: ['01.png'],
-    assets: [],
-    legacy: [],
-  };
-  const dir = mkdtempSync(path.join(tmpdir(), 'vr-attach-l-'));
-  writeFileSync(path.join(dir, '01.png'), 'png');
-  return { h, dir };
-}
 
 /** A description and a gh that attaches as gh does (rewriting the path), plus what `after` adds. */
 function github(body: string, afterUpload: (text: string) => string = (t) => t) {
@@ -157,27 +129,5 @@ describe('readHandoff: text that only reads as text', () => {
     expect(() => readHandoff(dir)).toThrow(/isn't a hand-off/);
     write({ record: { ...RECORD, sha: [HEAD] } });
     expect(() => readHandoff(dir)).toThrow(/isn't a hand-off/);
-  });
-});
-
-describe('main: hiding an old upload comment with gh', () => {
-  it('asks GraphQL to mark it outdated, with the Actions token', () => {
-    const { h, dir } = handoff();
-    const withLegacy = { ...h, pictures: [], assets: ['0000000a-1111'], legacy: ['NODE1'] };
-    writeFileSync(path.join(dir, 'attach.json'), JSON.stringify(withLegacy));
-    const bin = mkdtempSync(path.join(tmpdir(), 'fake-gh-'));
-    const log = path.join(bin, 'calls.log');
-    writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\n`);
-    chmodSync(path.join(bin, 'gh'), 0o755);
-    vi.stubEnv('PATH', `${bin}${path.delimiter}${process.env.PATH}`);
-    vi.spyOn(console, 'log').mockImplementation(() => undefined);
-    const api: Io['api'] = (method, route) =>
-      route.endsWith('/pulls/5') ? { head: { sha: HEAD } } : { body: 'Goal.', state: 'open' };
-    main({ HANDOFF_DIR: dir, GITHUB_REPOSITORY: REPO, KIND: 'pr', NUMBER: '5' }, { api });
-    const calls = readFileSync(log, 'utf8').trim().split('\n');
-    expect(calls).toHaveLength(1);
-    expect(calls[0]).toMatch(/^api graphql -f query=mutation\(\$id: ID!\) \{ minimizeComment/);
-    expect(calls[0]).toContain('classifier: OUTDATED');
-    expect(calls[0].endsWith('-f id=NODE1')).toBe(true);
   });
 });

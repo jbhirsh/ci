@@ -35,7 +35,7 @@ describe.skipIf(!runs)('show-test, in WebKit', () => {
   beforeAll(async () => {
     browser = await webkit.launch();
     await warm(browser);
-    // Loading the report is setup, as in measures.test.ts: the test is the play on it.
+    // Loading the report is setup, as in measures.integration.test.ts: the test is the play on it.
     opened = await openScenario(browser, scenario, true);
   });
   afterAll(async () => {

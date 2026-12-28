@@ -1,6 +1,6 @@
 // @vitest-environment node
 // visual-run.ts: a visual test's screen frozen to one file and linted, with fake page and lint. The
-// real browser is in measure.real.test.ts.
+// real browser is in measure.integration.test.ts.
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
