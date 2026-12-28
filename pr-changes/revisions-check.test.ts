@@ -27,7 +27,7 @@ function runTool(first: string, { head = B, before = A }: { head?: string; befor
     {
       pull: () => ({ state: 'open', author: 'p', headRef: 'f', headSha: head, headRepo: REPO }),
       body: () => body,
-      commits: () => [{ sha: '1', subject: 'One', skipped: false }],
+      commits: () => [{ sha: '1', subject: 'One' }],
       compare: () => ({ status: 'ahead', behindBy: 0, base: before, shas: ['1'] }),
       timeline: () => [],
       pushed: () => true,

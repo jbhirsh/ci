@@ -34,7 +34,7 @@ function revisionsSelftest(template: string): string {
       headRepo: 'owner/app',
     }),
     body: () => body,
-    commits: () => [{ sha: head, subject: 'Second push', skipped: false }],
+    commits: () => [{ sha: head, subject: 'Second push' }],
     compare: () => ({ status: 'ahead', behindBy: 0, base: opened, shas: [head] }),
     timeline: () => [],
     pushed: () => true,

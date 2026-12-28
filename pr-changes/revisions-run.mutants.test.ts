@@ -39,7 +39,7 @@ function fake({
       ...pull,
     }),
     body: () => body,
-    commits: () => [{ sha: '2', subject: 'Second', skipped: false }],
+    commits: () => [{ sha: '2', subject: 'Second' }],
     compare: () => ({ status: 'ahead', behindBy: 0, base: A, shas: ['2'] }),
     timeline: () => [],
     pushed: () => true,
@@ -98,29 +98,6 @@ describe('gitHubIo, commits and compare', () => {
       return answer(route);
     }) as Api;
   const io = (a: Api) => gitHubIo({ api: a, repo: REPO, number: 5, token: 't', log: () => {} });
-
-  it('does not skip a commit that has no author and no committer, and takes the committer when there is no author', () => {
-    const commits = io(
-      api(() => [
-        { sha: '1', commit: { message: 'a' }, parents: [{}], author: null, committer: null },
-        {
-          sha: '2',
-          commit: { message: 'b' },
-          parents: [{}],
-          author: null,
-          committer: { login: 'x[bot]' },
-        },
-        {
-          sha: '3',
-          commit: { message: 'c' },
-          parents: [{}],
-          author: { login: 'me' },
-          committer: { login: 'x[bot]' },
-        },
-      ]),
-    ).commits();
-    expect(commits.map((c) => c.skipped)).toEqual([false, true, false]);
-  });
 
   it('reads compare pages until a short one, and keeps the first page’s status', () => {
     const calls: string[] = [];
@@ -247,7 +224,7 @@ describe('revisions, writes and guards', () => {
     const onPr = fake({
       pull: { headSha: h2 },
       timeline: () => [forced(h1), forced(h2)],
-      commits: () => [{ sha: 'x1', subject: 's', skipped: false }],
+      commits: () => [{ sha: 'x1', subject: 's' }],
       compare: () => ({ status: 'ahead', behindBy: 0, base: h1, shas: ['x1', 'x2'] }),
     });
     run(onPr, h1);
@@ -255,7 +232,7 @@ describe('revisions, writes and guards', () => {
     const gone = fake({
       pull: { headSha: h2 },
       timeline: () => [forced(h1), forced(h2)],
-      commits: () => [{ sha: 'y1', subject: 's', skipped: false }],
+      commits: () => [{ sha: 'y1', subject: 's' }],
       compare: () => ({ status: 'ahead', behindBy: 0, base: h1, shas: ['x1', 'x2'] }),
     });
     run(gone, h1);
