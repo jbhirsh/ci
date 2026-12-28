@@ -26,9 +26,10 @@ const RUN: { numRuns: number; seed?: number } = {
   numRuns: RUNS,
   ...(SEED === undefined ? {} : { seed: SEED }),
 };
-/** An eighth of the runs, for a property split in eight. A seed set by hand gives each part its own. */
-const eighth = (part: number) => ({
-  numRuns: RUNS / 8,
+/** A share of the runs, for a property split in SHARES. A seed set by hand gives each part its own. */
+const SHARES = 20;
+const share = (part: number) => ({
+  numRuns: RUNS / SHARES,
   ...(SEED === undefined ? {} : { seed: SEED + part - 1 }),
 });
 
@@ -223,7 +224,7 @@ describe('parseTable', () => {
     );
   });
 
-  it('agrees with the check on every form of a current revision, in every shape', () => {
+  it.each(parts(4))('agrees with the check on every form of a current revision, in every shape (part %i)', (part) => {
     const forms: [string, (s: string) => string][] = [
       ['details', (s) => `<summary><b>👉 ${ahref(s)}</b> (current)</summary>`],
       ['details', (s) => `<summary><b>${ahref(s)}</b> (current)</summary>`],
@@ -258,11 +259,11 @@ describe('parseTable', () => {
         const checked = !bodyProblems(wrap(text), s, { pushed: true }).some((p) => /no current row/.test(p));
         expect(checked, text).toBe(parsed);
       }),
-      RUN,
+      { ...share(part), numRuns: RUNS / 4 },
     );
   });
 
-  it.each(parts(8))(
+  it.each(parts(SHARES))(
     'reads every sha, current flag, Why and line of an old table, and loses no typed text (part %i)',
     (part) => {
       const word = fc.stringMatching(/^[A-Za-z0-9 .,_*`()-]{0,12}$/);
@@ -315,7 +316,7 @@ describe('parseTable', () => {
           });
           expect(renderTable(back, REPO, { heading: false })).toBe(out);
         }),
-        eighth(part),
+        share(part),
       );
     },
   );
@@ -342,26 +343,29 @@ describe('renderTable', () => {
     );
   });
 
-  it.each(parts(8))('writes, reads and writes again the same table, for a table of any shape (part %i)', (part) => {
-    fc.assert(
-      fc.property(smallTables, (t) => {
-        const out = renderTable(t, REPO, { heading: true });
-        const back = parseTable(out, REPO);
-        expect(back.rest).toEqual([]);
-        expect(renderTable(back, REPO, { heading: true })).toBe(out);
-        expect(back.rows.map((r) => r.sha)).toEqual(t.rows.map((r) => r.sha));
-        // One revision is current: the newest of those that say so.
-        const newest = [...t.rows].sort((a, b) => b.rev - a.rev).find((r) => r.current);
-        expect(back.rows.map((r) => r.current)).toEqual(t.rows.map((r) => r === newest));
-        expect(back.rows.map((r) => r.prev)).toEqual(t.rows.map((r) => r.prev));
-        expect(back.omitted).toBe(t.omitted);
-        expect(back.capped).toBe(t.capped);
-      }),
-      eighth(part),
-    );
-  });
+  it.each(parts(SHARES))(
+    'writes, reads and writes again the same table, for a table of any shape (part %i)',
+    (part) => {
+      fc.assert(
+        fc.property(smallTables, (t) => {
+          const out = renderTable(t, REPO, { heading: true });
+          const back = parseTable(out, REPO);
+          expect(back.rest).toEqual([]);
+          expect(renderTable(back, REPO, { heading: true })).toBe(out);
+          expect(back.rows.map((r) => r.sha)).toEqual(t.rows.map((r) => r.sha));
+          // One revision is current: the newest of those that say so.
+          const newest = [...t.rows].sort((a, b) => b.rev - a.rev).find((r) => r.current);
+          expect(back.rows.map((r) => r.current)).toEqual(t.rows.map((r) => r === newest));
+          expect(back.rows.map((r) => r.prev)).toEqual(t.rows.map((r) => r.prev));
+          expect(back.omitted).toBe(t.omitted);
+          expect(back.capped).toBe(t.capped);
+        }),
+        share(part),
+      );
+    },
+  );
 
-  it.each(parts(8))(
+  it.each(parts(SHARES))(
     'keeps what was written: each row and each typed line comes back as typed, up to the escapes it makes (part %i)',
     (part) => {
       fc.assert(
@@ -376,12 +380,12 @@ describe('renderTable', () => {
             );
           });
         }),
-        eighth(part),
+        share(part),
       );
     },
   );
 
-  it('keeps a row of plain words, pipes, code, bold and links exactly as written', () => {
+  it.each(parts(4))('keeps a row of plain words, pipes, code, bold and links exactly as written (part %i)', (part) => {
     const plainCell = fc.stringMatching(/^[A-Za-z0-9 .,;:'"()_*`[\]/=#&%@!?+—…-]{1,40}$/);
     const verbatim = fc
       .tuple(plainCell, plainCell)
@@ -398,13 +402,13 @@ describe('renderTable', () => {
         for (const r of rows) expect(out).toContain(`\n${r}\n`);
         expect(parseTable(out, REPO).rows[0].rows).toEqual(rows);
       }),
-      RUN,
+      { ...share(part), numRuns: RUNS / 4 },
     );
   });
 });
 
 describe('blank lines in a block', () => {
-  it.each(parts(8))(
+  it.each(parts(SHARES))(
     'blank lines between and around its lines, anywhere but inside the summary, read as the same revisions, and the current one is still found by the parser and the check (part %i)',
     (part) => {
       fc.assert(
@@ -436,14 +440,14 @@ describe('blank lines in a block', () => {
             }
           },
         ),
-        eighth(part),
+        share(part),
       );
     },
   );
 });
 
 describe('addRevision and budgeted', () => {
-  it.each(parts(2))(
+  it.each(parts(4))(
     'stays within the budget (unless revision 1 and the newest alone are over), never cuts a row, and the check reads it as current (part %i)',
     (part) => {
       fc.assert(
@@ -475,37 +479,40 @@ describe('addRevision and budgeted', () => {
           ]);
           expect(revisionsProblems(out.replace('|  |  |', '| A change | Its reason |'))).toEqual([]);
         }),
-        { ...eighth(part), numRuns: Math.max(50, Math.floor(RUNS / 20)) },
+        { ...share(part), numRuns: Math.max(25, Math.floor(RUNS / 40)) },
       );
     },
   );
 
-  it.each(parts(8))('keeps every row the author wrote, in order, through any number of pushes (part %i)', (part) => {
-    fc.assert(
-      fc.property(fc.array(fc.array(authorRow, { maxLength: 4 }), { minLength: 1, maxLength: 6 }), (perPush) => {
-        let t = parseTable('', REPO);
-        const written = [] as string[][];
-        perPush.forEach((rows, i) => {
-          const head = (i + 1).toString(16).padStart(2, '0').repeat(20);
-          t = addRevision(t, {
-            head,
-            prev: i === 0 ? ONE : written.length.toString(16).padStart(2, '0').repeat(20),
-            note: '',
-            opened: { sha: ONE, why: '' },
+  it.each(parts(SHARES))(
+    'keeps every row the author wrote, in order, through any number of pushes (part %i)',
+    (part) => {
+      fc.assert(
+        fc.property(fc.array(fc.array(authorRow, { maxLength: 4 }), { minLength: 1, maxLength: 6 }), (perPush) => {
+          let t = parseTable('', REPO);
+          const written = [] as string[][];
+          perPush.forEach((rows, i) => {
+            const head = (i + 1).toString(16).padStart(2, '0').repeat(20);
+            t = addRevision(t, {
+              head,
+              prev: i === 0 ? ONE : written.length.toString(16).padStart(2, '0').repeat(20),
+              note: '',
+              opened: { sha: ONE, why: '' },
+            });
+            // The author fills the new current revision's rows in the description.
+            t = { ...t, rows: t.rows.map((r) => (r.current ? { ...r, rows } : r)) };
+            const out = renderTable(t, REPO, { heading: false });
+            t = parseTable(out, REPO);
+            written.push(t.rows.find((r) => r.current)?.rows ?? []);
           });
-          // The author fills the new current revision's rows in the description.
-          t = { ...t, rows: t.rows.map((r) => (r.current ? { ...r, rows } : r)) };
-          const out = renderTable(t, REPO, { heading: false });
-          t = parseTable(out, REPO);
-          written.push(t.rows.find((r) => r.current)?.rows ?? []);
-        });
-        // After every push: each revision still holds the rows read when it was written.
-        const final = t.rows.filter((r) => r.rev > 1).sort((a, b) => a.rev - b.rev);
-        expect(final.map((r) => r.rows)).toEqual(written);
-      }),
-      eighth(part),
-    );
-  });
+          // After every push: each revision still holds the rows read when it was written.
+          const final = t.rows.filter((r) => r.rev > 1).sort((a, b) => a.rev - b.rev);
+          expect(final.map((r) => r.rows)).toEqual(written);
+        }),
+        share(part),
+      );
+    },
+  );
 });
 
 describe('rangeNote', () => {

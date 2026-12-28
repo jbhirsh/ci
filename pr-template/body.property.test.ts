@@ -317,7 +317,7 @@ describe("the current revision's rows", () => {
     );
   });
 
-  it.each(parts(2))(
+  it.each(parts(4))(
     'passes exactly when some row is filled in both cells and none in only one, for LF and CRLF alike (part %i)',
     () => {
       fc.assert(
@@ -328,32 +328,35 @@ describe("the current revision's rows", () => {
           expect(passes(body(lines))).toBe(wanted);
           expect(bodyProblems(body(lines, true), HEAD)).toEqual(bodyProblems(body(lines), HEAD));
         }),
-        { numRuns: Math.ceil(RUN.numRuns / 2) },
+        { numRuns: RUN.numRuns / 4 },
       );
     },
   );
 
-  it('keeps a passing table passing when a filled row is added, and fails the placeholder alone', () => {
-    fc.assert(
-      fc.property(rows, fc.tuple(words, words), fc.nat(6), (list, [what, why], at) => {
-        const lines = render(list);
-        expect(passes(body(['|  |  |']))).toBe(false);
-        if (!passes(body(lines))) return;
-        const more = [...lines];
-        more.splice(Math.min(at, more.length), 0, `| ${what} | ${why} |`);
-        expect(passes(body(more))).toBe(true);
-      }),
-      RUN,
-    );
-  });
+  it.each(parts(4))(
+    'keeps a passing table passing when a filled row is added, and fails the placeholder alone (part %i)',
+    () => {
+      fc.assert(
+        fc.property(rows, fc.tuple(words, words), fc.nat(6), (list, [what, why], at) => {
+          const lines = render(list);
+          expect(passes(body(['|  |  |']))).toBe(false);
+          if (!passes(body(lines))) return;
+          const more = [...lines];
+          more.splice(Math.min(at, more.length), 0, `| ${what} | ${why} |`);
+          expect(passes(body(more))).toBe(true);
+        }),
+        { numRuns: RUN.numRuns / 4 },
+      );
+    },
+  );
 
-  it('never throws, whatever is typed in the rows', () => {
+  it.each(parts(4))('never throws, whatever is typed in the rows (part %i)', () => {
     fc.assert(
       fc.property(fc.array(anything, { maxLength: 8 }), (lines) => {
         const text = body(lines.map((l) => `|${l}|`));
         expect(() => bodyProblems(text, HEAD, { pushed: true })).not.toThrow();
       }),
-      RUN,
+      { numRuns: RUN.numRuns / 4 },
     );
   });
 });

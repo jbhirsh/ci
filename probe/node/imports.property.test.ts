@@ -1,5 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import { parts } from '../../lib/test-parts.ts';
 import { groupOf, importTable, ownSamples, parseLog, parseProfile } from './imports.ts';
 import type { LoadLog, Profile } from './imports.ts';
 
@@ -131,7 +132,7 @@ describe('groupOf, for any nesting of node_modules', () => {
 });
 
 describe('parseProfile and parseLog, for any JSON', () => {
-  it('never throw', () => {
+  it.each(parts(3))('never throw (part %i)', () => {
     const shaped = fc.record(
       {
         nodes: fc.array(fc.oneof(fc.jsonValue(), fc.record({ id: fc.nat(5), children: fc.array(fc.nat(5)) }))),
@@ -184,7 +185,7 @@ describe('parseProfile and parseLog, for any JSON', () => {
         }
       }),
       {
-        numRuns: 300,
+        numRuns: 100,
         // One parsing profile, so inner checks run: random
         // nodes rarely line up with samples.
         examples: [
