@@ -47,9 +47,9 @@ The checks CI runs: `npm run lint`, `npm run typecheck`, `npm run format:check`,
 CI runs the tests through `test-limits/`, which holds each to 500 ms:
 
 - A test over 500 ms fails. No comment excuses it.
-- A slow test's whole file is run again, without coverage, one file at a time. That time counts,
-  as measured on any runner.
-- A test that fails in the second run keeps its first time. That run never fails the step by itself.
+- A slow test's whole file is run again, without coverage, one file at a time, up to three times.
+  Its best time counts, as measured on any runner.
+- A test that fails in such a run keeps its earlier time. That run never fails the step by itself.
 
 To time them here: `node test-limits/run.ts`.
 

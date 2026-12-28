@@ -12,13 +12,17 @@ describe('judge', () => {
     expect(verdict.slowHooks).toEqual([timed(1, 501)]);
   });
 
-  it('keeps what is still slow alone, by its slowest second time', () => {
+  it('keeps what is still over, by its slowest copy in a run', () => {
     const over = [1, 2, 3].map((line) => timed(line, 900));
     const again = [timed(1, 500), timed(2, 90), timed(2, 600)];
     expect(confirmed(over, again)).toEqual([timed(2, 600), timed(3, 900)]);
   });
 
-  it('keeps the first time when a test of that name fails the second run', () => {
+  it('keeps the better of the earlier time and the new one', () => {
+    expect(confirmed([timed(1, 600)], [timed(1, 800)])).toEqual([timed(1, 600)]);
+  });
+
+  it('keeps the earlier time when a test of that name fails a later try', () => {
     const second = [{ ...timed(1, 600), failed: true as const }, timed(1, 20)];
     expect(confirmed([timed(1, 900)], second)).toEqual([timed(1, 900)]);
   });

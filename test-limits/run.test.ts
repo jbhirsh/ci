@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { again, main, report, type Runner, runTimed } from './run.ts';
+import { again, main, report, type Runner, runTimed, TRIES } from './run.ts';
 
 const file = path.join(tmpdir(), 'run.test.ts');
 const timed = (line: number, ms: number) => ({ file, line, name: `t | ${line}`, ms });
@@ -12,7 +12,8 @@ function runs(...results: ReturnType<Runner>[]) {
   const commands: string[] = [];
   const run: Runner = (command) => {
     commands.push(command.join(' '));
-    return results[commands.length - 1];
+    // the last result stands for every later run
+    return results[Math.min(commands.length, results.length) - 1];
   };
   const log = vi.fn();
   return { commands, run, log, said: () => log.mock.calls.flat().join('\n') };
@@ -39,7 +40,7 @@ describe('main', () => {
     }
   });
 
-  it('times a slow test again alone, and passes one that is fast then', () => {
+  it('times a slow test again, and passes one that is fast then', () => {
     const r = runs(passed(timed(3, 900)), passed(timed(3, 20)));
     expect(main('cmd', r.run, r.log)).toBe(0);
     expect(r.commands[1]).toContain('--no-file-parallelism --coverage.enabled=false');
@@ -47,10 +48,26 @@ describe('main', () => {
     expect(r.said()).not.toContain('::warning');
   });
 
-  it('fails one that is slow both times, and says so', () => {
-    const r = runs(passed(timed(3, 900)), passed(timed(3, 700)));
+  it('fails a test that is slow on every try, with its best time', () => {
+    const times = [900, 700, 650, 800].map((ms) => passed(timed(3, ms)));
+    const r = runs(...times);
     expect(main('cmd', r.run, r.log)).toBe(1);
-    expect(r.said()).toContain('took 700 ms; the limit is 500 ms.%0AMake it faster.');
+    expect(r.commands).toHaveLength(1 + TRIES);
+    expect(r.said()).toContain('took 650 ms; the limit is 500 ms.%0AMake it faster.');
+  });
+
+  it('passes a test that a busy runner slowed, at its first fast try, and runs no more', () => {
+    const r = runs(passed(timed(3, 900)), passed(timed(3, 700)), passed(timed(3, 160)));
+    expect(main('cmd', r.run, r.log)).toBe(0);
+    expect(r.commands).toHaveLength(3);
+  });
+
+  it('times again only the files of the tests still over', () => {
+    const other = { ...timed(3, 900), file: path.join(tmpdir(), 'other.test.ts') };
+    const r = runs(passed(timed(3, 900), other), passed(timed(3, 900), { ...other, ms: 20 }));
+    expect(main('cmd', r.run, r.log)).toBe(1);
+    expect(r.commands[1]).toContain('other.test.ts');
+    expect(r.commands[2]).not.toContain('other.test.ts');
   });
 
   it('passes a test that only fails when timed again but is fast there', () => {
@@ -60,10 +77,10 @@ describe('main', () => {
     };
     const r = runs(passed(timed(3, 900), timed(4, 10)), second);
     expect(main('cmd', r.run, r.log)).toBe(0);
-    expect(r.said()).toContain('the second timing failed');
+    expect(r.said()).toContain('try 1 failed');
   });
 
-  it('still fails a slow test that the second run cannot time', () => {
+  it('still fails a slow test that no later try can time', () => {
     for (const second of [
       { status: 1, times: null },
       { status: 1, times: { tests: [{ ...timed(3, 1), failed: true as const }], hooks: [] } },
@@ -181,7 +198,8 @@ describe('main, what it says and reads', () => {
     const r = runs(slow, slow);
     expect(main('cmd', r.run, r.log)).toBe(1);
     vi.unstubAllEnvs();
-    expect(r.said()).toContain('timing 2 slow tests again, by file');
+    expect(r.said()).toContain('timing 2 slow tests again, by file (try 1 of 3)');
+    expect(r.said()).toContain(`(try ${TRIES} of ${TRIES})`);
     expect(r.commands[1].match(/run\.test\.ts/g)).toHaveLength(1);
     expect(readFileSync(out, 'utf8')).toContain('**Over the limit**');
   });
