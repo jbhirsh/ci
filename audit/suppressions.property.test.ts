@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { knipSuppressions, suppressionTags } from './suppressions.ts';
 
@@ -20,14 +20,14 @@ const config = fc.letrec((tie) => ({
 })).value;
 
 describe('knipSuppressions, for any config', () => {
-  it('never throws, and reports only paths the config has', () => {
-    fc.assert(
+  it('never throws, and reports only paths the config has', async () => {
+    await fc.assert(
       fc.property(config, fc.array(fc.string(), { maxLength: 3 }), (value, tracked) => {
         for (const { path } of knipSuppressions(value, tracked)) {
           let at: unknown = value;
           for (const step of path) {
             expect(typeof at === 'object' && at !== null && Object.hasOwn(at, step)).toBe(true);
-            at = (at as Record<string, unknown>)[step];
+            at = Object.getOwnPropertyDescriptor(at as object, step)?.value;
           }
         }
       }),
@@ -40,8 +40,8 @@ describe('suppressionTags, for any source', () => {
     .array(fc.oneof(fc.string(), fc.constantFrom('/*', '*/', '//', '\n', '"', "'", '`', '\\', '@public', '@beta')))
     .map((parts) => parts.join(''));
 
-  it('never throws, and every line it reports is in the file', () => {
-    fc.assert(
+  it('never throws, and every line it reports is in the file', async () => {
+    await fc.assert(
       fc.property(source, (text) => {
         const lines = text.split('\n').length;
         for (const { tag, line } of suppressionTags(text, ts)) {

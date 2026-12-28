@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { MESSAGE_LENGTH, parseJunit, unescapeXml } from './junit.ts';
 
@@ -9,8 +9,8 @@ const escape = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 describe('parseJunit, for any input', () => {
-  it('never throws, and every case has a name, a time of zero or more, a result and a short message', () => {
-    fc.assert(
+  it('never throws, and every case has a name, a time of zero or more, a result and a short message', async () => {
+    await fc.assert(
       fc.property(fc.string({ unit: 'binary', maxLength: 400 }), (xml) => {
         for (const c of parseJunit(xml)) {
           expect(c.name).not.toBe('');
@@ -22,13 +22,13 @@ describe('parseJunit, for any input', () => {
     );
   });
 
-  it('reads back the cases it was given', () => {
+  it('reads back the cases it was given', async () => {
     const testCase = fc.record({
       name: fc.string({ minLength: 1, maxLength: 40 }).filter((s) => s.trim() !== ''),
       seconds: fc.double({ min: 0, max: 1e5, noNaN: true }),
       result: fc.constantFrom('passed' as const, 'failed', 'skipped', 'passed on re-run'),
     });
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(testCase, { maxLength: 8 }), (cases) => {
         const xml = cases
           .map((c) => {
@@ -59,8 +59,8 @@ describe('parseJunit, for any input', () => {
 });
 
 describe('unescapeXml, for any text', () => {
-  it('undoes escaping', () => {
-    fc.assert(
+  it('undoes escaping', async () => {
+    await fc.assert(
       fc.property(fc.string(), (text) => {
         expect(unescapeXml(escape(text))).toBe(text);
       }),

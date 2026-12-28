@@ -1,6 +1,6 @@
 // Companion-adding properties on any ci.json: never throws, adds only missing keys, passes guard.
 
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { addCompanions, settingsProblems } from './companion.ts';
 import { holds } from './plan.ts';
@@ -60,7 +60,7 @@ function intoEmpty(value: Record<string, unknown>, list: { key: string[] }[]) {
     for (const segment of ['', ...key.slice(0, -1)].entries()) {
       if (segment[0] > 0) {
         if (typeof at !== 'object' || at === null || !Object.hasOwn(at, segment[1])) return false;
-        at = (at as Record<string, unknown>)[segment[1]];
+        at = Object.getOwnPropertyDescriptor(at, segment[1])?.value;
       }
       if (typeof at === 'object' && at !== null && Object.keys(at).length === 0) return true;
     }
@@ -69,8 +69,8 @@ function intoEmpty(value: Record<string, unknown>, list: { key: string[] }[]) {
 }
 
 describe('addCompanions over any settings', () => {
-  it('reads back as the settings plus exactly the keys they lacked, or refuses', () => {
-    fc.assert(
+  it('reads back as the settings plus exactly the keys they lacked, or refuses', async () => {
+    await fc.assert(
       fc.property(settings, companions, fc.boolean(), (value, list, expanded) => {
         const text = expanded ? `${JSON.stringify(value, null, 2)}\n` : JSON.stringify(value);
         const want = expected(value, list);
@@ -83,8 +83,8 @@ describe('addCompanions over any settings', () => {
     );
   });
 
-  it('writes into expanded settings what the guard passes', () => {
-    fc.assert(
+  it('writes into expanded settings what the guard passes', async () => {
+    await fc.assert(
       fc.property(settings, companions, (value, list) => {
         fc.pre(expected(value, list) !== null && !intoEmpty(value, list));
         const text = `${JSON.stringify(value, null, 2)}\n`;
@@ -93,8 +93,8 @@ describe('addCompanions over any settings', () => {
     );
   });
 
-  it('gives the guard text it never throws on', () => {
-    fc.assert(
+  it('gives the guard text it never throws on', async () => {
+    await fc.assert(
       fc.property(fc.string(), fc.string(), companions, (before, after, list) => {
         expect(Array.isArray(settingsProblems(before, after, list))).toBe(true);
       }),

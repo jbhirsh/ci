@@ -1,7 +1,7 @@
 import { cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it, vi } from 'vitest';
 import { copyInto } from '../lib/test-copy.ts';
 import { importOnly, runAsScript, stepOutputs } from '../lib/test-script.ts';
@@ -222,8 +222,8 @@ describe('the record', () => {
     expect(parseRecord(JSON.stringify({ ...record, files: 5 }))).toBeNull();
   });
 
-  it('never throws on any input, and keeps only well-formed records', () => {
-    fc.assert(
+  it('never throws on any input, and keeps only well-formed records', async () => {
+    await fc.assert(
       fc.property(fc.oneof(fc.string(), fc.json()), (text) => {
         const parsed = parseRecord(text);
         if (parsed) expect(parsed.version).toBe(RECORD_VERSION);

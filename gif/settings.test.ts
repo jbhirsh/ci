@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { PHONE, VIDEO_DEFAULTS, loadSettings, parseSettings } from './settings.ts';
 
@@ -113,7 +113,7 @@ describe('parseSettings', () => {
     expect(() => parseSettings(raw)).toThrow(why);
   });
 
-  it('never throws anything but its own errors, for any value of any setting', () => {
+  it('never throws anything but its own errors, for any value of any setting', async () => {
     const keys = [
       'source',
       'setup',
@@ -127,7 +127,7 @@ describe('parseSettings', () => {
       'cellWidth',
       'videos',
     ];
-    fc.assert(
+    await fc.assert(
       fc.property(fc.dictionary(fc.constantFrom(...keys), fc.anything()), (raw) => {
         try {
           parseSettings(raw);
@@ -161,8 +161,8 @@ describe('parseSettings, gif.page', () => {
     expect(() => parseSettings(raw)).toThrow(why);
   });
 
-  it('never throws anything but its own errors, for any value of it', () => {
-    fc.assert(
+  it('never throws anything but its own errors, for any value of it', async () => {
+    await fc.assert(
       fc.property(fc.anything(), fc.constantFrom('web', 'ci-videos', undefined), (page, source) => {
         try {
           parseSettings({ page, source });

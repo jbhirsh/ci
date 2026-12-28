@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { blocks } from '../describe/describe.ts';
 import { withoutAppended } from './attach.ts';
@@ -18,13 +18,13 @@ const record = fc.record({
 const prose = fc.string().filter((s) => !s.includes('<!--') && !s.includes('-->'));
 
 describe('parseRecord, for any description', () => {
-  it('never throws, and reads back any record it wrote, whatever surrounds it', () => {
-    fc.assert(
+  it('never throws, and reads back any record it wrote, whatever surrounds it', async () => {
+    await fc.assert(
       fc.property(fc.string(), (body) => {
         parseRecord(body);
       }),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(prose, record, prose, (before, r, after) => {
         const body = blocks.write(before, BOT, `${recordLine(r)}\n${after}`);
         expect(parseRecord(body)).toEqual(r);
@@ -34,8 +34,8 @@ describe('parseRecord, for any description', () => {
 });
 
 describe('ownEdit, for any description', () => {
-  it("calls any change inside the block or a slot the upload's, and any outside an author's", () => {
-    fc.assert(
+  it("calls any change inside the block or a slot the upload's, and any outside an author's", async () => {
+    await fc.assert(
       fc.property(prose, prose, prose, prose, (around, slotText, a, b) => {
         const slot = (text: string) => `<!-- describe:visual-review:s -->\n${text}\n<!-- /describe:visual-review:s -->`;
         const was = blocks.write(`${around}\n${slot(slotText)}`, BOT, a);
@@ -52,8 +52,8 @@ describe('ownEdit, for any description', () => {
     );
   });
 
-  it('never throws on any payload', () => {
-    fc.assert(
+  it('never throws on any payload', async () => {
+    await fc.assert(
       fc.property(fc.anything(), fc.anything(), (changes, pr) => {
         ownEdit({
           action: 'edited',
@@ -62,7 +62,7 @@ describe('ownEdit, for any description', () => {
         });
       }),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(fc.string(), (body) => {
         outsideOwnBlocks(body);
       }),
@@ -71,14 +71,14 @@ describe('ownEdit, for any description', () => {
 });
 
 describe('withoutAppended, for any description', () => {
-  it('drops exactly the images appended after what was meant, and keeps any other text', () => {
-    fc.assert(
+  it('drops exactly the images appended after what was meant, and keeps any other text', async () => {
+    await fc.assert(
       fc.property(prose, fc.array(fc.uuid({ version: 4 }), { minLength: 1, maxLength: 5 }), (meant, ids) => {
         const appended = ids.map((id) => `\n![x](${assetLink(id)})`).join('');
         expect(withoutAppended(`${meant}${appended}`, meant)).toBe(`${meant.trimEnd()}\n`);
       }),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(fc.string(), fc.string(), (body, meant) => {
         const out = withoutAppended(body, meant);
         expect(out === body || body.startsWith(out.trimEnd())).toBe(true);

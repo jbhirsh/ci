@@ -1,6 +1,6 @@
 // Byte compare and line count properties: app files are untrusted; the PR table mustn't throw.
 
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { blockers, codeCell, diffStat, lineDiff, sameBytes } from './plan.ts';
 
@@ -22,8 +22,8 @@ const counts = (list: string[]) => {
 };
 
 describe('the byte compare and the line counts', () => {
-  it('agree with === and never throw', () => {
-    fc.assert(
+  it('agree with === and never throw', async () => {
+    await fc.assert(
       fc.property(text, text, (a, b) => {
         const same = sameBytes(Buffer.from(a), Buffer.from(b));
         expect(same).toBe(a === b);
@@ -33,8 +33,8 @@ describe('the byte compare and the line counts', () => {
     );
   });
 
-  it('count exactly the change in lines, and take lines only from each side', () => {
-    fc.assert(
+  it('count exactly the change in lines, and take lines only from each side', async () => {
+    await fc.assert(
       fc.property(text, text, (a, b) => {
         const { removed, added } = lineDiff(a, b);
         const before = a.split('\n');
@@ -51,8 +51,8 @@ describe('the byte compare and the line counts', () => {
     );
   });
 
-  it('count nothing changed from a text to itself, and the same both ways', () => {
-    fc.assert(
+  it('count nothing changed from a text to itself, and the same both ways', async () => {
+    await fc.assert(
       fc.property(text, text, (a, b) => {
         expect(diffStat(a, a)).toEqual({ added: 0, removed: 0 });
         const there = diffStat(a, b);
@@ -71,8 +71,8 @@ describe('codeCell', () => {
         code ? String.fromCharCode(Number(code)) : { amp: '&', lt: '<', gt: '>' }[name as 'amp' | 'lt' | 'gt'],
       );
 
-  it('holds any text in one table cell, and reads back as that text on one line', () => {
-    fc.assert(
+  it('holds any text in one table cell, and reads back as that text on one line', async () => {
+    await fc.assert(
       fc.property(fc.oneof(text, fc.stringMatching(/^[\\|&<> a-z\n]{0,20}$/)), (value) => {
         const html = codeCell(value);
         expect(html.slice(6, -7)).not.toMatch(/[|\\<>\n\r]/);
@@ -114,8 +114,8 @@ describe('blockers', () => {
     ruleTypes: fc.array(fc.constantFrom('pull_request', 'code_scanning'), { maxLength: 2 }),
   });
 
-  it('names each unresolved thread and each failed required check, nothing else, and never throws', () => {
-    fc.assert(
+  it('names each unresolved thread and each failed required check, nothing else, and never throws', async () => {
+    await fc.assert(
       fc.property(state, (s) => {
         const causes = blockers(s);
         const threads = causes.filter((c) => c.startsWith('unresolved review thread'));
@@ -142,8 +142,8 @@ describe('blockers', () => {
     );
   });
 
-  it('never leaves a blocked PR with no cause once every required check passed', () => {
-    fc.assert(
+  it('never leaves a blocked PR with no cause once every required check passed', async () => {
+    await fc.assert(
       fc.property(state, (s) => {
         const all = s.required.map((context, i) => ({
           id: 100 + i,

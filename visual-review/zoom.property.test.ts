@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { lookAt, outlined, padded, places } from './zoom.ts';
 
@@ -17,8 +17,8 @@ const masks = fc.tuple(size, size).chain(([w, h]) =>
 );
 
 describe('places, for any mask', () => {
-  it('stays inside the shot, outlines at most five, and is inside the shot', () => {
-    fc.assert(
+  it('stays inside the shot, outlines at most five, and is inside the shot', async () => {
+    await fc.assert(
       fc.property(masks, ({ w, h, m }) => {
         const found = places(m, w, h);
         expect(found.length).toBeLessThanOrEqual(5);
@@ -34,8 +34,8 @@ describe('places, for any mask', () => {
     );
   });
 
-  it('finds the same places however many times it is asked', () => {
-    fc.assert(
+  it('finds the same places however many times it is asked', async () => {
+    await fc.assert(
       fc.property(masks, ({ w, h, m }) => {
         expect(places(m, w, h)).toEqual(places(m, w, h));
       }),
@@ -88,8 +88,8 @@ const crowded = fc.tuple(fc.integer({ min: 1, max: 40 }), fc.integer({ min: 1, m
 );
 
 describe('places, against the rule worked out the slow way', () => {
-  it('finds the same places, in the same order, for any mask', () => {
-    fc.assert(
+  it('finds the same places, in the same order, for any mask', async () => {
+    await fc.assert(
       fc.property(fc.oneof(masks, crowded), ({ w, h, m }) => {
         expect(places(m, w, h)).toEqual(slowPlaces(m, w, h));
       }),
@@ -99,8 +99,8 @@ describe('places, against the rule worked out the slow way', () => {
 });
 
 describe('padded, for any place', () => {
-  it('stays inside the shot and is at least 30 pixels a side where the shot allows', () => {
-    fc.assert(
+  it('stays inside the shot and is at least 30 pixels a side where the shot allows', async () => {
+    await fc.assert(
       fc.property(masks, ({ w, h, m }) => {
         const look = lookAt(m, w, h);
         if (!look) return;
@@ -121,8 +121,8 @@ describe('padded, for any place', () => {
 });
 
 describe('outlined, for any shot and places', () => {
-  it('is at most 160 pixels wide and never throws', () => {
-    fc.assert(
+  it('is at most 160 pixels wide and never throws', async () => {
+    await fc.assert(
       fc.property(masks, ({ w, h, m }) => {
         const image = { width: w, height: h, data: new Uint8Array(w * h * 4) };
         const out = outlined(image, places(m, w, h));

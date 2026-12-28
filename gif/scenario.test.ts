@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { isScenarioFile, loadModule, scenarioFiles, scenarioProblems, setupProblems } from './scenario.ts';
 
@@ -106,8 +106,8 @@ describe('scenarioProblems', () => {
     ]);
   });
 
-  it('never throws, whatever a module exports', () => {
-    fc.assert(
+  it('never throws, whatever a module exports', async () => {
+    await fc.assert(
       fc.property(fc.anything(), (value) => {
         expect(Array.isArray(scenarioProblems(value))).toBe(true);
         expect(Array.isArray(setupProblems(value))).toBe(true);

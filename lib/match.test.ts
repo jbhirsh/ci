@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { globList, matchesAny, pick } from './match.ts';
 
@@ -38,9 +38,9 @@ describe('pick', () => {
     ).toEqual(['src/b.tsx', 'src/a.css']);
   });
 
-  it('only ever narrows the list, keeping its order', () => {
+  it('only ever narrows the list, keeping its order', async () => {
     const file = fc.stringMatching(/^[a-z]{1,4}(\/[a-z.]{1,6}){0,3}$/);
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(file), (files) => {
         const picked = pick(files, { include: ['**'], exclude: ['**/*.md'] });
         expect(files.filter((f) => picked.includes(f))).toEqual(picked);

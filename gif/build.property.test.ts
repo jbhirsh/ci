@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { remoteBranch } from './build.ts';
 
@@ -17,8 +17,8 @@ const ref = fc.oneof(
 );
 
 describe('remoteBranch', () => {
-  it('names a remote and branch that make up the whole ref, or nothing', () => {
-    fc.assert(
+  it('names a remote and branch that make up the whole ref, or nothing', async () => {
+    await fc.assert(
       fc.property(ref, (value) => {
         const found = remoteBranch(value);
         if (found === null) return;
@@ -29,8 +29,8 @@ describe('remoteBranch', () => {
     );
   });
 
-  it('finds every origin or upstream branch that is one line', () => {
-    fc.assert(
+  it('finds every origin or upstream branch that is one line', async () => {
+    await fc.assert(
       fc.property(
         fc.constantFrom('origin', 'upstream'),
         fc.string({ minLength: 1 }).filter((branch) => !/[\n\r\u2028\u2029]/.test(branch)),

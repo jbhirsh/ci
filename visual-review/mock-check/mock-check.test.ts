@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { PIXELS } from '../../lib/pixels.ts';
 import { testPng } from '../../lib/test-pixels.ts';
@@ -127,8 +127,8 @@ describe('entriesOf', () => {
 });
 
 describe('padding never throws', () => {
-  it('on any two heights', () => {
-    fc.assert(
+  it('on any two heights', async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 1, max: 40 }), fc.integer({ min: 1, max: 40 }), (a, b) => {
         const out = align(img(8, a), img(8, b), PIXELS);
         expect(out.rows).toHaveLength(Math.max(a, b));

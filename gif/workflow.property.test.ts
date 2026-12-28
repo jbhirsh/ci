@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   changedScenarios,
@@ -20,8 +20,8 @@ const text = fc.array(word, { maxLength: 6 }).map((parts) => parts.join(''));
 const flag = fc.oneof(fc.constantFrom('true', 'false', undefined), fc.string({ maxLength: 5 }));
 
 describe('parseInputs, for any inputs', () => {
-  it('only ever accepts a PR number and scenario paths inside the app, never an option', () => {
-    fc.assert(
+  it('only ever accepts a PR number and scenario paths inside the app, never an option', async () => {
+    await fc.assert(
       fc.property(fc.oneof(fc.nat().map(String), text), text, flag, flag, (PR, SCENARIOS, SIDE_BY_SIDE, AFTER_ONLY) => {
         let inputs;
         try {
@@ -59,8 +59,8 @@ const file = fc.array(segment, { minLength: 1, maxLength: 4 }).map((parts) => pa
 const changes = fc.array(fc.record({ file, removed: fc.boolean() }), { maxLength: 20 });
 
 describe('changedScenarios, for any files a PR changes', () => {
-  it('never throws, and gives each plainly named, kept file directly in the folder once, sorted', () => {
-    fc.assert(
+  it('never throws, and gives each plainly named, kept file directly in the folder once, sorted', async () => {
+    await fc.assert(
       fc.property(
         changes,
         fc.constantFrom('scripts/gif-scenarios', 'e2e/gifs/', undefined),
@@ -81,8 +81,8 @@ describe('changedScenarios, for any files a PR changes', () => {
     );
   });
 
-  it('reads what git and the API print back as the same files', () => {
-    fc.assert(
+  it('reads what git and the API print back as the same files', async () => {
+    await fc.assert(
       fc.property(changes, (list) => {
         const plain = list.filter((c) => c.file && !c.file.includes('\0'));
         const git = plain.map((c) => `${c.removed ? 'D' : 'M'}\0${c.file}\0`).join('');
@@ -106,16 +106,16 @@ describe('readManifest, for any artifact', () => {
     failed: fc.array(name, { maxLength: 5 }),
   });
 
-  it('reads back what writeManifest wrote', () => {
-    fc.assert(
+  it('reads back what writeManifest wrote', async () => {
+    await fc.assert(
       fc.property(manifest, (m) => {
         expect(readManifest(writeManifest(m))).toEqual(m);
       }),
     );
   });
 
-  it('turns anything else away with a clear error, never another', () => {
-    fc.assert(
+  it('turns anything else away with a clear error, never another', async () => {
+    await fc.assert(
       fc.property(
         fc.oneof(
           fc.string(),

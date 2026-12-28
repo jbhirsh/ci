@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { advisorSetting, checkEngine } from './config.ts';
 
@@ -17,8 +17,8 @@ function attempt<T>(read: () => T): { ok: true; value: T } | { ok: false; messag
 }
 
 describe('engine and advisor settings, for any value in .github/ci.json', () => {
-  it('accept only "sdk" or no engine, or fail naming the setting', () => {
-    fc.assert(
+  it('accept only "sdk" or no engine, or fail naming the setting', async () => {
+    await fc.assert(
       fc.property(value, (v) => {
         const out = attempt(() => checkEngine('autofix.engine', v));
         if (out.ok) expect([undefined, 'sdk']).toContain(v);
@@ -26,8 +26,8 @@ describe('engine and advisor settings, for any value in .github/ci.json', () => 
       }),
     );
   });
-  it('read back as a model name or none, or fail naming the setting', () => {
-    fc.assert(
+  it('read back as a model name or none, or fail naming the setting', async () => {
+    await fc.assert(
       fc.property(value, (v) => {
         const out = attempt(() => advisorSetting('review.advisor', v));
         if (out.ok) expect(out.value === null || /^[a-z0-9][a-z0-9.-]*$/.test(out.value)).toBe(true);

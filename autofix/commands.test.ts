@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { testApp } from '../review/testApp.ts';
 import { appFacts, commandProblem, entryProblem } from './commands.ts';
@@ -91,17 +91,17 @@ describe('entryProblem', () => {
   it('fails an entry in neither form', () => {
     expect(entryProblem('run the linter', facts)).toContain('must start with');
   });
-  it('never throws, whatever the entry says', () => {
-    fc.assert(
+  it('never throws, whatever the entry says', async () => {
+    await fc.assert(
       fc.property(fc.string(), (entry) => {
         const problem = entryProblem(entry, facts);
         expect(problem === null || typeof problem === 'string').toBe(true);
       }),
     );
   });
-  it('passes `npm run <script>` for every script the app has', () => {
+  it('passes `npm run <script>` for every script the app has', async () => {
     const script = fc.stringMatching(/^[a-z][a-z0-9:_-]{0,15}$/);
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(script, { minLength: 1 }), (scripts) => {
         const app = { ...facts, scripts: new Set(scripts) };
         for (const s of scripts) expect(entryProblem(`\`npm run ${s}\``, app)).toBeNull();

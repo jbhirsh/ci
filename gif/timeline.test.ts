@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   HOLDS,
@@ -52,8 +52,8 @@ describe('timeline', () => {
     expect(timeline([], 100)).toEqual([]);
   });
 
-  it('never shows a frame for under 20 ms or past its hold, whatever the times', () => {
-    fc.assert(
+  it('never shows a frame for under 20 ms or past its hold, whatever the times', async () => {
+    await fc.assert(
       fc.property(fc.array(fc.integer({ min: 0, max: 100_000 }), { maxLength: 40 }), (gaps) => {
         let at = 0;
         const shots = gaps.map((gap, i) => shot((at += gap), `h${i % 3}`));
@@ -181,8 +181,8 @@ describe('thinner', () => {
     expect(thinner().flush()).toBeNull();
   });
 
-  it('keeps frames in the order they were painted, and at least one', () => {
-    fc.assert(
+  it('keeps frames in the order they were painted, and at least one', async () => {
+    await fc.assert(
       fc.property(fc.array(fc.integer({ min: 0, max: 5000 }), { minLength: 1, maxLength: 60 }), (raw) => {
         const kept = keep(raw);
         for (let i = 1; i < kept.length; i++) expect(kept[i]).toBeGreaterThan(kept[i - 1]);
@@ -316,8 +316,8 @@ describe('keyLabel', () => {
     }
   });
 
-  it('never throws, and names something for any key but a modifier', () => {
-    fc.assert(
+  it('never throws, and names something for any key but a modifier', async () => {
+    await fc.assert(
       fc.property(
         fc.string({ maxLength: 12 }),
         fc.boolean(),

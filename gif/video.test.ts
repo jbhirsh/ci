@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { PALETTE } from './ffmpeg.ts';
 import {
@@ -210,8 +210,8 @@ describe('the ffmpeg filters', () => {
 });
 
 describe('keptStretches, for any touches', () => {
-  it('stays inside the video, in order, never overlapping', () => {
-    fc.assert(
+  it('stays inside the video, in order, never overlapping', async () => {
+    await fc.assert(
       fc.property(
         fc.array(fc.float({ min: 0, max: 60, noNaN: true }), { maxLength: 30 }),
         fc.float({ min: 1, max: 90, noNaN: true }),

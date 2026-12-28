@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it, vi } from 'vitest';
 import {
   END,
@@ -219,8 +219,8 @@ describe('mergeSections, in a longer list', () => {
 });
 
 describe('mergeSections and readSections, for any list', () => {
-  it('orders the sections by workflow (by code unit), each one’s in the order they came', () => {
-    fc.assert(
+  it('orders the sections by workflow (by code unit), each one’s in the order they came', async () => {
+    await fc.assert(
       fc.property(
         fc.array(fc.constantFrom('CI', 'E2E', 'Visual', 'a-flow', 'b', 'B'), { maxLength: 14 }),
         fc.array(fc.constantFrom('CI', 'E2E', 'Visual', 'a-flow', 'b', 'B'), { maxLength: 14 }),
@@ -239,8 +239,8 @@ describe('mergeSections and readSections, for any list', () => {
     );
   });
 
-  it('reads the jobs in the run’s order, the rest by name', () => {
-    fc.assert(
+  it('reads the jobs in the run’s order, the rest by name', async () => {
+    await fc.assert(
       fc.property(
         fc.uniqueArray(fc.stringMatching(/^[a-z][a-z0-9-]{0,5}$/), { minLength: 1, maxLength: 9 }),
         fc.array(fc.nat(8), { maxLength: 9 }),

@@ -1,12 +1,12 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { parseNumstat, repoOf } from './describe.ts';
 
 describe('repoOf, for any remote', () => {
   const name = fc.stringMatching(/^[A-Za-z0-9_.-]{1,20}$/).filter((s) => !s.endsWith('.git'));
 
-  it('reads back the owner and name of any URL form', () => {
-    fc.assert(
+  it('reads back the owner and name of any URL form', async () => {
+    await fc.assert(
       fc.property(name, name, (owner, repo) => {
         for (const url of [
           `https://github.com/${owner}/${repo}.git`,
@@ -20,14 +20,14 @@ describe('repoOf, for any remote', () => {
     );
   });
 
-  it('never throws', () => {
-    fc.assert(fc.property(fc.string(), (text) => void repoOf(text)));
+  it('never throws', async () => {
+    await fc.assert(fc.property(fc.string(), (text) => void repoOf(text)));
   });
 });
 
 describe('parseNumstat, for any output', () => {
-  it('never throws, and counts are never negative', () => {
-    fc.assert(
+  it('never throws, and counts are never negative', async () => {
+    await fc.assert(
       fc.property(fc.string(), (text) => {
         for (const file of parseNumstat(text)) {
           expect(file.added).toBeGreaterThanOrEqual(0);
@@ -37,8 +37,8 @@ describe('parseNumstat, for any output', () => {
     );
   });
 
-  it('reads back the counts and path of any file', () => {
-    fc.assert(
+  it('reads back the counts and path of any file', async () => {
+    await fc.assert(
       fc.property(
         fc.nat(),
         fc.nat(),

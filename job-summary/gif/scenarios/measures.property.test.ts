@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { MARGIN, wheelStop, wheelTurn } from './measures.ts';
 
@@ -8,8 +8,8 @@ const px = fc.double({ min: 0, max: 1e6, noNaN: true, noDefaultInfinity: true })
 const turn = fc.integer({ min: -1e6, max: 1e6 });
 
 describe('wheelStop', () => {
-  it('stops on a whole pixel, between the top and the furthest the page scrolls', () => {
-    fc.assert(
+  it('stops on a whole pixel, between the top and the furthest the page scrolls', async () => {
+    await fc.assert(
       fc.property(px, turn, px, px, (scrollY, dy, scrollHeight, innerHeight) => {
         const stop = wheelStop(scrollY, dy, scrollHeight, innerHeight);
         expect(Number.isInteger(stop)).toBe(true);
@@ -20,8 +20,8 @@ describe('wheelStop', () => {
     );
   });
 
-  it('moves by the whole turn when the page has room for it', () => {
-    fc.assert(
+  it('moves by the whole turn when the page has room for it', async () => {
+    await fc.assert(
       fc.property(px, turn, px, (scrollY, dy, innerHeight) => {
         // A page long enough for the turn, and a turn that stays below the top.
         fc.pre(scrollY + dy >= 0);
@@ -41,8 +41,8 @@ const tall = fc.double({ min: 0, max: 2000, noNaN: true, noDefaultInfinity: true
 const windowHeight = fc.integer({ min: 100, max: 3000 });
 
 describe('wheelTurn', () => {
-  it('turns whole pixels, a box asked to the top to within a pixel of the margin', () => {
-    fc.assert(
+  it('turns whole pixels, a box asked to the top to within a pixel of the margin', async () => {
+    await fc.assert(
       fc.property(y, tall, windowHeight, (boxY, height, inner) => {
         const turn = wheelTurn({ y: boxY, height }, inner, true);
         expect(Number.isInteger(turn)).toBe(true);
@@ -52,8 +52,8 @@ describe('wheelTurn', () => {
     );
   });
 
-  it('brings a box that fits to within a pixel of the margins, and leaves one in them alone', () => {
-    fc.assert(
+  it('brings a box that fits to within a pixel of the margins, and leaves one in them alone', async () => {
+    await fc.assert(
       fc.property(y, tall, windowHeight, (boxY, height, inner) => {
         fc.pre(height + 2 * MARGIN <= inner);
         const turn = wheelTurn({ y: boxY, height }, inner, false);

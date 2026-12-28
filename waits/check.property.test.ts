@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { patched, scan } from './check.ts';
 
@@ -10,8 +10,8 @@ const code = fc.array(
 );
 
 describe('patched and scan', () => {
-  it('never throw, and number every added line from its hunk', () => {
-    fc.assert(
+  it('never throw, and number every added line from its hunk', async () => {
+    await fc.assert(
       fc.property(fc.string(), fc.nat(1000), code, (junk, start, text) => {
         patched(junk);
         const patch = [`@@ -1 +${start} @@`, ...text.map((t) => `+${t}`)].join('\n');
@@ -20,8 +20,8 @@ describe('patched and scan', () => {
     );
   });
 
-  it('only report lines they were given', () => {
-    fc.assert(
+  it('only report lines they were given', async () => {
+    await fc.assert(
       fc.property(code, fc.constantFrom('scripts/a.ts', 'a.sh'), (text, file) => {
         const given = text.map((t, i) => ({ number: i + 1, text: t }));
         for (const f of scan(file, given)) expect(f.line).toBeLessThanOrEqual(text.length);

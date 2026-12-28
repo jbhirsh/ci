@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { bullets, fill, placeholders } from './template.ts';
 
@@ -14,8 +14,8 @@ describe('fill', () => {
     expect(() => fill('{{a}} {{ b }}', { a: '' })).toThrow('A stray "{{" in the template near: {{ b }}');
     expect(() => fill('{{toString}}', {})).toThrow('No value for toString');
   });
-  it('never leaves a placeholder in the output for any values', () => {
-    fc.assert(
+  it('never leaves a placeholder in the output for any values', async () => {
+    await fc.assert(
       fc.property(fc.dictionary(fc.stringMatching(/^\w{1,5}$/), fc.string()), (values) => {
         const template = Object.keys(values)
           .map((k) => `<{{${k}}}>`)
