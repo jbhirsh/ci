@@ -321,7 +321,7 @@ describe('band', () => {
       for (const y of [105, 145])
         for (let r = y * SCALE; r < (y + 4) * SCALE; r++)
           for (let c = 7 * SCALE; c < 11 * SCALE; c++) data.set([0, 0, 0, 255], (r * W + c) * 4);
-      return PIXELS.read(PIXELS.write({ width: W, height: H, data }));
+      return { data };
     })();
     const clips: { x: number; y: number; width: number; height: number }[] = [];
     const browser = (page: Partial<Page>) => async () =>
