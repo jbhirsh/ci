@@ -1,7 +1,16 @@
 import * as fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
-import { USAGE, defaultWidth, parseOptions, scenarioName } from './options.ts';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseSettings } from './settings.ts';
+
+// Loaded afresh for each test, or Stryker would miss changes to its constants.
+let USAGE: (typeof import('./options.ts'))['USAGE'];
+let defaultWidth: (typeof import('./options.ts'))['defaultWidth'];
+let parseOptions: (typeof import('./options.ts'))['parseOptions'];
+let scenarioName: (typeof import('./options.ts'))['scenarioName'];
+beforeEach(async () => {
+  vi.resetModules();
+  ({ USAGE, defaultWidth, parseOptions, scenarioName } = await import('./options.ts'));
+});
 
 const settings = parseSettings({});
 

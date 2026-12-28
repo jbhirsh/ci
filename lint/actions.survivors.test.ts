@@ -1,6 +1,15 @@
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { lintAction, lintScripts, ownPath, scriptsIn } from './actions.ts';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Loaded afresh for each test, or Stryker would miss changes to its constants.
+let lintAction: (typeof import('./actions.ts'))['lintAction'];
+let lintScripts: (typeof import('./actions.ts'))['lintScripts'];
+let ownPath: (typeof import('./actions.ts'))['ownPath'];
+let scriptsIn: (typeof import('./actions.ts'))['scriptsIn'];
+beforeEach(async () => {
+  vi.resetModules();
+  ({ lintAction, lintScripts, ownPath, scriptsIn } = await import('./actions.ts'));
+});
 
 const treeOf = (files: string[]) => {
   const all = new Set(['.', ...files]);

@@ -1,5 +1,17 @@
-import { describe, expect, it, vi } from 'vitest';
-import { dropBlock, fill, ownBlock, placed, putBlock, renderChange, shielded } from './changes.ts';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Loaded afresh for each test, or Stryker would miss changes to its constants.
+let dropBlock: (typeof import('./changes.ts'))['dropBlock'];
+let fill: (typeof import('./changes.ts'))['fill'];
+let ownBlock: (typeof import('./changes.ts'))['ownBlock'];
+let placed: (typeof import('./changes.ts'))['placed'];
+let putBlock: (typeof import('./changes.ts'))['putBlock'];
+let renderChange: (typeof import('./changes.ts'))['renderChange'];
+let shielded: (typeof import('./changes.ts'))['shielded'];
+beforeEach(async () => {
+  vi.resetModules();
+  ({ dropBlock, fill, ownBlock, placed, putBlock, renderChange, shielded } = await import('./changes.ts'));
+});
 
 const WHERE = { repo: 'jbhirsh/app', number: 7, n: 1 };
 const SHA = 'abcdef0123456789abcdef0123456789abcdef01';

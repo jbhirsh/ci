@@ -1,14 +1,19 @@
-import { describe, expect, it } from 'vitest';
-import {
-  REVISIONS_BUDGET,
-  budgeted,
-  goalSentence,
-  headHistory,
-  parseTable,
-  renderTable,
-  withPair,
-} from './revisions.ts';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Row, Table } from './revisions.ts';
+
+// Loaded afresh for each test, or Stryker would miss changes to its constants.
+let REVISIONS_BUDGET: (typeof import('./revisions.ts'))['REVISIONS_BUDGET'];
+let budgeted: (typeof import('./revisions.ts'))['budgeted'];
+let goalSentence: (typeof import('./revisions.ts'))['goalSentence'];
+let headHistory: (typeof import('./revisions.ts'))['headHistory'];
+let parseTable: (typeof import('./revisions.ts'))['parseTable'];
+let renderTable: (typeof import('./revisions.ts'))['renderTable'];
+let withPair: (typeof import('./revisions.ts'))['withPair'];
+beforeEach(async () => {
+  vi.resetModules();
+  ({ REVISIONS_BUDGET, budgeted, goalSentence, headHistory, parseTable, renderTable, withPair } =
+    await import('./revisions.ts'));
+});
 
 const REPO = 'o/r';
 const A = 'a'.repeat(40);

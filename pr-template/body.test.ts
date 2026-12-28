@@ -1,6 +1,18 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
-import { bodyProblems, holdsText, maskFences, renderedLines, revisionRowProblems, revisionsPair } from './body.ts';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Loaded afresh for each test, or Stryker would miss changes to its constants.
+let bodyProblems: (typeof import('./body.ts'))['bodyProblems'];
+let holdsText: (typeof import('./body.ts'))['holdsText'];
+let maskFences: (typeof import('./body.ts'))['maskFences'];
+let renderedLines: (typeof import('./body.ts'))['renderedLines'];
+let revisionRowProblems: (typeof import('./body.ts'))['revisionRowProblems'];
+let revisionsPair: (typeof import('./body.ts'))['revisionsPair'];
+beforeEach(async () => {
+  vi.resetModules();
+  ({ bodyProblems, holdsText, maskFences, renderedLines, revisionRowProblems, revisionsPair } =
+    await import('./body.ts'));
+});
 
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
 const master = readFileSync(new URL('../.github/pull_request_template.md', import.meta.url), 'utf8');

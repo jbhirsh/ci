@@ -1,10 +1,18 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runAsScript } from '../lib/test-script.ts';
-import { limitOf, main, stopFrom } from './stopped.ts';
 import type { Api } from '../lib/comment.ts';
+
+// Loaded afresh for each test, or Stryker would miss changes to its constants.
+let limitOf: (typeof import('./stopped.ts'))['limitOf'];
+let main: (typeof import('./stopped.ts'))['main'];
+let stopFrom: (typeof import('./stopped.ts'))['stopFrom'];
+beforeEach(async () => {
+  vi.resetModules();
+  ({ limitOf, main, stopFrom } = await import('./stopped.ts'));
+});
 
 const NOW = Date.UTC(2026, 10, 13, 22);
 const SECONDS = NOW / 1000;

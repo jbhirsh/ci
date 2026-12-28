@@ -1,5 +1,13 @@
-import { describe, expect, it } from 'vitest';
-import { formatServerTiming, hasEntry, parseServerTiming } from './server-timing.ts';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Loaded afresh for each test, or Stryker would miss changes to its constants.
+let formatServerTiming: (typeof import('./server-timing.ts'))['formatServerTiming'];
+let hasEntry: (typeof import('./server-timing.ts'))['hasEntry'];
+let parseServerTiming: (typeof import('./server-timing.ts'))['parseServerTiming'];
+beforeEach(async () => {
+  vi.resetModules();
+  ({ formatServerTiming, hasEntry, parseServerTiming } = await import('./server-timing.ts'));
+});
 
 // BoardGames' real header (api/_lib/timing.ts), on an instance's first request.
 const BOARDGAMES =

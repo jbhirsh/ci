@@ -1,7 +1,15 @@
-import { describe, expect, it } from 'vitest';
-import { lines, screenOf, view } from './table.ts';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Change } from './compare.ts';
 import type { Line } from './table.ts';
+
+// Loaded afresh for each test, or Stryker would miss changes to its constants.
+let lines: (typeof import('./table.ts'))['lines'];
+let screenOf: (typeof import('./table.ts'))['screenOf'];
+let view: (typeof import('./table.ts'))['view'];
+beforeEach(async () => {
+  vi.resetModules();
+  ({ lines, screenOf, view } = await import('./table.ts'));
+});
 
 const change = (file: string, ratio = 0.5): Change => ({
   file,

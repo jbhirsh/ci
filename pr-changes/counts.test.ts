@@ -1,22 +1,41 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { blocks } from './changes.ts';
-import {
-  GREEN,
-  hashOf,
-  images,
-  indexText,
-  isLink,
-  pairText,
-  picture,
-  RED,
-  readIndex,
-  readLeft,
-  indexWithLeft,
-  SIZES,
-  svg,
-  WIDE,
-} from './counts.ts';
 import { GLYPHS, RISE, SPACE, UNITS } from './glyphs.ts';
+
+// Loaded afresh for each test, or Stryker would miss changes to its constants.
+let GREEN: (typeof import('./counts.ts'))['GREEN'];
+let hashOf: (typeof import('./counts.ts'))['hashOf'];
+let images: (typeof import('./counts.ts'))['images'];
+let indexText: (typeof import('./counts.ts'))['indexText'];
+let isLink: (typeof import('./counts.ts'))['isLink'];
+let pairText: (typeof import('./counts.ts'))['pairText'];
+let picture: (typeof import('./counts.ts'))['picture'];
+let RED: (typeof import('./counts.ts'))['RED'];
+let readIndex: (typeof import('./counts.ts'))['readIndex'];
+let readLeft: (typeof import('./counts.ts'))['readLeft'];
+let indexWithLeft: (typeof import('./counts.ts'))['indexWithLeft'];
+let SIZES: (typeof import('./counts.ts'))['SIZES'];
+let svg: (typeof import('./counts.ts'))['svg'];
+let WIDE: (typeof import('./counts.ts'))['WIDE'];
+beforeEach(async () => {
+  vi.resetModules();
+  ({
+    GREEN,
+    hashOf,
+    images,
+    indexText,
+    isLink,
+    pairText,
+    picture,
+    RED,
+    readIndex,
+    readLeft,
+    indexWithLeft,
+    SIZES,
+    svg,
+    WIDE,
+  } = await import('./counts.ts'));
+});
 
 const LINK = 'https://github.com/user-attachments/assets/0123abcd-0000-1111-2222-333344445555';
 const LINK2 = 'https://github.com/user-attachments/assets/abcdef01-2222-3333-4444-555566667777';

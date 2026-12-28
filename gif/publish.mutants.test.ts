@@ -4,20 +4,25 @@
 import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
-import {
-  attachToPr,
-  gitIn,
-  isAutomatic,
-  markdownTable,
-  publishFiles,
-  repoFromRemote,
-  sizeNote,
-  staleNote,
-  withBlock,
-} from './publish.ts';
-import type { Gh, Git, Published } from './publish.ts';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { repos } from './test-repos.ts';
+import type { Gh, Git, Published } from './publish.ts';
+
+// Loaded afresh for each test, or Stryker would miss changes to its constants.
+let attachToPr: (typeof import('./publish.ts'))['attachToPr'];
+let gitIn: (typeof import('./publish.ts'))['gitIn'];
+let isAutomatic: (typeof import('./publish.ts'))['isAutomatic'];
+let markdownTable: (typeof import('./publish.ts'))['markdownTable'];
+let publishFiles: (typeof import('./publish.ts'))['publishFiles'];
+let repoFromRemote: (typeof import('./publish.ts'))['repoFromRemote'];
+let sizeNote: (typeof import('./publish.ts'))['sizeNote'];
+let staleNote: (typeof import('./publish.ts'))['staleNote'];
+let withBlock: (typeof import('./publish.ts'))['withBlock'];
+beforeEach(async () => {
+  vi.resetModules();
+  ({ attachToPr, gitIn, isAutomatic, markdownTable, publishFiles, repoFromRemote, sizeNote, staleNote, withBlock } =
+    await import('./publish.ts'));
+});
 
 const S = '<!-- pr-gif:a -->';
 const E = '<!-- /pr-gif:a -->';

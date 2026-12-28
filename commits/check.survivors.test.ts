@@ -1,5 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import { body, problems } from './check.ts';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Loaded afresh for each test, or Stryker would miss changes to its constants.
+let body: (typeof import('./check.ts'))['body'];
+let problems: (typeof import('./check.ts'))['problems'];
+beforeEach(async () => {
+  vi.resetModules();
+  ({ body, problems } = await import('./check.ts'));
+});
 
 const on = (subject: string) =>
   problems({ sha: 'a', login: 'j', parents: 1, message: `${subject}\n\nBecause it is needed.\n` });

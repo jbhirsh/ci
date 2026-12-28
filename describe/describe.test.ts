@@ -1,14 +1,19 @@
-import { describe as group, expect, it } from 'vitest';
-import {
-  blocks,
-  isScreenState,
-  parseUpload,
-  partMarker,
-  place,
-  SECTION,
-  uploadMarker,
-  withSections,
-} from './describe.ts';
+import { beforeEach, describe as group, expect, it, vi } from 'vitest';
+
+// Loaded afresh for each test, or Stryker would miss changes to its constants.
+let blocks: (typeof import('./describe.ts'))['blocks'];
+let isScreenState: (typeof import('./describe.ts'))['isScreenState'];
+let parseUpload: (typeof import('./describe.ts'))['parseUpload'];
+let partMarker: (typeof import('./describe.ts'))['partMarker'];
+let place: (typeof import('./describe.ts'))['place'];
+let SECTION: (typeof import('./describe.ts'))['SECTION'];
+let uploadMarker: (typeof import('./describe.ts'))['uploadMarker'];
+let withSections: (typeof import('./describe.ts'))['withSections'];
+beforeEach(async () => {
+  vi.resetModules();
+  ({ blocks, isScreenState, parseUpload, partMarker, place, SECTION, uploadMarker, withSections } =
+    await import('./describe.ts'));
+});
 
 const BOT = 'jbhirsh';
 const A = 'a'.repeat(40);
