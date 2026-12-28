@@ -6,7 +6,8 @@ description: >-
   push has moved the head, the marker pair the changes tool writes it in. A PR
   that excuses a slow test (test-limits/) also needs the owner's ticked "Slow
   tests approved" box. It reads the pull request's event, and its test files
-  through the API, so the job needs no checkout. The repositories are public, so
+  through the API (more than ten with git, into an empty repository), so the job
+  needs no checkout. The repositories are public, so
   that needs no permission; only `delete-older-runs` does. Run it from a workflow triggered
   on pull_request, with the types opened, edited, synchronize, reopened and
   ready_for_review, a per-PR concurrency group whose newest run finishes last,

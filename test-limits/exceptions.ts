@@ -55,16 +55,16 @@ function titleOf(code: string): string | null {
   if (!call) return null;
   let rest: string | null = afterTypes(code.slice(call[0].length));
   if (CURRIED.test(call[1])) rest = afterFirstGroup(rest);
-  const opened = rest === null ? null : /^\s*\(/.exec(rest);
-  return opened ? (TITLE.exec((rest as string).slice(opened[0].length))?.[2] ?? null) : null;
+  const title = /^\s*\(/.exec(rest ?? '');
+  return title ? (TITLE.exec(title.input.slice(title[0].length))?.[2] ?? null) : null;
 }
 
 /** Each excused test in `source`, in order. */
 export function exceptionsIn(source: string): Exception[] {
   const lines = source.split(/\r?\n/);
   const found: Exception[] = [];
-  for (let i = 0; i < lines.length; i++) {
-    const mark = MARK.exec(lines[i]);
+  for (const [i, line] of lines.entries()) {
+    const mark = MARK.exec(line);
     if (!mark) continue;
     const reason = [mark[1]];
     let next = i + 1;
