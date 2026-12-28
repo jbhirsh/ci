@@ -56,7 +56,6 @@ const COMMITTER = {
   GIT_COMMITTER_NAME: 'github-actions[bot]',
   GIT_COMMITTER_EMAIL: '41898282+github-actions[bot]@users.noreply.github.com',
 };
-const SHA = /^[0-9a-f]{40}$/;
 
 /**
  * The app a run is for, checked: one of the manifest's apps.
@@ -72,7 +71,7 @@ export function appOf(value: string | undefined) {
  * A commit SHA from the environment, checked.
  */
 function shaOf(value: string | undefined, name: string) {
-  if (!value || !SHA.test(value)) throw new Error(`${name} must be a full commit SHA`);
+  if (!value || !/^[0-9a-f]{40}$/.test(value)) throw new Error(`${name} must be a full commit SHA`);
   return value;
 }
 
@@ -478,18 +477,24 @@ function tokenEnv(token: string): Record<string, string> {
 }
 
 /** What a failed command printed to stderr, or '' when it printed nothing. */
-const stderrOf = (error: unknown) => String((error as { stderr?: unknown })?.stderr ?? '');
+function stderrOf(error: unknown) {
+  return String((error as { stderr?: unknown })?.stderr ?? '');
+}
 
 /**
  * The text of a failed command, for matching what git said.
  */
-const said = (error: unknown) => `${error instanceof Error ? error.message : String(error)}\n${stderrOf(error)}`;
+function said(error: unknown) {
+  return `${error instanceof Error ? error.message : String(error)}\n${stderrOf(error)}`;
+}
 
 /**
  * Why a command failed, in one line. gh puts GitHub's words on stderr, and the error's own message
  * only names the command.
  */
-const reasonOf = (error: unknown) => (stderrOf(error).trim() || said(error).trim()).split('\n')[0];
+function reasonOf(error: unknown) {
+  return (stderrOf(error).trim() || said(error).trim()).split('\n')[0];
+}
 
 /**
  * GitHub refuses auto-merge when a PR could merge now: clean, has_hooks, or unstable (an optional
