@@ -29,7 +29,7 @@ type Pull = {
   head: { ref: string; sha: string; repo: { full_name: string } | null };
   base: { ref: string };
 };
-type Run = { id: number; path: string; event: string; status: string; run_attempt: number };
+export type Run = { id: number; path: string; event: string; status: string; run_attempt: number };
 type Check = {
   id: number;
   name: string;
@@ -39,6 +39,11 @@ type Check = {
   app?: { slug?: string };
 };
 type Status = { context: string; state: string; description: string | null };
+
+/** The workflow a check ran in, or its app. Two workflows can name a job alike. */
+export function workflowOf(check: Pick<Check, 'details_url' | 'app'>, runs: readonly Run[]): string | undefined {
+  return runs.find((r) => check.details_url?.includes(`/runs/${r.id}/`))?.path ?? check.app?.slug;
+}
 
 /** Whether a commit status lets the review start. */
 export function statusPasses({ context, state, description }: Status): boolean {
@@ -75,13 +80,11 @@ export function waitsOn(runs: Run[], checks: Check[], statuses: Status[], requir
   const running = counted.find((r) => r.status !== 'completed');
   if (running) return `${running.path} to finish`;
   const dynamic = runs.filter((r) => r.event === 'dynamic').map((r) => `/runs/${r.id}/`);
-  // Two workflows can name a job alike, so a name is one workflow's.
-  const workflow = (c: Check) => runs.find((r) => c.details_url?.includes(`/runs/${r.id}/`))?.path ?? c.app?.slug;
   const byName = new Map<string, Check[]>();
   for (const c of checks) {
     if (c.name === REVIEW_CHECK || c.app?.slug === 'github-advanced-security') continue;
     if (dynamic.some((part) => c.details_url?.includes(part))) continue;
-    const key = `${workflow(c)}\0${c.name}`;
+    const key = `${workflowOf(c, runs)}\0${c.name}`;
     byName.set(key, [...(byName.get(key) ?? []), c]);
   }
   // The newest of each name: a superseded, cancelled run stays on the commit.

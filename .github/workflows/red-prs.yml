@@ -1,0 +1,36 @@
+name: Red PRs
+
+# Comments on each open PR that conflicts with main or has a failed check, once a commit
+# (jbhirsh/ci's red-prs/alert.ts). A thread wakes on a comment, but not on a conflict or a failed
+# status. It looks at everything each hour, and after each merge for new conflicts.
+#
+# Canonical copy for every app (sync/manifest.json); change it in jbhirsh/ci, never in an app.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+# Two at once could both comment.
+concurrency:
+  group: red-prs
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  tell:
+    name: Tell red PRs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      checks: read
+      statuses: read
+      pull-requests: write
+    steps:
+      - uses: jbhirsh/ci/red-prs@main
+        with:
+          app-client-id: ${{ vars.CI_APP_CLIENT_ID }}
+          app-private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}

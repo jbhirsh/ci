@@ -92,6 +92,8 @@ clone, read it with `gh api repos/jbhirsh/ci/contents/claude-rules/FEATURES.md`.
     moved. Each rebase restarts every check. A hook refuses the push otherwise, and says how to
     name the fix. A PR stacked on another still follows the one below it. Sift's rule
     still wants a branch up to date before it merges.
+  - A "This PR is red" comment (`red-prs/`) names a conflict or a failure your PR has. Fix it then.
+    The comment is edited hourly as faults go, and goes once nothing is wrong.
   - A failure that isn't the PR's own, such as a newly published audit advisory, is never left red.
     Fix it in its own small PR first, or report it to the owner with the evidence.
 - **Step 12 · Green: while a PR waits on CI or auto-merge, keep working.** Wait in the foreground (a

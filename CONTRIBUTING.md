@@ -755,6 +755,18 @@ It needs the CI app (PR changes, above)
 with **Actions read and write**. The app asks for the re-run, so the workflows that wait on the
 run see it finish.
 
+## Red PRs
+
+A session watching its PR hears of a failed job or a comment. It hears nothing of a conflict with
+main, or of a failed status such as `PR / Visual changes`. So the synced `red-prs.yml` looks at
+every open PR every hour, and for conflicts after each merge. It comments on one that conflicts, or
+that failed over half an hour ago. `red-prs/alert.ts` says what it passes over, such as a wait for
+the owner's tick.
+
+Something new wrong gets a new comment, as an edit wakes nobody. The comment is edited as things are
+fixed, and deleted once nothing is wrong. After a merge it reads little of a PR without a conflict.
+It reads as the CI app where it can, as a repository's job tokens share 1,000 requests an hour.
+
 ## Claude autofix
 
 Claude autofix runs on the Claude Agent SDK too (`autofix/sdk.ts`), signed in as the review is.

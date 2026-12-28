@@ -99,6 +99,11 @@
       "apps": ["BoardGames", "fog-and-frontier", "sift"]
     },
     {
+      "path": ".github/workflows/red-prs.yml",
+      "source": ".github/workflows/red-prs.yml",
+      "apps": ["BoardGames", "fog-and-frontier", "sift"]
+    },
+    {
       "path": ".github/workflows/job-reports.yml",
       "source": "sync/callers/job-reports.yml",
       "apps": ["BoardGames", "fog-and-frontier", "sift"]

@@ -1,0 +1,42 @@
+name: Tell red PRs
+description: >-
+  Comments on each open PR that conflicts with its base, or whose checks or statuses failed over
+  half an hour ago, so the session watching it wakes (red-prs/alert.ts). For the synced
+  red-prs.yml. The job needs `actions: read`, `checks: read`, `statuses: read` and `pull-requests: write`.
+
+inputs:
+  app-client-id:
+    description: >-
+      The CI app's client id. With app-private-key, all but the checks is read as the app, which has
+      a request limit of its own. Without them, the job's token reads it.
+    default: ""
+  app-private-key:
+    description: The CI app's private key, with app-client-id.
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Sign in to the CI app
+      id: app
+      if: inputs.app-client-id != '' && inputs.app-private-key != ''
+      continue-on-error: true
+      uses: actions/create-github-app-token@v3
+      with:
+        client-id: ${{ inputs.app-client-id }}
+        private-key: ${{ inputs.app-private-key }}
+        permission-actions: read
+        permission-pull-requests: read
+        permission-statuses: read
+
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        package-manager-cache: false
+
+    - name: Tell each red PR
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        APP_TOKEN: ${{ steps.app.outputs.token }}
+      run: node "$GITHUB_ACTION_PATH/alert.ts"
