@@ -25,7 +25,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
-      actions: read
+      # Write, to take main's screenshots again after a failed run (visual-review/retake.ts).
+      actions: write
       contents: read
       statuses: write
       pull-requests: write

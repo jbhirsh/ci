@@ -9,8 +9,9 @@ description: >-
   only as bytes from the runs' artifacts.
   A leg that fails does not stop the others: every target is reviewed, then
   the job fails if any failed. The review's table goes to the attach step
-  through a folder on the runner, not an artifact. The job needs actions and
-  contents read, statuses, pull-requests and issues write. Give it a
+  through a folder on the runner, not an artifact. The job needs contents
+  read, and statuses, pull-requests and issues write. It needs actions write where main reuses its
+  screenshots (visual-shots/reuse), to take them again (visual-review/retake.ts), else read. Give it a
   concurrency group of its own on the PR's commit (sync/callers/visual-review.yml),
   not the GIF attach's: a review takes minutes, and sharing would let the run
   its own description edit starts cancel a waiting GIF attach. Every edit

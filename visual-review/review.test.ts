@@ -112,6 +112,7 @@ function fake(
       workflow_runs: [{ id: 2, event: 'pull_request', status: 'completed' }],
     },
     [byHand(BASE)]: { workflow_runs: [] },
+    [`GET repos/${REPO}/actions/runs/2/artifacts?per_page=100&page=1`]: { artifacts: [] },
     [`GET repos/${REPO}/issues/5/comments?per_page=100&page=1`]: [],
     [`GET repos/${REPO}/commits/${HEAD}/statuses?per_page=100&page=1`]: o.statuses ?? LOOKED,
     [`POST repos/${REPO}/statuses/${HEAD}`]: {},
@@ -1319,6 +1320,40 @@ describe('review', () => {
     const posts = f.calls.filter((c) => c.method === 'POST');
     expect(posts.map((c) => (c.body as { state: string }).state)).toEqual(['pending']);
     expect(f.handoffs).toHaveLength(0);
+  });
+
+  describe("when the base's merge took no pictures of its own", () => {
+    const EARLIER = 'e'.repeat(40);
+    const named = (sha?: string) => ({
+      [`GET repos/${REPO}/actions/runs/7/artifacts?per_page=100&page=1`]: {
+        artifacts: sha ? [{ name: `visual-shots-same-as-${sha}` }] : [],
+      },
+    });
+    const earlier = (status: string) => ({
+      [pushed(BASE)]: { workflow_runs: [{ id: 7, status: 'completed' }] },
+      [pushed(EARLIER)]: { workflow_runs: [{ id: 2, status }] },
+      [byHand(EARLIER)]: { workflow_runs: [] },
+      ...named(EARLIER),
+    });
+
+    it('compares with the commit its run named', () => {
+      const f = fake({ routes: earlier('completed') });
+      review(PR, { s, io: f.io });
+      expect(f.posted()?.description).toMatch(/^1 screen changed, approved/);
+    });
+
+    it('waits for that commit, so the end of its run settles the PR', () => {
+      const f = fake({ body: recorded({ sha: MB }), routes: earlier('in_progress') });
+      review(PR, { s, io: f.io });
+      expect(f.posted()).toMatchObject({ state: 'pending', description: "Waiting for main's screenshots of eeeeeee" });
+      expect(f.handoffs[0].handoff.section).toContain("waiting for main's screenshots of `eeeeeee`");
+    });
+
+    it('has nothing to compare with when its run named none', () => {
+      const f = fake({ routes: { ...earlier('completed'), ...named() } });
+      review(PR, { s, io: f.io });
+      expect(f.posted()?.state).toBe('failure');
+    });
   });
 
   it('says why there is no table when main has no runs of the base at all', () => {

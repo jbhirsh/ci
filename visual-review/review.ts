@@ -17,6 +17,7 @@ import { parseUpload } from '../describe/describe.ts';
 import { MergeTokenError } from '../dependabot-merge/enable.ts';
 import { parseManifest, MANIFEST } from '../visual-shots/shots.ts';
 import type { Manifest } from '../visual-shots/shots.ts';
+import { sameAs } from '../visual-shots/same-as.ts';
 import { compareShots, tallShots } from './compare.ts';
 import { BOT, assetLink, parsePage, parseRecord, slotKey } from './record.ts';
 import { sameChange } from './rebase.ts';
@@ -170,9 +171,12 @@ function tipOf(io: Io, base: string) {
   return onto && head && c.message === `Merge ${head.sha} into ${onto.sha}` ? head.sha : base;
 }
 
+/** The shots to compare with, the commit whose run is still taking them, or that there are none. */
+export type Reference = { ready: string } | { waiting: string } | 'missing';
+
 /**
  * The reference for a stacked PR: the branch tip's screenshots from its newest PR run
- * (lib/pr-run.ts). So only the PR's changes show. 'waiting' while running; 'missing' without run or
+ * (lib/pr-run.ts). So only the PR's changes show. Waiting while running; 'missing' without run or
  * expired.
  *
  * @param io
@@ -180,12 +184,7 @@ function tipOf(io: Io, base: string) {
  * @param base branch tip built on
  * @param dir
  */
-export function stackedReference(
-  io: Io,
-  s: Settings,
-  base: string,
-  dir: string,
-): { ready: string } | 'waiting' | 'missing' {
+export function stackedReference(io: Io, s: Settings, base: string, dir: string): Reference {
   const run = newest(
     (
       io.api('GET', `repos/${io.repo}/actions/workflows/${s.workflow}/runs?head_sha=${base}&per_page=20`) as {
@@ -193,7 +192,7 @@ export function stackedReference(
       }
     ).workflow_runs?.filter(isPrRun) ?? [],
   );
-  if (run?.status !== 'completed') return run ? 'waiting' : 'missing';
+  if (run?.status !== 'completed') return run ? { waiting: base } : 'missing';
   const into = mkdtempSync(path.join(dir, 'run-'));
   return io.artifact(run.id, into) === 'ok' ? { ready: into } : 'missing';
 }
@@ -221,9 +220,10 @@ export function checkBase(io: Io, base: string, head: string | null) {
 
 /**
  * Main's shots of the base, downloaded under `dir`, or why not. From main's newest screenshot push
- * run on the base, else its newest successful non-mockup hand run.
+ * run on the base, else its newest successful non-mockup hand run. Else from
+ * the commit the base's run names (same-as.ts).
  */
-export function reference(io: Io, s: Settings, base: string, dir: string): { ready: string } | 'waiting' | 'missing' {
+export function reference(io: Io, s: Settings, base: string, dir: string): Reference {
   const runs = (event: string, rest: string) =>
     (
       io.api(
@@ -270,7 +270,10 @@ export function reference(io: Io, s: Settings, base: string, dir: string): { rea
   }
   // No push run ([skip ci], Actions-token merge, no workflow run) and no hand run: nothing will
   // finish. So missing, not waiting.
-  return push && push.status !== 'completed' ? 'waiting' : 'missing';
+  if (!push) return 'missing';
+  if (push.status !== 'completed') return { waiting: base };
+  const same = sameAs(io.api, io.repo, push.id);
+  return same ? reference(io, s, same, dir) : 'missing';
 }
 
 /** A PR as GraphQL gives it here. */
@@ -704,13 +707,13 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
       return { result: { kind: 'job-failed', job: s.job }, compared: null };
     }
     const ref = stacked ? stackedReference(io, s, base, theirs) : reference(io, s, base, theirs);
-    if (ref === 'waiting') return { result: { kind: 'waiting', base }, compared: null };
     if (ref === 'missing') {
       return {
         result: { kind: 'no-reference', base, workflow: s.workflow },
         compared: null,
       };
     }
+    if ('waiting' in ref) return { result: { kind: 'waiting', base: ref.waiting }, compared: null };
     const changes = compareShots({
       before: ref.ready,
       after: mine,
@@ -752,7 +755,7 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
         : r.kind === 'job-failed'
           ? `the screenshot run \`${s.job}\` failed. The table appears once a run on this head passes.`
           : r.kind === 'waiting'
-            ? `waiting for ${stacked ? "the branch below's" : "main's"} screenshots of \`${base.slice(0, 7)}\`. The table appears when they exist.`
+            ? `waiting for ${stacked ? "the branch below's" : "main's"} screenshots of \`${r.base.slice(0, 7)}\`. The table appears when they exist.`
             : '';
     if (!why) return;
     const { assets, ...kept } = record;

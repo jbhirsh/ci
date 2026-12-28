@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +10,9 @@ import type { Api } from '../lib/comment.ts';
 const REPO = 'jbhirsh/BoardGames';
 const [SHA, TREE, BEFORE, HEAD] = ['a', 'b', 'c', 'd'].map((c) => c.repeat(40));
 const SHOT = 'shots/home.png';
+const NOW = 1_800_000_000_000;
+const DAY = 24 * 60 * 60 * 1000;
+const PUSHES = `repos/${REPO}/actions/workflows/visual-shots.yml/runs?event=push&head_sha=`;
 const RUNS = `repos/${REPO}/actions/workflows/visual-shots.yml/runs?status=success&per_page=10&`;
 
 afterEach(() => {
@@ -32,7 +35,7 @@ function app(config = true) {
   return root;
 }
 
-type Listed = { id: number; event?: string; head_repository?: { full_name?: string } | null };
+type Listed = { id: number; status?: string; event?: string; head_repository?: { full_name?: string } | null };
 
 type Fake = {
   /** the merged PRs the commit answers */
@@ -41,6 +44,12 @@ type Fake = {
   pr?: Listed[];
   /** push runs of the previous tip */
   push?: Listed[];
+  /** push runs of an older tip, D */
+  older?: Listed[];
+  /** each run's artifacts */
+  artifacts?: Record<number, string[]>;
+  /** the app's other files */
+  files?: Record<string, string>;
   /** each run's manifest, or none to fail its download */
   manifests?: Record<number, Record<string, unknown>>;
   /** the runs whose download holds no shot */
@@ -72,9 +81,11 @@ function fakes(fake: Fake) {
     if (route === `repos/${REPO}/commits/${SHA}/pulls`) return pulls;
     if (route === `${RUNS}head_sha=${HEAD}`) return listed(fake.pr);
     if (route === `${RUNS}head_sha=`) return {};
-    if (route === `${RUNS}head_sha=${BEFORE}&event=push`) {
-      return listed((fake.push ?? []).map((r) => ({ event: 'push', ...r })));
-    }
+    const pushed = (runs: Listed[] = []) => listed(runs.map((r) => ({ event: 'push', status: 'completed', ...r })));
+    if (route === `${PUSHES}${BEFORE}&per_page=10`) return fake.push ? pushed(fake.push) : {};
+    if (route === `${PUSHES}${HEAD}&per_page=10`) return pushed(fake.older);
+    const kept = /\/runs\/(\d+)\/artifacts\?per_page=100&page=1$/.exec(route);
+    if (kept) return { artifacts: (fake.artifacts?.[Number(kept[1])] ?? []).map((name) => ({ name })) };
     throw new Error(`no route ${route}`);
   };
   const git = (args: string[]) => {
@@ -83,6 +94,7 @@ function fakes(fake: Fake) {
     if (asked === 'rev-parse HEAD') return `${SHA}\n`;
     if (asked === 'rev-parse HEAD^{tree}') return `${TREE}\n`;
     if (asked === `diff --name-only --no-renames ${BEFORE} ${SHA}` && fake.changed !== null) return fake.changed ?? '';
+    if (asked === 'ls-files') return `${Object.keys(fake.files ?? {}).join('\n')}\n`;
     throw new Error(`no git ${asked}`);
   };
   const download = (id: number, dir: string) => {
@@ -93,12 +105,16 @@ function fakes(fake: Fake) {
     if (!fake.empty?.includes(id)) writeFileSync(path.join(dir, SHOT), 'png');
     writeFileSync(path.join(dir, MANIFEST), JSON.stringify(m));
   };
-  return { api, git, download, calls, dirs };
+  return { api, git, download, calls, dirs, now: NOW };
 }
 
 function run(fake: Fake, env: Record<string, string> = { GITHUB_REPOSITORY: REPO, BEFORE }, config = true) {
   const root = app(config);
   const f = fakes(fake);
+  for (const [file, text] of Object.entries(fake.files ?? {})) {
+    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    writeFileSync(path.join(root, file), text);
+  }
   const log = vi.spyOn(console, 'log').mockImplementation(() => {});
   const found = reuse(env, f, root);
   return { found, taken: existsSync(path.join(root, SHOT)), ...f, log: log.mock.calls.map((c) => c[0]) };
@@ -107,7 +123,7 @@ function run(fake: Fake, env: Record<string, string> = { GITHUB_REPOSITORY: REPO
 describe("reuse, the merged PR's run", () => {
   it('takes its shots of the same files, and leaves nothing behind', () => {
     const got = run({ pr: [{ id: 1 }, { id: 2 }], manifests: { 2: manifest() } });
-    expect(got).toMatchObject({ found: 'run 2, which shot these same files', taken: true });
+    expect(got).toMatchObject({ found: { why: 'run 2, which shot these same files', taken: NOW }, taken: true });
     expect(got.log).toEqual(["run 1's shots weren't read: no artifact"]);
     expect(got.dirs.map((d) => existsSync(path.dirname(d)))).toEqual([false, false]);
   });
@@ -150,9 +166,11 @@ describe("reuse, the previous tip's run", () => {
 
   it('takes its shots when the push changes no screen', () => {
     expect(run({ ...push, changed: 'api/x.ts\nREADME.md\n' })).toMatchObject({
-      found: 'run 5: this push changes no screen',
+      found: { why: 'run 5: this push changes no screen', taken: NOW },
       taken: true,
     });
+    // No script changed, so nobody reads the app's files.
+    expect(run({ ...push, changed: 'README.md' }).calls).not.toContain('ls-files');
   });
 
   it('takes them when only a browser test or another workflow changed', () => {
@@ -162,11 +180,60 @@ describe("reuse, the previous tip's run", () => {
   });
 
   it('takes the shots itself when the push may change one', () => {
-    for (const changed of ['src/App.tsx\n', 'scripts/page-waits.ts\nREADME.md\n', '', null]) {
+    for (const changed of ['src/App.tsx\n', '', null]) {
       const got = run({ ...push, changed });
       expect(got.found).toBeNull();
       expect(got.dirs).toEqual([]);
     }
+  });
+
+  it('takes them after a script changed, unless a screenshot test reaches it', () => {
+    const files = {
+      'e2e/visual.ts': "import { wait } from '../scripts/waits.ts';",
+      'scripts/waits.ts': '',
+      'scripts/gif.ts': '',
+      'scripts/gif.test.ts': "import './gif.ts';",
+      'src/__tests__/gif.test.ts': "import '../../scripts/gif.ts';",
+    };
+    expect(run({ ...push, files, changed: 'scripts/gif.ts\n' }).taken).toBe(true);
+    const got = run({ ...push, files, changed: 'README.md\nscripts/waits.ts\n' });
+    expect(got).toMatchObject({ found: null, dirs: [] });
+  });
+
+  it('names the tip while its run is still going', () => {
+    const got = run({ push: [{ id: 4 }, { id: 5, status: 'queued' }], changed: 'README.md' });
+    expect(got.found).toEqual({ why: 'run 5: this push changes no screen', sameAs: BEFORE });
+    expect(got.dirs).toEqual([]);
+  });
+
+  it('goes back past a tip that took none of its own', () => {
+    const artifacts = { 5: ['junit', `visual-shots-same-as-${HEAD}`] };
+    const older = [{ id: 3 }];
+    const manifests = { 3: manifest({ event: 'push', taken: NOW - DAY }) };
+    const got = run({ push: [{ id: 5 }], artifacts, older, manifests, changed: 'README.md' });
+    expect(got).toMatchObject({
+      found: { why: 'run 3: this push changes no screen', taken: NOW - DAY },
+      taken: true,
+    });
+    const going = run({
+      push: [{ id: 5 }],
+      artifacts,
+      older: [{ id: 3, status: 'in_progress' }],
+      changed: 'README.md',
+    });
+    expect(going.found).toEqual({ why: 'run 3: this push changes no screen', sameAs: HEAD });
+  });
+
+  it('takes its own when the tip has no run, or ended with no shots', () => {
+    expect(run({ changed: 'README.md' }).found).toBeNull();
+    expect(run({ push: [{ id: 5 }], changed: 'README.md' }).found).toBeNull();
+  });
+
+  it('takes its own once the shots are over a week old', () => {
+    const aged = (taken: number) => ({ 5: manifest({ sha: BEFORE, event: 'push', taken }) });
+    const at = (taken: number) => run({ push: [{ id: 5 }], manifests: aged(taken), changed: 'README.md' });
+    expect(at(NOW - 7 * DAY).taken).toBe(true);
+    expect(at(NOW - 7 * DAY - 1)).toMatchObject({ found: null, taken: false });
   });
 
   it('leaves a run that shot another commit', () => {
@@ -208,8 +275,10 @@ describe('main', () => {
     const out = stepOutputs();
     vi.stubEnv('GITHUB_OUTPUT', out.file);
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    main(env, root, exec, api ?? f.api);
-    return { output: out.read(), log: log.mock.calls.map((c) => c[0]), downloads };
+    const file = path.join(root, 'env');
+    writeFileSync(file, '');
+    main({ ...env, GITHUB_ENV: file }, root, exec, api ?? f.api);
+    return { env: readFileSync(file, 'utf8'), output: out.read(), log: log.mock.calls.map((c) => c[0]), downloads };
   }
 
   it("downloads the run's artifact with gh and says it reused it", () => {
@@ -219,11 +288,26 @@ describe('main', () => {
     expect(got.downloads).toEqual([['gh', 'run', 'download', '2', '--repo', REPO, '--name', 'visual-shots', '--dir']]);
   });
 
+  it('tells visual-shots how old the shots are, or whose they are', () => {
+    const reused = step({ pr: [{ id: 2 }], manifests: { 2: manifest({ taken: Date.now() - DAY }) } });
+    expect(reused.env).toMatch(/^VISUAL_SHOTS_TAKEN=\d{13}\n$/);
+    const named = step({ push: [{ id: 5, status: 'queued' }], changed: 'README.md' });
+    expect(named.output).toEqual({ reused: 'true' });
+    expect(named.env).toBe(`VISUAL_SHOTS_SAME_AS=${BEFORE}\n`);
+  });
+
+  it('tells it nothing, and warns of nothing, when there are none to reuse', () => {
+    const got = step({ changed: 'src/App.tsx' });
+    expect(got).toMatchObject({ env: '', output: { reused: 'false' } });
+    expect(got.log).toEqual(['::notice title=Nothing to reuse::The screenshots are taken again.']);
+  });
+
   it('only warns when something fails, so the shots are taken', () => {
     const got = step({}, () => {
       throw new Error('HTTP 502');
     });
     expect(got.output).toEqual({ reused: 'false' });
+    expect(got.env).toBe('');
     expect(got.log).toEqual([
       '::warning::visual-shots/reuse: HTTP 502',
       '::notice title=Nothing to reuse::The screenshots are taken again.',

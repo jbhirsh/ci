@@ -62,6 +62,8 @@ describe('parseManifest', () => {
   it('keeps a whole tree id, and drops anything else in its place', () => {
     const m = { version: 1, sha: SHA, base: SHA, event: 'push', mockupIssue: null };
     expect(parseManifest({ ...m, tree: SHA }).tree).toBe(SHA);
+    expect(parseManifest({ ...m, taken: 5 }).taken).toBe(5);
+    for (const taken of ['5', 1.5, null]) expect(parseManifest({ ...m, taken })).toEqual(m);
     for (const tree of ['x', `x${SHA}`, `${SHA}0`, 7, [SHA]]) {
       expect(parseManifest({ ...m, tree })).toEqual(m);
     }
@@ -168,11 +170,24 @@ describe('main', () => {
     // A run the PR's job started by hand on the same merge commit records the same.
     const started = mkdtempSync(path.join(tmpdir(), 'out-'));
     main(['collect', started], { GITHUB_EVENT_NAME: 'workflow_dispatch', VISUAL_SHOTS_PR: '7' }, root);
-    expect(parseManifest(JSON.parse(readFileSync(path.join(started, MANIFEST), 'utf8')))).toEqual(m);
+    const same = parseManifest(JSON.parse(readFileSync(path.join(started, MANIFEST), 'utf8')));
+    expect({ ...same, taken: m.taken }).toEqual(m);
     const push = mkdtempSync(path.join(tmpdir(), 'out-'));
     main(['collect', push], { GITHUB_EVENT_NAME: 'push' }, root);
     const p = parseManifest(JSON.parse(readFileSync(path.join(push, MANIFEST), 'utf8')));
     expect(p.sha).toBe(p.base);
+  });
+
+  it('says when the shots were taken, which reusing them leaves as it was', () => {
+    const { root } = app({ 'shots/a-snapshots/x.png': 'x' });
+    const taken = (env: Record<string, string>) => {
+      const out = mkdtempSync(path.join(tmpdir(), 'out-'));
+      main(['collect', out], { GITHUB_EVENT_NAME: 'push', ...env }, root);
+      return parseManifest(JSON.parse(readFileSync(path.join(out, MANIFEST), 'utf8'))).taken;
+    };
+    const before = Date.now();
+    expect(taken({})).toBeGreaterThanOrEqual(before);
+    expect(taken({ VISUAL_SHOTS_TAKEN: '5' })).toBe(5);
   });
 
   it("collects the coverage check's sidecars beside the shots, and only json and jsonl", () => {

@@ -58,6 +58,8 @@ type Fake = {
   /** the workflow of the PRs' runs */
   from?: string;
   cancel?: (route: string) => unknown;
+  /** the commit whose shots each run's are */
+  same?: Record<number, string>;
 };
 
 const E2E = '.github/workflows/e2e.yml';
@@ -84,6 +86,11 @@ function github(fake: Fake = {}) {
           workflow_runs: times.map((time) => ({ event: 'pull_request', path: fake.from ?? E2E, created_at: at(time) })),
         };
       }
+    }
+    const kept = /\/runs\/(\d+)\/artifacts\?per_page=100&page=1$/.exec(route);
+    if (kept) {
+      const sha = fake.same?.[Number(kept[1])];
+      return { artifacts: sha ? [{ name: `visual-shots-same-as-${sha}` }] : [] };
     }
     if (route === DISPATCHED) {
       return { workflow_runs: (fake.dispatched ?? []).map((run) => ({ event: 'workflow_dispatch', ...run })) };
@@ -155,12 +162,46 @@ describe('supersede', () => {
     return lines;
   };
   it('cancels the older runs no open PR compares against', () => {
-    const { api, cancelled } = github({ pulls: { 8: ['11:30:00'] } });
+    const { api, cancelled } = github({ pulls: { 8: ['10:30:00'] } });
     expect(run(ENV, api, app())).toEqual([
-      `Kept run 20 (bbbbbbb): #8 may compare against it.`,
-      `Cancelled run 10 (aaaaaaa): no open PR compares against it.`,
+      `Cancelled run 20 (bbbbbbb): no open PR compares against it.`,
+      `Kept run 10 (aaaaaaa): #8 may compare against it.`,
     ]);
-    expect(cancelled()).toEqual([cancel(10)]);
+    expect(cancelled()).toEqual([cancel(20)]);
+  });
+
+  it('keeps the run whose shots this merge shares, and the one before while that is undecided', () => {
+    const { api, cancelled } = github();
+    expect(run({ ...ENV, VISUAL_SHOTS_SAME_AS: B }, api, app())).toEqual([
+      'Kept run 20 (bbbbbbb): this merge may compare against it.',
+      'Kept run 10 (aaaaaaa): this merge may compare against it.',
+    ]);
+    expect(cancelled()).toEqual([]);
+  });
+
+  it("keeps the run whose shots a kept commit's finished run named, and no other", () => {
+    const D = 'd'.repeat(40);
+    const pushes = [MAIN[0], push(20, B, '11:00:00', 'completed'), push(15, D, '10:30:00'), MAIN[2]];
+    const named = github({ pushes, pulls: { 8: ['11:30:00'] }, same: { 20: A } });
+    expect(run(ENV, named.api, app())).toEqual([
+      'Cancelled run 15 (ddddddd): no open PR compares against it.',
+      'Kept run 10 (aaaaaaa): #8 may compare against it.',
+    ]);
+    const own = github({ pushes, pulls: { 8: ['11:30:00'] } });
+    run(ENV, own.api, app());
+    expect(own.cancelled()).toEqual([cancel(15), cancel(10)]);
+  });
+
+  it('says who needs a run itself, over who shares its shots', () => {
+    const pushes = [MAIN[0], push(20, B, '11:00:00', 'completed'), MAIN[2]];
+    const { api } = github({ pushes, pulls: { 7: ['11:30:00'], 8: ['10:30:00'] }, same: { 20: A } });
+    expect(run(ENV, api, app())).toEqual(['Kept run 10 (aaaaaaa): #8 may compare against it.']);
+  });
+
+  it('cancels both when this merge takes its own shots, whichever PR is on it', () => {
+    const { api, cancelled } = github({ pulls: { 8: ['12:30:00'] } });
+    run(ENV, api, app());
+    expect(cancelled()).toEqual([cancel(20), cancel(10)]);
   });
 
   it('leaves this run, newer runs and finished ones alone', () => {
