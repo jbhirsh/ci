@@ -53,26 +53,12 @@ export const UNDO = `(() => {
 })()`;
 
 /**
- * Waits for two unchanged frames, `most` at most (restless pages are measured as is). A frame is a
- * 1ms timeline animation, where resizes arrive. An installed Playwright clock (resumed by the
- * axe scan) puts requestAnimationFrame on timers.
+ * Two rendering updates: one delivers a resize, the next shows what the page asked a frame for. A frame is a 1ms
+ * animation, as a Playwright clock holds requestAnimationFrame.
  */
-export const settledWithin = (most: number) => `(async () => {
-  let frames = 0;
-  let quiet = 0;
-  let changed = false;
-  const watch = new MutationObserver(() => { changed = true; });
-  watch.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-  while (quiet < 2 && frames < ${most}) {
-    await document.documentElement.animate([], 1).finished;
-    frames += 1;
-    quiet = changed ? 0 : quiet + 1;
-    changed = false;
-  }
-  watch.disconnect();
-  return frames;
+export const SETTLED = `(async () => {
+  for (const frame of [1, 2]) await document.documentElement.animate([], 1).finished;
 })()`;
-export const SETTLED = settledWithin(60);
 
 /** Notes where the page and each box in it are scrolled to, so a condition's undoing can put them back. */
 export const SCROLLS = `(() => {
