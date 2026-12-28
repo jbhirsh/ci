@@ -7,6 +7,7 @@ import type { Page as WebPage } from 'playwright';
 import { afterAll, beforeAll } from 'vitest';
 import { capture, launch, SCALE } from './capture.ts';
 import type { Browser, Condition, Step } from './capture.ts';
+import { FRAMES_AT_ONCE } from '../../lib/test-page.ts';
 
 /**
  * One browser and page for a file whose code launches its own, passed in place of `launch`. Its `close`
@@ -56,6 +57,7 @@ function sharedBrowser(deviceScaleFactor: number): () => Promise<Browser> {
       deviceScaleFactor,
       colorScheme: 'dark',
     })) as unknown as WebPage;
+    await page.addInitScript(FRAMES_AT_ONCE);
   });
   afterAll(() => browser?.close());
   return open;

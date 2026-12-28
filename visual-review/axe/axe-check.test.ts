@@ -213,7 +213,7 @@ describe('describe', () => {
 });
 
 describe('axeAfterEach', () => {
-  const fresh = sharedPage();
+  const fresh = sharedPage(undefined, { framesAtOnce: true });
   // a browser's first scan compiles axe, which later ones reuse
   beforeAll(async () => {
     if (!hasBrowser) return;

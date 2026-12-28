@@ -9,12 +9,25 @@ import { afterAll, beforeAll } from 'vitest';
 type Viewport = { width: number; height: number };
 
 /**
- * Returns the file's page at `viewport`, with a new document, no routes and no listeners. Call it at
- * the top level of a file or `describe`.
- *
- * All else stays: storage, cookies, the pointer's place, init scripts and a clock.
+ * Answers a page's frame callbacks at once, for `addInitScript`. A drawn frame is up to 17 ms away, and
+ * a page at rest is the same before it.
  */
-export function sharedPage(viewport: Viewport = { width: 1280, height: 720 }): (size?: Viewport) => Promise<Page> {
+export const FRAMES_AT_ONCE = `(() => {
+  const { port1, port2 } = new MessageChannel();
+  const due = [];
+  port1.onmessage = () => due.shift()?.(performance.now());
+  window.requestAnimationFrame = (f) => { due.push(f); port2.postMessage(0); return 0; };
+})()`;
+
+/**
+ * Returns the file's page at `viewport`: a new document, without routes or listeners. All else stays,
+ * as a clock or an init script. Call it once, in the file or a `describe`. `framesAtOnce` is for
+ * tests needing no real frame.
+ */
+export function sharedPage(
+  viewport: Viewport = { width: 1280, height: 720 },
+  { framesAtOnce = false } = {},
+): (size?: Viewport) => Promise<Page> {
   let browser: Browser | undefined;
   let page: Page;
   // without WebKit the browser tests are skipped, and the file's other tests still run
@@ -22,6 +35,7 @@ export function sharedPage(viewport: Viewport = { width: 1280, height: 720 }): (
     if (!existsSync(webkit.executablePath())) return;
     browser = await webkit.launch();
     page = await browser.newPage({ viewport });
+    if (framesAtOnce) await page.addInitScript(FRAMES_AT_ONCE);
   });
   afterAll(() => browser?.close());
   return async (size = viewport) => {
