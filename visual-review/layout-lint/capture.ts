@@ -33,9 +33,9 @@ const COVERED = `(el) => {
     return false;
   };
   // A modal's backdrop is beside it, so its parent is its layer, unless the parent is the body (as axe-check.ts).
-  const layers = [...document.querySelectorAll('[aria-modal="true"]')].map((m) =>
-    m.parentElement === document.body ? m : m.parentElement,
-  );
+  const layers = [...document.querySelectorAll('[aria-modal="true"]')]
+    .filter((m) => m.getClientRects().length && getComputedStyle(m).visibility !== 'hidden')
+    .map((m) => (m.parentElement === document.body ? m : m.parentElement));
   const reaches = (x, y) => {
     let hit = document.elementFromPoint(x, y);
     for (let deep; hit?.shadowRoot && (deep = hit.shadowRoot.elementFromPoint(x, y)) && deep !== hit; ) hit = deep;

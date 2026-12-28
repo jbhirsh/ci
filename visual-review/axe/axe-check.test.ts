@@ -117,6 +117,13 @@ describe.skipIf(!hasBrowser)('axeViolations, in a real browser', () => {
     expect(await sized(hidden)).toHaveLength(2);
   });
 
+  it('keeps a small target under a bar that holds a hidden modal', async () => {
+    for (const hidden of ['display:none', 'visibility:hidden']) {
+      const html = underSheet('').replace('style="position:absolute', `style="${hidden};position:absolute`);
+      expect(await sized(html)).toHaveLength(2);
+    }
+  });
+
   it('keeps a small target in a shadow root inside the modal', async () => {
     const page = await open(underSheet('<span id="host"></span>'));
     await page.evaluate(
@@ -164,6 +171,14 @@ describe.skipIf(!hasBrowser)('axeViolations, in a real browser', () => {
     await page.evaluate(`Object.defineProperty(window, 'axe', { value: {}, writable: false })`);
     await expect(axeViolations(page, { restick: true })).rejects.toThrow();
     expect(await page.evaluate(positions)).toEqual(before);
+  });
+
+  it('installs no clock in a page that had none', async () => {
+    const page = await apart();
+    await page.setContent(GOOD);
+    await axeViolations(page as unknown as Page);
+    await page.goto('data:text/html,<p>next</p>');
+    expect(await page.evaluate(() => new Date().getFullYear())).toBeGreaterThan(2000);
   });
 
   it('scans after a test paused the page clock, and after smooth scrolling and a running animation', async () => {
@@ -281,8 +296,12 @@ describe('axeAfterEach', () => {
     );
     await expect(run(list as unknown as Page)).rejects.toThrow(/keyboard walk found 1 problem/);
     await expect(
-      run(list as unknown as Page, 'passed', undefined, [{ type: 'keys-walked-in' }]),
+      run(list as unknown as Page, 'passed', undefined, [{ type: 'other' }, { type: 'keys-walked-in' }]),
     ).resolves.toBeUndefined();
+    // another annotation is no leave to walk fewer
+    await expect(run(list as unknown as Page, 'passed', undefined, [{ type: 'other' }])).rejects.toThrow(
+      /keyboard walk found 1 problem/,
+    );
   });
   // axe passes this page: its one control shows no ring at all while it has focus
   it.skipIf(!hasBrowser).each([
