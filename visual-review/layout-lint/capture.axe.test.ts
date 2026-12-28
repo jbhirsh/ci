@@ -159,6 +159,14 @@ describe.skipIf(!hasBrowser)('a small target that something covers, in a real br
     expect(await sized(`${pair}${cover('top:0;bottom:0')}`)).toEqual(['#x', '#y']);
   });
 
+  it.each(['display:none', 'visibility:hidden'])(
+    'reports a target under a bar holding a modal with %s',
+    async (hidden) => {
+      const bar = `<div style="position:fixed;inset:0;background:#ddd"><div role="dialog" aria-modal="true" aria-label="s" style="${hidden}"></div></div>`;
+      expect(await sized(`${pair}${bar}`)).toEqual(['#x', '#y']);
+    },
+  );
+
   it('leaves out a covered target running past the bottom of the screen', async () => {
     const body = `<div style="position:fixed;left:0;top:292px">${pair}</div>${modal('bottom:0;height:100px')}`;
     expect(await sized(body)).toEqual([]);

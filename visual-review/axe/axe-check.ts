@@ -58,9 +58,9 @@ const RUN = `window.axe.run(document, { elementRef: true, rules: { 'target-size'
     return hit;
   };
   // A modal's backdrop is beside it, so its parent is its layer, unless the parent is the body.
-  const layers = [...document.querySelectorAll('[aria-modal="true"]')].map((m) =>
-    m.parentElement === document.body ? m : m.parentElement,
-  );
+  const layers = [...document.querySelectorAll('[aria-modal="true"]')]
+    .filter((m) => m.getClientRects().length && getComputedStyle(m).visibility !== 'hidden')
+    .map((m) => (m.parentElement === document.body ? m : m.parentElement));
   const behind = (el) => {
     if (!el) return false;
     const box = el.getBoundingClientRect();
