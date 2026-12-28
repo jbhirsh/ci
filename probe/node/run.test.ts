@@ -11,9 +11,10 @@ import type { Measurement } from '../results.ts';
 const work = (n: number) => `let x = 0; for (let i = 0; i < ${n}; i++) x = (x * 31 + i) % 1000003; export const w = x;`;
 
 /**
- * A built app with async `(req, res)` `handler` body, loading a package and own file.
+ * A built app with async `(req, res)` `handler` body, loading a package and own file. `busy` is how
+ * long they work at load, which only a test of a profile's rows needs.
  */
-function app(handler: string, settings: Record<string, unknown> = {}, top = '', entry?: string) {
+function app(handler: string, settings: Record<string, unknown> = {}, top = '', entry?: string, busy = 1) {
   const root = mkdtempSync(path.join(tmpdir(), 'probe-node-app-'));
   const files: Record<string, string> = {
     '.github/ci.json': JSON.stringify({
@@ -29,8 +30,8 @@ function app(handler: string, settings: Record<string, unknown> = {}, top = '', 
       },
     }),
     'node_modules/slowpkg/package.json': '{"name": "slowpkg", "type": "module", "main": "index.js"}',
-    'node_modules/slowpkg/index.js': work(5e6),
-    'out/own.mjs': work(7e5),
+    'node_modules/slowpkg/index.js': work(busy * 5e4),
+    'out/own.mjs': work(busy * 7e3),
     'out/entry.mjs':
       entry ??
       `import 'slowpkg';
@@ -79,8 +80,7 @@ describe('run, end to end, on a fixture entry', () => {
     const env = { PATH: process.env.PATH, PIDS: path.join(root, 'pids.txt') };
     const entry = path.join(root, 'out/entry.mjs');
     const settings = loadNodeSettings(root)!;
-    await one(entry, settings, { root, env });
-    await one(entry, settings, { root, env });
+    await Promise.all([one(entry, settings, { root, env }), one(entry, settings, { root, env })]);
     const pids = readFileSync(env.PIDS, 'utf8').trim().split('\n');
     expect(pids).toHaveLength(2);
     expect(new Set([...pids, String(process.pid)]).size).toBe(3);
@@ -93,6 +93,9 @@ describe('run, end to end, on a fixture entry', () => {
   // A lingering handle: the server exits all the same.
   setInterval(() => {}, 1000);`,
       { env: ['PIDS', 'UNSET'] },
+      '',
+      undefined,
+      100,
     );
     const pids = path.join(root, 'pids.txt');
     writeFileSync(pids, '');
@@ -268,20 +271,29 @@ describe('importNotes', () => {
 describe('run, on the edges of what it reads and reports', () => {
   /** The sibling's own, in the load-only runs only: the profiler's flag. */
   const PROFILING = "process.execArgv.some((a) => a.startsWith('--cpu-prof'))";
+  // the timed runs before the load-only ones, which these tests are not about
+  const timed: typeof timedRun = async () => ({ rows: [{ name: 'Games', phase: 'total', start: 'cold', ms: 1 }] });
 
-  it('takes a 299 as an answer, reports to the summary and the log, and leaves out its own hooks', async () => {
+  it('takes a 299 as an answer, past what the entry prints before it listens', async () => {
     const root = app(
-      `res.statusCode = 299;
-  res.setHeader('Server-Timing', 'cold, total;dur=1');
-  res.end('ok');`,
+      "res.statusCode = 299;\n  res.setHeader('Server-Timing', 'cold, total;dur=1');\n  res.end('ok');",
       {},
       "console.log('hello before listening');",
     );
+    const outcome = await timedRun(path.join(root, 'out/entry.mjs'), loadNodeSettings(root)!, {
+      root,
+      env: { PATH: process.env.PATH },
+    });
+    expect(outcome).toMatchObject({ rows: [{ phase: 'total', ms: 1 }] });
+  });
+
+  it('reports to the summary and the log, and leaves out its own hooks', async () => {
+    const root = app(ANSWER, {}, "console.log('hello before listening');", undefined, 100);
     const summaryFile = path.join(root, 'summary.md');
     vi.stubEnv('GITHUB_STEP_SUMMARY', summaryFile);
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
-      const { code, results } = await probe(root, {}, { timeOne: once(timedRun), profileOne: once(profiledRun) });
+      const { code, results } = await probe(root, {}, { timeOne: timed, profileOne: once(profiledRun) });
       expect(code).toBe(0);
       expect(error).not.toHaveBeenCalled();
       expect(readFileSync(summaryFile, 'utf8')).toContain('### Performance probe, node');
@@ -339,7 +351,7 @@ describe('run, on the edges of what it reads and reports', () => {
     const { code, results } = await probe(
       app(ANSWER, {}, `if (${PROFILING}) throw new Error('profiled only');`),
       {},
-      { timeOne: once(timedRun) },
+      { timeOne: timed },
     );
     expect(code).toBe(1);
     const broke = results.notes.filter((n) => n.startsWith('measuring broke: '));
@@ -352,7 +364,7 @@ describe('run, on the edges of what it reads and reports', () => {
     const { code, results } = await probe(
       app(ANSWER, {}, `if (${PROFILING}) process.reallyExit(0);`),
       {},
-      { timeOne: once(timedRun) },
+      { timeOne: timed },
     );
     expect(code).toBe(1);
     expect(results.notes.filter((n) => n.startsWith('measuring broke: '))).toEqual([
