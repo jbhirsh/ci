@@ -16,6 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { contentKey, main, passes, RELATED } from './passes.ts';
+import { NO_TIDYING } from './test-copy.ts';
 import { runAsScript } from './test-script.ts';
 
 /** The git and file-writing helpers for the checkout at `root`. */
@@ -38,7 +39,7 @@ beforeAll(() => {
   write('a.ts', 'one\n');
   write('node_modules/.package-lock.json', '{}');
   git('add', '.');
-  git('-c', 'user.name=D', '-c', 'user.email=d@e.f', 'commit', '-q', '-m', 'x');
+  git(...NO_TIDYING, '-c', 'user.name=D', '-c', 'user.email=d@e.f', 'commit', '-q', '-m', 'x');
 });
 
 function checkout() {

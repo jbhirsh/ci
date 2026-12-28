@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { copyInto } from '../lib/test-copy.ts';
+import { copyInto, NO_TIDYING } from '../lib/test-copy.ts';
 import { CI_ROOT, loadManifest } from '../sync/manifest.ts';
 
 const SOURCE = 'sync/claude/settings.json';
@@ -42,7 +42,7 @@ function checkout() {
     const git = (...args: string[]) => spawnSync('git', args, { cwd: made, env: { PATH: process.env.PATH ?? '' } });
     git('init', '-q', '--template=', '-b', 'feature');
     git('remote', 'add', 'origin', 'https://github.com/o/r.git');
-    git('-c', 'user.name=D', '-c', 'user.email=d@e.f', 'commit', '-q', '--allow-empty', '-m', 'x');
+    git(...NO_TIDYING, '-c', 'user.name=D', '-c', 'user.email=d@e.f', 'commit', '-q', '--allow-empty', '-m', 'x');
   });
   return dir;
 }

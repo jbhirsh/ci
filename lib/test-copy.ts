@@ -1,9 +1,20 @@
 // A test's own copy of a directory that several tests start from, such as a git repository. Building
 // one takes many git commands, and copying it a few milliseconds.
 
-import { cpSync, mkdirSync, mkdtempSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+
+/**
+ * For each git command of a `build` that commits or fetches. Git 2.47 and later then tidy up in the
+ * background, which makes and removes a lock file in `.git/objects`. A copy made meanwhile can fail.
+ */
+export const NO_TIDYING = ['-c', 'maintenance.auto=false'];
+
+/** The same for a bare repository a push lands in, as git doesn't pass it the setting. */
+export function stopTidying(bare: string): void {
+  appendFileSync(path.join(bare, 'config'), '[receive]\n\tautogc = false\n');
+}
 
 const built = new Map<string, string>();
 

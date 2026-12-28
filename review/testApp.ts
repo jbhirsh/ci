@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { copyInto } from '../lib/test-copy.ts';
+import { copyInto, NO_TIDYING } from '../lib/test-copy.ts';
 
 /**
  * @param files repo-relative path → content
@@ -29,7 +29,7 @@ export function testApp(files: Record<string, string>): string {
  * Returns its output. Commits use `--no-gpg-sign`.
  */
 export function appGit(root: string, ...args: string[]): string {
-  return execFileSync('git', ['-C', root, ...args], {
+  return execFileSync('git', ['-C', root, ...NO_TIDYING, ...args], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'ignore'],
     env: {

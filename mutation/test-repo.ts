@@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { copyInto } from '../lib/test-copy.ts';
+import { copyInto, NO_TIDYING } from '../lib/test-copy.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const IDENTITY = {
@@ -73,7 +73,7 @@ export function repo(files: Record<string, string>) {
     const inDir = gitIn(dir);
     inDir(['init', '-q', '--template=', '-b', 'main']);
     inDir(['add', '--', ...Object.keys(first)]);
-    inDir(['commit', '-q', '-m', 'change']);
+    inDir([...NO_TIDYING, 'commit', '-q', '-m', 'change']);
   });
   symlinkSync(path.join(HERE, '..', 'node_modules'), path.join(root, 'node_modules'));
   const commit = (more: Record<string, string>, remove: string[] = []) => {
