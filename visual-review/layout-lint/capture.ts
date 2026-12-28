@@ -307,7 +307,7 @@ export async function runSteps(page: Page, steps: readonly Step[], lenient = fal
   }
 }
 
-/** Runs the steps, then measures the screen. */
+/** Runs the steps, then measures the screen. `picture` false, for tests alone, gives an empty picture and no ink. */
 export async function capture(
   url: string,
   steps: readonly Step[],
@@ -321,8 +321,11 @@ export async function capture(
   condition?: Condition,
   scheme: Scheme = 'dark',
   axe = true,
+  picture = true,
 ): Promise<{ screen: Screen; png: Buffer; shown?: Buffer; pageHeight?: number; scrollY?: number }> {
-  return limited(() => captureOne(url, steps, width, height, open, scope, band, feature, keep, condition, scheme, axe));
+  return limited(() =>
+    captureOne(url, steps, width, height, open, scope, band, feature, keep, condition, scheme, axe, picture),
+  );
 }
 
 // a stream is answered only when it ends, which may be never: it is no data the screen waits for
@@ -394,6 +397,7 @@ async function captureOne(
   condition: Condition | undefined,
   scheme: Scheme,
   axe: boolean,
+  picture: boolean,
 ): Promise<{ screen: Screen; png: Buffer; shown?: Buffer; pageHeight?: number; scrollY?: number }> {
   const browser = await open();
   // closed as soon as the picture is taken, so its memory is free while the ink is read
@@ -416,15 +420,14 @@ async function captureOne(
     if (condition && STRESS[condition]) await page.evaluate(STRESS[condition]);
     // self-moving things (an endless reel, confetti) have no place to measure: mark them before
     // calming, so measuring skips them
-    await page.evaluate(LOADED);
-    await page.evaluate(MARK_MOVING);
-    await page.evaluate(MARK_GONE);
-    await page.evaluate(SAMPLE_MOTION);
-    await page.addStyleTag({ content: CALM });
-    // glyphs are measured, so the page's fonts are in first (the page says when, no timer)
-    await page.evaluate('document.fonts.ready.then(() => true)');
-    // The pointer is parked off the page, so nothing hovers.
-    await page.mouse.move(0, 0);
+    await page.evaluate(`${LOADED}.then(() => { ${MARK_MOVING};\n${MARK_GONE};\n${SAMPLE_MOTION}; return true; })`);
+    await Promise.all([
+      page.addStyleTag({ content: CALM }),
+      // glyphs are measured, so the page's fonts are in first (the page says when, no timer)
+      page.evaluate('document.fonts.ready.then(() => true)'),
+      // The pointer is parked off the page, so nothing hovers.
+      page.mouse.move(0, 0),
+    ]);
     const pageHeight = await page.evaluate<number>('document.documentElement.scrollHeight');
     const measured = await page.evaluate<Screen>(
       `(window.__lintScope = ${JSON.stringify(scope ?? '')}, window.__lintFeature = ${JSON.stringify(feature ?? [])}, ${MEASURE})`,
@@ -450,6 +453,7 @@ async function captureOne(
     const motion = crop ? (measured.motion ?? []) : shiftHits<MotionHit>(measured.motion ?? [], 0, scrolled);
     const all = { ...measured, ...(found ? { axe: found } : {}), motion };
     const screen = crop ? cropScreen(all, crop, height) : all;
+    if (!picture) return { screen, png: Buffer.alloc(0), pageHeight, scrollY: scrolled };
     // one screen is reviewed: visual review fails shots over 2.4 times their width (ci#247)
     //
     // not fullPage: it re-lays out taller, moving viewport-sized sheets (85svh) off the measured

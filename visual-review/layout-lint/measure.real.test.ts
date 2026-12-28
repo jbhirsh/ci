@@ -6,7 +6,8 @@ import path from 'node:path';
 import { webkit } from 'playwright';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { lint, matchesMock } from './rules.ts';
-import { sharedCapture } from './test-capture.ts';
+import { oneRule, readsInk, sharedCapture } from './test-capture.ts';
+import type { Screen } from './types.ts';
 
 const read = sharedCapture();
 // WebKit, as an iPhone draws, and only WebKit: these run where it is installed (this repo's CI installs it)
@@ -26,11 +27,16 @@ const page = (body: string) => {
   );
   return f;
 };
-const measure = async (body: string, width = 402) =>
-  (await read(`file://${page(body)}`, { width, height: 300, fits: true })).screen;
+const measure = async (body: string, ink = false) =>
+  (await read(`file://${page(body)}`, { height: 300, fits: true, ink })).screen;
 /** `measure` for a page as tall as a phone's screen, or taller. */
-const measureLong = async (body: string) => (await read(`file://${page(body)}`, { height: 600 })).screen;
-const rules = (s: Awaited<ReturnType<typeof measure>>) => lint(s).map((f) => f.rule);
+const measureLong = async (body: string, ink = false) =>
+  (await read(`file://${page(body)}`, { height: 600, ink })).screen;
+const by = (s: Screen, rule: string) => (readsInk(rule) ? lint(s).filter((f) => f.rule === rule) : oneRule(s, rule));
+/** Whether the screen breaks a rule. One that reads ink needs a screen measured with it. */
+const breaks = (s: Screen, rule: string) => by(s, rule).length > 0;
+/** What it says of pieces hidden behind others. */
+const titles = (s: Screen) => by(s, 'buried').map((f) => f.title);
 
 describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
   it.each([
@@ -39,7 +45,7 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
   ])('%s padding inside a small painted card', async (_, inside, padded) => {
     const card = (pad: string) =>
       `<div style="margin:20px;display:flex;gap:8px;height:30px;align-items:center;background:#333;border-radius:10px;width:120px;padding:${pad}"><span>One</span><span>Two</span></div>`;
-    expect(rules(await measure(card(inside))).includes('padded')).toBe(padded);
+    expect(breaks(await measure(card(inside), true), 'padded')).toBe(padded);
   });
 
   it("measures an empty field's placeholder as text", async () => {
@@ -69,7 +75,7 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
     expect(ph!.box.w).toBeLessThanOrEqual(240 - 24 - 2);
     expect(ph!.box.h).toBeGreaterThanOrEqual(40);
     expect(ph!.box.y).toBeCloseTo(20 + 1 + 8, 0);
-    expect(rules(s)).not.toContain('on-screen');
+    expect(breaks(s, 'on-screen')).toBe(false);
   });
 
   it.each([
@@ -81,7 +87,7 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
     ['still judges text on a plain card', '', true],
   ])('%s', async (_, picture, judged) => {
     const card = `<div style="position:relative;margin:20px;width:200px;height:120px;background:#e0e3e5">${picture}<span style="position:absolute;left:12px;bottom:12px;color:#fff">Half Day</span></div>`;
-    expect(rules(await measure(card)).includes('contrast')).toBe(judged);
+    expect(breaks(await measure(card), 'contrast')).toBe(judged);
   });
 
   it.each([
@@ -91,7 +97,7 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
   ])('%s', async (_, at, buried) => {
     const pin = (badge: string) =>
       `<div style="position:relative;margin:40px;width:30px;height:30px"><div style="width:30px;height:30px;border-radius:50%;background:#dc2626"></div><span style="position:absolute;${badge};min-width:16px;height:16px;border-radius:8px;background:#0b2545;color:#fff;font-size:11px;text-align:center">1</span></div>`;
-    expect(rules(await measure(pin(at))).includes('buried')).toBe(buried);
+    expect(breaks(await measure(pin(at)), 'buried')).toBe(buried);
   });
 
   describe('pieces of confetti', () => {
@@ -104,19 +110,18 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
     const boxes = async (html: string) => (await measure(html)).items.filter((i) => i.kind === 'box').length;
 
     it('may lie over each other when marked as confetti', async () => {
-      const found = rules(await measure(untouchable(`${HIDDEN} class="confetti"`)));
-      expect(found).not.toEqual(expect.arrayContaining(['buried']));
+      expect(breaks(await measure(untouchable(`${HIDDEN} class="confetti"`)), 'buried')).toBe(false);
     });
 
     it('may lie over each other, and be no size like the rest, as a decoration', async () => {
-      const decoration = rules(await measure(untouchable(HIDDEN)));
-      expect(decoration).not.toContain('buried');
-      expect(decoration).not.toContain('same-size');
+      const decoration = await measure(untouchable(HIDDEN));
+      expect(breaks(decoration, 'buried')).toBe(false);
+      expect(breaks(decoration, 'same-size')).toBe(false);
     });
 
     it('is still found buried when hidden from assistive tech but taking taps', async () => {
       // taking taps, it is not a decoration
-      expect(rules(await measure(pieces(HIDDEN)))).toContain('buried');
+      expect(breaks(await measure(pieces(HIDDEN)), 'buried')).toBe(true);
     });
 
     it('that takes taps is a layout piece, with boxes to size-match', async () => {
@@ -132,7 +137,7 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
     const tick = (count: string) =>
       `<style>.t[data-count]::before{content:attr(data-count);order:1}</style><div style="margin:40px"><button class="t" ${count} aria-label="Vote" style="display:flex;align-items:center;justify-content:center;gap:8px;height:34px;min-width:50px;padding:0 10px;border:1px solid #2997ff;border-radius:8px;background:#1d2630;color:#2997ff;font:700 14px system-ui"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 4.8" stroke="currentColor" stroke-width="2" fill="none"/></svg></button></div>`;
     it('is not judged beside its count', async () => {
-      expect(rules(await measure(tick('data-count="3"')))).not.toContain('centred');
+      expect(breaks(await measure(tick('data-count="3"'), true), 'centred')).toBe(false);
     });
     it('is still judged alone', async () => {
       const alone = (await measure(tick(''))).items.find((i) => i.kind === 'control');
@@ -146,7 +151,7 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
     ['judges the contrast of the same words once faded in', 1, true],
   ])('%s', async (_, opacity, judged) => {
     const words = `<div style="margin:40px;padding:12px;background:#2c2c2e"><span style="opacity:${opacity};color:#000">Loading</span></div>`;
-    expect(rules(await measure(words)).includes('contrast')).toBe(judged);
+    expect(breaks(await measure(words), 'contrast')).toBe(judged);
   });
 
   describe('a chip and its tap area', () => {
@@ -158,7 +163,7 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
       ['is held to one when switched off but taking taps', '', 'aria-disabled="true"', true],
       ['is held to one when not switched off', 'pointer-events:none;', '', true],
     ])('%s', async (_, style, off, held) => {
-      expect(rules(await measure(chip(style, off))).includes('tap-area')).toBe(held);
+      expect(breaks(await measure(chip(style, off)), 'tap-area')).toBe(held);
     });
   });
 
@@ -172,7 +177,7 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
       ['with even rows passes', 0, false],
       ['with room below its rows is padded unevenly', 60, true],
     ])('%s', async (_, below, padded) => {
-      expect(rules(await measureLong(card(below))).includes('padded')).toBe(padded);
+      expect(breaks(await measureLong(card(below), true), 'padded')).toBe(padded);
     });
   });
 
@@ -191,7 +196,7 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
         true,
       ],
     ])('%s', async (_, html, hidden) => {
-      expect(rules(await measure(html)).includes('buried')).toBe(hidden);
+      expect(breaks(await measure(html), 'buried')).toBe(hidden);
     });
   });
 
@@ -201,7 +206,7 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
   ])('%s', async (_, painted, buried) => {
     const row = (after: string) =>
       `<style>.tap{position:relative;display:block;border:0;background:none;color:#fff;font:14px system-ui;padding:0}.tap::after{content:'';position:absolute;inset:-6px;${after}}</style><div style="margin:40px 20px"><button class="tap">Seven Wonders</button><span style="display:block;color:#aaa;font-size:12px">2–7 players</span></div>`;
-    expect(rules(await measure(row(painted))).includes('buried')).toBe(buried);
+    expect(breaks(await measure(row(painted)), 'buried')).toBe(buried);
   });
 
   it.each([
@@ -210,17 +215,17 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
   ])('%s', async (_, at, buried) => {
     const row = (pill: string) =>
       `<div style="position:relative;margin:40px 20px;width:358px"><button style="display:flex;width:100%;min-height:56px;align-items:center;padding:0 16px;border:0;background:#222;color:#fff;font:16px system-ui">Setup</button><button style="position:absolute;${pill};height:32px;padding:0 12px;border:1px solid #555;border-radius:16px;background:transparent;color:#fff;font:14px system-ui">Regenerate</button></div>`;
-    expect(rules(await measure(row(at))).includes('buried')).toBe(buried);
+    expect(breaks(await measure(row(at)), 'buried')).toBe(buried);
   });
 
   it('measures a field widened under the frame that clips it as the frame shows it', async () => {
     const box = (reach: string) =>
       `<div style="display:flex;justify-content:space-between;align-items:center;margin:40px 20px;width:362px"><label for="n" style="font:14px system-ui">2-train routes</label><span style="display:block;width:88px;overflow:hidden;border:1px solid #888;border-radius:8px"><input id="n" placeholder="0" style="box-sizing:border-box;display:block;width:${reach};margin:0 calc((88px - ${reach}) / 2);height:44px;border:0;background:none;color:#fff;text-align:center;font:16px system-ui"></span></div>`;
-    const s = await measure(box('202px'));
+    const s = await measure(box('202px'), true);
     const field = s.items.find((i) => i.field && i.kind === 'control');
     expect(field?.box.w).toBeLessThanOrEqual(88);
-    expect(rules(s)).not.toContain('overlapping');
-    expect(rules(s)).not.toContain('hidden-part');
+    expect(breaks(s, 'overlapping')).toBe(false);
+    expect(breaks(s, 'hidden-part')).toBe(false);
   });
 
   it('lets a list that scrolls run under the bar at its foot', async () => {
@@ -228,20 +233,21 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
       `<div style="position:fixed;inset:100px 0 0 0;display:flex;flex-direction:column;background:#111"><div style="flex:1;overflow-y:auto;padding:0 20px">${'<p style="margin:0;height:60px;font:16px system-ui">Good for</p>'.repeat(12)}</div>${bar}</div>`;
     const bar =
       '<div style="position:absolute;left:0;right:0;bottom:0;display:flex;gap:12px;padding:12px 20px;background:#111"><button style="flex:1;height:44px">Clear all</button><button style="flex:1;height:44px">Show 6 games</button></div>';
-    expect(rules(await measure(sheet(bar)))).not.toContain('overlapping');
+    expect(breaks(await measure(sheet(bar), true), 'overlapping')).toBe(false);
   });
 
   it('finds words run into a button beside them', async () => {
     const beside =
       '<div style="margin:40px 20px;width:200px;position:relative"><span style="white-space:nowrap;font:16px system-ui">A note far longer than its row</span><button style="position:absolute;right:0;top:-10px;height:44px">Save</button></div>';
-    expect(rules(await measure(beside))).toContain('overlapping');
+    expect(breaks(await measure(beside, true), 'overlapping')).toBe(true);
   });
 
   it('does not expect a left-aligned label in a space-between button to be centred', async () => {
     const s = await measure(
       '<button style="display:flex;justify-content:space-between;width:300px;height:44px;margin:20px;padding:0 12px;border:0;background:#222;color:#fff"><span>Hot potato</span><span>›</span></button>',
+      true,
     );
-    expect(rules(s)).not.toContain('centred');
+    expect(breaks(s, 'centred')).toBe(false);
   });
 
   it.each([
@@ -249,7 +255,7 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
     ['fails', 4, true],
   ])('%s a label in a centring flex button that sits %ipx off its middle', async (_, dy, off) => {
     const button = `<button style="display:flex;justify-content:center;align-items:center;width:200px;height:44px;margin:20px;padding:0;border:0;background:#222;color:#fff"><span style="position:relative;top:${dy}px">Save</span></button>`;
-    expect(rules(await measure(button)).includes('centred')).toBe(off);
+    expect(breaks(await measure(button, true), 'centred')).toBe(off);
   });
 
   it('names a button that holds only a picture an icon button, not a box', async () => {
@@ -278,17 +284,15 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
       '<div style="height:300px"></div><button style="position:absolute;top:100px;left:20px;width:100px;height:40px">Hidden</button><div style="position:fixed;left:0;right:0;top:80px;height:100px;background:#444"></div>',
     );
     expect(s.items.find((i) => i.label === '"Hidden"')?.buried).toBe(5);
-    expect(lint(s).map((f) => f.title)).toContain('"Hidden" is hidden behind something else');
+    expect(titles(s)).toContain('"Hidden" is hidden behind something else');
   });
 
   it('does not report what scrolls under a bar, as a list does under its footer', async () => {
     const s = await measure(
       '<div style="height:200px;overflow-y:auto;position:relative"><div style="height:600px"><button style="position:absolute;top:150px;left:20px;width:100px;height:40px">Under</button></div></div><div style="position:fixed;left:0;right:0;top:120px;height:100px;background:#444"></div>',
     );
-    expect(lint(s).map((f) => f.rule)).not.toContain('buried');
+    expect(breaks(s, 'buried')).toBe(false);
   });
-
-  const titles = (s: Awaited<ReturnType<typeof measure>>) => lint(s).map((f) => f.title);
 
   it('reports what sits under a fixed header at the top of a long page, which scrolling can never uncover', async () => {
     const s = await measureLong(
@@ -308,7 +312,7 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
     const s = await measureLong(
       '<style>html{overflow-y:scroll}</style><div style="height:1500px"><button style="position:absolute;top:620px;left:20px;width:100px;height:40px">Row</button></div><div style="position:fixed;left:0;right:0;bottom:0;height:60px;background:#444"></div>',
     );
-    expect(rules(s)).not.toContain('buried');
+    expect(breaks(s, 'buried')).toBe(false);
   });
 
   it('sees a painted sheet as a cover when its content sits in see-through layout boxes', async () => {
@@ -337,8 +341,9 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
   it('still flags an icon sat sideways in its button when a screen-reader-only label is beside it', async () => {
     const s = await measure(
       '<button style="display:flex;justify-content:center;align-items:center;width:60px;height:44px;margin:20px;padding:0;border:0;background:#222"><svg width="16" height="16" style="position:relative;left:6px"><circle cx="8" cy="8" r="6" fill="#fff"/></svg><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">Close</span></button>',
+      true,
     );
-    expect(rules(s)).toContain('centred');
+    expect(breaks(s, 'centred')).toBe(true);
   });
 
   it('marks what is fixed to an edge, and what sits in a fixed bar', async () => {
@@ -355,28 +360,28 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
     const s = await measure(
       '<div style="height:200px;overflow-y:auto"><div style="height:600px"><button style="position:fixed;top:100px;left:20px;width:100px;height:40px">Pinned</button></div></div><div style="position:fixed;left:0;right:0;top:90px;height:70px;background:#444"></div>',
     );
-    expect(lint(s).map((f) => f.title)).toContain('"Pinned" is hidden behind something else');
+    expect(titles(s)).toContain('"Pinned" is hidden behind something else');
   });
 
   it('does not report what a page scrolls under its fixed tab bar', async () => {
     const s = await measureLong(
       '<div style="height:3000px"><button style="position:absolute;top:560px;left:20px;width:100px;height:30px">Row near foot</button></div><nav style="position:fixed;left:0;right:0;bottom:0;height:80px;background:#444">Tabs</nav>',
     );
-    expect(lint(s).map((f) => f.rule)).not.toContain('buried');
+    expect(breaks(s, 'buried')).toBe(false);
   });
 
   it('reports a piece the page draws a card over, though the window scrolls', async () => {
     const s = await measureLong(
       '<div style="height:3000px"><button style="position:absolute;top:100px;left:20px;width:100px;height:30px">Under card</button><div style="position:absolute;top:90px;left:0;width:300px;height:60px;background:#444;z-index:5"></div></div>',
     );
-    expect(lint(s).map((f) => f.title)).toContain('"Under card" is hidden behind something else');
+    expect(titles(s)).toContain('"Under card" is hidden behind something else');
   });
 
   it('is not buried by a transparent layer that paints nothing', async () => {
     const s = await measure(
       '<div style="height:300px"></div><button style="position:absolute;top:100px;left:20px;width:100px;height:30px">Clear</button><div style="position:fixed;inset:0;z-index:50"></div>',
     );
-    expect(lint(s).map((f) => f.rule)).not.toContain('buried');
+    expect(breaks(s, 'buried')).toBe(false);
   });
 
   it('leaves out a screen-reader-only label, which is kept off the picture on purpose', async () => {
@@ -404,7 +409,7 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
     const s = await measure(
       '<div style="height:300px"></div><button style="position:absolute;top:100px;left:20px;width:140px;height:40px"><span>One</span> <span>Two</span><svg width="12" height="12"><circle cx="6" cy="6" r="5" fill="#fff"/></svg></button><div style="position:fixed;left:0;right:0;top:90px;height:70px;background:#444;z-index:9"></div>',
     );
-    expect(lint(s).filter((f) => f.rule === 'buried')).toHaveLength(1);
+    expect(by(s, 'buried')).toHaveLength(1);
   });
 
   it('does not mark a sticky heading pinned until it has stuck', async () => {
@@ -430,7 +435,7 @@ describe.skipIf(!hasBrowser)('measure, in a real browser', () => {
     const s = await measure(
       '<div style="height:300px"></div><button style="position:absolute;top:100px;left:20px;width:100px;height:80px">Half</button><div style="position:fixed;left:0;right:0;top:100px;height:30px;background:#444"></div>',
     );
-    expect(lint(s).map((f) => f.title)).toContain('"Half" is partly covered by something else');
+    expect(titles(s)).toContain('"Half" is partly covered by something else');
   });
 });
 
@@ -520,6 +525,7 @@ describe.skipIf(!hasBrowser)('measure: an underline', () => {
   ])('%s', async (_, style, found) => {
     const m = await measure(
       `<button style="display:flex;align-items:center;width:160px;height:44px;margin:20px;padding:0;border:0;background:#222;color:#fff;font:14px/20px sans-serif"><span style="${style}">Unused food</span></button>`,
+      true,
     );
     expect(lint(m).some((f) => f.title.includes('too low'))).toBe(found);
   });
@@ -559,6 +565,7 @@ describe.skipIf(!hasBrowser)('measure: icon over words', () => {
   ])('%s, beside words', async (_, d, found) => {
     const m = await measure(
       `<button style="margin:20px;display:flex;align-items:center;gap:8px;height:32px;padding:0 12px 1px;font:14px sans-serif;background:#222;color:#fff;border:0"><svg width="16" height="16" viewBox="0 0 24 24"><path d="${d}" fill="#fff"/></svg>Regenerate</button>`,
+      true,
     );
     expect(lint(m).filter((f) => f.title.includes('words beside it'))).toHaveLength(found);
   });
@@ -609,7 +616,7 @@ describe.skipIf(!hasBrowser)('measure: icon over words', () => {
       '<div style="margin:20px;background:#fff"><span style="color:#aaa">Pale words</span></div>',
     );
     expect(full.items.find((i) => i.contrastData)?.contrastData?.fade).toBe(1);
-    const found = lint(full).find((f) => f.rule === 'contrast');
+    const found = by(full, 'contrast')[0];
     expect(found?.contrast).toMatchObject({
       fg: '#aaaaaa',
       bg: '#ffffff',
@@ -626,13 +633,13 @@ describe.skipIf(!hasBrowser)('measure: icon over words', () => {
     expect(s.features).toHaveLength(1);
     expect(s.features?.[0].name).toBe('Filters');
     expect(s.features?.[0].box.w).toBe(120);
-    expect(lint(s).some((f) => f.rule === 'long-name')).toBe(true);
+    expect(breaks(s, 'long-name')).toBe(true);
   });
 });
 
 describe.skipIf(!hasBrowser)("measure: components named by the page's own HTML", () => {
   const btn = '<button style="display:block;margin:10px 20px;width:120px;height:44px">Go</button>';
-  const comp = (s: Awaited<ReturnType<typeof measure>>) => lint(s).filter((f) => f.rule === 'components');
+  const comp = (s: Screen) => by(s, 'components');
   it('names a dialog by its aria-label', async () => {
     const s = await measure(`<div role="dialog" aria-label="Keywords menu">${btn}</div>`);
     expect(s.items.map((i) => i.component?.join('/'))).toContain('Keywords menu');
@@ -679,13 +686,13 @@ describe.skipIf(!hasBrowser)('measure: content scrolling inside a fixed sheet', 
     `<div style="position:fixed;left:0;right:0;top:0;height:300px;display:flex;flex-direction:column;background:#222"><div style="flex:1;overflow-y:auto"><div style="height:250px"></div><button style="display:block;margin:0 20px;width:120px;height:50px">Last chip</button><div style="height:200px"></div></div>${hole}</div>`;
   it("does not call a chip under the sheet's foot bar hidden, since the list scrolls out from under it", async () => {
     const s = await measure(sheet('<div style="height:60px;background:#06c;margin-top:0">Foot</div>'));
-    expect(lint(s).map((f) => f.rule)).not.toContain('buried');
+    expect(breaks(s, 'buried')).toBe(false);
   });
   it('still reports a chip a fixed overlay covers on a page that does not scroll', async () => {
     const s = await measure(
       '<button style="position:fixed;left:20px;top:20px;width:120px;height:50px">Hidden chip</button><div style="position:fixed;left:0;top:0;width:300px;height:120px;background:#06c;z-index:5"></div>',
     );
-    expect(lint(s).map((f) => f.rule)).toContain('buried');
+    expect(breaks(s, 'buried')).toBe(true);
   });
 });
 
@@ -694,14 +701,14 @@ describe.skipIf(!hasBrowser)('measure: a switch track is not judged for padding'
     `<button ${role} style="display:block;margin:20px;border:0;background:none;padding:0"><span style="display:block;width:36px;height:20px;border-radius:10px;background:#444;position:relative"><span style="position:absolute;top:3px;${on ? 'right' : 'left'}:3px;width:14px;height:14px;border-radius:7px;background:#fff"></span></span></button>`;
   it.each([false, true])('does not fail the track with the knob at either end, on: %s', async (on) => {
     const s = await measure(sw(on, 'role="switch" aria-checked="' + on + '"'));
-    expect(lint(s).filter((f) => f.rule === 'padded')).toEqual([]);
+    expect(by(s, 'padded')).toEqual([]);
   });
   it.each([
     ['still fails a painted pill whose text hugs one side when it is no switch', '', true],
     ['passes the same pill as a switch', 'role="switch" aria-checked="false"', false],
   ])('%s', async (_, role, fails) => {
     const pill = `<div ${role} style="margin:20px;width:140px;height:30px;border-radius:15px;background:#444"><div><span style="margin-left:2px">Go</span></div></div>`;
-    expect(rules(await measure(pill)).includes('padded')).toBe(fails);
+    expect(breaks(await measure(pill, true), 'padded')).toBe(fails);
   });
 });
 
@@ -720,11 +727,11 @@ describe.skipIf(!hasBrowser)('measure: pieces that wrap, nest and scroll', () =>
     expect(wrapped?.lines).toBe(2);
     expect(s.items.find((i) => i.label === '"One"')?.lines).toBeUndefined();
     expect(wrapped!.box.h).toBeGreaterThan(40);
-    expect(rules(s)).not.toContain('same-size');
+    expect(breaks(s, 'same-size')).toBe(false);
   });
 
   it('still reports a one-line button that is taller than its one-line neighbours', async () => {
-    expect(rules(await measure(chips(btn('Tall', 'height:52px'))))).toContain('same-size');
+    expect(breaks(await measure(chips(btn('Tall', 'height:52px'))), 'same-size')).toBe(true);
   });
 
   it.each([
@@ -736,19 +743,19 @@ describe.skipIf(!hasBrowser)('measure: pieces that wrap, nest and scroll', () =>
     // the title's capitals start 4.5px under its line box, so 13.5px above it is 18px to the eye
     const card = (pad: string) =>
       `<div style="margin:20px;width:400px;box-sizing:border-box;padding:${pad};background:#333;border-radius:14px"><div style="font:14px/20px system-ui">Title of the card</div><div style="margin-top:12px;background:#555;border-radius:8px"><img alt="a picture" width="364" height="60" style="display:block" src="${picture}"></div><div style="margin-top:12px;padding:10px 12px;background:#444;border-radius:10px;display:flex;justify-content:space-between;align-items:center"><span style="font:13px/19px system-ui">A row inside the card</span><button style="font:13px/19px system-ui">Go</button></div></div>`;
-    const { screen } = await read(`file://${page(card(padding))}`, { width: 600, height: 240, fits: true });
+    const { screen } = await read(`file://${page(card(padding))}`, { width: 600, height: 240, fits: true, ink: true });
     if (tight)
       expect(lint(screen).map((f) => f.title)).toContain(
         '"Title of the cardA row inside the cardGo" has no room on its bottom side',
       );
-    else expect(rules(screen)).not.toContain('padded');
+    else expect(breaks(screen, 'padded')).toBe(false);
   });
 
   describe('a slice of a page scrolled far down', () => {
     const card = (pad: string) =>
       `<div style="height:1500px"></div><div style="margin:20px;width:300px;padding:${pad};background:#333;border-radius:14px"><div style="font:14px/20px system-ui">Title of the card</div><div style="font:13px/19px system-ui;margin-top:8px">Second line of the card</div></div><div style="height:1500px"></div>`;
     const slice = async (pad: string) =>
-      await read(`file://${page(card(pad))}`, { steps: [{ slice: 1400 }], height: 300 });
+      await read(`file://${page(card(pad))}`, { steps: [{ slice: 1400 }], height: 300, ink: true });
     it('is judged for padding as at the top', async () => {
       // 13.5px above the title looks 18px (capitals start 4.5px under the line box); 13.5px under is 18px below the
       // baseline
@@ -758,11 +765,11 @@ describe.skipIf(!hasBrowser)('measure: pieces that wrap, nest and scroll', () =>
       // the rows of its words are on the same page as the box that holds them
       expect(title?.caps?.top).toBeGreaterThan(100);
       expect(title?.caps?.top).toBeLessThan(160);
-      expect(rules(even.screen)).not.toContain('padded');
+      expect(breaks(even.screen, 'padded')).toBe(false);
     });
     it('fails a card with no room above its title', async () => {
       const tight = await slice('1px 18px 13.5px');
-      expect(lint(tight.screen).map((f) => f.rule)).toContain('padded');
+      expect(breaks(tight.screen, 'padded')).toBe(true);
     });
   });
   it('measures a page scrolled as far as it goes at the scroll the picture is taken at, though a box is shorter for a moment', async () => {

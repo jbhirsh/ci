@@ -42,6 +42,11 @@ describe('capture: the feature selectors it hands the page', () => {
         undefined,
         false,
         feature,
+        false,
+        undefined,
+        'dark',
+        false,
+        false, // no picture, as only the scripts are read
       );
       return seen.find((f) => f.includes('__lintFeature')) ?? '';
     };
@@ -56,7 +61,7 @@ describe('capture: how far a picture may be from its screen', () => {
     capture(
       'u',
       [],
-      40,
+      874,
       874,
       pageOf(screen, (c) => white(c.width * SCALE, c.height * SCALE - devicePixelsShort)),
     );

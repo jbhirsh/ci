@@ -6,7 +6,7 @@ import path from 'node:path';
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
 import { lint } from './rules.ts';
-import { sharedCapture } from './test-capture.ts';
+import { oneRule, readsInk, sharedCapture } from './test-capture.ts';
 
 const read = sharedCapture();
 const hasBrowser = (() => {
@@ -17,18 +17,20 @@ const hasBrowser = (() => {
   }
 })();
 
-const measure = async (body: string, width = 402) => {
+const measure = async (body: string, width = 402, ink = false) => {
   const f = path.join(mkdtempSync(path.join(tmpdir(), 'rp-')), 'index.html');
   writeFileSync(
     f,
     `<!doctype html><meta charset="utf-8"><body style="margin:0;font:14px system-ui;background:#000;color:#fff">${body}`,
   );
-  return (await read(`file://${f}`, { width, height: 340, fits: true })).screen;
+  return (await read(`file://${f}`, { width, height: 340, fits: true, ink })).screen;
+};
+const findings = async (body: string, rule: string, width?: number) => {
+  const screen = await measure(body, width, readsInk(rule));
+  return readsInk(rule) ? lint(screen).filter((f) => f.rule === rule) : oneRule(screen, rule);
 };
 const found = async (body: string, rule: string, width?: number) =>
-  lint(await measure(body, width))
-    .filter((f) => f.rule === rule)
-    .map((f) => f.item);
+  (await findings(body, rule, width)).map((f) => f.item);
 
 /** A keypad: digits, a wide 0 and icon keys, as big as `del` and `zero` say. */
 const keypad = (del = '', zero = 'grid-column:span 3') => {
@@ -470,7 +472,7 @@ describe.skipIf(!hasBrowser)('each rule on a real page', () => {
       for (const p of good)
         it(`leaves alone ${p.name}`, async () => {
           // a warning (five text sizes) never fails the page
-          const s = lint(await measure(p.html, p.width)).filter((f) => f.rule === rule && f.severity !== 'warning');
+          const s = (await findings(p.html, rule, p.width)).filter((f) => f.severity !== 'warning');
           expect(s.map((f) => f.item)).toEqual([]);
         });
     });
@@ -508,7 +510,7 @@ describe.skipIf(!hasBrowser)('what an open menu covers is not judged where it is
   it('leaves out a small button the menu is drawn over (its tap area and centring read the menu)', async () => {
     const page =
       '<button style="position:absolute;top:100px;left:20px;width:100px;height:20px">Below</button><div role="radiogroup" aria-label="Length" style="position:absolute;top:90px;left:10px;width:200px;height:80px;background:#444;box-shadow:0 4px 12px #000;z-index:5"><div role="radio" aria-checked="true">Short</div></div>';
-    const s = await measure(page);
+    const s = await measure(page, 402, true);
     expect(lint(s).filter((f) => f.severity === 'fix' && f.rule !== 'axe')).toEqual([]);
   });
 });

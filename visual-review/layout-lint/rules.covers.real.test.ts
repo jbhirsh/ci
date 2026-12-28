@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { motionLengths } from './motion.ts';
 import { centred, lint, overlapping } from './rules.ts';
 import type { Box, Item } from './types.ts';
-import { sharedCapture } from './test-capture.ts';
+import { oneRule, sharedCapture } from './test-capture.ts';
 
 const read = sharedCapture();
 const hasBrowser = (() => {
@@ -20,13 +20,13 @@ const hasBrowser = (() => {
   }
 })();
 
-async function screenOf(body: string) {
+async function screenOf(body: string, ink = false) {
   const f = path.join(mkdtempSync(path.join(tmpdir(), 'covers-')), 'index.html');
   writeFileSync(
     f,
     `<!doctype html><html lang="en"><meta charset="utf-8"><title>t</title><body style="margin:0;font:16px/24px system-ui">${body}`,
   );
-  return (await read(`file://${f}`, { height: 400 })).screen;
+  return (await read(`file://${f}`, { height: 400, ink })).screen;
 }
 
 describe.skipIf(!hasBrowser)('centring under a floating button, in a real browser', () => {
@@ -36,7 +36,7 @@ describe.skipIf(!hasBrowser)('centring under a floating button, in a real browse
   const float =
     '<button style="position:fixed;left:340px;top:318px;z-index:5;width:110px;height:44px;border:0;background:#06c;color:#fff;box-shadow:0 2px 8px #000">Ask</button>';
   const centring = async (body: string) =>
-    lint(await screenOf(body))
+    lint(await screenOf(body, true))
       .filter((f) => f.rule === 'centred')
       .map((f) => f.title);
 
@@ -74,8 +74,9 @@ describe.skipIf(!hasBrowser)('text scrolling under a footer stuck in a pop-up, i
   // a last line that ends partway down the footer, with more below to scroll to
   const popup = (position: string) =>
     `<div role="dialog" aria-label="About" style="margin:20px;border:1px solid;height:300px;overflow-y:auto"><div style="height:150px"></div><p style="margin:0;padding:0 8px">${'Claim routes across the map. '.repeat(6)}</p><div style="height:400px"></div><div style="${position};bottom:0;height:60px"><button style="display:block;margin:0 auto;width:44px;height:44px">Next</button></div></div>`;
-  const runsInto = async (body: string) =>
-    overlapping(await screenOf(body))
+  // the ink is read only for words that run into something
+  const runsInto = async (body: string, ink = false) =>
+    overlapping(await screenOf(body, ink))
       .map((f) => f.title)
       .filter((t) => t.includes('runs into'));
 
@@ -96,6 +97,7 @@ describe.skipIf(!hasBrowser)('text scrolling under a footer stuck in a pop-up, i
     expect(
       await runsInto(
         '<div style="position:relative;width:300px"><p style="margin:0">Claim routes across the whole map.</p><button style="position:relative;display:block;margin-top:-9px;width:80px;height:44px">Next</button></div>',
+        true,
       ),
     ).not.toEqual([]);
   });
@@ -119,11 +121,10 @@ describe.skipIf(!hasBrowser)('what counts as stuck, in a real browser', () => {
 
 describe.skipIf(!hasBrowser)('the motion a reduced-motion style leaves, in a real browser', () => {
   const motion = async (duration: string) =>
-    lint(
+    oneRule(
       await screenOf(`<main><button style="width:80px;height:44px;transition:opacity ${duration}">Go</button></main>`),
-    )
-      .filter((f) => f.rule === 'motion')
-      .map((f) => f.measured);
+      'motion',
+    ).map((f) => f.measured);
 
   it('says nothing about a 0.01ms transition', async () => {
     expect(await motion('0.01ms')).toEqual([]);

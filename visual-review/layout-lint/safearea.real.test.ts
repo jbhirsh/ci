@@ -5,8 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
-import { lint } from './rules.ts';
-import { sharedCapture } from './test-capture.ts';
+import { oneRule, sharedCapture } from './test-capture.ts';
 
 const read = sharedCapture();
 const hasBrowser = (() => {
@@ -57,7 +56,7 @@ describe.skipIf(!hasBrowser)('a bar pinned to the bottom edge, in a real browser
     expect(screen.bars).toHaveLength(1);
     expect(screen.bars![0].clear).toBe(false);
     expect(screen.bars![0].box.y + screen.bars![0].box.h).toBeCloseTo(400, 0);
-    const found = lint(screen).filter((f) => f.rule === 'safearea');
+    const found = oneRule(screen, 'safearea');
     expect(found).toHaveLength(1);
     expect(found[0].severity).toBe('fix');
   });
@@ -100,6 +99,6 @@ describe.skipIf(!hasBrowser)('a bar pinned to the bottom edge, in a real browser
   it('does not hold the desktop screen to it', async () => {
     const wide = await bars(BAR, '<div class="bar"><button>Go</button></div>', 700);
     expect(wide.bars).toHaveLength(1);
-    expect(lint(wide).filter((f) => f.rule === 'safearea')).toEqual([]);
+    expect(oneRule(wide, 'safearea')).toEqual([]);
   });
 });

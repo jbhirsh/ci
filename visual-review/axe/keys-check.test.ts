@@ -389,7 +389,7 @@ document.getElementById('m').addEventListener('keydown', (e) => { if (e.key === 
   it('lets a confirmation that has to be answered (an alert dialog) stay open on Escape', async () => {
     const alert = '<div role="alertdialog" aria-modal="true" aria-label="Time\'s up"><button>Reset</button></div>';
     // the short limit ends the wait for it to go, which is a second on a real page
-    expect(await walk(shell(alert), { hang: 100 })).toEqual([]);
+    expect(await walk(shell(alert), { hang: 50 })).toEqual([]);
   });
 });
 

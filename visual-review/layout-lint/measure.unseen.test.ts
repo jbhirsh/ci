@@ -3,8 +3,9 @@
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { webkit, type Browser } from 'playwright';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { webkit } from 'playwright';
+import { describe, expect, it } from 'vitest';
+import { sharedPage } from '../../lib/test-page.ts';
 import { INVENTORY, type Entry } from './inventory.ts';
 import { MEASURE } from './measure.ts';
 import { sharedCapture } from './test-capture.ts';
@@ -48,18 +49,10 @@ describe.skipIf(!hasBrowser)('words no one can see, in a real browser', () => {
 });
 
 describe.skipIf(!hasBrowser)('the same words, around them and to the coverage gate', () => {
-  // The browser starts and closes in hooks, so a failure says where it hung
-  // (ci#423's run timed out).
-  let browser: Browser;
-  beforeAll(async () => {
-    browser = await webkit.launch();
-  });
-  afterAll(async () => {
-    await browser?.close();
-  });
+  const fresh = sharedPage();
 
   it('measures a child of a gradient-filled heading, and names no unseen line', async () => {
-    const page = await browser.newPage();
+    const page = await fresh();
     await page.setContent(
       '<h1 style="background:linear-gradient(red,blue);-webkit-background-clip:text;color:transparent"><span>Gradient heading</span></h1><p style="color:transparent">Text layer line</p>',
     );

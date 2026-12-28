@@ -11,7 +11,7 @@ import { lintState } from './state.ts';
 import type { Screen } from './types.ts';
 import { sharedCapture } from './test-capture.ts';
 
-const read = sharedCapture();
+const read = sharedCapture({ axeInWindow: true });
 const hasBrowser = (() => {
   try {
     return existsSync(webkit.executablePath());
@@ -32,7 +32,7 @@ const page = (body: string, head = '<title>t</title>') => {
 // lintState over the shared page, with what lintState asks of a capture (a scan, unless told not to).
 const lintShared = (input: Parameters<typeof lintState>[0]) =>
   lintState({ ...input, height: 300 }, (...[url, steps, width, height, , scope, , , , condition, , axe = true]) =>
-    read(url, { steps, width, height, scope, condition, axe }),
+    read(url, { steps, width, height, scope, condition, axe, ink: true }),
   );
 
 const out = () => mkdtempSync(path.join(tmpdir(), 'ax-out-'));

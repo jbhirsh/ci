@@ -17,14 +17,14 @@ const hasBrowser = (() => {
   }
 })();
 
-async function screenOf(body: string) {
+async function screenOf(body: string, ink = false) {
   const f = path.join(mkdtempSync(path.join(tmpdir(), 'underbar-')), 'index.html');
   writeFileSync(
     f,
     `<!doctype html><meta charset="utf-8"><body style="margin:0;font:16px/24px system-ui">${body}
 <nav style="position:fixed;bottom:0;left:0;right:0;height:56px;background:#fff"><a href="#" style="display:block;height:56px">Places</a></nav>`,
   );
-  return (await read(`file://${f}`, { height: 400 })).screen;
+  return (await read(`file://${f}`, { height: 400, ink })).screen;
 }
 
 describe.skipIf(!hasBrowser)('words under a bar stuck to the screen, in a real browser', () => {
@@ -39,6 +39,7 @@ describe.skipIf(!hasBrowser)('words under a bar stuck to the screen, in a real b
   it('fails words at the foot of the page that no scroll gets out', async () => {
     const screen = await screenOf(
       '<div style="height:322px"></div><p style="margin:0;font:32px/40px system-ui">Quick bite</p>',
+      true,
     );
     expect(screen.items.find((i) => i.label === '"Quick bite"')?.underBar).toBeUndefined();
     expect(overlapping(screen)).not.toEqual([]);
