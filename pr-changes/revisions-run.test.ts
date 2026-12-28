@@ -49,9 +49,9 @@ function fake({
     }),
     body: () => body,
     commits: () => [
-      { sha: '1', subject: 'First', skipped: false },
-      { sha: '2', subject: 'Second', skipped: false },
-      { sha: 'm', subject: 'Merge main', skipped: true },
+      { sha: '1', subject: 'First' },
+      { sha: '2', subject: 'Second' },
+      { sha: 'm', subject: 'Merge main' },
     ],
     compare: () => ({ status: 'ahead', behindBy: 0, base: A, shas: ['2', 'm', 'other'] }),
     timeline: () => [],
@@ -221,7 +221,7 @@ describe('revisions', () => {
       const f = fake({
         pull: { headSha: h3 },
         timeline: () => [forced(h1), forced(h2), forced(h3)],
-        commits: () => many.map((n) => ({ sha: n, subject: `Subject ${n}`, skipped: false })),
+        commits: () => many.map((n) => ({ sha: n, subject: `Subject ${n}` })),
         compare: () => ({ status: 'ahead', behindBy: 0, base: h1, shas: many }),
       });
       run(f, h2);
@@ -561,7 +561,7 @@ describe('revisions', () => {
 
   it('survives hostile subjects and a hostile old table', () => {
     const f = fake({
-      commits: () => [{ sha: '2', subject: '| <!-- --> @x [a](b) `c` \n(current)', skipped: false }],
+      commits: () => [{ sha: '2', subject: '| <!-- --> @x [a](b) `c` \n(current)' }],
       body: BODY.replace(
         PAIR,
         `<!-- pr-changes:revisions -->\n| 1 (current) | ${'x'.repeat(5000)} | | |\n<!-- /pr-changes:revisions -->`,
@@ -640,9 +640,9 @@ describe('gitHubIo', () => {
     });
     expect(io.body()).toBe('');
     expect(io.commits()).toEqual([
-      { sha: '1', subject: 'One', skipped: false },
-      { sha: '2', subject: 'Merge', skipped: true },
-      { sha: '3', subject: 'Bot', skipped: true },
+      { sha: '1', subject: 'One' },
+      { sha: '2', subject: 'Merge' },
+      { sha: '3', subject: 'Bot' },
     ]);
     io.write('new');
     expect(io.canWrite).toBe(true);

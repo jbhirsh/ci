@@ -293,7 +293,7 @@ export async function describe(
       headRepo: repo,
     }),
     body: read,
-    commits: () => all.map((c) => ({ sha: c.sha, subject: c.subject, skipped: c.parents > 1 || c.bot })),
+    commits: () => all.map(({ sha, subject }) => ({ sha, subject })),
     compare: (prev, to) => localCompare(run, prev, to),
     timeline: () => (pull ? (pages(api, `repos/${repo}/issues/${pull.number}/timeline`) as TimelineEvent[]) : []),
     write,

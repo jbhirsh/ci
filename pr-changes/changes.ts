@@ -135,7 +135,7 @@ export function shielded(body: string): { from: number; to: number }[] {
     if (m && open === -1) {
       open = at;
       fence = m[1][0];
-    } else if (m && open !== -1 && m[1][0] === fence) {
+    } else if (m && m[1][0] === fence) {
       out.push({ from: open, to: at + line.length });
       open = -1;
     }
@@ -195,8 +195,7 @@ export function placed(body: string): number[] {
     .filter((key) => {
       const { start, end } = blocks.markers(key);
       if (body.split(start).length !== 2 || body.split(end).length !== 2) return false;
-      const at = blocks.find(body, key);
-      if (!at) return false;
+      const at = blocks.find(body, key)!; // `keys` names only blocks that are there
       if (covered.some((r) => r.from <= at.from && at.to <= r.to)) return false;
       return !ANY_MARKER.test(body.slice(at.from + start.length, at.to - end.length));
     })

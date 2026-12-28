@@ -48,8 +48,6 @@ export type Pull = {
 export type Commit = {
   sha: string;
   subject: string;
-  /** a merge or a bot's commit */
-  skipped: boolean;
 };
 
 export type Compare = {
@@ -125,14 +123,10 @@ export function gitHubIo({
         pages(api, `repos/${repo}/pulls/${number}/commits`) as {
           sha: string;
           commit: { message: string };
-          parents: unknown[];
-          author: { login: string } | null;
-          committer: { login: string } | null;
         }[]
       ).map((c) => ({
         sha: c.sha,
         subject: c.commit.message.split('\n')[0],
-        skipped: c.parents.length > 1 || Boolean((c.author ?? c.committer)?.login.endsWith('[bot]')),
       })),
     timeline: () =>
       pages(api, `repos/${repo}/issues/${number}/timeline`, undefined, () =>
