@@ -1,12 +1,14 @@
-// Re-runs a finished run's jobs when GitHub found no runner and cancelled them ("The job was not
-// acquired…", mostly macOS; sift#292). Up to RERUNS times, each after the last.
+// Re-runs a finished run's jobs when GitHub found no runner and cancelled them (mostly macOS;
+// sift#292), up to RERUNS times.
 //
-// Only one of these follow-ups waits at a time, and GitHub drops the others. So each also looks
+// GitHub drops all but one waiting follow-up. So each also looks
 // at what failed or was cancelled since the last one finished.
 //
 // Usage: node rerun.ts
 //   reads GITHUB_REPOSITORY, RUN_ID, RUN_ATTEMPT, WORKFLOW_ID, BRANCH, EVENT,
-//   GH_TOKEN (reads), APP_TOKEN (the re-run) and Actions' own GITHUB_WORKFLOW_REF.
+//   GH_TOKEN, APP_TOKEN and Actions' own GITHUB_WORKFLOW_REF.
+//
+// Runs and jobs are read as the CI app: job tokens share 1,000 requests an hour per repository.
 
 import { isMain } from '../lib/entry.ts';
 import { gh as shared } from '../mutation/sweep-notify.ts';
@@ -81,8 +83,9 @@ export function rerun(env: Record<string, string | undefined>, call: Call = gh):
 
   // Three re-runs (Jess, 2026-12-23): sift#292 lost two in a row, and an unstarted job hid nothing.
   // Only when every failed or cancelled job is unstarted, as rerun-failed-jobs takes all.
+  const read: Call = (args) => call(args, env.APP_TOKEN);
   const jobs = lines<Job>(
-    call([
+    read([
       'api',
       '--paginate',
       `repos/${repo}/actions/runs/${id}/jobs?per_page=100`,
@@ -99,7 +102,7 @@ export function rerun(env: Record<string, string | undefined>, call: Call = gh):
   // A newer PR or dispatch run makes this one stale. A rerun could cancel a newer, unfinished push
   // run (shared concurrency group); finished ones replace nothing. Run ids only grow.
   const later = lines<{ id: number; status: string }>(
-    call([
+    read([
       'api',
       `repos/${repo}/actions/workflows/${workflow}/runs?branch=${encodeURIComponent(branch)}&event=${event}&per_page=20`,
       '--jq',
@@ -135,7 +138,8 @@ function missed(env: Record<string, string | undefined>, call: Call, now: number
   const repo = env.GITHUB_REPOSITORY ?? '';
   const own = /\/workflows\/([^@]+)@/.exec(env.GITHUB_WORKFLOW_REF ?? '')?.[1];
   if (!own) return [];
-  const since = call([
+  const read: Call = (args) => call(args, env.APP_TOKEN);
+  const since = read([
     'api',
     `repos/${repo}/actions/workflows/${own}/runs?status=success&per_page=1`,
     '--jq',
@@ -146,7 +150,7 @@ function missed(env: Record<string, string | undefined>, call: Call, now: number
   const from = since > floor ? since : floor;
   const watched = new Set(
     lines<{ id: number; name: string }>(
-      call(['api', `repos/${repo}/actions/workflows?per_page=100`, '--jq', '.workflows[] | {id, name}']),
+      read(['api', `repos/${repo}/actions/workflows?per_page=100`, '--jq', '.workflows[] | {id, name}']),
     )
       .filter((workflow) => WATCHED.includes(workflow.name))
       .map((workflow) => workflow.id),
@@ -154,7 +158,7 @@ function missed(env: Record<string, string | undefined>, call: Call, now: number
   return ['cancelled', 'failure']
     .flatMap((status) =>
       lines<Finished>(
-        call([
+        read([
           'api',
           `repos/${repo}/actions/runs?status=${status}&per_page=100`,
           '--jq',

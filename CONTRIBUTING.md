@@ -751,6 +751,9 @@ starts. That holds a merge though nothing failed. Each app's synced `rerun-unsta
 for its workflows to finish and runs such jobs again, up to three times. One follow-up waits at a
 time, and it covers the ones GitHub dropped. `rerun-unstarted/rerun.ts` says when, and when not.
 
+The job tokens of a repository share 1,000 API requests an hour. So this and `review-when-green.yml`
+read Actions runs as the CI app, which has a limit of its own.
+
 It needs the CI app (PR changes, above)
 with **Actions read and write**. The app asks for the re-run, so the workflows that wait on the
 run see it finish.
