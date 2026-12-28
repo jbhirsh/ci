@@ -65,6 +65,8 @@ That PR merges itself once the app's checks pass.
 - **Upkeep on autopilot.**
   - A weekly audit of dead code, duplication and broken links that keeps one issue per check
     (`audit/`).
+  - A comment on a PR that conflicts with main or stays red, which wakes its session
+    (`red-prs/`).
   - Dependabot PRs that merge themselves once green (`dependabot-merge/`).
   - The shared Claude rules every repo here follows, kept here once (`claude-rules/`). Every
     Claude session loads them, in every repo. The new feature flow is read when one starts.
