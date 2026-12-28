@@ -196,5 +196,9 @@ describe('panelStep', () => {
     const page = { evaluate: async () => undefined, locator: () => chain } as unknown as Page;
     await panelStep(page, { scope: 'body', nth: 0, name: 'More', kind, panelAt });
     expect(limits).toEqual([{ trial: true, timeout: 3000 }, { timeout: 30_000 }]);
+    limits.length = 0;
+    // A replayed step's control is known to be there.
+    await panelStep(page, { scope: 'body', nth: 0, name: 'More', kind, panelAt }, 30_000);
+    expect(limits).toEqual([{ trial: true, timeout: 30_000 }, { timeout: 30_000 }]);
   });
 });

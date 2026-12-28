@@ -121,8 +121,9 @@ async function changedFrom(page: Page): Promise<boolean> {
  *
  * @param page the page, with the steps before this one already replayed
  * @param step the step
+ * @param ready how long its control may take (`click`)
  */
-export async function panelStep(page: Page, step: Step): Promise<void> {
+export async function panelStep(page: Page, step: Step, ready?: number): Promise<void> {
   if (step.kind === 'tab') {
     await beforeClick(page);
     await click(
@@ -133,11 +134,12 @@ export async function panelStep(page: Page, step: Step): Promise<void> {
         .locator(TABS)
         .locator('visible=true')
         .nth(step.nth),
+      ready,
     );
   } else {
     await page.evaluate(FILL);
     await beforeClick(page);
-    await click(page.locator('button').locator('visible=true').nth(step.nth));
+    await click(page.locator('button').locator('visible=true').nth(step.nth), ready);
   }
   await settle(page);
 }

@@ -22,11 +22,12 @@ export const CLICK_LIMIT_MS = 3000;
 export const HANDLED_LIMIT_MS = 30_000;
 
 /**
- * Clicks, with a limit of its own for each half. The trial clicks nothing: it only finds the control
- * clickable. One limit for both lost screens whose click the page was slow to handle.
+ * Clicks, with a limit for each half: a trial that finds the control ready, then the click itself.
+ *
+ * `ready` is the trial's limit. A replayed control is known to be there, so it takes the hang's.
  */
-export async function click(target: Locator): Promise<void> {
-  await target.click({ trial: true, timeout: CLICK_LIMIT_MS });
+export async function click(target: Locator, ready: number = CLICK_LIMIT_MS): Promise<void> {
+  await target.click({ trial: true, timeout: ready });
   await target.click({ timeout: HANDLED_LIMIT_MS });
 }
 

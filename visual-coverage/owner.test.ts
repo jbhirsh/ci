@@ -234,6 +234,24 @@ describe('press', () => {
     expect(f.log.settled).toBe(0);
   });
 
+  it('gives a known click the hang limit to be ready, and the search’s click the short one', async () => {
+    const trials: unknown[] = [];
+    const f = app();
+    const locator = f.page.locator.bind(f.page);
+    f.page.locator = ((sel: string) => {
+      const at = locator(sel).nth(0);
+      const click = async (o: { timeout: number; trial?: boolean }) => {
+        if (o.trial) trials.push(o.timeout);
+        await at.click(o);
+      };
+      return { nth: () => ({ click }) };
+    }) as unknown as typeof f.page.locator;
+    await press(f.page, { scope: 'body', nth: 1, name: 'Same' }, f.owner());
+    f.page.waitForFunction = async () => undefined;
+    await press(f.page, { scope: 'body', nth: 1, name: 'Same' }, f.owner(), true);
+    expect(trials).toEqual([3000, 30_000]);
+  });
+
   it('waits for a change a click is known to make, when it comes after the page settled', async () => {
     const f = app();
     const waits: unknown[] = [];
