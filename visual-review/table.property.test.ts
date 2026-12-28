@@ -59,11 +59,11 @@ const result = fc
       .map((changes) => ({ changes, columns: COLUMNS[columns] })),
   );
 const limit = fc.nat({ max: 200 });
-/** Half of fast-check's own 100 runs, for a property split in two. */
-const HALF = { numRuns: 50 };
+/** A quarter of fast-check's own 100 runs, for a property split in four. */
+const QUARTER = { numRuns: 25 };
 
 describe('pick, for any changes and limit', () => {
-  it.each(parts(2))(
+  it.each(parts(4))(
     'takes no more than the limit, none twice, each one of the pictures the rows have (part %i)',
     () => {
       fc.assert(
@@ -75,12 +75,12 @@ describe('pick, for any changes and limit', () => {
           expect(new Set(picked).size).toBe(picked.length);
           for (const key of picked) expect(all.has(key)).toBe(true);
         }),
-        HALF,
+        QUARTER,
       );
     },
   );
 
-  it.each(parts(2))("is today's list when they all fit (part %i)", () => {
+  it.each(parts(4))("is today's list when they all fit (part %i)", () => {
     fc.assert(
       fc.property(result, limit, ({ changes, columns }, n) => {
         const rows = lines(changes, columns);
@@ -89,17 +89,20 @@ describe('pick, for any changes and limit', () => {
         expect(pick(rows, n)).toEqual(all);
         expect(leftOut(rows, pick(rows, n))).toEqual([]);
       }),
-      HALF,
+      QUARTER,
     );
   });
 
-  it.each(parts(10))(
+  it.each(parts(5))(
     "over the limit, is whole rows in rank's order, the last one cut: new dark phone shots are the last to go (part %i)",
     () => {
       fc.assert(
-        fc.property(result, limit, ({ changes, columns }, n) => {
+        fc.property(result, limit, ({ changes, columns }, any) => {
           const rows = lines(changes, columns);
-          fc.pre(allPictures(rows).length > n);
+          const all = allPictures(rows).length;
+          fc.pre(all > 0);
+          // drawn below what the rows have, as most limits are above it
+          const n = any % all;
           // A picture names its row by file, so the files must be told apart.
           fc.pre(new Set(rows.map((r) => r.change.file)).size === rows.length);
           const front = frontOf(rows);
@@ -117,12 +120,12 @@ describe('pick, for any changes and limit', () => {
             if (!shown.has(row.change.file)) expect(rank(row, front)).toBeGreaterThanOrEqual(worst);
           }
         }),
-        { numRuns: 10 },
+        { numRuns: 20 },
       );
     },
   );
 
-  it.each(parts(2))('shows every screen up front: a row of it is in the front, whatever its names (part %i)', () => {
+  it.each(parts(4))('shows every screen up front: a row of it is in the front, whatever its names (part %i)', () => {
     fc.assert(
       fc.property(result, ({ changes, columns }) => {
         const rows = lines(changes, columns);
@@ -131,11 +134,11 @@ describe('pick, for any changes and limit', () => {
           expect(rows.some((r) => screenOf(r) === screen && front.has(r))).toBe(true);
         }
       }),
-      HALF,
+      QUARTER,
     );
   });
 
-  it.each(parts(2))('gives the same pictures for the same changes in any order (part %i)', () => {
+  it.each(parts(4))('gives the same pictures for the same changes in any order (part %i)', () => {
     fc.assert(
       fc.property(
         result.chain(({ changes, columns }) =>
@@ -150,13 +153,13 @@ describe('pick, for any changes and limit', () => {
           expect(pick(lines(shuffled, columns), n)).toEqual(pick(lines(changes, columns), n));
         },
       ),
-      HALF,
+      QUARTER,
     );
   });
 });
 
 describe('leftOut, for any changes and limit', () => {
-  it.each(parts(2))('splits the screens: one left out has no picture, every other at least one (part %i)', () => {
+  it.each(parts(4))('splits the screens: one left out has no picture, every other at least one (part %i)', () => {
     fc.assert(
       fc.property(result, limit, ({ changes, columns }, n) => {
         const rows = lines(changes, columns);
@@ -167,13 +170,13 @@ describe('leftOut, for any changes and limit', () => {
           expect(left.has(screen)).toBe(!any);
         }
       }),
-      HALF,
+      QUARTER,
     );
   });
 });
 
 describe('renderTable, for any changes and limit', () => {
-  it.each(parts(2))('never throws, keeps no left-out screen in its rows, and counts every screen (part %i)', () => {
+  it.each(parts(4))('never throws, keeps no left-out screen in its rows, and counts every screen (part %i)', () => {
     fc.assert(
       fc.property(result, limit, ({ changes, columns }, n) => {
         const rows = lines(changes, columns);
@@ -196,7 +199,7 @@ describe('renderTable, for any changes and limit', () => {
           if (left.includes(screenOf(row))) expect(md).not.toContain(`alt="${row.label},`);
         }
       }),
-      HALF,
+      QUARTER,
     );
   });
 
