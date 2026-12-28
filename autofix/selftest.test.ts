@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { testApp } from '../review/testApp.ts';
+import { testFolder } from '../review/testApp.ts';
 import { scheduledTasks, selftest } from './selftest.ts';
 
 // Workflows written as JSON, which is YAML, so JSON.parse can stand in for
@@ -19,8 +19,8 @@ const parse = { parse: JSON.parse };
 
 describe('selftest', () => {
   it('passes an app with no settings, and one with its own checks', async () => {
-    expect((await selftest(testApp(WORKFLOWS), parse)).join('\n')).toContain('1 CI-fix check(s)');
-    const root = testApp({
+    expect((await selftest(testFolder(WORKFLOWS), parse)).join('\n')).toContain('1 CI-fix check(s)');
+    const root = testFolder({
       ...WORKFLOWS,
       'package.json': JSON.stringify({ scripts: { lint: 'eslint .', test: 'vitest' } }),
       Makefile: 'check:\n\tnpm run lint\n',
@@ -38,23 +38,23 @@ describe('selftest', () => {
     expect(log).toContain('triggers: CI, Claude Review; exempt: none');
   });
   it('fails on settings that do not parse', async () => {
-    const root = testApp({ ...WORKFLOWS, '.github/ci.json': '{"autofix": {"ciFixChecks": [1]}}' });
+    const root = testFolder({ ...WORKFLOWS, '.github/ci.json': '{"autofix": {"ciFixChecks": [1]}}' });
     await expect(selftest(root, parse)).rejects.toThrow('must be a list');
   });
   it('fails a check the app cannot run', async () => {
-    const root = testApp({
+    const root = testFolder({
       ...WORKFLOWS,
       '.github/ci.json': JSON.stringify({ autofix: { ciFixChecks: ['`npm run lint`'] } }),
     });
     await expect(selftest(root, parse)).rejects.toThrow('no "lint" script');
   });
   it('fails a pull-request workflow missing from the trigger list', async () => {
-    const root = testApp({
+    const root = testFolder({
       ...WORKFLOWS,
       '.github/workflows/e2e.yml': workflow({ name: 'E2E', on: { pull_request: null } }),
     });
     await expect(selftest(root, parse)).rejects.toThrow('e2e.yml ("E2E") runs on pull requests');
-    const exempt = testApp({
+    const exempt = testFolder({
       ...WORKFLOWS,
       '.github/workflows/e2e.yml': workflow({ name: 'E2E', on: { pull_request: null } }),
       '.github/ci.json': JSON.stringify({ autofix: { exempt: { E2E: 'why' } } }),
@@ -62,13 +62,13 @@ describe('selftest', () => {
     expect((await selftest(exempt, parse)).join('\n')).toContain('exempt: E2E');
   });
   it("skips the trigger check while the app's autofix isn't this action", async () => {
-    const root = testApp({
+    const root = testFolder({
       ...WORKFLOWS,
       '.github/workflows/claude-autofix.yml': workflow({ ...STUB, jobs: {} }),
       '.github/workflows/e2e.yml': workflow({ name: 'E2E', on: 'pull_request' }),
     });
     expect((await selftest(root, parse)).join('\n')).toContain('triggers: not checked');
-    expect((await selftest(testApp({}), parse)).join('\n')).toContain('triggers: not checked');
+    expect((await selftest(testFolder({}), parse)).join('\n')).toContain('triggers: not checked');
   });
 });
 
@@ -83,7 +83,7 @@ describe('scheduledTasks', () => {
   const step = (task: string) =>
     `jobs:\n  fix:\n    steps:\n      - uses: jbhirsh/ci/autofix/scheduled@main\n        with:\n          name: x\n${task}`;
   it('renders each task a workflow names', () => {
-    const root = testApp({
+    const root = testFolder({
       '.github/workflows/canary.yml': step('          task: .github/autofix/x.md\n'),
       '.github/autofix/x.md': 'The task.',
     });
@@ -92,7 +92,7 @@ describe('scheduledTasks', () => {
     ]);
   });
   it("reads a task from this repo's tree for a workflow call with task_from: ci", () => {
-    const root = testApp({
+    const root = testFolder({
       '.github/workflows/sweep.yml':
         'jobs:\n  autofix:\n    uses: jbhirsh/ci/.github/workflows/scheduled-autofix.yml@main\n    with:\n      task_from: ci\n      task: autofix/scheduled/prompt.md\n  other:\n    uses: x/y@v1\n    with:\n      task: nope.md\n',
     });
@@ -101,14 +101,14 @@ describe('scheduledTasks', () => {
     ]);
   });
   it('fails a missing task, or a step naming none', () => {
-    const missing = testApp({
+    const missing = testFolder({
       '.github/workflows/canary.yml': step('          task: .github/autofix/x.md\n'),
     });
     expect(() => scheduledTasks(missing, settings)).toThrow("doesn't exist");
-    const none = testApp({ '.github/workflows/canary.yml': step('') });
+    const none = testFolder({ '.github/workflows/canary.yml': step('') });
     expect(() => scheduledTasks(none, settings)).toThrow('names no task');
   });
   it('passes an app with no workflows', () => {
-    expect(scheduledTasks(testApp({}), settings)).toEqual([]);
+    expect(scheduledTasks(testFolder({}), settings)).toEqual([]);
   });
 });

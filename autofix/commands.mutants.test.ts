@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { commandProblem, entryProblem } from './commands.ts';
+import { testFolder } from '../review/testApp.ts';
+import { appFacts, commandProblem, entryProblem } from './commands.ts';
 import type { AppFacts } from './commands.ts';
 
 const facts: AppFacts = {
@@ -8,6 +9,15 @@ const facts: AppFacts = {
   makeTargets: new Set(['check']),
   read: (file) => (file === 'ci.yml' ? '      - name: Step\n' : null),
 };
+
+describe('appFacts, make targets', () => {
+  it('reads a target at the start of a line, with spaces before its colon, and not one in a recipe', () => {
+    const root = testFolder({
+      Makefile: 'check:\n\t@echo note: hi\nspaced : dep\n  indented: x\nassigned := 1\nname.v-2_x:\n',
+    });
+    expect([...appFacts(root).makeTargets].sort()).toEqual(['check', 'name.v-2_x', 'spaced']);
+  });
+});
 
 describe('commandProblem, the words of a command', () => {
   it('reads words however much space is between them or round them', () => {

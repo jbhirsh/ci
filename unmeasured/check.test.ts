@@ -2,7 +2,8 @@ import { mkdtempSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { classify, failures, isSource, measuredFiles, readEntries, realPath } from './check.ts';
+import { testFolder, writeFiles } from '../review/testApp.ts';
+import { REPORT, classify, failures, isSource, measuredFiles, readEntries, readReport, realPath } from './check.ts';
 
 describe('isSource', () => {
   it('counts code, wherever it is', () => {
@@ -130,5 +131,18 @@ describe('realPath', () => {
     symlinkSync(dir, `${dir}-link`);
     expect(realPath(`${dir}-link`)).toBe(realPath(dir));
     expect(realPath('/no/such/file.ts')).toBe('/no/such/file.ts');
+  });
+});
+
+describe('readReport', () => {
+  it('says how to get a report when there is none, or it is not one', () => {
+    const root = testFolder({});
+    expect(() => readReport(root)).toThrow(/missing.*"json" reporter/);
+    writeFiles(root, { [REPORT]: '{"a": ' });
+    expect(() => readReport(root)).toThrow(/coverage-final\.json isn't valid JSON .*re-run the coverage run/);
+    writeFiles(root, { [REPORT]: '[]' });
+    expect(() => readReport(root)).toThrow("isn't a coverage report");
+    writeFiles(root, { [REPORT]: '{"a": {}}' });
+    expect(readReport(root)).toEqual({ a: {} });
   });
 });
