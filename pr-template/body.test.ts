@@ -198,7 +198,7 @@ describe('bodyProblems', () => {
     expect(bodyProblems(GOOD, head)).toEqual([]);
   });
 
-  // Long enough that per-line backtracking takes seconds, far past a test's 500 ms (test-limits/).
+  // Long enough that per-line backtracking takes seconds, far past a unit test's limit (test-limits/).
   it.each([
     ['a long run of "closes"', `## Goal\n\n${'closes '.repeat(60000)}`],
     ['a long run of table bodies', `## Plan\n\n${'<tbody>'.repeat(60000)}`],
@@ -344,7 +344,7 @@ describe('renderedLines', () => {
     expect(bodyProblems(GOOD.replace('Why.', '<!--\nnote\n-->\nWhy.'))).toEqual([]);
   });
 
-  // Long enough that a quadratic parser takes seconds, far past a test's 500 ms (test-limits/).
+  // Long enough that a quadratic parser takes seconds, far past a unit test's limit (test-limits/).
   it('is linear on a long heading', () => {
     expect(bodyProblems(`## a${' '.repeat(200000)}b`)).toHaveLength(2);
   });

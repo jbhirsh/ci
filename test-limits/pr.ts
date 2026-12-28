@@ -3,7 +3,7 @@
 
 import type { Api } from '../lib/comment.ts';
 import { pages } from '../lib/github.ts';
-import { added, exceptionsIn, isTestFile } from './exceptions.ts';
+import { added, exceptionsIn, isIntegrationFile, isTestFile } from './exceptions.ts';
 import type { Exception } from './exceptions.ts';
 import { texts } from './fetch.ts';
 import type { Want } from './fetch.ts';
@@ -65,7 +65,9 @@ export function newExceptions(api: Api, repo: string, number: number, many: Many
   );
   // Every changed test file is read at the head. A title edited far below its comment leaves the
   // mark out of the patch.
-  const here = tests.filter((file) => file.status !== 'removed' && isTestFile(file.filename));
+  const here = tests.filter(
+    (file) => file.status !== 'removed' && isTestFile(file.filename) && !isIntegrationFile(file.filename),
+  );
   const found = textsOf(
     repo,
     here,

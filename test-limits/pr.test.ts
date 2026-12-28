@@ -160,6 +160,11 @@ describe('newExceptions', () => {
     log.mockRestore();
   });
 
+  it('asks nothing for a comment in an integration test, which run.ts refuses', () => {
+    const { call } = api([{ filename: 'a.integration.test.ts', status: 'added', sha: 'h' }], { h: test('t', 'r') }, {});
+    expect(newExceptions(call, 'o/r', 1)).toEqual([]);
+  });
+
   it('refuses a PR with more files than GitHub lists', () => {
     const many = Array.from({ length: 100 }, () => ({ filename: 'a.ts', status: 'added', sha: 'x' }));
     const { call } = api(many, {}, {});

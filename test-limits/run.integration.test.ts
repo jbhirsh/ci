@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { runTimed } from './run.ts';
 
@@ -14,6 +15,21 @@ describe('runTimed', () => {
 
   it('gives no times when none were written', () => {
     expect(runTimed(node('0'))).toEqual({ status: 0, times: null });
+  });
+});
+
+describe('runTimed, what it sets for node', () => {
+  const script = "require('fs').writeFileSync(process.env.TEST_TIMES,JSON.stringify({node:process.env.NODE_OPTIONS}))";
+  const preload = `--import=${pathToFileURL(path.join(import.meta.dirname, 'starts.ts')).href}`;
+
+  it.each([
+    ['', preload],
+    ['--no-warnings', `--no-warnings ${preload}`],
+  ])('adds its preload to NODE_OPTIONS "%s"', (given, expected) => {
+    vi.stubEnv('NODE_OPTIONS', given);
+    const { times } = runTimed(['node', '-e', script, '--']);
+    expect((times as unknown as { node: string }).node).toBe(expected);
+    vi.unstubAllEnvs();
   });
 });
 
@@ -39,6 +55,9 @@ describe('runTimed, its command and its files', () => {
   it('adds none to a command that names one, and leaves no directory', () => {
     const { args, out } = given('--reporter=junit', 'x');
     expect(reporters(args)).toEqual(['--reporter=junit']);
+    // the command's own two, then what runTimed adds and nothing else
+    expect(args.slice(0, 2)).toEqual(['--reporter=junit', 'x']);
+    expect(args).toHaveLength(4);
     expect(args).toContain('--includeTaskLocation');
     expect(existsSync(path.dirname(out))).toBe(false);
   });

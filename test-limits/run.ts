@@ -1,6 +1,6 @@
-// Runs an app's unit tests and fails on a slow one (ci#483; judge.ts has the limits). A slow
-// test's file is timed again without coverage, one file at a time, up to TRIES times. Its best time
-// counts, so a passing slow moment fails nothing. A failure in those tries fails no build by itself.
+// Runs an app's Vitest tests and holds them to judge.ts's rules (ci#483). A slow test's file is
+// timed again without coverage, one file at a time, up to TRIES times. Its best time counts, so a
+// passing slow moment fails nothing. A failure in those tries fails no build by itself.
 //
 //     node test-limits/run.ts                     # npm run test:coverage --
 //     TEST_COMMAND='npx vitest run' node test-limits/run.ts
@@ -12,14 +12,16 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { summary } from '../lib/actions.ts';
 import { isMain } from '../lib/entry.ts';
 import { isTestFile, marksIn } from './exceptions.ts';
 import { confirmed, HARD_LIMIT, judge, type Judged, LIMIT, type Verdict } from './judge.ts';
 import type { Times } from './reporter.ts';
+import type { Start } from './starts.ts';
 
 const REPORTER = fileURLToPath(new URL('reporter.ts', import.meta.url));
+const STARTS = pathToFileURL(fileURLToPath(new URL('starts.ts', import.meta.url))).href;
 const SLOWEST = 10;
 /** How often a slow test is timed again before it fails. */
 export const TRIES = 3;
@@ -40,15 +42,26 @@ export function again(command: readonly string[], files: readonly string[]) {
 export const runTimed: Runner = ([program, ...args], cwd) => {
   const dir = mkdtempSync(path.join(tmpdir(), 'test-limits-'));
   const out = path.join(dir, 'times.json');
+  const starts = path.join(dir, 'starts.jsonl');
   try {
     // naming a reporter drops Vitest's own, and a failure would print nothing
     const shown = args.some((arg) => arg.startsWith('--reporter')) ? [] : defaults();
     const { status } = spawnSync(program, [...args, ...shown, '--includeTaskLocation', `--reporter=${REPORTER}`], {
       cwd,
       stdio: 'inherit',
-      env: { ...process.env, TEST_TIMES: out },
+      env: {
+        ...process.env,
+        TEST_TIMES: out,
+        TEST_STARTS: starts,
+        NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --import=${STARTS}`.trim(),
+      },
     });
-    return { status: status ?? 1, times: existsSync(out) ? (JSON.parse(readFileSync(out, 'utf8')) as Times) : null };
+    const times = existsSync(out) ? (JSON.parse(readFileSync(out, 'utf8')) as Times) : null;
+    if (times && existsSync(starts)) {
+      const lines = readFileSync(starts, 'utf8').trim().split('\n');
+      times.starts = lines.map((line) => JSON.parse(line) as Start);
+    }
+    return { status: status ?? 1, times };
   } finally {
     rmSync(dir, { recursive: true });
   }
@@ -77,7 +90,7 @@ export function report(times: Times, verdict: Verdict, over: readonly Judged[]) 
     ['Slowest', slowest],
   ];
   return [
-    '### Unit test times',
+    '### Test times',
     ...sections.filter(([, rows]) => rows.length > 0).map(([title, rows]) => `**${title}**\n\n${table(rows)}`),
   ].join('\n\n');
 }
@@ -122,7 +135,12 @@ export function main(
   for (const { file, name, why } of verdict.refused) {
     log(`::error::${where(file)}: a "// slow-test:" comment excuses nothing: ${why} (${name}).`);
   }
-  return over.length + verdict.refused.length > 0 ? 1 : 0;
+  for (const { file, program } of verdict.started) {
+    log(
+      `::error::${where(file)}: a unit test starts no program, and this starts ${program.replaceAll('\n', '%0A')}. Fake it, or name the file *.integration.test.*.`,
+    );
+  }
+  return over.length + verdict.refused.length + verdict.started.length > 0 ? 1 : 0;
 }
 
 /* c8 ignore start: the CLI's lines */

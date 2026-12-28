@@ -3,6 +3,9 @@ import { importOnly, runAsScript } from '../lib/test-script.ts';
 import { passOn } from './pass-on.ts';
 import type { Api } from '../lib/comment.ts';
 
+// the script's own run asks `gh`, which this answers without starting it
+vi.mock('node:child_process', async () => (await import('../lib/test-programs.ts')).childProcess);
+
 const REPO = 'jbhirsh/BoardGames';
 const [OLD, HEAD, MERGE] = ['a', 'b', 'c'].map((c) => c.repeat(40));
 const ENV = {

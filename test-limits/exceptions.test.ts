@@ -156,6 +156,7 @@ describe('the reading of a marked call, at its edges', () => {
 
   it('takes no title from a call that is not there', () => {
     expect(of("it = wrap('a');").title).toBeNull();
+    expect(of("it ='a'; f();").title).toBeNull();
     expect(of("it.each?.(rows)('a', f);").title).toBeNull();
   });
 
