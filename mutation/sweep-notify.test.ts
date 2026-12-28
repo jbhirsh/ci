@@ -1,8 +1,5 @@
-import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { bodyFor, failedParts, gh, main, notify, TITLE, LABEL } from './sweep-notify.ts';
+import { bodyFor, failedParts, main, notify, TITLE, LABEL } from './sweep-notify.ts';
 
 const env = { repo: 'o/r', runUrl: 'https://github.com/o/r/actions/runs/1', sha: 'abcdef1234567' };
 
@@ -98,35 +95,5 @@ describe('payloads and defaults', () => {
     expect(calls[0]!.args).toEqual(['api', 'repos//issues?state=open&per_page=100']);
     expect(JSON.parse(calls[1]!.input!)).toEqual({ body: bodyFor(['merge'], '', '') });
     expect(calls[1]!.input).toContain('mutation sweep of `` failed: [the run]()');
-  });
-});
-
-describe('gh', () => {
-  const withStub = (script: string, run: () => void) => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'gh-'));
-    const stub = path.join(dir, 'gh');
-    writeFileSync(stub, `#!/bin/sh\n${script}\n`);
-    chmodSync(stub, 0o755);
-    const was = process.env.PATH;
-    process.env.PATH = `${dir}:${was}`;
-    try {
-      run();
-    } finally {
-      process.env.PATH = was;
-    }
-  };
-
-  it('returns what gh printed, passing its input on', () => {
-    withStub('cat; echo " $1"', () => expect(gh(['api'], 'body')).toBe('body api\n'));
-  });
-
-  it('names only the first three arguments in its failure message', () => {
-    withStub('exit 1', () => {
-      expect(() => gh(['api', '-X', 'POST', 'secret-path'])).toThrow(/^gh api -X POST failed: /);
-    });
-  });
-
-  it("throws with gh's own message when it fails", () => {
-    withStub('echo nope >&2; exit 1', () => expect(() => gh(['api', 'x'])).toThrow(/nope/));
   });
 });

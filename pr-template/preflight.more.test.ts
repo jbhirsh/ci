@@ -1,20 +1,11 @@
 // More preflight.ts cases: log, Prettier and Semgrep asks, checkout-state messages.
 
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { beforeEach, describe as suite, expect, it, vi } from 'vitest';
 import { describe } from './describe.ts';
-import {
-  formatting,
-  message,
-  preflight,
-  pushCommits,
-  realExists,
-  realRun,
-  findingLines,
-  semgrep,
-} from './preflight.ts';
+import { formatting, message, preflight, pushCommits, realExists, findingLines, semgrep } from './preflight.ts';
 import type { Deps, Ran } from './preflight.ts';
 
 vi.mock('./describe.ts', async (original) => ({
@@ -371,41 +362,7 @@ suite('message', () => {
   });
 });
 
-suite('realRun and realExists', () => {
-  const node = process.execPath;
-
-  it('runs a program in a directory and returns its status and both outputs', async () => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'run-'));
-    const out = await realRun(
-      node,
-      ['-e', 'console.log(process.cwd()); console.error("err"); process.exitCode = 3'],
-      dir,
-      30_000,
-    );
-    expect(out.status).toBe(3);
-    expect(out.output).toMatch(/\n?err\n$/);
-    expect(out.output.split('\n')[0]).toBe(realpathSync(dir));
-  });
-
-  it('takes more than a megabyte of output', async () => {
-    const out = await realRun(node, ['-e', 'process.stdout.write("x".repeat(2e6))'], tmpdir(), 30_000);
-    expect(out.status).toBe(0);
-    expect(out.output).toHaveLength(2e6);
-  });
-
-  it('gives no status for a program that cannot start', async () => {
-    const missing = await realRun('/nonexistent/program', [], tmpdir(), 30_000);
-    expect(missing.status).toBeNull();
-    expect(missing.output).toContain('ENOENT');
-    expect(missing.output).not.toContain('null');
-  });
-
-  it('gives no status for a program stopped by its timeout', async () => {
-    const slow = await realRun(node, ['-e', 'setInterval(() => {}, 1000)'], tmpdir(), 50);
-    expect(slow.status).toBeNull();
-    expect(slow.output).toContain('Command failed');
-  });
-
+suite('realExists', () => {
   it('says whether a file exists', () => {
     expect(realExists(import.meta.filename)).toBe(true);
     expect(realExists(`${import.meta.filename}.none`)).toBe(false);

@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -66,15 +65,6 @@ describe('setup', () => {
 
   it('throws, naming the path, where the clone has no rules', () => {
     expect(() => setup({ home: home(), clone: '/nowhere' })).toThrow('/nowhere/claude-rules/CLAUDE.md');
-  });
-
-  it('runs as a command', () => {
-    const h = home();
-    execFileSync(process.execPath, [join(clone, 'claude-rules/setup.ts'), '--cloud'], {
-      env: { ...process.env, HOME: h },
-    });
-    expect(link(h)).toBe(join(clone, 'claude-rules/CLAUDE.md'));
-    expect(read(h).hooks).toEqual(shared.hooks);
   });
 
   // In this process too, where the mutation run can see which arguments the command line reads.

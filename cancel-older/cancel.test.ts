@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cancelOlder, main } from './cancel.ts';
-import { importOnly, runAsScript } from '../lib/test-script.ts';
 import type { Api } from '../lib/comment.ts';
 
 const REPO = 'jbhirsh/BoardGames';
@@ -235,13 +234,5 @@ describe('main', () => {
       throw new Error('no PR today');
     });
     expect(log.mock.calls).toEqual([['Cancelled run 1 (bbbbbbb).'], ['::notice::cancel-older: no PR today']]);
-  });
-
-  it('runs as a script, and not on import', async () => {
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    await importOnly('cancel-older/cancel.ts');
-    expect(log).not.toHaveBeenCalled();
-    await runAsScript('cancel-older/cancel.ts', [], { ...ENV, PATH: '' });
-    expect(log).toHaveBeenCalledWith(expect.stringContaining('::notice::cancel-older:'));
   });
 });

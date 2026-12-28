@@ -5,99 +5,12 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { importOnly, runAsScript, stepOutputs } from '../lib/test-script.ts';
 import { fakeFetch } from './fakeFetch.ts';
-import { github, type Fetch } from './github.ts';
+import { type Fetch } from './github.ts';
 import { RETRY_NOTE, lastResult, main, oidcToken, refusedSignIn, report, reviewerEnv, stoppedBy } from './sdk.ts';
-import { appGit, testApp } from './testApp.ts';
-import * as tools from './tools.ts';
+import { OIDC, env, fakeSdk, oidc, success } from './test-sdk.ts';
+import type { Loose } from './test-sdk.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const OIDC = 'https://oidc.example/token?x=1';
-
-/**
- * Anything the fake SDK was handed: options, servers, tools, hooks. Read loosely, as the tests poke
- * at its parts.
- */
-type Loose = { [key: string]: Loose } & ((...args: unknown[]) => Promise<Loose>);
-
-/**
- * A fake Agent SDK: records options and yields messages (`then`'s from the second query); `throws`
- * throws after.
- */
-function fakeSdk(messages: unknown[], behaviour: { throws?: string; then?: unknown[] } = {}) {
-  const seen: { prompt?: string; options?: Loose; calls: { prompt: string; options: Loose }[] } = {
-    calls: [],
-  };
-  const sdk = {
-    createSdkMcpServer: (server: { name: string; tools: unknown[] }) => ({
-      type: 'sdk',
-      ...server,
-    }),
-    tool: (name: string, description: string, schema: unknown, handler: (args: unknown) => Promise<unknown>) => ({
-      name,
-      description,
-      schema,
-      handler,
-    }),
-    /**
-     * @yields {unknown} each message
-     */
-    query: async function* ({ prompt, options }: { prompt: string; options: Loose }) {
-      seen.prompt = prompt;
-      seen.options = options;
-      seen.calls.push({ prompt, options });
-      yield* seen.calls.length > 1 && behaviour.then ? behaviour.then : messages;
-      if (behaviour.throws) throw new Error(behaviour.throws);
-    },
-  };
-  return {
-    sdk: sdk as unknown as typeof import('@anthropic-ai/claude-agent-sdk'),
-    seen,
-  };
-}
-
-const success = {
-  type: 'result',
-  subtype: 'success',
-  is_error: false,
-  num_turns: 3,
-  total_cost_usd: 0.046,
-  result: 'done',
-  modelUsage: {
-    'claude-sonnet-5-5': {
-      inputTokens: 6,
-      outputTokens: 509,
-      cacheReadInputTokens: 20384,
-      cacheCreationInputTokens: 15465,
-      costUSD: 0.0458,
-    },
-  },
-};
-
-function env(over: Record<string, string> = {}): Record<string, string> {
-  return {
-    RUNNER_TEMP: mkdtempSync(path.join(tmpdir(), 'review-sdk-')),
-    PROMPT: 'Review it.',
-    MAX_TURNS: '40',
-    CI_DIR: '/ci',
-    REPO: 'o/r',
-    PR: '7',
-    BASE_REF: 'main',
-    HEAD_SHA: 'a'.repeat(40),
-    GH_TOKEN: 'ghs_claude',
-    GITHUB_TOKEN: 'ghs_job',
-    PATH: '/usr/bin',
-    HOME: '/home/runner',
-    ANTHROPIC_FEDERATION_RULE_ID: 'fdrl_1',
-    ANTHROPIC_ORGANIZATION_ID: 'org',
-    ACTIONS_ID_TOKEN_REQUEST_URL: OIDC,
-    ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'bearer',
-    ...over,
-  };
-}
-
-const oidc = fakeFetch({
-  [`GET ${OIDC}&audience=${encodeURIComponent('https://api.anthropic.com')}`]: [200, { value: 'jwt-1' }],
-});
 
 describe('main, on a pass that outlives its identity token', () => {
   it('writes a new identity token while the pass runs', async () => {
@@ -196,78 +109,6 @@ describe('main', () => {
       'post_summary',
     ]);
     expect(servers.github_inline_comment.tools[0].name).toBe('create_inline_comment');
-  });
-
-  it('hands each tool its arguments, and each server loads up front', async () => {
-    // A PR's checkout: origin/dev is its base, and HEAD one commit on.
-    const root = testApp({ 'a.ts': 'one\n' });
-    const git = (...args: string[]) => appGit(root, ...args).trim();
-    git('update-ref', 'refs/remotes/origin/dev', 'HEAD');
-    writeFileSync(path.join(root, 'a.ts'), 'two\n');
-    git('commit', '-q', '--no-gpg-sign', '-am', 'change a');
-    const headSha = git('rev-parse', 'HEAD');
-    const routes: Record<string, [number, unknown]> = {
-      'GET https://api.github.com/repos/o/r/pulls/7': [200, { title: 'T', body: 'B' }],
-      'GET https://api.github.com/repos/o/r/pulls/7/comments?per_page=100': [200, []],
-      'GET https://api.github.com/repos/o/r/issues/7/comments?per_page=100': [200, []],
-    };
-    const fetchImpl: Fetch = (url, init) => (url.startsWith(OIDC) ? oidc(url, init) : fakeFetch(routes)(url, init));
-    const { sdk, seen } = fakeSdk([success]);
-    await main(env({ BASE_REF: 'dev', HEAD_SHA: headSha }), { sdk, fetchImpl, root });
-    const ctx = {
-      repoDir: root,
-      base: 'dev',
-      repo: 'o/r',
-      pr: '7',
-      headSha,
-      api: github('ghs_claude', fetchImpl),
-    };
-    const servers = (seen.options as Loose).mcpServers;
-    expect(servers.review.alwaysLoad).toBe(true);
-    expect(servers.github_inline_comment.alwaysLoad).toBe(true);
-    type Tool = { name: string; schema: Record<string, unknown>; handler: Loose };
-    const all = [
-      ...(servers.review.tools as unknown as Tool[]),
-      ...(servers.github_inline_comment.tools as unknown as Tool[]),
-    ];
-    const byName = Object.fromEntries(all.map((t) => [t.name, t]));
-    const wrapped = async (r: tools.Result | Promise<tools.Result>) => {
-      const { text, isError } = await r;
-      return { content: [{ type: 'text', text }], isError: isError === true };
-    };
-    const cases: [string, Record<string, unknown>, Promise<unknown>, string[]][] = [
-      ['diff', { paths: ['a.ts'] }, wrapped(tools.diff(ctx, { paths: ['a.ts'] })), ['paths', 'part']],
-      ['diff_list', {}, wrapped(tools.listing(ctx, '--name-status')), []],
-      ['diff_stat', {}, wrapped(tools.listing(ctx, '--stat')), []],
-      [
-        'show',
-        { ref: 'origin/dev', path: 'a.ts' },
-        wrapped(tools.show(ctx, { ref: 'origin/dev', path: 'a.ts' })),
-        ['ref', 'path'],
-      ],
-      ['log', {}, wrapped(tools.log(ctx)), []],
-      ['commit', { sha: headSha }, wrapped(tools.commit(ctx, { sha: headSha })), ['sha']],
-      ['pr', {}, wrapped(tools.pr(ctx)), []],
-      ['post_summary', { body: ' ' }, wrapped(tools.postSummary(ctx, { body: ' ' })), ['body']],
-      [
-        'create_inline_comment',
-        { path: 'nope.ts', line: 1, body: 'x' },
-        wrapped(tools.inlineComment(ctx, { path: 'nope.ts', line: 1, body: 'x' })),
-        ['path', 'line', 'startLine', 'side', 'body'],
-      ],
-    ];
-    for (const [name, args, expected, keys] of cases) {
-      expect(await byName[name].handler(args), name).toEqual(await expected);
-      expect(Object.keys(byName[name].schema), name).toEqual(keys);
-    }
-    // A tool that answered is no error; the base is BASE_REF's.
-    expect(await byName.show.handler({ ref: 'origin/dev', path: 'a.ts' })).toEqual({
-      content: [{ type: 'text', text: 'one\n' }],
-      isError: false,
-    });
-    const side = byName.create_inline_comment.schema.side as { safeParse: (v: unknown) => Loose };
-    expect(['RIGHT', 'LEFT', undefined].map((v) => side.safeParse(v).success)).toEqual([true, true, true]);
-    expect(side.safeParse('UP').success).toBe(false);
   });
 
   it('reads the base as main without BASE_REF', async () => {

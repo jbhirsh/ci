@@ -53,6 +53,14 @@ export function writeFiles(root: string, files: Record<string, string>) {
   }
 }
 
+/** A folder that holds `files` and no repository, for code that runs no git. */
+export function folder(files: Record<string, string>): string {
+  const root = mkdtempSync(path.join(tmpdir(), 'mutation-folder-'));
+  made.push(root);
+  writeFiles(root, files);
+  return root;
+}
+
 /**
  * A repository on `main` whose first commit holds `files`, with functions to commit more and run
  * git in it.

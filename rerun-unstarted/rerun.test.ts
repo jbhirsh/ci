@@ -1,8 +1,6 @@
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
-import { gh, rerun, RERUNS, sweep, UNSTARTED, WATCHED, type Call } from './rerun.ts';
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { rerun, RERUNS, sweep, UNSTARTED, WATCHED, type Call } from './rerun.ts';
 import { parse } from 'yaml';
 
 const ENV = {
@@ -237,24 +235,6 @@ describe('sweep, when it cannot go on', () => {
     const { call, posted } = world('API rate limit exceeded');
     expect(() => sweep(env, call, NOW)).toThrow('run 20: API rate limit exceeded');
     expect(posted).toHaveLength(2);
-  });
-});
-
-describe('gh', () => {
-  it('runs as the job, or with the token it is given and the rest of the environment', () => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'rerun-'));
-    const stub = path.join(dir, 'gh');
-    writeFileSync(stub, '#!/bin/sh\necho "$GH_TOKEN $KEPT $1"\n');
-    chmodSync(stub, 0o755);
-    vi.stubEnv('PATH', `${dir}:${process.env.PATH ?? ''}`);
-    vi.stubEnv('GH_TOKEN', 'job');
-    vi.stubEnv('KEPT', 'kept');
-    try {
-      expect(gh(['api'])).toBe('job kept api\n');
-      expect(gh(['api'], 'app')).toBe('app kept api\n');
-    } finally {
-      vi.unstubAllEnvs();
-    }
   });
 });
 
