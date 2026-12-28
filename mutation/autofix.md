@@ -1,12 +1,12 @@
 <!--
 The task Claude autofix's scheduled mode (jbhirsh/ci autofix/scheduled) gets
-when an app's monthly mutation sweep fails (ci#289), the same in every app:
+when an app's weekly mutation sweep fails (ci#289), the same in every app:
 the app's caller passes `task_from: ci` and `task: mutation/autofix.md`. The
 globs a fix may change, and the lines it may never add, are the sweep report's
 outputs (mutation/sweep-report.ts); mutation/recheck.ts proves the fix. Keep
 what this says a fix may do in step with them. -->
 
-The monthly mutation sweep (jbhirsh/ci `.github/workflows/mutation-sweep.yml`)
+The weekly mutation sweep (jbhirsh/ci `.github/workflows/mutation-sweep.yml`)
 runs Stryker over every file the app's Stryker config mutates, split into
 shards. That config is `stryker.config.json` unless `.github/ci.json`'s
 `mutation.strykerConfig` names another. The report above says which of two

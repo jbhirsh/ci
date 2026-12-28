@@ -1,6 +1,6 @@
 name: Mutation sweep shard
 description: >-
-  The monthly mutation sweep, part 2 (one of the mutation-sweep workflow's
+  The weekly mutation sweep, part 2 (one of the mutation-sweep workflow's
   shard jobs): mutates one shard's files from no results, with the Stryker
   config less its break threshold, since one part's score says nothing
   about the whole, with at least 30 minutes for the first test run (Stryker's

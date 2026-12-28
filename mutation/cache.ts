@@ -1,8 +1,8 @@
 // The cache keys Stryker's incremental results are saved and restored under.
 //
 // Keys can't be overwritten, so each run saves its own and prefixes restore the newest.
-// `<prefix>-pr-<n>-` holds a PR's last results. `<prefix>-main-` holds main's baseline (last sweep
-// or merge run). PRs see only their own caches and main's, so results never leak between PRs. Keys
+// `<prefix>-pr-<n>-` holds a PR's last results. `<prefix>-main-` holds main's baseline (the
+// last sweep). PRs see only their own caches and main's, so results never leak between PRs. Keys
 // use PR numbers: branch names may hold commas, keys can't.
 //
 // Usage: node cache.ts pr <number> | main

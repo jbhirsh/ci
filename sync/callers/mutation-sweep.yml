@@ -1,0 +1,71 @@
+name: Mutation sweep
+
+# The weekly full StrykerJS sweep, sharded, saved as main's baseline (jbhirsh/ci's
+# mutation-sweep.yml; settings in .github/ci.json's `mutation`). Its own file, so PRs don't
+# list a skipped check. It runs with the weekly audit.
+#
+# `autofix: true` sends a failure to Claude's draft PR, at most once a month, proved by
+# mutation/recheck.ts (jbhirsh/ci#289). `retry: true` reruns lost shards once.
+#
+# The canonical copy (sync/manifest.json): change it in jbhirsh/ci, never in an app.
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+# Queued, not cancelled: Stryker writes its results only when a run ends, so
+# a cancelled run saves nothing.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+permissions:
+  contents: read
+
+jobs:
+  sweep:
+    name: Mutation sweep
+    # issues: write lets the sweep's last job open an issue when a failure doesn't
+    # go to Claude
+    permissions:
+      contents: read
+      issues: write
+    uses: jbhirsh/ci/.github/workflows/mutation-sweep.yml@main
+    with:
+      autofix: true
+      retry: true
+
+  autofix:
+    needs: sweep
+    if: ${{ !cancelled() && needs.sweep.outputs.failed == 'true' }}
+    uses: jbhirsh/ci/.github/workflows/scheduled-autofix.yml@main
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+      id-token: write
+    secrets:
+      bot_pr_token: ${{ secrets.BOT_PR_TOKEN }}
+    with:
+      name: mutation-sweep
+      label: mutation-sweep
+      title: Mutation sweep failed
+      task_from: ci
+      task: mutation/autofix.md
+      report_artifact: ${{ needs.sweep.outputs.report }}
+      report_file: sweep-report.md
+      allowed: ${{ needs.sweep.outputs.allowed }}
+      refused: |
+        .github/**
+        package.json
+        package-lock.json
+      refused_lines: ${{ needs.sweep.outputs.refused-lines }}
+      recheck: node "$CI_DIR/mutation/recheck.ts"
+      recheck_data: ${{ needs.sweep.outputs.recheck-data }}
+      recheck_setup: mutation
+      # At least one shard's limit in every app (`mutation.sweep.timeoutMinutes`,
+      # .github/ci.json)
+      recheck_minutes: 300

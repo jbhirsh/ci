@@ -1,15 +1,17 @@
-# This repo's monthly mutation sweep (ci#157), via mutation-sweep.yml with
-# `.github/ci.json`'s `mutation` settings. It includes static mutants, so uses
-# 16 shards. It runs a day after the apps' sweeps to avoid queueing.
+# This repo's weekly mutation sweep (ci#157), via mutation-sweep.yml with
+# `.github/ci.json`'s `mutation` settings. It includes static mutants, so it
+# uses more shards. Mondays 10:00 UTC, four hours after the apps' sweeps and
+# weekly audits, to avoid queueing.
 #
-# A failed sweep goes to Claude (ci#289), whose draft PR mutation/recheck.ts
-# proves separately (mutation/autofix.md). `retry: true` first reruns shards
-# that lost runners.
+# A failed sweep goes to Claude (ci#289) at most once a month
+# (mutation/sweep-report.ts). Its draft PR mutation/recheck.ts proves
+# separately (mutation/autofix.md). `retry: true` first reruns shards that
+# lost runners.
 name: Mutation sweep
 
 on:
   schedule:
-    - cron: "0 6 2 * *"
+    - cron: "0 10 * * 1"
   workflow_dispatch:
 
 permissions:

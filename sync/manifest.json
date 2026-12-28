@@ -84,6 +84,11 @@
       }
     },
     {
+      "path": ".github/workflows/mutation-sweep.yml",
+      "source": "sync/callers/mutation-sweep.yml",
+      "apps": ["BoardGames", "fog-and-frontier", "sift"]
+    },
+    {
       "path": ".github/workflows/mutation-sweep-retry.yml",
       "source": ".github/workflows/mutation-sweep-retry.yml",
       "apps": ["BoardGames", "fog-and-frontier", "sift"]
@@ -312,7 +317,7 @@
     },
     {
       "source": ".github/workflows/mutation-sweep.yml",
-      "why": "A reusable workflow the apps call at @main from a mutation-sweep.yml of their own, on the app's own schedule; no canonical caller exists yet."
+      "why": "A reusable workflow the apps call at @main from the synced mutation-sweep.yml caller, so no file of an app is a copy of it."
     },
     {
       "source": ".github/workflows/job-reports.yml",

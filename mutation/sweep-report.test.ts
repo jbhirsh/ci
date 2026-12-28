@@ -7,6 +7,7 @@ import {
   failedTests,
   fileCounts,
   filesLeft,
+  handsOver,
   lastLines,
   main,
   MAX_LOG_LINES,
@@ -49,6 +50,16 @@ describe('failedTests', () => {
     ]);
   });
 
+  it('leaves out lines of spaces, and trims only the first', () => {
+    const log = '  tests failed in the initial test run: \n   \n  one \n[1] ERROR x';
+    expect(failedTests(log)).toEqual(['tests failed in the initial test run:', '  one ']);
+  });
+
+  it('quotes nothing more when the error follows at once, and a lone last line whole', () => {
+    expect(failedTests('tests failed in the initial test run\nERROR x\ny')).toHaveLength(1);
+    expect(failedTests('tests failed in the initial test run\nonly')).toHaveLength(2);
+  });
+
   it('is null for a log with no failed initial run', () => {
     expect(failedTests('INFO all good\nDone in 3 minutes.')).toBeNull();
   });
@@ -68,6 +79,7 @@ describe('lastLines', () => {
   it('gives the last non-blank lines', () => {
     expect(lastLines('a\n\nb\nc\n\n', 2)).toEqual(['b', 'c']);
     expect(lastLines('a\nb', 30)).toEqual(['a', 'b']);
+    expect(lastLines('a\n  \nb')).toEqual(['a', 'b']);
   });
 });
 
@@ -96,6 +108,20 @@ describe('filesLeft', () => {
       ['src/d.ts', 1],
       ['src/e.ts', 0],
     ]);
+  });
+});
+
+describe('fileCounts and filesLeft', () => {
+  it('counts mutants that ran out of time as valid', () => {
+    const report: Report = { files: { 'a.ts': { mutants: mutants(['Killed', 'Timeout', 'Timeout', 'Survived']) } } };
+    expect(fileCounts(report, '/app')[0].valid).toBe(4);
+  });
+
+  it('sorts files with as many left by name, whichever comes first', () => {
+    const left = { mutants: mutants(['NoCoverage', 'NoCoverage']) };
+    const names = (files: Report['files']) => filesLeft({ files }, '/app').map((f) => f.file);
+    expect(names({ 'a.ts': left, 'b.ts': left, 'c.ts': left })).toEqual(['a.ts', 'b.ts', 'c.ts']);
+    expect(names({ 'c.ts': left, 'b.ts': left, 'a.ts': left })).toEqual(['a.ts', 'b.ts', 'c.ts']);
   });
 });
 
@@ -175,7 +201,10 @@ describe('build', () => {
     });
     expect(report.data).toEqual({ kind: 'other' });
     expect(report.allowed).toEqual([...TEST_GLOBS, 'stryker.config.json']);
-    expect(report.markdown).toContain('### Shard 4\n\n```text\nInitial test run timed out\n```');
+    expect(report.markdown).not.toContain('No shard left a log');
+    expect(report.markdown).toContain(
+      '## What the logs end with\n\n### Shard 4\n\n```text\nInitial test run timed out\n```',
+    );
   });
 
   it('says when no shard left a log, and names no part when none is named', () => {
@@ -240,6 +269,8 @@ describe('main', () => {
     const env = { RESULTS: '{"merge":"failure"}', RUN_URL: 'https://x/runs/1', SHA: 'abc' };
     expect(main(['logs', 'results.json', 'out'], env, root)).toBe(0);
     const md = readFileSync(path.join(root, 'out/sweep-report.md'), 'utf8');
+    expect(console.log).toHaveBeenCalledWith(md);
+    expect(md).toContain('https://x/runs/1');
     // The static survivor is the sweep's report-only part, not Claude's.
     expect(md).toContain('| `src/a.ts` | 1 | 0 | 0.00% |');
     expect(md).toContain('(break: 80)');
@@ -276,9 +307,44 @@ describe('main', () => {
     expect(JSON.parse(out.read()['recheck-data']).files[0].survived).toBe(1);
   });
 
+  it("hands only a month's first scheduled sweep to Claude", () => {
+    const { root, out } = app();
+    const run = (day: string) =>
+      main(
+        ['missing', 'missing.json', 'out'],
+        { RESULTS: '{"merge":"failure"}', GITHUB_EVENT_NAME: 'schedule' },
+        root,
+        new Date(`2027-02-${day}T06:00:00Z`),
+      );
+    expect(run('08')).toBe(0);
+    // The report is still there to read, but nothing starts the fix.
+    expect(readFileSync(path.join(root, 'out/sweep-report.md'), 'utf8')).toContain('sweep');
+    expect(out.read()).toEqual({});
+    expect(run('01')).toBe(0);
+    expect(out.read().failed).toBe('true');
+  });
+
   it('refuses a short command line', () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect(main(['logs'], {}, '/nowhere')).toBe(2);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    for (const args of [[], ['logs'], ['logs', 'results'], ['logs', '', 'out'], ['', 'results', 'out']]) {
+      expect(main(args, {}, '/nowhere')).toBe(2);
+    }
+    expect(error).toHaveBeenCalledTimes(5);
+    expect(error).toHaveBeenCalledWith(expect.stringMatching(/^Usage: /));
+  });
+});
+
+describe('handsOver', () => {
+  it('takes one Monday sweep a month', () => {
+    for (let month = 0; month < 12; month++) {
+      const days = Array.from({ length: 31 }, (_, i) => new Date(Date.UTC(2027, month, i + 1, 23, 59)));
+      const mondays = days.filter((d) => d.getUTCMonth() === month && d.getUTCDay() === 1);
+      expect(mondays.map((d) => handsOver('schedule', d))).toEqual(mondays.map((_, i) => i === 0));
+    }
+  });
+
+  it('always takes a sweep started by hand', () => {
+    expect(handsOver('workflow_dispatch', new Date('2027-02-28T06:00:00Z'))).toBe(true);
   });
 });
 

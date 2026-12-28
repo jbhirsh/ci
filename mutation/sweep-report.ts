@@ -1,4 +1,4 @@
-// A failed monthly sweep's report to Claude, for autofix apps (mutation-sweep.yml's `report` job;
+// A failed weekly sweep's report to Claude, for autofix apps (mutation-sweep.yml's `report` job;
 // ci#289). Without it, sweep-notify.ts opens the owner's issue.
 //
 // Usage (in the app's checkout, or APP_ROOT):
@@ -226,8 +226,21 @@ export function readLogs(dir: string): ShardLog[] {
     }));
 }
 
+/**
+ * Whether a failed sweep goes to Claude, whose fix costs API credit. Sweeps are weekly, so of the
+ * scheduled ones only a month's first does, by its UTC date. A new run by hand always does.
+ */
+export function handsOver(event: string | undefined, now: Date): boolean {
+  return event !== 'schedule' || now.getUTCDate() <= 7;
+}
+
 /** The command line. Returns the exit code. */
-export function main(args: string[], env: Record<string, string | undefined> = process.env, root: string = appRoot()) {
+export function main(
+  args: string[],
+  env: Record<string, string | undefined> = process.env,
+  root: string = appRoot(),
+  now: Date = new Date(),
+) {
   const [logsDir, resultsFile, outDir] = args;
   if (!logsDir || !resultsFile || !outDir) {
     console.error('Usage: sweep-report.ts <logs dir> <results file> <out dir>');
@@ -252,6 +265,8 @@ export function main(args: string[], env: Record<string, string | undefined> = p
   mkdirSync(at(outDir), { recursive: true });
   writeFileSync(path.join(at(outDir), 'sweep-report.md'), report.markdown);
   console.log(report.markdown);
+  // With no `failed`, no fix starts and the workflow's `notify` job opens the issue.
+  if (!handsOver(env.GITHUB_EVENT_NAME, now)) return 0;
   // Outputs are job outputs, not artifacts, so the fixer's job can't change them
   // (../autofix/scheduled/recheck.ts says why). `allowed` globs what a fix may change, and
   // `recheck-data` is what recheck.ts proves against.

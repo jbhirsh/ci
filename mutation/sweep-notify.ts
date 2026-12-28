@@ -1,6 +1,7 @@
-// Tells the owner a monthly mutation sweep failed (mutation-sweep.yml's `notify` job). Without it a
+// Tells the owner a weekly mutation sweep failed (mutation-sweep.yml's `notify` job). Without it a
 // failure only turns a run red that nobody opens. BoardGames' 2 December sweep stopped on one
-// failing test, unreported. It opens one "Mutation sweep failed" issue, or comments on the open one.
+// failing test, unreported. It opens one "Mutation sweep failed" issue, or comments on the open one or on
+// Claude's open fix.
 //
 //   node mutation/sweep-notify.ts      reads RESULTS (the jobs' results as JSON), RUN_URL, SHA and
 //                                       GITHUB_REPOSITORY, and calls `gh api` with GH_TOKEN
@@ -9,6 +10,8 @@ import { spawnSync } from 'node:child_process';
 import { isMain } from '../lib/entry.ts';
 
 export const TITLE = 'Mutation sweep failed';
+/** What Claude's fix is labelled (the callers' `autofix` job). */
+export const LABEL = 'mutation-sweep';
 
 /** Whether any part of the sweep failed (a cancelled run is the owner's own doing). */
 export function failedParts(results: Record<string, string>): string[] {
@@ -43,8 +46,10 @@ export function notify(
     number: number;
     title: string;
     pull_request?: unknown;
+    labels?: { name: string }[];
   }[];
-  const existing = open.find((i) => i.title === TITLE && !i.pull_request);
+  const isFix = (i: (typeof open)[number]) => i.pull_request && i.labels?.some((l) => l.name === LABEL);
+  const existing = open.find(isFix) ?? open.find((i) => i.title === TITLE && !i.pull_request);
   if (existing) {
     call(
       ['api', '-X', 'POST', `repos/${env.repo}/issues/${existing.number}/comments`, '--input', '-'],

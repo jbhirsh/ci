@@ -2,7 +2,7 @@ import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { bodyFor, failedParts, gh, main, notify, TITLE } from './sweep-notify.ts';
+import { bodyFor, failedParts, gh, main, notify, TITLE, LABEL } from './sweep-notify.ts';
 
 const env = { repo: 'o/r', runUrl: 'https://github.com/o/r/actions/runs/1', sha: 'abcdef1234567' };
 
@@ -41,6 +41,16 @@ describe('notify', () => {
     };
     return { calls, call };
   };
+
+  it("comments on Claude's open fix first", () => {
+    const { calls, call } = recorder([
+      { number: 3, title: TITLE },
+      { number: 4, title: 'Another PR', pull_request: {}, labels: [{ name: 'other' }] },
+      { number: 5, title: 'Fix the sweep', pull_request: {}, labels: [{ name: 'bug' }, { name: LABEL }] },
+    ]);
+    expect(notify({ shard: 'failure' }, env, call)).toBe(5);
+    expect(calls.at(-1)!.args).toContain('repos/o/r/issues/5/comments');
+  });
 
   it('opens nothing when nothing failed', () => {
     const { calls, call } = recorder([]);

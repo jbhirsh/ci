@@ -29,7 +29,7 @@ That PR merges itself once the app's checks pass.
   only.
 - **Tests that test the tests.** A test that passes whatever the code does fails here. Mutation
   testing with [StrykerJS](https://stryker-mutator.io) covers the lines a PR changed, with a
-  monthly sweep of everything (`mutation/`).
+  weekly sweep of everything (`mutation/`).
 - **Gates no linter has.**
   - Commit messages (`commits/`).
   - Version pins and type-coverage ignores without a reason (`pins/`).

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { stepOutputs } from '../lib/test-script.ts';
-import { defaults, main, parseSettings } from './settings.ts';
+import { main, parseSettings } from './settings.ts';
 
 afterEach(() => {
   delete process.env.GITHUB_OUTPUT;
@@ -30,7 +30,6 @@ describe('main, every output', () => {
       'per-file-threshold': '',
       'cache-prefix': 'stryker-incremental',
       'restore-main': 'true',
-      'push-timeout-minutes': '170',
       'sweep-shards': '8',
       'sweep-timeout-minutes': '180',
     });
@@ -43,7 +42,6 @@ describe('main, every output', () => {
         strykerConfig: 'stryker.config.json',
         install: 'npm i',
         cache: { restoreMain: false },
-        push: { timeoutMinutes: 30 },
         sweep: { shards: 3, timeoutMinutes: 45 },
       },
     });
@@ -51,16 +49,9 @@ describe('main, every output', () => {
     expect(out.read()).toMatchObject({
       install: 'npm i',
       'restore-main': 'false',
-      'push-timeout-minutes': '30',
       'sweep-shards': '3',
       'sweep-timeout-minutes': '45',
     });
-  });
-});
-
-describe('defaults', () => {
-  it('has the push job time out at 170 minutes', () => {
-    expect(defaults().push).toEqual({ timeoutMinutes: 170 });
   });
 });
 
