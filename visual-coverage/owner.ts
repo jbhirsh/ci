@@ -148,7 +148,7 @@ export async function press(page: Page, step: Step, owner: Owner, known = false)
   // Kept in the page, so it is compared there and no value is built into code.
   await page.evaluate(`(window.__before = ${IDENTITY})`);
   const nth = placeOf((await screenNow(page)).controls, step);
-  await click(page.locator(`[data-crawl="${nth}"]`).nth(0));
+  await click(page.locator(`[data-crawl="${nth}"]`).nth(0), known ? HANDLED_LIMIT_MS : undefined);
   await settle(page);
   const changed = `${IDENTITY} !== window.__before`;
   if (!(await page.evaluate(changed))) {

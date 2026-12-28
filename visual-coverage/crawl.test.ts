@@ -88,7 +88,8 @@ function fake(
   const tabLocator = (at = 0, nth = 0): object => ({
     locator: () => tabLocator(at, nth),
     nth: (n: number) => (shown.length > 1 ? tabLocator(n, nth) : tabLocator(at, n)),
-    click: async (o: { trial?: boolean } = {}) => {
+    click: async (o: { trial?: boolean; timeout?: number } = {}) => {
+      log.timeouts.push(o.timeout);
       if (o.trial) return;
       tab = panel(at).tabs![nth];
       log.clicks.push(tab);
@@ -108,7 +109,9 @@ function fake(
           : locator(scope),
     nth: (n: number) => locator(scope, n),
     click: async (o: { timeout: number; trial?: boolean }) => {
-      if (o.timeout !== (o.trial ? CLICK_LIMIT_MS : HANDLED_LIMIT_MS)) throw new Error('a click with no limit');
+      // A trial finds the control clickable. A replayed control is known to be, so it waits longer.
+      const limits = o.trial ? [CLICK_LIMIT_MS, HANDLED_LIMIT_MS] : [HANDLED_LIMIT_MS];
+      if (!limits.includes(o.timeout)) throw new Error('a click with no limit');
       log.timeouts.push(o.timeout);
       if (o.trial) return;
       const t = triggersIn(scope)[nth];
@@ -275,6 +278,17 @@ describe('crawl, pop-ups', () => {
     ]);
     expect(c.log.timeouts).toContain(CLICK_LIMIT_MS);
     expect(new Set(c.log.waits)).toEqual(new Set([CLICK_LIMIT_MS]));
+  });
+
+  it('gives a replayed click the hang limit to be ready, pop-ups included', async () => {
+    const f = fake({ '/': { triggers: [{ name: 'Add', opens: 'Add' }], popups: { Add: [{ name: 'Menu' }] } } });
+    const steps = [
+      { scope: 'body' as const, nth: 0, name: 'Add' },
+      { scope: 'popup' as const, nth: 0, name: 'Menu' },
+    ];
+    await replay(f.page, 'http://app.test', '/', steps, {});
+    expect(f.log.timeouts).toEqual([HANDLED_LIMIT_MS, HANDLED_LIMIT_MS, HANDLED_LIMIT_MS, HANDLED_LIMIT_MS]);
+    expect(f.log.waits).toEqual([HANDLED_LIMIT_MS]);
   });
 
   it('goes no deeper than the depth limit', async () => {
@@ -717,6 +731,8 @@ describe('crawl, panels', () => {
       {},
     );
     expect(f.log.clicks).toEqual(['Open', 'Two']);
+    // The tab was clicked before too, so its click waits as long as the first.
+    expect(new Set(f.log.timeouts)).toEqual(new Set([HANDLED_LIMIT_MS]));
   });
 
   it('puts the page back after her switch, before it reads a second panel', async () => {
