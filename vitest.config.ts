@@ -1,4 +1,10 @@
+import path from 'node:path';
 import { defineConfig } from 'vitest/config';
+
+// Node keeps the compiled form of what each test process loads from node_modules, and of each script
+// a test starts. TypeScript then loads in half the time, and a script starts in half. Set here, as a
+// process reads it when it starts.
+process.env.NODE_COMPILE_CACHE ??= path.resolve(import.meta.dirname, 'node_modules/.cache/node-compile');
 
 export default defineConfig({
   test: {
