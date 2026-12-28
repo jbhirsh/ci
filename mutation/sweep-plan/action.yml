@@ -1,6 +1,6 @@
 name: Mutation sweep plan
 description: >-
-  The monthly mutation sweep, part 1 (the mutation-sweep workflow's plan
+  The weekly mutation sweep, part 1 (the mutation-sweep workflow's plan
   job): splits the files the Stryker config's `mutate` globs select into
   `sweep.shards` shards of near-equal weight (sweep.ts). Main's last
   results are restored only to weigh each file; no shard starts from them,

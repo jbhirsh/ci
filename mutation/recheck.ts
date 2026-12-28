@@ -1,4 +1,4 @@
-// Proves a failed monthly sweep's fix (ci#289), for scheduled autofix's recheck job. Fresh
+// Proves a failed weekly sweep's fix (ci#289), for scheduled autofix's recheck job. Fresh
 // checkout, fix staged, no Claude or secret (../autofix/scheduled/recheck/action.yml). RECHECK_DATA
 // is sweep-report.ts's `recheck-data` output, which the fixer can't change. Each kind of failure
 // has its own proof, and `other` has none.

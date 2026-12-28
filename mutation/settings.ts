@@ -44,10 +44,8 @@ export type Settings = {
    * (one Stryker can't see) starts the PR over.
    */
   cache: { prefix: string; restoreMain: boolean; restartOn: string[] };
-  /** When a push to main's incremental run is cut off. It then passes only if it saved results. */
-  push: { timeoutMinutes: number };
   /**
-   * Monthly sweep shards and each job's limit. `ignoreStatic` overrides Stryker's for shards alone
+   * Weekly sweep shards and each job's limit. `ignoreStatic` overrides Stryker's for shards alone
    * (null keeps it): PRs can skip static mutants (each reruns the suite). False makes the sweep
    * score them apart (sweep.ts).
    */
@@ -66,7 +64,6 @@ export function defaults(): Settings {
     install: 'npm ci',
     browsers: '',
     cache: { prefix: 'stryker-incremental', restoreMain: true, restartOn: [] },
-    push: { timeoutMinutes: 170 },
     sweep: { shards: 8, timeoutMinutes: 180, ignoreStatic: null },
   };
 }
@@ -188,7 +185,6 @@ export function main(root: string = appRoot()) {
   setOutput('per-file-threshold', String(settings.perFileThreshold ?? ''));
   setOutput('cache-prefix', settings.cache.prefix);
   setOutput('restore-main', String(settings.cache.restoreMain));
-  setOutput('push-timeout-minutes', String(settings.push.timeoutMinutes));
   setOutput('sweep-shards', String(settings.sweep.shards));
   setOutput('sweep-timeout-minutes', String(settings.sweep.timeoutMinutes));
   return 0;

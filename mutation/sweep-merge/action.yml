@@ -1,6 +1,6 @@
 name: Mutation sweep merge
 description: >-
-  The monthly mutation sweep, part 3 (the mutation-sweep workflow's merge
+  The weekly mutation sweep, part 3 (the mutation-sweep workflow's merge
   job): merges the shards' results, judges the whole (Stryker's break
   threshold on the merged score, and `perFileThreshold` on every file, both
   on non-static mutants alone when `sweep.ignoreStatic` is false, static

@@ -1,4 +1,4 @@
-// The monthly mutation sweep, sharded into parallel jobs (mutation-sweep.yml): one job outgrew its
+// The weekly mutation sweep, sharded into parallel jobs (mutation-sweep.yml): one job outgrew its
 // limit, saving nothing. `plan` splits the files and each shard uploads its results. `merge` judges
 // the whole and writes main's baseline.
 //

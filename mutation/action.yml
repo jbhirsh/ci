@@ -1,9 +1,9 @@
 name: Mutation testing
 description: >-
-  Mutation testing (StrykerJS) for a pull request or a push to main, in one
-  job: the app's required check calls it as its only step. Line coverage
-  proves code ran; mutation testing proves the tests assert on it, by
-  mutating the source and checking a test fails.
+  Mutation testing (StrykerJS) for a pull request, in one job: the app's
+  required check calls it as its only step. Line coverage proves code ran;
+  mutation testing proves the tests assert on it, by mutating the source and
+  checking a test fails.
 
 
   On a pull request it mutates only the lines the PR adds or changes in the
@@ -26,13 +26,9 @@ description: >-
   each file (gate.ts).
 
 
-  On a push to main it refreshes main's baseline: the whole scope again,
-  incremental from the last baseline, so only what the merge changed is
-  re-tested. It gates no score (main's own drift is the sweep's to judge).
-  A run that leaves no results fails, or the baseline would go stale unseen.
-  With no baseline yet it waits for a sweep rather than re-test everything,
-  which could outrun the job and save nothing. Any other event
-  does nothing here: the monthly sweep is the mutation-sweep workflow.
+  Any other event does nothing here, a push to main included. The weekly
+  sweep, the mutation-sweep workflow, tests everything and refreshes main's
+  baseline.
 
 
   Settings come from the app's `.github/ci.json` (`mutation`, settings.ts).
@@ -56,10 +52,10 @@ runs:
       shell: bash
       run: node "$GITHUB_ACTION_PATH/settings.ts"
 
-    - name: Not a pull request or a push
-      if: github.event_name != 'pull_request' && github.event_name != 'push'
+    - name: Not a pull request
+      if: github.event_name != 'pull_request'
       shell: bash
-      run: echo "::notice::Mutation testing runs on pull requests and pushes; the sweep is the mutation-sweep workflow."
+      run: echo "::notice::Mutation testing runs on pull requests; the weekly sweep is the mutation-sweep workflow."
 
     # For scope.ts to read what a changed test caught on main (caught.ts). A cache is found by its
     # paths too, so this restores to the saved one. The key never exists: the prefix finds the newest.
@@ -90,20 +86,20 @@ runs:
       run: node "$GITHUB_ACTION_PATH/scope.ts" "origin/${BASE_REF}"
 
     - uses: actions/setup-node@v7
-      if: github.event_name == 'push' || steps.pre.outputs.run == 'true'
+      if: steps.pre.outputs.run == 'true'
       with:
         node-version: 24
         cache: npm
 
     - name: Install
-      if: github.event_name == 'push' || steps.pre.outputs.run == 'true'
+      if: steps.pre.outputs.run == 'true'
       shell: bash
       env:
         INSTALL: ${{ steps.settings.outputs.install }}
       run: bash -c "$INSTALL"
 
     - name: Install the browsers
-      if: (github.event_name == 'push' || steps.pre.outputs.run == 'true') && steps.settings.outputs.browsers != ''
+      if: steps.pre.outputs.run == 'true' && steps.settings.outputs.browsers != ''
       uses: jbhirsh/ci/playwright-install@main
       with:
         browsers: ${{ steps.settings.outputs.browsers }}
@@ -120,16 +116,11 @@ runs:
 
     - name: Cache keys
       id: keys
-      if: github.event_name == 'push' || steps.scope.outputs.run == 'true'
+      if: steps.scope.outputs.run == 'true'
       shell: bash
       env:
         PR: ${{ github.event.pull_request.number }}
-      run: |
-        if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-          node "$GITHUB_ACTION_PATH/cache.ts" pr "$PR"
-        else
-          node "$GITHUB_ACTION_PATH/cache.ts" main
-        fi
+      run: node "$GITHUB_ACTION_PATH/cache.ts" pr "$PR"
 
     - name: Restore incremental results
       id: restore
@@ -158,51 +149,18 @@ runs:
         NODE_OPTIONS: --import=${{ github.action_path }}/quickest-first.ts ${{ steps.settings.outputs.node-options }}
       run: npx stryker run "$CONFIG" --incremental --mutate "$MUTATE_SCOPE"
 
-    # A push's run only refreshes the baseline. Results below the threshold, or cut off part-way at
-    # push.timeoutMinutes, are saved and only warn. A run that wrote none fails the job: main's
-    # baseline would go stale unseen.
-    - name: Run Stryker (main, incremental)
-      id: main-run
-      if: github.event_name == 'push' && steps.restore.outputs.cache-matched-key != ''
-      shell: bash
-      env:
-        CONFIG: ${{ steps.settings.outputs.stryker-config }}
-        MINUTES: ${{ steps.settings.outputs.push-timeout-minutes }}
-        NODE_OPTIONS: --import=${{ github.action_path }}/quickest-first.ts ${{ steps.settings.outputs.node-options }}
-      run: |
-        started="$RUNNER_TEMP/stryker-started"
-        touch "$started"
-        status=0
-        # Stryker must get the cut's signal once, or it quits unsaved. So no npx, whose shell dies
-        # first, and no group signal (stryker-js#6257).
-        timeout --foreground "${MINUTES}m" node_modules/.bin/stryker run "$CONFIG" --incremental || status=$?
-        if [ "$status" -ne 0 ]; then
-          # The restored baseline is older than the run. A missing file counts as old too.
-          if [ "$started" -nt reports/stryker-incremental.json ]; then
-            echo "::error::Stryker exited $status on main and wrote no results, so main's baseline is stale. Its log says why."
-            exit "$status"
-          fi
-          echo "::warning::Stryker exited $status on main; the sweep judges main's score."
-        fi
-
     # Saved even on a failed gate: results stay right, and the next push re-tests only changes. Not
     # after a cancel, which can leave only the restored file behind.
     - name: Look for incremental results
       id: results
-      # A push saves only on main, whose caches PRs read. (Not hashFiles(): composite `if:`
-      # can't rely on it.)
-      if: >-
-        !cancelled()
-        && (steps.stryker.outcome == 'success' || steps.stryker.outcome == 'failure'
-          || steps.main-run.outcome == 'success')
+      # Not hashFiles(): a composite action's `if:` can't rely on it.
+      if: "!cancelled() && (steps.stryker.outcome == 'success' || steps.stryker.outcome == 'failure')"
       shell: bash
       run: |
         if [ -f reports/stryker-incremental.json ]; then echo "exist=true" >> "$GITHUB_OUTPUT"; fi
 
     - name: Save incremental results
-      if: >-
-        !cancelled() && steps.results.outputs.exist == 'true'
-        && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main')
+      if: "!cancelled() && steps.results.outputs.exist == 'true'"
       uses: actions/cache/save@v6
       with:
         path: reports/stryker-incremental.json
@@ -224,7 +182,7 @@ runs:
     # says why. warn: a run cut off by the job's limit writes none, and an
     # upload error would only hide that.
     - name: Upload mutation report
-      if: always() && (steps.scope.outputs.run == 'true' || steps.main-run.outcome == 'success')
+      if: always() && steps.scope.outputs.run == 'true'
       uses: actions/upload-artifact@v7
       with:
         name: mutation-report

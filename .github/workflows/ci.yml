@@ -94,8 +94,7 @@ jobs:
   # fixed.
   mutation:
     name: Mutation Tests (Stryker)
-    # main's baseline is mutation-baseline.yml's, which the sync need not
-    # wait for.
+    # The weekly sweep (self-mutation-sweep.yml) covers main.
     if: github.event_name != 'push'
     runs-on: ubuntu-latest
     # Covers the worst case: a test-only PR mutates its subject whole.

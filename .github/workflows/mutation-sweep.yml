@@ -1,4 +1,4 @@
-# The monthly mutation sweep, called by an app's mutation workflow (ci#289). PR runs mutate
+# The weekly mutation sweep, called by an app's mutation workflow (ci#289). PR runs mutate
 # only changed lines, so this catches test erosion elsewhere. It also refreshes main's
 # baseline. It is sharded, as one job outgrew its limit and saved nothing. No
 # required check may depend on these job names.
@@ -42,7 +42,9 @@ on:
         description: >-
           true when the caller hands a failed sweep to Claude (ci#289): the
           `report` job writes the report and its outputs, and `notify`
-          stays quiet unless the report failed. False keeps today's issue.
+          stays quiet unless the report failed. Claude's fix costs API credit,
+          so sweep-report.ts hands over only the first scheduled sweep of a
+          month. The others open the issue, as false always does.
         type: boolean
         default: false
       retry:
@@ -57,7 +59,7 @@ on:
         default: false
     outputs:
       failed:
-        description: "`true` when the sweep failed and the report was written (autofix only)."
+        description: "`true` when the sweep failed and its report goes to Claude (autofix only)."
         value: ${{ jobs.report.outputs.failed }}
       report:
         description: The artifact holding sweep-report.md.
@@ -131,6 +133,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       failed: ${{ steps.report.outputs.failed }}
+      retry: ${{ steps.lost.outputs.retry }}
       report: mutation-sweep-report
       allowed: ${{ steps.report.outputs.allowed }}
       refused-lines: ${{ steps.report.outputs.refused-lines }}
@@ -210,11 +213,14 @@ jobs:
 
   # A failed sweep only turns its run red, unwatched. So this opens or comments
   # on one issue, needing `issues: write` from every caller. Skipped on cancel,
-  # or when autofix's report will open it.
+  # when autofix's report will open it, or when the failed shards run again.
   notify:
     name: notify
     needs: [plan, shard, merge, report]
-    if: ${{ !cancelled() && needs.report.result != 'success' && (needs.plan.result == 'failure' || needs.shard.result == 'failure' || needs.merge.result == 'failure') }}
+    if: >-
+      ${{ !cancelled()
+      && (needs.report.result != 'success' || (needs.report.outputs.failed != 'true' && needs.report.outputs.retry != 'true'))
+      && (needs.plan.result == 'failure' || needs.shard.result == 'failure' || needs.merge.result == 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

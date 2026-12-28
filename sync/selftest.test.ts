@@ -13,7 +13,7 @@ const app = (files: Record<string, string>) => {
 };
 
 describe("this repo's manifest", () => {
-  it('loads, and holds these forty-six files, in order', () => {
+  it('loads, and holds these forty-seven files, in order', () => {
     expect(loadManifest().files.map((f) => f.path)).toEqual([
       '.github/pull_request_template.md',
       '.github/ISSUE_TEMPLATE/feature.md',
@@ -24,6 +24,7 @@ describe("this repo's manifest", () => {
       '.github/workflows/pr-gif-manual.yml',
       '.github/workflows/pr-screens.yml',
       '.github/workflows/visual-review.yml',
+      '.github/workflows/mutation-sweep.yml',
       '.github/workflows/mutation-sweep-retry.yml',
       '.github/workflows/rerun-unstarted.yml',
       '.github/workflows/job-reports.yml',
@@ -78,8 +79,8 @@ describe('appName', () => {
 
 describe('selftest', () => {
   it('passes an app that holds none of the files, or has no settings', () => {
-    expect(selftest(app({}))[0]).toBe('sync: 46 synced files (no app named, so every entry) fit this checkout.');
-    expect(selftest(app({}), 'BoardGames')[0]).toBe('sync: BoardGames holds 31 synced files; they fit this checkout.');
+    expect(selftest(app({}))[0]).toBe('sync: 47 synced files (no app named, so every entry) fit this checkout.');
+    expect(selftest(app({}), 'BoardGames')[0]).toBe('sync: BoardGames holds 32 synced files; they fit this checkout.');
   });
 
   it('passes an app whose files and settings differ from this repo’s: that is the sync’s job', () => {
@@ -168,8 +169,8 @@ describe('cli', () => {
   it('prints the self-test and returns its exit code', () => {
     const out: string[] = [];
     expect(cli([app({})], (l) => out.push(l), { APP_NAME: 'sift' })).toBe(0);
-    expect(out[0]).toBe('sync: sift holds 15 synced files; they fit this checkout.');
-    expect(out[1]).toMatch(/^sync: sift: would open or update one PR .* with 15 commit\(s\):$/);
+    expect(out[0]).toBe('sync: sift holds 16 synced files; they fit this checkout.');
+    expect(out[1]).toMatch(/^sync: sift: would open or update one PR .* with 16 commit\(s\):$/);
     expect(cli([app({ '.github/ci.json': '{' })], (l) => out.push(l), {})).toBe(1);
     expect(out.at(-1)).toMatch(/^sync self-test failed: .*ci\.json is not JSON/);
     expect(cli([app({})], (l) => out.push(l), { APP_NAME: 'nope' })).toBe(1);
