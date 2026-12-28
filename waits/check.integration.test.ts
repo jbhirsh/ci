@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, unlinkSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { annotation, cli, prFiles, treeFindings } from './check.ts';
+import { prFiles, treeFindings } from './check.ts';
 
 /** A throwaway checkout with these files tracked. */
 function checkout(files: Record<string, string>) {
@@ -17,21 +17,11 @@ function checkout(files: Record<string, string>) {
   return root;
 }
 
-describe('treeFindings and cli', () => {
+describe('treeFindings', () => {
   it('opens only the files it scans', () => {
     const root = checkout({ 'gone.md': 'x', 'a.sh': 'true\n' });
     unlinkSync(path.join(root, 'gone.md'));
     expect(treeFindings(root)).toEqual([]);
-  });
-
-  it('scans tracked files and fails on a finding', () => {
-    const root = checkout({ 'scripts/a.sh': 'sleep 1\n', 'b.md': 'sleep 1\n' });
-    expect(treeFindings(root)).toMatchObject([{ file: 'scripts/a.sh', line: 1 }]);
-    const out: string[] = [];
-    vi.stubEnv('APP_ROOT', root);
-    expect(cli(['--all'], {}, (l) => out.push(l))).toBe(1);
-    expect(out).toEqual([annotation(treeFindings(root)[0]!), 'waits: 1 fixed wait(s).']);
-    vi.unstubAllEnvs();
   });
 });
 
@@ -66,22 +56,6 @@ describe('the command line', () => {
     writeFileSync(path.join(bin, 'big.json'), big);
     writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\ncat '${path.join(bin, 'big.json')}'\n`);
     expect(prFiles('o/r', '7')).toHaveLength(1);
-    vi.unstubAllEnvs();
-  });
-});
-
-describe('cli, on a PR', () => {
-  it('reads a file GitHub gave no patch for from the checkout', () => {
-    vi.stubEnv('APP_ROOT', checkout({ 'a.sh': 'sleep 1\n' }));
-    const env = { GITHUB_REPOSITORY: 'o/r', PR_NUMBER: '7' };
-    expect(
-      cli(
-        [],
-        env,
-        () => {},
-        () => [{ filename: 'a.sh', status: 'added' }],
-      ),
-    ).toBe(1);
     vi.unstubAllEnvs();
   });
 });

@@ -1,11 +1,13 @@
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { committed } from '../lib/test-programs.ts';
 import { runAsScript, stepOutputs } from '../lib/test-script.ts';
-import { testApp } from '../review/testApp.ts';
 import { autofixSettings } from './settings.ts';
 
-const app = (autofix: unknown) => testApp({ '.github/ci.json': JSON.stringify({ autofix }) });
+vi.mock('node:child_process', async () => (await import('../lib/test-programs.ts')).childProcess);
+
+const app = (autofix: unknown) => committed({ '.github/ci.json': JSON.stringify({ autofix }) });
 
 describe('autofixSettings', () => {
   it("takes the app's lists, the review checks defaulting to the CI ones", () => {

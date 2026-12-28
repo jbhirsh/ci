@@ -1,7 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ts from 'typescript';
-import { isolateGit } from '../mutation/test-repo.ts';
-import { app, cleanApps } from './test-app.ts';
+import { unitApp as app } from './test-app.ts';
+
+vi.mock('node:child_process', async () => (await import('../lib/test-programs.ts')).childProcess);
 
 // Loaded afresh for each test, or Stryker would miss changes to its constants.
 let cli: (typeof import('./suppressions.ts'))['cli'];
@@ -12,13 +13,41 @@ beforeEach(async () => {
   ({ cli, readKnipConfig, suppressions } = await import('./suppressions.ts'));
 });
 
-let restoreGit: () => void;
-beforeEach(() => {
-  restoreGit = isolateGit();
+describe('readKnipConfig', () => {
+  it('reads the first of knip’s locations, else package.json’s knip key, else none', () => {
+    expect(readKnipConfig(app({ 'knip.json': '{"a":1}', 'knip.jsonc': '{"b":2}' }))?.config).toEqual({ a: 1 });
+    expect(readKnipConfig(app({ 'package.json': '{"knip":{"entry":[]}}' }))).toMatchObject({
+      file: 'package.json',
+      keys: ['knip'],
+      config: { entry: [] },
+    });
+    expect(readKnipConfig(app({ 'package.json': '{}' }))).toBeNull();
+    expect(readKnipConfig(app({ 'a.txt': '' }))).toBeNull();
+  });
+
+  it('refuses a config it would have to run, and names one that does not parse', () => {
+    expect(() => readKnipConfig(app({ 'knip.ts': 'export default {}' }))).toThrow(
+      "knip.ts can't be read without running it, so the audit can't check what it hides: move the config to knip.jsonc.",
+    );
+    expect(() => readKnipConfig(app({ 'knip.jsonc': '{ nope' }))).toThrow(/^knip.jsonc doesn't parse: /);
+  });
 });
-afterEach(() => {
-  restoreGit();
-  cleanApps();
+
+describe('cli', () => {
+  it('passes a clean app, saying so', () => {
+    const lines = [] as string[];
+    expect(cli([], app({ 'knip.json': '{}' }), (l) => lines.push(l))).toBe(0);
+    expect(lines).toEqual(['No knip suppressions in knip.json or the code.']);
+  });
+
+  it('fails one with a suppression, annotating when asked', () => {
+    const root = app({ 'knip.json': '{\n"ignore": ["x"]\n}' });
+    const lines = [] as string[];
+    expect(cli(['--annotate'], root, (l) => lines.push(l))).toBe(1);
+    expect(lines[0]).toMatch(/^::error file=knip.json,line=2::ignore hides knip findings: /);
+    expect(lines[1]).toMatch(/^knip.json hides what the weekly audit should find\./);
+    expect(cli([], root, () => {})).toBe(1);
+  });
 });
 
 describe('readKnipConfig, a config that does not parse', () => {
@@ -59,7 +88,7 @@ describe('suppressions, on what it reads', () => {
   });
 });
 
-describe('cli', () => {
+describe('cli, annotating', () => {
   it('prints annotations only with --annotate', () => {
     const root = app({ 'knip.json': '{"ignore":["a"]}' });
     const plain: string[] = [];

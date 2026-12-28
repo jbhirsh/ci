@@ -1,12 +1,14 @@
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { committed, noProgram, program } from '../lib/test-programs.ts';
 import { runAsScript } from '../lib/test-script.ts';
 import { semgrepArgs } from './scan.ts';
 import { cli, nosemFiles, selftest } from './selftest.ts';
-import { cleanRepos, isolateGit, repo } from '../mutation/test-repo.ts';
+
+vi.mock('node:child_process', async () => (await import('../lib/test-programs.ts')).childProcess);
 
 function app(semgrep: unknown) {
   const root = mkdtempSync(path.join(tmpdir(), 'semgrep-'));
@@ -23,17 +25,8 @@ describe('selftest', () => {
 });
 
 describe('nosemFiles', () => {
-  let restore: () => void;
-  beforeAll(() => {
-    restore = isolateGit();
-  });
-  afterAll(() => {
-    cleanRepos();
-    restore();
-  });
-
   it('names the tracked files with a nosemgrep comment, and the self-test warns of them', () => {
-    const { root } = repo({
+    const root = committed({
       '.github/ci.json': '{}',
       'a.ts': 'x(); // nosemgrep: rule',
       'b.py': 'x()  # nosem',
@@ -61,26 +54,20 @@ describe('cli', () => {
 describe('scan.ts, run in this process', () => {
   const script = fileURLToPath(new URL('./scan.ts', import.meta.url));
 
-  /** A folder with a semgrep first on PATH that notes where it ran and with what, and exits `code`. */
-  function fakeSemgrep(code: number) {
-    const bin = mkdtempSync(path.join(tmpdir(), 'bin-'));
-    const log = path.join(bin, 'calls.log');
-    writeFileSync(path.join(bin, 'semgrep'), `#!/bin/sh\necho "$PWD $@" >> '${log}'\nexit ${code}\n`);
-    chmodSync(path.join(bin, 'semgrep'), 0o755);
-    return { bin, log };
-  }
-
   it('runs semgrep in the app’s checkout, and exits with its code', async () => {
-    const { bin, log } = fakeSemgrep(3);
+    const ran: string[] = [];
+    program('semgrep', (args, { cwd }) => {
+      ran.push([cwd, ...args].join(' '));
+      return { status: 3 };
+    });
     const root = app({ paths: ['src'] });
-    expect(await runAsScript(script, [], { PATH: bin, APP_ROOT: root })).toBe(3);
-    expect(readFileSync(log, 'utf8')).toBe(
-      `${root} ${semgrepArgs({ paths: ['src'] }, path.join(root, 'reports', 'semgrep.json')).join(' ')}\n`,
-    );
+    expect(await runAsScript(script, [], { APP_ROOT: root })).toBe(3);
+    const args = semgrepArgs({ paths: ['src'] }, path.join(root, 'reports', 'semgrep.json'));
+    expect(ran).toEqual([[root, ...args].join(' ')]);
   });
 
   it('fails for a semgrep that is not there, rather than passing for want of one', async () => {
-    const empty = mkdtempSync(path.join(tmpdir(), 'bin-'));
-    await expect(runAsScript(script, [], { PATH: empty, APP_ROOT: app({}) })).rejects.toThrow(/ENOENT/);
+    noProgram('semgrep');
+    await expect(runAsScript(script, [], { APP_ROOT: app({}) })).rejects.toThrow(/ENOENT/);
   });
 });
