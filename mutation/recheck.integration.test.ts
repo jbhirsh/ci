@@ -3,15 +3,8 @@ import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { CONFIG_FILE, main, RESULTS_FILE } from './recheck.ts';
 import { DRY_RUN_MINUTES } from './sweep.ts';
+import { f } from './test-recheck.ts';
 import { cleanRepos, isolateGit, repo, writeFiles } from './test-repo.ts';
-
-const f = (file: string, survived: number, noCoverage = 0, valid = 5) => ({
-  file,
-  survived,
-  noCoverage,
-  valid,
-  score: null,
-});
 
 describe('main', () => {
   let restore: () => void;
@@ -36,14 +29,6 @@ describe('main', () => {
 
   const config = (root: string) =>
     JSON.parse(readFileSync(path.join(root, CONFIG_FILE), 'utf8')) as Record<string, unknown>;
-
-  it('refuses bad data, and fails a kind it cannot prove', () => {
-    const { root, log, lines } = app();
-    const run = () => 0;
-    expect(main({ RECHECK_DATA: 'x' }, root, run, log)).toBe(2);
-    expect(lines).toEqual(['RECHECK_DATA is not JSON']);
-    expect(main({ RECHECK_DATA: '{"kind":"other"}' }, root, run, log)).toBe(1);
-  });
 
   it("runs Stryker's initial test run on the failed shards' files", () => {
     const { root, log, lines } = app({ sweep: { ignoreStatic: false } });

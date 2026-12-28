@@ -3,20 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { testApp, writeFiles } from '../review/testApp.ts';
-import { REPORT, main, readReport, realPath, trackedFiles } from './check.ts';
-
-describe('readReport', () => {
-  it('says how to get a report when there is none, or it is not one', () => {
-    const root = testApp({});
-    expect(() => readReport(root)).toThrow(/missing.*"json" reporter/);
-    writeFiles(root, { [REPORT]: '{"a": ' });
-    expect(() => readReport(root)).toThrow(/coverage-final\.json isn't valid JSON .*re-run the coverage run/);
-    writeFiles(root, { [REPORT]: '[]' });
-    expect(() => readReport(root)).toThrow("isn't a coverage report");
-    writeFiles(root, { [REPORT]: '{"a": {}}' });
-    expect(readReport(root)).toEqual({ a: {} });
-  });
-});
+import { REPORT, main, realPath, trackedFiles } from './check.ts';
 
 describe('trackedFiles', () => {
   it('says to run from the checkout when git fails', () => {

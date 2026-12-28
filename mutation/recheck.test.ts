@@ -1,13 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { compare, MAX_FILES, parseData, lostChecks, pickFiles } from './recheck.ts';
-
-const f = (file: string, survived: number, noCoverage = 0, valid = 5) => ({
-  file,
-  survived,
-  noCoverage,
-  valid,
-  score: null,
-});
+import { compare, main, MAX_FILES, parseData, lostChecks, pickFiles } from './recheck.ts';
+import { f } from './test-recheck.ts';
 
 describe('parseData', () => {
   it('reads each kind', () => {
@@ -166,5 +159,21 @@ describe('lostChecks', () => {
   it('ignores files that are not tests', () => {
     expect(lostChecks(diff('src/a.ts', '-  expect(a);'))).toEqual([]);
     expect(lostChecks('')).toEqual([]);
+  });
+});
+
+describe('main', () => {
+  it('refuses bad data, and fails a kind it cannot prove', () => {
+    const lines: string[] = [];
+    const recheck = (data: string) =>
+      main(
+        { RECHECK_DATA: data },
+        '/nowhere',
+        () => 0,
+        (line) => lines.push(line),
+      );
+    expect(recheck('x')).toBe(2);
+    expect(lines).toEqual(['RECHECK_DATA is not JSON']);
+    expect(recheck('{"kind":"other"}')).toBe(1);
   });
 });
