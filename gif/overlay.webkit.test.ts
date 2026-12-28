@@ -7,6 +7,7 @@
 import { existsSync } from 'node:fs';
 import { webkit } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { found } from '../lib/test-page.ts';
 import { FIRST_FRAME_MS, showPointer } from './record.ts';
 import type { Browser, Page } from 'playwright';
 
@@ -58,7 +59,7 @@ describe.skipIf(!runs)('the overlay, in WebKit', () => {
     const showsArrow = (at: { x: number; y: number }) => () => (latest ? arrowAt(decoder, latest, at) : false);
     const from = { x: 100, y: 150 };
     // As long as the recorder allows for a frame: a hang limit, never the success path.
-    const limit = { timeout: FIRST_FRAME_MS };
+    const limit = { timeout: FIRST_FRAME_MS, interval: 5 };
     // Loading the page and starting its screencast are setup: the test is the glide over it.
     beforeAll(async () => {
       context = await browser.newContext({ viewport: VIEWPORT });
@@ -110,9 +111,9 @@ describe.skipIf(!runs)('the overlay, in WebKit', () => {
         route.fulfill({ contentType: 'text/html', body: '<body><input></body>' }),
       );
       await page.goto('http://typing.test/');
-      await page.locator('input').focus();
-      const label = () => page.locator('[data-pr-gif="key"]').textContent();
-      const limit = { timeout: FIRST_FRAME_MS };
+      await page.evaluate(() => document.querySelector('input')?.focus());
+      const label = async () => (await found(page, '[data-pr-gif="key"]'))[0]?.text;
+      const limit = { timeout: FIRST_FRAME_MS, interval: 5 };
 
       // Back to back, with no delay, as a scenario may type.
       await page.keyboard.type('cat m');
@@ -134,12 +135,12 @@ describe.skipIf(!runs)('the overlay, in WebKit', () => {
       );
       await page.goto('http://scroll.test/');
       // The arrow's text, which stays after it fades: its opacity is back at 0 after 400 ms.
-      const arrow = () => page.locator('[data-pr-gif="wheel"]').textContent();
+      const arrow = async () => (await found(page, '[data-pr-gif="wheel"]'))[0]?.text;
       await page.mouse.move(at.x, at.y);
       await page.mouse.wheel(0, 100);
       // Two frames on, past the scroll event a moving wheel sends.
       await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-      await expect.poll(arrow, { timeout: FIRST_FRAME_MS }).toBe(drawn);
+      await expect.poll(arrow, { timeout: FIRST_FRAME_MS, interval: 5 }).toBe(drawn);
     });
   });
 });
