@@ -108,6 +108,42 @@ export const MEASURE = String.raw`(() => {
     while (layers.length) bg = over(layers.pop(), bg);
     return bg;
   };
+  // a paint's color; null for none, or for a gradient or pattern, which has no one color to read
+  const paintOf = (css) => (css === 'none' || css.startsWith('url(') ? null : rgbaOf(col(css)));
+  // the colour of a drawing that stands out most from what is behind it, among those spanning half of it or more
+  const clearest = (svg, bg) => {
+    const size = svg.getBoundingClientRect();
+    const shapes = [...svg.querySelectorAll('path,circle,rect,line,polyline,polygon,ellipse')].filter((n) => !n.closest('defs,mask,clipPath,symbol,pattern,marker')).map((n) => ({ n, cs: getComputedStyle(n), r: n.getBoundingClientRect() }));
+    // a rectangle drawn later, or a later circle over a circle, hides what lies wholly under it
+    const hidden = (a, i) => shapes.slice(i + 1).some((b) => {
+      if (b.n.tagName !== 'rect' && !(b.n.tagName === 'circle' && a.n.tagName === 'circle')) return false;
+      const f = paintOf(b.cs.fill);
+      return !!f && f[3] * Number(b.cs.fillOpacity) * Number(b.cs.opacity) === 1 && b.r.left <= a.r.left && b.r.top <= a.r.top && b.r.right >= a.r.right && b.r.bottom >= a.r.bottom;
+    });
+    // whether a fill draws anything: crossed lines enclose nothing, though their fill is black by default. The points
+    // tried are off the diagonals, as one on a line counts as inside
+    const encloses = (n) => {
+      const q = n.getBBox(), steps = [...Array(24).keys()];
+      return q.width > 0 && q.height > 0 && steps.some((x) => steps.some((y) => n.isPointInFill(new DOMPoint(q.x + (q.width * (x + 0.5)) / 24, q.y + (q.height * (y + 0.37)) / 24))));
+    };
+    const spans = new Map();
+    shapes.forEach((a, i) => {
+      // no boxes: it, or a group it's in, isn't displayed
+      if (!a.n.getClientRects().length || a.cs.visibility === 'hidden' || hidden(a, i)) return;
+      let fade = 1;
+      for (let p = a.n; p; p = p.parentElement) fade *= Number(getComputedStyle(p).opacity);
+      for (const [css, o] of [[a.cs.fill !== 'none' && encloses(a.n) ? a.cs.fill : 'none', a.cs.fillOpacity], [parseFloat(a.cs.strokeWidth) ? a.cs.stroke : 'none', a.cs.strokeOpacity]]) {
+        const c = paintOf(css);
+        if (!c) continue;
+        c[3] *= fade * Number(o);
+        const was = spans.get(c.join()) || { c, plain: rgbaOf(col(css)), l: Infinity, t: Infinity, r: -Infinity, b: -Infinity };
+        spans.set(c.join(), { ...was, l: Math.min(was.l, a.r.left), t: Math.min(was.t, a.r.top), r: Math.max(was.r, a.r.right), b: Math.max(was.b, a.r.bottom) });
+      }
+    });
+    const wide = [...spans.values()].filter((s) => s.c[3] > 0 && s.r - s.l >= size.width / 2 && s.b - s.t >= size.height / 2);
+    const rated = wide.map((s) => ({ ratio: ratioOf(lum(over(s.c, bg)), lum(bg)), data: { fg: hexOf(s.plain), bg: hexOf(bg), fade: Math.round(s.c[3] * 100) / 100 } }));
+    return rated.sort((x, y) => y.ratio - x.ratio)[0];
+  };
   const okOf = (el) => {
     // the element's own mark, or its control's (a mark on a button covers its label), never a far ancestor's
     const out = [];
@@ -614,12 +650,14 @@ export const MEASURE = String.raw`(() => {
         it.shown = new Set(parts.map((x) => x.p)).size === 1 ? parts.map((x) => x.text).join(' ').slice(0, 200) : '';
       }
       if (kind === 'text' && cs.textTransform === 'uppercase') it.upper = true;
+      let firstPaint = '';
       { const bw = parseFloat(cs.borderTopWidth) || 0; it.style = { color: col(cs.color), bg: col(cs.backgroundColor), border: bw > 0 && cs.borderTopStyle !== 'none' ? bw + 'px ' + col(cs.borderTopColor) : '', radius: parseFloat(cs.borderTopLeftRadius) || 0 }; }
       // an icon is drawn in its stroke or fill colour, and by its paths: both are compared with the mock's
       if (kind === 'icon' && el.tagName.toLowerCase() === 'svg') {
         const shape1 = [...el.querySelectorAll('path,circle,rect,line,polyline,polygon,ellipse')].map((n) => getComputedStyle(n)).find((c) => (c.stroke && c.stroke !== 'none') || (c.fill && c.fill !== 'none')) || cs;
         const paint = shape1.stroke && shape1.stroke !== 'none' ? shape1.stroke : shape1.fill;
         if (paint && paint !== 'none') it.style.color = col(paint);
+        firstPaint = paint;
         it.shape = (el.getAttribute('viewBox') || '') + '|' + [...el.querySelectorAll('path,circle,rect,line,polyline,polygon,ellipse')].map((n) => n.tagName + [...n.attributes].filter((a) => !/^(class|style|id|stroke|fill|opacity)/.test(a.name)).map((a) => a.name + '=' + a.value).sort().join(',')).join(';');
       }
       // an icon beside words in a centred row that is no control's own (a winner's crown after a name): the capitals it sits on
@@ -778,14 +816,21 @@ export const MEASURE = String.raw`(() => {
       if (((directText && (kind === 'text' || own)) || drawnIcon) && !el.closest(':disabled, [aria-disabled="true"]')) {
         const bg = behind(el);
         if (bg) {
-          const paintCss = drawnIcon ? it.style.color : cs.color;
-          const fg = rgbaOf(col(paintCss));
+          const paintCss = !drawnIcon ? cs.color : firstPaint.startsWith('url(') ? firstPaint : it.style.color;
+          // a drawing whose first shape is a gradient isn't judged, as its colour can't be read
+          const fg = paintOf(paintCss);
           // a faded element reads fainter: its opacity, and its parents', lowers the text's own
           if (fg) for (let p = el; p; p = p.parentElement) fg[3] *= Number(getComputedStyle(p).opacity);
           // the colour as it is without any fade, the plain background, and how faded it is: the page offers colours from these
           if (fg) it.contrastData = { fg: hexOf(rgbaOf(col(paintCss))), bg: hexOf(bg), fade: Math.round(fg[3] * 100) / 100 };
           // wholly see-through (the first frame of a fade-in) it is not read at all, so not judged
           if (fg && fg[3] > 0) it.contrast = ratioOf(lum(over(fg, bg)), lum(bg));
+          // a drawing of several colours (a dark tile with a light ring) is seen by whichever stands out most, as long as
+          // that colour spans at least half of it: a bright speck doesn't make the rest visible
+          if (drawnIcon && fg && fg[3] > 0) {
+            const best = clearest(el, bg);
+            if (best && best.ratio > it.contrast) { it.contrast = best.ratio; it.contrastData = best.data; }
+          }
         }
       }
       if ((kind === 'control' || own) && directText && [...el.children].some((c) => c.tagName.toLowerCase() === 'svg' || c.querySelector('svg'))) {

@@ -88,4 +88,75 @@ describe.skipIf(!hasBrowser)('icon contrast', () => {
       expect(icon(await measure(html))?.contrast).toBeLessThan(1.5);
     });
   });
+
+  it.each([
+    ['a cross', 'M3 3l10 10M13 3l-10 10'],
+    ['a plus', 'M3 8h10M8 3v10'],
+    ['one line', 'M3 8h10'],
+  ])('does not count the fill of %s, which draws nothing', async (_, d) => {
+    // the path's fill is black by default, which on a white circle would read as 21 to 1
+    const lines = `<svg width="16" height="16" viewBox="0 0 16 16"><path d="${d}" stroke="#c4c4c4"/></svg>`;
+    const s = await measure(circle('#fff', lines));
+    expect(icon(s)?.contrast).toBeLessThan(3);
+    expect(contrast(s)).toHaveLength(1);
+  });
+
+  describe('a gradient, whose color cannot be read', () => {
+    const pale = '<path d="M2 2h12v5h-12z" fill="#ddd"/><path d="M2 9h12v5h-12z" fill="#ddd"/>';
+    const gradient =
+      '<defs><linearGradient id="g"><stop stop-color="#eee"/><stop offset="1" stop-color="#ddd"/></linearGradient></defs><path d="M1 1h14v14h-14z" fill="url(#g)"/>';
+    const drawing = (marks: string) => circle('#fff', `<svg width="16" height="16" viewBox="0 0 16 16">${marks}</svg>`);
+
+    it('does not save a faint drawing it is part of', async () => {
+      const s = await measure(drawing(pale + gradient));
+      expect(icon(s)?.contrast).toBeLessThan(2);
+      expect(contrast(s)).toHaveLength(1);
+    });
+
+    it('is not judged when it comes first, as what it looks like is unknown', async () => {
+      const s = await measure(drawing(gradient + pale));
+      expect(icon(s)?.contrast).toBeUndefined();
+      expect(contrast(s)).toEqual([]);
+    });
+  });
+
+  describe('a drawing of several colours', () => {
+    const tile = (marks: string) =>
+      circle(
+        '#1c1c1e',
+        `<svg width="32" height="32" viewBox="0 0 32 32" style="flex:none"><rect width="32" height="32" rx="6" fill="#3d4551"/>${marks}</svg>`,
+      );
+    const ring = (colour: string, r = 9, more = '') =>
+      `<circle cx="16" cy="16" r="${r}" fill="none" stroke="${colour}" stroke-width="4" ${more}/>`;
+
+    it('is judged by its light ring, not only the dark tile under it', async () => {
+      const s = await measure(tile(ring('#8fd0d6')));
+      expect(icon(s)?.contrast).toBeGreaterThan(9);
+      expect(icon(s)?.contrastData?.fg).toBe('#8fd0d6');
+      expect(contrast(s)).toEqual([]);
+    });
+
+    it.each([
+      ['a dark tile with no ring', ''],
+      ['one whose ring is nearly as dark', ring('#4a5361')],
+      ['one with only a bright speck', '<circle cx="16" cy="16" r="2" fill="#fff"/>'],
+      ['one whose ring is almost see-through', ring('#8fd0d6', 9, 'opacity="0.1"')],
+      ['one whose ring has no width', ring('#8fd0d6', 9, 'style="stroke-width:0"')],
+      ['one whose ring is hidden', ring('#8fd0d6', 9, 'visibility="hidden"')],
+      [
+        'one with a bright speck and a ring in the same color that is not displayed',
+        `<circle cx="16" cy="16" r="2" fill="#fff"/>${ring('#fff', 9, 'style="display:none"')}`,
+      ],
+      [
+        'one with a bright speck and a ring in a group that is not displayed',
+        `<circle cx="16" cy="16" r="2" fill="#fff"/><g style="display:none">${ring('#fff')}</g>`,
+      ],
+      ['one whose ring is only a mask', `<defs><mask id="m">${ring('#fff')}</mask></defs>`],
+      ['one whose ring is under another tile', `${ring('#8fd0d6')}<rect width="32" height="32" fill="#3d4551"/>`],
+    ])('is still found too faint: %s', async (_, marks) => {
+      const s = await measure(tile(marks));
+      expect(icon(s)?.contrast).toBeLessThan(3);
+      expect(contrast(s)).toHaveLength(1);
+    });
+  });
 });
