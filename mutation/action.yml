@@ -15,8 +15,9 @@ description: >-
   when there is nothing to mutate, unless the PR touches Stryker's setup,
   which runs the smoke scope. The job still reports, as only Stryker's steps
   are skipped. The scope is worked out once before the install, which can
-  only over-count, so a PR with nothing to mutate costs no install; then
-  again after it, with the app's Prettier. The run is incremental: it starts
+  only over-count, so a PR with nothing to mutate costs no install (except one
+  that only reformats or changes comments, which takes the app's tools); then
+  again after it, with the app's Prettier and TypeScript. The run is incremental: it starts
   from the PR's last results, or main's baseline (cache.ts), narrowed to
   this run's scope first (narrow.ts), so a later push re-tests only what it changed,
   plus what changed tests had caught. The score covers the changed code and
@@ -107,8 +108,8 @@ runs:
       with:
         browsers: ${{ steps.settings.outputs.browsers }}
 
-    # Again with the app's Prettier, now installed: a file changed only in
-    # formatting drops out here.
+    # Again with the app's Prettier and TypeScript, now installed: a file changed
+    # only in formatting or comments drops out here.
     - name: Determine mutation scope
       id: scope
       if: github.event_name == 'pull_request' && steps.pre.outputs.run == 'true'

@@ -1,5 +1,6 @@
-// The PR-side half of the GIF requirement (ci#317, step 2). Reads a PR through the API with only
-// the Actions token, and runs gif-need.ts's verdict. It runs none of the PR's code.
+// The PR-side half of the GIF requirement (ci#317, step 2). It reads the PR with the Actions token and
+// runs gif-need.ts's verdict. To tell a comment-only change, it loads the
+// app's TypeScript from the checkout. It runs no other code of the PR's.
 //
 //   node <ci clone>/visual-coverage/cli.ts gif <owner/repo> <pr> [--enforce]
 //

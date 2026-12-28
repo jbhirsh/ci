@@ -11,7 +11,8 @@ description: >-
   a PR that adds motion to `src/**` needs a GIF scenario and its marker, or
   the owner's ticked "No GIF needed" box. It runs from the app's checkout
   and reads only data (the sidecars, the PR's files and description through
-  the API with the Actions token); it runs none of the PR's code. It
+  the API with the Actions token); of the checkout's code it loads only the
+  app's TypeScript, to tell a comment-only change. It
   fails the job on a screen or pop-up with no shot, for every app at once (the GIF
   step only reports: `PR / Visual changes` holds the requirement).
 

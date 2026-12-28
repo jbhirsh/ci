@@ -567,10 +567,9 @@ export type Context = {
 };
 
 /**
- * Outputs `pr`, `scenarios`, `head`, `automatic` and `record`: the PR diff's scenarios from the merge base, or
- * dispatch inputs. CI-video apps never record here on pull_request.
+ * Outputs what to record. Without COMMENTS it also outputs `compare`, to run again with it.
  *
- * @param env EVENT_NAME, PR, SCENARIOS, SIDE_BY_SIDE, AFTER_ONLY; on pull_request BASE_SHA, HEAD_SHA
+ * @param env EVENT_NAME, PR, SCENARIOS, SIDE_BY_SIDE, AFTER_ONLY; on pull_request BASE_SHA, HEAD_SHA, COMMENTS
  * @param git
  * @param log
  */
