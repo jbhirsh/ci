@@ -333,8 +333,7 @@ export function besideWords(screen: Screen): Finding[] {
     const words = it.beside ?? (it.container ? byId.get(it.container)?.words : undefined);
     if (it.kind !== 'icon' || !it.ink || !words) continue;
     if (it.box.x < words.x + words.w && words.x < it.box.x + it.box.w) continue;
-    // scrolled partly out of its list: the picture holds only the rest of its ink
-    // half under a pinned heading, its ink is only the half that shows
+    // scrolled partly out of its list, or under a bar: the picture holds only the rest of its ink
     if (it.cutByScroll || it.underBar) continue;
     const dy = centreY(it.ink) - centreY(words);
     if (Math.abs(dy) <= MIXED_LIMIT) continue;
