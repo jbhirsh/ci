@@ -236,6 +236,9 @@ export function labelField(screen: Screen): Finding[] {
           o.kind === 'text' &&
           o.font &&
           !inside(o, f) &&
+          // words behind a menu or popover are no label for a field in it, nor the other way round
+          !!o.floating === !!f.floating &&
+          o.layers?.[0] === f.layers?.[0] &&
           o.box.x + o.box.w <= f.box.x + 0.5 &&
           f.box.x - (o.box.x + o.box.w) <= 48 &&
           o.box.y < f.box.y + f.box.h &&

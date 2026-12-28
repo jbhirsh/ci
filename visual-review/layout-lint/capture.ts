@@ -55,18 +55,40 @@ const COVERED = `(el) => {
   return looked && !reached;
 }`;
 
+/**
+ * A target axe finds too small is asked again, scrolled to the middle of the screen. Under a bar or
+ * past an edge, only the part in view is measured. Every scroll is put back.
+ */
+const SMALL_IN_THE_CLEAR = `async (el) => {
+  const held = [];
+  for (let p = el.parentElement; p; p = p.parentElement) held.push([p, p.scrollLeft, p.scrollTop]);
+  const x = window.scrollX, y = window.scrollY;
+  el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  const again = await window.axe.run(el, { runOnly: { type: 'rule', values: ['target-size'] }, rules: { 'target-size': { enabled: true } } });
+  for (const [p, left, top] of held) { p.scrollLeft = left; p.scrollTop = top; }
+  window.scrollTo({ left: x, top: y, behavior: 'instant' });
+  return again.violations.length > 0;
+}`;
+
 // Runs inside the page, so it is text (a function sent in would be instrumented by coverage). The
 // scan is axe-core's whole rule set with `target-size`, as the visual run's axe-check.ts runs it.
-const AXE_RUN = `/* lint-axe */ window.axe.run(document, { elementRef: true, rules: { 'target-size': { enabled: true } } }).then((r) => r.violations.flatMap((v) => v.nodes.filter((n) => v.id !== 'target-size' || !(${COVERED})(n.element)).map((n) => {
-  const b = n.element.getBoundingClientRect();
-  return {
-    rule: v.id,
-    help: v.help,
-    wcag: v.tags.flatMap((t) => { const m = /^wcag(\\d)(\\d)(\\d+)$/.exec(t); return m ? [m[1] + '.' + m[2] + '.' + m[3]] : []; }),
-    target: n.target.join(' '),
-    box: { x: b.left + window.scrollX, y: b.top + window.scrollY, w: b.width, h: b.height },
-  };
-})))`;
+const AXE_RUN = `/* lint-axe */ window.axe.run(document, { elementRef: true, rules: { 'target-size': { enabled: true } } }).then(async (r) => {
+  const hits = [];
+  // one at a time: axe refuses a run while another is going
+  for (const v of r.violations) for (const n of v.nodes) {
+    const b = n.element.getBoundingClientRect();
+    const box = { x: b.left + window.scrollX, y: b.top + window.scrollY, w: b.width, h: b.height };
+    if (v.id === 'target-size' && ((${COVERED})(n.element) || !(await (${SMALL_IN_THE_CLEAR})(n.element)))) continue;
+    hits.push({
+      rule: v.id,
+      help: v.help,
+      wcag: v.tags.flatMap((t) => { const m = /^wcag(\\d)(\\d)(\\d+)$/.exec(t); return m ? [m[1] + '.' + m[2] + '.' + m[3]] : []; }),
+      target: n.target.join(' '),
+      box,
+    });
+  }
+  return hits;
+})`;
 
 let axeSource: string | undefined;
 /** The app's own axe-core, as page text. An app without it fails loudly rather than skipping the scan. */

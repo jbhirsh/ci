@@ -163,7 +163,8 @@ export function aligned(screen: Screen): Finding[] {
   const out: Finding[] = [];
   const byContainer = new Map<string, Item[]>();
   for (const it of screen.items) {
-    if (!it.ink || !it.container || !it.centres?.y || it.cutByScroll) continue;
+    // under a bar only where the page is scrolled to: its ink is partly the bar's
+    if (!it.ink || !it.container || !it.centres?.y || it.cutByScroll || it.underBar) continue;
     byContainer.set(it.container, [...(byContainer.get(it.container) ?? []), it]);
   }
   const span = (i: Item) => i.ink as Box;

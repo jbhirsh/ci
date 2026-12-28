@@ -416,6 +416,13 @@ export const MEASURE = String.raw`(() => {
     const back = scrollBack(el);
     // elementFromPoint answers only on screen, so bring the control into view, and put it back
     el.scrollIntoView({ block: 'center', inline: 'center' });
+    // an open popover or menu is there only until it closes (a scroll closes most), so a tap is judged without it
+    const open = [...document.querySelectorAll('[aria-expanded=true][aria-controls]')]
+      .map((b) => document.getElementById(b.getAttribute('aria-controls')))
+      .filter((p) => p && !p.contains(el) && !p.matches('[aria-modal=true]') && floatingLayer(p))
+      .flatMap((p) => [p, ...p.querySelectorAll('*')])
+      .map((e) => [e, e.getAttribute('style')]);
+    for (const [e] of open) e.style.setProperty('pointer-events', 'none', 'important');
     const r = el.getBoundingClientRect();
     const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
     // a tap on a label's words ticks its checkbox or radio, unless it lands on a control of its own inside the label
@@ -426,6 +433,7 @@ export const MEASURE = String.raw`(() => {
     const l = reach(-1, 0), rt = reach(1, 0), u = reach(0, -1), d = reach(0, 1);
     const out = { x: atX - l, y: atY - u, w: r.width + l + rt, h: r.height + u + d };
     back();
+    for (const [e, was] of open) if (was === null) e.removeAttribute('style'); else e.setAttribute('style', was);
     return out;
   };
   // a pill is as wide as its words; a button given a width of its own (a 80px chip) is not, so its width is held to its neighbours'
