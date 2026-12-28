@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { quickPng } from '../../lib/test-pixels.ts';
 import { PIXELS } from '../../lib/pixels.ts';
 import type { capture } from './capture.ts';
 import { checkCount } from './rules.ts';
@@ -26,7 +27,7 @@ const picture = (w: number, h: number, unique = true) => {
     // few colours when the picture goes through the blank check, which spreads its colour counts
     data.set(unique ? [p & 255, (p >> 8) & 255, (p >> 16) & 255, 255] : [(p % 5) * 40, (p % 3) * 80, 9, 255], i);
   }
-  return PIXELS.write({ width: w * 4, height: h * 4, data });
+  return quickPng({ width: w * 4, height: h * 4, data });
 };
 
 type Call = unknown[];

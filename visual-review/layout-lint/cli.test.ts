@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { quickPng } from '../../lib/test-pixels.ts';
 import { PNG } from 'pngjs';
 import { args, runLint, runPage, runRound, sizeOf, statesOf } from './cli.ts';
 import { readGate } from './gate.ts';
@@ -279,7 +280,7 @@ describe('a blank picture', () => {
     const flat = (() => {
       const img = new PNG({ width: 40, height: 40 });
       for (let i = 0; i < img.data.length; i += 4) img.data.set([28, 28, 30, 255], i);
-      return PNG.sync.write(img);
+      return quickPng(img);
     })();
     const dir = mkdtempSync(path.join(tmpdir(), 'cli-'));
     const blankBuild: typeof capture = async () => ({ screen: screen([item('a')]), png: flat });

@@ -2,6 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { quickPng } from '../../lib/test-pixels.ts';
 import { PNG } from 'pngjs';
 import type { capture } from './capture.ts';
 import type { Box, Item, Screen } from './types.ts';
@@ -99,7 +100,7 @@ describe('statesOf: the results folder', () => {
     write(dir, 's', { ...screen([item('a', 'text', b(0, 0, 30, 20))]), width: 40, height: 80 });
     const png = (h: number) => {
       const img = new PNG({ width: 80, height: h });
-      writeFileSync(path.join(dir, 's-lint-build.png'), PNG.sync.write(img));
+      writeFileSync(path.join(dir, 's-lint-build.png'), quickPng(img));
       return statesOf(dir).states[0].build.picture;
     };
     // 80 screen px is 160 device pixels: a picture of 156 is exactly two screen px short

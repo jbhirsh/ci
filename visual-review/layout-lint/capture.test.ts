@@ -2,12 +2,15 @@ import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { mkdtempSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
-import { PIXELS } from '../../lib/pixels.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { quickPng } from '../../lib/test-pixels.ts';
 import { capture, cropScreen, inkRows, pngHeight, SCALE, seenPart, stepsOf, withInk } from './capture.ts';
 import type { Browser, Page } from './capture.ts';
 import { INVENTORY, inventoryKey, taken } from './inventory.ts';
 import type { Item, Screen } from './types.ts';
+
+// Only the page runs axe-core, and these tests' page is a stand-in: its text stands in too.
+vi.mock('../../lib/app.ts', () => ({ importFromApp: async () => ({ default: { source: '/* axe */' } }) }));
 
 /** A white PNG with one black block, the size a 4x capture of `w` by `h` CSS pixels would be. */
 function png(w: number, h: number, block: [number, number, number, number]): Buffer {
@@ -16,7 +19,7 @@ function png(w: number, h: number, block: [number, number, number, number]): Buf
   const data = new Uint8Array(W * H * 4).fill(255);
   const [bx, by, bw, bh] = block.map((n) => n * SCALE);
   for (let y = by; y < by + bh; y++) for (let x = bx; x < bx + bw; x++) data.set([0, 0, 0, 255], (y * W + x) * 4);
-  return PIXELS.write({ width: W, height: H, data });
+  return quickPng({ width: W, height: H, data });
 }
 
 const icon = (over: Partial<Item> = {}): Item & { drawsInk: boolean } => ({
@@ -83,14 +86,16 @@ describe('capture', () => {
     return async () => ({ newPage: async () => page, close: async () => void calls.push('close') });
   };
 
-  it('measures only the dialog it is scoped to, or the whole page', async () => {
+  it.each([
+    ['only the dialog it is scoped to', '[role=dialog]'],
+    ['the whole page with no scope', ''],
+  ])('measures %s', async (_, scope) => {
     measured.length = 0;
     const screen: Screen = { width: 40, height: 40, items: [icon()] };
-    await capture('http://x/', [], 40, 874, fake(screen, { x: 0, y: 0, w: 40, h: 40, sx: 0, sy: 0 }), '[role=dialog]');
-    await capture('http://x/', [], 40, 874, fake(screen));
-    const m = measured.filter((x) => x.startsWith('(window'));
-    expect(m[0]).toMatch(/^\(window\.__lintScope = "\[role=dialog\]", /);
-    expect(m[1]).toMatch(/^\(window\.__lintScope = "", /);
+    const crop = scope ? { x: 0, y: 0, w: 40, h: 40, sx: 0, sy: 0 } : undefined;
+    await capture('http://x/', [], 40, 874, fake(screen, crop), scope || undefined);
+    const [m] = measured.filter((x) => x.startsWith('(window'));
+    expect(m.startsWith(`(window.__lintScope = "${scope}", `)).toBe(true);
   });
 
   it("keeps the coverage gate's reading of the state, right after its steps, when asked", async () => {
@@ -350,7 +355,7 @@ describe('band', () => {
             ),
             r * W * 4,
           );
-        return PIXELS.write({ width: W, height: o.clip.height * SCALE, data: rows });
+        return quickPng({ width: W, height: o.clip.height * SCALE, data: rows });
       },
     });
     const full = await capture('http://x/', [], 40, 300, browser(make()));

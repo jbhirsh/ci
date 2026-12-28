@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { quickPng } from '../../lib/test-pixels.ts';
 import { PIXELS } from '../../lib/pixels.ts';
 import { lint } from './rules.ts';
 import type { Item } from './types.ts';
@@ -37,7 +38,7 @@ describe('fitTo and fitPng', () => {
   });
   it('cuts a picture to the same area', () => {
     const W = 25 * 4;
-    const png = PIXELS.write({
+    const png = quickPng({
       width: W,
       height: 60 * 4,
       data: new Uint8Array(W * 60 * 4 * 4).fill(255),

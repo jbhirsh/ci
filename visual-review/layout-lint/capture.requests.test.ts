@@ -3,13 +3,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import { capture as captured } from './capture.ts';
 import type { Browser, Page } from './capture.ts';
-import { PIXELS } from '../../lib/pixels.ts';
+import { quickPng } from '../../lib/test-pixels.ts';
 import { SCALE } from './capture.ts';
 import type { Screen } from './types.ts';
 
+// Only the page runs axe-core, and these tests' page is a stand-in: its text stands in too.
+vi.mock('../../lib/app.ts', () => ({ importFromApp: async () => ({ default: { source: '/* axe */' } }) }));
+
 /** A blank picture of the size a 4x capture of `w` by `h` CSS pixels would be. */
 const png = (w: number, h: number) =>
-  PIXELS.write({
+  quickPng({
     width: w * SCALE,
     height: h * SCALE,
     data: new Uint8Array(w * SCALE * h * SCALE * 4).fill(255),

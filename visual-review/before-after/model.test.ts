@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
+import { quickPng } from '../../lib/test-pixels.ts';
 import { PIXELS } from '../../lib/pixels.ts';
 import { model, nameOf, partsChanged, screenTitles } from './model.ts';
 import type { Line } from '../table.ts';
@@ -11,7 +12,7 @@ const png = (changed = false) => {
   const img = new PNG({ width: 80, height: 80 });
   img.data.fill(255);
   if (changed) for (let i = 0; i < 80 * 8 * 4; i += 4) img.data.fill(0, i, i + 3);
-  return PNG.sync.write(img);
+  return quickPng(img);
 };
 const row = (state: string, column: string, kind: string, file: string) =>
   ({ label: `${state}, ${column}`, width: 160, state, size: column, change: { file, kind } }) as unknown as Line;
