@@ -18,6 +18,14 @@ const PANELS = 'section[aria-label], [role="region"][aria-label]';
  */
 const TABS = `[role="tab"], [role="radiogroup"][aria-label] [role="radio"], [role="group"][aria-label] button[aria-pressed]`;
 /**
+ * A page's own view switch is a named group outside any panel or pop-up. It has two to four choices,
+ * exactly one of them on, unlike filter chips. Each other choice is `view:<name>`.
+ */
+const VIEW_GROUPS = `[role="radiogroup"][aria-label], [role="group"][aria-label], nav[aria-label]`;
+const VIEW_CHOICES = 4;
+/** Views switched one after another (a list, then as a grid). */
+const VIEW_DEPTH = 2;
+/**
  * Buttons that move a flow on: a name, never an app's setting. One declaring no pop-up that changes
  * the page, after filling empty number fields, is `step:<name>`, to FLOW_DEPTH.
  */
@@ -62,6 +70,32 @@ const tabsExpression = (at: number): string => `(() => {
     on: ['aria-selected', 'aria-checked', 'aria-pressed'].some((a) => el.getAttribute(a) === 'true'),
   }));
 })()`;
+
+/** The visible view switches, in document order: each one's name and its choices. */
+const VIEWS = `(() => {
+  const visible = ${VISIBLE};
+  const label = ${LABEL};
+  const apart = ${literal(`${PANELS}, [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]`)};
+  return [...document.querySelectorAll(${literal(VIEW_GROUPS)})]
+    .filter((group) => visible(group) && !group.closest(apart))
+    .map((group) => ({
+      group: group.getAttribute('aria-label').replace(/\\s+/g, ' ').trim(),
+      choices: [...group.querySelectorAll('button[aria-pressed], [role="radio"]')].filter(visible).map((el) => ({
+        name: label(el),
+        on: ['aria-checked', 'aria-pressed'].some((a) => el.getAttribute(a) === 'true'),
+        off: el.disabled,
+      })),
+    }))
+    .filter(({ choices }) =>
+      choices.length >= 2 && choices.length <= ${VIEW_CHOICES} && choices.filter((c) => c.on).length === 1);
+})()`;
+
+interface View {
+  group: string;
+  choices: { name: string; on: boolean; off: boolean }[];
+}
+
+const viewsNow = async (page: Page): Promise<View[]> => (await page.evaluate(VIEWS)) as View[];
 
 /** What a page shows of a flow: its headings, its fields and its buttons. */
 const SHAPE = `(() => {
@@ -134,6 +168,21 @@ export async function panelStep(page: Page, step: Step): Promise<void> {
         .locator('visible=true')
         .nth(step.nth),
     );
+  } else if (step.kind === 'view') {
+    const views = await viewsNow(page);
+    const at = views.findIndex((v) => v.group === step.panel);
+    const nth = views[at]?.choices.findIndex((c) => c.name === step.name) ?? -1;
+    if (nth < 0) throw new Error(`"${step.name}" is not on the page`);
+    await beforeClick(page);
+    await click(
+      page
+        .locator(VIEW_GROUPS)
+        .locator('visible=true')
+        .nth(step.panelAt as number)
+        .locator('button[aria-pressed], [role="radio"]')
+        .locator('visible=true')
+        .nth(nth),
+    );
   } else {
     await page.evaluate(FILL);
     await beforeClick(page);
@@ -157,6 +206,10 @@ export interface Core {
    * changed, so it must be loaded again (owner.ts).
    */
   add(o: Offered): void | Promise<boolean>;
+  /**
+   * records a screen that is only looked at: hers too where it differs, but nothing is opened from it
+   */
+  show(o: Offered): void | Promise<void>;
   /** notes a control the pass could not click */
   skip(why: string): void;
 }
@@ -262,6 +315,59 @@ export async function panelPass(
   await flows(page, core, [], [], 0, mark);
   return { found, links, openers, triggers: all };
 }
+
+/**
+ * Switches a page's views, and offers each. A later step switches only a later group, so two orders
+ * of the same pair are one screen.
+ *
+ * @param page
+ * @param core what crawl.ts gives
+ * @param at the page
+ */
+export async function viewPass(page: Page, core: Core, at: Pick<Where, 'route' | 'path' | 'base'>): Promise<void> {
+  const walk = async (open: Open[], steps: Step[], from: number): Promise<void> => {
+    await core.replayTo(steps);
+    const views = await viewsNow(page);
+    for (const [g, { group, choices }] of views.entries()) {
+      if (g < from) continue;
+      for (const [i, choice] of choices.entries()) {
+        if (choice.on || choice.off || UNSAFE.test(choice.name)) continue;
+        await core.replayTo(steps);
+        // Its place among every visible group, hidden-by-panel ones included, which the locator counts.
+        const panelAt = (await page.evaluate(placeOfGroup(group))) as number;
+        const step: Step = { scope: 'body', nth: i, name: choice.name, kind: 'view', panel: group, panelAt };
+        try {
+          await panelStep(page, step);
+        } catch (error) {
+          rethrowHang(error);
+          core.skip(`"${choice.name}" (could not be clicked)`);
+          continue;
+        }
+        const now = (await viewsNow(page)).find((v) => v.group === group);
+        if (!now?.choices.find((c) => c.name === choice.name)?.on) continue;
+        const next = [...open, { role: 'view', name: choice.name }];
+        const path = [...steps, step];
+        await core.show({
+          key: keyOf(at.route, [...at.base, ...next]),
+          route: at.route,
+          path: at.path,
+          open: [...at.base, ...next],
+          steps: path,
+        });
+        if (path.length < VIEW_DEPTH) await walk(next, path, g + 1);
+      }
+    }
+  };
+  await walk([], [], 0);
+}
+
+/** A named view group's place among the visible ones, as `locator(VIEW_GROUPS)` lists them. */
+const placeOfGroup = (name: string): string => `(() => {
+  const visible = ${VISIBLE};
+  return [...document.querySelectorAll(${literal(VIEW_GROUPS)})]
+    .filter(visible)
+    .findIndex((g) => g.getAttribute('aria-label').replace(/\\s+/g, ' ').trim() === ${literal(name)});
+})()`;
 
 /** Walks the buttons that move a flow on, from the state `steps` lead to. */
 async function flows(

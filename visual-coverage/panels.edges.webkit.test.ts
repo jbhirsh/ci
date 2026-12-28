@@ -75,6 +75,7 @@ describe.skipIf(!runs)('crawl pass 4 edges, in WebKit', () => {
         links: async () => [],
         add: (o) => void keys.push(o.key),
         skip: () => undefined,
+        show: () => undefined,
       },
       { route: '/', path: '/', base: [], only: new Set(controls) },
     );

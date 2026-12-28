@@ -132,3 +132,58 @@ describe.skipIf(!runs)('crawl pass 4, in WebKit', () => {
     expect(keys).not.toContain('Old');
   });
 });
+
+// A page's own view switch, a group of filter chips, and a menu with no role.
+const SWITCHES = `<div role="group" aria-label="View"><button aria-pressed="true">List</button><button aria-pressed="false">Grid</button></div>
+<div role="radiogroup" aria-label="Shelf"><button role="radio" aria-checked="true">Owned</button><button role="radio" aria-checked="false">Wanted</button></div>
+<div role="group" aria-label="Filters"><button aria-pressed="false">Short</button><button aria-pressed="false">Long</button></div>
+<button aria-expanded="false" aria-controls="sorts">Sort by</button>
+<ul id="sorts" style="position:absolute" hidden><li><button aria-haspopup="dialog" onclick="document.body.insertAdjacentHTML('beforeend','<div role=dialog aria-label=Inside>x</div>')">More</button></li></ul>
+<script>
+for (const group of document.querySelectorAll('[role=group], [role=radiogroup]')) {
+  const attr = group.getAttribute('role') === 'radiogroup' ? 'aria-checked' : 'aria-pressed';
+  const all = [...group.querySelectorAll('button')];
+  for (const b of all) b.onclick = () => all.forEach((o) => o.setAttribute(attr, String(o === b)));
+}
+const sort = document.querySelector('[aria-controls=sorts]');
+sort.onclick = () => { sort.setAttribute('aria-expanded', 'true'); document.getElementById('sorts').hidden = false; };
+</script>`;
+
+describe.skipIf(!runs)('view switches and roleless menus, in WebKit', () => {
+  let server: Server;
+  let browser: Browser;
+  let origin: string;
+  let found: Crawl;
+  beforeAll(async () => {
+    server = createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'text/html' }).end(SWITCHES);
+    });
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    browser = await webkit.launch();
+    const page = await browser.newPage();
+    found = await crawl(page, origin);
+    await page.close();
+  });
+  afterAll(async () => {
+    await browser?.close();
+    server?.close();
+  });
+
+  it('offers each view and each pair of them once, the menu but nothing inside it, and no filter chip', () => {
+    expect(found.offered.map((o) => o.key).sort()).toEqual(
+      ['/', '/ › dropdown:Sort by', '/ › view:Grid', '/ › view:Grid › view:Wanted', '/ › view:Wanted'].sort(),
+    );
+  });
+
+  it('replays two switches to the state they were found in', async () => {
+    const { path, steps } = found.offered.find((o) => o.key === '/ › view:Grid › view:Wanted')!;
+    const page = await browser.newPage();
+    await replay(page, origin, path, steps, {});
+    await expect(page.locator('[aria-pressed=true], [aria-checked=true]').allTextContents()).resolves.toEqual([
+      'Grid',
+      'Wanted',
+    ]);
+    await page.close();
+  });
+});

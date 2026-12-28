@@ -35,7 +35,7 @@ const LEAVES = /^(close|cancel|back|done|dismiss)\b/i;
 /** What opens within a page rather than over it (panels.ts). */
 const PARTS = new Set(['region', 'tab', 'step']);
 /** The step that switches the page. */
-const SWITCH: Step = { scope: 'body', nth: 0, name: 'owner', kind: 'switch' };
+export const SWITCH: Step = { scope: 'body', nth: 0, name: 'owner', kind: 'switch' };
 
 /** A control of the screen on top: its name, how it looks, and what clicking it can do. */
 interface Control {

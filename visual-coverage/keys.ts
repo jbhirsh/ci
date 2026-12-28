@@ -54,11 +54,14 @@ export interface Step {
   /** the trigger's name, for the report */
   name: string;
   /**
-   * Absent for a click on a trigger. A panel's tab or a flow's button is panels.ts's. The switch to
-   * the owner, or her press, is owner.ts's.
+   * Absent for a click on a trigger. A panel's tab, a page's view switch or a flow's button is
+   * panels.ts's. The switch to the owner, or her press, is owner.ts's.
    */
-  kind?: 'tab' | 'flow' | 'switch' | 'owner';
-  /** for a tab, the panel it is in: its name (for the report) and its place among the visible panels */
+  kind?: 'tab' | 'flow' | 'view' | 'switch' | 'owner';
+  /**
+   * for a tab, the panel it is in: its name and its place among the visible panels. For a view switch,
+   * its group's name.
+   */
   panel?: string;
   panelAt?: number;
 }

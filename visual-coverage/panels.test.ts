@@ -39,6 +39,7 @@ describe('panelPass, when recording a screen moves the page', () => {
         links: async () => [],
         add: async () => moved,
         skip: () => undefined,
+        show: () => undefined,
       },
       { route: '/', path: '/', base: [], only: new Set([0]) },
     );
@@ -88,6 +89,7 @@ describe('panelPass, what it records of each screen', () => {
         links: async () => [],
         add: async ({ open, steps }) => (found.push({ open, steps }), false),
         skip: () => undefined,
+        show: () => undefined,
       },
       { route: '/', path: '/', base: [], only: new Set([0]) },
     );
@@ -143,6 +145,7 @@ describe('panelPass, a control that fails', () => {
         links: async () => [],
         add: (o) => void found.push(o.key),
         skip: (why) => void skipped.push(why),
+        show: () => undefined,
       },
       { route: '/', path: '/', base: [], only: new Set(only) },
     );

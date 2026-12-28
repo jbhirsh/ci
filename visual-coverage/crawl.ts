@@ -4,12 +4,12 @@
 //
 // No timer decides anything: what a click opened is read once the page has nothing left to do (settle.ts).
 
-import { keyOf, pageName } from './keys.ts';
+import { AS_OWNER, keyOf, pageName } from './keys.ts';
 import type { Locator, Offered, Open, Page, Scope, Step } from './keys.ts';
 export type { Offered, Page, Step } from './keys.ts';
-import { MAX_PAGES_PER_ROUTE, panelPass, panelStep } from './panels.ts';
+import { MAX_PAGES_PER_ROUTE, panelPass, panelStep, viewPass } from './panels.ts';
 import type { Core } from './panels.ts';
-import { look, ownerPass, ownerSwitch, press } from './owner.ts';
+import { look, ownerPass, ownerSwitch, press, SWITCH } from './owner.ts';
 import type { Lead, Owner } from './owner.ts';
 import { inferPatterns, patternOf } from './patterns.ts';
 import { CLICK_LIMIT_MS, beforeClick, click, rethrowHang, settle, watch } from './settle.ts';
@@ -167,6 +167,13 @@ const POPUP_LIST = `(() => {
       const el = id ? document.getElementById(id) : null;
       if (el) all.add(el);
     }
+  // A menu with no role: what an expanded button controls, drawn over the page. An accordion's
+  // content is in the flow, so it is not one (panels.ts has those).
+  for (const button of document.querySelectorAll('button[aria-expanded="true"][aria-controls]'))
+    for (const id of button.getAttribute('aria-controls').split(/\\s+/)) {
+      const el = id ? document.getElementById(id) : null;
+      if (el && ['absolute', 'fixed'].includes(getComputedStyle(el).position)) all.add(el);
+    }
   return [...all]
     .filter((el) => {
       const r = el.getBoundingClientRect();
@@ -187,15 +194,23 @@ const INNERMOST = `(() => {
   return { nth: [...document.querySelectorAll(${JSON.stringify(POPUPS)})].indexOf(top) };
 })()`;
 
-/** The visible pop-ups, each as its role and name (a box's list with no role is a `list`). */
+/**
+ * The visible pop-ups, each as its role and name (a box's list with no role is a `list`). A menu
+ * only the expanded-button rule found is a `dropdown`: shot, and nothing is opened from it.
+ */
 const OPEN_NOW = `${POPUP_LIST}
   .map((el) => {
     const labelled = el.getAttribute('aria-labelledby');
     const byId = labelled
       ? labelled.split(/\\s+/).map((id) => document.getElementById(id)?.textContent ?? '').join(' ')
       : '';
-    const name = el.getAttribute('aria-label') || byId || el.querySelector('h1, h2, h3')?.textContent || '';
-    return { role: el.getAttribute('role') || 'list', name: name.replace(/\\s+/g, ' ').trim() };
+    const opener = el.id ? document.querySelector('[aria-controls~="' + CSS.escape(el.id) + '"]') : null;
+    const name = el.getAttribute('aria-label') || byId || el.querySelector('h1, h2, h3')?.textContent ||
+      (el.getAttribute('role') ? '' : opener?.getAttribute('aria-label') || opener?.textContent) || '';
+    const boxed = [...document.querySelectorAll(${JSON.stringify(EXPANDED_BOX)})]
+      .some((b) => b.getAttribute('aria-controls').split(/\\s+/).includes(el.id));
+    const bare = !boxed && !el.matches(${JSON.stringify(POPUPS)});
+    return { role: bare ? 'dropdown' : el.getAttribute('role') || 'list', name: name.replace(/\\s+/g, ' ').trim() };
   })`;
 
 /** The visible triggers under the page body or the topmost pop-up. */
@@ -520,6 +535,9 @@ export async function crawl(page: Page, origin: string, asked: Seams = {}): Prom
       };
     };
     await pass(routes, (on, { route, path }, sink) => pass4(on, sink, route, path, [], inertAt(path)));
+    await pass(routes, (on, { route, path }, sink) =>
+      viewPass(on, coreOf(on, origin, { route, path }, seams, sink), { route, path, base: [] }),
+    );
     /** the pages pass 4 has looked at after their route's first */
     const looked = new Set<string>();
     // Pages linked only from inside a panel or tab (a game's calculator, say) join the crawl. Their routes' pages
@@ -623,6 +641,19 @@ function coreOf(
     skip: (why) => void skipped.push(`${route}: ${why}`),
     links: () => linksOf(page, origin),
     add: async (o) => add(o) && note(o),
+    show: async (o) => {
+      if (!add(o) || !seams.owner) return;
+      try {
+        // Her own shot of it, with no lead: what her controls open is found from the plain view.
+        if (await look(page, o, seams.owner)) {
+          const open = [...o.open, AS_OWNER];
+          add({ ...o, key: keyOf(route, open), open, steps: [...o.steps, SWITCH] });
+        }
+      } catch (error) {
+        rethrowHang(error);
+        skipped.push(`${o.key} as the owner: ${String(error).split('\n')[0]}`);
+      }
+    },
   };
 }
 
@@ -714,6 +745,12 @@ async function probe(
     };
     if (at.saved) found.saved = true;
     const added = (only?.offer ?? true) && sink.add(found);
+    // A dropdown is only looked at. A screen found from inside one would replace the one found from
+    // the page, under its name.
+    if (fresh.length > 0 && fresh.every((o) => o.role === 'dropdown')) {
+      await replay(page, origin, at.path, at.steps, seams, at.saved);
+      continue;
+    }
     // While it is open. The load below undoes the switch.
     if (added && !at.saved) await sink.note(found);
     // With saved data, a first-visit pop-up is looked inside again: its box may now offer a list.
