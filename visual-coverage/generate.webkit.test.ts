@@ -10,7 +10,7 @@ import type { Browser, Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { axeViolations } from '../visual-review/axe/axe-check.ts';
 import { motionProblems } from '../visual-review/motion/motion-check.ts';
-import { generate, keepingMotion } from './generate.ts';
+import { footKeys, generate, keepingMotion } from './generate.ts';
 import type { Adapter, Check, Shared } from './generate.ts';
 import type { Offered, Step } from './keys.ts';
 
@@ -115,6 +115,68 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
         .map((l) => JSON.parse(l));
     return { ...out, base, page, side, lines };
   }
+
+  describe('the bottom of a screen', () => {
+    const page = (body: string) => ({ '/': `<body style="margin:0">${body}` });
+    const atEnd: Check<Page> = {
+      atEnd: true,
+      find: async (p, name) =>
+        (await p.evaluate(`${JSON.stringify(name)}.includes('at-foot') && scrollY === 0`)) as string,
+    };
+
+    it('is shot, and checked scrolled there, when content is hidden past it', async () => {
+      const out = await run(page('<div style="height:2000px">tall</div>'), {}, { checks: [atEnd] });
+      expect(out.lines().map((l) => l.name)).toEqual(['route-home-dark', 'route-at-foot-dark']);
+      expect(out.broken).toEqual({});
+    });
+
+    it('is not shot when the screen shows it all', async () => {
+      const out = await run(page('<div style="height:100px">short</div>'));
+      expect(out.lines().map((l) => l.name)).toEqual(['route-home-dark']);
+    });
+
+    it('is the dialog’s own end, where a dialog scrolls', async () => {
+      const sheet = `<div role="dialog" aria-label="Sheet" style="position:fixed;inset:0;overflow:auto"><div style="height:2000px">rows</div></div>`;
+      const seen: unknown[] = [];
+      await run(page(sheet), {
+        shoot: async (p) => void seen.push(await p.evaluate("document.querySelector('[role=dialog]').scrollTop > 0")),
+      });
+      expect(seen).toEqual([false, true]);
+    });
+
+    it('is picked once for each kind of page and of pop-up', () => {
+      const of = (key: string, ...open: [string, string][]) =>
+        ({ key, route: '/', path: '/', steps: [], open: open.map(([role, name]) => ({ role, name })) }) as Offered;
+      const all = [
+        of('home'),
+        of('owner', ['as', 'owner']),
+        of('tab', ['tab', 'Setup']),
+        of('grid', ['view', 'Grid']),
+        of('edit', ['dialog', 'About'], ['dialog', 'Edit']),
+        of('edit-again', ['dialog', 'Edit'], ['as', 'owner']),
+        of('about', ['dialog', 'About']),
+      ];
+      expect([...footKeys(all)]).toEqual(['home', 'grid', 'edit', 'about']);
+    });
+
+    it('is picked from games’ pop-ups once, at the one that hides the most', () => {
+      const of = (name: string, hidden?: number) =>
+        ({ key: name, route: '/', path: '/', steps: [], open: [{ role: 'dialog', name }], hidden }) as Offered;
+      const all = [
+        of('About Azul'),
+        of('About Chess', 40),
+        of('About Go Fish', 90),
+        of('Edit Azul'),
+        of('Edit Chess'),
+        of('Edit Go Fish'),
+        of('Rate Azul'),
+        of('Rate Chess'),
+        of('Rate Go Fish'),
+        of('Start a poll'),
+      ];
+      expect([...footKeys(all)]).toEqual(['About Go Fish', 'Edit Azul', 'Rate Azul', 'Start a poll']);
+    });
+  });
 
   // generate.seams.test.ts holds a run from a search to what a run alone shoots. Here a real page
   // replays a search's keys, so no crawl runs: each file is as a search writes it.

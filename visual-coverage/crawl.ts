@@ -4,7 +4,7 @@
 //
 // No timer decides anything: what a click opened is read once the page has nothing left to do (settle.ts).
 
-import { keyOf, pageName } from './keys.ts';
+import { foot, keyOf, pageName } from './keys.ts';
 import type { Locator, Offered, Open, Page, Scope, Step } from './keys.ts';
 export type { Offered, Page, Step } from './keys.ts';
 import { MAX_PAGES_PER_ROUTE, panelPass, panelStep } from './panels.ts';
@@ -714,6 +714,11 @@ async function probe(
     };
     if (at.saved) found.saved = true;
     const added = (only?.offer ?? true) && sink.add(found);
+    // A pop-up's height, so the bottom shot goes to the one that hides the most (`footKeys`).
+    if (added && fresh.some((p) => p.role === 'dialog' || p.role === 'alertdialog')) {
+      const hidden = await page.evaluate(foot(false));
+      if (typeof hidden === 'number' && hidden > 0) found.hidden = hidden;
+    }
     // While it is open. The load below undoes the switch.
     if (added && !at.saved) await sink.note(found);
     // With saved data, a first-visit pop-up is looked inside again: its box may now offer a list.

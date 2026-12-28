@@ -77,7 +77,29 @@ export interface Offered {
   steps: Step[];
   /** reached only with the app's `saved` data in storage, so shot with it too */
   saved?: true;
+  /** a pop-up's pixels hidden past its end when the search found it */
+  hidden?: number;
 }
+
+/**
+ * How many pixels the open dialog's body, or else the page, hides past its end, or 0. With `scroll`,
+ * goes there. It is text, as Stryker instruments function source.
+ */
+export const foot = (scroll: boolean) => `(() => {
+  const shown = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const dialog = [...document.querySelectorAll('[role=dialog], [role=alertdialog], dialog[open]')].filter(shown).at(-1);
+  const scrollers = dialog
+    ? [dialog, ...dialog.querySelectorAll('*')].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && shown(e))
+    : [document.scrollingElement];
+  // a few pixels are rounding, not content
+  let most = 8, at = null;
+  for (const e of scrollers) {
+    const hidden = e.scrollHeight - e.clientHeight - e.scrollTop;
+    if (hidden > most) { most = hidden; at = e; }
+  }
+  if (${scroll}) at?.scrollTo({ top: at.scrollHeight, behavior: 'instant' });
+  return at === null ? 0 : most;
+})()`;
 
 /** Ends each key of the owner's screens, so neither she nor a visitor overwrites the other's shot. */
 export const AS_OWNER: Open = { role: 'as', name: 'owner' };

@@ -12,7 +12,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { crawl, onPages, replay } from './crawl.ts';
-import { shotName } from './keys.ts';
+import { foot, keyOf, shotName } from './keys.ts';
 import type { Owner } from './owner.ts';
 import type { Crawl, Offered, Page, Seams } from './crawl.ts';
 import { SIDE, SHOTS, isOwn, ownPngs, partsNow, pngsSince, writeLine } from './record.ts';
@@ -137,6 +137,57 @@ export const MAX_TRACES = 5;
 
 /** A limit only ending a replay that hangs. */
 const REPLAY_LIMIT_MS = 120_000;
+
+/**
+ * A dialog's name without what it is about: "About Azul" and "About Chess" are one pop-up. A subject is
+ * the last words that three or more dialog names end with, the longest one a name has.
+ */
+function popUps(offered: readonly Offered[]): (name: string) => string {
+  const ends = new Map<string, Set<string>>();
+  for (const o of offered)
+    for (const { role, name } of o.open) {
+      if (role !== 'dialog' && role !== 'alertdialog') continue;
+      const words = name.split(' ');
+      for (let i = 1; i < words.length; i++) {
+        const end = ` ${words.slice(i).join(' ')}`;
+        ends.set(end, (ends.get(end) ?? new Set()).add(name));
+      }
+    }
+  const subjects = [...ends].filter(([, names]) => names.size >= 3).map(([end]) => end);
+  subjects.sort((a, b) => b.length - a.length);
+  return (name) => {
+    const subject = subjects.find((end) => name.endsWith(end));
+    return subject ? name.slice(0, -subject.length) : name;
+  };
+}
+
+/**
+ * The screens whose bottom is shot too: of each kind of page and pop-up, the one that hid the most. A
+ * pop-up's kind is the same on any route, without the state a tab's text runs into ("SetupDraft").
+ */
+export function footKeys(offered: readonly Offered[]): Set<string> {
+  const popUp = popUps(offered);
+  const tallest = new Map<string, Offered>();
+  for (const o of offered) {
+    const parts = o.open.filter((p) => p.role !== 'as');
+    const dialog = parts.map((p) => p.role === 'dialog' || p.role === 'alertdialog').lastIndexOf(true);
+    const kind =
+      dialog < 0
+        ? keyOf(
+            o.route,
+            parts.filter((p) => p.role === 'view'),
+          )
+        : keyOf(
+            '',
+            parts
+              .slice(dialog)
+              .map((p, i) => ({ ...p, name: i === 0 ? popUp(p.name) : p.name.split(/(?<=[a-z])(?=[A-Z])/)[0] })),
+          );
+    const held = tallest.get(kind);
+    if (!held || (o.hidden ?? 0) > (held.hidden ?? 0)) tallest.set(kind, o);
+  }
+  return new Set([...tallest.values()].map((o) => o.key));
+}
 
 /** The parts of Playwright's test info a trace goes to. */
 export interface Traced {
@@ -507,7 +558,11 @@ export async function generate<P extends Page & { url(): string }>(
   let count = 0;
   // Two projects in one job each count from 1, so the line names its own.
   const project = suffix.replace(/^-|-[a-z0-9]+\.png$/g, '');
-  const shots = adapter.themes.flatMap((theme) => share.map((o) => ({ theme, o })));
+  const feet = footKeys(found.offered);
+  const shots = adapter.themes.flatMap((theme) => share.map((o) => ({ theme, o, foot: false })));
+  /** A shot's name: a screen's bottom is named after it. */
+  const nameOf = ({ theme, o, foot: low }: (typeof shots)[number]) =>
+    shotName(low ? keyOf(o.key, [{ role: 'at', name: 'foot' }]) : o.key, theme);
   // Written in the shots' order, whichever page ends first: a later reader keeps the last of a key.
   const write = inOrder();
   const failures: Failure<(typeof shots)[number]>[] = [];
@@ -532,8 +587,22 @@ export async function generate<P extends Page & { url(): string }>(
     await replay(on, origin, o.path, o.steps, seams, o.saved === true);
     await adapter.ready(on);
   };
-  const checkShot = (on: P, name: string, theme: string) =>
-    check(on, name, checks, theme === adapter.themes[0], theme === adapter.themes.at(-1));
+  // A screen's bottom is the same document, so only the layout checks look again, at what is now in view.
+  const checkShot = (on: P, name: string, theme: string, low: boolean) =>
+    check(
+      on,
+      name,
+      low ? checks.filter((c) => c.atEnd) : checks,
+      theme === adapter.themes[0],
+      theme === adapter.themes.at(-1),
+    );
+  /** Loads the screen, at its end for a bottom's shot. */
+  const openShot = async (on: P, { theme, o, foot: low }: (typeof shots)[number]) => {
+    await open(on, theme, o);
+    if (!low) return;
+    await on.evaluate(foot(true));
+    await adapter.ready(on);
+  };
   /** The page standing in for one that crashed, by the crashed run's first page. */
   const standIns = new Map<P, P>();
   /** The page `slot`'s shots use: a new one once the last has crashed. */
@@ -550,8 +619,8 @@ export async function generate<P extends Page & { url(): string }>(
   };
   /** Shoots and checks one screen on `on`; returns what writes its result, so a crash can drop it. */
   const take = async (on: P, shot: (typeof shots)[number]): Promise<() => void> => {
-    const { theme, o } = shot;
-    const name = shotName(o.key, theme);
+    const { theme, o, foot: low } = shot;
+    const name = nameOf(shot);
     const since = Date.now();
     // Other pages add to the same list, so a neighbour may be replayed too. The replays tell.
     const before = strayed().length;
@@ -559,7 +628,7 @@ export async function generate<P extends Page & { url(): string }>(
       if (found) failures.push({ name, key: o.key, found, shot });
     };
     try {
-      await open(on, theme, o);
+      await openShot(on, shot);
       await adapter.shoot(on, name);
     } catch (error) {
       const why = reasonOf(error);
@@ -581,19 +650,22 @@ export async function generate<P extends Page & { url(): string }>(
       generated: true,
       ...(await partsNow(on)),
     };
+    // Asked before the checks, as one may close what is open.
+    const below = !low && feet.has(o.key) && ((await on.evaluate(foot(false))) as number) > 0;
     // Last, as a check may move the page: the next shot loads its own.
-    const wrong = await checkShot(on, name, theme);
+    const wrong = await checkShot(on, name, theme, low);
     const astray = straysSince(before);
+    const bottom = below ? await take(on, { ...shot, foot: true }) : undefined;
     return () => {
       writeLine(base, worker, line);
       if (wrong) broken[name] = wrong;
       fail([wrong, astray].filter(Boolean).join('\n'));
+      bottom?.();
     };
   };
   await onPages(pages, [...shots.entries()], async (slot, [i, shot]) => {
     console.log(`shot ${++count} of ${total}${project && ` (${project})`}`);
-    const { theme, o } = shot;
-    const name = shotName(o.key, theme);
+    const name = nameOf(shot);
     // Once more on a new page: a browser process that dies under a run is not the screen's failure.
     for (let tries = 1; ; tries++) {
       let on: P | undefined;
@@ -603,11 +675,11 @@ export async function generate<P extends Page & { url(): string }>(
         if (!crashed.has(on)) return write(i, done);
       } catch (error) {
         // No page to use: fail the screen rather than call a crashed one.
-        if (!on) return write(i, () => void (failed[o.key] = String(error).slice(0, 300)));
+        if (!on) return write(i, () => void (failed[shot.o.key] = String(error).slice(0, 300)));
         if (!crashed.has(on)) throw error;
       }
       console.log(`${name}: the page crashed${tries === 1 ? ', shooting it again on a new one' : ' again'}`);
-      if (tries === 2) return write(i, () => void (failed[o.key] = 'the page crashed twice'));
+      if (tries === 2) return write(i, () => void (failed[shot.o.key] = 'the page crashed twice'));
     }
   });
   mkdirSync(path.join(base, SIDE), { recursive: true });
@@ -625,13 +697,13 @@ export async function generate<P extends Page & { url(): string }>(
       failed,
     }),
   );
-  const replayed = async ({ name, shot: { theme, o } }: Failure<(typeof shots)[number]>, page: P) => {
+  const replayed = async ({ name, shot }: Failure<(typeof shots)[number]>, page: P) => {
     const before = strayed().length;
-    await open(page, theme, o);
+    await openShot(page, shot);
     // The shot settles animations. This takes the picture without writing over the shot's file.
     await (page as unknown as Recorded).screenshot({ animations: 'disabled', caret: 'hide' });
     // Under its own name: a check that passes removes its files (the lint's), and the failure's stay.
-    const wrong = (await checkShot(page, `${name}-replay`, theme)).replaceAll(`${name}-replay`, name);
+    const wrong = (await checkShot(page, `${name}-replay`, shot.theme, shot.foot)).replaceAll(`${name}-replay`, name);
     return [wrong, straysSince(before)].filter(Boolean).join('\n');
   };
   const again = (failure: Failure<(typeof shots)[number]>, on: P) => alive(on, replayed(failure, on));
