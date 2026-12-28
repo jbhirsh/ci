@@ -411,10 +411,10 @@ const SAMPLE_ID = '00000000-0000-0000-0000-000000000000';
  * gains ids and commas.
  */
 export function growth(section: string, count: number) {
+  const files = new Set(Array.from({ length: count }, (_, i) => pictureFile(i)));
   let n = count * (SAMPLE_ID.length + 1);
-  for (let i = 0; i < count; i++) {
-    const local = `./${pictureFile(i)}`;
-    n += (section.split(`"${local}"`).length - 1) * (assetLink(SAMPLE_ID).length - local.length);
+  for (const [, local, file] of section.matchAll(/"(\.\/(\d+\.png))"/g)) {
+    if (files.has(file)) n += assetLink(SAMPLE_ID).length - local.length;
   }
   return n;
 }

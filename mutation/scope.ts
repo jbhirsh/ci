@@ -245,7 +245,11 @@ export function budgeted(all: Caught[], cwd: string, most = MOST_CAUGHT) {
   if (all.length <= most) return all;
   const held = (size: number) => {
     const lines: Map<string, LineRange[]> = new Map();
-    for (const { file, lines: range } of sampled(all, size)) lines.set(file, [...(lines.get(file) ?? []), range]);
+    for (const { file, lines: range } of sampled(all, size)) {
+      const ranges = lines.get(file);
+      if (ranges) ranges.push(range);
+      else lines.set(file, [range]);
+    }
     const entries = fitted(new Map([...lines].map(([file, ranges]) => [file, joined(ranges)])));
     const scope = parseScope(entries, cwd);
     return all.filter(({ file, lines: [first, last] }) => {
