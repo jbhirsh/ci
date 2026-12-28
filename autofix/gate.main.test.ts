@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
-import { testApp } from '../review/testApp.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { committed } from '../lib/test-programs.ts';
 import { main } from './gate.ts';
 import { SHA, run } from './test-gate.ts';
+
+vi.mock('node:child_process', async () => (await import('../lib/test-programs.ts')).childProcess);
 
 describe('main', () => {
   const env = {
@@ -12,7 +14,7 @@ describe('main', () => {
   };
 
   it("answers pending from the head's runs, less the exemptions on the default branch", () => {
-    const root = testApp({
+    const root = committed({
       '.github/ci.json': JSON.stringify({ autofix: { exempt: { 'PR pictures': 'pictures' } } }),
     });
     const asked: string[] = [];
@@ -41,7 +43,7 @@ describe('main', () => {
   });
 
   it("counts a run a PR's job started by hand among the head's runs", () => {
-    const root = testApp({ '.github/ci.json': '{}' });
+    const root = committed({ '.github/ci.json': '{}' });
     const started = run({
       id: 4,
       name: 'Visual shots',
@@ -63,7 +65,7 @@ describe('main', () => {
     expect(() => main(['green', 'ci.yml'], { ...env, HEAD_SHA: 'main' }, io)).toThrow('commit SHA');
     expect(() => main(['green', 'ci.yml'], { ...env, GITHUB_REPOSITORY: 'x' }, io)).toThrow('owner/name');
     expect(() => main(['pending'], { ...env, WORKFLOW_REF: '' }, io)).toThrow('is not set');
-    const bad = testApp({ '.github/ci.json': '{"autofix": {"exempt": ["PR pictures"]}}' });
+    const bad = committed({ '.github/ci.json': '{"autofix": {"exempt": ["PR pictures"]}}' });
     expect(() => main(['pending'], env, { ...io, root: bad })).toThrow('"autofix.exempt" must map');
   });
 });

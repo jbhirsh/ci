@@ -1,20 +1,15 @@
 import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { isolateGit } from '../mutation/test-repo.ts';
+import { describe, expect, it, vi } from 'vitest';
 import { drawGraph, knipConfig, LYCHEE_ARGS, main, RECHECK_LYCHEE_ARGS, recheck, runJscpd, TITLES } from './run.ts';
 import { cli, selftest } from './selftest.ts';
-import { app, cleanApps } from './test-app.ts';
+import { unitApp } from './test-app.ts';
+import { requireFromApp } from '../lib/app.ts';
 import type { Deps, Spawn } from './run.ts';
 
-let restoreGit: () => void;
-beforeEach(() => {
-  restoreGit = isolateGit();
-});
-afterEach(() => {
-  restoreGit();
-  cleanApps();
-});
+vi.mock('node:child_process', async () => (await import('../lib/test-programs.ts')).childProcess);
+// Loaded here, once: the first scan of an app's code would load it in a test otherwise.
+requireFromApp('typescript', path.resolve(import.meta.dirname, '..'));
 
 /**
  * An app holding these files (each `{}` unless given), and a package.json
@@ -22,7 +17,7 @@ afterEach(() => {
  */
 function root(files: string[] | Record<string, string> = []) {
   const given = Array.isArray(files) ? Object.fromEntries(files.map((f) => [f, '{}'])) : files;
-  return app({ 'package.json': '{"scripts":{"jscpd":"jscpd"}}', ...given });
+  return unitApp({ 'package.json': '{"scripts":{"jscpd":"jscpd"}}', ...given });
 }
 
 /**

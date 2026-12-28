@@ -1,13 +1,15 @@
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { committed } from '../lib/test-programs.ts';
 import { runAsScript, stepOutputs } from '../lib/test-script.ts';
 import { reviewSettings } from './settings.ts';
-import { testApp } from './testApp.ts';
+
+vi.mock('node:child_process', async () => (await import('../lib/test-programs.ts')).childProcess);
 
 describe('reviewSettings', () => {
   it('reads the guide the settings name, trimmed', () => {
-    const root = testApp({
+    const root = committed({
       '.github/ci.json': JSON.stringify({
         review: { instructions: '.github/claude-review.md', skip: ['src/gql/**'] },
       }),
@@ -24,14 +26,14 @@ describe('reviewSettings', () => {
     }
   });
   it('fails on a guide that is missing, a bad path or an unknown key', () => {
-    const missing = testApp({ '.github/ci.json': '{"review": {"instructions": "x.md"}}' });
+    const missing = committed({ '.github/ci.json': '{"review": {"instructions": "x.md"}}' });
     expect(() => reviewSettings({ root: missing })).toThrow("x.md, which the checkout doesn't hold");
     expect(() => reviewSettings({ root: missing, ref: 'origin/main' })).toThrow("x.md, which origin/main doesn't hold");
     for (const instructions of [3, '', '  ']) {
-      const bad = testApp({ '.github/ci.json': JSON.stringify({ review: { instructions } }) });
+      const bad = committed({ '.github/ci.json': JSON.stringify({ review: { instructions } }) });
       expect(() => reviewSettings({ root: bad })).toThrow('must be a file path');
     }
-    const typo = testApp({ '.github/ci.json': '{"review": {"guide": "x.md"}}' });
+    const typo = committed({ '.github/ci.json': '{"review": {"guide": "x.md"}}' });
     expect(() => reviewSettings({ root: typo })).toThrow('"review.guide" is not a setting');
   });
 });
@@ -49,8 +51,8 @@ describe('the command line', () => {
   };
 
   it('writes the advisor and the bots, one per line, as read from CONFIG_REF', async () => {
-    const committed = { advisor: 'opus', skipBots: ['dependabot[bot]', 'renovate[bot]'] };
-    const root = testApp({ '.github/ci.json': JSON.stringify({ review: committed }) });
+    const onBase = { advisor: 'opus', skipBots: ['dependabot[bot]', 'renovate[bot]'] };
+    const root = committed({ '.github/ci.json': JSON.stringify({ review: onBase }) });
     // The working tree differs from origin/main, so each run shows which it read.
     writeFileSync(path.join(root, '.github/ci.json'), '{"review": {"skipBots": ["x[bot]"]}}');
     expect(await run(root, 'origin/main')).toEqual({

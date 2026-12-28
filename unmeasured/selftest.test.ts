@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import { testApp } from '../review/testApp.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { committed } from '../lib/test-programs.ts';
 import { cli, selftest } from './selftest.ts';
+
+vi.mock('node:child_process', async () => (await import('../lib/test-programs.ts')).childProcess);
 
 describe('selftest', () => {
   it('prints the source files and what each glob lists, without judging', () => {
-    const root = testApp({
+    const root = committed({
       'src/a.ts': '',
       'src/gql/g.ts': '',
       'src/a.test.ts': '',
@@ -25,7 +27,7 @@ describe('selftest', () => {
 
 describe('selftest, on a glob that matches nothing', () => {
   it('warns, still without judging', () => {
-    const root = testApp({
+    const root = committed({
       'src/a.ts': '',
       '.github/ci.json': JSON.stringify({
         unmeasured: { files: ['old/**: removed long ago now'] },
@@ -43,9 +45,9 @@ describe('selftest, on a glob that matches nothing', () => {
 describe('cli', () => {
   it("passes on an app it can read, and fails one whose setting it can't", () => {
     const out: string[] = [];
-    expect(cli([testApp({})], (l) => out.push(l))).toBe(0);
+    expect(cli([committed({})], (l) => out.push(l))).toBe(0);
     expect(out).toEqual(['unmeasured: 0 source files, 0 listed globs.']);
-    const bad = testApp({ '.github/ci.json': '{"unmeasured": {"files": 1}}' });
+    const bad = committed({ '.github/ci.json': '{"unmeasured": {"files": 1}}' });
     expect(cli([bad], (l) => out.push(l))).toBe(1);
     expect(out.at(-1)).toContain('unmeasured self-test failed');
   });

@@ -10,6 +10,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { committed } from '../lib/test-programs.ts';
 import { writeFiles } from '../mutation/test-repo.ts';
 
 /** This repo's TypeScript 6, its JavaScript API, as an app installs it. */
@@ -22,6 +23,18 @@ export function cleanApps() {
   for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
 }
 
+function linkTypescript(root: string) {
+  mkdirSync(path.join(root, 'node_modules'));
+  symlinkSync(TYPESCRIPT, path.join(root, 'node_modules', 'typescript'));
+}
+
+/** `app` for a unit test, tracked by the stand-in git of lib/test-programs.ts. */
+export function unitApp(files: Record<string, string>) {
+  const root = committed(files);
+  linkTypescript(root);
+  return root;
+}
+
 /**
  * A git checkout holding these files, staged, with `typescript` installed
  * (TypeScript 6's API, as the apps alias it).
@@ -30,8 +43,7 @@ export function app(files: Record<string, string>) {
   const root = mkdtempSync(path.join(tmpdir(), 'audit-app-'));
   made.push(root);
   writeFiles(root, files);
-  mkdirSync(path.join(root, 'node_modules'));
-  symlinkSync(TYPESCRIPT, path.join(root, 'node_modules', 'typescript'));
+  linkTypescript(root);
   writeFileSync(path.join(root, '.gitignore'), 'node_modules\n');
   const env = {
     ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_'))),

@@ -1,17 +1,12 @@
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { committed } from '../lib/test-programs.ts';
 import { cli, selftest } from './selftest.ts';
 
-function app(script: string) {
-  const root = mkdtempSync(path.join(tmpdir(), 'waits-self-'));
-  execFileSync('git', ['init', '-q', root]);
-  writeFileSync(path.join(root, 'a.sh'), script);
-  execFileSync('git', ['-C', root, 'add', 'a.sh']);
-  return root;
-}
+vi.mock('node:child_process', async () => (await import('../lib/test-programs.ts')).childProcess);
+
+const app = (script: string) => committed({ 'a.sh': script });
 
 describe('selftest', () => {
   it('fails an app that waits, and only reports a paused one', () => {
