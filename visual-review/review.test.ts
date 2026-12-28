@@ -233,7 +233,7 @@ describe('review', () => {
     expect(f.posted()).toEqual({
       state: 'success',
       context: 'PR / Visual changes',
-      description: expect.stringMatching(/^1 screen changed, approved \[vr:[0-9a-f]{8}@1000\+t\]$/),
+      description: expect.stringMatching(/^1 screen changed, approved \[vr:[0-9a-f]{8}@1000\+t~[0-9a-f]{8}\]$/),
     });
     expect(f.enabled).toEqual([]);
     expect(f.calls.some((c) => c.method === 'PATCH')).toBe(false);
@@ -652,7 +652,7 @@ describe('review', () => {
     review(PR, { s, io: f.io });
     expect(f.posted()?.state).toBe('failure');
     expect(f.posted()?.description).toMatch(/^1 screen changed: tick "Screens approved"/);
-    expect(f.posted()?.description).toMatch(/\[vr:[0-9a-f]{8}@\d+\+t\]$/);
+    expect(f.posted()?.description).toMatch(/\[vr:[0-9a-f]{8}@\d+\+t~[0-9a-f]{8}\]$/);
   });
 
   it('fails a changed screen while its box is open, and leaves the description alone', () => {
@@ -716,7 +716,7 @@ describe('review', () => {
       review(PR, { s, io: f.io });
       expect(f.posted()?.state).toBe('failure');
       expect(f.posted()?.description).toMatch(/^new: \/new has no GIF/);
-      expect(f.posted()?.description).toMatch(/\[vr:[0-9a-f]{8}@\d+\]$/);
+      expect(f.posted()?.description).toMatch(/\[vr:[0-9a-f]{8}@\d+~[0-9a-f]{8}\]$/);
     });
 
     it('fails a PR with no changed screen too, marked so the head counts as looked at', () => {
@@ -802,6 +802,87 @@ describe('review', () => {
     const posts = f.calls.filter((c) => c.method === 'POST');
     expect(posts.map((c) => (c.body as { state: string }).state)).toEqual(['pending', 'failure']);
     expect(f.calls.some((c) => c.method === 'PATCH')).toBe(true);
+  });
+
+  describe('a tick on the last head', () => {
+    const files = [{ filename: 'src/a.ts', status: 'modified', sha: 's1', patch: '@@ -1 +1 @@\n+a' }];
+    const BOTH = `${TICKED}\n- [x] **You:** No GIF needed: why`;
+    /** What the last head's status said once ticked. */
+    const approved = () => {
+      const f = fake({ prBody: TICKED, body: TICKED });
+      review(PR, { s, io: f.io });
+      return f.posted()!.description;
+    };
+    /** A new head, MB the last one. */
+    const rebased = (over: Parameters<typeof fake>[0] = {}, was = actions('success', approved())) =>
+      fake({
+        statuses: [],
+        prBody: BOTH,
+        body: BOTH,
+        pushed: [{ beforeCommit: { oid: MB }, afterCommit: { oid: HEAD } }],
+        ...over,
+        routes: {
+          [`GET repos/${REPO}/commits/${MB}/statuses?per_page=100&page=1`]: [was],
+          [`GET repos/${REPO}/compare/${BASE}...${MB}`]: { files },
+          [`GET repos/${REPO}/compare/${BASE}...${HEAD}`]: { files: [{ ...files[0], patch: '@@ -9 +9 @@\n+a' }] },
+          ...over.routes,
+        },
+      });
+    const patched = (f: ReturnType<typeof fake>) =>
+      (f.calls.find((c) => c.method === 'PATCH')?.body as { body: string } | undefined)?.body;
+
+    it('stands after a rebase that changed no picture, and only Screens approved does', () => {
+      const f = rebased();
+      const logged: string[] = [];
+      f.io.log = (line) => logged.push(line);
+      review(PR, { s, io: f.io });
+      expect(f.posted()?.state).toBe('success');
+      expect(f.posted()?.description).toMatch(/^1 screen changed, approved \[vr:/);
+      expect(patched(f)).toBe(TICKED);
+      expect(logged).toContain('visual-review: #5 is rebased, its pictures the same: Screens approved stays ticked');
+      expect(logged.some((l) => l.includes('open again'))).toBe(false);
+    });
+
+    it('is opened when the push changed the code, a picture, or what main shows', () => {
+      const code = rebased({ routes: { [`GET repos/${REPO}/compare/${BASE}...${HEAD}`]: { files: [] } } });
+      const main = { 'shots/a.png': testPng(), 'shots/b.png': testPng() };
+      const picture = rebased({ shots: { 1: { ...main, 'shots/a.png': testPng(10, 10, 6) }, 2: main } });
+      const before = rebased({
+        shots: {
+          1: { ...main, 'shots/a.png': testPng(10, 10, 5) },
+          2: { ...main, 'shots/a.png': testPng(10, 10, 7) },
+        },
+      });
+      for (const f of [code, picture, before]) {
+        review(PR, { s, io: f.io });
+        expect(f.posted()?.state).toBe('failure');
+        expect(patched(f)).toBe(OPEN);
+      }
+    });
+
+    it('is opened when the last head was never approved, or can no longer be compared', () => {
+      const unseen = rebased({}, actions('failure', approved().replace('changed, approved', 'changed: tick')));
+      review(PR, { s, io: unseen.io });
+      expect(patched(unseen)).toBe(OPEN);
+      const gone = rebased();
+      const { api } = gone.io;
+      const logged: string[] = [];
+      gone.io.log = (line) => logged.push(line);
+      gone.io.api = (method, route, body) => {
+        if (route.endsWith(`...${MB}`)) throw new Error('gone');
+        return api(method, route, body);
+      };
+      review(PR, { s, io: gone.io });
+      expect(patched(gone)).toBe(OPEN);
+      expect(logged).toContain("visual-review: couldn't compare #5 with its last head: gone");
+    });
+
+    it('is not made for an open box', () => {
+      const f = rebased({ prBody: OPEN, body: OPEN });
+      review(PR, { s, io: f.io });
+      expect(f.posted()?.state).toBe('failure');
+      expect(f.calls.some((c) => c.route.includes(`...${MB}`))).toBe(false);
+    });
   });
 
   it('opens the box before it marks the head, so a failed edit is tried again', () => {
@@ -1031,7 +1112,9 @@ describe('review', () => {
     review(PR, { s, io: f.io });
     const body = f.calls.find((c) => c.method === 'POST')?.body as { description: string; target_url: string };
     expect(body.description).not.toContain('[vr:');
-    expect(body.target_url).toMatch(new RegExp(`^https://github.com/${REPO}/actions/runs/1#vr:[0-9a-f]{8}@1000\\+t$`));
+    expect(body.target_url).toMatch(
+      new RegExp(`^https://github.com/${REPO}/actions/runs/1#vr:[0-9a-f]{8}@1000\\+t~[0-9a-f]{8}$`),
+    );
   });
 
   it('passes "no screens taken" only from a run that succeeded with no artifact', () => {
@@ -1615,7 +1698,7 @@ describe('earlierResult', () => {
         [sha(1)]: [actions('success', 'x [vr:12345678@5]')],
       },
     });
-    expect(earlierResult(f.io, 5, HEAD)).toBe('x [vr:12345678@5]');
+    expect(earlierResult(f.io, 5, HEAD)?.description).toBe('x [vr:12345678@5]');
     expect(f.asked).toEqual([HEAD, sha(3), sha(2), sha(1)]);
   });
 
@@ -1627,7 +1710,7 @@ describe('earlierResult', () => {
         [sha(1)]: [actions('success', 'x [vr:12345678@5]')],
       },
     });
-    expect(earlierResult(f.io, 5, HEAD)).toBe('No visual changes');
+    expect(earlierResult(f.io, 5, HEAD)?.description).toBe('No visual changes');
   });
 
   it('reads the heads force-pushes made and replaced, newest first, so a rebase keeps a result', () => {
@@ -1640,7 +1723,7 @@ describe('earlierResult', () => {
       statuses: { [sha(6)]: [actions('failure', 'merges itself [vr:12345678@5]')] },
     });
     // A failure with a mark is a result too.
-    expect(earlierResult(f.io, 5, HEAD)).toBe('merges itself [vr:12345678@5]');
+    expect(earlierResult(f.io, 5, HEAD)?.description).toBe('merges itself [vr:12345678@5]');
     expect(f.asked).toEqual([HEAD, sha(8), sha(7), sha(6)]);
   });
 
@@ -1652,7 +1735,7 @@ describe('earlierResult', () => {
         [sha(1)]: [actions('success', 'x [vr:12345678@5]')],
       },
     });
-    expect(earlierResult(f.io, 5, HEAD)).toBe('x [vr:12345678@5]');
+    expect(earlierResult(f.io, 5, HEAD)?.description).toBe('x [vr:12345678@5]');
   });
 
   it(`looks at no more than ${HEADS_LOOKED_AT} heads, and finds nothing on a new PR`, () => {
@@ -1802,14 +1885,14 @@ describe('review: what it says and what it leaves alone', () => {
       body: OPEN,
     });
     review(PR, { s, io: f.io });
-    expect(f.posted()?.description).toMatch(/@7\+t\]$/);
+    expect(f.posted()?.description).toMatch(/@7\+t~[0-9a-f]{8}\]$/);
     const other = fake({
       statuses: [actions('failure', 'x [vr:00000000@7]')],
       prBody: OPEN,
       body: OPEN,
     });
     review(PR, { s, io: other.io });
-    expect(other.posted()?.description).toMatch(/@1000\+t\]$/);
+    expect(other.posted()?.description).toMatch(/@1000\+t~[0-9a-f]{8}\]$/);
   });
 
   it('passes over a force-push with no head on one side', () => {

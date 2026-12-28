@@ -14,6 +14,7 @@ import {
   status,
   waitsOnMain,
   approvalOf,
+  approvedSame,
   unticked,
 } from './status.ts';
 import type { Pull } from './status.ts';
@@ -386,7 +387,35 @@ describe('unticked, every owner box', () => {
   });
 });
 
+describe('approvedSame', () => {
+  const now = { ...changed, main: '12345678' };
+  const was = (description: string, state = 'success') => ({ state, description });
+
+  it("takes the same screens' pictures, the PR's and main's, approved", () => {
+    expect(approvedSame(was('3 screens changed, approved [vr:abcdef12@10+t~12345678]'), now)).toBe(true);
+    expect(approvedSame(was('1 screen changed, approved; GIF in place [vr:abcdef12@10~12345678]'), now)).toBe(true);
+  });
+
+  it.each([
+    ['nothing before', null, now],
+    ['a status that failed', was('3 screens changed, approved [vr:abcdef12@10+t~12345678]', 'failure'), now],
+    ["a bot's PR, which nobody approved", was('3 screens changed: see the table [vr:abcdef12@10~12345678]'), now],
+    ['another picture', was('3 screens changed, approved [vr:abcdef13@10+t~12345678]'), now],
+    ["another picture of main's", was('3 screens changed, approved [vr:abcdef12@10+t~12345679]'), now],
+    ["a mark without main's", was('3 screens changed, approved [vr:abcdef12@10+t]'), changed],
+    ['no mark', was('3 screens changed, approved'), now],
+    ['no pictures now', was('3 screens changed, approved [vr:abcdef12@10+t~12345678]'), { kind: 'no-shots' as const }],
+  ])('refuses %s', (_, before, result) => {
+    expect(approvedSame(before, result)).toBe(false);
+  });
+});
+
 describe('tickStatus', () => {
+  it("keeps main's pictures in the mark", () => {
+    const st = tickStatus('1 screen changed: tick it [vr:abcdef12@10+t~12345678]', '- [x] Screens approved');
+    expect(st?.description).toBe('1 screen changed, approved [vr:abcdef12@10+t~12345678]');
+  });
+
   const box = (mark: string) => `- [${mark}] **You:** Screens approved`;
   const open = '3 screens changed: tick "Screens approved" [vr:abcdef12@10+t]';
 
@@ -513,6 +542,11 @@ describe('the Slow tests approved box', () => {
     expect(approvalOf(body, 'Slow tests approved')).toBe('ticked');
     expect(approvalOf('- [ ] **You:** Slow tests approved', 'Slow tests approved')).toBe('open');
     expect(approvalOf('- [x] **You:** Screens approved', 'Slow tests approved')).toBe('missing');
+  });
+
+  it('keeps Screens approved too when asked', () => {
+    const all = `${body}\n- [x] **You:** No GIF needed`;
+    expect(unticked(all, true)).toBe(`${body}\n- [ ] **You:** No GIF needed`);
   });
 
   it('keeps its tick when a new head opens the others', () => {

@@ -28,7 +28,7 @@ export function isRunState(description: string | null | undefined) {
  * owner doesn't read it there, and a PR still can't edit it.
  */
 export function unmarked(description: string, url: string) {
-  const m = / \[vr:([0-9a-f]{8}@\d{1,12}(?:\+t)?)\]$/.exec(description);
+  const m = / \[vr:([0-9a-f]{8}@\d{1,12}(?:\+t)?(?:~[0-9a-f]{8})?)\]$/.exec(description);
   return m
     ? { description: description.slice(0, m.index), target_url: `${url}#vr:${m[1]}` }
     : { description, target_url: url };
@@ -37,13 +37,13 @@ export function unmarked(description: string, url: string) {
 /** A status read back, its mark on the description again. An older one holds it there already. */
 export function marked(found: { description: string; target_url?: string | null }) {
   // the mark as it ends the link, a literal here so mutation testing sees it
-  const m = /#vr:([0-9a-f]{8})@(\d{1,12})(\+t)?$/.exec(found.target_url ?? '');
-  return m ? `${found.description} [vr:${m[1]}@${m[2]}${m[3] ?? ''}]` : found.description;
+  const m = /#vr:([0-9a-f]{8})@(\d{1,12})(\+t)?(~[0-9a-f]{8})?$/.exec(found.target_url ?? '');
+  return m ? `${found.description} [vr:${m[1]}@${m[2]}${m[3] ?? ''}${m[4] ?? ''}]` : found.description;
 }
 
 /** What the comparison found for the head. */
 export type Result =
-  | { kind: 'compared'; screens: number; fingerprint: string; tall?: string[]; noPhone?: string[] }
+  | { kind: 'compared'; screens: number; fingerprint: string; main?: string; tall?: string[]; noPhone?: string[] }
   | { kind: 'no-shots' }
   | { kind: 'job-failed'; job: string }
   | { kind: 'waiting'; base: string }
@@ -98,15 +98,17 @@ export function fingerprint(changes: { name: string; after: string }[]) {
 }
 
 /**
- * A result's mark: `[vr:<hash>@<epoch>]`, kept with the status, which PRs can't edit (unmarked). A
- * closing `+t` says the Screens approved box alone decides it (tickStatus).
+ * A result's mark: `[vr:<hash>@<epoch>]`, on the status, which PRs can't edit. A
+ * `+t` says the Screens approved box alone decides it (tickStatus). A closing `~<hash>` is main's
+ * pictures of the same screens, for `approvedSame`.
  *
  * @param hash
  * @param shown epoch seconds
  * @param tickOnly
+ * @param main
  */
-export function mark(hash: string, shown: number, tickOnly = false) {
-  return `[vr:${hash}@${Math.floor(shown)}${tickOnly ? '+t' : ''}]`;
+export function mark(hash: string, shown: number, tickOnly = false, main?: string) {
+  return `[vr:${hash}@${Math.floor(shown)}${tickOnly ? '+t' : ''}${main ? `~${main}` : ''}]`;
 }
 
 /**
@@ -115,9 +117,16 @@ export function mark(hash: string, shown: number, tickOnly = false) {
  */
 export function readMark(
   description: string | null | undefined,
-): { hash: string; shown: number; tickOnly?: true } | null {
-  const m = /\[vr:([0-9a-f]{8})@(\d{1,12})(\+t)?\]$/.exec(description ?? '');
-  return m ? { hash: m[1], shown: Number(m[2]), ...(m[3] ? { tickOnly: true as const } : {}) } : null;
+): { hash: string; shown: number; tickOnly?: true; main?: string } | null {
+  const m = /\[vr:([0-9a-f]{8})@(\d{1,12})(\+t)?(?:~([0-9a-f]{8}))?\]$/.exec(description ?? '');
+  return m
+    ? {
+        hash: m[1],
+        shown: Number(m[2]),
+        ...(m[3] ? { tickOnly: true as const } : {}),
+        ...(m[4] ? { main: m[4] } : {}),
+      }
+    : null;
 }
 
 /**
@@ -219,14 +228,30 @@ export function tickedBoxes(body: string | null | undefined, label?: OwnerLabel)
 /**
  * The description with every owner box open again, but "Slow tests approved". Its tick is for the
  * tests listed under it, not for a head. test-limits/box.ts opens it when the list changes.
+ *
+ * @param body
+ * @param keepScreens leaves Screens approved ticked too (approvedSame)
  */
-export function unticked(body: string) {
+export function unticked(body: string, keepScreens = false) {
   let out = body;
   // an open box's mark is a space already, so writing a space there changes nothing
   for (const { at, label } of marks(blanked(body))) {
-    if (label !== 'slow tests approved') out = `${out.slice(0, at)} ${out.slice(at + 1)}`;
+    if (label === 'slow tests approved' || (keepScreens && label === 'screens approved')) continue;
+    out = `${out.slice(0, at)} ${out.slice(at + 1)}`;
   }
   return out;
+}
+
+/**
+ * Whether an earlier head's status says the owner approved exactly these pictures. That is the
+ * PR's and main's of each changed screen, byte for byte. A mark from before main's were kept says nothing.
+ */
+export function approvedSame(was: { state: string; description: string } | null, now: Result): boolean {
+  if (was?.state !== 'success' || now.kind !== 'compared' || !now.main) return false;
+  const last = readMark(was.description);
+  return (
+    / screens? changed, approved\b/.test(was.description) && last?.hash === now.fingerprint && last.main === now.main
+  );
 }
 
 /** How a failed status for want of main's shots of `base` begins. */
@@ -254,7 +279,8 @@ function screens(n: number): string {
 }
 
 /**
- * The status for a head. review.ts unticks the box on each new head, so what merges was approved.
+ * The status for a head. review.ts unticks the box on a new head, so what merges
+ * was approved. The same change and pictures (rebase.ts) keep it.
  * Agents never tick it (pr-template/hook.ts). check-body.ts checks description shape, never read
  * here.
  */
@@ -323,7 +349,7 @@ export function status({
   // `+t`: a person's changed screens, with nothing for coverage to judge
   const tickOnly = Boolean(changed) && !pull.bot && !cov;
   // with no changed screen the check's own hash marks the head, and it asks something
-  const tag = ` ${mark(changed ? changed.fingerprint : (cov as Coverage).hash, shown, tickOnly)}`;
+  const tag = ` ${mark(changed ? changed.fingerprint : (cov as Coverage).hash, shown, tickOnly, changed?.main)}`;
   if (changed) {
     const n = screens(changed.screens);
     if (pull.bot) {
@@ -370,7 +396,7 @@ export function tickStatus(previous: string | null | undefined, body: string | n
   const count = /^([1-9]\d*) screens? changed\b/.exec(previous ?? '');
   if (!last?.tickOnly || !count) return null;
   return status({
-    result: { kind: 'compared', screens: Number(count[1]), fingerprint: last.hash },
+    result: { kind: 'compared', screens: Number(count[1]), fingerprint: last.hash, main: last.main },
     pull: { bot: false, autoMerge: false, approval: approvalOf(body) },
     shown: last.shown,
   });

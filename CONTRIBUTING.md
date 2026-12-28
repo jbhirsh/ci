@@ -423,6 +423,8 @@ BoardGames and fog-and-frontier through the sync, with no setting.
 
   The hook refuses an agent's tick of any of them. A bot's PR has none of these boxes.
 
+- **After a rebase.** One that changes no picture keeps "Screens approved".
+
 - **Boxes only when needed.** The review itself adds each owner box to the Checklist, open, while
   ticking it would override something. It takes the box out once it wouldn't. It does that with
   `lib/owner-box.ts`'s `syncBoxes`, which any check with a box of its own can call.
@@ -592,8 +594,11 @@ Using it:
     - The owner ticks it after looking at the diff page of the finished screens. The tick is
       the owner's alone. A session's hook refuses a description it sends with the box ticked.
       The session tells the owner when the page is ready.
-    - The tick belongs to one head. The first result of any new head (a push, a rebase, "Update
-      branch") opens the box again. So what merges is what was approved.
+    - The tick belongs to one head. The first result of any new head opens the box again. So what
+      merges is what was approved.
+    - A rebase (or "Update branch") keeps the tick when nothing the owner saw changed
+      (`visual-review/rebase.ts`). The PR's diff is the same, and so is every changed screen's
+      picture, byte for byte, the PR's and main's. The other owner boxes open as after any push.
     - Ticking edits the description, which sets the status again from the head's last result.
       Nothing is downloaded or compared (`find.ts`'s `tickEdit`). A PR that also has a coverage
       hold is reviewed in full. With auto-merge on, the PR then merges by itself.

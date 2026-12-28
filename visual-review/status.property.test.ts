@@ -20,6 +20,7 @@ const result = fc.oneof(
     kind: fc.constant('compared' as const),
     screens: fc.nat({ max: 10_000 }),
     fingerprint: fc.stringMatching(/^[0-9a-f]{8}$/),
+    main: fc.option(fc.stringMatching(/^[0-9a-f]{8}$/), { nil: undefined }),
   }),
   fc.constant({ kind: 'no-shots' as const }),
   fc.record({ kind: fc.constant('job-failed' as const), job: fc.string() }),
@@ -106,11 +107,13 @@ describe('unmarked and marked', () => {
         fc.stringMatching(/^[0-9a-f]{8}$/),
         fc.nat(999_999_999),
         fc.boolean(),
-        (text, hash, shown, tickOnly) => {
-          const full = `${text} ${mark(hash, shown, tickOnly)}`;
+        fc.option(fc.stringMatching(/^[0-9a-f]{8}$/), { nil: undefined }),
+        (text, hash, shown, tickOnly, main) => {
+          const full = `${text} ${mark(hash, shown, tickOnly, main)}`;
           const sent = unmarked(full, url);
           expect(sent.description).toBe(text);
           expect(marked(sent)).toBe(full);
+          expect(readMark(full)?.main).toBe(main);
         },
       ),
     );
