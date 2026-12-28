@@ -1,5 +1,6 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import { parts } from '../lib/test-parts.ts';
 import { narrow, staysPut } from './narrow.ts';
 
 // The incremental file is stored data a cache hands back, and the file now
@@ -22,7 +23,7 @@ describe('staysPut, for any two texts', () => {
 });
 
 describe('narrow, for any report value', () => {
-  it('never throws, and keeps only in-range mutants that stay put', async () => {
+  it.each(parts(4))('never throws, and keeps only in-range mutants that stay put (part %i)', async () => {
     const position = fc.record({ line: fc.integer({ min: -1, max: 10 }) }, { requiredKeys: [] });
     const mutant = fc.record(
       {
@@ -62,6 +63,7 @@ describe('narrow, for any report value', () => {
           expect(out.files?.['src/b.ts']).toBeUndefined();
         },
       ),
+      { numRuns: 25 },
     );
   });
 });

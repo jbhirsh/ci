@@ -1,6 +1,7 @@
 import * as fc from 'fast-check';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { parts } from '../lib/test-parts.ts';
 import { parseNodeSettings, parseSettings } from './settings.ts';
 import type { NodeSettings, ProbeSettings } from './settings.ts';
 
@@ -199,38 +200,41 @@ const nodeish = fc.oneof(
 );
 
 describe('parseNodeSettings, for any JSON value', () => {
-  it('returns settings that read back what was given, or throws an Error naming probe-node', async () => {
-    let parsed = 0;
-    await fc.assert(
-      fc.property(nodeish, (raw) => {
-        let settings: NodeSettings;
-        try {
-          settings = parseNodeSettings(raw);
-        } catch (error) {
-          expect(error).toBeInstanceOf(Error);
-          expect((error as Error).message).toMatch(/^\.github\/ci\.json: probe-node[ .]/);
-          return;
-        }
-        parsed += 1;
-        const given = raw as Record<string, Record<string, unknown>>;
-        // The entry, the request and the env names read back as given.
-        expect(settings.entry).toBe(given.entry);
-        expect(settings.request.name).toBe(given.request.name);
-        expect(settings.request.path).toBe(given.request.path);
-        expect(settings.request.headers).toEqual(given.request.headers ?? {});
-        expect(settings.env).toEqual(given.env ?? []);
-        // The entry stays inside the checkout, and the request on the server.
-        expect(path.posix.normalize(settings.entry)).toBe(settings.entry);
-        expect(path.posix.isAbsolute(settings.entry)).toBe(false);
-        expect(settings.entry.split('/')).not.toContain('..');
-        expect(new URL(settings.request.path, 'http://127.0.0.1:1').origin).toBe('http://127.0.0.1:1');
-        expect(settings.env).not.toContain('NODE_COMPILE_CACHE');
-        expect(settings.env).not.toContain('NODE_OPTIONS');
-        for (const name of settings.env) expect(name).toMatch(/^[A-Za-z_][A-Za-z0-9_]*$/);
-        expect(settings.timeout).toBeGreaterThan(0);
-      }),
-      { numRuns: 500 },
-    );
-    expect(parsed).toBeGreaterThan(0);
-  });
+  it.each(parts(2))(
+    'returns settings that read back what was given, or throws an Error naming probe-node (part %i)',
+    async () => {
+      let parsed = 0;
+      await fc.assert(
+        fc.property(nodeish, (raw) => {
+          let settings: NodeSettings;
+          try {
+            settings = parseNodeSettings(raw);
+          } catch (error) {
+            expect(error).toBeInstanceOf(Error);
+            expect((error as Error).message).toMatch(/^\.github\/ci\.json: probe-node[ .]/);
+            return;
+          }
+          parsed += 1;
+          const given = raw as Record<string, Record<string, unknown>>;
+          // The entry, the request and the env names read back as given.
+          expect(settings.entry).toBe(given.entry);
+          expect(settings.request.name).toBe(given.request.name);
+          expect(settings.request.path).toBe(given.request.path);
+          expect(settings.request.headers).toEqual(given.request.headers ?? {});
+          expect(settings.env).toEqual(given.env ?? []);
+          // The entry stays inside the checkout, and the request on the server.
+          expect(path.posix.normalize(settings.entry)).toBe(settings.entry);
+          expect(path.posix.isAbsolute(settings.entry)).toBe(false);
+          expect(settings.entry.split('/')).not.toContain('..');
+          expect(new URL(settings.request.path, 'http://127.0.0.1:1').origin).toBe('http://127.0.0.1:1');
+          expect(settings.env).not.toContain('NODE_COMPILE_CACHE');
+          expect(settings.env).not.toContain('NODE_OPTIONS');
+          for (const name of settings.env) expect(name).toMatch(/^[A-Za-z_][A-Za-z0-9_]*$/);
+          expect(settings.timeout).toBeGreaterThan(0);
+        }),
+        { numRuns: 250 },
+      );
+      expect(parsed).toBeGreaterThan(0);
+    },
+  );
 });

@@ -132,7 +132,7 @@ describe('groupOf, for any nesting of node_modules', () => {
 });
 
 describe('parseProfile and parseLog, for any JSON', () => {
-  it.each(parts(3))('never throw (part %i)', async () => {
+  it.each(parts(6))('never throw (part %i)', async () => {
     const shaped = fc.record(
       {
         nodes: fc.array(fc.oneof(fc.jsonValue(), fc.record({ id: fc.nat(5), children: fc.array(fc.nat(5)) }))),
@@ -185,7 +185,7 @@ describe('parseProfile and parseLog, for any JSON', () => {
         }
       }),
       {
-        numRuns: 100,
+        numRuns: 50,
         // One parsing profile, so inner checks run: random
         // nodes rarely line up with samples.
         examples: [
@@ -210,6 +210,7 @@ describe('parseProfile and parseLog, for any JSON', () => {
         const log = parseLog(value);
         if (profile && log) ownSamples(profile, log, own);
       }),
+      { numRuns: 50 },
     );
   });
 });

@@ -27,7 +27,7 @@ const RUN: { numRuns: number; seed?: number } = {
   ...(SEED === undefined ? {} : { seed: SEED }),
 };
 /** A share of the runs, for a property split in SHARES. A seed set by hand gives each part its own. */
-const SHARES = 20;
+const SHARES = 40;
 const share = (part: number) => ({
   numRuns: RUNS / SHARES,
   ...(SEED === undefined ? {} : { seed: SEED + part - 1 }),
@@ -198,7 +198,7 @@ const BAD_TAG = /<\/?(?:details|summary|table|thead|tbody|tfoot|tr|td|th|colgrou
 const BOGUS = /<!|<\?|<\/(?![A-Za-z])/;
 
 describe('parseTable', () => {
-  it('never throws, and every revision it keeps passes the grammar', async () => {
+  it.each(parts(4))('never throws, and every revision it keeps passes the grammar (part %i)', async (part) => {
     await fc.assert(
       fc.property(messy, (text) => {
         const t = parseTable(text, REPO);
@@ -220,11 +220,11 @@ describe('parseTable', () => {
           expect(l).not.toMatch(BOGUS);
         }
       }),
-      RUN,
+      { ...share(part), numRuns: RUNS / 4 },
     );
   });
 
-  it.each(parts(4))(
+  it.each(parts(10))(
     'agrees with the check on every form of a current revision, in every shape (part %i)',
     async (part) => {
       const forms: [string, (s: string) => string][] = [
@@ -261,7 +261,7 @@ describe('parseTable', () => {
           const checked = !bodyProblems(wrap(text), s, { pushed: true }).some((p) => /no current row/.test(p));
           expect(checked, text).toBe(parsed);
         }),
-        { ...share(part), numRuns: RUNS / 4 },
+        { ...share(part), numRuns: RUNS / 10 },
       );
     },
   );
@@ -388,7 +388,7 @@ describe('renderTable', () => {
     },
   );
 
-  it.each(parts(4))(
+  it.each(parts(10))(
     'keeps a row of plain words, pipes, code, bold and links exactly as written (part %i)',
     async (part) => {
       const plainCell = fc.stringMatching(/^[A-Za-z0-9 .,;:'"()_*`[\]/=#&%@!?+—…-]{1,40}$/);
@@ -407,7 +407,7 @@ describe('renderTable', () => {
           for (const r of rows) expect(out).toContain(`\n${r}\n`);
           expect(parseTable(out, REPO).rows[0].rows).toEqual(rows);
         }),
-        { ...share(part), numRuns: RUNS / 4 },
+        { ...share(part), numRuns: RUNS / 10 },
       );
     },
   );
@@ -453,7 +453,7 @@ describe('blank lines in a block', () => {
 });
 
 describe('addRevision and budgeted', () => {
-  it.each(parts(4))(
+  it.each(parts(10))(
     'stays within the budget (unless revision 1 and the newest alone are over), never cuts a row, and the check reads it as current (part %i)',
     async (part) => {
       await fc.assert(
@@ -485,7 +485,7 @@ describe('addRevision and budgeted', () => {
           ]);
           expect(revisionsProblems(out.replace('|  |  |', '| A change | Its reason |'))).toEqual([]);
         }),
-        { ...share(part), numRuns: Math.max(25, Math.floor(RUNS / 40)) },
+        { ...share(part), numRuns: Math.max(10, Math.floor(RUNS / 100)) },
       );
     },
   );

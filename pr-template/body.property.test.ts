@@ -250,19 +250,22 @@ describe('the current revision of an old-shape description', () => {
   );
   const line = fc.oneof({ weight: 4, arbitrary: row }, { weight: 1, arbitrary: noise });
 
-  it('names the same head as main did for every old-shape table, whatever tags the author typed around it', async () => {
-    await fc.assert(
-      fc.property(fc.array(line, { minLength: 1, maxLength: 8 }), hex7, (lines, h) => {
-        const table = lines.join('\n');
-        const body = `${GOOD.slice(0, GOOD.indexOf('## Revisions'))}<!-- pr-changes:revisions -->\n## Revisions\n\n${table}\n<!-- /pr-changes:revisions -->\n`;
-        const named = mainCurrent(table);
-        const stale = named !== null && !named.toLowerCase().includes(h.toLowerCase());
-        const flagged = bodyProblems(body, h.padEnd(40, '0')).some((p) => /names another commit/.test(p));
-        expect(flagged).toBe(stale);
-      }),
-      { numRuns: Number(process.env.REVISIONS_FUZZ_RUNS ?? 1000) },
-    );
-  });
+  it.each(parts(4))(
+    'names the same head as main did for every old-shape table, whatever tags the author typed around it (part %i)',
+    async () => {
+      await fc.assert(
+        fc.property(fc.array(line, { minLength: 1, maxLength: 8 }), hex7, (lines, h) => {
+          const table = lines.join('\n');
+          const body = `${GOOD.slice(0, GOOD.indexOf('## Revisions'))}<!-- pr-changes:revisions -->\n## Revisions\n\n${table}\n<!-- /pr-changes:revisions -->\n`;
+          const named = mainCurrent(table);
+          const stale = named !== null && !named.toLowerCase().includes(h.toLowerCase());
+          const flagged = bodyProblems(body, h.padEnd(40, '0')).some((p) => /names another commit/.test(p));
+          expect(flagged).toBe(stale);
+        }),
+        { numRuns: Number(process.env.REVISIONS_FUZZ_RUNS ?? 1000) / 4 },
+      );
+    },
+  );
 });
 
 // The current revision's rows (ci#140). Each cell's label, filled or empty, is the oracle. Filled
@@ -317,7 +320,7 @@ describe("the current revision's rows", () => {
     );
   });
 
-  it.each(parts(4))(
+  it.each(parts(10))(
     'passes exactly when some row is filled in both cells and none in only one, for LF and CRLF alike (part %i)',
     async () => {
       await fc.assert(
@@ -328,12 +331,12 @@ describe("the current revision's rows", () => {
           expect(passes(body(lines))).toBe(wanted);
           expect(bodyProblems(body(lines, true), HEAD)).toEqual(bodyProblems(body(lines), HEAD));
         }),
-        { numRuns: RUN.numRuns / 4 },
+        { numRuns: RUN.numRuns / 10 },
       );
     },
   );
 
-  it.each(parts(4))(
+  it.each(parts(10))(
     'keeps a passing table passing when a filled row is added, and fails the placeholder alone (part %i)',
     async () => {
       await fc.assert(
@@ -345,18 +348,18 @@ describe("the current revision's rows", () => {
           more.splice(Math.min(at, more.length), 0, `| ${what} | ${why} |`);
           expect(passes(body(more))).toBe(true);
         }),
-        { numRuns: RUN.numRuns / 4 },
+        { numRuns: RUN.numRuns / 10 },
       );
     },
   );
 
-  it.each(parts(4))('never throws, whatever is typed in the rows (part %i)', async () => {
+  it.each(parts(10))('never throws, whatever is typed in the rows (part %i)', async () => {
     await fc.assert(
       fc.property(fc.array(anything, { maxLength: 8 }), (lines) => {
         const text = body(lines.map((l) => `|${l}|`));
         expect(() => bodyProblems(text, HEAD, { pushed: true })).not.toThrow();
       }),
-      { numRuns: RUN.numRuns / 4 },
+      { numRuns: RUN.numRuns / 10 },
     );
   });
 });

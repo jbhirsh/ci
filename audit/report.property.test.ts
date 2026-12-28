@@ -1,5 +1,6 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import { parts } from '../lib/test-parts.ts';
 import { jscpdFindings, knipFindings, lycheeFindings } from './report.ts';
 
 // A tool's report is whatever its version writes: any JSON at all.
@@ -20,13 +21,14 @@ describe('the reports, for any JSON', () => {
     );
   });
 
-  it('every broken link lychee lists is counted', async () => {
+  it.each(parts(4))('every broken link lychee lists is counted (part %i)', async () => {
     const failure = fc.record({ url: fc.webUrl(), status: fc.string() });
     await fc.assert(
       fc.property(fc.dictionary(fc.string({ minLength: 1 }), fc.array(failure)), (map) => {
         const expected = Object.values(map).reduce((n, f) => n + f.length, 0);
         expect(lycheeFindings({ error_map: map }).count).toBe(expected);
       }),
+      { numRuns: 25 },
     );
   });
 });

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import { parts } from '../lib/test-parts.ts';
 import { parse } from 'yaml';
 import { lintGifCallers } from './gif-callers.ts';
 
@@ -250,28 +251,32 @@ describe('lintGifCallers, for any workflow', () => {
     }
   });
 
-  it('never throws on a canonical copy changed at random, and still names a changed token', async () => {
-    const values = fc.oneof(fc.string(), fc.constant('inherit'), fc.constant(null), fc.integer());
-    const paths = [
-      'jobs.gif.secrets.bot-token',
-      'jobs.gif.permissions.contents',
-      'jobs.gif.permissions.statuses',
-      'jobs.gif.permissions',
-      'on',
-    ];
-    await fc.assert(
-      fc.property(
-        fc.constantFrom('pr-gif', 'pr-gif-attach'),
-        fc.constantFrom(...paths),
-        values,
-        (name, path, value) => {
-          const doc = copy(canonical(name));
-          set(doc, path, value);
-          expect(Array.isArray(lintGifCallers('f.yml', doc, NAMES))).toBe(true);
-        },
-      ),
-    );
-  });
+  it.each(parts(4))(
+    'never throws on a canonical copy changed at random, and still names a changed token (part %i)',
+    async () => {
+      const values = fc.oneof(fc.string(), fc.constant('inherit'), fc.constant(null), fc.integer());
+      const paths = [
+        'jobs.gif.secrets.bot-token',
+        'jobs.gif.permissions.contents',
+        'jobs.gif.permissions.statuses',
+        'jobs.gif.permissions',
+        'on',
+      ];
+      await fc.assert(
+        fc.property(
+          fc.constantFrom('pr-gif', 'pr-gif-attach'),
+          fc.constantFrom(...paths),
+          values,
+          (name, path, value) => {
+            const doc = copy(canonical(name));
+            set(doc, path, value);
+            expect(Array.isArray(lintGifCallers('f.yml', doc, NAMES))).toBe(true);
+          },
+        ),
+        { numRuns: 25 },
+      );
+    },
+  );
 });
 
 describe('a dispatched PR number', () => {

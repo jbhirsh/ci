@@ -1,5 +1,6 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import { parts } from './test-parts.ts';
 import { pairBaselines, parseColumns, stateOf } from './baselines.ts';
 
 // File names come from a pull request: any segment a path may hold, biased
@@ -42,7 +43,7 @@ const columns = fc
 const fill = (p: string, state: string) => p.replace('{state}', () => state);
 
 describe('pairing, for any changed files', () => {
-  it('never throws, and puts every changed shot in one cell or in unpaired', async () => {
+  it.each(parts(4))('never throws, and puts every changed shot in one cell or in unpaired (part %i)', async () => {
     await fc.assert(
       fc.property(fc.array(entry, { maxLength: 30 }), columns, (changed, cols) => {
         const { rows, unpaired } = pairBaselines(changed, cols);
@@ -55,6 +56,7 @@ describe('pairing, for any changed files', () => {
           expect(Object.keys(row.cells)).toEqual(labels.filter((l) => row.cells[l]));
         }
       }),
+      { numRuns: 25 },
     );
   });
 
