@@ -71,7 +71,7 @@ export const CONTRAST_MIN = 4.5;
 export const CONTRAST_LARGE = 3;
 
 /**
- * A tick the browser draws. WebKit's sits against the right edge (native-tick.real.test.ts). Its
+ * A tick the browser draws. WebKit's sits against the right edge (native-tick.integration.test.ts). Its
  * radio dot and dash are centred, so they pass.
  */
 export function nativeTick(screen: Screen): Finding[] {

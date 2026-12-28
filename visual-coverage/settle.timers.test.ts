@@ -1,5 +1,5 @@
 // What settle.ts's in-page script counts as still to do, run here against a window with a manual
-// clock. In a browser these cases take seconds of real timers. settle.webkit.test.ts checks the
+// clock. In a browser these cases take seconds of real timers. settle.integration.test.ts checks the
 // script is wired to a real page.
 
 import { describe, expect, it } from 'vitest';

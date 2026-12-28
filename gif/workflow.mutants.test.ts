@@ -1,9 +1,7 @@
 // The workflow.ts edges happy paths leave: exact messages, outputs and
-// arguments, real git and gh, the command line.
+// arguments, the command line. Real git and gh: workflow.mutants.integration.test.ts.
 
-import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { importOnly, runAsScript } from '../lib/test-script.ts';
@@ -19,39 +17,22 @@ import {
   recordRuns,
   runEntry,
   screenRun,
-  writeManifest,
 } from './workflow.ts';
 import { recordedLine, withBlock } from './publish.ts';
 import type { Pull, WorkflowRun } from './workflow.ts';
-
-const GIF = 'GIF89a…';
-const HEAD = 'a'.repeat(40);
-
-function folder(files: Record<string, string>) {
-  const root = mkdtempSync(path.join(tmpdir(), 'pr-gif-mutants-'));
-  for (const [file, content] of Object.entries(files)) {
-    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-    writeFileSync(path.join(root, file), content);
-  }
-  return root;
-}
-
-/** A real git checkout of `files`, committed; returns its root and the commit. */
-function gitRepo(files: Record<string, string>) {
-  const root = folder(files);
-  const git = (...args: string[]) =>
-    spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], {
-      cwd: root,
-      encoding: 'utf8',
-    });
-  git('init', '-q');
-  const commit = (message: string) => {
-    git('add', '-A');
-    git('commit', '-q', '-m', message);
-    return git('rev-parse', 'HEAD').stdout.trim();
-  };
-  return { root, git, commit };
-}
+import {
+  GIF,
+  HEAD,
+  folder,
+  saved,
+  app,
+  event,
+  pull,
+  world,
+  attachEnv,
+  stateGh,
+  manifestFile,
+} from './test-workflow-mutants.ts';
 
 describe('parseInputs', () => {
   it("takes a run's id of any length, and only digits", () => {
@@ -314,88 +295,12 @@ describe('the command line', () => {
 });
 
 describe('main', () => {
-  const saved = { APP_ROOT: process.env.APP_ROOT, PATH: process.env.PATH };
   afterEach(() => {
     for (const [name, value] of Object.entries(saved)) {
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
     }
   });
-
-  function app(gif: Record<string, unknown>) {
-    const root = folder({ '.github/ci.json': JSON.stringify({ gif }) });
-    process.env.APP_ROOT = root;
-    return root;
-  }
-
-  /** A gh first on PATH, running `body` (Node) with `args` as the arguments. */
-  function fakeGh(body: string) {
-    const bin = folder({});
-    const script = path.join(bin, 'gh');
-    writeFileSync(script, `#!${process.execPath}\nconst args = process.argv.slice(2);\n${body}\n`);
-    chmodSync(script, 0o755);
-    process.env.PATH = `${bin}${path.delimiter}${saved.PATH}`;
-  }
-
-  const event = {
-    id: 5,
-    event: 'pull_request',
-    conclusion: 'failure',
-    head_sha: HEAD,
-    head_branch: 'feature',
-    html_url: 'https://github.com/o/r/actions/runs/5',
-    head_repository: { full_name: 'o/r', owner: { login: 'o' } },
-    pull_requests: [{ number: 12 }],
-  };
-  const pull = {
-    number: 12,
-    state: 'open',
-    body: '',
-    head: { sha: HEAD, repo: { full_name: 'o/r' } },
-  };
-
-  /** The workflow_run event's file and an api answering by the endpoint's start. */
-  function world(
-    run: Record<string, unknown> | null,
-    answers: Record<string, unknown> = {},
-    extra: Record<string, string> = {},
-  ) {
-    const dir = folder({});
-    const eventPath = path.join(dir, 'event.json');
-    writeFileSync(eventPath, JSON.stringify(run ? { workflow_run: run } : {}));
-    const calls: string[][] = [];
-    const api = (args: string[]) => {
-      calls.push(args);
-      if (args[0] === '-X') return '{}';
-      const endpoint = args.find((a) => a.startsWith('repos/')) ?? '';
-      const key = Object.keys(answers)
-        .sort((a, b) => b.length - a.length)
-        .find((k) => endpoint.startsWith(k));
-      if (!key) throw new Error(`no answer for ${endpoint}`);
-      const value = answers[key];
-      return typeof value === 'string' ? value : JSON.stringify(value);
-    };
-    const output = path.join(dir, 'output');
-    const env = {
-      GITHUB_EVENT_PATH: eventPath,
-      GITHUB_REPOSITORY: 'o/r',
-      GITHUB_OUTPUT: output,
-      GITHUB_RUN_ID: '77',
-      GITHUB_SERVER_URL: 'https://github.com',
-      ...extra,
-    };
-    const text = () => readFileSync(output, 'utf8');
-    const outputs = () =>
-      Object.fromEntries(
-        text()
-          .trim()
-          .split('\n')
-          .map((line) => line.split(/=(.*)/s).slice(0, 2) as [string, string]),
-      );
-    const logs: string[] = [];
-    const check = () => main(['check'], { env, api, log: (l) => logs.push(l) });
-    return { api, calls, env, outputs, text, logs, check };
-  }
 
   const jobs = {
     jobs: [{ name: 'gif / Record the GIFs', conclusion: 'success' }],
@@ -457,35 +362,6 @@ describe('main', () => {
         'pr-gif: #12 changes no scenario in scripts/gif-scenarios: nothing to record',
         'pr-gif: #12 changes scripts/gif-scenarios/a.ts, scripts/gif-scenarios/b.ts: recording them',
       ]);
-    });
-
-    it("asks git in the app's checkout", async () => {
-      const repo = gitRepo({
-        '.github/ci.json': JSON.stringify({ gif: { scenarios: 'scripts/gif-scenarios' } }),
-        'README.md': 'x',
-      });
-      const first = repo.commit('first');
-      mkdirSync(path.join(repo.root, 'scripts/gif-scenarios'), { recursive: true });
-      writeFileSync(path.join(repo.root, 'scripts/gif-scenarios/new.ts'), 'x');
-      const second = repo.commit('second');
-      process.env.APP_ROOT = repo.root;
-      const out = path.join(repo.root, '..', `out-${path.basename(repo.root)}`);
-      await main(['changed'], {
-        env: { ...pr(out), BASE_SHA: first, HEAD_SHA: second },
-        log: () => {},
-      });
-      expect(readFileSync(out, 'utf8')).toBe(
-        `pr=12\nscenarios=scripts/gif-scenarios/new.ts\nhead=${second}\nautomatic=true\nrecord=true\ncompare=true\n`,
-      );
-    });
-
-    it('says which command failed and how, from the end of what it printed', async () => {
-      const repo = gitRepo({ '.github/ci.json': JSON.stringify({ gif: { scenarios: 's' } }) });
-      repo.commit('first');
-      process.env.APP_ROOT = repo.root;
-      await expect(main(['changed'], { env: pr(path.join(repo.root, 'o')), log: () => {} })).rejects.toThrow(
-        /^pr-gif: git merge-base b{40} a{40} failed: .+/,
-      );
     });
   });
 
@@ -607,44 +483,6 @@ describe('main', () => {
       );
       await expect(w.check()).rejects.toThrow('pr-gif: output run-url holds a line break');
     });
-
-    it('runs gh with the API, and says which call failed, from the end of what it printed', async () => {
-      app({});
-      fakeGh(
-        `if (args.includes('--paginate')) { process.stderr.write('E'.repeat(100) + 'X'.repeat(500) + '\\n'); process.exit(3); }
-         process.stdout.write(args.some((a) => a.includes('/jobs')) ? '{"jobs":[]}' : ${JSON.stringify(JSON.stringify(pull))});`,
-      );
-      const w = world(event);
-      app({ scenarios: 'scripts/gif-scenarios' });
-      await expect(main(['check'], { env: w.env, log: () => {} })).rejects.toThrow(
-        new RegExp(`^pr-gif: gh api --paginate repos/o/r/pulls/12/files\\?per_page=100 failed: X{500}$`),
-      );
-    });
-
-    it.each([
-      ['what gh printed on stdout', ' said so \n', /failed: said so$/],
-      ['nothing', '', /failed: $/],
-    ])('falls back to %s', async (_, printed, says) => {
-      app({ scenarios: 's' });
-      fakeGh(
-        `if (args.includes('--paginate')) { process.stdout.write(process.env.OUT ?? ''); process.exit(1); }
-         process.stdout.write(${JSON.stringify(JSON.stringify(pull))});`,
-      );
-      const w = world(event);
-      process.env.OUT = printed;
-      await expect(main(['check'], { env: w.env, log: () => {} })).rejects.toThrow(says);
-      delete process.env.OUT;
-    });
-
-    it('takes an answer of tens of megabytes', async () => {
-      app({});
-      fakeGh(
-        `process.stdout.write(args.some((a) => a.includes('/jobs')) ? '{"jobs":[]}' : '{"number":12,"state":"closed","pad":"' + 'x'.repeat(2 * 1024 * 1024) + '"}');`,
-      );
-      const w = world(event);
-      await main(['check'], { env: w.env, log: (l) => w.logs.push(l) });
-      expect(w.logs).toEqual(['pr-gif: #12 is closed']);
-    });
   });
 
   describe('record', () => {
@@ -678,14 +516,6 @@ describe('main', () => {
       expect(await main(['record'], { env, run: made(1), git, log: () => {} })).toBe(1);
     });
 
-    it("takes the checkout's own commit when no head is given", async () => {
-      const repo = gitRepo({ '.github/ci.json': '{}' });
-      const commit = repo.commit('first');
-      process.env.APP_ROOT = repo.root;
-      await main(['record'], { env, run: () => 0, log: () => {} });
-      expect(readManifest(readFileSync(path.join(repo.root, 'pr-gif', 'pr-gif.json'))).head).toBe(commit);
-    });
-
     it('says which scenarios or PR failed, as each app runs them', async () => {
       const git = () => `${HEAD}\n`;
       const logs: string[] = [];
@@ -713,40 +543,6 @@ describe('main', () => {
   });
 
   describe('attach', () => {
-    const attachEnv = {
-      PR: '12',
-      GH_TOKEN: 'token',
-      GITHUB_REPOSITORY: 'o/r',
-      AUTOMATIC: 'true',
-      HEAD_SHA: HEAD,
-    };
-    /** A gh keeping the description in a file, `--attach`ed references becoming links. */
-    function stateGh(opts: { link?: boolean; fail?: boolean; drop?: boolean } = {}) {
-      const bin = folder({});
-      const state = path.join(bin, 'body.md');
-      writeFileSync(state, 'What changes.');
-      fakeGh(`
-const fs = require('node:fs');
-if (args[0] === '--version') { console.log('gh version 2.103.3 (2026-09-01)'); process.exit(0); }
-${opts.fail ? "console.error('gh broke'); process.exit(1);" : ''}
-if (args[1] === 'view') { console.log(JSON.stringify({ body: fs.readFileSync(${JSON.stringify(state)}, 'utf8'), headRefOid: ${JSON.stringify(HEAD)} })); process.exit(0); }
-let body = fs.readFileSync(args[args.indexOf('--body-file') + 1], 'utf8');
-${
-  opts.link === false
-    ? ''
-    : `args.forEach((arg, i) => { if (args[i - 1] === '--attach') body = body.replaceAll('](' + arg + ')', '](https://github.com/user-attachments/assets/id-' + i + ')'); });`
-}
-${opts.drop ? "body = 'Dropped.';" : ''}
-fs.writeFileSync(${JSON.stringify(state)}, body);
-`);
-      return {
-        body: () => readFileSync(state, 'utf8'),
-        set: (t: string) => writeFileSync(state, t),
-      };
-    }
-    const manifestFile = (m: Partial<Parameters<typeof writeManifest>[0]> = {}) =>
-      writeManifest({ pr: 12, head: HEAD, automatic: true, recorded: ['sheet'], failed: [], ...m });
-
     it('says the commit that was recorded in full short, in the message it refuses with', async () => {
       stateGh();
       const cwd = folder({
@@ -756,135 +552,6 @@ fs.writeFileSync(${JSON.stringify(state)}, body);
       await expect(main(['attach'], { env: { ...attachEnv, RECORD: 'true' }, cwd })).rejects.toMatchObject({
         message: 'pr-gif: the artifact was recorded at ccccccc, not aaaaaaa',
       });
-    });
-
-    it('reports every outcome in the summary, and in the log', async () => {
-      const gh = stateGh();
-      const cwd = folder({
-        'pr-gif/sheet/sheet-after.gif': GIF,
-        'pr-gif/pr-gif.json': manifestFile({ recorded: ['sheet', 'lost'], failed: ['broken'] }),
-      });
-      const summary = path.join(cwd, 'summary.md');
-      const logs: string[] = [];
-      const code = await main(['attach'], {
-        env: { ...attachEnv, RECORD: 'true', GITHUB_STEP_SUMMARY: summary },
-        cwd,
-        log: (l) => logs.push(l),
-      });
-      expect(code).toBe(1);
-      expect(readFileSync(summary, 'utf8')).toBe(
-        'Attached the GIFs of `sheet` to [#12](https://github.com/o/r/pull/12).\n' +
-          'Not updated, as recording failed: `broken`, `lost`.\n',
-      );
-      expect(logs.at(-1)).toBe('pr-gif: not updated, as recording failed: broken, lost');
-      expect(gh.body()).toContain('<!-- pr-gif:sheet -->');
-    });
-
-    it('says only what failed, when nothing was recorded', async () => {
-      const gh = stateGh();
-      const cwd = folder({});
-      const summary = path.join(cwd, 'summary.md');
-      const logs: string[] = [];
-      const env = {
-        ...attachEnv,
-        RECORD: 'true',
-        SCENARIOS: 'sheet',
-        GITHUB_STEP_SUMMARY: summary,
-      };
-      expect(await main(['attach'], { env, cwd, log: (l) => logs.push(l) })).toBe(1);
-      expect(readFileSync(summary, 'utf8')).toBe('Not updated, as recording failed: `sheet`.\n');
-      expect(logs).toContain('pr-gif: the recording left no pr-gif.json: nothing to attach');
-      expect(logs.some((l) => l.includes('the description links'))).toBe(false);
-      expect(gh.body()).toBe('What changes.');
-    });
-
-    it('says the blocks are up to date when nothing was recorded or failed, and logs nothing about a recording', async () => {
-      stateGh();
-      const cwd = folder({});
-      const summary = path.join(cwd, 'summary.md');
-      const logs: string[] = [];
-      const env = { ...attachEnv, RECORD: 'false', GITHUB_STEP_SUMMARY: summary };
-      expect(await main(['attach'], { env, cwd, log: (l) => logs.push(l) })).toBe(0);
-      expect(readFileSync(summary, 'utf8')).toBe(
-        "Brought [#12](https://github.com/o/r/pull/12)'s GIF blocks up to date.\n",
-      );
-      expect(logs.some((l) => l.includes('left no pr-gif.json'))).toBe(false);
-      expect(logs.some((l) => l.includes('the description links'))).toBe(false);
-    });
-
-    it('marks no scenario that is not a plain name as not updated', async () => {
-      stateGh();
-      const cwd = folder({});
-      const env = { ...attachEnv, RECORD: 'true', SCENARIOS: 'e2e/gifs/a.yaml' };
-      expect(await main(['attach'], { env, cwd, log: () => {} })).toBe(0);
-    });
-
-    it("attaches nothing of a scenario the manifest doesn't name, whatever GIFs the artifact holds", async () => {
-      const gh = stateGh();
-      const cwd = folder({
-        'pr-gif/sheet/sheet-after.gif': GIF,
-        'pr-gif/other/other-after.gif': GIF,
-        'pr-gif/pr-gif.json': manifestFile(),
-      });
-      await main(['attach'], { env: { ...attachEnv, RECORD: 'true' }, cwd, log: () => {} });
-      expect(gh.body()).toContain('<!-- pr-gif:sheet -->');
-      expect(gh.body()).not.toContain('other');
-    });
-
-    it('attaches nothing without a manifest, though the artifact holds GIFs', async () => {
-      const gh = stateGh();
-      const cwd = folder({ 'pr-gif/sheet/sheet-after.gif': GIF });
-      const env = { ...attachEnv, RECORD: 'true' };
-      expect(await main(['attach'], { env, cwd, log: () => {} })).toBe(0);
-      expect(gh.body()).toBe('What changes.');
-    });
-
-    it("lets a failure of gh through, but not a moved head's", async () => {
-      stateGh({ fail: true });
-      const cwd = folder({
-        'pr-gif/sheet/sheet-after.gif': GIF,
-        'pr-gif/pr-gif.json': manifestFile(),
-      });
-      await expect(main(['attach'], { env: { ...attachEnv, RECORD: 'true' }, cwd, log: () => {} })).rejects.toThrow(
-        /gh broke|failed/,
-      );
-    });
-
-    it('fails when the description keeps no block for the GIFs it attached', async () => {
-      stateGh({ drop: true });
-      const cwd = folder({
-        'pr-gif/sheet/sheet-after.gif': GIF,
-        'pr-gif/pr-gif.json': manifestFile(),
-      });
-      await expect(main(['attach'], { env: { ...attachEnv, RECORD: 'true' }, cwd, log: () => {} })).rejects.toThrow(
-        "pr-gif: the description's blocks link 0 attachment(s), not the 1 attached",
-      );
-    });
-
-    it('reads no artifact folder when it is not to attach what is in it', async () => {
-      stateGh();
-      const bad = { 'pr-gif/bad name/x-after.gif': GIF };
-      const run = (cwd: string, env: Record<string, string>) =>
-        main(['attach'], { env: { ...attachEnv, ...env }, cwd, log: () => {} });
-      // Not recording, whatever the folder holds, or recording with no manifest to say what is in it.
-      expect(await run(folder(bad), { RECORD: 'false' })).toBe(0);
-      expect(await run(folder(bad), { RECORD: 'true' })).toBe(0);
-      expect(
-        await run(folder({ ...bad, 'pr-gif/pr-gif.json': manifestFile({ recorded: [] }) }), {
-          RECORD: 'false',
-        }),
-      ).toBe(0);
-    });
-
-    it('checks that the description links each GIF attached', async () => {
-      stateGh({ link: false });
-      const cwd = folder({
-        'pr-gif/sheet/sheet-after.gif': GIF,
-        'pr-gif/pr-gif.json': manifestFile(),
-      });
-      await expect(main(['attach'], { env: { ...attachEnv, RECORD: 'true' }, cwd, log: () => {} })).rejects.toThrow(
-        /./,
-      );
     });
   });
 });

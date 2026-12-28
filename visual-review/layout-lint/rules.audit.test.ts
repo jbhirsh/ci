@@ -5,9 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { CHECK_OF } from './rules.ts';
 
 const here = (f: string) => new URL(f, import.meta.url);
-const PAGES = 'rules.pages.test.ts';
-const PROOFS = 'rules.proofs.real.test.ts';
-const NUMBERS = 'numbers.real.test.ts';
+const PAGES = 'rules.pages.integration.test.ts';
+const PROOFS = 'rules.proofs.integration.test.ts';
+const NUMBERS = 'numbers.integration.test.ts';
 
 /** Where each rule's real-page proof is. */
 const PROOF_OF: Record<string, string> = {
@@ -33,12 +33,12 @@ const PROOF_OF: Record<string, string> = {
   'placed-alike': PROOFS,
   stress: PROOFS,
   'mock-edit': PROOFS,
-  copy: 'copy.real.test.ts',
-  'long-name': 'measure.real.test.ts',
-  components: 'measure.real.test.ts',
-  'matches-mock': 'page.real.test.ts',
-  axe: 'capture.axe.test.ts',
-  motion: 'capture.motion.test.ts',
+  copy: 'copy.integration.test.ts',
+  'long-name': 'measure.integration.test.ts',
+  components: 'measure.integration.test.ts',
+  'matches-mock': 'page.integration.test.ts',
+  axe: 'capture.axe.integration.test.ts',
+  motion: 'capture.motion.integration.test.ts',
   'edge-contrast': NUMBERS,
   'line-length': NUMBERS,
   'early-wrap': NUMBERS,
@@ -50,10 +50,10 @@ const PROOF_OF: Record<string, string> = {
   'wrapped-text': NUMBERS,
   'text-column': NUMBERS,
   'icon-text': NUMBERS,
-  safearea: 'safearea.real.test.ts',
-  'dead-band': 'spacing.real.test.ts',
-  'thumb-zone': 'spacing.real.test.ts',
-  'native-tick': 'native-tick.real.test.ts',
+  safearea: 'safearea.integration.test.ts',
+  'dead-band': 'spacing.integration.test.ts',
+  'thumb-zone': 'spacing.integration.test.ts',
+  'native-tick': 'native-tick.integration.test.ts',
 };
 
 describe('every rule has a real page that proves it', () => {

@@ -8,7 +8,7 @@ import { readGate } from './gate.ts';
 import { readResult } from './result.ts';
 import type { Item, Screen } from './types.ts';
 
-// The page's own crops are measured in a browser. crops.real.test.ts holds `checkCrops`, on a page
+// The page's own crops are measured in a browser. crops.integration.test.ts holds `checkCrops`, on a page
 // `pageHtml` made too. cli.more.test.ts holds that runPage reports its faults.
 vi.mock('./crops.ts', async (orig) => ({
   ...(await orig<typeof import('./crops.ts')>()),

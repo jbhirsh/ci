@@ -1,34 +1,13 @@
-import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { rmSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TOOLS, findSelftests } from './selftests.ts';
 import { importOnly, runAsScript } from './test-script.ts';
+import { checkout, made, root } from './test-selftests.ts';
 
-const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-
-const made: string[] = [];
 afterEach(() => {
   for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
-
-/**
- * A checkout holding these files (empty), and lib/selftests.ts itself.
- */
-function checkout(files: string[]) {
-  const dir = mkdtempSync(path.join(tmpdir(), 'selftests-'));
-  made.push(dir);
-  for (const file of files) {
-    mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
-    writeFileSync(path.join(dir, file), '');
-  }
-  mkdirSync(path.join(dir, 'lib'), { recursive: true });
-  copyFileSync(path.join(root, 'lib', 'selftests.ts'), path.join(dir, 'lib', 'selftests.ts'));
-  copyFileSync(path.join(root, 'lib', 'entry.ts'), path.join(dir, 'lib', 'entry.ts'));
-  return dir;
-}
 
 describe('findSelftests', () => {
   it("finds every listed tool's self-test in this repo, and nothing unlisted", () => {
@@ -132,25 +111,5 @@ describe('the command line, in process', () => {
       `selftests: ${TOOLS[0]}: no selftest.ts, so CI would run no self-test for it: restore it, or take ${TOOLS[0]} out of TOOLS in lib/selftests.ts`,
     );
     expect(err.at(-1)).toBe('selftests: a/selftest.mjs: CI runs only selftest.ts: rename it');
-  });
-});
-
-describe('the command line, as CI runs it', () => {
-  const run = (dir: string) =>
-    spawnSync(process.execPath, [path.join(dir, 'lib', 'selftests.ts')], { encoding: 'utf8' });
-
-  it('prints the self-tests to run', () => {
-    const result = run(root);
-    expect(result.status).toBe(0);
-    expect(result.stdout.trim().split('\n')).toEqual(findSelftests(root).files);
-  });
-
-  it('fails, printing nothing to run, when a listed self-test is missing', () => {
-    // Every tool's self-test but sync's, as after a rename the list missed.
-    const dir = checkout(TOOLS.filter((t) => t !== 'sync').map((t) => `${t}/selftest.ts`));
-    const result = run(dir);
-    expect(result.status).toBe(1);
-    expect(result.stdout).toBe('');
-    expect(result.stderr).toMatch(/^selftests: sync: no selftest\.ts/);
   });
 });

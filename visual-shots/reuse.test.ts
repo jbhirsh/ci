@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { commandIn, main, reuse } from './reuse.ts';
+import { main, reuse } from './reuse.ts';
 import { MANIFEST } from './shots.ts';
 import { importOnly, runAsScript, stepOutputs } from '../lib/test-script.ts';
 import type { Api } from '../lib/comment.ts';
@@ -341,14 +341,5 @@ describe('main', () => {
     expect(log.mock.calls.map((c) => c[0])).toEqual([
       '::notice title=Nothing to reuse::The screenshots are taken again.',
     ]);
-  });
-});
-
-describe('commandIn', () => {
-  it('runs in the folder and answers what was printed', () => {
-    const root = mkdtempSync(path.join(tmpdir(), 'reuse-cwd-'));
-    writeFileSync(path.join(root, 'here'), 'yes');
-    const print = "process.stdout.write(require('node:fs').readFileSync('here','utf8'))";
-    expect(commandIn(root)(process.execPath, ['-e', print])).toBe('yes');
   });
 });

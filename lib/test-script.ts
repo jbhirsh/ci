@@ -36,7 +36,8 @@ async function importFresh(file: string, argv: string[], env?: Env): Promise<num
   process.exitCode = undefined;
   try {
     vi.resetModules();
-    await import(file);
+    // A relative path would be taken for a package's name when no test has loaded the file yet.
+    await import(path.resolve(file));
     return process.exitCode;
   } finally {
     process.argv = saved.argv;

@@ -1,8 +1,7 @@
 // cli.ts run as `node visual-review/mock-check/cli.ts pairs.json [out dir]`: output and each exit
 // code, in-process (lib/test-script.ts), `process.exit` thrown.
 
-import { mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -94,13 +93,5 @@ describe('cli.ts as a command', () => {
     const run = await command([path.join(dir, 'pairs.json')]);
     expect(run.out.join('\n')).toMatch(/^PASS compare [0-9a-f]{12}$/m);
     expect(run.exits[0]).toBe(0);
-  });
-
-  it('runs when started through a symlink to it, instead of silently doing nothing', () => {
-    const link = path.join(mkdtempSync(path.join(tmpdir(), 'cli-link-')), 'cli.ts');
-    symlinkSync(CLI, link);
-    const run = spawnSync(process.execPath, [link], { encoding: 'utf8' });
-    expect(run.stderr).toContain('usage: node visual-review/mock-check/cli.ts');
-    expect(run.status).toBe(2);
   });
 });

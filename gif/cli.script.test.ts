@@ -1,5 +1,5 @@
 // cli.ts's command line run in process (lib/test-script.ts): passes args to
-// main and exits 1 on failure. cli.entry.test.ts checks the child process.
+// main and exits 1 on failure. cli.integration.test.ts checks the child process.
 
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';

@@ -58,7 +58,7 @@ async function pick(page: Page, gif: Helpers, target: Locator) {
   await gif.click(page, target);
 }
 
-/** What the scenario does, a part at a time. measures.test.ts plays each part and looks at the page after it. */
+/** What the scenario does, a part at a time. measures.integration.test.ts plays each part and looks at the page after it. */
 export const PARTS: { does: string; play: Scenario['play'] }[] = [
   {
     does: 'opens games',

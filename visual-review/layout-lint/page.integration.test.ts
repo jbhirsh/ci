@@ -1,5 +1,5 @@
 // The review page's browser-only behavior: tooltips stay on screen, and zoomed pictures center in
-// their layer. Skipped without a browser (see measure.real.test.ts).
+// their layer. Skipped without a browser (see measure.integration.test.ts).
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
