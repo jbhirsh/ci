@@ -4,10 +4,12 @@
 // time counts `beforeEach` and `afterEach`, not `beforeAll`.
 
 import { writeFileSync } from 'node:fs';
+import type { Start } from './starts.ts';
 
 /** `failed` marks a test that didn't pass: its time measures nothing. */
 export type Timed = { file: string; line: number; name: string; ms: number; failed?: true };
-export type Times = { tests: Timed[]; hooks: Timed[] };
+/** `starts` is run.ts's to add, from starts.ts's record. */
+export type Times = { tests: Timed[]; hooks: Timed[]; starts?: Start[] };
 
 /** The parts of Vitest's reported entities that are read. */
 type Entity = {

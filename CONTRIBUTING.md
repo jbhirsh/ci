@@ -46,8 +46,11 @@ The checks CI runs: `npm run lint`, `npm run typecheck`, `npm run format:check`,
 
 CI runs the tests through `test-limits/`, which holds each to a time limit:
 
-- A test over 500 ms fails. No comment excuses it.
-- A test over 100 ms fails without a `// slow-test: <why>` comment above it.
+- A file named `*.integration.test.*` holds integration tests. They may start a program or a
+  browser, and each has 500 ms.
+- Every other test file holds unit tests. They start neither, and each has 100 ms.
+- A unit test over 100 ms passes only with a `// slow-test: <why>` comment above it. No comment
+  excuses a test over 500 ms.
 - A slow test's whole file is run again, without coverage, one file at a time, up to three times.
   Its best time counts, as measured on any runner.
 - A test that fails in such a run keeps its earlier time. That run never fails the step by itself.

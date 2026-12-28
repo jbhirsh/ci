@@ -1,7 +1,8 @@
 name: Test limits
 description: >-
-  Runs the app's Vitest unit tests and fails a test over 500 ms, or over 100 ms with no
-  "// slow-test: <why>" comment above it. A slow test's file is timed again, and its best time
+  Runs the app's Vitest tests and fails a slow one: an integration test (*.integration.test.*) over
+  500 ms, or a unit test over 100 ms with no "// slow-test: <why>" comment above it (500 ms with
+  one). It fails a unit test file that starts a program too. A slow test's file is timed again, and its best time
   counts. Takes the place of the app's test step, after its checkout and install. run.ts's header
   says more.
 

@@ -115,3 +115,36 @@ describe('judge, at its edges', () => {
     expect(confirmed([over], second)).toEqual([over]);
   });
 });
+
+describe('judge, unit and integration tests', () => {
+  const at = (file: string, ms: number) => ({ file, line: 1, name: 't', ms });
+  const unit = '/a.test.ts';
+  const whole = '/a.integration.test.tsx';
+
+  it('gives an integration test 500 ms with no comment, and a unit test 100', () => {
+    const tests = [at(unit, 101), at(whole, 500), at(whole, 501), at('/integration.test.ts', 101)];
+    const { over } = judge({ tests, hooks: [] }, () => []);
+    expect(over.map((t) => [t.file, t.ms])).toEqual([
+      [unit, 101],
+      [whole, 501],
+      ['/integration.test.ts', 101],
+    ]);
+  });
+
+  it('names each unit file that started a program, once, and no other file', () => {
+    const starts = [
+      { file: unit, program: 'git' },
+      { file: unit, program: 'node' },
+      { file: whole, program: 'git' },
+      { file: '/tmp/inner.test.ts', program: 'git' },
+    ];
+    const { started } = judge({ tests: [at(unit, 1), at(whole, 1)], hooks: [], starts }, () => []);
+    expect(started).toEqual([{ file: unit, program: 'git' }]);
+  });
+
+  it('refuses a comment in an integration file', () => {
+    const marks = marksIn("// slow-test: why\nit('t', f);");
+    const { refused } = judge({ tests: [at(whole, 1)], hooks: [] }, () => marks);
+    expect(refused.map((r) => r.why)).toEqual(['an integration test has 500 ms without one']);
+  });
+});

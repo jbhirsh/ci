@@ -69,6 +69,13 @@ describe('main', () => {
     expect(r.commands).toHaveLength(3);
   });
 
+  it('reads no comment outside a test file', () => {
+    const helper = path.join(tmpdir(), 'helper.ts');
+    writeFileSync(helper, "// slow-test: why\nit('a', f);\n");
+    const slow = passed({ file: helper, line: 2, name: 'a', ms: 200 });
+    expect(main('cmd', runs(slow, slow).run, () => {})).toBe(1);
+  });
+
   it('times again only the files of the tests still over', () => {
     const other = { ...timed(3, 900), file: path.join(tmpdir(), 'other.test.ts') };
     writeFileSync(other.file, '');
@@ -100,6 +107,21 @@ describe('main', () => {
   });
 });
 
+describe('main, a unit test that starts a program', () => {
+  it('fails the step, and says what to do', () => {
+    const r = runs({ status: 0, times: { tests: [timed(3, 1)], hooks: [], starts: [{ file, program: 'git' }] } });
+    expect(main('cmd', r.run, r.log)).toBe(1);
+    expect(r.said()).toContain('this starts git. Fake it, or name the file *.integration.test.*.');
+  });
+
+  it('keeps a command of several lines in one annotation', () => {
+    const starts = [{ file, program: 'git add a\ngit commit' }];
+    const r = runs({ status: 0, times: { tests: [timed(3, 1)], hooks: [], starts } });
+    main('cmd', r.run, r.log);
+    expect(r.said()).toContain('this starts git add a%0Agit commit. Fake it');
+  });
+});
+
 describe('complaint', () => {
   it('offers no comment over 500 ms', () => {
     expect(complaint({ ...timed(2, 600), limit: 500 })).toContain('No comment excuses');
@@ -121,7 +143,7 @@ describe('again', () => {
 
 describe('report', () => {
   const t = (name: string, ms: number) => ({ file, line: 1, name, ms });
-  const empty = { over: [], near: [], slowHooks: [], refused: [] };
+  const empty = { over: [], near: [], slowHooks: [], refused: [], started: [] };
   const row = (name: string, ms: number) => `| ${name} | \`${path.relative(process.cwd(), file)}\` | ${ms} |`;
   const head = '| Test | File | ms |\n| --- | --- | --- |';
 
@@ -129,7 +151,7 @@ describe('report', () => {
     const tests = Array.from({ length: 11 }, (_, i) => t(`t${i}`, (i * 7) % 11));
     const rows = [...tests].sort((a, b) => b.ms - a.ms).slice(0, 10);
     expect(report({ tests, hooks: [] }, empty, [])).toBe(
-      `### Unit test times\n\n**Slowest**\n\n${head}\n${rows.map((r) => row(r.name, r.ms)).join('\n')}`,
+      `### Test times\n\n**Slowest**\n\n${head}\n${rows.map((r) => row(r.name, r.ms)).join('\n')}`,
     );
   });
 
@@ -138,7 +160,7 @@ describe('report', () => {
     const text = report({ tests: [], hooks: [] }, verdict, [{ ...t('a |  b\n c', 150.4), limit: 100 }]);
     expect(text).toBe(
       [
-        '### Unit test times',
+        '### Test times',
         `**Over the limit**\n\n${head}\n${row('a \\| b c', 150)}`,
         `**Within 20% of the limit**\n\n${head}\n${row('n', 90)}`,
         `**Setup over 500 ms (not failed)**\n\n${head}\n${row('(whole file)', 600)}`,

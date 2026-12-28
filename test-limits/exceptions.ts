@@ -1,4 +1,4 @@
-// The slow-test comments of a test file (ci#483): a test over 100 ms passes only with one.
+// The slow-test comments of a test file (ci#483): a unit test over 100 ms passes only with one.
 //
 //     // slow-test: lays out every row of a full report, as the whole table is what's tested
 //     it('renders the full report', …)
@@ -19,6 +19,11 @@ const TITLE = /^\s*(['"`])((?:\\.|(?!\1)[^\\])*)\1/;
 /** A string, a template, a comment or a regex literal, so brackets inside them aren't counted. */
 const QUOTED =
   /'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`|\/\/[^\n]*|\/\*[\s\S]*?\*\/|(?<=[([,=:]\s*)\/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n*[])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])*\//g;
+
+/** Whether a file holds integration tests, which may start a program (judge.ts). */
+export function isIntegrationFile(file: string) {
+  return /\.integration\.test\.[cm]?[jt]sx?$/.test(file);
+}
 
 /** Whether a file's tests are held to the time limits. */
 export function isTestFile(file: string) {
