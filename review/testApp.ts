@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { copyInto } from '../lib/test-copy.ts';
 
 /**
  * @param files repo-relative path → content
@@ -12,12 +13,14 @@ import path from 'node:path';
 export function testApp(files: Record<string, string>): string {
   const root = mkdtempSync(path.join(tmpdir(), 'app-'));
   const all = { 'package.json': '{}', ...files };
-  writeFiles(root, all);
-  const git = (...args: string[]) => appGit(root, ...args);
-  git('init', '-q', '-b', 'main');
-  git('add', '--', ...Object.keys(all));
-  git('commit', '-q', '--no-gpg-sign', '-m', 'app');
-  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  copyInto(root, JSON.stringify(all), (dir) => {
+    writeFiles(dir, all);
+    const git = (...args: string[]) => appGit(dir, ...args);
+    git('init', '-q', '--template=', '-b', 'main');
+    git('add', '--', ...Object.keys(all));
+    git('commit', '-q', '--no-gpg-sign', '-m', 'app');
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  });
   return root;
 }
 

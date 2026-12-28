@@ -16,6 +16,7 @@ import {
   restoreRows,
   shIn,
 } from './describe.ts';
+import { copyInto } from '../lib/test-copy.ts';
 import { runAsScript } from '../lib/test-script.ts';
 import { changes, gitHubIo } from '../pr-changes/run.ts';
 import type { Api } from '../lib/comment.ts';
@@ -43,20 +44,29 @@ const git = (cwd: string, ...args: string[]) =>
  */
 function repo() {
   const root = mkdtempSync(path.join(tmpdir(), 'describe-'));
-  const origin = path.join(root, 'origin.git');
-  const work = path.join(root, 'work');
-  mkdirSync(work);
-  git(work, 'init', '-q', '-b', 'main');
-  writeFileSync(path.join(work, 'a.txt'), 'one\n');
-  git(work, 'add', 'a.txt');
-  git(work, 'commit', '-q', '-m', 'First');
-  git(root, 'clone', '-q', '--bare', work, origin);
-  git(work, 'remote', 'add', 'origin', 'https://github.com/o/r.git');
-  git(work, 'config', `url.${origin}.insteadOf`, 'https://github.com/o/r.git');
-  git(work, 'fetch', '-q', 'origin');
-  git(work, 'checkout', '-q', '-b', 'feature');
-  return work;
+  copyInto(root, 'origin and work', (made) => {
+    const work = path.join(made, 'work');
+    mkdirSync(work);
+    git(work, 'init', '-q', '--template=', '-b', 'main');
+    writeFileSync(path.join(work, 'a.txt'), 'one\n');
+    git(work, 'add', 'a.txt');
+    git(work, 'commit', '-q', '-m', 'First');
+    git(made, 'clone', '-q', '--template=', '--bare', 'work', 'origin.git');
+    // The clone's own origin, a path in this folder, which the copies don't share.
+    git(path.join(made, 'origin.git'), 'remote', 'remove', 'origin');
+    git(work, 'remote', 'add', 'origin', 'https://github.com/o/r.git');
+    git(work, 'config', 'url.../origin.git.insteadOf', 'https://github.com/o/r.git');
+    git(work, 'fetch', '-q', 'origin');
+    git(work, 'checkout', '-q', '-b', 'feature');
+  });
+  return path.join(root, 'work');
 }
+
+/** The commit a checkout is on, read from its files as `git rev-parse HEAD` would. */
+const head = (work: string) => {
+  const at = (file: string) => readFileSync(path.join(work, '.git', file), 'utf8').trim();
+  return at(at('HEAD').replace('ref: ', ''));
+};
 
 /** `git` and `gh` in a checkout, without the hooks' GIT_* variables. */
 const at = (work: string) => shIn(work, env);
@@ -65,7 +75,7 @@ const commit = (work: string, file: string, text: string, message: string, ...ex
   writeFileSync(path.join(work, file), text);
   git(work, 'add', file);
   git(work, ...extra, 'commit', '-q', '-m', message);
-  return git(work, 'rev-parse', 'HEAD');
+  return head(work);
 };
 
 /** A GitHub that has the given PR for the branch, or none. */
@@ -326,7 +336,7 @@ suite('describe, run again before a push', () => {
     writeFileSync(path.join(work, 'c.txt'), 'z\n');
     git(work, 'add', 'c.txt');
     git(work, 'commit', '-q', '--amend', '-m', 'Add c, better');
-    const third = git(work, 'rev-parse', 'HEAD');
+    const third = head(work);
     const again = await describe(once.body, { sh: at(work), api: github(pull), log: () => {} });
     const fresh = await describe(body, { sh: at(work), api: github(pull), log: () => {} });
     expect(again.body).not.toContain(second);
@@ -548,7 +558,7 @@ suite('describe, what it asks of git and GitHub', () => {
 
   it('says a revision is no longer on the PR only when none of its commits is', async () => {
     const work = repo();
-    const base = git(work, 'rev-parse', 'HEAD');
+    const base = head(work);
     const one = commit(work, 'b.txt', 'x\n', 'Add b');
     git(work, 'reset', '-q', '--hard', base);
     const two = commit(work, 'c.txt', 'y\n', 'Add c');
@@ -657,7 +667,7 @@ suite('describe.ts as a command', () => {
 suite('describe, more', () => {
   it('counts only its own commits as changes, leaving out bots and merges', async () => {
     const work = repo();
-    const base = git(work, 'rev-parse', 'HEAD');
+    const base = head(work);
     const own = commit(work, 'b.txt', 'x\n', 'Add b');
     git(work, 'checkout', '-q', '-b', 'side', base);
     commit(

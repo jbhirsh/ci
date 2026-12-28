@@ -1,5 +1,4 @@
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import fc from 'fast-check';
@@ -29,6 +28,7 @@ import {
   withoutBlock,
 } from './publish.ts';
 import type { Gh, Git, Published } from './publish.ts';
+import { repos } from './test-repos.ts';
 
 describe('repoFromRemote', () => {
   it.each([
@@ -151,29 +151,6 @@ describe('sizeNote', () => {
   });
 });
 
-// A repository with an origin (a bare repository beside it), and a picture.
-function repos() {
-  const dir = mkdtempSync(path.join(tmpdir(), 'gif-publish-'));
-  const origin = path.join(dir, 'origin.git');
-  const app = path.join(dir, 'app');
-  // Never the hooks' GIT_* variables: they'd point these at another repository.
-  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
-  const raw = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8', env }).trim();
-  raw('init', '-q', '--bare', origin);
-  raw('init', '-q', app);
-  for (const [k, v] of [
-    ['user.name', 'Test'],
-    ['user.email', 'test@example.com'],
-    ['commit.gpgsign', 'false'],
-  ]) {
-    raw('-C', app, 'config', k, v);
-  }
-  raw('-C', app, 'remote', 'add', 'origin', origin);
-  const gif = path.join(dir, 'a.gif');
-  writeFileSync(gif, 'GIF89a');
-  return { dir, origin, app, gif, raw };
-}
-
 describe('gitIn', () => {
   it('runs git in the checkout, and throws on a failure unless allowed to', () => {
     const { app } = repos();
@@ -207,13 +184,9 @@ describe('publishFiles', () => {
   });
 
   it('adds to the tip of a branch origin has, keeping what is there', () => {
-    const { app, origin, gif, raw } = repos();
-    const first = publishFiles(gitIn(app), [['7/a.gif', gif]], {
-      message: 'one',
-      branch: 'screenshots',
-      push: true,
-      log: () => {},
-    });
+    const { app, origin, gif, raw, land } = repos();
+    land('screenshots', ['7/a.gif', 'vercel.json']);
+    const first = raw('-C', origin, 'rev-parse', 'refs/heads/screenshots');
     const second = publishFiles(gitIn(app), [['8/b.gif', gif]], {
       message: 'two',
       branch: 'screenshots',
@@ -244,20 +217,15 @@ describe('publishFiles', () => {
     );
   });
 
-  it('tries again on the new tip when the branch moved on, then gives up saying how to push', () => {
-    const { app, gif } = repos();
+  it('tries again on the new tip when the branch moved on', () => {
+    const { app, gif, land } = repos();
     const real = gitIn(app);
     let refusals = 0;
     const racing: Git = (args, options) => {
       if (args[0] === 'push' && refusals < 1) {
         refusals += 1;
         // Someone else's push lands first.
-        publishFiles(real, [['x/other.gif', gif]], {
-          message: 'other',
-          branch: 'pics',
-          push: true,
-          log: () => {},
-        });
+        land('pics', ['x/other.gif', 'vercel.json']);
         return { status: 1, stdout: '', stderr: 'rejected (fetch first)' };
       }
       return real(args, options);
@@ -275,6 +243,11 @@ describe('publishFiles', () => {
       'vercel.json',
       'x/other.gif',
     ]);
+  });
+
+  it('gives up on a push refused, saying how to push', () => {
+    const { app, gif } = repos();
+    const real = gitIn(app);
     const refusing: Git = (args, options) =>
       args[0] === 'push' ? { status: 1, stdout: '', stderr: 'denied' } : real(args, options);
     expect(() =>

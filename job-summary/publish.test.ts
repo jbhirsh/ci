@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { importOnly, runAsScript } from '../lib/test-script.ts';
 import { BRANCH, TRIES, addRun, indexPage, prune, publish, runsIn, shrinkSite } from './publish.ts';
 import type { Run } from './publish.ts';
@@ -364,18 +364,6 @@ describe('publish', () => {
     expect(s.envs.some((e) => e.GIT_CONFIG_VALUE_0?.startsWith('AUTHORIZATION: basic '))).toBe(true);
   });
 
-  it('adds a later run beside the earlier ones, still as one commit', () => {
-    const first = setup({ 'job-summary-check': '<p>1</p>' });
-    publish(first.env, first.run, NOW);
-    const second = setup({ 'job-summary-check': '<p>2</p>', 'job-summary-e2e': '<p>e</p>' });
-    const env = { ...second.env, REMOTE: first.env.REMOTE, RUN_ID: '78' };
-    expect(publish(env, second.run, NOW)).toBe('Published 2 reports for run 77: check, e2e.');
-    expect(first.tree()).toContain('runs/77/check/index.html');
-    expect(first.tree()).toContain('runs/78/e2e/index.html');
-    expect(first.tree()).toContain('vercel.json');
-    expect(first.parents()).toBe('1');
-  });
-
   it('tries again when another publish got there first', () => {
     // One refused push is enough to show a retry; more are 6 starts of git each.
     const retried = setup({ 'job-summary-check': 'x' }, { failPushes: 1 });
@@ -421,16 +409,21 @@ describe('publish', () => {
     }
   });
 
-  it('records the run’s branch, or none for one with no branch', () => {
-    const branchOf = (s: ReturnType<typeof setup>, run: Run) => {
-      publish(s.env, run, NOW);
-      const meta = execFileSync('git', ['-C', s.env.REMOTE, 'show', `${BRANCH}:runs/77/meta.json`], {
-        encoding: 'utf8',
-      });
-      return JSON.parse(meta).branch;
-    };
+  /** The branch in the published meta.json. */
+  const branchOf = (s: ReturnType<typeof setup>, run: Run) => {
+    publish(s.env, run, NOW);
+    const meta = execFileSync('git', ['-C', s.env.REMOTE, 'show', `${BRANCH}:runs/77/meta.json`], {
+      encoding: 'utf8',
+    });
+    return JSON.parse(meta).branch;
+  };
+
+  it('records the run’s branch', () => {
     const named = setup({ 'job-summary-check': 'x' });
     expect(branchOf(named, named.run)).toBe('feat');
+  });
+
+  it('records no branch for a run with none', () => {
     const bare = setup({ 'job-summary-check': 'x' });
     const none: Run = (args, cwd, env) =>
       args[0] === 'gh' && args[1] === 'api'
@@ -485,20 +478,40 @@ describe('publish', () => {
     expect(publish(s.env, s.run, NOW)).toContain('a, m, q, z');
   });
 
-  it('prunes by the days kept, KEEP_DAYS when none is given', () => {
-    const day = 86_400_000;
-    const site = setup({ 'job-summary-check': 'x' });
-    // A run 10 days old is already on the branch.
-    const old = setup({ 'job-summary-check': 'old' });
-    const oldNow = NOW - 10 * day;
-    publish({ ...old.env, RUN_ID: '70', REMOTE: site.env.REMOTE }, runCreated(old.run, oldNow), oldNow);
-    expect(site.tree()).toContain('runs/70/check/index.html');
-    publish(site.env, site.run, NOW);
-    // Kept by default: KEEP_DAYS is longer than 10 days.
-    expect(site.tree()).toContain('runs/70/check/index.html');
-    publish({ ...site.env, KEEP_DAYS: '5' }, site.run, NOW);
-    expect(site.tree()).not.toContain('runs/70/check/index.html');
-    expect(site.tree()).toContain('runs/77/check/index.html');
+  describe('beside a run published 10 days before', () => {
+    // Published once: each test starts from a copy.
+    let published = '';
+    beforeAll(() => {
+      const old = setup({ 'job-summary-check': 'old' });
+      const oldNow = NOW - 10 * 86_400_000;
+      publish({ ...old.env, RUN_ID: '70' }, runCreated(old.run, oldNow), oldNow);
+      expect(old.tree()).toContain('runs/70/check/index.html');
+      // Not one of `made`, which each test's end removes.
+      published = mkdtempSync(path.join(tmpdir(), 'published-'));
+      cpSync(old.env.REMOTE, published, { recursive: true });
+    });
+    const beside = (artifacts: Record<string, string>) => {
+      const s = setup(artifacts);
+      cpSync(published, s.env.REMOTE, { recursive: true });
+      return s;
+    };
+
+    it('adds a later run, still as one commit', () => {
+      const s = beside({ 'job-summary-check': '<p>2</p>', 'job-summary-e2e': '<p>e</p>' });
+      expect(publish({ ...s.env, RUN_ID: '78' }, s.run, NOW)).toBe('Published 2 reports for run 77: check, e2e.');
+      // The old run is kept by default: KEEP_DAYS is longer than 10 days.
+      expect(s.tree()).toContain('runs/70/check/index.html');
+      expect(s.tree()).toContain('runs/78/e2e/index.html');
+      expect(s.tree()).toContain('vercel.json');
+      expect(s.parents()).toBe('1');
+    });
+
+    it('prunes by the days kept', () => {
+      const s = beside({ 'job-summary-check': 'x' });
+      publish({ ...s.env, KEEP_DAYS: '5' }, s.run, NOW);
+      expect(s.tree()).not.toContain('runs/70/check/index.html');
+      expect(s.tree()).toContain('runs/77/check/index.html');
+    });
   });
 
   it('forgets a lease when the branch it fetched can’t be checked out', () => {
