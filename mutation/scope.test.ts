@@ -743,7 +743,11 @@ describe('against a base in git', () => {
     app.git('mv', 'src/covered.test.ts', 'src/moved.test.ts');
     app.commit({});
     expect(await scopeFor(app.root, 'main')).toEqual({ entries: [], reason: 'none' });
-    app.git('mv', 'src/moved.test.ts', 'src/covered.test.ts.off');
+    // The new name is another source's: its tests are no weaker for it.
+    app.git('mv', 'src/moved.test.ts', 'src/shrunk.test.ts');
+    app.commit({});
+    expect(await scopeFor(app.root, 'main')).toEqual({ entries: [], reason: 'none' });
+    app.git('mv', 'src/shrunk.test.ts', 'src/covered.test.ts.off');
     app.commit({});
     expect(await scopeFor(app.root, 'main')).toEqual({ entries: ['src/covered.ts'], reason: 'changed' });
   });
@@ -772,9 +776,10 @@ describe('against a base in git', () => {
   });
 
   it('counts a test re-added against another module as deleted', async () => {
-    const app = repo({ ...behaviour, 'src/__tests__/parse.test.ts': lines.join('\n') });
+    const text = lines.join('\n').replaceAll('{}', "p('x')");
+    const app = repo({ ...behaviour, 'src/__tests__/parse.test.ts': text });
     app.git('checkout', '-q', '-b', 'pr');
-    const other = lines.join('\n').replace("'../util/parse'", "'../util'");
+    const other = text.replace("'../util/parse'", "'../util'");
     app.commit({ 'src/__tests__/other.test.ts': other }, ['src/__tests__/parse.test.ts']);
     expect(await scopeFor(app.root, 'main')).toEqual({ entries: ['src/util/parse.ts'], reason: 'changed' });
   });

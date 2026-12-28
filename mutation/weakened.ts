@@ -23,18 +23,18 @@ export type Reads = {
   api: typeof ts | null;
 };
 
-function parse(api: typeof ts, file: string, text: string) {
+export function parse(api: typeof ts, file: string, text: string) {
   const kind = /x$/.test(file) ? api.ScriptKind.TSX : api.ScriptKind.TS;
   return api.createSourceFile(file, text, api.ScriptTarget.Latest, true, kind);
 }
 
-function printer(api: typeof ts, source: ts.SourceFile) {
+export function printer(api: typeof ts, source: ts.SourceFile) {
   const print = api.createPrinter({ removeComments: true });
   return (node: ts.Node) => print.printNode(api.EmitHint.Unspecified, node, source);
 }
 
 /** The name a call starts with: `it` for `it.each(rows)('…', fn)`. */
-function root(api: typeof ts, node: ts.Expression): string {
+export function root(api: typeof ts, node: ts.Expression): string {
   if (api.isIdentifier(node)) return node.text;
   if (api.isCallExpression(node) || api.isPropertyAccessExpression(node)) return root(api, node.expression);
   if (api.isTaggedTemplateExpression(node)) return root(api, node.tag);
