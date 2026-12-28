@@ -84,8 +84,44 @@ function codeOfScript(api: TS, file: string, text: string): string | null {
 /** A block scalar's opening: `key: |`, `- >-`, `key: &name |` and the like. */
 const BLOCK = /(?:^\s*|:\s+|-\s+)(?:[&!]\S*\s+)*[|>][-+]?\d?[-+]?\s*(?:#.*)?$/;
 
-/** A quoted value that its line does not close: the lines after it are part of the string. */
-const OPEN_QUOTE = /^\s*(?:- +)*(?:[^\s:#]+:\s+)?(?:"(?:\\.|[^"\\])*|'(?:''|[^'])*)$/;
+/** One quoted string, from its opening quote to its closing one. */
+const QUOTED = /"(?:\\.|[^"\\])*"|'(?:''|[^'])*'(?!')/y;
+
+/**
+ * How deep in flow brackets a line ends, or null when it opens a quoted value it doesn't close. A quote opens one
+ * only where a value can start, so an apostrophe in plain words doesn't.
+ */
+function flowDepthAfter(line: string, depth: number): number | null {
+  let start = true;
+  let keyed = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const c = line[i];
+    const spaceNext = /\s/.test(line[i + 1] ?? ' ');
+    if (start && (c === '"' || c === "'")) {
+      QUOTED.lastIndex = i;
+      if (!QUOTED.test(line)) return null;
+      i = QUOTED.lastIndex - 1;
+      start = false;
+    } else if (c === '#' && /\s/.test(line[i - 1] ?? ' ')) {
+      break;
+    } else if (start && (c === '&' || c === '!')) {
+      while (!/\s/.test(line[i + 1] ?? ' ')) i += 1;
+    } else if ((c === '[' || c === '{') && start) {
+      depth += 1;
+    } else if (c === ',' && depth > 0) {
+      start = true;
+    } else if ((c === ']' || c === '}') && depth > 0) {
+      depth -= 1;
+      start = false;
+      keyed = false;
+    } else if (c === ':' && (depth > 0 || (spaceNext && !keyed))) {
+      [start, keyed] = [true, true];
+    } else if (!/\s/.test(c)) {
+      start = start && (c === '-' || c === '?') && spaceNext;
+    }
+  }
+  return depth;
+}
 
 const indentOf = (line: string) => line.length - line.trimStart().length;
 
@@ -110,6 +146,7 @@ function codeOfYaml(text: string): string | null {
   const lines = text.split('\n');
   const kept: string[] = [];
   let block: { column: number; script: boolean } | null = null;
+  let depth = 0;
   for (const [at, line] of lines.entries()) {
     const indent = indentOf(line);
     const comment = /^\s*#(?!!)/.test(line);
@@ -123,7 +160,9 @@ function codeOfYaml(text: string): string | null {
       kept.push(...directives(line).map((code) => `# ${code}`));
       continue;
     }
-    if (OPEN_QUOTE.test(line)) return null;
+    const after = flowDepthAfter(line, depth);
+    if (after === null) return null;
+    depth = after;
     // Blank lines stay: in a value of several lines, one is a line break.
     kept.push(line.trimEnd());
     if (BLOCK.test(line)) {
