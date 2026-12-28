@@ -1401,6 +1401,7 @@ describe('review', () => {
         ...o,
         routes: {
           [`GET repos/${REPO}/compare/${STACK}...main`]: { status: 'diverged' },
+          [`GET repos/${REPO}/git/commits/${STACK}`]: { message: 'Add a page', parents: [{ sha: BASE }] },
           [`GET repos/${REPO}/actions/workflows/visual.yml/runs?head_sha=${STACK}&per_page=20`]: below,
           ...o.routes,
         },
@@ -1413,6 +1414,33 @@ describe('review', () => {
       expect(section).toContain('compared with the branch below it at [`ccccccc`]');
       expect(section).not.toContain('compared with main');
       expect(f.calls.map((c) => c.route)).not.toContain(`repos/${REPO}/compare/main...${HEAD}`);
+    });
+
+    describe('in a GitHub stack, on the test merge of the PR below', () => {
+      const MERGE = 'd'.repeat(40);
+      const merged = (message: string, runsOf: string) =>
+        stacked({
+          manifest: { version: 1, sha: HEAD, base: MERGE, event: 'pull_request', mockupIssue: null },
+          routes: {
+            [`GET repos/${REPO}/compare/${MERGE}...main`]: { status: 'diverged' },
+            [`GET repos/${REPO}/git/commits/${MERGE}`]: { message, parents: [{ sha: BASE }, { sha: STACK }] },
+            [`GET repos/${REPO}/actions/workflows/visual.yml/runs?head_sha=${runsOf}&per_page=20`]: {
+              workflow_runs: [{ id: 2, event: 'pull_request', status: 'completed' }],
+            },
+          },
+        });
+
+      it("compares with that PR's head, which has the shots", () => {
+        const f = merged(`Merge ${STACK} into ${BASE}`, STACK);
+        review(PR, { s, io: f.io });
+        expect(f.handoffs[0].handoff.section).toContain('compared with the branch below it at [`ccccccc`]');
+      });
+
+      it('compares with a merge made in the branch below as its own tip', () => {
+        const f = merged("Merge branch 'main' into below", MERGE);
+        review(PR, { s, io: f.io });
+        expect(f.handoffs[0].handoff.section).toContain('compared with the branch below it at [`ddddddd`]');
+      });
     });
 
     it("reads no push run on the branch below's tip, however new", () => {

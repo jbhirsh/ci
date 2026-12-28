@@ -158,6 +158,17 @@ function reaches(io: Io, from: string, to: string) {
 }
 
 /**
+ * The tip a stacked PR's shots are built on. GitHub tests a stack's PR on the test merge of the one
+ * below. No run is named for that merge: the shots are its second parent's.
+ */
+function tipOf(io: Io, base: string) {
+  const c = io.api('GET', `repos/${io.repo}/git/commits/${base}`) as { message: string; parents: { sha: string }[] };
+  const [onto, head] = c.parents;
+  // GitHub's own words for a test merge. A merge someone made in the branch is its tip.
+  return onto && head && c.message === `Merge ${head.sha} into ${onto.sha}` ? head.sha : base;
+}
+
+/**
  * The reference for a stacked PR: the branch tip's screenshots from its newest PR run
  * (lib/pr-run.ts). So only the PR's changes show. 'waiting' while running; 'missing' without run or
  * expired.
@@ -666,10 +677,11 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
     body = pr.body ?? '';
   }
 
-  const base = manifest?.base ?? '';
+  const built = manifest?.base ?? '';
   // A stacked PR built on another branch's tip, which main has no shots of. Its reference is that
   // branch's finished shots.
-  const stacked = manifest !== null && target.kind === 'pr' && !reaches(io, base, io.main);
+  const stacked = manifest !== null && target.kind === 'pr' && !reaches(io, built, io.main);
+  const base = stacked ? tipOf(io, built) : built;
   const onto = stacked ? 'the branch below it' : 'main';
   const theirs = mkdtempSync(path.join(tmpdir(), 'main-'));
   const assess = (): {
