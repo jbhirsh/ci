@@ -5,7 +5,7 @@ import { webkit } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openScenario, runs, warm } from '../test-play.ts';
 import wide from './measures-wide.ts';
-import phone, { wheelStop, wheelTurn } from './measures.ts';
+import phone, { PARTS, wheelStop, wheelTurn } from './measures.ts';
 import type { Browser, Page } from 'playwright';
 import type { Helpers } from '../../../gif/cli.ts';
 
@@ -111,6 +111,10 @@ describe('measures, on a page that answers as told', () => {
     ]);
   });
 
+  it('plays the same on a wide page', () => {
+    expect(wide.play).toBe(phone.play);
+  });
+
   it('takes a window with no size as none high, and stops at a target with no box', async () => {
     const low = fakePage({}, null);
     await phone.play(low.page, low.gif);
@@ -148,26 +152,63 @@ describe.skipIf(!runs)('measures, in WebKit', () => {
       await opened?.close();
     });
 
-    it('opens games, picks Games.bgg, then the cold start and its database row', async () => {
-      const { page, play } = opened;
-      // Never scrolls sideways, open or closed: notes hold long URLs.
-      const sideways = () =>
-        page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-      expect(await sideways()).toBe(0);
-      await play();
-      expect(await sideways()).toBe(0);
-      const lane = page.locator('#measures-card button.sum[data-op="games"]');
-      expect(await lane.getAttribute('aria-expanded')).toBe('true');
-      const cold = page.locator('#measures-card .mswitch button[data-mode="cold"]');
-      expect(await cold.getAttribute('aria-selected')).toBe('true');
-      const db = page.locator('#measures .wrow', { hasText: 'Opening the database' });
-      expect(await db.getAttribute('aria-expanded')).toBe('true');
-      // Its details, just after its row, are what the scenario ends on.
-      const detail = page.locator('#measures .wrow.sel + .detail');
-      expect(await detail.textContent()).toContain('db-open;dur=249');
-      const box = await detail.boundingBox();
-      const window = page.viewportSize();
-      expect(box && window && box.y >= 0 && box.y + box.height <= window.height).toBe(true);
+    /** What the page shows, read in one go. `detail` is the text just after the chosen row. */
+    const shown = () =>
+      opened.page.evaluate(`(() => {
+        const is = (selector, attribute) => document.querySelector(selector).getAttribute(attribute) === 'true';
+        const row = (name) => [...document.querySelectorAll('#measures .wrow')].find((r) => r.textContent.includes(name));
+        const detail = document.querySelector('#measures .wrow.sel + .detail');
+        const box = detail?.getBoundingClientRect();
+        const root = document.documentElement;
+        return {
+          lane: is('#measures-card button.sum[data-op="games"]', 'aria-expanded'),
+          cold: is('#measures-card .mswitch button[data-mode="cold"]', 'aria-selected'),
+          bgg: row('Games.bgg')?.getAttribute('aria-expanded') === 'true',
+          database: row('Opening the database')?.getAttribute('aria-expanded') === 'true',
+          detail: detail && detail.textContent,
+          inWindow: !!box && box.top >= 0 && box.bottom <= window.innerHeight,
+          // never scrolls sideways, open or closed: notes hold long URLs
+          sideways: root.scrollWidth - root.clientWidth,
+        };
+      })()`);
+    const before = {
+      lane: false,
+      cold: false,
+      bgg: false,
+      database: false,
+      detail: null,
+      inWindow: false,
+      sideways: 0,
+    };
+    const lane = { ...before, lane: true };
+    const picked = { ...lane, bgg: true, detail: expect.stringContaining('Games.bgg'), inWindow: true };
+    // the picked row stays picked in the other start, wherever its details are then
+    const cold = { ...picked, cold: true, inWindow: expect.any(Boolean) };
+    const after: Record<string, object> = {
+      'opens games': lane,
+      'picks Games.bgg': picked,
+      'shows the cold start': cold,
+      // its details are what the scenario ends on
+      'picks its database row': {
+        ...lane,
+        cold: true,
+        database: true,
+        detail: expect.stringContaining('db-open;dur=249'),
+        inWindow: true,
+      },
+    };
+
+    // in order, on one page: each part starts where the one before it ended. A test run alone plays
+    // the parts before its own first
+    let played = 0;
+    it.each(PARTS.map(({ does }, n) => [does, n] as const))('%s', async (does, n) => {
+      const { page, gif } = opened;
+      if (played === 0) {
+        expect(await shown()).toEqual(before);
+        await scenario.ready(page, gif);
+      }
+      while (played <= n) await PARTS[played++].play(page, gif);
+      expect(await shown()).toEqual(after[does]);
     });
   });
 });
