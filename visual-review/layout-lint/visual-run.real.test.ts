@@ -59,7 +59,7 @@ const lopsided = (
   bar: number,
   position = 'sticky',
 ) => `<!doctype html><html lang="en"><title>t</title><body style="margin:0;font:16px system-ui;background:#fff;color:#000">
-<main style="height:240px;overflow:auto"><h1>Hi</h1><div style="height:20px"></div>
+<main style="height:170px;overflow:auto"><h1 style="margin:0">Hi</h1><div style="height:20px"></div>
 <div style="margin:0 20px;width:200px;background:#eee;border-radius:8px;padding:30px 12px 2px"><p style="margin:0">Words</p><p style="margin:0">More words</p></div>
 <div style="height:40px"></div><div id="bar" style="position:${position};bottom:0;height:${bar}px;background:#ddd">Bar</div></main>`;
 
@@ -73,7 +73,7 @@ describe.skipIf(!hasBrowser)('a screen the axe scan has been over, in a real bro
     });
   // the screen under test is just past a phone's width, so it gets no harder conditions. It is no
   // wider, as the lint pictures it at 4x. Cases share it: opening one takes a fifth of a test's time.
-  const fresh = sharedPage({ width: 501, height: 240 });
+  const fresh = sharedPage({ width: 501, height: 170 });
   const lint = async (bar: number, position?: string) => {
     const screen = await fresh();
     await screen.setContent(lopsided(bar, position));
@@ -93,17 +93,17 @@ describe.skipIf(!hasBrowser)('a screen the axe scan has been over, in a real bro
     ["leaves it in the flow after a hand-written test's scan", false, 'static'],
   ])('%s', async (_, restick, position) => {
     const page = await fresh();
-    await page.setContent(lopsided(200));
+    await page.setContent(lopsided(130));
     await axeViolations(page as never, { restick });
     expect(await page.evaluate(() => getComputedStyle(document.getElementById('bar')!).position)).toBe(position);
   });
 
   it('is judged as shot: what a sticky bar covers stays covered', async () => {
-    expect(await lint(200)).not.toContain('padded');
+    expect(await lint(130)).not.toContain('padded');
   });
 
   it('is judged with the bar out of the way once it sits in the flow', async () => {
-    expect(await lint(200, 'static')).toContain('padded');
+    expect(await lint(130, 'static')).toContain('padded');
   });
 
   it('still judges what no bar covers', async () => {

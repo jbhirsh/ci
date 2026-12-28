@@ -146,10 +146,10 @@ describe('statesOf: the checks of a state', () => {
 
 describe('statesOf: the pictures', () => {
   it('names the real size of a picture shorter than its screen, in CSS pixels', () => {
-    const s = screen([item('a', 'text', b(0, 0, 50, 20))]);
-    const got = statesOf(dirWith(s, s, { w: 800, h: 1000 })).states[0];
-    expect(got.build.picture).toEqual({ width: 400, height: 500 });
-    expect(got.mock?.picture).toEqual({ width: 400, height: 500 });
+    const s = screen([item('a', 'text', b(0, 0, 30, 20))], { width: 40, height: 80 });
+    const got = statesOf(dirWith(s, s, { w: 80, h: 100 })).states[0];
+    expect(got.build.picture).toEqual({ width: 40, height: 50 });
+    expect(got.mock?.picture).toEqual({ width: 40, height: 50 });
   });
 
   it.each([

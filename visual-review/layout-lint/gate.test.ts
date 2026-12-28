@@ -39,9 +39,10 @@ async function run(out: string, build: Item[], mock: Item[], name = 's') {
 describe('a mock of one component', () => {
   it('fails with no scope when the mock is smaller than the build, and runs with one', async () => {
     const small = (async (url: string) => ({
+      // small, as the build's picture is cut to the size both screens share
       screen: url.endsWith('/mock')
-        ? { width: 300, height: 150, items: [item()] }
-        : { width: 402, height: 900, items: [item()] },
+        ? { width: 100, height: 50, items: [item()] }
+        : { width: 134, height: 300, items: [item()] },
       // the rule reads screen sizes, not picture sizes. Tiny pictures spare the CPU: full-size took
       // 15 times longer on a busy runner
       png: realPng(url.endsWith('/mock') ? 30 : 40, url.endsWith('/mock') ? 15 : 90),
