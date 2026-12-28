@@ -25,9 +25,11 @@ const many = (n: number, dir = 'src', ext = 'ts') =>
   Object.fromEntries(Array.from({ length: n }, (_, i) => [`${dir}/f${i}.${ext}`, `x${i}\n`]));
 
 describe('main', () => {
-  it('counts the files a review reads and skips a PR over the limit', () => {
+  it('counts the files a review reads', () => {
     const small = main({ BASE_REF: 'main' }, pr(many(MAX_FILES)));
     expect(small).toEqual({ skip: false, files: MAX_FILES });
+  });
+  it('skips a PR over the limit', () => {
     const big = main({ BASE_REF: 'main' }, pr(many(MAX_FILES + 1)));
     expect(big).toEqual({ skip: true, files: MAX_FILES + 1 });
   });

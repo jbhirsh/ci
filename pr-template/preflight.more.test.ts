@@ -393,12 +393,15 @@ suite('realRun and realExists', () => {
     expect(out.output).toHaveLength(2e6);
   });
 
-  it('gives no status for a program that cannot start, or is stopped by its timeout', async () => {
+  it('gives no status for a program that cannot start', async () => {
     const missing = await realRun('/nonexistent/program', [], tmpdir(), 30_000);
     expect(missing.status).toBeNull();
     expect(missing.output).toContain('ENOENT');
     expect(missing.output).not.toContain('null');
-    const slow = await realRun(node, ['-e', 'setInterval(() => {}, 1000)'], tmpdir(), 100);
+  });
+
+  it('gives no status for a program stopped by its timeout', async () => {
+    const slow = await realRun(node, ['-e', 'setInterval(() => {}, 1000)'], tmpdir(), 50);
     expect(slow.status).toBeNull();
     expect(slow.output).toContain('Command failed');
   });

@@ -226,7 +226,7 @@ describe('serve and stopServers', () => {
     await stopServers([server]);
   });
 
-  it("runs Vite in the app's root, with no stdin to wait on, and lets go of it once served", async () => {
+  it("runs Vite in the app's root, and lets go of it once served", async () => {
     const root = fakeApp();
     const servers: ChildProcess[] = [];
     process.env.GIF_FAKE_PREVIEW = 'where';
@@ -251,9 +251,18 @@ describe('serve and stopServers', () => {
         server.listenerCount('error'),
       ]).toEqual([0, 0, 0]);
       expect(await (await fetch(origin)).text()).toBe(realpathSync(root));
+    } finally {
+      start.mockRestore();
+      clear.mockRestore();
+      await stopServers(servers);
+    }
+  });
 
-      // A server that reads its stdin (as Vite's shortcuts do) sees it end at once.
-      process.env.GIF_FAKE_PREVIEW = 'stdin';
+  it('gives a server that reads its stdin, as Vite’s shortcuts do, one that ends at once', async () => {
+    const root = fakeApp();
+    const servers: ChildProcess[] = [];
+    process.env.GIF_FAKE_PREVIEW = 'stdin';
+    try {
       const served = await serve({
         root,
         outDir: 'dist',
@@ -263,8 +272,6 @@ describe('serve and stopServers', () => {
       });
       expect(await (await fetch(served)).text()).toBe('ok');
     } finally {
-      start.mockRestore();
-      clear.mockRestore();
       await stopServers(servers);
     }
   });

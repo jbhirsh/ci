@@ -220,13 +220,20 @@ describe('the command line', () => {
   ];
   const runs = (root: string) => readFileSync(path.join(root, 'node_modules', 'runs'), 'utf8').length;
 
-  it('runs a command once for one content, and again for another', async () => {
-    const { root, write } = checkout();
+  it('runs a command once for one content', async () => {
+    const { root } = checkout();
     vi.spyOn(console, 'log').mockImplementation(() => {});
     const argv = ['run', ...counting(root)];
     expect(await main(argv, root)).toBe(0);
     expect(await main(argv, root)).toBe(0);
     expect(runs(root)).toBe(1);
+  });
+
+  it('runs a command again for another content', async () => {
+    const { root, write } = checkout();
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const argv = ['run', ...counting(root)];
+    expect(await main(argv, root)).toBe(0);
     write('a.ts', 'two\n');
     expect(await main(argv, root)).toBe(0);
     expect(runs(root)).toBe(2);

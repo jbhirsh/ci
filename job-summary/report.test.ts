@@ -429,9 +429,11 @@ function measured(name = 'games', given?: Measurement[], usualMs = 230) {
 }
 
 describe('the measurements card', () => {
-  it('is hidden without measurements', async () => {
-    expect(el(await open(model()), '#measures-card').hidden).toBe(true);
-    expect(el(await open({ ...model(), measurements: null }), '#measures-card').hidden).toBe(true);
+  it.each([
+    ['missing', model()],
+    ['null', { ...model(), measurements: null }],
+  ])('is hidden with its measurements %s', async (_, m) => {
+    expect(el(await open(m), '#measures-card').hidden).toBe(true);
   });
 
   it('draws a lane per request, warm first, and its slower part in Needs attention', async () => {

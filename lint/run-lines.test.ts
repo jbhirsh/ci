@@ -60,10 +60,12 @@ const files = globSync(['**/action.yml', '.github/workflows/*.yml', '*/callers/*
 const read = (file: string) => readFileSync(path.join(root, file), 'utf8');
 
 describe('run lines', () => {
-  it('are whole in every action and workflow here', () => {
+  it('are looked for in every folder', () => {
     expect(files).toContain('autofix/scheduled/publish/action.yml');
-    const cut = files.flatMap((file) => cutRuns(read(file)).map((line) => `${file}:${line}: write it as \`run: |\``));
-    expect(cut).toEqual([]);
+  });
+
+  it.each(files)('are whole in %s', (file) => {
+    expect(cutRuns(read(file)).map((line) => `${file}:${line}: write it as \`run: |\``)).toEqual([]);
   });
 
   it('are told apart from a block, a quoted line, a # in a word and a comment elsewhere', () => {

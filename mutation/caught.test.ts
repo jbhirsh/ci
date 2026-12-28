@@ -430,9 +430,7 @@ describe('too many caught for one job', () => {
     expect(sampled(all)).toHaveLength(MOST_CAUGHT);
   });
 
-  it('says so in the scope, with how many are checked', async () => {
-    const mutants = Array.from({ length: MOST_CAUGHT + 1 }, (_, i) => mutant(`${i}`, i + 1));
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  describe('in the scope', () => {
     const run = (count: number) =>
       prScope({
         changed: ['src/__tests__/Card.test.tsx'],
@@ -448,14 +446,25 @@ describe('too many caught for one job', () => {
           ranges: () => [],
           diff: () => '',
         },
-        baseline: { ...baseline, files: { 'src/App.tsx': { source: SOURCE, mutants: mutants.slice(0, count) } } },
+        baseline: {
+          ...baseline,
+          files: {
+            'src/App.tsx': { source: SOURCE, mutants: Array.from({ length: count }, (_, i) => mutant(`${i}`, i + 1)) },
+          },
+        },
       });
-    expect((await run(MOST_CAUGHT)).recheck?.caught).toHaveLength(MOST_CAUGHT);
-    expect(log).not.toHaveBeenCalled();
-    expect((await run(MOST_CAUGHT + 1)).recheck?.caught).toHaveLength(MOST_CAUGHT);
-    expect(log).toHaveBeenCalledWith(
-      `::warning::The changed tests caught ${MOST_CAUGHT + 1} mutants on main: too many for one job, so ${MOST_CAUGHT} are checked.`,
-    );
+    it('says nothing when all can be checked', async () => {
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+      expect((await run(MOST_CAUGHT)).recheck?.caught).toHaveLength(MOST_CAUGHT);
+      expect(log).not.toHaveBeenCalled();
+    });
+    it('says so, with how many are checked', async () => {
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+      expect((await run(MOST_CAUGHT + 1)).recheck?.caught).toHaveLength(MOST_CAUGHT);
+      expect(log).toHaveBeenCalledWith(
+        `::warning::The changed tests caught ${MOST_CAUGHT + 1} mutants on main: too many for one job, so ${MOST_CAUGHT} are checked.`,
+      );
+    });
   });
 });
 

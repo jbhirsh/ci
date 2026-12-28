@@ -190,9 +190,14 @@ describe('as a preload', () => {
     return execFileSync(process.execPath, ['--import', preload, script], { cwd: app, env, encoding: 'utf8' }).trim();
   };
 
-  it('replaces the sequencer in a Stryker worker, and nowhere else', () => {
+  it('replaces the sequencer in a Stryker worker', () => {
     expect(run('child-process-proxy-worker.js', true)).toBe('true');
-    expect(run('child-process-proxy-worker.js', false)).toBe('false');
-    expect(run('other.js', true)).toBe('false');
+  });
+
+  it.each([
+    ["Stryker's script outside a worker", 'child-process-proxy-worker.js', false],
+    ['another script in a worker', 'other.js', true],
+  ])('leaves the sequencer alone in %s', (_, script, worker) => {
+    expect(run(script, worker)).toBe('false');
   });
 });
