@@ -7,7 +7,15 @@ const source = (...lines: string[]) => lines.join('\n');
 const one = (...lines: string[]) => exceptionsIn(source(...lines));
 
 describe('isTestFile', () => {
-  it.each(['a.test.ts', 'a/b.test.tsx', 'x.test.mjs', '__tests__/a.ts', 'src/__tests__/unit/a.tsx'])('%s', (f) => {
+  it.each([
+    'a.test.ts',
+    'a/b.test.tsx',
+    'x.test.mjs',
+    '__tests__/a.ts',
+    'src/__tests__/unit/a.tsx',
+    '__tests__/a.cjs',
+    '__tests__/a.mts',
+  ])('%s', (f) => {
     expect(isTestFile(f)).toBe(true);
   });
 
@@ -62,6 +70,20 @@ describe('exceptionsIn', () => {
     ['it'],
   ])('lists the line under it when %s has no title', (...under) => {
     expect(one(`${mark} why`, ...under)).toEqual([{ name: under[0], reason: 'why' }]);
+  });
+
+  it.each([
+    ['a title with angle brackets', "it('renders <b>', f)", 'renders <b>'],
+    ['a space after the type arguments', "it.each<number> ([1])('t', f)", 't'],
+    ['no bracket right after the call', "  it['only']('t', f)", "it['only']('t', f)"],
+    ['a table read from a list', "it.each[cases]([1])('t', f)", "it.each[cases]([1])('t', f)"],
+    ['a title that is no string, indented', '    it(name, f)', 'it(name, f)'],
+  ])('names a test with %s', (_, line, name) => {
+    expect(one(`${mark} why`, line)).toEqual([{ name, reason: 'why' }]);
+  });
+
+  it('leaves no space at the end of a reason that ends on an empty comment line', () => {
+    expect(one(`${mark} why`, '//', "it('t', f)")).toEqual([{ name: 't', reason: 'why' }]);
   });
 
   it('excuses nothing at the end of a file', () => {

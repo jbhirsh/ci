@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { newExceptions } from './pr.ts';
 
 const mark = '// slow-test:';
@@ -99,6 +99,65 @@ describe('newExceptions', () => {
     expect(newExceptions(call, 'o/r', 1)).toEqual([]);
     expect(calls.some((c) => c.includes('contents/a.'))).toBe(false);
     expect(calls.some((c) => c.includes('contents/c.'))).toBe(true);
+  });
+
+  const eleven = Array.from({ length: 11 }, (_, i) => ({
+    filename: `${String(i)}.test.ts`,
+    status: 'modified',
+    sha: `h${String(i)}`,
+  }));
+  const heads = Object.fromEntries(eleven.map((f, i) => [f.sha, test(`t${String(i)}`, 'r')]));
+  const bases = Object.fromEntries(eleven.map((f, i) => [f.filename, { sha: `b${String(i)}` }]));
+
+  it('reads many files together, the head by blob and the base by path, with no request each', () => {
+    const { call, calls } = api(eleven, heads, {});
+    const wanted: unknown[] = [];
+    const many = (_repo: string, wants: readonly object[]) => {
+      wanted.push(wants[0]);
+      return wants.map((_, i) => test(`t${String(i)}`, 'r'));
+    };
+    expect(newExceptions(call, 'o/r', 1, many)).toEqual([]);
+    expect(wanted).toEqual([{ sha: 'h0' }, { commit: 'M', path: '0.test.ts' }]);
+    expect(calls.filter((c) => /blobs|contents/.test(c))).toEqual([]);
+  });
+
+  it('reads ten files one request each', () => {
+    const empty = Object.fromEntries(eleven.map((_, i) => [`b${String(i)}`, '']));
+    const { call, calls } = api(eleven.slice(1), { ...heads, ...empty }, bases);
+    const many = vi.fn();
+    newExceptions(call, 'o/r', 1, many);
+    expect(many).not.toHaveBeenCalled();
+    expect(calls.filter((c) => c.includes('git/blobs/h'))).toHaveLength(10);
+  });
+
+  it('counts an exception moved out by a rename as kept, and reads no other file’s base', () => {
+    const { call, calls } = api(
+      [
+        { filename: 'd.ts', previous_filename: 'd.test.ts', status: 'renamed', sha: 'y' },
+        { filename: 'e.test.ts', status: 'added', sha: 'h' },
+        { filename: 'a.ts', status: 'modified', sha: 'x' },
+      ],
+      { h: test('moved', 'r'), b: test('moved', 'r') },
+      { 'd.test.ts': { sha: 'b' } },
+    );
+    expect(newExceptions(call, 'o/r', 1)).toEqual([]);
+    expect(calls.filter((c) => c.includes('contents/'))).toEqual(['GET repos/o/r/contents/d.test.ts?ref=M']);
+  });
+
+  it('reads them through the API when git fails', () => {
+    const { call, calls } = api(
+      eleven,
+      { ...heads, ...Object.fromEntries(eleven.map((_, i) => [`b${String(i)}`, ''])) },
+      bases,
+    );
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const many = () => {
+      throw new Error('no git:\n  fatal: gone');
+    };
+    expect(newExceptions(call, 'o/r', 1, many)).toHaveLength(11);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('no git: fatal: gone'));
+    expect(calls.filter((c) => /blobs|contents/.test(c))).toHaveLength(33);
+    log.mockRestore();
   });
 
   it('refuses a PR with more files than GitHub lists', () => {

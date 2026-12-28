@@ -27,7 +27,8 @@ description: >-
   (`token`, below); a fork's PR gets no secrets. (It was `pull_request_target`
   until GitHub blocked that event in public repositories, ci#230.) This
   action must never check out or run the PR's code: it reads the PR's commits,
-  description and test files as data through the API, and a checkout of the PR here
+  description and test files as data, through the API or (many test files) with git
+  into an empty repository that checks nothing out. A checkout of the PR here
   would hand its code the token. So, in the job and in everything it runs:
     - check out nothing (if settings are ever needed, the default branch by
       name, with `persist-credentials: false`);
