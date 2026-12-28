@@ -5,9 +5,11 @@ import { gunzipSync } from 'node:zlib';
 import type { Model } from './model.ts';
 
 type Win = typeof globalThis;
-type Dom = { window: Win & { ran?: Promise<void> } };
+type Dom = { window: Win };
 /** jsdom, which ships no types: the part of it these tests use. */
-const { JSDOM }: { JSDOM: new (html: string, options: object) => Dom } = createRequire(import.meta.url)('jsdom');
+const { JSDOM }: { JSDOM: new (html: string, options?: object) => Dom } = createRequire(import.meta.url)('jsdom');
+// jsdom sets itself up in its first window. Made here, no one test waits for it.
+new JSDOM('', { runScripts: 'dangerously' });
 
 /**
  * The model a built report carries, its tests back in rows.
@@ -25,21 +27,21 @@ export function modelOf(page: string | null): Model {
 }
 
 /**
- * The page run in jsdom, its script finished. jsdom runs no module script, so
- * the report's goes in an async function, with Node's gzip reader.
+ * The page run in jsdom, its script finished. jsdom runs no module script, so it runs in an async
+ * function. The HTML leaves out script and styles: parsing them takes longer than drawing the page.
  */
 export async function runPage(page: string, beforeParse: (window: Win) => void): Promise<Win> {
-  const classic = page.replace(
-    /<script type="module">([\s\S]*?)<\/script>/,
-    (_, body: string) => `<script>window.ran = (async () => {${body}})();</script>`,
-  );
-  const { window } = new JSDOM(classic, {
+  const scripts: string[] = [];
+  const html = page
+    .replace(/<style>[\s\S]*?<\/style>/g, '')
+    .replace(/<script type="module">([\s\S]*?)<\/script>/, (_, body: string) => (scripts.push(body), ''));
+  const { window } = new JSDOM(html, {
     runScripts: 'dangerously',
     beforeParse(w: Win) {
       Object.assign(w, { Blob, DecompressionStream, Response });
       beforeParse(w);
     },
   });
-  await window.ran;
+  await window.eval(`(async () => {${scripts.join('')}})()`);
   return window;
 }
