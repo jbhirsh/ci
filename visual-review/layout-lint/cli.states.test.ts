@@ -2,6 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { quickPng } from '../../lib/test-pixels.ts';
 import { PNG } from 'pngjs';
 import { statesOf } from './cli.ts';
 import type { Box, Item, Screen } from './types.ts';
@@ -32,7 +33,7 @@ function dirWith(build: Screen, mock?: Screen, png?: { w: number; h: number }): 
   );
   if (png) {
     const img = new PNG({ width: png.w, height: png.h });
-    const data = PNG.sync.write(img);
+    const data = quickPng(img);
     writeFileSync(path.join(dir, 's-lint-build.png'), data);
     writeFileSync(path.join(dir, 's-lint-mock.png'), data);
   }

@@ -1,4 +1,4 @@
-import { PIXELS } from '../../lib/pixels.ts';
+import { quickPng } from '../../lib/test-pixels.ts';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -27,7 +27,7 @@ const realPng = (w: number, h: number) => {
   const W = w * 4;
   const data = new Uint8Array(W * h * 4 * 4).fill(255);
   for (let y = h; y < h * 2; y++) for (let x = W / 4; x < W / 2; x++) data.set([0, 0, 0, 255], (y * W + x) * 4);
-  return PIXELS.write({ width: W, height: h * 4, data });
+  return quickPng({ width: W, height: h * 4, data });
 };
 const dir = () => mkdtempSync(path.join(tmpdir(), 'gate-'));
 

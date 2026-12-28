@@ -1,8 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { quickPng } from '../../lib/test-pixels.ts';
 import { PIXELS } from '../../lib/pixels.ts';
 import { capture, cropScreen, SCALE } from './capture.ts';
 import type { Browser, Page } from './capture.ts';
 import type { Box, Item, Screen } from './types.ts';
+
+// Only the page runs axe-core, and these tests' page is a stand-in: its text stands in too.
+vi.mock('../../lib/app.ts', () => ({ importFromApp: async () => ({ default: { source: '/* axe */' } }) }));
 
 const box = (x: number, y: number, w: number, h: number): Box => ({ x, y, w, h });
 
@@ -25,8 +29,7 @@ function pageOf(
   } as unknown as Page;
   return async () => ({ newPage: async () => page, close: async () => undefined }) as unknown as Browser;
 }
-const white = (w: number, h: number) =>
-  PIXELS.write({ width: w, height: h, data: new Uint8Array(w * h * 4).fill(255) });
+const white = (w: number, h: number) => quickPng({ width: w, height: h, data: new Uint8Array(w * h * 4).fill(255) });
 
 describe('capture: the feature selectors it hands the page', () => {
   it('says none as an empty list, and a list as it is', async () => {
@@ -65,9 +68,10 @@ describe('capture: how far a picture may be from its screen', () => {
       874,
       pageOf(screen, (c) => white(c.width * SCALE, c.height * SCALE - devicePixelsShort)),
     );
-  it('takes a picture one device pixel short, and refuses two', async () => {
-    await expect(run(1)).resolves.toBeDefined();
-    await expect(run(0)).resolves.toBeDefined();
+  it.each([0, 1])('takes a picture %i device pixels short', async (short) => {
+    await expect(run(short)).resolves.toBeDefined();
+  });
+  it('refuses a picture two device pixels short', async () => {
     await expect(run(2)).rejects.toThrow('shorter than the screen');
   });
 });
@@ -103,7 +107,7 @@ describe('capture: ink read from a band away from the left edge', () => {
         for (let x = 41; x < 45; x++)
           for (let r = y * SCALE; r < (y + 1) * SCALE; r++)
             for (let c = x * SCALE; c < (x + 1) * SCALE; c++) data.set([0, 0, 0, 255], (r * W * SCALE + c) * 4);
-      return PIXELS.read(PIXELS.write({ width: W * SCALE, height: H * SCALE, data }));
+      return PIXELS.read(quickPng({ width: W * SCALE, height: H * SCALE, data }));
     })();
     const screen: Screen = {
       width: W,
@@ -121,7 +125,7 @@ describe('capture: ink read from a band away from the left edge', () => {
           ),
           r * w * 4,
         );
-      return PIXELS.write({ width: w, height: c.height * SCALE, data: rows });
+      return quickPng({ width: w, height: c.height * SCALE, data: rows });
     };
     const full = await capture('u', [], W, H, pageOf(screen, shot));
     const band = await capture('u', [], W, H, pageOf(screen, shot), undefined, true);

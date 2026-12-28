@@ -3,7 +3,7 @@
 // fails. Measures from the viewport top at the page's pixel ratio (live.integration.test.ts has a real
 // page).
 import { describe, expect, it } from 'vitest';
-import { PIXELS } from '../../lib/pixels.ts';
+import { quickPng } from '../../lib/test-pixels.ts';
 import { STRESS } from './capture.ts';
 import {
   applying,
@@ -85,7 +85,7 @@ const fakePage = (
     },
     screenshot: async ({ clip }) => {
       log.push(`picture ${clip.width}x${clip.height}`);
-      return PIXELS.write({
+      return quickPng({
         width: clip.width,
         height: clip.height,
         data: new Uint8Array(clip.width * clip.height * 4),

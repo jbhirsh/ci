@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PIXELS } from '../../lib/pixels.ts';
+import { quickPng } from '../../lib/test-pixels.ts';
 
 const app = vi.hoisted(() => ({ mod: undefined as unknown }));
 vi.mock('../../lib/app.ts', () => ({ importFromApp: async () => app.mod }));
@@ -101,7 +101,7 @@ describe('capture of a scrolled and scoped page', () => {
   });
   type Shot = { fullPage: boolean; omitBackground?: boolean; clip: Box & { width?: number } };
   const png = (w: number, h: number) =>
-    PIXELS.write({
+    quickPng({
       width: w * SCALE,
       height: h * SCALE,
       data: new Uint8Array(w * SCALE * h * SCALE * 4).fill(255),
@@ -289,7 +289,7 @@ describe('withInk in detail', () => {
     for (const [x, y, bw, bh, v] of paint)
       for (let r = y * SCALE; r < (y + bh) * SCALE; r++)
         for (let c = x * SCALE; c < (x + bw) * SCALE; c++) data.set([v, v, v, 255], (r * W + c) * 4);
-    return PIXELS.write({ width: W, height: h * SCALE, data });
+    return quickPng({ width: W, height: h * SCALE, data });
   };
   it('reads ink that fills the whole box, with its background taken outside it', () => {
     const screen: Screen = { width: 60, height: 60, items: [drawn(box(10, 10, 20, 20))] };

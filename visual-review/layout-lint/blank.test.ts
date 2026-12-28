@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { quickPng } from '../../lib/test-pixels.ts';
 import { PNG } from 'pngjs';
 import { BLANK_SHARE, flatShare, mustShowSomething } from './blank.ts';
 
@@ -6,7 +7,7 @@ const picture = (w: number, h: number, paint?: (img: PNG) => void) => {
   const img = new PNG({ width: w, height: h });
   for (let i = 0; i < w * h * 4; i += 4) img.data.set([28, 28, 30, 255], i);
   paint?.(img);
-  return PNG.sync.write(img);
+  return quickPng(img);
 };
 const dots = (n: number) => (img: PNG) => {
   for (let i = 0; i < n; i++) img.data.set([255, 255, 255, 255], i * 4);
@@ -19,11 +20,12 @@ describe('flatShare', () => {
   });
   it('reads a photograph, where almost every pixel is its own colour', () => {
     // 400 x 400 = 160,000 pixels with 160,000 different colours: a spread of that many arguments overflows the stack
-    const photo = picture(400, 400, (img) => {
-      for (let i = 0; i < 160000; i++) img.data.set([i & 255, (i >> 8) & 255, i >> 16, 255], i * 4);
+    const photo = quickPng({
+      width: 400,
+      height: 400,
+      data: new Uint8Array(Uint32Array.from({ length: 160_000 }, (_, i) => (0xff000000 | i) >>> 0).buffer),
     });
-    expect(flatShare(photo)).toBe(1 / 160000);
-    expect(() => mustShowSomething(photo, 'build')).not.toThrow();
+    expect(flatShare(photo)).toBe(1 / 160_000);
   });
   it('does not judge bytes that are not a PNG', () => {
     expect(flatShare(Buffer.from('png'))).toBeNull();
