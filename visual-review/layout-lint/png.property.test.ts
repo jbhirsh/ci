@@ -11,7 +11,7 @@ const pixels = (i: Image) => ({ width: i.width, height: i.height, data: Buffer.f
 
 // any picture, in either colour type and with any filter, reads back as pngjs reads it
 describe('readPng, for any picture', () => {
-  it.each(parts(3))('gives the pixels pngjs gives (part %i)', async () => {
+  it.each(parts(6))('gives the pixels pngjs gives (part %i)', async () => {
     await fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 24 }),
@@ -26,7 +26,7 @@ describe('readPng, for any picture', () => {
           expect(pixels(readPng(file))).toEqual(pixels(PIXELS.read(file)));
         },
       ),
-      { numRuns: 100 },
+      { numRuns: 50 },
     );
   });
 });

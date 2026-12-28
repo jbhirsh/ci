@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import { parts } from '../lib/test-parts.ts';
 import { PHONE, VIDEO_DEFAULTS, loadSettings, parseSettings } from './settings.ts';
 
 describe('parseSettings', () => {
@@ -113,7 +114,7 @@ describe('parseSettings', () => {
     expect(() => parseSettings(raw)).toThrow(why);
   });
 
-  it('never throws anything but its own errors, for any value of any setting', async () => {
+  it.each(parts(4))('never throws anything but its own errors, for any value of any setting (part %i)', async () => {
     const keys = [
       'source',
       'setup',
@@ -135,6 +136,7 @@ describe('parseSettings', () => {
           expect(String(error)).toMatch(/^Error: gif[.:]/);
         }
       }),
+      { numRuns: 25 },
     );
   });
 });

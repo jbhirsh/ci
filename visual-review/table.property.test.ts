@@ -61,9 +61,10 @@ const result = fc
 const limit = fc.nat({ max: 200 });
 /** A quarter of fast-check's own 100 runs, for a property split in four. */
 const QUARTER = { numRuns: 25 };
+const TENTH = { numRuns: 10 };
 
 describe('pick, for any changes and limit', () => {
-  it.each(parts(4))(
+  it.each(parts(10))(
     'takes no more than the limit, none twice, each one of the pictures the rows have (part %i)',
     async () => {
       await fc.assert(
@@ -75,12 +76,12 @@ describe('pick, for any changes and limit', () => {
           expect(new Set(picked).size).toBe(picked.length);
           for (const key of picked) expect(all.has(key)).toBe(true);
         }),
-        QUARTER,
+        TENTH,
       );
     },
   );
 
-  it.each(parts(4))("is today's list when they all fit (part %i)", async () => {
+  it.each(parts(10))("is today's list when they all fit (part %i)", async () => {
     await fc.assert(
       fc.property(result, limit, ({ changes, columns }, n) => {
         const rows = lines(changes, columns);
@@ -89,7 +90,7 @@ describe('pick, for any changes and limit', () => {
         expect(pick(rows, n)).toEqual(all);
         expect(leftOut(rows, pick(rows, n))).toEqual([]);
       }),
-      QUARTER,
+      TENTH,
     );
   });
 

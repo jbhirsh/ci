@@ -48,7 +48,7 @@ describe('withSections, for a section in parts and any description of slots', ()
   const upload = (section: string) =>
     new Map([['visual-review', { id: 1, nodeId: 'N', bot: 'visual-review', sha: A, section }]]);
 
-  it('never throws, shows each screen once, and writing twice changes nothing', async () => {
+  it.each(parts(4))('never throws, shows each screen once, and writing twice changes nothing (part %i)', async () => {
     // Markers of every kind in any order: whole, torn, nested, overlapping, doubled.
     const marker = (state: string, start: boolean) =>
       start ? `<!-- describe:visual-review:${state} -->` : `<!-- /describe:visual-review:${state} -->`;
@@ -81,7 +81,7 @@ describe('withSections, for a section in parts and any description of slots', ()
           expect(withSections(out, upload(section))).toBe(out);
         },
       ),
-      { numRuns: 500 },
+      { numRuns: 125 },
     );
   });
 
