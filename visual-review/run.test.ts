@@ -411,7 +411,7 @@ describe('main, against a fake gh', () => {
         state: 'failure',
         context: 'PR / Visual changes',
         description: expect.stringMatching(/^1 screen changed: tick "Screens approved"/),
-        target_url: expect.stringMatching(/\/actions\/runs\/1#vr:\w+@\d+\+t$/),
+        target_url: expect.stringMatching(/\/actions\/runs\/1#vr:\w+@\d+\+t~\w+$/),
       },
     ]);
     expect(github.calls.filter(([token]) => token !== 'actions')).toEqual([['bot', ['api', 'user', '--jq', '.login']]]);

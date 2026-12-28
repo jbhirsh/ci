@@ -5,7 +5,7 @@
 import { gifKey, gifRefs } from './before-after/gifs.ts';
 import type { GifRef } from './before-after/gifs.ts';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { newest, pages } from '../lib/github.ts';
@@ -19,9 +19,11 @@ import { parseManifest, MANIFEST } from '../visual-shots/shots.ts';
 import type { Manifest } from '../visual-shots/shots.ts';
 import { compareShots, tallShots } from './compare.ts';
 import { BOT, assetLink, parsePage, parseRecord, slotKey } from './record.ts';
+import { sameChange } from './rebase.ts';
 import {
   CONTEXT,
   approvalOf,
+  approvedSame,
   fingerprint,
   readMark,
   shownAt,
@@ -325,6 +327,11 @@ function statusOn(io: Io, sha: string) {
   return verdictOn(io.api, io.repo, sha, fromSource(io.statusApp?.()));
 }
 
+/** A file's SHA-256, '' when there is none. */
+function hashOf(file: string) {
+  return existsSync(file) ? createHash('sha256').update(readFileSync(file)).digest('hex') : '';
+}
+
 /** How many of a PR's commits, and force-pushed heads, earlierResult looks at most, each. */
 export const HEADS_LOOKED_AT = 30;
 
@@ -359,7 +366,7 @@ function forcePushedHeads(io: Io, number: number): string[] {
 }
 
 /**
- * The description of the PR's shown result: `PR / Visual changes` on `head`, else on earlier heads,
+ * The PR's shown result and its commit: `PR / Visual changes` on `head`, else on earlier heads,
  * newest first. Only the rule's source counts (lib/status-source.ts). First-shown times come only
  * from its statuses, as PRs edit other text.
  */
@@ -376,7 +383,7 @@ export function earlierResult(io: Io, number: number, head: string) {
   for (const sha of heads) {
     const found = statusOn(io, sha);
     if (found && (readMark(found.description) || found.state === 'success')) {
-      return found.description;
+      return { sha, ...found };
     }
   }
   return null;
@@ -719,6 +726,7 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
         kind: 'compared',
         screens: new Set(rows.map(screenOf)).size,
         fingerprint: fingerprint(changes.map((c) => ({ name: c.file, after: c.after }))),
+        main: fingerprint(changes.map((c) => ({ name: c.file, after: hashOf(path.join(ref.ready, c.file)) }))),
         ...(tall.length ? { tall } : {}),
         ...(noPhone.length ? { noPhone } : {}),
       },
@@ -898,9 +906,20 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
   // Whether this head already has a result with screens. The first is the head's first look, so any
   // existing tick was the last head's.
   const looked = readMark(statusOn(io, run.head_sha)?.description) !== null;
+  // The Screens approved tick stands when a rebase changed neither the PR's own change nor a
+  // picture. The owner approved exactly this on the last head.
+  const carried = () => {
+    if (looked || !before || approvalOf(facts.body) !== 'ticked' || !approvedSame(before, result)) return false;
+    try {
+      return sameChange(io.api, io.repo, base, before.sha, run.head_sha);
+    } catch (error) {
+      io.log(`visual-review: couldn't compare #${number} with its last head: ${(error as Error).message}`);
+      return false;
+    }
+  };
   // The coverage check's asks (GIF-less feature, new crawl exceptions), read after comparison as
   // new screens come from shots. Bot PRs have none of these boxes.
-  const asks = () =>
+  const asks = (kept: boolean) =>
     facts.pull.bot || result.kind !== 'compared'
       ? undefined
       : prAsks({
@@ -910,7 +929,7 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
           head: run.head_sha,
           base,
           // a tick on a head's first result waives nothing
-          body: looked ? facts.body : unticked(facts.body),
+          body: looked ? facts.body : unticked(facts.body, kept),
           mine,
           before: compared?.before ?? null,
         });
@@ -926,8 +945,9 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
     ];
   };
   const postStatus = () => {
-    const shown = result.kind === 'compared' ? shownAt(result.fingerprint, before, io.now()) : io.now();
-    const asked = asks();
+    const shown = result.kind === 'compared' ? shownAt(result.fingerprint, before?.description, io.now()) : io.now();
+    const kept = carried();
+    const asked = asks(kept);
     // A tick on a head's first result was the last head's.
     const old =
       !facts.pull.bot &&
@@ -936,11 +956,12 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
       ((result.kind === 'compared' && result.screens > 0) ||
         (asked !== undefined && coverageGate(asked.verdict, asked.diff, 'open') !== undefined));
     const boxes = wanted(asked);
-    const edit = (body: string) => syncBoxes(old ? unticked(body) : body, boxes);
+    const edit = (body: string) => syncBoxes(old ? unticked(body, kept) : body, boxes);
     // Edited before the head's looked-at status is posted. A failed edit leaves the head unmarked,
     // so the next run tries again.
     const text = edit(facts.body);
-    if (text !== facts.body) rewrite(io, number, run.head_sha, edit, old);
+    if (text !== facts.body) rewrite(io, number, run.head_sha, edit, old && !kept);
+    if (kept) io.log(`visual-review: #${number} is rebased, its pictures the same: Screens approved stays ticked`);
     const cov = asked && coverageGate(asked.verdict, asked.diff, exceptionsBoxOf(text));
     const st = status({
       result,

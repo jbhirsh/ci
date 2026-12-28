@@ -2,8 +2,8 @@
 // that needs one calls this: it adds the box, open, or takes it away. Agents never add or tick them.
 //
 // A new box also goes in OWNER_LABELS (visual-review/status.ts), so the push hook refuses an
-// agent's tick. `unticked` there opens each on a new head, except "Slow tests approved", which
-// opens when its list changes.
+// agent's tick. `unticked` there opens each on a new head. "Slow tests approved" opens only when
+// its list changes, and a rebase that changes no picture keeps "Screens approved".
 
 import { blanked, isBoxLine } from '../visual-review/status.ts';
 import type { OwnerLabel } from '../visual-review/status.ts';
