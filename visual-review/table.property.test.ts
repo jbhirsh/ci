@@ -59,8 +59,7 @@ const result = fc
       .map((changes) => ({ changes, columns: COLUMNS[columns] })),
   );
 const limit = fc.nat({ max: 200 });
-/** A quarter of fast-check's own 100 runs, for a property split in four. */
-const QUARTER = { numRuns: 25 };
+/** A tenth of fast-check's own 100 runs, for a property split in ten. */
 const TENTH = { numRuns: 10 };
 
 describe('pick, for any changes and limit', () => {
@@ -83,10 +82,10 @@ describe('pick, for any changes and limit', () => {
 
   it.each(parts(10))("is today's list when they all fit (part %i)", async () => {
     await fc.assert(
-      fc.property(result, limit, ({ changes, columns }, n) => {
+      fc.property(result, limit, ({ changes, columns }, spare) => {
         const rows = lines(changes, columns);
         const all = allPictures(rows);
-        fc.pre(all.length <= n);
+        const n = all.length + spare;
         expect(pick(rows, n)).toEqual(all);
         expect(leftOut(rows, pick(rows, n))).toEqual([]);
       }),
@@ -94,7 +93,7 @@ describe('pick, for any changes and limit', () => {
     );
   });
 
-  it.each(parts(5))(
+  it.each(parts(10))(
     "over the limit, is whole rows in rank's order, the last one cut: new dark phone shots are the last to go (part %i)",
     async () => {
       await fc.assert(
@@ -121,12 +120,12 @@ describe('pick, for any changes and limit', () => {
             if (!shown.has(row.change.file)) expect(rank(row, front)).toBeGreaterThanOrEqual(worst);
           }
         }),
-        { numRuns: 20 },
+        TENTH,
       );
     },
   );
 
-  it.each(parts(4))(
+  it.each(parts(10))(
     'shows every screen up front: a row of it is in the front, whatever its names (part %i)',
     async () => {
       await fc.assert(
@@ -137,12 +136,12 @@ describe('pick, for any changes and limit', () => {
             expect(rows.some((r) => screenOf(r) === screen && front.has(r))).toBe(true);
           }
         }),
-        QUARTER,
+        TENTH,
       );
     },
   );
 
-  it.each(parts(4))('gives the same pictures for the same changes in any order (part %i)', async () => {
+  it.each(parts(10))('gives the same pictures for the same changes in any order (part %i)', async () => {
     await fc.assert(
       fc.property(
         result.chain(({ changes, columns }) =>
@@ -157,30 +156,33 @@ describe('pick, for any changes and limit', () => {
           expect(pick(lines(shuffled, columns), n)).toEqual(pick(lines(changes, columns), n));
         },
       ),
-      QUARTER,
+      TENTH,
     );
   });
 });
 
 describe('leftOut, for any changes and limit', () => {
-  it.each(parts(4))('splits the screens: one left out has no picture, every other at least one (part %i)', async () => {
-    await fc.assert(
-      fc.property(result, limit, ({ changes, columns }, n) => {
-        const rows = lines(changes, columns);
-        const shown = new Set(pick(rows, n).map((p) => p.file));
-        const left = new Set(leftOut(rows, pick(rows, n)));
-        for (const screen of new Set(rows.map(screenOf))) {
-          const any = rows.some((r) => screenOf(r) === screen && shown.has(r.change.file));
-          expect(left.has(screen)).toBe(!any);
-        }
-      }),
-      QUARTER,
-    );
-  });
+  it.each(parts(10))(
+    'splits the screens: one left out has no picture, every other at least one (part %i)',
+    async () => {
+      await fc.assert(
+        fc.property(result, limit, ({ changes, columns }, n) => {
+          const rows = lines(changes, columns);
+          const shown = new Set(pick(rows, n).map((p) => p.file));
+          const left = new Set(leftOut(rows, pick(rows, n)));
+          for (const screen of new Set(rows.map(screenOf))) {
+            const any = rows.some((r) => screenOf(r) === screen && shown.has(r.change.file));
+            expect(left.has(screen)).toBe(!any);
+          }
+        }),
+        TENTH,
+      );
+    },
+  );
 });
 
 describe('renderTable, for any changes and limit', () => {
-  it.each(parts(4))(
+  it.each(parts(10))(
     'never throws, keeps no left-out screen in its rows, and counts every screen (part %i)',
     async () => {
       await fc.assert(
@@ -205,7 +207,7 @@ describe('renderTable, for any changes and limit', () => {
             if (left.includes(screenOf(row))) expect(md).not.toContain(`alt="${row.label},`);
           }
         }),
-        QUARTER,
+        TENTH,
       );
     },
   );

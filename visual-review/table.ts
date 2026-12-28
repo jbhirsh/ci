@@ -448,10 +448,14 @@ export function renderTable({
     const zoom = look.large ? picture(row, 'diff', shownWidth(row)) : picture(row, 'zoom', zoomWidth(look));
     return `| ${where} | ${zoom} |`;
   };
-  const hasPicture = (r: Line) =>
-    (['before', 'after', 'diff', 'where', 'zoom'] as const).some((side) =>
-      links.has(keyOf({ file: r.change.file, side })),
-    );
+  const pictured = new Set(
+    rows.filter((r) =>
+      (['before', 'after', 'diff', 'where', 'zoom'] as const).some((side) =>
+        links.has(keyOf({ file: r.change.file, side })),
+      ),
+    ),
+  );
+  const hasPicture = (r: Line) => pictured.has(r);
   /**
    * Some rows, as read: new views side by side (nothing to compare), then tables of big and minor
    * changes.

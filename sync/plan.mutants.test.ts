@@ -102,9 +102,12 @@ describe('lineDiff', () => {
     expect(lineDiff('same\ntext', 'same\ntext')).toEqual({ removed: [], added: [] });
   });
 
-  it('works out a difference of exactly 4 million cells, and gives up past it', () => {
+  it('works out a difference of exactly 4 million cells', () => {
     const exact = lineDiff(['p', ...lines(1998), 'q'].join('\n'), ['r', ...lines(1998), 's'].join('\n'));
     expect(exact).toEqual({ removed: ['p', 'q'], added: ['r', 's'] });
+  });
+
+  it('gives up on a difference past 4 million cells', () => {
     const over = lineDiff(['p', ...lines(1999), 'q'].join('\n'), ['r', ...lines(1998), 's'].join('\n'));
     expect(over.removed).toHaveLength(2001);
     expect(over.added).toHaveLength(2000);

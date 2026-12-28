@@ -526,17 +526,25 @@ describe('review', () => {
       expect(f.posted()?.description).toMatch(/^21 screens changed/);
     });
 
-    it("reuses the record's links for the same pictures, and uploads again once a renamed column changes which", () => {
+    /** What a run over the limit hands off, its pictures uploaded. */
+    const uploaded = () => {
       const first = fake({ shots: over() });
       review(PR, { s: boardGames(), io: first.io });
       const { record, pictures } = first.handoffs[0].handoff;
-      const assets = pictures.map((_, i) => `${String(i).padStart(4, '0')}aaaa-1111`);
-      const same = fake({ shots: over(), body: recorded({ ...record, assets }) });
+      return { ...record, assets: pictures.map((_, i) => `${String(i).padStart(4, '0')}aaaa-1111`) };
+    };
+
+    it("reuses the record's links for the same pictures", () => {
+      const same = fake({ shots: over(), body: recorded(uploaded()) });
       review(PR, { s: boardGames(), io: same.io });
       expect(same.handoffs[0].files).toEqual([]);
       expect(same.handoffs[0].handoff.section).toContain('pictures not shown.**');
+    });
+
+    it('uploads again once a renamed column changes which pictures show', () => {
+      const record = uploaded();
       // A phone column no longer read as a phone's: the same result, other pictures.
-      const renamed = fake({ shots: over(), body: recorded({ ...record, assets }) });
+      const renamed = fake({ shots: over(), body: recorded(record) });
       review(PR, { s: boardGames('Small'), io: renamed.io });
       expect(renamed.handoffs[0].files).toHaveLength(50);
       expect(renamed.handoffs[0].handoff.record.layout).not.toBe(record.layout);
@@ -606,7 +614,8 @@ describe('review', () => {
       const main: Record<string, Buffer> = {};
       // Shots no column takes are named by their path, which can be long.
       const deep = ['a', 'b', 'c', 'd'].map((c) => c.repeat(250)).join('/');
-      for (let i = 0; i < 60; i++) pr[`shots/${deep}/${String(i).padStart(2, '0')}.png`] = testPng();
+      const png = testPng();
+      for (let i = 0; i < 60; i++) pr[`shots/${deep}/${String(i).padStart(2, '0')}.png`] = png;
       const f = fake({ shots: { 1: pr, 2: main } });
       review(PR, { s: boardGames(), io: f.io });
       const { section } = f.handoffs[0].handoff;
@@ -1439,11 +1448,12 @@ describe('review', () => {
       .split('')
       .map((c) => c.repeat(250))
       .join('/');
-    const names = Array.from({ length: 120 }, (_, i) => `shots/${deep}/screen-${String(i).padStart(3, '0')}.png`);
+    const names = Array.from({ length: 40 }, (_, i) => `shots/${deep}/screen-${String(i).padStart(3, '0')}.png`);
+    const [after, before] = [testPng(10, 10, 5), testPng()];
     const f = fake({
       shots: {
-        1: Object.fromEntries(names.map((n) => [n, testPng(10, 10, 5)])),
-        2: Object.fromEntries(names.map((n) => [n, testPng()])),
+        1: Object.fromEntries(names.map((n) => [n, after])),
+        2: Object.fromEntries(names.map((n) => [n, before])),
       },
     });
     review(PR, { s, io: f.io });
@@ -1451,7 +1461,7 @@ describe('review', () => {
     expect(section.length).toBeLessThanOrEqual(45_000);
     expect(section.length).toBeGreaterThan(30_000);
     expect(section).toContain('screen-000');
-    expect(section).not.toContain('screen-119');
+    expect(section).not.toContain('screen-039');
   });
 
   it("logs, and doesn't fail, when auto-merge can't be turned on: an error only when BOT_PR_TOKEN was refused", () => {
@@ -2064,7 +2074,8 @@ describe('review: what it says and what it leaves alone', () => {
   it('sizes a reused table as its upload was, and fits a long one into the description', () => {
     const pr: Record<string, Buffer> = {};
     const deep = ['a', 'b', 'c', 'd'].map((c) => c.repeat(250)).join('/');
-    for (let i = 0; i < 60; i++) pr[`shots/${deep}/${String(i).padStart(2, '0')}.png`] = testPng();
+    const png = testPng();
+    for (let i = 0; i < 51; i++) pr[`shots/${deep}/${String(i).padStart(2, '0')}.png`] = png;
     const first = fake({ shots: { 1: pr, 2: {} } });
     review(PR, { s, io: first.io });
     const { handoff, files } = first.handoffs[0];

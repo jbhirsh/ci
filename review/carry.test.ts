@@ -65,13 +65,16 @@ describe('the record', () => {
     expect(plan({ 'a.ts': SHA1 }, parseRecord(text), CONTEXT).carried).toEqual({});
   });
 
-  it('is thrown away when it has more entries than any PR', () => {
+  describe('with as many entries as a PR can have files', () => {
     const files = (n: number) =>
       Object.fromEntries(Array.from({ length: n }, (_, i) => [`f${i}`, { patchId: SHA1, sha: SHA2 }]));
-    expect(parseRecord(JSON.stringify({ ...record, files: files(20001) }))).toBeNull();
-    expect(Object.keys(parseRecord(JSON.stringify({ ...record, files: files(20000) }))?.files ?? {})).toHaveLength(
-      20000,
-    );
+    it('is kept', () => {
+      const kept = parseRecord(JSON.stringify({ ...record, files: files(20000) }));
+      expect(Object.keys(kept?.files ?? {})).toHaveLength(20000);
+    });
+    it('is thrown away with one more', () => {
+      expect(parseRecord(JSON.stringify({ ...record, files: files(20001) }))).toBeNull();
+    });
   });
 
   it('takes a SHA-256 patch-id and commit as well as a SHA-1 one', () => {
