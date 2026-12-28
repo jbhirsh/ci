@@ -10,8 +10,8 @@ description: >-
   that needs no permission; only `delete-older-runs` does. Run it from a workflow triggered
   on pull_request, with the types opened, edited, synchronize, reopened and
   ready_for_review, a per-PR concurrency group whose newest run finishes last,
-  and no path filter: the check passes closed PRs,
-  Dependabot's and `bot/` branches on its own, so it can be a required check.
+  and no path filter: the check passes closed PRs
+  on its own, and Dependabot's and `bot/` PRs unless they excuse a slow test, so it can be a required check.
   Name the workflow `PR description` and the job `Description Check`, which is
   the required check (ci#230).
 

@@ -415,8 +415,8 @@ BoardGames and fog-and-frontier through the sync, with no setting.
 - **Held by `PR / Visual changes`.** Both are held by the required `PR / Visual changes` status, never by
   a check of their own. `visual-review/review.ts` reads `visual-coverage/pr.ts` with the
   Actions token, as data only. The status fails with what is missing until the box is ticked. A
-  new head opens every owner box again: Screens approved, New exceptions approved, No GIF
-  needed.
+  new head opens these boxes again: Screens approved, New exceptions approved, No GIF needed.
+  "Slow tests approved" (`test-limits/box.ts`) opens only when its list of tests changes.
 
   The hook refuses an agent's tick of any of them. A bot's PR has none of these boxes.
 

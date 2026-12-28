@@ -1,8 +1,9 @@
 // The owner's Checklist boxes exist only while there is something for them to override. The check
 // that needs one calls this: it adds the box, open, or takes it away. Agents never add or tick them.
 //
-// A new box also goes in OWNER_LABELS (visual-review/status.ts). That opens it again on a new
-// head, and the push hook refuses an agent's tick.
+// A new box also goes in OWNER_LABELS (visual-review/status.ts), so the push hook refuses an
+// agent's tick. `unticked` there opens each on a new head, except "Slow tests approved", which
+// opens when its list changes.
 
 import { blanked, isBoxLine } from '../visual-review/status.ts';
 import type { OwnerLabel } from '../visual-review/status.ts';
@@ -129,7 +130,8 @@ function remove(lines: string[], label: OwnerLabel) {
 
 /**
  * The description with each box there when it is wanted and gone when it isn't. A box already
- * there keeps its tick and its text. Returns `body` itself when nothing changes.
+ * there keeps its tick and text, unless its `fold` changed. Returns `body` itself when nothing
+ * changes.
  *
  * @param body
  * @param boxes

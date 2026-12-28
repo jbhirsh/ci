@@ -887,7 +887,7 @@ export function review(target: Target, { s, io }: { s: Settings; io: Io }): numb
   // existing tick was the last head's.
   const looked = readMark(statusOn(io, run.head_sha)?.description) !== null;
   // The coverage check's asks (GIF-less feature, new crawl exceptions), read after comparison as
-  // new screens come from shots. Bot PRs have no owner boxes.
+  // new screens come from shots. Bot PRs have none of these boxes.
   const asks = () =>
     facts.pull.bot || result.kind !== 'compared'
       ? undefined

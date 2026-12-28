@@ -162,7 +162,10 @@ export function blanked(text: string) {
   return out + text.slice(from);
 }
 
-/** Every box only the owner ticks (visual-coverage/gate.ts, gif-check.ts read the last two). */
+/**
+ * Every box only the owner ticks (visual-coverage/ reads "New exceptions approved" and "No GIF
+ * needed").
+ */
 export const OWNER_LABELS = [
   'Screens approved',
   'New exceptions approved',
