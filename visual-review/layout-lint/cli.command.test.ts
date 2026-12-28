@@ -250,11 +250,16 @@ describe('check-page', () => {
   };
   it('records a clean page so the hook lets exactly its bytes through, and a page with findings not', async () => {
     process.env.LAYOUT_LINT_STAMPS = mkdtempSync(path.join(tmpdir(), 'stamps-'));
-    vi.spyOn(console, 'log').mockImplementation(() => undefined);
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { log, err } = quiet();
     const clean = planFile();
     expect(await command(['check-page', clean], seams({ grab: grabOf() }).s)).toBe(0);
     expect(stampOf(hashOf(readFileSync(clean)))).toEqual({ clean: true });
+    expect(log.mock.calls.map(String)).toEqual([
+      expect.stringMatching(/^The page was linted at 402px and 1470px:\n./),
+      'clean: publish this file unchanged (any edit needs another check-page)',
+    ]);
+    expect(err).not.toHaveBeenCalled();
+    log.mockClear();
     const off: Item[] = [
       { ...item('row'), kind: 'box', box: { x: 0, y: 0, w: 100, h: 80 } },
       {
@@ -270,6 +275,10 @@ describe('check-page', () => {
     writeFileSync(bad, '<p>plan with a problem</p>');
     expect(await command(['check-page', bad], seams({ grab: grabOf(off) }).s)).toBe(1);
     expect(stampOf(hashOf(readFileSync(bad)))).toEqual({ clean: false });
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(err.mock.calls).toEqual([
+      ['the page has findings: fix them, run check-page again, then publish this file unchanged'],
+    ]);
   });
 });
 
