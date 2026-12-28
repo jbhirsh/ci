@@ -6,7 +6,7 @@ import path from 'node:path';
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
 import { lint } from './rules.ts';
-import { sharedCapture } from './test-capture.ts';
+import { oneRule, readsInk, sharedCapture } from './test-capture.ts';
 
 const read = sharedCapture();
 const hasBrowser = existsSync(webkit.executablePath());
@@ -19,9 +19,10 @@ async function found(rule: string, body: string, scroll = 0, axe = false) {
     `<!doctype html><html lang="en"><meta charset="utf-8"><title>t</title><body style="margin:0;font:14px system-ui;background:#fff;color:#111;min-height:2000px">
 <style>button,a{font:inherit;border:0;background:#eee;padding:0;margin:0;cursor:pointer}.hit{position:relative}.hit::after{content:'';position:absolute;inset:-10px}</style>${body}`,
   );
-  const { screen } = await read(`file://${file}`, { height: 700, steps: scroll ? [{ scroll }] : [], axe });
-  return lint(screen)
-    .filter((f) => f.rule === rule && (rule !== 'axe' || f.measured.startsWith('target-size')))
+  const ink = readsInk(rule);
+  const { screen } = await read(`file://${file}`, { height: 700, steps: scroll ? [{ scroll }] : [], axe, ink });
+  return (ink ? lint(screen).filter((f) => f.rule === rule) : oneRule(screen, rule))
+    .filter((f) => rule !== 'axe' || f.measured.startsWith('target-size'))
     .map((f) => `${f.title} · ${f.measured}`);
 }
 

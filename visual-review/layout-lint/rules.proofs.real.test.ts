@@ -27,8 +27,8 @@ const page = (body: string) => {
   );
   return `file://${f}`;
 };
-const shot = async (body: string, width = 402, fits = true): Promise<Screen> =>
-  (await read(page(body), { width, height: 300, fits })).screen;
+const shot = async (body: string, width = 402, fits = true, ink = false): Promise<Screen> =>
+  (await read(page(body), { width, height: 300, fits, ink })).screen;
 
 describe.skipIf(!hasBrowser)('alike, on real pages', () => {
   const key = (w: number) =>
@@ -91,8 +91,8 @@ describe.skipIf(!hasBrowser)('mock-edit, on real pages', () => {
   const feature = (text: string) =>
     `<h1 style="font-size:20px">Games</h1><p>Welcome back</p><section data-lint-feature="new"><button style="height:44px">${text}</button></section>`;
   const edits = async (mockHeading: string) => {
-    const main = await shot(feature('Add'));
-    const mock = await shot(feature('Add').replace('Games', mockHeading));
+    const main = await shot(feature('Add'), 402, true, true);
+    const mock = await shot(feature('Add').replace('Games', mockHeading), 402, true, true);
     return mockEdits(mock, main);
   };
 
@@ -149,6 +149,6 @@ describe.skipIf(!hasBrowser)('padded, on a card longer than the screen', () => {
 
   it('still judges a card that ends on the screen', async () => {
     const lopsided = `<div style="margin:40px;border-radius:12px;background:#222;padding:30px 20px 8px"><p style="margin:0">Words</p></div>`;
-    expect(padded(await shot(lopsided)).map((f) => f.rule)).toContain('padded');
+    expect(padded(await shot(lopsided, 402, true, true)).map((f) => f.rule)).toContain('padded');
   });
 });

@@ -29,7 +29,8 @@ const page = (body: string) => {
 };
 const under = async (body: string, condition: Condition) => {
   const width = condition === 'a 320px screen' ? NARROW : 402;
-  const { screen } = await read(page(body), { width, height: 300, condition });
+  // only what is still on a narrow screen is judged by its ink
+  const { screen } = await read(page(body), { width, height: 300, condition, ink: width === NARROW });
   return stressFindings([{ condition, build: screen }]).map((f) => f.title);
 };
 

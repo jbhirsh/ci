@@ -5,8 +5,7 @@ import path from 'node:path';
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
 import type { Step } from './capture.ts';
-import { lint } from './rules.ts';
-import { sharedCapture } from './test-capture.ts';
+import { oneRule, sharedCapture } from './test-capture.ts';
 
 const read = sharedCapture();
 const hasBrowser = (() => {
@@ -26,9 +25,7 @@ async function found(body: string, rule: 'dead-band' | 'thumb-zone', width = 402
   const f = path.join(mkdtempSync(path.join(tmpdir(), 'spacing-')), 'index.html');
   writeFileSync(f, `<!doctype html><meta charset="utf-8"><style>${CSS}</style><body>${body}`);
   const { screen } = await read(`file://${f}`, { steps, width, height });
-  return lint(screen)
-    .filter((x) => x.rule === rule)
-    .map((x) => x.severity);
+  return oneRule(screen, rule).map((x) => x.severity);
 }
 
 const gap = (px: number) => `<div style="height:${px}px"></div>`;

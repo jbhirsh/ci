@@ -1,7 +1,7 @@
 // The desktop flake: a state measured before the page's data arrived differed from one after. The capture waits for
 // every request's answer (events, no timer).
 import { describe, expect, it, vi } from 'vitest';
-import { capture } from './capture.ts';
+import { capture as captured } from './capture.ts';
 import type { Browser, Page } from './capture.ts';
 import { PIXELS } from '../../lib/pixels.ts';
 import { SCALE } from './capture.ts';
@@ -14,6 +14,10 @@ const png = (w: number, h: number) =>
     height: h * SCALE,
     data: new Uint8Array(w * SCALE * h * SCALE * 4).fill(255),
   });
+
+/** `capture` with no picture, as these tests read only when it measures. */
+const capture = (url: string, steps: [], width: number, height: number, open: () => Promise<Browser>) =>
+  captured(url, steps, width, height, open, undefined, false, undefined, false, undefined, 'dark', false, false);
 
 type Req = { resourceType: () => string; url: () => string };
 const req = (type = 'fetch'): Req => ({ resourceType: () => type, url: () => `http://x/${type}` });
