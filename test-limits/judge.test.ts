@@ -17,4 +17,9 @@ describe('judge', () => {
     const again = [timed(1, 500), timed(2, 90), timed(2, 600)];
     expect(confirmed(over, again)).toEqual([timed(2, 600), timed(3, 900)]);
   });
+
+  it('keeps the first time when a test of that name fails the second run', () => {
+    const second = [{ ...timed(1, 600), failed: true as const }, timed(1, 20)];
+    expect(confirmed([timed(1, 900)], second)).toEqual([timed(1, 900)]);
+  });
 });

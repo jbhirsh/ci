@@ -1,6 +1,6 @@
-// Runs an app's unit tests and fails on a slow one (ci#483; judge.ts has the limit). A test over
-// it is timed a second time, alone and without coverage, and that time decides. A failed test is
-// never run again: the step fails with the tests.
+// Runs an app's unit tests and fails on a slow one (ci#483; judge.ts has the limit). A slow test's
+// file is run again without coverage, one file at a time. That run only times: a test failing in it
+// keeps its first time. A test that failed the first run is never run again.
 //
 //     node test-limits/run.ts                     # npm run test:coverage --
 //     TEST_COMMAND='npx vitest run' node test-limits/run.ts
@@ -27,13 +27,10 @@ export type Runner = (command: readonly string[], cwd?: string) => Run;
 const defaults = () =>
   ['default', ...(process.env.GITHUB_ACTIONS ? ['github-actions'] : [])].map((r) => `--reporter=${r}`);
 
-/**
- * The command again for the tests at `places` (`file:line`) alone, without its reports, which the
- * first run wrote.
- */
-export function again(command: readonly string[], places: readonly string[]) {
+/** The command again for `files` alone, without its reports, which the first run wrote. */
+export function again(command: readonly string[], files: readonly string[]) {
   const kept = command.filter((arg) => !/^--(?:reporter|outputFile)\b/.test(arg));
-  return [...kept, ...places, '--no-file-parallelism', '--coverage.enabled=false'];
+  return [...kept, ...files, '--no-file-parallelism', '--coverage.enabled=false'];
 }
 
 /** Runs `command` with the reporter added, and reads back the times it wrote. */
@@ -100,11 +97,14 @@ export function main(
   const verdict = judge(first.times);
   let over = verdict.over;
   if (over.length > 0) {
-    // only the slow tests, with their files' setup: a line selects a test. With no line, its file.
-    const places = [...new Set(over.map((t) => (t.line ? `${t.file}:${t.line}` : t.file)))];
-    log(`test-limits: timing ${over.length} slow tests again, alone`);
-    const second = run(again(words, places));
-    if (second.status !== 0) return second.status;
+    // whole files: a test run without the ones before it can fail, as a snapshot of counted ids does
+    const files = [...new Set(over.map((t) => where(t.file)))];
+    log(`test-limits: timing ${over.length} slow tests again, by file`);
+    const second = run(again(words, files));
+    // The first run decided what passes. A failure here fails no build by itself.
+    if (second.status !== 0) {
+      log('::warning::test-limits: the second timing failed. A test it did not pass keeps its first time.');
+    }
     // with no second times, the first stand
     if (second.times) over = confirmed(over, second.times.tests);
   }

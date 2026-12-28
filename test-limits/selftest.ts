@@ -1,5 +1,5 @@
 // Times a throwaway test with an app's own Vitest, on CI's "Against <app>" jobs. A Vitest that
-// stops giving the reporter lines or hooks, or running a test by its line, then fails here. An app with no Vitest
+// stops giving the reporter lines or hooks then fails here. An app with no Vitest
 // has nothing to time yet: sift runs Jest.
 //
 //     node test-limits/selftest.ts <app's checkout>
@@ -13,7 +13,6 @@ const PROBE = [
   "import { beforeAll, expect, it } from 'vitest';",
   'beforeAll(() => {});',
   "it.each([1])('probe %s', (n) => expect(n).toBe(1));",
-  "it('left out by the line', () => {});",
 ].join('\n');
 /** The probe's test call, counted from 1. */
 const LINE = 3;
@@ -24,10 +23,8 @@ export function selftest(app: string, run: Runner = runTimed): string | null {
   try {
     writeFileSync(path.join(dir, 'probe.test.mjs'), PROBE);
     writeFileSync(path.join(dir, 'vitest.config.mjs'), "export default { test: { include: ['*.test.mjs'] } };\n");
-    // by its line, as the second timing picks a slow test
-    const place = `${path.join(dir, 'probe.test.mjs')}:${LINE}`;
-    const { status, times } = run(['npx', 'vitest', 'run', '--root', path.basename(dir), place], app);
-    const good = status === 0 && times?.tests.length === 1 && times.tests[0].line === LINE && times.hooks.length === 1;
+    const { status, times } = run(['npx', 'vitest', 'run', '--root', path.basename(dir)], app);
+    const good = status === 0 && times?.tests[0]?.line === LINE && times.hooks.length === 1;
     return good ? null : `unexpected times from this Vitest (status ${status}): ${JSON.stringify(times)}`;
   } finally {
     rmSync(dir, { recursive: true, force: true });

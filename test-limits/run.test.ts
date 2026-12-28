@@ -43,7 +43,8 @@ describe('main', () => {
     const r = runs(passed(timed(3, 900)), passed(timed(3, 20)));
     expect(main('cmd', r.run, r.log)).toBe(0);
     expect(r.commands[1]).toContain('--no-file-parallelism --coverage.enabled=false');
-    expect(r.commands[1]).toContain('run.test.ts:3 ');
+    expect(r.commands[1]).toContain('run.test.ts --no-file-parallelism');
+    expect(r.said()).not.toContain('::warning');
   });
 
   it('fails one that is slow both times, and says so', () => {
@@ -52,19 +53,24 @@ describe('main', () => {
     expect(r.said()).toContain('took 700 ms; the limit is 500 ms.%0AMake it faster.');
   });
 
-  it('times the whole file of a test with no line', () => {
-    const r = runs(passed(timed(0, 900)), passed(timed(0, 20)));
+  it('passes a test that only fails when timed again but is fast there', () => {
+    const second = {
+      status: 1,
+      times: { tests: [timed(3, 20), { ...timed(4, 1), failed: true as const }], hooks: [] },
+    };
+    const r = runs(passed(timed(3, 900), timed(4, 10)), second);
     expect(main('cmd', r.run, r.log)).toBe(0);
-    expect(r.commands[1]).toContain('run.test.ts --no-file-parallelism');
+    expect(r.said()).toContain('the second timing failed');
   });
 
-  it('fails when the second run fails', () => {
+  it('still fails a slow test that the second run cannot time', () => {
     for (const second of [
-      { status: 2, times: null },
-      { status: 0, times: null },
+      { status: 1, times: null },
+      { status: 1, times: { tests: [{ ...timed(3, 1), failed: true as const }], hooks: [] } },
     ]) {
       const r = runs(passed(timed(3, 900)), second);
-      expect(main('cmd', r.run, r.log)).toBe(second.status || 1);
+      expect(main('cmd', r.run, r.log)).toBe(1);
+      expect(r.said()).toContain('took 900 ms');
     }
   });
 });
@@ -168,15 +174,15 @@ describe('main, what it says and reads', () => {
     expect(r.commands).toEqual(['npm run test:coverage --']);
   });
 
-  it('says what it times again, names each place once, and writes the summary', () => {
+  it('says what it times again, names each file once, and writes the summary', () => {
     const out = path.join(tmpdir(), 'summary.md');
     vi.stubEnv('GITHUB_STEP_SUMMARY', out);
     const slow = passed(timed(3, 900), timed(3, 901));
     const r = runs(slow, slow);
     expect(main('cmd', r.run, r.log)).toBe(1);
     vi.unstubAllEnvs();
-    expect(r.said()).toContain('timing 2 slow tests again, alone');
-    expect(r.commands[1].match(/run\.test\.ts:3/g)).toHaveLength(1);
+    expect(r.said()).toContain('timing 2 slow tests again, by file');
+    expect(r.commands[1].match(/run\.test\.ts/g)).toHaveLength(1);
     expect(readFileSync(out, 'utf8')).toContain('**Over the limit**');
   });
 });
