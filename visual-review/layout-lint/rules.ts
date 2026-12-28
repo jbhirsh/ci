@@ -5,7 +5,7 @@ import { copyFindings } from './copy.ts';
 import { numberFindings } from './numbers.ts';
 import { motionLengths } from './motion.ts';
 import { matchesMock, onlyFeature, pairOf, touchesFeature, underReview } from './rules-mock.ts';
-import { buried, contrast, hiddenPart, overlapping, textClipped } from './rules-paint.ts';
+import { buried, contrast, hiddenPart, nativeTick, overlapping, textClipped } from './rules-paint.ts';
 import { besideWords, centred, headingSize, labelRoom, padded } from './rules-space.ts';
 import { aligned, buttonsBeside, placedAlike, sameEdges, sameSize, tapArea, textSizes } from './rules-align.ts';
 import {
@@ -69,6 +69,7 @@ export function lint(all: Screen, scale?: readonly number[], side: 'mock' | 'bui
     ...textClipped(screen),
     ...hiddenPart(screen),
     ...contrast(screen),
+    ...nativeTick(screen),
     ...overlapping(screen),
     ...longNames(screen),
     ...componentNames(all),

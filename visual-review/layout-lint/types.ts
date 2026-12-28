@@ -33,6 +33,7 @@ export type Rule =
   | 'stress'
   | 'copy'
   | 'edge-contrast'
+  | 'native-tick'
   | 'line-length'
   | 'early-wrap'
   | 'body-size'
@@ -113,6 +114,8 @@ export type Item = {
   upToPiece?: boolean;
   /** a field's or switch's border or fill, whichever stands out more, against the plain color behind (WCAG 1.4.11) */
   edge?: { fg: string; bg: string; ratio: number; what: 'border' | 'fill' };
+  /** a ticked checkbox whose tick the browser draws, not the app */
+  nativeTick?: boolean;
   /** drawn inline in running text (display: inline), whose gap to its neighbours is a space, not a spacing choice */
   inline?: boolean;
   /** in a sentence that is left out, as the screen's end cuts it */

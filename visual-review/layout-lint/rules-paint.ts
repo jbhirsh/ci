@@ -1,4 +1,4 @@
-// What is drawn over what: clipped, buried, hidden, faint or overlapping.
+// What is drawn over what (clipped, buried, hidden, faint, overlapping), and ticks the browser draws.
 
 import type { Box, Finding, Item, Screen } from './types.ts';
 import { make, num, within } from './rules-shared.ts';
@@ -69,6 +69,23 @@ export function hiddenPart(screen: Screen): Finding[] {
 export const CONTRAST_MIN = 4.5;
 
 export const CONTRAST_LARGE = 3;
+
+/**
+ * A tick the browser draws. WebKit's sits against the right edge (native-tick.real.test.ts). Its
+ * radio dot and dash are centred, so they pass.
+ */
+export function nativeTick(screen: Screen): Finding[] {
+  return screen.items
+    .filter((it) => it.nativeTick)
+    .map((it) =>
+      make(
+        it,
+        'native-tick',
+        `${it.label} shows the browser's own tick, which sits off centre`,
+        'WebKit draws a native tick against the right edge of its box: set appearance: none and draw it',
+      ),
+    );
+}
 
 export function contrast(screen: Screen): Finding[] {
   const out: Finding[] = [];

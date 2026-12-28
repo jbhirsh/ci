@@ -881,6 +881,8 @@ export const MEASURE = String.raw`(() => {
           if (found.length && !(choiceCard && found.every((q) => q.what === 'fill'))) it.edge = found.reduce((a, q) => (q.ratio > a.ratio ? q : a));
         }
       }
+      // a part-ticked box shows a centred dash, and a radio a centred dot; appearance none hands the drawing to the app
+      if (el.matches('input[type=checkbox]:not([switch])') && el.checked && !el.indeterminate && cs.appearance !== 'none') it.nativeTick = true;
       if (/^inline$/.test(cs.display)) it.inline = true;
       if (kind === 'text' && cs.textAlign === 'center') it.wordsCentred = true;
       if (/^(absolute|fixed)$/.test(cs.position)) it.positioned = true;
