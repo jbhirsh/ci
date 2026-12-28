@@ -7,7 +7,8 @@ import { codeOf, commentOnly } from './code.ts';
 const api = createRequire(import.meta.url)('typescript') as typeof ts;
 /** Words that can't close a comment or start a directive. */
 const note = fc.stringMatching(/^[a-z ]{0,30}$/).map((s) => `so ${s}`);
-const name = fc.stringMatching(/^v[a-z0-9]{1,6}$/);
+/** The digit keeps a keyword such as `var` from being drawn: no script can declare one. */
+const name = fc.stringMatching(/^v[0-9][a-z0-9]{0,5}$/);
 
 describe('for any input', () => {
   it('never throws', () => {
