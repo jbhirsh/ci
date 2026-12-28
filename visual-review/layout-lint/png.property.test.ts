@@ -1,6 +1,7 @@
 import fc from 'fast-check';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
+import { parts } from '../../lib/test-parts.ts';
 import { PIXELS } from '../../lib/pixels.ts';
 import type { Image } from '../../lib/pixels.ts';
 import { readPng } from './png.ts';
@@ -10,7 +11,7 @@ const pixels = (i: Image) => ({ width: i.width, height: i.height, data: Buffer.f
 
 // any picture, in either colour type and with any filter, reads back as pngjs reads it
 describe('readPng, for any picture', () => {
-  it('gives the pixels pngjs gives', () => {
+  it.each(parts(3))('gives the pixels pngjs gives (part %i)', () => {
     fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 24 }),
@@ -25,7 +26,7 @@ describe('readPng, for any picture', () => {
           expect(pixels(readPng(file))).toEqual(pixels(PIXELS.read(file)));
         },
       ),
-      { numRuns: 300 },
+      { numRuns: 100 },
     );
   });
 });
