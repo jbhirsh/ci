@@ -1004,6 +1004,8 @@ describe('prepare and readPrepared', () => {
     for (const [value, message] of [
       [[], 'is not what prepare writes'],
       [{ appSha: 'main', settings: {} }, 'prepared.json appSha must be a full commit SHA'],
+      [{ appSha: `x${CI_SHA}`, settings: {} }, 'prepared.json appSha must be a full commit SHA'],
+      [{ appSha: `${CI_SHA}0`, settings: {} }, 'prepared.json appSha must be a full commit SHA'],
       [{ appSha: CI_SHA, settings: [] }, 'settings must map paths to text'],
       [{ appSha: CI_SHA, settings: { a: 1 } }, 'settings must map paths to text'],
     ] as [unknown, string][]) {
@@ -1836,6 +1838,20 @@ describe('publish, the errors it raises', () => {
     const failed = await run({ app: 'sift', ci, remote, github: { ...github, graphql } }).catch((error) => error);
     expect(failed.message).toContain('jbhirsh/sift#1 (Auto merge is not allowed)');
     expect(failed.cause).toBe(refused);
+  });
+
+  it.each([
+    ['the first line gh printed, past a blank one', 'Command failed', '\n gh: Refused\n'],
+    ['the message, past a blank line, when gh printed nothing', '\n gh: Refused', ''],
+  ])('gives as the reason %s', async (_, message, stderr) => {
+    const ci = ciRoot();
+    const remote = appRemote({ '.github/workflows/hello.yml': 'old\n' });
+    const github = fakeGitHub('jbhirsh/sift', remote.bare);
+    const graphql: Graphql = (query, variables) => {
+      if (query.includes('enablePullRequestAutoMerge')) throw Object.assign(new Error(message), { stderr });
+      return github.graphql(query, variables);
+    };
+    await expect(run({ app: 'sift', ci, remote, github: { ...github, graphql } })).rejects.toThrow('(gh: Refused)');
   });
 
   it('keeps the error of a refused PR as its cause, and names its first line trimmed', async () => {
