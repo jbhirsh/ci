@@ -3,6 +3,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { addedLines, checkPr, markersOf, openedBy, removedLines, waiverOf } from './gif-check.ts';
+import { typescriptFor } from '../comment-only/git.ts';
+
+// Loads TypeScript, so no one test waits for it.
+typescriptFor();
 
 describe('removedLines', () => {
   it('takes the removed lines of a patch, never its additions, and keeps a removed `--x` line', () => {

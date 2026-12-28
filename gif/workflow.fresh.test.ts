@@ -5,6 +5,10 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { typescriptFor } from '../comment-only/git.ts';
+
+// Loads TypeScript, so no one test waits for it.
+typescriptFor();
 
 let gif: typeof import('./workflow.ts');
 beforeEach(async () => {
