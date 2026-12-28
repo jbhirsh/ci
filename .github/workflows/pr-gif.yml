@@ -18,7 +18,7 @@
 #           actions: write    # only an app whose CI records videos (sift)
 #         uses: jbhirsh/ci/.github/workflows/pr-gif.yml@main
 #         with:
-#           pr: ${{ inputs.pr || 0 }}
+#           pr: ${{ fromJSON(inputs.pr || 0) }}
 #           scenarios: ${{ inputs.scenarios }}
 #           side-by-side: ${{ inputs.side-by-side == true }}
 #           after-only: ${{ inputs.after-only == true }}
