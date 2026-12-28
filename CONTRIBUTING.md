@@ -453,6 +453,16 @@ reviews each, and puts its table in the description. The reusable
 `.github/workflows/visual-review.yml` is what the apps called before ci#230 and stays until no
 app does.
 
+- **A merge that changes no screen takes no pictures on main** (`visual-shots/reuse.ts`).
+  - Main reuses the pictures of the merge before it. A file under `scripts/` counts as a change
+    only when a file that can change a screen uses it (`visual-shots/scripts.ts`).
+  - While that merge's run is still going, main's run only names its commit
+    (`visual-shots/same-as.ts`). Visual review compares with that commit, and its run isn't
+    cancelled.
+  - If that run then fails, visual review starts main's screenshots again
+    (`visual-review/retake.ts`).
+  - Pictures over a week old aren't reused.
+
 - **One row for a split screenshot run.** A matrix shows a row per part in a PR's checks. So an
   app can have its PR start the screenshot workflow as a run of its own, with two actions:
   - `visual-shots/start` goes in a job of a `pull_request` workflow that runs none of the PR's

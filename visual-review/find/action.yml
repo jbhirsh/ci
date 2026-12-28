@@ -5,7 +5,8 @@ description: >-
   jobs' matrices, each with its PR's or mockup issue's number (a mockup's
   from its shots' manifest, downloaded here). Run from a checkout of the
   app's default branch, for its `visual-review` settings; it runs nothing
-  of a PR's. Needs actions, contents, pull-requests and statuses read.
+  of a PR's. Needs actions, contents, pull-requests and statuses read. With actions
+  write it also takes main's screenshots again after a failed run (../retake.ts).
 
 inputs:
   github-token:

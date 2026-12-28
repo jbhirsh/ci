@@ -1,10 +1,11 @@
 // Cancels main's older screenshot runs that nothing compares against. A PR compares with the main
 // commit it was merged onto. Each open PR keeps main's tip at its PR runs that take or start
 // screenshots. It also keeps the base of GitHub's current test merge commit, which can be older.
-// Mockup runs' commits are kept too.
+// Mockup runs' commits are kept too, and any a kept one shares.
 //
 //   node supersede.ts   (in a push to main's job; env: GITHUB_REPOSITORY, GITHUB_REF_NAME,
-//                        GITHUB_RUN_ID, GH_TOKEN with actions: write)
+//                        GITHUB_RUN_ID, GH_TOKEN with actions: write; reuse.ts's
+//                        VISUAL_SHOTS_SAME_AS)
 
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -14,6 +15,7 @@ import { isMain } from '../lib/entry.ts';
 import { pages } from '../lib/github.ts';
 import { dispatchedPr } from '../lib/pr-run.ts';
 import { settings } from '../visual-review/settings.ts';
+import { sameAs } from './same-as.ts';
 import type { Api } from '../lib/comment.ts';
 
 /**
@@ -85,6 +87,22 @@ export function needed(
 }
 
 /**
+ * Adds the commits whose pictures the kept ones share. A run still going may not have said yet, so
+ * the tip before it is kept too. Had it chosen to take its own, it would have cancelled that one.
+ */
+function keepShared(api: Api, repo: string, keep: Map<string, string>, pushes: readonly Run[], current: number): void {
+  // A Map's loop also visits what is added on the way.
+  for (const [sha, who] of keep) {
+    // GitHub lists the newest first.
+    const i = pushes.findIndex((run) => run.head_sha === sha);
+    const run = pushes[i];
+    if (!run || run.id === current) continue;
+    const next = sameAs(api, repo, run.id) ?? (run.status === 'completed' ? undefined : pushes[i + 1]?.head_sha);
+    if (next && !keep.has(next)) keep.set(next, who);
+  }
+}
+
+/**
  * Cancels each older unfinished main run that nothing needs, saying what was done as it goes. One
  * that can't be cancelled doesn't stop the rest.
  */
@@ -107,6 +125,8 @@ export function supersede(
     return;
   }
   const keep = needed(api, repo, workflow, shooters(root, workflow), listed.workflow_runs);
+  if (env.VISUAL_SHOTS_SAME_AS) keep.set(env.VISUAL_SHOTS_SAME_AS, 'this merge');
+  keepShared(api, repo, keep, listed.workflow_runs, Number(current));
   for (const run of older) {
     const name = `run ${run.id} (${run.head_sha.slice(0, 7)})`;
     const who = keep.get(run.head_sha);

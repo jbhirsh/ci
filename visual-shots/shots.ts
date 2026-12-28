@@ -59,6 +59,8 @@ export type Manifest = {
   mockupIssue: number | null;
   /** the checked-out files' git tree, which reuse.ts matches main's against */
   tree?: string;
+  /** when the shots were taken, in epoch milliseconds, whichever run took them */
+  taken?: number;
 };
 
 /**
@@ -90,6 +92,7 @@ export function parseManifest(value: unknown): Manifest {
     event: m.event,
     mockupIssue: issue as number | null,
     ...(typeof m.tree === 'string' && SHA.test(m.tree) ? { tree: m.tree } : {}),
+    ...(Number.isSafeInteger(m.taken) ? { taken: m.taken as number } : {}),
   };
 }
 
@@ -257,7 +260,7 @@ function join(root: string, s: Settings, from: string, count: number, env: Recor
 /**
  * Run from the app's checkout. mockup reads MOCKUP_PATCH, MOCKUP_ISSUE, DEFAULT_BRANCH and
  * GITHUB_REF from env, never spliced into scripts. collect reads GITHUB_EVENT_NAME, MOCKUP_ISSUE,
- * VISUAL_SHOTS_PR, VISUAL_SHOTS_MOCKUP and LAYOUT_PASSED_OUT
+ * VISUAL_SHOTS_PR, VISUAL_SHOTS_MOCKUP, VISUAL_SHOTS_TAKEN and LAYOUT_PASSED_OUT
  * (where main's list is written).
  */
 export function main(argv: string[], env: Record<string, string | undefined>, root: string = appRoot()) {
@@ -295,6 +298,8 @@ export function main(argv: string[], env: Record<string, string | undefined>, ro
       tree: execFileSync('git', ['rev-parse', 'HEAD^{tree}'], { cwd: root, encoding: 'utf8' }).trim(),
       event,
       mockupIssue: issue,
+      // Reused shots (reuse.ts) are as old as the run that took them.
+      taken: Number(env.VISUAL_SHOTS_TAKEN) || Date.now(),
     });
     writeFileSync(path.join(out, MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`);
     if (issue === null) layoutList(root, env.LAYOUT_PASSED_OUT);

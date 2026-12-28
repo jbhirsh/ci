@@ -39,7 +39,23 @@ runs:
         # otherwise enable setup-node caching, saving one from a run with unreviewed code.
         package-manager-cache: false
 
+    # Main's own shots, still being taken for an earlier commit (reuse.ts): keep only its name
+    # (same-as.ts). An artifact needs a file, so it holds the commit.
+    - name: Name the commit whose shots these are
+      if: env.VISUAL_SHOTS_SAME_AS != ''
+      shell: bash
+      run: echo "$VISUAL_SHOTS_SAME_AS" > "$RUNNER_TEMP/visual-shots-same-as"
+
+    - if: env.VISUAL_SHOTS_SAME_AS != ''
+      uses: actions/upload-artifact@v7
+      with:
+        name: visual-shots-same-as-${{ env.VISUAL_SHOTS_SAME_AS }}
+        path: ${{ runner.temp }}/visual-shots-same-as
+        if-no-files-found: error
+        retention-days: 90
+
     - name: Collect the shots
+      if: env.VISUAL_SHOTS_SAME_AS == ''
       shell: bash
       env:
         MOCKUP_ISSUE: ${{ inputs.mockup-issue }}
@@ -48,7 +64,8 @@ runs:
         LAYOUT_PASSED_OUT: ${{ runner.temp }}/layout-passed
       run: node "$GITHUB_ACTION_PATH/shots.ts" collect "$OUT"
 
-    - uses: actions/upload-artifact@v7
+    - if: env.VISUAL_SHOTS_SAME_AS == ''
+      uses: actions/upload-artifact@v7
       with:
         name: visual-shots
         path: ${{ runner.temp }}/visual-shots
@@ -64,7 +81,8 @@ runs:
     # The screens the layout lint passed, for PR runs to skip (layout-lint/passed.ts). Only main's
     # runs keep one, apart from the shots so a part can fetch it alone. None without the lint.
     - if: >-
-        (github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        env.VISUAL_SHOTS_SAME_AS == ''
+        && (github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         && inputs.mockup-issue == '')
         && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
       uses: actions/upload-artifact@v7

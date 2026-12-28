@@ -18,6 +18,7 @@ import { isPrRun } from '../lib/pr-run.ts';
 import { pullOfRun } from '../lib/run-pr.ts';
 import { MANIFEST, parseManifest } from '../visual-shots/shots.ts';
 import { outsideOwnBlocks } from './record.ts';
+import { retake } from './retake.ts';
 import { settings } from './settings.ts';
 import { approvalsOpened, waitsOnMain } from './status.ts';
 import { posting, verdictOn } from './verdict.ts';
@@ -283,11 +284,15 @@ export function main(
   if (!s) throw new Error('.github/ci.json has no visual-review key');
   const payload = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH ?? '', 'utf8'));
   const repo = env.GITHUB_REPOSITORY ?? '';
+  const main = env.DEFAULT_BRANCH ?? 'main';
+  if (env.GITHUB_EVENT_NAME === 'workflow_run') {
+    retake({ run: payload.workflow_run, repo, main, workflow: s.workflow, api, log: console.log });
+  }
   const found = targets({
     name: env.GITHUB_EVENT_NAME ?? '',
     payload,
     repo,
-    main: env.DEFAULT_BRANCH ?? 'main',
+    main,
     workflow: s.workflow,
     api,
     log: console.log,

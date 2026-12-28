@@ -2,7 +2,8 @@ name: Reuse screenshots
 description: >-
   On a push to main, takes a finished run's screenshots when this commit's
   can't differ from them (../reuse.ts says when), leaving them where the tests
-  would write them: follow it with visual-shots to upload them. It also
+  would write them. While that run is still going, it only names its commit.
+  Follow it with visual-shots, which uploads either. It also
   cancels main's older runs that nothing compares against (../supersede.ts).
   Needs a checkout with history, and contents, actions and pull-requests read.
   Cancelling needs actions: write; without it, it only says so.
@@ -17,7 +18,7 @@ inputs:
 
 outputs:
   reused:
-    description: "true when the shots are in place; else take them."
+    description: "true when the tests needn't run: the shots are in place, or visual-shots names the commit whose run takes them."
     value: ${{ steps.reuse.outputs.reused }}
 
 runs:

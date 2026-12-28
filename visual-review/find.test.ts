@@ -424,6 +424,8 @@ describe('latestRun', () => {
   });
 });
 
+const WAITING = `GET repos/${REPO}/actions/workflows/visual.yml/runs?event=workflow_dispatch&head_sha=${HEAD}&status=completed&per_page=20`;
+
 describe('main', () => {
   it("reads the event and the app's settings, and writes the matrix", async () => {
     const { mkdirSync, mkdtempSync, readFileSync, writeFileSync } = await import('node:fs');
@@ -484,6 +486,13 @@ describe('main', () => {
         }),
       );
       expect(found).toEqual([{ kind: 'pr', number: 5, run: 11 }]);
+      // A failed run of main's looks at whether its tip counted on it (retake.ts).
+      writeFileSync(file, JSON.stringify(wr({ event: 'push', head_branch: 'trunk', conclusion: 'failure' })));
+      seen.length = 0;
+      const failed = { GITHUB_EVENT_PATH: file, GITHUB_REPOSITORY: REPO, DEFAULT_BRANCH: 'trunk' };
+      const quiet = spy({ [`GET repos/${REPO}/pulls?state=open&base=trunk&per_page=100&page=1`]: [], [WAITING]: {} });
+      main({ ...failed, GITHUB_EVENT_NAME: 'workflow_run' }, quiet);
+      expect(seen[0]).toBe(`repos/${REPO}/actions/runs/11/artifacts?name=visual-shots`);
       const written = readFileSync(outputs, 'utf8');
       expect(written).toMatch(/targets<<(\S+)\n\[\]\n\1\nany<<(\S+)\nfalse\n\2\n/);
       expect(written).toMatch(/targets<<(\S+)\n\[\{"kind":"pr","number":5,"run":11\}\]\n\1\nany<<(\S+)\ntrue\n\2\n/);
