@@ -4,6 +4,10 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { fixtureReport, main, run as runCli, textOf } from './cli.ts';
 import { readFacts } from './read.ts';
+import { typescriptFor } from '../comment-only/git.ts';
+
+// Loads TypeScript, so no one test waits for it.
+typescriptFor();
 
 /** A collected folder: two shots, an offered list of three keys. */
 function folder(extra: { lines?: string[]; offered?: object; exceptions?: unknown } = {}) {
