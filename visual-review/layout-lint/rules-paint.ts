@@ -167,6 +167,9 @@ export function wordsNearControls(screen: Screen, reach: number): boolean {
   });
 }
 
+/** The part of an item's box that is drawn: a box that scrolls sideways hides the rest. */
+const seenBox = ({ box, inView }: Item): Box => (inView ? { ...box, x: box.x + inView.from, w: inView.w } : box);
+
 /** Two controls or texts drawn over each other, neither inside the other; and words running into a control. */
 export function overlapping(screen: Screen): Finding[] {
   const out: Finding[] = [];
@@ -174,8 +177,8 @@ export function overlapping(screen: Screen): Finding[] {
   const cs = screen.items.filter((i) => i.kind === 'control' || i.kind === 'text');
   for (const [i, first] of cs.entries()) {
     for (const second of cs.slice(i + 1)) {
-      const a = first.box;
-      const b = second.box;
+      const a = seenBox(first);
+      const b = seenBox(second);
       const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
       const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
       // a control and the words in it are one thing: only like meets like
@@ -201,8 +204,9 @@ export function overlapping(screen: Screen): Finding[] {
     // A field's words mirrored under it share its box. Cut by a scroll, their ink is read from what covers them.
     if (t.cutByScroll && within(t.box, c.box) && within(c.box, t.box)) continue;
     const a = t.ink ?? t.box;
-    const { w, h } = shared(a, c.box);
-    if (w <= 2 || h <= 2 || within(a, c.box) || within(c.box, a)) continue;
+    const over = seenBox(c);
+    const { w, h } = shared(a, over);
+    if (w <= 2 || h <= 2 || within(a, over) || within(over, a)) continue;
     out.push(
       make(t, 'overlapping', `${t.label} runs into ${c.label}`, `they share ${Math.round(w)} by ${Math.round(h)}px`),
     );

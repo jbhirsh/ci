@@ -128,6 +128,10 @@ export function iconSize(screen: Screen): Finding[] {
 /** The largest a visible icon-sized control gets: the tap area, not the drawing, is 44px. */
 export const BIG_CONTROL = 40;
 
+/** Whether two keys fill squares of one size in their pad. */
+const sameSquare = (a: Item, b: Item): boolean =>
+  !!a.square && !!b.square && Math.abs(a.square.w - b.square.w) <= 1 && Math.abs(a.square.h - b.square.h) <= 1;
+
 /** A small control (an icon button) draws small and answers a tap through an invisible area. */
 export function bigControl(screen: Screen): Finding[] {
   const out: Finding[] = [];
@@ -135,6 +139,9 @@ export function bigControl(screen: Screen): Finding[] {
     // a button with words, or a picture button (a cover), is not an icon that should draw small
     if (it.kind !== 'control' || !it.iconOnly || it.box.w > 96) continue;
     if (it.box.w <= BIG_CONTROL || it.box.h <= BIG_CONTROL) continue;
+    // a keypad's Delete is as big as its digits
+    if (screen.items.some((o) => o.kind === 'control' && !o.iconOnly && o.group === it.group && sameSquare(o, it)))
+      continue;
     out.push(
       make(
         it,

@@ -77,6 +77,24 @@ describe.skipIf(!hasBrowser)('a big empty gap on a phone', () => {
     expect(await gaps(body)).toEqual([]);
   });
 
+  it('is not made by a list’s row scrolled out of view, over whatever is drawn below the list', async () => {
+    const list = (overflow: string) =>
+      `<div style="height:100px;overflow:${overflow}"><p>First</p>${gap(85)}<p>Row</p></div><div class="card" style="padding:80px 16px"><p>Middle</p></div>`;
+    const inCard = async (overflow: string) => (await found(list(overflow), rule)).length;
+    // shown over the card, the row is in it, with a gap under it
+    expect(await inCard('visible')).toBe((await inCard('auto')) + 1);
+  });
+
+  it.each([
+    ['fixed', 'position:fixed;left:16px;top:56px'],
+    ['placed on the page', 'position:absolute;left:16px;top:56px'],
+  ])('is filled by words %s, though the list they are in clips the rest', async (_, words) => {
+    const page = (inside: string) =>
+      `<div style="height:20px;overflow:hidden"><p>Top</p>${inside}</div>${gap(60)}<p>Bottom</p>`;
+    expect(await gaps(page(''))).toEqual(['fix']);
+    expect(await gaps(page(`<p style="${words}">Between</p>`))).toEqual([]);
+  });
+
   it('names the item under the gap on a scrolled page', async () => {
     const marked = `${gap(200)}<p>Top</p>${gap(60)}<p data-lint-ok="dead-band: approved">Under</p>`;
     const far = `${gap(100)}<p>Far below</p>`.repeat(1) + gap(900);

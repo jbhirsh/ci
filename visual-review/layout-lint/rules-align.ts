@@ -276,6 +276,9 @@ export function sameSize(screen: Screen): Finding[] {
   return out;
 }
 
+/** An item's size to compare. A key's is over the squares it spans: a keypad's wide 0 is three. */
+const sizeOf = (it: Item, dim: 'w' | 'h'): number => (it.square ?? it.box)[dim];
+
 /** One family of items, one dimension: the odd one out, or how two of a kind differ. */
 function sameSizeOf(g: Item[], dim: 'w' | 'h', out: Finding[]): void {
   const word = dim === 'w' ? ['wider', 'narrower'] : ['taller', 'shorter'];
@@ -283,13 +286,13 @@ function sameSizeOf(g: Item[], dim: 'w' | 'h', out: Finding[]): void {
   if (g.length === 2) {
     // two of a kind can't name an odd one out, so the second says how it differs from the first
     const [a, b] = g;
-    if (Math.abs(a.box[dim] - b.box[dim]) > SIZE_LIMIT) {
+    if (Math.abs(sizeOf(a, dim) - sizeOf(b, dim)) > SIZE_LIMIT) {
       out.push(
         make(
           b,
           'same-size',
-          `${b.label} is ${ratio(b.box[dim], a.box[dim], word[0], word[1])} than ${a.label} beside it`,
-          `${noun} ${num(b.box[dim])}px against ${num(a.box[dim])}px (limit ${SIZE_LIMIT}px)`,
+          `${b.label} is ${ratio(sizeOf(b, dim), sizeOf(a, dim), word[0], word[1])} than ${a.label} beside it`,
+          `${noun} ${num(sizeOf(b, dim))}px against ${num(sizeOf(a, dim))}px (limit ${SIZE_LIMIT}px)`,
           a,
         ),
       );
@@ -297,11 +300,11 @@ function sameSizeOf(g: Item[], dim: 'w' | 'h', out: Finding[]): void {
     return;
   }
   const u = usual(
-    g.map((i) => i.box[dim]),
+    g.map((i) => sizeOf(i, dim)),
     SIZE_LIMIT,
   );
   for (const it of g) {
-    const v = it.box[dim];
+    const v = sizeOf(it, dim);
     if (Math.abs(v - u) <= SIZE_LIMIT) continue;
     out.push(
       make(

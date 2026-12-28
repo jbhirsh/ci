@@ -134,8 +134,8 @@ export type Item = {
   alert?: boolean;
   /** words set in capitals (a small section label), which a heading may be smaller than lines under */
   upper?: boolean;
-  /** fixed, or stuck at the top or bottom of its screen or scrolling box (not scrolled when fixed) */
-  pinned?: 'top' | 'bottom';
+  /** fixed, or stuck at an edge of its screen or scrolling box (not scrolled when fixed) */
+  pinned?: 'top' | 'bottom' | 'left' | 'right';
   /** of five points on it, how many are covered (3 or more: not judged, only reported) */
   buried?: number;
   /** In a floating layer (a menu or popover), which is drawn over other things by design. */
@@ -154,6 +154,8 @@ export type Item = {
   paint?: { bg: string; border: string; radius: number };
   /** an input, select or text area, or a box holding one: a field to type or pick in */
   field?: boolean;
+  /** a control in a grid of rows and columns (a keypad): its size over the squares it spans */
+  square?: { w: number; h: number };
   /** a control that holds only a small picture, no words: an icon button */
   iconOnly?: boolean;
   /** how far the control answers a tap, for a control */
@@ -186,6 +188,8 @@ export type Item = {
   labelBox?: Box;
   /** partly out of a list or the screen, or a box with rows left out: only visible ink shows */
   cutByScroll?: boolean;
+  /** cut by a box that scrolls sideways: how far across the part in view starts, and its width */
+  inView?: { from: number; w: number };
   /** Under a pinned bar only where the page is scrolled now: scrolling gets it out. */
   underBar?: boolean;
   /** A box for several lines of typing, or one holding such a box. */

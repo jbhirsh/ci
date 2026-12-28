@@ -74,6 +74,8 @@ describe('besideWords: an icon scrolled partly out of its list', () => {
 
   it('is not judged on the ink the picture holds only in part', () => {
     expect(besideWords(screen([pill(), icon(3, { cutByScroll: true })]))).toEqual([]);
+    // or half under a pinned heading, where only the half that shows is in the picture
+    expect(besideWords(screen([pill(), icon(3, { underBar: true })]))).toEqual([]);
     expect(besideWords(screen([pill(), icon(3)]))).toHaveLength(1);
   });
 });
