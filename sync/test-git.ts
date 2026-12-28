@@ -1,6 +1,6 @@
 // An in-memory git for the sync's tests, speaking the commands sync.ts and its fake GitHub run.
 // Each real git command is a process, and one publish runs dozens, which is too slow for a unit
-// test. Objects are hashed as git hashes them, so ids match. test-git.test.ts holds its answers
+// test. Objects are hashed as git hashes them, so ids match. test-git.integration.test.ts holds its answers
 // equal to real git's.
 
 import { createHash } from 'node:crypto';

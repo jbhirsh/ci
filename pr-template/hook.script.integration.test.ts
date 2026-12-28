@@ -14,6 +14,9 @@ vi.doMock('./body.ts', () => body);
 // So is prose/check.ts, with the rules it loads.
 const prose = await vi.importActual<typeof import('../prose/check.ts')>('../prose/check.ts');
 vi.doMock('../prose/check.ts', () => prose);
+// And commits/check.ts.
+const commits = await vi.importActual<typeof import('../commits/check.ts')>('../commits/check.ts');
+vi.doMock('../commits/check.ts', () => commits);
 
 const script = fileURLToPath(new URL('./hook.ts', import.meta.url));
 const bad = `${'a'.repeat(40)}\x1f\x1fD\x1fd@e.f\x1f${'A'.repeat(73)}\n\nWhy.\n\x1e`;

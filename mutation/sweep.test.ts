@@ -1,14 +1,14 @@
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { stepOutputs } from '../lib/test-script.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { stepOutputs } from '../lib/test-script.ts';
 import {
   fileWeights,
   main,
   mergeReports,
   mutantWeight,
   plan,
+  relatedTests,
   reportWeights,
   DRY_RUN_MINUTES,
   shardConfig,
@@ -20,13 +20,11 @@ import {
   verdict,
 } from './sweep.ts';
 import { allMutants, counts } from './report.ts';
-import { cleanRepos, isolateGit, repo, writeFiles } from './test-repo.ts';
+import { cleanRepos, folder, writeFiles } from './test-repo.ts';
+import { STATIC, at, config, mutant, sweepApp } from './test-sweep.ts';
 import type { Report } from './report.ts';
 
 const CWD = '/home/runner/work/sift/sift';
-// Stryker's reason for a static mutant it skipped under ignoreStatic.
-const STATIC = 'Static mutant (and "ignoreStatic" was enabled)';
-
 describe('mutantWeight', () => {
   it('counts one run plus each covering test', () => {
     expect(mutantWeight({ status: 'Killed', coveredBy: ['1', '2', '3'] })).toBe(4);
@@ -103,6 +101,13 @@ describe('reportWeights', () => {
     expect(reportWeights(report, CWD, true)).toEqual(new Map([['src/a.ts', 2 + 2]]));
     expect(reportWeights(report, CWD)).toEqual(new Map([['src/a.ts', 2]]));
     expect(reportWeights({ files: report.files }, CWD, true)).toEqual(new Map([['src/a.ts', 2 + 2]]));
+  });
+});
+
+describe('relatedTests', () => {
+  it('counts the tests that cover the mutants a load does not run', () => {
+    expect(relatedTests([{ coveredBy: ['1', '2'] }, { coveredBy: ['2'] }, { static: true, coveredBy: ['3'] }])).toBe(2);
+    expect(relatedTests([{ status: 'NoCoverage' }])).toBe(0);
   });
 });
 
@@ -312,19 +317,6 @@ describe('shardConfig', () => {
   });
 });
 
-const at = (line: number, column = 1) => ({ start: { line, column } });
-const mutant = (id: string, status: string, extra: Record<string, unknown> = {}) => ({
-  id,
-  status,
-  mutatorName: 'X',
-  location: at(1),
-  ...extra,
-});
-
-const config = {
-  mutate: ['src/**/*.ts', '!**/*.d.ts'],
-  thresholds: { high: 80, low: 60, break: 68 },
-};
 // A config whose PR runs skip static mutants, as one testing them in the sweep needs.
 const skipsStatic = { ...config, ignoreStatic: true };
 
@@ -597,12 +589,7 @@ describe('verdict', () => {
 
 // The command line, in a throwaway app.
 describe('main', () => {
-  let restore: () => void;
   let out: ReturnType<typeof stepOutputs>;
-  beforeAll(() => {
-    restore = isolateGit();
-  });
-  afterAll(() => restore());
   afterEach(() => {
     cleanRepos();
     vi.restoreAllMocks();
@@ -610,37 +597,10 @@ describe('main', () => {
   });
 
   function app(mutation: Record<string, unknown> = {}, stryker: Record<string, unknown> = config) {
-    const dir = mkdtempSync(path.join(tmpdir(), 'sweep-out-'));
-    out = stepOutputs();
-    vi.stubEnv('GITHUB_OUTPUT', out.file);
-    vi.stubEnv('GITHUB_STEP_SUMMARY', path.join(dir, 'summary'));
-    vi.spyOn(console, 'log').mockImplementation(() => {});
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    return repo({
-      '.github/ci.json': JSON.stringify({ mutation: { sweep: { shards: 2 }, ...mutation } }),
-      'stryker.config.json': JSON.stringify(stryker),
-      'src/a.ts': 'a\nb\nc',
-      'src/b.ts': 'a',
-      'src/c.ts': 'a\nb',
-      'src/x.d.ts': 'x',
-      'README.md': 'r',
-    }).root;
+    const made = sweepApp(folder, { mutation, stryker });
+    out = made.out;
+    return made.root;
   }
-
-  it('plans, writing the matrix and count for Actions', () => {
-    const root = app();
-    writeFiles(root, {
-      'last.json': JSON.stringify({ files: { 'src/c.ts': { mutants: [{ status: 'Killed' }] } } }),
-    });
-    expect(main(['plan', 'last.json'], root)).toBe(0);
-    // c.ts is 1 over its 2 lines: a.ts (3 lines) weighs 2, b.ts 1.
-    expect(out.read()).toEqual({
-      matrix: '{"include":[{"shard":1,"mutate":"src/a.ts"},{"shard":2,"mutate":"src/b.ts,src/c.ts"}]}',
-      count: '2',
-    });
-    expect(main(['plan'], root)).toBe(0);
-    expect(main(['plan', 'missing.json'], root)).toBe(0);
-  });
 
   it('writes the shard config', () => {
     const root = app();
@@ -664,40 +624,6 @@ describe('main', () => {
     const root = app({ sweep: { shards: 2, ignoreStatic: false } }, skipsStatic);
     expect(main(['config', 'shard.json'], root)).toBe(0);
     expect(JSON.parse(readFileSync(path.join(root, 'shard.json'), 'utf8')).ignoreStatic).toBe(false);
-  });
-
-  it('plans static mutants as the tests loading their file only when the sweep tests them', () => {
-    // a.ts's static mutant, ignored last time, runs the one test loading it: 2 more,
-    // 4 against b.ts's 3. Ignored it weighs nothing, leaving b.ts heavier.
-    const last = {
-      files: {
-        'src/a.ts': {
-          mutants: [
-            { status: 'Ignored', static: true, statusReason: STATIC },
-            { status: 'Killed', coveredBy: ['0'] },
-          ],
-        },
-        'src/b.ts': { mutants: [{ status: 'Killed', coveredBy: ['0', '1'] }] },
-        'src/c.ts': { mutants: [] },
-      },
-      testFiles: {
-        't.ts': {
-          tests: [
-            { id: '0', name: 'x' },
-            { id: '1', name: 'y' },
-          ],
-        },
-      },
-    };
-    const split = (root: string) => {
-      writeFiles(root, { 'last.json': JSON.stringify(last) });
-      expect(main(['plan', 'last.json'], root)).toBe(0);
-      return out.read().matrix;
-    };
-    expect(split(app({ sweep: { shards: 2, ignoreStatic: false } }, skipsStatic))).toBe(
-      '{"include":[{"shard":1,"mutate":"src/a.ts"},{"shard":2,"mutate":"src/b.ts,src/c.ts"}]}',
-    );
-    expect(split(app())).toBe('{"include":[{"shard":1,"mutate":"src/b.ts"},{"shard":2,"mutate":"src/a.ts,src/c.ts"}]}');
   });
 
   const shardDir = (root: string, shards: Record<string, unknown>) => {

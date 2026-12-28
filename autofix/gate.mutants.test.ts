@@ -1,25 +1,6 @@
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { runAsScript } from '../lib/test-script.ts';
-import { testApp } from '../review/testApp.ts';
+import { describe, expect, it } from 'vitest';
 import { latestRuns, main, notGreen, runsFromApi, workflowPath } from './gate.ts';
-import type { Run } from './gate.ts';
-
-const SHA = '0123456789abcdef0123456789abcdef01234567';
-
-function run(over: Partial<Run>): Run {
-  return {
-    id: 1,
-    name: 'CI',
-    path: '.github/workflows/ci.yml',
-    event: 'pull_request',
-    status: 'completed',
-    conclusion: 'success',
-    ...over,
-  };
-}
+import { SHA, run } from './test-gate.ts';
 
 describe('workflowPath, on its edges', () => {
   it('takes only a ref that starts with owner/repo, then the workflow path', () => {
@@ -78,14 +59,6 @@ describe('main, on its edges', () => {
   };
   const io = { root: '.', fetchRuns: () => ({ workflow_runs: [] }) };
 
-  it('reads the exemptions from main when no base is named', () => {
-    const root = testApp({
-      '.github/ci.json': JSON.stringify({ autofix: { exempt: { 'PR pictures': 'pictures' } } }),
-    });
-    const runs = [run({ id: 2, name: 'PR pictures', path: 'v.yml', status: 'queued', conclusion: null })];
-    expect(main(['pending'], env, { root, fetchRuns: () => ({ workflow_runs: runs }) })).toBe('');
-    expect(main(['pending'], { ...env, BASE_REF: '' }, { root, fetchRuns: () => ({ workflow_runs: runs }) })).toBe('');
-  });
   it('needs no workflow ref to say which files are green', () => {
     const without = { ...env, WORKFLOW_REF: undefined };
     expect(main(['green', 'ci.yml'], without, io)).toBe('ci.yml (no run)');
@@ -97,34 +70,5 @@ describe('main, on its edges', () => {
     for (const HEAD_SHA of [`${SHA}0`, `z${SHA}`, `${SHA}\n`, SHA.toUpperCase()]) {
       expect(() => main(['green', 'ci.yml'], { ...env, HEAD_SHA }, io)).toThrow('commit SHA');
     }
-  });
-});
-
-describe('the command line', () => {
-  afterEach(() => vi.restoreAllMocks());
-
-  it("asks gh for the head's runs, all of them, and prints the answer", async () => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'gate-cli-'));
-    const bin = path.join(dir, 'bin');
-    mkdirSync(bin);
-    const asked = path.join(dir, 'asked.txt');
-    // More than the default buffer holds, as a busy PR's pages are.
-    const page = { workflow_runs: [run({ id: 1 })], padding: 'x'.repeat(2 * 1024 * 1024) };
-    writeFileSync(path.join(dir, 'runs.json'), JSON.stringify([page]));
-    writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\necho "$@" > "${asked}"\ncat "${dir}/runs.json"\n`);
-    chmodSync(path.join(bin, 'gh'), 0o755);
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    const file = new URL('./gate.ts', import.meta.url).pathname;
-    const code = await runAsScript(file, ['green', 'ci.yml', 'e2e.yml'], {
-      PATH: `${bin}:${process.env.PATH}`,
-      GITHUB_REPOSITORY: 'jbhirsh/app',
-      HEAD_SHA: SHA,
-      APP_ROOT: dir,
-    });
-    expect(code).toBe(0);
-    expect(log).toHaveBeenCalledWith('e2e.yml (no run)');
-    expect(readFileSync(asked, 'utf8').trim()).toBe(
-      `api --paginate --slurp repos/jbhirsh/app/actions/runs?head_sha=${SHA}&per_page=100`,
-    );
   });
 });

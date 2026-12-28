@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { stepOutputs } from '../lib/test-script.ts';
 import {
   build,
@@ -17,7 +17,7 @@ import {
   TEST_GLOBS,
   TOP_FILES,
 } from './sweep-report.ts';
-import { cleanRepos, isolateGit, repo, writeFiles } from './test-repo.ts';
+import { cleanRepos, folder, writeFiles } from './test-repo.ts';
 import type { Report } from './report.ts';
 
 // BoardGames' shard 2 of 2 December, as Stryker printed it (colours kept).
@@ -125,6 +125,16 @@ describe('fileCounts and filesLeft', () => {
   });
 });
 
+describe('filesLeft, by file', () => {
+  it('puts the most left first, whatever they are', () => {
+    const uncovered = { mutants: mutants(['NoCoverage', 'NoCoverage', 'NoCoverage']) };
+    const survived = { mutants: mutants(['Survived', 'Survived']) };
+    const left = (files: Report['files']) => filesLeft({ files }, '/app').map((f) => f.file);
+    expect(left({ 'a.ts': survived, 'b.ts': uncovered })).toEqual(['b.ts', 'a.ts']);
+    expect(left({ 'b.ts': uncovered, 'a.ts': survived })).toEqual(['b.ts', 'a.ts']);
+  });
+});
+
 describe('build', () => {
   it('reports a failed first run with the failed shards, their files and tests', () => {
     const report = build({
@@ -226,11 +236,6 @@ describe('build', () => {
 });
 
 describe('main', () => {
-  let restore: () => void;
-  beforeAll(() => {
-    restore = isolateGit();
-  });
-  afterAll(() => restore());
   afterEach(() => {
     cleanRepos();
     vi.restoreAllMocks();
@@ -244,7 +249,7 @@ describe('main', () => {
     vi.stubEnv('GITHUB_OUTPUT', out.file);
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { root } = repo({
+    const root = folder({
       '.github/ci.json': JSON.stringify({ mutation }),
       'stryker.config.json': JSON.stringify(strykerConfig),
       'src/a.ts': 'a',
@@ -261,7 +266,11 @@ describe('main', () => {
       'results.json': JSON.stringify({
         files: {
           [path.join(root, 'src/a.ts')]: {
-            mutants: [{ status: 'Survived' }, { status: 'Survived', static: true }],
+            mutants: [
+              { status: 'Survived' },
+              { status: 'Survived', static: true },
+              { status: 'NoCoverage', static: true },
+            ],
           },
         },
       }),
@@ -274,6 +283,8 @@ describe('main', () => {
     // The static survivor is the sweep's report-only part, not Claude's.
     expect(md).toContain('| `src/a.ts` | 1 | 0 | 0.00% |');
     expect(md).toContain('(break: 80)');
+    expect(md).toContain('[the run](https://x/runs/1)');
+    expect(console.log).toHaveBeenCalledWith(md);
     const outputs = out.read();
     expect(outputs.failed).toBe('true');
     expect(outputs.allowed.split('\n')).toEqual([...TEST_GLOBS, 'stryker.config.json', 'src/a.ts']);
@@ -352,11 +363,12 @@ describe('readLogs', () => {
   afterEach(() => cleanRepos());
 
   it('reads each shard in order, its files split and trimmed, and a missing log as empty', () => {
-    const { root } = repo({
+    const root = folder({
       'l/stryker-sweep-log-10/files.txt': 'src/c.ts',
       'l/stryker-sweep-log-2/files.txt': 'src/a.ts, src/b.ts,',
       'l/stryker-sweep-log-2/stryker.log': 'log 2',
       'l/stryker-sweep-log-0/files.txt': 'x',
+      'l/log-3-of/files.txt': 'x',
     });
     expect(readLogs(path.join(root, 'l'))).toEqual([
       { shard: 2, files: ['src/a.ts', 'src/b.ts'], log: 'log 2' },

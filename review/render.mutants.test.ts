@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { runAsScript, stepOutputs } from '../lib/test-script.ts';
 import { carriedSection, renderPrompt } from './render.ts';
-import { testApp } from './testApp.ts';
+import { testFolder } from './testApp.ts';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -29,7 +29,7 @@ describe('renderPrompt, on its edges', () => {
 
 describe('the command line', () => {
   it('writes the prompt and the skip globs, and the turn cap for the follow-up only', async () => {
-    const root = testApp({
+    const root = testFolder({
       '.github/ci.json': '{"review": {"skip": ["gen/**"]}}',
     });
     const file = new URL('./render.ts', import.meta.url).pathname;

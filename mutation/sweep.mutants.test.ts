@@ -1,16 +1,12 @@
-import { mkdtempSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { stepOutputs } from '../lib/test-script.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { stepOutputs } from '../lib/test-script.ts';
 import { main, plan, shardConfig } from './sweep.ts';
-import { cleanRepos, isolateGit, repo, writeFiles } from './test-repo.ts';
+import { cleanRepos, folder, writeFiles } from './test-repo.ts';
+import { config, mutant, sweepApp } from './test-sweep.ts';
 
 const STATIC = 'Static mutant (and "ignoreStatic" was enabled)';
-const config = {
-  mutate: ['src/**/*.ts'],
-  thresholds: { high: 80, low: 60, break: 68 },
-};
 
 describe('plan without testsStatic', () => {
   it('weighs an ignored static mutant as nothing unless asked to run the suite', () => {
@@ -55,13 +51,8 @@ describe('shardConfig thresholds', () => {
 });
 
 describe('main', () => {
-  let restore: () => void;
   let out: ReturnType<typeof stepOutputs>;
   let summaryFile: string;
-  beforeAll(() => {
-    restore = isolateGit();
-  });
-  afterAll(() => restore());
   afterEach(() => {
     cleanRepos();
     vi.restoreAllMocks();
@@ -69,63 +60,11 @@ describe('main', () => {
   });
 
   function app(mutation: Record<string, unknown> = {}, stryker: Record<string, unknown> = config) {
-    const dir = mkdtempSync(path.join(tmpdir(), 'sweep-m-'));
-    out = stepOutputs();
-    summaryFile = path.join(dir, 'summary');
-    vi.stubEnv('GITHUB_OUTPUT', out.file);
-    vi.stubEnv('GITHUB_STEP_SUMMARY', summaryFile);
-    vi.spyOn(console, 'log').mockImplementation(() => {});
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    return repo({
-      '.github/ci.json': JSON.stringify({ mutation: { sweep: { shards: 2 }, ...mutation } }),
-      'stryker.config.json': JSON.stringify(stryker),
-      'src/a.ts': 'a\nb\nc',
-      'src/b.ts': 'a',
-      README: 'r',
-    }).root;
+    const made = sweepApp(folder, { mutation, stryker });
+    out = made.out;
+    summaryFile = made.summaryFile;
+    return made.root;
   }
-
-  const mutant = (id: string, status: string, extra: Record<string, unknown> = {}) => ({
-    id,
-    status,
-    mutatorName: 'X',
-    location: { start: { line: 1, column: 1 } },
-    ...extra,
-  });
-
-  it('logs the table and each shard, and writes the table to the summary', () => {
-    const root = app();
-    expect(main(['plan'], root)).toBe(0);
-    const table = '| Shard | Files | Weight (lines) |\n| --- | --- | --- |\n| 1 | 1 | 3 |\n| 2 | 1 | 1 |\n';
-    expect(console.log).toHaveBeenCalledWith(table);
-    expect(console.log).toHaveBeenCalledWith('Shard 1: src/a.ts');
-    expect(console.log).toHaveBeenCalledWith('Shard 2: src/b.ts');
-    expect(readFileSync(summaryFile, 'utf8')).toContain(`### Mutation sweep shards\n\n${table}`);
-  });
-
-  it('names static ones in the table only when the sweep tests them', () => {
-    const last = {
-      files: { 'src/a.ts': { mutants: [mutant('1', 'Killed')] } },
-      testFiles: {},
-    };
-    const apart = app({ sweep: { shards: 2, ignoreStatic: false } }, { ...config, ignoreStatic: true });
-    writeFiles(apart, { 'last.json': JSON.stringify(last) });
-    main(['plan', 'last.json'], apart);
-    expect(vi.mocked(console.log).mock.calls[0]![0]).toContain('static ones as the tests loading the file');
-    const plain = app();
-    writeFiles(plain, { 'last.json': JSON.stringify(last) });
-    vi.mocked(console.log).mockClear();
-    main(['plan', 'last.json'], plain);
-    expect(vi.mocked(console.log).mock.calls[0]![0]).not.toContain('static ones');
-    expect(vi.mocked(console.log).mock.calls[0]![0]).toContain('mutants plus covering tests');
-  });
-
-  it('plans lines for results that name no file, and the table says lines', () => {
-    const root = app();
-    writeFiles(root, { 'last.json': JSON.stringify({ files: {} }) });
-    main(['plan', 'last.json'], root);
-    expect(vi.mocked(console.log).mock.calls[0]![0]).toContain('Weight (lines)');
-  });
 
   const shardDirs = (root: string, shards: Record<string, unknown>) => {
     for (const [name, report] of Object.entries(shards)) {

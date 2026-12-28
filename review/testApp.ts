@@ -24,6 +24,13 @@ export function testApp(files: Record<string, string>): string {
   return root;
 }
 
+/** The same files in a folder with no repository, for a test whose code reads only files. */
+export function testFolder(files: Record<string, string>): string {
+  const root = mkdtempSync(path.join(tmpdir(), 'app-'));
+  writeFiles(root, { 'package.json': '{}', ...files });
+  return root;
+}
+
 /**
  * git in a test app as a fixed author, without hooks' GIT_* variables (they'd hit this repo).
  * Returns its output. Commits use `--no-gpg-sign`.

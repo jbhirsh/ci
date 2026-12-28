@@ -1,10 +1,10 @@
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { testApp } from '../../review/testApp.ts';
+import { testFolder } from '../../review/testApp.ts';
 import { placeholders } from '../../review/template.ts';
 import { readFileSync } from 'node:fs';
-import { MAX_REPORT, main, renderPrompt } from './prompt.ts';
+import { MAX_REPORT, main, recheckText, renderPrompt } from './prompt.ts';
 
 const settings = {
   ciFixChecks: ['`npm run lint`', '`npm test`'],
@@ -54,16 +54,26 @@ describe('renderPrompt', () => {
     expect(prompt).toContain("a stranger's words");
     expect(prompt).toContain('fresh checkout of `main` and runs:\n\n```sh\nnpm run x\n```');
   });
+  it('trims the task, the report and the recheck', () => {
+    const exact = { ...run, task: 'Fix it.', report: 'Failed.', recheck: 'npm run x' };
+    const loose = { ...run, task: '\nFix it.\n', report: '\nFailed.\n', recheck: ' npm run x\n' };
+    expect(renderPrompt(settings, loose)).toBe(renderPrompt(settings, exact));
+    expect(recheckText(' \n')).toBe('');
+  });
   it('cuts a long report, saying so', () => {
     const prompt = renderPrompt(settings, { ...run, report: 'x'.repeat(MAX_REPORT + 5) });
     expect(prompt).toContain(`(cut at ${MAX_REPORT} characters)`);
     expect(prompt).not.toContain('x'.repeat(MAX_REPORT + 1));
+    expect(renderPrompt(settings, { ...run, report: 'x'.repeat(MAX_REPORT) })).not.toContain('(cut at');
   });
 });
 
 describe('main', () => {
   const app = () => {
-    const root = testApp({ '.github/autofix/instagram.md': 'The task.\n' });
+    const root = testFolder({
+      '.github/autofix/instagram.md': 'The task.\n',
+      '.github/ci.json': JSON.stringify({ autofix: { ciFixChecks: ['`npm run mine`'] } }),
+    });
     const report = path.join(root, '..', `${path.basename(root)}-report.md`);
     writeFileSync(report, 'The report.');
     return { root, report };
@@ -82,10 +92,24 @@ describe('main', () => {
     expect(prompt).toContain('The task.');
     expect(prompt).toContain('The report.');
     expect(prompt).toContain('on `main` failed');
+    expect(prompt).toContain('   - `npm run mine`');
+    expect(prompt).toContain('no `gh` and no web.');
+    expect(prompt).not.toContain('a job without you applies your change');
+  });
+  it('gives the recheck, and from 1 to 100 searches', () => {
+    const { root, report } = app();
+    const searches = (count: string) =>
+      main(env(root, report, { WEB: 'true', MAX_SEARCHES: count, RECHECK: 'npm run again' }), root);
+    expect(searches('1')).toContain('at most 1 searches');
+    expect(searches('100')).toContain('at most 100 searches');
+    expect(searches('1')).toContain('```sh\nnpm run again\n```');
+    expect(() => searches('101')).toThrow('MAX_SEARCHES must be 1 to 100, not 101');
   });
   it('refuses a bad repo, name or task path', () => {
     const { root, report } = app();
     expect(() => main(env(root, report, { REPO: 'x' }), root)).toThrow('REPO must be');
+    expect(() => main(env(root, report, { REPO: '/o/r' }), root)).toThrow('REPO must be');
+    expect(() => main(env(root, report, { REPO: 'o/r/x' }), root)).toThrow('REPO must be');
     expect(() => main(env(root, report, { NAME: 'Bad Name' }), root)).toThrow('NAME must be');
     expect(() => main(env(root, report, { TASK: '../x.md' }), root)).toThrow('TASK must be a file in the app');
     expect(() => main(env(root, report, { OUT_DIR: '' }), root)).toThrow('OUT_DIR is not set');

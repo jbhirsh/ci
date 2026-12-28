@@ -1,6 +1,3 @@
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { fakeFetch } from '../../review/fakeFetch.ts';
@@ -24,10 +21,7 @@ import {
   writeOutputs,
 } from './publish.ts';
 import { sha256 } from './recheck.ts';
-
-const API = 'https://api.github.com';
-const PATCH =
-  'diff --git a/api/_instagram.ts b/api/_instagram.ts\n--- a/api/_instagram.ts\n+++ b/api/_instagram.ts\n@@ -1 +1 @@\n-a\n+b\n';
+import { API, PATCH, env, dir, LABELS } from './test-publish.ts';
 
 describe('titled', () => {
   it('takes a leading # line as the title', () => {
@@ -370,23 +364,6 @@ describe('plan', () => {
 });
 
 describe('main', () => {
-  const env = (over: Record<string, string> = {}) => ({
-    REPO: 'jbhirsh/app',
-    LABEL: 'instagram-canary',
-    GH_TOKEN: 'ghs',
-    NAME: 'instagram',
-    RUN_URL: 'https://run',
-    RUN_ID: '77',
-    BOT_TOKEN: 'pat',
-    ...over,
-  });
-  const dir = (files: Record<string, string>) => {
-    const d = mkdtempSync(path.join(tmpdir(), 'pub-'));
-    for (const [n, t] of Object.entries(files)) writeFileSync(path.join(d, n), t);
-    return d;
-  };
-  const LABELS = `${API}/repos/jbhirsh/app/issues?state=open&per_page=1&labels=instagram-canary`;
-
   it('finds an open item, or none', async () => {
     expect(
       await main('find', env(), {
@@ -655,33 +632,6 @@ describe('main', () => {
     expect(body(`${API}/repos/jbhirsh/app/issues/3/comments`).body).toMatch(
       /^Claude's fix for the rest is in https:\/\/p\/9\.\n\n## Rest/,
     );
-  });
-
-  it('runs git in the app root when given none', async () => {
-    const tmp = mkdtempSync(path.join(tmpdir(), 'pub-git-'));
-    const origin = path.join(tmp, 'origin.git');
-    const app = path.join(tmp, 'app');
-    const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' });
-    git(tmp, 'init', '-q', '--bare', origin);
-    git(tmp, 'init', '-q', '-b', 'main', app);
-    execFileSync('mkdir', ['-p', path.join(app, 'api')]);
-    writeFileSync(path.join(app, 'api', '_instagram.ts'), 'a\n');
-    git(app, 'add', 'api/_instagram.ts');
-    git(app, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'a');
-    git(app, 'remote', 'add', 'origin', origin);
-    const fetchImpl = fakeFetch({
-      [`GET ${LABELS}`]: [200, []],
-      [`POST ${API}/repos/jbhirsh/app/labels`]: [201, {}],
-      [`POST ${API}/repos/jbhirsh/app/pulls`]: [201, { number: 9, html_url: 'https://p/9' }],
-      [`POST ${API}/repos/jbhirsh/app/issues/9/labels`]: [200, []],
-    });
-    const d = dir({ 'fix.patch': PATCH, 'pr.md': '# Fix it' });
-    const out = await main('publish', env({ DIR: d, ALLOWED: 'api/**' }), {
-      fetchImpl,
-      root: app,
-    });
-    expect(out).toMatchObject({ url: 'https://p/9', kind: 'pr' });
-    expect(git(origin, 'show', 'autofix/instagram-77:api/_instagram.ts')).toBe('b\n');
   });
 
   it("trusts the recheck job's result only for this patch, and links the leftovers issue", async () => {

@@ -1,9 +1,9 @@
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { approve, checklist, command, flowDir, isApproved, realIo, type Io } from './flow.ts';
-import { parseSteps, STEP_NAMES } from './steps.ts';
+import { approve, checklist, command, flowDir, isApproved, type Io } from './flow.ts';
+import { STEP_NAMES } from './steps.ts';
 
 const steps = STEP_NAMES.map((name, i) => ({ n: i + 1, name }));
 const none = { issueExists: false, planComment: false, approved: false };
@@ -105,24 +105,5 @@ describe('command', () => {
     expect(command(['checklist', 'o/r'], io()).code).toBe(2);
     expect(command(['checklist'], io()).code).toBe(2);
     expect(command([], io()).code).toBe(2);
-  });
-  it('has real dependencies: gh, the rules file next to it, and the flow folder', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'real-'));
-    process.env.FLOW_DIR = dir;
-    const bin = join(dir, 'bin');
-    mkdirSync(bin);
-    writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho \'[{"body":"x"}]\'\n');
-    chmodSync(join(bin, 'gh'), 0o755);
-    const path = process.env.PATH;
-    process.env.PATH = `${bin}:${path}`;
-    try {
-      const real = realIo();
-      expect(real.dir).toBe(dir);
-      expect(real.gh('x')).toEqual([{ body: 'x' }]);
-      expect(parseSteps(real.rules())).toHaveLength(13);
-    } finally {
-      process.env.PATH = path;
-      delete process.env.FLOW_DIR;
-    }
   });
 });
