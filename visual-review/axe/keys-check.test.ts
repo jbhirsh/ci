@@ -6,7 +6,7 @@ import type { Browser, Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { contrast, describeProblems, indicator, keyboardProblems, RING_MIN, tooFaint } from './keys-check.ts';
 import type { Layer, Look } from './keys-check.ts';
-import { sharedPage } from '../../lib/test-page.ts';
+import { FRAMES_AT_ONCE, sharedPage } from '../../lib/test-page.ts';
 
 const hasBrowser = (() => {
   try {
@@ -26,6 +26,8 @@ describe.skipIf(!hasBrowser)('keyboardProblems, in a real browser', () => {
   beforeAll(async () => {
     browser = await webkit.launch();
     page = await browser.newPage({ viewport: { width: 402, height: 700 } });
+    await page.addInitScript(FRAMES_AT_ONCE);
+    await page.goto('about:blank');
   });
   afterAll(async () => {
     await browser.close();
@@ -181,14 +183,6 @@ describe.skipIf(!hasBrowser)('keyboardProblems, in a real browser', () => {
     expect(found.some((p) => p.criterion === '2.1.1' && p.where.startsWith('button'))).toBe(true);
   });
 
-  it('finds a trap that takes focus back after the next frame, not only at once', async () => {
-    const trap = shell(
-      '<input aria-label="Trap" onblur="requestAnimationFrame(() => this.focus())"><button>After</button>',
-    );
-    const found = await walk(trap);
-    expect(found.some((p) => p.criterion === '2.1.1' && p.where.startsWith('button'))).toBe(true);
-  });
-
   it('does not ask for the other radios or tabs of a group: the arrow keys move them', async () => {
     const group =
       '<div role="radiogroup" aria-label="Size"><input type="radio" name="s" aria-label="S" checked><input type="radio" name="s" aria-label="M"></div>' +
@@ -329,15 +323,6 @@ document.getElementById('m').addEventListener('keydown', (e) => { if (e.key === 
       return options;
     };
     expect(await waits()).toEqual([{ timeout }]);
-  });
-
-  it('waits for a modal that goes some frames after Escape, as a sheet sliding away does', async () => {
-    // frames, not a timer: nothing is left pending once the walk has seen the modal gone
-    const slow = shell(
-      `<button id="o">Open</button><div id="m" role="dialog" aria-modal="true" aria-label="Edit"><button>Done</button></div>
-<script>document.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; let left = 10; const step = () => { if (--left) return requestAnimationFrame(step); document.getElementById('m').remove(); document.getElementById('o').focus(); }; requestAnimationFrame(step); });</script>`,
-    );
-    expect(await walk(slow)).toEqual([]);
   });
 
   it('passes a modal Escape closes with focus handed to a control, and finds one that drops it', async () => {
@@ -502,7 +487,7 @@ describe('indicator', () => {
 });
 
 describe.skipIf(!hasBrowser)('a field whose box draws the focus sign', () => {
-  const fresh = sharedPage({ width: 402, height: 700 });
+  const fresh = sharedPage({ width: 402, height: 700 }, { framesAtOnce: true });
   it('counts the sign on the label around an input, and on a border beside a faint halo', async () => {
     const page = await fresh();
     const run = async (html: string) => {
@@ -525,5 +510,32 @@ describe.skipIf(!hasBrowser)('a field whose box draws the focus sign', () => {
         ),
       ),
     ).toEqual([]);
+  });
+});
+
+describe.skipIf(!hasBrowser)('a page that acts on the next frame', () => {
+  // real frames, as whether the walk waits for them is what is under test
+  const fresh = sharedPage({ width: 402, height: 700 });
+  const walk = async (html: string) => {
+    const page = await fresh();
+    await page.setContent(html);
+    return keyboardProblems(page as never);
+  };
+
+  it('finds a trap that takes focus back after the next frame, not only at once', async () => {
+    const trap = shell(
+      '<input aria-label="Trap" onblur="requestAnimationFrame(() => this.focus())"><button>After</button>',
+    );
+    const found = await walk(trap);
+    expect(found.some((p) => p.criterion === '2.1.1' && p.where.startsWith('button'))).toBe(true);
+  });
+
+  it('waits for a modal that goes some frames after Escape, as a sheet sliding away does', async () => {
+    // frames, not a timer: nothing is left pending once the walk has seen the modal gone
+    const slow = shell(
+      `<button id="o">Open</button><div id="m" role="dialog" aria-modal="true" aria-label="Edit"><button>Done</button></div>
+<script>document.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; let left = 10; const step = () => { if (--left) return requestAnimationFrame(step); document.getElementById('m').remove(); document.getElementById('o').focus(); }; requestAnimationFrame(step); });</script>`,
+    );
+    expect(await walk(slow)).toEqual([]);
   });
 });
