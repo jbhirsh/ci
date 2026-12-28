@@ -1,5 +1,6 @@
 // The workflow.ts edges happy paths leave: exact messages, outputs and
-// arguments, the command line. Real git and gh: workflow.mutants.integration.test.ts.
+// arguments, the command line. gh: workflow.attach.mutants.test.ts. Real git:
+// workflow.mutants.integration.test.ts.
 
 import { mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -20,19 +21,7 @@ import {
 } from './workflow.ts';
 import { recordedLine, withBlock } from './publish.ts';
 import type { Pull, WorkflowRun } from './workflow.ts';
-import {
-  GIF,
-  HEAD,
-  folder,
-  saved,
-  app,
-  event,
-  pull,
-  world,
-  attachEnv,
-  stateGh,
-  manifestFile,
-} from './test-workflow-mutants.ts';
+import { GIF, HEAD, folder, saved, app, event, pull, world, attachEnv, manifestFile } from './test-workflow-mutants.ts';
 
 describe('parseInputs', () => {
   it("takes a run's id of any length, and only digits", () => {
@@ -544,7 +533,6 @@ describe('main', () => {
 
   describe('attach', () => {
     it('says the commit that was recorded in full short, in the message it refuses with', async () => {
-      stateGh();
       const cwd = folder({
         'pr-gif/s/s-after.gif': GIF,
         'pr-gif/pr-gif.json': manifestFile({ head: 'c'.repeat(40), recorded: ['s'] }),

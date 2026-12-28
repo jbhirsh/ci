@@ -1,5 +1,5 @@
 // summary.ts edges: real file system, thrown nulls, and which runs git
-// and the API are asked about. Real gh: summary.mutants.integration.test.ts.
+// and the API are asked about. A stand-in gh: summary.gh.test.ts.
 
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

@@ -1,8 +1,9 @@
 // What the unit and integration tests of workflow share.
 
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { program } from '../lib/test-programs.ts';
 
 export const GIF = 'GIF89a…';
 
@@ -21,35 +22,27 @@ export function folder(files: Record<string, string>) {
 export const saved = { APP_ROOT: process.env.APP_ROOT, PATH: process.env.PATH };
 
 /**
- * A Node gh on PATH: `--version`, `pr view` from a file, and `pr edit` turning `--attach` references into links.
+ * A gh for attaching, in this process: `--version`, `pr view`, and `pr edit` turning `--attach`
+ * references into links, less what `opts` breaks.
  */
-export function fakeGh(version: string) {
-  const bin = folder({});
-  const state = path.join(bin, 'body.md');
-  const headFile = path.join(bin, 'head');
-  writeFileSync(state, 'What changes.');
-  writeFileSync(headFile, 'a'.repeat(40));
-  const script = path.join(bin, 'gh');
-  writeFileSync(
-    script,
-    `#!${process.execPath}
-const fs = require('node:fs');
-const args = process.argv.slice(2);
-if (args[0] === '--version') { console.log(${JSON.stringify(`gh version ${version} (2026-09-01)`)}); process.exit(0); }
-if (args[1] === 'view') { console.log(JSON.stringify({ body: fs.readFileSync(${JSON.stringify(state)}, 'utf8'), headRefOid: fs.readFileSync(${JSON.stringify(headFile)}, 'utf8') })); process.exit(0); }
-let body = fs.readFileSync(args[args.indexOf('--body-file') + 1], 'utf8');
-args.forEach((arg, i) => {
-if (args[i - 1] === '--attach') body = body.replaceAll('](' + arg + ')', '](https://github.com/user-attachments/assets/id-' + i + ')');
-});
-fs.writeFileSync(${JSON.stringify(state)}, body);
-`,
-  );
-  chmodSync(script, 0o755);
-  process.env.PATH = `${bin}${path.delimiter}${saved.PATH}`;
+export function attachingGh(opts: { link?: boolean; fail?: boolean; drop?: boolean } = {}) {
+  const pr = { body: 'What changes.', head: 'a'.repeat(40) };
+  program('gh', (args) => {
+    if (args[0] === '--version') return 'gh version 2.103.3 (2026-09-01)\n';
+    if (opts.fail) return { status: 1, stderr: 'gh broke\n' };
+    if (args[1] === 'view') return JSON.stringify({ body: pr.body, headRefOid: pr.head });
+    let body = readFileSync(args[args.indexOf('--body-file') + 1], 'utf8');
+    args.forEach((arg, i) => {
+      if (args[i - 1] !== '--attach' || opts.link === false) return;
+      body = body.replaceAll(`](${arg})`, `](https://github.com/user-attachments/assets/id-${i})`);
+    });
+    pr.body = opts.drop ? 'Dropped.' : body;
+    return '';
+  });
   return {
-    body: () => readFileSync(state, 'utf8'),
-    setBody: (text: string) => writeFileSync(state, text),
-    setHead: (sha: string) => writeFileSync(headFile, sha),
+    body: () => pr.body,
+    setBody: (text: string) => void (pr.body = text),
+    setHead: (sha: string) => void (pr.head = sha),
   };
 }
 

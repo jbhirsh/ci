@@ -1,4 +1,4 @@
-// What the unit and integration tests of crash share.
+// What the tests of crash share.
 
 export const SHA = '0123456789abcdef0123456789abcdef01234567';
 

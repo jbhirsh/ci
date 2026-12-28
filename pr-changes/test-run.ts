@@ -1,4 +1,4 @@
-// What the unit and integration tests of run share.
+// What the tests of run share.
 
 export const REPO = 'jbhirsh/app';
 

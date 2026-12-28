@@ -21,7 +21,11 @@ import {
 } from './workflow.ts';
 import { recordedLine, withBlock } from './publish.ts';
 import type { Inputs, Manifest, Pull, WorkflowRun } from './workflow.ts';
-import { GIF, folder, saved, fakeGh, dropping, head } from './test-workflow.ts';
+import { GIF, folder, saved, dropping, head } from './test-workflow.ts';
+import { typescriptFor } from '../comment-only/git.ts';
+
+// Loads TypeScript, so no one test waits for it.
+typescriptFor();
 
 describe('parseInputs', () => {
   it('reads the PR, the scenarios however separated, and the two switches', () => {
@@ -509,7 +513,6 @@ describe('main', () => {
   });
 
   it('refuses an artifact for another PR or commit', async () => {
-    fakeGh('2.103.3');
     const manifest = (m: Partial<Manifest>) =>
       folder({
         'pr-gif/s/s-after.gif': GIF,

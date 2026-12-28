@@ -1,6 +1,6 @@
 // What the unit and integration tests of workflow-mutants share.
 
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { main, writeManifest } from './workflow.ts';
@@ -18,21 +18,12 @@ export function folder(files: Record<string, string>) {
   return root;
 }
 
-export const saved = { APP_ROOT: process.env.APP_ROOT, PATH: process.env.PATH };
+export const saved = { APP_ROOT: process.env.APP_ROOT };
 
 export function app(gif: Record<string, unknown>) {
   const root = folder({ '.github/ci.json': JSON.stringify({ gif }) });
   process.env.APP_ROOT = root;
   return root;
-}
-
-/** A gh first on PATH, running `body` (Node) with `args` as the arguments. */
-export function fakeGh(body: string) {
-  const bin = folder({});
-  const script = path.join(bin, 'gh');
-  writeFileSync(script, `#!${process.execPath}\nconst args = process.argv.slice(2);\n${body}\n`);
-  chmodSync(script, 0o755);
-  process.env.PATH = `${bin}${path.delimiter}${saved.PATH}`;
 }
 
 export const event = {
@@ -102,29 +93,5 @@ export const attachEnv = {
   AUTOMATIC: 'true',
   HEAD_SHA: HEAD,
 };
-/** A gh keeping the description in a file, `--attach`ed references becoming links. */
-export function stateGh(opts: { link?: boolean; fail?: boolean; drop?: boolean } = {}) {
-  const bin = folder({});
-  const state = path.join(bin, 'body.md');
-  writeFileSync(state, 'What changes.');
-  fakeGh(`
-const fs = require('node:fs');
-if (args[0] === '--version') { console.log('gh version 2.103.3 (2026-09-01)'); process.exit(0); }
-${opts.fail ? "console.error('gh broke'); process.exit(1);" : ''}
-if (args[1] === 'view') { console.log(JSON.stringify({ body: fs.readFileSync(${JSON.stringify(state)}, 'utf8'), headRefOid: ${JSON.stringify(HEAD)} })); process.exit(0); }
-let body = fs.readFileSync(args[args.indexOf('--body-file') + 1], 'utf8');
-${
-  opts.link === false
-    ? ''
-    : `args.forEach((arg, i) => { if (args[i - 1] === '--attach') body = body.replaceAll('](' + arg + ')', '](https://github.com/user-attachments/assets/id-' + i + ')'); });`
-}
-${opts.drop ? "body = 'Dropped.';" : ''}
-fs.writeFileSync(${JSON.stringify(state)}, body);
-`);
-  return {
-    body: () => readFileSync(state, 'utf8'),
-    set: (t: string) => writeFileSync(state, t),
-  };
-}
 export const manifestFile = (m: Partial<Parameters<typeof writeManifest>[0]> = {}) =>
   writeManifest({ pr: 12, head: HEAD, automatic: true, recorded: ['sheet'], failed: [], ...m });

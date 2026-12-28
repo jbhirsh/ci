@@ -1,58 +1,46 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { program } from '../lib/test-programs.ts';
 import { runAsScript, stepOutputs } from '../lib/test-script.ts';
 import { failedBody, markerFor, releasedBody } from './crash.ts';
 import { ENV, FOOTER, NEW, SHA, URL, ran } from './test-crash.ts';
 
+vi.mock('node:child_process', async () => (await import('../lib/test-programs.ts')).childProcess);
+
 describe('the command line', () => {
-  // Run in process, so Stryker sees these lines (lib/test-script.ts), with
-  // fake, logging gh and git.
+  // Run in process, so Stryker sees these lines (lib/test-script.ts).
   const script = path.join(import.meta.dirname, 'crash.ts');
   afterEach(() => {
     vi.restoreAllMocks();
   });
   const run = async (args: string[], { head = SHA, file = null as string | null, pages = [] as unknown[][] } = {}) => {
     const dir = mkdtempSync(path.join(tmpdir(), 'autofix-crash-cli-'));
-    const bin = path.join(dir, 'bin');
-    mkdirSync(bin);
-    const fake = (name: string, body: string) => {
-      writeFileSync(path.join(bin, name), `#!/bin/sh\necho "${name} $*" >> "$FAKE_LOG"\n${body}`);
-      chmodSync(path.join(bin, name), 0o755);
-    };
-    fake(
-      'gh',
-      [
-        'case "$*" in',
-        '  *--jq*) echo "$FAKE_HEAD" ;;',
-        '  *--slurp*) cat "$FAKE_PAGES" ;;',
-        '  *-) cat >> "$FAKE_LOG"; echo >> "$FAKE_LOG" ;;',
-        'esac',
-        '',
-      ].join('\n'),
-    );
-    fake('git', '');
+    const calls: string[] = [];
+    program('gh', (args, { input }) => {
+      const asked = `gh ${args.join(' ')}`;
+      calls.push(asked, ...(args.at(-1)?.endsWith('-') ? [input] : []));
+      return args.includes('--jq') ? `${head}\n` : args.includes('--slurp') ? JSON.stringify(pages) : '';
+    });
+    program('git', (args) => {
+      calls.push(`git ${args.join(' ')}`);
+      return '';
+    });
     const out = stepOutputs();
     const executionFile = path.join(dir, 'execution.json');
     if (file !== null) writeFileSync(executionFile, file);
     const vars = {
       ...ENV,
-      PATH: `${bin}${path.delimiter}${process.env.PATH}`,
       EXECUTION_FILE: executionFile,
       GITHUB_OUTPUT: out.file,
-      FAKE_LOG: path.join(dir, 'log'),
-      FAKE_HEAD: head,
-      FAKE_PAGES: path.join(dir, 'pages.json'),
     };
-    writeFileSync(vars.FAKE_LOG, '');
-    writeFileSync(vars.FAKE_PAGES, JSON.stringify(pages));
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     const code = await runAsScript(script, args, vars);
     return {
       code,
       outputs: out.read(),
-      calls: readFileSync(vars.FAKE_LOG, 'utf8'),
+      calls,
       logs: log.mock.calls.map((c) => String(c[0])),
       fileLeft: existsSync(executionFile),
     };
@@ -64,7 +52,7 @@ describe('the command line', () => {
     expect(r).toEqual({
       code: 0,
       outputs: { retry: 'true', report: 'false' },
-      calls: `${headCall}\ngit reset --hard ${SHA}\ngit clean -ffd\n`,
+      calls: [headCall, `git reset --hard ${SHA}`, 'git clean -ffd'],
       logs: ['Claude never got to work: trying once more'],
       fileLeft: false,
     });
@@ -81,7 +69,7 @@ describe('the command line', () => {
     expect(r).toMatchObject({
       code: 0,
       outputs: { retry: 'false', report: 'true' },
-      calls: `${headCall}\n`,
+      calls: [headCall],
       fileLeft: true,
     });
   });
@@ -95,10 +83,12 @@ describe('the command line', () => {
   it('comments on a run that failed, and exits 1', async () => {
     const r = await run(['report', 'review'], { file: ran });
     expect(r.code).toBe(1);
-    // What gh read on stdin, then the fake's own newline.
-    expect(r.calls).toBe(
-      `${headCall}\ngh pr comment 7 --repo jbhirsh/app --body-file -\n${failedBody('review', SHA, URL)}\n`,
-    );
+    // The last is what gh read on stdin.
+    expect(r.calls).toEqual([
+      headCall,
+      'gh pr comment 7 --repo jbhirsh/app --body-file -',
+      failedBody('review', SHA, URL),
+    ]);
     expect(r.logs).toEqual(['Claude ran and failed: commented']);
   });
 
@@ -108,14 +98,12 @@ describe('the command line', () => {
       pages: [[{ id: 1, user: { login: 'someone' }, body }], [{ id: 2, user: { login: 'github-actions[bot]' }, body }]],
     });
     expect(r.code).toBe(1);
-    expect(r.calls).toBe(
-      [
-        headCall,
-        'gh api --paginate --slurp repos/jbhirsh/app/issues/7/comments',
-        'gh api -X PATCH repos/jbhirsh/app/issues/comments/2 -F body=@-',
-        `${releasedBody(body, 'ci', SHA, URL)}\n`,
-      ].join('\n'),
-    );
+    expect(r.calls).toEqual([
+      headCall,
+      'gh api --paginate --slurp repos/jbhirsh/app/issues/7/comments',
+      'gh api -X PATCH repos/jbhirsh/app/issues/comments/2 -F body=@-',
+      releasedBody(body, 'ci', SHA, URL),
+    ]);
     expect(r.logs).toEqual(['Claude never got to work, twice: released the marker']);
   });
 });

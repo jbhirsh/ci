@@ -1,4 +1,4 @@
-// What the unit and integration tests of gate share.
+// What the tests of gate share.
 
 import type { Run } from './gate.ts';
 
