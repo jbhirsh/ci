@@ -1,0 +1,10 @@
+# Throwaway: nothing to run.
+name: Probe nothing
+on: workflow_call
+permissions: {}
+jobs:
+  nothing:
+    if: false
+    runs-on: ubuntu-latest
+    steps:
+      - run: 'true'

@@ -1,0 +1,19 @@
+# Throwaway: one file that cancels several groups, running nothing.
+name: Probe close
+on:
+  pull_request:
+    types: [closed]
+permissions: {}
+jobs:
+  cancel:
+    strategy:
+      fail-fast: false
+      matrix:
+        group:
+          - probe-wf-${{ github.event.pull_request.number }}
+          - probe-job-${{ github.repository }}-${{ github.event.pull_request.number }}
+          - Probe-refs/pull/${{ github.event.pull_request.number }}/merge
+    concurrency:
+      group: ${{ matrix.group }}
+      cancel-in-progress: true
+    uses: ./.github/workflows/probe-nothing.yml

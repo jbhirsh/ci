@@ -1,0 +1,17 @@
+# Throwaway: a check with a job-level group, and a ref-based one.
+name: Probe job group
+on: [pull_request]
+permissions: {}
+jobs:
+  stuck:
+    runs-on: [self-hosted, ci-close-probe-no-such-runner]
+    concurrency:
+      group: probe-job-${{ github.repository }}-${{ github.event.pull_request.number }}
+    steps:
+      - run: 'true'
+  ref:
+    runs-on: [self-hosted, ci-close-probe-no-such-runner]
+    concurrency:
+      group: Probe-${{ github.ref }}
+    steps:
+      - run: 'true'

@@ -1,0 +1,11 @@
+# Throwaway: a check with a workflow-level group, stuck on a runner no one has.
+name: Probe workflow group
+on: [pull_request]
+permissions: {}
+concurrency:
+  group: probe-wf-${{ github.event.pull_request.number }}
+jobs:
+  stuck:
+    runs-on: [self-hosted, ci-close-probe-no-such-runner]
+    steps:
+      - run: 'true'
