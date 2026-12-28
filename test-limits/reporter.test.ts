@@ -5,11 +5,12 @@ import { describe, expect, it, vi } from 'vitest';
 import TimesReporter from './reporter.ts';
 
 const out = () => path.join(tmpdir(), `times-${Math.random()}.json`);
-const test = (ms: number | undefined, line?: number) => ({
+const test = (ms: number | undefined, line?: number, state = 'passed') => ({
   fullName: 'd > t',
   module: { moduleId: '/a.test.ts' },
   ...(line === undefined ? {} : { location: { line } }),
   diagnostic: () => (ms === undefined ? undefined : { duration: ms }),
+  result: () => ({ state }),
 });
 
 describe('TimesReporter', () => {
@@ -35,6 +36,14 @@ describe('TimesReporter', () => {
         { file: '/a.test.ts', line: 0, name: '', ms: 100 },
       ],
     });
+  });
+
+  it('marks a failed test', () => {
+    const file = out();
+    const reporter = new TimesReporter({ out: file });
+    reporter.onTestCaseResult(test(1, 4, 'failed'));
+    reporter.onTestRunEnd();
+    expect(JSON.parse(readFileSync(file, 'utf8')).tests[0].failed).toBe(true);
   });
 
   it('records line 0 for a test Vitest finds no line for', () => {

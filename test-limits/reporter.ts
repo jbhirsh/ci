@@ -5,7 +5,8 @@
 
 import { writeFileSync } from 'node:fs';
 
-export type Timed = { file: string; line: number; name: string; ms: number };
+/** `failed` marks a test that didn't pass: its time measures nothing. */
+export type Timed = { file: string; line: number; name: string; ms: number; failed?: true };
 export type Times = { tests: Timed[]; hooks: Timed[] };
 
 /** The parts of Vitest's reported entities that are read. */
@@ -16,7 +17,10 @@ type Entity = {
   module?: { moduleId: string };
   moduleId?: string;
 };
-type Case = Entity & { diagnostic(): { duration: number } | undefined };
+type Case = Entity & {
+  diagnostic(): { duration: number } | undefined;
+  result(): { state: string };
+};
 type Hook = { name: string; entity: Entity };
 
 const fileOf = (e: Entity) => e.module?.moduleId ?? e.moduleId ?? '';
@@ -36,7 +40,14 @@ export default class TimesReporter {
     const ms = test.diagnostic()?.duration;
     // a skipped test has none
     if (ms === undefined) return;
-    this.times.tests.push({ file: fileOf(test), line: test.location?.line ?? 0, name: test.fullName ?? '', ms });
+    const failed = test.result().state === 'failed' ? { failed: true as const } : {};
+    this.times.tests.push({
+      file: fileOf(test),
+      line: test.location?.line ?? 0,
+      name: test.fullName ?? '',
+      ms,
+      ...failed,
+    });
   }
 
   onHookStart(hook: Hook) {
