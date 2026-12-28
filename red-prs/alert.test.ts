@@ -3,6 +3,8 @@ import { alert, asApp, comment, failures, told } from './alert.ts';
 import { importOnly, runAsScript } from '../lib/test-script.ts';
 import type { Api } from '../lib/comment.ts';
 
+vi.mock('node:child_process', async () => (await import('../lib/test-programs.ts')).childProcess);
+
 afterEach(() => {
   vi.restoreAllMocks();
 });

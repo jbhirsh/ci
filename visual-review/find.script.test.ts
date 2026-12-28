@@ -1,11 +1,14 @@
-// find.ts run from the command line, with a stand-in `gh` first on PATH. It covers the real
-// `gh api` and `gh run download` calls and step outputs.
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+// find.ts run from the command line, with a stand-in `gh`. It covers the `gh api` and
+// `gh run download` calls and the step outputs.
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { program } from '../lib/test-programs.ts';
 import { runAsScript, stepOutputs } from '../lib/test-script.ts';
 import './find.ts';
+
+vi.mock('node:child_process', async () => (await import('../lib/test-programs.ts')).childProcess);
 
 const REPO = 'jbhirsh/app';
 const FILE = path.join(import.meta.dirname, 'find.ts');
@@ -17,9 +20,7 @@ function setup(artifacts: unknown[], mockupIssue: number | null) {
     path.join(root, '.github/ci.json'),
     JSON.stringify({ 'visual-review': { workflow: 'visual.yml', job: 'v', folders: ['f'] } }),
   );
-  const bin = path.join(root, 'bin');
-  mkdirSync(bin);
-  const log = path.join(root, 'gh.log');
+  const asked: string[] = [];
   const manifest = JSON.stringify({
     version: 1,
     sha: 'a'.repeat(40),
@@ -27,24 +28,13 @@ function setup(artifacts: unknown[], mockupIssue: number | null) {
     event: 'workflow_dispatch',
     mockupIssue,
   });
-  const script = `#!/bin/bash
-echo "$@" >> '${log}'
-if [ "$1" = api ]; then
-  echo '${JSON.stringify({ artifacts })}'
-  exit 0
-fi
-if [ "$1" = run ] && [ "$2" = download ]; then
-  while [ $# -gt 0 ]; do
-    if [ "$1" = --dir ]; then printf '%s' '${manifest}' > "$2/visual-shots.json"; fi
-    shift
-  done
-  exit 0
-fi
-echo "unexpected: $@" >&2
-exit 1
-`;
-  writeFileSync(path.join(bin, 'gh'), script);
-  chmodSync(path.join(bin, 'gh'), 0o755);
+  program('gh', (args) => {
+    asked.push(args.join(' '));
+    if (args[0] === 'api') return JSON.stringify({ artifacts });
+    if (args.slice(0, 2).join(' ') !== 'run download') return { status: 1, stderr: `unexpected: ${args.join(' ')}\n` };
+    writeFileSync(path.join(args[args.indexOf('--dir') + 1], 'visual-shots.json'), manifest);
+    return '';
+  });
   const event = path.join(root, 'event.json');
   const outputs = stepOutputs();
   const env = (branch: string, extra: Record<string, string> = {}) => {
@@ -61,7 +51,6 @@ exit 1
       }),
     );
     return {
-      PATH: `${bin}:${process.env.PATH}`,
       HOME: root,
       APP_ROOT: root,
       GITHUB_OUTPUT: outputs.file,
@@ -71,7 +60,7 @@ exit 1
       ...extra,
     };
   };
-  return { env, outputs, log: () => readFileSync(log, 'utf8') };
+  return { env, outputs, asked };
 }
 
 describe('find.ts as a command line', () => {
@@ -82,9 +71,8 @@ describe('find.ts as a command line', () => {
       targets: JSON.stringify([{ kind: 'issue', number: 9, run: 11 }]),
       any: 'true',
     });
-    const calls = t.log().trim().split('\n');
-    expect(calls[0]).toBe(`api -X GET repos/${REPO}/actions/runs/11/artifacts?name=visual-shots&per_page=100&page=1`);
-    expect(calls[1]).toMatch(new RegExp(`^run download 11 --repo ${REPO} --name visual-shots --dir /.+/mockup-`));
+    expect(t.asked[0]).toBe(`api -X GET repos/${REPO}/actions/runs/11/artifacts?name=visual-shots&per_page=100&page=1`);
+    expect(t.asked[1]).toMatch(new RegExp(`^run download 11 --repo ${REPO} --name visual-shots --dir /.+/mockup-`));
   });
 
   it("takes the repository's default branch from DEFAULT_BRANCH, main when there is none", async () => {
@@ -100,6 +88,6 @@ describe('find.ts as a command line', () => {
     const t = setup([], null);
     expect(await runAsScript(FILE, [], t.env('main'))).toBe(0);
     expect(t.outputs.read()).toEqual({ targets: '[]', any: 'false' });
-    expect(t.log().trim().split('\n')).toHaveLength(1);
+    expect(t.asked).toHaveLength(1);
   });
 });

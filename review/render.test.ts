@@ -157,7 +157,7 @@ describe('appGuide', () => {
 });
 
 describe('main', () => {
-  // Settings a base branch holds are in render.integration.test.ts.
+  // Settings a base branch holds are in render.main.test.ts.
   const env = { REPO: 'jbhirsh/app', PR: '3', BASE_REF: 'main' };
 
   it('renders the follow-up from UNREAD', () => {

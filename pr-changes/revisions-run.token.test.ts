@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { main } from './revisions-run.ts';
+
+vi.mock('node:child_process', async () => (await import('../lib/test-programs.ts')).childProcess);
 
 const REPO = 'o/r';
 const A = 'a'.repeat(40);
@@ -13,11 +15,7 @@ describe('main', () => {
       BEFORE: A,
     };
     // No gh here: the first call fails, after the token has gone.
-    try {
-      main(env);
-    } catch {
-      // gh is not installed or not logged in: the environment is what matters.
-    }
+    expect(() => main(env)).toThrow('ENOENT');
     expect(env.UPLOAD_TOKEN).toBeUndefined();
   });
 });

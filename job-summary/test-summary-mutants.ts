@@ -1,4 +1,4 @@
-// What the unit and integration tests of summary-mutants share.
+// What the tests of summary-mutants share.
 
 import type { Io } from './summary.ts';
 import type { Git } from './source.ts';

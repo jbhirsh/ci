@@ -1,9 +1,12 @@
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { noProgram, program } from '../lib/test-programs.ts';
 import { main } from './run.ts';
 import type { Api } from '../lib/comment.ts';
+
+vi.mock('node:child_process', async () => (await import('../lib/test-programs.ts')).childProcess);
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -34,10 +37,8 @@ function app() {
 describe('main: gh that fails or is not there', () => {
   it('passes its stderr on to the log, and fails with its status and stderr kept on the error', () => {
     app();
-    const dir = mkdtempSync(path.join(tmpdir(), 'fake-gh-'));
-    writeFileSync(path.join(dir, 'gh'), '#!/bin/sh\necho "boom: $GH_TOKEN" >&2\nexit 3\n');
-    chmodSync(path.join(dir, 'gh'), 0o755);
-    vi.stubEnv('PATH', `${dir}${path.delimiter}${process.env.PATH}`);
+    vi.stubEnv('KEPT', 'kept');
+    program('gh', (_, { env }) => ({ status: 3, stderr: `boom: ${env.GH_TOKEN} ${env.KEPT}\n` }));
     const write = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     let caught: unknown;
     try {
@@ -45,18 +46,18 @@ describe('main: gh that fails or is not there', () => {
     } catch (e) {
       caught = e;
     }
-    expect(write).toHaveBeenCalledWith('boom: bot\n');
+    expect(write).toHaveBeenCalledWith('boom: bot kept\n');
     expect(caught).toBeInstanceOf(Error);
     expect(caught).toMatchObject({
       message: 'Command failed: gh api user --jq .login',
       status: 3,
-      stderr: 'boom: bot\n',
+      stderr: 'boom: bot kept\n',
     });
   });
 
   it('says gh could not be started, rather than that it failed', () => {
     app();
-    vi.stubEnv('PATH', mkdtempSync(path.join(tmpdir(), 'no-gh-')));
+    noProgram('gh');
     vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     expect(() => main(ENV, { api })).toThrow(/ENOENT/);
   });
