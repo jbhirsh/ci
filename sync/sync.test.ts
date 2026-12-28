@@ -274,7 +274,7 @@ function fakeGitHub(repo: string, bare: string, gitOf = git) {
     }
     if (state.clean) throw new Error('Pull request is in clean status');
     if (state.refusal) throw new Error(state.refusal);
-    if (p) p.auto_merge = { merge_method: 'squash' };
+    if (p) p.auto_merge = { merge_method: 'rebase' };
     return {};
   };
   return { api, graphql, pulls, calls, mutations, state, branchHead };
@@ -374,7 +374,7 @@ describe('publish', () => {
     expect(pr.body).toContain('| <code>.github/workflows/hello.yml</code> | updated |');
     expect(pr.body).toContain('([run](https://run))');
     expect(github.mutations).toHaveLength(1);
-    expect(github.mutations[0].query).toContain('mergeMethod: SQUASH');
+    expect(github.mutations[0].query).toContain('mergeMethod: REBASE');
     expect(github.mutations[0].variables).toEqual({ id: 'PR_1', head: github.branchHead() });
     // A head pushed this run has no results yet: no check is read.
     expect(github.calls.some(([, route]) => route.includes('check-runs'))).toBe(false);
@@ -654,7 +654,7 @@ describe('publish', () => {
     expect(merge).toEqual([
       'PUT',
       'repos/jbhirsh/BoardGames/pulls/1/merge',
-      { sha: github.branchHead(), merge_method: 'squash' },
+      { sha: github.branchHead(), merge_method: 'rebase' },
     ]);
     expect(lines.at(-1)).toMatch(/nothing to wait for, so merged \w{7}\.$/);
   });
@@ -669,6 +669,21 @@ describe('publish', () => {
     };
     await expect(run({ app: 'BoardGames', ci, remote, github: { ...github, graphql } })).rejects.toThrow(
       'Auto merge is not allowed',
+    );
+  });
+
+  it("names GitHub's reason, which gh puts on stderr, not the command that failed", async () => {
+    const ci = ciRoot();
+    const remote = appRemote({ '.github/workflows/hello.yml': 'old\n' });
+    const github = fakeGitHub('jbhirsh/BoardGames', remote.bare);
+    const graphql: Graphql = (query, variables) => {
+      if (!query.includes('enablePullRequestAutoMerge')) return github.graphql(query, variables);
+      throw Object.assign(new Error('Command failed: gh api graphql --input -'), {
+        stderr: 'gh: Rebase merges are not allowed on this repository\n',
+      });
+    };
+    await expect(run({ app: 'BoardGames', ci, remote, github: { ...github, graphql } })).rejects.toThrow(
+      '(gh: Rebase merges are not allowed on this repository)',
     );
   });
 
@@ -1183,7 +1198,7 @@ describe('publish, in the cases review found', () => {
     expect(github.mutations).toEqual([]);
     // A PR whose auto-merge an earlier run turned on has it turned off.
     (github.pulls.get(1) as { auto_merge: unknown }).auto_merge = {
-      merge_method: 'squash',
+      merge_method: 'rebase',
     };
     await run({ app: 'BoardGames', ci, remote, github, autoMerge: 'false' });
     expect(github.mutations.map((m) => m.query.includes('disablePullRequestAutoMerge'))).toEqual([true]);
@@ -1200,7 +1215,7 @@ describe('publish, in the cases review found', () => {
       const { lines } = await run({ app: 'sift', ci, remote, github });
       expect(github.calls.find(([method]) => method === 'PUT')?.[2]).toEqual({
         sha: github.branchHead(),
-        merge_method: 'squash',
+        merge_method: 'rebase',
       });
       expect(lines.at(-1)).toMatch(/nothing to wait for, so merged \w{7}\.$/);
     },

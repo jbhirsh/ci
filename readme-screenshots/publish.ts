@@ -212,8 +212,8 @@ export function main(env: Record<string, string | undefined>, run: Run, root: st
       '.[0].number',
     ]).trim();
   }
-  // Squash, as Dependabot's PRs merge (dependabot-merge).
-  run('gh', ['pr', 'merge', pr, '--repo', repo, '--auto', '--squash']);
+  // Rebase, as Dependabot's PRs merge (dependabot-merge): BoardGames refuses a squash.
+  run('gh', ['pr', 'merge', pr, '--repo', repo, '--auto', '--rebase']);
   return `${open ? 'Updated' : 'Opened'} #${pr} with ${files.join(', ')}.`;
 }
 

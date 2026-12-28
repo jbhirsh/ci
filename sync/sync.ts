@@ -486,14 +486,20 @@ const stderrOf = (error: unknown) => String((error as { stderr?: unknown })?.std
 const said = (error: unknown) => `${error instanceof Error ? error.message : String(error)}\n${stderrOf(error)}`;
 
 /**
+ * Why a command failed, in one line. gh puts GitHub's words on stderr, and the error's own message
+ * only names the command.
+ */
+const reasonOf = (error: unknown) => (stderrOf(error).trim() || said(error).trim()).split('\n')[0];
+
+/**
  * GitHub refuses auto-merge when a PR could merge now: clean, has_hooks, or unstable (an optional
  * check failed). gh's `pr merge --auto` merges those at once (its isImmediatelyMergeable).
  */
 const MERGEABLE_NOW = /\bis in (clean|unstable|has_hooks) status\b/i;
 
 /**
- * Turns auto-merge on, squashing, bound to the verified head. When there is nothing to wait for,
- * merges at once. Any other refusal fails, naming the PR and the fix.
+ * Turns auto-merge on, rebasing (BoardGames refuses a squash), bound to the verified head. With
+ * nothing to wait for, merges at once. Any other refusal fails with GitHub's reason.
  */
 function autoMerge({
   api,
@@ -512,7 +518,7 @@ function autoMerge({
     graphql(
       `
         mutation ($id: ID!, $head: GitObjectID!) {
-          enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: SQUASH, expectedHeadOid: $head }) {
+          enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: REBASE, expectedHeadOid: $head }) {
             clientMutationId
           }
         }
@@ -524,12 +530,12 @@ function autoMerge({
     const text = said(error).trim();
     if (!MERGEABLE_NOW.test(text)) {
       throw new Error(
-        `GitHub refused to turn auto-merge on for ${repo}#${pull.number} (${text.split('\n')[0]}): ` +
+        `GitHub refused to turn auto-merge on for ${repo}#${pull.number} (${reasonOf(error)}): ` +
           'merge it by hand once its checks pass, or dispatch the sync again.',
         { cause: error },
       );
     }
-    api('PUT', `repos/${repo}/pulls/${pull.number}/merge`, { sha: head, merge_method: 'squash' });
+    api('PUT', `repos/${repo}/pulls/${pull.number}/merge`, { sha: head, merge_method: 'rebase' });
     return `nothing to wait for, so merged ${head.slice(0, 7)}`;
   }
 }
@@ -1011,7 +1017,7 @@ function openNew(api: Api, repo: string, body: string, unpush: () => void): numb
   } catch (error) {
     unpush();
     throw new Error(
-      `GitHub refused to open the sync PR in ${repo} (${said(error).trim().split('\n')[0]}): ` +
+      `GitHub refused to open the sync PR in ${repo} (${reasonOf(error)}): ` +
         `${SECRET} needs Pull requests read and write there. The pushed ${BRANCH} was deleted again.`,
       { cause: error },
     );
