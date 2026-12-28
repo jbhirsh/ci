@@ -28,12 +28,12 @@ export const MEASURE = String.raw`(() => {
   // whether a box is as tall as what is in it: with a height, a minimum or a stretch of its own taken away, does it stay the same height? (a panel the layout stretches is not padded by its words)
   const fitsContent = (el) => {
     // the style attribute is put back as it was written, so a live page (live.ts) ends exactly as it began
-    const h0 = el.getBoundingClientRect().height, st = el.style, was = el.getAttribute('style');
+    const back = scrollBack(el), h0 = el.getBoundingClientRect().height, st = el.style, was = el.getAttribute('style');
     st.height = 'max-content'; st.minHeight = '0'; st.alignSelf = 'flex-start'; st.flex = 'none';
     const h1 = el.getBoundingClientRect().height;
     if (was === null) el.removeAttribute('style'); else el.setAttribute('style', was);
-    // a page scrolled as far as it goes is pulled up when it is shorter for a moment: put it back, so every piece is measured at the scroll the picture is taken at
-    if (win.scrollY !== sy) win.scrollTo(sx, sy);
+    // a page, or a list in it, moves when it is shorter for a moment: put each one back, so every piece is measured at the scroll the picture is taken at
+    back();
     return Math.abs(h0 - h1) <= 0.5;
   };
   const capsCanvas = document.createElement('canvas');

@@ -65,6 +65,20 @@ describe.skipIf(!hasBrowser)('what is scrolled past, in a real browser', () => {
     expect(found).not.toContain('"Skip"');
   });
 
+  it('leaves a list as far down as it was, though a box in it is shrunk to see what it holds', async () => {
+    const card = (name: string) =>
+      `<button style="display:block;width:200px;margin:0 0 8px;padding:12px"><span style="display:block;width:64px;height:45px;background:#ccc;border-radius:6px"></span><span style="display:block;height:100px">${name}</span></button>`;
+    // The list's top cuts One. WebKit holds what is under its box in place as the box shrinks.
+    const screen = await screenOf(
+      `<div style="height:40px"></div><div id="list" style="overflow:auto;height:300px"><div style="height:600px"></div>${card('One')}${card('Two')}<div style="height:600px"></div></div>`,
+      'list.scrollTop = 620',
+    );
+    const [one, two] = ['One', 'Two'].map(
+      (name) => screen.items.find((i) => i.kind === 'control' && i.label === `"${name}"`)!.box,
+    );
+    expect(two!.y - (one!.y + one!.h)).toBe(8);
+  });
+
   it('adds no box for an ancestor that is up there', async () => {
     const screen = await tall(
       '<div style="height:400px;border:1px solid"><div style="height:600px"></div><button>One</button><button>Two</button></div>',
