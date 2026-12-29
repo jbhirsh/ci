@@ -64,6 +64,13 @@ describe('withBlock, with markers torn or crossed', () => {
     expect(withBlock(`${S}\n${S}\n${E}`, 'a', 'NEW')).toBe(`${S}\n${S}\nNEW\n${E}`);
   });
 
+  it('writes the block once when removing an automatic one would pair the stray markers round it', () => {
+    const auto = `${S}\nRecorded automatically at \`abcdef1\`.\n${E}`;
+    const once = withBlock(`${S}\n${E}\n${S}\n${auto}\n${E}`, 'a', 'NEW');
+    expect(once.split('NEW')).toHaveLength(2);
+    expect(withBlock(once, 'a', 'NEW')).toBe(once);
+  });
+
   it('keeps text on the line after a dropped block of its own', () => {
     const auto = `${S}\nRecorded automatically at \`abc1234\`.\nold\n${E}`;
     const out = withBlock(`${auto} tail\n\nmore\n\n${S}\n${E}`, 'a', 'NEW');

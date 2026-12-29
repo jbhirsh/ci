@@ -15,7 +15,8 @@ import {
 
 // A description is whatever was written: build it from withBlock's special
 // pieces and any text.
-const key = fc.stringMatching(/^[\w.]{1,12}$/);
+// Often `a`, the scenario the pieces' markers name, or they'd never be the ones written.
+const key = fc.oneof(fc.constant('a'), fc.stringMatching(/^[\w.]{1,12}$/));
 const piece = fc.oneof(
   fc.string({ maxLength: 20 }),
   fc.constantFrom(
@@ -30,8 +31,8 @@ const piece = fc.oneof(
   ),
 );
 const body = fc.array(piece, { maxLength: 20 }).map((parts) => parts.join(''));
-// A table never holds its own markers (attachmentTable writes Markdown).
-const block = fc.string({ maxLength: 40 }).filter((b) => !b.includes('pr-gif:'));
+// A table: it never holds its own markers, and is never blank (that reads as an empty pair).
+const block = fc.string({ maxLength: 40 }).filter((b) => !b.includes('pr-gif:') && b.trim() !== '');
 
 describe('withBlock, for any description', () => {
   it('never throws, holds the block once between its markers, and is idempotent', async () => {
@@ -67,8 +68,7 @@ describe('withBlock, for any description', () => {
         fc.array(fc.constantFrom(empty, auto, 'text', 'more words', '\n\n', '\r\n'), {
           maxLength: 10,
         }),
-        // A table, never a block with nothing in it (that reads as an empty pair).
-        block.filter((b) => b.trim() !== ''),
+        block,
         (parts, b) => {
           const held = parts.join('\n');
           const once = withBlock(held, 'a', b);
