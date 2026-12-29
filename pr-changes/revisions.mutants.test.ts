@@ -228,6 +228,8 @@ describe('parseTable: old shapes', () => {
     expect(plain.rows[0].rows).toEqual(['| **w** | y |']);
     const bold = parseTable(`| **👉 ${head(A)}** (current)<br>**w** | y |`, REPO);
     expect(bold.rows[0].rows).toEqual(['| w | y |']);
+    const part = parseTable(`| **👉 ${head(A)}** (current)<br>**w** and more | y |`, REPO);
+    expect(part.rows[0].rows).toEqual(['| **w** and more | y |']);
   });
 
   it('numbers the revisions of a table by their place, and the newest wins a tie', () => {
