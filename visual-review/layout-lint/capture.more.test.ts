@@ -7,6 +7,8 @@ import type { Box, Item, Screen } from './types.ts';
 
 // Only the page runs axe-core, and these tests' page is a stand-in: its text stands in too.
 vi.mock('../../lib/app.ts', () => ({ importFromApp: async () => ({ default: { source: '/* axe */' } }) }));
+// No test waits for a real thread to start.
+vi.mock('node:worker_threads', async () => ({ Worker: (await import('./test-ink-thread.ts')).InkThread }));
 
 const box = (x: number, y: number, w: number, h: number): Box => ({ x, y, w, h });
 

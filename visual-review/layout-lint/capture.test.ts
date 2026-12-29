@@ -11,6 +11,8 @@ import type { Item, Screen } from './types.ts';
 
 // Only the page runs axe-core, and these tests' page is a stand-in: its text stands in too.
 vi.mock('../../lib/app.ts', () => ({ importFromApp: async () => ({ default: { source: '/* axe */' } }) }));
+// No test waits for a real thread to start.
+vi.mock('node:worker_threads', async () => ({ Worker: (await import('./test-ink-thread.ts')).InkThread }));
 
 /** A white PNG with one black block, the size a 4x capture of `w` by `h` CSS pixels would be. */
 function png(w: number, h: number, block: [number, number, number, number]): Buffer {
