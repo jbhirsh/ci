@@ -5,7 +5,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
+import { MEASURE } from './measure.ts';
 import { numberFindings } from './numbers.ts';
+import { lint } from './rules.ts';
 import { sharedCapture } from './test-capture.ts';
 
 const read = sharedCapture();
@@ -17,14 +19,15 @@ const hasBrowser = (() => {
   }
 })();
 
-const found = async (body: string, rule: string, width = 402) => {
+const found = async (body: string, rule: string, width = 402, rules = numberFindings) => {
   const f = path.join(mkdtempSync(path.join(tmpdir(), 'nm-')), 'index.html');
   writeFileSync(
     f,
     `<!doctype html><meta charset="utf-8"><body style="margin:0;font:14px/20px system-ui;background:#000;color:#fff">${body}`,
   );
-  const { screen } = await read(`file://${f}`, { width, height: 260, fits: true });
-  return numberFindings(screen)
+  // the whole lint reads the drawn pixels too
+  const { screen } = await read(`file://${f}`, { width, height: 260, fits: true, ink: rules === lint });
+  return rules(screen)
     .filter((x) => x.rule === rule)
     .map((x) => ({ item: screen.items.find((i) => i.id === x.item)?.label, severity: x.severity }));
 };
@@ -197,6 +200,80 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
     ['a 14px checkbox passes', '<input type="checkbox" aria-label="On" style="font-size:14px">', 0],
   ])('field size: %s', async (_, field, flagged) => {
     expect(await found(`<div style="margin:16px">${field}</div>`, 'field-size')).toHaveLength(flagged);
+  });
+
+  // a drop-down as apps draw one: its button, and a layer out of the flow with a shadow
+  const drop = (inside: string, width: number, button = 120) =>
+    `<div style="position:relative;margin:16px"><button aria-expanded="true" style="width:${button}px">Pick</button>` +
+    `<div style="position:absolute;z-index:5;left:0;top:40px;width:${width}px;box-shadow:0 4px 12px #000">${inside}</div></div>`;
+  const choices =
+    '<button style="display:block;width:180px">One</button><button style="display:block;width:180px">Two</button>';
+  const boxes =
+    '<button style="width:180px">Add</button><input aria-label="Name" placeholder="Team A" style="display:block;width:100%">';
+  it.each([
+    ['a drop-down wider than its choices fails', drop(choices, 300), 1],
+    [
+      'one on a page with named parts fails',
+      // the page judges only its named parts, and the box itself names none: its named choices carry it
+      drop(`<div role="group" aria-label="Ways">${choices}</div>`, 300),
+      1,
+    ],
+    ['one near its choices passes', drop(choices, 200), 0],
+    ['one as wide as its button passes', drop(choices, 300, 300), 0],
+    ['a box that stretches does not count', drop(boxes, 300), 1],
+    [
+      'a grid keeps its columns',
+      drop(`<div style="display:grid;grid-template-columns:1fr 1fr">${choices}</div>`, 370),
+      0,
+    ],
+    [
+      'equal columns stay equal',
+      `<div style="margin:16px;position:relative"><button aria-expanded="true">Pick</button><div style="position:absolute;top:32px;display:grid;grid-template-columns:1fr 1fr;width:max-content;background:#222"><button>Hidden Roles and Bluffing</button><button>Go</button></div></div>`,
+      0,
+    ],
+    ['one no control opened is left alone', drop(choices, 370).replace(' aria-expanded="true"', ''), 0],
+    [
+      'fixed columns keep their size',
+      drop(`<div style="display:grid;grid-template-columns:repeat(4,80px)">${choices}${choices}</div>`, 320),
+      0,
+    ],
+    [
+      'a wide menu of icons and words fails',
+      drop(
+        `<div style="display:grid;grid-template-columns:24px 1fr">${'<i></i><button>Go</button>'.repeat(2)}</div>`,
+        370,
+      ),
+      1,
+    ],
+    [
+      'a fixed column beside a stretching one keeps its size',
+      drop(
+        '<div style="display:grid;grid-template-columns:1fr 80px"><button style="width:180px">One</button><button>x</button></div>',
+        270,
+      ),
+      0,
+    ],
+    ['a list inside an opened panel has its button', drop(`<div role="listbox">${choices}</div>`, 370, 360), 0],
+    [
+      'one a popover button opened fails',
+      `<button popovertarget="p">Pick</button><div id="p" popover style="width:370px;padding:0;border:0">${choices}</div><script>document.getElementById('p').showPopover()</script>`,
+      1,
+    ],
+    ['a pop-up passes', `<div role="dialog" style="width:330px">${choices}</div>`, 0],
+  ])('drop-down width: %s', async (_, html, flagged) => {
+    // the whole lint: it judges only the parts a page puts under review
+    expect(await found(html, 'drop-width', 402, lint)).toHaveLength(flagged);
+  });
+
+  const pill = (style: string) =>
+    `<div style="margin:16px"><input aria-label="Team" style="height:32px;${style}"></div>`;
+  it.each([
+    ['a coloured pill with words to the left fails', pill('border-radius:999px;background:#9fd0ff'), 1],
+    ['a centred one passes', pill('border-radius:999px;background:#9fd0ff;text-align:center'), 0],
+    ['a grey pill passes', pill('border-radius:999px;background:#222'), 0],
+    ['a coloured box with corners passes', pill('border-radius:8px;background:#9fd0ff'), 0],
+  ])('pill words: %s', async (_, html, flagged) => {
+    expect(await found(html, 'pill-words')).toHaveLength(flagged);
   });
 
   it.each([
@@ -411,5 +488,32 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
   ])('row align: %s', async (_, h, n) => {
     const row = `<div style="display:flex;gap:12px;margin:16px;align-items:center"><button style="flex:1;height:64px">Pause</button><button style="height:${h}px">Reset</button></div>`;
     expect(await found(row, 'row-align')).toHaveLength(n);
+  });
+});
+
+describe.skipIf(!hasBrowser)('trying a drop-down at other widths', () => {
+  it('leaves the page and its lists scrolled where they were', async () => {
+    const browser = await webkit.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 402, height: 260 } });
+      // words that wrap at this width and not at their widest, so each trial makes the list and page shorter
+      const long = '<button style="display:block">One long choice that wraps over lines</button>'.repeat(3);
+      await page.setContent(
+        `<div style="height:200px"></div><div style="position:relative"><button aria-expanded="true">Pick</button>` +
+          `<div style="position:absolute;z-index:5;width:120px;box-shadow:0 4px 12px #000">` +
+          `<div id="list" style="overflow:auto;max-height:100px">${long}</div>${long}</div></div>`,
+      );
+      const scrolls = () => page.evaluate(() => [window.scrollY, document.getElementById('list')!.scrollTop]);
+      await page.evaluate(() => {
+        document.getElementById('list')!.scrollTop = 9999;
+        window.scrollTo(0, 9999);
+      });
+      const before = await scrolls();
+      await page.evaluate(MEASURE);
+      expect(await scrolls()).toEqual(before);
+      expect(before.every((n) => n > 0)).toBe(true);
+    } finally {
+      await browser.close();
+    }
   });
 });

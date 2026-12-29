@@ -38,6 +38,8 @@ export type Rule =
   | 'early-wrap'
   | 'body-size'
   | 'field-size'
+  | 'drop-width'
+  | 'pill-words'
   | 'gap-scale'
   | 'gutter'
   | 'motion'
@@ -119,6 +121,10 @@ export type Item = {
   nativeTick?: boolean;
   /** the text size of a field a person types or picks text in (input, select, text area, editable box) */
   typeSize?: number;
+  /** a drop-down wider than it needs: how wide it is, and how wide its contents and button are */
+  drop?: { width: number; need: number };
+  /** a text box drawn as a coloured pill whose words are not centred */
+  pillAside?: boolean;
   /** drawn inline in running text (display: inline), whose gap to its neighbours is a space, not a spacing choice */
   inline?: boolean;
   /** in a sentence that is left out, as the screen's end cuts it */
