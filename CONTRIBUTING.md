@@ -761,13 +761,14 @@ workflow's header says how it works and what it trusts.
   gh api -X PATCH repos/jbhirsh/<repo>/issues/comments/<comment id> -F body=@plan.md
   ```
 
-## Cancelling a closed PR's runs
+## Cancelling a PR's replaced runs
 
-Two tools cancel them. Each app holds both files.
+A push replaces a PR's older runs, and a close replaces them all. Two tools cancel them. Each app holds both files.
 
 - **`pr-close.yml` needs no runner.** GitHub applies a `concurrency` group when it queues a job. So
   each of its jobs joins one check's group, and GitHub cancels what the group holds within seconds.
-  It reaches only the groups its matrix names.
+  It reaches only the groups its matrix names. On a push the run itself joins the screenshots'
+  group, as their new run is dispatched late.
 - **`cancel-older` covers the rest**, from Description Check, once a runner takes that job. Examples
   are CodeQL, and a check with no group of its own.
 
