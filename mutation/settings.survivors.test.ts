@@ -23,7 +23,6 @@ describe('main, every output', () => {
     process.env.GITHUB_OUTPUT = out.file;
     expect(main(app({}))).toBe(0);
     expect(out.read()).toEqual({
-      'stryker-config': 'stryker.config.json',
       'node-options': '',
       install: 'npm ci',
       browsers: '',

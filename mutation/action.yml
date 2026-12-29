@@ -7,12 +7,17 @@ description: >-
 
 
   On a pull request it mutates only the lines the PR adds or changes in the
-  files the Stryker config's `mutate` globs select (a new file, or one whose
-  test changed or was deleted, whole; a reformat left out: scope.ts). A test
-  whose own code changed, or whose shared setup, helper or fixture did
-  (weakened.ts), also brings in the lines it caught on main, wherever they
-  are. A warning names each it catches no longer (caught.ts). It skips Stryker
-  when there is nothing to mutate, unless the PR touches Stryker's setup,
+  files the Stryker config's `mutate` globs select (a new file whole, a
+  reformat left out: scope.ts). A test whose own code changed or was deleted,
+  or whose shared setup, helper or fixture did (weakened.ts), brings in the
+  lines it caught on main, wherever they are. A changed or deleted test file
+  also brings in its source's lines changed since. Its source is mutated whole
+  when main's results don't hold such a test, or there are none. With results,
+  a test the PR adds brings in nothing.
+  A warning names each mutant that no test catches now (caught.ts).
+
+
+  It skips Stryker when there is nothing to mutate, unless the PR touches Stryker's setup,
   which runs the smoke scope. The job still reports, as only Stryker's steps
   are skipped. The scope is worked out once before the install, which can
   only over-count, so a PR with nothing to mutate costs no install (except one
@@ -21,9 +26,9 @@ description: >-
   from the PR's last results, or main's baseline (cache.ts), narrowed to
   this run's scope first (narrow.ts), so a later push re-tests only what it changed,
   plus what changed tests had caught. The score covers the changed code and
-  the lines those tests caught on main. Stryker's
-  `thresholds.break` gates the run, and with `perFileThreshold` set so does
-  each file (gate.ts).
+  the lines those tests caught on main, without what no test caught there
+  either (verdict.ts). Stryker's `thresholds.break` gates the run, and with
+  `perFileThreshold` set so does each file (gate.ts).
 
 
   Any other event does nothing here, a push to main included. The weekly
@@ -139,17 +144,22 @@ runs:
         RETEST: ${{ steps.scope.outputs.retest }}
       run: node "$GITHUB_ACTION_PATH/narrow.ts" reports/stryker-incremental.json "$MUTATE_SCOPE" "$RETEST"
 
+    # Without the break threshold: the verdict below applies it.
+    - name: Write the run's Stryker config
+      if: steps.scope.outputs.run == 'true'
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/verdict.ts" config reports/stryker-pr.config.json
+
     - name: Run Stryker (changed lines)
       id: stryker
       if: steps.scope.outputs.run == 'true'
       shell: bash
       env:
-        CONFIG: ${{ steps.settings.outputs.stryker-config }}
         MUTATE_SCOPE: ${{ steps.scope.outputs.mutate }}
         NODE_OPTIONS: --import=${{ github.action_path }}/quickest-first.ts ${{ steps.settings.outputs.node-options }}
-      run: npx stryker run "$CONFIG" --incremental --mutate "$MUTATE_SCOPE"
+      run: npx stryker run reports/stryker-pr.config.json --incremental --mutate "$MUTATE_SCOPE"
 
-    # Saved even on a failed gate: results stay right, and the next push re-tests only changes. Not
+    # Saved even after a failure: results stay right, and the next push re-tests only changes. Not
     # after a cancel, which can leave only the restored file behind.
     - name: Look for incremental results
       id: results
@@ -171,8 +181,14 @@ runs:
       shell: bash
       run: node "$GITHUB_ACTION_PATH/caught.ts"
 
+    - name: Enforce the score
+      if: steps.stryker.outcome == 'success'
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/verdict.ts"
+
+    # Beside a failed score too, as each says something of its own.
     - name: Enforce the per-file threshold
-      if: steps.stryker.outcome == 'success' && steps.settings.outputs.per-file-threshold != ''
+      if: "!cancelled() && steps.stryker.outcome == 'success' && steps.settings.outputs.per-file-threshold != ''"
       shell: bash
       env:
         MUTATE_SCOPE: ${{ steps.scope.outputs.mutate }}

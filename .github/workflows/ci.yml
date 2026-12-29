@@ -97,7 +97,7 @@ jobs:
     # The weekly sweep (self-mutation-sweep.yml) covers main.
     if: github.event_name != 'push'
     runs-on: ubuntu-latest
-    # Covers the worst case: a test-only PR mutates its subject whole.
+    # Covers the worst case: edited tests that main's results don't hold yet.
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
