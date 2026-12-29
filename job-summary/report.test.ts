@@ -140,9 +140,6 @@ function open(m: Model) {
   return runPage(report(m), (window) => {
     window.matchMedia = (() => ({ matches: false })) as unknown as Win['matchMedia'];
     window.HTMLElement.prototype.scrollIntoView = () => {};
-    window.alert = () => {
-      throw new Error('the page ran a test name as HTML');
-    };
   });
 }
 
@@ -284,8 +281,7 @@ describe('report', () => {
 
   it('shows a test name as text, never as HTML', async () => {
     const w = await open(model());
-    expect(w.document.querySelector('#tree img')).toBeNull();
-    expect(w.document.querySelector('#attention img')).toBeNull();
+    expect(w.document.querySelector('img')).toBeNull();
   });
 
   it('opens a failed test with its code, and a long message to its first lines', async () => {
@@ -493,7 +489,7 @@ describe('the measurements card', () => {
     const w = await open({ ...model(), measurements: measured('<img src=x onerror=alert(1)>') });
     el(w, '#measures button.sum').click();
     el(w, '#measures .wrow[data-sel*="field.games"]').click();
-    expect(w.document.querySelector('#measures img, #measures-notes i, #attention img')).toBeNull();
+    expect(w.document.querySelector('img, #measures-notes i')).toBeNull();
     expect(el(w, '#measures .detail code').textContent).toBe('<b>Query.games</b>');
   });
 

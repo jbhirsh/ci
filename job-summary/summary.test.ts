@@ -456,12 +456,13 @@ describe('main', () => {
 
 /** A built report's page drawn in jsdom, dates alike in any time zone. */
 async function drawn(page: string | null) {
+  // The page's script runs in this process, with its dates.
+  const date = vi.spyOn(Date.prototype, 'toLocaleString').mockImplementation(function (this: Date) {
+    return this.toISOString();
+  });
   const window = await runPage(page ?? '', (w) => {
     w.matchMedia = (() => ({ matches: false })) as unknown as Window['matchMedia'];
-    w.Date.prototype.toLocaleString = function (this: Date) {
-      return this.toISOString();
-    };
-  });
+  }).finally(() => date.mockRestore());
   // The measurements' card, hidden without them, isn't part of today's
   // page: it goes, with the space before it.
   const card = window.document.getElementById('measures-card');
