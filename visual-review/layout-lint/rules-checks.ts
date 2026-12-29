@@ -73,7 +73,7 @@ export const STEPS: Record<string, string[]> = {
   Centring: [
     'Measure the drawn pixels of the icon, label or number',
     'Find the middle of its button or row',
-    'Pass when the two are within half a pixel',
+    'Pass when they are within half a pixel, or a button’s two sides within 16px',
   ],
   'Same size': [
     'Find things made to look alike, such as chips or list rows',

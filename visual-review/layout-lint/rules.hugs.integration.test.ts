@@ -36,6 +36,10 @@ describe.skipIf(!hasBrowser)('a button whose words hug one side', () => {
     ['words in their own element at the left', button('<span>See all</span>', '', 378)],
     ['an icon and words in their own element at the left', button(`${svg}<span>Play stats</span>`, '')],
     ['words at the right', button('See all', 'justify-content:flex-end', 378)],
+    [
+      'words at the left of a button its wrapper centres',
+      `<div style="text-align:center"><button style="display:inline-block;width:240px;min-height:44px;margin:12px;text-align:left;font:600 14px system-ui;color:#48f;${face}"><span>See all</span></button></div>`,
+    ],
   ])('flags %s', async (_, body) => {
     expect(await found(body)).toHaveLength(1);
   });
@@ -59,6 +63,14 @@ describe.skipIf(!hasBrowser)('a button whose words hug one side', () => {
     [
       'a count the button draws itself beside its icon',
       `<style>.n::before{content:attr(data-count);order:1}</style>${button(svg, 'justify-content:center', 60).replace('<button ', '<button class="n" data-count="3" ')}`,
+    ],
+    [
+      'a chip half out of a list that scrolls sideways',
+      `<div style="width:120px;overflow-x:auto;white-space:nowrap">${button('Wingspan Europe', '', 0, `${face};width:auto;display:inline-flex`)}</div>`,
+    ],
+    [
+      'a chip its parent cuts off',
+      `<div style="width:120px;overflow:hidden;white-space:nowrap">${button('Wingspan Europe', '', 0, `${face};width:auto;display:inline-flex`)}</div>`,
     ],
     ['a title over a subtitle', button('<span>Azul<br>Dec 15</span>', 'text-align:left', 378)],
   ])('leaves %s', async (_, body) => {
