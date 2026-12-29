@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { PAGES } from '../lib/github.ts';
 import { copyInto, NO_TIDYING } from '../lib/test-copy.ts';
 import { importOnly, runAsScript, stepOutputs } from '../lib/test-script.ts';
-import { changedPaths, harmless, decide, leavesScreens, main, touchesUi, workflowOf, worthComparing } from './scope.ts';
+import { changedPaths, harmless, decide, leavesScreens, main, workflowOf, worthComparing } from './scope.ts';
 import type { Api } from '../lib/comment.ts';
 
 const files =
@@ -61,17 +61,6 @@ describe('leavesScreens', () => {
   });
 });
 
-describe('touchesUi', () => {
-  it('is false only when every file leaves the screens alone', () => {
-    expect(touchesUi(['api/_lib/a.ts', 'src/__tests__/a.test.ts'])).toBe(false);
-    expect(touchesUi(['api/_lib/a.ts', 'src/App.tsx'])).toBe(true);
-  });
-
-  it('is true for no files at all: a diff nobody can read is no proof', () => {
-    expect(touchesUi([])).toBe(true);
-  });
-});
-
 describe('a narrower question', () => {
   const shots = { workflow: '.github/workflows/visual-shots.yml', shots: true };
 
@@ -106,7 +95,7 @@ describe('a narrower question', () => {
     expect(leavesScreens('.github/workflows/e2e.yml', own)).toBe(false);
     expect(leavesScreens('.github/workflows/ci.yml', own)).toBe(true);
     expect(leavesScreens('e2e/home.spec.ts', own)).toBe(false);
-    expect(touchesUi(['e2e/home.spec.ts'], shots)).toBe(false);
+    expect(leavesScreens('e2e/home.spec.ts', shots)).toBe(true);
     expect(worthComparing(['e2e/visual.spec.ts', 'e2e/home.spec.ts'], shots)).toBe(true);
     expect(worthComparing(['e2e/home.spec.ts'], shots)).toBe(false);
   });

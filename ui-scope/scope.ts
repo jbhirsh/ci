@@ -76,16 +76,6 @@ export function workflowOf(ref: string | undefined): string | undefined {
   return /\/(\.github\/workflows\/[^@]+)@/.exec(ref ?? '')?.[1];
 }
 
-/**
- * Whether the changed paths may change a screen: any that is not `leavesScreens`, or none at all. A
- * diff nobody can read is not proof.
- *
- * @param files the PR's changed paths, a rename's old path too
- */
-export function touchesUi(files: string[], target?: Target): boolean {
-  return files.length === 0 || files.some((file) => !leavesScreens(file, target));
-}
-
 /** The paths a PR changes, or null when the list may be cut short. */
 export function changedPaths(api: Api, repo: string, number: number): string[] | null {
   let cut = false;

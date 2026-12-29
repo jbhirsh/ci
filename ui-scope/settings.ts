@@ -2,17 +2,16 @@
 // edit of only the tools below can't. Any other key counts, a new one too.
 
 import { isDeepStrictEqual } from 'node:util';
-import { SETTINGS_FILE } from '../lib/app.ts';
+import { SETTINGS_FILE, settingsIn } from '../lib/app.ts';
 
-/** Tools that take no screenshot and run no browser test. */
+/** Tools whose settings no compared screenshot or browser test depends on. */
 function apart() {
   return ['audit', 'autofix', 'gif', 'mutation', 'readme-screenshots', 'review', 'semgrep'];
 }
 
 /** The settings that count: all but those of `apart`. Throws on a file that holds no object. */
 function counted(text: string): Record<string, unknown> {
-  const settings = JSON.parse(text) as Record<string, unknown>;
-  return Object.fromEntries(Object.entries(settings).filter(([tool]) => !apart().includes(tool)));
+  return Object.fromEntries(Object.entries(settingsIn(text)).filter(([tool]) => !apart().includes(tool)));
 }
 
 /**

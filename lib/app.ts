@@ -43,6 +43,11 @@ export function appSettings(root: string = appRoot()): Record<string, unknown> {
   } catch {
     return {};
   }
+  return settingsIn(text);
+}
+
+/** The settings a text of `.github/ci.json` holds. Throws when it isn't an object. */
+export function settingsIn(text: string): Record<string, unknown> {
   const parsed: unknown = JSON.parse(text);
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
     throw new Error(`${SETTINGS_FILE} must hold an object`);
