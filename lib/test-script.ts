@@ -5,6 +5,8 @@
 //
 // - Unawaited promises run after restore, losing status; `process.exit` throws.
 // - `vi.resetModules()` resets the whole file.
+// - Import the script in the test file: Stryker runs only tests that import what changed. Not
+//   one with many constants: they're then tested here alone.
 
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
