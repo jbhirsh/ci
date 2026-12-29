@@ -8,6 +8,7 @@ const wf = (file: string, name: string, events: string[], workflowRun?: string[]
   file,
   name,
   events,
+  closeOnly: false,
   workflowRun,
 });
 
@@ -34,6 +35,7 @@ describe('describeWorkflow', () => {
       file: 's.yml',
       name: '.github/workflows/s.yml',
       events: ['workflow_run'],
+      closeOnly: false,
       workflowRun: ['CI'],
     });
   });
@@ -42,6 +44,7 @@ describe('describeWorkflow', () => {
       file: 'x.yml',
       name: '.github/workflows/x.yml',
       events: [],
+      closeOnly: false,
       workflowRun: undefined,
     });
   });
@@ -141,6 +144,18 @@ describe('the review-when-green list (ci#464)', () => {
       expect.stringContaining('pr-pictures.yml ("PR pictures") runs on pull requests but isn\'t in review-when-green'),
     ]);
     expect(triggerProblems([...APP, green(['CI', 'Claude Review', 'E2E', 'PR pictures'])], EXEMPT)).toEqual([]);
+  });
+  it('need not name one that runs only when a PR closes', () => {
+    const closing = (types: string[]) =>
+      describeWorkflow('pr-close.yml', { name: 'PR close', on: { pull_request: { types } } });
+    const listed = green(['CI', 'Claude Review', 'E2E', 'PR pictures']);
+    const exempt = { ...EXEMPT, 'PR close': 'only cancels' };
+    expect(triggerProblems([...APP, listed, closing(['closed'])], exempt)).toEqual([]);
+    for (const types of [['closed', 'opened'], []]) {
+      expect(triggerProblems([...APP, listed, closing(types)], exempt)).toEqual([
+        expect.stringContaining('pr-close.yml ("PR close") runs on pull requests'),
+      ]);
+    }
   });
 });
 
