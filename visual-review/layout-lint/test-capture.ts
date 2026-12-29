@@ -28,13 +28,17 @@ export function sharedLaunch(): typeof launch {
  */
 export function sharedOpen(): () => Promise<Browser> {
   const open = sharedBrowser(SCALE);
-  // the first capture starts the ink thread: not the first test's time
+  // The first capture starts the ink thread. The first shadow, round corner and icon make WebKit
+  // compile what draws them. No test waits for either.
   beforeAll(async () => {
-    if (existsSync(webkit.executablePath()))
-      await capture('data:text/html,<p>ready</p>', [], 402, 300, open, undefined, true);
+    if (existsSync(webkit.executablePath())) await capture(READY, [], 402, 300, open, undefined, true);
   });
   return open;
 }
+
+const READY = `data:text/html,${encodeURIComponent(
+  '<button style="border:1px solid;border-radius:8px;box-shadow:0 4px 12px #0004"><svg width="20" height="20"><circle cx="10" cy="10" r="8" fill="none" stroke="red"/></svg>Ready</button>',
+)}`;
 
 /** The browser both share, on a page of `deviceScaleFactor`, which stays as the page was opened. */
 function sharedBrowser(deviceScaleFactor: number): () => Promise<Browser> {

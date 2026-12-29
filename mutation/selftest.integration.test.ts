@@ -3,6 +3,10 @@ import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { main, selftest } from './selftest.ts';
 import { cleanRepos, isolateGit, repo } from './test-repo.ts';
+// Loads Prettier and its plugins for TypeScript, so no one test waits for them.
+import 'prettier';
+import 'prettier/plugins/estree';
+import 'prettier/plugins/typescript';
 
 let restore: () => void;
 beforeAll(() => {

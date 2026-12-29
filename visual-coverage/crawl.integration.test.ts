@@ -186,15 +186,18 @@ function open1(name) {
 
 describe.skipIf(!runs)('replay, in WebKit', () => {
   let browser: Browser;
+  let page: Page;
   beforeAll(async () => {
     browser = await webkit.launch();
+    page = await sitePage(browser, { '/': SHIFTED });
+    // A browser's first load takes longer than the replay.
+    await page.goto(ORIGIN);
   }, 60_000);
   afterAll(async () => {
     await browser?.close();
   });
 
   it('clicks the control of the recorded name when one before it has gone', async () => {
-    const page = await sitePage(browser, { '/': SHIFTED });
     // Recorded on a load with one more control before it, so it was second.
     await replay(page, ORIGIN, '/', [{ scope: 'body', nth: 1, name: 'Helper' }], {});
     expect(await openNow(page)).toEqual([{ role: 'dialog', name: 'Helper' }]);
