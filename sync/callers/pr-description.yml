@@ -1,6 +1,6 @@
 # A PR's description (ci#79, ci#112), with pull_request (ci#230). Never run PR code here.
 #
-# - Its finish starts visual review (ci#465), so it runs on auto-merge toggles.
+# - Its job starts visual review (visual-review/start.ts), so it runs on auto-merge toggles.
 # - Each run deletes the finished runs before it: one row for each commit.
 # - Its first step cancels the PR's runs that nothing needs, hence `closed`.
 #

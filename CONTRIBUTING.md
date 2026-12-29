@@ -213,8 +213,9 @@ file, which the sync keeps in step (The sync, below).
 - **One row on the Checks tab.** GitHub lists every run. So each run deletes the finished runs
   before it for the same commit (`pr-template/older-runs.ts`). Its own edit of the description
   starts a second run, which removes the first one's row.
-- **Visual review.** The finished run starts it, so the workflow also runs on auto-merge toggles.
-  Its `workflow_run` listeners name `PR description`.
+- **Visual review.** The check's job starts it when there is something to review, so the
+  workflow also runs on auto-merge toggles. Its `workflow_run` listeners name `PR description`,
+  for Dependabot's runs.
 
 - **It runs on `pull_request`**, not `pull_request_target`, which GitHub blocks in public
   repositories by default (ci#230). So a same-repo PR runs its own copy of the workflow with
@@ -442,9 +443,10 @@ Run the report by hand from an app's checkout with
 
 Two synced callers start it:
 
-- `sync/callers/visual-review.yml` runs when its screenshot workflow, the GIF bot or the
-  description tool finishes. The last follows a description edit, a push or an auto-merge change.
-  It shows no row on a PR, only the `PR / Visual changes` status.
+- `sync/callers/visual-review.yml` runs when its screenshot workflow or the GIF bot finishes.
+  The description's job also starts it after an edit, a push or an auto-merge change. It does so when there
+  is something to review (`visual-review/start.ts`). Dependabot's job can't, so the description
+  run's finish starts it then. It shows no row on a PR, only the `PR / Visual changes` status.
 - `sync/callers/pr-screens.yml` is fog-and-frontier's alone, until its visual-review.yml listens
   for the description tool. The sync deletes it from the other apps (ci#465).
 
@@ -518,7 +520,7 @@ app does.
 - **No comment** (ci#144): its attach job uploads a result's pictures in one edit, with
   `BOT_PR_TOKEN`. The edit is of the PR's description, or a mockup issue's. The job then writes
   the table with the Actions token. `visual-review/attach.ts`'s header says in what order. That
-  one edit runs `PR description` once; visual review skips it.
+  one edit runs `PR description` once, which starts visual review once more.
 - **`BOT_PR_TOKEN`** needs, on each app:
   - Pull requests write, for a PR's description;
   - Issues write, for a mockup issue's;

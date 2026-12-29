@@ -151,7 +151,7 @@ describe('waiting', () => {
 });
 
 describe('main, after a finished description run (ci#465)', () => {
-  const run = (event: unknown, pulls: unknown[]) => {
+  const run = (event: unknown, pulls: unknown[], name?: string) => {
     const app = mkdtempSync(path.join(tmpdir(), 'app-'));
     mkdirSync(path.join(app, '.github'));
     writeFileSync(
@@ -163,12 +163,15 @@ describe('main, after a finished description run (ci#465)', () => {
     const file = path.join(app, 'event.json');
     writeFileSync(file, JSON.stringify(event));
     const routes: string[] = [];
-    const got = main({ GITHUB_EVENT_PATH: file, GITHUB_REPOSITORY: REPO }, (_method, route) => {
-      routes.push(route);
-      if (route.endsWith('/pulls?per_page=100')) return pulls;
-      if (route.endsWith('/pulls/7')) return { head: { sha: HEAD } };
-      return { body: 'no table' };
-    });
+    const got = main(
+      { GITHUB_EVENT_NAME: name, GITHUB_EVENT_PATH: file, GITHUB_REPOSITORY: REPO },
+      (_method, route) => {
+        routes.push(route);
+        if (route.endsWith('/pulls?per_page=100')) return pulls;
+        if (route.endsWith('/pulls/7')) return pulls[0] ?? { head: { sha: HEAD } };
+        return { body: 'no table' };
+      },
+    );
     return { got, routes };
   };
   const finished = { workflow_run: { head_sha: HEAD, event: 'pull_request' } };
@@ -176,6 +179,12 @@ describe('main, after a finished description run (ci#465)', () => {
   it('works on the PR of the run’s commit', () => {
     const { got, routes } = run(finished, [payload().pull_request]);
     expect(got).toBe('skipped');
+    expect(routes).toContain(`repos/${REPO}/issues/7`);
+  });
+
+  it('works on the PR a start by number names', () => {
+    const { routes } = run({ inputs: { pr: '7' } }, [payload().pull_request], 'workflow_dispatch');
+    expect(routes).toContain(`repos/${REPO}/pulls/7`);
     expect(routes).toContain(`repos/${REPO}/issues/7`);
   });
 

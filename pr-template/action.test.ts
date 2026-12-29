@@ -22,11 +22,17 @@ describe('the PR description action', () => {
     }
   });
 
-  // The check's token reads only what is public; the opt-in clean-up's deletes runs.
-  it('runs with no checkout, and only the opt-in clean-up writes with its token', () => {
+  // The check's token reads only what is public; the clean-up's deletes runs, and the last step's
+  // starts visual review.
+  it('runs with no checkout, and only the last two steps write with its token', () => {
     expect(checkStep?.run).toBe('node "$GITHUB_ACTION_PATH/check-body.ts"');
     const runs = action.runs.steps.filter((step) => step.run);
-    expect(runs.map((step) => step.run)).toEqual([checkStep?.run, 'node "$GITHUB_ACTION_PATH/older-runs.ts"']);
+    expect(runs.map((step) => step.run)).toEqual([
+      checkStep?.run,
+      'node "$GITHUB_ACTION_PATH/older-runs.ts"',
+      'node "$GITHUB_ACTION_PATH/../visual-review/start.ts"',
+    ]);
+    expect(runs[2]).toMatchObject({ if: expect.stringContaining("github.actor != 'dependabot[bot]'") });
     expect(runs[1]).toMatchObject({ if: expect.stringContaining("inputs.delete-older-runs == 'true'") });
     expect(JSON.stringify(action.runs)).not.toMatch(/checkout|secrets\./);
   });

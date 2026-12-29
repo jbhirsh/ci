@@ -8,7 +8,8 @@ description: >-
   tests approved" box. It reads the pull request's event, and its test files
   through the API (more than ten with git, into an empty repository), so the job
   needs no checkout. The repositories are public, so
-  that needs no permission; only `delete-older-runs` does. Run it from a workflow triggered
+  that needs no permission; `delete-older-runs` and starting visual review need
+  `actions: write`. Run it from a workflow triggered
   on pull_request, with the types opened, edited, synchronize, reopened and
   ready_for_review, a per-PR concurrency group whose newest run finishes last,
   and no path filter: the check passes closed PRs
@@ -53,3 +54,15 @@ runs:
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         HEAD_REF: ${{ github.event.pull_request.head.ref }}
       run: node "$GITHUB_ACTION_PATH/older-runs.ts"
+
+    # Visual review, for an app that has it, when there is something to review
+    # (visual-review/start.ts). Its caller takes no run of this workflow but Dependabot's, whose
+    # token can't start one. A fork's can't either, and visual review skips forks.
+    - name: Start visual review
+      if: ${{ !cancelled() && github.event.pull_request.state == 'open' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      run: node "$GITHUB_ACTION_PATH/../visual-review/start.ts"

@@ -59,6 +59,7 @@ runs:
     - name: Replace a stale table with a waiting note
       if: >-
         (github.event_name == 'pull_request' && github.event.action == 'synchronize') ||
+        github.event_name == 'workflow_dispatch' ||
         (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' &&
         (endsWith(github.event.workflow_run.path, '/pr-description.yml') ||
         endsWith(github.event.workflow_run.path, '/pr-gif.yml') ||
