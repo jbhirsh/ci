@@ -11,6 +11,9 @@ on:
   pull_request:
     # "Before" is main's, so only a PR into main.
     branches: [main]
+    # This repo's alone. Without a scenario change, two runners would find nothing to do.
+    # A PR that drops one keeps its old GIFs: delete them by hand.
+    paths: [job-summary/gif/scenarios/**]
     types: [opened, synchronize, reopened]
 
 permissions: {}

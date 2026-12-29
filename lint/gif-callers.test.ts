@@ -304,7 +304,17 @@ describe("this repo's own callers", () => {
     ['gifs.yml', 'pr-gif'],
     ['gifs-manual.yml', 'pr-gif-manual'],
   ])('%s has the name, triggers and jobs of gif/callers/%s.yml', (file, caller) => {
-    expect(shape(own(file))).toEqual(shape(read(`../gif/callers/${caller}.yml`)));
+    const mine = own(file);
+    delete (mine['on'] as { pull_request?: { paths?: string[] } }).pull_request?.paths;
+    expect(shape(mine)).toEqual(shape(read(`../gif/callers/${caller}.yml`)));
+  });
+
+  it('gifs.yml runs only for a change to a scenario, where ci.json keeps them', () => {
+    const { gif } = JSON.parse(readFileSync(new URL('../.github/ci.json', import.meta.url), 'utf8')) as {
+      gif: { scenarios: string };
+    };
+    const { on } = own('gifs.yml') as { on: { pull_request: { paths: string[] } } };
+    expect(on.pull_request.paths).toEqual([`${gif.scenarios}/**`]);
   });
 
   it("gifs-attach.yml is gif/callers/pr-gif-attach.yml, for gifs.yml's runs", () => {
