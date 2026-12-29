@@ -149,6 +149,22 @@ describe('at the edges', () => {
     expect(killedByAny(mutant('a', 1, { killedBy: undefined }), new Set(['Stryker was here']))).toBe(false);
   });
 
+  it('counts a timeout, which names no killer, when every test that covers it is one of the ids', () => {
+    const timeout = (...coveredBy: string[]) => mutant('t', 1, { status: 'Timeout', killedBy: undefined, coveredBy });
+    expect(killedByAny(timeout('1'), ids)).toBe(true);
+    expect(killedByAny(timeout('1', '2'), ids)).toBe(false);
+    expect(killedByAny(timeout(), ids)).toBe(false);
+    expect(killedByAny(mutant('t', 1, { status: 'Timeout', killedBy: undefined }), ids)).toBe(false);
+  });
+
+  it("takes a static mutant only in the tests' own files", () => {
+    const report: Report = {
+      files: { 'src/App.tsx': { source: SOURCE, mutants: [mutant('s', 1, { static: true })] } },
+    };
+    expect(caughtBy(report, ids, '', () => '')).toEqual([]);
+    expect(caughtBy(report, ids, '', () => '', new Set(['src/App.tsx']))).toHaveLength(1);
+  });
+
   it('reads a long insertion, and only a line that starts a hunk', () => {
     expect(movedLine('@@ -0,0 +1,12 @@\n', 1)).toBe(13);
     expect(movedLine('@@ -5 +5,2 @@\n+// see @@ -1 +1,9 @@\n', 3)).toBe(3);
@@ -351,7 +367,7 @@ describe('too many caught for one job', () => {
       const log = vi.spyOn(console, 'log').mockImplementation(() => {});
       expect((await run(MOST_CAUGHT + 1)).recheck?.caught).toHaveLength(MOST_CAUGHT);
       expect(log).toHaveBeenCalledWith(
-        `::warning::The changed tests caught ${MOST_CAUGHT + 1} mutants on main: too many for one job, so ${MOST_CAUGHT} are checked.`,
+        `::warning::The changed tests caught ${MOST_CAUGHT + 1} mutants on main in other files: too many for one job, so ${MOST_CAUGHT} are checked.`,
       );
     });
   });

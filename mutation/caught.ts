@@ -5,7 +5,7 @@
 //     node caught.ts
 //
 // Run in the app's checkout, or APP_ROOT. It reads scope.ts's list and Stryker's incremental results,
-// and only warns: `thresholds.break` judges the run.
+// and only warns: verdict.ts judges the run.
 
 import path from 'node:path';
 import { appRoot } from '../lib/app.ts';
@@ -17,11 +17,11 @@ import { isMain } from '../lib/entry.ts';
 /** Where the action puts main's results, and where scope.ts writes what to look for. */
 export const BASELINE = 'reports/stryker-baseline.json';
 export const EXPECTED = 'reports/stryker-caught.json';
-const RESULTS = 'reports/stryker-incremental.json';
+export const RESULTS = 'reports/stryker-incremental.json';
 
 /**
- * The most mutants one run takes from main's results, about an hour on a 4-core runner. A widely
- * shared helper reaches most of an app's, which would outrun every job's limit.
+ * The most mutants one run takes from main's results in files other than the tests' own. They take
+ * about an hour on 4 cores. A widely shared helper reaches most of an app's, which would outrun every job's limit.
  */
 export const MOST_CAUGHT = 3000;
 
@@ -43,8 +43,13 @@ export function testIds(report: Report, files: ReadonlySet<string>, cwd: string)
   );
 }
 
-/** Whether a test among `ids` is the one that caught `mutant`. */
+/**
+ * Whether a test among `ids` is the one that caught `mutant`. A timeout names no test, so there every
+ * test that covers it has to be among them.
+ */
 export function killedByAny(mutant: Mutant, ids: ReadonlySet<string>) {
+  if (mutant.status === 'Timeout')
+    return Boolean(mutant.coveredBy?.length) && mutant.coveredBy!.every((id) => ids.has(id));
   return mutant.status === 'Killed' && Boolean(mutant.killedBy?.some((id) => ids.has(id)));
 }
 
@@ -67,15 +72,24 @@ export function movedLine(diff: string, line: number): number | null {
   return line + shift;
 }
 
+/** `mutant`'s lines after `diff`, or null when either end has no place there. */
+export function placed({ location }: Mutant, diff: string): LineRange | null {
+  const [first, last] = [location?.start?.line, location?.end?.line].map((line) =>
+    line ? movedLine(diff, line) : null,
+  );
+  return first === null || last === null ? null : [first, last];
+}
+
 /**
- * The mutants the tests in `ids` caught in `baseline`, at the PR's lines. One whose first or last line the
- * PR changed or removed has no place there, and is left out.
+ * The mutants the tests in `ids` caught in `baseline`, at the PR's lines. A static one
+ * runs every test, so a few would outlast the job. So only those in `own`, the tests' subjects, count.
  */
 export function caughtBy(
   baseline: Report,
   ids: ReadonlySet<string>,
   cwd: string,
   diff: (file: string, before: string) => string | null,
+  own: ReadonlySet<string> = new Set(),
 ): Caught[] {
   return Object.entries(baseline.files ?? {}).flatMap(([name, result]) => {
     const file = relativeName(name, cwd);
@@ -84,14 +98,9 @@ export function caughtBy(
     const changes = diff(file, result.source);
     if (changes === null) return [];
     return mutants.flatMap((mutant) => {
-      const start = mutant.location?.start?.line;
-      const end = mutant.location?.end?.line;
-      // A static mutant runs every test once: a few would outlast the job.
-      if (mutant.static || !start || !end) return [];
-      const first = movedLine(changes, start);
-      const last = movedLine(changes, end);
-      if (first === null || last === null) return [];
-      return [{ file, lines: [first, last] as LineRange, mutant }];
+      if (mutant.static && !own.has(file)) return [];
+      const lines = placed(mutant, changes);
+      return lines ? [{ file, lines, mutant }] : [];
     });
   });
 }
@@ -108,7 +117,7 @@ export function joined(ranges: LineRange[]): LineRange[] {
 }
 
 /** A mutant by what it changes and its columns. Its line moved with the PR, so it is given. */
-function key({ mutatorName, replacement, location }: Mutant, line: number | undefined) {
+export function key({ mutatorName, replacement, location }: Mutant, line: number | undefined) {
   return JSON.stringify([mutatorName, replacement, line, location?.start?.column, location?.end?.column]);
 }
 

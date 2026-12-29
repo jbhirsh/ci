@@ -1,8 +1,9 @@
 // Which of main's tests a PR may have weakened, for scope.ts to re-check what they caught.
 //
 // A test whose own text changed, or is gone, is one. So is every test of a file whose shared parts
-// changed. That is anything outside the tests, or a helper, mock or fixture it loads. Comments are
-// no change, nor is layout. Without TypeScript, as before the install, a changed file counts whole.
+// changed. That is anything outside the tests, or a helper, mock or fixture it loads. Comments,
+// layout and a new import are no change. Nor is a plain suite only one copy has. Without
+// TypeScript (before the install) a changed file counts whole.
 
 import path from 'node:path';
 import type ts from 'typescript';
@@ -11,8 +12,8 @@ import type { Report } from './report.ts';
 
 /** A test call and its lines. */
 type Test = { text: string; first: number; last: number };
-/** A test file's parts, each printed without comments or layout. */
-export type Parts = { tests: Test[]; shared: string[]; imports: string[] };
+/** A test file's parts, each printed without comments or layout. What a suite holds starts with its head. */
+export type Parts = { tests: Test[]; suites: string[]; shared: string[]; imports: string[] };
 
 /** What a PR's copy of a file can be read with. */
 export type Reads = {
@@ -41,19 +42,30 @@ export function root(api: typeof ts, node: ts.Expression): string {
   return '';
 }
 
+/** What reaches a whole file from inside a test: the runner moves it to the top. */
+const HOISTED = /\b(vi|jest)\.(mock|unmock|hoisted)\(/;
+/** What reaches a whole file when a suite's own body runs it. */
+const SETS_UP = /\b((vi|jest)\.(?!(fn|mocked|importActual)\b)|globalThis|process\.env|Object\.(assign|define))/;
+const HOOK = /^(before|after)(Each|All)\(/;
+
 /** `text`'s tests, its imports, and the rest: each suite's head and every other statement. */
 export function parts(api: typeof ts, file: string, text: string): Parts {
   const source = parse(api, file, text);
   const print = printer(api, source);
   const line = (at: number) => source.getLineAndCharacterOfPosition(at).line + 1;
-  const found: Parts = { tests: [], shared: [], imports: [] };
+  const found: Parts = { tests: [], suites: [], shared: [], imports: [] };
+  const everywhere = (what: string) => void found.shared.push(`file: ${what}`);
   const read = (statement: ts.Statement, suite: string) => {
     if (api.isImportDeclaration(statement)) return void found.imports.push(print(statement));
     const call = api.isExpressionStatement(statement) ? statement.expression : null;
     const name = call && api.isCallExpression(call) ? root(api, call) : '';
+    const written = print(statement);
+    // One focused test or suite stops every other in the file.
+    if (/^[fx]?(it|test|describe)$/.test(name) && /^f|^[\w.]+\.only\b/.test(written)) everywhere(written);
     if (/^[fx]?(it|test)$/.test(name)) {
       const [first, last] = [line(statement.getStart()), line(statement.getEnd())];
-      return void found.tests.push({ text: `${suite}${print(statement)}`, first, last });
+      if (HOISTED.test(written)) everywhere(written);
+      return void found.tests.push({ text: `${suite}${written}`, first, last });
     }
     if (/^[fx]?describe$/.test(name)) {
       const { expression, arguments: args } = call as ts.CallExpression;
@@ -64,11 +76,16 @@ export function parts(api: typeof ts, file: string, text: string): Parts {
           .filter((arg) => arg !== body)
           .map(print)
           .join(', ')}) `;
+        found.suites.push(head);
         found.shared.push(head);
         return void body.body.statements.forEach((inner) => read(inner, head));
       }
     }
-    found.shared.push(`${suite}${print(statement)}`);
+    // A suite's own statement stays in it only as a hook or a declaration. A loop may make tests of its own.
+    const declares = api.isVariableStatement(statement) || api.isDeclarationStatement(statement);
+    const stays = !HOISTED.test(written) && (HOOK.test(written) || (declares && !SETS_UP.test(written)));
+    if (suite && !stays) everywhere(`${suite}${written}`);
+    found.shared.push(`${suite}${written}`);
   };
   source.statements.forEach((statement) => read(statement, ''));
   return found;
@@ -83,6 +100,18 @@ function holds(now: string[], before: string[]) {
   });
 }
 
+/**
+ * Whether what `old`'s tests share reads the same in `next`. A suite only one of them has says nothing of
+ * the others' tests, nor does a new import.
+ */
+function sharesSame(old: Parts, next: Parts) {
+  const kept = (of: Parts, other: Parts) => {
+    const alone = of.suites.filter((head) => !other.suites.includes(head));
+    return of.shared.filter((text) => !alone.some((head) => text.startsWith(head))).join('\n');
+  };
+  return kept(old, next) === kept(next, old) && holds(next.imports, old.imports);
+}
+
 /** The ids of `file`'s tests that changed, or null when all of them may have. */
 export function changedIn(
   file: string,
@@ -93,8 +122,7 @@ export function changedIn(
 ): string[] | null {
   const old = parts(api, file, before);
   const next = parts(api, file, now);
-  // A new import alone changes no test; anything else shared can change them all.
-  if (old.shared.join('\n') !== next.shared.join('\n') || !holds(next.imports, old.imports)) return null;
+  if (!sharesSame(old, next)) return null;
   const kept = next.tests.map((test) => test.text);
   const gone = old.tests.filter((test) => !holds(kept, [test.text]));
   return tests
@@ -103,6 +131,23 @@ export function changedIn(
       return at === undefined || gone.some((test) => at >= test.first && at <= test.last);
     })
     .map((test) => test.id);
+}
+
+/**
+ * Whether main's results hold every test the PR changes or removes in `file`, so what they caught is
+ * known. Not so for one main changed since that run. Null when it only adds tests, which caught nothing.
+ */
+export function recorded(baseline: Report, file: string, cwd: string, { before, now, api }: Reads) {
+  const result = Object.entries(baseline.testFiles ?? {}).find(([name]) => relativeName(name, cwd) === file)?.[1];
+  const [ran, was] = [result?.source, before(file)];
+  if (was === null) return null;
+  if (typeof ran !== 'string' || api === null) return false;
+  const [old, mid, next] = [ran, was, now(file) ?? ''].map((text) => parts(api, file, text));
+  const texts = (of: Parts) => of.tests.map((test) => test.text);
+  const same = sharesSame(mid, next);
+  const touched = same ? texts(mid).filter((text) => !holds(texts(next), [text])) : texts(mid);
+  if (same && touched.length === 0) return null;
+  return sharesSame(old, mid) && holds(texts(old), touched);
 }
 
 // Where the apps keep what tests share.

@@ -3,7 +3,7 @@
 // `thresholds.break` floors only the aggregate. With `perFileThreshold`, any file below it fails.
 //
 // On a PR, only MUTATE_SCOPE's files and lines score (report.ts's range rule). Other incremental
-// results don't count. Nothing scorable means no score, not failure. The sweep scores whole files.
+// results don't count, nor does what main missed too (verdict.ts). Nothing scorable means no score, not failure. The sweep scores whole files.
 //
 // Usage: node gate.ts [report] Default: reports/mutation/mutation.json (the `json` reporter's); the
 // sweep passes merged results. Prints and summarizes scores. Exits 1 below threshold or without a
@@ -14,6 +14,7 @@ import { summary } from '../lib/actions.ts';
 import { appRoot } from '../lib/app.ts';
 import { counts, inRanges, parseReport, parseScope, readText, relativeName } from './report.ts';
 import { readSettings } from './settings.ts';
+import { readSurvived, withoutKnown } from './verdict.ts';
 import type { Report, Scope } from './report.ts';
 import { isMain } from '../lib/entry.ts';
 
@@ -86,7 +87,8 @@ export function main(args: string[], root: string = appRoot(), env: Record<strin
     return 1;
   }
   const scope = env.MUTATE_SCOPE ? parseScope(env.MUTATE_SCOPE.split(','), root) : null;
-  const { pass, lines } = judge(report, scope, threshold, root);
+  const judged = scope ? withoutKnown(report, readSurvived(root), root) : report;
+  const { pass, lines } = judge(judged, scope, threshold, root);
   console.log(lines.join('\n'));
   summary(`### Per-file mutation scores\n\n\`\`\`\n${lines.join('\n')}\n\`\`\``);
   return pass ? 0 : 1;
