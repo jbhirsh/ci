@@ -346,7 +346,7 @@ then reviews on its own. A single PR, or PRs that don't depend on each other, do
     - a service unreachable while a step sets up;
     - a test driver that dies under a run;
   - up to three re-runs of a job GitHub never started because it found no runner
-    (`rerun-unstarted/`). Each starts once the last has finished. The job ran nothing, so a re-run
+    (`rerun-unstarted/`, in sift). Each starts once the last has finished. The job ran nothing, so a re-run
     can hide nothing;
   - `setTimeout(…, 0)` in a unit test, a yield to the next turn rather than a wait;
   - a pause in a web GIF scenario that holds a frame for whoever watches, through `gif.hold(ms)`.

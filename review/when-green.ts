@@ -1,10 +1,10 @@
 // Starts Claude Review on a draft once its other checks pass (ci#464), by re-running the run that
-// skipped it. A re-run is reviewed (draft.ts). Run by review-when-green.yml after each workflow and
-// commit status.
+// skipped it. A re-run is reviewed (draft.ts). Run by review-when-green.yml after workflows and
+// commit statuses.
 //
 // Usage: node when-green.ts
-//   reads GITHUB_REPOSITORY, SHA, WORKFLOW (empty for a status), DEFAULT_BRANCH, GH_TOKEN
-//   and APP_TOKEN.
+//   reads GITHUB_REPOSITORY, SHA, WORKFLOW (empty for a status), DEFAULT_BRANCH, EVERY_DRAFT,
+//   GH_TOKEN and APP_TOKEN.
 //
 // Runs are read as the CI app: job tokens share 1,000 requests an hour per repository.
 
@@ -137,7 +137,10 @@ export function decide(api: Api, repo: string, pull: Pull, required: string[]): 
   return { run: first.id };
 }
 
-/** Re-runs the review of each green draft the event's commit may have finished; says what it did. */
+/**
+ * Re-runs the review of each green draft the event's commit may have finished, and says what it did.
+ * EVERY_DRAFT looks at them all: a waiting run it replaced was for another commit.
+ */
 export function whenGreen(env: Record<string, string | undefined>, call: Api = ghApi): string[] {
   const { GITHUB_REPOSITORY: repo = '', SHA: sha = '', DEFAULT_BRANCH: branch = 'main', APP_TOKEN: token } = env;
   if (!repo || !sha || !token) throw new Error('GITHUB_REPOSITORY, SHA and APP_TOKEN must be set');
@@ -145,11 +148,12 @@ export function whenGreen(env: Record<string, string | undefined>, call: Api = g
     call(method, route, body, options ?? (route.includes('/actions/') ? { token } : undefined));
   // Visual review runs on main, so its finishing looks at every draft. A status from the CI app
   // wakes this for its own PR already. One from GitHub Actions starts no workflow.
-  if (env.WORKFLOW === 'Visual review' && posting(api, repo, branch).app !== undefined) {
+  const every = env.EVERY_DRAFT === 'true';
+  if (!every && env.WORKFLOW === 'Visual review' && posting(api, repo, branch).app !== undefined) {
     return ["Visual review finished: its status wakes this for the PR it's on."];
   }
   const open = pages(api, `repos/${repo}/pulls?state=open`) as Pull[];
-  const heads = open.filter((p) => p.head.sha === sha);
+  const heads = every ? [] : open.filter((p) => p.head.sha === sha);
   // A commit that heads no PR is main's. A smoke gate there may have posted a draft's last check.
   // So every draft is looked at.
   // The audit's autofix draft asks for its own review with the label (dependabot-merge/enable.ts).

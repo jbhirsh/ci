@@ -30,10 +30,10 @@ function groupsOf(file: string): string[] {
 }
 
 /** A queue for the repository or a branch’s reports: no PR’s own check. */
-const SHARED = /^(rerun-unstarted|sync-files-|readme-screenshots|job-reports-)/;
+const SHARED = /^(rerun-unstarted|review-green$|sync-files-|readme-screenshots|job-reports-)/;
 
 /** Left to cancel-older, which checks what a group name can't (pr-close.yml's header). */
-const LEFT = /^(claude-autofix-|pr-gif-attach-|review-green-)/;
+const LEFT = /^(claude-autofix-|pr-gif-attach-)/;
 
 describe('the run that cancels a closed PR’s checks', () => {
   it("is this repo's own, apart from nothing", () => {

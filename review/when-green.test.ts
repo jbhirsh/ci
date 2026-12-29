@@ -100,6 +100,7 @@ type World = {
   checks?: object[];
   statuses?: object[];
   workflow?: string;
+  every?: string;
   now?: object;
   reviewed?: boolean;
   rerun?: () => void;
@@ -144,7 +145,7 @@ function world(w: World = {}) {
     if (route.includes('/check-runs?')) return { check_runs: w.checks ?? [check('Lint')] };
     return { statuses: w.statuses ?? [] };
   };
-  const env = { GITHUB_REPOSITORY: 'o/r', SHA: 'abc', APP_TOKEN: 'app', WORKFLOW: w.workflow };
+  const env = { GITHUB_REPOSITORY: 'o/r', SHA: 'abc', APP_TOKEN: 'app', WORKFLOW: w.workflow, EVERY_DRAFT: w.every };
   const go = () => whenGreen(env, api);
   return { go, posted, read, asApp };
 }
@@ -251,6 +252,17 @@ describe('whenGreen', () => {
   });
   it.each([15368, undefined])('reviews after a visual review whose status wakes nothing (app %s)', (app) => {
     const { go, posted } = world({ workflow: 'Visual review', rules: rule(app), statuses: passed });
+    expect(go()[0]).toContain('starting');
+    expect(posted).toHaveLength(1);
+  });
+  it('looks at every draft when asked, whatever commit woke it', () => {
+    const other = pull({ number: 8, head: { ref: 'feat', sha: 'zzz', repo: { full_name: 'o/r' } } });
+    const { go } = world({ pulls: [pull(), other], every: 'true' });
+    expect(go().map((line) => line.split(':')[0])).toEqual(['#7', '#8']);
+    expect(world({ pulls: [pull(), other], every: 'false' }).go()).toHaveLength(1);
+  });
+  it('looks after a visual review too when asked for every draft, as it may have replaced another run', () => {
+    const { go, posted } = world({ workflow: 'Visual review', rules: rule(99), statuses: passed, every: 'true' });
     expect(go()[0]).toContain('starting');
     expect(posted).toHaveLength(1);
   });

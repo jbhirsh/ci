@@ -84,15 +84,21 @@ export function rerun(env: Record<string, string | undefined>, call: Call = gh):
   // Three re-runs (Jess, 2026-12-23): sift#292 lost two in a row, and an unstarted job hid nothing.
   // Only when every failed or cancelled job is unstarted, as rerun-failed-jobs takes all.
   const read: Call = (args) => call(args, env.APP_TOKEN);
-  const jobs = lines<Job>(
-    read([
+  let out: string;
+  try {
+    out = read([
       'api',
       '--paginate',
       `repos/${repo}/actions/runs/${id}/jobs?per_page=100`,
       '--jq',
       '.jobs[] | {id, name, conclusion, steps: (.steps | length)}',
-    ]),
-  );
+    ]);
+  } catch (error) {
+    // PR description runs delete the finished ones before them (pr-template/older-runs.ts).
+    if ((error as Error).message.includes('HTTP 404')) return `Not run again: run ${id} was deleted.`;
+    throw error;
+  }
+  const jobs = lines<Job>(out);
   const unpassed = jobs.filter((job) => !['success', 'skipped', 'neutral'].includes(job.conclusion ?? ''));
   if (unpassed.length === 0) return 'Not run again: every job passed or was skipped.';
   const own = unpassed.find((job) => !unstarted(job, repo, call));

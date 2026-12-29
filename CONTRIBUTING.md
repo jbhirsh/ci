@@ -145,7 +145,8 @@ Claude Review runs on the Claude Agent SDK (`review/sdk.ts`). It reviews each ve
 once (ci#464):
 
 - **A draft** is reviewed once its other checks pass. `review-when-green.yml` re-runs the run that
-  skipped it (`review/when-green.ts`). CodeQL doesn't count, nor does a screen check that only
+  skipped it (`review/when-green.ts`). One of its runs waits for the whole repository, so each
+  looks at every draft. CodeQL doesn't count, nor does a screen check that only
   waits for the owner's tick. Nor does an old screenshot row left pending once the branch rule
   dropped it. The audit's autofix draft is left to the `claude-review` label.
 - **Marking it ready** doesn't review a commit again if it passed. Marking it ready before then
@@ -772,7 +773,7 @@ wakes its `workflow_run` followers as before.
 ## Re-running jobs GitHub never started
 
 GitHub sometimes finds no runner for a job (macOS capacity, mostly) and cancels it before it
-starts. That holds a merge though nothing failed. Each app's synced `rerun-unstarted.yml` waits
+starts. That holds a merge though nothing failed. sift's synced `rerun-unstarted.yml` waits
 for its workflows to finish and runs such jobs again, up to three times. One follow-up waits at a
 time, and it covers the ones GitHub dropped. `rerun-unstarted/rerun.ts` says when, and when not.
 

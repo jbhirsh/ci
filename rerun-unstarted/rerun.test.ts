@@ -85,6 +85,13 @@ describe('rerun', () => {
     expect([posts, reads]).toEqual([[], []]);
   });
 
+  it('leaves a run deleted before it was read, and fails on any other refusal', () => {
+    const failing = (message: string) => () => {
+      throw new Error(message);
+    };
+    expect(rerun(ENV, failing('gh: Not Found (HTTP 404)'))).toBe(`Not run again: run ${ENV.RUN_ID} was deleted.`);
+    expect(() => rerun(ENV, failing('gh: Server Error (HTTP 500)'))).toThrow('HTTP 500');
+  });
   it('leaves a run that passed', () => {
     const { call, posts } = fake({ jobs: [passed, skipped] });
     expect(rerun(ENV, call)).toContain('every job passed');
@@ -240,14 +247,14 @@ describe('sweep, when it cannot go on', () => {
 
 describe('the workflow', () => {
   it('waits for the workflows the script looks at again', () => {
-    const yml = readFileSync(new URL('../.github/workflows/rerun-unstarted.yml', import.meta.url), 'utf8');
+    const yml = readFileSync(new URL('../sync/callers/rerun-unstarted.yml', import.meta.url), 'utf8');
     expect((parse(yml) as { on: { workflow_run: { workflows: string[] } } }).on.workflow_run.workflows).toEqual(
       WATCHED,
     );
   });
 
   it('runs for attempts it may run again that failed or were cancelled', () => {
-    const yml = readFileSync(new URL('../.github/workflows/rerun-unstarted.yml', import.meta.url), 'utf8');
+    const yml = readFileSync(new URL('../sync/callers/rerun-unstarted.yml', import.meta.url), 'utf8');
     expect(yml).toContain(`github.event.workflow_run.run_attempt <= ${String(RERUNS)}`);
     expect(yml).toContain('contains(fromJSON(\'["failure", "cancelled"]\'), github.event.workflow_run.conclusion)');
     expect(yml).toContain('group: rerun-unstarted\n      cancel-in-progress: false');

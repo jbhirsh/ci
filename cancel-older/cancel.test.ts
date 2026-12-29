@@ -149,19 +149,18 @@ describe('the follow-up runs GitHub files under main', () => {
   const at = (id: number, sha: string, status = 'pending') => ({ id, status, display_title: `Visual review · ${sha}` });
   const follow = {
     'visual-review.yml': [at(11, OLD), at(12, NEW), at(13, OLD, 'queued'), at(14, OLD, 'in_progress')],
-    'review-when-green.yml': [at(21, OLD), at(22, NEW)],
   };
 
   it("cancels a replaced commit's waiting ones, never the head's or a running one", () => {
     const f = fake({ follow });
     f.go();
-    expect(posts(f.calls)).toEqual([post(13), post(11), post(21)]);
+    expect(posts(f.calls)).toEqual([post(13), post(11)]);
   });
 
   it("cancels the head's once the PR is closed", () => {
     const f = fake({ state: 'closed', follow });
     f.go();
-    expect(posts(f.calls)).toEqual([post(12), post(22)]);
+    expect(posts(f.calls)).toEqual([post(12)]);
   });
 
   it('counts no PR but another open one at that commit', () => {
@@ -172,7 +171,7 @@ describe('the follow-up runs GitHub files under main', () => {
     ];
     const f = fake({ follow, atSha });
     f.go();
-    expect(posts(f.calls)).toEqual([post(13), post(11), post(21)]);
+    expect(posts(f.calls)).toEqual([post(13), post(11)]);
   });
 
   it('asks for none when the event replaced nothing', () => {
@@ -210,7 +209,7 @@ describe('the follow-up runs GitHub files under main', () => {
   it('goes on past one it cannot cancel', () => {
     const f = fake({ follow, refused: [13] });
     f.go();
-    expect(posts(f.calls)).toEqual([post(13), post(11), post(21)]);
+    expect(posts(f.calls)).toEqual([post(13), post(11)]);
     expect(f.said[0]).toBe("::notice::cancel-older: run 13 wasn't cancelled: refused");
   });
 
@@ -221,8 +220,12 @@ describe('the follow-up runs GitHub files under main', () => {
       return f.api(method, route);
     };
     cancelOlder(ENV, api, (line) => f.said.push(line));
-    expect(posts(f.calls)).toEqual([post(21)]);
-    expect(f.said[0]).toBe("::notice::cancel-older: visual-review.yml's queued runs weren't listed: Not Found");
+    expect(posts(f.calls)).toEqual([]);
+    expect(f.said).toEqual(
+      ['queued', 'pending'].map(
+        (s) => `::notice::cancel-older: visual-review.yml's ${s} runs weren't listed: Not Found`,
+      ),
+    );
   });
 });
 

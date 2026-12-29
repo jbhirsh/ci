@@ -106,8 +106,8 @@
     },
     {
       "path": ".github/workflows/rerun-unstarted.yml",
-      "source": ".github/workflows/rerun-unstarted.yml",
-      "apps": ["BoardGames", "fog-and-frontier", "sift"]
+      "source": "sync/callers/rerun-unstarted.yml",
+      "apps": ["sift"]
     },
     {
       "path": ".github/workflows/red-prs.yml",
@@ -303,6 +303,11 @@
     }
   ],
   "retired": [
+    {
+      "path": ".github/workflows/rerun-unstarted.yml",
+      "apps": ["BoardGames", "fog-and-frontier"],
+      "why": "Only sift's jobs were being left unstarted; here it took a runner and found nothing."
+    },
     {
       "path": ".github/workflows/pr-changes.yml",
       "apps": ["BoardGames", "fog-and-frontier", "sift"],

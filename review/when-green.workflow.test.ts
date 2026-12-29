@@ -9,7 +9,13 @@ import { parse } from 'yaml';
 const file = path.join(import.meta.dirname, '../.github/workflows/review-when-green.yml');
 const workflow = parse(readFileSync(file, 'utf8')) as {
   on: { workflow_run: { workflows: string[] } };
-  jobs: { review: { if: string } };
+  jobs: {
+    review: {
+      if: string;
+      concurrency: { group: string; 'cancel-in-progress': boolean };
+      steps: { uses: string; with: Record<string, unknown> }[];
+    };
+  };
 };
 
 /** The `if`, which reads as JavaScript once GitHub's three functions are given. */
@@ -46,7 +52,25 @@ describe('a draft whose last check finishes is still looked at', () => {
   });
 });
 
+describe('one run waits for the whole repository', () => {
+  it('and looks at every draft, as the run it replaced was for another commit', () => {
+    const { concurrency, steps } = workflow.jobs.review;
+    expect(concurrency).toEqual({ group: 'review-green', 'cancel-in-progress': false });
+    expect(steps.at(-1)?.with['every-draft']).toBe(true);
+  });
+});
+
 describe('a run that can finish no draft starts nothing', () => {
+  it('for BoardGames’ visual review, whose status starts this itself', () => {
+    const from = (repo: string) =>
+      starts('workflow_run', {
+        repository: { default_branch: 'main', name: repo },
+        workflow: { name: 'Visual review' },
+        workflow_run: { head_branch: 'main', conclusion: 'success' },
+      });
+    expect(from('BoardGames')).toBe(false);
+    expect(from('sift')).toBe(true);
+  });
   it('for another workflow on the default branch', () => {
     for (const name of ['CI', 'E2E', 'Code Security', 'Mutation', 'PR', 'PR GIFs', 'Visual shots']) {
       expect(finished(name, 'main'), name).toBe(false);
