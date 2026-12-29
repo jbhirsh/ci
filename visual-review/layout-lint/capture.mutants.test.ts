@@ -3,6 +3,8 @@ import { quickPng } from '../../lib/test-pixels.ts';
 
 const app = vi.hoisted(() => ({ mod: undefined as unknown }));
 vi.mock('../../lib/app.ts', () => ({ importFromApp: async () => app.mod }));
+// No test waits for a real thread to start.
+vi.mock('node:worker_threads', async () => ({ Worker: (await import('./test-ink-thread.ts')).InkThread }));
 
 import { capture, cropScreen, launch, runSteps, SCALE, withInk } from './capture.ts';
 import type { Page } from './capture.ts';
