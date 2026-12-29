@@ -66,6 +66,26 @@ describe('readFacts', () => {
     expect(f.skipped).toHaveLength(1);
   });
 
+  it('keeps the page each project found a key on, and the pages each looked inside', () => {
+    const one = (project: string | undefined, path: unknown) => ({
+      project,
+      looked: [String(path)],
+      offered: [{ key: '/g/:id › region:Rules', steps: [], path }],
+    });
+    const { dir } = folder({ offered: one('-web-linux.png', '/g/a') });
+    writeFileSync(path.join(dir, 'coverage/offered-1.json'), JSON.stringify(one('-web-linux.png', '/g/c')));
+    writeFileSync(path.join(dir, 'coverage/offered-2.json'), JSON.stringify(one('-phone-linux.png', '/g/b')));
+    writeFileSync(path.join(dir, 'coverage/offered-3.json'), JSON.stringify(one(undefined, '/g/d')));
+    writeFileSync(path.join(dir, 'coverage/offered-4.json'), JSON.stringify(one('-bare-linux.png', 7)));
+    const f = readFacts(dir, undefined);
+    expect(f.offered[0]?.at).toEqual({ '-web-linux.png': '/g/c', '-phone-linux.png': '/g/b' });
+    expect(f.looked).toEqual({
+      '-web-linux.png': ['/g/a', '/g/c'],
+      '-phone-linux.png': ['/g/b'],
+      '-bare-linux.png': ['7'],
+    });
+  });
+
   it('does not throw on a null line', () => {
     const { dir } = folder({ lines: ['null', '[1]'] });
     expect(() => readFacts(dir, undefined)).not.toThrow();

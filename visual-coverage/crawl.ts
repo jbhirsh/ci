@@ -7,7 +7,7 @@
 import { keyOf, pageName } from './keys.ts';
 import type { Locator, Offered, Open, Page, Scope, Step } from './keys.ts';
 export type { Offered, Page, Step } from './keys.ts';
-import { MAX_PAGES_PER_ROUTE, panelPass, panelStep } from './panels.ts';
+import { MAX_PAGES_PER_ROUTE, goneWhy, idsOf, panelPass, panelStep } from './panels.ts';
 import type { Core } from './panels.ts';
 import { look, ownerPass, ownerSwitch, press } from './owner.ts';
 import type { Lead, Owner } from './owner.ts';
@@ -47,6 +47,8 @@ export interface Crawl {
   skipped: string[];
   /** pages not loaded because MAX_PAGES was reached, or triggers cut at MAX_TRIGGERS */
   capped: string[];
+  /** the paths whose panels and tabs pass 4 looked for (`missedKeys` in compare.ts). None from an older copy. */
+  looked?: string[];
 }
 
 export interface Seams {
@@ -117,34 +119,30 @@ interface Sink {
   skipped: string[];
   capped: string[];
   add: (o: Offered) => boolean;
-  inertAt: (path: string) => Set<number>;
+  inertAt: (path: string) => Set<string>;
   /** switches the screen as it is to the owner's, and notes what appeared; the next load undoes it */
   note: (o: Offered) => Promise<boolean>;
 }
 
 /**
- * What to click on a route's other pages, by place in `here`. `again`: the first page's panel openers,
+ * What to click on a route's other pages, by `idsOf` of `here`. `again`: the first page's panel openers,
  * matched by name then order. `added`: new controls, not unsafe or alert ones, at most PER_LOOK alike.
  */
 export function otherPageClicks(
-  first: { triggers: readonly { name: string; sig: string }[]; openers: ReadonlySet<number> },
+  first: { triggers: readonly { name: string; sig: string }[]; openers: ReadonlySet<string> },
   here: readonly { name: string; inAlert: boolean; sig: string }[],
-): { again: number[]; added: number[] } {
-  const ids = (all: readonly { name: string }[]) =>
-    all.map((t, i) => JSON.stringify([t.name, all.slice(0, i).filter((o) => o.name === t.name).length]));
-  const firstIds = ids(first.triggers);
-  const known = new Set(firstIds);
-  const opened = new Set([...first.openers].map((i) => firstIds[i]));
+): { again: string[]; added: string[] } {
+  const known = new Set(idsOf(first.triggers));
   const taken = new Map<string, number>();
-  const again: number[] = [];
-  const added: number[] = [];
-  for (const [i, id] of ids(here).entries()) {
+  const again: string[] = [];
+  const added: string[] = [];
+  for (const [i, id] of idsOf(here).entries()) {
     const t = here[i];
-    if (opened.has(id)) again.push(i);
+    if (first.openers.has(id)) again.push(id);
     else if (!known.has(id) && !t.inAlert && !UNSAFE.test(t.name)) {
       const same = taken.get(t.sig) ?? 0;
       taken.set(t.sig, same + 1);
-      if (same < PER_LOOK) added.push(i);
+      if (same < PER_LOOK) added.push(id);
     }
   }
   return { again, added };
@@ -440,9 +438,9 @@ export async function crawl(page: Page, origin: string, asked: Seams = {}): Prom
     known.add(o.key);
     offered.push(o);
   };
-  const inert = new Map<string, Set<number>>();
+  const inert = new Map<string, Set<string>>();
   /** the body triggers of a page that the pop-up pass saw open nothing */
-  const inertAt = (path: string): Set<number> => {
+  const inertAt = (path: string): Set<string> => {
     if (!inert.has(path)) inert.set(path, new Set());
     return inert.get(path)!;
   };
@@ -498,6 +496,7 @@ export async function crawl(page: Page, origin: string, asked: Seams = {}): Prom
     commit(parts.filter((part, i) => !hold?.(items[i], part)));
   };
   const routes: { route: string; path: string }[] = [];
+  const inside = new Set<string>();
   let started = 0;
   const pathOf = (route: string): string => [...seen].find((p) => patternOf(p, patterns) === route) ?? route;
   const visit = async (on: Page, route: string, sink: Sink) => {
@@ -534,7 +533,7 @@ export async function crawl(page: Page, origin: string, asked: Seams = {}): Prom
     const found = new Set<string>();
     /** each route's first page's controls, and which of them opened a panel */
     const firsts = new Map<string, Parameters<typeof otherPageClicks>[0]>();
-    const pass4 = async (on: Page, sink: Sink, route: string, path: string, base: Open[], only: Set<number>) => {
+    const pass4 = async (on: Page, sink: Sink, route: string, path: string, base: Open[], only: Set<string>) => {
       const res = await panelPass(on, coreOf(on, origin, { route, path }, seams, sink), {
         route,
         path,
@@ -542,6 +541,7 @@ export async function crawl(page: Page, origin: string, asked: Seams = {}): Prom
         only,
       });
       return () => {
+        inside.add(path);
         if (res.found) withPanels.add(route);
         if (base.length === 0) firsts.set(route, { triggers: res.triggers, openers: res.openers });
         for (const l of res.links) found.add(l);
@@ -591,7 +591,14 @@ export async function crawl(page: Page, origin: string, asked: Seams = {}): Prom
           // Their pop-ups are offered only with `everyPage`.
           const at = { ...startOf(route, path), open: base, saved: false };
           await probe(on, origin, at, seams, sink, { controls: new Set(added), offer: seams.everyPage === true });
-          return pass4(on, sink, route, path, base, new Set([...again, ...added.filter((i) => inertAt(path).has(i))]));
+          return pass4(
+            on,
+            sink,
+            route,
+            path,
+            base,
+            new Set([...again, ...added.filter((id) => inertAt(path).has(id))]),
+          );
         });
       }
     }
@@ -633,7 +640,12 @@ export async function crawl(page: Page, origin: string, asked: Seams = {}): Prom
     named.set(key, { ...o, route, key });
   }
   // Two names that fold into one are one control.
-  return { offered: [...named.values()], skipped: [...new Set(skipped)], capped: [...new Set(capped)] };
+  return {
+    offered: [...named.values()],
+    skipped: [...new Set(skipped)],
+    capped: [...new Set(capped)],
+    looked: [...inside],
+  };
 }
 
 /** What panels.ts takes from the crawl, for one page. */
@@ -688,16 +700,18 @@ async function probe(
    * the only controls to activate on the page as loaded, and whether to offer what they open. Without
    * it, every control is; a pop-up's own always are.
    */
-  only?: { controls: ReadonlySet<number>; offer: boolean },
+  only?: { controls: ReadonlySet<string>; offer: boolean },
 ): Promise<void> {
   if (at.depth >= DEPTH) return;
   await replay(page, origin, at.path, at.steps, seams, at.saved);
   const all = await triggersOf(page, at.scope);
   const names = all.map((t) => t.name).join('|');
+  const ids = idsOf(all);
+  for (const id of only?.controls ?? []) if (!ids.includes(id)) sink.skipped.push(`${at.route}: ${goneWhy(id)}`);
   const probed = new Map<string, number>();
   let looked = 0;
   for (const [nth, t] of all.entries()) {
-    if (only && !only.controls.has(nth)) continue;
+    if (only && !only.controls.has(ids[nth])) continue;
     if (t.inAlert || UNSAFE.test(t.name)) {
       sink.skipped.push(`${at.route}: "${t.name}" (${t.inAlert ? 'inside an alert dialog' : 'a destructive name'})`);
       continue;
@@ -725,7 +739,7 @@ async function probe(
     const now = await openNow(page);
     const opened = now.length > before.length;
     if (!opened) {
-      if (at.depth === 0) sink.inertAt(at.path).add(nth);
+      if (at.depth === 0) sink.inertAt(at.path).add(ids[nth]);
       // A control that opens nothing may still have changed the page (a toggle, a link): start again if it did.
       const left = await triggersOf(page, at.scope);
       if (left.map((n) => n.name).join('|') !== names) await replay(page, origin, at.path, at.steps, seams, at.saved);

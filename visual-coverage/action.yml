@@ -5,7 +5,7 @@ description: >-
   (visual-coverage/templates/coverage.spec.ts.tmpl) are taken. It reads what
   the visual run wrote under `visual-shots/coverage/`, compares what the crawl
   found the app offers with what was shot, and prints the findings in the job
-  summary: a screen or sheet with no shot, an exception that is not needed, a
+  summary: a screen or sheet with no shot, a panel a project's crawl passed over, an exception that is not needed, a
   handwritten scenario with no reason or that repeats a generated shot. On a
   pull request it also checks the GIF requirement (visual-coverage/gif-check.ts):
   a PR that adds motion to `src/**` needs a GIF scenario and its marker, or
@@ -13,7 +13,7 @@ description: >-
   and reads only data (the sidecars, the PR's files and description through
   the API with the Actions token); of the checkout's code it loads only the
   app's TypeScript, to tell a comment-only change. It
-  fails the job on a screen or pop-up with no shot, for every app at once (the GIF
+  fails the job on any finding, for every app at once (the GIF
   step only reports: `PR / Visual changes` holds the requirement).
 
 inputs:

@@ -34,9 +34,12 @@ export interface Shot {
 export interface Facts {
   /**
    * the keys the crawl found, with how each was reached. `on` lists the projects that found it, as
-   * shot-name suffixes `-<project>-<platform>.png`. A generate.ts that wrote none leaves it out.
+   * shot-name suffixes `-<project>-<platform>.png`. A generate.ts that wrote none leaves it out. `at`
+   * is the page each project found it on.
    */
-  offered: { key: string; via: string; on?: string[] }[];
+  offered: { key: string; via: string; on?: string[]; at?: Record<string, string> }[];
+  /** the pages each project's crawl looked inside, from a crawl.ts that writes them */
+  looked?: Record<string, string[]>;
   /** the sidecar, as read from the artifact (untrusted) */
   sidecar: unknown;
   /** the picture files found on disk, relative to the shots folder */
@@ -49,10 +52,18 @@ export interface Facts {
 
 /**
  * `unshot`: an offered key no shot shows, after a generated try (generate.ts). `stale-exception`:
- * exceptions are accepted only when CI's own shot failed, so nothing shootable hides.
+ * an exception for neither a shot CI tried and failed nor a `missed` key. `missed`: one project's
+ * crawl found it and another's passed it over (`missedKeys`).
  */
 export type Kind =
-  'unshot' | 'stale-exception' | 'no-reason' | 'bad-sidecar' | 'bad-exceptions' | 'missing-why' | 'redundant';
+  | 'unshot'
+  | 'missed'
+  | 'stale-exception'
+  | 'no-reason'
+  | 'bad-sidecar'
+  | 'bad-exceptions'
+  | 'missing-why'
+  | 'redundant';
 
 /**
  * `bad-sidecar`: a claimed picture is missing or the shape wrong. The PR's code writes the sidecar,
@@ -71,6 +82,55 @@ export interface Report {
   /** exceptions in force, and handwritten scenarios, for the running count */
   exceptionCount: number;
   handwrittenCount: number;
+}
+
+/** A key's route and what is open there, without its `page:` entry. */
+function partsOf(key: string): { route: string; opened: string } {
+  const [route, ...rest] = key.split(' › ');
+  if (rest[0]?.startsWith('page:')) rest.shift();
+  return { route, opened: rest.join(' › ') };
+}
+
+/** What the crawl looks for again on each later page of a route. A pop-up's button it may not click there. */
+const LOOKED_FOR = /^(region|tab|step):/;
+
+/**
+ * The panels, tabs and steps one project's crawl passed over: found by another on a page this one
+ * looked inside. It opens the same one on another page of the route. Otherwise it is layout, or
+ * unknown.
+ */
+export function missedKeys(
+  offered: Facts['offered'],
+  looked: NonNullable<Facts['looked']>,
+): { key: string; project: string }[] {
+  // Each key's finders, with the page each found it on. One with neither can't be judged.
+  const found = offered.flatMap(({ key, on = [], at = {} }) =>
+    on.flatMap((project) => (at[project] ? [{ key, project, path: at[project], ...partsOf(key) }] : [])),
+  );
+  const opensOn = new Set(found.map((f) => `${f.project}\n${f.route}\n${f.opened}`));
+  const there = new Set(found.map((f) => `${f.project}\n${f.path}\n${f.route}\n${f.opened}`));
+  // A first page's key names no page, so two projects can find one key on different pages.
+  const own = new Set(found.map((f) => `${f.project}\n${f.key}`));
+  const missed = new Map<string, { key: string; project: string }>();
+  for (const { key, project: finder, path, route, opened } of found) {
+    for (const [project, pages] of Object.entries(looked)) {
+      if (
+        project !== finder &&
+        opened.split(' › ').every((part) => LOOKED_FOR.test(part)) &&
+        !own.has(`${project}\n${key}`) &&
+        pages.includes(path) &&
+        opensOn.has(`${project}\n${route}\n${opened}`) &&
+        !there.has(`${project}\n${path}\n${route}\n${opened}`)
+      )
+        missed.set(`${project}\n${key}`, { key, project });
+    }
+  }
+  return [...missed.values()];
+}
+
+/** A project's name, from its shots' suffix. */
+function nameOf(suffix: string): string {
+  return suffix.slice(1, -'.png'.length);
 }
 
 /** The route part of a key. */
@@ -157,12 +217,16 @@ export function compare(facts: Facts): Report {
   const projects = [...new Set(facts.offered.flatMap((o) => o.on ?? []))].sort((a, b) => b.length - a.length);
   const shownOn = new Set(real.map((s) => `${projects.find((p) => s.png.endsWith(p))} ${s.key}`));
   const excepted = new Map(exc.entries.map((e) => [e.key, e.reason]));
+  const missed = missedKeys(facts.offered, facts.looked ?? {});
+  const passedOver = new Set(missed.map((m) => m.key));
 
   for (const { key, via, on = [] } of facts.offered) {
     // Each project that found it shoots it: one project's shot can't stand in for another's that failed.
     const missing = on.filter((p) => !shownOn.has(`${p} ${key}`));
+    // An exception for a key one crawl passed over is about that, not about a shot CI tried and failed.
+    const reason = passedOver.has(key) && !facts.attempts.has(key) ? undefined : excepted.get(key);
     if (shown.has(key) && missing.length === 0) {
-      if (excepted.has(key)) {
+      if (reason !== undefined) {
         findings.push({
           kind: 'stale-exception',
           key,
@@ -171,9 +235,8 @@ export function compare(facts: Facts): Report {
       }
       continue;
     }
-    const reason = excepted.get(key);
     if (reason === undefined) {
-      const where = missing.map((p) => ` in ${p.slice(1, -'.png'.length)}`).join(' and');
+      const where = missing.map((p) => ` in ${nameOf(p)}`).join(' and');
       findings.push({ kind: 'unshot', key, message: `${key} (reached by ${via}) has no shot${where}` });
     } else if (reason === '') {
       findings.push({
@@ -188,6 +251,16 @@ export function compare(facts: Facts): Report {
         message: `${key} is listed as not shot, but CI's own attempt to shoot it did not fail`,
       });
     }
+  }
+
+  // An exception with a reason excuses one: the app may open a thing on a page at one width only.
+  for (const { key, project } of missed) {
+    if (excepted.get(key)) continue;
+    findings.push({
+      kind: 'missed',
+      key,
+      message: `${key} was found, but the ${nameOf(project)} crawl passed it over on that page`,
+    });
   }
 
   const generated = new Map(real.filter((s) => s.generated && s.hash).map((s) => [s.key, s.hash]));
