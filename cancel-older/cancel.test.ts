@@ -8,6 +8,7 @@ const ENV = { REPO, PR: '7', BEFORE: OLD, GITHUB_RUN_ID: '100' };
 const PULL = `GET repos/${REPO}/pulls/7`;
 const OTHERS = `GET repos/${REPO}/pulls?state=open&head=jbhirsh%3Aclaude%2Fx`;
 const BRANCH = `GET repos/${REPO}/actions/runs?branch=claude%2Fx&per_page=100`;
+const CODEQL = `GET repos/${REPO}/actions/runs?branch=refs%2Fpull%2F7%2Fhead&per_page=100`;
 const bySha = (sha: string) => `GET repos/${REPO}/actions/runs?head_sha=${sha}&per_page=100`;
 const post = (id: number, how = 'cancel') => `POST repos/${REPO}/actions/runs/${id}/${how}`;
 
@@ -33,6 +34,7 @@ type Fake = {
   others?: unknown[];
   runs?: ReturnType<typeof run>[];
   smoke?: ReturnType<typeof run>[];
+  codeql?: (ReturnType<typeof run> & { head_branch: string })[];
   refused?: number[];
   pushed?: string;
   /** Waiting follow-up runs, by workflow file. */
@@ -44,7 +46,16 @@ type Fake = {
 };
 
 function fake(options: Fake) {
-  const { state = 'open', from = REPO, ref = 'claude/x', others = [], runs = [], smoke = [], refused = [] } = options;
+  const {
+    state = 'open',
+    from = REPO,
+    ref = 'claude/x',
+    others = [],
+    runs = [],
+    smoke = [],
+    codeql = [],
+    refused = [],
+  } = options;
   let reads = 0;
   const calls: string[] = [];
   const followCalls: string[] = [];
@@ -63,7 +74,10 @@ function fake(options: Fake) {
       return { state, closed_at: state === 'open' ? null : CLOSED, head: { sha, ref, repo } };
     }
     if (route.includes('pulls?')) return others;
-    if (method === 'GET') return { workflow_runs: route.includes('head_sha') ? smoke : runs };
+    if (method === 'GET') {
+      const byRef = route.includes('refs%2Fpull') ? codeql : runs;
+      return { workflow_runs: route.includes('head_sha') ? smoke : byRef };
+    }
     if (refused.some((id) => route.includes(`/runs/${id}/`))) throw new Error('refused');
     return null;
   };
@@ -91,20 +105,20 @@ describe('cancelOlder', () => {
       smoke: [run(1), run(9, OLD, 'deployment_status')],
     });
     f.go();
-    expect(f.calls).toEqual([PULL, BRANCH, bySha(OLD), PULL, post(1), post(7, 'force-cancel'), post(9)]);
+    expect(f.calls).toEqual([PULL, BRANCH, CODEQL, bySha(OLD), PULL, post(1), post(7, 'force-cancel'), post(9)]);
     expect(f.said[0]).toBe('Cancelled run 1 (bbbbbbb).');
   });
 
   it('asks for no commit when the event names none', () => {
     const f = fake({ runs: [run(1)] });
     f.go({ ...ENV, BEFORE: '' });
-    expect(f.calls).toEqual([PULL, BRANCH, PULL, post(1)]);
+    expect(f.calls).toEqual([PULL, BRANCH, CODEQL, PULL, post(1)]);
   });
 
   it('cancels every run once the PR is closed, its latest commit included', () => {
     const f = fake({ state: 'closed', runs: [run(1), run(2, NEW)] });
     f.go();
-    expect(f.calls).toEqual([PULL, OTHERS, BRANCH, bySha(NEW), PULL, post(1), post(2)]);
+    expect(f.calls).toEqual([PULL, OTHERS, BRANCH, CODEQL, bySha(NEW), PULL, post(1), post(2)]);
   });
 
   it('keeps the runs a close starts, and any later one', () => {
@@ -142,6 +156,31 @@ describe('cancelOlder', () => {
     f.go();
     expect(posts(f.calls)).toEqual([post(1), post(2)]);
     expect(f.said).toEqual(["::notice::cancel-older: run 1 wasn't cancelled: refused", 'Cancelled run 2 (bbbbbbb).']);
+  });
+});
+
+describe("CodeQL's runs, under the PR's own ref", () => {
+  const scan = (id: number, head_sha = OLD, head_branch = 'refs/pull/7/head') => ({
+    ...run(id, head_sha, 'dynamic'),
+    head_branch,
+  });
+
+  it("cancels an older commit's, never the head's or another ref's", () => {
+    const f = fake({ codeql: [scan(41), scan(42, NEW), scan(43, OLD, 'refs/pull/8/head')] });
+    f.go();
+    expect(f.calls).toContain(CODEQL);
+    expect(posts(f.calls)).toEqual([post(41)]);
+  });
+
+  it('still cancels the rest when they cannot be listed', () => {
+    const f = fake({ runs: [run(1)] });
+    const api: Api = (method, route) => {
+      if (route.includes('refs%2Fpull')) throw new Error('Bad Gateway');
+      return f.api(method, route);
+    };
+    cancelOlder(ENV, api, (line) => f.said.push(line));
+    expect(posts(f.calls)).toEqual([post(1)]);
+    expect(f.said[0]).toBe("::notice::cancel-older: CodeQL's runs weren't listed: Bad Gateway");
   });
 });
 
@@ -191,13 +230,19 @@ describe('the follow-up runs GitHub files under main', () => {
   it('keeps them when another open PR is at that commit', () => {
     const f = fake({ follow, atSha: [{ number: 8, state: 'open', head: { sha: OLD } }] });
     f.go();
-    expect(f.followCalls).toEqual([]);
+    expect(posts(f.calls)).toEqual([]);
   });
 
   it.each(['behind', 'identical'])('keeps them when the commit is on main (%s)', (compare) => {
     const f = fake({ follow, compare });
     f.go();
-    expect(f.followCalls).toEqual([]);
+    expect(posts(f.calls)).toEqual([]);
+  });
+
+  it("finds a replaced commit by the PR's runs when the event names none", () => {
+    const f = fake({ follow, runs: [run(1, OLD, 'pull_request', 'completed')] });
+    f.go({ ...ENV, BEFORE: '' });
+    expect(posts(f.calls)).toEqual([post(13), post(11)]);
   });
 
   it('asks for none when no commit was replaced', () => {
