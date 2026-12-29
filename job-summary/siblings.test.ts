@@ -80,3 +80,10 @@ describe('REPORTING', () => {
     expect(listed).toEqual(REPORTING);
   });
 });
+
+describe('job-reports.yml', () => {
+  it('takes no runner for a canceled run', () => {
+    const text = readFileSync(path.join(import.meta.dirname, '../.github/workflows/job-reports.yml'), 'utf8');
+    expect(text).toContain("github.event.workflow_run.conclusion != 'cancelled' &&");
+  });
+});

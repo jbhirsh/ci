@@ -39,6 +39,11 @@ jobs:
   # forks nothing was attached.
   check:
     name: Check the run
+    # Any other run attaches nothing, so it takes no runner (gif/workflow.ts
+    # ignores it too). The jobs below skip with it.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' ||
+      github.event.workflow_run.conclusion == 'failure'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
