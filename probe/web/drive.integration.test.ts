@@ -45,16 +45,16 @@ const COOKIE = '_vercel_jwt=ok';
 const runs = Boolean(process.env.CI) || existsSync(webkit.executablePath());
 
 /**
- * A WebKit that gives `drive` one context and one page, however many it opens: a page costs about 100 ms.
- * Closing the context empties it. drive.test.ts holds `drive` to a new context for each load.
+ * A WebKit that gives `drive` one context and page, as a page costs about 100 ms. Closing the context
+ * empties it (drive.test.ts checks each load asks for its own). It has loaded `ready` already: a
+ * first load is slow.
  */
-async function launched(): Promise<Browser> {
+async function launched(ready: string): Promise<Browser> {
   const browser = await webkit.launch();
   const options = { serviceWorkers: 'block' } as const;
   const context = await browser.newContext(options);
   const page = await context.newPage();
-  // A browser's first load takes longer than the later ones.
-  await page.goto('data:text/html,<p>ready</p>');
+  await page.goto(ready);
   context.newPage = async () => page;
   context.close = async () => {
     context.removeAllListeners();
@@ -86,7 +86,7 @@ describe.skipIf(!runs)('drive, in WebKit', () => {
   beforeAll(async () => {
     other = await listen((req, res) => {
       ingest.push({ url: req.url ?? '', method: req.method ?? '', headers: req.headers });
-      if (req.url === '/hop') res.writeHead(302, { location: `${origin()}/` }).end();
+      if (req.url === '/hop') res.writeHead(302, { location: `${origin()}/plain` }).end();
       else res.writeHead(204, { 'access-control-allow-origin': '*' }).end();
     });
     app = await listen((req, res) => {
@@ -141,7 +141,7 @@ describe.skipIf(!runs)('drive, in WebKit', () => {
         res.writeHead(404).end();
       }
     }, '127.0.0.1');
-    browser = await launched();
+    browser = await launched(`${origin()}/ready`);
   });
 
   afterAll(async () => {
@@ -156,17 +156,19 @@ describe.skipIf(!runs)('drive, in WebKit', () => {
     ingest.length = 0;
   });
 
-  /** One cold load of `path` and one warm: drive.test.ts counts the repeats on a fake browser. */
-  const probe = (path: string) =>
+  /** One cold load of `path`, then `repeats` warm: drive.test.ts counts more on a fake browser. */
+  const probe = (path: string, repeats = 1) =>
     drive({
       browser,
-      settings: parseSettings({
-        pages: [{ path, expect: ['games'] }],
-        requests: [{ name: 'games', path: '/api/graphql', operation: 'Games' }],
-        repeats: 1,
-        timeout: 20,
-        headers: { 'x-synthetic': 'probe' },
-      }),
+      settings: {
+        ...parseSettings({
+          pages: [{ path, expect: ['games'] }],
+          requests: [{ name: 'games', path: '/api/graphql', operation: 'Games' }],
+          timeout: 20,
+          headers: { 'x-synthetic': 'probe' },
+        }),
+        repeats,
+      },
       target: origin(),
       environment: 'production',
       secret: SECRET,
@@ -196,22 +198,14 @@ describe.skipIf(!runs)('drive, in WebKit', () => {
     }
   });
 
-  it('never sends the secret anywhere else, aborts writes and blocks workers', async () => {
-    const outcome = await probe('/go');
-
-    expect(outcome.problems).toEqual([]);
-    expect(outcome.notes).toEqual([
-      'cold carried by: games',
-      `2 requests not sent: POST ${otherOrigin()}/api/1/envelope/, not a read`,
-      '2 requests not sent: POST /_vercel/insights/view, not a read',
-    ]);
-
+  /** Checks what both servers got in `loads` loads. `elsewhere` is what the second got in each. */
+  function expectKept(loads: number, elsewhere: string[]) {
     // The secret went only in each load's cookie request; the browser
     // got in by the cookie, with the app's headers.
     const setups = deployment.filter((hit) => hit.headers[BYPASS] !== undefined);
-    expect(setups).toHaveLength(2);
+    expect(setups).toHaveLength(loads);
     const own = deployment.filter((hit) => hit.headers[BYPASS] === undefined);
-    expect(own.filter((hit) => hit.url === '/api/graphql')).toHaveLength(2);
+    expect(own.filter((hit) => hit.url === '/api/graphql')).toHaveLength(loads);
     for (const hit of own) {
       expect(hit.headers.cookie).toContain(COOKIE);
       expect(hit.headers['x-synthetic']).toBe('probe');
@@ -220,18 +214,38 @@ describe.skipIf(!runs)('drive, in WebKit', () => {
     // The second origin never saw secret, cookie or the tried write. App headers reach it only by
     // following a redirect, as Playwright carries them (drive.ts).
     expect(ingest.map((hit) => `${hit.method} ${hit.url}`).sort()).toEqual(
-      ['GET /hop', 'GET /leak', 'GET /pixel'].flatMap((hit) => [hit, hit]),
+      elsewhere.flatMap((hit) => Array.from({ length: loads }, () => hit)),
     );
     for (const hit of ingest) {
       expect(hit.headers).not.toHaveProperty(BYPASS);
       expect(hit.headers.cookie ?? '').not.toContain(COOKIE);
       if (hit.url === '/pixel') expect(hit.headers).not.toHaveProperty('x-synthetic');
     }
+  }
+
+  it("never sends the secret with the page's requests elsewhere, aborts writes and blocks workers", async () => {
+    const outcome = await probe('/');
+
+    expect(outcome.problems).toEqual([]);
+    expect(outcome.notes).toEqual([
+      'cold carried by: games',
+      `2 requests not sent: POST ${otherOrigin()}/api/1/envelope/, not a read`,
+      '2 requests not sent: POST /_vercel/insights/view, not a read',
+    ]);
+    expectKept(2, ['GET /leak', 'GET /pixel']);
 
     // The unlisted write never left the browser, and no service worker's
     // script was fetched (with serviceWorkers 'allow' it is).
     expect(deployment.map((hit) => hit.url)).not.toContain('/_vercel/insights/view');
     expect(deployment.map((hit) => hit.url)).not.toContain('/sw.js');
+  });
+
+  // One load: WebKit starts a new process each time a page leads to another host, about 75 ms.
+  it('never sends the secret elsewhere when the page itself leads there and back', async () => {
+    const outcome = await probe('/go', 0);
+    expect(outcome.problems).toEqual([]);
+    expect(outcome.notes).toEqual(['cold carried by: games']);
+    expectKept(1, ['GET /hop']);
   });
 });
 
@@ -279,7 +293,7 @@ describe.skipIf(!runs)('drive, in WebKit, with coldFirst', () => {
         parked = [];
       }
     }, '127.0.0.1');
-    browser = await launched();
+    browser = await launched(`${origin()}/ready`);
   });
 
   afterAll(async () => {
