@@ -188,6 +188,18 @@ describe.skipIf(!hasBrowser)('the design numbers on real pages', () => {
   });
 
   it.each([
+    ['a 14px text field fails', '<input aria-label="Name" style="font-size:14px">', 1],
+    ['a 14px text area fails', '<textarea aria-label="Note" style="font-size:14px"></textarea>', 1],
+    ['a 14px select fails', '<select aria-label="Kind" style="font-size:14px"><option>One</option></select>', 1],
+    ['a field that inherits 14px fails', '<input type="search" aria-label="Find" style="font:inherit">', 1],
+    ['a 16px field passes', '<input aria-label="Name" style="font-size:16px">', 0],
+    ['a 14px date field fails', '<input type="date" aria-label="Day" style="font-size:14px">', 1],
+    ['a 14px checkbox passes', '<input type="checkbox" aria-label="On" style="font-size:14px">', 0],
+  ])('field size: %s', async (_, field, flagged) => {
+    expect(await found(`<div style="margin:16px">${field}</div>`, 'field-size')).toHaveLength(flagged);
+  });
+
+  it.each([
     ['a 12px paragraph fails', 12, 'word '.repeat(20), 1],
     ['a 14px paragraph passes', 14, 'word '.repeat(20), 0],
     ['a 12px caption passes', 12, 'Caption', 0, ''],
