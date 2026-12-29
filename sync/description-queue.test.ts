@@ -8,7 +8,7 @@ import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
-type Concurrency = { group: string; 'cancel-in-progress': boolean; queue?: string };
+type Concurrency = { group: string; 'cancel-in-progress': boolean | string; queue?: string };
 
 const ACTIONS = ['synchronize', 'edited', 'auto_merge_enabled'] as const;
 type Action = (typeof ACTIONS)[number] | 'opened' | 'closed';
@@ -34,7 +34,20 @@ function workflow(file: string) {
     named.set(action, name);
     return name;
   };
-  return { ...read, group };
+  const said = new Map<string, boolean>();
+  const cancels = (action: Action, attempt = 1) => {
+    const key = `${action} ${attempt}`;
+    const known =
+      said.get(key) ??
+      Boolean(
+        runInNewContext(String(read.concurrency['cancel-in-progress']).replace(/^\$\{\{|\}\}$/g, ''), {
+          github: { run_attempt: attempt, event: { action } },
+        }),
+      );
+    said.set(key, known);
+    return known;
+  };
+  return { ...read, group, cancels };
 }
 
 /** Every history of `length` events, each a push (a new head) or an edit of the same head. */
@@ -54,7 +67,7 @@ type Ran = { event: Event; startedAfter: number };
  * Plays a history through the workflow's group. Bit n of `finishes` lets the running run
  * finish before event n+1 arrives. So each order of events and finishes is one call.
  */
-function play(events: Event[], finishes: number, group: (action: Action) => string) {
+function play(events: Event[], finishes: number, { group, cancels }: ReturnType<typeof workflow>) {
   const running = new Map<string, Event>();
   const waiting = new Map<string, Event>();
   const ran: Ran[] = [];
@@ -72,7 +85,8 @@ function play(events: Event[], finishes: number, group: (action: Action) => stri
   };
   for (const event of events) {
     const name = group(event.action);
-    if (!running.has(name)) start(name, event, event.at);
+    if (cancels(event.action)) waiting.delete(name);
+    if (!running.has(name) || cancels(event.action)) start(name, event, event.at);
     else {
       waiting.set(name, event);
     }
@@ -88,8 +102,16 @@ describe.each(['./callers/pr-description.yml', '../.github/workflows/pr-descript
   const read = workflow(file);
 
   it('holds no queue, so a replaced run takes no runner', () => {
-    expect(read.concurrency['cancel-in-progress']).toBe(false);
     expect(read.concurrency.queue).toBeUndefined();
+  });
+
+  it("cancels the working run on a push, never on an edit or a re-run of an old push's", () => {
+    expect(read.cancels('synchronize')).toBe(true);
+    expect([read.cancels('edited'), read.cancels('auto_merge_enabled'), read.cancels('synchronize', 2)]).toEqual([
+      false,
+      false,
+      false,
+    ]);
   });
 
   // One group for both jobs: two runs at once would write the description over each other.
@@ -100,7 +122,7 @@ describe.each(['./callers/pr-description.yml', '../.github/workflows/pr-descript
   // Each event carries the description as it then was, a tick included.
   it('runs the newest event last, so no tick or edit is missed and no head is left canceled', () => {
     const wrong = all.filter(({ events, finishes }) => {
-      const { ran } = play(events, finishes, read.group);
+      const { ran } = play(events, finishes, read);
       const order = ran.map((r) => r.event.at);
       return order.at(-1) !== events.length - 1 || order.some((at, i) => i > 0 && at <= order[i - 1]!);
     });
@@ -109,7 +131,7 @@ describe.each(['./callers/pr-description.yml', '../.github/workflows/pr-descript
 
   it('starts a run after every event, so the live description is filled after each', () => {
     const wrong = all.filter(({ events, finishes }) => {
-      const { ran } = play(events, finishes, read.group);
+      const { ran } = play(events, finishes, read);
       return events.some((event) => !ran.some((r) => r.startedAfter >= event.at));
     });
     expect(wrong).toEqual([]);

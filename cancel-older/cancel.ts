@@ -16,6 +16,7 @@ type Run = {
   event: string;
   status: string;
   head_sha: string;
+  head_branch?: string | null;
   created_at: string;
   display_title?: string | null;
 };
@@ -29,6 +30,8 @@ type Pull = {
 /** Whether a run is this PR's, by how it was started. */
 function ofPull(run: Run, pr: number): boolean {
   if (run.event === 'workflow_dispatch') return dispatchedPr(run) === pr;
+  // CodeQL's default setup runs under the PR's own ref, not its branch.
+  if (run.event === 'dynamic') return run.head_branch === `refs/pull/${pr}/head`;
   return run.event === 'pull_request' || run.event === 'deployment_status';
 }
 
@@ -55,6 +58,12 @@ export function cancelOlder(env: Record<string, string | undefined>, api: Api, s
   // A preview's smoke test names no branch, only its commit.
   const old = open ? before : sha;
   const runs = list(`branch=${encodeURIComponent(ref)}`);
+  try {
+    runs.push(...list(`branch=${encodeURIComponent(`refs/pull/${number}/head`)}`));
+  } catch (error) {
+    // The other runs are still cancelled.
+    say(`::notice::cancel-older: CodeQL's runs weren't listed: ${(error as Error).message}`);
+  }
   if (old) runs.push(...list(`head_sha=${old}`));
   // Read again after listing, or a push in between would make the new commit's runs look old.
   const now = read();
@@ -74,36 +83,51 @@ export function cancelOlder(env: Record<string, string | undefined>, api: Api, s
       say(`::notice::cancel-older: run ${run.id} wasn't cancelled: ${(error as Error).message}`);
     }
   }
-  const stale = open ? before : sha;
-  if (stale && stale !== (open ? now.head.sha : '')) {
-    cancelFollowUps({ repo, pr: Number(number), sha: stale, main: from.default_branch }, api, say);
-  }
+  // The commits of the runs just listed. The event's `before` alone would miss some: a later
+  // event can replace a push's run while it waits.
+  const stale = new Set(runs.map((run) => run.head_sha));
+  if (old) stale.add(old);
+  if (now.state === 'open') stale.delete(now.head.sha);
+  if (stale.size > 0) cancelFollowUps({ repo, pr: Number(number), stale, main: from.default_branch }, api, say);
 }
 
-/** Cancels the waiting follow-up runs of a commit this PR no longer needs. */
-function cancelFollowUps(
-  { repo, pr, sha, main }: { repo: string; pr: number; sha: string; main: string },
-  api: Api,
-  say: (line: string) => void,
-): void {
+/** Whether a commit's follow-up runs are of no use to anyone else. */
+function unneeded({ repo, pr, sha, main }: { repo: string; pr: number; sha: string; main: string }, api: Api): boolean {
   // A commit already on main has main's own follow-ups, which settle other PRs.
   const { status: where } = api('GET', `repos/${repo}/compare/${main}...${sha}`) as { status: string };
-  if (where === 'behind' || where === 'identical') return;
+  if (where === 'behind' || where === 'identical') return false;
   // Another open PR may be at that commit, such as one stacked on this branch.
   const pulls = api('GET', `repos/${repo}/commits/${sha}/pulls?per_page=100`) as {
     number: number;
     state: string;
     head: { sha: string };
   }[];
-  if (pulls.some((p) => p.number !== pr && p.state === 'open' && p.head.sha === sha)) return;
-  // Its waiting runs are useless for this commit now. A running one may be posting, so it finishes.
+  return !pulls.some((p) => p.number !== pr && p.state === 'open' && p.head.sha === sha);
+}
+
+/** Cancels the waiting follow-up runs of commits this PR no longer needs. */
+function cancelFollowUps(
+  { repo, pr, stale, main }: { repo: string; pr: number; stale: Set<string>; main: string },
+  api: Api,
+  say: (line: string) => void,
+): void {
+  // Asked only for a commit with a run waiting, and once.
+  const asked = new Map<string, boolean>();
+  const wanted = (sha: string) => {
+    const known = asked.get(sha) ?? unneeded({ repo, pr, sha, main }, api);
+    asked.set(sha, known);
+    return known;
+  };
+  // Its waiting runs are useless for such a commit now. A running one may be posting, so it finishes.
   const workflow = 'visual-review.yml';
   for (const status of ['queued', 'pending']) {
     try {
       const route = `repos/${repo}/actions/workflows/${workflow}/runs?status=${status}&per_page=100`;
       for (const run of (api('GET', route) as { workflow_runs: Run[] }).workflow_runs) {
-        if (!run.display_title?.endsWith(` · ${sha}`)) continue;
+        const sha = / · ([0-9a-f]{40})$/.exec(run.display_title ?? '')?.[1];
+        if (!sha || !stale.has(sha)) continue;
         try {
+          if (!wanted(sha)) continue;
           api('POST', `repos/${repo}/actions/runs/${run.id}/cancel`);
           say(`Cancelled ${workflow} run ${run.id} (${sha.slice(0, 7)}).`);
         } catch (error) {

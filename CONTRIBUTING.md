@@ -231,8 +231,9 @@ file, which the sync keeps in step (The sync, below).
   - A PR with a merge conflict starts no `pull_request` run. So it gets no revision check until
     the conflict is fixed.
 - **One run works and one waits** for each PR, in one concurrency group with no `queue: max`. A
-  newer event replaces the waiting run, so an older one takes no runner. A replaced run shows as
-  canceled until a newer run deletes it.
+  newer event replaces the waiting run, so an older one takes no runner. A replaced waiting
+  run shows as canceled until a newer run deletes it. A push also cancels the working run,
+  which stays with its old commit.
 - **`autofix.exempt`:** the app's `.github/ci.json` needs its entry. Without one,
   `autofix/check-triggers.ts` fails the app's CI for a `pull_request` or `pull_request_target`
   workflow it doesn't list. The sync adds it with the file (a companion in
@@ -763,14 +764,15 @@ workflow's header says how it works and what it trusts.
 
 ## Cancelling a PR's replaced runs
 
-A push replaces a PR's older runs, and a close replaces them all. Two tools cancel them. Each app holds both files.
+A push replaces a PR's older runs, and a close replaces them all. These cancel them, and each app holds the files.
 
 - **`pr-close.yml` needs no runner.** GitHub applies a `concurrency` group when it queues a job. So
   each of its jobs joins one check's group, and GitHub cancels what the group holds within seconds.
   It reaches only the groups its matrix names. On a push the run itself joins the screenshots'
   group, as their new run is dispatched late.
+- **`pr-description.yml` cancels its own** on a push, with `cancel-in-progress`.
 - **`cancel-older` covers the rest**, from Description Check, once a runner takes that job. Examples
-  are CodeQL, and a check with no group of its own.
+  are CodeQL, a waiting visual review, and a check with no group of its own.
 
 A job with `if: always()` outlasts either one, and still waits for its runner. A cancelled run
 wakes its `workflow_run` followers as before.
