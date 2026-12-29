@@ -44,6 +44,8 @@ const PROOF_OF: Record<string, string> = {
   'early-wrap': NUMBERS,
   'body-size': NUMBERS,
   'field-size': NUMBERS,
+  'drop-width': NUMBERS,
+  'pill-words': NUMBERS,
   'gap-scale': NUMBERS,
   gutter: NUMBERS,
   'row-align': NUMBERS,

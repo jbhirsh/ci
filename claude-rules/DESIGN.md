@@ -62,6 +62,9 @@ what to do without a label explaining it. The owner's own words shaped this (ci#
   baselines.
 - **A phone's text fields are 16px or more.** iPhone zooms the page into a smaller one when it
   is tapped.
+- **A drop-down is as wide as what is in it, or as its button.** A box to type in stretches, so it
+  counts only its words.
+- **A coloured pill to type in centres its words.** It reads as a badge.
 - **Type does the hierarchy.** A strong heading, a calm body, a quiet caption. Body text stays
   14 to 17px, in lines under about 65 characters. A rule line may run longer, up to its citation
   link at the row's right edge.

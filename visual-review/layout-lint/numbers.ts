@@ -13,6 +13,8 @@ export const LINE_FAIL = 80;
 export const BODY_MIN = 14;
 /** The smallest text a phone's field takes without iOS Safari zooming in. */
 export const FIELD_MIN = 16;
+/** How much wider than its things a drop-down may be: one more than the widest gap. */
+export const DROP_SPARE = 32;
 /** The gaps DESIGN.md allows between siblings, and the step a larger gap between groups moves in. */
 export const GAPS: readonly number[] = [4, 8, 12, 16, 24];
 const BIG_GAP_STEP = 8;
@@ -129,6 +131,29 @@ export function fieldSize(screen: Screen): Finding[] {
         `${i.label} is a field set smaller than ${FIELD_MIN}px, so iPhone zooms into it`,
         `${px(i.typeSize!)}, a field's text on a phone is ${FIELD_MIN}px or more`,
       ),
+    );
+}
+
+/** A drop-down's width comes from what is in it, or from the button that opens it. */
+export function dropWidth(screen: Screen): Finding[] {
+  return screen.items
+    .filter((i) => i.drop !== undefined && i.drop.width - i.drop.need > DROP_SPARE)
+    .map((i) =>
+      make(
+        i,
+        'drop-width',
+        `${i.label} is a drop-down wider than what is in it needs`,
+        `${px(i.drop!.width)} wide, its contents and button need ${px(i.drop!.need)}`,
+      ),
+    );
+}
+
+/** A coloured pill to type in reads as a badge, so its words are in the middle. */
+export function pillWords(screen: Screen): Finding[] {
+  return screen.items
+    .filter((i) => i.pillAside)
+    .map((i) =>
+      make(i, 'pill-words', `${i.label} is a coloured pill with its words to one side`, 'text-align is not center'),
     );
 }
 
@@ -436,6 +461,8 @@ export const numberFindings = (screen: Screen): Finding[] => [
   ...earlyWrap(screen),
   ...bodySize(screen),
   ...fieldSize(screen),
+  ...dropWidth(screen),
+  ...pillWords(screen),
   ...gapScale(screen),
   ...gutter(screen),
   ...rowAlign(screen),

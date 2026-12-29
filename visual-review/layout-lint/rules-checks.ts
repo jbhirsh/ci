@@ -60,6 +60,8 @@ export const CHECK_OF: Record<string, string> = {
   'early-wrap': 'Readable',
   'body-size': 'Text sizes',
   'field-size': 'Text sizes',
+  'drop-width': 'Spacing',
+  'pill-words': 'Centring',
   'gap-scale': 'Spacing',
   gutter: 'Spacing',
   motion: 'Motion length',

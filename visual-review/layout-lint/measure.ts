@@ -1,6 +1,7 @@
 // The script the lint runs inside the page (ci#250), as text: instrumented code can't be sent into
 // a browser (CLAUDE.md). Ink is read from the screenshot instead (capture.ts).
 
+import { DROP_SPARE } from './numbers.ts';
 import { UNSEEN } from './unseen.ts';
 
 /**
@@ -870,6 +871,11 @@ export const MEASURE = String.raw`(() => {
       if ((kind === 'control' || kind === 'box') && (el.matches('input,select,textarea,[role=textbox],[role=combobox],[role=spinbutton],[role=searchbox]') || el.querySelector('input,select,textarea'))) it.field = true;
       // the text size a person taps into: iOS Safari zooms the page when it is under 16px
       if (el.matches('input:not([type]),input[type=text],input[type=search],input[type=email],input[type=url],input[type=tel],input[type=number],input[type=password],input[type=date],input[type=time],input[type=datetime-local],input[type=month],input[type=week],select,textarea,[contenteditable]:not([contenteditable=false])') && !el.matches(':disabled')) it.typeSize = parseFloat(cs.fontSize);
+      // a box drawn as a coloured pill (round ends, a strong fill) reads as a badge, so its words belong in the middle
+      if (el.matches('input:not([type]),input[type=text]') && !el.matches(':disabled') && parseFloat(cs.borderTopLeftRadius) >= r.height / 2 - 1 && cs.textAlign !== 'center') {
+        const fill = rgbaOf(col(cs.backgroundColor));
+        if (fill && fill[3] > 0.5 && Math.max(fill[0], fill[1], fill[2]) - Math.min(fill[0], fill[1], fill[2]) > 40) it.pillAside = true;
+      }
       // what sets a field or a switch apart from what is round it (WCAG 1.4.11): its border or its fill, whichever stands out more, against the plain colour behind it
       // a switch, checkbox or radio that shows words or a picture is known by them (a segmented option, an icon button), so only a field or a bare mark needs its edge
       // a card that is one label round a checkbox or radio is known by the mark and its words
@@ -992,6 +998,78 @@ export const MEASURE = String.raw`(() => {
     // a container is placed as its pieces are: else a fixed bar's words would count as painted over it
     place(el, it);
     items.push(it);
+  }
+  // how wide a drop-down has to be for what is in it: a box to type in counts only its words (it stretches), and a grid
+  // keeps the columns it has. Sizes are tried on the page and put back before anything else is read
+  const needOf = (layer) => {
+    const saved = [];
+    // unwrapped words make the page or a list shorter for a moment, which moves it: each scroll is put back
+    const back = scrollBack(layer);
+    const inner = [layer, ...layer.querySelectorAll('*')].filter((e) => e.scrollTop || e.scrollLeft).map((e) => [e, e.scrollLeft, e.scrollTop]);
+    const set = (el, st) => { saved.push([el, el.getAttribute('style')]); Object.assign(el.style, { transition: 'none', ...st }); };
+    const pen = document.createElement('canvas').getContext('2d');
+    for (const f of layer.querySelectorAll('input:not([type]),input[type=text],input[type=search],textarea')) {
+      const c = getComputedStyle(f);
+      pen.font = c.fontStyle + ' ' + c.fontWeight + ' ' + c.fontSize + ' ' + c.fontFamily;
+      const around = ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'].reduce((n, k) => n + (parseFloat(c[k]) || 0), 0);
+      set(f, { boxSizing: 'border-box', width: Math.ceil(pen.measureText(f.value || f.placeholder || '').width + around) + 'px', minWidth: '0' });
+    }
+    for (const g of layer.querySelectorAll('*')) {
+      const c = getComputedStyle(g);
+      if (c.display !== 'grid') continue;
+      const drawn = c.gridTemplateColumns;
+      const cols = drawn.split(' ');
+      // a track that keeps its size in a wider grid is fixed, such as an icon's column
+      set(g, { width: g.offsetWidth + 100 + 'px' });
+      const wide = getComputedStyle(g).gridTemplateColumns.split(' ');
+      g.style.width = '';
+      const free = cols.filter((n, i) => wide[i] !== n).map(parseFloat);
+      // columns drawn alike stay alike, each as wide as the widest choice; others take what their own needs
+      const each = free.every((n) => Math.abs(n - free[0]) < 1) ? 'minmax(max-content, 1fr)' : 'max-content';
+      set(g, { gridTemplateColumns: cols.map((n, i) => (wide[i] === n ? n : each)).join(' ') });
+    }
+    set(layer, { width: 'max-content', minWidth: '0', maxWidth: 'none' });
+    const need = layer.offsetWidth;
+    for (const [el, st] of saved.reverse()) { st === null ? el.removeAttribute('style') : el.setAttribute('style', st); }
+    for (const [e, l, t] of inner) { e.scrollLeft = l; e.scrollTop = t; }
+    back();
+    return need;
+  };
+  // a drop-down: a floating layer of choices or boxes, narrower than the screen, that is no pop-up and no tooltip
+  const drops = new Set([...ids.keys()].map((el) => floatingLayer(el)).filter(Boolean));
+  for (const layer of drops) {
+    if (layer.matches('button,a,input,dialog,[role=dialog],[role=alertdialog],[aria-modal=true],[role=tooltip]')) continue;
+    if (layer.querySelectorAll('button,a[href],input,[role^=menuitem],[role=option]').length < 2) continue;
+    const width = layer.offsetWidth, popup = layer.closest('dialog,[role=dialog],[role=alertdialog],[aria-modal=true]');
+    if (!width || width >= win.innerWidth - 1 || (popup && popup.offsetWidth - width < 2)) continue;
+    // only a layer a control opened is a drop-down: not a list in the page, a card or a notice. The control may
+    // have opened a box round the layer
+    let trigger = null;
+    for (let p = layer; p && p !== document.body && !trigger; p = p.parentElement) {
+      const by = p.id && document.querySelector('[aria-controls="' + CSS.escape(p.id) + '"],[popovertarget="' + CSS.escape(p.id) + '"]');
+      trigger = by || (p.parentElement && p.parentElement.querySelector(':scope > [aria-expanded=true]'));
+    }
+    if (!trigger) continue;
+    // as wide as the button that opened it is a choice of its own
+    const need = Math.max(needOf(layer), trigger.offsetWidth);
+    if (width - need <= ${DROP_SPARE}) continue;
+    const id = idOf(layer);
+    let it = items.find((i) => i.id === id);
+    if (!it) {
+      it = { id, label: labelOf(layer), kind: 'box', box: box(layer.getBoundingClientRect()), ok: okOf(layer) };
+      place(layer, it);
+      items.push(it);
+    }
+    // it is judged wherever what it holds is: a box of choices names no part of its own
+    if (!it.component) {
+      const inside = new Set([...ids].filter(([el]) => layer.contains(el)).map(([, id]) => id));
+      const held = items.find((i) => i.component && inside.has(i.id));
+      const { path, inTop } = components(layer);
+      const component = path || (held && held.component);
+      if (component) it.component = component;
+      if (inTop || (held && held.inTop)) it.inTop = true;
+    }
+    it.drop = { width, need };
   }
   // the regions the feature under review occupies: each element marked data-lint-feature, and each match of the manifest's selectors
   const featureBoxes = () => {

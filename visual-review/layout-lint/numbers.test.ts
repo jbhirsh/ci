@@ -4,8 +4,11 @@ import {
   bodySize,
   BODY_MIN,
   edgeContrast,
+  DROP_SPARE,
+  dropWidth,
   FIELD_MIN,
   fieldSize,
+  pillWords,
   gapScale,
   GAPS,
   gutter,
@@ -203,6 +206,28 @@ describe('field text on a phone', () => {
   });
   it('leaves a wide screen alone, where nothing zooms', () => {
     expect(fieldSize(screen([field(14)], 1470))).toEqual([]);
+  });
+});
+
+describe('a drop-down as wide as its contents', () => {
+  const panel = (width?: number) =>
+    item('p', at(16, 0, 288, 120), { drop: width === undefined ? undefined : { width, need: 200 } });
+  it('passes one within the spare, and a piece that is no drop-down', () => {
+    expect(dropWidth(screen([panel(200 + DROP_SPARE), panel()]))).toEqual([]);
+  });
+  it('flags a wider one, on a wide screen too', () => {
+    const [f] = dropWidth(screen([panel(288)], 1470));
+    expect(f).toMatchObject({ rule: 'drop-width', severity: 'fix', item: 'p' });
+    expect(f!.measured).toBe('288px wide, its contents and button need 200px');
+  });
+});
+
+describe('words in a coloured pill', () => {
+  it('flags words to one side and passes the rest', () => {
+    const found = pillWords(
+      screen([item('a', at(16, 0, 200, 32), { pillAside: true }), item('b', at(16, 40, 200, 32))]),
+    );
+    expect(found).toMatchObject([{ rule: 'pill-words', severity: 'fix', item: 'a' }]);
   });
 });
 
