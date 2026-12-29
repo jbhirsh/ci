@@ -1,12 +1,13 @@
-// Reuses screenshots on a push to main whose screens can't differ. It takes the merged PR's run of
-// the same git tree. Else, when no screen changed (ui-scope, scripts.ts), it takes the previous
-// tip's. While that run is going, it names the tip (same-as.ts). Output `reused` says the tests
-// needn't run.
+// Reuses screenshots on a push whose screens can't differ. Output `reused` says so.
 //
-// Never pictures over a week old: GitHub's machines shift a few pixels over time.
+// - Main takes the merged PR's run of the same git tree. Else, when no screen changed, the previous
+//   tip's. While that run is going, it names the tip (same-as.ts).
+// - A PR's run takes the earlier run it was given (earlier.ts).
 //
-//   node reuse.ts   (from the app's checkout, with history; env: GITHUB_REPOSITORY, BEFORE,
-//                    GH_TOKEN)
+// Never over a week old: GitHub's machines shift a few pixels with time.
+//
+//   node reuse.ts   (from the checkout; env: GITHUB_REPOSITORY, GH_TOKEN, and BEFORE, or PR and
+//                    PICTURES_OF)
 
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -17,6 +18,7 @@ import { appConfig, appRoot } from '../lib/app.ts';
 import { ghApi } from '../lib/comment.ts';
 import { isMain } from '../lib/entry.ts';
 import { newest } from '../lib/github.ts';
+import { dispatchedPr } from '../lib/pr-run.ts';
 import { leavesScreens } from '../ui-scope/scope.ts';
 import { sameScreens } from '../ui-scope/settings.ts';
 import { settings } from '../visual-review/settings.ts';
@@ -28,7 +30,14 @@ import type { Api } from '../lib/comment.ts';
 /** Downloads a run's visual-shots artifact into a folder, throwing when it can't. */
 export type Download = (runId: number, dir: string) => void;
 
-type Run = { id: number; event: string; status?: string; head_repository?: { full_name?: string } | null };
+type Run = {
+  id: number;
+  event: string;
+  status?: string;
+  head_sha?: string;
+  display_title?: string | null;
+  head_repository?: { full_name?: string } | null;
+};
 
 type Deps = { api: Api; download: Download; git: (args: string[]) => string; now: number };
 
@@ -37,6 +46,8 @@ export type Found = {
   why: string;
   /** when the shots now in the checkout were taken, in epoch milliseconds */
   taken?: number;
+  /** for a PR's earlier run, the main its shots are built on */
+  base?: string;
   /** the commit whose shots these are, still being taken */
   sameAs?: string;
 };
@@ -53,6 +64,7 @@ export function reuse(env: Record<string, string | undefined>, deps: Deps, root:
   const repo = env.GITHUB_REPOSITORY ?? '';
   const before = env.BEFORE ?? '';
   if (!s || !repo) return null;
+  const weekAgo = deps.now - 7 * 24 * 60 * 60 * 1000;
   const sha = deps.git(['rev-parse', 'HEAD']).trim();
   const tree = deps.git(['rev-parse', 'HEAD^{tree}']).trim();
   const passed = (query: string) =>
@@ -61,10 +73,9 @@ export function reuse(env: Record<string, string | undefined>, deps: Deps, root:
         workflow_runs?: Run[];
       }
     ).workflow_runs?.filter((run) => run.head_repository?.full_name === repo) ?? [];
-  const weekAgo = deps.now - 7 * 24 * 60 * 60 * 1000;
   const work = mkdtempSync(path.join(tmpdir(), 'reuse-shots-'));
   try {
-    /** Takes a run's shots if its manifest passes `wanted`. Answers when they were taken, or null. */
+    /** Takes a run's shots if its manifest passes `wanted`. Answers when they were taken and on what, or null. */
     const from = (run: Run, wanted: (m: ReturnType<typeof parseManifest>) => boolean) => {
       const dir = path.join(work, String(run.id));
       try {
@@ -73,18 +84,24 @@ export function reuse(env: Record<string, string | undefined>, deps: Deps, root:
         // A manifest from before `taken` says nothing: its shots count as new.
         const taken = manifest.taken ?? deps.now;
         if (manifest.mockupIssue !== null || !wanted(manifest) || taken < weekAgo) return null;
-        return take(dir, root, s) > 0 ? taken : null;
+        return take(dir, root, s) > 0 ? { taken, base: manifest.base } : null;
       } catch (error) {
         console.log(`run ${run.id}'s shots weren't read: ${(error as Error).message}`);
         return null;
       }
     };
+    if (env.PICTURES_OF) {
+      const run = deps.api('GET', `repos/${repo}/actions/runs/${Number(env.PICTURES_OF)}`) as Run;
+      if (dispatchedPr(run) !== Number(env.PR)) return null;
+      const got = from(run, (m) => m.sha === run.head_sha);
+      return got && { why: `run ${run.id}: nothing pushed since changes a screen`, ...got };
+    }
     const pulls = deps.api('GET', `repos/${repo}/commits/${sha}/pulls`) as { head?: { sha?: string } }[];
     for (const pull of pulls) {
       for (const run of passed(`head_sha=${pull.head?.sha ?? ''}`)) {
         if (run.event === 'push') continue;
-        const taken = from(run, (m) => m.tree === tree);
-        if (taken !== null) return { why: `run ${run.id}, which shot these same files`, taken };
+        const got = from(run, (m) => m.tree === tree);
+        if (got) return { why: `run ${run.id}, which shot these same files`, taken: got.taken };
       }
     }
     if (!/^[0-9a-f]{40}$/.test(before)) return null;
@@ -117,8 +134,8 @@ export function reuse(env: Record<string, string | undefined>, deps: Deps, root:
       if (!run) return null;
       const which = `run ${run.id}: this push changes no screen`;
       if (run.status !== 'completed') return { why: which, sameAs: tip };
-      const taken = from(run, (m) => m.sha === tip);
-      if (taken !== null) return { why: which, taken };
+      const got = from(run, (m) => m.sha === tip);
+      if (got) return { why: which, taken: got.taken };
       at = sameAs(deps.api, repo, run.id);
     }
     return null;
@@ -157,7 +174,8 @@ export function main(
     // visual-shots, the job's next step, uploads by these.
     if (found && env.GITHUB_ENV) {
       const line = found.sameAs ? `VISUAL_SHOTS_SAME_AS=${found.sameAs}` : `VISUAL_SHOTS_TAKEN=${found.taken}`;
-      appendFileSync(env.GITHUB_ENV, `${line}\n`);
+      const base = found.base ? `VISUAL_SHOTS_BASE=${found.base}\n` : '';
+      appendFileSync(env.GITHUB_ENV, `${line}\n${base}`);
     }
   } catch (error) {
     // Taking the shots is always right, so no failure here may stop it.

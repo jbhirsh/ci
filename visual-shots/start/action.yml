@@ -10,7 +10,10 @@ description: >-
   autofix). The screenshot workflow takes `pr` and `merge_sha` as dispatch
   inputs, and its `run-name` ends ` · PR #<number>` (lib/pr-run.ts). The
   branch must hold that workflow: an older branch is told to rebase. The PR's older runs are
-  force-cancelled first (../replaced.ts).
+  force-cancelled first (../replaced.ts). A push that changes no screen is the exception
+  (../earlier.ts). A run still going is left going, and visual-shots/status passes its end on. A
+  finished one's pictures are reused, by a run started with its id as `pictures_of`. Both need the
+  branch's workflow to take that input.
 
 inputs:
   token:
@@ -56,6 +59,7 @@ runs:
         # quotes and $.
         BRANCH: ${{ github.event.pull_request.head.ref }}
         PR: ${{ github.event.pull_request.number }}
+        BASE: ${{ github.event.pull_request.base.ref }}
         MERGE: ${{ github.sha }}
         DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         PAGE: ${{ github.server_url }}/${{ github.repository }}/actions/workflows/${{ inputs.workflow }}
@@ -73,6 +77,17 @@ runs:
           echo "::notice::The PR has moved on to $current: its own run takes the screenshots."
           exit 0
         fi
+        # An earlier run whose pictures are this commit's too, unless no screen can change at all.
+        how='' earlier='' of=''
+        if [ "$SCREENS" != false ]; then
+          read -r how earlier of < <(GH_TOKEN="$DISPATCH_TOKEN" node "$GITHUB_ACTION_PATH/../earlier.ts") || true
+        fi
+        if [ "$how" = keep ]; then
+          PAGE="${PAGE%/workflows/*}/runs/$earlier"
+          status pending "taking them for ${of:0:7}, as no screen changed since"
+          echo "Left run $earlier going: this push changes no screen."
+          exit 0
+        fi
         status pending "taking them"
         REPO="$REPO" WORKFLOW="$WORKFLOW" BRANCH="$BRANCH" PR="$PR" GH_TOKEN="$DISPATCH_TOKEN" \
           node "$GITHUB_ACTION_PATH/../replaced.ts"
@@ -80,6 +95,11 @@ runs:
           GH_TOKEN="$DISPATCH_TOKEN" gh api -X POST "repos/$REPO/actions/workflows/$WORKFLOW/dispatches" \
             -f ref="$BRANCH" -f "inputs[pr]=$PR" -f "inputs[merge_sha]=$MERGE" "$@"
         }
+        # earlier.ts names a run only when the branch's workflow takes `pictures_of`.
+        if [ "$how" = from ] && dispatch -f "inputs[ui]=true" -f "inputs[pictures_of]=$earlier"; then
+          echo "Started a run that reuses run $earlier's pictures: no screen changed since."
+          exit 0
+        fi
         # GitHub refuses an input the branch's workflow doesn't declare, so then start without it.
         if ! { [ -n "$SCREENS" ] && dispatch -f "inputs[ui]=$SCREENS"; } && ! dispatch; then
           status failure "the run didn't start: rebase on the default branch"

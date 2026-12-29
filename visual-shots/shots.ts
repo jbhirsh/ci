@@ -260,8 +260,8 @@ function join(root: string, s: Settings, from: string, count: number, env: Recor
 /**
  * Run from the app's checkout. mockup reads MOCKUP_PATCH, MOCKUP_ISSUE, DEFAULT_BRANCH and
  * GITHUB_REF from env, never spliced into scripts. collect reads GITHUB_EVENT_NAME, MOCKUP_ISSUE,
- * VISUAL_SHOTS_PR, VISUAL_SHOTS_MOCKUP, VISUAL_SHOTS_TAKEN and LAYOUT_PASSED_OUT
- * (where main's list is written).
+ * VISUAL_SHOTS_PR, VISUAL_SHOTS_MOCKUP, VISUAL_SHOTS_TAKEN, VISUAL_SHOTS_BASE and
+ * LAYOUT_PASSED_OUT (where main's list is written).
  */
 export function main(argv: string[], env: Record<string, string | undefined>, root: string = appRoot()) {
   const s = settings(appConfig('visual-review', root));
@@ -292,10 +292,17 @@ export function main(argv: string[], env: Record<string, string | undefined>, ro
         `this job applied a mockup patch for #${patched}, but visual-shots' mockup-issue is ${env.MOCKUP_ISSUE ? `'${env.MOCKUP_ISSUE}'` : 'empty'}: pass it the dispatch's mockup_issue, or visual review would take the mockup's shots for main's`,
       );
     }
+    const commits = commitsOf(root, event);
+    // Pictures reused from a PR's earlier run are still built on the main it was.
+    const base = env.VISUAL_SHOTS_BASE || commits.base;
     const manifest: Manifest = parseManifest({
       version: 1,
-      ...commitsOf(root, event),
-      tree: execFileSync('git', ['rev-parse', 'HEAD^{tree}'], { cwd: root, encoding: 'utf8' }).trim(),
+      ...commits,
+      base,
+      // Main has since moved, so these files aren't the ones that were shot.
+      ...(base === commits.base && {
+        tree: execFileSync('git', ['rev-parse', 'HEAD^{tree}'], { cwd: root, encoding: 'utf8' }).trim(),
+      }),
       event,
       mockupIssue: issue,
       // Reused shots (reuse.ts) are as old as the run that took them.

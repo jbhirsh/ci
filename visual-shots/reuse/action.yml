@@ -5,6 +5,8 @@ description: >-
   would write them. While that run is still going, it only names its commit.
   Follow it with visual-shots, which uploads either. It also
   cancels main's older runs that nothing compares against (../supersede.ts).
+  A PR's run that visual-shots/start gave an earlier run (`pictures_of`) takes that
+  run's screenshots, and cancels nothing. Its checkout is the merge commit, 2 deep.
   Needs a checkout with history, and contents, actions and pull-requests read.
   Cancelling needs actions: write; without it, it only says so.
 
@@ -12,6 +14,14 @@ inputs:
   before:
     description: The previous tip of main (github.event.before).
     default: ${{ github.event.before }}
+  pr:
+    description: The PR's number, with pictures-of. Empty on main.
+    default: ""
+  pictures-of:
+    description: >-
+      The run's `pictures_of` input: an earlier run of the PR, whose screens are the same
+      (../earlier.ts). Empty on main.
+    default: ""
   github-token:
     description: A token that can read the runs, their artifacts and the pull requests, and cancel runs.
     default: ${{ github.token }}
@@ -35,9 +45,12 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.github-token }}
         BEFORE: ${{ inputs.before }}
+        PR: ${{ inputs.pr }}
+        PICTURES_OF: ${{ inputs.pictures-of }}
       run: node "$GITHUB_ACTION_PATH/../reuse.ts"
 
     - name: Cancel main's older runs that nothing needs
+      if: inputs.pictures-of == ''
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.github-token }}

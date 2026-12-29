@@ -471,6 +471,17 @@ app does.
     (`visual-review/retake.ts`).
   - Pictures over a week old aren't reused.
 
+- **A push that changes no screen keeps the PR's pictures** (`visual-shots/earlier.ts`). It is judged
+  for the whole push, by the files that differ between the two commits.
+  - A run still going is left going. When it ends, `visual-shots/status` passes its pictures or its
+    failure on to the newer commit (`visual-shots/pass-on.ts`).
+  - A finished run's pictures are reused by a short run, up to a week later.
+  - Either way they stay compared with the main they were built on. So a rebase onto a newer main
+    takes them again.
+  - Running E2E's first job again takes them again.
+  - The screenshot workflow opts in with a `pictures_of` dispatch input. Its reuse job passes that to
+    `visual-shots/reuse`, and its concurrency group is `visual-shots-` and the branch's ref.
+
 - **One row for a split screenshot run.** A matrix shows a row per part in a PR's checks. So an
   app can have its PR start the screenshot workflow as a run of its own, with two actions:
   - `visual-shots/start` goes in a job of a `pull_request` workflow that runs none of the PR's
@@ -769,7 +780,10 @@ A push replaces a PR's older runs, and a close replaces them all. These cancel t
 - **`pr-close.yml` needs no runner.** GitHub applies a `concurrency` group when it queues a job. So
   each of its jobs joins one check's group, and GitHub cancels what the group holds within seconds.
   It reaches only the groups its matrix names. On a push the run itself joins the screenshots'
-  group, as their new run is dispatched late.
+  group, as their new run is dispatched late. A push of only files no screen is built from starts
+  none, so the screenshots go on (Visual review, above).
+  - `workflow_run` would show no line on the PR. But its event doesn't name the pushed files, so it
+    would cancel those screenshots too. So `cancel-older` deletes the push's finished run instead.
 - **`pr-description.yml` cancels its own** on a push, with `cancel-in-progress`.
 - **`cancel-older` covers the rest**, from Description Check, once a runner takes that job. Examples
   are CodeQL, a waiting visual review, and a check with no group of its own.

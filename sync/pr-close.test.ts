@@ -1,6 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import { matches } from '../lib/match.ts';
+import { leavesScreens } from '../ui-scope/scope.ts';
 
 const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
 const doc = (file: string) => parse(read(file));
@@ -41,7 +43,10 @@ describe('the run that cancels a PR’s replaced checks', () => {
   });
 
   it('runs on a close or a push, holds no token and takes no runner', () => {
-    expect(canonical.on).toEqual({ pull_request: { types: ['closed', 'synchronize'] } });
+    expect(canonical.on).toEqual({
+      pull_request: { types: ['closed'] },
+      push: { branches: ['**', '!main'], paths: expect.any(Array) },
+    });
     expect(canonical.jobs.cancel.if).toBe("github.event.action == 'closed'");
     expect(canonical.permissions).toEqual({});
     expect(canonical.jobs.cancel.concurrency).toEqual({ group: '${{ matrix.group }}', 'cancel-in-progress': true });
@@ -51,17 +56,39 @@ describe('the run that cancels a PR’s replaced checks', () => {
 
   it('joins the screenshots’ group on a push, as a run that a replacement leaves no check for', () => {
     const { group } = canonical.concurrency;
-    expect(group).toContain("github.event.action == 'synchronize' && github.run_attempt == 1");
-    expect(group).toContain("format('visual-shots-pr-{0}', github.event.pull_request.number)");
+    expect(group).toContain("github.event_name == 'push' && github.run_attempt == 1");
+    expect(group).toContain("format('visual-shots-{0}', github.ref)");
     expect(group).toContain("|| format('pr-close-{0}', github.run_id)");
     expect(canonical.concurrency['cancel-in-progress']).toBe(true);
-    expect(groups).toContain('visual-shots-pr-${{ github.event.pull_request.number }}');
+    expect(groups.some((g) => g.startsWith('visual-shots-refs/heads/${{'))).toBe(true);
     expect(Object.keys(canonical.jobs)).toEqual(['cancel']);
+  });
+
+  it.each([
+    'src/App.tsx',
+    'package.json',
+    'e2e/visual.spec.ts',
+    'e2e/coverage/coverage.spec.ts',
+    'e2e/fixtures.ts',
+    '.github/workflows/visual-shots.yml',
+    'src/App.test.tsx',
+    'src/__tests__/a.ts',
+    'e2e/phone.spec.ts',
+    'api/_api.ts',
+    'README.md',
+    '.github/workflows/ci.yml',
+    '.claude/settings.json',
+  ])('cancels the screenshots on a push of %s only when it can change one', (file) => {
+    // GitHub's own rule: the last pattern that matches decides.
+    const matching = (glob: string) => glob === '**' || matches(file, glob.replace(/^!/, ''));
+    const last = (canonical.on.push.paths as string[]).filter(matching).at(-1);
+    const target = { workflow: '.github/workflows/visual-shots.yml', shots: true };
+    expect(!last?.startsWith('!')).toBe(!leavesScreens(file, target));
   });
 
   it('names only groups of this PR, so never a main run or another close', () => {
     for (const group of groups) {
-      expect(group).toMatch(/github\.event\.pull_request\.number/);
+      expect(group).toMatch(/github\.event\.pull_request\.(number|head\.ref)/);
       expect(group).not.toContain('github.ref');
       expect(group).not.toContain('-closed');
     }

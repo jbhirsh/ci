@@ -42,6 +42,8 @@ type Fake = {
   pulls?: { head?: { sha?: string } }[];
   /** runs of the merged PR's head */
   pr?: Listed[];
+  /** run 4, a PR's earlier one */
+  named?: Record<string, unknown>;
   /** push runs of the previous tip */
   push?: Listed[];
   /** push runs of an older tip, D */
@@ -86,6 +88,7 @@ function fakes(fake: Fake) {
     const pushed = (runs: Listed[] = []) => listed(runs.map((r) => ({ event: 'push', status: 'completed', ...r })));
     if (route === `${PUSHES}${BEFORE}&per_page=10`) return fake.push ? pushed(fake.push) : {};
     if (route === `${PUSHES}${HEAD}&per_page=10`) return pushed(fake.older);
+    if (route === `repos/${REPO}/actions/runs/4`) return fake.named;
     const kept = /\/runs\/(\d+)\/artifacts\?per_page=100&page=1$/.exec(route);
     if (kept) return { artifacts: (fake.artifacts?.[Number(kept[1])] ?? []).map((name) => ({ name })) };
     throw new Error(`no route ${route}`);
@@ -261,6 +264,25 @@ describe("reuse, the previous tip's run", () => {
   });
 });
 
+describe("reuse, a PR's earlier run", () => {
+  const env = { GITHUB_REPOSITORY: REPO, PICTURES_OF: '4', PR: '7' };
+  const named = { id: 4, event: 'workflow_dispatch', head_sha: HEAD, display_title: 'Visual shots · PR #7' };
+
+  it('takes its shots, and the main they are built on', () => {
+    const got = run({ named, manifests: { 4: manifest({ taken: NOW - DAY }) } }, env);
+    const why = 'run 4: nothing pushed since changes a screen';
+    expect(got).toMatchObject({ found: { why, taken: NOW - DAY, base: BEFORE }, taken: true });
+  });
+
+  it.each([
+    ["another PR's run", { ...named, display_title: 'Visual shots · PR #70' }, {}],
+    ['shots of another commit', named, { sha: SHA }],
+    ['shots over a week old', named, { taken: NOW - 8 * DAY }],
+  ])('leaves %s', (_, run4, over) => {
+    expect(run({ named: run4, manifests: { 4: manifest(over) } }, env)).toMatchObject({ found: null, taken: false });
+  });
+});
+
 describe('reuse, with nothing to work from', () => {
   it('asks nothing without a repository or the settings', () => {
     expect(run({}, { BEFORE }).calls).toEqual([]);
@@ -272,7 +294,7 @@ describe('main', () => {
   const env = { GITHUB_REPOSITORY: REPO, BEFORE };
 
   /** Runs the step over the fakes, gh's download included, and reads what it said. */
-  function step(fake: Fake, api?: Api) {
+  function step(fake: Fake, api?: Api, more = {}) {
     const root = app();
     const f = fakes(fake);
     const downloads: string[][] = [];
@@ -287,7 +309,7 @@ describe('main', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     const file = path.join(root, 'env');
     writeFileSync(file, '');
-    main({ ...env, GITHUB_ENV: file }, root, exec, api ?? f.api);
+    main({ ...env, GITHUB_ENV: file, ...more }, root, exec, api ?? f.api);
     return { env: readFileSync(file, 'utf8'), output: out.read(), log: log.mock.calls.map((c) => c[0]), downloads };
   }
 
@@ -304,6 +326,12 @@ describe('main', () => {
     const named = step({ push: [{ id: 5, status: 'queued' }], changed: 'README.md' });
     expect(named.output).toEqual({ reused: 'true' });
     expect(named.env).toBe(`VISUAL_SHOTS_SAME_AS=${BEFORE}\n`);
+    const earlier = { id: 4, event: 'workflow_dispatch', head_sha: HEAD, display_title: 'Visual shots · PR #7' };
+    const pr = step({ named: earlier, manifests: { 4: manifest({ taken: 5e12 }) } }, undefined, {
+      PICTURES_OF: '4',
+      PR: '7',
+    });
+    expect(pr.env).toBe(`VISUAL_SHOTS_TAKEN=5000000000000\nVISUAL_SHOTS_BASE=${BEFORE}\n`);
   });
 
   it('tells it nothing, and warns of nothing, when there are none to reuse', () => {

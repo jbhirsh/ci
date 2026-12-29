@@ -1,6 +1,6 @@
 // Cancels a PR's unfinished runs that nothing needs: an older commit's while it is open, all
 // earlier ones once closed. Later ones are the merge's own. Main's pushes and schedules are never
-// touched.
+// touched. It also deletes the finished run a push leaves of pr-close.yml.
 //
 // GitHub files follow-up runs under main. Some name their commit in their title.
 //
@@ -19,6 +19,8 @@ type Run = {
   head_branch?: string | null;
   created_at: string;
   display_title?: string | null;
+  path?: string;
+  conclusion?: string | null;
 };
 
 type Pull = {
@@ -71,7 +73,23 @@ export function cancelOlder(env: Record<string, string | undefined>, api: Api, s
   for (const run of runs) {
     if (seen.has(run.id)) continue;
     seen.add(run.id);
+    // A push's pr-close.yml run did its work as it was queued. It would leave a skipped line on the PR.
+    if (
+      run.conclusion === 'skipped' &&
+      run.event === 'push' &&
+      run.head_branch === ref &&
+      run.path === '.github/workflows/pr-close.yml'
+    ) {
+      try {
+        api('DELETE', `repos/${repo}/actions/runs/${run.id}`);
+      } catch (error) {
+        say(`::notice::cancel-older: run ${run.id} wasn't deleted: ${(error as Error).message}`);
+      }
+      continue;
+    }
     if (run.status === 'completed' || !ofPull(run, Number(number))) continue;
+    // Its pictures may be the new commit's too: visual-shots/start cancels it when they aren't.
+    if (now.state === 'open' && run.path?.endsWith('/visual-shots.yml')) continue;
     if (now.state === 'open' ? run.head_sha === now.head.sha : !(run.created_at < (now.closed_at ?? ''))) continue;
     // A by-hand run's last job would still run and wait for a runner (visual-shots/replaced.ts).
     // Others keep their `always()` steps.

@@ -96,6 +96,20 @@ describe('main', () => {
     expect(taken({ VISUAL_SHOTS_TAKEN: '5' })).toBe(5);
   });
 
+  it("keeps the main a PR's reused shots were built on, and then names no tree", () => {
+    const { root, git } = app({ 'shots/a-snapshots/x.png': 'x' });
+    const head = git(['rev-parse', 'HEAD']).trim();
+    const collected = (base: string) => {
+      const out = mkdtempSync(path.join(tmpdir(), 'out-'));
+      main(['collect', out], { GITHUB_EVENT_NAME: 'push', VISUAL_SHOTS_BASE: base }, root);
+      return parseManifest(JSON.parse(readFileSync(path.join(out, MANIFEST), 'utf8')));
+    };
+    const older = 'a'.repeat(40);
+    expect(collected(older)).toMatchObject({ sha: head, base: older });
+    expect(collected(older).tree).toBeUndefined();
+    expect(collected(head)).toMatchObject({ base: head, tree: expect.any(String) });
+  });
+
   it("collects the coverage check's sidecars beside the shots, and only json and jsonl", () => {
     const { root } = app({
       'shots/a-snapshots/x.png': 'x',

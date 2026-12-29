@@ -32,7 +32,9 @@ type Fake = {
   from?: string | null;
   ref?: string;
   others?: unknown[];
-  runs?: ReturnType<typeof run>[];
+  runs?: (ReturnType<typeof run> & { path?: string; conclusion?: string | null; head_branch?: string })[];
+  /** runs that can't be deleted */
+  gone?: number[];
   smoke?: ReturnType<typeof run>[];
   codeql?: (ReturnType<typeof run> & { head_branch: string })[];
   refused?: number[];
@@ -78,6 +80,7 @@ function fake(options: Fake) {
       const byRef = route.includes('refs%2Fpull') ? codeql : runs;
       return { workflow_runs: route.includes('head_sha') ? smoke : byRef };
     }
+    if (method === 'DELETE' && options.gone?.some((id) => route.endsWith(`/runs/${id}`))) throw new Error('gone');
     if (refused.some((id) => route.includes(`/runs/${id}/`))) throw new Error('refused');
     return null;
   };
@@ -107,6 +110,44 @@ describe('cancelOlder', () => {
     f.go();
     expect(f.calls).toEqual([PULL, BRANCH, CODEQL, bySha(OLD), PULL, post(1), post(7, 'force-cancel'), post(9)]);
     expect(f.said[0]).toBe('Cancelled run 1 (bbbbbbb).');
+  });
+
+  it("leaves an open PR's screenshots to visual-shots/start, and not a closed one's", () => {
+    const shots = { ...run(1, OLD, 'workflow_dispatch'), path: '.github/workflows/visual-shots.yml' };
+    const gif = { ...run(2, OLD, 'workflow_dispatch'), path: '.github/workflows/pr-gif.yml' };
+    const open = fake({ runs: [shots, gif] });
+    open.go();
+    expect(posts(open.calls)).toEqual([post(2, 'force-cancel')]);
+    const closed = fake({ state: 'closed', runs: [shots, gif] });
+    closed.go();
+    expect(posts(closed.calls)).toEqual([post(1, 'force-cancel'), post(2, 'force-cancel')]);
+  });
+
+  it("deletes a push's finished pr-close.yml run, whose line the PR would show", () => {
+    const done = {
+      ...run(1, NEW, 'push', 'completed'),
+      path: '.github/workflows/pr-close.yml',
+      conclusion: 'skipped',
+      head_branch: 'claude/x',
+    };
+    const f = fake({
+      runs: [
+        done,
+        { ...done, id: 2, head_sha: OLD },
+        { ...done, id: 3, status: 'queued', conclusion: null },
+        { ...done, id: 4, event: 'pull_request' },
+        { ...done, id: 5, path: '.github/workflows/ci.yml' },
+        { ...done, id: 6, conclusion: 'success' },
+        { ...done, id: 7, head_branch: 'claude/y' },
+      ],
+      gone: [1],
+    });
+    f.go();
+    expect(f.calls.filter((call) => call.startsWith('DELETE'))).toEqual(
+      [1, 2].map((id) => `DELETE repos/${REPO}/actions/runs/${id}`),
+    );
+    expect(posts(f.calls)).toEqual([]);
+    expect(f.said).toEqual(["::notice::cancel-older: run 1 wasn't deleted: gone"]);
   });
 
   it('asks for no commit when the event names none', () => {
