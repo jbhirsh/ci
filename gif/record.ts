@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { KEY_LABEL, OVERLAY_SCRIPT } from './overlay.ts';
+import { KEY_LABEL, LAYER_ID, OVERLAY_SCRIPT } from './overlay.ts';
 import {
   HOLDS,
   concatList,
@@ -59,6 +59,22 @@ export type Recording = {
 /** How long recordFrames waits for the screencast's first frame. */
 export const FIRST_FRAME_MS = 5000;
 
+/** How long stopping waits for the last paint's frame, only to end a hang. */
+export const LAST_FRAME_MS = 5000;
+
+/**
+ * Repaints with nothing to see, as the screencast sends a frame only when a pixel changes. The dot is 2% black and 2%
+ * white, so one half changes on any background. Answers false without the overlay.
+ */
+export const REPAINT = `(() => {
+  const layer = document.getElementById('${LAYER_ID}');
+  if (!layer) return false;
+  const dot = document.createElement('i');
+  dot.style.cssText = 'position:absolute;left:0;top:0;width:2px;height:1px;background:linear-gradient(90deg,rgba(0,0,0,.02) 50%,rgba(255,255,255,.02) 50%)';
+  layer.append(dot);
+  return true;
+})()`;
+
 /** Playwright's default JPEG quality, named so it can't change under us. GIF's 256 colors lose far more than q90 does. */
 export const QUALITY = 90;
 
@@ -106,6 +122,41 @@ export const PICTURES_LOADED = `[...document.images].every((img) => {
 })`;
 
 /**
+ * Waits for animations to end, then for a paint, up to `timeout` ms each. Warns if it can't.
+ * Without it, a fade from `ready` opens the GIF, or a slow machine loses the last tap.
+ *
+ * @returns whether it did
+ */
+export async function waitForStill(
+  page: {
+    waitForFunction(script: string, arg: undefined, options: { timeout: number }): Promise<unknown>;
+    isClosed(): boolean;
+  },
+  timeout = 5000,
+): Promise<boolean> {
+  try {
+    await page.waitForFunction(ANIMATIONS_DONE, undefined, { timeout });
+    // As a waitForFunction, so a page that never draws (a paused clock) can't hang the run.
+    await page.waitForFunction(PAINTED, undefined, { timeout });
+    return true;
+  } catch {
+    if (!page.isClosed()) {
+      console.warn(`pr-gif: the page was still moving after ${timeout / 1000} s`);
+    }
+    return false;
+  }
+}
+
+/** The check waitForStill runs in the page. An endless or scroll-driven animation never ends, so doesn't count. */
+export const ANIMATIONS_DONE = `document.getAnimations().every((a) => {
+  const end = a.effect?.getComputedTiming().endTime;
+  return a.playState !== 'running' || typeof end !== 'number' || end === Infinity;
+})`;
+
+/** Resolves after a drawn frame: the second callback runs after the first's paint. */
+export const PAINTED = `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))`;
+
+/**
  * Offset from frame stamps to our clock. Stamps over 10 s off are replaced by arrival time.
  *
  * @param stampMs the first frame's stamp, in ms
@@ -142,6 +193,9 @@ export async function recordFrames(
   let offset: number | null = null;
   let first: () => void = () => {};
   const firstFrame: Promise<void> = new Promise((done) => (first = done));
+  let caughtUp: { since: number; done: (image: Buffer) => void } | null = null;
+  // The repaint's frame, which shows everything painted before it.
+  let repainted: Buffer | null = null;
   const keep = (frame: { at: number; image: Buffer } | null) => {
     if (!frame) return;
     const file = frameName(shots.length);
@@ -163,7 +217,10 @@ export async function recordFrames(
     if (sent === 0) frame = jpegSize(data) ?? size;
     sent++;
     offset ??= clockOffset(timestamp, now);
-    keep(thin.push({ at: timestamp + offset, image: data }));
+    const at = timestamp + offset;
+    // Not a picture of its own: it would take the last one's hold.
+    if (caughtUp && at >= caughtUp.since) return caughtUp.done(data);
+    keep(thin.push({ at, image: data }));
     first();
   };
   // For key labels and ticks, set on each page a scenario loads.
@@ -171,6 +228,25 @@ export async function recordFrames(
   page.on('domcontentloaded', setClip);
   await setClip();
   await screencast.start({ onFrame, size, quality: QUALITY });
+  // Frames trail the page, so stopping at once can lose what the last tap drew. A repaint asked for now arrives
+  // after every frame painted before it.
+  const lastFrame = async () => {
+    const since = Date.now();
+    const arrived = new Promise<boolean>((done) => {
+      caughtUp = {
+        since,
+        done: (image) => {
+          repainted = image;
+          done(true);
+        },
+      };
+    });
+    if ((await page.evaluate(REPAINT).catch(() => false)) !== true) return;
+    const hung = new Promise<boolean>((done) => setTimeout(() => done(false), LAST_FRAME_MS).unref());
+    if (!(await Promise.race([arrived, hung]))) {
+      console.warn(`pr-gif: the last frame didn't come in ${LAST_FRAME_MS / 1000} s`);
+    }
+  };
   return async () => {
     try {
       await Promise.race([
@@ -182,12 +258,14 @@ export async function recordFrames(
           ).unref(),
         ),
       ]);
+      await lastFrame();
     } finally {
       await screencast.stop().catch(() => {});
       page.off('domcontentloaded', setClip);
     }
     const end = Date.now();
-    keep(thin.flush());
+    const last = thin.flush();
+    keep(last && repainted ? { at: last.at, image: repainted } : last);
     await page.evaluate('delete window.__prGifClip').catch(() => {});
     const ticks = ((await page.evaluate('window.__prGifTicks || []').catch(() => [])) ?? []) as Tick[];
     const stills = timeline(shots, end, holds, { ticks, frame: 1000 / fps });

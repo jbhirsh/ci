@@ -20,7 +20,7 @@ import { clickInShot } from './in-shot.ts';
 import { click, drag, glide, scroll, swipe } from './moves.ts';
 import { defaultWidth, parseOptions, scenarioName } from './options.ts';
 import { gitIn, gifNames, markdownTable, publishFiles, repoFromRemote, sizeNote } from './publish.ts';
-import { recordFrames, showPointer, waitForPictures } from './record.ts';
+import { recordFrames, showPointer, waitForPictures, waitForStill } from './record.ts';
 import { PAGE_ORIGIN, routePage } from './route.ts';
 import { HELPER_EXIT, loadModule, scenarioProblems, setupProblems } from './scenario.ts';
 import { loadSettings } from './settings.ts';
@@ -104,7 +104,7 @@ async function loadChecked(file: string, root: string, problemsOf: (value: unkno
 }
 
 // Each side: context, setup hooks around scenario.setup, open, ready, pictures,
-// setup.check, record, play, stop, setup.check. Service workers are blocked,
+// setup.check, still, record, play, still, stop, setup.check. Service workers are blocked,
 // as they beat page.route.
 
 /**
@@ -158,9 +158,11 @@ export async function recordSide({
     const viewport = scenario.viewport ?? settings.viewport;
     const clip =
       typeof scenario.clip === 'function' ? await scenario.clip(page) : (scenario.clip ?? { x: 0, y: 0, ...viewport });
+    await waitForStill(page);
     const stop = await recordFrames(page, clip, frames, { fps: options.fps });
     try {
       await scenario.play(page, gif);
+      await waitForStill(page);
     } finally {
       const { sent, stills, seconds } = await stop();
       console.log(`pr-gif: ${side}: ${sent} frames painted over ${seconds.toFixed(1)} s, ${stills} kept`);

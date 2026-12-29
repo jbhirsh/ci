@@ -5,13 +5,18 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KEY_LABEL, OVERLAY_SCRIPT } from './overlay.ts';
 import {
+  ANIMATIONS_DONE,
   FIRST_FRAME_MS,
+  LAST_FRAME_MS,
+  PAINTED,
   PICTURES_LOADED,
   QUALITY,
+  REPAINT,
   clockOffset,
   recordFrames,
   showPointer,
   waitForPictures,
+  waitForStill,
 } from './record.ts';
 import { frameName } from './timeline.ts';
 
@@ -108,6 +113,70 @@ describe('waitForPictures', () => {
       expect(check()).toBe(true);
     } finally {
       img.remove();
+    }
+  });
+});
+
+describe('waitForStill', () => {
+  it('waits for the animations to end, then for a painted frame', async () => {
+    const waitForFunction = vi.fn(() => Promise.resolve());
+    expect(await waitForStill({ waitForFunction, isClosed: () => false }, 900)).toBe(true);
+    expect(waitForFunction.mock.calls).toEqual([
+      [ANIMATIONS_DONE, undefined, { timeout: 900 }],
+      [PAINTED, undefined, { timeout: 900 }],
+    ]);
+  });
+
+  it('gives up with a warning, not an error, after 5 s by default; silently on a closed page', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const waitForFunction = vi.fn(() => Promise.reject(new Error('Timeout')));
+      expect(await waitForStill({ waitForFunction, isClosed: () => false })).toBe(false);
+      expect(waitForFunction).toHaveBeenCalledWith(ANIMATIONS_DONE, undefined, { timeout: 5000 });
+      expect(warn).toHaveBeenCalledWith('pr-gif: the page was still moving after 5 s');
+      expect(await waitForStill({ waitForFunction, isClosed: () => true })).toBe(false);
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('counts only an animation that is running and will end', () => {
+    // The check itself, run here against faked animations.
+    const check = (playState: string, endTime: unknown) => {
+      const effect = { getComputedTiming: () => ({ endTime }) };
+      Object.defineProperty(document, 'getAnimations', {
+        value: () => [{ playState, effect }],
+        configurable: true,
+      });
+      return new Function(`return ${ANIMATIONS_DONE}`)() as boolean;
+    };
+    try {
+      expect(check('running', 350)).toBe(false);
+      expect(check('finished', 350)).toBe(true);
+      expect(check('paused', 350)).toBe(true);
+      // Endless, or driven by scrolling (no number of ms).
+      expect(check('running', Infinity)).toBe(true);
+      expect(check('running', { value: 100, unit: 'percent' })).toBe(true);
+    } finally {
+      Reflect.deleteProperty(document, 'getAnimations');
+    }
+  });
+
+  it('resolves only after a second frame', async () => {
+    const frames: (() => void)[] = [];
+    vi.stubGlobal('requestAnimationFrame', (fn: () => void) => frames.push(fn));
+    try {
+      let painted = false;
+      const done = (new Function(`return ${PAINTED}`)() as Promise<unknown>).then(() => (painted = true));
+      frames.shift()?.();
+      await Promise.resolve();
+      expect(painted).toBe(false);
+      frames.shift()?.();
+      await done;
+      expect(painted).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 });
@@ -415,6 +484,69 @@ describe('recordFrames', () => {
     await expect(recordFrames(as(page), { x: 0, y: 0, width: 10, height: 10 }, temp())).rejects.toThrow(
       "which the app's Playwright lacks: update it",
     );
+  });
+
+  it('stops only once a frame painted after the last repaint has come', async () => {
+    const { page, screencast } = fakePage();
+    const stop = await recordFrames(as(page), { x: 0, y: 0, width: 10, height: 10 }, temp());
+    await vi.advanceTimersByTimeAsync(20);
+    const { evaluate } = page;
+    page.evaluate = vi.fn((script: string) => (script === REPAINT ? Promise.resolve(true) : evaluate(script)));
+    const stopping = stop();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(screencast.stop).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(20);
+    await stopping;
+    expect(screencast.stop).toHaveBeenCalled();
+  });
+
+  it("shows the repaint's picture as the last one, without a frame of its own", async () => {
+    const dir = temp();
+    const { page, sent } = fakePage({ stamps: (n) => 1_700_000_000_000 + n * 100 });
+    const stop = await recordFrames(as(page), { x: 0, y: 0, width: 10, height: 10 }, dir);
+    await vi.advanceTimersByTimeAsync(20);
+    const { evaluate } = page;
+    page.evaluate = vi.fn((script: string) => (script === REPAINT ? Promise.resolve(true) : evaluate(script)));
+    const before = sent();
+    const stopping = stop();
+    await vi.advanceTimersByTimeAsync(20);
+    const { stills } = await stopping;
+    expect(stills).toBe(before);
+    expect(frameText(dir, before - 1)).toBe(`frame ${before}`);
+  });
+
+  it('warns, and stops, when the repaint never sends a frame', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      // Every frame stamped before the repaint was asked for.
+      const painted = Date.now() - 2000;
+      const { page, screencast } = fakePage({ stamps: () => painted });
+      const stop = await recordFrames(as(page), { x: 0, y: 0, width: 10, height: 10 }, temp());
+      await vi.advanceTimersByTimeAsync(20);
+      const { evaluate } = page;
+      page.evaluate = vi.fn((script: string) => (script === REPAINT ? Promise.resolve(true) : evaluate(script)));
+      const stopping = stop();
+      await vi.advanceTimersByTimeAsync(LAST_FRAME_MS);
+      await stopping;
+      expect(warn).toHaveBeenCalledWith("pr-gif: the last frame didn't come in 5 s");
+      expect(screencast.stop).toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('repaints by adding a dot to the overlay, if there is one', () => {
+    const check = () => new Function(`return ${REPAINT}`)() as boolean;
+    expect(check()).toBe(false);
+    const layer = document.createElement('div');
+    layer.id = 'pr-gif-pointer';
+    document.body.append(layer);
+    try {
+      expect(check()).toBe(true);
+      expect(layer.children).toHaveLength(1);
+    } finally {
+      layer.remove();
+    }
   });
 
   it('gives up on a screencast that sends nothing, still stopping it', async () => {
