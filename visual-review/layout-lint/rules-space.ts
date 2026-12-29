@@ -321,6 +321,53 @@ export function centred(screen: Screen, drawn: readonly Item[] = screen.items): 
   return out;
 }
 
+/** A one-row button's ink may sit this much further from one side than the other before it hugs a side. */
+const SIDE_LIMIT = 16;
+/** The tallest ink still one row: an icon and a line of words. A title over a subtitle is taller. */
+const ONE_ROW_INK = 24;
+
+/**
+ * The ink of all a button shows: its own words, and the words, icons, pictures and painted shapes inside it. None
+ * for one with no words, icon or picture, as a switch's knob sits at one side by design.
+ */
+function contentInk(screen: Screen, c: Item): Box | null {
+  const inside = screen.items.filter((o) => o.id !== c.id && within(o.box, c.box));
+  if (!c.ink && !inside.some((o) => o.kind === 'text' || o.kind === 'icon' || o.kind === 'image')) return null;
+  const inks = [c, ...inside].flatMap((o) => (o.ink ? [o.ink] : o.kind === 'image' || o.kind === 'box' ? [o.box] : []));
+  return inks.length ? inks.reduce((u, b) => union(u, b)) : null;
+}
+
+/**
+ * A filled or edged button whose one row of ink sits at one side. `centred` judges only what CSS asks to
+ * centre, so a button missing `justify-content` passed (BoardGames#846).
+ */
+export function hugsSide(screen: Screen, drawn: readonly Item[] = screen.items): Finding[] {
+  const out: Finding[] = [];
+  for (const c of screen.items) {
+    const { style } = c;
+    // words a ::before draws have no box to read, so the ink there is only part of it
+    if (c.kind !== 'control' || !style || c.field || c.iconOnly || c.pseudoWords || c.centres?.x) continue;
+    if (!style.radius || (!style.border && !rgba(style.bg)?.[3])) continue;
+    const ink = contentInk(screen, c);
+    if (!ink || ink.h > ONE_ROW_INK) continue;
+    const left = ink.x - c.box.x;
+    const right = c.box.x + c.box.w - (ink.x + ink.w);
+    if (Math.abs(right - left) <= SIDE_LIMIT) continue;
+    // cut by the screen or its list, or painted over: the ink read isn't all of it
+    if (c.box.x < -0.5 || c.box.x + c.box.w > screen.width + 0.5 || c.cutByScroll) continue;
+    if (coveredBy(screen, c, !!c.scrollsUnder) || paintedOver(drawn, c)) continue;
+    out.push(
+      make(
+        c,
+        'centred',
+        `${c.label} hugs the ${right > left ? 'left' : 'right'} of its button`,
+        `ink starts ${num(left)}px from the left and ends ${num(right)}px from the right (limit ${SIDE_LIMIT}px apart)`,
+      ),
+    );
+  }
+  return out;
+}
+
 /**
  * An icon beside control words (sparkle before "Regenerate") or a centered row's words (winner's crown) sits at
  * capital mid-height. Uneven padding or descenders may hide this from centering checks. Icons above words aren't
