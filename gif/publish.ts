@@ -225,8 +225,8 @@ function pairsOf(body: string, key: string): { from: number; to: number; inner: 
 const EMPTY = /^[ \t\r\n]*$/;
 
 /**
- * Fills the author's last empty pair and removes automatic blocks. If a hand-attached block follows that pair,
- * or none is empty, it replaces the last block or appends.
+ * Fills the author's last empty pair and removes automatic blocks. It replaces the last block or
+ * appends if none is empty, a hand-attached block follows, or stray markers would interfere.
  *
  * @param body
  * @param key
@@ -250,7 +250,9 @@ export function withBlock(body: string, key: string, block: string) {
           out = head && tail ? `${head}\n\n${tail}` : head || tail;
         }
       }
-      return out;
+      // Removing a block can join stray markers round it into a new pair, which would read as the last.
+      const last = blocks.find(out, key);
+      if (last && out.slice(last.from, last.to) === `${start}\n${block}\n${end}`) return out;
     }
   }
   return blocks.write(body, key, block);
