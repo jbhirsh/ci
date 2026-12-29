@@ -487,6 +487,8 @@ export const MEASURE = String.raw`(() => {
     const left = Math.max(r.left, b.left + (parseFloat(pcs.borderLeftWidth) || 0)), right = Math.min(r.right, b.right - (parseFloat(pcs.borderRightWidth) || 0));
     return right > left && (left > r.left || right < r.right) ? new DOMRect(left, r.top, right - left, r.height) : r;
   };
+  // turned about a flat axis (the third row of its 3D matrix leans), by more than rounding
+  const tipped = (t) => t.startsWith('matrix3d(') && t.slice(9, -1).split(',').some((n, i) => (i === 2 || i === 6) && Math.abs(Number(n)) > 0.01);
   const seen = new Map();
   const buriedEls = new Set();
   const walk = (el) => {
@@ -494,6 +496,8 @@ export const MEASURE = String.raw`(() => {
     // what moves on its own has no place to measure (capture.ts marks it)
     if (el.hasAttribute('data-lint-moving')) return;
     const cs = getComputedStyle(el);
+    // a face tipped back in 3D (a drum's rows) is drawn in perspective: its size, gaps and contrast there are not the layout's
+    if (tipped(cs.transform)) return;
     // a field that reaches past the box it sits in (an input widened under a clipping frame, so a tap anywhere on the frame lands in it) is the part the frame shows
     const r = /^(INPUT|TEXTAREA)$/.test(el.tagName) ? framed(el) : el.getBoundingClientRect();
     // display: contents draws no box of its own: its children are measured as if they were its parent's
