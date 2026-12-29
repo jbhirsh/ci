@@ -179,7 +179,7 @@ describe.skipIf(!hasBrowser)('liveStress, in a real browser', () => {
     ]);
   });
 
-  it('measures after two rendering updates, however restless the page is', async () => {
+  it('measures after its rendering updates, however restless the page is', async () => {
     const busy = await open(
       "<p id='n'>0</p><script>const tick = () => { n.textContent = String(+n.textContent + 1); requestAnimationFrame(tick); }; tick();</script>",
     );
@@ -198,6 +198,31 @@ describe.skipIf(!hasBrowser)('liveStress, in a real browser', () => {
     await page.evaluate(() => (document.getElementById('box')!.style.width = '100px'));
     await page.evaluate(SETTLED);
     expect(await page.evaluate(() => document.getElementById('n')!.textContent)).toBe('100');
+  });
+
+  it('waits three rendering updates: the resize, the frame asked for, and what that frame rendered', async () => {
+    const page = await open('<p>still</p>');
+    const updates = await page.evaluate(`(async () => {
+      const root = document.documentElement;
+      const animate = root.animate.bind(root);
+      let count = 0;
+      root.animate = (...args) => { count += 1; return animate(...args); };
+      await ${SETTLED};
+      return count;
+    })()`);
+    expect(updates).toBe(3);
+  });
+
+  it('measures after a page has rendered that frame in a later task, as React does', async () => {
+    const page = await open(
+      "<div id='box' style='width:50%'></div><p id='n'>before</p><script>const later = new MessageChannel(); later.port1.onmessage = () => { n.textContent = box.clientWidth; }; new ResizeObserver(() => requestAnimationFrame(() => later.port2.postMessage(0))).observe(box)</script>",
+    );
+    await page.evaluate(SETTLED);
+    // resized and read in one script, so no frame or task passes unless SETTLED waits for it
+    const seen = await page.evaluate(
+      `(async () => { box.style.width = '100px'; await ${SETTLED}; return n.textContent; })()`,
+    );
+    expect(seen).toBe('100');
   });
 });
 

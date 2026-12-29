@@ -53,11 +53,12 @@ export const UNDO = `(() => {
 })()`;
 
 /**
- * Two rendering updates: one delivers a resize, the next shows what the page asked a frame for. A frame is a 1ms
- * animation, as a Playwright clock holds requestAnimationFrame.
+ * Three rendering updates: the resize, the page's own frame, then what a framework rendered. Two
+ * sometimes missed a React refit. A frame is a 1ms animation, as a Playwright clock holds
+ * requestAnimationFrame.
  */
 export const SETTLED = `(async () => {
-  for (const frame of [1, 2]) await document.documentElement.animate([], 1).finished;
+  for (const frame of [1, 2, 3]) await document.documentElement.animate([], 1).finished;
 })()`;
 
 /** Notes where the page and each box in it are scrolled to, so a condition's undoing can put them back. */
