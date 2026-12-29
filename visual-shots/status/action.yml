@@ -6,7 +6,8 @@ description: >-
   run stays pending on the one row until visual review passes it. Give it a job
   of its own with `statuses: write` that checks nothing out, `needs` every job
   it reports and runs `always()`, so a failed or cancelled run never leaves a
-  passing row.
+  passing row. When the PR has a newer commit whose screens are the same, the run's end is passed
+  on to it (../pass-on.ts). That needs `pull-requests: read`, and the CI app's Actions write.
 
 inputs:
   merge-sha:
@@ -57,6 +58,8 @@ runs:
         client-id: ${{ inputs.app-client-id }}
         private-key: ${{ inputs.app-private-key }}
         permission-statuses: write
+        # To start the newer commit's run: one the Actions token starts wakes no visual review.
+        permission-actions: write
 
     - name: Set the status
       shell: bash
@@ -84,3 +87,24 @@ runs:
         STATE="$state" DESCRIPTION="$text" TARGET_URL="$RUN" node "$GITHUB_ACTION_PATH/../row.ts"
         # Fails the run too, so the review never passes another commit's screenshots.
         [ -z "$moved" ]
+
+    - name: Pass the pictures on to the PR's newer commit
+      if: always()
+      continue-on-error: true
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        APP_TOKEN: ${{ steps.app.outputs.token }}
+        CONTEXT: ${{ inputs.context }}
+        SCREENS: ${{ inputs.screens }}
+        RESULTS: ${{ inputs.results }}
+        REPO: ${{ github.repository }}
+        PR: ${{ github.event.inputs.pr }}
+        SHA: ${{ github.sha }}
+        BRANCH: ${{ github.event.repository.default_branch }}
+        RUN_ID: ${{ github.run_id }}
+        TARGET_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        WORKFLOW_REF: ${{ github.workflow_ref }}
+      run: |
+        file="${WORKFLOW_REF%@*}"
+        WORKFLOW="${file##*/}" node "$GITHUB_ACTION_PATH/../pass-on.ts"

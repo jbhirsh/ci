@@ -10,16 +10,35 @@ name: PR close
 # The canonical copy (sync/manifest.json): change it in jbhirsh/ci, never in an app.
 on:
   pull_request:
-    types: [closed, synchronize]
+    types: [closed]
+  # Unlike pull_request's, these paths are the push's own. A push of only files no screen is built
+  # from leaves the screenshots going (visual-shots/earlier.ts). A wrong guess here costs time only.
+  push:
+    branches: ["**", "!main"]
+    paths:
+      - "**"
+      - "!api/**"
+      - "!drizzle/**"
+      - "!eval/**"
+      - "!docs/**"
+      - "!**/__tests__/**"
+      - "!**/*.test.*"
+      - "!**/*.md"
+      - "!.github/**"
+      - "!.claude/**"
+      - "!e2e/**.spec.ts"
+      - "e2e/**visual.spec.ts"
+      - "e2e/**coverage.spec.ts"
+      - ".github/workflows/visual-shots.yml"
+      - ".github/actions/**"
 
 # New screenshots are dispatched late, so a push cancels the old ones here. The group is on
 # the run, so a replaced waiting run leaves no check. A re-run takes no part, as it
 # would cancel newer ones.
 concurrency:
   group: >-
-    ${{ github.event.action == 'synchronize' && github.run_attempt == 1
-    && format('visual-shots-pr-{0}', github.event.pull_request.number)
-    || format('pr-close-{0}', github.run_id) }}
+    ${{ github.event_name == 'push' && github.run_attempt == 1
+    && format('visual-shots-{0}', github.ref) || format('pr-close-{0}', github.run_id) }}
   cancel-in-progress: true
 
 permissions: {}
@@ -40,7 +59,10 @@ jobs:
           - pr-gif-record-${{ github.repository }}-${{ github.event.pull_request.number }}
           - visual-review-${{ github.repository }}-${{ github.event.pull_request.number }}
           - e2e-pr-${{ github.event.pull_request.number }}
+          # A branch from before BoardGames named this group for the branch.
           - visual-shots-pr-${{ github.event.pull_request.number }}
+          # Named for the branch, as a push knows no PR. A fork's may have the name of one of ours.
+          - visual-shots-refs/heads/${{ github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref || github.run_id }}
           - bench-${{ github.event.pull_request.number }}
           - eval-${{ github.event.pull_request.number }}
           - visual-refs/pull/${{ github.event.pull_request.number }}/merge
