@@ -31,13 +31,10 @@ describe('the canonical PR description caller', () => {
   });
 });
 
-describe('the checks that take turns on a description', () => {
-  it.each([
-    ['./callers/pr-screens.yml', 'screens'],
-    ['./callers/pr-description.yml', ''],
-  ])('%s queues every run, so none shows as cancelled', (file, job) => {
-    const read = doc(file);
-    expect((job ? read.jobs[job] : read).concurrency).toMatchObject({ 'cancel-in-progress': false, queue: 'max' });
+describe('the screens check', () => {
+  it('queues every run, so none shows as cancelled', () => {
+    const { concurrency } = doc('./callers/pr-screens.yml').jobs.screens;
+    expect(concurrency).toMatchObject({ 'cancel-in-progress': false, queue: 'max' });
   });
 });
 

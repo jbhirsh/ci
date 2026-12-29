@@ -13,14 +13,13 @@ on:
   pull_request:
     types: [opened, reopened, synchronize, edited, closed, auto_merge_enabled, auto_merge_disabled]
 
-# Every run waits its turn, so none shows as cancelled, but a
-# close cancels the earlier ones. A PR with a merge conflict starts no run.
+# One run works and one waits. A newer event replaces the waiting one, taking no runner.
+# It reads the newest description, so no edit is missed. A close takes its own turn.
 concurrency:
   # A close's run takes its own turn, so its cleanup waits behind no earlier run.
   group: >-
     pr-description-${{ github.repository }}-${{ github.event.pull_request.number }}${{ github.event.action == 'closed' && '-closed' || '' }}
   cancel-in-progress: false
-  queue: max
 
 permissions: {}
 

@@ -30,6 +30,7 @@ jobs:
           - visual-review-${{ github.repository }}-${{ github.event.pull_request.number }}
           - e2e-pr-${{ github.event.pull_request.number }}
           - visual-shots-pr-${{ github.event.pull_request.number }}
+          - bench-${{ github.event.pull_request.number }}
           - eval-${{ github.event.pull_request.number }}
           - visual-refs/pull/${{ github.event.pull_request.number }}/merge
           - Code Security-refs/pull/${{ github.event.pull_request.number }}/merge
