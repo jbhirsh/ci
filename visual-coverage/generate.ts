@@ -622,6 +622,7 @@ export async function generate<P extends Page & { url(): string }>(
       offered: found.offered,
       skipped: found.skipped,
       capped: found.capped,
+      looked: found.looked,
       failed,
     }),
   );

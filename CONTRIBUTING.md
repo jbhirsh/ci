@@ -375,6 +375,10 @@ BoardGames and fog-and-frontier through the sync, with no setting.
 - **A route's other pages** (a page a game) are sampled. A route with a panel, tab or flow gets
   up to twelve. An app's adapter sets `everyPage: true` to shoot every page the crawl loads and
   look for what each opens. That crawl runs much longer, so share it between machines (above).
+- **A panel, tab or step one crawl passes over fails the check** (`missedKeys` in `compare.ts`). Say
+  the desktop crawl found it on a page. The phone's looked inside that page and didn't, though it
+  opens the same one on another page. An exception with a reason excuses a real difference. A
+  pop-up isn't judged, and a screen every crawl misses isn't caught.
 - **Generated shots.** `coverage.spec.ts` takes a shot of every key the crawl finds, in each
   theme and visual project. It goes through the app's own `adapter.ts` (`generate.ts` says what
   it holds). So a new page or sheet is shot with nothing written.
@@ -408,7 +412,8 @@ BoardGames and fog-and-frontier through the sync, with no setting.
 - **The comparison** (`compare.ts`) fails:
   - an offered key with no shot;
   - a handwritten shot with no `why` or identical to the generated one;
-  - a not-shot exception that CI could shoot.
+  - a panel, tab or step one project's crawl passed over (above);
+  - a not-shot exception that CI could shoot, unless a crawl passed that screen over.
 
   The exceptions file is `visual-coverage.json` in the app:
   `{ "exceptions": { "<key>": "<reason>" } }`.

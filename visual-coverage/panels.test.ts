@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { literal, panelPass, panelStep } from './panels.ts';
+import { idsOf, literal, panelPass, panelStep } from './panels.ts';
 import type { Page } from './crawl.ts';
 import type { Step } from './keys.ts';
 import { Unsettled } from './settle.ts';
@@ -40,7 +40,7 @@ describe('panelPass, when recording a screen moves the page', () => {
         add: async () => moved,
         skip: () => undefined,
       },
-      { route: '/', path: '/', base: [], only: new Set([0]) },
+      { route: '/', path: '/', base: [], only: new Set(idsOf([{ name: 'Show' }])) },
     );
     return replays.filter((steps) => steps.length > 0);
   };
@@ -89,7 +89,7 @@ describe('panelPass, what it records of each screen', () => {
         add: async ({ open, steps }) => (found.push({ open, steps }), false),
         skip: () => undefined,
       },
-      { route: '/', path: '/', base: [], only: new Set([0]) },
+      { route: '/', path: '/', base: [], only: new Set(idsOf([{ name: 'Show' }])) },
     );
     return found;
   };
@@ -110,7 +110,7 @@ describe('panelPass, what it records of each screen', () => {
 
 describe('panelPass, a control that fails', () => {
   /** a button opening the panel Details, whose tab More cannot be clicked, and a flow button that cannot */
-  const run = async (failure: Error, { at = 'tab', only = [0] } = {}) => {
+  const run = async (failure: Error, { at = 'tab', only = ['Show'] } = {}) => {
     let shown = false;
     const skipped: string[] = [];
     const replays: Step[][] = [];
@@ -145,7 +145,7 @@ describe('panelPass, a control that fails', () => {
         add: (o) => void found.push(o.key),
         skip: (why) => void skipped.push(why),
       },
-      { route: '/', path: '/', base: [], only: new Set(only) },
+      { route: '/', path: '/', base: [], only: new Set(idsOf(only.map((name) => ({ name })))) },
     );
     return { skipped, found, replays };
   };
@@ -159,9 +159,10 @@ describe('panelPass, a control that fails', () => {
     expect(replays).toEqual([[], [], []]);
   });
 
-  it('names a trigger the page no longer has by its place', async () => {
-    const { skipped } = await run(stuck, { at: 'trigger', only: [5] });
-    expect(skipped).toEqual(['"5" (could not be clicked)']);
+  it('notes a trigger this load lacks, and clicks the others', async () => {
+    const { skipped, found } = await run(stuck, { at: 'none', only: ['Gone', 'Show'] });
+    expect(skipped).toEqual(['"Gone" (not there on every load)']);
+    expect(found).toEqual(['/ › region:Details']);
   });
 
   it('notes a tab', async () => {
@@ -177,7 +178,7 @@ describe('panelPass, a control that fails', () => {
   });
 
   it.each(['trigger', 'tab', 'flow'])('fails on a %s whose click never settles', async (at) => {
-    const hung = run(new Unsettled('hung'), { at, only: at === 'flow' ? [] : [0] });
+    const hung = run(new Unsettled('hung'), { at, only: at === 'flow' ? [] : ['Show'] });
     await expect(hung).rejects.toThrow('hung');
   });
 });

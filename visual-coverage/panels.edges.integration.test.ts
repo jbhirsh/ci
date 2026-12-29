@@ -7,7 +7,7 @@ import type { Browser, Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { tap } from '../lib/test-page.ts';
 import type { Step } from './keys.ts';
-import { panelPass } from './panels.ts';
+import { idsOf, panelPass } from './panels.ts';
 
 const runs = Boolean(process.env.CI) || existsSync(webkit.executablePath());
 
@@ -76,7 +76,7 @@ describe.skipIf(!runs)('crawl pass 4 edges, in WebKit', () => {
         add: (o) => void keys.push(o.key),
         skip: () => undefined,
       },
-      { route: '/', path: '/', base: [], only: new Set(controls) },
+      { route: '/', path: '/', base: [], only: new Set(idsOf(controls.map(() => ({ name: 'Open' })))) },
     );
     return keys;
   };

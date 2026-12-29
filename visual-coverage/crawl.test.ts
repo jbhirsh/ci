@@ -722,14 +722,17 @@ describe('otherPageClicks', () => {
   const t = (name: string, sig = name, inAlert = false) => ({ name, sig, inAlert });
 
   it('finds what opened something again by name and order among namesakes, wherever it now is', () => {
-    const first = { triggers: [t('Menu'), t('More'), t('More')], openers: new Set([2]) };
-    expect(otherPageClicks(first, [t('More'), t('Menu'), t('More')])).toEqual({ again: [2], added: [] });
+    const first = { triggers: [t('Menu'), t('More'), t('More')], openers: new Set(['["More",1]']) };
+    expect(otherPageClicks(first, [t('More'), t('Menu'), t('More')])).toEqual({
+      again: ['["More",1]'],
+      added: [],
+    });
     // A second Menu is one the first page lacks.
-    expect(otherPageClicks(first, [t('Menu'), t('Menu')])).toEqual({ again: [], added: [1] });
+    expect(otherPageClicks(first, [t('Menu'), t('Menu')])).toEqual({ again: [], added: ['["Menu",1]'] });
   });
 
   it('clicks what the first page lacks, but not the unsafe, an alert’s, or a third look-alike', () => {
-    const first = { triggers: [t('Menu')], openers: new Set<number>() };
+    const first = { triggers: [t('Menu')], openers: new Set<string>() };
     const here = [
       t('Menu'),
       t('Delete game'),
@@ -739,7 +742,10 @@ describe('otherPageClicks', () => {
       t('Row 3', 'row'),
       t('Checker'),
     ];
-    expect(otherPageClicks(first, here)).toEqual({ again: [], added: [3, 4, 6] });
+    expect(otherPageClicks(first, here)).toEqual({
+      again: [],
+      added: ['["Row 1",0]', '["Row 2",0]', '["Checker",0]'],
+    });
   });
 });
 
@@ -803,6 +809,62 @@ describe('crawl, panels', () => {
       '/h/:id › region:Panel',
       '/h/:id › region:Panel › tab:Two',
     ]);
+  });
+
+  it('finds a page’s panels though another control comes and goes between its loads', async () => {
+    const open = { name: 'Open', panel: 'Panel' };
+    const more = { name: '1 more: Deduction' };
+    // The keyword row that folded on some loads and not on others, on a route's first page and another.
+    const flickers = (first: boolean) => {
+      let folded = first;
+      return {
+        get triggers() {
+          folded = !folded;
+          return folded ? [more, open] : [open];
+        },
+        panels: { Panel: {} },
+      };
+    };
+    for (const first of [true, false]) {
+      const other = await crawlWith({
+        '/': { links: ['/h/1', '/h/2'] },
+        '/h/1': withPanel('Panel'),
+        '/h/2': flickers(first),
+      });
+      expect(under(other, '/h/:id')).toContain('/h/:id › page:2 › region:Panel');
+      const only = await crawlWith({ '/': { links: ['/h'] }, '/h': flickers(first) });
+      expect(under(only, '/h')).toContain('/h › region:Panel');
+    }
+  });
+
+  it('notes a control on a route’s other page that a later load lacks', async () => {
+    let loads = 0;
+    const found = await crawlWith({
+      '/': { links: ['/h/1', '/h/2'] },
+      '/h/1': withPanel('Panel'),
+      '/h/2': {
+        get triggers() {
+          const open = { name: 'Open', panel: 'Panel' };
+          // There on the loads that compare it with the first page, gone on the one that would click it.
+          return ++loads === 2 ? [open, { name: 'Extra' }] : [open];
+        },
+        panels: { Panel: {} },
+      },
+    });
+    expect(found.skipped).toContain('/h/:id: "Extra" (not there on every load)');
+    expect(found.skipped.filter((s) => s.includes('not there'))).toHaveLength(1);
+  });
+
+  it('keeps a pop-up’s control that opens nothing apart from the page’s of the same name', async () => {
+    const found = await crawlWith({
+      '/': {
+        triggers: [{ name: 'Add', opens: 'Add', panel: 'Panel' }],
+        panels: { Panel: {} },
+        popups: { Add: [{ name: 'Add' }] },
+      },
+    });
+    // The page's own Add opened a pop-up, so pass 4 leaves it, and never sees the panel beside it.
+    expect(found.keys).toEqual(['/', '/ › dialog:Add']);
   });
 
   it('replays a tab by its panel, after the click that shows it', async () => {
@@ -924,6 +986,10 @@ describe('crawl, panels', () => {
     }
     const found = await crawlWith(site);
     expect(found.capped).toEqual(['/g/:id: only 12 of 13 pages visited']);
+    // Each page it looked inside is listed, found something or not, and the one past the limit isn't.
+    expect(found.looked).toContain('/plain/1');
+    expect(found.looked).toContain('/g/12');
+    expect(found.looked).not.toContain('/g/13');
     expect(under(found, '/g/')).toHaveLength(1 + 1 + 11);
     expect(found.keys).toContain('/g/:id › page:12 › region:Game');
     expect(found.keys).not.toContain('/g/:id › page:13 › region:Game');

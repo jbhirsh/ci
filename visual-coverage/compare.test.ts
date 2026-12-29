@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compare, readExceptions, readSidecar } from './compare.ts';
+import { compare, missedKeys, readExceptions, readSidecar } from './compare.ts';
 import type { Facts } from './compare.ts';
 
 const shot = (o: object) => ({
@@ -53,6 +53,116 @@ describe('compare, each project that found a key', () => {
     f.exceptions = { exceptions: { '/a': 'no phone picture' } };
     f.attempts = new Map([['/a', 'boom']]);
     expect(compare(f).findings).toEqual([]);
+  });
+});
+
+describe('missedKeys', () => {
+  const [D, P] = ['-web-linux.png', '-phone-linux.png'];
+  const [K, A, B] = ['/g/:id › region:Rules', '/g/a', '/g/b'];
+  const KB = '/g/:id › page:b › region:Rules';
+  const offered = (all: Record<string, Record<string, string>>) =>
+    Object.entries(all).map(([key, at]) => ({ key, via: 'a link', on: Object.keys(at), at }));
+  const both = { [D]: [A, B], [P]: [A, B] };
+  const found = (all: Record<string, Record<string, string>>, looked: Record<string, string[]> = both) =>
+    missedKeys(offered(all), looked);
+  const passed = { [K]: { [D]: A, [P]: A }, [KB]: { [D]: B } };
+
+  it('names what one project passed over on a page it looked inside, having opened it on another', () => {
+    expect(found(passed)).toEqual([{ key: KB, project: P }]);
+  });
+
+  it('leaves a page the project never looked inside, and a crawl that says nothing of its pages', () => {
+    expect(found(passed, { [D]: [A, B], [P]: [A] })).toEqual([]);
+    expect(found(passed, {})).toEqual([]);
+  });
+
+  it('leaves what a project opens on no page of the route: that is its layout', () => {
+    expect(found({ [K]: { [D]: A }, [KB]: { [D]: B }, '/g/:id › dialog:Rules': { [P]: A } })).toEqual([]);
+  });
+
+  it('leaves a thing the other found on that page under another key, as routes have other first pages', () => {
+    expect(found({ [K]: { [D]: A, [P]: B }, '/g/:id › page:a › region:Rules': { [P]: A }, [KB]: { [D]: B } })).toEqual(
+      [],
+    );
+  });
+
+  it('leaves a key both found, each under its own first page', () => {
+    expect(found({ [K]: { [D]: A, [P]: B } })).toEqual([]);
+  });
+
+  it('leaves a pop-up, whose button the crawl may not click on a later page', () => {
+    for (const opened of ['dialog:Help', 'region:Rules › dialog:Help']) {
+      const popups = { [`/g/:id › ${opened}`]: { [P]: A }, [`/g/:id › page:b › ${opened}`]: { [D]: B } };
+      expect(found(popups)).toEqual([]);
+    }
+  });
+
+  it('names a tab and a step passed over', () => {
+    for (const opened of ['region:Rules › tab:2', 'step:Start']) {
+      const all = { [`/g/:id › ${opened}`]: { [D]: A, [P]: A }, [`/g/:id › page:b › ${opened}`]: { [D]: B } };
+      expect(found(all)).toEqual([{ key: `/g/:id › page:b › ${opened}`, project: P }]);
+    }
+  });
+
+  it('leaves a page itself, and a key that names no page or project', () => {
+    expect(found({ '/g/:id': { [D]: A, [P]: A }, '/g/:id › page:b': { [D]: B } })).toEqual([]);
+    expect(missedKeys([{ key: KB, via: 'a link' }], both)).toEqual([]);
+    expect(missedKeys([{ key: KB, via: 'a link', on: [D] }], both)).toEqual([]);
+  });
+
+  const report = (exceptions?: Record<string, string>) =>
+    compare(
+      facts({
+        offered: offered(passed),
+        looked: both,
+        exceptions: exceptions && { exceptions },
+      }),
+    ).findings.filter((f) => f.key === KB);
+
+  it('fails the report, and says which crawl passed it over', () => {
+    expect(report().filter((f) => f.kind === 'missed')).toEqual([
+      { kind: 'missed', key: KB, message: `${KB} was found, but the phone-linux crawl passed it over on that page` },
+    ]);
+  });
+
+  it('takes an exception with a reason, and calls it stale neither then nor shot', () => {
+    expect(report({ [KB]: 'the phone alone' }).map((f) => f.kind)).not.toContain('missed');
+    expect(report({ [KB]: 'the phone alone' }).map((f) => f.kind)).not.toContain('stale-exception');
+    const shownToo = compare(
+      facts({
+        offered: offered(passed),
+        looked: both,
+        sidecar: {
+          shots: [
+            shot({
+              path: A,
+              open: [
+                { role: 'page', name: 'b' },
+                { role: 'region', name: 'Rules' },
+              ],
+            }),
+          ],
+        },
+        exceptions: { exceptions: { [KB]: 'the phone alone' } },
+      }),
+    );
+    expect(shownToo.findings.filter((f) => f.kind === 'stale-exception')).toEqual([]);
+  });
+
+  it('lets the same exception excuse a shot CI tried and failed', () => {
+    const tried = compare(
+      facts({
+        offered: offered(passed),
+        looked: both,
+        attempts: new Map([[KB, 'it timed out']]),
+        exceptions: { exceptions: { [KB]: 'the phone alone' } },
+      }),
+    ).findings.filter((f) => f.key === KB);
+    expect(tried).toEqual([]);
+  });
+
+  it('asks for a reason when the exception gives none', () => {
+    expect(report({ [KB]: '' }).map((f) => f.kind)).toContain('missed');
   });
 });
 

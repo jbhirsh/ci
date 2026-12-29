@@ -163,16 +163,26 @@ export interface Core {
   skip(why: string): void;
 }
 
+/**
+ * Each control's id: its name and its order among its namesakes. A place would not do between two
+ * loads, as a control that comes and goes moves every one after it.
+ */
+export const idsOf = (all: readonly { name: string }[]): string[] =>
+  all.map((t, i) => JSON.stringify([t.name, all.slice(0, i).filter((o) => o.name === t.name).length]));
+
+/** Why a control of that id was not looked at: this load lacks it. */
+export const goneWhy = (id: string): string => `"${(JSON.parse(id) as [string])[0]}" (not there on every load)`;
+
 export interface Where {
   route: string;
   path: string;
   /** opens before anything the pass finds, outermost first (an extra page's `page:` entry) */
   base: Open[];
   /**
-   * the body triggers to click, by place in `Core.triggers`. On a route's first page, those the pop-up
+   * the body triggers to click, by `idsOf` of `Core.triggers`. On a route's first page, those the pop-up
    * pass saw open nothing; it already skipped the unsafe.
    */
-  only: Set<number>;
+  only: ReadonlySet<string>;
 }
 
 /** The names of the visible panels in `now` that `before` lacked. */
@@ -190,9 +200,9 @@ export async function panelPass(
   page: Page,
   core: Core,
   at: Where,
-): Promise<{ found: boolean; links: string[]; openers: Set<number>; triggers: { name: string; sig: string }[] }> {
+): Promise<{ found: boolean; links: string[]; openers: Set<string>; triggers: { name: string; sig: string }[] }> {
   const links: string[] = [];
-  const openers = new Set<number>();
+  const openers = new Set<string>();
   let found = false;
   const mark = async (o: Omit<Offered, 'key' | 'route' | 'path'>): Promise<void> => {
     const open = [...at.base, ...o.open];
@@ -209,21 +219,27 @@ export async function panelPass(
   };
   await core.replayTo([]);
   const all = await core.triggers();
-  for (const nth of at.only) {
+  const ids = idsOf(all);
+  for (const id of at.only) {
+    const nth = ids.indexOf(id);
+    if (nth < 0) {
+      core.skip(goneWhy(id));
+      continue;
+    }
     const t = all[nth];
     const before = await panelsNow(page);
     let place: number;
     try {
-      place = await core.clickTrigger(nth, t?.name);
+      place = await core.clickTrigger(nth, t.name);
     } catch (error) {
       rethrowHang(error);
       // Another route page may lack or cover the control: the page is restored.
-      core.skip(`"${t?.name ?? nth}" (could not be clicked)`);
+      core.skip(`"${t.name}" (could not be clicked)`);
       await core.replayTo([]);
       continue;
     }
     for (const name of fresh(before, await panelsNow(page))) {
-      openers.add(nth);
+      openers.add(id);
       const step: Step = { scope: 'body', nth: place, name: t.name };
       const open = [{ role: 'region', name }];
       links.push(...(await core.links()));

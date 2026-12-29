@@ -71,12 +71,15 @@ export function readFacts(
     }
   }
 
-  const offered = new Map<string, { via: string; on: Set<string> }>();
+  const offered = new Map<string, { via: string; on: Set<string>; at: Record<string, string> }>();
+  const looked: Record<string, string[]> = {};
   const attempts = new Map<string, string>();
   const skipped = new Set<string>();
   const capped = new Set<string>();
   for (const file of globSync(`${side}/offered-*.json`, { cwd: dir }).sort()) {
     const o = (jsonOf(path.join(dir, file)) ?? {}) as Record<string, unknown>;
+    if (typeof o.project === 'string' && Array.isArray(o.looked))
+      looked[o.project] = [...(looked[o.project] ?? []), ...(o.looked as unknown[]).map(String)];
     for (const item of Array.isArray(o.offered) ? (o.offered as Record<string, unknown>[]) : []) {
       if (!item || typeof item.key !== 'string') continue;
       const steps = Array.isArray(item.steps)
@@ -85,8 +88,10 @@ export function readFacts(
       const via = steps.length > 0 ? `clicking ${steps.join(' then ')}` : 'a link';
       // A key only saved data reaches: on a blank device the clicks open nothing.
       const on = offered.get(item.key)?.on ?? new Set<string>();
+      const at = offered.get(item.key)?.at ?? {};
       if (typeof o.project === 'string') on.add(o.project);
-      offered.set(item.key, { via: item.saved === true ? `${via}, with saved data` : via, on });
+      if (typeof o.project === 'string' && typeof item.path === 'string') at[o.project] = item.path;
+      offered.set(item.key, { via: item.saved === true ? `${via}, with saved data` : via, on, at });
     }
     for (const [key, error] of Object.entries((o.failed ?? {}) as Record<string, unknown>))
       attempts.set(key, String(error));
@@ -95,7 +100,13 @@ export function readFacts(
   }
 
   return {
-    offered: [...offered].map(([key, { via, on }]) => ({ key, via, ...(on.size > 0 ? { on: [...on].sort() } : {}) })),
+    offered: [...offered].map(([key, { via, on, at }]) => ({
+      key,
+      via,
+      ...(on.size > 0 ? { on: [...on].sort() } : {}),
+      ...(Object.keys(at).length > 0 ? { at } : {}),
+    })),
+    looked,
     sidecar: { shots },
     pngs,
     exceptions: exceptionsFile && existsSync(exceptionsFile) ? (jsonOf(exceptionsFile) ?? { bad: true }) : undefined,
