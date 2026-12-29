@@ -332,9 +332,10 @@ const ONE_ROW_INK = 24;
  * for one with no words, icon or picture, as a switch's knob sits at one side by design.
  */
 function contentInk(screen: Screen, c: Item): Box | null {
-  const inside = screen.items.filter((o) => o.id !== c.id && within(o.box, c.box));
+  // the button is within itself, so its own ink is among these
+  const inside = screen.items.filter((o) => within(o.box, c.box));
   if (!c.ink && !inside.some((o) => o.kind === 'text' || o.kind === 'icon' || o.kind === 'image')) return null;
-  const inks = [c, ...inside].flatMap((o) => (o.ink ? [o.ink] : o.kind === 'image' || o.kind === 'box' ? [o.box] : []));
+  const inks = inside.flatMap((o) => (o.ink ? [o.ink] : o.kind === 'image' || o.kind === 'box' ? [o.box] : []));
   return inks.length ? inks.reduce((u, b) => union(u, b)) : null;
 }
 
