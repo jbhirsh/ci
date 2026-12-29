@@ -5,7 +5,7 @@
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { webkit } from 'playwright';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { parseSettings } from '../settings.ts';
 import { drive } from './drive.ts';
 import type { IncomingHttpHeaders, RequestListener, Server } from 'node:http';
@@ -76,8 +76,12 @@ describe.skipIf(!runs)('drive, in WebKit', () => {
   let app: Listening;
   let other: Listening;
   let browser: Browser;
+  let served = false;
   const origin = () => `http://127.0.0.1:${app.port}`;
   const otherOrigin = () => `http://localhost:${other.port}`;
+
+  /** The page's script asking for the games. */
+  const games = `fetch('/api/graphql?operationName=Games&query=' + encodeURIComponent('query Games { games }'));`;
 
   beforeAll(async () => {
     other = await listen((req, res) => {
@@ -85,7 +89,6 @@ describe.skipIf(!runs)('drive, in WebKit', () => {
       if (req.url === '/hop') res.writeHead(302, { location: `${origin()}/` }).end();
       else res.writeHead(204, { 'access-control-allow-origin': '*' }).end();
     });
-    let served = false;
     app = await listen((req, res) => {
       const url = new URL(req.url ?? '/', 'http://x');
       deployment.push({ url: url.pathname, method: req.method ?? '', headers: req.headers });
@@ -111,15 +114,20 @@ describe.skipIf(!runs)('drive, in WebKit', () => {
         res.writeHead(200, { 'content-type': 'text/html' }).end(`<!doctype html>
 <script>
   (async () => {
-    await fetch('${otherOrigin()}/api/1/envelope/', { method: 'POST', body: '{}', mode: 'no-cors' }).catch(() => {});
-    await fetch('${otherOrigin()}/pixel', { mode: 'no-cors' });
-    await fetch('/api/redirect', { mode: 'no-cors' }).catch(() => {});
-    await fetch('/_vercel/insights/view', { method: 'POST', body: '{}' }).catch(() => {});
-    await navigator.serviceWorker?.register('/sw.js').catch(() => {});
-    const query = encodeURIComponent('query Games { games }');
-    await fetch('/api/graphql?operationName=Games&query=' + query);
+    // Together, then the games once every one has ended: the driver leaves when it has those. The
+    // two writes go in order, as the notes list them.
+    const write = (to) => fetch(to, { method: 'POST', body: '{}', mode: 'no-cors' }).catch(() => {});
+    await Promise.allSettled([
+      write('${otherOrigin()}/api/1/envelope/').then(() => write('/_vercel/insights/view')),
+      fetch('${otherOrigin()}/pixel', { mode: 'no-cors' }),
+      fetch('/api/redirect', { mode: 'no-cors' }),
+      navigator.serviceWorker?.register('/sw.js'),
+    ]);
+    ${games}
   })();
 </script>`);
+      } else if (url.pathname === '/plain') {
+        res.writeHead(200, { 'content-type': 'text/html' }).end(`<!doctype html><script>${games}</script>`);
       } else if (url.pathname === '/api/graphql') {
         const timing = served
           ? 'total;dur=2.5'
@@ -142,29 +150,33 @@ describe.skipIf(!runs)('drive, in WebKit', () => {
     other?.server.close();
   });
 
-  it('measures cold then warm through the bypass cookie, never sends the secret anywhere else, aborts writes, blocks workers, and times each request', async () => {
-    const settings = parseSettings({
-      pages: [{ path: '/go', expect: ['games'] }],
-      requests: [{ name: 'games', path: '/api/graphql', operation: 'Games' }],
-      // one warm load: drive.test.ts counts the repeats on a fake browser
-      repeats: 1,
-      timeout: 20,
-      headers: { 'x-synthetic': 'probe' },
-    });
-    const outcome = await drive({
+  beforeEach(() => {
+    served = false;
+    deployment.length = 0;
+    ingest.length = 0;
+  });
+
+  /** One cold load of `path` and one warm: drive.test.ts counts the repeats on a fake browser. */
+  const probe = (path: string) =>
+    drive({
       browser,
-      settings,
+      settings: parseSettings({
+        pages: [{ path, expect: ['games'] }],
+        requests: [{ name: 'games', path: '/api/graphql', operation: 'Games' }],
+        repeats: 1,
+        timeout: 20,
+        headers: { 'x-synthetic': 'probe' },
+      }),
       target: origin(),
       environment: 'production',
       secret: SECRET,
     });
 
+  it('measures cold then warm through the bypass cookie, and times each request', async () => {
+    const outcome = await probe('/plain');
+
     expect(outcome.problems).toEqual([]);
-    expect(outcome.notes).toEqual([
-      'cold carried by: games',
-      `2 requests not sent: POST ${otherOrigin()}/api/1/envelope/, not a read`,
-      '2 requests not sent: POST /_vercel/insights/view, not a read',
-    ]);
+    expect(outcome.notes).toEqual(['cold carried by: games']);
     const rows = outcome.measurements.map((m) => `${m.start} ${m.phase}`);
     expect(rows).toEqual([
       'cold loaded',
@@ -182,6 +194,17 @@ describe.skipIf(!runs)('drive, in WebKit', () => {
       expect(row.requestStartMs).toBeGreaterThanOrEqual(0);
       expect(row.responseStartMs).toBeGreaterThanOrEqual(row.requestStartMs as number);
     }
+  });
+
+  it('never sends the secret anywhere else, aborts writes and blocks workers', async () => {
+    const outcome = await probe('/go');
+
+    expect(outcome.problems).toEqual([]);
+    expect(outcome.notes).toEqual([
+      'cold carried by: games',
+      `2 requests not sent: POST ${otherOrigin()}/api/1/envelope/, not a read`,
+      '2 requests not sent: POST /_vercel/insights/view, not a read',
+    ]);
 
     // The secret went only in each load's cookie request; the browser
     // got in by the cookie, with the app's headers.
