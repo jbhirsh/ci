@@ -36,8 +36,8 @@ jobs:
       (github.event_name != 'workflow_run' && github.event_name != 'pull_request'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # One publish a commit at a time. A newer one cancels an older waiting job,
-    # and reports every finished run of the commit (job-summary/siblings.ts).
+    # One a commit at a time. A newer one cancels an older waiting job, and reports
+    # every finished run of the commit (job-summary/siblings.ts).
     concurrency:
       group: >-
         job-reports-publish-${{ github.event.workflow_run.head_branch }}-${{ github.event.workflow_run.head_sha || github.run_id }}
@@ -45,36 +45,22 @@ jobs:
     permissions:
       contents: write
       actions: read
-    outputs:
-      branch: ${{ steps.publish.outputs.branch }}
+      pull-requests: write
     steps:
-      - id: publish
-        uses: jbhirsh/ci/job-summary/publish@main
+      - uses: jbhirsh/ci/job-summary/publish@main
         with:
           run-id: ${{ github.event.workflow_run.id || github.run_id }}
 
-  # The PR comment, after the reports are up. Its own job, taking its own
-  # turns. A newer run reports a cancelled one's sections, or keeps the last
-  # ones. No permissions: exceeding a caller's fails startup.
-  comment:
-    name: Comment on the pull request
-    needs: publish
-    if: >-
-      github.actor != 'dependabot[bot]' && (
-      (github.event_name == 'workflow_run' &&
-      github.event.workflow_run.head_repository.full_name == github.repository &&
-      !(github.event.workflow_run.event == 'workflow_dispatch' && startsWith(github.event.workflow_run.head_branch, 'dependabot/')) &&
-      github.event.workflow_run.head_branch != github.event.repository.default_branch) ||
-      (github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository) ||
-      github.event_name == 'deployment_status')
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    concurrency:
-      # deployment_status has no head_ref and may deploy a bare commit, hence the fallbacks.
-      group: job-reports-comment-${{ github.event.workflow_run.head_branch || github.head_ref || needs.publish.outputs.branch || github.sha }}
-      cancel-in-progress: false
-    steps:
-      - uses: jbhirsh/ci/job-summary/comment@main
+      # The PR comment, after the reports are up. A second job would wait for its own
+      # runner. A stale head writes nothing (job-summary/comment.ts).
+      - if: >-
+          (github.event_name == 'workflow_run' &&
+          github.event.workflow_run.head_repository.full_name == github.repository &&
+          !(github.event.workflow_run.event == 'workflow_dispatch' && startsWith(github.event.workflow_run.head_branch, 'dependabot/')) &&
+          github.event.workflow_run.head_branch != github.event.repository.default_branch) ||
+          (github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository) ||
+          github.event_name == 'deployment_status'
+        uses: jbhirsh/ci/job-summary/comment@main
         with:
           run-id: ${{ github.event.workflow_run.id || github.run_id }}

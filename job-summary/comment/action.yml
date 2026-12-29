@@ -6,7 +6,7 @@ description: >-
   workflow's sections, and on workflow_run those of the commit's other
   finished runs (../comment.ts says how). Run by the shared
   job-reports.yml workflow, as the run's last job or after it finishes, one
-  run per pull request at a time. Writing the comment needs pull-requests write, and reading the
+  run a commit at a time. Writing the comment needs pull-requests write, and reading the
   artifacts actions read; without them it logs a notice and skips. It never
   fails the job.
 
