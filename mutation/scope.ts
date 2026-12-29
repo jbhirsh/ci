@@ -49,19 +49,28 @@ export function wiringChanged(files: string[], globs: string[]) {
 
 const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
 
+/** A test's name without `.test`, then without `.integration`, then without an infix too. */
+function namesOf(name: string) {
+  const plain = name.replace(/\.integration$/, '');
+  return [name, plain, plain.replace(/\.[\w-]+$/, '')];
+}
+
 /**
  * The source files a changed file stands for: itself, or a test's subject.
  */
 export function subjects(file: string, exists: (file: string) => boolean) {
-  // `x.test.ts`, `x.cache.test.ts` and `__tests__/x.test.ts` cover `x.ts`/`x.tsx`/`x.mjs`. The
-  // test's own extension doesn't matter, so module and test may be renamed from `.mjs` to `.ts` apart. An
-  // infix is stripped only when no source has the full name.
+  // `x.test.ts`, `x.cache.test.ts`, `x.integration.test.ts` and `__tests__/x.test.ts` cover
+  // `x.ts`/`x.tsx`/`x.mjs`. The extensions may differ, as while a module is renamed from `.mjs` to `.ts`.
+  // A word is stripped only when no source has the full name.
   if (!TEST_FILE.test(file)) return [file];
   const base = file.replace(TEST_FILE, '').replace(/(^|\/)__tests__\//, '$1');
   const sources = (b: string) =>
     SUBJECT_EXTENSIONS.map((extension) => b + extension).filter((c) => !TEST_FILE.test(c) && exists(c));
-  const exact = sources(base);
-  return exact.length > 0 ? exact : sources(base.replace(/\.[\w-]+$/, ''));
+  return (
+    namesOf(base)
+      .map(sources)
+      .find((found) => found.length > 0) ?? []
+  );
 }
 
 // What a module's text loads: `from`, `import`, `require` and the runners' `importActual`, of a
@@ -85,8 +94,7 @@ export function imported(test: string, text: string, exists: (file: string) => b
 
 /** A file's name without its folder, extension or `.test`, and again without an infix. */
 function stems(file: string) {
-  const name = path.posix.basename(file).replace(TEST_FILE, '').replace(SCRIPT_FILE, '');
-  return [name, name.replace(/\.[\w-]+$/, '')];
+  return namesOf(path.posix.basename(file).replace(TEST_FILE, '').replace(SCRIPT_FILE, ''));
 }
 
 /**
