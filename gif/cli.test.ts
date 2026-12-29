@@ -49,6 +49,7 @@ vi.mock('./ffmpeg.ts', async () => {
 vi.mock('./record.ts', () => ({
   showPointer: vi.fn(() => Promise.resolve(calls.push('pointer'))),
   waitForPictures: vi.fn(() => Promise.resolve(calls.push('pictures'))),
+  waitForStill: vi.fn(() => Promise.resolve(calls.push('still'))),
   recordFrames: vi.fn((_page: unknown, clip: unknown) => {
     calls.push(`record ${JSON.stringify(clip)}`);
     return Promise.resolve(() => {
@@ -184,8 +185,10 @@ describe('main, for a web app', () => {
       'scenario ready function',
       'pictures',
       `check ${name}`,
+      'still',
       'record {"x":0,"y":0,"width":402,"height":874}',
-      expect.stringMatching(new RegExp(`^play ${name} http://127.0.0.1`)),
+      expect.stringContaining(`play ${name} http://127.0.0.1`),
+      'still',
       'stop',
       `check ${name}`,
       'context closed',
