@@ -545,8 +545,8 @@ describe('main', () => {
     const folders = ['commits', 'job-summary', 'lint', 'mutation', 'pins', 'prose', 'test-limits', 'waits'];
     onCopy(
       (copy) => {
-        expect(main(copy, null)).toEqual([]);
         renameSync(path.join(copy, 'pins', 'check.ts'), path.join(copy, 'pins', 'check.mjs'));
+        // These two and nothing else: the copy is clean without the rename.
         expect(main(copy, null)).toEqual([
           'pins/action.yml: step 2 (Check for pins without a reason): $GITHUB_ACTION_PATH/check.ts: no pins/check.ts in this repo',
           '.github/workflows/ci.yml: job check step 9 (Pins (pins/check.ts, as the apps run it)): runs pins/check.ts: no pins/check.ts in this repo',

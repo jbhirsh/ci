@@ -16,19 +16,25 @@ import { APPS, CI_ROOT, loadManifest, resolve } from './manifest.ts';
  */
 const OWN_WORKFLOWS = { sift: ['CI'] } as Record<string, string[]>;
 
-/**
- * What lint/actions.ts finds wrong with the workflows an app would hold.
- */
-function lintSynced(ciRoot: string, app: string) {
-  const docs = resolve(loadManifest(ciRoot), app)
+/** The workflows an app would hold, and their names. */
+function syncedWorkflows(ciRoot: string, app: string) {
+  const workflows = resolve(loadManifest(ciRoot), app)
     .filter((file) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(file.path))
     .map((file) => ({ file, doc: parse(readFileSync(path.join(ciRoot, file.source), 'utf8')) }));
   // GitHub names a workflow with no `name:` by its path.
   const names = new Set([
     ...(OWN_WORKFLOWS[app] ?? []),
-    ...docs.map(({ file, doc }) => String(doc?.name ?? file.path)),
+    ...workflows.map(({ file, doc }) => String(doc?.name ?? file.path)),
   ]);
-  return docs.flatMap(({ file, doc }) =>
+  return { workflows, names };
+}
+
+/**
+ * What lint/actions.ts finds wrong with the workflows an app would hold.
+ */
+function lintSynced(ciRoot: string, app: string) {
+  const { workflows, names } = syncedWorkflows(ciRoot, app);
+  return workflows.flatMap(({ file, doc }) =>
     lintWorkflow(file.source, doc, targetsIn(ciRoot), names).map((p) => `${p} (for ${file.path})`),
   );
 }
@@ -39,8 +45,12 @@ afterEach(() => {
 });
 
 describe('the workflows the sync writes', () => {
-  it.each(APPS)('fit what they call, for %s', (app) => {
-    expect(lintSynced(CI_ROOT, app)).toEqual([]);
+  // A test for each workflow, as an app holds dozens.
+  describe.each(APPS)('for %s', (app) => {
+    const { workflows, names } = syncedWorkflows(CI_ROOT, app);
+    it.each(workflows)('$file.path fits what it calls', ({ file, doc }) => {
+      expect(lintWorkflow(file.source, doc, targetsIn(CI_ROOT), names)).toEqual([]);
+    });
   });
 
   it("would fail a call that names nothing, and an attach caller's missing workflow", () => {

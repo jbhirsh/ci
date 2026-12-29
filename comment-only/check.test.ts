@@ -7,6 +7,9 @@ import { cli } from './check.ts';
 import { onlyComments, typescriptFor } from './git.ts';
 import { importOnly, runAsScript } from '../lib/test-script.ts';
 
+// Loads TypeScript, so no one test waits for it.
+typescriptFor();
+
 describe('the changes between two commits', () => {
   it('asks for a base', () => {
     const said: string[] = [];

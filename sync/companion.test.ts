@@ -4,6 +4,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { addCompanions, formatSettings, settingsProblems } from './companion.ts';
+// Loads Prettier and its plugins for JSON, so no one test waits for them.
+import 'prettier';
+import 'prettier/plugins/babel';
+import 'prettier/plugins/estree';
 
 const companion = (key: string[], value = 'its reason') => ({ key, value });
 const GIFS = companion(['autofix', 'exempt', 'PR GIFs'], 'records GIFs');

@@ -53,12 +53,15 @@ function plan(states: string[], pairOrder: string[], authorText = list) {
 const hashOf = (p: { file: string; out: string }) => run(p.file, p.out, PIXELS).hash;
 
 describe('the hash of a pairs file', () => {
-  it('is the same for the same plan, and follows the order of its states', () => {
+  it('is the same for the same plan', () => {
     const one = hashOf(plan(['a', 'b'], ['a', 'b']));
     expect(one).toMatch(/^[0-9a-f]{12}$/);
     expect(hashOf(plan(['a', 'b'], ['a', 'b']))).toBe(one);
-    expect(hashOf(plan(['b', 'a'], ['a', 'b']))).toMatch(/^[0-9a-f]{12}$/);
-    expect(hashOf(plan(['b', 'a'], ['a', 'b']))).not.toBe(one);
+  });
+  it('follows the order of its states', () => {
+    const swapped = hashOf(plan(['b', 'a'], ['a', 'b']));
+    expect(swapped).toMatch(/^[0-9a-f]{12}$/);
+    expect(swapped).not.toBe(hashOf(plan(['a', 'b'], ['a', 'b'])));
   });
 
   it('follows the author’s checklist as written, though it says the same', () => {
