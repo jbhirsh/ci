@@ -22,6 +22,10 @@ import {
 import { parseSettings, wiringGlobs } from './settings.ts';
 import { writeFiles } from './test-repo.ts';
 import type { ScopeIo } from './scope.ts';
+// Loads Prettier and its plugins for TypeScript, so no one test waits for them.
+import 'prettier';
+import 'prettier/plugins/estree';
+import 'prettier/plugins/typescript';
 
 const CI_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 

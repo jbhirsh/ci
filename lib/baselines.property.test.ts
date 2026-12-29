@@ -60,20 +60,24 @@ describe('pairing, for any changed files', () => {
     );
   });
 
-  it('moves a removed column’s shots to another column or to unpaired, and no others', async () => {
-    await fc.assert(
-      fc.property(fc.array(entry, { maxLength: 30 }), columns, (changed, cols) => {
-        fc.pre(cols.length > 0);
-        const all = pairBaselines(changed, cols);
-        const fewer = pairBaselines(changed, cols.slice(1));
-        const inFirst = all.rows.flatMap((r) => (r.cells[cols[0].label] ? [r.cells[cols[0].label]] : []));
-        // What stayed unpaired stays so; the first column's files go elsewhere.
-        for (const c of all.unpaired) expect(fewer.unpaired).toContain(c);
-        for (const c of fewer.unpaired) expect([...all.unpaired, ...inFirst]).toContain(c);
-        if (cols.length === 1) expect(fewer.unpaired).toHaveLength(changed.length);
-      }),
-    );
-  });
+  it.each(parts(4))(
+    'moves a removed column’s shots to another column or to unpaired, and no others (part %i)',
+    async () => {
+      await fc.assert(
+        fc.property(fc.array(entry, { maxLength: 30 }), columns, (changed, cols) => {
+          fc.pre(cols.length > 0);
+          const all = pairBaselines(changed, cols);
+          const fewer = pairBaselines(changed, cols.slice(1));
+          const inFirst = all.rows.flatMap((r) => (r.cells[cols[0].label] ? [r.cells[cols[0].label]] : []));
+          // What stayed unpaired stays so; the first column's files go elsewhere.
+          for (const c of all.unpaired) expect(fewer.unpaired).toContain(c);
+          for (const c of fewer.unpaired) expect([...all.unpaired, ...inFirst]).toContain(c);
+          if (cols.length === 1) expect(fewer.unpaired).toHaveLength(changed.length);
+        }),
+        { numRuns: 25 },
+      );
+    },
+  );
 });
 
 describe('stateOf, for any pattern and name', () => {

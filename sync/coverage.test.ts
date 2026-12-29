@@ -20,19 +20,12 @@ const yml = (dir: string): string[] =>
  */
 const isReusable = (text: string) => describeWorkflow('x.yml', parse(text)).events.includes('workflow_call');
 
-/**
- * The files an app could copy or call: every `<tool>/callers/*.yml`, and
- * every reusable workflow.
- */
-function candidates(): string[] {
-  const callers = readdirSync(CI_ROOT, { withFileTypes: true })
-    .filter((d) => d.isDirectory() && d.name !== 'node_modules')
-    .flatMap((d) => yml(`${d.name}/callers`).map((f) => `${d.name}/callers/${f}`));
-  const reusable = yml('.github/workflows')
-    .map((f) => `.github/workflows/${f}`)
-    .filter((f) => isReusable(read(f)));
-  return [...callers, ...reusable].sort();
-}
+/** The files an app could copy: every `<tool>/callers/*.yml`. */
+const callers = readdirSync(CI_ROOT, { withFileTypes: true })
+  .filter((d) => d.isDirectory() && d.name !== 'node_modules')
+  .flatMap((d) => yml(`${d.name}/callers`).map((f) => `${d.name}/callers/${f}`));
+/** This repo's workflows. An app could call a reusable one. */
+const workflows = yml('.github/workflows').map((f) => `.github/workflows/${f}`);
 
 describe('isReusable', () => {
   it('reads workflow_call in every form on: takes', () => {
@@ -52,28 +45,27 @@ describe('the manifest covers every canonical caller and reusable workflow', () 
   const synced = new Set(manifest.files.flatMap((f) => [f.source, ...Object.values(f.variants).map((v) => v.source)]));
   const unsynced = new Set(manifest.unsynced.map((u) => u.source));
 
-  it('lists each as synced or unsynced with a reason', () => {
-    const missing = candidates().filter((f) => !synced.has(f) && !unsynced.has(f));
-    expect(
-      missing,
-      `add each to sync/manifest.json: as a file the apps hold, or under "unsynced" with why none does:\n${missing.join('\n')}`,
-    ).toEqual([]);
+  const listed = (file: string) => synced.has(file) || unsynced.has(file);
+  const add = 'add it to sync/manifest.json: as a file the apps hold, or under "unsynced" with why none does';
+
+  it.each(callers)('lists %s as synced or unsynced with a reason', (file) => {
+    expect(listed(file), add).toBe(true);
   });
 
-  it('lists no unsynced file that does not need it', () => {
-    const needed = new Set(candidates());
-    const stale = [...unsynced].filter((f) => !needed.has(f));
-    expect(stale, 'unsynced, but no caller or reusable workflow:').toEqual([]);
+  // Most are only this repo's own: nothing lists them.
+  it.each(workflows)('lists %s as synced or unsynced with a reason, if reusable', (file) => {
+    if (isReusable(read(file))) expect(listed(file), add).toBe(true);
+  });
+
+  it.each([...unsynced])('lists %s as unsynced for a need', (file) => {
+    const needed = callers.includes(file) || (workflows.includes(file) && isReusable(read(file)));
+    expect(needed, 'unsynced, but no caller or reusable workflow').toBe(true);
   });
 
   it('finds the callers and reusable workflows it is meant to', () => {
-    expect(candidates()).toEqual(
-      expect.arrayContaining([
-        'gif/callers/pr-gif.yml',
-        'sync/callers/pr-description.yml',
-        '.github/workflows/job-reports.yml',
-      ]),
-    );
+    expect(callers).toEqual(expect.arrayContaining(['gif/callers/pr-gif.yml', 'sync/callers/pr-description.yml']));
+    expect(workflows).toContain('.github/workflows/job-reports.yml');
+    expect(isReusable(read('.github/workflows/job-reports.yml'))).toBe(true);
   });
 });
 

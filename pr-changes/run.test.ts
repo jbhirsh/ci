@@ -1360,14 +1360,18 @@ describe('changes: marks, levels and slots', () => {
         warned: state.log.filter((l) => l.includes('warning')),
       };
     };
-    let lo = 0;
-    let hi = 60_000;
+    // With every pair shown, a character more in the description is one more in the write.
+    const room = 60_000 - (await run(0)).len;
+    let lo = room - 400;
+    let hi = room + 1;
     while (hi - lo > 1) {
       const mid = (lo + hi) >> 1;
       if ((await run(mid)).pics > 80) lo = mid;
       else hi = mid;
     }
     const last = await run(lo);
+    expect(last.pics).toBeGreaterThan(80);
+    expect((await run(lo + 1)).pics).toBeLessThanOrEqual(80);
     expect(last.warned).toEqual([]);
     expect(last.len).toBeLessThanOrEqual(60_000);
     // The reserve is the index's real size within a few hundred characters.
@@ -1381,25 +1385,37 @@ describe('changes: the level uploaded for is the level the write shows', () => {
     const { io, state } = fakeIo({ body: `${DESC}\n${'x'.repeat(pad)}\n`, files: [files] });
     await changes(io, WHERE);
     return {
+      len: state.body.length,
       shown: (state.body.match(/<picture>/g) ?? []).length > 80,
       uploaded: state.uploads.flat().length,
     };
   };
 
-  it('stops uploading every pair within a few characters of where the write stops showing them', async () => {
-    const flip = async (past: (r: Awaited<ReturnType<typeof at>>) => boolean, lo = 0, hi = 60_000) => {
-      while (hi - lo > 1) {
-        const mid = (lo + hi) >> 1;
-        if (past(await at(mid))) lo = mid;
-        else hi = mid;
-      }
-      return lo;
-    };
-    const shownTo = await flip((r) => r.shown);
+  /** The most padding `past` still holds for. With every pair shown, a character more in the description is one more in the write. */
+  const flip = async (past: (r: Awaited<ReturnType<typeof at>>) => boolean, over: number) => {
+    const room = 60_000 - (await at(0)).len;
+    let lo = room - 400;
+    let hi = room + over;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (past(await at(mid))) lo = mid;
+      else hi = mid;
+    }
+    return lo;
+  };
+
+  it('uploads every pair as far as the write shows them, and a few characters on', async () => {
+    const shownTo = await flip((r) => r.shown, 1);
     // The estimate of the index the write adds is over its real size, by under 300.
-    expect((await at(shownTo)).uploaded).toBeGreaterThan(2);
+    const last = await at(shownTo);
+    expect(last.shown).toBe(true);
+    expect(last.uploaded).toBeGreaterThan(2);
+    expect((await at(shownTo + 1)).shown).toBe(false);
     expect((await at(shownTo + 300)).uploaded).toBeLessThanOrEqual(2);
-    const uploadedTo = await flip((r) => r.uploaded > 2, shownTo, shownTo + 300);
+  });
+
+  it('uploads both sizes of every pair up to one length, and only the total past it', async () => {
+    const uploadedTo = await flip((r) => r.uploaded > 2, 301);
     // Both sizes of the ten different pairs of the files, and of the commit's total.
     expect((await at(uploadedTo)).uploaded).toBe(22);
     // Only the commit's total, in both sizes.

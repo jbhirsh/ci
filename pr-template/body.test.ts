@@ -198,7 +198,7 @@ describe('bodyProblems', () => {
     expect(bodyProblems(GOOD, head)).toEqual([]);
   });
 
-  // Beyond 65,536 characters, per-line backtracking regexes exceed the hang timeout (no clock).
+  // Long enough that per-line backtracking takes seconds, far past a test's 500 ms (test-limits/).
   it.each([
     ['a long run of "closes"', `## Goal\n\n${'closes '.repeat(60000)}`],
     ['a long run of table bodies', `## Plan\n\n${'<tbody>'.repeat(60000)}`],
@@ -344,12 +344,12 @@ describe('renderedLines', () => {
     expect(bodyProblems(GOOD.replace('Why.', '<!--\nnote\n-->\nWhy.'))).toEqual([]);
   });
 
-  // Big enough that a quadratic parser hits the hang timeout; no clock compares.
+  // Long enough that a quadratic parser takes seconds, far past a test's 500 ms (test-limits/).
   it('is linear on a long heading', () => {
-    expect(bodyProblems(`## a${' '.repeat(400000)}b`)).toHaveLength(2);
+    expect(bodyProblems(`## a${' '.repeat(200000)}b`)).toHaveLength(2);
   });
   it.each([
-    ['a long heading of a change', `## Changes\n### 1.${' '.repeat(400000)}b`, true],
+    ['a long heading of a change', `## Changes\n### 1.${' '.repeat(200000)}b`, true],
     ['a long run of markers', '<!-- x:y -->\n'.repeat(5000), true],
     ["a long run of a tool's markers", `${GOOD}\n${'<!-- pr-gif:a -->\n'.repeat(5000)}`, false],
   ])('is linear on %s', (_, body, wrong) => {

@@ -66,14 +66,19 @@ describe('the record', () => {
   });
 
   describe('with as many entries as a PR can have files', () => {
-    const files = (n: number) =>
-      Object.fromEntries(Array.from({ length: n }, (_, i) => [`f${i}`, { patchId: SHA1, sha: SHA2 }]));
+    const entry = JSON.stringify({ patchId: SHA1, sha: SHA2 });
+    // Joined as text: writing so many objects as JSON takes longer than reading them.
+    const recordOf = (n: number) =>
+      JSON.stringify({ ...record, files: 'FILES' }).replace(
+        '"FILES"',
+        `{${Array.from({ length: n }, (_, i) => `"f${i}":${entry}`).join(',')}}`,
+      );
     it('is kept', () => {
-      const kept = parseRecord(JSON.stringify({ ...record, files: files(20000) }));
+      const kept = parseRecord(recordOf(20000));
       expect(Object.keys(kept?.files ?? {})).toHaveLength(20000);
     });
     it('is thrown away with one more', () => {
-      expect(parseRecord(JSON.stringify({ ...record, files: files(20001) }))).toBeNull();
+      expect(parseRecord(recordOf(20001))).toBeNull();
     });
   });
 

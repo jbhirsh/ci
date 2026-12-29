@@ -36,20 +36,22 @@ async function run(out: string, build: Item[], mock: Item[], name = 's') {
   return stamp(out, [name]);
 }
 
-describe('a mock of one component', () => {
-  it('fails with no scope when the mock is smaller than the build, and runs with one', async () => {
-    const small = (async (url: string) => ({
-      // small, as the build's picture is cut to the size both screens share
-      screen: url.endsWith('/mock')
-        ? { width: 100, height: 50, items: [item()] }
-        : { width: 134, height: 300, items: [item()] },
-      // the rule reads screen sizes, not picture sizes. Tiny pictures spare the CPU: full-size took
-      // 15 times longer on a busy runner
-      png: realPng(url.endsWith('/mock') ? 30 : 40, url.endsWith('/mock') ? 15 : 90),
-    })) as unknown as typeof capture;
-    const base = { name: 's', out: dir(), url: 'build', mock: 'mock', main: 'main', drift: true };
-    await expect(lintState(base, small)).rejects.toThrow('the mock is smaller than the build');
-    await expect(lintState({ ...base, scope: '#panel' }, small)).resolves.toBeTruthy();
+describe('a mock of one component, smaller than the build', () => {
+  const small = (async (url: string) => ({
+    // small, as the build's picture is cut to the size both screens share
+    screen: url.endsWith('/mock')
+      ? { width: 100, height: 50, items: [item()] }
+      : { width: 134, height: 300, items: [item()] },
+    // the rule reads screen sizes, not picture sizes. Tiny pictures spare the CPU: full-size took
+    // 15 times longer on a busy runner
+    png: realPng(url.endsWith('/mock') ? 30 : 40, url.endsWith('/mock') ? 15 : 90),
+  })) as unknown as typeof capture;
+  const base = () => ({ name: 's', out: dir(), url: 'build', mock: 'mock', main: 'main', drift: true });
+  it('fails with no scope', async () => {
+    await expect(lintState(base(), small)).rejects.toThrow('the mock is smaller than the build');
+  });
+  it('runs with one', async () => {
+    await expect(lintState({ ...base(), scope: '#panel' }, small)).resolves.toBeTruthy();
   });
 });
 

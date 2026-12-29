@@ -1,6 +1,7 @@
 import path from 'node:path';
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import { parts } from '../lib/test-parts.ts';
 import { pageFile } from './route.ts';
 import { builtPage } from './test-page.ts';
 
@@ -40,7 +41,7 @@ const inside = (file: string) => {
 };
 
 describe('pageFile, for any path', () => {
-  it('never throws, and never names a file outside the folder', async () => {
+  it.each(parts(4))('never throws, and never names a file outside the folder (part %i)', async () => {
     await fc.assert(
       fc.property(
         fc.oneof(
@@ -54,7 +55,7 @@ describe('pageFile, for any path', () => {
           if (found !== null) expect(inside(found.file), found.file).toBe(true);
         },
       ),
-      { numRuns: 1000 },
+      { numRuns: 250 },
     );
   });
 

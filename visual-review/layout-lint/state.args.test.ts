@@ -171,7 +171,7 @@ describe('lintState', () => {
     expect(both.checked).toBe(2 * checkCount(flat(3).screen) + 3 * 4);
   });
 
-  it('takes a mock of 60% of the area of the build, and refuses one under it', async () => {
+  describe('a mock beside a build of 100 by 10', () => {
     const shot = (w: number, h: number): Shot => ({
       screen: { width: w, height: h, items: [item()] },
       png: picture(w, h, false),
@@ -181,8 +181,12 @@ describe('lintState', () => {
         { name: 's', out: dir(), url: 'http://b/', mock: 'http://m/' },
         recorder((u) => (u === 'http://m/' ? shot(mockW, 10) : shot(100, 10))).grab,
       );
-    await expect(at(60)).resolves.toBeTruthy();
-    await expect(at(59)).rejects.toThrow('smaller than the build');
+    it('is taken at 60% of its area', async () => {
+      await expect(at(60)).resolves.toBeTruthy();
+    });
+    it('is refused under that', async () => {
+      await expect(at(59)).rejects.toThrow('smaller than the build');
+    });
   });
 
   it('names an empty main', async () => {

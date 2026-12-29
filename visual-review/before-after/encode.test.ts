@@ -10,11 +10,15 @@ describe('webp', () => {
     expect(Buffer.from(src.split(',')[1], 'base64').subarray(8, 12).toString()).toBe('WEBP');
   });
 
-  it('encodes at the quality asked for, up to the longest side WebP holds', async () => {
+  it('encodes at the quality asked for', async () => {
     const noisy = new PNG({ width: 64, height: 64 });
     for (let i = 0; i < noisy.data.length; i++) noisy.data[i] = (i * 97) % 251;
     const [low, high] = [await webp(5), await webp(95)];
     expect((await low(noisy)).length).toBeLessThan((await high(noisy)).length);
+  });
+
+  it('encodes up to the longest side WebP holds', async () => {
+    const low = await webp(5);
     expect(await low(new PNG({ width: 1, height: 16383 }))).toContain('data:image/webp');
   });
 
