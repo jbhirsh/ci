@@ -58,6 +58,17 @@
       "apps": ["BoardGames", "fog-and-frontier"]
     },
     {
+      "path": ".github/workflows/pr-close.yml",
+      "source": "sync/callers/pr-close.yml",
+      "apps": ["BoardGames", "fog-and-frontier", "sift"],
+      "companions": [
+        {
+          "key": ["autofix", "exempt", "PR close"],
+          "value": "It cancels a closed PR's runs and has no step of its own to fail."
+        }
+      ]
+    },
+    {
       "path": ".github/workflows/pr-screens.yml",
       "source": "sync/callers/pr-screens.yml",
       "apps": ["fog-and-frontier"],
@@ -304,6 +315,10 @@
     }
   ],
   "unsynced": [
+    {
+      "source": ".github/workflows/no-op.yml",
+      "why": "A reusable workflow that runs nothing; the synced pr-close.yml calls it at @main."
+    },
     {
       "source": ".github/workflows/pr-gif.yml",
       "why": "A reusable workflow the apps call at @main; their callers are synced above (gif/callers/pr-gif.yml)."

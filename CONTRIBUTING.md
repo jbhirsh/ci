@@ -755,6 +755,19 @@ workflow's header says how it works and what it trusts.
   gh api -X PATCH repos/jbhirsh/<repo>/issues/comments/<comment id> -F body=@plan.md
   ```
 
+## Cancelling a closed PR's runs
+
+Two tools cancel them. Each app holds both files.
+
+- **`pr-close.yml` needs no runner.** GitHub applies a `concurrency` group when it queues a job. So
+  each of its jobs joins one check's group, and GitHub cancels what the group holds within seconds.
+  It reaches only the groups its matrix names.
+- **`cancel-older` covers the rest**, from Description Check, once a runner takes that job. Examples
+  are CodeQL, and a check with no group of its own.
+
+A job with `if: always()` outlasts either one, and still waits for its runner. A cancelled run
+wakes its `workflow_run` followers as before.
+
 ## Re-running jobs GitHub never started
 
 GitHub sometimes finds no runner for a job (macOS capacity, mostly) and cancels it before it
