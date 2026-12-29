@@ -162,7 +162,8 @@ export function labelRoom(screen: Screen): Finding[] {
 }
 
 /**
- * A label further than this off its button's middle is aligned that way by design (a left-aligned row), not slipped.
+ * `labelRoom` leaves a label further than this off its button's middle: that is no small slip. `hugsSide` judges
+ * whether a filled or edged button may sit that way; one that may is marked `data-lint-ok="centred: <reason>"`.
  */
 const ALIGNED_BY_DESIGN = 12;
 
@@ -345,16 +346,17 @@ export function hugsSide(screen: Screen, drawn: readonly Item[] = screen.items):
   const out: Finding[] = [];
   for (const c of screen.items) {
     const { style } = c;
-    // words a ::before draws have no box to read, so the ink there is only part of it
-    if (c.kind !== 'control' || !style || c.field || c.iconOnly || c.pseudoWords || c.centres?.x) continue;
+    // drawn ::before words go unread; centres needs own words
+    const centres = c.container === c.id && c.centres?.x;
+    if (c.kind !== 'control' || !style || c.field || c.iconOnly || c.pseudoWords || centres) continue;
     if (!style.radius || (!style.border && !rgba(style.bg)?.[3])) continue;
     const ink = contentInk(screen, c);
     if (!ink || ink.h > ONE_ROW_INK) continue;
     const left = ink.x - c.box.x;
     const right = c.box.x + c.box.w - (ink.x + ink.w);
     if (Math.abs(right - left) <= SIDE_LIMIT) continue;
-    // cut by the screen or its list, or painted over: the ink read isn't all of it
-    if (c.box.x < -0.5 || c.box.x + c.box.w > screen.width + 0.5 || c.cutByScroll) continue;
+    // cut by the screen, a list or a parent, or painted over: the ink read isn't all of it
+    if (c.box.x < -0.5 || c.box.x + c.box.w > screen.width + 0.5 || c.cutByScroll || c.inView || c.cut) continue;
     if (coveredBy(screen, c, !!c.scrollsUnder) || paintedOver(drawn, c)) continue;
     out.push(
       make(
