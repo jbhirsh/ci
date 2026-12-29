@@ -25,7 +25,8 @@ description: >-
   again after it, with the app's Prettier and TypeScript. The run is incremental: it starts
   from the PR's last results, or main's baseline (cache.ts), narrowed to
   this run's scope first (narrow.ts), so a later push re-tests only what it changed,
-  plus what changed tests had caught. The score covers the changed code and
+  plus what changed tests had caught. A run that is canceled or out of time saves
+  what it tested. The score covers the changed code and
   the lines those tests caught on main, without what no test caught there
   either (verdict.ts). Stryker's `thresholds.break` gates the run, and with
   `perFileThreshold` set so does each file (gate.ts).
@@ -157,20 +158,20 @@ runs:
       env:
         MUTATE_SCOPE: ${{ steps.scope.outputs.mutate }}
         NODE_OPTIONS: --import=${{ github.action_path }}/quickest-first.ts ${{ steps.settings.outputs.node-options }}
-      run: npx stryker run reports/stryker-pr.config.json --incremental --mutate "$MUTATE_SCOPE"
+      # exec, not npx: GitHub signals a canceled step's first process only. Stryker has to be that
+      # one, to write what it tested so far.
+      run: exec node_modules/.bin/stryker run reports/stryker-pr.config.json --incremental --mutate "$MUTATE_SCOPE"
 
-    # Saved even after a failure: results stay right, and the next push re-tests only changes. Not
-    # after a cancel, which can leave only the restored file behind.
+    # After a failure, a cancel or the job's time limit too. The next push then tests only what
+    # changed and what this run didn't reach (save.ts).
     - name: Look for incremental results
       id: results
-      # Not hashFiles(): a composite action's `if:` can't rely on it.
-      if: "!cancelled() && (steps.stryker.outcome == 'success' || steps.stryker.outcome == 'failure')"
+      if: always() && steps.stryker.outcome != '' && steps.stryker.outcome != 'skipped'
       shell: bash
-      run: |
-        if [ -f reports/stryker-incremental.json ]; then echo "exist=true" >> "$GITHUB_OUTPUT"; fi
+      run: node "$GITHUB_ACTION_PATH/save.ts" reports/stryker-pr.config.json
 
     - name: Save incremental results
-      if: "!cancelled() && steps.results.outputs.exist == 'true'"
+      if: always() && steps.results.outputs.exist == 'true'
       uses: actions/cache/save@v6
       with:
         path: reports/stryker-incremental.json
