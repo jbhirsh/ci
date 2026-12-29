@@ -1,7 +1,7 @@
 name: PR close
 
-# Cancels a closed PR's checks without waiting for a runner. GitHub applies a `concurrency` group
-# when it queues a job. So each job here joins one check's group.
+# Cancels a PR's replaced runs without waiting for a runner: GitHub applies `concurrency` as it
+# queues. On a close each job joins one check's group. On a push the run joins the screenshots'.
 #
 # - A new group needs a line (sync/pr-close.test.ts).
 # - Spell a `github.ref` group with the merge ref: after a merge, the ref is the base.
@@ -10,13 +10,24 @@ name: PR close
 # The canonical copy (sync/manifest.json): change it in jbhirsh/ci, never in an app.
 on:
   pull_request:
-    types: [closed]
+    types: [closed, synchronize]
+
+# New screenshots are dispatched late, so a push cancels the old ones here. The group is on
+# the run, so a replaced waiting run leaves no check. A re-run takes no part, as it
+# would cancel newer ones.
+concurrency:
+  group: >-
+    ${{ github.event.action == 'synchronize' && github.run_attempt == 1
+    && format('visual-shots-pr-{0}', github.event.pull_request.number)
+    || format('pr-close-{0}', github.run_id) }}
+  cancel-in-progress: true
 
 permissions: {}
 
 jobs:
   cancel:
     name: Cancel
+    if: github.event.action == 'closed'
     strategy:
       fail-fast: false
       matrix:

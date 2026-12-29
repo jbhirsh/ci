@@ -35,17 +35,28 @@ const SHARED = /^(rerun-unstarted|review-green$|sync-files-|readme-screenshots|j
 /** Left to cancel-older, which checks what a group name can't (pr-close.yml's header). */
 const LEFT = /^(claude-autofix-|pr-gif-attach-)/;
 
-describe('the run that cancels a closed PR’s checks', () => {
+describe('the run that cancels a PR’s replaced checks', () => {
   it("is this repo's own, apart from nothing", () => {
     expect(read('./callers/pr-close.yml')).toBe(read('../.github/workflows/pr-close.yml'));
   });
 
-  it('runs only on a close, holds no token and takes no runner', () => {
-    expect(canonical.on).toEqual({ pull_request: { types: ['closed'] } });
+  it('runs on a close or a push, holds no token and takes no runner', () => {
+    expect(canonical.on).toEqual({ pull_request: { types: ['closed', 'synchronize'] } });
+    expect(canonical.jobs.cancel.if).toBe("github.event.action == 'closed'");
     expect(canonical.permissions).toEqual({});
     expect(canonical.jobs.cancel.concurrency).toEqual({ group: '${{ matrix.group }}', 'cancel-in-progress': true });
     expect(canonical.jobs.cancel.uses).toBe('jbhirsh/ci/.github/workflows/no-op.yml@main');
     expect(doc('../.github/workflows/no-op.yml').jobs.nothing.if).toBe("github.event_name == 'never'");
+  });
+
+  it('joins the screenshots’ group on a push, as a run that a replacement leaves no check for', () => {
+    const { group } = canonical.concurrency;
+    expect(group).toContain("github.event.action == 'synchronize' && github.run_attempt == 1");
+    expect(group).toContain("format('visual-shots-pr-{0}', github.event.pull_request.number)");
+    expect(group).toContain("|| format('pr-close-{0}', github.run_id)");
+    expect(canonical.concurrency['cancel-in-progress']).toBe(true);
+    expect(groups).toContain('visual-shots-pr-${{ github.event.pull_request.number }}');
+    expect(Object.keys(canonical.jobs)).toEqual(['cancel']);
   });
 
   it('names only groups of this PR, so never a main run or another close', () => {
