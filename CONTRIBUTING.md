@@ -228,8 +228,9 @@ file, which the sync keeps in step (The sync, below).
   - A Dependabot run is skipped: its token is read-only and has no secret.
   - A PR with a merge conflict starts no `pull_request` run. So it gets no revision check until
     the conflict is fixed.
-- **Runs take turns** in one concurrency group per PR, with `queue: max`. None is canceled, and
-  an older run is finished when a newer one deletes it.
+- **One run works and one waits** for each PR, in one concurrency group with no `queue: max`. A
+  newer event replaces the waiting run, so an older one takes no runner. A replaced run shows as
+  canceled until a newer run deletes it.
 - **`autofix.exempt`:** the app's `.github/ci.json` needs its entry. Without one,
   `autofix/check-triggers.ts` fails the app's CI for a `pull_request` or `pull_request_target`
   workflow it doesn't list. The sync adds it with the file (a companion in
