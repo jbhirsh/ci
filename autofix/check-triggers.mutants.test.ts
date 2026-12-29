@@ -8,6 +8,7 @@ const wf = (file: string, name: string, events: string[], workflowRun?: string[]
   file,
   name,
   events,
+  closeOnly: false,
   workflowRun,
 });
 

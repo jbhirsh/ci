@@ -7,6 +7,7 @@
 // - non-exempt `pull_request_target`-only workflows;
 // - unlisted ci.yml or claude-review.yml;
 // - a pull-request workflow missing from review-when-green.yml's list (ci#464), where the app has it.
+//   One that runs only on close needn't be listed.
 //
 // Autofix is exempt.
 //
@@ -31,6 +32,8 @@ export type Workflow = {
   name: string;
   /** what triggers it */
   events: string[];
+  /** whether its `pull_request` trigger runs only when a PR closes */
+  closeOnly: boolean;
   /** the workflows its `workflow_run` trigger lists, if it has one */
   workflowRun: string[] | undefined;
 };
@@ -64,7 +67,9 @@ export function describeWorkflow(file: string, doc: unknown): Workflow {
   const on = workflow.on ?? workflow.true;
   const events = isObject(on) ? Object.keys(on) : strings(on);
   const run = isObject(on) && isObject(on.workflow_run) ? on.workflow_run : undefined;
-  return { file, name, events, workflowRun: run ? strings(run.workflows) : undefined };
+  const pull = strings(isObject(on) && isObject(on.pull_request) ? on.pull_request.types : undefined);
+  const closeOnly = pull.length > 0 && pull.every((type) => type === 'closed');
+  return { file, name, events, closeOnly, workflowRun: run ? strings(run.workflows) : undefined };
 }
 
 /**
@@ -112,7 +117,8 @@ export function triggerProblems(workflows: Workflow[], exempt: Record<string, st
   const green = workflows.find((w) => w.file === GREEN);
   const heard = new Set(green?.workflowRun);
   for (const w of green ? workflows : []) {
-    if (w.events.includes('pull_request') && !heard.has(w.name)) {
+    // A closed PR has no draft left to review.
+    if (w.events.includes('pull_request') && !w.closeOnly && !heard.has(w.name)) {
       problems.push(
         `${w.file} ("${w.name}") runs on pull requests but isn't in ${GREEN}'s workflow_run list, so a draft it finishes last is never reviewed: add it in jbhirsh/ci`,
       );
