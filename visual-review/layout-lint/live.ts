@@ -53,12 +53,21 @@ export const UNDO = `(() => {
 })()`;
 
 /**
- * Three rendering updates: the resize, the page's own frame, then what a framework rendered. Two
- * sometimes missed a React refit. A frame is a 1ms animation, as a Playwright clock holds
- * requestAnimationFrame.
+ * Waits for three idle frames in a row: a resize, the page's own frame, what it rendered. A page
+ * still rendering answers few messages in a frame, an idle one hundreds. Playwright may hold the
+ * clock, so this reads none.
  */
 export const SETTLED = `(async () => {
-  for (const frame of [1, 2, 3]) await document.documentElement.animate([], 1).finished;
+  const { port1, port2 } = new MessageChannel();
+  let answers = 0;
+  port1.onmessage = () => port2.postMessage(answers++);
+  port2.postMessage(0);
+  for (let frame = 0, idle = 0; idle < 3 && frame < 40; frame++) {
+    answers = 0;
+    await document.documentElement.animate([], 1).finished;
+    idle = answers < 10 ? 0 : idle + 1;
+  }
+  port1.close();
 })()`;
 
 /** Notes where the page and each box in it are scrolled to, so a condition's undoing can put them back. */
