@@ -287,6 +287,18 @@ describe('subjects', () => {
     expect(subjects('src/gone.test.ts', exists)).toEqual([]);
   });
 
+  it('maps an integration test to its source, with an infix or none', () => {
+    expect(subjects('src/a.integration.test.ts', exists)).toEqual(['src/a.ts']);
+    expect(subjects('src/a.more.integration.test.ts', exists)).toEqual(['src/a.ts']);
+    expect(subjects('src/x.helpers.integration.test.ts', exists)).toEqual(['src/x.helpers.ts']);
+    expect(subjects('src/a.integration-slow.test.ts', exists)).toEqual(['src/a.ts']);
+    expect(subjects('src/gone.more.integration.test.ts', exists)).toEqual([]);
+    // A source that is itself named so keeps its test.
+    expect(subjects('src/y.integration.test.ts', (f) => ['src/y.integration.ts', 'src/y.ts'].includes(f))).toEqual([
+      'src/y.integration.ts',
+    ]);
+  });
+
   it('maps a .mjs test to its .mjs source, and either to the other while one is renamed', () => {
     const mixed = (f: string) => ['lib/a.mjs', 'lib/b.ts', 'lib/c.mjs', 'lib/c.ts', 'lib/x.helpers.mjs'].includes(f);
     expect(subjects('lib/a.test.mjs', mixed)).toEqual(['lib/a.mjs']);
@@ -346,6 +358,7 @@ describe('coveredBy', () => {
     expect(covered(['src/deep/a.tsx'])).toEqual([]);
     expect(covered(['src/a.ts'], 'src/__tests__/a.cache.test.ts')).toEqual([]);
     expect(covered(['src/a.cache.ts'], 'src/__tests__/a.cache.test.ts')).toEqual([]);
+    expect(covered(['src/a.ts'], 'src/__tests__/a.cache.integration.test.ts')).toEqual([]);
     for (const other of ['src/c.ts', 'docs/a.md', 'src/__tests__/a.test.ts', 'src/legacy.ts']) {
       expect(covered([other]), other).toEqual(['src/b.ts']);
     }
