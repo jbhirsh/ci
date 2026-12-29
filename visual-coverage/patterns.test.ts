@@ -1,5 +1,5 @@
 import * as fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { inferPatterns, patternOf } from './patterns.ts';
 
 describe('inferPatterns', () => {
@@ -47,6 +47,18 @@ describe('patternOf', () => {
     expect(patternOf('/rules/new', patterns)).toBe('/rules/new');
     expect(patternOf('/rules/catan/', patterns)).toBe('/rules/:param');
     expect(patternOf('/about?x=1', patterns)).toBe('/about');
+  });
+
+  it('works out a path once for each list of patterns', () => {
+    const read = vi.fn((list: string[], key: string | symbol) => Reflect.get(list, key) as unknown);
+    const patterns = new Proxy(['/rules/:param'], { get: read });
+    expect(patternOf('/rules/catan', patterns)).toBe('/rules/:param');
+    read.mockClear();
+    expect(patternOf('/rules/catan', patterns)).toBe('/rules/:param');
+    expect(read).not.toHaveBeenCalled();
+    expect(patternOf('/rules/risk', patterns)).toBe('/rules/:param');
+    expect(read).toHaveBeenCalled();
+    expect(patternOf('/rules/catan', [])).toBe('/rules/catan');
   });
 });
 

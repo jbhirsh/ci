@@ -42,24 +42,32 @@ export function inferPatterns(paths: readonly string[]): string[] {
   return [...new Set(patterns)].sort();
 }
 
-/** Each pattern's segments, kept, as a crawl matches every path against every pattern many times over. */
-const wanted = new Map<string, string[]>();
-
 /** Whether a concrete path's segments, `got`, fit the pattern's, a parameter taking any one. */
 const fits = (pattern: string, got: readonly string[]): boolean => {
-  const want = wanted.get(pattern) ?? pattern.split('/').filter(Boolean);
-  wanted.set(pattern, want);
+  const want = pattern.split('/').filter(Boolean);
   return want.length === got.length && want.every((w, i) => w.startsWith(':') || w === got[i]);
 };
+
+/** Each path's pattern, kept by its list of patterns: a crawl asks for every path's many times over. */
+const known = new WeakMap<readonly string[], Map<string, string>>();
 
 /**
  * The pattern a concrete path belongs to: the most specific match (static beats parameter), else
  * the path itself.
  *
  * @param path a concrete path
- * @param patterns the crawl's patterns
+ * @param patterns the crawl's patterns, a list never changed in place
  */
 export function patternOf(path: string, patterns: readonly string[]): string {
+  const of = known.get(patterns) ?? new Map<string, string>();
+  known.set(patterns, of);
+  const pattern = of.get(path) ?? bestOf(path, patterns);
+  of.set(path, pattern);
+  return pattern;
+}
+
+/** `patternOf`, worked out. */
+function bestOf(path: string, patterns: readonly string[]): string {
   const got = segments(path);
   const hits = patterns.filter((p) => fits(p, got));
   hits.sort(
