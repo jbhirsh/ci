@@ -11,19 +11,31 @@ on:
   workflow_run:
     workflows: [CI, PR GIFs, PR description]
     types: [completed]
+  # By PR description's job, when there is something to review (pr-template/action.yml).
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: The pull request's number
+        required: true
+      sha:
+        description: Its head, which names and groups the run
+        required: true
 
 permissions: {}
 
 # The commit, so a later push or merge can find and cancel this run (cancel-older/).
-run-name: Visual review · ${{ github.event.workflow_run.head_sha }}
+run-name: Visual review · ${{ inputs.sha || github.event.workflow_run.head_sha }}
 
 jobs:
   # A run here shows no PR row: the verdict is the `PR / Visual changes` status.
   screens:
     name: Screens Check
     # A canceled GIF or description run changed nothing, or a newer one follows it.
+    # A description's finish is only for Dependabot: its job can't start this one.
     if: >-
-      github.event.workflow_run.conclusion != 'cancelled' || contains(github.event.workflow_run.path, '/ci.yml')
+      github.event_name == 'workflow_dispatch' ||
+      ((github.event.workflow_run.conclusion != 'cancelled' || contains(github.event.workflow_run.path, '/ci.yml')) &&
+      (!contains(github.event.workflow_run.path, '/pr-description.yml') || github.event.workflow_run.actor.login == 'dependabot[bot]'))
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -36,7 +48,7 @@ jobs:
     # and a newer one replaces it. Any other run gets a group of its own.
     concurrency:
       group: >-
-        visual-review-${{ github.repository }}-${{ github.event.workflow_run.head_branch != github.event.repository.default_branch &&
+        visual-review-${{ github.repository }}-${{ inputs.sha || github.event.workflow_run.head_branch != github.event.repository.default_branch &&
         (github.event.workflow_run.event == 'pull_request' || contains(github.event.workflow_run.display_title, ' · PR #')) &&
         (contains(github.event.workflow_run.path, '/ci.yml') || contains(github.event.workflow_run.path, '/pr-gif.yml') ||
         contains(github.event.workflow_run.path, '/pr-description.yml')) &&

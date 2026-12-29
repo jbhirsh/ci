@@ -124,6 +124,16 @@ export function latestRun(api: Api, repo: string, workflow: string, sha: string)
 }
 
 /**
+ * The event as a pull_request's when it was started for one by number (start.ts), else as it is.
+ */
+export function asPullRequest(name: string, payload: Record<string, unknown>, repo: string, api: Api) {
+  const pr = (payload.inputs as { pr?: unknown } | undefined)?.pr;
+  if (name !== 'workflow_dispatch' || typeof pr !== 'string') return { name, payload };
+  if (!/^[1-9]\d*$/.test(pr)) throw new Error(`not a pull request number: ${pr}`);
+  return { name: 'pull_request', payload: { pull_request: api('GET', `repos/${repo}/pulls/${pr}`) } };
+}
+
+/**
  * The reviews an event calls for.
  *
  * @param event mockupIssue: the issue a hand run's shots mock up, from their manifest. null: not a
@@ -289,8 +299,7 @@ export function main(
     retake({ run: payload.workflow_run, repo, main, workflow: s.workflow, api, log: console.log });
   }
   const found = targets({
-    name: env.GITHUB_EVENT_NAME ?? '',
-    payload,
+    ...asPullRequest(env.GITHUB_EVENT_NAME ?? '', payload, repo, api),
     repo,
     main,
     workflow: s.workflow,

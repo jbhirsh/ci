@@ -12,6 +12,7 @@ import { newest } from '../lib/github.ts';
 import { pullOfRun } from '../lib/run-pr.ts';
 import { place } from '../describe/describe.ts';
 import { BOT, parseRecord, recordLine } from './record.ts';
+import { asPullRequest } from './find.ts';
 import { settings } from './settings.ts';
 import type { Api } from '../lib/comment.ts';
 import { isMain } from '../lib/entry.ts';
@@ -124,6 +125,8 @@ export function main(env: Record<string, string | undefined>, api: Api = ghApi) 
       return 'skipped';
     }
     payload = { pull_request: found.pull };
+  } else {
+    ({ payload } = asPullRequest(env.GITHUB_EVENT_NAME ?? '', payload, repo, api));
   }
   return waiting({
     payload,

@@ -40,13 +40,16 @@ export function parseTarget(text: string): Target {
 }
 
 /**
- * Whether the job's event may be only a tick or untick of Screens approved. A finished description
- * run doesn't say what was edited, so review.ts answers from the last status where that is safe.
+ * Whether the job's event may be only a tick or untick of Screens approved. A start from the
+ * description's job (start.ts), like its finish, doesn't say what was edited. So review.ts answers
+ * from the last status where that is safe.
  */
 export function ticked(env: Record<string, string | undefined>) {
   const name = env.GITHUB_EVENT_NAME;
-  if (!env.GITHUB_EVENT_PATH || !(name === 'workflow_run' || name?.startsWith('pull_request'))) return false;
+  const known = name === 'workflow_run' || name === 'workflow_dispatch' || name?.startsWith('pull_request');
+  if (!env.GITHUB_EVENT_PATH || !known) return false;
   const payload = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
+  if (name === 'workflow_dispatch') return typeof payload.inputs?.pr === 'string';
   return name === 'workflow_run' ? isDescriptionRun(payload.workflow_run) : tickEdit(payload);
 }
 
