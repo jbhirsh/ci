@@ -5,7 +5,7 @@ name: PR close
 #
 # - A new group needs a line (sync/pr-close.test.ts).
 # - Spell a `github.ref` group with the merge ref: after a merge, the ref is the base.
-# - Left to cancel-older: paid autofix, pictures by hand, groups named by commit.
+# - Left to cancel-older: paid autofix and pictures by hand.
 #
 # The canonical copy (sync/manifest.json): change it in jbhirsh/ci, never in an app.
 on:

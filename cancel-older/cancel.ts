@@ -96,23 +96,22 @@ function cancelFollowUps(
     head: { sha: string };
   }[];
   if (pulls.some((p) => p.number !== pr && p.state === 'open' && p.head.sha === sha)) return;
-  // Their waiting runs are useless for this commit now. A running one may be posting, so it finishes.
-  for (const workflow of ['visual-review.yml', 'review-when-green.yml']) {
-    for (const status of ['queued', 'pending']) {
-      try {
-        const route = `repos/${repo}/actions/workflows/${workflow}/runs?status=${status}&per_page=100`;
-        for (const run of (api('GET', route) as { workflow_runs: Run[] }).workflow_runs) {
-          if (!run.display_title?.endsWith(` · ${sha}`)) continue;
-          try {
-            api('POST', `repos/${repo}/actions/runs/${run.id}/cancel`);
-            say(`Cancelled ${workflow} run ${run.id} (${sha.slice(0, 7)}).`);
-          } catch (error) {
-            say(`::notice::cancel-older: run ${run.id} wasn't cancelled: ${(error as Error).message}`);
-          }
+  // Its waiting runs are useless for this commit now. A running one may be posting, so it finishes.
+  const workflow = 'visual-review.yml';
+  for (const status of ['queued', 'pending']) {
+    try {
+      const route = `repos/${repo}/actions/workflows/${workflow}/runs?status=${status}&per_page=100`;
+      for (const run of (api('GET', route) as { workflow_runs: Run[] }).workflow_runs) {
+        if (!run.display_title?.endsWith(` · ${sha}`)) continue;
+        try {
+          api('POST', `repos/${repo}/actions/runs/${run.id}/cancel`);
+          say(`Cancelled ${workflow} run ${run.id} (${sha.slice(0, 7)}).`);
+        } catch (error) {
+          say(`::notice::cancel-older: run ${run.id} wasn't cancelled: ${(error as Error).message}`);
         }
-      } catch (error) {
-        say(`::notice::cancel-older: ${workflow}'s ${status} runs weren't listed: ${(error as Error).message}`);
       }
+    } catch (error) {
+      say(`::notice::cancel-older: ${workflow}'s ${status} runs weren't listed: ${(error as Error).message}`);
     }
   }
 }

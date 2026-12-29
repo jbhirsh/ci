@@ -82,7 +82,7 @@ describe('appName', () => {
 describe('selftest', () => {
   it('passes an app that holds none of the files, or has no settings', () => {
     expect(selftest(app({}))[0]).toBe('sync: 49 synced files (no app named, so every entry) fit this checkout.');
-    expect(selftest(app({}), 'BoardGames')[0]).toBe('sync: BoardGames holds 34 synced files; they fit this checkout.');
+    expect(selftest(app({}), 'BoardGames')[0]).toBe('sync: BoardGames holds 33 synced files; they fit this checkout.');
   });
 
   it('passes an app whose files and settings differ from this repo’s: that is the sync’s job', () => {

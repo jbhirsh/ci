@@ -1,14 +1,13 @@
 name: Re-run unstarted jobs
 
 # Reruns, up to three times, jobs GitHub never started for lack of a runner
-# (jbhirsh/ci's rerun-unstarted/rerun.ts). It waits via workflow_run, as a run can't rerun
-# itself. Unlisted workflows are left alone. So are runs where a job fails because
-# another didn't run (BoardGames' "Join the screenshots"): that job did run.
+# (jbhirsh/ci's rerun-unstarted/rerun.ts). It waits by workflow_run.
+# A run where a job fails because another didn't run is left alone.
 #
 # Needs the CI app (CI_APP_CLIENT_ID or CI_APP_ID, and CI_APP_PRIVATE_KEY) with Actions
 # read and write.
 #
-# Canonical copy for every app (sync/manifest.json); change it in jbhirsh/ci, never in an app.
+# Only sift has it (sync/manifest.json), for its macOS jobs. Change it in jbhirsh/ci.
 on:
   workflow_run:
     workflows:

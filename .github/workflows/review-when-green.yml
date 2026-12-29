@@ -32,26 +32,27 @@ on:
 
 permissions: {}
 
-# The commit, so a later push or merge can find and cancel this run (cancel-older/).
-run-name: review-green-draft · ${{ github.event.sha || github.event.workflow_run.head_sha }}
-
 jobs:
   review:
     name: review-green-draft
     # A red run or status is skipped, except a wait for the owner's tick. On main, only the runs
-    # named here post on a draft's commit, and their posts may start no workflow themselves.
+    # named here post on a draft's commit, maybe waking nothing. BoardGames' Visual review posts
+    # as the CI app, which wakes this.
     if: >-
       (github.event_name == 'status' &&
       (github.event.state == 'success' || contains(github.event.description, 'tick "'))) ||
       (github.event_name == 'workflow_run' &&
       contains(fromJSON('["success", "skipped", "neutral"]'), github.event.workflow_run.conclusion) &&
+      (github.event.workflow.name != 'Visual review' || github.event.repository.name != 'BoardGames') &&
       (github.event.workflow_run.head_branch != github.event.repository.default_branch ||
       (github.event.workflow_run.conclusion != 'skipped' &&
       (startsWith(github.event.workflow.name, 'Smoke gate') ||
       contains(fromJSON('["Visual review", "PR GIFs attach"]'), github.event.workflow.name)))))
-    # One at a time for each commit; a waiting one is replaced by the newest.
+    # One runs and one waits: a later one replaces the one waiting before it takes a runner. So
+    # each looks at every draft (every-draft below).
     concurrency:
-      group: review-green-${{ github.event.sha || github.event.workflow_run.head_sha }}
+      group: review-green
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -72,3 +73,4 @@ jobs:
         with:
           token: ${{ github.token }}
           app-token: ${{ steps.app.outputs.token }}
+          every-draft: true
