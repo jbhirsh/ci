@@ -242,14 +242,14 @@ export const MARK_GONE = `document.getAnimations().forEach((a) => {
   if (end && end.opacity === '0') t.setAttribute('data-lint-gone', '');
 })`;
 
-// wait for images and two frames before judging motion. An unstarted hero reel was measured in one run,
-// not the next. The ten seconds only end a hang, and fail the capture.
+// wait for images and two frames before judging motion. The minute only ends a hang. BoardGames' shelf
+// took just over 7 s for two frames on a CI runner.
 export const LOADED = `new Promise((done, fail) => {
   const images = [...document.images].filter((i) => i.loading !== 'lazy' && i.currentSrc);
   const hang = setTimeout(() => {
     const out = images.filter((i) => !i.complete).map((i) => i.currentSrc);
-    fail(new Error('the page was still loading after 10 s: ' + (out.join(', ') || 'no frame was drawn')));
-  }, 10000);
+    fail(new Error('the page was still loading after 60 s: ' + (out.join(', ') || 'no frame was drawn')));
+  }, 60000);
   const loaded = (i) => i.complete ? 0 : new Promise((r) => {
     i.addEventListener('load', r, { once: true });
     i.addEventListener('error', r, { once: true });
