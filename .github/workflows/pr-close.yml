@@ -1,0 +1,41 @@
+name: PR close
+
+# Cancels a closed PR's checks without waiting for a runner. GitHub applies a `concurrency` group
+# when it queues a job. So each job here joins one check's group.
+#
+# - A new group needs a line (sync/pr-close.test.ts).
+# - Spell a `github.ref` group with the merge ref: after a merge, the ref is the base.
+# - Left to cancel-older: paid autofix, pictures by hand, groups named by commit.
+#
+# The canonical copy (sync/manifest.json): change it in jbhirsh/ci, never in an app.
+on:
+  pull_request:
+    types: [closed]
+
+permissions: {}
+
+jobs:
+  cancel:
+    name: Cancel
+    strategy:
+      fail-fast: false
+      matrix:
+        group:
+          - ci-${{ github.event.pull_request.number }}
+          - CI-refs/pull/${{ github.event.pull_request.number }}/merge
+          - claude-review-${{ github.event.pull_request.number }}-review
+          - pr-description-${{ github.repository }}-${{ github.event.pull_request.number }}
+          - pr-gif-make-${{ github.repository }}-${{ github.event.pull_request.number }}
+          - pr-gif-record-${{ github.repository }}-${{ github.event.pull_request.number }}
+          - visual-review-${{ github.repository }}-${{ github.event.pull_request.number }}
+          - e2e-pr-${{ github.event.pull_request.number }}
+          - visual-shots-pr-${{ github.event.pull_request.number }}
+          - eval-${{ github.event.pull_request.number }}
+          - visual-refs/pull/${{ github.event.pull_request.number }}/merge
+          - Code Security-refs/pull/${{ github.event.pull_request.number }}/merge
+          - Mutation-refs/pull/${{ github.event.pull_request.number }}/merge
+          - Mutation Testing-refs/pull/${{ github.event.pull_request.number }}/merge
+    concurrency:
+      group: ${{ matrix.group }}
+      cancel-in-progress: true
+    uses: jbhirsh/ci/.github/workflows/no-op.yml@main

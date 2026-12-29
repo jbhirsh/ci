@@ -1,0 +1,72 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
+
+const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
+const doc = (file: string) => parse(read(file));
+const canonical = doc('./callers/pr-close.yml');
+const groups: string[] = canonical.jobs.cancel.strategy.matrix.group;
+
+/** This repo's workflows and every copy the apps are sent. */
+const workflows = [
+  '../.github/workflows/',
+  './callers/',
+  '../gif/callers/',
+  './variants/BoardGames/',
+  './variants/sift/',
+]
+  .flatMap((dir) => readdirSync(new URL(dir, import.meta.url)).map((file) => `${dir}${file}`))
+  .filter((file) => file.endsWith('.yml'));
+
+/** A check's concurrency groups, when it runs on a PR, follows a run or is called. */
+function groupsOf(file: string): string[] {
+  const workflow = doc(file);
+  const on = JSON.stringify(workflow.on);
+  if (file.endsWith('pr-close.yml') || !/pull_request|workflow_run|workflow_call/.test(on)) return [];
+  const held = [workflow, ...Object.values<{ concurrency?: { group: string } }>(workflow.jobs ?? {})];
+  return held.flatMap((h) =>
+    h.concurrency ? [h.concurrency.group.replace('${{ github.workflow }}', workflow.name)] : [],
+  );
+}
+
+/** A queue for the repository or a branch’s reports: no PR’s own check. */
+const SHARED = /^(rerun-unstarted|sync-files-|readme-screenshots|job-reports-)/;
+
+/** Left to cancel-older, which checks what a group name can't (pr-close.yml's header). */
+const LEFT = /^(claude-autofix-|pr-gif-attach-|review-green-)/;
+
+describe('the run that cancels a closed PR’s checks', () => {
+  it("is this repo's own, apart from nothing", () => {
+    expect(read('./callers/pr-close.yml')).toBe(read('../.github/workflows/pr-close.yml'));
+  });
+
+  it('runs only on a close, holds no token and takes no runner', () => {
+    expect(canonical.on).toEqual({ pull_request: { types: ['closed'] } });
+    expect(canonical.permissions).toEqual({});
+    expect(canonical.jobs.cancel.concurrency).toEqual({ group: '${{ matrix.group }}', 'cancel-in-progress': true });
+    expect(canonical.jobs.cancel.uses).toBe('jbhirsh/ci/.github/workflows/no-op.yml@main');
+    expect(doc('../.github/workflows/no-op.yml').jobs.nothing.if).toBe("github.event_name == 'never'");
+  });
+
+  it('names only groups of this PR, so never a main run or another close', () => {
+    for (const group of groups) {
+      expect(group).toMatch(/github\.event\.pull_request\.number/);
+      expect(group).not.toContain('github.ref');
+      expect(group).not.toContain('-closed');
+    }
+  });
+
+  it('leaves alone a paid fix, pictures by hand and what a commit names', () => {
+    for (const group of groups) {
+      expect(group).not.toMatch(LEFT);
+      expect(group).not.toContain('head.sha');
+    }
+  });
+
+  it('has a line for each group a check here or in a synced copy uses', () => {
+    const missing = workflows
+      .flatMap((file) => groupsOf(file).map((group) => ({ file, prefix: group.split('${{')[0]! })))
+      .filter(({ prefix }) => !SHARED.test(prefix) && !LEFT.test(prefix) && !groups.some((g) => g.startsWith(prefix)));
+    expect(missing, 'add a line to sync/callers/pr-close.yml for each:').toEqual([]);
+  });
+});
