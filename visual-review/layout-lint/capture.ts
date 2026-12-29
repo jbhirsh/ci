@@ -663,10 +663,9 @@ export function cropScreen(screen: Screen, c0: CropBox, viewportHeight: number):
             const y0 = Math.max(0, f.box.y - c.y - c.sy);
             const x1 = Math.min(c.w, f.box.x - c.x - c.sx + f.box.w);
             const y1 = Math.min(h, f.box.y - c.y - c.sy + f.box.h);
-            // a region mostly below the picture (next row's 14px) is another part: under a third isn't drawn.
-            // Outside on one side, its share is negative. Outside on both it isn't, so x is checked too
-            const share = ((x1 - x0) * (y1 - y0)) / (f.box.w * f.box.h);
-            return x1 > x0 && share >= 0.3 ? [{ ...f, box: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } }] : [];
+            // a region mostly below the picture (next row's 14px) is another part: under a third isn't drawn
+            const share = (Math.max(0, x1 - x0) * Math.max(0, y1 - y0)) / (f.box.w * f.box.h);
+            return share >= 0.3 ? [{ ...f, box: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } }] : [];
           }),
         }
       : {}),
