@@ -5,6 +5,7 @@
 // A test moved when it reads the same on both sides. Where this can't tell, the file counts as
 // changed, which only mutates more.
 
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import type ts from 'typescript';
 import { named } from './named.ts';
@@ -239,7 +240,13 @@ function writer(api: typeof ts, of: Reads['before'], mutated: (file: string) => 
   };
   return (file: string, text: string) => {
     const runner = END_TO_END.test(file) ? 'end to end\n' : '';
-    return outline(api, file, text, find).tests.map((test) => ({ file, test: runner + write(test) }));
+    // Only a digest is kept. A test's text holds every file it shares, so a large PR's took over 4 GB.
+    return outline(api, file, text, find).tests.map((test) => ({
+      file,
+      test: createHash('sha256')
+        .update(runner + write(test))
+        .digest('hex'),
+    }));
   };
 }
 
