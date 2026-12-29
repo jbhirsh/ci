@@ -37,6 +37,7 @@ export type Rule =
   | 'line-length'
   | 'early-wrap'
   | 'body-size'
+  | 'field-size'
   | 'gap-scale'
   | 'gutter'
   | 'motion'
@@ -116,6 +117,8 @@ export type Item = {
   edge?: { fg: string; bg: string; ratio: number; what: 'border' | 'fill' };
   /** a ticked checkbox whose tick the browser draws, not the app */
   nativeTick?: boolean;
+  /** the text size of a field a person types or picks text in (input, select, text area, editable box) */
+  typeSize?: number;
   /** drawn inline in running text (display: inline), whose gap to its neighbours is a space, not a spacing choice */
   inline?: boolean;
   /** in a sentence that is left out, as the screen's end cuts it */

@@ -1,5 +1,5 @@
 // The design numbers (ci#317, step 8): DESIGN.md's figures checked on a screen's items. Edge
-// contrast (WCAG 1.4.11), line length, body text floor, spacing scale and 16px phone gutter.
+// contrast (WCAG 1.4.11), line length, body and field text floors, spacing scale and 16px phone gutter.
 // Findings name the missed number.
 
 import type { Finding, Item, Ok, Rule, Screen } from './types.ts';
@@ -11,6 +11,8 @@ export const LINE_WARN = 66;
 export const LINE_FAIL = 80;
 /** Text that runs over more than one line (a paragraph) is body text, which DESIGN.md keeps at 14px or more. */
 export const BODY_MIN = 14;
+/** The smallest text a phone's field takes without iOS Safari zooming in. */
+export const FIELD_MIN = 16;
 /** The gaps DESIGN.md allows between siblings, and the step a larger gap between groups moves in. */
 export const GAPS: readonly number[] = [4, 8, 12, 16, 24];
 const BIG_GAP_STEP = 8;
@@ -111,6 +113,21 @@ export function bodySize(screen: Screen): Finding[] {
         'body-size',
         `${i.label} is body text set smaller than ${BODY_MIN}px`,
         `${px(i.font!.size)} over ${i.lines} lines, body text is ${BODY_MIN}px or more`,
+      ),
+    );
+}
+
+/** A phone field is 16px or more: iOS Safari zooms into a smaller one that is tapped. */
+export function fieldSize(screen: Screen): Finding[] {
+  if ((screen.viewport ?? screen.width) > PHONE_MAX) return [];
+  return screen.items
+    .filter((i) => i.typeSize !== undefined && i.typeSize < FIELD_MIN)
+    .map((i) =>
+      make(
+        i,
+        'field-size',
+        `${i.label} is a field set smaller than ${FIELD_MIN}px, so iPhone zooms into it`,
+        `${px(i.typeSize!)}, a field's text on a phone is ${FIELD_MIN}px or more`,
       ),
     );
 }
@@ -418,6 +435,7 @@ export const numberFindings = (screen: Screen): Finding[] => [
   ...lineLength(screen),
   ...earlyWrap(screen),
   ...bodySize(screen),
+  ...fieldSize(screen),
   ...gapScale(screen),
   ...gutter(screen),
   ...rowAlign(screen),

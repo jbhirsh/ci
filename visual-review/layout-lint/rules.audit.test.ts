@@ -43,6 +43,7 @@ const PROOF_OF: Record<string, string> = {
   'line-length': NUMBERS,
   'early-wrap': NUMBERS,
   'body-size': NUMBERS,
+  'field-size': NUMBERS,
   'gap-scale': NUMBERS,
   gutter: NUMBERS,
   'row-align': NUMBERS,

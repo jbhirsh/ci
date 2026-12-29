@@ -59,6 +59,7 @@ export const CHECK_OF: Record<string, string> = {
   'line-length': 'Readable',
   'early-wrap': 'Readable',
   'body-size': 'Text sizes',
+  'field-size': 'Text sizes',
   'gap-scale': 'Spacing',
   gutter: 'Spacing',
   motion: 'Motion length',
@@ -83,7 +84,7 @@ export const STEPS: Record<string, string[]> = {
   Alignment: ['Find columns and rows of things', 'A column shares one left edge', 'A row shares one middle line'],
   'Text sizes': [
     'Collect every text size on the screen',
-    'They must come from one scale, with paragraphs at 14px or more',
+    'They must come from one scale, with paragraphs at 14px or more, and a phone’s fields at 16px',
     'No one-off sizes',
   ],
   'Tap areas': [

@@ -4,6 +4,8 @@ import {
   bodySize,
   BODY_MIN,
   edgeContrast,
+  FIELD_MIN,
+  fieldSize,
   gapScale,
   GAPS,
   gutter,
@@ -186,6 +188,21 @@ describe('the spacing scale', () => {
       item('c', at(16, 58, 100, 20), { parent: 'p' }),
     ];
     expect(gapScale(screen(grid)).map((f) => f.item)).toEqual(['c']);
+  });
+});
+
+describe('field text on a phone', () => {
+  const field = (typeSize?: number) => item('f', at(16, 0, 300, 44), { kind: 'control', typeSize });
+  it('passes 16px, and a piece that is no field', () => {
+    expect(fieldSize(screen([field(FIELD_MIN), field()]))).toEqual([]);
+  });
+  it('flags a smaller one', () => {
+    const [f] = fieldSize(screen([field(14)]));
+    expect(f).toMatchObject({ rule: 'field-size', severity: 'fix', item: 'f' });
+    expect(f!.measured).toBe("14px, a field's text on a phone is 16px or more");
+  });
+  it('leaves a wide screen alone, where nothing zooms', () => {
+    expect(fieldSize(screen([field(14)], 1470))).toEqual([]);
   });
 });
 

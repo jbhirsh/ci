@@ -868,6 +868,8 @@ export const MEASURE = String.raw`(() => {
       // a box for several lines is taller than a one-line field by what it is for
       if ((kind === 'control' || kind === 'box') && (tag === 'textarea' || el.querySelector('textarea'))) it.multiline = true;
       if ((kind === 'control' || kind === 'box') && (el.matches('input,select,textarea,[role=textbox],[role=combobox],[role=spinbutton],[role=searchbox]') || el.querySelector('input,select,textarea'))) it.field = true;
+      // the text size a person taps into: iOS Safari zooms the page when it is under 16px
+      if (el.matches('input:not([type]),input[type=text],input[type=search],input[type=email],input[type=url],input[type=tel],input[type=number],input[type=password],input[type=date],input[type=time],input[type=datetime-local],input[type=month],input[type=week],select,textarea,[contenteditable]:not([contenteditable=false])') && !el.matches(':disabled')) it.typeSize = parseFloat(cs.fontSize);
       // what sets a field or a switch apart from what is round it (WCAG 1.4.11): its border or its fill, whichever stands out more, against the plain colour behind it
       // a switch, checkbox or radio that shows words or a picture is known by them (a segmented option, an icon button), so only a field or a bare mark needs its edge
       // a card that is one label round a checkbox or radio is known by the mark and its words
