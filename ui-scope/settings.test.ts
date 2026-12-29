@@ -53,12 +53,14 @@ describe('sameScreens', () => {
         () => '{',
       ),
     ).toBe(false);
-    expect(
-      sameScreens(
-        FILE,
-        () => 'null',
-        () => 'null',
-      ),
-    ).toBe(false);
+    for (const text of ['null', '[]', '3']) {
+      expect(
+        sameScreens(
+          FILE,
+          () => text,
+          () => text,
+        ),
+      ).toBe(false);
+    }
   });
 });
