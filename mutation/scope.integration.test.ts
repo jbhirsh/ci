@@ -2,6 +2,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { stepOutputs } from '../lib/test-script.ts';
 import { gitScope, main, scopeEntries, scopeFor } from './scope.ts';
 import { cleanRepos, isolateGit, repo } from './test-repo.ts';
+// Loads Prettier and its plugins for TypeScript, so no one test waits for them.
+import 'prettier';
+import 'prettier/plugins/estree';
+import 'prettier/plugins/typescript';
 
 // A real history in a throwaway repository: the base on main, the PR a
 // branch from it.

@@ -122,7 +122,9 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
     const at = { route: '/', path: '/' };
     let page: Page;
     beforeAll(async () => {
-      page = await browser.newPage();
+      page = await sitePage(NAMES);
+      // A browser's first load takes longer than a shot.
+      await page.goto(ORIGIN);
     });
 
     /** Shoots `offered` from a search file, and returns what `look` reads on each shot's page. */

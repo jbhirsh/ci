@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
-import { PNG } from 'pngjs';
+import { quickPng } from '../../lib/test-pixels.ts';
 import { checkCrops, cropFaults, measureCrops } from './crops.ts';
 import { pageHtml } from './page.ts';
 import { sharedLaunch } from './test-capture.ts';
@@ -72,9 +72,8 @@ const P = { x: 200, y: 100, w: 60, h: 30 };
 /** A page as `pageHtml` writes it, with one finding whose two crops are cut from plain pictures. */
 const generated = () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'cropgate-'));
-  const picture = new PNG({ width: 402, height: 300 });
-  picture.data.fill(120);
-  for (const name of ['mock.png', 'build.png']) writeFileSync(path.join(dir, name), PNG.sync.write(picture));
+  const picture = quickPng({ width: 402, height: 300, data: new Uint8Array(402 * 300 * 4).fill(120) });
+  for (const name of ['mock.png', 'build.png']) writeFileSync(path.join(dir, name), picture);
   const row = {
     n: 1,
     mark: 'fix' as const,

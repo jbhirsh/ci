@@ -53,6 +53,8 @@ async function launched(): Promise<Browser> {
   const options = { serviceWorkers: 'block' } as const;
   const context = await browser.newContext(options);
   const page = await context.newPage();
+  // A browser's first load takes longer than the later ones.
+  await page.goto('data:text/html,<p>ready</p>');
   context.newPage = async () => page;
   context.close = async () => {
     context.removeAllListeners();

@@ -10,6 +10,10 @@ import { cleanRepos, isolateGit, repo, writeFiles } from './test-repo.ts';
 import { parts } from '../lib/test-parts.ts';
 import { stepOutputs } from '../lib/test-script.ts';
 import { SOURCE, baseline } from './test-caught.ts';
+// Loads Prettier and its plugins for TypeScript, so no one test waits for them.
+import 'prettier';
+import 'prettier/plugins/estree';
+import 'prettier/plugins/typescript';
 
 let restore = () => {};
 beforeAll(() => void (restore = isolateGit()));

@@ -21,9 +21,9 @@ const found = async (dialTop: number) => {
   const f = path.join(mkdtempSync(path.join(tmpdir(), 'op-')), 'index.html');
   writeFileSync(
     f,
-    `<!doctype html><html lang="en"><meta charset="utf-8"><title>t</title><body style="margin:0;background:#000;color:#fff;font:14px system-ui"><main><h1>Timer</h1><div style="position:relative;margin:16px;height:420px"><button style="position:absolute;right:0;top:0;z-index:2;height:32px;border-radius:16px;padding:0 12px">1:30</button><svg viewBox="0 0 340 340" width="336" height="336" aria-hidden="true" style="position:absolute;left:0;top:${dialTop}px;pointer-events:none"><circle cx="170" cy="170" r="150" fill="none" stroke="#39f" stroke-width="12"/></svg></div></main>`,
+    `<!doctype html><html lang="en"><meta charset="utf-8"><title>t</title><body style="margin:0;background:#000;color:#fff;font:14px system-ui"><main><h1>Timer</h1><div style="position:relative;margin:16px;width:170px;height:210px"><button style="position:absolute;right:0;top:0;z-index:2;height:32px;border-radius:16px;padding:0 12px">1:30</button><svg viewBox="0 0 340 340" width="168" height="168" aria-hidden="true" style="position:absolute;left:0;top:${dialTop}px;pointer-events:none"><circle cx="170" cy="170" r="150" fill="none" stroke="#39f" stroke-width="12"/></svg></div></main>`,
   );
-  const { screen } = await read(`file://${f}`, { height: 560, fits: true, ink: true });
+  const { screen } = await read(`file://${f}`, { height: 320, fits: true, ink: true });
   return overlapping(screen).map((x) => x.title);
 };
 

@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { webkit } from 'playwright';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { alike, mockEdits, padded, placedAlike, stressFindings } from './rules.ts';
 import type { Item, Screen } from './types.ts';
 import { sharedCapture } from './test-capture.ts';
@@ -90,8 +90,11 @@ describe.skipIf(!hasBrowser)('stress, on real pages', () => {
 describe.skipIf(!hasBrowser)('mock-edit, on real pages', () => {
   const feature = (text: string) =>
     `<h1 style="font-size:20px">Games</h1><p>Welcome back</p><section data-lint-feature="new"><button style="height:44px">${text}</button></section>`;
+  let main: Screen;
+  beforeAll(async () => {
+    main = await shot(feature('Add'), 402, true, true);
+  });
   const edits = async (mockHeading: string) => {
-    const main = await shot(feature('Add'), 402, true, true);
     const mock = await shot(feature('Add').replace('Games', mockHeading), 402, true, true);
     return mockEdits(mock, main);
   };

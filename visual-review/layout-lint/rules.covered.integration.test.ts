@@ -121,11 +121,13 @@ describe.skipIf(!hasBrowser)('a bar that sticks under another bar', () => {
     expect(await found('buried', over, 800)).toEqual([expect.stringContaining('Games')]);
   });
 
-  it('overlaps it when only its edge is under, though scrolling back parts them', async () => {
-    const buttons = (top: number) =>
+  it.each([
+    ['overlaps it when only its edge is under, though scrolling back parts them', 49, 1],
+    ['does not overlap it when it sticks right below', 53, 0],
+  ])('%s', async (_, top, overlaps) => {
+    const buttons =
       header.replace('Games', '<button style="position:absolute;inset:0;padding:0">Sort</button>') +
       `<div style="height:300px"></div><div style="position:sticky;top:${top}px;height:40px;background:#fff"><button style="width:100%;height:40px;padding:0">Filters</button></div><div style="height:1600px"></div>`;
-    expect(await found('overlapping', buttons(49), 800)).not.toEqual([]);
-    expect(await found('overlapping', buttons(53), 800)).toEqual([]);
+    expect(await found('overlapping', buttons, 800)).toHaveLength(overlaps);
   });
 });
