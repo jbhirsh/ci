@@ -27,7 +27,7 @@ const RUN: { numRuns: number; seed?: number } = {
   ...(SEED === undefined ? {} : { seed: SEED }),
 };
 /** A share of the runs, for a property split in SHARES. A seed set by hand gives each part its own. */
-const SHARES = 40;
+const SHARES = 100;
 const share = (part: number) => ({
   numRuns: RUNS / SHARES,
   ...(SEED === undefined ? {} : { seed: SEED + part - 1 }),
@@ -326,25 +326,28 @@ describe('parseTable', () => {
 });
 
 describe('renderTable', () => {
-  it('writes a block that holds no raw comment, and is stable: read and written again it is the same', async () => {
-    await fc.assert(
-      fc.property(messy, (text) => {
-        const t = parseTable(text, REPO);
-        const out = renderTable(t, REPO, { heading: true });
-        expect(out).not.toContain('<!--');
-        expect(out).not.toContain('-->');
-        expect(renderTable(parseTable(out, REPO), REPO, { heading: true })).toBe(out);
-        // Whatever was typed, no more summaries say (current) than were read as current.
-        const current = out
-          .split('\n')
-          .filter((l) =>
-            /^<summary>(?:<b>👉 )?<a href=[^>]*><code>[0-9a-f]{7}<\/code><\/a>(?:<\/b>)? \(current\)/.test(l),
-          );
-        expect(current.length).toBeLessThanOrEqual(t.rows.filter((r) => r.current).length);
-      }),
-      RUN,
-    );
-  });
+  it.each(parts(10))(
+    'writes a block that holds no raw comment, and is stable: read and written again it is the same (part %i)',
+    async (part) => {
+      await fc.assert(
+        fc.property(messy, (text) => {
+          const t = parseTable(text, REPO);
+          const out = renderTable(t, REPO, { heading: true });
+          expect(out).not.toContain('<!--');
+          expect(out).not.toContain('-->');
+          expect(renderTable(parseTable(out, REPO), REPO, { heading: true })).toBe(out);
+          // Whatever was typed, no more summaries say (current) than were read as current.
+          const current = out
+            .split('\n')
+            .filter((l) =>
+              /^<summary>(?:<b>👉 )?<a href=[^>]*><code>[0-9a-f]{7}<\/code><\/a>(?:<\/b>)? \(current\)/.test(l),
+            );
+          expect(current.length).toBeLessThanOrEqual(t.rows.filter((r) => r.current).length);
+        }),
+        { ...share(part), numRuns: RUNS / 10 },
+      );
+    },
+  );
 
   it.each(parts(SHARES))(
     'writes, reads and writes again the same table, for a table of any shape (part %i)',
