@@ -22,14 +22,15 @@ on:
   workflow_call:
 
 jobs:
-  # Never a fork's run: its code wrote the pages, which the repository's site would serve. Dependabot's
-  # token can't push or comment.
+  # Never a fork's run: its pages would be served here. Dependabot's token can't
+  # push. A canceled run starts no job, so a timed-out last run goes unreported.
   publish:
     name: Publish job reports
     if: >-
       github.actor != 'dependabot[bot]' && (
       (github.event_name == 'workflow_run' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.conclusion != 'cancelled' &&
       !(github.event.workflow_run.event == 'workflow_dispatch' && startsWith(github.event.workflow_run.head_branch, 'dependabot/'))) ||
       (github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository) ||

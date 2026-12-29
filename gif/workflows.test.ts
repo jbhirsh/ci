@@ -64,6 +64,17 @@ describe('pr-gif.yml', () => {
 });
 
 describe('pr-gif-attach.yml', () => {
+  it('takes no runner for a run it would ignore', () => {
+    expect(attach.jobs.check.if).toBe(
+      "github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure'",
+    );
+    // The other jobs need check, and run only on what it put out.
+    for (const name of ['make', 'attach', 'report']) {
+      expect([attach.jobs[name].needs].flat(), name).toContain('check');
+      expect(attach.jobs[name].if, name).toContain('needs.check.outputs.');
+    }
+  });
+
   it('checks out only the default branch, never the PR, and never where the token is', () => {
     for (const [name, job] of Object.entries(attach.jobs)) {
       for (const step of checkouts(job)) {
