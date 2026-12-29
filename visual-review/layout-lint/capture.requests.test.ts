@@ -54,6 +54,16 @@ function fake() {
   return { calls, on, open, page };
 }
 
+describe('capture with no picture', () => {
+  it('takes no screenshot and hands over no bytes', async () => {
+    const f = fake();
+    const shot = vi.spyOn(f.page, 'screenshot');
+    const { png: bytes } = await capture('http://x', [], 40, 40, f.open);
+    expect(shot).not.toHaveBeenCalled();
+    expect(bytes).toHaveLength(0);
+  });
+});
+
 describe('capture waits for the page to have its data', () => {
   it('measures only once every request the page made has been answered', async () => {
     const f = fake();
