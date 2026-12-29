@@ -1,0 +1,28 @@
+name: Holder
+
+# Throwaway proof, never to merge. It stands in for a PR's screenshot run.
+on:
+  pull_request:
+    types: [opened]
+
+concurrency:
+  group: visual-shots-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  part:
+    name: Part
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - run: tail -f /dev/null
+
+  last:
+    name: Last
+    needs: part
+    if: always()
+    runs-on: [self-hosted, no-such-runner]
+    steps:
+      - run: "true"

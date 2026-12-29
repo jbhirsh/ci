@@ -1,13 +1,8 @@
 name: PR close
 
-# Cancels a PR's replaced runs without waiting for a runner. GitHub applies a `concurrency` group
-# when it queues a run or a job.
+# Cancels a PR's replaced runs without waiting for a runner: GitHub applies `concurrency` as it
+# queues. On a close each job joins one check's group. On a push the run joins the screenshots'.
 #
-# - A close: each job here joins one check's group.
-# - A push: the run itself joins the screenshots' group and runs nothing. Their new run is
-#   dispatched by a later job, so the old one would hold runners until a runner took that job.
-# - The push's group is on the run, not a job: replaced while it waits, it leaves no check behind.
-#   A re-run takes no part, as it would cancel the newer screenshots.
 # - A new group needs a line (sync/pr-close.test.ts).
 # - Spell a `github.ref` group with the merge ref: after a merge, the ref is the base.
 # - Left to cancel-older: paid autofix and pictures by hand.
@@ -17,6 +12,9 @@ on:
   pull_request:
     types: [closed, synchronize]
 
+# New screenshots are dispatched late, so a push cancels the old ones here. The group is on
+# the run, so a replaced waiting run leaves no check. A re-run takes no part, as it
+# would cancel newer ones.
 concurrency:
   group: >-
     ${{ github.event.action == 'synchronize' && github.run_attempt == 1
