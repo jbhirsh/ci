@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { runAsScript } from '../../lib/test-script.ts';
 import { testPng } from '../../lib/test-pixels.ts';
+import './cli.ts';
 
 const CLI = fileURLToPath(new URL('./cli.ts', import.meta.url));
 

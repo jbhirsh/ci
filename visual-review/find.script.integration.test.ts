@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { runAsScript, stepOutputs } from '../lib/test-script.ts';
+import './find.ts';
 
 const REPO = 'jbhirsh/app';
 const FILE = path.join(import.meta.dirname, 'find.ts');
