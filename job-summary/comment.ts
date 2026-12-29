@@ -1,6 +1,6 @@
-// Keeps one PR comment with every job's summary, via job-reports.yml's comment
-// job. Later runs edit it in place, so nobody is notified. A workflow_run also
-// reports the commit's other finished runs (siblings.ts), as their comment
+// Keeps one PR comment with every job's summary, via job-reports.yml's last
+// step. Later runs edit it in place, so nobody is notified. A workflow_run also
+// reports the commit's other finished runs (siblings.ts), as their own
 // jobs may have been cancelled. It never fails the job.
 //
 //   node comment.ts   (env: RUN_ID, GITHUB_REPOSITORY, GH_TOKEN, GITHUB_EVENT_NAME)
