@@ -451,12 +451,20 @@ export function gitScope(root: string, baseRef: string, prettier: Prettier | nul
     git('diff', '--name-only', '-z', ...filter, base, 'HEAD')
       .split('\0')
       .filter(Boolean);
+  // Read once: finding what each test loads asks for the same files hundreds of times.
+  const shown = new Map<string, string | null>();
   const show = (rev: string, file: string) => {
-    try {
-      return git('show', `${rev}:${file}`);
-    } catch {
-      return null;
+    const name = `${rev}:${file}`;
+    let text = shown.get(name);
+    if (text === undefined) {
+      try {
+        text = git('show', name);
+      } catch {
+        text = null;
+      }
+      shown.set(name, text);
     }
+    return text;
   };
   // Without TypeScript, as before the install, a script counts as changed: that only over-counts.
   const api = typescriptFor(root);

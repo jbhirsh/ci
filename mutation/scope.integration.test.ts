@@ -66,6 +66,17 @@ describe('against a base in git', () => {
     expect(await scopeFor(app.root, 'main')).toEqual({ entries, reason: 'changed' });
   });
 
+  it('reads each file once, one the PR has none of included', () => {
+    const app = repo(base);
+    app.commit(edits);
+    const { io } = gitScope(app.root, 'HEAD~1', null);
+    const read = () => ['src/changed.ts', 'src/none.ts'].map(io.now);
+    const first = read();
+    expect(first).toEqual([edits['src/changed.ts'], null]);
+    app.commit({ 'src/changed.ts': 'export {};\n', 'src/none.ts': 'export {};\n' });
+    expect(read()).toEqual(first);
+  });
+
   it('mutates whole what a deleted test covered, by its name', async () => {
     const app = repo(base);
     app.git('checkout', '-q', '-b', 'pr');
