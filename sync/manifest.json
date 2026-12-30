@@ -167,6 +167,16 @@
       "apps": ["BoardGames"]
     },
     {
+      "path": "e2e/lib/must.ts",
+      "source": "lib/must.ts",
+      "apps": ["BoardGames"]
+    },
+    {
+      "path": "e2e/coverage/triggers.ts",
+      "source": "visual-coverage/triggers.ts",
+      "apps": ["BoardGames"]
+    },
+    {
       "path": "e2e/coverage/keys.ts",
       "source": "visual-coverage/keys.ts",
       "apps": ["BoardGames"]
@@ -215,6 +225,16 @@
       "path": "e2e/coverage/coverage.spec.ts",
       "source": "visual-coverage/templates/coverage.spec.ts.tmpl",
       "apps": ["BoardGames"]
+    },
+    {
+      "path": "tests/visual/lib/must.ts",
+      "source": "lib/must.ts",
+      "apps": ["fog-and-frontier"]
+    },
+    {
+      "path": "tests/visual/coverage/triggers.ts",
+      "source": "visual-coverage/triggers.ts",
+      "apps": ["fog-and-frontier"]
     },
     {
       "path": "tests/visual/coverage/keys.ts",

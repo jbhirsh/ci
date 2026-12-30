@@ -13,7 +13,7 @@ const app = (files: Record<string, string>) => {
 };
 
 describe("this repo's manifest", () => {
-  it('loads, and holds these forty-nine files, in order', () => {
+  it('loads, and holds these fifty-three files, in order', () => {
     expect(loadManifest().files.map((f) => f.path)).toEqual([
       '.github/pull_request_template.md',
       '.github/ISSUE_TEMPLATE/feature.md',
@@ -37,18 +37,20 @@ describe("this repo's manifest", () => {
       '.github/workflows/claude-review.yml',
       'eslint.playwright.js',
       'eslint.shared.config.js',
-      ...['e2e/coverage', 'tests/visual/coverage'].flatMap((dir) =>
+      ...['e2e', 'tests/visual'].flatMap((dir) =>
         [
-          'keys.ts',
-          'patterns.ts',
-          'crawl.ts',
-          'owner.ts',
-          'panels.ts',
-          'settle.ts',
-          'record.ts',
-          'progress.ts',
-          'generate.ts',
-          'coverage.spec.ts',
+          'lib/must.ts',
+          'coverage/triggers.ts',
+          'coverage/keys.ts',
+          'coverage/patterns.ts',
+          'coverage/crawl.ts',
+          'coverage/owner.ts',
+          'coverage/panels.ts',
+          'coverage/settle.ts',
+          'coverage/record.ts',
+          'coverage/progress.ts',
+          'coverage/generate.ts',
+          'coverage/coverage.spec.ts',
         ].map((f) => `${dir}/${f}`),
       ),
       'e2e/axe-check.ts',
@@ -82,8 +84,8 @@ describe('appName', () => {
 
 describe('selftest', () => {
   it('passes an app that holds none of the files, or has no settings', () => {
-    expect(selftest(app({}))[0]).toBe('sync: 50 synced files (no app named, so every entry) fit this checkout.');
-    expect(selftest(app({}), 'BoardGames')[0]).toBe('sync: BoardGames holds 34 synced files; they fit this checkout.');
+    expect(selftest(app({}))[0]).toBe('sync: 54 synced files (no app named, so every entry) fit this checkout.');
+    expect(selftest(app({}), 'BoardGames')[0]).toBe('sync: BoardGames holds 36 synced files; they fit this checkout.');
   });
 
   it('passes an app whose files and settings differ from this repo’s: that is the sync’s job', () => {

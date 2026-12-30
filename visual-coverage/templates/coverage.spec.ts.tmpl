@@ -44,18 +44,19 @@ adapter.test(
       page,
       new URL(baseURL ?? 'http://localhost').origin,
       adapter,
-      info.parallelIndex,
-      suffixOf(info.project),
-      '.',
-      [
-        // Motion first, on the page as shot: the keyboard walk closes a dialog with Escape.
-        { find: (p) => keepingMotion(p, async () => describeMotion(await motionProblems(p))) },
-        { everyTheme: true, find: async (p) => describeViolations(await axeViolations(p, { restick: true })) },
-        { find: async (p) => describeKeys(await keyboardProblems(p)) },
-        ...layoutChecks(info.outputPath('layout-lint')),
-      ],
-      slice,
-      shared,
+      {
+        worker: info.parallelIndex,
+        suffix: suffixOf(info.project),
+        checks: [
+          // Motion first, on the page as shot: the keyboard walk closes a dialog with Escape.
+          { find: (p) => keepingMotion(p, async () => describeMotion(await motionProblems(p))) },
+          { everyTheme: true, find: async (p) => describeViolations(await axeViolations(p, { restick: true })) },
+          { find: async (p) => describeKeys(await keyboardProblems(p)) },
+          ...layoutChecks(info.outputPath('layout-lint')),
+        ],
+        slice,
+        shared,
+      },
     );
     ({ retrace } = run);
     const wrong = faults(run);
