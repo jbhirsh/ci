@@ -1,7 +1,7 @@
 // Which timed tests break the limits (ci#483). A file named `*.integration.test.*` holds
 // integration tests: they may start a program, and each has 500 ms. Every other test file holds
 // unit tests: they start no program, and each has 100 ms. A slow-test comment gives a unit test up
-// to 500 ms. A comment covers the test call under it and each of its cases, never a `describe`.
+// to 500 ms. On a slow runner the 100 ms stretches, never past 500 ms. A comment covers the test call under it and each of its cases, never a `describe`.
 
 import { isIntegrationFile, type Mark } from './exceptions.ts';
 import type { Timed, Times } from './reporter.ts';
@@ -11,7 +11,8 @@ export const HARD_LIMIT = 500;
 /** A test this close to its limit is listed before it fails. */
 const NEAR = 0.8;
 
-export type Judged = Timed & { limit: number };
+/** `base` is the limit before a slow runner stretched it. */
+export type Judged = Timed & { limit: number; base?: number };
 export type Verdict = {
   over: Judged[];
   near: Judged[];
@@ -88,17 +89,29 @@ function startedByUnit({ tests, starts }: Times) {
 
 const keyOf = (t: Timed) => JSON.stringify([t.file, t.line, t.name]);
 
+/** The limit of a test on a runner `factor` times slower: 500 ms stays where it is. */
+const stretched = (limit: number, factor: number) =>
+  limit === HARD_LIMIT ? limit : Math.min(HARD_LIMIT, Math.round(limit * factor));
+
 /**
- * The tests of `over` that are still over after their files are run again, each with its best time.
- * One that run doesn't have, or didn't pass, keeps the time it had.
+ * The tests still over after their files run again, each at its closest to the limit. One that
+ * run lacks, or didn't pass, keeps its time.
+ *
+ * @param over the slow ones
+ * @param next the new times
+ * @param factor the runner's slowness
  */
-export function confirmed(over: readonly Judged[], next: readonly Timed[]): Judged[] {
+export function confirmed(over: readonly Judged[], next: readonly Timed[], factor = 1): Judged[] {
   // Two projects, or a name used twice, give one key several times: the slowest counts.
   const again = new Map<string, number>();
   for (const t of next) again.set(keyOf(t), Math.max(t.ms, again.get(keyOf(t)) ?? 0));
   // a name two tests share: one failing leaves no time that is surely the slow one's
   const unsure = new Set(next.filter((t) => t.failed).map(keyOf));
   return over
-    .map((t) => ({ ...t, ms: unsure.has(keyOf(t)) ? t.ms : Math.min(t.ms, again.get(keyOf(t)) ?? t.ms) }))
+    .map((t) => {
+      const ms = unsure.has(keyOf(t)) ? undefined : again.get(keyOf(t));
+      const limit = stretched(t.base ?? t.limit, factor);
+      return ms !== undefined && ms / limit < t.ms / t.limit ? { ...t, ms, limit, base: t.base ?? t.limit } : t;
+    })
     .filter((t) => t.ms > t.limit);
 }
