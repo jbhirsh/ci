@@ -102,10 +102,9 @@ describe('lintVisualState', () => {
   // the conditions as the live page gave them (live.ts's own tests measure a real one)
   const STRESSED = [{ condition: 'a 320px screen', build: { width: 320, height: 600, items: [] } }];
   type Args = Parameters<typeof lintVisualState>;
-  type Options = Args[3];
-  const lint = (
-    ...[page, title, dir, received, linting]: [Args[0], string, string, Options['received'], Options['linting']?]
-  ) => lintVisualState(page, title, dir, { received, linting, stressing: () => Promise.resolve(STRESSED) });
+  type Options = NonNullable<Args[4]>;
+  const lint = (...[page, title, dir, received, linting]: [Args[0], string, string, Args[3], Options['linting']?]) =>
+    lintVisualState(page, title, dir, received, { linting, stressing: () => Promise.resolve(STRESSED) });
 
   it("writes the frozen page and lints it at the test's own size and theme", async () => {
     const dir = out();
@@ -248,8 +247,7 @@ describe('lintVisualState', () => {
     const { page, scripts } = fakePage();
     const seen: { page: unknown; frozen: number }[] = [];
     const inputs: Record<string, unknown>[] = [];
-    await lintVisualState(page, 't', out(), {
-      received: () => Promise.resolve(undefined),
+    await lintVisualState(page, 't', out(), () => Promise.resolve(undefined), {
       linting: (i) => {
         inputs.push(i);
         return Promise.resolve({ findings: [], checked: 0 } as never);
@@ -269,19 +267,24 @@ describe('lintVisualState with a gate (passed.ts)', () => {
     const records: string[] = [];
     const screens: object[] = [];
     let linted = false;
-    const found = await lintVisualState(fakePage({ dark: true }).page, 't', mkdtempSync(path.join(tmpdir(), 'vr-')), {
-      received: () => Promise.resolve(undefined),
-      linting: () => {
-        linted = true;
-        return Promise.resolve({ findings, checked: 1 } as never);
+    const found = await lintVisualState(
+      fakePage({ dark: true }).page,
+      't',
+      mkdtempSync(path.join(tmpdir(), 'vr-')),
+      () => Promise.resolve(undefined),
+      {
+        linting: () => {
+          linted = true;
+          return Promise.resolve({ findings, checked: 1 } as never);
+        },
+        stressing: () => Promise.resolve([]),
+        gating: () => ({
+          key: (screen) => String(screens.push(screen)),
+          passed: () => passed,
+          record: (verb) => records.push(verb),
+        }),
       },
-      stressing: () => Promise.resolve([]),
-      gating: () => ({
-        key: (screen) => String(screens.push(screen)),
-        passed: () => passed,
-        record: (verb) => records.push(verb),
-      }),
-    });
+    );
     return { found, linted, records, screens };
   };
 
