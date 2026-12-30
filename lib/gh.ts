@@ -9,6 +9,7 @@
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { must } from './must.ts';
 
 /** The first gh with `--attach` on `gh pr create`, `gh pr edit` and `gh pr comment`. */
 export const MIN_GH = '2.99.0';
@@ -29,8 +30,8 @@ export function ghVersion(text: string): [number, number, number] | null {
  */
 function atLeast(have: readonly number[], want: readonly number[]) {
   for (const [i, number] of want.entries()) {
-    if (have[i] > number) return true;
-    if (have[i] < number) return false;
+    if (must(have[i]) > number) return true;
+    if (must(have[i]) < number) return false;
   }
   return true;
 }
@@ -70,7 +71,7 @@ export function checkGh(
 function issueEditHelp() {
   const result = spawnSync('gh', ['issue', 'edit', '--help'], { encoding: 'utf8' });
   if (result.error) throw result.error;
-  return `${result.stdout ?? ''}${result.stderr ?? ''}`;
+  return `${result.stdout}${result.stderr}`;
 }
 
 /** What the installed gh's `--version` prints. */
@@ -78,7 +79,7 @@ function ghVersionText() {
   // With no gh at all, stdout is null: no version, which checkGh names.
   const result = spawnSync('gh', ['--version'], { encoding: 'utf8' });
   if (result.error) throw result.error;
-  return result.stdout ?? '';
+  return result.stdout;
 }
 
 /** Runs a command in a folder with these arguments. */
@@ -94,7 +95,9 @@ export type Command = (
 export function commandIn(command: string, cwd: string): Command {
   return (args, { env, allowFail = false } = {}) => {
     const result = spawnSync(command, args, { cwd, encoding: 'utf8', env });
-    const out = { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
+    // A command that couldn't start printed nothing, whatever the types say.
+    const printed = result as { stdout: string | null; stderr: string | null };
+    const out = { status: result.status, stdout: printed.stdout ?? '', stderr: printed.stderr ?? '' };
     if (out.status !== 0 && !allowFail) {
       throw new Error(`${command} ${args[0]} failed: ${(out.stderr || out.stdout).trim().slice(-800)}`);
     }

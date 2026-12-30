@@ -5,6 +5,7 @@
  * TypeScript uses tokens; YAML keeps lines; CSS text.
  */
 import type ts from 'typescript';
+import { must } from '../lib/must.ts';
 
 type TS = typeof ts;
 
@@ -57,7 +58,9 @@ function codeOfScript(api: TS, file: string, text: string): string | null {
       return;
     }
     const children = node.getChildren(source);
-    const inEmpty = node.parent && api.isJsxExpression(node.parent) && !node.parent.expression;
+    // The source file has no parent, whatever the types say.
+    const parent = node.parent as typeof node.parent | undefined;
+    const inEmpty = parent && api.isJsxExpression(parent) && !parent.expression;
     if (children.length > 0) {
       out.push({ at: node.getStart(source), code: `(${node.kind}` });
       children.forEach(visit);
@@ -74,7 +77,7 @@ function codeOfScript(api: TS, file: string, text: string): string | null {
   const merged: string[] = [];
   let next = 0;
   for (const token of out) {
-    while (next < notes.length && notes[next].at < token.at) merged.push(`# ${notes[next++].code}`);
+    while (next < notes.length && must(notes[next]).at < token.at) merged.push(`# ${must(notes[next++]).code}`);
     merged.push(token.code);
   }
   const hashbang = /^#!.*/.exec(text)?.[0] ?? '';
@@ -95,7 +98,7 @@ function flowDepthAfter(line: string, depth: number): number | null {
   let start = true;
   let keyed = false;
   for (let i = 0; i < line.length; i += 1) {
-    const c = line[i];
+    const c = must(line[i]);
     const spaceNext = /\s/.test(line[i + 1] ?? ' ');
     if (start && (c === '"' || c === "'")) {
       QUOTED.lastIndex = i;
@@ -151,7 +154,7 @@ function codeOfYaml(text: string): string | null {
     const indent = indentOf(line);
     const comment = /^\s*#(?!!)/.test(line);
     if (block && (line.trim() === '' || indent > block.column)) {
-      const removable = block.script && comment && !kept[kept.length - 1].endsWith('\\');
+      const removable = block.script && comment && !must(kept[kept.length - 1]).endsWith('\\');
       if (!removable || directives(line).length > 0) kept.push(line);
       continue;
     }

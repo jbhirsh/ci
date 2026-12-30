@@ -11,6 +11,7 @@ import path from 'node:path';
 import { appRoot } from '../lib/app.ts';
 import { isReason, notes } from '../lib/reason.ts';
 import { isMain } from '../lib/entry.ts';
+import { must } from '../lib/must.ts';
 
 export type Finding = { file: string; line: number; message: string };
 
@@ -23,7 +24,7 @@ const SKIP = new Set(['node_modules', '.git', 'dist', 'build', 'coverage', 'ios'
  */
 export function rangeOf(spec: string): string | null {
   const alias = /^npm:(?:@[^/@]+\/)?[^/@]+@(.*)$/.exec(spec);
-  const range = (alias ? alias[1] : spec).trim();
+  const range = must(alias ? alias[1] : spec).trim();
   if (/^[\w+]+:/.test(range) || range.includes('/')) return null;
   return range;
 }
@@ -224,7 +225,7 @@ export function ignoreFilesArgs(script: string): string[] {
   for (const words of commands) {
     if (!words.some((word) => TYPE_COVERAGE.test(word))) continue;
     for (let i = 0; i < words.length; i += 1) {
-      const word = words[i];
+      const word = must(words[i]);
       if (word.startsWith('--ignore-files=')) {
         globs.push(word.slice('--ignore-files='.length));
       } else if (word === '--ignore-files') {
@@ -299,7 +300,7 @@ const isComment = (line: string) => line.trimStart().startsWith('#');
  */
 function commentAbove(lines: string[], index: number) {
   const block = [];
-  for (let i = index - 1; i >= 0 && isComment(lines[i]); i -= 1) {
+  for (let i = index - 1; i >= 0 && isComment(must(lines[i])); i -= 1) {
     block.unshift(lines[i]);
   }
   return block.join(' ');
@@ -320,7 +321,7 @@ export function dependabotFindings(text: string, file: string): Finding[] {
     const above = commentAbove(lines, start);
     let reason = isReason(above) ? above : '';
     for (let i = start + 1; i < lines.length; i += 1) {
-      const current = lines[i];
+      const current = must(lines[i]);
       if (current.trim() === '') continue;
       // The list may sit at its key's own indent, each entry a `- `.
       const at = indentOf(current);
@@ -388,10 +389,10 @@ export function pinOnLine(code: string): string | null {
  * The line (0-based) where the step or list item holding line `index` starts.
  */
 function itemStart(lines: string[], index: number) {
-  let indent = indentOf(lines[index]);
-  if (lines[index].trimStart().startsWith('- ')) return index;
+  let indent = indentOf(must(lines[index]));
+  if (must(lines[index]).trimStart().startsWith('- ')) return index;
   for (let i = index - 1; i >= 0; i -= 1) {
-    const line = lines[i];
+    const line = must(lines[i]);
     if (line.trim() === '' || isComment(line) || indentOf(line) >= indent) continue;
     if (line.trimStart().startsWith('- ')) return i;
     indent = indentOf(line);
@@ -404,9 +405,9 @@ function itemStart(lines: string[], index: number) {
  * `default:`.
  */
 function parentKey(lines: string[], index: number) {
-  const indent = indentOf(lines[index]);
+  const indent = indentOf(must(lines[index]));
   for (let i = index - 1; i >= 0; i -= 1) {
-    const line = lines[i];
+    const line = must(lines[i]);
     if (line.trim() === '' || isComment(line) || indentOf(line) >= indent) continue;
     // Only whether it names a version is asked, so a leading `- ` and the indent are no matter.
     return line.split(':')[0];
@@ -428,7 +429,7 @@ export function yamlFindings(text: string, file: string): Finding[] {
     const pin = pinOnLine(cut ? line.slice(0, cut.index) : line);
     if (!pin) return;
     // An input's default is a version only when the input says it is one.
-    if (pin.startsWith('default ') && !/version/i.test(parentKey(lines, index))) return;
+    if (pin.startsWith('default ') && !/version/i.test(must(parentKey(lines, index)))) return;
     const reasons = [cut?.[1] ?? '', commentAbove(lines, index), commentAbove(lines, itemStart(lines, index))];
     if (reasons.some(isReason)) return;
     findings.push({

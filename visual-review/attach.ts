@@ -19,6 +19,7 @@ import type { Handoff } from './review.ts';
 import type { Api } from '../lib/comment.ts';
 import type { Command } from '../lib/gh.ts';
 import { isMain } from '../lib/entry.ts';
+import { must } from '../lib/must.ts';
 
 /** A picture's file in the hand-off: `01.png` to `50.png`. */
 const PICTURE = /^\d{2}\.png$/;
@@ -182,7 +183,7 @@ export function attach(h: Handoff, io: Io): 'stale' | 'written' | 'unchanged' {
       span: ownBlock,
     });
     const ids: Map<string, string> = new Map();
-    for (const m of ownBlock(after).matchAll(UPLOADED)) ids.set(m[1], m[2]);
+    for (const m of ownBlock(after).matchAll(UPLOADED)) ids.set(must(m[1]), must(m[2]));
     const missing = h.pictures.filter((p) => !ids.has(stem(p)));
     if (missing.length > 0) {
       throw new Error(
@@ -191,11 +192,11 @@ export function attach(h: Handoff, io: Io): 'stale' | 'written' | 'unchanged' {
     }
     assets = h.pictures.map((p) => ids.get(stem(p)) as string);
     h.pictures.forEach((p, i) => {
-      section = section.replaceAll(`"./${p}"`, `"${assetLink(assets[i])}"`);
+      section = section.replaceAll(`"./${p}"`, `"${assetLink(must(assets[i]))}"`);
     });
     let meant = staged;
     h.pictures.forEach((p, i) => {
-      meant = meant.replace(`](./${p})`, `](${assetLink(assets[i])})`);
+      meant = meant.replace(`](./${p})`, `](${assetLink(must(assets[i]))})`);
     });
     const tidied = withoutAppended(after, meant);
     tidy = (body) => (body === after ? tidied : body);

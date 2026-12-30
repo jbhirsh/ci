@@ -17,6 +17,7 @@ import {
 import { usual } from './rules-align.ts';
 import { onlyFeature, underReview } from './rules-mock.ts';
 import { hiddenPart, overlapping, textClipped } from './rules-paint.ts';
+import { must } from '../../lib/must.ts';
 
 /** The nearest item on each side of `it` in its row (their heights overlap), within `reach` px. */
 function beside(screen: Screen, it: Item, reach: number): { left?: Item; right?: Item } {
@@ -88,8 +89,8 @@ export function betweenNeighbours(screen: Screen): Finding[] {
       sorted.slice(1).forEach((it, i) =>
         pairs.push({
           it,
-          before: sorted[i],
-          gap: it.box.x - (sorted[i].box.x + sorted[i].box.w),
+          before: must(sorted[i]),
+          gap: it.box.x - (must(sorted[i]).box.x + must(sorted[i]).box.w),
         }),
       );
     }
@@ -203,7 +204,7 @@ export function alike(screens: ReadonlyMap<string, Screen>): Map<string, Finding
         const v = val(e.it) as number;
         if (Math.abs(v - u) <= SIZE_LIMIT) continue;
         const noun = dim === 'w' ? 'width' : dim === 'h' ? 'height' : 'text size';
-        const word =
+        const word: [string, string] =
           dim === 'size' ? ['bigger', 'smaller'] : dim === 'w' ? ['wider', 'narrower'] : ['taller', 'shorter'];
         out.set(e.state, [
           ...(out.get(e.state) ?? []),
@@ -242,7 +243,7 @@ export function labelField(screen: Screen): Finding[] {
     const inner = screen.items.filter((o) => inside(o, f) && o.kind !== 'box');
     const held = inner.filter((o) => o.kind === 'text' && o.font);
     if (held.length !== 1 || inner.length !== 1) continue;
-    const value = held[0];
+    const value = must(held[0]);
     const label = screen.items
       .filter(
         (o) =>

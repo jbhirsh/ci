@@ -15,6 +15,7 @@ import { appRoot } from '../lib/app.ts';
 import { autofixSettings } from './settings.ts';
 import { isPrRun } from '../lib/pr-run.ts';
 import { isMain } from '../lib/entry.ts';
+import { must } from '../lib/must.ts';
 
 /** A workflow run as the REST API returns it, the fields read here. */
 export type Run = {
@@ -37,7 +38,7 @@ export type Run = {
 export function workflowPath(ref: string): string {
   const match = /^[^/@]+\/[^/@]+\/(\.github\/workflows\/[^@]+)@/.exec(ref);
   if (!match) throw new Error(`not a workflow ref: ${ref}`);
-  return match[1];
+  return must(match[1]);
 }
 
 /**
@@ -72,7 +73,7 @@ export function runsFromApi(json: unknown): Run[] {
         event: r.event,
         ...(typeof r.display_title === 'string' && { display_title: r.display_title }),
         status: r.status,
-        conclusion: conclusion as string | null,
+        conclusion: conclusion,
       };
     });
   });

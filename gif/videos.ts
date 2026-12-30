@@ -39,6 +39,7 @@ import {
 import type { GifSettings, VideoSettings } from './settings.ts';
 import type { Published } from './publish.ts';
 import type { GifOptions, Window } from './video.ts';
+import { must } from '../lib/must.ts';
 
 /** How often and how long it waits on a run; tests shorten them. */
 export const timing = {
@@ -93,7 +94,7 @@ export function parseVideoArgs(argv: readonly string[], defaults: { width: numbe
     return n;
   };
   for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
+    const arg = must(argv[i]);
     if (arg === '--side-by-side') options.sideBySide = true;
     else if (arg === '--no-before') options.noBefore = true;
     else if (arg === '--width') options.width = number(arg, argv[++i]);
@@ -134,7 +135,9 @@ export function run(
   { allowFail = false, cwd }: { allowFail?: boolean; cwd?: string } = {},
 ) {
   const result = spawnSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  const out = { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
+  // A command that couldn't start printed nothing, whatever the types say.
+  const printed = result as { stdout: string | null; stderr: string | null };
+  const out = { status: result.status, stdout: printed.stdout ?? '', stderr: printed.stderr ?? '' };
   if (out.status !== 0 && !allowFail) {
     throw new Error(`${cmd} ${args.slice(0, 4).join(' ')} failed: ${(out.stderr || out.stdout).slice(0, 500)}`);
   }
@@ -246,7 +249,7 @@ export async function afterRun(repo: string, workflow: string, sha: string): Pro
     const { workflow_runs: runs }: { workflow_runs: Run[] } = ghJson([
       `repos/${repo}/actions/workflows/${workflow}/runs?head_sha=${sha}&event=pull_request&per_page=5`,
     ]);
-    if (runs.length > 0) return runs[0];
+    if (runs.length > 0) return must(runs[0]);
     if (Date.now() - startedAt > timing.waitLimitMs) throw new Error(`No ${workflow} run for ${sha}`);
     log(`  waiting for ${workflow} to start on ${sha.slice(0, 7)}…`);
     await sleep(timing.pollMs);
@@ -254,11 +257,9 @@ export async function afterRun(repo: string, workflow: string, sha: string): Pro
 }
 
 const dispatchRuns = (repo: string, workflow: string): Run[] =>
-  (
-    ghJson([`repos/${repo}/actions/workflows/${workflow}/runs?event=workflow_dispatch&branch=main&per_page=30`]) as {
-      workflow_runs: Run[];
-    }
-  ).workflow_runs;
+  ghJson<{ workflow_runs: Run[] }>([
+    `repos/${repo}/actions/workflows/${workflow}/runs?event=workflow_dispatch&branch=main&per_page=30`,
+  ]).workflow_runs;
 
 /**
  * Runs the workflow by hand on main for the PR's scenarios. If GitHub won't
@@ -329,7 +330,7 @@ function size(video: string): [number, number] {
     .stdout.trim()
     .split(',')
     .map(Number);
-  return [w, h];
+  return [must(w), must(h)];
 }
 
 const duration = (video: string) =>
@@ -538,17 +539,17 @@ export async function main(argv: readonly string[], { root, settings }: { root: 
     throw new Error('--side-by-side labels each side with drawtext, which this ffmpeg lacks (build it with freetype)');
   }
   const { pr } = options;
-  const head = options.head ?? (ghJson([`repos/${repo}/pulls/${pr}`]) as { head: { sha: string } }).head.sha;
+  const head = options.head ?? ghJson<{ head: { sha: string } }>([`repos/${repo}/pulls/${pr}`]).head.sha;
   const work = mkdtempSync(path.join(tmpdir(), `pr-gifs-${pr}-`));
   try {
     log(`PR #${pr} at ${head.slice(0, 7)}: waiting for its ${videos.workflow} run (after)…`);
-    const afterId = options.afterRun ?? (await afterRun(repo, videos.workflow, head)).id;
+    const afterId = options.afterRun ?? (await afterRun(must(repo), videos.workflow, head)).id;
     const { only } = options;
     /**
      * The after run's videos and the scenarios to make, once it's done.
      */
     const takeAfter = (done: Run) => {
-      const recorded = downloadVideos(repo, done.id, videos.artifact, mkdtempSync(path.join(work, 'after-')));
+      const recorded = downloadVideos(must(repo), done.id, videos.artifact, mkdtempSync(path.join(work, 'after-')));
       for (const name of (only ?? []).filter((n) => !recorded[n])) {
         log(`  warning: run ${done.id} has no finished recording of ${name}; no GIF of it`);
       }
@@ -560,16 +561,16 @@ export async function main(argv: readonly string[], { root, settings }: { root: 
     };
     // A given run has finished: its videos first, so a run with none of
     // them starts nothing on main.
-    const early = options.afterRun ? takeAfter(await waitForRun(repo, afterId)) : null;
-    const beforeId = options.noBefore ? null : (await beforeRun(repo, videos, head)).id;
+    const early = options.afterRun ? takeAfter(await waitForRun(must(repo), afterId)) : null;
+    const beforeId = options.noBefore ? null : (await beforeRun(must(repo), videos, head)).id;
     if (beforeId) log(`Recording the same scenarios on main: run ${beforeId} (before)…`);
     const [after, beforeDone] = await Promise.all([
-      early ?? waitForRun(repo, afterId).then(takeAfter),
-      beforeId ? waitForRun(repo, beforeId, { justStarted: true }) : Promise.resolve(null),
+      early ?? waitForRun(must(repo), afterId).then(takeAfter),
+      beforeId ? waitForRun(must(repo), beforeId, { justStarted: true }) : Promise.resolve(null),
     ]);
     const { done: afterDone, recorded: afterVideos, names } = after;
     const beforeVideos = beforeDone
-      ? downloadVideos(repo, beforeDone.id, videos.artifact, mkdtempSync(path.join(work, 'before-')))
+      ? downloadVideos(must(repo), beforeDone.id, videos.artifact, mkdtempSync(path.join(work, 'before-')))
       : {};
 
     // Cut each recording's waits for the test driver, found by its drawn
@@ -577,7 +578,7 @@ export async function main(argv: readonly string[], { root, settings }: { root: 
     for (const recorded of [afterVideos, beforeVideos]) {
       for (const name of names.filter((n) => recorded[n])) {
         try {
-          recorded[name] = await cutWaits(recorded[name], ring);
+          recorded[name] = await cutWaits(must(recorded[name]), ring);
         } catch (err) {
           log(
             `  warning: ${name}: cutting its waits failed (${err instanceof Error ? err.message : err}); keeping it whole`,
@@ -603,7 +604,7 @@ export async function main(argv: readonly string[], { root, settings }: { root: 
     for (const name of names) {
       const named = gifNames(name);
       const gif = (side: 'before' | 'after') => {
-        const video = (side === 'after' ? afterVideos : beforeVideos)[name];
+        const video = must((side === 'after' ? afterVideos : beforeVideos)[name]);
         const out = path.join(work, named[side]);
         const analysis = attempt(`${name} (${side})`, () => makeGif(video, out, options));
         if (!analysis) return null;
@@ -653,12 +654,12 @@ export async function main(argv: readonly string[], { root, settings }: { root: 
       log,
     });
     for (const [file] of files) {
-      const status = run('curl', ['-s', '-o', '/dev/null', '-w', '%{http_code}', rawUrl(repo, sha, file)], {
+      const status = run('curl', ['-s', '-o', '/dev/null', '-w', '%{http_code}', rawUrl(must(repo), sha, file)], {
         allowFail: true,
       }).stdout;
       if (status !== '200') log(`  warning: ${file} answered ${status}`);
     }
-    process.stdout.write(`${markdownTable(repo, sha, scenarios, { width: settings.cellWidth })}\n`);
+    process.stdout.write(`${markdownTable(must(repo), sha, scenarios, { width: settings.cellWidth })}\n`);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

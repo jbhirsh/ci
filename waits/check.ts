@@ -13,6 +13,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { appRoot } from '../lib/app.ts';
 import { isMain } from '../lib/entry.ts';
+import { must } from '../lib/must.ts';
 
 export type Finding = { file: string; line: number; message: string };
 /** One line to scan, by its number in the file. A `context` line is one the PR left as it was. */
@@ -101,13 +102,13 @@ export function scan(file: string, lines: Line[]): Finding[] {
       for (const match of text.matchAll(pattern)) {
         const at = text.slice(0, match.index).split('\n').length - 1;
         const spanned = run.slice(at, at + match[0].split('\n').length);
-        if (spanned.some((l) => !l.context)) found.push({ file, line: run[at]!.number, message });
+        if (spanned.some((l) => !l.context)) found.push({ file, line: must(run[at]).number, message });
       }
     }
     run = [];
   };
   for (const line of lines) {
-    if (run.length > 0 && line.number !== run.at(-1)!.number + 1) read();
+    if (run.length > 0 && line.number !== must(run.at(-1)).number + 1) read();
     run.push(line);
   }
   read();

@@ -101,10 +101,10 @@ describe('withSections, for a section in parts and any description of slots', ()
           const heading = out.indexOf('HEAD0X');
           states.forEach((s, i) => {
             const at = out.indexOf(`SCREEN${i}X`);
-            const { from, to } = (blocks.find(out, `visual-review:${s}`) ?? {
+            const { from, to } = blocks.find(out, `visual-review:${s}`) ?? {
               from: -1,
               to: -1,
-            }) as { from: number; to: number };
+            };
             if (slotted[i]) {
               expect(at).toBeGreaterThan(from);
               expect(at).toBeLessThan(to);

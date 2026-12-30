@@ -2,8 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { namerOf, shorten } from './names.ts';
 import type { Box, Item, Screen } from './types.ts';
 
-const item = (id: string, over: Partial<Item> = {}): Item =>
-  ({ id, kind: 'text', label: `"${id}"`, box: { x: 0, y: 0, w: 40, h: 16 }, ...over }) as Item;
+const item = (id: string, over: Partial<Item> = {}): Item => ({
+  id,
+  kind: 'text',
+  label: `"${id}"`,
+  box: { x: 0, y: 0, w: 40, h: 16 },
+  ...over,
+});
 const screen = (items: Item[], extra: Partial<Screen> = {}): Screen => ({
   width: 400,
   height: 600,

@@ -5,7 +5,7 @@ import type { Image } from '../../lib/pixels.ts';
 
 const blank = (width: number, height: number): Image => {
   const data = Buffer.alloc(width * height * 4, 255);
-  return { width, height, data } as Image;
+  return { width, height, data };
 };
 const paint = (img: Image, x: number, y: number, w: number, h: number) => {
   for (let j = y; j < y + h; j++)

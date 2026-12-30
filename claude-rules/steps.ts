@@ -3,6 +3,8 @@
  * so checklists and refusals quote its words.
  */
 
+import { must } from '../lib/must.ts';
+
 export interface Step {
   n: number;
   name: string;
@@ -29,7 +31,7 @@ const STEP = /\*\*Step (\d+) · ([^.,:*]+)/g;
 
 // Returns steps in number order: step 9 is in CLAUDE.md, which is read after step 10's FEATURES.md.
 export function parseSteps(rules: string): Step[] {
-  return [...rules.matchAll(STEP)].map((m) => ({ n: Number(m[1]), name: m[2].trim() })).sort((a, b) => a.n - b.n);
+  return [...rules.matchAll(STEP)].map((m) => ({ n: Number(m[1]), name: must(m[2]).trim() })).sort((a, b) => a.n - b.n);
 }
 
 /** Every lowercase "step N" in the prose (never the bold labels) that is not step 1 to the last. */

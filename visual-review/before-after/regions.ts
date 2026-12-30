@@ -4,6 +4,7 @@ import type { Image, Pixels } from '../../lib/pixels.ts';
 
 import { union } from '../box.ts';
 import type { Box } from '../box.ts';
+import { must } from '../../lib/must.ts';
 
 export type { Box } from '../box.ts';
 
@@ -51,7 +52,7 @@ export function joined(boxes: readonly Box[]): Box[] {
   for (let box of boxes) {
     // a box that grew can now reach one already kept
     for (let i = out.findIndex((o) => !apart(o, box)); i >= 0; i = out.findIndex((o) => !apart(o, box))) {
-      box = union(out.splice(i, 1)[0], box);
+      box = union(must(out.splice(i, 1)[0]), box);
     }
     out.push(box);
   }

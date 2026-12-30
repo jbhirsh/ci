@@ -7,6 +7,7 @@
 import { createHash } from 'node:crypto';
 import { newest } from '../lib/github.ts';
 import type { Companion, Resolved } from './manifest.ts';
+import { must } from '../lib/must.ts';
 
 /** The one branch every sync PR comes from, in every app. */
 export const BRANCH = 'bot/sync-files';
@@ -68,9 +69,10 @@ export function lineDiff(before: string, after: string): { removed: string[]; ad
   if (x.length * y.length > MAX_CELLS) return { removed: x, added: y };
   // lengths[i][j]: the longest common run of x[i..] and y[j..].
   const lengths = Array.from({ length: x.length + 1 }, () => new Uint32Array(y.length + 1));
+  const run = (i: number, j: number) => must(must(lengths[i])[j]);
   for (let i = x.length - 1; i >= 0; i--) {
     for (let j = y.length - 1; j >= 0; j--) {
-      lengths[i][j] = x[i] === y[j] ? lengths[i + 1][j + 1] + 1 : Math.max(lengths[i + 1][j], lengths[i][j + 1]);
+      must(lengths[i])[j] = x[i] === y[j] ? run(i + 1, j + 1) + 1 : Math.max(run(i + 1, j), run(i, j + 1));
     }
   }
   const removed: string[] = [];
@@ -81,10 +83,10 @@ export function lineDiff(before: string, after: string): { removed: string[]; ad
     if (x[i] === y[j]) {
       i++;
       j++;
-    } else if (lengths[i + 1][j] >= lengths[i][j + 1]) {
-      removed.push(x[i++]);
+    } else if (run(i + 1, j) >= run(i, j + 1)) {
+      removed.push(must(x[i++]));
     } else {
-      added.push(y[j++]);
+      added.push(must(y[j++]));
     }
   }
   removed.push(...x.slice(i));

@@ -9,7 +9,7 @@ afterEach(() => {
 
 const jobs = async () => {
   vi.resetModules();
-  return (await import('./limit.ts')).JOBS as number;
+  return (await import('./limit.ts')).JOBS;
 };
 
 describe('JOBS', () => {

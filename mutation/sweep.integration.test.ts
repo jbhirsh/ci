@@ -103,19 +103,19 @@ describe('main', () => {
     const apart = app({ sweep: { shards: 2, ignoreStatic: false } }, skipsStatic);
     writeFiles(apart, { 'last.json': JSON.stringify(last) });
     main(['plan', 'last.json'], apart);
-    expect(vi.mocked(console.log).mock.calls[0]![0]).toContain('static ones as the tests loading the file');
+    expect(vi.mocked(console.log).mock.calls[0][0]).toContain('static ones as the tests loading the file');
     const plain = app();
     writeFiles(plain, { 'last.json': JSON.stringify(last) });
     vi.mocked(console.log).mockClear();
     main(['plan', 'last.json'], plain);
-    expect(vi.mocked(console.log).mock.calls[0]![0]).not.toContain('static ones');
-    expect(vi.mocked(console.log).mock.calls[0]![0]).toContain('mutants plus covering tests');
+    expect(vi.mocked(console.log).mock.calls[0][0]).not.toContain('static ones');
+    expect(vi.mocked(console.log).mock.calls[0][0]).toContain('mutants plus covering tests');
   });
 
   it('plans lines for results that name no file, and the table says lines', () => {
     const root = app();
     writeFiles(root, { 'last.json': JSON.stringify({ files: {} }) });
     main(['plan', 'last.json'], root);
-    expect(vi.mocked(console.log).mock.calls[0]![0]).toContain('Weight (lines)');
+    expect(vi.mocked(console.log).mock.calls[0][0]).toContain('Weight (lines)');
   });
 });

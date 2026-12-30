@@ -38,7 +38,7 @@ export function renderPrompt(
     failedChecks?: string;
   },
 ): string {
-  const [owner, name] = run.repo.split('/');
+  const [owner = '', name = ''] = run.repo.split('/');
   return fill(template(fixer), {
     repo: run.repo,
     owner,

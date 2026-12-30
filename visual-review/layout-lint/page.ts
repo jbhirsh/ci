@@ -10,6 +10,7 @@ import { CLIENT } from './page-client.ts';
 import { ZOOM_CSS } from './zoom-client.ts';
 import { withRegions } from './regions.ts';
 import type { Namer, Side } from './names.ts';
+import { must } from '../../lib/must.ts';
 
 export type PageState = {
   name: string;
@@ -190,14 +191,16 @@ function sentence(title: string, piece: string | undefined): string {
 
 /** What a group of similar pieces is called when there is no screen to name the place from. */
 function groupTitle(g: Row[], root?: Box): string {
-  const where = g[0].area?.filter((a) => g.every((r) => r.area?.includes(a))).at(-1);
+  const where = must(g[0])
+    .area?.filter((a) => g.every((r) => r.area?.includes(a)))
+    .at(-1);
   if (root && g.every((r) => r.buildAt && r.buildAt.y - root.y < 32)) return 'Panel header';
   return where ? `${where}: ${names(g)}` : names(g);
 }
 
 /** A one-piece card takes the namer's title (a chip with its row's heading); a several-piece card, its place. */
 function cardTitle(g: Row[], place: string | undefined, namer: Namer | undefined): string | undefined {
-  const r = g[0];
+  const r = must(g[0]);
   // components the page marks are named by their path, a piece or one of several alike
   if (namer?.marked) return place;
   return g.length === 1 && place && namer && r.item ? namer.title(r.item, sideOf(r)) : place;
@@ -274,7 +277,7 @@ export function unitsOf(
     ? byPlace(alike(groups), namer)
     : alike(groups).map((rows) => ({ rows }));
   const units = placed.map(({ rows: g, place }): Unit => {
-    const kind = g[0].kind as keyof typeof TITLE;
+    const kind = must(g[0]).kind as keyof typeof TITLE;
     const items = g.map((r): UnitItem => {
       const key = `${stateName}.${r.n}`;
       const parts: UnitPart[] = r.parts
@@ -299,7 +302,9 @@ export function unitsOf(
     });
     const slip = kind === 'slip';
     const unit: Unit = {
-      title: cardTitle(g, place, namer) ?? (slip ? g[0].title : g.length > 1 ? groupTitle(g, rootBox) : items[0].name),
+      title:
+        cardTitle(g, place, namer) ??
+        (slip ? must(g[0]).title : g.length > 1 ? groupTitle(g, rootBox) : must(items[0]).name),
       ...(slip ? { slip: true } : {}),
       ...(slip && !place ? {} : { note: TITLE[kind] }),
       items,
@@ -365,7 +370,7 @@ function distinctItems(items: UnitItem[]): UnitItem[] {
   return out.map((it, i, all) => {
     const same = all.filter((o) => o.name === it.name);
     if (same.length < 2) return it;
-    const base = items[i].name;
+    const base = must(items[i]).name;
     return { ...it, name: `${base} (${same.indexOf(it) + 1} of ${same.length})` };
   });
 }
@@ -384,9 +389,9 @@ function distinctTitles(units: Unit[]): Unit[] {
   const count = (t: string) => out.filter((u) => u.title === t).length;
   // two groups with one title say what is in them, unless the title already does
   const second = out.map((u, i) => {
-    const first = units[i].items[0].name;
+    const first = must(must(units[i]).items[0]).name;
     return count(u.title) > 1 && !u.title.toLowerCase().includes(first.toLowerCase())
-      ? { ...u, title: `${u.title} (${firstNames(units[i].items)})` }
+      ? { ...u, title: `${u.title} (${firstNames(must(units[i]).items)})` }
       : u;
   });
   // what is still alike is numbered: the status (missing, slip) is the card's own line, never part of its name
@@ -430,12 +435,12 @@ export function nested(units: Unit[], containerOf: (item: string) => string | un
   // a loop (a group holding items at two levels) is cut at the group that closes it
   parent.forEach((_, i) => {
     const seen = new Set<number>();
-    for (let p = parent[i]; p >= 0; p = parent[p]) {
-      if (seen.has(p)) {
+    for (let p = parent[i]; must(p) >= 0; p = parent[must(p)]) {
+      if (seen.has(must(p))) {
         parent[i] = -1;
         break;
       }
-      seen.add(p);
+      seen.add(must(p));
     }
   });
   const order: number[] = [];
@@ -444,11 +449,11 @@ export function nested(units: Unit[], containerOf: (item: string) => string | un
     parent.forEach((p, j) => p === i && walk(j));
   };
   parent.forEach((p, i) => p < 0 && walk(i));
-  const depth = (i: number): number => (parent[i] < 0 ? 0 : 1 + depth(parent[i]));
+  const depth = (i: number): number => (must(parent[i]) < 0 ? 0 : 1 + depth(must(parent[i])));
   return order.map((i) => ({
-    ...units[i],
+    ...must(units[i]),
     depth: depth(i),
-    ...(parent[i] >= 0 ? { parent: units[parent[i]].title } : {}),
+    ...(must(parent[i]) >= 0 ? { parent: must(units[must(parent[i])]).title } : {}),
   }));
 }
 
@@ -487,7 +492,7 @@ export function failedText(fails: readonly Fail[]): string {
   ]) {
     const of = fails.filter((f) => f.part.label === label);
     if (of.length === 1) {
-      const f = of[0];
+      const f = must(of[0]);
       out.push(`${title}: ${f.where && f.where !== f.piece ? `${f.piece} (${f.where})` : f.piece}`);
     } else if (of.length) {
       out.push(`${title} (${of.length})`);
@@ -524,7 +529,7 @@ export function failedText(fails: readonly Fail[]): string {
     v.mock && v.build ? `${v.text} (in the mock and the build)` : v.mock ? `In the mock: ${v.text}` : v.text;
   const all = [...said.values()];
   if (all.length === 1) {
-    const v = all[0];
+    const v = must(all[0]);
     out.push(v.whole ? tell(v) : `${v.piece}: ${tell(v)}`);
   } else if (all.length) {
     out.push(`${all.length} differences`);
@@ -620,19 +625,19 @@ function centreIn(inner: Box, outer: Box) {
 function alike(groups: Row[][]): Row[][] {
   const out: Row[][] = [];
   for (const g of groups) {
-    const box = g[0].buildAt;
+    const box = must(g[0]).buildAt;
     const mate =
-      g[0].kind === 'slip' || !box
+      must(g[0]).kind === 'slip' || !box
         ? undefined
         : out.find((o) => {
-            const b = o[0].buildAt;
-            return o[0].kind === g[0].kind && b && within(b.w, box.w) && within(b.h, box.h);
+            const b = must(o[0]).buildAt;
+            return must(o[0]).kind === must(g[0]).kind && b && within(b.w, box.w) && within(b.h, box.h);
           });
     if (mate) mate.push(...g);
     else out.push([...g]);
   }
-  const slips = out.filter((g) => g[0].kind === 'slip');
-  const kept = out.filter((g) => g[0].kind !== 'slip');
+  const slips = out.filter((g) => must(g[0]).kind === 'slip');
+  const kept = out.filter((g) => must(g[0]).kind !== 'slip');
   const lone: Row[][] = [];
   // a slip is measured on the build, or mock for a mock slip. Its piece is the same-picture row box
   // holding it
@@ -650,8 +655,8 @@ function alike(groups: Row[][]): Row[][] {
     ] as Row['parts'];
   };
   for (const s of slips) {
-    const onMock = !s[0].buildAt;
-    const sb = boxOn(s[0], onMock);
+    const onMock = !must(s[0]).buildAt;
+    const sb = boxOn(must(s[0]), onMock);
     const home = kept
       .flat()
       .filter((r) => {
@@ -659,7 +664,7 @@ function alike(groups: Row[][]): Row[][] {
         return sb && rb && r.kind !== 'missing' && r.kind !== 'extra' && centreIn(sb, rb);
       })
       .sort((a, b) => area(boxOn(a, onMock)) - area(boxOn(b, onMock)))[0];
-    if (home) joins(s[0], home);
+    if (home) joins(must(s[0]), home);
     else lone.push(s);
   }
   return foldIcons([...kept, ...lone]);
@@ -848,8 +853,8 @@ export function failHtml(text: string): string {
   const blocks: { head: string; n: number; rest: string[] }[] = [];
   for (const line of text.split('\n')) {
     const m = /^(.+) \((\d+)\)$/.exec(line) ?? /^((\d+) differences)$/.exec(line);
-    if (m) blocks.push({ head: m[1], n: Number(m[2]), rest: [] });
-    else if (blocks.length && /^[@>-] /.test(line)) blocks[blocks.length - 1].rest.push(line);
+    if (m) blocks.push({ head: must(m[1]), n: Number(m[2]), rest: [] });
+    else if (blocks.length && /^[@>-] /.test(line)) must(blocks[blocks.length - 1]).rest.push(line);
     else blocks.push({ head: line, n: 0, rest: [] });
   }
   return blocks
@@ -926,7 +931,7 @@ export function groupOf(
   s: Pick<PageState, 'name' | 'platform'>,
   all: Pick<PageState, 'name' | 'platform'>[],
 ): { group?: string; sub?: string } {
-  const base = s.name.split('--')[0];
+  const base = must(s.name.split('--')[0]);
   if (all.filter((o) => o.name.split('--')[0] === base).length < 2) return {};
   const part = s.name.includes('--') ? s.name.slice(base.length + 2) : '';
   const words = part.replace(/[-_]+/g, ' ').trim();
@@ -945,7 +950,7 @@ export function pageHtml(input: PageInput): string {
   const states = input.states
     .map(
       (s, i) =>
-        `<section class="state" id="state-${esc(s.name)}"><div class="over"></div>${extras(s)}<div class="tree"></div><div class="units"></div>${matched(s, unitsFor[i])}</section>`,
+        `<section class="state" id="state-${esc(s.name)}"><div class="over"></div>${extras(s)}<div class="tree"></div><div class="units"></div>${matched(s, must(unitsFor[i]))}</section>`,
     )
     .join('');
   const data = JSON.stringify({
@@ -970,7 +975,7 @@ export function pageHtml(input: PageInput): string {
         areas: areaDiffers(s),
         units: areaDiffers(s)
           ? (JSON.parse(softer(JSON.stringify(unitsFor[i]))) as (typeof unitsFor)[number])
-          : unitsFor[i],
+          : must(unitsFor[i]),
       })),
     ),
   }).replace(/</g, '\\u003c');

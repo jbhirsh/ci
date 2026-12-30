@@ -64,7 +64,7 @@ describe('generate, what it hands the crawl and the replays', () => {
         prepare: async (_, theme) => void events.push(`prepare:${theme}`),
         ready: async () => void events.push('ready'),
         shoot: (_, name) => shoot(name),
-        another: async () => further[next++]!,
+        another: async () => further[next++],
         saved: { 'app:names': '[]' },
       },
       0,
@@ -83,8 +83,8 @@ describe('generate, what it hands the crawl and the replays', () => {
     expect(seams.more![0]).toBe(further[0]);
     expect(seams.more![1]).toBe(further[1]);
     events.length = 0;
-    await seams.prepare!(page as never);
-    await seams.ready!(page as never);
+    await seams.prepare!(page);
+    await seams.ready!(page);
     expect(events).toEqual(['prepare:dark', 'ready']);
     const lines = readFileSync(path.join(base, SIDE, 'shots-0.jsonl'), 'utf8')
       .trim()
@@ -102,7 +102,7 @@ describe('generate, what it hands the crawl and the replays', () => {
       ['/list', true],
     ]);
     events.length = 0;
-    await calls[0]![4].ready!(page as never);
+    await calls[0][4].ready!(page);
     expect(events).toEqual(['ready']);
   });
 

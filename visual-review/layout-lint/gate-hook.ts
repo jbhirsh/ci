@@ -12,6 +12,7 @@ import { markPublished, problems, readGate } from './gate.ts';
 import { pageStampOf } from './page-lint.ts';
 import { hashOf, stampOf } from './stamps.ts';
 import { isMain } from '../../lib/entry.ts';
+import { must } from '../../lib/must.ts';
 
 /**
  * A generated page's `layout-lint-review` meta names its page id. `gate.json` must name it, with
@@ -80,7 +81,7 @@ export function verdict(input: string): Verdict {
     const marked = MARKER.exec(target.content);
     if (!marked) return unmarked(hashOf(target.content));
     return block(
-      marked[1],
+      must(marked[1]),
       'a review page sent as text, so its gate cannot be read',
       "publish it with `publish_files`, naming the page folder's index.html, so the gate beside it can be checked",
     );

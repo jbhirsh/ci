@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { lintGifCallers, stepsOf, triggers } from './gif-callers.ts';
 import { isMain } from '../lib/entry.ts';
+import { must } from '../lib/must.ts';
 
 export type Doc = Record<string, unknown>;
 export type Target = { inputs: Map<string, boolean>; secrets: Map<string, boolean> | null };
@@ -32,7 +33,7 @@ const isObject = (value: unknown) => typeof value === 'object' && value !== null
  * Every `${{ }}` expression in a value, however deep.
  */
 export function expressions(value: unknown): string[] {
-  if (typeof value === 'string') return [...value.matchAll(EXPRESSION)].map((m) => m[1]);
+  if (typeof value === 'string') return [...value.matchAll(EXPRESSION)].map((m) => must(m[1]));
   if (Array.isArray(value)) return value.flatMap(expressions);
   if (isObject(value)) return Object.values(value as Doc).flatMap(expressions);
   return [];
@@ -134,7 +135,7 @@ function shellText(run: string) {
     }
     const kept = line.replace(/"[^"]*\s[^"]*"|'[^']*\s[^']*'/g, ' ').replace(/(^|\s)#.*$/, '$1');
     const opens = /<<-?\s*['"]?(\w+)/.exec(kept);
-    if (opens) heredoc = opens[1];
+    if (opens) heredoc = must(opens[1]);
     text += `${kept}\n`;
   }
   return text;
@@ -167,10 +168,10 @@ export function scriptsIn(run: string): string[] {
     if (GLOB.test(word) && SCRIPT_GLOB.test(word)) found.add(word);
     if (word !== 'node') return;
     let j = i + 1;
-    while (j < words.length && words[j].startsWith('-')) {
-      if (NO_SCRIPT.has(words[j])) return;
-      if (MODULE_FLAGS.has(words[j])) add(words[j + 1]);
-      j += VALUE_FLAGS.has(words[j]) ? 2 : 1;
+    while (j < words.length && must(words[j]).startsWith('-')) {
+      if (NO_SCRIPT.has(must(words[j]))) return;
+      if (MODULE_FLAGS.has(must(words[j]))) add(words[j + 1]);
+      j += VALUE_FLAGS.has(must(words[j])) ? 2 : 1;
     }
     add(words[j]);
   });
@@ -237,7 +238,7 @@ export function lintAction(file: string, doc: unknown, exists: (target: string) 
     if ('timeout-minutes' in step) errors.push(`${where}: timeout-minutes is not allowed in a composite step`);
     for (const expression of expressions(step)) {
       for (const name of names(expression, 'inputs')) {
-        if (!inputs.has(name)) errors.push(`${where}: inputs.${name} is not declared`);
+        if (!inputs.has(must(name))) errors.push(`${where}: inputs.${name} is not declared`);
       }
       for (const name of names(expression, 'steps')) {
         if (!ids.has(name)) errors.push(`${where}: steps.${name} is not an earlier step`);
@@ -247,7 +248,7 @@ export function lintAction(file: string, doc: unknown, exists: (target: string) 
       }
     }
     const target = ownPath(step.uses);
-    if (target !== null && !exists(target)) errors.push(`${where}: ${String(step.uses)} names nothing here`);
+    if (target !== null && !exists(must(target))) errors.push(`${where}: ${String(step.uses)} names nothing here`);
     errors.push(...lintActionPaths(where, path.posix.dirname(file), step, tree));
     ids.add(step.id);
   });
@@ -277,7 +278,7 @@ function lintActionPaths(where: string, dir: string, step: Doc, tree: Tree) {
   const vars: Map<string, string> = new Map();
   for (const [name, value] of Object.entries(env)) {
     const match = ACTION_PATH_EXPRESSION.exec(String(value).trim());
-    if (match) vars.set(name, match[1]);
+    if (match) vars.set(name, must(match[1]));
   }
   const texts = [step.run, ...Object.values(isObject(step.with) ? (step.with as Doc) : {}), ...Object.values(env)];
   const errors: string[] = [];
@@ -362,7 +363,7 @@ export function lintWorkflow(
     for (const [where, call] of calls) {
       const own = ownPath(call.uses);
       if (own === null) continue;
-      const target = resolve(own);
+      const target = resolve(must(own));
       if (target === null) errors.push(`${where}: ${String(call.uses)} names nothing here`);
       else errors.push(...lintCall(where, target, call.with, call.secrets));
     }
@@ -574,7 +575,7 @@ export function main(root: string, app: string | null) {
 /* c8 ignore start: the CLI's lines, run by CI */
 if (isMain(import.meta.url)) {
   const flag = process.argv.indexOf('--app');
-  const app = flag === -1 ? null : path.resolve(process.argv[flag + 1]);
+  const app = flag === -1 ? null : path.resolve(must(process.argv[flag + 1]));
   const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
   const errors = main(root, app);
   for (const error of errors) console.error(error);

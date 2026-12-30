@@ -21,6 +21,7 @@ import type { TimelineEvent } from '../pr-changes/revisions.ts';
 import type { Io as ChangesIo } from '../pr-changes/run.ts';
 import type { Compare, Io as RevisionsIo } from '../pr-changes/revisions-run.ts';
 import { isMain } from '../lib/entry.ts';
+import { must } from '../lib/must.ts';
 
 /** Runs `git` or `gh` and returns its output; throws when it fails. */
 export type Sh = (command: 'git' | 'gh', args: string[]) => string;
@@ -68,12 +69,12 @@ export function parseNumstat(out: string): Commit['files'] {
   const parts = out.split('\0');
   const files: Commit['files'] = [];
   for (let i = 0; i < parts.length; i++) {
-    const m = /^(\d+|-)\t(\d+|-)\t(.*)/s.exec(parts[i]);
+    const m = /^(\d+|-)\t(\d+|-)\t(.*)/s.exec(must(parts[i]));
     if (!m) continue;
     const [, added, removed, name] = m;
     // A rename or a copy: the path is empty here, and the old and new paths follow.
     const file = name === '' ? parts[(i += 2)] : name;
-    files.push({ path: file, added: Number(added) || 0, removed: Number(removed) || 0 });
+    files.push({ path: must(file), added: Number(added) || 0, removed: Number(removed) || 0 });
   }
   return files;
 }
@@ -97,17 +98,19 @@ export function localCommits(sh: Sh, base: string): Local[] {
     .filter((r) => r !== '')
     .map((record) => {
       const [sha, parents, an, ae, cn, ce, subject] = record.split('\x1f');
-      const parentCount = parents.trim() === '' ? 0 : parents.trim().split(/\s+/).length;
+      const parentCount = must(parents).trim() === '' ? 0 : must(parents).trim().split(/\s+/).length;
       return {
-        sha,
-        subject,
+        sha: must(sha),
+        subject: must(subject),
         parents: parentCount,
         // GitHub's login ends in `[bot]`; locally the name or the noreply email carries it.
-        bot: /\[bot\]/.test(an + ae) || (an === '' && /\[bot\]/.test(cn + ce)),
+        bot: /\[bot\]/.test(must(an) + must(ae)) || (an === '' && /\[bot\]/.test(must(cn) + must(ce))),
         files:
           parentCount > 1
             ? []
-            : parseNumstat(sh('git', ['diff-tree', '-r', '-M', '--root', '--no-commit-id', '--numstat', '-z', sha])),
+            : parseNumstat(
+                sh('git', ['diff-tree', '-r', '-M', '--root', '--no-commit-id', '--numstat', '-z', must(sha)]),
+              ),
       };
     });
 }
@@ -314,7 +317,7 @@ export async function main(argv: string[], options: Options = {}): Promise<numbe
     console.error('usage: node pr-template/describe.ts <description file>');
     return 2;
   }
-  const file = argv[0];
+  const file = must(argv[0]);
   const { body, todo } = await describe(readFileSync(file, 'utf8'), options);
   writeFileSync(file, body);
   const log = options.log ?? console.log;

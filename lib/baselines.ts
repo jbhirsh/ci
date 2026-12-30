@@ -4,6 +4,7 @@
 // print.
 
 import path from 'node:path';
+import { must } from './must.ts';
 
 /** A table column: label, basename patterns (first match wins) and picture width, if set. */
 export type Column = {
@@ -36,7 +37,7 @@ const STATE = '{state}';
 function patternRegex(pattern: string) {
   const [head, tail] = pattern.split(STATE);
   const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`^${escape(head)}([^/]+)${escape(tail)}$`);
+  return new RegExp(`^${escape(must(head))}([^/]+)${escape(must(tail))}$`);
 }
 
 /**
@@ -47,7 +48,7 @@ function patternRegex(pattern: string) {
  */
 export function stateOf(pattern: string, name: string) {
   const match = patternRegex(pattern).exec(name);
-  return match ? match[1] : null;
+  return match ? must(match[1]) : null;
 }
 
 /**

@@ -117,7 +117,7 @@ async function pass(
   f: ReturnType<typeof fake>,
   leads: Lead[],
   {
-    loads = { '/': 'home' } as Record<string, string>,
+    loads = { '/': 'home' },
     visited = ['/'],
     paths,
     route = (path: string) => path,

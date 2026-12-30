@@ -2,6 +2,7 @@
 // them. Pure: review.ts gathers facts and posts.
 
 import { createHash } from 'node:crypto';
+import { must } from '../lib/must.ts';
 
 /** GitHub's limit on a commit status's description. */
 export const MAX_DESCRIPTION = 140;
@@ -121,7 +122,7 @@ export function readMark(
   const m = /\[vr:([0-9a-f]{8})@(\d{1,12})(\+t)?(?:~([0-9a-f]{8}))?\]$/.exec(description ?? '');
   return m
     ? {
-        hash: m[1],
+        hash: must(m[1]),
         shown: Number(m[2]),
         ...(m[3] ? { tickOnly: true as const } : {}),
         ...(m[4] ? { main: m[4] } : {}),
@@ -193,9 +194,9 @@ function marks(text: string) {
   const box =
     /^([ \t>]*(?:[-*+]|\d+[.)])[ \t]+\[)([ xX])\][ \t]+(?:[*_]*you:[*_]*[ \t]*)?[*_]*(screens approved|new exceptions approved|no gif needed|slow tests approved)\b/gim;
   return [...text.matchAll(box)].map((m) => ({
-    at: m.index + m[1].length,
+    at: m.index + must(m[1]).length,
     ticked: m[2] !== ' ',
-    label: m[3].toLowerCase(),
+    label: must(m[3]).toLowerCase(),
   }));
 }
 
@@ -324,7 +325,7 @@ export function status({
     return {
       state: 'failure',
       description: clip(
-        `${first.split('/').pop()}${rest.length ? ` and ${rest.length} more are` : ' is'} taller than one screen: capture one screen, not the whole page`,
+        `${must(first).split('/').pop()}${rest.length ? ` and ${rest.length} more are` : ' is'} taller than one screen: capture one screen, not the whole page`,
       ),
     };
   }

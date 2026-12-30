@@ -3,6 +3,7 @@
 import type { Box, Dir, Finding, Item, Screen } from './types.ts';
 import { SIZE_LIMIT, make, num, overlapShare, ratio, say, within } from './rules-shared.ts';
 import { colourDiffers, hex } from './rules-paint.ts';
+import { must } from '../../lib/must.ts';
 
 /**
  * The pair's boxes to compare. A switch control is judged by words when the mock draws only words.
@@ -322,7 +323,7 @@ export function matchesMock(mock1: Screen, build1: Screen, missing = false): Fin
     const listed = parts.map(({ dir, label, amount }) => ({ dir, label, amount }));
     if (parts.length === 1)
       out.push({
-        ...make(it, 'matches-mock', parts[0].alone, parts[0].measured, m),
+        ...make(it, 'matches-mock', must(parts[0]).alone, must(parts[0]).measured, m),
         drift: 'differs',
         name: it.label,
         area: it.area,
@@ -448,17 +449,17 @@ export function matchesMock(mock1: Screen, build1: Screen, missing = false): Fin
         name: e.label,
       });
     for (const list of mine.values()) {
-      const label = shown(list[0]);
-      const have = (ours.get(key(list[0])) ?? []).length;
+      const label = shown(must(list[0]));
+      const have = (ours.get(key(must(list[0]))) ?? []).length;
       if (list.length > have)
         out.push({
           ...make(
-            list[have],
+            must(list[have]),
             'matches-mock',
             have === 0
               ? `${label} is in the mock but missing from the build`
               : `${list.length - have} of ${list.length} ${label} in the mock are missing from the build`,
-            `the mock has ${list.length}, the build ${have}; the first missing one is at ${num(list[have].box.x)},${num(list[have].box.y)} in the mock`,
+            `the mock has ${list.length}, the build ${have}; the first missing one is at ${num(must(list[have]).box.x)},${num(must(list[have]).box.y)} in the mock`,
             list[have],
           ),
           drift: 'missing',
@@ -466,17 +467,17 @@ export function matchesMock(mock1: Screen, build1: Screen, missing = false): Fin
         });
     }
     for (const list of ours.values()) {
-      const label = shown(list[0]);
-      const had = (mine.get(key(list[0])) ?? []).length;
+      const label = shown(must(list[0]));
+      const had = (mine.get(key(must(list[0]))) ?? []).length;
       if (list.length > had)
         out.push({
           ...make(
-            list[had],
+            must(list[had]),
             'matches-mock',
             had === 0
               ? `${label} is in the build but not in the mock`
               : `${list.length - had} more ${label} in the build than in the mock`,
-            `the build has ${list.length}, the mock ${had}; the first extra one is at ${num(list[had].box.x)},${num(list[had].box.y)}`,
+            `the build has ${list.length}, the mock ${had}; the first extra one is at ${num(must(list[had]).box.x)},${num(must(list[had]).box.y)}`,
           ),
           drift: 'extra',
           name: had === 0 ? label : `${list.length - had} more ${label}`,

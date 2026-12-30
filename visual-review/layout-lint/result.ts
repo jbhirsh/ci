@@ -75,7 +75,7 @@ export function readResult(file: string): LintResult {
     v.stress !== undefined &&
     !(
       Array.isArray(v.stress) &&
-      v.stress.every(
+      (v.stress as (Partial<Stress> | null)[]).every(
         (s) =>
           typeof s?.condition === 'string' &&
           screenOk(s.build) &&

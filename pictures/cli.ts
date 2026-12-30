@@ -17,6 +17,7 @@ import { checkFiles } from './files.ts';
 import { parseInputs } from './inputs.ts';
 import { hostBlock, pictureTable } from './table.ts';
 import type { Command } from '../lib/gh.ts';
+import { must } from '../lib/must.ts';
 
 /** The blocks this tool keeps: `<!-- pictures:<block> -->`. */
 const blocks = blocksFor('pictures');
@@ -98,7 +99,7 @@ export async function main(context: Context = {}) {
   }
 
   const table = pictureTable(
-    links.map((url, i) => ({ url, caption: files[i].caption })),
+    links.map((url, i) => ({ url, caption: must(files[i]).caption })),
     inputs,
   );
   // A plain edit, no `--attach`, for an issue or PR (the issues API sets `pull_request` on a PR). A

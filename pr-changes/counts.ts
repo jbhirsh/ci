@@ -7,6 +7,7 @@
 import { createHash } from 'node:crypto';
 import { ownBlock } from './changes.ts';
 import { GLYPHS, RISE, SPACE, UNITS } from './glyphs.ts';
+import { must } from '../lib/must.ts';
 
 /** The colours, as the owner picked them. About 4.3:1 on GitHub's themes (3.4:1 dark dimmed); + and − carry the meaning. */
 export const GREEN = '#3d874d';
@@ -38,7 +39,7 @@ export const pairText = (added: number, removed: number) => `+${added} −${remo
 function run(text: string, x: number, fill: string): { markup: string; end: number } {
   let markup = '';
   for (const ch of text) {
-    const glyph = GLYPHS[ch];
+    const glyph = must(GLYPHS[ch]);
     markup += `<path transform="translate(${x} 0)" fill="${fill}" d="${glyph.d}"/>`;
     x += glyph.advance;
   }
@@ -103,13 +104,13 @@ export function readIndex(body: string): Map<string, string> {
   if (index) {
     for (const [, sha, id] of body.slice(index.from, index.to).matchAll(ENTRY)) {
       // The entry's id is a whole UUID (ENTRY), so the link is in its attachment form.
-      found.set(sha, PREFIX + id);
+      found.set(must(sha), PREFIX + id);
     }
   }
   const staging = ownBlock(body, 'staging');
   if (staging) {
     const images = body.slice(staging.from, staging.to).matchAll(STAGED);
-    for (const [, sha, link] of images) if (isLink(link)) found.set(sha, link);
+    for (const [, sha, link] of images) if (isLink(must(link))) found.set(must(sha), must(link));
   }
   return found;
 }

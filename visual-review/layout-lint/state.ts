@@ -107,18 +107,20 @@ async function stressOf(i: StateInput, grab: typeof capture): Promise<Stress[]> 
 }
 
 /** A capture that opens every page in `scheme`: the colour scheme is the capture's eleventh argument. */
-const inScheme = (grab: typeof capture, scheme: Scheme): typeof capture =>
-  ((...args: Parameters<typeof capture>) => {
+const inScheme =
+  (grab: typeof capture, scheme: Scheme): typeof capture =>
+  (...args: Parameters<typeof capture>) => {
     args[10] = scheme;
     return grab(...args);
-  }) as typeof capture;
+  };
 
 /** A capture with no axe scan: that switch is the capture's twelfth argument. */
-const unscanned = (grab: typeof capture): typeof capture =>
-  ((...args: Parameters<typeof capture>) => {
+const unscanned =
+  (grab: typeof capture): typeof capture =>
+  (...args: Parameters<typeof capture>) => {
     args[11] = false;
     return grab(...args);
-  }) as typeof capture;
+  };
 
 /**
  * Captures and measures a state, and writes its result and pictures to `out`.

@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
+import { must } from './must.ts';
 
 export type Image = { width: number; height: number; data: Uint8Array };
 
@@ -87,7 +88,7 @@ export function diff(
       diffMask: true,
     });
     const mask = new Uint8Array(width * height);
-    for (let i = 0; i < mask.length; i++) if (painted[i * 4 + 3] > 0) mask[i] = 1;
+    for (let i = 0; i < mask.length; i++) if (must(painted[i * 4 + 3]) > 0) mask[i] = 1;
     result.mask = mask;
     result.width = width;
     result.height = height;

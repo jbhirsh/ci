@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { quickPng } from '../../lib/test-pixels.ts';
 
-const app = vi.hoisted(() => ({ mod: undefined as unknown }));
+const app = vi.hoisted<{ mod: unknown }>(() => ({ mod: undefined }));
 vi.mock('../../lib/app.ts', () => ({ importFromApp: async () => app.mod }));
 // No test waits for a real thread to start.
 vi.mock('node:worker_threads', async () => ({ Worker: (await import('./test-ink-thread.ts')).InkThread }));
@@ -129,7 +129,7 @@ describe('capture of a scrolled and scoped page', () => {
                 ? (opts.crop ?? null)
                 : screen,
       screenshot: async (o: Shot & { clip: { width: number; height: number } }) => {
-        shots.push(o as Shot);
+        shots.push(o);
         return png(o.clip.width, opts.shotHeight ?? o.clip.height);
       },
     } as unknown as Page;

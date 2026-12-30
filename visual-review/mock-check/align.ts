@@ -3,6 +3,7 @@
 // boxes or bands.
 
 import type { Image, Pixels } from '../../lib/pixels.ts';
+import { must } from '../../lib/must.ts';
 
 /** The height of one band of the screen, in pixels. */
 export const BAND = 48;
@@ -50,7 +51,7 @@ export function align(mock: Image, build: Image, pixels: Pixels): Aligned {
   pixels.match(a, b, painted, width, height, { threshold: 0.1, diffMask: true });
   const rows = Array.from({ length: height }, (_, y) => {
     let n = 0;
-    for (let x = 0; x < width; x++) if (painted[(y * width + x) * 4 + 3] > 0) n++;
+    for (let x = 0; x < width; x++) if (must(painted[(y * width + x) * 4 + 3]) > 0) n++;
     return n;
   });
   // mock | diff | build, with an 8px white gap
@@ -89,6 +90,6 @@ export function share(rows: readonly number[], width: number, y: number, h: numb
   const to = Math.min(rows.length, Math.ceil(y + h));
   if (to <= from) return 0;
   let n = 0;
-  for (let r = from; r < to; r++) n += rows[r];
+  for (let r = from; r < to; r++) n += must(rows[r]);
   return n / ((to - from) * width);
 }

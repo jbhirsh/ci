@@ -45,7 +45,7 @@ export function statusOf(error: unknown): number | null {
  */
 export function findComment(api: Api, repo: string, pr: number, marker: string): { id: number; body: string } | null {
   for (let page = 1; page <= PAGES; page++) {
-    const comments = api('GET', `repos/${repo}/issues/${pr}/comments?per_page=100&page=${page}`) as unknown;
+    const comments = api('GET', `repos/${repo}/issues/${pr}/comments?per_page=100&page=${page}`);
     if (!Array.isArray(comments)) return null;
     for (const c of comments) {
       const comment = c as { id: number; body?: string | null; user?: { login?: string } | null };

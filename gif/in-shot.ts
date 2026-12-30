@@ -3,6 +3,7 @@
 
 import { click, glide, scroll } from './moves.ts';
 import type { Locator, Page } from 'playwright';
+import { must, present } from '../lib/must.ts';
 
 /** Room above and below a target (phone bar) for pointer and reading. */
 const TOP = 60;
@@ -44,7 +45,7 @@ export function forgetTop(el: Element & { __prGifTop?: number }): void {
 async function stopsMoving(page: Page, target: Locator) {
   await target.evaluate(forgetTop);
   const handle = await target.elementHandle();
-  await page.waitForFunction(isStill, handle!, { polling: 'raf' });
+  await page.waitForFunction(isStill, must(handle), { polling: 'raf' });
 }
 
 /**
@@ -55,7 +56,7 @@ async function scrollIntoShot(page: Page, target: Locator) {
   await target.waitFor();
   const box = await target.boundingBox();
   if (!box) return;
-  const { width, height } = page.viewportSize()!;
+  const { width, height } = present(page.viewportSize());
   if (box.y >= TOP && box.y + box.height <= height - BOTTOM) return;
   const inWindow = box.y >= 0 && box.y + box.height <= height;
   if (inWindow && (await target.evaluate(isPinned))) return;

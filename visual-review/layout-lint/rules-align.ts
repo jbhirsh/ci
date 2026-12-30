@@ -14,6 +14,7 @@ import {
   ratio,
   say,
 } from './rules-shared.ts';
+import { must } from '../../lib/must.ts';
 
 /** How close side-by-side controls sit to count as one row of buttons. */
 const BESIDE_GAP = 24;
@@ -44,8 +45,8 @@ export function buttonsBeside(screen: Screen): Finding[] {
   for (const all of stacks.values()) {
     const row = [...all].sort((a, b) => a.box.x - b.box.x);
     for (let i = 1; i < row.length; i++) {
-      const a = row[i - 1];
-      const b = row[i];
+      const a = must(row[i - 1]);
+      const b = must(row[i]);
       const gap = b.box.x - (a.box.x + a.box.w);
       const overlap = Math.min(a.box.y + a.box.h, b.box.y + b.box.h) - Math.max(a.box.y, b.box.y);
       const sameRow = overlap >= Math.min(a.box.h, b.box.h) / 2;
@@ -115,8 +116,8 @@ export function placedAlike(screen: Screen): Finding[] {
   }
   const out: Finding[] = [];
   const placeOf = (row: Item[]) => {
-    const left = row[0].box.x;
-    const right = row[row.length - 1].box.x + row[row.length - 1].box.w;
+    const left = must(row[0]).box.x;
+    const right = must(row[row.length - 1]).box.x + must(row[row.length - 1]).box.w;
     const top = Math.min(...row.map((i) => i.box.y));
     const bottom = Math.max(...row.map((i) => i.box.y + i.box.h));
     // the smallest painted box round the row that is wider than the row itself
@@ -134,21 +135,24 @@ export function placedAlike(screen: Screen): Finding[] {
     return { where, before, after };
   };
   for (const [name, same] of rows) {
-    const placed = same.map((r) => ({ row: r, at: placeOf(r) })).filter((p) => p.at);
+    const placed = same.flatMap((r) => {
+      const at = placeOf(r);
+      return at ? [{ row: r, at }] : [];
+    });
     const tally = new Map<string, number>();
-    for (const p of placed) tally.set(p.at!.where, (tally.get(p.at!.where) ?? 0) + 1);
+    for (const p of placed) tally.set(p.at.where, (tally.get(p.at.where) ?? 0) + 1);
     if (tally.size < 2) continue;
     // the way most of them sit is the way they should; a tie goes to the first one
-    const usual = [...tally.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    const usual = must([...tally.entries()].sort((a, b) => b[1] - a[1])[0])[0];
     const labels = name.split('|').join(' and ');
     for (const p of placed) {
-      if (p.at!.where === usual) continue;
+      if (p.at.where === usual) continue;
       out.push(
         make(
-          p.row[0],
+          must(p.row[0]),
           'placed-alike',
-          `${labels} sit at the ${p.at!.where === 'centred' ? 'middle' : p.at!.where} here, but ${usual === 'centred' ? 'in the middle' : `at the ${usual}`} of their box in the other ${tally.get(usual)} place${tally.get(usual) === 1 ? '' : 's'}`,
-          `gap ${num(p.at!.before)}px before and ${num(p.at!.after)}px after the row, ${p.at!.where}`,
+          `${labels} sit at the ${p.at.where === 'centred' ? 'middle' : p.at.where} here, but ${usual === 'centred' ? 'in the middle' : `at the ${usual}`} of their box in the other ${tally.get(usual)} place${tally.get(usual) === 1 ? '' : 's'}`,
+          `gap ${num(p.at.before)}px before and ${num(p.at.after)}px after the row, ${p.at.where}`,
         ),
       );
     }
@@ -181,7 +185,7 @@ export function aligned(screen: Screen): Finding[] {
     for (const row of rows) {
       const tall = Math.max(...row.map((i) => span(i).h));
       const main = row.filter((i) => span(i).h * 2 >= tall);
-      const mid = main.map((i) => centreY(span(i))).sort((a, b) => a - b)[Math.floor(main.length / 2)];
+      const mid = must(main.map((i) => centreY(span(i))).sort((a, b) => a - b)[Math.floor(main.length / 2)]);
       for (const it of main) {
         const dy = centreY(span(it)) - mid;
         if (Math.abs(dy) <= CENTRE_LIMIT) continue;
@@ -210,7 +214,7 @@ export const groups = (items: Item[], key: (i: Item) => string | undefined, min 
 
 /** The most common value, counting values within `tol` as one. */
 export function usual(values: number[], tol: number): number {
-  let best = values[0];
+  let best = values[0] ?? Number.NaN;
   let bestN = 0;
   for (const v of values) {
     const n = values.filter((w) => Math.abs(w - v) <= tol).length;
@@ -230,7 +234,7 @@ const THIN = 8;
 function groupsApart(all: Item[][]): Item[][] {
   const out: Item[][] = [];
   for (const g of all) {
-    if (g[0].kind !== 'icon') {
+    if (must(g[0]).kind !== 'icon') {
       out.push(g);
       continue;
     }
@@ -283,18 +287,18 @@ const sizeOf = (it: Item, dim: 'w' | 'h'): number => (it.square ?? it.box)[dim];
 
 /** One family of items, one dimension: the odd one out, or how two of a kind differ. */
 function sameSizeOf(g: Item[], dim: 'w' | 'h', out: Finding[]): void {
-  const word = dim === 'w' ? ['wider', 'narrower'] : ['taller', 'shorter'];
+  const word: [string, string] = dim === 'w' ? ['wider', 'narrower'] : ['taller', 'shorter'];
   const noun = dim === 'w' ? 'width' : 'height';
   if (g.length === 2) {
     // two of a kind can't name an odd one out, so the second says how it differs from the first
     const [a, b] = g;
-    if (Math.abs(sizeOf(a, dim) - sizeOf(b, dim)) > SIZE_LIMIT) {
+    if (Math.abs(sizeOf(must(a), dim) - sizeOf(must(b), dim)) > SIZE_LIMIT) {
       out.push(
         make(
-          b,
+          must(b),
           'same-size',
-          `${b.label} is ${ratio(sizeOf(b, dim), sizeOf(a, dim), word[0], word[1])} than ${a.label} beside it`,
-          `${noun} ${num(sizeOf(b, dim))}px against ${num(sizeOf(a, dim))}px (limit ${SIZE_LIMIT}px)`,
+          `${must(b).label} is ${ratio(sizeOf(must(b), dim), sizeOf(must(a), dim), word[0], word[1])} than ${must(a).label} beside it`,
+          `${noun} ${num(sizeOf(must(b), dim))}px against ${num(sizeOf(must(a), dim))}px (limit ${SIZE_LIMIT}px)`,
           a,
         ),
       );
@@ -328,7 +332,7 @@ export function sameEdges(screen: Screen): Finding[] {
     const cols: Item[][] = [];
     for (const it of sorted) {
       const last = cols[cols.length - 1];
-      if (last && it.box.x - last[0].box.x <= COLUMN_SLACK) last.push(it);
+      if (last && it.box.x - must(last[0]).box.x <= COLUMN_SLACK) last.push(it);
       else cols.push([it]);
     }
     return cols;
@@ -336,14 +340,14 @@ export function sameEdges(screen: Screen): Finding[] {
   // one above another: no item starts above the foot of the one before it
   const below = (g: Item[]) => {
     const tops = [...g].sort((a, b) => a.box.y - b.box.y);
-    return !tops.some((it, i) => i > 0 && it.box.y < tops[i - 1].box.y + tops[i - 1].box.h - 1);
+    return !tops.some((it, i) => i > 0 && it.box.y < must(tops[i - 1]).box.y + must(tops[i - 1]).box.h - 1);
   };
   // a stack is one above another: items side by side (a row of buttons) have no shared left edge
   const stacks = groups(screen.items, (i) => i.stack).flatMap((g) =>
     below(g)
       ? [g]
       : // only a grid of one width has columns: wrapped chips of different widths are a flow, with no shared edge
-        g.every((i) => Math.abs(i.box.w - g[0].box.w) <= SIZE_LIMIT)
+        g.every((i) => Math.abs(i.box.w - must(g[0]).box.w) <= SIZE_LIMIT)
         ? columns(g).filter((c) => c.length >= 3 && below(c))
         : [],
   );
@@ -386,8 +390,8 @@ export function sameEdges(screen: Screen): Finding[] {
           o.box.x < Math.max(a.box.x + a.box.w, b.box.x + b.box.w) &&
           o.box.x + o.box.w > Math.min(a.box.x, b.box.x),
       );
-    const gaps = sorted.slice(1).map((it, i) => it.box.y - (sorted[i].box.y + sorted[i].box.h));
-    const plain = gaps.map((v, i) => !between(sorted[i], sorted[i + 1]));
+    const gaps = sorted.slice(1).map((it, i) => it.box.y - (must(sorted[i]).box.y + must(sorted[i]).box.h));
+    const plain = gaps.map((v, i) => !between(must(sorted[i]), must(sorted[i + 1])));
     const gap = usual(
       gaps.filter((_, i) => plain[i]),
       SIZE_LIMIT,
@@ -396,9 +400,9 @@ export function sameEdges(screen: Screen): Finding[] {
       if (!plain[i] || Math.abs(v - gap) <= SIZE_LIMIT) return;
       out.push(
         make(
-          sorted[i + 1],
+          must(sorted[i + 1]),
           'same-gaps',
-          `The space above ${sorted[i + 1].label} is ${ratio(v, gap, 'bigger', 'smaller')} than between the others`,
+          `The space above ${must(sorted[i + 1]).label} is ${ratio(v, gap, 'bigger', 'smaller')} than between the others`,
           `gap ${num(v)}px, the rest ${num(gap)}px (limit ${SIZE_LIMIT}px)`,
         ),
       );
@@ -426,7 +430,7 @@ export function textSizes(screen: Screen, scale?: readonly number[]): Finding[] 
     );
   }
   if (sizes.length === MAX_TEXT_SIZES) {
-    const it = text[0];
+    const it = must(text[0]);
     out.push({
       rule: 'text-sizes',
       severity: 'warning',

@@ -8,6 +8,7 @@ import { commentOnly } from './code.ts';
 import { requireFromApp } from '../lib/app.ts';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { must } from '../lib/must.ts';
 
 /**
  * The TypeScript of the app at `root`, else this repo's, else null (scripts then count as changed). Jobs that must
@@ -57,7 +58,7 @@ function modeChanges(git: (args: string[]) => string, from: string, to: string):
   // `:100755 100644 <blob> <blob> M`, then the path.
   const raw = git(['diff', '--raw', '--no-renames', '-z', from, to]);
   const entries = [...raw.matchAll(/:(\d+) (\d+) [^\0]*\0([^\0]*)/g)];
-  return new Set(entries.filter(([, before, after]) => before !== after).map(([, , , file]) => file));
+  return new Set(entries.filter(([, before, after]) => before !== after).map(([, , , file]) => must(file)));
 }
 
 /** The changed files that change more than comments. */

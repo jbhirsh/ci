@@ -9,6 +9,7 @@
 import { readFileSync } from 'node:fs';
 import { readAll } from '../lib/actions.ts';
 import { isMain } from '../lib/entry.ts';
+import { must } from '../lib/must.ts';
 
 export type ToolCall = {
   name: string;
@@ -43,10 +44,10 @@ export function globMatches(glob: string, path: string): boolean {
       ends = ends.map((end, n) => (open = end || (open && path[n - 1] !== '/')));
     } else {
       const fits = (c: string) => (ch === '?' ? c !== '/' : c === ch);
-      ends = ends.map((_, n) => n > 0 && ends[n - 1] && fits(path[n - 1]));
+      ends = ends.map((_, n) => n > 0 && must(ends[n - 1]) && fits(must(path[n - 1])));
     }
   }
-  return ends[path.length];
+  return must(ends[path.length]);
 }
 
 /**

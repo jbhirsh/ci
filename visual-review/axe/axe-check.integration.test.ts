@@ -63,7 +63,7 @@ describe.skipIf(!hasBrowser)('axeViolations, in a real browser', () => {
   const apart = sharedPage();
   const open = async (html: string): Promise<Page> => {
     await shared.setContent(html);
-    return shared as unknown as Page;
+    return shared;
   };
   beforeAll(async () => {
     browser = await webkit.launch();
@@ -190,7 +190,7 @@ describe.skipIf(!hasBrowser)('axeViolations, in a real browser', () => {
     await page.setContent(GOOD);
     axeSent.is = false;
     try {
-      await axeViolations(page as unknown as Page);
+      await axeViolations(page);
     } finally {
       axeSent.is = true;
     }
@@ -251,7 +251,7 @@ describe('axeAfterEach', () => {
   beforeAll(async () => {
     if (!hasBrowser) return;
     axeSent.is = false;
-    page = (await fresh()) as unknown as Page;
+    page = await fresh();
     await page.setContent(GOOD);
     await axeViolations(page);
     axeSent.is = true;

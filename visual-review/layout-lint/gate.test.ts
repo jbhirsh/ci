@@ -9,15 +9,14 @@ import type { capture } from './capture.ts';
 import type { Item } from './types.ts';
 import type { Json } from '../../lib/test-json.ts';
 
-const item = (over: Partial<Item> = {}): Item =>
-  ({
-    id: 'a',
-    key: 'a',
-    label: 'a',
-    kind: 'control',
-    box: { x: 0, y: 0, w: 100, h: 50 },
-    ...over,
-  }) as Item;
+const item = (over: Partial<Item> = {}): Item => ({
+  id: 'a',
+  key: 'a',
+  label: 'a',
+  kind: 'control',
+  box: { x: 0, y: 0, w: 100, h: 50 },
+  ...over,
+});
 const screen = (items: Item[]) => ({ width: 402, height: 300, items });
 const grab = (build: Item[], mock: Item[]) =>
   (async (url: string) => ({

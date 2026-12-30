@@ -76,7 +76,7 @@ describe.skipIf(!hasBrowser)('what is scrolled past, in a real browser', () => {
     const [one, two] = ['One', 'Two'].map(
       (name) => screen.items.find((i) => i.kind === 'control' && i.label === `"${name}"`)!.box,
     );
-    expect(two!.y - (one!.y + one!.h)).toBe(8);
+    expect(two.y - (one.y + one.h)).toBe(8);
   });
 
   it('adds no box for an ancestor that is up there', async () => {

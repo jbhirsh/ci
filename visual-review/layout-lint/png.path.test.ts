@@ -18,7 +18,7 @@ function picture(width: number, height: number): PNG {
 }
 
 const encode = (colorType: 2 | 6, filterType: number, w = 7, h = 5) =>
-  PNG.sync.write(picture(w, h), { colorType, filterType } as Parameters<typeof PNG.sync.write>[1]);
+  PNG.sync.write(picture(w, h), { colorType, filterType });
 
 /** The chunks of a PNG as [start, type, length]. */
 function chunks(png: Buffer): [number, string, number][] {
@@ -88,7 +88,7 @@ describe('readPng hands anything else to the fallback', () => {
     const flat = PNG.sync.write(new PNG({ width: 7, height: 5 }), {
       colorType: 6,
       filterType: 0,
-    } as Parameters<typeof PNG.sync.write>[1]);
+    });
     expect(readPng(flat)).not.toBe(FALLBACK);
     for (const colour of [0, 3, 4]) expect(readPng(patched(flat, 25, colour))).toBe(FALLBACK);
     expect(readPng(patched(flat, 24, 16))).toBe(FALLBACK);

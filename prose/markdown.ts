@@ -4,6 +4,7 @@
  * addresses and `{{placeholders}}` count as one word.
  */
 import { findings, masked, type Finding } from './rules.ts';
+import { must } from '../lib/must.ts';
 
 /** Whole blocks that are no prose, taken out before the lines are read. */
 function withoutBlocks(markdown: string): string {
@@ -18,11 +19,11 @@ function withoutBlocks(markdown: string): string {
     // A fence can open on a list item's own line, after its marker.
     const open: RegExpExecArray | false | null =
       fence === null && /^[\s>]*(?:(?:[-*+]|\d+[.)])\s+)*(`{3,}|~{3,})(.*)/.exec(line);
-    if (open && !(open[1].includes('`') && open[2].includes('`'))) {
-      fence = open[1];
+    if (open && !(must(open[1]).includes('`') && must(open[2]).includes('`'))) {
+      fence = must(open[1]);
       kept.push('');
     } else if (fence !== null) {
-      if (mark && mark[1].includes(fence) && mark[2].trim() === '') fence = null;
+      if (mark && must(mark[1]).includes(fence) && must(mark[2]).trim() === '') fence = null;
     } else {
       kept.push(line);
     }
@@ -89,7 +90,7 @@ export function paragraphsOf(markdown: string): string[] {
         inList = true;
       }
       // An item can hold a quote and nothing else.
-      if (!item?.[1].startsWith('>')) current += ` ${item ? item[1] : line}`;
+      if (!item?.[1]?.startsWith('>')) current += ` ${item ? item[1] : line}`;
     }
   }
   end();

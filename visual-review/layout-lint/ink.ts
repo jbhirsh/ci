@@ -4,6 +4,7 @@
 
 import type { Image } from '../../lib/pixels.ts';
 import type { Box } from './types.ts';
+import { must } from '../../lib/must.ts';
 
 /** How far, summed over R, G and B, a pixel differs from the background to count as ink. */
 const THRESHOLD = 120;
@@ -33,7 +34,7 @@ export function inkBox(image: Image, region: Box, inset = 0): Box | null {
           edge.map((k) => at(x0 + (k % w), y0 + Math.floor(k / w))),
         );
   const [br, bg, bb] = [image.data[o], image.data[o + 1], image.data[o + 2]];
-  const ink = inkMask(image, x0, y0, w, h, br, bg, bb);
+  const ink = inkMask(image, x0, y0, w, h, must(br), must(bg), must(bb));
   // ink reaching in from the edge (photo or page in rounded corners) isn't glyph, so drop it unless
   // all. Inside an inset, a link's glyph may touch the edge: drop only what lies wholly in corners.
   const corner = inset > 0 ? Math.ceil(Math.min(w, h) / 3) : Infinity;
@@ -51,7 +52,11 @@ function inkMask(image: Image, x0: number, y0: number, w: number, h: number, br:
   for (let y = 0, k = 0; y < h; y++) {
     let i = ((y0 + y) * image.width + x0) * 4;
     for (const end = k + w; k < end; k++, i += 4)
-      if (Math.abs(data[i] - br) + Math.abs(data[i + 1] - bg) + Math.abs(data[i + 2] - bb) > THRESHOLD) ink[k] = 1;
+      if (
+        Math.abs(must(data[i]) - br) + Math.abs(must(data[i + 1]) - bg) + Math.abs(must(data[i + 2]) - bb) >
+        THRESHOLD
+      )
+        ink[k] = 1;
   }
   return ink;
 }
@@ -126,7 +131,7 @@ function boundsOf(mask: Uint8Array, w: number, h: number, x0: number, y0: number
 function edgeColour(image: Image, offsets: number[]): number {
   const counts = new Map<number, { n: number; o: number }>();
   for (const o of offsets) {
-    const key = (image.data[o] << 16) | (image.data[o + 1] << 8) | image.data[o + 2];
+    const key = (must(image.data[o]) << 16) | (must(image.data[o + 1]) << 8) | must(image.data[o + 2]);
     const c = counts.get(key);
     if (c) c.n++;
     else counts.set(key, { n: 1, o });

@@ -254,7 +254,7 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
             need: 4.5,
             sample: 'Tag',
           },
-        } as never,
+        },
       ]),
     ];
     const file = path.join(dir, 'index.html');
@@ -305,7 +305,7 @@ describe.skipIf(!hasBrowser)('the review page, in a real browser', () => {
         build: { file: 'build.png', width: 402, height: 300 },
         rows: [],
         checks: [],
-      } as unknown as PageState;
+      };
     });
     const file = path.join(dir, 'index.html');
     writeFileSync(file, pageHtml({ title: 'Many', states, lintOutput: '' }));

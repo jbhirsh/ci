@@ -83,7 +83,7 @@ describe('error messages trim the tool stderr', () => {
 });
 
 describe('runJscpd cleans up', () => {
-  const outOf = (args: string[]) => args[args.indexOf('--output') + 1]!;
+  const outOf = (args: string[]) => args[args.indexOf('--output') + 1];
 
   it('removes its output folder after a report, and after a failure', () => {
     let seen = '';
@@ -110,7 +110,7 @@ describe('runJscpd when its folder is gone', () => {
   it('still reports that jscpd wrote no report', () => {
     expect(() =>
       runJscpd(root(), (_c, args) => {
-        rmSync(args[args.indexOf('--output') + 1]!, { recursive: true, force: true });
+        rmSync(args[args.indexOf('--output') + 1], { recursive: true, force: true });
         return { status: 1, stdout: '', stderr: 'x' };
       }),
     ).toThrow(/^jscpd wrote no report/);

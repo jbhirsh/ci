@@ -14,6 +14,7 @@ import { stripVTControlCharacters } from 'node:util';
 import type { BuildSettings } from './settings.ts';
 import type { ChildProcess } from 'node:child_process';
 import type { AddressInfo } from 'node:net';
+import { must } from '../lib/must.ts';
 
 /**
  * Git in `cwd`, returning what it printed, trimmed.
@@ -29,7 +30,7 @@ export function git(cwd: string, ...args: string[]) {
 /** The remote and branch to fetch for a remote-tracking ref, or null for a SHA or local branch. */
 export function remoteBranch(ref: string): { remote: string; branch: string } | null {
   const match = /^(origin|upstream)\/(.+)$/.exec(ref);
-  return match ? { remote: match[1], branch: match[2] } : null;
+  return match ? { remote: must(match[1]), branch: must(match[2]) } : null;
 }
 
 /**
@@ -202,11 +203,11 @@ export async function stopServers(servers: ChildProcess[]) {
   await Promise.all(
     servers.splice(0).map(
       (server) =>
-        new Promise((done) => {
+        new Promise<void>((done) => {
           if (server.exitCode !== null || server.signalCode !== null) return done();
           server.once('exit', () => done());
           server.kill('SIGTERM');
-        }) as Promise<void>,
+        }),
     ),
   );
 }

@@ -55,7 +55,7 @@ export function readFacts(
         shots.push(line);
         continue;
       }
-      const list = Array.isArray(l.pngs) ? (l.pngs as unknown[]) : [];
+      const list = Array.isArray(l.pngs) ? l.pngs : [];
       for (const png of list) {
         const rel = typeof png === 'string' ? png : '';
         shots.push({
@@ -79,8 +79,8 @@ export function readFacts(
   for (const file of globSync(`${side}/offered-*.json`, { cwd: dir }).sort()) {
     const o = (jsonOf(path.join(dir, file)) ?? {}) as Record<string, unknown>;
     if (typeof o.project === 'string' && Array.isArray(o.looked))
-      looked[o.project] = [...(looked[o.project] ?? []), ...(o.looked as unknown[]).map(String)];
-    for (const item of Array.isArray(o.offered) ? (o.offered as Record<string, unknown>[]) : []) {
+      looked[o.project] = [...(looked[o.project] ?? []), ...o.looked.map(String)];
+    for (const item of Array.isArray(o.offered) ? (o.offered as (Record<string, unknown> | null)[]) : []) {
       if (!item || typeof item.key !== 'string') continue;
       const steps = Array.isArray(item.steps)
         ? (item.steps as ({ name?: unknown } | null)[]).map((s) => String(s?.name))
@@ -95,8 +95,8 @@ export function readFacts(
     }
     for (const [key, error] of Object.entries((o.failed ?? {}) as Record<string, unknown>))
       attempts.set(key, String(error));
-    for (const s of Array.isArray(o.skipped) ? (o.skipped as unknown[]) : []) skipped.add(String(s));
-    for (const s of Array.isArray(o.capped) ? (o.capped as unknown[]) : []) capped.add(String(s));
+    for (const s of Array.isArray(o.skipped) ? o.skipped : []) skipped.add(String(s));
+    for (const s of Array.isArray(o.capped) ? o.capped : []) capped.add(String(s));
   }
 
   return {

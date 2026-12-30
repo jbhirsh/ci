@@ -13,6 +13,7 @@ import { summary } from '../lib/actions.ts';
 import { parseReport, readText, relativeName } from './report.ts';
 import type { LineRange, Mutant, Report } from './report.ts';
 import { isMain } from '../lib/entry.ts';
+import { must } from '../lib/must.ts';
 
 /** Where the action puts main's results, and where scope.ts writes what to look for. */
 export const BASELINE = 'reports/stryker-baseline.json';
@@ -28,7 +29,7 @@ export const MOST_CAUGHT = 3000;
 /** `all`, or `most` of them spread evenly through it. */
 export function sampled<T>(all: T[], most = MOST_CAUGHT) {
   if (all.length <= most) return all;
-  return Array.from({ length: most }, (_, i) => all[Math.floor((i * all.length) / most)]);
+  return Array.from({ length: most }, (_, i) => must(all[Math.floor((i * all.length) / most)]));
 }
 
 /** A mutant a changed test caught on main, and its `lines` in the PR's copy of `file`. */
@@ -49,7 +50,7 @@ export function testIds(report: Report, files: ReadonlySet<string>, cwd: string)
  */
 export function killedByAny(mutant: Mutant, ids: ReadonlySet<string>) {
   if (mutant.status === 'Timeout')
-    return Boolean(mutant.coveredBy?.length) && mutant.coveredBy!.every((id) => ids.has(id));
+    return Boolean(mutant.coveredBy?.length) && must(mutant.coveredBy).every((id) => ids.has(id));
   return mutant.status === 'Killed' && Boolean(mutant.killedBy?.some((id) => ids.has(id)));
 }
 
@@ -77,7 +78,7 @@ export function placed({ location }: Mutant, diff: string): LineRange | null {
   const [first, last] = [location?.start?.line, location?.end?.line].map((line) =>
     line ? movedLine(diff, line) : null,
   );
-  return first === null || last === null ? null : [first, last];
+  return first === null || last === null ? null : [must(first), must(last)];
 }
 
 /**

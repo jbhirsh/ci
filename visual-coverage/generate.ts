@@ -16,6 +16,7 @@ import { shotName } from './keys.ts';
 import type { Owner } from './owner.ts';
 import type { Crawl, Offered, Page, Seams } from './crawl.ts';
 import { SIDE, SHOTS, isOwn, ownPngs, partsNow, pngsSince, writeLine } from './record.ts';
+import { must } from '../lib/must.ts';
 
 /** One GraphQL answer the visual run's stubs gave: the operation as sent and the `data` it returned (fixture.ts reads them). */
 export interface Answer {
@@ -79,7 +80,7 @@ function inOrder(): (i: number, run: () => void) => void {
 }
 
 /** How many pages an app with `another` crawls and shoots on: a runner's 4 cores hold them. */
-export const PAGES = 3;
+const PAGES = 3;
 
 /** What an app gives the generator: its own helpers, which know its stubs, themes and screenshot settings. */
 export interface Adapter<P extends Page> {
@@ -335,12 +336,12 @@ export function registerOnce(page: Scripted): void {
   page.addInitScript = (script, arg) => {
     const key = JSON.stringify([typeof script === 'function' ? String(script) : script, arg]);
     if (!added.has(key)) added.set(key, add(script, arg));
-    return added.get(key)!;
+    return must(added.get(key));
   };
 }
 
 /** The event of a Playwright page whose browser process died. */
-export interface Crashing {
+interface Crashing {
   on(event: 'crash', cb: () => void): void;
 }
 
@@ -350,14 +351,14 @@ export interface Crashing {
  */
 export function reasonOf(error: unknown): string {
   const text = stripVTControlCharacters(String(error instanceof Error ? error.message : error));
-  const [head, ...log] = text.split(/^\s*Call log:\s*$/m);
+  const [head = '', ...log] = text.split(/^\s*Call log:\s*$/m);
   const lines = (part: string) => part.split('\n').filter((line) => line.trim());
   const tail = lines(log.join('\n')).slice(-3);
-  return [...lines(head!).slice(0, 5), ...tail].map((line) => line.trim().slice(0, 300)).join('\n');
+  return [...lines(head).slice(0, 5), ...tail].map((line) => line.trim().slice(0, 300)).join('\n');
 }
 
 /** The one call of a Playwright page's mouse a shared run makes. */
-export interface Pointed {
+interface Pointed {
   mouse: { move(x: number, y: number): Promise<void> };
 }
 
@@ -463,7 +464,7 @@ export async function generate<P extends Page & { url(): string }>(
     deaths.set(p, death);
   };
   /** `work` on `p`, given up once `p` crashes: WebKit never ends a mouse or key call a crash cuts off. */
-  const alive = <T>(p: P, work: Promise<T>): Promise<T> => Promise.race([work, deaths.get(p)!]);
+  const alive = <T>(p: P, work: Promise<T>): Promise<T> => Promise.race([work, must(deaths.get(p))]);
   pages.forEach(listen);
   const prepare = (p: Page, theme: (typeof adapter.themes)[number]) => {
     hers.delete(p);
@@ -473,16 +474,16 @@ export async function generate<P extends Page & { url(): string }>(
   const owner: Owner | undefined = adapter.owner && {
     switch: (p) => {
       hers.add(p);
-      return adapter.owner!.switch(p as P);
+      return must(adapter.owner).switch(p as P);
     },
-    settled: (p) => adapter.owner!.settled(p as P),
+    settled: (p) => must(adapter.owner).settled(p as P),
     paths: adapter.owner.paths,
   };
   const found =
     searched ??
     (await crawl(page, origin, {
       owner,
-      prepare: (p) => prepare(p, adapter.themes[0]),
+      prepare: (p) => prepare(p, must(adapter.themes[0])),
       ready: (p) => adapter.ready(p as P),
       saved: adapter.saved,
       everyPage: adapter.everyPage,
@@ -637,6 +638,6 @@ export async function generate<P extends Page & { url(): string }>(
   };
   const again = (failure: Failure<(typeof shots)[number]>, on: P) => alive(on, replayed(failure, on));
   const retrace = async (info: Traced, limit = REPLAY_LIMIT_MS) =>
-    retraceAll(async () => (await pageFor(pages[0])) as P & Recorded, failures, again, info, limit);
+    retraceAll(async () => (await pageFor(must(pages[0]))) as P & Recorded, failures, again, info, limit);
   return { offered: found.offered, failed, broken, retrace };
 }

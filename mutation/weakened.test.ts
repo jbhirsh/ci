@@ -306,12 +306,11 @@ describe('recorded', () => {
   const at = 'src/__tests__/A.test.tsx';
   /** Whether main's results, run on `ran`, hold what the PR changes from `before` to `now`. */
   const is = (now: string | null, before: string | null = FILE, ran: string | null = FILE, parser = true) =>
-    recorded(
-      (ran === null ? {} : { testFiles: { [`/repo/${at}`]: { source: ran, tests: [] } } }) as Report,
-      at,
-      '/repo',
-      { before: () => before, now: () => now, api: parser ? api : null },
-    );
+    recorded(ran === null ? {} : { testFiles: { [`/repo/${at}`]: { source: ran, tests: [] } } }, at, '/repo', {
+      before: () => before,
+      now: () => now,
+      api: parser ? api : null,
+    });
   const edit = (from: string, to: string, text = FILE) => text.replace(from, to);
   const added = edit("test('alone'", "it('more', () => {});\ntest('alone'");
 

@@ -71,7 +71,7 @@ export function findSelftests(root: string, tools: readonly string[] = TOOLS): {
     }
   }
   for (const file of selftestsUnder(root).sort()) {
-    const [tool, ...rest] = file.split('/');
+    const [tool = '', ...rest] = file.split('/');
     if (path.extname(file) !== '.ts') {
       problems.push(`${file}: CI runs only selftest.ts: rename it`);
     } else if (rest.length > 1) {

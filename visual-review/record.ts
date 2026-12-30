@@ -5,6 +5,7 @@
 
 import { createHash } from 'node:crypto';
 import { blocks, placedSlots } from '../describe/describe.ts';
+import { must } from '../lib/must.ts';
 
 /**
  * The bot's name in its block and slots. Their edits start no `pull_request` review (find.ts).
@@ -37,7 +38,7 @@ export function pageId({ run, artifact, until, gifs }: Page) {
 
 export function parsePage(id: string): Page {
   const [run, artifact, until, gifs] = id.split('.');
-  return { run: Number(run), artifact: Number(artifact), until, ...(gifs ? { gifs } : {}) };
+  return { run: Number(run), artifact: Number(artifact), until: must(until), ...(gifs ? { gifs } : {}) };
 }
 
 /** Which of visual review's slots a description has, or '' for none. */
@@ -66,14 +67,14 @@ export function parseRecord(body: string): Record | null {
     /^<!-- visual-review:upload sha=([0-9a-f]{40}) fingerprint=([0-9a-f]{8}) format=(\d{1,4}) layout=([0-9a-f]{8}) run=(\d{1,20}) assets=([0-9a-f,-]*)(?: page=(\d{1,20}\.\d{1,20}\.\d{4}-\d{2}-\d{2}(?:\.[0-9a-f]{8})?))?(?: slots=([0-9a-f]{8}))? -->$/m;
   const m = line.exec(body.slice(at.from, at.to));
   if (!m) return null;
-  const assets = m[6] === '' ? [] : m[6].split(',');
+  const assets = m[6] === '' ? [] : must(m[6]).split(',');
   // an attachment's id, as GitHub gives it in a `user-attachments/assets/<id>` link
   if (!assets.every((a) => /^[0-9a-f][0-9a-f-]{7,63}$/.test(a))) return null;
   return {
-    sha: m[1],
-    fingerprint: m[2],
+    sha: must(m[1]),
+    fingerprint: must(m[2]),
     format: Number(m[3]),
-    layout: m[4],
+    layout: must(m[4]),
     run: Number(m[5]),
     assets,
     ...(m[7] ? { page: m[7] } : {}),

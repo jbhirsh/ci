@@ -3,6 +3,7 @@
 import type { Box, Item, Screen } from './types.ts';
 import { within } from './rules-shared.ts';
 import { groups } from './rules-align.ts';
+import { must } from '../../lib/must.ts';
 
 /** One kind of check and how many of it ran, in words a person can read. */
 export type Check = {
@@ -153,61 +154,61 @@ export function checksOf(screen: Screen, region?: Box, only?: string): Check[] {
   return [
     {
       label: 'Centring',
-      steps: STEPS['Centring'],
+      steps: must(STEPS['Centring']),
       what: 'Icons, labels and numbers are measured on their drawn pixels, not their box, and must sit within half a pixel of the middle of their button or row.',
       n: items.filter((i) => i.ink && i.centres && i.container).length,
     },
     {
       label: 'Same size',
-      steps: STEPS['Same size'],
+      steps: must(STEPS['Same size']),
       what: 'Things made to look alike (a row of chips, the rows of a list) must be the same width and height, with the same gap between each.',
       n: grouped((i) => i.group) * 2,
     },
     {
       label: 'Alignment',
-      steps: STEPS['Alignment'],
+      steps: must(STEPS['Alignment']),
       what: 'A column of things must share one left edge, and a row of things must share one middle line.',
       n: grouped((i) => i.stack) * 2,
     },
     {
       label: 'Text sizes',
-      steps: STEPS['Text sizes'],
+      steps: must(STEPS['Text sizes']),
       what: 'Text uses only a few sizes from one scale (title, body, subtext), never a one-off size.',
       n: items.filter((i) => i.font).length,
     },
     {
       label: 'Tap areas',
-      steps: STEPS['Tap areas'],
+      steps: must(STEPS['Tap areas']),
       what: 'Every button, link and switch answers a tap on at least 44px, even when it is drawn smaller.',
       n: items.filter((i) => i.kind === 'control').length,
     },
     {
       label: 'Padding',
-      steps: STEPS['Padding'],
+      steps: must(STEPS['Padding']),
       what: 'A card or row leaves room inside it: its content sits at least 6px from each edge, or evenly spaced.',
       n: items.filter((i) => i.kind === 'box' && i.paint).length,
     },
     {
       label: 'On screen',
-      steps: STEPS['On screen'],
+      steps: must(STEPS['On screen']),
       what: 'Nothing is cut off by, or runs past, the edge of the screen.',
       n: items.length,
     },
     {
       label: 'Accessibility',
-      steps: STEPS['Accessibility'],
+      steps: must(STEPS['Accessibility']),
       what: "axe-core's WCAG A and AA rules and its best-practice rules run on the real page in WebKit; each element a rule fails on is a finding. A touch target a modal covers all over is left out.",
       n: (screen.axe ? 1 : 0) + (screen.bars?.length ?? 0),
     },
     {
       label: 'Copy',
-      steps: STEPS['Copy'],
+      steps: must(STEPS['Copy']),
       what: 'Buttons say what they do in a few words, spellings are American, and an error says what to do next.',
       n: items.filter((i) => i.kind === 'control' || i.alert).length,
     },
     {
       label: 'Motion length',
-      steps: STEPS['Motion length'],
+      steps: must(STEPS['Motion length']),
       what: 'Transitions and animations run between 150 and 250ms; a different length is a warning, since it reads as a flicker or a wait.',
       n: screen.motion ? 1 : 0,
     },

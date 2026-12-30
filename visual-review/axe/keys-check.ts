@@ -7,6 +7,7 @@
 // With `fewRepeats`, a long list's later items are passed over.
 
 import type { Page } from '@playwright/test';
+import { must } from '../../lib/must.ts';
 
 /** One thing the walk found wrong, in words a person can act on. */
 export type KeyProblem = { criterion: string; what: string; where: string };
@@ -226,9 +227,9 @@ const luminance = ([r, g, b]: Rgba): number => {
 /** WCAG's contrast ratio of two colours (the first drawn over the second when it is see-through). */
 export function contrast(a: Rgba, b: Rgba): number {
   const [hi, lo] = [luminance(over(a, b)), luminance(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
+  return (must(hi) + 0.05) / (must(lo) + 0.05);
 }
-const differs = (a: Rgba, b: Rgba) => a.some((v, i) => Math.abs(v - b[i]) > 1);
+const differs = (a: Rgba, b: Rgba) => a.some((v, i) => Math.abs(v - must(b[i])) > 1);
 
 /**
  * The strongest focus sign and the color it is measured against. It is 'text' for the browser's
@@ -239,9 +240,9 @@ export function indicator(on: Look, off: Look): { sign: Rgba; against: Rgba } | 
   const found: { sign: Rgba; against: Rgba }[] = [];
   // the browser's own ring is a sign, however the page's other styles change on focus
   if (on.layers.some((l) => l.outline === 'auto')) return 'text';
-  let underlined = false;
+  const seen = { underlined: false };
   on.layers.forEach((l, i) => {
-    const o = off.layers[i];
+    const o = must(off.layers[i]);
     if (l.outline && l.outline !== 'auto') found.push({ sign: l.outline, against: l.behind });
     for (const sh of l.shadows)
       if (sh.color[3] > 0 && !o.shadows.some((x) => x.text === sh.text))
@@ -251,10 +252,10 @@ export function indicator(on: Look, off: Look): { sign: Rgba; against: Rgba } | 
     }
     if (differs(l.background, o.background))
       found.push({ sign: over(l.background, l.behind), against: over(o.background, l.behind) });
-    if (l.underline && !o.underline) underlined = true;
+    if (l.underline && !o.underline) seen.underlined = true;
   });
   found.sort((x, y) => contrast(y.sign, y.against) - contrast(x.sign, x.against));
-  return found[0] ?? (underlined ? 'text' : null);
+  return found[0] ?? (seen.underlined ? 'text' : null);
 }
 
 /** The least contrast a focus sign may have against what is behind it (WCAG 1.4.11). */

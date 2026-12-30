@@ -3,6 +3,8 @@
 // `slowest`, `start` and `span` (BoardGames' api/_lib/timing.ts).
 
 /** One `Server-Timing` entry. */
+import { must } from '../lib/must.ts';
+
 export interface TimingEntry {
   name: string;
   dur?: number;
@@ -42,7 +44,7 @@ export function parseServerTiming(header: string | string[]): TimingEntry[] {
   };
   const token = () => {
     const from = i;
-    while (i < text.length && TOKEN_CHAR.test(text[i])) i += 1;
+    while (i < text.length && TOKEN_CHAR.test(must(text[i]))) i += 1;
     return text.slice(from, i);
   };
   const quoted = (): string | null => {

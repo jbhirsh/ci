@@ -1,0 +1,16 @@
+// ci's own code, which reads every index as maybe missing (ci#613). Its tests are checked without
+// that by tsconfig.json, which covers code too; a test's lookups may assume what it just set up.
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "noUncheckedIndexedAccess": true },
+  "include": ["**/*.ts", "eslint.config.js"],
+  "exclude": [
+    "node_modules",
+    "coverage",
+    ".stryker-tmp",
+    "**/*.test.ts",
+    "**/test-*.ts",
+    "**/selftest.ts",
+    "review/testApp.ts"
+  ]
+}

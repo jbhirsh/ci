@@ -2,6 +2,8 @@
 // dropped, then JSON.parse runs. No dependency, as CLAUDE.md "Runtime
 // dependencies" says. Invalid input throws JSON.parse's SyntaxError.
 
+import { must } from '../lib/must.ts';
+
 export function parseJsonc(text: string): unknown {
   let out = '';
   // A byte-order mark, as some editors write, isn't JSON's.
@@ -53,7 +55,7 @@ function withoutTrailingCommas(text: string) {
     }
     if (c === ',') {
       let j = i + 1;
-      while (j < text.length && /\s/.test(text[j])) j++;
+      while (j < text.length && /\s/.test(must(text[j]))) j++;
       if (text[j] === ']' || text[j] === '}') {
         i++;
         continue;

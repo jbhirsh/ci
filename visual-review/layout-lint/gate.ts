@@ -190,7 +190,7 @@ export function startRound(dir: string, comments: RoundComment[], threads: numbe
       `the page has ${threads} comment threads and the list has ${Array.isArray(comments) ? comments.length : 0}: classify every one`,
     );
   const states = new Set(names(dir));
-  comments.forEach((c, i) => {
+  (comments as (RoundComment | null)[]).forEach((c, i) => {
     const at = `comment ${i + 1}`;
     if (!c || typeof c.text !== 'string' || !c.text.trim()) throw new Error(`${at}: needs its text`);
     if (!states.has(c.state)) throw new Error(`${at}: "${c.state}" is not a state of this page`);

@@ -89,7 +89,7 @@ export function annotations(commits: Commit[]): string[] {
  */
 export function parseCommit(line: string): Commit {
   const value: unknown = JSON.parse(line);
-  const record = value as Record<string, unknown>;
+  const record = value as Record<string, unknown> | null;
   if (
     typeof record?.sha !== 'string' ||
     typeof record.login !== 'string' ||

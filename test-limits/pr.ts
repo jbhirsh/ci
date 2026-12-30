@@ -7,6 +7,7 @@ import { added, exceptionsIn, isIntegrationFile, isTestFile } from './exceptions
 import type { Exception } from './exceptions.ts';
 import { texts } from './fetch.ts';
 import type { Want } from './fetch.ts';
+import { must } from '../lib/must.ts';
 
 type File = { filename: string; previous_filename?: string; status: string; sha: string; patch?: string };
 
@@ -75,7 +76,7 @@ export function newExceptions(api: Api, repo: string, number: number, many: Many
     ({ sha }) => ({ sha }),
     (file) => textOf(api('GET', `repos/${repo}/git/blobs/${file.sha}`)),
   );
-  const excusedIn = new Map(here.map((file, i) => [file, exceptionsIn(found[i])]));
+  const excusedIn = new Map(here.map((file, i) => [file, exceptionsIn(must(found[i]))]));
   const read = tests.map((file) => ({ file, excused: excusedIn.get(file) ?? [] }));
   const head = read.flatMap((r) => r.excused);
   // nothing excused at the head: the base has nothing to take away from

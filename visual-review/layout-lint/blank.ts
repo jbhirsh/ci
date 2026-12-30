@@ -4,6 +4,7 @@
 
 import type { Image } from '../../lib/pixels.ts';
 import { readPng } from './png.ts';
+import { must } from '../../lib/must.ts';
 
 /** The share of one colour above which a picture is a placeholder, not a screen. */
 export const BLANK_SHARE = 0.995;
@@ -24,7 +25,7 @@ export function flatShare(png: Buffer): number | null {
   const counts = new Map<number, number>();
   const px = img.data;
   for (let i = 0; i < px.length; i += 4) {
-    const key = ((px[i] << 24) | (px[i + 1] << 16) | (px[i + 2] << 8) | px[i + 3]) >>> 0;
+    const key = ((must(px[i]) << 24) | (must(px[i + 1]) << 16) | (must(px[i + 2]) << 8) | must(px[i + 3])) >>> 0;
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   const total = px.length / 4;

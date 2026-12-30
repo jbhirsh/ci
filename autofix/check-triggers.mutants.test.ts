@@ -81,9 +81,9 @@ describe('the command line', () => {
 
   it('prints each problem as an error and exits 1', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    const exit = vi.spyOn(process, 'exit').mockImplementation((() => {
+    const exit = vi.spyOn(process, 'exit').mockImplementation(() => {
       throw new Error('exit');
-    }) as never);
+    });
     await expect(runAsScript(file, [], { APP_ROOT: app(['Nope', 'CI']) })).rejects.toThrow('exit');
     expect(exit).toHaveBeenCalledWith(1);
     expect(log.mock.calls.map((c) => c[0])).toEqual([`::error::${STUB} lists "Nope", which no workflow is named`]);

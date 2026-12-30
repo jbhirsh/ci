@@ -12,6 +12,7 @@ import type { TestCase } from './junit.ts';
 import type { Job, PastRun, Run } from './runs.ts';
 import type { Outcome, StepRow, Trend } from './trends.ts';
 import type { Located } from './source.ts';
+import { must } from '../lib/must.ts';
 
 /** One CPU sample: seconds into the job, the load average, % busy. */
 export type Sample = { t: number; load: number; busy: number };
@@ -332,7 +333,7 @@ export function buildModel(input: Input): Model {
     tests:
       tests &&
       tests.map((t, k) => {
-        const trend = tTrends[k];
+        const trend = must(tTrends[k]);
         const at = input.located.get(t.name);
         return {
           name: t.name,

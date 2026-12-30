@@ -5,6 +5,8 @@
  * The headings, in order, with their names: a bug fix says Problem and Solution for a feature's
  * Goal and Plan.
  */
+import { must } from '../lib/must.ts';
+
 export const HEADINGS = [['Goal', 'Problem'], ['Plan', 'Solution'], ['Changes'], ['Checklist'], ['Revisions']];
 
 /** The marker pairs an empty template holds. */
@@ -18,7 +20,7 @@ export function problems(template: string): string[] {
   const seen = [...template.matchAll(/^## (.+?)\s*$/gm)].map((m) => m[1]);
   // Revisions is optional: a PR has the section once it has a revision (ci#111: the changes tool writes it).
   const wanted = seen.includes('Revisions') ? HEADINGS : HEADINGS.slice(0, -1);
-  if (seen.length !== wanted.length || !wanted.every((names, i) => names.includes(seen[i]))) {
+  if (seen.length !== wanted.length || !wanted.every((names, i) => names.includes(must(seen[i])))) {
     const want = HEADINGS.map((names) => names.join(' or ')).join(', ');
     found.push(
       `its "##" headings must be ${want} (Revisions optional) in that order, not ${seen.join(', ') || 'none'}`,

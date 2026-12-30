@@ -150,9 +150,9 @@ export function parseStrykerConfig(text: string | null, name = 'stryker.config.j
   const thresholds = isRecord(raw.thresholds) ? raw.thresholds : {};
   const reporters = isStrings(raw.reporters) ? raw.reporters : [];
   return {
-    mutate: raw.mutate as string[],
+    mutate: raw.mutate,
     thresholds,
-    reporters: reporters as string[],
+    reporters: reporters,
     raw,
   };
 }

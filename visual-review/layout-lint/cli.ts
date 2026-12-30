@@ -35,14 +35,16 @@ import { lintState } from './state.ts';
 import { findingsFor, readResult } from './result.ts';
 import type { LintResult } from './result.ts';
 import type { Box, Item, Screen } from './types.ts';
+import { must } from '../../lib/must.ts';
 
 export function args(argv: string[]) {
   const flags = new Map<string, string>();
   const rest: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     // a flag with no value (`--findings`, `--watch`) is one followed by another flag or nothing
-    if (argv[i].startsWith('--')) flags.set(argv[i].slice(2), argv[i + 1]?.startsWith('--') ? '' : (argv[++i] ?? ''));
-    else rest.push(argv[i]);
+    if (must(argv[i]).startsWith('--'))
+      flags.set(must(argv[i]).slice(2), argv[i + 1]?.startsWith('--') ? '' : (argv[++i] ?? ''));
+    else rest.push(must(argv[i]));
   }
   return { flags, rest };
 }
@@ -109,7 +111,7 @@ function checksFor(r: LintResult): Check[] {
         ...merged,
         {
           label: 'Matches the mock',
-          steps: STEPS['Matches the mock'],
+          steps: must(STEPS['Matches the mock']),
           what: 'Every named piece has the same place, size, text size, colours and weight in the mock and in the build.',
           n: r.mock.items.length * 4,
         },
@@ -190,7 +192,7 @@ export function statesOf(dir: string): { states: PageState[]; lintOutput: string
               ...own,
               {
                 label: 'Matches the mock',
-                steps: STEPS['Matches the mock'],
+                steps: must(STEPS['Matches the mock']),
                 what: 'Every named piece has the same place, size, text size, colours and weight in the mock and in the build.',
                 n: there * 4,
               },
@@ -345,7 +347,7 @@ export async function command(
       if (view && named.length && !only.length) throw new Error(`none of ${named.join(', ')} is a ${view} state`);
       let code = await runStates(m, only, grab);
       // the new html is judged once every state is measured: not on a run of one state
-      if (!only?.length && !flags.has('watch')) code = (await coverage(m, m.coverageNotShown)) || code;
+      if (!only.length && !flags.has('watch')) code = (await coverage(m, m.coverageNotShown)) || code;
       if (flags.has('watch')) {
         watch(m, grab);
         return undefined;

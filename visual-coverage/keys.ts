@@ -10,6 +10,8 @@
 // Page, Step and Offered live here: crawl.ts and panels.ts importing each other's types would be a
 // cycle, failing lint.
 
+import { must } from '../lib/must.ts';
+
 export interface Open {
   role: string;
   name: string;
@@ -104,7 +106,7 @@ export function keyOf(route: string, open: readonly Open[] = []): string {
 export function pageName(route: string, path: string): string {
   const want = route.split('/').filter(Boolean);
   const got = path.split('/').filter(Boolean);
-  return got.filter((_, i) => want[i].startsWith(':')).join('/');
+  return got.filter((_, i) => must(want[i]).startsWith(':')).join('/');
 }
 
 /** The shot's name for a key and a theme: lower case words joined by dashes, no address in it. */

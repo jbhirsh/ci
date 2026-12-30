@@ -3,6 +3,7 @@
 // it with nothing installed.
 
 import path from 'node:path';
+import { must } from '../lib/must.ts';
 
 /** How often the sampler writes a row, in milliseconds. */
 export const SAMPLE_MS = 10_000;
@@ -87,7 +88,7 @@ export function parseProcStat(text: string): CpuTimes | null {
   const ticks = line.trim().split(/\s+/).slice(1, 9).map(Number);
   if (ticks.length < 4 || !ticks.every((n) => Number.isFinite(n) && n >= 0)) return null;
   const [, , , idle, iowait = 0] = ticks;
-  return { idle: idle + iowait, total: ticks.reduce((a, b) => a + b, 0) };
+  return { idle: must(idle) + iowait, total: ticks.reduce((a, b) => a + b, 0) };
 }
 
 /**

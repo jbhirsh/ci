@@ -44,9 +44,9 @@ async function bring(page: Page, gif: Helpers, target: Locator, { top = false } 
   if (!turn) return;
   // Computed here. The page gets text, never a function's source, which
   // Stryker instruments with helpers the page lacks (CLAUDE.md).
-  const [scrollY, scrollHeight, innerHeight] = (await page.evaluate(
+  const [scrollY, scrollHeight, innerHeight] = await page.evaluate<[number, number, number]>(
     '[window.scrollY, document.documentElement.scrollHeight, window.innerHeight]',
-  )) as [number, number, number];
+  );
   const to = wheelStop(scrollY, turn, scrollHeight, innerHeight);
   await gif.scroll(page, turn);
   await page.waitForFunction(`Math.abs(window.scrollY - ${to}) < 1`);

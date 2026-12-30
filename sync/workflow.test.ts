@@ -103,7 +103,7 @@ describe('sync-files.yml', () => {
 
   it('runs no code from a ref an event names, and keeps no cache that main could restore', () => {
     for (const job of Object.values(workflow.jobs as Record<string, { steps: Step[] }>)) {
-      const steps = (job.steps as Step[]).flatMap((step) =>
+      const steps = job.steps.flatMap((step) =>
         String(step.uses).startsWith('./ci/') ? [step, ...actionSteps(step)] : [step],
       );
       for (const step of steps) {
@@ -122,7 +122,7 @@ describe('sync-files.yml', () => {
     );
     expect(holding.map(([id]) => id)).toEqual(['publish']);
     for (const [, job] of holding) {
-      for (const step of job.steps as Step[]) {
+      for (const step of job.steps) {
         expect(runsAppCode(step)).toBe(false);
         if (String(step.uses).startsWith('./ci/')) {
           expect(actionSteps(step).filter(runsAppCode)).toEqual([]);

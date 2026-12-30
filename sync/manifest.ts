@@ -6,6 +6,7 @@ import { lstatSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SETTINGS_FILE } from '../lib/app.ts';
+import { must } from '../lib/must.ts';
 
 export type Companion = { key: string[]; value: string };
 export type Variant = { source: string; why: string };
@@ -67,7 +68,7 @@ export function pathProblem(value: unknown): string | null {
   if (segments.some((segment) => ['', '.', '..'].includes(segment))) {
     return 'must have no empty, "." or ".." segment';
   }
-  if (segments[0].toLowerCase() === '.git') return 'must not be under .git';
+  if (must(segments[0]).toLowerCase() === '.git') return 'must not be under .git';
   return null;
 }
 

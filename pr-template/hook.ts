@@ -24,6 +24,7 @@ import type { Api } from '../lib/comment.ts';
 import type { Deps as PreDeps } from './preflight.ts';
 import type { Sh } from './describe.ts';
 import { isMain } from '../lib/entry.ts';
+import { must } from '../lib/must.ts';
 
 export type Deps = {
   sh: Sh;
@@ -51,7 +52,7 @@ export function words(text: string): { text: string; dynamic: boolean }[] {
     dynamic = false;
   };
   for (let i = 0; i < text.length; i++) {
-    const c = text[i];
+    const c = must(text[i]);
     if (quote === "'") {
       if (c === "'") quote = null;
       else word += c;
@@ -121,7 +122,7 @@ export function split(command: string): Line {
       const whole = `${before} ${same}`;
       const to = /(?<![\d>])(>>?)[ \t]*(['"]?)([^\s'"<>]+)\2/.exec(whole);
       if (to && whole.replace(to[0], '').trim() === 'cat') {
-        const file = path.normalize(to[3]);
+        const file = path.normalize(must(to[3]));
         // What `>>` adds is known only when the command wrote the start of the file too.
         const start = to[1] === '>>' ? files.get(file) : '';
         if (start !== undefined) {
@@ -215,7 +216,7 @@ export function parseGh(command: string): GhApi | null {
   let input: { text: string; dynamic: boolean } | null = null;
   const fields = new Map<string, { value: string; dynamic: boolean; raw: boolean }>();
   for (let i = 2; i < w.length; i++) {
-    const t = w[i].text;
+    const t = must(w[i]).text;
     const value = w[i + 1];
     if (/^(-X|--method)$/.test(t) && value) {
       method = value.text.toUpperCase();
@@ -264,7 +265,7 @@ export function bodyOf(call: GhApi, heredoc: string | null, read: Deps['read']):
   const cat = field && /^\$\(cat\s+([^\s$`;&|()<>]+)\)$/.exec(field.value);
   if (field && cat) {
     // `body="$(cat file)"`, the usual way to send a file through -f.
-    body = read(cat[1]);
+    body = read(must(cat[1]));
   } else if (field && !field.dynamic) {
     const file = !field.raw && field.value.startsWith('@') ? field.value.slice(1) : null;
     body = file === null ? field.value : file === '-' ? heredoc : read(file);
@@ -305,7 +306,7 @@ export function apiCall(command: string, heredoc: string | null, read: Deps['rea
   const number = n === undefined ? null : Number(n);
   const head = fields.get('head');
   const body = bodyOf(parsed, heredoc, read);
-  return { kind, repo, number, head: head && !head.dynamic ? head.value : null, body };
+  return { kind, repo: must(repo), number, head: head && !head.dynamic ? head.value : null, body };
 }
 
 /** The PR a `gh api …/ccr/ready_for_review` command marks ready, if it does. */
@@ -314,7 +315,7 @@ export function readyCall(command: string): { repo: string; number: number } | n
   if (w[0]?.text !== 'gh' || w[1]?.text !== 'api') return null;
   for (const word of w) {
     const m = /^\/?repos\/([^/]+\/[^/]+)\/pulls\/(\d+)\/ccr\/ready_for_review\/?(?:\?.*)?$/.exec(word.text);
-    if (m) return { repo: m[1], number: Number(m[2]) };
+    if (m) return { repo: must(m[1]), number: Number(m[2]) };
   }
   return null;
 }
@@ -342,8 +343,8 @@ function checkReady(call: { repo: string; number: number }, deps: Deps): string 
 function withoutRedirects(w: string[]): string[] {
   const out: string[] = [];
   for (let i = 0; i < w.length; i++) {
-    if (/^(\d*|&)>>?$|^\d*<$/.test(w[i])) i++;
-    else if (!/^(\d*|&)(>>?|<)/.test(w[i])) out.push(w[i]);
+    if (/^(\d*|&)>>?$|^\d*<$/.test(must(w[i]))) i++;
+    else if (!/^(\d*|&)(>>?|<)/.test(must(w[i]))) out.push(must(w[i]));
   }
   return out;
 }
@@ -354,9 +355,9 @@ function withoutRedirects(w: string[]): string[] {
  */
 const dirOption = (w: string[]) => {
   if (w[0] !== 'git') return -1;
-  for (let i = 1; i < w.length && w[i].startsWith('-');) {
+  for (let i = 1; i < w.length && must(w[i]).startsWith('-');) {
     if (w[i] === '-C') return i;
-    i += ['-c', '--git-dir', '--work-tree', '--namespace', '--exec-path'].includes(w[i]) ? 2 : 1;
+    i += ['-c', '--git-dir', '--work-tree', '--namespace', '--exec-path'].includes(must(w[i])) ? 2 : 1;
   }
   return -1;
 };
@@ -403,10 +404,10 @@ export function pushOf(command: string): { branch: string | null; remote: string
   const takes = new Set(['-o', '--push-option', '--repo', '--receive-pack', '--exec']);
   const positional: string[] = [];
   for (let i = 0; i < after.length; i++) {
-    if (takes.has(after[i])) i++;
-    else if (/^--(delete|tags|mirror|all|prune|dry-run)$|^-[dn]$/.test(after[i])) {
+    if (takes.has(must(after[i]))) i++;
+    else if (/^--(delete|tags|mirror|all|prune|dry-run)$|^-[dn]$/.test(must(after[i]))) {
       return { branch: null, remote: null };
-    } else if (!after[i].startsWith('-')) positional.push(after[i]);
+    } else if (!must(after[i]).startsWith('-')) positional.push(must(after[i]));
   }
   const remote = positional[0] ?? null;
   if (positional.length > 2) return { branch: null, remote };
@@ -416,8 +417,8 @@ export function pushOf(command: string): { branch: string | null; remote: string
   // (the commit-subject check once skipped these).
   const [src, dst = src] = ref.split(':');
   const plain = /^[\w./-]+$/;
-  if (ref.split(':').length > 2 || !plain.test(src) || !plain.test(dst)) return { branch: null, remote };
-  return { branch: src === 'HEAD' ? '' : src, remote };
+  if (ref.split(':').length > 2 || !plain.test(must(src)) || !plain.test(must(dst))) return { branch: null, remote };
+  return { branch: must(src === 'HEAD' ? '' : src), remote };
 }
 
 /**
@@ -439,7 +440,7 @@ export function workDir(command: string, start: string): string {
     }
     const c = dirOption(t);
     if (c !== -1 && t[c + 1] !== undefined && (pushOf(one) !== null || writesCommits(one))) {
-      target = path.resolve(dir, t[c + 1]);
+      target = path.resolve(dir, must(t[c + 1]));
     }
   }
   return target ?? dir;

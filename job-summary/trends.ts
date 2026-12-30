@@ -1,5 +1,6 @@
 import type { TestCase } from './junit.ts';
 import type { PastRun, Step } from './runs.ts';
+import { must } from '../lib/must.ts';
 
 // How a job's run compares with recent ones: usual times, slower steps and
 // tests, flaky tests. Pure.
@@ -78,7 +79,7 @@ export function usual(values: number[]): number | null {
   if (values.length < MIN_SAMPLES) return null;
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  return sorted.length % 2 ? must(sorted[mid]) : (must(sorted[mid - 1]) + must(sorted[mid])) / 2;
 }
 
 /**

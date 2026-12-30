@@ -2,6 +2,7 @@
 // or shoot a screen import or run, and what those import in turn. ui-scope counts none.
 
 import path from 'node:path';
+import { must } from '../lib/must.ts';
 
 /** A path as an import names it: with no code extension. */
 function bare(file: string): string {
@@ -17,16 +18,16 @@ function source(file: string, text: string): string {
   const { scripts = {} } = JSON.parse(text) as { scripts?: Record<string, string> };
   return Object.keys(scripts)
     .filter((name) => /^(?:pre|post)?(?:build|dev|install|prepare|preview|start)/.test(name))
-    .map((name) => scripts[name])
+    .map((name) => must(scripts[name]))
     .join('\n');
 }
 
 /** Each path a file names: quoted, relative or from the root into scripts/, or after `node`. */
 function named(file: string, text: string): string[] {
   const quoted = [...text.matchAll(/(['"`])((?:\.{1,2}\/|scripts\/)[^'"`\n]+)\1/g)].map(([, , found]) =>
-    found.startsWith('.') ? path.posix.join(path.posix.dirname(file), found) : found,
+    must(found).startsWith('.') ? path.posix.join(path.posix.dirname(file), must(found)) : must(found),
   );
-  const run = [...text.matchAll(/\bnode [^\n]*?\b(scripts\/[^\s'"`]+)/g)].map(([, found]) => found);
+  const run = [...text.matchAll(/\bnode [^\n]*?\b(scripts\/[^\s'"`]+)/g)].map(([, found]) => must(found));
   return [...quoted, ...run];
 }
 

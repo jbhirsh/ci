@@ -122,8 +122,7 @@ describe('padded, and what an unpainted row holds', () => {
   const card = at('card', 'box', 100, 100, { paint: { bg: 'rgb(34, 34, 34)', border: '', radius: 10 } });
   const top = at('top', 'text', 110, 20, { container: 'card' });
   const low = (holder: Item) => [holder, at('low', 'text', holder.box.y + 5, 10, { container: holder.id })];
-  const flagged = (...rest: Item[]) =>
-    padded({ width: 402, height: 700, items: [card, top, ...rest] } as unknown as Screen).length > 0;
+  const flagged = (...rest: Item[]) => padded({ width: 402, height: 700, items: [card, top, ...rest] }).length > 0;
 
   it('counts the words of an unpainted box inside the card', () => {
     expect(flagged()).toBe(true);

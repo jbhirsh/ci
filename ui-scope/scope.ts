@@ -78,11 +78,11 @@ export function workflowOf(ref: string | undefined): string | undefined {
 
 /** The paths a PR changes, or null when the list may be cut short. */
 export function changedPaths(api: Api, repo: string, number: number): string[] | null {
-  let cut = false;
+  const read = { cut: false };
   const list = pages(api, `repos/${repo}/pulls/${number}/files`, undefined, () => {
-    cut = true;
+    read.cut = true;
   }) as { filename: string; previous_filename?: string }[];
-  if (cut) return null;
+  if (read.cut) return null;
   return list.flatMap((f) => (f.previous_filename ? [f.filename, f.previous_filename] : [f.filename]));
 }
 

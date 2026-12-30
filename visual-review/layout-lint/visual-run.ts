@@ -9,6 +9,7 @@ import { gate } from './passed.ts';
 import { liveStress } from './live.ts';
 import type { LivePage } from './live.ts';
 import { lintState } from './state.ts';
+import { present } from '../../lib/must.ts';
 
 /** What this needs of Playwright's page: scripts run in it, its size, and a picture of it (live.ts). */
 export type VisualPage = LivePage;
@@ -134,8 +135,8 @@ export async function lintVisualState(
   const dark = await page.evaluate<boolean>("matchMedia('(prefers-color-scheme: dark)').matches");
   const known = gating();
   const key = known?.key({ html, ...size, dark });
-  if (key && known!.passed(key)) {
-    known!.record('skipped', key);
+  if (key && present(known).passed(key)) {
+    present(known).record('skipped', key);
     return null;
   }
   // a desktop's screen is held to every rule but axe's (below), and to none of the harder conditions
@@ -159,6 +160,6 @@ export async function lintVisualState(
   // aren't held to it
   const findings = result.findings.filter((f) => f.rule !== 'components');
   if (failed(findings)) return printed(findings, result.checked);
-  if (key) known!.record('passed', key);
+  if (key) present(known).record('passed', key);
   return null;
 }

@@ -7,6 +7,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { median } from '../results.ts';
+import { must } from '../../lib/must.ts';
 
 /** A V8 CPU profile, as much of it as is read. */
 export interface Profile {
@@ -87,7 +88,7 @@ export function parseProfile(value: unknown): Profile | null {
   if (!samples.every((s): s is number => finite(s) && ids.has(s))) return null;
   for (const n of nodes) n.parent = parent.get(n.id) ?? null;
   if (hasCycle(nodes)) return null;
-  return { nodes, startTime, endTime, samples, timeDeltas: timeDeltas as number[] };
+  return { nodes, startTime, endTime, samples, timeDeltas: timeDeltas };
 }
 
 /**
@@ -147,7 +148,7 @@ export function groupOf(file: string, root: string): string {
   const parts = file.split('/');
   const at = parts.lastIndexOf('node_modules');
   if (at >= 0 && at + 1 < parts.length) {
-    const name = parts[at + 1];
+    const name = must(parts[at + 1]);
     return name.startsWith('@') && at + 2 < parts.length ? `${name}/${parts[at + 2]}` : name;
   }
   const relative = path.relative(root, file);
@@ -203,13 +204,18 @@ export function ownSamples(profile: Profile, log: LoadLog, own: (file: string) =
   let next = 0;
   let current: string | null = null;
   for (let i = 0; i < profile.samples.length; i++) {
-    t += profile.timeDeltas[i];
-    const end = Math.min(i + 1 < profile.samples.length ? t + profile.timeDeltas[i + 1] : profile.endTime, log.after);
+    t += must(profile.timeDeltas[i]);
+    const end = Math.min(
+      i + 1 < profile.samples.length ? t + must(profile.timeDeltas[i + 1]) : profile.endTime,
+      log.after,
+    );
     if (t < log.before || t >= log.after) continue;
-    while (next < events.length && events[next].t <= t) current = fileOf(events[next++].url);
-    const leaf = byId.get(profile.samples[i]);
+    while (next < events.length && must(events[next]).t <= t) current = fileOf(must(events[next++]).url);
+    const leaf = byId.get(must(profile.samples[i]));
     const owner =
-      leaf && UNOWNED.has(leaf.functionName) && leaf.url === '' ? null : (fromFrames(profile.samples[i]) ?? current);
+      leaf && UNOWNED.has(leaf.functionName) && leaf.url === ''
+        ? null
+        : (fromFrames(must(profile.samples[i])) ?? current);
     owners.set(owner, (owners.get(owner) ?? 0) + Math.max(0, end - t));
   }
   return owners;
@@ -236,7 +242,7 @@ export function importTable(
     return { groups, unowned };
   });
   const files = new Map<string, { files: number; bytes: number }>();
-  const first = runs[0].log;
+  const first = must(runs[0]).log;
   const loaded = new Set(first.events.filter((e) => e.kind === 'load').map((e) => e.url));
   for (const url of loaded) {
     const file = fileOf(url);

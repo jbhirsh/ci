@@ -8,6 +8,7 @@
 
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { must } from '../lib/must.ts';
 
 /** What an app can run, as the checks read it. */
 export type AppFacts = {
@@ -54,7 +55,7 @@ export function appFacts(root: string): AppFacts {
     }
   }
   const makefile = read('Makefile') ?? '';
-  const makeTargets = new Set([...makefile.matchAll(/^([A-Za-z0-9_.-]+)\s*:(?!=)/gm)].map((match) => match[1]));
+  const makeTargets = new Set([...makefile.matchAll(/^([A-Za-z0-9_.-]+)\s*:(?!=)/gm)].map((match) => must(match[1])));
   return { scripts, bins, makeTargets, read };
 }
 
@@ -104,16 +105,16 @@ export function entryProblem(entry: string, facts: AppFacts): string | null {
   const step = /^the "([^"]+)" step of `([^`]+)`/.exec(entry);
   if (step) {
     const [, name, file] = step;
-    const text = facts.read(file);
+    const text = facts.read(must(file));
     if (text === null) return `${file} doesn't exist`;
-    const line = new RegExp(`^\\s*-?\\s*name:\\s*(["']?)${escape(name)}\\1\\s*(#.*)?$`, 'm');
+    const line = new RegExp(`^\\s*-?\\s*name:\\s*(["']?)${escape(must(name))}\\1\\s*(#.*)?$`, 'm');
     return line.test(text) ? null : `${file} has no step named "${name}"`;
   }
   const command = /^`([^`]+)`/.exec(entry);
   if (!command) {
     return 'an entry must start with a command in backticks or the "<step>" step of `<workflow>`';
   }
-  for (const part of command[1].split('&&')) {
+  for (const part of must(command[1]).split('&&')) {
     const problem = commandProblem(part, facts);
     if (problem) return problem;
   }

@@ -17,6 +17,7 @@ import { dispatchedPr } from '../lib/pr-run.ts';
 import { settings } from '../visual-review/settings.ts';
 import { sameAs } from './same-as.ts';
 import type { Api } from '../lib/comment.ts';
+import { must } from '../lib/must.ts';
 
 /**
  * How long after a push GitHub may still merge a PR onto the tip before it. So the tip this long
@@ -70,7 +71,7 @@ export function needed(
     // A run no push started takes the merge commit GitHub already has, built before main moved.
     if (pull.merge_commit_sha) {
       const merge = api('GET', `repos/${repo}/commits/${pull.merge_commit_sha}`) as { parents: { sha: string }[] };
-      keep.set(merge.parents[0].sha, `#${pull.number}`);
+      keep.set(must(merge.parents[0]).sha, `#${pull.number}`);
     }
     const runs = pages(api, `repos/${repo}/actions/runs?head_sha=${pull.head.sha}&event=pull_request`, 'workflow_runs');
     for (const run of runs as Run[]) {

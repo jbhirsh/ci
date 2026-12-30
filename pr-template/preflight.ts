@@ -14,6 +14,7 @@ import type { Api } from '../lib/comment.ts';
 import type { Check, Passes } from '../lib/passes.ts';
 import type { Commit } from '../commits/check.ts';
 import type { Sh } from './describe.ts';
+import { must } from '../lib/must.ts';
 
 /** What a command printed and how it ended. */
 export type Ran = { status: number | null; output: string };
@@ -67,9 +68,9 @@ export function pushCommits(sh: Sh, base: string): Commit[] {
     .map((record) => {
       const [sha, parents, name, email, ...message] = record.split('\x1f');
       return {
-        sha: sha.slice(0, 7),
-        login: /\[bot\]/.test(name + email) ? 'dependabot[bot]' : '',
-        parents: parents.trim() === '' ? 0 : parents.trim().split(/\s+/).length,
+        sha: must(sha).slice(0, 7),
+        login: /\[bot\]/.test(must(name) + must(email)) ? 'dependabot[bot]' : '',
+        parents: must(parents).trim() === '' ? 0 : must(parents).trim().split(/\s+/).length,
         message: message.join('\x1f').replace(/\n+$/, ''),
       };
     });
@@ -204,8 +205,12 @@ function relatedTests(deps: Deps, files: string[]): (Pick<Job, 'command' | 'args
   const bin = (name: string) => path.join(deps.root, 'node_modules', '.bin', name);
   const runners = [RELATED, ['jest', '--passWithNoTests', '--findRelatedTests']];
   for (const [name, ...flags] of runners) {
-    if (deps.exists(bin(name))) {
-      return { command: bin(name), args: [...flags, ...files], check: { command: [name, ...flags], files } };
+    if (deps.exists(bin(must(name)))) {
+      return {
+        command: bin(must(name)),
+        args: [...flags, ...files],
+        check: { command: [must(name), ...flags], files },
+      };
     }
   }
   return null;
@@ -252,7 +257,7 @@ export async function appChecks(deps: Deps, files: string[]): Promise<Result> {
   }
   // A check that passed on exactly this content is not run again.
   const before = jobs.length === 0 ? null : (deps.passes?.key() ?? null);
-  const due = before === null ? jobs : jobs.filter((j) => !deps.passes!.passed(before, j.check));
+  const due = before === null ? jobs : jobs.filter((j) => !must(deps.passes).passed(before, j.check));
   // At the same time, so the push waits for the slowest check, not their sum.
   const ran = deps.runAll
     ? await deps.runAll(due.map(({ command, args, cwd, timeoutMs }) => ({ command, args, cwd, timeoutMs })))
@@ -260,11 +265,11 @@ export async function appChecks(deps: Deps, files: string[]): Promise<Result> {
   const problems: string[] = [];
   const notes: string[] = [];
   // Read again: a check says nothing about content that changed while it ran.
-  const unchanged = before !== null && ran.some((r) => r.status === 0) && deps.passes!.key() === before;
+  const unchanged = before !== null && ran.some((r) => r.status === 0) && must(deps.passes).key() === before;
   due.forEach((job, i) => {
-    const result = ran[i];
+    const result = must(ran[i]);
     if (result.status === 0) {
-      if (unchanged) deps.passes!.record(before, job.check);
+      if (unchanged) must(deps.passes).record(before, job.check);
       return;
     }
     const label = job.name === 'test' ? 'the related tests' : `\`npm run ${job.name}\``;
@@ -430,5 +435,5 @@ export function realExists(file: string) {
 }
 
 export async function realRun(...[command, args, cwd, timeoutMs]: Parameters<Deps['run']>): Promise<Ran> {
-  return (await realRunAll([{ command, args, cwd, timeoutMs }]))[0];
+  return must((await realRunAll([{ command, args, cwd, timeoutMs }]))[0]);
 }

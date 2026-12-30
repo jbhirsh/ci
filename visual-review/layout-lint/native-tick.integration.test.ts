@@ -10,7 +10,7 @@ import { launch } from './capture.ts';
 import { readPng } from './png.ts';
 import { nativeTick } from './rules-paint.ts';
 import { sharedCapture } from './test-capture.ts';
-import type { Finding, Item, Screen } from './types.ts';
+import type { Finding, Item } from './types.ts';
 
 const read = sharedCapture();
 const hasBrowser = (() => {
@@ -110,8 +110,7 @@ describe.skipIf(!hasBrowser)('a tick the browser draws', () => {
 
 describe('the native tick rule', () => {
   const item: Item = { id: 'a', label: '"Won"', kind: 'control', box: { x: 0, y: 0, w: 22, h: 22 } };
-  const of = (extra: Partial<Item>) =>
-    nativeTick({ width: 402, height: 874, items: [{ ...item, ...extra }] } as Screen);
+  const of = (extra: Partial<Item>) => nativeTick({ width: 402, height: 874, items: [{ ...item, ...extra }] });
 
   it('says what is wrong and how to fix it', () => {
     expect(of({ nativeTick: true })).toMatchObject([

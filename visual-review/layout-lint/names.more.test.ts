@@ -3,8 +3,13 @@ import { namerOf, shorten } from './names.ts';
 import type { Box, Item, Screen } from './types.ts';
 
 const at = (x: number, y: number, w: number, h: number): Box => ({ x, y, w, h });
-const item = (id: string, over: Partial<Item> = {}): Item =>
-  ({ id, kind: 'text', label: `"${id}"`, box: at(0, 0, 40, 16), ...over }) as Item;
+const item = (id: string, over: Partial<Item> = {}): Item => ({
+  id,
+  kind: 'text',
+  label: `"${id}"`,
+  box: at(0, 0, 40, 16),
+  ...over,
+});
 const screen = (items: Item[]): Screen => ({ width: 400, height: 600, items });
 
 describe('shorten: where a clause ends', () => {

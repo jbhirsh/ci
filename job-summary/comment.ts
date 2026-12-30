@@ -16,6 +16,7 @@ import { pagesBase } from './report.ts';
 import type { Api } from '../lib/comment.ts';
 import { isMain } from '../lib/entry.ts';
 import { noReports, runsPath, siblingsOf, workflowOf } from './siblings.ts';
+import { must } from '../lib/must.ts';
 
 /** Downloads a run's job-summary-* artifacts into a folder, throwing when there are none. */
 export type Download = (runId: string, dir: string) => void;
@@ -91,10 +92,10 @@ export function parseSections(body: string): Section[] {
   for (const m of body.replace(/\r\n/g, '\n').matchAll(SECTION)) {
     try {
       const section = {
-        workflow: decodeURIComponent(m[1]),
-        job: decodeURIComponent(m[2]),
-        sha: decodeURIComponent(m[3]),
-        text: m[4],
+        workflow: decodeURIComponent(must(m[1])),
+        job: decodeURIComponent(must(m[2])),
+        sha: decodeURIComponent(must(m[3])),
+        text: must(m[4]),
       };
       const key = JSON.stringify([section.workflow, section.job]);
       if (seen.has(key)) continue;
@@ -247,7 +248,7 @@ export function pullRequestsOf(api: Api, repo: string, run: RunInfo): number[] {
     .filter((p) => !p.url || p.url.toLowerCase().includes(`/repos/${repo.toLowerCase()}/pulls/`))
     .map((p) => p.number);
   if (listed.length) return [...new Set(listed)];
-  const found = api('GET', `repos/${repo}/commits/${run.head_sha}/pulls`) as unknown;
+  const found = api('GET', `repos/${repo}/commits/${run.head_sha}/pulls`);
   if (!Array.isArray(found)) return [];
   return found
     .map((p) => p as { number: number; state?: string; head?: { repo?: { full_name?: string } | null } })
@@ -266,7 +267,7 @@ export function findComment(api: Api, repo: string, pr: number): { id: number; b
  * @returns what happened
  */
 export function updateComment(api: Api, repo: string, pr: number, run: RunInfo, own: Section[]): string {
-  const pull = api('GET', `repos/${repo}/pulls/${pr}`) as { head?: { sha?: string } };
+  const pull = api('GET', `repos/${repo}/pulls/${pr}`) as { head?: { sha?: string } } | null;
   const head = pull?.head?.sha ?? '';
   if (head !== run.head_sha) {
     return `::notice::job-reports: #${pr} is at ${short(head) || 'another commit'} now, newer than this run's ${short(run.head_sha)}; its comment is left to that commit's runs.`;

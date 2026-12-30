@@ -78,7 +78,7 @@ describe.skipIf(!hasBrowser)('a screen the axe scan has been over, in a real bro
     const screen = await fresh();
     await screen.setContent(lopsided(bar, position));
     const out = mkdtempSync(path.join(tmpdir(), 'vr-'));
-    const found = await lintVisualState(screen as never, 'card', out, async () => undefined, linting);
+    const found = await lintVisualState(screen, 'card', out, async () => undefined, linting);
     return found ?? '';
   };
   // a browser's first lint also loads what every later one reuses
@@ -94,7 +94,7 @@ describe.skipIf(!hasBrowser)('a screen the axe scan has been over, in a real bro
   ])('%s', async (_, restick, position) => {
     const page = await fresh();
     await page.setContent(lopsided(130));
-    await axeViolations(page as never, { restick });
+    await axeViolations(page, { restick });
     expect(await page.evaluate(() => getComputedStyle(document.getElementById('bar')!).position)).toBe(position);
   });
 

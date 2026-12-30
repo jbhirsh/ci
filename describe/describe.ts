@@ -4,6 +4,7 @@
 // starts. It re-reads before writing, as GitHub has no conditional edit.
 
 import { blocksFor } from '../lib/blocks.ts';
+import { must } from '../lib/must.ts';
 
 /** The first line of an upload comment, for a bot and a commit. */
 export const uploadMarker = (bot: string, sha: string) => `<!-- describe-upload:${bot}:${sha} -->`;
@@ -27,7 +28,7 @@ function parseKey(key: string): { kind: string; state?: string } | null {
   }
   if (key === 'fold:open' || key === 'fold:closed') return { kind: key };
   const m = /^(screen|big|minor):(.+)/.exec(key);
-  return m && isScreenState(m[2]) ? { kind: m[1], state: m[2] } : null;
+  return m && isScreenState(must(m[2])) ? { kind: must(m[1]), state: m[2] } : null;
 }
 
 /**
@@ -35,7 +36,7 @@ function parseKey(key: string): { kind: string; state?: string } | null {
  */
 function partKey(line: string) {
   const m = PART.exec(line.trimEnd());
-  return m && parseKey(m[1]) ? m[1] : null;
+  return m && parseKey(must(m[1])) ? must(m[1]) : null;
 }
 
 /** Any tool's block marker (lib/blocks.ts): `<!-- prefix:key -->` or `<!-- /prefix:key -->`. */
@@ -93,8 +94,8 @@ export function parseUpload(comment: Comment, login: string): Upload | null {
     .filter((line) => partKey(line) === null)
     .join('\n');
   if (plain.includes('<!-- describe') || plain.includes('<!-- /describe')) return null;
-  if (!urlsIn(section).every((url) => ATTACHMENT.test(url) || COMMIT.test(url))) return null;
-  return { id: comment.id, nodeId: comment.node_id, bot: m[1], sha: m[2], section };
+  if (!urlsIn(section).every((url) => ATTACHMENT.test(must(url)) || COMMIT.test(must(url)))) return null;
+  return { id: comment.id, nodeId: comment.node_id, bot: must(m[1]), sha: must(m[2]), section };
 }
 
 /**
@@ -107,10 +108,10 @@ function partsOf(section: string): { key: string; kind: string; state?: string; 
     const key = partKey(line);
     if (key !== null) {
       any = true;
-      const { kind, state } = parseKey(key) as { kind: string; state?: string };
+      const { kind, state } = parseKey(must(key)) as { kind: string; state?: string };
       // A part named twice reads as two, and a slot takes both.
       parts.push({ key, kind, state, lines: [] });
-    } else if (parts.length > 0) parts[parts.length - 1].lines.push(line);
+    } else if (parts.length > 0) must(parts[parts.length - 1]).lines.push(line);
     else parts.push({ key: 'rest', kind: 'rest', lines: [line] });
   }
   if (!any) return [];
@@ -132,8 +133,8 @@ export function placedSlots(body: string, bot: string): Set<string> {
     .map((m) => ({
       end: m[1] === '/',
       state: m[3],
-      from: m.index as number,
-      to: (m.index as number) + m[0].length,
+      from: m.index,
+      to: m.index + m[0].length,
     }));
   const placed: Set<string> = new Set();
   marks.forEach((mark, i) => {

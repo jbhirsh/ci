@@ -8,6 +8,7 @@
 import { AS_OWNER, keyOf, pageName } from './keys.ts';
 import type { Offered, Open, Page, Step } from './keys.ts';
 import { HANDLED_LIMIT_MS, beforeClick, click, rethrowHang, settle } from './settle.ts';
+import { must } from '../lib/must.ts';
 
 /** How an app makes a page the owner's. */
 export interface Owner {
@@ -135,7 +136,7 @@ const placeOf = (controls: readonly Control[], { nth, name }: Step): number => {
   if (controls[nth]?.name === name) return nth;
   const named = controls.flatMap((c, i) => (c.name === name ? [i] : []));
   if (named.length === 0) throw new Error(`"${name}" is not on the screen`);
-  return named.sort((a, b) => Math.abs(a - nth) - Math.abs(b - nth))[0];
+  return must(named.sort((a, b) => Math.abs(a - nth) - Math.abs(b - nth))[0]);
 };
 
 /**
@@ -284,9 +285,11 @@ export async function ownerPass(core: OwnerCore, owner: Owner, leads: readonly L
   const hides = (finds: readonly Find[]): boolean => {
     // A share walks each screen once, so only earlier shares' screens can be above a new one.
     const anyNew = (below: readonly Find[]): boolean =>
-      below.some((f) => 'offered' in f && (!done.has(f.identity!) || anyNew(f.finds)));
+      below.some((f) => 'offered' in f && (f.identity === undefined || !done.has(f.identity) || anyNew(f.finds)));
     const under = (below: readonly Find[]): boolean =>
-      below.some((f) => 'offered' in f && (done.has(f.identity!) ? anyNew(f.finds) : under(f.finds)));
+      below.some(
+        (f) => 'offered' in f && (f.identity !== undefined && done.has(f.identity) ? anyNew(f.finds) : under(f.finds)),
+      );
     return under(finds);
   };
 
@@ -300,7 +303,7 @@ export async function ownerPass(core: OwnerCore, owner: Owner, leads: readonly L
       for (let due = ended.get(next); due; due = ended.get(next)) {
         ended.delete(next);
         // Walked again, with every earlier share in, where it would lose a screen.
-        commit(hides(due) ? await task(page, items[next]) : due);
+        commit(hides(due) ? await task(page, must(items[next])) : due);
         next++;
       }
     });

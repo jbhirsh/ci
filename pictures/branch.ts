@@ -20,6 +20,7 @@ import { checkFiles } from './files.ts';
 import { parseFiles, parseInputs, parseRepo } from './inputs.ts';
 import type { Api } from '../lib/comment.ts';
 import type { Picture } from './inputs.ts';
+import { must } from '../lib/must.ts';
 
 /** The only branches the route reads and deletes. */
 export const PREFIX = 'pictures/';
@@ -84,7 +85,7 @@ export function parseRouteInputs(env: Record<string, string | undefined>) {
     ['HOST_PR', host],
     ['TARGET', env.TARGET ?? ''],
   ]) {
-    if (!/^[1-9]\d*$/.test(value)) {
+    if (!/^[1-9]\d*$/.test(must(value))) {
       throw new Error(`pictures: ${name} is a number with nothing around it, not ${JSON.stringify(value)}`);
     }
   }
@@ -106,7 +107,7 @@ export type TreeEntry = {
  * The branch's tree, read through the API at `refs/heads/<branch>`.
  */
 function treeOf(api: Api, repo: string, branch: string): Map<string, TreeEntry> {
-  let ref: { ref?: string; object?: { type?: string; sha?: string } };
+  let ref: { ref?: string; object?: { type?: string; sha?: string } } | null;
   try {
     ref = api('GET', `repos/${repo}/git/ref/heads/${branch}`) as typeof ref;
   } catch (error) {

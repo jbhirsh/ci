@@ -9,6 +9,7 @@ import { lstatSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { appRoot } from '../lib/app.ts';
 import { isMain } from '../lib/entry.ts';
+import { must } from '../lib/must.ts';
 
 /**
  * Whether a repo path is Claude's: instructions or settings, or a `.claude`
@@ -55,7 +56,7 @@ function realPathFor(root: string, file: string): string {
     if (inTheWay(dir)) rmSync(dir);
     mkdirSync(dir, { recursive: true });
   }
-  return path.join(dir, parts[parts.length - 1]);
+  return path.join(dir, must(parts[parts.length - 1]));
 }
 
 /**

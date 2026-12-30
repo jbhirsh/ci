@@ -82,7 +82,7 @@ describe('the run that cancels a PR’s replaced checks', () => {
   ])('cancels the screenshots on a push of %s only when it can change one', (file) => {
     // GitHub's own rule: the last pattern that matches decides.
     const matching = (glob: string) => glob === '**' || matches(file, glob.replace(/^!/, ''));
-    const last = (canonical.on.push.paths as string[]).filter(matching).at(-1);
+    const last = canonical.on.push.paths.filter(matching).at(-1);
     const target = { workflow: '.github/workflows/visual-shots.yml', shots: true };
     expect(!last?.startsWith('!')).toBe(!leavesScreens(file, target));
   });
@@ -104,7 +104,7 @@ describe('the run that cancels a PR’s replaced checks', () => {
 
   it('has a line for each group a check here or in a synced copy uses', () => {
     const missing = workflows
-      .flatMap((file) => groupsOf(file).map((group) => ({ file, prefix: group.split('${{')[0]! })))
+      .flatMap((file) => groupsOf(file).map((group) => ({ file, prefix: group.split('${{')[0] })))
       .filter(({ prefix }) => !SHARED.test(prefix) && !LEFT.test(prefix) && !groups.some((g) => g.startsWith(prefix)));
     expect(missing, 'add a line to sync/callers/pr-close.yml for each:').toEqual([]);
   });

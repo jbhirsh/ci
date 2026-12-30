@@ -9,7 +9,7 @@ export async function sdkRun(
   env: Record<string, string | undefined>,
   deps: { sdk?: typeof import('@anthropic-ai/claude-agent-sdk'); fetchImpl?: Fetch; root?: string },
 ) {
-  const fetchImpl = deps.fetchImpl ?? (fetch as unknown as Fetch);
+  const fetchImpl = deps.fetchImpl ?? fetch;
   const sdk = deps.sdk ?? (await import('@anthropic-ai/claude-agent-sdk'));
   const root = deps.root ?? appRoot();
   const need = (name: string) => {

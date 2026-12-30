@@ -16,6 +16,7 @@
 
 import { execFileSync } from 'node:child_process';
 import type { GitHub } from './github.ts';
+import { must } from '../lib/must.ts';
 
 /** The summary comment's first line, by which a later pass finds it. */
 export const SUMMARY_MARKER = '<!-- claude-review-summary -->';
@@ -70,9 +71,9 @@ export function changedPaths(ctx: Context): Set<string> {
   const fields = out.split('\0').filter(Boolean);
   const paths = new Set<string>();
   for (let i = 0; i < fields.length; i++) {
-    const status = fields[i];
+    const status = must(fields[i]);
     const count = /^[RC]/.test(status) ? 2 : 1;
-    for (let j = 1; j <= count; j++) paths.add(fields[i + j]);
+    for (let j = 1; j <= count; j++) paths.add(must(fields[i + j]));
     i += count;
   }
   return paths;
@@ -100,7 +101,7 @@ export function diff(ctx: Context, { paths, part }: { paths?: unknown; part?: un
   }
   const text = git(ctx.repoDir, ['diff', '-M', range(ctx), ...(list.length ? ['--', ...list] : [])]);
   const parts = splitParts(text || '(no diff)');
-  if (parts.length === 1 && part === undefined) return { text: parts[0] };
+  if (parts.length === 1 && part === undefined) return { text: must(parts[0]) };
   if (part === undefined) {
     return refuse(
       `This diff is ${Buffer.byteLength(text)} bytes, in ${parts.length} parts: read each with part 1 to ${parts.length}, or ask for one file at a time.`,

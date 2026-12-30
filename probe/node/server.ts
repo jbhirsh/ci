@@ -13,6 +13,7 @@ import { pathToFileURL } from 'node:url';
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { must } from '../../lib/must.ts';
 
 /** The line that says the server is listening, before its port. */
 export const LISTENING = 'probe-node: listening on ';
@@ -62,5 +63,5 @@ export function serveOnce(
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  serveOnce(handlerOf(await import(process.argv[2])));
+  serveOnce(handlerOf(await import(must(process.argv[2]))));
 }

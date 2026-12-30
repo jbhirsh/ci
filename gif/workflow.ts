@@ -44,6 +44,7 @@ import { scenarioName } from './options.ts';
 import { HELPER_EXIT, isScenarioFile } from './scenario.ts';
 import { loadSettings } from './settings.ts';
 import type { Published } from './publish.ts';
+import { must } from '../lib/must.ts';
 
 /** Where record leaves the GIFs and attach reads them, from the step's folder. */
 export const OUT = 'pr-gif';
@@ -241,7 +242,7 @@ export function parseNameStatus(text: string): Change[] {
   const changes: Change[] = [];
   for (let i = 0; i + 1 < fields.length; i += 2) {
     if (!fields[i]) break;
-    changes.push({ file: fields[i + 1], removed: fields[i] === 'D' });
+    changes.push({ file: must(fields[i + 1]), removed: fields[i] === 'D' });
   }
   return changes;
 }
@@ -746,7 +747,7 @@ export function runLimited(
   // its own process group, so the whole of it can be killed
   const options = { stdio: 'inherit', env, timeout: limitMs, killSignal: 'SIGKILL', detached: true } as const;
   const result = spawn(command, args, options);
-  if ((result.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT') {
+  if (result.error && 'code' in result.error && result.error.code === 'ETIMEDOUT') {
     try {
       process.kill(-result.pid, 'SIGKILL');
     } catch {
@@ -789,10 +790,10 @@ function recordStep(env: Record<string, string | undefined>, context: Context, l
     // A helper module (cli.ts) is no scenario: it's neither recorded nor failed.
     if (status === HELPER_EXIT) continue;
     const ok = status === 0;
-    if (!ok) failedRuns.push(args[0]);
+    if (!ok) failedRuns.push(must(args[0]));
     if (source === 'ci-videos') continue;
     const made = [...folders(out)].filter((name) => !before.has(name));
-    const name = made[0] ?? fileScenarioName(args[0]);
+    const name = made[0] ?? fileScenarioName(must(args[0]));
     (ok ? recorded : failed).push(name);
   }
   if (source === 'ci-videos') {

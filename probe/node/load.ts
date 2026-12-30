@@ -13,6 +13,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import type { HookEvent, LoadLog } from './imports.ts';
 import type { RegisterHooksOptions } from 'node:module';
+import { must } from '../../lib/must.ts';
 
 /** process.hrtime in µs: the CPU profile's clock. */
 export function microseconds(): number {
@@ -85,5 +86,5 @@ export async function loadOnce(
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  await loadOnce(process.argv[2], process.argv[3]);
+  await loadOnce(must(process.argv[2]), must(process.argv[3]));
 }

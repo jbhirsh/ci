@@ -18,6 +18,7 @@ import {
   TABLE_RULE_LINE,
 } from '../pr-template/body.ts';
 import { blocks, escape, ownBlock } from './changes.ts';
+import { must } from '../lib/must.ts';
 
 /** The most characters the Revisions block holds. */
 export const REVISIONS_BUDGET = 12_000;
@@ -90,7 +91,7 @@ export function headHistory(
 ): { chain: string[]; fromTimeline: boolean } {
   const sha = /^[0-9a-f]{40}$/;
   const ids: string[] = [];
-  for (const e of events) {
+  for (const e of events as readonly (TimelineEvent | null)[]) {
     if (e?.event !== 'head_ref_force_pushed' || typeof e.commit_id !== 'string') continue;
     const id = e.commit_id.toLowerCase();
     if (sha.test(id) && ids[ids.length - 1] !== id) ids.push(id);
@@ -113,7 +114,7 @@ export function capChain(
 ): { kept: { sha: string; rev: number }[]; omitted: number } {
   const all = chain.map((sha, i) => ({ sha, rev: i + 1 }));
   if (all.length <= max) return { kept: all, omitted: 0 };
-  return { kept: [all[0], ...all.slice(all.length - (max - 1))], omitted: all.length - max };
+  return { kept: [must(all[0]), ...all.slice(all.length - (max - 1))], omitted: all.length - max };
 }
 
 /** A footer a tool or an author closes a description with: a rule, then one italic line. */
@@ -257,7 +258,7 @@ function fromOld(
   const keep: string[] = [];
   for (const line of what) {
     const compare = COMPARE_LINE.exec(line);
-    if (compare) prev = compare[2] === sha ? compare[1] : prev;
+    if (compare) prev = must(compare[2] === sha ? compare[1] : prev);
     else if (line === 'Opened' || /^rewritten\b/.test(line) || TOOL_NOTES.has(line)) {
       notes.push(lineText(line.replace(/`([^`]*)`/g, '<code>$1</code>')));
     } else keep.push(line);
@@ -322,7 +323,7 @@ export function summaryReader(where: string): (label: string) => Summary | null 
   };
   return (label) => {
     if (!label.endsWith(END)) return null;
-    const lead = leads[0].exec(label) ?? leads[1].exec(label);
+    const lead = must(leads[0]).exec(label) ?? must(leads[1]).exec(label);
     if (!lead) return null;
     // Between the head link and the closing `</summary>`, which can't overlap: the link ends `a>` or `b>`.
     const middle = label.slice(lead[0].length, -END.length);
@@ -335,7 +336,7 @@ export function summaryReader(where: string): (label: string) => Summary | null 
     const rest = after ?? tail(middle, from);
     if (!rest) return null;
     return {
-      sha: lead[1],
+      sha: must(lead[1]),
       current: mark !== null,
       ...(link && after ? { from: link[1], to: link[2] } : {}),
       ...(rest.note === undefined ? {} : { note: rest.note }),
@@ -385,30 +386,30 @@ export function parseTable(inner: string, repo: string): Table {
     const c = cells(line);
     // Two-column shape: the head link opens the first cell; all later
     // cells are the Why (its pipes are author text).
-    const asBold = c.length >= 2 ? bold.exec(c[0]) : null;
-    const lead = asBold ?? (c.length >= 2 ? plain.exec(c[0]) : null);
-    if (lead && lead[2].startsWith(lead[1])) {
+    const asBold = c.length >= 2 ? bold.exec(must(c[0])) : null;
+    const lead = asBold ?? (c.length >= 2 ? plain.exec(must(c[0])) : null);
+    if (lead && must(lead[2]).startsWith(must(lead[1]))) {
       // Only a row written bold has its What unbolded: a plain row's What is as typed.
       return {
         rev: 0,
         current: lead[3] !== undefined,
-        sha: lead[2],
+        sha: must(lead[2]),
         typed: [],
-        ...fromOld(markdownLines(lead[4] ?? '', asBold !== null), lineText(c.slice(1).join(' | ')), lead[2]),
+        ...fromOld(markdownLines(lead[4] ?? '', asBold !== null), lineText(c.slice(1).join(' | ')), must(lead[2])),
       };
     }
     if (c.length >= 4) {
       // The old shape, Rev | Head | What changed | Why, the Why again the rest of the line.
       c.push(c.splice(3).join(' | '));
-      const rev = REV.exec(c[0]);
-      const oldHead = rev ? head.exec(c[1]) : null;
-      if (rev && oldHead && oldHead[2].startsWith(oldHead[1])) {
+      const rev = REV.exec(must(c[0]));
+      const oldHead = rev ? head.exec(must(c[1])) : null;
+      if (rev && oldHead && must(oldHead[2]).startsWith(must(oldHead[1]))) {
         return {
           rev: Number(rev[1]),
           current: rev[2] !== undefined,
-          sha: oldHead[2],
+          sha: must(oldHead[2]),
           typed: [],
-          ...fromOld(markdownLines(c[2], false), lineText(c[3]), oldHead[2]),
+          ...fromOld(markdownLines(must(c[2]), false), lineText(must(c[3])), must(oldHead[2])),
         };
       }
     }
@@ -426,7 +427,7 @@ export function parseTable(inner: string, repo: string): Table {
         .replace(/\(current\)/g, '(current\u200b)'),
     );
   for (let i = 0; i < lines.length; i++) {
-    const raw = lines[i];
+    const raw = must(lines[i]);
     const line = raw.trim();
     if (line === '') continue;
     if (isFrame(line)) continue;
@@ -453,16 +454,24 @@ export function parseTable(inner: string, repo: string): Table {
       let end = i;
       while (
         end + 1 < lines.length &&
-        !(lines[end].trim().toLowerCase() === '</details>' || (end === i && /<\/details>\s*$/i.test(lines[end]))) &&
-        !/^\s*<details\b/i.test(lines[end + 1])
+        !(
+          must(lines[end]).trim().toLowerCase() === '</details>' ||
+          (end === i && /<\/details>\s*$/i.test(must(lines[end])))
+        ) &&
+        !/^\s*<details\b/i.test(must(lines[end + 1]))
       ) {
         end++;
       }
       const original = lines.slice(i, end + 1);
       const block = [...original];
-      block[0] = details[1];
+      block[0] = must(details[1]);
       const at = block.findIndex((l) => l.trim() !== '');
-      const label = at === -1 ? '' : block[at].trim().replace(/<\/details>$/i, '');
+      const label =
+        at === -1
+          ? ''
+          : must(block[at])
+              .trim()
+              .replace(/<\/details>$/i, '');
       const s = readSummary(label);
       if (s) {
         const row: Row = {
@@ -499,10 +508,10 @@ export function parseTable(inner: string, repo: string): Table {
       while (
         !text.endsWith('</tr>') &&
         end + 1 < lines.length &&
-        !/^\s*<(?:tr|\/?tbody|\/table)\b/i.test(lines[end + 1])
+        !/^\s*<(?:tr|\/?tbody|\/table)\b/i.test(must(lines[end + 1]))
       ) {
         end++;
-        text += `\n${lines[end].trimEnd()}`;
+        text += `\n${must(lines[end]).trimEnd()}`;
       }
       const h = text.endsWith('</tr>') ? (htmlBold.exec(text) ?? htmlPlain.exec(text)) : null;
       const more = MORE.exec(text);
@@ -510,14 +519,14 @@ export function parseTable(inner: string, repo: string): Table {
         const row: Row = {
           rev: 0,
           current: h[3] !== undefined,
-          sha: h[1],
+          sha: must(h[1]),
           prev: null,
           note: '',
           rows: [],
           typed: [],
         };
         // Blank lines in a cell were two paragraphs: kept as a break.
-        const why = h[4]
+        const why = must(h[4])
           .trim()
           .replace(/\r\n?|[\u2028\u2029]/g, '\n')
           .replace(/\s*\n\s*\n\s*/g, '<br><br>');
@@ -529,7 +538,7 @@ export function parseTable(inner: string, repo: string): Table {
         continue;
       }
       if (more && open) {
-        const what = lineText(more[1]);
+        const what = lineText(must(more[1]));
         if (what !== '') open.push(what);
         i = end;
         continue;

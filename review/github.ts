@@ -1,6 +1,8 @@
 // The review's own GitHub REST calls (skip.ts, tools.ts). Plain fetch with the job's token, never
 // `gh`. The reviewer's process never gets the token (sdk.ts).
 
+import { must } from '../lib/must.ts';
+
 export type Fetch = (
   url: string,
   init?: { method?: string; headers?: Record<string, string>; body?: string },
@@ -24,7 +26,7 @@ const API = 'https://api.github.com';
 /**
  * A client for the REST API, with this token.
  */
-export function github(token: string, fetchImpl: Fetch = fetch as unknown as Fetch): GitHub {
+export function github(token: string, fetchImpl: Fetch = fetch): GitHub {
   if (!token) throw new Error('no GitHub token');
   const headers = {
     authorization: `Bearer ${token}`,
@@ -66,5 +68,5 @@ export function github(token: string, fetchImpl: Fetch = fetch as unknown as Fet
  */
 export function nextLink(link: string | null): string | null {
   const m = /<([^>]+)>;\s*rel="next"/.exec(link ?? '');
-  return m ? m[1] : null;
+  return m ? must(m[1]) : null;
 }

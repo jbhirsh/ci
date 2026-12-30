@@ -209,15 +209,14 @@ describe('a key press', () => {
   function focusOn(box: { left: number; top: number; width: number; height: number }) {
     const button = document.createElement('button');
     document.body.prepend(button);
-    button.getBoundingClientRect = () =>
-      ({
-        ...box,
-        right: box.left + box.width,
-        bottom: box.top + box.height,
-        x: box.left,
-        y: box.top,
-        toJSON: () => box,
-      }) as ReturnType<typeof document.body.getBoundingClientRect>;
+    button.getBoundingClientRect = () => ({
+      ...box,
+      right: box.left + box.width,
+      bottom: box.top + box.height,
+      x: box.left,
+      y: box.top,
+      toJSON: () => box,
+    });
     button.focus();
     return button;
   }

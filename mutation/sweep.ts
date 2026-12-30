@@ -26,6 +26,7 @@ import { gitIn, inMutateScope } from './scope.ts';
 import { breakThreshold, readSettings, readStrykerConfig } from './settings.ts';
 import type { Counts, Mutant, Report, Test } from './report.ts';
 import { isMain } from '../lib/entry.ts';
+import { must } from '../lib/must.ts';
 
 export type Shard = { files: string[]; weight: number };
 
@@ -107,10 +108,10 @@ export function splitShards(weights: Map<string, number>, count: number): Shard[
   for (const file of order) {
     let lightest = 0;
     for (let i = 1; i < shards.length; i++) {
-      if (shards[i].weight < shards[lightest].weight) lightest = i;
+      if (must(shards[i]).weight < must(shards[lightest]).weight) lightest = i;
     }
-    shards[lightest].files.push(file);
-    shards[lightest].weight += weightOf(file);
+    must(shards[lightest]).files.push(file);
+    must(shards[lightest]).weight += weightOf(file);
   }
   for (const shard of shards) shard.files.sort();
   return shards;

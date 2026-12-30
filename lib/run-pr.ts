@@ -4,6 +4,7 @@
 // `commits/{sha}/pulls`.
 
 import type { Api } from './comment.ts';
+import { must } from './must.ts';
 
 /** The run, as far as this reads it. */
 export type Run = { head_sha: string; event: string };
@@ -32,8 +33,8 @@ export function pullOfRun(run: Run, repo: string, api: Api): { pull: Pull } | { 
   const pull = own.find((p) => p.head.sha === run.head_sha);
   if (pull) return { pull };
   if (own.length > 0) {
-    return { why: `#${own[0].number}'s head has moved on from ${run.head_sha.slice(0, 7)}` };
+    return { why: `#${must(own[0]).number}'s head has moved on from ${run.head_sha.slice(0, 7)}` };
   }
-  if (open.length > 0) return { why: `#${open[0].number} is a fork's PR` };
+  if (open.length > 0) return { why: `#${must(open[0]).number} is a fork's PR` };
   return { why: `no open PR has ${run.head_sha.slice(0, 7)}` };
 }

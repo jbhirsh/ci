@@ -7,6 +7,7 @@
 
 import { blanked, isBoxLine } from '../visual-review/status.ts';
 import type { OwnerLabel } from '../visual-review/status.ts';
+import { must } from './must.ts';
 
 export type WantedBox = {
   label: OwnerLabel;
@@ -40,14 +41,14 @@ function checklist(lines: string[]): { from: number; to: number } | null {
   const shown = seen(lines);
   const heading = shown.findIndex((l) => /^ {0,3}##[ \t]+Checklist\b/i.test(l));
   if (heading === -1) return null;
-  const next = lines.findIndex((l, i) => i > heading && endsSection(l, shown[i]));
+  const next = lines.findIndex((l, i) => i > heading && endsSection(l, must(shown[i])));
   return { from: heading + 1, to: next === -1 ? lines.length : next };
 }
 
 /** The index after the last line with text before `to`. The heading is one, so it stops there. */
 function textEnd(lines: string[], to: number) {
   let end = to;
-  while (lines[end - 1].trim() === '') end--;
+  while (must(lines[end - 1]).trim() === '') end--;
   return end;
 }
 
@@ -56,20 +57,20 @@ function add(lines: string[], line: string) {
   if (!at) {
     const before = lines.findIndex(isRevisions);
     const end = before === -1 ? lines.length : before;
-    const gap = end > 0 && lines[end - 1].trim() !== '' ? [''] : [];
+    const gap = end > 0 && must(lines[end - 1]).trim() !== '' ? [''] : [];
     lines.splice(end, 0, ...gap, '## Checklist', ...(before === -1 ? [] : ['']));
     at = checklist(lines);
     // an unclosed comment above hides whatever follows it
     if (!at) return;
   }
   for (let i = at.to - 1; i >= at.from; i--) {
-    if (lines[i].trim() === NOTHING) {
+    if (must(lines[i]).trim() === NOTHING) {
       lines.splice(i, 1);
       at.to--;
     }
   }
   const last = textEnd(lines, at.to);
-  const above = lines[last - 1];
+  const above = must(lines[last - 1]);
   const listed = /^\s*(?:[-*+]|\d+[.)])[ \t]/.test(above) || /^\s+\S/.test(above);
   lines.splice(last, 0, ...(listed ? [line] : ['', line]));
 }
@@ -87,9 +88,9 @@ const indent = (l: string) => l.length - l.trimStart().length;
 /** Where the fold under the box at line `i` starts and ends, or null when it has none. */
 function foldAt(lines: string[], i: number): { from: number; to: number } | null {
   let from = i + 1;
-  while (from < lines.length && lines[from].trim() === '') from++;
-  if (from === lines.length || indent(lines[from]) <= indent(lines[i])) return null;
-  if (!lines[from].trim().startsWith('<details>')) return null;
+  while (from < lines.length && must(lines[from]).trim() === '') from++;
+  if (from === lines.length || indent(must(lines[from])) <= indent(must(lines[i]))) return null;
+  if (!must(lines[from]).trim().startsWith('<details>')) return null;
   const close = lines.findIndex((l, n) => n >= from && l.trim() === '</details>');
   return close === -1 ? null : { from, to: close + 1 };
 }
@@ -100,7 +101,7 @@ export function foldUnder(body: string, label: OwnerLabel): string[] {
   const i = seen(lines).findIndex((l) => isBoxLine(l, label));
   const at = i === -1 ? null : foldAt(lines, i);
   if (!at) return [];
-  const by = indent(lines[at.from]);
+  const by = indent(must(lines[at.from]));
   return lines.slice(at.from, at.to).map((l) => l.slice(by));
 }
 
@@ -111,7 +112,7 @@ function refold(lines: string[], label: OwnerLabel, fold: readonly string[]) {
   if (foldUnder(lines.join('\n'), label).join('\n') === fold.join('\n')) return;
   const i = seen(lines).findIndex((l) => isBoxLine(l, label));
   const at = foldAt(lines, i);
-  lines[i] = lines[i].replace(/\[[xX]\]/, '[ ]');
+  lines[i] = must(lines[i]).replace(/\[[xX]\]/, '[ ]');
   const under = ['', ...indented(fold, indent(lines[i]) + 2)];
   lines.splice(i + 1, at ? at.to - i - 1 : 0, ...under);
 }
@@ -120,9 +121,10 @@ function refold(lines: string[], label: OwnerLabel, fold: readonly string[]) {
 function remove(lines: string[], label: OwnerLabel) {
   const shown = seen(lines);
   for (const i of [...lines.keys()].reverse()) {
-    if (!isBoxLine(shown[i], label)) continue;
+    if (!isBoxLine(must(shown[i]), label)) continue;
     let end = foldAt(lines, i)?.to ?? i + 1;
-    while (end < lines.length && lines[end].trim() !== '' && indent(lines[end]) > indent(lines[i])) end++;
+    while (end < lines.length && must(lines[end]).trim() !== '' && indent(must(lines[end])) > indent(must(lines[i])))
+      end++;
     lines.splice(i, end - i);
   }
   sayNothing(lines);

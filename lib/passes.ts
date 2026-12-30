@@ -10,6 +10,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, wr
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { isMain } from './entry.ts';
+import { must } from './must.ts';
 
 /** `process.env` without what a git hook sets to point git at its own index. */
 function cleanEnv(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
@@ -94,7 +95,7 @@ export function passes(root: string): Passes {
     // The program's own name, not where it is: `npx vitest` and node_modules/.bin/vitest are one.
     const [program, ...args] = check.command;
     const name = createHash('sha256')
-      .update(JSON.stringify([key, path.basename(program), args]))
+      .update(JSON.stringify([key, path.basename(must(program)), args]))
       .digest('hex');
     return path.join(dir, `${name}.json`);
   };
@@ -172,7 +173,7 @@ export async function main(argv: string[], root: string = process.cwd()): Promis
   }
   const [program, ...args] =
     mode === 'run' ? rest : [path.join(root, 'node_modules', '.bin', 'vitest'), ...RELATED.slice(1), ...rest];
-  const status = await start(program, args, root);
+  const status = await start(must(program), args, root);
   if (status === 0 && before !== null && store.key() === before) store.record(before, check);
   return status;
 }

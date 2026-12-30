@@ -3,6 +3,7 @@
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
+import { must } from '../../lib/must.ts';
 
 const SKIP = new Set(['node_modules', 'dist', 'visual-shots', 'test-results', 'coverage']);
 
@@ -32,8 +33,8 @@ export function code(text: string): string {
  */
 export function shooters(text: string): string[] {
   return [...text.matchAll(/^(?:export )?(?:async )?(?:function (\w+)|const (\w+) =)/gm)].flatMap((m) => {
-    const body = text.slice(m.index).split('\n}')[0];
-    return body.includes('toHaveScreenshot(') ? [m[1] ?? m[2]] : [];
+    const body = must(text.slice(m.index).split('\n}')[0]);
+    return body.includes('toHaveScreenshot(') ? [must(m[1] ?? m[2])] : [];
   });
 }
 
@@ -46,7 +47,7 @@ function shoots(file: string): boolean {
   if (text.includes('toHaveScreenshot(')) return true;
   const called = new Set([...text.matchAll(/\b([A-Za-z_$][\w$]*)\(/g)].map((m) => m[1]));
   return [...text.matchAll(/from ['"](\.[^'"]+)['"]/g)].some((m) => {
-    const dep = resolved(file, m[1]);
+    const dep = resolved(file, must(m[1]));
     return dep !== null && shooters(code(readFileSync(dep, 'utf8'))).some((n) => called.has(n));
   });
 }
