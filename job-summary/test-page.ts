@@ -23,12 +23,12 @@ new JSDOM('');
 export function modelOf(page: string | null): Model {
   const packed = /return model;\n\}\)\('([A-Za-z0-9+/=]+)'\)/.exec(page ?? '')?.[1];
   if (!packed) throw new Error('the page has no packed data');
-  const model = JSON.parse(gunzipSync(Buffer.from(packed, 'base64')).toString());
-  const columns: Record<string, unknown[]> | unknown[] | null = model.tests;
+  const model = JSON.parse(gunzipSync(Buffer.from(packed, 'base64')).toString()) as Model;
+  const columns = model.tests as unknown as Record<string, unknown[]> | unknown[] | null;
   if (columns && !Array.isArray(columns))
     model.tests = columns.title.map((_, i) =>
       Object.fromEntries(Object.entries(columns).map(([k, column]) => [k, column[i]])),
-    );
+    ) as Model['tests'];
   return model;
 }
 

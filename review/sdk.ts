@@ -24,7 +24,6 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setOutput, summary } from '../lib/actions.ts';
-import { appRoot } from '../lib/app.ts';
 import { createGuard } from './guard.ts';
 import { github } from './github.ts';
 import { signedIn } from './identity.ts';
@@ -35,6 +34,7 @@ import type { Context, Result } from './tools.ts';
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { isMain } from '../lib/entry.ts';
+import { sdkRun } from '../lib/sdk-run.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -434,22 +434,15 @@ export async function main(
   turns: number;
   report: string;
 }> {
-  const fetchImpl = deps.fetchImpl ?? (fetch as unknown as Fetch);
-  const sdk = deps.sdk ?? (await import('@anthropic-ai/claude-agent-sdk'));
-  const root = deps.root ?? appRoot();
-  const need = (name: string) => {
-    const value = env[name];
-    if (!value) throw new Error(`${name} is not set`);
-    return value;
-  };
+  const { fetchImpl, sdk, root, need } = await sdkRun(env, deps);
   const temp = path.join(need('RUNNER_TEMP'), 'claude-review-sdk');
   mkdirSync(temp, { recursive: true });
 
   // The API attempt's sign-in: the key, or else a fresh OIDC token for
   // federation, fetched only when that attempt runs.
   const apiAs = async () => {
-    let tokenFile = null;
-    let refresh;
+    let tokenFile: string | null = null;
+    let refresh: (() => Promise<void>) | undefined;
     if (!env.ANTHROPIC_API_KEY) {
       // Fresh per attempt, as reuse gives `jti_reused`. It lasts 5 minutes, so identity.ts
       // rewrites the file (ci#360).
@@ -494,7 +487,7 @@ export async function main(
   if (fallback) {
     // A retry sign-in can fail after the first attempt posted: report
     // the stop, not a crash.
-    let as = null;
+    let as: Awaited<ReturnType<typeof apiAs>> | null = null;
     try {
       as = await apiAs();
     } catch (error) {

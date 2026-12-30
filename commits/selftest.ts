@@ -3,10 +3,10 @@
 // here first. Findings on main's history are printed, not judged.
 
 import { execFileSync } from 'node:child_process';
-import path from 'node:path';
 import { problems } from './check.ts';
 import type { Commit } from './check.ts';
 import { isMain } from '../lib/entry.ts';
+import { selftestCli } from '../lib/selftest-cli.ts';
 
 /** How far back to read. */
 export const DEPTH = 200;
@@ -55,13 +55,7 @@ export function selftest(root: string): string[] {
  * Runs the self-test on the app at `argv[0]` and returns the exit code.
  */
 export function cli(argv: string[], log: (line: string) => void = console.log): number {
-  try {
-    for (const line of selftest(path.resolve(argv[0] ?? '.'))) log(line);
-    return 0;
-  } catch (error) {
-    log(`commits self-test failed: ${error instanceof Error ? error.message : error}`);
-    return 1;
-  }
+  return selftestCli('commits', selftest, argv, log);
 }
 
 if (isMain(import.meta.url)) {

@@ -104,7 +104,7 @@ describe('the record', () => {
     await fc.assert(
       fc.property(fc.oneof(fc.string(), fc.json()), (text) => {
         const parsed = parseRecord(text);
-        if (parsed) expect(parsed.version).toBe(RECORD_VERSION);
+        expect(!parsed || parsed.version === RECORD_VERSION).toBe(true);
       }),
     );
   });

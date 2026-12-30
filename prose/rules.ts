@@ -6,8 +6,8 @@
  */
 
 export const MAX_WORDS = 20;
-export const MAX_ASIDE = 8;
-export const MAX_SENTENCES = 6;
+const MAX_ASIDE = 8;
+const MAX_SENTENCES = 6;
 
 // "Not quite" and "absolutely positioned" carry meaning.
 const FILLER = /\b(?:absolutely(?! position)|(?<!(?:\bnot|n['’]t) )quite|really|totally|very)\b/i;

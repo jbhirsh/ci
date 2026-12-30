@@ -10,7 +10,7 @@
 // the patched tree. In globs, `*` stays within a folder; `**` crosses.
 
 /** Paths no scheduled fix may touch, whatever a caller allows. */
-export const ALWAYS_REFUSED = [
+const ALWAYS_REFUSED = [
   '.github/**',
   '**/package.json',
   '**/package-lock.json',

@@ -65,8 +65,10 @@ describe('expressions and names', () => {
   it('never throws on any string', async () => {
     await fc.assert(
       fc.property(fc.string(), (text) => {
-        expressions(text);
-        names(text, 'steps');
+        expect(() => {
+          expressions(text);
+          names(text, 'steps');
+        }).not.toThrow();
       }),
     );
   });
@@ -549,7 +551,7 @@ describe('main', () => {
         // These two and nothing else: the copy is clean without the rename.
         expect(main(copy, null)).toEqual([
           'pins/action.yml: step 2 (Check for pins without a reason): $GITHUB_ACTION_PATH/check.ts: no pins/check.ts in this repo',
-          '.github/workflows/ci.yml: job check step 9 (Pins (pins/check.ts, as the apps run it)): runs pins/check.ts: no pins/check.ts in this repo',
+          '.github/workflows/ci.yml: job check step 11 (Pins (pins/check.ts, as the apps run it)): runs pins/check.ts: no pins/check.ts in this repo',
         ]);
       },
       { folders: [...GIFS.folders, ...folders], workflows: ['ci.yml'] },

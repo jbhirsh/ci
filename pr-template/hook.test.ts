@@ -454,7 +454,7 @@ describe('afterDescription', () => {
       ...base,
       api: (method, route) => {
         const out = base.api(method, route);
-        return Array.isArray(out) ? [{ ...out[0], user: { login: 'dependabot[bot]' } }] : out;
+        return Array.isArray(out) ? [{ ...(out[0] as object), user: { login: 'dependabot[bot]' } }] : out;
       },
     };
     expect(afterDescription(event('git push'), dependabot).code).toBe(0);

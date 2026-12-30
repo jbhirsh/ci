@@ -13,6 +13,7 @@ import { motionProblems } from '../visual-review/motion/motion-check.ts';
 import { generate, keepingMotion } from './generate.ts';
 import type { Adapter, Check, Shared } from './generate.ts';
 import type { Offered, Step } from './keys.ts';
+import type { Json } from '../lib/test-json.ts';
 
 const SUF = '-p-linux.png';
 const ORIGIN = 'http://app.test';
@@ -112,7 +113,7 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
       side(`shots-${o.worker ?? 0}.jsonl`)
         .trim()
         .split('\n')
-        .map((l) => JSON.parse(l));
+        .map((l) => JSON.parse(l) as Json & { name: string });
     return { ...out, base, page, side, lines };
   }
 
@@ -222,7 +223,7 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
         open: [{ role: 'dialog', name: 'Add' }],
         generated: true,
       });
-      expect(JSON.parse(done.side('offered-3.json'))).toMatchObject({ failed: {}, project: SUF });
+      expect(JSON.parse(done.side('offered-3.json')) as Json).toMatchObject({ failed: {}, project: SUF });
     });
 
     it('keeps on each line that shot’s own picture', () => {
@@ -286,7 +287,7 @@ describe.skipIf(!runs)('generate, in WebKit', () => {
     });
 
     it('merges what each page was answered', () => {
-      expect(JSON.parse(done.side('answers-5.json')).answers).toEqual(
+      expect((JSON.parse(done.side('answers-5.json')) as Json).answers).toEqual(
         [0, 1, 2].map((n) => ({ query: 'query A { a }', data: { page: n } })),
       );
     });
@@ -390,7 +391,7 @@ fetch('/gql', { method: 'GET' });</script>`,
     });
 
     it('has its answers recorded once each, for the fixture check', () => {
-      expect(JSON.parse(done.side('answers-4.json'))).toEqual({
+      expect(JSON.parse(done.side('answers-4.json')) as Json).toEqual({
         answers: [{ query: 'query A { a }', data: { a: 1 } }],
       });
     });

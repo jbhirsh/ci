@@ -234,7 +234,9 @@ describe('review', () => {
     expect(f.posted()).toEqual({
       state: 'success',
       context: 'PR / Visual changes',
-      description: expect.stringMatching(/^1 screen changed, approved \[vr:[0-9a-f]{8}@1000\+t~[0-9a-f]{8}\]$/),
+      description: expect.stringMatching(
+        /^1 screen changed, approved \[vr:[0-9a-f]{8}@1000\+t~[0-9a-f]{8}\]$/,
+      ) as unknown,
     });
     expect(f.enabled).toEqual([]);
     expect(f.calls.some((c) => c.method === 'PATCH')).toBe(false);
@@ -1195,7 +1197,7 @@ describe('review', () => {
     review(PR, { s, io: f.io });
     expect(f.posted()).toMatchObject({
       state: 'success',
-      description: expect.stringMatching(/1 screen/),
+      description: expect.stringMatching(/1 screen/) as unknown,
     });
     expect(f.handoffs).toHaveLength(1);
   });
@@ -1421,7 +1423,7 @@ describe('review', () => {
     review(PR, { s: wide, io: f.io });
     expect(f.posted()).toMatchObject({
       state: 'failure',
-      description: expect.stringContaining('No phone shot of home'),
+      description: expect.stringContaining('No phone shot of home') as unknown,
     });
   });
 

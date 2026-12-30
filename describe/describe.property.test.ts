@@ -17,12 +17,9 @@ describe('parseUpload, for any comment', () => {
           body: `${uploadMarker('visual-review', A)}\n${SECTION}\n${section}`,
         };
         const upload = parseUpload(comment, BOT);
-        if (upload) {
-          expect(login).toBe(BOT);
-          for (const m of upload.section.matchAll(/https?:\/\/[^\s"'<>)]+/g)) {
-            expect(m[0]).toMatch(/^https:\/\/github\.com\/user-attachments\/assets\//);
-          }
-        }
+        expect(!upload || login === BOT).toBe(true);
+        const links = [...(upload?.section.matchAll(/https?:\/\/[^\s"'<>)]+/g) ?? [])].map((m) => m[0]);
+        expect(links.filter((l) => !l.startsWith('https://github.com/user-attachments/assets/'))).toEqual([]);
       }),
     );
   });

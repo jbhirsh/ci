@@ -14,10 +14,9 @@ import type { Entry } from './inventory.ts';
 import { limited } from './limit.ts';
 
 export type { Entry } from './inventory.ts';
-export { INVENTORY } from './inventory.ts';
 import { readResult } from './result.ts';
 import { addressOf } from './state.ts';
-import type { Manifest } from './run.ts';
+import type { Manifest } from './manifest.ts';
 
 type Size = { width: number; height: number };
 export type Coverage = { failures: string[]; checked: number };
@@ -220,7 +219,7 @@ export function checkAcknowledged(file: string, v: unknown): Record<string, stri
     !!v &&
     typeof v === 'object' &&
     !Array.isArray(v) &&
-    Object.values(v).every((r) => typeof r === 'string' && /[A-Za-z]{3}/.test(r));
+    Object.values(v as Record<string, unknown>).every((r) => typeof r === 'string' && /[A-Za-z]{3}/.test(r));
   if (!ok)
     throw new Error(
       `${file}: "coverageNotShown" is { "<name>": "<why no screen can show it>" }, each with a reason in words`,

@@ -41,12 +41,9 @@ describe('the CPU maths, for any input', () => {
     await fc.assert(
       fc.property(fc.string({ unit: 'binary', maxLength: 200 }), (text) => {
         const cpu = parseProcStat(text);
-        if (cpu) {
-          expect(cpu.idle).toBeGreaterThanOrEqual(0);
-          expect(cpu.total).toBeGreaterThanOrEqual(cpu.idle);
-        }
+        expect(!cpu || (cpu.idle >= 0 && cpu.total >= cpu.idle)).toBe(true);
         const load = parseLoadavg(text);
-        if (load !== null) expect(load).toBeGreaterThanOrEqual(0);
+        expect(load === null || load >= 0).toBe(true);
       }),
     );
   });

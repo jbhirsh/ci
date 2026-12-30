@@ -3,10 +3,10 @@
 // branch `autofix/…` plus label, in this repository, tells them from a person's.
 
 /** The branch prefix `publish.ts` pushes to. */
-export const AUTOFIX_BRANCH = 'autofix/';
+const AUTOFIX_BRANCH = 'autofix/';
 
 /** The prefix of the label `publish.ts` puts on the PR. */
-export const AUTOFIX_LABEL = 'autofix-';
+const AUTOFIX_LABEL = 'autofix-';
 
 /** Whether a head branch is an autofix one, which is all pr-changes can tell by. */
 export function isAutofixBranch(headRef: string): boolean {

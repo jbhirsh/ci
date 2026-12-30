@@ -55,16 +55,18 @@ describe('ownEdit, for any description', () => {
   it('never throws on any payload', async () => {
     await fc.assert(
       fc.property(fc.anything(), fc.anything(), (changes, pr) => {
-        ownEdit({
-          action: 'edited',
-          changes: changes as never,
-          pull_request: (pr ?? {}) as never,
-        });
+        expect(() =>
+          ownEdit({
+            action: 'edited',
+            changes: changes as never,
+            pull_request: (pr ?? {}) as never,
+          }),
+        ).not.toThrow();
       }),
     );
     await fc.assert(
       fc.property(fc.string(), (body) => {
-        outsideOwnBlocks(body);
+        expect(() => outsideOwnBlocks(body)).not.toThrow();
       }),
     );
   });

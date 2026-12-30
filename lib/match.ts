@@ -13,7 +13,7 @@ import path from 'node:path';
  */
 export function globList(value: unknown, name: string, fallback: string[]): string[] {
   if (value === undefined) return fallback;
-  if (!Array.isArray(value) || !value.every((g) => typeof g === 'string' && g !== '')) {
+  if (!Array.isArray(value) || !value.every((g): g is string => typeof g === 'string' && g !== '')) {
     throw new Error(`.github/ci.json: ${name} must be a list of globs`);
   }
   return value;

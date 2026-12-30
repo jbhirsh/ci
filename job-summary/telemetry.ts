@@ -65,7 +65,7 @@ export function mergeNotes(earlier: string | null, notes: Note[]) {
   try {
     const data: unknown = JSON.parse(earlier ?? '{}');
     if (typeof data === 'object' && data !== null && !Array.isArray(data)) {
-      for (const [k, v] of Object.entries(data)) merged.set(k, String(v));
+      for (const [k, v] of Object.entries(data as Record<string, unknown>)) merged.set(k, String(v));
     }
   } catch {
     // Not JSON: start afresh.

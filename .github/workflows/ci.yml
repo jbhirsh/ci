@@ -55,6 +55,9 @@ jobs:
           - run: npm run lint
           - run: npm run format:check
           - run: npm run typecheck
+          # The checks the apps run on their code (ci#613).
+          - run: npm run depcruise
+          - run: npm run typecov
           - name: Pins (pins/check.ts, as the apps run it)
             run: node pins/check.ts
           - name: Prose (prose/check.ts, as the apps run it)

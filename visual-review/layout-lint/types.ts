@@ -240,7 +240,7 @@ export type Stress = {
 };
 
 /** The phone screen as a whole, for the spacing rules (ci#399). Boxes are page coordinates, like an item's. */
-export type View = {
+type View = {
   /** on a screen cut to its mock or build: the items and features before the cut */
   whole?: Pick<Screen, 'items' | 'features'>;
   /** the first screen: where it starts on the page, and its height */
@@ -289,7 +289,7 @@ export type Screen = {
 };
 
 /** A fix fails the lint; a warning is only said; a deliberate difference is an owner-approved override. */
-export type Severity = 'fix' | 'warning' | 'deliberate';
+type Severity = 'fix' | 'warning' | 'deliberate';
 
 /** The way a built item differs from its mock, for the page's one-line-each list. */
 export type Dir =
@@ -348,3 +348,16 @@ export type Finding = {
   /** for a contrast finding: what the page needs to offer colours */
   contrast?: { fg: string; bg: string; fade: number; ratio: number; need: number; sample: string };
 };
+
+/** A step to reach a state before capturing it. */
+export type Step =
+  | { click: string }
+  | { fill: [string, string] }
+  | { press: string }
+  | { wait: string }
+  | { goto: string }
+  | { scroll: number }
+  /** A slice of a tall page: scrolled there with its sticky bars put in their own place (see UNSTICK). */
+  | { slice: number }
+  /** A script run in the page: for a step that only applies when something is there (nothing to click otherwise). */
+  | { run: string };

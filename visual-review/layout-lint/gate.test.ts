@@ -7,6 +7,7 @@ import { gateOf, problems, readGate, stamp, startRound, stateRound, writeGate } 
 import { lintState } from './state.ts';
 import type { capture } from './capture.ts';
 import type { Item } from './types.ts';
+import type { Json } from '../../lib/test-json.ts';
 
 const item = (over: Partial<Item> = {}): Item =>
   ({
@@ -130,6 +131,6 @@ describe('readGate', () => {
     writeFileSync(path.join(out, 'gate.json'), '{"page":3}');
     expect(readGate(out)).toBeNull();
     writeGate(out, gateOf(out));
-    expect(JSON.parse(readFileSync(path.join(out, 'gate.json'), 'utf8')).round).toBe(1);
+    expect((JSON.parse(readFileSync(path.join(out, 'gate.json'), 'utf8')) as Json).round).toBe(1);
   });
 });

@@ -9,6 +9,7 @@ import type { Io } from './summary.ts';
 import type { Gh } from './history.ts';
 import type { Git } from './source.ts';
 import { modelOf, runPage } from './test-page.ts';
+import type { Json } from '../lib/test-json.ts';
 
 const T0 = Date.parse('2026-10-29T10:00:00Z');
 /** @param s seconds after T0 */
@@ -158,7 +159,7 @@ describe('record', () => {
           ],
           90,
         ),
-      ),
+      ) as Json,
     ).toEqual({
       version: 2,
       job: 'A',
@@ -213,7 +214,7 @@ describe('build', () => {
     );
     expect(built.markdown.split('\n')[0]).toBe('### Accessibility audit: ✅ 2 checks passed, 1 on re-run · 5m 00s');
     expect(built.markdown).toContain('**[Full report](https://jbhirsh.github.io/sift/runs/42/accessibility-audit/)**');
-    expect(JSON.parse(built.record ?? '').tests).toEqual([
+    expect((JSON.parse(built.record ?? '') as Json).tests).toEqual([
       { name: 'T', seconds: 2, result: 'passed on re-run' },
       { name: 'U', seconds: 5, result: 'passed' },
     ]);
@@ -362,7 +363,7 @@ describe('build', () => {
 
   it("records the job's time without reports, and says when the notes can't be read", async () => {
     const built = await build({ ...env, JUNIT: '', NOTES: 'gone.json' }, fakeGh(), io);
-    expect(JSON.parse(built.record ?? '')).toEqual({
+    expect(JSON.parse(built.record ?? '') as Json).toEqual({
       version: 2,
       job: 'Accessibility audit',
       seconds: 300,
@@ -409,7 +410,7 @@ describe('main', () => {
       await main({ ...env, RUNNER_TEMP: dir }, fakeGh(), io);
       expect(readFileSync(path.join(dir, 'summary.md'), 'utf8')).toContain('### Accessibility audit');
       const folder = path.join(dir, 'job-summary', 'job-summary-accessibility-audit');
-      expect(JSON.parse(readFileSync(path.join(folder, 'record.json'), 'utf8')).tests).toHaveLength(2);
+      expect((JSON.parse(readFileSync(path.join(folder, 'record.json'), 'utf8')) as Json).tests).toHaveLength(2);
       expect(modelOf(readFileSync(path.join(folder, 'report.html'), 'utf8')).job).toBe('Accessibility audit');
       expect(out.read()).toEqual({ dir: folder, artifact: 'job-summary-accessibility-audit' });
     } finally {
@@ -572,7 +573,7 @@ describe('with measurements', () => {
 
   it("records each value, version 3, and compares it with main's runs of this event", async () => {
     const built = await build(given, gh, options);
-    expect(JSON.parse(built.record ?? '')).toMatchObject({
+    expect(JSON.parse(built.record ?? '') as Json).toMatchObject({
       version: 3,
       measurements: {
         environment: 'preview',
@@ -619,7 +620,7 @@ describe('with measurements', () => {
 
   it("says when the results file couldn't be read, and records no measurements", async () => {
     const built = await build({ ...given, MEASUREMENTS: 'gone.json' }, gh, options);
-    expect(JSON.parse(built.record ?? '')).toEqual({
+    expect(JSON.parse(built.record ?? '') as Json).toEqual({
       version: 2,
       job: 'Accessibility audit',
       seconds: 300,

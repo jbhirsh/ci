@@ -9,6 +9,8 @@ process.env.NODE_COMPILE_CACHE ??= path.resolve(import.meta.dirname, 'node_modul
 export default defineConfig({
   test: {
     include: ['**/*.test.ts'],
+    // A test that checks nothing fails.
+    expect: { requireAssertions: true },
     // Stryker reruns the suite per mutant. On CI, Vitest's GitHub reporter would add a report each time.
     // `env` below only reaches test files, so a Stryker worker reports to the console only.
     ...(process.env.STRYKER_MUTATOR_WORKER === undefined ? {} : { reporters: ['default'] }),

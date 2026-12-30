@@ -9,13 +9,13 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { setOutput, summary } from '../lib/actions.ts';
-import { appRoot } from '../lib/app.ts';
 import { createGuard } from '../review/guard.ts';
 import { signedIn } from '../review/identity.ts';
 import { lastResult, oidcToken, report, stoppedBy } from '../review/sdk.ts';
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import type { Fetch } from '../review/github.ts';
 import { isMain } from '../lib/entry.ts';
+import { sdkRun } from '../lib/sdk-run.ts';
 
 // claude-code-action's tools, allow rules and 80-turn cap; a PreToolUse hook is a second line. Claude pushes with
 // BOT_PR_TOKEN, which outlasts the Claude app's while npm scripts run here: an accepted risk. Web tools are
@@ -191,18 +191,11 @@ export async function main(
   finished: boolean;
   report: string;
 }> {
-  const fetchImpl = deps.fetchImpl ?? (fetch as unknown as Fetch);
-  const sdk = deps.sdk ?? (await import('@anthropic-ai/claude-agent-sdk'));
-  const root = deps.root ?? appRoot();
-  const need = (name: string) => {
-    const value = env[name];
-    if (!value) throw new Error(`${name} is not set`);
-    return value;
-  };
+  const { fetchImpl, sdk, root, need } = await sdkRun(env, deps);
   const temp = path.join(need('RUNNER_TEMP'), 'claude-autofix-sdk');
   const configDir = path.join(temp, 'config');
   mkdirSync(configDir, { recursive: true });
-  let tokenFile = null;
+  let tokenFile: string | null = null;
   let refresh: (() => Promise<void>) | undefined;
   if (!env.ANTHROPIC_API_KEY) {
     tokenFile = path.join(temp, 'oidc-token');

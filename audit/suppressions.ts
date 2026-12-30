@@ -174,7 +174,7 @@ export function knipSuppressions(
         if (negated.length > 0) found.push({ path: where, values: negated, fix: fixFor('project') });
       } else if (key === 'workspaces') {
         if (isRecord(value)) {
-          for (const [name, workspace] of Object.entries(value as object)) {
+          for (const [name, workspace] of Object.entries(value as Record<string, unknown>)) {
             scan(workspace, [...where, name], path.posix.join(dir, name));
           }
         }

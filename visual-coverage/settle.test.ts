@@ -87,7 +87,7 @@ describe('settle', () => {
       'request',
       request('fetch', () => ({ parentFrame: () => ({}) })),
     );
-    await settle(f.page);
+    await expect(settle(f.page)).resolves.toBeUndefined();
   });
 
   it('waits for a service worker’s request, which has no frame', async () => {
@@ -132,9 +132,9 @@ describe('settle', () => {
 
   it('does nothing for a page with no events', async () => {
     const page = {} as Page;
-    await watch(page);
-    await settle(page);
-    await beforeClick(page);
+    await expect(watch(page)).resolves.toBeUndefined();
+    await expect(settle(page)).resolves.toBeUndefined();
+    await expect(beforeClick(page)).resolves.toBeUndefined();
   });
 
   it('asks the page nothing while a request is in flight, and gives its waits the limit', async () => {
@@ -158,8 +158,8 @@ describe('settle', () => {
   it('follows a page that takes no script', async () => {
     const f = fake();
     delete (f.page as { addInitScript?: unknown }).addInitScript;
-    await watch(f.page);
-    await settle(f.page);
+    await expect(watch(f.page)).resolves.toBeUndefined();
+    await expect(settle(f.page)).resolves.toBeUndefined();
   });
 
   it('counts the click’s timers afresh before a click', async () => {

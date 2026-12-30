@@ -37,7 +37,7 @@ export const DETAIL_LENGTH = 4000;
  * Text with XML's entities replaced.
  */
 export function unescapeXml(text: string) {
-  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, code) => {
+  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole: string, code: string) => {
     if (code[0] !== '#') return ENTITIES[code.toLowerCase()] ?? whole;
     const n = code[1] === 'x' || code[1] === 'X' ? parseInt(code.slice(2), 16) : Number(code.slice(1));
     // The pattern holds only digits, so n is a whole number from 0 up.
@@ -121,7 +121,7 @@ function describeFailure(attr: string, body: string): { message: string; detail:
 export function parseJunit(xml: string, file = ''): TestCase[] {
   const text = xml
     .replace(/<!--[\s\S]*?(-->|$)/g, '')
-    .replace(/<!\[CDATA\[([\s\S]*?)(\]\]>|$)/g, (_, inner) => escapeXml(inner));
+    .replace(/<!\[CDATA\[([\s\S]*?)(\]\]>|$)/g, (_: string, inner: string) => escapeXml(inner));
   const cases: TestCase[] = [];
   const testcase = new RegExp(`<testcase\\b${ATTRS}(\\/>|>([\\s\\S]*?)<\\/testcase\\s*>)`, 'g');
   const failure = new RegExp(`<(failure|error)\\b${ATTRS}(\\/>|>([\\s\\S]*?)<\\/\\1\\s*>)`);

@@ -120,7 +120,7 @@ describe('main retry', () => {
   it('retries a crash at once, from the head as it was', () => {
     const { io, outputs, calls } = fakeIo();
     expect(main(['retry'], ENV, io)).toEqual({
-      log: expect.stringMatching(/once more/),
+      log: expect.stringMatching(/once more/) as unknown,
       fail: false,
     });
     expect(outputs).toEqual({ retry: 'true', report: 'false' });

@@ -154,8 +154,8 @@ describe('lintPage', () => {
   it('opens every section, then the first row and picture, before measuring those states', () => {
     const [loaded, open, picture] = pageStates('"parts":[{}]');
     expect(loaded[1]).toEqual([]);
-    expect(open[1]).toEqual([{ run: expect.stringContaining("'.card.shut .hd'") }]);
-    expect(picture[1]).toEqual([...open[1], { run: expect.stringContaining("'.card .pair figure'") }]);
+    expect(open[1]).toEqual([{ run: expect.stringContaining("'.card.shut .hd'") as unknown }]);
+    expect(picture[1]).toEqual([...open[1], { run: expect.stringContaining("'.card .pair figure'") as unknown }]);
   });
 
   it('adds no tab to a page that holds no unit', () => {

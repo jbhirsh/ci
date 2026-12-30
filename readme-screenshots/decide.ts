@@ -71,7 +71,7 @@ export function changedSince(since: string, run: Run): string[] | null {
 export function main(env: Record<string, string | undefined>, run: Run, root: string) {
   const s = settings(appConfig('readme-screenshots', root));
   const event = env.GITHUB_EVENT_NAME ?? 'local';
-  let since = null;
+  let since: string | null = null;
   if (event === 'push') {
     since =
       run('gh', [

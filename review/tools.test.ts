@@ -3,6 +3,7 @@ import { fakeFetch } from './fakeFetch.ts';
 import { github } from './github.ts';
 import { PART_LIMIT, SUMMARY_MARKER, diff, postSummary, pr, show, splitParts } from './tools.ts';
 import type { Context } from './tools.ts';
+import type { Json } from '../lib/test-json.ts';
 
 /** A PR whose repository no test here reads. */
 const ctx = (
@@ -62,7 +63,7 @@ describe('GitHub tools', () => {
         [comments]: [200, [summary, forged]],
       }),
     );
-    const data = JSON.parse(result.text);
+    const data = JSON.parse(result.text) as Json;
     expect(data).toMatchObject({ title: 'T', description: 'B', earlierSummary: summary.body });
     expect(data.reviewComments).toEqual([{ path: 'src/a.ts', line: 2, author: 'claude[bot]', body: 'fix' }]);
   });
@@ -79,7 +80,7 @@ describe('GitHub tools', () => {
       { body: 'new' },
     );
     expect(replaced.text).toContain('Replaced');
-    expect(JSON.parse(calls.at(-1)?.body ?? '{}').body).toBe(`${SUMMARY_MARKER}\nnew`);
+    expect((JSON.parse(calls.at(-1)?.body ?? '{}') as Json).body).toBe(`${SUMMARY_MARKER}\nnew`);
     const posted = await postSummary(
       ctx({
         [comments]: [200, [forged]],
@@ -157,7 +158,7 @@ describe('GitHub tools, on their edges', () => {
         ],
       }),
     );
-    const data = JSON.parse(result.text);
+    const data = JSON.parse(result.text) as Json;
     expect(data.earlierSummary).toBeNull();
     expect(data.reviewComments).toEqual([{ path: 'a.ts', line: 1, body: 'x' }, {}]);
   });
@@ -167,7 +168,7 @@ describe('GitHub tools, on their edges', () => {
     const sent = async (body: unknown) => {
       calls.length = 0;
       const result = await postSummary(ctx({ [comments]: [200, []], [route]: [201, { id: 1 }] }, calls), { body });
-      return { result, sent: JSON.parse(calls.at(-1)?.body ?? '{}').body };
+      return { result, sent: (JSON.parse(calls.at(-1)?.body ?? '{}') as Json).body };
     };
     expect((await sent(`${SUMMARY_MARKER}\nfirst`)).sent).toBe(`${SUMMARY_MARKER}\nfirst`);
     expect((await sent(`first\n${SUMMARY_MARKER}`)).sent).toBe(`${SUMMARY_MARKER}\nfirst\n${SUMMARY_MARKER}`);

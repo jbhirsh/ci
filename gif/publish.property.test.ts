@@ -120,7 +120,7 @@ describe('withBlock, for any description', () => {
   it('refuses any name that could end the marker comment', async () => {
     await fc.assert(
       fc.property(fc.string(), (k) => {
-        let markers;
+        let markers: ReturnType<typeof blockMarkers>;
         try {
           markers = blockMarkers(k);
         } catch {

@@ -20,7 +20,7 @@ export type Build = (
 ) => Promise<{ html: string; missing: string[] }>;
 
 /** How long GitHub keeps the file: its longest for a public repository. */
-export const KEPT_DAYS = 90;
+const KEPT_DAYS = 90;
 
 const DAY = 86_400_000;
 

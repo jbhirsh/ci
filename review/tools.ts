@@ -23,7 +23,7 @@ export const SUMMARY_MARKER = '<!-- claude-review-summary -->';
  * The review's comment author: the job's token. An old claude[bot] summary is read but can't be
  * edited, so a new one is posted.
  */
-export const POSTER = 'github-actions[bot]';
+const POSTER = 'github-actions[bot]';
 const EARLIER_POSTERS = [POSTER, 'claude[bot]'];
 /**
  * The hidden line ending inline comments, by which autofix knows Claude Review's threads
@@ -119,7 +119,7 @@ export const PART_LIMIT = 20_000;
 /**
  * The first line of a part of a diff, which coverage.ts reads.
  */
-export function partHeader(n: number, of: number): string {
+function partHeader(n: number, of: number): string {
   return `Part ${n} of ${of} of this diff.\n`;
 }
 
@@ -203,7 +203,7 @@ export function commit(ctx: Context, { sha }: { sha?: unknown }): Result {
  */
 async function findSummary(ctx: Context, authors: string[]): Promise<{ id: number; body: string } | null> {
   const comments = await ctx.api.list(`/repos/${ctx.repo}/issues/${ctx.pr}/comments`);
-  let found = null;
+  let found: { id: number; body: string } | null = null;
   for (const c of comments) {
     const comment = (c ?? {}) as { id?: unknown; body?: unknown; user?: { login?: unknown } };
     if (

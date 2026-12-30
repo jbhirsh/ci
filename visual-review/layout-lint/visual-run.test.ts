@@ -294,7 +294,9 @@ describe('lintVisualState with a gate (passed.ts)', () => {
   it('records a screen that passes now, and not one that fails', async () => {
     const passed = await run(false, []);
     expect(passed).toMatchObject({ found: null, linted: true, records: ['passed'] });
-    expect(passed.screens).toEqual([{ html: expect.stringContaining('<'), width: 402, height: 874, dark: true }]);
+    expect(passed.screens).toEqual([
+      { html: expect.stringContaining('<') as unknown, width: 402, height: 874, dark: true },
+    ]);
     expect(await run(false, [finding()])).toMatchObject({ linted: true, records: [] });
   });
 });

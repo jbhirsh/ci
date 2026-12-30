@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import type { Workflow } from '../lib/test-workflow-yaml.ts';
 
-const doc = (file: string) => parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
+const doc = (file: string) => parse(readFileSync(new URL(file, import.meta.url), 'utf8')) as Workflow;
 
 const canonical = doc('./callers/pr-description.yml');
 
@@ -43,7 +44,7 @@ describe('the run of a close', () => {
     '%s takes its own turn, so its cleanup waits behind no earlier run',
     (file) => {
       expect(doc(file).concurrency).toMatchObject({
-        group: expect.stringContaining("github.event.action == 'closed' && '-closed' || ''"),
+        group: expect.stringContaining("github.event.action == 'closed' && '-closed' || ''") as unknown,
       });
     },
   );

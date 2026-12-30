@@ -14,8 +14,6 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import type { Model } from './model.ts';
 
-/** How many days of reports the Pages site keeps (publish.ts prunes older). */
-export const KEEP_DAYS = 30;
 /** The site's folder of the styles and scripts its reports share. */
 export const ASSETS = 'assets';
 

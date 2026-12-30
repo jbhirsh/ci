@@ -72,7 +72,7 @@ export function sideBySide(
 
 /** Fails before building if ffmpeg or drawtext (needs libfreetype) is missing. */
 export function checkFfmpeg(needsDrawtext: boolean) {
-  let filters;
+  let filters: string;
   try {
     filters = execFileSync('ffmpeg', ['-hide_banner', '-filters'], {
       encoding: 'utf8',

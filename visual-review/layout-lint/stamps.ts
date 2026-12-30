@@ -24,7 +24,7 @@ export function recordStamp(hash: string, clean: boolean): void {
 /** What the lint said of the page with this fingerprint: undefined when it was never linted. */
 export function stampOf(hash: string): { clean: boolean } | undefined {
   try {
-    const s = JSON.parse(readFileSync(path.join(stampDir(), `${hash}.json`), 'utf8'));
+    const s = JSON.parse(readFileSync(path.join(stampDir(), `${hash}.json`), 'utf8')) as { clean?: unknown };
     return { clean: s.clean === true };
   } catch {
     return undefined;

@@ -63,7 +63,7 @@ export async function selftest(root: string, log: (line: string) => void = conso
     }
   }
   await step('scope on the last commit', async () => {
-    let parent;
+    let parent: string;
     try {
       parent = gitIn(root)('rev-parse', '--verify', '-q', 'HEAD^').trim();
     } catch {

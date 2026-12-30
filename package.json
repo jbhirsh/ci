@@ -13,7 +13,10 @@
     "typecheck": "node node_modules/@typescript/native/bin/tsc -p tsconfig.json",
     "lint": "eslint . && node lint/actions.ts",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "depcruise": "depcruise --config .dependency-cruiser.cjs .",
+    "typecov": "type-coverage -p tsconfig.json --at-least 100",
+    "jscpd": "jscpd"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -25,14 +28,20 @@
     "@typescript/native": "npm:typescript@^7.0.2",
     "@vitest/coverage-v8": "^5.1.2",
     "axe-core": "^4.14.1",
+    "dependency-cruiser": "^18.9.1",
     "eslint": "^10.17.0",
     "eslint-plugin-jsdoc": "^65.10.3",
+    "eslint-plugin-sonarjs": "^4.2.3",
     "fast-check": "^5.0.1",
     "globals": "^17.15.1",
     "graphql": "^17.1.0",
+    "jscpd": "^5.5.0",
     "jsdom": "^31.3.0",
+    "knip": "^6.59.0",
     "playwright": "^1.66.0",
+    "playwright-core": "^1.66.1",
     "prettier": "^3.10.3",
+    "type-coverage": "^2.32.0",
     "typescript-eslint": "^8.77.0",
     "vitest": "^5.0.5",
     "yaml": "^2.9.1"

@@ -292,7 +292,9 @@ export function main(
 ) {
   const s = settings(appConfig('visual-review', appRoot()));
   if (!s) throw new Error('.github/ci.json has no visual-review key');
-  const payload = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH ?? '', 'utf8'));
+  const payload = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH ?? '', 'utf8')) as {
+    workflow_run: Parameters<typeof retake>[0]['run'];
+  };
   const repo = env.GITHUB_REPOSITORY ?? '';
   const main = env.DEFAULT_BRANCH ?? 'main';
   if (env.GITHUB_EVENT_NAME === 'workflow_run') {

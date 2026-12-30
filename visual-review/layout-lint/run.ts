@@ -8,24 +8,13 @@
 
 import { readFileSync, watch } from 'node:fs';
 import path from 'node:path';
-import type { capture, Step } from './capture.ts';
+import type { capture } from './capture.ts';
+import type { Step } from './types.ts';
 import { checkAcknowledged } from './coverage.ts';
+import type { Manifest } from './manifest.ts';
 import { alikeOf, gateOf, stamp, writeGate } from './gate.ts';
 import { failed, printed } from './report.ts';
 import { lintState } from './state.ts';
-import type { StateInput } from './state.ts';
-
-/**
- * A one-component mock names `"scope"` (and `"mockScope"` if different), cutting pictures and
- * measures to it. A much smaller unscoped mock fails with "set a scope".
- */
-export type ManifestState = Omit<StateInput, 'out' | 'drift'> & { notChecked?: string };
-export type Manifest = {
-  out: string;
-  states: ManifestState[];
-  /** new html no screen can show: its name and why (coverage.ts) */
-  coverageNotShown?: Record<string, string>;
-};
 
 const isSteps = (v: unknown): v is Step[] | undefined => v === undefined || Array.isArray(v);
 const text = (v: unknown) => typeof v === 'string' && v.length > 0;

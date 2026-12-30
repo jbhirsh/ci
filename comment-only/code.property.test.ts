@@ -13,7 +13,11 @@ const name = fc.stringMatching(/^v[0-9][a-z0-9]{0,5}$/);
 describe('for any input', () => {
   it('never throws', async () => {
     const file = fc.constantFrom('a.ts', 'a.tsx', 'a.yml', 'a.css', 'a.txt');
-    await fc.assert(fc.property(file, fc.string(), (f, text) => void codeOf(api, f, text)));
+    await fc.assert(
+      fc.property(file, fc.string(), (f, text) => {
+        expect(() => codeOf(api, f, text)).not.toThrow();
+      }),
+    );
   });
 
   it('reads a script the same whatever its comments say', async () => {

@@ -5,7 +5,7 @@
 import type { Finding, Item, Ok, Rule, Screen } from './types.ts';
 
 /** What a field's border or fill, or a switch's track, needs against what is behind it (WCAG 1.4.11). */
-export const EDGE_MIN = 3;
+const EDGE_MIN = 3;
 /** A line of prose is a warning from this many characters (DESIGN.md says "about 65") and a failure above LINE_FAIL. */
 export const LINE_WARN = 66;
 export const LINE_FAIL = 80;
@@ -27,7 +27,7 @@ const TOUCH = 0.5;
 /** What a measured gap may differ from a number by and still be that number. */
 const SLACK = 0.75;
 /** The space between a phone's edge and what sits on it, and the widest screen the rule judges. */
-export const GUTTER = 16;
+const GUTTER = 16;
 const PHONE_MAX = 520;
 /** An item this near the edge is edge to edge (a band or divider), not too close. */
 const AT_EDGE = 1.5;
@@ -84,7 +84,7 @@ const EARLY_SLACK = 40;
  * (measure.ts's `slack`). Fix: wider words. A link piece stays at the right edge, and the words skip
  * the line length limit.
  */
-export function earlyWrap(screen: Screen): Finding[] {
+function earlyWrap(screen: Screen): Finding[] {
   return screen.items
     .filter((i) => i.slack! >= EARLY_SLACK)
     .map((i) =>

@@ -13,10 +13,12 @@ describe('the request matcher, for any URL, method and body', () => {
     await fc.assert(
       fc.property(fc.oneof(fc.webUrl({ withQueryParameters: true }), fc.string()), method, body, (url, m, b) => {
         const seen = { url, method: m, body: b };
-        operationOf(url, b);
-        isListed({ path: '/api/graphql', operation: 'Games', method: 'POST' }, seen, TARGET);
-        findListed([{ path: '/' }], seen, TARGET);
-        addedHeaders(url, TARGET, extra);
+        expect(() => {
+          operationOf(url, b);
+          isListed({ path: '/api/graphql', operation: 'Games', method: 'POST' }, seen, TARGET);
+          findListed([{ path: '/' }], seen, TARGET);
+          addedHeaders(url, TARGET, extra);
+        }).not.toThrow();
       }),
     );
   });

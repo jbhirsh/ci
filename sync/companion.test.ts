@@ -8,6 +8,7 @@ import { addCompanions, formatSettings, settingsProblems } from './companion.ts'
 import 'prettier';
 import 'prettier/plugins/babel';
 import 'prettier/plugins/estree';
+import type { Json } from '../lib/test-json.ts';
 
 const companion = (key: string[], value = 'its reason') => ({ key, value });
 const GIFS = companion(['autofix', 'exempt', 'PR GIFs'], 'records GIFs');
@@ -38,7 +39,7 @@ describe('addCompanions', () => {
 
   it('writes the missing objects on the way, whole', () => {
     const out = addCompanions(APP, [companion(['gif', 'scenarios'], 'scripts/gifs')]);
-    expect(JSON.parse(out).gif).toEqual({ scenarios: 'scripts/gifs' });
+    expect((JSON.parse(out) as Json).gif).toEqual({ scenarios: 'scripts/gifs' });
     expect(out).toContain('  },\n  "gif": {\n    "scenarios": "scripts/gifs"\n  }\n}\n');
     const deeper = addCompanions('{\n  "a": 1\n}\n', [companion(['x', 'y', 'z'])]);
     expect(deeper).toBe('{\n  "a": 1,\n  "x": {\n    "y": {\n      "z": "its reason"\n    }\n  }\n}\n');
@@ -54,7 +55,7 @@ describe('addCompanions', () => {
     expect(addCompanions('', [GIFS])).toBe(
       '{\n  "autofix": {\n    "exempt": {\n      "PR GIFs": "records GIFs"\n    }\n  }\n}\n',
     );
-    expect(JSON.parse(addCompanions('{ "autofix": {} }', [GIFS]))).toEqual({
+    expect(JSON.parse(addCompanions('{ "autofix": {} }', [GIFS])) as Json).toEqual({
       autofix: { exempt: { 'PR GIFs': 'records GIFs' } },
     });
   });
@@ -67,7 +68,7 @@ describe('addCompanions', () => {
 
   it('reads strings with escapes, arrays and other values on the way', () => {
     const text = '{"a\\"}": [1, {"b": [ ]}, "x]"], "n": -1.5e3, "t": true, "z": null, "o": {"p": []}}';
-    expect(JSON.parse(addCompanions(text, [companion(['o', 'q'])]))).toEqual({
+    expect(JSON.parse(addCompanions(text, [companion(['o', 'q'])])) as Json).toEqual({
       'a"}': [1, { b: [] }, 'x]'],
       n: -1500,
       t: true,
@@ -77,7 +78,7 @@ describe('addCompanions', () => {
   });
 
   it('reads spaces before a colon and inside an empty object', () => {
-    expect(JSON.parse(addCompanions('{ "autofix" : { } }', [GIFS]))).toEqual({
+    expect(JSON.parse(addCompanions('{ "autofix" : { } }', [GIFS])) as Json).toEqual({
       autofix: { exempt: { 'PR GIFs': 'records GIFs' } },
     });
   });
@@ -172,7 +173,7 @@ describe('settingsProblems', () => {
   });
 
   it('fails a reflow that rewrites a line of the app’s, even to the same value', () => {
-    const reflowed = JSON.stringify(JSON.parse(addCompanions(APP, [GIFS])), null, 2) + '\n';
+    const reflowed = JSON.stringify(JSON.parse(addCompanions(APP, [GIFS])) as Json, null, 2) + '\n';
     expect(settingsProblems(APP, reflowed, [GIFS])).toEqual([
       '.github/ci.json in the sync PR removes or rewrites the line "    \\"smoke\\": [\\"src/a.ts\\", \\"src/b.ts\\"]"',
     ]);

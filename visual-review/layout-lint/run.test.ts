@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { capture } from './capture.ts';
 import { readGate } from './gate.ts';
 import { localFile, readManifest, runStates } from './run.ts';
+import type { Json } from '../../lib/test-json.ts';
 
 const box = { x: 0, y: 0, w: 100, h: 30 };
 const item = (id: string) => ({ id, label: id, kind: 'text', key: id, box });
@@ -71,7 +72,7 @@ describe('runStates', () => {
     const g = readGate(m.out);
     expect(Object.keys(g?.stamps ?? {})).toEqual(['a', 'b']);
     expect(g?.notChecked).toEqual({ b: 'no source saved' });
-    expect(JSON.parse(readFileSync(path.join(m.out, 'a-lint.json'), 'utf8')).drift).toBe(true);
+    expect((JSON.parse(readFileSync(path.join(m.out, 'a-lint.json'), 'utf8')) as Json).drift).toBe(true);
   });
 
   it('counts an item missing from the build as a failure, and --only runs one state', async () => {

@@ -35,7 +35,7 @@ export interface Answer {
 }
 
 /** A request that left the browser. */
-export interface Hit {
+interface Hit {
   url: string;
   method: string;
   headers: Record<string, string>;

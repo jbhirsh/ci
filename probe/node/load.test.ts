@@ -73,11 +73,11 @@ describe('loadOnce', () => {
     const exit = vi.fn();
     await loadOnce(pathToFileURL(entry).href, logFile, { register, exit });
     expect(register).toHaveBeenCalledWith({
-      resolve: expect.any(Function),
-      load: expect.any(Function),
+      resolve: expect.any(Function) as unknown,
+      load: expect.any(Function) as unknown,
     });
     expect(exit).toHaveBeenCalledWith(0);
-    const log = JSON.parse(readFileSync(logFile, 'utf8'));
+    const log = JSON.parse(readFileSync(logFile, 'utf8')) as { after: number; before: number };
     expect(log.after).toBeGreaterThanOrEqual(log.before);
     expect(log).toMatchObject({ events: [], bytes: {} });
   });

@@ -111,7 +111,7 @@ describe('readyCall (property)', () => {
     await fc.assert(
       fc.property(fc.string(), (text) => {
         const found = readyCall(text);
-        if (found !== null) expect(text).toContain('ready_for_review');
+        expect(found === null || text.includes('ready_for_review')).toBe(true);
       }),
     );
   });

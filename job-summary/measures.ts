@@ -6,6 +6,7 @@ import { median, PAINT } from '../probe/results.ts';
 import { formatServerTiming } from '../probe/server-timing.ts';
 import { usual } from './trends.ts';
 import type { Measurement, Results, Start } from '../probe/results.ts';
+import type { Recorded, Value } from './runs.ts';
 
 // Slower means MEASURE_RATIO of usual and at least a floor more. trends.ts's
 // numbers suit seconds, not ms. The browser floor is higher, for network
@@ -26,16 +27,6 @@ const TOTAL = 'total';
 const LOADED = 'loaded';
 /** A GraphQL field's entry: `field.<path>`. */
 const FIELD = 'field.';
-
-/** One value a run's record keeps. */
-export type Value = { name: string; phase: string; start: Start; ms: number };
-
-/** What a run's record keeps of its measurements. */
-export type Recorded = {
-  /** the deployment's environment ("production", "preview") */
-  environment: string;
-  values: Value[];
-};
 
 /** One request's phase, cold or warm: the cold row, or the warm repeats' medians. */
 export type Summary = {

@@ -22,6 +22,7 @@ import {
 } from './publish.ts';
 import { sha256 } from './recheck.ts';
 import { API, PATCH, env, dir, LABELS } from './test-publish.ts';
+import type { Json } from '../../lib/test-json.ts';
 
 describe('titled', () => {
   it('takes a leading # line as the title', () => {
@@ -401,7 +402,7 @@ describe('main', () => {
     });
     expect(out).toMatchObject({ url: 'https://i/1', kind: 'issue' });
     expect(out.summary).toBe('## Autofix: instagram\n\n- Opened an issue: [Down](https://i/1)\n');
-    const made = JSON.parse(calls[2].body ?? '{}');
+    const made = JSON.parse(calls[2].body ?? '{}') as Json;
     expect(made).toMatchObject({ title: 'Down', labels: ['instagram-canary'] });
     expect(made.body).toMatch(/^X\n/);
   });
@@ -434,7 +435,7 @@ describe('main', () => {
     expect(ran[4].at(-1)).toBe('HEAD:refs/heads/autofix/instagram-77');
     const pr = calls.find((c) => c.url.endsWith('/pulls'));
     expect(pr?.headers?.authorization).toBe('Bearer pat');
-    expect(JSON.parse(pr?.body ?? '{}')).toMatchObject({
+    expect(JSON.parse(pr?.body ?? '{}') as Json).toMatchObject({
       draft: true,
       title: 'Fix it',
       base: 'main',
@@ -465,7 +466,7 @@ describe('main', () => {
     });
     expect(out).toMatchObject({ url: 'https://i/2', kind: 'issue' });
     expect(ran.at(-1)).toEqual(['reset', '--hard', 'HEAD']);
-    const body = String(JSON.parse(calls.at(-1)?.body ?? '{}').body);
+    const body = String((JSON.parse(calls.at(-1)?.body ?? '{}') as Json).body);
     expect(body).toContain('- `api/_instagram.link.ts`\n- `.github/w.yml`');
   });
 
@@ -596,7 +597,7 @@ describe('main', () => {
       },
     );
     expect(out).toMatchObject({ url: 'https://i/7', kind: 'issue' });
-    expect(JSON.parse(calls.at(-1)?.body ?? '{}').title).toBe('Instagram canary failed');
+    expect((JSON.parse(calls.at(-1)?.body ?? '{}') as Json).title).toBe('Instagram canary failed');
   });
 
   it('comments the leftovers on a tracking issue, linking the PR it opened', async () => {
@@ -620,7 +621,7 @@ describe('main', () => {
       git: (...args) => (args[0] === 'diff' ? ':100644 100644 a b M\0api/_instagram.ts\0' : ''),
     });
     expect(out).toMatchObject({ url: 'https://p/9', kind: 'pr' });
-    const body = (url: string) => JSON.parse(calls.find((c) => c.url === url)?.body ?? '{}');
+    const body = (url: string) => JSON.parse(calls.find((c) => c.url === url)?.body ?? '{}') as Json;
     expect(body(`${API}/repos/jbhirsh/app/labels`)).toEqual({
       name: 'instagram-canary',
       color: 'd93f0b',
@@ -668,9 +669,9 @@ describe('main', () => {
       },
     );
     expect(out).toMatchObject({ url: 'https://p/9', kind: 'pr' });
-    const pr = JSON.parse(calls.find((c) => c.url.endsWith('/pulls'))?.body ?? '{}');
+    const pr = JSON.parse(calls.find((c) => c.url.endsWith('/pulls'))?.body ?? '{}') as Json;
     expect(pr.body).toContain('ok 3');
-    const issue = JSON.parse(calls.at(-1)?.body ?? '{}');
+    const issue = JSON.parse(calls.at(-1)?.body ?? '{}') as Json;
     expect(issue.body).toMatch(/^Claude's fix for the rest is in https:\/\/p\/9\./);
 
     const noRecheck = fakeFetch({

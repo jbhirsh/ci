@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { downloadRecord, history, parseRecord, pastJob, pastRuns } from './history.ts';
-import type { Gh, Run } from './history.ts';
+import type { Gh } from './history.ts';
+import type { Run } from './runs.ts';
 
 const run = (id: number, branch: string | null, created: string, extra: Partial<Run> = {}): Run => ({
   id,

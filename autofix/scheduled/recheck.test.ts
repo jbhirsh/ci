@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { MAX_CHARS, MAX_LINES, main, parseRecheck, sha256, tail } from './recheck.ts';
+import type { Json } from '../../lib/test-json.ts';
 
 const PATCH = 'diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-a\n+b\n';
 const SHA = sha256(PATCH);
@@ -39,7 +40,7 @@ describe('main', () => {
   it('says when there is no patch, and never runs the check', () => {
     const out = main('apply', { DIR: tmp() }, { root: '/x', git: () => '' });
     expect(out.applied).toBe('false');
-    expect(JSON.parse(out.result).status).toBe('no-patch');
+    expect((JSON.parse(out.result) as Json).status).toBe('no-patch');
   });
   it('applies an allowed patch, naming its SHA, and refuses one outside the rules', () => {
     const dir = tmp();
@@ -51,8 +52,8 @@ describe('main', () => {
     });
     const out = main('apply', { DIR: dir, ALLOWED: 'src/**', REFUSED: 'src/a.ts' }, { root: '/x', git });
     expect(out.applied).toBe('false');
-    expect(JSON.parse(out.result)).toMatchObject({ status: 'refused', sha: SHA });
-    expect(JSON.parse(out.result).output).toContain('- `src/a.ts`');
+    expect(JSON.parse(out.result) as Json).toMatchObject({ status: 'refused', sha: SHA });
+    expect((JSON.parse(out.result) as Json).output).toContain('- `src/a.ts`');
   });
   it("reads the result recheck/action.yml's expression builds", () => {
     const action = readFileSync(path.join(import.meta.dirname, 'recheck/action.yml'), 'utf8');

@@ -1,7 +1,7 @@
 // A state's page by role and name (the coverage gate's reading, coverage.ts), read by `run` as it
 // captures. The page is in that state then, so the gate needn't reopen build and main per state.
 
-import type { Step } from './capture.ts';
+import type { Step } from './types.ts';
 import { UNSEEN } from './unseen.ts';
 
 export type Entry = { role: string; name: string };

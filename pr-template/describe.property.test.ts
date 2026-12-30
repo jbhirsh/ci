@@ -21,7 +21,11 @@ describe('repoOf, for any remote', () => {
   });
 
   it('never throws', async () => {
-    await fc.assert(fc.property(fc.string(), (text) => void repoOf(text)));
+    await fc.assert(
+      fc.property(fc.string(), (text) => {
+        expect(() => repoOf(text)).not.toThrow();
+      }),
+    );
   });
 });
 
@@ -29,10 +33,7 @@ describe('parseNumstat, for any output', () => {
   it('never throws, and counts are never negative', async () => {
     await fc.assert(
       fc.property(fc.string(), (text) => {
-        for (const file of parseNumstat(text)) {
-          expect(file.added).toBeGreaterThanOrEqual(0);
-          expect(file.removed).toBeGreaterThanOrEqual(0);
-        }
+        expect(parseNumstat(text).filter((file) => !(file.added >= 0 && file.removed >= 0))).toEqual([]);
       }),
     );
   });

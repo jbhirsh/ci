@@ -31,7 +31,7 @@ function reasons(value: unknown): Record<string, string> {
     typeof value !== 'object' ||
     value === null ||
     Array.isArray(value) ||
-    !Object.values(value).every((v) => typeof v === 'string' && v.trim() !== '')
+    !Object.values(value as Record<string, unknown>).every((v) => typeof v === 'string' && v.trim() !== '')
   ) {
     throw new Error('.github/ci.json: "autofix.exempt" must map each workflow name to the reason it is exempt');
   }

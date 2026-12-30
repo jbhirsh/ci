@@ -23,7 +23,7 @@ describe('parseInputs, for any inputs', () => {
   it('only ever accepts a PR number and scenario paths inside the app, never an option', async () => {
     await fc.assert(
       fc.property(fc.oneof(fc.nat().map(String), text), text, flag, flag, (PR, SCENARIOS, SIDE_BY_SIDE, AFTER_ONLY) => {
-        let inputs;
+        let inputs: ReturnType<typeof parseInputs>;
         try {
           inputs = parseInputs({ PR, SCENARIOS, SIDE_BY_SIDE, AFTER_ONLY });
         } catch (error) {

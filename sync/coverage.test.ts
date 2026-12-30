@@ -6,6 +6,7 @@ import { describeWorkflow } from '../autofix/check-triggers.ts';
 import { lintGifCallers } from '../lint/gif-callers.ts';
 import { APPS, CI_ROOT, loadManifest } from './manifest.ts';
 import type { Entry } from './manifest.ts';
+import type { Workflow } from '../lib/test-workflow-yaml.ts';
 
 /** @param file a path in this repo */
 const read = (file: string) => readFileSync(path.join(CI_ROOT, file), 'utf8');
@@ -54,7 +55,7 @@ describe('the manifest covers every canonical caller and reusable workflow', () 
 
   // Most are only this repo's own: nothing lists them.
   it.each(workflows)('lists %s as synced or unsynced with a reason, if reusable', (file) => {
-    if (isReusable(read(file))) expect(listed(file), add).toBe(true);
+    expect(!isReusable(read(file)) || listed(file), add).toBe(true);
   });
 
   it.each([...unsynced])('lists %s as unsynced for a need', (file) => {
@@ -197,7 +198,7 @@ describe('every synced workflow meets the rules the apps are held to for the PR 
 
 describe('APPS', () => {
   it("is the apps in ci.yml's Against matrix", () => {
-    const ci = parse(read('.github/workflows/ci.yml'));
+    const ci = parse(read('.github/workflows/ci.yml')) as Workflow;
     expect([...ci.jobs.apps.strategy.matrix.app].sort()).toEqual([...APPS].sort());
   });
 });

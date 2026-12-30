@@ -41,7 +41,7 @@ describe('selftest', () => {
       '.github/workflows/ci.yml': 'jobs: {}\n',
     });
     expect(selftest(root, log)).toEqual([]);
-    expect(log.mock.calls.map(([line]) => line)).toEqual([
+    expect(log.mock.calls.map(([line]: unknown[]) => line)).toEqual([
       'probe: settings parse (1 page(s), 1 request(s) to time)',
       "probe: the app's lockfile pins Playwright 1.65.0",
       'probe: smoke.yml calls jbhirsh/ci/probe/web@main',
@@ -93,7 +93,7 @@ describe('selftest', () => {
       '.github/workflows/bench.yml': BENCH,
     });
     expect(selftest(root, log)).toEqual([]);
-    expect(log.mock.calls.map(([line]) => line)).toEqual([
+    expect(log.mock.calls.map(([line]: unknown[]) => line)).toEqual([
       "probe: no probe settings; the app doesn't use the probe yet",
       'probe: probe-node settings parse (Games to .vercel/output/functions/api/graphql.func/api/graphql.js, 1 env name(s))',
       'probe: bench.yml calls jbhirsh/ci/probe/node@main',

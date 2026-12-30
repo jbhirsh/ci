@@ -72,8 +72,8 @@ describe('the command line, in process', () => {
   async function printed<T>(run: () => Promise<T>) {
     const out: string[] = [];
     const err: string[] = [];
-    const log = vi.spyOn(console, 'log').mockImplementation((line) => void out.push(line));
-    const error = vi.spyOn(console, 'error').mockImplementation((line) => void err.push(line));
+    const log = vi.spyOn(console, 'log').mockImplementation((line: string) => void out.push(line));
+    const error = vi.spyOn(console, 'error').mockImplementation((line: string) => void err.push(line));
     try {
       return { status: await run(), out, err };
     } finally {

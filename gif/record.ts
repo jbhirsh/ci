@@ -21,7 +21,7 @@ import {
 import type { Clip, Holds, Move, Rest, Shot, Tick } from './timeline.ts';
 
 /** A frame of Playwright's page.screencast. */
-export type ScreencastFrame = {
+type ScreencastFrame = {
   /** the JPEG */
   data: Buffer;
   /** when it was painted, in ms since the epoch */
@@ -29,7 +29,7 @@ export type ScreencastFrame = {
 };
 
 /** What recordFrames needs of Playwright's page.screencast. */
-export type Screencast = {
+type Screencast = {
   start: (options: {
     onFrame: (frame: ScreencastFrame) => void;
     size: { width: number; height: number };

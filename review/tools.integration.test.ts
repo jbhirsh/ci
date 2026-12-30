@@ -7,6 +7,7 @@ import { fakeFetch } from './fakeFetch.ts';
 import { github } from './github.ts';
 import { REVIEW_MARKER, PART_LIMIT, changedPaths, commit, diff, inlineComment, listing, log, show } from './tools.ts';
 import type { Context } from './tools.ts';
+import type { Json } from '../lib/test-json.ts';
 
 let repoDir: string;
 let prSha: string;
@@ -121,7 +122,7 @@ describe('GitHub tools', () => {
       body: 'Bug',
     });
     expect(made.text).toBe('Commented on src/a.ts:2 (5).');
-    expect(JSON.parse(calls.at(-1)?.body ?? '{}')).toEqual({
+    expect(JSON.parse(calls.at(-1)?.body ?? '{}') as Json).toEqual({
       body: `Bug\n\n${REVIEW_MARKER}`,
       commit_id: prSha,
       path: 'src/a.ts',
@@ -195,7 +196,7 @@ describe('GitHub tools, on their edges', () => {
         body: 'Bug',
         ...input,
       });
-      return { result, sent: calls.map((c) => JSON.parse(c.body ?? '{}')) };
+      return { result, sent: calls.map((c) => JSON.parse(c.body ?? '{}') as Json) };
     };
 
     it('asks for a line number from 1, a whole one', async () => {

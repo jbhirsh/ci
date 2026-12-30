@@ -1,7 +1,8 @@
 // A real page frozen as one html file (ci#250): the mocks' starting point. Edit the running app's
 // html in the reviewed state. Never draw a lookalike page.
 
-import { launch, type Step } from './capture.ts';
+import { launch } from './capture.ts';
+import type { Step } from './types.ts';
 
 /**
  * The frozen page, as an expression the browser runs: styles inline, no scripts. Fonts go in as

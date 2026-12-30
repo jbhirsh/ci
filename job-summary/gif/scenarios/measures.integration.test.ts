@@ -75,9 +75,9 @@ describe.skipIf(!runs)('measures, in WebKit', () => {
       sideways: 0,
     };
     const lane = { ...before, lane: true };
-    const picked = { ...lane, bgg: true, detail: expect.stringContaining('Games.bgg'), inWindow: true };
+    const picked = { ...lane, bgg: true, detail: expect.stringContaining('Games.bgg') as unknown, inWindow: true };
     // the picked row stays picked in the other start, wherever its details are then
-    const cold = { ...picked, cold: true, inWindow: expect.any(Boolean) };
+    const cold = { ...picked, cold: true, inWindow: expect.any(Boolean) as unknown };
     const after: Record<string, object> = {
       'opens games': lane,
       'picks Games.bgg': picked,
@@ -87,7 +87,7 @@ describe.skipIf(!runs)('measures, in WebKit', () => {
         ...lane,
         cold: true,
         database: true,
-        detail: expect.stringContaining('db-open;dur=249'),
+        detail: expect.stringContaining('db-open;dur=249') as unknown,
         inWindow: true,
       },
     };

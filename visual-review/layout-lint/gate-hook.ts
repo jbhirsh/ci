@@ -22,7 +22,7 @@ const MARKER = /<meta\s+name="layout-lint-review"\s+content="([\w-]+)"/;
  * Publishes and blocks are logged here (LAYOUT_LINT_PUBLISH_LOG overrides). An unwritable log never
  * blocks.
  */
-export const LOG = '/mnt/project-files/logs/artifact-publishes.log';
+const LOG = '/mnt/project-files/logs/artifact-publishes.log';
 
 export type Verdict = { code: number; message: string; log?: string };
 

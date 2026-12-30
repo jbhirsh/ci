@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import type { PageGroup, Screen, Shown } from './model.ts';
 
-export type Side = 'before' | 'after' | 'before and after';
+type Side = 'before' | 'after' | 'before and after';
 
 /** One GIF the description shows: its scenario, which side, and its attachment's id. */
 export type GifRef = { name: string; side: Side; id: string };

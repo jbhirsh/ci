@@ -375,8 +375,8 @@ export async function ringCounts(video: string, ring: readonly [number, number, 
   ]);
   const closed = new Promise((done) => decoder.on('close', done));
   let pending = Buffer.alloc(0);
-  for await (const chunk of decoder.stdout) {
-    pending = Buffer.concat([pending, chunk as Buffer]);
+  for await (const chunk of decoder.stdout as AsyncIterable<Buffer>) {
+    pending = Buffer.concat([pending, chunk]);
     while (pending.length >= frameBytes) {
       counts.push(ringPixels(pending.subarray(0, frameBytes), ring));
       pending = pending.subarray(frameBytes);
@@ -612,10 +612,10 @@ export async function main(argv: readonly string[], { root, settings }: { root: 
       };
       const after = gif('after');
       if (!after) continue;
-      let before = null;
+      let before: ReturnType<typeof gif> = null;
       if (beforeVideos[name]) before = gif('before');
       else if (!options.noBefore) log(`  ${name}: main has no recording of it (a new scenario?); after only`);
-      let sideBySide = null;
+      let sideBySide: string | null = null;
       if (options.sideBySide && before) {
         const out = path.join(work, named.side);
         const joined = before;

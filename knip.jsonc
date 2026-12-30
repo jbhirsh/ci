@@ -1,0 +1,45 @@
+{
+  // Dead code for the weekly audit (weekly-audit.yml): files nothing reaches, exports
+  // nothing imports, dependencies nothing uses. knip can't see what an action or workflow
+  // runs as `node "$GITHUB_ACTION_PATH/x.ts"`, so those are named here.
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    // Run by actions and workflows.
+    "audit/{run,suppressions}.ts",
+    "autofix/{check-triggers,crash,gate,render,sdk,settings,threads}.ts",
+    "autofix/scheduled/{collect,prompt,publish}.ts",
+    "cancel-older/cancel.ts",
+    "commits/check.ts",
+    "dependabot-merge/enable.ts",
+    "gif/{selftest,workflow}.ts",
+    "job-summary/{comment,note,publish,sample-load,summary}.ts",
+    "lib/gh.ts",
+    "mutation/{cache,caught,gate,narrow,recheck,save,scope,settings,sweep-retry,sweep,verdict}.ts",
+    "pictures/{branch,cli,inputs}.ts",
+    "pr-changes/{revisions-run,run}.ts",
+    "pr-template/{check-body,older-runs}.ts",
+    "probe/{node,web}/run.ts",
+    "readme-screenshots/{compare,decide,publish}.ts",
+    "red-prs/alert.ts",
+    "rerun-unstarted/rerun.ts",
+    "review/{carry,coverage,draft,render,restore,result,sdk,settings,size,skip,stopped,when-green}.ts",
+    "semgrep/scan.ts",
+    "sync/sync.ts",
+    "test-limits/{box-run,run}.ts",
+    "ui-scope/scope.ts",
+    "unmeasured/check.ts",
+    "visual-coverage/cli.ts",
+    "visual-review/{attach,find,run,start,waiting}.ts",
+    "visual-shots/{earlier,pass-on,replaced,reuse,row,shots,supersede}.ts",
+    "waits/check.ts",
+    // Every tool's self-test, which CI runs against each app's checkout.
+    "*/selftest.ts",
+    // Loaded by the apps' checkouts, and by .github/ci.json's `gif` settings.
+    "lint/playwright-typed.js",
+    "job-summary/gif/page.ts",
+    "job-summary/gif/scenarios/*.ts",
+  ],
+  "project": ["**/*.{ts,js,mjs}"],
+  // A system program, installed by the workflows that record GIFs.
+  "ignoreBinaries": ["ffmpeg"],
+}

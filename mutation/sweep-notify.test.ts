@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bodyFor, failedParts, main, notify, TITLE, LABEL } from './sweep-notify.ts';
+import type { Json } from '../lib/test-json.ts';
 
 const env = { repo: 'o/r', runUrl: 'https://github.com/o/r/actions/runs/1', sha: 'abcdef1234567' };
 
@@ -60,7 +61,7 @@ describe('notify', () => {
     expect(notify({ shard: 'failure' }, env, call)).toBe(7);
     const post = calls.at(-1)!;
     expect(post.args).toContain('repos/o/r/issues');
-    expect(JSON.parse(post.input!).title).toBe(TITLE);
+    expect((JSON.parse(post.input!) as Json).title).toBe(TITLE);
   });
 
   it('comments on the open issue instead of opening a second, and ignores a pull request of that title', () => {
@@ -93,7 +94,7 @@ describe('payloads and defaults', () => {
     };
     expect(main({ RESULTS: '{"merge":"failure"}' }, call)).toBe('Reported on issue #2.');
     expect(calls[0]!.args).toEqual(['api', 'repos//issues?state=open&per_page=100']);
-    expect(JSON.parse(calls[1]!.input!)).toEqual({ body: bodyFor(['merge'], '', '') });
+    expect(JSON.parse(calls[1]!.input!) as Json).toEqual({ body: bodyFor(['merge'], '', '') });
     expect(calls[1]!.input).toContain('mutation sweep of `` failed: [the run]()');
   });
 });

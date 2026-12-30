@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildModel, noteworthy, parts } from './model.ts';
 import type { TestCase } from './junit.ts';
-import type { PastRun } from './history.ts';
+import type { PastRun } from './runs.ts';
 import type { Input } from './model.ts';
 import type { Results } from '../probe/results.ts';
 

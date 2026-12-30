@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MIN_SAMPLES, byTest, jobSeconds, slower, stepRows, stepTrends, testTrends, usual } from './trends.ts';
-import type { PastRun } from './history.ts';
+import type { PastRun } from './runs.ts';
 import type { TestCase } from './junit.ts';
 
 const T0 = Date.parse('2026-10-29T10:00:00Z');

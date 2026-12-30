@@ -57,17 +57,15 @@ describe('the results format', () => {
     await fc.assert(
       fc.property(doc, (value) => {
         const parsed = parseResults(value);
-        for (const row of parsed.measurements) {
-          expect(row.name).not.toBe('');
-          expect(['cold', 'warm']).toContain(row.start);
-          for (const n of [row.ms, row.calls, row.slowestMs, row.atMs, row.spanMs]) {
-            if (n !== undefined) {
-              expect(Number.isFinite(n)).toBe(true);
-              expect(n).toBeGreaterThanOrEqual(0);
-            }
-          }
-        }
-        for (const note of parsed.notes) expect(typeof note).toBe('string');
+        const sound = (n: number | undefined) => n === undefined || (Number.isFinite(n) && n >= 0);
+        const bad = parsed.measurements.filter(
+          (row) =>
+            row.name === '' ||
+            !['cold', 'warm'].includes(row.start) ||
+            ![row.ms, row.calls, row.slowestMs, row.atMs, row.spanMs].every(sound),
+        );
+        expect(bad).toEqual([]);
+        expect(parsed.notes.filter((note) => typeof note !== 'string')).toEqual([]);
       }),
     );
   });

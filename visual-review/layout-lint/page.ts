@@ -463,7 +463,7 @@ function failsOf(items: readonly UnitItem[], where?: string): Fail[] {
  * from the build: Save (Toolbar)". Bigger kinds get a counted header, then "@ Toolbar" places and "-
  * Save" pieces. Every name is listed, never "and N more".
  */
-export const LIST_FOLD = 8;
+const LIST_FOLD = 8;
 const MOVES: Record<string, string> = {
   higher: 'higher',
   lower: 'lower',
@@ -968,7 +968,9 @@ export function pageHtml(input: PageInput): string {
           ...(s.build.picture ? { build: sizeOf(s.build.picture) } : {}),
         },
         areas: areaDiffers(s),
-        units: areaDiffers(s) ? JSON.parse(softer(JSON.stringify(unitsFor[i]))) : unitsFor[i],
+        units: areaDiffers(s)
+          ? (JSON.parse(softer(JSON.stringify(unitsFor[i]))) as (typeof unitsFor)[number])
+          : unitsFor[i],
       })),
     ),
   }).replace(/</g, '\\u003c');

@@ -9,6 +9,7 @@ import { align, BAND, share } from './align.ts';
 import { crossCheck, entriesOf, failures, MAX_GAP } from './check.ts';
 import { report, run } from './cli.ts';
 import type { Entry } from './check.ts';
+import type { Json } from '../../lib/test-json.ts';
 
 const img = (w: number, h: number, black = 0) => PIXELS.read(testPng(w, h, black));
 const box = (name: string, y: number, h: number, status: Entry['status'] = 'match'): Entry => ({
@@ -200,7 +201,7 @@ describe('run', () => {
     const { file, out } = setup(100, 100, [box('all', 0, 100)]);
     const result = run(file, out, PIXELS);
     expect(result.ok).toBe(true);
-    expect(JSON.parse(readFileSync(path.join(out, 'result.json'), 'utf8')).hash).toBe(result.hash);
+    expect((JSON.parse(readFileSync(path.join(out, 'result.json'), 'utf8')) as Json).hash).toBe(result.hash);
     expect(readFileSync(path.join(out, 'normal-compare.png')).length).toBeGreaterThan(0);
     expect(report(result)).toBe(`PASS compare ${result.hash}`);
     expect(result.hash).toMatch(/^[0-9a-f]{12}$/);

@@ -180,7 +180,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-const logged = () => stderr.mock.calls.map(([line]) => String(line)).join('');
+const logged = () => stderr.mock.calls.map(([line]: unknown[]) => String(line)).join('');
 const asked = (cmd: string) => world.asked.filter(([c]) => c === cmd);
 
 describe('parseVideoArgs', () => {
@@ -498,7 +498,7 @@ describe('beforeRun, when GitHub won’t name the run it started', () => {
       },
     ];
     world.api['repos/jbhirsh/sift/actions/runs/12/artifacts'] = { artifacts: [] };
-    const error = await videos.beforeRun('jbhirsh/sift', settings.videos, 'abc').catch((e) => e);
+    const error = await videos.beforeRun('jbhirsh/sift', settings.videos, 'abc').catch((e: unknown) => e);
     expect(String(error)).toContain('No run by hand on main since this started finished with ios-gif-videos within');
     expect(String(error)).not.toMatch(/Run \d+/);
     // 12 is passed over once, not each poll.

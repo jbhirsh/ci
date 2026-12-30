@@ -25,7 +25,7 @@ describe('the slow tests box step', () => {
     const vars = env({ WRITE_TOKEN: 'app', UPLOAD_TOKEN: 'person' });
     const out: string[] = [];
     expect(main(vars, api, (l) => out.push(l))).toBe(true);
-    expect(writes).toEqual([{ body: expect.stringContaining('Slow tests approved'), token: 'app' }]);
+    expect(writes).toEqual([{ body: expect.stringContaining('Slow tests approved') as unknown, token: 'app' }]);
     expect(Object.keys(vars)).toEqual(['GITHUB_REPOSITORY', 'NUMBER']);
     expect(out).toEqual(['test-limits: the description lists 1 new slow tests.']);
   });

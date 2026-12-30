@@ -4,6 +4,7 @@ import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { diff, PIXELS, readPng } from './pixels.ts';
 import { fakePixels as pixels, fakePng as png, testPng } from './test-pixels.ts';
+import type { Json } from './test-json.ts';
 
 describe('diff', () => {
   it('gives the share of pixels that differ', () => {
@@ -25,7 +26,7 @@ describe('diff', () => {
   it('paints the diff when asked', () => {
     const { ratio, image } = diff(png(2, 1), png(2, 1, 1), pixels, { withImage: true });
     expect(ratio).toBe(0.5);
-    const painted = JSON.parse(String(image));
+    const painted = JSON.parse(String(image)) as Json;
     expect([painted.w, painted.h, painted.px.length]).toEqual([2, 1, 8]);
     expect(painted.px[0]).toBe(1);
   });

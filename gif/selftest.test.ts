@@ -46,7 +46,7 @@ describe('selftest', () => {
       'scenarios/helper.mjs': 'export const shared = 1;',
     });
     expect(await selftest(root, log)).toEqual([]);
-    expect(log.mock.calls.map(([line]) => line)).toEqual([
+    expect(log.mock.calls.map(([line]: unknown[]) => line)).toEqual([
       'gif: settings parse (source web)',
       'gif: setup module gif-setup.mjs loads',
       `gif: ${path.join('scenarios', 'helper.mjs')} is a helper (no default export)`,

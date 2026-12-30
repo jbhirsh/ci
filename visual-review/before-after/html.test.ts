@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { pageHtml } from './html.ts';
+import type { Json } from '../../lib/test-json.ts';
 
 describe('pageHtml', () => {
   it('is one self-contained page whose names can reach it only as data', () => {
@@ -12,7 +13,7 @@ describe('pageHtml', () => {
     expect(html).not.toContain('</script><img');
     expect(html).not.toMatch(/<(script|link|img)[^>]+(src|href)=/i);
     const data = html.match(/<script type="application\/json" id="data">(.*?)<\/script>/is)?.[1] ?? '';
-    expect(JSON.parse(data).pages[0].name).toBe('</script><img src=x onerror=alert(1)>');
+    expect((JSON.parse(data) as Json).pages[0].name).toBe('</script><img src=x onerror=alert(1)>');
   });
 
   it('counts no GIF as a screen, and draws one without a note about views', () => {

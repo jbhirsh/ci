@@ -281,12 +281,12 @@ describe('whenGreen', () => {
     }
   });
   it('waits for exactly what the status check rules require', () => {
-    const require = (context: string) => ({ required_status_checks: [{ context }] });
+    const requiring = (context: string) => ({ required_status_checks: [{ context }] });
     const rules = [
-      { type: 'other', parameters: require('Not required') },
+      { type: 'other', parameters: requiring('Not required') },
       { type: 'deletion' },
       { type: 'required_status_checks' },
-      { type: 'required_status_checks', parameters: require('API smoke test') },
+      { type: 'required_status_checks', parameters: requiring('API smoke test') },
     ];
     expect(world({ rules }).go()[0]).toBe('#7: waiting for the required check "API smoke test" to report.');
     expect(world({ rules: rules.slice(0, 3) }).go()[0]).toContain('starting');

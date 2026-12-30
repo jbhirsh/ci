@@ -12,7 +12,9 @@ describe('parseJunit, for any input', () => {
   it('never throws, and every case has a name, a time of zero or more, a result and a short message', async () => {
     await fc.assert(
       fc.property(fc.string({ unit: 'binary', maxLength: 400 }), (xml) => {
-        for (const c of parseJunit(xml)) {
+        const cases = parseJunit(xml);
+        expect(cases.every((c) => c.name !== '')).toBe(true);
+        for (const c of cases) {
           expect(c.name).not.toBe('');
           expect(c.seconds).toBeGreaterThanOrEqual(0);
           expect(['passed', 'failed', 'skipped', 'passed on re-run']).toContain(c.result);

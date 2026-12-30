@@ -697,7 +697,7 @@ describe('screenRun and checkRun', () => {
     expect(checkRun({ ...facts, fork: true, changed, recorded: true })).toMatchObject({
       go: false,
       record: false,
-      status: { state: 'success', description: expect.stringContaining('recorded, not attached') },
+      status: { state: 'success', description: expect.stringContaining('recorded, not attached') as unknown },
     });
     expect(checkRun({ ...facts, fork: true })).toMatchObject({ go: false, status: null });
     expect(

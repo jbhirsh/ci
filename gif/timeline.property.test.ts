@@ -8,7 +8,7 @@ describe('jpegSize, for any bytes', () => {
     await fc.assert(
       fc.property(fc.uint8Array({ maxLength: 64 }), (bytes) => {
         const size = jpegSize(bytes);
-        if (size !== null) expect([bytes[0], bytes[1]]).toEqual([0xff, 0xd8]);
+        expect(size === null || (bytes[0] === 0xff && bytes[1] === 0xd8)).toBe(true);
       }),
     );
   });
@@ -22,10 +22,8 @@ describe('jpegSize, for any bytes', () => {
     await fc.assert(
       fc.property(fc.array(byte, { maxLength: 64 }), (rest) => {
         const size = jpegSize(Uint8Array.from([0xff, 0xd8, ...rest]));
-        if (size !== null) {
-          expect(Number.isInteger(size.width) && size.width >= 0).toBe(true);
-          expect(Number.isInteger(size.height) && size.height >= 0).toBe(true);
-        }
+        const sound = (n: number) => Number.isInteger(n) && n >= 0;
+        expect(size === null || (sound(size.width) && sound(size.height))).toBe(true);
       }),
     );
   });

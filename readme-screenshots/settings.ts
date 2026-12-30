@@ -5,10 +5,10 @@
 import { globList } from '../lib/match.ts';
 
 export const BRANCH = 'bot/readme-screenshots';
-export const DEFAULT_DIR = 'docs/screenshots';
+const DEFAULT_DIR = 'docs/screenshots';
 export const DEFAULT_SHOWS = ['src/**', 'index.html', 'public/**'];
 export const DEFAULT_IGNORE = ['**/*.test.*', '**/__tests__/**', 'src/test/**'];
-export const DEFAULT_SOURCE = 'a fresh capture of the app';
+const DEFAULT_SOURCE = 'a fresh capture of the app';
 
 /**
  * Differing-pixel share that replaces a screenshot: hinting, map tiles and song progress move a

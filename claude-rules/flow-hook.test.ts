@@ -284,7 +284,7 @@ describe('run', () => {
   it('refuses with exit 2 and the message, and allows with exit 0', () => {
     expect(run(bash('gh pr merge 1 --auto'), false, deps())).toEqual({
       code: 2,
-      message: expect.stringContaining('Step 13'),
+      message: expect.stringContaining('Step 13') as unknown,
     });
     expect(run(bash('ls'), false, deps())).toEqual({ code: 0, message: '' });
   });
@@ -306,7 +306,7 @@ describe('run', () => {
     };
     expect(run('{}', true, deps(), refusing)).toEqual({
       code: 2,
-      message: expect.stringContaining('o/r#1'),
+      message: expect.stringContaining('o/r#1') as unknown,
     });
     expect(run(bash('gh pr merge 1 --auto'), true, deps(), refusing).message).toContain('o/r#1');
     expect(run(bash('ls'), false, deps(), refusing)).toEqual({ code: 0, message: '' });

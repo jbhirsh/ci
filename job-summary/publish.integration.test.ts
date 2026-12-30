@@ -7,6 +7,7 @@ import { runAsScript } from '../lib/test-script.ts';
 import { BRANCH, TRIES, publish } from './publish.ts';
 import type { Run } from './publish.ts';
 import { NOW, made, setup, temp } from './test-publish.ts';
+import type { Json } from '../lib/test-json.ts';
 
 afterEach(() => {
   for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
@@ -19,7 +20,7 @@ function runCreated(run: Run, at: number): Run {
   return (args, cwd, env) =>
     args[0] === 'gh' && args[1] === 'api'
       ? JSON.stringify({
-          ...JSON.parse(run(args, cwd, env)),
+          ...(JSON.parse(run(args, cwd, env)) as Json),
           created_at: new Date(at).toISOString(),
         })
       : run(args, cwd, env);
@@ -81,7 +82,7 @@ describe('publish', () => {
         execFileSync('git', ['-C', s.env.REMOTE, 'show', `${BRANCH}:vercel.json`], {
           encoding: 'utf8',
         }),
-      ),
+      ) as Json,
     ).toEqual({ git: { deploymentEnabled: false } });
     expect(s.parents()).toBe('1');
     expect(s.calls.some((c) => c.some((arg) => arg.includes('AUTHORIZATION')))).toBe(false);
@@ -125,7 +126,7 @@ describe('publish', () => {
     const meta = execFileSync('git', ['-C', s.env.REMOTE, 'show', `${BRANCH}:runs/77/meta.json`], {
       encoding: 'utf8',
     });
-    return JSON.parse(meta).branch;
+    return (JSON.parse(meta) as Json).branch;
   };
 
   it('records the run’s branch', () => {

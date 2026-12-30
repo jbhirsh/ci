@@ -7,7 +7,7 @@ describe('isReason, for any text', () => {
   it('never throws', async () => {
     await fc.assert(
       fc.property(fc.string(), (text) => {
-        isReason(text);
+        expect(() => isReason(text)).not.toThrow();
       }),
     );
   });
