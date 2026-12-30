@@ -75,7 +75,7 @@ describe.skipIf(!hasBrowser)('a screen the axe scan has been over, in a real bro
     const screen = await fresh();
     await screen.setContent(lopsided(bar, position));
     const out = mkdtempSync(path.join(tmpdir(), 'vr-'));
-    const found = await lintVisualState(screen, 'card', out, { received: () => Promise.resolve(undefined), linting });
+    const found = await lintVisualState(screen, 'card', out, () => Promise.resolve(undefined), { linting });
     return found ?? '';
   };
   // a browser's first lint also loads what every later one reuses

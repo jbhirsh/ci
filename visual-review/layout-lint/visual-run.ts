@@ -120,12 +120,13 @@ export async function lintVisualState(
   page: VisualPage,
   title: string,
   out: string,
+  // The apps' layout-check.ts passes this by position: keep it the fourth.
+  received: Received,
   {
-    received,
     linting = lintState,
     stressing = liveStress,
     gating = gate,
-  }: { received: Received; linting?: typeof lintState; stressing?: typeof liveStress; gating?: typeof gate },
+  }: { linting?: typeof lintState; stressing?: typeof liveStress; gating?: typeof gate } = {},
 ): Promise<string | null> {
   const name = stateName(title);
   mkdirSync(out, { recursive: true });
