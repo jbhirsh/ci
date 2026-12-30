@@ -13,7 +13,7 @@ import type { Image, Pixels } from '../../lib/pixels.ts';
 
 export type Shown = { src: string; w: number; h: number };
 
-export type ScreenView = {
+type ScreenView = {
   size: View['size'];
   dark: boolean;
   before?: Shown;

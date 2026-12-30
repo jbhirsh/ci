@@ -5,7 +5,8 @@
 import { hashOf } from './stamps.ts';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { capture, type Step } from './capture.ts';
+import { capture } from './capture.ts';
+import type { Step } from './types.ts';
 import { printed } from './report.ts';
 import { checkCount, lint } from './rules.ts';
 

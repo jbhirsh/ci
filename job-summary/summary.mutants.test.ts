@@ -136,7 +136,7 @@ describe('build', () => {
       `repos/jbhirsh/sift/actions/runs/${id}/jobs?per_page=100`,
       { jobs: [{ name: 'Accessibility audit', conclusion: 'success', completed_at: at(10) }] },
     ];
-    const more = {
+    const more: Record<string, unknown> = {
       [`${runs}branch=feat&status=completed&created=${created}&per_page=${HISTORY}`]: {
         workflow_runs: [run(41, 'new1', 'feat', 3600), run(40, 'old1', 'feat', 7200)],
       },

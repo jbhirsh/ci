@@ -200,7 +200,7 @@ export function readReport(root: string): Record<string, unknown> {
  * The files git tracks in the app.
  */
 export function trackedFiles(root: string): string[] {
-  let out;
+  let out: string;
   try {
     out = execFileSync('git', ['ls-files', '-z'], {
       cwd: root,
@@ -226,8 +226,8 @@ export function main(
     actions = Boolean(process.env.GITHUB_ACTIONS),
   }: { log?: (line: string) => void; actions?: boolean } = {},
 ): number {
-  let messages;
-  let result;
+  let messages: string[];
+  let result: Result | undefined;
   try {
     const { entries, malformed } = readEntries(appConfig('unmeasured', root));
     result = classify(trackedFiles(root), measuredFiles(readReport(root), root, realPath), entries);

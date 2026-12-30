@@ -1,0 +1,24 @@
+# ci's own weekly whole-repo checks, as the apps' weekly-audit.yml runs them (audit.yml). Dead
+# code (knip.jsonc), duplicates (.jscpd.json), broken links (lychee) and the dependency graph of
+# the folders in .github/ci.json's `audit.graph`. Findings keep an issue labeled `weekly-audit`;
+# not a required check. No autofix: it is paid.
+name: Weekly audit (ci)
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    uses: ./.github/workflows/audit.yml
+    permissions:
+      contents: read
+      issues: write

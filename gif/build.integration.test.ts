@@ -16,6 +16,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { addBaseTree, build, git, serve, stopServers } from './build.ts';
 import { NO_TIDYING, stopTidying } from '../lib/test-copy.ts';
 import type { ChildProcess } from 'node:child_process';
+import type { Json } from '../lib/test-json.ts';
 
 const temp = () => mkdtempSync(path.join(tmpdir(), 'gif-build-'));
 
@@ -94,7 +95,7 @@ describe('build', () => {
         mode: 'test',
         settings: { mode: undefined, env: { GIF_TEST_ENV: 'set' }, unsetEnv: ['GIF_TEST_GONE'] },
       });
-      const built = JSON.parse(readFileSync(path.join(outDir, 'built.json'), 'utf8'));
+      const built = JSON.parse(readFileSync(path.join(outDir, 'built.json'), 'utf8')) as Json;
       expect(built.args).toEqual(['--mode', 'test', '--outDir', outDir, '--emptyOutDir', '--logLevel', 'error']);
       expect(built).toMatchObject({ env: 'set', gone: null });
       expect(log).toHaveBeenCalledWith('pr-gif: building this working tree');
@@ -147,7 +148,7 @@ describe('serve and stopServers', () => {
       });
       // Its hang limit is cleared, and it listens for nothing more.
       expect(start).toHaveBeenCalledWith(expect.any(Function), 29_999);
-      const limit = start.mock.results[start.mock.calls.findIndex(([, ms]) => ms === 29_999)];
+      const limit = start.mock.results[start.mock.calls.findIndex(([, ms]) => ms === 29_999)] as { value: unknown };
       expect(clear).toHaveBeenCalledWith(limit.value);
       const [server] = servers;
       expect([
@@ -383,7 +384,7 @@ writeFileSync(outDir + '/index.html', JSON.stringify({ outDir, rest, cwd: proces
     try {
       const outDir = path.join(temp(), 'work', 'dist-after');
       build({ root, cwd: root, outDir, mode: 'test', settings, page: 'tools/page.mjs' });
-      expect(JSON.parse(readFileSync(path.join(outDir, 'index.html'), 'utf8'))).toEqual({
+      expect(JSON.parse(readFileSync(path.join(outDir, 'index.html'), 'utf8')) as Json).toEqual({
         outDir,
         rest: [],
         cwd: realpathSync(root),
@@ -395,7 +396,7 @@ writeFileSync(outDir + '/index.html', JSON.stringify({ outDir, rest, cwd: proces
 
       const before = path.join(temp(), 'dist-before');
       build({ root, cwd: base, outDir: before, mode: undefined, settings, page: 'tools/page.mjs' });
-      expect(JSON.parse(readFileSync(path.join(before, 'index.html'), 'utf8')).cwd).toBe(realpathSync(base));
+      expect((JSON.parse(readFileSync(path.join(before, 'index.html'), 'utf8')) as Json).cwd).toBe(realpathSync(base));
       expect(log).toHaveBeenLastCalledWith('pr-gif: building the base with tools/page.mjs');
     } finally {
       log.mockRestore();
@@ -473,7 +474,7 @@ writeFileSync(outDir + '/index.html', JSON.stringify({ outDir, rest, cwd: proces
       ).toThrow(
         expect.objectContaining({
           message: "page.mjs didn't finish building within 0.001 s",
-          cause: expect.objectContaining({ code: 'ETIMEDOUT' }),
+          cause: expect.objectContaining({ code: 'ETIMEDOUT' }) as unknown,
         }),
       );
     } finally {

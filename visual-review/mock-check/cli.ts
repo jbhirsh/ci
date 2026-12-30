@@ -54,7 +54,8 @@ function pairsOf(spec: Spec, file: string): { states: string[]; pairs: Pair[] } 
     throw new Error(`${file}: "pairs" must list at least one state`);
   }
   const seen = new Set<string>();
-  const pairs = spec.pairs.map((p: Partial<Record<keyof Pair, unknown>> | null) => {
+  const pairs = spec.pairs.map((raw: unknown) => {
+    const p = raw as Partial<Record<keyof Pair, unknown>> | null;
     for (const k of ['state', 'mock', 'build', 'checklist', 'lint'] as const) {
       if (typeof p?.[k] !== 'string') throw new Error(`${file}: every pair needs "${k}"`);
     }

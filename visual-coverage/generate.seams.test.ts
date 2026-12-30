@@ -9,6 +9,7 @@ import type { Offered, Seams } from './crawl.ts';
 import { generate, sharedOf } from './generate.ts';
 import type { Shared } from './generate.ts';
 import { SIDE } from './record.ts';
+import type { Json } from '../lib/test-json.ts';
 
 vi.mock('./crawl.ts', async (original) => ({
   ...(await original<typeof import('./crawl.ts')>()),
@@ -88,7 +89,7 @@ describe('generate, what it hands the crawl and the replays', () => {
     const lines = readFileSync(path.join(base, SIDE, 'shots-0.jsonl'), 'utf8')
       .trim()
       .split('\n');
-    expect(lines.map((l) => JSON.parse(l).generated)).toEqual([true, true, true, true]);
+    expect(lines.map((l) => (JSON.parse(l) as Json).generated)).toEqual([true, true, true, true]);
   });
 
   it('replays each key with saved data only where the key needs it, and waits for ready', async () => {
@@ -110,11 +111,11 @@ describe('generate, what it hands the crawl and the replays', () => {
       if (name.includes('list')) throw new Error('boom');
     });
     const side = (file: string) => readFileSync(path.join(base, SIDE, file), 'utf8');
-    expect(JSON.parse(side('offered-0.json')).failed).toEqual({ '/ › list': 'boom' });
+    expect((JSON.parse(side('offered-0.json')) as Json).failed).toEqual({ '/ › list': 'boom' });
     const names = side('shots-0.jsonl')
       .trim()
       .split('\n')
-      .map((l) => JSON.parse(l).name);
+      .map((l) => (JSON.parse(l) as Json).name);
     expect(names).toEqual(['route-home-dark', 'route-home-light']);
   });
 
@@ -190,7 +191,7 @@ describe('one crawl shared by a project’s runs', () => {
       undefined,
       o.shared,
     );
-    const side = (file: string) => JSON.parse(readFileSync(path.join(base, SIDE, file), 'utf8'));
+    const side = (file: string) => JSON.parse(readFileSync(path.join(base, SIDE, file), 'utf8')) as Json;
     return { ...out, base, shots, side };
   }
 
@@ -211,7 +212,8 @@ describe('one crawl shared by a project’s runs', () => {
     expect(found.shots).toEqual(alone.shots);
     expect(found.side('offered-0.json')).toEqual(alone.side('offered-0.json'));
     expect(found.side('answers-0.json')).toEqual(alone.side('answers-0.json'));
-    expect(found.side('answers-0.json').answers.map((a: { query: string }) => a.query)).toContain('query Crawl { a }');
+    const { answers } = found.side('answers-0.json') as unknown as { answers: { query: string }[] };
+    expect(answers.map((a) => a.query)).toContain('query Crawl { a }');
   });
 
   it('fails, shooting nothing, on a search that is missing, another project’s or not whole', async () => {

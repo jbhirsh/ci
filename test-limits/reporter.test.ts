@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import TimesReporter from './reporter.ts';
+import type { Json } from '../lib/test-json.ts';
 
 const out = () => path.join(tmpdir(), `times-${Math.random()}.json`);
 const test = (ms: number | undefined, line?: number, state = 'passed') => ({
@@ -29,7 +30,7 @@ describe('TimesReporter', () => {
     reporter.onTestCaseResult(test(12, 4));
     reporter.onTestCaseResult(test(undefined, 9));
     reporter.onTestRunEnd();
-    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
+    expect(JSON.parse(readFileSync(file, 'utf8')) as Json).toEqual({
       tests: [{ file: '/a.test.ts', line: 4, name: 'd > t', ms: 12 }],
       hooks: [
         { file: '/a.test.ts', line: 2, name: 'd', ms: 100 },
@@ -43,7 +44,7 @@ describe('TimesReporter', () => {
     const reporter = new TimesReporter({ out: file });
     reporter.onTestCaseResult(test(1, 4, 'failed'));
     reporter.onTestRunEnd();
-    expect(JSON.parse(readFileSync(file, 'utf8')).tests[0].failed).toBe(true);
+    expect((JSON.parse(readFileSync(file, 'utf8')) as Json).tests[0].failed).toBe(true);
   });
 
   it('records line 0 for a test Vitest finds no line for', () => {
@@ -51,7 +52,7 @@ describe('TimesReporter', () => {
     const reporter = new TimesReporter({ out: file });
     reporter.onTestCaseResult(test(1));
     reporter.onTestRunEnd();
-    expect(JSON.parse(readFileSync(file, 'utf8')).tests[0].line).toBe(0);
+    expect((JSON.parse(readFileSync(file, 'utf8')) as Json).tests[0].line).toBe(0);
   });
 });
 
@@ -64,7 +65,7 @@ describe('TimesReporter, at its edges', () => {
     reporter.onHookStart({ name: 'beforeAll', entity: module });
     reporter.onHookEnd({ name: 'beforeAll', entity: module });
     reporter.onTestRunEnd();
-    const [hook] = JSON.parse(readFileSync(file, 'utf8')).hooks;
+    const [hook] = (JSON.parse(readFileSync(file, 'utf8')) as { hooks: Json[] }).hooks;
     expect(hook).toMatchObject({ name: '', line: 0 });
     expect(hook.ms).toBeGreaterThanOrEqual(0);
   });
@@ -75,7 +76,7 @@ describe('TimesReporter, at its edges', () => {
     reporter.onHookStart({ name: 'beforeEach', entity: module });
     reporter.onHookEnd({ name: 'beforeAll', entity: module });
     reporter.onTestRunEnd();
-    expect(JSON.parse(readFileSync(file, 'utf8')).hooks).toEqual([]);
+    expect((JSON.parse(readFileSync(file, 'utf8')) as Json).hooks).toEqual([]);
   });
 
   it('writes nothing with nowhere to write', () => {

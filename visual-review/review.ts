@@ -172,7 +172,7 @@ function tipOf(io: Io, base: string) {
 }
 
 /** The shots to compare with, the commit whose run is still taking them, or that there are none. */
-export type Reference = { ready: string } | { waiting: string } | 'missing';
+type Reference = { ready: string } | { waiting: string } | 'missing';
 
 /**
  * The reference for a stacked PR: the branch tip's screenshots from its newest PR run
@@ -184,7 +184,7 @@ export type Reference = { ready: string } | { waiting: string } | 'missing';
  * @param base branch tip built on
  * @param dir
  */
-export function stackedReference(io: Io, s: Settings, base: string, dir: string): Reference {
+function stackedReference(io: Io, s: Settings, base: string, dir: string): Reference {
   const run = newest(
     (
       io.api('GET', `repos/${io.repo}/actions/workflows/${s.workflow}/runs?head_sha=${base}&per_page=20`) as {
@@ -223,7 +223,7 @@ export function checkBase(io: Io, base: string, head: string | null) {
  * run on the base, else its newest successful non-mockup hand run. Else from
  * the commit the base's run names (same-as.ts).
  */
-export function reference(io: Io, s: Settings, base: string, dir: string): Reference {
+function reference(io: Io, s: Settings, base: string, dir: string): Reference {
   const runs = (event: string, rest: string) =>
     (
       io.api(
@@ -277,7 +277,7 @@ export function reference(io: Io, s: Settings, base: string, dir: string): Refer
 }
 
 /** A PR as GraphQL gives it here. */
-export type PullData = {
+type PullData = {
   author: { login: string; __typename: string } | null;
   headRefName: string;
   body: string;
@@ -339,7 +339,7 @@ function hashOf(file: string) {
 export const HEADS_LOOKED_AT = 30;
 
 /** A force-push, as GraphQL gives it here. */
-export type ForcePush = {
+type ForcePush = {
   beforeCommit?: { oid: string } | null;
   afterCommit?: { oid: string } | null;
 };

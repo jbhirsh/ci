@@ -49,7 +49,7 @@ export function settings(config: Record<string, unknown>): { graph: string[] } {
   if (
     !Array.isArray(graph) ||
     graph.length === 0 ||
-    !graph.every((p) => typeof p === 'string' && p !== '' && !p.startsWith('-'))
+    !graph.every((p): p is string => typeof p === 'string' && p !== '' && !p.startsWith('-'))
   ) {
     throw new Error('.github/ci.json: audit.graph must be a list of folders');
   }

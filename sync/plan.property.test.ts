@@ -67,7 +67,7 @@ describe('codeCell', () => {
   const decode = (html: string) =>
     html
       .replace(/^<code>|<\/code>$/g, '')
-      .replace(/&#(\d+);|&(amp|lt|gt);/g, (_, code, name) =>
+      .replace(/&#(\d+);|&(amp|lt|gt);/g, (_: string, code: string, name: string) =>
         code ? String.fromCharCode(Number(code)) : { amp: '&', lt: '<', gt: '>' }[name as 'amp' | 'lt' | 'gt'],
       );
 

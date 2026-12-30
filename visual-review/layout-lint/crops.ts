@@ -8,9 +8,9 @@ import { launch } from './capture.ts';
 /** How far a crop may reach into a neighbouring control: the air it leaves round a piece. */
 export const CUT_LIMIT = 5;
 /** How far the piece may sit from the middle of its crop: more reads as "not centred". */
-export const CENTRE_LIMIT = 12;
+const CENTRE_LIMIT = 12;
 /** The widest a crop of one piece may be: wider pulls in a neighbour's text. */
-export const WIDE_LIMIT = 330;
+const WIDE_LIMIT = 330;
 /**
  * The smallest crop the generator aims for (page-client.ts's MIN_W, MIN_H). A piece within half of it from an
  * edge can't be centered.

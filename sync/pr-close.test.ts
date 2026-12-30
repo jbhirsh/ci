@@ -3,9 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { matches } from '../lib/match.ts';
 import { leavesScreens } from '../ui-scope/scope.ts';
+import type { Workflow } from '../lib/test-workflow-yaml.ts';
 
 const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
-const doc = (file: string) => parse(read(file));
+const doc = (file: string) => parse(read(file)) as Workflow;
 const canonical = doc('./callers/pr-close.yml');
 const groups: string[] = canonical.jobs.cancel.strategy.matrix.group;
 
@@ -45,7 +46,7 @@ describe('the run that cancels a PR’s replaced checks', () => {
   it('runs on a close or a push, holds no token and takes no runner', () => {
     expect(canonical.on).toEqual({
       pull_request: { types: ['closed'] },
-      push: { branches: ['**', '!main'], paths: expect.any(Array) },
+      push: { branches: ['**', '!main'], paths: expect.any(Array) as unknown },
     });
     expect(canonical.jobs.cancel.if).toBe("github.event.action == 'closed'");
     expect(canonical.permissions).toEqual({});

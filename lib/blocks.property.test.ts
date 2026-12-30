@@ -62,7 +62,7 @@ describe('blocks, for any description', () => {
           return text.slice(f.from, f.to);
         });
         const after = ours.write(text, k, b);
-        for (const span of before) expect(after).toContain(span);
+        expect(before.filter((span) => !after.includes(span))).toEqual([]);
       }),
     );
   });
@@ -79,7 +79,7 @@ describe('blocks, for any description', () => {
   it('refuses any key that could end the marker comment, and nothing else throws', async () => {
     await fc.assert(
       fc.property(fc.string(), body, (k, text) => {
-        let markers;
+        let markers: ReturnType<typeof ours.markers>;
         try {
           markers = ours.markers(k);
         } catch (error) {

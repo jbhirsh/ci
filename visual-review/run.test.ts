@@ -11,6 +11,7 @@ import { gitHubIo, main, parseTarget, run, ticked as tickedBy } from './run.ts';
 import type { Api } from '../lib/comment.ts';
 import type { Handoff } from './review.ts';
 import { HEAD, PR5, PULL, REPO } from './test-run.ts';
+import type { Json } from '../lib/test-json.ts';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -76,7 +77,7 @@ describe('main', () => {
         body: {
           state: 'failure',
           context,
-          description: expect.stringMatching(/^Visual review failed: BOT_PR_TOKEN is missing/),
+          description: expect.stringMatching(/^Visual review failed: BOT_PR_TOKEN is missing/) as unknown,
         },
       })),
     );
@@ -391,8 +392,8 @@ describe('main, against a fake gh', () => {
       {
         state: 'failure',
         context: 'PR / Visual changes',
-        description: expect.stringMatching(/^1 screen changed: tick "Screens approved"/),
-        target_url: expect.stringMatching(/\/actions\/runs\/1#vr:\w+@\d+\+t~\w+$/),
+        description: expect.stringMatching(/^1 screen changed: tick "Screens approved"/) as unknown,
+        target_url: expect.stringMatching(/\/actions\/runs\/1#vr:\w+@\d+\+t~\w+$/) as unknown,
       },
     ]);
     expect(github.calls.filter(([token]) => token !== 'actions')).toEqual([['bot', ['api', 'user', '--jq', '.login']]]);
@@ -454,7 +455,7 @@ describe('gitHubIo', () => {
     const handoff = { version: 1, pictures: ['01.png'] } as unknown as Handoff;
     g.handoff(handoff, [{ name: '01.png', bytes: Buffer.from('png') }]);
     expect(readFileSync(path.join(dir, 'out', '01.png'), 'utf8')).toBe('png');
-    expect(JSON.parse(readFileSync(path.join(dir, 'out', 'attach.json'), 'utf8'))).toEqual(handoff);
+    expect(JSON.parse(readFileSync(path.join(dir, 'out', 'attach.json'), 'utf8')) as Json).toEqual(handoff);
     expect(told).toBe(1);
     expect(calls).toEqual([]);
   });
@@ -495,7 +496,7 @@ describe('gitHubIo', () => {
     g.handoff(handoff, []);
     g.handoff(handoff, [{ name: '02.png', bytes: Buffer.from('two') }]);
     expect(readFileSync(path.join(deep, '02.png'), 'utf8')).toBe('two');
-    expect(JSON.parse(readFileSync(path.join(deep, 'attach.json'), 'utf8'))).toEqual(handoff);
+    expect(JSON.parse(readFileSync(path.join(deep, 'attach.json'), 'utf8')) as Json).toEqual(handoff);
     expect(told).toBe(2);
   });
 
@@ -573,7 +574,7 @@ describe('run, with the runtime token', () => {
     expect(await ran(env, api)).toEqual([
       { request: { number: 1 }, handoffDir: '/h', repo: 'o/r', runId: '5', attempt: '2', api },
     ]);
-    expect(await ran(env)).toMatchObject([{ api: expect.any(Function) }]);
+    expect(await ran(env)).toMatchObject([{ api: expect.any(Function) as unknown }]);
   });
 
   it('adds none unless both halves of the token are there', async () => {

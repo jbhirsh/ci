@@ -385,7 +385,7 @@ describe('the weekly audit’s autofix PR (ci#307)', () => {
       expect(draftStep([run('CI', null)], null)).toMatchObject({ step: 'wait' });
       expect(draftStep([run('CI', 'failure')], null)).toMatchObject({
         step: 'wait',
-        reason: expect.stringContaining('CI fixer'),
+        reason: expect.stringContaining('CI fixer') as unknown,
       });
     });
 
@@ -439,7 +439,7 @@ describe('the weekly audit’s autofix PR (ci#307)', () => {
       const runs = [run('CI', 'success'), run('Claude Review', 'skipped', '2026-12-15T05:00:00Z')];
       expect(draftStep(runs, '2026-12-15T03:00:00Z')).toMatchObject({
         step: 'label',
-        reason: expect.stringContaining('skipped this head'),
+        reason: expect.stringContaining('skipped this head') as unknown,
       });
     });
 

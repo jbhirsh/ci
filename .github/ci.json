@@ -37,5 +37,42 @@
       "timeoutMinutes": 180,
       "ignoreStatic": false
     }
+  },
+  "audit": {
+    "graph": [
+      "audit",
+      "autofix",
+      "cancel-older",
+      "claude-rules",
+      "comment-only",
+      "commits",
+      "dependabot-merge",
+      "describe",
+      "gif",
+      "job-summary",
+      "lib",
+      "lint",
+      "local-review",
+      "mutation",
+      "pictures",
+      "pins",
+      "pr-changes",
+      "pr-template",
+      "probe",
+      "prose",
+      "readme-screenshots",
+      "red-prs",
+      "rerun-unstarted",
+      "review",
+      "semgrep",
+      "sync",
+      "test-limits",
+      "ui-scope",
+      "unmeasured",
+      "visual-coverage",
+      "visual-review",
+      "visual-shots",
+      "waits"
+    ]
   }
 }

@@ -27,7 +27,7 @@ export const EXCLUDED_RULES = [
  */
 export function settings(config: Record<string, unknown>): { paths: string[] } {
   const { paths = [] } = config;
-  if (!Array.isArray(paths) || !paths.every((p) => typeof p === 'string' && p !== '')) {
+  if (!Array.isArray(paths) || !paths.every((p): p is string => typeof p === 'string' && p !== '')) {
     throw new Error('.github/ci.json: semgrep.paths must be a list of paths');
   }
   for (const p of paths) {

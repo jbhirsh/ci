@@ -4,6 +4,7 @@ import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { addCompanions, settingsProblems } from './companion.ts';
 import { holds } from './plan.ts';
+import type { Json } from '../lib/test-json.ts';
 
 // The manifest refuses a key that reaches a prototype (manifest.ts).
 const keyName = fc
@@ -60,7 +61,7 @@ function intoEmpty(value: Record<string, unknown>, list: { key: string[] }[]) {
     for (const segment of ['', ...key.slice(0, -1)].entries()) {
       if (segment[0] > 0) {
         if (typeof at !== 'object' || at === null || !Object.hasOwn(at, segment[1])) return false;
-        at = Object.getOwnPropertyDescriptor(at, segment[1])?.value;
+        at = Reflect.get(at as object, segment[1]) as unknown;
       }
       if (typeof at === 'object' && at !== null && Object.keys(at).length === 0) return true;
     }
@@ -77,7 +78,7 @@ describe('addCompanions over any settings', () => {
         if (want === null) {
           expect(() => addCompanions(text, list)).toThrow(/is not an object, so .* can't be set/);
         } else {
-          expect(JSON.parse(addCompanions(text, list))).toEqual(want);
+          expect(JSON.parse(addCompanions(text, list)) as Json).toEqual(want);
         }
       }),
     );

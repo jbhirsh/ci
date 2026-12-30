@@ -4,7 +4,7 @@
 
 import type { Measurement, Results, Start } from '../../probe/results.ts';
 import type { TestCase } from '../junit.ts';
-import type { Job, PastRun } from '../history.ts';
+import type { Job, PastRun } from '../runs.ts';
 import type { Input } from '../model.ts';
 import type { StepRow } from '../trends.ts';
 

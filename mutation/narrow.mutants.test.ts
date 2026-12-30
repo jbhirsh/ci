@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { narrow, narrowFile, staysPut } from './narrow.ts';
+import type { Json } from '../lib/test-json.ts';
 
 const at = (id: string, line: number, extra: Record<string, unknown> = {}) => ({
   id,
@@ -62,9 +63,9 @@ describe('narrowFile, on its edges', () => {
       }),
     );
     narrowFile(file, ['src/a.ts'], cwd, () => {});
-    expect(JSON.parse(readFileSync(file, 'utf8')).files['src/a.ts'].mutants).toHaveLength(1);
+    expect((JSON.parse(readFileSync(file, 'utf8')) as Json).files['src/a.ts'].mutants).toHaveLength(1);
     narrowFile(file, ['src/a.ts'], cwd, () => {}, true);
-    expect(JSON.parse(readFileSync(file, 'utf8')).files['src/a.ts'].mutants).toHaveLength(0);
+    expect((JSON.parse(readFileSync(file, 'utf8')) as Json).files['src/a.ts'].mutants).toHaveLength(0);
   });
 });
 

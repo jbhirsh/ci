@@ -134,7 +134,7 @@ export function withPair(body: string): string {
   const pair = `${start}${nl}${end}`;
   const index = ownBlock(body, 'index');
   const footer = FOOTER.exec(body);
-  let out;
+  let out: string;
   if (index) {
     const before = body.slice(0, index.from);
     // The pair is lines of its own, even where the index block shares a line with text.
@@ -189,7 +189,7 @@ const defusedRow = (line: string) =>
   line
     .replace(/^(\|?[ \t]*(?:\*\*)?(?:👉 )?\[`[0-9a-f]{7}`\]\([^)]*\)(?:\*\*)?\s*)\(current\)/, '$1(current\u200b)')
     // The old four-column table's current row: `(current)` in its first cell, a head link in the next.
-    .replace(/^(\|[^|\n[]*)(\|[ \t]*\[`[0-9a-f]{7}`\])/, (match, first, second) =>
+    .replace(/^(\|[^|\n[]*)(\|[ \t]*\[`[0-9a-f]{7}`\])/, (match: string, first: string, second: string) =>
       /\(current\)/.test(first) ? `${first.replace(/\(current\)/g, '(current\u200b)')}${second}` : match,
     );
 

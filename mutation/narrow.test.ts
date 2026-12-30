@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { main, narrow, narrowFile, staysPut } from './narrow.ts';
+import type { Json } from '../lib/test-json.ts';
 
 /**
  * A mutant on lines `start` to `end`, as Stryker's report places it.
@@ -217,7 +218,10 @@ describe('narrowFile', () => {
     writeFileSync(file, JSON.stringify(lined));
     const log = vi.fn();
     narrowFile(file, ['src/a.ts:1-3', 'src/b.ts'], cwd, log);
-    const narrowed = JSON.parse(readFileSync(file, 'utf8'));
+    const narrowed = JSON.parse(readFileSync(file, 'utf8')) as {
+      files: Record<string, { mutants: { id: string }[] }>;
+      testFiles: unknown;
+    };
     expect(Object.keys(narrowed.files)).toEqual(['src/a.ts', 'src/b.ts']);
     expect(narrowed.files['src/a.ts'].mutants.map((m: { id: string }) => m.id)).toEqual(['1']);
     expect(narrowed.testFiles).toEqual(report.testFiles);
@@ -274,7 +278,7 @@ describe('main', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     const { cwd, file } = app({ mutate: ['src/**'] }, report);
     expect(main([file, 'src/b.ts,'], cwd)).toBe(0);
-    expect(Object.keys(JSON.parse(readFileSync(file, 'utf8')).files)).toEqual(['src/b.ts']);
+    expect(Object.keys((JSON.parse(readFileSync(file, 'utf8')) as Json).files)).toEqual(['src/b.ts']);
     log.mockRestore();
   });
 
@@ -282,7 +286,9 @@ describe('main', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     const swept = { files: { 'src/b.ts': { mutants: [statics[0], statics[1], statics[3]] } } };
     const ids = (file: string) =>
-      JSON.parse(readFileSync(file, 'utf8')).files['src/b.ts'].mutants.map((m: { id: string }) => m.id);
+      (JSON.parse(readFileSync(file, 'utf8')) as { files: Record<string, { mutants: { id: string }[] }> }).files[
+        'src/b.ts'
+      ].mutants.map((m) => m.id);
     const skips = app({ mutate: ['src/**'], ignoreStatic: true }, swept);
     expect(main([skips.file, 'src/b.ts'], skips.cwd)).toBe(0);
     expect(ids(skips.file)).toEqual(['8']);

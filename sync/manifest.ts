@@ -39,6 +39,8 @@ export type Resolved = {
  */
 export const APPS = ['BoardGames', 'fog-and-frontier', 'sift'];
 
+const isApp = (app: unknown): app is string => APPS.includes(app as string);
+
 /** This repo's checkout. */
 export const CI_ROOT = fileURLToPath(new URL('..', import.meta.url));
 
@@ -149,10 +151,10 @@ function checkEntry(entry: unknown, at: string, problems: string[]) {
     problems.push(`${at}.apps must be a non-empty array`);
   } else {
     for (const app of entry.apps) {
-      if (!APPS.includes(app)) problems.push(`${at}.apps: "${String(app)}" is not an app`);
+      if (!isApp(app)) problems.push(`${at}.apps: "${String(app)}" is not an app`);
     }
     if (new Set(entry.apps).size !== entry.apps.length) problems.push(`${at}.apps repeats an app`);
-    apps = entry.apps.filter((app) => APPS.includes(app));
+    apps = entry.apps.filter(isApp);
   }
   if ('variants' in entry) checkVariants(entry.variants, `${at}.variants`, apps, source, problems);
   if ('companions' in entry) checkCompanions(entry.companions, `${at}.companions`, problems);
@@ -179,7 +181,7 @@ function checkRetired(value: unknown, synced: Map<string, unknown[]>, problems: 
       if (seen.has(key)) problems.push(`${at}.path is listed twice`);
       seen.add(key);
     }
-    if (!Array.isArray(entry.apps) || entry.apps.length === 0 || !entry.apps.every((app) => APPS.includes(app))) {
+    if (!Array.isArray(entry.apps) || entry.apps.length === 0 || !entry.apps.every(isApp)) {
       problems.push(`${at}.apps must list apps`);
     }
     if (!isText(entry.why)) problems.push(`${at}.why must say why it is deleted`);

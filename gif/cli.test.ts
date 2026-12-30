@@ -91,7 +91,7 @@ const videos = await import('./videos.ts');
 const workDir = () => path.dirname(vi.mocked(ffmpeg.framesToGif).mock.calls[0][0]);
 
 /** What console.log printed, a line each. */
-const printed = () => log.mock.calls.map(([line]) => String(line));
+const printed = () => log.mock.calls.map(([line]: unknown[]) => String(line));
 
 /**
  * A browser whose pages note what's done with them.
@@ -211,7 +211,7 @@ describe('main, for a web app', () => {
       'browser closed',
       expect.stringMatching(/^git worktree remove --force .*base$/),
     ]);
-    const printed = log.mock.calls.map(([line]) => String(line)).join('\n');
+    const printed = log.mock.calls.map(([line]: unknown[]) => String(line)).join('\n');
     expect(printed).toContain(`pr-gif: ${path.join(root, 'pr-gif', 'flow', 'flow-before.gif')} is 0 KB`);
     expect(printed).toContain(
       publish.markdownTable(
@@ -244,7 +244,9 @@ describe('main, for a web app', () => {
     expect(calls).toContain('gif frames-after flow-after.gif 300');
     expect(calls.some((c) => c.startsWith('publish'))).toBe(false);
     expect(calls.some((c) => c.startsWith('git remote'))).toBe(false);
-    expect(log.mock.calls.map(([line]) => String(line))).toContainEqual(expect.stringMatching(/^pr-gif: kept /));
+    expect(log.mock.calls.map(([line]: unknown[]) => String(line))).toContainEqual(
+      expect.stringMatching(/^pr-gif: kept /),
+    );
   });
 
   it('goes on with "after" alone when "before" fails and may, and only then', async () => {
@@ -436,7 +438,7 @@ describe('main, for a web app', () => {
     fakes.playwright = { webkit: { launch } };
     app({});
     await expect(main(['flow.mjs'])).rejects.toMatchObject({
-      message: expect.stringContaining('npx playwright install --with-deps webkit'),
+      message: expect.stringContaining('npx playwright install --with-deps webkit') as unknown,
       cause: new Error('no browser'),
     });
     expect(calls.at(-1)).toMatch(/^git worktree remove --force /);
@@ -550,7 +552,7 @@ describe('main, for an app whose CI records videos', () => {
     expect(calls).toEqual(['videos 189 --side-by-side']);
     expect(vi.mocked(videos.main)).toHaveBeenLastCalledWith(['189', '--side-by-side'], {
       root,
-      settings: expect.objectContaining({ source: 'ci-videos' }),
+      settings: expect.objectContaining({ source: 'ci-videos' }) as unknown,
     });
   });
 });

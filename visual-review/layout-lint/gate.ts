@@ -11,12 +11,13 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { alike } from './rules.ts';
 import { findingsFor, readResult } from './result.ts';
+import type { LintResult } from './result.ts';
 import type { Finding } from './types.ts';
 
 /** What a review page is for: the mocks alone, the builds alone, or each mock against its build. */
 export type Kind = 'mock' | 'build' | 'screens';
-export const OUTCOMES = ['rule-bug', 'new-rule', 'no-rule'] as const;
-export type Outcome = (typeof OUTCOMES)[number];
+const OUTCOMES = ['rule-bug', 'new-rule', 'no-rule'] as const;
+type Outcome = (typeof OUTCOMES)[number];
 
 export type RoundComment = {
   state: string;
@@ -77,7 +78,7 @@ export function gateOf(dir: string): Gate {
 }
 
 /** A state's fingerprint: its result and the pictures that result names. */
-export function stampOf(dir: string, name: string): string {
+function stampOf(dir: string, name: string): string {
   const resultFile = path.join(dir, `${name}-lint.json`);
   const r = readResult(resultFile);
   const h = createHash('sha256').update(readFileSync(resultFile));
@@ -129,7 +130,7 @@ export function problems(dir: string, g: Gate, kind: Kind, withOpen = true): str
   if (all.length === 0) return [`${dir} has no *-lint.json: run the lint first`];
   let unreadable = false;
   for (const n of all) {
-    let r;
+    let r: LintResult;
     try {
       r = readResult(path.join(dir, `${n}-lint.json`));
       if (g.stamps[n] !== stampOf(dir, n)) out.push(`${n}: changed since it was last run, run it again`);

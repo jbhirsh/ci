@@ -69,18 +69,24 @@ export function namerOf(build: Screen, mock?: Screen): Namer {
       .map((o) => tidy(unquote(o.label)))
       .filter((t, i, all) => t && t !== all[i - 1]);
 
+  /** `it`’s containers, the nearest first; a loop in them ends it. */
+  const ancestors = (it: Item, side: Side): Item[] => {
+    const found: Item[] = [];
+    let up = it.container ? byId[side].get(it.container) : undefined;
+    while (up && !found.includes(up)) {
+      found.push(up);
+      up = up.container ? byId[side].get(up.container) : undefined;
+    }
+    return found;
+  };
+
   /** The controls a container holds directly (not inside another control of its own): a toolbar's buttons. */
   const controlsIn = (it: Item, side: Side): Item[] => {
     const s = screens[side] as Screen;
     return s.items.filter((o) => {
       if (o === it || o.kind !== 'control' || !quoted(o.label) || !inside(o.box, it.box)) return false;
-      const seen = new Set<string>();
-      for (
-        let up = o.container ? byId[side].get(o.container) : undefined;
-        up && up !== it && !seen.has(up.id);
-        up = up.container ? byId[side].get(up.container) : undefined
-      ) {
-        seen.add(up.id);
+      for (const up of ancestors(o, side)) {
+        if (up === it) break;
         if (up.kind === 'control') return false;
       }
       return true;
@@ -119,13 +125,7 @@ export function namerOf(build: Screen, mock?: Screen): Namer {
   const owner = (it: Item, s: Screen, side: Side): string | undefined => {
     const text = tidy(unquote(it.label));
     if (!valueLike(text)) return undefined;
-    const seen = new Set<string>();
-    for (
-      let up = it.container ? byId[side].get(it.container) : undefined;
-      up && !seen.has(up.id);
-      up = up.container ? byId[side].get(up.container) : undefined
-    ) {
-      seen.add(up.id);
+    for (const up of ancestors(it, side)) {
       if (up.kind !== 'control' && up.kind !== 'box') continue;
       const parts = partsOf(up, s);
       if (parts.length === 2 && parts[1] === text) return words(up, s);
@@ -144,13 +144,7 @@ export function namerOf(build: Screen, mock?: Screen): Namer {
   /** The nearest piece round it that has a name of its own: a button holding its words and icon. */
   const anchorItem = (it: Item, side: Side): { up: Item; name: string } | undefined => {
     const s = screens[side] as Screen;
-    const seen = new Set<string>();
-    for (
-      let up = it.container ? byId[side].get(it.container) : undefined;
-      up && !seen.has(up.id);
-      up = up.container ? byId[side].get(up.container) : undefined
-    ) {
-      seen.add(up.id);
+    for (const up of ancestors(it, side)) {
       if (named(up) && up.kind !== 'icon' && up.box.w * up.box.h < 0.25 * s.width * s.height) {
         const n = finish(nameOf(up, s));
         if (n && n !== unquote(it.label)) return { up, name: n };

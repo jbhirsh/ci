@@ -17,7 +17,7 @@ describe('parseManifest, for any JSON', () => {
   it('either refuses it plainly or returns a checked manifest', async () => {
     await fc.assert(
       fc.property(fc.jsonValue(), (value) => {
-        let m;
+        let m: ReturnType<typeof parseManifest>;
         try {
           m = parseManifest(value);
         } catch (error) {
@@ -36,10 +36,8 @@ describe('patchProblem, for any paths', () => {
     await fc.assert(
       fc.property(fc.array(repoPath, { minLength: 1, maxLength: 6 }), (files) => {
         const problem = patchProblem({ files, summary: '', s });
-        if (problem === null) {
-          for (const f of files) expect(mockupMayChange(f, s)).toBe(true);
-        }
-        if (files.some((f) => f.endsWith('package-lock.json'))) expect(problem).not.toBeNull();
+        expect(problem !== null || files.every((f) => mockupMayChange(f, s))).toBe(true);
+        expect(problem !== null || !files.some((f) => f.endsWith('package-lock.json'))).toBe(true);
       }),
     );
   });

@@ -305,8 +305,8 @@ updates:
         line: 11,
         message: 'the ignore rule for loose has no reason: say why in a comment above it.',
       },
-      expect.objectContaining({ line: 17, message: expect.stringContaining('also-loose') }),
-      expect.objectContaining({ line: 23, message: expect.stringContaining('actions/x') }),
+      expect.objectContaining({ line: 17, message: expect.stringContaining('also-loose') as unknown }),
+      expect.objectContaining({ line: 23, message: expect.stringContaining('actions/x') as unknown }),
     ]);
   });
 
@@ -446,7 +446,7 @@ describe('yamlFindings', () => {
       },
       expect.objectContaining({
         line: 16,
-        message: expect.stringContaining('tool-version holds 1.2.3'),
+        message: expect.stringContaining('tool-version holds 1.2.3') as unknown,
       }),
     ]);
   });

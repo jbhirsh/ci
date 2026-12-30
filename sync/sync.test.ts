@@ -31,6 +31,8 @@ import {
   world,
   setup,
 } from './test-sync.ts';
+import type { Json } from '../lib/test-json.ts';
+type Failure = Error & { done: string[]; cause: Error };
 
 afterEach(() => {
   for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true });
@@ -164,7 +166,7 @@ describe('publish', () => {
     expect(branchCommits(remote.bare, base)).toHaveLength(1);
     const files = git(remote.bare)(['show', '--name-only', '--format=', `refs/heads/${BRANCH}`]);
     expect(files.trim().split('\n')).toEqual(['.github/ci.json', '.github/workflows/hello.yml']);
-    expect(JSON.parse(onBranch(remote.bare, '.github/ci.json'))).toEqual({
+    expect(JSON.parse(onBranch(remote.bare, '.github/ci.json')) as Json).toEqual({
       autofix: { exempt: { 'PR changes': 'data', Hello: 'says hello' } },
     });
     expect(github.pulls.get(1)?.body).toContain('`.github/ci.json` gains `autofix.exempt.Hello`');
@@ -173,7 +175,7 @@ describe('publish', () => {
   it('deletes a retired file in a commit of its own', async () => {
     const ci = ciRoot();
     const manifest = path.join(ci, 'sync/manifest.json');
-    const held = JSON.parse(readFileSync(manifest, 'utf8'));
+    const held = JSON.parse(readFileSync(manifest, 'utf8')) as { retired?: unknown };
     held.retired = [{ path: '.github/workflows/old.yml', apps: ['BoardGames'], why: 'merged into another' }];
     writeFileSync(manifest, JSON.stringify(held));
     const remote = appRemote({
@@ -417,7 +419,9 @@ describe('publish', () => {
         comments: { nodes: [{ author: null }] },
       },
     ];
-    const failed = await run({ app: 'sift', ci, remote, github }).catch((error) => error);
+    const failed = (await run({ app: 'sift', ci, remote, github }).catch(
+      (error: unknown) => error as Failure,
+    )) as Failure;
     expect(failed.message).toBe(
       'sift: bot/sync-files is blocked: unresolved review thread on .github/workflows/pr-description.yml:7',
     );
@@ -461,7 +465,9 @@ describe('publish', () => {
       },
     });
     github.state.threads = [pin('.github/workflows/a.yml'), pin('.github/workflows/b.yml', 'someone')];
-    const failed = await run({ app: 'sift', ci, remote, github }).catch((error) => error);
+    const failed = (await run({ app: 'sift', ci, remote, github }).catch(
+      (error: unknown) => error as Failure,
+    )) as Failure;
     expect(failed.message).toBe(
       'sift: bot/sync-files is blocked: unresolved review thread on .github/workflows/b.yml:4 (u)',
     );
@@ -849,7 +855,9 @@ describe('publish, in the cases review found', () => {
     const remote = appRemote({ '.github/workflows/hello.yml': 'old\n' });
     const github = fakeGitHub('jbhirsh/sift', remote.bare);
     github.state.refusal = 'Auto merge is not allowed for this repository';
-    const failed = await run({ app: 'sift', ci, remote, github }).catch((error) => error);
+    const failed = (await run({ app: 'sift', ci, remote, github }).catch(
+      (error: unknown) => error as Failure,
+    )) as Failure;
     expect(failed.message).toBe(
       'GitHub refused to turn auto-merge on for jbhirsh/sift#1 (Auto merge is not allowed for this repository): merge it by hand once its checks pass, or dispatch the sync again.',
     );
@@ -864,7 +872,9 @@ describe('publish, in the cases review found', () => {
       const answer = github.api(method, route, body);
       return route.includes('/compare/') ? { ...(answer as object), ahead_by: 9 } : answer;
     };
-    const failed = await run({ app: 'sift', ci, remote, github: { ...github, api } }).catch((e) => e);
+    const failed = (await run({ app: 'sift', ci, remote, github: { ...github, api } }).catch(
+      (e: unknown) => e as Failure,
+    )) as Failure;
     expect(failed.message).toMatch(/the guard refused/);
     expect(failed.done).toEqual([expect.stringMatching(/^sift: pushed bot\/sync-files at \w{7}/)]);
   });
@@ -886,7 +896,7 @@ describe('publish, in the cases review found', () => {
     await run({ app: 'sift', ci, remote, github });
     // Someone pushes the branch with hello.yml made executable: same bytes.
     remote.commit({ '.github/workflows/hello.yml': { mode: '100755' } }, BRANCH);
-    const failed = await run({ app: 'sift', ci, remote, github }).catch((e) => e);
+    const failed = (await run({ app: 'sift', ci, remote, github }).catch((e: unknown) => e as Failure)) as Failure;
     expect(failed.message).toContain('the guard refused');
     expect(failed.message).toContain('.github/workflows/hello.yml has mode 100755, not 100644');
     expect(github.pulls.get(1)?.auto_merge).toBeNull();
@@ -1178,7 +1188,7 @@ describe('guard, in detail', () => {
   const trees = (byCommit: Record<string, string>, bySha: Record<string, object[]>, compareAnswer: object) =>
     ((_method, route) => {
       if (route.includes('/compare/')) return compareAnswer;
-      let m;
+      let m: RegExpExecArray | null;
       if ((m = /\/git\/commits\/(\w+)$/.exec(route))) return { tree: { sha: byCommit[m[1]] } };
       if ((m = /\/git\/trees\/(\w+)$/.exec(route))) return { tree: bySha[m[1]] };
       throw new Error(`unexpected ${route}`);
@@ -1336,7 +1346,9 @@ describe('publish, the threads and rules it reads', () => {
     const github = fakeGitHub('jbhirsh/sift', remote.bare);
     for (const comments of [undefined, {}, { nodes: [] }]) {
       github.state.threads = [{ isResolved: false, path: 'a.yml', line: 3, comments }];
-      const failed = await run({ app: 'sift', ci, remote, github }).catch((error) => error);
+      const failed = (await run({ app: 'sift', ci, remote, github }).catch(
+        (error: unknown) => error as Failure,
+      )) as Failure;
       expect(failed.message).toBe('sift: bot/sync-files is blocked: unresolved review thread on a.yml:3');
       github.pulls.clear();
       git(remote.bare)(['update-ref', '-d', `refs/heads/${BRANCH}`]);
@@ -1396,13 +1408,13 @@ describe('publish, the errors it raises', () => {
       'refusing to allow a Personal Access Token to create or update workflow `x.yml` without `workflow` scope',
       'remote: Permission to jbhirsh/x.git denied to y.',
     ]) {
-      const failed = await run({
+      const failed = (await run({
         app: 'fog-and-frontier',
         ci,
         remote,
         github,
         wrapGit: failing(stderr),
-      }).catch((error) => error);
+      }).catch((error: unknown) => error as Failure)) as Failure;
       expect(failed.cause).toBeInstanceOf(Error);
       expect(failed.cause.message).toBe('git push failed');
     }
@@ -1417,10 +1429,10 @@ describe('publish, the errors it raises', () => {
         if (args.includes('push')) throw null;
         return g(args, options);
       }) as Git;
-    const failed = await run({ app: 'sift', ci, remote, github, wrapGit }).then(
+    const failed = (await run({ app: 'sift', ci, remote, github, wrapGit }).then(
       () => 'no',
-      (error) => error,
-    );
+      (error: unknown) => error as Failure,
+    )) as Failure;
     expect(failed).toBeNull();
   });
 
@@ -1433,7 +1445,9 @@ describe('publish, the errors it raises', () => {
       if (query.includes('enablePullRequestAutoMerge')) throw refused;
       return github.graphql(query, variables);
     };
-    const failed = await run({ app: 'sift', ci, remote, github: { ...github, graphql } }).catch((error) => error);
+    const failed = (await run({ app: 'sift', ci, remote, github: { ...github, graphql } }).catch(
+      (error: unknown) => error as Failure,
+    )) as Failure;
     expect(failed.message).toContain('jbhirsh/sift#1 (Auto merge is not allowed)');
     expect(failed.cause).toBe(refused);
   });
@@ -1461,7 +1475,9 @@ describe('publish, the errors it raises', () => {
       if (method === 'POST' && route.endsWith('/pulls')) throw refused;
       return github.api(method, route, body);
     };
-    const failed = await run({ app: 'sift', ci, remote, github: { ...github, api } }).catch((error) => error);
+    const failed = (await run({ app: 'sift', ci, remote, github: { ...github, api } }).catch(
+      (error: unknown) => error as Failure,
+    )) as Failure;
     expect(failed.message).toContain('to open the sync PR in jbhirsh/sift (Resource not accessible)');
     expect(failed.cause).toBe(refused);
   });
@@ -1688,7 +1704,7 @@ describe('a retired file, at each step', () => {
   const retiredRoot = (apps: string[]) => {
     const ci = ciRoot();
     const manifest = path.join(ci, 'sync/manifest.json');
-    const held = JSON.parse(readFileSync(manifest, 'utf8'));
+    const held = JSON.parse(readFileSync(manifest, 'utf8')) as { retired?: unknown };
     held.retired = [{ path: 'old.yml', apps, why: 'gone' }];
     writeFileSync(manifest, JSON.stringify(held));
     return ci;

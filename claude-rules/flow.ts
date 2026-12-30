@@ -57,7 +57,7 @@ export function approve(repo: string, issue: string, message: string, dir = flow
 
 export function isApproved(repo: string, issue: string, dir = flowDir()): boolean {
   const file = approvalFile(repo, issue, dir);
-  return existsSync(file) && Boolean(JSON.parse(readFileSync(file, 'utf8')).message);
+  return existsSync(file) && Boolean((JSON.parse(readFileSync(file, 'utf8')) as { message?: unknown }).message);
 }
 
 export type Io = {

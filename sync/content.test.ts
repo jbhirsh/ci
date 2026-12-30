@@ -10,6 +10,7 @@ import { parse } from 'yaml';
 import { lintWorkflow, targetsIn } from '../lint/actions.ts';
 import { writeFiles } from '../review/testApp.ts';
 import { APPS, CI_ROOT, loadManifest, resolve } from './manifest.ts';
+import type { Workflow } from '../lib/test-workflow-yaml.ts';
 
 /**
  * Workflows a synced PR GIF attach caller may wait for that the sync doesn't write (sift's own CI).
@@ -20,7 +21,7 @@ const OWN_WORKFLOWS = { sift: ['CI'] } as Record<string, string[]>;
 function syncedWorkflows(ciRoot: string, app: string) {
   const workflows = resolve(loadManifest(ciRoot), app)
     .filter((file) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(file.path))
-    .map((file) => ({ file, doc: parse(readFileSync(path.join(ciRoot, file.source), 'utf8')) }));
+    .map((file) => ({ file, doc: parse(readFileSync(path.join(ciRoot, file.source), 'utf8')) as Workflow }));
   // GitHub names a workflow with no `name:` by its path.
   const names = new Set([
     ...(OWN_WORKFLOWS[app] ?? []),

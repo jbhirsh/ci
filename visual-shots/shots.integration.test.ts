@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { settings } from '../visual-review/settings.ts';
 import { main, MANIFEST, parseManifest, shotsUnder } from './shots.ts';
 import type { Settings } from '../visual-review/settings.ts';
+import type { Json } from '../lib/test-json.ts';
 
 const s = settings({
   workflow: 'v.yml',
@@ -69,18 +70,18 @@ describe('main', () => {
     expect(first).not.toBe(moved);
     expect(main(['collect', out], { GITHUB_EVENT_NAME: 'pull_request' }, root)).toMatch(/1 shot/);
     expect(readFileSync(path.join(out, 'shots/a-snapshots/x.png'), 'utf8')).toBe('x');
-    const m = parseManifest(JSON.parse(readFileSync(path.join(out, MANIFEST), 'utf8')));
+    const m = parseManifest(JSON.parse(readFileSync(path.join(out, MANIFEST), 'utf8')) as Json);
     expect(m).toMatchObject({ sha: head, base: moved, event: 'pull_request' });
     // The id itself, with no line end, or it would be dropped as malformed.
     expect(m.tree).toMatch(/^[0-9a-f]{40}$/);
     // A run the PR's job started by hand on the same merge commit records the same.
     const started = mkdtempSync(path.join(tmpdir(), 'out-'));
     main(['collect', started], { GITHUB_EVENT_NAME: 'workflow_dispatch', VISUAL_SHOTS_PR: '7' }, root);
-    const same = parseManifest(JSON.parse(readFileSync(path.join(started, MANIFEST), 'utf8')));
+    const same = parseManifest(JSON.parse(readFileSync(path.join(started, MANIFEST), 'utf8')) as Json);
     expect({ ...same, taken: m.taken }).toEqual(m);
     const push = mkdtempSync(path.join(tmpdir(), 'out-'));
     main(['collect', push], { GITHUB_EVENT_NAME: 'push' }, root);
-    const p = parseManifest(JSON.parse(readFileSync(path.join(push, MANIFEST), 'utf8')));
+    const p = parseManifest(JSON.parse(readFileSync(path.join(push, MANIFEST), 'utf8')) as Json);
     expect(p.sha).toBe(p.base);
   });
 
@@ -89,7 +90,7 @@ describe('main', () => {
     const taken = (env: Record<string, string>) => {
       const out = mkdtempSync(path.join(tmpdir(), 'out-'));
       main(['collect', out], { GITHUB_EVENT_NAME: 'push', ...env }, root);
-      return parseManifest(JSON.parse(readFileSync(path.join(out, MANIFEST), 'utf8'))).taken;
+      return parseManifest(JSON.parse(readFileSync(path.join(out, MANIFEST), 'utf8')) as Json).taken;
     };
     const before = Date.now();
     expect(taken({})).toBeGreaterThanOrEqual(before);
@@ -102,12 +103,12 @@ describe('main', () => {
     const collected = (base: string) => {
       const out = mkdtempSync(path.join(tmpdir(), 'out-'));
       main(['collect', out], { GITHUB_EVENT_NAME: 'push', VISUAL_SHOTS_BASE: base }, root);
-      return parseManifest(JSON.parse(readFileSync(path.join(out, MANIFEST), 'utf8')));
+      return parseManifest(JSON.parse(readFileSync(path.join(out, MANIFEST), 'utf8')) as Json);
     };
     const older = 'a'.repeat(40);
     expect(collected(older)).toMatchObject({ sha: head, base: older });
     expect(collected(older).tree).toBeUndefined();
-    expect(collected(head)).toMatchObject({ base: head, tree: expect.any(String) });
+    expect(collected(head)).toMatchObject({ base: head, tree: expect.any(String) as unknown });
   });
 
   it("collects the coverage check's sidecars beside the shots, and only json and jsonl", () => {

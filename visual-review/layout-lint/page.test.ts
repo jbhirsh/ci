@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { groupOf, pageHtml, unitsOf } from './page.ts';
-import type { PageState } from './page.ts';
+import type { PageState, Unit } from './page.ts';
 import type { Row } from './report.ts';
+import type { Json } from '../../lib/test-json.ts';
 
 const base = { n: 1, mark: 'fix' as const, kind: 'slip' as const, title: 'T', detail: '' };
 const rowsOf = (): Row[] => [
@@ -27,7 +28,8 @@ const state = (name = 'normal'): PageState => ({
   ],
 });
 const html = pageHtml({ title: 'Edit game', states: [state()], lintOutput: 'out <x>' });
-const dataOf = (h: string) => JSON.parse(/id="data">([\s\S]*?)<\/script>/.exec(h)?.[1] ?? '{}');
+type Data = { states: (Json & { units: Unit[]; label: string; platform: string })[] };
+const dataOf = (h: string) => JSON.parse(/id="data">([\s\S]*?)<\/script>/.exec(h)?.[1] ?? '{}') as Data;
 
 describe('pageHtml', () => {
   it('carries each state with its pictures, their sizes and its groups as JSON', () => {
@@ -46,7 +48,7 @@ describe('pageHtml', () => {
     });
     const json = /id="data">([\s\S]*?)<\/script>/.exec(h)?.[1] ?? '';
     expect(json).not.toContain('<');
-    expect(JSON.parse(json).states[0].units[0].title).toBe('</script><i>');
+    expect((JSON.parse(json) as Json).states[0].units[0].title).toBe('</script><i>');
     expect(h).not.toContain('out <x>');
     expect(h).not.toContain('Save is <b>low</b>');
   });

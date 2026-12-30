@@ -5,7 +5,7 @@
 import { globSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
-export type Part = { name: string; x: number; y: number; w: number; h: number };
+type Part = { name: string; x: number; y: number; w: number; h: number };
 
 export type ShotFacts = {
   path?: string;

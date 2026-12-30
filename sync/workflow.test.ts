@@ -6,19 +6,12 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { APPS, CI_ROOT } from './manifest.ts';
+import type { Step, Workflow } from '../lib/test-workflow-yaml.ts';
 
-const yaml = (file: string) => parse(readFileSync(path.join(CI_ROOT, file), 'utf8'));
+const yaml = (file: string) => parse(readFileSync(path.join(CI_ROOT, file), 'utf8')) as Workflow;
 const workflow = yaml('.github/workflows/sync-files.yml');
 const { prepare, publish } = workflow.jobs;
 /** A step of a job or an action, as the YAML holds it. */
-type Step = {
-  id?: string;
-  if?: string;
-  uses: string;
-  run?: string;
-  with: Record<string, string>;
-  env: Record<string, string>;
-};
 /**
  * The steps of the action a job's step uses from this checkout (`./ci/<path>`).
  */

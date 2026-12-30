@@ -11,7 +11,8 @@ import {
   pastJob,
   pastRuns,
 } from './history.ts';
-import type { Gh, Run } from './history.ts';
+import type { Gh } from './history.ts';
+import type { Run } from './runs.ts';
 
 const env = { GITHUB_REPOSITORY: 'jbhirsh/sift', GITHUB_RUN_ID: '42', GITHUB_RUN_ATTEMPT: '' };
 

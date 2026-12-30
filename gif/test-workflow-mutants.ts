@@ -1,22 +1,15 @@
 // What the unit and integration tests of workflow-mutants share.
 
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { folderOf, GIF } from './test-folder.ts';
 import { main, writeManifest } from './workflow.ts';
 
-export const GIF = 'GIF89a…';
+export { GIF };
 
 export const HEAD = 'a'.repeat(40);
 
-export function folder(files: Record<string, string>) {
-  const root = mkdtempSync(path.join(tmpdir(), 'pr-gif-mutants-'));
-  for (const [file, content] of Object.entries(files)) {
-    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-    writeFileSync(path.join(root, file), content);
-  }
-  return root;
-}
+export const folder = (files: Record<string, string>) => folderOf('pr-gif-mutants-', files);
 
 export const saved = { APP_ROOT: process.env.APP_ROOT };
 

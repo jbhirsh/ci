@@ -41,10 +41,9 @@ describe('the guard, for any path or URL', () => {
         const g = createGuard({ roots: [repo], cwd: repo });
         g.after('WebSearch', shown.join(' '));
         const decision = g.before('WebFetch', { url });
-        if (decision.allow) {
-          const strip = (u: string) => u.replace(/[#?].*$/, '').replace(/\/+$/, '');
-          expect(shown.some((s) => s.includes(strip(url)) || strip(s).startsWith(strip(url)))).toBe(true);
-        }
+        const strip = (u: string) => u.replace(/[#?].*$/, '').replace(/\/+$/, '');
+        const wasShown = shown.some((s) => s.includes(strip(url)) || strip(s).startsWith(strip(url)));
+        expect(!decision.allow || wasShown).toBe(true);
       }),
       { numRuns: 300 },
     );

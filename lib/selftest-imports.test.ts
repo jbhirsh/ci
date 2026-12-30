@@ -9,6 +9,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CI_ROOT } from '../sync/manifest.ts';
 import { findSelftests } from './selftests.ts';
+import type { Json } from './test-json.ts';
 
 /** A static import or re-export, with what it imports (its clause). */
 const STATIC = /^\s*(?:import|export)\s(?:([^'";]*?)\sfrom\s)?\s*['"]([^'"]+)['"]/gm;
@@ -75,7 +76,9 @@ function packagesOf(file: string, seen: Set<string> = new Set()): Map<string, st
   return found;
 }
 
-const runtime = Object.keys(JSON.parse(readFileSync(path.join(CI_ROOT, 'package.json'), 'utf8')).dependencies);
+const runtime = Object.keys(
+  (JSON.parse(readFileSync(path.join(CI_ROOT, 'package.json'), 'utf8')) as Json).dependencies,
+);
 const selftests = findSelftests(CI_ROOT).files.map((file) => path.join(CI_ROOT, file));
 
 describe('what the self-tests import', () => {

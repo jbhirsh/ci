@@ -32,8 +32,8 @@ describe('the PR description action', () => {
       'node "$GITHUB_ACTION_PATH/older-runs.ts"',
       'node "$GITHUB_ACTION_PATH/../visual-review/start.ts"',
     ]);
-    expect(runs[2]).toMatchObject({ if: expect.stringContaining("github.actor != 'dependabot[bot]'") });
-    expect(runs[1]).toMatchObject({ if: expect.stringContaining("inputs.delete-older-runs == 'true'") });
+    expect(runs[2]).toMatchObject({ if: expect.stringContaining("github.actor != 'dependabot[bot]'") as unknown });
+    expect(runs[1]).toMatchObject({ if: expect.stringContaining("inputs.delete-older-runs == 'true'") as unknown });
     expect(JSON.stringify(action.runs)).not.toMatch(/checkout|secrets\./);
   });
 });

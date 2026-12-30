@@ -19,6 +19,7 @@ import {
 } from './sweep-report.ts';
 import { cleanRepos, folder, writeFiles } from './test-repo.ts';
 import type { Report } from './report.ts';
+import type { Json } from '../lib/test-json.ts';
 
 // BoardGames' shard 2 of 2 December, as Stryker printed it (colours kept).
 const FAILED_LOG = [
@@ -289,7 +290,7 @@ describe('main', () => {
     expect(outputs.failed).toBe('true');
     expect(outputs.allowed.split('\n')).toEqual([...TEST_GLOBS, 'stryker.config.json', 'src/a.ts']);
     expect(outputs['refused-lines'].split('\n')).toEqual(REFUSED_LINES);
-    expect(JSON.parse(outputs['recheck-data'])).toEqual({
+    expect(JSON.parse(outputs['recheck-data']) as Json).toEqual({
       kind: 'score',
       files: [{ file: 'src/a.ts', survived: 1, noCoverage: 0, valid: 1, score: 0 }],
     });
@@ -303,7 +304,7 @@ describe('main', () => {
       }),
     });
     expect(main(['missing', 'results.json', 'out'], {}, root)).toBe(0);
-    expect(JSON.parse(out.read()['recheck-data'])).toEqual({ kind: 'other' });
+    expect(JSON.parse(out.read()['recheck-data']) as Json).toEqual({ kind: 'other' });
     expect(main(['missing', 'missing.json', 'out'], { RESULTS: '{"merge":"failure"}' }, root)).toBe(0);
   });
 
@@ -315,7 +316,7 @@ describe('main', () => {
       }),
     });
     expect(main(['missing', 'results.json', 'out'], { RESULTS: '{"merge":"failure"}' }, root)).toBe(0);
-    expect(JSON.parse(out.read()['recheck-data']).files[0].survived).toBe(1);
+    expect((JSON.parse(out.read()['recheck-data']) as Json).files[0].survived).toBe(1);
   });
 
   it("hands only a month's first scheduled sweep to Claude", () => {

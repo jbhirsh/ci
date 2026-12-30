@@ -93,11 +93,8 @@ describe('stateOf, for any pattern and name', () => {
     await fc.assert(
       fc.property(pattern, name, (p, base) => {
         const state = stateOf(p, base);
-        if (state !== null) {
-          expect(state.length).toBeGreaterThan(0);
-          expect(state.includes('/')).toBe(false);
-          expect(fill(p, state)).toBe(base);
-        }
+        const sound = state !== null && state.length > 0 && !state.includes('/') && fill(p, state) === base;
+        expect(state === null || sound).toBe(true);
       }),
     );
   });
@@ -149,7 +146,7 @@ describe('parseColumns, for any setting', () => {
   it('reads it back, or fails naming the key, never otherwise', async () => {
     await fc.assert(
       fc.property(setting, (value) => {
-        let columns;
+        let columns: ReturnType<typeof parseColumns>;
         try {
           columns = parseColumns(value, 'visual-review.columns');
         } catch (error) {

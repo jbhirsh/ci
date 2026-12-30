@@ -278,7 +278,7 @@ export function readPrepared(file: string): { appSha: string; settings: Record<s
     typeof settings !== 'object' ||
     settings === null ||
     Array.isArray(settings) ||
-    !Object.values(settings).every((text) => typeof text === 'string')
+    !Object.values(settings as Record<string, unknown>).every((text) => typeof text === 'string')
   ) {
     throw new Error(`${file}: settings must map paths to text`);
   }

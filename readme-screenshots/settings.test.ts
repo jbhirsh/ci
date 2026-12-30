@@ -50,7 +50,7 @@ describe('isShotName', () => {
   it('never takes a name with a slash, for any input', async () => {
     await fc.assert(
       fc.property(fc.string(), (name) => {
-        if (isShotName(name)) expect(/[/\\]/.test(name) || name.startsWith('.')).toBe(false);
+        expect(isShotName(name) && (/[/\\]/.test(name) || name.startsWith('.'))).toBe(false);
       }),
     );
   });

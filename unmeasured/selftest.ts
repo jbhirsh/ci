@@ -2,11 +2,11 @@
 // `node unmeasured/selftest.ts <app dir>`. ci's CI runs no app tests, so has no coverage report. It
 // checks the setting parses and prints what each glob matches. Judging is the app's own CI step.
 
-import path from 'node:path';
 import { appConfig } from '../lib/app.ts';
 import { matches } from '../lib/match.ts';
 import { isSource, readEntries, trackedFiles } from './check.ts';
 import { isMain } from '../lib/entry.ts';
+import { selftestCli } from '../lib/selftest-cli.ts';
 
 /**
  * Reads the app's setting and files and returns what to print; throws when
@@ -30,13 +30,7 @@ export function selftest(root: string): string[] {
  * Runs the self-test on the app at `argv[0]` and returns the exit code.
  */
 export function cli(argv: string[], log: (line: string) => void = console.log): number {
-  try {
-    for (const line of selftest(path.resolve(argv[0] ?? '.'))) log(line);
-    return 0;
-  } catch (error) {
-    log(`unmeasured self-test failed: ${error instanceof Error ? error.message : error}`);
-    return 1;
-  }
+  return selftestCli('unmeasured', selftest, argv, log);
 }
 
 if (isMain(import.meta.url)) {

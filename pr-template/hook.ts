@@ -114,7 +114,7 @@ export function split(command: string): Line {
   const others: string[] = [];
   const rest = command.replace(
     /<<-?[ \t]*(['"]?)([A-Za-z_]\w*)\1([^\n]*)\n([\s\S]*?)\n[ \t]*\2[ \t]*(?=\n|$)/g,
-    (_m, _q, _tag, after: string, text: string, at: number) => {
+    (_m: string, _q: string, _tag: string, after: string, text: string, at: number) => {
       heredoc ??= text;
       const [before] = /[^\n;&|]*$/.exec(command.slice(0, at)) as RegExpExecArray;
       const [same] = /^[^;&|]*/.exec(after) as RegExpExecArray;
@@ -322,7 +322,7 @@ export function readyCall(command: string): { repo: string; number: number } | n
 /** Why a PR can't be marked ready (it has unresolved review threads), or null. */
 function checkReady(call: { repo: string; number: number }, deps: Deps): string | null {
   if ((repoHere(deps) ?? '').toLowerCase() !== call.repo.toLowerCase()) return null;
-  let threads;
+  let threads: ReturnType<typeof openThreads>;
   try {
     threads = openThreads(deps.api, call.repo, call.number);
   } catch {

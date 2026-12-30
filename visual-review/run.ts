@@ -48,7 +48,10 @@ export function ticked(env: Record<string, string | undefined>) {
   const name = env.GITHUB_EVENT_NAME;
   const known = name === 'workflow_run' || name === 'workflow_dispatch' || name?.startsWith('pull_request');
   if (!env.GITHUB_EVENT_PATH || !known) return false;
-  const payload = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
+  const payload = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8')) as Record<string, unknown> & {
+    inputs?: { pr?: unknown };
+    workflow_run: Parameters<typeof isDescriptionRun>[0];
+  };
   if (name === 'workflow_dispatch') return typeof payload.inputs?.pr === 'string';
   return name === 'workflow_run' ? isDescriptionRun(payload.workflow_run) : tickEdit(payload);
 }
@@ -119,7 +122,7 @@ export function gitHubIo({
       for (const [k, v] of Object.entries(variables)) {
         args.push(typeof v === 'number' ? '-F' : '-f', `${k}=${v}`);
       }
-      return JSON.parse(gh(token, args)).data;
+      return (JSON.parse(gh(token, args)) as { data: unknown }).data;
     },
     artifact: (runId, dir) => downloadShots({ api, gh: (args) => gh(token, args), repo, runId, dir }),
     handoff: (handoff, files) => {

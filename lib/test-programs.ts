@@ -42,7 +42,7 @@ export function noProgram(name: string) {
 const MAX_BUFFER = 1024 * 1024;
 
 function run(name: string, args: readonly string[], options: Options) {
-  const program = state.programs.get(name);
+  const program: Program | undefined = state.programs.get(name);
   const text = (s: string) => {
     const bytes = Buffer.from(s);
     return options.encoding && options.encoding !== 'buffer' ? bytes.toString(options.encoding) : bytes;
@@ -54,7 +54,7 @@ function run(name: string, args: readonly string[], options: Options) {
     error: Object.assign(new Error(`spawnSync ${name} ${code}`), { code }),
   });
   if (!program || (options.cwd !== undefined && !existsSync(options.cwd))) return failed('ENOENT');
-  const said = program([...args], {
+  const said: ReturnType<Program> = program([...args], {
     cwd: options.cwd ?? process.cwd(),
     env: options.env ?? process.env,
     input: options.input ?? '',
@@ -114,9 +114,9 @@ export function committed(files: Record<string, string>): string {
 }
 
 /** The two things most tools ask git: the tracked files, and a file as `origin/main` holds it. */
-export const git: Program = (args, { cwd }) => {
+const git: Program = (args, { cwd }) => {
   const [root, rest] = args[0] === '-C' ? [args[1], args.slice(2)] : [cwd, args];
-  const files = existsSync(root) ? state.repos.get(realpathSync(root)) : undefined;
+  const files: Record<string, string> | undefined = existsSync(root) ? state.repos.get(realpathSync(root)) : undefined;
   if (!files) return { status: 128, stderr: 'fatal: not a git repository (or any of the parent directories): .git\n' };
   if (rest.join(' ') === 'ls-files -z') {
     return Object.keys(files)

@@ -54,10 +54,10 @@ describe('a record’s measurements', () => {
     await fc.assert(
       fc.property(fc.jsonValue(), (value) => {
         const kept = parseRecorded(value);
-        for (const v of kept?.values ?? []) {
-          expect(Number.isFinite(v.ms) && v.ms >= 0).toBe(true);
-          expect(['cold', 'warm']).toContain(v.start);
-        }
+        const bad = (kept?.values ?? []).filter(
+          (v) => !(Number.isFinite(v.ms) && v.ms >= 0 && ['cold', 'warm'].includes(v.start)),
+        );
+        expect(bad).toEqual([]);
       }),
     );
   });

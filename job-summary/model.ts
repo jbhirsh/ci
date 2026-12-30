@@ -3,13 +3,13 @@
 // with the earlier runs.
 
 import { measureTrend, rawEntry, requests } from './measures.ts';
-import { KEEP_DAYS } from './report.ts';
+import { KEEP_DAYS } from './limits.ts';
 import { jobSeconds, stepTrends, testTrends, usual } from './trends.ts';
 import { PAINT } from '../probe/results.ts';
 import type { Results, Start } from '../probe/results.ts';
 import type { Kind, Part } from './measures.ts';
 import type { TestCase } from './junit.ts';
-import type { Job, PastRun, Run } from './history.ts';
+import type { Job, PastRun, Run } from './runs.ts';
 import type { Outcome, StepRow, Trend } from './trends.ts';
 import type { Located } from './source.ts';
 
@@ -125,7 +125,7 @@ export type Model = {
 };
 
 /** One start's value of a part of a request, in ms. */
-export type MeasureValue = {
+type MeasureValue = {
   ms: number;
   /** ms from the browser sending the request */
   start: number;
@@ -144,7 +144,7 @@ export type MeasureValue = {
 };
 
 /** A part of a request (measures.ts requests). */
-export type MeasureNode = {
+type MeasureNode = {
   /** its phase, unique in its request */
   key: string;
   title: string;
@@ -157,7 +157,7 @@ export type MeasureNode = {
 };
 
 /** One value, for Needs attention and the summary's line. */
-export type MeasureRow = {
+type MeasureRow = {
   /** the request */
   op: string;
   /** its part's key */
@@ -174,7 +174,7 @@ export type MeasureRow = {
 // matching measurements.runs, not runs.
 
 /** A probe's measurements, as the report's card draws them. */
-export type Measurements = {
+type Measurements = {
   /** this run's deployment's ("preview") */
   environment: string;
   /** the earlier runs' ("production"), '' without any */

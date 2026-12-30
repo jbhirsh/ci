@@ -1,6 +1,7 @@
 // Room and centring: what sits inside a painted box, a heading, or beside words.
 
 import type { Box, Finding, Item, Screen } from './types.ts';
+import { union } from '../box.ts';
 import { rgba } from './rules-paint.ts';
 import {
   CENTRE_LIMIT,
@@ -231,13 +232,6 @@ function paintedOver(items: readonly Item[], c: Item): boolean {
     return w > 2 && h > 2;
   });
 }
-
-/** The smallest box holding both. */
-const union = (a: Box, b: Box): Box => {
-  const x = Math.min(a.x, b.x);
-  const y = Math.min(a.y, b.y);
-  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
-};
 
 /**
  * An icon, number or label whose ink is not in the middle of its whole container. `drawn` is every piece in the

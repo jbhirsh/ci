@@ -94,7 +94,7 @@ describe('command', () => {
   it('says the usage for a missing message or a command it does not know', () => {
     expect(command(['approve', 'o/r', '7'], io())).toEqual({
       code: 2,
-      out: expect.stringMatching(usage),
+      out: expect.stringMatching(usage) as unknown,
     });
     expect(command(['approve', 'o/r', '7', '--message'], io()).code).toBe(2);
     expect(command(['approve', 'o/r', '7', 'cmsg_1'], io()).code).toBe(2);

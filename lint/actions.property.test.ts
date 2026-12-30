@@ -7,7 +7,8 @@ describe('actionPaths', () => {
     await fc.assert(
       fc.property(fc.string(), fc.string(), (text, name) => {
         const vars = /^\w+$/.test(name) ? new Map([[name, '/x']]) : new Map();
-        for (const { token } of actionPaths(text, vars)) expect(text).toContain(token);
+        const unwritten = actionPaths(text, vars).filter(({ token }) => !text.includes(token));
+        expect(unwritten).toEqual([]);
       }),
     );
   });
@@ -21,7 +22,7 @@ describe('scriptsIn', () => {
     );
     await fc.assert(
       fc.property(fc.array(word), (words) => {
-        for (const script of scriptsIn(words.join(' '))) expect(script).toMatch(/^\S+$/);
+        expect(scriptsIn(words.join(' ')).filter((script) => !/^\S+$/.test(script))).toEqual([]);
       }),
     );
   });

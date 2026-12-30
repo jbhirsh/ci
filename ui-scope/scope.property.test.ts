@@ -6,7 +6,11 @@ const segment = fc.stringMatching(/^[a-zA-Z0-9_-]{1,8}$/);
 
 describe('leavesScreens, for any path', () => {
   it('never throws', async () => {
-    await fc.assert(fc.property(fc.string(), (file) => typeof leavesScreens(file) === 'boolean'));
+    await fc.assert(
+      fc.property(fc.string(), (file) => {
+        expect(typeof leavesScreens(file)).toBe('boolean');
+      }),
+    );
   });
 
   it('is false for any component under src/', async () => {

@@ -7,7 +7,7 @@ import type { Api, ApiOptions } from './comment.ts';
 import { pages, ACTIONS_BOT, type Status } from './github.ts';
 
 /** GitHub Actions' own app id, the source a rule names by default. */
-export const ACTIONS_APP = 15368;
+const ACTIONS_APP = 15368;
 
 type Rule = {
   parameters?: { required_status_checks?: { context: string; integration_id?: number | null }[] };

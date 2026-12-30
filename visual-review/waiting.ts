@@ -30,6 +30,9 @@ type Run = {
  * The note, naming the commit and linking the job that takes its shots. The record line stays, so
  * the review reuses uploaded pictures.
  */
+/** The parts of the event payload this reads. */
+type Payload = Record<string, unknown> & { workflow_run?: Parameters<typeof pullOfRun>[0] };
+
 export function note(sha: string, job: { name: string; url: string }) {
   return `⏳ **Waiting for screenshots of \`${sha.slice(0, 7)}\`** from [${job.name}](${job.url}). The table here is replaced when they finish.`;
 }
@@ -115,7 +118,7 @@ export function waiting({
 export function main(env: Record<string, string | undefined>, api: Api = ghApi) {
   const s = settings(appConfig('visual-review', appRoot()));
   if (!s) throw new Error('.github/ci.json has no visual-review key');
-  let payload = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH ?? '', 'utf8'));
+  let payload = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH ?? '', 'utf8')) as Payload;
   const repo = env.GITHUB_REPOSITORY ?? '';
   // a finished description run (ci#465) names a commit, not a PR
   if (payload.workflow_run) {

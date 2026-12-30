@@ -24,7 +24,7 @@ describe('exceptionsIn', () => {
   it('never throws, and each one it finds has a reason', async () => {
     await fc.assert(
       fc.property(fc.array(piece, { maxLength: 40 }), (pieces) => {
-        for (const e of exceptionsIn(pieces.join(''))) expect(e.reason).not.toBe('');
+        expect(exceptionsIn(pieces.join('')).filter((e) => e.reason === '')).toEqual([]);
       }),
     );
   });

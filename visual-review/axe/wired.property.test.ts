@@ -14,7 +14,7 @@ describe('what wired reads out of app source', () => {
   it('only names functions the text defines', async () => {
     await fc.assert(
       fc.property(fc.string(), (text) => {
-        for (const name of shooters(text)) expect(text).toContain(name);
+        expect([...shooters(text)].filter((name) => !text.includes(name))).toEqual([]);
       }),
     );
   });

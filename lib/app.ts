@@ -37,7 +37,7 @@ export const SETTINGS_FILE = '.github/ci.json';
  * The app's whole `.github/ci.json`, or `{}` when it has none.
  */
 export function appSettings(root: string = appRoot()): Record<string, unknown> {
-  let text;
+  let text: string;
   try {
     text = readFileSync(path.join(root, SETTINGS_FILE), 'utf8');
   } catch {
@@ -85,7 +85,7 @@ export async function appPlaywright(root: string): Promise<typeof import('playwr
 }
 
 /** The app's npm lockfile, relative to its checkout. */
-export const LOCKFILE = 'package-lock.json';
+const LOCKFILE = 'package-lock.json';
 
 /** A version npm can install as it stands: a release, not a range or a URL. */
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
@@ -110,7 +110,7 @@ export function lockedVersion(lock: unknown, name: string): string {
 
 /** The app lockfile's pinned `name`, to install just it (the probe's Playwright). Throws if none. */
 export function appPackageVersion(root: string, name: string): string {
-  let text;
+  let text: string;
   try {
     text = readFileSync(path.join(root, LOCKFILE), 'utf8');
   } catch {

@@ -14,7 +14,7 @@ import { lintState } from './state.ts';
 export type VisualPage = LivePage;
 
 /** A picture from another origin, the nth of the page's, by the address it was drawn from. */
-export type Foreign = { n: number; src: string };
+type Foreign = { n: number; src: string };
 
 /**
  * The frozen page, with same-origin pictures (img src, style url()) fetched in the test page and

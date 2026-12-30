@@ -32,10 +32,12 @@ describe('the command parsers, for any input', () => {
   it('never throw', async () => {
     await fc.assert(
       fc.property(line, (text) => {
-        words(text);
-        split(text);
-        apiCall(text, null, () => null);
-        pushOf(text);
+        expect(() => {
+          words(text);
+          split(text);
+          apiCall(text, null, () => null);
+          pushOf(text);
+        }).not.toThrow();
       }),
     );
   });

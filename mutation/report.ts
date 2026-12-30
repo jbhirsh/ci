@@ -11,9 +11,9 @@
 
 import { readFileSync } from 'node:fs';
 
-export type Position = { line?: number; column?: number };
+type Position = { line?: number; column?: number };
 
-export type Location = { start?: Position; end?: Position };
+type Location = { start?: Position; end?: Position };
 
 export type Mutant = {
   id?: string;
@@ -29,7 +29,7 @@ export type FileResult = { mutants?: Mutant[]; source?: unknown; [key: string]: 
 
 export type Test = { id: string; name: string; location?: Location; [key: string]: unknown };
 
-export type TestFileResult = { tests?: Test[]; [key: string]: unknown };
+type TestFileResult = { tests?: Test[]; [key: string]: unknown };
 
 export type Report = {
   files?: Record<string, FileResult>;

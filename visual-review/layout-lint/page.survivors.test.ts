@@ -16,11 +16,13 @@ import type { Row } from './report.ts';
 import type { Check } from './rules.ts';
 import type { Namer, Side } from './names.ts';
 import type { Dir } from './types.ts';
+import type { Json } from '../../lib/test-json.ts';
 
 const base: Row = { n: 1, mark: 'fix', kind: 'differs', title: 'T', detail: 'D' };
 const at = (x: number, y: number, w: number, h: number) => ({ x, y, w, h });
 const row = (n: number, more: Partial<Row> = {}): Row => ({ ...base, n, name: `r${n}`, ...more });
-const dataOf = (h: string) => JSON.parse(/id="data">([\s\S]*?)<\/script>/.exec(h)?.[1] ?? '{}');
+type Data = { states: (Json & { units: Unit[]; label: string; platform: string })[] };
+const dataOf = (h: string) => JSON.parse(/id="data">([\s\S]*?)<\/script>/.exec(h)?.[1] ?? '{}') as Data;
 
 /** A namer that records which side each question was asked about. */
 function stubNamer(more: Partial<Namer> = {}) {

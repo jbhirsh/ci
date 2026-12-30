@@ -6,7 +6,7 @@ describe('parseRecord', () => {
   it('never throws for any text', async () => {
     await fc.assert(
       fc.property(fc.string(), (text) => {
-        parseRecord(text);
+        expect(() => parseRecord(text)).not.toThrow();
       }),
     );
   });

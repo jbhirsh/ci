@@ -31,8 +31,10 @@ export default [
   // A forgotten `await` fails here too: this repo drives Playwright as a library. The block is
   // the one BoardGames holds for its Playwright files, over every TypeScript file here.
   { ...playwrightTyped, files: TS },
+  { files: ['**/*.cjs'], languageOptions: { sourceType: 'commonjs' } },
+  { languageOptions: { globals: { ...globals.node } } },
   {
-    languageOptions: { globals: { ...globals.node } },
+    files: [...JS, ...TS],
     rules: {
       'jsdoc/require-jsdoc': 'off',
       'jsdoc/require-param': 'off',

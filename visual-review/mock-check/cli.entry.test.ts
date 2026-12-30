@@ -18,8 +18,8 @@ afterEach(() => vi.restoreAllMocks());
 async function command(args: string[]) {
   const out: string[] = [];
   const err: string[] = [];
-  vi.spyOn(console, 'log').mockImplementation((line) => void out.push(String(line)));
-  vi.spyOn(console, 'error').mockImplementation((line) => void err.push(String(line)));
+  vi.spyOn(console, 'log').mockImplementation((line: string) => void out.push(String(line)));
+  vi.spyOn(console, 'error').mockImplementation((line: string) => void err.push(String(line)));
   const exit = vi.spyOn(process, 'exit').mockImplementation((code) => {
     throw new Error(`exit ${code}`);
   });
@@ -88,7 +88,7 @@ describe('cli.ts as a command', () => {
 
   it('exits 0 and prints the hash for a pair that passes, with a reviewer’s list', async () => {
     const dir = pairs(JSON.stringify([{ name: 'all', y: 0, h: 100, status: 'match' }]), [100, 100]);
-    const spec = JSON.parse(readFileSync(path.join(dir, 'pairs.json'), 'utf8'));
+    const spec = JSON.parse(readFileSync(path.join(dir, 'pairs.json'), 'utf8')) as { pairs: { reviewer?: string }[] };
     spec.pairs[0].reviewer = 'c.json';
     writeFileSync(path.join(dir, 'pairs.json'), JSON.stringify(spec));
     const run = await command([path.join(dir, 'pairs.json')]);

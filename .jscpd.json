@@ -1,0 +1,11 @@
+{
+  "path": ["."],
+  "format": ["typescript", "javascript"],
+  "ignore": ["**/node_modules/**", "**/*.test.*", "coverage/**", "reports/**", ".stryker-tmp/**", "jscpd-report/**"],
+  "minTokens": 70,
+  "minLines": 6,
+  "reporters": ["console", "markdown"],
+  "output": "jscpd-report",
+  "gitignore": true,
+  "exitCode": 1
+}

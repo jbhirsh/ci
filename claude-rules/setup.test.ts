@@ -4,11 +4,12 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { AUTO_MODE, setup, withHooks } from './setup.ts';
+import type { Json } from '../lib/test-json.ts';
 
 const clone = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
-const shared = JSON.parse(readFileSync(join(clone, 'sync/claude/settings.json'), 'utf8'));
+const shared = JSON.parse(readFileSync(join(clone, 'sync/claude/settings.json'), 'utf8')) as Json;
 const home = () => mkdtempSync(join(tmpdir(), 'home-'));
-const read = (h: string) => JSON.parse(readFileSync(join(h, '.claude/settings.json'), 'utf8'));
+const read = (h: string) => JSON.parse(readFileSync(join(h, '.claude/settings.json'), 'utf8')) as Json;
 const link = (h: string) => readlinkSync(join(h, '.claude/rules/jbhirsh-ci.md'));
 
 const mine = { matcher: 'Bash', hooks: [{ command: 'echo mine' }] };

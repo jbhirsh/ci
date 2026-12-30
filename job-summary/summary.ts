@@ -20,10 +20,11 @@ import { pagesBase, report, reportUrl } from './report.ts';
 import { changedFiles, locate, realGit, trackedFiles } from './source.ts';
 import { telemetryFiles } from './telemetry.ts';
 import { byTest, jobSeconds, stepRows } from './trends.ts';
-import type { Gh, Job, PastRun, Run } from './history.ts';
+import type { Gh } from './history.ts';
+import type { Job, PastRun, Run } from './runs.ts';
 import type { Results } from '../probe/results.ts';
 import type { TestCase } from './junit.ts';
-import type { Recorded } from './measures.ts';
+import type { Recorded } from './runs.ts';
 import type { Git } from './source.ts';
 import type { Sample } from './model.ts';
 import { isMain } from '../lib/entry.ts';
@@ -110,14 +111,14 @@ function readMeasurements(file: string, read: (file: string) => string): Results
 export function parseNotes(text: string): [string, string][] {
   let data: unknown;
   try {
-    data = JSON.parse(text);
+    data = JSON.parse(text) as unknown;
   } catch {
     return [['Notes', "couldn't be read: not JSON"]];
   }
   const pairs = Array.isArray(data)
-    ? data.filter((p) => Array.isArray(p) && p.length === 2).map((p) => [p[0], p[1]])
+    ? data.filter((p): p is [unknown, unknown] => Array.isArray(p) && p.length === 2)
     : typeof data === 'object' && data !== null
-      ? Object.entries(data)
+      ? Object.entries(data as Record<string, unknown>)
       : [];
   return pairs.map(([k, v]) => [String(k), String(v)]);
 }

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ownPngs, partsNow, pngsSince, recordCoverage, suffixOf } from './record.ts';
 import type { Page } from './crawl.ts';
+import type { Json } from '../lib/test-json.ts';
 
 const root = () => mkdtempSync(path.join(tmpdir(), 'cov-'));
 const info = (o: object = {}) => ({
@@ -43,7 +44,7 @@ describe('recordCoverage, the edges', () => {
     const base = root();
     shot(base, 'a-snapshots/s.png', 5000);
     await recordCoverage(page('http://x/'), info(), 5000, base);
-    const line = JSON.parse(readFileSync(path.join(base, 'visual-shots/coverage/shots-2.jsonl'), 'utf8'));
+    const line = JSON.parse(readFileSync(path.join(base, 'visual-shots/coverage/shots-2.jsonl'), 'utf8')) as Json;
     expect(line.pngs).toHaveLength(1);
     expect(line.why).toBeUndefined();
   });
@@ -59,7 +60,7 @@ describe('recordCoverage', () => {
       2000,
       base,
     );
-    const line = JSON.parse(readFileSync(path.join(base, 'visual-shots/coverage/shots-2.jsonl'), 'utf8'));
+    const line = JSON.parse(readFileSync(path.join(base, 'visual-shots/coverage/shots-2.jsonl'), 'utf8')) as Json;
     expect(line.open).toEqual([
       { role: 'dialog', name: 'Edit' },
       { role: 'as', name: 'owner' },
@@ -87,7 +88,7 @@ describe('recordCoverage', () => {
     const lines = readFileSync(path.join(base, 'visual-shots/coverage/shots-2.jsonl'), 'utf8')
       .trim()
       .split('\n')
-      .map((l) => JSON.parse(l));
+      .map((l) => JSON.parse(l) as Json);
     expect(lines).toHaveLength(1);
     expect(lines[0]).toEqual({
       name: 't',
@@ -135,7 +136,7 @@ describe('ownPngs', () => {
     shot(base, 'a-snapshots/t-dark-p-' + process.platform + '.png', 5000);
     shot(base, 'a-snapshots/u-dark-p-' + process.platform + '.png', 5000);
     await recordCoverage(page('http://x/'), info(), 0, base);
-    const line = JSON.parse(readFileSync(path.join(base, 'visual-shots/coverage/shots-2.jsonl'), 'utf8'));
+    const line = JSON.parse(readFileSync(path.join(base, 'visual-shots/coverage/shots-2.jsonl'), 'utf8')) as Json;
     expect(line.pngs).toEqual([path.join('visual-shots', 'a-snapshots', `t-dark-p-${process.platform}.png`)]);
   });
 });
@@ -151,7 +152,7 @@ describe('the labelled parts', () => {
     const base = root();
     shot(base, `a-snapshots/${file}`, 5000);
     await recordCoverage(answering(parts), info({ title }), 0, base);
-    return JSON.parse(readFileSync(path.join(base, 'visual-shots/coverage/shots-2.jsonl'), 'utf8'));
+    return JSON.parse(readFileSync(path.join(base, 'visual-shots/coverage/shots-2.jsonl'), 'utf8')) as Json;
   };
   const file = `home-dark-p-${process.platform}.png`;
 
@@ -183,7 +184,7 @@ describe('the labelled parts', () => {
       base,
     );
     const written = readFileSync(path.join(base, 'visual-shots/coverage/shots-2.jsonl'), 'utf8');
-    expect(JSON.parse(written)).not.toHaveProperty('parts');
+    expect(JSON.parse(written) as Json).not.toHaveProperty('parts');
   });
 
   it('are left out for pictures of several screens, and when reading them fails', async () => {

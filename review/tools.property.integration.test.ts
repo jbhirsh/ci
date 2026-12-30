@@ -54,9 +54,7 @@ describe('the tools, for any input', { timeout: 120_000 }, () => {
     await fc.assert(
       fc.property(fc.array(text, { maxLength: 4 }), (paths) => {
         const result = diff(ctx, { paths });
-        if (!result.isError && paths.length > 0) {
-          expect(paths.every((p) => p === 'a.ts')).toBe(true);
-        }
+        expect(result.isError === true || paths.every((p) => p === 'a.ts')).toBe(true);
       }),
       { numRuns: 10 },
     );
@@ -65,10 +63,8 @@ describe('the tools, for any input', { timeout: 120_000 }, () => {
     await fc.assert(
       fc.property(fc.oneof(text, fc.constantFrom('HEAD', 'origin/main')), text, (ref, file) => {
         const result = show(ctx, { ref, path: file });
-        if (!result.isError) {
-          expect(['HEAD', 'origin/main']).toContain(ref);
-          expect(file.startsWith('-')).toBe(false);
-        }
+        const allowed = ['HEAD', 'origin/main'].includes(ref) && !file.startsWith('-');
+        expect(result.isError === true || allowed).toBe(true);
       }),
       { numRuns: 10 },
     );
@@ -77,7 +73,7 @@ describe('the tools, for any input', { timeout: 120_000 }, () => {
     await fc.assert(
       fc.property(fc.oneof(text, fc.stringMatching(/^[0-9a-f]{7,12}$/)), (sha) => {
         const result = commit(ctx, { sha });
-        if (!result.isError) expect(ctx.headSha.startsWith(sha)).toBe(true);
+        expect(result.isError === true || ctx.headSha.startsWith(sha)).toBe(true);
       }),
       { numRuns: 10 },
     );

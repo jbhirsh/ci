@@ -1,5 +1,5 @@
 import type { TestCase } from './junit.ts';
-import type { PastRun, Step } from './history.ts';
+import type { PastRun, Step } from './runs.ts';
 
 // How a job's run compares with recent ones: usual times, slower steps and
 // tests, flaky tests. Pure.
@@ -11,16 +11,16 @@ import type { PastRun, Step } from './history.ts';
 /** The fewest earlier times that make a usual time. */
 export const MIN_SAMPLES = 3;
 /** How much over its usual time is slower than usual. */
-export const SLOWER_RATIO = 1.15;
+const SLOWER_RATIO = 1.15;
 /** And by at least this many seconds. */
-export const SLOWER_SECONDS = 10;
+const SLOWER_SECONDS = 10;
 /** A test's floor: unit tests take milliseconds, so a second is news. */
-export const TEST_SLOWER_SECONDS = 1;
+const TEST_SLOWER_SECONDS = 1;
 // A result change counts as a flip only if no commit edited the test (source.ts). One commit breaking a test
 // and the next fixing it isn't flakiness.
 
 /** Changes of result (pass to fail or back) that make a test flaky. */
-export const FLIPS = 3;
+const FLIPS = 3;
 
 /** A step that ran, timed. */
 export type StepRow = {

@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import * as fc from 'fast-check';
-import { describe, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { jwtTimes, signedIn } from './identity.ts';
 
 const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -12,14 +12,13 @@ describe('jwtTimes', () => {
     await fc.assert(
       fc.property(fc.string(), (text) => {
         const times = jwtTimes(text);
-        return times === null || times.exp > times.iat;
+        expect(times === null || times.exp > times.iat).toBe(true);
       }),
     );
     await fc.assert(
       fc.property(fc.integer({ min: 0, max: 2 ** 31 }), fc.integer({ min: 1, max: 3600 }), (iat, life) => {
         const token = `h.${encode({ iat, exp: iat + life })}.s`;
-        const times = jwtTimes(token);
-        return times?.iat === iat && times.exp === iat + life;
+        expect(jwtTimes(token)).toEqual({ iat, exp: iat + life });
       }),
     );
   });
@@ -41,9 +40,8 @@ describe('signedIn', () => {
             await refresh();
             const times = jwtTimes(readFileSync(file, 'utf8'));
             // Messages come at least every `life / 2` seconds in this run.
-            if (step <= life / 2 && !(times && times.exp > now)) return false;
+            expect(step > life / 2 || (times !== null && times.exp > now)).toBe(true);
           }
-          return true;
         },
       ),
       { numRuns: 100 },

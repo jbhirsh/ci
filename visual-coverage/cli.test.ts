@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { fixtureReport, main, run as runCli, textOf } from './cli.ts';
 import { readFacts } from './read.ts';
 import { typescriptFor } from '../comment-only/git.ts';
+import type { Json } from '../lib/test-json.ts';
 
 // Loads TypeScript, so no one test waits for it.
 typescriptFor();
@@ -116,7 +117,7 @@ describe('main', () => {
     });
     const json = path.join(dir, 'out.json');
     expect(main(['report', dir, '--exceptions', exceptions, '--json', json], () => {})).toBe(0);
-    expect(JSON.parse(readFileSync(json, 'utf8')).exceptionCount).toBe(1);
+    expect((JSON.parse(readFileSync(json, 'utf8')) as Json).exceptionCount).toBe(1);
   });
 
   it('prints the GIF verdict, failing only when enforcing', () => {
@@ -227,7 +228,7 @@ describe('main, each condition on its own', () => {
     expect(out[0]).toContain('1 finding(s)');
     const json = path.join(dir, 'first.json');
     main(['report', dir, '--json', json], () => {});
-    expect(JSON.parse(readFileSync(json, 'utf8')).findings).toHaveLength(1);
+    expect((JSON.parse(readFileSync(json, 'utf8')) as Json).findings).toHaveLength(1);
   });
 });
 

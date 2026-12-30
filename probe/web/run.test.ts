@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { importOnly, runAsScript, stepOutputs } from '../../lib/test-script.ts';
 import { commandData, readInputs, run, version } from './run.ts';
 import { testBrowser } from './test-browser.ts';
+import type { Json } from '../../lib/test-json.ts';
 
 const TARGET = 'https://board-games-abc.vercel.app/';
 const PROBE = {
@@ -54,8 +55,8 @@ beforeEach(() => {
     out.push(String(chunk));
     return true;
   });
-  vi.spyOn(console, 'log').mockImplementation((line) => out.push(String(line)));
-  vi.spyOn(console, 'error').mockImplementation((line) => errors.push(String(line)));
+  vi.spyOn(console, 'log').mockImplementation((line: string) => out.push(String(line)));
+  vi.spyOn(console, 'error').mockImplementation((line: string) => errors.push(String(line)));
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -65,7 +66,7 @@ const withResults = (env: Record<string, string>) => ({
   PROBE_RESULTS: path.join(dir, 'probe', 'results.json'),
   ...env,
 });
-const results = () => JSON.parse(readFileSync(path.join(dir, 'probe', 'results.json'), 'utf8'));
+const results = () => JSON.parse(readFileSync(path.join(dir, 'probe', 'results.json'), 'utf8')) as Json;
 
 describe('readInputs', () => {
   it('reads the URL, the environment (production by default) and the secret', () => {
@@ -206,7 +207,7 @@ describe('run', () => {
   it('writes to the temp folder when no results path is given', async () => {
     const code = await run({ env: { PROBE_URL: 'nope' }, root: app(PROBE) });
     expect(code).toBe(1);
-    expect(JSON.parse(readFileSync(path.join(tmpdir(), 'probe', 'results.json'), 'utf8')).notes).toEqual([
+    expect((JSON.parse(readFileSync(path.join(tmpdir(), 'probe', 'results.json'), 'utf8')) as Json).notes).toEqual([
       'measuring broke: url: "nope" isn\'t a URL',
     ]);
   });

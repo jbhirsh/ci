@@ -1,23 +1,12 @@
 // What the unit and integration tests of workflow share.
 
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
+import { readFileSync } from 'node:fs';
+import { folderOf, GIF } from './test-folder.ts';
 import { program } from '../lib/test-programs.ts';
 
-export const GIF = 'GIF89a…';
+export { GIF };
 
-/**
- * A folder holding `files` (path → content).
- */
-export function folder(files: Record<string, string>) {
-  const root = mkdtempSync(path.join(tmpdir(), 'pr-gif-workflow-'));
-  for (const [file, content] of Object.entries(files)) {
-    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-    writeFileSync(path.join(root, file), content);
-  }
-  return root;
-}
+export const folder = (files: Record<string, string>) => folderOf('pr-gif-workflow-', files);
 
 export const saved = { APP_ROOT: process.env.APP_ROOT, PATH: process.env.PATH };
 

@@ -41,10 +41,11 @@ const itemOk = (i: unknown) => {
   if (v.ok !== undefined) {
     const ok = v.ok as unknown;
     if (!Array.isArray(ok)) return false;
-    if (
-      !ok.every((o) => typeof o?.rule === 'string' && /[A-Za-z]{3}/.test(typeof o?.reason === 'string' ? o.reason : ''))
-    )
-      return false;
+    const reasoned = (o: unknown) => {
+      const { rule, reason } = (o ?? {}) as { rule?: unknown; reason?: unknown };
+      return typeof rule === 'string' && /[A-Za-z]{3}/.test(typeof reason === 'string' ? reason : '');
+    };
+    if (!ok.every(reasoned)) return false;
   }
   return true;
 };

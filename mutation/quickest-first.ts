@@ -56,7 +56,7 @@ export function quickestFirst<S extends Spec>(files: S[], last: (spec: S) => Las
  * the app has no Vitest, or one without the sequencer.
  */
 export async function install(root: string, load: typeof importFromApp = importFromApp) {
-  let vitest;
+  let vitest: { BaseSequencer?: Sequencer };
   try {
     vitest = (await load('vitest/node', root)) as { BaseSequencer?: Sequencer };
   } catch {

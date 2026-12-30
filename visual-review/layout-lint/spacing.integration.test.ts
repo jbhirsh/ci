@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { webkit } from 'playwright';
 import { describe, expect, it } from 'vitest';
-import type { Step } from './capture.ts';
+import type { Step } from './types.ts';
 import { oneRule, sharedCapture } from './test-capture.ts';
 
 const read = sharedCapture();

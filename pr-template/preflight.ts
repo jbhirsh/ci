@@ -288,7 +288,7 @@ export async function appChecks(deps: Deps, files: string[]): Promise<Result> {
  * @param pull
  * @param pull.number
  */
-export async function description(deps: Deps, repo: string, branch: string, pull: { number: number }): Promise<Result> {
+async function description(deps: Deps, repo: string, branch: string, pull: { number: number }): Promise<Result> {
   const route = `repos/${repo}/pulls/${pull.number}`;
   const live = () => (deps.api('GET', route) as { body: string | null }).body ?? '';
   // Two tries: an edit between read and write (`PR changes`)

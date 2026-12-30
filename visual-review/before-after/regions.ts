@@ -2,7 +2,10 @@
 
 import type { Image, Pixels } from '../../lib/pixels.ts';
 
-export type Box = { x: number; y: number; w: number; h: number };
+import { union } from '../box.ts';
+import type { Box } from '../box.ts';
+
+export type { Box } from '../box.ts';
 
 /** The grid changed pixels are gathered on: pixels this close are one place. */
 const CELL = 8;
@@ -42,19 +45,13 @@ function apart(a: Box, b: Box) {
   return a.x > b.x + b.w + GAP || b.x > a.x + a.w + GAP || a.y > b.y + b.h + GAP || b.y > a.y + a.h + GAP;
 }
 
-function around(a: Box, b: Box): Box {
-  const x = Math.min(a.x, b.x);
-  const y = Math.min(a.y, b.y);
-  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
-}
-
 /** The boxes with every pair that overlaps, or all but, made one, until none does. */
 export function joined(boxes: readonly Box[]): Box[] {
   const out: Box[] = [];
   for (let box of boxes) {
     // a box that grew can now reach one already kept
     for (let i = out.findIndex((o) => !apart(o, box)); i >= 0; i = out.findIndex((o) => !apart(o, box))) {
-      box = around(out.splice(i, 1)[0], box);
+      box = union(out.splice(i, 1)[0], box);
     }
     out.push(box);
   }

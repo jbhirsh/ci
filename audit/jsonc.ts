@@ -9,11 +9,9 @@ export function parseJsonc(text: string): unknown {
   while (i < text.length) {
     const c = text[i];
     if (c === '"') {
-      const start = i;
-      i++;
-      while (i < text.length && text[i] !== '"') i += text[i] === '\\' ? 2 : 1;
-      i++;
-      out += text.slice(start, i);
+      const end = stringEnd(text, i);
+      out += text.slice(i, end);
+      i = end;
     } else if (c === '/' && text[i + 1] === '/') {
       while (i < text.length && text[i] !== '\n') i++;
     } else if (c === '/' && text[i + 1] === '*') {
@@ -29,6 +27,13 @@ export function parseJsonc(text: string): unknown {
   return JSON.parse(withoutTrailingCommas(out));
 }
 
+/** The index just past the string that opens at `start`, or past the end of an unclosed one. */
+function stringEnd(text: string, start: number) {
+  let i = start + 1;
+  while (i < text.length && text[i] !== '"') i += text[i] === '\\' ? 2 : 1;
+  return i + 1;
+}
+
 /**
  * Drops each comma that only whitespace separates from a closing `]` or
  * `}`, outside strings.
@@ -41,11 +46,9 @@ function withoutTrailingCommas(text: string) {
   while (i < text.length) {
     const c = text[i];
     if (c === '"') {
-      const start = i;
-      i++;
-      while (i < text.length && text[i] !== '"') i += text[i] === '\\' ? 2 : 1;
-      i++;
-      out += text.slice(start, i);
+      const end = stringEnd(text, i);
+      out += text.slice(i, end);
+      i = end;
       continue;
     }
     if (c === ',') {

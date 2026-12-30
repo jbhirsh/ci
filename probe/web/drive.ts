@@ -29,7 +29,7 @@ export const SET_COOKIE_HEADER = 'x-vercel-set-bypass-cookie';
  * Whether a bypass answer set a cookie and any redirect stays on the deployment. A refused secret
  * redirects to Vercel's sign-in elsewhere, or answers 401 or 403.
  */
-export function setsBypassCookie(
+function setsBypassCookie(
   response: {
     headers(): Record<string, string>;
     headersArray(): { name: string; value: string }[];

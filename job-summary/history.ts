@@ -6,72 +6,13 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseRecorded } from './measures.ts';
-import type { TestCase } from './junit.ts';
-import type { Recorded } from './measures.ts';
+import type { Job, PastRun, RecordTest, Run, RunRecord } from './runs.ts';
 
 /** `gh` with these arguments: its answer, or a promise of it (the real one is asynchronous so calls can overlap). */
 export type Gh = (args: string[]) => string | Promise<string>;
 
 /** Concurrent calls for earlier runs: the secondary rate limit is the ceiling, and a limited call fails at once. */
 export const CONCURRENCY = 9;
-
-/** A job's step, as the Actions API gives it. */
-export type Step = {
-  name: string;
-  conclusion: string | null;
-  started_at: string | null;
-  completed_at: string | null;
-};
-
-/** A job, as the Actions API gives it. */
-export type Job = {
-  name: string;
-  conclusion: string | null;
-  started_at: string | null;
-  completed_at: string | null;
-  html_url?: string;
-  steps?: Step[];
-};
-
-/** A workflow run, as the Actions API gives it. */
-export type Run = {
-  id: number;
-  run_number: number;
-  html_url: string;
-  head_branch: string | null;
-  head_sha: string;
-  created_at: string;
-  workflow_id?: number;
-  /** where its commit came from: a fork's, for a fork's pull request */
-  head_repository?: { full_name: string } | null;
-};
-
-/** A test as a run's record keeps it. */
-export type RecordTest = Pick<TestCase, 'name' | 'seconds' | 'result'>;
-
-/** One earlier run of the job. */
-export type PastRun = {
-  run: Run;
-  job: Job;
-  /** null when its record couldn't be read (older than the tool, expired, or not uploaded) */
-  tests: RecordTest[] | null;
-  /** whether the run left a record, and so a report */
-  recorded: boolean;
-  /**
-   * the job's time when its summary was written, from its record: the same span as this run's (null
-   * without one)
-   */
-  seconds: number | null;
-  /** its measurements, from its record, only when it kept some */
-  measurements?: Recorded;
-};
-
-/** What a run's record holds: measurements only when it kept some. */
-export type RunRecord = {
-  tests: PastRun['tests'];
-  seconds: number | null;
-  measurements?: Recorded;
-};
 
 /** Which earlier runs to read, instead of this and the default branch, of any event: for measurements. */
 export type Only = {
@@ -96,10 +37,21 @@ export function artifactName(job: string) {
  */
 async function api<T>(gh: Gh, args: string[]): Promise<T | null> {
   try {
-    return JSON.parse(await gh(['api', ...args]));
+    return JSON.parse(await gh(['api', ...args])) as T;
   } catch {
     return null;
   }
+}
+
+/** Whether a value from a run's record is one of its tests. */
+function isRecordTest(value: unknown): value is RecordTest {
+  if (typeof value !== 'object' || value === null) return false;
+  const { name, seconds, result } = value as { name?: unknown; seconds?: unknown; result?: unknown };
+  return (
+    typeof name === 'string' &&
+    typeof seconds === 'number' &&
+    ['passed', 'failed', 'skipped', 'passed on re-run'].includes(result as string)
+  );
 }
 
 /**
@@ -114,12 +66,14 @@ export async function current(
   const attempt = env.GITHUB_RUN_ATTEMPT || '1';
   // the three lookups are independent, so they overlap
   const jobsAnswer = (async () =>
-    JSON.parse(
-      await gh(['api', `repos/${repo}/actions/runs/${env.GITHUB_RUN_ID}/attempts/${attempt}/jobs?per_page=100`]),
+    (
+      JSON.parse(
+        await gh(['api', `repos/${repo}/actions/runs/${env.GITHUB_RUN_ID}/attempts/${attempt}/jobs?per_page=100`]),
+      ) as { jobs?: unknown }
     ).jobs)();
   const runAnswer = api<Run>(gh, [`repos/${repo}/actions/runs/${env.GITHUB_RUN_ID}`]);
   const repositoryAnswer = api<{ default_branch?: string }>(gh, [`repos/${repo}`]);
-  let jobs;
+  let jobs: unknown;
   try {
     jobs = await jobsAnswer;
     if (!Array.isArray(jobs)) throw new Error('no jobs in the answer');
@@ -130,7 +84,7 @@ export async function current(
   const run = await runAnswer;
   const repository = await repositoryAnswer;
   if (!run) return { problem: "this run couldn't be read." };
-  return { run, defaultBranch: repository?.default_branch ?? '', jobs };
+  return { run, defaultBranch: repository?.default_branch ?? '', jobs: jobs as Job[] };
 }
 
 /**
@@ -191,16 +145,7 @@ export function parseRecord(text: string): RunRecord | null {
     if (!('tests' in data) || !Array.isArray(data.tests)) {
       return seconds === null && !measurements ? null : { tests: null, seconds, ...kept };
     }
-    const tests = data.tests
-      .filter(
-        (t) =>
-          typeof t === 'object' &&
-          t !== null &&
-          typeof t.name === 'string' &&
-          typeof t.seconds === 'number' &&
-          ['passed', 'failed', 'skipped', 'passed on re-run'].includes(t.result),
-      )
-      .map((t) => ({ name: t.name, seconds: t.seconds, result: t.result }));
+    const tests = data.tests.filter(isRecordTest).map((t) => ({ name: t.name, seconds: t.seconds, result: t.result }));
     return { tests, seconds, ...kept };
   } catch {
     return null;

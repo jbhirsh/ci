@@ -29,6 +29,6 @@ export function summary(markdown: string) {
  */
 export async function readAll(stream: Readable = process.stdin): Promise<string> {
   let input = '';
-  for await (const chunk of stream) input += chunk.toString();
+  for await (const chunk of stream as AsyncIterable<Buffer | string>) input += chunk.toString();
   return input;
 }

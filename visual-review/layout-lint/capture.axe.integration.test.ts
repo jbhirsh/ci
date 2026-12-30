@@ -44,8 +44,8 @@ describe.skipIf(!hasBrowser)('the scan in the capture, in a real browser', () =>
       { axe: true, height: 300 },
     );
     const hit = screen.axe?.find((a) => a.rule === 'button-name');
-    expect(hit).toMatchObject({ target: '#b', wcag: expect.arrayContaining(['4.1.2']) });
-    expect(hit?.box).toEqual({ x: 20, y: expect.any(Number), w: 60, h: 44 });
+    expect(hit).toMatchObject({ target: '#b', wcag: expect.arrayContaining(['4.1.2']) as unknown });
+    expect(hit?.box).toEqual({ x: 20, y: expect.any(Number) as unknown, w: 60, h: 44 });
   });
 
   const bare = () => page('<h1>Hi</h1><button style="margin:30px 20px;width:60px;height:44px"></button>');

@@ -23,6 +23,7 @@ import { importOnly, runAsScript } from '../lib/test-script.ts';
 import { parseSettings } from './settings.ts';
 import type { LineRange, Mutant, Report } from './report.ts';
 import { SOURCE, baseline, mutant } from './test-caught.ts';
+import type { Json } from '../lib/test-json.ts';
 
 let restore = () => {};
 beforeAll(() => void (restore = isolateGit()));
@@ -253,7 +254,7 @@ describe('at the edges', () => {
     const file = path.join(root, 'r.json');
     vi.spyOn(console, 'log').mockImplementation(() => {});
     expect(narrowMain([file, 'src/App.tsx', ''], root)).toBe(0);
-    expect(JSON.parse(readFileSync(file, 'utf8')).files['src/App.tsx'].mutants).toHaveLength(1);
+    expect((JSON.parse(readFileSync(file, 'utf8')) as Json).files['src/App.tsx'].mutants).toHaveLength(1);
   });
 });
 

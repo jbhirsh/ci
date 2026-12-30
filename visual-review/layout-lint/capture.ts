@@ -10,6 +10,7 @@ import { limited } from './limit.ts';
 import { MEASURE } from './measure.ts';
 import { readPng } from './png.ts';
 import { INVENTORY, inventoryKey, taken } from './inventory.ts';
+import type { Step } from './types.ts';
 import type { Entry } from './inventory.ts';
 import type { AxeHit, Box, Item, MotionHit, Screen } from './types.ts';
 import { launchKillable } from '../../lib/webkit.ts';
@@ -143,19 +144,6 @@ export const STRESS = {
 export type Condition = keyof typeof STRESS;
 /** The width of the screen WCAG 1.4.10 asks content to reflow to. */
 export const NARROW = 320;
-
-/** A step to reach a state before capturing it. */
-export type Step =
-  | { click: string }
-  | { fill: [string, string] }
-  | { press: string }
-  | { wait: string }
-  | { goto: string }
-  | { scroll: number }
-  /** A slice of a tall page: scrolled there with its sticky bars put in their own place (see UNSTICK). */
-  | { slice: number }
-  /** A script run in the page: for a step that only applies when something is there (nothing to click otherwise). */
-  | { run: string };
 
 type Request = { resourceType: () => string; url: () => string };
 export type Page = {

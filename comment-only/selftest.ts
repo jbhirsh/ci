@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { isMain } from '../lib/entry.ts';
+import { selftestCli } from '../lib/selftest-cli.ts';
 import { codeOf, readable } from './code.ts';
 import { typescriptFor } from './git.ts';
 
@@ -25,13 +26,7 @@ export function selftest(root: string): string[] {
 
 /** Runs the self-test on the app at `argv[0]` and returns the exit code. */
 export function cli(argv: string[], log: (line: string) => void = console.log): number {
-  try {
-    for (const line of selftest(path.resolve(argv[0] ?? '.'))) log(line);
-    return 0;
-  } catch (error) {
-    log(`comment-only self-test failed: ${error instanceof Error ? error.message : error}`);
-    return 1;
-  }
+  return selftestCli('comment-only', selftest, argv, log);
 }
 
 if (isMain(import.meta.url)) process.exitCode = cli(process.argv.slice(2));

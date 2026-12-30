@@ -5,6 +5,7 @@ import type { stepOutputs } from '../lib/test-script.ts';
 import { main, plan, shardConfig } from './sweep.ts';
 import { cleanRepos, folder, writeFiles } from './test-repo.ts';
 import { config, mutant, sweepApp } from './test-sweep.ts';
+import type { Json } from '../lib/test-json.ts';
 
 const STATIC = 'Static mutant (and "ignoreStatic" was enabled)';
 
@@ -94,7 +95,7 @@ describe('main', () => {
     // Created b first: the merge numbers tests in the order of the sorted names.
     shardDirs(root, { 'shard-b': reportB, 'shard-a': reportA });
     expect(main(['merge', 'shards', '2', 'merged.json'], root)).toBe(0);
-    const merged = JSON.parse(readFileSync(path.join(root, 'merged.json'), 'utf8'));
+    const merged = JSON.parse(readFileSync(path.join(root, 'merged.json'), 'utf8')) as Json;
     expect(merged.testFiles['t.test.ts'].tests).toEqual([
       { id: '0', name: 'first' },
       { id: '1', name: 'second' },

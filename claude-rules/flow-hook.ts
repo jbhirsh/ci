@@ -205,7 +205,10 @@ export const realStop: StopDeps = {
     }
   },
   lastMessage: (file) => lastAssistantText(readFileSync(file, 'utf8')),
-  tries: (s) => (existsSync(stateFile(s)) ? Number(JSON.parse(readFileSync(stateFile(s), 'utf8')).tries) : 0),
+  tries: (s) =>
+    existsSync(stateFile(s))
+      ? Number((JSON.parse(readFileSync(stateFile(s), 'utf8')) as { tries?: unknown }).tries)
+      : 0,
   setTries: (s, n) => {
     mkdirSync(flowDir(), { recursive: true });
     writeFileSync(stateFile(s), JSON.stringify({ tries: n }));

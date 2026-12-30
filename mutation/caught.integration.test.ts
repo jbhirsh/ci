@@ -105,8 +105,8 @@ describe('what scope.ts says and writes', () => {
     await scope(['main'], app.root);
     expect(log).not.toHaveBeenCalledWith(none);
     expect(log).toHaveBeenCalledWith('The changed tests caught 2 mutants on main: those lines are mutated too.');
-    const written = JSON.parse(readFileSync(path.join(app.root, EXPECTED), 'utf8'));
-    expect(written.map((c: { lines: number[] }) => c.lines)).toEqual([
+    const written = JSON.parse(readFileSync(path.join(app.root, EXPECTED), 'utf8')) as { lines: number[] }[];
+    expect(written.map((c) => c.lines)).toEqual([
       [1, 1],
       [3, 3],
     ]);

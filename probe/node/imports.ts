@@ -84,7 +84,7 @@ export function parseProfile(value: unknown): Profile | null {
     if (Array.isArray(n.children)) for (const c of n.children) if (finite(c)) parent.set(c, n.id);
   }
   const ids = new Set(nodes.map((n) => n.id));
-  if (!samples.every((s) => finite(s) && ids.has(s))) return null;
+  if (!samples.every((s): s is number => finite(s) && ids.has(s))) return null;
   for (const n of nodes) n.parent = parent.get(n.id) ?? null;
   if (hasCycle(nodes)) return null;
   return { nodes, startTime, endTime, samples, timeDeltas: timeDeltas as number[] };

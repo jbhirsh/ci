@@ -27,7 +27,7 @@ describe('knipSuppressions, for any config', () => {
           let at: unknown = value;
           for (const step of path) {
             expect(typeof at === 'object' && at !== null && Object.hasOwn(at, step)).toBe(true);
-            at = Object.getOwnPropertyDescriptor(at as object, step)?.value;
+            at = Reflect.get(at as object, step) as unknown;
           }
         }
       }),
@@ -44,10 +44,10 @@ describe('suppressionTags, for any source', () => {
     await fc.assert(
       fc.property(source, (text) => {
         const lines = text.split('\n').length;
-        for (const { tag, line } of suppressionTags(text, ts)) {
-          expect(['@public', '@beta', '@alias']).toContain(tag);
-          expect(line >= 1 && line <= lines).toBe(true);
-        }
+        const bad = suppressionTags(text, ts).filter(
+          ({ tag, line }) => !(['@public', '@beta', '@alias'].includes(tag) && line >= 1 && line <= lines),
+        );
+        expect(bad).toEqual([]);
       }),
     );
   });

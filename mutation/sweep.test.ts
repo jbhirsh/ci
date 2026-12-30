@@ -23,6 +23,7 @@ import { allMutants, counts } from './report.ts';
 import { cleanRepos, folder, writeFiles } from './test-repo.ts';
 import { STATIC, at, config, mutant, sweepApp } from './test-sweep.ts';
 import type { Report } from './report.ts';
+import type { Json } from '../lib/test-json.ts';
 
 const CWD = '/home/runner/work/sift/sift';
 describe('mutantWeight', () => {
@@ -605,7 +606,7 @@ describe('main', () => {
   it('writes the shard config', () => {
     const root = app();
     expect(main(['config', 'reports/shard.json'], root)).toBe(0);
-    const written = JSON.parse(readFileSync(path.join(root, 'reports/shard.json'), 'utf8'));
+    const written = JSON.parse(readFileSync(path.join(root, 'reports/shard.json'), 'utf8')) as Json;
     expect(written).toEqual({
       ...config,
       dryRunTimeoutMinutes: DRY_RUN_MINUTES,
@@ -623,7 +624,7 @@ describe('main', () => {
   it("writes the sweep's ignoreStatic into the shard config", () => {
     const root = app({ sweep: { shards: 2, ignoreStatic: false } }, skipsStatic);
     expect(main(['config', 'shard.json'], root)).toBe(0);
-    expect(JSON.parse(readFileSync(path.join(root, 'shard.json'), 'utf8')).ignoreStatic).toBe(false);
+    expect((JSON.parse(readFileSync(path.join(root, 'shard.json'), 'utf8')) as Json).ignoreStatic).toBe(false);
   });
 
   const shardDir = (root: string, shards: Record<string, unknown>) => {
@@ -640,7 +641,7 @@ describe('main', () => {
     shardDir(root, { 'stryker-sweep-results-1': shardA, 'stryker-sweep-results-2': shardB });
     // 2 of 4 detected: 50%, under 68, but complete, so written.
     expect(main(['merge', 'shards', '2', 'merged.json'], root)).toBe(1);
-    expect(Object.keys(JSON.parse(readFileSync(path.join(root, 'merged.json'), 'utf8')).files)).toEqual([
+    expect(Object.keys((JSON.parse(readFileSync(path.join(root, 'merged.json'), 'utf8')) as Json).files)).toEqual([
       'src/a.ts',
       'src/b.ts',
     ]);
@@ -676,7 +677,7 @@ describe('main', () => {
     shardDir(apart, { 'shard-1': shard });
     // 1 of 1 not static: 100%, over the break (68) and the per-file 90.
     expect(main(['merge', 'shards', '1', 'merged.json'], apart)).toBe(0);
-    const merged = JSON.parse(readFileSync(path.join(apart, 'merged.json'), 'utf8'));
+    const merged = JSON.parse(readFileSync(path.join(apart, 'merged.json'), 'utf8')) as Json;
     expect(merged.files['src/a.ts'].mutants).toHaveLength(3);
     expect(console.log).toHaveBeenCalledWith(expect.stringContaining('| Static | 0.00% |'));
     // Unset, as in every app, the static survivors count: 1 of 3.

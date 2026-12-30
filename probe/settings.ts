@@ -221,7 +221,7 @@ export function parseSettings(raw: unknown): ProbeSettings {
 
   let hosts: string[] = [];
   if (raw.hosts !== undefined) {
-    if (!Array.isArray(raw.hosts) || !raw.hosts.every((h) => typeof h === 'string' && HOST_GLOB.test(h))) {
+    if (!Array.isArray(raw.hosts) || !raw.hosts.every((h): h is string => typeof h === 'string' && HOST_GLOB.test(h))) {
       throw fail('hosts')('must be a list of host globs, such as *.vercel.app');
     }
     hosts = raw.hosts;

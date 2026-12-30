@@ -21,7 +21,7 @@ import type { Api } from '../lib/comment.ts';
 import type { PrFacts } from './gif-check.ts';
 
 /** The app's file of reasoned exceptions. */
-export const EXCEPTIONS_FILE = 'visual-coverage.json';
+const EXCEPTIONS_FILE = 'visual-coverage.json';
 
 /** A repo file at a commit, or null when the commit has no such file. */
 function fileAt(api: Api, repo: string, file: string, sha: string): string | null {

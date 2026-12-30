@@ -188,7 +188,7 @@ function fakeIo({
       ? (list, staged) => {
           if (fail) throw new Error('gh failed');
           state.uploads.push(list.map((f) => f.file));
-          const after = staged.replace(/\]\(\.\/([0-9a-f]{64}-\d+\.svg)\)/g, (m, file) => {
+          const after = staged.replace(/\]\(\.\/([0-9a-f]{64}-\d+\.svg)\)/g, (m: string, file: string) => {
             const link = rewrite ? rewrite(file) : linkFor(file.slice(0, 64));
             return link === null ? m : `](${link})`;
           });
@@ -486,7 +486,7 @@ describe('changes', () => {
     expect(new Set(first.state.uploads.flat()).size).toBe(2 * 39);
     // The second edit is made from what the first left: its links are in the index.
     const firstLinks = readIndex(
-      staged[0].replace(/\]\(\.\/([0-9a-f]{64})-\d+\.svg\)/g, (_m, sha) => `](${linkFor(sha)})`),
+      staged[0].replace(/\]\(\.\/([0-9a-f]{64})-\d+\.svg\)/g, (_m: string, sha: string) => `](${linkFor(sha)})`),
     );
     expect(firstLinks.size).toBe(2 * MAX_PAIRS);
     for (const [sha, link] of firstLinks) expect(staged[1]).toContain(indexText(new Map([[sha, link]])).slice(5, -4));
@@ -907,7 +907,7 @@ describe('ghUpload', () => {
 
 describe('uploadAllowed', () => {
   it('needs a token', () => {
-    expect(uploadAllowed({})).toEqual({ ok: false, why: expect.stringMatching(/no token/) });
+    expect(uploadAllowed({})).toEqual({ ok: false, why: expect.stringMatching(/no token/) as unknown });
     expect(uploadAllowed({ UPLOAD_TOKEN: '' }).ok).toBe(false);
     expect(uploadAllowed({ UPLOAD_TOKEN: 't' }).ok).toBe(true);
   });

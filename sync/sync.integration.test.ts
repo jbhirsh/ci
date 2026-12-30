@@ -30,6 +30,7 @@ import {
   setup,
 } from './test-sync.ts';
 import type { Remote } from './test-sync.ts';
+import type { Json } from '../lib/test-json.ts';
 
 afterEach(() => {
   for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true });
@@ -102,7 +103,7 @@ describe('dryRun and main', () => {
 
 describe('gitIn', () => {
   it('raises a refusal with what git said, not printed past the caller', () => {
-    const stderr = expect.stringContaining('not a git repository');
+    const stderr = expect.stringContaining('not a git repository') as unknown;
     expect(() => gitIn(temp())(['rev-parse', 'HEAD'])).toThrow(expect.objectContaining({ stderr }));
   });
 
@@ -197,7 +198,7 @@ describe('main, each command', () => {
     } finally {
       process.env.PATH = saved;
     }
-    expect(JSON.parse(readFileSync(log, 'utf8'))).toEqual({
+    expect(JSON.parse(readFileSync(log, 'utf8')) as Json).toEqual({
       args: ['ci', '--ignore-scripts', '--no-audit', '--no-fund'],
       cwd: realpathSync(checkout),
     });
@@ -231,7 +232,7 @@ describe('ghGraphql', () => {
     const { result, seen } = withGh('{"data":{"x":1}}', () => ghGraphql('query { x }', { a: 1 }));
     expect(result).toEqual({ x: 1 });
     expect(seen.args).toEqual(['api', 'graphql', '--input', '-']);
-    expect(JSON.parse(seen.input)).toEqual({ query: 'query { x }', variables: { a: 1 } });
+    expect(JSON.parse(seen.input) as Json).toEqual({ query: 'query { x }', variables: { a: 1 } });
   });
 
   it('returns the data of an answer with no errors, or an empty list of them', () => {

@@ -22,7 +22,7 @@ export function testPng(width = 10, height = 10, marked = 0): Buffer {
 /** Stand-in pixels: JSON `{w, h, px}` (fakePng); `match` counts and marks differing positions. */
 export const fakePixels: Pixels = {
   read: (png) => {
-    const { w, h, px } = JSON.parse(png.toString());
+    const { w, h, px } = JSON.parse(png.toString()) as { w: number; h: number; px: number[] };
     return { width: w, height: h, data: Uint8Array.from(px) };
   },
   write: (image) => Buffer.from(JSON.stringify({ w: image.width, h: image.height, px: [...image.data] })),

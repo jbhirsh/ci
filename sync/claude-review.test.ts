@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import type { Workflow } from '../lib/test-workflow-yaml.ts';
 
-const doc = (file: string) => parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
+const doc = (file: string) => parse(readFileSync(new URL(file, import.meta.url), 'utf8')) as Workflow;
 
 const canonical = doc('./callers/claude-review.yml');
 const own = doc('../.github/workflows/claude-review.yml');

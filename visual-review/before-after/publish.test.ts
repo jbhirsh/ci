@@ -6,6 +6,7 @@ import { PAGE_MARK } from '../table.ts';
 import { gifKey } from './gifs.ts';
 import { addPage, buildPage, uploadFile } from './publish.ts';
 import type { PageRequest } from '../review.ts';
+import type { Json } from '../../lib/test-json.ts';
 
 const uploadArtifact = vi.fn();
 vi.mock('@actions/artifact', () => ({
@@ -34,7 +35,7 @@ const handoff = () => {
   );
   return dir;
 };
-const read = (dir: string) => JSON.parse(readFileSync(path.join(dir, 'attach.json'), 'utf8'));
+const read = (dir: string) => JSON.parse(readFileSync(path.join(dir, 'attach.json'), 'utf8')) as Json;
 const args = (dir: string, more: object = {}) => ({
   request,
   handoffDir: dir,
@@ -95,7 +96,7 @@ describe('addPage', () => {
     const dir = handoff();
     await expect(addPage(args(dir, { upload }))).rejects.toMatchObject({
       message: "the before-and-after page couldn't be made: no token",
-      cause: expect.objectContaining({ message: 'no token' }),
+      cause: expect.objectContaining({ message: 'no token' }) as unknown,
     });
     expect(read(dir)).toEqual({ record: { sha: 's' }, section: 'table\n\n' });
     const over = handoff();

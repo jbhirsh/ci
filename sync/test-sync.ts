@@ -148,7 +148,7 @@ export function fakeGitHub(repo: string, bare: string, gitOf = git) {
   const api: Api = (method, route, body) => {
     calls.push([method, route, body]);
     const r = route.replace(`repos/${repo}/`, '');
-    let m;
+    let m: RegExpExecArray | null;
     if (method === 'GET' && r.startsWith('pulls?head=')) {
       expect(r).toContain('&base=main&');
       return [...pulls.values()]

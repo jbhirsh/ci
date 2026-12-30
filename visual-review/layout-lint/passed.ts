@@ -12,7 +12,7 @@ import path from 'node:path';
 import { isMain } from '../../lib/entry.ts';
 
 /** The artifact main's runs keep their list in (visual-shots/action.yml). */
-export const ARTIFACT = 'layout-passed';
+const ARTIFACT = 'layout-passed';
 /** The list's file in that artifact (visual-shots/shots.ts). */
 export const LIST = 'passed.txt';
 // Functions, not constants: a mutation test can only change what runs inside a test.
@@ -84,7 +84,7 @@ export function buildKey(
 }
 
 /** A screen as the lint is about to measure it. */
-export type Shown = { html: string; width: number; height: number; dark: boolean };
+type Shown = { html: string; width: number; height: number; dark: boolean };
 
 /** Which screens may be skipped, and the record of what was done with each. */
 export type Gate = {

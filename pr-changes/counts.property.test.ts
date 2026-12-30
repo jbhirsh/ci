@@ -80,7 +80,7 @@ describe('the index', () => {
     await fc.assert(
       fc.property(fc.array(fc.string(), { maxLength: 8 }), (parts) => {
         const body = `${blocks.write('', 'index', parts.join(' '))}\n${blocks.write('', 'staging', parts.join('\n'))}`;
-        for (const link of readIndex(body).values()) expect(isLink(link)).toBe(true);
+        expect([...readIndex(body).values()].filter((link) => !isLink(link))).toEqual([]);
       }),
     );
   });

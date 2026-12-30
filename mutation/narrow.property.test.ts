@@ -12,11 +12,13 @@ describe('staysPut, for any two texts', () => {
     await fc.assert(
       fc.property(lines, lines, fc.integer({ min: -1, max: 10 }), (a, b, end) => {
         const now = b.join('\r\n');
-        if (!staysPut(a.join('\n'), now)(end)) return;
+        const taken = staysPut(a.join('\n'), now)(end);
         const start = a.slice(0, end);
-        expect(end).toBeGreaterThanOrEqual(1);
-        expect(b.slice(0, end)).toEqual(start);
-        expect(b.join('\n').indexOf(start.join('\n'), 1)).toBe(-1);
+        const sound =
+          end >= 1 &&
+          JSON.stringify(b.slice(0, end)) === JSON.stringify(start) &&
+          b.join('\n').indexOf(start.join('\n'), 1) === -1;
+        expect(!taken || sound).toBe(true);
       }),
     );
   });

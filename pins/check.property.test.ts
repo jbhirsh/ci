@@ -7,11 +7,13 @@ describe('the parsers, for any text', () => {
   it('never throw', async () => {
     await fc.assert(
       fc.property(fc.string(), (text) => {
-        pinOnLine(text);
-        ignoreFilesArgs(text);
-        caretFor(text);
-        const range = rangeOf(text);
-        if (range !== null) isPinnedRange(range);
+        expect(() => {
+          pinOnLine(text);
+          ignoreFilesArgs(text);
+          caretFor(text);
+          const range = rangeOf(text);
+          if (range !== null) isPinnedRange(range);
+        }).not.toThrow();
       }),
     );
   });
